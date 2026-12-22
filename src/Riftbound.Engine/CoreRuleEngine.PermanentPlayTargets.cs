@@ -14,7 +14,7 @@ public sealed partial class CoreRuleEngine
                 || HasStandbyCountedPlayAbility(behavior) || HasStandbyAttachmentPlayAbility(behavior))
             && (behavior.RequiredTargetCount > 0 || IsAgileDirectPlayAttachRepresentative(behavior)) && !IsDeferredDeckChoice(behavior)
             && behavior.TargetScope is not (CardTargetScopes.FriendlyHandCard or CardTargetScopes.OpponentHandCard
-                or CardTargetScopes.AnyHandCard or CardTargetScopes.FriendlyMainDeckCard);
+                or CardTargetScopes.FriendlyMainDeckCard);
 
     internal static bool IsAgilePermanentPlaySkill(StackItemState item)
         => item.SourceConfirmed && CardBehaviorRegistry.TryGetByEffectKind(item.EffectKind, out var behavior)

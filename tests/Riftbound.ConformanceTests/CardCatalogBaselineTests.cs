@@ -8903,8 +8903,11 @@ public sealed class CardCatalogBaselineTests
             "AssembleEquipmentProfileCatalog.HasImplementedRepresentative",
             equipmentKeywordSource,
             StringComparison.Ordinal);
-        Assert.Contains("BehaviorSpecCatalogBuilder.Build", assembleProfileCatalogSource, StringComparison.Ordinal);
-        Assert.Contains("OfficialCardCatalog.LoadRuntimeAsync", assembleProfileCatalogSource, StringComparison.Ordinal);
+        var sharedSpecs = File.ReadAllText(Path.Combine(engineRoot, "RuntimeCardBehaviorSpecs.cs"));
+        Assert.Contains("RuntimeCardBehaviorSpecs.Entries", assembleProfileCatalogSource, StringComparison.Ordinal);
+        Assert.DoesNotContain("BehaviorSpecCatalogBuilder.Build", assembleProfileCatalogSource, StringComparison.Ordinal);
+        Assert.Contains("OfficialCardCatalog.LoadRuntimeAsync", sharedSpecs, StringComparison.Ordinal);
+        Assert.Contains("BehaviorSpecCatalogBuilder.Build", sharedSpecs, StringComparison.Ordinal);
         Assert.DoesNotContain("private static readonly IReadOnlyDictionary<string, AssembleEquipmentProfile> Profiles", assembleProfileCatalogSource, StringComparison.Ordinal);
         Assert.DoesNotContain("private const string LongSwordCardNo", assembleProfileCatalogSource, StringComparison.Ordinal);
         Assert.DoesNotContain("[LongSwordCardNo] = new(", assembleProfileCatalogSource, StringComparison.Ordinal);

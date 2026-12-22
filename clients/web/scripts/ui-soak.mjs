@@ -289,11 +289,12 @@ const STEP = async () => {
   return null;
 };
 
-// Diagnostic read only: is the server waiting on this player for something?
+// Diagnostic read only: is the server waiting on this player for something? While an action is still being
+// answered (a busy machine can take seconds) it is not; one that is never answered ends the run without a result.
 const PENDING = () => {
   const st = window.__rb?.state;
   const p = st?.prompt;
-  if (!p?.actionable) return null;
+  if (!p?.actionable || st.pending) return null;
   const enabled = (p.candidates ?? []).filter((c) => c.enabled && !["SURRENDER", "WAIT"].includes(c.action)).map((c) => c.action);
   return enabled.length ? { type: p.view?.type, enabled, promptId: p.promptId } : null;
 };
@@ -306,16 +307,16 @@ async function login(page, handle) {
   await page.fill('.login input[name="password"]', "soak-password");
   await page.fill('.login input[name="confirm"]', "soak-password");
   await page.click(".login button[type=submit]");
-  await page.waitForSelector(".modes", { timeout: 15000 });
+  await page.waitForSelector(".modebar", { timeout: 15000 });
 }
 
 // The lobby shows one way to play at a time: a mode card opens its options in the tray below.
 const TRAY = ".tray__panel:not([hidden])";
 const openMode = (page, id) => page.click(`#mode-${id}`);
-// Decks are chosen in the lobby (the n-th on the shelf); the room submits the chosen one on its own.
+// Decks are chosen in the lobby (the n-th once 换一套 lists them all); the room submits the chosen one on its own.
 async function chooseDeck(page, n) {
-  await page.click(`${TRAY} .deckchip`);
-  await page.locator(".shelf .deck").nth(n).click();
+  await page.click('.tray__decks button:text-is("换一套")');
+  await page.locator(".tray__decks .deck").nth(n).click();
 }
 // Readying can lose a race with the other seat's deck going in (the prompt moves on, the click is refused as
 // expired), so it is pressed again until the seat is ready.
@@ -337,8 +338,8 @@ async function readyUp(page) {
 async function joinRoom(page, code, deck) {
   await openMode(page, "friend");
   if (deck !== undefined) await chooseDeck(page, deck);
-  await page.fill(".tray__join .input", code);
-  await page.click(".tray__join button[type=submit]");
+  await page.fill(".lobby__code .input", code);
+  await page.click(".lobby__code button[type=submit]");
 }
 
 // Default setup: a constructed room, each seat picks a preconstructed deck in the lobby and readies.

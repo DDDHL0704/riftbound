@@ -894,15 +894,16 @@ public interface IMatchSessionRegistry
         CancellationToken cancellationToken) => throw new NotSupportedException();
 
     async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> JoinPlayerRoomAsync(
-        string roomId, string playerId, CancellationToken cancellationToken, RoomJoinApproval? approval = null)
+        string roomId, string playerId, CancellationToken cancellationToken, RoomJoinApproval? approval = null,
+        bool identityVerified = false)
     {
         var session = await FindAsync(roomId, cancellationToken).ConfigureAwait(false)
             ?? throw RoomNotFound();
-        return await JoinExistingAsync(session, playerId, cancellationToken, approval).ConfigureAwait(false);
+        return await JoinExistingAsync(session, playerId, cancellationToken, approval, identityVerified).ConfigureAwait(false);
     }
 
     internal static async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> JoinExistingAsync(
-        IMatchSession session, string playerId, CancellationToken cancellationToken, RoomJoinApproval? approval)
+        IMatchSession session, string playerId, CancellationToken cancellationToken, RoomJoinApproval? approval, bool identityVerified)
     {
         // MATCHED clients use JoinRoom to enter their assigned seats. Never admit a new player here.
         if (session.Mode is MatchModes.Quick or MatchModes.Ranked && session.TickForSeatedPlayer(playerId) is null)
@@ -910,7 +911,7 @@ public interface IMatchSessionRegistry
         if (session.Mode == MatchModes.Tournament)
             throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "请从赛事页面领取席位。");
         if (session is MatchSession match)
-            return (match, await match.JoinSeatAsync(playerId, approval, cancellationToken).ConfigureAwait(false));
+            return (match, await match.JoinSeatAsync(playerId, approval, identityVerified, cancellationToken).ConfigureAwait(false));
         return (session, await session.EnsurePlayerAsync(playerId, cancellationToken).ConfigureAwait(false));
     }
 
@@ -1588,12 +1589,14 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     }
 
     public async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> JoinPlayerRoomAsync(
-        string roomId, string playerId, CancellationToken cancellationToken, RoomJoinApproval? approval = null)
+        string roomId, string playerId, CancellationToken cancellationToken, RoomJoinApproval? approval = null,
+        bool identityVerified = false)
     {
         roomId = RoomIdentifiers.Canonicalize(roomId);
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
         if (sessions.TryGetValue(roomId, out var live))
-            return await IMatchSessionRegistry.JoinExistingAsync(live, playerId, cancellationToken, approval).ConfigureAwait(false);
+            return await IMatchSessionRegistry.JoinExistingAsync(live, playerId, cancellationToken, approval, identityVerified)
+                .ConfigureAwait(false);
 
         // A cold room still exists. Publish it only after recovery and seat validation both succeed.
         var recovery = await RequireRoomRecoveryAsync(roomId, cancellationToken).ConfigureAwait(false);
@@ -1601,7 +1604,8 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
             && !state.Seats.ContainsKey(playerId))
             throw IMatchSessionRegistry.RoomNotFound();
         var session = await CreateSessionAsync(roomId, sessionOptions, recovery, cancellationToken).ConfigureAwait(false);
-        var joined = await IMatchSessionRegistry.JoinExistingAsync(session, playerId, cancellationToken, approval).ConfigureAwait(false);
+        var joined = await IMatchSessionRegistry.JoinExistingAsync(session, playerId, cancellationToken, approval, identityVerified)
+            .ConfigureAwait(false);
         lock (capacityGate) PublishSession(roomId, session);
         return joined;
     }

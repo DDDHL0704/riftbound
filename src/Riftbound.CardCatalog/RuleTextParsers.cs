@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Riftbound.Contracts;
@@ -323,13 +324,13 @@ public static class TriggerParser
     public static IReadOnlyList<TriggerSpec> Parse(string text)
     {
         var triggers = new List<TriggerSpec>();
-        var battleDraw = Regex.Match(text,
+        var battleDraw = RulePattern.Match(text,
             @"(?:^|\r?\n)\s*(?<clause>(?:每)?当我赢得(?:一场)?战斗时，抽(?<count>[0-9一两二三四五六七八九十]+)张牌。)(?:（[^）]*）)?(?=\s*(?:\r?\n|$))",
             RegexOptions.CultureInvariant);
         if (battleDraw.Success && ParseChineseNumber(battleDraw.Groups["count"].Value) is > 0 and var battleDrawCount)
             triggers.Add(new(TriggerKinds.UnitBattleWinDraw, TriggerTimings.UnitBattleWon,
                 battleDraw.Groups["clause"].Value, TargetScope: TriggerTargetScopes.SourceUnit, DrawCount: battleDrawCount));
-        var battleGold = Regex.Match(text,
+        var battleGold = RulePattern.Match(text,
             @"(?:^|\r?\n)\s*(?<clause>(?:每)?当我赢得(?:一场)?战斗时，打出(?<count>[0-9一两二三四五六七八九十]+)个休眠的[“「]?金币[”」]?装备指示物。)(?:（[^）]*）)?(?=\s*(?:\r?\n|$))",
             RegexOptions.CultureInvariant);
         if (battleGold.Success && ParseChineseNumber(battleGold.Groups["count"].Value) is > 0 and var battleGoldCount)
@@ -338,12 +339,12 @@ public static class TriggerParser
                 CreatedTokenCount: battleGoldCount, CreatedTokenName: "金币",
                 CreatedTokenDestination: TriggerZones.Base, CreatedTokenExhausted: true));
 
-        var enemyBatchReady = Regex.Match(text,
+        var enemyBatchReady = RulePattern.Match(text,
             @"(?:^|\r?\n)\s*(?<clause>当任意数量的敌方单位被摧毁时，让我变为活跃状态。?)(?=\s*(?:\r?\n|$))", RegexOptions.CultureInvariant);
         if (enemyBatchReady.Success)
             triggers.Add(new(TriggerKinds.SourceEnemyBatchDestroyedReady, TriggerTimings.UnitDestroyed,
                 enemyBatchReady.Groups["clause"].Value, TargetScope: TriggerTargetScopes.EnemyDestroyedUnit, ReadiesSource: true));
-        var battlefieldEnemyGold = Regex.Match(text,
+        var battlefieldEnemyGold = RulePattern.Match(text,
             @"(?:^|\r?\n)\s*(?<clause>每回合限一次，如果我位于战场上，当一名敌方单位被摧毁时，打出一个休眠的[“「]?金币[”」]?装备指示物。?)(?:（[^）]*）)?(?=\s*(?:\r?\n|$))", RegexOptions.CultureInvariant);
         if (battlefieldEnemyGold.Success)
             triggers.Add(new(TriggerKinds.SourceBattlefieldEnemyDestroyedOnceGold, TriggerTimings.UnitDestroyed,
@@ -351,14 +352,14 @@ public static class TriggerParser
                 OncePerTurn: true, CreatedTokenCount: 1, CreatedTokenName: "金币",
                 CreatedTokenDestination: TriggerZones.Base, CreatedTokenExhausted: true, RequiresSourceBattlefieldAtTrigger: true));
 
-        var cardPlayDraw = Regex.Match(text,
+        var cardPlayDraw = RulePattern.Match(text,
             @"(?:^|\n)\s*当你打出一张卡牌时，抽(?<draw>[0-9一两二三四五六七八九十]+)张牌。(?=\s*(?:\n|$))",
             RegexOptions.CultureInvariant);
         if (cardPlayDraw.Success && ParseChineseNumber(cardPlayDraw.Groups["draw"].Value) is > 0 and var playDrawCount)
             triggers.Add(new(TriggerKinds.ControllerCardPlayDraw, "CARD_PLAY_COMPLETED", cardPlayDraw.Value.Trim(),
                 "Draw after this controller successfully completes a card play, regardless of its origin zone.",
                 DrawCount: playDrawCount));
-        var drawHandThreshold = Regex.Match(text,
+        var drawHandThreshold = RulePattern.Match(text,
             @"(?:^|\n)\s*当你抽至少(?<draw>[0-9一两二三四五六七八九十]+)张牌且有至少(?<hand>[0-9一两二三四五六七八九十]+)张其他手牌时，弃置你的手牌、摧毁此牌、并选择一名对手。该对手获得(?<score>[0-9一两二三四五六七八九十]+)分。(?=\s*(?:\n|$))",
             RegexOptions.CultureInvariant);
         if (drawHandThreshold.Success
@@ -371,42 +372,42 @@ public static class TriggerParser
                 DiscardDestinationZone: TriggerZones.Graveyard, DestroyCount: 1, ScoreAmount: opponentScore,
                 MinimumDrawCount: minimumDraw, MinimumOtherHandCount: minimumOtherHand,
                 DiscardsAllControllerHand: true, DestroysSource: true));
-        var defendBulwark = Regex.Match(text,
+        var defendBulwark = RulePattern.Match(text,
             @"当你在此处防守时，选择此处你控制的一名单位。在本次战斗中给予其\{\{壁垒\}\}",
             RegexOptions.CultureInvariant);
         if (defendBulwark.Success) triggers.Add(ToTriggerSpec(defendBulwark.Value));
-        var heldInsight = Regex.Match(text, @"当你打出我时[，,]\s*或当我据守一处战场时[，,]\s*\{\{洞察(?<count>[0-9一两二三四五六七八九十]+)\}\}", RegexOptions.CultureInvariant);
+        var heldInsight = RulePattern.Match(text, @"当你打出我时[，,]\s*或当我据守一处战场时[，,]\s*\{\{洞察(?<count>[0-9一两二三四五六七八九十]+)\}\}", RegexOptions.CultureInvariant);
         if (heldInsight.Success)
             triggers.Add(new(TriggerKinds.UnitBattlefieldHeldInsight, TriggerTimings.BattlefieldHeld, heldInsight.Value,
                 RevealCount: ParseChineseNumber(heldInsight.Groups["count"].Value)));
-        var lastBreathDeckPlay = Regex.Match(text, @"\{\{绝念>?\}\}\s*[—-]?\s*放逐你主牌堆顶部的一张牌[。.]\s*你可以选择将其打出[，,]\s*无视其法力费用", RegexOptions.CultureInvariant);
+        var lastBreathDeckPlay = RulePattern.Match(text, @"\{\{绝念>?\}\}\s*[—-]?\s*放逐你主牌堆顶部的一张牌[。.]\s*你可以选择将其打出[，,]\s*无视其法力费用", RegexOptions.CultureInvariant);
         if (lastBreathDeckPlay.Success)
             triggers.Add(new(TriggerKinds.UnitLastBreathBanishDeckTopPlay, TriggerTimings.UnitDestroyed, lastBreathDeckPlay.Value,
                 BanishCount: 1, PlayCount: 1, PlayOriginZone: "BANISHED", IgnorePlayManaCost: true, PayPlayPowerCosts: true, Optional: true));
-        var equipmentDeath = Regex.Match(text, @"当战场上的一件友方装备被摧毁时[，,]\s*你可以选择支付\{\{(?<mana>[0-9一两二三四五六七八九十]+)\}\}[，,]\s*以此让其返回其所属的手牌", RegexOptions.CultureInvariant);
+        var equipmentDeath = RulePattern.Match(text, @"当战场上的一件友方装备被摧毁时[，,]\s*你可以选择支付\{\{(?<mana>[0-9一两二三四五六七八九十]+)\}\}[，,]\s*以此让其返回其所属的手牌", RegexOptions.CultureInvariant);
         if (equipmentDeath.Success)
             triggers.Add(new(TriggerKinds.UnitFriendlyBattlefieldEquipmentDestroyedReturnHand, "EQUIPMENT_DESTROYED", equipmentDeath.Value,
                 ManaCost: ParseChineseNumber(equipmentDeath.Groups["mana"].Value), Optional: true, ReturnCount: 1,
                 ReturnOriginZone: "GRAVEYARD", ReturnDestinationZone: "HAND"));
-        var localLastBreath = Regex.Match(text, @"\{\{绝念>?\}\}\s*你可以选择摧毁此处的一个单位或装备", RegexOptions.CultureInvariant);
+        var localLastBreath = RulePattern.Match(text, @"\{\{绝念>?\}\}\s*你可以选择摧毁此处的一个单位或装备", RegexOptions.CultureInvariant);
         if (localLastBreath.Success)
             triggers.Add(new(TriggerKinds.UnitLastBreathDestroyPermanentHere, TriggerTimings.UnitDestroyed,
                 localLastBreath.Value, TargetScope: TriggerTargetScopes.UnitOrEquipmentOnField, DestroyCount: 1, Optional: true));
-        var attackWeaponDamage = Regex.Match(text,
+        var attackWeaponDamage = RulePattern.Match(text,
             @"当我进攻时[，,]\s*选择此处的一名敌方单位[。.]\s*我身上每贴附一件武装[，,]\s*便对其造成(?<amount>[0-9一两二三四五六七八九十]+)点伤害[。.]?",
             RegexOptions.CultureInvariant);
         if (attackWeaponDamage.Success)
             triggers.Add(new(TriggerKinds.UnitAttackDamagePerAttachedWeapon, TriggerTimings.UnitAttack,
                 attackWeaponDamage.Value, "Choose one local enemy on confirmation; deal one damage event scaled by attached weapons at resolution.",
                 TargetScope: TriggerTargetScopes.EnemyUnitHere, DamageAmount: ParseChineseNumber(attackWeaponDamage.Groups["amount"].Value)));
-        var paidStun = Regex.Match(text,
+        var paidStun = RulePattern.Match(text,
             @"当你打出我时[，,]\s*或当我进攻时[，,]\s*你可以选择支付\{\{(?<mana>[0-9一两二三四五六七八九十]+)\}\}[，,]\s*以此\{\{眩晕\}\}一名单位[。.]?",
             RegexOptions.CultureInvariant);
         if (paidStun.Success)
             triggers.Add(new(TriggerKinds.UnitPlayedOrAttacksOptionalPaidStun, TriggerTimings.SourceUnitPlayedOrAttack,
                 paidStun.Value, "Confirm a unit target, then pay the optional mana and any target costs together before responses.",
                 TargetScope: TriggerTargetScopes.AnyUnitOnField, ManaCost: ParseChineseNumber(paidStun.Groups["mana"].Value), Optional: true));
-        var discardDestroy = Regex.Match(text,
+        var discardDestroy = RulePattern.Match(text,
             @"当你打出我时[，,]\s*或当我进攻时[，,]\s*你可以选择弃置一张手牌[，,]\s*以此摧毁一个单位或装备[。.]?",
             RegexOptions.CultureInvariant);
         if (discardDestroy.Success)
@@ -415,7 +416,7 @@ public static class TriggerParser
                 TargetScope: TriggerTargetScopes.UnitOrEquipmentOnField, Optional: true,
                 DiscardCount: 1, DiscardSourceZone: TriggerZones.Hand, DiscardDestinationZone: TriggerZones.Graveyard,
                 DestroyCount: 1));
-        var highCostReady = Regex.Match(text,
+        var highCostReady = RulePattern.Match(text,
             @"当你打出一张法力费用不低于\{\{(?<mana>[0-9]+)\}\}的卡牌时，让我变为活跃状态。",
             RegexOptions.CultureInvariant);
         if (highCostReady.Success)
@@ -423,20 +424,20 @@ public static class TriggerParser
                 "After a card with the required printed mana cost finishes being played, ready this source on resolution.",
                 TargetScope: TriggerTargetScopes.SourceUnit, MinimumCardMana: int.Parse(highCostReady.Groups["mana"].Value),
                 ReadiesSource: true));
-        var cardPlayBasePower = Regex.Match(text,
+        var cardPlayBasePower = RulePattern.Match(text,
             @"当你打出一张卡牌时，你可以选择让我的基础战力在本回合内变为等同于该卡牌的法力费用。",
             RegexOptions.CultureInvariant);
         if (cardPlayBasePower.Success)
             triggers.Add(new(TriggerKinds.ControllerCardPlayBasePowerSource, "CARD_PLAY_COMPLETED", cardPlayBasePower.Value,
                 "When this controller finishes playing a card, optionally set this source's base Might to that card's printed mana cost for this turn.",
                 TargetScope: TriggerTargetScopes.SourceUnit, MinimumCardMana: 0, Optional: true));
-        var highCostGraveyardPlay = Regex.Match(text,
+        var highCostGraveyardPlay = RulePattern.Match(text,
             @"当你打出一张法力费用不低于\{\{(?<mana>[0-9]+)\}\}的卡牌时，你可以选择从你的废牌堆中以\{\{(?<playMana>[0-9]+)\}\}和(?<traits>(?:\{\{(?:红色|绿色|蓝色|橙色|紫色|黄色)\}\})+)的费用(?:将我打出|打出此牌)。",
             RegexOptions.CultureInvariant);
         if (!highCostGraveyardPlay.Success)
         {
             // Older source snapshots used the single yellow-symbol wording.
-            highCostGraveyardPlay = Regex.Match(text,
+            highCostGraveyardPlay = RulePattern.Match(text,
                 @"当你打出一张法力费用不低于\{\{(?<mana>[0-9]+)\}\}的卡牌时，你可以选择从你的废牌堆中以\{\{(?<trait>黄色)\}\}的费用(?:将我打出|打出此牌)。",
                 RegexOptions.CultureInvariant);
         }
@@ -444,9 +445,9 @@ public static class TriggerParser
         {
             var trait = highCostGraveyardPlay.Groups["trait"].Success
                 ? highCostGraveyardPlay.Groups["trait"].Value
-                : Regex.Match(highCostGraveyardPlay.Groups["traits"].Value, @"\{\{(?<trait>红色|绿色|蓝色|橙色|紫色|黄色)\}\}", RegexOptions.CultureInvariant).Groups["trait"].Value;
+                : RulePattern.Match(highCostGraveyardPlay.Groups["traits"].Value, @"\{\{(?<trait>红色|绿色|蓝色|橙色|紫色|黄色)\}\}", RegexOptions.CultureInvariant).Groups["trait"].Value;
             var powerCost = highCostGraveyardPlay.Groups["traits"].Success
-                ? Regex.Matches(highCostGraveyardPlay.Groups["traits"].Value, @"\{\{(?:红色|绿色|蓝色|橙色|紫色|黄色)\}\}", RegexOptions.CultureInvariant).Count
+                ? RulePattern.Matches(highCostGraveyardPlay.Groups["traits"].Value, @"\{\{(?:红色|绿色|蓝色|橙色|紫色|黄色)\}\}", RegexOptions.CultureInvariant).Count
                 : 1;
             var playMana = highCostGraveyardPlay.Groups["playMana"].Success
                 ? int.Parse(highCostGraveyardPlay.Groups["playMana"].Value, CultureInfo.InvariantCulture)
@@ -458,7 +459,7 @@ public static class TriggerParser
                     ManaCost: playMana, PowerCost: powerCost, PowerCostTrait: powerTrait, PlayCount: 1, PlayOriginZone: TriggerZones.Graveyard,
                     PlayDestinationZone: TriggerZones.Stack, IgnorePlayManaCost: true, PayPlayPowerCosts: true, Optional: true));
         }
-        var highCostRunes = Regex.Match(text,
+        var highCostRunes = RulePattern.Match(text,
             @"当你打出一个法力费用不低于\{\{(?<mana>[0-9]+)\}\}的单位、装备或主动技能时，你可以选择让我变为休眠状态，以此让最多(?<runes>[0-9一两二三四五六七八九十]+)枚符文变为活跃状态。",
             RegexOptions.CultureInvariant);
         if (highCostRunes.Success)
@@ -466,19 +467,19 @@ public static class TriggerParser
                 "When a unit, equipment or activated ability with at least the specified base mana cost is played, optionally exhaust the source to ready runes.",
                 TargetScope: TriggerTargetScopes.AnyFieldRune, MinimumCardMana: int.Parse(highCostRunes.Groups["mana"].Value),
                 RuneReadyCount: ParseChineseNumber(highCostRunes.Groups["runes"].Value), ExhaustsSource: true, Optional: true));
-        var ownBanish = Regex.Match(text, @"当你放逐一张属于你的卡牌时，强化我。", RegexOptions.CultureInvariant);
+        var ownBanish = RulePattern.Match(text, @"当你放逐一张属于你的卡牌时，强化我。", RegexOptions.CultureInvariant);
         if (ownBanish.Success)
             triggers.Add(new(TriggerKinds.ControllerOwnedBanishEmpowerSource, "CARD_BANISHED", ownBanish.Value,
                 "When this controller banishes a card they own, empower the source on resolution."));
-        var opponentTurnPlay = Regex.Match(text, @"每当你在对手的回合内打出一张卡牌时，额外打出一名1\{\{S\}\}的“随从”到你的基地。", RegexOptions.CultureInvariant);
+        var opponentTurnPlay = RulePattern.Match(text, @"每当你在对手的回合内打出一张卡牌时，额外打出一名1\{\{S\}\}的“随从”到你的基地。", RegexOptions.CultureInvariant);
         if (opponentTurnPlay.Success)
             triggers.Add(new(TriggerKinds.ControllerOpponentTurnPlayCreateMinion, "CARD_PLAY_COMPLETED", opponentTurnPlay.Value,
                 "When this controller completes a card play during an opponent turn, play a minion to their base."));
-        var outsideHandPlay = Regex.Match(text, @"当你从你的手牌以外的位置打出一张卡牌时，强化我。", RegexOptions.CultureInvariant);
+        var outsideHandPlay = RulePattern.Match(text, @"当你从你的手牌以外的位置打出一张卡牌时，强化我。", RegexOptions.CultureInvariant);
         if (outsideHandPlay.Success)
             triggers.Add(new(TriggerKinds.ControllerOutsideHandPlayEmpowerSource, "CARD_PLAY_COMPLETED", outsideHandPlay.Value,
                 "When this controller completes a card play from outside their hand, empower the source."));
-        var attackGraveyardBanish = Regex.Match(text,
+        var attackGraveyardBanish = RulePattern.Match(text,
             @"(?:^|\n)当我进攻时，你可以选择从你的废牌堆中放逐一名单位。\s*若如此做，则给予我在本回合内\{\{强攻(?<amount>[0-9]+)\}\}。",
             RegexOptions.CultureInvariant);
         if (attackGraveyardBanish.Success && int.TryParse(attackGraveyardBanish.Groups["amount"].Value, out var assault) && assault > 0)
@@ -486,21 +487,21 @@ public static class TriggerParser
                 attackGraveyardBanish.Value.TrimStart(), "Confirm an optional graveyard unit target; actual banishment grants the source Assault this turn.",
                 TargetScope: TriggerTargetScopes.ControlledUnitInGraveyard, BanishCount: 1, Optional: true,
                 GrantedKeyword: "强攻", KeywordBonus: assault, Duration: TriggerDurations.UntilEndOfTurn));
-        var friendlyMoveFollow = Regex.Match(text,
+        var friendlyMoveFollow = RulePattern.Match(text,
             @"每当有友方单位从我的位置向别处移动时，我可以选择跟随它一起移动[。.]?", RegexOptions.CultureInvariant);
         if (friendlyMoveFollow.Success)
             triggers.Add(new(TriggerKinds.FriendlyUnitMovedFromHereMayFollow, TriggerTimings.UnitMoved,
                 friendlyMoveFollow.Value, "After another friendly unit moves from here, the source may follow to that movement's destination.",
                 TargetScope: TriggerTargetScopes.SourceUnit, Optional: true));
         triggers.AddRange(MovementOrdinalParser.Parse(text));
-        var firstMoveReady = Regex.Match(text,
+        var firstMoveReady = RulePattern.Match(text,
             @"(?:^|\n|\\n)每回合首次[：，,]\s*当我移动时，(?<optional>你可以选择)?让一个其他休眠的?物体变为活跃状态(?:（包括传奇和符文）)?。?(?=$|\n|\\n)", RegexOptions.CultureInvariant);
         if (firstMoveReady.Success)
             triggers.Add(new(TriggerKinds.UnitFirstMovementReadyOtherObject, TriggerTimings.UnitMoved,
                 firstMoveReady.Value.TrimStart(), "The first movement each turn readies another exhausted object, including legends and runes.",
                 TargetScope: TriggerTargetScopes.OtherExhaustedFieldObject, ObjectReadyCount: 1,
                 MovementOrdinal: 1, OncePerTurn: true, Optional: firstMoveReady.Groups["optional"].Success));
-        var firstMoveMill = Regex.Match(text,
+        var firstMoveMill = RulePattern.Match(text,
             @"每回合首次，当我移动时，选择一名玩家。该玩家\{\{燃烧(?<count>[0-9一两二三四五六七八九十]+)\}\}。?", RegexOptions.CultureInvariant);
         if (firstMoveMill.Success)
             triggers.Add(new(TriggerKinds.UnitFirstMovementMillPlayer, TriggerTimings.UnitMoved, firstMoveMill.Value,
@@ -508,16 +509,16 @@ public static class TriggerParser
         if (StandbyParser.DrawWhenControllerPlaysFromFaceDown(text) is { } standbyDraw)
             triggers.Add(new(TriggerKinds.ControllerFaceDownPlayDrawOutsideTurnDiscard, "CARD_PLAYED_FROM_FACE_DOWN", text,
                 DrawCount: standbyDraw.DrawCount, DiscardCount: standbyDraw.OutsideTurnDiscardCount, OncePerTurn: standbyDraw.OncePerTurn));
-        var movedAllPlayers = Regex.Match(text,
+        var movedAllPlayers = RulePattern.Match(text,
             @"当我移动到一处战场时，选择一个效果\s*—\s*-\s*每名玩家各弃置一张手牌。\s*-\s*每名玩家各抽一张牌。?", RegexOptions.CultureInvariant);
         if (movedAllPlayers.Success)
             triggers.Add(new(TriggerKinds.UnitMovedAllPlayersDrawOrDiscard, TriggerTimings.UnitMoved, movedAllPlayers.Value,
                 TargetScope: TriggerTargetScopes.SourceUnit, DrawCount: 1, DiscardCount: 1, MovementDestinationZone: "BATTLEFIELD"));
-        var otherEmpowered = Regex.Match(text, @"当你(?:为)?其他物体强化时，强化我。|当你强化其他物体时，强化我。", RegexOptions.CultureInvariant);
+        var otherEmpowered = RulePattern.Match(text, @"当你(?:为)?其他物体强化时，强化我。|当你强化其他物体时，强化我。", RegexOptions.CultureInvariant);
         if (otherEmpowered.Success)
             triggers.Add(new(TriggerKinds.ControllerEmpoweredOtherEmpowerSource, "OBJECT_EMPOWERED", otherEmpowered.Value,
                 "When this controller empowers another object, the source becomes empowered on resolution."));
-        var graveyardPlay = Regex.Match(text,
+        var graveyardPlay = RulePattern.Match(text,
             @"当你使用法术摧毁一名单位时，你可以选择支付\{\{(?<mana>[0-9]+)\}\}和\{\{红色\}\}，以此从废牌堆中将我打出。",
             RegexOptions.CultureInvariant);
         if (graveyardPlay.Success)
@@ -526,17 +527,17 @@ public static class TriggerParser
                 ManaCost: int.Parse(graveyardPlay.Groups["mana"].Value, CultureInfo.InvariantCulture), PowerCost: 1,
                 PowerCostTrait: "red", PlayCount: 1, PlayOriginZone: TriggerZones.Graveyard,
                 PlayDestinationZone: TriggerZones.Stack, IgnorePlayManaCost: true, PayPlayPowerCosts: false, Optional: true));
-        var turnDamageDestroy = Regex.Match(text, @"在本回合内，每当任意单位承受伤害时，直接将它摧毁。", RegexOptions.CultureInvariant);
+        var turnDamageDestroy = RulePattern.Match(text, @"在本回合内，每当任意单位承受伤害时，直接将它摧毁。", RegexOptions.CultureInvariant);
         if (turnDamageDestroy.Success)
             triggers.Add(new(TriggerKinds.SpellTurnUnitDamagedDestroy, "UNIT_DAMAGED", turnDamageDestroy.Value,
                 "Create an independent delayed destruction trigger for each actual damaged unit this turn.", Duration: TriggerDurations.UntilEndOfTurn));
-        var nextDamageDestroy = Regex.Match(text,
+        var nextDamageDestroy = RulePattern.Match(text,
             @"选择一名单位，在它本回合下次受到伤害时，将其摧毁。\s*\{\{鼓舞\}\}—改为立即将其摧毁。",
             RegexOptions.CultureInvariant);
         if (nextDamageDestroy.Success)
             triggers.Add(new(TriggerKinds.SpellNextDamageOrInspiredDestroy, "UNIT_DAMAGED", nextDamageDestroy.Value,
                 "Confirmed Inspire destroys immediately; otherwise bind the original target's next damage this turn.", Duration: TriggerDurations.UntilEndOfTurn));
-        var movedBaseMight = Regex.Match(text,
+        var movedBaseMight = RulePattern.Match(text,
             @"(?:^|\n)当我移动时，你可以选择让另一名单位的基础战力在本回合内变为(?<might>[0-9]+)。?(?=$|\n)",
             RegexOptions.CultureInvariant);
         if (movedBaseMight.Success && int.TryParse(movedBaseMight.Groups["might"].Value, out var baseMight))
@@ -544,7 +545,7 @@ public static class TriggerParser
                 movedBaseMight.Value.TrimStart(), "Optionally target another field unit; replace its base Might for this turn after responses.",
                 TargetScope: TriggerTargetScopes.OtherUnitOnField, Optional: true,
                 Duration: TriggerDurations.UntilEndOfTurn, BasePowerUntilEndOfTurn: baseMight));
-        var movedOriginDamage = Regex.Match(text,
+        var movedOriginDamage = RulePattern.Match(text,
             @"当我移动时，你可以选择对我移动起点或终点的战场上的一名单位造成(?<normal>[0-9一两二三四五六七八九十]+)点伤害。\s*如果我\{\{已强化\}\}，则改为造成(?<empowered>[0-9一两二三四五六七八九十]+)点伤害。?",
             RegexOptions.CultureInvariant);
         if (movedOriginDamage.Success)
@@ -552,14 +553,14 @@ public static class TriggerParser
                 movedOriginDamage.Value, "Choose a unit at the recorded movement origin or destination battlefield; damage uses the source's current empowerment.",
                 TargetScope: TriggerTargetScopes.UnitAtMovementEndpointBattlefield, DamageAmount: ParseChineseNumber(movedOriginDamage.Groups["normal"].Value),
                 Optional: true, EmpoweredDamageAmount: ParseChineseNumber(movedOriginDamage.Groups["empowered"].Value)));
-        var movedKeywordDamage = Regex.Match(text,
+        var movedKeywordDamage = RulePattern.Match(text,
             @"当我移动时，你可以选择对战场上的一名单位造成等同于我\{\{(?<keyword>坚守)\}\}数值的伤害。",
             RegexOptions.CultureInvariant);
         if (movedKeywordDamage.Success)
             triggers.Add(new(TriggerKinds.UnitMovedSourceKeywordDamage, TriggerTimings.UnitMoved,
                 movedKeywordDamage.Value, TargetScope: TriggerTargetScopes.UnitOnAnyBattlefield,
                 Optional: true, DamageSourceKeyword: movedKeywordDamage.Groups["keyword"].Value));
-        var movedTypedDiscard = Regex.Match(text,
+        var movedTypedDiscard = RulePattern.Match(text,
             @"当我移动时，抽一张牌，然后弃置一张手牌。\s*随后，根据被弃置卡牌的类型，执行以下效果：\s*\*法术\s*—\s*抽一张牌。\s*\*装备\s*—\s*让最多两枚符文变为活跃状态。\s*\*单位\s*—\s*让我本回合内\{\{S\}\}\+3。?",
             RegexOptions.CultureInvariant);
         if (movedTypedDiscard.Success)
@@ -567,7 +568,7 @@ public static class TriggerParser
                 movedTypedDiscard.Value, "Draw first, discard one, then create every applicable type's independent inline trigger.",
                 TargetScope: TriggerTargetScopes.SourceUnit, DrawCount: 1, DiscardCount: 1,
                 RuneReadyCount: 2, PowerDelta: 3, Duration: TriggerDurations.UntilEndOfTurn));
-        var movedReveal = Regex.Match(text,
+        var movedReveal = RulePattern.Match(text,
             @"(?:每当|当)我移动时，展示你主牌堆顶部的一张牌。\s*如果是一张单位牌，则抽取该卡牌。\s*否则，将其放入你的废牌堆并给予我在本回合内\{\{S\}\}\+(?<might>[0-9一两二三四五六七八九十]+)。?",
             RegexOptions.CultureInvariant);
         if (movedReveal.Success)
@@ -577,7 +578,7 @@ public static class TriggerParser
                 Duration: TriggerDurations.UntilEndOfTurn, DrawCount: 1, RevealCount: 1,
                 RevealSourceZone: TriggerZones.MainDeck, RevealMatchCardFilter: TriggerCardFilters.TagPrefix + "CARD_TYPE:UNIT",
                 RevealMatchDestinationZone: TriggerZones.Hand, RevealMissDestinationZone: TriggerZones.Graveyard));
-        var movedPowerfulReveal = Regex.Match(text,
+        var movedPowerfulReveal = RulePattern.Match(text,
             @"当我移动时，展示你主牌堆顶部的一张牌。\s*如果其为\{\{强力\}\}单位，则抽取该卡牌。\s*否则将其回收。",
             RegexOptions.CultureInvariant);
         if (movedPowerfulReveal.Success)
@@ -586,7 +587,7 @@ public static class TriggerParser
                 DrawCount: 1, RevealCount: 1, RequiredPowerThreshold: PowerfulUnitPowerThreshold,
                 RevealSourceZone: TriggerZones.MainDeck, RevealMatchCardFilter: TriggerCardFilters.TagPrefix + "CARD_TYPE:UNIT",
                 RevealMatchDestinationZone: TriggerZones.Hand, RevealMissDestinationZone: TriggerZones.MainDeck));
-        var movedEquipmentReveal = Regex.Match(text,
+        var movedEquipmentReveal = RulePattern.Match(text,
             @"当我移动时，展示你主牌堆顶部的一张牌。\s*如果是一张装备牌，则抽取该卡牌，否则将其回收。",
             RegexOptions.CultureInvariant);
         if (movedEquipmentReveal.Success)
@@ -595,16 +596,16 @@ public static class TriggerParser
                 TargetScope: TriggerTargetScopes.SourceUnit, DrawCount: 1, RevealCount: 1,
                 RevealSourceZone: TriggerZones.MainDeck, RevealMatchCardFilter: TriggerCardFilters.TagPrefix + "CARD_TYPE:EQUIPMENT",
                 RevealMatchDestinationZone: TriggerZones.Hand, RevealMissDestinationZone: TriggerZones.MainDeck));
-        var endReveal = Regex.Match(text, @"在你的回合结束时，从主牌堆顶部开始逐一展示卡牌，直到翻出一名单位为止，将其放逐，然后将其打出，无视费用，并回收其余的卡牌。", RegexOptions.CultureInvariant);
+        var endReveal = RulePattern.Match(text, @"在你的回合结束时，从主牌堆顶部开始逐一展示卡牌，直到翻出一名单位为止，将其放逐，然后将其打出，无视费用，并回收其余的卡牌。", RegexOptions.CultureInvariant);
         if (endReveal.Success) triggers.Add(new(TriggerKinds.TurnEndRevealUntilUnit, TriggerTimings.TurnEnd, endReveal.Value,
             "End-step reveal until first unit, banish and normal free pending play.", RevealSourceZone: TriggerZones.MainDeck,
             BanishCount: 1, PlayCount: 1, PlayOriginZone: "BANISHED", PlayDestinationZone: TriggerZones.Stack,
             RecycleDestinationZone: TriggerZones.MainDeck));
-        var endRecycleRunes = Regex.Match(text, @"在你的回合结束时，回收你的所有符文，然后召出(?<count>[0-9一两二三四五六七八九十]+)枚休眠的符文。", RegexOptions.CultureInvariant);
+        var endRecycleRunes = RulePattern.Match(text, @"在你的回合结束时，回收你的所有符文，然后召出(?<count>[0-9一两二三四五六七八九十]+)枚休眠的符文。", RegexOptions.CultureInvariant);
         if (endRecycleRunes.Success) triggers.Add(new(TriggerKinds.TurnEndRecycleRunesCall, TriggerTimings.TurnEnd,
             endRecycleRunes.Value, "Recycle all controlled runes in owner-chosen bottom order, then channel exhausted runes.",
             RuneCallCount: ParseChineseNumber(endRecycleRunes.Groups["count"].Value)));
-        var endEquipment = Regex.Match(text,
+        var endEquipment = RulePattern.Match(text,
             @"在你(?:的)?回合结束时，(?<controlled>如果此战场受你控制，则)?打出(?<count>[0-9一两二三四五六七八九十]+)个休眠的“(?<name>[^”]+)”装备指示物。", RegexOptions.CultureInvariant);
         if (endEquipment.Success) triggers.Add(new(TriggerKinds.TurnEndCreateEquipmentToken, TriggerTimings.TurnEnd,
             endEquipment.Value, "Capture the end-step battlefield condition once (CN 383.2.a.1), then create exhausted equipment in base.",
@@ -612,11 +613,11 @@ public static class TriggerParser
             CreatedTokenName: endEquipment.Groups["name"].Value, CreatedTokenDestination: TriggerZones.Base,
             CreatedTokenExhausted: true, RequiresSourceBattlefieldAtTrigger: endEquipment.Groups["controlled"].Success,
             RequiresControlledSourceBattlefieldAtTrigger: endEquipment.Groups["controlled"].Success));
-        var endReady = Regex.Match(text, @"在你(?:的)?回合结束时，(?<here>如果我位于战场上，则)?让最多(?<count>[0-9一两二三四五六七八九十]+)枚(?:友方)?符文变为活跃状态。", RegexOptions.CultureInvariant);
+        var endReady = RulePattern.Match(text, @"在你(?:的)?回合结束时，(?<here>如果我位于战场上，则)?让最多(?<count>[0-9一两二三四五六七八九十]+)枚(?:友方)?符文变为活跃状态。", RegexOptions.CultureInvariant);
         if (endReady.Success) triggers.Add(new(TriggerKinds.TurnEndReadyRunes, TriggerTimings.TurnEnd, endReady.Value,
             "End-step optional rune target confirmation before ordinary response.", RuneReadyCount: ParseChineseNumber(endReady.Groups["count"].Value),
             TargetScope: TriggerTargetScopes.OwnedRuneInBase, Optional: true, RequiresSourceBattlefieldAtTrigger: endReady.Groups["here"].Success));
-        var attackDeck = Regex.Match(text,
+        var attackDeck = RulePattern.Match(text,
             @"当我进攻时[，,]\s*你可以选择展示你主牌堆顶部的(?<count>[0-9一两二三四五六七八九十]+)张牌。\s*你可以选择放逐其中一张，然后将其打出。\s*如果打出的卡牌为单位，则可以选择将其打出到此处。\s*回收其余的卡牌。?",
             RegexOptions.CultureInvariant);
         var hasAttackDeck = attackDeck.Success;
@@ -629,7 +630,7 @@ public static class TriggerParser
                 PayPlayPowerCosts: true, Optional: true, PlayUnitAtSourceLocation: true));
         var hasAttachmentModes = TryParseAttachmentModes(text, out var attachmentModes);
         if (hasAttachmentModes) triggers.Add(attachmentModes);
-        var destroyEquipmentGrant = Regex.Match(text,
+        var destroyEquipmentGrant = RulePattern.Match(text,
             @"当你打出我时，你可以选择摧毁一件友方装备。若如此做，则在本回合内，你可以选择从手牌中打出一件法力费用不高于\{\{(?<mana>[0-9]+)\}\}的装备，无视其法力费用(?:（仍需支付所有符能费用）)?。?",
             RegexOptions.CultureInvariant);
         if (destroyEquipmentGrant.Success) triggers.Add(new(TriggerKinds.SourceUnitPlayedDestroyEquipmentGrantTurnPlay,
@@ -637,7 +638,7 @@ public static class TriggerParser
             TargetScope: TriggerTargetScopes.FriendlyEquipment, DestroyCount: 1, PlayCount: 1,
             PlayOriginZone: TriggerZones.Hand, MaximumPlayedCardManaCost: int.Parse(destroyEquipmentGrant.Groups["mana"].Value),
             IgnorePlayManaCost: true, PayPlayPowerCosts: true, Duration: TriggerDurations.UntilEndOfTurn, Optional: true));
-        var selfActionPower = Regex.Match(text,
+        var selfActionPower = RulePattern.Match(text,
             @"当你选择我为目标[、,，]?或让我变为活跃状态时[，,]\s*(?:给予|让)我(?:在)?本回合内\{\{S\}\}\+(?<might>[0-9一两二三四五六七八九十]+)。?",
             RegexOptions.CultureInvariant);
         if (selfActionPower.Success)
@@ -645,13 +646,13 @@ public static class TriggerParser
                 selfActionPower.Value, "Controller targeting and ready instructions each earn a separate self Might ability.",
                 TargetScope: TriggerTargetScopes.SourceUnit, PowerDelta: ParseChineseNumber(selfActionPower.Groups["might"].Value),
                 Duration: TriggerDurations.UntilEndOfTurn));
-        var readiedModes = Regex.Match(text,
+        var readiedModes = RulePattern.Match(text,
             @"当我变为活跃状态时，选择一个给予我在本回合内的效果\s*[—-]\s*-\s*\{\{强攻2\}\}(?:（[^）]*）)?[。]?\s*-\s*\{\{法盾2\}\}(?:（[^）]*）)?[。]?\s*-\s*\{\{游走\}\}(?:（[^）]*）)?[。]?",
             RegexOptions.CultureInvariant);
         if (readiedModes.Success) triggers.Add(new(TriggerKinds.SourceReadiedChooseKeyword, TriggerTimings.SourceReadied,
             readiedModes.Value, TargetScope: TriggerTargetScopes.SourceUnit, Duration: TriggerDurations.UntilEndOfTurn,
             Modes: [new("ASSAULT_2", "强攻2", GrantedKeyword: "强攻2"), new("WARD_2", "法盾2", GrantedKeyword: "法盾2"), new("ROAM", "游走", GrantedKeyword: "游走")]));
-        var equipmentDraw = Regex.Match(text,
+        var equipmentDraw = RulePattern.Match(text,
             @"当你打出我时，如果你控制着不少于(?<equipment>[0-9一两二三四五六七八九十]+)件其他装备，则抽(?<draw>[0-9一两二三四五六七八九十]+)张牌。?",
             RegexOptions.CultureInvariant);
         if (equipmentDraw.Success)
@@ -812,7 +813,7 @@ public static class TriggerParser
     private static bool TryParseAttachmentModes(string text, out TriggerSpec trigger)
     {
         trigger = default!;
-        var match = Regex.Match(text,
+        var match = RulePattern.Match(text,
             @"当你为我贴附一件武装时，(?:从以下中选择一个本回合未选过的效果|选择一个在本回合内未选过的效果)\s*[—-]\s*(?<options>[\s\S]+)",
             RegexOptions.CultureInvariant);
         if (!match.Success) return false;
@@ -820,9 +821,9 @@ public static class TriggerParser
         foreach (var line in match.Groups["options"].Value.Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
             var option = line.Trim().TrimStart('-').Trim();
-            var ready = Regex.Match(option, @"^让([0-9一两二三四五六七八九十]+)枚符文变为活跃状态。?$", RegexOptions.CultureInvariant);
-            var call = Regex.Match(option, @"^召出([0-9一两二三四五六七八九十]+)枚休眠的?符文。?$", RegexOptions.CultureInvariant);
-            var boon = Regex.Match(option, @"^给予一名友方单位(?:\{\{增益\}\}|增益)。?$", RegexOptions.CultureInvariant);
+            var ready = RulePattern.Match(option, @"^让([0-9一两二三四五六七八九十]+)枚符文变为活跃状态。?$", RegexOptions.CultureInvariant);
+            var call = RulePattern.Match(option, @"^召出([0-9一两二三四五六七八九十]+)枚休眠的?符文。?$", RegexOptions.CultureInvariant);
+            var boon = RulePattern.Match(option, @"^给予一名友方单位(?:\{\{增益\}\}|增益)。?$", RegexOptions.CultureInvariant);
             if (ready.Success) modes.Add(new("READY_RUNES", option, RuneReadyCount: ParseChineseNumber(ready.Groups[1].Value)));
             else if (call.Success) modes.Add(new("CHANNEL_RUNE", option, RuneCallCount: ParseChineseNumber(call.Groups[1].Value)));
             else if (boon.Success) modes.Add(new("GRANT_BOON", option, BoonCount: 1, TargetScope: TriggerTargetScopes.ControlledUnitOnField));
@@ -840,7 +841,7 @@ public static class TriggerParser
         out TriggerSpec trigger)
     {
         trigger = default!;
-        var match = Regex.Match(
+        var match = RulePattern.Match(
             text,
             @"当你打出我时，你可以选择从你的废牌堆中打出一个法力费用不高于\{\{([0-9一两二三四五六七八九十]+)\}\}的法术，无需支付其法力费用（仍需支付所有符能费用）。?打出该法术后，将其回收。?",
             RegexOptions.CultureInvariant);
@@ -870,7 +871,7 @@ public static class TriggerParser
     private static bool TryParseLegendHighCostSpellBanishCompletion(string text, out TriggerSpec trigger)
     {
         trigger = default!;
-        var match = Regex.Match(
+        var match = RulePattern.Match(
             text,
             @"当你打出一个法术时，如果消耗了不低于\{\{(\d+)\}\}法力，则你可以选择将该法术放逐。?如果以此方法放逐了(.+)张法术牌，则将这些法术牌放入各自的废牌堆，召出(.+)枚符文，并抽一张牌",
             RegexOptions.CultureInvariant);
@@ -896,7 +897,7 @@ public static class TriggerParser
     private static bool TryParseUnitLastBreathDrawOne(string text, out TriggerSpec trigger)
     {
         trigger = default!;
-        var match = Regex.Match(
+        var match = RulePattern.Match(
             text,
             @"(?:\{\{绝念\}\}\s*[—-]|\{\{绝念>\}\})\s*抽一张牌(?:。若此时是你的开始阶段，则改为抽([一二两三四五六七八九十0-9]+)张牌)?",
             RegexOptions.CultureInvariant);
@@ -919,7 +920,7 @@ public static class TriggerParser
     private static bool TryParseUnitLastBreathCallRunes(string text, out TriggerSpec trigger)
     {
         trigger = default!;
-        var match = Regex.Match(
+        var match = RulePattern.Match(
             text,
             @"(?:(?<empowered>\{\{已强化>\}\})[ \t]*\{\{>绝念>\}\}|\{\{绝念>?\}\})\s*[—-]?\s*召出(?<count>[0-9一两二三四五六七八九十]+)枚休眠的符文(?=[。（(\r\n]|$)",
             RegexOptions.CultureInvariant);
@@ -948,7 +949,7 @@ public static class TriggerParser
     private static bool TryParseUnitLastBreathCallRunesThenDraw(string text, out TriggerSpec trigger)
     {
         trigger = default!;
-        var match = Regex.Match(text,
+        var match = RulePattern.Match(text,
             @"(?:^|[\r\n])[ \t]*\{\{绝念>?\}\}\s*[—-]?\s*召出(?<runes>[0-9一两二三四五六七八九十]+)枚休眠的符文，再抽(?<draws>[0-9一两二三四五六七八九十]+)张牌(?=[。（(\r\n]|$)",
             RegexOptions.CultureInvariant);
         if (!match.Success) return false;
@@ -965,7 +966,7 @@ public static class TriggerParser
     private static bool TryParseUnitLastBreathRecycleSelfReadyAllRunes(string text, out TriggerSpec trigger)
     {
         trigger = default!;
-        var match = Regex.Match(text,
+        var match = RulePattern.Match(text,
             @"(?:^|[\r\n])[ \t]*\{\{绝念>?\}\}\s*[—-]?\s*回收我，以此让你的所有符文变为活跃状态(?=[。（(\r\n]|$)",
             RegexOptions.CultureInvariant);
         if (!match.Success) return false;
@@ -979,7 +980,7 @@ public static class TriggerParser
     private static bool TryParseUnitLastBreathCreateDormantGold(string text, out TriggerSpec trigger)
     {
         trigger = default!;
-        var match = Regex.Match(
+        var match = RulePattern.Match(
             text,
             @"\{\{绝念>?\}\}\s*[—-]?\s*打出([0-9一两二三四五六七八九十]+)?个休眠的“金币”装备指示物",
             RegexOptions.CultureInvariant);
@@ -1008,7 +1009,7 @@ public static class TriggerParser
     private static bool TryParseUnitLastBreathDiscardDraw(string text, out TriggerSpec trigger)
     {
         trigger = default!;
-        var match = Regex.Match(
+        var match = RulePattern.Match(
             text,
             @"\{\{绝念>?\}\}\s*[—-]?\s*弃置([0-9一两二三四五六七八九十]+)张手牌，然后抽([0-9一两二三四五六七八九十]+)张牌",
             RegexOptions.CultureInvariant);
@@ -1031,7 +1032,7 @@ public static class TriggerParser
     private static bool TryParseUnitLastBreathPowerfulDraw(string text, out TriggerSpec trigger)
     {
         trigger = default!;
-        var match = Regex.Match(
+        var match = RulePattern.Match(
             text,
             @"\{\{绝念>?\}\}\s*[—-]?\s*如果我为\{\{强力\}\}单位，则抽([0-9一两二三四五六七八九十]+)张牌",
             RegexOptions.CultureInvariant);
@@ -1054,7 +1055,7 @@ public static class TriggerParser
     private static bool TryParseUnitLastBreathSourceBattlefieldAoeDamage(string text, out TriggerSpec trigger)
     {
         trigger = default!;
-        var match = Regex.Match(
+        var match = RulePattern.Match(
             text,
             @"\{\{绝念>?\}\}\s*[—-]?\s*对我所处战场上的所有单位各造成([0-9一两二三四五六七八九十]+)点伤害",
             RegexOptions.CultureInvariant);
@@ -1076,7 +1077,7 @@ public static class TriggerParser
     private static bool TryParseUnitLastBreathCreateBaseUnit(string text, out TriggerSpec trigger)
     {
         trigger = default!;
-        var match = Regex.Match(
+        var match = RulePattern.Match(
             text,
             @"(?:(?<empowered>\{\{已强化>\}\})[ \t]*\{\{>绝念>\}\}|\{\{绝念>?\}\})\s*[—-]?\s*打出(?<count>[0-9一两二三四五六七八九十]+)名(?<might>[0-9一两二三四五六七八九十]+)\{\{S\}\}的?“(?<name>[^”]+)”(?:单位指示物)?到你的基地(?:，它拥有\{\{(?<keyword>[^}]+)\}\})?",
             RegexOptions.CultureInvariant);
@@ -1116,7 +1117,7 @@ public static class TriggerParser
     private static bool TryParseBattlefieldConquerRevealRecycle(string text, out TriggerSpec trigger)
     {
         trigger = default!;
-        var match = Regex.Match(
+        var match = RulePattern.Match(
             text,
             @"当你征服此处时，查看主牌堆顶部的([0-9一两二三四五六七八九十]+)张牌。你可以选择从这[0-9一两二三四五六七八九十]+张牌中回收任意数量的卡牌，并将其余的卡牌按任意顺序放回原处",
             RegexOptions.CultureInvariant);
@@ -1142,7 +1143,7 @@ public static class TriggerParser
     private static bool TryParseBattlefieldConquerReadyEquipment(string text, out TriggerSpec trigger)
     {
         trigger = default!;
-        var match = Regex.Match(
+        var match = RulePattern.Match(
             text,
             @"当你征服此处时，你可以选择让([0-9一两二三四五六七八九十]+)件友方装备变为活跃状态。?如果它是一件武装，则你可以选择将其卸除",
             RegexOptions.CultureInvariant);
@@ -1165,7 +1166,7 @@ public static class TriggerParser
     private static bool TryParseBattlefieldDefendRevealSpell(string text, out TriggerSpec trigger)
     {
         trigger = default!;
-        var match = Regex.Match(
+        var match = RulePattern.Match(
             text,
             @"当你防守此处时，展示你主牌堆顶部的([0-9一两二三四五六七八九十]+)张牌。?如果是一张法术牌，则将其放入你的手牌，否则将其回收",
             RegexOptions.CultureInvariant);
@@ -1189,7 +1190,7 @@ public static class TriggerParser
 
     private static TriggerSpec ToTriggerSpec(string segment)
     {
-        var heldEmptyRuneScore = Regex.Match(segment,
+        var heldEmptyRuneScore = RulePattern.Match(segment,
             @"^当你据守此处时，如果你的符文牌堆为空，则你获得([0-9一两二三四五六七八九十]+)分。?$",
             RegexOptions.CultureInvariant);
         if (heldEmptyRuneScore.Success)
@@ -1198,7 +1199,7 @@ public static class TriggerParser
                 RequiredEmptyZone: TriggerZones.RuneDeck,
                 ScoreAmount: ParseChineseNumber(heldEmptyRuneScore.Groups[1].Value));
 
-        var conquerDiscardRune = Regex.Match(segment,
+        var conquerDiscardRune = RulePattern.Match(segment,
             @"^当你征服此处时，你可以选择弃置一张手牌并召出一枚休眠的符文。?$",
             RegexOptions.CultureInvariant);
         if (conquerDiscardRune.Success)
@@ -1207,7 +1208,7 @@ public static class TriggerParser
                 DiscardSourceZone: TriggerZones.Hand, DiscardDestinationZone: TriggerZones.Graveyard,
                 RuneCallCount: 1, Optional: true);
 
-        var heldDormantEquipment = Regex.Match(segment,
+        var heldDormantEquipment = RulePattern.Match(segment,
             @"^当我据守一处战场时，打出(?<count>[0-9一两二三四五六七八九十]+)个休眠的“(?<name>[^”]+)”装备指示物。?$",
             RegexOptions.CultureInvariant);
         if (heldDormantEquipment.Success && ParseChineseNumber(heldDormantEquipment.Groups["count"].Value) is > 0 and var dormantEquipmentCount)
@@ -1216,7 +1217,7 @@ public static class TriggerParser
                 CreatedTokenName: heldDormantEquipment.Groups["name"].Value,
                 CreatedTokenDestination: TriggerTokenDestinations.OwnerBase, CreatedTokenExhausted: true);
 
-        var heldEquipment = Regex.Match(segment,
+        var heldEquipment = RulePattern.Match(segment,
             @"^当我据守一处战场时，打出(?<count>[0-9一两二三四五六七八九十]+)个“(?<name>[^”]+)”装备指示物到一处单一战场。?$",
             RegexOptions.CultureInvariant);
         if (heldEquipment.Success && ParseChineseNumber(heldEquipment.Groups["count"].Value) is > 0 and var equipmentCount)
@@ -1225,7 +1226,7 @@ public static class TriggerParser
                 CreatedTokenName: heldEquipment.Groups["name"].Value,
                 CreatedTokenDestination: TriggerTokenDestinations.Battlefield, CreatedTokenExhausted: false);
 
-        var playedHereToken = Regex.Match(segment,
+        var playedHereToken = RulePattern.Match(segment,
             @"^(?:(?<play>当你打出我时)|(?<held>当我据守一处战场时))，在此处(?:额外)?打出(?:一名|一个)(?<ready>活跃的|处于活跃状态的)?(?<might>[1-9][0-9]*)\{\{S\}\}(?:的)?“(?<name>[^”]+)”(?:单位指示物)?(?:，它拥有\{\{(?<keyword>[^}]+)\}\})?。?$",
             RegexOptions.CultureInvariant);
         if (playedHereToken.Success)
@@ -1242,7 +1243,7 @@ public static class TriggerParser
             return new(TriggerKinds.SourcePlayedOrFirstEquipmentReadyOtherObject, TriggerTimings.SourcePlayedOrFirstEquipmentPlayed,
                 segment, TargetScope: TriggerTargetScopes.OtherExhaustedFieldObject, Optional: true,
                 OncePerTurn: true, ExcludesTokens: true, ObjectReadyCount: 1);
-        var playedOrScoredToken = Regex.Match(segment,
+        var playedOrScoredToken = RulePattern.Match(segment,
             @"^当你打出我时，或当我得分时，打出一名具有“(?<tag>[^”]+)”属性的(?<might>[1-9][0-9]*)\{\{S\}\}“(?<name>[^”]+)”。?$",
             RegexOptions.CultureInvariant);
         if (playedOrScoredToken.Success && int.TryParse(playedOrScoredToken.Groups["might"].Value, out var tokenMight))
@@ -1257,7 +1258,7 @@ public static class TriggerParser
         if (segment.TrimEnd('。') == "当我据守一处战场时，如果你在此处控制着正面朝下的卡牌，则获得1分")
             return new(TriggerKinds.UnitBattlefieldHeldScore, TriggerTimings.BattlefieldHeld, segment,
                 TargetScope: TriggerTargetScopes.SourceUnit, ScoreAmount: 1, RequiresControlledFaceDownCardHere: true);
-        var exactOtherFriendlyHeld = Regex.Match(segment,
+        var exactOtherFriendlyHeld = RulePattern.Match(segment,
             @"^当我据守一处战场时，如果(?:你在此处控制的|此处受你控制的)其他单位有且仅有(?<count>[0-9一两二三四五六七八九十]+)个，则(?:(?:抽(?<draw>[0-9一两二三四五六七八九十]+)张牌)|(?:你获得(?<score>[0-9一两二三四五六七八九十]+)分))[。]?$",
             RegexOptions.CultureInvariant);
         if (exactOtherFriendlyHeld.Success)
@@ -1272,7 +1273,7 @@ public static class TriggerParser
                 RequiredExactOtherFriendlyBattlefieldUnits: ParseChineseNumber(exactOtherFriendlyHeld.Groups["count"].Value));
         }
 
-        var unitBattlefieldHeldDrawMatch = Regex.Match(
+        var unitBattlefieldHeldDrawMatch = RulePattern.Match(
             segment,
             @"当我据守一处战场时，抽([0-9一两二三四五六七八九十]+)张牌。?$",
             RegexOptions.CultureInvariant);
@@ -1287,7 +1288,7 @@ public static class TriggerParser
                 DrawCount: ParseChineseNumber(unitBattlefieldHeldDrawMatch.Groups[1].Value));
         }
 
-        var unitBoonGrantedReadySelfMatch = Regex.Match(
+        var unitBoonGrantedReadySelfMatch = RulePattern.Match(
             segment,
             @"当你给予我增益时，让我变为活跃状态。?$",
             RegexOptions.CultureInvariant);
@@ -1302,7 +1303,7 @@ public static class TriggerParser
                 ReadiesSource: true);
         }
 
-        var unitConquestGrantSelfBoonMatch = Regex.Match(
+        var unitConquestGrantSelfBoonMatch = RulePattern.Match(
             segment,
             @"当(?:我被打出时、或|你打出我时，或)当我征服一处战场时，给予我增益。?$",
             RegexOptions.CultureInvariant);
@@ -1317,7 +1318,7 @@ public static class TriggerParser
                 BoonCount: 1);
         }
 
-        var unitConquestReadySelfOnceMatch = Regex.Match(
+        var unitConquestReadySelfOnceMatch = RulePattern.Match(
             segment,
             @"每回合首次，当我征服一处战场时，让我变为活跃状态。?$",
             RegexOptions.CultureInvariant);
@@ -1332,7 +1333,7 @@ public static class TriggerParser
                 OncePerTurn: true);
         }
 
-        var unitConquestGrantFriendlyBoonMatch = Regex.Match(
+        var unitConquestGrantFriendlyBoonMatch = RulePattern.Match(
             segment,
             @"当我征服一处战场时，给予一名友方单位(?:\{\{增益\}\}|增益)。?$",
             RegexOptions.CultureInvariant);
@@ -1347,7 +1348,7 @@ public static class TriggerParser
                 BoonCount: 1);
         }
 
-        var unitConquestAdditionalActivationMatch = Regex.Match(
+        var unitConquestAdditionalActivationMatch = RulePattern.Match(
             segment,
             @"你征服此处时的征服效果额外触发([0-9一两二三四五六七八九十]+)次。?$",
             RegexOptions.CultureInvariant);
@@ -1362,7 +1363,7 @@ public static class TriggerParser
                 AdditionalTriggerCount: ParseChineseNumber(unitConquestAdditionalActivationMatch.Groups[1].Value));
         }
 
-        var unitConquestFriendlyPowerUntilEndMatch = Regex.Match(
+        var unitConquestFriendlyPowerUntilEndMatch = RulePattern.Match(
             segment,
             @"当我征服一处战场时，让一名友方单位本回合内\{\{S\}\}\+([0-9一两二三四五六七八九十]+)。?$",
             RegexOptions.CultureInvariant);
@@ -1378,7 +1379,7 @@ public static class TriggerParser
                 Duration: TriggerDurations.UntilEndOfTurn);
         }
 
-        var unitConquestDestroyEquipmentGrantSelfBoonMatch = Regex.Match(
+        var unitConquestDestroyEquipmentGrantSelfBoonMatch = RulePattern.Match(
             segment,
             @"当我征服一处战场时，你可以选择摧毁一件装备，以此给予我增益。?$",
             RegexOptions.CultureInvariant);
@@ -1395,7 +1396,7 @@ public static class TriggerParser
                 Optional: true);
         }
 
-        if (Regex.IsMatch(segment,
+        if (RulePattern.IsMatch(segment,
             @"^每当你征服一处战场时，你可以选择弃置一张手牌，以此让此牌从废牌堆返回你的手牌。?$",
             RegexOptions.CultureInvariant))
         {
@@ -1413,7 +1414,7 @@ public static class TriggerParser
                 Optional: true);
         }
 
-        var unitConquestPayReturnSelfToHandMatch = Regex.Match(
+        var unitConquestPayReturnSelfToHandMatch = RulePattern.Match(
             segment,
             @"每?当我征服一处战场时，你可以选择支付\{\{([0-9一两二三四五六七八九十]+)\}\}来让我返回所属的手牌。?$",
             RegexOptions.CultureInvariant);
@@ -1432,7 +1433,7 @@ public static class TriggerParser
                 Optional: true);
         }
 
-        var unitConquestPlayLowCostGraveyardSpellRecycleMatch = Regex.Match(
+        var unitConquestPlayLowCostGraveyardSpellRecycleMatch = RulePattern.Match(
             segment,
             @"当我征服一处战场时，你可以选择从废牌堆中打出一张法力费用低于你当前分数的法术牌，无需支付其法力费用，然后将其回收（仍需支付所有符能费用）。?$",
             RegexOptions.CultureInvariant);
@@ -1455,7 +1456,7 @@ public static class TriggerParser
                 Optional: true);
         }
 
-        var unitConquestRecycleFriendlyPlayGraveyardMechanicalUnitMatch = Regex.Match(
+        var unitConquestRecycleFriendlyPlayGraveyardMechanicalUnitMatch = RulePattern.Match(
             segment,
             @"当我征服一处战场时，你可以选择回收另一名友方单位，以此从废牌堆中打出一名“机械”属性单位，将其所需法力费用减去被回收单位的战力。?$",
             RegexOptions.CultureInvariant);
@@ -1477,7 +1478,7 @@ public static class TriggerParser
                 Optional: true);
         }
 
-        var friendlyDestroyedDrawPut = Regex.Match(segment,
+        var friendlyDestroyedDrawPut = RulePattern.Match(segment,
             @"^当一名友方单位被摧毁时，你可以选择让我变为休眠状态，以此抽(?<draw>[0-9一两二三四五六七八九十]+)张牌，然后将一张手牌放到主牌堆的顶部或底部。?$",
             RegexOptions.CultureInvariant);
         if (friendlyDestroyedDrawPut.Success)
@@ -1486,7 +1487,7 @@ public static class TriggerParser
                 DrawCount: ParseChineseNumber(friendlyDestroyedDrawPut.Groups["draw"].Value),
                 ExhaustsSource: true, Optional: true);
 
-        var controllerStunnedEnemyDraw = Regex.Match(segment,
+        var controllerStunnedEnemyDraw = RulePattern.Match(segment,
             @"^每当你摧毁一名被眩晕的敌方单位时，你可以选择让(?:此牌|我)变为休眠状态，以此抽(?<draw>[0-9一两二三四五六七八九十]+)张牌。?$",
             RegexOptions.CultureInvariant);
         if (controllerStunnedEnemyDraw.Success)
@@ -1494,22 +1495,22 @@ public static class TriggerParser
                 TargetScope: TriggerTargetScopes.EnemyDestroyedUnit,
                 DrawCount: ParseChineseNumber(controllerStunnedEnemyDraw.Groups["draw"].Value),
                 ExhaustsSource: true, Optional: true);
-        if (Regex.IsMatch(segment,
+        if (RulePattern.IsMatch(segment,
                 @"^每当一名拥有(?:\{\{)?增益(?:\}\})?的友方单位被摧毁时，给予另一名友方单位(?:\{\{)?增益(?:\}\})?。?$",
                 RegexOptions.CultureInvariant))
             return new TriggerSpec(TriggerKinds.FriendlyBoonedUnitDestroyedBoonOther, TriggerTimings.UnitDestroyed, segment,
                 TargetScope: TriggerTargetScopes.OtherControlledUnitOnField, BoonCount: 1);
 
-        var stunnedEnemyDraw = Regex.Match(segment,
+        var stunnedEnemyDraw = RulePattern.Match(segment,
             @"^当一名被眩晕的敌方单位在此处被摧毁时，抽([0-9一两二三四五六七八九十]+)张牌。?$", RegexOptions.CultureInvariant);
         if (stunnedEnemyDraw.Success)
             return new TriggerSpec(TriggerKinds.UnitStunnedEnemyDestroyedHereDraw, TriggerTimings.UnitDestroyed, segment,
                 TargetScope: TriggerTargetScopes.EnemyUnitHere, DrawCount: ParseChineseNumber(stunnedEnemyDraw.Groups[1].Value));
-        if (Regex.IsMatch(segment, @"^当至少一名友方单位被摧毁时，给予一名友方单位\{\{增益\}\}。?$", RegexOptions.CultureInvariant))
+        if (RulePattern.IsMatch(segment, @"^当至少一名友方单位被摧毁时，给予一名友方单位\{\{增益\}\}。?$", RegexOptions.CultureInvariant))
             return new TriggerSpec(TriggerKinds.UnitFriendlyBatchDestroyedBoon, TriggerTimings.UnitDestroyed, segment,
                 TargetScope: TriggerTargetScopes.ControlledUnitOnField, BoonCount: 1);
 
-        var unitEnemyDestroyedHereCallRuneMatch = Regex.Match(
+        var unitEnemyDestroyedHereCallRuneMatch = RulePattern.Match(
             segment,
             @"每回合一次，当此处有一名敌方单位被摧毁时，召出([0-9一两二三四五六七八九十]+)枚休眠的符文。?$",
             RegexOptions.CultureInvariant);
@@ -1525,7 +1526,7 @@ public static class TriggerParser
                 OncePerTurn: true);
         }
 
-        var unitFriendlyDestroyedGainExperienceMatch = Regex.Match(
+        var unitFriendlyDestroyedGainExperienceMatch = RulePattern.Match(
             segment,
             @"当另一名友方单位被摧毁时，获得([0-9一两二三四五六七八九十]+)经验。?$",
             RegexOptions.CultureInvariant);
@@ -1540,7 +1541,7 @@ public static class TriggerParser
                 ExperienceCount: ParseChineseNumber(unitFriendlyDestroyedGainExperienceMatch.Groups[1].Value));
         }
 
-        var unitFriendlyDestroyedPowerUntilEndMatch = Regex.Match(
+        var unitFriendlyDestroyedPowerUntilEndMatch = RulePattern.Match(
             segment,
             @"当另一名友方单位被摧毁时，让我本回合内\{\{S\}\}\+([0-9一两二三四五六七八九十]+)。?$",
             RegexOptions.CultureInvariant);
@@ -1556,7 +1557,7 @@ public static class TriggerParser
                 Duration: TriggerDurations.UntilEndOfTurn);
         }
 
-        var unitFirstFriendlyDestroyedDrawMatch = Regex.Match(
+        var unitFirstFriendlyDestroyedDrawMatch = RulePattern.Match(
             segment,
             @"每回合首次：当你的友方单位被摧毁时，抽一张牌。?$",
             RegexOptions.CultureInvariant);
@@ -1572,7 +1573,7 @@ public static class TriggerParser
                 OncePerTurn: true);
         }
 
-        var unitDestroyedNonMinionCreateMinionMatch = Regex.Match(
+        var unitDestroyedNonMinionCreateMinionMatch = RulePattern.Match(
             segment,
             @"如果我在场上，则每当你的另一名非“随从”单位被摧毁时，打出一名([0-9一两二三四五六七八九十]+)\{\{S\}\}的“随从”到你的基地。?$",
             RegexOptions.CultureInvariant);
@@ -1591,7 +1592,7 @@ public static class TriggerParser
                 CreatedTokenDestination: TriggerTokenDestinations.OwnerBase);
         }
 
-        var unitLastBreathDrawIfAloneMatch = Regex.Match(
+        var unitLastBreathDrawIfAloneMatch = RulePattern.Match(
             segment,
             @"(?:\{\{绝念\}\}\s*[—-]\s*)?当我被摧毁时，如果此处没有其他友方单位，则抽一张牌。?$",
             RegexOptions.CultureInvariant);
@@ -1607,7 +1608,7 @@ public static class TriggerParser
                 RequiresNoOtherFriendlyUnitAtSamePosition: true);
         }
 
-        var unitLastBreathDrawIfNotAloneMatch = Regex.Match(
+        var unitLastBreathDrawIfNotAloneMatch = RulePattern.Match(
             segment,
             @"(?:\{\{绝念>?\}\}\s*[—-]?\s*)?如果我被摧毁时未处于落单状态，则抽一张牌。?$",
             RegexOptions.CultureInvariant);
@@ -1623,7 +1624,7 @@ public static class TriggerParser
                 RequiresOtherFriendlyUnitAtSamePosition: true);
         }
 
-        var unitLastBreathCreateBaseUnitMatch = Regex.Match(
+        var unitLastBreathCreateBaseUnitMatch = RulePattern.Match(
             segment,
             @"(?:\{\{绝念>?\}\}\s*[—-]?\s*)?打出([0-9一两二三四五六七八九十]+)名([0-9一两二三四五六七八九十]+)\{\{S\}\}的?“([^”]+)”(?:单位指示物)?到你的基地(?:，它拥有\{\{([^}]+)\}\})?。?$",
             RegexOptions.CultureInvariant);
@@ -1653,7 +1654,7 @@ public static class TriggerParser
             }
         }
 
-        var unitConquestOverkillCreateDormantGoldMatch = Regex.Match(
+        var unitConquestOverkillCreateDormantGoldMatch = RulePattern.Match(
             segment,
             @"当我征服一处战场时，如果你给敌方单位分配了不低于([0-9一两二三四五六七八九十]+)点的过量伤害，则打出([0-9一两二三四五六七八九十]+)个休眠的“金币”装备指示物。?$",
             RegexOptions.CultureInvariant);
@@ -1673,7 +1674,7 @@ public static class TriggerParser
                 CreatedTokenKeywords: ["反应"]);
         }
 
-        var unitConquestAttackOverkillGainScoreMatch = Regex.Match(
+        var unitConquestAttackOverkillGainScoreMatch = RulePattern.Match(
             segment,
             @"当我通过进攻征服一处战场时，如果你给敌方单位造成过不低于([0-9一两二三四五六七八九十]+)点的过量伤害，则你获得的分数\+([0-9一两二三四五六七八九十]+)。?$",
             RegexOptions.CultureInvariant);
@@ -1689,7 +1690,7 @@ public static class TriggerParser
                 ScoreAmount: ParseChineseNumber(unitConquestAttackOverkillGainScoreMatch.Groups[2].Value));
         }
 
-        var empoweredConquestScore = Regex.Match(segment,
+        var empoweredConquestScore = RulePattern.Match(segment,
             @"^\{\{已强化>\}\}\s*当我征服一处战场时，你获得(?<score>[0-9一两二三四五六七八九十]+)分。?$",
             RegexOptions.CultureInvariant);
         if (empoweredConquestScore.Success)
@@ -1697,7 +1698,7 @@ public static class TriggerParser
                 TriggerTimings.UnitConquest, segment, TargetScope: TriggerTargetScopes.SourceUnit,
                 ScoreAmount: ParseChineseNumber(empoweredConquestScore.Groups["score"].Value), RequiresSourceEmpowered: true);
 
-        var conquestPlayedTypesScore = Regex.Match(segment,
+        var conquestPlayedTypesScore = RulePattern.Match(segment,
             @"^当我征服一处战场时，如果你在本回合内打出了一名非指示物单位、一件非指示物装备和一个法术，则你获得([0-9一两二三四五六七八九十]+)分。?$",
             RegexOptions.CultureInvariant);
         if (conquestPlayedTypesScore.Success)
@@ -1707,7 +1708,7 @@ public static class TriggerParser
                 TargetScope: TriggerTargetScopes.SourceUnit,
                 ScoreAmount: ParseChineseNumber(conquestPlayedTypesScore.Groups[1].Value));
 
-        var conquestUnit = Regex.Match(segment,
+        var conquestUnit = RulePattern.Match(segment,
             @"^当我征服一处战场时，打出(?<count>[0-9一两二三四五六七八九十]+)名(?<power>\d+)\{\{S\}\}的“(?<name>[^”]+)”到你的基地。?$",
             RegexOptions.CultureInvariant);
         if (conquestUnit.Success)
@@ -1718,7 +1719,7 @@ public static class TriggerParser
                 CreatedTokenName: conquestUnit.Groups["name"].Value,
                 CreatedTokenDestination: TriggerTokenDestinations.OwnerBase, CreatedTokenExhausted: true);
 
-        var unitConquestCreateDormantGoldMatch = Regex.Match(
+        var unitConquestCreateDormantGoldMatch = RulePattern.Match(
             segment,
             @"当我征服一处战场时，打出([0-9一两二三四五六七八九十]+)?个休眠的“金币”装备指示物。?$",
             RegexOptions.CultureInvariant);
@@ -1741,14 +1742,14 @@ public static class TriggerParser
                 CreatedTokenKeywords: ["反应"]);
         }
 
-        var movedRecruit = Regex.Match(segment,
+        var movedRecruit = RulePattern.Match(segment,
             @"^当我移动到一处战场时，在此处打出([0-9一两二三四五六七八九十]+)名([0-9一两二三四五六七八九十]+)\{\{S\}\}的“随从”(?:（它也位于此战场）)?。?$", RegexOptions.CultureInvariant);
         if (movedRecruit.Success)
             return new TriggerSpec(TriggerKinds.UnitMovedCreateUnitToken, TriggerTimings.UnitMoved, segment,
                 TargetScope: TriggerTargetScopes.SourceUnit, CreatedTokenCount: ParseChineseNumber(movedRecruit.Groups[1].Value),
                 CreatedTokenPower: ParseChineseNumber(movedRecruit.Groups[2].Value), CreatedTokenName: "随从",
                 CreatedTokenDestination: TriggerTokenDestinations.SourceLocation, CreatedTokenExhausted: true, MovementDestinationZone: "BATTLEFIELD");
-        var movedSprite = Regex.Match(segment,
+        var movedSprite = RulePattern.Match(segment,
             @"^当我移动时，在我移动的起点位置打出([0-9一两二三四五六七八九十]+)名([0-9一两二三四五六七八九十]+)\{\{S\}\}的“精灵”，它拥有\{\{瞬息\}\}。?$", RegexOptions.CultureInvariant);
         if (movedSprite.Success)
             return new TriggerSpec(TriggerKinds.UnitMovedCreateUnitToken, TriggerTimings.UnitMoved, segment,
@@ -1756,14 +1757,14 @@ public static class TriggerParser
                 CreatedTokenPower: ParseChineseNumber(movedSprite.Groups[2].Value), CreatedTokenName: "精灵",
                 CreatedTokenDestination: TriggerTokenDestinations.MovementOrigin, CreatedTokenExhausted: true, CreatedTokenKeywords: ["瞬息"]);
 
-        var opponentMovedDraw = Regex.Match(segment,
+        var opponentMovedDraw = RulePattern.Match(segment,
             @"^每当对手移动单位到我不在的其他战场时，你抽([0-9一两二三四五六七八九十]+)张牌。?(?:（基地不算作战场。）)?$", RegexOptions.CultureInvariant);
         if (opponentMovedDraw.Success)
             return new TriggerSpec(TriggerKinds.OpponentMovedToOtherBattlefieldDraw, TriggerTimings.UnitMoved, segment,
                 TargetScope: TriggerTargetScopes.MovedUnit, DrawCount: ParseChineseNumber(opponentMovedDraw.Groups[1].Value),
                 MovementDestinationZone: "BATTLEFIELD");
 
-        var movedDiscardDraw = Regex.Match(segment,
+        var movedDiscardDraw = RulePattern.Match(segment,
             @"^(?:每当|当)我移动时，弃置([0-9一两二三四五六七八九十]+)张手牌，然后抽([0-9一两二三四五六七八九十]+)张牌。?$", RegexOptions.CultureInvariant);
         if (movedDiscardDraw.Success)
             return new TriggerSpec(TriggerKinds.UnitMovedDiscardDraw, TriggerTimings.UnitMoved, segment,
@@ -1774,47 +1775,47 @@ public static class TriggerParser
             return new(TriggerKinds.UnitMovedGrantSourceKeywordsAndPower, TriggerTimings.UnitMoved, segment,
                 TargetScope: TriggerTargetScopes.OtherFriendlyUnitOnField, Optional: false,
                 Duration: TriggerDurations.UntilEndOfTurn, MovementDestinationZone: "BATTLEFIELD");
-        var movedOtherPower = Regex.Match(segment,
+        var movedOtherPower = RulePattern.Match(segment,
             @"^当我移动到一处战场时，让另一名友方单位在本回合内\{\{S\}\}\+(?<power>[0-9一两二三四五六七八九十]+)。?$", RegexOptions.CultureInvariant);
         if (movedOtherPower.Success)
             return new(TriggerKinds.UnitMovedOtherFriendlyPowerModifier, TriggerTimings.UnitMoved, segment,
                 TargetScope: TriggerTargetScopes.OtherFriendlyUnitOnField, Optional: false,
                 PowerDelta: ParseChineseNumber(movedOtherPower.Groups["power"].Value),
                 Duration: TriggerDurations.UntilEndOfTurn, MovementDestinationZone: "BATTLEFIELD");
-        var movedBurnPower = Regex.Match(segment,
+        var movedBurnPower = RulePattern.Match(segment,
             @"^当我移动时，你可以选择\{\{燃烧(?<count>[0-9一两二三四五六七八九十]+)\}\}，以此给予我在本回合内\{\{S\}\}\+(?<power>[0-9一两二三四五六七八九十]+)。?$", RegexOptions.CultureInvariant);
         if (movedBurnPower.Success)
             return new(TriggerKinds.UnitMovedPowerModifier, TriggerTimings.UnitMoved, segment,
                 TargetScope: TriggerTargetScopes.SourceUnit, MillCount: ParseChineseNumber(movedBurnPower.Groups["count"].Value),
                 PowerDelta: ParseChineseNumber(movedBurnPower.Groups["power"].Value), Optional: true, Duration: TriggerDurations.UntilEndOfTurn);
-        var movedDraw = Regex.Match(segment,
+        var movedDraw = RulePattern.Match(segment,
             @"^(?<empowered>\{\{已强化>\}\}\s*)?(?:每当|当)我移动时，(?:(?:如果你控制的符文数量不超过(?<runes>[0-9一两二三四五六七八九十]+)枚，则))?抽(?<count>[0-9一两二三四五六七八九十]+)张牌。?$", RegexOptions.CultureInvariant);
         if (movedDraw.Success)
             return new TriggerSpec(TriggerKinds.UnitMovedDraw, TriggerTimings.UnitMoved, segment,
                 TargetScope: TriggerTargetScopes.SourceUnit, DrawCount: ParseChineseNumber(movedDraw.Groups["count"].Value),
                 RequiresSourceEmpowered: movedDraw.Groups["empowered"].Success ? true : null,
                 MaximumControlledRunes: movedDraw.Groups["runes"].Success ? ParseChineseNumber(movedDraw.Groups["runes"].Value) : null);
-        var movedExperience = Regex.Match(segment,
+        var movedExperience = RulePattern.Match(segment,
             @"^(?:每当|当)我移动(至战场)?时，获得([0-9一两二三四五六七八九十]+)经验。?$", RegexOptions.CultureInvariant);
         if (movedExperience.Success)
             return new TriggerSpec(TriggerKinds.UnitMovedGainExperience, TriggerTimings.UnitMoved, segment,
                 TargetScope: TriggerTargetScopes.SourceUnit, ExperienceCount: ParseChineseNumber(movedExperience.Groups[2].Value),
                 MovementDestinationZone: movedExperience.Groups[1].Success ? "BATTLEFIELD" : null);
-        var movedPower = Regex.Match(segment,
+        var movedPower = RulePattern.Match(segment,
             @"^(?:每当|当)我从一处战场向其他位置移动时，让我本回合内\{\{S\}\}\+([0-9一两二三四五六七八九十]+)。?$", RegexOptions.CultureInvariant);
         if (movedPower.Success)
             return new TriggerSpec(TriggerKinds.UnitMovedPowerModifier, TriggerTimings.UnitMoved, segment,
                 TargetScope: TriggerTargetScopes.SourceUnit, PowerDelta: ParseChineseNumber(movedPower.Groups[1].Value),
                 Duration: TriggerDurations.UntilEndOfTurn, MovementOriginZone: "BATTLEFIELD");
 
-        var movedToBattlefieldPower = Regex.Match(segment,
+        var movedToBattlefieldPower = RulePattern.Match(segment,
             @"^(?:每当|当)我移动到一处战场时，给予我在本回合内\{\{S\}\}\+(?<amount>[0-9一两二三四五六七八九十]+)。?$", RegexOptions.CultureInvariant);
         if (movedToBattlefieldPower.Success)
             return new TriggerSpec(TriggerKinds.UnitMovedPowerModifier, TriggerTimings.UnitMoved, segment,
                 TargetScope: TriggerTargetScopes.SourceUnit, PowerDelta: ParseChineseNumber(movedToBattlefieldPower.Groups["amount"].Value),
                 Duration: TriggerDurations.UntilEndOfTurn, MovementDestinationZone: "BATTLEFIELD");
 
-        var unitMovedCreateDormantGoldMatch = Regex.Match(
+        var unitMovedCreateDormantGoldMatch = RulePattern.Match(
             segment,
             @"每当(?:我|其)移动时，打出([0-9一两二三四五六七八九十]+)?个休眠的“金币”装备指示物。?$",
             RegexOptions.CultureInvariant);
@@ -1837,7 +1838,7 @@ public static class TriggerParser
                 CreatedTokenKeywords: ["反应"]);
         }
 
-        var handCardsDiscardedReadySourcePowerMatch = Regex.Match(
+        var handCardsDiscardedReadySourcePowerMatch = RulePattern.Match(
             segment,
             @"每当你弃置任意数量的手牌时，让我变为活跃状态，且本回合内\{\{S\}\}\+([0-9一两二三四五六七八九十]+)。?$",
             RegexOptions.CultureInvariant);
@@ -1854,7 +1855,7 @@ public static class TriggerParser
                 ReadiesSource: true);
         }
 
-        var unitArmamentAttachedPayDrawMatch = Regex.Match(
+        var unitArmamentAttachedPayDrawMatch = RulePattern.Match(
             segment,
             @"当你为我贴附武装时，可以选择支付\{\{([0-9一两二三四五六七八九十]+)\}\}，以此抽([0-9一两二三四五六七八九十]+)张牌。?$",
             RegexOptions.CultureInvariant);
@@ -1871,14 +1872,14 @@ public static class TriggerParser
                 Optional: true);
         }
 
-        var selfMightEmpower = Regex.Match(segment,
+        var selfMightEmpower = RulePattern.Match(segment,
             @"^当我的战力变为(?<threshold>[1-9][0-9]*)或以上时，强化我。?(?:（[^）]*）)?$",
             RegexOptions.CultureInvariant);
         if (selfMightEmpower.Success && int.TryParse(selfMightEmpower.Groups["threshold"].Value, out var empowerThreshold))
             return new TriggerSpec(TriggerKinds.SourceMightReachedEmpower, TriggerTimings.SourceMightReached,
                 segment, TargetScope: TriggerTargetScopes.SourceUnit, RequiredPowerThreshold: empowerThreshold);
 
-        var legendBecameMightyRune = Regex.Match(segment,
+        var legendBecameMightyRune = RulePattern.Match(segment,
             @"当你的一名单位变为\{\{强力\}\}时，你可以选择让我变为休眠状态，以此召出一枚休眠的符文(?:。?（战力达到([0-9一两二三四五六七八九十]+)或以上时，即为强力单位。）)?。?$",
             RegexOptions.CultureInvariant);
         if (legendBecameMightyRune.Success)
@@ -1889,7 +1890,7 @@ public static class TriggerParser
                 RuneCallCount: 1, RequiredPowerThreshold: legendBecameMightyRune.Groups[1].Success
                     ? ParseChineseNumber(legendBecameMightyRune.Groups[1].Value) : PowerfulUnitPowerThreshold, Optional: true);
 
-        var unitControlledUnitPowerfulPayReadyMatch = Regex.Match(
+        var unitControlledUnitPowerfulPayReadyMatch = RulePattern.Match(
             segment,
             @"当你控制的一名单位变为\{\{强力\}\}时，你可以选择支付\{\{([^}]+)\}\}，以此让其变为活跃状态(?:。?（战力达到([0-9一两二三四五六七八九十]+)或以上时，即为强力单位。）)?。?$",
             RegexOptions.CultureInvariant);
@@ -1912,7 +1913,7 @@ public static class TriggerParser
                 Optional: true);
         }
 
-        var enemyAttackMight = Regex.Match(segment,
+        var enemyAttackMight = RulePattern.Match(segment,
             @"^当敌方单位进攻你控制的战场时[，,]\s*(?:让|给予)其(?:在)?本回合内\{\{S\}\}(?<delta>-\d+)[，,]\s*不得低于(?<minimum>\d+)\{\{S\}\}[。.]?$",
             RegexOptions.CultureInvariant);
         if (enemyAttackMight.Success && int.TryParse(enemyAttackMight.Groups["delta"].Value, out var enemyAttackDelta)
@@ -1922,14 +1923,14 @@ public static class TriggerParser
                 TargetScope: TriggerTargetScopes.TriggeringAttacker, PowerDelta: enemyAttackDelta,
                 Duration: "UNTIL_END_OF_TURN", MinimumPowerAfterModifier: enemyAttackMinimum);
 
-        if (Regex.IsMatch(segment, @"^当我进攻或防守时[，,]\s*让此处你控制的一名单位在本回合内\{\{坚守\}\}数值翻倍[。.]?$",
+        if (RulePattern.IsMatch(segment, @"^当我进攻或防守时[，,]\s*让此处你控制的一名单位在本回合内\{\{坚守\}\}数值翻倍[。.]?$",
             RegexOptions.CultureInvariant))
             return new TriggerSpec(TriggerKinds.UnitAttackOrDefendDoubleFriendlyKeywordHere, TriggerTimings.UnitAttackOrDefend,
                 segment, "Add the current numeric keyword value as a fixed turn modifier (CN433.1.a).",
                 TargetScope: TriggerTargetScopes.FriendlyUnitHere, Duration: "UNTIL_END_OF_TURN",
                 GrantedKeyword: "坚守");
 
-        var combatMight = Regex.Match(segment,
+        var combatMight = RulePattern.Match(segment,
             @"^当我进攻或防守时[，,]\s*(?:让|给予)此处的一名敌方单位(?:在)?本回合内\{\{S\}\}(?<delta>-\d+)[，,]\s*不得低于(?<minimum>\d+)\{\{S\}\}[。.]?$",
             RegexOptions.CultureInvariant);
         if (combatMight.Success && int.TryParse(combatMight.Groups["delta"].Value, out var combatDelta)
@@ -1939,11 +1940,11 @@ public static class TriggerParser
                 TargetScope: TriggerTargetScopes.EnemyUnitHere, PowerDelta: combatDelta,
                 Duration: "UNTIL_END_OF_TURN", MinimumPowerAfterModifier: combatMinimum);
 
-        if (Regex.IsMatch(segment, @"^当你征服此处时，你在本回合内打出的下一名单位具有\{\{急速\}\}[。.]?(?:（.*）)?$", RegexOptions.CultureInvariant))
+        if (RulePattern.IsMatch(segment, @"^当你征服此处时，你在本回合内打出的下一名单位具有\{\{急速\}\}[。.]?(?:（.*）)?$", RegexOptions.CultureInvariant))
             return new TriggerSpec(TriggerKinds.BattlefieldConquerNextUnitHaste, TriggerTimings.BattlefieldConquered,
                 segment, GrantedKeyword: "急速", Duration: TriggerDurations.UntilEndOfTurn);
 
-        var firstLocalDeathToken = Regex.Match(segment,
+        var firstLocalDeathToken = RulePattern.Match(segment,
             @"^于每名玩家，当每回合首次有其控制的一名非指示物单位在此处被摧毁时，该玩家将([0-9一两二三四五六七八九十]+)名([0-9]+)\{\{S\}\}的“随从”单位指示物打出到其基地[。.]?$",
             RegexOptions.CultureInvariant);
         if (firstLocalDeathToken.Success)
@@ -1954,7 +1955,7 @@ public static class TriggerParser
                 CreatedTokenPower: int.Parse(firstLocalDeathToken.Groups[2].Value), CreatedTokenName: "随从",
                 CreatedTokenDestination: TriggerTokenDestinations.OwnerBase);
 
-        var standbyHiddenToken = Regex.Match(segment,
+        var standbyHiddenToken = RulePattern.Match(segment,
             @"当你在此处布置一张\{\{待命\}\}卡牌时，打出([0-9一两二三四五六七八九十]+)个休眠的“([^”]+)”装备指示物",
             RegexOptions.CultureInvariant);
         if (standbyHiddenToken.Success)
@@ -1964,7 +1965,7 @@ public static class TriggerParser
                 CreatedTokenName: standbyHiddenToken.Groups[2].Value, CreatedTokenExhausted: true,
                 CreatedTokenDestination: TriggerTokenDestinations.OwnerBase);
 
-        var attackKeywordDamage = Regex.Match(segment,
+        var attackKeywordDamage = RulePattern.Match(segment,
             @"^当我进攻时[，,]\s*对此处的一名敌方单位造成等同于我(?:\{\{(?<keyword>强攻|坚守)\}\}|(?<keyword>强攻|坚守))数值的伤害[。.]?$",
             RegexOptions.CultureInvariant);
         if (attackKeywordDamage.Success)
@@ -1972,7 +1973,7 @@ public static class TriggerParser
                 segment, TargetScope: TriggerTargetScopes.EnemyUnitHere,
                 DamageSourceKeyword: attackKeywordDamage.Groups["keyword"].Value);
 
-        var attackFixedDamage = Regex.Match(segment,
+        var attackFixedDamage = RulePattern.Match(segment,
             @"^当我进攻时[，,]\s*对此处的一名敌方单位造成([1-9][0-9]*)点伤害[。.]?$",
             RegexOptions.CultureInvariant);
         if (attackFixedDamage.Success)
@@ -1980,19 +1981,19 @@ public static class TriggerParser
                 segment, TargetScope: TriggerTargetScopes.EnemyUnitHere,
                 DamageAmount: int.Parse(attackFixedDamage.Groups[1].Value));
 
-        if (Regex.IsMatch(segment,
+        if (RulePattern.IsMatch(segment,
             @"^当我进攻时[，,]\s*对此处的一名敌方单位造成等同于我战力的伤害[。.]?$",
             RegexOptions.CultureInvariant))
             return new TriggerSpec(TriggerKinds.UnitAttackSourceMightDamage, TriggerTimings.UnitAttack,
                 segment, TargetScope: TriggerTargetScopes.EnemyUnitHere);
 
-        if (Regex.IsMatch(segment,
+        if (RulePattern.IsMatch(segment,
             @"^当我进攻或防守时[，,]\s*对此处的一名敌方单位造成等同于我战力的伤害[。.]?$",
             RegexOptions.CultureInvariant))
             return new TriggerSpec(TriggerKinds.UnitAttackOrDefendSourceMightDamage, TriggerTimings.UnitAttackOrDefend,
                 segment, TargetScope: TriggerTargetScopes.EnemyUnitHere);
 
-        if (Regex.IsMatch(segment,
+        if (RulePattern.IsMatch(segment,
             @"^当我进攻或防守时[，,]\s*对此处的所有敌方单位各造成等同于我战力的伤害[。.]?$",
             RegexOptions.CultureInvariant))
             return new TriggerSpec(TriggerKinds.UnitAttackOrDefendSourceMightDamageAllEnemyUnitsHere,
@@ -2000,27 +2001,27 @@ public static class TriggerParser
                 "Damage all enemies at the source's current location using its current Might; no targets are chosen.",
                 TargetScope: TriggerTargetScopes.AllEnemyUnitsHere);
 
-        var empoweredAttackDestroy = Regex.Match(segment,
+        var empoweredAttackDestroy = RulePattern.Match(segment,
             @"^\{\{已强化>\}\}\s*当我进攻时[，,]\s*摧毁此处一名战力低于我的敌方单位[。.]?$",
             RegexOptions.CultureInvariant);
         if (empoweredAttackDestroy.Success)
             return new TriggerSpec(TriggerKinds.UnitEmpoweredAttackDestroyWeakerEnemyHere, TriggerTimings.UnitAttack, segment,
                 "When an empowered unit attacks, confirm a weaker local enemy before responses and recheck the target on resolution.",
                 TargetScope: TriggerTargetScopes.EnemyUnitHere, RequiresSourceEmpowered: true);
-        if (Regex.IsMatch(segment,
+        if (RulePattern.IsMatch(segment,
             @"^当我进攻时[，,]\s*你可以选择将你控制的一名单位移动到我(?:所在的|的)战场[。.]?$",
             RegexOptions.CultureInvariant))
             return new TriggerSpec(TriggerKinds.UnitAttackMoveControlledUnitToSourceBattlefield, TriggerTimings.UnitAttack,
                 segment, "Confirm an optional friendly target before responses; move it to the source's current battlefield (CN359.3.f.2).",
                 TargetScope: TriggerTargetScopes.ControlledUnitOnField, Optional: true, MovementDestinationZone: "BATTLEFIELD");
-        var attackStun = Regex.Match(segment,
+        var attackStun = RulePattern.Match(segment,
             @"^当我进攻时[，,]\s*(?:\{\{眩晕\}\}|眩晕)此处的一名敌方单位[。.]?$",
             RegexOptions.CultureInvariant);
         if (attackStun.Success)
             return new TriggerSpec(TriggerKinds.UnitAttackStunEnemyHere, TriggerTimings.UnitAttack, segment,
                 "Confirm one local enemy before responses; stun that same unit on resolution.",
                 TargetScope: TriggerTargetScopes.EnemyUnitHere, ManaCost: 0, Optional: false);
-        var attackMightDamage = Regex.Match(segment,
+        var attackMightDamage = RulePattern.Match(segment,
             @"^当我进攻时[，,]\s*你可以选择消耗(?<experience>[0-9一两二三四五六七八九十]+)经验[，,]\s*以此对此处的一名敌方单位造成等同于我战力的伤害[。.]?$",
             RegexOptions.CultureInvariant);
         if (attackMightDamage.Success)
@@ -2028,7 +2029,7 @@ public static class TriggerParser
                 TargetScope: TriggerTargetScopes.EnemyUnitHere, Optional: true,
                 ExperienceCost: ParseChineseNumber(attackMightDamage.Groups["experience"].Value));
 
-        var attackAreaDamage = Regex.Match(segment,
+        var attackAreaDamage = RulePattern.Match(segment,
             @"^当我进攻时[，,]\s*(?:如果你控制的符文数量不超过(?<runes>[0-9一两二三四五六七八九十]+)枚[，,]\s*则)?\s*对此处的所有敌方单位各造成(?<damage>[0-9一两二三四五六七八九十]+)点伤害[。.]?$",
             RegexOptions.CultureInvariant);
         if (attackAreaDamage.Success)
@@ -2039,7 +2040,7 @@ public static class TriggerParser
                 MaximumControlledRunes: attackAreaDamage.Groups["runes"].Success
                     ? ParseChineseNumber(attackAreaDamage.Groups["runes"].Value) : null);
 
-        var attackDistributedDamage = Regex.Match(segment,
+        var attackDistributedDamage = RulePattern.Match(segment,
             @"当我进攻时，对此处的敌方单位造成共计([0-9]+)点伤害，可在多名敌方单位之间分摊。?$",
             RegexOptions.CultureInvariant);
         if (attackDistributedDamage.Success)
@@ -2048,7 +2049,7 @@ public static class TriggerParser
                 TargetScope: TriggerTargetScopes.EnemyUnitHere,
                 DamageAmount: int.Parse(attackDistributedDamage.Groups[1].Value, CultureInfo.InvariantCulture));
 
-        var unitAttackPayPowerModifierMatch = Regex.Match(
+        var unitAttackPayPowerModifierMatch = RulePattern.Match(
             segment,
             @"当我进攻时，你可以选择支付\{\{([0-9一两二三四五六七八九十]+)\}\}，以此让此处的一名单位在本回合内\{\{S\}\}-([0-9一两二三四五六七八九十]+)。?$",
             RegexOptions.CultureInvariant);
@@ -2066,7 +2067,7 @@ public static class TriggerParser
                 Optional: true);
         }
 
-        var unitConquestDrawOrCallRuneMatch = Regex.Match(
+        var unitConquestDrawOrCallRuneMatch = RulePattern.Match(
             segment,
             @"当我征服一处战场时，抽([0-9一两二三四五六七八九十]+)张牌或召出([0-9一两二三四五六七八九十]+)枚休眠的符文。?$",
             RegexOptions.CultureInvariant);
@@ -2082,7 +2083,7 @@ public static class TriggerParser
                 RuneCallCount: ParseChineseNumber(unitConquestDrawOrCallRuneMatch.Groups[2].Value));
         }
 
-        var conquestResources = Regex.Match(segment,
+        var conquestResources = RulePattern.Match(segment,
             @"^当我征服一处战场时，\{\{获得\}\}(?<resources>(?:\{\{(?:A|[0-9]+)\}\})+)。?(?:（获得费用资源的技能无法成为其他法术的反应目标。）)?$",
             RegexOptions.CultureInvariant);
         if (conquestResources.Success)
@@ -2094,7 +2095,7 @@ public static class TriggerParser
                 GeneratedPower: resources.Count(m => m.Groups["value"].Value == "A"));
         }
 
-        var conquestEquipmentRune = Regex.Match(segment,
+        var conquestEquipmentRune = RulePattern.Match(segment,
             @"^当我征服一处战场时，如果此处有拥有\{\{(?<keyword>[^{}]+)\}\}的友方装备，则召出(?<count>[0-9一两二三四五六七八九十]+)枚休眠的符文。?$",
             RegexOptions.CultureInvariant);
         if (conquestEquipmentRune.Success)
@@ -2103,7 +2104,7 @@ public static class TriggerParser
                 RuneCallCount: ParseChineseNumber(conquestEquipmentRune.Groups["count"].Value),
                 RequiredFriendlyEquipmentKeywordHere: conquestEquipmentRune.Groups["keyword"].Value);
 
-        var unitConquestDrawMatch = Regex.Match(
+        var unitConquestDrawMatch = RulePattern.Match(
             segment,
             @"当我征服一处战场时，抽([0-9一两二三四五六七八九十]+)张牌。?$",
             RegexOptions.CultureInvariant);
@@ -2118,7 +2119,7 @@ public static class TriggerParser
                 DrawCount: ParseChineseNumber(unitConquestDrawMatch.Groups[1].Value));
         }
 
-        var battlefieldConquerMillMatch = Regex.Match(
+        var battlefieldConquerMillMatch = RulePattern.Match(
             segment,
             @"当你征服此处时，将你主牌堆顶部的([0-9一两二三四五六七八九十]+)张牌放入废牌堆",
             RegexOptions.CultureInvariant);
@@ -2134,7 +2135,7 @@ public static class TriggerParser
                 MillDestinationZone: TriggerZones.Graveyard);
         }
 
-        var battlefieldConquerRecycleRuneMatch = Regex.Match(
+        var battlefieldConquerRecycleRuneMatch = RulePattern.Match(
             segment,
             @"当你征服此处时，回收一枚你的符文",
             RegexOptions.CultureInvariant);
@@ -2151,7 +2152,7 @@ public static class TriggerParser
                 RecycleDestinationZone: TriggerZones.RuneDeck);
         }
 
-        var battlefieldConquerConsumeBoonDrawMatch = Regex.Match(
+        var battlefieldConquerConsumeBoonDrawMatch = RulePattern.Match(
             segment,
             @"当你征服此处时，你可以选择消耗([0-9一两二三四五六七八九十]+)个增益，以此抽([0-9一两二三四五六七八九十]+)张牌",
             RegexOptions.CultureInvariant);
@@ -2167,7 +2168,7 @@ public static class TriggerParser
                 ConsumedBoonCount: ParseChineseNumber(battlefieldConquerConsumeBoonDrawMatch.Groups[1].Value));
         }
 
-        var battlefieldConquerDiscardDrawMatch = Regex.Match(
+        var battlefieldConquerDiscardDrawMatch = RulePattern.Match(
             segment,
             @"当你征服此处时，弃置([0-9一两二三四五六七八九十]+)张手牌，然后抽([0-9一两二三四五六七八九十]+)张牌",
             RegexOptions.CultureInvariant);
@@ -2185,7 +2186,7 @@ public static class TriggerParser
                 DiscardDestinationZone: TriggerZones.Graveyard);
         }
 
-        var battlefieldConquerDrawForOtherBattlefieldsMatch = Regex.Match(
+        var battlefieldConquerDrawForOtherBattlefieldsMatch = RulePattern.Match(
             segment,
             @"当你征服此处时，你和盟友每控制一处其他战场，你便抽([0-9一两二三四五六七八九十]+)张牌",
             RegexOptions.CultureInvariant);
@@ -2200,7 +2201,7 @@ public static class TriggerParser
                 DrawCountPerParticipant: ParseChineseNumber(battlefieldConquerDrawForOtherBattlefieldsMatch.Groups[1].Value));
         }
 
-        var lowRunesConquest = Regex.Match(segment,
+        var lowRunesConquest = RulePattern.Match(segment,
             @"当你征服此处时，如果你控制的符文数量不多于(?<runes>[0-9一两二三四五六七八九十]+)枚，则你可以选择支付\{\{(?<mana>[0-9一两二三四五六七八九十]+)\}\}，以此抽(?<draw>[0-9一两二三四五六七八九十]+)张牌",
             RegexOptions.CultureInvariant);
         if (lowRunesConquest.Success)
@@ -2209,18 +2210,18 @@ public static class TriggerParser
                 ManaCost: ParseChineseNumber(lowRunesConquest.Groups["mana"].Value),
                 DrawCount: ParseChineseNumber(lowRunesConquest.Groups["draw"].Value),
                 Optional: true, MaximumControlledRunes: ParseChineseNumber(lowRunesConquest.Groups["runes"].Value));
-        var heldBurn = Regex.Match(segment, @"当你据守此处时，\{\{燃烧(?<count>[0-9一两二三四五六七八九十]+)\}\}", RegexOptions.CultureInvariant);
+        var heldBurn = RulePattern.Match(segment, @"当你据守此处时，\{\{燃烧(?<count>[0-9一两二三四五六七八九十]+)\}\}", RegexOptions.CultureInvariant);
         if (heldBurn.Success)
             return new TriggerSpec(TriggerKinds.BattlefieldHeldBurn, TriggerTimings.BattlefieldHeld, segment,
                 "Held burn uses the shared burn and burnout instruction.", MillCount: ParseChineseNumber(heldBurn.Groups["count"].Value));
-        var battleStartMana = Regex.Match(segment,
+        var battleStartMana = RulePattern.Match(segment,
             @"当战斗在此处开始时，进攻方和防守方各\{\{获得\}\}\{\{(?<mana>[0-9一两二三四五六七八九十]+)\}\}", RegexOptions.CultureInvariant);
         if (battleStartMana.Success)
             return new TriggerSpec(TriggerKinds.BattlefieldBattleStartMana, "BATTLE_STARTED", segment,
                 "Both battle sides immediately gain ordinary mana (CN 430.2).", TargetScope: TriggerTargetScopes.EachPlayer,
                 ManaDelta: ParseChineseNumber(battleStartMana.Groups["mana"].Value));
 
-        var battlefieldConquerPowerfulPayDrawMatch = Regex.Match(
+        var battlefieldConquerPowerfulPayDrawMatch = RulePattern.Match(
             segment,
             @"当你征服此处时，如果此战场上留存至少一名\{\{强力\}\}单位，则你可以选择支付\{\{([0-9一两二三四五六七八九十]+)\}\}来抽([0-9一两二三四五六七八九十]+)张牌",
             RegexOptions.CultureInvariant);
@@ -2237,7 +2238,7 @@ public static class TriggerParser
                 RequiredPowerThreshold: PowerfulUnitPowerThreshold);
         }
 
-        var battlefieldConquerReadyRunesAtEndMatch = Regex.Match(
+        var battlefieldConquerReadyRunesAtEndMatch = RulePattern.Match(
             segment,
             @"当你征服此处时，在本回合结束时，让最多([0-9一两二三四五六七八九十]+)枚符文变为活跃",
             RegexOptions.CultureInvariant);
@@ -2253,7 +2254,7 @@ public static class TriggerParser
                 ReadyTiming: TriggerReadyTimings.EndOfTurn);
         }
 
-        var battlefieldConquerReadyEquipmentMatch = Regex.Match(
+        var battlefieldConquerReadyEquipmentMatch = RulePattern.Match(
             segment,
             @"当你征服此处时，你可以选择让([0-9一两二三四五六七八九十]+)件友方装备变为活跃状态。如果它是一件武装，则你可以选择将其卸除",
             RegexOptions.CultureInvariant);
@@ -2269,7 +2270,7 @@ public static class TriggerParser
                 DetachesArmament: true);
         }
 
-        var battlefieldConquerPayCreateGoldMatch = Regex.Match(
+        var battlefieldConquerPayCreateGoldMatch = RulePattern.Match(
             segment,
             @"当你征服此处时，你可以选择支付\{\{([0-9一两二三四五六七八九十]+)\}\}，以此打出([0-9一两二三四五六七八九十]+)个休眠的“([^”]+)”装备指示物",
             RegexOptions.CultureInvariant);
@@ -2287,7 +2288,7 @@ public static class TriggerParser
                 CreatedTokenExhausted: true);
         }
 
-        var battlefieldConquerPayReturnUnitCreateSandSoldierMatch = Regex.Match(
+        var battlefieldConquerPayReturnUnitCreateSandSoldierMatch = RulePattern.Match(
             segment,
             @"当你征服此处时，你可以选择支付\{\{([0-9一两二三四五六七八九十]+)\}\}并让你在此处控制的一名单位返回其所属的手牌，以此在此处打出一名([0-9一两二三四五六七八九十]+)\{\{S\}\}的“([^”]+)”",
             RegexOptions.CultureInvariant);
@@ -2310,7 +2311,7 @@ public static class TriggerParser
                 CreatedTokenExhausted: true);
         }
 
-        var battlefieldConquerPayReadyLegendMatch = Regex.Match(
+        var battlefieldConquerPayReadyLegendMatch = RulePattern.Match(
             segment,
             @"当你征服此处时，你可以选择支付\{\{([0-9一两二三四五六七八九十]+)\}\}，以此让你的传奇变为活跃状态",
             RegexOptions.CultureInvariant);
@@ -2326,7 +2327,7 @@ public static class TriggerParser
                 LegendReadyCount: 1);
         }
 
-        var legendConquestCountDraw = Regex.Match(segment,
+        var legendConquestCountDraw = RulePattern.Match(segment,
             @"^当你征服一处战场时[，,]如果你在该战场上拥有不少于(?<units>[0-9]+|[一两二三四五六七八九十])名单位[，,]则抽(?<draw>[0-9]+|[一两二三四五六七八九十])张牌[。.]?$",
             RegexOptions.CultureInvariant);
         if (legendConquestCountDraw.Success
@@ -2337,7 +2338,7 @@ public static class TriggerParser
                 TargetScope: TriggerTargetScopes.ControlledUnitsAtThisBattlefield,
                 RequiredUnitCount: legendUnitCountMinimum, DrawCount: legendUnitCountDrawCount);
 
-        if (Regex.IsMatch(segment,
+        if (RulePattern.IsMatch(segment,
             @"^当你将一名友方单位选为目标时[，,]你可以选择让我变为休眠状态并支付\{\{A\}\}[，,]以此让该单位变为活跃状态[。.]?$",
             RegexOptions.CultureInvariant))
             return new(TriggerKinds.ControllerTargetedFriendlyUnitPayExhaustReady,
@@ -2346,7 +2347,7 @@ public static class TriggerParser
                 TargetScope: TriggerTargetScopes.SelectedFriendlyEventUnit, ExhaustsSource: true,
                 PowerCost: 1, UnitReadyCount: 1, Optional: true);
 
-        var legendConquestPayReadySelfMatch = Regex.Match(
+        var legendConquestPayReadySelfMatch = RulePattern.Match(
             segment,
             @"当你征服一处战场时，你可以选择支付\{\{([0-9一两二三四五六七八九十]+)\}\}，以此让我变为活跃状态。?$",
             RegexOptions.CultureInvariant);
@@ -2363,7 +2364,7 @@ public static class TriggerParser
                 ReadiesSource: true);
         }
 
-        var legendConquestReadySelfMatch = Regex.Match(
+        var legendConquestReadySelfMatch = RulePattern.Match(
             segment,
             @"当你征服一处战场时，让我变为活跃状态。?$",
             RegexOptions.CultureInvariant);
@@ -2379,7 +2380,7 @@ public static class TriggerParser
                 ReadiesSource: true);
         }
 
-        var legendConquestOverkillExhaustReadyUnitMatch = Regex.Match(
+        var legendConquestOverkillExhaustReadyUnitMatch = RulePattern.Match(
             segment,
             @"当你征服一处战场时，如果你给敌方单位分配了不低于([0-9一两二三四五六七八九十]+)点的过量伤害，则你可以选择让我变为休眠状态，以此让一名单位变为活跃状态。?$",
             RegexOptions.CultureInvariant);
@@ -2397,7 +2398,7 @@ public static class TriggerParser
                 Optional: true);
         }
 
-        var battlefieldConquerOverkillWarhawkMatch = Regex.Match(
+        var battlefieldConquerOverkillWarhawkMatch = RulePattern.Match(
             segment,
             @"当你征服此处时，如果你给敌方单位分配了不低于([0-9一两二三四五六七八九十]+)点的过量伤害，则打出一名([0-9一两二三四五六七八九十]+)\{\{S\}\}“([^”]+)”，它拥有\{\{([^}]+)\}\}",
             RegexOptions.CultureInvariant);
@@ -2415,7 +2416,7 @@ public static class TriggerParser
                 CreatedTokenKeywords: [battlefieldConquerOverkillWarhawkMatch.Groups[4].Value]);
         }
 
-        var battlefieldTurnStartDamageUnitsMatch = Regex.Match(
+        var battlefieldTurnStartDamageUnitsMatch = RulePattern.Match(
             segment,
             @"在每名玩家各自的开始阶段开始时，对此处的所有单位造成([0-9一两二三四五六七八九十]+)点伤害",
             RegexOptions.CultureInvariant);
@@ -2430,7 +2431,7 @@ public static class TriggerParser
                 DamageAmount: ParseChineseNumber(battlefieldTurnStartDamageUnitsMatch.Groups[1].Value));
         }
 
-        var battlefieldTurnStartDestroyDrawMatch = Regex.Match(
+        var battlefieldTurnStartDestroyDrawMatch = RulePattern.Match(
             segment,
             @"在你的开始阶段开始时，你可以选择摧毁([0-9一两二三四五六七八九十]+)名此处由你控制的单位，以此抽([0-9一两二三四五六七八九十]+)张牌",
             RegexOptions.CultureInvariant);
@@ -2447,7 +2448,7 @@ public static class TriggerParser
                 Optional: true);
         }
 
-        var battlefieldFirstTurnExtraRuneMatch = Regex.Match(
+        var battlefieldFirstTurnExtraRuneMatch = RulePattern.Match(
             segment,
             @"每名玩家在各自的第一个回合开始阶段，额外召出([0-9一两二三四五六七八九十]+)枚符文",
             RegexOptions.CultureInvariant);
@@ -2463,7 +2464,7 @@ public static class TriggerParser
                 FirstTurnOnly: true);
         }
 
-        var battlefieldFirstTurnScoreMatch = Regex.Match(
+        var battlefieldFirstTurnScoreMatch = RulePattern.Match(
             segment,
             @"每名玩家在各自的第一个回合开始阶段，获得([0-9一两二三四五六七八九十]+)分",
             RegexOptions.CultureInvariant);
@@ -2479,7 +2480,7 @@ public static class TriggerParser
                 ScoreAmount: ParseChineseNumber(battlefieldFirstTurnScoreMatch.Groups[1].Value));
         }
 
-        var battlefieldHeldPayPowerScoreMatch = Regex.Match(
+        var battlefieldHeldPayPowerScoreMatch = RulePattern.Match(
             segment,
             @"当你据守此处时，你可以选择支付((?:\{\{A\}\})+)，以此额外获得([0-9一两二三四五六七八九十]+)分",
             RegexOptions.CultureInvariant);
@@ -2517,7 +2518,7 @@ public static class TriggerParser
                 Duration: TriggerDurations.UntilEndOfTurn);
         }
 
-        var heldUnitCostIncreaseMatch = Regex.Match(
+        var heldUnitCostIncreaseMatch = RulePattern.Match(
             segment,
             @"当你据守此处时，你的非指示物单位在本回合内的打出费用增加\{\{(\d+)\}\}",
             RegexOptions.CultureInvariant);
@@ -2533,7 +2534,7 @@ public static class TriggerParser
                 ManaDelta: manaDelta);
         }
 
-        var battlefieldHeldDrawMatch = Regex.Match(
+        var battlefieldHeldDrawMatch = RulePattern.Match(
             segment,
             @"当你据守此处时，抽一张牌",
             RegexOptions.CultureInvariant);
@@ -2547,7 +2548,7 @@ public static class TriggerParser
                 DrawCount: 1);
         }
 
-        var battlefieldHeldCallRuneMatch = Regex.Match(
+        var battlefieldHeldCallRuneMatch = RulePattern.Match(
             segment,
             @"当你据守此处时，你可以选择召出一枚休眠的符文",
             RegexOptions.CultureInvariant);
@@ -2561,7 +2562,7 @@ public static class TriggerParser
                 RuneCallCount: 1);
         }
 
-        var battlefieldHeldEachPlayerCallRuneMatch = Regex.Match(
+        var battlefieldHeldEachPlayerCallRuneMatch = RulePattern.Match(
             segment,
             @"当你据守此处时，每名玩家召出一枚休眠的符文",
             RegexOptions.CultureInvariant);
@@ -2576,7 +2577,7 @@ public static class TriggerParser
                 RuneCallCount: 1);
         }
 
-        var battlefieldHeldMoveUnitToBaseMatch = Regex.Match(
+        var battlefieldHeldMoveUnitToBaseMatch = RulePattern.Match(
             segment,
             @"当你据守此处时，你可以选择将战场上的一名单位移动到其基地",
             RegexOptions.CultureInvariant);
@@ -2592,7 +2593,7 @@ public static class TriggerParser
                 MoveDestination: TriggerMoveDestinations.OwnerBase);
         }
 
-        var battlefieldDefendMoveFriendlyUnitToBaseMatch = Regex.Match(
+        var battlefieldDefendMoveFriendlyUnitToBaseMatch = RulePattern.Match(
             segment,
             @"当你防守此处时，你可以选择将此处的一名友方单位移动到基地",
             RegexOptions.CultureInvariant);
@@ -2609,7 +2610,7 @@ public static class TriggerParser
                 Optional: true);
         }
 
-        var battlefieldDefendGrantSteadfastMatch = Regex.Match(
+        var battlefieldDefendGrantSteadfastMatch = RulePattern.Match(
             segment,
             @"当你防守此处时，选择一名单位，使其在本次战斗期间获得\{\{坚守([0-9一两二三四五六七八九十]+)\}\}",
             RegexOptions.CultureInvariant);
@@ -2625,7 +2626,7 @@ public static class TriggerParser
                 KeywordBonus: ParseChineseNumber(battlefieldDefendGrantSteadfastMatch.Groups[1].Value));
         }
 
-        var battlefieldDefendGrantBulwarkMatch = Regex.Match(
+        var battlefieldDefendGrantBulwarkMatch = RulePattern.Match(
             segment,
             @"当你在此处防守时，选择此处你控制的一名单位。在本次战斗中给予其\{\{壁垒\}\}",
             RegexOptions.CultureInvariant);
@@ -2641,7 +2642,7 @@ public static class TriggerParser
                 KeywordBonus: 1);
         }
 
-        var battlefieldHeldGrantBoonMatch = Regex.Match(
+        var battlefieldHeldGrantBoonMatch = RulePattern.Match(
             segment,
             @"当你据守此处时，给予此处的一名单位增益",
             RegexOptions.CultureInvariant);
@@ -2656,7 +2657,7 @@ public static class TriggerParser
                 BoonCount: 1);
         }
 
-        var battlefieldHeldCreateMinionMatch = Regex.Match(
+        var battlefieldHeldCreateMinionMatch = RulePattern.Match(
             segment,
             @"当你据守此处时，打出一名(\d+)\{\{S\}\}的“([^”]+)”到你的基地",
             RegexOptions.CultureInvariant);
@@ -2674,7 +2675,7 @@ public static class TriggerParser
                 CreatedTokenDestination: TriggerTokenDestinations.OwnerBase);
         }
 
-        var battlefieldHeldReturnHeroMatch = Regex.Match(
+        var battlefieldHeldReturnHeroMatch = RulePattern.Match(
             segment,
             @"当你据守此处时，如果你的英雄区域已无英雄单位牌，则可以选择让该英雄从废牌堆中返回英雄区域",
             RegexOptions.CultureInvariant);
@@ -2693,7 +2694,7 @@ public static class TriggerParser
                 ReturnCardFilter: TriggerCardFilters.TagPrefix + "CARD_CATEGORY:英雄单位");
         }
 
-        var battlefieldHeldSevenUnitsWinMatch = Regex.Match(
+        var battlefieldHeldSevenUnitsWinMatch = RulePattern.Match(
             segment,
             @"当你据守此处，且在此拥有至少([0-9一两二三四五六七八九十]+)名单位时，你赢得游戏胜利",
             RegexOptions.CultureInvariant);
@@ -2709,7 +2710,7 @@ public static class TriggerParser
                 WinsGame: true);
         }
 
-        var friendlySpellDrawMatch = Regex.Match(
+        var friendlySpellDrawMatch = RulePattern.Match(
             segment,
             @"每回合首次：当你对此处的友方单位使用法术时，抽([0-9一两二三四五六七八九十]+)张牌",
             RegexOptions.CultureInvariant);
@@ -2724,7 +2725,7 @@ public static class TriggerParser
                 DrawCount: ParseChineseNumber(friendlySpellDrawMatch.Groups[1].Value));
         }
 
-        var playUnitPayBoonMatch = Regex.Match(
+        var playUnitPayBoonMatch = RulePattern.Match(
             segment,
             @"当一名玩家在此处打出一名单位时，该玩家可以选择支付\{\{(\d+)\}\}，以此给予该单位\{\{增益\}\}",
             RegexOptions.CultureInvariant);
@@ -2741,7 +2742,7 @@ public static class TriggerParser
                 BoonCount: 1);
         }
 
-        var unitReturnedPayCallRuneMatch = Regex.Match(
+        var unitReturnedPayCallRuneMatch = RulePattern.Match(
             segment,
             @"当此处的一名单位返回到一名玩家的手牌时，该玩家可以选择支付\{\{(\d+)\}\}，以此召出一枚休眠的符文",
             RegexOptions.CultureInvariant);
@@ -2758,13 +2759,13 @@ public static class TriggerParser
                 RuneCallCount: 1);
         }
 
-        if (Regex.IsMatch(segment,
+        if (RulePattern.IsMatch(segment,
             @"于每名玩家，当其每回合首次在此处打出一个单位或装备时，其\{\{洞察\}\}", RegexOptions.CultureInvariant))
             return new TriggerSpec(TriggerKinds.BattlefieldFirstPermanentPlayedInsight,
                 TriggerTimings.BattlefieldUnitPlayed, segment, "每名玩家每回合在此处首次打出单位或装备时洞察。",
                 OncePerTurn: true, RevealCount: 1);
 
-        var firstUnitPlayedMoveOtherToBaseMatch = Regex.Match(
+        var firstUnitPlayedMoveOtherToBaseMatch = RulePattern.Match(
             segment,
             @"每回合首次，当玩家在此处打出一名非指示物单位时，该玩家可以选择将自己在此处控制的另一名单位移动到其基地",
             RegexOptions.CultureInvariant);
@@ -2782,7 +2783,7 @@ public static class TriggerParser
                 ExcludesTokens: true);
         }
 
-        var spellPowerBonusMatch = Regex.Match(
+        var spellPowerBonusMatch = RulePattern.Match(
             segment,
             @"当一名玩家打出法术时，该玩家可以选择让自己在此处控制的一名单位在本回合内\{\{S\}\}\+(\d+)",
             RegexOptions.CultureInvariant);
@@ -2799,7 +2800,7 @@ public static class TriggerParser
                 Duration: TriggerDurations.UntilEndOfTurn);
         }
 
-        var highCostSpellInsightMatch = Regex.Match(
+        var highCostSpellInsightMatch = RulePattern.Match(
             segment,
             @"当你打出一张法术牌时，如果消耗了不低于\{\{(\d+)\}\}法力，则进行\{\{洞察\}\}",
             RegexOptions.CultureInvariant);
@@ -2815,7 +2816,7 @@ public static class TriggerParser
                 RecycleCount: 1);
         }
 
-        var unitPaidManaSpellReadyMatch = Regex.Match(
+        var unitPaidManaSpellReadyMatch = RulePattern.Match(
             segment,
             @"当你打出一个法术时，如果消耗了不低于\{\{(\d+)\}\}法力，则让我变为活跃状态。?$",
             RegexOptions.CultureInvariant);
@@ -2832,7 +2833,7 @@ public static class TriggerParser
                 UnitReadyCount: 1);
         }
 
-        var unitSpellPlayedPowerMatch = Regex.Match(
+        var unitSpellPlayedPowerMatch = RulePattern.Match(
             segment,
             @"(?:每当|当)你打出(?:一张法术牌|一个法术)时，(?:让我|给予我在)本回合内\{\{S\}\}\+(\d+)",
             RegexOptions.CultureInvariant);
@@ -2849,7 +2850,7 @@ public static class TriggerParser
                 Duration: TriggerDurations.UntilEndOfTurn);
         }
 
-        var unitHighCostSpellPowerMatch = Regex.Match(
+        var unitHighCostSpellPowerMatch = RulePattern.Match(
             segment,
             @"每当你打出费用不低于\{\{(\d+)\}\}的法术时，让我本回合内\{\{S\}\}\+(\d+)",
             RegexOptions.CultureInvariant);
@@ -2868,7 +2869,7 @@ public static class TriggerParser
                 MinimumCardMana: unitMinimumCardMana);
         }
 
-        var legendHighCostSpellDrawMatch = Regex.Match(
+        var legendHighCostSpellDrawMatch = RulePattern.Match(
             segment,
             @"每当你打出一张费用不低于\{\{(\d+)\}\}的法术时，抽一张牌",
             RegexOptions.CultureInvariant);
@@ -2884,7 +2885,7 @@ public static class TriggerParser
                 DrawCount: 1);
         }
 
-        var legendHighCostSpellBanishCompletionMatch = Regex.Match(
+        var legendHighCostSpellBanishCompletionMatch = RulePattern.Match(
             segment,
             @"当你打出一个法术时，如果消耗了不低于\{\{(\d+)\}\}法力，则你可以选择将该法术放逐。如果以此方法放逐了(.+)张法术牌，则将这些法术牌放入各自的废牌堆，召出(.+)枚符文，并抽一张牌",
             RegexOptions.CultureInvariant);
@@ -2904,7 +2905,7 @@ public static class TriggerParser
                 Optional: true);
         }
 
-        var movedUnitPowerMatch = Regex.Match(
+        var movedUnitPowerMatch = RulePattern.Match(
             segment,
             @"每当一名单位从此处向别处移动时，让其本回合内\{\{S\}\}\+(\d+)",
             RegexOptions.CultureInvariant);
@@ -2988,7 +2989,7 @@ public static class TriggerParser
 
     private static int ParsePowerCostSymbols(string raw)
     {
-        return Regex.Matches(raw, @"\{\{A\}\}", RegexOptions.CultureInvariant).Count;
+        return RulePattern.Matches(raw, @"\{\{A\}\}", RegexOptions.CultureInvariant).Count;
     }
 
     private static bool TryParsePowerTrait(string raw, out string trait)
@@ -3086,7 +3087,7 @@ public static class ReplacementParser
 
     private static string DetermineKind(string segment)
     {
-        if (Regex.IsMatch(segment,
+        if (RulePattern.IsMatch(segment,
             @"^每回合限一次[，,]\s*如果我将被摧毁[，,]\s*则你可以选择改为摧毁一名友方单位[，,]\s*以此移除我所受伤害[、,，]\s*让我变为休眠状态[、,，]\s*并将我召回$",
             RegexOptions.CultureInvariant))
             return ReplacementKinds.SourceUnitDestroyedDestroyFriendlyRecallExhaustedOncePerTurn;
@@ -3197,7 +3198,7 @@ public static class ActivatedAbilityParser
             .ToList();
         if (TryParseFriendlyLegendPowerGrant(text, out var friendlyLegendPowerGrant))
             abilities.Add(friendlyLegendPowerGrant);
-        var sacrificeRecycle = Regex.Match(text,
+        var sacrificeRecycle = RulePattern.Match(text,
             @"(?:^|\n)你可以选择摧毁此装备，以此从任意废牌堆中回收最多(?<count>[0-9一二三四五六七八九十]+)张卡牌。[\s]*$",
             RegexOptions.CultureInvariant);
         if (sacrificeRecycle.Success)
@@ -3283,7 +3284,7 @@ public static class ActivatedAbilityParser
     private static bool TryParseSourceBoonMight(string cost, string effect, out ActivatedAbilitySpec ability)
     {
         ability = default!;
-        var match = Regex.Match(effect, @"^(?:给予我在本回合内|让我本回合内)\{\{S\}\}\+(?<amount>\d+)[。.]?$", RegexOptions.CultureInvariant);
+        var match = RulePattern.Match(effect, @"^(?:给予我在本回合内|让我本回合内)\{\{S\}\}\+(?<amount>\d+)[。.]?$", RegexOptions.CultureInvariant);
         if (cost != "消耗我的增益" || !match.Success
             || !int.TryParse(match.Groups["amount"].Value, out var amount) || amount <= 0) return false;
         ability = new(cost, effect, EffectPhraseParser.ParseTemplateIds(effect),
@@ -3296,8 +3297,8 @@ public static class ActivatedAbilityParser
     private static bool TryParseManaSelfMight(string cost, string effect, out ActivatedAbilitySpec ability)
     {
         ability = default!;
-        var mana = Regex.Match(cost, @"^支付\{\{(?<mana>[0-9]+)\}\}$", RegexOptions.CultureInvariant);
-        var might = Regex.Match(effect, @"^给予我在本回合内\{\{S\}\}\+(?<amount>[1-9][0-9]*)。?$", RegexOptions.CultureInvariant);
+        var mana = RulePattern.Match(cost, @"^支付\{\{(?<mana>[0-9]+)\}\}$", RegexOptions.CultureInvariant);
+        var might = RulePattern.Match(effect, @"^给予我在本回合内\{\{S\}\}\+(?<amount>[1-9][0-9]*)。?$", RegexOptions.CultureInvariant);
         if (!mana.Success || !might.Success || !int.TryParse(mana.Groups["mana"].Value, out var manaCost)
             || !int.TryParse(might.Groups["amount"].Value, out var amount)) return false;
         ability = new(cost, effect, EffectPhraseParser.ParseTemplateIds(effect), BehaviorImplementationStatuses.Unimplemented,
@@ -3309,9 +3310,9 @@ public static class ActivatedAbilityParser
     private static bool TryParseRecycleGraveyardSelfMight(string cost, string effect, out ActivatedAbilitySpec ability)
     {
         ability = default!;
-        var match = Regex.Match(effect, @"^(?:给予|让)我(?:在)?本回合内\{\{S\}\}\+(?<amount>\d+)(?:（可重复执行）)?[。.]?$",
+        var match = RulePattern.Match(effect, @"^(?:给予|让)我(?:在)?本回合内\{\{S\}\}\+(?<amount>\d+)(?:（可重复执行）)?[。.]?$",
             RegexOptions.CultureInvariant);
-        if (!Regex.IsMatch(cost, @"^从(?:你的)?废牌堆回收一张卡牌$", RegexOptions.CultureInvariant)
+        if (!RulePattern.IsMatch(cost, @"^从(?:你的)?废牌堆回收一张卡牌$", RegexOptions.CultureInvariant)
             || !match.Success || !int.TryParse(match.Groups["amount"].Value, out var amount) || amount <= 0) return false;
         ability = new(cost, effect, EffectPhraseParser.ParseTemplateIds(effect), BehaviorImplementationStatuses.Unimplemented,
             "Recycle a graveyard card as the activation cost; grant the source Might after responses.",
@@ -3323,10 +3324,10 @@ public static class ActivatedAbilityParser
     private static bool TryParseSwiftNamedUnitSwap(string cost, string effect, out ActivatedAbilitySpec ability)
     {
         ability = default!;
-        var costMatch = Regex.Match(cost,
+        var costMatch = RulePattern.Match(cost,
             @"^\{\{迅捷>\}\}\{\{(?<mana>\d+)\}\}\{\{(?<trait>红色|绿色|蓝色|橙色|紫色|黄色)\}\}$",
             RegexOptions.CultureInvariant);
-        var effectMatch = Regex.Match(effect,
+        var effectMatch = RulePattern.Match(effect,
             @"^将我和一名受你控制的“(?<name>[^”]+)”互相移动到对方的位置。?$", RegexOptions.CultureInvariant);
         if (!costMatch.Success || !effectMatch.Success
             || !int.TryParse(costMatch.Groups["mana"].Value, out var mana)
@@ -3343,7 +3344,7 @@ public static class ActivatedAbilityParser
     {
         ability = default!;
         var exhaustsSource = cost is "{{T}}" or "{{横置}}";
-        var experienceCost = Regex.Match(cost, @"^消耗(?<amount>[1-9][0-9]*)经验$", RegexOptions.CultureInvariant);
+        var experienceCost = RulePattern.Match(cost, @"^消耗(?<amount>[1-9][0-9]*)经验$", RegexOptions.CultureInvariant);
         if (!exhaustsSource && !experienceCost.Success) return false;
         var functionalEffect = Regex.Replace(effect, @"（[^）]*）|\([^)]*\)", "", RegexOptions.CultureInvariant).Trim().TrimEnd('。', '.');
         if (functionalEffect is "给予我增益" or "给予我{{增益}}")
@@ -3366,7 +3367,7 @@ public static class ActivatedAbilityParser
             return true;
         }
         if (!exhaustsSource) return false;
-        if (Regex.IsMatch(functionalEffect, @"^\{\{眩晕\}\}一名敌方单位$", RegexOptions.CultureInvariant))
+        if (RulePattern.IsMatch(functionalEffect, @"^\{\{眩晕\}\}一名敌方单位$", RegexOptions.CultureInvariant))
         {
             ability = new(cost, effect, EffectPhraseParser.ParseTemplateIds(effect),
                 BehaviorImplementationStatuses.Unimplemented, "Exhaust to stun a public enemy unit through the ordinary stack.",
@@ -3374,7 +3375,7 @@ public static class ActivatedAbilityParser
                 ManaCost: 0, PowerCost: 0, RequiredTargetCount: 1, TargetScope: "ENEMY_UNIT");
             return true;
         }
-        var boon = Regex.Match(functionalEffect,
+        var boon = RulePattern.Match(functionalEffect,
             @"^给予一名单位\{\{增益\}\}[。.]如果该单位已拥有增益[，,]则改为给予其在本回合内\{\{S\}\}\+(?<amount>\d+)[。.]?$",
             RegexOptions.CultureInvariant);
         if (!boon.Success || !int.TryParse(boon.Groups["amount"].Value, out var amount) || amount <= 0) return false;
@@ -3388,7 +3389,7 @@ public static class ActivatedAbilityParser
     private static bool TryParseTargetedPowerModifier(string cost, string effect, out ActivatedAbilitySpec ability)
     {
         ability = default!;
-        var match = Regex.Match(effect,
+        var match = RulePattern.Match(effect,
             @"^让一名单位(?:在)?本回合内\{\{S\}\}(?<delta>[+-]\d+)(?:[，,]\s*不得低于(?<min>\d+)\{\{S\}\})?[。.]?$",
             RegexOptions.CultureInvariant);
         if (cost != "{{横置}}" || !match.Success
@@ -3411,7 +3412,7 @@ public static class ActivatedAbilityParser
         out ActivatedAbilitySpec ability)
     {
         ability = default!;
-        var match = Regex.Match(
+        var match = RulePattern.Match(
             effect,
             @"\{\{反应\}\}\s*—\s*\{\{获得\}\}\{\{(?<trait>红色|绿色|蓝色|橙色|紫色|黄色)\}\}，用以支付符能费用",
             RegexOptions.CultureInvariant);
@@ -3444,7 +3445,7 @@ public static class ActivatedAbilityParser
         out ActivatedAbilitySpec ability)
     {
         ability = default!;
-        var costMatch = Regex.Match(
+        var costMatch = RulePattern.Match(
             cost,
             @"^支付\{\{(?<mana>\d+)\}\}和\{\{(?<trait>红色|绿色|蓝色|橙色|紫色|黄色)\}\}，\{\{横置\}\}$",
             RegexOptions.CultureInvariant);
@@ -3452,8 +3453,8 @@ public static class ActivatedAbilityParser
             || !int.TryParse(costMatch.Groups["mana"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var manaCost)
             || !ResourceTraitByChineseColor.TryGetValue(costMatch.Groups["trait"].Value, out var trait)
             || !effect.Contains("摧毁一名友方单位", StringComparison.Ordinal)
-            || !Regex.IsMatch(effect, @"查看你?主牌堆顶部的五张牌", RegexOptions.CultureInvariant)
-            || !Regex.IsMatch(effect, @"战力比被摧毁单位最多高\s*1\s*点", RegexOptions.CultureInvariant)
+            || !RulePattern.IsMatch(effect, @"查看你?主牌堆顶部的五张牌", RegexOptions.CultureInvariant)
+            || !RulePattern.IsMatch(effect, @"战力比被摧毁单位最多高\s*1\s*点", RegexOptions.CultureInvariant)
             || !effect.Contains("无视费用", StringComparison.Ordinal)
             || !effect.Contains("回收其余", StringComparison.Ordinal))
         {
@@ -3492,20 +3493,20 @@ public static class StaticAbilityParser
         IReadOnlyList<KeywordSpec> keywords)
     {
         var staticSpecs = new List<StaticAbilitySpec>();
-        var revealMana = Regex.Match(text,
+        var revealMana = RulePattern.Match(text,
             @"如果我从你的主牌堆中被展示，则你\{\{获得\}\}\{\{(?<amount>[0-9]+)\}\}[。.]?",
             RegexOptions.CultureInvariant);
         if (revealMana.Success)
             staticSpecs.Add(new(StaticAbilityKinds.MainDeckRevealMana, revealMana.Value,
                 BehaviorImplementationStatuses.Implemented, "A main-deck reveal includes an immediate mana gain.",
                 Amount: int.Parse(revealMana.Groups["amount"].Value, CultureInfo.InvariantCulture)));
-        var beforeReveal = Regex.Match(text,
+        var beforeReveal = RulePattern.Match(text,
             @"当你要展示某个牌堆的卡牌时，先查看其顶部的第一张牌，你可以选择将其回收。\s*然后继续展示这些卡牌。",
             RegexOptions.CultureInvariant);
         if (beforeReveal.Success)
             staticSpecs.Add(new(StaticAbilityKinds.BeforeDeckRevealLookRecycle, beforeReveal.Value,
                 BehaviorImplementationStatuses.Implemented, "Before a deck reveal instruction, privately look at its top and optionally recycle it.", Amount: 1));
-        var firstPermanent = Regex.Match(text,
+        var firstPermanent = RulePattern.Match(text,
             @"于每名玩家，该玩家在其回合内在此处打出的首个单位或装备，其费用减少\{\{(?<amount>[0-9]+)\}\}",
             RegexOptions.CultureInvariant);
         if (firstPermanent.Success)
@@ -3534,14 +3535,14 @@ public static class StaticAbilityParser
 
         foreach (var segment in TargetParser.SplitRulesText(text))
         {
-            if (Regex.IsMatch(segment, @"^只要我处于法术对决中[，,]\s*你的法术便具有\{\{反应\}\}[。.]?$", RegexOptions.CultureInvariant))
+            if (RulePattern.IsMatch(segment, @"^只要我处于法术对决中[，,]\s*你的法术便具有\{\{反应\}\}[。.]?$", RegexOptions.CultureInvariant))
             {
                 staticSpecs.Add(new StaticAbilitySpec(StaticAbilityKinds.UnitInSpellDuelFriendlySpellsReaction,
                     segment, BehaviorImplementationStatuses.Implemented,
                     "此单位位于当前法术对决的战场时，控制者的法术获得反应。"));
                 continue;
             }
-            var equipmentDamageBonus = Regex.Match(segment, @"^友方装备的技能造成([0-9]+)点额外伤害[。.]?$", RegexOptions.CultureInvariant);
+            var equipmentDamageBonus = RulePattern.Match(segment, @"^友方装备的技能造成([0-9]+)点额外伤害[。.]?$", RegexOptions.CultureInvariant);
             if (equipmentDamageBonus.Success)
             {
                 staticSpecs.Add(new StaticAbilitySpec(StaticAbilityKinds.FriendlyEquipmentSkillDamageBonus,
@@ -3596,7 +3597,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            var friendlyLevelUnitsEnterReadyMatch = Regex.Match(
+            var friendlyLevelUnitsEnterReadyMatch = RulePattern.Match(
                 segment,
                 @"\{\{等级(\d+)>\}\}\s*你的单位以活跃状态进场。?$",
                 RegexOptions.CultureInvariant);
@@ -3612,25 +3613,25 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            if (Regex.IsMatch(segment, @"^你可以选择将我打出到一处开放的战场[。.]?$", RegexOptions.CultureInvariant))
+            if (RulePattern.IsMatch(segment, @"^你可以选择将我打出到一处开放的战场[。.]?$", RegexOptions.CultureInvariant))
             {
                 staticSpecs.Add(new(StaticAbilityKinds.SourceUnitPlayToOpenBattlefield, segment,
                     BehaviorImplementationStatuses.Implemented, "The source unit can be played to an unoccupied, uncontrolled battlefield."));
                 continue;
             }
-            if (Regex.IsMatch(segment, @"^你可以选择将我打出到敌方控制的战场[。.]?$", RegexOptions.CultureInvariant))
+            if (RulePattern.IsMatch(segment, @"^你可以选择将我打出到敌方控制的战场[。.]?$", RegexOptions.CultureInvariant))
             {
                 staticSpecs.Add(new(StaticAbilityKinds.SourceUnitPlayToEnemyControlledBattlefield, segment,
                     BehaviorImplementationStatuses.Implemented, "The source unit may be played to a battlefield currently controlled by an opponent."));
                 continue;
             }
-            if (Regex.IsMatch(segment, @"^当我在场上时，你可以选择将友方单位打出到一处开放的战场[。.]?$", RegexOptions.CultureInvariant))
+            if (RulePattern.IsMatch(segment, @"^当我在场上时，你可以选择将友方单位打出到一处开放的战场[。.]?$", RegexOptions.CultureInvariant))
             {
                 staticSpecs.Add(new(StaticAbilityKinds.FriendlyUnitPlayToOpenBattlefield, segment,
                     BehaviorImplementationStatuses.Implemented, "While this text is on the field, controlled units can be played to open battlefields."));
                 continue;
             }
-            var opponentScoreEntry = Regex.Match(segment,
+            var opponentScoreEntry = RulePattern.Match(segment,
                 @"^如果对手的得分距离胜利得分不超过(?<distance>[0-9]+)分，则我以活跃状态进场[。.]?$",
                 RegexOptions.CultureInvariant);
             if (opponentScoreEntry.Success)
@@ -3641,7 +3642,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            var sourceUnitLevelEnterReadyMatch = Regex.Match(
+            var sourceUnitLevelEnterReadyMatch = RulePattern.Match(
                 segment,
                 @"\{\{等级(\d+)>\}\}\s*我.*以活跃状态进场。?$",
                 RegexOptions.CultureInvariant);
@@ -3657,7 +3658,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            if (Regex.IsMatch(
+            if (RulePattern.IsMatch(
                     segment,
                     @"^如果你的废牌堆中有一张和我同名的卡牌，则我以活跃状态进场。?$",
                     RegexOptions.CultureInvariant))
@@ -3671,7 +3672,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            if (Regex.IsMatch(segment, @"^如果你没有控制其他单位，则我以活跃状态进场。?$", RegexOptions.CultureInvariant))
+            if (RulePattern.IsMatch(segment, @"^如果你没有控制其他单位，则我以活跃状态进场。?$", RegexOptions.CultureInvariant))
             {
                 staticSpecs.Add(new(StaticAbilityKinds.SourceUnitEnterReady, segment,
                     BehaviorImplementationStatuses.Unimplemented,
@@ -3679,7 +3680,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            var sourceUnitMaxHandEnterReadyMatch = Regex.Match(
+            var sourceUnitMaxHandEnterReadyMatch = RulePattern.Match(
                 segment,
                 @"如果你的手牌不超过(?<max>[0-9一两二三四五六七八九十]+)张，则我以活跃状态进场。?$",
                 RegexOptions.CultureInvariant);
@@ -3694,7 +3695,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            var sourceUnitOtherControlledTaggedUnitEnterReadyMatch = Regex.Match(
+            var sourceUnitOtherControlledTaggedUnitEnterReadyMatch = RulePattern.Match(
                 segment,
                 @"如果你控制着其他“(?<tag>[^”]+)”(?:属性)?单位，则我以活跃状态进场。?$",
                 RegexOptions.CultureInvariant);
@@ -3709,7 +3710,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            var sourceUnitOtherControllerBaseUnitCountEnterReadyMatch = Regex.Match(
+            var sourceUnitOtherControllerBaseUnitCountEnterReadyMatch = RulePattern.Match(
                 segment,
                 @"如果你的基地中有不少于(?<min>[0-9一两二三四五六七八九十]+)名其他单位，则我以活跃状态进场。?$",
                 RegexOptions.CultureInvariant);
@@ -3724,7 +3725,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            if (Regex.IsMatch(
+            if (RulePattern.IsMatch(
                     segment,
                     @"^如果你将我打出至一处战场，则我以活跃状态进场。?$",
                     RegexOptions.CultureInvariant))
@@ -3738,7 +3739,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            if (Regex.IsMatch(
+            if (RulePattern.IsMatch(
                     segment,
                     @"^如果本回合内有单位被摧毁，则我以活跃状态进场。?$",
                     RegexOptions.CultureInvariant))
@@ -3752,7 +3753,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            if (Regex.IsMatch(
+            if (RulePattern.IsMatch(
                     segment,
                     @"^如果对手已控制任意战场，则我以活跃状态进场。?$",
                     RegexOptions.CultureInvariant))
@@ -3766,7 +3767,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            if (Regex.IsMatch(
+            if (RulePattern.IsMatch(
                     segment,
                     @"^我以活跃状态进场。?$",
                     RegexOptions.CultureInvariant))
@@ -3801,7 +3802,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            if (Regex.IsMatch(segment, @"^除非我处于战斗中，否则我无法被敌方法术和技能选作目标。?$", RegexOptions.CultureInvariant))
+            if (RulePattern.IsMatch(segment, @"^除非我处于战斗中，否则我无法被敌方法术和技能选作目标。?$", RegexOptions.CultureInvariant))
             {
                 staticSpecs.Add(new StaticAbilitySpec(StaticAbilityKinds.SourceUnitEnemySpellSkillTargetProtection,
                     segment, BehaviorImplementationStatuses.Unimplemented,
@@ -3810,7 +3811,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            var selfDamageImmunity = Regex.Match(segment,
+            var selfDamageImmunity = RulePattern.Match(segment,
                 @"^(?<empowered>\{\{已强化>\}\}\s*)?(?:我获得\{\{S\}\}\+\d+[，,]且)?(?<outside>除非我处于战斗中，否则)?我无法受到伤害。?$",
                 RegexOptions.CultureInvariant);
             if (selfDamageImmunity.Success)
@@ -3823,7 +3824,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            var sourceUnitEnemySpellSkillTargetProtectionMatch = Regex.Match(
+            var sourceUnitEnemySpellSkillTargetProtectionMatch = RulePattern.Match(
                 segment,
                 @"^(?:\{\{等级(?<level>\d+)>\}\}\s*)?(?:我无法被敌方法术和技能选作目标|敌方法术和技能无法将我选作目标)。?$",
                 RegexOptions.CultureInvariant);
@@ -3865,7 +3866,7 @@ public static class StaticAbilityParser
                     "The source contributes no combat damage; its Might and spell/skill damage remain unchanged."));
                 continue;
             }
-            if (Regex.IsMatch(segment, @"^除非此处有一件友方装备[，,]\s*否则我无法造成战斗伤害[。.]?$",
+            if (RulePattern.IsMatch(segment, @"^除非此处有一件友方装备[，,]\s*否则我无法造成战斗伤害[。.]?$",
                 RegexOptions.CultureInvariant))
             {
                 staticSpecs.Add(new StaticAbilitySpec(StaticAbilityKinds.UnitFriendlyEquipmentHereCombatDamage,
@@ -3873,7 +3874,7 @@ public static class StaticAbilityParser
                     "A current friendly face-up equipment at the source's location permits combat damage."));
                 continue;
             }
-            var exactOtherFriendlyBattlefieldCombatDamage = Regex.Match(segment,
+            var exactOtherFriendlyBattlefieldCombatDamage = RulePattern.Match(segment,
                 @"^除非我所在的战场上受你控制的其他单位有且仅有(?<count>[0-9一两二三四五六七八九十]+)个，否则我无法造成战斗伤害[。]?$",
                 RegexOptions.CultureInvariant);
             if (exactOtherFriendlyBattlefieldCombatDamage.Success)
@@ -3885,7 +3886,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            var exactOtherFriendlyBattlefieldKeywords = Regex.Match(segment,
+            var exactOtherFriendlyBattlefieldKeywords = RulePattern.Match(segment,
                 @"^如果我所在的战场上受你控制的其他单位有且仅有(?<count>[0-9一两二三四五六七八九十]+)个，则我获得(?<keywords>(?:\{\{[^}]+\}\})+)[。]?$",
                 RegexOptions.CultureInvariant);
             if (exactOtherFriendlyBattlefieldKeywords.Success)
@@ -3898,7 +3899,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            var unitPowerfulSelfKeywordsMatch = Regex.Match(
+            var unitPowerfulSelfKeywordsMatch = RulePattern.Match(
                 segment,
                 @"如果我变为\{\{强力\}\}单位，则我获得(?<keywords>.+?)(?:。?（战力达到(?<threshold>[0-9一两二三四五六七八九十]+)或以上时，即为强力单位。）)?。?$",
                 RegexOptions.CultureInvariant);
@@ -3921,7 +3922,7 @@ public static class StaticAbilityParser
                 }
             }
 
-            var boonWaiver = Regex.IsMatch(segment,
+            var boonWaiver = RulePattern.IsMatch(segment,
                 @"^(?:当你打出此牌时|打出此牌时)，你可以选择消耗一个增益作为额外费用，以此无视(?:此法术|本法术)的费用。?$",
                 RegexOptions.CultureInvariant);
             if (boonWaiver)
@@ -3931,13 +3932,13 @@ public static class StaticAbilityParser
                     "A selected controlled-unit boon is an additional play cost; only base mana and power are ignored.", Amount: 1));
                 continue;
             }
-            if (Regex.IsMatch(segment, @"^当你打出我时，可以选择消耗任意数量的增益作为额外费用。?$", RegexOptions.CultureInvariant))
+            if (RulePattern.IsMatch(segment, @"^当你打出我时，可以选择消耗任意数量的增益作为额外费用。?$", RegexOptions.CultureInvariant))
             {
                 staticSpecs.Add(new StaticAbilitySpec(StaticAbilityKinds.SourceMayConsumeAnyBoonsAsAdditionalCost,
                     segment, BehaviorImplementationStatuses.Unimplemented, "Any number of controlled-unit boons may be consumed as additional costs."));
                 continue;
             }
-            var boonReduction = Regex.Match(segment,
+            var boonReduction = RulePattern.Match(segment,
                 @"^每消耗一个增益，就让我的费用减少\{\{(?<trait>红色|绿色|蓝色|橙色|紫色|黄色)\}\}。?$", RegexOptions.CultureInvariant);
             if (boonReduction.Success)
             {
@@ -3949,7 +3950,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            var playCountCost = Regex.Match(segment,
+            var playCountCost = RulePattern.Match(segment,
                 @"^你在本回合内每打出过一张牌，我的费用便减少\{\{(?<amount>[0-9一两二三四五六七八九十]+)\}\}，不得低于\{\{(?<minimum>[0-9一两二三四五六七八九十]+)\}\}。?$",
                 RegexOptions.CultureInvariant);
             if (playCountCost.Success)
@@ -3962,7 +3963,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            var conquestCost = Regex.Match(segment,
+            var conquestCost = RulePattern.Match(segment,
                 @"^你在本回合内每征服过一处战场，我的费用便减少\{\{(?<amount>[0-9一两二三四五六七八九十]+)\}\}。?$",
                 RegexOptions.CultureInvariant);
             if (conquestCost.Success)
@@ -3974,7 +3975,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            var powerfulUnitCostReductionMatch = Regex.Match(
+            var powerfulUnitCostReductionMatch = RulePattern.Match(
                 segment,
                 @"你每控制一名\{\{强力\}\}单位，我的费用便减少\{\{(?<amount>[0-9一两二三四五六七八九十]+)\}\}(?:。?（战力达到(?<threshold>[0-9一两二三四五六七八九十]+)或以上时，即为强力单位。）)?。?$",
                 RegexOptions.CultureInvariant);
@@ -4016,7 +4017,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            var battlefieldEchoCostReductionMatch = Regex.Match(
+            var battlefieldEchoCostReductionMatch = RulePattern.Match(
                 segment,
                 @"友方\{\{回响\}\}的费用减少\{\{(\d+)\}\}",
                 RegexOptions.CultureInvariant);
@@ -4032,7 +4033,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            var battlefieldEquipmentCostReductionMatch = Regex.Match(
+            var battlefieldEquipmentCostReductionMatch = RulePattern.Match(
                 segment,
                 @"第一件友方装备的费用减少\{\{(\d+)\}\}",
                 RegexOptions.CultureInvariant);
@@ -4048,7 +4049,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            var battlefieldGrantUnitExperienceMatch = Regex.Match(
+            var battlefieldGrantUnitExperienceMatch = RulePattern.Match(
                 segment,
                 @"此处的单位获得“\{\{横置\}\}：获得(\d+)经验",
                 RegexOptions.CultureInvariant);
@@ -4064,7 +4065,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            var controllerDamageBonus = Regex.Match(segment,
+            var controllerDamageBonus = RulePattern.Match(segment,
                 @"你的法术和技能造成的伤害\+([0-9]+)", RegexOptions.CultureInvariant);
             if (controllerDamageBonus.Success)
             {
@@ -4075,7 +4076,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            var battlefieldTargetDamageBonusMatch = Regex.Match(
+            var battlefieldTargetDamageBonusMatch = RulePattern.Match(
                 segment,
                 @"(?:以此处的单位作为目标的法术或技能，|法术和技能对此处的单位)造成的伤害\+(\d+)",
                 RegexOptions.CultureInvariant);
@@ -4112,7 +4113,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            var unitPlayGrant = Regex.Match(segment,
+            var unitPlayGrant = RulePattern.Match(segment,
                 @"任何玩家都可以选择支付((?:\{\{A\}\})+)，作为打出“([^”]+)”属性单位的额外费用",
                 RegexOptions.CultureInvariant);
             if (unitPlayGrant.Success && text.Contains("若如此做，则将其打出到此战场", StringComparison.Ordinal))
@@ -4142,7 +4143,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            var battlefieldScoreDelayMatch = Regex.Match(
+            var battlefieldScoreDelayMatch = RulePattern.Match(
                 segment,
                 @"每名玩家在各自的第([0-9一两二三四五六七八九十]+)回合开始前，无法从此处获得分数",
                 RegexOptions.CultureInvariant);
@@ -4157,7 +4158,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            var battlefieldWinningScoreIncreaseMatch = Regex.Match(
+            var battlefieldWinningScoreIncreaseMatch = RulePattern.Match(
                 segment,
                 @"使赢得游戏所需的分数\+([0-9一两二三四五六七八九十]+)",
                 RegexOptions.CultureInvariant);
@@ -4172,7 +4173,7 @@ public static class StaticAbilityParser
                 continue;
             }
 
-            var battlefieldDestroyedInBattleRecallMatch = Regex.Match(
+            var battlefieldDestroyedInBattleRecallMatch = RulePattern.Match(
                 segment,
                 @"如果此处的一名单位在战斗中被摧毁，其控制者可以选择支付(?<cost>(?:\{\{A\}\})+)，以此改为移除其所受伤害、将其变为休眠状态、并将其召回",
                 RegexOptions.CultureInvariant);
@@ -4227,7 +4228,7 @@ public static class StaticAbilityParser
 
     private static IReadOnlyList<string> ParseGrantedKeywords(string raw)
     {
-        return Regex.Matches(raw, @"\{\{([^}]+)\}\}", RegexOptions.CultureInvariant)
+        return RulePattern.Matches(raw, @"\{\{([^}]+)\}\}", RegexOptions.CultureInvariant)
             .Select(match => match.Groups[1].Value.Trim())
             .Where(keyword => !string.IsNullOrWhiteSpace(keyword))
             .Distinct(StringComparer.Ordinal)
@@ -4260,7 +4261,7 @@ public static class StaticAbilityParser
 
     private static int ParsePowerCostSymbols(string raw)
     {
-        return Regex.Matches(raw, @"\{\{A\}\}", RegexOptions.CultureInvariant).Count;
+        return RulePattern.Matches(raw, @"\{\{A\}\}", RegexOptions.CultureInvariant).Count;
     }
 }
 
@@ -4272,7 +4273,7 @@ public static class StaticAuraParser
     public static IReadOnlyList<StaticAuraSpec> Parse(string text)
     {
         var auras = new List<StaticAuraSpec>();
-        var empoweredFriendlyPower = Regex.Match(text,
+        var empoweredFriendlyPower = RulePattern.Match(text,
             @"你的单位获得\{\{S\}\}\+(\d+)。如果我\{\{已强化\}\}，则改为让其获得\{\{S\}\}\+(\d+)", RegexOptions.CultureInvariant);
         if (empoweredFriendlyPower.Success)
             auras.Add(new(StaticAuraKinds.FriendlyUnitsPower, StaticAuraLayer, "WHILE_SOURCE_AND_TARGET_ON_PUBLIC_FIELD",
@@ -4282,7 +4283,7 @@ public static class StaticAuraParser
                 PowerDeltaIfSourceEmpowered: int.Parse(empoweredFriendlyPower.Groups[2].Value)));
         foreach (var segment in TargetParser.SplitRulesText(text))
         {
-            var allFriendlyPower = Regex.Match(segment,
+            var allFriendlyPower = RulePattern.Match(segment,
                 @"^\s*你的所有单位具有\{\{S\}\}\+(\d+)。?\s*$", RegexOptions.CultureInvariant);
             if (allFriendlyPower.Success)
             {
@@ -4292,7 +4293,7 @@ public static class StaticAuraParser
                     "All friendly public units receive the printed power bonus while this source remains on the field."));
                 continue;
             }
-            var runeThresholdPower = Regex.Match(segment,
+            var runeThresholdPower = RulePattern.Match(segment,
                 @"^如果你拥有不少于(?<runes>[0-9]+|[一两二三四五六七八九十])枚符文[，,]则我获得\{\{S\}\}\+(?<power>[0-9]+)[。.]?$",
                 RegexOptions.CultureInvariant);
             if (runeThresholdPower.Success
@@ -4306,7 +4307,7 @@ public static class StaticAuraParser
                     RequiredControllerRuneCount: requiredRunes));
                 continue;
             }
-            var sameNameCount = Regex.Match(segment,
+            var sameNameCount = RulePattern.Match(segment,
                 @"你在此处每控制一名和我同名的其他单位，我便获得\{\{S\}\}\+(\d+)", RegexOptions.CultureInvariant);
             if (sameNameCount.Success)
             {
@@ -4332,7 +4333,7 @@ public static class StaticAuraParser
                     "Current controller graveyard count is recomputed by the shared power layer.", PowerMultiplierZone: "GRAVEYARD"));
                 continue;
             }
-            var sourceEnemyStatus = Regex.Match(segment,
+            var sourceEnemyStatus = RulePattern.Match(segment,
                 @"^如果此处有一名被眩晕的敌方单位[，,]则我获得\{\{S\}\}\+(?<delta>\d+)[。.]?$",
                 RegexOptions.CultureInvariant);
             if (sourceEnemyStatus.Success && int.TryParse(sourceEnemyStatus.Groups["delta"].Value, out var sourceDelta) && sourceDelta > 0)
@@ -4345,7 +4346,7 @@ public static class StaticAuraParser
                     TargetFilter: StaticAuraTargetFilters.Stunned, RequiredParticipantCount: 1));
                 continue;
             }
-            var enemyStatusPower = Regex.Match(segment,
+            var enemyStatusPower = RulePattern.Match(segment,
                 @"^此处被眩晕的敌方单位\{\{S\}\}(?<delta>-\d+)[，,]\s*不得低于(?<minimum>\d+)\{\{S\}\}[。.]?$",
                 RegexOptions.CultureInvariant);
             if (enemyStatusPower.Success && int.TryParse(enemyStatusPower.Groups["delta"].Value, out var enemyDelta)
@@ -4360,7 +4361,7 @@ public static class StaticAuraParser
             }
             var levelSourceKeywordAdded = TryAddSourceObjectLevelKeywordAuras(auras, segment);
 
-            var sourceObjectLevelPowerMatch = Regex.Match(
+            var sourceObjectLevelPowerMatch = RulePattern.Match(
                 segment,
                 @"\{\{等级(\d+)>\}\}\s*我获得\{\{S\}\}\+(\d+)",
                 RegexOptions.CultureInvariant);
@@ -4387,7 +4388,7 @@ public static class StaticAuraParser
                 continue;
             }
 
-            var sourceObjectFilteredPowerMatch = Regex.Match(
+            var sourceObjectFilteredPowerMatch = RulePattern.Match(
                 segment,
                 @"如果我拥有([^，。]+)，则我(?:额外)?获得\{\{S\}\}\+(\d+)",
                 RegexOptions.CultureInvariant);
@@ -4415,7 +4416,7 @@ public static class StaticAuraParser
                 }
             }
 
-            var sourceObjectFilteredKeywordMatch = Regex.Match(
+            var sourceObjectFilteredKeywordMatch = RulePattern.Match(
                 segment,
                 @"如果我拥有([^，。]+)，则我(?:额外)?获得\{\{([^}]+)\}\}(?!\+)",
                 RegexOptions.CultureInvariant);
@@ -4446,7 +4447,7 @@ public static class StaticAuraParser
                 }
             }
 
-            var friendlyObjectThreshold = Regex.Match(segment,
+            var friendlyObjectThreshold = RulePattern.Match(segment,
                 @"^只要我所在的战场(?:上)?有不少于(?<count>[0-9]+|[一两二三四五六七八九十])个其他友方单位和/或装备，我便具有\{\{S\}\}\+(?<delta>[0-9]+)。?$",
                 RegexOptions.CultureInvariant);
             if (friendlyObjectThreshold.Success
@@ -4467,7 +4468,7 @@ public static class StaticAuraParser
                 }
             }
 
-            var sourceSameLocationOtherFriendlyUnitPowerMatch = Regex.Match(
+            var sourceSameLocationOtherFriendlyUnitPowerMatch = RulePattern.Match(
                 segment,
                 @"如果你在此处有其他单位，则我获得\{\{S\}\}\+(\d+)",
                 RegexOptions.CultureInvariant);
@@ -4488,7 +4489,7 @@ public static class StaticAuraParser
                 continue;
             }
 
-            var friendlySingleDefendingUnitPowerMatch = Regex.Match(
+            var friendlySingleDefendingUnitPowerMatch = RulePattern.Match(
                 segment,
                 @"如果你只有一名友方单位防守一处战场，则该单位\{\{S\}\}\+(\d+)",
                 RegexOptions.CultureInvariant);
@@ -4509,7 +4510,7 @@ public static class StaticAuraParser
                 continue;
             }
 
-            var friendlyLevelUnitsPowerMatch = Regex.Match(
+            var friendlyLevelUnitsPowerMatch = RulePattern.Match(
                 segment,
                 @"\{\{等级(\d+)>\}\}\s*你的单位获得\{\{S\}\}\+(\d+)",
                 RegexOptions.CultureInvariant);
@@ -4531,7 +4532,7 @@ public static class StaticAuraParser
                 continue;
             }
 
-            var sourceAttackingWithAnotherUnitPowerMatch = Regex.Match(
+            var sourceAttackingWithAnotherUnitPowerMatch = RulePattern.Match(
                 segment,
                 @"如果我和另一名单位一起进攻一处战场，则我获得\{\{S\}\}\+(\d+)",
                 RegexOptions.CultureInvariant);
@@ -4552,7 +4553,7 @@ public static class StaticAuraParser
                 continue;
             }
 
-            var sourceLoneBattlePowerMatch = Regex.Match(
+            var sourceLoneBattlePowerMatch = RulePattern.Match(
                 segment,
                 @"如果我独自进攻或防守一处战场，则我获得\s*\{\{S\}\}\+(\d+)",
                 RegexOptions.CultureInvariant);
@@ -4574,7 +4575,7 @@ public static class StaticAuraParser
                 continue;
             }
 
-            var sourceAttackingReadyEnemyUnitPowerMatch = Regex.Match(
+            var sourceAttackingReadyEnemyUnitPowerMatch = RulePattern.Match(
                 segment,
                 @"当我进攻时，如果此处有处于活跃状态的敌方单位，则让我\{\{S\}\}\+(\d+)",
                 RegexOptions.CultureInvariant);
@@ -4595,7 +4596,7 @@ public static class StaticAuraParser
                 continue;
             }
 
-            var currentBulwarkBattlefieldPowerMatch = Regex.Match(
+            var currentBulwarkBattlefieldPowerMatch = RulePattern.Match(
                 segment,
                 @"^此处拥有\{\{壁垒\}\}的单位获得\{\{S\}\}\+(\d+)。?$",
                 RegexOptions.CultureInvariant);
@@ -4616,7 +4617,7 @@ public static class StaticAuraParser
                 continue;
             }
 
-            var battlefieldHeroPowerMatch = Regex.Match(
+            var battlefieldHeroPowerMatch = RulePattern.Match(
                 segment,
                 @"^此处的英雄单位具有\{\{S\}\}\+(?<delta>[0-9]+)。?$",
                 RegexOptions.CultureInvariant);
@@ -4636,7 +4637,7 @@ public static class StaticAuraParser
                 continue;
             }
 
-            var brushBattlefieldFilteredPowerMatch = Regex.Match(
+            var brushBattlefieldFilteredPowerMatch = RulePattern.Match(
                 segment,
                 @"此处的“鸟类”、“猫科”、“犬形”、“魄罗”属性单位和艾翁单位获得\{\{S\}\}\+(\d+)",
                 RegexOptions.CultureInvariant);
@@ -4666,7 +4667,7 @@ public static class StaticAuraParser
                 continue;
             }
 
-            var battlefieldAllUnitsKeywordMatch = Regex.Match(
+            var battlefieldAllUnitsKeywordMatch = RulePattern.Match(
                 segment,
                 @"此处的单位获得\{\{([^}]+)\}\}(?!\+)",
                 RegexOptions.CultureInvariant);
@@ -4691,7 +4692,7 @@ public static class StaticAuraParser
                 }
             }
 
-            var equipmentCondition = Regex.Match(segment, @"只要我所在的战场上有拥有\{\{([^}]+)\}\}的友方装备，我便具有\{\{S\}\}\+(\d+)", RegexOptions.CultureInvariant);
+            var equipmentCondition = RulePattern.Match(segment, @"只要我所在的战场上有拥有\{\{([^}]+)\}\}的友方装备，我便具有\{\{S\}\}\+(\d+)", RegexOptions.CultureInvariant);
             if (equipmentCondition.Success)
             {
                 auras.Add(new StaticAuraSpec(StaticAuraKinds.SourceObjectPowerWithFriendlyEquipment, StaticAuraLayer,
@@ -4703,7 +4704,7 @@ public static class StaticAuraParser
                 continue;
             }
 
-            var battlefieldFilteredKeywordMatch = Regex.Match(
+            var battlefieldFilteredKeywordMatch = RulePattern.Match(
                 segment,
                 @"此处拥有(?:\{\{)?([^}，。]+)(?:\}\})?的单位获得\{\{([^}]+)\}\}(?!\+)",
                 RegexOptions.CultureInvariant);
@@ -4731,7 +4732,7 @@ public static class StaticAuraParser
                 }
             }
 
-            var battlefieldIsolatedDefenderKeywordModifierMatch = Regex.Match(
+            var battlefieldIsolatedDefenderKeywordModifierMatch = RulePattern.Match(
                 segment,
                 @"如果防守此处的单位落单，则该单位\{\{S\}\}-(\d+)",
                 RegexOptions.CultureInvariant);
@@ -4752,7 +4753,7 @@ public static class StaticAuraParser
                 continue;
             }
 
-            var sameBattlefieldFriendlyFilteredCountSourcePowerMatch = Regex.Match(
+            var sameBattlefieldFriendlyFilteredCountSourcePowerMatch = RulePattern.Match(
                 segment,
                 @"我所处的战场(?:你)?每有一名拥有(?:\{\{)?([^}，。]+)(?:\}\})?的(?:友方)?单位，我便获得\{\{S\}\}\+(\d+)",
                 RegexOptions.CultureInvariant);
@@ -4774,11 +4775,11 @@ public static class StaticAuraParser
                 continue;
             }
 
-            var sameBattlefieldFriendlyKeywordMatch = Regex.Match(segment,
+            var sameBattlefieldFriendlyKeywordMatch = RulePattern.Match(segment,
                 @"^此处的友方单位具有(?<grants>[^。（]+)", RegexOptions.CultureInvariant);
             if (sameBattlefieldFriendlyKeywordMatch.Success)
             {
-                foreach (Match keyword in Regex.Matches(sameBattlefieldFriendlyKeywordMatch.Groups["grants"].Value,
+                foreach (Match keyword in RulePattern.Matches(sameBattlefieldFriendlyKeywordMatch.Groups["grants"].Value,
                     @"\{\{([^}]+)\}\}", RegexOptions.CultureInvariant))
                     auras.Add(new StaticAuraSpec(StaticAuraKinds.SameBattlefieldFriendlyUnitsKeyword,
                         RuleTextLayer, "WHILE_SOURCE_AND_TARGET_AT_SAME_BATTLEFIELD",
@@ -4789,7 +4790,7 @@ public static class StaticAuraParser
                 continue;
             }
 
-            var conditionalSameBattlefieldOtherFriendlyKeywordMatch = Regex.Match(
+            var conditionalSameBattlefieldOtherFriendlyKeywordMatch = RulePattern.Match(
                 segment,
                 @"如果我位于战场上，则你此处的其他单位获得(?<grants>[^。（]+)",
                 RegexOptions.CultureInvariant);
@@ -4803,7 +4804,7 @@ public static class StaticAuraParser
                 continue;
             }
 
-            var sameBattlefieldOtherFriendlyKeywordMatch = Regex.Match(
+            var sameBattlefieldOtherFriendlyKeywordMatch = RulePattern.Match(
                 segment,
                 @"此处的其他友方单位获得(?<grants>[^。（]+)",
                 RegexOptions.CultureInvariant);
@@ -4817,7 +4818,7 @@ public static class StaticAuraParser
                 continue;
             }
 
-            var sameBattlefieldOtherFriendlyPowerMatch = Regex.Match(
+            var sameBattlefieldOtherFriendlyPowerMatch = RulePattern.Match(
                 segment,
                 @"此处的其他友方单位获得\{\{S\}\}\+(\d+)",
                 RegexOptions.CultureInvariant);
@@ -4837,7 +4838,7 @@ public static class StaticAuraParser
                 continue;
             }
 
-            var otherFriendlyPowerMatch = Regex.Match(
+            var otherFriendlyPowerMatch = RulePattern.Match(
                 segment,
                 @"其他友方单位获得\{\{S\}\}\+(\d+)",
                 RegexOptions.CultureInvariant);
@@ -4857,7 +4858,7 @@ public static class StaticAuraParser
                 continue;
             }
 
-            var otherFriendlyKeywordMatch = Regex.Match(
+            var otherFriendlyKeywordMatch = RulePattern.Match(
                 segment,
                 @"其他友方单位获得\{\{([^}]+)\}\}(?!\+)",
                 RegexOptions.CultureInvariant);
@@ -4882,7 +4883,7 @@ public static class StaticAuraParser
                 }
             }
 
-            var sameBattlefieldOtherFriendlyBoonPowerMatch = Regex.Match(
+            var sameBattlefieldOtherFriendlyBoonPowerMatch = RulePattern.Match(
                 segment,
                 @"我所在战场上其他拥有增益的友方单位获得\{\{S\}\}\+(\d+)",
                 RegexOptions.CultureInvariant);
@@ -4903,7 +4904,7 @@ public static class StaticAuraParser
                 continue;
             }
 
-            var missingFriendlyKeywordMatch = Regex.Match(segment,
+            var missingFriendlyKeywordMatch = RulePattern.Match(segment,
                 @"^所有拥有(?<tag>[^，。]+)的友方单位如未拥有\{\{(?<keyword>法盾)\}\}，则额外获得\{\{\k<keyword>\}\}",
                 RegexOptions.CultureInvariant);
             if (missingFriendlyKeywordMatch.Success) {
@@ -4916,17 +4917,17 @@ public static class StaticAuraParser
                 continue;
             }
 
-            var friendlyUnitsKeywordMatch = Regex.Match(segment,
+            var friendlyUnitsKeywordMatch = RulePattern.Match(segment,
                 @"^友方单位(?:具有|获得)(?<grants>[^。（]+)", RegexOptions.CultureInvariant);
             if (friendlyUnitsKeywordMatch.Success && TryAddFriendlyKeywordAuras(auras, segment,
                 StaticAuraTargetFilters.Unit, friendlyUnitsKeywordMatch.Groups["grants"].Value)) continue;
 
-            var providedArmamentKeywordMatch = Regex.Match(segment,
+            var providedArmamentKeywordMatch = RulePattern.Match(segment,
                 @"^你的每件武装都会提供(?<grants>\{\{[^{}]+\}\}(?:[、和]\{\{[^{}]+\}\})*)。?(?:（[^）]*）)?$",
                 RegexOptions.CultureInvariant);
             if (providedArmamentKeywordMatch.Success)
             {
-                foreach (Match keyword in Regex.Matches(providedArmamentKeywordMatch.Groups["grants"].Value,
+                foreach (Match keyword in RulePattern.Matches(providedArmamentKeywordMatch.Groups["grants"].Value,
                     @"\{\{(?<keyword>[^{}]+)\}\}", RegexOptions.CultureInvariant))
                 {
                     var grantedKeyword = keyword.Groups["keyword"].Value.Trim();
@@ -4942,14 +4943,14 @@ public static class StaticAuraParser
                 continue;
             }
 
-            var friendlyEquipmentKeywordMatch = Regex.Match(segment,
+            var friendlyEquipmentKeywordMatch = RulePattern.Match(segment,
                 @"^你的装备(?:具有|获得)(?<grants>[^。（]+)", RegexOptions.CultureInvariant);
             if (friendlyEquipmentKeywordMatch.Success
                 && TryAddFriendlyKeywordAuras(auras, segment, "", friendlyEquipmentKeywordMatch.Groups["grants"].Value,
                     StaticAuraKinds.FriendlyEquipmentKeyword, StaticAuraTargetScopes.FriendlyEquipment,
                     StaticAuraParticipantScopes.FriendlyPublicFieldEquipment)) continue;
 
-            var friendlyTokenUnitsKeywordMatch = Regex.Match(
+            var friendlyTokenUnitsKeywordMatch = RulePattern.Match(
                 segment,
                 @"你的指示物单位获得(?<grants>[^。（]+)",
                 RegexOptions.CultureInvariant);
@@ -4965,7 +4966,7 @@ public static class StaticAuraParser
                 }
             }
 
-            var friendlyTaggedUnitsKeywordMatch = Regex.Match(
+            var friendlyTaggedUnitsKeywordMatch = RulePattern.Match(
                 segment,
                 @"你的“([^”]+)”属性单位获得(?<grants>[^。（]+)",
                 RegexOptions.CultureInvariant);
@@ -4983,7 +4984,7 @@ public static class StaticAuraParser
                 }
             }
 
-            var friendlyTokenUnitsPowerMatch = Regex.Match(
+            var friendlyTokenUnitsPowerMatch = RulePattern.Match(
                 segment,
                 @"你的指示物单位获得\{\{S\}\}\+(\d+)",
                 RegexOptions.CultureInvariant);
@@ -5004,7 +5005,7 @@ public static class StaticAuraParser
                 continue;
             }
 
-            var friendlyTaggedUnitsPowerMatch = Regex.Match(
+            var friendlyTaggedUnitsPowerMatch = RulePattern.Match(
                 segment,
                 @"你的“([^”]+)”属性单位获得\{\{S\}\}\+(\d+)",
                 RegexOptions.CultureInvariant);
@@ -5025,7 +5026,7 @@ public static class StaticAuraParser
                 continue;
             }
 
-            var otherExhaustedPower = Regex.Match(segment,
+            var otherExhaustedPower = RulePattern.Match(segment,
                 @"^你每控制一名其他休眠的单位，我便具有\{\{S\}\}\+(?<delta>[1-9][0-9]*)[。.]?$",
                 RegexOptions.CultureInvariant);
             if (otherExhaustedPower.Success)
@@ -5039,7 +5040,7 @@ public static class StaticAuraParser
                 continue;
             }
 
-            var controlledTokenCount = Regex.Match(segment,
+            var controlledTokenCount = RulePattern.Match(segment,
                 @"^你每控制一[名个]指示物单位，我便获得\{\{S\}\}\+(?<delta>[1-9][0-9]*)。?$",
                 RegexOptions.CultureInvariant);
             if (controlledTokenCount.Success && int.TryParse(controlledTokenCount.Groups["delta"].Value, out var tokenDelta))
@@ -5068,7 +5069,7 @@ public static class StaticAuraParser
                 continue;
             }
 
-            var battlefieldAllUnitsPowerMatch = Regex.Match(
+            var battlefieldAllUnitsPowerMatch = RulePattern.Match(
                 segment,
                 @"此处的所有单位获得\{\{S\}\}\+(\d+)",
                 RegexOptions.CultureInvariant);
@@ -5106,7 +5107,7 @@ public static class StaticAuraParser
         string participantScope = StaticAuraParticipantScopes.FriendlyFilteredPublicUnits)
     {
         var added = false;
-        foreach (Match keywordMatch in Regex.Matches(
+        foreach (Match keywordMatch in RulePattern.Matches(
             grantsText,
             @"\{\{([^}]+)\}\}(?!\+)",
             RegexOptions.CultureInvariant))
@@ -5138,7 +5139,7 @@ public static class StaticAuraParser
 
     private static bool TryAddSourceObjectLevelKeywordAuras(List<StaticAuraSpec> auras, string segment)
     {
-        var levelSourceKeywordMatch = Regex.Match(
+        var levelSourceKeywordMatch = RulePattern.Match(
             segment,
             @"\{\{等级(?<experience>\d+)>\}\}\s*我获得(?<grants>[^。]+)",
             RegexOptions.CultureInvariant);
@@ -5149,7 +5150,7 @@ public static class StaticAuraParser
         }
 
         var added = false;
-        foreach (Match keywordMatch in Regex.Matches(
+        foreach (Match keywordMatch in RulePattern.Matches(
             levelSourceKeywordMatch.Groups["grants"].Value,
             @"\{\{([^}]+)\}\}(?!\+)",
             RegexOptions.CultureInvariant))
@@ -5186,7 +5187,7 @@ public static class StaticAuraParser
         string duration)
     {
         var added = false;
-        foreach (Match keywordMatch in Regex.Matches(
+        foreach (Match keywordMatch in RulePattern.Matches(
             grantsText,
             @"\{\{([^}]+)\}\}(?!\+)",
             RegexOptions.CultureInvariant))
@@ -5337,7 +5338,7 @@ public static class EffectPhraseParser
 
     private static bool IsGainExperiencePhrase(string phrase)
     {
-        return Regex.IsMatch(
+        return RulePattern.IsMatch(
                 phrase,
                 @"获得[0-9一两二三四五六七八九十]+经验",
                 RegexOptions.CultureInvariant)
@@ -5455,7 +5456,7 @@ public static class EffectPhraseParser
             return null;
         }
 
-        var match = Regex.Match(
+        var match = RulePattern.Match(
             phrase ?? string.Empty,
             @"获得(?<count>[一二两三四五六七八九十\d]+)经验",
             RegexOptions.CultureInvariant);
@@ -5481,7 +5482,7 @@ public static class EffectPhraseParser
             return null;
         }
 
-        var match = Regex.Match(
+        var match = RulePattern.Match(
             phrase ?? string.Empty,
             @"获得(?<count>[一二两三四五六七八九十\d]+)经验",
             RegexOptions.CultureInvariant);
@@ -5563,7 +5564,7 @@ public static class EffectPhraseParser
 
     private static int? ParseDamageAmount(string phrase)
     {
-        var match = Regex.Match(
+        var match = RulePattern.Match(
             phrase ?? string.Empty,
             @"造成(?<amount>[一二两三四五六七八九十\d]+)点伤害",
             RegexOptions.CultureInvariant);
@@ -5577,7 +5578,7 @@ public static class EffectPhraseParser
 
     private static int? ParseDrawCount(string phrase)
     {
-        var match = Regex.Match(
+        var match = RulePattern.Match(
             phrase ?? string.Empty,
             @"抽(?<count>[一二两三四五六七八九十\d]+)张牌",
             RegexOptions.CultureInvariant);
@@ -5591,7 +5592,7 @@ public static class EffectPhraseParser
 
     private static int? ParsePowerModifierAmount(string phrase)
     {
-        var match = Regex.Match(
+        var match = RulePattern.Match(
             phrase ?? string.Empty,
             @"\{\{S\}\}(?<sign>[+-])(?<amount>\d+)",
             RegexOptions.CultureInvariant);
@@ -5644,7 +5645,7 @@ public static class EffectPhraseParser
 
     private static int? ParseMoveCount(string phrase)
     {
-        var match = Regex.Match(
+        var match = RulePattern.Match(
             phrase ?? string.Empty,
             @"(?<count>[一二两三四五六七八九十\d]+)名",
             RegexOptions.CultureInvariant);
@@ -5808,4 +5809,19 @@ public static class EffectPhraseParser
             _ => null
         };
     }
+}
+
+// The parser cycles through hundreds of fixed patterns per card. Keep these literals
+// here rather than evicting them from the process-wide Regex cache on every card.
+// Neither card text nor player input is ever a pattern.
+file static class RulePattern
+{
+    private static readonly ConcurrentDictionary<(string Pattern, RegexOptions Options), Regex> Patterns = new();
+
+    private static Regex Get(string pattern, RegexOptions options) =>
+        Patterns.GetOrAdd((pattern, options), static key => new Regex(key.Pattern, key.Options));
+
+    public static Match Match(string input, string pattern, RegexOptions options) => Get(pattern, options).Match(input);
+    public static MatchCollection Matches(string input, string pattern, RegexOptions options) => Get(pattern, options).Matches(input);
+    public static bool IsMatch(string input, string pattern, RegexOptions options) => Get(pattern, options).IsMatch(input);
 }

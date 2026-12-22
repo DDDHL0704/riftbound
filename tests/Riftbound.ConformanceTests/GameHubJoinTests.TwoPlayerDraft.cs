@@ -178,6 +178,72 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
+    public async Task RecoveredSeatAllowsAuthenticatedJoinWithoutTokenAndKeepsOtherPlayersReconnect()
+    {
+        var fixture = new SocialLobbyFixture(recoveryEnabled: true);
+        var (alice, _) = await fixture.Register("alice");
+        var (bob, bobClients) = await fixture.Register("bob");
+        var created = (await alice.CreatePublicMatchWithOptions("alice", DraftSettings(true)))!;
+        var id = created.Match.RoomId;
+        await bob.JoinRoom(id, "bob");
+        var otherSeat = Assert.IsType<PlayerSessionDto>(Assert.Single(bobClients.CallerClient.JoinedMessages).Payload);
+        var room = Assert.IsType<MatchSession>(await fixture.Sessions.FindAsync(id, default));
+        await PickFromHub(room, alice, bob, 1);
+        var waiting = room.SnapshotFor("alice");
+        Assert.True(waiting.Draft is { PickNumber: 1, Confirmed: true, OpponentConfirmed: false,
+            Picked.Count: 1, Cards.Count: 12 });
+        var waitPrompt = room.PromptFor("alice");
+        Assert.False(waitPrompt.Actionable);
+        Assert.Equal(["WAIT"], waitPrompt.Actions);
+        Assert.Equal([CommandTypes.DraftPick], room.PromptFor("bob").Actions);
+        var snapshot = MatchStateHasher.HashValue(waiting);
+        var prompt = MatchStateHasher.HashValue(waitPrompt);
+        await alice.OnDisconnectedAsync(null);
+        await bob.OnDisconnectedAsync(null);
+        await fixture.RestartFromRecovery(id);
+
+        var unverified = await Assert.ThrowsAsync<MatchSessionException>(() =>
+            fixture.Sessions.JoinPlayerRoomAsync(id, "alice", default).AsTask());
+        Assert.Equal(ErrorCodes.InvalidReconnectToken, unverified.Code);
+
+        var other = fixture.Connect("other");
+        Assert.True((await other.Hub.SignIn("bob", SocialLobbyFixture.Key)).Authenticated);
+        await other.Hub.JoinRoom(id, "alice");
+        Assert.Equal(ErrorCodes.IdentityMismatch,
+            Assert.IsType<ErrorDto>(Assert.Single(other.Clients.CallerClient.Errors).Payload).Code);
+        Assert.Empty(other.Clients.CallerClient.JoinedMessages);
+        Assert.Empty(other.Clients.CallerClient.Snapshots);
+        Assert.Empty(other.Clients.CallerClient.Prompts);
+        Assert.Null(await fixture.Sessions.FindAsync(id, default));
+
+        var back = fixture.Connect("back");
+        Assert.True((await back.Hub.SignIn("alice", SocialLobbyFixture.Key)).Authenticated);
+        await back.Hub.JoinRoom(id, "alice");
+        var caller = back.Clients.CallerClient;
+        Assert.Empty(caller.Errors);
+        var seat = Assert.IsType<PlayerSessionDto>(Assert.Single(caller.JoinedMessages).Payload);
+        Assert.Equal(created.PlayerSession.Seat, seat.Seat);
+        Assert.NotEqual(created.PlayerSession.ReconnectToken, seat.ReconnectToken);
+        Assert.Equal(snapshot, MatchStateHasher.HashValue(Assert.Single(caller.Snapshots).Payload));
+        Assert.Equal(prompt, MatchStateHasher.HashValue(Assert.Single(caller.Prompts).Payload));
+
+        await other.Hub.Reconnect(id, "bob", otherSeat.ReconnectToken);
+        Assert.Equal(MessageType.RECONNECT, Assert.Single(other.Clients.CallerClient.JoinedMessages).Type);
+        await back.Hub.OnDisconnectedAsync(null);
+        await other.Hub.OnDisconnectedAsync(null);
+        await fixture.RestartFromRecovery(id);
+
+        var again = fixture.Connect("again");
+        Assert.True((await again.Hub.SignIn("alice", SocialLobbyFixture.Key)).Authenticated);
+        await again.Hub.Reconnect(id, "alice", created.PlayerSession.ReconnectToken);
+        Assert.Equal(ErrorCodes.InvalidReconnectToken,
+            Assert.IsType<ErrorDto>(Assert.Single(again.Clients.CallerClient.Errors).Payload).Code);
+        Assert.Empty(again.Clients.CallerClient.JoinedMessages);
+        await again.Hub.Reconnect(id, "alice", seat.ReconnectToken);
+        Assert.Equal(MessageType.RECONNECT, Assert.Single(again.Clients.CallerClient.JoinedMessages).Type);
+    }
+
+    [Fact]
     public async Task TwoPlayerDraftColdPreviewAndReconnectPreserveThePrivateHand()
     {
         var fixture = new SocialLobbyFixture(recoveryEnabled: true);

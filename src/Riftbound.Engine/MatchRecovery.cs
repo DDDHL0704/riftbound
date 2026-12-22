@@ -4588,6 +4588,8 @@ public static partial class MatchRecoveryValidator
         if (state.PendingCardChoice is { ChoiceWindow: CoreRuleEngine.TokenReplacementWindow } tokenChoice
             && !CoreRuleEngine.ValidTokenReplacementChoice(state, tokenChoice)) errors.Add("invalid token replacement choice");
 
+        if (state.PendingCardChoice is { ChoiceWindow: CoreRuleEngine.UnitEventPlayerWindow } unitPlayerChoice
+            && !CoreRuleEngine.ValidUnitEventPlayerChoice(state, unitPlayerChoice)) errors.Add("invalid unit-event player choice");
         if (state.PendingCardChoice is { ChoiceWindow: CoreRuleEngine.UnitEventOpponentWindow } unitOpponentChoice
             && !CoreRuleEngine.ValidUnitEventOpponentChoice(state, unitOpponentChoice)) errors.Add("invalid unit-event opponent choice");
 
@@ -4614,10 +4616,12 @@ public static partial class MatchRecoveryValidator
         foreach (var item in state.TriggerQueue)
             if (!BattleResultRecoveryRules.Valid(state, item)) errors.Add("invalid queued battle-result skill");
         foreach (var trigger in state.TriggerQueue)
-            if (!CoreRuleEngine.ValidUnitEvent(state, trigger.UnitEvent, trigger.EffectKind, trigger.SourceObjectId, controller: trigger.ControllerId))
+            if (trigger.UnitEvent?.SelectedPlayerId is not null
+                || !CoreRuleEngine.ValidUnitEvent(state, trigger.UnitEvent, trigger.EffectKind, trigger.SourceObjectId, controller: trigger.ControllerId))
                 errors.Add("invalid captured unit event trigger");
         foreach (var item in state.StackItems)
             if (!CoreRuleEngine.ValidUnitEvent(state, item.UnitEvent, item.EffectKind, item.SourceObjectId, item.CardNo, item.ControllerId)
+                || CoreRuleEngine.NeedsUnitEventPlayer(item) && state.PendingCardChoice is null
                 || item.UnitEvent is not null && (item.OptionalCosts.Count != 0 || item.EffectRepeatCount != 1
                     || !CoreRuleEngine.ValidUnitEventTargets(item) || !CoreRuleEngine.ValidUnitEventMovementDeclaration(state, item)))
                 errors.Add("invalid captured unit event stack");
@@ -5701,7 +5705,7 @@ public static partial class MatchRecoveryValidator
                 authoritativeState.PendingCardChoice.SourceObjectId,
                 knownObjectIds,
                 errors);
-            if (authoritativeState.PendingCardChoice.ChoiceWindow is not (CoreRuleEngine.ReadiedModeWindow or CoreRuleEngine.UnitEventModeWindow or CoreRuleEngine.AttachmentModeWindow or CoreRuleEngine.ResolutionDamageChoiceWindow or CoreRuleEngine.DravenDeathOpponentWindow or CoreRuleEngine.DrawHandThresholdOpponentWindow or CoreRuleEngine.UnitEventOpponentWindow or CoreRuleEngine.EmpowerOpponentWindow)
+            if (authoritativeState.PendingCardChoice.ChoiceWindow is not (CoreRuleEngine.ReadiedModeWindow or CoreRuleEngine.UnitEventModeWindow or CoreRuleEngine.AttachmentModeWindow or CoreRuleEngine.ResolutionDamageChoiceWindow or CoreRuleEngine.DravenDeathOpponentWindow or CoreRuleEngine.DrawHandThresholdOpponentWindow or CoreRuleEngine.UnitEventPlayerWindow or CoreRuleEngine.UnitEventOpponentWindow or CoreRuleEngine.EmpowerOpponentWindow)
                 && !(choice.ChoiceWindow == CoreRuleEngine.TemperedBaseCostWindow && CoreRuleEngine.ValidTemperedBaseCostChoice(authoritativeState, choice)))
                 ValidateAuthoritativeStateObjectReferenceListWithExpectedDetails(
                 $"pending card choice {authoritativeState.PendingCardChoice.ChoiceId} legal object",
