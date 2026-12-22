@@ -61,14 +61,15 @@ public sealed class AtakhanDefenderDestructionTests
         Assert.Empty(game.State.StackItems); Assert.Empty(game.State.TriggerQueue); await game.Replay();
     }
 
-    [Fact]
-    public async Task ReturningTheAttackerDoesNotChangeTheCapturedDefenderOrBattlefield()
+    // CN 359.3.f.2: "here" is where the attacker is when the skill resolves.
+    [Theory, InlineData("OGN·104/298"), InlineData("OGS·011/024")]
+    public async Task AnAttackerNoLongerAtTheBattlefieldMakesNobodyDestroyAUnitThere(string response)
     {
-        var game = new Driver(RadGearTestPosition.Put(Position(), "RETURN", "OGN·104/298", "P1", "HAND"));
-        await Attack(game); await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["HOST"])); await game.Top();
-        Assert.Contains("HOST", game.State.PlayerZones["P1"].Hand); await game.Top();
-        await HousecleaningChoiceTests.Choose(game, "P2", "ENEMY1");
-        Assert.Contains("ENEMY1", game.State.PlayerZones["P2"].Graveyard); await game.Replay();
+        var game = new Driver(RadGearTestPosition.Put(Position(), "RESPONSE", response, "P1", "HAND"));
+        await Attack(game); await game.Act("P1", new PlayCardCommand("RESPONSE", response, ["HOST"])); await game.Top();
+        Assert.NotEqual("F", game.State.ObjectLocations["HOST"].BattlefieldObjectId); await game.Top();
+        Assert.Null(game.State.PendingRuleChoice); Assert.Empty(game.State.StackItems);
+        Assert.DoesNotContain(game.Events(), entry => entry.Event.Kind == "UNIT_DESTROYED"); await game.Replay();
     }
 
     [Fact]

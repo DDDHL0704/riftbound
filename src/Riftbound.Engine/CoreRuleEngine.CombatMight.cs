@@ -81,11 +81,14 @@ public sealed partial class CoreRuleEngine
         => CombatMightSourceLocation(state, item.SourceObjectId, item.FieldContext!.SourceGeneration);
 
     private static bool IsCombatMightTargetHere(MatchState state, StackItemState item, string id)
-    {
-        var here = CombatMightHere(state, item);
-        return here is not null && state.ObjectLocations.TryGetValue(id, out var target) && target.Zone == here.Zone
-            && (here.Zone == "BASE" ? target.PlayerId == here.PlayerId : target.BattlefieldObjectId == here.BattlefieldObjectId);
-    }
+        => IsWhereSourceIs(state, item.SourceObjectId, item.FieldContext!.SourceGeneration, id);
+
+    // CN 359.3.f.2 / 359.3.e.12: "here" is where this same source is when the instruction is carried out;
+    // a source that has left the field has no place to refer to.
+    private static bool IsWhereSourceIs(MatchState state, string sourceId, long generation, string id)
+        => CombatMightSourceLocation(state, sourceId, generation) is { } here
+            && state.ObjectLocations.TryGetValue(id, out var at) && at.Zone == here.Zone
+            && (here.Zone == "BASE" ? at.PlayerId == here.PlayerId : at.BattlefieldObjectId == here.BattlefieldObjectId);
 
     private static ResolutionResult RecordCombatMightSourceLocations(MatchState before, ResolutionResult result)
     {

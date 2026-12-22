@@ -118,7 +118,7 @@ public sealed partial class CoreRuleEngine
         paid = state;
         var zones = NormalizeZonesForSeats(state);
         var cards = state.CardObjects.ToDictionary();
-        if (!TryReturnTargetToHand(state.ObjectLocations, zones, cards, unitId, out var owner, out _)) return false;
+        if (!TryReturnTargetToHand(state, zones, cards, unitId, out var owner, out _)) return false;
         events.Add(BuildReturnedToHandEvent(GameEventText.ObjectName(state, item.SourceObjectId, "技能"),
             item, unitId, owner, wasEquipment: false, reason: item.EffectKind));
         paid = state with { PlayerZones = zones, CardObjects = cards,

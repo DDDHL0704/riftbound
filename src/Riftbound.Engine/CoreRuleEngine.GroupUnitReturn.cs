@@ -11,7 +11,7 @@ public sealed partial class CoreRuleEngine
         // All departures see the same attachments and observers, even if a host leaves first.
         foreach (var id in group)
         {
-            if (!TryReturnTargetToHand(state.ObjectLocations, zones, cards, id, out var owner, out var equipment,
+            if (!TryReturnTargetToHand(state, zones, cards, id, out var owner, out var equipment,
                     groupStart: state)) continue;
             events.Add(BuildReturnedToHandEvent(displayName, item, id, owner, equipment));
         }

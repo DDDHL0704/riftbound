@@ -39,6 +39,7 @@ public sealed class RadElnukHerdFaqTests
         var oldSkill = Assert.Single(game.State.StackItems, item => item.SourceObjectId == "SHADOW");
         Assert.NotNull(oldSkill.PlayedFromStandby);
         var oldGeneration = game.State.CardObjects["SHADOW"].ObjectGeneration;
+        var hostPower = game.State.CardObjects["HOST"].Power;
         await game.ColdCheckpoint();
 
         await game.Act("P1", new PlayCardCommand("FISSURE", Fissure, ["SHADOW"]));
@@ -67,8 +68,9 @@ public sealed class RadElnukHerdFaqTests
         Assert.Equal(oldSkill.StackItemId, game.State.StackItems[^1].StackItemId);
         await game.Top();
         Assert.Equal(targetPower + 3, game.State.CardObjects[newTarget].Power);
-        // DOC-17 Q2 is unambiguous. Q1's instruction for the old target HOST
-        // conflicts with the printed text and remains pending in BACKLOG.
+        // DOC-17: the older skill does nothing for the unit it chose either. The herd that chose it
+        // has left the field, so that target is illegal (CN 811.1.d.3.a).
+        Assert.Equal(hostPower, game.State.CardObjects["HOST"].Power);
         Assert.Equal(oldGeneration + 2, game.State.CardObjects["SHADOW"].ObjectGeneration);
         Assert.Equal("BATTLEFIELD", game.State.ObjectLocations["SHADOW"].Zone);
         Assert.Equal("F", game.State.ObjectLocations["SHADOW"].BattlefieldObjectId);
