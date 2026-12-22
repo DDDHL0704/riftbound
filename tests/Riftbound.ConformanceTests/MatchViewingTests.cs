@@ -2,6 +2,8 @@ using System.Text.Json;
 using Microsoft.AspNetCore.SignalR.Protocol;
 using Riftbound.Contracts;
 using Riftbound.Engine;
+using Riftbound.Persistence;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 using static Riftbound.ConformanceTests.OfficialGraveyardRecastTests;
 
@@ -43,6 +45,13 @@ public sealed class MatchViewingTests
         Assert.Contains("SHADOW", ended.Snapshots["P2"].Table!.Players.Single(p => p.PlayerId == "P1").Zones.Battlefields);
         AssertStandbyViews(hidden, "OGN·135/298");
         AssertStandbyViews(ended, "OGN·135/298");
+        foreach (var frame in Views(hidden))
+        {
+            var cost = Assert.Single(frame.Events, e => e.Kind == "COST_PAID");
+            Assert.Equal(1, cost.Payload["totalPowerCost"]);
+            Assert.Equal(new[] { "UNL-R03" }, Assert.IsType<string[]>(cost.Payload["recycledRuneCardNos"]));
+            Assert.DoesNotContain("HIDE-RUNE", JsonSerializer.Serialize(frame, Json));
+        }
         var publicView = View(hidden);
         var paid = Assert.Single(publicView.Events, e => e.Kind == "COST_PAID");
         Assert.False(paid.Payload.ContainsKey("paymentId"));
@@ -94,6 +103,150 @@ public sealed class MatchViewingTests
         Assert.DoesNotContain(pending.State.PendingCardChoice.ChoiceId, JsonSerializer.Serialize(View(pending, "P1"), Json));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task InsightCompletionIncludesOnlyTheSeat(bool recycle)
+    {
+        const string face = "UNL-063/219";
+        var play = await Act(OfficialInsightAndSpellLockTests.Position(face), "P1", OfficialInsightAndSpellLockTests.Play(face));
+        var pending = await Top(play.State);
+        var done = await Act(pending.State, "P1", new ChooseCardsCommand(pending.State.PendingCardChoice!.ChoiceId,
+            "INSIGHT", recycle ? ["D1"] : []));
+        AssertSeatViews(done.State, done.Events);
+        foreach (var frame in Views(done))
+        {
+            var completed = Assert.Single(frame.Events, e => e.Kind == "INSIGHT_COMPLETED");
+            Assert.Equal("已完成洞察", completed.Description);
+            Assert.Equal("P1", Assert.Single(completed.Payload).Value);
+            Assert.Null(completed.ObjectRefs);
+            Assert.DoesNotContain("D1", WireStrings(JsonSerializer.SerializeToElement(frame.Events, Json)));
+        }
+    }
+
+    [Fact]
+    public async Task ImageCreationUsesTheTokenFaceAndHidesCopyContext()
+    {
+        var cast = await Act(OfficialCopyIdentityTests.Position(), "P1", new PlayCardCommand("C", "UNL-200/219", ["TARGET"]));
+        var created = await Top(cast.State);
+        var copied = await Top(created.State);
+        AssertSeatViews(created.State, created.Events);
+        foreach (var frame in Views(created))
+        {
+            var token = Assert.Single(frame.Events, e => e.Kind == "UNIT_TOKEN_CREATED");
+            Assert.Equal("C-TOKEN-001", token.Payload["tokenObjectId"]);
+            Assert.Equal(P6TokenFactoryCatalog.ImageTokenCardNo, token.Payload["tokenCardNo"]);
+            Assert.Contains(token.ObjectRefs!, r => r.ObjectId == "C-TOKEN-001" && r.CardNo == P6TokenFactoryCatalog.ImageTokenCardNo);
+            Assert.False(Assert.Single(frame.Events, e => e.Kind == "REFLEXIVE_COPY_CREATED").Payload.ContainsKey("reflexiveCopyContext"));
+        }
+        GameLogTextTests.AssertViewingText(copied.State, copied.Events, "UNIT_COPY_RESOLVED");
+    }
+
+    [Fact]
+    public async Task PrintedPaymentIncludesManaColouredPowerAndExperience()
+    {
+        var result = await Act(AmbushPermissionTests.Position(), "P1", AmbushPermissionTests.Poppy());
+        AssertSeatViews(result.State, result.Events);
+        foreach (var frame in Views(result))
+        {
+            var cost = Assert.Single(frame.Events, e => e.Kind == "COST_PAID").Payload;
+            Assert.Equal(3, cost["totalManaCost"]);
+            Assert.Equal(1, cost["totalPowerCost"]);
+            Assert.Equal(1, Assert.IsAssignableFrom<IReadOnlyDictionary<string, int>>(cost["powerByTrait"])[RuneTrait.Yellow]);
+            Assert.Equal(3, cost["experienceCost"]);
+        }
+    }
+
+    [Theory]
+    [InlineData("ABILITY-RUNE-1", "ABILITY-RUNE-2")]
+    [InlineData("ABILITY-RUNE-2", "ABILITY-RUNE-1")]
+    public async Task RecycledFacesAreSortedRegardlessOfActionOrderAndSessionRestore(string first, string second)
+    {
+        const string skill = LegendActionAbilityCatalog.RenektonLegendAbilityId;
+        var card = LegendActionAbilityCatalog.SourceCardNosForAbility(skill)[0];
+        var initial = AbilityRunePaymentTests.Runes(LegendAttachmentTests.PositionFor(card));
+        initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
+            ["ABILITY-RUNE-2"] = initial.CardObjects["ABILITY-RUNE-2"] with {
+                CardNo = "OGN·007/298", Tags = [CardObjectTags.RuneCard, "COLOR:red"] } } };
+        // Run the very same accepted commands continuously and with a cold session between them.
+        var game = new StandbyDefendObserverTests.Driver(initial);
+        await game.Act("P1", new TapRuneCommand("ABILITY-RUNE-1"));
+        using var restored = game.Session.CreateSpectatorFeed();
+        restored.Capture();
+        var result = await game.Act("P1", new LegendActCommand("LEGEND", skill, [],
+            ["RECYCLE_RUNE:" + first, "RECYCLE_RUNE:" + second]));
+        Assert.True(restored.Updates.TryRead(out var after));
+        var live = new MatchSession(initial, new CoreRuleEngine(), new SealedSubmittedOpeningTests.Journal());
+        ResolutionResult? continuous = null;
+        foreach (var entry in game.Commands())
+        {
+            var raw = entry.RawCommand!.Value;
+            continuous = await live.SubmitAsync(entry.PlayerId, entry.ClientIntentId, GameCommandJsonMapper.Map(raw), raw, default);
+            Assert.True(continuous.Accepted, continuous.ErrorMessage);
+        }
+        Assert.Equal(JsonSerializer.Serialize(View(continuous!).Events, Json), JsonSerializer.Serialize(after.Frame.Value.Events, Json));
+        AssertSeatViews(result.State, result.Events);
+        foreach (var viewer in new string?[] { null, "P1", "P2" })
+        {
+            var events = View(result, viewer).Events;
+            Assert.Equal(JsonSerializer.Serialize(View(continuous!, viewer).Events, Json), JsonSerializer.Serialize(events, Json));
+            var paid = Assert.Single(events, e => e.Kind == "COST_PAID");
+            Assert.Equal(new[] { "OGN·007/298", "OGN·228/298" }, Assert.IsType<string[]>(paid.Payload["recycledRuneCardNos"]));
+            Assert.DoesNotContain("ABILITY-RUNE-", JsonSerializer.Serialize(events, Json));
+            Assert.All(events.Where(e => e.Kind is "RUNE_RECYCLED" or "POWER_GAINED"), e =>
+            {
+                Assert.DoesNotContain("红色", e.Description);
+                Assert.DoesNotContain("紫色", e.Description);
+                Assert.Null(e.ObjectRefs);
+            });
+        }
+    }
+
+    [Fact]
+    public async Task TapAndRecycleInOnePaymentKeepsBothFacesButNeitherInstance()
+    {
+        var game = new StandbyDefendObserverTests.Driver(AbilityRunePaymentTests.Runes(LegendAttachmentTests.PositionFor("VEN·149")));
+        using var feed = game.Session.CreateSpectatorFeed();
+        feed.Capture();
+        var result = await game.Act("P1", new ActivateAbilityCommand("LEGEND", "EMPOWER:0:0", [], [
+            "TAP_RUNE:ABILITY-RUNE-1", "RECYCLE_RUNE:ABILITY-RUNE-1", "TAP_RUNE:ABILITY-RUNE-2", "RECYCLE_RUNE:ABILITY-RUNE-2"]));
+        Assert.True(feed.Updates.TryRead(out var message));
+        Assert.Equal(JsonSerializer.Serialize(View(result).Events, Json), JsonSerializer.Serialize(message.Frame.Value.Events, Json));
+        AssertSeatViews(result.State, result.Events);
+        foreach (var frame in Views(result))
+        {
+            var paid = Assert.Single(frame.Events, e => e.Kind == "COST_PAID");
+            Assert.Equal(2, paid.Payload["totalManaCost"]);
+            Assert.Equal(2, paid.Payload["totalPowerCost"]);
+            Assert.Equal(0, paid.Payload["experienceCost"]);
+            Assert.True(paid.Payload.ContainsKey("powerByTrait"));
+            foreach (var key in new[] { "tappedRuneCardNos", "recycledRuneCardNos" })
+                Assert.Equal(new[] { "OGN·228/298", "OGN·228/298" }, Assert.IsType<string[]>(paid.Payload[key]));
+            Assert.Empty(Assert.IsType<string[]>(paid.Payload["tappedRuneObjectIds"]));
+            Assert.DoesNotContain("ABILITY-RUNE-", JsonSerializer.Serialize(frame.Events, Json));
+        }
+    }
+
+    [Fact]
+    public async Task VisibleSkillTapAndItsPowerEffectSurviveProjection()
+    {
+        var game = new StandbyDefendObserverTests.Driver(AbilityRunePaymentTests.Runes(ArmamentMightTests.Position(unit: "VEN·092", power: 4)));
+        var result = await game.Act("P1", new ActivateAbilityCommand("HOST", "SELF-MIGHT:0", [], ["TAP_RUNE:ABILITY-RUNE-1"]));
+        AssertSeatViews(result.State, result.Events);
+        foreach (var frame in Views(result))
+        {
+            var paid = Assert.Single(frame.Events, e => e.Kind == "COST_PAID");
+            Assert.Equal(1, paid.Payload["totalManaCost"]);
+            Assert.Equal(new[] { "ABILITY-RUNE-1" }, Assert.IsType<string[]>(paid.Payload["tappedRuneObjectIds"]));
+            Assert.Contains(paid.ObjectRefs!, r => r.Role == "符文" && r.ObjectId == "ABILITY-RUNE-1" && r.CardNo == "OGN·228/298");
+        }
+        var resolved = await game.Top();
+        GameLogTextTests.AssertViewingText(resolved.State, resolved.Events, "POWER_MODIFIED_UNTIL_END_OF_TURN");
+    }
+
+    internal static IEnumerable<ViewingFrameDto> Views(ResolutionResult result) =>
+        result.State.Seats.Keys.Cast<string?>().Prepend(null).Select(viewer => View(result, viewer));
+
     [Fact]
     public async Task ReturningASourceToHandHidesItWhileItsSkillRemainsOnTheStack()
     {
@@ -144,7 +297,9 @@ public sealed class MatchViewingTests
         foreach (var viewer in state.Seats.Keys.Cast<string?>().Prepend(null))
         {
             var frame = ResolutionResult.BuildViewingFrame(state, events, 1, state.Tick, selfPlayerId: viewer);
-            var restored = ResolutionResult.BuildViewingFrame(cold, batch, 1, state.Tick, selfPlayerId: viewer);
+            var game = new ReplayGameIndex(1, ReplayStartKind.Opening, null, [new(cold.Tick, 0, batch.Length)]);
+            var restored = Assert.IsType<ViewingFrameDto>(ReplayRead.Frame(cold.RoomId, NullLogger.Instance, game, 0,
+                new(cold.Tick, batch.Length, cold), batch, viewer).Value);
             var wire = JsonSerializer.SerializeToElement(frame, Json);
             Assert.True(JsonElement.DeepEquals(wire, JsonSerializer.SerializeToElement(restored, Json)));
             foreach (var protocol in new[] { json, messagePack })

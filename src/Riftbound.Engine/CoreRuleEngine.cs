@@ -9787,7 +9787,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return false;
     }
 
-    private static string RuneTraitLabel(string trait)
+    internal static string RuneTraitLabel(string trait)
     {
         return trait switch
         {
