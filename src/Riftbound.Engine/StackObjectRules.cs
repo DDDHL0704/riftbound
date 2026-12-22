@@ -35,7 +35,17 @@ internal static class StackObjectRules
     // (124). Invalid targets that merely moved within the field still count
     // under 359.3.e.9.a; an object that departed to a nonfield zone does not.
     internal static bool ReferencesCurrentObject(MatchState state, StackItemState item, string id)
-        => item.TargetObjectIds.Contains(id, StringComparer.Ordinal)
-            && (item.TargetGenerations is null || item.TargetGenerations.TryGetValue(id, out var generation)
-                && state.CardObjects.TryGetValue(id, out var card) && card.ObjectGeneration == generation);
+        => item.TargetObjectIds.Contains(id, StringComparer.Ordinal) && IsCurrentObject(state, item.TargetGenerations, id);
+
+    // Repeating a spell is still one play (820.3.a), so a question about this spell's targets reads the choices of
+    // every execution (820.2.a). The stack item itself only mirrors the first one.
+    internal static string[] CurrentTargets(MatchState state, StackItemState item)
+        => (item.ModeExecutions?.Select(mode => mode.Execution) ?? item.RepeatExecutions)?
+                .SelectMany(execution => execution.TargetObjectIds.Where(id => IsCurrentObject(state, execution.TargetGenerations, id)))
+                .ToArray()
+            ?? item.TargetObjectIds.Where(id => IsCurrentObject(state, item.TargetGenerations, id)).ToArray();
+
+    private static bool IsCurrentObject(MatchState state, IReadOnlyDictionary<string, long>? generations, string id)
+        => generations is null || generations.TryGetValue(id, out var generation)
+            && state.CardObjects.TryGetValue(id, out var card) && card.ObjectGeneration == generation;
 }
