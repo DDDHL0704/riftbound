@@ -22,7 +22,7 @@
     {
       "source": "manual-scope-note",
       "locator": "P2 low-complexity preflight; P4.72 standby hide permission bridge",
-      "note": "当前 fixture 覆盖从己方废牌堆选择 0-2 张带待命标签的牌返回手牌，并在 P4.72 验证游击战结算后授予本回合 FREE_STANDBY_HIDE 权限；实际免费暗置由 p4-guerrilla-warfare-free-standby-hide 覆盖。"
+      "note": "当前 fixture 覆盖从己方废牌堆选择 0-2 张印有待命关键词的牌返回手牌，并在 P4.72 验证游击战结算后授予本回合 FREE_STANDBY_HIDE 权限；实际免费暗置由 p4-guerrilla-warfare-free-standby-hide 覆盖。"
     }
   ],
   "roomId": "p2-preflight-guerrilla-warfare-room",
@@ -80,10 +80,10 @@
       }
     },
     "cardObjects": {
-      "P1-GRAVE-STANDBY-001": { "tags": ["待命"] },
-      "P1-GRAVE-STANDBY-002": { "tags": ["待命"] },
+      "P1-GRAVE-STANDBY-001": { "cardNo": "OGN·057/298" },
+      "P1-GRAVE-STANDBY-002": { "cardNo": "OGN·135/298" },
       "P1-GRAVE-NON-STANDBY-001": { "tags": ["CARD_TYPE:UNIT"] },
-      "P2-GRAVE-STANDBY-001": { "tags": ["待命"] }
+      "P2-GRAVE-STANDBY-001": { "cardNo": "OGN·135/298" }
     }
   },
   "commands": [
@@ -220,10 +220,10 @@
         }
       },
       "cardObjects": {
-        "P1-GRAVE-STANDBY-001": { "tags": ["待命"] },
-        "P1-GRAVE-STANDBY-002": { "tags": ["待命"] },
+        "P1-GRAVE-STANDBY-001": { "cardNo": "OGN·057/298" },
+        "P1-GRAVE-STANDBY-002": { "cardNo": "OGN·135/298" },
         "P1-GRAVE-NON-STANDBY-001": { "tags": ["CARD_TYPE:UNIT"] },
-        "P2-GRAVE-STANDBY-001": { "tags": ["待命"] }
+        "P2-GRAVE-STANDBY-001": { "cardNo": "OGN·135/298" }
       },
       "stackItems": [],
       "untilEndOfTurnEffects": ["FREE_STANDBY_HIDE:P1", "PLAYED_SPELL_THIS_TURN:P1"]
