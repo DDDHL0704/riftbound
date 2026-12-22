@@ -1,0 +1,231 @@
+using Riftbound.Contracts;
+using Riftbound.Engine;
+using Xunit;
+using Driver = Riftbound.ConformanceTests.VenBasicFlowSpellTests.Driver;
+using static Riftbound.ConformanceTests.OfficialGarenConquestBattlefieldCountTests;
+using static Riftbound.ConformanceTests.LocalDestructionRecallTests;
+using static Riftbound.ConformanceTests.RadGearTestPosition;
+
+namespace Riftbound.ConformanceTests;
+
+public sealed class CommonCostTests
+{
+    internal static IEnumerable<IReadOnlyDictionary<string, object?>> Requirements(Driver game, string action = CommandTypes.ActivateAbility)
+        => (game.PromptFor("P1").Candidates ?? []).Where(c => c.Enabled && c.Action == action)
+            .SelectMany(c => c.Metadata?.GetValueOrDefault("sourceRequirements")
+                is IEnumerable<IReadOnlyDictionary<string, object?>> rows ? rows : []);
+
+    internal static IReadOnlyList<ActionPromptChoiceDto> Targets(IReadOnlyDictionary<string, object?> row)
+        => Assert.IsAssignableFrom<IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>>>(row["targetChoicesByIndex"])["0"];
+
+    [Theory]
+    [InlineData("OGN·099/298")]
+    [InlineData("OGN·184/298")]
+    [InlineData("SFD·019/221")]
+    [InlineData("SFD·046/221")]
+    public async Task ForgeReducesTheFirstNativeExhaustQuoteAndPayment(string card)
+    {
+        var game = await PrintedDrawMoveEquipmentTests.Play(card, initial =>
+        {
+            var state = PrintedDrawMoveEquipmentTests.Graveyard(initial);
+            state = At(state, "ALLY", "P1", "BATTLEFIELD", "F");
+            return state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+                ["F"] = Printed("F", "VEN·161", "P1") with { ControllerId = "P1" } } };
+        });
+        var before = game.State;
+        var ability = PrintedExhaustAbilityTests.Ability(before);
+        var row = Assert.Single(Requirements(game), r => Equals(r["abilityId"], ability));
+        var count = card switch { "OGN·099/298" => 3, "SFD·019/221" => 1, _ => 0 };
+        var costs = Enumerable.Range(0, count).Select(i => "RECYCLE_GRAVEYARD_CARD:G" + i).ToArray();
+        await game.Act("P1", new ActivateAbilityCommand("HOST", ability, card == "OGN·184/298" ? ["ALLY"] : [], costs));
+        await game.Top();
+        Assert.Equal(0, row["manaCost"]);
+        Assert.Equal(before.RunePools["P1"].Mana, game.State.RunePools["P1"].Mana);
+        if (card == "OGN·184/298") Assert.Contains("ALLY", game.State.PlayerZones["P1"].Base);
+        else if (card == "SFD·019/221") Assert.True(game.State.PlayerZones["P1"].Base.Count > before.PlayerZones["P1"].Base.Count);
+        else Assert.Equal(before.PlayerZones["P1"].Hand.Count + 1, game.State.PlayerZones["P1"].Hand.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MysticVortexChargesGrantedReactionsAndAmbush(bool ambush)
+    {
+        var card = ambush ? "UNL-002/219" : "VEN·049";
+        var state = VenUnitEntryBasicTests.Position(card);
+        state = Put(state, "OTHER", "VEN·160", "P2", "BATTLEFIELD", "OTHER");
+        if (!ambush) state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["ALLY"] = RadKaisaLocationPermissionTests.PrintedKaisa("ALLY") } };
+        var game = new Driver(OfficialCopyIdentityTests.AddSpell(state, "OPEN", "OGN·048/298"));
+        await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:OTHER", []));
+        Assert.True(game.State.SpellDuelState.IsActive);
+        await game.Act("P1", new PlayCardCommand("OPEN", "OGN·048/298", []));
+        var command = new PlayCardCommand("UNIT", card, [], Destination: ambush ? "BATTLEFIELD:OTHER" : "");
+        var quote = new CoreRuleEngine().PreviewPlayCard(game.State, "P1", PlayCostPreviewTests.Request(game.State, command));
+        var power = game.State.RunePools["P1"].TotalPower;
+        await game.Act("P1", command);
+        var paid = power - game.State.RunePools["P1"].TotalPower;
+        if (!ambush) await game.Top();
+        await game.Top();
+        Assert.Equal(1, quote.Cost!.GenericPower);
+        Assert.Equal(1 + quote.Cost.PowerByTrait.Values.Sum(), paid);
+        if (ambush) Assert.Equal("OTHER", game.State.ObjectLocations["UNIT"].BattlefieldObjectId);
+        else Assert.Contains("UNIT", game.State.PlayerZones["P1"].Graveyard);
+    }
+
+    [Theory]
+    [InlineData("RAD·027/167", P4ActivatedAbilityCatalog.PrismwingFlockAbilityId, "增益")]
+    [InlineData("RAD·104/167", P4ActivatedAbilityCatalog.RelentlessStalkerAbilityId, "眩晕")]
+    [InlineData("RAD·040/167", P4ActivatedAbilityCatalog.SoulOfInspirationAbilityId, "")]
+    public async Task ActivatedSkillsShowTheSameTargetAndWardCostTheyResolve(string card, string ability, string reason)
+    {
+        var legend = card == "RAD·040/167";
+        var state = legend ? RadNextBatchUnitTests.SoulOfInspirationPosition() : VenUnitEntryBasicTests.Position(card);
+        state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["ENEMY"] = state.CardObjects["ENEMY"] with { Tags = [CardObjectTags.UnitCard, CardObjectTags.Spellshield] } } };
+        if (!legend) state = Put(state, "UNIT", card, "P1", "BASE");
+        var game = new Driver(state);
+        if (legend)
+        {
+            await game.Act("P1", new PlayCardCommand("UNIT", card, ["LEGEND"], Destination: "BASE"));
+            await game.Top();
+        }
+        var row = Assert.Single(Requirements(game), r => Equals(r["abilityId"], ability));
+        var target = Assert.Single(Targets(row), t => t.Id == "ENEMY");
+        var power = game.State.RunePools["P1"].TotalPower;
+        await game.Act("P1", new ActivateAbilityCommand(legend ? "LEGEND" : "UNIT", ability, ["ENEMY"]));
+        await game.Top();
+        var enemy = game.State.CardObjects["ENEMY"];
+        if (legend) Assert.Equal(7, enemy.Power);
+        else if (reason == "增益") Assert.Contains(CardObjectTags.Boon, enemy.Tags);
+        else Assert.Contains("STUNNED", enemy.UntilEndOfTurnEffects);
+        Assert.Equal(power - 1, game.State.RunePools["P1"].TotalPower);
+        if (!legend) Assert.Contains(reason, target.Reason ?? "");
+        Assert.Equal(1, Assert.IsAssignableFrom<IReadOnlyDictionary<string, int>>(row["spellshieldTaxPowerByTargetObjectId"])["ENEMY"]);
+    }
+
+    [Theory]
+    [InlineData("RAD·027/167", P4ActivatedAbilityCatalog.PrismwingFlockAbilityId)]
+    [InlineData("RAD·104/167", P4ActivatedAbilityCatalog.RelentlessStalkerAbilityId)]
+    public async Task WardQuoteDistinguishesTargetsOfTheSameSkill(string card, string ability)
+    {
+        var state = Put(VenUnitEntryBasicTests.Position(card), "UNIT", card, "P1", "BASE");
+        state = Put(state, "WARD", "VEN·043", "P2", "BASE");
+        var game = new Driver(state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["WARD"] = state.CardObjects["WARD"] with { Tags = [CardObjectTags.UnitCard, CardObjectTags.Spellshield] } } });
+        var row = Assert.Single(Requirements(game), r => Equals(r["abilityId"], ability));
+        var power = game.State.RunePools["P1"].TotalPower;
+        await game.Act("P1", new ActivateAbilityCommand("UNIT", ability, ["ENEMY"]));
+        await game.Top();
+        Assert.Equal(power, game.State.RunePools["P1"].TotalPower);
+        var tax = Assert.IsAssignableFrom<IReadOnlyDictionary<string, int>>(row["spellshieldTaxPowerByTargetObjectId"]);
+        Assert.Equal(0, tax["ENEMY"]);
+        Assert.Equal(1, tax["WARD"]);
+    }
+
+    [Fact]
+    public async Task SignpostNeedsADifferentUnitToMove()
+    {
+        var game = new Driver(VenUnitEntryBasicTests.Position("UNL-045/219"));
+        await game.Act("P1", new PlayCardCommand("UNIT", "UNL-045/219", []));
+        const string ability = "FORGOTTEN_SIGNPOST_EXHAUST_MOVE_FRIENDLY_UNIT";
+        await Reject(game.State, "P1", new ActivateAbilityCommand("UNIT", ability, ["ALLY"],
+            [CoreRuleEngine.ExhaustFriendlyUnitOptionalCostPrefix + "ALLY"]));
+        Assert.DoesNotContain(Requirements(game), r => Equals(r["abilityId"], ability));
+    }
+
+    [Fact]
+    public async Task SergeantCountsItselfAndTheVisibleAllyOnly()
+    {
+        var state = At(VenUnitEntryBasicTests.Position("UNL-157/219"), "ALLY", "P1", "BATTLEFIELD", "BF");
+        var game = new Driver(Put(state, "SECRET", "OGN·135/298", "P1", "HAND"));
+        await game.Act("P1", new HideCardCommand("SECRET", "OGN·135/298", "BATTLEFIELD:BF", ["STANDBY_A"]));
+        await game.Act("P1", new PlayCardCommand("UNIT", "UNL-157/219", []));
+        if (game.State.StackItems.Count > 0) await game.Top();
+        Assert.Equal(2, game.State.PlayerExperience["P1"]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MerchantConfirmsRemovalAndWardTogether(bool pay)
+    {
+        var state = VenUnitEntryBasicTests.Position("VEN·082");
+        state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["ALLY"] = state.CardObjects["ALLY"] with { IsEmpowered = true },
+            ["ENEMY"] = Printed("ENEMY", "VEN·043", "P2") with { Tags = [CardObjectTags.UnitCard, CardObjectTags.Spellshield] } } };
+        var game = new Driver(state);
+        await game.Act("P1", new PlayCardCommand("UNIT", "VEN·082", []));
+        var power = game.State.RunePools["P1"].TotalPower;
+        foreach (var id in new[] { "ALLY", "ENEMY" })
+        {
+            var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [id]));
+        }
+        var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
+        Assert.True(game.State.CardObjects["ALLY"].IsEmpowered);
+        Assert.Equal(power, game.State.RunePools["P1"].TotalPower);
+        await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, [pay ? "PAY" : "DECLINE"]));
+        if (pay) await game.Top();
+        Assert.Null(game.State.PendingPayment);
+        Assert.Empty(game.State.StackItems);
+        Assert.Equal(!pay, game.State.CardObjects["ALLY"].IsEmpowered);
+        Assert.Equal(pay, game.State.CardObjects["ENEMY"].IsEmpowered);
+        Assert.Equal(power - (pay ? 1 : 0), game.State.RunePools["P1"].TotalPower);
+    }
+
+    [Theory]
+    [InlineData("UNL-100/219", "UNL-096/219", 1, 4)]
+    [InlineData("OGN·219/298", "UNL-096/219", 2, 2)]
+    [InlineData("UNL-100/219", "SFD·059/221", 1, 6)]
+    public async Task HuntAddsPrintedAttachedAndCopiedSources(string host, string gear, int copies, int expected)
+    {
+        var state = Position();
+        var unit = Printed("U1", host, "P1");
+        if (host == "UNL-100/219") unit = unit with { Tags = [..unit.Tags, "狩猎3"] };
+        state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) { ["U1"] = unit },
+            RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(20, 20) } };
+        for (var i = 0; i < copies; i++) state = Put(state, "GEAR" + i, gear, "P1", "HAND");
+        var game = new Driver(state);
+        for (var i = 0; i < copies; i++)
+        {
+            var id = "GEAR" + i;
+            await game.Act("P1", new PlayCardCommand(id, gear, []));
+            await game.Act("P1", new AssembleEquipmentCommand(id, "U1", [gear == "SFD·059/221" ? "ASSEMBLE_GREEN" : "ASSEMBLE_ORANGE"]));
+            await game.Top();
+            Assert.Equal("U1", game.State.CardObjects[id].AttachedToObjectId);
+        }
+        await game.Act("P1", new MoveUnitCommand("U1", "BASE", "BATTLEFIELD:TARGET", []));
+        await game.Act("P1", new PassFocusCommand());
+        await game.Act("P2", new PassFocusCommand());
+        await game.Top();
+        Assert.Equal(expected, game.State.PlayerExperience["P1"]);
+    }
+
+    [Fact]
+    public async Task GarenCountsTheEquipmentThatConqueredAsAUnit()
+    {
+        var state = OriannaLegendEquipmentUnitTests.Position();
+        state = Put(state, "A", "OGN·219/298", "P1", "BASE");
+        state = Put(state, "B", "OGN·142/298", "P1", "BASE");
+        state = state with {
+            CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+                ["GAREN"] = Printed("GAREN", "OGS·023/024", "P1") },
+            PlayerZones = new Dictionary<string, PlayerZones>(state.PlayerZones) {
+                ["P1"] = state.PlayerZones["P1"] with { LegendZone = ["LEGEND", "GAREN"] } },
+            ObjectLocations = new Dictionary<string, ObjectLocationState>(state.ObjectLocations) {
+                ["GAREN"] = new("P1", "LEGEND") } };
+        var game = new Driver(state);
+        await OriannaLegendEquipmentUnitTests.BeginMain(game);
+        await OriannaLegendEquipmentUnitTests.Select(game, "GEAR");
+        await OriannaLegendEquipmentUnitTests.Pay(game);
+        await game.Top();
+        Assert.NotNull(game.State.CardObjects["GEAR"].LegendEquipmentUnit);
+        var before = game.State.PlayerZones["P1"].Hand.Count;
+        await game.Act("P1", new MoveUnitCommand("GEAR", "BASE", "BATTLEFIELD:OTHER", [], ["GEAR", "ALLY", "A", "B"]));
+        await game.Act("P1", new PassFocusCommand());
+        await game.Act("P2", new PassFocusCommand());
+        await game.Top();
+        Assert.Equal(before + 2, game.State.PlayerZones["P1"].Hand.Count);
+    }
+}

@@ -58,9 +58,10 @@ public sealed class VenEmpowerInteractionTests
         await Reject(game.State, "P2", new ChooseCardsCommand(cost.ChoiceId, cost.ChoiceWindow, ["ALLY"]));
         await Reject(game.State, "P1", new ChooseCardsCommand(cost.ChoiceId, cost.ChoiceWindow, ["ENEMY"]));
         await game.Act("P1", new ChooseCardsCommand(cost.ChoiceId, cost.ChoiceWindow, ["ALLY"]));
-        Assert.False(game.State.CardObjects["ALLY"].IsEmpowered);
+        Assert.True(game.State.CardObjects["ALLY"].IsEmpowered);
         var choice = game.State.PendingCardChoice!; Assert.Contains(target, choice.LegalObjectIds);
         await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [target]));
+        Assert.False(game.State.CardObjects["ALLY"].IsEmpowered);
         Assert.False(game.State.CardObjects[target].IsEmpowered); await game.Top();
         Assert.True(game.State.CardObjects[target].IsEmpowered); await game.Replay();
     }
@@ -82,9 +83,10 @@ public sealed class VenEmpowerInteractionTests
         Assert.Equal("EMPOWER_REMOVAL_COST", cost.ChoiceWindow);
         Assert.Equal(new[] { "LEGEND" }, cost.LegalObjectIds);
         await game.Act("P1", new ChooseCardsCommand(cost.ChoiceId, cost.ChoiceWindow, ["LEGEND"]));
-        Assert.False(game.State.CardObjects["LEGEND"].IsEmpowered);
+        Assert.True(game.State.CardObjects["LEGEND"].IsEmpowered);
         var target = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
         await game.Act("P1", new ChooseCardsCommand(target.ChoiceId, target.ChoiceWindow, ["UNIT"]));
+        Assert.False(game.State.CardObjects["LEGEND"].IsEmpowered);
         Assert.False(game.State.CardObjects["UNIT"].IsEmpowered);
         await game.Top();
         Assert.True(game.State.CardObjects["UNIT"].IsEmpowered);

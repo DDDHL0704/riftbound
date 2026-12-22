@@ -622,6 +622,22 @@ public sealed class RadNeekoLegendTests
         await game.Top(); await game.ColdCheckpoint(); await game.Replay();
     }
 
+    [Fact]
+    public async Task ExplorerRemembersBothEnemySelectionsBeforeNeekoEntered()
+    {
+        var setup = await Position("SFD·199/221");
+        var state = RadGearTestPosition.Put(setup.State, "FOE", "OGN·142/298", "P2", "BASE");
+        var game = new Driver(AttackDamageDistributionTests.Spell(state, "SPELL", "OGN·029/298", "P1"));
+        await game.Act("P1", new PlayCardCommand("SPELL", "OGN·029/298", ["FOE", "FOE"]));
+        await game.Top();
+        await Play(game, "NEEKO"); await game.Top();
+        var source = Assert.Single(game.State.PlayerZones["P1"].LegendZone);
+        var before = game.State.PlayerZones["P1"].Hand.Count;
+        await game.Act("P1", new LegendActCommand(source, LegendActionAbilityCatalog.EzrealLegendAbilityId, [], []));
+        await game.Top();
+        Assert.Equal(before + 1, game.State.PlayerZones["P1"].Hand.Count);
+    }
+
     private static Task Play(Driver game, string id)
         => game.Act("P1", new PlayCardCommand(id, Neeko, [], Destination: "BASE"));
 

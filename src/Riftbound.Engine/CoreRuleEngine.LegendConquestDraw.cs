@@ -5,7 +5,8 @@ namespace Riftbound.Engine;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record LegendConquestUnitOrigin(ObjectBinding Unit, string CardNo, long FaceRevision,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TokenFactoryCardNo = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TokenFactoryCardNo = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LegendEquipmentUnitState? EquipmentUnit = null);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record LegendConquestDrawOrigin(string ControllerId, long CapturedTick, long FaceRevision,
@@ -35,7 +36,12 @@ public sealed partial class CoreRuleEngine
             && state.CardObjects.TryGetValue(draw.Battlefield.ObjectId, out var field)
             && field.Tags.Contains(P6TokenFactoryCatalog.BattlefieldCardTag) && field.ObjectGeneration >= draw.Battlefield.Generation
             && draw.CountedUnits.All(unit => unit.Unit.ObjectId != source
-                && TryPredictEnteredFace(unit.CardNo, out var face) && face.Tags.Contains(CardObjectTags.UnitCard)
+                && TryPredictEnteredFace(unit.CardNo, out var face)
+                // 征服后装备可能已不再是单位，按征服时生效的变化核验。
+                && (unit.EquipmentUnit is { } transform
+                    ? face.Tags.Contains(CardObjectTags.EquipmentCard) && transform.EarlierEffects is null
+                        && ValidEquipmentUnitOrigin(state, transform, unit.Unit.Generation, draw.CapturedTick)
+                    : face.Tags.Contains(CardObjectTags.UnitCard))
                 && PredictBindingMatches(state, unit.Unit, unit.CardNo, unit.FaceRevision,
                     draw.CapturedTick, unit.TokenFactoryCardNo));
     }

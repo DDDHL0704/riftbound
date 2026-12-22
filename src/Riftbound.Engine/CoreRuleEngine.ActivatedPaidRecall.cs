@@ -27,7 +27,7 @@ public sealed partial class CoreRuleEngine
         if (!ValidActivatedPlayGrant(state, grant)) throw new InvalidOperationException("Invalid paid recall grant.");
         return NoopStackResolutionResult(state) with {
             UntilEndOfTurnEffects = AddUntilEndOfTurnEffect(state.UntilEndOfTurnEffects, ActivatedPlayGrantMarker(grant)),
-            Events = [new("PAID_RECALL_GRANTED", "本回合目标下次被摧毁时，可支付红色符能改为休眠召回",
+            Events = [new("PAID_RECALL_GRANTED", "本回合目标下次被摧毁时，可支付红色符能改为移除伤害并休眠召回",
                 new Dictionary<string, object?> { ["playerId"] = item.ControllerId, ["targetObjectId"] = id,
                     ["sourceObjectId"] = ResolutionResult.VisibleObjectIdForViewer(state, item.SourceObjectId, ProjectionViewers.Spectator) })] };
     }
@@ -55,8 +55,8 @@ public sealed partial class CoreRuleEngine
             var identity = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(grant.StackItemId)));
             foreach (var payment in payments)
                 options.Add(new(new($"PAID_RECALL:{target}:{identity}" + (payment.Length == 0 ? "" : ":" + payment),
-                    payment.Length == 0 ? "支付 1 点红色符能，改为休眠召回（保留伤害）"
-                        : $"回收红色符文 {payment[5..]} 支付，改为休眠召回（保留伤害）", [target]),
+                    payment.Length == 0 ? "支付 1 点红色符能，改为移除伤害并休眠召回"
+                        : $"回收红色符文 {payment[5..]} 支付，改为移除伤害并休眠召回", [target]),
                     target, source, PaidRecallKind, "PAID_RECALL:" + grant.StackItemId, grant.CardNo, Optional: true,
                     Payment: payment, PaidRecall: grant));
         }
@@ -82,7 +82,7 @@ public sealed partial class CoreRuleEngine
             if (option.Payment.StartsWith("RUNE:", StringComparison.Ordinal)
                 ? PaidRecallRunes(zones, cards, payer).Contains(option.Payment[5..])
                 : PaymentCostRules.CanPayPowerCost(pools.GetValueOrDefault(payer, RunePool.Empty), 0, PaidRecallPower))
-                choices.Add(new("PAY", "支付 1 点红色符能，改为休眠召回", [option.Target]));
+                choices.Add(new("PAY", "支付 1 点红色符能，改为移除伤害并休眠召回", [option.Target]));
             choices.Add(new("DECLINE", "不支付召回费用"));
             var selected = RuleChoices.Value!.Choose(payer, "是否支付来路不明的武器授予的召回费用？", choices, powerCost: 1);
             if (selected == "DECLINE") return false;

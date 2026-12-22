@@ -39,7 +39,8 @@ public sealed partial class CoreRuleEngine
     }
 
     private static int BattlefieldReactionPowerIncrease(MatchState state, string player, CardBehaviorDefinition behavior)
-        => !EffectPlayIgnoresAllCosts(state, player) && behavior.CanPlayDuringPriority && state.SpellDuelState.IsActive
+        => !EffectPlayIgnoresAllCosts(state, player) && state.SpellDuelState.IsActive
+            && CardPermissionKeywordRules.HasReactionPermission(state, player, behavior)
             && BattlefieldLocalRules.HasAbilityKind(BattlefieldLocalRules.Battlefield(state, state.SpellDuelState.BattlefieldObjectId),
                 StaticAbilityKinds.BattlefieldReactionPowerIncrease) ? 1 : 0;
 
