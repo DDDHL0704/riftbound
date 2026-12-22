@@ -74,7 +74,7 @@ class PaidEquipmentTheftAuditTests(unittest.TestCase):
             ('CoreRuleEngine.cs', 'EquipmentControl = null'),
             ('CoreRuleEngine.cs', 'EquipmentControl = controlledTargetState.EquipmentControl'),
             ('CoreRuleEngine.cs', 'HasValidFieldObjectIdentity(state, playerZones, cardObjects, targetObjectId)'),
-            ('CoreRuleEngine.EquipmentTargets.cs', 'FindFieldObjectLocation(state.PlayerZones, hostId) != location'),
+            ('CoreRuleEngine.EquipmentTargets.cs', 'location.Zone != hostLocation.Zone'),
             ('CoreRuleEngine.PermanentConfirmation.cs', 'declaration.StealsTargetEquipmentUntilSourceLeaves'),
             ('CoreRuleEngine.PermanentPlayTargets.cs', '!current.PaidPlayTargetsOptional'),
             ('CoreRuleEngine.FieldTriggers.cs', 'TargetGenerations = selected.ToDictionary'),

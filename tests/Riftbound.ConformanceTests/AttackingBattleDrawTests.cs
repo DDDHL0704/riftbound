@@ -145,6 +145,30 @@ public sealed class AttackingBattleDrawTests
         await run.Replay();
     }
 
+    // CN 107.1.c / 457: a recall ends in the base of the unit's controller, and what is attached goes along.
+    [Fact]
+    public async Task ATakenDefenderIsRecalledWithItsArmamentToTheBaseOfThePlayerWhoControlsItNow()
+    {
+        var initial = RadGearTestPosition.Put(AttachedEquipmentControlTests.Position(), "HOST", "OGN·175/298", "P1", "BATTLEFIELD", "BF");
+        initial = RadGearTestPosition.Put(initial, "ATTACKER", SacredProtectorTests.Card, "P1", "BASE");
+        initial = RadGearTestPosition.Put(initial, "CREST", Crest, "P1", "BASE");
+        var run = await AttachedEquipmentControlTests.Taken(initial, endTurn: false);
+        await run.Act("P2", new MoveUnitCommand("HOST", "BASE", "BATTLEFIELD:OTHER", []));
+        await HostileTakeoverDelayedControlTests.ToMain(run);
+        await run.Act("P2", new EndTurnCommand());
+        await run.Act("P1", new MoveUnitCommand("ATTACKER", "BASE", "BATTLEFIELD:OTHER", []));
+        for (var step = 0; step < 40 && !run.Events().Any(e => e.Event.Kind == "BATTLE_CLOSED"); step++) await Advance(run);
+        Assert.Contains(run.Events(), e => e.Event.Kind == "UNIT_RECALLED_TO_BASE"
+            && Equals(e.Event.Payload.GetValueOrDefault("targetObjectId"), "HOST") && Equals(e.Event.Payload.GetValueOrDefault("reason"), Timing));
+        Assert.Equal("HOST", run.State.CardObjects["GEAR"].AttachedToObjectId);
+        foreach (var id in new[] { "HOST", "GEAR" })
+        {
+            Assert.Equal(new ObjectLocationState("P2", "BASE"), run.State.ObjectLocations[id]);
+            Assert.Contains(id, run.State.PlayerZones["P2"].Base);
+        }
+        await run.ColdCheckpoint();
+    }
+
     [Fact]
     public async Task DestructionBeforeCleanupCannotEarnTheLaterTieSkill()
     {

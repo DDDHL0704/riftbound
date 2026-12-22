@@ -126,12 +126,9 @@ public sealed partial class CoreRuleEngine
                     ? [item.SourceObjectId] : [];
         if (LeadingTriggerCost(item) is { } boonCost && (boonCost.ConsumeBoon || boonCost.ConsumeAnyNumberOfBoons))
             return ValidLeadingCostContext(item) && item.TriggerCost is null
-                && state.PlayerZones.TryGetValue(item.ControllerId, out var controlled)
-                ? controlled.Base.Concat(controlled.Battlefields).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
-                    .Where(id => IsPlayerControlledFieldObject(state, item.ControllerId, id)
-                        && IsFieldUnitOrEquipment(state, id)
-                        && (!boonCost.ConsumeBoonFromUnitsOnly || IsFaceUpNonStandbyUnit(state.CardObjects[id]))
-                        && state.CardObjects[id].Tags.Contains(CardObjectTags.Boon, StringComparer.Ordinal)).ToArray() : [];
+                ? state.CardObjects.Values.Where(card => CanPayWithBoons(state, item.ControllerId, card, 1)
+                        && (!boonCost.ConsumeBoonFromUnitsOnly || IsFaceUpNonStandbyUnit(card)))
+                    .Select(card => card.ObjectId).Order(StringComparer.Ordinal).ToArray() : [];
         if (LeadingTriggerCost(item) is { DestroyPermanents: > 0 } destroyCost)
             return ValidLeadingCostContext(item) && item.TriggerCost is null
                 ? FriendlyDestructionChoices(state, item.ControllerId, requiredTag: destroyCost.DestroyPermanentsRequiredTag,

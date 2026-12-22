@@ -714,7 +714,7 @@
     "Riftbound.ConformanceTests.RadEkkoRewindTests.ARealAnimatedArmamentThatCopiesEkkoCanReplayAsItsPhysicalEquipment": 3.1001,
     "Riftbound.ConformanceTests.RadElnukHerdFaqTests.AReplayedHerdIsNotRecycledByItsOlderStandbySkill": 1.1154,
     "Riftbound.ConformanceTests.RadEntryUnitTests.PermanentEntersBeforeItsIndependentPlaySkillResolves": 1.2127,
-    "Riftbound.ConformanceTests.RadEntryUnitTests.StandbyPlayUsesTheEnteredSourceAndLeavesIndependentTargetInstructionsIntact": 3.4244,
+    "Riftbound.ConformanceTests.RadEntryUnitTests.StandbyPlaySkillWorksThroughTheUnitThatEntered": 3.4244,
     "Riftbound.ConformanceTests.RadEquipmentDestructionUnitTests.TwoSurvivingTextInstancesPaySeparatelyButReturnTheSameEquipmentOnlyOnce": 1.8314,
     "Riftbound.ConformanceTests.RadFaceDownPlayHeroTests.ACounterRequiringFriendlyTargetsCannotChooseTheUntargetedObserver": 4.6283,
     "Riftbound.ConformanceTests.RadFaceDownPlayHeroTests.ARealFaceDownPlayQueuesARespondableReadyThenMightSkill": 7.2557,
