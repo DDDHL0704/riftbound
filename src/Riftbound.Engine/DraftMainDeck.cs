@@ -15,8 +15,10 @@ internal static class DraftMainDeck
         .Where(mask => BitOperations.PopCount((uint)mask) == 3).ToArray();
 
     public static int TraitMask(OfficialCard card)
+        => OfficialDeckValidator.CanUseInSealedMainDeckWithoutLegend(card) ? ColorMask(card) : -1;
+
+    internal static int ColorMask(OfficialCard card)
     {
-        if (!OfficialDeckValidator.CanUseInSealedMainDeckWithoutLegend(card)) return -1;
         var mask = 0;
         foreach (var trait in card.CardColorList.Select(RuneTrait.Normalize))
         {

@@ -46,11 +46,14 @@ public static class SealedDeckRules
 
 public static partial class OfficialDeckValidator
 {
-    private static bool RequiresSealedLegend(OfficialCard card) =>
+    internal static bool RequiresSealedLegend(OfficialCard card) =>
         card.CardCategoryNameList.Any(category => category.StartsWith("专属", StringComparison.Ordinal) && category != "专属法术");
 
+    internal static bool IsSealedMainCard(OfficialCard card) =>
+        !OfficialRuleDomainBehaviorCatalog.IsTokenCard(card) && HasMainDeckCategories(card);
+
     internal static bool CanUseInSealedMainDeckWithoutLegend(OfficialCard card) =>
-        !OfficialRuleDomainBehaviorCatalog.IsTokenCard(card) && HasMainDeckCategories(card) && !RequiresSealedLegend(card);
+        IsSealedMainCard(card) && !RequiresSealedLegend(card);
 
     private static OfficialDeckValidationResult ValidateSealed(
         OfficialDecklist submitted,
