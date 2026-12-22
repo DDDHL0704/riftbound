@@ -70,6 +70,11 @@
 
 ## P0 · 让 main 和夜间验收恢复全绿（A 线）
 
+- [ ] **12 月 14 日起夜验连续失败**。最后一次全绿固定在 `8766cbec0`，首次失败固定在 `1152a58f2`。服务端没有问题，是检查过时或互相影响。修复已合入 `edbba6e01`，等下一次定时夜验确认。[最后一次全绿](https://github.com/DDDHL0704/riftbound/actions/runs/49081810879) · [首次失败](https://github.com/DDDHL0704/riftbound/actions/runs/49236516692) · [修复 #1326](https://github.com/DDDHL0704/riftbound/pull/1326)
+  - 房间名从 12 月 14 日起统一存成大写，69 个数据库检查文件里的 78 个房间名还按小写查。改成和服务端相同的写法。
+  - 进程重启检查会留下一场选手已离线的比赛，两分钟后按规则判负。付费重连检查和它共用数据库，误报改动了别的房间。付费检查现在从空库开始。[按夜间顺序单跑](https://github.com/DDDHL0704/riftbound/actions/runs/51149487840)
+  - 系列赛检查 12 月 15 日加入，当时夜验已经断了，从没跑到过。先手、赛程和石棺三处写错，已改正。续开检查有两条不可能成立的断言，改为逐项比较内容。[逐条核对](https://github.com/DDDHL0704/riftbound/actions/runs/51153916956) · [分区 1](https://github.com/DDDHL0704/riftbound/actions/runs/51154442191) · [分区 2](https://github.com/DDDHL0704/riftbound/actions/runs/51154451068)
+
 - [x] **12 月 2 日起夜验的拉文布鲁姆学院回归失败**。最后一次完整全绿固定在 `ba10e9449`，首次失败固定在 `6afa1304e`。`4b71c017b` 的手动运行只验证了分区 2。`RavenbloomPutIntoHandOpeningTests.OrdinaryDefendedRevealPreservesTheGenuineDrawCountAndOriginalNextTurn` 的单位、法术和两种规则格式共四行提交被当前提示拒绝。PostgreSQL 分区 3 的 `ravenbloom-put-hand` 同样失败并终止分区。[最后一次完整全绿](https://github.com/DDDHL0704/riftbound/actions/runs/46607097163) · [分区 2 手动运行](https://github.com/DDDHL0704/riftbound/actions/runs/46840891182) · [首次失败](https://github.com/DDDHL0704/riftbound/actions/runs/46909224154) · [第二晚 `f13d9bcc2`](https://github.com/DDDHL0704/riftbound/actions/runs/47184856381) · [第三晚 `1f158c0e3`](https://github.com/DDDHL0704/riftbound/actions/runs/47456863438) · [第四晚 `18e82b787`](https://github.com/DDDHL0704/riftbound/actions/runs/47585010386)
   - #774（`c5583fbea`）把防守触发移到战斗法术对决开场。规则和 SQL 共用的开局夹具仍在入链后让过焦点。夹具现在用台前作秀响应，先抽一张，再让过优先权结算学院。四行完整回归回到 PR L2。
   - 修复已合入 `210d5ca2f`。L2 通过 28,174 项，含原失败的四行。PostgreSQL 分区 3 单跑通过 17 个场景，含学院之后的 8 个场景。两次 CI 验证的代码树与合入提交一致。下一次定时夜验由 Claude 核对。[修复 #1042](https://github.com/DDDHL0704/riftbound/pull/1042) · [完整 L2](https://github.com/DDDHL0704/riftbound/actions/runs/47675383124) · [分区 3](https://github.com/DDDHL0704/riftbound/actions/runs/47675626943)
