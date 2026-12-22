@@ -24,8 +24,8 @@ public sealed class LastBreathLocalRepetitionTests
         {
             var prefix = game.Events().Length;
             await game.Top();
-            Assert.Equal(4 * (i + 1), game.State.CardObjects["ALLY"].Damage);
-            Assert.Equal(4 * (i + 1), game.State.CardObjects["VICTIM"].Damage);
+            Assert.Equal(5 * (i + 1), game.State.CardObjects["ALLY"].Damage);
+            Assert.Equal(5 * (i + 1), game.State.CardObjects["VICTIM"].Damage);
             Assert.Equal(0, game.State.CardObjects["ENEMY"].Damage);
             Assert.Single(game.Events().Skip(prefix), e => e.Event.Kind == "TRIGGER_RESOLVED");
         }

@@ -76,24 +76,24 @@ public sealed class SandSoldierEmbeddedReadyTests
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(3)]
-    public async Task RiseCountsCurrentControlledEquipmentThenTargetsOnlyItsNewTokensAfterEntry(int equipment)
+    public async Task RiseCountsCurrentControlledArmamentsThenTargetsOnlyItsNewTokensAfterEntry(int armaments)
     {
         var initial = Position(Rise);
         initial = AddBase(initial, new("OLD-SOLDIER", power: 2, cardNo: "SFD·T02", isExhausted: true,
             ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.UnitCard, CardObjectTags.SandSoldier]));
-        for (var i = 0; i < equipment; i++) initial = AddBase(initial, new("GEAR-" + i,
-            ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.EquipmentCard]));
-        var driver = Driver(initial, "rise-" + equipment);
+        for (var i = 0; i < armaments; i++) initial = AddBase(initial, new("GEAR-" + i,
+            ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.EquipmentCard, "武装"]));
+        var driver = Driver(initial, "rise-" + armaments);
         var prompt = ResolutionResult.BuildPrompts(initial)["P1"].Candidates!.Single(c => c.Action == CommandTypes.PlayCard && (c.Sources ?? []).Any(s => s.Id == Source));
         Assert.Empty(prompt.Targets ?? []);
         await driver.Act("P1", new PlayCardCommand(Source, Rise, [])); var entered = await ResolveTokenEntries(driver);
         var tokens = driver.State.CardObjects.Values.Where(c => c.TokenFactoryCardNo == "SFD·T02").OrderBy(c => c.ObjectId).ToArray();
-        Assert.Equal(equipment, tokens.Length); Assert.All(tokens, c => Assert.True(c.IsExhausted));
+        Assert.Equal(armaments, tokens.Length); Assert.All(tokens, c => Assert.True(c.IsExhausted));
         Assert.Contains(entered.Events, e => e.Kind == "TRIGGER_QUEUED");
-        if (equipment > 0)
+        if (armaments > 0)
         {
             var choice = Assert.IsType<PendingCardChoiceState>(driver.State.PendingCardChoice);
-            Assert.Equal(0, choice.RequiredCount); Assert.Equal(Math.Min(2, equipment), choice.MaxCount);
+            Assert.Equal(0, choice.RequiredCount); Assert.Equal(Math.Min(2, armaments), choice.MaxCount);
             Assert.Equal(tokens.Select(c => c.ObjectId), choice.LegalObjectIds);
             Assert.DoesNotContain("OLD-SOLDIER", choice.LegalObjectIds);
             await driver.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, tokens.Take(2).Select(c => c.ObjectId).ToArray()));
@@ -137,7 +137,7 @@ public sealed class SandSoldierEmbeddedReadyTests
     public async Task RemovingTheNewTokenDuringTheIndependentResponseCannotReadyOrRecreateIt(string card)
     {
         var initial = Position(card);
-        if (card == Rise) initial = AddBase(initial, new("GEAR-NEW", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.EquipmentCard]));
+        if (card == Rise) initial = AddBase(initial, new("GEAR-NEW", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.EquipmentCard, "武装"]));
         initial = AttackDamageDistributionTests.Spell(initial, "BOUNCE", "OGN·104/298", "P1");
         var driver = Driver(initial, "response-" + card.Replace('/', '-'));
         await driver.Act("P1", new PlayCardCommand(Source, card, [])); await ResolveTokenEntries(driver);
@@ -163,7 +163,7 @@ public sealed class SandSoldierEmbeddedReadyTests
     [Fact]
     public async Task ChoosingZeroRiseRecipientsStillConfirmsAMandatoryEmbeddedAbilityWithResponses()
     {
-        var initial = AddBase(Position(Rise), new("GEAR-NEW", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.EquipmentCard]));
+        var initial = AddBase(Position(Rise), new("GEAR-NEW", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.EquipmentCard, "武装"]));
         var driver = Driver(initial, "rise-zero-choice");
         await driver.Act("P1", new PlayCardCommand(Source, Rise, [])); await ResolveTokenEntries(driver);
         var choice = driver.State.PendingCardChoice!;
@@ -203,7 +203,7 @@ public sealed class SandSoldierEmbeddedReadyTests
     public async Task RecoveryIndependentlyRejectsMissingForeignDuplicatedAndFutureTokenBindings(string card)
     {
         var initial = Position(card);
-        if (card == Rise) initial = AddBase(initial, new("GEAR-NEW", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.EquipmentCard]));
+        if (card == Rise) initial = AddBase(initial, new("GEAR-NEW", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.EquipmentCard, "武装"]));
         var driver = Driver(initial, "forged-binding-" + card.Replace('/', '-'));
         await driver.Act("P1", new PlayCardCommand(Source, card, [])); await ResolveTokenEntries(driver);
         var state = driver.State; var item = Assert.Single(state.StackItems); var captured = Assert.IsType<CreatedTokenReadyContext>(item.CreatedTokenReady);
@@ -270,7 +270,7 @@ public sealed class SandSoldierEmbeddedReadyTests
     [InlineData(Rise)]
     public async Task ANewIncarnationWithTheSameTransportIdIsNotReadiedByTheOldBinding(string card)
     {
-        var initial = AddBase(Position(card), new("GEAR-NEW", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.EquipmentCard]));
+        var initial = AddBase(Position(card), new("GEAR-NEW", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.EquipmentCard, "武装"]));
         var driver = Driver(initial, "incarnation-" + card.Replace('/', '-'));
         await driver.Act("P1", new PlayCardCommand(Source, card, [])); await ResolveTokenEntries(driver);
         var token = Assert.Single(driver.State.CardObjects.Values, c => c.TokenFactoryCardNo == "SFD·T02");
@@ -295,7 +295,7 @@ public sealed class SandSoldierEmbeddedReadyTests
     [Fact]
     public async Task ASyntheticControlChangeBeforeRiseConfirmationUsesTheSharedTargetWardPayment()
     {
-        var initial = AddBase(Position(Rise), new("GEAR-NEW", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.EquipmentCard]));
+        var initial = AddBase(Position(Rise), new("GEAR-NEW", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.EquipmentCard, "武装"]));
         var driver = Driver(initial, "ward-prefix");
         await driver.Act("P1", new PlayCardCommand(Source, Rise, [])); await ResolveTokenEntries(driver);
         var token = Assert.Single(driver.State.CardObjects.Values, c => c.TokenFactoryCardNo == "SFD·T02");

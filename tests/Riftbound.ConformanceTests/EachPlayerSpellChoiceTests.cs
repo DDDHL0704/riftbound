@@ -48,31 +48,89 @@ public sealed class EachPlayerSpellChoiceTests
         await Choose(game, "P2", Edict, "OTHER-UNIT");
         Assert.Contains("ENEMY", game.State.PlayerZones["P2"].Base);
         Assert.Contains("OTHER-UNIT", game.State.PlayerZones["P2"].Graveyard);
-        Assert.Equal("P1", Assert.Single(game.Events(), e => e.Event.Kind == "UNIT_DESTROYED").Event.Payload["destroyedByPlayerId"]);
+        var destroyed = Assert.Single(game.Events(), e => e.Event.Kind == "UNIT_DESTROYED").Event;
+        Assert.Equal("P1", destroyed.Payload["destroyedByPlayerId"]);
+        Assert.Equal("法术效果摧毁单位", destroyed.Description);
         await game.Replay();
     }
 
     [Fact]
     public async Task EdictPreservesLastBreathAtTheChosenUnitsBattlefield()
     {
-        var state = RadGearTestPosition.Put(Position(Edict), "KOG", "OGN·190/298", "P2", "BATTLEFIELD", "OTHER");
+        // Replace the fixture's Void Gate so the skill deals its printed four damage.
+        var state = RadGearTestPosition.Put(Position(Edict), "OTHER", "OGN·278/298", "P2", "BATTLEFIELD", "OTHER");
+        state = RadGearTestPosition.Put(state, "KOG", "OGN·190/298", "P2", "BATTLEFIELD", "OTHER");
+        state = RadGearTestPosition.Put(state, "VICTIM", "OGN·082/298", "P2", "BATTLEFIELD", "OTHER");
         var game = new Driver(state);
         await Cast(game, Edict);
         await Choose(game, "P2", Edict, "KOG");
         Assert.Contains("KOG", game.State.PlayerZones["P2"].Graveyard);
         Assert.Equal("OTHER", Assert.Single(game.State.StackItems).LastBreathBattlefieldDamage!.BattlefieldObjectId);
         await game.Top();
+        Assert.Equal(4, game.State.CardObjects["VICTIM"].Damage);
         Assert.Empty(game.State.StackItems);
+        await game.Replay();
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task EdictAppliesHourglassAndDoesNotChooseTheSavedUnitAgain(bool echo)
+    {
+        var state = RadUnitEffectTestFixture.Place(Position(Edict), "ENEMY", "P2", "BATTLEFIELD", "OTHER");
+        state = RadGearTestPosition.Put(state, "GLASS", "OGN·077/298", "P2", "BASE");
+        state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["ENEMY"] = state.CardObjects["ENEMY"] with { Damage = 2, IsExhausted = false } } };
+        if (echo) state = state with { UntilEndOfTurnEffects = [EchoCostRules.GrantPrefix + "P1"] };
+        var game = new Driver(state);
+        await Cast(game, Edict, echo);
+        await Choose(game, "P2", Edict, "ENEMY");
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Empty(game.State.StackItems);
+        Assert.Contains("GLASS", game.State.PlayerZones["P2"].Graveyard);
+        Assert.Contains("ENEMY", game.State.PlayerZones["P2"].Base);
+        Assert.DoesNotContain("ENEMY", game.State.PlayerZones["P2"].Battlefields);
+        Assert.Equal(0, game.State.CardObjects["ENEMY"].Damage);
+        Assert.True(game.State.CardObjects["ENEMY"].IsExhausted);
+        await game.Replay();
     }
 
     [Fact]
-    public async Task EdictAppliesTheChosenUnitsDestructionReplacement()
+    public async Task EchoEdictRestoresOnlyUnchosenUnitsAfterHourglass()
     {
-        var game = new Driver(RadGearTestPosition.Put(Position(Edict), "GLASS", "OGN·077/298", "P2", "BASE"));
-        await Cast(game, Edict);
+        var state = RadGearTestPosition.Put(Position(Edict), "GLASS", "OGN·077/298", "P2", "BASE");
+        state = RadGearTestPosition.Put(state, "NEXT", "OGN·219/298", "P2", "BASE");
+        var game = new Driver(state with { UntilEndOfTurnEffects = [EchoCostRules.GrantPrefix + "P1"] });
+        await Cast(game, Edict, true);
         await Choose(game, "P2", Edict, "ENEMY");
-        Assert.Contains("GLASS", game.State.PlayerZones["P2"].Graveyard);
+        await game.ColdCheckpoint();
+        Assert.Equal("NEXT", Assert.Single(game.State.PendingRuleChoice!.Request.Options).Id);
+        await Choose(game, "P2", Edict, "NEXT");
         Assert.Contains("ENEMY", game.State.PlayerZones["P2"].Base);
+        Assert.Contains("NEXT", game.State.PlayerZones["P2"].Graveyard);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task SweepReturnsStolenEquipmentBeforeTheNextPlayersChoice()
+    {
+        var state = RadGearTestPosition.Put(Position(Sweep), "AKSHAN", "SFD·109/221", "P1", "HAND");
+        state = RadGearTestPosition.Put(state, "GEAR", "SFD·022/221", "P2", "BASE");
+        var game = new Driver(state);
+        await game.Act("P1", new PlayCardCommand("AKSHAN", "SFD·109/221", [], OptionalCosts: ["SPEND_POWER:2:ORANGE"]));
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["GEAR"]));
+        await game.Top();
+        Assert.Equal("P1", game.State.CardObjects["GEAR"].ControllerId);
+
+        await Cast(game, Sweep);
+        await Choose(game, "P2", Sweep, "AKSHAN");
+        await game.ColdCheckpoint();
+        var preview = game.State.PendingRuleChoice!.Request.Preview!;
+        Assert.Equal("P2", preview.CardObjects["GEAR"].ControllerId);
+        Assert.Null(preview.CardObjects["GEAR"].EquipmentControl);
+        await Choose(game, "P1", Sweep, "SKIP");
+        Assert.Equal("P2", game.State.CardObjects["GEAR"].ControllerId);
+        Assert.Single(game.Events(), e => e.Event.Kind == "EQUIPMENT_CONTROL_RETURNED");
+        await game.Replay();
     }
 
     [Theory, InlineData(true), InlineData(false)]
