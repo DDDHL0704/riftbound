@@ -22248,8 +22248,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 state.RngCursor);
         }
 
-        if (behavior.EachPlayerDestroysOwnUnit)
-            return ResolveEachPlayerDestructionSpell(state, stackItem, behavior, deferCompletion);
+        if (behavior.EachPlayerDestroysOwnUnit || behavior.EffectKind is KingsEdictEffect or HurricaneSweepEffect)
+            return ResolveEachPlayerUnitSpell(state, stackItem, behavior, deferCompletion);
 
         if (!confirmPermanent && state.WinnerPlayerId is null && behavior.HandChoice is not null && stackItem.CompletedHandExecutions < stackItem.EffectRepeatCount)
             return BeginRevealedHandChoice(state, stackItem, behavior.HandChoice);
