@@ -157,17 +157,29 @@ function tableObject(c: Choice, objects: Record<string, GameObject>) {
 const wordsWithout = (label: string, id: string) => label.split(id).join("*").replace(/\s*（?\*）?\s*/g, "");
 
 /**
+ * What an option says in front of its card's name: nothing in 盖伦, the verb in 复制 盖伦. Undefined when its words are
+ * anything else. Some questions name a champion with the subtitle (提莫 - 斥候).
+ */
+function verbOf(choice: Choice, object: GameObject) {
+  const words = wordsWithout(choice.label, object.objectId).replace(/ - [^（）]+$/, "");
+  const name = cardName(object.cardNo);
+  return words.endsWith(name) ? words.slice(0, -name.length).trim() : undefined;
+}
+
+/**
  * The card each answer stands for, when picking a card is all the question asks: an option says its card's name, at most
- * after the verb the title has (复制 盖伦), or names a unit for the only 中娅沙漏 to save. Empty as soon as one answer is
- * anything else.
+ * after a verb the title has too (复制 盖伦, but not 恢复 盖伦), or names a unit for the only 中娅沙漏 to save. Empty as
+ * soon as one answer is anything else.
  */
 function cardAnswers(choices: Choice[], objects: Record<string, GameObject>, kind: string | null | undefined): OnObject[] {
   const glass = onlyGlass(choices, kind);
+  const title = (kind && RULE_TITLE[kind]?.title) || "";
   const answers = choices.filter((c) => !wayOut(c.id));
   const cards = answers.flatMap((choice) => {
     const object = glass ? objects[choice.objectIds![0]] : choiceObjectIds(choice).map((id) => objects[id]).find((o) => o?.cardNo);
     if (!object?.cardNo) return [];
-    return glass || choice.id === object.objectId || wordsWithout(choice.label, object.objectId).endsWith(cardName(object.cardNo)) ? [{ choice, object }] : [];
+    const verb = glass || choice.id === object.objectId ? "" : verbOf(choice, object);
+    return verb != null && title.includes(verb) ? [{ choice, object }] : [];
   });
   return new Set(cards.map((o) => o.object.objectId)).size === answers.length ? cards : [];
 }
@@ -226,18 +238,21 @@ export function ruleChoiceParts(choices: Choice[], objects: Record<string, GameO
   return parts;
 }
 
-/** 莫德凯撒 destroying itself instead: lit on the table it would look like the unit to save, so it is only a quiet button. */
-export const itself = (c: Choice) => c.id.startsWith("SACRIFICE_RECALL:") && c.objectIds?.length === 1;
+/** 莫德凯撒 and what is destroyed instead of him, which may be himself: the option names him first. */
+const sacrifice = (c: Choice) => c.id.startsWith("SACRIFICE_RECALL:");
+/** 莫德凯撒 destroying himself: only a quiet button. */
+export const itself = (c: Choice) => sacrifice(c) && c.objectIds?.length === 1;
 
 /**
  * The cards and places on the table that answer the question when clicked, each with its answer. One that several
  * options name (a rune to tap or to recycle, one 中娅沙漏 for two dying units) answers nothing there: which of them is
- * meant is chosen in the decision box, where each says what it does.
+ * meant is chosen in the decision box, where each says what it does. Nor does 莫德凯撒, who looks like the unit to save:
+ * a click on him would destroy another unit, or him.
  */
 export function answersOnTable(choices: Choice[]): Map<string, string> {
-  const named = new Map<string, string[]>();
-  for (const c of choices) if (!itself(c)) for (const id of choiceObjectIds(c)) named.set(id, [...(named.get(id) ?? []), c.id]);
-  return new Map([...named].flatMap(([id, options]) => (options.length === 1 ? [[id, options[0]] as const] : [])));
+  const named = new Map<string, Choice[]>();
+  for (const c of choices) for (const id of choiceObjectIds(c)) named.set(id, [...(named.get(id) ?? []), c]);
+  return new Map([...named].flatMap(([id, [c, other]]) => (other || (sacrifice(c) && c.objectIds?.[0] === id) ? [] : [[id, c.id] as const])));
 }
 
 /**

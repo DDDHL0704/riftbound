@@ -73,28 +73,27 @@ export function quantityWords(reason?: string | null): { title: string; note?: s
 }
 
 /**
- * The number the player picked, kept while the server asks the narrower rounds after it. A round follows it only
- * when it is narrower than the last one answered, so the same question asked again (after a rewind) is asked
- * of the player instead of answered from an old pick.
+ * The number the player picked, kept while the server asks the narrower rounds after it. A round follows it only when
+ * its range is exactly the half just sent. Any other range is a question of its own (after a rewind the same colour can
+ * have another total to share), and the player answers it.
  */
-let goal: { key: string; value: number; span: number; from: number; to: number } | null = null;
+let goal: { key: string; value: number; from: number; to: number; sent?: { lo: number; hi: number } } | null = null;
 let sentFor: string | null = null;
 
 export function aimQuantity(q: QuantityChoice, value: number) {
-  goal = { key: q.key, value, span: q.max - q.min, from: q.min, to: q.max };
+  goal = { key: q.key, value, from: q.min, to: q.max, sent: halfFor(q, value) };
 }
 
 /** The picked number and the range it was picked from, when this round only narrows it. */
 export function followedQuantity(q: QuantityChoice) {
-  const g = goal;
-  return g && g.key === q.key && q.max - q.min < g.span && q.min <= g.value && g.value <= q.max ? g : null;
+  return goal?.key === q.key && goal.sent?.lo === q.min && goal.sent.hi === q.max ? goal : null;
 }
 
 /** Marks a round as answered; false when it already was (a second mount of the same prompt). */
 export function answerRound(q: QuantityChoice, promptId: string | undefined) {
   if (!promptId || sentFor === promptId) return false;
   sentFor = promptId;
-  if (goal) goal = { ...goal, span: q.max - q.min };
+  if (goal) goal = { ...goal, sent: halfFor(q, goal.value) };
   return true;
 }
 

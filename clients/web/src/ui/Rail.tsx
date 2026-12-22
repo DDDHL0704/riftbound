@@ -887,13 +887,15 @@ const QUANTITY_BUTTONS = 12;
  */
 function QuantityPanel({ prompt, q, pending }: { prompt: Prompt | null; q: QuantityChoice; pending: boolean }) {
   // Read once per question: answering the round narrows the kept pick, and the box keeps showing it meanwhile.
-  const [followed] = useState(() => followedQuantity(q));
+  const [followed, setFollowed] = useState(() => followedQuantity(q));
   const [typed, setTyped] = useState(String(q.min));
   const [clicked, setClicked] = useState<number | null>(null);
   const answer = (id: string) =>
     void client.submit({ cmdType: "PAY_COST", paymentId: q.paymentId, paymentWindow: q.paymentWindow, paymentChoiceIds: [id] }).then((r) => {
       if (r?.accepted) return;
+      // Refused, or the connection broke: the same question stands, and the player picks again from what is left.
       forgetQuantity();
+      setFollowed(null);
       setClicked(null);
     });
   const send = (value: number) => {
