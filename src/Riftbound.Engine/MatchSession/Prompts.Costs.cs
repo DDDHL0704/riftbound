@@ -1244,7 +1244,7 @@ internal static partial class ActionPromptBuilder
             }
             var powerCost = trigger.PowerCost.GetValueOrDefault();
 
-            var paymentPlayerId = ResolveBattlefieldPaymentControllerId(state, battlefieldObjectId, battlefieldState);
+            var paymentPlayerId = battlefieldState.ControllerId;
             if (string.IsNullOrWhiteSpace(paymentPlayerId)
                 || state.UntilEndOfTurnEffects.Contains(
                     BattlefieldTaskMarkers.ScoreGainedThisTurn(battlefieldObjectId, paymentPlayerId),
@@ -1401,9 +1401,8 @@ internal static partial class ActionPromptBuilder
         IReadOnlyList<ActionPromptChoiceDto> battlefieldChoices)
     {
         return DeclareBattleHeldScoreBattlefieldChoices(state, battlefieldChoices)
-            .Select(choice => state.CardObjects.TryGetValue(choice.Id, out var battlefieldState)
-                ? ResolveBattlefieldPaymentControllerId(state, choice.Id, battlefieldState)
-                : string.Empty)
+            .Select(choice => state.CardObjects[choice.Id].ControllerId)
+            .OfType<string>()
             .Where(playerId => !string.IsNullOrWhiteSpace(playerId))
             .Select(playerId => state.RunePools.TryGetValue(playerId, out var runePool) ? runePool.TotalPower : 0)
             .DefaultIfEmpty(0)
@@ -1427,26 +1426,6 @@ internal static partial class ActionPromptBuilder
                             : 0;
                     return genericPower + typedPower;
                 });
-    }
-
-    private static string ResolveBattlefieldPaymentControllerId(
-        MatchState state,
-        string battlefieldObjectId,
-        CardObjectState battlefieldState)
-    {
-        if (!string.IsNullOrWhiteSpace(battlefieldState.ControllerId))
-        {
-            return battlefieldState.ControllerId;
-        }
-
-        if (!string.IsNullOrWhiteSpace(battlefieldState.OwnerId))
-        {
-            return battlefieldState.OwnerId;
-        }
-
-        return state.PlayerZones
-            .FirstOrDefault(entry => entry.Value.Battlefields.Contains(battlefieldObjectId, StringComparer.Ordinal))
-            .Key ?? string.Empty;
     }
 
     private static bool IsObjectLocatedAtBattlefield(

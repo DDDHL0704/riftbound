@@ -311,8 +311,7 @@ public sealed partial class CoreRuleEngine
             || state.BattleState.IsActive && field == state.BattleState.BattlefieldObjectId;
         if (inBattle && field is not null && FindFieldObjectLocation(zones, target)?.Zone == "BATTLEFIELD"
             && TryGetBattlefieldCardObject(zones, cards, field, out var fieldId, out var fieldState)
-            && TryGetFieldControllerId(zones, fieldId, out var fieldController)
-            && SourceObjectControlledByPlayerOrLegacyOwned(fieldState, fieldController)
+            // CN 190.6.b–c：由将被摧毁单位的控制者选择，即使战场无人控制。
             && BattlefieldStaticAbilitySpecRules.TryGetAbility(fieldState.CardNo,
                 BattlefieldStaticAbilitySpecRules.IsBattlefieldDestroyedInBattlePayRecallReplacementAbility, out var ability) && ability.Amount > 0
             && !(appliedReplacements ?? RuleChoices.Value!.AppliedDestructionReplacements).Contains(Key("ALTAR", fieldId))) {
