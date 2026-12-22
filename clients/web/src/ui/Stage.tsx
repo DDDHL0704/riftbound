@@ -2,7 +2,8 @@ import { Component, useEffect, useState, type CSSProperties } from "react";
 import { motion } from "motion/react";
 import { client, type EventBatch } from "../net/client";
 import { cardInfo } from "../game/cards";
-import { FLIGHT_S, flightDelay, planFlights, type Flight, type Spot } from "../game/flights";
+import { planChanges, type UnitChange } from "../game/changes";
+import { flightDelay, flightTime, planFlights, type Flight, type Spot } from "../game/flights";
 import { motionSpeed } from "../game/motion";
 import type { PlayRecord } from "../game/plays";
 import { cue } from "../game/sound";
@@ -31,14 +32,17 @@ function centre(el: Element | null | undefined): Pos | null {
 }
 const byOid = (id: unknown) => (typeof id === "string" ? document.querySelector(`[data-oid="${CSS.escape(id)}"]`) : null);
 
-/** Restarts a one-shot CSS animation class on an element. */
-function flash(el: Element | null, cls: string, ms: number, style?: Record<string, string>) {
+const flashes = new WeakMap<Element, Map<string, number>>();
+/** Restarts a one-shot CSS animation class on an element, for `ms` or for good; the same one again, before the first has ended, plays in full. */
+function flash(el: Element | null, cls: string, ms?: number, style?: Record<string, string>) {
   if (!(el instanceof HTMLElement)) return;
+  const ends = flashes.get(el) ?? new Map<string, number>();
+  clearTimeout(ends.get(cls));
   el.classList.remove(cls);
   for (const [k, v] of Object.entries(style ?? {})) el.style.setProperty(k, v);
   void el.offsetWidth;
   el.classList.add(cls);
-  setTimeout(() => el.classList.remove(cls), ms);
+  if (ms) flashes.set(el, ends.set(cls, window.setTimeout(() => el.classList.remove(cls), ms)));
 }
 
 export function Stage({ meId }: { meId: string }) {
@@ -134,19 +138,29 @@ export function Stage({ meId }: { meId: string }) {
   );
 }
 
-/** A card's place on the screen: its centre, the width it is drawn at, and how far it is turned (a fanned hand, an exhausted card). */
-type Box = Pos & { w: number; turn: number };
+/**
+ * A card's place on the screen: its centre, the width it is drawn at, how far it is turned (a fanned hand, an exhausted
+ * card), and whether a card is drawn there at all (a pile's link and a gear's tag only stand for one).
+ */
+type Box = Pos & { w: number; turn: number; card: boolean };
 type Leaving = Flight & { start: Box };
-/** `slot` is what the card lands in or on; `wait` holds it back at the start, in seconds. */
-type Flying = Leaving & { id: number; slot: HTMLElement; end: Box; wait: number; ends: number };
+/** `slot` is what the card lands in or on, none when it stays where it turned over; `wait` holds it back at the start, in seconds. */
+type Flying = Leaving & { id: number; slot: HTMLElement | null; end: Box; wait: number; ends: number };
 
-/** What stands at a spot now: a card on the table or in the hand, one back of a face-down hand, or a pile. */
-const standing = (spot: Spot) =>
-  (spot.at === "card"
-    ? byOid(spot.id)
-    : spot.at === "back"
-      ? document.querySelectorAll(`[data-hand="${CSS.escape(spot.player)}"] > .opp-hand__card`)[spot.index]
-      : document.querySelector(`[data-pile="${spot.at}:${CSS.escape(spot.player)}"]`)) as HTMLElement | null | undefined;
+/** What stands at a spot now: a card or a gear's tag, one back of a face-down hand, a standby card or a pile. */
+function standing(spot: Spot) {
+  const el = (selector: string) => document.querySelector<HTMLElement>(selector);
+  switch (spot.at) {
+    case "card":
+      return byOid(spot.id) as HTMLElement | null;
+    case "back":
+      return document.querySelectorAll<HTMLElement>(`[data-hand="${CSS.escape(spot.player)}"] > .opp-hand__card`)[spot.index];
+    case "slot":
+      return el(`[data-slot="${CSS.escape(spot.id)}"]`);
+    default:
+      return el(`[data-pile="${spot.at}:${CSS.escape(spot.player)}"]`);
+  }
+}
 
 const turnOf = (el: Element | null | undefined) => {
   if (!el) return 0;
@@ -154,13 +168,20 @@ const turnOf = (el: Element | null | undefined) => {
   return (Math.atan2(m.b, m.a) * 180) / Math.PI;
 };
 
-function boxOf(el: HTMLElement): Box | null {
+function boxOf(place: HTMLElement): Box | null {
+  // The card as it shows: raised under the pointer, or lying on its side in a place that is wider.
+  const el = place.querySelector<HTMLElement>(":scope > .card-slot > .card") ?? place;
   const at = centre(el);
   if (!at) return null;
   // A replay's board is scaled down on a narrow screen. A gear tag or a pile's link is no card: its height is the width.
   const board = el.closest<HTMLElement>(".board");
   const zoom = board ? board.getBoundingClientRect().width / board.offsetWidth : 1;
-  return { ...at, w: Math.min(el.offsetWidth, el.offsetHeight) * zoom, turn: turnOf(el) + turnOf(el.parentElement?.closest(".hand__card")) };
+  return {
+    ...at,
+    w: Math.min(el.offsetWidth, el.offsetHeight) * zoom,
+    turn: turnOf(el) + turnOf(el.parentElement?.closest(".hand__card")),
+    card: !el.matches(".piles__link, .obj__gear-item"),
+  };
 }
 
 type FlightsProps = {
@@ -174,11 +195,14 @@ type FlightsProps = {
   quiet?: boolean;
 };
 
+/** What one step gives to show: cards that go somewhere, and units that changed where they stand. */
+type Step = { leaving: Leaving[]; changes: UnitChange[] };
+
 /**
- * Cards drawn, discarded, returned to a hand or recycled fly from where they were to where they went (which ones, and
- * which side up, is game/flights.ts). The card itself is in its new place at once: a drawn one waits in the hand
- * unseen, but it can already be played. A class, as only getSnapshotBeforeUpdate still sees the old board at the
- * moment the new one replaces it.
+ * Cards drawn, discarded, returned to a hand or recycled fly from where they were to where they went, as does gear put
+ * on a unit or taken off; a standby card turns over where it lay (which ones, and which side up, is game/flights.ts).
+ * The card itself is in its new place at once: a drawn one waits in the hand unseen, but it can already be played. A
+ * class, as only getSnapshotBeforeUpdate still sees the old board at the moment the new one replaces it.
  */
 export class Flights extends Component<FlightsProps, { flying: Flying[] }> {
   state = { flying: [] as Flying[] };
@@ -186,28 +210,39 @@ export class Flights extends Component<FlightsProps, { flying: Flying[] }> {
   private seen = this.props.batches.at(-1)?.seq ?? 0;
   private frame = 0;
 
-  getSnapshotBeforeUpdate(prev: FlightsProps): Leaving[] | null {
+  getSnapshotBeforeUpdate(prev: FlightsProps): Step | "jump" | null {
     const { snapshot, meId, batches, frames, quiet } = this.props;
     // Events come ahead of the board they lead to: they wait for it.
     if (snapshot === prev.snapshot) return null;
     const fresh = batches.filter((b) => b.seq > this.seen);
     const follows = !frames || batches[0]?.seq === this.seen + 1;
     this.seen = batches.at(-1)?.seq ?? this.seen;
-    if (!follows || quiet || prev.quiet || document.hidden) return null;
-    return planFlights(prev.snapshot, snapshot, fresh.flatMap((b) => b.events), meId).flatMap((flight) => {
+    if (!follows) return "jump";
+    if (quiet || prev.quiet || document.hidden) return null;
+    const events = fresh.flatMap((b) => b.events);
+    const leaving = planFlights(prev.snapshot, snapshot, events, meId).flatMap((flight) => {
       const el = standing(flight.from);
-      // A card leaves from where it shows, raised under the pointer or not.
-      const start = el && boxOf(el.querySelector<HTMLElement>(":scope > .card-slot > .card") ?? el);
+      const start = el && boxOf(el);
       return start ? [{ ...flight, start }] : [];
     });
+    return { leaving, changes: planChanges(prev.snapshot, snapshot, events) };
   }
 
-  componentDidUpdate(_prev: FlightsProps, _state: unknown, leaving: Leaving[] | null) {
-    if (leaving?.length) this.launch(leaving);
+  componentDidUpdate(_prev: FlightsProps, _state: unknown, step: Step | "jump" | null) {
+    if (step === "jump") return this.clear();
+    if (step?.leaving.length) this.launch(step.leaving);
+    if (step?.changes.length) showChanges(step.changes, step.leaving);
   }
 
   componentWillUnmount() {
     cancelAnimationFrame(this.frame);
+  }
+
+  /** Another frame was jumped to: what is still in the air or alight ends, and the cards that were to land show at once. */
+  private clear() {
+    for (const { slot } of this.state.flying) for (const time of ["--fly", "--wait"]) slot?.style.setProperty(time, "0s");
+    for (const cls of LIGHTS) for (const el of document.querySelectorAll(`.${cls}`)) el.classList.remove(cls);
+    if (this.state.flying.length) this.setState({ flying: [] });
   }
 
   private launch(leaving: Leaving[]) {
@@ -217,15 +252,17 @@ export class Flights extends Component<FlightsProps, { flying: Flying[] }> {
     // With reduced motion the new cards of a hand fade in where they are, and nothing flies (stage.css).
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const landing = leaving.flatMap((f, i) => {
-      const el = standing(f.to);
-      return el ? [{ ...f, slot: el.closest<HTMLElement>(".hand__card") ?? el, wait: still ? 0 : flightDelay(i, leaving.length) }] : [];
+      const stays = f.to === f.from;
+      const el = stays ? null : standing(f.to);
+      if (!stays && !el) return [];
+      return [{ ...f, slot: el?.closest<HTMLElement>(".hand__card") ?? el ?? null, wait: still ? 0 : flightDelay(i, leaving.length) }];
     });
-    hideUntilLanded(landing.filter((f) => f.to.at === "card" || f.to.at === "back"));
+    hideUntilLanded(landing.flatMap((f) => (f.slot && (f.to.at === "card" || f.to.at === "back") ? [{ slot: f.slot, fly: flightTime(f), wait: f.wait }] : [])));
     if (still) return;
     const now = performance.now();
     const flying = landing.flatMap((f) => {
-      const end = boxOf(f.slot);
-      return end ? [{ ...f, id: ++seq, end, ends: now + (f.wait + FLIGHT_S) * 1000 + 200 }] : [];
+      const end = f.slot ? boxOf(f.slot) : f.start;
+      return end ? [{ ...f, id: ++seq, end, ends: now + (f.wait + flightTime(f)) * 1000 + 200 }] : [];
     });
     this.setState((s) => ({ flying: [...s.flying, ...flying] }));
     this.frame ||= requestAnimationFrame(this.follow);
@@ -238,9 +275,9 @@ export class Flights extends Component<FlightsProps, { flying: Flying[] }> {
   private follow = (now: number) => {
     const { flying } = this.state;
     const next = flying.flatMap((f) => {
-      const at = now < f.ends && f.slot.isConnected ? centre(f.slot) : null;
-      if (!at) return [];
-      return [Math.hypot(at.x - f.end.x, at.y - f.end.y) < 1 ? f : { ...f, end: boxOf(f.slot)! }];
+      const end = now >= f.ends ? null : f.slot ? f.slot.isConnected && boxOf(f.slot) : f.end;
+      if (!end) return [];
+      return [Math.hypot(end.x - f.end.x, end.y - f.end.y) < 1 ? f : { ...f, end }];
     });
     if (next.length < flying.length || next.some((f, i) => f !== flying[i])) this.setState({ flying: next });
     this.frame = next.length ? requestAnimationFrame(this.follow) : 0;
@@ -258,17 +295,32 @@ export class Flights extends Component<FlightsProps, { flying: Flying[] }> {
   }
 }
 
+const LIGHTS = ["fx-might", "fx-stun", "fx-boon"];
+
+/**
+ * A unit's might goes up or down, or it is stunned or given a boon: shown on the unit itself (stage.css, .fx-might and
+ * on), and on one that gear flies to when that has landed.
+ */
+function showChanges(changes: UnitChange[], leaving: Leaving[]) {
+  if (motionSpeed() === "off" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const geared = new Map(leaving.map((f, i) => [f.to.at === "card" && byOid(f.to.id)?.parentElement?.closest("[data-oid]"), flightDelay(i, leaving.length) + flightTime(f)]));
+  changes.forEach((c, i) => {
+    const unit = byOid(c.id);
+    if (!unit) return;
+    const wait = Math.max(flightDelay(i, changes.length), geared.get(unit) ?? 0);
+    const show = (cls: string, style?: Record<string, string>) => flash(unit, cls, wait * 1000 + 700, { "--after": `${wait}s`, ...style });
+    if (c.might) show("fx-might", { "--by": `"${c.might > 0 ? "+" : "−"}${Math.abs(c.might)}"`, "--tone": `var(--might-${c.might > 0 ? "up" : "down"})` });
+    if (c.stunned) show("fx-stun");
+    if (c.boon) show("fx-boon");
+  });
+}
+
 /** The cards are in place already: they stay unseen until their flights end (stage.css, .is-landing). */
-function hideUntilLanded(cards: { slot: HTMLElement; wait: number }[]) {
-  // A back that stays while others come and go can be landed on again, which has to start over.
-  const again = cards.filter(({ slot }) => slot.classList.contains("is-landing"));
-  for (const { slot } of again) slot.classList.remove("is-landing");
-  if (again.length) void document.body.offsetWidth;
-  for (const { slot, wait } of cards) {
-    slot.style.setProperty("--fly", `${FLIGHT_S}s`);
-    slot.style.setProperty("--wait", `${wait}s`);
-    // It stays on: taking it off again would let the hand's own deal-in play.
-    slot.classList.add("is-landing");
+function hideUntilLanded(cards: { slot: HTMLElement; fly: number; wait: number }[]) {
+  for (const { slot, fly, wait } of cards) {
+    // Then the class goes, or a unit could not lunge nor a gear tag pulse. A card in the hand keeps it: without it the hand's own deal-in would play.
+    const ms = slot.matches(".hand__card") ? undefined : (wait + fly) * 1000 + 200;
+    flash(slot, "is-landing", ms, { "--fly": `${fly}s`, "--wait": `${wait}s` });
   }
 }
 
@@ -279,28 +331,29 @@ function FlyingCard({ flight: f }: { flight: Flying }) {
   const dy = f.start.y - f.end.y;
   // It rises a little towards the middle of the table on the way.
   const lift = Math.min(40, Math.hypot(dx, dy) * 0.12) * (f.start.y + f.end.y > window.innerHeight ? -1 : 1);
-  const piled = (s: Spot) => s.at === "graveyard" || s.at === "banished";
+  // The card in a hand or on the table takes over from the one that flew; a pile, a link and a tag have it fade out.
+  const taken = f.slot?.matches(".hand__card, .opp-hand__card, .obj");
   const image = cardInfo(f.cardNo)?.image;
   return (
     <span
-      className={`flight${w < 60 ? " flight--small" : ""}`}
+      className={`flight${w < 60 ? " flight--small" : ""}${f.revealed ? " flight--revealed" : ""}`}
       style={vars({
         left: `${f.end.x}px`,
         top: `${f.end.y}px`,
         "--w": `${w}px`,
-        "--fly": `${FLIGHT_S}s`,
+        "--fly": `${flightTime(f)}s`,
         "--wait": `${f.wait}s`,
         "--dx": `${dx}px`,
         "--dy": `${dy}px`,
         "--lift": `${lift}px`,
         "--s0": f.start.w / w,
-        "--s1": f.end.w / w,
+        "--s1": f.slot ? f.end.w / w : 1.15,
         "--r0": `${f.start.turn}deg`,
         "--r1": `${f.end.turn}deg`,
         "--y0": f.shownFrom ? "0deg" : "180deg",
         "--y1": f.shownTo ? "0deg" : "180deg",
-        "--o0": piled(f.from) ? 0 : 1,
-        "--o1": f.to.at === "card" || f.to.at === "back" ? 1 : 0,
+        "--o0": f.start.card ? 1 : 0,
+        "--o1": taken ? 1 : 0,
       })}
     >
       <span className="flight__shown">
@@ -309,7 +362,7 @@ function FlyingCard({ flight: f }: { flight: Flying }) {
           {!(f.shownFrom && f.shownTo) && <span className="flight__back" />}
         </span>
       </span>
-      {f.to.at === "card" && <i className="flight__glow" />}
+      {f.slot?.matches(".hand__card") && <i className="flight__glow" />}
     </span>
   );
 }
