@@ -91,7 +91,7 @@ import { loadMatchDeck } from "../game/matchDeck";
 import { usePractice } from "../ai/practice";
 import { useAwayAlert } from "./table/awayAlert";
 import { quantityChoice } from "../game/quantity";
-import { answersOnTable, rescuedUnits } from "../game/ruleChoice";
+import { answersOnTable, askedOnTable, namedCards } from "../game/ruleChoice";
 
 export type Hover = { cardNo: string; object?: GameObject; rect?: DOMRect } | null;
 
@@ -163,7 +163,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     const md = cand?.metadata;
     const first = cand?.selectionSteps?.[0];
     if (!cand || !md || md.paymentWindow !== "RULE_REPLACEMENT" || !first || md.cost?.mana || md.cost?.power || quantity) return null;
-    return { md, map: answersOnTable(first.choices) };
+    return { md, choices: first.choices, map: answersOnTable(first.choices) };
   }, [prompt, quantity]);
   // A card choice (the decision box's cards) is answered on the board too: its cards light up and toggle on click.
   const cardChoice = useCardChoice(prompt, objects);
@@ -429,28 +429,16 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   );
   // A rule choice whose every answer can be clicked on the table (a unit to return or destroy, where a unit goes) is
   // answered there, so the decision box waits at the edge too instead of covering those cards.
-  const ruleOnTable = Boolean(
-    ruleChoice &&
-      !pick &&
-      (() => {
-        const options = (enabledCandidate(prompt, "PAY_COST")?.selectionSteps?.[0]?.choices ?? []).filter((c) => !/DECLINE/.test(c.id));
-        return (
-          options.length > 0 &&
-          options.every((c) =>
-            choiceObjectIds(c).some(
-              (id) => ruleChoice.map.has(id) && (id === "BASE" || id.startsWith("BASE:") || ON_TABLE.has(String(objects[id]?.location?.zone ?? ""))),
-            ),
-          )
-        );
-      })(),
-  );
-  // Offered cards that look alike get a number, shown on the board and in the decision box or pick bar alike. So do
-  // units about to be destroyed, which the box offers to save.
   const choiceKind = snapshot.timing.pendingPayment?.choiceKind;
+  const onTable = (id: string) => id === "BASE" || id.startsWith("BASE:") || ON_TABLE.has(String(objects[id]?.location?.zone ?? ""));
+  const ruleOnTable = Boolean(ruleChoice && !pick && askedOnTable(ruleChoice.choices, choiceKind, onTable));
+  // Offered cards that look alike get a number, shown on the board and in the decision box or pick bar alike. A rule
+  // choice numbers every card it is about, also where a click on the table would not say which answer is meant.
   const badges = useMemo(() => {
-    const dying = rescuedUnits(enabledCandidate(prompt, "PAY_COST")?.selectionSteps?.[0]?.choices ?? [], choiceKind);
-    return duplicateBadges(dying.length ? dying : [...legal.keys()], objects);
-  }, [prompt, choiceKind, legal, objects]);
+    const pay = enabledCandidate(prompt, "PAY_COST");
+    const asked = pay?.metadata?.paymentWindow === "RULE_REPLACEMENT" ? pay.selectionSteps?.[0]?.choices : undefined;
+    return duplicateBadges(asked ? namedCards(asked, objects) : [...legal.keys()], objects);
+  }, [prompt, legal, objects]);
 
   const submitPick = (picked: Pick) => {
     setPick(null);
