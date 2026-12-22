@@ -84,6 +84,8 @@ public sealed class OfficialPooledCombatDamageTests
         Assert.True(result.Accepted, result.ErrorMessage);
         Assert.False(result.State.BattleState.IsActive);
         GameLogTextTests.AssertViewingText(result.State, result.Events, "DAMAGE_APPLIED");
+        foreach (var frame in MatchViewingTests.Views(result))
+            Assert.Equal("P1", Assert.Single(frame.Events, e => e.Kind == "COMBAT_DAMAGE_ASSIGNED").Payload["attackingPlayerId"]);
         foreach (var (target, expected) in new[] { ("A1", 2), ("A2", 2), ("D1", 3), ("D2", 1) })
             Assert.Equal(expected, result.Events.Where(e => e.Kind == "DAMAGE_APPLIED"
                 && Equals(e.Payload.GetValueOrDefault("targetObjectId"), target))
