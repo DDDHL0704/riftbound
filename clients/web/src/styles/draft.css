@@ -241,7 +241,7 @@
   box-shadow: 0 0 0 2px var(--legal);
 }
 .draft__pack.has-choice:not(.is-gathered) .draft__card:not(.is-picked) .draft__face {
-  filter: brightness(0.74);
+  filter: brightness(0.9);
 }
 .draft__card.is-picked .draft__face,
 .draft__card.is-picked:enabled:hover .draft__face {
