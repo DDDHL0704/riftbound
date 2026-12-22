@@ -57,8 +57,9 @@ internal static class SeriesHistoryBoundarySqlAcceptance
                     tokens[player] = (await session.EnsurePlayerAsync(player, default)).ReconnectToken;
                 var state = (await Load()).AuthoritativeState!;
 
+                // Which seat chooses is drawn at random; either way Alice plays first, as the steps below need.
                 var chooser = session.SnapshotFor("alice").Series!.PlayOrderChooserPlayerId!;
-                await Act(chooser, new ChoosePlayOrderCommand(true));
+                await Act(chooser, new ChoosePlayOrderCommand(chooser == "alice"));
                 await Act("alice", Submit(aliceDeck));
                 await Act("bob", Submit(bobDeck));
                 await Act("alice", new ChooseSeriesBattlefieldCommand(aliceDeck.Battlefields[0]));
