@@ -23,6 +23,8 @@ test("the record names who got the loss, where the server speaks to the winner",
   // A replay's event does not say why, nor does this page know every reason the server may add.
   assert.equal(line({ winnerPlayerId: "乙", loserPlayerId: "甲" }, "对手被判整场负"), "甲 被判整场负");
   assert.equal(line({ winnerPlayerId: "甲", loserPlayerId: "乙", reason: "SOMETHING_NEW" }, "对手被判本局负"), "乙 被判本局负");
+  // A handle may hold any character, those a replacement reads as its own too.
+  assert.equal(line({ winnerPlayerId: "乙", loserPlayerId: "a$&b" }, "对手被判本局负"), "a$&b 被判本局负");
   // The server's words stay where they name the players themselves, or the loser is not known.
   assert.equal(line({ winnerPlayerId: "甲", surrenderedPlayerId: "乙", reason: "SURRENDER" }, "甲 因 乙 投降获胜"), "甲 因 乙 投降获胜");
   assert.equal(line({ winnerPlayerId: "甲", reason: "GAME_LOSS" }, "对手被判本局负"), "对手被判本局负");
