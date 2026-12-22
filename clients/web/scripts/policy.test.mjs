@@ -11,6 +11,48 @@ const seat = (controllerId, ...ids) => ({ objects: Object.fromEntries(ids.map((o
 const snapshot = { players: { 甲: seat("甲", "U1", "U2", "U3", "W1"), 乙: seat("乙", "V", "W2") }, timing: { turnPlayerId: "甲" } };
 const list = (...ids) => ids.map((id) => ({ id, label: id }));
 
+/** How the computer plays a card with this requirement: its targets, then the place chosen. */
+function plays(requirement, level = "normal") {
+  const bindings = [["sourceObjectId", "selectedSource"], ["targetObjectIds", "selectedTargets"], ["destination", "selectedDestination"]].map(([field, source]) => ({ field, source }));
+  const card = { action: "PLAY_CARD", enabled: true, label: "打出", commandTemplate: { cmdType: "PLAY_CARD", bindings }, metadata: { sourceRequirements: [{ sourceObjectId: "SPELL", ...requirement }] } };
+  const options = decide({ promptId: "p", actionable: true, view: { type: "MAIN_ACTION" }, candidates: [card] }, snapshot, "甲", level);
+  return options.map(({ cmd }) => [...cmd.targetObjectIds, ...(cmd.destination ? [cmd.destination] : [])]);
+}
+
+test("targets that belong together are taken together, as the server lists them", () => {
+  // 取放自如: a unit, then a 武装 of that unit's controller.
+  const takeUp = {
+    minTargetCount: 2,
+    maxTargetCount: 2,
+    targetChoicesByIndex: { 0: list("U1", "V"), 1: list("W2", "W1") },
+    legalTargetSelections: [["U1", "W1"], ["V", "W2"]],
+  };
+  assert.deepEqual(plays(takeUp), [["U1", "W1"]]);
+  // The easy level picks at random: over these many plays it takes either pair, and never another.
+  const seen = new Set(Array.from({ length: 60 }, () => plays(takeUp, "easy").join()));
+  assert.deepEqual([...seen].sort(), ["U1,W1", "V,W2"]);
+});
+
+test("an optional target is left out only where the play may stop there", () => {
+  const upToTwo = { minTargetCount: 1, maxTargetCount: 2, targetChoicesByIndex: { 0: list("U1"), 1: list("W1") } };
+  assert.deepEqual(plays({ ...upToTwo, legalTargetSelections: [["U1"], ["U1", "W1"]] }), [["U1"]]);
+  assert.deepEqual(plays({ ...upToTwo, legalTargetSelections: [["U1", "W1"]] }), [["U1", "W1"]]);
+  // No list: the targets constrain nothing between them.
+  assert.deepEqual(plays({ ...upToTwo, legalTargetSelections: [] }), [["U1"]]);
+});
+
+test("the place chosen is one every target can move to", () => {
+  const [base, near, far] = ["BASE:甲", "BATTLEFIELD:F1", "BATTLEFIELD:F2"];
+  const move = {
+    destinationChoices: list(base, near, far),
+    destinationChoicesByTargetObjectId: { U1: list(near, far), U2: list(near), U3: list(base, far) },
+  };
+  assert.deepEqual(plays({ ...move, minTargetCount: 1, maxTargetCount: 1, targetChoicesByIndex: { 0: list("U2") } }), [["U2", near]]);
+  assert.deepEqual(plays({ ...move, minTargetCount: 2, maxTargetCount: 2, targetChoicesByIndex: { 0: list("U1"), 1: list("U3") } }), [["U1", "U3", far]]);
+  // U3 cannot go where U2 goes, so U1 goes with it.
+  assert.deepEqual(plays({ ...move, minTargetCount: 2, maxTargetCount: 2, targetChoicesByIndex: { 0: list("U2"), 1: list("U3", "U1") } }), [["U2", "U1", near]]);
+});
+
 test("a rule choice is answered with one option, and only an ordinary payment recycles a rune for what the pool lacks", () => {
   const answers = (ids, paymentWindow, resources) => {
     const steps = [{ role: "target", choices: list(...ids) }, ...(resources ? [{ role: "resource", choices: list(...resources) }] : [])];
