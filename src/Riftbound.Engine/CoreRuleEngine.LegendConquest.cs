@@ -53,7 +53,8 @@ public sealed partial class CoreRuleEngine
                     new(field, state.CardObjects[field].ObjectGeneration), units.Select(binding => {
                         var unit = state.CardObjects[binding.ObjectId];
                         return new LegendConquestUnitOrigin(binding, unit.CardNo!, unit.CopyFaceTransitions?.Count ?? 0,
-                            unit.TokenFactoryCardNo);
+                            unit.TokenFactoryCardNo,
+                            unit.LegendEquipmentUnit is { } transform ? transform with { EarlierEffects = null } : null);
                     }).ToArray());
             }
             yield return new TriggerQueueItemState($"conquest-ready-{tick}-{field}-{id}", player, id, LegendConquestEffect, "BATTLEFIELD_CONQUERED") {

@@ -55,9 +55,9 @@ public sealed class BattlefieldLocalPermissionTests
         var prompt = Prompt(state, player);
         var abilities = prompt.GetProperty("candidates").EnumerateArray().Where(c => c.GetProperty("action").GetString() == "ACTIVATE_ABILITY")
             .SelectMany(c => c.GetProperty("metadata").GetProperty("sourceRequirements").EnumerateArray());
-        Assert.Equal(allowed, abilities.Any(a => a.GetProperty("sourceObjectId").GetString() == "UNIT" && a.GetProperty("abilityId").GetString() == "BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE"));
+        Assert.Equal(allowed, abilities.Any(a => a.GetProperty("sourceObjectId").GetString() == "UNIT" && a.GetProperty("abilityId").GetString() == "BORROWED:BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE"));
         var result = await new CoreRuleEngine().ResolveAsync(state, new("garden", player, CommandTypes.ActivateAbility),
-            new ActivateAbilityCommand("UNIT", "BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE", []), default);
+            new ActivateAbilityCommand("UNIT", "BORROWED:BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE", []), default);
         Assert.True(allowed == result.Accepted, result.ErrorMessage ?? $"Expected accepted={allowed}");
         if (allowed) Assert.True(result.State.CardObjects["UNIT"].IsExhausted);
         else Assert.Equal(MatchStateHasher.Hash(state), MatchStateHasher.Hash(result.State));

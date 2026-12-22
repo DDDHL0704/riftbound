@@ -15,7 +15,8 @@ public static partial class MatchRecoveryValidator
         long tickOffset,
         MatchState? authoritativeState,
         MatchReplayFrame? spectatorReplayFrame,
-        List<string> errors)
+        List<string> errors,
+        IReadOnlySet<string> departedTokens)
     {
         if (spectatorReplayFrame is null)
         {
@@ -156,7 +157,8 @@ public static partial class MatchRecoveryValidator
                 spectatorReplayFrame.SpectatorSnapshot.Stack,
                 BuildAuthoritativeStateKnownObjectIds(authoritativeState),
                 authoritativeState,
-                errors);
+                errors,
+                departedTokens);
             ValidateSpectatorSnapshotStackAuthoritativeKeySet(
                 spectatorReplayFrame.SpectatorSnapshot.Stack,
                 authoritativeState.StackItems,
@@ -423,7 +425,7 @@ public static partial class MatchRecoveryValidator
         ValidateSpectatorPendingHandChoicePayload(spectatorReplayFrame.SpectatorSnapshot.Timing, authoritativeState, errors);
         ValidateSpectatorPendingCardChoicePayload(spectatorReplayFrame.SpectatorSnapshot.Timing, authoritativeState, errors);
         ValidateSpectatorContinuousEffectPayloads(spectatorReplayFrame.SpectatorSnapshot.Timing, authoritativeState, errors);
-        ValidateSpectatorTriggerQueuePayloads(spectatorReplayFrame.SpectatorSnapshot.Timing, authoritativeState, errors);
+        ValidateSpectatorTriggerQueuePayloads(spectatorReplayFrame.SpectatorSnapshot.Timing, authoritativeState, errors, departedTokens);
         ValidateSpectatorBattlefieldTaskPayloads(spectatorReplayFrame.SpectatorSnapshot.Timing, authoritativeState, errors);
         ValidateSpectatorRuleQueueCoveragePayloads(spectatorReplayFrame.SpectatorSnapshot.Timing, authoritativeState, errors);
 

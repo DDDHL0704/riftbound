@@ -17,7 +17,7 @@ internal static partial class RestrictedManaSqlAcceptance
     private static async Task Create(NpgsqlDataSource source, string folder, string kind)
     {
         Check(!Directory.Exists(folder), "Use a new restricted-mana fixture directory."); Directory.CreateDirectory(folder);
-        var suffix = Guid.NewGuid().ToString("N"); var room = "restricted-mana-" + suffix;
+        var suffix = Guid.NewGuid().ToString("N"); var room = RoomIdentifiers.Canonicalize("restricted-mana-" + suffix);
         var actor = "restricted-a-" + suffix[..12]; var peer = "restricted-b-" + suffix[..12];
         var session = new MatchSession(room, new CoreRuleEngine(), new PostgresMatchJournal(source), new PostgresMatchPlayerStore(source));
         var tokens = new Dictionary<string, string> { [actor] = (await session.EnsurePlayerAsync(actor, default)).ReconnectToken,

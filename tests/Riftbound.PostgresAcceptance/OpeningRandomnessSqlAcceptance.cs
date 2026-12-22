@@ -16,7 +16,7 @@ internal static class OpeningRandomnessSqlAcceptance
     {
         Directory.CreateDirectory(output);
         var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true };
-        var room = "postgres-private-opening-" + Guid.NewGuid().ToString("N");
+        var room = RoomIdentifiers.Canonicalize("postgres-private-opening-" + Guid.NewGuid().ToString("N"));
         var engine = new CoreRuleEngine(); var journal = new PostgresMatchJournal(source);
         var players = new PostgresMatchPlayerStore(source); var store = new PostgresMatchRecoveryStore(source);
         var options = new MatchSessionOptions(false, OfficialDeckFormat.ChinaStandard20260724);

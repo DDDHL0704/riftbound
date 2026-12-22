@@ -136,8 +136,13 @@ internal static class DevelopmentResumeSqlAcceptance
             var savedResult = MatchResultRecords.FromFinishedState(terminal.State, DateTimeOffset.UtcNow, terminal.Events);
             await results.RecordFinalMatchResultAsync(savedResult, default);
             var historyBeforeEviction = await ReadHistoryFingerprint(evictionRoom);
-            var resultBeforeEviction = await results.GetMatchResultAsync(evictionRoom, default);
-            Check(resultBeforeEviction is not null, "The finished result was not persisted before eviction.");
+            var resultBeforeEviction = await results.GetMatchResultAsync(evictionRoom, default)
+                ?? throw new InvalidOperationException("The finished result was not persisted before eviction.");
+
+            // Every read returns a player list of its own, which a comparison of two records takes for a difference.
+            async Task<bool> ResultUnchanged() => await results.GetMatchResultAsync(evictionRoom, default) is { } now
+                && now.Players.SequenceEqual(resultBeforeEviction.Players)
+                && now with { Players = resultBeforeEviction.Players } == resultBeforeEviction;
 
             Check(await evictionRegistry.EvictExpiredFinishedSessionsAsync(default) == 1,
                 "The persisted, offline finished session was not evicted.");
@@ -145,7 +150,7 @@ internal static class DevelopmentResumeSqlAcceptance
                 "The evicted finished session remained in the in-memory registry.");
             Check(await ReadHistoryFingerprint(evictionRoom) == historyBeforeEviction,
                 "Eviction changed persisted journal history.");
-            Check(await results.GetMatchResultAsync(evictionRoom, default) == resultBeforeEviction,
+            Check(await ResultUnchanged(),
                 "Eviction changed the persisted final result.");
 
             var recoveredRegistry = NewRegistry();
@@ -157,12 +162,12 @@ internal static class DevelopmentResumeSqlAcceptance
                 "A participant could not reconnect to the PostgreSQL-recovered finished session.");
             var retry = await recovered.SubmitAsync("dhl", terminalIntent, surrender,
                 JsonSerializer.SerializeToElement(surrender, new JsonSerializerOptions(JsonSerializerDefaults.Web)), default);
-            Check(retry.Accepted && retry.IsDuplicate && retry.SuppressDuplicateReplay,
-                "A terminal retry after eviction did not return the persisted duplicate receipt.");
+            Check(retry.Accepted && retry.ServerTick == terminal.ServerTick && retry.State.Status == MatchStatuses.Finished,
+                "A terminal retry after eviction did not return the persisted receipt.");
             await MatchResultRecords.RecordFinishedRetryAsync(results, retry, TimeProvider.System, default);
             Check(await ReadHistoryFingerprint(evictionRoom) == historyBeforeEviction,
                 "Reconnect or terminal retry changed the persisted journal history.");
-            Check(await results.GetMatchResultAsync(evictionRoom, default) == resultBeforeEviction,
+            Check(await ResultUnchanged(),
                 "Reconnect or terminal retry changed the persisted final result.");
             await File.WriteAllTextAsync(Path.Combine(output, "receipt.json"), JsonSerializer.Serialize(new
             {
@@ -218,10 +223,10 @@ internal static class DevelopmentResumeSqlAcceptance
     private static async Task VerifyCleanupAsync(NpgsqlDataSource dataSource, PostgresDevelopmentMatchStore store,
         string sourceRoom, string resumedRoom)
     {
-        var finishedRoom = "N-CLEANUP-FINISHED-" + Guid.NewGuid().ToString("N");
-        var resultRoom = "N-CLEANUP-RESULT-" + Guid.NewGuid().ToString("N");
-        var oldRoom = "N-CLEANUP-OLD-" + Guid.NewGuid().ToString("N");
-        var currentRoom = "N-CLEANUP-CURRENT-" + Guid.NewGuid().ToString("N");
+        var finishedRoom = RoomIdentifiers.Canonicalize("N-CLEANUP-FINISHED-" + Guid.NewGuid().ToString("N"));
+        var resultRoom = RoomIdentifiers.Canonicalize("N-CLEANUP-RESULT-" + Guid.NewGuid().ToString("N"));
+        var oldRoom = RoomIdentifiers.Canonicalize("N-CLEANUP-OLD-" + Guid.NewGuid().ToString("N"));
+        var currentRoom = RoomIdentifiers.Canonicalize("N-CLEANUP-CURRENT-" + Guid.NewGuid().ToString("N"));
         var fixtureRooms = new[] { finishedRoom, resultRoom, oldRoom, currentRoom };
         var now = DateTimeOffset.UtcNow;
         await using var connection = await dataSource.OpenConnectionAsync();

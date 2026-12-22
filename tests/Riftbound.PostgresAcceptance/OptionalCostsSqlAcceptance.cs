@@ -36,7 +36,7 @@ internal static class OptionalCostsSqlAcceptance
         var results = new List<object>();
         foreach (var shape in new[] { "omitted", "empty" })
         {
-            var room = "postgres-optional-costs-" + shape + "-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("postgres-optional-costs-" + shape + "-" + Guid.NewGuid().ToString("N"));
             var initial = MatchReplayInitialStateBuilder.FromSeats(room,
                 fixture.RootElement.GetProperty("seats").Deserialize<Dictionary<string, string>>()!);
             Check(initial.Seed == 0 && initial.Tick == 0 && initial.CardObjects.Count == 0,

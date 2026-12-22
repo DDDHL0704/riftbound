@@ -200,7 +200,7 @@ public sealed partial class CoreRuleEngine
             ObjectLocations = objectLocations,
             PlayerZones = playerZones, CardObjects = cardObjects, PlayerScores = playerScores,
             RunePools = runePools, RngCursor = rngCursor,
-            UntilEndOfTurnEffects = MarkPlayersWhoGainedExperienceThisTurn(untilEndOfTurnEffects, events),
+            UntilEndOfTurnEffects = untilEndOfTurnEffects,
             PendingPayment = pendingPayment, PendingHandChoice = pendingHandChoice,
             WinnerPlayerId = winnerPlayerId,
             Status = winnerPlayerId is null ? state.Status : MatchStatuses.Finished
@@ -342,7 +342,7 @@ public sealed partial class CoreRuleEngine
         var ownerId = string.Empty;
         var returned = cards.TryGetValue(context.Source.ObjectId, out var current)
             && current.ObjectGeneration == context.Source.Generation && IsObjectOnField(zones, context.Source.ObjectId)
-            && TryReturnTargetToHand(state.ObjectLocations, zones, cards, context.Source.ObjectId, out ownerId, out _);
+            && TryReturnTargetToHand(state, zones, cards, context.Source.ObjectId, out ownerId, out _);
         var events = new List<GameEvent>();
         if (returned)
         {

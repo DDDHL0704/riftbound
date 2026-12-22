@@ -48,7 +48,10 @@ public sealed partial class CoreRuleEngine
                 .Select(c => c with { CeasedSource = null }).ToArray() } });
 
     private static int CurrentHuntAmount(CardObjectState card)
-        => CardResourceKeywordRules.HuntAmountFromTags(card.Tags) + SnapshotKeywordGrantRules.Amount(card, "狩猎");
+        // 823.2 同值的印刷与获得的狩猎在展示标签上会合并，结算按来源分别计数。
+        => CardResourceKeywordRules.HuntAmountFromTags(NonRuleDerivedTags(card))
+            + CardResourceKeywordRules.HuntAmountFromTags(card.RuleDerivedTags ?? [])
+            + SnapshotKeywordGrantRules.Amount(card, CardResourceKeywordNames.Hunt);
 
     private static string[] CurrentSnapshotKeywords(MatchState state, CardObjectState source)
     {

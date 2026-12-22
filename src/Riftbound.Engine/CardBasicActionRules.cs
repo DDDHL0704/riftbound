@@ -52,9 +52,9 @@ public static class CardBasicActionRules
     {
         ArgumentNullException.ThrowIfNull(spec);
 
-        var hasDraw = HasTemplate(spec, BehaviorTemplateIds.Draw)
-            || behavior?.DrawCount > 0
-            || behavior?.LevelDrawOnPlayCount > 0;
+        var hasDrawPrimitive = behavior?.DrawCount > 0 || behavior?.LevelDrawOnPlayCount > 0
+            || behavior?.UnitEventAbility is { Effect: "DISCARD_DRAW", Amount: > 0 };
+        var hasDraw = HasTemplate(spec, BehaviorTemplateIds.Draw) || hasDrawPrimitive;
         var hasDamage = HasTemplate(spec, BehaviorTemplateIds.Damage) || HasDamageBehavior(behavior);
         var hasDestroy = HasTemplate(spec, BehaviorTemplateIds.Destroy) || HasDestroyBehavior(behavior);
         var hasStun = HasTemplate(spec, BehaviorTemplateIds.Stun)
@@ -77,7 +77,6 @@ public static class CardBasicActionRules
             || spec.OfficialText.Contains("经验", StringComparison.Ordinal);
         var hasControl = HasTemplate(spec, BehaviorTemplateIds.Control)
             || HasControlBehavior(behavior);
-        var hasDrawPrimitive = behavior?.DrawCount > 0 || behavior?.LevelDrawOnPlayCount > 0;
         var hasDamagePrimitive = behavior?.DamageAmount > 0;
         var hasDestroyPrimitive = behavior?.DestroysTarget == true;
         var hasStunPrimitive = !string.IsNullOrWhiteSpace(behavior?.StatusEffectId);

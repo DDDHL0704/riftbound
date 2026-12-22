@@ -1766,7 +1766,9 @@ def combat_spell_cost_route(card: dict, clause: dict, sources: Sources) -> dict 
             "FriendlyCombatSpellCostReducers(state, player, behavior).Sum(source => source.FriendlyGenericPowerReduction)",
             "OpponentSpellCostIncreases(state, player, behavior).Power", "ReduceSpellPower(a.GenericPower,"]),
         ("CoreRuleEngine.cs", "TryBuildPlayCardPlan", [
-            "CalculatePlayManaCost(state, intent.PlayerId, behavior, extraManaCost,", "SpellPlayPowerOptions(state, intent.PlayerId, behavior,",
+            "CalculatePlayManaCost(state, intent.PlayerId, behavior, extraManaCost,",
+            "var timingBehavior = AmbushTimingBehavior(state, intent.PlayerId, behavior, destination, destroyedAdditionalCostTargetObjectIds)",
+            "SpellPlayPowerOptions(state, intent.PlayerId, timingBehavior,",
             "CombatSpellCostReductionMana = manaCost.CombatSpellReduction", "CombatSpellCostReductionPower = combatSpellPowerReduction",
             "PaymentCostRules.AuthorizePayment("]),
         ("CoreRuleEngine.cs", "ResolvePlayCard", ["PaymentCostRules.TryCommitPayment(", '["mana"] = plan.TotalManaCost']),
@@ -1847,8 +1849,7 @@ def friendly_token_attack_movement_route(card: dict, clause: dict, sources: Sour
             'hash != CoreRuleEngine.TimingCaptureHash(item.Context, item.Alias)',
             '"TOKEN_CEASED_TO_EXIST"', 'c.Accepted']),
         ('MatchRecovery.BattlefieldTimingAliases.cs', 'HasValidatedCeasedBattlefieldUnitEventSource', [
-            'P6TokenFactoryCatalog.IsTokenFactory(token)', 'CoreRuleEngine.TimingCaptureContext(stack)',
-            'CoreRuleEngine.ValidUnitEventTargets(stack)']),
+            'P6TokenFactoryCatalog.IsTokenFactory(token)', 'CoreRuleEngine.ValidUnitEventTargets(stack)']),
         ('CoreRuleEngine.FieldTriggers.cs', 'ResolveTriggerTargetConfirmation', [
             'item.StandbyObserver?.Unit is not null || item.UnitEvent is not null',
             '["targetGenerations"] = bound.TargetGenerations']),
@@ -2227,7 +2228,8 @@ def confirmed_spell_mana_alternative_route(card: dict, clause: dict, sources: So
             "TrySelectSpellManaAlternativeCost(state, intent.PlayerId, behavior, command.OptionalCosts,",
             "out behavior, out var costsWithoutSpellManaAlternative)", "OptionalCosts = costsWithoutSpellManaAlternative",
             "EffectPlaySources(state, intent.PlayerId).Contains(command.SourceObjectId, StringComparer.Ordinal)",
-            "SpellPlayPowerOptions(state, intent.PlayerId, behavior,", "totalManaCost: totalManaCost",
+            "var timingBehavior = AmbushTimingBehavior(state, intent.PlayerId, behavior, destination, destroyedAdditionalCostTargetObjectIds)",
+            "SpellPlayPowerOptions(state, intent.PlayerId, timingBehavior,", "totalManaCost: totalManaCost",
             "PaymentCostRules.AuthorizePayment("]),
         ("CoreRuleEngine.cs", "ResolvePlayCard", [
             "PaymentCostRules.TryCommitPayment(", "PlayCost = IsSpellPlayBehavior(behavior) ? new(",
@@ -2552,7 +2554,7 @@ def paid_equipment_theft_route(card: dict, clause: dict, sources: Sources) -> di
         ('CoreRuleEngine.EquipmentTargets.cs', 'HasValidFieldObjectIdentity', ['HasValidFieldEquipmentAttachment(state with']),
         ('CoreRuleEngine.cs', 'IsEnemyEquipmentObject', ['EffectiveFieldControllerId(state.PlayerZones, objectId, state.CardObjects[objectId]) != playerId']),
         ('CoreRuleEngine.EquipmentTargets.cs', 'HasValidFieldEquipmentAttachment', ['FieldObjectTypeRules.HasUnitType(gear)',
-            'FindFieldObjectLocation(state.PlayerZones, hostId) != location', 'equipmentAt.BattlefieldObjectId == hostAt.BattlefieldObjectId']),
+            'location.Zone != hostLocation.Zone', 'equipmentAt.BattlefieldObjectId == hostAt.BattlefieldObjectId']),
         ('CoreRuleEngine.cs', 'TryGainControlOfTargetToBase', ['EquipmentControl = null']),
         ('CoreRuleEngine.cs', 'TryGainControlOfTargetToBattlefield', ['EquipmentControl = controlledTargetState.EquipmentControl']),
         ('CoreRuleEngine.EquipmentTheft.cs', 'TryResolveSourceStealEnemyEquipment', ['behavior.StealsTargetEquipmentUntilSourceLeaves',
@@ -3064,7 +3066,6 @@ def friendly_unit_trait_score_route(card: dict, clause: dict, sources: Sources) 
             'c.Accepted && c.CompletedTick == e.Tick']),
         ('MatchRecovery.BattlefieldTimingAliases.cs', 'HasValidatedCeasedBattlefieldUnitEventSource', [
             'state.CardObjects.ContainsKey(source)', 'P6TokenFactoryCatalog.IsTokenFactory(token)',
-            'CoreRuleEngine.TimingCaptureContext(stack) is UnitEventContext',
             'CoreRuleEngine.ValidUnitEvent(state, context, stack.EffectKind, source, stack.CardNo, controller)',
             'CoreRuleEngine.ValidUnitEventTargets(stack)']),
         ('MatchRecovery.cs', 'ValidateSpectatorSnapshotStackObjectReferences', [

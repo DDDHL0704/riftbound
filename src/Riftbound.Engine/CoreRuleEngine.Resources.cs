@@ -56,14 +56,9 @@ public sealed partial class CoreRuleEngine
             return RejectWithCorePrompts(state, "该迅捷资源技能需要开放主阶段或法术对决焦点。", ErrorCodes.PhaseNotAllowed);
         if (command.TargetObjectIds.Count != 1 || (command.OptionalCosts?.Count ?? 0) != 0)
             return RejectWithCorePrompts(state, "请选择一个友方单位或装备作为摧毁费用。", ErrorCodes.InvalidTarget);
-        bool IsControlledPermanent(string id) => state.CardObjects.TryGetValue(id, out var card)
-            && card.ObjectId == id && card.ControllerId == intent.PlayerId && !card.IsFaceDown
-            && (card.Tags.Contains(CardObjectTags.UnitCard) || card.Tags.Contains(CardObjectTags.EquipmentCard))
-            && FindFieldObjectLocation(state.PlayerZones, id) is { } field && field.PlayerId == intent.PlayerId
-            && state.ObjectLocations.TryGetValue(id, out var position)
-            && position.PlayerId == intent.PlayerId && position.Zone == field.Zone;
         var costId = command.TargetObjectIds[0];
-        if (!IsControlledPermanent(command.SourceObjectId) || !IsControlledPermanent(costId)
+        if (!IsPlayerControlledFieldUnitObject(state, intent.PlayerId, command.SourceObjectId)
+            || !IsFriendlyDestructionChoice(state, intent.PlayerId, costId)
             || !state.CardObjects.TryGetValue(command.SourceObjectId, out var source) || source.IsExhausted
             || !source.Tags.Contains(CardObjectTags.UnitCard)
             || !P4ActivatedAbilityCatalog.IsSourceCardNoForAbility(ability, source.CardNo))

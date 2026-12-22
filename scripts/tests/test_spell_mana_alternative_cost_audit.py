@@ -42,6 +42,8 @@ class SpellManaAlternativeCostAuditTests(unittest.TestCase):
 
     def test_actual_consumers_cannot_be_replaced_with_unused_same_text(self):
         consumers = [
+            ('CoreRuleEngine.cs', 'var timingBehavior = AmbushTimingBehavior(state, intent.PlayerId, behavior, destination, destroyedAdditionalCostTargetObjectIds)'),
+            ('CoreRuleEngine.cs', 'SpellPlayPowerOptions(state, intent.PlayerId, timingBehavior,'),
             ('CoreRuleEngine.SpellManaAlternativeCost.cs', 'history.TurnNumber == state.TurnNumber'),
             ('CoreRuleEngine.SpellManaAlternativeCost.cs', 'play.PlayerId == player'),
             ('CoreRuleEngine.SpellManaAlternativeCost.cs', '(play.Types & 4) != 0'),

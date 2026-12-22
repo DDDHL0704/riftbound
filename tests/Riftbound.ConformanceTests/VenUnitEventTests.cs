@@ -433,6 +433,26 @@ public sealed class VenUnitEventTests
         await game.Replay();
     }
 
+    [Theory]
+    [InlineData("P2", 1)] [InlineData("P1", 2)]
+    public async Task PrefectsOwnBanishAndAnyOwnedEquipmentItBanishesAreSeenByTheZedLegend(string gearOwner, int triggers)
+    {
+        var initial = AddHandCard(InBase("VEN·102"), "PLAYGEAR", "UNL-085/219", "P2")
+            with { TurnPlayerId = "P2", ActivePlayerId = "P2" };
+        initial = ZedLegendBanishTests.Legend(initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
+            ["PLAYGEAR"] = initial.CardObjects["PLAYGEAR"] with { OwnerId = gearOwner } } });
+        var game = new Driver(initial); await game.Act("P2", new PlayCardCommand("PLAYGEAR", "UNL-085/219", []));
+        var choice = game.State.PendingCardChoice!;
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["UNIT"]));
+        Assert.Contains("UNIT", game.State.PlayerZones["P1"].Banished);
+        Assert.Single(game.State.StackItems, item => item.EffectKind == "CONTROLLER_OWNED_BANISH_EMPOWER_SOURCE");
+        while (game.State.StackItems.Count > 0) await game.Top();
+        Assert.Contains("PLAYGEAR", game.State.PlayerZones[gearOwner].Banished);
+        Assert.True(game.State.CardObjects["LEGEND"].IsEmpowered);
+        Assert.Equal(triggers, game.Events().Count(entry => entry.Event.Kind == "TRIGGER_QUEUED"
+            && Equals(entry.Event.Payload.GetValueOrDefault("sourceObjectId"), "LEGEND"))); await game.Replay();
+    }
+
     private static MatchState DragonBattle()
     {
         var initial = BattlePosition("VEN·091", true);

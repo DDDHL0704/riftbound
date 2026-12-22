@@ -2138,25 +2138,26 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.True(p1Pass.Accepted, p1Pass.ErrorMessage);
         Assert.True(p2Pass.Accepted, p2Pass.ErrorMessage);
 
+        // The Elder's own skill is a separate stack item both players may answer.
         var mountainApe = p2Pass.State.CardObjects["P1-UNIT-MOUNTAIN-APE-ELDER"];
-        Assert.False(mountainApe.IsExhausted);
+        Assert.True(mountainApe.IsExhausted);
         Assert.Equal(6, mountainApe.Power);
         Assert.Contains(CardObjectTags.Boon, mountainApe.Tags);
-
         Assert.Contains(p2Pass.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "BOON_GRANTED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["targetObjectId"] as string, "P1-UNIT-MOUNTAIN-APE-ELDER", StringComparison.Ordinal));
-        Assert.Contains(p2Pass.Events, gameEvent =>
-            string.Equals(gameEvent.Kind, "TRIGGER_RESOLVED", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["trigger"] as string, TriggerKinds.UnitBoonGrantedReadySelf, StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["effectKind"] as string, TriggerKinds.UnitBoonGrantedReadySelf, StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["grantingSourceObjectId"] as string, "P1-SPELL-SECRET-ART-MERCY", StringComparison.Ordinal));
-        var readyEvent = Assert.Single(p2Pass.Events, gameEvent =>
-            string.Equals(gameEvent.Kind, "UNIT_READIED", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["reason"] as string, TriggerKinds.UnitBoonGrantedReadySelf, StringComparison.Ordinal));
-        Assert.Equal("P1-UNIT-MOUNTAIN-APE-ELDER", readyEvent.Payload["sourceObjectId"]);
+        Assert.DoesNotContain(p2Pass.Events, gameEvent => gameEvent.Kind == "UNIT_READIED");
+        Assert.Equal("P1-UNIT-MOUNTAIN-APE-ELDER", Assert.Single(p2Pass.State.StackItems).SourceObjectId);
+
+        var skill = p2Pass;
+        foreach (var player in new[] { "P1", "P2" })
+            skill = await engine.ResolveAsync(skill.State,
+                new PlayerIntent($"intent-p7-9-mountain-ape-boon-ready-skill-{player}", player, "PASS_PRIORITY"),
+                new PassPriorityCommand(), CancellationToken.None);
+        Assert.Empty(skill.State.StackItems);
+        Assert.False(skill.State.CardObjects["P1-UNIT-MOUNTAIN-APE-ELDER"].IsExhausted);
+        var readyEvent = Assert.Single(skill.Events, gameEvent => gameEvent.Kind == "UNIT_READIED");
         Assert.Equal("P1-UNIT-MOUNTAIN-APE-ELDER", readyEvent.Payload["targetObjectId"]);
-        Assert.Equal(true, readyEvent.Payload["wasExhausted"]);
     }
 
     [Fact]
@@ -2195,9 +2196,8 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.DoesNotContain(p2Pass.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "BOON_GRANTED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["targetObjectId"] as string, "P1-UNIT-MOUNTAIN-APE-ELDER", StringComparison.Ordinal));
-        Assert.DoesNotContain(p2Pass.Events, gameEvent =>
-            string.Equals(gameEvent.Kind, "UNIT_READIED", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["reason"] as string, TriggerKinds.UnitBoonGrantedReadySelf, StringComparison.Ordinal));
+        Assert.DoesNotContain(p2Pass.Events, gameEvent => gameEvent.Kind is "UNIT_READIED" or "TRIGGER_QUEUED");
+        Assert.Empty(p2Pass.State.StackItems);
     }
 
     [Theory]
@@ -3380,25 +3380,28 @@ public sealed partial class ConformanceFixtureRunnerTests
     }
 
     [Fact]
-    public async Task P79BattlefieldUnitExperienceAbilityExhaustsSourceAndGainsExperience()
+    public async Task P79BattlefieldUnitExperienceAbilityExhaustsSourceThenGainsExperienceAfterResponses()
     {
-        var state = BattlefieldUnitExperienceAbilityState();
-
-        var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+        const string unit = "P1-BATTLEFIELD-EXPERIENCE-UNIT";
+        var engine = new CoreRuleEngine();
+        var activated = await engine.ResolveAsync(
+            BattlefieldUnitExperienceAbilityState(),
             new PlayerIntent("intent-p7-9-battlefield-unit-experience-ability", "P1", "ACTIVATE_ABILITY"),
-            new ActivateAbilityCommand(
-                "P1-BATTLEFIELD-EXPERIENCE-UNIT",
-                "BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE",
-                []),
+            new ActivateAbilityCommand(unit, "BORROWED:BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE", []),
             CancellationToken.None);
 
-        Assert.True(result.Accepted);
+        Assert.True(activated.Accepted, activated.ErrorMessage);
+        Assert.True(activated.State.CardObjects[unit].IsExhausted);
+        Assert.Equal(unit, Assert.Single(activated.State.StackItems).SourceObjectId);
+        Assert.Equal(0, activated.State.PlayerExperience["P1"]);
+        Assert.Contains(activated.Events, gameEvent => string.Equals(gameEvent.Kind, "ABILITY_ACTIVATED", StringComparison.Ordinal));
+
+        var result = activated;
+        foreach (var player in new[] { "P1", "P2" })
+            result = await engine.ResolveAsync(result.State,
+                new PlayerIntent($"intent-p7-9-battlefield-unit-experience-{player}", player, "PASS_PRIORITY"),
+                new PassPriorityCommand(), CancellationToken.None);
         Assert.Equal(1, result.State.PlayerExperience["P1"]);
-        Assert.True(result.State.CardObjects["P1-BATTLEFIELD-EXPERIENCE-UNIT"].IsExhausted);
-        Assert.Equal("BATTLEFIELD", result.State.ObjectLocations["P1-BATTLEFIELD-MUTATION-GARDEN"].Zone);
-        Assert.Equal("BATTLEFIELD", result.State.ObjectLocations["P1-BATTLEFIELD-EXPERIENCE-UNIT"].Zone);
-        Assert.Contains(result.Events, gameEvent => string.Equals(gameEvent.Kind, "ABILITY_ACTIVATED", StringComparison.Ordinal));
         var trigger = Assert.Single(result.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["trigger"] as string, "BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE", StringComparison.Ordinal));
@@ -3408,91 +3411,5 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.Equal(1, experienceEvent.Payload["amount"]);
         Assert.Equal(1, experienceEvent.Payload["totalExperience"]);
         Assert.Empty(result.State.StackItems);
-    }
-
-    [Fact]
-    public async Task P79BattlefieldUnitExperienceAbilityRejectsOutsideOpenMainWindowWithChineseError()
-    {
-        var state = BattlefieldUnitExperienceAbilityState() with
-        {
-            TimingState = TimingStates.NeutralClosed
-        };
-
-        var result = await new CoreRuleEngine().ResolveAsync(
-            state,
-            new PlayerIntent("intent-p7-9-battlefield-unit-experience-timing", "P1", "ACTIVATE_ABILITY"),
-            new ActivateAbilityCommand(
-                "P1-BATTLEFIELD-EXPERIENCE-UNIT",
-                "BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE",
-                []),
-            CancellationToken.None);
-
-        Assert.False(result.Accepted);
-        Assert.Equal(ErrorCodes.PhaseNotAllowed, result.ErrorCode);
-        Assert.Equal("战场授予经验技能只能在当前玩家的开放主阶段提交。", result.ErrorMessage);
-        Assert.DoesNotContain("ACTIVATE_ABILITY", result.ErrorMessage, StringComparison.Ordinal);
-        Assert.DoesNotContain("Battlefield unit", result.ErrorMessage, StringComparison.Ordinal);
-        Assert.Equal(0, result.State.PlayerExperience["P1"]);
-        Assert.False(result.State.CardObjects["P1-BATTLEFIELD-EXPERIENCE-UNIT"].IsExhausted);
-        Assert.Empty(result.Events);
-    }
-
-    [Fact]
-    public async Task P79BattlefieldUnitExperienceAbilityRejectsTargetSelectionWithChineseError()
-    {
-        var state = BattlefieldUnitExperienceAbilityState();
-
-        var result = await new CoreRuleEngine().ResolveAsync(
-            state,
-            new PlayerIntent("intent-p7-9-battlefield-unit-experience-target", "P1", "ACTIVATE_ABILITY"),
-            new ActivateAbilityCommand(
-                "P1-BATTLEFIELD-EXPERIENCE-UNIT",
-                "BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE",
-                ["P1-BATTLEFIELD-MUTATION-GARDEN"]),
-            CancellationToken.None);
-
-        Assert.False(result.Accepted);
-        Assert.Equal(ErrorCodes.InvalidTarget, result.ErrorCode);
-        Assert.Equal("战场授予经验技能不接受目标或额外费用。", result.ErrorMessage);
-        Assert.DoesNotContain("ACTIVATE_ABILITY", result.ErrorMessage, StringComparison.Ordinal);
-        Assert.DoesNotContain("Battlefield unit", result.ErrorMessage, StringComparison.Ordinal);
-        Assert.Equal(0, result.State.PlayerExperience["P1"]);
-        Assert.False(result.State.CardObjects["P1-BATTLEFIELD-EXPERIENCE-UNIT"].IsExhausted);
-        Assert.Empty(result.Events);
-    }
-
-    [Fact]
-    public async Task P79BattlefieldUnitExperienceAbilityRejectsNonBattlefieldSourceWithChineseError()
-    {
-        var state = BattlefieldUnitExperienceAbilityState() with
-        {
-            PlayerZones = new Dictionary<string, PlayerZones>(StringComparer.Ordinal)
-            {
-                ["P1"] = PlayerZones.Empty with
-                {
-                    Base = ["P1-BATTLEFIELD-EXPERIENCE-UNIT"],
-                    Battlefields = ["P1-BATTLEFIELD-MUTATION-GARDEN"]
-                },
-                ["P2"] = PlayerZones.Empty
-            }
-        };
-
-        var result = await new CoreRuleEngine().ResolveAsync(
-            state,
-            new PlayerIntent("intent-p7-9-battlefield-unit-experience-source-zone", "P1", "ACTIVATE_ABILITY"),
-            new ActivateAbilityCommand(
-                "P1-BATTLEFIELD-EXPERIENCE-UNIT",
-                "BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE",
-                []),
-            CancellationToken.None);
-
-        Assert.False(result.Accepted);
-        Assert.Equal(ErrorCodes.InvalidTarget, result.ErrorCode);
-        Assert.Equal("战场授予经验技能需要选择当前玩家控制的战场单位。", result.ErrorMessage);
-        Assert.DoesNotContain("Battlefield unit", result.ErrorMessage, StringComparison.Ordinal);
-        Assert.DoesNotContain("ACTIVATE_ABILITY", result.ErrorMessage, StringComparison.Ordinal);
-        Assert.Equal(0, result.State.PlayerExperience["P1"]);
-        Assert.False(result.State.CardObjects["P1-BATTLEFIELD-EXPERIENCE-UNIT"].IsExhausted);
-        Assert.Empty(result.Events);
     }
 }

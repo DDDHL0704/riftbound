@@ -15,7 +15,7 @@ internal static class AttachedRecycleLifecycleSqlAcceptance
     private static async Task RunBranch(NpgsqlDataSource source, string output, string card, bool reverse)
     {
         Directory.CreateDirectory(output);
-        var room = "postgres-attached-recycle-lifecycle-" + Guid.NewGuid().ToString("N");
+        var room = RoomIdentifiers.Canonicalize("postgres-attached-recycle-lifecycle-" + Guid.NewGuid().ToString("N"));
         var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true };
         var zones = new Dictionary<string, PlayerZones> {
             ["P1"] = PlayerZones.Empty with { Base = ["ALLY", "SONG"], Hand = ["C", "LOOK", "LEAVE"], MainDeck = ["D1", "D2"] },
