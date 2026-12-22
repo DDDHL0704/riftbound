@@ -1,4 +1,4 @@
-import { anyPowerFrom, choiceObjectIds, detailAt, initialSelection, isRecycle, isTap, legendRunes, powerFrom, powerTraitLabel, printedTraits, recyclesByLoss, traitColor, withLegend, type ActionStep, type ObjectAction, type Selection } from "../../game/actions";
+import { abilityPayment, abilityPower, anyPowerFrom, choiceObjectIds, detailAt, initialSelection, isAbility, isRecycle, isTap, legendRunes, powerFrom, powerTraitLabel, printedTraits, recyclesByLoss, saysCost, traitColor, withLegend, type ActionStep, type ObjectAction, type PowerByChoice, type Selection } from "../../game/actions";
 import type { Choice, PlayCostQuote } from "../../game/types";
 
 /** `group` holds extra units moving together with the source (one destination, CN 144.3). */
@@ -12,7 +12,11 @@ export type Pick = {
   /** The payments that quote was for (see `payments`); once the player changes them, it is asked for again. */
   quotedCosts?: string[];
   /** The last payment changed was a rune, picked or put back by the player: what is recycled now is what they want. */
-  ownRunes?: boolean;
+  handPicked?: boolean;
+  /** Runes the player picked with nothing missing: a wish of their own, so they stay whatever else of the payment changes. */
+  ownRunes?: string[];
+  /** Runes the quote leaves unclear the use of: the server is asked what the play costs without the first. */
+  doubtful?: string[];
   /** The colors that power may have, by the quote; empty when any will do. */
   powerTraits?: string[];
   /** What the quote says is missing that recycled runes cannot give ("2 点法力"). */
@@ -37,11 +41,13 @@ type Chosen = { action: ObjectAction; sel: Selection };
 export const GROUP = "__unit:";
 /** The player names the color that pays the printed cost of a two-color card. */
 const PRINTED_POWER = "PRINTED_POWER:";
+/** Which power a reduction takes off; left to the server, it goes by what can be paid. */
+const SPELL_POWER_REDUCTION = "SPELL_POWER_REDUCTION:";
 /**
  * Optional costs of which a play takes at most one: the reduction names the whole power it takes off, and 急速 granted to
  * a card of two colors is paid in either.
  */
-const EXCLUSIVE_COST_PREFIXES = ["SHOWCASE:", PRINTED_POWER, "SPELL_POWER_REDUCTION:", "HASTE_READY:"];
+const EXCLUSIVE_COST_PREFIXES = ["SHOWCASE:", PRINTED_POWER, SPELL_POWER_REDUCTION, "HASTE_READY:"];
 export const TARGETED_SPELL_REDUCTION = "TARGETED_SPELL_REDUCTION:";
 export const BOON_PLAY_COST = "BOON_PLAY_COST:";
 
@@ -109,7 +115,7 @@ function hastePower(pick: Pick) {
   return Math.max(0, Number(req.hasteReadyPowerCost ?? 0) - cut - spare);
 }
 
-/** Recycles enough runes of the cost's color for `need` power, and drops ones no longer needed, newest first. */
+/** Recycles enough runes of the cost's color for `need` power, and drops ones no longer needed, newest first. The player's own stay. */
 function fitRecycles(pick: Pick, chosen: string[], need: number): string[] {
   const p: Pick = { ...pick, sel: { ...pick.sel, optionalCosts: chosen } };
   let out = chosen;
@@ -117,8 +123,11 @@ function fitRecycles(pick: Pick, chosen: string[], need: number): string[] {
     if (providedPower(p, out) >= need) break;
     if (!out.includes(id)) out = [...out, id];
   }
-  for (let last = out.filter(isRecycle).pop(); last && providedPower(p, out.filter((c) => c !== last)) >= need; last = out.filter(isRecycle).pop())
-    out = out.filter((c) => c !== last);
+  const others = (costs: string[]) => costs.filter((c) => !pick.ownRunes?.includes(c));
+  for (const id of others(out).filter(isRecycle).reverse()) {
+    const without = out.filter((c) => c !== id);
+    if (providedPower(p, others(without)) >= need) out = without;
+  }
   return out;
 }
 
@@ -135,11 +144,30 @@ export function exclusiveKey(action: ObjectAction, id: string): string | null {
   return null;
 }
 
-/** The pick paid in another way; `ownRunes` when the change was a rune of the player's own choice. */
-export const withCosts = (pick: Pick, optionalCosts: string[], ownRunes = false): Pick => ({ ...pick, ownRunes, sel: { ...pick.sel, optionalCosts } });
+/** The pick paid in another way. */
+export const withCosts = (pick: Pick, optionalCosts: string[]): Pick => ({ ...pick, handPicked: false, sel: { ...pick.sel, optionalCosts } });
 
 /** Toggles one optional cost, dropping any it excludes. */
-export const toggleCost = (pick: Pick, id: string) => withCosts(pick, toggledCosts(pick, id), isRune(id));
+export function toggleCost(pick: Pick, id: string): Pick {
+  const next = withCosts(pick, toggledCosts(pick, id));
+  if (!isRune(id)) return priced(next);
+  // What is recycled beyond the need now is what the player wants on top; a rune that fills a need goes with it. That
+  // goes by number until the new price tells which ones (see `withQuote`).
+  const costs = next.sel.optionalCosts;
+  const spare = providedPower(next, costs) - neededPower(next);
+  const own = [...(pick.ownRunes ?? []).filter((c) => c !== id), id].filter((c) => costs.includes(c));
+  return priced({ ...next, handPicked: true, ownRunes: spare > 0 ? own.slice(-spare) : [] });
+}
+
+/** Mana a payment brings by itself: 拉克丝's 2 for a spell. */
+const manaOf = (action: ObjectAction, id: string) => (action.requirement?.paymentResourcePowerByChoice as PowerByChoice | undefined)?.[id]?.mana ?? 0;
+
+/** The chosen costs with the automatic taps less the mana the others bring; the quote taps again for what is then missing. */
+function withFewerTaps(action: ObjectAction, chosen: string[]) {
+  const others = chosen.filter((c) => !isTap(c));
+  const taps = action.presetCosts.filter(isTap);
+  return [...others, ...taps.slice(0, Math.max(0, taps.length - sum(others.map((c) => manaOf(action, c)))))];
+}
 
 function toggledCosts(pick: Pick, id: string): string[] {
   const chosen = pick.sel.optionalCosts;
@@ -150,12 +178,12 @@ function toggledCosts(pick: Pick, id: string): string[] {
   const next = chosen.includes(id)
     ? chosen.filter((c) => c !== id)
     : [...chosen.filter((c) => !(group ? group.choiceIds.includes(c) : key && c.startsWith(key))), id];
-  const paid = withReductions(pick.action, next);
+  const paid = withReductions(pick.action, manaOf(pick.action, id) && !isTap(id) ? withFewerTaps(pick.action, next) : next);
   // 急速, what takes off its cost and a targeted reduction change the power to recycle by an amount the page knows.
   if (id !== HASTE_READY && !group && !id.startsWith(TARGETED_SPELL_REDUCTION)) return paid;
   const printed = (costs: string[]) => neededPower({ ...withCosts(pick, costs), powerNeed: undefined });
   if (pick.powerNeed == null) return fitRecycles(pick, paid, printed(paid));
-  const need = quoteStale(pick) ? providedPower(pick, chosen) : neededPower(pick);
+  const need = quoteStale(pick) ? providedPower(pick, chosen.filter((c) => !pick.ownRunes?.includes(c))) : neededPower(pick);
   return fitRecycles(pick, paid, need + printed(paid) - printed(chosen));
 }
 
@@ -412,11 +440,23 @@ export function plainPlay({ action, sel }: Pick) {
 }
 
 type QuotedCost = NonNullable<PlayCostQuote["cost"]>;
+const FREE = "免费";
 const sum = (ns: number[]) => ns.reduce((a, n) => a + n, 0);
 
-/** Power of the card's own colors in a quoted cost, and how much of it the player named the color of. */
+/** The colors a card may be paid in where it has more than one. Those of an ability are each a part of their own. */
+const eitherColor = (action: ObjectAction): string[] => action.requirement?.printedPowerTraits ?? [];
+/** Power of the card's own colors in a quoted cost. */
 const ownPower = (cost: QuotedCost, printed: string[]) => sum(printed.map((t) => cost.powerByTrait?.[t] ?? 0));
-const namedPower = (sel: Selection) => sum(sel.optionalCosts.filter((c) => c.startsWith(PRINTED_POWER)).flatMap((c) => c.match(/\d+/g) ?? []).map(Number));
+/** The amounts a choice names per color: "PRINTED_POWER:blue:1,red:1". */
+const amountsOf = (id = "") => Object.fromEntries([...id.matchAll(/(\w+):(\d+)/g)].map(([, trait, n]) => [trait, Number(n)]));
+
+/** How much of it is sure to have the color the player named: a reduction may take off just that part (实干研究员). */
+function namedPower({ optionalCosts }: Selection, cost: QuotedCost) {
+  const named = amountsOf(optionalCosts.find((c) => c.startsWith(PRINTED_POWER)));
+  const chosen = optionalCosts.filter((c) => c.startsWith(SPELL_POWER_REDUCTION));
+  const cuts = chosen.length ? chosen : (cost.spellPowerReductionChoices ?? []).map((c) => c.id);
+  return sum(Object.values(named)) - Math.max(0, ...cuts.map((id) => sum(Object.entries(amountsOf(id)).map(([t, n]) => Math.min(n, named[t] ?? 0)))));
+}
 
 /**
  * The colored power in a quoted cost, each amount with the colors that pay it. A quote settles on one color for every
@@ -441,14 +481,16 @@ function powerLack(cost: QuotedCost, either: string[], pool = cost.availablePowe
   return { colors: short.flatMap((n) => n.colors), colored, all: Math.max(colored, rest) };
 }
 
+/** The colors of a card of two that do for one another: beyond what the player named the color of, an echo on top may take either again. */
+const openColors = ({ action, sel }: Pick, cost: QuotedCost) => (ownPower(cost, eitherColor(action)) > namedPower(sel, cost) ? eitherColor(action) : []);
+
 /**
  * The colors a rune may have to help with the quoted power; none when any will do. Next to a tax of any color every
  * rune helps, until only the play's own color is missing.
  */
-function quotedTraits({ action, sel }: Pick, cost: QuotedCost, missing: number) {
-  const printed = printedTraits(action.requirement);
-  // Beyond what the player named the color of, an echo on top may take either again.
-  const either = ownPower(cost, printed) > namedPower(sel) ? printed : [];
+function quotedTraits(pick: Pick, cost: QuotedCost, missing: number) {
+  const printed = eitherColor(pick.action);
+  const either = openColors(pick, cost);
   const { colors, colored } = powerLack(cost, either);
   if (missing > 0 && colored >= missing) return colors;
   if (cost.genericPower) return [];
@@ -458,20 +500,38 @@ function quotedTraits({ action, sel }: Pick, cost: QuotedCost, missing: number) 
   return needed.length ? needed : printed;
 }
 
-/** The chosen costs without the recycles that bring the quoted cost no closer to being paid, newest first. */
-function withoutSpareRunes(pick: Pick, cost: QuotedCost) {
-  const byChoice: Record<string, { power?: number; trait?: string }> = pick.action.requirement?.paymentResourcePowerByChoice ?? {};
-  // Only the printed cost alone is sure to take either color; with anything on top it is left as the quote splits it.
-  const either = pick.sel.optionalCosts.every(isRune) ? printedTraits(pick.action.requirement) : [];
+/**
+ * The chosen costs without the recycles that bring the quoted cost no closer to being paid: the player's own first, then
+ * the newest. `either` are the colors that do for one another.
+ */
+function withoutSpareRunes(pick: Pick, cost: QuotedCost, either: string[]) {
+  const byChoice: PowerByChoice = pick.action.requirement?.paymentResourcePowerByChoice ?? {};
   const lack = (pool: Record<string, number>) => Math.max(0, powerLack(cost, either, pool).all);
   let [pool, costs] = [cost.availablePowerByTrait ?? {}, pick.sel.optionalCosts];
-  for (const id of costs.filter(isRecycle).reverse()) {
+  const own = pick.ownRunes ?? [];
+  const runes = costs.filter(isRecycle).reverse();
+  for (const id of [...runes.filter((c) => own.includes(c)), ...runes.filter((c) => !own.includes(c))]) {
     const { power = 0, trait = "" } = byChoice[id] ?? {};
     const without = { ...pool, [trait]: (pool[trait] ?? 0) - power };
     if (power > 0 && lack(without) <= lack(pool)) [pool, costs] = [without, costs.filter((c) => c !== id)];
   }
   return costs;
 }
+
+/**
+ * The recycles that may be spare though the quoted split of the cost uses them, newest first: a card of two colors with
+ * something on top does not say which parts take either color, and there is power left over once all is paid.
+ */
+function unclearRunes({ action, sel, ownRunes = [] }: Pick, cost: QuotedCost) {
+  if (eitherColor(action).length < 2 || sel.optionalCosts.every(isRune)) return [];
+  const pool = (cost.availableRainbowPower ?? 0) + sum(Object.values(cost.availablePowerByTrait ?? {}));
+  const left = pool - (cost.genericPower ?? 0) - sum(Object.values(cost.powerByTrait ?? {})) - anyPowerFrom(action.requirement, ownRunes);
+  return left > 0 ? sel.optionalCosts.filter((c) => isRecycle(c) && !ownRunes.includes(c)).reverse() : [];
+}
+
+/** The pick without the first rune in doubt, to ask the price of; null when there is none. */
+export const withoutDoubtful = (pick: Pick): Pick | null =>
+  pick.doubtful?.length ? withCosts(pick, pick.sel.optionalCosts.filter((c) => c !== pick.doubtful![0])) : null;
 
 /** A quoted cost in words, as the title gives it. */
 function costInWords(cost: QuotedCost) {
@@ -481,7 +541,7 @@ function costInWords(cost: QuotedCost) {
     [cost.genericPower, "符能"],
     [cost.experience, "经验"],
   ];
-  return parts.flatMap(([n, unit]) => (n ? [`${n} ${unit}`] : [])).join(" + ") || "免费";
+  return parts.flatMap(([n, unit]) => (n ? [`${n} ${unit}`] : [])).join(" + ") || FREE;
 }
 
 /**
@@ -497,9 +557,13 @@ export function withQuote(pick: Pick, quote: PlayCostQuote | null, reason?: stri
   if (!cost) return { ...pick, powerNeed: anyPowerFrom(requirement, costs), quotedCosts, powerTraits: [], lacks: [], refused: reason, costText: undefined };
   const missingPower = quote!.canPay ? 0 : cost.missingPower;
   // After an extra cost or a reduction changed (回响 left out again), runes that no longer help stay on the table. One too
-  // many that the player picked is theirs to put back, and does not make the need any bigger.
-  const needed = withoutSpareRunes(pick, cost);
-  const kept = pick.ownRunes ? costs : needed;
+  // many that the player picked is theirs to put back, and does not make the need any bigger. Only the printed cost alone
+  // is sure to take either color; with anything on top it is left as the quote splits it.
+  const needed = withoutSpareRunes(pick, cost, costs.every(isRune) ? eitherColor(pick.action) : []);
+  const own = pick.ownRunes ?? [];
+  const paying = pick.handPicked ? withoutSpareRunes(pick, cost, openColors(pick, cost)) : [];
+  const wanted = costs.filter((c) => needed.includes(c) || own.includes(c));
+  const kept = pick.handPicked || wanted.length === costs.length ? costs : wanted;
   // The mana is quoted without the runes left to tap when they do not cover it.
   const missingMana = cost.missingMana - taps.filter((t) => !costs.includes(t)).length;
   const lacks = quote!.canPay ? [] : [missingMana > 0 ? `${missingMana} 点法力` : "", cost.missingExperience > 0 ? `${cost.missingExperience} 点经验` : ""].filter(Boolean);
@@ -508,12 +572,43 @@ export function withQuote(pick: Pick, quote: PlayCostQuote | null, reason?: stri
     sel: kept === costs ? pick.sel : { ...pick.sel, optionalCosts: kept },
     powerNeed: anyPowerFrom(requirement, missingPower ? kept : needed) + missingPower,
     quotedCosts,
+    // Of runes picked by hand, those beyond the need are the player's own, as is one of a color the cost does not take.
+    ownRunes: pick.handPicked ? costs.filter((c) => isRecycle(c) && !paying.includes(c)) : own,
+    doubtful: quote!.canPay && !pick.handPicked ? unclearRunes(pick, cost) : [],
     powerTraits: quotedTraits(pick, cost, missingPower),
     lacks,
     refused: missingPower || lacks.length ? undefined : reason,
     costText: costInWords(cost),
   };
 }
+
+/**
+ * An ability with its price for the targets and payment chosen, its missing power recycled from runes unless the player
+ * is picking those. Anything else is left as it is: the price of a play is the server's to say.
+ */
+export function priced(pick: Pick): Pick {
+  const { action } = pick;
+  if (!isAbility(action) || pick.step < action.steps.length) return pick;
+  const sel = pick.handPicked ? pick.sel : abilityPayment(action, pick.sel);
+  const { cost: power, pool } = abilityPower(action, sel);
+  const cost: QuotedCost = {
+    mana: action.requirement?.manaCost,
+    experience: action.requirement?.experienceCost,
+    powerByTrait: power.byTrait,
+    genericPower: power.generic,
+    availablePowerByTrait: pool.byTrait,
+    availableRainbowPower: pool.rainbow,
+    // An ability is only offered while its mana and experience can be paid.
+    missingMana: 0,
+    missingExperience: 0,
+    missingPower: 0,
+  };
+  cost.missingPower = Math.max(0, powerLack(cost, []).all);
+  return withQuote({ ...pick, sel }, { isValid: true, canPay: !cost.missingPower, message: "", cost });
+}
+
+/** The power is not all there: the pool and the runes chosen do not cover it, as far as known. */
+export const lacksPower = (pick: Pick) => providedPower(pick, pick.sel.optionalCosts) < neededPower(pick);
 
 /**
  * What the bar says about paying: what is still missing and whether runes can cover it, or which of them pay.
@@ -545,9 +640,13 @@ export function pickDetail(pick: Pick) {
     const taps = pick.sel.optionalCosts.filter(isTap).length;
     detail = [...detail.split(" · ").filter((p) => !p.startsWith("自动横置")), ...(taps ? [`自动横置 ${taps} 枚符文`] : [])].join(" · ");
   }
-  if (!pick.costText || !detail) return detail;
-  // The printed figure and its automatic taps give way to what the server counted.
-  return [pick.costText, ...detail.split(" · ").slice(1).filter((p) => !p.startsWith("自动横置"))].join(" · ");
+  if (!pick.costText) return detail;
+  // The printed figure and its automatic taps give way to what was counted; a card or unit taken by itself stays named.
+  const taken = (detail ?? "").split(" · ").filter((p) => !p.startsWith("自动横置"));
+  if (!taken[0]?.startsWith("需")) taken.shift();
+  // An ability's text names its cost: only what a target adds to it is news (法盾).
+  const said = isAbility(pick.action) && (pick.costText === FREE || saysCost(pick.action.label, pick.costText));
+  return [...(said ? [] : [pick.costText]), ...taken].join(" · ") || undefined;
 }
 
 /**
@@ -589,8 +688,15 @@ export function chosenLegend(pick: Pick) {
 
 /** Chooses a legend payment, or none for the ordinary taps. */
 export function chooseLegend(pick: Pick, id: string | null): Pick {
-  const pay = pick.action.legends.find((l) => l.id === id);
-  return { ...pick, ownRunes: false, sel: withLegend(pick.action, pick.sel, pay && legendRunes(pick.action, pick.sel, pay)) };
+  const { action } = pick;
+  const pay = action.legends.find((l) => l.id === id);
+  // The legend may need the very rune recycled for an ability by itself, so that one is chosen after the legend's.
+  const spare = (c: string) => isAbility(action) && isRecycle(c) && !pick.ownRunes?.includes(c);
+  const sel = { ...pick.sel, optionalCosts: pick.sel.optionalCosts.filter((c) => !spare(c)) };
+  const legend = pay && legendRunes(action, sel, pay, pick.ownRunes);
+  const next = { ...pick, handPicked: false, ownRunes: pick.ownRunes?.filter((c) => !legend?.includes(c)), sel: withLegend(action, sel, legend) };
+  // A play makes up for a rune he took from it with another, and takes one again when he is left out.
+  return isAbility(action) ? priced(next) : withCosts(next, fitRecycles(next, next.sel.optionalCosts, neededPower(pick)));
 }
 
 /** The runes the player may pick for a legend payment that takes any runes; none for one that names its colors. */
@@ -604,12 +710,12 @@ export function toggleLegendRune(pick: Pick, id: string): Pick {
   if (!pay?.runeCount) return pick;
   const runes = (pick.sel.legend ?? []).filter((c) => c !== pay.id);
   const next = runes.includes(id) ? runes.filter((c) => c !== id) : [...runes, id].slice(-pay.runeCount);
-  return { ...pick, ownRunes: false, sel: withLegend(pick.action, pick.sel, [...next, pay.id]) };
+  return priced({ ...pick, handPicked: false, sel: withLegend(pick.action, pick.sel, [...next, pay.id]) });
 }
 
 /** The legend side of the payment is settled: none needed and none chosen, or one chosen with all its runes. */
 export function legendReady(pick: Pick) {
   const pay = chosenLegend(pick);
   if (!pay) return !pick.action.legendNeeded;
-  return (pick.sel.legend?.length ?? 1) - 1 >= pay.runeCount;
+  return (pick.sel.legend?.length ?? 1) - 1 >= pay.runeCount + sum(Object.values(pay.runesByTrait));
 }
