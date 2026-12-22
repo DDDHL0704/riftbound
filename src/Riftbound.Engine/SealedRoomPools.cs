@@ -19,11 +19,11 @@ public static class SealedRoomPools
 {
     private const string MixedGeneratorVersion = SealedPackGenerator.Version + "+mixed-v1";
 
-    public static string? OptionError(MatchSessionOptions options) => options.TwoPlayerDraftVersion is null
-        ? OptionError(options, 6, 12) : TwoPlayerDraft.OptionError(options);
-
-    internal static string? OptionError(MatchSessionOptions options, int minPacks, int maxPacks)
+    public static string? OptionError(MatchSessionOptions options)
     {
+        if (options.TwoPlayerDraftVersion is not null) return DraftRoom.OptionError(options);
+        if (options.DraftSets is not null) return "仅轮抽支持按顺序指定四包。";
+        const int minPacks = 6, maxPacks = 12;
         if (options.DeckFormat != OfficialDeckFormat.Sealed)
             return options.SealedSetCode is not null || options.SealedPacks is not null
                 || options.SealedPoolOverridesByPlayer is not null || options.SealedBestOf != 0
@@ -34,7 +34,7 @@ public static class SealedRoomPools
         if (options.SealedPoolOverridesByPlayer is { } overrides
             && overrides.Any(entry => string.IsNullOrWhiteSpace(entry.Key) || entry.Value is null))
             return "复用的现开卡池不完整。";
-        if (options.SealedPoolOverridesByPlayer?.Values.Any(pool => pool.GeneratorVersion == TwoPlayerDraft.Version) == true)
+        if (options.SealedPoolOverridesByPlayer?.Values.Any(pool => pool.GeneratorVersion is PassDraft.Version or "two-player-draft-v1") == true)
             return "两人轮抽的选牌结果不能复用为普通现开卡池。";
         if (options.SealedPacks is { } choices)
         {
@@ -127,6 +127,15 @@ public static class SealedRoomPools
             counts.ToImmutableSortedDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal));
     }
 
+    private static PassDeckSize? DraftSize(MatchSessionOptions options, SealedPoolGeneration pool) =>
+        options.TwoPlayerDraftVersion == PassDraft.Version
+            ? PassDeck.Current.Count(pool.Pool.SelectMany(p => Enumerable.Repeat(p.Key, p.Value)), final: true)
+            : null;
+
+    // Use the same private allocation for the UI, every submission, readiness and recovery.
+    internal static SealedDeckValidationContext DeckContext(MatchSessionOptions options, SealedPoolGeneration pool) =>
+        new(pool.Pool, options.SealedBestOf) { TraitLimit = DraftSize(options, pool)?.TraitLimit ?? 3 };
+
     public static SealedPoolDto? ViewFor(MatchState state, string viewerPlayerId)
     {
         if (state.SessionOptions?.DeckFormat != OfficialDeckFormat.Sealed
@@ -136,11 +145,12 @@ public static class SealedRoomPools
             || pool is null || pool.Packs is null || pool.Pool is null
             || pool.Packs.Any(pack => pack?.Cards is null || pack.Cards.Any(card => card is null)))
             return null;
+        var size = DraftSize(state.SessionOptions, pool);
         return new(pool.SetCode,
             pool.Packs.Select(pack => new SealedPackDto(pack.SetCode, pack.Cards.Select(card =>
                 new SealedPackCardDto(card.CardNo, card.Slot, card.Foil)).ToArray())).ToArray(),
             pool.Pool.OrderBy(entry => entry.Key, StringComparer.Ordinal)
-                .Select(entry => new SealedPoolCardDto(entry.Key, entry.Value)).ToArray());
+                .Select(entry => new SealedPoolCardDto(entry.Key, entry.Value)).ToArray(), size?.TraitLimit, size?.MaxMainDeckCount);
     }
 
     internal static OpeningSetupDto? OpeningView(MatchState state, string? viewer)
@@ -196,7 +206,8 @@ public static class SealedRoomPools
                 CityOpeningRules.View(state, viewerPlayerId)))
             return "snapshot opening rule or private setup disagrees with its viewer";
         var sealedRoom = state.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed;
-        if (snapshot.TwoPlayerDraft != (state.SessionOptions?.TwoPlayerDraftVersion is not null)
+        if (!(snapshot.DraftSets ?? []).SequenceEqual(state.SessionOptions?.DraftSets ?? [])
+            || snapshot.TwoPlayerDraft != (state.SessionOptions?.TwoPlayerDraftVersion is not null)
             || (snapshot.Draft is not null || state.Draft is not null)
                 && MatchStateHasher.HashValue(snapshot.Draft) != MatchStateHasher.HashValue(DraftRoom.ViewFor(state, viewerPlayerId)))
             return "snapshot draft disagrees with its viewer";

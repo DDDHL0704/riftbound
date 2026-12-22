@@ -89,6 +89,17 @@ public sealed class PassDraftTests(ITestOutputHelper output)
         Assert.Equal(3, preview.TraitLimit);
         Assert.Equal(traits == 3, preview.MaxMainDeckCount == 25);
         Assert.Equal(new PassDeckSize(traits, 25), stats.Count(selected, true));
+
+        var counts = selected.CountBy(no => no).ToDictionary();
+        var pool = new SealedPoolGeneration("OGN", "", SealedSetCatalog.Version, SealedSetCatalog.Sha256,
+            PassDraft.Version, [], counts);
+        var context = SealedRoomPools.DeckContext(MatchSessionOptions.ForSealed("OGN", null, 3, true), pool);
+        var first = DraftMainDeck.ColorMask(catalog.Cards.First(c => c.CardNo == colors[0]));
+        var rune = catalog.Cards.First(c => SealedDeckRules.IsBasicRune(c) && DraftMainDeck.ColorMask(c) == first);
+        var deck = new OfficialDecklist("", "", selected, Enumerable.Repeat(rune.CardNo, 12).ToArray(),
+            [SealedDeckRules.BlankBattlefieldCardNo]);
+        Assert.True(OfficialDeckValidator.Validate(deck, catalog, OfficialDeckFormat.Sealed, context).IsValid);
+        Assert.Equal(traits == 3, OfficialDeckValidator.Validate(deck, catalog, OfficialDeckFormat.Sealed, new(counts, 3)).IsValid);
     }
 
     [Fact]

@@ -271,7 +271,36 @@ public sealed partial class SealedSubmittedOpeningTests
 
     // Build solely from the actual six server packs; never install a replacement pool.
     internal static Task<OfficialDecklist> Deck(SealedPoolGeneration pool, bool withLegend, bool withChampion, int battlefieldCount = 3) =>
-        Deck(pool.Pool, withLegend, withChampion, battlefieldCount);
+        pool.GeneratorVersion == PassDraft.Version
+            ? DraftDeck(pool) : Deck(pool.Pool, withLegend, withChampion, battlefieldCount);
+
+    // Hub rooms use fresh seeds. The smallest legal color set may need a
+    // matching legend for its 25th card, or more than three colors.
+    private static async Task<OfficialDecklist> DraftDeck(SealedPoolGeneration pool)
+    {
+        var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
+        var owned = catalog.Cards.Where(c => pool.Pool.ContainsKey(c.CardNo)).ToArray();
+        var context = SealedRoomPools.DeckContext(MatchSessionOptions.ForSealed("OGN", null, 3, true), pool);
+        for (var mask = 1; mask < 64; mask++)
+        {
+            if (int.PopCount(mask) != context.TraitLimit) continue;
+            bool Fits(OfficialCard card) => (DraftMainDeck.ColorMask(card) & ~mask) == 0;
+            var cards = owned.Where(Fits).ToArray();
+            foreach (var legend in cards.Where(c => c.CardCategoryName == "传奇").Cast<OfficialCard?>().Prepend(null))
+            {
+                var main = cards.Where(c => OfficialDeckValidator.IsSealedMainCard(c)
+                        && (!OfficialDeckValidator.RequiresSealedLegend(c) || c.Hero == legend?.Hero))
+                    .SelectMany(c => Enumerable.Repeat(c.CardNo, pool.Pool[c.CardNo])).Take(25).ToArray();
+                if (main.Length < 25) continue;
+                var rune = catalog.Cards.First(c => SealedDeckRules.IsBasicRune(c) && Fits(c));
+                var deck = new OfficialDecklist(legend?.CardNo ?? "", "", main, Enumerable.Repeat(rune.CardNo, 12).ToArray(),
+                    [SealedDeckRules.BlankBattlefieldCardNo]);
+                Assert.True(OfficialDeckValidator.Validate(deck, catalog, OfficialDeckFormat.Sealed, context).IsValid);
+                return deck;
+            }
+        }
+        throw new Xunit.Sdk.XunitException("Draft did not yield a legal main deck.");
+    }
 
     internal static async Task<OfficialDecklist> Deck(IReadOnlyDictionary<string, int> pool, bool withLegend, bool withChampion, int battlefieldCount)
     {
