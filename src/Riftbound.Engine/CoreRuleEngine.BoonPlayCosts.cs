@@ -34,9 +34,15 @@ public sealed partial class CoreRuleEngine
         => behavior.MaySacrificeUnitForPrintedCostReduction || HasOptionalBoonPlayCost(behavior);
     private static bool IsBoonPlayCost(string cost) => cost.StartsWith(BoonPlayCostPrefix, StringComparison.Ordinal);
 
+    // DOC-17 (Orianna): an equipment that stops being a unit keeps its
+    // boons. These costs consume a boon without requiring a unit.
+    private static bool CanPayWithBoons(MatchState state, string player, CardObjectState card, int count)
+        => BoonRules.Count(card) >= count
+            && (IsFaceUpNonStandbyUnit(card) && IsPlayerControlledFieldUnitObject(state, player, card.ObjectId)
+                || IsFriendlyEquipmentObject(state, player, card.ObjectId));
+
     private static IReadOnlyList<BoonPlayCostSource> BoonPlayCostSources(MatchState state, string player)
-        => state.CardObjects.Values.Where(card => IsFaceUpNonStandbyUnit(card)
-                && IsPlayerControlledFieldUnitObject(state, player, card.ObjectId) && BoonRules.Count(card) > 0)
+        => state.CardObjects.Values.Where(card => CanPayWithBoons(state, player, card, 1))
             .OrderBy(card => card.ObjectId, StringComparer.Ordinal).Select(card => {
                 var source = new ObjectBinding(card.ObjectId, card.ObjectGeneration);
                 // Opaque keys retain no link to a payer's later private incarnation.
@@ -51,8 +57,8 @@ public sealed partial class CoreRuleEngine
         => OptionalBoonPlaySpec(behavior) is not { } spec || EffectPlayIgnoresAllCosts(state, player) ? []
             : BoonPlayCostSources(state, player).Select(source => new ActionPromptChoiceDto(BoonPlayChoice(source, 1),
                 "消耗增益：" + OfficialCardSourceIdentityGroups.DisplayName(state.CardObjects[source.Source.ObjectId].CardNo ?? source.Source.ObjectId),
-                spec.IgnoreBase ? "消耗一枚受你控制单位的增益，作为额外费用，无视本法术的基础费用。"
-                    : "每消耗一枚受你控制单位的增益，总费用减少一枚对应符能；可选择任意数量。",
+                spec.IgnoreBase ? "消耗一枚友方增益，作为额外费用，无视本法术的基础费用。"
+                    : "每消耗一枚友方增益，总费用减少一枚对应符能；可选择任意数量。",
                 [source.Source.ObjectId])).ToArray();
 
     internal static IReadOnlyList<object> BoonPlayCostGroups(MatchState state, string player, CardBehaviorDefinition behavior)
@@ -124,8 +130,7 @@ public sealed partial class CoreRuleEngine
         if (payments.Count == 0) return true;
         var current = state with { PlayerZones = zones, CardObjects = cards };
         if (payments.Any(payment => !cards.TryGetValue(payment.Source.ObjectId, out var card)
-            || card.ObjectGeneration != payment.Source.Generation || !IsFaceUpNonStandbyUnit(card)
-            || !IsPlayerControlledFieldUnitObject(current, player, card.ObjectId) || BoonRules.Count(card) < payment.Count)) return false;
+            || card.ObjectGeneration != payment.Source.Generation || !CanPayWithBoons(current, player, card, payment.Count))) return false;
         using var instruction = new MightInstructionScope(state, zones, cards, events);
         foreach (var payment in payments)
             for (var i = 0; i < payment.Count; i++) {

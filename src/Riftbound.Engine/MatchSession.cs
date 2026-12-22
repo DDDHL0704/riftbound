@@ -3039,7 +3039,7 @@ internal static partial class ActionPromptBuilder
                 [new(StandbyRevealOptionalCost, "免基础费用；额外费用请使用完整出牌面板")],
                 targetChoices,
                 PromptMinTargetCount(state, playerId, behavior, condition, source), count,
-                PromptTargetScopeForBehavior(state, playerId, behavior, source), [StandbyRevealOptionalCost],
+                PromptTargetScopeForBehavior(behavior), [StandbyRevealOptionalCost],
                 !CoreRuleEngine.UsesDeclaredMovementDestination(behavior), CoreRuleEngine.UsesDeclaredMovementDestination(behavior) ? "请使用完整出牌面板选择移动计划" : null)
             {
                 SharedBattlefieldChoicesByTargetObjectId = behavior.TargetsShareBattlefield
@@ -4087,9 +4087,7 @@ internal static partial class ActionPromptBuilder
         int targetIndex,
         string? sourceObjectId = null)
     {
-        var targetScope = PromptTargetScopeForBehavior(state, playerId, behavior, sourceObjectId);
-        if (behavior.TargetScope == CardTargetScopes.FriendlyHandCardThenBattlefieldUnit
-            && targetScope == CardTargetScopes.BattlefieldUnit && targetIndex > 0) return [];
+        var targetScope = PromptTargetScopeForBehavior(behavior);
         if (behavior.MainDeckLookCount > 0
             && targetIndex >= behavior.MainDeckLookTargetStartIndex
             && string.Equals(targetScope, CardTargetScopes.FriendlyMainDeckCard, StringComparison.Ordinal))
@@ -4122,7 +4120,7 @@ internal static partial class ActionPromptBuilder
                     || !string.Equals(sourceObjectId, objectId, StringComparison.Ordinal)))
             .Select(objectId => IsPromptStackSpellItem(state, objectId)
                 ? StackItemChoice(state, objectId, "legal stack spell target")
-                : ObjectChoice(state, objectId, PromptTargetReasonForScope(targetScope, targetIndex)))
+                : ObjectChoice(state, objectId, PromptTargetReasonForScope(targetScope, targetIndex, behavior)))
             .ToArray();
     }
 
@@ -4207,6 +4205,10 @@ internal static partial class ActionPromptBuilder
     {
         return targetScope switch
         {
+            CardTargetScopes.BattlefieldUnitThenAnyUnit or CardTargetScopes.FriendlyOccupiedBattlefieldThenEnemyUnit
+                or CardTargetScopes.FriendlyBaseUnit or CardTargetScopes.EnemyUnitThenEnemyUnit
+                or CardTargetScopes.EnemyAttackingUnit => CoreRuleEngine.IsTargetObjectInScope(
+                    state, playerId, objectId, targetScope, targetIndex, allowAbilities),
             CardTargetScopes.BattlefieldUnit => IsPromptBattlefieldObject(state, objectId)
                 && IsPromptFieldUnitObject(state, objectId),
             CardTargetScopes.BattlefieldUnitOrEquipment => CoreRuleEngine.IsBattlefieldUnitOrEquipment(state, objectId),
@@ -4238,9 +4240,6 @@ internal static partial class ActionPromptBuilder
             CardTargetScopes.BattlefieldThenEnemyUnit => targetIndex == 0
                 ? BattlefieldLocalRules.Battlefield(state, objectId) is not null
                 : IsPromptEnemyBattlefieldObject(state, playerId, objectId),
-            CardTargetScopes.FriendlyOccupiedBattlefieldThenEnemyUnit => targetIndex == 0
-                ? CoreRuleEngine.HasFriendlyUnitAtSelectedBattlefield(state, playerId, objectId)
-                : IsPromptEnemyFieldObject(state, playerId, objectId),
             CardTargetScopes.FriendlyUnitThenFriendlyUnit => IsPromptControlledFieldObject(state, playerId, objectId),
             CardTargetScopes.FriendlyThenEnemyUnits => targetIndex == 0
                 ? IsPromptControlledFieldObject(state, playerId, objectId) && IsPromptFieldUnitObject(state, objectId)
@@ -4273,19 +4272,13 @@ internal static partial class ActionPromptBuilder
                 : StackObjectRules.CanChoose(state, objectId, allowAbilities),
             CardTargetScopes.FriendlyBattlefieldUnit => IsPromptControlledBattlefieldObject(state, playerId, objectId),
             CardTargetScopes.FriendlyHandCard => IsPromptFriendlyHandCard(state, playerId, objectId),
-            CardTargetScopes.FriendlyHandCardThenBattlefieldUnit => targetIndex == 0
-                ? IsPromptFriendlyHandCard(state, playerId, objectId)
-                : IsPromptBattlefieldObject(state, objectId) && IsPromptFieldUnitObject(state, objectId),
             CardTargetScopes.FriendlyMainDeckCard => false,
             CardTargetScopes.FriendlyGraveyardCard => IsPromptFriendlyGraveyardCard(state, playerId, objectId),
             CardTargetScopes.AnyGraveyardCard => state.CardObjects.TryGetValue(objectId, out var graveyardCard)
                 && !string.IsNullOrWhiteSpace(graveyardCard.OwnerId)
                 && state.Seats.ContainsKey(graveyardCard.OwnerId)
                 && IsPromptFriendlyGraveyardCard(state, graveyardCard.OwnerId, objectId),
-            CardTargetScopes.FriendlyBaseUnit => IsPromptControlledBaseObject(state, playerId, objectId),
             CardTargetScopes.AttackingUnit => IsPromptAttackingBattlefieldObject(state, objectId),
-            CardTargetScopes.EnemyAttackingUnit => IsPromptEnemyFieldObject(state, playerId, objectId)
-                && IsPromptAttackingBattlefieldObject(state, objectId),
             CardTargetScopes.EnemyBattlefieldUnit => IsPromptEnemyBattlefieldObject(state, playerId, objectId),
             CardTargetScopes.FriendlyUnitThenFriendlyEquipment => targetIndex == 0
                 ? IsPromptControlledFieldObject(state, playerId, objectId)
@@ -4299,7 +4292,6 @@ internal static partial class ActionPromptBuilder
             CardTargetScopes.EnemyUnitOrEquipment => IsPromptOpponentControlledFieldObject(state, playerId, objectId)
                 && state.CardObjects.TryGetValue(objectId, out var enemyPermanent) && !enemyPermanent.IsFaceDown
                 && (FieldObjectTypeRules.IsVisibleUnit(enemyPermanent) || enemyPermanent.Tags.Contains(CardObjectTags.EquipmentCard)),
-            CardTargetScopes.EnemyUnitThenEnemyUnit => IsPromptEnemyFieldObject(state, playerId, objectId),
             CardTargetScopes.Battlefield => BattlefieldLocalRules.Battlefield(state, objectId) is not null,
             CardTargetScopes.OpponentHandCard => false,
             CardTargetScopes.OpponentGraveyardCard => IsPromptOpponentGraveyardCard(state, playerId, objectId),
@@ -4321,6 +4313,7 @@ internal static partial class ActionPromptBuilder
     private static bool IsVisibleFieldUnitPrimitiveTargetScope(string targetScope)
     {
         return targetScope is CardTargetScopes.BattlefieldUnit
+            or CardTargetScopes.BattlefieldUnitThenAnyUnit
             or CardTargetScopes.BaseUnit
             or CardTargetScopes.AnyUnit
             or CardTargetScopes.AnyEmpoweredUnit
@@ -4453,8 +4446,12 @@ internal static partial class ActionPromptBuilder
                 [battlefieldCost.Id], runePool, out var reductionChoices, reductionGroups, echoReachability);
             AddReductionChoices(reductionChoices);
         }
-        if (!CoreRuleEngine.EffectPlayIgnoresAllCosts(state, playerId))
-            choices.AddRange(CoreRuleEngine.MandatoryPlayAdditionalCostCandidates(state, playerId, behavior).Select(cost => {
+        if (!ignoresAllCosts)
+        {
+            var mandatoryCosts = behavior.RequiresTargetCostsAtMostDestroyedAdditionalCostUnit
+                ? PlayCardTargets(state, playerId, behavior, sourceObjectId).TargetObjectIdsByAdditionalCost?.Keys ?? []
+                : CoreRuleEngine.MandatoryPlayAdditionalCostCandidates(state, playerId, behavior);
+            choices.AddRange(mandatoryCosts.Select(cost => {
                 var parts = cost.Split(':', 2);
                 var choice = ObjectChoice(state, parts[1], "必付额外费用；不是法术目标");
                 var label = parts[0] switch {
@@ -4464,6 +4461,7 @@ internal static partial class ActionPromptBuilder
                     _ => "摧毁友方单位" };
                 return new ActionPromptChoiceDto(cost, $"{label}：{choice.Label}", choice.Reason);
             }));
+        }
 
         if (behavior.MaySacrificeUnitForPrintedCostReduction)
             choices.AddRange(AffordableOptionalSacrificePlayCosts(state, playerId, behavior, sourceObjectId)
@@ -5567,7 +5565,7 @@ internal static partial class ActionPromptBuilder
         var targetCountConditionApplies = PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
         var minTargetCount = PromptMinTargetCount(state, playerId, behavior, targetCountConditionApplies, sourceObjectId);
         var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, targetCountConditionApplies);
-        var targetScope = PromptTargetScopeForBehavior(state, playerId, behavior, sourceObjectId);
+        var targetScope = PromptTargetScopeForBehavior(behavior);
         var targets = PlayCardTargets(state, playerId, behavior, sourceObjectId);
         var targetChoices = targets.Choices;
         var legalSelections = targets.Selections;
@@ -5611,7 +5609,7 @@ internal static partial class ActionPromptBuilder
         var availablePowerByTraitWithPaymentResources = PlayCardAvailablePowerByTrait(
             runePool,
             paymentResourcePowerByTrait);
-        var destinationChoices = PlayCardDestinationChoicesForBehavior(state, playerId, behavior);
+        var destinationChoices = PlayCardDestinationChoicesForBehavior(state, playerId, behavior, sourceObjectId);
         if (behavior.MovesFriendlyEquipmentToChosenBattlefield && destinationChoices is not null)
         {
             // The second target is also the declared destination.
@@ -5619,7 +5617,6 @@ internal static partial class ActionPromptBuilder
                 choice => (IReadOnlyList<ActionPromptChoiceDto>)destinationChoices
                     .Where(destination => destination.Id == "BATTLEFIELD:" + choice.Id).ToArray(),
                 StringComparer.Ordinal);
-            destinationChoices = destinationChoicesByTargetObjectId.Values.SelectMany(choices => choices).ToArray();
         }
         var hasOptionalUnitPayment = CoreRuleEngine.HasOptionalUnitPaymentSelection(behavior);
         // Locations with the same local discount use the same price.
@@ -5728,7 +5725,7 @@ internal static partial class ActionPromptBuilder
                 ? maxTargetCount.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 : $"{minTargetCount}-{maxTargetCount}",
             ["targetScope"] = targetScope,
-            ["targetScopeLabel"] = PromptTargetScopeLabel(targetScope),
+            ["targetScopeLabel"] = PromptTargetScopeLabel(targetScope, behavior),
             ["allowsRepeatedTargets"] = behavior.AllowsRepeatedTargets,
             ["supportsSeparateExecutions"] = CoreRuleEngine.SupportsSeparateExecution(behavior),
             ["requiredModeCount"] = behavior.SpellModes?.RequiredModes,
@@ -5754,9 +5751,7 @@ internal static partial class ActionPromptBuilder
             ["legalTargetSelections"] = legalSelections,
             ["destinationChoices"] = destinationChoices,
             ["destinationChoicesByTargetObjectId"] = destinationChoicesByTargetObjectId,
-            ["movementDestinationChoicesByIndex"] = behavior.MovesTargetsSequentially
-                ? Enumerable.Range(0, behavior.RequiredTargetCount).ToDictionary(i => i.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    i => CoreRuleEngine.SequentialMovementDestinations(state, playerId, i)) : null,
+            ["movementDestinationChoicesByIndex"] = null,
             ["destinationLabel"] = behavior.MovesTargetsToChosenLocation || behavior.CommandedMovement is not null ? "移动目的地" : "入场位置",
             ["optionalCostChoices"] = optionalCostChoices,
             ["optionalPlayCostReductionGroups"] = CoreRuleEngine.OptionalPlayCostReductionGroups(state, playerId, behavior),
@@ -5793,6 +5788,24 @@ internal static partial class ActionPromptBuilder
                 maxTotalPower = behavior.MaxTotalTargetPower
             };
         }
+        if (behavior.MovesTargetsSequentially)
+        {
+            // Each unit moves independently. The ordinary destination map
+            // instead requires every chosen unit to share one destination.
+            var byTarget = new Dictionary<string, IReadOnlyList<ActionPromptChoiceDto>>(StringComparer.Ordinal);
+            var byIndex = new Dictionary<string, ActionPromptChoiceDto[]>(StringComparer.Ordinal);
+            for (var i = 0; i < targetChoices.Length; i++)
+            {
+                var destinations = CoreRuleEngine.SequentialMovementDestinations(state, playerId, i);
+                foreach (var target in targetChoices[i])
+                    byTarget[target.Id] = destinations.Where(choice =>
+                        CoreRuleEngine.IsUnitMovementDestination(state, target.Id, choice.Id)).ToArray();
+                byIndex[i.ToString(CultureInfo.InvariantCulture)] = targetChoices[i]
+                    .SelectMany(target => byTarget[target.Id]).DistinctBy(choice => choice.Id).ToArray();
+            }
+            requirement["movementDestinationChoicesByIndex"] = byIndex;
+            requirement["movementDestinationChoicesByTargetObjectId"] = byTarget;
+        }
         if (behavior.MayPayAnyAdditionalPower && !CoreRuleEngine.EffectPlayIgnoresAllCosts(state, playerId))
             requirement["variableAdditionalPowerCost"] = VariableAdditionalPowerCostRules.Metadata;
         var requiredAdditionalCosts = CoreRuleEngine.MandatoryPlayAdditionalCostCount(behavior);
@@ -5801,6 +5814,8 @@ internal static partial class ActionPromptBuilder
             var mandatoryIds = CoreRuleEngine.MandatoryPlayAdditionalCostCandidates(state, playerId, behavior).ToHashSet(StringComparer.Ordinal);
             requirement["additionalCostChoices"] = optionalCostChoices.Where(choice => mandatoryIds.Contains(choice.Id)).ToArray();
             requirement["requiredAdditionalCostChoiceCount"] = requiredAdditionalCosts;
+            if (targets.TargetObjectIdsByAdditionalCost is { } byCost)
+                requirement["targetObjectIdsByAdditionalCost"] = byCost;
         }
         var spellPowerReductionChoices = CoreRuleEngine.SpellPowerReductionChoices(state, playerId, behavior);
         if (spellPowerReductionChoices.Count > 0) requirement["spellPowerReductionChoices"] = spellPowerReductionChoices;
@@ -5921,7 +5936,7 @@ internal static partial class ActionPromptBuilder
     private static IReadOnlyList<ActionPromptChoiceDto>? PlayCardDestinationChoicesForBehavior(
         MatchState state,
         string playerId,
-        CardBehaviorDefinition behavior)
+        CardBehaviorDefinition behavior, string? sourceObjectId = null)
     {
         if (behavior.StandbyPlayFrom is { } shadow && (behavior.PlaysSourceToBaseAsUnit || behavior.PlaysSourceToBaseAsEquipment))
             return state.CardObjects.Values.Where(field => field.ObjectId == shadow.Battlefield.ObjectId
@@ -5937,9 +5952,11 @@ internal static partial class ActionPromptBuilder
         if (behavior.MovesTargetsToChosenLocation)
             return CoreRuleEngine.ChosenMovementDestinations(state, playerId, behavior);
         if (behavior.MovesFriendlyEquipmentToChosenBattlefield)
+        {
+            var fields = PlayCardTargets(state, playerId, behavior, sourceObjectId).Choices[1];
             return CoreRuleEngine.ChosenMovementDestinations(state, playerId)
-                .Where(choice => choice.Id.StartsWith("BATTLEFIELD:", StringComparison.Ordinal))
-                .ToArray();
+                .Where(choice => fields.Any(field => choice.Id == "BATTLEFIELD:" + field.Id)).ToArray();
+        }
         if (state.PendingEffectPlay is not null && (behavior.PlaysSourceToBaseAsUnit || behavior.PlaysSourceToBaseAsEquipment))
             return CoreRuleEngine.EffectPlayDestinations(state, playerId, behavior).Select(id => new ActionPromptChoiceDto(id, id == "BASE" ? "基地" : state.PendingEffectPlay.RevealedHand is not null ? "效果指定战场" : BattlefieldLocationLabel(state, id["BATTLEFIELD:".Length..]))).ToArray();
 
@@ -5954,11 +5971,12 @@ internal static partial class ActionPromptBuilder
         return choices.Length == 0 ? null : choices;
     }
 
-    private static string PromptTargetScopeLabel(string targetScope)
+    private static string PromptTargetScopeLabel(string targetScope, CardBehaviorDefinition behavior)
     {
         return targetScope switch
         {
             CardTargetScopes.BattlefieldUnit => "战场单位",
+            CardTargetScopes.BattlefieldUnitThenAnyUnit => "战场单位，然后可选另一名单位",
             CardTargetScopes.BattlefieldUnitOrEquipment => "战场单位或装备",
             CardTargetScopes.BaseUnit => "基地单位",
             CardTargetScopes.AnyUnit => "任意单位",
@@ -5974,7 +5992,9 @@ internal static partial class ActionPromptBuilder
             CardTargetScopes.ControlledBattlefieldThenFriendlyUnit => "受你控制的战场，然后位于其他位置的友方单位",
             CardTargetScopes.FriendlyBaseUnitThenBattlefield => "友方基地单位，然后选择战场",
             CardTargetScopes.BattlefieldThenEnemyUnit => "战场，然后选择该处的敌方单位",
-            CardTargetScopes.FriendlyOccupiedBattlefieldThenEnemyUnit => "有己方单位的战场，然后可选敌方单位",
+            // 月之降临 may move no unit; 奥义！影缚 has to move one.
+            CardTargetScopes.FriendlyOccupiedBattlefieldThenEnemyUnit => behavior.MinTargetCount == 1
+                ? "有己方单位的战场，然后可选位于其他位置的敌方单位" : "有己方单位的战场，然后位于其他位置的敌方单位",
             CardTargetScopes.FriendlyUnitThenFriendlyUnit => "友方单位，然后另一个友方单位",
             CardTargetScopes.FriendlyThenEnemyUnits => "友方单位，然后敌方单位",
             CardTargetScopes.EnemyThenFriendlyUnits => "敌方单位，然后友方单位",
@@ -5988,7 +6008,6 @@ internal static partial class ActionPromptBuilder
             CardTargetScopes.FriendlyUnitThenStackSpell => "友方单位，然后结算链法术",
             CardTargetScopes.FriendlyBattlefieldUnit => "友方战场单位",
             CardTargetScopes.FriendlyHandCard => "己方手牌",
-            CardTargetScopes.FriendlyHandCardThenBattlefieldUnit => "己方手牌，然后战场单位",
             CardTargetScopes.FriendlyMainDeckCard => "己方主牌堆牌",
             CardTargetScopes.FriendlyGraveyardCard => "己方废牌堆牌",
             CardTargetScopes.AnyGraveyardCard => "任意废牌堆牌",

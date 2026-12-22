@@ -1823,7 +1823,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.Equal(4, result.FinalState.CardObjects["P2-LAST-BREATH-ENEMY-001"].Damage);
         var damage = Assert.Single(result.Events, e => e.Kind == "DAMAGE_APPLIED").Payload;
         Assert.Equal("P1-SPELL-LAST-BREATH", damage["sourceObjectId"]);
-        Assert.False(damage.ContainsKey("damageSourceObjectId"));
+        Assert.Equal("P1-LAST-BREATH-FRIENDLY-001", damage["damageSourceObjectId"]);
     }
 
     [Fact]

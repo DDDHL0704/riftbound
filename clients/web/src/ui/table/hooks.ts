@@ -4,7 +4,7 @@ import { enabledCandidate } from "../../game/actions";
 import { switchPreference, turnChimeOn } from "../../game/prefs";
 import { cue, wantAmbience } from "../../game/sound";
 import type { GameObject, Prompt, Snapshot } from "../../game/types";
-import { holdToRead, type HoverHandler } from "../Card";
+import { holdToRead, previewAnchor, type HoverHandler } from "../Card";
 import { activating, openChat, pressed, SHORTCUTS, typing } from "./shortcuts";
 
 export const TABLE_MIN_WIDTH = 1100;
@@ -205,16 +205,16 @@ export function useAutoPass(enabled: boolean, prompt: Prompt | null, respondable
  * The ambience bed plays only while the table is open and the game undecided (and only if the
  * player keeps it on); the closing cue plays once, when the result arrives during this visit.
  */
-export function useResultSounds(winner: string | undefined | null, meId: string) {
+export function useResultSounds(over: boolean, won: boolean) {
   useEffect(() => {
-    wantAmbience(!winner);
+    wantAmbience(!over);
     return () => wantAmbience(false);
-  }, [winner]);
-  const seenWinner = useRef(winner);
+  }, [over]);
+  const seenOver = useRef(over);
   useEffect(() => {
-    if (winner && !seenWinner.current) cue(winner === meId ? "win" : "loss");
-    seenWinner.current = winner;
-  }, [winner, meId]);
+    if (over && !seenOver.current) cue(won ? "win" : "loss");
+    seenOver.current = over;
+  }, [over, won]);
 }
 
 // The kind of pointer last used. A tap also sends mouseover and mouseenter, which would open the hover preview
@@ -235,7 +235,7 @@ export function useCardNameHover(hoverCard: HoverHandler, objects: Record<string
       const el = (e.target as Element | null)?.closest?.("[data-card-no]") as HTMLElement | null;
       if (!el?.dataset.cardNo) return;
       const object = el.dataset.objectId ? objectsRef.current[el.dataset.objectId] : undefined;
-      hoverRef.current(el.dataset.cardNo, object, el.getBoundingClientRect());
+      hoverRef.current(el.dataset.cardNo, object, previewAnchor(el));
     };
     // On touch, holding a named card opens it large, as holding a card does (cards carry their own handler).
     const down = (e: globalThis.PointerEvent) => {
