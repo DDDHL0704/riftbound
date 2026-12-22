@@ -14,6 +14,12 @@ test("a prompt that comes in after a newer board or a newer prompt is dropped", 
   assert.equal(views.isCurrent("RB-1", 9, shown("RB-1", 9, 7)), true);
 });
 
+test("a prompt newer than the board keeps an older one out", () => {
+  // 手动让过 sends its prompt alone, at the tick of a board that is still on its way.
+  assert.equal(views.isCurrent("RB-1", 8, shown("RB-1", 8, 9)), false);
+  assert.equal(views.isCurrent("RB-1", 9, shown("RB-1", 8, 9)), true);
+});
+
 test("a prompt sent again at the same tick is taken", () => {
   assert.equal(views.isCurrent("RB-1", 9, shown("RB-1", 9)), true);
 });
@@ -26,4 +32,14 @@ test("a new room starts from low ticks, and what the old one still sends never c
   assert.equal(views.isCurrent("RB-1", 200, shown("", null)), false);
   // A number typed in small letters is the same room.
   assert.equal(views.isCurrent("RB-2", 2, shown("rb-2", null)), true);
+});
+
+test("a seat in another room starts empty, so its low ticks show although the last board stood at a high one", () => {
+  const old = { ...shown("RB-1", 200), log: ["a line"], plays: {}, chat: ["a word"], eventBatches: ["a batch"] };
+  // Its own number again is a reconnect: everything stays.
+  assert.deepEqual({ ...old, ...views.enterRoom("RB-1", old) }, old);
+  const entered = { ...old, ...views.enterRoom("RB-2", old) };
+  assert.equal(views.isCurrent("RB-2", 2, entered), true);
+  assert.equal(views.isCurrent("RB-1", 201, entered), false);
+  assert.deepEqual(entered, { roomId: "RB-2", snapshot: null, prompt: null, log: [], plays: null, chat: [], eventBatches: [] });
 });

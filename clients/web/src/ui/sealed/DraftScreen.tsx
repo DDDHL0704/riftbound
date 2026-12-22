@@ -358,11 +358,13 @@ function Picks({ draft, onPeek, onZoom }: { draft: DraftHand; onPeek: Peek; onZo
   const totals = bins.map((bin) => [...bin.values()].reduce((a, n) => a + n, 0));
   const peak = Math.max(4, ...totals);
   const most = draft.maxMainDeckCount;
+  // The newest pick stays in view, also when the card table comes in after the picks (a reload) and sorts them anew. On
+  // a phone the open list hides the strip, which cannot scroll until it is back.
   const strip = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const latest = strip.current?.querySelector<HTMLElement>(".is-latest");
     if (latest) strip.current!.scrollTo({ left: latest.offsetLeft - strip.current!.clientWidth / 2, behavior: "smooth" });
-  }, [draft.picked.length]);
+  }, [draft.picked.length, cards, open]);
   return (
     <aside className={`draft__picks${open ? " is-open" : ""}`} aria-label="已选的牌">
       <div className="draft__tally">
