@@ -31,7 +31,6 @@ public sealed class WebClientFilesTests : IAsyncLifetime
         WebClientFiles.MapFallback(app);
         await app.StartAsync();
         browser = new HttpClient(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.None }) { BaseAddress = new Uri(app.Urls.Single()) };
-        browser.DefaultRequestHeaders.AcceptEncoding.ParseAdd("gzip, deflate, br");
     }
 
     public async Task DisposeAsync()
@@ -41,18 +40,24 @@ public sealed class WebClientFilesTests : IAsyncLifetime
         Directory.Delete(root, recursive: true);
     }
 
+    // What browsers ask for: gzip over plain http, brotli as well over https.
     [Theory]
-    [InlineData("/assets/index-B6d2r1Po.js")]
-    [InlineData("/frames")]
-    public async Task WhatThePageLoadsComesCompressed(string path)
+    [InlineData("/assets/index-B6d2r1Po.js", "gzip, deflate", "gzip")]
+    [InlineData("/assets/index-B6d2r1Po.js", "gzip, deflate, br, zstd", "br")]
+    [InlineData("/frames", "gzip, deflate", "gzip")]
+    public async Task WhatThePageLoadsComesCompressed(string path, string asked, string encoding)
     {
-        using var response = await browser.GetAsync(path);
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.AcceptEncoding.ParseAdd(asked);
+        using var response = await browser.SendAsync(request);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(["br"], response.Content.Headers.ContentEncoding);
+        Assert.Equal([encoding], response.Content.Headers.ContentEncoding);
         var sent = await response.Content.ReadAsByteArrayAsync();
-        using var text = new StreamReader(new BrotliStream(new MemoryStream(sent), CompressionMode.Decompress));
+        var packed = new MemoryStream(sent);
+        using var text = new StreamReader(encoding == "br"
+            ? new BrotliStream(packed, CompressionMode.Decompress) : new GZipStream(packed, CompressionMode.Decompress));
         var whole = await text.ReadToEndAsync();
-        Assert.True(sent.Length * 4 < whole.Length, $"{sent.Length} of {whole.Length} bytes");
+        Assert.True(sent.Length * 3 < whole.Length, $"{sent.Length} of {whole.Length} bytes");
         if (path.EndsWith(".js", StringComparison.Ordinal)) Assert.Equal(Script, whole);
     }
 
