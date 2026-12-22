@@ -71,7 +71,7 @@ internal static partial class ActionPromptBuilder
         if (checkPayment && !CoreRuleEngine.HasMandatoryPlayAdditionalCostChoices(state, playerId, behavior))
             return false;
         var condition = PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
-        if (PromptMinTargetCount(state, playerId, behavior, condition, sourceObjectId) == 0
+        if (PromptMinTargetCount(state, playerId, behavior, condition) == 0
             && (!checkPayment || behavior.AnyNumberOfTargets || behavior.RequiredTargetCount < 3))
             return true;
 
@@ -94,9 +94,9 @@ internal static partial class ActionPromptBuilder
     }
 
     private static int PromptMinTargetCount(MatchState state, string playerId, CardBehaviorDefinition behavior,
-        bool targetCountConditionApplies, string? sourceObjectId)
+        bool targetCountConditionApplies)
         => CoreRuleEngine.HasIndependentPermanentTargets(behavior) ? 0
-            : CoreRuleEngine.MinPlayTargetCount(state, playerId, behavior, targetCountConditionApplies, sourceObjectId);
+            : CoreRuleEngine.MinPlayTargetCount(state, playerId, behavior, targetCountConditionApplies);
 
     private static int PromptMaxTargetCount(
         MatchState state,
@@ -236,7 +236,7 @@ internal static partial class ActionPromptBuilder
         Func<IReadOnlyList<string>, int, bool>? quote, bool firstOnly)
     {
         var condition = PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
-        var minTargetCount = PromptMinTargetCount(state, playerId, behavior, condition, sourceObjectId);
+        var minTargetCount = PromptMinTargetCount(state, playerId, behavior, condition);
         var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, condition, checkPayment: quote is not null);
         var count = firstOnly && behavior.AnyNumberOfTargets ? minTargetCount : maxTargetCount;
         var choices = Enumerable.Range(0, count)
@@ -397,11 +397,6 @@ internal static partial class ActionPromptBuilder
                 && targetIndex > 0))
         {
             return state.StackItems.Select(item => item.StackItemId);
-        }
-
-        if (string.Equals(targetScope, CardTargetScopes.FriendlyHandCard, StringComparison.Ordinal))
-        {
-            return state.PlayerZones.TryGetValue(playerId, out var zones) ? zones.Hand : [];
         }
 
         if (string.Equals(targetScope, CardTargetScopes.FriendlyGraveyardCard, StringComparison.Ordinal))
@@ -621,13 +616,6 @@ internal static partial class ActionPromptBuilder
             && !string.Equals(location.PlayerId, playerId, StringComparison.Ordinal)
             && state.CardObjects.TryGetValue(objectId, out var cardObject)
             && SourceObjectControlledByPlayerOrLegacyOwned(cardObject, location.PlayerId);
-    }
-
-    private static bool IsPromptFriendlyHandCard(MatchState state, string playerId, string objectId)
-    {
-        return state.PlayerZones.TryGetValue(playerId, out var zones)
-            && zones.Hand.Contains(objectId, StringComparer.Ordinal)
-            && IsPromptKnownCardObjectControlledByPlayerOrLegacyOwned(state, playerId, objectId);
     }
 
     private static bool IsPromptHandCardControlledByPlayerOrLegacyOwned(

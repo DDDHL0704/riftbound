@@ -45,8 +45,9 @@ public sealed class RadPrimalRoarFaqTests
             await game.ColdCheckpoint();
             if (response == "discard")
             {
-                await game.Act("P1", new PlayCardCommand("MOON", "UNL-125/219", ["ALLY"]));
+                await game.Act("P1", new PlayCardCommand("MOON", "UNL-125/219", []));
                 await game.Top();
+                await SpellResolutionRegressionTests.ChooseDiscard(game, "ALLY");
                 Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
                 Assert.All(initial.PlayerZones["P1"].MainDeck.Take(2), id => Assert.Contains(id, game.State.PlayerZones["P1"].Hand));
                 Assert.Equal(initial.PlayerZones["P1"].MainDeck.Skip(2), game.State.PlayerZones["P1"].MainDeck);

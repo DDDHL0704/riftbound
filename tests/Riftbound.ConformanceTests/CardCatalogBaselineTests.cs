@@ -906,8 +906,8 @@ public sealed class CardCatalogBaselineTests
             specImplementedEntries: 15,
             functionalUnits: 10,
             specImplementedFunctionalUnits: 10,
-            registryExecutionEntries: 5,
-            registryExecutionFunctionalUnits: 5,
+            registryExecutionEntries: 9,
+            registryExecutionFunctionalUnits: 6,
             profileDeferredEntries: 15,
             profileDeferredFunctionalUnits: 10);
         AssertFamily(
@@ -8565,16 +8565,9 @@ public sealed class CardCatalogBaselineTests
         var junkyardBully = BuildResourceProfile(specs, "OGN·020/298", CardResourceKeywordNames.Encourage);
         Assert.True(junkyardBully.HasEncourage);
         Assert.True(CardBehaviorRegistry.TryGetByCardNo("OGN·020/298", out var junkyardBullyBehavior));
-        Assert.Equal(2, junkyardBullyBehavior.RequiredTargetCount);
-        Assert.Equal(CardTargetScopes.FriendlyHandCard, junkyardBullyBehavior.TargetScope);
-        Assert.True(junkyardBullyBehavior.DiscardsTargetFromHand);
-        Assert.Equal(2, junkyardBullyBehavior.DrawCount);
-        Assert.Equal(
-            CardDrawConditionKinds.PlayedAfterAnotherCardThisTurn,
-            junkyardBullyBehavior.DrawConditionKind);
-        Assert.Equal(
-            CardTargetCountConditionKinds.PlayedAfterAnotherCardThisTurn,
-            junkyardBullyBehavior.TargetCountConditionKind);
+        Assert.Equal(0, junkyardBullyBehavior.RequiredTargetCount);
+        Assert.Equal(new UnitEventAbilitySpec("PLAY_AFTER_ANOTHER_CARD", "DISCARD_DRAW", 2, DiscardCount: 2),
+            junkyardBullyBehavior.UnitEventAbility);
 
         var vanguardCaptain = BuildResourceProfile(specs, "OGN·218/298", CardResourceKeywordNames.Encourage);
         Assert.True(vanguardCaptain.HasEncourage);
@@ -9702,7 +9695,7 @@ public sealed class CardCatalogBaselineTests
             CardResourceKeywordNames.Hunt => CardResourceKeywordRules.HuntAmountFromTags(SourceTags(definition)) > 0,
             CardResourceKeywordNames.Level => definition.LevelExperienceThreshold > 0,
             CardResourceKeywordNames.Encourage => definition.CostReductionConditionKind == CardCostReductionConditionKinds.ControllerPlayedAnotherCardThisTurn
-                || definition.DrawConditionKind == CardDrawConditionKinds.PlayedAfterAnotherCardThisTurn
+                || definition.UnitEventAbility?.Timing == "PLAY_AFTER_ANOTHER_CARD"
                 || definition.SourceBoonConditionKind == CardSourceBoonConditionKinds.PlayedAfterAnotherCardThisTurn
                 || definition.TargetCountConditionKind == CardTargetCountConditionKinds.PlayedAfterAnotherCardThisTurn
                 || definition.CreatedBaseUnitTokenConditionKind == CardTokenCreationConditionKinds.PlayedAfterAnotherCardThisTurn,
