@@ -19580,7 +19580,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             && string.Equals(equipmentState.AttachedToObjectId, targetObjectId, StringComparison.Ordinal);
     }
 
-    private static bool IsLegalGatekeeperMaduliMoveTarget(
+    internal static bool IsLegalGatekeeperMaduliMoveTarget(
         MatchState state,
         string playerId,
         string sourceObjectId,
@@ -19650,22 +19650,15 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         out string targetControllerId)
     {
         targetControllerId = string.Empty;
+        // 战场牌留在带来它的玩家的战场区域，当前控制权单独记在 ControllerId。
         if (string.IsNullOrWhiteSpace(targetBattlefieldObjectId)
             || !state.CardObjects.TryGetValue(targetBattlefieldObjectId, out var targetState)
             || targetState.IsFaceDown
             || string.IsNullOrWhiteSpace(targetState.CardNo)
             || !IsBattlefieldCardObject(targetState)
-            || !state.PlayerZones.Any(entry => entry.Value.Battlefields.Contains(targetBattlefieldObjectId, StringComparer.Ordinal)))
-        {
-            return false;
-        }
-
-        var location = FindFieldObjectLocation(state.PlayerZones, targetBattlefieldObjectId);
-        if (location is null
-            || !string.Equals(location.Value.Zone, MoveUnitBattlefieldZone, StringComparison.Ordinal)
             || string.IsNullOrWhiteSpace(targetState.ControllerId)
             || string.Equals(targetState.ControllerId, playerId, StringComparison.Ordinal)
-            || !string.Equals(location.Value.PlayerId, targetState.ControllerId, StringComparison.Ordinal))
+            || !state.PlayerZones.Values.Any(zones => zones.Battlefields.Contains(targetBattlefieldObjectId, StringComparer.Ordinal)))
         {
             return false;
         }
