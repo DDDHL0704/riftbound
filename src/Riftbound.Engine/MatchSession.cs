@@ -4142,6 +4142,9 @@ internal static partial class ActionPromptBuilder
             || CoreRuleEngine.HasTargetGroupConstraint(behavior)
             || !string.IsNullOrWhiteSpace(behavior.AnyTargetRequiredTag)
             || behavior.SwapsTargetLocations
+            || behavior.AttachesOrDetachesSecondTargetEquipmentToFirstTarget
+            || behavior.RequiresTargetStackItemTargetsFirstTarget
+            || behavior.MovesFriendlyEquipmentToChosenBattlefield
             || (!behavior.IgnoresSpellshield
                 && CoreRuleEngine.HasSpellshieldTaxForAnyTarget(state, playerId,
                     choicesByIndex.SelectMany(choiceIds => choiceIds).Distinct(StringComparer.Ordinal)));
@@ -4176,11 +4179,17 @@ internal static partial class ActionPromptBuilder
             if (!CoreRuleEngine.IsSelectedBattlefieldTargetRelationAllowed(state, behavior, targetObjectIds, targetIndex)
                 || !CoreRuleEngine.IsTargetPowerComparisonAllowed(state, playerId, behavior, targetObjectIds, targetIndex)
                 || !CoreRuleEngine.IsTargetReferencedMovementRelationAllowed(state, playerId, behavior, targetObjectIds, targetIndex)
-                || !CoreRuleEngine.IsMovementEquipmentRelationAllowed(state, playerId, behavior, targetObjectIds, targetIndex))
+                || !CoreRuleEngine.IsMovementEquipmentRelationAllowed(state, playerId, behavior, targetObjectIds, targetIndex)
+                || !CoreRuleEngine.IsStackItemTargetConditionAllowed(state, playerId, targetObjectIds[targetIndex],
+                    targetIndex, targetObjectIds, behavior))
                 return false;
         }
 
         return CoreRuleEngine.HasValidTargetGroup(state, behavior, targetObjectIds)
+            && CoreRuleEngine.AreAttachDetachTargetsAllowed(state, behavior, targetObjectIds)
+            && (!behavior.MovesFriendlyEquipmentToChosenBattlefield
+                || targetObjectIds.Count == 2 && CoreRuleEngine.IsEquipmentMovementDestinationAllowed(
+                    state, playerId, "BATTLEFIELD:" + targetObjectIds[1], targetObjectIds))
             && CoreRuleEngine.HasValidDistributedSpellTargets(state, playerId, behavior, targetObjectIds)
             && PromptHasRequiredAnyTargetTag(state, behavior, targetObjectIds)
             && PromptHasValidSwapTargetLocations(state, behavior, targetObjectIds);
@@ -5565,6 +5574,17 @@ internal static partial class ActionPromptBuilder
         var targetChoices = Enumerable.Range(0, maxTargetCount)
             .Select(targetIndex => PromptTargetChoicesForIndex(state, playerId, behavior, targetIndex, sourceObjectId))
             .ToArray();
+        var legalSelections = PlayCardLegalTargetSelections(state, playerId, behavior, sourceObjectId);
+        // CN 355.11.a: only offer each required target as part of a complete choice.
+        // The ordered selections also let the client filter the next step by prefix.
+        if (minTargetCount > 1 && legalSelections.Count > 0)
+        {
+            for (var i = 0; i < minTargetCount; i++)
+            {
+                var ids = legalSelections.Select(selection => selection[i]).ToHashSet(StringComparer.Ordinal);
+                targetChoices[i] = targetChoices[i].Where(choice => ids.Contains(choice.Id)).ToArray();
+            }
+        }
         var targetChoicesByIndex = Enumerable.Range(0, maxTargetCount)
             .ToDictionary(
                 targetIndex => targetIndex.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -5606,6 +5626,15 @@ internal static partial class ActionPromptBuilder
             runePool,
             paymentResourcePowerByTrait);
         var destinationChoices = PlayCardDestinationChoicesForBehavior(state, playerId, behavior);
+        if (behavior.MovesFriendlyEquipmentToChosenBattlefield && destinationChoices is not null)
+        {
+            // The second target is also the declared destination.
+            destinationChoicesByTargetObjectId = targetChoices[1].ToDictionary(choice => choice.Id,
+                choice => (IReadOnlyList<ActionPromptChoiceDto>)destinationChoices
+                    .Where(destination => destination.Id == "BATTLEFIELD:" + choice.Id).ToArray(),
+                StringComparer.Ordinal);
+            destinationChoices = destinationChoicesByTargetObjectId.Values.SelectMany(choices => choices).ToArray();
+        }
         var hasOptionalUnitPayment = CoreRuleEngine.HasOptionalUnitPaymentSelection(behavior);
         // Locations with the same local discount use the same price.
         var destinationsByReduction = destinationChoices is { Count: > 1 }
@@ -5735,7 +5764,7 @@ internal static partial class ActionPromptBuilder
                 };
             }).ToArray(),
             ["targetChoicesByIndex"] = targetChoicesByIndex,
-            ["legalTargetSelections"] = PlayCardLegalTargetSelections(state, playerId, behavior, sourceObjectId),
+            ["legalTargetSelections"] = legalSelections,
             ["destinationChoices"] = destinationChoices,
             ["destinationChoicesByTargetObjectId"] = destinationChoicesByTargetObjectId,
             ["movementDestinationChoicesByIndex"] = behavior.MovesTargetsSequentially
@@ -5958,7 +5987,7 @@ internal static partial class ActionPromptBuilder
             CardTargetScopes.FriendlyUnitThenFriendlyUnit => "友方单位，然后另一个友方单位",
             CardTargetScopes.FriendlyThenEnemyUnits => "友方单位，然后敌方单位",
             CardTargetScopes.EnemyThenFriendlyUnits => "敌方单位，然后友方单位",
-            CardTargetScopes.UnitThenItsControllersWeapon => "单位及其控制者武器",
+            CardTargetScopes.UnitThenItsControllersWeapon => "单位，然后其控制者的武装",
             CardTargetScopes.FriendlyEquipment => "友方装备",
             CardTargetScopes.FriendlyEquipmentThenEnemyEquipment => "友方装备，然后敌方装备",
             CardTargetScopes.FriendlyEquipmentThenBattlefieldUnit => "友方装备，然后战场单位",
