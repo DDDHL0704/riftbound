@@ -16,13 +16,13 @@ internal static class TwoPlayerDraftSqlAcceptance
         var initial = MatchState.Create(Room(id)) with
         {
             Seed = 424242,
-            SessionOptions = MatchSessionOptions.ForSealed("OGN", 3) with { TwoPlayerDraftVersion = "two-player-draft-v1" }
+            SessionOptions = MatchSessionOptions.ForSealed("OGN", null, 3, true)
         };
         var session = new MatchSession(initial, new CoreRuleEngine(), new PostgresMatchJournal(source),
             new PostgresMatchPlayerStore(source));
         await session.EnsurePlayerAsync("alice", default);
         await session.EnsurePlayerAsync("bob", default);
-        for (var number = 1; number <= 71; number++) await PickAsync(session, number);
+        for (var number = 1; number <= 103; number++) await PickAsync(session, number);
     }
 
     internal static async Task RunAsync(NpgsqlDataSource source, string output)
@@ -50,7 +50,7 @@ internal static class TwoPlayerDraftSqlAcceptance
 
             var original = await Registry().GetOrCreateAsync(room, default);
             var prior = original.SnapshotFor("alice").Draft;
-            Check(prior is { PickNumber: 72, Picks.Count: 71 }, "Restart lost the final selection.");
+            Check(prior is { PickNumber: 52, Confirmed: true, Picked.Count: 52 }, "Restart lost the final selection.");
             var candidate = await store.FindUnfinishedAsync(room, default);
             Check(candidate?.CanResume("alice") == true, "A draft in progress must allow resume.");
             var baseline = candidate!.State! with { RoomId = resumedRoom };
@@ -58,9 +58,9 @@ internal static class TwoPlayerDraftSqlAcceptance
                 token => store.CreateResumeBaselineAsync(room, baseline, token), default);
             var alice = await resumed.EnsurePlayerAsync("alice", default);
             await resumed.EnsurePlayerAsync("bob", default);
-            Check(MatchStateHasher.HashValue(prior) == MatchStateHasher.HashValue(resumed.SnapshotFor("bob").Draft),
+            Check(MatchStateHasher.HashValue(prior) == MatchStateHasher.HashValue(resumed.SnapshotFor("alice").Draft),
                 "Resume changed the remaining pool or pick order.");
-            await PickAsync(resumed, 72);
+            await PickAsync(resumed, 104);
 
             var frame = await recovery.LoadAsync(resumedRoom, default)
                 ?? throw new InvalidOperationException("Missing resumed draft frame.");
@@ -74,7 +74,7 @@ internal static class TwoPlayerDraftSqlAcceptance
             foreach (var player in new[] { "alice", "bob" })
             {
                 var view = cold.SnapshotFor(player);
-                Check(view.Draft is null && view.SealedPool is { Packs.Count: 0 } pool && pool.Pool.Sum(row => row.Count) == 36
+                Check(view.Draft is null && view.SealedPool is { Packs.Count: 0 } pool && pool.Pool.Sum(row => row.Count) == 52
                     && MatchStateHasher.HashValue(view) == MatchStateHasher.HashValue(resumed.SnapshotFor(player)),
                     "Restart changed a private draft pool.");
             }
@@ -82,7 +82,7 @@ internal static class TwoPlayerDraftSqlAcceptance
             Check(completed?.CanResume("bob") == true && !completed.HasReusableSealedPools(),
                 "A completed draft can resume but its pools cannot be reused.");
             await File.WriteAllTextAsync(Path.Combine(output, "draft-recovery.json"),
-                JsonSerializer.Serialize(new { status = "PASSED", picksBeforeRestart = 71, resumedPicks = 1, poolSize = 36 }));
+                JsonSerializer.Serialize(new { status = "PASSED", picksBeforeRestart = 103, resumedPicks = 1, poolSize = 52 }));
         }
         finally
         {
@@ -95,10 +95,10 @@ internal static class TwoPlayerDraftSqlAcceptance
     private static async Task PickAsync(IMatchSession session, int number)
     {
         var draft = session.SnapshotFor("alice").Draft!;
-        Check(draft.PickNumber == number, "Unexpected draft step.");
-        var player = draft.ActiveSeat == "P1" ? "alice" : "bob";
+        Check(draft.PickNumber == (number + 1) / 2, "Unexpected draft step.");
+        var player = draft.Confirmed ? "bob" : "alice";
         var prompt = session.PromptFor(player);
-        var raw = JsonSerializer.SerializeToElement(new { cmdType = CommandTypes.DraftPick, pickNumber = number,
+        var raw = JsonSerializer.SerializeToElement(new { cmdType = CommandTypes.DraftPick, pickNumber = draft.PickNumber,
             copyId = prompt.Candidates!.Single().Sources!.First().Id, promptId = prompt.PromptId, snapshotTick = prompt.SnapshotTick });
         var result = await session.SubmitAsync(player, $"pick-{number}", GameCommandJsonMapper.Map(raw), raw, default);
         Check(result.Accepted, "A prompted draft pick was rejected.");

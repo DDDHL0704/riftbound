@@ -6,7 +6,10 @@ namespace Riftbound.Engine;
 // Supplied only by the authoritative room, never taken from SUBMIT_DECK.
 public sealed record SealedDeckValidationContext(
     IReadOnlyDictionary<string, int> Pool,
-    int BestOf = 1);
+    int BestOf = 1)
+{
+    internal int TraitLimit { get; init; } = 3;
+}
 
 public static class SealedDeckRules
 {
@@ -51,9 +54,6 @@ public static partial class OfficialDeckValidator
 
     internal static bool IsSealedMainCard(OfficialCard card) =>
         !OfficialRuleDomainBehaviorCatalog.IsTokenCard(card) && HasMainDeckCategories(card);
-
-    internal static bool CanUseInSealedMainDeckWithoutLegend(OfficialCard card) =>
-        IsSealedMainCard(card) && !RequiresSealedLegend(card);
 
     private static OfficialDeckValidationResult ValidateSealed(
         OfficialDecklist submitted,
@@ -108,8 +108,9 @@ public static partial class OfficialDeckValidator
         var usedCards = usedCardNos.Where(cardsByNo.ContainsKey).Select(cardNo => cardsByNo[cardNo]).ToArray();
         var traits = usedCards.SelectMany(card => card.CardColorList).Select(RuneTrait.Normalize)
             .Where(trait => trait.Length > 0 && !RuneTrait.IsNeutral(trait)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-        if (traits.Length > 3)
-            errors.Add($"现开卡组实际使用的特性（含传奇、符文和战场）不能超过三种：{string.Join("、", traits.Select(TraitLabel))}。");
+        var limit = context?.TraitLimit ?? 3;
+        if (traits.Length > limit)
+            errors.Add($"现开卡组实际使用的特性（含传奇、符文和战场）不能超过{(limit == 3 ? "三" : limit.ToString())}种：{string.Join("、", traits.Select(TraitLabel))}。");
 
         if (context?.Pool is null)
             errors.Add("现开卡组校验缺少服务端卡池，不能提交。");

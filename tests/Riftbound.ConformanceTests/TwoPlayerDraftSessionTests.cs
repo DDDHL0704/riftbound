@@ -10,9 +10,9 @@ namespace Riftbound.ConformanceTests;
 
 public sealed partial class TwoPlayerDraftSessionTests(ITestOutputHelper output)
 {
-    private static Run Room(bool mixed = false, bool rewind = false) => new(rewindAllowed: rewind, options: (mixed
-        ? MatchSessionOptions.ForSealed([new("RAD", 4), new("SFD", 4), new("OGN", 4)], 3)
-        : MatchSessionOptions.ForSealed("OGN", 3)) with { TwoPlayerDraftVersion = TwoPlayerDraft.Version });
+    private static Run Room(bool mixed = false, bool rewind = false) => new(rewindAllowed: rewind, options: mixed
+        ? MatchSessionOptions.ForSealed(null, null, 3, true, ["RAD", "SFD", "RAD", "OGN"])
+        : MatchSessionOptions.ForSealed("OGN", null, 3, true));
 
     private static JsonElement Pick(ActionPromptDto prompt, int number, string id) =>
         JsonSerializer.SerializeToElement(new { cmdType = CommandTypes.DraftPick, pickNumber = number, copyId = id,
@@ -22,13 +22,48 @@ public sealed partial class TwoPlayerDraftSessionTests(ITestOutputHelper output)
         run.Live.SubmitAsync(player, intent, GameCommandJsonMapper.Map(raw), raw, default);
 
     [Fact]
-    public async Task OnlyTheCurrentPickCanCommitEvenWhenTheSamePlayerPicksTwice()
+    public async Task PrivatePromptsStayOutOfReportsAndConcurrentSeatsAdvanceOneHand()
+    {
+        var run = Room(rewind: true);
+        await run.Join("alice");
+        await run.Join("bob");
+        var seats = new[] { "alice", "bob" };
+        foreach (var seat in seats)
+        {
+            var capture = await run.Live.CaptureIssuePromptAsync(seat, default);
+            Assert.NotNull(capture);
+            var prompt = capture.Value.Prompt;
+            Assert.True(prompt.Actionable);
+            Assert.Null(prompt.Candidates);
+            Assert.Null(prompt.PromptId);
+            Assert.Equal("轮抽第 1 手", prompt.Reason);
+        }
+        var commands = seats.Select(player => Pick(run.Live.PromptFor(player), 1, "1-2")).ToArray();
+        var results = await Task.WhenAll(seats.Select((player, index) =>
+            Send(run, player, "same-id", commands[index]).AsTask()));
+        Assert.All(results, result => Assert.True(result.Accepted, result.ErrorMessage));
+        Assert.Equal(2, run.State.Draft!.Number);
+        Assert.All(run.State.Draft.Picks, picks => Assert.Single(picks));
+        Assert.Null(SealedRoomPools.ViewError(run.State, run.Live.SnapshotFor("alice"), "alice"));
+        Assert.NotNull(SealedRoomPools.ViewError(run.State, run.Live.SnapshotFor("alice"), "bob"));
+        await RestoreAndCompare(run);
+    }
+
+    [Fact]
+    public void RetiredSharedPoolCannotDeserializeAsAnUnpickedPassDraft()
+    {
+        const string retired = """{"firstPickSeat":"P1","cards":[],"picks":[]}""";
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<PassDraft>(retired, Wire));
+    }
+
+    [Theory]
+    [InlineData("alice", "bob")]
+    [InlineData("bob", "alice")]
+    public async Task BothPromptsSurviveEitherOrderAndOnlyOneSelectionPerSeatCommits(string first, string second)
     {
         var run = Room();
         await run.Join("alice");
         await run.Join("bob");
-        var first = run.Live.SnapshotFor("alice").Draft!.ActiveSeat == "P1" ? "alice" : "bob";
-        var second = first == "alice" ? "bob" : "alice";
         var state = run.State;
         var chooser = state.SeriesState!.InitialPlayOrderChooserPlayerId;
         var early = await run.Live.SubmitAsync(chooser, "early", new ChoosePlayOrderCommand(true), null, default);
@@ -38,17 +73,19 @@ public sealed partial class TwoPlayerDraftSessionTests(ITestOutputHelper output)
         Assert.Equal(ErrorCodes.PhaseNotAllowed, submit.ErrorCode);
         Assert.False((await run.Live.ReadyAsync(first, "early-ready", null, default)).Accepted);
         var firstPrompt = run.Live.PromptFor(first);
-        var firstId = Assert.Single(firstPrompt.Candidates!).Sources![0].Id;
-        var wrong = await Send(run, second, "other", Pick(run.Live.PromptFor(second), 1, firstId));
-        Assert.Equal(ErrorCodes.PhaseNotAllowed, wrong.ErrorCode);
-        Assert.Same(state, run.State);
-        var one = Pick(firstPrompt, 1, firstId);
-        Assert.True((await Send(run, first, "one", one)).Accepted);
-
         var prompt = run.Live.PromptFor(second);
-        var sources = Assert.Single(prompt.Candidates!).Sources!;
-        var two = Pick(prompt, 2, sources[0].Id);
-        var alternative = Pick(prompt, 2, sources[1].Id);
+        var one = Pick(firstPrompt, 1, "1-1");
+        Assert.Equal(ErrorCodes.PromptExpired, (await Send(run, second, "other", one)).ErrorCode);
+        Assert.Equal(ErrorCodes.InvalidTarget, (await Send(run, first, "wrong", Pick(firstPrompt, 1, "1-14"))).ErrorCode);
+        Assert.Same(state, run.State);
+        Assert.True((await Send(run, first, "one", one)).Accepted);
+        var waiting = run.State;
+        Assert.Equal(prompt.PromptId, run.Live.PromptFor(second).PromptId);
+        Assert.Equal(ErrorCodes.PhaseNotAllowed, (await Send(run, first, "again", one)).ErrorCode);
+        Assert.True((await Send(run, first, "one", one)).IsDuplicate);
+        Assert.Same(waiting, run.State);
+        var two = Pick(prompt, 1, "1-2");
+        var alternative = Pick(prompt, 1, "1-3");
         var results = await Task.WhenAll(Send(run, second, "two", two).AsTask(),
             Send(run, second, "other-two", alternative).AsTask());
         var winner = Assert.Single(results, result => result.Accepted);
@@ -61,25 +98,33 @@ public sealed partial class TwoPlayerDraftSessionTests(ITestOutputHelper output)
         Assert.Equal(ErrorCodes.ClientIntentConflict, conflict.ErrorCode);
         var next = run.Live.PromptFor(second);
         Assert.NotEqual(prompt.PromptId, next.PromptId);
-        Assert.Equal(ErrorCodes.PromptExpired, (await Send(run, second, "old", Pick(next, 2, sources[2].Id))).ErrorCode);
-        Assert.Equal(ErrorCodes.InvalidTarget, (await Send(run, second, "taken", Pick(next, 3, firstId))).ErrorCode);
+        Assert.Equal(ErrorCodes.PromptExpired, (await Send(run, second, "old", two)).ErrorCode);
+        Assert.Equal(ErrorCodes.InvalidTarget, (await Send(run, second, "taken", Pick(next, 2, "1-1"))).ErrorCode);
         Assert.Same(winner.State, run.State);
-        Assert.Equal(2, run.State.Draft!.Picks.Length);
+        Assert.Equal(2, run.State.Draft!.Picks.Sum(p => p.Length));
         Assert.Equal(2, run.Journal.Entries.Count(entry => entry.Accepted && entry.CommandType == CommandTypes.DraftPick));
         await run.Cold();
         Assert.Equal(next.PromptId, run.Live.PromptFor(second).PromptId);
-        Assert.True((await Send(run, second, "three", Pick(next, 3, sources[2].Id))).Accepted);
+        Assert.True((await Send(run, second, "three", Pick(next, 2, "2-3"))).Accepted);
     }
 
     [Fact]
-    public void BothWireAndTypedInputsKeepThePhysicalIdAndGlobalPickNumber()
+    public void WireRequiresExactlyOneChoiceAndItsPrompt()
     {
-        var raw = JsonSerializer.SerializeToElement(new { cmdType = CommandTypes.DraftPick, pickNumber = 2, copyId = "p03-s08" });
+        var raw = JsonSerializer.SerializeToElement(new { cmdType = CommandTypes.DraftPick, pickNumber = 2, copyId = "2-8", promptId = "R:P1:2:4", snapshotTick = 4 });
         var pick = Assert.IsType<DraftPickCommand>(GameCommandJsonMapper.Map(raw));
-        Assert.Equal(new DraftPickCommand(2, "p03-s08"), pick);
+        Assert.Equal(new DraftPickCommand(2, "2-8"), pick);
         Assert.True(TypedCommandInput.Capture(pick).TryRestore(out var restored));
         Assert.Equal(pick, restored);
         Assert.True(MatchRecoveryValidator.HasCanonicalRawPayload(CommandTypes.DraftPick, raw));
+        foreach (var invalid in new[]
+        {
+            """{"cmdType":"DRAFT_PICK","pickNumber":2,"copyId":"2-8"}""",
+            """{"cmdType":"DRAFT_PICK","pickNumber":2,"copyId":["2-8"],"promptId":"R:P1:2:4","snapshotTick":4}""",
+            """{"cmdType":"DRAFT_PICK","pickNumber":2,"copyId":"2-8","copyId":"2-9","promptId":"R:P1:2:4","snapshotTick":4}""",
+            """{"cmdType":"DRAFT_PICK","pickNumber":2,"copyId":"2-8","seat":"P1","promptId":"R:P1:2:4","snapshotTick":4}"""
+        })
+            Assert.Null(DraftPickCommand.Read(JsonSerializer.Deserialize<JsonElement>(invalid)));
         var missing = JsonSerializer.SerializeToElement(new { cmdType = CommandTypes.DraftPick, pickNumber = 2 });
         Assert.IsType<UnsupportedCommand>(GameCommandJsonMapper.Map(missing));
         Assert.False(MatchRecoveryValidator.HasCanonicalRawPayload(CommandTypes.DraftPick, missing));
@@ -90,7 +135,7 @@ public sealed partial class TwoPlayerDraftSessionTests(ITestOutputHelper output)
     [InlineData(true)]
     public async Task DraftInstallsBothPoolsInOneCommandAndPlaysThroughBestOfThree(bool mixed)
     {
-        var run = Room(mixed);
+        var run = Room(mixed, rewind: true);
         await run.Join("alice");
         Assert.True(run.Live.SnapshotFor("alice").TwoPlayerDraft);
         Assert.Null(run.Live.SnapshotFor("alice").Draft);
@@ -98,61 +143,67 @@ public sealed partial class TwoPlayerDraftSessionTests(ITestOutputHelper output)
         Assert.Equal(["WAIT"], run.Live.PromptFor("alice").Actions);
         Assert.Empty(SealedRoomPools.Validate(run.State));
         await run.Join("bob");
-        var initial = run.Live.SnapshotFor("alice").Draft!;
+        var sets = run.State.SessionOptions!.DraftSets!;
         var expected = new Dictionary<string, List<string>> { ["alice"] = [], ["bob"] = [] };
-        var used = new HashSet<string>();
         var cursor = run.State.RngCursor;
         var chooser = run.State.SeriesState!.InitialPlayOrderChooserPlayerId;
-        var order = Enumerable.Repeat(new[] { "P1", "P2", "P2", "P1" }, 18).SelectMany(block => block).ToArray();
-        for (var number = 1; number <= 72; number++)
+        for (var number = 1; number <= 52; number++)
         {
-            var snapshot = run.Live.SnapshotFor("alice");
-            var draft = Assert.IsType<DraftDto>(snapshot.Draft);
-            Assert.Null(snapshot.Series);
-            Assert.Null(snapshot.Clock);
-            Assert.Null(snapshot.SealedPool);
-            Assert.Equal(MatchStateHasher.HashValue(draft), MatchStateHasher.HashValue(run.Live.SnapshotFor("bob").Draft));
+            var a = run.Live.SnapshotFor("alice");
+            var b = run.Live.SnapshotFor("bob");
+            var prompts = expected.Keys.ToDictionary(player => player, run.Live.PromptFor);
             Assert.Null(ResolutionResult.BuildSpectatorSnapshot(run.State).Draft);
-            Assert.Equal(number, draft.PickNumber);
-            Assert.Equal(number - 1, draft.Picks.Count);
-            Assert.Equal(used.Order(), draft.Picks.Select(item => item.CopyId).Order());
-            Assert.Equal(order[number - 1] == "P1" ? initial.FirstPickSeat : initial.FirstPickSeat == "P1" ? "P2" : "P1",
-                draft.ActiveSeat);
-            var player = draft.ActiveSeat == "P1" ? "alice" : "bob";
-            var other = player == "alice" ? "bob" : "alice";
-            var prompt = run.Live.PromptFor(player);
-            Assert.True(prompt.Actionable);
-            Assert.Equal([CommandTypes.DraftPick], prompt.Actions);
-            Assert.False(run.Live.PromptFor(other).Actionable);
-            Assert.Equal(["WAIT"], run.Live.PromptFor(other).Actions);
-            if (number is 3 or 5) Assert.Contains("仍由你选", prompt.Reason);
-            var sources = Assert.Single(prompt.Candidates!).Sources!;
-            Assert.Equal(draft.Cards.Where(card => run.State.Draft!.LegalCopyIds.Contains(card.CopyId))
-                .Select(card => card.CopyId), sources.Select(choice => choice.Id));
-            var id = sources[0].Id;
-            Assert.True(used.Add(id));
-            var card = initial.Cards.Single(item => item.CopyId == id);
-            expected[player].Add(card.CardNo);
-            var raw = Pick(prompt, number, id);
-            var result = await Send(run, player, $"pick-{number}", raw);
-            Assert.True(result.Accepted, result.ErrorMessage);
-            Assert.Equal(snapshot.Tick + 1, result.State.Tick);
-            Assert.Equal(cursor, result.State.RngCursor);
-            Assert.Equal("DRAFT_PICKED", result.Events[0].Kind);
-            Assert.Equal(card.CardNo, result.Events[0].Payload["cardNo"]);
-            Assert.Equal(draft.ActiveSeat, result.Events[0].Payload["seat"]);
-            Assert.Empty(SealedRoomPools.Validate(result.State));
-            if (number < 72)
+            foreach (var player in expected.Keys)
             {
-                Assert.Single(result.Events);
-                Assert.Null(result.State.PlayerSealedPools);
-                Assert.Equal(new DraftPickDto(number, draft.ActiveSeat, id), result.Snapshots[player].Draft!.Picks[^1]);
-            }
-            else
-            {
-                Assert.Equal(["DRAFT_PICKED", "DRAFT_COMPLETED"], result.Events.Select(item => item.Kind));
-                var duplicate = await Send(run, player, "pick-72", raw);
-                Assert.True(duplicate.IsDuplicate);
+                var snapshot = player == "alice" ? a : b;
+                var draft = Assert.IsType<DraftDto>(snapshot.Draft);
+                Assert.Equal(sets, snapshot.DraftSets);
+                Assert.Null(snapshot.Series);
+                Assert.Null(snapshot.Clock);
+                Assert.Null(snapshot.SealedPool);
+                Assert.Equal((number, 52, (number - 1) / 13 + 1, (number - 1) % 13 + 1),
+                    (draft.PickNumber, draft.PicksPerPlayer, draft.PackNumber, draft.PickInPack));
+                Assert.False(draft.Confirmed || draft.OpponentConfirmed);
+                Assert.Equal(expected[player], draft.Picked.Select(c => c.CardNo));
+                Assert.Equal(PassDeck.Current.Count(expected[player], false).MaxMainDeckCount, draft.MaxMainDeckCount);
+                Assert.Equal(14 - draft.PickInPack, draft.Cards.Count);
+                Assert.All(draft.Cards, c => Assert.Equal(sets[draft.PackNumber - 1], c.SetCode));
+                var prompt = prompts[player];
+                Assert.True(prompt.Actionable);
+                Assert.Equal([CommandTypes.DraftPick], prompt.Actions);
+                Assert.Equal(draft.Cards.Select(c => c.CopyId), Assert.Single(prompt.Candidates!).Sources!.Select(c => c.Id));
+                var card = draft.Cards[0];
+                expected[player].Add(card.CardNo);
+                var raw = Pick(prompt, number, card.CopyId);
+                var tick = run.State.Tick;
+                var result = await Send(run, player, $"pick-{number}", raw);
+                Assert.True(result.Accepted, result.ErrorMessage);
+                Assert.Equal(tick + 1, result.State.Tick);
+                Assert.Equal(cursor, result.State.RngCursor);
+                Assert.Equal("DRAFT_PICKED", result.Events[0].Kind);
+                Assert.Equal(["pickNumber", "seat"], result.Events[0].Payload.Keys.Order());
+                Assert.Equal(run.State.Seats[player], result.Events[0].Payload["seat"]);
+                Assert.Empty(SealedRoomPools.Validate(result.State));
+                if (player == "alice")
+                {
+                    var own = result.Snapshots[player].Draft!;
+                    Assert.True(own.Confirmed);
+                    Assert.Equal(expected[player], own.Picked.Select(c => c.CardNo));
+                    Assert.Equal(draft.Cards.Skip(1).Select(c => (c.CardNo, c.Foil)), own.Cards.Select(c => (c.CardNo, c.Foil)));
+                    Assert.Equal(["WAIT"], run.Live.PromptFor(player).Actions);
+                    Assert.Equal(MatchStateHasher.HashValue(b.Draft! with { OpponentConfirmed = true }),
+                        MatchStateHasher.HashValue(result.Snapshots["bob"].Draft));
+                }
+                if (number == 52 && player == "bob")
+                {
+                    Assert.Equal(["DRAFT_PICKED", "DRAFT_COMPLETED"], result.Events.Select(item => item.Kind));
+                    Assert.True((await Send(run, player, "pick-52", raw)).IsDuplicate);
+                }
+                else
+                {
+                    Assert.Single(result.Events);
+                    Assert.Null(result.State.PlayerSealedPools);
+                }
             }
         }
 
@@ -167,7 +218,10 @@ public sealed partial class TwoPlayerDraftSessionTests(ITestOutputHelper output)
             var snapshot = run.Live.SnapshotFor(player);
             Assert.Null(snapshot.Draft);
             Assert.Empty(snapshot.SealedPool!.Packs);
-            Assert.Equal(36, selected.Count);
+            Assert.Equal(52, selected.Count);
+            var size = PassDeck.Current.Count(selected, true);
+            Assert.Equal(size.TraitLimit, snapshot.SealedPool.TraitLimit);
+            Assert.Equal(size.MaxMainDeckCount, snapshot.SealedPool.MaxMainDeckCount);
             Assert.Equal(selected.Order(), snapshot.SealedPool.Pool
                 .SelectMany(row => Enumerable.Repeat(row.CardNo, row.Count)).Order());
         }
@@ -179,7 +233,7 @@ public sealed partial class TwoPlayerDraftSessionTests(ITestOutputHelper output)
             foreach (var player in expected.Keys)
             {
                 var deck = await SealedSubmittedOpeningTests.Deck(run.State.PlayerSealedPools![player], false, false, 1);
-                await run.Act(player, new SubmitDeckCommand("", "", deck.MainDeck, deck.RuneDeck, deck.Battlefields));
+                await run.Act(player, new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo, deck.MainDeck, deck.RuneDeck, deck.Battlefields));
             }
             await run.Act("alice", new ReadyCommand());
             await run.Act("bob", new ReadyCommand());
@@ -189,6 +243,7 @@ public sealed partial class TwoPlayerDraftSessionTests(ITestOutputHelper output)
             Assert.Equal(poolHash, MatchStateHasher.HashValue(run.State.PlayerSealedPools));
             Assert.Empty(SealedRoomPools.Validate(run.State));
         }
+        Assert.Equal(sets, run.Live.SnapshotFor("alice").DraftSets);
         Assert.Equal("alice", run.State.WinnerPlayerId);
         Assert.Equal(MatchStatuses.Finished, run.State.Status);
         var history = new InMemoryMatchResultStore();
@@ -209,14 +264,14 @@ public sealed partial class TwoPlayerDraftSessionTests(ITestOutputHelper output)
         };
         int Bytes(object? value) => JsonSerializer.SerializeToUtf8Bytes(value, json).Length;
         var entries = run.Journal.Entries.Where(entry => entry.CommandType == CommandTypes.DraftPick).ToArray();
-        Assert.Equal(72, entries.Length);
+        Assert.Equal(104, entries.Length);
         var state = entries.Sum(entry => Bytes(entry.AuthoritativeState));
         var snapshots = entries.Sum(entry => entry.Snapshots.Values.Sum(Bytes));
         var prompts = entries.Sum(entry => entry.Prompts.Values.Sum(Bytes));
         var total = state + snapshots + prompts;
         var metadata = entries.Sum(entry => (1 + entry.Snapshots.Count + entry.Prompts.Count)
             * (Bytes(entry.RuleInputs) + Bytes(entry.RulesEvidence ?? [])));
-        output.WriteLine($"72 picks: state={state}, snapshots={snapshots}, prompts={prompts}, payloadBytes={total}, metadataJson={metadata}");
+        output.WriteLine($"104 picks: state={state}, snapshots={snapshots}, prompts={prompts}, payloadBytes={total}, metadataJson={metadata}");
         Assert.InRange(total + metadata, 1, 5_000_000);
     }
 }

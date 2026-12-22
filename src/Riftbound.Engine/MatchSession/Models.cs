@@ -1062,8 +1062,10 @@ public sealed record MatchSessionOptions(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? TwoPlayerDraftVersion { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? DraftSets { get; init; }
     [JsonIgnore]
-    public int? DraftPackCount => TwoPlayerDraftVersion is null ? null : TwoPlayerDraft.PackCount(SealedPacks);
+    public int? DraftPackCount => TwoPlayerDraftVersion is null ? null : PassDraft.Rounds * PassDraft.Seats;
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int ConstructedBestOf { get; init; }
@@ -1091,8 +1093,12 @@ public sealed record MatchSessionOptions(
 
     // Creation and accepted rematches must validate the same version and ordered pack mix.
     public static MatchSessionOptions ForSealed(string? setCode, IReadOnlyList<SealedPackChoiceDto>? packs,
-        int bestOf, bool twoPlayerDraft)
+        int bestOf, bool twoPlayerDraft, IReadOnlyList<string>? draftSets = null)
     {
+        if (draftSets is not null && (!twoPlayerDraft || !string.IsNullOrWhiteSpace(setCode)))
+            throw new ArgumentException("轮抽请选择单一系列或按顺序指定四包。");
+        if (twoPlayerDraft && draftSets is null)
+            draftSets = Enumerable.Repeat(setCode ?? "", PassDraft.Rounds).ToArray();
         var options = new MatchSessionOptions(false, OfficialDeckFormat.Sealed)
         {
             HideSubmittedDeckIdentities = true,
@@ -1102,7 +1108,8 @@ public sealed record MatchSessionOptions(
                 SetCode = (pack.SetCode ?? string.Empty).Trim().ToUpperInvariant()
             }).ToImmutableArray(),
             SealedBestOf = bestOf,
-            TwoPlayerDraftVersion = twoPlayerDraft ? TwoPlayerDraft.Version : null
+            TwoPlayerDraftVersion = twoPlayerDraft ? PassDraft.Version : null,
+            DraftSets = draftSets?.Select(code => (code ?? "").Trim().ToUpperInvariant()).ToImmutableArray()
         };
         SealedRoomPools.RequireOptions(options);
         return options;
@@ -1127,6 +1134,7 @@ public sealed record MatchSessionOptions(
         && SealedSetCode == other.SealedSetCode
         && SealedBestOf == other.SealedBestOf
         && TwoPlayerDraftVersion == other.TwoPlayerDraftVersion
+        && (DraftSets ?? []).SequenceEqual(other.DraftSets ?? [])
         && ConstructedBestOf == other.ConstructedBestOf
         && (SealedPacks ?? []).SequenceEqual(other.SealedPacks ?? [])
         && (ReferenceEquals(SealedPoolOverridesByPlayer, other.SealedPoolOverridesByPlayer)
@@ -1149,6 +1157,7 @@ public sealed record MatchSessionOptions(
         hash.Add(SealedSetCode, StringComparer.Ordinal);
         hash.Add(SealedBestOf);
         hash.Add(TwoPlayerDraftVersion, StringComparer.Ordinal);
+        foreach (var set in DraftSets ?? []) hash.Add(set, StringComparer.Ordinal);
         hash.Add(ConstructedBestOf);
         foreach (var pack in SealedPacks ?? []) hash.Add(pack);
         hash.Add(MatchStateHasher.HashValue(SealedPoolOverridesByPlayer), StringComparer.Ordinal);
