@@ -9,7 +9,7 @@ internal static class MaskedAttendantSqlAcceptance
     public static async Task RunAsync(NpgsqlDataSource source, string output)
     {
         Directory.CreateDirectory(output);
-        var room="postgres-masked-"+Guid.NewGuid().ToString("N");
+        var room=RoomIdentifiers.Canonicalize("postgres-masked-"+Guid.NewGuid().ToString("N"));
         var json=new JsonSerializerOptions(JsonSerializerDefaults.Web){WriteIndented=true};
         var initial=new MatchState(room,tick:0,turnNumber:1,activePlayerId:"P1",seats:new Dictionary<string,string>{{"P1","P1"},{"P2","P2"}},seed:424242,
             status:MatchStatuses.InProgress,phase:MatchPhases.Main,timingState:TimingStates.NeutralOpen,

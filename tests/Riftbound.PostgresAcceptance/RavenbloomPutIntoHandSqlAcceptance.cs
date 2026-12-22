@@ -25,7 +25,7 @@ internal static class RavenbloomPutIntoHandSqlAcceptance
             var spell = data.GetProperty("spell").GetBoolean(); var branch = spell ? "spell" : "unit";
             var battlefield = data.GetProperty("battlefield").GetString()!;
             var top = data.GetProperty("expectedRevealedObjectId").GetString()!;
-            var room = "postgres-ravenbloom-put-hand-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("postgres-ravenbloom-put-hand-" + Guid.NewGuid().ToString("N"));
             var initial = MatchReplayInitialStateBuilder.FromSeats(room,
                 new Dictionary<string, string> { ["P1"] = "P1", ["P2"] = "P2" });
             Check(initial.Tick == 0 && initial.Seed == 0 && initial.CardObjects.Count == 0, "Original ordinary blank seed0.");

@@ -17,7 +17,7 @@ on:
         type: choice
         required: false
         default: none
-        options: ['none', 'optional-additional-cost-reductions', 'imposed-movement']
+        options: ['none', 'payment-resource-surplus', 'optional-additional-cost-reductions', 'instruction-power-payment', 'restricted-mana-lux', 'imposed-movement']
 
 permissions:
   contents: read
@@ -497,7 +497,7 @@ jobs:
           python3 - <<'PY'
           import os
           assert os.environ['RIFTBOUND_POSTGRES_PARTITION'] in {'0', '1', '2', '3'}
-          assert os.environ['RIFTBOUND_PAYMENT_RECONNECT_CASE'] in {'none', 'optional-additional-cost-reductions', 'imposed-movement'}
+          assert os.environ['RIFTBOUND_PAYMENT_RECONNECT_CASE'] in {'none', 'payment-resource-surplus', 'optional-additional-cost-reductions', 'instruction-power-payment', 'restricted-mana-lux', 'imposed-movement'}
           PY
           python3 scripts/ci-candidate.py --expected "$RIFTBOUND_FIXED_COMMIT" --event-sha "$RIFTBOUND_FIXED_COMMIT" --output var/qa/ci-postgres-runtime/checkout.json
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
@@ -519,7 +519,7 @@ jobs:
           retention-days: 90
 
       - name: Selected payment SQL and authenticated reconnect diagnostic
-        if: ${{ inputs.payment_reconnect_case != 'none' }}
+        if: ${{ !cancelled() && inputs.payment_reconnect_case != 'none' }}
         env:
           PGPASSWORD: riftbound_ci
         run: >-

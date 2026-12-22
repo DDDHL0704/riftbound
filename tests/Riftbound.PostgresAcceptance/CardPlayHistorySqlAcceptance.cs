@@ -15,7 +15,7 @@ internal static class CardPlayHistorySqlAcceptance
     private static async Task RunBranch(NpgsqlDataSource source, string output, string branch)
     {
         Directory.CreateDirectory(output);
-        var room = "typed-play-" + Guid.NewGuid().ToString("N");
+        var room = RoomIdentifiers.Canonicalize("typed-play-" + Guid.NewGuid().ToString("N"));
         var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true };
         var initial = Initial(room, branch == "control");
         var engine = new CoreRuleEngine(); var journal = new PostgresMatchJournal(source);

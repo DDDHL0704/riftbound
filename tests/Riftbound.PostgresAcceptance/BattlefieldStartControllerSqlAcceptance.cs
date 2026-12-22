@@ -20,7 +20,7 @@ internal static class BattlefieldStartControllerSqlAcceptance
         async Task Run(string branch)
         {
             var folder = Path.Combine(output, branch); Directory.CreateDirectory(folder);
-            var room = "battlefield-start-controller-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("battlefield-start-controller-" + Guid.NewGuid().ToString("N"));
             var journal = new OriginalJournal(new PostgresMatchJournal(source), folder);
             var players = new PostgresMatchPlayerStore(source); var store = new PostgresMatchRecoveryStore(source);
             IMatchSession session = new MatchSession(room, new CoreRuleEngine(), journal, players);
