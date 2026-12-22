@@ -426,7 +426,7 @@ export function Battlefield(props: BattlefieldProps) {
       // from its slot while it did (the hand re-lays out at the same time); it now shows in the slot at once.
       render(s.objectId, "board", { peek: s.sidePlayerId === meId || s.controllerId === meId, still: true })
     ) : (
-      <div className="standby-hidden" key={s.slotId} title="对手的待命牌">
+      <div className="standby-hidden" key={s.slotId} data-slot={s.slotId} title="对手的待命牌">
         <span className="card__back" />
         <span className="card__ribbon card__ribbon--opp">待命</span>
       </div>
