@@ -37,6 +37,21 @@ public sealed class PlayCostTargetlessPreviewTests
     }
 
     [Fact]
+    public void PiercingLightQuotesItsCostBeforeAUnitIsChosen()
+    {
+        const string card = "SFD·023/221";
+        var state = PlayCostPreviewTests.Position(new(5, 5), card);
+
+        var quote = new CoreRuleEngine().PreviewPlayCard(state, "P1",
+            PlayCostPreviewTests.Request(state, new PlayCardCommand("CARD", card, [])));
+
+        Assert.True(quote.IsValid, quote.Message);
+        Assert.True(quote.RequiresTargetSelection);
+        Assert.Equal(2, quote.Cost!.Mana);
+        Assert.Equal(1, quote.Cost.PowerByTrait[RuneTrait.Red]);
+    }
+
+    [Fact]
     public void InvalidTargetQuoteReturnsTheCommandRejectionReason()
     {
         var state = Position(new(20, 20));
