@@ -70,6 +70,12 @@ export function cardName(cardNo: string | null | undefined) {
   return cardInfo(cardNo)?.name ?? cardNo ?? "未知卡牌";
 }
 
+/** An ability's text without the name the server puts in front ("学徒铁匠：移动后…"), for where the card itself is shown. */
+export function abilityText(label: string | undefined, cardNo: string | null | undefined) {
+  const name = cardInfo(cardNo)?.name;
+  return name && label?.startsWith(`${name}：`) ? label.slice(name.length + 1) : label;
+}
+
 // Server labels name cards by number ("横置友方单位：UNL-053/219", "OGN·042b/298"); read them as names.
 const CARD_NO = /[A-Z]{2,4}[·-][A-Za-z0-9*]+(?:\/\d+)?(?:·[A-Z])?/g;
 
@@ -197,15 +203,16 @@ export function tokenizeEffect(effect: string): EffectToken[] {
   return out;
 }
 
-/** Rune payment choices arrive labelled by card number ("回收符文支付：OGN·089/298"); name the rune instead. */
+/** Payment choices arrive labelled by card number ("回收符文支付：OGN·089/298"); name the card instead. */
 export function paymentChoiceLabel(id: string, raw: string, objects: Record<string, GameObject>) {
   const label = nameObjectIds(raw, objects);
   const tail = id.split(":").pop() ?? id;
   const o = objects[id] ?? objects[tail];
   if (!o) return nameCardNumbers(label);
-  // A label that already names the card ("让学徒铁匠变为休眠状态") reads as it is.
   const name = cardName(o.cardNo);
-  return label.includes(name) ? label : `${label.split(/[：:]/)[0]}：${name}`;
+  if (id.startsWith("RECYCLE_RUNE:")) return `回收${name}`;
+  // A label that already names the card ("让学徒铁匠变为休眠状态") reads as it is, less the card's number ("拉克丝法术费用：OGS·014/024").
+  return label.includes(name) ? label.replace(`：${o.cardNo}`, "") : `${label.split(/[：:]/)[0]}：${name}`;
 }
 
 // A real object id: the seat's name, the zone, the card number's parts ("甲-RUNE-SFD-R01-11").
