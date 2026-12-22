@@ -20039,7 +20039,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return true;
     }
 
-    private static bool IsStackItemTargetConditionAllowed(
+    internal static bool IsStackItemTargetConditionAllowed(
         MatchState state,
         string playerId,
         string objectId,
@@ -20180,7 +20180,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 || CardObjectHasTag(state.CardObjects, objectId, CardObjectTags.EquipmentCard));
     }
 
-    private static bool AreAttachDetachTargetsAllowed(
+    internal static bool AreAttachDetachTargetsAllowed(
         MatchState state,
         CardBehaviorDefinition behavior,
         IReadOnlyList<string> targetObjectIds)
