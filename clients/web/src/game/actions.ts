@@ -113,6 +113,23 @@ export function recyclesByLoss(recycles: string[], taps: string[]) {
 }
 
 /**
+ * A rune can be exhausted for mana and still be recycled for power. When a payment recycles a rune that is still
+ * ready, the same command exhausts it first (taps are sent before recycles), so its mana is not lost with the rune;
+ * the play's other taps shrink by the mana this adds. One command, no separate TAP_RUNE round trip.
+ */
+export function tapBeforeRecycle(action: ObjectAction, sel: Selection, ready: (runeId: string) => boolean): Selection {
+  const objectOf = (id: string) => id.split(":").pop() ?? id;
+  const recycled = new Set([...(sel.legend ?? []), ...sel.optionalCosts].filter(isRecycle).map(objectOf));
+  const taps = sel.optionalCosts.filter(isTap);
+  const own = [...recycled].filter((id) => ready(id) && !taps.some((t) => objectOf(t) === id));
+  if (!own.length) return sel;
+  // The taps to give up are those of runes that stay; a recycled one's own tap is what this is about.
+  const drop = new Set(taps.filter((t) => !recycled.has(objectOf(t))).slice(0, own.length));
+  const added = own.map((id) => action.taps.find((t) => objectOf(t) === id) ?? `TAP_RUNE:${id}`);
+  return { ...sel, optionalCosts: [...sel.optionalCosts.filter((c) => !drop.has(c)), ...added] };
+}
+
+/**
  * The rune taps and recycles that pay an assembly (#740, #751). Its mana cost depends on the unit it goes
  * on (`manaCostByTargetObjectId`: some equipment costs less on a stronger unit), so it is only known once
  * the target is chosen. Each colored power must come from a rune of that color: `paymentResourcePowerByChoice`
@@ -583,9 +600,9 @@ export function buildCommand(action: ObjectAction, sel: Selection): Record<strin
     cmd[b.field] = value;
   }
   if (action.modes) {
+    // Each mode names its own targets. The spell has none of its own, but the server takes no play without the list.
     cmd.modeChoices = action.modes.map((mode) => ({ mode, targetObjectIds: sel.modeTargets?.[mode] ?? [] }));
-    delete cmd.targetObjectIds;
-    delete cmd.targetObjectId;
+    cmd.targetObjectIds = [];
   }
   // Sequential-movement spells name a destination per target instead of one shared destination.
   if (req.movementDestinationChoicesByIndex && sel.movements?.length) {
