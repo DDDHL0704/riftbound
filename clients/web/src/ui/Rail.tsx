@@ -7,7 +7,7 @@ import { cardName, choiceCardNo, nameObjectIds, paymentChoiceLabel } from "../ga
 import { choiceObjectIds, enabledCandidate, isRecycle, isTap } from "../game/actions";
 import { fillByIndex, suggestCombat, suggestEffect, type Assignment, type Required } from "../game/decisions";
 import type { Choice, GameObject, Prompt, Snapshot } from "../game/types";
-import { needsLayout, plainDecline, ruleChoiceParts, ruleChoiceTitle } from "../game/ruleChoice";
+import { needsLayout, plainDecline, ruleChoiceParts, ruleChoiceTitle, wayOut } from "../game/ruleChoice";
 import { RuleChoiceBody } from "./table/RuleChoice";
 import { aimQuantity, answerRound, followedQuantity, forgetQuantity, halfFor, quantityChoice, quantityWords, type QuantityChoice } from "../game/quantity";
 import { Card, EffectText, holdToRead, type HoverHandler } from "./Card";
@@ -55,11 +55,11 @@ type RailProps = {
  * A rule choice midway through an action arrives as a payment; its own label says what is being chosen, unless the
  * kind of choice has plainer words of its own.
  */
-function ruleChoiceLabel(prompt: Prompt | null, kind: string | null | undefined, objects: Record<string, GameObject>): { title: string; note?: string; stack?: boolean } | undefined {
+function ruleChoiceLabel(prompt: Prompt | null, kind: string | null | undefined, objects: Record<string, GameObject>): ReturnType<typeof ruleChoiceTitle> {
   const pay = enabledCandidate(prompt, "PAY_COST");
   if (pay?.metadata?.paymentWindow !== "RULE_REPLACEMENT" || !pay.label) return undefined;
   const choices = pay.selectionSteps?.[0]?.choices ?? [];
-  const t: { title: string; note?: string; stack?: boolean } = ruleChoiceTitle(kind, prompt?.reason ?? undefined, objects, choices) ?? { title: pay.label };
+  const t = ruleChoiceTitle(kind, prompt?.reason ?? undefined, objects, choices) ?? { title: pay.label };
   // A note that only repeats a button (支付 1 紫色符能，以此抽一张牌, once the pool can pay it) is left out.
   return t.note && choices.some((c) => c.label === t.note) ? { ...t, note: undefined } : t;
 }
@@ -127,7 +127,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
   const ruleTop = rule?.stack ? snapshot.stack[snapshot.stack.length - 1] : undefined;
   const ruleSource = ruleTop?.sourceObjectId
     ? objects[ruleTop.sourceObjectId] ?? (ruleTop.cardNo ? ({ objectId: ruleTop.sourceObjectId, cardNo: ruleTop.cardNo } as GameObject) : undefined)
-    : undefined;
+    : objects[rule?.source ?? ""];
   const [confirmSurrender, setConfirmSurrender] = useState(false);
   const surrender = useRef<HTMLButtonElement>(null);
   const cancelSurrender = () => {
@@ -252,7 +252,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
           Boolean(quantity && objects[quantity.purpose])
         }
         title={actionable ? quantityText?.title ?? rule?.title ?? choiceTitle ?? view?.title ?? "行动" : "等待对手"}
-        source={actionable ? (quantity ? objects[quantity.source] : choiceSource ?? ruleSource) : undefined}
+        source={actionable ? (quantity ? objects[quantity.source] ?? ruleSource : choiceSource ?? ruleSource) : undefined}
         message={quantityText ? quantityText.note : !actionable ? undefined : rule ? rule.note : ownWords(view?.message || prompt?.reason)}
       >
         <RewindRequestBar snapshot={snapshot} prompt={prompt} meId={meId} />
@@ -887,19 +887,20 @@ const QUANTITY_BUTTONS = 12;
  */
 function QuantityPanel({ prompt, q, pending }: { prompt: Prompt | null; q: QuantityChoice; pending: boolean }) {
   // Read once per question: answering the round narrows the kept pick, and the box keeps showing it meanwhile.
-  const [followed] = useState(() => followedQuantity(q));
+  const [followed, setFollowed] = useState(() => followedQuantity(q));
   const [typed, setTyped] = useState(String(q.min));
   const [clicked, setClicked] = useState<number | null>(null);
+  const answer = (id: string) =>
+    void client.submit({ cmdType: "PAY_COST", paymentId: q.paymentId, paymentWindow: q.paymentWindow, paymentChoiceIds: [id] }).then((r) => {
+      if (r?.accepted) return;
+      // Refused, or the connection broke: the same question stands, and the player picks again from what is left.
+      forgetQuantity();
+      setFollowed(null);
+      setClicked(null);
+    });
   const send = (value: number) => {
     const half = halfFor(q, value);
-    if (!half) return;
-    void client
-      .submit({ cmdType: "PAY_COST", paymentId: q.paymentId, paymentWindow: q.paymentWindow, paymentChoiceIds: [half.id] })
-      .then((r) => {
-        if (r?.accepted) return;
-        forgetQuantity();
-        setClicked(null);
-      });
+    if (half) answer(half.id);
   };
   // A new question forgets an old pick; a round that only narrows the pick is answered here.
   useEffect(() => {
@@ -918,6 +919,11 @@ function QuantityPanel({ prompt, q, pending }: { prompt: Prompt | null; q: Quant
   const from = followed?.from ?? q.min;
   const to = followed?.to ?? q.max;
   const chosen = followed?.value ?? clicked ?? undefined;
+  const back = q.back && (
+    <button className="btn btn--wide" disabled={chosen != null || pending} onClick={() => answerRound(q, prompt?.promptId) && answer(q.back!)}>
+      返回
+    </button>
+  );
   if (to - from + 1 > QUANTITY_BUTTONS) {
     const n = Number(typed);
     return (
@@ -941,6 +947,7 @@ function QuantityPanel({ prompt, q, pending }: { prompt: Prompt | null; q: Quant
             确认
           </button>
         </div>
+        {back}
       </div>
     );
   }
@@ -958,6 +965,7 @@ function QuantityPanel({ prompt, q, pending }: { prompt: Prompt | null; q: Quant
           </button>
         ))}
       </div>
+      {back}
     </div>
   );
 }
@@ -1012,7 +1020,7 @@ function PayPanel({
       .find((o) => o?.cardNo && o.tags.some((t) => t === "CARD_TYPE:RUNE" || t === "CARD_TYPE:UNIT"));
   // Cards only when every option does the same thing to its own rune or unit. Two options on one card (keep or
   // banish it) or different verbs (remove one target, restore another) stay buttons that say what they do.
-  const options = (steps[0]?.choices ?? []).filter((c: Choice) => !/DECLINE/.test(c.id));
+  const options = (steps[0]?.choices ?? []).filter((c: Choice) => !wayOut(c.id));
   const optionObjects = options.map((c) => tableObject(c)?.objectId);
   const verbs = new Set(options.map((c) => (c.id.includes(":") ? c.id.split(":")[0] : "")));
   const cardOptions =
@@ -1096,11 +1104,11 @@ function PayPanel({
           {steps[0].choices.filter((c) => !cardOptions.includes(c)).map((c) => (
             <button
               key={c.id}
-              className={`btn btn--wide${/DECLINE/.test(c.id) ? "" : " btn--primary"}`}
-              disabled={!/DECLINE/.test(c.id) && !canPay}
-              onClick={() => void (/DECLINE/.test(c.id) ? decline(c.id) : pay([c.id]))}
+              className={`btn btn--wide${wayOut(c.id) ? "" : " btn--primary"}`}
+              disabled={!wayOut(c.id) && !canPay}
+              onClick={() => void (wayOut(c.id) ? decline(c.id) : pay([c.id]))}
             >
-              {/DECLINE/.test(c.id) ? c.label : payLabel(choiceText(c, objects))}
+              {wayOut(c.id) ? c.label : payLabel(choiceText(c, objects))}
             </button>
           ))}
         </div>

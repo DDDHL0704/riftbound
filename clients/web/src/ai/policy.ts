@@ -1,7 +1,7 @@
 import { buildCommand, enabledCandidate, initialSelection, isRecycle, isTap, objectActions, powerFrom, type ObjectAction, type Selection } from "../game/actions";
 import { cardInfo } from "../game/cards";
 import { fillByIndex, suggestCombat, suggestEffect } from "../game/decisions";
-import { onlyGains } from "../game/ruleChoice";
+import { onlyGains, wayOut } from "../game/ruleChoice";
 import type { Choice, GameObject, Prompt, Snapshot } from "../game/types";
 import { placeFiltered, targetOptions } from "../ui/table/pick";
 
@@ -223,6 +223,20 @@ function effectOptions(ctx: Ctx, without: Option[]): Option[] {
   return [...options(plays.filter(worth)), ...without, ...options(refusals), ...options(plays.filter((x) => !worth(x)))];
 }
 
+/** Asked which unit: its own weakest is destroyed, the other player's strongest goes back to hand or none does. */
+function preferUnit(ctx: Ctx, choices: Choice[]): Choice | undefined {
+  const power = (c: Choice) => ctx.objects[c.id]?.effectivePower ?? 0;
+  switch (ctx.snapshot.timing.pendingPayment?.choiceKind) {
+    case "KINGS_EDICT_CHOOSE_UNIT":
+    case "EACH_PLAYER_DESTROY_OWN_UNIT":
+      return [...choices].sort((a, b) => power(a) - power(b))[0];
+    case "HURRICANE_SWEEP_RETURN_UNIT":
+      return choices.filter((c) => controllerOf(ctx.objects[c.id]) !== ctx.me).sort((a, b) => power(b) - power(a))[0];
+    default:
+      return choices[0];
+  }
+}
+
 function payOptions(ctx: Ctx): Option[] {
   const cand = enabledCandidate(ctx.prompt, "PAY_COST");
   const md = cand?.metadata ?? {};
@@ -241,11 +255,11 @@ function payOptions(ctx: Ctx): Option[] {
   const base = { cmdType: "PAY_COST", paymentId: md.paymentId, paymentWindow: md.paymentWindow };
   const pay = (ids: string[]) => ({ ...base, paymentChoiceIds: [...taps.slice(0, missingMana), ...ids, ...recycles.slice(0, missingPower)] });
   const first = steps[0]?.choices ?? [];
-  const decline = first.find((c) => /DECLINE/.test(c.id));
+  const decline = first.find((c) => wayOut(c.id));
   // A rule choice may offer runes to tap or recycle before it can be paid (MODE_INSTRUCTION_PAYMENT); those only gain
   // resources and ask again, so they are not an answer. With power of another colour floating, taking them would
   // recycle rune after rune.
-  const accept = first.find((c) => !/DECLINE/.test(c.id) && !onlyGains(c.id));
+  const accept = preferUnit(ctx, first.filter((c) => !wayOut(c.id) && !onlyGains(c.id)));
   const out: Option[] = [];
   if (canPay && (accept || !steps.length)) out.push({ key: "pay", cmd: steps.length ? pay([accept!.id]) : pay(spend.map((c) => c.id)), pause: 500 });
   if (decline) out.push({ key: "decline", cmd: { ...base, paymentChoiceIds: [decline.id] }, pause: 500 });

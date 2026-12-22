@@ -53,7 +53,7 @@
   left: 50%;
   width: var(--w);
   height: calc(var(--w) * var(--card-ratio));
-  transform: translate(-50%, -50%) rotate(90deg);
+  transform: translate(-50%, -50%) rotate(var(--lying, 90deg));
   filter: saturate(0.7) brightness(0.88);
 }
 .card--interactive {
@@ -390,7 +390,7 @@
   transform: translateY(-4px) scale(1.04);
 }
 .card-slot--exhausted .card--interactive:hover {
-  transform: translate(-50%, -56%) rotate(90deg) scale(1.04);
+  transform: translate(-50%, -56%) rotate(var(--lying, 90deg)) scale(1.04);
 }
 .card-slot--landscape .card--interactive:hover {
   transform: translate(-50%, -56%) rotate(-90deg) scale(1.04);

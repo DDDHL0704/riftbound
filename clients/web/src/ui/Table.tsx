@@ -11,6 +11,7 @@ import {
   isTap,
   objectActions,
   recyclesByLoss,
+  tapBeforeRecycle,
   type ActionStep,
   type ObjectAction,
   type Selection,
@@ -59,10 +60,12 @@ import {
   chooseLegend,
   chosenLegend,
   GROUP,
+  legendReady,
   legendRuneChoices,
   offeredCosts,
   offeredSelection,
   placeFiltered,
+  plainPlay,
   quoteStale,
   rewind,
   skipDeadTargets,
@@ -71,6 +74,7 @@ import {
   targetTaken,
   toggleCost,
   toggleLegendRune,
+  withCosts,
   withPowerCut,
   withQuote,
   type Pick,
@@ -91,16 +95,18 @@ import { loadMatchDeck } from "../game/matchDeck";
 import { usePractice } from "../ai/practice";
 import { useAwayAlert } from "./table/awayAlert";
 import { quantityChoice } from "../game/quantity";
-import { answersOnTable, rescuedUnits } from "../game/ruleChoice";
+import { answersOnTable, askedOnTable, namedCards } from "../game/ruleChoice";
 
 export type Hover = { cardNo: string; object?: GameObject; rect?: DOMRect } | null;
 
 /** Zones whose cards lie face up on the board (piles such as the trash open in a viewer instead). */
 const ON_TABLE = new Set(["BASE", "BATTLEFIELD", "HAND", "LEGEND", "CHAMPION"]);
 
-/** The pick with the server's quote, or with its reason for turning the play down. */
-const quotedPick = (pick: Pick, quote: PlayCostQuote | null) =>
-  withQuote(pick, quote, quote && !quote.canPay ? readableError(quote.errorCode, quote.message) : undefined);
+/** The pick with the server's quote and the runes it taps besides, or with its reason for turning the play down. */
+const quotedPick = (pick: Pick, { quote, added }: { quote: PlayCostQuote | null; added: string[] }): Pick => ({
+  ...withQuote(pick, quote, quote && !quote.canPay ? readableError(quote.errorCode, quote.message) : undefined),
+  addedTaps: added,
+});
 
 export function Table({ state, snapshot, prompt }: { state: ClientState; snapshot: Snapshot; prompt: Prompt | null }) {
   const meId = state.handle;
@@ -119,8 +125,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const promptType = prompt?.view?.type ?? "WAIT";
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [pick, setPick] = useState<Pick | null>(null);
-  const pickNow = useRef(pick);
-  pickNow.current = pick;
+  /** How many plays and other actions were started, so an answer about an earlier one can tell it is late. */
+  const starts = useRef(0);
   const [mulligan, setMulligan] = useState<string[]>([]);
   const [hover, setHover] = useState<Hover>(null);
   const [zoneView, setZoneView] = useState<ZoneView>(null);
@@ -163,7 +169,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     const md = cand?.metadata;
     const first = cand?.selectionSteps?.[0];
     if (!cand || !md || md.paymentWindow !== "RULE_REPLACEMENT" || !first || md.cost?.mana || md.cost?.power || quantity) return null;
-    return { md, map: answersOnTable(first.choices) };
+    return { md, choices: first.choices, map: answersOnTable(first.choices) };
   }, [prompt, quantity]);
   // A card choice (the decision box's cards) is answered on the board too: its cards light up and toggle on click.
   const cardChoice = useCardChoice(prompt, objects);
@@ -190,12 +196,13 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   // on its targets is asked about as soon as they are chosen.
   const quoting = useRef(0);
   useEffect(() => {
-    if (!pick || !quoteStale(pick)) return;
+    // A legend still short of its runes has no price yet, and holds the play back by itself.
+    if (!pick || !quoteStale(pick) || !legendReady(pick)) return;
     const asked = pick;
     const n = ++quoting.current;
-    void client.quotePlayWithTaps(buildCommand(asked.action, asked.sel), asked.action.taps).then(({ quote }) => {
+    void client.quotePlayWithTaps(buildCommand(asked.action, asked.sel), asked.action.taps).then((answer) => {
       if (n !== quoting.current) return;
-      setPick((cur) => (cur && cur.action === asked.action && cur.sel === asked.sel ? quotedPick(cur, quote) : cur));
+      setPick((cur) => (cur && cur.action === asked.action && cur.sel === asked.sel ? quotedPick(cur, answer) : cur));
     });
   }, [pick]);
 
@@ -333,23 +340,9 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     return client.submit({ cmdType, sourceObjectId: ids[0], sourceObjectIds: ids.slice(0, 12) });
   };
 
-  /**
-   * A rune can be exhausted for mana and still be recycled for power. When a payment recycles a rune that is still
-   * ready, the same command exhausts it first (taps are sent before recycles), so its mana is not lost with the rune;
-   * the play's other taps shrink by the mana this adds. One command, no separate TAP_RUNE round trip.
-   */
-  const tapBeforeRecycle = (action: ObjectAction, sel: Selection): Selection => {
-    const objectOf = (id: string) => id.split(":").pop() ?? id;
-    const tappedByPay = new Set(sel.optionalCosts.filter(isTap).map(objectOf));
-    const ready = [...(sel.legend ?? []), ...sel.optionalCosts]
-      .filter(isRecycle)
-      .map(objectOf)
-      .filter((id) => tapIds.has(id) && !objects[id]?.isExhausted && !tappedByPay.has(id));
-    if (!ready.length) return sel;
-    const ownTaps = ready.map((id) => action.taps.find((t) => objectOf(t) === id) ?? `TAP_RUNE:${id}`);
-    const drop = new Set(sel.optionalCosts.filter(isTap).slice(0, ready.length));
-    return { ...sel, optionalCosts: [...sel.optionalCosts.filter((c) => !drop.has(c)), ...ownTaps] };
-  };
+  const tapFirst = (action: ObjectAction, sel: Selection) => tapBeforeRecycle(action, sel, (id) => tapIds.has(id) && !objects[id]?.isExhausted);
+  /** The payment as it goes to the server: with the runes the quote added, those recycled while ready tapped first. */
+  const asPaid = ({ action, sel, addedTaps = [] }: Pick) => tapFirst(action, { ...sel, optionalCosts: [...addedTaps, ...sel.optionalCosts] });
 
   // ---------- picking ----------
   const currentStep: ActionStep | undefined = pick ? pick.action.steps[pick.step] : undefined;
@@ -429,28 +422,16 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   );
   // A rule choice whose every answer can be clicked on the table (a unit to return or destroy, where a unit goes) is
   // answered there, so the decision box waits at the edge too instead of covering those cards.
-  const ruleOnTable = Boolean(
-    ruleChoice &&
-      !pick &&
-      (() => {
-        const options = (enabledCandidate(prompt, "PAY_COST")?.selectionSteps?.[0]?.choices ?? []).filter((c) => !/DECLINE/.test(c.id));
-        return (
-          options.length > 0 &&
-          options.every((c) =>
-            choiceObjectIds(c).some(
-              (id) => ruleChoice.map.has(id) && (id === "BASE" || id.startsWith("BASE:") || ON_TABLE.has(String(objects[id]?.location?.zone ?? ""))),
-            ),
-          )
-        );
-      })(),
-  );
-  // Offered cards that look alike get a number, shown on the board and in the decision box or pick bar alike. So do
-  // units about to be destroyed, which the box offers to save.
   const choiceKind = snapshot.timing.pendingPayment?.choiceKind;
+  const onTable = (id: string) => id === "BASE" || id.startsWith("BASE:") || ON_TABLE.has(String(objects[id]?.location?.zone ?? ""));
+  const ruleOnTable = Boolean(ruleChoice && !pick && askedOnTable(ruleChoice.choices, choiceKind, onTable));
+  // Offered cards that look alike get a number, shown on the board and in the decision box or pick bar alike. A rule
+  // choice numbers every card it is about, also where a click on the table would not say which answer is meant.
   const badges = useMemo(() => {
-    const dying = rescuedUnits(enabledCandidate(prompt, "PAY_COST")?.selectionSteps?.[0]?.choices ?? [], choiceKind);
-    return duplicateBadges(dying.length ? dying : [...legal.keys()], objects);
-  }, [prompt, choiceKind, legal, objects]);
+    const pay = enabledCandidate(prompt, "PAY_COST");
+    const asked = pay?.metadata?.paymentWindow === "RULE_REPLACEMENT" ? pay.selectionSteps?.[0]?.choices : undefined;
+    return duplicateBadges(asked ? namedCards(asked, objects) : [...legal.keys()], objects);
+  }, [prompt, legal, objects]);
 
   const submitPick = (picked: Pick) => {
     setPick(null);
@@ -471,11 +452,11 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     }
     if (p.action.cmdType === "ASSEMBLE_EQUIPMENT") {
       // Its cost is known only now that the unit is chosen; one command pays it with taps and color-matched recycles.
-      void client.submit(buildCommand(p.action, tapBeforeRecycle(p.action, assemblyPayment(p.action, p.sel))), p.action.promptId);
+      void client.submit(buildCommand(p.action, tapFirst(p.action, assemblyPayment(p.action, p.sel))), p.action.promptId);
       return;
     }
     if (p.action.cmdType !== "PLAY_CARD") {
-      void client.submit(buildCommand(p.action, tapBeforeRecycle(p.action, withOptionPayment(p))), p.action.promptId);
+      void client.submit(buildCommand(p.action, tapFirst(p.action, withOptionPayment(p))), p.action.promptId);
       return;
     }
     void submitPlay(p);
@@ -492,41 +473,30 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   };
 
   // Targets can add costs (e.g. spellshield), so quote the exact play before sending it.
-  const submitPlay = async (p: Pick) => {
-    let sel = p.sel;
-    // A plain play — no target, no chosen place, nothing picked beyond the preset rune taps, no power or
-    // per-option cost — costs what its requirement already says, so it goes straight to the server instead
-    // of waiting on a quote first. Targets (spellshield taxes), places and extra costs still get quoted.
-    const plain =
-      sel.targets.length === 0 &&
-      !sel.destination &&
-      sel.optionalCosts.length === p.action.presetCosts.length &&
-      sel.optionalCosts.every((c) => p.action.presetCosts.includes(c)) &&
-      p.action.powerShortfall === 0 &&
-      !p.action.variablePower &&
-      !sel.legend &&
-      !p.action.requirement?.targetDependentCosts &&
-      !p.action.requirement?.costsByChoice;
-    if (plain) {
+  const submitPlay = async (p: Pick, started = starts.current) => {
+    const { sel } = p;
+    if (plainPlay(p)) {
       void client.submit(buildCommand(p.action, sel), p.action.promptId);
       return;
     }
     // One quote: the server also adds the rune taps that cover missing mana (#694).
-    const { quote, added } = await client.quotePlayWithTaps(buildCommand(p.action, sel), p.action.taps);
-    if (added.length) sel = { ...sel, optionalCosts: [...added, ...sel.optionalCosts] };
+    const answer = await client.quotePlayWithTaps(buildCommand(p.action, sel), p.action.taps);
+    const { quote } = answer;
+    const quoted = quotedPick({ ...p, step: p.action.steps.length }, answer);
+    // Runes that turned out to be spare are let go; what is left to pay with is asked about before it is sent.
+    if (quoted.sel !== sel) return submitPlay(quoted, started);
     if (!quote || (quote.isValid && quote.canPay)) {
-      void client.submit(buildCommand(p.action, tapBeforeRecycle(p.action, sel)), p.action.promptId);
+      void client.submit(buildCommand(p.action, asPaid(quoted)), p.action.promptId);
       return;
     }
     // The choices come back with what is missing, for the player to change the last one or how to pay, unless the
     // table has moved on meanwhile: another prompt, or another action started.
-    const back = quotedPick({ ...p, step: p.action.steps.length }, quote);
-    if (client.state.prompt?.promptId !== p.action.promptId || pickNow.current) {
-      client.toast(back.refused ?? "费用不足，这张牌没有打出。");
+    if (client.state.prompt?.promptId !== p.action.promptId || starts.current !== started) {
+      client.toast(quoted.refused ?? "费用不足，这张牌没有打出。");
       return;
     }
     setCommitted([]);
-    setPick(back);
+    setPick(quoted);
   };
 
   const advance = (next: Pick) => {
@@ -547,7 +517,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       return;
     }
     if (pick && !currentStep && [...costUnits.values()].includes(choiceId)) {
-      setPick({ ...pick, sel: { ...pick.sel, optionalCosts: toggleCost(pick, choiceId) } });
+      setPick(toggleCost(pick, choiceId));
       return;
     }
     if (!pick || !currentStep) return;
@@ -566,6 +536,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
 
   /** Starts an action; a drop location that answers the first step is applied right away. */
   const start = (action: ObjectAction, dropIds: string[] = []) => {
+    starts.current++;
     setMenuFor(null);
     setRuneSel([]);
     let p: Pick = { action, sel: initialSelection(action), step: 0, group: [] };
@@ -684,7 +655,10 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const payPlan = useMemo(() => {
     const runeOf = (cost: string) => cost.split(":").pop() ?? cost;
     let costs: string[] = [];
-    if (pick) costs = [...pick.action.requiredCosts, ...pick.sel.optionalCosts, ...(pick.sel.legend ?? [])];
+    if (pick) {
+      const paid = asPaid(pick);
+      costs = [...pick.action.requiredCosts, ...paid.optionalCosts, ...(paid.legend ?? [])];
+    }
     else {
       const id = drag?.active ? drag.id : hover?.object?.objectId;
       const play = id && me.zones.hand.includes(id) ? actions.get(id)?.find((a) => a.cmdType === "PLAY_CARD") : undefined;
@@ -1062,6 +1036,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
               <PickBar
                 key="pickbar"
                 pick={pick}
+                cardNo={effectPlayCardNo(pick.action.sourceObjectId, [pick.action])}
                 step={currentStep}
                 choices={stepChoices}
                 otherActions={pickOtherActions}
@@ -1072,8 +1047,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
                 link={link}
                 onChoose={choose}
                 onSkip={skipAllowed ? skipStep : undefined}
-                onToggleCost={(id) => setPick({ ...pick, sel: { ...pick.sel, optionalCosts: toggleCost(pick, id) } })}
-                onSetCosts={(costs) => setPick({ ...pick, sel: { ...pick.sel, optionalCosts: costs } })}
+                onToggleCost={(id) => setPick(toggleCost(pick, id))}
+                onSetCosts={(costs) => setPick(withCosts(pick, costs))}
                 onLegend={(id) => setPick(chooseLegend(pick, id))}
                 onLegendRune={(id) => setPick(toggleLegendRune(pick, id))}
                 onConfirm={() => submitPick(pick)}
