@@ -82,14 +82,6 @@ public sealed partial class CoreRuleEngine
         long resolutionTick,
         List<GameEvent> events)
     {
-        var originalObjectIds = cardObjects.Keys.ToHashSet(StringComparer.Ordinal);
-        var playerScores = state.PlayerScores;
-        var runePools = state.RunePools.ToDictionary(e => e.Key, e => e.Value);
-        var untilEndOfTurnEffects = state.UntilEndOfTurnEffects;
-        var rngCursor = state.RngCursor;
-        var winnerPlayerId = state.WinnerPlayerId;
-        var pendingPayment = state.PendingPayment;
-        var pendingHandChoice = state.PendingHandChoice;
         var conqueredRealBattlefield = TryGetBattlefieldCardObject(playerZones, cardObjects, battlefieldId, out _, out _);
         if (conqueredRealBattlefield)
             RecordNaturalUnitConquestBindings(state, playerZones, cardObjects, playerId,
@@ -157,55 +149,14 @@ public sealed partial class CoreRuleEngine
                 playerId, battlefieldId, resolutionTick)).ToArray();
         recastTriggers = RepeatBattlefieldConquestTriggers(conquestState, playerId, battlefieldId, recastTriggers);
         events.AddRange(recastTriggers.Select(BuildTriggerQueuedEvent));
-        var naturalUnitConquestEvents = new List<GameEvent>();
-        if (conqueredRealBattlefield
-            && TryResolveNaturalUnitConquestTriggerSpecs(
-                state,
-                playerZones,
-                cardObjects,
-                runePools,
-                playerScores,
-                untilEndOfTurnEffects,
-                playerId,
-                battlefieldId,
-                conqueringUnitObjectIds.Where(id => !cardObjects.TryGetValue(id, out var unit)
-                    || ConquestTokenSpec(unit.CardNo) is null).ToArray(),
-                assignedOverkillDamageToEnemyUnits,
-                rngCursor,
-                naturalUnitConquestEvents,
-                out var naturalUnitConquestDrawApplication,
-                out var naturalUnitConquestUntilEndOfTurnEffects,
-                out var naturalUnitConquestPendingPayment))
-        {
-            events.AddRange(naturalUnitConquestEvents);
-            playerScores = naturalUnitConquestDrawApplication.PlayerScores;
-            winnerPlayerId = naturalUnitConquestDrawApplication.WinnerPlayerId ?? winnerPlayerId;
-            rngCursor = naturalUnitConquestDrawApplication.RngCursor;
-            untilEndOfTurnEffects = naturalUnitConquestUntilEndOfTurnEffects;
-            pendingPayment ??= naturalUnitConquestPendingPayment;
-        }
-
-        var objectLocations = ReconcileObjectLocations(state.ObjectLocations, playerZones);
-        foreach (var objectId in cardObjects.Keys.Where(id => !originalObjectIds.Contains(id)))
-        {
-            // A token created here belongs to this precise battlefield, even when the
-            // controller owns a different battlefield card in the same zone list.
-            if (playerZones.TryGetValue(playerId, out var zones) && zones.Battlefields.Contains(objectId)
-                && cardObjects[objectId].Tags.Contains(CardObjectTags.UnitCard))
-                objectLocations[objectId] = new ObjectLocationState(playerId, MoveUnitBattlefieldZone, battlefieldId);
-        }
         var conquered = state with
         {
             TriggerQueue = state.TriggerQueue.Concat(recastTriggers).ToArray(),
-            ObjectLocations = objectLocations,
-            PlayerZones = playerZones, CardObjects = cardObjects, PlayerScores = playerScores,
-            RunePools = runePools, RngCursor = rngCursor,
-            UntilEndOfTurnEffects = untilEndOfTurnEffects,
-            PendingPayment = pendingPayment, PendingHandChoice = pendingHandChoice,
-            WinnerPlayerId = winnerPlayerId,
-            Status = winnerPlayerId is null ? state.Status : MatchStatuses.Finished
+            ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, playerZones),
+            PlayerZones = playerZones, CardObjects = cardObjects,
+            Status = state.WinnerPlayerId is null ? state.Status : MatchStatuses.Finished
         };
-        return conqueredRealBattlefield && winnerPlayerId is null
+        return conqueredRealBattlefield && state.WinnerPlayerId is null
             ? QueueHeldAliasesForConquest(conquered, playerId, battlefieldId, conqueringUnitObjectIds, events) : conquered;
     }
 
@@ -342,7 +293,7 @@ public sealed partial class CoreRuleEngine
         var ownerId = string.Empty;
         var returned = cards.TryGetValue(context.Source.ObjectId, out var current)
             && current.ObjectGeneration == context.Source.Generation && IsObjectOnField(zones, context.Source.ObjectId)
-            && TryReturnTargetToHand(state.ObjectLocations, zones, cards, context.Source.ObjectId, out ownerId, out _);
+            && TryReturnTargetToHand(state, zones, cards, context.Source.ObjectId, out ownerId, out _);
         var events = new List<GameEvent>();
         if (returned)
         {

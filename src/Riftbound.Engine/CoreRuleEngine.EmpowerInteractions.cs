@@ -28,15 +28,17 @@ public sealed partial class CoreRuleEngine
                     && EmpowerRules.ControlledRunes(state, source.ControllerId!) >= spec.MinimumRunes)
                 .Select(i => new EmpowerInteractionObservation(EffectiveFieldControllerId(state.PlayerZones, source.ObjectId, source),
                     new(i.CardNo, new(source.ObjectId, source.ObjectGeneration), 0, source.CopyFaceTransitions?.Count ?? 0,
-                        timing == "STANDBY_PLAY" ? state.ObjectLocations.GetValueOrDefault(source.ObjectId)
-                            ?? new(source.ControllerId!, "BATTLEFIELD", source.LastStandbyPlay!.Battlefield.ObjectId) : null,
+                        timing == "STANDBY_PLAY" ? state.ObjectLocations.GetValueOrDefault(source.ObjectId) : null,
                         i.Origin, source.TokenFactoryCardNo))).ToArray();
 
     private static GameEvent CaptureEmpowerInteractionPlay(GameEvent ev, IReadOnlyDictionary<string, PlayerZones> zones,
         Dictionary<string, CardObjectState> cards, CardObjectState entered)
     {
         if (ev.Kind is not ("UNIT_PLAYED_TO_BASE" or "UNIT_PLAYED_TO_BATTLEFIELD" or "UNIT_TOKEN_CREATED")) return ev;
-        var state = MatchState.Create("capture") with { PlayerZones = zones, CardObjects = cards };
+        // CN 811.1.d.3: "here" is the battlefield the unit entered, which may not be the one it was hidden at.
+        var locations = new Dictionary<string, ObjectLocationState>();
+        if (TryBattlefieldPermanentPlay(ev, out var player, out var field)) locations[entered.ObjectId] = new(player, "BATTLEFIELD", field);
+        var state = MatchState.Create("capture") with { PlayerZones = zones, CardObjects = cards, ObjectLocations = locations };
         var observations = CaptureEmpowerInteractions(state, cards, entered, "PLAY")
             .Concat(entered.LastStandbyPlay is null ? [] : CaptureEmpowerInteractions(state, cards, entered, "STANDBY_PLAY")).ToArray();
         return observations.Length == 0 ? ev : ev with { Payload = new Dictionary<string, object?>(ev.Payload) {
@@ -109,7 +111,6 @@ public sealed partial class CoreRuleEngine
     private static string[] EmpowerInteractionTargets(MatchState state, StackItemState item)
     {
         var c = item.EmpowerInteraction!; var spec = EmpowerInteractionDefinition(c.CardNo)!;
-        var here = CombatMightSourceLocation(state, item.SourceObjectId, c.Source.Generation) ?? c.Here;
         return state.CardObjects.Values.Where(card => !card.IsFaceDown && (spec.Effect switch {
             "DISENCHANT_OR_DESTROY_EQUIPMENT" => card.Tags.Contains(CardObjectTags.EquipmentCard)
                 && IsObjectOnField(state.PlayerZones, card.ObjectId) && card.ControllerId != item.ControllerId,
@@ -117,8 +118,7 @@ public sealed partial class CoreRuleEngine
                     || state.PlayerZones.Values.Any(z => z.LegendZone.Contains(card.ObjectId)))
                 && (IsObjectOnField(state.PlayerZones, card.ObjectId) || state.PlayerZones.Values.Any(z => z.LegendZone.Contains(card.ObjectId))),
             "TEMPORARY_EMPOWER_HERE" => IsObjectOnField(state.PlayerZones, card.ObjectId)
-                && state.ObjectLocations.TryGetValue(card.ObjectId, out var loc) && loc.Zone == here?.Zone
-                && (loc.Zone == "BASE" ? loc.PlayerId == here.PlayerId : loc.BattlefieldObjectId == here.BattlefieldObjectId),
+                && IsWhereSourceIs(state, item.SourceObjectId, c.Source.Generation, card.ObjectId),
             "PLAY_GRAVEYARD_UNIT" => state.PlayerZones[item.ControllerId].Graveyard.Contains(card.ObjectId)
                 && IsEmpowerInteractionPlayableUnit(card, spec),
             "MILL_THEN_PLAY_OPPONENT_UNIT" when c.ReflexiveTick is not null => state.PlayerZones[c.Opponent!].Graveyard.Contains(card.ObjectId)

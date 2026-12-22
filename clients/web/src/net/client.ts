@@ -262,6 +262,7 @@ function writeJson(storage: () => Storage, key: string, value: unknown) {
 // The account this device stays signed in to (the player's own client only), until they sign out.
 const ACCOUNT_KEY = "riftbound.web.account";
 type Account = { server: string; handle: string };
+const holdAccount = (account: Account) => writeJson(() => localStorage, ACCOUNT_KEY, account);
 
 /** How a connection proves its name: an account (sign in, or register a new one) or a device-held key. */
 type SignInMethod = "SignIn" | "Register" | "Authenticate";
@@ -283,6 +284,12 @@ const RETRY_MS = 3000;
  * its port: a page back within that moment holds on to it, and it is another half a minute until it is gone.
  */
 const FIRST_RETRY_MS = 1000;
+
+/**
+ * How long a page the server put out leaves this device's login alone. It may be a password changed in another tab: that
+ * one saves the new key at the same moment, and what one tab writes takes another a moment to see.
+ */
+const PUT_OUT_MS = 1000;
 
 const readKeys = (ns: string) => readJson<Record<string, string>>(() => localStorage, storageKeys(ns).keys) ?? {};
 
@@ -341,6 +348,21 @@ function forget(ns: string, handle: string) {
 export function forgetRefused(ns: string, refused: Held) {
   const now = heldAccount(ns);
   if (now?.key === refused.key && now.handle === refused.handle && now.server === refused.server) forget(ns, refused.handle);
+}
+
+/** The server put this page out: its login is no good any more, unless a tab of this device has just changed the password. */
+export async function forgetPutOut(ns: string, held: Held) {
+  await new Promise((r) => setTimeout(r, PUT_OUT_MS));
+  forgetRefused(ns, held);
+}
+
+/** The key of a password changed in this tab, whose room stays as it is. */
+export function saveChanged(ns: string, { server, handle }: Account, key: string) {
+  const saved = loadSaved(ns);
+  save(ns, { server, handle, key, roomId: saved?.roomId, reconnectToken: saved?.reconnectToken });
+  // Put back, for a tab put out before this answer came has taken it off, which this one may not even see yet.
+  const account = readJson<Account>(() => localStorage, ACCOUNT_KEY);
+  if (!account || account.handle === handle) holdAccount({ server, handle });
 }
 
 function randomKey() {
@@ -635,7 +657,7 @@ export class GameClient {
     this.password = password;
     const ok = (await this.open(server, name, "", register ? "Register" : "SignIn")) === "in";
     this.password = "";
-    if (ok && !this.ns) writeJson(() => localStorage, ACCOUNT_KEY, { server, handle: name } satisfies Account);
+    if (ok && !this.ns) holdAccount({ server, handle: name });
     return ok;
   }
 
@@ -693,9 +715,14 @@ export class GameClient {
     return `无法连接 ${server}，${this.returning ? "正在自动重试…" : "请确认服务端已启动。"}`;
   }
 
-  /** Leaves the account: this device forgets its key and shows the sign-in page again, with `note` if given. */
-  async signOut(note = "") {
+  /** Leaves the account: this device forgets its key, and the page shows the sign-in form again. */
+  async signOut() {
     forget(this.ns, this.state.handle);
+    await this.toSignIn();
+  }
+
+  /** Off the server and back at the sign-in form, with `note` if given. */
+  private async toSignIn(note = "") {
     save(this.ns, null);
     const connection = this.connection;
     this.connection = null;
@@ -859,11 +886,12 @@ export class GameClient {
       this.set({ tournamentMatch: { ...m, preparationDeadline: null } });
       if (this.state.phase !== "room") this.toast(`比赛第 ${m.round} 轮已开房，对手 ${this.nameOf(m.opponent)}`, "info");
     });
-    // Banned, renamed, or its key changed elsewhere: this device's key no longer signs in, so it is forgotten.
+    // Banned, renamed, or its key changed elsewhere: this page's key no longer signs in.
     connection.on("Kicked", (m: { reason?: string }) => {
       if (this.connection !== connection) return;
-      if (this.ns) void this.close();
-      else void this.signOut(m?.reason || SIGNED_OUT);
+      if (this.ns) return void this.close();
+      void forgetPutOut(this.ns, { server: this.state.server, handle: this.state.handle, key: this.key, method: this.method });
+      void this.toSignIn(m?.reason || SIGNED_OUT);
     });
     connection.on("RoomClosed", (m: { roomId?: string; reason?: string }) => {
       if (!m?.roomId || m.roomId !== this.state.roomId) return;
@@ -983,7 +1011,8 @@ export class GameClient {
     const why: Record<string, string> = {
       HandleClaimed: method === "Register" ? "这个名字已经有人注册了。换一个，或者直接登录。" : "这个名字已被其他玩家使用，请换一个。",
       UnknownHandle: "没有这个账号，先注册一个吧。",
-      WrongKey: "密码不对。",
+      // A key kept from before was right then.
+      WrongKey: this.returning || reconnecting ? "密码已修改，请重新登录。" : "密码不对。",
       InvalidHandle: "请填写玩家名。",
       CutOff: `登录时连接断了，${this.returning ? "正在自动重试…" : "请再试一次。"}`,
     };
@@ -1842,8 +1871,7 @@ export class GameClient {
     if (!result) return "Offline";
     if (result.accepted) {
       this.key = newKey;
-      const saved = loadSaved(this.ns);
-      save(this.ns, { server: this.state.server, handle: this.state.handle, key: newKey, roomId: saved?.roomId, reconnectToken: saved?.reconnectToken });
+      saveChanged(this.ns, this.state, newKey);
     }
     return result.status;
   }

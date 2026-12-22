@@ -59,23 +59,30 @@ export function Crowd({ className, style, children }: { className: string; style
   );
 }
 
-/** Each side's thinking time sits next to its score, between the score and the track. */
+/** Each side's thinking time sits next to its score, between the score and the track. The side in `point` wins with its next point: it stays lit. */
 export function ScoreSpine({
   me,
   opp,
   goal,
+  point,
   clock,
   ranked,
 }: {
   me: SnapshotPlayer;
   opp?: SnapshotPlayer;
   goal: number;
+  point: string[];
   clock?: MatchClock | null;
   ranked?: RankedClock | null;
 }) {
+  const [mine, theirs] = [me, opp].map((p) => Boolean(p && point.includes(p.id)));
+  const next = mine && theirs ? "；谁再得 1 分谁赢" : mine ? "；你再得 1 分就赢" : theirs ? "；对手再得 1 分就赢" : "";
   const notches = Array.from({ length: goal }, (_, i) => i + 1);
   return (
-    <div className="spine" aria-label={`比分：你 ${me.score}，对手 ${opp?.score ?? 0}，先到 ${goal} 分获胜`}>
+    <div
+      className={`spine${mine ? " is-point-me" : ""}${theirs ? " is-point-opp" : ""}`}
+      aria-label={`比分：你 ${me.score}，对手 ${opp?.score ?? 0}，先到 ${goal} 分获胜${next}`}
+    >
       <div className="spine__score spine__score--opp" data-oid={`score:${opp?.id}`}>
         {opp?.score ?? 0}
       </div>
@@ -426,7 +433,7 @@ export function Battlefield(props: BattlefieldProps) {
       // from its slot while it did (the hand re-lays out at the same time); it now shows in the slot at once.
       render(s.objectId, "board", { peek: s.sidePlayerId === meId || s.controllerId === meId, still: true })
     ) : (
-      <div className="standby-hidden" key={s.slotId} title="对手的待命牌">
+      <div className="standby-hidden" key={s.slotId} data-slot={s.slotId} title="对手的待命牌">
         <span className="card__back" />
         <span className="card__ribbon card__ribbon--opp">待命</span>
       </div>

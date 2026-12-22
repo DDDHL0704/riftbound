@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "fixtureId": "p2-preflight-play-albus-ferros-no-boon-call-rune-static",
-  "description": "Albus Ferros enters exhausted and skips its optional boon cost when no boons are available.",
+  "description": "Albus Ferros enters exhausted and asks whether to use its skill; boons are only chosen while it resolves.",
   "source": "manual-pdf-faq-preflight",
   "auditStatus": "RULE_AUDITED",
   "rulesVersion": "rules-260330",
@@ -12,7 +12,7 @@
     {
       "source": "data/official/card-catalog.zh-CN.json",
       "locator": "OGN·230/298 阿不思·菲罗斯",
-      "note": "官方卡面：费用 4；单位；战力 3；当控制者打出自身时，可选择消耗任意数量的增益，每消耗一个增益便召出一枚休眠符文。当前 fixture 覆盖普通主阶段打出后成为休眠基地单位；没有可支付增益时，不确认可选技能，也不召出符文。"
+      "note": "官方卡面：费用 4；单位；战力 3；当控制者打出自身时，可选择消耗任意数量的增益，每消耗一个增益便召出一枚休眠符文。当前 fixture 覆盖普通主阶段打出后成为休眠基地单位；确认时只决定是否发动，结算时才选择要消耗的增益；本夹具停在确认窗口。"
     },
     {
       "source": "《符文战场》核心规则_260330.pdf",
@@ -90,16 +90,15 @@
       "PERMANENT_CONFIRMED",
       "UNIT_PLAYED_TO_BASE",
       "TRIGGER_QUEUED",
-      "TRIGGERS_MOVED_TO_STACK",
-      "TRIGGER_NOT_CONFIRMED"
+      "TRIGGERS_MOVED_TO_STACK"
     ],
-    "promptActions": { "P1": ["END_TURN"], "P2": ["WAIT"] },
+    "promptActions": { "P1": ["CHOOSE_CARDS"], "P2": ["WAIT"] },
     "finalState": {
       "turnNumber": 622,
       "activePlayerId": "P1",
       "turnPlayerId": "P1",
       "phase": "MAIN",
-      "timingState": "NEUTRAL_OPEN",
+      "timingState": "NEUTRAL_CLOSED",
       "scores": { "P1": 0, "P2": 0 },
       "runePools": {
         "P1": { "mana": 0, "power": 0 },
@@ -113,7 +112,15 @@
           "graveyard": []
         }
       },
-      "stackItems": [],
+      "stackItems": [
+        {
+          "controllerId": "P1",
+          "sourceObjectId": "P1-UNIT-ALBUS-FERROS",
+          "cardNo": "OGN·230/298",
+          "effectKind": "CAPTURED_UNIT_EVENT_ABILITY",
+          "targetObjectIds": []
+        }
+      ],
       "cardObjects": {
         "P1-UNIT-ALBUS-FERROS": {
           "power": 3,
@@ -123,7 +130,7 @@
       }
     },
     "prompts": {
-      "P1": { "actionable": true, "actions": ["END_TURN"] },
+      "P1": { "actionable": true, "actions": ["CHOOSE_CARDS"] },
       "P2": { "actionable": false, "actions": ["WAIT"] }
     }
   }

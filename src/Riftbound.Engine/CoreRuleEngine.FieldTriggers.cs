@@ -397,6 +397,11 @@ public sealed partial class CoreRuleEngine
         if (item.LocationDamage is { } locationDamage)
             bound = bound with { LocationDamage = locationDamage with { TargetLocations = selected.ToDictionary(id => id, id => state.ObjectLocations[id]) } };
         if (item.FieldContext?.Kind == PaidUnitDestroyKind) return PrepareTriggerHandDiscard(next, bound);
+        if (StagesTargetsForCost(bound))
+        {
+            var staged = next with { StackItems = next.StackItems.Select(i => i.StackItemId == item.StackItemId ? bound : i).ToArray() };
+            return PrepareTriggerCostConfirmation(new(true, null, staged, [], ResolutionResult.BuildSnapshots(staged), BuildCorePrompts(staged)), bound);
+        }
         var mana = item.FieldContext?.Kind == PaidUnitStunKind ? PaidUnitStunSpec(item.FieldContext.CardNo)!.ManaCost!.Value : 0;
         var experience = item.FieldContext?.Kind == AttackMightDamageKind
             ? AttackMightDamageSpec(item.FieldContext.CardNo)!.ExperienceCost!.Value : 0;

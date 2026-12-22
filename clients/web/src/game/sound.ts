@@ -14,6 +14,7 @@ export type Cue =
   | "draw-opp"
   | "hit"
   | "destroy"
+  | "counter"
   | "clash"
   | "conquer"
   | "conquer-opp"
@@ -21,6 +22,8 @@ export type Cue =
   | "rewind"
   | "score-me"
   | "score-opp"
+  | "point"
+  | "point-opp"
   | "turn"
   | "respond"
   | "attention"
@@ -275,6 +278,12 @@ export function cue(kind: Cue) {
       for (let i = 0; i < 6; i++) noise(a, now + 0.02 + i * 0.035, 0.06, 0.18, 3000 + Math.random() * 4000, { q: 6, send: 0.5 });
       tone(a, now + 0.05, 420, 0.45, 0.05, "sawtooth", 70, 0.4);
       break;
+    case "counter":
+      // A spell comes apart on the chain: thin glass, brighter and lighter than a unit's end.
+      bell(a, now + 0.1, 2093, 0.35, 0.05, 0.6, true);
+      for (let i = 0; i < 7; i++) noise(a, now + 0.1 + i * 0.03, 0.05, 0.16, 4200 + Math.random() * 3800, { q: 7, send: 0.5 });
+      whoosh(a, now + 0.12, 0.3, 0.1, 2600, 500);
+      break;
     case "clash":
       // Steel on steel: two metallic bells a beat apart over an impact.
       noise(a, now, 0.09, 0.6, 2500, { q: 1.5, shape: 3 });
@@ -316,6 +325,14 @@ export function cue(kind: Cue) {
       bell(a, now, 659, 0.9, 0.06);
       bell(a, now + 0.1, 523, 1.1, 0.05, 0.7);
       break;
+    case "point":
+    case "point-opp": {
+      // One more point wins: a held, rising call once the point's own chime has rung (the opponent's: low and falling).
+      const mine = kind === "point";
+      [0.5, 0.66].forEach((t, i) => bell(a, now + t, mine ? [784, 1175][i] : [370, 311][i], 1.3, 0.07, 0.8));
+      tone(a, now + 0.5, mine ? 196 : 98, 1.1, 0.07, "triangle", mine ? 294 : 82, 0.6);
+      break;
+    }
     case "turn":
       // A soft gong to mark the player's turn.
       bell(a, now, 220, 1.6, 0.07, 0.8);

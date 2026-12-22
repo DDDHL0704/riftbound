@@ -12,7 +12,7 @@ public sealed partial class CoreRuleEngine
         if (target.IsFaceDown || !target.Tags.Contains(CardObjectTags.EquipmentCard)
             || !IsObjectOnField(state.PlayerZones, target.ObjectId)) return [];
         var controller = EffectiveFieldControllerId(state.PlayerZones, target.ObjectId, target);
-        if (!IsPlayerControlledFieldObject(state, controller, target.ObjectId)) return [];
+        if (!HasValidFieldObjectIdentity(state, state.PlayerZones, state.CardObjects, target.ObjectId)) return [];
         var contributions = new List<EquipmentKeywordAuraContribution>();
         foreach (var sourceId in PublicStaticAuraSourceObjectIds(state.PlayerZones))
         {

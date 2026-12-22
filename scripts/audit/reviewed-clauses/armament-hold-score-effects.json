@@ -41,8 +41,13 @@
           "path": "src/Riftbound.Engine/CoreRuleEngine.UnitTraitScore.cs",
           "contains": [
             "TryPreventPointGain(state, item.ControllerId, amount,",
-            "scores[item.ControllerId] += amount",
-            "scores[item.ControllerId] >= EffectiveWinningScore(state)"
+            "scores[item.ControllerId] += amount"
+          ]
+        },
+        {
+          "path": "src/Riftbound.Engine/CoreRuleEngine.cs",
+          "contains": [
+            "WinningPlayerId(stackResolution.PlayerScores,"
           ]
         }
       ],

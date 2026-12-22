@@ -614,10 +614,7 @@ internal static partial class ActionPromptBuilder
 
     private static bool IsPromptEquipmentObject(MatchState state, string objectId)
     {
-        return (IsPromptBaseObject(state, objectId) || IsPromptBattlefieldObject(state, objectId))
-            && state.CardObjects.TryGetValue(objectId, out var cardObject)
-            && cardObject.Tags.Contains(CardObjectTags.EquipmentCard, StringComparer.Ordinal)
-            && !cardObject.IsFaceDown;
+        return IsPromptKnownCardObject(state, objectId) && CoreRuleEngine.IsEquipmentObject(state, objectId);
     }
 
     private static bool IsPromptLegendObject(MatchState state, string objectId)
@@ -631,17 +628,12 @@ internal static partial class ActionPromptBuilder
 
     private static bool IsPromptFriendlyEquipmentObject(MatchState state, string playerId, string objectId)
     {
-        return IsPromptEquipmentObject(state, objectId)
-            && state.CardObjects.TryGetValue(objectId, out var cardObject)
-            && SourceObjectControlledByPlayerOrLegacyOwned(cardObject, playerId)
-            && TryFindLegendActionFieldObjectLocation(state.PlayerZones, objectId, out var location)
-            && string.Equals(location.PlayerId, playerId, StringComparison.Ordinal);
+        return IsPromptKnownCardObject(state, objectId) && CoreRuleEngine.IsFriendlyEquipmentObject(state, playerId, objectId);
     }
 
     private static bool IsPromptEnemyEquipmentObject(MatchState state, string playerId, string objectId)
     {
-        return IsPromptEquipmentObject(state, objectId)
-            && IsPromptOpponentControlledFieldObject(state, playerId, objectId);
+        return IsPromptKnownCardObject(state, objectId) && CoreRuleEngine.IsEnemyEquipmentObject(state, playerId, objectId);
     }
 
     private static bool IsPromptOpponentControlledFieldObject(MatchState state, string playerId, string objectId)

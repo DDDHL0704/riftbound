@@ -248,7 +248,7 @@
           "contains": [
             "behavior.AttachesOrDetachesSecondTargetEquipmentToFirstTarget",
             "TryAttachOrDetachSecondTargetEquipmentToFirstTarget(",
-            "!string.Equals(unitControllerId, equipmentControllerId, StringComparison.Ordinal)"
+            "EffectiveFieldControllerId(state.PlayerZones, unitObjectId, state.CardObjects[unitObjectId]), equipmentObjectId)"
           ]
         }
       ],
@@ -293,7 +293,7 @@
           "contains": [
             "behavior.AttachesOrDetachesSecondTargetEquipmentToFirstTarget",
             "TryAttachOrDetachSecondTargetEquipmentToFirstTarget(",
-            "!string.Equals(unitControllerId, equipmentControllerId, StringComparison.Ordinal)"
+            "EffectiveFieldControllerId(state.PlayerZones, unitObjectId, state.CardObjects[unitObjectId]), equipmentObjectId)"
           ]
         }
       ],
@@ -830,8 +830,7 @@
         {
           "path": "src/Riftbound.Engine/CoreRuleEngine.Hold.cs",
           "contains": [
-            "TryPreventPointGain(state, player, scoreAmount",
-            "TryPreventPointGain(state, player, context.Amount"
+            "TryPreventPointGain(state, player, scoreAmount"
           ]
         },
         {

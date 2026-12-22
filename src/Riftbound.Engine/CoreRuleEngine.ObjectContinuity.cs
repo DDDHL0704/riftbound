@@ -147,7 +147,7 @@ public sealed partial class CoreRuleEngine
     {
         var effective = MaskTargetsFromPreviousGenerations(state, item);
         if (CardBehaviorRegistry.TryGetByEffectKind(item.EffectKind, out var behavior))
-            effective = MaskTargetsNoLongerLegal(state, effective, OptionalExperienceTargetDefinition(behavior, item.OptionalCosts));
+            effective = MaskTargetsNoLongerLegal(state, effective, OptionalExperienceTargetDefinition(StandbyDefinition(behavior, item), item.OptionalCosts));
 
         return item.TargetObjectIds.Select((objectId, index) =>
             !string.IsNullOrWhiteSpace(objectId)

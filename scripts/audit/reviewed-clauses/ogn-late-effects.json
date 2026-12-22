@@ -1231,7 +1231,7 @@
             "!HasParty(attacker) || !HasParty(defender)",
             "CaptureUnitEvents(current.PlayerZones, current.CardObjects, sources, AttackingBattleDrawTiming)",
             "battle.RelatedEventKinds.Contains(BattleDrawEvent, StringComparer.Ordinal)",
-            "RecallAttachedGroupToBase(zones, cards, id, owner)"
+            "RecallAttachedGroupToBase(zones, cards, id, controller)"
           ]
         },
         {
@@ -2069,8 +2069,8 @@
       "text": "当你据守此处，且在此拥有至少七名单位时，你赢得游戏胜利。",
       "scope": "当你据守此处，且在此拥有至少七名单位时，你赢得游戏胜利。",
       "status": "route",
-      "reason": "据守发生时必须已在该处控制至少7名单位才捕获胜利技能，响应后仍按当前该处受控单位计数确认胜利，不计其他位置",
-      "rules": "核心383.2.a／383.2.c 条件、383.4.d；OGN·293 官方中文牌面",
+      "reason": "据守发生时必须已在该处控制至少7名单位才捕获胜利技能，不计其他位置；这是触发条件，响应后单位变少仍然获胜",
+      "rules": "核心383.2.a.1 条件、383.4.d；OGN·293 官方中文牌面",
       "runtime": {
         "legacyRoutes": {
           "HeldDefinition": {
@@ -2084,7 +2084,7 @@
           "path": "src/Riftbound.Engine/CoreRuleEngine.Hold.cs",
           "contains": [
             "definition.Kind != \"SEVEN_WIN\" || units.Length >= definition.Amount",
-            "if (HeldUnitsAt(state, field, player).Length >= context.Amount)"
+            "\"BATTLEFIELD_HELD_SEVEN_UNITS_WIN\""
           ]
         }
       ],
@@ -2099,6 +2099,12 @@
           "path": "tests/Riftbound.ConformanceTests/ConformanceFixtureRunnerTests.HeldAndTriggeredAbilities.cs",
           "methods": [
             "P79BattlefieldHeldSevenUnitsWinCountsOnlyUnitsAtThatBattlefield"
+          ]
+        },
+        {
+          "path": "tests/Riftbound.ConformanceTests/TriggerDecisionTimingTests.cs",
+          "methods": [
+            "GrandPlazaStillWinsAfterAUnitLeavesInResponse"
           ]
         }
       ]

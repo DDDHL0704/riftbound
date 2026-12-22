@@ -13,6 +13,7 @@ public sealed class RadFlameChompersDiscardTests
     private const string RedRune = "OGN·007/298";
     private const string Chempunk = "OGN·003/298";
     private const string Rewind = "OGN·201/298";
+    private const string Pirate = "OGN·002/298";
     private const string Chompers = "H1";
 
     [Theory]
@@ -57,6 +58,7 @@ public sealed class RadFlameChompersDiscardTests
 
         await game.ColdCheckpoint();
         await game.Act("P1", Payment(game, "P1", "PAY_RED"));
+        await game.PlaceTokensInBase();
 
         Assert.Null(game.State.PendingHandChoice);
         Assert.Null(game.State.PendingRuleChoice);
@@ -137,6 +139,7 @@ public sealed class RadFlameChompersDiscardTests
         await Reject(game, "P2", pay);
         await Reject(game, "P1", pay with { PaymentChoiceIds = ["FORGED"] });
         await game.Act("P1", pay);
+        await game.PlaceTokensInBase();
         Assert.Contains("H1", game.State.PlayerZones["P1"].Base);
         await game.Replay();
     }
@@ -167,6 +170,7 @@ public sealed class RadFlameChompersDiscardTests
         Assert.Equal("RED-2", Assert.Single(choices[1].ObjectIds));
         await game.ColdCheckpoint();
         await game.Act("P1", Payment(game, "P1", pay ? "PAY_RED:RED-2" : "DECLINE"));
+        await game.PlaceTokensInBase();
 
         Assert.Null(game.State.PendingRuleChoice);
         Assert.DoesNotContain(Chompers, game.State.PlayerZones["P1"].Hand);
@@ -204,6 +208,7 @@ public sealed class RadFlameChompersDiscardTests
         var game = new Driver(ChempunkPosition(pool));
         await PlayChempunk(game);
         await game.Act("P1", Payment(game, "P1", "PAY_RED"));
+        await game.PlaceTokensInBase();
         Assert.Contains(Chompers, game.State.PlayerZones["P1"].Base);
         Assert.Equal(0, game.State.RunePools["P1"].TotalStoredPower);
         await game.ColdCheckpoint();
@@ -225,6 +230,7 @@ public sealed class RadFlameChompersDiscardTests
         var pay = Payment(game, "P2", "PAY_RED:P2-RED");
         await Reject(game, "P1", pay);
         await game.Act("P2", pay);
+        await game.PlaceTokensInBase();
         Assert.Contains(Chompers, game.State.PlayerZones["P2"].Base);
         Assert.Contains("P2-RED", game.State.PlayerZones["P2"].RuneDeck);
         Assert.DoesNotContain(game.Events(), IsChompersDiscard);
@@ -243,6 +249,7 @@ public sealed class RadFlameChompersDiscardTests
         await Choose(game, "P1", "ENEMY");
         await Choose(game, "P1", Chompers);
         await game.Act("P1", Payment(game, "P1", "PAY_RED:RED"));
+        await game.PlaceTokensInBase();
 
         Assert.True(Assert.Single(game.State.StackItems).FieldContext!.PaidUnitTrigger!.CostPaid);
         Assert.Contains(Chompers, game.State.PlayerZones["P1"].Base);
@@ -264,6 +271,7 @@ public sealed class RadFlameChompersDiscardTests
         var game = new Driver(state);
         await game.PlayQuoted("P1", new PlayCardCommand("PIRATE", pirate, [], OptionalCosts: ["DISCARD_HAND_CARD:H1"]));
         await game.Act("P1", Payment(game, "P1", "PAY_RED:RED"));
+        await game.PlaceTokensInBase();
         Assert.Contains("PIRATE", game.State.PlayerZones["P1"].Base);
         Assert.Contains(Chompers, game.State.PlayerZones["P1"].Base);
         Assert.Equal(0, game.State.RunePools["P1"].Mana);
@@ -284,6 +292,7 @@ public sealed class RadFlameChompersDiscardTests
         await game.Act("P2", new PassFocusCommand());
         await Choose(game, "P1", Chompers);
         await game.Act("P1", Payment(game, "P1", "PAY_RED:P1-FURY-RUNE-COST"));
+        await game.PlaceTokensInBase();
         await game.ColdCheckpoint();
         Assert.Contains(Chompers, game.State.PlayerZones["P1"].Base);
         Assert.DoesNotContain(game.Events(), IsChompersDiscard);
@@ -299,6 +308,7 @@ public sealed class RadFlameChompersDiscardTests
         await DiscardBothHands(game);
         await game.Act("P1", Payment(game, "P1", "SECOND"));
         await game.Act("P1", Payment(game, "P1", "PAY_RED:RED"));
+        await game.PlaceTokensInBase();
 
         Assert.Contains("SECOND", game.State.PlayerZones["P1"].Base);
         Assert.Contains(Chompers, game.State.PlayerZones["P1"].Graveyard);
@@ -323,7 +333,7 @@ public sealed class RadFlameChompersDiscardTests
             await game.Act("P1", Payment(game, "P1", "SECOND"));
         }
         else await PlayChempunk(game);
-        AssertOnlyTheOwnerKnows("FLAME_CHOMPERS_DISCARD_REPLACEMENT", "弃置嚼火者手雷时，你可以支付 1 点红色符能，改为打出到基地。");
+        AssertOnlyTheOwnerKnows("FLAME_CHOMPERS_DISCARD_REPLACEMENT", "弃置嚼火者手雷时，你可以支付 1 点红色符能，改为打出到场上。");
         await game.ColdCheckpoint();
 
         void AssertOnlyTheOwnerKnows(string kind, string question)
@@ -355,6 +365,184 @@ public sealed class RadFlameChompersDiscardTests
     {
         await game.PlayQuoted("P1", new PlayCardCommand("REWIND", Rewind, []));
         await game.Top();
+    }
+
+    // CN 355.2.a: "to the field" is the base or a battlefield its player controls, whatever made them discard it.
+    [Theory]
+    [InlineData("BASE")]
+    [InlineData("BATTLEFIELD:BF")]
+    public async Task ItsPlayerChoosesWhereItIsPlayed(string destination)
+    {
+        var game = new Driver(HoldingBf(Put(ChempunkPosition(), "RED", RedRune, "P1", "BASE")));
+        await PlayChempunk(game);
+        await game.Act("P1", Payment(game, "P1", "PAY_RED:RED"));
+        AssertAskedWhere(game, "BASE", "BATTLEFIELD:BF");
+        await game.ColdCheckpoint();
+        await game.Act("P1", Payment(game, "P1", destination));
+        AssertEntered(game, destination);
+        Assert.Contains("CHEMPUNK", game.State.PlayerZones["P1"].Base);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task AnAdditionalCostDiscardCanPlayItToABattlefield()
+    {
+        var game = new Driver(PirateDiscardingChompers(mana: 4));
+        await game.PlayQuoted("P1", new PlayCardCommand("PIRATE", Pirate, [], OptionalCosts: ["DISCARD_HAND_CARD:H1"]));
+        await game.Act("P1", Payment(game, "P1", "PAY_RED:RED"));
+        await game.Act("P1", Payment(game, "P1", "BATTLEFIELD:BF"));
+        AssertEntered(game, "BATTLEFIELD:BF");
+        Assert.Contains("PIRATE", game.State.PlayerZones["P1"].Base);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task AConquestDiscardCanPlayItToTheConqueredBattlefield()
+    {
+        var game = new Driver(Position(new RunePool(0, 0, new Dictionary<string, int> { [RuneTrait.Red] = 1 })));
+        await OpenDiscard(game);
+        var pending = game.State.PendingHandChoice!;
+        await game.Act("P1", new ChooseHandCardsCommand(pending.ChoiceId, pending.ChoiceWindow, [Chompers]));
+        await game.Act("P1", Payment(game, "P1", "PAY_RED"));
+        await game.Act("P1", Payment(game, "P1", "BATTLEFIELD:BF"));
+        AssertEntered(game, "BATTLEFIELD:BF");
+        Assert.Equal(TimingStates.NeutralOpen, game.State.TimingState);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task AGraveyardConquestCostCanPlayItToTheConqueredBattlefield()
+    {
+        var state = Put(Put(Create(), "ROCKET", "OGN·252/298", "P1", "GRAVEYARD"), Chompers, FlameChompers, "P1", "HAND");
+        // The log masks the id of a rune that went to the deck, and CONQUERED contains the letters RED.
+        state = Put(state, "SCARLET", RedRune, "P1", "BASE");
+        state = state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = RunePool.Empty } };
+        var game = new Driver(state);
+        await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:OTHER", []));
+        await game.Act("P1", new PassFocusCommand());
+        await game.Act("P2", new PassFocusCommand());
+        await Choose(game, "P1", Chompers);
+        await game.Act("P1", Payment(game, "P1", "PAY_RED:SCARLET"));
+        AssertAskedWhere(game, "BASE", "BATTLEFIELD:OTHER"); // P1 has nobody on BF and no longer controls it (CN 323.5).
+        await game.Act("P1", Payment(game, "P1", "BATTLEFIELD:OTHER"));
+        await game.ColdCheckpoint();
+        await game.Top();
+        AssertEntered(game, "BATTLEFIELD:OTHER");
+        Assert.Contains("ROCKET", game.State.PlayerZones["P1"].Hand);
+        await game.Replay();
+    }
+
+    // It is the next unit played, so RAD·154 sends it to any battlefield and gives it a boon. Entering one
+    // the opponent controls contests it like any other unit.
+    [Fact]
+    public async Task ANextUnitPermissionLetsItEnterAnEnemyBattlefield()
+    {
+        var state = Put(Put(Create(), "REWIND", Rewind, "P1", "HAND"), Chompers, FlameChompers, "P1", "HAND");
+        state = Put(Put(state, "RED", RedRune, "P1", "BASE"), "GRANT", "RAD·154/167", "P1", "HAND");
+        state = state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(5, 1) } };
+        var game = new Driver(state);
+        await game.PlayQuoted("P1", new PlayCardCommand("GRANT", "RAD·154/167", []));
+        await game.Top();
+        await game.PlayQuoted("P1", new PlayCardCommand("REWIND", Rewind, []));
+        await game.Top();
+        await game.Act("P1", Payment(game, "P1", "PAY_RED:RED"));
+        AssertAskedWhere(game, "BASE", "BATTLEFIELD:BF", "BATTLEFIELD:OTHER");
+        await game.Act("P1", Payment(game, "P1", "BATTLEFIELD:OTHER"));
+        AssertEntered(game, "BATTLEFIELD:OTHER");
+        await game.Top();
+        Assert.Contains(CardObjectTags.Boon, game.State.CardObjects[Chompers].Tags);
+        Assert.True(game.State.SpellDuelState.IsActive);
+        Assert.Equal("OTHER", game.State.SpellDuelState.BattlefieldObjectId);
+        await game.Replay();
+    }
+
+    // CN 337.1.b: chain items are confirmed in the order they were added. The pirate is already being played
+    // when its payment plays Flame Chompers, so the pirate is "the next unit".
+    [Fact]
+    public async Task ANextUnitPermissionStaysWithTheUnitBeingPaidFor()
+    {
+        var state = HoldingBf(PirateDiscardingChompers(mana: 6));
+        var game = new Driver(Put(state, "GRANT", "RAD·154/167", "P1", "HAND"));
+        await game.PlayQuoted("P1", new PlayCardCommand("GRANT", "RAD·154/167", []));
+        await game.Top();
+        await game.PlayQuoted("P1", new PlayCardCommand("PIRATE", Pirate, [], Destination: "BATTLEFIELD:OTHER", OptionalCosts: ["DISCARD_HAND_CARD:H1"]));
+        await game.Act("P1", Payment(game, "P1", "PAY_RED:RED"));
+        AssertAskedWhere(game, "BASE", "BATTLEFIELD:BF");
+        await game.Act("P1", Payment(game, "P1", "BASE"));
+        AssertEntered(game, "BASE");
+        Assert.Equal(new ObjectLocationState("P1", "BATTLEFIELD", "OTHER"), game.State.ObjectLocations["PIRATE"]);
+        await game.Top();
+        Assert.Contains(CardObjectTags.Boon, game.State.CardObjects["PIRATE"].Tags);
+        Assert.DoesNotContain(CardObjectTags.Boon, game.State.CardObjects[Chompers].Tags);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task TheTimeAssassinDestroysTheUnitThatWasBeingPaidFor()
+    {
+        var state = AttachedEquipmentControlTests.Legend(PirateDiscardingChompers(mana: 2), "P1", "RAD·139/167");
+        var game = new Driver(state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["P1-LEGEND"] = state.CardObjects["P1-LEGEND"] with { IsEmpowered = true } } });
+        await game.Act("P1", new LegendActCommand("P1-LEGEND", LegendActionAbilityCatalog.TimeAssassinLegendAbilityId, [], []));
+        await game.Top();
+        await game.PlayQuoted("P1", new PlayCardCommand("PIRATE", Pirate, [], OptionalCosts: ["DISCARD_HAND_CARD:H1"]));
+        await game.Act("P1", Payment(game, "P1", "PAY_RED:RED"));
+        await game.PlaceTokensInBase();
+        Assert.Equal(0, game.State.RunePools["P1"].Mana);
+        await game.Act("P1", new EndTurnCommand());
+        await game.Top();
+        Assert.Contains("PIRATE", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Contains(Chompers, game.State.PlayerZones["P1"].Base);
+        await game.Replay();
+    }
+
+    // P1 loses control of a battlefield where it has no unit (CN 323.5).
+    private static MatchState HoldingBf(MatchState state) => Put(state, "GUARD", "OGN·219/298", "P1", "BATTLEFIELD", "BF");
+
+    private static MatchState PirateDiscardingChompers(int mana)
+    {
+        var state = Put(Put(Create(), "PIRATE", Pirate, "P1", "HAND"), Chompers, FlameChompers, "P1", "HAND");
+        state = Put(state, "RED", RedRune, "P1", "BASE");
+        return state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(mana, 0) } };
+    }
+
+    // CN 054.1: "can't" beats "may". Playing it instead of discarding it is still a play.
+    [Fact]
+    public async Task APlayerWhoCannotPlayCardsOnlyDiscardsIt()
+    {
+        const string brinhil = "OGN·026/298", dragon = "OGN·192/298";
+        var state = Put(VenUnitEntryBasicTests.Position(brinhil), "DRAGON", dragon, "P1", "HAND");
+        state = Put(Put(state, Chompers, FlameChompers, "P2", "HAND"), "P2-RED", RedRune, "P2", "BASE");
+        state = state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P2"] = RunePool.Empty } };
+        var game = new Driver(state);
+        await game.PlayQuoted("P1", new PlayCardCommand("UNIT", brinhil, []));
+        await game.Top();
+        await game.PlayQuoted("P1", new PlayCardCommand("DRAGON", dragon, []));
+        await game.Top();
+        await Choose(game, "P1", Chompers);
+
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Contains(Chompers, game.State.PlayerZones["P2"].Graveyard);
+        Assert.Contains("P2-RED", game.State.PlayerZones["P2"].Base);
+        Assert.Single(game.Events(), IsChompersDiscard);
+        await game.Replay();
+    }
+
+    private static void AssertAskedWhere(Driver game, params string[] destinations)
+    {
+        var question = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+        Assert.Equal("TOKEN_PLAY_LOCATION", question.Kind);
+        Assert.Equal(destinations, question.Options.Select(option => option.Id));
+    }
+
+    private static void AssertEntered(Driver game, string destination)
+    {
+        var at = game.State.ObjectLocations[Chompers];
+        Assert.Equal(("P1", destination), (at.PlayerId, at.Zone == "BASE" ? "BASE" : "BATTLEFIELD:" + at.BattlefieldObjectId));
+        Assert.Single(game.State.CardPlays.Resolved, play => play.Source.ObjectId == Chompers);
+        Assert.Single(game.Events(), e => e.Event.Kind is "UNIT_PLAYED_TO_BASE" or "UNIT_PLAYED_TO_BATTLEFIELD"
+            && Equals(e.Event.Payload.GetValueOrDefault("unitObjectId"), Chompers));
+        Assert.DoesNotContain(game.Events(), IsChompersDiscard);
     }
 
     private static MatchState ChempunkPosition(RunePool? pool = null)

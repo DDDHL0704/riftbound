@@ -139,7 +139,16 @@ public sealed partial class CoreRuleEngine
                     ["originZone"] = FindFieldObjectLocation(zones, gear.ObjectId)?.Zone,
                     ["attachedToObjectId"] = attachment, ["reason"] = ended.Reason }));
             // Ending control does not itself detach or move equipment. CN 107.1.c.1
-            // permits attachment across controllers; CN 149.3 handles loose gear.
+            // permits attachment across controllers; CN 149.3 / 323.6 handle loose gear in a base.
+            // On a battlefield it stays where it is with what is attached to it, listed under the player who controls it now.
+            if (attachment is null && controller is not null
+                && FindFieldObjectLocation(zones, gear.ObjectId) is { Zone: MoveUnitBattlefieldZone } here)
+                foreach (var id in AttachedEquipmentObjectIds(cards, gear.ObjectId).Prepend(gear.ObjectId))
+                {
+                    if (FindFieldObjectLocation(zones, id) is not { } from) continue;
+                    RemoveFieldObjectFromLocation(zones, from.PlayerId, from.Zone, id);
+                    AddFieldObjectToLocation(zones, controller, here.Zone, id);
+                }
         }
     }
 }

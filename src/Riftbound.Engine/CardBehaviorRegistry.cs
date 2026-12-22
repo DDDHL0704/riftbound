@@ -12,7 +12,7 @@ public sealed partial record UnitEventAbilitySpec(string Timing, string Effect, 
     int MinimumExhaustedUnits = 0, bool OncePerTurn = false,
     string? LeadingDestroyOtherFriendlyPermanentsRequiredTag = null,
     string? RequiredPlayedUnitTag = null, int? MinimumPlayedUnitPower = null,
-    bool LeadingConsumeBoon = false, bool LeadingConsumeAnyNumberOfBoons = false, int MinimumControlledEquipment = 0,
+    bool LeadingConsumeBoon = false, int MinimumControlledEquipment = 0,
     int RuneCallCount = 0, int OtherEnemyDamageAmount = 0, bool SourceInLegendZone = false,
     int IndependentExperienceGain = 0, int RequiredOpponentVictoryDistance = 0,
     bool RequiresIsolatedEnemyHere = false,
@@ -472,6 +472,7 @@ public sealed partial record CardBehaviorDefinition(
     public bool PerformsInsight => InsightCount > 0;
     public bool MayPayAnyAdditionalPower { get; init; }
     public bool RequiresDistinctRepeatModes { get; init; }
+    public StackItemState? StandbyPlaySkill { get; init; }
     public CombatSpellCostAdjustmentSpec? CombatSpellCostAdjustment { get; init; }
     public bool FirstTargetRequiresArmament { get; init; }
     public bool DetachesArmamentFromFirstTarget { get; init; }
@@ -5778,7 +5779,7 @@ public static class CardBehaviorRegistry
             0,
             PlaysSourceToBaseAsUnit: true,
             SourceUnitPower: 3,
-            UnitEventAbility: new("PLAY", "CALL_RUNES_PER_CONSUMED_BOON", 1, LeadingConsumeAnyNumberOfBoons: true)),
+            UnitEventAbility: new("PLAY", "CALL_RUNES_PER_CONSUMED_BOON", 1, Optional: true)),
         new(
             "OGN·231/298",
             "莱卓斯指挥官",

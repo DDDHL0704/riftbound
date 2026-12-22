@@ -400,6 +400,31 @@ body:has(.decide.is-side .decide__body > *) .lastplayed {
     transform: perspective(900px) rotateY(var(--y1));
   }
 }
+/* A standby card turns over where it lies, then goes to its place. */
+.flight--revealed {
+  animation-name: reveal-go, none;
+}
+.flight--revealed .flight__card {
+  animation-name: reveal-turn;
+}
+@keyframes reveal-go {
+  0%,
+  55% {
+    transform: translate(var(--dx), var(--dy)) rotate(var(--r0)) scale(var(--s0));
+  }
+  to {
+    transform: translate(0, 0) rotate(var(--r1)) scale(var(--s1));
+  }
+}
+@keyframes reveal-turn {
+  from {
+    transform: perspective(900px) rotateY(var(--y0));
+  }
+  55%,
+  to {
+    transform: perspective(900px) rotateY(var(--y1));
+  }
+}
 .flight__face,
 .flight__back {
   position: absolute;
@@ -446,6 +471,8 @@ body:has(.decide.is-side .decide__body > *) .lastplayed {
   animation: none;
 }
 .hand__card.is-landing > .obj,
+.obj.is-landing,
+.obj__gear-item.is-landing,
 .opp-hand__card.is-landing {
   animation: flight-land var(--fly) linear var(--wait) backwards;
 }
@@ -455,6 +482,237 @@ body:has(.decide.is-side .decide__body > *) .lastplayed {
     opacity: 0;
   }
 }
+/* Its tag lies over the unit: until the gear is there, a click is meant for the unit. */
+.obj__gear-item.is-landing {
+  animation-name: flight-land, gear-through;
+}
+@keyframes gear-through {
+  0%,
+  88% {
+    pointer-events: none;
+  }
+}
+/* Gear snaps onto its unit. */
+.obj__gear-item.is-landing > .gear-tag {
+  animation: gear-clasp 0.18s ease-out calc(var(--wait) + var(--fly) * 0.88) backwards;
+}
+@keyframes gear-clasp {
+  from {
+    scale: 1.5;
+    box-shadow:
+      0 0 0 2px rgba(255, 236, 190, 0.9),
+      0 0 22px 6px rgba(255, 210, 122, 0.6);
+  }
+  60% {
+    scale: 0.94;
+  }
+}
+
+/* ---------- what a step did to a unit that stays where it is ---------- */
+
+/* Its might went up or down: by how much, rising out of the corner that shows it, over the tags of its gear. */
+.obj.fx-might {
+  --might-up: #86efac;
+  --might-down: #ff8a80;
+}
+.obj.fx-might > .card-slot > .card__power {
+  z-index: 2;
+  animation: might-pop 0.45s ease-out var(--after);
+}
+.obj.fx-might > .card-slot > .card__power::after {
+  content: var(--by);
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  color: var(--tone);
+  font-size: 24px;
+  text-shadow:
+    0 0 2px #000,
+    0 0 2px #000,
+    0 0 3px #000,
+    0 0 8px rgba(0, 0, 0, 0.9);
+  animation: might-rise 0.6s ease-out var(--after) both;
+}
+@keyframes might-pop {
+  35% {
+    scale: 1.3;
+  }
+}
+@keyframes might-rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 60%) scale(0.7);
+  }
+  25%,
+  75% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -45%) scale(1);
+  }
+}
+
+/* Stunned, or given a boon: its mark lands and the unit lights up once in the mark's colour. */
+.obj.fx-stun {
+  --light: 183, 139, 255;
+}
+.obj.fx-boon {
+  --light: 80, 220, 130;
+}
+.obj:is(.fx-stun, .fx-boon) > .card-slot::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  z-index: 1;
+  border-radius: 12px;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(var(--light), 0.5), rgba(var(--light), 0.12) 75%);
+  box-shadow: 0 0 18px 3px rgba(var(--light), 0.75);
+  animation: unit-light 0.5s ease-out var(--after) both;
+}
+@keyframes unit-light {
+  from,
+  to {
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+}
+.obj.fx-stun > .card-slot > .card__stun,
+.obj.fx-boon > .card-slot > .card__boon {
+  animation: mark-land 0.35s ease-out var(--after) backwards;
+}
+@keyframes mark-land {
+  from {
+    opacity: 0;
+    scale: 2.4;
+  }
+  70% {
+    opacity: 1;
+    scale: 0.92;
+  }
+}
+
+/* ---------- the table around the cards ---------- */
+
+/* A countered spell or ability stands out from the chain and breaks. */
+.breaking {
+  position: absolute;
+  width: 104px;
+  aspect-ratio: 1 / var(--card-ratio);
+  margin: calc(104px * var(--card-ratio) / -2) 0 0 -52px;
+  animation: breaking-out 0.6s ease-out var(--wait) both;
+}
+@keyframes breaking-out {
+  from {
+    opacity: 0;
+    transform: scale(0.42);
+  }
+  22%,
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.breaking__bit {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--back);
+  animation: breaking-bit 0.6s cubic-bezier(0.3, 0.1, 0.6, 1) var(--wait) both;
+}
+.breaking__bit::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  animation: breaking-flash 0.6s linear var(--wait);
+}
+@keyframes breaking-bit {
+  0%,
+  34% {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--dx), calc(var(--dy) + 26px)) rotate(var(--turn)) scale(0.8);
+  }
+}
+@keyframes breaking-flash {
+  22% {
+    opacity: 0;
+  }
+  32% {
+    opacity: 0.75;
+  }
+  52% {
+    opacity: 0;
+  }
+}
+
+/* A legend used an ability: a ring of light around it, once. */
+.obj.fx-legend > .card-slot::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  z-index: 1;
+  border-radius: 12px;
+  pointer-events: none;
+  border: 2px solid rgba(255, 236, 190, 0.95);
+  box-shadow:
+    0 0 20px 4px rgba(255, 210, 122, 0.75),
+    inset 0 0 14px rgba(255, 210, 122, 0.5);
+  animation: legend-ring 0.6s ease-out var(--after) both;
+}
+@keyframes legend-ring {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1.01);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.1);
+  }
+}
+
+/* One more point wins: that side's end of the score column stays lit, along its edges only, as its numbers have the side's colour too. */
+.spine {
+  position: relative;
+  isolation: isolate;
+}
+.spine.is-point-opp::before,
+.spine.is-point-me::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 50%;
+  z-index: -1;
+  background:
+    radial-gradient(14px 100% at 0 0, var(--c), transparent),
+    radial-gradient(14px 100% at 100% 0, var(--c), transparent),
+    linear-gradient(var(--c), transparent 12px);
+  animation: point-glow 1.4s ease-in-out infinite alternate;
+  --c: var(--glacier);
+}
+.spine.is-point-me::after {
+  inset: 50% 0 0;
+  transform: scaleY(-1);
+  --c: var(--brass);
+}
+@keyframes point-glow {
+  to {
+    opacity: 0.5;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .stage {
@@ -462,6 +720,8 @@ body:has(.decide.is-side .decide__body > *) .lastplayed {
   }
   /* Over the rule for all animations (rail.css), which would end it at once. */
   .hand__card.is-landing > .obj,
+  .obj.is-landing,
+  .obj__gear-item.is-landing,
   .opp-hand__card.is-landing {
     animation: flight-fade 0.25s ease-out !important;
   }
@@ -474,7 +734,9 @@ body:has(.decide.is-side .decide__body > *) .lastplayed {
   .obj.stage-lunge,
   .obj.stage-brace,
   .field__card.stage-flip,
-  .field__card.stage-hold {
+  .field__card.stage-hold,
+  .spine.is-point-opp::before,
+  .spine.is-point-me::after {
     animation: none;
   }
 }
