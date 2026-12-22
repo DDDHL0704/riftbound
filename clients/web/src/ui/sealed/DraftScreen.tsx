@@ -5,10 +5,10 @@ import { client, type ClientState } from "../../net/client";
 import { preloadArt } from "../../game/art";
 import { cardInfo, cardName, COLOR_HEX, isNeutralColor, useCards } from "../../game/cards";
 import { MAIN_CATEGORIES } from "../../game/decks";
-import { costBins, DRAFT_ROUNDS, draftSetsText, fanSpots, fitPack, gridSpots, packHeight, passSide } from "../../game/draft";
+import { costBins, DRAFT_ROUNDS, draftSetsText, fanSpots, fitPack, gridSpots, packCards, packHeight, passSide, type PackCard } from "../../game/draft";
 import { SEALED_MAIN_MIN } from "../../game/sealed";
 import { cue } from "../../game/sound";
-import type { DraftCard, DraftHand, DraftPick, Prompt, Snapshot } from "../../game/types";
+import type { DraftHand, DraftPick, Prompt, Snapshot } from "../../game/types";
 import { Art } from "../Art";
 import { CardZoom, EffectText, holdToRead, HoverPreview, listenCardZoom } from "../Card";
 import { Name } from "../Name";
@@ -32,10 +32,10 @@ export function DraftScreen({ state, snapshot, prompt }: { state: ClientState; s
   const setName = useSetNames();
   const side = passSide(draft.packNumber);
   const size = draft.picksPerPlayer / DRAFT_ROUNDS;
-  const sets = snapshot.draftSets?.length ? snapshot.draftSets : Array.from({ length: DRAFT_ROUNDS }, () => snapshot.setCode ?? draft.cards[0]?.setCode ?? "");
+  const sets = snapshot.draftSets ?? [];
 
   const [chosen, setChosen] = useState<string | null>(null);
-  // The card confirmed last, which leaves the pack for the picks while the rest gathers.
+  // The card confirmed last, by its copyId in the pack it was picked from.
   const [taken, setTaken] = useState<string | null>(null);
   const [zoom, setZoom] = useState<string | null>(null);
   const [peek, setPeekState] = useState<{ no: string; rect: DOMRect } | null>(null);
@@ -52,7 +52,7 @@ export function DraftScreen({ state, snapshot, prompt }: { state: ClientState; s
 
   // Within a pack the cards lie by domain and cost, so the same pack looks alike when it comes back.
   const cards = useMemo(
-    () => [...draft.cards].sort((a, b) => DOMAIN_ORDER.indexOf(domain(a.cardNo)) - DOMAIN_ORDER.indexOf(domain(b.cardNo)) || byCost(a.cardNo, b.cardNo) || a.copyId.localeCompare(b.copyId)),
+    () => packCards([...draft.cards].sort((a, b) => DOMAIN_ORDER.indexOf(domain(a.cardNo)) - DOMAIN_ORDER.indexOf(domain(b.cardNo)) || byCost(a.cardNo, b.cardNo) || Number(a.foil) - Number(b.foil))),
     [draft.cards, catalog], // eslint-disable-line react-hooks/exhaustive-deps
   );
   useEffect(() => preloadArt(cards.map((c) => c.cardNo)), [cards]);
@@ -113,7 +113,7 @@ export function DraftScreen({ state, snapshot, prompt }: { state: ClientState; s
               side={side}
               taken={taken}
               selected={selected?.copyId ?? null}
-              onSelect={(id) => setChosen((now) => (now === id ? null : id))}
+              onSelect={(id) => !state.pending && setChosen((now) => (now === id ? null : id))}
               onPeek={setPeek}
             />
 
@@ -207,7 +207,7 @@ function Chosen({ cardNo, onZoom }: { cardNo: string; onZoom: (no: string) => vo
 const SLIDE = { duration: 0.5, ease: [0.3, 0.7, 0.2, 1] as const };
 
 /** The area the pack in hand lies in. A pack that changes hands slides out on `side` while the next comes in opposite. */
-function PackField(props: { draft: DraftHand; cards: DraftCard[]; side: "left" | "right"; taken: string | null; selected: string | null; onSelect: (id: string) => void; onPeek: Peek }) {
+function PackField(props: { draft: DraftHand; cards: PackCard[]; side: "left" | "right"; taken: string | null; selected: string | null; onSelect: (id: string) => void; onPeek: Peek }) {
   const { draft, cards, side } = props;
   const field = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState<{ w: number; h: number } | null>(null);
@@ -245,7 +245,7 @@ function Pack({
   onSelect,
   onPeek,
 }: {
-  cards: DraftCard[];
+  cards: PackCard[];
   side: "left" | "right";
   /** The first pick of a pack: it was opened, not handed over. */
   fresh: boolean;
@@ -268,8 +268,8 @@ function Pack({
   const { w, h } = area;
   const away = side === "right" ? w : -w;
   const spread = present && open && !gathered;
-  // The confirmed card has left even before the server's next view arrives without it.
-  const cards = present && !gathered ? all : all.filter((c) => c.copyId !== taken);
+  // Confirmed last, the pack is passed on at once, and the last view of it still holds the card just taken.
+  const cards = present || gathered ? all : all.filter((c) => c.copyId !== taken);
   const fit = fitPack(cards.length, w, h, limits);
   const spots = spread ? gridSpots(cards.length, w, h, fit, limits.gap) : fanSpots(cards.length, w, h);
   return (
@@ -285,7 +285,7 @@ function Pack({
           const { x, y, width, rotate } = spots[i];
           return (
             <motion.button
-              key={c.copyId}
+              key={c.key}
               className={`draft__card${selected === c.copyId ? " is-picked" : ""}${c.foil ? " is-foil" : ""}`}
               initial={false}
               animate={{ x, y, width, rotate, opacity: 1, scale: 1 }}
@@ -361,7 +361,7 @@ function Picks({ draft, onPeek, onZoom }: { draft: DraftHand; onPeek: Peek; onZo
   useEffect(() => {
     const latest = strip.current?.querySelector<HTMLElement>(".is-latest");
     if (latest) strip.current!.scrollTo({ left: latest.offsetLeft - strip.current!.clientWidth / 2, behavior: "smooth" });
-  }, [rows]);
+  }, [draft.picked.length]);
   return (
     <aside className={`draft__picks${open ? " is-open" : ""}`} aria-label="已选的牌">
       <div className="draft__tally">
