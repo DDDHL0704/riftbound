@@ -143,6 +143,7 @@ public sealed class OptionalEquipmentGoldCostTests
         state = RadGearTestPosition.Put(state, "HIGH", "SFD·095/221", "P2", "BASE");
         state = RadGearTestPosition.Put(state, "PRIVATE-GEAR", "SFD·033/221", "P2", "HAND");
         state = RadGearTestPosition.Put(state, "RETURN", Return, "P1", "HAND");
+        state = RadGearTestPosition.Put(state, "PROTECT", "SFD·045/221", "P2", "HAND");
         if (token)
         {
             Assert.True(P6TokenFactoryCatalog.TryGetByCardNo("UNL·T05", out var factory));
@@ -155,7 +156,7 @@ public sealed class OptionalEquipmentGoldCostTests
     [Theory]
     [InlineData("P1", false)] [InlineData("P2", false)]
     [InlineData("P1", true)] [InlineData("P2", true)]
-    public async Task ThiefPaysAnyPlayersCheapEquipmentBeforeResponsesAndCreatesDormantGoldOnlyAtResolution(string owner, bool token)
+    public async Task ThiefTargetsAnyPlayersCheapEquipmentAndDestroysItForDormantGoldOnlyAtResolution(string owner, bool token)
     {
         var game = new Driver(ThiefPosition(owner, token));
         await game.Act("P1", new PlayCardCommand("THIEF", Thief, []));
@@ -166,19 +167,20 @@ public sealed class OptionalEquipmentGoldCostTests
         Assert.DoesNotContain("ALLY", choice.LegalObjectIds);
         var beforeMana = game.State.RunePools["P1"].Mana;
         await Pay(game, "GEAR");
+        // CN 383.3.b: "若如此做" destroys while resolving; nothing was paid to confirm it.
+        Assert.Contains("GEAR", game.State.PlayerZones[owner].Base);
+        Assert.Equal(new[] { "GEAR" }, Assert.Single(game.State.StackItems).TargetObjectIds);
+        await game.Top();
         Assert.DoesNotContain("GEAR", game.State.PlayerZones[owner].Base);
         if (!token) Assert.Contains("GEAR", game.State.PlayerZones[owner].Graveyard);
-        Assert.Empty(Gold(game.State)); Assert.Equal(beforeMana, game.State.RunePools["P1"].Mana);
-        var skill = Assert.Single(game.State.StackItems);
-        Assert.Equal(token ? 0 : 1, Assert.Single(skill.TriggerCost!.DestroyedPermanentManaCosts!));
-        await game.Top();
+        Assert.Equal(beforeMana, game.State.RunePools["P1"].Mana);
         var gold = Assert.Single(Gold(game.State));
         Assert.True(gold.IsExhausted); Assert.Equal("P1", gold.OwnerId); Assert.Equal("P1", gold.ControllerId);
         await game.Replay();
     }
 
     [Fact]
-    public async Task ThiefCanDeclineAndInvalidCostObjectsOrTheWrongPlayerAreRejectedAtomically()
+    public async Task ThiefCanDeclineAndInvalidTargetsOrTheWrongPlayerAreRejectedAtomically()
     {
         var game = new Driver(ThiefPosition()); await game.Act("P1", new PlayCardCommand("THIEF", Thief, []));
         var choice = game.State.PendingCardChoice!;
@@ -191,31 +193,35 @@ public sealed class OptionalEquipmentGoldCostTests
     }
 
     [Fact]
-    public async Task ReturningTheThiefAfterPaymentPreservesTheGoldAndHidesTheCurrentPrivateSource()
+    public async Task ReturningTheThiefKeepsItsSkillAndHidesTheCurrentPrivateSource()
     {
         var game = new Driver(ThiefPosition()); await game.Act("P1", new PlayCardCommand("THIEF", Thief, []));
         await Pay(game, "GEAR");
         await game.Act("P1", new PlayCardCommand("RETURN", Return, ["THIEF"])); await game.Top();
         Assert.Contains("THIEF", game.State.PlayerZones["P1"].Hand); Assert.Empty(Gold(game.State));
-        await game.Top(); Assert.Single(Gold(game.State)); await game.Replay();
+        await game.Top(); Assert.Contains("GEAR", game.State.PlayerZones["P2"].Graveyard);
+        Assert.Single(Gold(game.State)); await game.Replay();
     }
 
-    [Theory]
-    [InlineData("mana")] [InlineData("target")] [InlineData("erase")] [InlineData("capture")]
-    public async Task RecoveryBindsTheDestructionReceiptAndCaptureToTheirUnmodifiedAcceptedHistory(string change)
+    [Fact]
+    public async Task ProtectingTheChosenEquipmentPreventsBothItsDestructionAndTheGold()
     {
         var game = new Driver(ThiefPosition()); await game.Act("P1", new PlayCardCommand("THIEF", Thief, []));
-        await Pay(game, "GEAR"); var item = Assert.Single(game.State.StackItems);
-        var forgedItem = change switch {
-            "mana" => item with { TriggerCost = item.TriggerCost! with { DestroyedPermanentManaCosts = [0] } },
-            "target" => item with { TriggerCost = item.TriggerCost! with {
-                DestroyedPermanents = [new("HIGH", game.State.CardObjects["HIGH"].ObjectGeneration)] } },
-            "erase" => item with { TriggerCost = null },
-            _ => item with { UnitEvent = item.UnitEvent! with { CapturedTick = item.UnitEvent.CapturedTick + 1 } }
-        };
-        var forged = game.State with { StackItems = [forgedItem] };
-        var errors = ArmamentGrantedCombatTriggerTests.Errors(game, forged);
-        Assert.Contains(errors, e => e.Contains(change == "capture" ? "original accepted capture" : "original accepted payment"));
-        await game.Replay();
+        await Pay(game, "GEAR"); var skill = Assert.Single(game.State.StackItems).StackItemId;
+        await game.Act("P1", new PassPriorityCommand());
+        await game.Act("P2", new PlayCardCommand("PROTECT", "SFD·045/221", [skill])); await game.Top();
+        Assert.Contains("GEAR", game.State.PlayerZones["P2"].Base);
+        Assert.Empty(game.State.StackItems); Assert.Empty(Gold(game.State)); await game.Replay();
     }
+
+    [Fact]
+    public async Task AnEquipmentThatLeftInResponseWasNotDestroyedAndGivesNoGold()
+    {
+        var game = new Driver(ThiefPosition(token: true)); await game.Act("P1", new PlayCardCommand("THIEF", Thief, []));
+        await Pay(game, "GEAR"); await game.Act("P1", new PassPriorityCommand());
+        await game.Act("P2", new ActivateAbilityCommand("GEAR", P4ActivatedAbilityCatalog.GoldTokenUnlResourceAbilityId, []));
+        await game.Top();
+        Assert.Empty(game.State.StackItems); Assert.Empty(Gold(game.State)); await game.Replay();
+    }
+
 }

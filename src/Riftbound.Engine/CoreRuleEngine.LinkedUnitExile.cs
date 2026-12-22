@@ -33,7 +33,8 @@ public sealed partial class CoreRuleEngine
         var zones = NormalizeZonesForSeats(state); var cards = state.CardObjects.ToDictionary();
         var before = cards[id];
         if (!TryRemoveFieldTargetCore(zones, cards, id, true, out var removal)) return NoopStackResolutionResult(state);
-        var events = BuildFieldRemovalEvents("关联放逐技能", item, id, removal).ToArray();
+        var events = CaptureOwnedFieldBanish(BuildFieldRemovalEvents("关联放逐技能", item, id, removal),
+            zones, cards, item.ControllerId, id).ToArray();
         var groups = state.LinkedExiles.ToList();
         // CN186.1: the exiled token vanishes and cannot become a linked card.
         if (cards.TryGetValue(id, out var exiled) && !TokenObjectRules.IsToken(before))

@@ -156,11 +156,11 @@ public sealed partial class CoreRuleEngine
                     ReturnedEquipmentManaCost = confirmed?.ReturnedEquipmentManaCost ?? entry.ReturnedEquipmentManaCost,
                     Showcase = confirmed?.Showcase ?? entry.Showcase };
                 resolved.Add(entry);
-                // CN 420.4.a: play triggers observe successful completion.
-                // Confirmation still determines which card was first. The
+                // CN 420.4.a / 426.1.b: play triggers count completed cards in the
+                // order they complete; a countered card was never played. The
                 // completed-play guard also prevents a second observation.
-                if (finalized.FirstOrDefault(p => p.PlayerId == entry.PlayerId)?.PlayId == entry.PlayId)
-                    observers.AddRange(observation.FirstCardObservers);
+                var playedCount = resolved.Count(play => play.PlayerId == entry.PlayerId);
+                if (playedCount == 1) observers.AddRange(observation.FirstCardObservers);
                 if (PrintedManaCost(entry.CardNo) is { } mana && result.State.Status == MatchStatuses.InProgress)
                 {
                     foreach (var (observer, ordinal) in observation.HighCostObservers.Select((value, ordinal) => (value, ordinal)))
@@ -190,14 +190,11 @@ public sealed partial class CoreRuleEngine
                             .Select(observer => observer with { PlayedCardPlayId = entry.PlayId }));
                     if (result.State.PlayerCardsPlayedThisTurn.GetValueOrDefault(entry.PlayerId) >= 2)
                     {
-                        // Confirmation fixes the ordinal; a later reaction can resolve first
-                        // and raise the counter before the second card completes (CN 420.4).
-                        var isSecondCard = finalized.Where(play => play.PlayerId == entry.PlayerId)
-                            .Skip(1).FirstOrDefault()?.PlayId == entry.PlayId;
+                        // CN 420.4.b: a condition about another card checks confirmations.
                         var hasOtherCard = finalized.Any(play => play.PlayerId == entry.PlayerId
                             && play.Source.ObjectId != entry.Source.ObjectId);
                         cardPlayObservers.AddRange(observation.CardPlayObservers.Where(observer =>
-                            observer.Context.Timing == "SECOND_CARD_PLAYED" ? isSecondCard
+                            observer.Context.Timing == "SECOND_CARD_PLAYED" ? playedCount == 2
                                 : observer.Context.Timing == "PLAY_AFTER_ANOTHER_CARD" && hasOtherCard));
                     }
                     foreach (var (observer, ordinal) in observation.Observers.Select((value, ordinal) => (value, ordinal)))
