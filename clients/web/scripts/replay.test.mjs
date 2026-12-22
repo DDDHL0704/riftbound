@@ -3,7 +3,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { runnerImport } from "vite";
 
-const { module: { frameStore, replayText } } = await runnerImport("./src/game/replay.ts", { configFile: false });
+const { module: { frameLines, frameStore } } = await runnerImport("./src/game/replay.ts", { configFile: false });
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 const frame = (i) => ({ gameNumber: 1, phase: "playing", wins: null, snapshot: null, events: [{ kind: "STEP", description: `第 ${i} 步`, payload: {} }] });
@@ -87,26 +87,46 @@ test("a failed read is kept until retried, and nothing is read meanwhile", async
   assert.deepEqual(s.reads, ["0+4", "0+4", "4+4"]);
 });
 
-const names = { "a-UNIT-1": "提莫", "b-UNIT-2": "盖伦", "a-BF-1": "团结圣坛" };
-const card = (id, fallback = "一张牌") => names[id] ?? fallback;
-const ev = (kind, payload, description = "标签") => ({ kind, description, payload });
+const frameOf = (events, snapshot = null) => ({ gameNumber: 1, phase: "playing", wins: {}, snapshot, events });
+const linesOf = (frame, tick = 0) => {
+  let id = 0;
+  return frameLines(frame, tick, () => ++id);
+};
 
-test("record lines are the live table's lines, filled in from the payload", () => {
-  assert.equal(replayText(ev("CARD_PLAYED", { playerId: "a", sourceObjectId: "a-UNIT-1" }), card), "a 打出提莫");
-  assert.equal(replayText(ev("UNIT_PLAYED_TO_BASE", { playerId: "a", unitObjectId: "a-UNIT-1" }), card), "提莫打出单位到基地");
-  assert.equal(replayText(ev("UNIT_MOVED_TO_BATTLEFIELD", { playerId: "a", targetObjectId: "a-UNIT-1", battlefieldObjectId: "a-BF-1" }), card), "a 将单位移动到战场");
-  assert.equal(replayText(ev("BATTLEFIELD_HELD", { playerId: "b", battlefieldObjectId: "a-BF-1" }), card), "b 据守团结圣坛");
-  assert.equal(replayText(ev("SCORE_GAINED", { playerId: "b", amount: 1 }), card), "b 获得 1 分");
-  assert.equal(replayText(ev("RUNES_CALLED", { playerId: "a", count: 2 }), card), "召出 2 张符文");
-  assert.equal(replayText(ev("STACK_ITEM_RESOLVED", { controllerId: "a", sourceObjectId: "a-UNIT-1" }), card), "提莫的技能结算");
+test("record lines are the server's own, in order, with who acted and the cards it refers to", () => {
+  const lines = linesOf(frameOf([
+    { kind: "CARD_PLAYED", description: "a 打出提莫", payload: { playerId: "a", sourceObjectId: "u1" }, objectRefs: [{ objectId: "u1", role: "来源", cardNo: "OGN-001/298", controllerId: "a" }] },
+    { kind: "DAMAGE_APPLIED", description: "战斗伤害同时造成", payload: { damage: 2 } },
+  ]), 7);
+  assert.deepEqual(lines.map((l) => [l.id, l.tick, l.kind, l.text, l.actor]), [
+    [1, 7, "CARD_PLAYED", "a 打出提莫", "a"],
+    [2, 7, "DAMAGE_APPLIED", "战斗伤害同时造成", undefined],
+  ]);
+  assert.deepEqual(lines[0].refs, [{ objectId: "u1", cardNo: "OGN-001/298" }]);
 });
 
-test("unseen cards keep the server's words; refreshes drop out; what the payload cannot tell keeps the label", () => {
-  // The replay leaves out a card this player could not see, so the line names none.
-  assert.equal(replayText(ev("CARD_PLAYED", { playerId: "b" }), card), "b 打出一张牌");
-  assert.equal(replayText(ev("CARD_HIDDEN", { playerId: "b" }), card), "在战场布置一张背面待命牌");
-  assert.equal(replayText(ev("GAME_UPDATED", {}), card), null);
-  assert.equal(replayText(ev("TURN_PLAYER_ADVANCED", { turnNumber: 2 }), card, "b"), "回合推进至 b");
-  assert.equal(replayText(ev("UNIT_DESTROYED", { targetObjectId: "b-UNIT-2" }, "单位被摧毁"), card), "单位被摧毁");
-  assert.equal(replayText(ev("UNIT_MOVED_TO_BASE", {}, "单位进入基地"), card), "单位进入基地");
+test("a stand-in for an event this viewer may not see leaves no line", () => {
+  assert.deepEqual(linesOf(frameOf([{ kind: "GAME_UPDATED", description: "局面更新", payload: {} }])), []);
+});
+
+test("a new turn is one divider in the colour of the player whose turn it is", () => {
+  const events = [
+    { kind: "TURN_PLAYER_ADVANCED", description: "回合推进至 b", payload: { turnNumber: 2 } },
+    { kind: "TURN_START_BEGAN", description: "开始回合流程", payload: { turnNumber: 2 } },
+  ];
+  // The other player may be the active one by the end of the frame.
+  const lines = linesOf(frameOf(events, { activePlayerId: "a", timing: { turnPlayerId: "b" }, players: {} }));
+  assert.deepEqual(lines.map((l) => [l.kind, l.text, l.actor]), [
+    ["TURN_PLAYER_ADVANCED", "回合推进至 b", "b"],
+    ["TURN_START_BEGAN", "开始回合流程", undefined],
+  ]);
+});
+
+test("a surrendered game keeps the server's three lines and adds none", () => {
+  const events = [
+    { kind: "PLAYER_SURRENDERED", description: "b 认输", payload: { playerId: "b" } },
+    { kind: "GAME_WON", description: "a 赢得本局", payload: { winnerPlayerId: "a" } },
+    { kind: "SERIES_GAME_COMPLETED", description: "单局结果已记入比赛", payload: { winnerPlayerId: "a", gameNumber: 1 } },
+  ];
+  assert.deepEqual(linesOf(frameOf(events)).map((l) => l.text), ["b 认输", "a 赢得本局", "单局结果已记入比赛"]);
 });
