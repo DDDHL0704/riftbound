@@ -67,10 +67,27 @@ public sealed record OfficialCardCatalog(
         };
     }
 
-    public static async Task<OfficialCardCatalog> LoadRuntimeAsync(CancellationToken cancellationToken = default)
+    public static Task<OfficialCardCatalog> LoadRuntimeAsync(CancellationToken cancellationToken = default)
+        => WaitForRuntimeAsync(RuntimeSnapshot, cancellationToken);
+
+    internal static async Task<OfficialCardCatalog> WaitForRuntimeAsync(
+        Lazy<Task<OfficialCardCatalog>> snapshot, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return await RuntimeSnapshot.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var load = snapshot.Value;
+        if (load.IsCompleted) return await load.ConfigureAwait(false);
+
+        try
+        {
+            return await load.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            // Rule tables synchronously wait for this load while holding their Lazy locks.
+            // Yield after the wait: ForceYielding on a pending task still allows inline
+            // completion, so one caller could block the loader from waking the others.
+            await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+        }
     }
 
     public static string DefaultCatalogPath() => DefaultPath.Value;
