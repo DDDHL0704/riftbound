@@ -30,8 +30,40 @@ public sealed partial class CoreRuleEngine
         var frame = RuleChoices.Value!;
         var previousState = frame.ResolutionState; var previousItem = frame.ResolutionItem;
         frame.ResolutionState = state; frame.ResolutionItem = item;
-        try {
-        var result = ResolveStackItemEffectCore(state, item, confirmPermanent, deferCompletion, repeatDamageDestroyTargets, skipInsight);
+        try
+        {
+            var result = FinishSpellPlay(state, item, ResolveStackItemEffectCore(state, item, confirmPermanent, deferCompletion,
+                repeatDamageDestroyTargets, skipInsight), deferCompletion);
+            // One execution of a repeated spell, or one of its chosen effects, leaves the cleanup to the whole spell.
+            return repeatDamageDestroyTargets is null ? CleanUpAfterResolution(state, item, result) : result;
+        }
+        finally { frame.ResolutionState = previousState; frame.ResolutionItem = previousItem; }
+    }
+
+    // CN 321, 420.4.a: nothing is cleaned up while an item resolves, and a spell has been played once it finished resolving.
+    // A unit that this spell made lethal therefore still saw it, and only dies here, where the cause is still known.
+    private static StackResolutionResult CleanUpAfterResolution(MatchState state, StackItemState item, StackResolutionResult result)
+    {
+        if (!result.CleanupDue) return result;
+        result = result with { CleanupDue = false };
+        // CN 323.1 precedes 323.4: the first burnout can leave an ordinary victory to the cleanup outside this item.
+        if (result.WinnerPlayerId is not null
+            || WinningPlayerId(result.PlayerScores, EffectiveWinningScore(result.PlayerZones, result.CardObjects)) is not null) return result;
+        var zones = result.PlayerZones.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
+        var cards = result.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
+        var cleanup = RunStateBasedCleanupLoop(state with { PlayerScores = result.PlayerScores, PlayerExperience = result.PlayerExperience,
+                UntilEndOfTurnEffects = result.UntilEndOfTurnEffects }, zones, cards, item, result.RunePools,
+            objectLocations: ReconcileObjectLocations(result.ObjectLocations ?? state.ObjectLocations, zones),
+            destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn);
+        return result with { PlayerZones = zones, CardObjects = cards, RunePools = cleanup.RunePools,
+            Events = result.Events.Concat(cleanup.Events).ToArray(),
+            TriggerQueue = result.TriggerQueue.Concat(cleanup.TriggerQueue).ToArray(),
+            DestroyedUnitOwnerIds = result.DestroyedUnitOwnerIds.Concat(cleanup.DestroyedUnitOwnerIds)
+                .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray() };
+    }
+
+    private static StackResolutionResult FinishSpellPlay(MatchState state, StackItemState item, StackResolutionResult result, bool deferCompletion)
+    {
         // Every resolution that grants experience passes here, before cleanup reads “本回合内获得了经验值”.
         result = result with { UntilEndOfTurnEffects = MarkPlayersWhoGainedExperienceThisTurn(result.UntilEndOfTurnEffects, result.Events) };
         result = CaptureLinkedGraveyardExile(state, item, result);
@@ -75,8 +107,6 @@ public sealed partial class CoreRuleEngine
         return result with { CompletedCardPlayIds = (result.CompletedCardPlayIds ?? []).Append(item.StackItemId).ToArray(),
             TriggerQueue = result.TriggerQueue.Concat(triggers).ToArray(),
             UntilEndOfTurnEffects = markers, Events = result.Events.Concat(triggers.Select(BuildTriggerQueuedEvent)).ToArray() };
-        }
-        finally { frame.ResolutionState = previousState; frame.ResolutionItem = previousItem; }
     }
 
     private static TriggerSpec? SpellTriggerSpec(string cardNo, string kind)
