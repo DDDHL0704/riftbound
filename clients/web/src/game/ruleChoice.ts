@@ -46,8 +46,8 @@ const VERB: [RegExp, string][] = [
 
 /** Options that only add to the pool, after which the server asks the same question again. */
 export const onlyGains = (id: string) => /^(TAP_RUNE|RECYCLE_RUNE|RESOURCE|LEGEND_RESOURCE):/.test(id);
-/** Refusing what is offered, or going back a step: a quieter button after the answers. */
-export const wayOut = (id: string) => /DECLINE|^SKIP$|^CANCEL_/.test(id);
+/** Refusing what is offered, having picked enough, or going back a step: a quieter button after the answers. */
+export const wayOut = (id: string) => /DECLINE|^SKIP$|^DONE$|^CANCEL_/.test(id);
 
 const DESTRUCTION = "DESTRUCTION_REPLACEMENT";
 /** Saving a unit for power: 腕豪, 来路不明的武器 (PAY asks its controller when that is the other player), 鲜血祭坛. */
@@ -315,6 +315,7 @@ const RULE_TITLE: Record<string, RuleTitle> = {
   EACH_PLAYER_DESTROY_OWN_UNIT: { title: "选择要摧毁的单位", stack: true },
   KINGS_EDICT_CHOOSE_UNIT: { title: "选择要摧毁的单位", stack: true },
   HURRICANE_SWEEP_RETURN_UNIT: { title: "选择返回手牌的单位", stack: true },
+  CONSUME_ANY_NUMBER_OF_BOONS: { title: "选择消耗增益的单位", note: "每消耗一个，召出一枚休眠符文", stack: true },
   MASS_DESTRUCTION_SURVIVOR: { title: "选择保留的单位", note: REASON },
   OWNER_MAIN_DECK_POSITION: { title: "放到主牌堆顶部还是底部" },
   FIRST_DEATH_OCCURRENCE: { title: "选择首次死亡", note: REASON },
@@ -324,7 +325,6 @@ const RULE_TITLE: Record<string, RuleTitle> = {
   OWNED_UNIT_REPLAY_SELECTION: { title: "选择放逐的单位" },
   OWNED_UNIT_REPLAY_ORDER: { title: "选择下一张打出的单位", note: REASON },
   HAND_DISCARD_REPLACEMENT_ORDER: { title: "选择先处理的弃牌", note: REASON },
-  DECK_REVEAL: { title: "是否展示牌堆顶", note: REASON },
   DECLARE_ATTRIBUTE: { title: "宣告一种属性" },
   DECLARE_SPELL_NAME: { title: "宣告一个法术名称" },
   TARGET_GROUP: { title: "重选合法目标", note: REASON },

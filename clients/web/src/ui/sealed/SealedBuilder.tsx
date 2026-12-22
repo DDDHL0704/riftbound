@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { client } from "../../net/client";
 import { enabledCandidate } from "../../game/actions";
+import { smallArt } from "../../game/art";
 import { BLANK_BATTLEFIELD, cardInfo, cardName, COLOR_HEX, useCards } from "../../game/cards";
 import { MAIN_CATEGORIES, RUNES } from "../../game/decks";
 import {
@@ -346,7 +347,7 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
         onContextMenu={(ev) => (ev.preventDefault(), !off && takeBack(e))}
         {...bind(e.face, null)}
       >
-        {c?.image ? <img src={c.image} alt="" loading="lazy" /> : <span className="sb__fallback">{cardName(e.face)}</span>}
+        {c?.image ? <img src={smallArt(c.image)} alt="" loading="lazy" /> : <span className="sb__fallback">{cardName(e.face)}</span>}
         {e.picked > 0 && <b className="sb__picked">{e.picked}</b>}
         {badge && <b className="sb__n">{badge}</b>}
       </button>

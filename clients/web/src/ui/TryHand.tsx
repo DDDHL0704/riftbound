@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { smallArt } from "../game/art";
 import { cardInfo, cardName } from "../game/cards";
 import type { PreconstructedDeck } from "../game/types";
 
@@ -65,7 +66,7 @@ export function TryHand({ deck }: { deck: PreconstructedDeck }) {
               disabled={hand.done || (!out && hand.picked.length >= SWAPS)}
               onClick={() => toggle(i)}
             >
-              {info?.image ? <img src={info.image} alt="" /> : <span className="dp__fallback">{cardName(no)}</span>}
+              {info?.image ? <img src={smallArt(info.image)} alt="" /> : <span className="dp__fallback">{cardName(no)}</span>}
             </button>
           );
         })}
