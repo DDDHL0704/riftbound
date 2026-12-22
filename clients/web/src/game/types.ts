@@ -194,6 +194,8 @@ export type Snapshot = {
   tick: number;
   /** A ranked ladder game (#1076): only the two queued players sit, and its result moves both ratings. */
   ranked?: boolean;
+  /** Set only for a practice match against the computer and for a tournament table. */
+  mode?: "practice" | "tournament" | null;
   turnNumber: number;
   activePlayerId: string;
   players: Record<string, SnapshotPlayer>;
