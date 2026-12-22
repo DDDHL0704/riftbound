@@ -53,7 +53,7 @@ public sealed class ActivatedAbilitySourceIdentityGuardTests
             coreRuleEngineSource,
             StringComparison.Ordinal);
         Assert.Contains(
-            "P4ActivatedAbilityCatalog.IsSourceCardNoForAbility(ability, sourceState.CardNo)",
+            "CoreRuleEngine.IsLegalGatekeeperMaduliMoveTarget(",
             matchSessionSource,
             StringComparison.Ordinal);
     }

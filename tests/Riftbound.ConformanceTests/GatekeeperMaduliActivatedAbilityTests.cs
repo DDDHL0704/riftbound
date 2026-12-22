@@ -10,6 +10,7 @@ public sealed class GatekeeperMaduliActivatedAbilityTests
     private const string MaduliObjectId = "P1-MADULI";
     private const string PurpleRuneObjectId = "P1-RUNE-PURPLE";
     private const string GreenRuneObjectId = "P1-RUNE-GREEN";
+    private const string CapturedBattlefieldObjectId = "P1-BF-CAPTURED";
     private const string LegalBattlefieldObjectId = "P2-BF-LOW";
     private const string StrongBattlefieldObjectId = "P2-BF-STRONG";
     private const string FriendlyBattlefieldObjectId = "P1-BF-FRIENDLY";
@@ -152,6 +153,66 @@ public sealed class GatekeeperMaduliActivatedAbilityTests
         Assert.Empty(declined.State.StackItems);
         Assert.Equal(TimingStates.SpellDuelOpen, declined.State.TimingState);
         Assert.Equal(StrongBattlefieldObjectId, declined.State.ObjectLocations[StrongEnemyUnitObjectId].BattlefieldObjectId);
+    }
+
+    [Fact]
+    public async Task MaduliMovesToOwnBattlefieldControlledByOpponentAndStartsSpellDuel()
+    {
+        var state = BuildCapturedBattlefieldState();
+        Assert.Equal([CapturedBattlefieldObjectId], MaduliPromptTargets(state));
+
+        var engine = new CoreRuleEngine();
+        var activated = await ActivateMaduliAsync(state, engine: engine, target: CapturedBattlefieldObjectId);
+        Assert.True(activated.Accepted, activated.ErrorMessage);
+        var paid = Assert.Single(activated.Events, e => e.Kind == "COST_PAID");
+        Assert.Equal(1, Assert.IsAssignableFrom<IReadOnlyDictionary<string, int>>(paid.Payload["powerByTrait"])[RuneTrait.Purple]);
+        Assert.Equal(RunePool.Empty, activated.State.RunePools["P1"]);
+        Assert.Equal([CapturedBattlefieldObjectId], Assert.Single(activated.State.StackItems).TargetObjectIds);
+        Assert.Contains(MaduliObjectId, activated.State.PlayerZones["P1"].Base);
+
+        var resolved = await PassBothAsync(engine, activated.State);
+        var move = Assert.Single(resolved.Events, e => e.Kind == "UNIT_MOVED_TO_BATTLEFIELD");
+        Assert.Equal(12, move.Payload["sourcePower"]);
+        Assert.Equal(10, move.Payload["enemyUnitPowerSum"]);
+        Assert.Equal(CapturedBattlefieldObjectId, resolved.State.ObjectLocations[MaduliObjectId].BattlefieldObjectId);
+        Assert.DoesNotContain(MaduliObjectId, resolved.State.PlayerZones["P1"].Base);
+        Assert.Contains(resolved.Events, e => e.Kind == "BATTLEFIELD_CONTESTED");
+        Assert.True(resolved.State.BattlefieldStates[CapturedBattlefieldObjectId].Contested);
+        Assert.Contains(resolved.Events, e => e.Kind == "SPELL_DUEL_STARTED");
+        Assert.Equal(TimingStates.SpellDuelOpen, resolved.State.TimingState);
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(11)]
+    public async Task MaduliCannotMoveToCapturedBattlefieldWithEqualOrGreaterEnemyPower(int secondEnemyPower)
+    {
+        var state = BuildCapturedBattlefieldState(secondEnemyPower);
+        Assert.Empty(MaduliPromptTargets(state));
+        await AssertRejectedNoMutationAsync(state, MaduliCommand([CapturedBattlefieldObjectId]));
+    }
+
+    [Fact]
+    public async Task MaduliDoesNotRefundPurpleWhenEnemyPowerRisesAtCapturedBattlefield()
+    {
+        var engine = new CoreRuleEngine();
+        var activated = await ActivateMaduliAsync(BuildCapturedBattlefieldState(), engine: engine, target: CapturedBattlefieldObjectId);
+        Assert.True(activated.Accepted, activated.ErrorMessage);
+        Assert.Equal(RunePool.Empty, activated.State.RunePools["P1"]);
+        var boosted = activated.State with
+        {
+            CardObjects = ReplaceCardObject(activated.State.CardObjects, StrongEnemyUnitObjectId,
+                activated.State.CardObjects[StrongEnemyUnitObjectId] with { Power = 10 })
+        };
+
+        var resolved = await PassBothAsync(engine, boosted);
+        Assert.Empty(resolved.State.StackItems);
+        Assert.Equal(RunePool.Empty, resolved.State.RunePools["P1"]);
+        Assert.Contains(MaduliObjectId, resolved.State.PlayerZones["P1"].Base);
+        Assert.Equal("BASE", resolved.State.ObjectLocations[MaduliObjectId].Zone);
+        Assert.Contains(resolved.Events, e => e.Kind == "ABILITY_NO_EFFECT"
+            && Equals(e.Payload["reason"], "TARGET_NO_LONGER_LEGAL"));
+        Assert.DoesNotContain(resolved.Events, e => e.Kind == "UNIT_MOVED_TO_BATTLEFIELD");
     }
 
     [Fact]
@@ -443,18 +504,49 @@ public sealed class GatekeeperMaduliActivatedAbilityTests
             return;
         }
 
+        if (scenario is "friendly-battlefield" or "dirty-target" or "uncontrolled-battlefield" or "stale-target")
+        {
+            Assert.Equal([LegalBattlefieldObjectId], MaduliPromptTargets(state));
+        }
+
         await AssertRejectedNoMutationAsync(state, command);
+    }
+
+    private static string[] MaduliPromptTargets(MatchState state)
+    {
+        var prompt = ResolutionResult.BuildPrompts(state)["P1"];
+        return (prompt.Candidates ?? [])
+            .Where(candidate => candidate.Action == CommandTypes.ActivateAbility && candidate.Enabled)
+            .SelectMany(candidate => Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(
+                candidate.Metadata!["sourceRequirements"]))
+            .Where(entry => Equals(entry["abilityId"], P4ActivatedAbilityCatalog.GatekeeperMaduliMoveAbilityId))
+            .SelectMany(entry => Assert.IsAssignableFrom<IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>>>(
+                entry["targetChoicesByIndex"])["0"])
+            .Select(choice => choice.Id)
+            .ToArray();
+    }
+
+    private static async Task<ResolutionResult> PassBothAsync(CoreRuleEngine engine, MatchState state)
+    {
+        var first = await engine.ResolveAsync(state,
+            new("maduli-pass-p1", "P1", CommandTypes.PassPriority), new PassPriorityCommand(), CancellationToken.None);
+        Assert.True(first.Accepted, first.ErrorMessage);
+        var second = await engine.ResolveAsync(first.State,
+            new("maduli-pass-p2", "P2", CommandTypes.PassPriority), new PassPriorityCommand(), CancellationToken.None);
+        Assert.True(second.Accepted, second.ErrorMessage);
+        return second;
     }
 
     private static async Task<ResolutionResult> ActivateMaduliAsync(
         MatchState state,
         IReadOnlyList<string>? optionalCosts = null,
-        CoreRuleEngine? engine = null)
+        CoreRuleEngine? engine = null,
+        string target = LegalBattlefieldObjectId)
     {
         return await (engine ?? new CoreRuleEngine()).ResolveAsync(
             state,
             new PlayerIntent("intent-maduli-activate", "P1", CommandTypes.ActivateAbility),
-            MaduliCommand(optionalCosts: optionalCosts),
+            MaduliCommand([target], optionalCosts),
             CancellationToken.None);
     }
 
@@ -639,6 +731,33 @@ public sealed class GatekeeperMaduliActivatedAbilityTests
         };
     }
 
+    private static MatchState BuildCapturedBattlefieldState(int secondEnemyPower = 8)
+    {
+        var pool = new RunePool(0, 0, new Dictionary<string, int>(StringComparer.Ordinal) { [RuneTrait.Purple] = 1 });
+        return BuildMaduliState(pool) with
+        {
+            PlayerZones = new Dictionary<string, PlayerZones>(StringComparer.Ordinal)
+            {
+                ["P1"] = PlayerZones.Empty with { Base = [MaduliObjectId], Battlefields = [CapturedBattlefieldObjectId] },
+                ["P2"] = PlayerZones.Empty with { Battlefields = [LegalEnemyUnitObjectId, StrongEnemyUnitObjectId] }
+            },
+            CardObjects = new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
+            {
+                [MaduliObjectId] = Unit(MaduliObjectId, P4ActivatedAbilityCatalog.GatekeeperMaduliCardNo, "P1", 12),
+                [CapturedBattlefieldObjectId] = Battlefield(CapturedBattlefieldObjectId, "P2") with { OwnerId = "P1" },
+                [LegalEnemyUnitObjectId] = Unit(LegalEnemyUnitObjectId, "SFD·125/221", "P2", 2),
+                [StrongEnemyUnitObjectId] = Unit(StrongEnemyUnitObjectId, "SFD·125/221", "P2", secondEnemyPower)
+            },
+            ObjectLocations = new Dictionary<string, ObjectLocationState>(StringComparer.Ordinal)
+            {
+                [MaduliObjectId] = new("P1", "BASE"),
+                [CapturedBattlefieldObjectId] = new("P1", "BATTLEFIELD", CapturedBattlefieldObjectId),
+                [LegalEnemyUnitObjectId] = new("P2", "BATTLEFIELD", CapturedBattlefieldObjectId),
+                [StrongEnemyUnitObjectId] = new("P2", "BATTLEFIELD", CapturedBattlefieldObjectId)
+            }
+        };
+    }
+
     private static MatchState BuildMaduliState(
         RunePool runePool,
         IReadOnlyList<string>? baseObjectIds = null,
@@ -665,7 +784,7 @@ public sealed class GatekeeperMaduliActivatedAbilityTests
             [StrongBattlefieldObjectId] = Battlefield(StrongBattlefieldObjectId, "P2"),
             [FriendlyBattlefieldObjectId] = Battlefield(FriendlyBattlefieldObjectId, "P1"),
             ["P2-BF-UNCONTROLLED"] = Battlefield("P2-BF-UNCONTROLLED", string.Empty),
-            ["P2-BF-DIRTY"] = Battlefield("P2-BF-DIRTY", "P1"),
+            ["P2-BF-DIRTY"] = Battlefield("P2-BF-DIRTY", "P1") with { OwnerId = "P2" },
             ["P2-BF-STALE"] = Battlefield("P2-BF-STALE", "P2"),
             [LegalEnemyUnitObjectId] = Unit(LegalEnemyUnitObjectId, "SFD·125/221", "P2", 3),
             [StrongEnemyUnitObjectId] = Unit(StrongEnemyUnitObjectId, "SFD·126/221", "P2", 6)
