@@ -581,6 +581,87 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
+    public async Task AdminReportPromptStaysPrivateForSeatedAdminUntilTheWholeSeriesEnds()
+    {
+        var run = await CityRun.Create(OpeningRules.Standard, practice: false, bestOf: 3);
+        var roomId = run.State.RoomId;
+        var reports = new InMemoryIssueReportStore();
+        var reporter = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "reporter", run.Registry,
+            authenticatedHandle: "alice", issueReports: reports);
+        await reporter.JoinRoom(roomId, "alice");
+        var (deck, reserve) = await CityDeck();
+        await ChooseCitySeriesOrder(run, "alice");
+        foreach (var player in new[] { "alice", run.Other })
+        {
+            await run.Act(player, CityCommand(deck, reserve));
+            await run.Act(player, new ChooseSeriesBattlefieldCommand(deck.Battlefields[0]));
+        }
+        await run.Act("alice", new ReadyCommand());
+        await run.Act(run.Other, new ReadyCommand());
+
+        var hand = run.State.PlayerZones["alice"].Hand.ToArray();
+        Assert.NotEmpty(hand);
+        var submitted = await reporter.ReportIssue(roomId, "report", "unexpected mulligan", "v1");
+        Assert.True(submitted.Accepted, submitted.Message);
+        var id = Assert.IsType<long>(submitted.ReportId);
+        var savedPrompt = Assert.IsType<string>((await reports.GetAsync(id, default))!.PromptJson);
+        foreach (var card in hand)
+            Assert.Contains(JsonSerializer.Serialize(card), savedPrompt, StringComparison.Ordinal);
+
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Riftbound:Admin:Handles:0"] = run.Other
+        }).Build();
+        var identities = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
+        var key = Guid.NewGuid().ToString("N");
+        await identities.RegisterAsync(run.Other, key, default);
+        var admin = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "admin", run.Registry,
+            configuration: configuration, playerIdentity: identities, issueReports: reports);
+        Assert.True((await admin.SignIn(run.Other, key)).Authenticated);
+
+        async Task AssertHidden(GameHub viewer)
+        {
+            var result = await viewer.AdminGetReport(id);
+            Assert.True(result.Success);
+            Assert.Equal("unexpected mulligan", result.Value!.Text);
+            Assert.Null(result.Value.Prompt);
+            var json = JsonSerializer.Serialize(result, JsonSerializerOptions.Web);
+            foreach (var card in hand)
+                Assert.DoesNotContain(JsonSerializer.Serialize(card), json, StringComparison.Ordinal);
+        }
+
+        await AssertHidden(admin);
+        Assert.True((await admin.AdminResolveReport(id, "reviewed")).Accepted);
+        await AssertHidden(admin);
+
+        var store = new CleanupStore();
+        await store.CreateResumeBaselineAsync(run.State, default);
+        var cold = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        var restarted = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "restarted", cold,
+            configuration: configuration, playerIdentity: identities, developmentMatchStore: store, issueReports: reports);
+        Assert.True((await restarted.SignIn(run.Other, key)).Authenticated);
+        await AssertHidden(restarted);
+        Assert.Equal(0, cold.ActiveCount);
+        Assert.True(await store.DeleteUnfinishedAsync(roomId, null, default));
+        Assert.NotNull((await restarted.AdminGetReport(id)).Value!.Prompt);
+
+        await run.Act(run.Other, new SurrenderCommand());
+        await AssertHidden(admin);
+        await ChooseCitySeriesOrder(run, "alice");
+        foreach (var player in new[] { "alice", run.Other })
+            await run.Act(player, new ChooseSeriesBattlefieldCommand(deck.Battlefields[1]));
+        Assert.Equal(reserve, run.Live.SnapshotFor("alice").OpeningSetup!.Sideboard);
+        await AssertHidden(admin);
+        await run.Act("alice", new ReadyCommand());
+        await run.Act(run.Other, new ReadyCommand());
+        await run.Act(run.Other, new SurrenderCommand());
+        Assert.Equal(MatchStatuses.Finished, run.State.Status);
+        var detail = (await admin.AdminGetReport(id)).Value!;
+        Assert.Equal("reviewed", detail.Resolution);
+        Assert.Equal(savedPrompt, detail.Prompt!.Value.GetRawText());
+    }
+
+    [Fact]
     public async Task FailedSnapshotAndReconnectDoNotTakeTheOnlyRoomSlot()
     {
         InMemoryMatchSessionRegistry registry = null!;
