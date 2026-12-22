@@ -1231,7 +1231,7 @@
             "!HasParty(attacker) || !HasParty(defender)",
             "CaptureUnitEvents(current.PlayerZones, current.CardObjects, sources, AttackingBattleDrawTiming)",
             "battle.RelatedEventKinds.Contains(BattleDrawEvent, StringComparer.Ordinal)",
-            "RecallAttachedGroupToBase(zones, cards, id, owner)"
+            "RecallAttachedGroupToBase(zones, cards, id, controller)"
           ]
         },
         {

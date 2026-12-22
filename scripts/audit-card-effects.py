@@ -2554,7 +2554,7 @@ def paid_equipment_theft_route(card: dict, clause: dict, sources: Sources) -> di
         ('CoreRuleEngine.EquipmentTargets.cs', 'HasValidFieldObjectIdentity', ['HasValidFieldEquipmentAttachment(state with']),
         ('CoreRuleEngine.cs', 'IsEnemyEquipmentObject', ['EffectiveFieldControllerId(state.PlayerZones, objectId, state.CardObjects[objectId]) != playerId']),
         ('CoreRuleEngine.EquipmentTargets.cs', 'HasValidFieldEquipmentAttachment', ['FieldObjectTypeRules.HasUnitType(gear)',
-            'FindFieldObjectLocation(state.PlayerZones, hostId) != location', 'equipmentAt.BattlefieldObjectId == hostAt.BattlefieldObjectId']),
+            'location.Zone != hostLocation.Zone', 'equipmentAt.BattlefieldObjectId == hostAt.BattlefieldObjectId']),
         ('CoreRuleEngine.cs', 'TryGainControlOfTargetToBase', ['EquipmentControl = null']),
         ('CoreRuleEngine.cs', 'TryGainControlOfTargetToBattlefield', ['EquipmentControl = controlledTargetState.EquipmentControl']),
         ('CoreRuleEngine.EquipmentTheft.cs', 'TryResolveSourceStealEnemyEquipment', ['behavior.StealsTargetEquipmentUntilSourceLeaves',
