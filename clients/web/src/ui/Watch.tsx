@@ -1,6 +1,6 @@
 import { useMemo, useRef } from "react";
 import { client, type ClientState } from "../net/client";
-import { frameObjects } from "../game/replay";
+import { frameObjects, winnerOf } from "../game/replay";
 import type { ReplayFrame } from "../game/types";
 import { Name, useDisplayName } from "./Name";
 import { Log } from "./Rail";
@@ -19,12 +19,6 @@ function seatsOf(frame: ReplayFrame | null, last: string[]) {
   if (players.length === 2) return [...players].sort((a, b) => (a.seat ?? "").localeCompare(b.seat ?? "")).map((p) => p.id);
   const scored = Object.keys(frame?.wins ?? {});
   return last.length === 2 ? last : scored.length === 2 ? scored : last;
-}
-
-function winnerOf(frame: ReplayFrame) {
-  const wins = Object.entries(frame.wins ?? {});
-  if (frame.phase === "matchEnded" && wins.length === 2 && wins[0][1] !== wins[1][1]) return wins[0][1] > wins[1][1] ? wins[0][0] : wins[1][0];
-  return frame.snapshot?.timing.winnerPlayerId ?? null;
 }
 
 function TurnLine({ frame }: { frame: ReplayFrame }) {

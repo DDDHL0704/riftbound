@@ -94,6 +94,17 @@ export function frameStore(count: number, read: FrameRead) {
 
 export type FrameStore = ReturnType<typeof frameStore>;
 
+/**
+ * Who won what a frame shows the end of, as its board says: a player who leads the series may still have been given its
+ * loss, and both may have lost. Without a board the games won tell it.
+ */
+export function winnerOf(frame: ReplayFrame): string | null {
+  if (frame.snapshot) return frame.snapshot.timing.winnerPlayerId ?? null;
+  const [a, b] = Object.entries(frame.wins ?? {});
+  if (frame.phase !== "matchEnded" || !a || !b || a[1] === b[1]) return null;
+  return a[1] > b[1] ? a[0] : b[0];
+}
+
 /** Every card on a frame's board, by object id. */
 export function frameObjects(frame: ReplayFrame) {
   const all: Record<string, GameObject> = {};
