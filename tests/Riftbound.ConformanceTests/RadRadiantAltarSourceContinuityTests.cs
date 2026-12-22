@@ -23,7 +23,9 @@ public sealed class RadRadiantAltarSourceContinuityTests
         var deck = game.State.PlayerZones["P1"].MainDeck.Count;
         var runes = game.State.PlayerZones["P1"].RuneDeck.ToArray();
         Assert.NotEmpty(runes);
-        var sourcePower = game.State.CardObjects["ALTAR"].Power;
+        // 发条魔灵让装备的战力等于法力费用，断魂一扼按这个当前战力加成。
+        var sourcePower = CoreRuleEngine.ResolveCurrentFieldUnitPower(game.State, game.State.CardObjects["ALTAR"]);
+        Assert.Equal(8, sourcePower);
         var allyPower = game.State.CardObjects["ALLY"].Power;
         await game.Act("P1", new ActivateAbilityCommand("ALTAR", "RAD_046_EXHAUST_DRAW_CALL_RUNE", []));
         Assert.True(game.State.CardObjects["ALTAR"].IsExhausted);
