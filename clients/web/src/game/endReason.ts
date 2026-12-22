@@ -24,7 +24,7 @@ export function recordLine(e: GameEvent) {
   const { loserPlayerId, reason } = e.payload ?? {};
   if (e.kind !== "MATCH_WON" || !loserPlayerId) return e.description;
   const lostBy = LOST_BY[String(reason)];
-  return lostBy ? `${loserPlayerId} ${lostBy}` : e.description.replace(/^对手/, `${loserPlayerId} `);
+  return lostBy ? `${loserPlayerId} ${lostBy}` : e.description.replace(/^对手/, () => `${loserPlayerId} `);
 }
 
 /**
