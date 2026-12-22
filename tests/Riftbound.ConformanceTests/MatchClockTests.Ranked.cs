@@ -574,6 +574,9 @@ public sealed partial class MatchClockTests
         await service.CheckAsync(default);
         Assert.Single(fixture.Journal.Entries, entry =>
             entry.Events.Any(gameEvent => gameEvent.Kind == "MATCH_WON"));
+        // The check that reached the verdict sends the ratings after saving it, and nobody waited for that check.
+        for (var attempt = 0; attempt < 500 && fixture.Clients.GroupClient.Ratings.Count < 2; attempt++)
+            await Task.Delay(TimeSpan.FromMilliseconds(10));
         Assert.Equal(2, fixture.Clients.GroupClient.Ratings.Count);
     }
 
