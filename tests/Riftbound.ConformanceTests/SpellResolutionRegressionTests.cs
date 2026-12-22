@@ -137,11 +137,14 @@ public sealed class SpellResolutionRegressionTests
     }
 
     internal static async Task ChooseDiscard(Driver game, string id)
+        => await game.Act(game.State.PendingRuleChoice!.Request.PlayerId, DiscardChoice(game.State, id));
+
+    internal static PayCostCommand DiscardChoice(MatchState state, string id)
     {
-        var request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+        var request = Assert.IsType<RuleChoiceContinuation>(state.PendingRuleChoice).Request;
         Assert.Equal("PRIVATE_HAND_DISCARD", request.Kind);
         var option = Assert.Single(request.Options, o => o.ObjectIds?.Contains(id) == true);
-        await game.Act(request.PlayerId, new PayCostCommand(request.Id, "RULE_REPLACEMENT", [option.Id]));
+        return new(request.Id, "RULE_REPLACEMENT", [option.Id]);
     }
 
     private static MatchState PleasurePosition()
@@ -227,6 +230,54 @@ public sealed class SpellResolutionRegressionTests
         Assert.DoesNotContain(game.Events(), e => e.Event.Kind is "CARD_DISCARDED" or "DAMAGE_APPLIED");
         Assert.Contains("GRENADE", game.State.PlayerZones["P1"].Base);
         Assert.Equal(0, game.State.CardObjects["GRENADE"].Damage);
+        await game.Replay();
+    }
+
+    // CN 359.3.e.14.b / 370.1.a.1: a card banished instead was never discarded, so it has no mana cost to deal.
+    [Fact]
+    public async Task SinfulPleasureDealsNothingWhenEndlessHoardBanishesTheDiscard()
+    {
+        var state = CurrentControllerDamageBonusTests.Annie(PleasurePosition(), "P1");
+        state = Put(Put(state, "HOARD", "VEN·022", "P1", "BASE"), "SPARE", "OGN·010/298", "P1", "HAND");
+        var game = new Driver(state);
+        await game.Act("P1", new PlayCardCommand("SPELL", "OGN·008/298", ["ENEMY"]));
+        await game.Top();
+        await ChooseDiscard(game, "SPARE");
+        Assert.Equal(["SPARE", "SPELL"], game.State.PlayerZones["P1"].Banished);
+        Assert.Equal(0, game.State.CardObjects["ENEMY"].Damage);
+        Assert.DoesNotContain(game.Events(), e => e.Event.Kind is "CARD_DISCARDED" or "DAMAGE_APPLIED");
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task MoonsilverGiftDiscardsFromTheHandLeftAfterResponses()
+    {
+        var state = Put(Put(Create(), "SPELL", "UNL-125/219", "P1", "HAND"), "SPARE", "OGN·010/298", "P1", "HAND");
+        var game = new Driver(Put(state, "RETURN", "OGN·104/298", "P1", "HAND"));
+        await Reject(game.State, "P1", new PlayCardCommand("SPELL", "UNL-125/219", ["SPARE"]));
+        await game.PlayQuoted("P1", new("SPELL", "UNL-125/219", []));
+        await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["ALLY"]));
+        await game.Top();
+        await game.Top();
+        await ChooseDiscard(game, "ALLY");
+        Assert.Equal(["RETURN", "ALLY", "SPELL"], game.State.PlayerZones["P1"].Graveyard);
+        Assert.Equal(["SPARE", "P1-D0", "P1-D1"], game.State.PlayerZones["P1"].Hand);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task EchoMoonsilverGiftMayDiscardACardDrawnByItsFirstExecution()
+    {
+        var state = Put(Put(Create(), "SPELL", "UNL-125/219", "P1", "HAND"), "SPARE", "OGN·010/298", "P1", "HAND");
+        var game = new Driver(state with { UntilEndOfTurnEffects = [EchoCostRules.GrantPrefix + "P1"] });
+        await game.Act("P1", new PlayCardCommand("SPELL", "UNL-125/219", [], OptionalCosts: ["ECHO"]));
+        await game.Top();
+        await ChooseDiscard(game, "SPARE");
+        await game.ColdCheckpoint();
+        Assert.Equal(["P1-D0", "P1-D1"], game.State.PendingRuleChoice!.Request.Options.SelectMany(o => o.ObjectIds!).Order());
+        await ChooseDiscard(game, "P1-D1");
+        Assert.Equal(["SPARE", "P1-D1", "SPELL"], game.State.PlayerZones["P1"].Graveyard);
+        Assert.Equal(["P1-D0", "P1-D2", "P1-D3"], game.State.PlayerZones["P1"].Hand);
         await game.Replay();
     }
 

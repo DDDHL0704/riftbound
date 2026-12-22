@@ -22,7 +22,7 @@ internal static class PakaaDualTypeRevealSqlAcceptance
         var results = new List<object>();
         foreach (var format in new[] { OfficialDeckFormat.CoreRules, OfficialDeckFormat.ChinaStandard20260724 })
         {
-            var room = "postgres-dual-type-reveal-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("postgres-dual-type-reveal-" + Guid.NewGuid().ToString("N"));
             var initial = MatchReplayInitialStateBuilder.FromSeats(room, new Dictionary<string, string> { ["P1"] = "P1", ["P2"] = "P2" });
             Check(initial.Tick == 0 && initial.Seed == 0 && initial.CardObjects.Count == 0, "Original blank seed0.");
             var options = new MatchSessionOptions(AllowLegacyReadyWithoutDeck: false, DeckFormat: format);

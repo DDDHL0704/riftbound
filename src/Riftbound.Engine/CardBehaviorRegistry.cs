@@ -18,11 +18,8 @@ public sealed partial record UnitEventAbilitySpec(string Timing, string Effect, 
     bool RequiresIsolatedEnemyHere = false,
     bool RequiresReadyEnemyHere = false,
     bool TargetsAnotherFriendlyHere = false, string? GrantedCombatKeyword = null,
-    bool RequiresPlayedUnitToken = false, PermanentDestructionCostSpec? LeadingDestruction = null,
+    bool RequiresPlayedUnitToken = false,
     int MinimumPlayedCardPowerCost = 0, bool FriendlyGroupAtSourceHere = false);
-
-public sealed record PermanentDestructionCostSpec(int Count, string? RequiredTag = null,
-    int? MaximumMana = null, bool AnyController = false, bool AllowsSource = false);
 
 public static class UnitEventTimings
 {
@@ -117,7 +114,7 @@ public sealed partial record CardBehaviorDefinition(
     bool ReturnsTargetToHandIfAlreadyHasStatusEffect = false,
     bool DestroysTargetIfAlreadyHasStatusEffect = false,
     int EffectRepeatCountIfExhaustFriendlyUnitOptionalCost = 0,
-    bool DiscardsTargetFromHand = false,
+    bool DiscardsHandCard = false,
     bool ReturnsGraveyardTargetToHand = false,
     bool DealsMutualTargetPowerDamage = false,
     bool DealsSourceAndTargetPowerDamage = false,
@@ -542,7 +539,6 @@ public static class CardTargetScopes
     public const string FriendlyBattlefieldUnitThenStackSpell = "FRIENDLY_BATTLEFIELD_UNIT_THEN_STACK_SPELL";
     public const string FriendlyUnitThenStackSpell = "FRIENDLY_UNIT_THEN_STACK_SPELL";
     public const string FriendlyBattlefieldUnit = "FRIENDLY_BATTLEFIELD_UNIT";
-    public const string FriendlyHandCard = "FRIENDLY_HAND_CARD";
     public const string FriendlyMainDeckCard = "FRIENDLY_MAIN_DECK_CARD";
     public const string FriendlyGraveyardCard = "FRIENDLY_GRAVEYARD_CARD";
     public const string AnyGraveyardCard = "ANY_GRAVEYARD_CARD";
@@ -737,9 +733,8 @@ public static class CardBehaviorRegistry
             3,
             "JINX_PLAY_UNIT_DISCARD_TWO_HAND",
             0,
-            2,
-            TargetScope: CardTargetScopes.FriendlyHandCard,
-            DiscardsTargetFromHand: true,
+            0,
+            UnitEventAbility: new("PLAY", "DISCARD_DRAW", 0, DiscardCount: 2),
             PlaysSourceToBaseAsUnit: true,
             SourceUnitPower: 4,
             SourceUnitTags: "急速|强攻2",
@@ -780,10 +775,8 @@ public static class CardBehaviorRegistry
             3,
             "EZREAL_PLAY_UNIT_DISCARD_DRAW_TWO",
             0,
-            1,
-            DrawCount: 2,
-            TargetScope: CardTargetScopes.FriendlyHandCard,
-            DiscardsTargetFromHand: true,
+            0,
+            UnitEventAbility: new("PLAY", "DISCARD_DRAW", 2, DiscardCount: 1),
             PlaysSourceToBaseAsUnit: true,
             SourceUnitPower: 3,
             MayReduceOtherCardOptionalAdditionalCostByOneManaOrPower: true),
@@ -1621,6 +1614,7 @@ public static class CardBehaviorRegistry
             0,
             1,
             TargetScope: CardTargetScopes.BattlefieldUnit,
+            DiscardsHandCard: true,
             DamageAmountFromDiscardedCardManaCost: true),
         new(
             "OGN·029/298",
@@ -3032,10 +3026,8 @@ public static class CardBehaviorRegistry
             3,
             "DARKENED_LURKER_PLAY_UNIT_DISCARD_DRAW",
             0,
-            1,
-            DrawCount: 1,
-            TargetScope: CardTargetScopes.FriendlyHandCard,
-            DiscardsTargetFromHand: true,
+            0,
+            UnitEventAbility: new("PLAY", "DISCARD_DRAW", 1, DiscardCount: 1),
             PlaysSourceToBaseAsUnit: true,
             SourceUnitPower: 3),
         new(
@@ -6096,15 +6088,11 @@ public static class CardBehaviorRegistry
             5,
             "JUNKYARD_BULLY_PLAY_UNIT_ENCOURAGE_DISCARD_TWO_DRAW_TWO",
             0,
-            2,
-            DrawCount: 2,
-            DrawConditionKind: CardDrawConditionKinds.PlayedAfterAnotherCardThisTurn,
-            TargetScope: CardTargetScopes.FriendlyHandCard,
-            DiscardsTargetFromHand: true,
+            0,
+            UnitEventAbility: new("PLAY_AFTER_ANOTHER_CARD", "DISCARD_DRAW", 2, DiscardCount: 2),
             PlaysSourceToBaseAsUnit: true,
             SourceUnitPower: 5,
-            SourceUnitTags: "机械",
-            TargetCountConditionKind: CardTargetCountConditionKinds.PlayedAfterAnotherCardThisTurn),
+            SourceUnitTags: "机械"),
         new(
             "OGN·218/298",
             "先锋队长",
@@ -6393,10 +6381,8 @@ public static class CardBehaviorRegistry
             0,
             PlaysSourceToBaseAsUnit: true,
             SourceUnitPower: 3,
-            UnitEventAbility: new("PLAY", "CREATE_EQUIPMENT_TOKEN", 1, Optional: true,
-                CreatedTokenFactoryCardNo: "UNL·T05",
-                LeadingDestruction: new(1, CardObjectTags.EquipmentCard, MaximumMana: 1,
-                    AnyController: true, AllowsSource: true))),
+            UnitEventAbility: new("PLAY", CoreRuleEngine.DestroyEquipmentCreateToken, 1, Optional: true,
+                CreatedTokenFactoryCardNo: "UNL·T05") { TargetMaximumMana = 1 }),
         new(
             "SFD·128/221",
             "狂热粉丝",
@@ -6879,7 +6865,11 @@ public static class CardBehaviorRegistry
             3,
             "SFD_FIZZ_GRAVEYARD_SPELL_PLAY_UNIT",
             0,
-            0,
+            1,
+            MinTargetCount: 0,
+            TargetScope: CardTargetScopes.FriendlyGraveyardCard,
+            TargetRequiredTag: CardObjectTags.SpellCard,
+            MaxTargetManaCost: 3,
             PlaysSourceToBaseAsUnit: true,
             SourceUnitPower: 3,
             SourceUnitTags: "约德尔人"),
@@ -7093,7 +7083,8 @@ public static class CardBehaviorRegistry
             0,
             0,
             PlaysSourceToBaseAsUnit: true,
-            SourceUnitPower: 5),
+            SourceUnitPower: 5,
+            UnitEventAbility: new(CoreRuleEngine.SelfBoonGranted, "READY_SELF")),
         new(
             "SFD·089/221",
             "兰博",
@@ -7360,11 +7351,12 @@ public static class CardBehaviorRegistry
             "KINKOU_MONK_PLAY_UNIT_GRANT_BOON_TWO_FRIENDLY",
             0,
             2,
+            MinTargetCount: 0,
             TargetScope: CardTargetScopes.FriendlyUnitThenFriendlyUnit,
             TargetRequiredTag: CardObjectTags.UnitCard,
             GrantsBoon: true,
             PlaysSourceToBaseAsUnit: true,
-            SourceUnitPower: 4),
+            SourceUnitPower: 4) { KeepPlayAbilityWithNoTargets = true },
         new(
             "UNL-021/219",
             "阴森药剂师",
@@ -7488,10 +7480,8 @@ public static class CardBehaviorRegistry
             3,
             "EZREAL_PLAY_UNIT_DISCARD_DRAW_TWO",
             0,
-            1,
-            DrawCount: 2,
-            TargetScope: CardTargetScopes.FriendlyHandCard,
-            DiscardsTargetFromHand: true,
+            0,
+            UnitEventAbility: new("PLAY", "DISCARD_DRAW", 2, DiscardCount: 1),
             PlaysSourceToBaseAsUnit: true,
             SourceUnitPower: 3,
             MayReduceOtherCardOptionalAdditionalCostByOneManaOrPower: true),
@@ -7501,10 +7491,8 @@ public static class CardBehaviorRegistry
             3,
             "EZREAL_ALT_A_PLAY_UNIT_DISCARD_DRAW_TWO",
             0,
-            1,
-            DrawCount: 2,
-            TargetScope: CardTargetScopes.FriendlyHandCard,
-            DiscardsTargetFromHand: true,
+            0,
+            UnitEventAbility: new("PLAY", "DISCARD_DRAW", 2, DiscardCount: 1),
             PlaysSourceToBaseAsUnit: true,
             SourceUnitPower: 3,
             MayReduceOtherCardOptionalAdditionalCostByOneManaOrPower: true),
@@ -7539,9 +7527,8 @@ public static class CardBehaviorRegistry
             2,
             "CHEMPUNK_TOUGH_PLAY_UNIT_DISCARD_HAND",
             0,
-            1,
-            TargetScope: CardTargetScopes.FriendlyHandCard,
-            DiscardsTargetFromHand: true,
+            0,
+            UnitEventAbility: new("PLAY", "DISCARD_DRAW", 0, DiscardCount: 1),
             PlaysSourceToBaseAsUnit: true,
             SourceUnitPower: 2,
             SourceUnitTags: "强攻2"),
@@ -7551,9 +7538,8 @@ public static class CardBehaviorRegistry
             3,
             "JINX_PLAY_UNIT_DISCARD_TWO_HAND",
             0,
-            2,
-            TargetScope: CardTargetScopes.FriendlyHandCard,
-            DiscardsTargetFromHand: true,
+            0,
+            UnitEventAbility: new("PLAY", "DISCARD_DRAW", 0, DiscardCount: 2),
             PlaysSourceToBaseAsUnit: true,
             SourceUnitPower: 4,
             SourceUnitTags: "急速|强攻2",
@@ -7566,9 +7552,8 @@ public static class CardBehaviorRegistry
             3,
             "JINX_ALT_A_PLAY_UNIT_DISCARD_TWO_HAND",
             0,
-            2,
-            TargetScope: CardTargetScopes.FriendlyHandCard,
-            DiscardsTargetFromHand: true,
+            0,
+            UnitEventAbility: new("PLAY", "DISCARD_DRAW", 0, DiscardCount: 2),
             PlaysSourceToBaseAsUnit: true,
             SourceUnitPower: 4,
             SourceUnitTags: "急速|强攻2",
@@ -8489,10 +8474,9 @@ public static class CardBehaviorRegistry
             3,
             "MOONSILVER_GIFT_DISCARD_1_DRAW_2",
             0,
-            1,
+            0,
             DrawCount: 2,
-            TargetScope: CardTargetScopes.FriendlyHandCard,
-            DiscardsTargetFromHand: true),
+            DiscardsHandCard: true),
         new(
             "OGN·170/298",
             "亡者复生",
@@ -10261,14 +10245,14 @@ public static class CardBehaviorRegistry
     private static readonly ILookup<string, CardBehaviorDefinition> DefinitionsByCardNo =
         Definitions.ToLookup(behavior => behavior.CardNo, StringComparer.Ordinal);
 
+    private static readonly ILookup<string, CardBehaviorDefinition> DefinitionsByEffectKind =
+        Definitions.ToLookup(behavior => behavior.EffectKind, StringComparer.Ordinal);
+
     internal static IEnumerable<CardBehaviorDefinition> ForCardNo(string cardNo) => DefinitionsByCardNo[cardNo];
 
     public static bool TryGetByCardNo(string cardNo, out CardBehaviorDefinition definition)
     {
-        var candidate = Definitions.FirstOrDefault(candidate => string.Equals(
-            candidate.CardNo,
-            cardNo,
-            StringComparison.Ordinal));
+        var candidate = DefinitionsByCardNo[cardNo].FirstOrDefault();
         if (candidate is null)
         {
             definition = default!;
@@ -10337,9 +10321,8 @@ public static class CardBehaviorRegistry
         out CardBehaviorDefinition definition)
     {
         var normalizedMode = NormalizeMode(mode);
-        var candidate = Definitions.FirstOrDefault(candidate =>
-            string.Equals(candidate.CardNo, cardNo, StringComparison.Ordinal)
-            && string.Equals(NormalizeMode(candidate.Mode), normalizedMode, StringComparison.Ordinal));
+        var candidate = DefinitionsByCardNo[cardNo].FirstOrDefault(candidate =>
+            string.Equals(NormalizeMode(candidate.Mode), normalizedMode, StringComparison.Ordinal));
         if (candidate is null)
         {
             definition = default!;
@@ -10352,10 +10335,7 @@ public static class CardBehaviorRegistry
 
     public static bool TryGetByEffectKind(string effectKind, out CardBehaviorDefinition definition)
     {
-        var candidate = Definitions.FirstOrDefault(candidate => string.Equals(
-            candidate.EffectKind,
-            effectKind,
-            StringComparison.Ordinal));
+        var candidate = DefinitionsByEffectKind[effectKind].FirstOrDefault();
         if (candidate is null)
         {
             definition = default!;

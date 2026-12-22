@@ -424,7 +424,7 @@ if (openingRandomnessOnly)
 await partition.RunAsync("created-token-ready", () => CreatedTokenReadySqlAcceptance.RunAsync(dataSource, Path.Combine(output, "created-token-ready")));
 await partition.RunAsync("core-opening", async () =>
 {
-    var room = "postgres-core-" + Guid.NewGuid().ToString("N");
+    var room = RoomIdentifiers.Canonicalize("postgres-core-" + Guid.NewGuid().ToString("N"));
     var seats = new Dictionary<string, string> { ["P1"] = "P1", ["P2"] = "P2" };
     var initial = MatchReplayInitialStateBuilder.FromSeats(room, seats);
     var engine = new CoreRuleEngine(); var journal = new PostgresMatchJournal(dataSource);

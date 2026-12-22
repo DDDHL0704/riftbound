@@ -83,8 +83,8 @@ class WorkflowCandidateTests(unittest.TestCase):
 
     def test_l2_checks_the_actual_pr_merge_or_main_commit_and_has_no_l3_dependency(self):
         text = (ROOT / ".github/workflows/backend-l2.yml").read_text()
-        self.assertEqual(3, text.count("ref: ${{ github.sha }}"))
-        self.assertIn("needs: [prepare, rule_suite]", text)
+        self.assertEqual(4, text.count("ref: ${{ github.sha }}"))
+        self.assertIn("needs: [prepare, rule_suite, web_client]", text)
         self.assertIn('scripts/l2-distributed.py aggregate', text)
         self.assertIn('scripts/l2-distributed.py shard', text)
         self.assertIn("name: L2 required", text)
@@ -145,12 +145,12 @@ class WorkflowCandidateTests(unittest.TestCase):
         text = (ROOT / '.github/workflows/native-desktop.yml').read_text()
         inputs = text[text.index('      payment_reconnect_case:'):text.index('\npermissions:')]
         self.assertIn('default: none', inputs)
-        self.assertIn("options: ['none', 'optional-additional-cost-reductions', 'imposed-movement']", inputs)
+        self.assertIn("options: ['none', 'payment-resource-surplus', 'optional-additional-cost-reductions', 'instruction-power-payment', 'restricted-mana-lux', 'imposed-movement']", inputs)
         job = text[text.index('  postgres_scoped:'):]
-        self.assertIn("if: ${{ inputs.payment_reconnect_case != 'none' }}", job)
+        self.assertIn("if: ${{ !cancelled() && inputs.payment_reconnect_case != 'none' }}", job)
         self.assertIn('scripts/run-payment-reconnect-ci.py --expected "$RIFTBOUND_FIXED_COMMIT"', job)
         self.assertIn('--case "$RIFTBOUND_PAYMENT_RECONNECT_CASE" --output var/qa/ci-payment-diagnostic', job)
-        self.assertIn("assert os.environ['RIFTBOUND_PAYMENT_RECONNECT_CASE'] in {'none', 'optional-additional-cost-reductions', 'imposed-movement'}", job)
+        self.assertIn("assert os.environ['RIFTBOUND_PAYMENT_RECONNECT_CASE'] in {'none', 'payment-resource-surplus', 'optional-additional-cost-reductions', 'instruction-power-payment', 'restricted-mana-lux', 'imposed-movement'}", job)
         self.assertIn('name: payment-scoped-${{ inputs.postgres_partition }}', job)
         self.assertNotIn('payment_reconnect_case', text[text.index('  scope:'):text.index('  postgres_scoped:')])
 

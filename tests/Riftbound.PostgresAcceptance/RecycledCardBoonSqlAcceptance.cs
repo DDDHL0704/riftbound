@@ -15,7 +15,7 @@ internal static class RecycledCardBoonSqlAcceptance
     private static async Task RunBranch(NpgsqlDataSource source, string output, string card, bool hook)
     {
         Directory.CreateDirectory(output);
-        var room = "postgres-recycle-boon-" + Guid.NewGuid().ToString("N");
+        var room = RoomIdentifiers.Canonicalize("postgres-recycle-boon-" + Guid.NewGuid().ToString("N"));
         var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true };
         var zones = new Dictionary<string, PlayerZones> {
             ["P1"] = PlayerZones.Empty with { Base = hook ? ["GEAR", "HOST", "KARMA"] : [], Hand = hook ? [] : ["MECH"], MainDeck = ["TOP", "REST"] },

@@ -85,7 +85,10 @@ public sealed class MandatoryRecastOpeningTests
             await Cold();
             Assert.Equal(9, State().RunePools[actor].Mana);
             var deckCount = State().PlayerZones[actor].MainDeck.Count;
-            await Act(actor, new PlayCardCommand(gift, Gift, [unit])); await Drain();
+            await Act(actor, new PlayCardCommand(gift, Gift, []));
+            await Act(State().PriorityPlayerId!, new PassPriorityCommand());
+            await Act(State().PriorityPlayerId!, new PassPriorityCommand());
+            await Act(actor, SpellResolutionRegressionTests.DiscardChoice(State(), unit)); await Drain();
             Assert.Equal(deckCount - 2, State().PlayerZones[actor].MainDeck.Count);
             Assert.Contains(unit, State().PlayerZones[actor].Graveyard);
             Assert.Contains(gift, State().PlayerZones[actor].Graveyard);

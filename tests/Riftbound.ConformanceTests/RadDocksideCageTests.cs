@@ -47,6 +47,18 @@ public sealed partial class RadDocksideCageTests
     }
 
     [Theory]
+    [InlineData("P1", true)] [InlineData("P2", false)]
+    public async Task ExilingAnOwnedUnitIsSeenByTheZedLegend(string owner, bool triggers)
+    {
+        var game = new Driver(ZedLegendBanishTests.Legend(Position(owner)));
+        await game.Act("P1", new PlayCardCommand("CARD", Cage, [], Destination: "BATTLEFIELD:BF"));
+        await Choose(game, ["PRISONER"]); await game.Top();
+        Assert.Contains("PRISONER", game.State.PlayerZones[owner].Banished);
+        while (game.State.StackItems.Count > 0) await game.Top();
+        Assert.Equal(triggers, game.State.CardObjects["LEGEND"].IsEmpowered); await game.Replay();
+    }
+
+    [Theory]
     [InlineData("BASE")] [InlineData("BATTLEFIELD:missing")]
     public async Task ADeploymentRejectsInvalidDestinationsWithoutSpending(string destination)
         => await Reject(Position(), "P1", new PlayCardCommand("CARD", Cage, [], Destination: destination));

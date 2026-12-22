@@ -30,16 +30,13 @@ public sealed partial class CoreRuleEngine
         return queue.ToArray();
     }
 
+    private static bool IsOptionalDeckReveal(StackItemState item) => item.FieldContext?.Kind == "ATTACK_DECK_PLAY";
+
     private static StackResolutionResult ResolveAttackDeckPlay(MatchState state, StackItemState item)
     {
         if (item.EffectPlayCompleted) return NoopStackResolutionResult(state);
-        // This optional instruction is chosen at resolution, before inspecting the deck.
-        // The existing synchronous-choice checkpoint rejects forged transcripts and
-        // preserves the original action until the reveal decision is answered.
-        if (item.DeckPlaySequence is null && RuleChoices.Value!.Choose(item.ControllerId,
-            "可以展示主牌堆顶部的两张牌，随后选择放逐并正常打出一张；也可以不展示。",
-            [new("REVEAL", "展示并继续选择"), new("SKIP", "不展示，结束此能力")], kind: "DECK_REVEAL") == "SKIP")
-            return NoopStackResolutionResult(state);
+        // CN 383.3.a: whether to reveal was decided when the skill was confirmed. The card's second
+        // "你可以选择" (banish one and play it) is still decided here (383.3.a.3).
         TryGetEffectPlayDefinition(item, out var definition);
         return BeginDeckPlaySequence(state, item, definition);
     }

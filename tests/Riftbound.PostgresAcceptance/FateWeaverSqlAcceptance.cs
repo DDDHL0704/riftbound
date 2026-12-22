@@ -21,7 +21,7 @@ internal static class FateWeaverSqlAcceptance
         var results = new List<object>();
         foreach (var draw in new[] { true, false })
         {
-            var room = "postgres-weaver-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("postgres-weaver-" + Guid.NewGuid().ToString("N"));
             var initial = MatchReplayInitialStateBuilder.FromSeats(room, data.GetProperty("seats").Deserialize<Dictionary<string, string>>()!);
             Check(initial.Tick == 0 && initial.CardObjects.Count == 0, "Start at the genuine blank state; never inject a midgame snapshot.");
             var engine = new CoreRuleEngine(); var journal = new PostgresMatchJournal(source);

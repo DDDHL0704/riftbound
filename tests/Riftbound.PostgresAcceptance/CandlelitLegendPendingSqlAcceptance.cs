@@ -20,7 +20,7 @@ internal static class CandlelitLegendPendingSqlAcceptance
         {
             var directory=Path.Combine(output,branch);Directory.CreateDirectory(directory);
             var json=new JsonSerializerOptions(JsonSerializerDefaults.Web){WriteIndented=true};
-            var room="ordered-legend-pending-"+Guid.NewGuid().ToString("N");var count=3;
+            var room=RoomIdentifiers.Canonicalize("ordered-legend-pending-"+Guid.NewGuid().ToString("N"));var count=3;
             var cards=new Dictionary<string,CardObjectState>();
             foreach(var id in new[]{"DRAW1","DRAW2"})cards[id]=new(id,cardNo:"SFD·125/221",power:4,manaCost:4,tags:[CardObjectTags.UnitCard],ownerId:"P1",controllerId:"P1");
             cards["DRAW3"]=new("DRAW3",cardNo:"OGN·004/298",tags:[CardObjectTags.SpellCard],ownerId:"P1",controllerId:"P1");

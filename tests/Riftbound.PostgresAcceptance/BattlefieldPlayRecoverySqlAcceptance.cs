@@ -20,7 +20,7 @@ internal static class BattlefieldPlayRecoverySqlAcceptance
             using var fixture = JsonDocument.Parse(bytes);
             var data = fixture.RootElement;
             Check(data.GetProperty("openingSeed").GetInt64() == 0, "Retain the explicit opening seed0.");
-            var room = "postgres-battlefield-origin-" + name + "-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("postgres-battlefield-origin-" + name + "-" + Guid.NewGuid().ToString("N"));
             var initial = MatchReplayInitialStateBuilder.FromSeats(room, data.GetProperty("seats").Deserialize<Dictionary<string, string>>()!);
             var engine = new CoreRuleEngine();
             var journal = new PostgresMatchJournal(source);

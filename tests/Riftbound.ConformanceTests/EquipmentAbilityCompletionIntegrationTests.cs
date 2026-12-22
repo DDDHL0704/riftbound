@@ -8,7 +8,7 @@ namespace Riftbound.ConformanceTests;
 public sealed class EquipmentAbilityCompletionIntegrationTests
 {
     [Fact]
-    public async Task DestroyingGoldAsTheThiefsIndicatedCostDoesNotUseAGoldAbility()
+    public async Task DestroyingGoldWithTheThiefsSkillDoesNotUseAGoldAbility()
     {
         var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "PROGRESS", "SFD·075/221", "P1", "BASE");
         state = RadGearTestPosition.Put(state, "THIEF", "SFD·074/221", "P1", "HAND");
@@ -22,10 +22,11 @@ public sealed class EquipmentAbilityCompletionIntegrationTests
         var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
         var power = game.State.RunePools["P1"].TotalPower;
         await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["GOLD"]));
-        Assert.DoesNotContain("GOLD", game.State.CardObjects.Keys);
-        Assert.Equal(power, game.State.RunePools["P1"].TotalPower);
+        Assert.Contains("GOLD", game.State.CardObjects.Keys);
         Assert.Equal("THIEF", Assert.Single(game.State.StackItems).SourceObjectId);
         await game.Top();
+        Assert.DoesNotContain("GOLD", game.State.CardObjects.Keys);
+        Assert.Equal(power, game.State.RunePools["P1"].TotalPower);
         Assert.Empty(game.State.StackItems);
         Assert.Empty(game.State.TriggerQueue);
         Assert.Equal(might, game.State.CardObjects["PROGRESS"].Power);

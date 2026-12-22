@@ -112,7 +112,8 @@ public sealed partial class CoreRuleEngine
                 unitChoiceIds = source.SupportingUnits.Select(unit => PlayCostReductionUnitChoice(source, unit)).ToArray() }).ToArray();
 
     private static bool TrySelectOptionalPlayCostReducers(MatchState state, string player, CardBehaviorDefinition behavior,
-        IReadOnlyList<string> costs, out IReadOnlyList<OptionalPlayCostReducer> selected, out IReadOnlyList<string> exhausted)
+        IReadOnlyList<string> costs, out IReadOnlyList<OptionalPlayCostReducer> selected,
+        out IReadOnlyList<IReadOnlyList<string>> exhausted)
     {
         exhausted = [];
         var choices = costs.Where(choice => choice.StartsWith(OptionalPlayCostReductionChoicePrefix, StringComparison.Ordinal)).ToArray();
@@ -123,15 +124,15 @@ public sealed partial class CoreRuleEngine
             (Id: PlayCostReductionUnitChoice(source, unit), Source: source.ChoiceId, Unit: unit))).ToDictionary(row => row.Id, StringComparer.Ordinal);
         var selectedSupport = costs.Where(cost => cost.StartsWith(PlayCostReductionUnitPrefix, StringComparison.Ordinal)).ToArray();
         if (selectedSupport.Any(id => !support.ContainsKey(id))) return false;
-        var paid = new List<string>();
+        var paid = new List<IReadOnlyList<string>>();
         foreach (var source in selected)
         {
             var units = selectedSupport.Where(id => support[id].Source == source.ChoiceId).Select(id => support[id].Unit).ToArray();
             if (units.Length != source.Spec.SupportingUnitCount) return false;
-            if (source.Spec.ExhaustSource) paid.Add(source.Use.Source.ObjectId);
-            paid.AddRange(units);
+            paid.Add(source.Spec.ExhaustSource ? [source.Use.Source.ObjectId, .. units] : units);
         }
-        if (paid.Distinct(StringComparer.Ordinal).Count() != paid.Count) return false;
+        var objects = paid.SelectMany(group => group).ToArray();
+        if (objects.Distinct(StringComparer.Ordinal).Count() != objects.Length) return false;
         exhausted = paid; return true;
     }
 

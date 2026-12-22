@@ -25,6 +25,7 @@ internal static class BorrowedExhaustRules
 {
     internal const string Effect = "BORROWED_EXHAUST_ACTIVATION";
     internal const string AttachAnyArmament = "BATTLEFIELD_LEGEND_ATTACH_ARMAMENT";
+    internal const string BattlefieldExperienceId = "BORROWED:BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE";
     private const string GrantedLegendAbilityPrefix = "GRANTED_LEGEND:";
     internal const string ConversionChoicePrefix = "BORROWED_CONVERSION:";
     private static readonly Lazy<IReadOnlyDictionary<string, OfficialCard>> Cards = new(() =>
@@ -59,9 +60,10 @@ internal static class BorrowedExhaustRules
             && (!spec.RequiresSourceBattlefield || state.PlayerZones.Values.Any(z => z.Battlefields.Contains(source.ObjectId)));
 
     private static bool ValidNativeSource(BorrowedExhaustContext context)
-        => context.Borrower == context.Donor && context.BattlefieldSource is null
-            && context.BattlefieldCardNo is null && context.BattlefieldAbilityKind is null
-            && NativeSpecs(context.Borrower.CardNo).Any(spec => spec.Index == context.AbilityIndex);
+        => context.Borrower == context.Donor
+            && (context.BattlefieldAbilityKind == StaticAbilityKinds.BattlefieldGrantUnitExperienceAbility ? context.AbilityIndex == -1
+                : context.BattlefieldSource is null && context.BattlefieldCardNo is null && context.BattlefieldAbilityKind is null
+                    && NativeSpecs(context.Borrower.CardNo).Any(spec => spec.Index == context.AbilityIndex));
 
     internal static BorrowedExhaustSpec? Spec(MatchState state, BorrowedExhaustContext context)
     {
@@ -120,6 +122,9 @@ internal static class BorrowedExhaustRules
             yield return new("BORROWED:NATIVE:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity))),
                 source, text, text, spec, Native: true);
         }
+        if (AttachedRuleTextRules.Instances(state, source).FirstOrDefault() is { } ownText
+            && BattlefieldExperience(state, source, ownText) is { } granted)
+            yield return granted with { Id = BattlefieldExperienceId, Native = true };
         foreach (var (borrower, donor) in Providers(state, player, source))
         {
             if (!Cards.Value.TryGetValue(AttachedRuleTextRules.Face(donor) ?? "", out var printed)
@@ -161,21 +166,11 @@ internal static class BorrowedExhaustRules
             // the stack item so a response cannot change the source retroactively.
             var donorText = AttachedRuleTextRules.Instances(state, donor).FirstOrDefault();
             if (donorText is null) continue;
-            if (donor.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
-                && BattlefieldLocalRules.AtUnit(state, donor.ObjectId) is { } experienceBattlefield
-                && BattlefieldStaticAbilitySpecRules.TryGetAbility(experienceBattlefield.CardNo,
-                    BattlefieldStaticAbilitySpecRules.IsBattlefieldGrantUnitExperienceAbility, out var experienceAbility)
-                && experienceAbility.Amount > 0)
+            if (BattlefieldExperience(state, donor, donorText) is { } experience)
             {
-                var dynamicSpec = new BorrowedExhaustSpec(-1, "BATTLEFIELD_UNIT_GAIN_EXPERIENCE", 0, 0, false)
-                {
-                    ExperienceGain = experienceAbility.Amount
-                };
-                var identity = $"{borrower.Id}|{borrower.CardNo}|{donorText.Id}|{donorText.CardNo}|BATTLEFIELD_UNIT_GAIN_EXPERIENCE|{experienceBattlefield.ObjectId}|{experienceBattlefield.ObjectGeneration}";
-                yield return new("BORROWED:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity))),
-                    donor, borrower, donorText, dynamicSpec,
-                    new(experienceBattlefield.ObjectId, experienceBattlefield.ObjectGeneration), experienceBattlefield.CardNo,
-                    StaticAbilityKinds.BattlefieldGrantUnitExperienceAbility);
+                var identity = $"{borrower.Id}|{borrower.CardNo}|{donorText.Id}|{donorText.CardNo}|BATTLEFIELD_UNIT_GAIN_EXPERIENCE|{experience.BattlefieldSource!.ObjectId}|{experience.BattlefieldSource.Generation}";
+                yield return experience with { BorrowerText = borrower,
+                    Id = "BORROWED:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity))) };
             }
             if (donor.Tags.Contains(CardObjectTags.LegendCard, StringComparer.Ordinal)
                 && BattlefieldLocalRules.ControlledBy(state, player)
@@ -196,6 +191,17 @@ internal static class BorrowedExhaustRules
             }
         }
     }
+
+    // The battlefield gives this skill to the unit standing there. The unit and
+    // a source that borrows its skills therefore share one captured definition.
+    private static BorrowedExhaustAbility? BattlefieldExperience(MatchState state, CardObjectState unit, RuleTextInstance text)
+        => unit.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
+            && BattlefieldLocalRules.AtUnit(state, unit.ObjectId) is { } field
+            && BattlefieldStaticAbilitySpecRules.TryGetAbility(field.CardNo,
+                BattlefieldStaticAbilitySpecRules.IsBattlefieldGrantUnitExperienceAbility, out var ability) && ability.Amount > 0
+            ? new("", unit, text, text, new(-1, "BATTLEFIELD_UNIT_GAIN_EXPERIENCE", 0, 0, false) { ExperienceGain = ability.Amount },
+                new(field.ObjectId, field.ObjectGeneration), field.CardNo, StaticAbilityKinds.BattlefieldGrantUnitExperienceAbility)
+            : null;
 
     internal static IEnumerable<(RuleTextInstance Borrower, CardObjectState Donor)> Providers(
         MatchState state, string player, CardObjectState source)
