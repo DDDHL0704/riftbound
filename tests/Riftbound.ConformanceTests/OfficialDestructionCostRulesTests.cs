@@ -118,7 +118,7 @@ public sealed class OfficialDestructionCostRulesTests
     [Theory]
     [InlineData("opponent")]
     [InlineData("exhausted")]
-    [InlineData("missing-position")]
+    [InlineData("left-the-field")]
     [InlineData("reaction-window")]
     public async Task IllegalCostsAndNonSwiftWindowsDoNotMutateState(string fault)
     {
@@ -127,7 +127,8 @@ public sealed class OfficialDestructionCostRulesTests
         if (fault == "opponent") cards["UNIT"] = cards["UNIT"] with { ControllerId = "P2" };
         if (fault == "exhausted") cards["MALZ"] = cards["MALZ"] with { IsExhausted = true };
         state = state with { CardObjects = cards };
-        if (fault == "missing-position") state = state with { ObjectLocations = new Dictionary<string, ObjectLocationState>() };
+        if (fault == "left-the-field") state = state with { PlayerZones = new Dictionary<string, PlayerZones>(state.PlayerZones) {
+            ["P1"] = state.PlayerZones["P1"] with { Base = ["MALZ", "EQUIPMENT", "GOLD"], Graveyard = ["UNIT"] } } };
         if (fault == "reaction-window") state = state with { TimingState = TimingStates.NeutralClosed, PriorityPlayerId = "P1",
             StackItems = [new("PENDING", "P2", "SPELL", "PENDING")] };
         var result = await Resolve(state, new ActivateAbilityCommand("MALZ", P4ActivatedAbilityCatalog.MalzaharResourceAbilityId, ["UNIT"]));

@@ -64,9 +64,9 @@ public sealed partial class CoreRuleEngine
         {
             var unit = cards[id]; var controller = EffectiveFieldControllerId(zones, id, unit);
             var owner = unit.OwnerId is { } owned && zones.ContainsKey(owned) ? owned : controller;
-            // CN457-460/719: recall the attached group to the unit's own base;
+            // CN107.1.c, 457-460 and 719: recall the attached group to its controller's base;
             // preserve damage, readiness and boons, and emit no movement event.
-            RecallAttachedGroupToBase(zones, cards, id, owner);
+            RecallAttachedGroupToBase(zones, cards, id, controller);
             cards[id] = unit with { IsAttacking = false, IsDefending = false };
             events.Add(new("UNIT_RECALLED_TO_BASE", "战斗平局效果召回单位",
                 new Dictionary<string, object?> { ["sourceObjectId"] = source, ["targetObjectId"] = id,

@@ -64,7 +64,7 @@ public sealed partial class CoreRuleEngine
     private static CardBehaviorDefinition PermanentPlayTargetBehavior(StackItemState item)
     {
         CardBehaviorRegistry.TryGetByEffectKind(item.EffectKind, out var behavior);
-        var current = StandbyDefinition(PermanentPlayDefinition(behavior!, IsStackItemBattlefieldDestination(item)), item.PlayedFromStandby);
+        var current = StandbyDefinition(PermanentPlayDefinition(behavior!, IsStackItemBattlefieldDestination(item)), item);
         return HasTargetEffectAdditionalCost(current) && TargetEffectAdditionalCostPaid(current, item.OptionalCosts)
             && !current.PaidPlayTargetsOptional
             ? current with { MinTargetCount = current.RequiredTargetCount } : current;

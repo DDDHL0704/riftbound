@@ -87,7 +87,7 @@ class FriendlyUnitTraitScoreAuditTests(unittest.TestCase):
             ('CoreRuleEngine.UnitTraitScore.cs', 'HasRequiredFriendlyUnitTags(state, item.ControllerId, spec.RequiredFriendlyUnitTagsForScore!)'),
             ('CoreRuleEngine.UnitTraitScore.cs', 'TryPreventPointGain(state, item.ControllerId, amount,'),
             ('CoreRuleEngine.UnitTraitScore.cs', 'scores[item.ControllerId] += amount'),
-            ('CoreRuleEngine.UnitTraitScore.cs', 'scores[item.ControllerId] >= EffectiveWinningScore(state)'),
+            ('CoreRuleEngine.cs', 'WinningPlayerId(stackResolution.PlayerScores,'),
             ('CoreRuleEngine.cs', 'payload["timingCaptureHash"] = TimingCaptureHash(timingContext, trigger.TimingAlias)'),
             ('CoreRuleEngine.BattlefieldTimingAliases.cs', 'UnitEventTimingMatches(unitEvent.Timing, "HOLD")'),
             ('MatchRecovery.BattlefieldTimingAliases.cs', 'c.Accepted && c.CompletedTick == queued[0].Tick'),

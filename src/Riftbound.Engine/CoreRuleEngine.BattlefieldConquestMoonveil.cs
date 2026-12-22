@@ -75,8 +75,7 @@ public sealed partial class CoreRuleEngine
                     && state.BattlefieldResolutions.All(r => r.Tick > context.ConquestTick));
 
     private static string[] BattlefieldConquestReadyEquipmentTargets(MatchState state, StackItemState item)
-        => state.CardObjects.Values.Where(card => card.Tags.Contains(CardObjectTags.EquipmentCard, StringComparer.Ordinal)
-                && !card.IsFaceDown && IsPlayerControlledFieldObject(state, item.ControllerId, card.ObjectId)
+        => state.CardObjects.Values.Where(card => IsFriendlyEquipmentObject(state, item.ControllerId, card.ObjectId)
                 && TargetProtectionRules.IsLegalActivatedSkillTarget(state, item.ControllerId, card.ObjectId))
             .Select(card => card.ObjectId).Order(StringComparer.Ordinal).ToArray();
 

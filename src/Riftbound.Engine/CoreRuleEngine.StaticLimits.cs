@@ -21,6 +21,7 @@ public sealed partial class CoreRuleEngine
 
     internal static bool PrintedPlayTurnAllowed(MatchState state, string player, CardBehaviorDefinition behavior)
         => behavior.SourceStaticLimits is not { UnplayableThroughControllerTurn: > 0 } limit
+            || state.TurnPlayerId != player // Only the player's own first turns are closed, not the opponent's.
             || PlayerTurnOrdinal(state, player) > limit.UnplayableThroughControllerTurn;
 
     private static bool BulwarkIgnoredForTarget(MatchState state, string targetId)

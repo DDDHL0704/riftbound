@@ -580,15 +580,12 @@ public sealed partial class CoreRuleEngine
                 "MIGHT_ATTACKERS" => IsFaceUpNonStandbyUnit(c)
                     && EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) == item.ControllerId
                     && item.UnitEvent!.Attackers!.Any(a => a.Binding.ObjectId == c.ObjectId && a.Binding.Generation == c.ObjectGeneration),
-                "MATCH_POWER_THEN_BUFF" => IsFaceUpNonStandbyUnit(c)
-                    && state.ObjectLocations.TryGetValue(c.ObjectId, out var loc) && loc.Zone == item.UnitEvent!.Here!.Zone
-                    && (loc.Zone == "BASE" ? loc.PlayerId == item.UnitEvent.Here.PlayerId : loc.BattlefieldObjectId == item.UnitEvent.Here.BattlefieldObjectId),
+                "MATCH_POWER_THEN_BUFF" => IsFaceUpNonStandbyUnit(c) && UnitEventTargetIsHere(state, item, c.ObjectId),
                 "DESTROY_CHEAPER_EQUIPMENT" => c.Tags.Contains(CardObjectTags.EquipmentCard) && c.ManaCost <= UnitEventSourcePower(state, item),
                 "MOVE_ENEMIES_TO_BASE" => IsFaceUpNonStandbyUnit(c)
                     && EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) != item.ControllerId
-                    && state.ObjectLocations.TryGetValue(c.ObjectId, out var loc) && loc.Zone == item.UnitEvent!.Here!.Zone
-                    && (loc.Zone == "BASE" ? loc.PlayerId == item.UnitEvent.Here.PlayerId : loc.BattlefieldObjectId == item.UnitEvent.Here.BattlefieldObjectId)
-                    && ResolveCurrentFieldUnitPower(state, c) <= UnitEventSpecForContext(item.UnitEvent)!.Amount,
+                    && UnitEventTargetIsHere(state, item, c.ObjectId)
+                    && ResolveCurrentFieldUnitPower(state, c) <= UnitEventSpecForContext(item.UnitEvent!)!.Amount,
                 _ => false
             })
             && (!SelectedUnitEventSpec(item.UnitEvent!)!.TargetsHere || UnitEventTargetIsHere(state, item, c.ObjectId))
@@ -635,9 +632,10 @@ public sealed partial class CoreRuleEngine
             && choice.LegalObjectIds.SequenceEqual(expected.LegalObjectIds) && choice.ContextObjectIds.SequenceEqual(expected.ContextObjectIds);
     }
 
-    private static int UnitEventSourcePower(MatchState state, StackItemState item)
-        => CombatMightSourceLocation(state, item.SourceObjectId, item.UnitEvent!.SourceGeneration) is not null
-            ? ResolveCurrentFieldUnitPower(state, state.CardObjects[item.SourceObjectId]) : item.UnitEvent.LastKnownPower!.Value;
+    // CN 359.3.e.12: a source that has left the field has no might to compare with.
+    private static int? UnitEventSourcePower(MatchState state, StackItemState item)
+        => CombatMightSourceLocation(state, item.SourceObjectId, item.UnitEvent!.SourceGeneration) is null ? null
+            : ResolveCurrentFieldUnitPower(state, state.CardObjects[item.SourceObjectId]);
 
     private static StackResolutionResult ResolveUnitEvent(MatchState state, StackItemState item)
     {
@@ -723,7 +721,7 @@ public sealed partial class CoreRuleEngine
         if (spec.Effect == UnitEventGraveyardPlayEffect) return ResolveUnitEventGraveyardPlay(state, item);
         if (spec.Effect == AttachPlayedArmamentEffect) return ResolvePlayedArmamentAttachment(state, item);
         if (IsPlayedUnitRuneSpec(spec)) return ResolvePlayedUnitRunes(state, item, spec);
-        if (spec.Effect == "CALL_RUNES_PER_CONSUMED_BOON") return ResolvePaidBoonRuneInstruction(state, item, spec);
+        if (spec.Effect == RunesPerConsumedBoonEffect) return ResolveRunesPerConsumedBoon(state, item, spec);
         if (spec.Effect == "BANISH_LINKED_UNIT_HERE") return ResolveLinkedUnitExile(state, item);
         if (spec.Effect == ArmamentLastBreathRules.BanishEffect) return ResolveArmamentDeathBanish(state, item);
         if (spec.Effect == "BANISH_TOP_TIMED_PLAY") return ResolveTimedBanishPlay(state, item,
@@ -826,12 +824,15 @@ public sealed partial class CoreRuleEngine
             events.Add(new("UNIT_STATUS_APPLIED", "单位在本回合内获得强攻", new Dictionary<string, object?> {
                 ["sourceObjectId"] = item.SourceObjectId, ["targetObjectId"] = assaulter.ObjectId, ["statusEffectId"] = effect }));
         }
-        if (spec.Effect == "MATCH_POWER_THEN_BUFF" && item.TargetObjectIds.SingleOrDefault() is { } matchedTarget
-            && StackObjectRules.ReferencesCurrentObject(state, item, matchedTarget) && UnitEventTargets(state, item).Contains(matchedTarget)
-            && cards.TryGetValue(item.SourceObjectId, out var matching) && matching.ObjectGeneration == context.SourceGeneration
-            && IsObjectOnField(zones, matching.ObjectId)) {
-            // Raising to a lower or equal value does nothing; the subsequent +1 still applies.
-            var delta = Math.Max(0, ResolveCurrentFieldUnitPower(state, cards[matchedTarget]) - UnitEventSourcePower(state, item)) + 1;
+        if (spec.Effect == "MATCH_POWER_THEN_BUFF" && cards.TryGetValue(item.SourceObjectId, out var matching)
+            && matching.ObjectGeneration == context.SourceGeneration && IsObjectOnField(zones, matching.ObjectId)) {
+            // CN 359.3.e.5: a unit that is no longer a legal target has no might to rise to; the +1 still follows, as it
+            // does after a raise that changes nothing. CN 143.2.c.1: might below zero compares as zero, but the raise is
+            // counted from the actual value.
+            var matched = item.TargetObjectIds.SingleOrDefault() is { } matchedTarget
+                && StackObjectRules.ReferencesCurrentObject(state, item, matchedTarget) && UnitEventTargets(state, item).Contains(matchedTarget)
+                    ? ResolveCurrentFieldUnitPower(state, cards[matchedTarget]) : 0;
+            var delta = (matched > UnitEventSourcePower(state, item) ? matched - ResolveSignedFieldUnitPower(state, matching) : 0) + 1;
             var behavior = new CardBehaviorDefinition(context.CardNo, "追平战力后获得+1", 0, item.EffectKind, 0, 1, PowerModifierAmount: delta);
             cards[matching.ObjectId] = ApplyPowerModifier(state, matching, behavior, item, matching.ObjectId, delta, out var power);
             events.Add(power);
