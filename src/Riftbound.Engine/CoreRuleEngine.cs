@@ -27508,6 +27508,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
     }
 
+    // Every token's id is made above, so an id alone tells a token from a printed card.
+    internal static bool IsTokenObjectId(string objectId) => objectId.Contains("-TOKEN-", StringComparison.Ordinal);
+
     private static bool IsObjectIdInAnyZone(
         IReadOnlyDictionary<string, PlayerZones> playerZones,
         string objectId)
