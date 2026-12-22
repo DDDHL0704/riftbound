@@ -1659,11 +1659,6 @@ public static partial class MatchRecoveryValidator
             payloadLabel,
             "attacker object id",
             errors);
-        ValidateBattleResolutionParticipantObjectListCount(
-            attackerObjectIds,
-            payloadLabel,
-            "attacker object id",
-            errors);
         ValidateSpectatorRequiredStringListPayloadShape(
             resolutionPayload,
             payloadLabel,
@@ -1676,10 +1671,11 @@ public static partial class MatchRecoveryValidator
             payloadLabel,
             "defender object id",
             errors);
-        ValidateBattleResolutionParticipantObjectListCount(
+        ValidateBattleResolutionHasParticipants(
+            attackerObjectIds,
             defenderObjectIds,
             payloadLabel,
-            "defender object id",
+            "participant object id",
             errors);
         ValidateSpectatorRequiredStringListPayloadShape(
             resolutionPayload,

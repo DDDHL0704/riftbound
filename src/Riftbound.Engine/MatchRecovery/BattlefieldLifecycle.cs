@@ -966,11 +966,6 @@ public static partial class MatchRecoveryValidator
                 $"snapshot for {view.PlayerId} timing {payloadLabel}",
                 "attacker object id",
                 errors);
-            ValidateBattleResolutionParticipantObjectListCount(
-                attackerObjectIds,
-                $"snapshot for {view.PlayerId} timing {payloadLabel}",
-                "attacker object id",
-                errors);
             ValidateSnapshotPayloadRequiredStringListPayloadShape(
                 resolutionPayload,
                 "defenderObjectIds",
@@ -983,10 +978,11 @@ public static partial class MatchRecoveryValidator
                 $"snapshot for {view.PlayerId} timing {payloadLabel}",
                 "defender object id",
                 errors);
-            ValidateBattleResolutionParticipantObjectListCount(
+            ValidateBattleResolutionHasParticipants(
+                attackerObjectIds,
                 defenderObjectIds,
                 $"snapshot for {view.PlayerId} timing {payloadLabel}",
-                "defender object id",
+                "participant object id",
                 errors);
             ValidateSnapshotPayloadRequiredStringListPayloadShape(
                 resolutionPayload,
@@ -1580,22 +1576,18 @@ public static partial class MatchRecoveryValidator
         return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     }
 
-    private static void ValidateBattleResolutionParticipantObjectListCount(
-        IReadOnlyList<string>? objectIds,
+    // One side may be empty: its only unit can have been taken over during the battle (CN 323.2.b).
+    private static void ValidateBattleResolutionHasParticipants(
+        IReadOnlyList<string>? attackerObjectIds,
+        IReadOnlyList<string>? defenderObjectIds,
         string payloadLabel,
         string objectLabel,
         List<string> errors)
     {
-        if (objectIds is null)
-        {
-            return;
-        }
-
-        if (objectIds.Count == 0)
+        if (attackerObjectIds is { Count: 0 } && defenderObjectIds is { Count: 0 })
         {
             errors.Add($"{payloadLabel} {objectLabel} list must not be empty");
         }
-
     }
 
     private static void ValidateBattleResolutionResultListObjectMembership(

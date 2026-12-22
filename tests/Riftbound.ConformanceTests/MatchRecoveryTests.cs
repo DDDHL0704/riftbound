@@ -20441,10 +20441,10 @@ public sealed class MatchRecoveryTests
                     "battlefieldId": "battlefield-1",
                     "attackingPlayerId": "alice",
                     "defendingPlayerId": "bob",
-                    "winnerPlayerId": "alice",
-                    "attackerObjectIds": ["attacker-1"],
+                    "winnerPlayerId": null,
+                    "attackerObjectIds": [],
                     "defenderObjectIds": [],
-                    "survivingAttackerObjectIds": ["attacker-1"],
+                    "survivingAttackerObjectIds": [],
                     "survivingDefenderObjectIds": [],
                     "destroyedObjectIds": [],
                     "relatedEventKinds": ["BATTLE_CLOSED"]
@@ -20465,15 +20465,11 @@ public sealed class MatchRecoveryTests
 
         var errors = MatchRecoveryValidator.Validate("room-a", 0, [], [], playerViews);
 
-        Assert.Contains(
+        // Only the second battle has nobody on either side.
+        Assert.Single(
             errors,
             error => error.Contains(
-                "snapshot for alice timing battle resolution item attacker object id list must not be empty",
-                StringComparison.Ordinal));
-        Assert.Contains(
-            errors,
-            error => error.Contains(
-                "snapshot for alice timing battle resolution item defender object id list must not be empty",
+                "snapshot for alice timing battle resolution item participant object id list must not be empty",
                 StringComparison.Ordinal));
     }
 
@@ -39120,10 +39116,10 @@ public sealed class MatchRecoveryTests
                     "battlefield-1",
                     "alice",
                     "bob",
-                    "alice",
-                    ["attacker-1"],
+                    null,
                     [],
-                    ["attacker-1"],
+                    [],
+                    [],
                     [],
                     [],
                     ["BATTLE_CLOSED"])
@@ -39139,16 +39135,10 @@ public sealed class MatchRecoveryTests
             authoritativeState,
             currentTick: 2);
 
-        Assert.Contains(
-            errors,
-            error => error.Contains(
-                "authoritative state battle resolution battle-resolution-1 attacker object list must not be empty",
-                StringComparison.Ordinal));
-        Assert.Contains(
-            errors,
-            error => error.Contains(
-                "authoritative state battle resolution battle-resolution-2 defender object list must not be empty",
-                StringComparison.Ordinal));
+        // Only the second battle has nobody on either side.
+        Assert.Equal(
+            "authoritative state battle resolution battle-resolution-2 participant object list must not be empty",
+            Assert.Single(errors, error => error.EndsWith("list must not be empty", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -172775,12 +172765,12 @@ public sealed class MatchRecoveryTests
                 ["battlefieldId"] = "battlefield-1",
                 ["attackingPlayerId"] = "alice",
                 ["defendingPlayerId"] = "bob",
-                ["winnerPlayerId"] = "bob",
-                ["attackerObjectIds"] = new[] { "attacker-1" },
+                ["winnerPlayerId"] = null,
+                ["attackerObjectIds"] = Array.Empty<string>(),
                 ["defenderObjectIds"] = Array.Empty<string>(),
                 ["survivingAttackerObjectIds"] = Array.Empty<string>(),
                 ["survivingDefenderObjectIds"] = Array.Empty<string>(),
-                ["destroyedObjectIds"] = new[] { "attacker-1" },
+                ["destroyedObjectIds"] = Array.Empty<string>(),
                 ["relatedEventKinds"] = new[] { "BATTLE_CLOSED" }
             }
         };
@@ -172802,15 +172792,11 @@ public sealed class MatchRecoveryTests
             currentTick: 3,
             spectatorReplayFrame: spectatorReplayFrame);
 
-        Assert.Contains(
+        // Only the second battle has nobody on either side.
+        Assert.Single(
             errors,
             error => error.Contains(
-                "spectator replay frame timing battle resolution item attacker object id list must not be empty",
-                StringComparison.Ordinal));
-        Assert.Contains(
-            errors,
-            error => error.Contains(
-                "spectator replay frame timing battle resolution item defender object id list must not be empty",
+                "spectator replay frame timing battle resolution item participant object id list must not be empty",
                 StringComparison.Ordinal));
     }
 

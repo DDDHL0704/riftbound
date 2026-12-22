@@ -11722,16 +11722,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     ? attackerState.ControllerId
                     : currentLocation.Value.PlayerId;
 
-            RemoveFieldObjectFromLocation(
-                playerZones,
-                currentLocation.Value.PlayerId,
-                currentLocation.Value.Zone,
-                attackerObjectId);
-            AddFieldObjectToLocation(
-                playerZones,
-                ownerPlayerId,
-                MoveUnitBaseZone,
-                attackerObjectId);
+            // CN 107.1.c / 457 / 719.3.a: home is the base of whoever controls the unit now,
+            // and everything attached to it goes along.
+            RecallAttachedGroupToBase(playerZones, cardObjects, attackerObjectId, controllerId);
             cardObjects[attackerObjectId] = attackerState with
             {
                 Damage = 0, DamageMarkedByPlayerIds = null,
