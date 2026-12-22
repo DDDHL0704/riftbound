@@ -194,7 +194,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
     {
         try
         {
-            var currentState = state with { RuleInputs = RuleInputIdentity.Current };
+            if (ResumedMatchState.In(state.RoomId, state) is not { } currentState) return false;
             var snapshots = ResolutionResult.BuildSnapshots(currentState);
             var prompts = ResolutionResult.BuildPrompts(currentState);
             var views = currentState.Seats.Keys.ToDictionary(player => player, player => new RecoveredPlayerView(
