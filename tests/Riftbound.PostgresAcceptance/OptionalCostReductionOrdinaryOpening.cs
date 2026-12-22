@@ -32,6 +32,14 @@ internal static class OptionalCostReductionOrdinaryOpening
 
         for (var step = 0; step < 80; step++)
         {
+            if (state.PendingRuleChoice?.Request is { Kind: "PRIVATE_HAND_DISCARD" } discard)
+            {
+                // Ezreal asks after he enters. Keep the spell this opening is about.
+                var option = discard.Options.FirstOrDefault(item => state.CardObjects[item.ObjectIds![0]].CardNo != "SFD·066/221")
+                    ?? discard.Options[0];
+                await Submit(discard.PlayerId, new PayCostCommand(discard.Id, "RULE_REPLACEMENT", [option.Id]));
+                continue;
+            }
             if (state.PriorityPlayerId is { Length: > 0 } priority)
             {
                 await Submit(priority, new PassPriorityCommand());
@@ -56,10 +64,8 @@ internal static class OptionalCostReductionOrdinaryOpening
                     {
                         foreach (var rune in ready.OrderBy(id => id != purple).ThenBy(id => id, StringComparer.Ordinal).Take(3))
                             await Submit(actor, new TapRuneCommand(rune));
-                        var discard = state.PlayerZones[actor].Hand.FirstOrDefault(id => state.CardObjects[id].CardNo != "SFD·066/221")
-                            ?? state.PlayerZones[actor].Hand.First();
                         var champion = state.PlayerZones[actor].ChampionZone.Single();
-                        await Submit(actor, new PlayCardCommand(champion, reducerCard, [discard], OptionalCosts: ["RECYCLE_RUNE:" + purple]));
+                        await Submit(actor, new PlayCardCommand(champion, reducerCard, [], OptionalCosts: ["RECYCLE_RUNE:" + purple]));
                         continue;
                     }
                 }

@@ -4,9 +4,18 @@ namespace Riftbound.Engine;
 
 public sealed partial class CoreRuleEngine
 {
+    // CN 383.2.a.1 / 812.1.b.1: capture the condition once, when the unit enters.
     private static bool HasPendingPermanentPlayAbility(MatchState state, StackItemState item, CardBehaviorDefinition behavior)
         => ((OfficialPrintedTimingRules.HasPlayTrigger(behavior.CardNo, IsStackItemBattlefieldDestination(item))
+                || behavior.SourceDrawCountIfOptionalPowerCostPaid > 0
                 || IsAgileDirectPlayAttachRepresentative(behavior))
+                && TargetCountConditionApplies(behavior, item)
+                && (!behavior.GrantsBoonToSourceUnit
+                    || ShouldGrantBoonToSourceUnit(state.PlayerZones, state.CardObjects, behavior, item))
+                && (behavior.LevelDrawOnPlayCount == 0
+                    || ControllerMeetsLevelExperienceThreshold(behavior, item.ControllerId, state.PlayerExperience))
+                && (behavior.SourceDrawCountIfOptionalPowerCostPaid == 0
+                    || TryResolveSourceUnitOptionalPowerDraw(behavior, item, out _))
                 && (behavior.Showcase is null || item.Showcase is not null)
                 && !HasImmediateShowcaseResource(behavior)
                 && (!behavior.GrantsSourceEphemeralIfOpponentTurn || state.TurnPlayerId != item.ControllerId)
@@ -18,7 +27,7 @@ public sealed partial class CoreRuleEngine
                 && !IsPlayedUnitRuneSpec(UnitEventSpec(behavior.CardNo))
                 && !UnitEventTimingMatches(UnitEventSpec(behavior.CardNo)?.Timing, "PLAY")
                 && UnitEventSpec(behavior.CardNo)?.Timing != "PLAY_AFTER_ANOTHER_CARD"
-                && (behavior.CreatedBaseUnitTokenConditionKind != CardTokenCreationConditionKinds.DiscardHandCardOptionalCostPaid
+                && (behavior.CreatedBaseUnitTokenConditionKind == CardTokenCreationConditionKinds.None
                     || ShouldCreateBaseUnitTokens(behavior, item))
                 && behavior.EmpowerInteraction?.Timing is not ("PLAY" or "STANDBY_PLAY")
                 && (!behavior.PlayAbilityRequiresPermanentDestructionCost || OptionalPermanentDestructionWasPaid(item))

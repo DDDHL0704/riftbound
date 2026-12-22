@@ -22310,6 +22310,15 @@ public sealed partial class FullGameEndToEndTests
                 events.AddRange(result.Events); includesCompletionTriggers = true;
                 continue;
             }
+            if (result.State.PendingRuleChoice?.Request is { Kind: "PRIVATE_HAND_DISCARD" } discard)
+            {
+                var choose = new PayCostCommand(discard.Id, "RULE_REPLACEMENT", [discard.Options[0].Id]);
+                result = await session.SubmitAsync(discard.PlayerId, $"{intentPrefix}-discard-{index}",
+                    choose, RawCommand(choose), CancellationToken.None);
+                AssertAccepted(result); AssertNoHiddenZoneLeak(result);
+                events.AddRange(result.Events); includesCompletionTriggers = true;
+                continue;
+            }
             // A conquest skill can open a real payment window while remaining
             // on the stack. Leave that decision to the scenario's payment step.
             if (result.State.PendingPayment is not null) return result with { Events = events };
@@ -22578,10 +22587,10 @@ public sealed partial class FullGameEndToEndTests
             if (result.State.Status == MatchStatuses.Finished) return result;
             GameCommand command;
             string playerId;
-            if (result.State.PendingRuleChoice?.Request is { Kind: "RUNE_RECYCLE_SELECTION" } runeSelection)
+            if (result.State.PendingRuleChoice?.Request is { Kind: "RUNE_RECYCLE_SELECTION" or "PRIVATE_HAND_DISCARD" } selection)
             {
-                playerId = runeSelection.PlayerId;
-                command = new PayCostCommand(runeSelection.Id, "RULE_REPLACEMENT", [runeSelection.Options[0].Id]);
+                playerId = selection.PlayerId;
+                command = new PayCostCommand(selection.Id, "RULE_REPLACEMENT", [selection.Options[0].Id]);
             }
             else if (result.State.PendingEffectPlay is { Optional: true } replay)
             {
@@ -23065,6 +23074,7 @@ public sealed partial class FullGameEndToEndTests
             .Where(behavior => behavior.RequiredTargetCount == 0 && behavior.MinTargetCount <= 0
                 || cardsByNo.TryGetValue(behavior.CardNo, out var printed)
                     && printed.CardEffect.Contains("当你将我打出到一处战场时", StringComparison.Ordinal))
+            .Where(behavior => behavior.UnitEventAbility?.Effect != "DISCARD_DRAW")
             .Where(behavior => string.IsNullOrWhiteSpace(behavior.Mode))
             .Where(behavior => behavior.ManaCost <= 2)
             .Select(behavior => behavior.CardNo)

@@ -27,17 +27,14 @@ public sealed class PlayDiscardEffectTests
         var game = new Driver(initial);
         await game.Act("P1", new PlayCardCommand("FIRST", Sigil, []));
 
-        var requirement = AssertTargets(game, required, 2);
-        var choices = requirement.GetProperty("targetChoicesByIndex").GetProperty("0");
-        Assert.Equal(others, choices.EnumerateArray().Select(c => c.GetProperty("id").GetString()));
+        AssertTargets(game, 0, 0);
         if (required > 0)
-            await Reject(game.State, "P1", new PlayCardCommand("SOURCE", Bully, others.Take(required - 1).ToArray()));
-        if (otherCards > 2)
-            await Reject(game.State, "P1", new PlayCardCommand("SOURCE", Bully, others));
+            await Reject(game.State, "P1", new PlayCardCommand("SOURCE", Bully, others.Take(required).ToArray()));
 
         var selected = others.TakeLast(required).ToArray();
-        await game.PlayQuoted("P1", new("SOURCE", Bully, selected, Destination: "BASE"));
+        await game.PlayQuoted("P1", new("SOURCE", Bully, [], Destination: "BASE"));
         await game.Top();
+        await ChooseDiscards(game, otherCards - required);
         var zones = game.State.PlayerZones["P1"];
         Assert.Contains("SOURCE", zones.Base);
         Assert.Equal(selected, zones.Graveyard);
@@ -52,7 +49,7 @@ public sealed class PlayDiscardEffectTests
         var game = new Driver(Put(Position(Bully), "OTHER-CARD", Sigil, "P1", "HAND"));
         AssertTargets(game, 0, 0);
         await game.PlayQuoted("P1", new("SOURCE", Bully, [], Destination: "BASE"));
-        if (game.State.StackItems.Count > 0) await game.Top();
+        Assert.Empty(game.State.StackItems);
         Assert.Equal(["OTHER-CARD"], game.State.PlayerZones["P1"].Hand);
         Assert.Empty(game.State.PlayerZones["P1"].Graveyard);
     }
@@ -70,23 +67,25 @@ public sealed class PlayDiscardEffectTests
             initial = Put(initial, id, "OGN·048/298", "P1", "HAND");
         var game = new Driver(initial);
         await game.Act("P1", new PlayCardCommand("FIRST", Sigil, []));
-        AssertTargets(game, count, 2);
+        AssertTargets(game, 0, 0);
         await Reject(game.State, "P1", new PlayCardCommand("SOURCE", Bully, [..discards, "FIRST"]));
         if (count > 0)
-            await Reject(game.State, "P1", new PlayCardCommand("SOURCE", Bully, [..discards.Skip(1), target]));
+            await Reject(game.State, "P1", new PlayCardCommand("SOURCE", Bully, [..discards, target]));
 
-        await game.PlayQuoted("P1", new("SOURCE", Bully, [..discards, target], Destination: "BASE"));
+        await game.PlayQuoted("P1", new("SOURCE", Bully, [target], Destination: "BASE"));
         var legend = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "LEGEND");
         var bully = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "SOURCE");
         Assert.Equal(target, legend.UnitPlayMight!.RequestedTarget!.ObjectId);
         await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: legendFirst
             ? [legend.TriggerId, bully.TriggerId] : [bully.TriggerId, legend.TriggerId]));
         Assert.Null(game.State.PendingCardChoice);
-        Assert.Equal(discards, Assert.Single(game.State.StackItems, i => i.SourceObjectId == "SOURCE").TargetObjectIds);
+        Assert.Empty(Assert.Single(game.State.StackItems, i => i.SourceObjectId == "SOURCE").TargetObjectIds);
         Assert.Equal([target], Assert.Single(game.State.StackItems, i => i.SourceObjectId == "LEGEND").TargetObjectIds);
         var power = game.State.CardObjects[target].Power;
         await game.Top();
+        await ChooseDiscards(game);
         await game.Top();
+        await ChooseDiscards(game);
         Assert.Equal(power + 1, game.State.CardObjects[target].Power);
         Assert.Equal(discards, game.State.PlayerZones["P1"].Graveyard);
         Assert.Equal(["P1-D0", "P1-D1"], game.State.PlayerZones["P1"].Hand);
@@ -100,10 +99,11 @@ public sealed class PlayDiscardEffectTests
     public async Task JinxMustDiscardHerOnlyOtherCard(string card)
     {
         var game = new Driver(Put(Position(card), "SPARE", Sigil, "P1", "HAND"));
-        AssertTargets(game, 1, 2);
-        await Reject(game.State, "P1", new PlayCardCommand("SOURCE", card, []));
-        await game.PlayQuoted("P1", new("SOURCE", card, ["SPARE"], Destination: "BASE"));
+        AssertTargets(game, 0, 0);
+        await Reject(game.State, "P1", new PlayCardCommand("SOURCE", card, ["SPARE"]));
+        await game.PlayQuoted("P1", new("SOURCE", card, [], Destination: "BASE"));
         await game.Top();
+        await ChooseDiscards(game);
         Assert.Contains("SOURCE", game.State.PlayerZones["P1"].Base);
         Assert.Equal(["SPARE"], game.State.PlayerZones["P1"].Graveyard);
         Assert.Empty(game.State.PlayerZones["P1"].Hand);
@@ -119,7 +119,7 @@ public sealed class PlayDiscardEffectTests
     public async Task LastCardSkipsOnlyTheDiscard(string card, int draws)
     {
         var game = new Driver(Position(card));
-        AssertTargets(game, 0, 1);
+        AssertTargets(game, 0, 0);
         await game.PlayQuoted("P1", new("SOURCE", card, []));
         await game.Top();
         Assert.Equal(Enumerable.Range(0, draws).Select(i => $"P1-D{i}"), game.State.PlayerZones["P1"].Hand);
@@ -179,6 +179,12 @@ public sealed class PlayDiscardEffectTests
     {
         var play = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.PlayCard);
         return JsonSerializer.SerializeToElement(play.Metadata, JsonSerializerOptions.Web);
+    }
+
+    internal static async Task ChooseDiscards(Driver game, int index = 0)
+    {
+        while (game.State.PendingRuleChoice?.Request is { Kind: "PRIVATE_HAND_DISCARD" } choice)
+            await game.Act(choice.PlayerId, new PayCostCommand(choice.Id, "RULE_REPLACEMENT", [$"HAND:{index}"]));
     }
 
     private static JsonElement AssertTargets(Driver game, int min, int max)
