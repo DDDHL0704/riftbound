@@ -145,6 +145,67 @@
 .mix__bad {
   color: var(--ember);
 }
+/* A draft's four rounds of packs; the select covers its wrapper, so the whole wrapper opens the choice. */
+.dsets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.dsets__pack {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: 104px;
+  padding: 10px 6px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.22);
+  font-size: 13px;
+}
+.dsets__pack:hover {
+  border-color: var(--brass);
+}
+.dsets__pack:focus-within {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
+}
+.dsets__pack .packs__mini {
+  width: 54px;
+  height: 82px;
+}
+.dsets__name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dsets__name b {
+  margin-right: 5px;
+  font-family: var(--font-num);
+  color: var(--brass-hi);
+}
+.dsets__pack select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+@media (max-width: 560px) {
+  .dsets {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+  .dsets__pack {
+    width: auto;
+    padding-inline: 3px;
+    font-size: 12px;
+  }
+}
 .result__series {
   color: var(--brass-hi);
   font-family: var(--font-display);

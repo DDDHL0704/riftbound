@@ -167,6 +167,8 @@ export type SealedPool = {
   setCode: string | null;
   packs: { setCode?: string; cards: SealedPackCard[] }[];
   pool: { cardNo: string; count: number }[];
+  /** How many traits a deck may use, when a draft's picks cannot make 25 main-deck cards in three. */
+  traitLimit?: number | null;
 };
 
 /** Mirrors MatchSeriesDto. */
@@ -225,10 +227,12 @@ export type Snapshot = {
   sealedPool?: SealedPool | null;
   /** Ordered custom pack mix (unofficial); absent for a single-set room. */
   sealedPacks?: SealedPackChoice[] | null;
-  /** A two-player draft room (#1248, unofficial): both pick from one table, then build from their 36 picks. */
+  /** A two-player draft room (unofficial): each picks from the pack in hand, then builds from their 52 picks. */
   twoPlayerDraft?: boolean;
-  /** The shared table while both seats are picking; gone after the 72nd pick, when the pools are split. */
-  draft?: DraftTable | null;
+  /** The sets of a draft's four rounds of packs, in opening order; both players open the same set each round. */
+  draftSets?: string[] | null;
+  /** This player's side of the draft while it lasts; gone after the last pick, when the pools are dealt. */
+  draft?: DraftHand | null;
   sideboardCounts?: Record<string, number> | null;
   /** Every finished game of this match so far; absent before the first one ends. */
   gameSummaries?: GameSummary[] | null;
@@ -359,7 +363,8 @@ export type Prompt = {
   reason: string;
   actions: string[];
   promptId?: string;
-  snapshotTick?: number;
+  /** The tick of the board it belongs to; every prompt the server pushes carries it. */
+  snapshotTick: number;
   candidates?: Candidate[];
   view?: PromptView;
   /** Rewind actions, offered in any window alongside (not inside) the rule candidates. */
@@ -402,8 +407,8 @@ export type RoomRow = {
   setCode?: string | null;
   sealedPacks?: SealedPackChoice[] | null;
   twoPlayerDraft?: boolean;
-  /** Packs on a two-player draft table in total (#1252). */
-  draftPackCount?: number | null;
+  /** The sets of a two-player draft's four rounds of packs. */
+  draftSets?: string[] | null;
   hostPlayerId?: string | null;
   players?: { handle: string; seat: string; score: number | null; gameWins?: number | null }[];
   /** The game being played now: its number in a best of three, and its turn. */
@@ -430,19 +435,24 @@ export type LobbyStats = {
   updatedAt?: string;
 };
 
-/** One card of a two-player draft table: `copyId` is its pack and slot ("p03-s07"). */
+/** One card of the pack in hand. `copyId` names it for this pick only; once this player has picked, the rest are numbered anew. */
 export type DraftCard = { copyId: string; cardNo: string; setCode: string; foil: boolean };
-/** Mirrors DraftDto (#1248). Seats are the players' `seat` ("P1"/"P2"); picks go A, B, B, A, 36 each. */
-export type DraftTable = {
-  firstPickSeat: string;
-  activeSeat: string;
-  /** The next pick, counted over the whole table from 1. */
+export type DraftPick = Omit<DraftCard, "copyId">;
+/**
+ * What this player sees while drafting: the pack in hand, their own picks and whether the other has picked. Both seats
+ * share `pickNumber` (1–52); once `confirmed` the pack waits for the other player, then changes hands.
+ */
+export type DraftHand = {
+  packNumber: number;
+  pickInPack: number;
   pickNumber: number;
   picksPerPlayer: number;
+  confirmed: boolean;
+  opponentConfirmed: boolean;
+  /** The most main-deck cards the picks so far can make, in the best three traits. */
+  maxMainDeckCount: number;
   cards: DraftCard[];
-  picks: { pickNumber: number; seat: string; copyId: string }[];
-  /** Why some cards left on the table cannot be picked now: they would leave a seat short of a legal main deck. */
-  blockedPickReason?: string | null;
+  picked: DraftPick[];
 };
 
 export type SealedSet = { setCode: string; name: string };

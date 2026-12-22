@@ -45,7 +45,7 @@ type Face = { image?: string; tint: string };
 type Peek = (cardNo: string | null, pointerX?: number) => void;
 
 /** A pack's wrapper art: one of its set's legends (plain printings), spread so neighbouring packs differ. */
-function packFace(cards: Record<string, CardInfo>, setCode: string, nth: number): Face {
+export function packFace(cards: Record<string, CardInfo>, setCode: string, nth: number): Face {
   const legends = Object.entries(cards)
     .filter(([no, c]) => c.category === "传奇" && c.image && c.rarity !== "showcase" && setOf(no) === setCode)
     .sort((a, b) => (a[1].sort ?? 0) - (b[1].sort ?? 0) || a[0].localeCompare(b[0]));
@@ -55,7 +55,7 @@ function packFace(cards: Record<string, CardInfo>, setCode: string, nth: number)
 
 // The server names its sealed sets; asked once per page.
 let setNames: Record<string, string> | null = null;
-function useSetNames() {
+export function useSetNames() {
   const [names, setNamesState] = useState(setNames ?? {});
   useEffect(() => {
     if (setNames) return;

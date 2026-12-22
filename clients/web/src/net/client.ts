@@ -2,6 +2,7 @@ import * as signalR from "@microsoft/signalr";
 import { MessagePackHubProtocol } from "@microsoft/signalr-protocol-msgpack";
 import { accountKey } from "./accountKey";
 import { privacyArrived, type Privacy } from "./privacy";
+import { EMPTY_ROOM, enterRoom, isCurrent, sameRoom } from "./views";
 import { logFacts, type LogFacts } from "../game/logFacts";
 import { saveMatchDeck, saveRegisteredDeck } from "../game/matchDeck";
 import { playsFromHistory, recordPlays, settlePlays, type Plays } from "../game/plays";
@@ -87,9 +88,9 @@ export type LobbyChatLine = { messageId: string; playerId: string; text: string;
 export type InviteOptions = { openingRule: string; bestOf: 1 | 3 };
 /**
  * A rematch (#1242): the finished room it was asked from and what the new private table repeats. Sealed deals new
- * packs: one set (six each) or the mix in order.
+ * packs: one set (six each) or the mix in order; a draft, new packs of the same four sets.
  */
-export type RematchTerms = { roomId: string; format: "constructed" | "sealed"; setCode?: string | null; packs?: SealedPackChoice[] | null; twoPlayerDraft?: boolean };
+export type RematchTerms = { roomId: string; format: "constructed" | "sealed"; setCode?: string | null; packs?: SealedPackChoice[] | null; twoPlayerDraft?: boolean; draftSets?: string[] | null };
 /** An invitation to this player. `deadline` is this browser's clock: the server lets it lapse 30 s after sending. */
 export type IncomingInvite = { inviteId: string; from: string; options: InviteOptions; deadline: number; rematch?: RematchTerms };
 /** The invitation this tab sent and is waiting on; `rematch` is the finished room a rematch was asked from. */
@@ -161,7 +162,6 @@ const WATCH_ENDED: Record<string, string> = {
   revoked: "已不能观看这局，观战结束。",
   slowClient: "网络太慢跟不上，观战已停止，可以重新进入。",
 };
-const sameRoom = (a: string, b: string) => a.toUpperCase() === b.toUpperCase();
 const NO_LOBBY = { online: null, lobbyChat: [], invites: [], outgoing: null, admin: false, friends: null, friendRequests: NO_REQUESTS, conversations: {}, tournamentMatch: null };
 
 // The tournament each account last joined on this device, by account and server, so the lobby can find the room
@@ -438,7 +438,9 @@ export class GameClient {
     const events = m.payload || [];
     const facts = logFacts(events);
     const at = m.eventPosition ? { game: m.eventPosition.gameNumber, step: m.eventPosition.step } : {};
-    return events.map((e, i) => {
+    return events.flatMap((e, i) => {
+      // A draft's 104 confirmations name no card and would push the game out of the log.
+      if (e.kind === "DRAFT_PICKED") return [];
       const cards = revealedCards(e);
       return { tick: m.serverTick, kind: e.kind, text: this.eventText(e), tone: "event" as const, ...(cards.length ? { cards } : {}), ...facts[i], ...at };
     });
@@ -565,7 +567,7 @@ export class GameClient {
     const connection = this.connection;
     this.connection = null;
     this.key = "";
-    this.set({ phase: "offline", roomId: "", session: null, snapshot: null, prompt: null, log: [], plays: null, chat: [], connectionNote: note, ...NO_LOBBY });
+    this.set({ phase: "offline", roomId: "", session: null, ...EMPTY_ROOM, connectionNote: note, ...NO_LOBBY });
     await connection?.stop().catch(() => undefined);
   }
 
@@ -595,7 +597,7 @@ export class GameClient {
       // Taking a seat (an accepted invitation) ends a watch.
       if (this.state.watching) this.stopWatching(false);
       if (this.state.phase === "matchmaking") markQuickRoom(m.roomId);
-      this.set({ session, roomId: m.roomId, phase: "room", queue: null, queued: false });
+      this.set({ ...enterRoom(m.roomId, this.state), session, phase: "room", queue: null, queued: false });
       save(this.ns, { server, handle: this.state.handle, key: this.key, roomId: m.roomId, reconnectToken: session.reconnectToken });
     });
     connection.on("SpectatorFrame", (m: WatchMessage<ReplayFrame>) => this.takeWatch(m));
@@ -614,18 +616,19 @@ export class GameClient {
       this.set({ spectators: m });
     });
     connection.on("Snapshot", (m: ServerMessage<Snapshot>) => {
-      if (m.playerId !== this.state.handle) return;
-      const current = this.state.snapshot;
-      if (current && m.payload.tick < current.tick) return;
+      const { handle, roomId, snapshot } = this.state;
+      if (m.playerId !== handle || !isCurrent(m.roomId, m.payload.tick, { roomId, snapshot })) return;
       const own = m.payload.openingSetup?.ownDeck;
       if (own && m.roomId) saveRegisteredDeck(m.roomId, this.state.handle, own, m.payload.series?.gameNumber);
       this.set({ snapshot: m.payload, plays: settlePlays(this.state.plays, m.payload) });
     });
     connection.on("Prompt", (m: ServerMessage<Prompt>) => {
-      if (m.playerId !== this.state.handle) return;
+      if (m.playerId !== this.state.handle || !isCurrent(m.roomId, m.payload.snapshotTick, this.state)) return;
       this.set({ prompt: m.payload });
     });
     connection.on("Events", (m: ServerMessage<GameEvent[]>) => {
+      // The room just left may still send some. One opened from here has its number by now: Joined comes first.
+      if (m.playerId !== this.state.handle || !sameRoom(m.roomId, this.state.roomId)) return;
       const events = m.payload || [];
       this.set({
         eventBatches: [...this.state.eventBatches, { seq: ++seq, events }].slice(-20),
@@ -860,7 +863,7 @@ export class GameClient {
   async joinRoom(roomId: string, password?: string): Promise<PasswordRefusal | null> {
     // A watcher sits down only after leaving the watch; the server takes the two calls in order.
     if (this.state.watching) this.stopWatching(false);
-    this.set({ snapshot: null, prompt: null, log: [], plays: null, roomId });
+    this.set({ ...EMPTY_ROOM, roomId });
     this.passwordRefusal = null;
     await (password === undefined
       ? this.connection!.invoke("JoinRoom", roomId, this.state.handle, null)
@@ -877,7 +880,7 @@ export class GameClient {
    * room is marked as one, so the record says 人机练习 rather than a friend game (#1144).
    */
   async createRoom(openingRule?: string, bestOf: 1 | 3 = 1, practice = false, lock?: RoomLock) {
-    this.set({ snapshot: null, prompt: null, log: [], plays: null });
+    this.set(EMPTY_ROOM);
     const locked = lockOptions(lock);
     const result = await (openingRule || bestOf === 3 || practice || Object.keys(locked).length
       ? this.connection!.invoke<{ match: { roomId: string } } | null>("CreatePublicMatchWithOptions", this.state.handle, {
@@ -894,20 +897,31 @@ export class GameClient {
   /**
    * One set (official six packs) or, with `packs`, a custom ordered mix where setCode stays empty.
    * `reuseFrom` opens the same pools as that earlier room, each player getting their own back (ADR 0009, dev only).
-   * `draft` opens a two-player draft (#1252): always best of three, eight packs of one set unless `packs` says.
    */
-  async createSealedRoom(setCode: string | null, bestOf: 1 | 3, packs?: SealedPackChoice[], reuseFrom?: string, draft = false, lock?: RoomLock) {
-    this.set({ snapshot: null, prompt: null, log: [], plays: null });
+  async createSealedRoom(setCode: string | null, bestOf: 1 | 3, packs?: SealedPackChoice[], reuseFrom?: string, lock?: RoomLock) {
+    this.set(EMPTY_ROOM);
     const result = await this.connection!.invoke<{ match: { roomId: string } } | null>(
       "CreatePublicMatchWithOptions",
       this.state.handle,
       {
         ...(packs ? { format: "sealed", setCode: null, bestOf, packs } : { format: "sealed", setCode, bestOf }),
         ...(reuseFrom ? { reuseSealedPoolsFromRoomId: reuseFrom } : {}),
-        ...(draft ? { twoPlayerDraft: true, bestOf: 3 } : {}),
         ...lockOptions(lock),
       },
     );
+    return result?.match.roomId ?? null;
+  }
+
+  /** Opens a two-player draft, always best of three: four packs each of one set, or a set for each of the four rounds. */
+  async createDraftRoom(sets: string | string[], lock?: RoomLock) {
+    this.set(EMPTY_ROOM);
+    const result = await this.connection!.invoke<{ match: { roomId: string } } | null>("CreatePublicMatchWithOptions", this.state.handle, {
+      format: "sealed",
+      bestOf: 3,
+      twoPlayerDraft: true,
+      ...(typeof sets === "string" ? { setCode: sets } : { draftSets: sets }),
+      ...lockOptions(lock),
+    });
     return result?.match.roomId ?? null;
   }
 
@@ -974,7 +988,7 @@ export class GameClient {
       this.toast("续开失败：连不上服务器");
       return;
     }
-    this.set({ snapshot: null, prompt: null, log: [], plays: null, roomId: body.roomId, phase: "room" });
+    this.set({ ...EMPTY_ROOM, roomId: body.roomId, phase: "room" });
     await this.connection!.invoke("Reconnect", body.roomId, this.state.handle, body.playerSession.reconnectToken);
   }
 
@@ -1111,7 +1125,7 @@ export class GameClient {
   async joinTournamentMatch(target: TournamentMatchTarget) {
     // A player watching another table meanwhile leaves it first, as for any seat.
     if (this.state.watching) this.stopWatching(false);
-    this.set({ snapshot: null, prompt: null, log: [], plays: null, roomId: target.roomId });
+    this.set({ ...EMPTY_ROOM, roomId: target.roomId });
     const { tournamentId, round, table, attempt, roomId } = target;
     const seat = await this.tournamentCall<PlayerSession>("JoinTournamentMatch", { tournamentId, round, table, attempt, roomId });
     if (!seat && this.state.phase !== "room") this.set({ roomId: "" });
@@ -1500,8 +1514,6 @@ export class GameClient {
     if (this.state.roomId === roomId) return;
     const old = this.state.roomId;
     this.set({
-      chat: [],
-      eventBatches: [],
       outgoing: this.state.outgoing?.rematch === old ? null : this.state.outgoing,
       invites: this.state.invites.filter((i) => i.rematch?.roomId !== old),
     });
@@ -1717,11 +1729,7 @@ export class GameClient {
       phase: "lobby",
       roomId: "",
       session: null,
-      snapshot: null,
-      prompt: null,
-      log: [],
-      plays: null,
-      chat: [],
+      ...EMPTY_ROOM,
       outgoing: old && this.state.outgoing?.rematch === old ? null : this.state.outgoing,
       invites: this.state.invites.filter((i) => !old || i.rematch?.roomId !== old),
     });
