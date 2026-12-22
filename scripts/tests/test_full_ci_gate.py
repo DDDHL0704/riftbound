@@ -114,7 +114,7 @@ class FullCiGateTests(unittest.TestCase):
         self.assertIn('python3 scripts/l2-distributed.py prepare', daily)
         self.assertIn('python3 scripts/l2-distributed.py shard', daily)
         self.assertIn('python3 scripts/l2-distributed.py aggregate', daily)
-        self.assertIn('needs: [prepare, rule_suite]', daily)
+        self.assertIn('needs: [prepare, rule_suite, web_client]', daily)
         self.assertIn('fail-fast: false', daily)
         self.assertNotIn('scripts/test-rules.py full', daily)
         self.assertNotIn('services:', daily)

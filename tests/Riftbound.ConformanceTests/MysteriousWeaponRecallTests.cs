@@ -106,6 +106,23 @@ public sealed class MysteriousWeaponRecallTests
         await game.Replay();
     }
 
+    [Fact]
+    public async Task APromptWeighsTheGrantWithoutACommandBeingResolved()
+    {
+        var initial = HandDiscardObserverTests.Put(VenUnitEntryBasicTests.Position(Weapon), "COST", "UNL-009/219", "P1", "HAND");
+        initial = HandDiscardObserverTests.Put(initial, "MALZ", P4ActivatedAbilityCatalog.MalzaharCardNo, "P1", "BASE");
+        var game = new Driver(initial);
+        await game.Act("P1", new PlayCardCommand("UNIT", Weapon, []));
+        await game.Act("P1", new ActivateAbilityCommand("UNIT", P4ActivatedAbilityCatalog.MysteriousWeaponRecallAbilityId,
+            ["ALLY"], OptionalCosts: ["DISCARD_HAND_CARD:COST"]));
+        await game.Top();
+
+        // The gain no longer fits into the pool, so the prompt looks at what replacing Malzahar's sacrifice could cost.
+        var full = game.State with { RunePools = new Dictionary<string, RunePool>(game.State.RunePools) {
+            ["P1"] = new(0, int.MaxValue) } };
+        Assert.Contains(ResolutionResult.BuildPrompts(full)["P1"].Candidates!, c => c.Action == CommandTypes.EndTurn);
+    }
+
     private static MatchState WithTimeAssassinLegend(MatchState state)
         => state with {
             CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
