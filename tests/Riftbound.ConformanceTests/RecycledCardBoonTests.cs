@@ -163,11 +163,14 @@ public sealed class RecycledCardBoonTests
         initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
             ["B"] = initial.CardObjects["B"] with { OwnerId = owner } } };
         var conquered = await ConquestLifecycleRegressionTests.Conquer(initial);
-        var opened = await Top(conquered.State); var recycle = opened.State.PendingCardChoice!;
+        var opened = await RecastTestDriver.Confirm(conquered, "MECH"); var recycle = opened.State.PendingCardChoice!;
         var paid = await Act(opened.State, "P1", new ChooseCardsCommand(recycle.ChoiceId, recycle.ChoiceWindow, ["B"]));
         Assert.Contains("B", paid.State.PlayerZones[owner].MainDeck);
-        Assert.Equal(owner == "P1" ? 1 : 0, paid.State.TriggerQueue.Count(t => t.FieldContext?.Kind == "RECYCLE_BOON"));
-        Assert.DoesNotContain(paid.State.TriggerQueue, t => t.SourceObjectId == "OTHER_KARMA"); Restore(paid.State);
+        // The unit is recycled as a cost, so its observer joins the chain above the confirmed skill.
+        Assert.Equal(owner == "P1" ? 1 : 0, paid.State.TriggerQueue.Count(t => t.FieldContext?.Kind == "RECYCLE_BOON")
+            + paid.State.StackItems.Count(i => i.FieldContext?.Kind == "RECYCLE_BOON"));
+        Assert.DoesNotContain(paid.State.TriggerQueue, t => t.SourceObjectId == "OTHER_KARMA");
+        Assert.DoesNotContain(paid.State.StackItems, i => i.SourceObjectId == "OTHER_KARMA"); Restore(paid.State);
     }
 
     [Fact]

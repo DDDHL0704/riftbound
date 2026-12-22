@@ -432,7 +432,7 @@ public sealed class NaturalUnitConquestTriggerTests
             CancellationToken.None);
 
         Assert.True(result.Accepted, result.ErrorMessage);
-        result = await RecastTestDriver.Open(result);
+        result = await RecastTestDriver.Open(result, KaisaCopyTokenSpellObjectId);
         Assert.NotNull(result.State.PendingEffectPlay);
         Assert.DoesNotContain(result.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "UNIT_CONQUEST_EFFECT_ACTIVATED", StringComparison.Ordinal)
@@ -468,10 +468,14 @@ public sealed class NaturalUnitConquestTriggerTests
         var game = new VenBasicFlowSpellTests.Driver(state);
         await game.Act("P1", new DeclareBattleCommand(BattlefieldId, [RumbleObjectId], [DefenderObjectId], ["COMBAT_ASSIGNMENT"]));
         for (var i = 0; i < 12 && game.State.PendingCardChoice is null; i++) await game.Top();
+        var mech = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal("TRIGGER_CONFIRMATION", mech.ChoiceWindow);
+        await game.Act("P1", new ChooseCardsCommand(mech.ChoiceId, mech.ChoiceWindow, [RumbleGraveyardMechanicalUnitObjectId]));
         var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
-        Assert.Equal("RECYCLE_FOR_EFFECT_PLAY", choice.ChoiceWindow);
+        Assert.Equal("TRIGGER_COST_CONFIRMATION", choice.ChoiceWindow);
         Assert.Contains(CommandTypes.ChooseCards, game.PromptFor("P1").EnabledActions());
         await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [RumbleRecycledUnitObjectId]));
+        Assert.Null(game.State.PendingEffectPlay); await game.Top();
         Assert.Equal(power, game.State.PendingEffectPlay!.ManaReduction);
         await game.PlayQuoted("P1", new PlayCardCommand(RumbleGraveyardMechanicalUnitObjectId, "SFD·075/221", [], Destination: destination));
         Assert.Contains(RumbleRecycledUnitObjectId, game.State.PlayerZones["P1"].MainDeck);
@@ -500,6 +504,7 @@ public sealed class NaturalUnitConquestTriggerTests
         var result=await OfficialGraveyardRecastTests.Act(BuildNaturalConquestRumbleState(2,1),"P1",new DeclareBattleCommand(BattlefieldId,[RumbleObjectId],[DefenderObjectId],["COMBAT_ASSIGNMENT"]));
         result=await OpenRumbleChoice(result);var choice=result.State.PendingCardChoice!;
         var paid=await OfficialGraveyardRecastTests.Act(result.State,"P1",new ChooseCardsCommand(choice.ChoiceId,choice.ChoiceWindow,[RumbleRecycledUnitObjectId]));
+        paid=await OfficialGraveyardRecastTests.Top(paid.State);
         var command=new PlayCardCommand(RumbleGraveyardMechanicalUnitObjectId,"SFD·075/221",[]);
         var rejected=await new CoreRuleEngine().ResolveAsync(paid.State,new("no-mana","P1",command.CmdType),command,default);
         Assert.False(rejected.Accepted);Assert.Equal(MatchStateHasher.Hash(paid.State),MatchStateHasher.Hash(rejected.State));
@@ -512,7 +517,8 @@ public sealed class NaturalUnitConquestTriggerTests
     private static async Task<ResolutionResult> OpenRumbleChoice(ResolutionResult result)
     {
         for(var i=0;i<12 && result.State.PendingCardChoice is null;i++) result=await OfficialGraveyardRecastTests.Top(result.State);
-        Assert.Equal("RECYCLE_FOR_EFFECT_PLAY",result.State.PendingCardChoice!.ChoiceWindow);
+        result=await RecastTestDriver.Confirm(result,RumbleGraveyardMechanicalUnitObjectId);
+        Assert.Equal("TRIGGER_COST_CONFIRMATION",result.State.PendingCardChoice!.ChoiceWindow);
         OfficialGraveyardRecastTests.Restore(result.State);return result;
     }
 

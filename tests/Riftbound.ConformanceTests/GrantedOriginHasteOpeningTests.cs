@@ -146,8 +146,7 @@ public sealed class GrantedOriginHasteOpeningTests
             {
                 if (state.PendingRuleChoice is { } rule)
                 {
-                    var option = rule.Request.Options.FirstOrDefault(o => o.Id == "REVEAL")
-                        ?? rule.Request.Options.FirstOrDefault(o => o.Id == "SKIP");
+                    var option = rule.Request.Options.FirstOrDefault(o => o.Id == "SKIP");
                     Assert.NotNull(option);
                     await Act(rule.Request.PlayerId, new PayCostCommand(rule.Request.Id, "RULE_REPLACEMENT", [option.Id]));
                 }
@@ -156,6 +155,8 @@ public sealed class GrantedOriginHasteOpeningTests
                     var found = choice.LegalObjectIds.FirstOrDefault(id => state.CardObjects.TryGetValue(id, out var c) && c.CardNo == desired);
                     if (found is not null)
                     { await Act(choice.PlayerId, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [found])); source = found; }
+                    else if (choice.ChoiceWindow == "TRIGGER_OPTIONAL_CONFIRMATION")
+                        await Act(choice.PlayerId, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [choice.SourceObjectId!]));
                     else if (choice.ChoiceWindow == "TRIGGER_COST_CONFIRMATION"
                         && choice.LegalObjectIds.Contains(state.PlayerZones["P1"].LegendZone.Single()))
                         await Act(choice.PlayerId, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow,
