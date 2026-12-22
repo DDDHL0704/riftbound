@@ -482,6 +482,16 @@ body:has(.decide.is-side .decide__body > *) .lastplayed {
     opacity: 0;
   }
 }
+/* Its tag lies over the unit: until the gear is there, a click is meant for the unit. */
+.obj__gear-item.is-landing {
+  animation-name: flight-land, gear-through;
+}
+@keyframes gear-through {
+  0%,
+  88% {
+    pointer-events: none;
+  }
+}
 /* Gear snaps onto its unit. */
 .obj__gear-item.is-landing > .gear-tag {
   animation: gear-clasp 0.18s ease-out calc(var(--wait) + var(--fly) * 0.88) backwards;

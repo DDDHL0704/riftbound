@@ -28,6 +28,8 @@ test("only units that were on the table and still are count", () => {
 test("a stun and a boon show when they come, not while they stay or when they go", () => {
   const stunned = { untilEndOfTurnEffects: ["STUNNED"] };
   assert.deepEqual(plan(board({ a: unit(2) }), board({ a: unit(2, stunned) })), [{ id: "a", might: 0, stunned: true, boon: false }]);
+  // Watchers and replays are sent the mark, not the turn effect.
+  assert.deepEqual(plan(board({ a: unit(2) }), board({ a: unit(2, { tags: ["CARD_TYPE:UNIT", "眩晕"] }) })), [{ id: "a", might: 0, stunned: true, boon: false }]);
   assert.deepEqual(plan(board({ a: unit(2) }), board({ a: unit(3, { boonCount: 1 }) })), [{ id: "a", might: 1, stunned: false, boon: true }]);
   assert.deepEqual(plan(board({ a: unit(3, { ...stunned, boonCount: 1 }) }), board({ a: unit(3, { ...stunned, boonCount: 1 }) })), []);
   assert.deepEqual(plan(board({ a: unit(3, { ...stunned, boonCount: 1 }) }), board({ a: unit(3) })), []);
