@@ -29,7 +29,7 @@ internal static class WildClawReflexiveSqlAcceptance
         async Task Run(Case branch)
         {
             var folder = Path.Combine(output, branch.Name); Directory.CreateDirectory(folder);
-            var room = "wild-claw-reflexive-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("wild-claw-reflexive-" + Guid.NewGuid().ToString("N"));
             var journal = new OriginalJournal(new PostgresMatchJournal(source), folder);
             var players = new PostgresMatchPlayerStore(source); var store = new PostgresMatchRecoveryStore(source);
             IMatchSession session = new MatchSession(room, new CoreRuleEngine(), journal, players);

@@ -23,7 +23,7 @@ internal static class MultiControllerTriggerSqlAcceptance
         {
             var caster = recipe.GetProperty("caster").GetString()!;
             var secondPlayer = caster == "P1" ? "P2" : "P1";
-            var room = "postgres-controller-order-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("postgres-controller-order-" + Guid.NewGuid().ToString("N"));
             var initial = MatchReplayInitialStateBuilder.FromSeats(room, data.GetProperty("seats").Deserialize<Dictionary<string, string>>()!);
             Check(initial.Tick == 0 && initial.CardObjects.Count == 0, "A real blank opening, without injected cards or an imported midgame.");
             var engine = new CoreRuleEngine(); var journal = new PostgresMatchJournal(source);

@@ -26,7 +26,7 @@ internal static class SpecialTriggerDamageBonusSqlAcceptance
             var folder = Path.Combine(output, printing.Replace('·', '-').Replace('/', '-').Replace('*', 's'), $"copies-{copies}-power-{power}");
             Directory.CreateDirectory(folder);
             var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true };
-            var room = "special-trigger-damage-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("special-trigger-damage-" + Guid.NewGuid().ToString("N"));
             var cards = new Dictionary<string, CardObjectState> {
                 ["SOURCE"] = Unit("SOURCE", "P1", printing, perLocation ? 10 : power),
                 ["TARGET"] = Unit("TARGET", "P2", "SFD·125/221", 20),

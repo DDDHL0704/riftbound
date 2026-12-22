@@ -24,7 +24,7 @@ internal static class ConditionalCounterPaymentSqlAcceptance
         foreach (var format in new[] { OfficialDeckFormat.CoreRules, OfficialDeckFormat.ChinaStandard20260724 })
         foreach (var profile in new[] { "BASE_PAY", "BASE_DECLINE", "ECHO_PAY_BOTH", "ECHO_PAY_THEN_DECLINE" })
         {
-            var room = "postgres-conditional-counter-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("postgres-conditional-counter-" + Guid.NewGuid().ToString("N"));
             var initial = MatchReplayInitialStateBuilder.FromSeats(room, new Dictionary<string, string> { ["P1"] = "P1", ["P2"] = "P2" });
             Check(initial.Tick == 0 && initial.Seed == 0 && initial.CardObjects.Count == 0, "Original blank seed0 only.");
             var options = new MatchSessionOptions(AllowLegacyReadyWithoutDeck: false, DeckFormat: format);
