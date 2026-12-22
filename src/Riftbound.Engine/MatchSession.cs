@@ -3826,9 +3826,10 @@ internal static partial class ActionPromptBuilder
         }
         if (ability.RequiresAnyEquipmentTarget)
         {
-            var choices = state.PlayerZones.Values.SelectMany(z => z.Base.Concat(z.Battlefields))
+            var equipment = state.PlayerZones.Values.SelectMany(z => z.Base.Concat(z.Battlefields))
                 .Distinct(StringComparer.Ordinal)
-                .Where(id => CoreRuleEngine.IsLegendEquipmentReadyTarget(state, playerId, id))
+                .Where(id => CoreRuleEngine.IsLegendEquipmentReadyTarget(state, playerId, id)).ToArray();
+            var choices = PayableLegendTargets(state, playerId, ability, equipment)
                 .Select(id => ObjectChoice(state, id, "场上的装备")).ToArray();
             for (var index = 0; index < ability.RequiredTargetCount; index++)
                 result[index.ToString(System.Globalization.CultureInfo.InvariantCulture)] = choices;
@@ -3853,7 +3854,7 @@ internal static partial class ActionPromptBuilder
 
         if (ability.RequiresOwnedTeemoUnitTarget)
         {
-            result["0"] = LegendActionOwnedTeemoTargetChoices(state, playerId).ToArray();
+            result["0"] = LegendActionOwnedTeemoTargetChoices(state, playerId, ability).ToArray();
             return result;
         }
 

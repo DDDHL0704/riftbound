@@ -1780,6 +1780,8 @@ internal static partial class ActionPromptBuilder
         string? sourceObjectId = null)
     {
         return CoreRuleEngine.SourceReplayPowerCost(state, playerId) > 0
+            // 从背面打出时牌面费用已经免掉，也可能只剩战场或对手加的符能要付。
+            || PromptPlayPowerIncreased(state, playerId, behavior)
             || PromptManaWithoutOptionalUnitPayment(state, playerId, behavior, sourceObjectId) > 0
             || PromptMaximumWardPower(state, playerId, behavior) > 0
             || PrintedPowerCostRules.ForPlay(behavior).Amount > 0
