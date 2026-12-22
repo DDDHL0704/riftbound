@@ -989,7 +989,7 @@ function PayPanel({
   if (md.serverPaymentState === "WAIT") return null;
   // A choice midway through an effect, offered as one flat list: laid out by what each option does.
   const ruleChoice = md.paymentWindow === "RULE_REPLACEMENT";
-  const steps = (cand.selectionSteps ?? []).map((s) => (ruleChoice ? { ...s, choices: plainDecline(s.choices, kind) } : s));
+  const steps = (cand.selectionSteps ?? []).map((s) => (ruleChoice ? { ...s, choices: plainDecline(s.choices, kind, objects) } : s));
   if (ruleChoice && steps.length === 1) {
     const parts = ruleChoiceParts(steps[0].choices, objects, kind);
     if (needsLayout(parts))
