@@ -238,17 +238,20 @@ export function chosenTargets(sel: Selection): Set<string> {
 
 /**
  * The optional costs worth offering once the targets are known: a targeted spell reduction only
- * applies when the spell targets its unit, and the server rejects it otherwise. A boon group with
- * more than one boon to spend gets a stepper instead of a checkbox (see `boonSteppers`). An echo needs an
- * effect left for it to have.
+ * applies when the spell targets its unit, and the server rejects it otherwise. It is listed with the
+ * effects that can take that unit, so it may come from the one an echo has alone (火箭轰击). A boon group
+ * with more than one boon to spend gets a stepper instead of a checkbox (see `boonSteppers`). An echo
+ * needs an effect left for it to have.
  */
 export function offeredCosts(pick: Pick): Choice[] {
   const targets = chosenTargets(pick.sel);
+  const echoed = Object.values(pick.sel.repeats ?? {}).flatMap((r) => playOf(pick.action, r.play).optionalCosts.filter((c) => c.id.startsWith(TARGETED_SPELL_REDUCTION)));
+  const listed = [...pick.action.optionalCosts, ...echoed].filter((c, i, all) => all.findIndex((x) => x.id === c.id) === i);
   const steppers = new Set(boonSteppers(pick.action).map((g) => g.choiceId));
   // A reduction shows only while the cost it reduces is chosen.
   const idle = new Set(reductionGroups(pick.action).filter((g) => !reduces(g, pick.sel.optionalCosts)).flatMap((g) => g.choiceIds));
   const spent = new Set(playsLeft(pick).length ? [] : repeatCosts(pick.action).filter((id) => !pick.sel.optionalCosts.includes(id)));
-  return pick.action.optionalCosts.filter((c) => {
+  return listed.filter((c) => {
     if (steppers.has(c.id) || idle.has(c.id) || spent.has(c.id)) return false;
     if (!c.id.startsWith(TARGETED_SPELL_REDUCTION)) return true;
     return (c.objectIds ?? []).some((id) => targets.has(id));
