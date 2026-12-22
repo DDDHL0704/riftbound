@@ -1,6 +1,6 @@
 import { cardInfo } from "./cards";
 import { MAIN_CATEGORIES } from "./decks";
-import type { DraftPick } from "./types";
+import type { DraftCard, DraftPick } from "./types";
 
 // A two-player draft (unofficial): each player opens four packs, one at a time. Both pick a card from the pack in hand
 // at once, and when both have, the packs change hands; packs 1 and 3 go one way round the table, 2 and 4 the other.
@@ -16,15 +16,39 @@ export function draftSetsText(codes: string[], nameOf: (code: string) => string)
   return new Set(codes).size === 1 ? `${nameOf(codes[0])} ${codes.length} 包` : codes.map(nameOf).join(" → ");
 }
 
+export type PackCard = DraftCard & { key: string };
+
+/**
+ * The cards of a pack, each with a key it keeps while the pack shrinks: a copyId does not, as the server numbers the
+ * rest anew once a card is taken. Copies alike are counted, and which of them has gone makes no difference.
+ */
+export function packCards(cards: DraftCard[]): PackCard[] {
+  const seen = new Map<string, number>();
+  return cards.map((c) => {
+    const kind = c.foil ? `${c.cardNo}*` : c.cardNo;
+    const n = (seen.get(kind) ?? 0) + 1;
+    seen.set(kind, n);
+    return { ...c, key: `${kind}/${n}` };
+  });
+}
+
 const RATIO = 1.398;
 
 export type PackFit = { cols: number; width: number };
+type Limits = { gap: number; min: number; max: number };
+
+/** As many cards a row as stay readable (`min` wide), filling a width of `w`. */
+function readable(w: number, { gap, min, max }: Limits): PackFit {
+  const cols = Math.max(1, Math.floor((w + gap) / (min + gap)));
+  return { cols, width: Math.min(max, (w - gap * (cols - 1)) / cols) };
+}
 
 /**
  * The largest cards that show the whole pack in a `w`×`h` area. Below `min` they stay readable instead and the area
  * grows (`packHeight`), so a short screen scrolls.
  */
-export function fitPack(n: number, w: number, h: number, { gap, min, max }: { gap: number; min: number; max: number }): PackFit {
+export function fitPack(n: number, w: number, h: number, limits: Limits): PackFit {
+  const { gap, min, max } = limits;
   let best: PackFit = { cols: 1, width: 0 };
   for (let cols = 1; cols <= Math.max(1, n); cols++) {
     const rows = Math.ceil(n / cols);
@@ -32,16 +56,14 @@ export function fitPack(n: number, w: number, h: number, { gap, min, max }: { ga
     // On a tie fewer rows win (three in one row), and with as many rows the narrower grid: 5, 5, 3 rather than 6, 6, 1.
     if (width > best.width || (width === best.width && rows < Math.ceil(n / best.cols))) best = { cols, width };
   }
-  if (best.width >= min) return best;
-  const cols = Math.min(Math.max(1, n), Math.max(1, Math.floor((w + gap) / (min + gap))));
-  return { cols, width: Math.min(max, (w - gap * (cols - 1)) / cols) };
+  return best.width >= min ? best : readable(w, limits);
 }
 
-/** The least height that shows `n` cards no narrower than `min`; it depends on the width alone. */
-export function packHeight(n: number, w: number, { gap, min, max }: { gap: number; min: number; max: number }) {
-  const { cols, width } = fitPack(n, w, 0, { gap, min, max });
+/** The height that shows `n` cards readably; it depends on the width alone and never grows as the pack empties. */
+export function packHeight(n: number, w: number, limits: Limits) {
+  const { cols, width } = readable(w, limits);
   const rows = Math.ceil(Math.max(1, n) / cols);
-  return Math.ceil(rows * width * RATIO + (rows - 1) * gap);
+  return Math.ceil(rows * width * RATIO + (rows - 1) * limits.gap);
 }
 
 export type Spot = { x: number; y: number; width: number; rotate: number };

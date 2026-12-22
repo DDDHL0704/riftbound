@@ -435,7 +435,7 @@ export type LobbyStats = {
   updatedAt?: string;
 };
 
-/** One card of the pack in hand: `copyId` names it for this pick only. */
+/** One card of the pack in hand. `copyId` names it for this pick only; once this player has picked, the rest are numbered anew. */
 export type DraftCard = { copyId: string; cardNo: string; setCode: string; foil: boolean };
 export type DraftPick = Omit<DraftCard, "copyId">;
 /**

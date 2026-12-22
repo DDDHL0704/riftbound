@@ -38,6 +38,17 @@ test("a short screen keeps the least card width and asks for the height that tak
   assert.equal(draft.fitPack(13, 366, height, phone).cols, 4);
 });
 
+test("the height a pack needs never grows as it empties, so its last cards fit a phone on its side", () => {
+  const phone = { gap: 7, min: 74, max: 240 };
+  let last = Infinity;
+  for (let n = 13; n >= 1; n--) {
+    const height = draft.packHeight(n, 578, phone);
+    assert.ok(height <= last && height <= 250, `${n} cards ask for ${height}`);
+    assert.ok(draft.fitPack(n, 578, height, phone).width >= 74, `${n} cards readable in ${height}`);
+    last = height;
+  }
+});
+
 test("every spot lies inside the area, spread out or gathered", () => {
   for (const n of [1, 2, 7, 12, 13]) {
     const fit = draft.fitPack(n, 880, 600, LIMITS);
@@ -53,4 +64,15 @@ test("four rounds of one set read as a count, a mix as the order they open in", 
   assert.equal(draft.draftSetsText(["OGN", "OGN", "OGN", "OGN"], name), "起源 4 包");
   assert.equal(draft.draftSetsText(["OGN", "SFD", "OGN", "RAD"], name), "起源 → 铸魂 → 起源 → RAD");
   assert.equal(draft.draftSetsText([], name), "");
+});
+
+test("the cards left keep their keys when the server numbers the rest of the pack anew", () => {
+  const pack = (...cards) => cards.map(([cardNo, foil = false], i) => ({ copyId: `5-${i + 1}`, cardNo, setCode: "OGN", foil }));
+  const whole = draft.packCards(pack(["OGN·001"], ["OGN·002"], ["OGN·002", true], ["OGN·003"], ["OGN·003"]));
+  assert.equal(new Set(whole.map((c) => c.key)).size, 5);
+  // The second card is taken: 5-2 now names another one, whose key is still its own.
+  const rest = draft.packCards(pack(["OGN·001"], ["OGN·002", true], ["OGN·003"], ["OGN·003"]));
+  assert.deepEqual(rest.map((c) => c.key), whole.filter((c) => c.copyId !== "5-2").map((c) => c.key));
+  // Of two alike either may go: one key is left.
+  assert.deepEqual(draft.packCards(pack(["OGN·003"])).map((c) => c.key), [whole[3].key]);
 });
