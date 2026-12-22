@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { motion, useIsPresent } from "motion/react";
-import { choiceObjectIds, isAbility, manaCostAt, type ActionStep, type ObjectAction } from "../../game/actions";
+import { choiceObjectIds, isAbility, manaCostAt, manaCostOn, type ActionStep, type ObjectAction } from "../../game/actions";
 import { cardInfo, cardName, paymentChoiceLabel } from "../../game/cards";
 import type { Choice, GameObject } from "../../game/types";
 import { client } from "../../net/client";
@@ -167,8 +167,8 @@ function LegendPayment({
 /**
  * Every step of the action in a row: answered steps show their answer and take it back on click, the current one
  * says what to pick, and so does one that may be answered first; later ones say what is still to come. A later step
- * that says the same as the one before it is left out (阿尔法突袭's second and third enemy). A single-step action shows
- * just its step.
+ * that says the same as the one before it is left out (阿尔法突袭's second and third enemy). Each echo stands at the head of
+ * its own steps, and taking it back gives it up. A single-step action shows just its step.
  */
 function Trail({ pick, objects, onBack }: { pick: Pick; objects: Record<string, GameObject>; onBack: (k: number) => void }) {
   const steps = pick.action.steps;
@@ -178,7 +178,7 @@ function Trail({ pick, objects, onBack }: { pick: Pick; objects: Record<string, 
     <ol className="pickbar__trail">
       {steps.map((s, i) => {
         if (i > pick.step)
-          return s.label === steps[i - 1].label ? null : (
+          return s.label === steps[i - 1].label && s.role !== "repeat" ? null : (
             <li key={s.key} className={s === ahead ? "pickbar__now" : "pickbar__later"}>
               {s.label}
             </li>
@@ -199,7 +199,7 @@ function Trail({ pick, objects, onBack }: { pick: Pick; objects: Record<string, 
         return (
           <li key={s.key}>
             <button className="pickbar__done" onClick={() => onBack(i)} title="撤回这一步" data-back data-link-id={oid} {...(id ? cardRefAttrs(id, objects) : {})}>
-              {id ? name(id, c?.label ?? id, objects) : s.skipLabel ?? "不选"}
+              {s.role === "repeat" ? s.label : id ? name(id, c?.label ?? id, objects) : s.skipLabel ?? "不选"}
               <span aria-hidden>✕</span>
             </button>
           </li>
@@ -271,6 +271,7 @@ export function PickBar({ pick, cardNo, step, choices, otherActions, onOtherActi
                 .map((c) => {
                   // A chip for a card on the table marks that card while pointed at (data-link-id), and the other way round.
                   const oid = choiceObjectIds(c).find((id) => objects[id]);
+                  const mana = step.role === "destination" ? manaCostAt(pick.action, c.id) : manaCostOn(pick.action, c.id);
                   return (
                     <button
                       key={c.id}
@@ -282,7 +283,7 @@ export function PickBar({ pick, cardNo, step, choices, otherActions, onOtherActi
                       {choiceName(c.id, c.label, objects)}
                       {oid && badges.has(oid) && <span className="chip__badge">{badges.get(oid)}</span>}
                       {extraPower(c.id) > 0 && <span className="chip__cost">+{extraPower(c.id)} 符能</span>}
-                      {step.role === "destination" && manaCostAt(pick.action, c.id) != null && <span className="chip__cost">{manaCostAt(pick.action, c.id)} 法力</span>}
+                      {mana != null && <span className="chip__cost">{mana} 法力</span>}
                     </button>
                   );
                 })}
