@@ -30,23 +30,35 @@ public sealed class SimilarTargetGroupTests
         Assert.False(quote.IsValid);
     }
 
-    [Fact]
-    public void BellowsPromptCombinesOnlyUnitsAtTheSameBaseOrBattlefield()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(10)]
+    public void BellowsPromptMapsEveryTargetToItsBaseOrBattlefield(int unitsPerPlayerOnField)
     {
         var state = Position(Bellows);
-        state = RadGearTestPosition.Put(state, "BASE-MATE", Unit, "P1", "BASE");
-        state = RadGearTestPosition.Put(state, "ON-FIELD", Unit, "P1", "BATTLEFIELD", "BF");
-        state = RadGearTestPosition.Put(state, "SAME-FIELD", Unit, "P2", "BATTLEFIELD", "BF");
+        var expected = new Dictionary<string, string> { ["ALLY"] = "BASE:P1", ["ENEMY"] = "BASE:P2" };
+        foreach (var player in new[] { "P1", "P2" })
+        {
+            state = RadGearTestPosition.Put(state, player + "-BASE", Unit, player, "BASE");
+            expected[player + "-BASE"] = "BASE:" + player;
+            for (var i = 0; i < unitsPerPlayerOnField; i++)
+            {
+                var id = player + "-" + i;
+                state = RadGearTestPosition.Put(state, id, Unit, player, "BATTLEFIELD", "BF");
+                expected[id] = "BATTLEFIELD:BF";
+            }
+        }
         var action = Assert.Single(ResolutionResult.BuildPrompts(state)["P1"].Candidates!,
-            candidate => candidate.Action == CommandTypes.PlayCard);
+            candidate => candidate.Enabled && candidate.Action == CommandTypes.PlayCard);
         var requirement = Assert.Single(Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(
             action.Metadata!["sourceRequirements"]));
-        var choices = Assert.IsAssignableFrom<IReadOnlyList<IReadOnlyList<string>>>(requirement["legalTargetSelections"]);
-
-        Assert.Contains(choices, ids => ids.SequenceEqual(["ALLY", "BASE-MATE"]));
-        Assert.Contains(choices, ids => ids.SequenceEqual(["ON-FIELD", "SAME-FIELD"]));
-        Assert.DoesNotContain(choices, ids => ids.Contains("ALLY") && ids.Contains("ENEMY"));
-        Assert.DoesNotContain(choices, ids => ids.Contains("ALLY") && ids.Contains("ON-FIELD"));
+        Assert.Empty(Assert.IsAssignableFrom<IReadOnlyList<IReadOnlyList<string>>>(requirement["legalTargetSelections"]));
+        var places = Assert.IsAssignableFrom<IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>>>(
+            requirement["destinationChoicesByTargetObjectId"]);
+        Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), action.Targets!.Select(choice => choice.Id).Order(StringComparer.Ordinal));
+        Assert.Equal(expected.Count, places.Count);
+        foreach (var (id, location) in expected)
+            Assert.Equal(location, Assert.Single(places[id]).Id);
     }
 
     [Fact]

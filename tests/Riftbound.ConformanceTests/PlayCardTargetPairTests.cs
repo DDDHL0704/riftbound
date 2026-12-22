@@ -158,6 +158,137 @@ public sealed class PlayCardTargetPairTests
         Assert.Equal("OTHER", game.State.ObjectLocations["GEAR"].BattlefieldObjectId);
     }
 
+    [Fact]
+    public void AttackOrderWithoutDeployedEquipmentDoesNotOfferBattlefieldsAsTargets()
+    {
+        var state = Put(Create(), "SPELL", "RAD·033/167", "P1", "HAND");
+        var play = Assert.Single(ResolutionResult.BuildPrompts(state)["P1"].Candidates!,
+            c => c.Enabled && c.Action == CommandTypes.PlayCard);
+        Assert.Contains(play.Sources!, source => source.Id == "SPELL");
+        Assert.DoesNotContain(play.Targets ?? [], target => target.Id is "BF" or "OTHER");
+    }
+
+    [Fact]
+    public async Task BackToBackOffersFullPricePairsOnlyWhenARuneCanCoverTheDifference()
+    {
+        const string card = "OGN·206/298";
+        var state = Put(Create(), "SPELL", card, "P1", "HAND");
+        state = Put(state, "IRELIA", "SFD·141/221", "P1", "BATTLEFIELD", "BF");
+        state = Put(state, "SECOND", "OGN·219/298", "P1", "BASE");
+        state = state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(2, 0) } };
+
+        var discounted = Selections(Requirement(state, "P1", "SPELL"));
+        Assert.Equal(4, discounted.Length);
+        Assert.All(discounted, pair => Assert.Contains("IRELIA", pair));
+        string[] fullPrice = ["ALLY", "SECOND"];
+        await Reject(state, "P1", new PlayCardCommand("SPELL", card, fullPrice));
+
+        var game = new Driver(Put(state, "RUNE", "OGN·089/298", "P1", "BASE"));
+        var row = Requirement(game.State, "P1", "SPELL");
+        Assert.Contains(Selections(row), pair => pair.SequenceEqual(fullPrice));
+        var tap = Assert.Single(row.GetProperty("paymentResourceChoices").EnumerateArray(),
+            choice => choice.GetProperty("id").GetString() == "TAP_RUNE:RUNE");
+        await game.PlayQuoted("P1", new PlayCardCommand("SPELL", card, fullPrice,
+            OptionalCosts: [tap.GetProperty("id").GetString()!]));
+        Assert.True(game.State.CardObjects["RUNE"].IsExhausted);
+        Assert.Equal(0, game.State.RunePools["P1"].Mana);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ADiscountOnAnUnpairedIreliaDoesNotHideTheFullPriceRuneTap(bool repel)
+    {
+        var player = repel ? "P2" : "P1";
+        var card = repel ? "UNL-106/219" : TakeUp;
+        var state = Put(Create(), "SPELL", card, player, "HAND");
+        state = Put(state, "IRELIA", "SFD·141/221", player, "BATTLEFIELD", repel ? "OTHER" : "BF");
+        state = Put(state, "GEAR", Sword, "P2", "BASE");
+        state = Put(state, "RUNE", "OGN·089/298", player, "BASE");
+        state = state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) {
+            [player] = repel ? new(0, 1) : new(1, 0) } };
+        if (repel)
+        {
+            state = RadUnitEffectTestFixture.Place(state, "ENEMY", "P2", "BATTLEFIELD", "OTHER");
+            state = Put(state, "OPEN", TakeUp, "P1", "HAND");
+        }
+        var game = new Driver(state);
+        if (repel)
+        {
+            await game.PlayQuoted("P1", new PlayCardCommand("OPEN", TakeUp, ["ENEMY", "GEAR"]));
+            await game.Act("P1", new PassPriorityCommand());
+        }
+
+        var row = Requirement(game.State, player, "SPELL");
+        var pair = Assert.Single(Selections(row));
+        Assert.Equal(["ENEMY", repel ? Assert.Single(game.State.StackItems).StackItemId : "GEAR"], pair);
+        Assert.Equal(repel ? 0 : 1, row.GetProperty("minimumManaCost").GetInt32());
+        Assert.Equal(repel ? 1 : 2, row.GetProperty("availableManaWithPaymentResources").GetInt32());
+        var tap = Assert.Single(row.GetProperty("paymentResourceChoices").EnumerateArray(),
+            choice => choice.GetProperty("id").GetString() == "TAP_RUNE:RUNE");
+        var play = Assert.Single(game.PromptFor(player).Candidates!, c => c.Enabled && c.Action == CommandTypes.PlayCard);
+        Assert.Contains(play.OptionalCosts!, choice => choice.Id == "TAP_RUNE:RUNE");
+        await Reject(game.State, player, new PlayCardCommand("SPELL", card, pair));
+        await game.PlayQuoted(player, new PlayCardCommand("SPELL", card, pair,
+            OptionalCosts: [tap.GetProperty("id").GetString()!]));
+        Assert.True(game.State.CardObjects["RUNE"].IsExhausted);
+        Assert.Equal(0, game.State.RunePools[player].Mana);
+        Assert.Equal(0, game.State.RunePools[player].TotalPower);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task QuickCounterOnlyOffersEnemySpellsTargetingAFriendlyUnitOrEquipment(bool targeted)
+    {
+        const string counter = "SFD·045/221";
+        var state = Put(Create(), "SPELL", counter, "P2", "HAND");
+        state = Put(state, "GEAR", Sword, "P2", "BASE");
+        var open = targeted ? TakeUp : "OGN·048/298";
+        var game = new Driver(Put(state, "OPEN", open, "P1", "HAND"));
+        await game.PlayQuoted("P1", new PlayCardCommand("OPEN", open, targeted ? ["ENEMY", "GEAR"] : []));
+        await game.Act("P1", new PassPriorityCommand());
+        var item = Assert.Single(game.State.StackItems).StackItemId;
+        if (!targeted)
+        {
+            AssertNotOffered(game.State, "P2", "SPELL");
+            await Reject(game.State, "P2", new PlayCardCommand("SPELL", counter, [item]));
+            return;
+        }
+        var targets = Choices(Requirement(game.State, "P2", "SPELL"), "0");
+        Assert.Equal([item], targets);
+        await game.PlayQuoted("P2", new PlayCardCommand("SPELL", counter, targets));
+    }
+
+    [Fact]
+    public async Task AttackOrderUsesTheRespondingKaisaPlayersEquipmentOnTheOpponentsTurn()
+    {
+        const string banner = "RAD·002/167", order = "RAD·033/167", mode = "MOVE_DEPLOYED_EQUIPMENT";
+        var state = Put(Create(), "KAISA", "RAD·063/167", "P2", "BATTLEFIELD", "OTHER");
+        state = Put(state, "SPELL", order, "P2", "HAND");
+        state = Put(state, "OPEN", "OGN·048/298", "P1", "HAND");
+        state = Put(state, "THEIRS", banner, "P1", "HAND");
+        state = Put(state, "OURS", banner, "P2", "BATTLEFIELD", "OTHER");
+        state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["OURS"] = state.CardObjects["OURS"] with { Tags = [..state.CardObjects["OURS"].Tags, CardEquipmentKeywordNames.Deploy] } } };
+        var game = new Driver(state);
+        await game.Act("P1", new PlayCardCommand("THEIRS", banner, [], Destination: "BATTLEFIELD:BF"));
+        await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:OTHER", []));
+        Assert.True(game.State.SpellDuelState.IsActive);
+        await game.Act("P1", new PlayCardCommand("OPEN", "OGN·048/298", []));
+        await game.Act("P1", new PassPriorityCommand());
+        Assert.Equal("P1", game.State.TurnPlayerId);
+        var row = Requirement(game.State, "P2", "SPELL", mode);
+        Assert.Equal(["OURS"], Choices(row, "0"));
+        var pair = Assert.Single(Selections(row));
+        Assert.Equal(["OURS", "BF"], pair);
+        await Reject(game.State, "P2", new PlayCardCommand("SPELL", order, ["THEIRS", "OTHER"],
+            Mode: mode, Destination: "BATTLEFIELD:OTHER"));
+        await game.PlayQuoted("P2", new PlayCardCommand("SPELL", order, pair, Mode: mode, Destination: "BATTLEFIELD:BF"));
+        await game.Top();
+        Assert.Equal("BF", game.State.ObjectLocations["OURS"].BattlefieldObjectId);
+    }
+
     private static void AssertNotOffered(MatchState state, string player, string source)
         => Assert.DoesNotContain(ResolutionResult.BuildPrompts(state)[player].Candidates!,
             c => c.Action == CommandTypes.PlayCard && c.Enabled && c.Sources!.Any(choice => choice.Id == source));

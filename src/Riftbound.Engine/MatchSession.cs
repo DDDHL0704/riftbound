@@ -3010,7 +3010,7 @@ internal static partial class ActionPromptBuilder
             {
                 // The standby battlefield can fix the movement reference. List only
                 // choices that still participate in a legal target combination.
-                var legalSelections = PlayCardLegalTargetSelections(state, playerId, behavior, source);
+                var legalSelections = PlayCardTargets(state, playerId, behavior, source).Selections;
                 if (legalSelections.Count == 0)
                     continue;
 
@@ -4097,7 +4097,7 @@ internal static partial class ActionPromptBuilder
                 && CoreRuleEngine.IsTargetManaCostAllowed(state, playerId, objectId, behavior)
                 && CoreRuleEngine.EffectPlayPermanentTargetAllowed(state, objectId, behavior)
                 && CoreRuleEngine.StandbyTargetAllowed(state, behavior, objectId, targetIndex)
-                && CoreRuleEngine.IsMovementEquipmentCandidate(state, behavior, objectId, targetIndex)
+                && CoreRuleEngine.IsMovementEquipmentCandidate(state, playerId, behavior, objectId, targetIndex)
                 && (!behavior.RequiresMovementThisTurn
                     || state.CardObjects.TryGetValue(objectId, out var moved) && moved.MovementCountThisTurn > 0)
                 && (!behavior.MovesTargetsToChosenLocation || !CoreRuleEngine.IsChosenMovementTargetIndex(behavior, targetIndex)
@@ -4116,7 +4116,8 @@ internal static partial class ActionPromptBuilder
     // The target picker uses the intersection of each selected target's choices.
     private static IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>> PromptSharedBattlefieldChoices(
         MatchState state,
-        IEnumerable<ActionPromptChoiceDto> targetChoices)
+        IEnumerable<ActionPromptChoiceDto> targetChoices,
+        bool includeBases = false)
     {
         var byTarget = new Dictionary<string, IReadOnlyList<ActionPromptChoiceDto>>(StringComparer.Ordinal);
         foreach (var choice in targetChoices.DistinctBy(choice => choice.Id))
@@ -4127,46 +4128,23 @@ internal static partial class ActionPromptBuilder
             {
                 byTarget.Add(choice.Id, [new($"BATTLEFIELD:{battlefield}", BattlefieldLocationLabel(state, battlefield))]);
             }
+            else if (includeBases && location is { Zone: "BASE" })
+            {
+                byTarget.Add(choice.Id, [new($"BASE:{location.PlayerId}", $"{state.Seats[location.PlayerId]} 的基地")]);
+            }
         }
         return byTarget;
     }
 
-    private static bool PlayCardHasServerTargetSelectionConstraint(
-        MatchState state,
-        string playerId,
-        CardBehaviorDefinition behavior,
-        IReadOnlyList<IReadOnlyList<string>> choicesByIndex)
-    {
-        if (behavior.AnyNumberOfTargets) return false;
-        return behavior.SelectedBattlefieldEffect is not null || behavior.TargetReferencedMovement is not null || behavior.OptionalEquipmentAfterMovement || behavior.TargetPowerComparison is not null
+    private static bool HasPlayCardTargetRelation(CardBehaviorDefinition behavior)
+        => behavior.SelectedBattlefieldEffect is not null || behavior.TargetReferencedMovement is not null
+            || behavior.OptionalEquipmentAfterMovement || behavior.TargetPowerComparison is not null
             || CoreRuleEngine.HasTargetGroupConstraint(behavior)
             || !string.IsNullOrWhiteSpace(behavior.AnyTargetRequiredTag)
             || behavior.SwapsTargetLocations
             || behavior.AttachesOrDetachesSecondTargetEquipmentToFirstTarget
             || behavior.RequiresTargetStackItemTargetsFirstTarget
-            || behavior.MovesFriendlyEquipmentToChosenBattlefield
-            || (!behavior.IgnoresSpellshield
-                && CoreRuleEngine.HasSpellshieldTaxForAnyTarget(state, playerId,
-                    choicesByIndex.SelectMany(choiceIds => choiceIds).Distinct(StringComparer.Ordinal)));
-    }
-
-    private static bool IsPlayCardTargetAllowedInSelection(
-        MatchState state,
-        string playerId,
-        CardBehaviorDefinition behavior,
-        string objectId,
-        int targetIndex,
-        string? sourceObjectId)
-    {
-        return (!behavior.DiscardsTargetFromHand
-                || string.IsNullOrWhiteSpace(sourceObjectId)
-                || !string.Equals(sourceObjectId, objectId, StringComparison.Ordinal))
-            && IsPromptTargetObjectInScope(state, playerId, objectId, PromptTargetScopeForBehavior(state, playerId, behavior, sourceObjectId),
-                targetIndex, behavior.CanCounterAbilities)
-            && IsPromptPlayCardTargetAllowed(state, playerId, behavior, objectId, targetIndex)
-            && (!behavior.MovesTargetsToChosenLocation || !CoreRuleEngine.IsChosenMovementTargetIndex(behavior, targetIndex)
-                || CoreRuleEngine.CanMoveUnitWithAttachedEquipmentForEffect(state, playerId, objectId));
-    }
+            || behavior.MovesFriendlyEquipmentToChosenBattlefield;
 
     private static bool IsLegalPlayCardTargetCombination(
         MatchState state,
@@ -4180,8 +4158,9 @@ internal static partial class ActionPromptBuilder
                 || !CoreRuleEngine.IsTargetPowerComparisonAllowed(state, playerId, behavior, targetObjectIds, targetIndex)
                 || !CoreRuleEngine.IsTargetReferencedMovementRelationAllowed(state, playerId, behavior, targetObjectIds, targetIndex)
                 || !CoreRuleEngine.IsMovementEquipmentRelationAllowed(state, playerId, behavior, targetObjectIds, targetIndex)
-                || !CoreRuleEngine.IsStackItemTargetConditionAllowed(state, playerId, targetObjectIds[targetIndex],
-                    targetIndex, targetObjectIds, behavior))
+                || behavior.RequiresTargetStackItemTargetsFirstTarget
+                    && !CoreRuleEngine.IsStackItemTargetConditionAllowed(state, playerId, targetObjectIds[targetIndex],
+                        targetIndex, targetObjectIds, behavior))
                 return false;
         }
 
@@ -4391,7 +4370,8 @@ internal static partial class ActionPromptBuilder
         var runePool = state.RunePools.TryGetValue(playerId, out var currentPool)
             ? currentPool
             : RunePool.Empty;
-        paymentResourceChoices ??= PlayCardPaymentResourceChoicesForBehavior(state, playerId, behavior, sourceObjectId);
+        paymentResourceChoices ??= PlayCardPaymentResourceChoicesForBehavior(state, playerId, behavior, sourceObjectId,
+            PlayCardTargets(state, playerId, behavior, sourceObjectId).MaximumMana);
         var paymentResourcePowerByTrait = PlayCardPaymentResourcePowerByTrait(state, paymentResourceChoices);
         var effectivePowerWithRecycle = new RunePaymentReachability(runePool, paymentResourcePowerByTrait).MaximumTotal;
         var experience = state.PlayerExperience.TryGetValue(playerId, out var currentExperience)
@@ -4745,13 +4725,14 @@ internal static partial class ActionPromptBuilder
         MatchState state,
         string playerId,
         CardBehaviorDefinition behavior,
-        string? sourceObjectId)
+        string? sourceObjectId,
+        int targetMana)
     {
         if (CoreRuleEngine.TapRunePaymentResourceActionIds(state, playerId).Count == 0)
             return false;
 
-        // A player may choose a full-price destination even when a cheaper one is available.
-        var baseMana = PromptManaWithoutOptionalUnitPayment(state, playerId, behavior, sourceObjectId);
+        // A full-price destination or target group can still need a tap.
+        var baseMana = Math.Max(targetMana, PromptManaWithoutOptionalUnitPayment(state, playerId, behavior, sourceObjectId));
         if (PromptAvailableManaBeforeTap(state, playerId, behavior, sourceObjectId, baseMana) < baseMana)
             return true;
 
@@ -4850,11 +4831,12 @@ internal static partial class ActionPromptBuilder
         MatchState state,
         string playerId,
         CardBehaviorDefinition behavior,
-        string? sourceObjectId = null)
+        string? sourceObjectId = null,
+        int targetMana = 0)
     {
         if (CoreRuleEngine.EffectPlayIgnoresAllCosts(state, playerId)
-            || !PlayCardBehaviorMayNeedPaymentResource(state, playerId, behavior, sourceObjectId)) return [];
-        IReadOnlyList<ActionPromptChoiceDto> tapChoices = ShouldOfferTapRunePaymentResource(state, playerId, behavior, sourceObjectId)
+            || targetMana == 0 && !PlayCardBehaviorMayNeedPaymentResource(state, playerId, behavior, sourceObjectId)) return [];
+        IReadOnlyList<ActionPromptChoiceDto> tapChoices = ShouldOfferTapRunePaymentResource(state, playerId, behavior, sourceObjectId, targetMana)
             ? CoreRuleEngine.TapRunePaymentResourceActionIds(state, playerId)
             .Select(id =>
             {
@@ -5571,20 +5553,9 @@ internal static partial class ActionPromptBuilder
         var minTargetCount = PromptMinTargetCount(state, playerId, behavior, targetCountConditionApplies, sourceObjectId);
         var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, targetCountConditionApplies);
         var targetScope = PromptTargetScopeForBehavior(state, playerId, behavior, sourceObjectId);
-        var targetChoices = Enumerable.Range(0, maxTargetCount)
-            .Select(targetIndex => PromptTargetChoicesForIndex(state, playerId, behavior, targetIndex, sourceObjectId))
-            .ToArray();
-        var legalSelections = PlayCardLegalTargetSelections(state, playerId, behavior, sourceObjectId);
-        // CN 355.11.a: only offer each required target as part of a complete choice.
-        // The ordered selections also let the client filter the next step by prefix.
-        if (minTargetCount > 1 && legalSelections.Count > 0)
-        {
-            for (var i = 0; i < minTargetCount; i++)
-            {
-                var ids = legalSelections.Select(selection => selection[i]).ToHashSet(StringComparer.Ordinal);
-                targetChoices[i] = targetChoices[i].Where(choice => ids.Contains(choice.Id)).ToArray();
-            }
-        }
+        var targets = PlayCardTargets(state, playerId, behavior, sourceObjectId);
+        var targetChoices = targets.Choices;
+        var legalSelections = targets.Selections;
         var targetChoicesByIndex = Enumerable.Range(0, maxTargetCount)
             .ToDictionary(
                 targetIndex => targetIndex.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -5606,8 +5577,8 @@ internal static partial class ActionPromptBuilder
                     objectId => objectId,
                     objectId => CoreRuleEngine.ChosenMovementDestinationsForTarget(state, playerId, behavior, objectId),
                     StringComparer.Ordinal)
-                : behavior.TargetsShareBattlefield
-                    ? PromptSharedBattlefieldChoices(state, targetChoices.SelectMany(choices => choices))
+                : behavior.TargetsShareBattlefield || behavior.TargetsShareLocation
+                    ? PromptSharedBattlefieldChoices(state, targetChoices.SelectMany(choices => choices), behavior.TargetsShareLocation)
                     : null;
         var runePool = state.RunePools.TryGetValue(playerId, out var currentPool)
             ? currentPool
@@ -5616,7 +5587,7 @@ internal static partial class ActionPromptBuilder
         var sourceBalances = PaymentCostRules.AvailablePowerSources(runePool, powerPurpose);
         var showPowerSources = runePool.UnitOrEquipmentPlayOnlyPower > 0 || sourceBalances.Count > 1;
         runePool = PaymentCostRules.PowerPoolForPurpose(runePool, powerPurpose);
-        var paymentResourceChoices = PlayCardPaymentResourceChoicesForBehavior(state, playerId, behavior, sourceObjectId);
+        var paymentResourceChoices = PlayCardPaymentResourceChoicesForBehavior(state, playerId, behavior, sourceObjectId, targets.MaximumMana);
         var paymentResourcePowerByTrait = PlayCardPaymentResourcePowerByTrait(state, paymentResourceChoices);
         var paymentResourcePowerByChoice = PlayCardPaymentResourcePowerByChoice(state, playerId, paymentResourceChoices);
         var availablePowerByTrait = PlayCardAvailablePowerByTrait(
@@ -5691,7 +5662,8 @@ internal static partial class ActionPromptBuilder
         var availableManaWithResources = hasOptionalUnitPayment
             ? PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId,
                 requiredMana: PromptManaWithoutOptionalUnitPayment(state, playerId, behavior, sourceObjectId))
-            : PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId);
+            : PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId,
+                requiredMana: Math.Max(minimumManaCost, targets.MaximumMana));
         // A timed permission offers a normal play directly from banishment without a pending effect.
         var sourceZone = state.PendingEffectPlay?.SourceZone ?? (state.ObjectLocations.GetValueOrDefault(sourceObjectId)?.Zone == "BANISHED"
             ? "BANISHED"
