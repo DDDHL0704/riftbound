@@ -12,11 +12,12 @@ public sealed class RepeatChoicePromptTests
     private const string Finale = "UNL-182/219";
     private const string Gate = "预时之门";
 
-    private static async Task<Driver> Position(string card, bool gate = false)
+    private static async Task<Driver> Position(string card, bool gate = false, RunePool? pool = null)
     {
         var state = Put(VenUnitEntryBasicTests.Position(card), "SECOND", "OGN·219/298", "P2", "BATTLEFIELD", "OTHER");
         state = Put(state, "FODDER", "OGN·219/298", "P1", "HAND");
         if (gate) state = Put(state, "GATE", "SFD·078/221", "P1", "BASE");
+        if (pool is not null) state = state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = pool } };
         var game = new Driver(state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
             ["ENEMY"] = state.CardObjects["ENEMY"] with { IsExhausted = true, Tags = [CardObjectTags.UnitCard, CardObjectTags.Spellshield] },
             ["SECOND"] = state.CardObjects["SECOND"] with { IsExhausted = true, Tags = [CardObjectTags.UnitCard, CardObjectTags.Spellshield] } } });
@@ -104,12 +105,49 @@ public sealed class RepeatChoicePromptTests
         // CN 820.3: the two extra costs are independent. Both executions deal the 5 damage bought by discarding.
         const string card = "VEN·008";
         var game = await Position(card, gate: true);
+        var pool = game.State.RunePools["P1"];
         await game.PlayQuoted("P1", new("UNIT", card, ["SECOND"],
             OptionalCosts: ["DISCARD_HAND_CARD:FODDER", "ECHO"], RepeatChoices: [new("", ["SECOND"])]));
+        // 牌面 3 法力，回响再付 3 法力；法盾按两次各付 1 符能。
+        Assert.Equal(pool.Mana - 6, game.State.RunePools["P1"].Mana);
+        Assert.Equal(pool.TotalPower - 2, game.State.RunePools["P1"].TotalPower);
         await game.Top();
         Assert.Contains("FODDER", game.State.PlayerZones["P1"].Graveyard);
         Assert.Equal(new[] { 5, 5 }, game.Events().Where(e => e.Event.Kind == "DAMAGE_APPLIED")
             .Select(e => Assert.IsType<int>(e.Event.Payload["damage"])));
+    }
+
+    [Fact]
+    public async Task AGrantedEchoDoesNotReplaceTheColouredExtraCost()
+    {
+        // CN 820.3：橙色符能和回响各付各的。预时之门先付 1 符能；3 法力牌面、3 法力回响、1 橙色，加上两次法盾 2 符能，正好付完。
+        const string card = "VEN·083";
+        var game = await Position(card, gate: true, pool: new(6, 4));
+        await game.PlayQuoted("P1", new("UNIT", card, ["ALLY", "ENEMY"],
+            OptionalCosts: ["SPEND_POWER:orange:1", "ECHO"], RepeatChoices: [new("", ["ALLY", "SECOND"])]));
+        Assert.Equal(0, game.State.RunePools["P1"].Mana);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        await game.Top();
+        // 两次都带上付费换来的 +2。
+        Assert.Equal(new[] { 6, 8 }, game.Events().Where(e => e.Event.Kind == "DAMAGE_APPLIED"
+                && Equals(e.Event.Payload.GetValueOrDefault("damageSourceObjectId"), "ALLY"))
+            .Select(e => Assert.IsType<int>(e.Event.Payload["damage"])));
+    }
+
+    [Fact]
+    public async Task AnEchoGivenByAUnitInTheShowdownIsNamedToo()
+    {
+        const string card = "SFD·034/221", echo = "ECHO:SOURCE:SYNDRA";
+        var game = new Driver(Put((await Position(card)).State, "SYNDRA", "UNL-146/219", "P1", "BASE"));
+        await game.Act("P1", new MoveUnitCommand("SYNDRA", "BASE", "BATTLEFIELD:OTHER", []));
+        Assert.Equal(new[] { "ECHO", echo }, Assert.IsAssignableFrom<IReadOnlyList<string>>(Row(game)["repeatCostChoiceIds"]));
+        var pool = game.State.RunePools["P1"];
+        await game.PlayQuoted("P1", new("UNIT", card, ["ALLY"], OptionalCosts: [echo], RepeatChoices: [new("", ["SYNDRA"])]));
+        Assert.Equal(pool.Mana - 4, game.State.RunePools["P1"].Mana);
+        Assert.Equal(pool.TotalPower - 1, game.State.RunePools["P1"].TotalPower);
+        await game.Top();
+        Assert.Equal(2, game.State.CardObjects["ALLY"].UntilEndOfTurnPowerModifier);
+        Assert.Equal(2, game.State.CardObjects["SYNDRA"].UntilEndOfTurnPowerModifier);
     }
 
     [Fact]

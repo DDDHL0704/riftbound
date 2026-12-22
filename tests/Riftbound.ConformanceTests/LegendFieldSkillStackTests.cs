@@ -119,6 +119,25 @@ public sealed class LegendFieldSkillStackTests
     }
 
     [Fact]
+    public async Task ATeemoTakenByTheOpponentIsOfferedOnlyWhenItsWardCanBePaid()
+    {
+        var state = LocalDestructionRecallTests.At(Position(Teemo), "HOST", "P2", "BASE");
+        Driver WithPower(int power) => new(state with {
+            RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(20, power) },
+            CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+                ["HOST"] = state.CardObjects["HOST"] with { UntilEndOfTurnEffects = ["COMBAT_KEYWORD:法盾2:1"] } } });
+        static bool Offered(Driver game)
+            => CommonCostTests.Requirements(game, CommandTypes.LegendAct).Any(row => Equals(row["abilityId"], Teemo));
+        Assert.False(Offered(WithPower(1)));
+        var game = WithPower(2);
+        Assert.True(Offered(game));
+        await game.Act("P1", Command(Teemo));
+        await game.Top();
+        Assert.Contains("HOST", game.State.PlayerZones["P1"].Hand);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+    }
+
+    [Fact]
     public async Task PykeReturnsToTheOwnerAndRebuildsTheUnitWhileDetachingItsEquipment()
     {
         var state = Position(Pyke);

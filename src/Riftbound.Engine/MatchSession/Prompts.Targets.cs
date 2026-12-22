@@ -427,16 +427,18 @@ internal static partial class ActionPromptBuilder
 
     private static IEnumerable<ActionPromptChoiceDto> LegendActionOwnedTeemoTargetChoices(
         MatchState state,
-        string playerId)
+        string playerId,
+        LegendActionAbilityDefinition ability)
     {
         if (!state.PlayerZones.ContainsKey(playerId))
         {
             return [];
         }
 
-        return state.PlayerZones.Values.SelectMany(z => z.Base.Concat(z.Battlefields).Concat(z.ChampionZone))
+        var units = state.PlayerZones.Values.SelectMany(z => z.Base.Concat(z.Battlefields).Concat(z.ChampionZone))
             .Distinct(StringComparer.Ordinal)
-            .Where(objectId => LegendActionIsValidOwnedTeemoUnitTarget(state, playerId, objectId))
+            .Where(objectId => LegendActionIsValidOwnedTeemoUnitTarget(state, playerId, objectId)).ToArray();
+        return PayableLegendTargets(state, playerId, ability, units)
             .Select(objectId => ObjectChoice(state, objectId, "己方提莫单位"));
     }
 
@@ -1084,8 +1086,12 @@ internal static partial class ActionPromptBuilder
             state.RunePools.GetValueOrDefault(playerId, RunePool.Empty), PowerPaymentPurpose.Other);
         var reachability = new RunePaymentReachability(powerPool, ActivateAbilityPaymentResourcePowerByTrait(state, playerId,
             RecycleRunePaymentResourceChoices(state, playerId, "支付传奇技能费用")));
-        return targetObjectIds.Where(id => taxes[id].Tax == 0
-            || reachability.CanPay(ability.PowerCost + taxes[id].Tax, new Dictionary<string, int>()));
+        return targetObjectIds.Where(id => WithCheapestCompanions(id) is var tax && (tax == 0
+            || reachability.CanPay(ability.PowerCost + tax, new Dictionary<string, int>())));
+
+        // 要选两个目标时费用合在一起付，另一个按最便宜的算。
+        int WithCheapestCompanions(string id) => taxes[id].Tax + taxes.Where(other => other.Key != id)
+            .Select(other => other.Value.Tax).Order().Take(ability.RequiredTargetCount - 1).Sum();
     }
 
     private static IReadOnlyList<ActionPromptChoiceDto> ActivateAbilityPaymentResourceChoices(
