@@ -234,8 +234,6 @@ def ci_environment(expected, source):
 def empty_database(env, log):
     """Drop the rooms of earlier checks. A tournament they left running goes on in every later server,
     and judging its absent players looks like a reconnect that changed another room."""
-    if env.get("GITHUB_ACTIONS") != "true":
-        return  # a local debug run keeps the developer's rooms
     psql = shutil.which("psql")
     if not psql:
         raise RuntimeError("The PostgreSQL client is required.")
@@ -301,7 +299,8 @@ def main():
         runtime[str(hook_dll)] = digest(hook_dll)
         engine_sha = digest(api.parent / "Riftbound.Engine.dll")
 
-        empty_database(env, output / "empty-database.log")
+        if not args.allow_local_debug:  # a developer's own rooms stay
+            empty_database(env, output / "empty-database.log")
         for case in cases:
             driver_dll = drivers[case]
             def driver(phase, folder, stage=None):

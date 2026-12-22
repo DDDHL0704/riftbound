@@ -136,10 +136,13 @@ internal static class DevelopmentResumeSqlAcceptance
             var savedResult = MatchResultRecords.FromFinishedState(terminal.State, DateTimeOffset.UtcNow, terminal.Events);
             await results.RecordFinalMatchResultAsync(savedResult, default);
             var historyBeforeEviction = await ReadHistoryFingerprint(evictionRoom);
-            var persistedResult = await results.GetMatchResultAsync(evictionRoom, default);
-            Check(persistedResult is not null, "The finished result was not persisted before eviction.");
-            // Every read returns its own player list, so two equal results only match by what they contain.
-            var resultBeforeEviction = JsonSerializer.Serialize(persistedResult);
+            var resultBeforeEviction = await results.GetMatchResultAsync(evictionRoom, default)
+                ?? throw new InvalidOperationException("The finished result was not persisted before eviction.");
+
+            // Every read returns a player list of its own, which a comparison of two records takes for a difference.
+            async Task<bool> ResultUnchanged() => await results.GetMatchResultAsync(evictionRoom, default) is { } now
+                && now.Players.SequenceEqual(resultBeforeEviction.Players)
+                && now with { Players = resultBeforeEviction.Players } == resultBeforeEviction;
 
             Check(await evictionRegistry.EvictExpiredFinishedSessionsAsync(default) == 1,
                 "The persisted, offline finished session was not evicted.");
@@ -147,7 +150,7 @@ internal static class DevelopmentResumeSqlAcceptance
                 "The evicted finished session remained in the in-memory registry.");
             Check(await ReadHistoryFingerprint(evictionRoom) == historyBeforeEviction,
                 "Eviction changed persisted journal history.");
-            Check(JsonSerializer.Serialize(await results.GetMatchResultAsync(evictionRoom, default)) == resultBeforeEviction,
+            Check(await ResultUnchanged(),
                 "Eviction changed the persisted final result.");
 
             var recoveredRegistry = NewRegistry();
@@ -164,7 +167,7 @@ internal static class DevelopmentResumeSqlAcceptance
             await MatchResultRecords.RecordFinishedRetryAsync(results, retry, TimeProvider.System, default);
             Check(await ReadHistoryFingerprint(evictionRoom) == historyBeforeEviction,
                 "Reconnect or terminal retry changed the persisted journal history.");
-            Check(JsonSerializer.Serialize(await results.GetMatchResultAsync(evictionRoom, default)) == resultBeforeEviction,
+            Check(await ResultUnchanged(),
                 "Reconnect or terminal retry changed the persisted final result.");
             await File.WriteAllTextAsync(Path.Combine(output, "receipt.json"), JsonSerializer.Serialize(new
             {

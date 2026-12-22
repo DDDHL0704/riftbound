@@ -8,6 +8,7 @@ using Riftbound.Persistence;
 
 internal static class SeriesHistoryBoundarySqlAcceptance
 {
+    private const string SarcophagusCardNo = "UNL-148/219";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
     public static async Task RunAsync(NpgsqlDataSource source, string output, OfficialCardCatalog catalog)
@@ -32,7 +33,7 @@ internal static class SeriesHistoryBoundarySqlAcceptance
 
         async Task RunSarcophagus()
         {
-            var setup = new SarcophagusSetupEngine(catalog, "UNL-148/219", "OGN·219/298");
+            var setup = new SarcophagusSetupEngine(catalog, SarcophagusCardNo, "OGN·219/298");
             await RunSeries("cursed-sarcophagus", Deck("first"), Deck("second"), setup,
                 useBlackMarket: false);
         }
@@ -78,14 +79,17 @@ internal static class SeriesHistoryBoundarySqlAcceptance
                     Check(runes.Length >= 2, "The Black Market SQL fixture requires two base runes.");
                     await Act("alice", new RecycleRuneCommand(runes[0], runes.Take(2).ToArray()));
                     await Act("alice", new ActivateAbilityCommand(battlefield, P4ActivatedAbilityCatalog.BlackMarketAbilityId, []));
-                    while (state.StackItems.Count > 0)
-                        await Act(state.PriorityPlayerId!, new PassPriorityCommand());
+                    await ResolveStack();
                     Check(state.UntilEndOfTurnEffects!.Any(effect =>
                         effect.StartsWith("PRINTED_ACTIVATION_USED:", StringComparison.Ordinal)),
                         "The first game must persist the actual Black Market activation-use record.");
                 }
                 else
                 {
+                    var sarcophagus = state.PlayerZones["alice"].Hand.Single(objectId =>
+                        state.CardObjects[objectId].CardNo == SarcophagusCardNo);
+                    await Act("alice", new PlayCardCommand(sarcophagus, SarcophagusCardNo, []));
+                    await ResolveStack();
                     Check(state.LinkedExiles.Count == 1, "The first game must create an actual linked-exile record.");
                 }
 
@@ -116,6 +120,12 @@ internal static class SeriesHistoryBoundarySqlAcceptance
                     checkpoints = new[] { "between-games", "second-game-scheduled" },
                     coldRecoveryAndFullJournalReplayPassed = true
                 }, Json));
+
+                async Task ResolveStack()
+                {
+                    while (state.StackItems.Count > 0)
+                        await Act(state.PriorityPlayerId!, new PassPriorityCommand());
+                }
 
                 async Task Act(string player, GameCommand command)
                 {
