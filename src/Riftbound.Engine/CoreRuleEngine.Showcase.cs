@@ -40,14 +40,17 @@ public sealed partial class CoreRuleEngine
         string? source, CardBehaviorDefinition behavior)
     {
         if (behavior.Showcase is not { } spec || !state.PlayerZones.TryGetValue(player, out var zones)) return [];
+        // CN 052：场上能亮出的是单位和装备，战场、传奇和符文不算「卡牌」。
+        // CN 832.1.b.1：写「单位」「装备」「机械」的也接受指示物，写「卡牌」的不接受。
         return state.CardObjects.Values.Where(card => card.ObjectId != source && !card.IsFaceDown
             && !string.IsNullOrWhiteSpace(card.CardNo)
             && (zones.Hand.Contains(card.ObjectId) || PublicStaticAuraSourceObjectIds(state.PlayerZones).Contains(card.ObjectId)
+                && (FieldObjectTypeRules.HasUnitType(card) || card.Tags.Contains(CardObjectTags.EquipmentCard, StringComparer.Ordinal))
                 && EffectivePublicStaticAuraSourceControllerId(state.PlayerZones, card.ObjectId, card) == player)
             && (spec.Filter == "ANY" && !IsTokenObject(card) || spec.Filter == "MECHANICAL" && card.Tags.Contains("机械")
                 || spec.Filter == "STANDBY" && !IsTokenObject(card) && (card.Tags.Contains("待命") || AttachedRuleTextRules.Instances(state, card).Any(instance => PrintedStandbyCards.Value.Contains(instance.CardNo)))
-                || spec.Filter == "EQUIPMENT" && !IsTokenObject(card) && card.Tags.Contains(CardObjectTags.EquipmentCard, StringComparer.Ordinal)
-                || spec.Filter == "UNIT" && !IsTokenObject(card) && card.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal))
+                || spec.Filter == "EQUIPMENT" && card.Tags.Contains(CardObjectTags.EquipmentCard, StringComparer.Ordinal)
+                || spec.Filter == "UNIT" && card.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal))
             && (behavior.ShowcaseMinimumManaCost <= 0 || card.ManaCost >= behavior.ShowcaseMinimumManaCost))
             .Select(card => ShowcaseChoicePrefix + card.ObjectId).Order(StringComparer.Ordinal).ToArray();
     }
@@ -103,7 +106,7 @@ public sealed partial class CoreRuleEngine
             && receipt.PowerCost == PrintedPowerCostRules.ForCard(receipt.CardNo).Amount)) return false;
         if (receipt.CapturedPower is < 0) return false;
         if (receipt.TokenFactoryCardNo is { } factory
-            && (receipt.FromHand || behavior.Showcase.Filter != "MECHANICAL" || !P6TokenFactoryCatalog.IsTokenFactory(factory))) return false;
+            && (receipt.FromHand || behavior.Showcase.Filter is "ANY" or "STANDBY" || !P6TokenFactoryCatalog.IsTokenFactory(factory))) return false;
         if (!state.CardObjects.TryGetValue(binding.ObjectId, out var card))
             return receipt.TokenFactoryCardNo is not null && receipt.CeasedToken is { } ceased
                 && ceased.Object == binding && ceased.FactoryCardNo == receipt.TokenFactoryCardNo

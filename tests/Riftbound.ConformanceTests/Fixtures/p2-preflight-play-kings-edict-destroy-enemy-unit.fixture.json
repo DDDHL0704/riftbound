@@ -12,12 +12,12 @@
     {
       "source": "official/card-catalog.zh-CN.json",
       "locator": "OGN·237/298 国王诏令",
-      "note": "官方卡面：费用 6；从下一名玩家开始，每名其他玩家选择一个不受你控制且未被此法术选中过的单位，然后摧毁选中的所有单位。当前 2P preflight 用一个敌方单位目标记录另一名玩家的选择。"
+      "note": "官方卡面：费用 6；从下一名玩家开始，每名其他玩家选择一个不受你控制且未被此法术选中过的单位，然后摧毁选中的所有单位。"
     },
     {
       "source": "《符文战场》核心规则_260330.pdf",
       "locator": "p14-p15 rules 142-143; p33-p35 rules 327-340; p39-p42 rules 355-356; p62-p63 rule 428",
-      "note": "法术需要合法目标并作为结算链项目结算；摧毁会将场上单位移入拥有者废牌堆。当前 fixture 锁定 2P 单一其他玩家选择一名非控制者单位的基础路径。"
+      "note": "打出时无目标。结算时由对手选择单位；摧毁会将场上单位移入拥有者废牌堆。当前 fixture 锁定 2P 单一其他玩家选择一名非控制者单位的基础路径。"
     }
   ],
   "roomId": "p2-preflight-kings-edict-room",
@@ -96,7 +96,7 @@
         "cmdType": "PLAY_CARD",
         "sourceObjectId": "P1-SPELL-KINGS-EDICT",
         "cardNo": "OGN·237/298",
-        "targetObjectIds": ["P2-KINGS-EDICT-CHOSEN-001"]
+        "targetObjectIds": []
       }
     },
     {
@@ -112,15 +112,26 @@
       "cmd": {
         "cmdType": "PASS_PRIORITY"
       }
+    },
+    {
+      "playerId": "P2",
+      "clientIntentId": "kings-edict-choice-0",
+      "cmd": {
+        "cmdType": "PAY_COST",
+        "paymentId": "REPLACEMENT:2:0",
+        "paymentWindow": "RULE_REPLACEMENT",
+        "paymentChoiceIds": ["P2-KINGS-EDICT-CHOSEN-001"]
+      }
     }
   ],
   "expected": {
-    "finalTick": 3,
+    "finalTick": 4,
     "eventKinds": [
       "CARD_PLAYED",
       "COST_PAID",
       "STACK_ITEM_ADDED",
       "PRIORITY_PASSED",
+      "RULE_CHOICE_REQUESTED",
       "PRIORITY_PASSED",
       "STACK_ITEM_RESOLVED",
       "UNIT_DESTROYED"
@@ -145,17 +156,18 @@
           "controllerId": "P1",
           "sourceObjectId": "P1-SPELL-KINGS-EDICT",
           "cardNo": "OGN·237/298",
-          "targetObjectIds": ["P2-KINGS-EDICT-CHOSEN-001"],
+          "targetObjectIds": [],
           "effectKind": "KINGS_EDICT_DESTROY_OTHER_PLAYER_CHOSEN_ENEMY_UNIT"
         }
       },
       { "kind": "PRIORITY_PASSED" },
+      { "kind": "RULE_CHOICE_REQUESTED", "payload": { "playerId": "P2", "choiceId": "REPLACEMENT:2:0" } },
       { "kind": "PRIORITY_PASSED" },
       { "kind": "STACK_ITEM_RESOLVED" },
       {
         "kind": "UNIT_DESTROYED",
-        "tick": 3,
-        "sequence": 7,
+        "tick": 4,
+        "sequence": 8,
         "payload": {
           "sourceObjectId": "P1-SPELL-KINGS-EDICT",
           "targetObjectId": "P2-KINGS-EDICT-CHOSEN-001",

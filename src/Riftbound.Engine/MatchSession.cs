@@ -4196,8 +4196,7 @@ internal static partial class ActionPromptBuilder
         {
             CardTargetScopes.BattlefieldUnit => IsPromptBattlefieldObject(state, objectId)
                 && IsPromptFieldUnitObject(state, objectId),
-            CardTargetScopes.BattlefieldUnitOrEquipment => IsPromptBattlefieldObject(state, objectId)
-                || IsPromptEquipmentObject(state, objectId),
+            CardTargetScopes.BattlefieldUnitOrEquipment => CoreRuleEngine.IsBattlefieldUnitOrEquipment(state, objectId),
             CardTargetScopes.AnyUnit => IsPromptFieldUnitObjectControlledByZonePlayer(state, objectId),
             CardTargetScopes.AnyUnitOrEquipment => CoreRuleEngine.IsFieldUnitOrEquipment(state, objectId),
             CardTargetScopes.UnitEquipmentOrRune => CoreRuleEngine.IsFieldUnitEquipmentOrRune(state, objectId),
