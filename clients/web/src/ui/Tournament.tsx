@@ -1,12 +1,12 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { client, type ClientState, type OnlinePlayer } from "../net/client";
+import { client, watchRefusal, type ClientState, type OnlinePlayer } from "../net/client";
 import { storeNow } from "../net/accountDecks";
 import { newDeckFrom, saveDeck, useCustomDecks } from "../game/decks";
 import { sideboardDeckProblem } from "../game/opening";
 import type { PreconstructedDeck, TournamentDetail, TournamentMatchTarget, TournamentPairing, TournamentStanding, TournamentSummary } from "../game/types";
 import { chosenDeckId, DeckGrid, deckProblem, rememberDeck } from "./DeckShelf";
 import { Name, useNameOf } from "./Name";
-import { Seg } from "./Pickers";
+import { Seg, Switch } from "./Pickers";
 import { Avatar, tierClass } from "./Profile";
 
 /*
@@ -294,10 +294,11 @@ function NewTournament({ disabled, onMade }: { disabled: boolean; onMade: (id: s
   const [format, setFormat] = useState("Swiss");
   const [game, setGame] = useState("Constructed");
   const [capacity, setCapacity] = useState(8);
+  const [spectators, setSpectators] = useState(true);
   const [busy, setBusy] = useState(false);
   const create = async () => {
     setBusy(true);
-    const made = await client.createTournament(title.trim(), format, game, capacity);
+    const made = await client.createTournament(title.trim(), format, game, capacity, spectators);
     setBusy(false);
     if (!made) return;
     setTitle("");
@@ -347,6 +348,10 @@ function NewTournament({ disabled, onMade }: { disabled: boolean; onMade: (id: s
           ＋
         </button>
       </span>
+      <label className="tray__switch">
+        <Switch checked={spectators} onChange={setSpectators} />
+        允许观战
+      </label>
       <footer className="rcard__foot">
         <span className="tcard__actions">
           <button className="btn btn--primary btn--small" type="submit" disabled={disabled || busy || !title.trim()}>
@@ -378,8 +383,8 @@ function verdict(p: TournamentPairing) {
 
 const seated = (p: TournamentPairing, me: string) => p.firstPlayer === me || p.secondPlayer === me;
 
-/** One Swiss table: both players with the winner lit, then the score or how it ended. */
-function SwissTable({ p, me }: { p: TournamentPairing; me: string }) {
+/** One Swiss table: both players with the winner lit, then the score or how it ended, or the way to watch it. */
+function SwissTable({ p, me, onWatch }: { p: TournamentPairing; me: string; onWatch: (p: TournamentPairing) => void }) {
   const done = Boolean(p.outcome);
   const bye = !p.secondPlayer || p.outcome === "Bye";
   const live = !done && p.firstEntered && p.secondEntered;
@@ -397,8 +402,16 @@ function SwissTable({ p, me }: { p: TournamentPairing; me: string }) {
       {/* A bye keeps the empty columns, so its result lines up with the others. */}
       <span className="tpair__vs">{bye ? "" : "vs"}</span>
       {bye ? <span /> : who(p.secondPlayer, p.secondEntered)}
-      <span className="tpair__result">{result}</span>
+      {p.canSpectate ? <WatchTable p={p} className="tpair__watch" onWatch={onWatch} /> : <span className="tpair__result">{result}</span>}
     </li>
+  );
+}
+
+function WatchTable({ p, className, onWatch }: { p: TournamentPairing; className: string; onWatch: (p: TournamentPairing) => void }) {
+  return (
+    <button className={`btn btn--small ${className}`} onClick={() => onWatch(p)}>
+      观战
+    </button>
   );
 }
 
@@ -409,7 +422,7 @@ function roundName(round: number, total: number) {
 }
 
 /** One knockout table as two lines, the winner lit; a table not drawn yet shows empty lines. */
-function BracketMatch({ p, me }: { p?: TournamentPairing; me: string }) {
+function BracketMatch({ p, me, onWatch }: { p?: TournamentPairing; me: string; onWatch: (p: TournamentPairing) => void }) {
   if (!p)
     return (
       <div className="bmatch is-empty">
@@ -436,6 +449,7 @@ function BracketMatch({ p, me }: { p?: TournamentPairing; me: string }) {
     <div className={`bmatch${live ? " is-live" : ""}${seated(p, me) ? " is-mine" : ""}`}>
       {line(p.firstPlayer, p.firstGameWins)}
       {line(p.secondPlayer, p.secondGameWins)}
+      {p.canSpectate && <WatchTable p={p} className="bmatch__watch" onWatch={onWatch} />}
     </div>
   );
 }
@@ -444,7 +458,7 @@ function BracketMatch({ p, me }: { p?: TournamentPairing; me: string }) {
  * The single-elimination bracket: one column per round, each table centred between the two it is fed from (the
  * winners of tables 2k−1 and 2k meet at table k of the next round), and the champion at the end.
  */
-function Bracket({ t, pairings, me }: { t: TournamentSummary; pairings: TournamentPairing[]; me: string }) {
+function Bracket({ t, pairings, me, onWatch }: { t: TournamentSummary; pairings: TournamentPairing[]; me: string; onWatch: (p: TournamentPairing) => void }) {
   const rounds = Math.max(1, t.totalRounds);
   const final = pairings.find((p) => p.round === rounds && p.outcome);
   const champion = final?.winner ?? null;
@@ -460,7 +474,7 @@ function Bracket({ t, pairings, me }: { t: TournamentSummary; pairings: Tourname
         <div key={round} className="bracket__round">
           {Array.from({ length: 2 ** (rounds - round) }, (_, i) => (
             <div key={i} className="bracket__slot">
-              <BracketMatch p={pairings.find((p) => p.round === round && p.table === i + 1)} me={me} />
+              <BracketMatch p={pairings.find((p) => p.round === round && p.table === i + 1)} me={me} onWatch={onWatch} />
             </div>
           ))}
         </div>
@@ -586,20 +600,28 @@ export function TournamentPage({ id, state, deck, onClose }: { id: string; state
 
   useEffect(() => {
     let alive = true;
-    let version = -1;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const read = () =>
       void client.getTournament(id).then((d) => {
         if (!alive) return;
         if (!d) return setFailed(true);
-        version = d.tournament.version;
         setDetail(d);
       });
     read();
-    // Any change, this player's or another's, comes as a newer version of the summary.
-    const off = client.onTournament((s) => s.id === id && s.version !== version && read());
+    // Read again on every notice, whatever its version: a table starting play keeps the version yet opens it to
+    // watchers (#1278). Several at once are read once.
+    const off = client.onTournament((s) => {
+      if (s.id !== id) return;
+      clearTimeout(timer);
+      timer = setTimeout(read, 200);
+    });
+    // Notices sent while the connection was down are gone.
+    const offSignedIn = client.onSignedIn(read);
     return () => {
       alive = false;
+      clearTimeout(timer);
       off();
+      offSignedIn();
     };
   }, [id]);
 
@@ -619,6 +641,13 @@ export function TournamentPage({ id, state, deck, onClose }: { id: string; state
       }
       await client.registerTournament(id, deckId);
     });
+
+  // The watch takes the whole screen and comes back to this page when it ends.
+  const watch = async ({ roomId, round, table }: TournamentPairing) => {
+    if (!roomId) return;
+    const code = await client.watchRoom(roomId, undefined, { tournamentId: id, round, table });
+    if (code) client.toast(watchRefusal(code), "info");
+  };
 
   const me = state.handle;
   const pairings = detail?.pairings ?? [];
@@ -704,7 +733,7 @@ export function TournamentPage({ id, state, deck, onClose }: { id: string; state
                 {start}
               </div>
             )}
-            {!open && !swiss && <Bracket t={t} pairings={pairings} me={me} />}
+            {!open && !swiss && <Bracket t={t} pairings={pairings} me={me} onWatch={(p) => void watch(p)} />}
             {swiss &&
               rounds.map((round) => (
                 <section key={round} className="tround">
@@ -713,7 +742,7 @@ export function TournamentPage({ id, state, deck, onClose }: { id: string; state
                     {pairings
                       .filter((p) => p.round === round)
                       .map((p) => (
-                        <SwissTable key={p.table} p={p} me={me} />
+                        <SwissTable key={p.table} p={p} me={me} onWatch={(p) => void watch(p)} />
                       ))}
                   </ol>
                 </section>

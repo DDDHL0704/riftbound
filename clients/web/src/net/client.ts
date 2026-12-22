@@ -142,6 +142,7 @@ const NO_REQUESTS: FriendRequests = { incoming: [], outgoing: [] };
 /** Why the server refused to let this account watch (#1272), in one sentence; the password ones go by RoomLock. */
 const WATCH_REFUSED: Record<string, string> = {
   ACCOUNT_REQUIRED: "注册账号后才能观战。",
+  MATCHMAKING: "正在匹配，取消匹配后才能观战。",
   PLAYER_IN_MATCH: "你还坐在一个房间里，离开席位后才能观战。",
   MATCH_NOT_FOUND: "这局对局已经不在了。",
   MATCH_NOT_STARTED: "对局还没开始，开局后再来看。",
@@ -172,7 +173,9 @@ const TOURNAMENT_ROOMS_KEY = "riftbound.web.tournamentRooms";
 export type Phase = "offline" | "connecting" | "lobby" | "matchmaking" | "room";
 
 /** The room this account watches live (#1272): its frames in order, and why the watch ended if it did. */
-export type Watching = { roomId: string; watch: Watch<ReplayFrame, LogEntry>; ended?: string };
+export type Watching = { roomId: string; watch: Watch<ReplayFrame, LogEntry>; ended?: string; table?: WatchedTable };
+/** A tournament table watched from its event's page (#1278), which is where the watcher goes back to. */
+export type WatchedTable = { tournamentId: string; round: number; table: number };
 type SpectatorResult<T> = { data: T | null; error: { code: string; message: string } | null } | null;
 
 export type ClientState = {
@@ -590,7 +593,7 @@ export class GameClient {
     connection.on("Joined", (m: ServerMessage<PlayerSession>) => {
       const session = m.payload;
       // Taking a seat (an accepted invitation) ends a watch.
-      if (this.state.watching) this.stopWatching();
+      if (this.state.watching) this.stopWatching(false);
       if (this.state.phase === "matchmaking") markQuickRoom(m.roomId);
       this.set({ session, roomId: m.roomId, phase: "room", queue: null, queued: false });
       save(this.ns, { server, handle: this.state.handle, key: this.key, roomId: m.roomId, reconnectToken: session.reconnectToken });
@@ -601,8 +604,7 @@ export class GameClient {
       const now = this.state.watching;
       if (!now || now.watch.watchId !== m.watchId) return;
       if (m.reason === "finished") return this.set({ watching: { ...now, ended: m.reason } });
-      this.watchPassword = undefined;
-      this.set({ watching: null });
+      this.endWatch();
       this.toast(WATCH_ENDED[m.reason] ?? "观战已结束。", "info");
     });
     // Sent to the players on taking a seat, on reconnecting and when the number changes; zero included.
@@ -710,7 +712,7 @@ export class GameClient {
       if (!m?.roomId) return;
       this.rememberTournament(m.tournamentId);
       this.set({ tournamentMatch: { ...m, preparationDeadline: null } });
-      if (this.state.phase !== "room") this.toast(`比赛第 ${m.round} 轮已开房，对手 ${m.opponent}`, "info");
+      if (this.state.phase !== "room") this.toast(`比赛第 ${m.round} 轮已开房，对手 ${this.nameOf(m.opponent)}`, "info");
     });
     // Banned, renamed, or its key changed elsewhere: this device's key no longer signs in, so it is forgotten.
     connection.on("Kicked", (m: { reason?: string }) => {
@@ -743,7 +745,7 @@ export class GameClient {
       this.signedInListeners.forEach((fn) => fn());
       // A watch belonged to the dropped connection: join again (a locked room checks its password again).
       const watched = this.state.watching;
-      if (watched && !watched.ended) void this.rewatch(watched.roomId);
+      if (watched && !watched.ended) void this.rewatch(watched);
       const resume = loadSaved(this.ns);
       if (this.state.phase === "room" && resume?.roomId && resume.reconnectToken) {
         await connection.invoke("Reconnect", resume.roomId, this.state.handle, resume.reconnectToken);
@@ -857,7 +859,7 @@ export class GameClient {
    */
   async joinRoom(roomId: string, password?: string): Promise<PasswordRefusal | null> {
     // A watcher sits down only after leaving the watch; the server takes the two calls in order.
-    if (this.state.watching) this.stopWatching();
+    if (this.state.watching) this.stopWatching(false);
     this.set({ snapshot: null, prompt: null, log: [], plays: null, roomId });
     this.passwordRefusal = null;
     await (password === undefined
@@ -1074,8 +1076,8 @@ export class GameClient {
     return this.tournamentCall<TournamentDetail>("GetTournament", id);
   }
 
-  createTournament(title: string, format: string, gameFormat: string, capacity: number) {
-    return this.tournamentCall<TournamentSummary>("CreateTournament", { title, format, gameFormat, capacity });
+  createTournament(title: string, format: string, gameFormat: string, capacity: number, allowSpectators: boolean) {
+    return this.tournamentCall<TournamentSummary>("CreateTournament", { title, format, gameFormat, capacity, allowSpectators });
   }
 
   /** Enters with a deck the account stores; the server keeps a copy of it for the whole tournament. */
@@ -1107,6 +1109,8 @@ export class GameClient {
 
   /** Takes this player's seat in their tournament room; the server sends Joined and the room's views as for any room. */
   async joinTournamentMatch(target: TournamentMatchTarget) {
+    // A player watching another table meanwhile leaves it first, as for any seat.
+    if (this.state.watching) this.stopWatching(false);
     this.set({ snapshot: null, prompt: null, log: [], plays: null, roomId: target.roomId });
     const { tournamentId, round, table, attempt, roomId } = target;
     const seat = await this.tournamentCall<PlayerSession>("JoinTournamentMatch", { tournamentId, round, table, attempt, roomId });
@@ -1625,18 +1629,25 @@ export class GameClient {
    * Watches a room live (#1272): the answer is the whole board, then frames follow. A locked room needs its
    * password, kept in memory only, for joining again after a drop. Returns the refusal's code, or null.
    */
-  async watchRoom(roomId: string, password?: string): Promise<string | null> {
+  async watchRoom(roomId: string, password?: string, table?: WatchedTable): Promise<string | null> {
     const connection = this.connection;
     if (!connection) return "SERVER_BUSY";
+    // The server would allow it, but a search may seat this player at any moment, and its screen hides the watch.
+    if (this.state.phase === "matchmaking") return "MATCHMAKING";
     // Joining again (after a drop) keeps the board on screen until the answer replaces it.
-    const shown = this.state.watching?.roomId === roomId ? this.state.watching.watch.frame : null;
-    this.set({ watching: { roomId, watch: { ...startWatch<ReplayFrame, LogEntry>(), frame: shown } } });
+    const shown = this.state.watching?.watch.frame ?? null;
+    this.set({ watching: { roomId, watch: { ...startWatch<ReplayFrame, LogEntry>(), frame: shown }, ...(table ? { table } : {}) } });
     const result = await connection
       .invoke<SpectatorResult<WatchMessage<ReplayFrame>>>("JoinSpectator", roomId, password ? { password } : {})
       .catch(() => null);
     if (!result?.data) {
-      if (this.state.watching?.roomId === roomId && !this.state.watching.watch.watchId) this.set({ watching: null });
+      if (this.state.watching?.roomId === roomId && !this.state.watching.watch.watchId) this.endWatch();
       return result?.error?.code ?? "SERVER_BUSY";
+    }
+    // The watcher left before the answer came: the server's side of the watch ends too.
+    if (this.state.watching?.roomId !== roomId) {
+      void connection.invoke("LeaveSpectator", result.data.watchId).catch(() => undefined);
+      return null;
     }
     this.watchPassword = password;
     this.takeWatch(result.data, true);
@@ -1644,9 +1655,29 @@ export class GameClient {
   }
 
   /** Joins a watch again; the board stays until then, and a refusal now says why the watch stopped. */
-  private async rewatch(roomId: string) {
-    const code = await this.watchRoom(roomId, this.watchPassword);
+  private async rewatch({ roomId, table }: Watching) {
+    let room = roomId;
+    if (table) {
+      // A tournament's rematch plays in a new room, and a settled round is over: its event says what to watch now.
+      const detail = await this.getTournament(table.tournamentId);
+      if (this.state.watching?.roomId !== roomId) return;
+      const pairing = detail?.pairings.find((p) => p.round === table.round && p.table === table.table);
+      if (pairing && !(pairing.canSpectate && pairing.roomId)) {
+        this.endWatch();
+        return this.toast(pairing.outcome ? watchRefusal("MATCH_FINISHED") : "这桌现在不能观战。", "info");
+      }
+      if (pairing?.roomId) room = pairing.roomId;
+    }
+    const code = await this.watchRoom(room, this.watchPassword, table);
     if (code) this.toast(watchRefusal(code), "info");
+  }
+
+  /** Takes the watch off the screen. The lobby comes back on the event's page after a tournament table (`back`). */
+  private endWatch(back = true) {
+    const now = this.state.watching;
+    if (back && now?.table && now.watch.frame) this.tournamentPage = now.table.tournamentId;
+    this.watchPassword = undefined;
+    this.set({ watching: null });
   }
 
   private watchPassword: string | undefined;
@@ -1667,16 +1698,15 @@ export class GameClient {
       .then((r) => {
         if (r?.data) this.takeWatch(r.data, true);
         // The server no longer knows this watch: start it again.
-        else if (this.state.watching?.watch.watchId === watch.watchId) void this.rewatch(now.roomId);
+        else if (this.state.watching?.watch.watchId === watch.watchId) void this.rewatch(now);
       })
       .catch(() => undefined);
   }
 
-  stopWatching() {
+  stopWatching(back = true) {
     const id = this.state.watching?.watch.watchId;
     if (id && !this.state.watching?.ended) void this.connection?.invoke("LeaveSpectator", id).catch(() => undefined);
-    this.watchPassword = undefined;
-    this.set({ watching: null });
+    this.endWatch(back);
   }
 
   leaveRoom() {
