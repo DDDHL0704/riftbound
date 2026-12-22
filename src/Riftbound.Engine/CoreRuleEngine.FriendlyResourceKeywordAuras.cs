@@ -29,7 +29,7 @@ public sealed partial class CoreRuleEngine
         foreach (var id in PublicStaticAuraSourceObjectIds(zones)) {
             if (!state.CardObjects.TryGetValue(id, out var source) || source.IsFaceDown
                 || EffectivePublicStaticAuraSourceControllerId(zones, id, source) != controller) continue;
-            foreach (var aura in StaticAuraSpecRules.GetStaticAuras(source.CardNo)) {
+            foreach (var aura in AttachedRuleTextRules.StaticAuras(state, zones, source)) {
                 var applies = StaticAuraSpecRules.IsPublicFieldFriendlyKeywordStaticAura(aura)
                     && PublicFieldFriendlyKeywordStaticAuraAppliesToParticipant(aura, id, target.ObjectId, target);
                 applies |= id != target.ObjectId && source.Tags.Contains(CardObjectTags.UnitCard)
