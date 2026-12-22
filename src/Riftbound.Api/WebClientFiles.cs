@@ -18,7 +18,9 @@ internal static class WebClientFiles
     internal static void AddCompression(IServiceCollection services)
     {
         services.AddResponseCompression();
-        // One step above the default: the page's script, styles and card data go from 1.8 MB to under 0.4.
+        // Browsers take gzip over plain http, brotli only over https. Both one step above their defaults: the page's
+        // script, styles and card data go from 1.8 MB to under half a megabyte.
+        services.Configure<GzipCompressionProviderOptions>(options => options.Level = CompressionLevel.Optimal);
         services.Configure<BrotliCompressionProviderOptions>(options => options.Level = CompressionLevel.Optimal);
     }
 
