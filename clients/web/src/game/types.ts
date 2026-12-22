@@ -622,6 +622,8 @@ export type TournamentSummary = {
   createdAt: string;
   finishedAt?: string | null;
   version: number;
+  /** Its tables may be watched (#1278). */
+  allowSpectators?: boolean;
 };
 export type TournamentList = { tournaments: TournamentSummary[]; nextCursor?: string | null };
 /** One table of one round. A bye has no second player; `outcome` is empty until the result is in. */
@@ -645,6 +647,8 @@ export type TournamentPairing = {
   firstGameWins: number;
   secondGameWins: number;
   drawnGames: number;
+  /** This connection may watch the table now, in `roomId` (#1278): play has begun and the result is not in. */
+  canSpectate?: boolean;
 };
 /** Win rates are shares of 1 (tournament 409.2–3). */
 export type TournamentStanding = {
