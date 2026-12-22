@@ -33,9 +33,14 @@ public sealed partial class CoreRuleEngine
         => confirmed is not null && (confirmed.OriginOutsideHands
             || (confirmed.OriginHandPlayerId ?? confirmed.PlayerId) != completed.PlayerId);
     // A loaded match holds equal records as separate objects, and a record compares its list by reference.
+    // The history later notes that a shown token has left. That is not part of the play, so a copy taken before still matches.
     internal static bool IsCompletedCardPlay(MatchState state, CardPlayHistoryEntry play)
-        => state.CardPlays.Resolved.Any(completed => completed.PlayId == play.PlayId
-            && MatchStateHasher.HashValue(completed) == MatchStateHasher.HashValue(play));
+    {
+        static CardPlayHistoryEntry AsPlayed(CardPlayHistoryEntry entry) => entry.Showcase?.CeasedToken is null ? entry
+            : entry with { Showcase = entry.Showcase with { CeasedToken = null } };
+        return state.CardPlays.Resolved.Any(completed => completed.PlayId == play.PlayId
+            && MatchStateHasher.HashValue(AsPlayed(completed)) == MatchStateHasher.HashValue(AsPlayed(play)));
+    }
     // Observers are captured before a permanent that enters becomes a new object.
     private static long EnteredGeneration(MatchState before, string source, long captured)
         => before.CardObjects.TryGetValue(source, out var prior) && !IsObjectOnField(before.PlayerZones, source)

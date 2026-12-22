@@ -13,7 +13,8 @@ public static partial class MatchRecoveryValidator
         long lastEventSequence,
         IReadOnlyDictionary<string, RecoveredPlayerView> playerViews,
         List<string> errors,
-        MatchState? authoritativeState)
+        MatchState? authoritativeState,
+        IReadOnlySet<string> departedTokens)
     {
         foreach (var (playerId, view) in playerViews)
         {
@@ -28,7 +29,7 @@ public static partial class MatchRecoveryValidator
                 continue;
             }
 
-            ValidateSnapshotShape(view, errors, authoritativeState);
+            ValidateSnapshotShape(view, errors, authoritativeState, departedTokens);
             if (authoritativeState is not null && !GameSummaryRules.SnapshotMatches(view.Snapshot, authoritativeState))
                 errors.Add($"snapshot for {view.PlayerId} game summaries differ from authoritative state");
             if (authoritativeState is not null)
@@ -203,7 +204,8 @@ public static partial class MatchRecoveryValidator
     private static void ValidateSnapshotShape(
         RecoveredPlayerView view,
         List<string> errors,
-        MatchState? authoritativeState)
+        MatchState? authoritativeState,
+        IReadOnlySet<string> departedTokens)
     {
         if (view.Snapshot.Lanes is null)
         {
@@ -395,7 +397,7 @@ public static partial class MatchRecoveryValidator
                 "triggerQueue",
                 "trigger queue",
                 errors);
-            ValidateSnapshotTimingTriggerQueuePayloadValues(view, errors, authoritativeState);
+            ValidateSnapshotTimingTriggerQueuePayloadValues(view, errors, authoritativeState, departedTokens);
             ValidateSnapshotTimingListItemPayloadShapes(
                 view,
                 "battlefieldTasks",
