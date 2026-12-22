@@ -92,7 +92,7 @@ public sealed partial class CoreRuleEngine
             && !string.IsNullOrWhiteSpace(context.ConquestSourceObjectId)
             && context.ConquestTick >= 0 && context.ConquestTick <= state.Tick
             && state.CardObjects.TryGetValue(source, out var battlefield)
-            && (battlefield.CardNo == cardNo || ReplacedBattlefieldCard(state, battlefield)?.CardNo == cardNo)
+            && BattlefieldIsOrWas(state, battlefield, cardNo)
             && battlefield.ObjectGeneration >= context.Source.Generation
             && (state.BattlefieldResolutions.Any(result => result.Kind == "CONQUERED"
                     && result.Tick == context.ConquestTick && result.BattlefieldObjectId == source

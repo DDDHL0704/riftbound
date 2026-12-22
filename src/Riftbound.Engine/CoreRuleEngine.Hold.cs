@@ -57,7 +57,7 @@ public sealed partial class CoreRuleEngine
             && controller == state.TurnPlayerId && state.Phase == MatchPhases.TurnStart && state.TurnStartStep == "CHANNEL"
             && context.Origin is null && context.RuleTextInstanceId is null && context.RequiredExactOtherFriendlyBattlefieldUnits is null
             && context.SourceGeneration >= 0 && source == context.BattlefieldObjectId
-            && BattlefieldLocalRules.Battlefield(state, source) is { } battlefield && battlefield.CardNo == context.CardNo
+            && BattlefieldLocalRules.Battlefield(state, source) is { } battlefield && BattlefieldIsOrWas(state, battlefield, context.CardNo)
             && battlefield.ObjectGeneration >= context.SourceGeneration;
         if (!conditional) return context.RequiredExactOtherFriendlyBattlefieldUnits is null
             && (context.Origin is null ? context.RuleTextInstanceId is null
