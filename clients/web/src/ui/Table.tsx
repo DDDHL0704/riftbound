@@ -19,7 +19,7 @@ import { choiceCardNo } from "../game/cards";
 import { conquestOutcome } from "../game/conquest";
 import { preloadArt } from "../game/art";
 import { cue } from "../game/sound";
-import type { Choice, GameObject, Prompt, Snapshot, TableBattlefield } from "../game/types";
+import type { Choice, GameObject, PlayCostQuote, Prompt, Snapshot, TableBattlefield } from "../game/types";
 import { Ambient, tiltHandlers } from "./Ambient";
 import { Card, CardZoom, HoverPreview, listenCardZoom, type CardMark, type CardZoomTarget, type HoverHandler } from "./Card";
 import { GearTag } from "./GearTag";
@@ -71,6 +71,7 @@ import {
   targetTaken,
   toggleCost,
   toggleLegendRune,
+  withPowerCut,
   withQuote,
   type Pick,
 } from "./table/pick";
@@ -97,6 +98,10 @@ export type Hover = { cardNo: string; object?: GameObject; rect?: DOMRect } | nu
 /** Zones whose cards lie face up on the board (piles such as the trash open in a viewer instead). */
 const ON_TABLE = new Set(["BASE", "BATTLEFIELD", "HAND", "LEGEND", "CHAMPION"]);
 
+/** The pick with the server's quote, or with its reason for turning the play down. */
+const quotedPick = (pick: Pick, quote: PlayCostQuote | null) =>
+  withQuote(pick, quote, quote && !quote.canPay ? readableError(quote.errorCode, quote.message) : undefined);
+
 export function Table({ state, snapshot, prompt }: { state: ClientState; snapshot: Snapshot; prompt: Prompt | null }) {
   const meId = state.handle;
   const me = snapshot.players[meId];
@@ -114,6 +119,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const promptType = prompt?.view?.type ?? "WAIT";
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [pick, setPick] = useState<Pick | null>(null);
+  const pickNow = useRef(pick);
+  pickNow.current = pick;
   const [mulligan, setMulligan] = useState<string[]>([]);
   const [hover, setHover] = useState<Hover>(null);
   const [zoneView, setZoneView] = useState<ZoneView>(null);
@@ -179,15 +186,16 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   }, [prompt?.promptId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A quote holds for the costs it was asked about. After the player changes them (another rune, an extra cost
-  // dropped), ask again, so the bar never blocks a payment that would go through (AUD-005).
+  // dropped), ask again, so the bar never blocks a payment that would go through (AUD-005). A play whose price hangs
+  // on its targets is asked about as soon as they are chosen.
   const quoting = useRef(0);
   useEffect(() => {
     if (!pick || !quoteStale(pick)) return;
     const asked = pick;
     const n = ++quoting.current;
-    void client.previewPlayCard(buildCommand(asked.action, asked.sel)).then((quote) => {
+    void client.quotePlayWithTaps(buildCommand(asked.action, asked.sel), asked.action.taps).then(({ quote }) => {
       if (n !== quoting.current) return;
-      setPick((cur) => (cur && cur.action === asked.action && cur.sel === asked.sel ? withQuote(cur, quote) : cur));
+      setPick((cur) => (cur && cur.action === asked.action && cur.sel === asked.sel ? quotedPick(cur, quote) : cur));
     });
   }, [pick]);
 
@@ -497,6 +505,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       p.action.powerShortfall === 0 &&
       !p.action.variablePower &&
       !sel.legend &&
+      !p.action.requirement?.targetDependentCosts &&
       !p.action.requirement?.costsByChoice;
     if (plain) {
       void client.submit(buildCommand(p.action, sel), p.action.promptId);
@@ -509,22 +518,21 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       void client.submit(buildCommand(p.action, tapBeforeRecycle(p.action, sel)), p.action.promptId);
       return;
     }
-    const missingPower = quote.cost?.missingPower ?? 0;
-    if (quote.isValid && missingPower > 0 && !quote.cost?.missingMana && p.action.recycles.length) {
-      setPick(withQuote({ ...p, sel, step: p.action.steps.length }, quote));
+    // The choices come back with what is missing, for the player to change the last one or how to pay, unless the
+    // table has moved on meanwhile: another prompt, or another action started.
+    const back = quotedPick({ ...p, step: p.action.steps.length }, quote);
+    if (client.state.prompt?.promptId !== p.action.promptId || pickNow.current) {
+      client.toast(back.refused ?? "费用不足，这张牌没有打出。");
       return;
     }
-    const missing = [
-      quote.cost?.missingMana ? `${quote.cost.missingMana} 点法力` : "",
-      missingPower ? `${missingPower} 点符能` : "",
-      quote.cost?.missingExperience ? `${quote.cost.missingExperience} 点经验` : "",
-    ].filter(Boolean);
-    client.toast(missing.length ? `费用不足：还差 ${missing.join("、")}。` : readableError(quote.errorCode, quote.message));
+    setCommitted([]);
+    setPick(back);
   };
 
   const advance = (next: Pick) => {
-    const p = skipDeadTargets(next);
+    let p = skipDeadTargets(next);
     if (p.step >= p.action.steps.length) {
+      p = withPowerCut(p);
       // A legend the play cannot do without is shown once, with what it takes and gives, before anything is sent.
       if (offeredCosts(p).length || boonSteppers(p.action).length || p.action.powerShortfall > 0 || p.action.variablePower || p.action.legendNeeded) setPick(p);
       else submitPick(p);
