@@ -1,4 +1,4 @@
-import { cardInfo, nameCardNumbers } from "./cards";
+import { abilityText, cardInfo, nameCardNumbers } from "./cards";
 import type { Candidate, Choice, Prompt } from "./types";
 
 /**
@@ -56,7 +56,8 @@ export type ObjectAction = {
   promptId?: string;
 };
 
-type PowerByChoice = Record<string, { power?: number; trait?: string }>;
+/** What each payment on offer brings. `powerSpend` is what a legend takes for it from the pool ("POWER_SPEND:A:1,red:1"). */
+export type PowerByChoice = Record<string, { power?: number; trait?: string; mana?: number; powerSpend?: string }>;
 
 const NORMAL_GRAVEYARD_PLAY = "NORMAL_GRAVEYARD_PLAY";
 const SPELL_MANA_ALTERNATIVE_COST = "SPELL_MANA_ALTERNATIVE_COST:";
@@ -91,19 +92,19 @@ export const printedTraits = (req: Record<string, any> | undefined): string[] =>
 /** Power gained by the given payment choices that can pay a cost of the given traits, the printed cost's unless named. */
 export function powerFrom(req: Record<string, any> | undefined, chosen: string[], traits = printedTraits(req)) {
   const byChoice: PowerByChoice = req?.paymentResourcePowerByChoice ?? {};
-  return chosen.reduce((n, id) => {
-    const p = byChoice[id];
-    return p && (!traits.length || !p.trait || traits.includes(p.trait)) ? n + (p.power ?? 0) : n;
-  }, 0);
+  return anyPowerFrom(req, chosen.filter((id) => !traits.length || !byChoice[id]?.trait || traits.includes(byChoice[id].trait!)));
 }
 
 /** The color power must have, e.g. "红色" or "红/紫色"; empty when any will do. */
 export const powerTraitLabel = (traits: string[]) => (traits.length ? `${traits.map((t) => TRAIT_LABEL[t] ?? t).join("/")}色` : "");
 
-/** Power from recycle choices regardless of trait, for generic costs such as targeting taxes. */
+/**
+ * Power from recycle choices regardless of trait, for generic costs such as targeting taxes. A rune tapped for mana brings
+ * none, though the server puts 1 beside those an ability offers.
+ */
 export function anyPowerFrom(req: Record<string, any> | undefined, chosen: string[]) {
   const byChoice: PowerByChoice = req?.paymentResourcePowerByChoice ?? {};
-  return chosen.reduce((n, id) => n + (byChoice[id]?.power ?? 0), 0);
+  return chosen.reduce((n, id) => n + (isTap(id) ? 0 : byChoice[id]?.power ?? 0), 0);
 }
 
 /** A rune with no tap choice is already tapped, so recycling it first throws no mana away. */
@@ -129,13 +130,46 @@ export function tapBeforeRecycle(action: ObjectAction, sel: Selection, ready: (r
   return { ...sel, optionalCosts: [...sel.optionalCosts.filter((c) => !drop.has(c)), ...added] };
 }
 
+/** Power a cost takes: so much of each color, and so much of any. */
+type PowerCost = { byTrait: Record<string, number>; generic: number };
+/** Power there is to pay with: per color, and power that pays any color. */
+type PowerPool = { byTrait: Record<string, number>; rainbow: number };
+
+/**
+ * The runes to recycle for the power a cost takes beyond the pool. A color is paid by its own power in the pool, then
+ * by power of any color, then by runes of that color; the rest of the cost takes what is left there, then any rune.
+ * Runes already exhausted go before ready ones; those in `taken` are spoken for.
+ */
+function runesFor(action: ObjectAction, cost: PowerCost, pool: PowerPool, taken: string[] = []): string[] {
+  const byChoice: PowerByChoice = action.requirement?.paymentResourcePowerByChoice ?? {};
+  const order = recyclesByLoss(action.recycles.map((c) => c.id), action.taps).filter((id) => !taken.includes(id));
+  const runes: string[] = [];
+  const take = (missing: number, fits: (id: string) => boolean) => {
+    for (const id of order) {
+      if (missing <= 0) break;
+      if (runes.includes(id) || !fits(id)) continue;
+      runes.push(id);
+      missing -= byChoice[id]?.power ?? 1;
+    }
+  };
+  let { rainbow } = pool;
+  let left = Object.values(pool.byTrait).reduce((a, n) => a + n, rainbow);
+  for (const [trait, n] of Object.entries(cost.byTrait)) {
+    const own = Math.min(n, pool.byTrait[trait] ?? 0);
+    const any = Math.min(rainbow, n - own);
+    rainbow -= any;
+    left -= own + any;
+    take(n - own - any, (id) => byChoice[id]?.trait === trait);
+  }
+  take(cost.generic - left, () => true);
+  return runes;
+}
+
 /**
  * The rune taps and recycles that pay an assembly (#740, #751). Its mana cost depends on the unit it goes
  * on (`manaCostByTargetObjectId`: some equipment costs less on a stronger unit), so it is only known once
- * the target is chosen. Each colored power must come from a rune of that color: `paymentResourcePowerByChoice`
- * names every recycle's own trait. Pool mana and power go first, rainbow power covers any color, and runes
- * already exhausted are recycled before ready ones. An alternative way (放逐之锋) carries its own cost in
- * `costsByChoice`; the free way pays nothing. Taps and recycles already in the selection are replaced.
+ * the target is chosen. An alternative way (放逐之锋) carries its own cost in `costsByChoice`; the free way
+ * pays nothing. Taps and recycles already in the selection are replaced.
  */
 export function assemblyPayment(action: ObjectAction, sel: Selection): Selection {
   const req = action.requirement ?? {};
@@ -144,38 +178,47 @@ export function assemblyPayment(action: ObjectAction, sel: Selection): Selection
   const mana = Number(wayCost ? wayCost.mana ?? 0 : req.manaCostByTargetObjectId?.[sel.targets[0] ?? ""] ?? req.manaCost ?? 0);
   const taps = action.taps.slice(0, Math.max(0, mana - Number(req.availableMana ?? 0)));
 
-  const byChoice: PowerByChoice = req.paymentResourcePowerByChoice ?? {};
-  const byTrait = (wayCost && !Number(wayCost.power) ? {} : req.powerCostByTrait ?? {}) as Record<string, number>;
-  const have: Record<string, number> = req.availablePowerByTrait ?? {};
-  let rainbow = Number(req.availableRainbowPower ?? 0);
-  const order = recyclesByLoss(action.recycles.map((c) => c.id), action.taps);
-  const recycles: string[] = [];
-  const take = (missing: number, fits: (id: string) => boolean) => {
-    for (const id of order) {
-      if (missing <= 0) break;
-      if (recycles.includes(id) || !fits(id)) continue;
-      recycles.push(id);
-      missing -= byChoice[id]?.power ?? 1;
-    }
-  };
-  let poolLeft = Number(req.availablePower ?? 0);
-  for (const [trait, n] of Object.entries(byTrait)) {
-    const fromPool = Math.min(n, have[trait] ?? 0);
-    poolLeft -= fromPool;
-    let missing = n - fromPool;
-    const fromRainbow = Math.min(rainbow, missing);
-    rainbow -= fromRainbow;
-    poolLeft -= fromRainbow;
-    missing -= fromRainbow;
-    take(missing, (id) => byChoice[id]?.trait === trait);
-  }
-  // Power of no particular color (the part of powerCost no trait names) can come from any rune.
+  const byTrait: Record<string, number> = wayCost && !Number(wayCost.power) ? {} : req.powerCostByTrait ?? {};
+  // Its power cost counts the colored part in; what no color names can come from any rune.
   const colored = Object.values(byTrait).reduce((a, n) => a + n, 0);
   const generic = Math.max(0, Number(wayCost ? wayCost.power ?? 0 : req.powerCost ?? 0) - colored);
-  take(generic - Math.max(0, poolLeft), () => true);
+  const recycles = runesFor(action, { byTrait, generic }, { byTrait: req.availablePowerByTrait ?? {}, rainbow: Number(req.availableRainbowPower ?? 0) });
 
   const kept = sel.optionalCosts.filter((c) => !isTap(c) && !isRecycle(c));
   return { ...sel, optionalCosts: [...kept, ...taps, ...recycles] };
+}
+
+/** An ability of a card or of the legend. No price is asked for it: its requirement names the whole cost. */
+export const isAbility = (action: ObjectAction) => action.cmdType === "ACTIVATE_ABILITY" || action.cmdType === "LEGEND_ACT";
+
+/**
+ * The power an ability costs with its targets chosen, and what there is to pay it with, the chosen runes included. The
+ * requirement gives the part of each color apart from the part of any color, and what each target adds to that (法盾).
+ */
+export function abilityPower(action: ObjectAction, sel: Selection): { cost: PowerCost; pool: PowerPool } {
+  const req = action.requirement ?? {};
+  const byChoice: PowerByChoice = req.paymentResourcePowerByChoice ?? {};
+  const taxes: Record<string, number> = req.spellshieldTaxPowerByTargetObjectId ?? {};
+  const byTrait: Record<string, number> = { ...req.availablePowerByTrait };
+  let rainbow = Number(req.availablePower ?? 0) - Object.values(byTrait).reduce((a, n) => a + n, 0);
+  const add = (trait: string, n: number) => void (byTrait[trait] = (byTrait[trait] ?? 0) + n);
+  // A legend paying the mana takes its power first: from the runes recycled for it, and what it names from the pool.
+  // One that takes any two runes names nothing, and those two are all it spends.
+  const spend = sel.legend?.map((id) => byChoice[id]?.powerSpend).find(Boolean);
+  for (const id of [...sel.optionalCosts, ...(spend ? sel.legend! : [])].filter(isRecycle)) add(byChoice[id]?.trait ?? "", byChoice[id]?.power ?? 0);
+  for (const [, key, n] of spend?.matchAll(/(\w+):(\d+)/g) ?? []) {
+    if (key === "A") rainbow -= Number(n);
+    else add(key, -Number(n));
+  }
+  const generic = sel.targets.reduce((n, id) => n + Number(taxes[id] ?? 0), Number(req.powerCost ?? 0));
+  return { cost: { byTrait: req.powerCostByTrait ?? {}, generic }, pool: { byTrait, rainbow } };
+}
+
+/** The selection with the runes recycled that an ability still needs for its power. */
+export function abilityPayment(action: ObjectAction, sel: Selection): Selection {
+  const { cost, pool } = abilityPower(action, sel);
+  const runes = runesFor(action, cost, pool, [...sel.optionalCosts, ...(sel.legend ?? [])]);
+  return runes.length ? { ...sel, optionalCosts: [...sel.optionalCosts, ...runes] } : sel;
 }
 
 function presetRecycles(req: Record<string, any>, recycles: Choice[], taps: string[], shortfall: number) {
@@ -218,7 +261,7 @@ export function initialSelection(action: ObjectAction): Selection {
  * another tap.
  */
 export function withLegend(action: ObjectAction, sel: Selection, legend: string[] | undefined): Selection {
-  const others = sel.optionalCosts.filter((c) => !isTap(c));
+  const others = sel.optionalCosts.filter((c) => !isTap(c) && !legend?.includes(c));
   const preset = action.presetCosts.filter(isTap);
   if (!legend) return { ...sel, optionalCosts: [...others, ...preset], legend: undefined };
   const base = action.legendNeeded ? preset : preset.slice(0, Math.max(0, preset.length - 2));
@@ -230,13 +273,15 @@ export function withLegend(action: ObjectAction, sel: Selection, legend: string[
 
 /**
  * The runes a legend payment recycles, then its id. Runes of a named color are taken already exhausted first, as
- * for any payment; runes the player picks (`runeCount`) start empty. Runes the play already recycles are not reused.
+ * for any payment; runes the player picks (`runeCount`) start empty. With too few left on the table he takes some the
+ * play recycles, those the player added on top (`own`) before the ones it needs.
  */
-export function legendRunes(action: ObjectAction, sel: Selection, pay: LegendPay): string[] {
+export function legendRunes(action: ObjectAction, sel: Selection, pay: LegendPay, own: string[] = []): string[] {
   const byChoice: PowerByChoice = action.requirement?.paymentResourcePowerByChoice ?? {};
-  const free = recyclesByLoss(action.recycles.map((c) => c.id), action.taps).filter((id) => !sel.optionalCosts.includes(id));
+  const rank = (id: string) => (!sel.optionalCosts.includes(id) ? 0 : own.includes(id) ? 1 : 2);
+  const order = recyclesByLoss(action.recycles.map((c) => c.id), action.taps).sort((a, b) => rank(a) - rank(b));
   const runes: string[] = [];
-  for (const [trait, n] of Object.entries(pay.runesByTrait)) runes.push(...free.filter((id) => byChoice[id]?.trait === trait).slice(0, n));
+  for (const [trait, n] of Object.entries(pay.runesByTrait)) runes.push(...order.filter((id) => byChoice[id]?.trait === trait).slice(0, n));
   return [...runes, pay.id];
 }
 
@@ -296,7 +341,7 @@ function targetSteps(req: Record<string, any>, label: string): ActionStep[] {
       ...(own ? { skipLabel: `不选${own[i]}` } : {}),
     });
     if (moves?.[String(i)]?.length) {
-      steps.push({ key: `move-${i}`, role: "move", label: `选择第 ${i + 1} 个目标移动到哪里`, required: true, choices: moves[String(i)] });
+      steps.push({ key: `move-${i}`, role: "move", label: "移到哪里", required: true, choices: moves[String(i)] });
     }
   }
   return steps;
@@ -311,11 +356,15 @@ function costLabel(req: Record<string, any>) {
   const parts: string[] = [];
   const mana = req.minimumManaCost ?? req.manaCost;
   if (typeof mana === "number" && mana > 0) parts.push(`${mana} 法力`);
+  for (const [trait, n] of Object.entries(req.powerCostByTrait ?? {})) parts.push(`${n} ${traitColor(trait)}符能`);
   const power = req.printedPowerCost ?? req.powerCost;
   if (typeof power === "number" && power > 0) parts.push(`${power} 符能`);
   if (typeof req.experienceCost === "number" && req.experienceCost > 0) parts.push(`${req.experienceCost} 经验`);
   return parts.join(" + ");
 }
+
+/** Whether an ability's text names all of a cost by itself ("支付 1 法力和 1 蓝色符能，抽 1 张牌"). */
+export const saysCost = (text: string, cost: string) => cost.split(" + ").every((part) => text.replaceAll(" ", "").includes(part.replaceAll(" ", "")));
 
 /** Mana a play costs at a place, where places differ (猎风广场: a player's first unit or gear played there on their own turn costs 1 less). */
 export function manaCostAt(action: ObjectAction, destination: string | undefined): number | null {
@@ -375,8 +424,8 @@ function fromRequirement(candidate: Candidate, req: Record<string, any>, index: 
     case "ACTIVATE_ABILITY":
     case "LEGEND_ACT":
       steps = targetSteps(req, req.targetScopeLabel && req.targetScopeLabel !== "无目标" ? `选择${req.targetScopeLabel}` : "选择目标");
-      label = req.abilityLabel || label;
-      detail = costLabel(req) || undefined;
+      label = abilityText(req.abilityLabel, req.cardNo) || label;
+      detail = saysCost(label, costLabel(req)) ? undefined : costLabel(req);
       break;
     case "ASSEMBLE_EQUIPMENT":
       steps = req.targetChoices?.length
@@ -454,7 +503,8 @@ function fromRequirement(candidate: Candidate, req: Record<string, any>, index: 
   const perOption = Boolean(req.costsByChoice) || action === "REFUSE_PLAY_PAYMENT";
   const manaCost = Number(req.minimumManaCost ?? req.manaCost ?? 0);
   const manaShortfall = !perOption && typeof req.availableMana === "number" ? Math.min(taps.length, Math.max(0, manaCost - req.availableMana)) : 0;
-  const shortfall = perOption ? 0 : Math.max(0, Number(req.minimumPrintedPowerShortfall ?? (typeof req.availablePower === "number" && req.powerCost ? req.powerCost - req.availablePower : 0)));
+  // An ability's runes are chosen once its targets are, with what those add (see `abilityPayment`).
+  const shortfall = perOption || action === "ACTIVATE_ABILITY" || action === "LEGEND_ACT" ? 0 : Math.max(0, Number(req.minimumPrintedPowerShortfall ?? (typeof req.availablePower === "number" && req.powerCost ? req.powerCost - req.availablePower : 0)));
   if (manaShortfall > 0) detail = `${detail ? `${detail} · ` : ""}自动横置 ${manaShortfall} 枚符文`;
   const legendNeeded = legends.length > 0 && (Boolean(presetLegend) || (!perOption && Number(req.availableMana ?? 0) + taps.length < manaCost));
   if (action === "REFUSE_PLAY_PAYMENT") detail = undefined;
