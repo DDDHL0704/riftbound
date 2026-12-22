@@ -879,6 +879,11 @@ public sealed partial class GameHubJoinTests
         private bool Removable(DevelopmentMatchCandidate match) =>
             match.Status != MatchStatuses.Finished && !ResultRooms.Contains(match.RoomId);
 
+        public ValueTask<IReadOnlyList<AdminMatchState>> ListActiveRoomsAsync(CancellationToken cancellationToken) =>
+            ValueTask.FromResult<IReadOnlyList<AdminMatchState>>(Matches.Values.Where(Removable)
+                .Select(match => new AdminMatchState(match.RoomId, match.StoredMode ?? match.State?.SessionOptions?.Mode ?? MatchModes.Friend,
+                    match.Players.Select(player => player.PlayerId).ToArray(), match.Status, match.UpdatedAt, 0)).ToArray());
+
         public ValueTask<IReadOnlyList<DevelopmentMatchCandidate>> ListUnfinishedForPlayerAsync(string playerId,
             CancellationToken cancellationToken) => ValueTask.FromResult<IReadOnlyList<DevelopmentMatchCandidate>>(
                 Matches.Values.Where(match => Removable(match) && match.HasParticipant(playerId)).ToArray());
