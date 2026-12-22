@@ -4454,7 +4454,8 @@ internal static partial class ActionPromptBuilder
                 sourceObjectId, [echo.Id], runePool, out var reductionChoices, reductionGroups, echoReachability);
             if (!ignoresAllCosts && !reduced && (PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId, mana) < PromptMinimumManaCost(state, playerId, behavior, sourceObjectId, mana)
                 || !canPayEcho)) continue;
-            var parts = new List<string> { $"{mana} 法力" };
+            var parts = new List<string>();
+            if (mana > 0) parts.Add($"{mana} 法力");
             if (echo.GenericPower > 0) parts.Add($"{echo.GenericPower} 任意符能");
             parts.AddRange(echo.TypedPower.Select(entry => $"{entry.Value} {RuneTraitLabel(entry.Key)}符能"));
             if (echo.PrintedCardNo is { } printedCard)
@@ -4465,7 +4466,7 @@ internal static partial class ActionPromptBuilder
             var origin = echo.Id.StartsWith("ECHO:SOURCE:", StringComparison.Ordinal) ? "辛德拉回响" : echo.PrintedCardNo is null ? "卡牌回响" : "授予回响";
             var reason = echo.PrintedCardNo is null ? "卡牌回响；每项可支付一次" : "授予回响；支付完整基础费用";
             if (echoReduction > 0 && echo.Mana > 0) reason += $"；已减免 {Math.Min(echoReduction, echo.Mana)} 法力";
-            choices.Add(new ActionPromptChoiceDto(echo.Id, $"{origin}：{string.Join(" + ", parts)}", reason));
+            choices.Add(new ActionPromptChoiceDto(echo.Id, $"{origin}：{(parts.Count > 0 ? string.Join(" + ", parts) : "免费")}", reason));
             AddReductionChoices(reductionChoices);
         }
 

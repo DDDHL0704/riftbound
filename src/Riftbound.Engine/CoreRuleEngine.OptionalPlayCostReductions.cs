@@ -98,7 +98,8 @@ public sealed partial class CoreRuleEngine
     internal static IReadOnlyList<ActionPromptChoiceDto> OptionalPlayCostReductionChoices(MatchState state, string player,
         CardBehaviorDefinition behavior)
         => OptionalPlayCostReducers(state, player, behavior).SelectMany(source => new[] { new ActionPromptChoiceDto(source.ChoiceId,
-            $"{source.Name}：费用减少 {source.Spec.Mana} 法力和 {source.Spec.Power} 符能",
+            $"{source.Name}：费用减少 " + string.Join("和 ", new[] { (source.Spec.Mana, "法力"), (source.Spec.Power, "符能") }
+                .Where(part => part.Item1 > 0).Select(part => $"{part.Item1} {part.Item2}")),
             source.Spec.ExhaustSource ? $"同时让来源及另外 {source.Spec.SupportingUnitCount} 名友方单位休眠，作为额外费用。"
                 : "每个技能文本实例每回合可选择使用一次；同时减免两项费用，最低为零。", [source.Use.Source.ObjectId]) }
             .Concat(source.SupportingUnits.Select(unit => new ActionPromptChoiceDto(PlayCostReductionUnitChoice(source, unit),

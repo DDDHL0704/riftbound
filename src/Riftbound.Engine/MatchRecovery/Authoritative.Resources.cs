@@ -1395,7 +1395,8 @@ public static partial class MatchRecoveryValidator
 
     private static void ValidateAuthoritativeStatePlayerPointers(
         MatchState authoritativeState,
-        List<string> errors)
+        List<string> errors,
+        IReadOnlySet<string> departedTokens)
     {
         var seatPlayerIds = authoritativeState.Seats.Keys
             .Where(playerId => !string.IsNullOrWhiteSpace(playerId))
@@ -1542,7 +1543,7 @@ public static partial class MatchRecoveryValidator
             authoritativeState.BattleResolutions,
             seatPlayerIds,
             errors);
-        ValidateAuthoritativeStateObjectReferences(authoritativeState, errors);
+        ValidateAuthoritativeStateObjectReferences(authoritativeState, errors, departedTokens);
     }
 
     private static void ValidateAuthoritativeStateRequiredPlayerPointer(
