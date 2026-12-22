@@ -100,23 +100,25 @@ export function planFlights(before: Snapshot, after: Snapshot, events: GameEvent
 
   // Seen before and nowhere now: into a hidden hand or a deck, whose events leave the card unnamed. A card waiting on
   // the chain and a token that is gone for good went to neither, and a burnout takes a whole graveyard into the deck.
-  const away = new Set<unknown>([
-    ...after.stack.map((item) => item.sourceObjectId),
-    ...events.filter((e) => e.kind === "TOKEN_CEASED_TO_EXIST").map((e) => e.payload.targetObjectId),
-  ]);
+  const ceased = events.filter((e) => e.kind === "TOKEN_CEASED_TO_EXIST");
+  const away = new Set<unknown>([...after.stack.map((item) => item.sourceObjectId), ...ceased.flatMap(named)]);
   const burnout = events.some((e) => e.kind === "BURNOUT_APPLIED");
   const lost = [...was].filter(([id, c]) => !now.has(id) && !away.has(id) && c.spot.at !== "back").map(([, c]) => c);
   const runes = lost.filter((c) => c.rune);
   const cards = burnout ? [] : lost.filter((c) => !c.rune);
   const returned = events.filter((e) => RETURNED.has(e.kind) && !named(e).some((id) => now.has(id))).length;
-  const recycled = events.filter((e) => RECYCLED.has(e.kind)).reduce((n, e) => n + countOf(e), 0);
-  const sink = returned && !recycled && cards.length <= returned ? "hand" : recycled && !returned && cards.length <= recycled ? "deck" : null;
+  // Not the runes among them: with one paid for it, a card can be put face down.
+  const recycled = events.filter((e) => RECYCLED.has(e.kind)).reduce((n, e) => n + countOf(e), 0) - runes.length;
+  // A watcher is not told which one the token was.
+  const unsure = ceased.some((e) => !named(e).length);
+  const sink = unsure ? null : returned && !recycled && cards.length <= returned ? "hand" : recycled && !returned && cards.length <= recycled ? "deck" : null;
 
   // Each player's new hand cards, last ones last; a draw takes them from the front. The end of the hand is what was
   // drawn: a mulligan's new cards come before the first turn's draw.
   const brought = new Set(events.filter((e) => RETURNED.has(e.kind)).flatMap(named));
   const drawn = new Map<string, string[]>();
-  // What a watcher sees of a discard is its number: the cards new in that player's piles, when they are as many.
+  // What a watcher or a replay is told of a discard is its number: the cards new in that player's piles that lay in the
+  // hand or nowhere in sight, when they are as many.
   const dropped = new Map<string, string[]>();
   const played = new Set<unknown>(before.stack.map((item) => item.sourceObjectId));
   for (const [player, { zones: z }] of Object.entries(after.players)) {
@@ -124,7 +126,7 @@ export function planFlights(before: Snapshot, after: Snapshot, events: GameEvent
       events.filter((e) => kinds.has(e.kind) && e.payload.playerId === player && !(open && named(e).length)).reduce((n, e) => n + countOf(e), 0);
     const fresh = z.hand.filter((id) => !before.players[player]?.zones.hand.includes(id) && !brought.has(id) && was.get(id)?.spot.at !== "card");
     drawn.set(player, fresh.slice(Math.max(0, fresh.length - sum(DRAWN))));
-    const piled = [...z.graveyard, ...z.banished].filter((id) => !was.has(id) && !played.has(id));
+    const piled = [...z.graveyard, ...z.banished].filter((id) => (!was.has(id) || before.players[player]?.zones.hand.includes(id)) && !played.has(id));
     dropped.set(player, piled.length === sum(DISCARDED, true) ? piled : []);
   }
 

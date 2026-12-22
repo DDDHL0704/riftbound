@@ -117,6 +117,14 @@ test("a recycled rune goes to the rune pile face up", () => {
   assert.deepEqual(lines(board({}, { baseRunes: ["r1", "r2"] }), board({}, { baseRunes: ["r2"] }), events), ["r1 face > runes:opp face no-r1"]);
 });
 
+test("a rune recycled to pay for something is no other card's way into the deck", () => {
+  const before = board({}, { hand: 1, baseRunes: ["r1", "r2"], baseCards: ["u"] });
+  const paid = event("RUNE_RECYCLED", { playerId: "opp", sourceObjectId: "r1" });
+  const rune = "r1 face > runes:opp face no-r1";
+  assert.deepEqual(lines(before, board({}, { hand: 1, baseRunes: ["r2"] }), [paid, event("CARD_HIDDEN", { playerId: "opp", sourceObjectId: "HIDDEN" })]), [rune], "a chosen champion put face down");
+  assert.deepEqual(lines(before, board({}, { hand: 2, baseRunes: ["r2"] }), [paid, event("UNIT_RETURNED_TO_HAND", { targetObjectId: "HIDDEN" })]), [rune, "u face > opp[1] back no-u"], "a unit returned as part of the cost");
+});
+
 test("nothing flies where the events leave it open which card went where", () => {
   const before = board({}, { hand: 1, baseCards: ["u"], graveyard: ["g"] });
   const after = board({}, { hand: 2 });
@@ -129,6 +137,10 @@ test("a token that is gone for good and a card now on the chain went to no hand 
   const events = [event("CARDS_RECYCLED", { playerId: "opp", count: 2 }), event("TOKEN_CEASED_TO_EXIST", { targetObjectId: "t" })];
   const before = board({}, { baseCards: ["t"], graveyard: ["s", "g"] });
   assert.deepEqual(lines(before, board({}, {}, [{ sourceObjectId: "s" }]), events), ["graveyard:opp face > deck:opp back no-g"]);
+  // A watcher's events do not say which card the token was.
+  const gone = event("TOKEN_CEASED_TO_EXIST");
+  assert.deepEqual(lines(board({}, { hand: 1, baseCards: ["t"] }), board({}, { hand: 1 }), [event("UNIT_RETURNED_TO_HAND"), gone]), []);
+  assert.deepEqual(lines(before, board({}, {}), [event("CARDS_RECYCLED", { playerId: "opp", count: 3 }), gone]), []);
 });
 
 test("a watcher sees neither hand: draws are backs, and a discard shows its face only in the pile", () => {
@@ -138,6 +150,17 @@ test("a watcher sees neither hand: draws are backs, and a discard shows its face
   assert.deepEqual(flights.map(line), ["deck:me back > me[3] back", "opp[1] back > graveyard:opp face no-p"]);
   // Two new cards in the pile and one discard: which one was it?
   assert.deepEqual(lines(before, board({ hand: 3 }, { hand: 1, graveyard: ["old", "p", "q"] }), [event("CARDS_DISCARDED", { playerId: "opp", count: 1 })]), []);
+});
+
+test("a replay names no discarded cards: the viewer's own fly from the hand they lay in", () => {
+  const events = [event("CARDS_DISCARDED", { playerId: "me", count: 2 }), event("CARD_DRAWN", { playerId: "me", count: 1 })];
+  const before = board({ hand: ["a", "b"], baseCards: ["u"], graveyard: ["old"] }, {});
+  assert.deepEqual(lines(before, board({ hand: ["x"], baseCards: ["u"], graveyard: ["old", "a", "b"] }, {}), events), [
+    "a face > graveyard:me face no-a",
+    "b face > graveyard:me face no-b",
+    "deck:me back > x face no-x",
+  ]);
+  assert.deepEqual(lines(before, board({ hand: ["x"], graveyard: ["old", "a", "b", "u"] }, {}), events).length, 3, "a unit that died in the same step is none of them");
 });
 
 const worn = (unit) => ({ attachedToObjectId: unit });
