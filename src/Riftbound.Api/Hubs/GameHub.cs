@@ -1657,8 +1657,9 @@ public sealed partial class GameHub(
             (session, playerSession) = await SwitchRoomAsync(roomId, normalizedPlayerId, async leavePreviousRooms =>
             {
                 using var roomEntry = playerConnections?.BeginRoomEntry(roomId);
+                // SwitchRoomAsync rechecks the authenticated handle under the account and room locks.
                 var (destination, seat) = await sessions.JoinPlayerRoomAsync(
-                    roomId, normalizedPlayerId, Context.ConnectionAborted, approval);
+                    roomId, normalizedPlayerId, Context.ConnectionAborted, approval, identityVerified: true);
 
                 await leavePreviousRooms(destination);
                 if (publicMatches is not null)
