@@ -2774,8 +2774,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             .Select(objectId => objectId.Trim())
             .ToArray();
         if (submittedObjectIds.Length != chosenObjectIds.Count
-            || !AllowsRepeatedBoonChoice(state, pendingChoice)
-                && submittedObjectIds.Distinct(StringComparer.Ordinal).Count() != submittedObjectIds.Length
+            || submittedObjectIds.Distinct(StringComparer.Ordinal).Count() != submittedObjectIds.Length
             || submittedObjectIds.Length < pendingChoice.RequiredCount
             || submittedObjectIds.Length > pendingChoice.MaxCount)
         {
@@ -3193,7 +3192,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             destination: destination,
             timingContext: StackTimingContextForNewStackItem(state)) { PlayedFromHand = state.PlayerZones.Values.Any(z => z.Hand.Contains(command.SourceObjectId, StringComparer.Ordinal)),
                 Showcase = plan.Showcase,
-                ReturnedEquipmentManaCost = ReturnedEquipmentManaCost(state, plan),
+                ReturnedEquipmentManaCost = ReturnedEquipmentManaCost(state, plan), DestroyedUnitCosts = DestroyedUnitCosts(state, plan),
                 PlayedFromStandby = behavior.StandbyPlayFrom, RepeatExecutions = plan.RepeatExecutions, ModeExecutions = plan.ModeExecutions, MovementDestinations = command.MovementDestinations,
                 AfterPlayRecycle = RecycleInstructionFor(state),
                 FlowPlay = FlowReceipt(state, intent.PlayerId, command.SourceObjectId, behavior),
@@ -14079,290 +14078,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             || string.Equals(location.BattlefieldObjectId, battlefieldObjectId, StringComparison.Ordinal);
     }
 
-    private static bool TryResolveNaturalUnitConquestTriggerSpecs(
-        MatchState state,
-        Dictionary<string, PlayerZones> playerZones,
-        Dictionary<string, CardObjectState> cardObjects,
-        Dictionary<string, RunePool> runePools,
-        IReadOnlyDictionary<string, int> playerScores,
-        IReadOnlyList<string> untilEndOfTurnEffects,
-        string playerId,
-        string battlefieldId,
-        IReadOnlyList<string> conqueringUnitObjectIds,
-        int assignedOverkillDamageToEnemyUnits,
-        long rngCursor,
-        List<GameEvent> events,
-        out DrawApplicationResult drawApplication,
-        out IReadOnlyList<string> nextUntilEndOfTurnEffects,
-        out PendingPaymentState? pendingPayment,
-        bool deferNormalVictory = false, string activationReason = "BATTLEFIELD_CONQUERED",
-        IReadOnlySet<string>? excludedKinds = null)
-    {
-        drawApplication = new DrawApplicationResult(playerScores, null, rngCursor);
-        nextUntilEndOfTurnEffects = untilEndOfTurnEffects;
-        pendingPayment = null;
-        if (!TryGetBattlefieldCardObject(playerZones, cardObjects, battlefieldId, out var battlefieldObjectId, out _))
-        {
-            return false;
-        }
-
-        var unitObjectIds = conqueringUnitObjectIds
-            .Where(objectId => cardObjects.TryGetValue(objectId, out var unitState)
-                && unitState.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
-                && !unitState.IsFaceDown
-                && IsObjectOnField(playerZones, objectId)
-                && SourceObjectControlledByPlayerOrLegacyOwned(unitState, playerId)
-                && HasSupportedUnitConquestTriggerSpec(unitState.CardNo))
-            .Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal)
-            .ToArray();
-
-        return TryResolveUnitConquestTriggerSpecs(
-            state,
-            playerZones,
-            cardObjects,
-            runePools,
-            playerScores,
-            untilEndOfTurnEffects,
-            playerId,
-            battlefieldObjectId,
-            battlefieldId,
-            activationReason,
-            unitObjectIds,
-            assignedOverkillDamageToEnemyUnits,
-            rngCursor,
-            events,
-            out drawApplication,
-            out nextUntilEndOfTurnEffects,
-            out pendingPayment,
-            deferNormalVictory: deferNormalVictory, excludedKinds: excludedKinds);
-    }
-
-    private static bool TryResolveUnitConquestTriggerSpecs(
-        MatchState state,
-        Dictionary<string, PlayerZones> playerZones,
-        Dictionary<string, CardObjectState> cardObjects,
-        Dictionary<string, RunePool> runePools,
-        IReadOnlyDictionary<string, int> playerScores,
-        IReadOnlyList<string> untilEndOfTurnEffects,
-        string playerId,
-        string battlefieldObjectId,
-        string battlefieldPositionObjectId,
-        string activationReason,
-        IReadOnlyList<string> unitObjectIds,
-        int assignedOverkillDamageToEnemyUnits,
-        long rngCursor,
-        List<GameEvent> events,
-        out DrawApplicationResult drawApplication,
-        out IReadOnlyList<string> nextUntilEndOfTurnEffects,
-        out PendingPaymentState? pendingPayment,
-        bool deferNormalVictory = false, IReadOnlySet<string>? excludedKinds = null)
-    {
-        drawApplication = new DrawApplicationResult(playerScores, null, rngCursor);
-        nextUntilEndOfTurnEffects = untilEndOfTurnEffects;
-        pendingPayment = null;
-        if (unitObjectIds.Count == 0)
-        {
-            return false;
-        }
-
-        var nextPlayerScores = playerScores;
-        string? winnerPlayerId = null;
-        var nextRngCursor = rngCursor;
-        foreach (var unitObjectId in unitObjectIds)
-        {
-            var repeatCount = ResolveUnitConquestEffectRepeatCount(
-                playerZones,
-                cardObjects,
-                state.ObjectLocations,
-                playerId,
-                battlefieldPositionObjectId,
-                activationReason);
-            for (var repeatIndex = 0; repeatIndex < repeatCount; repeatIndex++)
-            {
-                if (!TryResolveSingleUnitConquestTriggerSpec(
-                    state,
-                    playerZones,
-                    cardObjects,
-                    runePools,
-                    nextPlayerScores,
-                    nextUntilEndOfTurnEffects,
-                    playerId,
-                    battlefieldObjectId,
-                    battlefieldPositionObjectId,
-                    activationReason,
-                    unitObjectId,
-                    assignedOverkillDamageToEnemyUnits,
-                    nextRngCursor,
-                    events,
-                    out var unitDrawApplication,
-                    out var unitUntilEndOfTurnEffects,
-                    out var unitPendingPayment,
-                    deferNormalVictory: deferNormalVictory, excludedKinds: excludedKinds))
-                {
-                    continue;
-                }
-
-                nextPlayerScores = unitDrawApplication.PlayerScores;
-                winnerPlayerId = unitDrawApplication.WinnerPlayerId ?? winnerPlayerId;
-                nextRngCursor = unitDrawApplication.RngCursor;
-                nextUntilEndOfTurnEffects = unitUntilEndOfTurnEffects;
-                pendingPayment ??= unitPendingPayment;
-                if (pendingPayment is not null || winnerPlayerId is not null)
-                {
-                    drawApplication = new DrawApplicationResult(nextPlayerScores, winnerPlayerId, nextRngCursor);
-                    return true;
-                }
-            }
-        }
-
-        drawApplication = new DrawApplicationResult(nextPlayerScores, winnerPlayerId, nextRngCursor);
-        return true;
-    }
-
-    private static bool TryResolveSingleUnitConquestTriggerSpec(
-        MatchState state,
-        Dictionary<string, PlayerZones> playerZones,
-        Dictionary<string, CardObjectState> cardObjects,
-        Dictionary<string, RunePool> runePools,
-        IReadOnlyDictionary<string, int> playerScores,
-        IReadOnlyList<string> untilEndOfTurnEffects,
-        string playerId,
-        string battlefieldObjectId,
-        string battlefieldPositionObjectId,
-        string activationReason,
-        string unitObjectId,
-        int assignedOverkillDamageToEnemyUnits,
-        long rngCursor,
-        List<GameEvent> events,
-        out DrawApplicationResult drawApplication,
-        out IReadOnlyList<string> nextUntilEndOfTurnEffects,
-        out PendingPaymentState? pendingPayment,
-        bool deferNormalVictory = false, IReadOnlySet<string>? excludedKinds = null)
-    {
-        drawApplication = new DrawApplicationResult(playerScores, null, rngCursor);
-        nextUntilEndOfTurnEffects = untilEndOfTurnEffects;
-        pendingPayment = null;
-        if (!cardObjects.TryGetValue(unitObjectId, out var unitState))
-        {
-            return false;
-        }
-
-        var nextPlayerScores = playerScores;
-        string? winnerPlayerId = null;
-        var nextRngCursor = rngCursor;
-        var unitConquestTriggers = UnitConquestTriggerSpecRules.TriggersForCard(unitState.CardNo)
-            .Where(UnitConquestTriggerSpecRules.IsSupportedUnitConquestTrigger)
-            .Where(trigger => !CapturedConquestInstructionKinds.Contains(trigger.Kind))
-            .Where(trigger => excludedKinds?.Contains(trigger.Kind) != true)
-            .ToArray();
-        var unitConquestOverkillScoreTrigger = unitConquestTriggers.FirstOrDefault(trigger =>
-            string.Equals(trigger.Kind, TriggerKinds.UnitConquestAttackOverkillGainScore, StringComparison.Ordinal));
-        if (unitConquestOverkillScoreTrigger is not null
-            && string.Equals(activationReason, "BATTLEFIELD_CONQUERED", StringComparison.Ordinal)
-            && unitConquestOverkillScoreTrigger.RequiredOverkillDamage is > 0
-            && assignedOverkillDamageToEnemyUnits >= unitConquestOverkillScoreTrigger.RequiredOverkillDamage.Value
-            && unitConquestOverkillScoreTrigger.ScoreAmount is > 0)
-        {
-            var winningScore = EffectiveWinningScore(playerZones, cardObjects);
-            var previousWinnerPlayerId = WinningPlayerId(nextPlayerScores, winningScore);
-            var mutablePlayerScores = playerZones.Keys.ToDictionary(
-                scorePlayerId => scorePlayerId,
-                scorePlayerId => nextPlayerScores.TryGetValue(scorePlayerId, out var currentScore) ? currentScore : 0,
-                StringComparer.Ordinal);
-            var scoreAmount = unitConquestOverkillScoreTrigger.ScoreAmount.Value;
-            var pointPrevented = TryPreventPointGain(state, playerId, scoreAmount,
-                unitConquestOverkillScoreTrigger.Kind, unitObjectId, events, playerZones, cardObjects);
-            if (!pointPrevented)
-                mutablePlayerScores[playerId] = mutablePlayerScores.TryGetValue(playerId, out var score)
-                    ? score + scoreAmount
-                    : scoreAmount;
-            winnerPlayerId = WinningPlayerId(mutablePlayerScores, winningScore);
-            AddUnitConquestEffectActivatedEvent(
-                events,
-                playerId,
-                unitObjectId,
-                unitState.CardNo,
-                unitConquestOverkillScoreTrigger.Kind,
-                battlefieldObjectId,
-                activationReason,
-                assignedOverkillDamageToEnemyUnits: assignedOverkillDamageToEnemyUnits,
-                requiredOverkillDamage: unitConquestOverkillScoreTrigger.RequiredOverkillDamage.Value);
-            if (!pointPrevented)
-            {
-                events.Add(new GameEvent(
-                    "SCORE_GAINED",
-                    $"{GameEventText.ObjectName(playerZones, cardObjects, unitObjectId, "一名单位")}的征服效果让 {playerId} 获得 {scoreAmount} 分",
-                    new Dictionary<string, object?>
-                    {
-                        ["playerId"] = playerId,
-                        ["amount"] = scoreAmount,
-                        ["score"] = mutablePlayerScores[playerId],
-                        ["reason"] = unitConquestOverkillScoreTrigger.Kind,
-                        ["sourceObjectId"] = unitObjectId,
-                        ["battlefieldObjectId"] = battlefieldObjectId,
-                        ["assignedOverkillDamageToEnemyUnits"] = assignedOverkillDamageToEnemyUnits,
-                        ["requiredOverkillDamage"] = unitConquestOverkillScoreTrigger.RequiredOverkillDamage.Value
-                    }));
-            }
-            if (winnerPlayerId is not null
-                && previousWinnerPlayerId is null)
-            {
-                events.Add(new GameEvent(
-                    "MATCH_WON",
-                    $"{winnerPlayerId} 达到获胜分数并获胜",
-                    new Dictionary<string, object?>
-                    {
-                        ["winnerPlayerId"] = winnerPlayerId,
-                        ["winningScore"] = winningScore
-                    }));
-            }
-
-            drawApplication = new DrawApplicationResult(mutablePlayerScores, winnerPlayerId, nextRngCursor);
-            return true;
-        }
-
-        var unitConquestGoldTrigger = unitConquestTriggers.FirstOrDefault(trigger =>
-            string.Equals(trigger.Kind, TriggerKinds.UnitConquestCreateDormantGold, StringComparison.Ordinal));
-        if (unitConquestGoldTrigger is not null)
-        {
-            var tokenName = unitConquestGoldTrigger.CreatedTokenName ?? "金币";
-            var tokenTags = new[] { CardObjectTags.EquipmentCard, tokenName }
-                .Concat(unitConquestGoldTrigger.CreatedTokenKeywords ?? [])
-                .Distinct(StringComparer.Ordinal)
-                .ToArray();
-            var tokenCount = Math.Max(1, unitConquestGoldTrigger.CreatedTokenCount.GetValueOrDefault(1));
-            var tokenIsExhausted = unitConquestGoldTrigger.CreatedTokenExhausted.GetValueOrDefault(true);
-            AddUnitConquestEffectActivatedEvent(
-                events,
-                playerId,
-                unitObjectId,
-                unitState.CardNo,
-                unitConquestGoldTrigger.Kind,
-                battlefieldObjectId,
-                activationReason);
-            for (var tokenIndex = 0; tokenIndex < tokenCount; tokenIndex++)
-            {
-                CreateLegendEquipmentToken(
-                    playerZones,
-                    cardObjects,
-                    playerId,
-                    unitObjectId,
-                    unitConquestGoldTrigger.Kind,
-                    tokenName,
-                    tokenTags,
-                    tokenIsExhausted,
-                    events);
-            }
-
-            drawApplication = new DrawApplicationResult(nextPlayerScores, winnerPlayerId, nextRngCursor);
-            return true;
-        }
-
-        drawApplication = new DrawApplicationResult(nextPlayerScores, winnerPlayerId, nextRngCursor);
-        return false;
-    }
-
     private static int ResolveUnitConquestEffectRepeatCount(
         IReadOnlyDictionary<string, PlayerZones> playerZones,
         IReadOnlyDictionary<string, CardObjectState> cardObjects,
@@ -14406,10 +14121,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         string? unitCardNo,
         string effectId,
         string battlefieldObjectId,
-        string reason,
-        string? targetObjectId = null,
-        int? assignedOverkillDamageToEnemyUnits = null,
-        int? requiredOverkillDamage = null)
+        string reason)
     {
         var payload = new Dictionary<string, object?>
         {
@@ -14421,21 +14133,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             ["battlefieldObjectId"] = battlefieldObjectId,
             ["reason"] = reason
         };
-        if (!string.IsNullOrWhiteSpace(targetObjectId))
-        {
-            payload["targetObjectId"] = targetObjectId;
-        }
-
-        if (assignedOverkillDamageToEnemyUnits.HasValue)
-        {
-            payload["assignedOverkillDamageToEnemyUnits"] = assignedOverkillDamageToEnemyUnits.Value;
-        }
-
-        if (requiredOverkillDamage.HasValue)
-        {
-            payload["requiredOverkillDamage"] = requiredOverkillDamage.Value;
-        }
-
         events.Add(new GameEvent(
             "UNIT_CONQUEST_EFFECT_ACTIVATED",
             "单位的征服技能已激活",
@@ -14456,12 +14153,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         {
             target[key] = value;
         }
-    }
-
-    private static bool HasSupportedUnitConquestTriggerSpec(string? cardNo)
-    {
-        return UnitConquestTriggerSpecRules.TriggersForCard(cardNo)
-            .Any(UnitConquestTriggerSpecRules.IsSupportedUnitConquestTrigger);
     }
 
     private static bool TryGetFirstSurvivingBattlefieldUnit(
@@ -19754,11 +19445,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return targets.All(id => id != destroyed[0] && CostsAtMost(TargetCosts(state, id, behavior), limit));
     }
 
-    internal static (int Mana, int Power)? TargetCosts(MatchState state, string id, CardBehaviorDefinition behavior)
+    internal static UnitCosts? TargetCosts(MatchState state, string id, CardBehaviorDefinition behavior)
         => TryGetTargetManaCost(state, id, behavior, out var mana) && TryGetTargetPowerCost(state, id, behavior, out var power)
-            ? (mana, power) : null;
+            ? new(mana, power) : null;
 
-    internal static bool CostsAtMost((int Mana, int Power)? costs, (int Mana, int Power)? limit)
+    internal static bool CostsAtMost(UnitCosts? costs, UnitCosts? limit)
         => costs is { } value && limit is { } maximum && value.Mana <= maximum.Mana && value.Power <= maximum.Power;
 
     private static bool TryGetTargetManaCost(

@@ -72,7 +72,7 @@ public sealed partial class CoreRuleEngine
             ["playerId"] = item.ControllerId, ["sourceObjectId"] = ResolutionResult.VisibleObjectIdForViewer(
                 state, item.SourceObjectId, ProjectionViewers.Spectator),
             ["amount"] = amount, ["score"] = scores[item.ControllerId] }));
-        return NoopStackResolutionResult(state) with { PlayerScores = scores,
-            WinnerPlayerId = scores[item.ControllerId] >= EffectiveWinningScore(state) ? item.ControllerId : null, Events = events };
+        // The cleanup after this item decides and announces a win by points (CN 323.1).
+        return NoopStackResolutionResult(state) with { PlayerScores = scores, Events = events };
     }
 }

@@ -348,7 +348,7 @@
       "text": "我无法在你的第一、第二或第三个回合中被打出。",
       "scope": "我无法在你的第一、第二或第三个回合中被打出。",
       "status": "route",
-      "reason": "共享出牌合法性按控制者自己的回合序号检查，双方先后手均须超过第3回合才允许打出；额外效果打出也经过同一权限",
+      "reason": "共享出牌合法性按控制者自己的回合序号检查，双方先后手在自己的前3个回合内都不能打出；对手的回合不受此限，额外效果打出也经过同一权限",
       "rules": "核心355 合法打出与玩家回合计数；VEN·029 官方中文牌面",
       "runtime": {
         "behaviors": [
@@ -372,6 +372,12 @@
           "path": "tests/Riftbound.ConformanceTests/VenStaticLimitUnitTests.cs",
           "methods": [
             "ElderPoroCountsItsControllersOwnTurnsIncludingBothSeatOrders"
+          ]
+        },
+        {
+          "path": "tests/Riftbound.ConformanceTests/TriggerDecisionTimingTests.cs",
+          "methods": [
+            "ElderPoroIsOnlyShutOutDuringItsControllersOwnFirstTurns"
           ]
         }
       ]
