@@ -4119,7 +4119,7 @@ internal static partial class ActionPromptBuilder
                     || !string.Equals(sourceObjectId, objectId, StringComparison.Ordinal)))
             .Select(objectId => IsPromptStackSpellItem(state, objectId)
                 ? StackItemChoice(state, objectId, "legal stack spell target")
-                : ObjectChoice(state, objectId, PromptTargetReasonForScope(targetScope, targetIndex)))
+                : ObjectChoice(state, objectId, PromptTargetReasonForScope(targetScope, targetIndex, behavior)))
             .ToArray();
     }
 
@@ -4315,6 +4315,7 @@ internal static partial class ActionPromptBuilder
     private static bool IsVisibleFieldUnitPrimitiveTargetScope(string targetScope)
     {
         return targetScope is CardTargetScopes.BattlefieldUnit
+            or CardTargetScopes.BattlefieldUnitThenAnyUnit
             or CardTargetScopes.BaseUnit
             or CardTargetScopes.AnyUnit
             or CardTargetScopes.AnyEmpoweredUnit
@@ -5723,7 +5724,7 @@ internal static partial class ActionPromptBuilder
                 ? maxTargetCount.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 : $"{minTargetCount}-{maxTargetCount}",
             ["targetScope"] = targetScope,
-            ["targetScopeLabel"] = PromptTargetScopeLabel(targetScope),
+            ["targetScopeLabel"] = PromptTargetScopeLabel(targetScope, behavior),
             ["allowsRepeatedTargets"] = behavior.AllowsRepeatedTargets,
             ["supportsSeparateExecutions"] = CoreRuleEngine.SupportsSeparateExecution(behavior),
             ["requiredModeCount"] = behavior.SpellModes?.RequiredModes,
@@ -5965,7 +5966,7 @@ internal static partial class ActionPromptBuilder
         return choices.Length == 0 ? null : choices;
     }
 
-    private static string PromptTargetScopeLabel(string targetScope)
+    private static string PromptTargetScopeLabel(string targetScope, CardBehaviorDefinition behavior)
     {
         return targetScope switch
         {
@@ -5986,7 +5987,9 @@ internal static partial class ActionPromptBuilder
             CardTargetScopes.ControlledBattlefieldThenFriendlyUnit => "受你控制的战场，然后位于其他位置的友方单位",
             CardTargetScopes.FriendlyBaseUnitThenBattlefield => "友方基地单位，然后选择战场",
             CardTargetScopes.BattlefieldThenEnemyUnit => "战场，然后选择该处的敌方单位",
-            CardTargetScopes.FriendlyOccupiedBattlefieldThenEnemyUnit => "有己方单位的战场，然后可选敌方单位",
+            // 月之降临 may move no unit; 奥义！影缚 has to move one.
+            CardTargetScopes.FriendlyOccupiedBattlefieldThenEnemyUnit => behavior.MinTargetCount == 1
+                ? "有己方单位的战场，然后可选位于其他位置的敌方单位" : "有己方单位的战场，然后位于其他位置的敌方单位",
             CardTargetScopes.FriendlyUnitThenFriendlyUnit => "友方单位，然后另一个友方单位",
             CardTargetScopes.FriendlyThenEnemyUnits => "友方单位，然后敌方单位",
             CardTargetScopes.EnemyThenFriendlyUnits => "敌方单位，然后友方单位",

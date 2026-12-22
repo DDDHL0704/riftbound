@@ -145,8 +145,7 @@ public sealed partial class CoreRuleEngine
     internal static IReadOnlyList<string> EmpowerFriendlyUnitDestructionCostChoices(MatchState state, string actor, EmpowerCostSpec cost)
         => !EmpowerRules.RequiresFriendlyUnitDestruction(cost) || !state.PlayerZones.TryGetValue(actor, out var zones) ? []
             : zones.Base.Concat(zones.Battlefields).Distinct(StringComparer.Ordinal)
-                .Where(id => CanDestroyFriendlyUnitAsAdditionalCost(state, actor, id)
-                    && !state.CardObjects[id].IsFaceDown).Order(StringComparer.Ordinal).ToArray();
+                .Where(id => CanDestroyFriendlyUnitAsAdditionalCost(state, actor, id)).Order(StringComparer.Ordinal).ToArray();
 
     internal static bool TrySelectEmpowerFriendlyUnitDestructionCost(MatchState state, string actor,
         EmpowerCostSpec cost, IReadOnlyList<string> choices, out ObjectBinding? destroyed)

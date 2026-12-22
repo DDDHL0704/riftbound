@@ -553,9 +553,9 @@ internal static partial class ActionPromptBuilder
         return new(stackItemId, $"第 {index + 1} 项 · {kind}{name}（{item.ControllerId}）", "越靠后的项目越先结算");
     }
 
-    private static string PromptTargetReasonForScope(string targetScope, int targetIndex)
+    private static string PromptTargetReasonForScope(string targetScope, int targetIndex, CardBehaviorDefinition behavior)
     {
-        return $"{PromptTargetScopeLabel(targetScope)} / 第 {targetIndex + 1} 个目标";
+        return $"{PromptTargetScopeLabel(targetScope, behavior)} / 第 {targetIndex + 1} 个目标";
     }
 
     private static string PromptTargetScopeForBehavior(MatchState state, string playerId,
