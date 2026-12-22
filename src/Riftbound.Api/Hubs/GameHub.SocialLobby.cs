@@ -95,7 +95,7 @@ public sealed partial class GameHub
                 var rules = room.RematchOptions();
                 var allowSpectators = socialLobby.RematchAllowsSpectators(room, from, target);
                 return await SendInviteAsync(from, target, new(rules.OpeningRule, rules.BestOf, allowSpectators),
-                    new(roomId, rules.Format, rules.SetCode, rules.Packs, rules.TwoPlayerDraft));
+                    new(roomId, rules.Format, rules.SetCode, rules.Packs, rules.TwoPlayerDraft, rules.DraftSets));
             }
             incoming = reverse;
         }
@@ -143,7 +143,8 @@ public sealed partial class GameHub
     {
         var rules = invite.Options;
         if (invite.Rematch is { Format: MatchFormats.Sealed } source)
-            return MatchSessionOptions.ForSealed(source.SetCode, source.Packs, rules.BestOf, source.TwoPlayerDraft);
+            return MatchSessionOptions.ForSealed(source.SetCode, source.Packs, rules.BestOf, source.TwoPlayerDraft,
+                source.SetCode is null ? source.DraftSets : null);
         var constructed = rules.BestOf == 3 ? MatchSessionOptions.ForConstructedSeries(rules.OpeningRule)
             : MatchSessionOptions.ForOpeningRule(rules.OpeningRule);
         return constructed with { Mode = MatchModes.Friend };

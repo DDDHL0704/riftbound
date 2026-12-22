@@ -1515,7 +1515,7 @@ public sealed partial class GameHub(
         {
             var roomOptions = normalizedOptions.Format == MatchFormats.Sealed
                 ? MatchSessionOptions.ForSealed(normalizedOptions.SetCode, normalizedOptions.Packs,
-                    normalizedOptions.BestOf, normalizedOptions.TwoPlayerDraft) with
+                    normalizedOptions.BestOf, normalizedOptions.TwoPlayerDraft, normalizedOptions.DraftSets) with
                     { SealedPoolOverridesByPlayer = poolOverrides }
                 : normalizedOptions.BestOf == 3
                     ? MatchSessionOptions.ForConstructedSeries(normalizedOptions.OpeningRule)
@@ -1544,7 +1544,7 @@ public sealed partial class GameHub(
                 return (destination, seat, listing);
             });
             if (match.TwoPlayerDraft)
-                logger?.LogInformation("Created draft room {RoomId} for {PlayerId} with {PackCount} shared packs",
+                logger?.LogInformation("Created draft room {RoomId} for {PlayerId} with {PackCount} packs",
                     roomId, normalizedPlayerId, match.DraftPackCount);
             if (normalizedOptions.ReuseSealedPoolsFromRoomId is { } reusedRoom)
                 logger?.LogInformation("Created sealed room {RoomId} from pools of room {SourceRoomId} for {PlayerId}",

@@ -288,7 +288,7 @@ public sealed partial class GameHubJoinTests
         await ExpectSpectatorError(ErrorCodes.MatchNotStarted, () => carol.JoinSpectator(id, new()));
         Assert.False(Assert.Single((await carol.ListPublicMatchesWithOptions(new()))!.Matches).CanSpectate);
         if (draft)
-            for (var number = 1; number <= 72; number++)
+            for (var number = 1; number <= 104; number++)
                 await PickFromHub(room, alice, bob, number);
         var chooser = room.SnapshotFor("alice").Series!.PlayOrderChooserPlayerId!;
         await Act(chooser, new ChoosePlayOrderCommand(true));

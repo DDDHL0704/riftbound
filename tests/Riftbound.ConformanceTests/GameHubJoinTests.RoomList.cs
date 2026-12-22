@@ -46,7 +46,8 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(draft.RoomId, row.RoomId);
         Assert.Equal(draft.CreatedAt, row.CreatedAt);
         Assert.Equal("alice", row.HostPlayerId);
-        Assert.Equal(7, row.DraftPackCount);
+        Assert.Equal(8, row.DraftPackCount);
+        Assert.Equal(settings.DraftSets, row.DraftSets);
         Assert.Equal(settings.Packs, row.SealedPacks);
         Assert.True(row.HasPassword && row.CanJoin && row.RequiresJoinPassword);
         Assert.False(row.AllowSpectators);

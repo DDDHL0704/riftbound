@@ -21,6 +21,8 @@ public sealed record LobbyMatchDto(string RoomId, string Mode, IReadOnlyList<Lob
 {
     public bool AllowSpectators { get; init; } = true;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? DraftSets { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? DraftPackCount { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool TwoPlayerDraft => DraftPackCount.HasValue;

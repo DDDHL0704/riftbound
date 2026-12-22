@@ -7,7 +7,7 @@ public sealed partial class MatchSession
     private SealedDeckValidationContext? SealedContextFor(string playerId) =>
         options.DeckFormat == OfficialDeckFormat.Sealed
             && state.PlayerSealedPools is { } pools && pools.TryGetValue(playerId, out var pool)
-                ? new(pool.Pool, options.SealedBestOf) : null;
+                ? SealedRoomPools.DeckContext(options, pool) : null;
 
     private GameEvent BuildDeckSubmittedEvent(string playerId, OfficialDecklist decklist)
     {

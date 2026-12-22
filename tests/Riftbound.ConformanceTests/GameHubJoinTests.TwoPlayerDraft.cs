@@ -11,12 +11,12 @@ namespace Riftbound.ConformanceTests;
 public sealed partial class GameHubJoinTests
 {
     private static CreatePublicMatchOptionsDto DraftSettings(bool mixed) => mixed
-        ? new(MatchFormats.Sealed, BestOf: 3, Packs: [new("SFD", 4), new("OGN", 3)], TwoPlayerDraft: true)
+        ? new(MatchFormats.Sealed, BestOf: 3, TwoPlayerDraft: true, DraftSets: ["SFD", "OGN", "SFD", "RAD"])
         : new(MatchFormats.Sealed, "OGN", 3, TwoPlayerDraft: true);
 
     [Theory]
     [InlineData(false, 8)]
-    [InlineData(true, 7)]
+    [InlineData(true, 8)]
     public async Task TwoPlayerDraftListsOnlyTheConfigurationAndSeatsOneChallenger(bool mixed, int count)
     {
         var journal = new TournamentRoomJournal();
@@ -34,9 +34,12 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(MatchModes.Sealed, listed.Mode);
         Assert.Equal(3, listed.BestOf);
         Assert.Equal(settings.SetCode, listed.SetCode);
+        var sets = settings.DraftSets ?? ["OGN", "OGN", "OGN", "OGN"];
+        Assert.Equal(sets, listed.DraftSets);
         Assert.Equal(settings.Packs ?? [], listed.SealedPacks ?? []);
         var waiting = Assert.IsType<SnapshotDto>(Assert.Single(host.CallerClient.Snapshots).Payload);
         Assert.True(waiting.TwoPlayerDraft);
+        Assert.Equal(sets, waiting.DraftSets);
         Assert.Null(waiting.Draft);
         Assert.Null(waiting.SealedPool);
         var preview = Assert.IsType<RoomPreviewDto>(await bob.PreviewRoom(id));
@@ -54,12 +57,14 @@ public sealed partial class GameHubJoinTests
                 typeof(string), typeof(CreatePublicMatchOptionsDto));
             var decoded = Assert.IsType<CreatePublicMatchOptionsDto>(request.Arguments[1]);
             Assert.True(decoded.TwoPlayerDraft);
+            Assert.Equal(settings.DraftSets, decoded.DraftSets);
             Assert.Equal(settings.Packs ?? [], decoded.Packs ?? []);
             var rows = GameHubMessagePackTests.ReadCompletion(protocol, matches);
             foreach (var row in new[] { rows[0], GameHubMessagePackTests.ReadCompletion(protocol, preview),
                 GameHubMessagePackTests.ReadCompletion(protocol, created).GetProperty("match") })
             {
                 Assert.True(row.GetProperty("twoPlayerDraft").GetBoolean());
+                Assert.Equal(sets, row.GetProperty("draftSets").EnumerateArray().Select(set => set.GetString()));
                 Assert.Equal(count, row.GetProperty("draftPackCount").GetInt32());
                 foreach (var key in new[] { "seed", "cards", "draft", "firstPickSeat", "sealedPool", "reconnectToken" })
                     Assert.False(row.TryGetProperty(key, out _));
@@ -72,11 +77,25 @@ public sealed partial class GameHubJoinTests
         var joined = Assert.IsType<SnapshotDto>(Assert.Single(b.CallerClient.Snapshots.Concat(c.CallerClient.Snapshots)).Payload);
         var owner = Assert.IsType<SnapshotDto>(Assert.Single(fixture.Events.Snapshots).Payload);
         Assert.Equal(1, owner.Draft!.PickNumber);
-        Assert.Equal(MatchStateHasher.HashValue(owner.Draft), MatchStateHasher.HashValue(joined.Draft));
+        Assert.NotEqual(MatchStateHasher.HashValue(owner.Draft), MatchStateHasher.HashValue(joined.Draft));
         var prompts = fixture.Events.Prompts.Concat(b.CallerClient.Prompts).Concat(c.CallerClient.Prompts)
             .Select(message => Assert.IsType<ActionPromptDto>(message.Payload)).ToArray();
-        Assert.Equal(CommandTypes.DraftPick, Assert.Single(Assert.Single(prompts, p => p.Actionable).Actions));
-        Assert.Equal("WAIT", Assert.Single(Assert.Single(prompts, p => !p.Actionable).Actions));
+        Assert.Equal(2, prompts.Length);
+        Assert.All(prompts, prompt =>
+        {
+            Assert.True(prompt.Actionable);
+            Assert.Equal(CommandTypes.DraftPick, Assert.Single(prompt.Actions));
+        });
+        foreach (var protocol in new[] { json, binary })
+        {
+            var own = GameHubMessagePackTests.ReadCompletion(protocol, owner);
+            Assert.Equal(sets, own.GetProperty("draftSets").EnumerateArray().Select(set => set.GetString()));
+            var draft = own.GetProperty("draft");
+            Assert.Equal(13, draft.GetProperty("cards").GetArrayLength());
+            Assert.Empty(draft.GetProperty("picked").EnumerateArray());
+            Assert.False(draft.TryGetProperty("picks", out _));
+            Assert.False(draft.TryGetProperty("handStartTick", out _));
+        }
         Assert.Equal("IN_MATCH", fixture.Lobby.Status("alice"));
         Assert.Empty(await alice.ListPublicMatches());
         Assert.Empty(fixture.Sessions.LiveMatches());
@@ -102,7 +121,11 @@ public sealed partial class GameHubJoinTests
             draft with { BestOf = 1 }, draft with { Practice = true }, draft with { SetCode = null },
             draft with { OpeningRule = OpeningRules.S5CityMode2 }, draft with { ReuseSealedPoolsFromRoomId = id },
             draft with { Packs = [new("OGN", 8)] }, draft with { SetCode = null, Packs = [new("OGN", 5)] },
-            draft with { SetCode = null, Packs = [new("OGN", 13)] }
+            draft with { SetCode = null, Packs = [new("OGN", 8)] },
+            draft with { DraftSets = ["OGN", "OGN", "OGN", "OGN"] },
+            DraftSettings(true) with { TwoPlayerDraft = false },
+            DraftSettings(true) with { DraftSets = ["OGN", "SFD", "RAD"] },
+            DraftSettings(true) with { DraftSets = ["OGN", "SFD", "RAD", "LGC"] }
         })
         {
             var errors = clients.CallerClient.Errors.Count;
@@ -139,12 +162,12 @@ public sealed partial class GameHubJoinTests
     public async Task TwoPlayerDraftKeepsTheOriginalRulesWhenReopeningAnExistingRoom()
     {
         var sessions = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
-        var draft = MatchSessionOptions.ForSealed(null, [new("OGN", 3), new("SFD", 3)], 3, true);
+        var draft = MatchSessionOptions.ForSealed(null, null, 3, true, ["OGN", "SFD", "OGN", "SFD"]);
         var (room, _) = await sessions.CreatePlayerRoomAsync("DRAFT", "alice", draft, default);
-        var same = MatchSessionOptions.ForSealed(null, [new(" ogn ", 3), new("sfd", 3)], 3, true);
+        var same = MatchSessionOptions.ForSealed(null, null, 3, true, [" ogn ", "sfd", "OGN", "SFD"]);
         Assert.Same(room, await sessions.GetOrCreateAsync("DRAFT", same, default));
-        foreach (var change in new[] { draft with { TwoPlayerDraftVersion = null },
-            MatchSessionOptions.ForSealed(null, [new("SFD", 3), new("OGN", 3)], 3, true) })
+        foreach (var change in new[] { MatchSessionOptions.ForSealed("OGN", 3),
+            MatchSessionOptions.ForSealed(null, null, 3, true, ["SFD", "OGN", "OGN", "SFD"]) })
         {
             var error = await Assert.ThrowsAsync<MatchSessionException>(() =>
                 sessions.GetOrCreateAsync("DRAFT", change, default).AsTask());
@@ -155,19 +178,21 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
-    public async Task TwoPlayerDraftColdPreviewAndReconnectPreserveTheSharedTable()
+    public async Task TwoPlayerDraftColdPreviewAndReconnectPreserveThePrivateHand()
     {
         var fixture = new SocialLobbyFixture(recoveryEnabled: true);
         var (alice, _) = await fixture.Register("alice");
         var created = (await alice.CreatePublicMatchWithOptions("alice", DraftSettings(true)))!;
         var id = created.Match.RoomId;
         var preview = await alice.PreviewRoom(id);
-        Assert.Equal(7, preview!.DraftPackCount);
+        Assert.Equal(8, preview!.DraftPackCount);
+        Assert.Equal(DraftSettings(true).DraftSets, preview.DraftSets);
         await alice.OnDisconnectedAsync(null);
         await fixture.RestartFromRecovery(id);
         var (bob, _) = await fixture.Register("bob");
         var cold = Assert.IsType<RoomPreviewDto>(await bob.PreviewRoom(id));
         Assert.Equal(preview.DraftPackCount, cold.DraftPackCount);
+        Assert.Equal(preview.DraftSets, cold.DraftSets);
         Assert.Equal(preview.Players, cold.Players);
         Assert.True(cold.CanJoin);
         Assert.Null(await fixture.Sessions.FindAsync(id, default));
@@ -184,7 +209,8 @@ public sealed partial class GameHubJoinTests
         Assert.True((await again.Hub.SignIn("alice", SocialLobbyFixture.Key)).Authenticated);
         await again.Hub.JoinRoom(id, "alice");
         var current = Assert.IsType<SnapshotDto>(Assert.Single(again.Clients.CallerClient.Snapshots).Payload);
-        Assert.Equal(2, current.Draft!.PickNumber);
+        Assert.Equal(1, current.Draft!.PickNumber);
+        Assert.True(current.Draft.Confirmed);
         Assert.Equal(MatchStateHasher.HashValue(before), MatchStateHasher.HashValue(current.Draft));
         Assert.Equal(3, room.EventSequence);
     }
@@ -212,7 +238,11 @@ public sealed partial class GameHubJoinTests
             var wire = GameHubMessagePackTests.ReadInvocation(protocol, new InvocationMessage("Invite", [invite]), typeof(JsonElement));
             var rematch = Assert.IsType<JsonElement>(Assert.Single(wire.Arguments)).GetProperty("rematch");
             Assert.True(rematch.GetProperty("twoPlayerDraft").GetBoolean());
-            Assert.Equal(new[] { "format", mixed ? "packs" : "setCode", "roomId", "twoPlayerDraft" }.Order(),
+            Assert.Equal(8, rematch.GetProperty("draftPackCount").GetInt32());
+            Assert.Equal(before.SessionOptions!.DraftSets, rematch.GetProperty("draftSets").EnumerateArray().Select(v => v.GetString()));
+            var fields = new List<string> { "format", "draftSets", "draftPackCount", "roomId", "twoPlayerDraft" };
+            if (!mixed) fields.Add("setCode");
+            Assert.Equal(fields.Order(),
                 rematch.EnumerateObject().Select(field => field.Name).Order());
         }
         Assert.Equal(settings.SetCode, invite.Rematch.SetCode);
@@ -233,7 +263,8 @@ public sealed partial class GameHubJoinTests
         Assert.NotEqual(before.Seed, next.Seed);
         Assert.False(next.SessionOptions!.AllowSpectators);
         Assert.False(original.Cards.SequenceEqual(next.Draft!.Cards));
-        Assert.Empty(next.Draft.Picks);
+        Assert.All(next.Draft.Picks, picks => Assert.Empty(picks));
+        Assert.Equal(before.SessionOptions!.DraftSets, next.SessionOptions.DraftSets);
         Assert.Null(next.PlayerSealedPools);
         Assert.Empty(next.PlayerDecklists);
         Assert.Empty(await alice.ListPublicMatches());
@@ -249,10 +280,10 @@ public sealed partial class GameHubJoinTests
     private static async Task PickFromHub(MatchSession room, GameHub first, GameHub second, int number)
     {
         var draft = room.SnapshotFor("alice").Draft!;
-        Assert.Equal(number, draft.PickNumber);
+        Assert.Equal((number + 1) / 2, draft.PickNumber);
         var actor = room.PromptFor("alice").Actionable ? "alice" : "bob";
         var prompt = room.PromptFor(actor);
-        var raw = JsonSerializer.SerializeToElement(new { cmdType = CommandTypes.DraftPick, pickNumber = number,
+        var raw = JsonSerializer.SerializeToElement(new { cmdType = CommandTypes.DraftPick, pickNumber = draft.PickNumber,
             copyId = Assert.Single(prompt.Candidates!).Sources![0].Id, promptId = prompt.PromptId, snapshotTick = prompt.SnapshotTick });
         var result = await (actor == "alice" ? first : second).SubmitIntent(room.RoomId, actor, $"pick-{number}", raw);
         Assert.True(result.Accepted, result.Message);
