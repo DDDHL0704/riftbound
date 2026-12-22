@@ -42,7 +42,8 @@ export function RuleChoiceBody({ parts, paymentId, paymentWindow, objects, onHov
         return (
           <span key={choice.id} className="choices__slot" data-link-id={object.objectId}>
             <Card
-              object={object}
+              // The viewer's own standby cards are picked by their faces.
+              object={{ ...object, isFaceDown: false }}
               size={rune ? "rune" : "board"}
               marks={[sent === choice.id ? "selected" : "legal", linked(object.objectId)]}
               onClick={() => send(choice.id)}

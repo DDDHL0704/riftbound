@@ -1,11 +1,17 @@
 // Run from clients/web with node --test scripts/ruleChoice.test.mjs. Vite resolves the app's TypeScript imports.
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { runnerImport } from "vite";
 
 const load = async (file) => (await runnerImport(file, { configFile: false })).module;
 const { answersOnTable, askedOnTable, namedCards, needsLayout, plainDecline, rescuedUnits, ruleChoiceParts, ruleChoiceTitle } = await load("./src/game/ruleChoice.ts");
-const { halfFor, quantityChoice, quantityWords } = await load("./src/game/quantity.ts");
+const { aimQuantity, answerRound, followedQuantity, forgetQuantity, halfFor, quantityChoice, quantityWords } = await load("./src/game/quantity.ts");
+// The decision box's cards are drawn without a browser: loading them only asks for the page's address and script tag.
+Object.assign(globalThis, { document: { querySelector: () => null }, location: new URL("http://127.0.0.1/") });
+const { duplicateBadges } = await load("./src/ui/table/cardChoice.ts");
+const { RuleChoiceBody } = await load("./src/ui/table/RuleChoice.tsx");
 
 /* A small table: three of my units (two alike), my runes, two 中娅沙漏, the legend 腕豪, and a unit and a rune of the other player. */
 const object = (objectId, cardNo, type, controllerId = "甲") => ({ objectId, cardNo, controllerId, tags: [`CARD_TYPE:${type}`] });
@@ -158,6 +164,37 @@ test("other questions that pick a card show the cards too; options that say more
   assert.deepEqual(ruleChoiceParts([remove(A), remove(C), { id: "CONFIRM", label: "确认剩余 2 个目标", objectIds: [A, C] }], objects, "TARGET_GROUP").cards, []);
 });
 
+test("a champion named with its subtitle is still that card, so a hand to discard from is all cards", () => {
+  const hand = (id, i, subtitle = "") => ({ id: `HAND:${i}`, label: objects[id].cardNo + subtitle, objectIds: [id] });
+  const discard = [hand(A, 0, " - 斥候"), hand(C, 1)];
+  assert.deepEqual(picks(discard, "PRIVATE_HAND_DISCARD"), { cards: [[A, "HAND:0"], [C, "HAND:1"]], buttons: [] });
+  const move = { id: `MOVE:${A}`, label: `${objects[A].cardNo} - 斥候（${A}）`, objectIds: [A] };
+  assert.deepEqual(picks([move], "MOVEMENT_SELECTION").cards, [[A, move.id]]);
+});
+
+test("putting a removed target back says so, also when nothing else is left to do", () => {
+  const restore = (id) => ({ id: `RESTORE:${id}`, label: `恢复 ${objects[id].cardNo}`, objectIds: [id] });
+  const parts = (...ids) => ruleChoiceParts(ids.map(restore), objects, "TARGET_GROUP");
+  assert.deepEqual([parts(A, C).cards, parts(A, C).rest.map((c) => c.label)], [[], ["恢复 OGN·210/298", "恢复 OGN·136/298"]]);
+  // Two that look alike are told apart as cards, under the same words.
+  const [alike] = parts(A, B).groups;
+  assert.deepEqual([alike.verb, alike.options.map((o) => o.object.objectId)], ["恢复 OGN·210/298", [A, B]]);
+});
+
+test("a standby area over its capacity shows the faces of the cards, numbered as on the table", () => {
+  const slots = [A, B, C].map((id) => ({ ...objects[id], isFaceDown: true, damage: 0 }));
+  const table = Object.fromEntries(slots.map((o) => [o.objectId, o]));
+  const choices = slots.map((o, i) => ({ id: `STANDBY:${i}`, label: o.cardNo, objectIds: [o.objectId] }));
+  const badges = duplicateBadges(namedCards(choices, table), table);
+  assert.deepEqual([...badges], [[A, 1], [B, 2]]);
+  const parts = ruleChoiceParts(choices, table, "STANDBY_CAPACITY_REDUCTION");
+  const box = renderToStaticMarkup(createElement(RuleChoiceBody, { parts, paymentId: "P", paymentWindow: "RULE_REPLACEMENT", objects: table, onHover() {}, badges }));
+  const cards = box.split('data-link-id="').slice(1).map((card) => [card.slice(0, card.indexOf('"')), /aria-label="([^"]*)"/.exec(card)[1], /card__badge">(\d+)/.exec(card)?.[1]]);
+  assert.deepEqual(cards, [[A, "OGN·210/298", "1"], [B, "OGN·210/298", "2"], [C, "OGN·136/298", undefined]]);
+  // Plain faces: neither the back nor the darkened face with the 待命 ribbon they have on the table.
+  assert.equal(/card--(back|peek)/.test(box), false);
+});
+
 test("one 中娅沙漏 for several units asks which of them it saves", () => {
   const choices = [glass(A), glass(B)];
   assert.deepEqual(picks(choices, DESTRUCTION), { cards: [[A, glass(A).id], [B, glass(B).id]], buttons: [] });
@@ -181,10 +218,17 @@ test("莫德凯撒: the friendly units to destroy instead are cards, and destroy
   const row = { unit: A, buttons: [["摧毁OGN·210/298自己", sacrificeOf(A).id]], runes: { "摧毁一名友方单位，让OGN·210/298休眠召回": [[B, sacrificeOf(B).id], [C, sacrificeOf(C).id]] } };
   assert.deepEqual(shown(choices), { units: [row], runes: {}, buttons: [["不使用", "DECLINE"]] });
   assert.ok(askedOnTable(choices, DESTRUCTION, anywhere));
-  // On the table it would look like the unit to save, also when no other unit is there.
-  const alone = [sacrificeOf(A), GIVE_UP];
-  assert.equal(answersOnTable(alone).has(A), false);
-  assert.equal(askedOnTable(alone, DESTRUCTION, anywhere), false);
+  // With no other unit there is nothing to click on the table.
+  assert.equal(askedOnTable([sacrificeOf(A), GIVE_UP], DESTRUCTION, anywhere), false);
+});
+
+test("莫德凯撒 himself never answers on the table, however few other units there are", () => {
+  const clicks = (...choices) => Object.fromEntries([...answersOnTable([...choices, GIVE_UP])].filter(([id]) => objects[id]));
+  assert.deepEqual(clicks(sacrificeOf(A), sacrificeOf(B), sacrificeOf(C)), { [B]: sacrificeOf(B).id, [C]: sacrificeOf(C).id });
+  assert.deepEqual(clicks(sacrificeOf(A), sacrificeOf(B)), { [B]: sacrificeOf(B).id });
+  assert.deepEqual(clicks(sacrificeOf(A)), {});
+  // Nor for the 中娅沙漏 that could save him instead.
+  assert.deepEqual(clicks(glass(A), sacrificeOf(A), sacrificeOf(B)), { [GLASS]: glass(A).id, [B]: sacrificeOf(B).id });
 });
 
 test("鲜血祭坛: its runes only fill the pool, and their line says that it takes three", () => {
@@ -227,11 +271,36 @@ test("a card on the table answers only when a single option names it", () => {
   assert.deepEqual([units.get(A), units.get(B), units.has(GLASS)], [glass(A).id, glass(B).id, false]);
 });
 
+/* Paying by colour: the lower and the upper half of what one number can still be. */
+const half = (bucket, min, max, lo, hi) => ({ id: `QUANTITY:SPELL:1:EFFECT:INSTRUCTION_POWER_ALLOCATION%3A${encodeURIComponent(bucket)}:${min}:${max}:${lo}:${hi}`, label: `${lo}–${hi}`, objectIds: ["SPELL"] });
+const back = { id: "CANCEL_INSTRUCTION_POWER_ALLOCATION", label: "返回支付菜单，不扣除资源" };
+const asked = (...choices) => quantityChoice({ candidates: [{ action: "PAY_COST", enabled: true, metadata: { paymentWindow: "RULE_REPLACEMENT", paymentId: "P" }, selectionSteps: [{ choices }] }] });
+
+test("a number is asked once, and only the rounds that narrow it answer themselves", () => {
+  const pick = (q, value, promptId) => {
+    assert.ok(answerRound(q, promptId));
+    aimQuantity(q, value);
+  };
+  const total = asked(half("TOTAL", 0, 3, 0, 1), half("TOTAL", 0, 3, 2, 3), back);
+  pick(total, 2, "1");
+  // The half sent comes back as the next round's range: it follows the pick, and the box still shows 0–3.
+  const narrower = asked(half("TOTAL", 2, 3, 2, 2), half("TOTAL", 2, 3, 3, 3), back);
+  const followed = followedQuantity(narrower);
+  assert.deepEqual([followed.value, followed.from, followed.to], [2, 0, 3]);
+  assert.ok(answerRound(narrower, "2"));
+  assert.equal(followedQuantity(narrower), null);
+  // Two of the first colour out of a total of 2; after a rewind the total is 3, and that colour takes 1 or 2.
+  pick(asked(half("red", 0, 2, 0, 1), half("red", 0, 2, 2, 2), back), 2, "3");
+  assert.equal(followedQuantity(asked(half("red", 1, 2, 1, 1), half("red", 1, 2, 2, 2), back)), null);
+  // A refused answer leaves nothing to follow, and the round can be answered again.
+  pick(total, 2, "4");
+  forgetQuantity();
+  assert.equal(followedQuantity(narrower), null);
+  assert.ok(answerRound(total, "4"));
+});
+
 test("paying by colour asks for plain numbers, and every step can go back", () => {
   const BARRAGE = "INSTRUCTION_POWER_PAYMENT";
-  const half = (bucket, min, max, lo, hi) => ({ id: `QUANTITY:SPELL:1:EFFECT:INSTRUCTION_POWER_ALLOCATION%3A${encodeURIComponent(bucket)}:${min}:${max}:${lo}:${hi}`, label: `${lo}–${hi}`, objectIds: ["SPELL"] });
-  const back = { id: "CANCEL_INSTRUCTION_POWER_ALLOCATION", label: "返回支付菜单，不扣除资源" };
-  const asked = (...choices) => quantityChoice({ candidates: [{ action: "PAY_COST", enabled: true, metadata: { paymentWindow: "RULE_REPLACEMENT", paymentId: "P" }, selectionSteps: [{ choices }] }] });
   const total = asked(half("TOTAL", 0, 3, 0, 1), half("TOTAL", 0, 3, 2, 3), back);
   assert.deepEqual([total.min, total.max, total.back], [0, 3, back.id]);
   assert.equal(halfFor(total, 2).id, half("TOTAL", 0, 3, 2, 3).id);
