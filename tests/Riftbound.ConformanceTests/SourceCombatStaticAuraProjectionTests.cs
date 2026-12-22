@@ -132,52 +132,16 @@ public sealed class SourceCombatStaticAuraProjectionTests
         AssertAura(state with { PlayerZones = zones, CardObjects = cards, ObjectLocations = locations }, [sourceObjectId]);
     }
 
-    [Fact]
-    public void DuneDrakeAttackingReadyEnemyUnitProjectsSourceCombatStaticAura()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AttackRoleAloneNeverProjectsDuneDrakesTriggeredBonus(bool standby)
     {
-        const string sourceObjectId = "P1-DUNE-DRAKE";
-        var state = BuildBattleState(
-            sourceObjectId,
-            "OGN·131/298",
-            sourcePower: 5,
-            sourceControllerId: "P1",
-            sourceIsAttacking: true,
-            sourceIsDefending: false);
-
-        var aura = Assert.Single(
-            state.ContinuousEffects,
-            effect => string.Equals(effect.EffectKind, StaticAuraKinds.SourceAttackingReadyEnemyUnitPower, StringComparison.Ordinal));
-
-        AssertSourceCombatAura(
-            aura,
-            "STATIC_AURA:SOURCE_ATTACKING_READY_ENEMY_UNIT_POWER:P1-DUNE-DRAKE",
-            sourceObjectId,
-            "OGN·131/298",
-            "CoreRuleEngine.ResolveSourceAttackingReadyEnemyUnitPowerBonus",
-            "SOURCE_ATTACKING_AND_READY_ENEMY_PUBLIC_UNITS_AT_SAME_BATTLEFIELD",
-            "RECOMPUTED_FROM_CURRENT_SAME_BATTLEFIELD_READY_ENEMY_UNIT_LOCATIONS",
-            basePower: 5,
-            powerDelta: 2,
-            effectivePower: 7,
-            participantObjectIds: [DefenderObjectId]);
-    }
-
-    [Fact]
-    public void DuneDrakeSourceCombatStaticAuraIgnoresStandbyReadyDefenderParticipants()
-    {
-        const string sourceObjectId = "P1-DUNE-DRAKE";
-        var state = BuildBattleState(
-            sourceObjectId,
-            "OGN·131/298",
-            sourcePower: 5,
-            sourceControllerId: "P1",
-            sourceIsAttacking: true,
-            sourceIsDefending: false,
-            defaultDefenderIsStandby: true);
-
-        Assert.DoesNotContain(
-            state.ContinuousEffects,
-            effect => string.Equals(effect.EffectKind, StaticAuraKinds.SourceAttackingReadyEnemyUnitPower, StringComparison.Ordinal));
+        const string source = "P1-DUNE-DRAKE";
+        var state = BuildBattleState(source, "OGN·131/298", sourcePower: 5,
+            sourceControllerId: "P1", sourceIsAttacking: true, sourceIsDefending: false,
+            defaultDefenderIsStandby: standby);
+        Assert.DoesNotContain(state.ContinuousEffects, effect => effect.SourceObjectId == source);
     }
 
     private static void AssertSourceCombatAura(

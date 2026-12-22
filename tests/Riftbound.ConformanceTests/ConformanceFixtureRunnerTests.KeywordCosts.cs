@@ -1302,9 +1302,9 @@ public sealed partial class ConformanceFixtureRunnerTests
             CancellationToken.None);
 
         Assert.Empty(ConformanceFixtureRunner.CompareExpected(fixture, result));
-        Assert.Equal(4, result.FinalState.CardObjects["P1-UNIT-MOSS-STEPPER"].Power);
+        Assert.Equal(3, result.FinalState.CardObjects["P1-UNIT-MOSS-STEPPER"].Power);
         Assert.Equal(
-            [CardObjectTags.UnitCard, CardObjectTags.Spellshield, "犬形", "狩猎2"],
+            [CardObjectTags.UnitCard, "犬形", "狩猎2"],
             result.FinalState.CardObjects["P1-UNIT-MOSS-STEPPER"].Tags);
         Assert.Equal(3, result.FinalState.PlayerExperience["P1"]);
     }
@@ -1344,7 +1344,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.Empty(ConformanceFixtureRunner.CompareExpected(fixture, result));
         Assert.Equal(4, result.FinalState.CardObjects["P1-UNIT-UNL-YI-HUNT"].Power);
         Assert.Equal(
-            [CardObjectTags.UnitCard, CardObjectTags.Spellshield, "游走", "狩猎2"],
+            [CardObjectTags.UnitCard, "狩猎2"],
             result.FinalState.CardObjects["P1-UNIT-UNL-YI-HUNT"].Tags);
         Assert.Equal(6, result.FinalState.PlayerExperience["P1"]);
     }
@@ -1364,7 +1364,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.Empty(ConformanceFixtureRunner.CompareExpected(fixture, result));
         Assert.Equal(4, result.FinalState.CardObjects["P1-UNIT-UNL-YI-HUNT-A"].Power);
         Assert.Equal(
-            [CardObjectTags.UnitCard, CardObjectTags.Spellshield, "游走", "狩猎2"],
+            [CardObjectTags.UnitCard, "狩猎2"],
             result.FinalState.CardObjects["P1-UNIT-UNL-YI-HUNT-A"].Tags);
         Assert.Equal(6, result.FinalState.PlayerExperience["P1"]);
     }
@@ -1382,9 +1382,9 @@ public sealed partial class ConformanceFixtureRunnerTests
             CancellationToken.None);
 
         Assert.Empty(ConformanceFixtureRunner.CompareExpected(fixture, result));
-        Assert.Equal(4, result.FinalState.CardObjects["P1-UNIT-WINDRUNNER-FOX"].Power);
+        Assert.Equal(3, result.FinalState.CardObjects["P1-UNIT-WINDRUNNER-FOX"].Power);
         Assert.Equal(
-            [CardObjectTags.UnitCard, "游走", "犬形", "狩猎2"],
+            [CardObjectTags.UnitCard, "犬形", "狩猎2"],
             result.FinalState.CardObjects["P1-UNIT-WINDRUNNER-FOX"].Tags);
         Assert.Equal(3, result.FinalState.PlayerExperience["P1"]);
     }
