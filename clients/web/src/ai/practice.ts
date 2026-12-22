@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from "react";
-import { client, GameClient } from "../net/client";
+import { client, GameClient, readableError } from "../net/client";
 import type { PreconstructedDeck, Prompt } from "../game/types";
 import { decide, type Level } from "./policy";
 import { sideboardSplit, takesSideboard } from "../game/opening";
-import { practiceSetup, savePracticeSetup, type PracticeSetup } from "../game/practiceRooms";
+import { movePracticeSetup, NEW_ROOM, practiceSetup, savePracticeSetup, type PracticeSetup } from "../game/practiceRooms";
 import { loadPreconstructed } from "../game/preconstructed";
 
 /*
@@ -27,23 +27,23 @@ export function practiceHandle() {
 
 /** One computer handle per browser, so the player's record shows a single practice opponent. */
 function botHandle(holdsKey: (handle: string) => boolean) {
+  const saved = practiceHandle();
+  // The server holds a name to the key it first came with. A reload before that key was kept leaves a name nobody can
+  // use: the computer takes another.
+  if (saved && holdsKey(saved)) return saved;
+  const handle = `ai_${Math.random().toString(36).slice(2, 8)}`;
   try {
-    const saved = localStorage.getItem(HANDLE_KEY);
-    // The server holds a name to the key it first came with. A reload before that key was kept leaves a name nobody can
-    // use: the computer takes another.
-    if (saved && holdsKey(saved)) return saved;
-    const handle = `ai_${Math.random().toString(36).slice(2, 8)}`;
     localStorage.setItem(HANDLE_KEY, handle);
-    return handle;
   } catch {
-    return `ai_${Math.random().toString(36).slice(2, 8)}`;
+    /* without storage every room gets a new one */
   }
+  return handle;
 }
 
 class PracticeBot {
   readonly client = new GameClient("practice");
   private deck: PreconstructedDeck | null = null;
-  private stopped = false;
+  stopped = false;
   private unsubscribe: (() => void) | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private busy = false;
@@ -54,6 +54,8 @@ class PracticeBot {
   private exhausted = "";
   /** The rewind request this computer already agreed to, so a repeated prompt doesn't answer it twice. */
   private acceptedRewind: number | null = null;
+  /** Another is to take its place: its connection gave up, or its seat did not come back after a drop. */
+  lost = false;
 
   constructor(readonly meta: Meta) {}
 
@@ -61,7 +63,7 @@ class PracticeBot {
   async start(server: string, handle: string) {
     const decks = await fetchDecks(server);
     // Needed only while the room is in setup; the server says whether a deck is still to be submitted.
-    this.deck = decks.find((d) => d.id === this.meta.deckId) ?? null;
+    this.deck = decks.find((d) => d.id === this.meta.deckId) ?? anyOf(decks) ?? null;
     const seated = !this.stopped && (await this.client.connect(server, handle)) && !this.stopped && (await this.sit());
     // The player may have left while it was on its way: whatever it opened since then closes too.
     if (this.stopped) await this.client.close();
@@ -90,7 +92,12 @@ class PracticeBot {
 
   private schedule() {
     if (this.stopped) return;
-    const { prompt, snapshot, connectionNote } = this.client.state;
+    const { phase, prompt, snapshot, connectionNote } = this.client.state;
+    if (this.client.closed || phase !== "room") {
+      this.lost = true;
+      void this.stop();
+      return follow();
+    }
     if (connectionNote) this.stale = prompt;
     if (this.busy) return;
     clearTimeout(this.timer);
@@ -122,7 +129,7 @@ class PracticeBot {
       if (prompt.candidates?.some((c) => c.action === "SUBMIT_DECK" && c.enabled) && this.deck && !snapshot.players[handle]?.deckSubmitted) {
         // A city or best-of-three room registers the deck's 40 main cards and its sideboard; preconstructed decks have none.
         const city = takesSideboard(snapshot.openingRule, snapshot.bestOf ?? 1) ? sideboardSplit(this.deck) : null;
-        await this.client.submit({
+        const receipt = await this.client.submit({
           cmdType: "SUBMIT_DECK",
           legendCardNo: this.deck.legendCardNo,
           championCardNo: this.deck.championCardNo,
@@ -132,6 +139,11 @@ class PracticeBot {
           battlefields: this.deck.battlefields,
           ...(this.deck.additionalLegendCardNos?.length ? { additionalLegendCardNos: this.deck.additionalLegendCardNos } : {}),
         });
+        if (receipt && !receipt.accepted) {
+          // The same deck would be refused again.
+          this.deck = null;
+          client.toast(`电脑的卡组没有通过，请换一套重新开房。${readableError(receipt.errorCode, receipt.message)}`);
+        }
         return;
       }
       const tried = this.tried.get(promptId) ?? new Set<string>();
@@ -172,28 +184,29 @@ const notify = () => listeners.forEach((fn) => fn());
 // The lobby has usually read the list already; this reuses that read (or the one still in flight).
 const fetchDecks = (server: string) => loadPreconstructed(server).catch((): PreconstructedDeck[] => []);
 
+const anyOf = (decks: PreconstructedDeck[]): PreconstructedDeck | undefined => decks[Math.floor(Math.random() * decks.length)];
+
 /** Creates a practice room for the player; the computer takes the other seat with a preconstructed deck. */
 export async function startPractice(level: Level, deckId: string | "random", openingRule?: string) {
   const decks = await fetchDecks(client.state.server);
-  const deck = deckId === "random" ? decks[Math.floor(Math.random() * decks.length)] : decks.find((d) => d.id === deckId);
+  const deck = deckId === "random" ? anyOf(decks) : decks.find((d) => d.id === deckId);
   if (!deck) {
     client.toast("无法读取电脑使用的卡组");
     return;
   }
-  const roomId = await client.createRoom(openingRule, 1, true);
-  if (!roomId) return;
-  const setup = { level, deckId: deck.id };
-  savePracticeSetup(roomId, setup);
-  follow(setup);
+  // Kept before the room is asked for: the page may be reloaded before it hears the room's number.
+  savePracticeSetup(NEW_ROOM, { level, deckId: deck.id });
+  await client.createRoom(openingRule, 1, true);
 }
 
 /**
- * The computer sits wherever the player practises and leaves when the player does. So it is back after a reload, on
- * 回到对局, and in the new room of a match continued with 续开. The room's board says that it is practice and whose seat
- * the other one is; a room just opened has nobody there yet, and startPractice gives its setup.
+ * The computer sits wherever the player practises and leaves when the player does. So it comes to a room just opened,
+ * and is back after a reload, on 回到对局, in the new room of a match continued with 续开, and when its own connection
+ * was lost while the player's was not. The room's board says that it is practice and whose seat the other one is; in a
+ * room just opened nobody has it yet.
  */
-function follow(opened?: PracticeSetup) {
-  const { phase, roomId, snapshot, handle, server } = client.state;
+function follow() {
+  const { phase, roomId, snapshot, handle, server, connectionNote } = client.state;
   // A reload signs in first; the seat comes after.
   if (phase === "connecting") return;
   if (bot && (phase !== "room" || roomId !== bot.meta.roomId)) {
@@ -201,10 +214,14 @@ function follow(opened?: PracticeSetup) {
     bot = null;
     notify();
   }
-  if (bot || phase !== "room" || snapshot?.mode !== "practice") return;
+  if (phase !== "room" || snapshot?.mode !== "practice") return;
+  // One that lost its seat comes in again, unless the match is over. While this page is cut off itself it waits, and so
+  // does one that had just tried in vain.
+  if (connectionNote && bot?.stopped) bot.lost = true;
+  if (bot && (!bot.lost || connectionNote || snapshot.timing.winnerPlayerId)) return;
   const before = Object.keys(snapshot.players).find((id) => id !== handle);
-  const setup = opened ?? practiceSetup(roomId) ?? (before ? { level: "normal" as const, deckId: "" } : null);
-  if (!setup) return;
+  if (!before && !practiceSetup(roomId)) movePracticeSetup(NEW_ROOM, roomId);
+  const setup = practiceSetup(roomId) ?? { level: "normal" as const, deckId: "" };
   const mine = new PracticeBot({ roomId, ...setup });
   const seat = before ?? botHandle((name) => mine.client.holdsKey(name));
   bot = mine;
