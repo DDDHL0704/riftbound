@@ -6,7 +6,8 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class PlayCardTargetPaymentReuseTests
 {
-    private const string BellowsBreath = "SFD·080/221";
+    // Switcheroo still lists ordered pairs. Bellows Breath uses the location picker.
+    private const string Switcheroo = "SFD·145/221";
 
     [Theory]
     [InlineData(3, 1, 6)]
@@ -14,7 +15,7 @@ public sealed class PlayCardTargetPaymentReuseTests
     public void OrdinaryTargetCombinationsQuoteOnce(int targets, int turn, long tick)
     {
         var state = GroupedTargetTests.Group(targets) with { TurnNumber = turn, Tick = tick };
-        Assert.True(CardBehaviorRegistry.TryGetByCardNo(BellowsBreath, out var spell));
+        Assert.True(CardBehaviorRegistry.TryGetByCardNo(Switcheroo, out var spell));
 
         var calls = 0;
         var selections = ActionPromptBuilder.PlayCardLegalTargetSelections(state, "P1", spell, null,
@@ -26,8 +27,8 @@ public sealed class PlayCardTargetPaymentReuseTests
             });
 
         Assert.Equal(1, calls);
-        Assert.Contains(selections, selection => selection.SequenceEqual(new[] { "D", "D2", "D3" }));
-        Assert.True(selections.Count >= 1 + targets + targets * (targets - 1) + targets * (targets - 1) * (targets - 2));
+        Assert.Contains(selections, selection => selection.SequenceEqual(["D", "D2"]));
+        Assert.True(selections.Count >= targets * (targets - 1));
     }
 
     [Fact]
@@ -39,7 +40,7 @@ public sealed class PlayCardTargetPaymentReuseTests
             ["D"] = state.CardObjects["D"] with { Tags = [CardObjectTags.UnitCard, CardObjectTags.Spellshield] }
         };
         state = state with { CardObjects = cards };
-        Assert.True(CardBehaviorRegistry.TryGetByCardNo(BellowsBreath, out var spell));
+        Assert.True(CardBehaviorRegistry.TryGetByCardNo(Switcheroo, out var spell));
 
         var quotedTaxes = new List<int>();
         var selections = ActionPromptBuilder.PlayCardLegalTargetSelections(state, "P1", spell, null,
@@ -52,7 +53,7 @@ public sealed class PlayCardTargetPaymentReuseTests
         Assert.Equal(2, quotedTaxes.Count);
         Assert.Contains(0, quotedTaxes);
         Assert.Contains(quotedTaxes, ward => ward > 0);
-        Assert.Contains(selections, selection => selection.SequenceEqual(new[] { "D2", "D3", "D4" }));
+        Assert.Contains(selections, selection => selection.SequenceEqual(["D2", "D3"]));
         Assert.DoesNotContain(selections, selection => selection.Contains("D"));
     }
 
@@ -60,7 +61,7 @@ public sealed class PlayCardTargetPaymentReuseTests
     public void TargetDependentManaPricesAreNotShared()
     {
         var state = GroupedTargetTests.Group(8) with { TurnNumber = 14, Tick = 500 };
-        Assert.True(CardBehaviorRegistry.TryGetByCardNo(BellowsBreath, out var spell));
+        Assert.True(CardBehaviorRegistry.TryGetByCardNo(Switcheroo, out var spell));
         spell = spell with { TargetTraitsManaReductionTags = CardObjectTags.UnitCard };
         var seen = new List<IReadOnlyList<string>>();
 

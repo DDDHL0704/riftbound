@@ -8,9 +8,9 @@ public sealed partial class CoreRuleEngine
 {
     internal const string MovementAttachmentWindow = "MOVEMENT_OPTIONAL_ATTACHMENT";
 
-    internal static bool IsMovementEquipmentCandidate(MatchState state, CardBehaviorDefinition behavior, string id, int index)
+    internal static bool IsMovementEquipmentCandidate(MatchState state, string player, CardBehaviorDefinition behavior, string id, int index)
         => behavior.MovesFriendlyEquipmentToChosenBattlefield && index == 0
-            ? IsFriendlyEquipmentMovementCandidate(state, state.PendingEffectPlay?.PlayerId ?? state.TurnPlayerId ?? "", id)
+            ? IsFriendlyEquipmentMovementCandidate(state, player, id)
             : !behavior.OptionalEquipmentAfterMovement || index == 0 || string.IsNullOrEmpty(behavior.OptionalEquipmentRequiredTag)
                 || state.CardObjects.TryGetValue(id, out var gear) && gear.Tags.Contains(behavior.OptionalEquipmentRequiredTag, StringComparer.Ordinal);
 
@@ -31,7 +31,7 @@ public sealed partial class CoreRuleEngine
             && state.CardObjects.TryGetValue(targets[0], out var unit)
             && state.CardObjects.TryGetValue(targets[1], out var gear)
             && IsFaceUpNonStandbyUnit(unit) && !gear.IsFaceDown && gear.Tags.Contains(CardObjectTags.EquipmentCard)
-            && IsMovementEquipmentCandidate(state, behavior, gear.ObjectId, index)
+            && IsMovementEquipmentCandidate(state, player, behavior, gear.ObjectId, index)
             && IsObjectOnField(state.PlayerZones, unit.ObjectId) && IsObjectOnField(state.PlayerZones, gear.ObjectId)
             && EffectiveFieldControllerId(state.PlayerZones, unit.ObjectId, unit) == player
             && EffectiveFieldControllerId(state.PlayerZones, gear.ObjectId, gear) == player;
