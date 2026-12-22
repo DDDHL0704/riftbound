@@ -64,6 +64,11 @@ internal static class AttachedRuleTextRules
         foreach (var copy in Copies(zones, cards, unit)) yield return copy;
     }
 
+    // CN 479.1.b: a copied skill works beside the unit's own, so each of them gives its aura.
+    internal static IEnumerable<StaticAuraSpec> StaticAuras(MatchState state,
+        IReadOnlyDictionary<string, PlayerZones> zones, CardObjectState source)
+        => Instances(zones, state.CardObjects, source).SelectMany(text => StaticAuraSpecRules.GetStaticAuras(text.CardNo));
+
     internal static IEnumerable<RuleTextInstance> ActivatedInstances(MatchState state, CardObjectState source,
         P4ActivatedAbilityDefinition ability)
     {

@@ -2339,7 +2339,9 @@ public static partial class MatchRecoveryValidator
         string diagnosticLabel,
         List<string> errors)
     {
-        if (string.Equals(actual, expected, StringComparison.Ordinal))
+        // The aura of a copied skill also names the armament holding the copy.
+        if (string.Equals(actual, expected, StringComparison.Ordinal)
+            || actual.StartsWith(expected + ":ATTACHED:", StringComparison.Ordinal))
         {
             return;
         }

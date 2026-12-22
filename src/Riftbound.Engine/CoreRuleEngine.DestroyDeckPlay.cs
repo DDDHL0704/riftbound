@@ -34,8 +34,7 @@ public sealed partial class CoreRuleEngine
         => item.BorrowedExhaust is { } borrowed
             ? IsBorrowedExhaustTarget(state, item.ControllerId, id,
                 BorrowedExhaustRules.Spec(state, borrowed)!, item.SourceObjectId)
-            : IsLegalDestroyFriendlyUnitLookTopPlayPowerPlusOneRecycleRestTarget(state,
-                item.ControllerId, item.SourceObjectId, id);
+            : IsLegalDestroyFriendlyUnitLookTopPlayPowerPlusOneRecycleRestTarget(state, item.ControllerId, id);
 
     private static StackResolutionResult ResolveDestroyDeckPlay(MatchState state, StackItemState item)
     {
@@ -101,9 +100,8 @@ public sealed partial class CoreRuleEngine
                 || !ValidDestroyDeckMightFrame(state, context.DeclaredFrame)
                 || !context.DeclaredFrame.CardObjects.TryGetValue(context.Source.ObjectId, out var declaredSource)
                 || declaredSource.ObjectGeneration != context.Source.Generation || declaredSource.CardNo != context.CardNo
-                || (borrowed is not null ? !IsObjectOnField(context.DeclaredFrame.PlayerZones, declaredSource.ObjectId)
-                    : !declaredSource.Tags.Contains(CardObjectTags.EquipmentCard)
-                        || !context.DeclaredFrame.PlayerZones[item.ControllerId].Base.Contains(declaredSource.ObjectId))
+                || !IsObjectOnField(context.DeclaredFrame.PlayerZones, declaredSource.ObjectId)
+                || borrowed is null && !declaredSource.Tags.Contains(CardObjectTags.EquipmentCard)
                 || EffectiveFieldControllerId(context.DeclaredFrame.PlayerZones, declaredSource.ObjectId, declaredSource) != item.ControllerId
                 || !context.DeclaredFrame.CardObjects.TryGetValue(context.Target.ObjectId, out var declaredTarget)
                 || declaredTarget.ObjectGeneration != context.Target.Generation || !IsFaceUpNonStandbyUnit(declaredTarget)

@@ -279,6 +279,16 @@ public sealed partial record MatchState
             "RECOMPUTED_FROM_CURRENT_BATTLE_STATE");
     }
 
+    // A copied skill's aura is listed beside the unit's own (CN 479.1.b); its id also names the armament.
+    // A grant that only fills a missing keyword still counts once.
+    private static IEnumerable<(StaticAuraSpec Aura, string CardNo, string CopyId)> ListedStaticAuras(
+        MatchState state, CardObjectState source)
+        => StaticAuraSpecRules.GetStaticAuras(source.CardNo).Select(aura => (aura, source.CardNo!, ""))
+            .Concat(AttachedRuleTextRules.Copies(state, source)
+                .SelectMany(copy => StaticAuraSpecRules.GetStaticAuras(copy.CardNo)
+                    .Where(aura => aura.OnlyIfMissingKeyword != true)
+                    .Select(aura => (aura, copy.CardNo, ":" + copy.Id))));
+
     private static IReadOnlyList<ContinuousEffectState> BuildSameBattlefieldOtherFriendlyUnitsKeywordAuraEffects(MatchState state)
     {
         var effects = new List<ContinuousEffectState>();
@@ -304,8 +314,8 @@ public sealed partial record MatchState
             var battlefieldObjectId = state.ObjectLocations.GetValueOrDefault(sourceObjectId)?.BattlefieldObjectId;
             var atBase = sourceLocation.Zone == "BASE";
             IReadOnlyList<string>? participantObjectIds = null;
-            foreach (var aura in StaticAuraSpecRules.GetStaticAuras(source.CardNo)
-                .Where(StaticAuraSpecRules.IsSameBattlefieldOtherFriendlyKeywordStaticAura))
+            foreach (var (aura, _, copyId) in ListedStaticAuras(state, source)
+                .Where(listed => StaticAuraSpecRules.IsSameBattlefieldOtherFriendlyKeywordStaticAura(listed.Aura)))
             {
                 if (atBase && aura.Duration != "WHILE_SOURCE_AND_TARGET_ON_PUBLIC_FIELD")
                 {
@@ -326,7 +336,7 @@ public sealed partial record MatchState
                     }
 
                     effects.Add(new ContinuousEffectState(
-                        $"RULE_TEXT:SAME_BATTLEFIELD_OTHER_FRIENDLY_UNITS_KEYWORD:{sourceObjectId}:{participantObjectId}:{aura.GrantedKeyword}",
+                        $"RULE_TEXT:SAME_BATTLEFIELD_OTHER_FRIENDLY_UNITS_KEYWORD:{sourceObjectId}:{participantObjectId}:{aura.GrantedKeyword}{copyId}",
                         "OBJECT",
                         ContinuousEffectLayers.RuleText,
                         atBase ? aura.Duration : "WHILE_SOURCE_AND_TARGET_AT_SAME_BATTLEFIELD",
@@ -371,8 +381,8 @@ public sealed partial record MatchState
 
             var battlefieldObjectId = state.ObjectLocations.GetValueOrDefault(sourceObjectId)?.BattlefieldObjectId;
             var atBase = sourceLocation.Zone == "BASE";
-            foreach (var aura in StaticAuraSpecRules.GetStaticAuras(source.CardNo)
-                .Where(StaticAuraSpecRules.IsSameBattlefieldOtherFriendlyPowerStaticAura))
+            foreach (var (aura, sourceCardNo, copyId) in ListedStaticAuras(state, source)
+                .Where(listed => StaticAuraSpecRules.IsSameBattlefieldOtherFriendlyPowerStaticAura(listed.Aura)))
             {
                 // Bare "here" includes the source's base (CN 198). Text that
                 // names the source's battlefield still requires a battlefield.
@@ -395,7 +405,7 @@ public sealed partial record MatchState
                     var participant = state.CardObjects[participantObjectId];
                     var targetDependencyObjectIds = PublicFieldDependencyObjectIds(state, [participantObjectId]);
                     effects.Add(new ContinuousEffectState(
-                        $"{metadata.EffectIdPrefix}:{sourceObjectId}:{participantObjectId}",
+                        $"{metadata.EffectIdPrefix}:{sourceObjectId}:{participantObjectId}{copyId}",
                         atBase ? "OBJECT" : "BATTLEFIELD",
                         ContinuousEffectLayers.StaticAura,
                         atBase ? "WHILE_SOURCE_AND_TARGET_ON_PUBLIC_FIELD" : aura.Duration,
@@ -405,7 +415,7 @@ public sealed partial record MatchState
                         participant.Power,
                         participant.Power + StaticAuraSpecRules.PowerDeltaForSource(aura, source),
                         aura.Kind,
-                        source.CardNo,
+                        sourceCardNo,
                         metadata.SourcePath,
                         true,
                         LayerEngineFoundationResiduals(),
@@ -497,8 +507,8 @@ public sealed partial record MatchState
                 continue;
             }
 
-            foreach (var aura in StaticAuraSpecRules.GetStaticAuras(source.CardNo)
-                .Where(StaticAuraSpecRules.IsPublicFieldFriendlyPowerStaticAura))
+            foreach (var (aura, sourceCardNo, copyId) in ListedStaticAuras(state, source)
+                .Where(listed => StaticAuraSpecRules.IsPublicFieldFriendlyPowerStaticAura(listed.Aura)))
             {
                 if (!TryGetPublicFieldFriendlyPowerStaticAuraSourceControllerId(
                         state,
@@ -532,7 +542,7 @@ public sealed partial record MatchState
                     var participant = state.CardObjects[participantObjectId];
                     var targetDependencyObjectIds = PublicFieldDependencyObjectIds(state, [participantObjectId]);
                     effects.Add(new ContinuousEffectState(
-                        $"{metadata.EffectIdPrefix}:{sourceObjectId}:{participantObjectId}",
+                        $"{metadata.EffectIdPrefix}:{sourceObjectId}:{participantObjectId}{copyId}",
                         "OBJECT",
                         ContinuousEffectLayers.StaticAura,
                         aura.Duration,
@@ -542,7 +552,7 @@ public sealed partial record MatchState
                         participant.Power,
                         participant.Power + StaticAuraSpecRules.PowerDeltaForSource(aura, source),
                         aura.Kind,
-                        source.CardNo,
+                        sourceCardNo,
                         metadata.SourcePath,
                         true,
                         LayerEngineFoundationResiduals(),
@@ -679,10 +689,10 @@ public sealed partial record MatchState
                 continue;
             }
 
-            foreach (var aura in StaticAuraSpecRules.GetStaticAuras(source.CardNo)
-                .Where(StaticAuraSpecRules.IsPublicFieldFriendlyKeywordStaticAura)
-                .Where(aura => string.Equals(
-                    aura.TargetScope,
+            foreach (var (aura, _, copyId) in ListedStaticAuras(state, source)
+                .Where(listed => StaticAuraSpecRules.IsPublicFieldFriendlyKeywordStaticAura(listed.Aura))
+                .Where(listed => string.Equals(
+                    listed.Aura.TargetScope,
                     StaticAuraTargetScopes.OtherFriendlyUnits,
                     StringComparison.Ordinal)))
             {
@@ -698,7 +708,7 @@ public sealed partial record MatchState
                 foreach (var participantObjectId in participantObjectIds)
                 {
                     effects.Add(new ContinuousEffectState(
-                        $"RULE_TEXT:OTHER_FRIENDLY_UNITS_KEYWORD:{sourceObjectId}:{participantObjectId}:{aura.GrantedKeyword}",
+                        $"RULE_TEXT:OTHER_FRIENDLY_UNITS_KEYWORD:{sourceObjectId}:{participantObjectId}:{aura.GrantedKeyword}{copyId}",
                         "OBJECT",
                         ContinuousEffectLayers.RuleText,
                         aura.Duration,
@@ -729,10 +739,10 @@ public sealed partial record MatchState
                 continue;
             }
 
-            foreach (var aura in StaticAuraSpecRules.GetStaticAuras(source.CardNo)
-                .Where(StaticAuraSpecRules.IsPublicFieldFriendlyKeywordStaticAura)
-                .Where(aura => string.Equals(
-                    aura.TargetScope,
+            foreach (var (aura, _, copyId) in ListedStaticAuras(state, source)
+                .Where(listed => StaticAuraSpecRules.IsPublicFieldFriendlyKeywordStaticAura(listed.Aura))
+                .Where(listed => string.Equals(
+                    listed.Aura.TargetScope,
                     StaticAuraTargetScopes.FriendlyFilteredUnits,
                     StringComparison.Ordinal)))
             {
@@ -749,7 +759,7 @@ public sealed partial record MatchState
                 {
                     if (!CoreRuleEngine.MissingResourceKeywordAuraApplies(state, sourceObjectId, participantObjectId, aura)) continue;
                     effects.Add(new ContinuousEffectState(
-                        $"RULE_TEXT:FRIENDLY_FILTERED_UNITS_KEYWORD:{sourceObjectId}:{participantObjectId}:{aura.GrantedKeyword}",
+                        $"RULE_TEXT:FRIENDLY_FILTERED_UNITS_KEYWORD:{sourceObjectId}:{participantObjectId}:{aura.GrantedKeyword}{copyId}",
                         "OBJECT",
                         ContinuousEffectLayers.RuleText,
                         aura.Duration,
