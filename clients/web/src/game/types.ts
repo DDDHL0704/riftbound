@@ -529,6 +529,8 @@ export type PlayCostQuote = {
     /** Power in the pool, the runes the play recycles included: of any color, and per color. */
     availableRainbowPower?: number;
     availablePowerByTrait?: Record<string, number>;
+    /** The ways a reduction can take its power off this cost, by color ("SPELL_POWER_REDUCTION:red:1"). */
+    spellPowerReductionChoices?: Choice[];
   };
   /** The play needs targets the quoted command did not name yet. */
   requiresTargetSelection?: boolean;

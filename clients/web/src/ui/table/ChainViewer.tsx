@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { cardInfo, cardName } from "../../game/cards";
+import { abilityText, cardInfo, cardName } from "../../game/cards";
 import { chainTargets } from "../../game/chainTargets";
 import type { GameObject, Snapshot, StackItem } from "../../game/types";
 import { EffectText, holdToRead, type HoverHandler } from "../Card";
@@ -54,8 +54,6 @@ function entries(snapshot: Snapshot, objects: Record<string, GameObject>, meId: 
     const cardNo = (item.cardNo as string | undefined) ?? objects[src]?.cardNo ?? undefined;
     const info = cardInfo(cardNo);
     const label = typeof item.abilityLabel === "string" && item.abilityLabel ? item.abilityLabel : undefined;
-    // The server's label often repeats the card's name ("学徒铁匠：移动后…"); the entry already shows it.
-    const ability = label && info?.name && label.startsWith(`${info.name}：`) ? label.slice(info.name.length + 1) : label;
     const damaged = (item.damageDestruction as { damagedUnit?: { objectId?: string } } | undefined)?.damagedUnit?.objectId;
     const chosen = chainTargets(item);
     if (damaged && !chosen.some((t) => t.id === damaged)) chosen.push({ id: damaged, valid: true });
@@ -63,7 +61,7 @@ function entries(snapshot: Snapshot, objects: Record<string, GameObject>, meId: 
       const t = named(id);
       return t ? [{ ...t, valid }] : [];
     });
-    return { key, mine, hidden: false, cardNo, name: info?.name ?? label ?? "效果", ability: info ? ability : undefined, text: info?.effect, targets };
+    return { key, mine, hidden: false, cardNo, name: info?.name ?? label ?? "效果", ability: info ? abilityText(label, cardNo) : undefined, text: info?.effect, targets };
   });
 }
 
