@@ -3,12 +3,15 @@ import { cardName, nameObjectIds } from "./cards";
 import type { Choice, GameObject } from "./types";
 
 /**
- * A rule choice asked midway through an effect arrives as one flat list of the server's options: every amount of
- * power, every amount of each colour, and for each rune "tap it" and "recycle it" under the same words. Sorted by what
- * each option does, the list reads as a question: a row of numbers, the runes or units as cards under one line saying
- * what clicking them does, and the rarely needed ways to pay kept out of the way.
+ * A rule choice asked midway through an effect arrives as one flat list of the server's options: every unit by its
+ * name, every amount of power, every amount of each colour, and for each rune "tap it" and "recycle it" under the same
+ * words. Sorted by what each option does, the list reads as a question: the cards to pick from, a row of numbers, the
+ * runes or units as cards under one line saying what clicking them does, and the rarely needed ways to pay kept out of
+ * the way.
  */
 export type RuleChoiceParts = {
+  /** Every answer is a card (which unit is destroyed, which goes back to hand): those cards, under the title alone. */
+  cards: OnObject[];
   /** Units about to be destroyed, each with the answers that save it. Empty for every other question. */
   rescues: Rescue[];
   /** "Pay N power" of any colour, by amount. */
@@ -25,7 +28,7 @@ export type RuleChoiceParts = {
 
 type OnObject = { choice: Choice; object: GameObject };
 
-/** One unit about to be destroyed: the runes that can pay for the same effect as cards, anything else as a button. */
+/** One unit about to be destroyed: what can be paid or used up for the same effect as cards, anything else as a button. */
 export type Rescue = { unit: GameObject; answers: Choice[]; groups: { verb: string; options: OnObject[] }[] };
 
 /** More answers than this, and nothing else to lay out, and the names are searched instead of listed as buttons. */
@@ -43,6 +46,8 @@ const VERB: [RegExp, string][] = [
 
 /** Options that only add to the pool, after which the server asks the same question again. */
 export const onlyGains = (id: string) => /^(TAP_RUNE|RECYCLE_RUNE|RESOURCE|LEGEND_RESOURCE):/.test(id);
+/** Refusing what is offered, or going back a step: a quieter button after the answers. */
+export const wayOut = (id: string) => /DECLINE|^SKIP$|^CANCEL_/.test(id);
 
 const DESTRUCTION = "DESTRUCTION_REPLACEMENT";
 /** Saving a unit for power: 腕豪, 来路不明的武器 (PAY asks its controller when that is the other player), 鲜血祭坛. */
@@ -55,11 +60,28 @@ const SAVED_BY: Record<string, { rune: string; by: string }> = {
   PAID_RECALL: { rune: "红色符文", by: "来路不明的武器将其召回，保留伤害" },
 };
 
-/** The units about to be destroyed, in the server's order, when power can save one. An option names its unit first. */
-export function rescuedUnits(choices: Choice[], kind: string | null | undefined): string[] {
-  if (kind !== DESTRUCTION || !choices.some((c) => PAID_RESCUE.test(c.id))) return [];
-  return [...new Set(choices.filter((c) => c.id !== "DECLINE" && !onlyGains(c.id)).flatMap((c) => c.objectIds?.slice(0, 1) ?? []))];
+/** The one 中娅沙漏 that can save any of several units, when that is all the question holds: which one is it to be? */
+function onlyGlass(choices: Choice[], kind: string | null | undefined): string | undefined {
+  if (kind !== DESTRUCTION || choices.length < 2 || !choices.every((c) => c.id.startsWith("GEAR:"))) return undefined;
+  const glasses = new Set(choices.map((c) => c.objectIds?.[1]));
+  return glasses.size === 1 ? [...glasses][0] : undefined;
 }
+
+/**
+ * The units about to be destroyed, in the server's order, each to stand beside what saves it. An option names its unit
+ * first. None when the units themselves are the answers (one 中娅沙漏 for several of them).
+ */
+export function rescuedUnits(choices: Choice[], kind: string | null | undefined): string[] {
+  if (kind !== DESTRUCTION || onlyGlass(choices, kind)) return [];
+  return [...new Set(choices.filter((c) => !wayOut(c.id) && !onlyGains(c.id)).flatMap((c) => c.objectIds?.slice(0, 1) ?? []))];
+}
+
+/**
+ * The cards a question is about, to number the ones that look alike: those to pick from, units about to be destroyed
+ * and what is used up to save them. Runes that look alike are alike.
+ */
+export const namedCards = (choices: Choice[], objects: Record<string, GameObject>) =>
+  choices.filter((c) => !onlyGains(c.id)).flatMap(choiceObjectIds).filter((id) => objects[id] && !objects[id].tags.includes("CARD_TYPE:RUNE"));
 
 /**
  * Giving up refuses every optional effect for all the units at once, paid or not, and leaves the others in force:
@@ -67,7 +89,7 @@ export function rescuedUnits(choices: Choice[], kind: string | null | undefined)
  */
 function giveUp(choices: Choice[], objects: Record<string, GameObject>) {
   const anyway = choices.filter((c) => APPLIES_ANYWAY.test(c.id));
-  const refused = choices.filter((c) => c.id !== "DECLINE" && !anyway.includes(c));
+  const refused = choices.filter((c) => !wayOut(c.id) && !anyway.includes(c));
   const paid = refused.filter((c) => PAID_RESCUE.test(c.id) || onlyGains(c.id));
   const units = new Set(refused.filter((c) => !onlyGains(c.id)).map((c) => c.objectIds?.[0]));
   const several = units.size > 1 || (paid.length > 0 && paid.length < refused.length);
@@ -84,16 +106,33 @@ function rescuesOf(choices: Choice[], objects: Record<string, GameObject>, kind:
     const unit = objects[id];
     if (!unit?.cardNo) return [];
     const row: Rescue = { unit, answers: [], groups: [] };
-    for (const c of choices) {
-      if (c.objectIds?.[0] !== id || onlyGains(c.id)) continue;
-      const saved = SAVED_BY[c.id.split(":")[0]];
+    const mine = choices.filter((c) => c.objectIds?.[0] === id && !onlyGains(c.id));
+    const glasses = mine.filter((c) => c.id.startsWith("GEAR:")).length;
+    const offer = (verb: string, choice: Choice, object: GameObject) => {
+      const group = row.groups.find((g) => g.verb === verb);
+      if (group) group.options.push({ choice, object });
+      else row.groups.push({ verb, options: [{ choice, object }] });
+    };
+    for (const c of mine) {
+      const [by] = c.id.split(":");
+      const saved = SAVED_BY[by];
       const rune = objects[/:RUNE:(.+)$/.exec(c.id)?.[1] ?? ""];
       if (saved && rune) {
         // The weapon's controller pays, who may be the other player when the unit changed hands.
-        const verb = `${rune.controllerId === unit.controllerId ? "" : "对手"}回收一枚${saved.rune}，${saved.by}`;
-        const group = row.groups.find((g) => g.verb === verb);
-        if (group) group.options.push({ choice: c, object: rune });
-        else row.groups.push({ verb, options: [{ choice: c, object: rune }] });
+        offer(`${rune.controllerId === unit.controllerId ? "" : "对手"}回收一枚${saved.rune}，${saved.by}`, c, rune);
+        continue;
+      }
+      // Used up or destroyed instead of the unit: the card says which one. The unit may even name itself.
+      const instead = objects[c.objectIds?.[1] ?? ""];
+      const saves = `让${cardName(unit.cardNo)}休眠召回`;
+      if (by === "GEAR" && instead?.cardNo) {
+        if (glasses > 1) offer(`摧毁一个${cardName(instead.cardNo)}，${saves}`, c, instead);
+        else row.answers.push({ ...c, label: `摧毁${cardName(instead.cardNo)}，${saves}` });
+        continue;
+      }
+      if (by === "SACRIFICE_RECALL") {
+        if (instead?.cardNo) offer(`摧毁一名友方单位，${saves}`, c, instead);
+        else row.answers.push({ ...c, label: `摧毁${cardName(unit.cardNo)}自己` });
         continue;
       }
       const trait = /:TRAIT:(.+)$/.exec(c.id)?.[1] ?? (c.id.startsWith("PAID_RECALL:") ? "red" : undefined);
@@ -114,9 +153,30 @@ function tableObject(c: Choice, objects: Record<string, GameObject>) {
     .find((o) => o?.cardNo && o.tags.some((t) => t === "CARD_TYPE:RUNE" || t === "CARD_TYPE:UNIT"));
 }
 
+/** An option's words without its object's id, and without the brackets that only held the id. */
+const wordsWithout = (label: string, id: string) => label.split(id).join("*").replace(/\s*（?\*）?\s*/g, "");
+
+/**
+ * The card each answer stands for, when picking a card is all the question asks: an option says its card's name, at most
+ * after the verb the title has (复制 盖伦), or names a unit for the only 中娅沙漏 to save. Empty as soon as one answer is
+ * anything else.
+ */
+function cardAnswers(choices: Choice[], objects: Record<string, GameObject>, kind: string | null | undefined): OnObject[] {
+  const glass = onlyGlass(choices, kind);
+  const answers = choices.filter((c) => !wayOut(c.id));
+  const cards = answers.flatMap((choice) => {
+    const object = glass ? objects[choice.objectIds![0]] : choiceObjectIds(choice).map((id) => objects[id]).find((o) => o?.cardNo);
+    if (!object?.cardNo) return [];
+    return glass || choice.id === object.objectId || wordsWithout(choice.label, object.objectId).endsWith(cardName(object.cardNo)) ? [{ choice, object }] : [];
+  });
+  return new Set(cards.map((o) => o.object.objectId)).size === answers.length ? cards : [];
+}
+
 export function ruleChoiceParts(choices: Choice[], objects: Record<string, GameObject>, kind?: string | null): RuleChoiceParts {
-  const parts: RuleChoiceParts = { rescues: rescuesOf(choices, objects, kind), amounts: [], groups: [], more: [], rest: [], long: false };
-  const placed = new Set(parts.rescues.flatMap((r) => [...r.answers, ...r.groups.flatMap((g) => g.options.map((o) => o.choice))]).map((c) => c.id));
+  const parts: RuleChoiceParts = { cards: cardAnswers(choices, objects, kind), rescues: rescuesOf(choices, objects, kind), amounts: [], groups: [], more: [], rest: [], long: false };
+  const placed = new Set(
+    [...parts.cards.map((o) => o.choice), ...parts.rescues.flatMap((r) => [...r.answers, ...r.groups.flatMap((g) => g.options.map((o) => o.choice))])].map((c) => c.id),
+  );
   // Options on a table object, keyed by what they do: the id and the words with the object's id taken out. Words that
   // still differ (移除 盖伦, 移除 诺克萨斯) name their objects already and stay buttons.
   const byVerb = new Map<string, OnObject[]>();
@@ -137,10 +197,10 @@ export function ruleChoiceParts(choices: Choice[], objects: Record<string, GameO
       parts.rest.push(c);
       continue;
     }
-    const words = c.label.split(object.objectId).join("*");
+    const words = wordsWithout(c.label, object.objectId);
     const key = `${c.id.split(object.objectId).join("*")}|${words}`;
     // The words shown above the cards: shortened for runes, else the options' shared sentence without the id.
-    if (!verbs.has(key)) verbs.set(key, VERB.find(([re]) => re.test(c.id))?.[1] ?? words.replace(/\s*（?\*）?\s*/g, ""));
+    if (!verbs.has(key)) verbs.set(key, VERB.find(([re]) => re.test(c.id))?.[1] ?? nameObjectIds(words, objects));
     byVerb.set(key, [...(byVerb.get(key) ?? []), { choice: c, object }]);
   }
   for (const [key, options] of byVerb) {
@@ -162,9 +222,12 @@ export function ruleChoiceParts(choices: Choice[], objects: Record<string, GameO
     parts.groups = parts.groups.filter((g) => g !== tap);
     parts.more.push(...tap.options.map((o) => o.choice));
   }
-  parts.long = !parts.rescues.length && !parts.amounts.length && !parts.groups.length && parts.rest.filter((c) => !/DECLINE/.test(c.id)).length > LONG_LIST;
+  parts.long = !parts.cards.length && !parts.rescues.length && !parts.amounts.length && !parts.groups.length && parts.rest.filter((c) => !wayOut(c.id)).length > LONG_LIST;
   return parts;
 }
+
+/** 莫德凯撒 destroying itself instead: lit on the table it would look like the unit to save, so it is only a quiet button. */
+export const itself = (c: Choice) => c.id.startsWith("SACRIFICE_RECALL:") && c.objectIds?.length === 1;
 
 /**
  * The cards and places on the table that answer the question when clicked, each with its answer. One that several
@@ -173,12 +236,24 @@ export function ruleChoiceParts(choices: Choice[], objects: Record<string, GameO
  */
 export function answersOnTable(choices: Choice[]): Map<string, string> {
   const named = new Map<string, string[]>();
-  for (const c of choices) for (const id of choiceObjectIds(c)) named.set(id, [...(named.get(id) ?? []), c.id]);
+  for (const c of choices) if (!itself(c)) for (const id of choiceObjectIds(c)) named.set(id, [...(named.get(id) ?? []), c.id]);
   return new Map([...named].flatMap(([id, options]) => (options.length === 1 ? [[id, options[0]] as const] : [])));
 }
 
-/** Worth laying out: units to save, amounts, repeated per-object options or a long list, which read badly as a column of buttons. */
-export const needsLayout = (p: RuleChoiceParts) => p.rescues.length > 0 || p.amounts.length > 1 || p.groups.length > 0 || p.long;
+/**
+ * Whether the table alone answers the question, so the box can wait at its edge instead of covering the cards to click.
+ * `lit` tells whether an answer's card or place is out on the table. Several units beside what saves them need the
+ * width of the middle.
+ */
+export function askedOnTable(choices: Choice[], kind: string | null | undefined, lit: (id: string) => boolean): boolean {
+  if (rescuedUnits(choices, kind).length > 1) return false;
+  const table = answersOnTable(choices);
+  const answers = choices.filter((c) => !wayOut(c.id) && !itself(c));
+  return answers.length > 0 && answers.every((c) => choiceObjectIds(c).some((id) => table.has(id) && lit(id)));
+}
+
+/** Worth laying out: cards, units to save, amounts, repeated per-object options or a long list, which read badly as a column of buttons. */
+export const needsLayout = (p: RuleChoiceParts) => p.cards.length > 0 || p.rescues.length > 0 || p.amounts.length > 1 || p.groups.length > 0 || p.long;
 
 /** The server's sentence, shown as it is. */
 const REASON = (reason: string) => reason;
@@ -213,7 +288,7 @@ const RULE_TITLE: Record<string, RuleTitle> = {
   SPELL_CHOICE_REMAKE: { title: "为法术重新选择" },
   [DESTRUCTION]: {
     title: "单位即将被摧毁",
-    // Beside each unit stands what saves it, which says as much.
+    // Beside each unit stands what saves it, which says as much; 鲜血祭坛 names no unit until it can be paid.
     note: (r, choices) => (!r.startsWith("当前可用") ? r : rescuedUnits(choices, DESTRUCTION).length ? undefined : "可以用下面的效果代替摧毁"),
     decline: giveUp,
   },
@@ -222,7 +297,9 @@ const RULE_TITLE: Record<string, RuleTitle> = {
   DISTRIBUTED_DAMAGE_TARGETS: { title: "移除一个伤害目标", note: REASON },
   MOVEMENT_SELECTION: { title: "选择移动", note: REASON },
   MOVEMENT_DESTINATION: { title: "选择移动到的战场" },
-  EACH_PLAYER_DESTROY_OWN_UNIT: { title: "选择要摧毁的单位", note: REASON },
+  EACH_PLAYER_DESTROY_OWN_UNIT: { title: "选择要摧毁的单位", stack: true },
+  KINGS_EDICT_CHOOSE_UNIT: { title: "选择要摧毁的单位", stack: true },
+  HURRICANE_SWEEP_RETURN_UNIT: { title: "选择返回手牌的单位", stack: true },
   MASS_DESTRUCTION_SURVIVOR: { title: "选择保留的单位", note: REASON },
   OWNER_MAIN_DECK_POSITION: { title: "放到主牌堆顶部还是底部" },
   FIRST_DEATH_OCCURRENCE: { title: "选择首次死亡", note: REASON },
@@ -256,16 +333,31 @@ const RULE_TITLE: Record<string, RuleTitle> = {
   UNIT_ENTRY_STATE: { title: "选择进场状态" },
 };
 
-/** The options, giving up in plainer words where this kind of question has them. */
+/** The options, giving up and going back in plainer words where this kind of question has them. */
 export function plainDecline(choices: Choice[], kind: string | null | undefined, objects: Record<string, GameObject>): Choice[] {
   const label = kind ? RULE_TITLE[kind]?.decline?.(choices, objects) : undefined;
-  return label ? choices.map((c) => (c.id === "DECLINE" ? { ...c, label } : c)) : choices;
+  return choices.map((c) => (label && c.id === "DECLINE" ? { ...c, label } : c.id.startsWith("CANCEL_") ? { ...c, label: "返回" } : c));
 }
 
-/** Title and note for a rule choice of this kind; undefined when the server's title already reads well. */
-export function ruleChoiceTitle(kind: string | null | undefined, reason: string | undefined, objects: Record<string, GameObject>, choices: Choice[]) {
+/** The last step of paying by colour: how much, then of which colours. */
+const CONFIRM_PAYMENT = /^(确认支付[^：]+)：(.+?)。?$/;
+
+/**
+ * Title and note for a rule choice of this kind; undefined when the server's title already reads well. `source` is the
+ * card asking, where the options name it.
+ */
+export function ruleChoiceTitle(
+  kind: string | null | undefined,
+  reason: string | undefined,
+  objects: Record<string, GameObject>,
+  choices: Choice[],
+): { title: string; note?: string; stack?: boolean; source?: string } | undefined {
   const t = kind ? RULE_TITLE[kind] : undefined;
   if (!t) return undefined;
+  const glass = onlyGlass(choices, kind);
+  if (glass) return { title: "选择要救的单位", source: glass };
+  const paid = CONFIRM_PAYMENT.exec(reason ?? "");
+  if (paid) return { title: paid[1], note: paid[2], stack: t.stack };
   const note = typeof t.note === "function" ? (reason ? t.note(nameObjectIds(reason, objects), choices) : undefined) : t.note;
   return { title: t.title, note, stack: t.stack };
 }

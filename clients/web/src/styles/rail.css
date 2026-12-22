@@ -345,9 +345,10 @@ body:has(.decide .decide__body > *) .rail__title {
 .choices--cards {
   gap: 12px;
 }
-/* Room for the runes' glow, which the box's scrolling body would cut off at its edge. */
-.choices--runes {
-  padding: 3px;
+/* The numbers on top of the cards keep clear of the title or the line above. */
+.panel > .choices--cards:first-child,
+.panel__group > .choices--cards {
+  margin-top: 6px;
 }
 /* Numbers to pick from: equal cells, as many to a row as fit (four in the box at the edge). */
 .choices--numbers {
@@ -376,7 +377,7 @@ body:has(.decide .decide__body > *) .rail__title {
 /* Giving up stays in sight where the options above it scroll (a phone on its side). */
 .rulechoice > .btn:not(.btn--primary) {
   position: sticky;
-  bottom: 0;
+  bottom: -8px; /* down to the edge of the scrolling body, past its padding */
   z-index: 4; /* over the numbers and marks at the cards' corners */
   background: linear-gradient(var(--glass-hi), var(--glass-hi)), #1a1426;
 }
@@ -387,12 +388,19 @@ body:has(.decide .decide__body > *) .rail__title {
   gap: 10px;
   align-items: center;
 }
-/* Room for the marks at its corners, which the box's scrolling body would cut off. */
+/* Room for the numbers at its corners. */
 .rescue > .choices__slot {
   margin: 10px 6px 6px;
 }
 .rescue p {
   color: var(--text);
+}
+/* At the edge there is one unit: the first line stands beside it, everything else takes the width below. */
+.decide.is-side .rescue :is(.panel, .panel__group) {
+  display: contents;
+}
+.decide.is-side .rescue :is(.choices, .btn, .btn ~ .panel__group > p, .panel__group ~ .panel__group > p) {
+  grid-column: 1 / -1;
 }
 /* An ability's effects to choose from: one row each. */
 .choices--options {
@@ -954,6 +962,9 @@ body:has(.decide .decide__body > *) .rail__title {
   gap: 12px;
   min-height: 0;
   overflow-y: auto;
+  /* The numbers and marks stick out over the cards' corners; without this room the scrolling would cut them off. */
+  margin: -10px -8px -8px;
+  padding: 10px 8px 8px;
 }
 /* Folded: a small bar at the top of the board, so the board underneath can be read. */
 .decide.is-folded {
@@ -989,18 +1000,29 @@ body:has(.decide .decide__body > *) .rail__title {
   gap: 8px;
 }
 .decide.is-side .decide__title {
-  font-size: 17px;
+  font-size: min(17px, calc(var(--dock-w) / 9.4)); /* nine characters stay on one line, also in the narrower box */
+}
+.decide.is-side .decide__source {
+  display: block;
+  width: fit-content;
+  margin: 4px 0 0;
 }
 .decide.is-side .dmg-actions {
   grid-template-columns: 1fr;
 }
 /* Cards on offer at the edge: two to a row in the narrow box (a battlefield lies down and takes a row). */
 .decide.is-side .choices--cards {
-  gap: 8px;
+  gap: 14px 8px;
   justify-content: center;
 }
-.decide.is-side .choices--cards .card-slot {
-  --w: 72px;
+.decide.is-side :is(.choices--cards, .rescue) .card-slot:not(.card-slot--rune) {
+  --w: calc(var(--dock-w) / 2 - 8px);
+}
+/* So an exhausted one stands up here, only dimmed; the table shows it lying down. */
+.decide.is-side .card-slot--exhausted:not(.card-slot--rune) {
+  --lying: 0deg;
+  width: var(--w);
+  height: calc(var(--w) * var(--card-ratio));
 }
 
 /* One control per damage target, laid over its card on the table. */
