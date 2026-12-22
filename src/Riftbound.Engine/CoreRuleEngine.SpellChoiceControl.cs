@@ -146,7 +146,8 @@ public sealed partial class CoreRuleEngine
                             && CurrentChosenIncarnation(state, execution, id)) continue;
                         var scope = IsStandbyReactionStackItem(definition, spell) ? definition.StandbyReactionTargetScope : PlayCardTargetScopeForBehavior(definition);
                         if (!IsLegalChosenCardTarget(state, spell.ControllerId, id, index, targets, scope, definition)
-                            || !PermanentPlayHereTargetAllowed(state, spell, definition, id)) continue;
+                            || !PermanentPlayHereTargetAllowed(state, spell, definition, id)
+                            || !WithinDestroyedUnitCosts(state, definition, [id], spell)) continue;
                         var label = ChoiceObjectLabel(state, id, spell.ControllerId);
                         if (label is null) continue;
                         var generations = execution.TargetGenerations.Where(p => targets.Contains(p.Key)).ToDictionary(p => p.Key, p => p.Value);

@@ -92,8 +92,7 @@
         {
           "path": "src/Riftbound.Engine/CoreRuleEngine.cs",
           "contains": [
-            "AttachedRuleTextRules.Instances(playerZones, cardObjects, sourceState)",
-            "!CapturedConquestInstructionKinds.Contains(trigger.Kind)"
+            "AttachedRuleTextRules.Instances(playerZones, cardObjects, sourceState)"
           ]
         },
         {

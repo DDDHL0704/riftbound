@@ -84,7 +84,8 @@ public sealed class ArmamentHoldScoreTests
     {
         var s = Position() with { PlayerScores = new Dictionary<string, int> { ["P1"] = 6, ["P2"] = 0 } };
         var game = new Driver(s); await Hold(game); Assert.Equal(7, game.State.PlayerScores["P1"]);
-        await game.Top(); Assert.Equal(8, game.State.PlayerScores["P1"]); Assert.Equal("P1", game.State.WinnerPlayerId); await game.Replay();
+        await game.Top(); Assert.Equal(8, game.State.PlayerScores["P1"]); Assert.Equal("P1", game.State.WinnerPlayerId);
+        Assert.Single(game.Events(), e => e.Event.Kind == "MATCH_WON"); await game.Replay();
     }
 
     [Fact]
