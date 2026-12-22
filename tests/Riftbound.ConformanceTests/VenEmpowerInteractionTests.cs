@@ -230,6 +230,20 @@ public sealed class VenEmpowerInteractionTests
         await game.Replay();
     }
 
+    // CN 432.3.c.1: the match is over at once, so the second half of the skill never comes up.
+    [Fact]
+    public async Task KarloxWinningByBurningTheDeckOutLeavesNothingWaiting()
+    {
+        var state = KarloxPosition("OGN·219/298", 0);
+        var game = new Driver(state with { PlayerScores = new Dictionary<string, int>(state.PlayerScores) { ["P1"] = 7 } });
+        await game.Act("P1", new ActivateAbilityCommand("UNIT", "EMPOWER:0:0", [])); await game.Top();
+        var opponent = game.State.PendingCardChoice!;
+        await game.Act("P1", new ChooseCardsCommand(opponent.ChoiceId, opponent.ChoiceWindow, ["P2"])); await game.Top();
+        Assert.Equal((MatchStatuses.Finished, "P1"), (game.State.Status, game.State.WinnerPlayerId));
+        Assert.Empty(game.State.TriggerQueue); Assert.Empty(game.State.StackItems); Assert.Null(game.State.PendingCardChoice);
+        await game.Replay();
+    }
+
     [Fact]
     public async Task IgnoringBaseCostsStillRequiresTheChosenUnitsMandatoryAdditionalCost()
     {

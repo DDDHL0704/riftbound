@@ -118,6 +118,7 @@ public sealed partial class CoreRuleEngine
         var zones = NormalizeZonesForSeats(resultState);
         var cards = resultState.CardObjects.ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal);
         var locations = resultState.ObjectLocations;
+        (attackers, defenders) = CurrentBattleSides(zones, cards, locations, battlefield, attacker, attackers, defenders);
         var cleanupStart = completedCleanupStart ?? events.Count;
         if (completedCleanupStart is null)
             ApplyBattleCleanup(zones, cards, locations, battlefield, attackers, defenders, events,
@@ -130,7 +131,7 @@ public sealed partial class CoreRuleEngine
         // Combat cleanup can cease a token before this continuation is built.
         // Keep its public incarnation captured before damage, even when no
         // battle-response declaration remains after a replacement choice.
-        bindings = (bindings ?? []).Concat(combatBindings ?? []).DistinctBy(b => b.ObjectId).ToArray();
+        bindings = LatestBattleBindings((bindings ?? []).Concat(combatBindings ?? []));
         var continuation = new BattleResultContinuation(battlefield, attacker, defender, null, resultState.Tick,
             attackers.ToArray(), defenders.ToArray(), SurvivingBattleUnitObjectIds(zones, cards, locations, battlefield, attackers),
             SurvivingBattleUnitObjectIds(zones, cards, locations, battlefield, defenders),
@@ -150,6 +151,24 @@ public sealed partial class CoreRuleEngine
             PassedFocusPlayerIds = [], PassedPriorityPlayerIds = [] };
         return true;
     }
+
+    // CN 323.2.b: a unit that changed hands during the battle fights for its new controller.
+    // One that has already left keeps the role it had.
+    private static (IReadOnlyList<string> Attackers, IReadOnlyList<string> Defenders) CurrentBattleSides(
+        IReadOnlyDictionary<string, PlayerZones> zones, IReadOnlyDictionary<string, CardObjectState> cards,
+        IReadOnlyDictionary<string, ObjectLocationState> locations, string battlefield, string attacker,
+        IReadOnlyList<string> attackers, IReadOnlyList<string> defenders)
+    {
+        var attacks = SurvivingBattleUnitObjectIds(zones, cards, locations, battlefield, attackers.Concat(defenders).ToArray())
+            .ToDictionary(id => id, id => EffectiveFieldControllerId(zones, id, cards[id]) == attacker, StringComparer.Ordinal);
+        bool Attacks(string id, bool before) => attacks.GetValueOrDefault(id, before);
+        return (attackers.Where(id => Attacks(id, true)).Concat(defenders.Where(id => Attacks(id, false))).ToArray(),
+            defenders.Where(id => !Attacks(id, false)).Concat(attackers.Where(id => !Attacks(id, true))).ToArray());
+    }
+
+    // A unit that left and came back is a new object: only its latest one took part in the battle's end.
+    private static ObjectBinding[] LatestBattleBindings(IEnumerable<ObjectBinding> bindings)
+        => bindings.GroupBy(b => b.ObjectId, StringComparer.Ordinal).Select(g => g.MaxBy(b => b.Generation)!).ToArray();
 
     private static MatchState DetermineBattleResultAfterCleanup(MatchState resultState,
         BattleResultContinuation cleanup, List<GameEvent> events)
@@ -193,8 +212,8 @@ public sealed partial class CoreRuleEngine
         queued.AddRange(scoreObservations.Select(x => x.Trigger with { DravenBattleWinScore = x.Context }));
         var zones = NormalizeZonesForSeats(resultState);
         var cards = resultState.CardObjects.ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal);
-        var bindings = cleanup.PublicObjectBindings.Concat(CaptureBattlePublicBindings(resultState,
-            liveAttackers.Concat(liveDefenders))).DistinctBy(binding => (binding.ObjectId, binding.Generation)).ToArray();
+        var bindings = LatestBattleBindings(cleanup.PublicObjectBindings.Concat(
+            CaptureBattlePublicBindings(resultState, liveAttackers.Concat(liveDefenders))));
         var continuation = new BattleResultContinuation(battlefield, attacker, defender, winner, resultState.Tick,
             attackers, defenders, liveAttackers, liveDefenders,
             cleanup.DestroyedObjectIds, cleanup.RelatedEventKinds.Concat(events.Where(e => e.Kind is "DAMAGE_APPLIED"

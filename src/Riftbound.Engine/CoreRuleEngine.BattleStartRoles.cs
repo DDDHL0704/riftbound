@@ -120,8 +120,8 @@ public sealed partial class CoreRuleEngine
             context.DefenderObjectIds.Concat(newDefenders.Where(id => !context.AttackerObjectIds.Contains(id))).Distinct(StringComparer.Ordinal).ToArray(), context.OptionalCosts,
             context.BattlefieldTargetObjectIds, context.InitialFocusPlayerId, context.InitialAttackingPlayerId, context.CombatStarted,
             initialRolesEstablished: true, ceasedTokens: context.CeasedTokens,
-            publicObjectBindings: context.PublicObjectBindings?.Concat(CaptureBattlePublicBindings(state, newAttackers.Concat(newDefenders)))
-                .GroupBy(b => b.ObjectId, StringComparer.Ordinal).Select(g => g.First()).ToArray());
+            publicObjectBindings: context.PublicObjectBindings is { } known
+                ? LatestBattleBindings(known.Concat(CaptureBattlePublicBindings(state, newAttackers.Concat(newDefenders)))) : null);
         state = state with { UntilEndOfTurnEffects = SetBattleResponseDeclarationContextMarker(state.UntilEndOfTurnEffects, marker),
             TriggerQueue = state.TriggerQueue.Concat(queue).ToArray() };
         var events = result.Events.ToList();

@@ -222,10 +222,12 @@ public sealed partial class CoreRuleEngine
             var burn = ApplyBurnToPlayer(state, zones, cards, state.PlayerScores, owner, spec.MillCount, state.RngCursor, item, events);
             // CN 387: the embedded trigger is confirmed after its parent finishes,
             // with its own targets and response window, even if no cards burned.
-            events.Add(new("EMPOWER_MILL_COMPLETED", "燃烧指示完成，内嵌打出技能等待确认", new Dictionary<string, object?> {
-                ["sourceObjectId"] = item.SourceObjectId,
-                [EmpowerInteractionCaptureKey] = new[] { new EmpowerInteractionObservation(item.ControllerId,
-                    c with { ReflexiveTick = RuleChoices.Value?.CompletionTick ?? state.Tick + 1 }) } }));
+            // The point for a burnout can end the match (CN 432.3.c.1); nothing follows then.
+            if (burn.WinnerPlayerId is null)
+                events.Add(new("EMPOWER_MILL_COMPLETED", "燃烧指示完成，内嵌打出技能等待确认", new Dictionary<string, object?> {
+                    ["sourceObjectId"] = item.SourceObjectId,
+                    [EmpowerInteractionCaptureKey] = new[] { new EmpowerInteractionObservation(item.ControllerId,
+                        c with { ReflexiveTick = RuleChoices.Value?.CompletionTick ?? state.Tick + 1 }) } }));
             return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards, Events = events,
                 ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, zones), PlayerScores = burn.PlayerScores,
                 WinnerPlayerId = burn.WinnerPlayerId, RngCursor = burn.RngCursor };

@@ -84,6 +84,36 @@ public sealed class LastBreathRepetitionTests
         Assert.Empty(game.State.StackItems); await game.Replay();
     }
 
+    // CN 383.2.c.3: units that die together still see each other, whichever card grants the last breath.
+    [Theory]
+    [InlineData("UNL-053/219", null)]
+    [InlineData("OGN·219/298", "SFD·172/221")]
+    public async Task KarthusDyingInTheSameWipeStillDoublesTheLastBreath(string no, string? armament)
+    {
+        const string wipe = "UNL-180/219";
+        var state = Put(Put(Create(), "KARTHUS", "OGN·236/298", "P1", "BASE"), "UNIT", no, "P1", "BATTLEFIELD", "BF");
+        state = Put(Put(state, "WIPE", wipe, "P1", "HAND"), "SECRET", "OGN·219/298", "P2", "HAND");
+        if (armament is not null) state = Put(state, "GEAR", armament, "P1", "BASE");
+        var game = new Driver(state);
+        if (armament is not null) {
+            await game.Act("P1", new AssembleEquipmentCommand("GEAR", "UNIT", ["ASSEMBLE_YELLOW"])); await game.Top();
+        }
+        await game.Act("P1", new PlayCardCommand("WIPE", wipe, [])); await game.Top();
+        Assert.Contains("KARTHUS", game.State.PlayerZones["P1"].Graveyard);
+        await Order(game);
+        Assert.Equal(2, game.State.StackItems.Count(item => item.SourceObjectId == "UNIT"));
+        var hand = game.State.PlayerZones["P1"].Hand.Count;
+        for (var i = 1; i <= 2; i++)
+        {
+            await game.Top();
+            if (game.State.PendingCardChoice is { } look)
+                await game.Act("P1", new ChooseCardsCommand(look.ChoiceId, look.ChoiceWindow, []));
+            if (armament is null) Assert.Equal(i, game.State.PlayerExperience["P1"]);
+            else Assert.Equal(hand + i, game.State.PlayerZones["P1"].Hand.Count);
+        }
+        Assert.Empty(game.State.StackItems); await game.Replay();
+    }
+
     [Theory]
     [InlineData("OTHER", "P1", false, 1)]
     [InlineData("BF", "P2", false, 1)]
