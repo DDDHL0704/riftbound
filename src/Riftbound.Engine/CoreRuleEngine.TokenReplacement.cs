@@ -78,6 +78,9 @@ public sealed partial class CoreRuleEngine
             return SimpleActivationUnitTokenCount(simple);
         if (BattlefieldConquestTokenSpec(item) is { } battlefieldToken)
             return battlefieldToken.CreatedTokenCount!.Value;
+        if (item.ConquestToken is { } conquestToken && ConquestTokenSpec(conquestToken.CardNo) is { Kind: TriggerKinds.UnitConquestCreateUnitToken } conquestUnit)
+            return conquestUnit.CreatedTokenCount!.Value;
+        if (item.OutsideHandPlayObserver is not null && item.EffectKind == OpponentTurnPlayTokenEffect) return 1;
         if (TryGetLegendUnitToken(item.EffectKind, out _)) return 1;
         if (item.EffectKind == P4ActivatedAbilityCatalog.FluftPoroWarhawkAbilityEffectKind)
             return P4ActivatedAbilityCatalog.FluftPoroWarhawkTokenCount;

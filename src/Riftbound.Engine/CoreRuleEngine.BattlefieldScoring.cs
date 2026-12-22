@@ -8,7 +8,7 @@ public sealed partial class CoreRuleEngine
         int TurnOrdinal, string? DrawSourceObjectId, string[] PreventingPointSources);
 
     private readonly record struct BattlefieldScoreOutcome(
-        string Kind, IReadOnlyList<string>? SourceObjectIds = null, int? ReleasedTurnOrdinal = null);
+        string Kind, IReadOnlyList<string>? SourceObjectIds = null);
 
     internal static IReadOnlyDictionary<string, IReadOnlyDictionary<string, SnapshotConquestOutcomeDto>> BuildConquestOutcomes(
         MatchState state, IReadOnlyDictionary<string, BattlefieldState> battlefields, int winningScore)
@@ -47,8 +47,8 @@ public sealed partial class CoreRuleEngine
         if (BattlefieldScoredThisTurn(state.UntilEndOfTurnEffects, battlefieldId, playerId))
             return new("SCORED");
 
-        if (BattlefieldScoreDelayReleaseTurn(state, battlefieldId, modifiers.TurnOrdinal) is { } releasedTurnOrdinal)
-            return new("PREVENTED", [battlefieldId], releasedTurnOrdinal);
+        if (BattlefieldScoreDelayReleaseTurn(state, battlefieldId, modifiers.TurnOrdinal) is not null)
+            return new("PREVENTED", [battlefieldId]);
 
         if (modifiers.DrawSourceObjectId is { } drawSourceObjectId)
             return new("DRAW_CARD", [drawSourceObjectId]);
@@ -99,11 +99,21 @@ public sealed partial class CoreRuleEngine
         return scorePreventedEvent is not null;
     }
 
+    // Core 470.3 and 471.1: conquering is the scoring action itself. Where a player cannot score yet they take control
+    // without conquering, so nothing that waits for a conquest triggers.
+    private static bool ConquestPrevented(MatchState state, string playerId, string battlefieldId, List<GameEvent> events)
+    {
+        if (!TryBuildBattlefieldScorePreventedEvent(state, playerId, "BATTLEFIELD_CONQUERED_SCORE", [battlefieldId], out var prevented))
+            return false;
+        events.Add(prevented!);
+        return true;
+    }
+
     private static GameEvent BuildBattlefieldScoreDelayedEvent(
         string playerId, string preventedReason, IReadOnlyList<string> scoreSourceObjectIds,
         IReadOnlyList<string> sourceObjectIds, int turnOrdinal, int releasedTurnOrdinal)
         => new("BATTLEFIELD_SCORE_PREVENTED",
-            $"{playerId} 尚未进入第 {releasedTurnOrdinal} 回合，遗忘丰碑阻止其从此处获得分数",
+            $"{playerId} 尚未进入第 {releasedTurnOrdinal} 回合，遗忘丰碑阻止其从此处得分",
             new Dictionary<string, object?>
             {
                 ["playerId"] = playerId,

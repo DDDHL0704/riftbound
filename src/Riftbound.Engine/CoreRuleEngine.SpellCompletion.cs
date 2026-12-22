@@ -149,7 +149,7 @@ public sealed partial class CoreRuleEngine
                     && (spell is null || !state.PlayerZones[owner].Graveyard.Contains(played.SourceObjectId))) continue;
                 if (kind == TriggerKinds.BattlefieldFriendlySpellDraw)
                 {
-                    if (BattlefieldFriendlySpellDrawUsedThisTurn(state, played.ControllerId, source.ObjectId)
+                    if (BattlefieldFriendlySpellDrawUsedThisTurn(state, source.ObjectId)
                         || !(played.ModeExecutions?.SelectMany(m => m.Execution.TargetObjectIds) ?? played.RepeatExecutions?.SelectMany(e => e.TargetObjectIds) ?? played.TargetObjectIds).Any(id => state.CardObjects.GetValueOrDefault(id)?.ControllerId == played.ControllerId
                             && BattlefieldLocalRules.AtUnit(state, id)?.ObjectId == source.ObjectId)) continue;
                     effects.Add(BuildBattlefieldFriendlySpellDrawUsedEffectId(played.ControllerId, source.ObjectId));
@@ -287,8 +287,7 @@ public sealed partial class CoreRuleEngine
             var id = item.SourceObjectId;
             if (cards.TryGetValue(id, out var card) && IsObjectOnField(zones, id)
                 && card.ObjectGeneration == context.SourceGeneration && IsFaceUpNonStandbyUnit(card)
-                && ReadyByEffectPermittedByFieldRules(zones, cards, card)
-                && !CardStaticAbilitySpecRules.CardCannotBecomeActive(card.CardNo))
+                && ReadyByEffectPermittedByFieldRules(zones, cards, card))
             {
                 AddReadiedObservation(zones, cards, card, events);
                 cards[id] = card with { IsExhausted = false };

@@ -2671,10 +2671,6 @@ internal static partial class ActionPromptBuilder
         IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>> BattlefieldTargetChoicesByIndex,
         IReadOnlyList<ActionPromptChoiceDto> BattlefieldChoices,
         IReadOnlyList<ActionPromptChoiceDto> OptionalCostChoices,
-        IReadOnlyList<ActionPromptChoiceDto> PaymentResourceChoices,
-        IReadOnlyDictionary<string, IReadOnlyDictionary<string, object?>> PaymentResourcePowerByChoice,
-        int AvailablePower,
-        int AvailablePowerWithPaymentResources,
         IReadOnlyList<string> RequiredOptionalCosts,
         bool Composable,
         string? UnsupportedReason);
@@ -3169,7 +3165,8 @@ internal static partial class ActionPromptBuilder
         }
         if (EmpowerRules.CanActivate(state, playerId, cardObject))
         {
-            var pool = state.RunePools.TryGetValue(playerId, out var currentPool) ? currentPool : RunePool.Empty;
+            var pool = PaymentCostRules.PowerPoolForPurpose(state.RunePools.GetValueOrDefault(playerId, RunePool.Empty),
+                CoreRuleEngine.PowerPurposeForActivatedAbility(cardObject));
             var runes = EmpowerRules.ControlledRunes(state, playerId);
             foreach (var ability in EmpowerRules.Abilities(state, cardObject))
             {
@@ -5232,10 +5229,6 @@ internal static partial class ActionPromptBuilder
             ["battlefieldTargetChoicesByIndex"] = requirement.BattlefieldTargetChoicesByIndex,
             ["battlefieldChoices"] = requirement.BattlefieldChoices,
             ["optionalCostChoices"] = requirement.OptionalCostChoices,
-            ["paymentResourceChoices"] = requirement.PaymentResourceChoices,
-            ["paymentResourcePowerByChoice"] = requirement.PaymentResourcePowerByChoice,
-            ["availablePower"] = requirement.AvailablePower,
-            ["availablePowerWithPaymentResources"] = requirement.AvailablePowerWithPaymentResources,
             ["requiredOptionalCosts"] = requirement.RequiredOptionalCosts,
             ["composable"] = requirement.Composable,
             ["unsupportedReason"] = requirement.UnsupportedReason

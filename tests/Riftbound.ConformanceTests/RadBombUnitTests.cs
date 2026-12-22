@@ -143,6 +143,34 @@ public sealed class RadBombUnitTests
         await game.Replay();
     }
 
+    // 规则 359.3.e：目标离场只让和它有关的那一句落空，「摧毁你在该处的其他炸弹」照做。
+    [Fact]
+    public async Task AnEnemyReturnedInResponseTakesNoDamageButTheOtherBombIsStillDestroyed()
+    {
+        var state = AddToHand(Position(withEnemy: true), "DESTROY", "SFD·032/221", "P1");
+        state = AddToHand(state, "UNIT2", Amateur, "P1");
+        var game = new Driver(AttackDamageDistributionTests.Spell(state, "RETREAT", "OGN·104/298", "P2"));
+        await game.Act("P1", new PlayCardCommand("UNIT", Amateur, [Battlefield], Destination: "BASE"));
+        await ResolveAll(game);
+        await game.Act("P1", new PlayCardCommand("UNIT2", Amateur, [Battlefield], Destination: "BASE"));
+        await ResolveAll(game);
+        await game.Act("P1", new PlayCardCommand("DESTROY", "SFD·032/221", [Bombs(game.State)[0]]));
+        await ResolveUntilChoice(game);
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["ENEMY"]));
+        await game.Act("P1", new PassPriorityCommand());
+        await game.Act("P2", new PlayCardCommand("RETREAT", "OGN·104/298", ["ENEMY"]));
+        await ResolveAll(game);
+
+        Assert.Contains("ENEMY", game.State.PlayerZones["P2"].Hand);
+        Assert.Empty(Bombs(game.State));
+        Assert.Contains(game.Events(), e => e.Event.Kind == "EQUIPMENT_DESTROYED"
+            && Equals(e.Event.Payload.GetValueOrDefault("reason"), "BOMB_CHAIN"));
+        Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "DAMAGE_APPLIED");
+        Assert.Empty(game.State.StackItems);
+        await game.Replay();
+    }
+
     private static MatchState Position(bool withEnemy)
     {
         var state = VenUnitEntryBasicTests.Position(Amateur);

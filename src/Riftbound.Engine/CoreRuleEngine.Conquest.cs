@@ -201,8 +201,7 @@ public sealed partial class CoreRuleEngine
         string player, string battlefield, IReadOnlyList<TriggerQueueItemState> captured)
     {
         bool IsBattlefieldSkill(TriggerQueueItemState trigger) => trigger.SourceObjectId == battlefield
-            && trigger.TriggeredByEventKind == "BATTLEFIELD_CONQUERED"
-            && !IsBattlefieldConquestUnitTokenKind(trigger.EffectKind);
+            && trigger.TriggeredByEventKind == "BATTLEFIELD_CONQUERED";
 
         if (!captured.Any(IsBattlefieldSkill)) return captured;
         var copies = ResolveUnitConquestEffectRepeatCount(state.PlayerZones, state.CardObjects,
@@ -335,7 +334,7 @@ public sealed partial class CoreRuleEngine
             && controller == context.ControllerId && cardNo == context.CardNo
             && state.Seats.ContainsKey(controller) && context.ConquestTick <= state.Tick
             && state.CardObjects.TryGetValue(source, out var battlefield)
-            && (battlefield.CardNo == context.CardNo || ReplacedBattlefieldCard(state, battlefield)?.CardNo == context.CardNo)
+            && BattlefieldIsOrWas(state, battlefield, context.CardNo)
             && battlefield.ObjectGeneration >= context.BattlefieldGeneration
             && (state.BattlefieldResolutions.Any(r => r.Kind == "CONQUERED" && r.Tick == context.ConquestTick
                     && r.BattlefieldObjectId == source && r.PlayerId == controller

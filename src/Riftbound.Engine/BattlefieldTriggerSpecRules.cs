@@ -23,14 +23,6 @@ internal static class BattlefieldTriggerSpecRules
         return true;
     }
 
-    public static bool IsBattlefieldHeldPayPowerScoreTrigger(TriggerSpec trigger)
-    {
-        return string.Equals(trigger.Kind, TriggerKinds.BattlefieldHeldPayPowerScore, StringComparison.Ordinal)
-            && string.Equals(trigger.Timing, TriggerTimings.BattlefieldHeld, StringComparison.Ordinal)
-            && trigger.PowerCost is > 0
-            && trigger.ScoreAmount is > 0;
-    }
-
     public static bool IsBattlefieldHeldDrawTrigger(TriggerSpec trigger)
     {
         return string.Equals(trigger.Kind, TriggerKinds.BattlefieldHeldDrawOne, StringComparison.Ordinal)

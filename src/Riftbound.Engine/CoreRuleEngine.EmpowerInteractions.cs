@@ -219,7 +219,7 @@ public sealed partial class CoreRuleEngine
         var events = new List<GameEvent>();
         if (spec.Effect == "MILL_THEN_PLAY_OPPONENT_UNIT" && c.ReflexiveTick is null) {
             var owner = c.Opponent!;
-            ApplyMillToPlayer(zones, cards, owner, spec.MillCount, item.SourceObjectId, events);
+            var burn = ApplyBurnToPlayer(state, zones, cards, state.PlayerScores, owner, spec.MillCount, state.RngCursor, item, events);
             // CN 387: the embedded trigger is confirmed after its parent finishes,
             // with its own targets and response window, even if no cards burned.
             events.Add(new("EMPOWER_MILL_COMPLETED", "燃烧指示完成，内嵌打出技能等待确认", new Dictionary<string, object?> {
@@ -227,7 +227,8 @@ public sealed partial class CoreRuleEngine
                 [EmpowerInteractionCaptureKey] = new[] { new EmpowerInteractionObservation(item.ControllerId,
                     c with { ReflexiveTick = RuleChoices.Value?.CompletionTick ?? state.Tick + 1 }) } }));
             return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards, Events = events,
-                ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, zones) };
+                ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, zones), PlayerScores = burn.PlayerScores,
+                WinnerPlayerId = burn.WinnerPlayerId, RngCursor = burn.RngCursor };
         }
         var id = item.TargetObjectIds.SingleOrDefault();
         if (id is null || !StackObjectRules.ReferencesCurrentObject(state, item, id) || !EmpowerInteractionTargets(state, item).Contains(id))

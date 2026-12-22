@@ -346,7 +346,6 @@ public sealed partial record CardBehaviorDefinition(
     bool SourceReadiesWhenControllerHidesCard = false,
     int ControllerFaceDownPlayEnemyDamage = 0,
     string UnitHighCostSpellPowerModifierEffectKind = "",
-    string UnitAttackPayPowerModifierEffectKind = "",
     bool GrantsFreeStandbyHidePermission = false,
     string EffectPlaySourceZone = "",
     bool EffectPlayIgnoreBaseMana = false,
@@ -6432,7 +6431,6 @@ public static class CardBehaviorRegistry
             0,
             PlaysSourceToBaseAsUnit: true,
             SourceUnitPower: 2,
-            UnitAttackPayPowerModifierEffectKind: "ICEVALE_ARCHER_ATTACK_PAY_1_POWER_MINUS_1",
             UnitEventAbility: new("ATTACK", CoreRuleEngine.MightUnitHereEffect, -1, Optional: true, LeadingManaCost: 1) { TargetsHere = true }),
         new(
             "SFD·100/221",
@@ -10308,12 +10306,6 @@ public static class CardBehaviorRegistry
         {
             triggerEffectKinds[TriggerKinds.UnitHighCostSpellPowerModifier] =
                 definition.UnitHighCostSpellPowerModifierEffectKind;
-        }
-
-        if (!string.IsNullOrWhiteSpace(definition.UnitAttackPayPowerModifierEffectKind))
-        {
-            triggerEffectKinds[TriggerKinds.UnitAttackPayPowerModifier] =
-                definition.UnitAttackPayPowerModifierEffectKind;
         }
 
         return triggerEffectKinds;

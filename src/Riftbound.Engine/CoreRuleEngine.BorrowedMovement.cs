@@ -44,9 +44,7 @@ public sealed partial class CoreRuleEngine
         // on moving does not prevent a legal subsequent ready action.
         if (spec.ReadyTargetIfSourceEmpowered && sourceEmpowered == true
             && cards.TryGetValue(id, out var target) && target.ObjectGeneration == item.TargetGenerations![id]
-            && IsObjectOnField(zones, id)
-            && !AttachedRuleTextRules.Instances(state with { CardObjects = cards, PlayerZones = zones, ObjectLocations = locations }, target)
-                .Any(instance => CardStaticAbilitySpecRules.CardCannotBecomeActive(instance.CardNo)))
+            && IsObjectOnField(zones, id))
         {
             cards[id] = ApplyReadyState(target, new(context.Donor.CardNo, "获得的活跃技能", 0, item.EffectKind, 0, 1),
                 item, id, out var readied, zones, cards);
