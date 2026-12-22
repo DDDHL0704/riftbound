@@ -31,7 +31,15 @@ public sealed class AtakhanDefenderDestructionTests
         Assert.Contains("ENEMY2", game.State.PlayerZones["P2"].Graveyard);
         Assert.Contains("OUTSIDE", game.State.PlayerZones["P2"].Base);
         var death = Assert.Single(game.Events(), entry => entry.Event.Kind == "UNIT_DESTROYED");
-        Assert.Equal("P2", death.Event.Payload["destroyedByPlayerId"]); await game.Replay();
+        Assert.Equal("P2", death.Event.Payload["destroyedByPlayerId"]);
+        var events = game.Events().Select(entry => entry.Event).ToArray();
+        GameLogTextTests.AssertViewingText(game.State, events, "BATTLE_ROLES_ESTABLISHED");
+        foreach (var viewer in game.State.Seats.Keys.Cast<string?>().Prepend(null))
+        {
+            var frame = ResolutionResult.BuildViewingFrame(game.State, events, 1, game.State.Tick, selfPlayerId: viewer);
+            Assert.Equal("P2", Assert.Single(frame.Events, e => e.Kind == "UNIT_DESTROYED").Payload["destroyedByPlayerId"]);
+        }
+        await game.Replay();
     }
 
     [Theory, InlineData(false), InlineData(true)]

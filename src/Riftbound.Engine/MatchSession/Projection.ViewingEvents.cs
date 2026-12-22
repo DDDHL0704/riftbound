@@ -18,9 +18,10 @@ public sealed partial record ResolutionResult
                 // object references are removed. Never pass through the live payload.
                 if (item.Kind is "ABILITY_NO_EFFECT" or "HAND_CHOICE_REQUESTED" or "HAND_CHOICE_RESOLVED"
                     or "CARD_CHOICE_REQUESTED" or "CARD_CHOICE_RESOLVED" or "RULE_CHOICE_REQUESTED"
-                    or "PAYMENT_WINDOW_OPENED" or "PAYMENT_WINDOW_CLOSED" or "INSIGHT_REQUESTED")
+                    or "PAYMENT_WINDOW_OPENED" or "PAYMENT_WINDOW_CLOSED" or "INSIGHT_REQUESTED"
+                    or "INSIGHT_ORDER_REQUESTED")
                     continue;
-                var projected = Event(item, describe);
+                var projected = Event(item, describe, batch);
                 // Surrender is a reason on the result in the journal. Split it only for display,
                 // without changing persisted events, sequence numbers or replay checkpoints.
                 if (item.Kind is "GAME_WON" or "MATCH_WON" && Read(item, "reason") == "SURRENDER"
@@ -44,7 +45,14 @@ public sealed partial record ResolutionResult
             _ => null
         };
 
-        private GameEvent Event(GameEvent item, Func<GameEvent, string> describe)
+        private static int? Number(object? value) => value switch
+        {
+            int n => n,
+            JsonElement { ValueKind: JsonValueKind.Number } json when json.TryGetInt32(out var n) => n,
+            _ => null
+        };
+
+        private GameEvent Event(GameEvent item, Func<GameEvent, string> describe, IReadOnlyList<GameEvent> batch)
         {
             if (string.IsNullOrEmpty(item.Kind) || item.Payload is null)
                 throw new JsonException("Unreadable viewing event.");
@@ -55,23 +63,32 @@ public sealed partial record ResolutionResult
 
             foreach (var key in PlayerFields)
                 if (Read(item, key) is { } player && state.Seats.ContainsKey(player)) payload[key] = player;
+            // Completion is public. Never attach inspected cards, order or choice details.
+            if (item.Kind == "INSIGHT_COMPLETED") return new(item.Kind, describe(item), payload);
             foreach (var key in NumberFields)
-            {
-                var value = item.Payload.GetValueOrDefault(key);
-                if (value is int n) payload[key] = n;
-                else if (value is JsonElement { ValueKind: JsonValueKind.Number } json && json.TryGetInt32(out var number))
-                    payload[key] = number;
-            }
+                if (Number(item.Payload.GetValueOrDefault(key)) is { } n) payload[key] = n;
 
             List<GameEventObjectRef>? refs = null;
             foreach (var (key, role) in ReferenceFields)
             {
+                if (item.Kind == "BATTLEFIELD_STANDBY_REMOVED" && key != "battlefieldObjectId") continue;
+                if (item.Kind == "UNIT_CONQUEST_EFFECT_ACTIVATED" && key == "targetObjectId") continue;
                 if (VisibleId(Read(item, key)) is not { } id) continue;
                 var card = state.CardObjects[id];
+                var face = card.CardNo;
+                if (key == "tokenObjectId")
+                {
+                    // An image may already have copied a unit. Its creation still depicts the token.
+                    face = Read(item, "tokenCardNo") ?? card.TokenFactoryCardNo ?? face;
+                    if (!P6TokenFactoryCatalog.IsTokenFactory(face)) continue;
+                    payload["tokenCardNo"] = face;
+                }
                 payload[key] = id;
-                (refs ??= []).Add(new(id, role, card.CardNo, card.OwnerId, card.ControllerId,
+                (refs ??= []).Add(new(id, role, face, card.OwnerId, card.ControllerId,
                     IsFaceDown: card.IsFaceDown));
             }
+
+            if (item.Kind == "COST_PAID") Payment(item, batch, payload, ref refs);
 
             // A public reveal may already have ended in a private zone. Show
             // only the faces at this event, without any deck order or reusable IDs.
@@ -84,20 +101,31 @@ public sealed partial record ResolutionResult
                     .Select(card => card!.CardNo!).Order(StringComparer.Ordinal).ToArray();
                 if (faces.Length > 0) payload["revealedCardNos"] = faces;
             }
-            return new(item.Kind, describe(item), payload, refs);
+            var description = describe(item);
+            // Per-action colour labels would reconstruct the recycle order despite sorting the payment.
+            if (item.Kind is "RUNE_RECYCLED" or "POWER_GAINED" && Read(item, "sourceObjectId") is { } source
+                && state.CardObjects.GetValueOrDefault(source)?.Tags.Contains(CardObjectTags.RuneCard) == true
+                && Read(item, "trait") is { } trait)
+                description = description.Replace($"点{CoreRuleEngine.RuneTraitLabel(trait)}符能", "点符能", StringComparison.Ordinal);
+            return new(item.Kind, description, payload, refs);
         }
 
-        private static readonly string[] PlayerFields = ["playerId", "controllerId", "winnerPlayerId", "loserPlayerId"];
+        private static readonly string[] PlayerFields = ["playerId", "controllerId", "winnerPlayerId", "loserPlayerId",
+            "attackingPlayerId", "destroyedByPlayerId"];
         private static readonly string[] NumberFields = ["turnNumber", "gameNumber", "amount", "damage", "score", "count"];
         private static readonly (string Key, string Role)[] ReferenceFields =
         [
             ("sourceObjectId", "来源"), ("targetObjectId", "目标"), ("battlefieldObjectId", "战场"),
-            ("cardObjectId", "卡牌"), ("unitObjectId", "单位"), ("objectId", "对象")
+            ("cardObjectId", "卡牌"), ("unitObjectId", "单位"), ("objectId", "对象"),
+            ("tokenObjectId", "衍生物")
         ];
 
         // Only admit public actions. New engine events may describe private choices or inspection.
         private static bool PublicEvent(string kind) => kind is
-            "MATCH_STARTED" or "MULLIGAN_COMPLETED" or "MULLIGAN_PHASE_COMPLETED"
+            "BATTLEFIELD_CONTROL_RESOLVED" or "BATTLE_ROLES_ESTABLISHED" or "POWER_MODIFIED_UNTIL_END_OF_TURN"
+            or "POWER_MODIFIER_EXPIRED" or "UNIT_COPY_RESOLVED" or "REFLEXIVE_COPY_CREATED" or "OBJECT_TAG_ADDED"
+            or "UNIT_CONQUEST_EFFECT_ACTIVATED" or "BATTLEFIELD_STANDBY_REMOVED" or "INSIGHT_COMPLETED"
+            or "MATCH_STARTED" or "MULLIGAN_COMPLETED" or "MULLIGAN_PHASE_COMPLETED"
             or "TURN_START_BEGAN" or "TURN_PLAYER_ADVANCED" or "TURN_ENDED" or "TURN_END_DECLARED"
             or "TURN_END_STEP_STARTED" or "TURN_END_CLEANUP_STARTED" or "PRIORITY_PASSED" or "FOCUS_PASSED"
             or "MAIN_PHASE_BEGAN" or "DRAW_PHASE_SKIPPED" or "EXTRA_TURN_SCHEDULED" or "UNTIL_END_OF_TURN_EXPIRED"

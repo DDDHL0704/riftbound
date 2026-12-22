@@ -150,7 +150,16 @@ public sealed class RadAmbushTrapTests
         await game.Act("P1", new MoveUnitCommand("ALLY", "BATTLEFIELD", "BASE"));
         Assert.Null(game.State.PendingRuleChoice);
         Assert.DoesNotContain(game.State.CardObjects.Values, c => c.IsFaceDown);
-        Assert.Contains(game.Events(), e => e.Event.Kind == "BATTLEFIELD_STANDBY_REMOVED");
+        var events = game.Events().Where(e => e.Sequence > game.Commands()[^1].StartedEventSequence).Select(e => e.Event).ToArray();
+        MatchViewingTests.AssertSeatViews(game.State, events);
+        foreach (var viewer in game.State.Seats.Keys.Cast<string?>().Prepend(null))
+        {
+            var frame = ResolutionResult.BuildViewingFrame(game.State, events, 1, game.State.Tick, selfPlayerId: viewer);
+            var removal = Assert.Single(frame.Events, e => e.Kind == "BATTLEFIELD_STANDBY_REMOVED");
+            Assert.Equal("BF", removal.Payload["battlefieldObjectId"]);
+            Assert.DoesNotContain("SHADOW-", JsonSerializer.Serialize(removal));
+            Assert.DoesNotContain(Shadow, JsonSerializer.Serialize(removal));
+        }
         await game.ColdCheckpoint();
     }
 
