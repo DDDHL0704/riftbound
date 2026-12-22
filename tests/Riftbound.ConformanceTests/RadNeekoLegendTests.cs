@@ -638,6 +638,21 @@ public sealed class RadNeekoLegendTests
         Assert.Equal(before + 1, game.State.PlayerZones["P1"].Hand.Count);
     }
 
+    [Fact]
+    public async Task TheExplorerCountIsPrivateBeforeNeekoEnters()
+    {
+        var setup = await Position("SFD·199/221");
+        var state = RadGearTestPosition.Put(setup.State, "FOE", "OGN·142/298", "P2", "BASE");
+        var game = new Driver(AttackDamageDistributionTests.Spell(state, "SPELL", "OGN·029/298", "P1"));
+        await game.Act("P1", new PlayCardCommand("SPELL", "OGN·029/298", ["FOE", "FOE"]));
+        Assert.Contains("EZREAL_ENEMY_TARGETS_THIS_TURN:P1:2", game.State.UntilEndOfTurnEffects);
+        var events = game.Events().Select(entry => entry.Event).ToArray();
+        foreach (var view in new object[] { ResolutionResult.BuildSnapshots(game.State)["P2"], game.PromptFor("P2"), events,
+            MatchReplayRedactor.BuildSpectatorFrame(game.State.RoomId, game.State.Tick, game.Events().Last().Sequence, events, game.State) })
+            Assert.DoesNotContain(Strings(JsonSerializer.SerializeToElement(view)), text =>
+                text.Contains("EZREAL", StringComparison.OrdinalIgnoreCase) || text.Contains("SFD·199", StringComparison.Ordinal));
+    }
+
     private static Task Play(Driver game, string id)
         => game.Act("P1", new PlayCardCommand(id, Neeko, [], Destination: "BASE"));
 

@@ -1074,6 +1074,20 @@ internal static partial class ActionPromptBuilder
                 P4ActivatedAbilityCatalog.PowerCostByTraitForAbility(ability));
     }
 
+    // 809.1.c：法盾费用和技能自身的符能一起付，付不起的目标不能提示。
+    private static IEnumerable<string> PayableLegendTargets(
+        MatchState state, string playerId, LegendActionAbilityDefinition ability, IReadOnlyList<string> targetObjectIds)
+    {
+        var taxes = CoreRuleEngine.SpellshieldByTarget(state, playerId, targetObjectIds);
+        if (taxes.Values.All(target => target.Tax == 0)) return targetObjectIds;
+        var powerPool = PaymentCostRules.PowerPoolForPurpose(
+            state.RunePools.GetValueOrDefault(playerId, RunePool.Empty), PowerPaymentPurpose.Other);
+        var reachability = new RunePaymentReachability(powerPool, ActivateAbilityPaymentResourcePowerByTrait(state, playerId,
+            RecycleRunePaymentResourceChoices(state, playerId, "支付传奇技能费用")));
+        return targetObjectIds.Where(id => taxes[id].Tax == 0
+            || reachability.CanPay(ability.PowerCost + taxes[id].Tax, new Dictionary<string, int>()));
+    }
+
     private static IReadOnlyList<ActionPromptChoiceDto> ActivateAbilityPaymentResourceChoices(
         MatchState state,
         string playerId,

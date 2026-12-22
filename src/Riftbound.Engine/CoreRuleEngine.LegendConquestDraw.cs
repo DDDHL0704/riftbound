@@ -37,9 +37,9 @@ public sealed partial class CoreRuleEngine
             && field.Tags.Contains(P6TokenFactoryCatalog.BattlefieldCardTag) && field.ObjectGeneration >= draw.Battlefield.Generation
             && draw.CountedUnits.All(unit => unit.Unit.ObjectId != source
                 && TryPredictEnteredFace(unit.CardNo, out var face)
-                // 征服后装备可能已不再是单位，按征服时生效的变化核验。
+                // 变成单位的装备可能又复制了普通单位的牌面，只核验征服时生效的变化，不看牌面类型。
                 && (unit.EquipmentUnit is { } transform
-                    ? face.Tags.Contains(CardObjectTags.EquipmentCard) && transform.EarlierEffects is null
+                    ? transform.EarlierEffects is null
                         && ValidEquipmentUnitOrigin(state, transform, unit.Unit.Generation, draw.CapturedTick)
                     : face.Tags.Contains(CardObjectTags.UnitCard))
                 && PredictBindingMatches(state, unit.Unit, unit.CardNo, unit.FaceRevision,

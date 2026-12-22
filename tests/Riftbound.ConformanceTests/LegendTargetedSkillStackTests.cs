@@ -90,6 +90,32 @@ public sealed class LegendTargetedSkillStackTests
     }
 
     [Theory]
+    [InlineData("OGN·267/298", Fortune)]
+    [InlineData("UNL-201/219", Khazix)]
+    public async Task OnlyUnitsWhoseWardCanBePaidAreOffered(string card, string ability)
+    {
+        static MatchState Ward(MatchState state, string unit) => state with {
+            CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+                [unit] = state.CardObjects[unit] with { UntilEndOfTurnEffects = ["COMBAT_KEYWORD:法盾2:1"] } } };
+        IReadOnlyList<string>? Offered(MatchState state)
+            => CommonCostTests.Requirements(new Driver(state), CommandTypes.LegendAct).SingleOrDefault(r => Equals(r["abilityId"], ability))
+                is { } row ? CommonCostTests.Targets(row).Select(c => c.Id).ToArray() : null;
+        var position = Position(card);
+        var state = Ward(position with {
+            RunePools = new Dictionary<string, RunePool>(position.RunePools) { ["P1"] = new(20, 1) } }, "ENEMY");
+        Assert.Equal(new[] { "HOST" }, Offered(state));
+        // 场上只剩付不起的目标时，整个技能都不提示。
+        Assert.Null(Offered(Ward(LocalDestructionRecallTests.At(state, "HOST", "P2", "BATTLEFIELD", "OTHER"), "HOST")));
+
+        var game = new Driver(RadGearTestPosition.Put(state, "RUNE", "UNL-R01", "P1", "BASE"));
+        Assert.Contains("ENEMY", Offered(game.State)!);
+        await game.Act("P1", new LegendActCommand("LEGEND", ability, ["ENEMY"], [..Costs(ability), "RECYCLE_RUNE:RUNE"]));
+        await game.Top();
+        Assert.True(HasEffect(game.State, ability, "ENEMY"));
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+    }
+
+    [Theory]
     [InlineData("OGN·257/298", Lee, "enemy")]
     [InlineData("UNL-201/219", Khazix, "experience")]
     [InlineData("UNL-201/219", Khazix, "ward")]

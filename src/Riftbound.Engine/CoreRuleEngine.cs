@@ -90,7 +90,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private const int OrnnLegendPowerGain = 1;
     private const string RenektonLegendAbilityId = LegendActionAbilityCatalog.RenektonLegendAbilityId;
     private const string EzrealLegendAbilityId = LegendActionAbilityCatalog.EzrealLegendAbilityId;
-    private const string EzrealEnemyTargetsThisTurnPrefix = "EZREAL_ENEMY_TARGETS_THIS_TURN:";
+    internal const string EzrealEnemyTargetsThisTurnPrefix = "EZREAL_ENEMY_TARGETS_THIS_TURN:";
     private const int EzrealEnemyTargetThreshold = 2;
     private const string TeemoLegendAbilityId = LegendActionAbilityCatalog.TeemoLegendAbilityId;
     private const int TeemoLegendManaCost = 1;
@@ -4593,8 +4593,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         string playerId,
         string targetObjectId)
     {
-        return IsEnemyFieldObject(state, playerId, targetObjectId)
+        // 贴附在己方单位上的敌方武装放在己方区域，敌我按实际控制者判断。
+        return IsObjectOnField(state.PlayerZones, targetObjectId)
             && state.CardObjects.TryGetValue(targetObjectId, out var targetState)
+            && !string.Equals(EffectiveFieldControllerId(state.PlayerZones, targetObjectId, targetState), playerId, StringComparison.Ordinal)
             && (targetState.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
                 || targetState.Tags.Contains(CardObjectTags.EquipmentCard, StringComparer.Ordinal));
     }
@@ -20662,14 +20664,21 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return true;
         }
 
+        // CN 820.3: every Echo is paid on its own, so take them out and price the other extra costs as usual.
         var echoCosts = EchoCostRules.Selected(state, playerId, behavior, normalizedOptionalCosts);
-        if (echoCosts.Count > 0 && echoCosts.Count == normalizedOptionalCosts.Count)
+        var costsBesideEcho = normalizedOptionalCosts.Where(cost => !EchoCostRules.IsEcho(cost)).ToArray();
+        if (echoCosts.Count > 0 && echoCosts.Count + costsBesideEcho.Length == normalizedOptionalCosts.Count)
         {
-            extraManaCost = echoCosts.Sum(cost => cost.Mana);
-            extraPowerCost = echoCosts.Sum(cost => cost.GenericPower);
+            if (!TryBuildOptionalCostPlan(state, playerId, costsBesideEcho, behavior, out _,
+                    out extraManaCost, out extraPowerCost, out extraPowerCostByTrait, out experienceCost,
+                    out optionalCostManaReduction, out effectRepeatCount, out exhaustedOptionalCostTargetObjectIds,
+                    out destroyedAdditionalCostTargetObjectIds, out returnedAdditionalCostTargetObjectIds,
+                    out discardedOptionalCostTargetObjectIds)) return false;
+            extraManaCost += echoCosts.Sum(cost => cost.Mana);
+            extraPowerCost += echoCosts.Sum(cost => cost.GenericPower);
             extraPowerCostByTrait = echoCosts.Aggregate(extraPowerCostByTrait,
                 (typed, cost) => PrintedPowerCostRules.Combine(typed, cost.TypedPower));
-            effectRepeatCount = 1 + echoCosts.Count;
+            effectRepeatCount += echoCosts.Count;
             return true;
         }
 
@@ -21435,7 +21444,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return string.Equals(location.BattlefieldObjectId, battlefieldObjectId, StringComparison.Ordinal);
     }
 
-    private static bool IsSpellPlayBehavior(CardBehaviorDefinition behavior)
+    internal static bool IsSpellPlayBehavior(CardBehaviorDefinition behavior)
     {
         return !behavior.PlaysSourceToBaseAsUnit
             && !behavior.PlaysSourceToBaseAsEquipment;

@@ -74,6 +74,67 @@ public sealed class CommonCostTests
     }
 
     [Theory]
+    [InlineData("ambush")]
+    [InlineData("granted")]
+    [InlineData("helm")]
+    public async Task AddedPowerNeedsASourceBeforeTheCardIsOffered(string increase)
+    {
+        var card = increase == "ambush" ? "UNL-002/219" : "VEN·049";
+        var state = VenUnitEntryBasicTests.Position(card);
+        state = increase == "helm" ? Put(state, "HELM", "VEN·045", "P2", "BASE")
+            : Put(state, "OTHER", "VEN·160", "P2", "BATTLEFIELD", "OTHER");
+        state = state with {
+            RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(20, 0) },
+            CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+                ["ALLY"] = increase == "granted" ? RadKaisaLocationPermissionTests.PrintedKaisa("ALLY") : state.CardObjects["ALLY"] } };
+        if (increase == "helm") state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["HELM"] = state.CardObjects["HELM"] with { IsEmpowered = true } } };
+        async Task<Driver> Open(MatchState initial)
+        {
+            var driver = new Driver(initial);
+            if (increase != "helm") await driver.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:OTHER", []));
+            return driver;
+        }
+        bool Offered(Driver driver) => Requirements(driver, CommandTypes.PlayCard).Any(row => Equals(row["sourceObjectId"], "UNIT"));
+        Assert.False(Offered(await Open(state)));
+
+        var game = await Open(Put(state, "RUNE", "UNL-R01", "P1", "BASE"));
+        Assert.True(Offered(game));
+        await game.Act("P1", new PlayCardCommand("UNIT", card, [], OptionalCosts: ["RECYCLE_RUNE:RUNE"],
+            Destination: increase == "ambush" ? "BATTLEFIELD:OTHER" : ""));
+        if (increase != "ambush") await game.Top();
+        Assert.Contains("RUNE", game.State.PlayerZones["P1"].RuneDeck);
+        if (increase == "ambush") Assert.Equal("OTHER", game.State.ObjectLocations["UNIT"].BattlefieldObjectId);
+        else Assert.Contains("UNIT", game.State.PlayerZones["P1"].Graveyard);
+    }
+
+    [Fact]
+    public async Task ExplorerCountsEnemyGearAttachedToAUnitTakenByItsController()
+    {
+        var state = RadUnitEffectTestFixture.Place(Create(), "ENEMY", "P2", "BATTLEFIELD", "OTHER");
+        state = Put(state, "GEAR", "SFD·022/221", "P2", "BATTLEFIELD", "OTHER");
+        state = Put(Put(state, "TAKE", "OGN·203/298", "P1", "HAND"), "BREAK", "VEN·003", "P1", "HAND");
+        state = state with {
+            CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+                ["GEAR"] = state.CardObjects["GEAR"] with { AttachedToObjectId = "ENEMY" },
+                ["LEGEND"] = Printed("LEGEND", "SFD·199/221", "P1") },
+            PlayerZones = new Dictionary<string, PlayerZones>(state.PlayerZones) {
+                ["P1"] = state.PlayerZones["P1"] with { LegendZone = ["LEGEND"] } },
+            ObjectLocations = new Dictionary<string, ObjectLocationState>(state.ObjectLocations) {
+                ["LEGEND"] = new("P1", "LEGEND") } };
+        var game = new Driver(CoreRuleEngine.RecomputeRuleDerivedKeywords(state));
+        await game.Act("P1", new PlayCardCommand("TAKE", "OGN·203/298", ["ENEMY"]));
+        await game.Top();
+        Assert.Contains("GEAR", game.State.PlayerZones["P1"].Base);
+        Assert.Equal("P2", game.State.CardObjects["GEAR"].ControllerId);
+        await game.Act("P1", new PlayCardCommand("BREAK", "VEN·003", ["GEAR"]));
+        var hand = game.State.PlayerZones["P1"].Hand.Count;
+        await game.Act("P1", new LegendActCommand("LEGEND", LegendActionAbilityCatalog.EzrealLegendAbilityId, [], []));
+        await game.Top();
+        Assert.Equal(hand + 1, game.State.PlayerZones["P1"].Hand.Count);
+    }
+
+    [Theory]
     [InlineData("RAD·027/167", P4ActivatedAbilityCatalog.PrismwingFlockAbilityId, "增益")]
     [InlineData("RAD·104/167", P4ActivatedAbilityCatalog.RelentlessStalkerAbilityId, "眩晕")]
     [InlineData("RAD·040/167", P4ActivatedAbilityCatalog.SoulOfInspirationAbilityId, "")]

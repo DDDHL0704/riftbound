@@ -1270,6 +1270,8 @@ public sealed partial record MatchState
             || effectId.StartsWith(CoreRuleEngine.TurnUnitPlayGrantUsePrefix, StringComparison.Ordinal)
             || effectId.StartsWith(CoreRuleEngine.TurnFlowGrantPrefix, StringComparison.Ordinal)
             || effectId.StartsWith(CoreRuleEngine.BoonAmplifierPrefix, StringComparison.Ordinal)
+            // 妮蔻让探险家入场前就开始计数，公开会泄露登记了哪张传奇。
+            || effectId.StartsWith(CoreRuleEngine.EzrealEnemyTargetsThisTurnPrefix, StringComparison.Ordinal)
             || effectId.StartsWith(BattleResponseDeclarationContextPrefix, StringComparison.Ordinal)
             || effectId.StartsWith(BattleDamageAssignmentLedgerPrefix, StringComparison.Ordinal)
             || effectId.StartsWith(CoreRuleEngine.CombatDamageOrderPrefix, StringComparison.Ordinal)
@@ -3831,9 +3833,10 @@ internal static partial class ActionPromptBuilder
         }
         if (ability.RequiresAnyUnitTarget)
         {
-            result["0"] = state.PlayerZones.Values.SelectMany(z => z.Base.Concat(z.Battlefields))
+            var units = state.PlayerZones.Values.SelectMany(z => z.Base.Concat(z.Battlefields))
                 .Distinct(StringComparer.Ordinal)
-                .Where(id => CoreRuleEngine.IsLegendUnitEffectTarget(state, playerId, id, ability.RequiresBattlefieldTarget))
+                .Where(id => CoreRuleEngine.IsLegendUnitEffectTarget(state, playerId, id, ability.RequiresBattlefieldTarget)).ToArray();
+            result["0"] = PayableLegendTargets(state, playerId, ability, units)
                 .Select(id => ObjectChoice(state, id, LegendActionTargetScopeLabel(ability))).ToArray();
             return result;
         }
@@ -5775,6 +5778,10 @@ internal static partial class ActionPromptBuilder
         };
         if (manaCostByDestination is not null)
             requirement["manaCostByDestination"] = manaCostByDestination;
+        // 820.2.a：额外执行的那次可以另选，网页按选中的费用逐次再问。
+        var repeatCosts = CoreRuleEngine.SeparateRepeatCosts(behavior, optionalCostChoices.Select(choice => choice.Id));
+        if (repeatCosts.Count > 0) requirement["repeatCostChoiceIds"] = repeatCosts;
+        if (behavior.RequiresDistinctRepeatModes) requirement["requiresDistinctRepeatModes"] = true;
         if (behavior.AnyNumberOfTargets && CoreRuleEngine.HasTargetGroupConstraint(behavior))
         {
             // The client can filter a prefix without enumerating all valid target sets.
