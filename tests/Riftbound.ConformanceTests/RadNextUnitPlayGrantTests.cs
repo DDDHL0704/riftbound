@@ -108,7 +108,81 @@ public sealed class RadNextUnitPlayGrantTests
     [Fact]
     public async Task ARealFaceDownUnitCanUseTheNextUnitPermissionAtAnotherBattlefield()
     {
-        var initial = HandDiscardObserverTests.Put(StandbySourceRulesTests.Position("OGN·135/298"), "GRANT", Spell, "P1", "HAND");
+        var game = await HiddenAtFWithAResponseWindow("OGN·135/298");
+        await Reject(game.State, new("SHADOW", "OGN·135/298", [], Destination: "BATTLEFIELD:OTHER"));
+        await FlipToOther(game, "OGN·135/298");
+        Assert.False(game.State.CardObjects["SHADOW"].IsFaceDown);
+        await game.Top(); Assert.Contains(CardObjectTags.Boon, game.State.CardObjects["SHADOW"].Tags);
+        await game.Replay();
+    }
+
+    // CN 811.1.d.3: the play skill of a unit that was face down chooses at the battlefield the unit entered.
+    [Theory]
+    [InlineData("SFD·138/221")] [InlineData("OGN·097/298")] [InlineData("VEN·099")]
+    public async Task AFaceDownUnitsPlaySkillChoosesAtTheBattlefieldItEntered(string card)
+    {
+        var game = await HiddenAtFWithAResponseWindow(card, state => {
+            state = OfficialHoldSequenceTests.AddUnit(state, "THERE", Unit, "OTHER", "P2");
+            // OTHER adds one, so this unit has three might where SFD·138 looks for "three or less".
+            return state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+                ["THERE"] = state.CardObjects["THERE"] with { Power = 2 } } };
+        });
+        await FlipToOther(game, card);
+        var choice = await SkillTargetChoice(game);
+        Assert.Contains("THERE", choice.LegalObjectIds);
+        Assert.DoesNotContain("SHADOW-INSIDE", choice.LegalObjectIds);
+        await RadGearTestPosition.Reject(game.State, "P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["SHADOW-INSIDE"]));
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["THERE"]));
+        await game.ColdCheckpoint();
+        await ResolveDownToTheOpponentsCard(game);
+        Assert.True(card switch {
+            "SFD·138/221" => game.State.PlayerZones["P2"].Hand.Contains("THERE"),
+            "OGN·097/298" => CurrentPowerTargetTests.DisplayPower(game.State, "THERE") == 1,
+            _ => game.State.CardObjects["THERE"].IsEmpowered });
+        await game.Replay();
+    }
+
+    // CN 811.1.d.3.a: a unit that has left names no battlefield, so what its play skill chose is no longer a legal target.
+    [Theory]
+    [InlineData("SFD·138/221")] [InlineData("OGN·097/298")] [InlineData("VEN·099")]
+    public async Task AFaceDownUnitsPlaySkillLosesItsTargetWhenTheUnitLeaves(string card)
+    {
+        const string back = "OGN·104/298";
+        var game = await HiddenAtFWithAResponseWindow(card, state => AttackDamageDistributionTests.Spell(state, "BACK", back, "P1"));
+        await game.Act("P1", new PlayCardCommand("SHADOW", card, []));
+        var choice = await SkillTargetChoice(game);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["SHADOW-INSIDE"]));
+        await game.Act("P1", new TapRuneCommand("NEXT-UNIT-MANA-1"));
+        await game.Act("P1", new PlayCardCommand("BACK", back, ["SHADOW"])); await game.Top();
+        Assert.Contains("SHADOW", game.State.PlayerZones["P1"].Hand);
+        await ResolveDownToTheOpponentsCard(game);
+        Assert.Equal("F", game.State.ObjectLocations["SHADOW-INSIDE"].BattlefieldObjectId);
+        Assert.Equal(3, CurrentPowerTargetTests.Snapshot(game.State).GetProperty("players").GetProperty("P1")
+            .GetProperty("objects").GetProperty("SHADOW-INSIDE").GetProperty("effectivePower").GetInt32());
+        Assert.False(game.State.CardObjects["SHADOW-INSIDE"].IsEmpowered);
+        await game.Replay();
+    }
+
+    // CN 811.1.d.3.a: a friendly unit is still chosen at the battlefield the card was hidden at.
+    [Fact]
+    public async Task AFaceDownHerdStillStrengthensAFriendlyUnitWhereItWasHidden()
+    {
+        const string herd = "RAD·081/167";
+        var game = await HiddenAtFWithAResponseWindow(herd);
+        await FlipToOther(game, herd);
+        var choice = await SkillTargetChoice(game);
+        var power = game.State.CardObjects["SHADOW-INSIDE"].Power;
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["SHADOW-INSIDE"]));
+        await ResolveDownToTheOpponentsCard(game);
+        Assert.Equal(power + 3, game.State.CardObjects["SHADOW-INSIDE"].Power);
+        Assert.Contains("SHADOW", game.State.PlayerZones["P1"].MainDeck);
+        await game.Replay();
+    }
+
+    // P1 hides the card at F. On the next turn P2 plays REPLY and passes, so P1 may answer with it.
+    private static async Task<Driver> HiddenAtFWithAResponseWindow(string card, Func<MatchState, MatchState>? change = null)
+    {
+        var initial = HandDiscardObserverTests.Put(StandbySourceRulesTests.Position(card), "GRANT", Spell, "P1", "HAND");
         foreach (var n in new[] { 1, 2 }) {
             var id = "NEXT-UNIT-MANA-" + n;
             initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
@@ -118,23 +192,38 @@ public sealed class RadNextUnitPlayGrantTests
                     Base = initial.PlayerZones["P1"].Base.Append(id).ToArray() } } };
         }
         initial = AttackDamageDistributionTests.Spell(initial, "REPLY", "OGN·048/298", "P2");
-        var game = new Driver(initial);
-        await game.Act("P1", new HideCardCommand("SHADOW", "OGN·135/298", "BATTLEFIELD:F", ["STANDBY_A"]));
+        var game = new Driver(change is null ? initial : change(initial));
+        await game.Act("P1", new HideCardCommand("SHADOW", card, "BATTLEFIELD:F", ["STANDBY_A"]));
         await FaceDownPlayTestDriver.NextTurn(game);
         foreach (var n in new[] { 1, 2, 3 }) await game.Act("P2", new TapRuneCommand("SHADOW-P2-RUNE-" + n));
         foreach (var n in new[] { 4, 5 }) await game.Act("P2", new RecycleRuneCommand("SHADOW-P2-RUNE-" + n));
         await game.Act("P2", new PlayCardCommand("REPLY", "OGN·048/298", []));
         await game.Act("P2", new PassPriorityCommand());
-        await Reject(game.State, new("SHADOW", "OGN·135/298", [], Destination: "BATTLEFIELD:OTHER"));
+        return game;
+    }
+
+    private static async Task FlipToOther(Driver game, string card)
+    {
         foreach (var n in new[] { 1, 2 }) await game.Act("P1", new TapRuneCommand("NEXT-UNIT-MANA-" + n));
         await Grant(game);
         Assert.Equal("P2", game.State.PriorityPlayerId);
         await game.Act("P2", new PassPriorityCommand());
-        await game.Act("P1", new PlayCardCommand("SHADOW", "OGN·135/298", [], Destination: "BATTLEFIELD:OTHER"));
-        Assert.False(game.State.CardObjects["SHADOW"].IsFaceDown);
+        await game.Act("P1", new PlayCardCommand("SHADOW", card, [], Destination: "BATTLEFIELD:OTHER"));
         Assert.Equal("OTHER", game.State.ObjectLocations["SHADOW"].BattlefieldObjectId);
-        await game.Top(); Assert.Contains(CardObjectTags.Boon, game.State.CardObjects["SHADOW"].Tags);
-        await game.Replay();
+    }
+
+    // The unit's own skill and the grant's boon trigger together, so P1 orders them first.
+    private static async Task<PendingCardChoiceState> SkillTargetChoice(Driver game)
+    {
+        if (game.State.TriggerQueue.Count > 1)
+            await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: game.State.TriggerQueue.Select(t => t.TriggerId).ToArray()));
+        return Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+    }
+
+    private static async Task ResolveDownToTheOpponentsCard(Driver game)
+    {
+        for (var step = 0; step < 3 && game.State.StackItems[^1].SourceObjectId != "REPLY"; step++) await game.Top();
+        Assert.Equal("REPLY", game.State.StackItems[^1].SourceObjectId);
     }
 
     [Fact]

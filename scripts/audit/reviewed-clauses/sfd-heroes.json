@@ -982,7 +982,7 @@
           "path": "src/Riftbound.Engine/CoreRuleEngine.EquipmentTargets.cs",
           "contains": [
             "HasValidFieldEquipmentAttachment",
-            "FindFieldObjectLocation(state.PlayerZones, hostId) != location",
+            "location.Zone != hostLocation.Zone",
             "equipmentAt.BattlefieldObjectId == hostAt.BattlefieldObjectId"
           ]
         },
@@ -1101,7 +1101,7 @@
           "path": "src/Riftbound.Engine/CoreRuleEngine.EquipmentTargets.cs",
           "contains": [
             "HasValidFieldEquipmentAttachment",
-            "FindFieldObjectLocation(state.PlayerZones, hostId) != location",
+            "location.Zone != hostLocation.Zone",
             "equipmentAt.BattlefieldObjectId == hostAt.BattlefieldObjectId"
           ]
         },
@@ -1220,7 +1220,7 @@
           "path": "src/Riftbound.Engine/CoreRuleEngine.EquipmentTargets.cs",
           "contains": [
             "HasValidFieldEquipmentAttachment",
-            "FindFieldObjectLocation(state.PlayerZones, hostId) != location",
+            "location.Zone != hostLocation.Zone",
             "equipmentAt.BattlefieldObjectId == hostAt.BattlefieldObjectId"
           ]
         },
@@ -1339,7 +1339,7 @@
           "path": "src/Riftbound.Engine/CoreRuleEngine.EquipmentTargets.cs",
           "contains": [
             "HasValidFieldEquipmentAttachment",
-            "FindFieldObjectLocation(state.PlayerZones, hostId) != location",
+            "location.Zone != hostLocation.Zone",
             "equipmentAt.BattlefieldObjectId == hostAt.BattlefieldObjectId"
           ]
         },

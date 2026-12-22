@@ -577,7 +577,7 @@
           "methods": [
             "PermanentEntersBeforeItsIndependentPlaySkillResolves",
             "PrintedFriendlyUnitRestrictionsRejectIllegalTargets",
-            "StandbyPlayUsesTheEnteredSourceAndLeavesIndependentTargetInstructionsIntact"
+            "StandbyPlaySkillWorksThroughTheUnitThatEntered"
           ]
         },
         {
@@ -866,7 +866,7 @@
         {
           "path": "tests/Riftbound.ConformanceTests/RadEntryUnitTests.cs",
           "methods": [
-            "StandbyPlayUsesTheEnteredSourceAndLeavesIndependentTargetInstructionsIntact"
+            "StandbyPlaySkillWorksThroughTheUnitThatEntered"
           ]
         }
       ]

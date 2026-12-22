@@ -34,7 +34,7 @@ public sealed partial class CoreRuleEngine
         => item.BorrowedExhaust is { } borrowed
             ? IsBorrowedExhaustTarget(state, item.ControllerId, id,
                 BorrowedExhaustRules.Spec(state, borrowed)!, item.SourceObjectId)
-            : IsLegalDestroyFriendlyUnitLookTopPlayPowerPlusOneRecycleRestTarget(state.PlayerZones, state.CardObjects,
+            : IsLegalDestroyFriendlyUnitLookTopPlayPowerPlusOneRecycleRestTarget(state,
                 item.ControllerId, item.SourceObjectId, id);
 
     private static StackResolutionResult ResolveDestroyDeckPlay(MatchState state, StackItemState item)

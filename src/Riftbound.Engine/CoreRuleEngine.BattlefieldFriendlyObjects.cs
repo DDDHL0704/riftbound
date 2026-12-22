@@ -12,7 +12,7 @@ public sealed partial class CoreRuleEngine
         return zones.Values.SelectMany(z => z.Battlefields).Distinct(StringComparer.Ordinal)
             .Where(id => id != sourceId && state.CardObjects.TryGetValue(id, out var card) && !card.IsFaceDown
                 && (card.Tags.Contains(CardObjectTags.UnitCard) || card.Tags.Contains(CardObjectTags.EquipmentCard))
-                && IsFieldObjectControlledByZonePlayer(zones, state.CardObjects, id)
+                && HasValidFieldObjectIdentity(state, zones, state.CardObjects, id)
                 && EffectiveFieldControllerId(zones, id, card) == controller
                 && IsObjectLocatedAtBattlefield(zones, state.ObjectLocations, id, field))
             .Order(StringComparer.Ordinal).ToArray();

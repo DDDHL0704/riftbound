@@ -245,22 +245,33 @@ public sealed partial class CoreRuleEngine
             ?? ev.Payload.GetValueOrDefault("tokenObjectId") as string
             ?? ev.Payload.GetValueOrDefault("targetObjectId") as string;
 
+    private static bool IsUnitEntry(GameEvent ev)
+        => ev.Kind is "UNIT_PLAYED_TO_BASE" or "UNIT_PLAYED_TO_BATTLEFIELD" or "UNIT_TOKEN_CREATED";
+
+    // CN 337.1.b: a unit that another unit's payment plays enters first, but it joined the chain after that other unit.
+    private static bool EntersWhileAnotherUnitIsPaidFor(IReadOnlyList<GameEvent> events, int entry, string unit)
+    {
+        var played = events.Take(entry).Where(ev => ev.Kind == "CARD_PLAYED")
+            .Select(ev => ev.Payload.GetValueOrDefault("sourceObjectId") as string).TakeWhile(id => id != unit).ToHashSet();
+        return events.Skip(entry + 1).Any(later => IsUnitEntry(later) && UnitObjectId(later) is { } id && id != unit && played.Contains(id));
+    }
+
     internal static ResolutionResult RecordTimeAssassinNextUnitReductions(ResolutionResult result)
     {
         if (!result.Accepted) return result;
         var effects = result.State.UntilEndOfTurnEffects.ToList();
         var cards = result.State.CardObjects.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         var events = new List<GameEvent>();
-        foreach (var ev in result.Events)
+        foreach (var (ev, index) in result.Events.Select((ev, index) => (ev, index)))
         {
             events.Add(ev);
-            if (ev.Kind is not ("UNIT_PLAYED_TO_BASE" or "UNIT_PLAYED_TO_BATTLEFIELD" or "UNIT_TOKEN_CREATED")
+            if (!IsUnitEntry(ev)
                 || UnitObjectId(ev) is not { } objectId || !cards.TryGetValue(objectId, out var unit)
                 || !unit.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)) continue;
             var player = ev.Payload.GetValueOrDefault("playerId") as string ?? unit.ControllerId;
             if (string.IsNullOrWhiteSpace(player)) continue;
             var reductions = TimeAssassinNextUnitReductions(result.State with { UntilEndOfTurnEffects = effects }, player);
-            if (reductions.Count == 0) continue;
+            if (reductions.Count == 0 || EntersWhileAnotherUnitIsPaidFor(result.Events, index, objectId)) continue;
             foreach (var reduction in reductions)
             {
                 effects.Remove(TimeAssassinMarker(reduction));
