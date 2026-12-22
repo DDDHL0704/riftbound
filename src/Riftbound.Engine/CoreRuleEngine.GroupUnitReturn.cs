@@ -4,16 +4,16 @@ namespace Riftbound.Engine;
 
 public sealed partial class CoreRuleEngine
 {
-    private static void ReturnFieldUnitGroup(MatchState state, StackItemState item,
+    private static void ReturnFieldGroup(MatchState state, StackItemState item,
         Dictionary<string, PlayerZones> zones, Dictionary<string, CardObjectState> cards,
-        List<GameEvent> events, IReadOnlyList<string> units)
+        List<GameEvent> events, IReadOnlyList<string> group, string displayName = "群体指示")
     {
-        // Eligibility was determined once, before any unit or continuous source
-        // leaves. No spellshield or target selection applies to this group.
-        foreach (var id in units)
+        // All departures see the same attachments and observers, even if a host leaves first.
+        foreach (var id in group)
         {
-            if (!TryReturnTargetToHand(state.ObjectLocations, zones, cards, id, out var owner, out var equipment)) continue;
-            events.Add(BuildReturnedToHandEvent("群体指示让单位返回其所属手牌", item, id, owner, equipment));
+            if (!TryReturnTargetToHand(state.ObjectLocations, zones, cards, id, out var owner, out var equipment,
+                    groupStart: state)) continue;
+            events.Add(BuildReturnedToHandEvent(displayName, item, id, owner, equipment));
         }
     }
 
@@ -23,7 +23,7 @@ public sealed partial class CoreRuleEngine
         var units = GetFieldUnitObjectIds(zones, cards)
             .Where(id => ResolveCurrentFieldUnitPower(state, cards[id]) <= maximum).ToArray();
         var events = new List<GameEvent>();
-        ReturnFieldUnitGroup(state, item, zones, cards, events, units);
+        ReturnFieldGroup(state, item, zones, cards, events, units);
         return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards,
             ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, zones), Events = events };
     }

@@ -43,7 +43,9 @@ public sealed partial class CoreRuleEngine
         return state.CardObjects.Values.Where(card => card.ObjectId != source && !card.IsFaceDown
             && !string.IsNullOrWhiteSpace(card.CardNo)
             && (zones.Hand.Contains(card.ObjectId) || PublicStaticAuraSourceObjectIds(state.PlayerZones).Contains(card.ObjectId)
-                && EffectivePublicStaticAuraSourceControllerId(state.PlayerZones, card.ObjectId, card) == player)
+                && (card.Tags.Contains(P6TokenFactoryCatalog.BattlefieldCardTag)
+                    ? CardControlRules.IsControlledByPlayerOrLegacyOwned(card, player)
+                    : EffectivePublicStaticAuraSourceControllerId(state.PlayerZones, card.ObjectId, card) == player))
             && (spec.Filter == "ANY" && !IsTokenObject(card) || spec.Filter == "MECHANICAL" && card.Tags.Contains("机械")
                 || spec.Filter == "STANDBY" && !IsTokenObject(card) && (card.Tags.Contains("待命") || AttachedRuleTextRules.Instances(state, card).Any(instance => PrintedStandbyCards.Value.Contains(instance.CardNo)))
                 || spec.Filter == "EQUIPMENT" && !IsTokenObject(card) && card.Tags.Contains(CardObjectTags.EquipmentCard, StringComparer.Ordinal)

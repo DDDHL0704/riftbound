@@ -12,7 +12,7 @@
     {
       "source": "official/card-catalog.zh-CN.json",
       "locator": "UNL-015/219 占山为王",
-      "note": "官方卡面：费用 3；先抽一张牌，然后你和盟友每控制一处战场，你便抽一张牌。当前 fixture 锁定没有已控制战场时只抽基础 1 张的路径；按战场控制数量额外抽牌待战场控制模型落地后补。"
+      "note": "官方卡面：费用 3；先抽一张牌，然后你和盟友每控制一处战场，你便抽一张牌。当前 fixture 锁定没有已控制战场时只抽基础 1 张的路径。"
     },
     {
       "source": "《符文战场》核心规则_260330.pdf",
@@ -124,7 +124,7 @@
           "sourceObjectId": "P1-SPELL-KING-OF-THE-HILL",
           "cardNo": "UNL-015/219",
           "targetObjectIds": [],
-          "effectKind": "KING_OF_THE_HILL_DRAW_1_NO_CONTROLLED_BATTLEFIELDS"
+          "effectKind": "KING_OF_THE_HILL_DRAW_ONE_THEN_PER_FRIENDLY_BATTLEFIELD"
         }
       },
       { "kind": "PRIORITY_PASSED" },
