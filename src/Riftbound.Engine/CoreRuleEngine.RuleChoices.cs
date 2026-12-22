@@ -47,6 +47,9 @@ public sealed partial class CoreRuleEngine
         public List<TriggerQueueItemState> NestedTriggers { get; } = [];
         public List<ObservedDeckPlayContext> ObservedPlays {get;}=[];
         public HashSet<string> ConsumedUnitPlayGrants { get; } = new(StringComparer.Ordinal);
+        // Where cards played in place of their discard entered. Any action can discard, and each rebuilds
+        // locations from its zone lists, which only say "a battlefield".
+        public Dictionary<string, string> DiscardPlayBattlefields { get; } = new(StringComparer.Ordinal);
         public HashSet<string> NestedDestroyedOwners { get; } = [];
         public HashSet<(int TurnNumber, string ControllerId)> DestroyedPermanentControllers { get; } = [];
         public HashSet<(int TurnNumber, string ControllerId)> StartPhaseDestroyedUnitControllers { get; } = [];

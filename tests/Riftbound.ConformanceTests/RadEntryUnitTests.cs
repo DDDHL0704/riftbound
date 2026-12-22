@@ -134,7 +134,8 @@ public sealed class RadEntryUnitTests
     [InlineData("RAD·081/167", "none")] [InlineData("RAD·081/167", "target")]
     [InlineData("RAD·081/167", "source")] [InlineData("RAD·095/167", "none")]
     [InlineData("RAD·095/167", "source")]
-    public async Task StandbyPlayUsesTheEnteredSourceAndLeavesIndependentTargetInstructionsIntact(string no, string response)
+    // CN 811.1.d.3.a: once the unit has left, its skill cannot name the battlefield it was hidden at, so its target is illegal.
+    public async Task StandbyPlaySkillWorksThroughTheUnitThatEntered(string no, string response)
     {
         var state = StandbySourceRulesTests.Position(no);
         state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
@@ -167,9 +168,14 @@ public sealed class RadEntryUnitTests
             await driver.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", [response == "source" ? "SHADOW" : "HOST"]));
             await driver.Top();
         }
+        if (no == "RAD·081/167") {
+            var skill = driver.SnapshotFor("P1").Stack.Select(item => Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(item))
+                .Single(item => Equals(item["sourceObjectId"], "SHADOW"));
+            Assert.Equal(response == "none", Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<bool?>>(skill["targetValidity"])));
+        }
         await driver.Top();
         if (no == "RAD·081/167") {
-            Assert.Equal(response == "target" ? power : power + 3, driver.State.CardObjects["HOST"].Power);
+            Assert.Equal(response == "none" ? power + 3 : power, driver.State.CardObjects["HOST"].Power);
             Assert.Equal(response == "source" ? "HAND" : "MAIN_DECK", driver.State.ObjectLocations["SHADOW"].Zone);
             if (response != "source") Assert.True(driver.State.CardObjects["SHADOW"].ObjectGeneration > generation);
         }

@@ -4169,7 +4169,7 @@ internal static partial class ActionPromptBuilder
         {
             CardTargetScopes.BattlefieldUnitThenAnyUnit or CardTargetScopes.FriendlyOccupiedBattlefieldThenEnemyUnit
                 or CardTargetScopes.FriendlyBaseUnit or CardTargetScopes.EnemyUnitThenEnemyUnit
-                or CardTargetScopes.EnemyAttackingUnit => CoreRuleEngine.IsTargetObjectInScope(
+                or CardTargetScopes.EnemyAttackingUnit or CardTargetScopes.EnemyUnitOrEquipment => CoreRuleEngine.IsTargetObjectInScope(
                     state, playerId, objectId, targetScope, targetIndex, allowAbilities),
             CardTargetScopes.BattlefieldUnit => IsPromptBattlefieldObject(state, objectId)
                 && IsPromptFieldUnitObject(state, objectId),
@@ -4250,9 +4250,6 @@ internal static partial class ActionPromptBuilder
             CardTargetScopes.EnemyUnitAtSourceLocation => IsPromptEnemyFieldObject(state, playerId, objectId)
                 && IsPromptFieldUnitObject(state, objectId),
             CardTargetScopes.EnemyUnit => IsPromptEnemyFieldObject(state, playerId, objectId),
-            CardTargetScopes.EnemyUnitOrEquipment => IsPromptOpponentControlledFieldObject(state, playerId, objectId)
-                && state.CardObjects.TryGetValue(objectId, out var enemyPermanent) && !enemyPermanent.IsFaceDown
-                && (FieldObjectTypeRules.IsVisibleUnit(enemyPermanent) || enemyPermanent.Tags.Contains(CardObjectTags.EquipmentCard)),
             CardTargetScopes.Battlefield => BattlefieldLocalRules.Battlefield(state, objectId) is not null,
             CardTargetScopes.OpponentHandCard => false,
             CardTargetScopes.OpponentGraveyardCard => IsPromptOpponentGraveyardCard(state, playerId, objectId),
