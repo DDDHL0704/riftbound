@@ -55,13 +55,13 @@ public sealed class OfficialNonFieldIdentityTests
             });
         var engine = new CoreRuleEngine();
         var result = await engine.ResolveAsync(state, new("return-identity", "P1", CommandTypes.PlayCard),
-            new PlayCardCommand("SPELL", spell, ["TARGET"], Mode: mode ?? string.Empty), default);
+            new PlayCardCommand("SPELL", spell, destination == "HAND" ? [] : ["TARGET"], Mode: mode ?? string.Empty), default);
         Assert.True(result.Accepted, result.ErrorMessage);
         for (var step = 0; result.State.StackItems.Count > 0 && step < 6; step++)
         {
             if (result.State.PendingRuleChoice is { } choice)
                 result = await engine.ResolveAsync(result.State, new($"owner-deck-choice-{step}", choice.Request.PlayerId, CommandTypes.PayCost),
-                    new PayCostCommand(choice.Request.Id, "RULE_REPLACEMENT", [stolen ? "BOTTOM" : "TOP"]), default);
+                    new PayCostCommand(choice.Request.Id, "RULE_REPLACEMENT", [destination == "HAND" ? "TARGET" : stolen ? "BOTTOM" : "TOP"]), default);
             else
             {
                 var player = result.State.PriorityPlayerId ?? throw new InvalidOperationException("Missing priority");
