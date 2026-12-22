@@ -12989,9 +12989,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
         var powerCost = trigger.PowerCost.GetValueOrDefault();
 
-        var paymentPlayerId = ResolveBattlefieldPaymentControllerId(playerZones, battlefieldObjectId, battlefieldState);
+        var paymentPlayerId = battlefieldState.ControllerId;
         if (string.IsNullOrWhiteSpace(paymentPlayerId)
-            || !SourceObjectControlledByPlayerOrLegacyOwned(battlefieldState, paymentPlayerId)
             || BattlefieldScoredThisTurn(state.UntilEndOfTurnEffects, battlefieldObjectId, paymentPlayerId)
             || (TryBuildBattlefieldScorePreventedEvent(
                     state,
@@ -13048,26 +13047,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     {
         return IsRecycleRunePaymentResourceActionId(choiceId)
 ;
-    }
-
-    private static string ResolveBattlefieldPaymentControllerId(
-        IReadOnlyDictionary<string, PlayerZones> playerZones,
-        string battlefieldObjectId,
-        CardObjectState battlefieldState)
-    {
-        if (!string.IsNullOrWhiteSpace(battlefieldState.ControllerId))
-        {
-            return battlefieldState.ControllerId;
-        }
-
-        if (!string.IsNullOrWhiteSpace(battlefieldState.OwnerId))
-        {
-            return battlefieldState.OwnerId;
-        }
-
-        return playerZones
-            .FirstOrDefault(entry => entry.Value.Battlefields.Contains(battlefieldObjectId, StringComparer.Ordinal))
-            .Key ?? string.Empty;
     }
 
     private static bool IsSupportedDeclareBattlefieldId(MatchState state, string playerId, string? battlefieldId)
@@ -13220,19 +13199,26 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             + ResolveSameBattlefieldOtherFriendlyPowerStaticAuraBonus(state, zones, id, card);
 
     internal static int ResolveCurrentFieldUnitPower(MatchState state, CardObjectState card)
+        => Math.Max(0, ResolveSignedFieldUnitPower(state, card));
+
+    // CN 143.2.c.1：战力低于 0 时，被引用按 0 算；计算要增减多少时按实际值算。
+    internal static int ResolveSignedFieldUnitPower(MatchState state, CardObjectState card)
     {
         var evaluated = RecomputeRuleDerivedKeywords(state);
-        return ResolveCurrentFieldUnitPowerFromEvaluatedKeywords(evaluated, evaluated.CardObjects.GetValueOrDefault(card.ObjectId) ?? card);
+        return SignedFieldUnitPowerFromEvaluatedKeywords(evaluated, evaluated.CardObjects.GetValueOrDefault(card.ObjectId) ?? card);
     }
 
     private static int ResolveCurrentFieldUnitPowerFromEvaluatedKeywords(MatchState state, CardObjectState card)
+        => Math.Max(0, SignedFieldUnitPowerFromEvaluatedKeywords(state, card));
+
+    private static int SignedFieldUnitPowerFromEvaluatedKeywords(MatchState state, CardObjectState card)
     {
         // Synthetic rule fixtures may omit type tags; FieldObjectTypeRules
         // preserves their historical untyped-unit interpretation while still
         // excluding explicit non-unit equipment/spells from Might calculation.
         if (!FieldObjectTypeRules.HasUnitType(card)) return 0;
         var before = CurrentPowerBeforeConditionalAuras(state, card);
-        return Math.Max(0, before + ConditionalPowerAuraContributions(state, card, before).Sum(c => c.Delta));
+        return before + ConditionalPowerAuraContributions(state, card, before).Sum(c => c.Delta);
     }
 
     private static int ResolveSourceBattleStatePowerStaticAuraBonus(
@@ -17748,7 +17734,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
         var powerCost = trigger.PowerCost.GetValueOrDefault();
 
-        var paymentPlayerId = ResolveBattlefieldPaymentControllerId(playerZones, battlefieldObjectId, battlefieldState);
+        var paymentPlayerId = battlefieldState.ControllerId;
         if (string.IsNullOrWhiteSpace(paymentPlayerId))
         {
             return command;
@@ -19395,8 +19381,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         {
             CardTargetScopes.BattlefieldUnit => IsBattlefieldUnitObjectControlledByZonePlayer(
                 state.PlayerZones, state.CardObjects, objectId),
-            CardTargetScopes.BattlefieldUnitOrEquipment => IsBattlefieldObject(state, objectId)
-                || IsEquipmentObject(state, objectId),
+            CardTargetScopes.BattlefieldUnitOrEquipment => IsBattlefieldUnitOrEquipment(state, objectId),
             CardTargetScopes.AnyUnit => IsFieldUnitObjectControlledByZonePlayer(state.PlayerZones, state.CardObjects, objectId),
             CardTargetScopes.UnitThenRunes => targetIndex == 0
                 ? IsFieldUnitObjectControlledByZonePlayer(state.PlayerZones, state.CardObjects, objectId)
@@ -19459,7 +19444,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             CardTargetScopes.FriendlyUnitThenStackSpell => targetIndex == 0
                 ? IsPlayerControlledFieldUnitObject(state, playerId, objectId)
                 : StackObjectRules.CanChoose(state, objectId, allowAbilities),
-            CardTargetScopes.FriendlyBattlefieldUnit => IsPlayerControlledBattlefieldObject(state, playerId, objectId),
+            CardTargetScopes.FriendlyBattlefieldUnit => IsPlayerControlledBattlefieldObject(state, playerId, objectId)
+                && IsVisibleFieldUnitObject(state.CardObjects, objectId),
             CardTargetScopes.FriendlyHandCard => IsFriendlyHandCard(state, playerId, objectId),
             CardTargetScopes.FriendlyHandCardThenBattlefieldUnit => targetIndex == 0
                 ? IsFriendlyHandCard(state, playerId, objectId)
@@ -19507,6 +19493,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             _ => IsBattlefieldObject(state, objectId)
         };
     }
+
+    internal static bool IsBattlefieldUnitOrEquipment(MatchState state, string objectId)
+        => IsBattlefieldUnitObjectControlledByZonePlayer(state.PlayerZones, state.CardObjects, objectId)
+            || IsEquipmentObject(state, objectId);
 
     internal static bool IsFieldUnitOrEquipment(MatchState state, string objectId)
         => state.CardObjects.TryGetValue(objectId, out var permanent) && !permanent.IsFaceDown
@@ -19585,7 +19575,17 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         string playerId,
         string sourceObjectId,
         string targetBattlefieldObjectId)
+        => IsLegalGatekeeperMaduliMoveTarget(state, playerId, sourceObjectId, targetBattlefieldObjectId, out _, out _);
+
+    private static bool IsLegalGatekeeperMaduliMoveTarget(
+        MatchState state,
+        string playerId,
+        string sourceObjectId,
+        string targetBattlefieldObjectId,
+        out int sourcePower,
+        out int enemyPowerSum)
     {
+        sourcePower = enemyPowerSum = 0;
         if (!P4ActivatedAbilityCatalog.TryGetByAbilityId(
             P4ActivatedAbilityCatalog.GatekeeperMaduliMoveAbilityId,
             out var ability))
@@ -19609,8 +19609,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return false;
         }
 
-        var sourcePower = Math.Max(0, sourceState.Power);
-        var enemyPowerSum = EnemyUnitPowerSumAtBattlefield(
+        sourcePower = ResolveCurrentFieldUnitPower(state, sourceState);
+        enemyPowerSum = EnemyUnitPowerSumAtBattlefield(
             state,
             targetBattlefieldObjectId,
             targetControllerId);
@@ -19696,7 +19696,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     targetControllerId,
                     StringComparison.Ordinal)
                 && SourceObjectControlledByPlayerOrLegacyOwned(cardObject, targetControllerId))
-            .Sum(objectId => Math.Max(0, state.CardObjects[objectId].Power));
+            .Sum(objectId => ResolveCurrentFieldUnitPower(state, state.CardObjects[objectId]));
     }
 
     private static bool IsVisibleFieldUnitObject(
@@ -22960,27 +22960,15 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 if (removalResult.WasUnit) destroyedUnitOwnerIds.Add(removalResult.OwnerPlayerId);
             }
         }
-        else if (behavior.ReturnsAllUnitsToHand)
+        else if (behavior.ReturnsAllUnitsToHand || behavior.ReturnsAllFieldObjectsToHand)
         {
-            ReturnFieldUnitGroup(state, stackItem, playerZones, cardObjects, events,
-                GetFieldUnitObjectIds(playerZones, cardObjects).ToArray());
-        }
-        else if (behavior.ReturnsAllFieldObjectsToHand)
-        {
-            foreach (var targetObjectId in GetFieldObjectIds(playerZones, cardObjects))
-            {
-                if (!TryReturnTargetToHand(resolvedObjectLocations ?? state.ObjectLocations, playerZones, cardObjects, targetObjectId, out var returnedOwnerPlayerId, out var returnedWasEquipment))
-                {
-                    continue;
-                }
-
-                events.Add(BuildReturnedToHandEvent(
-                    behavior.DisplayName,
-                    stackItem,
-                    targetObjectId,
-                    returnedOwnerPlayerId,
-                    returnedWasEquipment));
-            }
+            var group = behavior.ReturnsAllFieldObjectsToHand
+                ? playerZones.OrderBy(entry => entry.Key, StringComparer.Ordinal)
+                    .SelectMany(entry => entry.Value.Base.Concat(entry.Value.Battlefields))
+                    .Distinct(StringComparer.Ordinal)
+                    .Where(id => IsFieldUnitOrEquipment(state, id)).ToArray()
+                : GetFieldUnitObjectIds(playerZones, cardObjects);
+            ReturnFieldGroup(state, stackItem, playerZones, cardObjects, events, group, behavior.DisplayName);
         }
         else if (DamageDestructionSpec(behavior.CardNo) is { } damageDestructionSpec)
         {
@@ -23383,12 +23371,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             if (IsFieldObjectControlledByZonePlayer(playerZones, cardObjects, stackItem.SourceObjectId)
                 && IsFieldObjectControlledByZonePlayer(playerZones, cardObjects, targetObjectId))
             {
+                var powerState = DamageFrame() with { CardObjects = cardObjects };
                 var sourcePower = cardObjects.TryGetValue(stackItem.SourceObjectId, out var sourceState)
-                    ? Math.Max(0, sourceState.Power)
-                    : 0;
+                    ? ResolveCurrentFieldUnitPower(powerState, sourceState) : 0;
                 var targetPower = cardObjects.TryGetValue(targetObjectId, out var targetState)
-                    ? Math.Max(0, targetState.Power)
-                    : 0;
+                    ? ResolveCurrentFieldUnitPower(powerState, targetState) : 0;
 
                 if (sourcePower > 0
                     && cardObjects.ContainsKey(targetObjectId))
@@ -23542,20 +23529,17 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             if (IsFieldObjectControlledByZonePlayer(playerZones, cardObjects, modifiedTargetObjectId)
                 && IsFieldObjectControlledByZonePlayer(playerZones, cardObjects, comparisonTargetObjectId)
                 && cardObjects.TryGetValue(modifiedTargetObjectId, out var modifiedTargetState)
-                && cardObjects.TryGetValue(comparisonTargetObjectId, out var comparisonTargetState)
-                && modifiedTargetState.Power < comparisonTargetState.Power)
+                && cardObjects.TryGetValue(comparisonTargetObjectId, out var comparisonTargetState))
             {
-                var powerModifierAmount = comparisonTargetState.Power - modifiedTargetState.Power;
-                var nextTargetState = ApplyPowerModifier(
-                    state with { PlayerZones = playerZones, CardObjects = cardObjects },
-                    modifiedTargetState,
-                    behavior,
-                    stackItem,
-                    modifiedTargetObjectId,
-                    powerModifierAmount,
-                    out var powerEvent);
-                cardObjects[modifiedTargetObjectId] = nextTargetState;
-                events.Add(powerEvent);
+                var powerState = DamageFrame() with { CardObjects = cardObjects };
+                var comparisonPower = ResolveCurrentFieldUnitPower(powerState, comparisonTargetState);
+                if (comparisonPower > ResolveCurrentFieldUnitPower(powerState, modifiedTargetState))
+                {
+                    var difference = comparisonPower - ResolveSignedFieldUnitPower(powerState, modifiedTargetState);
+                    cardObjects[modifiedTargetObjectId] = ApplyPowerModifier(powerState, modifiedTargetState,
+                        behavior, stackItem, modifiedTargetObjectId, difference, out var powerEvent);
+                    events.Add(powerEvent);
+                }
             }
         }
         else if (behavior.SwapsTargetPowersUntilEndOfTurn
@@ -23612,17 +23596,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             var destroyedTargetObjectId = stackItem.TargetObjectIds[0];
             var buffedTargetObjectId = stackItem.TargetObjectIds[1];
             var destroyedPower = cardObjects.TryGetValue(destroyedTargetObjectId, out var destroyedTargetState)
-                ? Math.Max(0, destroyedTargetState.Power)
+                ? ResolveCurrentFieldUnitPower(DamageFrame() with { CardObjects = cardObjects }, destroyedTargetState)
                 : 0;
-            var destroyedTargetStateBeforeRemoval = cardObjects.TryGetValue(
-                    destroyedTargetObjectId,
-                    out var existingDestroyedTargetState)
-                ? existingDestroyedTargetState
-                : new CardObjectState(destroyedTargetObjectId);
-            var destroyedTargetControllerId = EffectiveFieldControllerId(
-                playerZones,
-                destroyedTargetObjectId,
-                destroyedTargetStateBeforeRemoval);
 
             if (TryDestroyControlledFieldTarget(state with { PlayerScores = playerScores, PlayerExperience = playerExperience }, playerZones, cardObjects, runePools, destroyedTargetObjectId, out var removalResult))
             {
@@ -24373,9 +24348,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             officialLastBreathTriggers.AddRange(lethalCleanup.TriggerQueue);
         }
 
-        var drawCount = drawCountOverride ?? ResolveDrawCount(state, playerZones, cardObjects, stackItem.ControllerId, behavior, resolvedObjectLocations);
-        if (ShouldDrawForBehavior(behavior, stackItem, destroyedObjectIds, drawCount))
+        void DrawInstruction(int count)
         {
+            if (!ShouldDrawForBehavior(behavior, stackItem, destroyedObjectIds, count)) return;
             foreach (var drawPlayerId in DrawRecipientPlayerIds(behavior, stackItem.ControllerId, targetControllerDrawRecipientIds))
             {
                 var drawApplication = ApplyDrawToPlayer(
@@ -24383,7 +24358,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     playerZones, cardObjects,
                     playerScores,
                     drawPlayerId,
-                    drawCount * stackItem.EffectRepeatCount,
+                    count * stackItem.EffectRepeatCount,
                     rngCursor,
                     events,
                     deferNormalVictory: true);
@@ -24397,6 +24372,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 }
             }
         }
+
+        // A fixed draw followed by a variable draw is two instructions, even when the deck runs out.
+        if (drawCountOverride is null && behavior.DrawCount > 0 && behavior.DynamicDrawCountKind != CardDynamicDrawCountKinds.None)
+            DrawInstruction(behavior.DrawCount);
+        if (winnerPlayerId is null)
+            DrawInstruction(drawCountOverride ?? ResolveDrawCount(state, playerZones, cardObjects, stackItem.ControllerId, behavior, resolvedObjectLocations));
 
         if (behavior.MovesTargetsSequentially)
         {
@@ -24682,15 +24663,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         var sourcePower = 0;
         var enemyUnitPowerSum = 0;
-        bool CurrentMoveAllowed(MatchState current)
-        {
-            if (!IsLegalGatekeeperMaduliMoveTarget(current, stackItem.ControllerId, stackItem.SourceObjectId, targetBattlefieldObjectId)
-                || !TryGetEnemyControlledBattlefieldTarget(current, stackItem.ControllerId, targetBattlefieldObjectId, out var enemy))
-                return false;
-            sourcePower = Math.Max(0, current.CardObjects[stackItem.SourceObjectId].Power);
-            enemyUnitPowerSum = EnemyUnitPowerSumAtBattlefield(current, targetBattlefieldObjectId, enemy);
-            return true;
-        }
+        bool CurrentMoveAllowed(MatchState current) =>
+            IsLegalGatekeeperMaduliMoveTarget(current, stackItem.ControllerId, stackItem.SourceObjectId,
+                targetBattlefieldObjectId, out sourcePower, out enemyUnitPowerSum);
         var movementEventStart = events.Count;
         if (!CurrentMoveAllowed(state)
             || !TryMoveFieldUnitByEffect(state, playerZones, cardObjects, objectLocations, runePools,
@@ -26096,19 +26071,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             .SelectMany(entry => entry.Value.Base.Concat(entry.Value.Battlefields))
             .Where(objectId => !string.IsNullOrWhiteSpace(objectId))
             .Where(objectId => IsFieldUnitObjectControlledByZonePlayer(playerZones, cardObjects, objectId))
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-    }
-
-    private static IReadOnlyList<string> GetFieldObjectIds(
-        IReadOnlyDictionary<string, PlayerZones> playerZones,
-        IReadOnlyDictionary<string, CardObjectState> cardObjects)
-    {
-        return playerZones
-            .OrderBy(entry => entry.Key, StringComparer.Ordinal)
-            .SelectMany(entry => entry.Value.Base.Concat(entry.Value.Battlefields))
-            .Where(objectId => !string.IsNullOrWhiteSpace(objectId))
-            .Where(objectId => IsFieldObjectControlledByZonePlayer(playerZones, cardObjects, objectId))
             .Distinct(StringComparer.Ordinal)
             .ToArray();
     }
@@ -28515,7 +28477,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         if (behavior.UsesEnemyBattlefieldUnitCountAsPowerModifierMultiplier)
         {
-            return behavior.PowerModifierAmount * CountEnemyBattlefieldUnits(playerZones, cardObjects, controllerId);
+            if (BattlefieldLocalRules.AtUnit(state, targetObjectId) is not { } field) return 0;
+            var enemies = GetBattlefieldUnitObjectIdsAtBattlefield(playerZones, cardObjects, state.ObjectLocations, field.ObjectId)
+                .Count(id => IsEnemyBattlefieldUnitObject(state, controllerId, id));
+            return behavior.PowerModifierAmount * enemies;
         }
 
         if (behavior.UsesControlledExhaustedUnitCountAsPowerModifierMultiplier)
@@ -28553,17 +28518,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         return amount;
-    }
-
-    private static int CountEnemyBattlefieldUnits(
-        IReadOnlyDictionary<string, PlayerZones> playerZones,
-        IReadOnlyDictionary<string, CardObjectState> cardObjects,
-        string playerId)
-    {
-        return playerZones
-            .Where(entry => !string.Equals(entry.Key, playerId, StringComparison.Ordinal))
-            .SelectMany(entry => entry.Value.Battlefields)
-            .Count(objectId => cardObjects.ContainsKey(objectId));
     }
 
     private static int CountControlledUnitTagKinds(
@@ -29478,27 +29432,31 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         string targetObjectId,
         out string ownerPlayerId,
         out bool wasEquipment,
-        bool includeChampionZone = false)
+        bool includeChampionZone = false,
+        MatchState? groupStart = null)
     {
         ownerPlayerId = string.Empty;
         wasEquipment = false;
+        var beforeZones = groupStart?.PlayerZones ?? playerZones;
+        var beforeCards = groupStart?.CardObjects ?? cardObjects;
         foreach (var (playerId, zones) in playerZones)
         {
             var isInBase = zones.Base.Contains(targetObjectId, StringComparer.Ordinal);
             var isInBattlefield = zones.Battlefields.Contains(targetObjectId, StringComparer.Ordinal);
             var isInChampion = includeChampionZone && zones.ChampionZone.Contains(targetObjectId, StringComparer.Ordinal);
             if ((!isInBase && !isInBattlefield && !isInChampion)
-                || !IsCardObjectControlledByPlayerOrLegacyOwned(cardObjects, playerId, targetObjectId))
+                || !IsCardObjectControlledByPlayerOrLegacyOwned(beforeCards, playerId, targetObjectId)
+                    && (groupStart is null || !HasValidFieldEquipmentAttachment(groupStart, targetObjectId)))
             {
                 continue;
             }
 
-            var targetState = cardObjects.GetValueOrDefault(targetObjectId) ?? new CardObjectState(targetObjectId);
+            var targetState = beforeCards.GetValueOrDefault(targetObjectId) ?? new CardObjectState(targetObjectId);
             ownerPlayerId = NonFieldDestinationOwner(playerZones, targetState, playerId);
             wasEquipment = targetState.Tags.Contains(CardObjectTags.EquipmentCard, StringComparer.Ordinal);
             if (isInBattlefield)
-                CaptureBattlefieldUnitReturn(playerZones, cardObjects, locations, targetState, ownerPlayerId);
-            CaptureFieldDeparture(playerZones, cardObjects, targetObjectId);
+                CaptureBattlefieldUnitReturn(beforeZones, beforeCards, locations, targetState, ownerPlayerId);
+            CaptureFieldDeparture(beforeZones, beforeCards, targetObjectId);
             DetachEquipmentFromRemovedHost(cardObjects, targetObjectId);
             playerZones[playerId] = zones with
             {
@@ -29978,6 +29936,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     {
         return behavior.DynamicDrawCountKind switch
         {
+            CardDynamicDrawCountKinds.FriendlyBattlefields => state.Seats.Keys
+                .Where(player => player == controllerId || PlayerRelations.AreAllies(state, player, controllerId))
+                .Sum(player => BattlefieldLocalRules.ControlledBy(state with { PlayerZones = playerZones, CardObjects = cardObjects }, player).Count()),
             CardDynamicDrawCountKinds.ControllerPowerfulUnits => CountControlledUnitsWithPowerAtLeast(
                 state with { PlayerZones = playerZones, CardObjects = cardObjects,
                     ObjectLocations = ReconcileObjectLocations(objectLocations ?? state.ObjectLocations, playerZones) },

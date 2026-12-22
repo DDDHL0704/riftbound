@@ -1701,8 +1701,9 @@ public sealed partial class ConformanceFixtureRunnerTests
     }
 
     [Fact]
-    public async Task P79BattlefieldBattleDestroyedUnitSkipsOpponentOwnedAltar()
+    public async Task P79BattlefieldBattleDestroyedUnitsControllerPaysAtAnOpponentOwnedAltar()
     {
+        // 牌面由阵亡单位的控制者决定是否支付，和战场归谁、由谁控制无关。
         var state = BattlefieldBattleDestroyedRecallState(power: 3);
         var cardObjects = state.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         cardObjects["P2-BATTLEFIELD-BLOOD-ALTAR"] = cardObjects["P2-BATTLEFIELD-BLOOD-ALTAR"] with
@@ -1714,7 +1715,7 @@ public sealed partial class ConformanceFixtureRunnerTests
 
         var result = await new CoreRuleEngine().ResolveAsync(
             state,
-            new PlayerIntent("intent-p7-9-battlefield-battle-destroyed-recall-dirty-source", "P1", "DECLARE_BATTLE"),
+            new PlayerIntent("intent-p7-9-battlefield-battle-destroyed-recall-opponent-altar", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "P2-BATTLEFIELD-BLOOD-ALTAR",
                 ["P1-BATTLEFIELD-BLOOD-ATTACKER"],
@@ -1723,15 +1724,12 @@ public sealed partial class ConformanceFixtureRunnerTests
             CancellationToken.None);
 
         Assert.True(result.Accepted);
-        Assert.Equal(new RunePool(0, 3), result.State.RunePools["P2"]);
-        Assert.DoesNotContain(result.Events, gameEvent =>
-            string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["trigger"] as string, "BATTLEFIELD_DESTROYED_IN_BATTLE_PAY_3_RECALL", StringComparison.Ordinal));
-        Assert.Contains(result.Events, gameEvent =>
-            string.Equals(gameEvent.Kind, "UNIT_DESTROYED", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["targetObjectId"] as string, "P2-BATTLEFIELD-BLOOD-DEFENDER", StringComparison.Ordinal));
-        Assert.Contains("P2-BATTLEFIELD-BLOOD-DEFENDER", result.State.PlayerZones["P2"].Graveyard);
-        Assert.DoesNotContain("P2-BATTLEFIELD-BLOOD-DEFENDER", result.State.PlayerZones["P2"].Base);
+        Assert.Equal("P2", result.State.PendingRuleChoice!.Request.PlayerId);
+        result = await DestructionOrderTests.Select(result.State, "ALTAR:P2-BATTLEFIELD-BLOOD-DEFENDER:P2-BATTLEFIELD-BLOOD-ALTAR");
+        Assert.True(result.Accepted);
+        Assert.Equal(0, result.State.RunePools["P2"].TotalPower);
+        Assert.Contains("P2-BATTLEFIELD-BLOOD-DEFENDER", result.State.PlayerZones["P2"].Base);
+        Assert.Empty(result.State.PlayerZones["P2"].Graveyard);
     }
 
     [Fact]
