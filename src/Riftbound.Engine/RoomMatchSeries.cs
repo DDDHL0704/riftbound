@@ -156,8 +156,11 @@ public static partial class MatchRecoveryValidator
         // Insight if the player surrendered there. Validate with its room rule.
         if (openingRule != OpeningRules.Standard)
             state = state with { SessionOptions = MatchSessionOptions.ForOpeningRule(openingRule) };
+        // The finished game is kept without its journal, and a skill that still waited when it ended never resolves.
+        var waiting = state.StackItems.Select(item => item.SourceObjectId)
+            .Concat(state.TriggerQueue.Select(trigger => trigger.SourceObjectId)).ToHashSet(StringComparer.Ordinal);
         ValidateAuthoritativeState(state.RoomId, state.Tick, state,
-            new Dictionary<string, RecoveredPlayerView>(StringComparer.Ordinal), errors, completedSeriesGame: true);
+            new Dictionary<string, RecoveredPlayerView>(StringComparer.Ordinal), errors, waiting, completedSeriesGame: true);
         return errors;
     }
 }

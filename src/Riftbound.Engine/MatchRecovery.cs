@@ -1388,9 +1388,10 @@ public static partial class MatchRecoveryValidator
             allowAbsentDeckRoles: authoritativeState?.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed,
             initialTick: initialTick);
         var visibleState = authoritativeState is null ? null : CoreRuleEngine.VisibleRuleChoiceState(authoritativeState);
-        ValidatePlayerViews(currentTick, lastEventSequence, playerViews, errors, visibleState);
+        var departedTokens = DepartedTokens(authoritativeState, ruleCommands, ruleEvents);
+        ValidatePlayerViews(currentTick, lastEventSequence, playerViews, errors, visibleState, departedTokens);
         ValidatePlayerViewAgreement(playerViews, errors);
-        ValidateAuthoritativeState(roomId, currentTick - tickOffset, authoritativeState, playerViews, errors);
+        ValidateAuthoritativeState(roomId, currentTick - tickOffset, authoritativeState, playerViews, errors, departedTokens);
         if (requireAcceptedBattleHistory && authoritativeState is not null)
         {
             errors.AddRange(SpellManaPaymentHistoryRules.ValidateOriginalPayments(authoritativeState, ruleCommands, ruleEvents));
@@ -1446,7 +1447,8 @@ public static partial class MatchRecoveryValidator
             tickOffset,
             authoritativeState,
             spectatorReplayFrame,
-            errors);
+            errors,
+            departedTokens);
 
         return errors;
     }
@@ -1454,7 +1456,8 @@ public static partial class MatchRecoveryValidator
     private static void ValidateSnapshotTimingTriggerQueuePayloadValues(
         RecoveredPlayerView view,
         List<string> errors,
-        MatchState? authoritativeState)
+        MatchState? authoritativeState,
+        IReadOnlySet<string> departedTokens)
     {
         if (view.Snapshot.Timing is null
             || !TryReadObjectList(view.Snapshot.Timing, "triggerQueue", out var triggerPayloads))
@@ -1805,6 +1808,7 @@ public static partial class MatchRecoveryValidator
             && !HasValidatedCeasedLastBreathSource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
             && !CoreRuleEngine.ValidCeasedUnitHeldSource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
             && !HasValidatedCeasedBattlefieldUnitEventSource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
+            && !(sourceObjectId is not null && departedTokens.Contains(sourceObjectId))
             && !HasValidatedCeasedUnitEventTurnPlaySource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
             && !HasValidatedCeasedBombSource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
             && !HasValidatedCeasedBeginningRuneSource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
@@ -3209,7 +3213,8 @@ public static partial class MatchRecoveryValidator
     private static void ValidateSpectatorTriggerQueuePayloads(
         IReadOnlyDictionary<string, object?> timing,
         MatchState authoritativeState,
-        List<string> errors)
+        List<string> errors,
+        IReadOnlySet<string> departedTokens)
     {
         if (!timing.TryGetValue("triggerQueue", out var triggerQueuePayload)
             || IsNullSnapshotPayloadValue(triggerQueuePayload))
@@ -3305,7 +3310,8 @@ public static partial class MatchRecoveryValidator
                 authoritativeState.Tick,
                 authoritativeState.TurnNumber,
                 authoritativeState,
-                errors);
+                errors,
+                departedTokens);
         }
 
         var authoritativeTriggersById = BuildAuthoritativeTriggerQueueById(authoritativeTriggers);
@@ -3562,7 +3568,8 @@ public static partial class MatchRecoveryValidator
         long currentTick,
         int currentTurnNumber,
         MatchState authoritativeState,
-        List<string> errors)
+        List<string> errors,
+        IReadOnlySet<string> departedTokens)
     {
         const string payloadLabel = "spectator replay frame timing trigger queue item";
         ValidateUnitConquestReturnPrivateContextAbsent(triggerPayload, payloadLabel, errors);
@@ -3852,6 +3859,7 @@ public static partial class MatchRecoveryValidator
             && !HasValidatedCeasedLastBreathSource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
             && !CoreRuleEngine.ValidCeasedUnitHeldSource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
             && !HasValidatedCeasedBattlefieldUnitEventSource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
+            && !(sourceObjectId is not null && departedTokens.Contains(sourceObjectId))
             && !HasValidatedCeasedUnitEventTurnPlaySource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
             && !HasValidatedCeasedBombSource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
             && !HasValidatedCeasedBeginningRuneSource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
@@ -3947,6 +3955,7 @@ public static partial class MatchRecoveryValidator
         MatchState? authoritativeState,
         IReadOnlyDictionary<string, RecoveredPlayerView> playerViews,
         List<string> errors,
+        IReadOnlySet<string> departedTokens,
         bool completedSeriesGame = false)
     {
         if (authoritativeState is null)
@@ -3991,7 +4000,7 @@ public static partial class MatchRecoveryValidator
         ValidateAuthoritativeStateUntilEndOfTurnEffectValues(authoritativeState.UntilEndOfTurnEffects, errors);
         ValidateBattleLimitedMarkers(authoritativeState, errors);
         ValidateAuthoritativeStateResolutionHistory(authoritativeState, errors);
-        ValidateAuthoritativeStatePlayerPointers(authoritativeState, errors);
+        ValidateAuthoritativeStatePlayerPointers(authoritativeState, errors, departedTokens);
 
         // Shape and continuation validation above already reject these frames.
         // Do not render prompts or derived views from a malformed effect list;
@@ -5519,7 +5528,8 @@ public static partial class MatchRecoveryValidator
 
     private static void ValidateAuthoritativeStateObjectReferences(
         MatchState authoritativeState,
-        List<string> errors)
+        List<string> errors,
+        IReadOnlySet<string> departedTokens)
     {
         CoreRuleEngine.ValidateBattlefieldReplacements(authoritativeState, errors);
         foreach (var card in authoritativeState.CardObjects.Values)
@@ -5577,12 +5587,12 @@ public static partial class MatchRecoveryValidator
         ValidateAuthoritativeStateStackItemObjectReferences(
             authoritativeState.StackItems,
             knownObjectIds,
-            errors, authoritativeState);
+            errors, authoritativeState, departedTokens);
 
         ValidateAuthoritativeStateTriggerQueueSourceObjectReferences(
             authoritativeState.TriggerQueue,
             knownObjectIds,
-            errors, authoritativeState);
+            errors, authoritativeState, departedTokens);
 
         if (authoritativeState.PendingHandChoice is not null)
         {
@@ -5603,7 +5613,7 @@ public static partial class MatchRecoveryValidator
 
         if (authoritativeState.PendingEffectPlay is { } effectPlay)
         {
-            ValidateAuthoritativeStateStackItemObjectReferences([effectPlay.Parent], knownObjectIds, errors, authoritativeState);
+            ValidateAuthoritativeStateStackItemObjectReferences([effectPlay.Parent], knownObjectIds, errors, authoritativeState, departedTokens);
             ValidateAuthoritativeStateObjectReferenceListWithExpectedDetails(
                 $"pending effect play {effectPlay.ChoiceId} source", effectPlay.Sources.Keys.ToArray(), knownObjectIds, errors);
             if (!authoritativeState.Seats.ContainsKey(effectPlay.PlayerId)
@@ -5732,7 +5742,7 @@ public static partial class MatchRecoveryValidator
     private static void ValidateAuthoritativeStateStackItemObjectReferences(
         IReadOnlyList<StackItemState>? stackItems,
         IReadOnlySet<string> knownObjectIds,
-        List<string> errors, MatchState authoritativeState)
+        List<string> errors, MatchState authoritativeState, IReadOnlySet<string> departedTokens)
     {
         if (stackItems is null)
         {
@@ -5748,7 +5758,8 @@ public static partial class MatchRecoveryValidator
 
             // Captured triggered abilities survive their source object leaving.
             // Only validated official contexts permit a missing source.
-            if (!CoreRuleEngine.IsDepartedBoundLegendSource(authoritativeState, stackItem.SourceObjectId, stackItem.CardNo)
+            if (!departedTokens.Contains(stackItem.SourceObjectId)
+                && !CoreRuleEngine.IsDepartedBoundLegendSource(authoritativeState, stackItem.SourceObjectId, stackItem.CardNo)
                 && !CoreRuleEngine.ValidCeasedUnitHeldSource(authoritativeState, stackItem.StackItemId, stackItem.ControllerId, stackItem.SourceObjectId, stackItem.EffectKind)
                 && !HasValidatedCeasedUnitEventTurnPlaySource(authoritativeState, stackItem.StackItemId, stackItem.ControllerId, stackItem.SourceObjectId, stackItem.EffectKind)
                 && !HasValidatedCeasedBeginningRuneSource(authoritativeState, stackItem.StackItemId, stackItem.ControllerId,
@@ -5910,7 +5921,7 @@ public static partial class MatchRecoveryValidator
     private static void ValidateAuthoritativeStateTriggerQueueSourceObjectReferences(
         IReadOnlyList<TriggerQueueItemState>? triggerQueue,
         IReadOnlySet<string> knownObjectIds,
-        List<string> errors, MatchState authoritativeState)
+        List<string> errors, MatchState authoritativeState, IReadOnlySet<string> departedTokens)
     {
         if (triggerQueue is null)
         {
@@ -5933,7 +5944,8 @@ public static partial class MatchRecoveryValidator
                 continue;
             }
 
-            if (!CoreRuleEngine.ValidCeasedUnitHeldSource(authoritativeState, trigger.TriggerId, trigger.ControllerId, trigger.SourceObjectId, trigger.EffectKind)
+            if (!departedTokens.Contains(trigger.SourceObjectId)
+                && !CoreRuleEngine.ValidCeasedUnitHeldSource(authoritativeState, trigger.TriggerId, trigger.ControllerId, trigger.SourceObjectId, trigger.EffectKind)
                 && !HasValidatedCeasedBeginningRuneSource(authoritativeState, trigger.TriggerId, trigger.ControllerId,
                     trigger.SourceObjectId, trigger.EffectKind)
                 && !(trigger.EndAbility is not null && CoreRuleEngine.ValidEndTrigger(authoritativeState, trigger))
@@ -6029,7 +6041,8 @@ public static partial class MatchRecoveryValidator
         IReadOnlyList<object?> stackItems,
         IReadOnlySet<string> knownObjectIds,
         MatchState authoritativeState,
-        List<string> errors)
+        List<string> errors,
+        IReadOnlySet<string> departedTokens)
     {
         for (var index = 0; index < stackItems.Count; index++)
         {
@@ -6059,6 +6072,8 @@ public static partial class MatchRecoveryValidator
                 ReadNormalizedPayloadString(stackItem, "controllerId"), ReadNormalizedPayloadString(stackItem, "sourceObjectId"),
                 ReadNormalizedPayloadString(stackItem, "effectKind")))
                 sourceReferences = knownObjectIds.Append(ReadNormalizedPayloadString(stackItem, "sourceObjectId")!).ToHashSet(StringComparer.Ordinal);
+            if (ReadNormalizedPayloadString(stackItem, "sourceObjectId") is { } departed && departedTokens.Contains(departed))
+                sourceReferences = knownObjectIds.Append(departed).ToHashSet(StringComparer.Ordinal);
             if (HasValidatedCeasedUnitEventTurnPlaySource(authoritativeState, stackItemId,
                 ReadNormalizedPayloadString(stackItem, "controllerId"), ReadNormalizedPayloadString(stackItem, "sourceObjectId"),
                 ReadNormalizedPayloadString(stackItem, "effectKind")))
