@@ -100,12 +100,19 @@ public sealed partial class CoreRuleEngine
             return mana + generic + typed.Values.Sum() > 0
                 ? [new("ADDITIONAL", mana, generic, typed, CanReduce: HasReducibleOptionalResourceAdditionalCost(behavior))] : [];
         }
-        return echoes.Select(echo => {
+        // CN 820.3: an echo is paid beside the other extra costs, never instead of them.
+        var echoTyped = echoes.Aggregate((IReadOnlyDictionary<string, int>)new Dictionary<string, int>(),
+            (sum, echo) => PrintedPowerCostRules.Combine(sum, echo.TypedPower));
+        var besideEcho = OptionalCostComponents(state, player, behavior, costs.Where(cost => !EchoCostRules.IsEcho(cost)).ToArray(),
+            mana - echoes.Sum(echo => echo.Mana), generic - echoes.Sum(echo => echo.GenericPower),
+            typed.Where(p => p.Value > echoTyped.GetValueOrDefault(p.Key))
+                .ToDictionary(p => p.Key, p => p.Value - echoTyped.GetValueOrDefault(p.Key), StringComparer.Ordinal));
+        return besideEcho.Concat(echoes.Select(echo => {
             var printed = echo.PrintedCardNo is { } card ? PrintedPowerCostRules.ForCard(card) : null;
             return new OptionalCostComponent(echo.Id, echo.Mana,
                 echo.GenericPower + (printed?.Traits.Count == 0 ? printed.Amount : 0), echo.TypedPower,
                 printed is { Amount: > 0, Traits.Count: > 0 } ? echo.PrintedCardNo : null, IsEcho: true);
-        }).ToArray();
+        })).ToArray();
     }
 
     // CN204.3.a explicitly makes Bullet Time's payment an instruction during

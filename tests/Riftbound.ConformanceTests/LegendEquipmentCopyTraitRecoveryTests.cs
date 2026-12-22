@@ -110,13 +110,41 @@ public sealed class LegendEquipmentCopyTraitRecoveryTests
         await game.Replay();
     }
 
-    private static async Task<(Driver Game, string GoldId)> CopyGold(string legend = "RAD·145/167", string? followup = null)
+    [Fact]
+    public async Task GarenCountsAConqueringGoldThatCopiedAnOrdinaryUnit()
+    {
+        var (game, goldId) = await CopyGold(garen: true);
+        var hand = game.State.PlayerZones["P1"].Hand.Count;
+        await game.Act("P1", new MoveUnitCommand(goldId, "BASE", "BATTLEFIELD:OTHER", [],
+            [goldId, "ALLY", "COPY-SOURCE", "FOURTH"]));
+        await game.Act("P1", new PassFocusCommand());
+        await game.Act("P2", new PassFocusCommand());
+        await game.ColdCheckpoint();
+        await game.Top();
+        Assert.Equal(hand + 2, game.State.PlayerZones["P1"].Hand.Count);
+        await game.ColdCheckpoint();
+        await game.Replay();
+    }
+
+    private static async Task<(Driver Game, string GoldId)> CopyGold(string legend = "RAD·145/167", string? followup = null,
+        bool garen = false)
     {
         var initial = Put(Put(Put(Create(), "GYRO", "RAD·022/167", "P1", "BASE"),
             "COPY-SOURCE", "OGN·096/298", "P1", "HAND"),
             "GLASSES", "VEN·137", "P1", "HAND");
         if (followup is not null) initial = Put(initial, "FOLLOWUP", followup, "P1", "HAND");
         initial = WithOrianna(initial, legend);
+        if (garen)
+        {
+            initial = Put(initial, "FOURTH", "OGN·219/298", "P1", "BASE");
+            initial = initial with {
+                CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
+                    ["GAREN"] = OfficialGarenConquestBattlefieldCountTests.Printed("GAREN", "OGS·023/024", "P1") },
+                PlayerZones = new Dictionary<string, PlayerZones>(initial.PlayerZones) {
+                    ["P1"] = initial.PlayerZones["P1"] with { LegendZone = ["LEGEND", "GAREN"] } },
+                ObjectLocations = new Dictionary<string, ObjectLocationState>(initial.ObjectLocations) {
+                    ["GAREN"] = new("P1", "LEGEND") } };
+        }
         var game = new Driver(initial);
 
         await game.Act("P1", new PlayCardCommand("COPY-SOURCE", "OGN·096/298", []));

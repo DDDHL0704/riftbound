@@ -16,6 +16,8 @@ public sealed class VenGlowingStoneTests
         await Reject(game.State, new ActivateAbilityCommand("UNIT", "GLOWING_STONE_TRANSFER", [chosen]));
         await game.Act("P1", new ActivateAbilityCommand("UNIT", "EMPOWER:0:0", [])); await game.Top();
         Assert.Equal(18, game.State.RunePools["P1"].TotalPower); Assert.True(game.State.CardObjects["UNIT"].IsEmpowered);
+        var transfer = Assert.Single(CommonCostTests.Requirements(game), r => Equals(r["abilityId"], "GLOWING_STONE_TRANSFER"));
+        Assert.Contains(CommonCostTests.Targets(transfer), c => c.Id == chosen);
         foreach (var invalid in new[] { "ALLY", "GEAR", "P3" })
             await Reject(game.State, new ActivateAbilityCommand("UNIT", "GLOWING_STONE_TRANSFER", [invalid]));
         await game.Act("P1", new ActivateAbilityCommand("UNIT", "GLOWING_STONE_TRANSFER", [chosen]));

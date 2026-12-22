@@ -106,12 +106,12 @@ public static class CardResourceKeywordRules
         IReadOnlyList<string> tags,
         string keyword)
     {
-        var exactMatchFound = false;
+        var total = 0;
         foreach (var tag in tags)
         {
             if (string.Equals(tag, keyword, StringComparison.Ordinal))
             {
-                exactMatchFound = true;
+                total = keyword == CardResourceKeywordNames.Hunt ? total + 1 : 1;
                 continue;
             }
 
@@ -119,11 +119,12 @@ public static class CardResourceKeywordRules
                 && int.TryParse(tag[keyword.Length..], out var amount)
                 && amount > 0)
             {
-                return amount;
+                if (keyword != CardResourceKeywordNames.Hunt) return amount;
+                total += amount;
             }
         }
 
-        return exactMatchFound ? 1 : 0;
+        return total;
     }
 
     private static int KeywordAmountFromOfficialText(
