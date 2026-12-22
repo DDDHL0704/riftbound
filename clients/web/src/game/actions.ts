@@ -85,21 +85,20 @@ export type LegendPay = {
   sourceObjectId?: string;
 };
 
-/** Power gained by the given payment choices that can pay a cost of the given traits. */
-export function powerFrom(req: Record<string, any> | undefined, chosen: string[]) {
+/** The traits a play's printed power may have; none when any will do. */
+export const printedTraits = (req: Record<string, any> | undefined): string[] => req?.printedPowerTraits ?? Object.keys(req?.powerCostByTrait ?? {});
+
+/** Power gained by the given payment choices that can pay a cost of the given traits, the printed cost's unless named. */
+export function powerFrom(req: Record<string, any> | undefined, chosen: string[], traits = printedTraits(req)) {
   const byChoice: PowerByChoice = req?.paymentResourcePowerByChoice ?? {};
-  const traits: string[] = req?.printedPowerTraits ?? Object.keys(req?.powerCostByTrait ?? {});
   return chosen.reduce((n, id) => {
     const p = byChoice[id];
     return p && (!traits.length || !p.trait || traits.includes(p.trait)) ? n + (p.power ?? 0) : n;
   }, 0);
 }
 
-/** The color a printed power cost asks for, e.g. "红色"; empty when power of any color will do. */
-export function powerTraitLabel(req: Record<string, any> | undefined) {
-  const traits: string[] = req?.printedPowerTraits ?? Object.keys(req?.powerCostByTrait ?? {});
-  return traits.length ? `${traits.map((t) => TRAIT_LABEL[t] ?? t).join("/")}色` : "";
-}
+/** The color power must have, e.g. "红色" or "红/紫色"; empty when any will do. */
+export const powerTraitLabel = (traits: string[]) => (traits.length ? `${traits.map((t) => TRAIT_LABEL[t] ?? t).join("/")}色` : "");
 
 /** Power from recycle choices regardless of trait, for generic costs such as targeting taxes. */
 export function anyPowerFrom(req: Record<string, any> | undefined, chosen: string[]) {
