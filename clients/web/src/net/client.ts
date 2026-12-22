@@ -5,6 +5,7 @@ import { privacyArrived, type Privacy } from "./privacy";
 import { EMPTY_ROOM, enterRoom, isCurrent, sameRoom } from "./views";
 import { logFacts, type LogFacts } from "../game/logFacts";
 import { saveMatchDeck, saveRegisteredDeck } from "../game/matchDeck";
+import { movePracticeSetup } from "../game/practiceRooms";
 import { playsFromHistory, recordPlays, settlePlays, type Plays } from "../game/plays";
 import { revealedCards } from "../game/reveal";
 import { isUndoRewind, restoredText } from "../game/rewind";
@@ -547,6 +548,11 @@ export class GameClient {
     return this.open(server, typed, key, "Authenticate");
   }
 
+  /** Whether this device has the key of a name, without which `connect` cannot sit in that player's seat again. */
+  holdsKey(handle: string) {
+    return Boolean(keyFor(this.ns, handle));
+  }
+
   /**
    * Signs in to the player's account, or registers it first. The key is worked out from the name and password
    * here (accountKey); the device then stays signed in until signOut.
@@ -1027,6 +1033,7 @@ export class GameClient {
         this.toast(body.message || "续开失败");
         return;
       }
+      movePracticeSetup(roomId, body.roomId);
     } catch {
       this.toast("续开失败：连不上服务器");
       return;
