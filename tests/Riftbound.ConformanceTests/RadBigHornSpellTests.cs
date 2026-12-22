@@ -1,6 +1,8 @@
+using System.Text.Json;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
+using Driver = Riftbound.ConformanceTests.StandbyDefendObserverTests.Driver;
 
 namespace Riftbound.ConformanceTests;
 
@@ -8,6 +10,128 @@ public sealed class RadBigHornSpellTests
 {
     private const string Spell = "RAD·047/167";
     private const string UnitCard = "OGN·001/298";
+    private const string Burst = "UNL-069/219";
+
+    [Fact]
+    public async Task TwoFaeriesSpendTwoUsesBeforeOrderingAndRespondingThenTheLegendSpendsTheLast()
+    {
+        var initial = AttackDamageDistributionTests.Spell(BurstPosition(), "RESPONSE", "VEN·052", "P2");
+        Assert.True(PrintedCardFactory.TryCreate("LEGEND", "P1", "UNL-189/219", out var legend));
+        initial = initial with {
+            CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) { ["LEGEND"] = legend },
+            PlayerZones = new Dictionary<string, PlayerZones>(initial.PlayerZones) {
+                ["P1"] = initial.PlayerZones["P1"] with { LegendZone = ["LEGEND"] } },
+            ObjectLocations = new Dictionary<string, ObjectLocationState>(initial.ObjectLocations) { ["LEGEND"] = new("P1", "LEGEND") }
+        };
+        var game = new Driver(initial);
+        await Cast(game, "GRANT", Spell);
+        await Cast(game, "BURST", Burst);
+        Assert.Equal(1, DrawGrants(game.State));
+        Assert.Equal(0, Draws(game));
+        var tokens = Faeries(game);
+        Assert.Equal(tokens, game.State.TriggerQueue.Select(t => t.TurnUnitPlayDraw!.Unit.ObjectId));
+        Assert.Equal([0, 1], game.State.TriggerQueue.Select(t => t.TurnUnitPlayDraw!.Grant.ExecutionIndex));
+        await OrderDraws(game);
+        await game.Act("P1", new PassPriorityCommand());
+        await game.Act("P2", new PlayCardCommand("RESPONSE", "VEN·052", [tokens[1]], Mode: "REDUCE_ENEMY"));
+        await game.Top();
+        Assert.Equal(1, DrawGrants(game.State));
+        Assert.Equal(2, game.State.StackItems.Count);
+        await game.Top();
+        await game.Top();
+        Assert.Equal(2, Draws(game));
+        Assert.Equal(1, DrawGrants(game.State));
+
+        await game.Act("P1", new LegendActCommand("LEGEND", LegendActionAbilityCatalog.LilliaLegendAbilityId,
+            [], ["SPEND_MANA:2"]));
+        await game.Top();
+        await game.PlaceTokensInBase();
+        Assert.Equal(2, Assert.Single(game.State.StackItems).TurnUnitPlayDraw!.Grant.ExecutionIndex);
+        await game.Top();
+        Assert.Equal(0, DrawGrants(game.State));
+        Assert.Equal(3, Draws(game));
+        await game.Act("P1", new PlayCardCommand("UNIT", UnitCard, [], Destination: "BASE"));
+        Assert.Empty(game.State.StackItems);
+        Assert.Empty(game.State.TriggerQueue);
+        Assert.Equal(3, Draws(game));
+        await RideTheWindCurrentMovementTests.Replay(initial, game);
+    }
+
+    [Fact]
+    public async Task ASecondBurstOnlyUsesTheLastOpportunityOnItsFirstFaerie()
+    {
+        var initial = AttackDamageDistributionTests.Spell(BurstPosition(), "SECOND", Burst, "P1");
+        var game = new Driver(initial);
+        await Cast(game, "GRANT", Spell);
+        await Cast(game, "BURST", Burst);
+        await OrderDraws(game);
+        await game.Top();
+        await game.Top();
+        Assert.Equal(1, DrawGrants(game.State));
+        await Cast(game, "SECOND", Burst);
+        Assert.Equal(4, Faeries(game).Length);
+        Assert.Equal(Faeries(game)[2], Assert.Single(game.State.StackItems).TurnUnitPlayDraw!.Unit.ObjectId);
+        Assert.Equal(0, DrawGrants(game.State));
+        await game.Top();
+        Assert.Equal(3, Draws(game));
+        await RideTheWindCurrentMovementTests.Replay(initial, game);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TwoWindowsEachTriggerOncePerFaerieWhetherFromTwoSpellsOrEcho(bool echo)
+    {
+        var initial = echo ? BurstPosition() with { UntilEndOfTurnEffects = [EchoCostRules.GrantPrefix + "P1"] }
+            : AttackDamageDistributionTests.Spell(BurstPosition(), "SECOND", Spell, "P1");
+        var game = new Driver(initial);
+        await game.Act("P1", new PlayCardCommand("GRANT", Spell, [], OptionalCosts: echo ? ["ECHO"] : []));
+        await game.Top();
+        if (!echo) await Cast(game, "SECOND", Spell);
+        Assert.Equal(6, DrawGrants(game.State));
+        await Cast(game, "BURST", Burst);
+        Assert.Equal(2, DrawGrants(game.State));
+        var grants = game.State.TriggerQueue.Select(t => t.TurnUnitPlayDraw!).ToArray();
+        Assert.Equal(4, grants.Select(c => c.Grant.Marker).Distinct().Count());
+        foreach (var token in Faeries(game))
+        {
+            var windows = grants.Where(c => c.Unit.ObjectId == token)
+                .Select(c => (c.Grant.StackItemId, c.Grant.ExecutionIndex / 3)).Distinct();
+            Assert.Equal(2, windows.Count());
+        }
+        await OrderDraws(game);
+        for (var i = 0; i < 4; ++i) await game.Top();
+        Assert.Equal(4, Draws(game));
+        await RideTheWindCurrentMovementTests.Replay(initial, game);
+    }
+
+    private static MatchState BurstPosition() =>
+        AttackDamageDistributionTests.Spell(TurnUnitPlayGrantsTests.Position(Spell), "BURST", Burst, "P1");
+
+    private static async Task Cast(Driver game, string id, string card)
+    {
+        await game.Act("P1", new PlayCardCommand(id, card, []));
+        await game.Top();
+        await game.PlaceTokensInBase();
+    }
+
+    private static string[] Faeries(Driver game) => game.Events().Where(e => e.Event.Kind == "UNIT_TOKEN_CREATED")
+        .Select(e => (string)e.Event.Payload["tokenObjectId"]!).ToArray();
+
+    private static async Task OrderDraws(Driver game)
+    {
+        // Driver restores the journal after every command. Order from the restored prompt.
+        var prompt = game.PromptFor("P1");
+        Assert.Equal(PromptTypes.OrderTriggers, prompt.View?.Type);
+        var candidate = Assert.Single(prompt.Candidates!, c => c.Action == CommandTypes.OrderTriggers && c.Enabled);
+        var metadata = JsonSerializer.SerializeToElement(candidate.Metadata, JsonSerializerOptions.Web);
+        var ids = metadata.GetProperty("orderedTriggerIds").Deserialize<string[]>()!;
+        Assert.Equal(game.State.TriggerQueue.Select(t => t.TriggerId).Order(), ids.Order());
+        Assert.Equal(ids.Order(), metadata.GetProperty("reorderableTriggerIds").Deserialize<string[]>()!.Order());
+        Array.Reverse(ids);
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: ids));
+        Assert.Equal(ids.Select(id => "ordered-" + id), game.State.StackItems.Reverse().Select(t => t.StackItemId));
+    }
 
     [Fact]
     public async Task BigHornDrawsForExactlyTheNextThreeFriendlyUnitPlays()
