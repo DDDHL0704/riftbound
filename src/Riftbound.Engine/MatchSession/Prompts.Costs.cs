@@ -54,6 +54,7 @@ internal static partial class ActionPromptBuilder
         string playerId,
         CardBehaviorDefinition behavior)
     {
+        if (!CoreRuleEngine.OpenBattlefieldModeAllowed(state, playerId, behavior)) return false;
         var requiresDestination = behavior.PlaysSourceToBaseAsUnit || CoreRuleEngine.IsDeployedEquipment(behavior)
             || state.PendingEffectPlay is not null && behavior.PlaysSourceToBaseAsEquipment;
         return !requiresDestination
@@ -158,7 +159,8 @@ internal static partial class ActionPromptBuilder
         IReadOnlyList<ActionPromptChoiceDto>[] Choices,
         IReadOnlyList<IReadOnlyList<string>> Selections,
         bool HasSelection,
-        int MaximumMana = 0);
+        int MaximumMana = 0,
+        IReadOnlyDictionary<string, string[]>? TargetObjectIdsByAdditionalCost = null);
 
     private static PlayTargetOptions PlayCardTargets(MatchState state, string playerId,
         CardBehaviorDefinition behavior, string? sourceObjectId, bool firstOnly = false, bool checkPayment = true)
@@ -201,6 +203,31 @@ internal static partial class ActionPromptBuilder
         Func<IReadOnlyList<string>, int, bool>? quote)
         => BuildPlayCardTargets(state, playerId, behavior, sourceObjectId, quote, firstOnly: quote is null).Selections;
 
+    // The sacrifice is a payment, not a second target. Keep the link so
+    // choosing a cheaper sacrifice cannot offer a more expensive unit.
+    private static PlayTargetOptions TargetsBySacrifice(MatchState state, string playerId,
+        CardBehaviorDefinition behavior, IReadOnlyList<ActionPromptChoiceDto>[] choices, bool firstOnly)
+    {
+        var byCost = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        foreach (var cost in CoreRuleEngine.MandatoryPlayAdditionalCostCandidates(state, playerId, behavior))
+        {
+            if (!cost.StartsWith(DestroyFriendlyUnitAdditionalCostPrefix, StringComparison.Ordinal)) continue;
+            string[] destroyed = [cost[DestroyFriendlyUnitAdditionalCostPrefix.Length..]];
+            var ids = choices[0].Select(choice => choice.Id).Where(id =>
+                CoreRuleEngine.AreTargetCostsAtMostDestroyedAdditionalCostUnit(state, behavior, [id], destroyed));
+            if (firstOnly)
+            {
+                if (ids.Any()) return new(choices, [], true);
+                continue;
+            }
+            var valid = ids.ToArray();
+            if (valid.Length > 0) byCost.Add(cost, valid);
+        }
+        var allowed = byCost.Values.SelectMany(ids => ids).ToHashSet(StringComparer.Ordinal);
+        choices[0] = choices[0].Where(choice => allowed.Contains(choice.Id)).ToArray();
+        return new(choices, [], byCost.Count > 0, TargetObjectIdsByAdditionalCost: byCost);
+    }
+
     private static PlayTargetOptions BuildPlayCardTargets(
         MatchState state, string playerId, CardBehaviorDefinition behavior, string? sourceObjectId,
         Func<IReadOnlyList<string>, int, bool>? quote, bool firstOnly)
@@ -218,6 +245,8 @@ internal static partial class ActionPromptBuilder
 
         // Unbounded groups are quoted on submission, never expanded into permutations.
         if (behavior.AnyNumberOfTargets || maxTargetCount == 0) return new(choices, [], true);
+        if (behavior.RequiresTargetCostsAtMostDestroyedAdditionalCostUnit)
+            return TargetsBySacrifice(state, playerId, behavior, choices, firstOnly);
         var choicesByIndex = choices.Select(row => row.Select(choice => choice.Id)
             .Distinct(StringComparer.Ordinal).ToArray()).ToArray();
         var possibleTargets = choicesByIndex.SelectMany(row => row).Distinct(StringComparer.Ordinal).ToArray();
@@ -458,7 +487,7 @@ internal static partial class ActionPromptBuilder
             && CoreRuleEngine.IsArmamentTargetConditionAllowed(state, behavior, objectId, targetIndex)
             && TemporaryUnitEffectRules.ThreatAllowsTarget(state, playerId, objectId, behavior)
             && TargetProtectionRules.IsLegalPlayCardSpellOrSkillTarget(state, playerId, behavior, objectId)
-            && IsPromptTargetRequiredTagAllowed(state, objectId, behavior)
+            && CoreRuleEngine.IsTargetRequiredTagAllowed(state, objectId, behavior)
             && IsPromptTargetForbiddenTagAllowed(state, objectId, behavior)
             && (IsPromptTargetPowerAllowed(state, objectId, behavior)
                 || behavior.RemovesTargetMightLimitIfExperiencePaid && CoreRuleEngine.HasOptionalExperiencePayment(behavior)
@@ -496,15 +525,6 @@ internal static partial class ActionPromptBuilder
             || behavior.ExhaustsTarget
             || !string.IsNullOrWhiteSpace(behavior.StatusEffectId)
             || !string.IsNullOrWhiteSpace(behavior.SecondaryStatusEffectId);
-    }
-
-    private static bool IsPromptTargetRequiredTagAllowed(
-        MatchState state,
-        string objectId,
-        CardBehaviorDefinition behavior)
-    {
-        return string.IsNullOrWhiteSpace(behavior.TargetRequiredTag)
-            || PromptCardObjectHasTags(state.CardObjects, objectId, behavior.TargetRequiredTag);
     }
 
     private static bool IsPromptTargetForbiddenTagAllowed(
@@ -745,8 +765,8 @@ internal static partial class ActionPromptBuilder
 
     private static IReadOnlyList<ActionPromptChoiceDto>? PlayCardDestinationChoices(MatchState state, string playerId)
     {
-        var choices = PlayablePlayCardBehaviors(state, playerId)
-            .SelectMany(behavior => PlayCardDestinationChoicesForBehavior(state, playerId, behavior) ?? [])
+        var choices = PlayCardChoices(state, playerId)
+            .SelectMany(entry => PlayCardDestinationChoicesForBehavior(state, playerId, entry.Behavior, entry.SourceObjectId) ?? [])
             .GroupBy(choice => choice.Id, StringComparer.Ordinal)
             .Select(group => group.First())
             .ToArray();
