@@ -233,7 +233,7 @@ public sealed partial class CoreRuleEngine
             || (context.CardPlay is null) == (context.SkillPlay is null)) return false;
         if (context.CardPlay is { } card && (!HighCostObservesCard(context.CardNo, card.Types) || card.PlayerId != controller
             || card.Tick != context.CapturedTick || PrintedManaCost(card.CardNo) is not int printed || printed < minimum
-            || !state.CardPlays.Resolved.Contains(card))) return false;
+            || !IsCompletedCardPlay(state, card))) return false;
         if (context.SkillPlay is { } skill && (!HighCostObservesSkills(context.CardNo) || skill.Tick != context.CapturedTick || skill.BaseMana < minimum
             || skill.Empower is not null && (skill.Tick <= skill.ActivationTick
                 || state.StackItems.Any(item => item.EmpowerActivation == skill.Empower))

@@ -53,6 +53,64 @@ public sealed class CommonTriggerTimingTests
         Assert.Empty(game.State.StackItems); await game.Replay();
     }
 
+    private const string Copy = "COPY-TOKEN-001";
+
+    private static async Task<Driver> CopiedElderSkill()
+    {
+        var state = Put(Put(ElderPosition(), "COPY", "UNL-200/219", "P1", "HAND"), "MERCY", "OGN·053/298", "P1", "HAND");
+        var game = new Driver(Put(state, "RETURN", Return, "P1", "HAND"));
+        await game.Act("P1", new PlayCardCommand("COPY", "UNL-200/219", ["ELDER"]));
+        while (game.State.StackItems.Count > 0) await game.Top();
+        await game.Act("P1", new PlayCardCommand("MERCY", "OGN·053/298", [Copy])); await game.Top();
+        Assert.Equal(Copy, Assert.Single(game.State.StackItems).SourceObjectId);
+        return game;
+    }
+
+    private static MatchState Without(MatchState state, string id) => state with {
+        CardObjects = state.CardObjects.Where(c => c.Key != id).ToDictionary(c => c.Key, c => c.Value),
+        ObjectLocations = state.ObjectLocations.Where(l => l.Key != id).ToDictionary(l => l.Key, l => l.Value),
+        PlayerZones = state.PlayerZones.ToDictionary(z => z.Key,
+            z => z.Value with { Base = z.Value.Base.Where(card => card != id).ToArray() }) };
+
+    // Recovery of this position as both players and a spectator would load it.
+    private static IReadOnlyList<string> Recover(Driver game, MatchState state)
+    {
+        var (events, snapshots, prompts) = (game.Events(), ResolutionResult.BuildSnapshots(state), ResolutionResult.BuildPrompts(state));
+        var sequence = events[^1].Sequence;
+        return MatchRecoveryValidator.Validate(state.RoomId, sequence, game.Commands(), events, state.Seats.Keys.ToDictionary(p => p,
+            p => new RecoveredPlayerView(p, state.Tick, sequence, snapshots[p], state.Tick, sequence, prompts[p])), state, state.Tick,
+            MatchReplayRedactor.BuildSpectatorFrame(state.RoomId, state.Tick, sequence, [], state));
+    }
+
+    [Fact]
+    public async Task TheSkillOfACopiedElderOutlivesTheToken()
+    {
+        var game = await CopiedElderSkill();
+        await Respond(game, "P1", new PlayCardCommand("RETURN", Return, [Copy])); await game.Top();
+        Assert.DoesNotContain(Copy, game.State.CardObjects.Keys);
+        Assert.Equal(Copy, Assert.Single(game.State.StackItems).SourceObjectId);
+        await game.ColdCheckpoint(); await game.Top();
+        Assert.Empty(game.State.StackItems); await game.Replay();
+    }
+
+    [Fact]
+    public async Task ASkillWaitingForTheChainKeepsTheReferenceToItsDepartedToken()
+    {
+        var game = await CopiedElderSkill();
+        var item = Assert.Single(game.State.StackItems);
+        var waiting = Without(game.State, Copy) with { StackItems = [], TriggerQueue = [new(item.StackItemId["ordered-".Length..],
+            item.ControllerId, Copy, item.EffectKind, "BOON_GRANTED") { UnitEvent = item.UnitEvent, SourceCardNo = item.CardNo }] };
+        Assert.DoesNotContain(Recover(game, waiting), error => error.Contains($"source object id {Copy} is missing"));
+    }
+
+    [Fact]
+    public async Task ATokenThatIsMissingWithoutItsRecordedDepartureIsRejected()
+    {
+        var game = await CopiedElderSkill();
+        Assert.Contains("battlefield unit event source disappearance lacks its original accepted token cessation",
+            Recover(game, Without(game.State, Copy)));
+    }
+
     [Fact]
     public async Task AnOpponentsBoonDoesNotReadyMountainApeElder()
     {

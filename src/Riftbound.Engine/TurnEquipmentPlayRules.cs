@@ -21,7 +21,7 @@ internal static class TurnEquipmentPlayRules
             && grant.TurnNumber == state.TurnNumber && state.Seats.ContainsKey(grant.ControllerId)
             && grant.ControllerId == play.PlayerId && grant.CreatedTick > play.Tick && grant.CreatedTick <= state.Tick
             && grant.Id == GrantId(play.PlayId, grant.CreatedTick)
-            && state.CardPlays.TurnNumber == state.TurnNumber && state.CardPlays.Resolved.Contains(play)
+            && state.CardPlays.TurnNumber == state.TurnNumber && CoreRuleEngine.IsCompletedCardPlay(state, play)
             && CardBehaviorRegistry.TryGetByCardNo(play.CardNo, out var source)
             && source.DestroyedEquipmentGrantsTurnPlayMaximumMana > 0
             && source.DestroyedEquipmentGrantsTurnPlayMaximumMana == grant.MaximumManaCost

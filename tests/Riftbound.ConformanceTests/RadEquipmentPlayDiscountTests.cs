@@ -143,6 +143,20 @@ public sealed class RadEquipmentPlayDiscountTests
     }
 
     [Fact]
+    public async Task ASkillThatSawADiscountedPlaySurvivesSavingAndLoadingTheMatch()
+    {
+        var game = new Driver(RadGearTestPosition.Put(Position(), "GUIDE", "RAD·057/167", "P1", "BASE"));
+        await game.Act("P1", Play(Assert.Single(Choices(game.State))));
+        var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
+        OfficialInsightAndSpellLockTests.Restore(game.State);
+        await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
+        var restored = OfficialInsightAndSpellLockTests.Restore(game.State);
+        Assert.Single(Assert.Single(restored.StackItems).HighCostPlayObserver!.CardPlay!.OptionalPlayCostReductions!);
+        Assert.True(CoreRuleEngine.ValidHighCostStack(restored, restored.StackItems[0]));
+        await game.Top(); await game.Replay();
+    }
+
+    [Fact]
     public async Task ReturningTheSourceRevokesItsOldChoiceWithoutLeakingItsNewPrivateIdentity()
     {
         var initial = HandDiscardObserverTests.Put(Position(), "RETURN", "OGN·104/298", "P1", "HAND");

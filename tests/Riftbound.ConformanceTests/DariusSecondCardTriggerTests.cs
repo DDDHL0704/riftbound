@@ -65,6 +65,31 @@ public sealed class DariusSecondCardTriggerTests
     [Theory]
     [InlineData("OGN·027/298")]
     [InlineData("OGN·027a/298")]
+    public async Task ASpellTakenOverFromTheOpponentCanBeTheSecondCard(string dariusCardNo)
+    {
+        // CN 420.4.a: the player who controls a card when it resolves has played it.
+        var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "UNIT", dariusCardNo, "P1", "BASE");
+        state = RadGearTestPosition.Put(state, "SPELL", "OGN·048/298", "P2", "HAND");
+        state = RadGearTestPosition.Put(state, "TAKE", "OGN·080/298", "P1", "HAND");
+        var game = new Driver(state with { TurnPlayerId = "P2", ActivePlayerId = "P2", TurnNumber = 2, CardPlays = new(2, [], []) });
+        await game.Act("P2", new PlayCardCommand("SPELL", "OGN·048/298", []));
+        await game.Act("P2", new PassPriorityCommand());
+        await game.Act("P1", new PlayCardCommand("TAKE", "OGN·080/298", [Assert.Single(game.State.StackItems).StackItemId]));
+        await game.Top();
+        Assert.Equal("P1", Assert.Single(game.State.StackItems).ControllerId);
+        Assert.Equal(5, game.State.CardObjects["UNIT"].Power);
+        await game.Top();
+        Assert.Equal(1, game.State.PlayerCardsPlayedThisTurn["P1"]);
+        Assert.Equal(2, game.State.CardPlays.Resolved.Count(play => play.PlayerId == "P1"));
+        Assert.Equal("SECOND_CARD_PLAYED", Assert.Single(game.State.StackItems).UnitEvent!.Timing);
+        await ResolveTopAndQueuedTriggers(game);
+        Assert.Equal(7, game.State.CardObjects["UNIT"].Power);
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData("OGN·027/298")]
+    [InlineData("OGN·027a/298")]
     public async Task ACounteredCardWasNotPlayedSoTheFollowingCardIsTheSecond(string dariusCardNo)
     {
         // CN 426.1.b

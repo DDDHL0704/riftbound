@@ -32,6 +32,14 @@ public sealed partial class CoreRuleEngine
     private static bool CompletedPlayFromOutsideHand(CardPlayHistoryEntry? confirmed, CardPlayHistoryEntry completed)
         => confirmed is not null && (confirmed.OriginOutsideHands
             || (confirmed.OriginHandPlayerId ?? confirmed.PlayerId) != completed.PlayerId);
+    // A loaded match holds equal records as separate objects, and a record compares its list by reference.
+    internal static bool IsCompletedCardPlay(MatchState state, CardPlayHistoryEntry play)
+        => state.CardPlays.Resolved.Any(completed => completed.PlayId == play.PlayId
+            && MatchStateHasher.HashValue(completed) == MatchStateHasher.HashValue(play));
+    // Observers are captured before a permanent that enters becomes a new object.
+    private static long EnteredGeneration(MatchState before, string source, long captured)
+        => before.CardObjects.TryGetValue(source, out var prior) && !IsObjectOnField(before.PlayerZones, source)
+            ? Math.Max(captured, prior.ObjectGeneration + 1) : captured;
     private sealed record CardPlayHistoryObservation(CardPlayHistoryEntry Entry, bool Resolved, string Zone,
         IReadOnlyList<UnitEventObservation> FirstCardObservers,
         OutsideHandPlayObserverCandidate[] Observers, HighCostPlayObserverCandidate[] HighCostObservers,
@@ -167,6 +175,13 @@ public sealed partial class CoreRuleEngine
                     {
                         if (!HighCostObservesCard(observer.CardNo, entry.Types) || mana < HighCostPlaySpec(observer.CardNo)!.MinimumCardMana) continue;
                         var context = observer.ToContext(result.State.Tick, entry, null);
+                        // CN 383.2.c.1: a permanent sees its own play. A legend or a card in the graveyard has not moved.
+                        if (context.Origin is null && IsObjectOnField(result.State.PlayerZones, context.Source.ObjectId))
+                        {
+                            var source = context.Source with {
+                                Generation = EnteredGeneration(before, context.Source.ObjectId, context.Source.Generation) };
+                            context = context with { Source = source, RuleTextInstanceId = $"PRINTED:{source.ObjectId}:{source.Generation}" };
+                        }
                         var trigger = new TriggerQueueItemState($"high-cost-play-{result.State.Tick}-{index}-{ordinal}",
                             entry.PlayerId, context.Source.ObjectId, HighCostEffectFor(context.CardNo), "CARD_PLAY_COMPLETED")
                             { HighCostPlayObserver = context, SourceCardNo = context.CardNo };
@@ -188,15 +203,12 @@ public sealed partial class CoreRuleEngine
                         cardPlayObservers.AddRange(observation.CardPlayObservers.Where(observer =>
                             observer.Context.Timing == UnitEventTimings.OpponentTurnSpellPlayed)
                             .Select(observer => observer with { PlayedCardPlayId = entry.PlayId }));
-                    if (result.State.PlayerCardsPlayedThisTurn.GetValueOrDefault(entry.PlayerId) >= 2)
-                    {
-                        // CN 420.4.b: a condition about another card checks confirmations.
-                        var hasOtherCard = finalized.Any(play => play.PlayerId == entry.PlayerId
-                            && play.Source.ObjectId != entry.Source.ObjectId);
-                        cardPlayObservers.AddRange(observation.CardPlayObservers.Where(observer =>
-                            observer.Context.Timing == "SECOND_CARD_PLAYED" ? playedCount == 2
-                                : observer.Context.Timing == "PLAY_AFTER_ANOTHER_CARD" && hasOtherCard));
-                    }
+                    // CN 420.4.b: a condition about another card checks confirmations.
+                    var hasOtherCard = finalized.Any(play => play.PlayerId == entry.PlayerId
+                        && play.Source.ObjectId != entry.Source.ObjectId);
+                    cardPlayObservers.AddRange(observation.CardPlayObservers.Where(observer =>
+                        observer.Context.Timing == "SECOND_CARD_PLAYED" ? playedCount == 2
+                            : observer.Context.Timing == "PLAY_AFTER_ANOTHER_CARD" && hasOtherCard));
                     foreach (var (observer, ordinal) in observation.Observers.Select((value, ordinal) => (value, ordinal)))
                     {
                         if (observer.Effect == OutsideHandPlayObserverEffect && !CompletedPlayFromOutsideHand(confirmed, entry)
@@ -226,19 +238,16 @@ public sealed partial class CoreRuleEngine
                     effects = AddUntilEndOfTurnEffect(effects, PlayedPermanentToBattlefieldPrefix + player);
         foreach (var (observer, index) in observers.DistinctBy(o => (o.Source, o.Context.SourceGeneration, o.Context.CardNo, o.Context.Origin))
             .Select((o, i) => (o, i))) {
-            var captured = observer;
-            if (before.CardObjects.TryGetValue(observer.Source, out var prior) && !IsObjectOnField(before.PlayerZones, observer.Source))
-                captured = observer with { Context = observer.Context with { SourceGeneration = Math.Max(observer.Context.SourceGeneration, prior.ObjectGeneration + 1) } };
+            var captured = observer with { Context = observer.Context with {
+                SourceGeneration = EnteredGeneration(before, observer.Source, observer.Context.SourceGeneration) } };
             var trigger = UnitEventTrigger(captured, result.State.Tick, index, "FIRST_CARD_PLAYED");
             queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
         }
         foreach (var (observer, index) in cardPlayObservers
             .DistinctBy(o => (o.Source, o.Context.SourceGeneration, o.Context.CardNo, o.Context.Timing, o.Context.Origin, o.PlayedCardPlayId))
             .Select((o, i) => (o, i))) {
-            var captured = observer;
-            if (before.CardObjects.TryGetValue(observer.Source, out var prior) && !IsObjectOnField(before.PlayerZones, observer.Source))
-                captured = observer with { Context = observer.Context with {
-                    SourceGeneration = Math.Max(observer.Context.SourceGeneration, prior.ObjectGeneration + 1) } };
+            var captured = observer with { Context = observer.Context with {
+                SourceGeneration = EnteredGeneration(before, observer.Source, observer.Context.SourceGeneration) } };
             var trigger = UnitEventTrigger(captured, result.State.Tick, observers.Count + index, "CARD_PLAY_COMPLETED");
             queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
         }
