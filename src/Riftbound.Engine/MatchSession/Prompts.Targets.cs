@@ -491,6 +491,7 @@ internal static partial class ActionPromptBuilder
         return state.CardObjects.TryGetValue(targetObjectId, out var targetState)
             && !targetState.IsFaceDown
             && targetState.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
+            && !TokenObjectRules.IsToken(targetState)
             && string.Equals(targetState.OwnerId, playerId, StringComparison.Ordinal)
             && UnitIdentityCatalog.IsSourceCardNoForIdentity(
                 UnitIdentityCatalog.TeemoUnitIdentityId,

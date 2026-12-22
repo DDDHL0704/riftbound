@@ -39,9 +39,10 @@ internal static partial class ActionPromptBuilder
     private static PowerPaymentPurpose AbilityPowerPurpose(MatchState state, ActivateAbilityPromptRequirement requirement)
         => P4ActivatedAbilityCatalog.TryGetByAbilityId(requirement.AbilityId, out var ability)
             ? CoreRuleEngine.PowerPurposeForActivatedAbility(ability)
-            : requirement.AbilityId.StartsWith("BORROWED:", StringComparison.Ordinal)
+            : (requirement.AbilityId.StartsWith("BORROWED:", StringComparison.Ordinal)
+                    || requirement.AbilityId.StartsWith("EMPOWER:", StringComparison.Ordinal))
                 && state.CardObjects.TryGetValue(requirement.SourceObjectId, out var source)
-                ? CoreRuleEngine.BorrowedPowerPurpose(source) : PowerPaymentPurpose.Other;
+                ? CoreRuleEngine.PowerPurposeForActivatedAbility(source) : PowerPaymentPurpose.Other;
 
     private static int MinimumAbilityPower(ActivateAbilityPromptRequirement requirement)
         => requirement.PowerCost + (requirement.MinTargetCount == 1
