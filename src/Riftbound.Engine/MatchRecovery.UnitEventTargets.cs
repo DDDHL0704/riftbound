@@ -39,7 +39,7 @@ public static partial class MatchRecoveryValidator
                 // parent or movement-payment origin keeps its original choice.
                 var kind = frame.PendingPayment is { } payment
                     && payment.ResolvingStackItemId == item.StackItemId
-                    && payment.PaymentWindow == CoreRuleEngine.TriggerTargetCostWindow
+                    && payment.PaymentWindow is CoreRuleEngine.TriggerTargetCostWindow or CoreRuleEngine.TriggerCostWindow
                     ? "PAYMENT_WINDOW_OPENED" : "TRIGGER_CONFIRMED";
                 var confirmations = events.Where(record => record.Sequence > boundary && record.Tick <= frame.Tick && record.Event.Kind == kind
                     && TryReadObjectString(record.Event.Payload, "stackItemId", out var id) && id == item.StackItemId

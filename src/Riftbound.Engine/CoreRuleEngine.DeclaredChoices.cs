@@ -2,6 +2,8 @@ using Riftbound.Contracts;
 
 namespace Riftbound.Engine;
 
+public sealed record UnitCosts(int Mana, int Power);
+
 public sealed partial class CoreRuleEngine
 {
     // Shared by initial declaration and effects that explicitly remake choices.
@@ -27,7 +29,8 @@ public sealed partial class CoreRuleEngine
         behavior = OptionalExperienceTargetDefinition(ShowcaseDefinition(PermanentPlayDefinition(behavior, IsStackItemBattlefieldDestination(spell)), spell), spell.OptionalCosts)
             with { StandbyPlayFrom = spell.PlayedFromStandby };
         var targets = execution.TargetObjectIds;
-        if (!HasValidTargetEffectAdditionalCostTargets(behavior, targets, spell.OptionalCosts)) return false;
+        if (!HasValidTargetEffectAdditionalCostTargets(behavior, targets, spell.OptionalCosts)
+            || !WithinDestroyedUnitCosts(state, behavior, targets, spell)) return false;
         if (IsStandbyReactionStackItem(behavior, spell))
         {
             var field = spell.PlayedFromStandby!.Battlefield.ObjectId;
@@ -54,6 +57,12 @@ public sealed partial class CoreRuleEngine
             && (!behavior.MovesFriendlyEquipmentToChosenBattlefield
                 || IsEquipmentMovementDestinationAllowed(state, spell.ControllerId, execution.Destination, targets));
     }
+
+    // CN 753.3: what the original play destroyed keeps limiting the choices a new controller makes.
+    private static bool WithinDestroyedUnitCosts(MatchState state, CardBehaviorDefinition behavior,
+        IReadOnlyList<string> targets, StackItemState spell)
+        => spell.DestroyedUnitCosts is not { } limit
+            || targets.All(id => CostsAtMost(TargetCosts(state, id, behavior), limit));
 
     private static bool CurrentChosenIncarnation(MatchState state, SpellExecutionState execution, string id)
         => !execution.TargetGenerations.TryGetValue(id, out var generation)
