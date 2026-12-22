@@ -241,6 +241,29 @@ class ScopeTests(unittest.TestCase):
                 else:
                     self.assertTrue(result['full'], result)
 
+    def test_a_pull_request_is_compared_with_the_main_it_is_merged_into(self):
+        """Main has moved on since the pull request was opened, and the event still names the old one."""
+        for path, tier in [('clients/web/src/App.tsx', 'WEB'), ('src/Riftbound.Engine/Rules.cs', 'L2')]:
+            with self.subTest(path=path):
+                self.git('checkout', '-qB', 'change', self.base)
+                self.write(path, 'changed\n')
+                change = self.commit()
+                self.git('checkout', '-qB', 'main-now', self.base)
+                self.write('src/Riftbound.Engine/Merged.cs', path+'\n')
+                self.commit()
+                self.git('merge', '-q', '--no-ff', '--no-edit', 'change')
+                head = self.git('rev-parse', 'HEAD')
+                clone = self.repo.parent / (self.repo.name + '-' + tier)
+                self.addCleanup(shutil.rmtree, clone)
+                subprocess.run(['git', 'clone', '-q', '--depth=2', self.repo.as_uri(), str(clone)],
+                               check=True, capture_output=True)
+                event = {'pull_request': {'base': {'sha': self.base}, 'head': {'sha': change}}}
+                result = scope.decide('pull_request', event, head, clone, allow_fetch=True)
+                self.assertEqual((tier, [path]), (result.get('tier'), [c['path'] for c in result['changes']]), result)
+                # A checkout that is not the merge of this pull request proves nothing.
+                event['pull_request']['head']['sha'] = self.base
+                self.assertTrue(scope.decide('pull_request', event, head, clone, allow_fetch=True)['full'])
+
     def test_early_recheck_cli_uses_full_suite_when_history_disappears(self):
         self.write('scripts/ci-change-scope.py', Path(scope.__file__).read_text())
         self.base = self.commit()
