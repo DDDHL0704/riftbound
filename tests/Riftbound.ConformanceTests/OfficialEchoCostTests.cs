@@ -103,7 +103,7 @@ public sealed class OfficialEchoCostTests
         var state = Position("SFD·182/221", new(1, 2));
         state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects)
             { ["FIELD"] = state.CardObjects["FIELD"] with { CardNo = "SFD·211/221" } } };
-        Assert.Contains(OptionalChoices(state), c => c.Id == "ECHO" && c.Label.Contains("0 法力") && c.Label.Contains("1 任意符能"));
+        Assert.Contains(OptionalChoices(state), c => c.Id == "ECHO" && c.Label == "卡牌回响：1 任意符能");
         var result = await Play(state, Command("SFD·182/221", ["ECHO"]));
         Assert.True(result.Accepted, result.ErrorMessage);
         Assert.Equal(RunePool.Empty, result.State.RunePools["P1"]);

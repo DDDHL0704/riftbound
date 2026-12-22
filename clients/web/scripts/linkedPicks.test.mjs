@@ -5,7 +5,7 @@ import { runnerImport } from "vite";
 
 const load = async (file) => (await runnerImport(file, { configFile: false })).module;
 const { buildCommand, initialSelection, objectActions } = await load("./src/game/actions.ts");
-const { aheadStep, applyChoice, carryPick, droppedChoice, placeFiltered, rewind, targetOptions } = await load("./src/ui/table/pick.ts");
+const { aheadStep, applyChoice, carryPick, droppedChoice, placeFiltered, rewind, skipDeadTargets, targetOptions, targetTaken, toggleCost } = await load("./src/ui/table/pick.ts");
 const { decide } = await load("./src/ai/policy.ts");
 
 const list = (...ids) => ids.map((id) => ({ id, label: id }));
@@ -120,6 +120,44 @@ test("虚空来袭: each unit is offered the places it can go to, on its own", (
 test("虚空来袭: a server that lists the places by step only offers them all, as before", () => {
   const { movementDestinationChoicesByTargetObjectId: _places, ...old } = assault;
   assert.deepEqual(offered(answer(play(old), "U1")), [HOME, F1, F2]);
+});
+
+/* 顽皮触手: any number of enemy units, 8 might between them, to one place. */
+const mights = { A: 5, B: 4, C: 3, D: 0 };
+const field = Object.fromEntries(Object.entries(mights).map(([objectId, effectivePower]) => [objectId, { objectId, effectivePower, location: { playerId: "乙" } }]));
+const tentacles = {
+  minTargetCount: 0,
+  maxTargetCount: 4,
+  targetScopeLabel: "敌方单位",
+  targetChoicesByIndex: Object.fromEntries([0, 1, 2, 3].map((i) => [i, list(...Object.keys(mights))])),
+  destinationLabel: "移动目的地",
+  destinationChoices: list(AWAY, F1, F2),
+  destinationChoicesByTargetObjectId: Object.fromEntries(Object.keys(mights).map((id) => [id, list(F1, F2)])),
+  targetGroupConstraint: { shareBattlefield: false, shareLocation: false, shareController: true, maxTotalPower: 8 },
+  optionalCostChoices: list("ECHO"),
+  repeatCostChoiceIds: ["ECHO"],
+};
+const grab = (objects) => {
+  const [action] = objectActions(prompt(tentacles), objects).get("SPELL");
+  return { action, sel: initialSelection(action), step: 0, group: [] };
+};
+const take = (pick, ...ids) => ids.reduce((p, id) => skipDeadTargets(answer(p, id)), pick);
+const open = (pick) => offered(pick).filter((id) => !targetTaken(pick, id));
+
+test("顽皮触手: a unit too strong for what the others leave is not offered, and with none left the place is asked for", () => {
+  assert.deepEqual(open(grab(field)), ["A", "B", "C", "D"]);
+  assert.deepEqual(open(take(grab(field), "A")), ["C", "D"]);
+  assert.deepEqual(open(take(grab(field), "D", "B")), ["C"]);
+  const full = take(grab(field), "A", "C", "D");
+  assert.deepEqual([now(full).role, offered(full)], ["destination", [F1, F2]]);
+  // An echo has 8 of its own.
+  const echoed = skipDeadTargets(toggleCost(answer(full, F1), "ECHO"));
+  assert.deepEqual([open(echoed), open(take(echoed, "B"))], [["A", "B", "C", "D"], ["C", "D"]]);
+});
+
+test("顽皮触手: only units of one player go together", () => {
+  const mixed = { ...field, ...Object.fromEntries(["C", "D"].map((id) => [id, { ...field[id], location: { playerId: "丙" } }])) };
+  assert.deepEqual([field, mixed].map((objects) => open(take(grab(objects), "C"))), [["A", "B", "D"], ["D"]]);
 });
 
 test("a card dropped where units lie over each other takes the uppermost it can", () => {
