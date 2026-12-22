@@ -1878,7 +1878,7 @@ internal static partial class ActionPromptBuilder
             "COUNTER_SPELL" => "无效化一个法术",
             "CREATE_WARHAWKS" => "打出四名战鹰",
             "MOVE_DEPLOYED_EQUIPMENT" => "移动一件拥有部署的装备",
-            "LOOK_EQUIPMENT" => "从牌堆顶五张中抽一件装备",
+            "LOOK_EQUIPMENT" => "看牌堆顶五张，可抽其中一件装备",
             "MOVE_TO_OPEN_BATTLEFIELD" => "移动到一处开放战场",
             "GRANT_ROAM" => "本回合获得游走",
             "CHOOSE_BIRD" => "鸟类",
