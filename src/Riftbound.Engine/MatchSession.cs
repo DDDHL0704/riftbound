@@ -3630,8 +3630,8 @@ internal static partial class ActionPromptBuilder
                 1,
                 "SPEND_EXPERIENCE:1",
                 1,
-                true,
-                "GRANT_BOON"),
+                false,
+                "GRANT_BOON", RequiresAnyUnitTarget: true),
             new(
                 KhazixLegendMoveAbilityId,
                 LegendActionAbilityCatalog.SourceCardNosForAbility(KhazixLegendMoveAbilityId),
@@ -3894,8 +3894,8 @@ internal static partial class ActionPromptBuilder
             LeeSinLegendAbilityId => "支付 1 并横置：给予友方单位增益",
             PoppyLegendAbilityId => "花费 3 经验并横置：抽 1 张",
             ViktorLegendAbilityId => "支付 1 并横置：打出 1 战力随从",
-            MissFortuneLegendAbilityId => "横置：给予友方单位游走",
-            KhazixLegendBoonAbilityId => "花费 1 经验并横置：给予友方单位增益",
+            MissFortuneLegendAbilityId => "横置：给予一名单位游走",
+            KhazixLegendBoonAbilityId => "花费 1 经验并横置：给予一名单位增益",
             KhazixLegendMoveAbilityId => "花费 2 经验并横置：移动休眠友方单位回基地",
             PykeLegendAbilityId => "支付 1 并横置：召回战场友方单位并打出金币",
             JaxLegendAttachAbilityId => "支付 1 并横置：贴附未贴附武装",
@@ -5383,6 +5383,11 @@ internal static partial class ActionPromptBuilder
         }
         if (requirement.PaymentResourceChoices.Count > 0)
             view["paymentResourceOrderMatters"] = true;
+        if (requirement.SpellshieldTaxPowerByTargetObjectId is { Count: > 0 } taxes)
+        {
+            view["appliesSpellshieldTargetTax"] = true;
+            view["spellshieldTaxPowerByTargetObjectId"] = taxes;
+        }
         if (P4ActivatedAbilityCatalog.TryGetByAbilityId(requirement.AbilityId, out var sharedPaymentAbility)
             && sharedPaymentAbility.UsesSharedPayment
             && (requirement.PowerCost > 0 || requirement.PowerCostByTrait.Count > 0
@@ -5543,8 +5548,6 @@ internal static partial class ActionPromptBuilder
             view["timingPolicy"] = "swift-open-focus-before-combat-assignment";
             view["stackPolicy"] = "ordinary-stack-item-before-stun";
             view["paymentPolicy"] = "payment-plan-mana-generic-power-spellshield-tax-exhaust-as-cost";
-            view["spellshieldTaxPowerByTargetObjectId"] = requirement.SpellshieldTaxPowerByTargetObjectId
-                ?? new Dictionary<string, int>(StringComparer.Ordinal);
         }
 
         var typedTotal = requirement.AvailablePowerByTrait.Values.Sum(v => (long)v);

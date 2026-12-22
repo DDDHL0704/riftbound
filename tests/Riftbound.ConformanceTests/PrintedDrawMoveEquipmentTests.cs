@@ -8,7 +8,7 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class PrintedDrawMoveEquipmentTests
 {
-    private static async Task<Driver> Play(string no, Func<MatchState, MatchState>? arrange = null)
+    internal static async Task<Driver> Play(string no, Func<MatchState, MatchState>? arrange = null)
     {
         var initial = PrintedExhaustAbilityTests.Position(no);
         initial = initial with { PlayerZones = new Dictionary<string, PlayerZones>(initial.PlayerZones) {
@@ -23,7 +23,7 @@ public sealed class PrintedDrawMoveEquipmentTests
         return game;
     }
 
-    private static MatchState Graveyard(MatchState state)
+    internal static MatchState Graveyard(MatchState state)
     {
         string[] ids = ["G0", "G1", "G2"];
         var cards = state.CardObjects.ToDictionary(); var locations = state.ObjectLocations.ToDictionary();

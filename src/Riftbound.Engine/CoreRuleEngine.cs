@@ -4543,7 +4543,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         string playerId,
         IEnumerable<string> targetObjectIds)
     {
-        if (!ControllerHasEzrealLegend(state, playerId))
+        // 探险家可能由妮蔻在本回合稍后加入，保留入场前已经确认的指定。
+        if (!ControllerHasEzrealLegend(state, playerId)
+            && state.PlayerDecklists.GetValueOrDefault(playerId)?.AdditionalLegendCardNos?.Any(
+                no => LegendCardHasAbility(no, EzrealLegendAbilityId)) != true)
         {
             return existingEffectIds;
         }
@@ -7882,7 +7885,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         if (!state.CardObjects.TryGetValue(targetObjectId, out var targetState)
             || string.IsNullOrWhiteSpace(targetState.CardNo)
-            || IsLegendUnitKeywordEffect(ability.EffectKind) && !IsFaceUpNonStandbyUnit(targetState)
+            || !IsFaceUpNonStandbyUnit(targetState)
             || !SourceObjectControlledByPlayerOrLegacyOwned(targetState, playerId))
         {
             return false;
@@ -16798,8 +16801,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             rejection = Reject(state, "所选入场位置没有当前有效的出牌权限。", ErrorCodes.InvalidTarget);
             return false;
         }
-        var timingDecision = CardPermissionKeywordRules.EvaluatePlayTiming(state, intent.PlayerId,
-            AmbushTimingBehavior(state, intent.PlayerId, behavior, destination, destroyedAdditionalCostTargetObjectIds));
+        var timingBehavior = AmbushTimingBehavior(state, intent.PlayerId, behavior, destination, destroyedAdditionalCostTargetObjectIds);
+        var timingDecision = CardPermissionKeywordRules.EvaluatePlayTiming(state, intent.PlayerId, timingBehavior);
         if (!timingDecision.IsAllowed) {
             rejection = Reject(state, timingDecision.Reason, ErrorCodes.PhaseNotAllowed);
             return false;
@@ -16922,7 +16925,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var candidatePool = CanGainSpellOnlyMana(paymentAdjustedPool, generatedLuxMana)
             ? paymentAdjustedPool with { SpellOnlyMana = paymentAdjustedPool.SpellOnlyMana + (int)generatedLuxMana }
             : paymentAdjustedPool;
-        var prices = targetedReductions.SelectMany(reduction => SpellPlayPowerOptions(state, intent.PlayerId, behavior,
+        var prices = targetedReductions.SelectMany(reduction => SpellPlayPowerOptions(state, intent.PlayerId, timingBehavior,
                 printedPowerChoices.SingleOrDefault(), extraGenericPower, extraPowerCostByTrait, echoPrintedCosts,
                 SelectedSacrificeCostReduction(state, intent.PlayerId, behavior, optionalCosts).Power,
                 optionalPlayReduction: playCostReducers.Sum(source => source.Spec.Power), targets: paymentTargets,
@@ -16976,7 +16979,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             .Sum(source => source.FriendlyGenericPowerReduction));
         var playCostPowerReduction = AttributePowerReduction(playCostReducers.Sum(source => source.Spec.Power));
         var targetedSpellPowerReduction = AttributePowerReduction(selectedPrice.Reduction.Power);
-        var battlefieldReactionPowerIncrease = BattlefieldReactionPowerIncrease(state, intent.PlayerId, behavior);
+        var battlefieldReactionPowerIncrease = BattlefieldReactionPowerIncrease(state, intent.PlayerId, timingBehavior);
         var optionalCostPowerReduction = extraGenericPower + battlefieldReactionPowerIncrease + extraPowerCostByTrait.Values.Sum()
             + OpponentSpellCostIncreases(state, intent.PlayerId, behavior).Power
             + PrintedPowerCostRules.ForPlay(behavior).Amount + echoPrintedCosts.Sum(card => PrintedPowerCostRules.ForCard(card).Amount)
@@ -18745,7 +18748,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return !string.IsNullOrWhiteSpace(targetObjectId);
     }
 
-    private static bool IsFaceUpNonStandbyUnit(CardObjectState sourceState)
+    internal static bool IsFaceUpNonStandbyUnit(CardObjectState sourceState)
     {
         return sourceState.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
             && !sourceState.IsFaceDown;
@@ -26116,7 +26119,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             .Where(objectId => !string.IsNullOrWhiteSpace(objectId))
             .Distinct(StringComparer.Ordinal)
             .Count(objectId => IsCardObjectControlledByPlayerOrLegacyOwned(cardObjects, playerId, objectId)
-                && CardObjectHasTag(cardObjects, objectId, CardObjectTags.UnitCard));
+                && cardObjects.TryGetValue(objectId, out var card) && IsFaceUpNonStandbyUnit(card));
     }
 
     private static int CountControlledPublicFieldEquipmentObjects(

@@ -85,11 +85,12 @@ public sealed partial class CoreRuleEngine
                     .Concat(SnapshotKeywordGrantRules.MaterializedKeywords(card))
                     .Concat(azirKeywords.GetValueOrDefault(id) ?? [])
                     .Concat(armamentKeywords.GetValueOrDefault(id) ?? []).ToArray();
-                var countedKeywords = new[] { CardCombatKeywordNames.Assault, CardCombatKeywordNames.Steadfast, CardObjectTags.Spellshield };
+                var countedKeywords = new[] { CardCombatKeywordNames.Assault, CardCombatKeywordNames.Steadfast,
+                    CardObjectTags.Spellshield, CardResourceKeywordNames.Hunt };
                 var tags = keywords.Where(k => !countedKeywords.Any(name => k == name
                     || k.StartsWith(name, StringComparison.Ordinal) && int.TryParse(k[name.Length..], out _)))
                     .Distinct(StringComparer.Ordinal).ToList();
-                foreach (var counted in new[] { CardCombatKeywordNames.Assault, CardCombatKeywordNames.Steadfast, CardObjectTags.Spellshield }) {
+                foreach (var counted in countedKeywords) {
                     var amount = keywords.Sum(k => CombatKeywordAmount([k], counted));
                     if (amount > 0) tags.Add(counted + (amount == 1 ? "" : amount));
                 }

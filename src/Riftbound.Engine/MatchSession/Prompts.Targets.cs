@@ -453,7 +453,7 @@ internal static partial class ActionPromptBuilder
 
         if (!state.CardObjects.TryGetValue(targetObjectId, out var targetState)
             || string.IsNullOrWhiteSpace(targetState.CardNo)
-            || (ability.RequiresArmamentSecondTarget || CoreRuleEngine.IsLegendUnitKeywordEffect(ability.EffectKind)) && targetState.IsFaceDown)
+            || !CoreRuleEngine.IsFaceUpNonStandbyUnit(targetState))
         {
             return false;
         }
@@ -729,10 +729,13 @@ internal static partial class ActionPromptBuilder
         }
 
         if (ability.SimpleEffect is not null)
+        {
+            var exhaustCosts = ability.SimpleEffect.MovesToExhaustedCostUnit
+                ? CoreRuleEngine.SimpleActivationAdditionalCostChoices(state, playerId, sourceObjectId, ability) : null;
             return new Dictionary<string, IReadOnlyList<ActionPromptChoiceDto>>(StringComparer.Ordinal) {
                 ["0"] = CoreRuleEngine.SimpleActivationTargetsPlayer(ability)
                     ? state.Seats.Keys
-                        .Where(id => !string.Equals(id, playerId, StringComparison.Ordinal))
+                        .Where(id => CoreRuleEngine.IsSimpleAbilityTarget(state, playerId, sourceObjectId, id, ability))
                         .Order(StringComparer.Ordinal)
                         .Select(id => new ActionPromptChoiceDto(
                             id,
@@ -744,11 +747,17 @@ internal static partial class ActionPromptBuilder
                         .ToArray()
                     : PublicBoardObjects(state)
                     .Where(id => CoreRuleEngine.IsSimpleAbilityTarget(state, playerId, sourceObjectId, id, ability))
+                    .Where(id => exhaustCosts is null || exhaustCosts.Any(cost =>
+                        CoreRuleEngine.CanMoveWithExhaustCost(id, cost)))
                     .Where(id => CanPayXerathTargetCost(state, playerId, ability, id))
                     .Select(id => ObjectChoice(state, id,
                         ability.SimpleEffect.TargetsDeclaredAttribute ? "具有已宣告属性的单位"
                             : ability.SimpleEffect.ReturnsFriendlyUnitThenFreePlayUpToPower ? "友方单位目标"
+                            : ability.SimpleEffect.GrantsBoonOrPower ? $"给予单位增益，已有增益则本回合战力+{ability.SimpleEffect.ExistingBoonPowerBonus}"
+                            : ability.SimpleEffect.StunsTarget ? "眩晕单位"
+                            : ability.SimpleEffect.MovesToExhaustedCostUnit ? "移动另一名友方单位"
                             : ability.SimpleEffect.BattlefieldUnitDamage > 0 ? "战场单位目标" : "装备目标")).ToArray() };
+        }
 
         if (P4ActivatedAbilityCatalog.IsOrdinaryTargetedExhaustAbility(ability))
             return new Dictionary<string, IReadOnlyList<ActionPromptChoiceDto>>(StringComparer.Ordinal) {
@@ -1302,6 +1311,7 @@ internal static partial class ActionPromptBuilder
         if (ability.Kind == ActivatedAbilityKinds.DestroySourceRecycleGraveyard) return $"任意废牌堆中最多 {ability.MaximumTargetCount} 张卡牌";
         if (ability.Kind == ActivatedAbilityKinds.UnitPowerModifierUntilEndOfTurn) return "任意公开单位";
         if (CoreRuleEngine.SimpleActivationTargetsOpponent(ability)) return "一名对手";
+        if (CoreRuleEngine.SimpleActivationTargetsPlayer(ability)) return "一名玩家";
         if (ability.SimpleEffect?.ReturnsFriendlyUnitThenFreePlayUpToPower == true) return "一名友方单位";
         if (ability.SimpleEffect?.StunsTarget == true) return "一名敌方单位";
         if (ability.SimpleEffect?.GrantsBoonOrPower == true) return "一名单位";

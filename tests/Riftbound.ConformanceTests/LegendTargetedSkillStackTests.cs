@@ -78,7 +78,11 @@ public sealed class LegendTargetedSkillStackTests
         var initial = Position(card);
         initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
             ["ENEMY"] = initial.CardObjects["ENEMY"] with { UntilEndOfTurnEffects = ["COMBAT_KEYWORD:法盾2:1"] } } };
-        var game = new Driver(initial); await game.Act("P1", Command(ability, "ENEMY"));
+        var game = new Driver(initial);
+        var row = Assert.Single(CommonCostTests.Requirements(game, CommandTypes.LegendAct), r => Equals(r["abilityId"], ability));
+        Assert.Contains(CommonCostTests.Targets(row), c => c.Id == "ENEMY");
+        Assert.DoesNotContain("友方", Assert.IsType<string>(row["abilityLabel"]));
+        await game.Act("P1", Command(ability, "ENEMY"));
         Assert.False(HasEffect(game.State, ability, "ENEMY"));
         Assert.Equal(8, game.State.RunePools["P1"].TotalPower);
         Assert.Equal(2, Assert.Single(game.State.StackItems).LegendUnitEffect!.SpellshieldTaxPower);
@@ -102,6 +106,41 @@ public sealed class LegendTargetedSkillStackTests
         var result = await new CoreRuleEngine().ResolveAsync(state, new("invalid-legend-target", "P1", command.CmdType), command, default);
         Assert.False(result.Accepted); Assert.Empty(result.Events); Assert.Equal(before, MatchStateHasher.Hash(result.State));
         Assert.False(result.State.CardObjects["LEGEND"].IsExhausted);
+    }
+
+    [Theory]
+    [InlineData("OGN·257/298", Lee)]
+    [InlineData("UNL-201/219", Khazix)]
+    [InlineData("OGN·259/298", LegendActionAbilityCatalog.YasuoLegendAbilityId)]
+    [InlineData("UNL-185/219", LegendActionAbilityCatalog.PykeLegendAbilityId)]
+    public async Task HiddenStandbyIsNeitherOfferedNorAcceptedAsAUnit(string card, string ability)
+    {
+        var initial = RadGearTestPosition.Put(Position(card), "SECRET", "OGN·135/298", "P1", "HAND");
+        var game = new Driver(initial);
+        await game.Act("P1", new HideCardCommand("SECRET", "OGN·135/298", "BATTLEFIELD:F", ["STANDBY_A"]));
+        var row = Assert.Single(CommonCostTests.Requirements(game, CommandTypes.LegendAct), r => Equals(r["abilityId"], ability));
+        var targets = CommonCostTests.Targets(row);
+        Assert.Contains(targets, c => c.Id == "HOST");
+        Assert.DoesNotContain(targets, c => c.Id == "SECRET");
+        string[] costs = ability == LegendActionAbilityCatalog.YasuoLegendAbilityId ? ["SPEND_MANA:2"]
+            : ability == Khazix ? ["SPEND_EXPERIENCE:1"] : ["SPEND_MANA:1"];
+        await RadGearTestPosition.Reject(game.State, "P1", new LegendActCommand("LEGEND", ability, ["SECRET"], costs));
+        await game.Act("P1", new LegendActCommand("LEGEND", ability, ["HOST"], costs));
+        Assert.True(game.State.CardObjects["SECRET"].IsFaceDown);
+        Assert.True(game.State.CardObjects["LEGEND"].IsExhausted);
+        await game.Top();
+        if (ability is Lee or Khazix)
+        {
+            Assert.True(HasEffect(game.State, ability));
+            Assert.True(game.State.CardObjects["SECRET"].IsFaceDown);
+        }
+        else
+        {
+            var zones = game.State.PlayerZones["P1"];
+            Assert.Contains("HOST", ability == LegendActionAbilityCatalog.YasuoLegendAbilityId ? zones.Base : zones.Hand);
+            // 107.3.d / 323.6.a 最后一名正面单位离开，失去控制后清理待命牌。
+            Assert.Contains("SECRET", zones.Graveyard);
+        }
     }
 
     [Fact]

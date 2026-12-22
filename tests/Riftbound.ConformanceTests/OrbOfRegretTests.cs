@@ -146,7 +146,7 @@ public sealed class OrbOfRegretTests
     }
 
     [Fact]
-    public async Task SuccessfulEnemyTargetingUsesTheSharedLegendObserver()
+    public async Task EquipmentTargetingDoesNotCountAsAUnitAbilityForExplorer()
     {
         var s = Board();
         s = s with { CardObjects = new Dictionary<string, CardObjectState>(s.CardObjects) {
@@ -154,7 +154,8 @@ public sealed class OrbOfRegretTests
             PlayerZones = new Dictionary<string, PlayerZones>(s.PlayerZones) { ["P1"] = s.PlayerZones["P1"] with { LegendZone = ["EZREAL"] } },
             ObjectLocations = new Dictionary<string, ObjectLocationState>(s.ObjectLocations) { ["EZREAL"] = new("P1", "LEGEND") } };
         var activated = await Act(s, "P1", Command());
-        Assert.Contains("EZREAL_ENEMY_TARGETS_THIS_TURN:P1:1", activated.State.UntilEndOfTurnEffects);
+        Assert.DoesNotContain("EZREAL_ENEMY_TARGETS_THIS_TURN:P1:1", activated.State.UntilEndOfTurnEffects);
+        Assert.True((await Top(activated.State)).State.CardObjects["ORB"].IsExhausted);
     }
 
     [Fact]

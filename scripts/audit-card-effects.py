@@ -1766,7 +1766,9 @@ def combat_spell_cost_route(card: dict, clause: dict, sources: Sources) -> dict 
             "FriendlyCombatSpellCostReducers(state, player, behavior).Sum(source => source.FriendlyGenericPowerReduction)",
             "OpponentSpellCostIncreases(state, player, behavior).Power", "ReduceSpellPower(a.GenericPower,"]),
         ("CoreRuleEngine.cs", "TryBuildPlayCardPlan", [
-            "CalculatePlayManaCost(state, intent.PlayerId, behavior, extraManaCost,", "SpellPlayPowerOptions(state, intent.PlayerId, behavior,",
+            "CalculatePlayManaCost(state, intent.PlayerId, behavior, extraManaCost,",
+            "var timingBehavior = AmbushTimingBehavior(state, intent.PlayerId, behavior, destination, destroyedAdditionalCostTargetObjectIds)",
+            "SpellPlayPowerOptions(state, intent.PlayerId, timingBehavior,",
             "CombatSpellCostReductionMana = manaCost.CombatSpellReduction", "CombatSpellCostReductionPower = combatSpellPowerReduction",
             "PaymentCostRules.AuthorizePayment("]),
         ("CoreRuleEngine.cs", "ResolvePlayCard", ["PaymentCostRules.TryCommitPayment(", '["mana"] = plan.TotalManaCost']),
@@ -2227,7 +2229,8 @@ def confirmed_spell_mana_alternative_route(card: dict, clause: dict, sources: So
             "TrySelectSpellManaAlternativeCost(state, intent.PlayerId, behavior, command.OptionalCosts,",
             "out behavior, out var costsWithoutSpellManaAlternative)", "OptionalCosts = costsWithoutSpellManaAlternative",
             "EffectPlaySources(state, intent.PlayerId).Contains(command.SourceObjectId, StringComparer.Ordinal)",
-            "SpellPlayPowerOptions(state, intent.PlayerId, behavior,", "totalManaCost: totalManaCost",
+            "var timingBehavior = AmbushTimingBehavior(state, intent.PlayerId, behavior, destination, destroyedAdditionalCostTargetObjectIds)",
+            "SpellPlayPowerOptions(state, intent.PlayerId, timingBehavior,", "totalManaCost: totalManaCost",
             "PaymentCostRules.AuthorizePayment("]),
         ("CoreRuleEngine.cs", "ResolvePlayCard", [
             "PaymentCostRules.TryCommitPayment(", "PlayCost = IsSpellPlayBehavior(behavior) ? new(",
