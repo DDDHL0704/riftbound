@@ -47,10 +47,12 @@ export type TableChange = {
   point: string[];
 };
 
-/** The players who win with their next point. */
+/** The players who win with their next point: it takes them to the score this table asks for and ahead of everyone else (CN 474). */
 export function matchPoint(board: Snapshot): string[] {
   if (gameOver(board)) return [];
-  return Object.values(board.players).filter((p) => p.score === (board.timing.winningScore || 8) - 1).map((p) => p.id);
+  const goal = board.timing.winningScore || 8;
+  const players = Object.values(board.players);
+  return players.filter((p) => p.score + 1 >= goal && players.every((o) => p.score + 1 > o.score)).map((p) => p.id);
 }
 
 /** How many of a card's abilities wait on the chain. */
