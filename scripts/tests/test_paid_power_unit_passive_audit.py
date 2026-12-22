@@ -83,8 +83,8 @@ class PaidPowerUnitPassiveAuditTests(unittest.TestCase):
         self.assertEqual('missing', self.outcome())
 
     def test_an_unused_counter_recorder_does_not_cover_accepted_or_paused_commands(self):
-        self.replace('CoreRuleEngine.RuleChoices.cs', 'return DeferredResolutionViews.Materialize(RecordPowerPayments(state,',
-                     'return DeferredResolutionViews.Materialize(IgnorePowerPayments(state,')
+        self.replace('CoreRuleEngine.RuleChoices.cs', 'return Publish(RecordPowerPayments(state,',
+                     'return Publish(IgnorePowerPayments(state,')
         self.assertEqual('missing', self.outcome())
 
     def test_an_unused_condition_helper_does_not_cover_the_live_contribution(self):

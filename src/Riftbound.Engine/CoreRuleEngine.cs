@@ -30411,6 +30411,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
     private static IReadOnlyList<string> PublicStaticAuraSourceObjectIds(
         IReadOnlyDictionary<string, PlayerZones> playerZones)
+        => ActionPromptBuilder.FieldObjectIdsOncePerPrompt(playerZones, CollectPublicStaticAuraSourceObjectIds);
+
+    private static IReadOnlyList<string> CollectPublicStaticAuraSourceObjectIds(
+        IReadOnlyDictionary<string, PlayerZones> playerZones)
     {
         return playerZones
             .SelectMany(entry => entry.Value.Base
