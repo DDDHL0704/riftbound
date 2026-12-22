@@ -1,9 +1,9 @@
-import { buildCommand, enabledCandidate, initialSelection, isRecycle, isTap, objectActions, powerFrom, type ObjectAction, type Selection } from "../game/actions";
+import { buildCommand, enabledCandidate, initialSelection, isRecycle, isTap, objectActions, type ObjectAction, type Selection } from "../game/actions";
 import { cardInfo } from "../game/cards";
 import { fillByIndex, suggestCombat, suggestEffect } from "../game/decisions";
 import { onlyGains, wayOut } from "../game/ruleChoice";
 import type { Choice, GameObject, Prompt, Snapshot } from "../game/types";
-import { placeFiltered, targetOptions } from "../ui/table/pick";
+import { lacksPower, placeFiltered, priced, targetOptions } from "../ui/table/pick";
 
 /*
  * The practice opponent's choices. It only ever answers the prompt the server sent it, with
@@ -174,10 +174,12 @@ function ranked(ctx: Ctx, wanted: (cmdType: string) => boolean): Ranked[] {
   for (const list of objectActions(ctx.prompt).values()) {
     for (const action of list) {
       if (!wanted(action.cmdType)) continue;
-      const sel = select(ctx, action);
-      if (!sel) continue;
-      // Power the preset recycles cannot cover makes the play unaffordable for an unattended opponent.
-      if (action.powerShortfall > 0 && powerFrom(action.requirement, sel.optionalCosts) < action.powerShortfall) continue;
+      const chosen = select(ctx, action);
+      if (!chosen) continue;
+      // Power the runes recycled by themselves cannot cover makes the play unaffordable for an unattended opponent.
+      const pick = priced({ action, sel: chosen, step: action.steps.length, group: [] });
+      if (lacksPower(pick)) continue;
+      const { sel } = pick;
       out.push({
         value: actionValue(ctx, action, sel),
         option: {
