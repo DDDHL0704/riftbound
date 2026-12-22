@@ -126,7 +126,7 @@ public sealed partial record CardBehaviorDefinition(
     bool PreventsTargetSpellControllerPlayingSpellsThisTurn = false,
     bool CanPlayDuringPriority = false,
     int CreatedBaseUnitTokenCount = 0,
-    bool CreatedBaseUnitTokenPerEquipment = false,
+    bool CreatedBaseUnitTokenPerArmament = false,
     int CreatedTokenReadyCount = 0,
     string CreatedTokenReadyPowerTrait = "",
     bool CreatedBaseUnitTokenEntersReady = false,
@@ -590,7 +590,6 @@ public static class CardObjectTags
 public static class CardDrawConditionKinds
 {
     public const string None = "NONE";
-    public const string TargetDestroyedByThisEffect = "TARGET_DESTROYED_BY_THIS_EFFECT";
     public const string PlayedAfterAnotherCardThisTurn = "PLAYED_AFTER_ANOTHER_CARD_THIS_TURN";
     public const string PlayedFromHand = "PLAYED_FROM_HAND";
 }
@@ -1609,8 +1608,7 @@ public static class CardBehaviorRegistry
             "SHATTERED_FIRE_DAMAGE_3_DRAW_IF_DESTROYED",
             3,
             1,
-            DrawCount: 1,
-            DrawConditionKind: CardDrawConditionKinds.TargetDestroyedByThisEffect),
+            UnitEventAbility: new(CoreRuleEngine.SpellInstructionReflexiveTiming, "DRAW", 1)),
         new(
             "OGN·008/298",
             "罪恶快感",
@@ -1620,6 +1618,7 @@ public static class CardBehaviorRegistry
             2,
             TargetScope: CardTargetScopes.FriendlyHandCardThenBattlefieldUnit,
             DiscardsTargetFromHand: true,
+            DamageTargetIndex: 1,
             DamageAmountFromFirstTargetManaCost: true),
         new(
             "OGN·029/298",
@@ -9575,7 +9574,7 @@ public static class CardBehaviorRegistry
             0,
             0,
             CreatedBaseUnitTokenCount: 1,
-            CreatedBaseUnitTokenPerEquipment: true,
+            CreatedBaseUnitTokenPerArmament: true,
             CreatedTokenReadyCount: 2,
             CreatedBaseUnitTokenPower: 2,
             CreatedBaseUnitTokenName: "黄沙士兵"),
