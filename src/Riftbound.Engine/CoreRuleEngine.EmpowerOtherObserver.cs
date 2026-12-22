@@ -99,6 +99,13 @@ public sealed partial class CoreRuleEngine
             [OwnedBanishCaptureKey] = sources } };
     }
 
+    // One removal reports replacements and detached equipment beside the banishment itself.
+    private static IEnumerable<GameEvent> CaptureOwnedFieldBanish(IEnumerable<GameEvent> events,
+        IReadOnlyDictionary<string, PlayerZones> zones, IReadOnlyDictionary<string, CardObjectState> cards,
+        string actor, string banishedId)
+        => events.Select(ev => ev.Kind == "UNIT_BANISHED"
+            ? CaptureOwnedBanishObservers(ev, zones, cards, actor, [banishedId]) : ev);
+
     private static ResolutionResult QueueOwnedBanishObservers(ResolutionResult result)
     {
         if (!result.Accepted) return result;
