@@ -22,6 +22,8 @@ internal static partial class ActionPromptBuilder
     private sealed class PromptBuildCache(MatchState state)
     {
         internal MatchState State { get; } = state;
+        internal readonly Dictionary<Delegate, object> Views = [];
+        internal IReadOnlyList<string>? FieldObjectIds;
         internal readonly Dictionary<string, IReadOnlyList<CoreRuleEngine.RenektonPaymentChoice>> LegendPayments = new(StringComparer.Ordinal);
         internal readonly Dictionary<PromptPlayCostKey, IReadOnlyList<CoreRuleEngine.RenektonPaymentChoice>> PlayLegendPayments = [];
         internal readonly Dictionary<PromptPlayCostKey, bool> PlayCosts = [];
@@ -48,6 +50,22 @@ internal static partial class ActionPromptBuilder
 
     private static PromptBuildCache? BuildCacheFor(MatchState state)
         => ReferenceEquals(currentPromptBuildCache?.State, state) ? currentPromptBuildCache : null;
+
+    // A prompt asks about one unit after another, and each time that takes a view of the whole table: the battlefields,
+    // the open tasks, everyone's current keywords. The state does not change meanwhile, so each view is built once.
+    internal static T OncePerPrompt<T>(MatchState state, Func<MatchState, T> derive) where T : class
+    {
+        if (BuildCacheFor(state) is not { } cache) return derive(state);
+        if (!cache.Views.TryGetValue(derive, out var view)) cache.Views[derive] = view = derive(state);
+        return (T)view;
+    }
+
+    internal static IReadOnlyList<string> FieldObjectIdsOncePerPrompt(
+        IReadOnlyDictionary<string, PlayerZones> zones,
+        Func<IReadOnlyDictionary<string, PlayerZones>, IReadOnlyList<string>> collect)
+        => currentPromptBuildCache is { } cache && ReferenceEquals(cache.State.PlayerZones, zones)
+            ? cache.FieldObjectIds ??= collect(zones)
+            : collect(zones);
 
     private static bool PromptHasRequiredDestinationChoices(
         MatchState state,
@@ -203,6 +221,22 @@ internal static partial class ActionPromptBuilder
         Func<IReadOnlyList<string>, int, bool>? quote)
         => BuildPlayCardTargets(state, playerId, behavior, sourceObjectId, quote, firstOnly: quote is null).Selections;
 
+    // A group of any size offers the same units for every target after the first, only under the next number.
+    private static IReadOnlyList<ActionPromptChoiceDto>[] PromptTargetChoicesByIndex(
+        MatchState state, string playerId, CardBehaviorDefinition behavior, int count, string? sourceObjectId)
+    {
+        var choices = new IReadOnlyList<ActionPromptChoiceDto>[count];
+        for (var index = 0; index < count; index++)
+        {
+            var reason = PromptTargetReasonForScope(PromptTargetScopeForBehavior(behavior), index, behavior);
+            choices[index] = behavior.AnyNumberOfTargets && index > 1
+                ? choices[1].Select(choice => choice with { Reason = reason }).ToArray()
+                : PromptTargetChoicesForIndex(state, playerId, behavior, index, sourceObjectId);
+        }
+
+        return choices;
+    }
+
     // The sacrifice is a payment, not a second target. Keep the link so
     // choosing a cheaper sacrifice cannot offer a more expensive unit.
     private static PlayTargetOptions TargetsBySacrifice(MatchState state, string playerId,
@@ -239,8 +273,7 @@ internal static partial class ActionPromptBuilder
         var minTargetCount = PromptMinTargetCount(state, playerId, behavior, condition, sourceObjectId);
         var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, condition, checkPayment: quote is not null);
         var count = firstOnly && behavior.AnyNumberOfTargets ? minTargetCount : maxTargetCount;
-        var choices = Enumerable.Range(0, count)
-            .Select(index => PromptTargetChoicesForIndex(state, playerId, behavior, index, sourceObjectId)).ToArray();
+        var choices = PromptTargetChoicesByIndex(state, playerId, behavior, count, sourceObjectId);
         if (maxTargetCount < minTargetCount || choices.Take(minTargetCount).Any(row => row.Count == 0)
             || minTargetCount > 1 && !behavior.AllowsRepeatedTargets && choices.Take(minTargetCount)
                 .SelectMany(row => row).Select(choice => choice.Id).Distinct(StringComparer.Ordinal).Count() < minTargetCount)
@@ -248,7 +281,8 @@ internal static partial class ActionPromptBuilder
 
         // Unbounded groups are quoted on submission, never expanded into permutations.
         if (behavior.AnyNumberOfTargets || maxTargetCount == 0) return new(choices, [], true);
-        if (behavior.RequiresTargetCostsAtMostDestroyedAdditionalCostUnit)
+        // The sacrifice is a payment: without one the card is unaffordable, not short of a target.
+        if (quote is not null && behavior.RequiresTargetCostsAtMostDestroyedAdditionalCostUnit)
             return TargetsBySacrifice(state, playerId, behavior, choices, firstOnly);
         var choicesByIndex = choices.Select(row => row.Select(choice => choice.Id)
             .Distinct(StringComparer.Ordinal).ToArray()).ToArray();
