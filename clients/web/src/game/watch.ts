@@ -1,0 +1,68 @@
+/*
+ * The order of a live watch's frames (#1272). Joining answers with a full frame; the server then pushes frames
+ * numbered by `seq` for that watch. Only a higher seq is taken. A reset frame replaces the board and starts the
+ * record again; an ordinary frame adds its events. A gap in the numbers means frames were lost: the watch asks for
+ * the whole board again (SyncSpectator) and holds what arrives meanwhile, so nothing after the answer is lost.
+ * Frames pushed before the join's answer are held the same way, then taken after it.
+ * The record's lines are made from each frame as it is taken (`lines`), while that frame's board still names its cards.
+ */
+
+export type WatchMessage<F> = { roomId: string; watchId: string; seq: number; reset: boolean; frame: F };
+
+export type Watch<F, E> = {
+  watchId: string | null;
+  seq: number;
+  frame: F | null;
+  /** The record's lines since the last reset, oldest first. */
+  events: E[];
+  /** Frames held until the join's or a sync's answer arrives. */
+  held: WatchMessage<F>[];
+  /** A sync is on its way: frames are held until it answers. */
+  syncing: boolean;
+};
+
+/** The longest record a watch keeps; older lines drop off the top. */
+export const WATCH_EVENTS = 600;
+
+export function startWatch<F, E>(): Watch<F, E> {
+  return { watchId: null, seq: -1, frame: null, events: [], held: [], syncing: false };
+}
+
+/**
+ * Takes one message: a join's or a sync's answer (`answer`), or a pushed frame. Returns the watch after it and
+ * whether a sync should be asked for now.
+ */
+export function takeFrame<F, E>(
+  watch: Watch<F, E>,
+  message: WatchMessage<F>,
+  lines: (frame: F) => E[],
+  answer = false,
+): { watch: Watch<F, E>; sync: boolean } {
+  if (answer) {
+    // A sync's answer older than the board already shown is dropped; a join's answer always starts the watch.
+    if (watch.watchId === message.watchId && message.seq <= watch.seq) return release({ ...watch, syncing: false }, lines);
+    return release({ ...watch, watchId: message.watchId, seq: message.seq, frame: message.frame, events: lines(message.frame), syncing: false }, lines);
+  }
+  if (watch.watchId === null || watch.syncing) return { watch: { ...watch, held: [...watch.held, message] }, sync: false };
+  return apply(watch, message, lines);
+}
+
+function apply<F, E>(watch: Watch<F, E>, message: WatchMessage<F>, lines: (frame: F) => E[]): { watch: Watch<F, E>; sync: boolean } {
+  if (message.watchId !== watch.watchId || message.seq <= watch.seq) return { watch, sync: false };
+  if (message.reset) return { watch: { ...watch, seq: message.seq, frame: message.frame, events: lines(message.frame) }, sync: false };
+  if (message.seq !== watch.seq + 1) return { watch: { ...watch, syncing: true, held: [message] }, sync: true };
+  const events = [...watch.events, ...lines(message.frame)];
+  return { watch: { ...watch, seq: message.seq, frame: message.frame, events: events.slice(-WATCH_EVENTS) }, sync: false };
+}
+
+/** After an answer, the held frames are taken in order; one may start another sync. */
+function release<F, E>(watch: Watch<F, E>, lines: (frame: F) => E[]): { watch: Watch<F, E>; sync: boolean } {
+  const held = [...watch.held].sort((a, b) => a.seq - b.seq);
+  let next: Watch<F, E> = { ...watch, held: [] };
+  for (let i = 0; i < held.length; i++) {
+    const step = apply(next, held[i], lines);
+    next = step.watch;
+    if (step.sync) return { watch: { ...next, held: [...next.held, ...held.slice(i + 1)] }, sync: true };
+  }
+  return { watch: next, sync: false };
+}

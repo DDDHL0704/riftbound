@@ -414,6 +414,9 @@ export type RoomRow = {
   canJoin?: boolean;
   requiresJoinPassword?: boolean;
   allowSpectators?: boolean;
+  /** This connection may watch the match now (#1275), and must give the room's password to. */
+  canSpectate?: boolean;
+  requiresSpectatorPassword?: boolean;
 };
 
 /** What the room list asks for: constructed (friend) or sealed rooms, drafts or not, waiting or full; a page at a time. */

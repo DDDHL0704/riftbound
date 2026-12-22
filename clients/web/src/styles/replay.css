@@ -280,3 +280,107 @@
     padding: 6px 14px 0;
   }
 }
+
+/* ---------- a match watched live (Watch.tsx) ---------- */
+
+/* The lower seat's hand is as hidden as the upper one's: the same small backs, peeking up from the table's edge. */
+.hand--hidden {
+  align-items: flex-end;
+  padding-top: 0;
+}
+.hand--hidden .opp-hand {
+  flex: 1;
+  align-self: stretch;
+  align-items: flex-end;
+  padding: 0 0 2px;
+}
+.hand--hidden .opp-hand__card {
+  margin: 0 -5px -18px;
+}
+.hand--hidden .opp-hand__count {
+  top: auto;
+  bottom: 4px;
+}
+/* The live dot sits at the head's far end. */
+.replay--watch .replay__head .live {
+  margin-left: auto;
+  flex: none;
+}
+.watch__seats {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* Each seat in its side's colour: the upper seat glacier, the lower brass, as the score spine and the record. */
+.watch__seat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.watch__seat::before {
+  content: "";
+  flex: none;
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--brass);
+}
+.watch__seat.is-opp::before {
+  background: var(--glacier);
+}
+.watch__seat > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.watch__seat b {
+  font-family: var(--font-num);
+  color: var(--muted);
+}
+/* Between games: each player's name over the games they have won. */
+.watch__score {
+  display: flex;
+  align-items: flex-end;
+  gap: 28px;
+  font-family: var(--font-num);
+}
+.watch__score > .muted {
+  font-size: 48px;
+  line-height: 1.4;
+}
+.watch__side {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+.watch__side > span {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-ui);
+  font-size: 15px;
+  color: var(--brass);
+}
+.watch__side.is-opp > span {
+  color: var(--glacier);
+}
+.watch__side b {
+  font-size: 72px;
+  line-height: 1;
+  color: var(--text);
+}
+@media (max-width: 999px) {
+  /* The score between games is not a board: it keeps its own size instead of shrinking with the stage. */
+  .replay--watch .replay__stage > .replay__blank {
+    width: auto;
+    height: 100%;
+    transform: none;
+  }
+}

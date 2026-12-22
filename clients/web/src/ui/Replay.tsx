@@ -1,10 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { AnimatePresence, LayoutGroup } from "motion/react";
-import { client, type LogEntry } from "../net/client";
-import { frameStore, replayText, type FramePage, type ReplayCardName } from "../game/replay";
-import { cardName } from "../game/cards";
-import { logFacts } from "../game/logFacts";
-import { revealedCards } from "../game/reveal";
+import { client } from "../net/client";
+import { frameLines, frameObjects as objectsOf, frameStore, type FramePage } from "../game/replay";
 import type { GameObject, PlayerMatch, ReplayDirectory, ReplayFrame, TableBattlefield } from "../game/types";
 import { Card, CardZoom, HoverPreview, listenCardZoom, type CardMark, type CardZoomTarget, type HoverHandler } from "./Card";
 import { GearTag } from "./GearTag";
@@ -168,50 +165,13 @@ export function Replay({ match, onClose, onRefused }: { match: PlayerMatch; onCl
   const entries = useMemo(() => {
     if (!store) return [];
     let id = 0;
-    return store.upTo(at).flatMap(({ index, frame: f }) => {
-      const facts = logFacts(f.events);
-      const objects = objectsOf(f);
-      const fields = new Map((f.snapshot?.table?.battlefields ?? []).map((b) => [b.battlefieldObjectId, b.cardNo]));
-      const turnPlayer = f.snapshot?.activePlayerId;
-      return f.events.flatMap((e, i): LogEntry[] => {
-        // Cards by name as this player saw them then: the event's own references, else the frame's board. Both
-        // hold only what this player could see; a face-down card goes by the words the server uses for it.
-        const card: ReplayCardName = (objectId, fallback = "一张牌") => {
-          const ref = e.objectRefs?.find((r) => r.objectId === objectId && !r.isHidden);
-          const object = objects[objectId];
-          if (ref?.isFaceDown || object?.isFaceDown) return "背面待命牌";
-          const cardNo = ref?.cardNo ?? object?.cardNo ?? fields.get(objectId);
-          return cardNo && cardNo !== "HIDDEN" ? cardName(cardNo) : fallback;
-        };
-        const text = replayText(e, card, turnPlayer);
-        if (text === null) return [];
-        const cards = revealedCards(e);
-        const actor = e.kind === "TURN_PLAYER_ADVANCED" ? turnPlayer : facts[i].actor;
-        return [{ id: ++id, tick: index, kind: e.kind, text, tone: "event", ...(cards.length ? { cards } : {}), ...facts[i], ...(actor ? { actor } : {}) }];
-      });
-    });
+    return store.upTo(at).flatMap(({ index, frame: f }) => frameLines(f, index, () => ++id));
     // `version` brings in frames as they are read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store, at, version]);
 
   // The card preview and the held card sit outside the board, which a narrow screen scales down.
-  const [hover, setHover] = useState<{ cardNo: string; object?: GameObject; rect?: DOMRect } | null>(null);
-  const [zoom, setZoom] = useState<CardZoomTarget | null>(null);
-  useEffect(
-    () =>
-      listenCardZoom((z) => {
-        setHover(null);
-        setZoom(z);
-      }),
-    [],
-  );
-  // A new frame can move the card under the pointer away.
-  useEffect(() => setHover(null), [view]);
-  const hoverCard: HoverHandler = (cardNo, object, rect) => {
-    if (cardNo && touchPointer()) return;
-    setHover(cardNo ? { cardNo, object, rect } : null);
-  };
-  const hand = (view?.snapshot?.players[meId]?.zones.hand ?? []) as string[];
+  const { hoverCard, preview } = useCardPreview(view, meId);
 
   const games = dir?.games ?? [];
   const message =
@@ -319,12 +279,41 @@ export function Replay({ match, onClose, onRefused }: { match: PlayerMatch; onCl
           </div>
         </div>
       </aside>
+      {preview}
+    </div>
+  );
+}
+
+/**
+ * The card preview on hover and the held card, both outside the board, which a narrow screen scales down. A new
+ * frame can move the card under the pointer away, so it closes the preview.
+ */
+export function useCardPreview(frame: ReplayFrame | null, meId: string) {
+  const [hover, setHover] = useState<{ cardNo: string; object?: GameObject; rect?: DOMRect } | null>(null);
+  const [zoom, setZoom] = useState<CardZoomTarget | null>(null);
+  useEffect(
+    () =>
+      listenCardZoom((z) => {
+        setHover(null);
+        setZoom(z);
+      }),
+    [],
+  );
+  useEffect(() => setHover(null), [frame]);
+  const hoverCard: HoverHandler = (cardNo, object, rect) => {
+    if (cardNo && touchPointer()) return;
+    setHover(cardNo ? { cardNo, object, rect } : null);
+  };
+  const hand = (frame?.snapshot?.players[meId]?.zones.hand ?? []) as string[];
+  const preview = (
+    <>
       <AnimatePresence>{zoom && <CardZoom key={zoom.cardNo + (zoom.object?.objectId ?? "")} {...zoom} onClose={() => setZoom(null)} />}</AnimatePresence>
       <AnimatePresence>
         {hover && !zoom && <HoverPreview key={hover.cardNo + (hover.object?.objectId ?? "")} {...hover} docked={Boolean(hover.object && hand.includes(hover.object.objectId))} />}
       </AnimatePresence>
-    </div>
+    </>
   );
+  return { hoverCard, preview };
 }
 
 const noSubscribe = () => () => {};
@@ -342,7 +331,7 @@ function Icon({ d, stroke }: { d: string; stroke?: boolean }) {
  * On a narrow screen the board keeps the table's proportions and is scaled down to the screen's width (the rail
  * goes under it); the scale is written to the stage as --s.
  */
-function useStageScale() {
+export function useStageScale() {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const stage = ref.current;
@@ -357,12 +346,6 @@ function useStageScale() {
 }
 /** The width the board is laid out at before a narrow screen scales it (replay.css uses the same). */
 const BOARD_WIDTH = 1000;
-
-function objectsOf(frame: ReplayFrame) {
-  const all: Record<string, GameObject> = {};
-  for (const p of Object.values(frame.snapshot?.players ?? {})) Object.assign(all, p.objects);
-  return all;
-}
 
 function turnLine(frame: ReplayFrame, meId: string) {
   const s = frame.snapshot;
@@ -391,7 +374,7 @@ function Intermission({ frame, meId }: { frame: ReplayFrame; meId: string }) {
  * The table as this player saw it at one frame, drawn with the live table's own pieces (score spine, sides,
  * battlefields, hand) but nothing to click: cards still show their preview on hover, and the piles open.
  */
-function ReplayBoard({ frame, meId, oppId, loading, hoverCard }: { frame: ReplayFrame; meId: string; oppId?: string; loading: boolean; hoverCard: HoverHandler }) {
+export function ReplayBoard({ frame, meId, oppId, loading, hoverCard }: { frame: ReplayFrame; meId: string; oppId?: string; loading: boolean; hoverCard: HoverHandler }) {
   const snapshot = frame.snapshot!;
   const me = snapshot.players[meId];
   const opp = oppId ? snapshot.players[oppId] : Object.values(snapshot.players).find((p) => p.id !== meId);
@@ -458,6 +441,12 @@ function ReplayBoard({ frame, meId, oppId, loading, hoverCard }: { frame: Replay
             ))}
           </div>
           <Side player={me} side="me" render={render} onZone={noZone} legal={NO_LEGAL} onOpenZone={setZoneView} heroActions={() => []} onHeroAction={() => {}} />
+          {/* A watcher sees neither hand: the lower seat's is drawn face down, as the upper one always is. */}
+          {me.zones.handHidden > 0 && !hand.length ? (
+            <div className="hand hand--hidden">
+              <OpponentHand player={me} />
+            </div>
+          ) : (
           <div className="hand" aria-label="你的手牌">
             {hand.map((id, i) => {
               const angle = (i - (hand.length - 1) / 2) * Math.min(5, 40 / Math.max(hand.length, 1));
@@ -472,6 +461,7 @@ function ReplayBoard({ frame, meId, oppId, loading, hoverCard }: { frame: Replay
               );
             })}
           </div>
+          )}
           {zoneView && (
             <ZoneViewer
               zoneView={zoneView}
