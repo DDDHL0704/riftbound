@@ -335,6 +335,20 @@ const ERROR_TEXT: Record<string, string> = {
   DRAFT_POOL_UNPLAYABLE: "这桌牌无法让双方都组出合法主牌，请重新建房。",
 };
 
+/**
+ * Why a page that was in a room is back in the lobby: its room, or its way back in, went while it was away. The lobby
+ * reads the unfinished games as it opens.
+ */
+const ROOM_LOST: Record<string, string> = {
+  // The seat is still there: another page of this account took it over, or the answer with the new token got lost.
+  INVALID_RECONNECT_TOKEN: "没能自动接回这局，可以在大厅的未完成对局里回去。",
+  PLAYER_NOT_IN_ROOM: "你已经不在这个房间里了。",
+  // An admin ended the match, or the other player went on with it in a new room (续开 deletes the old one, ADR 0008).
+  MATCH_NOT_FOUND: "这局已经不在了。对方要是续开了，会出现在未完成的对局里。",
+  // A match saved by another build cannot be replayed; the lobby lists it with 续开 (ADR 0008).
+  RECOVERY_INCONSISTENT: "这局是旧版本的存档，接不上了，可以在大厅续开。",
+};
+
 const STALE_TEXT = "行动窗口已更新：局面刚刚变化，请按最新提示重新操作。";
 
 /**
@@ -504,6 +518,14 @@ export class GameClient {
     this.set({ toast: { id: ++seq, text, tone } });
   }
 
+  /**
+   * What came back for a command sent from `roomId`, said only while the page is still there: a room that is gone has
+   * just given its reason (ROOM_LOST), and the receipt that follows would cover it.
+   */
+  private toastIn(roomId: string, text: string) {
+    if (this.state.roomId === roomId) this.toast(text);
+  }
+
   dismissToast() {
     this.set({ toast: null });
   }
@@ -652,23 +674,24 @@ export class GameClient {
         this.passwordRefusal = m.payload.code as PasswordRefusal;
         return;
       }
+      const code = m.payload?.code || "ERROR";
       const text = readableError(m.payload?.code, m.payload?.message);
-      this.pushLog([{ tick: m.serverTick, kind: m.payload?.code || "ERROR", text, tone: "error" }]);
-      // The lobby has no log to read, so a refused room request has to say so here.
-      if (this.state.phase !== "room") this.toast(text);
-      if (m.payload?.code === "INVALID_RECONNECT_TOKEN" || m.payload?.code === "PLAYER_NOT_IN_ROOM") {
-        this.leaveRoom();
-      } else if (m.payload?.code === "RECOVERY_INCONSISTENT" && this.state.phase === "room") {
-        // A match saved by another build cannot be replayed; the lobby lists it with 续开 (ADR 0008).
-        this.leaveRoom();
-        this.toast("这局是旧版本的存档，接不上了，可以在大厅续开。", "info");
-      }
+      this.pushLog([{ tick: m.serverTick, kind: code, text, tone: "error" }]);
+      const inRoom = this.state.phase === "room";
+      // The lobby has no log to read, so a refused room request has to say so here. One still on its way from the room
+      // just left would only cover the reason for leaving it.
+      if (!inRoom && !(m.roomId && sameRoom(m.roomId, this.left))) this.toast(text);
+      // Only a refusal about this very room ends it; a tournament's carries no room number.
+      const lost = inRoom && sameRoom(m.roomId, this.state.roomId) ? ROOM_LOST[code] : undefined;
+      if (!lost) return;
+      this.leaveRoom();
+      this.toast(lost, "info");
     });
     connection.on("Rating", (change: RatingChange) => this.set({ rating: change }));
     connection.on("Matchmaking", (m: ServerMessage<{ state: string; roomId?: string; message?: string }>) => {
       const status = m.payload;
       if (status.state === "MATCHED" && status.roomId) {
-        void this.joinRoom(status.roomId);
+        void this.joinMatched(status.roomId);
       } else if (status.state === "QUEUED") {
         if (this.state.phase === "matchmaking") this.set({ queued: true });
       } else if (status.state === "REJECTED") {
@@ -846,6 +869,7 @@ export class GameClient {
    * or the server refused; the server's Error message says why and shows as a toast.
    */
   async previewRoom(roomId: string) {
+    if (sameRoom(roomId, this.left)) this.left = "";
     try {
       return (await this.connection?.invoke<RoomRow | null>("PreviewRoom", roomId)) ?? null;
     } catch (error) {
@@ -865,15 +889,34 @@ export class GameClient {
     if (this.state.watching) this.stopWatching(false);
     this.set({ ...EMPTY_ROOM, roomId });
     this.passwordRefusal = null;
-    await (password === undefined
-      ? this.connection!.invoke("JoinRoom", roomId, this.state.handle, null)
-      : this.connection!.invoke("JoinRoomWithOptions", roomId, this.state.handle, { password }));
+    if (sameRoom(roomId, this.left)) this.left = "";
+    try {
+      await (password === undefined
+        ? this.connection!.invoke("JoinRoom", roomId, this.state.handle, null)
+        : this.connection!.invoke("JoinRoomWithOptions", roomId, this.state.handle, { password }));
+    } finally {
+      // Not seated, whatever the reason: the page is in no room.
+      if (this.state.roomId === roomId && this.state.phase !== "room") this.set({ roomId: "" });
+    }
     const refused = this.passwordRefusal;
     this.passwordRefusal = null;
-    if (refused && this.state.roomId === roomId && this.state.phase !== "room") this.set({ roomId: "" });
     return refused;
   }
   private passwordRefusal: PasswordRefusal | null = null;
+
+  /** The room last left. What is still refused about it is kept quiet until the player asks for it by its number again. */
+  private left = "";
+
+  /**
+   * Takes the seat a search has found; either way that search is over. When it fails the server still holds the seat and
+   * sends the pairing again at the next sign-in: a dropped connection makes one by itself, otherwise the player has to.
+   */
+  private async joinMatched(roomId: string) {
+    await this.joinRoom(roomId).catch(() => null);
+    if (this.state.phase === "room") return;
+    if (this.state.phase === "matchmaking") this.set({ phase: "lobby", queue: null, queued: false });
+    if (this.connection?.state === signalR.HubConnectionState.Connected) this.toast("已经配到对手，但没能进去。请刷新页面重试。");
+  }
 
   /**
    * A constructed room; `bestOf` 3 plays a best-of-three with one registered deck (tournament 401.3). A practice
@@ -1725,6 +1768,7 @@ export class GameClient {
     save(this.ns, { server: this.state.server, handle: this.state.handle, key: this.key });
     // Leaving the result screen ends a rematch either way asked; the player knows why, so it closes quietly.
     const old = this.state.roomId;
+    this.left = old;
     this.set({
       phase: "lobby",
       roomId: "",
@@ -1799,7 +1843,7 @@ export class GameClient {
    */
   async submit(cmd: Record<string, unknown>, forPrompt?: string, quiet = false): Promise<CommandReceipt | null> {
     if (!this.connection || this.state.pending) return null;
-    const prompt = this.state.prompt;
+    const { prompt, roomId } = this.state;
     if (forPrompt && prompt?.promptId !== forPrompt) {
       this.toast(STALE_TEXT, "info");
       return null;
@@ -1809,23 +1853,23 @@ export class GameClient {
     try {
       const receipt = await this.connection.invoke<CommandReceipt>(
         "SubmitIntent",
-        this.state.roomId,
+        roomId,
         this.state.handle,
         `web-${Date.now().toString(36)}-${++seq}`,
         body,
       );
       if (!receipt.accepted) {
-        if (!quiet) this.toast(readableError(receipt.errorCode, receipt.message));
+        if (!quiet) this.toastIn(roomId, readableError(receipt.errorCode, receipt.message));
         return receipt;
       }
-      if (cmd.cmdType === "SUBMIT_DECK") saveMatchDeck(this.state.roomId, this.state.handle, cmd, this.state.snapshot?.series?.gameNumber);
+      if (cmd.cmdType === "SUBMIT_DECK") saveMatchDeck(roomId, this.state.handle, cmd, this.state.snapshot?.series?.gameNumber);
       // Refusals before this went through are history now: the key log stops showing them; the full one keeps them.
       if (this.state.log.some((e) => e.tone === "error" && !e.settled))
         this.set({ log: this.state.log.map((e) => (e.tone === "error" && !e.settled ? { ...e, settled: true } : e)) });
       return receipt;
     } catch (error) {
       const wait = rateLimitWait(error);
-      if (!quiet) this.toast(wait !== null ? tooFast(wait) : error instanceof Error ? error.message : "提交失败");
+      if (!quiet) this.toastIn(roomId, wait !== null ? tooFast(wait) : error instanceof Error ? error.message : "提交失败");
       return null;
     } finally {
       this.set({ pending: false });
@@ -1838,19 +1882,20 @@ export class GameClient {
    */
   async setStopAtEveryWindow(enabled: boolean) {
     if (!this.connection) return false;
+    const { roomId } = this.state;
     try {
       const receipt = await this.connection.invoke<{ accepted: boolean; errorCode?: string | null; message?: string | null }>(
         "SetStopAtEveryWindow",
-        this.state.roomId,
+        roomId,
         this.state.handle,
         `web-${Date.now().toString(36)}-${++seq}`,
         { enabled },
       );
       if (receipt.accepted) return true;
-      this.toast(readableError(receipt.errorCode ?? undefined, receipt.message ?? undefined));
+      this.toastIn(roomId, readableError(receipt.errorCode ?? undefined, receipt.message ?? undefined));
     } catch (error) {
       const wait = rateLimitWait(error);
-      this.toast(wait !== null ? tooFast(wait) : "手动让过没有设置成，请再试一次。");
+      this.toastIn(roomId, wait !== null ? tooFast(wait) : "手动让过没有设置成，请再试一次。");
     }
     return false;
   }
