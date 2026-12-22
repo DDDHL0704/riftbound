@@ -3652,11 +3652,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         var sourceLocation = FindFieldObjectLocation(state.PlayerZones, command.SourceObjectId);
-        var importedBattlefieldAssembly = IsImportedBattlefieldAssemblyCompatibility(state, intent, command);
+        // CN 178.1: equipment made into a unit keeps its abilities wherever it moved.
         if (sourceLocation is null
             || !string.Equals(sourceLocation.Value.PlayerId, intent.PlayerId, StringComparison.Ordinal)
-            || (!string.Equals(sourceLocation.Value.Zone, MoveUnitBaseZone, StringComparison.Ordinal)
-                && !importedBattlefieldAssembly)
             || !state.CardObjects.TryGetValue(command.SourceObjectId, out var knownEquipmentState)
             || knownEquipmentState.IsFaceDown
             || !knownEquipmentState.Tags.Contains(CardObjectTags.EquipmentCard, StringComparer.Ordinal)
@@ -5084,14 +5082,13 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         {
             return RejectWithCorePrompts(
                 state,
-                "启动技能来源必须是当前玩家基地中未横置的公开装备。",
+                "启动技能来源必须是当前玩家控制的未横置公开装备。",
                 ErrorCodes.InvalidTarget);
         }
 
         if (!IsLegalDestroyFriendlyUnitLookTopPlayPowerPlusOneRecycleRestTarget(
                 state,
                 intent.PlayerId,
-                command.SourceObjectId,
                 targetObjectIds[0]))
         {
             return RejectWithCorePrompts(
@@ -5280,7 +5277,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             || candidate.IsFaceDown
             || !P4ActivatedAbilityCatalog.IsSourceCardNoForAbility(ability, candidate.CardNo)
             || !SourceObjectControlledByPlayerOrLegacyOwned(candidate, playerId)
-            || ability.RequiresBaseEquipmentSource && !IsControlledBaseObject(state, playerId, sourceObjectId)
+            || ability.RequiresBaseEquipmentSource && !IsControlledFieldObject(state, playerId, sourceObjectId)
             || ability.RequiresBattlefieldSource && !IsControlledBattlefieldObject(state, playerId, sourceObjectId)
             || ability.ExhaustsSourceAsCost && candidate.IsExhausted)
         {
@@ -5294,12 +5291,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     internal static bool IsLegalDestroyFriendlyUnitLookTopPlayPowerPlusOneRecycleRestTarget(
         MatchState state,
         string playerId,
-        string sourceObjectId,
         string targetObjectId)
     {
-        // CN 178.2: an equipment made into a unit is a friendly unit as well.
-        return !string.Equals(sourceObjectId, targetObjectId, StringComparison.Ordinal)
-            && state.CardObjects.TryGetValue(targetObjectId, out var targetState)
+        // CN 178.2 / 355.9.c: an equipment made into a unit is a friendly unit as well, the source itself included.
+        return state.CardObjects.TryGetValue(targetObjectId, out var targetState)
             && !string.IsNullOrWhiteSpace(targetState.CardNo)
             && IsPlayerControlledFieldUnitObject(state, playerId, targetObjectId);
     }
@@ -8200,14 +8195,14 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 ErrorCodes.InvalidTarget);
         }
 
-        if (!IsControlledBaseObject(state, intent.PlayerId, command.SourceObjectId)
+        if (!IsControlledFieldObject(state, intent.PlayerId, command.SourceObjectId)
             || !state.CardObjects.TryGetValue(command.SourceObjectId, out var sourceState)
             || !sourceState.Tags.Contains(CardObjectTags.EquipmentCard, StringComparer.Ordinal)
             || sourceState.IsFaceDown)
         {
             return RejectWithCorePrompts(
                 state,
-                "猩红玫瑰的技能来源必须是当前玩家控制的公开基地装备。",
+                "猩红玫瑰的技能来源必须是当前玩家控制的公开装备。",
                 ErrorCodes.InvalidTarget);
         }
 
@@ -8241,7 +8236,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             || string.IsNullOrWhiteSpace(targetState.CardNo)
             || targetState.IsFaceDown
             || !targetState.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
-            || CardStaticAbilitySpecRules.CardCannotBecomeActive(targetState.CardNo)
             || !TargetProtectionRules.IsLegalActivatedSkillTarget(state, intent.PlayerId, targetObjectId))
         {
             return RejectWithCorePrompts(
@@ -12884,7 +12878,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 continue;
             }
 
-            foreach (var aura in StaticAuraSpecRules.GetStaticAuras(sourceState.CardNo)
+            foreach (var aura in AttachedRuleTextRules.StaticAuras(state, playerZones, sourceState)
                 .Where(StaticAuraSpecRules.IsSameBattlefieldOtherFriendlyPowerStaticAura)
                 .Where(aura => atBattlefield || StaticAuraSpecRules.IsSameBattlefieldOtherFriendlyUnitsPowerStaticAura(aura))
                 .Where(aura => SameBattlefieldOtherFriendlyPowerStaticAuraAppliesToParticipant(aura, cardObject)))
@@ -12952,7 +12946,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 continue;
             }
 
-            foreach (var aura in StaticAuraSpecRules.GetStaticAuras(sourceState.CardNo)
+            foreach (var aura in AttachedRuleTextRules.StaticAuras(state, playerZones, sourceState)
                 .Where(StaticAuraSpecRules.IsSameBattlefieldOtherFriendlyKeywordStaticAura)
                 .Where(aura => SameBattlefieldOtherFriendlyKeywordStaticAuraAppliesToParticipant(aura, cardObject, atBattlefield)))
             {
@@ -13023,7 +13017,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 continue;
             }
 
-            foreach (var aura in StaticAuraSpecRules.GetStaticAuras(sourceState.CardNo)
+            foreach (var aura in AttachedRuleTextRules.StaticAuras(state, playerZones, sourceState)
                 .Where(StaticAuraSpecRules.IsPublicFieldFriendlyPowerStaticAura))
             {
                 if (!TryGetPublicFieldFriendlyPowerStaticAuraSourceControllerId(
@@ -20178,21 +20172,32 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return state.PlayerZones.Values
             .SelectMany(zones => zones.Base.Concat(zones.Battlefields))
             .Distinct(StringComparer.Ordinal)
-            .Select(objectId =>
-            {
-                if (!state.CardObjects.TryGetValue(objectId, out var cardObject)
-                    || cardObject.IsFaceDown
-                    || !cardObject.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
-                    || !SourceObjectControlledByPlayerOrLegacyOwned(cardObject, playerId)
-                    || !CardBehaviorRegistry.TryGetByCardNo(cardObject.CardNo ?? "", out var sourceBehavior)
-                    || sourceBehavior.StaticUnitCostReductionMana <= 0)
-                {
-                    return null;
-                }
+            .Where(objectId => state.CardObjects.TryGetValue(objectId, out var cardObject)
+                && cardObject.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal))
+            .SelectMany(objectId => StaticCostReductionTexts(state, playerId, objectId))
+            .Where(sourceBehavior => sourceBehavior.StaticUnitCostReductionMana > 0);
+    }
 
-                return sourceBehavior;
-            })
-            .OfType<CardBehaviorDefinition>();
+    // CN 479.1.b: a unit holding a copy of its own skill reduces the cost once for each of them.
+    private static IEnumerable<CardBehaviorDefinition> StaticCostReductionTexts(
+        MatchState state,
+        string playerId,
+        string objectId)
+    {
+        if (!state.CardObjects.TryGetValue(objectId, out var cardObject)
+            || cardObject.IsFaceDown
+            || !SourceObjectControlledByPlayerOrLegacyOwned(cardObject, playerId))
+        {
+            yield break;
+        }
+
+        foreach (var text in AttachedRuleTextRules.Instances(state, cardObject))
+        {
+            if (CardBehaviorRegistry.TryGetByCardNo(text.CardNo, out var sourceBehavior))
+            {
+                yield return sourceBehavior;
+            }
+        }
     }
 
     private static bool StaticUnitCostReductionAppliesToBehavior(
@@ -20221,20 +20226,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         return zones.Battlefields
             .Distinct(StringComparer.Ordinal)
-            .Select(objectId =>
-            {
-                if (!state.CardObjects.TryGetValue(objectId, out var cardObject)
-                    || cardObject.IsFaceDown
-                    || !SourceObjectControlledByPlayerOrLegacyOwned(cardObject, playerId)
-                    || !CardBehaviorRegistry.TryGetByCardNo(cardObject.CardNo ?? "", out var sourceBehavior)
-                    || sourceBehavior.StaticSpellCostReductionMana <= 0)
-                {
-                    return null;
-                }
-
-                return sourceBehavior;
-            })
-            .OfType<CardBehaviorDefinition>();
+            .SelectMany(objectId => StaticCostReductionTexts(state, playerId, objectId))
+            .Where(sourceBehavior => sourceBehavior.StaticSpellCostReductionMana > 0);
     }
 
     private static int ResolveBattlefieldHeldUnitCostIncreaseMana(

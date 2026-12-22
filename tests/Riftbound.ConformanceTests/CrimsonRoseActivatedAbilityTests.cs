@@ -71,7 +71,7 @@ public sealed class CrimsonRoseActivatedAbilityTests
     }
 
     [Fact]
-    public void CrimsonRoseReadyUnitPromptHidesGatekeeperMaduliCannotBecomeActiveTarget()
+    public void CrimsonRoseReadyUnitPromptOffersGatekeeperMaduliWhoCannotBecomeActive()
     {
         var state = AddFriendlyMaduli(BuildCrimsonRoseState(mana: 1, experience: 3));
 
@@ -90,7 +90,7 @@ public sealed class CrimsonRoseActivatedAbilityTests
         var targetChoicesByIndex = Assert.IsAssignableFrom<IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>>>(
             requirement["targetChoicesByIndex"]);
 
-        Assert.DoesNotContain(
+        Assert.Contains(
             FriendlyMaduliObjectId,
             targetChoicesByIndex["0"].Select(choice => choice.Id));
     }
@@ -98,7 +98,6 @@ public sealed class CrimsonRoseActivatedAbilityTests
     [Theory]
     [InlineData("insufficient-experience")]
     [InlineData("source-exhausted")]
-    [InlineData("source-battlefield")]
     [InlineData("wrong-controller")]
     [InlineData("wrong-card")]
     [InlineData("face-down-source")]
@@ -451,14 +450,6 @@ public sealed class CrimsonRoseActivatedAbilityTests
     }
 
     [Fact]
-    public async Task CrimsonRoseRejectsHandWrittenGatekeeperMaduliReadyTargetWithoutMutation()
-    {
-        var state = AddFriendlyMaduli(BuildCrimsonRoseState(mana: 1, experience: 3));
-
-        await AssertRejectedNoMutationAsync(state, CrimsonRoseCommand([FriendlyMaduliObjectId]));
-    }
-
-    [Fact]
     public async Task CrimsonRoseStaleStackItemSkipsGatekeeperMaduliCannotBecomeActiveTarget()
     {
         var engine = new CoreRuleEngine();
@@ -523,7 +514,6 @@ public sealed class CrimsonRoseActivatedAbilityTests
     [InlineData("recycle-rune")]
     [InlineData("temporary-resource")]
     [InlineData("source-exhausted")]
-    [InlineData("source-battlefield")]
     [InlineData("wrong-controller")]
     [InlineData("wrong-card")]
     [InlineData("face-down-source")]
@@ -690,23 +680,6 @@ public sealed class CrimsonRoseActivatedAbilityTests
                     state.CardObjects,
                     CrimsonRoseObjectId,
                     state.CardObjects[CrimsonRoseObjectId] with { IsExhausted = true })
-            },
-            "source-battlefield" => state with
-            {
-                PlayerZones = ReplacePlayerZones(
-                    state.PlayerZones,
-                    "P1",
-                    state.PlayerZones["P1"] with
-                    {
-                        Base = state.PlayerZones["P1"].Base
-                            .Where(objectId => !string.Equals(objectId, CrimsonRoseObjectId, StringComparison.Ordinal))
-                            .ToArray(),
-                        Battlefields = [CrimsonRoseObjectId, FriendlyBattlefieldUnitObjectId]
-                    }),
-                ObjectLocations = ReplaceObjectLocation(
-                    state.ObjectLocations,
-                    CrimsonRoseObjectId,
-                    new ObjectLocationState("P1", "BATTLEFIELD", "P1-MAIN"))
             },
             "wrong-controller" => state with
             {
