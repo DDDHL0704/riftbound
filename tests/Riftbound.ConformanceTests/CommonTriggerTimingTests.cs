@@ -83,6 +83,15 @@ public sealed class CommonTriggerTimingTests
             MatchReplayRedactor.BuildSpectatorFrame(state.RoomId, state.Tick, sequence, [], state));
     }
 
+    // The same position without its journal, as a match to be continued loads it.
+    private static IReadOnlyList<string> Continue(MatchState state)
+    {
+        var (snapshots, prompts) = (ResolutionResult.BuildSnapshots(state), ResolutionResult.BuildPrompts(state));
+        return MatchRecoveryValidator.ValidateComponentStateAndViews(state, state.Seats.Keys.ToDictionary(p => p,
+            p => new RecoveredPlayerView(p, state.Tick, 0, snapshots[p], state.Tick, 0, prompts[p])),
+            MatchReplayRedactor.BuildSpectatorFrame(state.RoomId, state.Tick, 0, [], state));
+    }
+
     [Fact]
     public async Task TheSkillOfACopiedElderOutlivesTheToken()
     {
@@ -117,9 +126,10 @@ public sealed class CommonTriggerTimingTests
         .GetProperty("P1").GetProperty("objects").GetProperty(id).GetProperty("effectivePower").GetInt32();
 
     // P1 copies the opponent's unit, so only the copy sees what P1 does next.
-    private static async Task<Driver> Copied(string unit, string card = "OGN·048/298")
+    private static async Task<Driver> Copied(string unit, string card = "OGN·048/298", string? buried = null)
     {
         var state = Put(Put(Create(), "ORIGINAL", unit, "P2", "BASE"), "COPY", "UNL-200/219", "P1", "HAND");
+        if (buried is not null) state = Put(state, "BURIED", buried, "P1", "GRAVEYARD");
         var game = new Driver(Put(Put(state, "CARD", card, "P1", "HAND"), "RETURN", Return, "P1", "HAND"));
         await game.Act("P1", new PlayCardCommand("COPY", "UNL-200/219", ["ORIGINAL"])); await Settle(game, "DECLINE");
         Assert.Equal(unit, game.State.CardObjects[Copy].CardNo);
@@ -139,7 +149,7 @@ public sealed class CommonTriggerTimingTests
         await Respond(game, "P1", new PlayCardCommand("RETURN", Return, [Copy])); await game.Top();
         Assert.DoesNotContain(Copy, game.State.CardObjects.Keys);
         Assert.Equal(Copy, Assert.Single(game.State.StackItems).SourceObjectId);
-        await game.ColdCheckpoint(); await game.Top();
+        await game.ColdCheckpoint(); Assert.Empty(Continue(game.State)); await game.Top();
         Assert.Empty(game.State.StackItems); await game.Replay();
     }
 
@@ -157,6 +167,43 @@ public sealed class CommonTriggerTimingTests
         var target = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
         await game.Act("P1", new ChooseCardsCommand(target.ChoiceId, target.ChoiceWindow, ["ENEMY"]));
         await ReturnTheCopyAndFinish(game);
+        // Its damage is read from the unit itself, and that has left (CN 359.3.f.2).
+        Assert.Equal(0, game.State.CardObjects["ENEMY"].Damage);
+    }
+
+    // The last breath of the copy asks P1 for a unit in play, for a card in the graveyard, or shows a hand.
+    [Theory]
+    [InlineData("UNL-067/219", "ENEMY")] [InlineData("SFD·165/221", "BURIED")] [InlineData("UNL-053/219", null)]
+    public async Task TheQuestionOfACopysSkillOutlivesTheToken(string unit, string? answer)
+    {
+        async Task<(Driver Game, PendingCardChoiceState Choice)> Asked()
+        {
+            var game = await Copied(unit, "OGN·229/298", "OGN·061/298");
+            await game.Act("P1", new PlayCardCommand("CARD", "OGN·229/298", [Copy]));
+            while (game.State.PendingCardChoice is null) await game.Top();
+            Assert.DoesNotContain(Copy, game.State.CardObjects.Keys);
+            Assert.Equal(Copy, game.State.PendingCardChoice.SourceObjectId);
+            return (game, game.State.PendingCardChoice);
+        }
+        var (game, choice) = await Asked();
+        await game.ColdCheckpoint(); Assert.Empty(Continue(game.State));
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, answer is null ? [] : [answer]));
+        if (answer == "BURIED")
+        {
+            await game.Top();
+            await game.Act("P1", new PlayCardCommand("BURIED", "OGN·061/298", [], Destination: "BASE"));
+        }
+        await Settle(game, "DECLINE");
+        Assert.Equal(answer == "ENEMY" ? 4 : 0, game.State.CardObjects["ENEMY"].Damage);
+        Assert.Equal(answer == "BURIED", game.State.PlayerZones["P1"].Base.Contains("BURIED"));
+        Assert.Equal(answer is null ? 1 : 0, game.State.PlayerExperience.GetValueOrDefault("P1"));
+        await game.Replay();
+
+        // A finished game of a series is kept as it ended, with the question still open.
+        (game, _) = await Asked();
+        await game.Act("P1", new SurrenderCommand());
+        Assert.NotNull(game.State.PendingCardChoice);
+        Assert.Empty(MatchRecoveryValidator.ValidateCompletedCoreGame(game.State, OpeningRules.Standard));
     }
 
     // The room of a best-of-three keeps each finished game, but not its journal.
@@ -188,7 +235,7 @@ public sealed class CommonTriggerTimingTests
         await game.Act("P1", new PlayCardCommand("WORKOUT", workout, ["ALLY"], OptionalCosts: [boon]));
         Assert.DoesNotContain(Copy, game.State.CardObjects.Keys);
         Assert.Equal([Copy, "ORIGINAL"], game.State.TriggerQueue.Select(t => t.SourceObjectId).Order(StringComparer.Ordinal));
-        await game.ColdCheckpoint(); await Settle(game, "PAY");
+        await game.ColdCheckpoint(); Assert.Empty(Continue(game.State)); await Settle(game, "PAY");
         Assert.Equal(2, Gold(game.State).Length); await game.Replay();
     }
 
