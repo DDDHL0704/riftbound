@@ -126,6 +126,9 @@ public sealed partial class CoreRuleEngine
             && (!SimpleActivationHasAdditionalCost(ability)
                 || SimpleActivationAdditionalCostChoices(state, actor, id, ability).Length > 0);
 
+    internal static bool CanMoveWithExhaustCost(string target, string cost)
+        => cost != ExhaustFriendlyUnitOptionalCostPrefix + target;
+
     internal static bool SimpleActivationTargetsOpponent(P4ActivatedAbilityDefinition ability)
         => ability.SimpleEffect is { } spec && (spec.CommandsOpponentUnitToSourceBattlefield || spec.OpponentGuessesDeckTopType);
 
@@ -234,7 +237,7 @@ public sealed partial class CoreRuleEngine
                 return RejectWithCorePrompts(state, "所选友方单位无法支付休眠费用。", ErrorCodes.InvalidTarget);
             var exhausted = extras.Single()[ExhaustFriendlyUnitOptionalCostPrefix.Length..];
             if (spec.MovesToExhaustedCostUnit) {
-                if (targets.Contains(exhausted))
+                if (!CanMoveWithExhaustCost(targets.Single(), extras.Single()))
                     return RejectWithCorePrompts(state, "移动目标必须是另一名友方单位。", ErrorCodes.InvalidTarget);
                 exhaustedCostUnit = new(new(exhausted, cards[exhausted].ObjectGeneration), cards[exhausted].TokenFactoryCardNo);
             }

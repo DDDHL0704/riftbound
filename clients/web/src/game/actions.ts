@@ -1,5 +1,5 @@
 import { abilityText, cardInfo, nameCardNumbers } from "./cards";
-import type { Candidate, Choice, Prompt } from "./types";
+import type { Candidate, Choice, GameObject, Prompt } from "./types";
 
 /**
  * One selectable step of an action, e.g. "choose target 1" or "choose where to move".
@@ -7,13 +7,18 @@ import type { Candidate, Choice, Prompt } from "./types";
  */
 export type ActionStep = {
   key: string;
-  /** `move` picks where the matching target goes, for spells that move each target separately. */
-  role: "target" | "destination" | "move" | "cost";
+  /**
+   * `move` picks where the matching target goes, for spells that move each target separately. `repeat` begins one more
+   * time the spell is carried out and answers itself; `effect` picks which of the card's effects that time has.
+   */
+  role: "target" | "destination" | "move" | "cost" | "repeat" | "effect";
   label: string;
   required: boolean;
   choices: Choice[];
   /** For a modal spell, the chosen mode this target belongs to. */
   mode?: string;
+  /** The echo this step belongs to, by the cost that pays for it; none for what the play itself asks. */
+  repeat?: string;
   /** What leaving an optional step empty means, when the server's wording says it (e.g. 不选友方单位). */
   skipLabel?: string;
 };
@@ -50,6 +55,12 @@ export type ObjectAction = {
   presetLegend?: string[];
   /** Modes chosen for a modal spell, each with its own targets (sent as `modeChoices`). */
   modes?: string[];
+  /** Which effect this play has, for a card with several to choose from ("摧毁一件装备"). */
+  effect?: string;
+  /** What an echo may do, chosen anew each time (CN 820.2.a): the plays of this card's effects, this one included. */
+  repeatPlays?: ObjectAction[];
+  /** For targets that must go together (`targetGroupConstraint`): each one's might and whose it is, as the table shows them. */
+  targetUnits?: Record<string, { might: number; player?: string }>;
   /** Prefix of a declared extra power amount the player may add (e.g. "ADDITIONAL_POWER:"). */
   variablePower?: string;
   /** The prompt this action was offered in; a submission after that prompt changed is stale. */
@@ -130,6 +141,8 @@ export function tapBeforeRecycle(action: ObjectAction, sel: Selection, ready: (r
   return { ...sel, optionalCosts: [...sel.optionalCosts.filter((c) => !drop.has(c)), ...added] };
 }
 
+const total = (amounts: Record<string, number> = {}) => Object.values(amounts).reduce((a, n) => a + n, 0);
+
 /** Power a cost takes: so much of each color, and so much of any. */
 type PowerCost = { byTrait: Record<string, number>; generic: number };
 /** Power there is to pay with: per color, and power that pays any color. */
@@ -153,7 +166,7 @@ function runesFor(action: ObjectAction, cost: PowerCost, pool: PowerPool, taken:
     }
   };
   let { rainbow } = pool;
-  let left = Object.values(pool.byTrait).reduce((a, n) => a + n, rainbow);
+  let left = rainbow + total(pool.byTrait);
   for (const [trait, n] of Object.entries(cost.byTrait)) {
     const own = Math.min(n, pool.byTrait[trait] ?? 0);
     const any = Math.min(rainbow, n - own);
@@ -176,41 +189,45 @@ function powerWith(req: Record<string, any>, chosen: string[]) {
   return byTrait;
 }
 
-/**
- * The rune taps and recycles that pay an assembly (#740, #751). Its mana cost depends on the unit it goes
- * on (`manaCostByTargetObjectId`: some equipment costs less on a stronger unit), so it is only known once
- * the target is chosen. An alternative way (放逐之锋) carries its own cost in `costsByChoice`; the free way
- * pays nothing. Taps are worked out anew; the runes chosen to be recycled stay, and others join them only for power
- * they leave open.
- */
-export function assemblyPayment(action: ObjectAction, sel: Selection): Selection {
-  const req = action.requirement ?? {};
-  const way = [...action.requiredCosts, ...sel.optionalCosts].find((c) => !isTap(c) && !isRecycle(c));
-  const wayCost = way ? req.costsByChoice?.[way] : undefined;
-  const mana = Number(wayCost ? wayCost.mana ?? 0 : req.manaCostByTargetObjectId?.[sel.targets[0] ?? ""] ?? req.manaCost ?? 0);
-  const taps = action.taps.slice(0, Math.max(0, mana - Number(req.availableMana ?? 0)));
+/** An ability of a card or of the legend. */
+export const isAbility = ({ cmdType }: { cmdType: string }) => cmdType === "ACTIVATE_ABILITY" || cmdType === "LEGEND_ACT";
 
-  const byTrait: Record<string, number> = wayCost && !Number(wayCost.power) ? {} : req.powerCostByTrait ?? {};
-  // Its power cost counts the colored part in; what no color names can come from any rune.
-  const colored = Object.values(byTrait).reduce((a, n) => a + n, 0);
-  const generic = Math.max(0, Number(wayCost ? wayCost.power ?? 0 : req.powerCost ?? 0) - colored);
-  const kept = sel.optionalCosts.filter((c) => !isTap(c));
-  const recycles = runesFor(action, { byTrait, generic }, { byTrait: powerWith(req, kept), rainbow: Number(req.availableRainbowPower ?? 0) }, kept);
-  return { ...sel, optionalCosts: [...kept, ...taps, ...recycles] };
+const isAssembly = ({ cmdType }: { cmdType: string }) => cmdType === "ASSEMBLE_EQUIPMENT";
+
+/** No price is asked for an ability or an assembly: its requirement names the whole cost. */
+export const namesCost = (action: { cmdType: string }) => isAbility(action) || isAssembly(action);
+
+/** The mana an assembly takes on each unit, where that goes by the unit (海克斯科技护手); null where it does not. */
+function manaByUnit(req: Record<string, any> = {}): Record<string, number> | null {
+  const byUnit: Record<string, number> = req.manaCostByTargetObjectId ?? {};
+  return new Set(Object.values(byUnit)).size > 1 ? byUnit : null;
+}
+export const manaCostOn = (action: ObjectAction, unit: string): number | null => manaByUnit(action.requirement)?.[unit] ?? null;
+
+/**
+ * An assembly's cost on the unit chosen and in the way chosen: an alternative way (放逐之锋) carries its own cost in
+ * `costsByChoice`. Its power counts the colored part in.
+ */
+function assemblyCost(req: Record<string, any>, chosen: string[], unit = "") {
+  const way = chosen.map((id) => req.costsByChoice?.[id]).find(Boolean);
+  const all = Number(way?.power ?? req.powerCost ?? 0);
+  const byTrait: Record<string, number> = all ? req.powerCostByTrait ?? {} : {};
+  return {
+    mana: Number(way?.mana ?? req.manaCostByTargetObjectId?.[unit] ?? req.manaCost ?? 0),
+    experience: Number(way?.experience ?? req.experienceCost ?? 0),
+    power: { byTrait, generic: Math.max(0, all - total(byTrait)) },
+  };
 }
 
-/** An ability of a card or of the legend. No price is asked for it: its requirement names the whole cost. */
-export const isAbility = (action: ObjectAction) => action.cmdType === "ACTIVATE_ABILITY" || action.cmdType === "LEGEND_ACT";
-
 /**
- * The power an ability costs with its targets chosen, and what there is to pay it with, the chosen runes included. The
- * requirement gives the part of each color apart from the part of any color, and what each target adds to that (法盾).
+ * What an ability or an assembly costs with its targets chosen, and the power there is to pay it with, the chosen runes
+ * included. An ability's requirement gives the part of each color apart from the part of any color, and what each target
+ * adds to that (法盾).
  */
-export function abilityPower(action: ObjectAction, sel: Selection): { cost: PowerCost; pool: PowerPool } {
+export function ownCost(action: ObjectAction, sel: Selection): { mana: number; experience: number; power: PowerCost; pool: PowerPool } {
   const req = action.requirement ?? {};
   const byChoice: PowerByChoice = req.paymentResourcePowerByChoice ?? {};
-  const taxes: Record<string, number> = req.spellshieldTaxPowerByTargetObjectId ?? {};
-  let rainbow = Number(req.availablePower ?? 0) - Object.values<number>(req.availablePowerByTrait ?? {}).reduce((a, n) => a + n, 0);
+  let rainbow = Number(req.availablePower ?? 0) - total(req.availablePowerByTrait);
   // A legend paying the mana takes its power first: from the runes recycled for it, and what it names from the pool.
   // One that takes any two runes names nothing, and those two are all it spends.
   const spend = sel.legend?.map((id) => byChoice[id]?.powerSpend).find(Boolean);
@@ -219,15 +236,22 @@ export function abilityPower(action: ObjectAction, sel: Selection): { cost: Powe
     if (key === "A") rainbow -= Number(n);
     else byTrait[key] = (byTrait[key] ?? 0) - Number(n);
   }
+  const pool = { byTrait, rainbow };
+  if (isAssembly(action)) return { ...assemblyCost(req, [...action.requiredCosts, ...sel.optionalCosts], sel.targets[0]), pool };
+  const taxes: Record<string, number> = req.spellshieldTaxPowerByTargetObjectId ?? {};
   const generic = sel.targets.reduce((n, id) => n + Number(taxes[id] ?? 0), Number(req.powerCost ?? 0));
-  return { cost: { byTrait: req.powerCostByTrait ?? {}, generic }, pool: { byTrait, rainbow } };
+  return { mana: Number(req.manaCost ?? 0), experience: Number(req.experienceCost ?? 0), power: { byTrait: req.powerCostByTrait ?? {}, generic }, pool };
 }
 
-/** The selection with the runes recycled that an ability still needs for its power. */
-export function abilityPayment(action: ObjectAction, sel: Selection): Selection {
-  const { cost, pool } = abilityPower(action, sel);
-  const runes = runesFor(action, cost, pool, [...sel.optionalCosts, ...(sel.legend ?? [])]);
-  return runes.length ? { ...sel, optionalCosts: [...sel.optionalCosts, ...runes] } : sel;
+/**
+ * The selection with the runes recycled that an ability or an assembly still needs for its power. The runes an assembly
+ * exhausts are counted anew, as its mana may go by the unit.
+ */
+export function ownPayment(action: ObjectAction, sel: Selection): Selection {
+  const { mana, power, pool } = ownCost(action, sel);
+  const taps = action.taps.slice(0, Math.max(0, mana - Number(action.requirement?.availableMana ?? 0)));
+  const kept = isAssembly(action) ? [...sel.optionalCosts.filter((c) => !isTap(c)), ...taps] : sel.optionalCosts;
+  return { ...sel, optionalCosts: [...kept, ...runesFor(action, power, pool, [...kept, ...(sel.legend ?? [])])] };
 }
 
 function presetRecycles(req: Record<string, any>, recycles: Choice[], taps: string[], shortfall: number) {
@@ -253,6 +277,8 @@ export type Selection = {
   modeTargets?: Record<string, string[]>;
   /** The legend payment chosen: the runes recycled for it, then the legend's id. */
   legend?: string[];
+  /** What each echo paid for does, by its cost: which of the action's `repeatPlays`, and what is chosen for that one. */
+  repeats?: Record<string, { play: string; sel: Selection }>;
 };
 
 /** A fresh selection for an action: its preset rune payments, and the legend payment when only one is possible. */
@@ -405,6 +431,13 @@ function alternativeCostLabel(req: Record<string, any>) {
   return `${power} ${traits.map((t) => TRAIT_LABEL[t] ?? t).join("/")}${traits.length ? "色" : ""}符能`;
 }
 
+/**
+ * What names the way a card is played. One playable several ways (flow cost, its normal cost from the graveyard, or an
+ * alternative base cost such as Jhin's after a 4-mana spell, #559) comes as one requirement per way; the command names
+ * the way, or the server uses the normal cost.
+ */
+const wayOf = (req: Record<string, any> = {}): string[] => [req.flowCostChoiceId, req.normalGraveyardPlayChoiceId, req.spellManaAlternativeCostChoiceId].filter(Boolean);
+
 function fromRequirement(candidate: Candidate, req: Record<string, any>, index: number): ObjectAction | null {
   if (req.composable === false) return null;
   const action = candidate.action;
@@ -413,6 +446,7 @@ function fromRequirement(candidate: Candidate, req: Record<string, any>, index: 
   let steps: ActionStep[] = [];
   let label = VERB[action] ?? candidate.label;
   let detail: string | undefined;
+  let effect: string | undefined;
 
   switch (action) {
     case "PLAY_CARD":
@@ -420,7 +454,8 @@ function fromRequirement(candidate: Candidate, req: Record<string, any>, index: 
     case "REVEAL_CARD":
       steps = [...targetSteps(req, req.targetScopeLabel ? `选择${req.targetScopeLabel}` : "选择目标")];
       if ((req.destinationChoices?.length ?? 0) > 1) steps.push(...destinationStep(req.destinationChoices, req.destinationLabel || "选择位置"));
-      if (req.mode && req.modeLabel && req.modeLabel !== "默认") label = `${label} · ${req.modeLabel}`;
+      if (req.mode && req.modeLabel && req.modeLabel !== "默认") effect = req.modeLabel;
+      if (effect) label = `${label} · ${effect}`;
       detail = costLabel(req) || "免费";
       break;
     case "HIDE_CARD":
@@ -443,10 +478,7 @@ function fromRequirement(candidate: Candidate, req: Record<string, any>, index: 
       break;
   }
 
-  // A card playable several ways (flow cost, its normal cost from the graveyard, or an alternative
-  // base cost such as Jhin's after a 4-mana spell, #559) comes as one requirement per way; the
-  // command names the way, or the server uses the normal cost.
-  const variant: string[] = [req.flowCostChoiceId, req.normalGraveyardPlayChoiceId, req.spellManaAlternativeCostChoiceId].filter(Boolean);
+  const variant = wayOf(req);
   if (req.flowCostChoiceId) label = `${label} · 流转`;
   else if (req.spellManaAlternativeCostChoiceId) {
     label = `${label} · 替代费用`;
@@ -484,15 +516,15 @@ function fromRequirement(candidate: Candidate, req: Record<string, any>, index: 
     const kinds = new Set(choices.map((c) => c.label.split(/[：:]/)[0]));
     return kinds.size === 1 && choices[0]?.label.includes("：") ? [...kinds][0] : action === "HIDE_CARD" ? "选择待命费用" : "选择费用";
   };
-  let required: string[];
+  // What the server takes in any case, besides what the player picks and what the legend's payment covers.
+  let required = serverRequired.filter((c) => !presetLegend?.includes(c) && !mandatory.some((m) => m.id === c));
   let optional: Choice[];
   if (mandatoryCount > 0 && mandatory.length > 0) {
     if (mandatory.length <= mandatoryCount) {
       // The only legal way to pay: taken automatically, but named so it's never a surprise.
-      required = mandatory.map((c) => c.id);
+      required.push(...mandatory.map((c) => c.id));
       detail = `${detail ? `${detail} · ` : ""}需${mandatory.map((c) => nameCardNumbers(c.label)).join("、")}`;
     } else {
-      required = [];
       for (let i = 0; i < mandatoryCount; i++)
         steps.push({ key: `cost-${i}`, role: "cost", label: mandatoryCount > 1 ? `${costLabelOf(mandatory)} ${i + 1}` : costLabelOf(mandatory), required: true, choices: mandatory });
     }
@@ -504,16 +536,16 @@ function fromRequirement(candidate: Candidate, req: Record<string, any>, index: 
     const oneOf = ONE_OF_COST_PREFIXES.find((p) => extras.length > 0 && extras.every((c) => c.id.startsWith(p)));
     const pickOne = Number(req.requiredOptionalCostChoiceCount) === 1 || (action === "ACTIVATE_ABILITY" && Boolean(oneOf));
     if (pickOne && extras.length > 1) steps.push({ key: "cost", role: "cost", label: costLabelOf(extras), required: true, choices: extras });
-    required = pickOne && extras.length === 1 ? [extras[0].id] : serverRequired.filter((c) => !presetLegend?.includes(c));
+    if (pickOne && extras.length === 1) required = [extras[0].id];
     optional = pickOne ? [] : extras;
   }
   required = [...variant, ...required];
   // With a cost per option the shortfall is only known once the option is chosen. A refusal pays nothing.
   const perOption = Boolean(req.costsByChoice) || action === "REFUSE_PLAY_PAYMENT";
   const manaCost = Number(req.minimumManaCost ?? req.manaCost ?? 0);
-  const manaShortfall = !perOption && typeof req.availableMana === "number" ? Math.min(taps.length, Math.max(0, manaCost - req.availableMana)) : 0;
-  // An ability's runes are chosen once its targets are, with what those add (see `abilityPayment`).
-  const shortfall = perOption || action === "ACTIVATE_ABILITY" || action === "LEGEND_ACT" ? 0 : Math.max(0, Number(req.minimumPrintedPowerShortfall ?? (typeof req.availablePower === "number" && req.powerCost ? req.powerCost - req.availablePower : 0)));
+  const manaShortfall = !perOption && !manaByUnit(req) && typeof req.availableMana === "number" ? Math.min(taps.length, Math.max(0, manaCost - req.availableMana)) : 0;
+  // The runes for an ability or an assembly are chosen once its targets are, with what those add (see `ownPayment`).
+  const shortfall = perOption || namesCost({ cmdType: action }) ? 0 : Math.max(0, Number(req.minimumPrintedPowerShortfall ?? (typeof req.availablePower === "number" && req.powerCost ? req.powerCost - req.availablePower : 0)));
   if (manaShortfall > 0) detail = `${detail ? `${detail} · ` : ""}自动横置 ${manaShortfall} 枚符文`;
   const legendNeeded = legends.length > 0 && (Boolean(presetLegend) || (!perOption && Number(req.availableMana ?? 0) + taps.length < manaCost));
   if (action === "REFUSE_PLAY_PAYMENT") detail = undefined;
@@ -521,6 +553,7 @@ function fromRequirement(candidate: Candidate, req: Record<string, any>, index: 
     key: `${action}:${sourceObjectId}:${index}`,
     cmdType: action,
     label,
+    effect,
     detail,
     sourceObjectId,
     candidate,
@@ -560,16 +593,22 @@ function fromModalRequirement(candidate: Candidate, req: Record<string, any>, in
     const steps = combo.flatMap((m, j) =>
       targetSteps(m, `${names[j]}：选择目标`).map((step) => ({ ...step, key: `${m.mode}-${step.key}`, mode: m.mode })),
     );
-    return { ...base, key: `${base.key}:${combo.map((m) => m.mode).join("+")}`, label: `${base.label} · ${names.join("＋")}`, modes: combo.map((m) => m.mode), steps: [...steps, ...base.steps] };
+    const effect = names.join("＋");
+    return { ...base, key: `${base.key}:${combo.map((m) => m.mode).join("+")}`, label: `${base.label} · ${effect}`, effect, modes: combo.map((m) => m.mode), steps: [...steps, ...base.steps] };
   });
 }
 
-/** Every enabled, object-anchored action in the prompt, grouped by source object id. */
-export function objectActions(prompt: Prompt | null): Map<string, ObjectAction[]> {
+const unitsToTarget = (steps: ActionStep[], objects: Record<string, GameObject>): ObjectAction["targetUnits"] =>
+  Object.fromEntries(
+    steps.flatMap((s) => (s.role === "target" ? s.choices : [])).map(({ id }) => [id, { might: objects[id]?.effectivePower ?? 0, player: objects[id]?.location?.playerId }]),
+  );
+
+/** Every enabled, object-anchored action in the prompt, grouped by source object id. `objects` is what is on the table. */
+export function objectActions(prompt: Prompt | null, objects: Record<string, GameObject> = {}): Map<string, ObjectAction[]> {
   const map = new Map<string, ObjectAction[]>();
   const add = (a: ObjectAction) => {
     const list = map.get(a.sourceObjectId) ?? [];
-    list.push({ ...a, promptId: prompt?.promptId });
+    list.push({ ...a, promptId: prompt?.promptId, targetUnits: a.requirement?.targetGroupConstraint && unitsToTarget(a.steps, objects) });
     map.set(a.sourceObjectId, list);
   };
   for (const candidate of prompt?.candidates ?? []) {
@@ -605,7 +644,27 @@ export function objectActions(prompt: Prompt | null): Map<string, ObjectAction[]
       }
     }
   }
+  for (const list of map.values())
+    for (const a of list) {
+      if (!a.requirement?.repeatCostChoiceIds?.length) continue;
+      const way = wayOf(a.requirement).join();
+      // An effect the server cannot repeat with choices of its own yet (指令：攻击's look at the deck) is no way to repeat another.
+      const ways = list.filter((b) => b.cmdType === a.cmdType && wayOf(b.requirement).join() === way && (b === a || b.requirement?.supportsSeparateExecutions !== false));
+      a.repeatPlays = ways.map(({ repeatPlays: _own, ...b }) => b);
+    }
   return map;
+}
+
+/**
+ * What each echo paid for does, in the order they were chosen: an effect of the card with its own targets and places. The
+ * server takes a place left out for the one of the play itself, so one without says so. A spell of two effects names
+ * everything in those.
+ */
+function repeatChoices(action: ObjectAction, repeats: NonNullable<Selection["repeats"]>) {
+  return Object.values(repeats).map(({ play, sel }) => {
+    const { mode = "", targetObjectIds = [], destination = "", movementDestinations = [], modeChoices } = buildCommand(action.repeatPlays!.find((p) => p.key === play)!, sel);
+    return { mode, targetObjectIds, destination, ...(modeChoices ? { modeChoices } : { movementDestinations }) };
+  });
 }
 
 /** Fills the server's command template with the player's selection. */
@@ -668,6 +727,7 @@ export function buildCommand(action: ObjectAction, sel: Selection): Record<strin
     delete cmd.destination;
     cmd.movementDestinations = sel.movements;
   }
+  if (sel.repeats && Object.keys(sel.repeats).length) cmd.repeatChoices = repeatChoices(action, sel.repeats);
   return cmd;
 }
 

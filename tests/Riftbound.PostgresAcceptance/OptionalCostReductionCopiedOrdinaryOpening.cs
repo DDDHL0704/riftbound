@@ -28,6 +28,14 @@ internal static class OptionalCostReductionCopiedOrdinaryOpening
         }
         for (var step = 0; step < 120; step++)
         {
+            if (state.PendingRuleChoice?.Request is { Kind: "PRIVATE_HAND_DISCARD" } discard)
+            {
+                // Ezreal asks after he enters. Keep the equipment and the unit this opening is about.
+                var option = discard.Options.FirstOrDefault(item => state.CardObjects[item.ObjectIds![0]].CardNo
+                    is not ("OGN·044/298" or "SFD·059/221")) ?? discard.Options[0];
+                await Submit(discard.PlayerId, new PayCostCommand(discard.Id, "RULE_REPLACEMENT", [option.Id]));
+                continue;
+            }
             if (state.PriorityPlayerId is { Length: > 0 } priority)
             { await Submit(priority, new PassPriorityCommand()); continue; }
             if (state.FocusPlayerId is { Length: > 0 } focus && state.TimingState != TimingStates.NeutralOpen)
@@ -42,18 +50,12 @@ internal static class OptionalCostReductionCopiedOrdinaryOpening
                 if (reducer is null)
                 {
                     var source = zones.Hand.FirstOrDefault(id => state.CardObjects[id].CardNo == "SFD·149/221");
-                    if (source is not null)
-                    {
-                        var discard = zones.Hand.FirstOrDefault(id => id != source
-                            && state.CardObjects[id].CardNo is not ("OGN·044/298" or "SFD·059/221"))
-                            ?? zones.Hand.FirstOrDefault(id => id != source);
-                        if (discard is not null && await Play(source, "SFD·149/221", [discard])) continue;
-                    }
+                    if (source is not null && zones.Hand.Count > 1 && await Play(source, "SFD·149/221")) continue;
                 }
                 else if (gear is null)
                 {
                     var source = zones.Hand.FirstOrDefault(id => state.CardObjects[id].CardNo == "SFD·059/221");
-                    if (source is not null && await Play(source, "SFD·059/221", [])) continue;
+                    if (source is not null && await Play(source, "SFD·059/221")) continue;
                 }
                 else if (state.CardObjects[gear].AttachedToObjectId is null)
                 {
@@ -116,7 +118,7 @@ internal static class OptionalCostReductionCopiedOrdinaryOpening
             state.CardObjects[id].Tags.Contains(CardObjectTags.RuneCard) && !state.CardObjects[id].IsExhausted
             && !state.CardObjects[id].IsFaceDown && state.CardObjects[id].ControllerId == actor).Order(StringComparer.Ordinal).ToArray();
 
-        async Task<bool> Play(string source, string no, IReadOnlyList<string> targets)
+        async Task<bool> Play(string source, string no)
         {
             Check(state.RunePools[actor].Mana == 0 && state.RunePools[actor].TotalPower == 0, "Setup resources must not be silently carried into a later cost.");
             Check(CardBehaviorRegistry.TryGetByCardNo(no, out var behavior), "Missing ordinary setup behavior.");
@@ -127,7 +129,7 @@ internal static class OptionalCostReductionCopiedOrdinaryOpening
             if (ready.Count < Math.Max(behavior.ManaCost, power.Amount) || power.Amount > 0 && typed is null) return false;
             foreach (var rune in ready.OrderBy(id => id != typed).ThenBy(id => id, StringComparer.Ordinal).Take(behavior.ManaCost))
                 await Submit(actor, new TapRuneCommand(rune));
-            await Submit(actor, new PlayCardCommand(source, no, targets,
+            await Submit(actor, new PlayCardCommand(source, no, [],
                 OptionalCosts: typed is null ? [] : ["RECYCLE_RUNE:" + typed]));
             return true;
         }

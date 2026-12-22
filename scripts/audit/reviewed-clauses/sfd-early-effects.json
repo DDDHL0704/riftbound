@@ -248,7 +248,7 @@
           "contains": [
             "behavior.AttachesOrDetachesSecondTargetEquipmentToFirstTarget",
             "TryAttachOrDetachSecondTargetEquipmentToFirstTarget(",
-            "!string.Equals(unitControllerId, equipmentControllerId, StringComparison.Ordinal)"
+            "EffectiveFieldControllerId(state.PlayerZones, unitObjectId, state.CardObjects[unitObjectId]), equipmentObjectId)"
           ]
         }
       ],
@@ -293,7 +293,7 @@
           "contains": [
             "behavior.AttachesOrDetachesSecondTargetEquipmentToFirstTarget",
             "TryAttachOrDetachSecondTargetEquipmentToFirstTarget(",
-            "!string.Equals(unitControllerId, equipmentControllerId, StringComparison.Ordinal)"
+            "EffectiveFieldControllerId(state.PlayerZones, unitObjectId, state.CardObjects[unitObjectId]), equipmentObjectId)"
           ]
         }
       ],
@@ -936,8 +936,7 @@
           "path": "src/Riftbound.Engine/CoreRuleEngine.TriggerCosts.cs",
           "contains": [
             "NeedsTriggerCostConfirmation(",
-            "CompleteTriggerCost(",
-            "DestructionCostReceiptHash(receipt)"
+            "CompleteTriggerCost("
           ]
         },
         {
@@ -951,8 +950,7 @@
           "path": "src/Riftbound.Engine/MatchRecovery.InstructionCosts.cs",
           "contains": [
             "ValidateInstructionCostHistory(",
-            "InstructionCostCaptureHash(context, item.Source, item.Controller)",
-            "destruction cost receipt differs from its original accepted payment"
+            "InstructionCostCaptureHash(context, item.Source, item.Controller)"
           ]
         },
         {
@@ -1021,67 +1019,39 @@
       "text": "当你打出我时，你可以选择摧毁一件法力费用不高于{{1}}的装备，以此打出一个休眠的“金币”装备指示物。",
       "scope": "当你打出我时，你可以选择摧毁一件法力费用不高于{{1}}的装备，以此打出一个休眠的“金币”装备指示物。",
       "status": "route",
-      "reason": "共享类型化摧毁费用允许任意控制者的场上正面装备，以当前印刷或复制法力费用不高于1筛选；确认时支付后进入响应窗口，结算独立创建休眠金币；费用回执绑定原始已接受历史，金币费用0合法，来源返手后效果仍结算",
-      "rules": "核心204.1.c/204.3、404.1.b/405.2 指示费用及确认，206 印刷或复制费用，355.6 费用不选取目标，357.2.a 替换费用；铸魂淬炼官方FAQ及裁判FAQ暗巷神偷：可以摧毁费用为0的金币指示物；SFD·074 官方中文牌面",
+      "reason": "勘误把“以此”改为“若如此做”，摧毁不是费用：确认时选取任意玩家一件场上正面、当前法力费用不高于1的装备为目标，也可以放弃；双方响应后才摧毁，实际摧毁成功才创建休眠金币，装备受到保护或已离场则没有金币；金币费用0合法，来源返手后效果仍结算",
+      "rules": "SFD·074 中国区官方勘误“若如此做，则打出一个休眠的金币”；核心355.10 选取目标、383.3.b 仅“以此”为费用、206 当前法力费用；铸魂淬炼官方FAQ：可以摧毁费用为0的金币指示物",
       "runtime": {
         "behaviors": [
           {
             "playsSourceToBaseAsUnit": true,
             "unitEventAbility": {
               "timing": "PLAY",
-              "effect": "CREATE_EQUIPMENT_TOKEN",
+              "effect": "DESTROY_EQUIPMENT_CREATE_TOKEN",
               "amount": 1,
               "optional": true,
               "createdTokenFactoryCardNo": "UNL·T05",
-              "leadingDestruction": {
-                "count": 1,
-                "requiredTag": "CARD_TYPE:EQUIPMENT",
-                "maximumMana": 1,
-                "anyController": true,
-                "allowsSource": true
-              }
+              "targetMaximumMana": 1
             }
           }
         ]
       },
       "evidence": [
         {
-          "path": "src/Riftbound.Engine/CoreRuleEngine.TriggerCosts.cs",
+          "path": "src/Riftbound.Engine/CoreRuleEngine.ConquestUnitEvents.cs",
           "contains": [
-            "NeedsTriggerCostConfirmation(",
-            "CompleteTriggerCost(",
-            "DestructionCostReceiptHash(receipt)"
+            "Effect: ConquestEquipmentBoon or DestroyEquipmentCreateToken",
+            "spec.TargetMaximumMana is not { } maximum || c.ManaCost <= maximum",
+            "TargetProtectionRules.IsLegalActivatedSkillTarget(state, item.ControllerId, c.ObjectId)",
+            "var destroyed = destruction.DestroyedObjectIds.Contains(gear)",
+            "if (destroyed && spec.Effect == DestroyEquipmentCreateToken)"
           ]
         },
         {
           "path": "src/Riftbound.Engine/CoreRuleEngine.UnitEvents.cs",
           "contains": [
-            "CREATE_EQUIPMENT_TOKEN",
+            "CreateUnitEventEquipmentTokens(",
             "CreateLegendEquipmentToken("
-          ]
-        },
-        {
-          "path": "src/Riftbound.Engine/MatchRecovery.InstructionCosts.cs",
-          "contains": [
-            "ValidateInstructionCostHistory(",
-            "InstructionCostCaptureHash(context, item.Source, item.Controller)",
-            "destruction cost receipt differs from its original accepted payment"
-          ]
-        },
-        {
-          "path": "src/Riftbound.Engine/CoreRuleEngine.DestructionCosts.cs",
-          "contains": [
-            "IsDestructionChoice(",
-            "cost.AnyController || EffectiveFieldControllerId",
-            "card.ManaCost <= maximum"
-          ]
-        },
-        {
-          "path": "src/Riftbound.Engine/CoreRuleEngine.TriggerCosts.cs",
-          "contains": [
-            "SelectedUnitEventSpec(destroying)?.LeadingDestruction",
-            "DestructionUsesLastKnownMana: true",
-            "ids.Select(id => cards[id].ManaCost)"
           ]
         }
       ],
@@ -1089,10 +1059,11 @@
         {
           "path": "tests/Riftbound.ConformanceTests/OptionalEquipmentGoldCostTests.cs",
           "methods": [
-            "ThiefPaysAnyPlayersCheapEquipmentBeforeResponsesAndCreatesDormantGoldOnlyAtResolution",
-            "ThiefCanDeclineAndInvalidCostObjectsOrTheWrongPlayerAreRejectedAtomically",
-            "ReturningTheThiefAfterPaymentPreservesTheGoldAndHidesTheCurrentPrivateSource",
-            "RecoveryBindsTheDestructionReceiptAndCaptureToTheirUnmodifiedAcceptedHistory"
+            "ThiefTargetsAnyPlayersCheapEquipmentAndDestroysItForDormantGoldOnlyAtResolution",
+            "ThiefCanDeclineAndInvalidTargetsOrTheWrongPlayerAreRejectedAtomically",
+            "ReturningTheThiefKeepsItsSkillAndHidesTheCurrentPrivateSource",
+            "ProtectingTheChosenEquipmentPreventsBothItsDestructionAndTheGold",
+            "AnEquipmentThatLeftInResponseWasNotDestroyedAndGivesNoGold"
           ]
         }
       ]
@@ -1169,7 +1140,7 @@
         {
           "path": "tests/Riftbound.ConformanceTests/EquipmentAbilityCompletionIntegrationTests.cs",
           "methods": [
-            "DestroyingGoldAsTheThiefsIndicatedCostDoesNotUseAGoldAbility"
+            "DestroyingGoldWithTheThiefsSkillDoesNotUseAGoldAbility"
           ]
         }
       ]

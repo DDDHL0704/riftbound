@@ -15,7 +15,7 @@ internal static class SivirPaymentSqlAcceptance
     private static async Task RunBranch(NpgsqlDataSource source, string output, bool deferred, bool pay)
     {
         Directory.CreateDirectory(output);
-        var room = "postgres-sivir-payment-" + Guid.NewGuid().ToString("N");
+        var room = RoomIdentifiers.Canonicalize("postgres-sivir-payment-" + Guid.NewGuid().ToString("N"));
         var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true };
         var zones = new Dictionary<string, PlayerZones> {
             ["P1"] = PlayerZones.Empty with { LegendZone = ["SIVIR"], Base = deferred ? ["RUNE", "UNIT"] : ["RUNE"], Hand = deferred ? [] : ["CARD"] },

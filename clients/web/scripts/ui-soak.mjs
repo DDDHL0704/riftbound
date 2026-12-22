@@ -216,6 +216,12 @@ const STEP = async () => {
     b?.click();
     return b ? "choice:" + title : null;
   }
+  // A choice among cards: one click on a card answers it.
+  const offered = [...document.querySelectorAll(".decide .rulechoice .choices__slot .card--legal")].filter(vis);
+  if (offered.length && Math.random() < 0.7) {
+    pick(offered).click();
+    return "cards:" + title;
+  }
   const generic = btns(".decide .panel .btn").filter((b) => !b.closest(".panel--battle,.panel--damage"));
   if (generic.length && title !== "主行动" && title !== "优先行动" && title !== "法术对决") {
     pick(generic).click();

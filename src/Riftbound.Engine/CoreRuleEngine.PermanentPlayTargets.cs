@@ -13,14 +13,36 @@ public sealed partial class CoreRuleEngine
             && (OfficialPrintedTimingRules.HasPlayTrigger(behavior.CardNo) || IsAgileDirectPlayAttachRepresentative(behavior)
                 || HasStandbyCountedPlayAbility(behavior) || HasStandbyAttachmentPlayAbility(behavior))
             && (behavior.RequiredTargetCount > 0 || IsAgileDirectPlayAttachRepresentative(behavior)) && !IsDeferredDeckChoice(behavior)
-            && behavior.TargetScope is not (CardTargetScopes.FriendlyHandCard or CardTargetScopes.OpponentHandCard
-                or CardTargetScopes.FriendlyMainDeckCard);
+            && behavior.TargetScope is not (CardTargetScopes.OpponentHandCard or CardTargetScopes.FriendlyMainDeckCard);
+
+    // A default unit play is only a fallback when none of its targeted modes can be chosen.
+    internal static bool RequiresUnitPlayMode(MatchState state, string player, CardBehaviorDefinition behavior)
+        => behavior is { PlaysSourceToBaseAsUnit: true, Mode: "", RequiredTargetCount: 0 }
+            && CardBehaviorRegistry.ForCardNo(behavior.CardNo).Any(mode =>
+                mode is { PlaysSourceToBaseAsUnit: true, Mode.Length: > 0, RequiredTargetCount: 1 }
+                && state.CardObjects.Keys.Any(id => IsLegalChosenCardTarget(state, player, id, 0,
+                    [id], PlayCardTargetScopeForBehavior(mode), mode)));
 
     internal static bool IsAgilePermanentPlaySkill(StackItemState item)
         => item.SourceConfirmed && CardBehaviorRegistry.TryGetByEffectKind(item.EffectKind, out var behavior)
             && behavior.CardNo == item.CardNo && IsAgileDirectPlayAttachRepresentative(behavior);
 
-    private static string[] PermanentPlayTargetChoices(MatchState state, StackItemState item)
+    // A play ability that pairs two kinds of targets takes them in order: each step names its kind and offers only that.
+    internal static IReadOnlyList<(string Label, string[] Choices)>? PermanentPlayTargetSteps(MatchState state, PendingCardChoiceState choice)
+    {
+        if (state.StackItems.FirstOrDefault(i => i.StackItemId == choice.ResolvingStackItemId)
+            is not { PermanentPlayTargetsPending: true } item) return null;
+        string[]? labels = PermanentPlayTargetBehavior(item).TargetScope switch
+        {
+            CardTargetScopes.BattlefieldThenEnemyUnit => ["选择一处战场", "选择该处的敌方单位"],
+            CardTargetScopes.FriendlyThenEnemyUnits => ["选择一名友方单位", "选择一名敌方单位"],
+            _ => null
+        };
+        return labels?.Take(choice.MaxCount)
+            .Select((label, position) => (label, PermanentPlayTargetChoices(state, item, position))).ToArray();
+    }
+
+    private static string[] PermanentPlayTargetChoices(MatchState state, StackItemState item, int? position = null)
     {
         var behavior = PermanentPlayTargetBehavior(item);
         var maximum = MaxResolvedTargetCount(behavior, item, TargetCountConditionApplies(behavior, item));
@@ -30,7 +52,7 @@ public sealed partial class CoreRuleEngine
             && PermanentPlayHereTargetAllowed(state, item, behavior, id)
             && (!behavior.TargetRequiredTag.Split('|').Contains(CardObjectTags.UnitCard) || !state.CardObjects[id].IsFaceDown)
             && (!behavior.SwapsSourceWithFirstTargetLocation || CanSwapTargetLocations(state, item.SourceObjectId, id))
-            && Enumerable.Range(0, maximum)
+            && Enumerable.Range(0, maximum).Where(index => position is null || index == position)
                 .Any(index => behavior.SelectedBattlefieldEffect is { BattlefieldTargetIndex: 0, PrimaryEnemyTargetIndex: { } enemyIndex }
                     && index == enemyIndex
                     ? BattlefieldLocalRules.AtUnit(state, id) is { } field
@@ -42,7 +64,7 @@ public sealed partial class CoreRuleEngine
     private static CardBehaviorDefinition PermanentPlayTargetBehavior(StackItemState item)
     {
         CardBehaviorRegistry.TryGetByEffectKind(item.EffectKind, out var behavior);
-        var current = StandbyDefinition(PermanentPlayDefinition(behavior!, IsStackItemBattlefieldDestination(item)), item.PlayedFromStandby);
+        var current = StandbyDefinition(PermanentPlayDefinition(behavior!, IsStackItemBattlefieldDestination(item)), item);
         return HasTargetEffectAdditionalCost(current) && TargetEffectAdditionalCostPaid(current, item.OptionalCosts)
             && !current.PaidPlayTargetsOptional
             ? current with { MinTargetCount = current.RequiredTargetCount } : current;

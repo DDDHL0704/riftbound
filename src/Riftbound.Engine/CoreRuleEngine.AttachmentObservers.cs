@@ -82,7 +82,8 @@ public sealed partial class CoreRuleEngine
                     ["sourceObjectId"] = sourceId, ["equipmentObjectId"] = gearId,
                     ["unitObjectId"] = gear.AttachedToObjectId, ["controllerId"] = controller,
                     ["ownerId"] = gear.OwnerId, ["reason"] = "REATTACH", ["attachingPlayerId"] = actor }));
-            if (origin.Zone != target.Zone || origin.BattlefieldObjectId != target.BattlefieldObjectId)
+            // CN 718.5.f: the old host can lie in another player's area, even at the same kind of location.
+            if (origin.PlayerId != controller || origin.Zone != target.Zone || origin.BattlefieldObjectId != target.BattlefieldObjectId)
             {
                 foreach (var (player, zone) in zones.ToArray())
                     zones[player] = zone with { Base = zone.Base.Where(id => id != gearId).ToArray(),

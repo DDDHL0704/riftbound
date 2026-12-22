@@ -436,6 +436,13 @@ public sealed partial class ArmamentHoldConquestAliasTests
         var game = new Driver(initial); await game.Act("P2", new EndTurnCommand()); await Order(game);
         Assert.Equal(2, game.State.StackItems.Count);
         Assert.Single(game.State.StackItems, i => i.RecastContext!.Origin is not null);
+        // Each copy of the skill names its own graveyard card; the second finds the shared card already recycled.
+        for (var i = 0; i < 2; i++)
+        {
+            var named = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            Assert.Equal(["SPELL"], named.LegalObjectIds);
+            await game.Act("P1", new ChooseCardsCommand(named.ChoiceId, named.ChoiceWindow, ["SPELL"]));
+        }
         await game.Top(); Assert.Equal(["SPELL"], game.State.PendingEffectPlay!.Sources.Keys);
         await game.Act("P1", new PlayCardCommand("SPELL", "OGN·104/298", ["ALLY"])); await game.Top();
         await Drain(game);

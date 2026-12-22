@@ -30,6 +30,11 @@ public sealed partial class CoreRuleEngine
                     TargetScope = CardTargetScopes.FriendlyBattlefieldUnit, TargetRequiredTag = CardObjectTags.UnitCard }
                 : behavior with { StandbyPlayFrom = origin };
 
+    // CN 811.1.d.3: a play skill chooses at the battlefield its permanent entered, which another card can make a different one.
+    private static CardBehaviorDefinition StandbyDefinition(CardBehaviorDefinition behavior, StackItemState item)
+        => StandbyDefinition(behavior, item.PlayedFromStandby) with { StandbyPlaySkill = item.PlayedFromStandby is not null
+            && (behavior.PlaysSourceToBaseAsUnit || behavior.PlaysSourceToBaseAsEquipment) ? item : null };
+
     internal static string StandbyPlayDestination(CardBehaviorDefinition behavior,string destination)
         => behavior.StandbyPlayFrom is { } origin && (behavior.PlaysSourceToBaseAsUnit || behavior.PlaysSourceToBaseAsEquipment)
             && string.IsNullOrEmpty(destination) ? "BATTLEFIELD:"+origin.Battlefield.ObjectId : destination;
@@ -40,7 +45,7 @@ public sealed partial class CoreRuleEngine
         var scope=PlayCardTargetScopeForBehavior(behavior);
         // Only explicit nonlocal instructions override the original battlefield.
         if(scope is CardTargetScopes.BaseUnit or CardTargetScopes.FriendlyBaseUnit or CardTargetScopes.Legend
-            or CardTargetScopes.FriendlyHandCard or CardTargetScopes.OpponentHandCard
+            or CardTargetScopes.OpponentHandCard
             or CardTargetScopes.FriendlyGraveyardCard or CardTargetScopes.OpponentGraveyardCard or CardTargetScopes.AnyGraveyardCard
             or CardTargetScopes.OpponentMainDeckTopCard or CardTargetScopes.AnyMainDeckTopFiveCard or CardTargetScopes.StackSpell
             || scope==CardTargetScopes.FriendlyMainDeckCard && index>=behavior.MainDeckLookTargetStartIndex
@@ -49,6 +54,14 @@ public sealed partial class CoreRuleEngine
             || behavior.PlaysSourceToBaseAsUnit && scope == CardTargetScopes.BattlefieldThenEnemyUnit
             || behavior.TargetReferencedMovement is { ReferenceIsBattlefield: true } movement && index == movement.MovingTargetIndex
             || behavior.SwapsSourceWithFirstTargetLocation || behavior.SwapsTargetLocations && index>0)return true;
+        if(behavior.StandbyPlaySkill is { } skill)
+        {
+            // CN 811.1.d.3.a: the skill asks its permanent for the battlefield. Once that permanent has left the field, no target is legal.
+            if(PlayInstructionSource(state,skill) is { } source && CombatMightSourceLocation(state,source.ObjectId,source.Generation) is null)return false;
+            // A friendly unit is still chosen at the battlefield the card was hidden at.
+            if(scope!=CardTargetScopes.FriendlyUnit && TryParseBattlefieldDestination(skill.Destination,out var entered))
+                return state.ObjectLocations.TryGetValue(target,out var at) && at.Zone=="BATTLEFIELD" && at.BattlefieldObjectId==entered;
+        }
         return state.CardObjects.TryGetValue(origin.Battlefield.ObjectId,out var field) && field.ObjectGeneration==origin.Battlefield.Generation
             && state.ObjectLocations.TryGetValue(target,out var location) && location.Zone=="BATTLEFIELD"
             && (target==origin.Battlefield.ObjectId || location.BattlefieldObjectId==origin.Battlefield.ObjectId);

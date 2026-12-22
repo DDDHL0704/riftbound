@@ -225,6 +225,35 @@ public sealed class RadLegendPlayDiscountTests
     }
 
     [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task ThreeUnitsExhaustedForOneReductionTriggerSeraphine(bool accept)
+    {
+        var game = new Driver(HandDiscardObserverTests.Put(Position(), "SERAPHINE", "RAD·065/167", "P1", "BASE"));
+        await game.Act("P1", Play(Payment(game.State, units: ["U0", "U1", "U2"])));
+        var skill = Assert.Single(game.State.StackItems, item => item.SourceObjectId == "SERAPHINE");
+        Assert.Equal(new[] { "U0", "U1", "U2" }, skill.UnitEvent!.ExhaustedUnits!.Select(unit => unit.Binding.ObjectId).Order());
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal("TRIGGER_OPTIONAL_CONFIRMATION", choice.ChoiceWindow);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, accept ? ["SERAPHINE"] : []));
+        var hand = game.State.PlayerZones["P1"].Hand.Count;
+        if (accept) { await game.Top(); Assert.Equal(hand + 1, game.State.PlayerZones["P1"].Hand.Count); }
+        Assert.Equal("SPELL", Assert.Single(game.State.StackItems).SourceObjectId); await game.Replay();
+    }
+
+    [Fact]
+    public async Task TwoReductionsExhaustTheirUnitsAsSeparateGroups()
+    {
+        var initial = HandDiscardObserverTests.Put(AddLegend(Position(units: 6), "SECOND", "RAD·174/167"), "SERAPHINE", "RAD·065/167", "P1", "BASE");
+        var game = new Driver(initial);
+        await game.Act("P1", Play([..Payment(initial, units: ["U0", "U1", "U2"]),
+            ..Payment(initial, source: "SECOND", units: ["U3", "U4", "U5"])]));
+        var groups = game.State.TriggerQueue.Select(trigger => trigger.UnitEvent)
+            .Concat(game.State.StackItems.Select(item => item.UnitEvent)).Where(context => context?.ExhaustedUnits is not null)
+            .Select(context => string.Join(",", context!.ExhaustedUnits!.Select(unit => unit.Binding.ObjectId).Order())).Order();
+        Assert.Equal(new[] { "U0,U1,U2", "U3,U4,U5" }, groups); await game.Replay();
+    }
+
+    [Theory]
     [InlineData(5, 2)] [InlineData(6, 0)]
     public void PromptAffordabilityDoesNotCountTheSameUnitBudgetForTwoSources(int units, int expectedMana)
     {

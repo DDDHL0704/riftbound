@@ -7,7 +7,8 @@ namespace Riftbound.Engine;
 public sealed record EmpowerInteractionContext(string CardNo, ObjectBinding Source, long CapturedTick, long FaceRevision,
     ObjectLocationState? Here = null, RuleTextInstanceBinding? Origin = null, string? TokenFactoryCardNo = null,
     ObjectBinding? RemovedEmpower = null, string? Opponent = null, bool OpponentConfirmed = false,
-    long? ReflexiveTick = null, string? RemovedEmpowerTokenFactory = null);
+    long? ReflexiveTick = null, string? RemovedEmpowerTokenFactory = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool EmpowerRemovalPending = false);
 
 public sealed partial class CoreRuleEngine
 {
@@ -27,15 +28,17 @@ public sealed partial class CoreRuleEngine
                     && EmpowerRules.ControlledRunes(state, source.ControllerId!) >= spec.MinimumRunes)
                 .Select(i => new EmpowerInteractionObservation(EffectiveFieldControllerId(state.PlayerZones, source.ObjectId, source),
                     new(i.CardNo, new(source.ObjectId, source.ObjectGeneration), 0, source.CopyFaceTransitions?.Count ?? 0,
-                        timing == "STANDBY_PLAY" ? state.ObjectLocations.GetValueOrDefault(source.ObjectId)
-                            ?? new(source.ControllerId!, "BATTLEFIELD", source.LastStandbyPlay!.Battlefield.ObjectId) : null,
+                        timing == "STANDBY_PLAY" ? state.ObjectLocations.GetValueOrDefault(source.ObjectId) : null,
                         i.Origin, source.TokenFactoryCardNo))).ToArray();
 
     private static GameEvent CaptureEmpowerInteractionPlay(GameEvent ev, IReadOnlyDictionary<string, PlayerZones> zones,
         Dictionary<string, CardObjectState> cards, CardObjectState entered)
     {
         if (ev.Kind is not ("UNIT_PLAYED_TO_BASE" or "UNIT_PLAYED_TO_BATTLEFIELD" or "UNIT_TOKEN_CREATED")) return ev;
-        var state = MatchState.Create("capture") with { PlayerZones = zones, CardObjects = cards };
+        // CN 811.1.d.3: "here" is the battlefield the unit entered, which may not be the one it was hidden at.
+        var locations = new Dictionary<string, ObjectLocationState>();
+        if (TryBattlefieldPermanentPlay(ev, out var player, out var field)) locations[entered.ObjectId] = new(player, "BATTLEFIELD", field);
+        var state = MatchState.Create("capture") with { PlayerZones = zones, CardObjects = cards, ObjectLocations = locations };
         var observations = CaptureEmpowerInteractions(state, cards, entered, "PLAY")
             .Concat(entered.LastStandbyPlay is null ? [] : CaptureEmpowerInteractions(state, cards, entered, "STANDBY_PLAY")).ToArray();
         return observations.Length == 0 ? ev : ev with { Payload = new Dictionary<string, object?>(ev.Payload) {
@@ -94,7 +97,7 @@ public sealed partial class CoreRuleEngine
                     || here.Zone == "BATTLEFIELD" && BattlefieldLocalRules.Battlefield(state, here.BattlefieldObjectId) is not null)
                 || CombatMightSourceLocation(state, source, c.Source.Generation) is { } current && current != here : c.Here is not null)
             || spec.Effect != "TRANSFER_EMPOWER" && c.RemovedEmpower is not null
-            || c.RemovedEmpower is null && c.RemovedEmpowerTokenFactory is not null
+            || c.RemovedEmpower is null && (c.RemovedEmpowerTokenFactory is not null || c.EmpowerRemovalPending)
             || c.RemovedEmpower is { } paid && (paid.Generation < 0 || string.IsNullOrWhiteSpace(paid.ObjectId)
                 || (state.CardObjects.TryGetValue(paid.ObjectId, out var removed) ? removed.ObjectGeneration < paid.Generation
                     : c.RemovedEmpowerTokenFactory is null || !P6TokenFactoryCatalog.TryGetByCardNo(c.RemovedEmpowerTokenFactory, out _)))
@@ -108,7 +111,8 @@ public sealed partial class CoreRuleEngine
     private static string[] EmpowerInteractionTargets(MatchState state, StackItemState item)
     {
         var c = item.EmpowerInteraction!; var spec = EmpowerInteractionDefinition(c.CardNo)!;
-        var here = CombatMightSourceLocation(state, item.SourceObjectId, c.Source.Generation) ?? c.Here;
+        // CN 359.3.f.2, 811.1.d.3.a: "here" is read from the source while the skill resolves, so a source that has left names no place.
+        var here = CombatMightSourceLocation(state, item.SourceObjectId, c.Source.Generation);
         return state.CardObjects.Values.Where(card => !card.IsFaceDown && (spec.Effect switch {
             "DISENCHANT_OR_DESTROY_EQUIPMENT" => card.Tags.Contains(CardObjectTags.EquipmentCard)
                 && IsObjectOnField(state.PlayerZones, card.ObjectId) && card.ControllerId != item.ControllerId,
@@ -190,9 +194,9 @@ public sealed partial class CoreRuleEngine
             next = RestoreAfterTriggerConfirmation(next with { StackItems = next.StackItems.Select(i => i.StackItemId == item.StackItemId ? item : i).ToArray() }, item);
         } else {
             var card = state.CardObjects[selected.Single()];
-            var changed = ApplyEmpowerStatusAction(next, new(card.ObjectId, card.ObjectGeneration), false, item.ControllerId);
-            next = next with { CardObjects = changed.CardObjects }; events.AddRange(changed.Events);
-            item = item with { EmpowerInteraction = c with { RemovedEmpower = new(card.ObjectId, card.ObjectGeneration),
+            // 先选费用来源，等目标和法盾费用一起确认。旧存档在这一步已扣过强化。
+            item = item with { EmpowerInteraction = c with { EmpowerRemovalPending = true,
+                RemovedEmpower = new(card.ObjectId, card.ObjectGeneration),
                 RemovedEmpowerTokenFactory = IsTokenObject(card) ? card.TokenFactoryCardNo ?? card.CardNo : null } };
             next = next with { StackItems = next.StackItems.Select(i => i.StackItemId == item.StackItemId ? item : i).ToArray() };
         }

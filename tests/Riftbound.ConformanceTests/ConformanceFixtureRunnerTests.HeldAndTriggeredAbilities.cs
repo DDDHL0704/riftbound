@@ -9,93 +9,37 @@ namespace Riftbound.ConformanceTests;
 public sealed partial class ConformanceFixtureRunnerTests
 {
 
-    [Fact]
-    public async Task P79BattlefieldUnitExperienceAbilityRejectsWithoutMutationGarden()
+    [Theory]
+    [InlineData("no-garden", ErrorCodes.InvalidTarget, "来源当前不具有所选技能。")]
+    [InlineData("unknown-source", ErrorCodes.InvalidTarget, "来源当前不具有所选技能。")]
+    [InlineData("exhausted", ErrorCodes.InvalidTarget, "来源当前不具有所选技能。")]
+    [InlineData("in-base", ErrorCodes.InvalidTarget, "来源当前不具有所选技能。")]
+    [InlineData("closed", ErrorCodes.PhaseNotAllowed, "当前时机或依赖条件不允许激活此技能。")]
+    [InlineData("target", ErrorCodes.InvalidTarget, "请选择技能要求的不同合法目标。")]
+    public async Task P79BattlefieldUnitExperienceAbilityRejectsIllegalActivationsAtomically(string boundary, string error, string message)
     {
-        var state = BattlefieldUnitExperienceAbilityState(includeMutationGarden: false);
+        const string garden = "P1-BATTLEFIELD-MUTATION-GARDEN", unit = "P1-BATTLEFIELD-EXPERIENCE-UNIT";
+        var state = BattlefieldUnitExperienceAbilityState(includeMutationGarden: boundary != "no-garden");
+        if (boundary == "closed") state = state with { TimingState = TimingStates.NeutralClosed };
+        if (boundary is "unknown-source" or "exhausted")
+            state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+                [unit] = boundary == "exhausted" ? state.CardObjects[unit] with { IsExhausted = true }
+                    : state.CardObjects[unit] with { CardNo = null } } };
+        if (boundary == "in-base")
+            state = state with {
+                PlayerZones = new Dictionary<string, PlayerZones> {
+                    ["P1"] = PlayerZones.Empty with { Base = [unit], Battlefields = [garden] }, ["P2"] = PlayerZones.Empty },
+                ObjectLocations = new Dictionary<string, ObjectLocationState>(state.ObjectLocations) { [unit] = new("P1", "BASE", null) } };
 
-        var result = await new CoreRuleEngine().ResolveAsync(
-            state,
-            new PlayerIntent("intent-p7-9-battlefield-unit-experience-ability-missing-garden", "P1", "ACTIVATE_ABILITY"),
-            new ActivateAbilityCommand(
-                "P1-BATTLEFIELD-EXPERIENCE-UNIT",
-                "BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE",
-                []),
+        var result = await new CoreRuleEngine().ResolveAsync(state,
+            new PlayerIntent("intent-p7-9-battlefield-unit-experience-" + boundary, "P1", "ACTIVATE_ABILITY"),
+            new ActivateAbilityCommand(unit, "BORROWED:BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE", boundary == "target" ? [garden] : []),
             CancellationToken.None);
 
         Assert.False(result.Accepted);
-        Assert.Equal(ErrorCodes.UnsupportedCardBehavior, result.ErrorCode);
-        Assert.Equal("没有可用的战场授予经验技能。", result.ErrorMessage);
-        Assert.DoesNotContain("Mutation Garden", result.ErrorMessage, StringComparison.Ordinal);
-        Assert.DoesNotContain("ACTIVATE_ABILITY", result.ErrorMessage, StringComparison.Ordinal);
-        Assert.Equal(0, result.State.PlayerExperience["P1"]);
-        Assert.False(result.State.CardObjects["P1-BATTLEFIELD-EXPERIENCE-UNIT"].IsExhausted);
-        Assert.Empty(result.Events);
-    }
-
-    [Fact]
-    public async Task P79BattlefieldUnitExperienceAbilityRejectsSourceWithoutCardNo()
-    {
-        var state = BattlefieldUnitExperienceAbilityState();
-        var cardObjects = state.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        cardObjects["P1-BATTLEFIELD-EXPERIENCE-UNIT"] = cardObjects["P1-BATTLEFIELD-EXPERIENCE-UNIT"] with
-        {
-            CardNo = null
-        };
-        state = state with
-        {
-            CardObjects = cardObjects
-        };
-
-        var result = await new CoreRuleEngine().ResolveAsync(
-            state,
-            new PlayerIntent("intent-p7-9-battlefield-unit-experience-unknown-source", "P1", "ACTIVATE_ABILITY"),
-            new ActivateAbilityCommand(
-                "P1-BATTLEFIELD-EXPERIENCE-UNIT",
-                "BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE",
-                []),
-            CancellationToken.None);
-
-        Assert.False(result.Accepted);
-        Assert.Equal(ErrorCodes.UnsupportedCardBehavior, result.ErrorCode);
-        Assert.Equal("战场授予经验技能需要服务端已确认的单位牌信息。", result.ErrorMessage);
-        Assert.DoesNotContain("Battlefield unit", result.ErrorMessage, StringComparison.Ordinal);
-        Assert.DoesNotContain("ACTIVATE_ABILITY", result.ErrorMessage, StringComparison.Ordinal);
-        Assert.Equal(0, result.State.PlayerExperience["P1"]);
-        Assert.False(result.State.CardObjects["P1-BATTLEFIELD-EXPERIENCE-UNIT"].IsExhausted);
-        Assert.Empty(result.Events);
-    }
-
-    [Fact]
-    public async Task P79BattlefieldUnitExperienceAbilityRejectsExhaustedSourceWithChineseError()
-    {
-        var state = BattlefieldUnitExperienceAbilityState();
-        var cardObjects = state.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        cardObjects["P1-BATTLEFIELD-EXPERIENCE-UNIT"] = cardObjects["P1-BATTLEFIELD-EXPERIENCE-UNIT"] with
-        {
-            IsExhausted = true
-        };
-        state = state with
-        {
-            CardObjects = cardObjects
-        };
-
-        var result = await new CoreRuleEngine().ResolveAsync(
-            state,
-            new PlayerIntent("intent-p7-9-battlefield-unit-experience-exhausted-source", "P1", "ACTIVATE_ABILITY"),
-            new ActivateAbilityCommand(
-                "P1-BATTLEFIELD-EXPERIENCE-UNIT",
-                "BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE",
-                []),
-            CancellationToken.None);
-
-        Assert.False(result.Accepted);
-        Assert.Equal(ErrorCodes.InvalidTarget, result.ErrorCode);
-        Assert.Equal("战场授予经验技能需要选择未横置的单位。", result.ErrorMessage);
-        Assert.DoesNotContain("Battlefield unit", result.ErrorMessage, StringComparison.Ordinal);
-        Assert.DoesNotContain("ACTIVATE_ABILITY", result.ErrorMessage, StringComparison.Ordinal);
-        Assert.Equal(0, result.State.PlayerExperience["P1"]);
-        Assert.True(result.State.CardObjects["P1-BATTLEFIELD-EXPERIENCE-UNIT"].IsExhausted);
+        Assert.Equal(error, result.ErrorCode);
+        Assert.Equal(message, result.ErrorMessage);
+        Assert.Equal(MatchStateHasher.Hash(state), MatchStateHasher.Hash(result.State));
         Assert.Empty(result.Events);
     }
 

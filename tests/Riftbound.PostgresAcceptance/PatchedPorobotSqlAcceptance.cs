@@ -15,7 +15,7 @@ internal static class PatchedPorobotSqlAcceptance
     private static async Task RunBranch(NpgsqlDataSource source, string output, string branch)
     {
         Directory.CreateDirectory(output);
-        var room = "porobot-" + Guid.NewGuid().ToString("N");
+        var room = RoomIdentifiers.Canonicalize("porobot-" + Guid.NewGuid().ToString("N"));
         var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true };
         var initial = Initial(room, branch);
         var engine = new CoreRuleEngine(); var journal = new PostgresMatchJournal(source);

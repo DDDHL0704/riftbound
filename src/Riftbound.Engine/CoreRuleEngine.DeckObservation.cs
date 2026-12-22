@@ -76,7 +76,8 @@ public sealed partial class CoreRuleEngine
                 ObjectLocations=ReconcileObjectLocations(state.ObjectLocations,zones),
                 DeckObservationView=new(player,kind=="REVEAL",visible) { BeforeReveal=beforeReveal }};
             var observedVerb = kind == "REVEAL" ? "展示" : "查看";
-            var decision=frame.Choose(player,$"所{observedVerb}的卡牌提供可选放逐出牌权限。",[new("KEEP","保留给原效果处理"),new("BANISH","放逐，原效果完成后可支付符能打出")],
+            // Only Nocturne asks this, so after a private look the text everyone sees may not say what was found.
+            var decision=frame.Choose(player,kind=="REVEAL"?"所展示的卡牌提供可选放逐出牌权限。":"处理所查看的卡牌。",[new("KEEP","保留给原效果处理"),new("BANISH","放逐，原效果完成后可支付符能打出")],
                 kind:"DECK_OBSERVATION_BANISH",preview:preview,privateReason:$"所{observedVerb}的《{DeckCardNames.Value.GetValueOrDefault(card.CardNo!,card.CardNo!)}》可选择放逐，原效果完成后可支付一个任意符能打出。");
             if(decision!="BANISH")continue;
             var restored=PrintedCardFactory.TryRestoreOutsidePlay(card,player,out var printed)?printed:card;

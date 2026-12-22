@@ -22,7 +22,7 @@ internal static class BattleResultContinuationSqlAcceptance
         async Task Run(string branch)
         {
             var folder = Path.Combine(output, branch); Directory.CreateDirectory(folder);
-            var room = "battle-result-continuation-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("battle-result-continuation-" + Guid.NewGuid().ToString("N"));
             var journal = new OriginalJournal(new PostgresMatchJournal(source), folder);
             var players = new PostgresMatchPlayerStore(source); var store = new PostgresMatchRecoveryStore(source);
             IMatchSession session = new MatchSession(room, new CoreRuleEngine(), journal, players);

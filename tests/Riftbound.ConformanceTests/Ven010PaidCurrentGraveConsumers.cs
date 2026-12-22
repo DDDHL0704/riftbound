@@ -305,9 +305,10 @@ public sealed class Ven010PaidCurrentGraveConsumers
         if (add)
         {
             Assert.True(state().PlayerZones[actor].MainDeck.Count >= 2, "This discard scenario requires two draws without burnout.");
-            await Cast(actor, moon, Moon, [curses[2]], 3); Assert.Contains(curses[2], state().PlayerZones[actor].Hand);
+            await Cast(actor, moon, Moon, [], 3); Assert.Contains(curses[2], state().PlayerZones[actor].Hand);
             Assert.Equal(new[] { curses[0] }, Graves(state(), actor)); var hand = state().PlayerZones[actor].Hand.Count;
-            await top(); Assert.Contains(curses[2], state().PlayerZones[actor].Graveyard);
+            await top(); await act(actor, SpellResolutionRegressionTests.DiscardChoice(state(), curses[2]));
+            Assert.Contains(curses[2], state().PlayerZones[actor].Graveyard);
             Assert.Equal(hand + 1, state().PlayerZones[actor].Hand.Count); Assert.Equal(2, Graves(state(), actor).Length);
         }
         else
