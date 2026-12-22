@@ -1866,7 +1866,9 @@ internal static partial class ActionPromptBuilder
         };
     }
 
-    private static string PlayCardModeLabel(string mode)
+    // What the player reads where a card offers a choice of effects. Effects of one card stand side by side, so they
+    // are worded alike.
+    internal static string PlayCardModeLabel(string mode)
     {
         return mode switch
         {
@@ -1881,6 +1883,25 @@ internal static partial class ActionPromptBuilder
             "BASE_UNIT_DAMAGE_4" => "对基地单位造成 4 点伤害",
             "BATTLEFIELD_UNIT_DAMAGE_4" => "对战场单位造成 4 点伤害",
             "DESTROY_EQUIPMENT" => "摧毁一件装备",
+            "BATTLEFIELD_UNIT_DAMAGE_2" => "战场单位 2 点伤害",
+            "BASE_UNIT_DAMAGE_3" => "基地单位 3 点伤害",
+            "RETURN_FRIENDLY" => "友方单位返回手牌",
+            "REDUCE_ENEMY" => "敌方单位战力 -2",
+            "EMPOWER_THEN_REMOVE" => "强化一名单位，回合结束时解除",
+            "REMOVE_THEN_EMPOWER" => "解除一名单位的强化，回合结束时再强化",
+            "RECYCLE_OPPONENT_GRAVEYARD_UP_TO_3" => "回收对手废牌堆最多 3 张",
+            "COUNTER_SPELL" => "无效化一个法术",
+            "CREATE_WARHAWKS" => "打出四名战鹰",
+            "MOVE_DEPLOYED_EQUIPMENT" => "移动一件拥有部署的装备",
+            "LOOK_EQUIPMENT" => "看牌堆顶五张，可抽其中一件装备",
+            "MOVE_TO_OPEN_BATTLEFIELD" => "移动到一处开放战场",
+            "GRANT_ROAM" => "本回合获得游走",
+            "CHOOSE_BIRD" => "鸟类",
+            "CHOOSE_CAT" => "猫科",
+            "CHOOSE_DOG" => "犬形",
+            "CHOOSE_PORO" => "魄罗",
+            // The only effect of its card: there is nothing to tell apart.
+            "BASE" => "默认",
             _ => string.IsNullOrWhiteSpace(mode) ? "默认" : mode
         };
     }
