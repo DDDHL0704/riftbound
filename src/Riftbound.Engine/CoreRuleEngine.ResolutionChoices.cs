@@ -10,12 +10,6 @@ public sealed partial class CoreRuleEngine
     internal const string ResolutionDamageChoiceWindow = "TARGET_CONTROLLER_DRAW_REPLACEMENT";
     internal const string DrawInsteadChoice = "ALLOW_CASTER_DRAW";
 
-    private static StackItemState DamageChoiceExecution(StackItemState parent)
-        => parent.RepeatExecutions is { } executions && parent.CompletedRepeatExecutions < executions.Count
-            ? parent with { EffectKind = executions[parent.CompletedRepeatExecutions].EffectKind,
-                TargetObjectIds = executions[parent.CompletedRepeatExecutions].TargetObjectIds,
-                TargetGenerations = executions[parent.CompletedRepeatExecutions].TargetGenerations } : parent;
-
     private static PendingCardChoiceState DamageAlternativeChoice(StackItemState item, CardBehaviorDefinition behavior)
         => new($"RESOLUTION-ALTERNATIVE:{item.StackItemId}:{item.CompletedRepeatExecutions}", ResolutionDamageChoiceWindow,
             item.ResolutionDamageChoice!.TargetControllerId, 0, 1, [DrawInsteadChoice], [item.ResolutionDamageChoice.Target.ObjectId],
@@ -27,7 +21,7 @@ public sealed partial class CoreRuleEngine
         if (parent.ResolutionDamageChoice is not { } context)
             return state.PendingCardChoice is not { ChoiceWindow: ResolutionDamageChoiceWindow } pending
                 || pending.ResolvingStackItemId != parent.StackItemId;
-        var item = DamageChoiceExecution(parent);
+        var item = ActiveRepeatExecution(parent);
         if (context.DrawInstead is not null || context.ExecutionIndex != parent.CompletedRepeatExecutions
             || !CardBehaviorRegistry.TryGetByEffectKind(item.EffectKind, out var b) || b.DamageAlternativeDrawCount <= 0
             || context.CardNo != b.CardNo || item.CardNo != b.CardNo

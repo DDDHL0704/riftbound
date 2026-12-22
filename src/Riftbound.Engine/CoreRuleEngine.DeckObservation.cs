@@ -247,7 +247,7 @@ public sealed partial class CoreRuleEngine
             var revealUntilUnit=parent.EndAbility?.Kind==TriggerKinds.TurnEndRevealUntilUnit;
             if(c.Card is null || i is null || parent is null || parent.ObservedDeckPlay is not null || parent.ObservedPlayPermission is not null
                 || c.CapturedTick<0 || c.CapturedTick>state.Tick || !state.Seats.ContainsKey(i.PlayerId)
-                || i.Kind is not ("LOOK" or "REVEAL") || i.ExecutionIndex<0 || i.ExecutionIndex>=parent.EffectRepeatCount
+                || i.Kind is not ("LOOK" or "REVEAL") || i.ExecutionIndex<0 || i.ExecutionIndex>=DeckLookLimit(parent)
                 || (i.BeforeReveal is { } before ? i.Kind!="LOOK" || i.SelectionReveal || i.Seen.Count!=1
                     || before.DeckZone!="MAIN_DECK" || before.PlayerId!=i.PlayerId || before.DeckOwnerId!=i.PlayerId
                     || before.ExecutionIndex!=i.ExecutionIndex || before.Card!=i.Seen[0]
@@ -297,7 +297,7 @@ public sealed partial class CoreRuleEngine
             : BattlefieldTriggerSpecRules.TryGetTrigger(parent.CardNo,
                 s=>s.Kind==parent.EffectKind && s.Kind is TriggerKinds.BattlefieldConquerRevealRecycle or TriggerKinds.BattlefieldDefendRevealTopDrawSpellOrRecycle,out _)
                 ? state.CardObjects.TryGetValue(parent.SourceObjectId,out var battlefield)&&battlefield.CardNo==parent.CardNo
-            : CardBehaviorRegistry.TryGetByCardNo(parent.CardNo??"",out var definition)&&definition.EffectKind==parent.EffectKind
+            : CardBehaviorRegistry.ForCardNo(parent.CardNo??"").Any(definition=>definition.EffectKind==parent.EffectKind)
                 && state.CardObjects.TryGetValue(parent.SourceObjectId,out var source)&&source.CardNo==parent.CardNo;
 
     private static string ExpectedObservationKind(StackItemState parent)
