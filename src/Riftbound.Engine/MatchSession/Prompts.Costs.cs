@@ -366,9 +366,7 @@ internal static partial class ActionPromptBuilder
             return state.StackItems.Select(item => item.StackItemId);
         }
 
-        if (string.Equals(targetScope, CardTargetScopes.FriendlyHandCard, StringComparison.Ordinal)
-            || string.Equals(targetScope, CardTargetScopes.FriendlyHandCardThenBattlefieldUnit, StringComparison.Ordinal)
-                && targetIndex == 0)
+        if (string.Equals(targetScope, CardTargetScopes.FriendlyHandCard, StringComparison.Ordinal))
         {
             return state.PlayerZones.TryGetValue(playerId, out var zones) ? zones.Hand : [];
         }

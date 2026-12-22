@@ -1862,12 +1862,12 @@ public sealed partial class ConformanceFixtureRunnerTests
 
         Assert.False(sourceTargetResult.Accepted);
         Assert.Equal(ErrorCodes.InvalidTarget, sourceTargetResult.ErrorCode);
-        Assert.Equal("罪恶快感需要选择另一张手牌弃置。", sourceTargetResult.ErrorMessage);
+        Assert.Equal("罪恶快感需要选择 1 个战场上的单位作为目标。", sourceTargetResult.ErrorMessage);
         Assert.Empty(sourceTargetResult.Events);
     }
 
     [Fact]
-    public void ActionPromptExcludesSinfulPleasureSourceFromDiscardTargetChoices()
+    public void ActionPromptOnlyOffersBattlefieldUnitsForSinfulPleasure()
     {
         var state = PunishmentState(mana: 2) with
         {
@@ -1918,12 +1918,9 @@ public sealed partial class ConformanceFixtureRunnerTests
             Equals(requirement["sourceObjectId"], "P1-SPELL-SINFUL-PLEASURE"));
         var choicesByIndex = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(
             sourceRequirement["targetChoicesByIndex"]);
-        var discardChoices = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(choicesByIndex["0"])
-            .Select(choice => choice.Id)
-            .ToArray();
-
-        Assert.Contains("P1-DISCARD-SINFUL-001", discardChoices);
-        Assert.DoesNotContain("P1-SPELL-SINFUL-PLEASURE", discardChoices);
+        var choices = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(choicesByIndex["0"]);
+        Assert.Equal("P2-BATTLEFIELD-SINFUL-001", Assert.Single(choices).Id);
+        Assert.Single(choicesByIndex);
     }
 
     [Fact]
