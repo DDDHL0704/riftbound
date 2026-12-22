@@ -11,15 +11,16 @@ public sealed partial class CoreRuleEngine
         var spec = UnitEventSpecForContext(observation.Context);
         if (spec?.RequiredFriendlyUnitTagsAtTrigger is { } tags
             && !HasRequiredFriendlyUnitTags(state, observation.Controller, tags)) return false;
-        if (spec?.RequiresIsolatedEnemyHere != true) return true;
+        if (spec is null || !spec.RequiresIsolatedEnemyHere && !spec.RequiresReadyEnemyHere) return true;
         if (!state.ObjectLocations.TryGetValue(observation.Source, out var here)
             || here.Zone != "BATTLEFIELD" || string.IsNullOrWhiteSpace(here.BattlefieldObjectId)) return false;
-        return state.CardObjects.Values.Where(card => IsFaceUpNonStandbyUnit(card)
+        var enemies = state.CardObjects.Values.Where(card => IsFaceUpNonStandbyUnit(card)
                 && IsObjectOnField(state.PlayerZones, card.ObjectId)
                 && EffectiveFieldControllerId(state.PlayerZones, card.ObjectId, card) != observation.Controller
                 && state.ObjectLocations.TryGetValue(card.ObjectId, out var location)
-                && location.Zone == "BATTLEFIELD" && location.BattlefieldObjectId == here.BattlefieldObjectId)
-            .GroupBy(card => EffectiveFieldControllerId(state.PlayerZones, card.ObjectId, card), StringComparer.Ordinal)
+                && location.Zone == "BATTLEFIELD" && location.BattlefieldObjectId == here.BattlefieldObjectId);
+        if (spec.RequiresReadyEnemyHere) return enemies.Any(card => !card.IsExhausted);
+        return enemies.GroupBy(card => EffectiveFieldControllerId(state.PlayerZones, card.ObjectId, card), StringComparer.Ordinal)
             .Any(group => group.Count() == 1);
     }
 

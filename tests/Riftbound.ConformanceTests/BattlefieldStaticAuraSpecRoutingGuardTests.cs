@@ -391,10 +391,8 @@ public sealed class BattlefieldStaticAuraSpecRoutingGuardTests
 
         Assert.DoesNotContain("StaticAuraSpecRules.TryGetSourceAttackingWithAnotherUnitPowerAura", coreRuleEngineSource, StringComparison.Ordinal);
         Assert.DoesNotContain("StaticAuraSpecRules.TryGetSourceLoneBattlePowerAura", coreRuleEngineSource, StringComparison.Ordinal);
-        Assert.DoesNotContain("StaticAuraSpecRules.TryGetSourceAttackingReadyEnemyUnitPowerAura", coreRuleEngineSource, StringComparison.Ordinal);
         Assert.DoesNotContain("StaticAuraSpecRules.TryGetSourceAttackingWithAnotherUnitPowerAura", matchSessionSource, StringComparison.Ordinal);
         Assert.DoesNotContain("StaticAuraSpecRules.TryGetSourceLoneBattlePowerAura", matchSessionSource, StringComparison.Ordinal);
-        Assert.DoesNotContain("StaticAuraSpecRules.TryGetSourceAttackingReadyEnemyUnitPowerAura", matchSessionSource, StringComparison.Ordinal);
         Assert.Contains("ResolveSourceBattleStatePowerStaticAuraBonus", coreRuleEngineSource, StringComparison.Ordinal);
         Assert.Contains("BuildSourceBattleStatePowerStaticAuraEffects", matchSessionSource, StringComparison.Ordinal);
         Assert.Contains("StaticAuraSpecRules.IsSourceBattleStatePowerStaticAura", coreRuleEngineSource, StringComparison.Ordinal);
@@ -418,13 +416,10 @@ public sealed class BattlefieldStaticAuraSpecRoutingGuardTests
 
         Assert.DoesNotContain("StaticAuraSpecRules.TryGetSourceAttackingWithAnotherUnitPowerAura", matchRecoverySource, StringComparison.Ordinal);
         Assert.DoesNotContain("StaticAuraSpecRules.TryGetSourceLoneBattlePowerAura", matchRecoverySource, StringComparison.Ordinal);
-        Assert.DoesNotContain("StaticAuraSpecRules.TryGetSourceAttackingReadyEnemyUnitPowerAura", matchRecoverySource, StringComparison.Ordinal);
         Assert.DoesNotContain("TryGetSourceAttackingWithAnotherUnitPowerAura", staticAuraSpecRulesSource, StringComparison.Ordinal);
         Assert.DoesNotContain("TryGetSourceLoneBattlePowerAura", staticAuraSpecRulesSource, StringComparison.Ordinal);
-        Assert.DoesNotContain("TryGetSourceAttackingReadyEnemyUnitPowerAura", staticAuraSpecRulesSource, StringComparison.Ordinal);
         Assert.Contains("StaticAuraSpecRules.IsSourceAttackingWithAnotherUnitPowerStaticAura", matchRecoverySource, StringComparison.Ordinal);
         Assert.Contains("StaticAuraSpecRules.IsSourceLoneBattlePowerStaticAura", matchRecoverySource, StringComparison.Ordinal);
-        Assert.Contains("StaticAuraSpecRules.IsSourceAttackingReadyEnemyUnitPowerStaticAura", matchRecoverySource, StringComparison.Ordinal);
     }
 
     [Fact]

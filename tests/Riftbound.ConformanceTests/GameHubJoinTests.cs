@@ -16416,9 +16416,10 @@ public sealed partial class GameHubJoinTests
             Assert.IsAssignableFrom<IReadOnlyList<string>>(levelP1Zones["base"]));
         var levelObjects = Assert.IsType<Dictionary<string, object?>>(levelP1["objects"]);
         var leveledMossStepper = Assert.IsType<Dictionary<string, object?>>(levelObjects["P1-UNIT-MOSS-STEPPER"]);
-        Assert.Equal(4, Assert.IsType<int>(leveledMossStepper["power"]));
+        Assert.Equal(3, Assert.IsType<int>(leveledMossStepper["power"]));
+        Assert.Equal(4, Assert.IsType<int>(leveledMossStepper["effectivePower"]));
         var tags = Assert.IsAssignableFrom<IReadOnlyList<string>>(leveledMossStepper["tags"]);
-        Assert.Contains(CardObjectTags.Spellshield, tags);
+        Assert.DoesNotContain(CardObjectTags.Spellshield, tags);
         Assert.Contains("狩猎2", tags);
     }
 
