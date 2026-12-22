@@ -5090,8 +5090,6 @@ public sealed partial class BattleDamageAssignmentLifecycleTests
         Assert.Equal(MatchStateHasher.Hash(state), MatchStateHasher.Hash(result.State));
     }
 
-    }
-
     private static void AssertNaturalAssignDamageCommitAudit(IReadOnlyList<GameEvent> events)
     {
         var damageStepIndex = EventIndex(events, gameEvent =>
