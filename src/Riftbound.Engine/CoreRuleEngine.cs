@@ -19423,9 +19423,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             CardTargetScopes.FriendlyBattlefieldUnit => IsPlayerControlledBattlefieldObject(state, playerId, objectId)
                 && IsVisibleFieldUnitObject(state.CardObjects, objectId),
             CardTargetScopes.FriendlyHandCard => IsFriendlyHandCard(state, playerId, objectId),
-            CardTargetScopes.FriendlyHandCardThenBattlefieldUnit => targetIndex == 0
-                ? IsFriendlyHandCard(state, playerId, objectId)
-                : IsBattlefieldUnitObjectControlledByZonePlayer(state.PlayerZones, state.CardObjects, objectId),
             CardTargetScopes.FriendlyMainDeckCard => IsFriendlyMainDeckCard(state, playerId, objectId),
             CardTargetScopes.FriendlyGraveyardCard => IsFriendlyGraveyardCard(state, playerId, objectId),
             CardTargetScopes.AnyGraveyardCard => state.CardObjects.TryGetValue(objectId, out var graveyardCard)
@@ -20404,7 +20401,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var targetCountConditionApplies = TargetCountConditionApplies(behavior, stackItem);
         // The declaration already checked the hand. Responses cannot change how many were required.
         var minTargetCount = behavior.DiscardsTargetFromHand
-            ? NonDiscardTargetCount(behavior) : MinTargetCount(behavior, targetCountConditionApplies);
+            ? 0 : MinTargetCount(behavior, targetCountConditionApplies);
         var maxTargetCount = MaxResolvedTargetCount(behavior, stackItem, targetCountConditionApplies);
         return stackItem.TargetObjectIds.Count >= minTargetCount
             && stackItem.TargetObjectIds.Count <= maxTargetCount
@@ -21895,7 +21892,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         CardTargetScopes.FriendlyUnitThenStackSpell => "个目标（先选友方单位，再选结算链中的法术）",
         CardTargetScopes.FriendlyBattlefieldUnit => "个战场上的友方单位作为目标",
         CardTargetScopes.FriendlyHandCard => "张己方手牌作为目标",
-        CardTargetScopes.FriendlyHandCardThenBattlefieldUnit => "个目标（先选己方手牌，再选战场上的单位）",
         CardTargetScopes.FriendlyMainDeckCard => "张己方主牌堆中的牌作为目标",
         CardTargetScopes.FriendlyGraveyardCard => "张己方废牌堆中的牌作为目标",
         CardTargetScopes.AnyGraveyardCard => "张废牌堆中的牌作为目标",
@@ -22697,10 +22693,20 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             resolvedObjectLocations = attachmentLocations;
         }
 
-        if (behavior.DiscardsTargetFromHand)
+        if (behavior.DiscardsTargetFromHand || behavior.DamageAmountFromDiscardedCardManaCost)
         {
+            // CN 355.10.a / 355.18: the private hand is consulted at resolution, once per execution.
+            var selection = behavior.DamageAmountFromDiscardedCardManaCost
+                ? ChoosePrivateHandDiscards(state, stackItem.ControllerId, 1, "选择弃置的手牌。")
+                : stackItem.TargetObjectIds;
             var discardedTargetObjectIds = ResolveHandDiscards(state, playerZones, cardObjects, runePools,
-                stackItem.ControllerId, stackItem.TargetObjectIds, events).Discarded;
+                stackItem.ControllerId, selection, events).Discarded;
+            // CN 359.3.e.14.b / 423.4: a replacement play or an empty hand supplies no discarded card, so there is
+            // no damage instruction left for bonuses. A discarded zero-cost card still supplies zero.
+            if (behavior.DamageAmountFromDiscardedCardManaCost)
+                behavior = discardedTargetObjectIds is [var discarded]
+                    ? behavior with { DamageAmount = cardObjects[discarded].ManaCost }
+                    : behavior with { DamageAmountFromDiscardedCardManaCost = false };
             foreach (var targetObjectId in discardedTargetObjectIds)
             {
                 var payload = new Dictionary<string, object?>
@@ -30618,7 +30624,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             // Ignoring that instruction also excludes damage bonuses; a legal
             // zero-cost reference still supplies zero and receives bonuses.
             if (stackItem.TargetObjectIds.Count == 0
-                || HasOnlyBattlefieldUnitTarget(behavior.TargetScope, stackItem.TargetObjectIds.Count)
                 || !state.CardObjects.TryGetValue(stackItem.TargetObjectIds[0], out var firstTargetState)) return 0;
             damageAmount = firstTargetState.ManaCost;
         }
@@ -30653,6 +30658,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             && behavior.DamageAmountFromFirstTargetCombatKeyword.Length == 0
             && !behavior.DamageAmountFromShowcasePower
             && !behavior.DamageAmountFromFirstTargetManaCost && !behavior.DamageAmountFromOptionalPowerCost
+            && !behavior.DamageAmountFromDiscardedCardManaCost
             && behavior.ExtraDamagePerSameNameInControllerGraveyard <= 0
             && behavior.DamageAmount == 0 && behavior.ConditionalDamageAmount == 0)
             return 0;
@@ -30824,7 +30830,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     .ToArray();
                 if (objectState.Damage <= 0
                     && untilEndEffects.Length == 0
-                    && objectState.UntilEndOfTurnPowerModifier == 0 && objectState.MovementCountThisTurn == 0)
+                    && objectState.UntilEndOfTurnPowerModifier == 0
+                    && objectState.UntilEndOfTurnPowerModifiers.Count == 0
+                    && objectState.MovementCountThisTurn == 0)
                 {
                     return objectState;
                 }
