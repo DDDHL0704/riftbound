@@ -287,8 +287,7 @@ public sealed partial class CoreRuleEngine
             var id = item.SourceObjectId;
             if (cards.TryGetValue(id, out var card) && IsObjectOnField(zones, id)
                 && card.ObjectGeneration == context.SourceGeneration && IsFaceUpNonStandbyUnit(card)
-                && ReadyByEffectPermittedByFieldRules(zones, cards, card)
-                && !CardStaticAbilitySpecRules.CardCannotBecomeActive(card.CardNo))
+                && ReadyByEffectPermittedByFieldRules(zones, cards, card))
             {
                 AddReadiedObservation(zones, cards, card, events);
                 cards[id] = card with { IsExhausted = false };

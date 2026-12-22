@@ -69,6 +69,7 @@ public sealed class BattlefieldPersonalTurnOpeningTests
         Assert.Equal(0, game.State.PlayerScores[first]);
         Assert.Contains(game.Events, e => e.Kind == "BATTLEFIELD_SCORE_PREVENTED"
             && Equals(e.Payload.GetValueOrDefault("turnOrdinal"), 2));
+        Assert.DoesNotContain(game.Events, e => e.Kind == "BATTLEFIELD_CONQUERED");
         await game.Act(first, new EndTurnCommand());
         await game.Act(second, new EndTurnCommand());
 

@@ -105,7 +105,7 @@ public sealed partial class CoreRuleEngine
             var spec = borrowed.Spec;
             if (!CanActivateBorrowedExhaust(state, player, spec, source.ObjectId) || !BorrowedResourceGainSupported(state, player, spec, source)
                 || PaymentCostRules.AvailableMana(pool, ManaPurposeForActivatedAbility(state, source.ObjectId), state) < spec.Mana
-                || !PaymentCostRules.CanPayPowerCost(pool, spec.Power, spec.TypedPower, BorrowedPowerPurpose(source))
+                || !PaymentCostRules.CanPayPowerCost(pool, spec.Power, spec.TypedPower, PowerPurposeForActivatedAbility(source))
                 || state.PlayerExperience.GetValueOrDefault(player) < spec.Experience) continue;
             if (spec.BanishesGraveyardPermanentAsCost)
             {
