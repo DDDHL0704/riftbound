@@ -26,7 +26,7 @@ public sealed class SourceUnitPlayedTriggerTests
         var played = await engine.ResolveAsync(
             BuildFizzGraveyardSpellState(),
             new PlayerIntent("intent-fizz-play", "P1", CommandTypes.PlayCard),
-            new PlayCardCommand(FizzObjectId, "SFD·140/221", []),
+            new PlayCardCommand(FizzObjectId, "SFD·140/221", [FizzSpellObjectId]),
             CancellationToken.None);
 
         Assert.True(played.Accepted, played.ErrorMessage);
@@ -97,7 +97,8 @@ public sealed class SourceUnitPlayedTriggerTests
     {
         var p2Pass = await ResolveFizzPlayThroughStackAsync(
             BuildFizzGraveyardRuneSpellState(runeDeckAvailable: true),
-            "intent-fizz-rune-spell");
+            "intent-fizz-rune-spell",
+            FizzRuneSpellObjectId);
 
         p2Pass = await RecastTestDriver.Complete(p2Pass, FizzRuneSpellObjectId, []);
 
@@ -146,7 +147,8 @@ public sealed class SourceUnitPlayedTriggerTests
     {
         var p2Pass = await ResolveFizzPlayThroughStackAsync(
             BuildFizzGraveyardRuneSpellState(runeDeckAvailable: false),
-            "intent-fizz-rune-spell-fallback-draw");
+            "intent-fizz-rune-spell-fallback-draw",
+            FizzRuneSpellObjectId);
 
         p2Pass = await RecastTestDriver.Complete(p2Pass, FizzRuneSpellObjectId, []);
 
@@ -186,7 +188,8 @@ public sealed class SourceUnitPlayedTriggerTests
     {
         var p2Pass = await ResolveFizzPlayThroughStackAsync(
             BuildFizzGraveyardTokenSpellState(),
-            "intent-fizz-token-spell");
+            "intent-fizz-token-spell",
+            FizzTokenSpellObjectId);
 
         p2Pass = await RecastTestDriver.Complete(p2Pass, FizzTokenSpellObjectId, []);
 
@@ -238,7 +241,8 @@ public sealed class SourceUnitPlayedTriggerTests
     {
         var p2Pass = await ResolveFizzPlayThroughStackAsync(
             BuildFizzTargetedGraveyardRuneSpellState(extraFriendlyUnitTarget: false),
-            "intent-fizz-targeted-rune-spell");
+            "intent-fizz-targeted-rune-spell",
+            FizzTargetedRuneSpellObjectId);
 
         p2Pass = await RecastTestDriver.Complete(p2Pass, FizzTargetedRuneSpellObjectId, [FizzObjectId]);
 
@@ -297,7 +301,8 @@ public sealed class SourceUnitPlayedTriggerTests
     {
         var p2Pass = await ResolveFizzPlayThroughStackAsync(
             BuildFizzTargetedGraveyardRuneSpellState(extraFriendlyUnitTarget: true),
-            "intent-fizz-targeted-rune-spell-multiple-targets");
+            "intent-fizz-targeted-rune-spell-multiple-targets",
+            FizzTargetedRuneSpellObjectId);
 
         Assert.NotNull(p2Pass.State.PendingEffectPlay);
         Assert.DoesNotContain(p2Pass.Events, gameEvent =>
@@ -330,7 +335,8 @@ public sealed class SourceUnitPlayedTriggerTests
     {
         var p2Pass = await ResolveFizzPlayThroughStackAsync(
             BuildFizzCopyTargetGraveyardTokenSpellState(extraUnitTarget: false),
-            "intent-fizz-copy-token-spell");
+            "intent-fizz-copy-token-spell",
+            FizzCopyTokenSpellObjectId);
 
         p2Pass = await RecastTestDriver.Complete(p2Pass, FizzCopyTokenSpellObjectId, [FizzObjectId]);
 
@@ -390,7 +396,8 @@ public sealed class SourceUnitPlayedTriggerTests
     {
         var p2Pass = await ResolveFizzPlayThroughStackAsync(
             BuildFizzCopyTargetGraveyardTokenSpellState(extraUnitTarget: true),
-            "intent-fizz-copy-token-spell-multiple-targets");
+            "intent-fizz-copy-token-spell-multiple-targets",
+            FizzCopyTokenSpellObjectId);
 
         Assert.NotNull(p2Pass.State.PendingEffectPlay);
         Assert.DoesNotContain(p2Pass.Events, gameEvent =>
@@ -690,13 +697,14 @@ public sealed class SourceUnitPlayedTriggerTests
 
     private static async Task<ResolutionResult> ResolveFizzPlayThroughStackAsync(
         MatchState state,
-        string intentPrefix)
+        string intentPrefix,
+        string graveyardSpellObjectId)
     {
         var engine = new CoreRuleEngine();
         var played = await engine.ResolveAsync(
             state,
             new PlayerIntent($"{intentPrefix}-play", "P1", CommandTypes.PlayCard),
-            new PlayCardCommand(FizzObjectId, "SFD·140/221", []),
+            new PlayCardCommand(FizzObjectId, "SFD·140/221", [graveyardSpellObjectId]),
             CancellationToken.None);
 
         Assert.True(played.Accepted, played.ErrorMessage);
