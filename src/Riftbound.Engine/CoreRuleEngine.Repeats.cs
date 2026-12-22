@@ -58,6 +58,9 @@ public sealed partial class CoreRuleEngine
         if (!CardBehaviorRegistry.TryGetByEffectKind(execution.EffectKind, out var behavior)) return false;
         var destination = execution.Destination;
         if (destination is null || destination != NormalizeRepeatDestination(destination)) return false;
+        if (behavior.MovesFriendlyEquipmentToChosenBattlefield)
+            return execution.TargetObjectIds is [_, var field] && destination == "BATTLEFIELD:" + field
+                && BattlefieldLocalRules.Battlefield(state, field) is not null;
         if (!behavior.MovesTargetsToChosenLocation && behavior.CommandedMovement is null) return destination.Length == 0;
         if (behavior.MovesTargetsToChosenLocation && (execution.MovementDeclarationPlayerId is null
             || !state.Seats.ContainsKey(execution.MovementDeclarationPlayerId))) return false;
@@ -88,6 +91,13 @@ public sealed partial class CoreRuleEngine
                 || behavior.CounterUnlessControllerPaysMana > 0
                 || behavior.EffectKind is "WIND_WALL_COUNTER_SPELL" or "NIGHTFALL_LULLABY_COUNTER_SPELL_AND_SPELL_LOCK");
 
+    private static int SpellExecutionDamage(StackItemState spell, string effectKind)
+    {
+        // A paid cost can change the original damage. A different mode supplies its own amount, even zero.
+        if (effectKind == spell.EffectKind) return spell.DamageAmount;
+        return CardBehaviorRegistry.TryGetByEffectKind(effectKind, out var mode) ? mode.DamageAmount : 0;
+    }
+
     private static StackResolutionResult ResolveSeparateSpellExecutions(MatchState state, StackItemState original)
     {
         var current = state;
@@ -103,10 +113,13 @@ public sealed partial class CoreRuleEngine
         for (var index = original.CompletedRepeatExecutions; index < executions.Count; index++)
         {
             var execution = executions[index];
-            var item = original with { EffectKind = execution.EffectKind, TargetObjectIds = execution.TargetObjectIds,
-                TargetGenerations = execution.TargetGenerations, Destination = execution.Destination, MovementDestinations = execution.MovementDestinations, EffectRepeatCount = 1, RepeatExecutions = null, PlayCost = null, AfterPlayRecycle = null, CompletedRepeatExecutions = CardBehaviorRegistry.TryGetByEffectKind(execution.EffectKind, out var repeatedBehavior)
-                    && (repeatedBehavior.GainsControlOfTargetToBase || repeatedBehavior.GainsControlOfTargetToBattlefield || repeatedBehavior.OptionalEquipmentAfterMovement || repeatedBehavior.DelayedDestructionReward is not null || repeatedBehavior.FriendlyBoonBonusUntilEndOfTurn > 0 || repeatedBehavior.DamageAlternativeDrawCount > 0 || repeatedBehavior.TurnUnitPlayGrantKind.Length > 0
-                        || repeatedBehavior.EffectKind is TemporaryEmpowerEffect or TemporaryRemoveEmpowerEffect) ? index : 0,
+            // Echo shares one stack item, but each execution creates its own grants and delayed effects.
+            var item = original with {
+                EffectKind = execution.EffectKind, DamageAmount = SpellExecutionDamage(original, execution.EffectKind),
+                TargetObjectIds = execution.TargetObjectIds, TargetGenerations = execution.TargetGenerations,
+                Destination = execution.Destination, MovementDestinations = execution.MovementDestinations,
+                CompletedRepeatExecutions = index,
+                EffectRepeatCount = 1, RepeatExecutions = null, PlayCost = null, AfterPlayRecycle = null,
                 ResolutionDamageChoice = original.ResolutionDamageChoice?.ExecutionIndex == index ? original.ResolutionDamageChoice : null,
                 MovementFollowUp = index == original.CompletedRepeatExecutions ? original.MovementFollowUp : null,
                 SourceReplayDecisionCompleted = false,

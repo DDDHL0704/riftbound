@@ -271,7 +271,8 @@ public sealed partial class CoreRuleEngine
         }
         var first = executions[0];
         var chosen = executions.SelectMany(e => e.TargetObjectIds).ToHashSet(StringComparer.Ordinal);
-        return spell with { EffectKind = first.EffectKind, TargetObjectIds = first.TargetObjectIds,
+        return spell with { EffectKind = first.EffectKind, DamageAmount = SpellExecutionDamage(spell, first.EffectKind),
+            TargetObjectIds = first.TargetObjectIds,
             TargetGenerations = first.TargetGenerations, Destination = first.Destination, MovementDestinations = first.MovementDestinations,
             RepeatExecutions = spell.RepeatExecutions is null ? null : executions.Select(e => e with {
                 MovementDeclarationPlayerId = CardBehaviorRegistry.TryGetByEffectKind(e.EffectKind, out var movement)

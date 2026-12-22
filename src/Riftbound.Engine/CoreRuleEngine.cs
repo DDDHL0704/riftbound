@@ -23736,11 +23736,13 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     if (behavior.PreventDamageUntilEndOfTurn > 0)
                     {
                         var remaining = checked(TemporaryUnitEffectRules.RemainingPrevention(targetState) + behavior.PreventDamageUntilEndOfTurn);
-                        targetState = TemporaryUnitEffectRules.GrantPrevention(targetState, state.Tick + 1, events.Count, behavior.PreventDamageUntilEndOfTurn);
+                        // Each execution starts a new event list, so its local event number alone can collide.
+                        targetState = TemporaryUnitEffectRules.GrantPrevention(targetState, state.Tick + 1,
+                            stackItem.CompletedRepeatExecutions, events.Count, behavior.PreventDamageUntilEndOfTurn, out var budgetId);
                         events.Add(new("DAMAGE_PREVENTION_GRANTED", "授予本回合有限伤害抵挡", new Dictionary<string, object?> {
                             ["sourceObjectId"] = stackItem.SourceObjectId, ["targetObjectId"] = targetObjectId,
                             ["targetGeneration"] = targetState.ObjectGeneration, ["amount"] = behavior.PreventDamageUntilEndOfTurn, ["remaining"] = remaining,
-                            ["budgetId"] = $"{TemporaryUnitEffectRules.DamagePreventionPrefix}{state.Tick + 1}:{events.Count}", ["cardNo"] = stackItem.CardNo }));
+                            ["budgetId"] = budgetId, ["cardNo"] = stackItem.CardNo }));
                     }
 
                     var damageAmount = behavior.DamageDistributionAmount > 0
