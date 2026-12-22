@@ -8,9 +8,9 @@ public sealed partial class CoreRuleEngine
     // Discard is an instruction, not a cost: an empty hand does not prevent
     // the subsequent draw. Collect private decisions before publishing cards.
     private static StackResolutionResult ResolvePrivateDiscardDraw(MatchState state, StackItemState item,
-        int discardCount, int drawCount)
+        int discardCount, int drawCount, string? discardingPlayer = null)
     {
-        var player = item.ControllerId;
+        var player = discardingPlayer ?? item.ControllerId;
         var zones = NormalizeZonesForSeats(state);
         var cards = state.CardObjects.ToDictionary();
         var hand = zones[player].Hand.Order(StringComparer.Ordinal).ToList();
@@ -29,7 +29,9 @@ public sealed partial class CoreRuleEngine
         var discarded = ResolveHandDiscards(state, zones, cards, pools, player, chosen, events).Discarded;
         foreach (var id in discarded)
         {
-            events.Add(new("CARD_DISCARDED", "技能弃置手牌", new Dictionary<string, object?> {
+            var description = discardingPlayer is null ? "技能弃置手牌"
+                : $"{player} 弃置了{(cards[id].CardNo is { } no ? OfficialCardSourceIdentityGroups.DisplayName(no) : id)}";
+            events.Add(new("CARD_DISCARDED", description, new Dictionary<string, object?> {
                 ["playerId"] = player, ["sourceObjectId"] = item.SourceObjectId,
                 ["targetObjectId"] = id, ["destinationZone"] = "GRAVEYARD" }));
         }

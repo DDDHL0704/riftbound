@@ -77,9 +77,13 @@ public sealed partial class CoreRuleEngine
     // Both score-producing skills confirm an opponent before opening responses.
     private static ResolutionResult PrepareCapturedOpponentChoice(ResolutionResult result, StackItemState item,
         string window, string prefix, string reason)
+        => PrepareCapturedPlayerChoice(result, item, window, prefix, reason,
+            SeatPlayerIds(result.State).Where(id => id != item.ControllerId).ToArray());
+
+    private static ResolutionResult PrepareCapturedPlayerChoice(ResolutionResult result, StackItemState item,
+        string window, string prefix, string reason, IReadOnlyList<string> legal)
     {
         var state = result.State;
-        var legal = SeatPlayerIds(state).Where(id => id != item.ControllerId).ToArray();
         var choice = new PendingCardChoiceState(prefix + item.StackItemId, window, item.ControllerId,
             1, 1, legal, [item.SourceObjectId], reason, item.SourceObjectId, item.EffectKind)
             { ResolvingStackItemId = item.StackItemId };
