@@ -483,6 +483,14 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     void submitPlay(p);
   };
 
+  /** The payment without the runes its quote leaves in doubt, as far as the play goes through without them. */
+  const withoutSpare = async (p: Pick): Promise<Pick> => {
+    const fewer = withoutDoubtful(p);
+    if (!fewer) return p;
+    const answer = await client.quotePlayWithTaps(buildCommand(fewer.action, fewer.sel), fewer.action.taps);
+    return withoutSpare(answer.quote?.canPay ? quotedPick(fewer, answer) : { ...p, doubtful: p.doubtful?.slice(1) });
+  };
+
   /** Pays the chosen option's cost from runes in the same command when the pool is short. */
   const withOptionPayment = ({ action, sel }: Pick): Selection => {
     const option = [...action.requiredCosts, ...sel.optionalCosts].find((c) => !isTap(c) && !isRecycle(c));
@@ -507,7 +515,9 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     // Runes that turned out to be spare are let go; what is left to pay with is asked about before it is sent.
     if (quoted.sel !== sel) return submitPlay(quoted, started);
     if (!quote || (quote.isValid && quote.canPay)) {
-      void client.submit(buildCommand(p.action, asPaid(quoted)), p.action.promptId);
+      // Confirmed before the bar was through with the runes in doubt, those left are tried now.
+      const open = p.doubtful && !quoteStale(p) ? p.doubtful : quoted.doubtful;
+      void client.submit(buildCommand(p.action, asPaid(await withoutSpare({ ...quoted, doubtful: open }))), p.action.promptId);
       return;
     }
     // The choices come back with what is missing, for the player to change the last one or how to pay, unless the
