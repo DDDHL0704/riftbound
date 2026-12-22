@@ -610,7 +610,8 @@ public sealed partial class GameHubJoinTests
 
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Riftbound:Admin:Handles:0"] = run.Other
+            ["Riftbound:Admin:Handles:0"] = run.Other,
+            ["Riftbound:Admin:Handles:1"] = "alice"
         }).Build();
         var identities = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
         var key = Guid.NewGuid().ToString("N");
@@ -631,6 +632,12 @@ public sealed partial class GameHubJoinTests
         }
 
         await AssertHidden(admin);
+        await identities.RegisterAsync("alice", key, default);
+        var owner = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "owner", run.Registry,
+            configuration: configuration, playerIdentity: identities, issueReports: reports);
+        Assert.True((await owner.SignIn("alice", key)).Authenticated);
+        Assert.Equal(savedPrompt, (await owner.AdminGetReport(id)).Value!.Prompt!.Value.GetRawText());
+
         Assert.True((await admin.AdminResolveReport(id, "reviewed")).Accepted);
         await AssertHidden(admin);
 
@@ -654,9 +661,16 @@ public sealed partial class GameHubJoinTests
         await AssertHidden(admin);
         await run.Act("alice", new ReadyCommand());
         await run.Act(run.Other, new ReadyCommand());
-        await run.Act(run.Other, new SurrenderCommand());
-        Assert.Equal(MatchStatuses.Finished, run.State.Status);
-        var detail = (await admin.AdminGetReport(id)).Value!;
+
+        var (setup, session, baseline) = await ResumeSavedMatch(run.State, run.Journal);
+        Assert.NotEqual(roomId, baseline.RoomId);
+        var resumed = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "resumed", setup.Registry,
+            configuration: configuration, playerIdentity: identities, issueReports: reports);
+        Assert.True((await resumed.SignIn(run.Other, key)).Authenticated);
+        await AssertHidden(resumed);
+        var ended = await SubmitResumeCommand(session, run.Journal, run.Other, new SurrenderCommand());
+        Assert.Equal(MatchStatuses.Finished, ended.State.Status);
+        var detail = (await resumed.AdminGetReport(id)).Value!;
         Assert.Equal("reviewed", detail.Resolution);
         Assert.Equal(savedPrompt, detail.Prompt!.Value.GetRawText());
     }
