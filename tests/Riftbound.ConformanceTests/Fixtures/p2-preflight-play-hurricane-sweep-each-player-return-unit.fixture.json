@@ -12,7 +12,7 @@
     {
       "source": "official/card-catalog.zh-CN.json",
       "locator": "OGN·187/298 飓风席卷",
-      "note": "官方卡面：费用 4；从下一名玩家开始，每名玩家可以选择让一名单位返回其所属的手牌。当前 fixture 在 2P preflight 中用目标列表按座位选择顺序记录 P2 与 P1 各自选择的单位，逐玩家 prompt 暂缓。"
+      "note": "官方卡面：费用 4；从下一名玩家开始，每名玩家可以选择让一名单位返回其所属的手牌。两名玩家在结算时依次选择。"
     },
     {
       "source": "《符文战场》核心规则_260330.pdf",
@@ -101,7 +101,7 @@
         "cmdType": "PLAY_CARD",
         "sourceObjectId": "P1-SPELL-HURRICANE-SWEEP",
         "cardNo": "OGN·187/298",
-        "targetObjectIds": ["P2-HURRICANE-ENEMY-001", "P1-HURRICANE-FRIENDLY-001"]
+        "targetObjectIds": []
       }
     },
     {
@@ -117,15 +117,37 @@
       "cmd": {
         "cmdType": "PASS_PRIORITY"
       }
+    },
+    {
+      "playerId": "P2",
+      "clientIntentId": "hurricane-sweep-choice-0",
+      "cmd": {
+        "cmdType": "PAY_COST",
+        "paymentId": "REPLACEMENT:2:0",
+        "paymentWindow": "RULE_REPLACEMENT",
+        "paymentChoiceIds": ["P2-HURRICANE-ENEMY-001"]
+      }
+    },
+    {
+      "playerId": "P1",
+      "clientIntentId": "hurricane-sweep-choice-1",
+      "cmd": {
+        "cmdType": "PAY_COST",
+        "paymentId": "REPLACEMENT:2:1",
+        "paymentWindow": "RULE_REPLACEMENT",
+        "paymentChoiceIds": ["P1-HURRICANE-FRIENDLY-001"]
+      }
     }
   ],
   "expected": {
-    "finalTick": 3,
+    "finalTick": 5,
     "eventKinds": [
       "CARD_PLAYED",
       "COST_PAID",
       "STACK_ITEM_ADDED",
       "PRIORITY_PASSED",
+      "RULE_CHOICE_REQUESTED",
+      "RULE_CHOICE_REQUESTED",
       "PRIORITY_PASSED",
       "STACK_ITEM_RESOLVED",
       "UNIT_RETURNED_TO_HAND",
@@ -151,17 +173,19 @@
           "controllerId": "P1",
           "sourceObjectId": "P1-SPELL-HURRICANE-SWEEP",
           "cardNo": "OGN·187/298",
-          "targetObjectIds": ["P2-HURRICANE-ENEMY-001", "P1-HURRICANE-FRIENDLY-001"],
+          "targetObjectIds": [],
           "effectKind": "HURRICANE_SWEEP_EACH_PLAYER_MAY_RETURN_UNIT"
         }
       },
       { "kind": "PRIORITY_PASSED" },
+      { "kind": "RULE_CHOICE_REQUESTED", "payload": { "playerId": "P2", "choiceId": "REPLACEMENT:2:0" } },
+      { "kind": "RULE_CHOICE_REQUESTED", "payload": { "playerId": "P1", "choiceId": "REPLACEMENT:2:1" } },
       { "kind": "PRIORITY_PASSED" },
       { "kind": "STACK_ITEM_RESOLVED" },
       {
         "kind": "UNIT_RETURNED_TO_HAND",
-        "tick": 3,
-        "sequence": 7,
+        "tick": 5,
+        "sequence": 9,
         "payload": {
           "sourceObjectId": "P1-SPELL-HURRICANE-SWEEP",
           "targetObjectId": "P2-HURRICANE-ENEMY-001",
@@ -170,8 +194,8 @@
       },
       {
         "kind": "UNIT_RETURNED_TO_HAND",
-        "tick": 3,
-        "sequence": 8,
+        "tick": 5,
+        "sequence": 10,
         "payload": {
           "sourceObjectId": "P1-SPELL-HURRICANE-SWEEP",
           "targetObjectId": "P1-HURRICANE-FRIENDLY-001",
