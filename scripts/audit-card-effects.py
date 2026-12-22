@@ -2083,7 +2083,7 @@ def paid_power_unit_passive_route(card: dict, clause: dict, sources: Sources) ->
     ]
     exact = exact and all(any(all(token in body for token in tokens) for body in members(filename, name))
                           for filename, name, tokens in checks)
-    exact = exact and any(body.count("return DeferredResolutionViews.Materialize(RecordPowerPayments(state,") == 3
+    exact = exact and any(body.count("return Publish(RecordPowerPayments(state,") == 3
                           for body in members("CoreRuleEngine.RuleChoices.cs", "ResolveAsync"))
     exact = exact and "ValidatePowerPaymentHistory(authoritativeState, ruleCommands, ruleEvents, errors)" \
         in executable_member(sources, "MatchRecovery.cs", "ValidateFrame")
