@@ -132,11 +132,11 @@ public sealed class PlayDiscardEffectTests
         var initial = Position(Pleasure);
         AssertBlocked(initial, "NO_TARGET");
         var game = new Driver(RadUnitEffectTestFixture.Place(initial, "ENEMY", "P2", "BATTLEFIELD", "OTHER"));
-        var requirement = AssertTargets(game, 1, 2);
+        var requirement = AssertTargets(game, 1, 1);
         var byIndex = requirement.GetProperty("targetChoicesByIndex");
         var choices = byIndex.GetProperty("0");
         Assert.Equal("ENEMY", Assert.Single(choices.EnumerateArray()).GetProperty("id").GetString());
-        Assert.Empty(byIndex.GetProperty("1").EnumerateArray());
+        Assert.False(byIndex.TryGetProperty("1", out _));
         await Reject(game.State, "P1", new PlayCardCommand("SOURCE", Pleasure, []));
         await game.PlayQuoted("P1", new("SOURCE", Pleasure, ["ENEMY"]));
         await game.Top();
@@ -147,16 +147,17 @@ public sealed class PlayDiscardEffectTests
     }
 
     [Fact]
-    public async Task SinfulPleasureWithAnotherCardRequiresBothTargetsInOrder()
+    public async Task SinfulPleasureOnlyTargetsTheUnitAndAsksForTheDiscardOnResolution()
     {
         var initial = Put(Position(Pleasure), "SPARE", Bully, "P1", "HAND");
         var game = new Driver(RadUnitEffectTestFixture.Place(initial, "ENEMY", "P2", "BATTLEFIELD", "OTHER"));
-        AssertTargets(game, 2, 2);
-        await Reject(game.State, "P1", new PlayCardCommand("SOURCE", Pleasure, ["ENEMY"]));
+        AssertTargets(game, 1, 1);
+        await Reject(game.State, "P1", new PlayCardCommand("SOURCE", Pleasure, ["SPARE", "ENEMY"]));
         await Reject(game.State, "P1", new PlayCardCommand("SOURCE", Pleasure, ["SPARE"]));
         await Reject(game.State, "P1", new PlayCardCommand("SOURCE", Pleasure, ["SPARE", "OTHER"]));
-        await game.PlayQuoted("P1", new("SOURCE", Pleasure, ["SPARE", "ENEMY"]));
+        await game.PlayQuoted("P1", new("SOURCE", Pleasure, ["ENEMY"]));
         await game.Top();
+        await SpellResolutionRegressionTests.ChooseDiscard(game, "SPARE");
         Assert.Equal(["SPARE", "SOURCE"], game.State.PlayerZones["P1"].Graveyard);
         Assert.Contains("ENEMY", game.State.PlayerZones["P2"].Graveyard);
     }

@@ -10,6 +10,8 @@ export type Cue =
   | "play-opp"
   | "cast"
   | "cast-opp"
+  | "draw"
+  | "draw-opp"
   | "hit"
   | "destroy"
   | "clash"
@@ -250,6 +252,14 @@ export function cue(kind: Cue) {
       whoosh(a, now, 0.35, 0.22, mine ? 500 : 400, mine ? 5200 : 3600);
       tone(a, now, mine ? 440 : 330, 0.35, 0.05, "triangle", mine ? 1320 : 880, 0.6);
       bell(a, now + 0.28, mine ? 1568 : 1175, 0.6, 0.04, 0.8);
+      break;
+    }
+    case "draw":
+    case "draw-opp": {
+      // A card slid off the deck: a short papery brush and a little air, quieter from the other side.
+      const mine = kind === "draw";
+      noise(a, now, 0.09, mine ? 0.16 : 0.09, mine ? 2900 : 2300, { q: 0.7, shape: 1.5, sweepTo: mine ? 4200 : 3200, send: 0.1 });
+      whoosh(a, now + 0.03, 0.2, mine ? 0.07 : 0.04, mine ? 800 : 650, mine ? 2300 : 1700);
       break;
     }
     case "hit":

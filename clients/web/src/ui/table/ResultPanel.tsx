@@ -23,7 +23,8 @@ export function ResultPanel({
   outgoing,
   onLook,
 }: {
-  winner: string;
+  /** Null when both players were given the loss. */
+  winner: string | null;
   meId: string;
   me: SnapshotPlayer;
   opp?: SnapshotPlayer;
@@ -47,7 +48,7 @@ export function ResultPanel({
       <span className="result__rays" aria-hidden />
       {winner === meId && <Confetti />}
       <motion.p className="result__title" initial={{ scale: 1.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 260, damping: 18 }}>
-        {winner === meId ? "胜利" : "落败"}
+        {winner === meId ? "胜利" : winner ? "落败" : "双负"}
       </motion.p>
       {series && series.bestOf > 1 ? (
         <>

@@ -480,6 +480,8 @@ public sealed partial class CoreRuleEngine
                         || damageSource.ObjectGeneration != c.Borrower.Object.Generation
                         || !IsFaceUpNonStandbyUnit(damageSource) || !IsObjectOnField(zones, damageSource.ObjectId)) continue;
                     baseDamage = ResolveCurrentFieldUnitPower(current, damageSource);
+                    // CN 438.2.a / 715.4: zero damage cannot receive bonus damage.
+                    if (baseDamage == 0) continue;
                 }
                 var amount = ApplySpellSkillDamageBonuses(current, item.ControllerId, id, baseDamage, item);
                 var damage = ApplyDamageToCardObject(current, cards, item.ControllerId, id, amount, destroyed,
