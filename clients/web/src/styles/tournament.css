@@ -537,3 +537,25 @@
   max-height: 460px;
   overflow-y: auto;
 }
+
+/* 观战 stands where a table's result will (#1278); the row and the bracket box keep their height. */
+.tpair__watch {
+  justify-self: end;
+  margin-block: -5px;
+}
+.bmatch:has(.bmatch__watch) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.bmatch:has(.bmatch__watch) .bmatch__p {
+  grid-column: 1;
+}
+.bmatch__watch {
+  grid-area: 1 / 2 / span 2;
+  align-self: center;
+  margin-right: 8px;
+}
+/* On the watch page the call takes the row a replay gives its game tabs. */
+.tcall--watch {
+  grid-area: games;
+  margin: 12px 16px 0;
+}
