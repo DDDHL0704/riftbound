@@ -632,7 +632,8 @@ export class GameClient {
 
     connection.on("Joined", (m: ServerMessage<PlayerSession>) => {
       const session = m.payload;
-      const seat = this.askedFor(m.roomId);
+      // It counts whatever was put down to the ask before: the refusal of another action can come in between.
+      const seat = this.askedFor(m.roomId) ?? this.asked.find((s) => !s.given && sameRoom(s.roomId, m.roomId));
       if (seat) seat.given = true;
       // The player left while it was on its way, and the server has the leaving right behind it.
       if (seat?.withdrawn) return;
@@ -1603,6 +1604,8 @@ export class GameClient {
     const receipt = await this.connection
       .invoke<{ accepted: boolean; inviteId?: string | null; roomId?: string | null; errorCode?: string | null; errorMessage?: string | null }>("InviteRematch", roomId)
       .catch(() => null);
+    // Cut off before the receipt, the result sent to both players may have come first.
+    if (!receipt && this.agreed?.from === roomId) return this.enterRematch(this.agreed.to);
     if (!receipt?.accepted || !receipt.inviteId) {
       const code = receipt?.errorCode ?? "";
       this.toast(INVITE_ERRORS[code] ?? (receipt?.errorMessage || "再约没有发出去。"));
