@@ -2,7 +2,7 @@ import { Component, useEffect, useState, type CSSProperties } from "react";
 import { motion } from "motion/react";
 import { client, type EventBatch } from "../net/client";
 import { cardInfo } from "../game/cards";
-import { planChanges, type UnitChange } from "../game/changes";
+import { planChanges, planTable, type TableChange, type UnitChange } from "../game/changes";
 import { flightDelay, flightTime, planFlights, type Flight, type Spot } from "../game/flights";
 import { motionSpeed } from "../game/motion";
 import type { PlayRecord } from "../game/plays";
@@ -195,8 +195,10 @@ type FlightsProps = {
   quiet?: boolean;
 };
 
-/** What one step gives to show: cards that go somewhere, and units that changed where they stand. */
-type Step = { leaving: Leaving[]; changes: UnitChange[] };
+/** What one step gives to show: cards that go somewhere, units that changed where they stand, and the table around them. */
+type Step = { leaving: Leaving[]; changes: UnitChange[]; table: TableChange; chain: Pos | null };
+/** A card that breaks apart on the chain. */
+type Broken = Pos & { id: number; cardNo?: string; wait: number; ends: number };
 
 /**
  * Cards drawn, discarded, returned to a hand or recycled fly from where they were to where they went, as does gear put
@@ -204,8 +206,8 @@ type Step = { leaving: Leaving[]; changes: UnitChange[] };
  * The card itself is in its new place at once: a drawn one waits in the hand unseen, but it can already be played. A
  * class, as only getSnapshotBeforeUpdate still sees the old board at the moment the new one replaces it.
  */
-export class Flights extends Component<FlightsProps, { flying: Flying[] }> {
-  state = { flying: [] as Flying[] };
+export class Flights extends Component<FlightsProps, { flying: Flying[]; broken: Broken[] }> {
+  state = { flying: [] as Flying[], broken: [] as Broken[] };
   /** The last batch that is on the board; at the start all of them are history. */
   private seen = this.props.batches.at(-1)?.seq ?? 0;
   private frame = 0;
@@ -218,20 +220,26 @@ export class Flights extends Component<FlightsProps, { flying: Flying[] }> {
     const follows = !frames || batches[0]?.seq === this.seen + 1;
     this.seen = batches.at(-1)?.seq ?? this.seen;
     if (!follows) return "jump";
-    if (quiet || prev.quiet || document.hidden) return null;
+    if (quiet || prev.quiet) return null;
     const events = fresh.flatMap((b) => b.events);
+    const table = planTable(prev.snapshot, snapshot, events);
+    // Nothing is drawn in a background tab, but it is heard, as is all else that happens there.
+    if (document.hidden) return { leaving: [], changes: [], table, chain: null };
     const leaving = planFlights(prev.snapshot, snapshot, events, meId).flatMap((flight) => {
       const el = standing(flight.from);
       const start = el && boxOf(el);
       return start ? [{ ...flight, start }] : [];
     });
-    return { leaving, changes: planChanges(prev.snapshot, snapshot, events) };
+    // A replay and a watcher's table have no chain to point at: there it is the middle of the table.
+    const chain = table.countered.length ? centre(document.querySelector(".chainchip__pile") ?? document.querySelector(".fields")) : null;
+    return { leaving, changes: planChanges(prev.snapshot, snapshot, events), table, chain };
   }
 
   componentDidUpdate(_prev: FlightsProps, _state: unknown, step: Step | "jump" | null) {
     if (step === "jump") return this.clear();
     if (step?.leaving.length) this.launch(step.leaving);
     if (step?.changes.length) showChanges(step.changes, step.leaving);
+    if (step) this.showTable(step);
   }
 
   componentWillUnmount() {
@@ -242,7 +250,7 @@ export class Flights extends Component<FlightsProps, { flying: Flying[] }> {
   private clear() {
     for (const { slot } of this.state.flying) for (const time of ["--fly", "--wait"]) slot?.style.setProperty(time, "0s");
     for (const cls of LIGHTS) for (const el of document.querySelectorAll(`.${cls}`)) el.classList.remove(cls);
-    if (this.state.flying.length) this.setState({ flying: [] });
+    if (this.state.flying.length || this.state.broken.length) this.setState({ flying: [], broken: [] });
   }
 
   private launch(leaving: Leaving[]) {
@@ -268,8 +276,23 @@ export class Flights extends Component<FlightsProps, { flying: Flying[] }> {
     this.frame ||= requestAnimationFrame(this.follow);
   }
 
+  /** Around the cards: a countered one breaks on the chain, a legend that acts is ringed. Match point is only heard here; the score column shows it (ScoreSpine). */
+  private showTable({ table: { countered, legends, point }, chain }: Step) {
+    if (!this.props.frames) {
+      if (countered.length) cue("counter");
+      if (point.length) cue(point.includes(this.props.meId) ? "point" : "point-opp");
+    }
+    if (motionSpeed() === "off" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    legends.forEach((id, i) => flash(byOid(id), "fx-legend", 1000, { "--after": `${flightDelay(i, legends.length)}s` }));
+    if (!chain) return;
+    const now = performance.now();
+    const broken = countered.map((cardNo, i) => ({ ...chain, cardNo, id: ++seq, wait: flightDelay(i, countered.length), ends: now + (flightDelay(i, countered.length) + BREAK_S) * 1000 + 200 }));
+    this.setState((s) => ({ broken: [...s.broken, ...broken] }));
+    this.frame ||= requestAnimationFrame(this.follow);
+  }
+
   /**
-   * Runs while cards fly. One that has landed, or whose card has left its place again, goes; the others aim for where
+   * Runs while cards fly or break. One that has landed, or whose card has left its place again, goes; the others aim for where
    * their place is now, as a hand makes room and lies flat once it is long.
    */
   private follow = (now: number) => {
@@ -280,22 +303,55 @@ export class Flights extends Component<FlightsProps, { flying: Flying[] }> {
       return [Math.hypot(end.x - f.end.x, end.y - f.end.y) < 1 ? f : { ...f, end }];
     });
     if (next.length < flying.length || next.some((f, i) => f !== flying[i])) this.setState({ flying: next });
-    this.frame = next.length ? requestAnimationFrame(this.follow) : 0;
+    const whole = this.state.broken.filter((b) => now < b.ends);
+    if (whole.length < this.state.broken.length) this.setState({ broken: whole });
+    this.frame = next.length || whole.length ? requestAnimationFrame(this.follow) : 0;
   };
 
   render() {
-    if (!this.state.flying.length) return null;
+    const { flying, broken } = this.state;
+    if (!flying.length && !broken.length) return null;
     return (
       <div className="stage" aria-hidden>
-        {this.state.flying.map((f) => (
+        {flying.map((f) => (
           <FlyingCard key={f.id} flight={f} />
+        ))}
+        {broken.map((b) => (
+          <BreakingCard key={b.id} card={b} />
         ))}
       </div>
     );
   }
 }
 
-const LIGHTS = ["fx-might", "fx-stun", "fx-boon"];
+/** Seconds a countered card takes to break apart. */
+const BREAK_S = 0.6;
+/** The pieces: their outline on the card, in percent, and the way each one goes. */
+const PIECES = (() => {
+  const [x, y] = [46, 42];
+  const rim = [[0, 0], [38, 0], [100, 0], [100, 45], [100, 100], [55, 100], [0, 100], [0, 52]];
+  return rim.map(([ax, ay], i) => {
+    const [bx, by] = rim[(i + 1) % rim.length];
+    const [dx, dy] = [(ax + bx) / 2 - x, ((ay + by) / 2 - y) * 1.4];
+    return { clip: `polygon(${x}% ${y}%, ${ax}% ${ay}%, ${bx}% ${by}%)`, dx, dy, turn: (i % 2 ? 1 : -1) * (14 + i * 5) };
+  });
+})();
+
+/** A spell or an ability that was countered: its card stands out from the chain and falls to pieces. */
+function BreakingCard({ card: b }: { card: Broken }) {
+  const image = cardInfo(b.cardNo)?.image;
+  return (
+    <span className="breaking" style={vars({ left: `${b.x}px`, top: `${b.y}px`, "--wait": `${b.wait}s` })}>
+      {PIECES.map((p, i) => (
+        <i key={i} className="breaking__bit" style={vars({ clipPath: p.clip, "--dx": `${p.dx}px`, "--dy": `${p.dy}px`, "--turn": `${p.turn}deg` })}>
+          {image && <Art src={image} className="card__art" fallback={null} />}
+        </i>
+      ))}
+    </span>
+  );
+}
+
+const LIGHTS = ["fx-might", "fx-stun", "fx-boon", "fx-legend"];
 
 /**
  * A unit's might goes up or down, or it is stunned or given a boon: shown on the unit itself (stage.css, .fx-might and

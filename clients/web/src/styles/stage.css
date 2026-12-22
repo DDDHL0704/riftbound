@@ -596,6 +596,124 @@ body:has(.decide.is-side .decide__body > *) .lastplayed {
   }
 }
 
+/* ---------- the table around the cards ---------- */
+
+/* A countered spell or ability stands out from the chain and breaks. */
+.breaking {
+  position: absolute;
+  width: 104px;
+  aspect-ratio: 1 / var(--card-ratio);
+  margin: calc(104px * var(--card-ratio) / -2) 0 0 -52px;
+  animation: breaking-out 0.6s ease-out var(--wait) both;
+}
+@keyframes breaking-out {
+  from {
+    opacity: 0;
+    transform: scale(0.42);
+  }
+  22%,
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.breaking__bit {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--back);
+  animation: breaking-bit 0.6s cubic-bezier(0.3, 0.1, 0.6, 1) var(--wait) both;
+}
+.breaking__bit::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  animation: breaking-flash 0.6s linear var(--wait);
+}
+@keyframes breaking-bit {
+  0%,
+  34% {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--dx), calc(var(--dy) + 26px)) rotate(var(--turn)) scale(0.8);
+  }
+}
+@keyframes breaking-flash {
+  22% {
+    opacity: 0;
+  }
+  32% {
+    opacity: 0.75;
+  }
+  52% {
+    opacity: 0;
+  }
+}
+
+/* A legend used an ability: a ring of light around it, once. */
+.obj.fx-legend > .card-slot::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  z-index: 1;
+  border-radius: 12px;
+  pointer-events: none;
+  border: 2px solid rgba(255, 236, 190, 0.95);
+  box-shadow:
+    0 0 20px 4px rgba(255, 210, 122, 0.75),
+    inset 0 0 14px rgba(255, 210, 122, 0.5);
+  animation: legend-ring 0.6s ease-out var(--after) both;
+}
+@keyframes legend-ring {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1.01);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.1);
+  }
+}
+
+/* One more point wins: that side's end of the score column stays lit, along its edges only, as its numbers have the side's colour too. */
+.spine {
+  position: relative;
+  isolation: isolate;
+}
+.spine.is-point-opp::before,
+.spine.is-point-me::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 50%;
+  z-index: -1;
+  background:
+    radial-gradient(14px 100% at 0 0, var(--c), transparent),
+    radial-gradient(14px 100% at 100% 0, var(--c), transparent),
+    linear-gradient(var(--c), transparent 12px);
+  animation: point-glow 1.4s ease-in-out infinite alternate;
+  --c: var(--glacier);
+}
+.spine.is-point-me::after {
+  inset: 50% 0 0;
+  transform: scaleY(-1);
+  --c: var(--brass);
+}
+@keyframes point-glow {
+  to {
+    opacity: 0.5;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .stage {
     display: none;
@@ -616,7 +734,9 @@ body:has(.decide.is-side .decide__body > *) .lastplayed {
   .obj.stage-lunge,
   .obj.stage-brace,
   .field__card.stage-flip,
-  .field__card.stage-hold {
+  .field__card.stage-hold,
+  .spine.is-point-opp::before,
+  .spine.is-point-me::after {
     animation: none;
   }
 }
