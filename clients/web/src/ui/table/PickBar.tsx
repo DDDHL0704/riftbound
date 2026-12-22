@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { motion, useIsPresent } from "motion/react";
-import { choiceObjectIds, manaCostAt, type ActionStep, type ObjectAction } from "../../game/actions";
+import { choiceObjectIds, isAbility, manaCostAt, type ActionStep, type ObjectAction } from "../../game/actions";
 import { cardInfo, cardName, paymentChoiceLabel } from "../../game/cards";
 import type { Choice, GameObject } from "../../game/types";
 import type { PointedLink } from "./hooks";
@@ -206,7 +206,7 @@ export function PickBar({ pick, cardNo, step, choices, otherActions, onOtherActi
   const info = cardInfo(cardNo);
   const moving = pick.action.cmdType === "MOVE_UNIT";
   const payment = paymentLine(pick);
-  const recycles = neededPower(pick) > 0 || pick.ownRunes ? payingRecycles(pick) : [];
+  const recycles = neededPower(pick) > 0 || pick.handPicked || pick.ownRunes?.length ? payingRecycles(pick) : [];
   const [tip, dismissTip] = useFirstTip("recycle", !step && recycles.length > 0);
   // While it fades out after the prompt changed, its choices belong to a prompt that is gone.
   const leaving = !useIsPresent();
@@ -296,7 +296,7 @@ export function PickBar({ pick, cardNo, step, choices, otherActions, onOtherActi
           <>
             {pick.action.legends.length > 0 && <LegendPayment pick={pick} objects={objects} badges={badges} onLegend={onLegend} onLegendRune={onLegendRune} />}
             {payment && <p className={`pickbar__hint${payment.short ? " pickbar__hint--warn" : ""}`}>{payment.text}</p>}
-            {tip && <Coach text="这张牌还要符能：勾选下面的符文把它回收，每枚得 1 点它颜色的符能。" onClose={dismissTip} />}
+            {tip && <Coach text="还要付符能：勾选下面的符文把它回收，每枚得 1 点它颜色的符能。" onClose={dismissTip} />}
             {pick.action.variablePower && (
               <VariablePower prefix={pick.action.variablePower} chosen={pick.sel.optionalCosts} onChange={onSetCosts} />
             )}
@@ -330,7 +330,7 @@ export function PickBar({ pick, cardNo, step, choices, otherActions, onOtherActi
             )
           : (
             <button className="btn btn--primary btn--small" onClick={onConfirm} disabled={payment?.short || !legendReady(pick)}>
-              确认{pick.action.label.split(" · ")[0]}
+              确认{isAbility(pick.action) ? "" : pick.action.label.split(" · ")[0]}
             </button>
           )}
       </div>

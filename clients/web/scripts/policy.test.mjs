@@ -66,3 +66,22 @@ test("a rule choice is answered with one option, and only an ordinary payment re
   assert.deepEqual(answers(["PAY", "DECLINE"], "TRIGGER_COST", ["RECYCLE_RUNE:R1", "RECYCLE_RUNE:R2"]), [["PAY", "RECYCLE_RUNE:R1"], ["DECLINE"]]);
   assert.deepEqual(answers(["PAY", "DECLINE"], "TRIGGER_COST", []), [["DECLINE"]]);
 });
+
+test("an ability is used with the runes of its color and for the target it takes, or left alone", () => {
+  const runes = { P1: "purple", R1: "red", R2: "red" };
+  const uses = (colors, requirement = {}) => {
+    const ids = Object.keys(runes).filter((id) => colors.includes(runes[id])).map((id) => `RECYCLE_RUNE:${id}`);
+    const bindings = [["targetObjectIds", "selectedTargets"], ["optionalCosts", "selectedOptionalCosts"]].map(([field, source]) => ({ field, source }));
+    const req = {
+      sourceObjectId: "U1", manaCost: 0, availableMana: 0, powerCost: 0, powerCostByTrait: { red: 1 }, availablePower: 0, availablePowerByTrait: {},
+      paymentResourceChoices: list(...ids), paymentResourcePowerByChoice: Object.fromEntries(ids.map((id) => [id, { trait: runes[id.slice(13)], power: 1 }])), ...requirement,
+    };
+    const ability = { action: "ACTIVATE_ABILITY", enabled: true, label: "技能", commandTemplate: { cmdType: "ACTIVATE_ABILITY", bindings }, metadata: { sourceRequirements: [req] } };
+    return decide({ promptId: "p", actionable: true, view: { type: "MAIN_ACTION" }, candidates: [ability] }, snapshot, "甲", "normal").map((o) => o.cmd.optionalCosts);
+  };
+  assert.deepEqual(uses(["purple", "red"]), [["RECYCLE_RUNE:R1"]]);
+  assert.deepEqual(uses(["purple"]), []);
+  const warded = { minTargetCount: 1, maxTargetCount: 1, targetChoicesByIndex: { 0: list("V") }, spellshieldTaxPowerByTargetObjectId: { V: 1 } };
+  assert.deepEqual(uses(["purple", "red"], warded), [["RECYCLE_RUNE:R1", "RECYCLE_RUNE:P1"]]);
+  assert.deepEqual(uses(["red"], { ...warded, spellshieldTaxPowerByTargetObjectId: { V: 2 } }), []);
+});
