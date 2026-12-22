@@ -94,8 +94,10 @@ public sealed class BattlefieldDefenseRoleTests
         await game.ColdCheckpoint();
     }
 
-    [Fact]
-    public async Task IcevaleArcherCanPayAndDebuffBeforeBattleDamage()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task IcevaleArcherCanPayAndDebuffBeforeBattleDamage(bool pay)
     {
         var game = await StartBattle("OGN·278/298", "P1", attackerCardNo: "UNL-065/219");
         var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
@@ -106,11 +108,19 @@ public sealed class BattlefieldDefenseRoleTests
         var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
         Assert.Equal(1, payment.ManaCost);
         var before = game.State.CardObjects["HOST"].Power;
-        await game.Act("P2", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
+        var mana = game.State.RunePools["P2"].Mana;
+        await game.Act("P2", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, [pay ? "PAY" : "DECLINE"]));
+        Assert.Equal(pay ? mana - 1 : mana, game.State.RunePools["P2"].Mana);
         Assert.Equal(before, game.State.CardObjects["HOST"].Power);
-        await game.Top();
-        Assert.Equal(before - 1, game.State.CardObjects["HOST"].Power);
+        Assert.Equal(pay ? 1 : 0, game.State.StackItems.Count);
+        if (pay) await game.Top();
+        Assert.Equal(pay ? before - 1 : before, game.State.CardObjects["HOST"].Power);
         Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "BATTLE_DAMAGE_ASSIGNMENT_OPENED");
+        await game.ColdCheckpoint();
+        await Ven014And030EmpoweredCombatConsumerTests.FinishCombat(game);
+        Assert.Contains("HOST", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Equal(pay, game.State.PlayerZones["P2"].Battlefields.Contains("ATTACKER"));
+        Assert.Single(game.Events(), e => e.Event.Kind == "PAYMENT_WINDOW_OPENED");
         await game.ColdCheckpoint();
     }
 

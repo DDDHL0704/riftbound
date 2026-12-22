@@ -64,6 +64,26 @@ public sealed class LastBreathRepetitionTests
         await game.Replay();
     }
 
+    // The opponent holds a card here because the crab looks at a hand before it grants its experience.
+    [Theory]
+    [InlineData(1)] [InlineData(2)]
+    public async Task EachAmplifierAddsAnIndependentRevealOfTheCrab(int amplifiers)
+    {
+        var state = RadUnitEffectTestFixture.Place(Position("UNL-053/219"), "UNIT", "P1", "BATTLEFIELD", "BF");
+        for (var i = 0; i < amplifiers; i++) state = AddAmplifier(state, "AMP-" + i, "P1", "BF");
+        var game = new Driver(Put(state, "SECRET", "OGN·219/298", "P2", "HAND"));
+        await KillUnit(game); await Order(game);
+        Assert.Equal(amplifiers + 1, game.State.StackItems.Count);
+        for (var i = 0; i <= amplifiers; i++)
+        {
+            await game.Top();
+            var look = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            await game.Act("P1", new ChooseCardsCommand(look.ChoiceId, look.ChoiceWindow, []));
+            Assert.Equal(i + 1, game.State.PlayerExperience["P1"]);
+        }
+        Assert.Empty(game.State.StackItems); await game.Replay();
+    }
+
     [Theory]
     [InlineData("OTHER", "P1", false, 1)]
     [InlineData("BF", "P2", false, 1)]

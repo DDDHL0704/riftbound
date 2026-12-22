@@ -264,11 +264,6 @@ public sealed partial class CoreRuleEngine
         string timing, string eventKind, long? capturedTick = null)
         => CaptureUnitEvents(state.PlayerZones, state.CardObjects, attackers, "ATTACK")
             .Where(o => UnitEventCaptureConditionSatisfied(state, o))
-            // Imported declarations with a preselected target go through their
-            // payment path. The battle duel supplies the ordinary skill prompt.
-            .Where(o => UnitEventSpecForContext(o.Context)?.Effect != MightUnitHereEffect
-                || timing == TimingStates.SpellDuelOpen && IsInitialBattleDuel(state, out var battle)
-                    && battle.BattlefieldTargetObjectIds.Length == 0)
             .Concat(CaptureFriendlyAttackHere(state, attackers))
             .Concat(CaptureSoloRoleObservers(state, attackers, "ATTACK")).Select(o => CaptureUnitEventFacts(state, o))
             .Select((o, i) => UnitEventTrigger(o, capturedTick ?? state.Tick + 1, i, eventKind, timing)).ToArray();
@@ -748,7 +743,7 @@ public sealed partial class CoreRuleEngine
             return ResolveUnitEventPointGain(state, item, spec.Amount);
         if (spec.Effect == "NEXT_CARD_COST_REDUCTION") {
             CardBehaviorRegistry.TryGetByCardNo(context.CardNo, out var reducer);
-            var marker = BuildSourceNextSpellCostReductionEffectId(reducer, item.ControllerId, item.SourceObjectId);
+            var marker = BuildSourceNextSpellCostReductionEffectId(state.UntilEndOfTurnEffects, reducer, item.ControllerId, item.SourceObjectId);
             return NoopStackResolutionResult(state) with {
                 UntilEndOfTurnEffects = AddUntilEndOfTurnEffect(state.UntilEndOfTurnEffects, marker),
                 Events = [new("NEXT_CARD_COST_REDUCTION_GRANTED", "本回合下一张卡牌减费", new Dictionary<string, object?> {
