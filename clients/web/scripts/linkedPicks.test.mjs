@@ -5,7 +5,7 @@ import { runnerImport } from "vite";
 
 const load = async (file) => (await runnerImport(file, { configFile: false })).module;
 const { buildCommand, initialSelection, objectActions } = await load("./src/game/actions.ts");
-const { aheadStep, applyChoice, carryPick, placeFiltered, rewind, targetOptions } = await load("./src/ui/table/pick.ts");
+const { aheadStep, applyChoice, carryPick, droppedChoice, placeFiltered, rewind, targetOptions } = await load("./src/ui/table/pick.ts");
 const { decide } = await load("./src/ai/policy.ts");
 
 const list = (...ids) => ids.map((id) => ({ id, label: id }));
@@ -120,6 +120,19 @@ test("虚空来袭: each unit is offered the places it can go to, on its own", (
 test("虚空来袭: a server that lists the places by step only offers them all, as before", () => {
   const { movementDestinationChoicesByTargetObjectId: _places, ...old } = assault;
   assert.deepEqual(offered(answer(play(old), "U1")), [HOME, F1, F2]);
+});
+
+test("a card dropped where units lie over each other takes the uppermost it can", () => {
+  // Ids under the pointer run from the top down; the server lists its choices in an order of its own.
+  const dropped = (requirement, ...ids) => droppedChoice(play(requirement), ids)?.choice.id;
+  const spell = { minTargetCount: 1, maxTargetCount: 1, targetChoicesByIndex: { 0: list("A", "B", "C") } };
+  assert.deepEqual([dropped(spell, "B", "A", "BASE"), dropped(spell, "A", "B", "BASE")], ["B", "A"]);
+  // B is among the choices but starts no legal set of targets, so the one below it is taken.
+  assert.equal(dropped({ ...spell, legalTargetSelections: [["A"], ["C"]] }, "B", "C", "A"), "C");
+  assert.equal(dropped(spell, "BASE"), undefined);
+  // 残酷复活 takes the unit to destroy this way too, ahead of the one to bring back.
+  const revive = revival(...sacrifices);
+  assert.deepEqual([dropped(revive, "LARGE", "ALLY"), dropped(revive, "ALLY", "LARGE")], [destroy("LARGE"), destroy("ALLY")]);
 });
 
 test("the computer opponent only makes plays that go together", () => {

@@ -59,6 +59,7 @@ import {
   carryPick,
   chooseLegend,
   chosenLegend,
+  droppedChoice,
   GROUP,
   legendRuneChoices,
   offeredCosts,
@@ -579,9 +580,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     setMenuFor(null);
     setRuneSel([]);
     let p: Pick = { action, sel: initialSelection(action), step: 0, group: [] };
-    const dropped = (step?: ActionStep) => step?.choices.find((c) => choiceObjectIds(c).some((id) => dropIds.includes(id)));
-    const first = [action.steps[0], aheadStep(p)].find(dropped);
-    if (first) p = applyChoice(p, first, dropped(first)!.id);
+    const dropped = droppedChoice(p, dropIds);
+    if (dropped) p = applyChoice(p, dropped.step, dropped.choice.id);
     advance(p);
   };
 
