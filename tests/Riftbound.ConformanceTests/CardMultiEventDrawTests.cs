@@ -70,10 +70,11 @@ public sealed class CardMultiEventDrawTests
         var initial = RadGearTestPosition.Put(Position(), "SPELL", "OGN·008/298", "P1", "HAND");
         initial = RadUnitEffectTestFixture.Place(initial, "ENEMY", "P2", "BATTLEFIELD", "OTHER");
         var game = new Driver(initial);
-        await game.Act("P1", new PlayCardCommand("SPELL", "OGN·008/298", ["UNIT", "ENEMY"]));
+        await game.Act("P1", new PlayCardCommand("SPELL", "OGN·008/298", ["ENEMY"]));
         Assert.Contains("UNIT", game.State.PlayerZones["P1"].Hand);
         Assert.DoesNotContain(game.State.StackItems, IsDraw);
         await game.Top();
+        await SpellResolutionRegressionTests.ChooseDiscard(game, "UNIT");
         Assert.Contains("UNIT", game.State.PlayerZones["P1"].Graveyard);
         Assert.Equal(2, game.State.CardObjects["ENEMY"].Damage);
         Assert.Empty(game.State.PlayerZones["P1"].Hand);

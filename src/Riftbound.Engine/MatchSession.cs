@@ -3037,7 +3037,7 @@ internal static partial class ActionPromptBuilder
                 [new(StandbyRevealOptionalCost, "免基础费用；额外费用请使用完整出牌面板")],
                 targetChoices,
                 PromptMinTargetCount(state, playerId, behavior, condition, source), count,
-                PromptTargetScopeForBehavior(state, playerId, behavior, source), [StandbyRevealOptionalCost],
+                PromptTargetScopeForBehavior(behavior), [StandbyRevealOptionalCost],
                 !CoreRuleEngine.UsesDeclaredMovementDestination(behavior), CoreRuleEngine.UsesDeclaredMovementDestination(behavior) ? "请使用完整出牌面板选择移动计划" : null)
             {
                 SharedBattlefieldChoicesByTargetObjectId = behavior.TargetsShareBattlefield
@@ -4084,9 +4084,7 @@ internal static partial class ActionPromptBuilder
         int targetIndex,
         string? sourceObjectId = null)
     {
-        var targetScope = PromptTargetScopeForBehavior(state, playerId, behavior, sourceObjectId);
-        if (behavior.TargetScope == CardTargetScopes.FriendlyHandCardThenBattlefieldUnit
-            && targetScope == CardTargetScopes.BattlefieldUnit && targetIndex > 0) return [];
+        var targetScope = PromptTargetScopeForBehavior(behavior);
         if (behavior.MainDeckLookCount > 0
             && targetIndex >= behavior.MainDeckLookTargetStartIndex
             && string.Equals(targetScope, CardTargetScopes.FriendlyMainDeckCard, StringComparison.Ordinal))
@@ -4270,9 +4268,6 @@ internal static partial class ActionPromptBuilder
                 : StackObjectRules.CanChoose(state, objectId, allowAbilities),
             CardTargetScopes.FriendlyBattlefieldUnit => IsPromptControlledBattlefieldObject(state, playerId, objectId),
             CardTargetScopes.FriendlyHandCard => IsPromptFriendlyHandCard(state, playerId, objectId),
-            CardTargetScopes.FriendlyHandCardThenBattlefieldUnit => targetIndex == 0
-                ? IsPromptFriendlyHandCard(state, playerId, objectId)
-                : IsPromptBattlefieldObject(state, objectId) && IsPromptFieldUnitObject(state, objectId),
             CardTargetScopes.FriendlyMainDeckCard => false,
             CardTargetScopes.FriendlyGraveyardCard => IsPromptFriendlyGraveyardCard(state, playerId, objectId),
             CardTargetScopes.AnyGraveyardCard => state.CardObjects.TryGetValue(objectId, out var graveyardCard)
@@ -5561,7 +5556,7 @@ internal static partial class ActionPromptBuilder
         var targetCountConditionApplies = PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
         var minTargetCount = PromptMinTargetCount(state, playerId, behavior, targetCountConditionApplies, sourceObjectId);
         var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, targetCountConditionApplies);
-        var targetScope = PromptTargetScopeForBehavior(state, playerId, behavior, sourceObjectId);
+        var targetScope = PromptTargetScopeForBehavior(behavior);
         var targets = PlayCardTargets(state, playerId, behavior, sourceObjectId);
         var targetChoices = targets.Choices;
         var legalSelections = targets.Selections;
@@ -5978,7 +5973,6 @@ internal static partial class ActionPromptBuilder
             CardTargetScopes.FriendlyUnitThenStackSpell => "友方单位，然后结算链法术",
             CardTargetScopes.FriendlyBattlefieldUnit => "友方战场单位",
             CardTargetScopes.FriendlyHandCard => "己方手牌",
-            CardTargetScopes.FriendlyHandCardThenBattlefieldUnit => "己方手牌，然后战场单位",
             CardTargetScopes.FriendlyMainDeckCard => "己方主牌堆牌",
             CardTargetScopes.FriendlyGraveyardCard => "己方废牌堆牌",
             CardTargetScopes.AnyGraveyardCard => "任意废牌堆牌",

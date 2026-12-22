@@ -14,8 +14,8 @@ public sealed partial class CoreRuleEngine
         => (item.Showcase is not null && behavior.CreatedBaseUnitTokenCountIfShowcase > 0
                 ? behavior.CreatedBaseUnitTokenCountIfShowcase
                 : behavior.CreatedBaseUnitTokenCount) * Math.Max(1, item.EffectRepeatCount)
-            * (behavior.CreatedBaseUnitTokenPerEquipment
-                ? CountControlledPublicFieldEquipmentObjects(state.PlayerZones, state.CardObjects, item.ControllerId) : 1);
+            * (behavior.CreatedBaseUnitTokenPerArmament
+                ? CountControlledPublicFieldEquipmentObjects(state.PlayerZones, state.CardObjects, item.ControllerId, armamentsOnly: true) : 1);
 
     internal static bool ValidCreatedTokenReady(MatchState state, CreatedTokenReadyContext context,
         string effect, string sourceId, string? cardNo = null)
