@@ -3,6 +3,7 @@ import { MessagePackHubProtocol } from "@microsoft/signalr-protocol-msgpack";
 import { accountKey } from "./accountKey";
 import { privacyArrived, type Privacy } from "./privacy";
 import { EMPTY_ROOM, enterRoom, isCurrent, sameRoom } from "./views";
+import { recordLine } from "../game/endReason";
 import { logFacts, type LogFacts } from "../game/logFacts";
 import { saveMatchDeck, saveRegisteredDeck } from "../game/matchDeck";
 import { movePracticeSetup } from "../game/practiceRooms";
@@ -447,12 +448,11 @@ export class GameClient {
   }
 
   /**
-   * The log line for an event: the server's words, except an agreed undo of the last rewind (AUD-047), whose line
-   * says where it restored to. Events come before the snapshot they lead to, so the current one still lists the
-   * target.
+   * The log line for an event (recordLine), except an agreed undo of the last rewind (AUD-047), whose line says where
+   * it restored to. Events come before the snapshot they lead to, so the current one still lists the target.
    */
   private eventText(e: GameEvent) {
-    if (e.kind !== "MATCH_REWOUND") return e.description;
+    if (e.kind !== "MATCH_REWOUND") return recordLine(e);
     const target = this.state.snapshot?.rewindTargets?.find((t) => t.step === e.payload?.targetStep);
     return target && isUndoRewind(target) ? restoredText(target.turnNumber) : e.description;
   }

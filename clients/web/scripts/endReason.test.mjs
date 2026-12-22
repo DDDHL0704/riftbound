@@ -3,7 +3,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { runnerImport } from "vite";
 
-const { endReason, gameOver } = (await runnerImport("./src/game/endReason.ts", { configFile: false })).module;
+const { endReason, gameOver, recordLine } = (await runnerImport("./src/game/endReason.ts", { configFile: false })).module;
 
 const ended = (kind, payload, description = "") => [{ events: [{ kind, payload, description }] }];
 const why = (events) => endReason(events, "甲", "乙");
@@ -14,6 +14,20 @@ test("a loss that was given says who got it, to either player", () => {
   assert.equal(why(ended("MATCH_WON", { winnerPlayerId: "乙", loserPlayerId: "甲", reason: "TOURNAMENT_NO_SHOW" }, "对手被判整场负")), "你没有按时准备好");
   assert.equal(why(ended("MATCH_WON", { winnerPlayerId: "甲", reason: "GAME_LOSS" }, "对手被判本局负")), "乙被判本局负");
   assert.equal(why(ended("MATCH_WON", { winnerPlayerId: "甲", surrenderedPlayerId: "乙", reason: "SURRENDER" })), "乙认输了");
+});
+
+test("the record names who got the loss, where the server speaks to the winner", () => {
+  const line = (payload, description, kind = "MATCH_WON") => recordLine({ kind, payload, description });
+  assert.equal(line({ winnerPlayerId: "乙", loserPlayerId: "甲", reason: "IDLE" }, "对手被判本局负"), "甲 太久没有操作");
+  assert.equal(line({ winnerPlayerId: "乙", loserPlayerId: "甲", reason: "GAME_LOSS" }, "对手被判本局负"), "甲 被判本局负");
+  // A replay's event does not say why, nor does this page know every reason the server may add.
+  assert.equal(line({ winnerPlayerId: "乙", loserPlayerId: "甲" }, "对手被判整场负"), "甲 被判整场负");
+  assert.equal(line({ winnerPlayerId: "甲", loserPlayerId: "乙", reason: "SOMETHING_NEW" }, "对手被判本局负"), "乙 被判本局负");
+  // The server's words stay where they name the players themselves, or the loser is not known.
+  assert.equal(line({ winnerPlayerId: "甲", surrenderedPlayerId: "乙", reason: "SURRENDER" }, "甲 因 乙 投降获胜"), "甲 因 乙 投降获胜");
+  assert.equal(line({ winnerPlayerId: "甲", reason: "GAME_LOSS" }, "对手被判本局负"), "对手被判本局负");
+  assert.equal(line({ reason: "TOURNAMENT_NO_SHOW" }, "双方被判负", "MATCH_DRAWN"), "双方被判负");
+  assert.equal(recordLine({ kind: "CARD_DRAWN", description: "甲 抽 1 张牌" }), "甲 抽 1 张牌");
 });
 
 test("both losing is an end too, without a winner", () => {

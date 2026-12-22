@@ -1,5 +1,5 @@
 import type { EventBatch } from "../net/client";
-import type { Snapshot } from "./types";
+import type { GameEvent, Snapshot } from "./types";
 
 /** Whether the game is over. A tournament's may end with no winner: neither player got ready in time, or both dropped out. */
 export const gameOver = (snapshot: Snapshot) => snapshot.timing.roomStatus === "FINISHED";
@@ -14,6 +14,18 @@ const LOST_BY: Record<string, string> = {
   TOURNAMENT_WITHDRAWAL: "退出了比赛",
   TOURNAMENT_DISCONNECT: "掉线太久",
 };
+
+/**
+ * The record's line for an event: the server's words, except for a loss that was given. There the server speaks to the
+ * winner ("对手被判整场负") and everyone reads it, so the line names who lost, and how where the event says it: a
+ * replay's and a watched game's do not.
+ */
+export function recordLine(e: GameEvent) {
+  const { loserPlayerId, reason } = e.payload ?? {};
+  if (e.kind !== "MATCH_WON" || !loserPlayerId) return e.description;
+  const lostBy = LOST_BY[String(reason)];
+  return lostBy ? `${loserPlayerId} ${lostBy}` : e.description.replace(/^对手/, `${loserPlayerId} `);
+}
 
 /**
  * How the game was decided, from the events this tab saw: who conceded or was given the loss, or the point that

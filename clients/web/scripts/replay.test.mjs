@@ -131,6 +131,11 @@ test("a surrendered game keeps the server's three lines and adds none", () => {
   assert.deepEqual(linesOf(frameOf(events)).map((l) => l.text), ["b 认输", "a 赢得本局", "单局结果已记入比赛"]);
 });
 
+test("a loss that was given names who got it", () => {
+  const lost = { kind: "MATCH_WON", description: "对手被判整场负", payload: { winnerPlayerId: "a", loserPlayerId: "b" } };
+  assert.deepEqual(linesOf(frameOf([lost])).map((l) => l.text), ["b 被判整场负"]);
+});
+
 test("a viewer's payment draws its runes from the two lists of card numbers, not from ids", () => {
   const [line] = linesOf(frameOf([
     {
