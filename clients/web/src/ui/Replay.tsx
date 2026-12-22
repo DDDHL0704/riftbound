@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { AnimatePresence, LayoutGroup } from "motion/react";
 import { client } from "../net/client";
+import { matchPoint } from "../game/changes";
 import { frameLines, frameObjects as objectsOf, frameStore, type FramePage } from "../game/replay";
 import type { GameObject, PlayerMatch, ReplayDirectory, ReplayFrame, TableBattlefield } from "../game/types";
 import { Card, CardZoom, HoverPreview, listenCardZoom, type CardMark, type CardZoomTarget, type HoverHandler } from "./Card";
@@ -418,7 +419,7 @@ export function ReplayBoard({ frame, meId, oppId, loading, hoverCard }: { frame:
   return (
     <LayoutGroup>
       <div className={`table table--replay${loading ? " is-loading" : ""}`}>
-        <ScoreSpine me={me} opp={opp} goal={goal} />
+        <ScoreSpine me={me} opp={opp} goal={goal} point={matchPoint(snapshot)} />
         <div className="board">
           <div className="board__rift" aria-hidden />
           {opp && <OpponentHand player={opp} />}

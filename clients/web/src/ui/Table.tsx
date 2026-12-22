@@ -17,6 +17,7 @@ import {
   type Selection,
 } from "../game/actions";
 import { choiceCardNo } from "../game/cards";
+import { matchPoint } from "../game/changes";
 import { conquestOutcome } from "../game/conquest";
 import { preloadArt } from "../game/art";
 import { cue } from "../game/sound";
@@ -902,7 +903,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   return (
     <LayoutGroup>
       <div className={`table${drag?.active ? " is-dragging" : ""}`} onClick={() => setMenuFor(null)}>
-        <ScoreSpine me={me} opp={opp} goal={goal} clock={snapshot.clock} ranked={snapshot.rankedClock} />
+        <ScoreSpine me={me} opp={opp} goal={goal} point={matchPoint(snapshot)} clock={snapshot.clock} ranked={snapshot.rankedClock} />
         <RankedWarning clock={snapshot.clock} ranked={snapshot.rankedClock} me={me.id} opp={opp?.id} />
 
         <div className="board">

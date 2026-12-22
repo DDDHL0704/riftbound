@@ -39,3 +39,58 @@ test("a board sent again without events and a rewind show nothing", () => {
   assert.deepEqual(plan(board({ a: unit(2) }), board({ a: unit(4) }), []), []);
   assert.deepEqual(plan(board({ a: unit(2) }), board({ a: unit(4) }), [...step, { kind: "MATCH_REWOUND", payload: {} }]), []);
 });
+
+const table = ({ me = 0, opp = 0, goal = 8, stack = [], roomStatus = "IN_PROGRESS" }) => ({
+  players: Object.fromEntries(Object.entries({ me, opp }).map(([id, score]) => [id, { id, score, zones: { legendZone: [`${id}-legend`] }, objects: {} }])),
+  timing: { winningScore: goal, roomStatus },
+  stack,
+});
+const event = (kind, payload = {}) => ({ kind, payload });
+const item = (stackItemId, more = {}) => ({ stackItemId, sourceObjectId: `src-${stackItemId}`, cardNo: `no-${stackItemId}`, ...more });
+const around = (before, after, events = step) => fx.planTable(table(before), table(after), events);
+
+test("a countered entry breaks as it stood on the chain; a masked one names no card", () => {
+  const countered = (id) => event("STACK_ITEM_COUNTERED", { stackItemId: id, sourceObjectId: `src-${id}` });
+  assert.deepEqual(around({ stack: [item("a"), item("b")] }, {}, [countered("b")]).countered, ["no-b"]);
+  assert.deepEqual(around({ stack: [item("a", { cardNo: "HIDDEN" })] }, {}, [countered("a")]).countered, [undefined]);
+  assert.deepEqual(around({ stack: [item("a")] }, {}, [event("STACK_ITEM_RESOLVED", { stackItemId: "a" })]).countered, []);
+  assert.deepEqual(around({}, {}, [countered("a")]).countered, [], "it was never seen on the chain");
+  // A watcher's chain has only slots, and the event names the card it came from.
+  const slots = [item("slot-0", { sourceObjectId: "x", cardNo: "no-x" }), item("slot-1", { sourceObjectId: "y", cardNo: "no-y" })];
+  assert.deepEqual(around({ stack: slots }, {}, [event("STACK_ITEM_COUNTERED", { sourceObjectId: "y" })]).countered, ["no-y"]);
+});
+
+test("a countered spell that went back to a hidden hand is told by whose entry is gone", () => {
+  const chain = [item("a", { controllerId: "opp" }), item("b", { controllerId: "me" }), item("c", { controllerId: "me" })];
+  const back = event("STACK_ITEM_COUNTERED", { stackItemId: "HIDDEN", sourceObjectId: "HIDDEN", controllerId: "opp" });
+  assert.deepEqual(around({ stack: chain }, { stack: chain.slice(1) }, [back]).countered, ["no-a"]);
+  assert.deepEqual(around({ stack: chain }, {}, [event("STACK_ITEM_COUNTERED", { controllerId: "opp" })]).countered, ["no-a"], "for a watcher");
+  // One of a unit's two abilities fails while its player's other entry resolves: still that unit's.
+  const both = [item("u", { controllerId: "opp" }), item("a", { controllerId: "opp" }), { ...item("u", { controllerId: "opp" }), stackItemId: "s-u2" }];
+  assert.deepEqual(around({ stack: both }, { stack: [both[0]] }, [event("STACK_ITEM_COUNTERED", { sourceObjectId: "src-u", controllerId: "opp" })]).countered, ["no-u"]);
+  const two = [item("a", { controllerId: "opp" }), item("d", { controllerId: "opp" }), item("b", { controllerId: "me" })];
+  assert.deepEqual(around({ stack: two }, {}, [back]).countered, [], "either of two could be the one");
+});
+
+test("a legend's ability shows once: as it goes on the chain, or as it resolves without waiting there", () => {
+  const legend = (stackItemId) => item(stackItemId, { sourceObjectId: "me-legend" });
+  const resolved = event("LEGEND_TRIGGER_RESOLVED", { legendObjectId: "me-legend" });
+  assert.deepEqual(around({}, { stack: [legend("a")] }, [event("LEGEND_ABILITY_ACTIVATED", { sourceObjectId: "me-legend" })]).legends, ["me-legend"]);
+  assert.deepEqual(around({}, { stack: [legend("a")] }).legends, ["me-legend"], "a triggered one");
+  assert.deepEqual(around({ stack: [item("slot-0")] }, { stack: [legend("slot-0")] }).legends, ["me-legend"], "in a slot that was taken, for a watcher");
+  assert.deepEqual(around({ stack: [legend("a")] }, {}, [resolved]).legends, []);
+  assert.deepEqual(around({}, {}, [resolved]).legends, ["me-legend"]);
+  assert.deepEqual(around({}, {}, [event("LEGEND_ABILITY_ACTIVATED", { sourceObjectId: "opp-legend" })]).legends, ["opp-legend"]);
+  assert.deepEqual(around({}, { stack: [item("b")] }).legends, [], "a card that is no legend");
+});
+
+test("match point is one short of what this table asks for, and new only on the step that brings it", () => {
+  assert.deepEqual(fx.matchPoint(table({ me: 7, opp: 6 })), ["me"]);
+  assert.deepEqual(fx.matchPoint(table({ me: 7, opp: 8, goal: 9 })), ["opp"]);
+  assert.deepEqual(fx.matchPoint(table({ me: 7, opp: 8, roomStatus: "FINISHED" })), []);
+  assert.deepEqual(around({ me: 6 }, { me: 7 }).point, ["me"]);
+  assert.deepEqual(around({ me: 5, opp: 7 }, { me: 7, opp: 7 }).point, ["me"]);
+  assert.deepEqual(around({ me: 7 }, { me: 7 }).point, []);
+  assert.deepEqual(around({ me: 6 }, { me: 7 }, []).point, [], "a reconnect");
+  assert.deepEqual(around({ me: 6 }, { me: 7 }, [event("MATCH_REWOUND")]).point, []);
+});
