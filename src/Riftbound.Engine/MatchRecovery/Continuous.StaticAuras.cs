@@ -230,22 +230,6 @@ public static partial class MatchRecoveryValidator
             $"{effectLabel} object static aura source card no must reference a BehaviorSpec source lone-battle power aura");
     }
 
-    private static void ValidateContinuousEffectStaticAuraSourceAttackingReadyEnemyUnitSourceCardSpecConsistency(
-        string effectLabel,
-        string? sourceCardNo,
-        List<string> errors)
-    {
-        if (sourceCardNo is null
-            || StaticAuraSpecRules.GetStaticAuras(sourceCardNo).Any(
-                StaticAuraSpecRules.IsSourceAttackingReadyEnemyUnitPowerStaticAura))
-        {
-            return;
-        }
-
-        errors.Add(
-            $"{effectLabel} object static aura source card no must reference a BehaviorSpec source attacking ready-enemy-unit power aura");
-    }
-
     private static void ValidateContinuousEffectStaticAuraMetadataValue(
         string effectLabel,
         string? actual,
