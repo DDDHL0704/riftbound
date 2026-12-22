@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { client, type OnlinePlayer } from "../../net/client";
 import { openingTag } from "../../game/opening";
+import { draftSetsText } from "../../game/draft";
 import { OFFICIAL_PACKS } from "../../game/sealed";
 import type { LobbyStats, RoomQuery, RoomRow, SealedSet, TournamentSummary } from "../../game/types";
 
@@ -25,8 +26,8 @@ export type HallRoom = {
   /** The opening when it is not the standard one (城市赛 · 后手多抽). */
   opening?: string;
   /** A sealed room's packs, by set name. */
-  packs?: { name: string; count: number }[];
-  /** A two-player draft (unofficial): a sealed room whose two players pick from one table. */
+  packs?: { name: string; count?: number }[];
+  /** A two-player draft (unofficial): a sealed room whose two players pick from packs they pass to each other. */
   draft?: boolean;
   openedAt?: number;
   /** The game on: its turn and points; `games` won each in a best of three. */
@@ -78,9 +79,11 @@ export function hallRooms(list: RoomRow[], online: OnlinePlayer[] | null, sets: 
       bestOf: r.bestOf ?? 1,
       opening: sealed ? undefined : (openingTag(r.openingRule ?? undefined) ?? undefined),
       packs: sealed
-        ? r.sealedPacks?.length
-          ? r.sealedPacks.map((p) => ({ name: setName(p.setCode), count: p.count }))
-          : [{ name: setName(r.setCode), count: r.draftPackCount ?? OFFICIAL_PACKS }]
+        ? r.draftSets?.length
+          ? [{ name: draftSetsText(r.draftSets, setName) }]
+          : r.sealedPacks?.length
+            ? r.sealedPacks.map((p) => ({ name: setName(p.setCode), count: p.count }))
+            : [{ name: setName(r.setCode), count: OFFICIAL_PACKS }]
         : undefined,
       draft: r.twoPlayerDraft === true,
       openedAt: time(r.createdAt),

@@ -87,9 +87,9 @@ export type LobbyChatLine = { messageId: string; playerId: string; text: string;
 export type InviteOptions = { openingRule: string; bestOf: 1 | 3 };
 /**
  * A rematch (#1242): the finished room it was asked from and what the new private table repeats. Sealed deals new
- * packs: one set (six each) or the mix in order.
+ * packs: one set (six each) or the mix in order; a draft, new packs of the same four sets.
  */
-export type RematchTerms = { roomId: string; format: "constructed" | "sealed"; setCode?: string | null; packs?: SealedPackChoice[] | null; twoPlayerDraft?: boolean };
+export type RematchTerms = { roomId: string; format: "constructed" | "sealed"; setCode?: string | null; packs?: SealedPackChoice[] | null; twoPlayerDraft?: boolean; draftSets?: string[] | null };
 /** An invitation to this player. `deadline` is this browser's clock: the server lets it lapse 30 s after sending. */
 export type IncomingInvite = { inviteId: string; from: string; options: InviteOptions; deadline: number; rematch?: RematchTerms };
 /** The invitation this tab sent and is waiting on; `rematch` is the finished room a rematch was asked from. */
@@ -894,9 +894,8 @@ export class GameClient {
   /**
    * One set (official six packs) or, with `packs`, a custom ordered mix where setCode stays empty.
    * `reuseFrom` opens the same pools as that earlier room, each player getting their own back (ADR 0009, dev only).
-   * `draft` opens a two-player draft (#1252): always best of three, eight packs of one set unless `packs` says.
    */
-  async createSealedRoom(setCode: string | null, bestOf: 1 | 3, packs?: SealedPackChoice[], reuseFrom?: string, draft = false, lock?: RoomLock) {
+  async createSealedRoom(setCode: string | null, bestOf: 1 | 3, packs?: SealedPackChoice[], reuseFrom?: string, lock?: RoomLock) {
     this.set({ snapshot: null, prompt: null, log: [], plays: null });
     const result = await this.connection!.invoke<{ match: { roomId: string } } | null>(
       "CreatePublicMatchWithOptions",
@@ -904,10 +903,22 @@ export class GameClient {
       {
         ...(packs ? { format: "sealed", setCode: null, bestOf, packs } : { format: "sealed", setCode, bestOf }),
         ...(reuseFrom ? { reuseSealedPoolsFromRoomId: reuseFrom } : {}),
-        ...(draft ? { twoPlayerDraft: true, bestOf: 3 } : {}),
         ...lockOptions(lock),
       },
     );
+    return result?.match.roomId ?? null;
+  }
+
+  /** Opens a two-player draft, always best of three: four packs each of one set, or a set for each of the four rounds. */
+  async createDraftRoom(sets: string | string[], lock?: RoomLock) {
+    this.set({ snapshot: null, prompt: null, log: [], plays: null });
+    const result = await this.connection!.invoke<{ match: { roomId: string } } | null>("CreatePublicMatchWithOptions", this.state.handle, {
+      format: "sealed",
+      bestOf: 3,
+      twoPlayerDraft: true,
+      ...(typeof sets === "string" ? { setCode: sets } : { draftSets: sets }),
+      ...lockOptions(lock),
+    });
     return result?.match.roomId ?? null;
   }
 

@@ -5,7 +5,7 @@ import { useCards } from "./game/cards";
 import { LobbyScreen, SetupScreen } from "./ui/Lobby";
 import { LoginScreen } from "./ui/Login";
 import { SealedScreen, sealedSetupOpen } from "./ui/Sealed";
-import { DraftScreen } from "./ui/sealed/DraftTable";
+import { DraftScreen } from "./ui/sealed/DraftScreen";
 import { Table } from "./ui/Table";
 import { resumePractice } from "./ai/practice";
 import { Ambient } from "./ui/Ambient";

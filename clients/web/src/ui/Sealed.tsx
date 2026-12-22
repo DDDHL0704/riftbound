@@ -4,6 +4,7 @@ import { RoomCode } from "./RoomCode";
 import { useCards } from "../game/cards";
 import { PackOpening } from "./PackOpening";
 import { SealedBuilder } from "./sealed/SealedBuilder";
+import { draftSetsText } from "../game/draft";
 import { deckLock, draftFromSamePool, fieldUsesLeft, packMixLabel, poolCounts, readDraft, rememberPool, writeDraft, type SealedDeck } from "../game/sealed";
 import type { OpeningDeck, Prompt, SealedSet, Snapshot } from "../game/types";
 import { PlayOrder, SeriesScore } from "./Series";
@@ -30,16 +31,17 @@ export function SealedScreen({ state, snapshot, prompt }: { state: ClientState; 
   const [draft, setDraft] = useState(() => readDraft(state.roomId, state.handle));
   // Tearing the last pack already counts every pack as opened; stay on the packs until the player moves on.
   const [stayOnPacks, setStayOnPacks] = useState(false);
-  // Set names for the header of a custom pack list; the codes stand in until they load.
+  // Set names for the header of a custom pack list or a draft; the codes stand in until they load.
   const [sets, setSets] = useState<SealedSet[]>([]);
+  const named = Boolean(snapshot.sealedPacks?.length || snapshot.draftSets?.length);
   useEffect(() => {
-    if (!snapshot.sealedPacks?.length) return;
+    if (!named) return;
     let alive = true;
     void client.listSealedSets().then((list) => alive && list && setSets(list));
     return () => {
       alive = false;
     };
-  }, [state.server, snapshot.sealedPacks?.length]);
+  }, [state.server, named]);
   const pool = snapshot.sealedPool;
   const series = snapshot.series ?? null;
   const me = snapshot.players[state.handle];
@@ -62,7 +64,8 @@ export function SealedScreen({ state, snapshot, prompt }: { state: ClientState; 
   const gameNumber = series?.gameNumber ?? 1;
   useEffect(() => {
     if (!pool) return;
-    rememberPool(state.roomId, state.handle, pool, bestOf);
+    // Drafted cards are not dealt again (the server refuses), so only a sealed room's pools are kept to reopen.
+    if (!snapshot.twoPlayerDraft) rememberPool(state.roomId, state.handle, pool, bestOf);
     if (draft.forGame === gameNumber) return;
     if (lock !== "none") return update({ ...draft, forGame: gameNumber, packsOpened: pool.packs.length, deck });
     // A room opened with the pools of an earlier one (ADR 0009) starts from the deck built there.
@@ -136,6 +139,7 @@ export function SealedScreen({ state, snapshot, prompt }: { state: ClientState; 
           <p className="muted small">
             {snapshot.twoPlayerDraft ? "两人轮抽" : "现开"}
             {snapshot.sealedPacks?.length ? ` · ${packMixLabel(snapshot.sealedPacks, sets)}` : ""}
+            {snapshot.draftSets?.length ? ` · ${draftSetsText(snapshot.draftSets, (code) => sets.find((s) => s.setCode === code)?.name ?? code)}` : ""}
             {bestOf === 3 ? " · 三局两胜" : " · 单局"}
           </p>
           <RoomCode code={state.roomId} className="setup__code" />
