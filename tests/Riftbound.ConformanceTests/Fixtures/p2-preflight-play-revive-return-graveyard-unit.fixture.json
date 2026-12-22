@@ -61,7 +61,9 @@
         "championZone": ["P2-CHAMPION-001"]
       }
     },
-    "cardObjects": {}
+    "cardObjects": {
+      "P1-GRAVE-UNIT-001": { "tags": ["CARD_TYPE:UNIT"] }
+    }
   },
   "commands": [
     {

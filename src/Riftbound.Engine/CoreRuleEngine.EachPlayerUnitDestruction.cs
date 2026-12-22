@@ -62,15 +62,20 @@ public sealed partial class CoreRuleEngine
         // Players choose without targeting. The spell itself performs one simultaneous destruction.
         var zones = NormalizeZonesForSeats(state);
         var cards = state.CardObjects.ToDictionary();
+        // CN 820.1.d.1 / 370.1.a.1: Echo repeats the same spell. A replacement
+        // cancels the destruction, but the unit was still chosen by this spell.
+        var frame = RuleChoices.Value!;
         var remaining = GetFieldUnitObjectIds(zones, cards)
-            .Where(id => EffectiveFieldControllerId(zones, id, cards[id]) != item.ControllerId)
+            .Where(id => !frame.KingsEdictChosenUnits.Contains(id)
+                && EffectiveFieldControllerId(zones, id, cards[id]) != item.ControllerId)
             .Select(id => UnitResolutionOption(cards[id])).ToList();
         var selected = new HashSet<string>(StringComparer.Ordinal);
         foreach (var player in PlayerIdsStartingAfter(state, item.ControllerId))
         {
             if (player == item.ControllerId || remaining.Count == 0) break;
-            var id = RuleChoices.Value!.Choose(player, "选择一名不受施法者控制、尚未被选中的单位。",
+            var id = frame.Choose(player, "选择一名不受施法者控制、尚未被选中的单位。",
                 remaining.ToArray(), kind: "KINGS_EDICT_CHOOSE_UNIT", preview: state);
+            frame.KingsEdictChosenUnits.Add(id);
             selected.Add(id);
             remaining.RemoveAll(option => option.Id == id);
         }
@@ -99,7 +104,10 @@ public sealed partial class CoreRuleEngine
             var id = RuleChoices.Value!.Choose(player, "可以选择一名单位返回其拥有者手牌。",
                 options, kind: "HURRICANE_SWEEP_RETURN_UNIT", preview: current);
             if (id != "SKIP" && TryReturnTargetToHand(current.ObjectLocations, zones, cards, id, out var owner, out var equipment))
+            {
                 events.Add(BuildReturnedToHandEvent(name, item, id, owner, equipment));
+                ReturnSourceStolenEquipmentForMissingSources(zones, cards, events);
+            }
         }
         return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards, Events = events };
     }

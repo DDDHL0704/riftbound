@@ -175,9 +175,9 @@
       "PRIORITY_PASSED",
       "PRIORITY_PASSED",
       "STACK_ITEM_RESOLVED",
-      "UNIT_READIED",
       "DELAYED_CONTROL_LOSS_SCHEDULED",
       "UNIT_CONTROL_GAINED",
+      "UNIT_READIED",
       "UNIT_CONTROL_EFFECT_CAPTURED",
       "UNIT_CONTROL_EFFECT_CAPTURED",
       "TURN_END_STEP_STARTED",
@@ -235,15 +235,6 @@
         "kind": "STACK_ITEM_RESOLVED"
       },
       {
-        "kind": "UNIT_READIED",
-        "payload": {
-          "sourceObjectId": "P1-SPELL-HOSTILE-TAKEOVER",
-          "targetObjectId": "P2-HOSTILE-TAKEOVER-TARGET",
-          "wasExhausted": true,
-          "isExhausted": false
-        }
-      },
-      {
         "kind": "DELAYED_CONTROL_LOSS_SCHEDULED"
       },
       {
@@ -255,6 +246,15 @@
           "controllerId": "P1",
           "previousControllerId": "P2",
           "destinationZone": "BATTLEFIELD",
+          "isExhausted": true
+        }
+      },
+      {
+        "kind": "UNIT_READIED",
+        "payload": {
+          "sourceObjectId": "P1-SPELL-HOSTILE-TAKEOVER",
+          "targetObjectId": "P2-HOSTILE-TAKEOVER-TARGET",
+          "wasExhausted": true,
           "isExhausted": false
         }
       },

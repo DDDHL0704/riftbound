@@ -2263,7 +2263,7 @@ internal static partial class ActionPromptBuilder
         return PublicBoardObjects(state)
             .Where(objectId => !string.Equals(objectId, sourceObjectId, StringComparison.Ordinal)
                 && IsPromptControlledFieldObject(state, playerId, objectId)
-                && IsPromptTargetRequiredTagAllowed(state, objectId, behavior)
+                && CoreRuleEngine.IsTargetRequiredTagAllowed(state, objectId, behavior)
                 && IsPromptTargetForbiddenTagAllowed(state, objectId, behavior)
                 && IsPromptTargetPowerAllowed(state, objectId, behavior)
                 && (!behavior.SwapsSourceWithFirstTargetLocation

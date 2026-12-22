@@ -140,7 +140,7 @@ public sealed partial class CoreRuleEngine
     {
         var effective = MaskTargetsFromPreviousGenerations(state, item);
         if (CardBehaviorRegistry.TryGetByEffectKind(item.EffectKind, out var behavior))
-            effective = MaskTargetsNoLongerLegal(state, effective, behavior);
+            effective = MaskTargetsNoLongerLegal(state, effective, OptionalExperienceTargetDefinition(behavior, item.OptionalCosts));
 
         return item.TargetObjectIds.Select((objectId, index) =>
             !string.IsNullOrWhiteSpace(objectId)
@@ -151,9 +151,7 @@ public sealed partial class CoreRuleEngine
         IReadOnlyList<string> targets, string scope, CardBehaviorDefinition behavior, bool allowUnavailableReference = false)
         => !string.IsNullOrWhiteSpace(objectId)
             && StandbyTargetAllowed(state, behavior, objectId, index)
-            && IsTargetObjectInScope(state, playerId, objectId,
-                HasOnlyBattlefieldUnitTarget(scope, targets.Count) ? CardTargetScopes.BattlefieldUnit : scope,
-                index, behavior.CanCounterAbilities)
+            && IsTargetObjectInScope(state, playerId, objectId, scope, index, behavior.CanCounterAbilities)
             && IsSelectedBattlefieldTargetRelationAllowed(state, behavior, targets, index)
             && IsTargetPowerComparisonAllowed(state, playerId, behavior, targets, index)
             && IsArmamentTargetConditionAllowed(state, behavior, objectId, index)
