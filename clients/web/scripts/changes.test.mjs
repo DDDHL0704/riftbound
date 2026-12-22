@@ -84,12 +84,17 @@ test("a legend's ability shows once: as it goes on the chain, or as it resolves 
   assert.deepEqual(around({}, { stack: [item("b")] }).legends, [], "a card that is no legend");
 });
 
-test("match point is one short of what this table asks for, and new only on the step that brings it", () => {
+test("match point is one short of a win at this table, and new only on the step that brings it", () => {
   assert.deepEqual(fx.matchPoint(table({ me: 7, opp: 6 })), ["me"]);
   assert.deepEqual(fx.matchPoint(table({ me: 7, opp: 8, goal: 9 })), ["opp"]);
   assert.deepEqual(fx.matchPoint(table({ me: 7, opp: 8, roomStatus: "FINISHED" })), []);
   assert.deepEqual(around({ me: 6 }, { me: 7 }).point, ["me"]);
   assert.deepEqual(around({ me: 5, opp: 7 }, { me: 7, opp: 7 }).point, ["me"]);
+  // A win takes a lead: level at the goal both still need one, and one who would only draw level does not win.
+  assert.deepEqual(fx.matchPoint(table({ me: 7, opp: 7 })), ["me", "opp"]);
+  assert.deepEqual(fx.matchPoint(table({ me: 8, opp: 8 })), ["me", "opp"]);
+  assert.deepEqual(fx.matchPoint(table({ me: 7, opp: 8 })), ["opp"]);
+  assert.deepEqual(around({ me: 7, opp: 7 }, { me: 8, opp: 8 }).point, [], "both were there already");
   assert.deepEqual(around({ me: 7 }, { me: 7 }).point, []);
   assert.deepEqual(around({ me: 6 }, { me: 7 }, []).point, [], "a reconnect");
   assert.deepEqual(around({ me: 6 }, { me: 7 }, [event("MATCH_REWOUND")]).point, []);

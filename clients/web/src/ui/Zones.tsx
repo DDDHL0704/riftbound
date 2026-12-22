@@ -75,12 +75,13 @@ export function ScoreSpine({
   clock?: MatchClock | null;
   ranked?: RankedClock | null;
 }) {
-  const near = [point.includes(me.id) && "你", opp && point.includes(opp.id) && "对手"].filter(Boolean);
+  const [mine, theirs] = [me, opp].map((p) => Boolean(p && point.includes(p.id)));
+  const next = mine && theirs ? "；谁再得 1 分谁赢" : mine ? "；你再得 1 分就赢" : theirs ? "；对手再得 1 分就赢" : "";
   const notches = Array.from({ length: goal }, (_, i) => i + 1);
   return (
     <div
-      className={`spine${point.includes(me.id) ? " is-point-me" : ""}${opp && point.includes(opp.id) ? " is-point-opp" : ""}`}
-      aria-label={`比分：你 ${me.score}，对手 ${opp?.score ?? 0}，先到 ${goal} 分获胜${near.length ? `；${near.join("和")}${near.length > 1 ? "都" : ""}再得 1 分就赢` : ""}`}
+      className={`spine${mine ? " is-point-me" : ""}${theirs ? " is-point-opp" : ""}`}
+      aria-label={`比分：你 ${me.score}，对手 ${opp?.score ?? 0}，先到 ${goal} 分获胜${next}`}
     >
       <div className="spine__score spine__score--opp" data-oid={`score:${opp?.id}`}>
         {opp?.score ?? 0}
