@@ -774,7 +774,6 @@ internal static partial class ActionPromptBuilder
         {
             var choices = PublicBoardObjects(state)
                 .Where(objectId => IsPromptFieldUnitObject(state, objectId))
-                .Where(objectId => IsPromptReadyTargetObject(state, objectId))
                 .Where(objectId => TargetProtectionRules.IsLegalActivatedSkillTarget(state, playerId, objectId))
                 .Where(objectId => CanPayCrimsonRoseTargetCost(state, playerId, ability, objectId))
                 .Select(objectId => ObjectChoice(
@@ -852,7 +851,6 @@ internal static partial class ActionPromptBuilder
                     .Where(objectId => CoreRuleEngine.IsLegalDestroyFriendlyUnitLookTopPlayPowerPlusOneRecycleRestTarget(
                         state,
                         playerId,
-                        sourceObjectId,
                         objectId))
                     .Select(objectId => ObjectChoice(state, objectId, "friendly unit target"))
                     .ToArray()
@@ -891,12 +889,6 @@ internal static partial class ActionPromptBuilder
         return experience >= ability.ExperienceCost
             && ActivateAbilityAvailablePowerWithPaymentResources(state, playerId, ability)
                 >= SpellshieldTaxPowerForTarget(state, playerId, targetObjectId);
-    }
-
-    private static bool IsPromptReadyTargetObject(MatchState state, string objectId)
-    {
-        return state.CardObjects.TryGetValue(objectId, out var targetState)
-            && !CardStaticAbilitySpecRules.CardCannotBecomeActive(targetState.CardNo);
     }
 
     private static bool CanPayShadowTargetCost(
@@ -1305,6 +1297,7 @@ internal static partial class ActionPromptBuilder
         }
 
         return zones.Base
+            .Concat(zones.Battlefields)
             .Where(objectId => IsImplementedAssembleEquipmentSource(state, playerId, objectId))
             .Distinct(StringComparer.Ordinal)
             .Select(objectId => AssembleEquipmentSourceRequirement(state, playerId, objectId))
@@ -1515,8 +1508,7 @@ internal static partial class ActionPromptBuilder
 
     private static bool IsImplementedAssembleEquipmentSource(MatchState state, string playerId, string objectId)
     {
-        if (!IsObjectInPlayerZone(state, playerId, objectId, "BASE")
-            || !state.CardObjects.TryGetValue(objectId, out var cardObject)
+        if (!state.CardObjects.TryGetValue(objectId, out var cardObject)
             || cardObject.IsFaceDown
             || !cardObject.Tags.Contains(CardObjectTags.EquipmentCard, StringComparer.Ordinal)
             || !string.IsNullOrWhiteSpace(cardObject.AttachedToObjectId))
