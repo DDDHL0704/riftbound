@@ -13199,19 +13199,26 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             + ResolveSameBattlefieldOtherFriendlyPowerStaticAuraBonus(state, zones, id, card);
 
     internal static int ResolveCurrentFieldUnitPower(MatchState state, CardObjectState card)
+        => Math.Max(0, ResolveSignedFieldUnitPower(state, card));
+
+    // CN 143.2.c.1：战力低于 0 时，被引用按 0 算；计算要增减多少时按实际值算。
+    internal static int ResolveSignedFieldUnitPower(MatchState state, CardObjectState card)
     {
         var evaluated = RecomputeRuleDerivedKeywords(state);
-        return ResolveCurrentFieldUnitPowerFromEvaluatedKeywords(evaluated, evaluated.CardObjects.GetValueOrDefault(card.ObjectId) ?? card);
+        return SignedFieldUnitPowerFromEvaluatedKeywords(evaluated, evaluated.CardObjects.GetValueOrDefault(card.ObjectId) ?? card);
     }
 
     private static int ResolveCurrentFieldUnitPowerFromEvaluatedKeywords(MatchState state, CardObjectState card)
+        => Math.Max(0, SignedFieldUnitPowerFromEvaluatedKeywords(state, card));
+
+    private static int SignedFieldUnitPowerFromEvaluatedKeywords(MatchState state, CardObjectState card)
     {
         // Synthetic rule fixtures may omit type tags; FieldObjectTypeRules
         // preserves their historical untyped-unit interpretation while still
         // excluding explicit non-unit equipment/spells from Might calculation.
         if (!FieldObjectTypeRules.HasUnitType(card)) return 0;
         var before = CurrentPowerBeforeConditionalAuras(state, card);
-        return Math.Max(0, before + ConditionalPowerAuraContributions(state, card, before).Sum(c => c.Delta));
+        return before + ConditionalPowerAuraContributions(state, card, before).Sum(c => c.Delta);
     }
 
     private static int ResolveSourceBattleStatePowerStaticAuraBonus(
@@ -19437,7 +19444,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             CardTargetScopes.FriendlyUnitThenStackSpell => targetIndex == 0
                 ? IsPlayerControlledFieldUnitObject(state, playerId, objectId)
                 : StackObjectRules.CanChoose(state, objectId, allowAbilities),
-            CardTargetScopes.FriendlyBattlefieldUnit => IsPlayerControlledBattlefieldObject(state, playerId, objectId),
+            CardTargetScopes.FriendlyBattlefieldUnit => IsPlayerControlledBattlefieldObject(state, playerId, objectId)
+                && IsVisibleFieldUnitObject(state.CardObjects, objectId),
             CardTargetScopes.FriendlyHandCard => IsFriendlyHandCard(state, playerId, objectId),
             CardTargetScopes.FriendlyHandCardThenBattlefieldUnit => targetIndex == 0
                 ? IsFriendlyHandCard(state, playerId, objectId)
@@ -23524,10 +23532,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 && cardObjects.TryGetValue(comparisonTargetObjectId, out var comparisonTargetState))
             {
                 var powerState = DamageFrame() with { CardObjects = cardObjects };
-                var difference = ResolveCurrentFieldUnitPower(powerState, comparisonTargetState)
-                    - ResolveCurrentFieldUnitPower(powerState, modifiedTargetState);
-                if (difference > 0)
+                var comparisonPower = ResolveCurrentFieldUnitPower(powerState, comparisonTargetState);
+                if (comparisonPower > ResolveCurrentFieldUnitPower(powerState, modifiedTargetState))
                 {
+                    var difference = comparisonPower - ResolveSignedFieldUnitPower(powerState, modifiedTargetState);
                     cardObjects[modifiedTargetObjectId] = ApplyPowerModifier(powerState, modifiedTargetState,
                         behavior, stackItem, modifiedTargetObjectId, difference, out var powerEvent);
                     events.Add(powerEvent);

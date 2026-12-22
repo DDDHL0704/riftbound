@@ -208,16 +208,35 @@ public sealed class BattlefieldCardScopeTests
     }
 
     [Fact]
-    public async Task ShowcaseCannotUseAnUncontrolledBattlefieldBroughtByThePlayer()
+    public async Task ShowcaseOffersMainDeckCardsButNoBattlefieldOrRune()
     {
         const string no = "RAD·060/167";
-        var state = Put(await Position(controller: null, other: "P1"), "CARD", no, "P1", "HAND");
+        var state = Arm(await Position(controller: null, other: "P1"), "ALLY");
+        state = Put(Put(state, "HELD", "OGN·219/298", "P1", "HAND"), "CARD", no, "P1", "HAND");
         Assert.True(CardBehaviorRegistry.TryGetByCardNo(no, out var behavior));
-        var choices = CoreRuleEngine.ShowcaseChoices(state, "P1", "CARD", behavior);
-        Assert.Contains("SHOWCASE:ALLY", choices);
-        Assert.Contains("SHOWCASE:OTHER", choices);
-        Assert.DoesNotContain("SHOWCASE:BF", choices);
-        await Reject(state, "P1", new PlayCardCommand("CARD", no, [], OptionalCosts: ["SHOWCASE:BF"]));
+        Assert.Equal(["SHOWCASE:ALLY", "SHOWCASE:GEAR", "SHOWCASE:GUARD", "SHOWCASE:HELD"],
+            CoreRuleEngine.ShowcaseChoices(state, "P1", "CARD", behavior));
+        foreach (var id in new[] { "BF", "OTHER", "RUNE", "HIDDEN" })
+            await Reject(state, "P1", new PlayCardCommand("CARD", no, [], OptionalCosts: ["SHOWCASE:" + id]));
+    }
+
+    [Theory]
+    [InlineData("RAD·032/167", "SFD·T03")]
+    [InlineData("RAD·082/167", "SFD·T01")]
+    public async Task ShowcaseOfAUnitOrEquipmentAcceptsAFriendlyToken(string no, string token)
+    {
+        var state = Put(Create(), "TOKEN", token, "P1", "BASE");
+        Assert.True(P6TokenFactoryCatalog.TryGetByCardNo(token, out var factory));
+        state = Put(state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["TOKEN"] = factory.CreateObject("TOKEN", "P1", "P1") } }, "CARD", no, "P1", "HAND");
+        var played = await Act(state, "P1", new PlayCardCommand("CARD", no, ["ENEMY"], OptionalCosts: ["SHOWCASE:TOKEN"]));
+        Assert.Equal(token, Assert.Single(played.State.StackItems).Showcase!.TokenFactoryCardNo);
+        Restore(played.State);
+        var result = await Top(played.State);
+        Assert.Contains("CARD", result.State.PlayerZones["P1"].Graveyard);
+        // 机器人战力为 3，洪荒咆哮按它造成伤害。
+        if (no == "RAD·082/167") Assert.Equal(3, result.State.CardObjects["ENEMY"].Damage);
+        Restore(result.State);
     }
 
     [Theory]
@@ -306,6 +325,28 @@ public sealed class BattlefieldCardScopeTests
             .ToDictionary(e => (string)e.Payload["targetObjectId"]!, e => (int)e.Payload["damage"]!);
         Assert.Equal(6, damage["CARD"]);
         Assert.Equal(6, damage["ENEMY"]);
+    }
+
+    [Fact]
+    public async Task StandDefiantCannotChooseEquipmentOrStandbyOnItsBattlefield()
+    {
+        var state = Put(Arm(await Position(other: "P1"), "GUARD"), "CARD", "SFD·001/221", "P1", "HAND");
+        foreach (var id in new[] { "GEAR", "HIDDEN", "OTHER" })
+            await Reject(state, "P1", new PlayCardCommand("CARD", "SFD·001/221", [id]));
+        await Act(state, "P1", new PlayCardCommand("CARD", "SFD·001/221", ["GUARD"]));
+    }
+
+    [Fact]
+    public async Task ConvergentMutationReachesTheOtherUnitsPowerFromBelowZero()
+    {
+        // 1 战力的单位被封冻降到 -1，要加 5 才等于另一名单位的 4。
+        var state = Put(Put(await Position(), "WEAK", "RAD·001/167", "P1", "BASE"), "FREEZE", "SFD·066/221", "P1", "HAND");
+        var frozen = await Top((await Act(state, "P1", new PlayCardCommand("FREEZE", "SFD·066/221", ["WEAK"]))).State);
+        Assert.Equal(-2, frozen.State.CardObjects["WEAK"].UntilEndOfTurnPowerModifier);
+        Assert.Equal(0, CoreRuleEngine.ResolveCurrentFieldUnitPower(frozen.State, frozen.State.CardObjects["WEAK"]));
+        var result = await Play(frozen.State, "OGN·108/298", "WEAK", "ALLY");
+        Assert.Equal(4, CoreRuleEngine.ResolveCurrentFieldUnitPower(result.State, result.State.CardObjects["WEAK"]));
+        Assert.Equal(3, result.State.CardObjects["WEAK"].UntilEndOfTurnPowerModifier);
     }
 
     [Fact]
