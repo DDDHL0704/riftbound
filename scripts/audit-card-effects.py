@@ -1643,7 +1643,8 @@ def standby_unit_observer_route(card: dict, clause: dict, sources: Sources) -> d
             ("CoreRuleEngine.StandbyObservers.cs", "CaptureStandbyPlayed", ["CaptureStandbyUnitObservers(ev, zones, cards, player, StandbyPlayedEnemyDamageEffect)"]),
             ("CoreRuleEngine.BattleResultContinuation.cs", "CollectResolutionEffects", ["collected = QueueStandbyPlayedObservers(collected)"]),
             ("CoreRuleEngine.cs", "PlaySourceEquipmentToBase", ["CaptureStandbyPlayed(playedEvent, playerZones, cardObjects, stackItem.ControllerId)"]),
-            ("CoreRuleEngine.SpellCompletion.cs", "ResolveStackItemEffect", [
+            ("CoreRuleEngine.SpellCompletion.cs", "ResolveStackItemEffect", ["FinishSpellPlay(state, item, ResolveStackItemEffectCore("]),
+            ("CoreRuleEngine.SpellCompletion.cs", "FinishSpellPlay", [
                 "result.CompletedCardPlayIds?.Contains(item.StackItemId) == true || deferCompletion || item.PlayCost is null",
                 "result.PendingCardChoice is not null || result.PendingEffectPlay is not null",
                 "if (item.PlayedFromStandby is not null)", "new GameEvent(FaceDownSpellCompletedEvent,",
