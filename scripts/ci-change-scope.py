@@ -95,6 +95,16 @@ def require_full(result, reason):
     return result
 
 
+def merged_into(event, head, repo):
+    """The commit GitHub merged this pull request into, or None if the checkout is not that merge. The event names main
+    as it was when the pull request was opened; the merge is made with main as it is now, which is the only one a shallow
+    checkout holds."""
+    parents = git(repo, 'rev-list', '--parents', '-n', '1', head).decode().split()[1:]
+    if len(parents) == 2 and parents[1] == event['pull_request'].get('head', {}).get('sha'):
+        return parents[0]
+    return None
+
+
 def decide(event_name, event, head, repo=ROOT, allow_fetch=False):
     result = dict(full=True, reason='Unknown event; require full verification',
                   event=event_name, headSha=head, baseSha=None, changes=[])
@@ -115,17 +125,20 @@ def decide(event_name, event, head, repo=ROOT, allow_fetch=False):
         if not SHA.fullmatch(base or '') or base == '0'*40:
             raise ValueError('No usable base commit')
         result['baseSha'] = base
-        try:
-            git(repo, 'cat-file', '-e', base+'^{commit}')
-        except subprocess.CalledProcessError:
-            if not allow_fetch:
-                raise
-            subprocess.run(['git', 'fetch', '--no-tags', '--depth=1', 'origin', base],
-                           cwd=repo, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                           check=True, timeout=30)
+        since = merged_into(event, head, repo) if event_name == 'pull_request' else None
+        if since is None:
+            since = base
+            try:
+                git(repo, 'cat-file', '-e', base+'^{commit}')
+            except subprocess.CalledProcessError:
+                if not allow_fetch:
+                    raise
+                subprocess.run(['git', 'fetch', '--no-tags', '--depth=1', 'origin', base],
+                               cwd=repo, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               check=True, timeout=30)
         # A force-push or incomplete ancestry is an uncertain input, not a docs exemption.
-        git(repo, 'merge-base', '--is-ancestor', base, head)
-        changes = parse_changes(git(repo, 'diff', '--raw', '--no-renames', '-z', base, head))
+        git(repo, 'merge-base', '--is-ancestor', since, head)
+        changes = parse_changes(git(repo, 'diff', '--raw', '--no-renames', '-z', since, head))
         result.update(changes=changes)
         result.update(tier_details(changes), web=any(c['path'].startswith(WEB_INPUTS) for c in changes))
     except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError) as error:
