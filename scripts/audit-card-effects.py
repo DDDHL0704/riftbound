@@ -1617,9 +1617,10 @@ def standby_unit_observer_route(card: dict, clause: dict, sources: Sources) -> d
             "PredictBindingMatches(state, context.Source", 'birth.RuleTextInstanceId == $"PRINTED:']),
         ("CoreRuleEngine.StandbyUnitObservers.cs", "ResolveStandbyUnitObserver", [
             "ValidStandbyUnitObserverStack(state, item)", "source.ObjectGeneration == context.Source.Generation",
-            "ApplyReadyState(source," if hidden else "ApplySpellSkillDamageBonuses(state, item.ControllerId, target,",
-            "CardStaticAbilitySpecRules.CardCannotBecomeActive(instance.CardNo)" if hidden else "ApplyDamageToCardObject(state, cards, item.ControllerId, target,",
-            "IsObjectOnField(state.PlayerZones, source.ObjectId)" if hidden else "RunStateBasedCleanupLoop(state, zones, cards, item,"]),
+            *(["ApplyReadyState(source,", "IsObjectOnField(state.PlayerZones, source.ObjectId)"] if hidden else [
+                "ApplySpellSkillDamageBonuses(state, item.ControllerId, target,",
+                "ApplyDamageToCardObject(state, cards, item.ControllerId, target,",
+                "RunStateBasedCleanupLoop(state, zones, cards, item,"])]),
         ("MatchRecovery.cs", "ValidateTurnSequenceState", [
             "CoreRuleEngine.ValidStandbyUnitObserverStack(state, item)", "CoreRuleEngine.StandbyObserverEventKind(trigger.EffectKind)"]),
         ("MatchRecovery.cs", "ValidateFrame", ["ValidateStandbyUnitObserverHistory(authoritativeState, ruleCommands, ruleEvents, errors)"]),
@@ -1632,6 +1633,10 @@ def standby_unit_observer_route(card: dict, clause: dict, sources: Sources) -> d
             ("CoreRuleEngine.Standby.cs", "ResolveStandbyHide", ["QueueStandbyHiddenUnitObservers(QueueStandbyHiddenTokens("]),
             ("CoreRuleEngine.StandbyUnitObservers.cs", "QueueStandbyHiddenUnitObservers", [
                 'action.Kind != "CARD_HIDDEN"', "StandbyHiddenReadyEffect", "QueueStandbyPlayedObservers(result with"]),
+            ("CoreRuleEngine.cs", "ApplyReadyState", ["ReadyByEffectPermittedByFieldRules(playerZones, cardObjects, targetState)"]),
+            ("CoreRuleEngine.FieldRuleRestrictions.cs", "ReadyByEffectPermittedByFieldRules", ["CannotBecomeActive(zones, cards, target)"]),
+            ("CoreRuleEngine.FieldRuleRestrictions.cs", "CannotBecomeActive", [
+                "CardStaticAbilitySpecRules.CardCannotBecomeActive(instance.CardNo)"]),
         ]
     else:
         checks += [
@@ -3448,8 +3453,10 @@ def held_next_unit_ready_boon_route(card: dict, clause: dict, sources: Sources) 
         ('PermanentPlayTriggerRecoveryRules.cs', 'ValidQueued', [
             'CoreRuleEngine.ValidPermanentPlayCompanion(state, companion, item, trigger.EnqueuedAtTick)']),
         ('CoreRuleEngine.cs', 'ApplyReadyState', [
-            'CardStaticAbilitySpecRules.CardCannotBecomeActive', 'ReadyByEffectPermittedByFieldRules(',
-            'CaptureReadiedObject(', 'CaptureSelfReady(']),
+            'ReadyByEffectPermittedByFieldRules(', 'CaptureReadiedObject(', 'CaptureSelfReady(']),
+        ('CoreRuleEngine.FieldRuleRestrictions.cs', 'ReadyByEffectPermittedByFieldRules', ['CannotBecomeActive(zones, cards, target)']),
+        ('CoreRuleEngine.FieldRuleRestrictions.cs', 'CannotBecomeActive', [
+            'CardStaticAbilitySpecRules.CardCannotBecomeActive(instance.CardNo)']),
         ('CoreRuleEngine.cs', 'ApplyBoon', ['TryGrantBoonForInstruction(', '"BOON_GRANTED"']),
         ('CoreRuleEngine.UnitEventTurnPlayGrants.cs', 'RecordUnitEventTurnPlayHistory', [
             '"UNIT_EVENT_TURN_PLAY_GRANT_CREATED"', '"UNIT_EVENT_TURN_PLAY_GRANT_USED"',
@@ -4639,8 +4646,11 @@ def friendly_equipment_ready_route(card: dict, clause: dict, sources: Sources) -
         'spec.Effect == "READY_SELF"', "ApplyReadyState(source, behavior with { ReadiesTarget = true }",
         "CardObjects = cards", "Events = events"])
     exact = exact and all(marker in member("CoreRuleEngine.cs", "ApplyReadyState") for marker in [
-        "CardStaticAbilitySpecRules.CardCannotBecomeActive(targetState.CardNo)",
-        "ReadyByEffectPermittedByFieldRules(playerZones, cardObjects, targetState)", "IsExhausted = false"])
+        "ReadyByEffectPermittedByFieldRules(playerZones, cardObjects, targetState)", "IsExhausted = false"]) \
+        and "CannotBecomeActive(zones, cards, target)" in member(
+            "CoreRuleEngine.FieldRuleRestrictions.cs", "ReadyByEffectPermittedByFieldRules") \
+        and "CardStaticAbilitySpecRules.CardCannotBecomeActive(instance.CardNo)" in member(
+            "CoreRuleEngine.FieldRuleRestrictions.cs", "CannotBecomeActive")
     history = member("CoreRuleEngine.ObservedUnitEvents.cs", "RequiresObservedUnitEventHistory")
     audit = member("MatchRecovery.ObservedUnitEvents.cs", "ValidateObservedUnitEventHistory")
     exact = exact and '"FRIENDLY_EQUIPMENT_PLAYED"' in history and all(marker in audit for marker in [

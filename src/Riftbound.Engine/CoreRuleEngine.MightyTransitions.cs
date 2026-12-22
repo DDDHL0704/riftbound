@@ -178,7 +178,7 @@ public sealed partial class CoreRuleEngine
                     : ValidCeasedMightyToken(state, p.Value)));
 
     private static bool ValidCeasedMightyToken(MatchState state, CardObjectState captured)
-        => IsTokenObject(captured)
+        => ReturnedToBattlefield(state, captured) || IsTokenObject(captured)
             && P6TokenFactoryCatalog.IsTokenFactory(captured.TokenFactoryCardNo ?? captured.CardNo)
             && CopyFaceTimeline.Valid(state, captured);
 
@@ -186,6 +186,7 @@ public sealed partial class CoreRuleEngine
     {
         if (current.ObjectGeneration < captured.ObjectGeneration) return false;
         if (current.ObjectGeneration > captured.ObjectGeneration) return true;
+        if (SwappedWithBrush(state, current, captured)) return true;
         if (current.TokenFactoryCardNo != captured.TokenFactoryCardNo) return false;
 
         // Copying changes a face without creating a new object. Accept a prior

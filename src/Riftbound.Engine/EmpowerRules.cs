@@ -215,7 +215,8 @@ public sealed partial class CoreRuleEngine
             source.ObjectId, ability.Id), "ACTIVATE_ABILITY", intent.PlayerId, cost.Mana, mana, cost.Power, totalPower, cost.TypedPower,
             paymentResourceActionIds: orderedPaymentResources,
             reason: EmpowerRules.Effect, sourceObjectId: source.ObjectId, abilityId: ability.Id,
-            manaPurpose: ManaPurposeForActivatedAbility(state, source.ObjectId), manaSourceSelection: command.ServerManaSourceSelection);
+            manaPurpose: ManaPurposeForActivatedAbility(state, source.ObjectId), manaSourceSelection: command.ServerManaSourceSelection,
+            powerPurpose: PowerPurposeForActivatedAbility(source));
         var zones = state.PlayerZones.ToDictionary(p => p.Key, p => p.Value); var cards = state.CardObjects.ToDictionary(p => p.Key, p => p.Value);
         var events = new List<GameEvent>(); var locations = ReconcileObjectLocations(state.ObjectLocations, zones);
         var pools = state.RunePools.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);

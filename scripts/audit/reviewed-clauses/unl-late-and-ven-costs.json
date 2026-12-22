@@ -1075,7 +1075,7 @@
           ]
         },
         {
-          "path": "src/Riftbound.Engine/CoreRuleEngine.LegendUnitEffect.cs",
+          "path": "src/Riftbound.Engine/CoreRuleEngine.FieldRuleRestrictions.cs",
           "contains": [
             "CardStaticAbilitySpecRules.CardCannotBecomeActive("
           ]
