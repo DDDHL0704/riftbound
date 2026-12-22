@@ -16473,6 +16473,16 @@ public sealed partial class FullGameEndToEndTests
     {
         current = await ResolveDriverPendingEffectsAsync(session, current, intent + "-trigger", declineEffectPlay: false);
         var events = current.Events.ToList();
+        if (current.State.PendingCardChoice is { } named)
+        {
+            // A conquest skill names its graveyard card before either player may respond.
+            var select = new ChooseCardsCommand(named.ChoiceId, named.ChoiceWindow,
+                [Assert.Single(named.LegalObjectIds, id => current.State.CardObjects[id].CardNo == cardNo)]);
+            current = await session.SubmitAsync(named.PlayerId, intent + "-name", select, RawCommand(select), default);
+            AssertAccepted(current); AssertNoHiddenZoneLeak(current);
+            current = await ResolveDriverPendingEffectsAsync(session, current, intent + "-responses", declineEffectPlay: false);
+            events.AddRange(current.Events);
+        }
         var pending = Assert.IsType<PendingEffectPlayState>(current.State.PendingEffectPlay);
         var source = Assert.Single(pending.Sources.Keys, id => current.State.CardObjects[id].CardNo == cardNo);
         var command = new PlayCardCommand(source, cardNo, targets);
@@ -16598,7 +16608,8 @@ public sealed partial class FullGameEndToEndTests
             fizzPlayerId,
             FizzSourceUnitPlayedCardNo)
             ?? throw new InvalidOperationException("B0 Fizz source-unit-played driver could not find Fizz in P1 hand.");
-        Assert.NotNull(FindGraveyardCardObjectByCardNo(current.State, fizzPlayerId, MobilizeSpellCardNo));
+        var graveyardSpellId = FindGraveyardCardObjectByCardNo(current.State, fizzPlayerId, MobilizeSpellCardNo)!;
+        Assert.NotNull(graveyardSpellId);
         Assert.NotEmpty(current.State.PlayerZones[fizzPlayerId].RuneDeck);
 
         var legalSourceIds = candidate.Sources?.Select(choice => choice.Id).ToHashSet(StringComparer.Ordinal)
@@ -16608,7 +16619,7 @@ public sealed partial class FullGameEndToEndTests
         var command = new PlayCardCommand(
             fizzObjectId,
             FizzSourceUnitPlayedCardNo,
-            [],
+            [graveyardSpellId],
             Destination: "BASE");
         var played = await session.SubmitAsync(
             fizzPlayerId,
@@ -16696,14 +16707,19 @@ public sealed partial class FullGameEndToEndTests
 
         result = await PassOpenBattleResponseAsync(session, result, $"{intentId}-battle-response-after-assignment");
         result=await ResolveDriverPendingEffectsAsync(session,result,intentId+"-triggers",declineEffectPlay:false);
-        var choice=Assert.IsType<PendingCardChoiceState>(result.State.PendingCardChoice);
-        Assert.Equal("RECYCLE_FOR_EFFECT_PLAY",choice.ChoiceWindow);
-        var recycled=FindBaseUnitByCardNo(result.State,rumblePlayerId,CrystalInhibitorMechanicalUnitCardNo)!;
-        var select=new ChooseCardsCommand(choice.ChoiceId,choice.ChoiceWindow,[recycled]);
-        result=await session.SubmitAsync(rumblePlayerId,intentId+"-recycle",select,RawCommand(select),default);
-        AssertAccepted(result);
-        AssertNoHiddenZoneLeak(result);
-        return result;
+        // The mech is named first, then the other unit is recycled to pay for it; both happen before responses.
+        foreach(var (window,chosen) in new[]{
+            ("TRIGGER_CONFIRMATION",FindGraveyardCardObjectByCardNo(result.State,rumblePlayerId,ProgressGloryMechanicalUnitCardNo)!),
+            ("TRIGGER_COST_CONFIRMATION",FindBaseUnitByCardNo(result.State,rumblePlayerId,CrystalInhibitorMechanicalUnitCardNo)!)})
+        {
+            var choice=Assert.IsType<PendingCardChoiceState>(result.State.PendingCardChoice);
+            Assert.Equal(window,choice.ChoiceWindow);
+            var select=new ChooseCardsCommand(choice.ChoiceId,choice.ChoiceWindow,[chosen]);
+            result=await session.SubmitAsync(rumblePlayerId,intentId+"-"+window,select,RawCommand(select),default);
+            AssertAccepted(result);
+            AssertNoHiddenZoneLeak(result);
+        }
+        return await ResolveDriverPendingEffectsAsync(session,result,intentId+"-responses",declineEffectPlay:false);
     }
 
     private static async ValueTask<ResolutionResult> PayRumbleConquestGraveyardMechanicalPaymentAsync(
@@ -22597,7 +22613,7 @@ public sealed partial class FullGameEndToEndTests
             }
             else if (result.State.PendingCardChoice is { } cardChoice)
             {
-                if (!declineEffectPlay && cardChoice.ChoiceWindow == "RECYCLE_FOR_EFFECT_PLAY") return result;
+                if (!declineEffectPlay && cardChoice.ChoiceId.StartsWith("RECAST-TARGET:", StringComparison.Ordinal)) return result;
                 playerId = cardChoice.PlayerId;
                 if (cardChoice.ChoiceWindow == "EFFECT_DAMAGE_DISTRIBUTION")
                 {

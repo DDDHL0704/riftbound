@@ -128,7 +128,9 @@ public sealed class OfficialBattlefieldReplacementTests
         var order = opened.State.TriggerQueue.OrderBy(t => t.HeldContext!.Kind == "IVERN" ? 0 : 1).Select(t => t.TriggerId).ToArray();
         var r = await Act(opened.State, "P1", new OrderTriggersCommand(OrderedTriggerIds: order));
         Assert.Equal("TRIGGER_OPTIONAL_CONFIRMATION", r.State.PendingCardChoice!.ChoiceWindow);
+        Assert.Equal("选择换回原战场；不选则保留草丛", OptionalTriggerConfirmationTests.StepLabel(r.State));
         r = await Choose(r.State); // Keep brush now; confirm Ivern's second replacement.
+        Assert.Equal("横置所选传奇；不选则放弃", OptionalTriggerConfirmationTests.StepLabel(r.State));
         r = await Choose(r.State, "LEGEND"); r = await Top(r.State);
         Assert.Equal(original, r.State.CardObjects["BF"].ReplacedBattlefieldCard);
         Assert.Single(r.State.PlayerZones["P2"].Banished);

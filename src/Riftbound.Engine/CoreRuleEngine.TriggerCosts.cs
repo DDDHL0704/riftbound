@@ -24,7 +24,7 @@ public sealed partial class CoreRuleEngine
     internal const string TriggerCostWindow = "TRIGGER_COST_CONFIRMATION";
     internal const string OptionalTriggerWindow = "TRIGGER_OPTIONAL_CONFIRMATION";
     private sealed record LeadingCost(bool Exhaust = false, bool Discard = false, int Power = 0, int Mana = 0, bool DestroyLocalUnit = false, string? PowerTrait = null, bool BanishSelf = false,
-        int DestroyPermanents = 0, bool BanishGraveyardCard = false, bool ConsumeBoon = false, bool DestroySelf = false,
+        int DestroyPermanents = 0, bool BanishGraveyardCard = false, bool ConsumeBoon = false, bool DestroySelf = false, bool RecycleOtherUnit = false,
         string? DestroyPermanentsRequiredTag = null, bool ConsumeBoonFromUnitsOnly = false,
         bool ConsumeAnyNumberOfBoons = false, int? DestructionMaximumMana = null,
         bool DestructionAnyController = false, bool DestructionAllowsSource = false,
@@ -47,7 +47,8 @@ public sealed partial class CoreRuleEngine
 
     private static LeadingCost? LeadingTriggerCost(StackItemState item)
         => BattlefieldConquestManaCost(item) is > 0 and var conquestMana ? new(Mana: conquestMana)
-        : IsOptionalConquestDiscard(item) ? new()
+        : IsOptionalConquestDiscard(item) || IsOptionalDeckReveal(item) ? new()
+        : HasRecycleOtherUnitCost(item) ? new(RecycleOtherUnit: true)
         : BattlefieldConquestReturnsUnitAsCost(item) ? new(Mana: BattlefieldConquestSpec(item.CardNo)?.ManaCost ?? 0)
         : item.FieldContext is { Kind: BattlefieldUnitReturnKind } returned
             && BattlefieldUnitReturnSpec(returned.CardNo)?.ManaCost is > 0 and var returnMana ? new(Mana: returnMana)
@@ -81,6 +82,8 @@ public sealed partial class CoreRuleEngine
         ? item.BattlefieldConquest!.Source.ObjectId == item.SourceObjectId
             && item.BattlefieldConquest.CardNo == item.CardNo && item.BattlefieldConquest.ControllerId == item.ControllerId
             && BattlefieldConquestSpec(item.CardNo)?.Kind == item.EffectKind
+        : item.FieldContext is { Kind: "ATTACK_DECK_PLAY" } attack ? ValidFieldContext(attack, item.EffectKind, item.CardNo)
+        : HasRecycleOtherUnitCost(item) ? ValidRecastContext(item.RecastContext!, item.EffectKind, item.CardNo)
         : item.FieldContext is { Kind: BattlefieldUnitReturnKind } returned
         ? ValidBattlefieldUnitReturnStack(item, returned)
         : item.FieldContext is { Kind: BattlefieldEntryBoonKind } battlefield
@@ -121,6 +124,10 @@ public sealed partial class CoreRuleEngine
     {
         if (LeadingTriggerCost(item) is { RecycleSelf: true })
             return LastBreathSourceRecycleChoices(state, item);
+        // CN 403.2 and 405.1: the graveyard unit is named before this cost is paid.
+        if (HasRecycleOtherUnitCost(item))
+            return item.TriggerCost is null && item.TargetGenerations is not null && ValidLeadingCostContext(item)
+                ? RecyclingChoices(state, item) : [];
         if (item.FieldContext is { Kind: StunMoveSourceKind } movement)
             return item.TriggerCost is null && ValidLeadingCostContext(item)
                 && ValidFieldContextState(state, movement, item.SourceObjectId, item.ControllerId, item.EffectKind, item.CardNo)
@@ -165,7 +172,7 @@ public sealed partial class CoreRuleEngine
         if (item.UnitEvent is { } optional && IsOptionalUnitEventDraw(optional))
             return ValidLeadingCostContext(item) && item.TriggerCost is null && !UnitEventOnceUsed(state, item.SourceObjectId, optional)
                 ? [item.SourceObjectId] : [];
-        if (item.HeldContext?.Kind == "CHANNEL_OPTIONAL" || IsOptionalConquestDiscard(item))
+        if (item.HeldContext?.Kind == "CHANNEL_OPTIONAL" || IsOptionalConquestDiscard(item) || IsOptionalDeckReveal(item))
             return ValidLeadingCostContext(item) && item.TriggerCost is null ? [item.SourceObjectId] : [];
         if (item.HeldContext?.Kind == "BRUSH_RETURN")
             return ValidLeadingCostContext(item) && item.TriggerCost is null && CanReturnBattlefield(state, item) ? [item.SourceObjectId] : [];
@@ -197,8 +204,8 @@ public sealed partial class CoreRuleEngine
             item.StackItemId == choice.ResolvingStackItemId && LeadingTriggerCost(item)?.ConsumeAnyNumberOfBoons == true);
 
     private static PendingCardChoiceState TriggerCostChoice(MatchState state, StackItemState item)
-        => new("TRIGGER-COST:" + item.StackItemId, LeadingTriggerCost(item) is { Exhaust: false, Discard: false, Power: 0, DestroyLocalUnit: false, BanishSelf: false, DestroyPermanents: 0, BanishGraveyardCard: false, ConsumeBoon: false, ConsumeAnyNumberOfBoons: false, DestroySelf: false, RecycleSelf: false } ? OptionalTriggerWindow : TriggerCostWindow, item.ControllerId, 0, LeadingTriggerCost(item) is { ConsumeAnyNumberOfBoons: true } ? Math.Max(1, TriggerCostChoices(state, item).Sum(id => BoonRules.Count(state.CardObjects[id]))) : Math.Max(1, LeadingTriggerCost(item)!.DestroyPermanents),
-            TriggerCostChoices(state, item), [item.BattlefieldConquestConsumeBoon?.Source.ObjectId ?? item.BattlefieldStart?.BattlefieldObjectId ?? item.LegendConquest?.BattlefieldId ?? item.HeldContext?.BattlefieldObjectId ?? item.SourceObjectId],
+        => new("TRIGGER-COST:" + item.StackItemId, LeadingTriggerCost(item) is { Exhaust: false, Discard: false, Power: 0, DestroyLocalUnit: false, BanishSelf: false, DestroyPermanents: 0, BanishGraveyardCard: false, ConsumeBoon: false, ConsumeAnyNumberOfBoons: false, DestroySelf: false, RecycleOtherUnit: false, RecycleSelf: false } ? OptionalTriggerWindow : TriggerCostWindow, item.ControllerId, 0, LeadingTriggerCost(item) is { ConsumeAnyNumberOfBoons: true } ? Math.Max(1, TriggerCostChoices(state, item).Sum(id => BoonRules.Count(state.CardObjects[id]))) : Math.Max(1, LeadingTriggerCost(item)!.DestroyPermanents),
+            TriggerCostChoices(state, item), [item.BattlefieldConquestConsumeBoon?.Source.ObjectId ?? item.BattlefieldStart?.BattlefieldObjectId ?? item.LegendConquest?.BattlefieldId ?? item.HeldContext?.BattlefieldObjectId ?? item.RecastContext?.BattlefieldId ?? item.SourceObjectId],
             item.FieldContext?.Kind == StunMoveSourceKind ? "确认是否让原来源移动到本次眩晕发生的战场；不选则放弃。确认后双方可以响应，结算时才移动。" : LeadingTriggerCost(item) is { RecycleSelf: true } ? "选择回收原来源以确认技能；不选则放弃。支付后双方可以响应，符文在技能结算时才变为活跃状态。" : LeadingTriggerCost(item) is { DestroySelf: true } ? "摧毁来源以确认技能；确认后双方可以响应，随后打出关联的放逐卡牌。" : LeadingTriggerCost(item) is { ConsumeAnyNumberOfBoons: true } ? "选择消耗任意数量的友方单位增益以确认技能；不选则放弃。支付后双方可以响应，随后按已支付的数量结算技能。" : LeadingTriggerCost(item) is { ConsumeBoon: true } boon ? $"选择消耗你控制的{(boon.ConsumeBoonFromUnitsOnly ? "单位" : "单位或装备")}上的增益以确认技能；不选则放弃。支付后双方可以响应，随后结算技能。" : LeadingTriggerCost(item) is { BanishGraveyardCard: true } ? "选择从任意废牌堆放逐一张牌作为技能费用；不选则放弃。确认后双方可以响应。" : LeadingTriggerCost(item) is { DestroyPermanents: > 0 } sacrifice
                 ? DestructionCostLabel(sacrifice)
                 : LeadingTriggerCost(item) is { BanishSelf: true } ? "选择放逐此单位作为技能费用；不选则放弃。确认后双方可以响应。" : LeadingTriggerCost(item) is { DestroyLocalUnit: true } ? "选择摧毁此战场的一名友方单位以确认技能；不选则放弃。费用支付后双方可响应，随后才抽牌。" : item.HeldContext?.Kind == "CHANNEL_OPTIONAL" ? "确认召出一枚休眠符文；不选则放弃。确认后双方可以响应，结算时才召出符文。" : item.HeldContext?.Kind == "BRUSH_RETURN" ? "选择此草丛以确认换回原战场的技能；不选则保留草丛。确认后双方可以响应。" : LeadingTriggerCost(item)!.Discard
@@ -208,11 +215,13 @@ public sealed partial class CoreRuleEngine
                 : IsOptionalConquestDiscard(item) ? "确认弃置一张手牌并召出休眠符文，空手也可召出。不选则放弃技能。"
                 : item.UnitEvent is { } optionalPlay && IsOptionalArmamentPlayEvent(optionalPlay) ? "确认从手牌打出武装的技能；不选则放弃。确认后双方可以响应，结算时才选择并打出武装。"
                 : item.UnitEvent is { } optional && IsOptionalUnitEventDraw(optional) ? "确认抽牌技能；不选则放弃且保留本回合次数。确认后双方可以响应，随后才抽牌。"
+                : IsOptionalDeckReveal(item) ? "确认展示你主牌堆顶部的牌；不选则放弃。确认后双方可以响应，结算时才展示，并选择是否放逐其中一张并打出。"
+                : HasRecycleOtherUnitCost(item) ? "选择回收另一名友方单位以确认技能；不选则放弃。支付后双方可以响应，结算时打出已选的机械单位，法力费用减去被回收单位的战力。"
                 : item.UnitEvent is not null || HasFieldSourceExhaustCost(item) ? "选择让此常驻牌变为休眠状态以确认触发技能；不选则放弃。费用支付后双方可以响应，效果随后结算。"
                 : "选择横置此传奇以确认触发技能；不选则放弃。费用支付后双方可以响应，效果随后结算。",
             item.SourceObjectId, item.EffectKind) { ResolvingStackItemId = item.StackItemId };
 
-    private static long TriggerCostSourceGeneration(StackItemState item) => HasLastBreathSourceRecycleCost(item) ? item.LastBreathRuneCall!.Source.Generation + 1 : item.BattlefieldConquest?.Source.Generation ?? item.BattlefieldConquestDiscardDraw?.Source.Generation ?? item.BattlefieldConquestConsumeBoon?.Source.Generation ?? item.UnitConquestReturn?.Source.Generation ?? item.FieldContext?.SourceGeneration ?? item.MovementObserver?.SourceGeneration ?? item.DeathObserver?.SourceGeneration ?? item.UnitEvent?.SourceGeneration ?? item.PermanentPlaySource?.Generation ?? item.GraveyardPlay?.Source.Generation ?? item.CreatedTokenReady?.Source.Generation ?? item.SivirRuneRecycle?.SourceGeneration ?? item.BattlefieldConquestMight?.Source.Generation ?? item.AttachmentObserver?.SourceGeneration ?? item.BattlefieldStart?.SourceGeneration ?? item.LegendConquest?.SourceGeneration ?? item.HeldContext!.SourceGeneration;
+    private static long TriggerCostSourceGeneration(StackItemState item) => HasLastBreathSourceRecycleCost(item) ? item.LastBreathRuneCall!.Source.Generation + 1 : item.BattlefieldConquest?.Source.Generation ?? item.BattlefieldConquestDiscardDraw?.Source.Generation ?? item.BattlefieldConquestConsumeBoon?.Source.Generation ?? item.UnitConquestReturn?.Source.Generation ?? item.FieldContext?.SourceGeneration ?? item.RecastContext?.SourceGeneration ?? item.MovementObserver?.SourceGeneration ?? item.DeathObserver?.SourceGeneration ?? item.UnitEvent?.SourceGeneration ?? item.PermanentPlaySource?.Generation ?? item.GraveyardPlay?.Source.Generation ?? item.CreatedTokenReady?.Source.Generation ?? item.SivirRuneRecycle?.SourceGeneration ?? item.BattlefieldConquestMight?.Source.Generation ?? item.AttachmentObserver?.SourceGeneration ?? item.BattlefieldStart?.SourceGeneration ?? item.LegendConquest?.SourceGeneration ?? item.HeldContext!.SourceGeneration;
 
     internal static bool IsConquestTriggerCostPayment(MatchState state, PendingPaymentState payment)
         => payment.PaymentWindow == TriggerPaymentWindow && payment.ResolvingStackItemId is { } id
@@ -306,7 +315,7 @@ public sealed partial class CoreRuleEngine
     internal static bool ValidTriggerCostChoice(MatchState state, PendingCardChoiceState choice)
     {
         var item = state.StackItems.FirstOrDefault(i => i.StackItemId == choice.ResolvingStackItemId);
-        if (item is null || item.HeldContext is null && item.BattlefieldStart is null && item.BattlefieldConquestDiscardDraw is null && item.BattlefieldConquestConsumeBoon is null && item.LegendConquest?.Kind != "EXHAUST_DECK_PLAY" && item.SivirRuneRecycle is null && item.UnitEvent is null && !HasFieldSourceExhaustCost(item) && !HasPlayGraveyardBanishCost(item) && !HasGraveyardConquestDiscardCost(item) && !HasLastBreathSourceRecycleCost(item) && item.FieldContext?.Kind != StunMoveSourceKind || !NeedsTriggerCostConfirmation(item) || LeadingTriggerCost(item) is not { Power: 0, Mana: 0 }
+        if (item is null || item.HeldContext is null && item.BattlefieldStart is null && item.BattlefieldConquestDiscardDraw is null && item.BattlefieldConquestConsumeBoon is null && item.LegendConquest?.Kind != "EXHAUST_DECK_PLAY" && item.SivirRuneRecycle is null && item.UnitEvent is null && !HasFieldSourceExhaustCost(item) && !HasPlayGraveyardBanishCost(item) && !HasGraveyardConquestDiscardCost(item) && !HasLastBreathSourceRecycleCost(item) && item.FieldContext?.Kind != StunMoveSourceKind && !IsOptionalDeckReveal(item) && !HasRecycleOtherUnitCost(item) || !NeedsTriggerCostConfirmation(item) || LeadingTriggerCost(item) is not { Power: 0, Mana: 0 }
             || item.BattlefieldConquestDiscardDraw is { } discard && !ValidBattlefieldConquestDiscardDrawContext(state, discard,
                 item.EffectKind, item.SourceObjectId, item.ControllerId, item.CardNo)
             || item.BattlefieldConquestConsumeBoon is { } boon && !ValidBattlefieldConquestConsumeBoonContext(state, boon,
@@ -367,6 +376,7 @@ public sealed partial class CoreRuleEngine
             || cost.RecycleSelf && (!state.CardObjects.TryGetValue(receipt.Source.ObjectId, out var recycled)
                 || IsTokenObject(recycled) || recycled.ObjectGeneration <= receipt.Source.Generation)) return false;
         if (receipt.SourceWasBanished != cost.BanishSelf) return false;
+        if (cost.RecycleOtherUnit && (item.TargetGenerations is null || !ValidRecycledUnit(item))) return false;
         if (BattlefieldConquestReturnsUnitAsCost(item)
             ? receipt.ReturnedUnit is not { Generation: >= 0 } returned || string.IsNullOrWhiteSpace(returned.ObjectId)
                 || returned.ObjectId == item.SourceObjectId
@@ -442,7 +452,7 @@ public sealed partial class CoreRuleEngine
         if (paid is not null) next = EndPreviousEquipmentUnitTransformation(next, paid, events);
         var confirmation = conquestCost is not null
             ? BuildTriggerPaymentPayload(conquestCost, item.ControllerId)
-            : new Dictionary<string, object?> { ["playerId"] = item.ControllerId, ["sourceObjectId"] = item.FieldContext?.Kind is EquipmentDeathReturnKind or StunMoveSourceKind || HasLastBreathSourceRecycleCost(item) ? ResolutionResult.VisibleObjectIdForViewer(state, item.SourceObjectId, ProjectionViewers.Spectator) : item.SourceObjectId };
+            : new Dictionary<string, object?> { ["playerId"] = item.ControllerId, ["sourceObjectId"] = item.FieldContext?.Kind is EquipmentDeathReturnKind or StunMoveSourceKind || IsOptionalDeckReveal(item) || item.RecastContext is not null || HasLastBreathSourceRecycleCost(item) ? ResolutionResult.VisibleObjectIdForViewer(state, item.SourceObjectId, ProjectionViewers.Spectator) : item.SourceObjectId };
         confirmation["stackItemId"] = item.StackItemId;
         if (receipt?.ReturnedUnit is { } returned)
         {
@@ -469,6 +479,7 @@ public sealed partial class CoreRuleEngine
             return RejectWithCorePrompts(state, "触发技能的费用选择已失效。", ErrorCodes.InvalidTarget);
         var item = state.StackItems.Single(i => i.StackItemId == choice.ResolvingStackItemId);
         if (selected.Count == 0) return CompleteTriggerCost(state, item, null, []);
+        if (HasRecycleOtherUnitCost(item)) return PayRecycleOtherUnitCost(state, item, selected[0]);
         if (LeadingTriggerCost(item) is { RecycleSelf: true })
             return PayLastBreathSourceRecycleCost(state, item, selected);
         if (LeadingTriggerCost(item) is { DestroySelf: true })
@@ -615,20 +626,25 @@ public sealed partial class CoreRuleEngine
                     ["previousPower"] = target.Power, ["power"] = target.Power - 1, ["reason"] = item.EffectKind }), zones, cards));
             }
         }
+        return CompleteTriggerCostAfterCleanup(state, zones, cards, item,
+            new TriggerCostReceipt(new(item.SourceObjectId, TriggerCostSourceGeneration(item))) {
+                ConsumedBoon = anyNumber ? null : consumed.Single(), ConsumedBoons = anyNumber ? consumed : null }, events);
+    }
+
+    // CN 143.2.b: a payment that lowers might (a consumed boon, a unit that leaves with its static effects)
+    // can make marked damage lethal. Finish that payment before either player can respond.
+    private static ResolutionResult CompleteTriggerCostAfterCleanup(MatchState state, Dictionary<string, PlayerZones> zones,
+        Dictionary<string, CardObjectState> cards, StackItemState item, TriggerCostReceipt receipt, List<GameEvent> events)
+    {
         var changed = state with { PlayerZones = zones, CardObjects = cards };
         var locations = ReconcileObjectLocations(state.ObjectLocations, zones);
-        // CN 143.2.b: losing the boon's might can make marked damage lethal.
-        // Finish this payment instruction before either player can respond.
         var cleanup = RunStateBasedCleanupLoop(changed, zones, cards, item, state.RunePools,
             objectLocations: locations, destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn);
         events.AddRange(cleanup.Events);
-        var next = changed with { ObjectLocations = ReconcileObjectLocations(locations, zones),
+        return CompleteTriggerCost(changed with { ObjectLocations = ReconcileObjectLocations(locations, zones),
             RunePools = cleanup.RunePools, TriggerQueue = state.TriggerQueue.Concat(cleanup.TriggerQueue).ToArray(),
             DestroyedUnitOwnerIdsThisTurn = MergeDestroyedUnitOwnerIds(state.DestroyedUnitOwnerIdsThisTurn,
-                cleanup.DestroyedUnitOwnerIds) };
-        return CompleteTriggerCost(next, item,
-            new TriggerCostReceipt(new(item.SourceObjectId, TriggerCostSourceGeneration(item))) {
-                ConsumedBoon = anyNumber ? null : consumed.Single(), ConsumedBoons = anyNumber ? consumed : null }, events);
+                cleanup.DestroyedUnitOwnerIds) }, item, receipt, events);
     }
 
     private static ResolutionResult ResolveTriggerCostPayment(MatchState state, PlayerIntent intent, PendingPaymentState pending,

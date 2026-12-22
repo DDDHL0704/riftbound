@@ -79,18 +79,69 @@ public sealed partial class CoreRuleEngine
         return queue;
     }
 
+    // CN 383.3.a and 355.10.a: whether to use the skill, and which public graveyard card it plays, are both
+    // decided at confirmation, so that both players respond to a known choice. A played unit's own skill
+    // uses the shared permanent-target confirmation instead.
+    private static bool NeedsRecastTarget(StackItemState item)
+        => item.RecastContext is not null && item.TargetGenerations is null;
+
+    private static PendingCardChoiceState RecastTargetChoice(MatchState state, StackItemState item)
+    {
+        var spec = RecastSpec(item)!;
+        var legal = state.PlayerZones[item.ControllerId].Graveyard
+            .Where(id => state.CardObjects.TryGetValue(id, out var card) && RecastSourceAllowed(state, item.ControllerId, card, spec))
+            .Order(StringComparer.Ordinal).ToArray();
+        return new("RECAST-TARGET:" + item.StackItemId, "TRIGGER_CONFIRMATION", item.ControllerId, 0, 1, legal, legal,
+            HasRecycleOtherUnitCost(item)
+                ? "选择你废牌堆中的一名机械单位，或不选以放弃；接着选择回收哪名友方单位作为费用。"
+                : "选择你废牌堆中的一个法术，或不选以放弃；双方响应后打出它，符能费用仍需支付。",
+            item.SourceObjectId, item.EffectKind) { ResolvingStackItemId = item.StackItemId };
+    }
+
+    private static ResolutionResult PrepareRecastTarget(ResolutionResult result, StackItemState item)
+    {
+        var choice = RecastTargetChoice(result.State, item);
+        // CN 403.4, 383.3.b.1: without a card to play, or a unit to recycle for it, the skill cannot be confirmed.
+        if (choice.LegalObjectIds.Count == 0
+            || HasRecycleOtherUnitCost(item) && RecyclingChoices(result.State, item).Length == 0)
+            return PrepareTriggerConfirmation(DiscardUnconfirmedTrigger(result, item));
+        var state = result.State with { PendingCardChoice = choice, PriorityPlayerId = null, ActivePlayerId = item.ControllerId };
+        return result with { State = state, Snapshots = ResolutionResult.BuildSnapshots(state), Prompts = BuildCorePrompts(state) };
+    }
+
+    private static bool ValidRecastTargetChoice(MatchState state, PendingCardChoiceState choice)
+    {
+        var item = state.StackItems.FirstOrDefault(i => i.StackItemId == choice.ResolvingStackItemId);
+        if (item is null || !NeedsRecastTarget(item)
+            || !ValidRecastContext(item.RecastContext!, item.EffectKind, item.CardNo)) return false;
+        var expected = RecastTargetChoice(state, item);
+        return choice.ChoiceId == expected.ChoiceId && choice.ChoiceWindow == expected.ChoiceWindow
+            && choice.PlayerId == expected.PlayerId && choice.SourceObjectId == expected.SourceObjectId
+            && choice.EffectKind == expected.EffectKind && choice.RequiredCount == 0 && choice.MaxCount == 1
+            && choice.LegalObjectIds.SequenceEqual(expected.LegalObjectIds)
+            && choice.ContextObjectIds.SequenceEqual(expected.ContextObjectIds);
+    }
+
+    // An unconfirmed skill cannot be waiting for responses; a confirmed one names exactly one card.
+    internal static bool ValidRecastTarget(MatchState state, StackItemState item)
+        => item.TargetGenerations is not { } generations ? item.TargetObjectIds.Count == 0 && state.PriorityPlayerId is null
+            : item.TargetObjectIds.Count == 1 && generations.Count == 1
+                && generations.GetValueOrDefault(item.TargetObjectIds[0], -1) >= 0;
+
     private static StackResolutionResult BeginRecastPlay(MatchState state, StackItemState parent)
     {
         var spec = RecastSpec(parent)!;
-        var mechanical = spec.Kind == TriggerKinds.UnitConquestRecycleFriendlyPlayGraveyardMechanicalUnit;
-        if (mechanical && parent.RecycledUnit is null) return BeginRecyclingChoice(state, parent);
-        var sources = state.PlayerZones[parent.ControllerId].Graveyard
-            .Where(id => state.CardObjects.TryGetValue(id, out var card) && RecastSourceAllowed(state, parent.ControllerId, card, spec))
-            .ToDictionary(id => id, id => state.CardObjects[id].ObjectGeneration);
-        // CN 420.3.c: no eligible card means there is no play to choose.
-        if (sources.Count == 0) return ResolveStackItemEffect(state, parent with { EffectPlayCompleted = true });
+        // CN 359.3.e.2: the confirmed card is not played if it left the graveyard, returned as a new object,
+        // or no longer meets the skill's cost condition.
+        if (parent.TargetObjectIds.SingleOrDefault() is not { Length: > 0 } target
+            || !StackObjectRules.ReferencesCurrentObject(state, parent, target)
+            || !state.PlayerZones[parent.ControllerId].Graveyard.Contains(target)
+            || !RecastSourceAllowed(state, parent.ControllerId, state.CardObjects[target], spec))
+            return ResolveStackItemEffect(state, parent with { EffectPlayCompleted = true });
+        var mechanical = HasRecycleOtherUnitCost(parent);
         var pending = new PendingEffectPlayState($"EFFECT-PLAY:{state.Tick + 1}:{parent.StackItemId}", parent.ControllerId, parent,
-            "GRAVEYARD", sources, !mechanical, false, parent.RecycledUnit?.Power ?? 0, mechanical ? "ANY" : "STACK", !mechanical);
+            "GRAVEYARD", new Dictionary<string, long> { [target] = state.CardObjects[target].ObjectGeneration },
+            !mechanical, false, parent.RecycledUnit?.Power ?? 0, mechanical ? "ANY" : "STACK", Optional: false);
         return NoopStackResolutionResult(state) with { PendingEffectPlay = pending };
     }
 
@@ -161,13 +212,15 @@ public sealed partial class CoreRuleEngine
             && state.Seats.ContainsKey(pending.PlayerId) && state.PlayerZones.TryGetValue(pending.PlayerId, out var zones)
             && (pending.Parent.RecastContext is not { } context || ValidRecastContext(context, pending.Parent.EffectKind, pending.Parent.CardNo))
             && (pending.Parent.RecastContext?.Kind == TriggerKinds.UnitConquestRecycleFriendlyPlayGraveyardMechanicalUnit) == (pending.Parent.RecycledUnit is not null)
-            && pending.SourceZone == "GRAVEYARD" && !pending.IgnoreBasePower
+            && pending.SourceZone == "GRAVEYARD" && !pending.IgnoreBasePower && !pending.Optional
             && (pending.Parent.RecycledUnit is { } recycled
                 ? ValidRecycledUnit(pending.Parent) && pending.DestinationPolicy == "ANY" && !pending.IgnoreBaseMana
-                    && pending.ManaReduction == recycled.Power && !pending.Optional
-                : pending.DestinationPolicy == "STACK" && pending.IgnoreBaseMana && pending.ManaReduction == 0 && pending.Optional)
+                    && pending.ManaReduction == recycled.Power
+                : pending.DestinationPolicy == "STACK" && pending.IgnoreBaseMana && pending.ManaReduction == 0)
             && pending.ViewedCardIds is null && !pending.Parent.EffectPlayCompleted
-            && pending.Sources.All(s => zones.Graveyard.Contains(s.Key)
+            && pending.Sources.Count == 1 && pending.Parent.TargetObjectIds.SequenceEqual(pending.Sources.Keys)
+            && pending.Sources.All(s => pending.Parent.TargetGenerations?.GetValueOrDefault(s.Key, -1) == s.Value
+                && zones.Graveyard.Contains(s.Key)
                 && state.CardObjects.TryGetValue(s.Key, out var card) && card.ObjectGeneration == s.Value);
 
     internal static bool ValidRecycleInstruction(AfterPlayRecycleInstruction instruction)

@@ -20,7 +20,7 @@ public sealed class MandatoryRecastMixedSourcesTests
     [InlineData("SFD·026a/221", "free-only")]
     [InlineData("SFD·026/221", "paid-only")]
     [InlineData("SFD·026a/221", "paid-only")]
-    public async Task RefusingAChosenNonzeroPaymentDoesNotRequireAllOtherCandidatesToHaveAResourceFee(string card, string route)
+    public async Task OnlyTheNamedMechsOwnFeeDecidesWhetherItsPlayMayBeRefused(string card, string route)
     {
         // Declared midgame component, not an empty-room/deck-origin witness.
         // All conquest/recycle steps below are actual engine commands.
@@ -36,11 +36,14 @@ public sealed class MandatoryRecastMixedSourcesTests
             await Act("P1", new PassFocusCommand());
             await Act("P2", new PassFocusCommand());
             Assert.Equal(1, state.PlayerScores["P1"]);
-            while (state.StackItems.Count > 0 && state.PendingCardChoice is null)
-                await Act(state.PriorityPlayerId!, new PassPriorityCommand());
+            var named = route is "free" or "free-only" ? "FREE" : "MECH";
+            var mech = Assert.IsType<PendingCardChoiceState>(state.PendingCardChoice);
+            Assert.Equal("TRIGGER_CONFIRMATION", mech.ChoiceWindow);
+            await Act("P1", new ChooseCardsCommand(mech.ChoiceId, mech.ChoiceWindow, [named]));
             var recycle = Assert.IsType<PendingCardChoiceState>(state.PendingCardChoice);
-            Assert.Equal("RECYCLE_FOR_EFFECT_PLAY", recycle.ChoiceWindow);
+            Assert.Equal("TRIGGER_COST_CONFIRMATION", recycle.ChoiceWindow);
             await Act("P1", new ChooseCardsCommand(recycle.ChoiceId, recycle.ChoiceWindow, ["B"]));
+            while (state.PendingEffectPlay is null) await Act(state.PriorityPlayerId!, new PassPriorityCommand());
             var pending = Assert.IsType<PendingEffectPlayState>(state.PendingEffectPlay);
             Assert.False(pending.Optional); Assert.False(pending.IgnoreBaseMana); Assert.False(pending.IgnoreBasePower);
             Assert.Equal(4, pending.ManaReduction);
@@ -48,14 +51,14 @@ public sealed class MandatoryRecastMixedSourcesTests
             Assert.DoesNotContain("B", state.PlayerZones["P1"].Base);
             var free = new PlayCardCommand("FREE", card, []);
             var paid = new PlayCardCommand("MECH", "SFD·075/221", []);
-            if (route != "paid-only")
+            if (named == "FREE")
             {
                 freeQuote = engine.PreviewPlayCard(state, "P1", PlayCostPreviewTests.Request(state, free));
                 Assert.True(freeQuote.CanPay, freeQuote.Message);
                 Assert.Equal(0, freeQuote.Cost!.Mana);
                 Assert.Equal(0, freeQuote.Cost.GenericPower + freeQuote.Cost.PowerByTrait.Values.Sum());
             }
-            if (route != "free-only")
+            if (named == "MECH")
             {
                 paidQuote = engine.PreviewPlayCard(state, "P1", PlayCostPreviewTests.Request(state, paid));
                 Assert.True(paidQuote.CanPay, paidQuote.Message);
@@ -65,7 +68,7 @@ public sealed class MandatoryRecastMixedSourcesTests
             pendingPrompt = ResolutionResult.BuildPrompts(state)["P1"];
             var before = MatchStateHasher.Hash(state);
             var pool = MatchStateHasher.HashValue(state.RunePools["P1"]);
-            if (route is "decline" or "paid-only" or "free-only")
+            if (route != "pay")
             {
                 var command = new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []);
                 coreDecline = await engine.ResolveAsync(state, new("mixed-core", "P1", command.CmdType), command, default);
@@ -77,7 +80,7 @@ public sealed class MandatoryRecastMixedSourcesTests
                 Assert.Equal(nativeDecline.Accepted, duplicate.Accepted);
                 Assert.Equal(MatchStateHasher.Hash(nativeDecline.State), MatchStateHasher.Hash(duplicate.State));
                 FullGameEndToEndTests.AssertNoHiddenZoneLeak(nativeDecline);
-                if (route == "free-only")
+                if (named == "FREE")
                 {
                     Assert.False(coreDecline.Accepted); Assert.False(nativeDecline.Accepted);
                     Assert.Equal(ErrorCodes.InvalidTarget, nativeDecline.ErrorCode);
@@ -100,7 +103,7 @@ public sealed class MandatoryRecastMixedSourcesTests
                     state = nativeDecline.State;
                 }
             }
-            else await Act("P1", route == "pay" ? paid : free);
+            else await Act("P1", paid);
             Assert.Null(state.PendingEffectPlay);
             Assert.Contains("B", state.PlayerZones["P1"].MainDeck);
             Assert.Equal(route == "pay" ? 0 : 1, state.RunePools["P1"].TotalPower);
@@ -115,7 +118,7 @@ public sealed class MandatoryRecastMixedSourcesTests
             {
                 Directory.CreateDirectory(output);
                 await File.WriteAllTextAsync(Path.Combine(output, (card.Contains("026a") ? "alt" : "base") + "-" + route + ".json"),
-                    JsonSerializer.Serialize(new { scope = "Declared midgame component. Actual conquest, priority and nonrefundable recycle; mixed default-zero and funded nonzero routes. Native decline is a real mapped prompt/tick session command, with duplicate/privacy checks. No empty-room, full-origin, SQL/network/restart or whole-card certification.", initial, card, route, trace, freeQuote, paidQuote, pendingPrompt, coreDecline, nativeDecline, final = state }, Json));
+                    JsonSerializer.Serialize(new { scope = "Declared midgame component. Actual conquest, priority and nonrefundable recycle; the named card is either free or has a funded nonzero fee. Native decline is a real mapped prompt/tick session command, with duplicate/privacy checks. No empty-room, full-origin, SQL/network/restart or whole-card certification.", initial, card, route, trace, freeQuote, paidQuote, pendingPrompt, coreDecline, nativeDecline, final = state }, Json));
             }
         }
 
