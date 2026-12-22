@@ -22,6 +22,9 @@ export type Pick = {
   trail?: (string | null | false)[];
 };
 
+/** An action and what is chosen for it so far: all that narrowing the next step needs, for the table and the practice opponent. */
+type Chosen = { action: ObjectAction; sel: Selection };
+
 /** Prefix of the pseudo-choices that add or remove a unit from a group move. */
 export const GROUP = "__unit:";
 /** Optional costs of which a play takes at most one. */
@@ -199,7 +202,7 @@ export function skipped(pick: Pick, auto = false): Pick {
  * an empty list means the targets constrain nothing between them (星落 may hit any unit twice); a play is
  * only offered when it has a legal target, so empty never means "none".
  */
-export function targetOptions(pick: Pick, step: ActionStep | undefined): { choices: Choice[]; canSkip: boolean } | null {
+export function targetOptions(pick: Chosen, step: ActionStep | undefined): { choices: Choice[]; canSkip: boolean } | null {
   const listed: string[][] | undefined = pick.action.requirement?.legalTargetSelections;
   if (step?.role !== "target" || step.mode || !Array.isArray(listed) || !listed.length) return null;
   const chosen = pick.sel.targets;
@@ -209,7 +212,7 @@ export function targetOptions(pick: Pick, step: ActionStep | undefined): { choic
 }
 
 /** Places every listed object can go, or null for none listed. */
-export function sharedPlaces(perTarget: Record<string, Choice[]>, ids: string[]) {
+function sharedPlaces(perTarget: Record<string, Choice[]>, ids: string[]) {
   return ids.reduce<Set<string> | null>((acc, id) => {
     const own = new Set(perTarget[id].map((d) => d.id));
     return acc ? new Set([...acc].filter((d) => own.has(d))) : own;
@@ -217,13 +220,18 @@ export function sharedPlaces(perTarget: Record<string, Choice[]>, ids: string[])
 }
 
 /**
- * A target step's choices that still share a place with the targets chosen so far, where the server lists each
- * target's places: where moving targets can all go (#478), or the battlefield all targets must share (灼热焦土).
+ * A step's choices that go with the places of the targets chosen so far, where the server lists each target's
+ * places: where moving targets can all go (#478), or the battlefield all targets must share (灼热焦土). A target
+ * must still share a place with the earlier ones, and the place chosen must suit them all.
  */
-export function placeFiltered(pick: Pick, step: ActionStep | undefined, choices: Choice[]): Choice[] {
+export function placeFiltered(pick: Chosen, step: ActionStep | undefined, choices: Choice[]): Choice[] {
   const perTarget: Record<string, Choice[]> | null = pick.action.requirement?.destinationChoicesByTargetObjectId ?? null;
-  if (!perTarget || step?.role !== "target") return choices;
+  if (!perTarget || (step?.role !== "target" && step?.role !== "destination")) return choices;
   const placed = pick.sel.targets.filter((id) => perTarget[id]);
+  if (step.role === "destination") {
+    const shared = sharedPlaces(perTarget, placed);
+    return shared ? choices.filter((c) => shared.has(c.id)) : choices;
+  }
   return choices.filter((c) => !perTarget[c.id] || (sharedPlaces(perTarget, [...placed, c.id])?.size ?? 0) > 0);
 }
 

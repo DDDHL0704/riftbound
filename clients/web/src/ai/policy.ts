@@ -3,6 +3,7 @@ import { cardInfo } from "../game/cards";
 import { fillByIndex, suggestCombat, suggestEffect } from "../game/decisions";
 import { onlyGains } from "../game/ruleChoice";
 import type { Choice, GameObject, Prompt, Snapshot } from "../game/types";
+import { placeFiltered, targetOptions } from "../ui/table/pick";
 
 /*
  * The practice opponent's choices. It only ever answers the prompt the server sent it, with
@@ -91,30 +92,37 @@ function sourceText(ctx: Ctx, action: ObjectAction) {
   return cardInfo(ctx.objects[action.sourceObjectId]?.cardNo)?.effect ?? "";
 }
 
-/** Fills every required step; optional ones are left empty. Returns null when a required step has no choice. */
+/**
+ * Fills every required step; optional ones are left empty where the play may stop there. Each step chooses among what
+ * goes with the targets already taken, as on the table: chosen on their own they make a pair the server refuses
+ * (取放自如 takes a unit and a 武装 of that unit's controller), and the card is wasted. Returns null when a step that
+ * must be filled has no choice.
+ */
 function select(ctx: Ctx, action: ObjectAction): Selection | null {
   const sel: Selection = initialSelection(action);
   const text = sourceText(ctx, action);
   const might = ctx.objects[action.sourceObjectId]?.effectivePower ?? 0;
   for (const step of action.steps) {
-    if (!step.required) continue;
+    const listed = targetOptions({ action, sel }, step);
+    if (!step.required && (!listed || listed.canSkip)) continue;
+    const choices = placeFiltered({ action, sel }, step, listed?.choices ?? step.choices);
     if (step.role === "destination") {
       const ranked = action.cmdType === "MOVE_UNIT"
-        ? [...step.choices].sort((a, b) => moveValue(ctx, b.id, might) - moveValue(ctx, a.id, might))
-        : [...step.choices].sort((a, b) => Number(b.id.startsWith("BASE:")) - Number(a.id.startsWith("BASE:")));
+        ? [...choices].sort((a, b) => moveValue(ctx, b.id, might) - moveValue(ctx, a.id, might))
+        : [...choices].sort((a, b) => Number(b.id.startsWith("BASE:")) - Number(a.id.startsWith("BASE:")));
       if (!ranked[0]) return null;
       sel.destination = ranked[0].id;
     } else if (step.role === "move") {
-      const c = step.choices[0];
+      const c = choices[0];
       if (!c) return null;
       (sel.movements ??= []).push(c.id);
     } else if (step.role === "cost") {
-      const c = step.choices.find((x) => !sel.optionalCosts.includes(x.id));
+      const c = choices.find((x) => !sel.optionalCosts.includes(x.id));
       if (!c) return null;
       sel.optionalCosts.push(c.id);
     } else {
       const taken = step.mode ? sel.modeTargets?.[step.mode] ?? [] : sel.targets;
-      const c = preferChoice(ctx, step.choices, text, taken);
+      const c = preferChoice(ctx, choices, text, taken);
       if (!c) return null;
       if (step.mode) (sel.modeTargets ??= {})[step.mode] = [...taken, c.id];
       else sel.targets.push(c.id);
