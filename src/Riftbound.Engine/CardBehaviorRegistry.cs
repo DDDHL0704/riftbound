@@ -216,6 +216,7 @@ public sealed partial record CardBehaviorDefinition(
     int CreatedBaseEquipmentTokenCountIfDestroyedFriendlyUnit = 0,
     int CreatedBaseEquipmentTokenCountIfDestroyedEnemyUnit = 0,
     bool DamageAmountFromFirstTargetManaCost = false,
+    bool DamageAmountFromDiscardedCardManaCost = false,
     bool DamageAmountFromTargetMarkedDamage = false,
     string DamageAmountFromFirstTargetCombatKeyword = "",
     string TargetTokenFactoryCardNo = "",
@@ -541,7 +542,6 @@ public static class CardTargetScopes
     public const string FriendlyUnitThenStackSpell = "FRIENDLY_UNIT_THEN_STACK_SPELL";
     public const string FriendlyBattlefieldUnit = "FRIENDLY_BATTLEFIELD_UNIT";
     public const string FriendlyHandCard = "FRIENDLY_HAND_CARD";
-    public const string FriendlyHandCardThenBattlefieldUnit = "FRIENDLY_HAND_CARD_THEN_BATTLEFIELD_UNIT";
     public const string FriendlyMainDeckCard = "FRIENDLY_MAIN_DECK_CARD";
     public const string FriendlyGraveyardCard = "FRIENDLY_GRAVEYARD_CARD";
     public const string AnyGraveyardCard = "ANY_GRAVEYARD_CARD";
@@ -1618,11 +1618,9 @@ public static class CardBehaviorRegistry
             2,
             "SINFUL_PLEASURE_DISCARD_HAND_CARD_DAMAGE_MANA_COST",
             0,
-            2,
-            TargetScope: CardTargetScopes.FriendlyHandCardThenBattlefieldUnit,
-            DiscardsTargetFromHand: true,
-            DamageTargetIndex: 1,
-            DamageAmountFromFirstTargetManaCost: true),
+            1,
+            TargetScope: CardTargetScopes.BattlefieldUnit,
+            DamageAmountFromDiscardedCardManaCost: true),
         new(
             "OGN·029/298",
             "星落",
