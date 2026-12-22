@@ -66,13 +66,33 @@ test("four rounds of one set read as a count, a mix as the order they open in", 
   assert.equal(draft.draftSetsText([], name), "");
 });
 
-test("the cards left keep their keys when the server numbers the rest of the pack anew", () => {
-  const pack = (...cards) => cards.map(([cardNo, foil = false], i) => ({ copyId: `5-${i + 1}`, cardNo, setCode: "OGN", foil }));
-  const whole = draft.packCards(pack(["OGN·001"], ["OGN·002"], ["OGN·002", true], ["OGN·003"], ["OGN·003"]));
-  assert.equal(new Set(whole.map((c) => c.key)).size, 5);
-  // The second card is taken: 5-2 now names another one, whose key is still its own.
-  const rest = draft.packCards(pack(["OGN·001"], ["OGN·002", true], ["OGN·003"], ["OGN·003"]));
-  assert.deepEqual(rest.map((c) => c.key), whole.filter((c) => c.copyId !== "5-2").map((c) => c.key));
-  // Of two alike either may go: one key is left.
-  assert.deepEqual(draft.packCards(pack(["OGN·003"])).map((c) => c.key), [whole[3].key]);
+// Packs as the server sends them: numbered from 1 for each pick, and anew for the rest once a card is taken.
+const pack = (pick, ...cards) => cards.map(([cardNo, foil = false], i) => ({ copyId: `${pick}-${i + 1}`, cardNo, setCode: "OGN", foil }));
+const keys = (cards) => cards.map((c) => c.key);
+const WHOLE = [["OGN·001"], ["OGN·002"], ["OGN·002", true], ["OGN·003"], ["OGN·003"]];
+const without = (i) => WHOLE.filter((_, at) => at !== i);
+
+test("confirming takes one card out of the pack, the one that was picked", () => {
+  const whole = draft.packCards(pack(5, ...WHOLE));
+  assert.equal(new Set(keys(whole)).size, 5);
+  whole.forEach((taken, i) => {
+    // The rest is all shown, although a card of it now has the number of the one that is gone.
+    const rest = draft.passedOn(draft.packCards(pack(5, ...without(i)), taken), true, taken);
+    assert.equal(rest.length, 4);
+    assert.deepEqual(keys(rest), keys(whole).filter((k) => k !== taken.key));
+  });
+});
+
+test("of two cards alike the one that was picked leaves", () => {
+  const whole = draft.packCards(pack(5, ...WHOLE));
+  assert.deepEqual([whole[3].cardNo, whole[4].cardNo], ["OGN·003", "OGN·003"]);
+  for (const [picked, stays] of [[3, 4], [4, 3]]) assert.equal(draft.packCards(pack(5, ...without(picked)), whole[picked]).at(-1).key, whole[stays].key);
+  // After a reload nothing says which it was; the rest is all there.
+  assert.equal(draft.packCards(pack(5, ...without(3))).length, 4);
+});
+
+test("a pack confirmed last leaves without the card taken from it", () => {
+  const whole = draft.packCards(pack(5, ...WHOLE));
+  assert.deepEqual(keys(draft.passedOn(whole, false, whole[1])), keys(whole).filter((k) => k !== whole[1].key));
+  assert.equal(draft.passedOn(whole, false, null).length, 5);
 });
