@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "fixtureId": "p2-preflight-shattered-fire-draws-after-lethal-damage",
-  "description": "Shattered Fire deals lethal damage to a battlefield unit, destroys it, then draws one card.",
+  "description": "Shattered Fire deals lethal damage to a battlefield unit, destroys it, then queues a separate draw trigger.",
   "source": "manual-pdf-faq-preflight",
   "auditStatus": "RULE_AUDITED",
   "rulesVersion": "rules-260330",
@@ -12,7 +12,7 @@
     {
       "source": "official/card-catalog.zh-CN.json",
       "locator": "OGN·005/298 碎裂之火",
-      "note": "官方卡面：费用 4；迅捷；对战场上的一名单位造成 3 点伤害。如果该单位被此法术摧毁，则抽一张牌。"
+      "note": "官方勘误：费用 4；迅捷；对战场上的一名单位造成 3 点伤害。如果该单位被此法术摧毁，则进行一次：抽一张牌。"
     },
     {
       "source": "《符文战场》核心规则_260330.pdf",
@@ -62,7 +62,11 @@
       }
     },
     "cardObjects": {
+      "P1-SPELL-SHATTERED-FIRE": {
+        "cardNo": "OGN·005/298", "ownerId": "P1", "controllerId": "P1", "tags": ["CARD_TYPE:SPELL"]
+      },
       "P2-UNIT-001": {
+        "cardNo": "OGN·068/298", "ownerId": "P2", "controllerId": "P2", "tags": ["CARD_TYPE:UNIT"],
         "damage": 0,
         "power": 3,
         "untilEndOfTurnEffects": []
@@ -93,10 +97,20 @@
       "cmd": {
         "cmdType": "PASS_PRIORITY"
       }
+    },
+    {
+      "playerId": "P1",
+      "clientIntentId": "intent-p2-preflight-shattered-fire-draw-p1-pass",
+      "cmd": { "cmdType": "PASS_PRIORITY" }
+    },
+    {
+      "playerId": "P2",
+      "clientIntentId": "intent-p2-preflight-shattered-fire-draw-p2-pass",
+      "cmd": { "cmdType": "PASS_PRIORITY" }
     }
   ],
   "expected": {
-    "finalTick": 3,
+    "finalTick": 5,
     "eventKinds": [
       "CARD_PLAYED",
       "COST_PAID",
@@ -106,6 +120,12 @@
       "STACK_ITEM_RESOLVED",
       "DAMAGE_APPLIED",
       "UNIT_DESTROYED",
+      "TRIGGER_QUEUED",
+      "TRIGGERS_MOVED_TO_STACK",
+      "PRIORITY_PASSED",
+      "PRIORITY_PASSED",
+      "STACK_ITEM_RESOLVED",
+      "TRIGGER_RESOLVED",
       "CARD_DRAWN"
     ],
     "events": [
@@ -137,10 +157,16 @@
           "reason": "LETHAL_DAMAGE"
         }
       },
+      { "kind": "TRIGGER_QUEUED" },
+      { "kind": "TRIGGERS_MOVED_TO_STACK" },
+      { "kind": "PRIORITY_PASSED" },
+      { "kind": "PRIORITY_PASSED" },
+      { "kind": "STACK_ITEM_RESOLVED" },
+      { "kind": "TRIGGER_RESOLVED" },
       {
         "kind": "CARD_DRAWN",
-        "tick": 3,
-        "sequence": 9,
+        "tick": 5,
+        "sequence": 15,
         "payload": {
           "playerId": "P1",
           "count": 1
