@@ -225,9 +225,23 @@ def ci_environment(expected, source):
             or parts.get("database") != "riftbound_acceptance"):
         raise ValueError("The dedicated loopback Actions PostgreSQL service is required.")
     env = dict(source, SourceRevisionId=expected, ASPNETCORE_ENVIRONMENT="Production",
-               ASPNETCORE_URLS="http://127.0.0.1:15090", RIFTBOUND_SERVER_URL="http://127.0.0.1:15090")
+               ASPNETCORE_URLS="http://127.0.0.1:15090", RIFTBOUND_SERVER_URL="http://127.0.0.1:15090",
+               PGPASSWORD=parts.get("password", ""))
     env.pop("DOTNET_STARTUP_HOOKS", None)
     return env
+
+
+def empty_database(env, log):
+    """Drop the rooms of earlier checks. A tournament they left running goes on in every later server,
+    and judging its absent players looks like a reconnect that changed another room."""
+    if env.get("GITHUB_ACTIONS") != "true":
+        return  # a local debug run keeps the developer's rooms
+    psql = shutil.which("psql")
+    if not psql:
+        raise RuntimeError("The PostgreSQL client is required.")
+    checked([psql, "--no-psqlrc", "--host=127.0.0.1", "--port=5432", "--username=postgres", "--dbname=postgres",
+             "--set=ON_ERROR_STOP=1", "--command=drop database if exists riftbound_acceptance with (force)",
+             "--command=create database riftbound_acceptance"], ROOT, env, log)
 
 
 def main():
@@ -287,6 +301,7 @@ def main():
         runtime[str(hook_dll)] = digest(hook_dll)
         engine_sha = digest(api.parent / "Riftbound.Engine.dll")
 
+        empty_database(env, output / "empty-database.log")
         for case in cases:
             driver_dll = drivers[case]
             def driver(phase, folder, stage=None):

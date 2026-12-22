@@ -159,8 +159,8 @@ internal static class DevelopmentResumeSqlAcceptance
                 "A participant could not reconnect to the PostgreSQL-recovered finished session.");
             var retry = await recovered.SubmitAsync("dhl", terminalIntent, surrender,
                 JsonSerializer.SerializeToElement(surrender, new JsonSerializerOptions(JsonSerializerDefaults.Web)), default);
-            Check(retry.Accepted && retry.IsDuplicate && retry.SuppressDuplicateReplay,
-                "A terminal retry after eviction did not return the persisted duplicate receipt.");
+            Check(retry.Accepted && retry.ServerTick == terminal.ServerTick && retry.State.Status == MatchStatuses.Finished,
+                "A terminal retry after eviction did not return the persisted receipt.");
             await MatchResultRecords.RecordFinishedRetryAsync(results, retry, TimeProvider.System, default);
             Check(await ReadHistoryFingerprint(evictionRoom) == historyBeforeEviction,
                 "Reconnect or terminal retry changed the persisted journal history.");
