@@ -572,11 +572,26 @@ public sealed partial class GameHub(
             return new(false, null, ErrorCodes.AdminOnly);
         }
 
+        var handle = (string)Context.Items[AuthenticatedHandleItemKey]!;
         var report = await issueReports.GetAsync(id, Context.ConnectionAborted);
+        // Prompt candidates reveal the reporter's hand, even if the seated admin opens a separate connection.
+        var hidePrompt = report is { RoomId: { } roomId, PromptJson: not null }
+            && await IsSeatedInUnfinishedMatchAsync(roomId, handle);
         LogAdmin("get-report", id.ToString(), report is null ? "not-found" : "ok");
         return report is null
             ? new(false, null, ErrorCodes.MatchNotFound)
-            : new(true, ToReport(report, includePrompt: true));
+            : new(true, ToReport(report, includePrompt: !hidePrompt));
+    }
+
+    private async ValueTask<bool> IsSeatedInUnfinishedMatchAsync(string roomId, string handle)
+    {
+        var session = await sessions.FindAsync(roomId, Context.ConnectionAborted);
+        if (session is not null)
+            return session.IsUnfinished && session.TickForSeatedPlayer(handle) is not null;
+
+        var saved = developmentMatchStore is null ? null
+            : await developmentMatchStore.FindRemovalCandidateAsync(roomId, Context.ConnectionAborted);
+        return saved?.HasParticipant(handle) == true;
     }
 
     public async Task<PasswordChangeResult> AdminResolveReport(long id, string resolution)
