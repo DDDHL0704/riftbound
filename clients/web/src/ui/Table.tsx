@@ -62,10 +62,12 @@ import {
   GROUP,
   legendReady,
   legendRuneChoices,
+  neededPower,
   offeredCosts,
   offeredSelection,
   placeFiltered,
   plainPlay,
+  priced,
   quoteStale,
   rewind,
   skipDeadTargets,
@@ -75,6 +77,7 @@ import {
   toggleCost,
   toggleLegendRune,
   withCosts,
+  withoutDoubtful,
   withPowerCut,
   withQuote,
   type Pick,
@@ -193,16 +196,22 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
 
   // A quote holds for the costs it was asked about. After the player changes them (another rune, an extra cost
   // dropped), ask again, so the bar never blocks a payment that would go through (AUD-005). A play whose price hangs
-  // on its targets is asked about as soon as they are chosen.
+  // on its targets is asked about as soon as they are chosen. A rune that quote leaves in doubt is then tried without:
+  // one that is not missed goes back on the table.
   const quoting = useRef(0);
   useEffect(() => {
     // A legend still short of its runes has no price yet, and holds the play back by itself.
-    if (!pick || !quoteStale(pick) || !legendReady(pick)) return;
-    const asked = pick;
+    if (!pick || !legendReady(pick)) return;
+    const stale = quoteStale(pick);
+    const asked = stale ? pick : withoutDoubtful(pick);
+    if (!asked) return;
     const n = ++quoting.current;
     void client.quotePlayWithTaps(buildCommand(asked.action, asked.sel), asked.action.taps).then((answer) => {
       if (n !== quoting.current) return;
-      setPick((cur) => (cur && cur.action === asked.action && cur.sel === asked.sel ? quotedPick(cur, answer) : cur));
+      setPick((cur) => {
+        if (!cur || cur.action !== pick.action || cur.sel !== pick.sel) return cur;
+        return stale || answer.quote?.canPay ? quotedPick({ ...cur, sel: asked.sel }, answer) : { ...cur, doubtful: cur.doubtful?.slice(1) };
+      });
     });
   }, [pick]);
 
@@ -514,9 +523,9 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const advance = (next: Pick) => {
     let p = skipDeadTargets(next);
     if (p.step >= p.action.steps.length) {
-      p = withPowerCut(p);
+      p = priced(withPowerCut(p));
       // A legend the play cannot do without is shown once, with what it takes and gives, before anything is sent.
-      if (offeredCosts(p).length || boonSteppers(p.action).length || p.action.powerShortfall > 0 || p.action.variablePower || p.action.legendNeeded) setPick(p);
+      if (offeredCosts(p).length || boonSteppers(p.action).length || p.action.powerShortfall > 0 || neededPower(p) > 0 || p.action.variablePower || p.action.legendNeeded) setPick(p);
       else submitPick(p);
       return;
     }
