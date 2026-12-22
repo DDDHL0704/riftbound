@@ -103,18 +103,26 @@ def _run_matches_pr(run, pr, repository):
         isinstance(item, dict) and item.get('number') == pr['number'] for item in associated))
 
 
+def archived(archive, name):
+    if archive.namelist().count(name) != 1:
+        raise ReuseUnavailable('source quality archive has no unique ' + name)
+    entry = archive.getinfo(name)
+    if entry.file_size > 65536:
+        raise ReuseUnavailable('source ' + name + ' is too large')
+    value = json.loads(archive.read(entry))
+    if not isinstance(value, dict):
+        raise ReuseUnavailable('source ' + name + ' is malformed')
+    return value
+
+
 def decode_checkout_archive(raw):
     if len(raw) > 1024 * 1024:
         raise ReuseUnavailable('source quality archive is too large')
     with ZipFile(io.BytesIO(raw)) as archive:
-        if archive.namelist().count('checkout.json') != 1:
-            raise ReuseUnavailable('source quality archive has no unique checkout receipt')
-        entry = archive.getinfo('checkout.json')
-        if entry.file_size > 65536:
-            raise ReuseUnavailable('source checkout receipt is too large')
-        receipt = json.loads(archive.read(entry))
-    if not isinstance(receipt, dict):
-        raise ReuseUnavailable('source checkout receipt is malformed')
+        receipt, scope = archived(archive, 'checkout.json'), archived(archive, 'scope.json')
+    # A pull request of documentation or of the web client alone passes without the rule suite.
+    if scope.get('tier') not in ('L1', 'L2', 'L3'):
+        raise ReuseUnavailable('source run did not execute the rule suite')
     return receipt
 
 
