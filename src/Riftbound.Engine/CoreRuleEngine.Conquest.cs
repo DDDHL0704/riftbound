@@ -201,8 +201,7 @@ public sealed partial class CoreRuleEngine
         string player, string battlefield, IReadOnlyList<TriggerQueueItemState> captured)
     {
         bool IsBattlefieldSkill(TriggerQueueItemState trigger) => trigger.SourceObjectId == battlefield
-            && trigger.TriggeredByEventKind == "BATTLEFIELD_CONQUERED"
-            && !IsBattlefieldConquestUnitTokenKind(trigger.EffectKind);
+            && trigger.TriggeredByEventKind == "BATTLEFIELD_CONQUERED";
 
         if (!captured.Any(IsBattlefieldSkill)) return captured;
         var copies = ResolveUnitConquestEffectRepeatCount(state.PlayerZones, state.CardObjects,
