@@ -201,6 +201,8 @@ public static class PreconstructedDeckCatalog
             .Where(behavior => behavior.RequiredTargetCount == 0 && behavior.MinTargetCount <= 0
                 || cardsByNo.TryGetValue(behavior.CardNo, out var printed)
                     && printed.CardEffect.Contains("当你将我打出到一处战场时", StringComparison.Ordinal))
+            // Discarding a hand card on entry is a choice, not a target, but it is still no plain filler.
+            .Where(behavior => behavior.UnitEventAbility?.Effect != "DISCARD_DRAW")
             .Where(behavior => string.IsNullOrWhiteSpace(behavior.Mode))
             .Where(behavior => behavior.ManaCost <= MaxManaCostForLowCurveUnit)
             .Select(behavior => behavior.CardNo)

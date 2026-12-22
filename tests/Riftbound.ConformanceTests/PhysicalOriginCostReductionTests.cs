@@ -108,7 +108,6 @@ public sealed class PhysicalOriginCostReductionTests
         var driver = AttackDeckPlayTests.Driver(initial, "physical-origin-" + branch);
         await AttackDeckPlayTests.Attack(driver);
         await driver.Top();
-        await AttackDeckPlayTests.Reveal(driver);
         await DeckPlaySequenceTests.Select(driver, Source);
         Assert.NotNull(driver.State.PendingEffectPlay);
         return driver;
@@ -231,8 +230,7 @@ public sealed class PhysicalOriginCostReductionTests
             {
                 if (state.PendingRuleChoice is { } rule)
                 {
-                    var option = rule.Request.Options.FirstOrDefault(o => o.Id == "REVEAL")
-                        ?? rule.Request.Options.FirstOrDefault(o => o.Id == "SKIP");
+                    var option = rule.Request.Options.FirstOrDefault(o => o.Id == "SKIP");
                     Assert.NotNull(option);
                     await Act(rule.Request.PlayerId, new PayCostCommand(rule.Request.Id, "RULE_REPLACEMENT", [option.Id]));
                 }
@@ -241,6 +239,8 @@ public sealed class PhysicalOriginCostReductionTests
                     var found = choice.LegalObjectIds.FirstOrDefault(id => state.CardObjects.TryGetValue(id, out var c) && c.CardNo == desired);
                     if (found is not null)
                     { await Act(choice.PlayerId, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [found])); source = found; }
+                    else if (choice.ChoiceWindow == "TRIGGER_OPTIONAL_CONFIRMATION")
+                        await Act(choice.PlayerId, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [choice.SourceObjectId!]));
                     else if (choice.ChoiceWindow == "TRIGGER_COST_CONFIRMATION"
                         && choice.LegalObjectIds.Contains(state.PlayerZones["P1"].LegendZone.Single()))
                         await Act(choice.PlayerId, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow,

@@ -1451,7 +1451,7 @@ public sealed partial class ConformanceFixtureRunnerTests
     }
 
     [Fact]
-    public async Task P4EncourageDiscardDrawRequiresPriorCardAndTwoHandTargets()
+    public async Task P4EncourageDiscardDrawChoosesTwoCardsAtResolution()
     {
         var fixture = await ConformanceFixture.LoadAsync(
             Path.Combine(AppContext.BaseDirectory, "Fixtures", "p4-play-junkyard-bully-encourage-discard-draw.fixture.json"),
@@ -1600,7 +1600,7 @@ public sealed partial class ConformanceFixtureRunnerTests
     }
 
     [Fact]
-    public async Task CoreRuleEngineRejectsJunkyardBullyEncourageWhenPriorCardButMissingDiscardTargets()
+    public async Task CoreRuleEngineRejectsJunkyardBullyPreselectedDiscards()
     {
         var state = PunishmentState(mana: 5) with
         {
@@ -1627,11 +1627,11 @@ public sealed partial class ConformanceFixtureRunnerTests
 
         var result = await new CoreRuleEngine().ResolveAsync(
             state,
-            new PlayerIntent("intent-p4-junkyard-bully-prior-card-missing-targets", "P1", "PLAY_CARD"),
+            new PlayerIntent("intent-p4-junkyard-bully-preselected-discards", "P1", "PLAY_CARD"),
             new PlayCardCommand(
                 "P1-UNIT-JUNKYARD-BULLY",
                 "OGN·020/298",
-                []),
+                ["P1-JUNKYARD-DISCARD-001", "P1-JUNKYARD-DISCARD-002"]),
             CancellationToken.None);
 
         Assert.False(result.Accepted);

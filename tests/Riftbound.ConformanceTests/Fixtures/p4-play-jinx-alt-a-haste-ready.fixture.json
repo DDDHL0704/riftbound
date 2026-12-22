@@ -75,7 +75,10 @@
         "championZone": ["P2-CHAMPION-001"]
       }
     },
-    "cardObjects": {}
+    "cardObjects": {
+      "P1-JINX-A-DISCARD-001": { "cardNo": "OGN·219/298", "ownerId": "P1", "controllerId": "P1" },
+      "P1-JINX-A-DISCARD-002": { "cardNo": "OGN·219/298", "ownerId": "P1", "controllerId": "P1" }
+    }
   },
   "commands": [
     {
@@ -85,7 +88,7 @@
         "cmdType": "PLAY_CARD",
         "sourceObjectId": "P1-UNIT-JINX-A",
         "cardNo": "OGN·030a/298",
-        "targetObjectIds": ["P1-JINX-A-DISCARD-001", "P1-JINX-A-DISCARD-002"],
+        "targetObjectIds": [],
         "optionalCosts": ["HASTE_READY"]
       }
     },
@@ -102,17 +105,44 @@
       "cmd": {
         "cmdType": "PASS_PRIORITY"
       }
+    },
+    {
+      "playerId": "P1",
+      "clientIntentId": "discard-1",
+      "cmd": {
+        "cmdType": "PAY_COST",
+        "paymentId": "REPLACEMENT:2:0",
+        "paymentWindow": "RULE_REPLACEMENT",
+        "paymentChoiceIds": [
+          "HAND:0"
+        ]
+      }
+    },
+    {
+      "playerId": "P1",
+      "clientIntentId": "discard-2",
+      "cmd": {
+        "cmdType": "PAY_COST",
+        "paymentId": "REPLACEMENT:2:1",
+        "paymentWindow": "RULE_REPLACEMENT",
+        "paymentChoiceIds": [
+          "HAND:0"
+        ]
+      }
     }
   ],
   "expected": {
-    "finalTick": 3,
+    "finalTick": 5,
     "eventKinds": [
       "CARD_PLAYED",
       "COST_PAID",
       "PERMANENT_CONFIRMED",
       "UNIT_PLAYED_TO_BASE",
       "TRIGGER_QUEUED",
+      "TRIGGERS_MOVED_TO_STACK",
       "PRIORITY_PASSED",
+      "RULE_CHOICE_REQUESTED",
+      "RULE_CHOICE_REQUESTED",
       "PRIORITY_PASSED",
       "STACK_ITEM_RESOLVED",
       "CARD_DISCARDED",
@@ -164,7 +194,16 @@
         "kind": "TRIGGER_QUEUED"
       },
       {
+        "kind": "TRIGGERS_MOVED_TO_STACK"
+      },
+      {
         "kind": "PRIORITY_PASSED"
+      },
+      {
+        "kind": "RULE_CHOICE_REQUESTED"
+      },
+      {
+        "kind": "RULE_CHOICE_REQUESTED"
       },
       {
         "kind": "PRIORITY_PASSED"

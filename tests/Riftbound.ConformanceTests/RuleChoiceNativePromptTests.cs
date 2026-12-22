@@ -135,6 +135,30 @@ public sealed class RuleChoiceNativePromptTests
         await Finish(initial, driver, 1);
     }
 
+    // Only a destruction replacement may read as one; a question without words of its own stays neutral.
+    [Theory]
+    [InlineData("OGN·003/298", "PRIVATE_HAND_DISCARD", "选择弃置的手牌", "选择弃置的手牌")]
+    [InlineData("UNL-164/219", "EACH_PLAYER_DESTROY_OWN_UNIT", "做出选择", "做出选择")]
+    [InlineData(null, "DESTRUCTION_REPLACEMENT", "选择摧毁替换", "选择替换对象与支付方式，或不替换")]
+    public async Task AQuestionIsTitledForWhatItAsks(string? unit, string kind, string title, string step)
+    {
+        var initial = OfficialSettReplacementTests.Position();
+        if (unit is not null)
+        {
+            initial = RadGearTestPosition.Put(RadGearTestPosition.Create(), "UNIT", unit, "P1", "HAND");
+            initial = RadGearTestPosition.Put(initial, "SPARE", "OGN·219/298", "P1", "HAND");
+        }
+        var driver = Driver(initial, "title-" + kind);
+        await driver.Act("P1", unit is null ? new PlayCardCommand("AOE", "OGN·133/298", []) : new PlayCardCommand("UNIT", unit, []));
+        await driver.Top();
+        var request = driver.State.PendingRuleChoice!.Request;
+        Assert.Equal(kind, request.Kind);
+        var candidate = Assert.Single(ResolutionResult.BuildPrompts(driver.State)[request.PlayerId].Candidates!,
+            c => c.Action == CommandTypes.PayCost);
+        Assert.Equal(title, candidate.Label);
+        Assert.Equal(step, Assert.Single(candidate.SelectionSteps!).Label);
+    }
+
     private static void AssertAllAtomicOptions(RuleChoiceRequest request, ActionPromptCandidateDto candidate)
     {
         var step = Assert.Single(candidate.SelectionSteps!);
