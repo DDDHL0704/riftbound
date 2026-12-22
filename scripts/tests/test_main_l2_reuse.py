@@ -189,9 +189,14 @@ class MainL2ReuseTests(unittest.TestCase):
                     output.writestr(name, json.dumps(value))
             return buffer.getvalue()
         receipt = self.artifact(self.repository, 42, 'token')
-        self.assertEqual(receipt, reuse.decode_checkout_archive(archive([('checkout.json', receipt)])))
-        for names in [[('other.json', receipt)], [('checkout.json', [])],
-                      [('checkout.json', {'tooLarge': 'x' * 65536})]]:
+        complete = ('scope.json', {'tier': 'L3'})
+        self.assertEqual(receipt, reuse.decode_checkout_archive(archive([('checkout.json', receipt), complete])))
+        for names in [[('other.json', receipt), complete], [('checkout.json', []), complete],
+                      [('checkout.json', {'tooLarge': 'x' * 65536}), complete], [('checkout.json', receipt)],
+                      # These passed without the rule suite.
+                      [('checkout.json', receipt), ('scope.json', {'tier': 'DOCS'})],
+                      [('checkout.json', receipt), ('scope.json', {'tier': 'WEB'})],
+                      [('checkout.json', receipt), ('scope.json', {})]]:
             with self.subTest(names=[name for name, _ in names]), self.assertRaises(reuse.ReuseUnavailable):
                 reuse.decode_checkout_archive(archive(names))
 
