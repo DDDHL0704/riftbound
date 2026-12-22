@@ -25,7 +25,7 @@ import { Ambient, tiltHandlers } from "./Ambient";
 import { Card, CardZoom, HoverPreview, listenCardZoom, type CardMark, type CardZoomTarget, type HoverHandler } from "./Card";
 import { GearTag } from "./GearTag";
 import { ChainArrows, Dock, EventFx, RevealShow, RewindFx, Spotlight } from "./Overlay";
-import { LastPlayed, Stage } from "./Stage";
+import { Flights, LastPlayed, Stage } from "./Stage";
 import { Danmaku } from "./Danmaku";
 import { useDisplayName } from "./Name";
 import { Rail } from "./Rail";
@@ -1160,6 +1160,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         <EventFx meId={meId} />
         <RewindFx meId={meId} />
         <Stage meId={meId} />
+        <Flights snapshot={snapshot} meId={meId} batches={state.eventBatches} quiet={showMulligan || opening.active} />
         <Danmaku chat={state.chat} meId={meId} />
         <TablePings snapshot={snapshot} meId={meId} />
         {/* The result page is the last word: a late play or reveal does not cover it. */}
