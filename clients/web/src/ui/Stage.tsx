@@ -33,8 +33,8 @@ function centre(el: Element | null | undefined): Pos | null {
 const byOid = (id: unknown) => (typeof id === "string" ? document.querySelector(`[data-oid="${CSS.escape(id)}"]`) : null);
 
 const flashes = new WeakMap<Element, Map<string, number>>();
-/** Restarts a one-shot CSS animation class on an element; the same one again, before the first has ended, plays in full. */
-function flash(el: Element | null, cls: string, ms: number, style?: Record<string, string>) {
+/** Restarts a one-shot CSS animation class on an element, for `ms` or for good; the same one again, before the first has ended, plays in full. */
+function flash(el: Element | null, cls: string, ms?: number, style?: Record<string, string>) {
   if (!(el instanceof HTMLElement)) return;
   const ends = flashes.get(el) ?? new Map<string, number>();
   clearTimeout(ends.get(cls));
@@ -42,7 +42,7 @@ function flash(el: Element | null, cls: string, ms: number, style?: Record<strin
   for (const [k, v] of Object.entries(style ?? {})) el.style.setProperty(k, v);
   void el.offsetWidth;
   el.classList.add(cls);
-  flashes.set(el, ends.set(cls, window.setTimeout(() => el.classList.remove(cls), ms)));
+  if (ms) flashes.set(el, ends.set(cls, window.setTimeout(() => el.classList.remove(cls), ms)));
 }
 
 export function Stage({ meId }: { meId: string }) {
@@ -317,15 +317,10 @@ function showChanges(changes: UnitChange[], leaving: Leaving[]) {
 
 /** The cards are in place already: they stay unseen until their flights end (stage.css, .is-landing). */
 function hideUntilLanded(cards: { slot: HTMLElement; fly: number; wait: number }[]) {
-  // A back that stays while others come and go can be landed on again, which has to start over.
-  const again = cards.filter(({ slot }) => slot.classList.contains("is-landing"));
-  for (const { slot } of again) slot.classList.remove("is-landing");
-  if (again.length) void document.body.offsetWidth;
   for (const { slot, fly, wait } of cards) {
-    slot.style.setProperty("--fly", `${fly}s`);
-    slot.style.setProperty("--wait", `${wait}s`);
-    // It stays on: taking it off again would let the hand's own deal-in play.
-    slot.classList.add("is-landing");
+    // Then the class goes, or a unit could not lunge nor a gear tag pulse. A card in the hand keeps it: without it the hand's own deal-in would play.
+    const ms = slot.matches(".hand__card") ? undefined : (wait + fly) * 1000 + 200;
+    flash(slot, "is-landing", ms, { "--fly": `${fly}s`, "--wait": `${wait}s` });
   }
 }
 
