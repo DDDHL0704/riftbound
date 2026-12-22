@@ -26,6 +26,7 @@ export function LoginScreen({ state }: { state: ClientState }) {
   const note = problem || state.connectionNote;
 
   const switchTo = (next: boolean) => {
+    if (next) client.stopReturning();
     setRegister(next);
     setProblem("");
     setConfirm("");
@@ -47,7 +48,8 @@ export function LoginScreen({ state }: { state: ClientState }) {
           {image && <img src={image} alt="" draggable={false} style={{ "--focus": art.focus } as CSSProperties} />}
         </div>
       </div>
-      <section className="login__panel">
+      {/* Typing here means signing in by hand. */}
+      <section className="login__panel" onChange={() => client.stopReturning()}>
         <h1 className="gate__title login__title">符文战场</h1>
         <LoginNews server={state.server} />
         <div className="login__tabs" role="tablist" aria-label="账号">
