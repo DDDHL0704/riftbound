@@ -154,7 +154,7 @@ function Terms({ room }: { room: HallRoom }) {
       <span>{room.draft ? "两人轮抽" : (MODE_NAME[room.mode] ?? room.mode)}</span>
       {(room.packs ?? []).map((p) => (
         <span key={p.name} className="rcard__pack">
-          {p.name} <b>{p.count}</b>
+          {p.name} {p.count != null && <b>{p.count}</b>}
         </span>
       ))}
       {room.bestOf != null && <span>{bestOfText(room.bestOf)}</span>}

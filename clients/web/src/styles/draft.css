@@ -1,152 +1,220 @@
-/* ---- two-player draft: one shared table, picks marked by who took them ---- */
+/* ---- two-player draft: the pack in hand, the player it goes to next, and this player's own picks ---- */
 
+/* Room for the scroll bar is always kept: the pack's height follows from the width, and a bar that this height calls
+   for would take some of the width away again, back and forth. */
+html:has(.draft) {
+  scrollbar-gutter: stable;
+}
 .draft {
-  padding-bottom: 110px;
+  display: grid;
+  grid-template: auto 1fr / minmax(0, 1fr);
+  min-height: 100dvh;
+  padding-bottom: 20px;
+  overflow-x: clip;
 }
 .draft__head {
-  max-width: 1480px;
+  flex-wrap: nowrap;
+  width: 100%;
+  max-width: 1560px;
+  margin-bottom: 12px;
 }
-.draft__turn {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
-.draft__seat {
-  display: grid;
-  grid-template-columns: auto auto;
-  align-items: baseline;
-  gap: 2px 10px;
-  min-width: 150px;
-  padding: 8px 14px;
-  border-left: 3px solid var(--glacier);
-  border-radius: 0 10px 10px 0;
-  transition: background 0.2s;
-}
-.draft__seat--self {
-  border-color: var(--brass);
-}
-.draft__seat.is-active {
-  background: var(--glass-hi);
-}
-.draft__seat-name {
-  font-weight: 600;
+.draft__head p {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.draft__seat-count {
-  justify-self: end;
-  font-family: var(--font-num);
-  color: var(--muted);
+.draft__head .btn {
+  flex: none;
 }
-.draft__seat-count b {
-  font-size: 20px;
-  color: var(--text);
-}
-.draft__seat .draft__dots {
-  grid-column: 1 / -1;
-}
-.draft__dots {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 10px;
-  min-height: 18px;
-  font-family: var(--font-num);
-  font-size: 14px;
-  color: var(--muted);
-}
-.draft__dots > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.draft__dots .sb__dot {
-  width: 10px;
-  height: 10px;
-}
-.draft__clock {
+.draft__body {
   display: grid;
-  grid-template-columns: auto auto;
-  align-items: baseline;
-  justify-content: center;
-  column-gap: 4px;
-  min-width: 150px;
-  text-align: center;
-  font-family: var(--font-num);
+  grid-template-columns: minmax(0, 1fr) 316px;
+  gap: 28px;
+  width: 100%;
+  max-width: 1560px;
+  margin: 0 auto;
 }
-.draft__clock > b {
+.draft__stage {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* ---- the lane: rounds, which pick this is, and the other player on the side the pack leaves by ---- */
+
+.draft__lane {
+  display: grid;
+  grid-template: "rounds count opp" / minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 18px;
+}
+.draft__lane--left {
+  grid-template-areas: "opp count rounds";
+}
+.draft__rounds {
+  grid-area: rounds;
+  display: flex;
+  gap: 7px;
+}
+.draft__lane--left .draft__rounds {
   justify-self: end;
-  font-size: 40px;
+}
+.draft__rounds .packs__mini {
+  width: 30px;
+  height: 46px;
+}
+.draft__count {
+  grid-area: count;
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  margin: 0;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.draft__count b {
+  padding: 0 2px;
+  font-family: var(--font-num);
+  font-size: 34px;
   line-height: 1;
   color: var(--brass-hi);
 }
-.draft__clock > span {
-  justify-self: start;
-  color: var(--muted);
+.draft__count i {
+  font-family: var(--font-num);
   font-size: 18px;
-}
-.draft__clock strong {
-  grid-column: 1 / -1;
-  font-family: var(--font-ui);
-  font-size: 14px;
-  font-weight: 600;
+  font-style: normal;
   color: var(--muted);
 }
-.draft__clock strong.is-mine {
-  color: var(--brass-hi);
-}
 
-.draft__body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
-  gap: 24px;
-  max-width: 1480px;
-  margin: 0 auto;
-  align-items: start;
-}
-.draft__table {
-  display: grid;
-  gap: 18px;
-  min-width: 0;
-}
-.draft__bar {
+.draft__opp {
+  grid-area: opp;
+  justify-self: end;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 10px 18px;
+  gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 7px 14px 7px 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  transition:
+    border-color 0.25s,
+    background-color 0.25s;
 }
-.draft__blocked {
+.draft__lane--left .draft__opp {
+  flex-direction: row-reverse;
+  justify-self: start;
+  padding: 7px 18px 7px 14px;
+}
+.draft__opp p {
+  display: grid;
+  min-width: 0;
   margin: 0;
+  line-height: 1.35;
+}
+.draft__to {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.draft__state {
+  font-size: 13px;
   color: var(--muted);
 }
-.draft__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-  gap: 10px;
-  padding-top: 4px;
+.draft__opp.is-ready {
+  border-color: var(--glacier);
+  background: rgba(111, 208, 238, 0.1);
+}
+.draft__opp.is-ready .draft__state {
+  color: var(--glacier);
+  font-weight: 600;
+}
+.draft__arrow {
+  flex: none;
+  width: 34px;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.draft__opp.is-ready .draft__arrow {
+  stroke: var(--glacier);
+}
+/* This player's pack is ready to go: the arrows run. */
+.draft__opp.is-passing .draft__arrow {
+  stroke: var(--brass-hi);
+}
+.draft__opp.is-passing .draft__arrow path {
+  animation: draft-run 1.2s infinite;
+}
+.draft__opp.is-passing .draft__arrow path:nth-child(2) {
+  animation-delay: 0.16s;
+}
+.draft__opp.is-passing .draft__arrow path:nth-child(3) {
+  animation-delay: 0.32s;
+}
+@keyframes draft-run {
+  0%,
+  70%,
+  100% {
+    opacity: 0.35;
+  }
+  30% {
+    opacity: 1;
+  }
 }
 
-.draft__card {
+/* ---- the pack in hand: cards are placed by DraftScreen, as large as the area allows ---- */
+
+.draft__field {
+  /* The cards' own order stays inside, so none lies over the row that confirms. */
+  isolation: isolate;
   position: relative;
-  display: block;
-  width: 100%;
+  min-height: 0;
+}
+.draft__pack {
+  position: absolute;
+  inset: 0;
+}
+.draft__card {
+  position: absolute;
+  top: 0;
+  left: 0;
   padding: 0;
   border: 0;
-  border-radius: 8px;
-  background: var(--felt);
+  background: none;
   color: var(--text);
   font: inherit;
   cursor: pointer;
-  transition:
-    transform 0.12s var(--ease-out),
-    box-shadow 0.12s,
-    opacity 0.15s;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
 }
-.draft__card img,
-.draft__fallback {
+.draft__card:disabled {
+  cursor: default;
+}
+.draft__card:focus-visible {
+  outline: none;
+}
+.draft__face {
+  position: relative;
   display: block;
-  width: 100%;
   aspect-ratio: 1 / 1.398;
+  border-radius: 5% / 3.6%;
+  background: var(--felt);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  transition:
+    translate 0.15s var(--ease-out),
+    box-shadow 0.15s,
+    filter 0.2s;
+}
+.draft__face img,
+.draft__fallback {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
   border-radius: inherit;
 }
@@ -158,81 +226,7 @@
   text-align: center;
   color: var(--muted);
 }
-.draft__card:hover,
-.draft__card:focus-visible {
-  outline: none;
-  transform: translateY(-3px);
-  box-shadow:
-    0 0 0 1px var(--line-strong),
-    0 12px 24px rgba(0, 0, 0, 0.5);
-}
-.draft__card.is-legal:hover,
-.draft__card.is-legal:focus-visible {
-  box-shadow:
-    0 0 0 2px var(--legal),
-    0 12px 24px rgba(0, 0, 0, 0.5);
-}
-.draft__card.is-picked {
-  transform: translateY(-3px);
-  box-shadow:
-    0 0 0 2px var(--brass),
-    0 0 20px rgba(240, 181, 74, 0.5);
-}
-.draft__card.is-out {
-  opacity: 0.3;
-  filter: grayscale(0.85);
-}
-/* Taken cards darken under a strip in the taker's colour: brass for this player, glacier for the other. */
-.draft__card.is-mine > img,
-.draft__card.is-theirs > img {
-  filter: brightness(0.5) saturate(0.7);
-}
-.draft__card.is-theirs {
-  opacity: 0.75;
-}
-.draft__owner {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 3px 8px;
-  border-radius: 0 0 8px 8px;
-  background: rgba(111, 208, 238, 0.88);
-  color: #0d1a22;
-  font-size: 12px;
-  font-weight: 600;
-}
-.draft__owner span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.draft__owner b {
-  font-family: var(--font-num);
-  font-size: 14px;
-}
-.draft__card.is-mine .draft__owner {
-  background: rgba(240, 181, 74, 0.92);
-  color: #21160a;
-}
-/* The other player's picks since this one last picked: what changed while waiting. */
-.draft__card.is-fresh {
-  opacity: 1;
-  box-shadow: 0 0 0 2px var(--glacier);
-  animation: draft-fresh 1.6s var(--ease-out) 2;
-}
-@keyframes draft-fresh {
-  50% {
-    box-shadow:
-      0 0 0 2px var(--glacier),
-      0 0 22px rgba(111, 208, 238, 0.6);
-  }
-}
-.draft__card.is-foil::after {
+.draft__card.is-foil .draft__face::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -240,190 +234,480 @@
   background: linear-gradient(125deg, transparent 30%, rgba(255, 255, 255, 0.18) 45%, rgba(183, 139, 255, 0.16) 55%, transparent 70%);
   pointer-events: none;
 }
+@media (hover: hover) {
+  .draft__card:enabled:hover .draft__face {
+    translate: 0 -4px;
+    box-shadow:
+      0 0 0 2px var(--legal),
+      0 14px 26px rgba(0, 0, 0, 0.55);
+  }
+}
+.draft__card:focus-visible .draft__face {
+  box-shadow: 0 0 0 2px var(--legal);
+}
+.draft__pack.has-choice:not(.is-gathered) .draft__card:not(.is-picked) .draft__face {
+  filter: brightness(0.9);
+}
+.draft__card.is-picked .draft__face,
+.draft__card.is-picked:enabled:hover .draft__face {
+  translate: 0 -4px;
+  box-shadow:
+    0 0 0 3px var(--brass),
+    0 0 26px rgba(240, 181, 74, 0.55);
+}
+/* Gathered to be passed: no longer a choice. */
+.draft__pack.is-gathered .draft__face {
+  filter: brightness(0.55) saturate(0.8);
+}
 
-/* ---- each player's picks ---- */
+/* ---- the chosen card and its confirmation, or the wait for the other player ---- */
 
-.draft__side {
-  position: sticky;
-  top: 16px;
-  display: grid;
-  gap: 14px;
-  max-height: calc(100vh - 32px);
-  overflow-y: auto;
-}
-.draft__list {
-  padding: 10px 12px;
-  border-left: 3px solid var(--glacier);
-  border-radius: 0 10px 10px 0;
-  background: var(--glass);
-}
-.draft__list--self {
-  border-color: var(--brass);
-}
-.draft__list h3 {
+.draft__act {
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  margin: 0 0 6px;
-  font-size: 14px;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 58px;
 }
-.draft__list h3 span {
+.draft__confirm {
+  flex: none;
+  min-width: 148px;
+  min-height: 46px;
+  font-size: 16px;
+}
+.draft__chosen {
+  display: grid;
+  max-width: 460px;
+  min-width: 0;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: zoom-in;
+}
+.draft__chosen strong {
   overflow: hidden;
+  font-size: 16px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.draft__list h3 b {
-  font-family: var(--font-num);
-  font-size: 16px;
+.draft__chosen small {
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.draft__chosen .effect {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.draft__wait {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+.draft__dots {
+  display: inline-flex;
+  gap: 5px;
+}
+.draft__dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--brass);
+  animation: draft-run 1.2s infinite;
+}
+.draft__dots i:nth-child(2) {
+  animation-delay: 0.16s;
+}
+.draft__dots i:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+/* ---- this player's picks ---- */
+
+.draft__picks {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 14px;
+  /* As tall as the stage beside it, however many cards it lists. */
+  height: 0;
+  min-height: 100%;
+  /* Over a pack that slides in from or out to this side. */
+  z-index: 1;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #1f1b29;
+}
+.draft__tally p {
+  margin: 0;
   color: var(--muted);
 }
-.draft__list ol {
+.draft__tally b {
+  font-family: var(--font-num);
+  font-size: 24px;
+  line-height: 1.2;
+  color: var(--text);
+}
+.draft__tally b.is-enough {
+  color: var(--brass-hi);
+}
+.draft__tally i {
+  font-family: var(--font-num);
+  font-size: 16px;
+  font-style: normal;
+}
+.draft__fold,
+.draft__strip {
+  display: none;
+}
+.draft__detail {
   display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 14px;
+  min-height: 0;
+}
+.draft__curve {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 6px;
+  height: 92px;
+}
+.draft__curve > div {
+  display: grid;
+  grid-template-rows: 16px minmax(0, 1fr) 16px;
+  align-items: end;
+  justify-items: center;
+  font-family: var(--font-num);
+  line-height: 16px;
+}
+.draft__curve span {
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 3px;
+  transition: height 0.3s var(--ease-out);
+}
+.draft__curve i {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.draft__curve b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.draft__curve small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.draft__list {
+  columns: 2;
+  column-gap: 10px;
+  min-height: 0;
   margin: 0;
   padding: 0;
+  overflow-y: auto;
   list-style: none;
 }
+.draft__list li {
+  break-inside: avoid;
+}
 .draft__list button {
-  display: grid;
-  grid-template-columns: 10px 18px minmax(0, 1fr);
+  position: relative;
+  display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
-  padding: 3px 4px;
+  height: 25px;
+  padding: 0 4px 0 9px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   background: none;
   color: var(--text);
   font: inherit;
   font-size: 13px;
   text-align: left;
-  cursor: pointer;
+  cursor: zoom-in;
+}
+.draft__list button::before {
+  content: "";
+  position: absolute;
+  inset: 3px auto 3px 0;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--tint);
 }
 .draft__list button:hover {
   background: var(--glass-hi);
 }
-.draft__list .sb__dot {
-  width: 10px;
-  height: 10px;
-}
-.draft__list li.is-fresh button {
-  background: rgba(111, 208, 238, 0.14);
-}
 .draft__cost {
+  flex: none;
+  min-width: 10px;
   font-family: var(--font-num);
   color: var(--muted);
-  text-align: center;
 }
 .draft__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* ---- the chosen card, with the button that takes it ---- */
-
-.draft__pick {
-  position: fixed;
-  left: 50%;
-  bottom: 18px;
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  width: min(520px, calc(100vw - 24px));
-  padding: 10px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 14px;
-  background: rgba(21, 17, 31, 0.96);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
-  translate: -50% 0;
-}
-.draft__pick-face {
-  flex: none;
-  width: 54px;
-  padding: 0;
-  border: 0;
-  border-radius: 5px;
-  background: var(--felt);
-  cursor: zoom-in;
-}
-.draft__pick-face img {
-  display: block;
-  width: 100%;
-  aspect-ratio: 1 / 1.398;
-  object-fit: cover;
-  border-radius: inherit;
-}
-.draft__pick-text {
-  display: grid;
   flex: 1;
-  min-width: 0;
-}
-.draft__pick-text strong {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.draft__list b {
+  font-family: var(--font-num);
+}
+.draft__list .is-latest button {
+  background: rgba(240, 181, 74, 0.16);
+}
 
-@media (max-width: 900px) {
+@media (max-width: 900px) and (min-height: 481px), (max-width: 600px) {
   .draft {
-    padding: 14px 12px 110px;
+    /* The folded picks: the row that confirms stays right above them while a tall pack scrolls. */
+    --picks: calc(103px + max(10px, env(safe-area-inset-bottom)));
+  }
+  .draft {
+    padding: 10px 12px 0;
   }
   .draft__head {
     gap: 10px;
+    margin-bottom: 8px;
   }
-  .draft__turn {
-    order: 3;
-    width: 100%;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  .draft__seat {
-    min-width: 0;
-    flex: 1;
-    padding: 6px 10px;
-  }
-  .draft__seat:not(.draft__seat--self) {
-    border-left: 0;
-    border-right: 3px solid var(--glacier);
-    border-radius: 10px 0 0 10px;
-    text-align: right;
-  }
-  .draft__seat:not(.draft__seat--self) .draft__dots {
-    justify-content: flex-end;
-  }
-  .draft__clock {
-    min-width: 0;
-  }
-  .draft__clock > b {
-    font-size: 30px;
-  }
-  .draft__clock strong {
-    font-size: 12px;
+  /* The order of the sets needs the whole line. */
+  .draft__head p span {
+    display: none;
   }
   .draft__body {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .draft__grid {
-    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    grid-template-rows: minmax(0, 1fr) auto;
     gap: 8px;
   }
-  .draft__table .sb__group {
-    grid-template-columns: 16px minmax(0, 1fr);
-    gap: 8px;
+  .draft__stage {
+    gap: 10px;
   }
-  .draft__side {
-    position: static;
-    max-height: none;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
+  .draft__lane {
+    grid-template: "count opp" / auto minmax(0, 1fr);
+    gap: 10px;
   }
-  .draft__list {
-    padding: 8px;
+  .draft__lane--left {
+    grid-template: "opp count" / minmax(0, 1fr) auto;
+  }
+  .draft__rounds {
+    display: none;
+  }
+  .draft__count {
+    display: grid;
+    gap: 2px;
+    font-size: 13px;
+  }
+  .draft__count b {
+    font-size: 22px;
+  }
+  .draft__count i {
+    font-size: 15px;
+  }
+  .draft__opp,
+  .draft__lane--left .draft__opp {
+    gap: 10px;
+    padding: 6px 10px 6px 12px;
+  }
+  .draft__lane--left .draft__opp {
+    padding: 6px 12px 6px 10px;
+  }
+  .draft__arrow {
+    width: 26px;
+  }
+  .draft__act {
+    position: sticky;
+    bottom: var(--picks);
+    z-index: 10;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 64px;
+    margin: 0 -12px;
+    padding: 4px 12px;
+    background: var(--ink);
+  }
+  .draft__wait,
+  .draft__confirm:only-child {
+    margin: 0 auto;
+  }
+  .draft__confirm {
+    min-width: 112px;
+  }
+  .draft__chosen {
+    flex: 1;
+    padding: 0;
+  }
+
+  /* The picks fold into a strip along the bottom edge; the arrow or the strip opens all of them. */
+  .draft__picks {
+    position: sticky;
+    top: auto;
+    bottom: 0;
+    z-index: 20;
+    grid-template-rows: auto auto;
+    gap: 8px;
+    height: auto;
+    min-height: var(--picks);
+    margin: 0 -12px;
+    padding: 8px 12px max(10px, env(safe-area-inset-bottom));
+    border-radius: 14px 14px 0 0;
+    background: #211a34;
+    box-shadow: 0 -10px 26px rgba(0, 0, 0, 0.45);
+  }
+  .draft__tally {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 13px;
+  }
+  .draft__tally b {
+    font-size: 19px;
+  }
+  .draft__fold {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 32px;
+    margin: -4px -8px -4px 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+  }
+  .draft__fold svg {
+    width: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: rotate 0.2s;
+  }
+  .draft__picks.is-open .draft__fold svg {
+    rotate: 180deg;
+  }
+  .draft__strip {
+    position: relative;
+    display: flex;
+    min-height: 62px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .draft__strip > span {
+    position: relative;
+    flex: none;
+    width: 43px;
+  }
+  .draft__strip > span + span {
+    margin-left: -13px;
+  }
+  .draft__strip .draft__face {
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+  }
+  .draft__strip .is-latest .draft__face {
+    box-shadow: 0 0 0 2px var(--brass);
+  }
+  .draft__strip b {
+    position: absolute;
+    left: 2px;
+    bottom: 2px;
+    padding: 0 4px;
+    border-radius: 4px;
+    background: rgba(13, 10, 20, 0.85);
+    font-family: var(--font-num);
+    font-size: 12px;
+    line-height: 1.3;
+  }
+  .draft__detail {
+    display: none;
+  }
+  .draft__picks.is-open .draft__strip {
+    display: none;
+  }
+  .draft__picks.is-open .draft__detail {
+    display: grid;
+    max-height: 66dvh;
   }
   .draft__list button {
-    grid-template-columns: 8px 14px minmax(0, 1fr);
-    gap: 5px;
-    font-size: 12px;
+    height: 30px;
+  }
+}
+
+/* A phone on its side keeps the picks beside the pack, everything smaller. */
+@media (max-height: 480px) and (min-width: 601px) {
+  .draft {
+    padding: 8px 14px;
+  }
+  .draft__head {
+    margin-bottom: 4px;
+  }
+  .draft__body {
+    grid-template-columns: minmax(0, 1fr) 224px;
+    gap: 14px;
+  }
+  .draft__stage {
+    gap: 6px;
+  }
+  .draft__lane {
+    grid-template: "count opp" / minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+  .draft__lane--left {
+    grid-template: "opp count" / auto minmax(0, 1fr);
+  }
+  .draft__rounds {
+    display: none;
+  }
+  .draft__count {
+    justify-self: center;
+    gap: 12px;
+    font-size: 13px;
+  }
+  .draft__count b {
+    font-size: 22px;
+  }
+  .draft__opp,
+  .draft__lane--left .draft__opp {
+    padding: 3px 10px;
+  }
+  .draft__act {
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+    min-height: 46px;
+    background: var(--ink);
+  }
+  .draft__chosen .effect {
+    display: none;
+  }
+  .draft__confirm {
+    min-height: 38px;
+  }
+  .draft__picks {
+    gap: 8px;
+    padding: 8px 10px;
+  }
+  .draft__detail {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .draft__curve {
+    display: none;
+  }
+  .draft__list {
+    columns: 1;
   }
 }
