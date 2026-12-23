@@ -26,9 +26,9 @@ const { renderToStaticMarkup } = require("react-dom/server");
 const both = {
   name: "both",
   resolveId: (id) => (id === "virtual:both" ? "\0both" : null),
-  load: (id) => (id === "\0both" ? 'export { LobbyScreen } from "/src/ui/Lobby.tsx"; export { client } from "/src/net/client.ts"; export { setLobbyChatOpen } from "/src/game/prefs.ts";' : null),
+  load: (id) => (id === "\0both" ? 'export { LobbyScreen } from "/src/ui/Lobby.tsx"; export { client } from "/src/net/client.ts"; export { setLobbyChatOpen } from "/src/game/prefs.ts"; export { unreadLines, whenSeen } from "/src/ui/Social.tsx";' : null),
 };
-const { LobbyScreen, client, setLobbyChatOpen } = (await runnerImport("virtual:both", { configFile: false, plugins: [both] })).module;
+const { LobbyScreen, client, setLobbyChatOpen, unreadLines, whenSeen } = (await runnerImport("virtual:both", { configFile: false, plugins: [both] })).module;
 
 const draw = (state = {}) => renderToStaticMarkup(React.createElement(LobbyScreen, { state: { ...client.state, phase: "lobby", handle: "甲", online: [], friends: [], ...state } }));
 /** The buttons of the open way to play's tray, by their words. */
@@ -50,4 +50,44 @@ test("the lobby chat stands open until the player folds it, and stays folded", (
   setLobbyChatOpen(false);
   assert.equal(open(draw()), false);
   assert.equal(stored.get("riftbound.web.lobbyChat"), "off");
+});
+
+test("the lobby chat counts as read once its newest line is on screen", (t) => {
+  // The browser reports how much of the line shows; here the test does.
+  let show;
+  let watched = null;
+  globalThis.IntersectionObserver = class {
+    constructor(report) {
+      show = (intersectionRatio) => report([{ intersectionRatio, isIntersecting: intersectionRatio > 0 }]);
+    }
+    observe = (line) => (watched = line);
+    disconnect = () => (watched = null);
+  };
+  t.after(() => delete globalThis.IntersectionObserver);
+  let read = 0;
+  whenSeen("newest line", () => read++);
+  assert.equal(watched, "newest line");
+  show(0);
+  // Its edge is in: the line cannot be read yet.
+  show(0.4);
+  assert.equal(read, 0);
+  show(0.98);
+  assert.equal(read, 1);
+  assert.equal(watched, null);
+  // A newer line, or a folded chat, stops the wait for this one.
+  whenSeen("older line", () => read++)();
+  assert.equal(watched, null);
+});
+
+test("lines that came after the last one seen are unread, the player's own aside", () => {
+  const line = (messageId, playerId) => ({ messageId, playerId, text: "", sentAtUtc: "" });
+  const lines = [line("1", "乙"), line("2", "甲"), line("3", "乙"), line("4", "丙"), line("5", "甲")];
+  assert.equal(unreadLines(lines, "1", "甲"), 2);
+  assert.equal(unreadLines(lines, "4", "甲"), 0);
+  assert.equal(unreadLines(lines, "gone", "甲"), 3);
+  // Until the newest line is seen, the top line and the menu say so.
+  stored.set(`riftbound.web.chatSeen.${client.state.server}.甲`, "3");
+  assert.match(draw({ lobbyChat: lines }), /aria-label="1 条未读"/);
+  stored.set(`riftbound.web.chatSeen.${client.state.server}.甲`, "5");
+  assert.doesNotMatch(draw({ lobbyChat: lines }), /条未读/);
 });
