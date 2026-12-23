@@ -3,7 +3,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { runnerImport } from "vite";
 
-const { barPlaces, choosePlace } = (await runnerImport("./src/ui/table/barSpot.ts")).module;
+const { barPlaces, choosePlace, strayClicks } = (await runnerImport("./src/ui/table/barSpot.ts")).module;
 
 const rect = (left, top, right, bottom) => ({ left, top, right, bottom });
 /** The table of a 1440 × 900 window. */
@@ -51,4 +51,14 @@ test("a base or a battlefield still shows under the bar while most of it is clea
 test("no room left of the runes: it opens over the player's side", () => {
   const places = barPlaces(BOARD, { ...PARTS, runes: rect(460, 660, 700, 790) }, 115);
   assert.deepEqual(places.map((p) => p.by), ["foot", "middle", "top"]);
+});
+
+test("only the rest of the double click that opened the bar is not for it", () => {
+  /** Which of these clicks on a bar just opened are dropped, by the browser's count of each. */
+  const dropped = (...counts) => counts.map(strayClicks());
+  assert.deepEqual(dropped(2, 1), [true, false]);
+  assert.deepEqual(dropped(2, 3, 1), [true, true, false]);
+  // A click meant for it counts however soon, and so do quick ones after it, and the keyboard's (0).
+  assert.deepEqual(dropped(1, 2, 3), [false, false, false]);
+  assert.deepEqual(dropped(0, 2), [false, false]);
 });

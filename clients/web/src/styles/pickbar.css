@@ -77,13 +77,6 @@
   background: rgba(24, 19, 36, 0.95);
   backdrop-filter: blur(12px);
   box-shadow: 0 16px 44px rgba(0, 0, 0, 0.6);
-  animation: pickbar-in 0.3s step-end;
-}
-/* It opens where the card's menu was just clicked: the second click of a double click is not meant for it. */
-@keyframes pickbar-in {
-  from {
-    pointer-events: none;
-  }
 }
 .pickbar--leaving {
   pointer-events: none;
