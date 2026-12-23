@@ -173,9 +173,9 @@
           ]
         },
         {
-          "path": "tests/Riftbound.ConformanceTests/TriggerDecisionTimingTests.cs",
+          "path": "tests/Riftbound.ConformanceTests/RadNextUnitPlayGrantTests.cs",
           "methods": [
-            "AWhirlwindWarriorThatLeftHasNoHereToEmpowerIn"
+            "AFaceDownUnitsPlaySkillLosesItsTargetWhenTheUnitLeaves"
           ]
         }
       ]
@@ -902,7 +902,7 @@
           "path": "src/Riftbound.Engine/CoreRuleEngine.LethalDamage.cs",
           "member": "RequiredLethalDamage",
           "contains": [
-            "OriginalCombatDamageNeeded(state, target, beforePrevention)"
+            "OriginalCombatDamageNeeded(state, target, MarkedLethalDamage("
           ]
         },
         {
@@ -975,7 +975,7 @@
           "path": "src/Riftbound.Engine/CoreRuleEngine.LethalDamage.cs",
           "member": "RequiredLethalDamage",
           "contains": [
-            "OriginalCombatDamageNeeded(state, target, beforePrevention)"
+            "OriginalCombatDamageNeeded(state, target, MarkedLethalDamage("
           ]
         },
         {

@@ -15,6 +15,10 @@ public sealed record LastKnownMightFrame(
 {
     public IReadOnlyList<string> ConditionalTurnHistory { get; init; } = [];
     public IReadOnlyDictionary<string, long> PaidPowerThisTurn { get; init; } = new Dictionary<string, long>();
+    public IReadOnlyDictionary<string, int> PlayerScores { get; init; } = new Dictionary<string, int>();
+    // Effects that make each boon worth more for the turn they name.
+    public int TurnNumber { get; init; }
+    public IReadOnlyList<string> BoonAmplifiers { get; init; } = [];
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -39,6 +43,7 @@ public sealed partial class CoreRuleEngine
         var publicZones = zones.ToDictionary(p => p.Key, p => new PlayerZones([], [], [],
             Field(p.Value.Base), Field(p.Value.Battlefields), p.Value.Graveyard.ToArray(), Field(p.Value.Banished),
             Field(p.Value.LegendZone), Field(p.Value.ChampionZone)), StringComparer.Ordinal);
+        RefreshFriendlyEquipmentPower(publicZones, visible);
         var publicLocations = ReconcileObjectLocations(locations ?? state.ObjectLocations, zones)
             .Where(p => visible.ContainsKey(p.Key)).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
         return new(publicZones, visible, publicLocations, state.UntilEndOfTurnEffects
@@ -46,7 +51,10 @@ public sealed partial class CoreRuleEngine
             publicZones.Keys.ToDictionary(id => id, id => state.PlayerExperience.GetValueOrDefault(id), StringComparer.Ordinal)) {
                 ConditionalTurnHistory = PublicConditionalSourceUnitTurnHistory(state.UntilEndOfTurnEffects, publicZones.Keys),
                 PaidPowerThisTurn = publicZones.Keys.ToDictionary(id => id,
-                    id => state.RunePools.GetValueOrDefault(id, RunePool.Empty).PaidPowerThisTurn, StringComparer.Ordinal) };
+                    id => state.RunePools.GetValueOrDefault(id, RunePool.Empty).PaidPowerThisTurn, StringComparer.Ordinal),
+                PlayerScores = publicZones.Keys.ToDictionary(id => id, id => state.PlayerScores.GetValueOrDefault(id), StringComparer.Ordinal),
+                TurnNumber = state.TurnNumber,
+                BoonAmplifiers = state.UntilEndOfTurnEffects.Where(e => e.StartsWith(BoonAmplifierPrefix, StringComparison.Ordinal)).ToArray() };
     }
 
     private static bool ValidMightFrameExperience(LastKnownMightFrame frame)
@@ -55,19 +63,22 @@ public sealed partial class CoreRuleEngine
             && frame.PlayerExperience.Values.All(value => value >= 0)
             && frame.PaidPowerThisTurn is not null
             && frame.PaidPowerThisTurn.All(entry => frame.PlayerZones.ContainsKey(entry.Key) && entry.Value >= 0)
+            && frame.PlayerScores is not null && frame.PlayerScores.Keys.All(frame.PlayerZones.ContainsKey)
+            && frame.BoonAmplifiers is not null && frame.BoonAmplifiers.All(marker => marker is not null && ReadBoonAmplifier(marker) is { } boon
+                && boon.TurnNumber == frame.TurnNumber && frame.PlayerZones.ContainsKey(boon.ControllerId))
             && ValidConditionalSourceUnitTurnHistory(frame.ConditionalTurnHistory, frame.PlayerZones.Keys);
 
     private static MatchState MightFrameState(LastKnownMightFrame frame)
     {
         if (!ValidMightFrameExperience(frame)) throw new ArgumentException("Invalid public Might-frame experience inputs.");
-        return new("LAST-KNOWN-MIGHT", 0, 0, frame.PlayerZones.Keys.First(),
+        return new("LAST-KNOWN-MIGHT", 0, frame.TurnNumber, frame.PlayerZones.Keys.First(),
             frame.PlayerZones.Keys.ToDictionary(p => p, p => p, StringComparer.Ordinal),
             status: MatchStatuses.InProgress, phase: MatchPhases.Main,
             playerZones: frame.PlayerZones, cardObjects: frame.CardObjects,
-            objectLocations: frame.ObjectLocations, untilEndOfTurnEffects: [..frame.BattleDeclarations, ..frame.ConditionalTurnHistory],
+            objectLocations: frame.ObjectLocations, untilEndOfTurnEffects: [..frame.BattleDeclarations, ..frame.ConditionalTurnHistory, ..frame.BoonAmplifiers],
             runePools: frame.PlayerZones.Keys.ToDictionary(id => id,
                 id => new RunePool(0, 0, paidPowerThisTurn: frame.PaidPowerThisTurn.GetValueOrDefault(id)), StringComparer.Ordinal),
-            playerExperience: frame.PlayerExperience);
+            playerExperience: frame.PlayerExperience, playerScores: frame.PlayerScores);
     }
 
     private static LastBreathMightContext[] CaptureLastBreathMight(MatchState state,
@@ -112,9 +123,11 @@ public sealed partial class CoreRuleEngine
     {
         try {
             if (context.Repetition is not null) return false;
-            // The standalone public frame has no match clock. Its captured
-            // copy receipt still needs its actual attachment tick to validate.
-            var state = MightFrameState(context.Frame) with { Tick = context.Origin?.CapturedTick ?? 0 };
+            // The standalone public frame has no match clock. The latest tick it names stands in for one, because a copy
+            // receipt and the face history of a card are checked against the clock.
+            var state = MightFrameState(context.Frame) with { Tick = context.Frame.CardObjects.Values
+                .SelectMany(card => card.CopyFaceTransitions ?? []).Select(change => change.Tick)
+                .Append(context.Origin?.CapturedTick ?? 0).Max() };
             if (!state.CardObjects.TryGetValue(context.SourceObjectId, out var before)) return false;
             var cards = new Dictionary<string, CardObjectState>(state.CardObjects, StringComparer.Ordinal);
             if (IsTokenObject(before)) cards.Remove(before.ObjectId);
@@ -159,7 +172,7 @@ public sealed partial class CoreRuleEngine
                 || p.Value.Hand.Count != 0 || p.Value.MainDeck.Count != 0 || p.Value.RuneDeck.Count != 0)
             || frame.CardObjects.Any(p => p.Value is null || p.Key != p.Value.ObjectId || p.Value.IsFaceDown
                 || (state.CardObjects.TryGetValue(p.Key, out var current)
-                    ? current.ObjectGeneration < p.Value.ObjectGeneration || current.ObjectGeneration == p.Value.ObjectGeneration && current.CardNo != p.Value.CardNo
+                    ? !ValidHistoricalFace(state, current, p.Value)
                     : !IsTokenObject(p.Value)))) return false;
         if (!state.CardObjects.TryGetValue(source, out var departed))
             return IsTokenObject(unit) && ResolveCurrentFieldUnitPower(MightFrameState(frame), unit) == context.Might;

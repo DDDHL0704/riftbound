@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { cardInfo } from "../game/cards";
+import { Art, LargeArt } from "./Art";
 import { SHORTCUTS } from "./table/shortcuts";
 import { revealedCards } from "../game/reveal";
 import { client } from "../net/client";
@@ -263,7 +264,8 @@ export function EventFx({ meId }: { meId: string }) {
           boom(pos, tone, 14, 70);
           boom(at(`score:${p.playerId}`), tone, 10, 40);
           flash(node(`score:${p.playerId}`), "fx-pop", 700);
-        } else if (e.kind === "CARD_PLAYED" && p.playerId === meId) {
+        } else if (e.kind === "CARD_PLAYED" && p.playerId === meId && !p.playedFromStandby) {
+          // A standby card turns over where it lay instead (Stage.tsx).
           boom(at(p.sourceObjectId), "play", 10, 54);
         }
       }
@@ -362,17 +364,20 @@ export function RevealShow({ meId }: { meId: string }) {
         >
           <span className="spotlight__verb">{shown.verb}</span>
           <div className="reveal__cards">
-            {shown.cards.map((no, i) => (
-              <motion.img
-                key={i}
-                src={cardInfo(no)?.image}
-                alt={cardInfo(no)?.name ?? no}
-                data-card-no={no}
-                initial={{ opacity: 0, rotateY: 90 }}
-                animate={{ opacity: 1, rotateY: 0 }}
-                transition={{ delay: i * 0.08, duration: 0.25 }}
-              />
-            ))}
+            {shown.cards.map((no, i) => {
+              const { name, image } = cardInfo(no)!;
+              return (
+                <motion.div
+                  key={i}
+                  data-card-no={no}
+                  initial={{ opacity: 0, rotateY: 90 }}
+                  animate={{ opacity: 1, rotateY: 0 }}
+                  transition={{ delay: i * 0.08, duration: 0.25 }}
+                >
+                  {image ? <Art src={image} alt={name} fallback={name} /> : name}
+                </motion.div>
+              );
+            })}
           </div>
         </motion.div>
       )}
@@ -421,7 +426,7 @@ export function Spotlight({ meId }: { meId: string }) {
           aria-live="polite"
         >
           <span className="spotlight__verb">{shown.verb}</span>
-          <img src={info.image} alt={info.name} />
+          <LargeArt src={info.image} alt={info.name} />
         </motion.div>
       )}
     </AnimatePresence>

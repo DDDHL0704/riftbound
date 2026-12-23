@@ -72,10 +72,12 @@ public sealed partial class CoreRuleEngine
             ? Math.Max(0, p.Value - reduction) : p.Value, StringComparer.Ordinal);
     }
 
+    // The spell must have Flow and come from the graveyard, whichever of its prices is paid.
     private static IEnumerable<CardBehaviorDefinition> FlowSpellCostReducers(MatchState state, string player,
-        CardBehaviorDefinition behavior)
+        CardBehaviorDefinition behavior, string? sourceObjectId)
     {
-        if (behavior.AppliedFlowCost is null || !IsSpellPlayBehavior(behavior)) yield break;
+        if (!IsSpellPlayBehavior(behavior) || behavior.AppliedFlowCost is null && (sourceObjectId is null
+                || FlowPlayBehaviors(state, player, sourceObjectId, behavior).All(b => b.AppliedFlowCost is null))) yield break;
         foreach (var id in PublicStaticAuraSourceObjectIds(state.PlayerZones))
         {
             if (!state.CardObjects.TryGetValue(id, out var card) || card.IsFaceDown

@@ -1276,58 +1276,6 @@ public sealed partial class MatchSession
             ["P2-BATTLEFIELD-FORTIFIED-DEFENDER"] = new(seed.P2, "BATTLEFIELD", "P2-BATTLEFIELD-FORTIFIED-POSITION") } };
     }
 
-    private static MatchState BuildBattlefieldDefendMoveToBaseScenario(MatchState current, DevScenarioSeed seed)
-    {
-        return BuildScenarioState(
-            current,
-            seed,
-            2603303044,
-            114,
-            new Dictionary<string, RunePool>(StringComparer.Ordinal)
-            {
-                [seed.P1] = RunePool.Empty,
-                [seed.P2] = RunePool.Empty
-            },
-            new Dictionary<string, PlayerZones>(StringComparer.Ordinal)
-            {
-                [seed.P1] = Zones(
-                    mainDeck: ["P1-MAIN-001"],
-                    runeDeck: ["P1-RUNE-001", "P1-RUNE-002"],
-                    battlefields: ["P1-BATTLEFIELD-PLUNDER-ATTACKER"],
-                    legendZone: ["P1-LEGEND-001"],
-                    championZone: ["P1-CHAMPION-001"]),
-                [seed.P2] = Zones(
-                    mainDeck: ["P2-MAIN-001"],
-                    runeDeck: ["P2-RUNE-001", "P2-RUNE-002"],
-                    battlefields: ["P2-BATTLEFIELD-PLUNDER-ALLEY", "P2-BATTLEFIELD-PLUNDER-DEFENDER"],
-                    legendZone: ["P2-LEGEND-001"],
-                    championZone: ["P2-CHAMPION-001"])
-            },
-            new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
-            {
-                ["P1-BATTLEFIELD-PLUNDER-ATTACKER"] = new(
-                    "P1-BATTLEFIELD-PLUNDER-ATTACKER",
-                    cardNo: "SFD·125/221",
-                    power: 1,
-                    tags: [CardObjectTags.UnitCard],
-                    ownerId: seed.P1,
-                    controllerId: seed.P1),
-                ["P2-BATTLEFIELD-PLUNDER-ALLEY"] = new(
-                    "P2-BATTLEFIELD-PLUNDER-ALLEY",
-                    cardNo: "OGN·285/298",
-                    tags: [P6TokenFactoryCatalog.BattlefieldCardTag],
-                    ownerId: seed.P2,
-                    controllerId: seed.P2),
-                ["P2-BATTLEFIELD-PLUNDER-DEFENDER"] = new(
-                    "P2-BATTLEFIELD-PLUNDER-DEFENDER",
-                    cardNo: "SFD·125/221",
-                    power: 2,
-                    tags: [CardObjectTags.UnitCard],
-                    ownerId: seed.P2,
-                    controllerId: seed.P2)
-            });
-    }
-
     private static MatchState BuildBattlefieldIsolatedDefenderScenario(MatchState current, DevScenarioSeed seed)
     {
         return BuildScenarioState(

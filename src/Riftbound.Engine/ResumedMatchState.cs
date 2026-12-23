@@ -8,12 +8,14 @@ public static class ResumedMatchState
     {
         var state = Renew(saved);
         if (saved.PendingRuleChoice is not { } pending) return state;
-        return CoreRuleEngine.AskRuleChoiceAgain(pending, Renew) is { } choice ? state with { PendingRuleChoice = choice } : null;
+        return CoreRuleEngine.AskRuleChoiceAgain(pending, Renew) is { } choice ? CoreRuleEngine.ResumeBeside(state, choice) : null;
 
         MatchState Renew(MatchState old) => old with
         {
             RoomId = roomId,
             RuleInputs = RuleInputIdentity.Current,
+            // A finished battle is checked against the events it came from, and this room starts a record of its own.
+            BattleResolutions = [],
             LastCompletedSeriesGame = old.LastCompletedSeriesGame is { State: { } finished } completed
                 ? completed with { State = finished with { RoomId = roomId, RuleInputs = RuleInputIdentity.Current } }
                 : old.LastCompletedSeriesGame

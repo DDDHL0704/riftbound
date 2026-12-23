@@ -1,9 +1,10 @@
 import { buildCommand, enabledCandidate, initialSelection, isRecycle, isTap, objectActions, type ObjectAction, type Selection } from "../game/actions";
+import { nextStep } from "../game/cardSteps";
 import { cardInfo } from "../game/cards";
 import { fillByIndex, suggestCombat, suggestEffect } from "../game/decisions";
 import { onlyGains, wayOut } from "../game/ruleChoice";
-import type { Choice, GameObject, Prompt, Snapshot } from "../game/types";
-import { lacksPower, placeFiltered, priced, targetOptions } from "../ui/table/pick";
+import type { Candidate, CardInfo, Choice, GameObject, Prompt, SelectionStep, Snapshot } from "../game/types";
+import { chosenTargets, lacksPower, placeFiltered, priced, targetOptions } from "../ui/table/pick";
 
 /*
  * The practice opponent's choices. It only ever answers the prompt the server sent it, with
@@ -30,7 +31,9 @@ export type Option = {
 
 const TEMPO = ["END_TURN", "PASS_PRIORITY", "PASS_FOCUS", "PASS"];
 const HARMFUL = /伤害|摧毁|击晕|眩晕|返回.{0,6}手|放逐|弃置|−\d|-\d|战力减|不能/;
-const HELPFUL = /\+\d|增益|强化|治疗|活跃|获得|抽/;
+const HELPFUL = /\+\d|增益|强化|治疗|活跃|获得|抽|抵挡/;
+/** Whether a text does harm. Damage it wards off (反击风暴, 忍法！气合盾) is none, nor is what the reminder adds to that. */
+const harms = (text: string) => HARMFUL.test(text.replace(/抵挡[^。]*伤害。(（[^）]*）)?/g, ""));
 
 type Ctx = { prompt: Prompt; snapshot: Snapshot; me: string; level: Level; objects: Record<string, GameObject> };
 
@@ -41,6 +44,7 @@ function allObjects(snapshot: Snapshot) {
 }
 
 const controllerOf = (o?: GameObject) => o?.controllerId ?? o?.ownerId;
+const shielded = (o?: GameObject) => Boolean(o?.tags?.some((t) => t.startsWith("法盾")));
 const shuffle = <T,>(list: T[]) => list.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
 
 /** Picks one choice for a step: harmful effects aim at the opponent's strongest, helpful ones at our own. */
@@ -48,14 +52,16 @@ function preferChoice(ctx: Ctx, choices: Choice[], sourceText: string, taken: st
   const open = choices.filter((c) => !taken.includes(c.id));
   if (!open.length) return undefined;
   if (ctx.level === "easy") return open[Math.floor(Math.random() * open.length)];
-  const harmful = HARMFUL.test(sourceText) && !HELPFUL.test(sourceText.replace(HARMFUL, ""));
+  // Cards drawn on top say nothing of the target: 虚空索敌 damages it, then draws.
+  const harmful = HARMFUL.test(sourceText) && !HELPFUL.test(sourceText.replace(HARMFUL, "").replace(/抽.{1,2}张牌/g, ""));
   const helpful = !harmful && HELPFUL.test(sourceText);
   const score = (c: Choice) => {
     const o = ctx.objects[c.id] ?? ctx.objects[c.id.split(":").pop() ?? ""];
     if (!o) return 0;
     const mine = controllerOf(o) === ctx.me;
     const power = o.effectivePower ?? 0;
-    if (harmful) return (mine ? -100 : 100) + power;
+    // The other player's units with 法盾 cost power to aim at, so those without come first.
+    if (harmful) return (mine ? -100 : shielded(o) ? 50 : 100) + power;
     if (helpful) return (mine ? 100 : -100) + power;
     return 0;
   };
@@ -93,19 +99,58 @@ function sourceCard(ctx: Ctx, action: ObjectAction) {
   return cardInfo(ctx.objects[action.sourceObjectId]?.cardNo ?? action.requirement?.cardNo);
 }
 
-/**
- * Fills every required step; optional ones are left empty where the play may stop there. Each step chooses among what
- * goes with the targets already taken, as on the table: chosen on their own they make a pair the server refuses
- * (取放自如 takes a unit and a 武装 of that unit's controller), and the card is wasted. Returns null when a step that
- * must be filled has no choice.
- */
-function select(ctx: Ctx, action: ObjectAction): Selection | null {
-  const sel: Selection = initialSelection(action);
+/** The parts of a play that have targets of their own: the two effects chosen for 炫音返场, or the play as a whole. */
+const partsOf = (action: ObjectAction): (string | undefined)[] => action.modes ?? [undefined];
+const targetsOf = (sel: Selection, mode?: string) => (mode ? sel.modeTargets?.[mode] : sel.targets) ?? [];
+
+/** What the card says of a part. The effects of 炫音返场 have a line each, in the order the server lists them. */
+function textOf(ctx: Ctx, action: ObjectAction, mode?: string) {
   const text = sourceCard(ctx, action)?.effect ?? "";
+  if (!mode) return text;
+  const lines = text.split("\n").filter((l) => l.startsWith("-"));
+  return lines[action.requirement!.modeChoices.findIndex((m: { mode: string }) => m.mode === mode)] ?? text;
+}
+
+/**
+ * Whether a part of a spell can do without any target: it takes up to so many of them, or any number. The second kind is
+ * known by its text, as the server lists it like a spell without targets while there is nobody to take.
+ */
+function mayAimAtNothing(ctx: Ctx, action: ObjectAction, mode?: string) {
+  if (action.cmdType !== "PLAY_CARD" || !/法术/.test(sourceCard(ctx, action)?.category ?? "")) return false;
+  const req = mode ? action.requirement!.modeChoices.find((m: { mode: string }) => m.mode === mode) : action.requirement;
+  return !Number(req?.minTargetCount) && (Number(req?.maxTargetCount) > 0 || /任意数量/.test(textOf(ctx, action, mode)));
+}
+
+/**
+ * Whether such a part is better off with this target than without. A card in a graveyard comes back to its owner (往日阴影).
+ * The other player's units with 法盾 cost power to aim at, which the computer recycles no rune for. A unit is moved to a base
+ * where there is a choice of place (顽皮触手), and left where it is by the spells that take its own home (闪现). What gets ready
+ * has to be exhausted.
+ */
+function worthTaking(ctx: Ctx, action: ObjectAction, text: string, id: string) {
+  const o = ctx.objects[id];
+  const mine = controllerOf(o) === ctx.me;
+  if (o?.location?.zone === "GRAVEYARD") return mine;
+  if (!mine && shielded(o)) return false;
+  if (/移动/.test(text)) return ((action.requirement?.destinationChoicesByTargetObjectId?.[id] ?? []) as Choice[]).some((d) => d.id.startsWith("BASE:"));
+  if (/活跃/.test(text)) return mine && Boolean(o?.isExhausted);
+  return mine !== harms(text);
+}
+
+/**
+ * Fills every required step; optional ones are left empty where the play may stop there, except by a spell that can do
+ * without any target: unless it is to be played `bare`, that takes all those worth taking. Each step chooses among what
+ * goes with the targets already taken, as on the table: chosen on their own they make a pair the server refuses (取放自如
+ * takes a unit and a 武装 of that unit's controller), and the card is wasted. Returns null when a step that must be filled
+ * has no choice.
+ */
+function select(ctx: Ctx, action: ObjectAction, bare: boolean): Selection | null {
+  const sel: Selection = initialSelection(action);
   const might = ctx.objects[action.sourceObjectId]?.effectivePower ?? 0;
   for (const step of action.steps) {
     const listed = targetOptions({ action, sel }, step);
-    if (!step.required && (!listed || listed.canSkip)) continue;
+    const optional = !step.required && (!listed || listed.canSkip);
+    if (optional && (bare || !(step.role === "target" && mayAimAtNothing(ctx, action, step.mode)))) continue;
     const choices = placeFiltered({ action, sel }, step, listed?.choices ?? step.choices);
     if (step.role === "destination") {
       const ranked = action.cmdType === "MOVE_UNIT"
@@ -122,8 +167,10 @@ function select(ctx: Ctx, action: ObjectAction): Selection | null {
       if (!c) return null;
       sel.optionalCosts.push(c.id);
     } else {
-      const taken = step.mode ? sel.modeTargets?.[step.mode] ?? [] : sel.targets;
-      const c = preferChoice(ctx, choices, text, taken);
+      const text = textOf(ctx, action, step.mode);
+      const taken = targetsOf(sel, step.mode);
+      const c = preferChoice(ctx, optional ? choices.filter((x) => worthTaking(ctx, action, text, x.id)) : choices, text, taken);
+      if (!c && optional) continue;
       if (!c) return null;
       if (step.mode) (sel.modeTargets ??= {})[step.mode] = [...taken, c.id];
       else sel.targets.push(c.id);
@@ -136,19 +183,25 @@ function select(ctx: Ctx, action: ObjectAction): Selection | null {
 function actionValue(ctx: Ctx, action: ObjectAction, sel: Selection) {
   const o = ctx.objects[action.sourceObjectId];
   const info = sourceCard(ctx, action);
+  // Aimed at nothing a spell is thrown away, unless it goes on to draw (废物利用) or to give something to all (公开行动).
+  const free = partsOf(action).filter((mode) => mayAimAtNothing(ctx, action, mode));
+  if (free.some((mode) => !targetsOf(sel, mode).length && !/然后，?(抽|给予)/.test(textOf(ctx, action, mode)))) return 0;
   if (ctx.level === "easy") return action.cmdType === "HIDE_CARD" ? 0.2 : Math.random() + 0.5;
   switch (action.cmdType) {
     case "PLAY_CARD": {
       const cost = o?.manaCost ?? info?.cost ?? 0;
       const unit = /单位/.test(info?.category ?? "");
       if (unit) return 10 + cost;
-      // Spells and gear: only when every target they took points the right way.
-      const text = info?.effect ?? "";
-      const harmful = HARMFUL.test(text);
-      const wrong = sel.targets.some((t) => {
-        const target = ctx.objects[t] ?? ctx.objects[t.split(":").pop() ?? ""];
-        return target && (controllerOf(target) === ctx.me) === harmful;
-      });
+      // Spells and gear: only when every target points the right way. One a spell could do without had to be taken where only
+      // that brings the price within reach (星芒凝汇 with a unit at 沙蚀墓穴).
+      const wrong = partsOf(action).some((mode) =>
+        targetsOf(sel, mode).some((t) => {
+          const text = textOf(ctx, action, mode);
+          if (free.includes(mode)) return !worthTaking(ctx, action, text, t);
+          const target = ctx.objects[t] ?? ctx.objects[t.split(":").pop() ?? ""];
+          return target && (controllerOf(target) === ctx.me) === harms(text);
+        }),
+      );
       return wrong ? 0 : 6 + cost;
     }
     case "MOVE_UNIT":
@@ -170,13 +223,13 @@ function actionValue(ctx: Ctx, action: ObjectAction, sel: Selection) {
 
 type Ranked = { value: number; option: Option };
 
-/** The given actions with their choices filled in, best first; those that cannot be made are left out. */
-function ranked(ctx: Ctx, wanted: (cmdType: string) => boolean): Ranked[] {
+/** The given actions with their choices filled in (see `select`), best first; those that cannot be made are left out. */
+function ranked(ctx: Ctx, wanted: (cmdType: string) => boolean, bare = false): Ranked[] {
   const out: Ranked[] = [];
   for (const list of objectActions(ctx.prompt, ctx.objects).values()) {
     for (const action of list) {
       if (!wanted(action.cmdType)) continue;
-      const chosen = select(ctx, action);
+      const chosen = select(ctx, action, bare);
       if (!chosen) continue;
       // Power the runes recycled by themselves cannot cover makes the play unaffordable for an unattended opponent.
       const pick = priced({ action, sel: chosen, step: action.steps.length, group: [] });
@@ -185,14 +238,14 @@ function ranked(ctx: Ctx, wanted: (cmdType: string) => boolean): Ranked[] {
       out.push({
         value: actionValue(ctx, action, sel),
         option: {
-          key: `${action.key}|${sel.targets.join(",")}|${sel.destination ?? ""}`,
+          key: `${action.key}|${[sel.targets, ...Object.values(sel.modeTargets ?? {})].join("|")}|${sel.destination ?? ""}`,
           cmd: buildCommand(action, sel),
           play:
             action.cmdType === "PLAY_CARD"
               ? {
                   taps: action.taps.filter((t) => !sel.optionalCosts.includes(t)),
                   plain:
-                    sel.targets.length === 0 &&
+                    chosenTargets(sel).size === 0 &&
                     !sel.destination &&
                     sel.optionalCosts.length === action.presetCosts.length &&
                     sel.optionalCosts.every((c) => action.presetCosts.includes(c)) &&
@@ -219,12 +272,14 @@ function boardOptions(ctx: Ctx): Option[] {
 /**
  * A card an effect makes this player play (光明未来), on whoever's turn. The prompt's own choice is then to do without it;
  * the server offers that, or takes a refusal to pay, only while the play is optional or costs something. So: a play that
- * is worth it, then not playing, and last a play that does no good but has to be made.
+ * is worth it, then not playing, and last a play that does no good but has to be made. The one at nothing can be paid even
+ * when its targets turn out to cost more: 法盾 given by another card (禁魔石丰碑) shows only in the server's quote.
  */
 function effectOptions(ctx: Ctx, without: Option[]): Option[] {
   const plays = ranked(ctx, (cmd) => cmd === "PLAY_CARD");
   const refusals = ranked(ctx, (cmd) => cmd === "REFUSE_PLAY_PAYMENT");
-  return [...options(plays.filter(worth)), ...without, ...options(refusals), ...options(plays.filter((x) => !worth(x)))];
+  const bare = ranked(ctx, (cmd) => cmd === "PLAY_CARD", true).filter((x) => !plays.some((y) => y.option.key === x.option.key));
+  return [...options(plays.filter(worth)), ...without, ...options(refusals), ...options(plays.filter((x) => !worth(x))), ...options(bare)];
 }
 
 /**
@@ -275,6 +330,89 @@ function payOptions(ctx: Ctx): Option[] {
   return out;
 }
 
+/**
+ * Answers steps that each offer their own cards. The skills that ask so send units back to hand (海渊巨兽, 祸心陌客): its
+ * own weakest goes, and the other player's strongest, from a battlefield that has one. 祸心陌客 wants four units there, of
+ * both players together, or nothing happens.
+ */
+function stepByStep(ctx: Ctx, steps: SelectionStep[], skill: string): string[] {
+  const { objects, me, level } = ctx;
+  const unitsAt = (id: string) => Object.values(ctx.snapshot.table?.battlefields?.find((b) => b.battlefieldObjectId === id)?.unitsBySide ?? {}).flat().length;
+  const enough = ({ id }: Choice) => !/不少于四名单位/.test(skill) || unitsAt(id) >= 4;
+  const loss = ({ id }: Choice) => (controllerOf(objects[id]) === me ? 1 : -1) * (objects[id]?.effectivePower ?? 0);
+  const picked: string[] = [];
+  for (let offer = nextStep(steps, picked, objects); offer?.length; offer = nextStep(steps, picked, objects)) {
+    const open = level === "easy" ? shuffle(offer) : [...offer].sort((a, b) => loss(a) - loss(b));
+    const on = open.filter((c) => nextStep(steps, [...picked, c.id], objects)?.length);
+    picked.push((on.find(enough) ?? on[0] ?? open[0]).id);
+  }
+  return picked;
+}
+
+/**
+ * Whether a card does some good when a skill plays it. Of the spells, one that counters has nothing to counter then, and
+ * one that harms has to take its own card unless the other player has one where it looks, of no more might than it takes
+ * (罡风).
+ */
+function doesGood(ctx: Ctx, card: CardInfo) {
+  const text = card.effect ?? "";
+  if (!/法术/.test(card.category)) return true;
+  if (/无效化/.test(text)) return false;
+  const kind = /单位/.test(text) ? "CARD_TYPE:UNIT" : /装备/.test(text) ? "CARD_TYPE:EQUIPMENT" : undefined;
+  if (!kind || !harms(text)) return true;
+  if (/友方/.test(text) && !/敌方/.test(text)) return false;
+  const zones = /战场[上中]/.test(text) ? ["BATTLEFIELD"] : /基地中/.test(text) ? ["BASE"] : ["BATTLEFIELD", "BASE"];
+  const most = Number(/(?:一名|总计战力)不得?高于(\d+)/.exec(text)?.[1] ?? Infinity);
+  return Object.values(ctx.objects).some(
+    (o) => controllerOf(o) !== ctx.me && zones.includes(o.location?.zone) && o.tags?.includes(kind) && !shielded(o) && (o.effectivePower ?? 0) <= most,
+  );
+}
+
+/** The unit it gives 兰博 to recycle: the weakest in its base, as one at a battlefield may be all that holds it. */
+function spareUnit(ctx: Ctx, source: string): GameObject | undefined {
+  return Object.values(ctx.objects)
+    .filter((o) => o.location?.zone === "BASE" && o.tags?.includes("CARD_TYPE:UNIT") && controllerOf(o) === ctx.me && o.objectId !== source)
+    .sort((a, b) => a.effectivePower - b.effectivePower)[0];
+}
+
+/**
+ * Whether a unit is worth the one 兰博 recycles for it, whose might comes off its mana: it must not be weaker, and must be
+ * payable, as the one recycled is gone even when it is not. One that costs power is left alone.
+ */
+function worthUnit(ctx: Ctx, card: CardInfo, spare: GameObject | undefined) {
+  if (!spare || card.powerCost || (card.power ?? 0) < spare.effectivePower) return false;
+  const { runePool, zones } = ctx.snapshot.players[ctx.me];
+  return (card.cost ?? 0) - spare.effectivePower <= runePool.mana + zones.baseRunes.filter((id) => !ctx.objects[id]?.isExhausted).length;
+}
+
+/** The cards it takes where the server offers some. */
+function chosenCards(ctx: Ctx, choose: Candidate): string[] {
+  const { prompt, objects, level } = ctx;
+  const steps = choose.selectionSteps ?? [];
+  const ids = [...new Set(steps.flatMap((s) => s.choices.map((c) => c.id)))];
+  const { requiredCount, maxCount, choiceWindow, reason, sourceObjectId } = choose.metadata ?? {};
+  const min = Number(requiredCount ?? 0);
+  const skill = cardInfo(objects[sourceObjectId]?.cardNo)?.effect ?? "";
+  if (nextStep(steps, [], objects)) return stepByStep(ctx, steps, skill);
+  // 兰博's skill asks for a unit of the graveyard, then for the one to recycle for it.
+  const spare = /回收另一名友方单位/.test(skill) ? spareUnit(ctx, sourceObjectId) : null;
+  if (spare !== null && choiceWindow === "TRIGGER_COST_CONFIRMATION") return ids.filter((id) => id === spare?.objectId);
+  // A card for nothing but its source exhausted (愁云使者, 魔法鲜豆).
+  if (choiceWindow === "TRIGGER_COST_CONFIRMATION" && /你可以选择让[^，。]*变为休眠状态，以此抽/.test(skill)) return ids.filter((id) => id === sourceObjectId);
+  // A skill that plays a card of a graveyard (卡莎, 菲兹, 咂魂者): the dearest that does some good, if any.
+  if (min === 0 && choiceWindow === "TRIGGER_CONFIRMATION" && /废牌堆中[^\n]*打出/.test(skill) && ids.every((id) => objects[id]?.location?.zone === "GRAVEYARD")) {
+    const card = (id: string) => cardInfo(objects[id].cardNo);
+    const good = shuffle(ids).filter((id) => card(id) && (spare === null ? doesGood(ctx, card(id)!) : worthUnit(ctx, card(id)!, spare)));
+    if (level === "normal") good.sort((a, b) => (card(b)!.cost ?? 0) - (card(a)!.cost ?? 0));
+    return good.slice(0, 1);
+  }
+  // Another optional pick is worth taking when it gains a card or a rune; anything else is left alone. An optional
+  // trigger's confirmation says what it does only in its reason (破败修道院: 弃置一张手牌并召出休眠符文).
+  const said = `${prompt.view?.message ?? ""}${prompt.view?.title ?? ""}${choiceWindow === "TRIGGER_OPTIONAL_CONFIRMATION" ? (reason ?? "") : ""}`;
+  const wants = min === 0 && Number(maxCount ?? 1) > 0 && /加入|抽|获得|打出|返回你的手|召出/.test(said);
+  return shuffle(ids).slice(0, Math.max(min, wants ? 1 : 0));
+}
+
 function promptOptions(ctx: Ctx): Option[] {
   const { prompt, snapshot, me, level } = ctx;
   const out: Option[] = [];
@@ -294,17 +432,8 @@ function promptOptions(ctx: Ctx): Option[] {
 
   const choose = enabledCandidate(prompt, "CHOOSE_HAND_CARDS") ?? enabledCandidate(prompt, "CHOOSE_CARDS");
   if (choose) {
-    const md = choose.metadata ?? {};
-    const seen = new Map<string, Choice>();
-    for (const s of choose.selectionSteps ?? []) for (const c of s.choices) if (!seen.has(c.id)) seen.set(c.id, c);
-    const min = Number(md.requiredCount ?? 0);
-    const max = Number(md.maxCount ?? 1);
-    // An optional pick that gains a card or a rune is worth taking; anything else is left alone. An optional trigger's
-    // confirmation says what it does only in its reason (破败修道院: 弃置一张手牌并召出休眠符文).
-    const said = `${prompt.view?.message ?? ""}${prompt.view?.title ?? ""}${md.choiceWindow === "TRIGGER_OPTIONAL_CONFIRMATION" ? (md.reason ?? "") : ""}`;
-    const wants = min === 0 && max > 0 && /加入|抽|获得|打出|返回你的手|召出/.test(said);
-    const picked = shuffle([...seen.keys()]).slice(0, Math.max(min, wants ? 1 : 0));
-    add("choose", { cmdType: choose.action, choiceId: md.choiceId, choiceWindow: md.choiceWindow, chosenObjectIds: picked });
+    const { choiceId, choiceWindow } = choose.metadata ?? {};
+    add("choose", { cmdType: choose.action, choiceId, choiceWindow, chosenObjectIds: chosenCards(ctx, choose) });
   }
 
   out.push(...payOptions(ctx));
@@ -326,21 +455,12 @@ function promptOptions(ctx: Ctx): Option[] {
   const battle = enabledCandidate(prompt, "DECLARE_BATTLE");
   const req = battle?.metadata?.sourceRequirements?.[0];
   if (req) {
-    const targets: Choice[] = [];
-    for (const list of Object.values((req.battlefieldTargetChoicesByIndex ?? {}) as Record<string, Choice[]>))
-      for (const c of list) if (!targets.some((x) => x.id === c.id)) targets.push(c);
-    const chosen: string[] = [];
-    for (let i = 0; i < Number(req.minBattlefieldTargetCount ?? 0); i++) {
-      const c = preferChoice(ctx, targets, "伤害", chosen);
-      if (c) chosen.push(c.id);
-    }
     add("battle", {
       cmdType: "DECLARE_BATTLE",
       battlefieldId: req.battlefieldChoices?.[0]?.id,
       attackerObjectIds: fillByIndex(req.attackerChoicesByIndex, req.maxAttackerCount ?? req.minAttackerCount),
       defenderObjectIds: fillByIndex(req.targetChoicesByIndex, req.maxDefenderCount ?? req.minDefenderCount),
       optionalCosts: req.requiredOptionalCosts ?? [],
-      ...(chosen.length ? { battlefieldTargetObjectIds: chosen } : {}),
     });
   }
   return out;

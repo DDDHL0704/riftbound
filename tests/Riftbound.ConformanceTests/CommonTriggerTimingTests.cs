@@ -15,15 +15,15 @@ public sealed class CommonTriggerTimingTests
     private const string Return = "OGN·104/298";
     private const string Guide = "RAD·057/167";
 
-    private static MatchState Change(MatchState state, string id, Func<CardObjectState, CardObjectState> change)
+    internal static MatchState Change(MatchState state, string id, Func<CardObjectState, CardObjectState> change)
         => state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
             [id] = change(state.CardObjects[id]) } };
 
-    private static MatchState Turn(MatchState state, string player)
+    internal static MatchState Turn(MatchState state, string player)
         => player == "P1" ? state with { CardPlays = new(state.TurnNumber, [], []) }
             : state with { TurnPlayerId = player, ActivePlayerId = player, TurnNumber = 2, CardPlays = new(2, [], []) };
 
-    private static async Task Respond(Driver game, string player, GameCommand command)
+    internal static async Task Respond(Driver game, string player, GameCommand command)
     {
         while (game.State.PriorityPlayerId != player)
             await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
@@ -83,6 +83,15 @@ public sealed class CommonTriggerTimingTests
             MatchReplayRedactor.BuildSpectatorFrame(state.RoomId, state.Tick, sequence, [], state));
     }
 
+    // The same position without its journal, as a match to be continued loads it.
+    internal static IReadOnlyList<string> Continue(MatchState state)
+    {
+        var (snapshots, prompts) = (ResolutionResult.BuildSnapshots(state), ResolutionResult.BuildPrompts(state));
+        return MatchRecoveryValidator.ValidateComponentStateAndViews(state, state.Seats.Keys.ToDictionary(p => p,
+            p => new RecoveredPlayerView(p, state.Tick, 0, snapshots[p], state.Tick, 0, prompts[p])),
+            MatchReplayRedactor.BuildSpectatorFrame(state.RoomId, state.Tick, 0, [], state));
+    }
+
     [Fact]
     public async Task TheSkillOfACopiedElderOutlivesTheToken()
     {
@@ -95,7 +104,7 @@ public sealed class CommonTriggerTimingTests
     }
 
     // Orders waiting skills as they stand, answers the guide's windows and empties the chain.
-    private static async Task Settle(Driver game, string answer)
+    internal static async Task Settle(Driver game, string answer)
     {
         for (var step = 0; step < 20; step++)
             if (game.State.PendingPayment is { } payment)
@@ -117,9 +126,10 @@ public sealed class CommonTriggerTimingTests
         .GetProperty("P1").GetProperty("objects").GetProperty(id).GetProperty("effectivePower").GetInt32();
 
     // P1 copies the opponent's unit, so only the copy sees what P1 does next.
-    private static async Task<Driver> Copied(string unit, string card = "OGN·048/298")
+    private static async Task<Driver> Copied(string unit, string card = "OGN·048/298", string? buried = null)
     {
         var state = Put(Put(Create(), "ORIGINAL", unit, "P2", "BASE"), "COPY", "UNL-200/219", "P1", "HAND");
+        if (buried is not null) state = Put(state, "BURIED", buried, "P1", "GRAVEYARD");
         var game = new Driver(Put(Put(state, "CARD", card, "P1", "HAND"), "RETURN", Return, "P1", "HAND"));
         await game.Act("P1", new PlayCardCommand("COPY", "UNL-200/219", ["ORIGINAL"])); await Settle(game, "DECLINE");
         Assert.Equal(unit, game.State.CardObjects[Copy].CardNo);
@@ -139,7 +149,7 @@ public sealed class CommonTriggerTimingTests
         await Respond(game, "P1", new PlayCardCommand("RETURN", Return, [Copy])); await game.Top();
         Assert.DoesNotContain(Copy, game.State.CardObjects.Keys);
         Assert.Equal(Copy, Assert.Single(game.State.StackItems).SourceObjectId);
-        await game.ColdCheckpoint(); await game.Top();
+        await game.ColdCheckpoint(); Assert.Empty(Continue(game.State)); await game.Top();
         Assert.Empty(game.State.StackItems); await game.Replay();
     }
 
@@ -157,17 +167,98 @@ public sealed class CommonTriggerTimingTests
         var target = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
         await game.Act("P1", new ChooseCardsCommand(target.ChoiceId, target.ChoiceWindow, ["ENEMY"]));
         await ReturnTheCopyAndFinish(game);
+        // Its damage is read from the unit itself, and that has left (CN 359.3.f.2).
+        Assert.Equal(0, game.State.CardObjects["ENEMY"].Damage);
     }
 
-    // The room of a best-of-three keeps each finished game, but not its journal.
+    // The room of a best-of-three keeps each finished game as it ended, but not its journal.
+    private static async Task SurrenderAndKeep(Driver game)
+    {
+        await game.Act("P1", new SurrenderCommand());
+        Assert.Empty(MatchRecoveryValidator.ValidateCompletedCoreGame(game.State, OpeningRules.Standard));
+    }
+
+    // The last breath of the copy asks P1 for a unit in play, for a card in the graveyard, or shows a hand.
+    [Theory]
+    [InlineData("UNL-067/219", "ENEMY")] [InlineData("SFD·165/221", "BURIED")] [InlineData("UNL-053/219", null)]
+    public async Task TheQuestionOfACopysSkillOutlivesTheToken(string unit, string? answer)
+    {
+        async Task<(Driver Game, PendingCardChoiceState Choice)> Asked()
+        {
+            var game = await Copied(unit, "OGN·229/298", "OGN·061/298");
+            await game.Act("P1", new PlayCardCommand("CARD", "OGN·229/298", [Copy]));
+            while (game.State.PendingCardChoice is null) await game.Top();
+            Assert.DoesNotContain(Copy, game.State.CardObjects.Keys);
+            Assert.Equal(Copy, game.State.PendingCardChoice.SourceObjectId);
+            return (game, game.State.PendingCardChoice);
+        }
+        async Task<Driver> Answered()
+        {
+            var (game, choice) = await Asked();
+            await game.ColdCheckpoint(); Assert.Empty(Continue(game.State));
+            await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, answer is null ? [] : [answer]));
+            if (answer != "BURIED") return game;
+            // The skill has left the chain and waits for its player to play the unit.
+            await game.Top(); Assert.NotNull(game.State.PendingEffectPlay); Assert.Empty(game.State.StackItems);
+            await game.ColdCheckpoint(); Assert.Empty(Continue(game.State));
+            return game;
+        }
+        var game = await Answered();
+        if (answer == "BURIED") await game.Act("P1", new PlayCardCommand("BURIED", "OGN·061/298", [], Destination: "BASE"));
+        await Settle(game, "DECLINE");
+        Assert.Equal(answer == "ENEMY", game.State.PlayerZones["P2"].Graveyard.Contains("ENEMY"));
+        Assert.Equal(answer == "BURIED", game.State.PlayerZones["P1"].Base.Contains("BURIED"));
+        Assert.Equal(answer is null ? 1 : 0, game.State.PlayerExperience.GetValueOrDefault("P1"));
+        await game.Replay();
+        await SurrenderAndKeep((await Asked()).Game); await SurrenderAndKeep(await Answered());
+    }
+
+    // The mage's skill returns a unit and lets its player play a weaker one. Here it returns the copy that uses it or lends it.
+    [Theory]
+    [InlineData("RAD·115/167", null, Copy)]
+    [InlineData("OGN·111/298", "RAD·115/167", Copy)] [InlineData("RAD·115/167", "OGN·111/298", "HOST")]
+    public async Task ACardPlayedForASkillThatReturnsItsOwnTokenOutlivesTheToken(string copied, string? other, string user)
+    {
+        const string poro = "OGN·210/298";
+        var state = Put(Put(Create(), "ORIGINAL", copied, "P2", "BASE"), "COPY", "UNL-200/219", "P1", "HAND");
+        if (other is not null) state = Put(state, "HOST", other, "P1", "BASE");
+        var game = new Driver(Put(state, "PLAY", poro, "P1", "HAND"));
+        await game.Act("P1", new PlayCardCommand("COPY", "UNL-200/219", ["ORIGINAL"])); await Settle(game, "DECLINE");
+        await game.Act("P1", new ActivateAbilityCommand(user, other is null ? P4ActivatedAbilityCatalog.TranspositionMageAbilityId
+            : VenBorrowedDependentAbilityFaqTests.TemplateId(game.State, "免费打出战力更低", user), [Copy]));
+        await game.Top();
+        Assert.DoesNotContain(Copy, game.State.CardObjects.Keys); Assert.NotNull(game.State.PendingEffectPlay);
+        await game.ColdCheckpoint(); Assert.Empty(Continue(game.State));
+        await game.Act("P1", new PlayCardCommand("PLAY", poro, [], Destination: "BASE"));
+        Assert.Contains("PLAY", game.State.PlayerZones["P1"].Base); Assert.Empty(game.State.StackItems); await game.Replay();
+    }
+
+    // The question which opponent gains the point also names the copy that died in battle.
+    [Fact]
+    public async Task TheScoreOfACopyThatDiedInBattleOutlivesTheToken()
+    {
+        const string draven = "SFD·148/221";
+        var state = Put(Put(Create(), "ORIGINAL", draven, "P1", "BASE"), "COPY", "UNL-200/219", "P1", "HAND");
+        var game = new Driver(Put(state, "DRAGON", "OGN·142/298", "P2", "BATTLEFIELD", "OTHER"));
+        await game.Act("P1", new PlayCardCommand("COPY", "UNL-200/219", ["ORIGINAL"])); await Settle(game, "DECLINE");
+        await game.Act("P1", new MoveUnitCommand(Copy, "BASE", "BATTLEFIELD:OTHER", []));
+        while (game.State.FocusPlayerId is { } player) await game.Act(player, new PassFocusCommand());
+        await game.Act("P1", new DeclareBattleCommand("OTHER", [Copy], ["DRAGON"], ["COMBAT_ASSIGNMENT"]));
+        Assert.DoesNotContain(Copy, game.State.CardObjects.Keys);
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal([Copy], choice.ContextObjectIds);
+        await game.ColdCheckpoint(); Assert.Empty(Continue(game.State));
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["P2"])); await game.Top();
+        Assert.Equal(1, game.State.PlayerScores["P2"]); await game.Replay();
+    }
+
     [Fact]
     public async Task AGameThatEndedWhileTheSkillOfADepartedTokenWaitedStaysValidInItsSeries()
     {
         var game = await CopiedObserverSkill(Guide);
         await Respond(game, "P1", new PlayCardCommand("RETURN", Return, [Copy])); await game.Top();
-        await game.Act("P1", new SurrenderCommand());
+        await SurrenderAndKeep(game);
         Assert.Equal(Copy, Assert.Single(game.State.StackItems).SourceObjectId);
-        Assert.Empty(MatchRecoveryValidator.ValidateCompletedCoreGame(game.State, OpeningRules.Standard));
     }
 
     // Spending its own boon kills the damaged copy at once. Its skill then waits next to the original's until P1 orders them.
@@ -188,7 +279,7 @@ public sealed class CommonTriggerTimingTests
         await game.Act("P1", new PlayCardCommand("WORKOUT", workout, ["ALLY"], OptionalCosts: [boon]));
         Assert.DoesNotContain(Copy, game.State.CardObjects.Keys);
         Assert.Equal([Copy, "ORIGINAL"], game.State.TriggerQueue.Select(t => t.SourceObjectId).Order(StringComparer.Ordinal));
-        await game.ColdCheckpoint(); await Settle(game, "PAY");
+        await game.ColdCheckpoint(); Assert.Empty(Continue(game.State)); await Settle(game, "PAY");
         Assert.Equal(2, Gold(game.State).Length); await game.Replay();
     }
 

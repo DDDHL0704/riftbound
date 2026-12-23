@@ -64,7 +64,7 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         Assert.Equal(hash, MatchStateHasher.Hash(result.State));
     }
 
-    private static string TemplateId(MatchState state, string label, string sourceObjectId = "HOST")
+    internal static string TemplateId(MatchState state, string label, string sourceObjectId = "HOST")
         => (ResolutionResult.BuildPrompts(state)["P1"].Candidates ?? [])
             .Where(c => c.Enabled && c.Action == CommandTypes.ActivateAbility
                 && c.Metadata?.GetValueOrDefault("sourceRequirements") is IEnumerable<IReadOnlyDictionary<string, object?>>)
@@ -115,7 +115,7 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         await game.Replay();
     }
 
-    private static async Task<Driver> WithTemplate(string donor, string category, int allyPower = 7,
+    internal static async Task<Driver> WithTemplate(string donor, string category, int allyPower = 7,
         bool empower = false, int experience = 5, RunePool? pool = null, Func<MatchState, MatchState>? adjust = null)
     {
         var game = await Ready("OGN·111/298", empower, adjust: initial => {

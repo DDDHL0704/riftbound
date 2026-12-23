@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { AnimatePresence, LayoutGroup } from "motion/react";
 import { client } from "../net/client";
+import { matchPoint } from "../game/changes";
 import { frameLines, frameObjects as objectsOf, frameStore, type FramePage } from "../game/replay";
 import type { GameObject, PlayerMatch, ReplayDirectory, ReplayFrame, TableBattlefield } from "../game/types";
-import { Card, CardZoom, HoverPreview, listenCardZoom, type CardMark, type CardZoomTarget, type HoverHandler } from "./Card";
+import { Card, CardZoom, HoverPreview, previewAnchor, type CardMark, type HoverHandler } from "./Card";
 import { GearTag } from "./GearTag";
 import { Battlefield, OpponentHand, ScoreSpine, Side, type RenderObject, type ZoneView } from "./Zones";
 import { Flights } from "./Stage";
 import { ZoneViewer } from "./table/ZoneViewer";
-import { touchPointer } from "./table/hooks";
+import { touchPointer, useCardZoom } from "./table/hooks";
 import { Log } from "./Rail";
 import { Name } from "./Name";
 import { MODE_NAME } from "./Profile";
@@ -172,7 +173,7 @@ export function Replay({ match, onClose, onRefused }: { match: PlayerMatch; onCl
   }, [store, at, version]);
 
   // The card preview, the held card and the cards in flight sit outside the board, which a narrow screen scales down.
-  const { hoverCard, preview } = useCardPreview(view, meId);
+  const { hoverCard, preview } = useCardPreview(view, viewObjects, meId);
 
   const games = dir?.games ?? [];
   const message =
@@ -288,28 +289,20 @@ export function Replay({ match, onClose, onRefused }: { match: PlayerMatch; onCl
 
 /**
  * The card preview on hover and the held card, both outside the board, which a narrow screen scales down. A new
- * frame can move the card under the pointer away, so it closes the preview.
+ * frame can move the card under the pointer away, so it closes the preview; the held card is shown as the frame has it.
  */
-export function useCardPreview(frame: ReplayFrame | null, meId: string) {
-  const [hover, setHover] = useState<{ cardNo: string; object?: GameObject; rect?: DOMRect } | null>(null);
-  const [zoom, setZoom] = useState<CardZoomTarget | null>(null);
-  useEffect(
-    () =>
-      listenCardZoom((z) => {
-        setHover(null);
-        setZoom(z);
-      }),
-    [],
-  );
+export function useCardPreview(frame: ReplayFrame | null, objects: Record<string, GameObject>, meId: string) {
+  const [hover, setHover] = useState<{ cardNo: string; object?: GameObject; rect: DOMRect } | null>(null);
+  const [zoom, closeZoom] = useCardZoom(objects, () => setHover(null));
   useEffect(() => setHover(null), [frame]);
-  const hoverCard: HoverHandler = (cardNo, object, rect) => {
+  const hoverCard: HoverHandler = (cardNo, object, from) => {
     if (cardNo && touchPointer()) return;
-    setHover(cardNo ? { cardNo, object, rect } : null);
+    setHover(cardNo && from ? { cardNo, object, rect: previewAnchor(from) } : null);
   };
   const hand = (frame?.snapshot?.players[meId]?.zones.hand ?? []) as string[];
   const preview = (
     <>
-      <AnimatePresence>{zoom && <CardZoom key={zoom.cardNo + (zoom.object?.objectId ?? "")} {...zoom} onClose={() => setZoom(null)} />}</AnimatePresence>
+      <AnimatePresence>{zoom && <CardZoom key={zoom.object?.objectId ?? zoom.cardNo} {...zoom} onClose={closeZoom} />}</AnimatePresence>
       <AnimatePresence>
         {hover && !zoom && <HoverPreview key={hover.cardNo + (hover.object?.objectId ?? "")} {...hover} docked={Boolean(hover.object && hand.includes(hover.object.objectId))} />}
       </AnimatePresence>
@@ -418,7 +411,7 @@ export function ReplayBoard({ frame, meId, oppId, loading, hoverCard }: { frame:
   return (
     <LayoutGroup>
       <div className={`table table--replay${loading ? " is-loading" : ""}`}>
-        <ScoreSpine me={me} opp={opp} goal={goal} />
+        <ScoreSpine me={me} opp={opp} goal={goal} point={matchPoint(snapshot)} />
         <div className="board">
           <div className="board__rift" aria-hidden />
           {opp && <OpponentHand player={opp} />}
@@ -468,7 +461,6 @@ export function ReplayBoard({ frame, meId, oppId, loading, hoverCard }: { frame:
             <ZoneViewer
               zoneView={zoneView}
               zoneIds={zoneIds}
-              meId={meId}
               objects={objects}
               heroActions={() => []}
               hoverCard={hoverCard}

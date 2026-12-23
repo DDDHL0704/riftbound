@@ -50,9 +50,9 @@
           "path": "src/Riftbound.Engine/CoreRuleEngine.EffectPlay.cs",
           "contains": [
             "pending.SourceOwners is not null",
-            "if (PlaysAllLinkedArmamentUnits(p.Parent)) return false;",
+            "if (PlaysEveryNamedCard(p.Parent)) return false;",
             "EFFECT_PLAY_PAYMENT_REFUSED",
-            "refusedSource is not null || !string.IsNullOrWhiteSpace(playedSourceObjectId)"
+            "var completed = refusedSource is null && (string.IsNullOrWhiteSpace(playedSourceObjectId)"
           ]
         },
         {

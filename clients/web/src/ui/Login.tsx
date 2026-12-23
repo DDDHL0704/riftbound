@@ -75,7 +75,8 @@ export function LoginScreen({ state }: { state: ClientState }) {
             placeholder="玩家名"
             aria-label="玩家名"
             autoComplete="username"
-            maxLength={24}
+            // An account from before new names were kept to 24 characters may have a longer one.
+            maxLength={register ? 24 : undefined}
             autoFocus
             disabled={busy}
           />

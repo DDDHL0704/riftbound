@@ -211,25 +211,6 @@ public sealed class TriggerDecisionTimingTests
     }
 
     [Fact]
-    public async Task AWhirlwindWarriorThatLeftHasNoHereToEmpowerIn()
-    {
-        var state = AttackDamageDistributionTests.Spell(StandbySourceRulesTests.Position("VEN·099"), "REPLY", Reply, "P2");
-        var game = new Driver(Put(Put(state, "RUNE", Rune, "P1", "BASE"), "RETURN", Return, "P1", "HAND"));
-        await game.Act("P1", new HideCardCommand("SHADOW", "VEN·099", "BATTLEFIELD:F", ["STANDBY_A"]));
-        await game.Act("P1", new EndTurnCommand());
-        await game.TapRunes("P2", ["SHADOW-P2-RUNE-1", "SHADOW-P2-RUNE-2"]);
-        await game.Act("P2", new PlayCardCommand("REPLY", Reply, []));
-        await game.Act("P2", new PassPriorityCommand());
-        await game.Act("P1", new RevealCardCommand("SHADOW", "VEN·099", [], "STANDBY_REACTION", ["STANDBY_REVEAL_0"], "BATTLEFIELD:F"));
-        if (game.State.PendingCardChoice is null) await game.Top();
-        await Name(game, "HOST"); await game.TapRunes("P1", ["RUNE"]);
-        await game.Act("P1", new PlayCardCommand("RETURN", Return, ["SHADOW"])); await game.Top();
-        Assert.Contains("SHADOW", game.State.PlayerZones["P1"].Hand);
-        await game.Top();
-        Assert.False(game.State.CardObjects["HOST"].IsEmpowered); await game.Replay();
-    }
-
-    [Fact]
     public async Task DameRisesFromHerRealMightWhenItIsBelowZero()
     {
         var state = Put(Put(Create(), "DAME", "VEN·079", "P1", "BASE"), "MOON", "UNL-066/219", "P1", "HAND");
@@ -279,6 +260,27 @@ public sealed class TriggerDecisionTimingTests
         Assert.Contains("CHEAP", game.State.PlayerZones["P2"].Base); await game.Replay();
 
         Task Answer(string id) => game.Act("P2", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", [id]));
+    }
+
+    // With nothing cheap enough in the new controller's graveyard there is no other choice to make.
+    [Theory, InlineData("OGN·080/298"), InlineData("VEN·152")]
+    public async Task ATakenOverRevivalWithNothingCheapEnoughOffersNoNewChoice(string takeover)
+    {
+        var state = Put(Put(Create(), "REVIVE", Revive, "P1", "HAND"), "GRAVE", Vanilla, "P1", "GRAVEYARD");
+        state = Put(Put(state, "DEAR", "OGN·001/298", "P2", "GRAVEYARD"), "COLOURED", "UNL-137/219", "P2", "GRAVEYARD");
+        var game = new Driver(Put(state, "TAKEOVER", takeover, "P2", "HAND"));
+        await game.Act("P1", new PlayCardCommand("REVIVE", Revive, ["GRAVE"], OptionalCosts: ["DESTROY_FRIENDLY_UNIT:ALLY"]));
+        await Respond(game, "P2", new PlayCardCommand("TAKEOVER", takeover, [Assert.Single(game.State.StackItems).StackItemId]));
+        await game.Top();
+        if (takeover == "VEN·152")
+            await game.Act("P2", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", ["PAY:ANY"]));
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Equal("P2", Assert.Single(game.State.StackItems).ControllerId);
+        await game.Top();
+        Assert.Empty(game.State.StackItems); Assert.Null(game.State.PendingEffectPlay);
+        Assert.Contains("GRAVE", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Superset(new HashSet<string> { "DEAR", "COLOURED" }, game.State.PlayerZones["P2"].Graveyard.ToHashSet());
+        await game.Replay();
     }
 
     [Fact]

@@ -12,7 +12,7 @@ public sealed partial class CoreRuleEngine
         var attacking = units.Where(c => EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) == attacker).Select(c => c.ObjectId).ToArray();
         var defending = units.Where(c => EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) != attacker).Select(c => c.ObjectId).ToArray();
         if (attacking.Length == 0 || defending.Length == 0) return state;
-        var marker = BuildBattleResponseDeclarationContextMarker(battlefield, attacking, defending, [DeclareBattleOptionalCost], [],
+        var marker = BuildBattleResponseDeclarationContextMarker(battlefield, attacking, defending, [DeclareBattleOptionalCost],
             state.FocusPlayerId ?? attacker, attacker, publicObjectBindings: CaptureBattlePublicBindings(state, attacking.Concat(defending)));
         return state with { UntilEndOfTurnEffects = SetBattleResponseDeclarationContextMarker(state.UntilEndOfTurnEffects, marker) };
     }
@@ -32,7 +32,7 @@ public sealed partial class CoreRuleEngine
         => state.TriggerQueue.Any(t => t.TriggeredByEventKind == "BATTLE_ROLES_ESTABLISHED")
             && IsInitialBattleDuel(state, out var context) ? context.InitialAttackingPlayerId : null;
 
-    private static IReadOnlyList<string> MarkBattleCombatStarted(MatchState state, IReadOnlyList<string> costs, IReadOnlyList<string>? targets,
+    private static IReadOnlyList<string> MarkBattleCombatStarted(MatchState state, IReadOnlyList<string> costs,
         IReadOnlyList<string> attackers, IReadOnlyList<string> defenders)
     {
         if (!IsInitialBattleDuel(state, out var context)) return state.UntilEndOfTurnEffects;
@@ -44,7 +44,7 @@ public sealed partial class CoreRuleEngine
         // frame together; the original accepted duel history is unchanged.
         return SetBattleResponseDeclarationContextMarker(state.UntilEndOfTurnEffects,
             BuildBattleResponseDeclarationContextMarker(context.BattlefieldId, attackers,
-                defenders, costs, targets ?? [],
+                defenders, costs,
                 context.InitialFocusPlayerId, context.InitialAttackingPlayerId, combatStarted: true, initialRolesEstablished: true,
                 ceasedTokens: ceased is { Count: > 0 } ? ceased : null,
                 publicObjectBindings: context.PublicObjectBindings?.Where(binding => participants.Contains(binding.ObjectId)).ToArray()));
@@ -118,10 +118,10 @@ public sealed partial class CoreRuleEngine
         var marker = BuildBattleResponseDeclarationContextMarker(context.BattlefieldId,
             context.AttackerObjectIds.Concat(newAttackers.Where(id => !context.DefenderObjectIds.Contains(id))).Distinct(StringComparer.Ordinal).ToArray(),
             context.DefenderObjectIds.Concat(newDefenders.Where(id => !context.AttackerObjectIds.Contains(id))).Distinct(StringComparer.Ordinal).ToArray(), context.OptionalCosts,
-            context.BattlefieldTargetObjectIds, context.InitialFocusPlayerId, context.InitialAttackingPlayerId, context.CombatStarted,
+            context.InitialFocusPlayerId, context.InitialAttackingPlayerId, context.CombatStarted,
             initialRolesEstablished: true, ceasedTokens: context.CeasedTokens,
-            publicObjectBindings: context.PublicObjectBindings?.Concat(CaptureBattlePublicBindings(state, newAttackers.Concat(newDefenders)))
-                .GroupBy(b => b.ObjectId, StringComparer.Ordinal).Select(g => g.First()).ToArray());
+            publicObjectBindings: context.PublicObjectBindings is { } known
+                ? LatestBattleBindings(known.Concat(CaptureBattlePublicBindings(state, newAttackers.Concat(newDefenders)))) : null);
         state = state with { UntilEndOfTurnEffects = SetBattleResponseDeclarationContextMarker(state.UntilEndOfTurnEffects, marker),
             TriggerQueue = state.TriggerQueue.Concat(queue).ToArray() };
         var events = result.Events.ToList();
@@ -129,7 +129,7 @@ public sealed partial class CoreRuleEngine
             events.Add(new GameEvent(roleKind, "确立进攻和防守身份", new Dictionary<string, object?> {
                 ["battlefieldId"] = context.BattlefieldId, ["attackingPlayerId"] = context.InitialAttackingPlayerId,
                 ["attackerObjectIds"] = newAttackers.ToArray(), ["defenderObjectIds"] = newDefenders.ToArray(),
-                ["optionalCosts"] = context.OptionalCosts, ["battlefieldTargetObjectIds"] = context.BattlefieldTargetObjectIds,
+                ["optionalCosts"] = context.OptionalCosts,
                 ["declarationContextPreserved"] = true }));
         events.AddRange(queue.Select(BuildTriggerQueuedEvent));
         return result with { State = state, Events = events, Snapshots = ResolutionResult.BuildSnapshots(state), Prompts = BuildCorePrompts(state) };
@@ -141,6 +141,9 @@ public sealed partial class CoreRuleEngine
         // Replay still uses the original command's coordinates while choices
         // are pending. Only its final, retained events receive journal slots.
         var previous = before.UntilEndOfTurnEffects.ToHashSet(StringComparer.Ordinal);
+        // A private look has published this very step already. The roles taken before it have their place in it.
+        var placed = before.UntilEndOfTurnEffects.Where(text => RoleStep(text) == completedTick)
+            .ToLookup(WithoutRolePlace, StringComparer.Ordinal);
         int EventOrder(int originalOrder)
         {
             var roleEvent = result.Events[originalOrder];
@@ -152,11 +155,13 @@ public sealed partial class CoreRuleEngine
         var scopes = new Dictionary<BattleLimitedScope, BattleLimitedScope>();
         foreach (var text in result.State.UntilEndOfTurnEffects)
             if (!previous.Contains(text) && BattleLimitedMarkers.TryScope(text, out var scope))
-                scopes.Add(scope!, scope! with { StartedAtTick = completedTick, RoleEventOrder = EventOrder(scope.RoleEventOrder) });
+                scopes.Add(scope!, BattleLimitedMarkers.TryScope(placed[WithoutRolePlace(text)].FirstOrDefault() ?? "", out var known) ? known!
+                    : scope! with { StartedAtTick = completedTick, RoleEventOrder = EventOrder(scope.RoleEventOrder) });
         var effects = result.State.UntilEndOfTurnEffects.Select(text => {
             // Resource children and earlier commands already have accepted
             // coordinates; their identities must survive the parent replay.
             if (previous.Contains(text)) return text;
+            if (placed[WithoutRolePlace(text)].FirstOrDefault() is { } known) return known;
             if (BattleLimitedMarkers.TryScope(text, out var scope))
                 return BattleLimitedMarkers.ScopeId(scopes[scope!]);
             if (BattleLimitedMarkers.TryRole(text, out var role))
@@ -167,6 +172,20 @@ public sealed partial class CoreRuleEngine
         }).ToArray();
         return result.State with { UntilEndOfTurnEffects = effects };
     }
+
+    private static long? RoleStep(string text) => BattleLimitedMarkers.TryScope(text, out var scope) ? scope!.StartedAtTick
+        : BattleLimitedMarkers.TryRole(text, out var role) ? role!.AcquiredAtTick : null;
+
+    // The same role wherever its event stands in the journal.
+    private static string WithoutRolePlace(string text)
+        => BattleLimitedMarkers.TryScope(text, out var scope)
+            ? BattleLimitedMarkers.ScopeId(scope! with { StartedAtTick = 0, RoleEventOrder = 0 })
+            : BattleLimitedMarkers.TryRole(text, out var role) && role is { Scope: not null }
+                ? BattleLimitedMarkers.RoleId(role with { Scope = role.Scope with { StartedAtTick = 0, RoleEventOrder = 0 }, AcquiredAtTick = 0, RoleEventOrder = 0 })
+                : text;
+
+    private static MatchState WithoutRolePlaces(MatchState state)
+        => state with { UntilEndOfTurnEffects = state.UntilEndOfTurnEffects.Select(WithoutRolePlace).ToArray() };
 
     private static ObjectBinding[] CaptureBattlePublicBindings(MatchState state, IEnumerable<string> participants)
         => participants.Distinct(StringComparer.Ordinal).Where(id => state.CardObjects.TryGetValue(id, out var card)

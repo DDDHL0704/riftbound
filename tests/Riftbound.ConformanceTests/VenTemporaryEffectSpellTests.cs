@@ -108,16 +108,30 @@ public sealed class VenTemporaryEffectSpellTests
     public async Task ShroudBlocksEnemySpellsAndSkillsAndStillAllowsFriendlyTargets()
     {
         var state = AttackDamageDistributionTests.Spell(Position("VEN·031"), "FRIENDLY", "OGN·004/298", "P1");
-        state = AttackDamageDistributionTests.Spell(state, "ENEMY-SPELL", "OGN·004/298", "P2");
+        state = AttackDamageDistributionTests.Spell(state, "ENEMY-SPELL", "OGN·058/298", "P2");
+        // 阿狸 OGN·119 chooses an enemy unit here when she defends.
+        state = OfficialHoldSequenceTests.AddUnit(state, "AHRI", "OGN·119/298", "OTHER", "P2");
+        state = RadGearTestPosition.Put(state, "MATE", "OGN·219/298", "P1", "BASE");
         var game = new Driver(state);
         await game.Act("P1", new PlayCardCommand("UNIT", "VEN·031", ["ALLY"])); await game.Top();
         await game.Act("P1", new PlayCardCommand("FRIENDLY", "OGN·004/298", ["ALLY"]));
         await game.Act("P1", new PassPriorityCommand());
-        await Reject(game.State, "P2", new PlayCardCommand("ENEMY-SPELL", "OGN·004/298", ["ALLY"]));
-        var candidate = ResolutionResult.BuildPrompts(game.State)["P2"].Candidates?.FirstOrDefault(c => c.Action == CommandTypes.PlayCard
-            && c.Sources?.Any(source => source.Id == "ENEMY-SPELL") == true);
-        Assert.True(candidate is null || candidate.Targets?.All(target => target.Id != "ALLY") != false);
-        await game.Act("P2", new PassPriorityCommand()); await game.Replay();
+        // P2 may answer with this reaction, on any unit but the protected one.
+        var offered = Assert.Single(game.PromptFor("P2").Candidates!, c => c.Action == CommandTypes.PlayCard).Targets!.Select(c => c.Id).ToArray();
+        Assert.Contains("ENEMY", offered); Assert.DoesNotContain("ALLY", offered);
+        await Reject(game.State, "P2", new PlayCardCommand("ENEMY-SPELL", "OGN·058/298", ["ALLY"]));
+        await game.Act("P2", new PlayCardCommand("ENEMY-SPELL", "OGN·058/298", ["ENEMY"])); await game.Top(); await game.Top();
+        Assert.Equal(6, Might(game.State, "ENEMY"));
+        Assert.Contains("COMBAT_KEYWORD:强攻3:1", game.State.CardObjects["ALLY"].UntilEndOfTurnEffects);
+
+        await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:OTHER", [], SourceObjectIds: ["ALLY", "MATE"]));
+        Assert.True(game.State.CardObjects["ALLY"].IsAttacking); Assert.True(game.State.CardObjects["MATE"].IsAttacking);
+        var skill = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal("P2", skill.PlayerId); Assert.Equal(["MATE"], skill.LegalObjectIds);
+        await RadGearTestPosition.Reject(game.State, "P2", new ChooseCardsCommand(skill.ChoiceId, skill.ChoiceWindow, ["ALLY"]));
+        await game.Act("P2", new ChooseCardsCommand(skill.ChoiceId, skill.ChoiceWindow, ["MATE"])); await game.Top();
+        Assert.Equal(5, game.State.CardObjects["ALLY"].Power); Assert.Equal(2, game.State.CardObjects["MATE"].Power);
+        await game.Replay();
     }
 
     // CN 178.3 / 758: being an equipment as well takes nothing away from a protected unit.

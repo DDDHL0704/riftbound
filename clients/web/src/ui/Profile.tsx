@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useDialogFocus } from "./useDialogFocus";
 import { client } from "../net/client";
+import { smallArt } from "../game/art";
 import { cardInfo, cardName, useCards } from "../game/cards";
 import { avatarChoices, form, tierClass } from "../game/profile";
 import type { Ladder, PlayerLegend, PlayerMatch, PlayerProfile } from "../game/types";
@@ -33,7 +34,7 @@ export function Avatar({ cardNo, name, size = 32 }: { cardNo?: string | null; na
   const art = cardInfo(cardNo)?.image;
   return (
     <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.46 }} aria-hidden>
-      {art ? <img src={art} alt="" loading="lazy" decoding="async" draggable={false} /> : [...name][0]?.toUpperCase()}
+      {art ? <img src={smallArt(art)} alt="" loading="lazy" decoding="async" draggable={false} /> : [...name][0]?.toUpperCase()}
     </span>
   );
 }

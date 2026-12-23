@@ -78,14 +78,14 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
             {
                 var completed = series.AwardGameLoss(decision.GameNumber, playerId);
                 var winner = completed.State.Games[decision.GameNumber - 1].WinnerPlayerId!;
-                var terminal = BuildGameLossTerminalState(winner);
+                var terminal = CoreRuleEngine.StoppedGame(state, winner);
                 var events = new[]
                 {
                     new GameEvent("GAME_LOSS_AWARDED", "服务端裁定单局判负", new Dictionary<string, object?>
                     { ["gameNumber"] = decision.GameNumber, ["loserPlayerId"] = playerId,
                         ["skipped"] = completed.State.Games[decision.GameNumber - 1].Skipped }),
                     new GameEvent("MATCH_WON", "对手被判本局负", new Dictionary<string, object?>
-                    { ["winnerPlayerId"] = winner, ["reason"] = "GAME_LOSS" })
+                    { ["winnerPlayerId"] = winner, ["loserPlayerId"] = playerId, ["reason"] = "GAME_LOSS" })
                 };
                 var scored = GameSummaryRules.Record(state, new ResolutionResult(true, null, terminal, events,
                     new Dictionary<string, SnapshotDto>(), new Dictionary<string, ActionPromptDto>()));
@@ -113,7 +113,7 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
             return ResolutionResult.Rejected(state, "当前房间无法裁定整场弃权。", ErrorCodes.PhaseNotAllowed);
 
         var winner = bothPlayers ? null : state.Seats.Keys.Single(player => player != loser);
-        var terminal = BuildGameLossTerminalState(winner) with
+        var terminal = CoreRuleEngine.StoppedGame(state, winner) with
         {
             SeriesState = (bothPlayers ? series?.ForfeitBoth() : series?.Forfeit(loser))?.State
         };
@@ -131,18 +131,11 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
             || MatchMode == MatchModes.Tournament && decision.Reason is not null)
             return ResolutionResult.Rejected(state, "当前房间无法裁定单局判负。", ErrorCodes.PhaseNotAllowed);
         var winner = state.Seats.Keys.Single(id => id != playerId);
-        var terminal = BuildGameLossTerminalState(winner);
+        var terminal = CoreRuleEngine.StoppedGame(state, winner);
         return new(true, null, terminal, [LossEvent(winner, playerId, decision.Reason)],
             ResolutionResult.BuildSnapshots(terminal), ResolutionResult.BuildPrompts(terminal));
     }
 
-    private MatchState BuildGameLossTerminalState(string? winnerPlayerId) => state with
-    {
-        Tick = state.Tick + 1,
-        Status = MatchStatuses.Finished,
-        WinnerPlayerId = winnerPlayerId,
-        PendingRuleChoice = null
-    };
     private static GameEvent DoubleLossEvent(string reason) =>
         new("MATCH_DRAWN", "双方被判负", new Dictionary<string, object?> { ["reason"] = reason });
 

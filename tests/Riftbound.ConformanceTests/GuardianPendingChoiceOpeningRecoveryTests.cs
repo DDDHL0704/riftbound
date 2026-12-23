@@ -47,10 +47,6 @@ public sealed class GuardianPendingChoiceOpeningRecoveryTests(ITestOutputHelper 
                 }
                 command = tap with { SourceObjectIds = runes.ToArray() };
             }
-            // This is a supported typed/wire equivalence. Before the repair,
-            // the accepted raw journal replay captured [] instead of this null.
-            if (command is DeclareBattleCommand battle)
-                command = battle with { BattlefieldTargetObjectIds = null };
             await run.Submit(player,
                 entry.GetProperty("clientIntentId").GetString()!, command,
                 command is not DeclareBattleCommand || rawPresent);
@@ -82,10 +78,10 @@ public sealed class GuardianPendingChoiceOpeningRecoveryTests(ITestOutputHelper 
         var frame = run.ColdFrame();
         AssertNormal(frame);
         var originalCommands = JsonSerializer.Serialize(frame.Commands, Json);
-        // The original accepted journal must still reject a shape-valid change
-        // to its command checkpoint; no null/[] relaxation of state hashes.
+        // The original accepted journal must still reject a shape-valid change to its command checkpoint.
+        // A field the command does not have is ignored when it is read, so only the state hash tells.
         var alteredCommand = JsonSerializer.SerializeToNode(pending.Command)!.AsObject();
-        alteredCommand.Remove("battlefieldTargetObjectIds");
+        alteredCommand["unknownField"] = new JsonArray();
         var forgedState = frame.AuthoritativeState! with {
             PendingRuleChoice = frame.AuthoritativeState.PendingRuleChoice! with {
                 Command = JsonSerializer.SerializeToElement(alteredCommand) } };

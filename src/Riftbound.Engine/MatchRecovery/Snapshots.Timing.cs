@@ -990,7 +990,7 @@ public static partial class MatchRecoveryValidator
             ? null
             : BuildSnapshotKnownObjectIds(view.Snapshot);
         var expectedEffects = authoritativeState?.Tick == view.SnapshotTick
-            ? BuildAuthoritativeContinuousEffectsById(authoritativeState.ContinuousEffects.Select(effect => CoreRuleEngine.PublicPlayInstructionEffect(authoritativeState, effect, view.PlayerId)).ToArray()) : null;
+            ? BuildAuthoritativeContinuousEffectsById(CoreRuleEngine.PublicContinuousEffects(authoritativeState, view.PlayerId)) : null;
         foreach (var effectPayload in effectPayloads)
         {
             if (!IsSnapshotPlayerPayloadObject(effectPayload))
@@ -1027,9 +1027,9 @@ public static partial class MatchRecoveryValidator
                     && OptionalStringSnapshotValueMatches(effectPayload, "targetObjectId", expected.TargetObjectId);
                 if (!sourceMatches)
                     errors.Add($"snapshot for {view.PlayerId} timing continuous effect {id} source provenance disagrees with authoritative state");
-                // A resolved modifier keeps its public source reference even when
-                // that source enters a private zone. Only the exact authoritative
-                // reference may be absent from the current visible objects.
+                // A resolved modifier can outlive its source, so only the exact
+                // authoritative reference may be absent from the visible objects.
+                // A source that is private again reads HIDDEN in it.
                 if (sourceMatches && knownObjectIds?.Contains(expected.TargetObjectId ?? string.Empty) == true)
                     historicalSource = expected.SourceObjectId;
             }
@@ -1079,7 +1079,7 @@ public static partial class MatchRecoveryValidator
             return;
         }
 
-        var expected = BuildAuthoritativeContinuousEffectsById(authoritativeState.ContinuousEffects);
+        var expected = BuildAuthoritativeContinuousEffectsById(CoreRuleEngine.PublicContinuousEffects(authoritativeState, view.PlayerId));
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var payload in payloads)
         {

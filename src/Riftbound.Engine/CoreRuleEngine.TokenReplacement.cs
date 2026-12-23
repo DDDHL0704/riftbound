@@ -1,9 +1,15 @@
+using System.Text.Json.Serialization;
 using Riftbound.Contracts;
 
 namespace Riftbound.Engine;
 
 public sealed record TokenReplacementApplication(ObjectBinding Source, int TokenIndex, string? FactoryCardNo = null);
-public sealed record TokenEntryPlan(int OriginalCount, int NextToken, IReadOnlyList<TokenReplacementApplication> Applied);
+public sealed record TokenEntryPlan(int OriginalCount, int NextToken, IReadOnlyList<TokenReplacementApplication> Applied)
+{
+    // Only while a unit has both skills: its player wants no more copies of the next token and now decides on the replacement.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CopiesDeclined { get; init; }
+}
 
 public sealed partial class CoreRuleEngine
 {
@@ -17,6 +23,18 @@ public sealed partial class CoreRuleEngine
             .Select(instance => CardBehaviorRegistry.TryGetByCardNo(instance.CardNo, out var behavior)
                 ? behavior.UnitTokenReplacementFactoryCardNo : null)
             .FirstOrDefault(factory => factory is not null);
+
+    // CN 371.1, 479.3.c: “每回合限一次” limits one skill, and an armament's copy of it is another. One mark for each of them;
+    // the mark is public, so it does not name the armament.
+    private static string[] TokenCopySkills(MatchState state, CardObjectState unit)
+        => AttachedRuleTextRules.Instances(state, unit)
+            .Where(text => TokenReplacementSources.Value.Contains(OfficialCardSourceIdentityGroups.NormalizeCardNo(text.CardNo)))
+            .Select(text => text.Origin is null ? TokenReplacementUsed : $"{TokenReplacementUsed}:{MatchStateHasher.HashValue(text.Id)}")
+            .ToArray();
+
+    // The armament's copy goes first, because the armament can leave before the turn ends.
+    private static string? UnusedTokenCopySkill(MatchState state, CardObjectState unit)
+        => TokenCopySkills(state, unit).LastOrDefault(skill => !unit.UntilEndOfTurnEffects.Contains(skill));
 
     private static List<string?> TokenEntryFactories(TokenEntryPlan plan)
     {
@@ -34,17 +52,27 @@ public sealed partial class CoreRuleEngine
     internal static bool TokenEntryPlanPending(TokenEntryPlan plan)
         => plan.NextToken < plan.OriginalCount + plan.Applied.Count(a => a.FactoryCardNo is null);
 
-    private static string[] EligibleTokenReplacements(MatchState state, string player, TokenEntryPlan plan)
+    // Both skills are optional, and a unit can have both. Then the copies are asked for first, because each of the tokens can
+    // still be replaced after that.
+    private static (string[] Sources, bool CopiesFirst) TokenReplacementOptions(MatchState state, string player, TokenEntryPlan plan)
     {
         var factories = TokenEntryFactories(plan);
-        if (plan.NextToken >= factories.Count) return [];
-        return state.CardObjects.Values.Where(c => c.ControllerId == player && IsFaceUpNonStandbyUnit(c)
-            && BattlefieldLocalRules.AtUnit(state, c.ObjectId) is not null
-            && (TokenReplacementSources.Value.Contains(OfficialCardSourceIdentityGroups.NormalizeCardNo(c.CardNo))
-                    && !c.UntilEndOfTurnEffects.Contains(TokenReplacementUsed)
-                || TokenReplacementFactory(state, c) is { } factory && factories[plan.NextToken] != factory))
-            .Select(c => c.ObjectId).Order(StringComparer.Ordinal).ToArray();
+        if (plan.NextToken >= factories.Count) return ([], false);
+        var units = state.CardObjects.Values.Where(c => c.ControllerId == player && IsFaceUpNonStandbyUnit(c)
+            && BattlefieldLocalRules.AtUnit(state, c.ObjectId) is not null).ToArray();
+        var copies = units.Where(c => UnusedTokenCopySkill(state, c) is not null).Select(c => c.ObjectId).ToArray();
+        var replaces = units.Where(c => TokenReplacementFactory(state, c) is { } factory && factories[plan.NextToken] != factory)
+            .Select(c => c.ObjectId).ToArray();
+        var both = copies.Intersect(replaces).Any();
+        var sources = plan.CopiesDeclined ? replaces : both ? copies : copies.Concat(replaces);
+        return (sources.Order(StringComparer.Ordinal).ToArray(), both && !plan.CopiesDeclined);
     }
+
+    private static string[] EligibleTokenReplacements(MatchState state, string player, TokenEntryPlan plan)
+        => TokenReplacementOptions(state, player, plan).Sources;
+
+    private static TokenEntryPlan NextTokenEntry(TokenEntryPlan plan)
+        => plan with { NextToken = plan.NextToken + 1, CopiesDeclined = false };
 
     private static CardObjectState ApplyUnitTokenFactoryReplacement(StackItemState item, int index, CardObjectState original)
     {
@@ -78,6 +106,9 @@ public sealed partial class CoreRuleEngine
             return SimpleActivationUnitTokenCount(simple);
         if (BattlefieldConquestTokenSpec(item) is { } battlefieldToken)
             return battlefieldToken.CreatedTokenCount!.Value;
+        if (item.ConquestToken is { } conquestToken && ConquestTokenSpec(conquestToken.CardNo) is { Kind: TriggerKinds.UnitConquestCreateUnitToken } conquestUnit)
+            return conquestUnit.CreatedTokenCount!.Value;
+        if (item.OutsideHandPlayObserver is not null && item.EffectKind == OpponentTurnPlayTokenEffect) return 1;
         if (TryGetLegendUnitToken(item.EffectKind, out _)) return 1;
         if (item.EffectKind == P4ActivatedAbilityCatalog.FluftPoroWarhawkAbilityEffectKind)
             return P4ActivatedAbilityCatalog.FluftPoroWarhawkTokenCount;
@@ -101,11 +132,14 @@ public sealed partial class CoreRuleEngine
 
     private static PendingCardChoiceState TokenReplacementChoice(MatchState state, StackItemState parent, TokenEntryPlan plan)
     {
-        var sources = EligibleTokenReplacements(state, TokenEntryPlayer(parent), plan);
+        var (sources, copiesFirst) = TokenReplacementOptions(state, TokenEntryPlayer(parent), plan);
+        var question = copiesFirst ? "选择一名单位增加一个复制体；不选则接着决定是否替换为机器人。"
+            : plan.CopiesDeclined ? "选择一名单位将它替换为机器人；不选则保留该指示物。"
+            : "选择基兰增加复制体，或选择黑默丁格将它替换为机器人；不选则保留该指示物及未使用的替换。";
         var modeSuffix = parent.CompletedModeExecutions > 0 ? $":mode:{parent.CompletedModeExecutions}" : "";
-        return new($"token-replacement:{parent.StackItemId}:{parent.CompletedRepeatExecutions}:{plan.NextToken}:{plan.Applied.Count}{modeSuffix}", TokenReplacementWindow,
+        return new($"token-replacement:{parent.StackItemId}:{parent.CompletedRepeatExecutions}:{plan.NextToken}:{plan.Applied.Count}{(plan.CopiesDeclined ? ":replace" : "")}{modeSuffix}", TokenReplacementWindow,
             TokenEntryPlayer(parent), 0, 1, sources, sources,
-            $"第 {plan.NextToken + 1}/{TokenEntryFactories(plan).Count} 名单位指示物：选择基兰增加复制体，或选择黑默丁格将它替换为机器人；不选则保留该指示物及未使用的替换。",
+            $"第 {plan.NextToken + 1}/{TokenEntryFactories(plan).Count} 名单位指示物：{question}",
             parent.SourceObjectId, parent.EffectKind) { ResolvingStackItemId = parent.StackItemId };
     }
 
@@ -128,7 +162,6 @@ public sealed partial class CoreRuleEngine
         if (p.OriginalCount <= 0 || p.OriginalCount != TokenEntryCount(state, item) || p.Applied is null || p.Applied.Any(a => a is null)
             || p.NextToken < 0 || p.NextToken > p.OriginalCount + p.Applied.Count(a => a.FactoryCardNo is null)) return false;
         var count = p.OriginalCount; var lastIndex = 0;
-        var duplicates = new HashSet<string>(StringComparer.Ordinal);
         var factories = Enumerable.Repeat<string?>(null, count).ToList();
         foreach (var a in p.Applied)
         {
@@ -138,8 +171,8 @@ public sealed partial class CoreRuleEngine
                 || BattlefieldLocalRules.AtUnit(state, source.ObjectId) is null) return false;
             if (a.FactoryCardNo is null)
             {
-                if (!source.UntilEndOfTurnEffects.Contains(TokenReplacementUsed) || !duplicates.Add(source.ObjectId)
-                    || !TokenReplacementSources.Value.Contains(OfficialCardSourceIdentityGroups.NormalizeCardNo(source.CardNo))) return false;
+                if (p.Applied.Count(other => other.FactoryCardNo is null && other.Source == a.Source)
+                    > TokenCopySkills(state, source).Count(skill => source.UntilEndOfTurnEffects.Contains(skill))) return false;
                 factories.Add(factories[a.TokenIndex]); count++;
             }
             else
@@ -150,7 +183,7 @@ public sealed partial class CoreRuleEngine
             }
             lastIndex = a.TokenIndex;
         }
-        return true;
+        return !p.CopiesDeclined || TokenReplacementOptions(state, TokenEntryPlayer(item), p with { CopiesDeclined = false }).CopiesFirst;
     }
 
     internal static bool ValidTokenReplacementChoice(MatchState state, PendingCardChoiceState choice)
@@ -172,18 +205,22 @@ public sealed partial class CoreRuleEngine
         var parent = state.StackItems[^1];
         var plan = parent.TokenEntryPlan!;
         var cards = state.CardObjects.ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal);
-        if (selected.Count == 0) plan = plan with { NextToken = plan.NextToken + 1 };
+        if (selected.Count == 0)
+            plan = TokenReplacementOptions(state, TokenEntryPlayer(parent), plan).CopiesFirst
+                ? plan with { CopiesDeclined = true } : NextTokenEntry(plan);
         else
         {
             var source = cards[selected[0]];
-            var factory = TokenReplacementFactory(state, source);
-            if (factory is null)
-                cards[source.ObjectId] = source with { UntilEndOfTurnEffects = source.UntilEndOfTurnEffects.Append(TokenReplacementUsed).Order(StringComparer.Ordinal).ToArray() };
+            var copySkill = plan.CopiesDeclined ? null : UnusedTokenCopySkill(state, source);
+            var factory = copySkill is null ? TokenReplacementFactory(state, source) : null;
+            if (copySkill is not null)
+                cards[source.ObjectId] = source with { UntilEndOfTurnEffects = source.UntilEndOfTurnEffects
+                    .Append(copySkill).Order(StringComparer.Ordinal).ToArray() };
             plan = plan with { Applied = plan.Applied.Append(new TokenReplacementApplication(new(source.ObjectId, source.ObjectGeneration), plan.NextToken, factory)).ToArray() };
         }
         var next = state with { CardObjects = cards, PendingCardChoice = null };
         while (TokenEntryPlanPending(plan) && EligibleTokenReplacements(next, TokenEntryPlayer(parent), plan).Length == 0)
-            plan = plan with { NextToken = plan.NextToken + 1 };
+            plan = NextTokenEntry(plan);
         parent = parent with { TokenEntryPlan = plan };
         next = next with { StackItems = state.StackItems.Take(state.StackItems.Count - 1).Append(parent).ToArray() };
         var events = new[] { new GameEvent("TOKEN_REPLACEMENT_CHOSEN", selected.Count == 0 ? "保留未使用的替换次数" : "应用所选指示物替换",

@@ -12,6 +12,8 @@ internal static class TriggerQueueRecoveryRules
             .Select(t => t.EnqueuedAtTick!.Value).ToArray();
         return ticks.All(t => t > 0 && t <= state.Tick)
             && ticks.SequenceEqual(ticks.Order())
+            && state.TriggerQueue.All(t => t.InstructionOrder is null || t.EnqueuedAtTick is not null
+                && t.InstructionOrder is CoreRuleEngine.SpellPlayedMoment or CoreRuleEngine.SpellCleanupMoment)
             && state.TriggerQueue.Where(t => t.TriggeredByEventKind == CoreRuleEngine.StandardMovementExhaustionCostEvent)
                 .All(t => t.EnqueuedAtTick is not null
                     && (t.UnitEvent?.Timing is "BECAME_EXHAUSTED" or "ANOTHER_FRIENDLY_UNIT_EXHAUSTED"

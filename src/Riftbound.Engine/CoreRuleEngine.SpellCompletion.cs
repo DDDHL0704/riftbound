@@ -30,14 +30,51 @@ public sealed partial class CoreRuleEngine
         var frame = RuleChoices.Value!;
         var previousState = frame.ResolutionState; var previousItem = frame.ResolutionItem;
         frame.ResolutionState = state; frame.ResolutionItem = item;
-        try {
-        var result = ResolveStackItemEffectCore(state, item, confirmPermanent, deferCompletion, repeatDamageDestroyTargets, skipInsight);
+        try
+        {
+            var result = FinishSpellPlay(state, item, ResolveStackItemEffectCore(state, item, confirmPermanent, deferCompletion,
+                repeatDamageDestroyTargets, skipInsight), deferCompletion);
+            // One execution of a repeated spell, or one of its chosen effects, leaves the cleanup to the whole spell.
+            return repeatDamageDestroyTargets is null ? CleanUpAfterResolution(state, item, result) : result;
+        }
+        finally { frame.ResolutionState = previousState; frame.ResolutionItem = previousItem; }
+    }
+
+    // CN 321, 420.4.a: nothing is cleaned up while an item resolves, and a spell has been played once it finished resolving.
+    // A unit that this spell made lethal therefore still saw it, and only dies here, where the cause is still known.
+    private static StackResolutionResult CleanUpAfterResolution(MatchState state, StackItemState item, StackResolutionResult result)
+    {
+        if (!result.CleanupDue) return result;
+        result = result with { CleanupDue = false };
+        // CN 323.1 precedes 323.4: the first burnout can leave an ordinary victory to the cleanup outside this item.
+        if (result.WinnerPlayerId is not null
+            || WinningPlayerId(result.PlayerScores, EffectiveWinningScore(result.PlayerZones, result.CardObjects)) is not null) return result;
+        var zones = result.PlayerZones.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
+        var cards = result.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
+        var context = state with { PlayerScores = result.PlayerScores, PlayerExperience = result.PlayerExperience,
+            UntilEndOfTurnEffects = result.UntilEndOfTurnEffects };
+        var locations = ReconcileObjectLocations(result.ObjectLocations ?? state.ObjectLocations, zones);
+        var might = MightBeforeCleanup(context with { RunePools = result.RunePools }, item, zones, cards, locations).ToArray();
+        var cleanup = RunStateBasedCleanupLoop(context, zones, cards, item, result.RunePools, objectLocations: locations,
+            destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn);
+        return result with { PlayerZones = zones, CardObjects = cards, RunePools = cleanup.RunePools,
+            Events = [.. result.Events, .. might, .. cleanup.Events],
+            TriggerQueue = result.TriggerQueue.Concat(cleanup.TriggerQueue).ToArray(),
+            DestroyedUnitOwnerIds = result.DestroyedUnitOwnerIds.Concat(cleanup.DestroyedUnitOwnerIds)
+                .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray() };
+    }
+
+    // CN 354.3-354.4: playing a spell again waits until it has resolved and the cleanup is over. So its play is complete
+    // when the question comes, not when it is answered.
+    private static StackResolutionResult FinishSpellPlay(MatchState state, StackItemState item, StackResolutionResult result, bool deferCompletion)
+    {
         // Every resolution that grants experience passes here, before cleanup reads “本回合内获得了经验值”.
         result = result with { UntilEndOfTurnEffects = MarkPlayersWhoGainedExperienceThisTurn(result.UntilEndOfTurnEffects, result.Events) };
         result = CaptureLinkedGraveyardExile(state, item, result);
         result = FinishRecycledPlays(state, item, result, deferCompletion);
         if (result.CompletedCardPlayIds?.Contains(item.StackItemId) == true || deferCompletion || item.PlayCost is null
-            || result.PendingCardChoice is not null || result.PendingEffectPlay is not null
+            || result.PendingCardChoice is not null
+            || result.PendingEffectPlay is { SourceReplay: null } || item.SourceReplayDecisionCompleted
             || result.PendingPayment is not null || result.PendingHandChoice is not null
             || !CardBehaviorRegistry.TryGetByEffectKind(item.EffectKind, out var behavior) || !IsSpellPlayBehavior(behavior)) return result;
 
@@ -75,8 +112,6 @@ public sealed partial class CoreRuleEngine
         return result with { CompletedCardPlayIds = (result.CompletedCardPlayIds ?? []).Append(item.StackItemId).ToArray(),
             TriggerQueue = result.TriggerQueue.Concat(triggers).ToArray(),
             UntilEndOfTurnEffects = markers, Events = result.Events.Concat(triggers.Select(BuildTriggerQueuedEvent)).ToArray() };
-        }
-        finally { frame.ResolutionState = previousState; frame.ResolutionItem = previousItem; }
     }
 
     private static TriggerSpec? SpellTriggerSpec(string cardNo, string kind)
@@ -149,8 +184,8 @@ public sealed partial class CoreRuleEngine
                     && (spell is null || !state.PlayerZones[owner].Graveyard.Contains(played.SourceObjectId))) continue;
                 if (kind == TriggerKinds.BattlefieldFriendlySpellDraw)
                 {
-                    if (BattlefieldFriendlySpellDrawUsedThisTurn(state, played.ControllerId, source.ObjectId)
-                        || !(played.ModeExecutions?.SelectMany(m => m.Execution.TargetObjectIds) ?? played.RepeatExecutions?.SelectMany(e => e.TargetObjectIds) ?? played.TargetObjectIds).Any(id => state.CardObjects.GetValueOrDefault(id)?.ControllerId == played.ControllerId
+                    if (BattlefieldFriendlySpellDrawUsedThisTurn(state, source.ObjectId)
+                        || !DeclaredTargets(played).Any(id => state.CardObjects.GetValueOrDefault(id)?.ControllerId == played.ControllerId
                             && BattlefieldLocalRules.AtUnit(state, id)?.ObjectId == source.ObjectId)) continue;
                     effects.Add(BuildBattlefieldFriendlySpellDrawUsedEffectId(played.ControllerId, source.ObjectId));
                 }
@@ -174,7 +209,7 @@ public sealed partial class CoreRuleEngine
         if (!ValidSpellContext(context, item.EffectKind, item.CardNo)
             || !ValidSpellContextSource(state, context, item.SourceObjectId)) return [];
         if (context.Kind == TriggerKinds.LegendHighCostSpellBanishCompletion)
-            return state.PlayerZones[context.PlayedOwnerId].Graveyard.Contains(context.PlayedObjectId)
+            return state.PlayerZones.GetValueOrDefault(context.PlayedOwnerId)?.Graveyard.Contains(context.PlayedObjectId) == true
                 && state.CardObjects.GetValueOrDefault(context.PlayedObjectId)?.ObjectGeneration == context.PlayedGeneration
                     ? [context.PlayedObjectId] : [];
         return state.CardObjects.Values.Where(c => c.ControllerId == item.ControllerId && IsFaceUpNonStandbyUnit(c)
@@ -287,8 +322,7 @@ public sealed partial class CoreRuleEngine
             var id = item.SourceObjectId;
             if (cards.TryGetValue(id, out var card) && IsObjectOnField(zones, id)
                 && card.ObjectGeneration == context.SourceGeneration && IsFaceUpNonStandbyUnit(card)
-                && ReadyByEffectPermittedByFieldRules(zones, cards, card)
-                && !CardStaticAbilitySpecRules.CardCannotBecomeActive(card.CardNo))
+                && ReadyByEffectPermittedByFieldRules(zones, cards, card))
             {
                 AddReadiedObservation(zones, cards, card, events);
                 cards[id] = card with { IsExhausted = false };

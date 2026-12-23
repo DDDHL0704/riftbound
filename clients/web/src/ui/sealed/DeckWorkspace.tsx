@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { smallArt } from "../../game/art";
 import { cardInfo, cardName, COLOR_HEX, isNeutralColor, useCards } from "../../game/cards";
 import { RUNES } from "../../game/decks";
 import { SEALED_MAIN_MIN, type SealedDeck } from "../../game/sealed";
@@ -93,7 +94,7 @@ export function DeckWorkspace({
     const info = cardInfo(no);
     return (
       <button key={key} className={`sb__card sb__card--deck${extra}`} aria-disabled={off || undefined} aria-label={`移出 ${cardName(no)}`} onClick={off ? undefined : removing(1, onClick)} {...ops.bind(no)}>
-        {info?.image ? <img src={info.image} alt="" loading="lazy" /> : <span className="sb__fallback">{cardName(no)}</span>}
+        {info?.image ? <img src={smallArt(info.image)} alt="" loading="lazy" /> : <span className="sb__fallback">{cardName(no)}</span>}
       </button>
     );
   };
@@ -109,7 +110,7 @@ export function DeckWorkspace({
       onClick={mainOff ? undefined : removing(r.n, () => onRemove(r.nos))}
       {...ops.bind(r.face)}
     >
-      {cardInfo(r.face)?.image ? <img src={cardInfo(r.face)!.image} alt="" loading="lazy" /> : <span className="sb__fallback">{cardName(r.face)}</span>}
+      {cardInfo(r.face)?.image ? <img src={smallArt(cardInfo(r.face)!.image!)} alt="" loading="lazy" /> : <span className="sb__fallback">{cardName(r.face)}</span>}
       {r.n > 1 && <b className="sb__n">×{r.n}</b>}
     </button>
   );

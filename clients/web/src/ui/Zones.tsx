@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import type { ObjectAction } from "../game/actions";
+import { MIDSIZE_LARGE } from "../game/art";
 import { BLANK_BATTLEFIELD, cardInfo, COLOR_HEX } from "../game/cards";
-import { scoredBy as scoredByOf, type Conquest } from "../game/conquest";
+import { conquestText, scoredBy as scoredByOf, type Conquest } from "../game/conquest";
 import { fieldMight, type FieldMight } from "../game/fieldMight";
 import type { GameObject, MatchClock, RankedClock, SnapshotPlayer, TableBattlefield } from "../game/types";
 import { holdToRead, type HoverHandler } from "./Card";
@@ -59,23 +60,32 @@ export function Crowd({ className, style, children }: { className: string; style
   );
 }
 
-/** Each side's thinking time sits next to its score, between the score and the track. */
+/** Each side's thinking time sits next to its score, between the score and the track. The side in `point` wins with its next point: it stays lit. */
 export function ScoreSpine({
   me,
   opp,
   goal,
+  point,
   clock,
   ranked,
 }: {
   me: SnapshotPlayer;
   opp?: SnapshotPlayer;
   goal: number;
+  point: string[];
   clock?: MatchClock | null;
   ranked?: RankedClock | null;
 }) {
+  const [mine, theirs] = [me, opp].map((p) => Boolean(p && point.includes(p.id)));
+  const next = mine && theirs ? "；谁再得 1 分谁赢" : mine ? "；你再得 1 分就赢" : theirs ? "；对手再得 1 分就赢" : "";
+  // Two players level at the goal have both got there, and neither has won.
+  const race = Math.max(me.score, opp?.score ?? 0) < goal ? `，先到 ${goal} 分获胜` : "";
   const notches = Array.from({ length: goal }, (_, i) => i + 1);
   return (
-    <div className="spine" aria-label={`比分：你 ${me.score}，对手 ${opp?.score ?? 0}，先到 ${goal} 分获胜`}>
+    <div
+      className={`spine${mine ? " is-point-me" : ""}${theirs ? " is-point-opp" : ""}`}
+      aria-label={`比分：你 ${me.score}，对手 ${opp?.score ?? 0}${race}${next}`}
+    >
       <div className="spine__score spine__score--opp" data-oid={`score:${opp?.id}`}>
         {opp?.score ?? 0}
       </div>
@@ -135,8 +145,8 @@ export function Side({ player, side, render, onZone, legal, onOpenZone, heroActi
   const baseLegal = legal.has(`BASE:${player.id}`) || (legal.has("BASE") && side === "me");
   const traits = Object.entries(pool.powerByTrait || {}).filter(([, v]) => v > 0);
   const heroes = [...z.legendZone, ...z.championZone];
-  // A card the prompt lets this player use from a pile (replay from banishment, graveyard play).
-  const liveIn = (ids: string[]) => side === "me" && ids.some((id) => heroActions(id).length > 0);
+  // A card the prompt lets this page's player use from a pile, the other player's too (卡洛克斯).
+  const liveIn = (ids: string[]) => ids.some((id) => heroActions(id).length > 0);
   return (
     <section className={`side side--${side}`} aria-label={side === "me" ? "你的区域" : "对手区域"}>
       <div className="heroes">
@@ -285,22 +295,6 @@ type BattlefieldProps = {
   pending?: boolean;
 };
 
-/** The conquest line; `source` names the cards behind a draw or a prevented point, when the server says which. */
-function conquestText(conquest: Conquest, source: string | null) {
-  switch (conquest.kind) {
-    case "score":
-      return "征服 +1 分";
-    case "win":
-      return "征服 +1 分，获胜";
-    case "scored":
-      return "征服，本回合不再得分";
-    case "draw":
-      return source ? `征服，因「${source}」改为抽一张牌` : "征服，最后一分改为抽一张牌";
-    case "prevented":
-      return source ? `征服，因「${source}」不能得分` : "征服，不能得分";
-  }
-}
-
 /**
  * One line on the battlefield card for what resolves here next: the viewer's conquest and, in a spell duel, who holds
  * focus, or the button to pass it when it is the viewer's.
@@ -352,7 +346,7 @@ function mightTitle(might: FieldMight) {
     fc.holder === null
       ? "双方单位全部阵亡，战场无人控制"
       : fc.holder === fc.attacker
-        ? `${who(loser)}的单位全部阵亡，${who(fc.holder)}征服此战场`
+        ? `${who(loser)}的单位全部阵亡，${who(fc.holder)}拿下此战场`
         : `${who(loser)}的单位${fc.wiped[loser] ? "全部阵亡" : "被召回"}，${who(fc.holder)}守住此战场`;
   return `预估${outcome}；伤害由对方分配${fc.unsure ? "，待命牌或结算链上的效果仍可能改变结果" : ""}`;
 }
@@ -426,7 +420,7 @@ export function Battlefield(props: BattlefieldProps) {
       // from its slot while it did (the hand re-lays out at the same time); it now shows in the slot at once.
       render(s.objectId, "board", { peek: s.sidePlayerId === meId || s.controllerId === meId, still: true })
     ) : (
-      <div className="standby-hidden" key={s.slotId} title="对手的待命牌">
+      <div className="standby-hidden" key={s.slotId} data-slot={s.slotId} title="对手的待命牌">
         <span className="card__back" />
         <span className="card__ribbon card__ribbon--opp">待命</span>
       </div>
@@ -449,12 +443,12 @@ export function Battlefield(props: BattlefieldProps) {
           ) : (
             <div
               className="field__card"
-              onMouseEnter={(e) => hover(bf.cardNo ?? null, undefined, e.currentTarget.getBoundingClientRect())}
+              onMouseEnter={(e) => hover(bf.cardNo ?? null, objects[bf.battlefieldObjectId], e.currentTarget)}
               onMouseLeave={() => hover(null)}
-              {...holdToRead(bf.cardNo)}
+              {...holdToRead(bf.cardNo, objects[bf.battlefieldObjectId])}
             >
               {info?.image ? (
-                <Art src={info.image} className="field__art" fallback={<span className="field__fallback">{info?.name ?? bf.cardNo}</span>} />
+                <Art src={info.image} className="field__art" large={MIDSIZE_LARGE} fallback={<span className="field__fallback">{info?.name ?? bf.cardNo}</span>} />
               ) : (
                 <span className="field__fallback">{info?.name ?? bf.cardNo}</span>
               )}

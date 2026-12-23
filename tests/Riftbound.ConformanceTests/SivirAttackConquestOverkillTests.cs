@@ -26,7 +26,7 @@ public sealed class SivirAttackConquestOverkillTests
             ["BF"] = state.CardObjects["BF"] with { ControllerId = "P2" } } };
     }
 
-    private static async Task Conquer(Driver game, params string[] attackers)
+    internal static async Task Conquer(Driver game, params string[] attackers)
     {
         if (attackers.Length == 0) attackers = ["SIVIR"];
         await game.Act("P1", new MoveUnitCommand(attackers[0], "BASE", "BATTLEFIELD:BF", [], attackers));
@@ -90,6 +90,27 @@ public sealed class SivirAttackConquestOverkillTests
             .Event.Payload["assignedOverkillDamageToEnemyUnits"]);
         Assert.Empty(game.State.StackItems); Assert.Null(game.State.PendingCardChoice);
         Assert.Equal(0, game.State.CardObjects["VICTIM"].Damage); await game.ColdCheckpoint();
+    }
+
+    // CN 467.2.c.5: the doubling already applies while combat damage is assigned, so it is part of the excess.
+    [Theory, InlineData("SIVIR", 12), InlineData("SIVIR,ALLY", 20)]
+    public async Task DamageDoubledForTheDefenderCountsTowardTheExcess(string attackers, int excess)
+    {
+        var game = new Driver(RadGearTestPosition.Put(Position(), "LOTUS", "UNL-013/219", "P1", "HAND"));
+        await game.Act("P1", new PlayCardCommand("LOTUS", "UNL-013/219", ["DEFENDER"])); await game.Top();
+        await Conquer(game, attackers.Split(','));
+        Assert.Equal(excess, Assert.Single(game.State.StackItems).UnitEvent!.AssignedOverkill);
+        await Confirm(game); await game.Top();
+        Assert.Contains("VICTIM", game.State.PlayerZones["P2"].Graveyard); await game.ColdCheckpoint();
+    }
+
+    [Fact]
+    public async Task DoubledExcessDamageAlsoEarnsTryndameresPoint()
+    {
+        var game = new Driver(RadGearTestPosition.Put(Position("OGN·034/298", "OGN·192/298"), "LOTUS", "UNL-013/219", "P1", "HAND"));
+        await game.Act("P1", new PlayCardCommand("LOTUS", "UNL-013/219", ["DEFENDER"])); await game.Top();
+        await Conquer(game); while (game.State.StackItems.Count > 0) await game.Top();
+        Assert.Equal(2, game.State.PlayerScores["P1"]); await game.ColdCheckpoint();
     }
 
     [Fact]

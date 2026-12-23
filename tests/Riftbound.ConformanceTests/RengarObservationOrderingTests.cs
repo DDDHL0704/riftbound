@@ -109,7 +109,7 @@ public sealed class RengarObservationOrderingTests(ITestOutputHelper output)
             branch: "p2-choice-owner-" + legendFirst, merfolkPlayer: "P2");
         await BanishEffectPlayTests.Replay(initial, driver);
         var state = driver.State;
-        var pair = state.TriggerQueue.Where(t => t.ControllerId == "P2" && t.EnqueuedAtTick == 10).ToArray();
+        var pair = state.TriggerQueue.Where(t => t.ControllerId == "P2").GroupBy(t => t.EnqueuedAtTick).Single(t => t.Count() > 1).ToArray();
         Assert.Equal(2, pair.Length);
         Assert.All(state.TriggerQueue.Where(t => t.ControllerId == "P1"),
             t => Assert.Single(state.TriggerQueue, other => other.EnqueuedAtTick == t.EnqueuedAtTick));

@@ -243,7 +243,9 @@ public sealed class VenBasicFlowSpellTests
         private (string Player, string Intent, GameCommand Command, JsonElement Raw)? last;
         internal ActionPromptDto PromptFor(string player) => session.PromptFor(player);
         internal SnapshotDto SnapshotFor(string player) => session.SnapshotFor(player);
-        internal Driver(MatchState initial) { this.initial = initial; State = initial; session = new(initial, new CoreRuleEngine(), this); }
+        // A position starts as it would be read from a save, where every list is in its normal order.
+        internal Driver(MatchState initial) { this.initial = State = Saved(initial); session = new(State, new CoreRuleEngine(), this); }
+        private MatchState Saved(MatchState state) => JsonSerializer.Deserialize<MatchState>(JsonSerializer.Serialize(state, json), json)!;
         // A few focused fixtures build a validated opening and then alter a
         // private zone before exercising the rule directly. They do not append
         // more journal entries through this driver after replacing the state.
@@ -312,6 +314,17 @@ public sealed class VenBasicFlowSpellTests
             if (RecoverAfterEveryCommand) await Replay();
         }
 
+        // The server's own ruling is recorded, restored and replayed like any command.
+        internal async Task LoseGame(string player)
+        {
+            var result = await session.ApplyGameLossAsync("ruling-" + entries.Count, new(1, player), default);
+            Assert.True(result.Accepted, result.ErrorMessage); State = result.State;
+            var frame = Frame(result);
+            Assert.True(frame.ValidationErrors.Count == 0, string.Join(Environment.NewLine, frame.ValidationErrors));
+            session = MatchSession.Restore(frame, new CoreRuleEngine(), this);
+            await Replay();
+        }
+
         internal async Task ColdCheckpoint()
         {
             var frame = Frame(); Assert.Empty(frame.ValidationErrors);
@@ -335,8 +348,23 @@ public sealed class VenBasicFlowSpellTests
             var prompts = result?.Prompts ?? ResolutionResult.BuildPrompts(State);
             var views = State.Seats.Keys.ToDictionary(p => p, p => new RecoveredPlayerView(p, State.Tick, sequence, snapshots[p], State.Tick, sequence, prompts[p]));
             var spectator = MatchReplayRedactor.BuildSpectatorFrame(State.RoomId, State.Tick, sequence, [], State);
-            var errors = MatchRecoveryValidator.Validate(State.RoomId, sequence, Commands(), Events(), views, State, State.Tick, spectator);
-            return new(State.RoomId, State.Tick, sequence, Commands(), Events(), views, errors, State, initial, spectator) { OpeningSeed = initial.Seed };
+            // A match taken up again starts its record at the position it was saved in.
+            var resumed = initial.Tick > 0;
+            // Every position is checked as it is read from a save. After a restart the commands are replayed in memory and the hash
+            // of the result is compared with the save, so reading it must not change a letter.
+            var saved = Saved(State);
+            if (MatchStateHasher.Hash(State) != MatchStateHasher.Hash(saved)) FailWhereDifferent(State, saved);
+            var errors = MatchRecoveryValidator.Validate(State.RoomId, sequence, Commands(), Events(), views, saved, State.Tick, spectator,
+                initial.Tick, resumed ? initial.Seats : null);
+            return new(State.RoomId, State.Tick, sequence, Commands(), Events(), views, errors, State, initial, spectator)
+                { OpeningSeed = initial.Seed, IsDevelopmentResume = resumed };
+        }
+        private void FailWhereDifferent(MatchState state, MatchState saved)
+        {
+            string live = JsonSerializer.Serialize(state, json), read = JsonSerializer.Serialize(saved, json);
+            var at = live.Zip(read).TakeWhile(pair => pair.First == pair.Second).Count();
+            string Around(string text) => text[Math.Max(0, at - 120)..Math.Min(text.Length, at + 80)];
+            Assert.Fail($"A save is read back as another position. Live: {Around(live)} Read: {Around(read)}");
         }
         internal async Task ActRetained(ConformanceCommand retained, bool expectedAccepted)
         {
@@ -352,13 +380,8 @@ public sealed class VenBasicFlowSpellTests
                 Assert.Equal(promptsBefore, JsonSerializer.Serialize(ResolutionResult.BuildPrompts(State)));
             }
             FullGameEndToEndTests.AssertNoHiddenZoneLeak(result);
-            var sequence = entries[^1].CompletedEventSequence;
-            var snapshots = result.Snapshots; var prompts = result.Prompts;
-            var views = State.Seats.Keys.ToDictionary(p => p, p => new RecoveredPlayerView(p, State.Tick, sequence, snapshots[p], State.Tick, sequence, prompts[p]));
-            var spectator = MatchReplayRedactor.BuildSpectatorFrame(State.RoomId, State.Tick, sequence, [], State);
-            var errors = MatchRecoveryValidator.Validate(State.RoomId, sequence, Commands(), Events(), views, State, State.Tick, spectator);
-            Assert.True(errors.Count == 0, string.Join(Environment.NewLine, errors));
-            var frame = new MatchRecoveryFrame(State.RoomId, State.Tick, sequence, Commands(), Events(), views, errors, State, initial, spectator) { OpeningSeed = initial.Seed };
+            var frame = Frame(result);
+            Assert.True(frame.ValidationErrors.Count == 0, string.Join(Environment.NewLine, frame.ValidationErrors));
             session = MatchSession.Restore(frame, new CoreRuleEngine(), this);
             if (expectedAccepted) {
                 var count = entries.Count; var hash = MatchStateHasher.Hash(State);

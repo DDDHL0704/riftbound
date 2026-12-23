@@ -74,13 +74,15 @@ public sealed partial class ArmamentHoldConquestAliasTests
             foreach (var viewer in new[] { "P1", "P2" }) {
                 var snapshot = JsonSerializer.SerializeToElement(views[viewer], new JsonSerializerOptions(JsonSerializerDefaults.Web));
                 var effects = snapshot.GetProperty("timing").GetProperty("continuousEffects").EnumerateArray()
-                    .Where(e => ledger.Any(entry => entry.EffectId == e.GetProperty("effectId").GetString())).ToArray();
+                    .Where(e => e.TryGetProperty("effectKind", out var kind) && kind.GetString() == CoreRuleEngine.UnitEventEffect
+                        && e.GetProperty("sourceCardNo").GetString() == "UNL-027/219").ToArray();
                 Assert.Equal(count, effects.Length);
-                Assert.All(effects, effect => {
-                    Assert.Equal(CoreRuleEngine.UnitEventEffect, effect.GetProperty("effectKind").GetString());
-                    Assert.Equal("UNL-027/219", effect.GetProperty("sourceCardNo").GetString());
-                    Assert.Equal(viewer == "P1" ? "HOST" : "HIDDEN", effect.GetProperty("sourceObjectId").GetString());
-                });
+                // HOST is back in P1's hand, so P2 gets the effect without its name, in the effect's id as well.
+                if (viewer == "P1") Assert.Equal(ledger.Select(entry => entry.EffectId).Order(StringComparer.Ordinal),
+                    effects.Select(effect => effect.GetProperty("effectId").GetString()!).Order(StringComparer.Ordinal));
+                else Assert.All(effects, effect => Assert.DoesNotContain("HOST", effect.GetRawText()));
+                Assert.All(effects, effect =>
+                    Assert.Equal(viewer == "P1" ? "HOST" : "HIDDEN", effect.GetProperty("sourceObjectId").GetString()));
             }
         }
         await game.Replay();

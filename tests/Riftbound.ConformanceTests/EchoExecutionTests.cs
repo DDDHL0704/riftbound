@@ -3,6 +3,7 @@ using Riftbound.Engine;
 using Xunit;
 using Driver = Riftbound.ConformanceTests.VenBasicFlowSpellTests.Driver;
 using static Riftbound.ConformanceTests.LocalDestructionRecallTests;
+using static Riftbound.ConformanceTests.RadGearTestPosition;
 
 namespace Riftbound.ConformanceTests;
 
@@ -71,6 +72,111 @@ public sealed class EchoExecutionTests
         Assert.Contains("P2-DRAW-1", game.State.PlayerZones["P2"].Hand);
     }
 
+    // CN 753.3: the new choices keep the limits of the old ones. Perfect Finale never uses one effect twice.
+    [Fact]
+    public async Task RebuttalCannotGivePerfectFinaleTheSameEffectTwice()
+    {
+        var state = At(VenUnitEntryBasicTests.Position(Finale), "ALLY", "P1", "BATTLEFIELD", "BF");
+        var game = new Driver(AttackDamageDistributionTests.Spell(state, "MIRROR", RebuttalRulesTests.Card, "P2"));
+        await game.Act("P1", new PlayCardCommand("UNIT", Finale, ["ALLY"], Mode: FieldDamage,
+            OptionalCosts: ["ECHO"], RepeatChoices: [new("DRAW_1", [])]));
+        await TakeOver(game);
+        await Remake(game, "第 1 次", "模式 DRAW_1");
+        await Remake(game, "第 1 次", "移除目标 1");
+        Assert.DoesNotContain(game.State.PendingRuleChoice!.Request.Options, option => option.Id == "CONFIRM");
+        await Remake(game, "第 2 次", "模式 BASE_UNIT_DAMAGE_3");
+        await Remake(game, "第 2 次", "添加目标 1 为", "（ENEMY）");
+        await Answer(game, "CONFIRM");
+        await game.Top();
+        Assert.Equal(["P2-DRAW-1"], game.State.PlayerZones["P2"].Hand);
+        Assert.Equal(3, game.State.CardObjects["ENEMY"].Damage);
+        Assert.Equal(0, game.State.CardObjects["ALLY"].Damage);
+    }
+
+    // CN 359.3.d / 820.3.a: an echoed Rebuttal stays on the chain until it acted twice, and every remake is a choice of
+    // targets of its own, so the blade dancer sees two.
+    [Fact]
+    public async Task AnEchoedRebuttalLeavesTheChainOnlyAfterItsSecondExecution()
+    {
+        const string stance = "OGN·046/298";
+        var state = Put(Put(Create(), "GATE", "SFD·078/221", "P1", "BASE"), "MIRROR", RebuttalRulesTests.Card, "P1", "HAND");
+        state = Put(Put(state, "THEIRS", "OGN·219/298", "P2", "BATTLEFIELD", "OTHER"), "STANCE", stance, "P2", "HAND");
+        var game = new Driver(OfficialHoldSequenceTests.AddLegend(state, "SFD·195/221"));
+        await game.Act("P1", new ActivateAbilityCommand("GATE", P4ActivatedAbilityCatalog.NextSpellEchoAbilityId, []));
+        await game.Top();
+        await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:OTHER", []));
+        await game.Act("P1", new PassFocusCommand());
+        await game.Act("P2", new PlayCardCommand("STANCE", stance, ["THEIRS"]));
+        await game.Act("P2", new PassPriorityCommand());
+        await game.PlayQuoted("P1", new("MIRROR", RebuttalRulesTests.Card, [Assert.Single(game.State.StackItems).StackItemId], OptionalCosts: ["ECHO"]));
+        var onTheChain = game.State.CardObjects["MIRROR"].ObjectGeneration;
+        await game.Top();
+
+        await Answer(game, "PAY:ANY");
+        await Remake(game, "重选目标 1 为", "（ALLY）");
+        await Answer(game, "CONFIRM");
+        Assert.Equal("OPTIONAL_SPELL_CONTROL_PAYMENT", game.State.PendingRuleChoice!.Request.Kind);
+        Assert.DoesNotContain("MIRROR", game.SnapshotFor("P2").Table!.Players.Single(player => player.PlayerId == "P1").Zones.Graveyard);
+        // Both players still see it on the chain, above the spell it already took over.
+        foreach (var viewer in new[] { "P1", "P2" })
+            Assert.Equal([("STANCE", "P1"), ("MIRROR", "P1")], game.SnapshotFor(viewer).Stack
+                .Select(entry => Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(entry))
+                .Select(entry => (entry["sourceObjectId"]?.ToString(), entry["controllerId"]?.ToString())));
+        await Answer(game, "PAY:ANY");
+        await Answer(game, "CONFIRM");
+        Assert.DoesNotContain(game.State.StackItems, item => item.SourceObjectId == "MIRROR");
+        Assert.Single(game.State.PlayerZones["P1"].Graveyard, id => id == "MIRROR");
+        Assert.Equal(onTheChain + 1, game.State.CardObjects["MIRROR"].ObjectGeneration);
+        Assert.Equal(2, game.Events().Count(e => e.Event.Kind == "SPELL_CHOICES_REMADE"));
+        Assert.Equal(2, game.State.TriggerQueue.Select(trigger => trigger.TriggerId).Distinct().Count());
+        Assert.Equal("P1", game.State.StackItems.Single(item => item.SourceObjectId == "STANCE").ControllerId);
+    }
+
+    // "Up to two" lets one execution choose nobody. The other one's unit has been chosen all the same.
+    [Theory]
+    [InlineData("", "GUARD")]
+    [InlineData("GUARD", "")]
+    public async Task AUnitOnlyOneExecutionChoosesIsStillNoticed(string first, string second)
+    {
+        const string flash = "OGS·011/024";
+        string[] Targets(string id) => id == "" ? [] : [id];
+        var state = Put(Put(Create(), "GATE", "SFD·078/221", "P1", "BASE"), "FLASH", flash, "P1", "HAND");
+        var game = new Driver(OfficialHoldSequenceTests.AddLegend(
+            Put(state, "GUARD", "OGN·219/298", "P1", "BATTLEFIELD", "BF"), "SFD·195/221"));
+        await game.Act("P1", new ActivateAbilityCommand("GATE", P4ActivatedAbilityCatalog.NextSpellEchoAbilityId, []));
+        await game.Top();
+        await game.PlayQuoted("P1", new("FLASH", flash, Targets(first), OptionalCosts: ["ECHO"], RepeatChoices: [new("", Targets(second))]));
+        Assert.Single(game.Events(), e => e.Event.Kind == "TRIGGER_QUEUED" && Equals(e.Event.Payload["sourceObjectId"], "LEGEND"));
+        await game.Replay();
+    }
+
+    // What an earlier execution did is on the table when a later one stops to ask.
+    [Fact]
+    public async Task AReplacementAskedDuringTheSecondExecutionShowsWhatTheFirstOneDid()
+    {
+        const string vengeance = "OGN·229/298";
+        var state = Put(Put(Create(), "GATE", "SFD·078/221", "P1", "BASE"), "SPELL", vengeance, "P1", "HAND");
+        state = OfficialHoldSequenceTests.AddLegend(Put(state, "SAVED", "OGN·219/298", "P1", "BASE"), "OGN·269/298");
+        var game = new Driver(state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["SAVED"] = state.CardObjects["SAVED"] with { Power = 5, Tags = [..state.CardObjects["SAVED"].Tags.Append(CardObjectTags.Boon).Order(StringComparer.Ordinal)] } } });
+        await game.Act("P1", new ActivateAbilityCommand("GATE", P4ActivatedAbilityCatalog.NextSpellEchoAbilityId, []));
+        await game.Top();
+        await game.PlayQuoted("P1", new("SPELL", vengeance, ["ALLY"], OptionalCosts: ["ECHO"], RepeatChoices: [new("", ["SAVED"])]));
+        await game.Top();
+        foreach (var viewer in new[] { "P1", "P2" })
+        {
+            var shown = game.SnapshotFor(viewer).Table!.Players.Single(player => player.PlayerId == "P1").Zones;
+            Assert.Contains("ALLY", shown.Graveyard);
+            Assert.DoesNotContain("ALLY", shown.Base);
+            Assert.Contains("SAVED", shown.Base);
+        }
+        await Answer(game, "SETT:SAVED:LEGEND:ANY");
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Contains("SAVED", game.State.PlayerZones["P1"].Base);
+        Assert.Contains("SPELL", game.State.PlayerZones["P1"].Graveyard);
+        await game.Replay();
+    }
+
     [Fact]
     public async Task RebuttalChangingOnlyTheTargetPreservesDamagePurchasedByDiscarding()
     {
@@ -86,19 +192,28 @@ public sealed class EchoExecutionTests
 
     private static async Task RemakeFirstTarget(Driver game, string? mode = null)
     {
+        await TakeOver(game);
+        if (mode is not null) await Remake(game, "第 1 次", "模式 " + mode);
+        await Remake(game, "第 1 次", "重选目标 1 为", "（ENEMY）");
+        await Answer(game, "CONFIRM");
+        await game.Top();
+    }
+
+    private static async Task TakeOver(Driver game)
+    {
         var id = Assert.Single(game.State.StackItems).StackItemId;
         await game.Act("P1", new PassPriorityCommand());
         await game.Act("P2", new PlayCardCommand("MIRROR", RebuttalRulesTests.Card, [id]));
         await game.Top();
-        await Choose("PAY:ANY");
-        if (mode is not null)
-            await Choose(RebuttalRulesTests.Option(game.State, "第 1 次", "模式 " + mode));
-        await Choose(RebuttalRulesTests.Option(game.State, "第 1 次", "重选目标 1 为", "（ENEMY）"));
-        await Choose("CONFIRM");
-        await game.Top();
+        await Answer(game, "PAY:ANY");
+    }
 
-        Task Choose(string option) => game.Act("P2", new PayCostCommand(
-            game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", [option]));
+    private static Task Remake(Driver game, params string[] label) => Answer(game, RebuttalRulesTests.Option(game.State, label));
+
+    private static Task Answer(Driver game, string option)
+    {
+        var request = game.State.PendingRuleChoice!.Request;
+        return game.Act(request.PlayerId, new PayCostCommand(request.Id, "RULE_REPLACEMENT", [option]));
     }
 
     [Fact]

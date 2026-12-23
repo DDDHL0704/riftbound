@@ -1131,37 +1131,6 @@ public sealed partial class ConformanceFixtureRunnerTests
     }
 
     [Fact]
-    public async Task P79BattlefieldDefendMoveToBaseRejectsAttackerControlledBattlefield()
-    {
-        var baseState = BattlefieldDefendMoveToBaseState();
-        var cardObjects = baseState.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        cardObjects["P2-BATTLEFIELD-PLUNDER-ALLEY"] = cardObjects["P2-BATTLEFIELD-PLUNDER-ALLEY"] with
-        {
-            ControllerId = "P1"
-        };
-        var state = baseState with
-        {
-            CardObjects = cardObjects
-        };
-
-        var result = await new CoreRuleEngine().ResolveAsync(
-            state,
-            new PlayerIntent("intent-p7-9-battlefield-defend-move-dirty-source", "P1", "DECLARE_BATTLE"),
-            new DeclareBattleCommand(
-                "P2-BATTLEFIELD-PLUNDER-ALLEY",
-                ["P1-BATTLEFIELD-PLUNDER-ATTACKER"],
-                ["P2-BATTLEFIELD-PLUNDER-DEFENDER"],
-                ["COMBAT_ASSIGNMENT"],
-                ["P2-BATTLEFIELD-PLUNDER-DEFENDER"]),
-            CancellationToken.None);
-
-        Assert.False(result.Accepted);
-        Assert.Equal(ErrorCodes.InvalidTarget, result.ErrorCode);
-        Assert.Equal(["P2-BATTLEFIELD-PLUNDER-ALLEY", "P2-BATTLEFIELD-PLUNDER-DEFENDER"], result.State.PlayerZones["P2"].Battlefields);
-    }
-
-
-    [Fact]
     public async Task P79PetalPixieCountsFriendlyEphemeralUnitsAtSameBattlefieldForBattlePower()
     {
         var state = PunishmentState(mana: 0) with

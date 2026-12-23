@@ -44,6 +44,12 @@ public sealed partial class CoreRuleEngine
     private static string HighCostEffectFor(string cardNo) => HighCostReadiesSource(cardNo) ? HighCostReadySourceEffect
         : HighCostSetsSourceBasePower(cardNo) ? CardPlayBasePowerEffect
         : HighCostPlaysSourceFromGraveyard(cardNo) ? HighCostGraveyardPlayEffect : HighCostPlayEffect;
+    // Four cards share this trigger, so players are told which card's skill it is.
+    internal static (string Name, string Detail) HighCostPlayLabel(string cardNo)
+        => HighCostReadiesSource(cardNo) ? ("打出高费用卡牌：让来源活跃", "技能结算时让来源单位变为活跃状态。")
+            : HighCostSetsSourceBasePower(cardNo) ? ("打出卡牌：让来源的基础战力变为该卡牌的法力费用", "可让来源的基础战力在本回合内变为该卡牌的法力费用。")
+            : HighCostPlaysSourceFromGraveyard(cardNo) ? ("打出高费用卡牌：从废牌堆打出来源", "可支付费用，从废牌堆打出来源。")
+            : ("打出高费用单位、装备或主动技能：横置并活跃符文", "可横置来源，并让至多两枚符文活跃。");
     private static bool HighCostObservesCard(string cardNo, int types) => HighCostReadiesSource(cardNo)
         || HighCostSetsSourceBasePower(cardNo) || HighCostPlaysSourceFromGraveyard(cardNo) || (types & 3) != 0;
     // Only “打出…主动技能” observes skills; the other texts here say “打出一张卡牌”.
@@ -369,12 +375,8 @@ public sealed partial class CoreRuleEngine
         }
         if (HighCostPlaysSourceFromGraveyard(item.CardNo))
         {
-            if (item.EffectPlayCompleted)
-                return item.EffectPlayCount > 0 && CardBehaviorRegistry.TryGetByCardNo(item.CardNo, out var completedBehavior)
-                    && completedBehavior.HighCostGraveyardPlayBanishSource
-                    ? BanishCompletedHighCostSource(state, item)
-                    : NoopStackResolutionResult(state);
-            if (item.HighCostPlayObserver is not { Paid: true } context
+            if (item.EffectPlayCompleted
+                || item.HighCostPlayObserver is not { Paid: true } context
                 || !state.PlayerZones.TryGetValue(item.ControllerId, out var zones)
                 || !zones.Graveyard.Contains(item.SourceObjectId)
                 || !state.CardObjects.TryGetValue(item.SourceObjectId, out var source)
@@ -414,43 +416,6 @@ public sealed partial class CoreRuleEngine
                     ["objectIds"] = new[] { id }, ["count"] = 1 }));
             }
         return NoopStackResolutionResult(state) with { CardObjects = cards, Events = events };
-    }
-
-    private static StackResolutionResult BanishCompletedHighCostSource(MatchState state, StackItemState item)
-    {
-        if (!state.CardObjects.TryGetValue(item.SourceObjectId, out var source))
-            return NoopStackResolutionResult(state);
-        var owner = NonFieldDestinationOwner(state.PlayerZones, source, item.ControllerId);
-        if (!state.PlayerZones.TryGetValue(owner, out _)
-            || state.PlayerZones.Values.Any(z => z.Banished.Contains(item.SourceObjectId, StringComparer.Ordinal)))
-            return NoopStackResolutionResult(state);
-        var zones = NormalizeZonesForSeats(state);
-        var cards = state.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        var locations = state.ObjectLocations.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        CaptureFieldDeparture(zones, cards, item.SourceObjectId);
-        DetachEquipmentFromRemovedHost(cards, item.SourceObjectId);
-        foreach (var playerId in zones.Keys.ToArray())
-        {
-            var current = zones[playerId];
-            zones[playerId] = current with {
-                Base = RemoveFromZone(current.Base, item.SourceObjectId),
-                Battlefields = RemoveFromZone(current.Battlefields, item.SourceObjectId),
-                Hand = RemoveFromZone(current.Hand, item.SourceObjectId),
-                ChampionZone = RemoveFromZone(current.ChampionZone, item.SourceObjectId),
-                Graveyard = RemoveFromZone(current.Graveyard, item.SourceObjectId),
-                MainDeck = RemoveFromZone(current.MainDeck, item.SourceObjectId) };
-        }
-        zones[owner] = zones[owner] with { Banished = zones[owner].Banished.Append(item.SourceObjectId).Distinct(StringComparer.Ordinal).ToArray() };
-        ResetCardOutsidePlay(zones, cards, item.SourceObjectId, source, owner);
-        locations.Remove(item.SourceObjectId);
-        var banished = CaptureOwnedBanishObservers(new("CARD_BANISHED", "高费用触发放逐来源牌", new Dictionary<string, object?> {
-            ["sourceObjectId"] = item.SourceObjectId, ["targetObjectId"] = item.SourceObjectId,
-            ["ownerPlayerId"] = owner, ["destinationZone"] = "BANISHED" }), zones, cards, owner, [item.SourceObjectId]);
-        return NoopStackResolutionResult(state) with {
-            PlayerZones = zones,
-            CardObjects = cards,
-            ObjectLocations = ReconcileObjectLocations(locations, zones),
-            Events = [banished] };
     }
 
     internal static CardBehaviorDefinition HighCostGraveyardPlayBehavior(string cardNo)

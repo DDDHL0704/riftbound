@@ -36,6 +36,21 @@ public sealed partial class CoreRuleEngine
             && card.ReplacedAtBattlefieldId == current.ObjectId && card.TokenFactoryCardNo is null
             && IsBattlefieldCardObject(card) && state.PlayerZones.Values.Any(z => z.Banished.Contains(origin.ObjectId)) ? card : null;
 
+    // Core 439.1.a: the token is the same object as the card it replaced, so what that card already triggered goes on.
+    private static bool BattlefieldIsOrWas(MatchState state, CardObjectState field, string? cardNo)
+        => field.CardNo == cardNo || ReplacedBattlefieldCard(state, field) is { } replaced && replaced.CardNo == cardNo;
+
+    // The same rule for a board remembered before a swap: it shows the card the brush now stands for, or the brush that gave its place back.
+    private static bool SwappedWithBrush(MatchState state, CardObjectState current, CardObjectState captured)
+        => IsBattlefieldCardObject(current) && IsBattlefieldCardObject(captured)
+            && (current.ReplacedBattlefieldCard is null
+                ? captured.ReplacedBattlefieldCard is not null && P6TokenFactoryCatalog.IsBrushBattlefieldToken(captured.CardNo)
+                : captured.ReplacedBattlefieldCard is null && BattlefieldIsOrWas(state, current, captured.CardNo));
+
+    // Core 439.7.b: the card a brush stood for leaves exile when it returns. A board remembered before that still lists it there.
+    private static bool ReturnedToBattlefield(MatchState state, CardObjectState captured)
+        => captured.ReplacedAtBattlefieldId is { } id && state.CardObjects.TryGetValue(id, out var field) && field.CardNo == captured.CardNo;
+
     private static bool CanReturnBattlefield(MatchState state, StackItemState item)
         => BattlefieldLocalRules.Battlefield(state, item.HeldContext!.BattlefieldObjectId) is { } field
             && field.ObjectGeneration == item.HeldContext.SourceGeneration

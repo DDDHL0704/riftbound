@@ -666,7 +666,7 @@ public sealed partial record ResolutionResult
             .ToArray();
     }
 
-    private static string? VisibleMetadataIdForViewer(
+    internal static string? VisibleMetadataIdForViewer(
         MatchState state,
         string? metadataId,
         string viewerPlayerId)

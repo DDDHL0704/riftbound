@@ -86,6 +86,25 @@ public sealed class LastStandTurnBattleWinTests
         await game.Top(); Assert.Equal(4, game.State.PlayerExperience["P1"]); await game.Replay();
     }
 
+    // CN 820.1.d.1: the repeated text works as if it were printed twice, so one unit chosen twice earns twice.
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task AnEchoOnTheSameUnitEarnsItsOwnReward(bool chosen)
+    {
+        var game = new Driver(RadGearTestPosition.Put(Position(), "GATE", "SFD·078/221", "P1", "BASE"));
+        await game.Act("P1", new ActivateAbilityCommand("GATE", P4ActivatedAbilityCatalog.NextSpellEchoAbilityId, [])); await game.Top();
+        await game.Act("P1", new PlayCardCommand("SPELL", Spell, ["ALLY"], OptionalCosts: ["ECHO"],
+            RepeatChoices: chosen ? [new("", ["ALLY"])] : null)); await game.Top();
+        Assert.Equal(10, game.State.CardObjects["ALLY"].Power);
+        var rewards = game.State.UntilEndOfTurnEffects.Where(effect => effect.StartsWith(Prefix, StringComparison.Ordinal)).Select(Read).ToArray();
+        Assert.Equal([0, 1], rewards.Select(reward => reward.ExecutionIndex).Order());
+        await Battle(game);
+        Assert.Equal(2, game.State.TriggerQueue.Count);
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: game.State.TriggerQueue.Select(item => item.TriggerId).ToArray()));
+        await game.Top(); Assert.Equal(2, game.State.PlayerExperience["P1"]);
+        await game.Top(); Assert.Equal(4, game.State.PlayerExperience["P1"]); await game.Replay();
+    }
+
     [Fact]
     public async Task ReturningTheWinnerDuringResponsesPreservesItsAlreadyEarnedRewardAndHidesTheNewIncarnation()
     {
@@ -272,10 +291,9 @@ public sealed class LastStandTurnBattleWinTests
                 await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: game.State.TriggerQueue.Select(item => item.TriggerId).ToArray()));
             else await game.Top();
         }
-        var historicalView = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(ResolutionResult.BuildSnapshots(game.State)["P2"],
-            new JsonSerializerOptions(JsonSerializerDefaults.Web)))!;
-        TurnBattleWinPrivacyAssertions.CheckHistoricalModifiers(historicalView, game.State);
-        Assert.DoesNotContain("\"SPELL\"", historicalView.ToJsonString());
+        // The +3 and the waiting reward stay public. Neither may say which hand card they came from.
+        var opponent = JsonSerializer.Serialize(ResolutionResult.BuildSnapshots(game.State)["P2"]);
+        Assert.DoesNotContain("\"SPELL\"", opponent); Assert.DoesNotContain(Prefix, opponent);
         await Battle(game); var skill = Assert.Single(game.State.StackItems);
         Assert.Equal("SPELL", skill.SourceObjectId); Assert.True(skill.UnitBattleWinDraw!.Source.Generation < game.State.CardObjects["SPELL"].ObjectGeneration);
         var view = JsonSerializer.SerializeToElement(ResolutionResult.BuildSnapshots(game.State)["P2"].Stack);

@@ -146,7 +146,7 @@ public sealed partial class CoreRuleEngine
 
     internal static bool ValidConquestLookSource(MatchState state,InsightTriggerContext? context,string source)
         => context?.Kind is not ("CONQUEST_LOOK" or "FIRST_PERMANENT") || context.BattlefieldObjectId==source
-            && state.CardObjects.TryGetValue(source,out var card) && card.CardNo==context.CardNo
+            && state.CardObjects.TryGetValue(source,out var card) && BattlefieldIsOrWas(state,card,context.CardNo)
             && card.ObjectGeneration==context.SourceGeneration && card.Tags.Contains(P6TokenFactoryCatalog.BattlefieldCardTag);
 
     private static IReadOnlyList<TriggerQueueItemState> CaptureBattlefieldConquestLook(

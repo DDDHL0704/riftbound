@@ -30,6 +30,7 @@ public sealed class SealedTournamentResultTests
     {
         var run = await Create(1);
         var terminal = await Adjudicator(run).ApplyGameLossAsync("memory-final", new(1, "bob"), default);
+        Assert.Equal("bob", Assert.Single(terminal.Events, item => item.Kind == "MATCH_WON").Payload["loserPlayerId"]);
         var original = MatchResultRecords.FromFinishedState(terminal.State, DateTimeOffset.Parse("2026-11-02T01:00:00Z"));
         var store = new InMemoryMatchResultStore();
         await store.RecordFinalMatchResultAsync(original, default);

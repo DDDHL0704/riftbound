@@ -150,6 +150,8 @@ public sealed class VenEmpowerInteractionTests
         await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, decline ? [] : ["GRAVE"]));
         if (decline) { Assert.Contains("GRAVE", game.State.PlayerZones["P1"].Graveyard); return; }
         await game.Top(); Assert.NotNull(game.State.PendingEffectPlay);
+        // "You may" was answered when the skill was confirmed with this unit, and the unit costs nothing.
+        await Reject(game.State, "P1", new ChooseCardsCommand(game.State.PendingEffectPlay!.ChoiceId, "EFFECT_PLAY", []));
         await Reject(game.State, "P1", new PlayCardCommand("GRAVE", "VEN·057", [], Destination: "BATTLEFIELD:BF"));
         await game.Act("P1", new PlayCardCommand("GRAVE", "VEN·057", [], Destination: "BASE"));
         Assert.Contains("GRAVE", game.State.PlayerZones["P1"].Base); Assert.True(game.State.CardObjects["GRAVE"].IsExhausted);
@@ -186,7 +188,7 @@ public sealed class VenEmpowerInteractionTests
     }
 
     [Theory]
-    [InlineData(0, false)] [InlineData(2, false)] [InlineData(3, false)] [InlineData(3, true)]
+    [InlineData(0, false)] [InlineData(3, false)] [InlineData(3, true)]
     public async Task KarloxBurnThenPlayHasIndependentTargetConfirmationAndResponses(int deckSize, bool decline)
     {
         var state = KarloxPosition("OGN·219/298", deckSize);
@@ -194,6 +196,8 @@ public sealed class VenEmpowerInteractionTests
         var choice = game.State.PendingCardChoice!;
         Assert.Equal("TRIGGER_CONFIRMATION", choice.ChoiceWindow);
         Assert.Contains("OLD", choice.LegalObjectIds); Assert.Equal(deckSize + 1, choice.LegalObjectIds.Count);
+        // With an empty deck each of the three burns recycles OLD, scores for the opponent and burns it again.
+        Assert.Equal(deckSize == 0 ? 3 : 0, game.State.PlayerScores.GetValueOrDefault("P1"));
         Assert.Null(game.State.PendingEffectPlay);
         await Reject(game.State, "P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["ALLY"]));
         await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, decline ? [] : ["OLD"]));
@@ -205,12 +209,45 @@ public sealed class VenEmpowerInteractionTests
             Assert.False(pending.IgnoreAllCosts); Assert.True(pending.IgnoreBaseMana); Assert.True(pending.IgnoreBasePower);
             Assert.Equal("P2", pending.SourcePlayerId);
             await Reject(game.State, "P2", new PlayCardCommand("OLD", "OGN·219/298", []));
+            await Reject(game.State, "P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
             await game.Act("P1", new PlayCardCommand("OLD", "OGN·219/298", []));
             Assert.Contains("OLD", game.State.PlayerZones["P1"].Base); Assert.DoesNotContain("OLD", game.State.PlayerZones["P2"].Graveyard);
             Assert.Equal("P2", game.State.CardObjects["OLD"].OwnerId); Assert.Equal("P1", game.State.CardObjects["OLD"].ControllerId);
             Assert.Equal(0, game.State.RunePools["P1"].Mana); Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
         }
         Assert.Empty(game.State.StackItems); await game.Replay();
+    }
+
+    // CN 432.3.a, 441.4: a burn that runs out of cards burns out, then goes on with the recycled deck.
+    [Fact]
+    public async Task KarloxGoesOnBurningAfterTheDeckRunsOut()
+    {
+        var game = new Driver(KarloxPosition("OGN·219/298", 2));
+        await game.Act("P1", new ActivateAbilityCommand("UNIT", "EMPOWER:0:0", [])); await game.Top();
+        var opponent = game.State.PendingCardChoice!;
+        await game.Act("P1", new ChooseCardsCommand(opponent.ChoiceId, opponent.ChoiceWindow, ["P2"])); await game.Top();
+        Assert.Equal(1, game.State.PlayerScores.GetValueOrDefault("P1"));
+        Assert.Single(game.Events(), e => e.Event.Kind == "BURNOUT_APPLIED");
+        Assert.Equal(2, game.State.PlayerZones["P2"].MainDeck.Count);
+        Assert.Equal(new[] { Assert.Single(game.State.PlayerZones["P2"].Graveyard) }, game.State.PendingCardChoice!.LegalObjectIds);
+        await game.Replay();
+    }
+
+    // CN 432.2.c, 432.3.c.1: the point wins at once when the burnout is repeated, otherwise in the cleanup after the skill.
+    // Either way the match is over, so the second half of the skill never comes up.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public async Task KarloxWinningByBurningTheDeckOutLeavesNothingWaiting(int deckSize)
+    {
+        var state = KarloxPosition("OGN·219/298", deckSize);
+        var game = new Driver(state with { PlayerScores = new Dictionary<string, int>(state.PlayerScores) { ["P1"] = 7 } });
+        await game.Act("P1", new ActivateAbilityCommand("UNIT", "EMPOWER:0:0", [])); await game.Top();
+        var opponent = game.State.PendingCardChoice!;
+        await game.Act("P1", new ChooseCardsCommand(opponent.ChoiceId, opponent.ChoiceWindow, ["P2"])); await game.Top();
+        Assert.Equal((MatchStatuses.Finished, "P1"), (game.State.Status, game.State.WinnerPlayerId));
+        Assert.Empty(game.State.TriggerQueue); Assert.Empty(game.State.StackItems); Assert.Null(game.State.PendingCardChoice);
+        await game.Replay();
     }
 
     [Fact]
@@ -229,7 +266,7 @@ public sealed class VenEmpowerInteractionTests
         Assert.Contains("OLD", game.State.PlayerZones["P1"].Base); await game.Replay();
     }
 
-    private static MatchState KarloxPosition(string graveyardCard, int deckSize)
+    internal static MatchState KarloxPosition(string graveyardCard, int deckSize)
     {
         var state = InBase("VEN·114");
         var removed = state.PlayerZones["P2"].MainDeck.Skip(deckSize).ToHashSet();
@@ -242,7 +279,7 @@ public sealed class VenEmpowerInteractionTests
             RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(6, 0, new Dictionary<string, int> { ["purple"] = 2 }) } };
     }
 
-    private static async Task EmpowerKarlox(Driver game, int deckSize)
+    internal static async Task EmpowerKarlox(Driver game, int deckSize)
     {
         await game.Act("P1", new ActivateAbilityCommand("UNIT", "EMPOWER:0:0", [])); await game.Top();
         var choice = game.State.PendingCardChoice!; Assert.Equal("EMPOWER_OPPONENT", choice.ChoiceWindow);
@@ -284,7 +321,7 @@ public sealed class VenEmpowerInteractionTests
         Assert.False(game.State.CardObjects["HOST"].IsEmpowered); await game.Replay();
     }
 
-    private static MatchState InBase(string no)
+    internal static MatchState InBase(string no)
         => Move(VenUnitEntryBasicTests.Position(no), "UNIT", "P1", "BASE") with {
             RunePools = new Dictionary<string, RunePool> { ["P1"] = new(20, 0, new Dictionary<string, int> { ["purple"] = 20 }), ["P2"] = new(20, 20) } };
     private static MatchState Move(MatchState state, string id, string controller, string zone)

@@ -668,46 +668,6 @@ public sealed partial class ConformanceFixtureRunnerTests
         };
     }
 
-    private static MatchState BattlefieldDefendMoveToBaseState()
-    {
-        return PunishmentState(mana: 0) with
-        {
-            PlayerZones = new Dictionary<string, PlayerZones>(StringComparer.Ordinal)
-            {
-                ["P1"] = PlayerZones.Empty with
-                {
-                    Battlefields = ["P1-BATTLEFIELD-PLUNDER-ATTACKER"]
-                },
-                ["P2"] = PlayerZones.Empty with
-                {
-                    Battlefields = ["P2-BATTLEFIELD-PLUNDER-ALLEY", "P2-BATTLEFIELD-PLUNDER-DEFENDER"]
-                }
-            },
-            CardObjects = new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
-            {
-                ["P1-BATTLEFIELD-PLUNDER-ATTACKER"] = new(
-                    "P1-BATTLEFIELD-PLUNDER-ATTACKER",
-                    cardNo: "SFD·125/221",
-                    power: 1,
-                    tags: [CardObjectTags.UnitCard],
-                    ownerId: "P1",
-                    controllerId: "P1"),
-                ["P2-BATTLEFIELD-PLUNDER-ALLEY"] = new(
-                    "P2-BATTLEFIELD-PLUNDER-ALLEY",
-                    cardNo: "OGN·285/298",
-                    tags: [P6TokenFactoryCatalog.BattlefieldCardTag],
-                    ownerId: "P2",
-                    controllerId: "P2"),
-                ["P2-BATTLEFIELD-PLUNDER-DEFENDER"] = new(
-                    "P2-BATTLEFIELD-PLUNDER-DEFENDER",
-                    cardNo: "SFD·125/221",
-                    power: 2,
-                    tags: [CardObjectTags.UnitCard],
-                    ownerId: "P2")
-            }
-        };
-    }
-
     private static MatchState BattlefieldConquerBoonDrawState()
     {
         return PunishmentState(mana: 0) with

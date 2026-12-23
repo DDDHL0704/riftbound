@@ -35,7 +35,7 @@ public sealed class HostileTakeoverDelayedControlTests
                 new OrderTriggersCommand(OrderedTriggerIds: CoreRuleEngine.TriggerResolutionOrderIds(game.State)));
     }
 
-    private static async Task FinishEnd(Driver game, string player)
+    internal static async Task FinishEnd(Driver game, string player)
     {
         for (var step = 0; game.State.TurnPlayerId == player; step++)
         {

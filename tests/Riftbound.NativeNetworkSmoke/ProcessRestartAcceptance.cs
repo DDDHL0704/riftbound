@@ -505,7 +505,7 @@ internal static class ProcessRestartAcceptance
             return;
         }
 
-        const string admin = "restart-announcement-admin";
+        const string admin = "announcement-admin";
         var key = "restart-announcement-key-" + Guid.NewGuid().ToString("N");
         await using var client = new HubConnectionBuilder().WithUrl(url + "/hubs/game").AddMessagePackProtocol().Build();
         await client.StartAsync(ct);

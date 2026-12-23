@@ -3,7 +3,8 @@ import { createPortal } from "react-dom";
 import { motion } from "motion/react";
 import { OPENING_HINT, openingTag, type OpeningRule } from "../game/opening";
 import { client, type ClientState } from "../net/client";
-import { cardName, choiceCardNo, paymentChoiceLabel } from "../game/cards";
+import { smallArt } from "../game/art";
+import { cardName, choiceCardNo } from "../game/cards";
 import { enabledCandidate } from "../game/actions";
 import { fillByIndex, suggestCombat, suggestEffect, type Assignment, type Required } from "../game/decisions";
 import type { Choice, GameObject, Prompt, Snapshot } from "../game/types";
@@ -79,6 +80,7 @@ const CHOICE_TITLE: Record<string, string> = {
   INSIGHT_ORDER: "洞察 · 放回顺序",
   S5_OPENING_INSIGHT: "后手洞察",
   TRIGGER_CONFIRMATION: "选择目标",
+  EMPOWER_OPPONENT: "选择对手",
   UNIT_EVENT_MODE_CONFIRMATION: "选择效果",
   TRIGGER_COST_CONFIRMATION: "是否发动",
   TRIGGER_OPTIONAL_CONFIRMATION: "是否发动",
@@ -253,7 +255,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
         {type === "ORDER_TRIGGERS" && <TriggerPanel prompt={prompt} objects={objects} />}
         {/* Usually its own prompt, but an effect's optional play offers its decline as a card choice inside another one. */}
         {(type === "HAND_CHOICE" || type === "CARD_CHOICE" || enabledCandidate(prompt, "CHOOSE_CARDS")) && cardChoice && (
-          <ChoicePanel prompt={prompt} choice={cardChoice} objects={objects} onHover={onHover} badges={badges} link={link} />
+          <ChoicePanel prompt={prompt} choice={cardChoice} players={snapshot.players} objects={objects} onHover={onHover} badges={badges} link={link} />
         )}
         {quantity ? (
           <QuantityPanel prompt={prompt} q={quantity} pending={state.pending} />
@@ -361,29 +363,12 @@ function DecisionBox({ title, source, message, side, children }: { title: string
 function BattlePanel({ prompt, objects }: { prompt: Prompt | null; objects: Record<string, GameObject> }) {
   const cand = enabledCandidate(prompt, "DECLARE_BATTLE");
   const req = cand?.metadata?.sourceRequirements?.[0];
-  const [targets, setTargets] = useState<string[]>([]);
-  const [costs, setCosts] = useState<string[]>([]);
-  useEffect(() => {
-    setTargets([]);
-    setCosts([]);
-  }, [prompt?.promptId]);
   if (!cand || !req) return null;
   // Every unit at a contested battlefield fights (the server rejects partial declarations),
   // so participants are listed, not chosen.
   const attackers = fillByIndex(req.attackerChoicesByIndex, req.maxAttackerCount ?? req.minAttackerCount);
   const defenders = fillByIndex(req.targetChoicesByIndex, req.maxDefenderCount ?? req.minDefenderCount);
   const battlefieldId: string | undefined = req.battlefieldChoices?.[0]?.id;
-  const required: string[] = req.requiredOptionalCosts ?? [];
-  const minTargets = Number(req.minBattlefieldTargetCount ?? 0);
-  const maxTargets = Number(req.maxBattlefieldTargetCount ?? 0);
-  const targetChoices: Choice[] = [];
-  for (const list of Object.values((req.battlefieldTargetChoicesByIndex ?? {}) as Record<string, Choice[]>))
-    for (const c of list) if (!targetChoices.some((x) => x.id === c.id)) targetChoices.push(c);
-  const extraCosts: Choice[] = [];
-  for (const c of [...(req.optionalCostChoices ?? []), ...(req.paymentResourceChoices ?? [])] as Choice[])
-    if (!required.includes(c.id) && !extraCosts.some((x) => x.id === c.id)) extraCosts.push(c);
-  const toggle = (list: string[], id: string, max = Infinity) =>
-    list.includes(id) ? list.filter((x) => x !== id) : max === 1 ? [id] : list.length < max ? [...list, id] : list;
 
   return (
     <div className="panel panel--battle">
@@ -398,49 +383,15 @@ function BattlePanel({ prompt, objects }: { prompt: Prompt | null; objects: Reco
           <ul>{defenders.map((id) => <li key={id}><Named id={id} objects={objects} />（{objects[id]?.effectivePower ?? "?"}）</li>)}</ul>
         </div>
       </div>
-      {maxTargets > 0 && targetChoices.length > 0 && (
-        <div className="panel__group">
-          <p className="small">
-            进攻触发目标{req.battlefieldTargetScope ? `（${req.battlefieldTargetScope}）` : ""}
-            {minTargets === 0 ? "，可不选" : `，需选 ${minTargets} 个`}
-          </p>
-          <div className="choices">
-            {targetChoices.map((c) => (
-              <button
-                key={c.id}
-                className={`chip${targets.includes(c.id) ? " chip--on" : ""}`}
-                onClick={() => setTargets((cur) => toggle(cur, c.id, maxTargets))}
-              >
-                <Named id={c.id} objects={objects} fallback={c.label} />
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-      {extraCosts.length > 0 && (
-        <div className="panel__group">
-          <p className="small">可选费用</p>
-          <div className="choices">
-            {extraCosts.map((c) => (
-              <label key={c.id} className="chip chip--toggle">
-                <input type="checkbox" checked={costs.includes(c.id)} onChange={() => setCosts((cur) => toggle(cur, c.id))} />
-                {paymentChoiceLabel(c.id, c.label, objects)}
-              </label>
-            ))}
-          </div>
-        </div>
-      )}
       <button
         className="btn btn--primary btn--wide"
-        disabled={targets.length < minTargets}
         onClick={() =>
           void client.submit({
             cmdType: "DECLARE_BATTLE",
             battlefieldId,
             attackerObjectIds: attackers,
             defenderObjectIds: defenders,
-            optionalCosts: [...required, ...costs],
-            ...(targets.length ? { battlefieldTargetObjectIds: targets } : {}),
+            optionalCosts: req.requiredOptionalCosts ?? [],
           })
         }
       >
@@ -597,7 +548,7 @@ function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null
                     if (n > 0 && !touchPointer()) remove(t);
                   }}
                   onPointerDown={holdToRead(objects[t]?.cardNo, objects[t]).onPointerDown}
-                  onMouseEnter={(e) => onHover(objects[t]?.cardNo ?? null, objects[t], e.currentTarget.getBoundingClientRect())}
+                  onMouseEnter={(e) => onHover(objects[t]?.cardNo ?? null, objects[t], e.currentTarget)}
                   onMouseLeave={() => onHover(null)}
                   aria-disabled={full}
                   aria-label={`给 ${cardName(objects[t]?.cardNo)} 加 1 点`}
@@ -686,42 +637,44 @@ function useCardRects(ids: string[]) {
   return rects;
 }
 
-function TriggerPanel({ prompt, objects }: { prompt: Prompt | null; objects: Record<string, GameObject> }) {
+/**
+ * The skills waiting for the chain, from its top down. Only those one player earned at the same moment trade places:
+ * they share an `orderGroup` and stand together, apart from the next group. A row that cannot move has no arrows.
+ */
+export function TriggerPanel({ prompt, objects }: { prompt: Prompt | null; objects: Record<string, GameObject> }) {
   const cand = enabledCandidate(prompt, "ORDER_TRIGGERS");
   const md = cand?.metadata;
   // The order belongs to one prompt: a fresh prompt starts from the server's order, never an empty or stale list.
   const [saved, setSaved] = useState<{ promptId?: string; ids: string[] }>({ ids: [] });
   if (!cand || !md) return null;
   const order: string[] = saved.promptId === prompt?.promptId ? saved.ids : (md.orderedTriggerIds ?? md.triggerIds ?? []);
-  const setOrder = (f: (cur: string[]) => string[]) => setSaved({ promptId: prompt?.promptId, ids: f(order) });
-  const triggers: Record<string, { sourceObjectId?: string; effectKind?: string; summary?: string }> = Object.fromEntries(
+  const triggers: Record<string, { orderGroup: number; sourceObjectId?: string; effectKind?: string; summary?: string }> = Object.fromEntries(
     (md.triggers ?? []).map((t: any) => [t.triggerId, t]),
   );
-  const move = (i: number, d: number) =>
-    setOrder((cur) => {
-      const next = [...cur];
-      const j = i + d;
-      if (j < 0 || j >= next.length) return cur;
-      [next[i], next[j]] = [next[j], next[i]];
-      return next;
-    });
+  const groups = [...new Set(order.map((id) => triggers[id]?.orderGroup))].map((g) => order.filter((id) => triggers[id]?.orderGroup === g));
+  const swap = (a: string, b: string) => setSaved({ promptId: prompt?.promptId, ids: order.map((id) => (id === a ? b : id === b ? a : id)) });
   return (
     <div className="panel">
       <p className="muted small">从上到下依次结算。</p>
-      <ol className="order">
-        {order.map((id, i) => (
-          <motion.li key={id} layout transition={{ duration: 0.16 }}>
-            <span className="order__name">
-              <Named id={triggers[id]?.sourceObjectId ?? ""} objects={objects} fallback={triggers[id]?.effectKind ?? id} />
-              {triggers[id]?.summary && <small>{triggers[id].summary}</small>}
-            </span>
-            <span className="order__moves">
-              <button onClick={() => move(i, -1)} disabled={i === 0} aria-label="上移">↑</button>
-              <button onClick={() => move(i, 1)} disabled={i === order.length - 1} aria-label="下移">↓</button>
-            </span>
-          </motion.li>
-        ))}
-      </ol>
+      {groups.map((ids) => (
+        <ol key={triggers[ids[0]]?.orderGroup} className="order" start={order.indexOf(ids[0]) + 1}>
+          {ids.map((id, i) => (
+            <motion.li key={id} layout transition={{ duration: 0.16 }}>
+              <span className="order__name">
+                <Named id={triggers[id]?.sourceObjectId ?? ""} objects={objects} fallback={triggers[id]?.effectKind ?? id} />
+                {/* Without words of its own for a skill the server sends the card's name again. */}
+                {triggers[id]?.summary && triggers[id].summary !== cardName(objects[triggers[id].sourceObjectId ?? ""]?.cardNo) && <small>{triggers[id].summary}</small>}
+              </span>
+              {md.reorderableTriggerIds?.includes(id) && (
+                <span className="order__moves">
+                  <button onClick={() => swap(id, ids[i - 1])} disabled={i === 0} aria-label="上移">↑</button>
+                  <button onClick={() => swap(id, ids[i + 1])} disabled={i === ids.length - 1} aria-label="下移">↓</button>
+                </span>
+              )}
+            </motion.li>
+          ))}
+        </ol>
+      ))}
       <button className="btn btn--primary btn--wide" onClick={() => void client.submit({ cmdType: "ORDER_TRIGGERS", orderedTriggerIds: order })}>
         确认顺序
       </button>
@@ -732,6 +685,7 @@ function TriggerPanel({ prompt, objects }: { prompt: Prompt | null; objects: Rec
 type ChoicePanelProps = {
   prompt: Prompt | null;
   choice: CardChoice;
+  players: Snapshot["players"];
   objects: Record<string, GameObject>;
   onHover: RailProps["onHover"];
   badges?: Map<string, number>;
@@ -742,7 +696,7 @@ type ChoicePanelProps = {
  * The cards on offer, picked here or on the board (the same selection). A card that is on the table carries its
  * object id (data-link-id): under the pointer it marks its twin on the board, and the other way round.
  */
-function ChoicePanel({ prompt, choice, objects, onHover, badges, link }: ChoicePanelProps) {
+function ChoicePanel({ prompt, choice, players, objects, onHover, badges, link }: ChoicePanelProps) {
   const { cand, choices, min, max, picked, toggle, submit: submitIds } = choice;
   const md = cand.metadata ?? {};
   const submit = () => submitIds(picked);
@@ -812,7 +766,8 @@ function ChoicePanel({ prompt, choice, objects, onHover, badges, link }: ChoiceP
           ) : (
             <button key={c.id} className={`option${on ? " is-on" : ""}`} onClick={() => toggle(c.id)} aria-pressed={on}>
               {order ? `${order}. ` : ""}
-              {c.label}
+              {/* 卡洛克斯 asks for an opponent: the server has a name for its cards only. */}
+              {players[c.id] ? "对手" : c.label}
             </button>
           );
         })}
@@ -1023,11 +978,11 @@ function Chain({ snapshot, objects, meId, onHover }: { snapshot: Snapshot; objec
               key={(item.stackItemId as string) ?? i}
               data-stack={item.stackItemId as string}
               className={`chain__item chain__item--${item.controllerId === meId ? "me" : "opp"}${next ? " is-next" : ""}`}
-              onMouseEnter={(e) => onHover(no ?? null, undefined, e.currentTarget.getBoundingClientRect())}
+              onMouseEnter={(e) => onHover(no ?? null, undefined, e.currentTarget)}
               onMouseLeave={() => onHover(null)}
               {...holdToRead(no)}
             >
-              {info?.image ? <img className="chain__art" src={info.image} alt="" /> : <span className="chain__art card__back" />}
+              {info?.image ? <img className="chain__art" src={smallArt(info.image)} alt="" /> : <span className="chain__art card__back" />}
               <div className="chain__body">
                 <p className="chain__name">{name}</p>
                 {!hidden && abilityText && info && <p className="chain__ability">{abilityText}</p>}

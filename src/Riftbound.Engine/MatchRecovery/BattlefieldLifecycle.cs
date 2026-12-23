@@ -966,11 +966,6 @@ public static partial class MatchRecoveryValidator
                 $"snapshot for {view.PlayerId} timing {payloadLabel}",
                 "attacker object id",
                 errors);
-            ValidateBattleResolutionParticipantObjectListCount(
-                attackerObjectIds,
-                $"snapshot for {view.PlayerId} timing {payloadLabel}",
-                "attacker object id",
-                errors);
             ValidateSnapshotPayloadRequiredStringListPayloadShape(
                 resolutionPayload,
                 "defenderObjectIds",
@@ -983,10 +978,11 @@ public static partial class MatchRecoveryValidator
                 $"snapshot for {view.PlayerId} timing {payloadLabel}",
                 "defender object id",
                 errors);
-            ValidateBattleResolutionParticipantObjectListCount(
+            ValidateBattleResolutionHasParticipants(
+                attackerObjectIds,
                 defenderObjectIds,
                 $"snapshot for {view.PlayerId} timing {payloadLabel}",
-                "defender object id",
+                "participant object id",
                 errors);
             ValidateSnapshotPayloadRequiredStringListPayloadShape(
                 resolutionPayload,
@@ -1580,22 +1576,18 @@ public static partial class MatchRecoveryValidator
         return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     }
 
-    private static void ValidateBattleResolutionParticipantObjectListCount(
-        IReadOnlyList<string>? objectIds,
+    // Each side brought a unit (CN 463), but one side's may all have been taken over since (CN 323.2.b).
+    private static void ValidateBattleResolutionHasParticipants(
+        IReadOnlyList<string>? attackerObjectIds,
+        IReadOnlyList<string>? defenderObjectIds,
         string payloadLabel,
         string objectLabel,
         List<string> errors)
     {
-        if (objectIds is null)
+        if (attackerObjectIds is not null && defenderObjectIds is not null && attackerObjectIds.Count + defenderObjectIds.Count < 2)
         {
-            return;
+            errors.Add($"{payloadLabel} {objectLabel} list must name at least two units");
         }
-
-        if (objectIds.Count == 0)
-        {
-            errors.Add($"{payloadLabel} {objectLabel} list must not be empty");
-        }
-
     }
 
     private static void ValidateBattleResolutionResultListObjectMembership(
