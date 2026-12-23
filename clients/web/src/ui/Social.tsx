@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { client, type ClientState, type Friend, type IncomingInvite, type OnlinePlayer } from "../net/client";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { client, type ClientState, type Friend, type IncomingInvite, type LobbyChatLine, type OnlinePlayer } from "../net/client";
 import { openingTag, type OpeningRule } from "../game/opening";
 import { draftSetsText } from "../game/draft";
 import { OFFICIAL_PACKS } from "../game/sealed";
@@ -60,26 +60,47 @@ export function useSecondsLeft(deadline: number | undefined) {
   return deadline ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) : 0;
 }
 
+/** The lines from others after the last one seen. One that has dropped out of the list counts everything as new. */
+export function unreadLines(lines: LobbyChatLine[], seen: string, me: string) {
+  return lines.slice(lines.findIndex((l) => l.messageId === seen) + 1).filter((l) => l.playerId !== me).length;
+}
+
 /**
- * Lobby chat lines from others this account has not seen: those after the last line it had open, remembered per
- * server and account. A line it last saw that has dropped out of the list counts everything as new.
+ * How many lobby chat lines this account has not seen, and what takes note of the newest one coming into view. The last
+ * one seen is remembered per server and account.
  */
-export function useChatUnread(state: ClientState, open: boolean) {
+export function useChatUnread(state: ClientState) {
   const key = `riftbound.web.chatSeen.${state.server}.${state.handle}`;
   const [seen, setSeen] = useState(() => localStorage.getItem(key) ?? "");
-  const lines = state.lobbyChat;
-  const newest = lines.at(-1)?.messageId;
-  useEffect(() => {
-    if (!open || !newest || newest === seen) return;
-    setSeen(newest);
-    try {
-      localStorage.setItem(key, newest);
-    } catch {
-      /* seen for this visit only */
-    }
-  }, [open, newest, seen, key]);
-  const from = lines.findIndex((l) => l.messageId === seen);
-  return lines.slice(from + 1).filter((l) => l.playerId !== state.handle).length;
+  const see = useCallback(
+    (id: string) => {
+      setSeen(id);
+      try {
+        localStorage.setItem(key, id);
+      } catch {
+        /* seen for this visit only */
+      }
+    },
+    [key],
+  );
+  return [unreadLines(state.lobbyChat, seen, state.handle), see] as const;
+}
+
+/** How much of a line counts as all of it: at the end of its list a fraction of a pixel can stay cut off. */
+const WHOLE = 0.9;
+
+/** Calls `seen` once `line` is on screen: scrolled to in its own list, and that part of the list inside the window. */
+export function whenSeen(line: Element, seen: () => void) {
+  const watcher = new IntersectionObserver(
+    (entries) => {
+      if (entries.at(-1)!.intersectionRatio < WHOLE) return;
+      watcher.disconnect();
+      seen();
+    },
+    { threshold: WHOLE },
+  );
+  watcher.observe(line);
+  return () => watcher.disconnect();
 }
 
 /**
@@ -107,8 +128,8 @@ export function SocialPanel({
   onTalk: (handle: string | null) => void;
   chatOpen: boolean;
   onChat: (open: boolean) => void;
-  /** The lobby chat came into view, or left it. */
-  onSeen: (seen: boolean) => void;
+  /** The newest line of the lobby chat came into view. */
+  onSeen: (messageId: string) => void;
   unread: number;
   extra?: ReactNode;
   /** Joins each waiting host's open table, from the lobby's room list (asking a locked one's password). */
@@ -407,41 +428,37 @@ function LobbyChat({
   onOpen: (handle: string) => void;
   open: boolean;
   onToggle: () => void;
-  onSeen: (seen: boolean) => void;
+  onSeen: (messageId: string) => void;
   unread: number;
 }) {
-  const box = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const watcher = new IntersectionObserver(([at]) => onSeen(at.isIntersecting), { threshold: 0.5 });
-    watcher.observe(box.current!);
-    return () => {
-      watcher.disconnect();
-      onSeen(false);
-    };
-  }, [onSeen]);
   return (
-    <section ref={box} className={`lobbychat${open ? "" : " is-shut"}`} id="lobby-chat">
+    <section className={`lobbychat${open ? "" : " is-shut"}`} id="lobby-chat">
       <h2>
         <button className="lobbychat__toggle" aria-expanded={open} onClick={onToggle}>
           大厅聊天
           {!open && unread > 0 && <b className="lobbychat__unread">{unread}</b>}
         </button>
       </h2>
-      {open && <ChatLines state={state} onOpen={onOpen} />}
+      {open && <ChatLines state={state} onOpen={onOpen} onSeen={onSeen} />}
     </section>
   );
 }
 
-function ChatLines({ state, onOpen }: { state: ClientState; onOpen: (handle: string) => void }) {
+function ChatLines({ state, onOpen, onSeen }: { state: ClientState; onOpen: (handle: string) => void; onSeen: (messageId: string) => void }) {
   const { text, setText, sending, submit } = useChatDraft((line) => client.sendLobbyChat(line));
   const lines = state.lobbyChat;
   // The list stays at 100 lines as the oldest one drops off.
-  const { box, onScroll } = useFollow<HTMLOListElement>(lines.at(-1)?.messageId);
+  const newest = lines.at(-1)?.messageId;
+  const { box, onScroll } = useFollow<HTMLOListElement>(newest);
+  const last = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (newest && last.current) return whenSeen(last.current, () => onSeen(newest));
+  }, [newest, onSeen]);
   return (
     <>
       <ol className="lobbychat__lines" ref={box} role="log" onScroll={onScroll}>
         {lines.map((l) => (
-          <li key={l.messageId} className={l.playerId === state.handle ? "is-me" : undefined} title={clock(l.sentAtUtc)}>
+          <li key={l.messageId} ref={l.messageId === newest ? last : undefined} className={l.playerId === state.handle ? "is-me" : undefined} title={clock(l.sentAtUtc)}>
             <button className="lobbychat__who" onClick={() => onOpen(l.playerId)}>
               <Name handle={l.playerId} />
             </button>

@@ -132,11 +132,10 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const [gallerySet, setGallerySet] = useState<string | undefined>();
   // The constructed modes show the chosen deck; 换一套 lists them all.
   const [allDecks, setAllDecks] = useState(false);
-  // The chat stands open until the player folds it. Its lines count as read while they are on screen: on a narrower
-  // window the chat is below the lobby.
+  // The chat stands open until the player folds it. Its lines count as read once the newest one is on screen: on a
+  // narrower window the chat is below the lobby.
   const chatOpen = useLobbyChatOpen();
-  const [chatSeen, setChatSeen] = useState(false);
-  const unread = useChatUnread(state, chatOpen && chatSeen);
+  const [unread, seeChat] = useChatUnread(state);
   const [stepsDone, setStepsDone] = useState(firstStepsDone);
   const shown = useRef(view);
   useEffect(() => {
@@ -706,7 +705,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
         onTalk={setTalking}
         chatOpen={chatOpen}
         onChat={setLobbyChatOpen}
-        onSeen={setChatSeen}
+        onSeen={seeChat}
         unread={unread}
         extra={activity}
         tables={tables}
