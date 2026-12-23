@@ -36,13 +36,13 @@ public sealed partial class CoreRuleEngine
     private static int Steps(IEnumerable<RuleChoiceAnswer> answers)
         => answers.TakeWhile(answer => !JoinsEndedStep(answer)).Count(answer => !answer.PrivateLook);
 
+    private static bool KeptInPrivate(RuleChoiceAnswer answer) => answer.PrivateLook && !JoinsEndedStep(answer);
+
     // Everyone sees the id of a choice that all may know of, so it does not count the cards kept in private. A private question
-    // has an id of its own, or an answer sent twice would answer the next question.
-    private static string RuleChoiceId(MatchState origin, IReadOnlyCollection<RuleChoiceAnswer> before, RuleChoiceRequest request)
-    {
-        var kept = before.Count(answer => answer.PrivateLook && !JoinsEndedStep(answer));
-        return $"REPLACEMENT:{origin.Tick}:{before.Count - kept}" + (IsPrivateLook(request) ? $":{kept}" : "");
-    }
+    // has an id of its own, or an answer sent twice would answer the next question. It counts only what its player has kept:
+    // more would tell them that the opponent found such a card as well.
+    private static string RuleChoiceId(MatchState origin, IEnumerable<RuleChoiceAnswer> before, RuleChoiceRequest request, int keptByPlayer)
+        => $"REPLACEMENT:{origin.Tick}:{before.Count(answer => !KeptInPrivate(answer))}" + (IsPrivateLook(request) ? $":{keptByPlayer}" : "");
 
     private static KeptLook? KeepPrivateLook(RuleChoiceContinuation asked)
     {

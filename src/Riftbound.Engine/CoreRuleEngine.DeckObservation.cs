@@ -331,8 +331,9 @@ public sealed partial class CoreRuleEngine
         if(!state.StackItems.Where(s=>s.ObservedDeckPlay is not null).Select(s=>s.ObservedDeckPlay!.Id)
             .SequenceEqual(captured.Select(c=>c.Id)))return false;
         if(!captured.Select(c=>c.CapturedTick).SequenceEqual(captured.Select(c=>c.CapturedTick).Order()))return false;
+        // Each look before a reveal sees the top card that the one before it left there.
         foreach(var group in captured.GroupBy(c=>(c.CapturedTick,c.Instruction.Parent.StackItemId,c.Instruction.PlayerId,
-            c.Instruction.Kind,c.Instruction.ExecutionIndex,c.Instruction.SelectionReveal)))
+            c.Instruction.Kind,c.Instruction.ExecutionIndex,c.Instruction.SelectionReveal,c.Instruction.BeforeReveal?.InstanceIndex)))
         {
             var seen=group.First().Instruction.Seen;
             if(group.Any(c=>!seen.SequenceEqual(c.Instruction.Seen)))return false;
