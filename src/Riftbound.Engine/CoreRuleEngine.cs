@@ -170,6 +170,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             completed = RecordUnitControlHistory(state, completed);
             completed = RecordLevelTargetHistory(state, completed);
             completed = RecordUnitEventTurnPlayHistory(state, completed);
+            completed = RecordUnfinishedDamage(completed);
             return ValueTask.FromResult(RecordPaidPermanentPlayHistory(state, completed));
         }
 
@@ -22380,7 +22381,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                         if (sourceReplayDamage > 0)
                             sourceReplayProgress = sourceReplayProgress with { DamageOccurrences = [..sourceReplayProgress.DamageOccurrences,
                                 new(stackItem.StackItemId, state.Tick, new(targetObjectId, targetState.ObjectGeneration), sourceReplayDamage, targetState.CardNo)] };
-                        sourceReplayChoice = SourceReplayChoice(state, stackItem, sourceReplayProgress, new(targetObjectId, targetState.ObjectGeneration), damagedController!);
+                        sourceReplayChoice = SourceReplayChoice(state, stackItem, sourceReplayProgress,
+                            [new(new(targetObjectId, targetState.ObjectGeneration), damagedController!)]);
                     }
 
                     if (behavior.DelayedDestructionReward is not null)

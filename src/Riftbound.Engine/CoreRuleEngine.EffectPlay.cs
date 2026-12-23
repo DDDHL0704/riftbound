@@ -576,6 +576,15 @@ public sealed partial class CoreRuleEngine
     {
         if(pending.Parent.ObservedPlayPermission is not null)return FinishObservedDeckPlay(state,pending,playEvents);
         if (pending.Parent.DeckPlaySequence is not null) return FinishDeckPlaySequence(state, intent, pending, playEvents);
+        // Once the spell is back on the chain nobody else can play the same card, so only a refusal passes the question on.
+        if (pending.SourceReplay is { Later: { } later } declined && playedSourceObjectId is null)
+        {
+            var next = SourceReplayChoice(state, pending.Parent, declined.Progress, later);
+            state = state with { PendingEffectPlay = next, ActivePlayerId = next.PlayerId, PriorityPlayerId = null, PassedPriorityPlayerIds = [] };
+            var refused = new GameEvent("EFFECT_PLAY_DECLINED", "未再次打出此法术", new Dictionary<string, object?> {
+                ["playerId"] = intent.PlayerId, ["sourceObjectId"] = pending.Parent.SourceObjectId, ["parentStackItemId"] = pending.Parent.StackItemId });
+            return new(true, null, state, [.. playEvents, refused], ResolutionResult.BuildSnapshots(state), BuildCorePrompts(state));
+        }
         if (pending.SourceReplay is not null)
             pending = pending with { Parent = pending.Parent with { SourceReplayDecisionCompleted = true } };
         var parent = pending.Parent;
