@@ -204,6 +204,77 @@ export function readSealedSetup(server: string, handle: string, sets: SealedSet[
   return { mixed: Boolean(saved?.mixed), packs: packs.map((p) => ({ setCode: p.setCode, count: p.count })), bestOf: saved?.bestOf === 3 ? 3 : 1 };
 }
 
+/**
+ * The sealed options as a player sets them. Both ways to play and both kinds of packs keep their own choices, so
+ * switching back finds them as they were.
+ */
+export type SealedForm = {
+  drafting: boolean;
+  mixing: boolean;
+  /** One set, and how many packs of it (four each in a draft). */
+  set: string;
+  count: number;
+  /** A mix: packs per set, or the set of each of a draft's four rounds. */
+  mix: Record<string, number>;
+  draftMix: string[];
+  bestOf: 1 | 3;
+};
+
+/** The options to start from: the last setup's, and the defaults for whatever it did not use. */
+export function sealedForm(sets: SealedSet[], last: SealedSetup | null): SealedForm {
+  const [only] = last && !last.mixed ? last.packs : [];
+  return {
+    drafting: Boolean(last?.draftSets),
+    mixing: last?.mixed ?? false,
+    set: (last?.draftSets && !last.mixed ? last.draftSets[0] : only?.setCode) ?? sets[0]?.setCode ?? "",
+    count: only?.count ?? OFFICIAL_PACKS,
+    // An even split of the first two sets adds up to the official six.
+    mix: Object.fromEntries(
+      sets.map((s, i) => [s.setCode, last?.mixed && !last.draftSets ? (last.packs.find((p) => p.setCode === s.setCode)?.count ?? 0) : i > 1 ? 0 : sets.length > 1 ? 3 : 6]),
+    ),
+    draftMix: last?.draftSets && last.mixed ? last.draftSets : sets.length ? Array.from({ length: DRAFT_ROUNDS }, (_, i) => sets[i % sets.length].setCode) : [],
+    bestOf: last?.bestOf ?? 1,
+  };
+}
+
+/** A mix's packs in the order the sets are listed, and how many that makes. */
+export const mixPacks = (form: SealedForm, sets: SealedSet[]): SealedPackChoice[] =>
+  sets.flatMap((s) => (form.mix[s.setCode] > 0 ? [{ setCode: s.setCode, count: form.mix[s.setCode] }] : []));
+export const packTotal = (packs: SealedPackChoice[]) => packs.reduce((a, p) => a + p.count, 0);
+export const mixFits = (total: number) => total >= MIX_MIN_PACKS && total <= MIX_MAX_PACKS;
+
+/** What the options add up to; null while they cannot open a room (no set yet, a mix outside 6–12 packs). */
+export function sealedSetup(form: SealedForm, sets: SealedSet[]): SealedSetup | null {
+  const { drafting, mixing, set, count, draftMix, bestOf } = form;
+  if (!mixing && !set) return null;
+  if (drafting) {
+    const draftSets = mixing ? draftMix : Array.from({ length: DRAFT_ROUNDS }, () => set);
+    return draftSets.length === DRAFT_ROUNDS ? { mixed: mixing, packs: [], bestOf: 3, draftSets } : null;
+  }
+  const packs = mixing ? mixPacks(form, sets) : [{ setCode: set, count }];
+  return !mixing || mixFits(packTotal(packs)) ? { mixed: mixing, packs, bestOf } : null;
+}
+
+/** What a sealed room is opened with, in the words the server takes: for a new room and for an invitation alike. */
+export type SealedTerms = {
+  format: "sealed";
+  bestOf: 1 | 3;
+  /** The one set: six packs each, or four in a draft. */
+  setCode?: string | null;
+  /** Any other packs, in order. */
+  packs?: SealedPackChoice[];
+  twoPlayerDraft?: boolean;
+  /** A draft with a set for each of its four rounds. */
+  draftSets?: string[];
+};
+
+export function sealedTerms({ mixed, packs, bestOf, draftSets }: SealedSetup): SealedTerms {
+  if (draftSets) return { format: "sealed", bestOf: 3, twoPlayerDraft: true, ...(mixed ? { draftSets } : { setCode: draftSets[0] }) };
+  // Six packs of one set stay the official room; any other count is sent as a one-set pack list.
+  if (!mixed && packs[0].count === OFFICIAL_PACKS) return { format: "sealed", bestOf, setCode: packs[0].setCode };
+  return { format: "sealed", bestOf, setCode: null, packs };
+}
+
 export function packMixLabel(packs: SealedPackChoice[], sets: SealedSet[]) {
   return packs.map((p) => `${sets.find((s) => s.setCode === p.setCode)?.name ?? p.setCode}×${p.count}`).join(" + ");
 }

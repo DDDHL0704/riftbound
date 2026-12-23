@@ -236,16 +236,45 @@
   font-size: 13px;
   color: var(--muted);
 }
-/* The rules of the friend room an invitation proposes, opened under the player's row. */
+/* While the options of an invitation are open, the half of the column they are in has the room and the other gives way. */
+@media (min-width: 1280px) {
+  .online:has(.online__invite) {
+    flex: 0 1 auto;
+    max-height: 70%;
+  }
+  /* The lobby chat gives up its lines, never its heading and its box to write in. */
+  .online:has(.online__invite) ~ .lobbychat:not(.is-shut) {
+    flex: 1 0 auto;
+  }
+  .online:has(.online__invite) ~ .lobbychat .lobbychat__lines {
+    flex: 1 1 0;
+  }
+  .social:has(.dm .online__invite) > .online {
+    max-height: 24%;
+  }
+}
+.social:has(.online__invite) .lobbychat__lines {
+  min-height: 0;
+}
+/* The table an invitation proposes, opened under the player's row. Its button stays in view while the options scroll. */
 .online__invite {
   grid-column: 1 / -1;
-  display: grid;
-  gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 10px;
   margin: 2px 0 6px;
-  padding: 10px;
+  padding: 9px;
   border: 1px solid rgba(240, 181, 74, 0.24);
   border-radius: 12px;
   background: rgba(0, 0, 0, 0.22);
+}
+/* Each a line of its own; the small controls share one where they fit. */
+.online__invite > .seg,
+.online__invite > .tray__mix,
+.online__invite > .dsets,
+.online__invite > button[type="submit"] {
+  flex: 1 0 100%;
 }
 .online__invite .seg {
   display: flex;
@@ -254,9 +283,60 @@
 }
 .online__invite .seg__opt {
   flex: 1 1 auto;
-  min-height: 30px;
+  min-height: 27px;
   padding: 0 10px;
   font-size: 13px;
+}
+.online__invite > button[type="submit"] {
+  position: sticky;
+  bottom: 0;
+}
+/* A sealed one's options are the tray's, narrower: the last setup in small chips, a mix's sets under each other, a
+   draft's four packs in one row. */
+.online__invite .rcard__terms.tray__last > span {
+  padding: 4px 9px;
+  font-size: 13px;
+}
+.online__invite .tray__mix {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 4px 8px;
+}
+.online__invite .tray__mix .mix > span:first-child {
+  margin-right: auto;
+}
+.online__invite .dsets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.online__invite .dsets__pack {
+  width: auto;
+  padding: 8px 3px 6px;
+  font-size: 12px;
+}
+.online__invite .dsets__pack .packs__mini {
+  width: 40px;
+  height: 61px;
+}
+/* The last opponent's table, under their row. */
+.online__again {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+/* The terms break between their parts, never inside a set's name. */
+.online__again > span,
+.invite__text > span {
+  word-break: keep-all;
+}
+.online__again .btn {
+  flex: none;
 }
 
 /* Friends: a request waits with its two answers; the friend being talked to stays lit; unread messages are counted. */
@@ -444,6 +524,9 @@
   min-height: 28px;
 }
 .dm .online__invite {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
   margin: 0 0 10px;
 }
 .dm span.lobbychat__who {
@@ -486,6 +569,12 @@
     max-height: 300px;
     border-right: 0;
     border-bottom: 1px solid var(--line);
+  }
+}
+/* The page itself scrolls there, so open options need no list of their own to scroll in. */
+@media (max-width: 1279px) {
+  .online:has(.online__invite) {
+    max-height: none;
   }
 }
 
