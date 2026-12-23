@@ -39,6 +39,7 @@ public sealed partial class CoreRuleEngine
         var publicZones = zones.ToDictionary(p => p.Key, p => new PlayerZones([], [], [],
             Field(p.Value.Base), Field(p.Value.Battlefields), p.Value.Graveyard.ToArray(), Field(p.Value.Banished),
             Field(p.Value.LegendZone), Field(p.Value.ChampionZone)), StringComparer.Ordinal);
+        RefreshFriendlyEquipmentPower(publicZones, visible);
         var publicLocations = ReconcileObjectLocations(locations ?? state.ObjectLocations, zones)
             .Where(p => visible.ContainsKey(p.Key)).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
         return new(publicZones, visible, publicLocations, state.UntilEndOfTurnEffects
@@ -112,9 +113,11 @@ public sealed partial class CoreRuleEngine
     {
         try {
             if (context.Repetition is not null) return false;
-            // The standalone public frame has no match clock. Its captured
-            // copy receipt still needs its actual attachment tick to validate.
-            var state = MightFrameState(context.Frame) with { Tick = context.Origin?.CapturedTick ?? 0 };
+            // The standalone public frame has no match clock. The latest tick it names stands in for one, because a copy
+            // receipt and the face history of a card are checked against the clock.
+            var state = MightFrameState(context.Frame) with { Tick = context.Frame.CardObjects.Values
+                .SelectMany(card => card.CopyFaceTransitions ?? []).Select(change => change.Tick)
+                .Append(context.Origin?.CapturedTick ?? 0).Max() };
             if (!state.CardObjects.TryGetValue(context.SourceObjectId, out var before)) return false;
             var cards = new Dictionary<string, CardObjectState>(state.CardObjects, StringComparer.Ordinal);
             if (IsTokenObject(before)) cards.Remove(before.ObjectId);
@@ -159,7 +162,7 @@ public sealed partial class CoreRuleEngine
                 || p.Value.Hand.Count != 0 || p.Value.MainDeck.Count != 0 || p.Value.RuneDeck.Count != 0)
             || frame.CardObjects.Any(p => p.Value is null || p.Key != p.Value.ObjectId || p.Value.IsFaceDown
                 || (state.CardObjects.TryGetValue(p.Key, out var current)
-                    ? current.ObjectGeneration < p.Value.ObjectGeneration || current.ObjectGeneration == p.Value.ObjectGeneration && current.CardNo != p.Value.CardNo
+                    ? !ValidHistoricalFace(state, current, p.Value)
                     : !IsTokenObject(p.Value)))) return false;
         if (!state.CardObjects.TryGetValue(source, out var departed))
             return IsTokenObject(unit) && ResolveCurrentFieldUnitPower(MightFrameState(frame), unit) == context.Might;

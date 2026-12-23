@@ -66,6 +66,10 @@ public sealed partial class CoreRuleEngine
 
     private static string EnemyUnitTargetMarker(string actor) => "TARGETED_ENEMY_UNIT_THIS_TURN:" + actor;
 
+    private static bool ChoosesEnemyUnit(MatchState state, string player, IEnumerable<string> targets)
+        => targets.Any(id => state.CardObjects.TryGetValue(id, out var target) && IsObjectOnField(state.PlayerZones, id)
+            && !target.IsFaceDown && target.Tags.Contains(CardObjectTags.UnitCard) && target.ControllerId != player);
+
     // Track confirmed targets for every skill/spell through the shared stack;
     // paying a non-target cost never counts as choosing an enemy unit.
     private static ResolutionResult RecordEnemyUnitTargets(MatchState before, ResolutionResult result)
@@ -76,10 +80,7 @@ public sealed partial class CoreRuleEngine
             if (item.EmpowerActivation is not null) continue;
             var targets = Chosen(item);
             if (before.StackItems.FirstOrDefault(i => i.StackItemId == item.StackItemId) is { } prior && Chosen(prior).SequenceEqual(targets)) continue;
-            if (targets.Any(id => before.CardObjects.TryGetValue(id, out var target)
-                && IsObjectOnField(before.PlayerZones, id) && !target.IsFaceDown
-                && target.Tags.Contains(CardObjectTags.UnitCard) && target.ControllerId != item.ControllerId))
-                markers.Add(EnemyUnitTargetMarker(item.ControllerId));
+            if (ChoosesEnemyUnit(before, item.ControllerId, targets)) markers.Add(EnemyUnitTargetMarker(item.ControllerId));
         }
         if (markers.Count == result.State.UntilEndOfTurnEffects.Count) return result;
         var next = result.State with { UntilEndOfTurnEffects = markers.Order(StringComparer.Ordinal).ToArray() };

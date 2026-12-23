@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { smallArt } from "../../game/art";
 import { abilityText, cardInfo, cardName } from "../../game/cards";
 import { chainTargets } from "../../game/chainTargets";
 import type { GameObject, Snapshot, StackItem } from "../../game/types";
@@ -97,7 +98,7 @@ export function ChainChip({ snapshot, meId, open, onToggle }: { snapshot: Snapsh
         {pile
           .map((item, i) => {
             const art = masked(item) ? undefined : cardInfo(item.cardNo as string | undefined)?.image;
-            return art ? <img key={i} src={art} alt="" style={{ zIndex: 3 - i }} /> : <span key={i} className="card__back" style={{ zIndex: 3 - i }} />;
+            return art ? <img key={i} src={smallArt(art)} alt="" style={{ zIndex: 3 - i }} /> : <span key={i} className="card__back" style={{ zIndex: 3 - i }} />;
           })
           .reverse()}
       </span>
@@ -194,7 +195,7 @@ export function ChainViewer({
                     {e.cardNo && cardInfo(e.cardNo)?.image ? (
                       <img
                         className="chainview__art"
-                        src={cardInfo(e.cardNo)?.image}
+                        src={smallArt(cardInfo(e.cardNo)!.image!)}
                         alt=""
                         onMouseEnter={(ev) => onHover(e.cardNo ?? null, undefined, ev.currentTarget)}
                         onMouseLeave={() => onHover(null)}

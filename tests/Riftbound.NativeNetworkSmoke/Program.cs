@@ -190,7 +190,7 @@ static async Task VerifyRoomIdentityBoundaryAsync(string url, string room, strin
         if (mode == "OTHER_HANDLE")
         {
             var suffix = Guid.NewGuid().ToString("N");
-            if (!(await untrusted.AuthenticateAsync("other" + suffix, "other-key-" + suffix, ct)).Authenticated)
+            if (!(await untrusted.AuthenticateAsync("other" + suffix[..12], "other-key-" + suffix, ct)).Authenticated)
                 throw new InvalidOperationException("Separate test identity could not authenticate.");
         }
         var expectedCode = mode == "OTHER_HANDLE" ? ErrorCodes.IdentityMismatch : ErrorCodes.AuthenticationRequired;

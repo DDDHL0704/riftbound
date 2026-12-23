@@ -1964,7 +1964,7 @@ public static partial class MatchRecoveryValidator
             objectPayload,
             "untilEndOfTurnEffects",
             cardObject.UntilEndOfTurnEffects.Where(text => !BattleLimitedMarkers.PrivateMarker(text))
-                .Select(CoreRuleEngine.PublicTemporaryActivationEffect).ToArray(),
+                .Select(CoreRuleEngine.PublicEffectText).ToArray(),
             "until-end-of-turn effects",
             "until-end-of-turn effect",
             errors);
@@ -2031,6 +2031,8 @@ public static partial class MatchRecoveryValidator
         }
 
         if (effectKind == CoreRuleEngine.BoonAmplifierEffect) {
+            // The spell has left this viewer's sight, and its id with it. ValidateDynamicPowerAuraViews matches the row itself.
+            if (sourceObjectId == "HIDDEN") return;
             if (scope != "OBJECT" || duration != "UNTIL_END_OF_TURN" || !effectId.StartsWith("BOON_MIGHT:", StringComparison.Ordinal)
                 || !effectId.EndsWith(":" + targetObjectId, StringComparison.Ordinal)
                 || effectId.Length <= 12 + targetObjectId.Length
@@ -4073,7 +4075,7 @@ public static partial class MatchRecoveryValidator
             ValidateLocationDamageViews(view.Snapshot.Stack, authoritativeState, errors, $"snapshot for {view.PlayerId}");
             ValidateDamageMarkerViews(view.Snapshot, authoritativeState, errors, $"snapshot for {view.PlayerId}");
             ValidateBattleLimitedView(view, authoritativeState, errors);
-            ValidateDynamicPowerAuraViews(view.Snapshot, authoritativeState, errors, $"snapshot for {view.PlayerId}");
+            ValidateDynamicPowerAuraViews(view.Snapshot, authoritativeState, view.PlayerId, errors, $"snapshot for {view.PlayerId}");
             ValidateEmpoweredViews(view.Snapshot, authoritativeState, view.PlayerId, errors, $"snapshot for {view.PlayerId}");
             ValidateBeginningRecycleViews(view.Snapshot, authoritativeState, errors, $"snapshot for {view.PlayerId}");
             ValidateBeginningRuneViews(view.Snapshot, authoritativeState, errors, $"snapshot for {view.PlayerId}");
@@ -4167,14 +4169,14 @@ public static partial class MatchRecoveryValidator
             || (kind == StaticAuraKinds.FriendlyUnitsPower
                 && StaticAuraSpecRules.GetStaticAuras(sourceCardNo).Any(a => a.PowerDeltaIfSourceEmpowered.HasValue));
 
-    private static void ValidateDynamicPowerAuraViews(SnapshotDto snapshot, MatchState state, List<string> errors, string label)
+    private static void ValidateDynamicPowerAuraViews(SnapshotDto snapshot, MatchState state, string viewer, List<string> errors, string label)
     {
         if (state.UntilEndOfTurnEffects is null || state.UntilEndOfTurnEffects.Any(effect => effect is null))
         {
             errors.Add($"{label} dynamic power auras require a valid authoritative effect list");
             return;
         }
-        var expected = state.ContinuousEffects.Where(e => IsValidatedDynamicPowerAura(e.EffectKind, e.SourceCardNo))
+        var expected = CoreRuleEngine.PublicContinuousEffects(state, viewer).Where(e => IsValidatedDynamicPowerAura(e.EffectKind, e.SourceCardNo))
             .ToDictionary(e => e.EffectId, StringComparer.Ordinal);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         if (snapshot.Timing is not null && TryReadObjectList(snapshot.Timing, "continuousEffects", out var effects))

@@ -31,7 +31,7 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
                 ["HOST"] = host with { TokenFactoryCardNo = P6TokenFactoryCatalog.ImageTokenCardNo,
                     CopyFaceTransitions = [new(0, host.ObjectGeneration, P6TokenFactoryCatalog.ImageTokenCardNo, host.CardNo!)] } } };
         }
-        var game = new VenBasicFlowSpellTests.Driver(initial);
+        var game = new VenBasicFlowSpellTests.Driver(initial); initial = game.State;
         var id = TemplateId(initial, "摧毁此牌");
         var generation = initial.CardObjects["HOST"].ObjectGeneration;
         await RejectBorrowedResource(initial, "HOST", id, ["ALLY"]);

@@ -183,6 +183,12 @@ public static class GameEventObjectRefProjector
                 payload = payload.Where(field => field.Key != "setAsidePositions").ToDictionary();
             }
 
+            // The text of an expired or spent effect can be the only place that names its source.
+            var effects = ReadStringList(gameEvent.Payload.GetValueOrDefault("effectIds")).ToArray();
+            if (effects.Length > 0)
+                foreach (var id in state.CardObjects.Keys)
+                    if (effects.Any(effect => effect.Contains(id, StringComparison.Ordinal))) Hide(id);
+
             // IDs also appear inside payment, stack and choice IDs. Redact
             // those aliases together with the object they identify.
             var ids = hiddenReferences.Where(id => id != "HIDDEN").OrderByDescending(id => id.Length).ToArray();

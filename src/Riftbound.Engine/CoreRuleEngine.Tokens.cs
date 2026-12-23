@@ -113,7 +113,7 @@ public sealed partial class CoreRuleEngine
             if (ceased.Count > 0)
                 state = state with { UntilEndOfTurnEffects = SetBattleResponseDeclarationContextMarker(state.UntilEndOfTurnEffects,
                     BuildBattleResponseDeclarationContextMarker(context.BattlefieldId, context.AttackerObjectIds, context.DefenderObjectIds,
-                        context.OptionalCosts, context.BattlefieldTargetObjectIds, context.InitialFocusPlayerId, context.InitialAttackingPlayerId,
+                        context.OptionalCosts, context.InitialFocusPlayerId, context.InitialAttackingPlayerId,
                         context.CombatStarted, context.InitialRolesEstablished, ceased, context.PublicObjectBindings)) };
         }
         state = RecordCeasedShowcaseTokens(before, state, departed);

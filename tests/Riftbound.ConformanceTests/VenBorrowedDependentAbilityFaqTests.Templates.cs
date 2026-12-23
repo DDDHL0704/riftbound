@@ -64,7 +64,7 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         Assert.Equal(hash, MatchStateHasher.Hash(result.State));
     }
 
-    private static string TemplateId(MatchState state, string label, string sourceObjectId = "HOST")
+    internal static string TemplateId(MatchState state, string label, string sourceObjectId = "HOST")
         => (ResolutionResult.BuildPrompts(state)["P1"].Candidates ?? [])
             .Where(c => c.Enabled && c.Action == CommandTypes.ActivateAbility
                 && c.Metadata?.GetValueOrDefault("sourceRequirements") is IEnumerable<IReadOnlyDictionary<string, object?>>)

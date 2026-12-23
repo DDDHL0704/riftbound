@@ -49,6 +49,8 @@ public sealed partial class CoreRuleEngine
                         .Select(t => t with { TriggerId = $"spell-remade-{item.StackItemId}-{(item.CompletedRepeatExecutions > 0 ? item.CompletedRepeatExecutions + "-" : "")}{t.TriggerId}" }).ToArray();
                     // CN 753: confirming a remake makes each choice again.
                     effects = MarkEzrealEnemyTargetsThisTurn(context, effects, controlled.ControllerId, controlledBehavior, controlled);
+                    if (ChoosesEnemyUnit(context, controlled.ControllerId, DeclaredTargets(controlled)))
+                        effects = AddUntilEndOfTurnEffect(effects, EnemyUnitTargetMarker(controlled.ControllerId));
                     foreach (var unit in ChosenUnits(cards, controlled))
                         CaptureImmediateTargetSelection(events, zones, cards, [unit.ObjectId], controlled.ControllerId,
                             controlled.StackItemId, spell: true);
@@ -131,7 +133,8 @@ public sealed partial class CoreRuleEngine
             {
                 var execution = executions[i];
                 if (!CardBehaviorRegistry.TryGetByEffectKind(execution.EffectKind, out var definition)) continue;
-                definition = definition with { StandbyPlayFrom = spell.PlayedFromStandby };
+                definition = OptionalExperienceTargetDefinition(ShowcaseDefinition(definition, spell), spell.OptionalCosts)
+                    with { StandbyPlayFrom = spell.PlayedFromStandby };
                 if (!targetsOnly)
                     foreach (var mode in CardBehaviorRegistry.GetAll().Where(d => d.CardNo == spell.CardNo && d.EffectKind != execution.EffectKind && d.SpellModes is null))
                         Add(execution with { EffectKind = mode.EffectKind }, $"第 {i + 1} 次：模式 {mode.Mode}（{mode.DisplayName}）");
@@ -225,13 +228,12 @@ public sealed partial class CoreRuleEngine
     private static bool HasNoLegalSingleTargetRemake(MatchState state, StackItemState spell, string resolvingItemId,
         IReadOnlyList<SpellExecutionState> executions, bool targetsOnly)
     {
-        // A friendly unit declaration uses card objects. With one target slot
-        // and other declarations fixed, zero and each unit exhaust its choices.
+        // With one target slot and the other declarations fixed, no target and each object or chain item in turn
+        // are all the choices there are. A shown card can add slots.
         if (executions.Count != 1 || spell.EffectRepeatCount != 1 || spell.PlayedFromStandby is not null
-            || spell.OptionalCosts.Count != 0) return false;
+            || spell.Showcase is not null) return false;
         var execution = executions[0];
         if (!CardBehaviorRegistry.TryGetByEffectKind(execution.EffectKind, out var behavior)
-            || behavior.TargetScope != CardTargetScopes.FriendlyUnit
             || behavior.RequiredTargetCount != 1 || behavior.AnyNumberOfTargets
             || behavior.UsesFriendlyBattlefieldUnitCountAsMaxTargetCount
             || behavior.CommandedMovement is not null || behavior.MovesTargetsToChosenLocation || behavior.MovesTargetsSequentially

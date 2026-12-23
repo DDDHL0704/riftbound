@@ -517,7 +517,7 @@ public static partial class MatchRecoveryValidator
     }
 
     private static void ValidateObservedDisclosureSnapshot(IReadOnlyDictionary<string, object?> timing,
-        MatchState state, string label, List<string> errors)
+        MatchState state, string viewer, string label, List<string> errors)
     {
         var hasPayment = TryReadObjectValue(timing, "pendingPayment", out var payment) && IsSnapshotPlayerPayloadObject(payment);
         var hasKind = hasPayment && TryReadObjectValue(payment, "deckObservationKind", out _);
@@ -528,6 +528,11 @@ public static partial class MatchRecoveryValidator
         }
         // Derive independently from the authoritative observation preview, not the snapshot producer.
         var observation = pending.Request.Preview?.DeckObservationView;
+        if (observation is { Public: false } && viewer != pending.Request.PlayerId)
+        {
+            if (hasKind) errors.Add($"{label} deck observation disclosure kind gives away a private look");
+            return;
+        }
         var expected = observation?.Public == true ? "REVEAL" : "LOOK";
         if (observation is null || !hasKind || !TryReadObjectValue(payment, "deckObservationKind", out var value)
             || JsonSerializer.SerializeToElement(value) is not { ValueKind: JsonValueKind.String } text
@@ -997,11 +1002,12 @@ public static partial class MatchRecoveryValidator
         MatchState authoritativeState,
         List<string> errors)
     {
+        var authoritativeEffects = CoreRuleEngine.PublicContinuousEffects(authoritativeState, ProjectionViewers.Spectator);
         if (!timing.TryGetValue("continuousEffects", out var continuousEffectsPayload)
             || IsNullSnapshotPayloadValue(continuousEffectsPayload))
         {
             errors.Add("spectator replay frame timing continuous effects are required");
-            var authoritativeEffectCount = authoritativeState.ContinuousEffects.Count;
+            var authoritativeEffectCount = authoritativeEffects.Count;
             if (authoritativeEffectCount > 0)
             {
                 AddSpectatorContinuousEffectCountMismatch(
@@ -1011,7 +1017,7 @@ public static partial class MatchRecoveryValidator
             }
 
             ReportMissingSpectatorContinuousEffectAuthoritativeKeySet(
-                authoritativeState.ContinuousEffects,
+                authoritativeEffects,
                 errors);
             return;
         }
@@ -1019,7 +1025,7 @@ public static partial class MatchRecoveryValidator
         if (!TryReadObjectListValue(continuousEffectsPayload, out var spectatorEffects))
         {
             errors.Add("spectator replay frame timing continuous effects payload is required");
-            var authoritativeEffectCount = authoritativeState.ContinuousEffects.Count;
+            var authoritativeEffectCount = authoritativeEffects.Count;
             if (authoritativeEffectCount > 0)
             {
                 AddSpectatorContinuousEffectCountMismatch(
@@ -1029,12 +1035,11 @@ public static partial class MatchRecoveryValidator
             }
 
             ReportMissingSpectatorContinuousEffectAuthoritativeKeySet(
-                authoritativeState.ContinuousEffects,
+                authoritativeEffects,
                 errors);
             return;
         }
 
-        IReadOnlyList<ContinuousEffectState> authoritativeEffects = authoritativeState.ContinuousEffects.Select(effect => CoreRuleEngine.PublicPlayInstructionEffect(authoritativeState, effect, ProjectionViewers.Spectator)).ToArray();
         var validateAuthoritativeParity = spectatorEffects.Count == authoritativeEffects.Count;
         if (!validateAuthoritativeParity)
         {

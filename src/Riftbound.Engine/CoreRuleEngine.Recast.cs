@@ -145,8 +145,15 @@ public sealed partial class CoreRuleEngine
         return NoopStackResolutionResult(state) with { PendingEffectPlay = pending };
     }
 
+    // 禁忌秘术 RAD·010, errata: “然后将此牌放逐” is about the spell on the chain (CN 391.3.a), so countering it banishes it, too.
+    private static bool BanishesAfterPlay(StackItemState item)
+        => item.AfterPlayRecycle?.TriggerKind == TriggerKinds.ControllerHighCostGraveyardPlaySource;
+
     private static AfterPlayRecycleInstruction? RecycleInstructionFor(MatchState state)
     {
+        if (state.PendingEffectPlay?.Parent is { HighCostPlayObserver: { } highCost } trigger
+            && HighCostGraveyardPlayBehavior(highCost.CardNo).HighCostGraveyardPlayBanishSource)
+            return new(trigger.SourceObjectId, highCost.CardNo, TriggerKinds.ControllerHighCostGraveyardPlaySource, highCost.Source.Generation);
         if (state.PendingEffectPlay is not { } pending || RecastSpec(pending.Parent) is not { } spec
             || spec.Kind == TriggerKinds.UnitConquestRecycleFriendlyPlayGraveyardMechanicalUnit) return null;
         return new(pending.Parent.SourceObjectId, pending.Parent.CardNo, spec.Kind,
@@ -162,7 +169,7 @@ public sealed partial class CoreRuleEngine
         if (!deferred && result.CompletedCardPlayIds?.Contains(item.StackItemId) != true && item.PlayCost is not null
             && result.PendingCardChoice is null && result.PendingEffectPlay is null && result.PendingPayment is null && result.PendingHandChoice is null)
             exited.Add(item);
-        var marked = exited.DistinctBy(s => s.StackItemId).Where(s => s.AfterPlayRecycle is not null).ToArray();
+        var marked = exited.DistinctBy(s => s.StackItemId).Where(s => s.AfterPlayRecycle is not null && !BanishesAfterPlay(s)).ToArray();
         if (marked.Length == 0) return result;
         var zones = result.PlayerZones.ToDictionary(x => x.Key, x => x.Value);
         var cards = result.CardObjects.ToDictionary(x => x.Key, x => x.Value);
@@ -226,5 +233,7 @@ public sealed partial class CoreRuleEngine
     internal static bool ValidRecycleInstruction(AfterPlayRecycleInstruction instruction)
         => !string.IsNullOrWhiteSpace(instruction.SourceObjectId) && instruction.SourceGeneration >= 0
             && instruction.TriggerKind != TriggerKinds.UnitConquestRecycleFriendlyPlayGraveyardMechanicalUnit
-            && RecastSpec(instruction.CardNo, instruction.TriggerKind) is not null;
+            && (instruction.TriggerKind == TriggerKinds.ControllerHighCostGraveyardPlaySource
+                ? HighCostPlaysSourceFromGraveyard(instruction.CardNo) && HighCostGraveyardPlayBehavior(instruction.CardNo).HighCostGraveyardPlayBanishSource
+                : RecastSpec(instruction.CardNo, instruction.TriggerKind) is not null);
 }

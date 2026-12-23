@@ -1,8 +1,9 @@
 import { buildCommand, enabledCandidate, initialSelection, isRecycle, isTap, objectActions, type ObjectAction, type Selection } from "../game/actions";
+import { nextStep } from "../game/cardSteps";
 import { cardInfo } from "../game/cards";
 import { fillByIndex, suggestCombat, suggestEffect } from "../game/decisions";
 import { onlyGains, wayOut } from "../game/ruleChoice";
-import type { Choice, GameObject, Prompt, Snapshot } from "../game/types";
+import type { Candidate, CardInfo, Choice, GameObject, Prompt, SelectionStep, Snapshot } from "../game/types";
 import { chosenTargets, lacksPower, placeFiltered, priced, targetOptions } from "../ui/table/pick";
 
 /*
@@ -30,7 +31,7 @@ export type Option = {
 
 const TEMPO = ["END_TURN", "PASS_PRIORITY", "PASS_FOCUS", "PASS"];
 const HARMFUL = /伤害|摧毁|击晕|眩晕|返回.{0,6}手|放逐|弃置|−\d|-\d|战力减|不能/;
-const HELPFUL = /\+\d|增益|强化|治疗|活跃|获得|抽/;
+const HELPFUL = /\+\d|增益|强化|治疗|活跃|获得|抽|抵挡/;
 
 type Ctx = { prompt: Prompt; snapshot: Snapshot; me: string; level: Level; objects: Record<string, GameObject> };
 
@@ -41,6 +42,7 @@ function allObjects(snapshot: Snapshot) {
 }
 
 const controllerOf = (o?: GameObject) => o?.controllerId ?? o?.ownerId;
+const shielded = (o?: GameObject) => Boolean(o?.tags?.some((t) => t.startsWith("法盾")));
 const shuffle = <T,>(list: T[]) => list.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
 
 /** Picks one choice for a step: harmful effects aim at the opponent's strongest, helpful ones at our own. */
@@ -48,14 +50,16 @@ function preferChoice(ctx: Ctx, choices: Choice[], sourceText: string, taken: st
   const open = choices.filter((c) => !taken.includes(c.id));
   if (!open.length) return undefined;
   if (ctx.level === "easy") return open[Math.floor(Math.random() * open.length)];
-  const harmful = HARMFUL.test(sourceText) && !HELPFUL.test(sourceText.replace(HARMFUL, ""));
+  // Cards drawn on top say nothing of the target: 虚空索敌 damages it, then draws.
+  const harmful = HARMFUL.test(sourceText) && !HELPFUL.test(sourceText.replace(HARMFUL, "").replace(/抽.{1,2}张牌/g, ""));
   const helpful = !harmful && HELPFUL.test(sourceText);
   const score = (c: Choice) => {
     const o = ctx.objects[c.id] ?? ctx.objects[c.id.split(":").pop() ?? ""];
     if (!o) return 0;
     const mine = controllerOf(o) === ctx.me;
     const power = o.effectivePower ?? 0;
-    if (harmful) return (mine ? -100 : 100) + power;
+    // The other player's units with 法盾 cost power to aim at, so those without come first.
+    if (harmful) return (mine ? -100 : shielded(o) ? 50 : 100) + power;
     if (helpful) return (mine ? 100 : -100) + power;
     return 0;
   };
@@ -125,7 +129,7 @@ function worthTaking(ctx: Ctx, action: ObjectAction, text: string, id: string) {
   const o = ctx.objects[id];
   const mine = controllerOf(o) === ctx.me;
   if (o?.location?.zone === "GRAVEYARD") return mine;
-  if (!mine && o?.tags?.some((t) => t.startsWith("法盾"))) return false;
+  if (!mine && shielded(o)) return false;
   if (/移动/.test(text)) return ((action.requirement?.destinationChoicesByTargetObjectId?.[id] ?? []) as Choice[]).some((d) => d.id.startsWith("BASE:"));
   if (/活跃/.test(text)) return mine && Boolean(o?.isExhausted);
   return mine !== HARMFUL.test(text);
@@ -324,6 +328,79 @@ function payOptions(ctx: Ctx): Option[] {
   return out;
 }
 
+/**
+ * Answers steps that each offer their own cards. The skills that ask so send units back to hand (海渊巨兽, 祸心陌客): its
+ * own weakest goes, and the other player's strongest, from a battlefield that has one.
+ */
+function stepByStep(ctx: Ctx, steps: SelectionStep[]): string[] {
+  const { objects, me, level } = ctx;
+  const loss = ({ id }: Choice) => (controllerOf(objects[id]) === me ? 1 : -1) * (objects[id]?.effectivePower ?? 0);
+  const picked: string[] = [];
+  for (let offer = nextStep(steps, picked, objects); offer?.length; offer = nextStep(steps, picked, objects)) {
+    const open = level === "easy" ? shuffle(offer) : [...offer].sort((a, b) => loss(a) - loss(b));
+    picked.push((open.find((c) => nextStep(steps, [...picked, c.id], objects)?.length) ?? open[0]).id);
+  }
+  return picked;
+}
+
+/**
+ * Whether a card does some good when a skill plays it. Of the spells, one that counters has nothing to counter then, and
+ * one that harms has to take its own card unless the other player has one where it looks.
+ */
+function doesGood(ctx: Ctx, card: CardInfo) {
+  const text = card.effect ?? "";
+  if (!/法术/.test(card.category)) return true;
+  if (/无效化/.test(text)) return false;
+  const kind = /单位/.test(text) ? "CARD_TYPE:UNIT" : /装备/.test(text) ? "CARD_TYPE:EQUIPMENT" : undefined;
+  if (!kind || !HARMFUL.test(text)) return true;
+  if (/友方/.test(text) && !/敌方/.test(text)) return false;
+  const zones = /战场[上中]/.test(text) ? ["BATTLEFIELD"] : /基地中/.test(text) ? ["BASE"] : ["BATTLEFIELD", "BASE"];
+  return Object.values(ctx.objects).some((o) => controllerOf(o) !== ctx.me && zones.includes(o.location?.zone) && o.tags?.includes(kind) && !shielded(o));
+}
+
+/** The unit it gives 兰博 to recycle: the weakest in its base, as one at a battlefield may be all that holds it. */
+function spareUnit(ctx: Ctx, source: string): GameObject | undefined {
+  return Object.values(ctx.objects)
+    .filter((o) => o.location?.zone === "BASE" && o.tags?.includes("CARD_TYPE:UNIT") && controllerOf(o) === ctx.me && o.objectId !== source)
+    .sort((a, b) => a.effectivePower - b.effectivePower)[0];
+}
+
+/**
+ * Whether a unit is worth the one 兰博 recycles for it, whose might comes off its mana: it must not be weaker, and must be
+ * payable, as the one recycled is gone even when it is not. One that costs power is left alone.
+ */
+function worthUnit(ctx: Ctx, card: CardInfo, spare: GameObject | undefined) {
+  if (!spare || card.powerCost || (card.power ?? 0) < spare.effectivePower) return false;
+  const { runePool, zones } = ctx.snapshot.players[ctx.me];
+  return (card.cost ?? 0) - spare.effectivePower <= runePool.mana + zones.baseRunes.filter((id) => !ctx.objects[id]?.isExhausted).length;
+}
+
+/** The cards it takes where the server offers some. */
+function chosenCards(ctx: Ctx, choose: Candidate): string[] {
+  const { prompt, objects, level } = ctx;
+  const steps = choose.selectionSteps ?? [];
+  if (nextStep(steps, [], objects)) return stepByStep(ctx, steps);
+  const ids = [...new Set(steps.flatMap((s) => s.choices.map((c) => c.id)))];
+  const { requiredCount, maxCount, choiceWindow, reason, sourceObjectId } = choose.metadata ?? {};
+  const min = Number(requiredCount ?? 0);
+  const skill = cardInfo(objects[sourceObjectId]?.cardNo)?.effect ?? "";
+  // 兰博's skill asks for a unit of the graveyard, then for the one to recycle for it.
+  const spare = /回收另一名友方单位/.test(skill) ? spareUnit(ctx, sourceObjectId) : null;
+  if (spare !== null && choiceWindow === "TRIGGER_COST_CONFIRMATION") return ids.filter((id) => id === spare?.objectId);
+  // A skill that plays a card of a graveyard (卡莎, 菲兹, 咂魂者): the dearest that does some good, if any.
+  if (min === 0 && choiceWindow === "TRIGGER_CONFIRMATION" && /废牌堆中[^\n]*打出/.test(skill) && ids.every((id) => objects[id]?.location?.zone === "GRAVEYARD")) {
+    const card = (id: string) => cardInfo(objects[id].cardNo);
+    const good = shuffle(ids).filter((id) => card(id) && (spare === null ? doesGood(ctx, card(id)!) : worthUnit(ctx, card(id)!, spare)));
+    if (level === "normal") good.sort((a, b) => (card(b)!.cost ?? 0) - (card(a)!.cost ?? 0));
+    return good.slice(0, 1);
+  }
+  // Another optional pick is worth taking when it gains a card or a rune; anything else is left alone. An optional
+  // trigger's confirmation says what it does only in its reason (破败修道院: 弃置一张手牌并召出休眠符文).
+  const said = `${prompt.view?.message ?? ""}${prompt.view?.title ?? ""}${choiceWindow === "TRIGGER_OPTIONAL_CONFIRMATION" ? (reason ?? "") : ""}`;
+  const wants = min === 0 && Number(maxCount ?? 1) > 0 && /加入|抽|获得|打出|返回你的手|召出/.test(said);
+  return shuffle(ids).slice(0, Math.max(min, wants ? 1 : 0));
+}
+
 function promptOptions(ctx: Ctx): Option[] {
   const { prompt, snapshot, me, level } = ctx;
   const out: Option[] = [];
@@ -343,17 +420,8 @@ function promptOptions(ctx: Ctx): Option[] {
 
   const choose = enabledCandidate(prompt, "CHOOSE_HAND_CARDS") ?? enabledCandidate(prompt, "CHOOSE_CARDS");
   if (choose) {
-    const md = choose.metadata ?? {};
-    const seen = new Map<string, Choice>();
-    for (const s of choose.selectionSteps ?? []) for (const c of s.choices) if (!seen.has(c.id)) seen.set(c.id, c);
-    const min = Number(md.requiredCount ?? 0);
-    const max = Number(md.maxCount ?? 1);
-    // An optional pick that gains a card or a rune is worth taking; anything else is left alone. An optional trigger's
-    // confirmation says what it does only in its reason (破败修道院: 弃置一张手牌并召出休眠符文).
-    const said = `${prompt.view?.message ?? ""}${prompt.view?.title ?? ""}${md.choiceWindow === "TRIGGER_OPTIONAL_CONFIRMATION" ? (md.reason ?? "") : ""}`;
-    const wants = min === 0 && max > 0 && /加入|抽|获得|打出|返回你的手|召出/.test(said);
-    const picked = shuffle([...seen.keys()]).slice(0, Math.max(min, wants ? 1 : 0));
-    add("choose", { cmdType: choose.action, choiceId: md.choiceId, choiceWindow: md.choiceWindow, chosenObjectIds: picked });
+    const { choiceId, choiceWindow } = choose.metadata ?? {};
+    add("choose", { cmdType: choose.action, choiceId, choiceWindow, chosenObjectIds: chosenCards(ctx, choose) });
   }
 
   out.push(...payOptions(ctx));

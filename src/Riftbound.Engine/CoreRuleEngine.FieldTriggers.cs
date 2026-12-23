@@ -175,8 +175,7 @@ public sealed partial class CoreRuleEngine
         : state.CardObjects.Values
         .Where(c => c.Tags.Contains(CardObjectTags.UnitCard) && !c.IsFaceDown
             && IsObjectOnField(state.PlayerZones, c.ObjectId) && TargetProtectionRules.IsLegalActivatedSkillTarget(state, item.ControllerId, c.ObjectId)
-            && (item.FieldContext!.Kind == PaidUnitStunKind ? PaidUnitStunSpec(item.FieldContext.CardNo)!.TargetScope != TriggerTargetScopes.EnemyUnitHere
-                || EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) != item.ControllerId && IsCombatMightTargetHere(state, item, c.ObjectId)
+            && (item.FieldContext!.Kind == PaidUnitStunKind ? IsPaidUnitStunTarget(state, item, c)
                 : item.FieldContext.Kind == StunBoonKind ? EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) == item.ControllerId
                 : item.FieldContext.Kind == EmpoweredBanishKind ? IsEmpoweredBanishTarget(state, item, c)
                 : item.FieldContext.Kind == EmpoweredAttackDestroyKind ? IsEmpoweredAttackDestroyTarget(state, item, c)

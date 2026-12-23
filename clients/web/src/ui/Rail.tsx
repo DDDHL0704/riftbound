@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { motion } from "motion/react";
 import { OPENING_HINT, openingTag, type OpeningRule } from "../game/opening";
 import { client, type ClientState } from "../net/client";
+import { smallArt } from "../game/art";
 import { cardName, choiceCardNo, paymentChoiceLabel } from "../game/cards";
 import { enabledCandidate } from "../game/actions";
 import { fillByIndex, suggestCombat, suggestEffect, type Assignment, type Required } from "../game/decisions";
@@ -1027,7 +1028,7 @@ function Chain({ snapshot, objects, meId, onHover }: { snapshot: Snapshot; objec
               onMouseLeave={() => onHover(null)}
               {...holdToRead(no)}
             >
-              {info?.image ? <img className="chain__art" src={info.image} alt="" /> : <span className="chain__art card__back" />}
+              {info?.image ? <img className="chain__art" src={smallArt(info.image)} alt="" /> : <span className="chain__art card__back" />}
               <div className="chain__body">
                 <p className="chain__name">{name}</p>
                 {!hidden && abilityText && info && <p className="chain__ability">{abilityText}</p>}
