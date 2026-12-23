@@ -28,11 +28,11 @@ const both = {
   resolveId: (id) => (id === "virtual:both" ? "\0both" : null),
   load: (id) =>
     id === "\0both"
-      ? 'export { SocialPanel, InviteNotice } from "/src/ui/Social.tsx"; export { client } from "/src/net/client.ts"; export * from "/src/game/invite.ts"; export * from "/src/game/sealed.ts";'
+      ? 'export { SocialPanel, InviteNotice, bothInLobby } from "/src/ui/Social.tsx"; export { client } from "/src/net/client.ts"; export * from "/src/game/invite.ts"; export * from "/src/game/sealed.ts";'
       : null,
 };
 const page = (await runnerImport("virtual:both", { configFile: false, plugins: [both] })).module;
-const { SocialPanel, InviteNotice, client, lastTable, lastWatch, rememberWatch, sealedForm, sealedSetup, sealedTerms } = page;
+const { SocialPanel, InviteNotice, bothInLobby, client, lastTable, lastWatch, rememberWatch, sealedForm, sealedSetup, sealedTerms } = page;
 
 const SETS = [
   { setCode: "OGN", name: "起源" },
@@ -94,9 +94,10 @@ test("the last table is the newest match against a person", () => {
 
 test("only a room a player opened says whether it may be watched; elsewhere the player's own last choice counts", () => {
   const watched = (mode, watch) => lastTable([row(mode)], watch).options.allowSpectators;
-  for (const mode of ["friend", "sealed"]) for (const watch of [true, false, null]) assert.equal(watched(mode, watch), true, mode);
+  for (const mode of ["friend", "sealed", "draft"]) for (const watch of [true, false, null]) assert.equal(watched(mode, watch), true, mode);
   for (const mode of ["quick", "ranked", "tournament"]) assert.deepEqual([true, false, null].map((watch) => watched(mode, watch)), [true, false, false], mode);
-  assert.equal(lastTable([row("sealed", { settings: { bestOf: 1, format: "sealed", setCode: "OGN", allowSpectators: false } })], true).options.allowSpectators, false);
+  const shut = { bestOf: 3, format: "sealed", setCode: "OGN", allowSpectators: false };
+  for (const mode of ["sealed", "draft"]) assert.equal(lastTable([row(mode, { settings: shut })], true).options.allowSpectators, false, mode);
 });
 
 test("the last choice about watching is kept per account", () => {
@@ -139,8 +140,20 @@ test("the table is offered only while both players are in the lobby", () => {
   assert.equal(offers({ phase: "matchmaking" }), false);
   // An account hidden from the online list does not find itself there.
   assert.equal(offers({ online: [player("乙", "LOBBY")] }), true);
-  // A friend's place is the friend list's to say.
-  assert.equal(offers({ friends: [{ ...player("乙", "IN_MATCH"), unread: 0 }] }), false);
+});
+
+test("a friend's table is offered while neither list has them elsewhere", () => {
+  const friends = (status) => [{ ...player("乙", status), unread: 0 }];
+  assert.equal(offers({ friends: friends("LOBBY") }), true);
+  assert.equal(offers({ friends: friends("IN_MATCH") }), false);
+  // Just sat down at a table: the online list has it, the friend list is still to be read again.
+  assert.equal(offers({ friends: friends("LOBBY"), online: [player("甲", "LOBBY"), player("乙", "IN_MATCH")] }), false);
+  // Hidden from the online list, they are in the friend list alone; gone, in neither.
+  const hidden = { phase: "lobby", handle: "甲", online: [player("甲", "LOBBY")] };
+  assert.equal(bothInLobby({ ...hidden, friends: friends("LOBBY") }, "乙"), true);
+  assert.equal(bothInLobby({ ...hidden, friends: friends("BUSY") }, "乙"), false);
+  assert.equal(bothInLobby({ ...hidden, friends: friends("OFFLINE") }, "乙"), false);
+  assert.equal(bothInLobby({ ...hidden, friends: [] }, "乙"), false);
 });
 
 test("an invited player reads the sealed terms before answering", () => {
