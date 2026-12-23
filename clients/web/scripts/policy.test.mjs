@@ -38,6 +38,13 @@ const CARDS = {
   影分身: unit(0, 0, "当我进攻时，你可以选择从你的废牌堆中放逐一名单位。若如此做，则给予我在本回合内{{强攻4}}。（如果我是进攻方，则{{S}}+4。）"),
   虚空索敌: spell(3, "{{迅捷}}（可在你的回合或法术对决中打出。）\n对战场上的一名单位造成4点伤害，然后抽一张牌。"),
   "“敲”诈": spell(1, "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n让一名单位在本回合内{{S}}-1，不得低于1{{S}}。抽一张牌。"),
+  愁云使者: { category: "传奇", effect: "当你或一名盟友据守一处战场时，你可以选择让我变为休眠状态，以此抽一张牌。" },
+  炼金男爵: { category: "传奇", effect: "当你或一名友方玩家据守一处战场时，你可以选择让我变为休眠状态，以此打出一个休眠的“金币”装备指示物。" },
+  魔法鲜豆: { category: "装备", cost: 2, effect: "当你在法术对决期间打出单位时，你可以选择让此装备变为休眠状态，以此抽一张牌。" },
+  灵魂之轮: { category: "装备", cost: 2, effect: "当你将一名友方单位选为目标时，你可以选择支付{{1}}并让此牌变为休眠状态，以此抽一张牌。" },
+  罡风: spell(1, "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n让战场上一名不高于3{{S}}的单位返回其所属的手牌。"),
+  妖异狐火: spell(3, "{{迅捷}}（可在你的回合或法术对决中打出。）\n摧毁一处战场中任意数量的单位，这些单位总计战力不得高于4。"),
+  "忍法！气合盾": spell(2, "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n选择一名单位。抵挡该单位在本回合内将受到的7点伤害。（对手可以分配额外战斗伤害来摧毁该单位。）"),
   反击风暴: spell(2, "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n选择一名单位，在本回合内，抵挡该单位下一次受到的伤害。抽一张牌。"),
   卡牌骗术: spell(1, "{{迅捷}}（可在你的回合或法术对决中打出。）\n查看你主牌堆顶部的三张牌。选择其中一张加入手牌，并回收其余的卡牌。"),
   月神恩赐: spell(3, "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n弃置一张手牌，然后抽两张牌。"),
@@ -309,8 +316,11 @@ test("a spell that hurts and then draws goes at the other player's unit", () => 
   const warded = table(thing("V", "乙", 2, "BATTLEFIELD"), { ...thing("W", "乙", 3, "BATTLEFIELD"), tags: ["法盾"] }, thing("U3", "甲", 4, "BATTLEFIELD"));
   const shot = (...ids) => targets(casts("虚空索敌", { ...upTo(1, ...ids), minTargetCount: 1 }, "normal", warded));
   assert.deepEqual([shot("U3", "V", "W"), shot("U3", "W")], [[["V"]], [["W"]]]);
-  // 反击风暴 wards off damage, so it is nothing for the other player's.
-  assert.ok(casts("反击风暴", { ...upTo(1, "U3", "V"), minTargetCount: 1 }).every((c) => c.targetObjectIds[0] === "U3"));
+  // These ward off damage, which does its own unit good and is nothing for the other player's.
+  for (const name of ["反击风暴", "忍法！气合盾"]) {
+    assert.deepEqual(targets(casts(name, { ...upTo(1, "U3", "V"), minTargetCount: 1 })), [["U3"]]);
+    assert.deepEqual(casts(name, { ...upTo(1, "V"), minTargetCount: 1 }), []);
+  }
 });
 
 /* 甲's skills ask for cards: the source S is a card of that name, the others are those of `cards` and lie where they are put. */
@@ -321,6 +331,7 @@ const site = (objectId) => ({ objectId, location: { zone: "BATTLEFIELD", zoneKin
 const takes = (skill, steps, count, cards, { level = "normal", runes = 0, ...metadata } = {}) => {
   const board = table(card("S", skill, "甲", "BATTLEFIELD", 4), ...cards.filter((o) => o.controllerId));
   for (const o of cards.filter((x) => !x.controllerId)) board.players.甲.objects[o.objectId] = o;
+  board.table = { battlefields: cards.filter((o) => !o.controllerId).map(({ objectId }) => ({ battlefieldObjectId: objectId, unitsBySide: Object.groupBy(cards.filter((o) => o.location.battlefieldObjectId === objectId).map((o) => o.objectId), (id) => cards.find((o) => o.objectId === id).controllerId) })) };
   board.players.甲.zones = { baseRunes: Array.from({ length: runes }, (_, i) => `R${i}`) };
   const asks = { action: "CHOOSE_CARDS", enabled: true, metadata: { choiceId: "C", choiceWindow: "TRIGGER_CONFIRMATION", requiredCount: count[0], maxCount: count[1], sourceObjectId: "S", ...metadata }, selectionSteps: steps.map((ids) => ({ role: "target", label: "选择目标", required: count[0] > 0, choices: list(...ids) })) };
   const view = { type: "CARD_CHOICE", title: "选择卡牌", message: "请选择要处理的卡牌" };
@@ -339,6 +350,11 @@ test("targets asked for one after the other are each taken from their own step",
   assert.deepEqual(stranger("normal"), ["F1", "V"]);
   assert.deepEqual(over(80, () => stranger("easy")), ["F1,V", "F2,W"]);
   assert.deepEqual(stranger("normal", []), ["F0"]);
+  // It does something only where four units stand, whoever's they are, and one of them is the other player's.
+  const crowd = (field) => ["1", "2", "3", "4"].map((n) => at(field, card(`${field}-${n}`, "先见机甲", "甲", "BATTLEFIELD", 1)));
+  const sites = [site("F0"), site("F1"), site("F2"), ...units, ...crowd("F0")];
+  assert.deepEqual(stranger("normal", ["V", "W"], sites), ["F1", "V"]);
+  for (const level of LEVELS) assert.deepEqual(over(40, () => stranger(level, ["V", "W"], [...sites, ...crowd("F2").slice(1)])), ["F2,W"]);
 });
 
 test("a skill that plays a spell of the graveyard takes the dearest that does some good", () => {
@@ -349,6 +365,10 @@ test("a skill that plays a spell of the graveyard takes the dearest that does so
   assert.deepEqual(takes("菲兹", [["T", "H"]], [0, 1], [...spells, enemy("BATTLEFIELD")]), ["H"]);
   assert.deepEqual(fizz(["T", "H"], enemy("BASE")), ["T", "T"]);
   assert.deepEqual(fizz(["H"], enemy("BATTLEFIELD", "法盾")), ["", ""]);
+  // One stronger than the spell may take is no target for it, and its own unit would go instead.
+  const gust = (power) => fizz(["G"], card("G", "罡风"), card("V", "先见机甲", "乙", "BATTLEFIELD", power), card("U", "先见机甲", "甲", "BATTLEFIELD", 2));
+  const foxfire = (power) => fizz(["X"], card("X", "妖异狐火"), card("V", "先见机甲", "乙", "BATTLEFIELD", power));
+  assert.deepEqual([gust(3), gust(4), foxfire(4), foxfire(5)], [["G", "G"], ["", ""], ["X", "X"], ["", ""]]);
   // Discarding for two cards harms nobody on the table.
   assert.deepEqual(takes("菲兹", [["T", "M"]], [0, 1], spells), ["M"]);
   // There is nothing to counter, and it does not send its own unit home.
@@ -374,6 +394,13 @@ test("兰博 gives up a unit only for one that is no weaker and can be paid", ()
     assert.deepEqual([second(own(5, 2, 3)), second([])], [["U1"], []]);
   }
   assert.equal(takes("兰博", [["P", "B", "K"]], [0, 1], [...buried, ...own(2)], { runes: 1 }).join(), "B");
+});
+
+test("a card for no more than its source exhausted is drawn", () => {
+  const asked = (skill) => LEVELS.map((level) => takes(skill, [["S"]], [0, 1], [], { level, runes: 5, choiceWindow: "TRIGGER_COST_CONFIRMATION" }).join());
+  assert.deepEqual([asked("愁云使者"), asked("魔法鲜豆")], [["S", "S"], ["S", "S"]]);
+  // One costs mana as well, the other makes a 金币.
+  assert.deepEqual([asked("灵魂之轮"), asked("炼金男爵")], [["", ""], ["", ""]]);
 });
 
 test("other optional skills are still passed up", () => {

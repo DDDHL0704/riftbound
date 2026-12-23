@@ -32,6 +32,8 @@ export type Option = {
 const TEMPO = ["END_TURN", "PASS_PRIORITY", "PASS_FOCUS", "PASS"];
 const HARMFUL = /伤害|摧毁|击晕|眩晕|返回.{0,6}手|放逐|弃置|−\d|-\d|战力减|不能/;
 const HELPFUL = /\+\d|增益|强化|治疗|活跃|获得|抽|抵挡/;
+/** Whether a text does harm. Damage it wards off (反击风暴, 忍法！气合盾) is none, nor is what the reminder adds to that. */
+const harms = (text: string) => HARMFUL.test(text.replace(/抵挡[^。]*伤害。(（[^）]*）)?/g, ""));
 
 type Ctx = { prompt: Prompt; snapshot: Snapshot; me: string; level: Level; objects: Record<string, GameObject> };
 
@@ -132,7 +134,7 @@ function worthTaking(ctx: Ctx, action: ObjectAction, text: string, id: string) {
   if (!mine && shielded(o)) return false;
   if (/移动/.test(text)) return ((action.requirement?.destinationChoicesByTargetObjectId?.[id] ?? []) as Choice[]).some((d) => d.id.startsWith("BASE:"));
   if (/活跃/.test(text)) return mine && Boolean(o?.isExhausted);
-  return mine !== HARMFUL.test(text);
+  return mine !== harms(text);
 }
 
 /**
@@ -197,7 +199,7 @@ function actionValue(ctx: Ctx, action: ObjectAction, sel: Selection) {
           const text = textOf(ctx, action, mode);
           if (free.includes(mode)) return !worthTaking(ctx, action, text, t);
           const target = ctx.objects[t] ?? ctx.objects[t.split(":").pop() ?? ""];
-          return target && (controllerOf(target) === ctx.me) === HARMFUL.test(text);
+          return target && (controllerOf(target) === ctx.me) === harms(text);
         }),
       );
       return wrong ? 0 : 6 + cost;
@@ -330,32 +332,40 @@ function payOptions(ctx: Ctx): Option[] {
 
 /**
  * Answers steps that each offer their own cards. The skills that ask so send units back to hand (海渊巨兽, 祸心陌客): its
- * own weakest goes, and the other player's strongest, from a battlefield that has one.
+ * own weakest goes, and the other player's strongest, from a battlefield that has one. 祸心陌客 wants four units there, of
+ * both players together, or nothing happens.
  */
-function stepByStep(ctx: Ctx, steps: SelectionStep[]): string[] {
+function stepByStep(ctx: Ctx, steps: SelectionStep[], skill: string): string[] {
   const { objects, me, level } = ctx;
+  const unitsAt = (id: string) => Object.values(ctx.snapshot.table?.battlefields?.find((b) => b.battlefieldObjectId === id)?.unitsBySide ?? {}).flat().length;
+  const enough = ({ id }: Choice) => !/不少于四名单位/.test(skill) || unitsAt(id) >= 4;
   const loss = ({ id }: Choice) => (controllerOf(objects[id]) === me ? 1 : -1) * (objects[id]?.effectivePower ?? 0);
   const picked: string[] = [];
   for (let offer = nextStep(steps, picked, objects); offer?.length; offer = nextStep(steps, picked, objects)) {
     const open = level === "easy" ? shuffle(offer) : [...offer].sort((a, b) => loss(a) - loss(b));
-    picked.push((open.find((c) => nextStep(steps, [...picked, c.id], objects)?.length) ?? open[0]).id);
+    const on = open.filter((c) => nextStep(steps, [...picked, c.id], objects)?.length);
+    picked.push((on.find(enough) ?? on[0] ?? open[0]).id);
   }
   return picked;
 }
 
 /**
  * Whether a card does some good when a skill plays it. Of the spells, one that counters has nothing to counter then, and
- * one that harms has to take its own card unless the other player has one where it looks.
+ * one that harms has to take its own card unless the other player has one where it looks, of no more might than it takes
+ * (罡风).
  */
 function doesGood(ctx: Ctx, card: CardInfo) {
   const text = card.effect ?? "";
   if (!/法术/.test(card.category)) return true;
   if (/无效化/.test(text)) return false;
   const kind = /单位/.test(text) ? "CARD_TYPE:UNIT" : /装备/.test(text) ? "CARD_TYPE:EQUIPMENT" : undefined;
-  if (!kind || !HARMFUL.test(text)) return true;
+  if (!kind || !harms(text)) return true;
   if (/友方/.test(text) && !/敌方/.test(text)) return false;
   const zones = /战场[上中]/.test(text) ? ["BATTLEFIELD"] : /基地中/.test(text) ? ["BASE"] : ["BATTLEFIELD", "BASE"];
-  return Object.values(ctx.objects).some((o) => controllerOf(o) !== ctx.me && zones.includes(o.location?.zone) && o.tags?.includes(kind) && !shielded(o));
+  const most = Number(/(?:一名|总计战力)不得?高于(\d+)/.exec(text)?.[1] ?? Infinity);
+  return Object.values(ctx.objects).some(
+    (o) => controllerOf(o) !== ctx.me && zones.includes(o.location?.zone) && o.tags?.includes(kind) && !shielded(o) && (o.effectivePower ?? 0) <= most,
+  );
 }
 
 /** The unit it gives 兰博 to recycle: the weakest in its base, as one at a battlefield may be all that holds it. */
@@ -379,14 +389,16 @@ function worthUnit(ctx: Ctx, card: CardInfo, spare: GameObject | undefined) {
 function chosenCards(ctx: Ctx, choose: Candidate): string[] {
   const { prompt, objects, level } = ctx;
   const steps = choose.selectionSteps ?? [];
-  if (nextStep(steps, [], objects)) return stepByStep(ctx, steps);
   const ids = [...new Set(steps.flatMap((s) => s.choices.map((c) => c.id)))];
   const { requiredCount, maxCount, choiceWindow, reason, sourceObjectId } = choose.metadata ?? {};
   const min = Number(requiredCount ?? 0);
   const skill = cardInfo(objects[sourceObjectId]?.cardNo)?.effect ?? "";
+  if (nextStep(steps, [], objects)) return stepByStep(ctx, steps, skill);
   // 兰博's skill asks for a unit of the graveyard, then for the one to recycle for it.
   const spare = /回收另一名友方单位/.test(skill) ? spareUnit(ctx, sourceObjectId) : null;
   if (spare !== null && choiceWindow === "TRIGGER_COST_CONFIRMATION") return ids.filter((id) => id === spare?.objectId);
+  // A card for nothing but its source exhausted (愁云使者, 魔法鲜豆).
+  if (choiceWindow === "TRIGGER_COST_CONFIRMATION" && /你可以选择让[^，。]*变为休眠状态，以此抽/.test(skill)) return ids.filter((id) => id === sourceObjectId);
   // A skill that plays a card of a graveyard (卡莎, 菲兹, 咂魂者): the dearest that does some good, if any.
   if (min === 0 && choiceWindow === "TRIGGER_CONFIRMATION" && /废牌堆中[^\n]*打出/.test(skill) && ids.every((id) => objects[id]?.location?.zone === "GRAVEYARD")) {
     const card = (id: string) => cardInfo(objects[id].cardNo);
@@ -443,21 +455,12 @@ function promptOptions(ctx: Ctx): Option[] {
   const battle = enabledCandidate(prompt, "DECLARE_BATTLE");
   const req = battle?.metadata?.sourceRequirements?.[0];
   if (req) {
-    const targets: Choice[] = [];
-    for (const list of Object.values((req.battlefieldTargetChoicesByIndex ?? {}) as Record<string, Choice[]>))
-      for (const c of list) if (!targets.some((x) => x.id === c.id)) targets.push(c);
-    const chosen: string[] = [];
-    for (let i = 0; i < Number(req.minBattlefieldTargetCount ?? 0); i++) {
-      const c = preferChoice(ctx, targets, "伤害", chosen);
-      if (c) chosen.push(c.id);
-    }
     add("battle", {
       cmdType: "DECLARE_BATTLE",
       battlefieldId: req.battlefieldChoices?.[0]?.id,
       attackerObjectIds: fillByIndex(req.attackerChoicesByIndex, req.maxAttackerCount ?? req.minAttackerCount),
       defenderObjectIds: fillByIndex(req.targetChoicesByIndex, req.maxDefenderCount ?? req.minDefenderCount),
       optionalCosts: req.requiredOptionalCosts ?? [],
-      ...(chosen.length ? { battlefieldTargetObjectIds: chosen } : {}),
     });
   }
   return out;
