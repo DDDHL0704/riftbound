@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import type { ObjectAction } from "../game/actions";
 import { BLANK_BATTLEFIELD, cardInfo, COLOR_HEX } from "../game/cards";
-import { scoredBy as scoredByOf, type Conquest } from "../game/conquest";
+import { conquestText, scoredBy as scoredByOf, type Conquest } from "../game/conquest";
 import { fieldMight, type FieldMight } from "../game/fieldMight";
 import type { GameObject, MatchClock, RankedClock, SnapshotPlayer, TableBattlefield } from "../game/types";
 import { holdToRead, type HoverHandler } from "./Card";
@@ -292,22 +292,6 @@ type BattlefieldProps = {
   pending?: boolean;
 };
 
-/** The conquest line; `source` names the cards behind a draw or a prevented point, when the server says which. */
-function conquestText(conquest: Conquest, source: string | null) {
-  switch (conquest.kind) {
-    case "score":
-      return "征服 +1 分";
-    case "win":
-      return "征服 +1 分，获胜";
-    case "scored":
-      return "征服，本回合不再得分";
-    case "draw":
-      return source ? `征服，因「${source}」改为抽一张牌` : "征服，最后一分改为抽一张牌";
-    case "prevented":
-      return source ? `征服，因「${source}」不能得分` : "征服，不能得分";
-  }
-}
-
 /**
  * One line on the battlefield card for what resolves here next: the viewer's conquest and, in a spell duel, who holds
  * focus, or the button to pass it when it is the viewer's.
@@ -359,7 +343,7 @@ function mightTitle(might: FieldMight) {
     fc.holder === null
       ? "双方单位全部阵亡，战场无人控制"
       : fc.holder === fc.attacker
-        ? `${who(loser)}的单位全部阵亡，${who(fc.holder)}征服此战场`
+        ? `${who(loser)}的单位全部阵亡，${who(fc.holder)}拿下此战场`
         : `${who(loser)}的单位${fc.wiped[loser] ? "全部阵亡" : "被召回"}，${who(fc.holder)}守住此战场`;
   return `预估${outcome}；伤害由对方分配${fc.unsure ? "，待命牌或结算链上的效果仍可能改变结果" : ""}`;
 }
