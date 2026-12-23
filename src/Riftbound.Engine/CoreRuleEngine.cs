@@ -21093,7 +21093,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             ?? throw new InvalidOperationException("Source replay progress must be captured when the spell is played.");
         PendingEffectPlayState? sourceReplayChoice = null;
         var events = new List<GameEvent>();
-        var officialLastBreathTriggers = new List<TriggerQueueItemState>();
         var destroyedObjectIds = new List<string>();
         var destroyedUnitOwnerIds = new List<string>();
         var counteredStackItemIds = new List<string>();
@@ -23148,31 +23147,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             playerScores = burn.PlayerScores; rngCursor = burn.RngCursor; winnerPlayerId = burn.WinnerPlayerId;
         }
 
-        // CN 321: repeats belong to one resolving item; lethal cleanup waits
-        // until its last instruction. Explicit destroy instructions still execute.
-        // A first burnout can leave ordinary victory pending until the parent
-        // finishes. CN 323.1 then precedes 323.4 at the outer boundary; this
-        // inner cleanup must not destroy units before that victory check.
-        if (!deferCompletion && sourceReplayChoice is null && winnerPlayerId is null
-            && WinningPlayerId(playerScores, EffectiveWinningScore(playerZones, cardObjects)) is null)
-        {
-            var lethalCleanupObjectLocations = ReconcileObjectLocations(resolvedObjectLocations ?? state.ObjectLocations, playerZones);
-            var lethalCleanup = RunStateBasedCleanupLoop(state with { PlayerScores = playerScores, PlayerExperience = playerExperience, UntilEndOfTurnEffects = untilEndOfTurnEffects },
-                playerZones,
-                cardObjects,
-                stackItem,
-                runePools,
-                damageTriggeredDestroyTargetObjectIds: damageTriggeredDestroyTargetObjectIds,
-                objectLocations: lethalCleanupObjectLocations,
-                destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn);
-            runePools = lethalCleanup.RunePools.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-            events.AddRange(lethalCleanup.Events);
-            destroyedObjectIds.AddRange(lethalCleanup.DestroyedObjectIds
-                .Where(objectId => stackItem.TargetObjectIds.Contains(objectId, StringComparer.Ordinal)));
-            destroyedUnitOwnerIds.AddRange(lethalCleanup.DestroyedUnitOwnerIds);
-            officialLastBreathTriggers.AddRange(lethalCleanup.TriggerQueue);
-        }
-
         void DrawInstruction(int count)
         {
             if (!ShouldDrawForBehavior(behavior, stackItem, count)) return;
@@ -23262,10 +23236,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         }
 
-        // All death triggers use the same response/ordering pipeline, including
-        // a single trigger and a token whose source no longer exists (CN 346/808).
-        var triggerQueue = officialLastBreathTriggers.ToArray();
-
         ReturnSourceStolenEquipmentForMissingSources(playerZones, cardObjects, events);
         if (sourceReplayProgress is not null) updatedStackItems = PropagateSourceReplayProgress(state, stackItem, sourceReplayProgress).Where(i => i.StackItemId != stackItem.StackItemId).ToArray();
         ReturnSourceStolenEquipmentForMissingSources(playerZones, cardObjects, events);
@@ -23288,12 +23258,13 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 .OrderBy(stackItemId => stackItemId, StringComparer.Ordinal)
                 .ToArray(),
             extraTurnPlayerId,
-            triggerQueue,
+            [],
             rngCursor,
             PendingEffectPlay: sourceReplayChoice,
             ObjectLocations: resolvedObjectLocations,
             PendingPayment: pendingPayment,
-            EquipmentPlayGrants: GrantEquipmentPlayAfterDestruction(state, stackItem, behavior, destroyedObjectIds, events));
+            EquipmentPlayGrants: GrantEquipmentPlayAfterDestruction(state, stackItem, behavior, destroyedObjectIds, events),
+            CleanupDue: !deferCompletion && sourceReplayChoice is null);
     }
 
     private static StackResolutionResult ResolveUnitLastBreathDrawOneStackItem(
@@ -30620,7 +30591,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         IReadOnlyList<TurnEquipmentPlayGrant>? EquipmentPlayGrants = null,
         IReadOnlyList<TimedBanishPlayGrant>? TimedBanishPlayGrants = null,
         IReadOnlyList<DelayedResourceGain>? DelayedResourceGains = null,
-        IReadOnlyList<ScheduledUnitEvent>? ScheduledUnitEvents = null);
+        IReadOnlyList<ScheduledUnitEvent>? ScheduledUnitEvents = null,
+        bool CleanupDue = false);
 
     private sealed record RecycleResult(
         IReadOnlyList<GameEvent> Events,
