@@ -4354,7 +4354,7 @@ def battlefield_unit_play_route(card: dict, clause: dict, sources: Sources) -> d
         (family, 'ValidBattlefieldUnitPlayStack', [
             'ValidBattlefieldUnitPlayState(state, context, item.SourceObjectId, item.ControllerId',
             'item.TargetObjectIds.Count == 0 && item.TargetGenerations is null', 'item.TriggerCost is null']),
-        ('MatchRecovery.cs', 'Validate', ['return ValidateFrame(', 'requireAcceptedBattleHistory: true']),
+        ('MatchRecovery.cs', 'Validate', ['return ValidateFrame(', 'requireAcceptedBattleHistory: initialSeats is null']),
         ('MatchRecovery.cs', 'ValidateFrame', ['ValidateBattlefieldUnitPlayHistory(authoritativeState, ruleCommands, ruleEvents, errors)']),
         ('MatchRecovery.cs', 'ValidateSpellContinuations', ['!CoreRuleEngine.ValidBattlefieldUnitPlayStack(state, item)']),
         (recovery, 'ValidateBattlefieldUnitPlayHistory', [
