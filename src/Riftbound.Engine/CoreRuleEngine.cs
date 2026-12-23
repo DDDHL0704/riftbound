@@ -164,6 +164,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 var addition = CollectStandbyCapacityCleanup(CollectResolutionEffects(completed.State, advanced, completed.Events.Count));
                 completed = addition with { Events = completed.Events.Concat(addition.Events).ToArray() };
             }
+            if (completed.Accepted && TurnDuelIntoBattle(completed.State) is { } battle)
+            {
+                var started = CollectStandbyCapacityCleanup(CollectResolutionEffects(completed.State,
+                    completed with { State = battle, Events = [] }, completed.Events.Count));
+                completed = started with { Events = completed.Events.Concat(started.Events).ToArray() };
+            }
             if (completed.Accepted && completed.State.RunePools.Values.Any(pool => !pool.HasSupportedAmounts))
                 return ValueTask.FromResult(RejectWithCorePrompts(state, "资源数量超出服务端支持范围，未执行此行动。", ErrorCodes.UnsupportedCardBehavior));
             completed = RecordEquipmentControlHistory(state, completed);
