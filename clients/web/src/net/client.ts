@@ -291,7 +291,12 @@ const FIRST_RETRY_MS = 1000;
  */
 const PUT_OUT_MS = 1000;
 
-const readKeys = (ns: string) => readJson<Record<string, string>>(() => localStorage, storageKeys(ns).keys) ?? {};
+/** The keys this device holds. They carry no server: they are the last login's, and count only where that one may be used. */
+function readKeys(ns: string): Record<string, string> {
+  const k = storageKeys(ns);
+  const last = readJson<{ server: string }>(() => localStorage, k.last);
+  return (usable(last?.server) && readJson<Record<string, string>>(() => localStorage, k.keys)) || {};
+}
 
 /** The key this device holds for a name, if any. */
 function keyFor(ns: string, handle: string): string | undefined {
@@ -303,7 +308,8 @@ function keyFor(ns: string, handle: string): string | undefined {
 function loadSaved(ns: string): Saved | null {
   const k = storageKeys(ns);
   const session = readJson<Saved>(() => sessionStorage, k.session);
-  if (session) return { ...session, server: serverFor(session.server) };
+  // A seat at another server leaves its name alone, to start the sign-in form with.
+  if (session) return usable(session.server) ? { ...session, server: serverFor(session.server) } : { server: serverFor(), handle: session.handle, key: "" };
   const last = readJson<{ server: string; handle: string }>(() => localStorage, k.last);
   return last ? { server: serverFor(last.server), handle: last.handle, key: keyFor(ns, last.handle) ?? "" } : null;
 }
@@ -312,8 +318,10 @@ function save(ns: string, saved: Saved | null) {
   const k = storageKeys(ns);
   writeJson(() => sessionStorage, k.session, saved);
   if (!saved) return;
+  // Read before the last login changes: another server's keys go with it.
+  const keys = readKeys(ns);
   writeJson(() => localStorage, k.last, { server: saved.server, handle: saved.handle });
-  writeJson(() => localStorage, k.keys, { ...readKeys(ns), [saved.handle]: saved.key });
+  writeJson(() => localStorage, k.keys, { ...keys, [saved.handle]: saved.key });
 }
 
 /** Whether two addresses, as typed at sign-in, name one server: capitals in the host or a slash at the end make no other. */
@@ -352,7 +360,7 @@ type Held = { server: string; handle: string; key: string; method: SignInMethod 
 /** The account this device is signed in to; null once signed out, in whichever tab. */
 function heldAccount(ns: string): Held | null {
   const account = readJson<Account>(() => localStorage, ACCOUNT_KEY);
-  const key = account && keyFor(ns, account.handle);
+  const key = account && usable(account.server) && keyFor(ns, account.handle);
   return key ? { server: serverFor(account.server), handle: account.handle, key, method: "SignIn" } : null;
 }
 
@@ -429,6 +437,9 @@ function serverFor(saved?: string) {
   if (!picksServer()) return location.origin;
   return saved || new URLSearchParams(location.search).get("server") || import.meta.env.VITE_SERVER || "http://127.0.0.1:5088";
 }
+
+/** Whether what this browser saved at a server may be used here: a published page never sends its own server another's key. */
+const usable = (server = "") => picksServer() || sameServer(server, location.origin);
 
 let seq = 0;
 
@@ -698,9 +709,10 @@ export class GameClient {
     return ok;
   }
 
-  /** The account this device is signed in to, if any. */
+  /** Whether this device is signed in to an account of this page's server. */
   hasAccount() {
-    return Boolean(readJson<Account>(() => localStorage, ACCOUNT_KEY));
+    const account = readJson<Account>(() => localStorage, ACCOUNT_KEY);
+    return Boolean(account && usable(account.server));
   }
 
   /** Signs in again with the account this device remembers (its key was saved at the last sign-in). */
