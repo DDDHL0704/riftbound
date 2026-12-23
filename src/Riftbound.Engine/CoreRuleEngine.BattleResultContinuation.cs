@@ -319,10 +319,9 @@ public sealed partial class CoreRuleEngine
             ActivePlayerId = state.TurnPlayerId, TimingState = TimingStates.NeutralOpen,
             PriorityPlayerId = null, FocusPlayerId = null, PassedFocusPlayerIds = [], PassedPriorityPlayerIds = []
         };
-        // CN 463: opposing occupants after battle end create a new pending
-        // battle. The completed battle's markers must not suppress its new duel.
-        if (state.BattlefieldStates.TryGetValue(continuation.BattlefieldId, out var battlefield)
-            && battlefield.OccupantControllerIds.Distinct(StringComparer.Ordinal).Count() > 1)
+        // CN 323.7, 463: a battlefield that is contested after the battle, by a unit that came while its result was settled, gets a
+        // new duel, whether or not both players have units there. The completed battle's markers must not suppress it.
+        if (state.BattlefieldStates.TryGetValue(continuation.BattlefieldId, out var battlefield) && battlefield.Contested)
             state = state with { UntilEndOfTurnEffects = state.UntilEndOfTurnEffects
                 .Where(effect => effect != BattlefieldTaskMarkers.BattleSkipped(continuation.BattlefieldId)
                     && effect != BattlefieldTaskMarkers.SpellDuelCompleted(continuation.BattlefieldId)).ToArray() };

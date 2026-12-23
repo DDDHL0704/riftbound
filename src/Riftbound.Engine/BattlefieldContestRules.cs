@@ -80,17 +80,18 @@ internal static class BattlefieldContestRules
         var markers = state.UntilEndOfTurnEffects.ToHashSet(StringComparer.Ordinal);
         var changed = false;
         var before = previous.BattlefieldStates;
-        foreach (var battlefield in state.BattlefieldStates.Values.Where(field => field.Contested
-            && !IsFoughtOver(previous, field.BattlefieldObjectId) && !IsFoughtOver(state, field.BattlefieldObjectId)))
+        foreach (var battlefield in state.BattlefieldStates.Values.Where(field => field.Contested && !IsFoughtOver(state, field.BattlefieldObjectId)))
         {
             before.TryGetValue(battlefield.BattlefieldObjectId, out var old);
             var recorded = Recorded(state, battlefield.BattlefieldObjectId);
-            // CN 323.10: when that player has no unit left there, a unit of the other player contests the battlefield anew.
-            if (old?.Contested == true && (recorded is null || battlefield.OccupantControllerIds.Contains(recorded, StringComparer.Ordinal)))
+            // CN 323.10, 468.5.a: that player may have no unit left there, or control the battlefield since. The other one contests it anew.
+            if (old?.Contested == true && (recorded is null || recorded != battlefield.ControllerId
+                && battlefield.OccupantControllerIds.Contains(recorded, StringComparer.Ordinal)))
                 continue;
+            var opposing = battlefield.OccupantControllerIds.Where(player => player != battlefield.ControllerId).ToArray();
             var entrants = battlefield.OccupantControllerIds
                 .Except(old?.OccupantControllerIds ?? [], StringComparer.Ordinal).ToArray();
-            var initiator = entrants.Length == 1 ? entrants[0]
+            var initiator = opposing.Length == 1 ? opposing[0] : entrants.Length == 1 ? entrants[0]
                 : battlefield.OccupantControllerIds.Contains(causingPlayerId, StringComparer.Ordinal)
                     ? causingPlayerId : Presumed(state, battlefield);
             if (string.IsNullOrWhiteSpace(initiator) || initiator == recorded) continue;
