@@ -27,7 +27,7 @@ internal static class BattleFocusTestDriver
         Assert.NotEmpty(attackers); Assert.NotEmpty(defenders);
         var context = new {
             BattlefieldId = field, AttackerObjectIds = attackers, DefenderObjectIds = defenders,
-            OptionalCosts = command.OptionalCosts ?? [], BattlefieldTargetObjectIds = command.BattlefieldTargetObjectIds ?? [],
+            OptionalCosts = command.OptionalCosts ?? [],
             InitialFocusPlayerId = intent.PlayerId, InitialAttackingPlayerId = intent.PlayerId
         };
         var marker = Prefix + Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(context)));
@@ -72,8 +72,7 @@ internal static class BattleFocusTestDriver
         var declared = await engine.ResolveAsync(result.State,
             new PlayerIntent(intent.IntentId + ":combat-stage", context.GetProperty("InitialAttackingPlayerId").GetString()!, CommandTypes.DeclareBattle),
             new DeclareBattleCommand(battle.BattlefieldObjectId!, battle.AttackerObjectIds, battle.DefenderObjectIds,
-                context.GetProperty("OptionalCosts").EnumerateArray().Select(e => e.GetString()!).ToArray(),
-                context.GetProperty("BattlefieldTargetObjectIds").EnumerateArray().Select(e => e.GetString()!).ToArray()), cancellationToken);
+                context.GetProperty("OptionalCosts").EnumerateArray().Select(e => e.GetString()!).ToArray()), cancellationToken);
         return declared with { Events = result.Events.Concat(declared.Events).ToArray() };
     }
 }

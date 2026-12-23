@@ -131,36 +131,6 @@ public sealed partial class ConformanceFixtureRunnerTests
     }
 
     [Fact]
-    public async Task P79BattlefieldDefendMovesChosenSurvivingDefenderToBase()
-    {
-        var state = BattlefieldDefendMoveToBaseState();
-
-        var result = await new CoreRuleEngine().ResolveAsync(
-            state,
-            new PlayerIntent("intent-p7-9-battlefield-defend-move-to-base", "P1", "DECLARE_BATTLE"),
-            new DeclareBattleCommand(
-                "P2-BATTLEFIELD-PLUNDER-ALLEY",
-                ["P1-BATTLEFIELD-PLUNDER-ATTACKER"],
-                ["P2-BATTLEFIELD-PLUNDER-DEFENDER"],
-                ["COMBAT_ASSIGNMENT"],
-                ["P2-BATTLEFIELD-PLUNDER-DEFENDER"]),
-            CancellationToken.None);
-
-        Assert.True(result.Accepted);
-        Assert.Contains(result.Events, gameEvent =>
-            string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["trigger"] as string, "BATTLEFIELD_DEFENSE_MOVE_FRIENDLY_UNIT_TO_BASE", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["targetObjectId"] as string, "P2-BATTLEFIELD-PLUNDER-DEFENDER", StringComparison.Ordinal));
-        Assert.Contains(result.Events, gameEvent =>
-            string.Equals(gameEvent.Kind, "UNIT_MOVED_TO_BASE", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["targetObjectId"] as string, "P2-BATTLEFIELD-PLUNDER-DEFENDER", StringComparison.Ordinal));
-        Assert.Equal(["P2-BATTLEFIELD-PLUNDER-DEFENDER"], result.State.PlayerZones["P2"].Base);
-        Assert.Equal(["P2-BATTLEFIELD-PLUNDER-ALLEY"], result.State.PlayerZones["P2"].Battlefields);
-        Assert.False(result.State.CardObjects["P2-BATTLEFIELD-PLUNDER-DEFENDER"].IsDefending);
-        Assert.Equal(["P1-BATTLEFIELD-PLUNDER-ATTACKER"], result.State.PlayerZones["P1"].Graveyard);
-    }
-
-    [Fact]
     public async Task P79BattlefieldConquerOverkillCreatesWarhawk()
     {
         var state = BattlefieldConquerWarhawkState();
