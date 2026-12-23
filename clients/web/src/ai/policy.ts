@@ -3,8 +3,8 @@ import { nextStep } from "../game/cardSteps";
 import { cardInfo } from "../game/cards";
 import { fillByIndex, suggestCombat, suggestEffect } from "../game/decisions";
 import { onlyGains, wayOut } from "../game/ruleChoice";
-import type { Candidate, CardInfo, Choice, GameObject, Prompt, SelectionStep, Snapshot } from "../game/types";
-import { chosenTargets, lacksPower, placeFiltered, priced, targetOptions } from "../ui/table/pick";
+import type { Candidate, CardInfo, Choice, GameObject, PlayCostQuote, Prompt, SelectionStep, Snapshot } from "../game/types";
+import { chosenTargets, lacksPower, placeFiltered, priced, targetOptions, withOwnPower, type Pick } from "../ui/table/pick";
 
 /*
  * The practice opponent's choices. It only ever answers the prompt the server sent it, with
@@ -22,9 +22,9 @@ export type Option = {
   /**
    * A card play is quoted first; runes it may tap cover mana the quote says is missing. A plain play (no
    * target, no chosen place, nothing beyond its preset rune taps, no power shortfall) already knows its cost
-   * and goes straight to the server, as the table does.
+   * and goes straight to the server, as the table does. One with several targets may do with fewer, down to `fewest`.
    */
-  play?: { taps: string[]; plain: boolean };
+  play?: { pick: Pick; taps: string[]; plain: boolean; fewest: number };
   /** How long to wait before acting, so the player can follow the opponent's turn. */
   pause: number;
 };
@@ -45,9 +45,13 @@ const controllerOf = (o?: GameObject) => o?.controllerId ?? o?.ownerId;
 const shielded = (o?: GameObject) => Boolean(o?.tags?.some((t) => t.startsWith("法盾")));
 const shuffle = <T,>(list: T[]) => list.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
 
-/** Picks one choice for a step: harmful effects aim at the opponent's strongest, helpful ones at our own. */
-function preferChoice(ctx: Ctx, choices: Choice[], sourceText: string, taken: string[]): Choice | undefined {
-  const open = choices.filter((c) => !taken.includes(c.id));
+/**
+ * Picks one choice for a step: harmful effects aim at the opponent's strongest, helpful ones at our own. One taken before is
+ * only open to a play that may take it `again` (星落), after the others that are as good.
+ */
+function preferChoice(ctx: Ctx, choices: Choice[], sourceText: string, taken: string[], again = false): Choice | undefined {
+  const fresh = choices.filter((c) => !taken.includes(c.id));
+  const open = again && (!fresh.length || ctx.level !== "easy") ? choices : fresh;
   if (!open.length) return undefined;
   if (ctx.level === "easy") return open[Math.floor(Math.random() * open.length)];
   // Cards drawn on top say nothing of the target: 虚空索敌 damages it, then draws.
@@ -55,13 +59,10 @@ function preferChoice(ctx: Ctx, choices: Choice[], sourceText: string, taken: st
   const helpful = !harmful && HELPFUL.test(sourceText);
   const score = (c: Choice) => {
     const o = ctx.objects[c.id] ?? ctx.objects[c.id.split(":").pop() ?? ""];
-    if (!o) return 0;
     const mine = controllerOf(o) === ctx.me;
-    const power = o.effectivePower ?? 0;
+    const side = o && (harmful || helpful) ? (mine === helpful ? 1000 : -1000) + (o.effectivePower ?? 0) : 0;
     // The other player's units with 法盾 cost power to aim at, so those without come first.
-    if (harmful) return (mine ? -100 : shielded(o) ? 50 : 100) + power;
-    if (helpful) return (mine ? 100 : -100) + power;
-    return 0;
+    return side - (!mine && shielded(o) ? 500 : 0) - 50 * taken.filter((id) => id === c.id).length;
   };
   return [...open].sort((a, b) => score(b) - score(a))[0];
 }
@@ -121,15 +122,13 @@ function mayAimAtNothing(ctx: Ctx, action: ObjectAction, mode?: string) {
 
 /**
  * Whether such a part is better off with this target than without. A card in a graveyard comes back to its owner (往日阴影).
- * The other player's units with 法盾 cost power to aim at, which the computer recycles no rune for. A unit is moved to a base
- * where there is a choice of place (顽皮触手), and left where it is by the spells that take its own home (闪现). What gets ready
- * has to be exhausted.
+ * A unit is moved to a base where there is a choice of place (顽皮触手), and left where it is by the spells that take its own
+ * home (闪现). What gets ready has to be exhausted. Whether one with 法盾 costs anything is the quote's to say (see `paid`).
  */
 function worthTaking(ctx: Ctx, action: ObjectAction, text: string, id: string) {
   const o = ctx.objects[id];
   const mine = controllerOf(o) === ctx.me;
   if (o?.location?.zone === "GRAVEYARD") return mine;
-  if (!mine && shielded(o)) return false;
   if (/移动/.test(text)) return ((action.requirement?.destinationChoicesByTargetObjectId?.[id] ?? []) as Choice[]).some((d) => d.id.startsWith("BASE:"));
   if (/活跃/.test(text)) return mine && Boolean(o?.isExhausted);
   return mine !== HARMFUL.test(text);
@@ -167,7 +166,8 @@ function select(ctx: Ctx, action: ObjectAction, bare: boolean): Selection | null
     } else {
       const text = textOf(ctx, action, step.mode);
       const taken = targetsOf(sel, step.mode);
-      const c = preferChoice(ctx, optional ? choices.filter((x) => worthTaking(ctx, action, text, x.id)) : choices, text, taken);
+      const again = !step.mode && Boolean(action.requirement?.allowsRepeatedTargets);
+      const c = preferChoice(ctx, optional ? choices.filter((x) => worthTaking(ctx, action, text, x.id)) : choices, text, taken, again);
       if (!c && optional) continue;
       if (!c) return null;
       if (step.mode) (sel.modeTargets ??= {})[step.mode] = [...taken, c.id];
@@ -177,13 +177,15 @@ function select(ctx: Ctx, action: ObjectAction, bare: boolean): Selection | null
   return sel;
 }
 
+/** Whether a spell goes on to draw (废物利用) or to give something to all (公开行动), so that it is not thrown away at nothing. */
+const doesMore = (ctx: Ctx, action: ObjectAction, mode?: string) => /然后，?(抽|给予)/.test(textOf(ctx, action, mode));
+
 /** Ranks one board action; 0 or less means "don't". */
 function actionValue(ctx: Ctx, action: ObjectAction, sel: Selection) {
   const o = ctx.objects[action.sourceObjectId];
   const info = sourceCard(ctx, action);
-  // Aimed at nothing a spell is thrown away, unless it goes on to draw (废物利用) or to give something to all (公开行动).
   const free = partsOf(action).filter((mode) => mayAimAtNothing(ctx, action, mode));
-  if (free.some((mode) => !targetsOf(sel, mode).length && !/然后，?(抽|给予)/.test(textOf(ctx, action, mode)))) return 0;
+  if (free.some((mode) => !targetsOf(sel, mode).length && !doesMore(ctx, action, mode))) return 0;
   if (ctx.level === "easy") return action.cmdType === "HIDE_CARD" ? 0.2 : Math.random() + 0.5;
   switch (action.cmdType) {
     case "PLAY_CARD": {
@@ -241,6 +243,8 @@ function ranked(ctx: Ctx, wanted: (cmdType: string) => boolean, bare = false): R
           play:
             action.cmdType === "PLAY_CARD"
               ? {
+                  pick,
+                  fewest: Math.max(Number(action.requirement?.minTargetCount ?? 0), doesMore(ctx, action) ? 0 : 1),
                   taps: action.taps.filter((t) => !sel.optionalCosts.includes(t)),
                   plain:
                     chosenTargets(sel).size === 0 &&
@@ -258,6 +262,35 @@ function ranked(ctx: Ctx, wanted: (cmdType: string) => boolean, bare = false): R
     }
   }
   return out.sort((a, b) => b.value - a.value);
+}
+
+/**
+ * The command of an option once it is paid for, by the server's quotes; null when it cannot be. Power of the card's own
+ * colors that turns out to be missing is recycled: 星芒凝汇 is offered for one less while a unit at 沙蚀墓穴 could be its
+ * target. For what targets add, no rune goes: those that cost more are left out, one after the other. Only a quote tells which
+ * they are, as 法盾 may come from a level (踏苔蜥), or count for nothing where its unit stands (世界之壳).
+ */
+export async function paid(option: Option, ask: (cmd: Record<string, unknown>, taps: string[]) => Promise<{ quote: PlayCostQuote | null; added: string[] }>) {
+  const { play } = option;
+  if (!play || play.plain) return option.cmd;
+  type Priced = { pick: Pick; cmd: Record<string, unknown>; quote: PlayCostQuote | null; ok: boolean };
+  const price = async (pick: Pick): Promise<Priced> => {
+    const cmd = buildCommand(pick.action, pick.sel);
+    const { quote, added } = await ask(cmd, play.taps);
+    // Without an answer the play goes to the server as it is.
+    const ok = !quote || (quote.isValid && quote.canPay);
+    const more = ok ? null : withOwnPower(pick, quote);
+    return more ? price(more) : { pick, cmd: added.length ? { ...cmd, optionalCosts: [...added, ...((cmd.optionalCosts as string[]) ?? [])] } : cmd, quote, ok };
+  };
+  const tax = (x: Priced) => (x.quote?.isValid && x.quote.cost?.genericPower) || 0;
+  let best = await price(play.pick);
+  for (let i = play.pick.sel.targets.length - 1; i >= 0 && !best.ok && tax(best) > 0; i--) {
+    const { sel } = best.pick;
+    if (sel.targets.length <= play.fewest) break;
+    const fewer = await price({ ...best.pick, sel: { ...sel, targets: sel.targets.filter((_, k) => k !== i) } });
+    if (fewer.ok || (fewer.quote?.isValid && tax(fewer) < tax(best))) best = fewer;
+  }
+  return best.ok ? best.cmd : null;
 }
 
 const worth = (x: Ranked) => x.value > 0;

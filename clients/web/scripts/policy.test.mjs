@@ -8,6 +8,7 @@ const SPELLS = {
   顽皮触手: "移动任意数量的敌方单位到同一位置，这些单位的控制者必须相同且总计战力不超过 8。",
   风箱炎息: "{{迅捷}}（可在你的回合或法术对决中打出。）\n{{回响1蓝色}}（你可以选择支付此额外费用，以重复此法术效果，并做出不同的选择。）\n对同一位置的最多三名单位各造成1点伤害。",
   星芒凝汇: "对最多两名单位各造成6点伤害。",
+  星落: "进行两次：\n    对一名单位造成3点伤害。（可以选择不同的单位。）",
   不和箴言: "将任意数量的具有序理特性的敌方单位返回其所属的手牌，这些单位总计战力不得高于5。",
   闪现: "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n将最多两名友方单位从战场上移动到基地。",
   禁军之墙: "{{迅捷}}（可在你的回合或法术对决中打出。）\n将一处战场上任意数量的友方单位移动到其所属的基地。",
@@ -46,9 +47,9 @@ const CARDS = {
 };
 for (const [name, effect] of Object.entries(SPELLS)) CARDS[name] = { category: "法术", effect };
 globalThis.fetch = async () => Response.json(Object.fromEntries(Object.entries(CARDS).map(([name, card]) => [name, { name, colors: [], ...card }])));
-const both = { name: "both", resolveId: (id) => (id === "virtual:both" ? id : null), load: (id) => (id === "virtual:both" ? 'export { decide } from "/src/ai/policy.ts"; export { catalogReady, loadCards } from "/src/game/cards.ts";' : null) };
+const both = { name: "both", resolveId: (id) => (id === "virtual:both" ? id : null), load: (id) => (id === "virtual:both" ? 'export { decide, paid } from "/src/ai/policy.ts"; export { catalogReady, loadCards } from "/src/game/cards.ts";' : null) };
 const { module } = await runnerImport("virtual:both", { configFile: false, plugins: [both] });
-const { decide } = module;
+const { decide, paid } = module;
 module.loadCards();
 while (!module.catalogReady()) await new Promise((r) => setTimeout(r, 5));
 
@@ -181,7 +182,7 @@ const full = table(
 );
 /** The plays the computer would make of a card, best first; the board is `full` unless another is given. */
 const casting = (cardNo, requirement, level = "normal", board = full) => {
-  const bindings = [["sourceObjectId", "selectedSource"], ["mode", "selectedMode"], ["targetObjectIds", "selectedTargets"], ["destination", "selectedDestination"]].map(([field, source]) => ({ field, source }));
+  const bindings = [["sourceObjectId", "selectedSource"], ["mode", "selectedMode"], ["targetObjectIds", "selectedTargets"], ["destination", "selectedDestination"], ["optionalCosts", "selectedOptionalCosts"]].map(([field, source]) => ({ field, source }));
   const reqs = [requirement].flat().map((r) => ({ sourceObjectId: "SPELL", cardNo, minTargetCount: 0, ...r }));
   const card = { action: "PLAY_CARD", enabled: true, label: "打出", commandTemplate: { cmdType: "PLAY_CARD", bindings }, metadata: { sourceRequirements: reqs } };
   const type = board.timing.pendingEffectPlay ? "EFFECT_PLAY" : "MAIN_ACTION";
@@ -262,18 +263,88 @@ test("a play that has to be made is made at nothing rather than at the wrong tar
   for (const level of LEVELS) assert.deepEqual(targets(casts("风箱炎息", upTo(3, "U1"), level, asked(full))), [[]]);
 });
 
-test("a unit that costs more to aim at is left out, and the rest are taken", () => {
+/**
+ * What an option is sent as when the server prices it so: `tax` power of any color for each of these targets, `own` of the
+ * card's color, with `pool` power there to pay any of it. Null when the computer gives it up. `asks` are the targets priced.
+ */
+const sent = async (option, { tax = {}, own = {}, pool = 0, asks = [] } = {}) => {
+  const cmd = await paid(option, async ({ targetObjectIds: ids, optionalCosts = [] }) => {
+    asks.push(ids.join());
+    const available = {};
+    for (const id of optionalCosts) if (id.startsWith("RECYCLE_RUNE:")) available[COLORS[id[13]]] = (available[COLORS[id[13]]] ?? 0) + 1;
+    const genericPower = ids.reduce((n, id) => n + (tax[id] ?? 0), 0);
+    const missingPower = Math.max(0, genericPower + Object.entries(own).reduce((n, [t, power]) => n + Math.max(0, power - (available[t] ?? 0)), 0) - pool);
+    return { quote: { isValid: true, canPay: !missingPower, message: "", cost: { missingMana: 0, missingPower, missingExperience: 0, genericPower, powerByTrait: own, availablePowerByTrait: available, availableRainbowPower: pool } }, added: ["TAP_RUNE:T"] };
+  });
+  return cmd && [cmd.targetObjectIds, ...(own.blue ? [cmd.optionalCosts] : [])];
+};
+const COLORS = { B: "blue", R: "red" };
+
+test("a unit that costs more to aim at comes last, and is left out where its price cannot be paid", async () => {
   const shielded = (...tags) => ({ ...full, players: { ...full.players, 乙: { ...full.players.乙, objects: { ...full.players.乙.objects, W: { ...full.players.乙.objects.W, tags } } } } });
-  for (const level of LEVELS) {
-    for (const board of [shielded("CARD_TYPE:UNIT", "法盾"), shielded("法盾2")]) {
-      assert.deepEqual(targets(casts("风箱炎息", bellows("V", "W"), level, board)), [["V"]]);
-      assert.deepEqual(casts("风箱炎息", bellows("W"), level, board), []);
-      assert.deepEqual(targets(casts("风箱炎息", bellows("W"), level, asked(board))), [[]]);
+  const taxed = { tax: { W: 1 } };
+  for (const board of [shielded("CARD_TYPE:UNIT", "法盾"), shielded("法盾2")]) {
+    const [both] = casting("风箱炎息", bellows("V", "W"), "normal", board);
+    assert.deepEqual([await sent(both, taxed), await sent(both, { ...taxed, pool: 1 })], [[["V"]], [["V", "W"]]]);
+    // Where 世界之壳 lets 法盾 count for nothing, the quote is the only one to say so.
+    assert.deepEqual(await sent(both), [["V", "W"]]);
+    for (const level of LEVELS) {
+      const [alone, ...others] = casting("风箱炎息", bellows("W"), level, board);
+      assert.deepEqual([await sent(alone, taxed), await sent(alone), others], [null, [["W"]], []]);
+      const made = casting("风箱炎息", bellows("W"), level, asked(board));
+      assert.deepEqual(await Promise.all(made.map((o) => sent(o, taxed))), [null, [[]]]);
     }
   }
   // Its own unit is free to aim at, and so is a card that has the shield only while it is on the table.
   const own = table({ ...thing("U1", "甲", 2, "BASE", true), tags: ["法盾"] }, { ...thing("D1", "甲", 2, "GRAVEYARD"), tags: ["法盾"] });
   assert.deepEqual([targets(casts("加速之门", upTo(1, "U1"), "normal", own)), targets(casts("往日阴影", upTo(1, "D1"), "normal", own))], [[["U1"]], [["D1"]]]);
+});
+
+test("法盾 that shows only in the price keeps no other unit safe", async () => {
+  // 踏苔蜥 has it from a level: nothing on the table says so, and here it is the stronger one.
+  for (const level of LEVELS) {
+    const [spell] = casting("风箱炎息", bellows("V", "W"), level);
+    assert.deepEqual(await sent(spell, { tax: { W: 1 } }), [["V"]]);
+    assert.deepEqual(await sent(spell, { tax: { V: 1, W: 1 } }), null);
+  }
+  const [doors] = casting("不和箴言", upTo(3, "V", "W", "X"));
+  assert.deepEqual(await sent(doors, { tax: { V: 1, X: 2 } }), [["W"]]);
+  // One that has to have both its targets is given up at the first price, and so is one that lacks more than targets add.
+  const asks = [];
+  const [pair] = casting("透体圣光", { ...upTo(2, "V", "W"), minTargetCount: 2 });
+  assert.deepEqual([await sent(pair, { tax: { V: 1 }, asks }), await sent(spellAt(["V", "W"]), { own: { blue: 1 }, asks })], [null, null]);
+  assert.equal(asks.length, 2);
+  // 废物利用 draws a card even at nothing.
+  const [scrap] = casting("废物利用", upTo(1, "E2"));
+  assert.deepEqual(await sent(scrap, { tax: { E2: 1 } }), [[]]);
+});
+
+const spellAt = (ids) => casting("风箱炎息", bellows(...ids))[0];
+
+test("power of the card's color that only the quote finds missing is recycled too, and none for what targets add", async () => {
+  // 星芒凝汇 is offered for one blue less than its two while it could take a unit of its own at 沙蚀墓穴 along.
+  const comet = (...runes) => {
+    const ids = runes.map((id) => `RECYCLE_RUNE:${id}`);
+    const price = { printedPowerCost: 2, printedPowerTraits: ["blue"], minimumPrintedPowerShortfall: 1, targetDependentCosts: true };
+    return casting("星芒凝汇", { ...upTo(2, "V", "W"), ...price, paymentResourceChoices: list(...ids), paymentResourcePowerByChoice: Object.fromEntries(ids.map((id) => [id, { trait: COLORS[id[13]], power: 1 }])) })[0];
+  };
+  const own = { blue: 2 };
+  const paidWith = (...runes) => ["TAP_RUNE:T", ...runes.map((id) => `RECYCLE_RUNE:${id}`)];
+  assert.deepEqual(await sent(comet("B1", "R1", "B2", "B3"), { own }), [["W", "V"], paidWith("B1", "B2")]);
+  assert.deepEqual(await sent(comet("B1", "R1", "R2"), { own }), null);
+  assert.deepEqual(await sent(comet("B1", "B2", "B3"), { own, tax: { V: 1 } }), [["W"], paidWith("B1", "B2")]);
+});
+
+test("星落 hits a unit twice where there is no other to hit", () => {
+  const starfall = (...ids) => ({ ...upTo(2, ...ids), minTargetCount: 2, allowsRepeatedTargets: true });
+  const falls = (ids, board, level) => targets(casts("星落", starfall(...ids), level, board));
+  assert.deepEqual([falls(["V"]), falls(["V", "W"]), falls(["U1", "V"]), falls(["U1"])], [[["V", "V"]], [["W", "V"]], [["V", "V"]], []]);
+  assert.deepEqual(falls(["V"], full, "easy"), [["V", "V"]]);
+  // Twice at one that is free to aim at, rather than once at one with 法盾.
+  const warded = table(thing("V", "乙", 2, "BATTLEFIELD"), { ...thing("W", "乙", 3, "BATTLEFIELD"), tags: ["法盾"] });
+  assert.deepEqual(falls(["V", "W"], warded), [["V", "V"]]);
+  // Any other spell takes a unit once.
+  assert.deepEqual(casts("透体圣光", { ...upTo(2, "V"), minTargetCount: 2 }), []);
 });
 
 test("a play that has to be made ends with one at nothing, for when its targets cannot be paid", () => {
