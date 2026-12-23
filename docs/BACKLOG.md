@@ -70,10 +70,11 @@
 
 ## P0 · 让 main 和夜间验收恢复全绿（A 线）
 
-- [ ] **12 月 14 日起夜验连续失败**。最后一次全绿固定在 `8766cbec0`，首次失败固定在 `1152a58f2`。服务端没有问题，是检查过时或互相影响。修复已合入 `edbba6e01`，等下一次定时夜验确认。[最后一次全绿](https://github.com/DDDHL0704/riftbound/actions/runs/49081810879) · [首次失败](https://github.com/DDDHL0704/riftbound/actions/runs/49236516692) · [修复 #1326](https://github.com/DDDHL0704/riftbound/pull/1326)
+- [ ] **12 月 14 日起夜验连续失败**。最后一次全绿固定在 `8766cbec0`，首次失败固定在 `1152a58f2`。服务端没有问题，是检查过时或互相影响。修复已合入 `edbba6e01`，12 月 23 日的[定时夜验](https://github.com/DDDHL0704/riftbound/actions/runs/51191337063)（固定 `86248425d`）已确认，只剩最后一条里的两处，等下一次定时夜验全绿后勾掉。[最后一次全绿](https://github.com/DDDHL0704/riftbound/actions/runs/49081810879) · [首次失败](https://github.com/DDDHL0704/riftbound/actions/runs/49236516692) · [修复 #1326](https://github.com/DDDHL0704/riftbound/pull/1326)
   - 房间名从 12 月 14 日起统一存成大写，69 个数据库检查文件里的 78 个房间名还按小写查。改成和服务端相同的写法。
   - 进程重启检查会留下一场选手已离线的比赛，两分钟后按规则判负。付费重连检查和它共用数据库，误报改动了别的房间。付费检查现在从空库开始。[按夜间顺序单跑](https://github.com/DDDHL0704/riftbound/actions/runs/51149487840)
   - 系列赛检查 12 月 15 日加入，当时夜验已经断了，从没跑到过。先手、赛程和石棺三处写错，已改正。续开检查有两条不可能成立的断言，改为逐项比较内容。[逐条核对](https://github.com/DDDHL0704/riftbound/actions/runs/51153916956) · [分区 1](https://github.com/DDDHL0704/riftbound/actions/runs/51154442191) · [分区 2](https://github.com/DDDHL0704/riftbound/actions/runs/51154451068)
+  - 12 月 23 日还有两处没过。进程重启检查里，小小守护者的入场技能仍按旧规则当场抽牌，[#1350](https://github.com/DDDHL0704/riftbound/pull/1350) 已改正；它后面没跑到的三个付费场景和四个 PostgreSQL 分区都单跑通过。macOS 桌面检查没排到 GitHub 的机器。
 
 - [x] **12 月 2 日起夜验的拉文布鲁姆学院回归失败**。最后一次完整全绿固定在 `ba10e9449`，首次失败固定在 `6afa1304e`。`4b71c017b` 的手动运行只验证了分区 2。`RavenbloomPutIntoHandOpeningTests.OrdinaryDefendedRevealPreservesTheGenuineDrawCountAndOriginalNextTurn` 的单位、法术和两种规则格式共四行提交被当前提示拒绝。PostgreSQL 分区 3 的 `ravenbloom-put-hand` 同样失败并终止分区。[最后一次完整全绿](https://github.com/DDDHL0704/riftbound/actions/runs/46607097163) · [分区 2 手动运行](https://github.com/DDDHL0704/riftbound/actions/runs/46840891182) · [首次失败](https://github.com/DDDHL0704/riftbound/actions/runs/46909224154) · [第二晚 `f13d9bcc2`](https://github.com/DDDHL0704/riftbound/actions/runs/47184856381) · [第三晚 `1f158c0e3`](https://github.com/DDDHL0704/riftbound/actions/runs/47456863438) · [第四晚 `18e82b787`](https://github.com/DDDHL0704/riftbound/actions/runs/47585010386)
   - #774（`c5583fbea`）把防守触发移到战斗法术对决开场。规则和 SQL 共用的开局夹具仍在入链后让过焦点。夹具现在用台前作秀响应，先抽一张，再让过优先权结算学院。四行完整回归回到 PR L2。
@@ -142,20 +143,31 @@
 
 ## P1 · 规则缺陷与进行中的规则改动（C 线）
 
-- [ ] **牌面逐张核对后留下的问题（2026-12-22）**。271 张法术和 819 张单位、装备、传奇、战场对照官方牌面和勘误读过一遍。平时会碰到的已修好合入：[#1305](https://github.com/DDDHL0704/riftbound/pull/1305)、[#1306](https://github.com/DDDHL0704/riftbound/pull/1306)、[#1308](https://github.com/DDDHL0704/riftbound/pull/1308)、[#1309](https://github.com/DDDHL0704/riftbound/pull/1309)、[#1310](https://github.com/DDDHL0704/riftbound/pull/1310)、[#1311](https://github.com/DDDHL0704/riftbound/pull/1311)、[#1316](https://github.com/DDDHL0704/riftbound/pull/1316)、[#1320](https://github.com/DDDHL0704/riftbound/pull/1320)、[#1329](https://github.com/DDDHL0704/riftbound/pull/1329)、[#1330](https://github.com/DDDHL0704/riftbound/pull/1330)、[#1339](https://github.com/DDDHL0704/riftbound/pull/1339)。下面是排在后面的，都来自读代码，先写测试复现，复现不了的不改。
-  - [ ] **时机**（`b/trigger-timing`）：泰达米尔 OGN·034 的加分应进结算链；阿不思·菲罗斯 OGN·230 消耗增益不是费用，结算时才做；宏伟广场 OGN·293、星界绝景 RAD·160、蚀影巨龙 VEN·016 的条件只在触发时判断（383.2.a.1）；冰谷弓箭手 UNL-065、悚悚魄罗 UNL-137 放弃支付不算选过目标；热情的播报员 UNL-043、旋风武者 VEN·099、厄塔汗 UNL-170、腐化巨龙 VEN·091、诺克萨斯爆破手 VEN·080 的「此处」「我的战力」按结算时算（359.3.f.2）；老老魄罗 VEN·029 只限制自己的前三个回合；换换乐 SFD·145、夺魂钩妲姆 VEN·079、冰谷弓箭手遇到战力低于 0 时按实际值算增减（143.2.c.1）。
-  - [ ] **传奇和战场**（`b/legend-battlefield`）：山隐之焰 SFD·189 的符能付不了抑制之盔的强化；爆破鬼才 RAD·141、业余爆破狂 RAD·001、爆破猿 RAD·094 目标离场后仍要连爆；皮城执法官 UNL-187 不能让守门者马杜里变活跃；迅捷斥候 OGN·263 不能选指示物；翠神把战场换成草丛后，野火帮秘密基地 RAD·162（会抛异常）、清算人竞技场 OGN·286、烛光圣殿 OGN·291、影流寺院 VEN·165、星界绝景 RAD·160 已触发的技能要能继续；遗忘丰碑 SFD·209 第三回合前只取得控制权，不算征服（470.3）；能量枢纽 SFD·214 删掉声明战斗时的旧付款选项；换场后菲奥娜 SFD·180、无双剑姬 SFD·205 的技能被丢掉；守门者马杜里应能以活跃状态进场（369.3、805.6）。
-  - [ ] **漏触发和少算**（`b/missed-triggers`）：迅捷蟹 UNL-053、狂暴龙怪 OGN·031、鬼影湾 UNL-214、帝王神坛 SFD·207、捕猎场 UNL-217、海力亚秘库 UNL-219、基兰 UNL-086、黑默丁格 RAD·132、泰达米尔 OGN·034 和希维尔 SFD·120（过量伤害按莲花陷阱替换后算）、幻梦之树 OGN·292、卡洛克斯 VEN·114 和旋风剑客 VEN·002（燃烧要能燃尽）、祸心陌客 RAD·107、提灯亚龙 RAD·113、观星者 VEN·098、贴贴魄罗 VEN·024、悲悯见证者 VEN·028。
-  - [ ] **被自己这张法术的伤害打死的单位，也算看到了这次打出**（`b/own-spell-deaths`）：结算期间不清理（321），打出完成时它还在场（420.4.a），技能应当触发。现在先清理再记打出完成，漏掉约德尔探险家 SFD·100 的抽牌、维克托 OGN·117 的随从、星界灵鹭 VEN·044 的减费。
-  - [ ] **少见的装备局面**（`b/equipment-abilities`）：装备变成单位并移到战场后仍能起动技能和装配；海兽钓钩 OGN·242 能选散装机械魄罗和它自己；猩红玫瑰 UNL-109 能选守门者马杜里；破败王者之刃 SFD·178、追猎雪狼 UNL-166 不能拿背面牌付费用。
-  - [ ] **回响**（`b/echo-followup`）：视死如归 UNL-095 两次选同一单位只得 2 经验，对局也恢复不了；灵魂折镜 VEN·152 接管完美谢幕 UNL-182、指令：攻击 RAD·033 后的重选；指令：攻击两次选不同模式被拒；灵魂折镜自己获得回响时提前进废牌堆；极速反制 SFD·045、击退 UNL-106 不看回响里的目标。
-  - [ ] 获得额外回响后仍不能重复的法术，入口都是 `SupportsSeparateExecution`：蔑视 OGN·045、崩解之沙 VEN·039、缄默术 RAD·041、暗中破坏 OGN·156、力量箴言 VEN·085、倒转神通 OGN·080、蚀魂夜 OGN·198、不朽铭记 RAD·135、传送门大营救 OGN·102、时空裂隙 VEN·066。
+- [ ] **牌面逐张核对后留下的问题（2026-12-22）**。271 张法术和 819 张单位、装备、传奇、战场对照官方牌面和勘误读过一遍。平时会碰到的已修好合入：[#1305](https://github.com/DDDHL0704/riftbound/pull/1305)、[#1306](https://github.com/DDDHL0704/riftbound/pull/1306)、[#1308](https://github.com/DDDHL0704/riftbound/pull/1308)、[#1309](https://github.com/DDDHL0704/riftbound/pull/1309)、[#1310](https://github.com/DDDHL0704/riftbound/pull/1310)、[#1311](https://github.com/DDDHL0704/riftbound/pull/1311)、[#1316](https://github.com/DDDHL0704/riftbound/pull/1316)、[#1320](https://github.com/DDDHL0704/riftbound/pull/1320)、[#1329](https://github.com/DDDHL0704/riftbound/pull/1329)、[#1330](https://github.com/DDDHL0704/riftbound/pull/1330)、[#1339](https://github.com/DDDHL0704/riftbound/pull/1339)、[#1343](https://github.com/DDDHL0704/riftbound/pull/1343)、[#1346](https://github.com/DDDHL0704/riftbound/pull/1346)、[#1347](https://github.com/DDDHL0704/riftbound/pull/1347)、[#1349](https://github.com/DDDHL0704/riftbound/pull/1349)、[#1352](https://github.com/DDDHL0704/riftbound/pull/1352)、[#1354](https://github.com/DDDHL0704/riftbound/pull/1354)、[#1348](https://github.com/DDDHL0704/riftbound/pull/1348)、[#1356](https://github.com/DDDHL0704/riftbound/pull/1356)、[#1357](https://github.com/DDDHL0704/riftbound/pull/1357)、[#1359](https://github.com/DDDHL0704/riftbound/pull/1359)、[#1361](https://github.com/DDDHL0704/riftbound/pull/1361)、[#1363](https://github.com/DDDHL0704/riftbound/pull/1363)、[#1364](https://github.com/DDDHL0704/riftbound/pull/1364)、[#1365](https://github.com/DDDHL0704/riftbound/pull/1365)、[#1366](https://github.com/DDDHL0704/riftbound/pull/1366)、[#1368](https://github.com/DDDHL0704/riftbound/pull/1368)。下面是排在后面的，都来自读代码，先写测试复现，复现不了的不改。
+  - [ ] 获得额外回响后仍不能重复的法术，入口都是 `SupportsSeparateExecution`：蔑视 OGN·045、崩解之沙 VEN·039、缄默术 RAD·041、极速反制 SFD·045、击退 UNL-106、劳伦特心眼刀 SFD·206、暗中破坏 OGN·156、力量箴言 VEN·085、倒转神通 OGN·080。
   - [ ] 目标上限：战前仪式 RAD·032 没有可亮出的装备时仍让选符文；阿尔法突袭 UNL-192、灼热焦土 RAD·006 选多了要到确认时才被拒。
   - [ ] 费用报价：双目标牌在「以某单位为目标减费」时给出付不起的组合；忠诚不渝 UNL-168 只够减费后的价钱时不给横置符文；沙蚀墓穴 VEN·164 减符能时公开行动 OGN·153 被判付不起；预时之门 SFD·078 追加的回响和自带回响一起付时少一枚符文候选；风箱炎息带回响时按单次删掉免法盾的目标；艾卡西亚暴雨、加速之门选多了要到报价才说付不起；艾瑞莉娅减费选符能时，看不到多横置一枚符文就够。
   - [ ] 付款提示：鲜血祭坛 UNL-206 凑不到 3 点符能时仍给「回收符文」；来路不明的武器换控制者后，付款人看不到要回收哪枚符文；升龙踢 UNL-038 只移动第一个目标时，网页用两个目标的可去地点求交集。
   - [ ] 其他：厄斐琉斯 SFD·049、黑暗之女 OGS·017 应当能选对手的符文；厄运小姐 T1S·004 是官方印次，运行卡池里没有；守门者马杜里的技能在链上时它离场又回来，旧技能仍会移动它（124）；破败王者之刃的费用单位和装配目标，在中娅沙漏必然替代摧毁时可以是同一名（358.1）；斯弗尔尚歌 SFD·059、可疑的眼镜 VEN·137 复制来的主动技能没有提示；七张传奇的 `resolvesImmediately` 写反了，网页不用这个字段。
+  - [ ] 效果打出的单位，在这个效果做完之前就已经进场。按 354.3，它应当先留在结算链上，等效果做完再确认。平时看不出差别：不朽铭记 RAD·135 连着打出三张、奥术跃迁 SFD·200 先打出再造成伤害时，次序不同；传送门大营救 OGN·102 带回响时，第一名单位进场就会清理一次，例如盖伦 OGS·013 的加成刚失去时受伤的单位会先阵亡。
+  - [ ] 变成单位的武装（发条魔灵 RAD·145）：荒漠屠夫 VEN·141 的限定法力不能用来装配（178.2）；破败王者之刃 SFD·178 不能选自己付费用，武装不能选自己作装配目标（355.9.c）。斯弗尔尚歌 SFD·059 复制来的补缺法盾照常收费，但没列进快照。
+  - [ ] 双方都有虚空兽苗 SFD·018、牌顶都是魔腾 OGN·194 时结算自走角子机：先看牌的一方不放逐，后看的一方从自己那一问的编号能看出来。编号应当只数自己的回答（`CoreRuleEngine.PrivateLooks.cs`）。
+  - [ ] 空战场上的非战斗法术对决进行到一半，对手的单位来到这里，这个对决应当直接变成战斗法术对决（323.13、462.1）。现在要等对决结束，再重新开一次战斗。复现：菲奥娜 SFD·110 先到空战场，对手用驭风而行 OGN·173 移来一名单位。
+  - [ ] 一张牌的效果打出另一张牌、后者还在等响应时，网页结算链上看不到前一张还没做完的法术。
+  - [ ] 禁忌秘术 RAD·010 从废牌堆打出的 1 点法力和两点红色符能，现在在确认技能时就付掉，所以「下一个法术减费」（狂暴龙怪 OGN·031）减不到那 1 点。应当在打出法术时付（356.1.a、356.4）。
   - [ ] 审查时看到的少见局面：神秘星旋 VEN·160 的法术对决里，用传送门大营救 OGN·102 放逐伊焚娜，重新打出按可伏击的战场算加费，还允许拒付，应按只能回基地算，零费用必须打出（445.1.b、445.2.a）；被遗忘的路标 UNL-045 选好要移动的单位后，休眠费用仍列出同一名单位，选了才被拒（355.16）；嚼火者手雷 OGN·006 弃置打出单位时，会用掉野火帮秘密基地 RAD·162 给的急速，却不问要不要付费。
+  - [ ] 回合开始据守得分让德莱文 OGN·028、VEN·172 变为强力时，菲奥娜 SFD·180 不触发：先查变没变强力，之后才加据守的分（`BattleResultContinuation`、`TurnSequence`）。
+  - [ ] 两只虚空兽苗 SFD·018 先后查看、放逐两张不同的魔腾 OGN·194，两张都还等着打出时重启，恢复不了：校验把两次查看归成一组（`CoreRuleEngine.DeckObservation.cs`）。
+  - [ ] 两名玩家同一时刻各有一个技能触发时，仍会弹出排序窗口，其实没有可排的。
+  - [ ] 场上有临界零点 RAD·069，本回合已打出九张别的牌，再打一张抽牌法术：门槛多算一次，对手得 2 分。
+  - [ ] 一张牌能不能同时在结算链上算两次打出，规则没有写明，现在按不能处理。待确认。
+  - [ ] 约二十个文件里还留着早已不起作用的「受伤就摧毁」集合，可以删掉。
+  - [ ] 网页：手指正在拖牌时，鼠标或触控笔会抢走这次拖动；观战者在再来一局的房间里，新一局的牌桌会提前重画一次。
+  - [ ] 一个单位有两份「每回合限一次多打出一个复制体」的技能（基兰 UNL-086 贴两张斯弗尔尚歌 SFD·059）时，不能自己选先用哪一份，固定先用后贴的。
+  - [ ] 结算链上的失效标记（只影响显示）：妖异狐火选了两个目标，其中一个单独就超过战力上限时，它必定被跳过，链上仍显示有效；巨腕加藤把关键词传给友方单位时，乱殴 RAD·004 给的「强攻 0」不会记进事件。人为改坏的存档（多模式法术缺执行记录、阿兹尔复制来源缺装备编号）在报错之前，画局面时会先抛异常。
   - [ ] 待确认：新月打击 UNL-072、对峙 UNL-107、时间扭曲 OGN·122、高原血统 OGS·020、圣裁之刻 OGN·244、远古巨龙 UNL-118、影流弟子 VEN·095、劲风修士 VEN·101、闪耀极光 OGN·160 对虚空兽苗、巨神峰之巅 OGN·289 能否选对手的符文、守门者马杜里在战力相等时能否发动。
+
+- [ ] **续开的房间遇到服务器重启（少见）**。续开的新房间从续开那一刻开始记录。续开时正好有战斗结果没处理完，或有技能在等、有夺来的控制权和关联放逐，它们在新记录里没有来历，之后服务器再重启，恢复校验会当成坏档（例：荣耀行刑官 SFD·185 赢下战斗、抽牌技能还没结算；烈阳徽记 OGN·227 因战斗清理召回而触发）。同一回合里续开之前打出过付了法力的牌，也会这样：`SpellManaPaymentHistoryRules` 要找那次打出和付款的记录。已经打完的战斗不受影响（[#1352](https://github.com/DDDHL0704/riftbound/pull/1352)）。现在服务器只在换版本时重启，换版本本来就要再续开一次，所以影响很小。要做时：`MatchRecoveryValidator.Validate` 把续开时的局面当作已知，只有它之后的变化才要求有记录。
 
 - [ ] **旧判断清理**：`CoreRuleEngine.cs`、`Prompts.Actions.cs`、`Prompts.Metadata.cs` 里没有调用方的旧待命判断；`BattlefieldContestRules` 和恢复校验里按「战场牌会换区域」写的假设。
 
