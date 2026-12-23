@@ -291,10 +291,9 @@ public sealed class LastStandTurnBattleWinTests
                 await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: game.State.TriggerQueue.Select(item => item.TriggerId).ToArray()));
             else await game.Top();
         }
-        var historicalView = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(ResolutionResult.BuildSnapshots(game.State)["P2"],
-            new JsonSerializerOptions(JsonSerializerDefaults.Web)))!;
-        TurnBattleWinPrivacyAssertions.CheckHistoricalModifiers(historicalView, game.State);
-        Assert.DoesNotContain("\"SPELL\"", historicalView.ToJsonString());
+        // The +3 and the waiting reward stay public. Neither may say which hand card they came from.
+        var opponent = JsonSerializer.Serialize(ResolutionResult.BuildSnapshots(game.State)["P2"]);
+        Assert.DoesNotContain("\"SPELL\"", opponent); Assert.DoesNotContain(Prefix, opponent);
         await Battle(game); var skill = Assert.Single(game.State.StackItems);
         Assert.Equal("SPELL", skill.SourceObjectId); Assert.True(skill.UnitBattleWinDraw!.Source.Generation < game.State.CardObjects["SPELL"].ObjectGeneration);
         var view = JsonSerializer.SerializeToElement(ResolutionResult.BuildSnapshots(game.State)["P2"].Stack);

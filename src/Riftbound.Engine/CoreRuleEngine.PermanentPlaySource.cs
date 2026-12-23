@@ -23,25 +23,20 @@ public sealed partial class CoreRuleEngine
                 && RuneTrait.Normalize(trait) == requiredTrait);
     }
 
-    internal static ContinuousEffectState PublicPlayInstructionEffect(MatchState state, ContinuousEffectState effect, string viewer)
-    {
-        // Keep the full provenance in the authoritative ledger. A resolved
-        // skill must not disclose its source's later private incarnation.
-        if (effect.SourceObjectId is not { } id
-            || ResolutionResult.VisibleObjectIdForViewer(state, id, viewer) != "HIDDEN") return effect;
-        var capturedActivation = P4ActivatedAbilityCatalog.TryGetByEffectKind(effect.EffectKind, out var ability)
-            && ability.SimpleEffect is not null;
-        var capturedBattlefieldSkill = effect.EffectKind == UnitEventEffect
-            && (UnitEventTimingMatches(UnitEventSpec(effect.SourceCardNo)?.Timing, "CONQUEST")
-                || UnitEventTimingMatches(UnitEventSpec(effect.SourceCardNo)?.Timing, "HOLD"));
-        var capturedGroupInstruction = effect.EffectKind == UnitEventEffect
-            && UnitEventSpec(effect.SourceCardNo)?.Effect == "MIGHT_OTHER_FRIENDLIES";
-        if (effect.EffectKind != BorrowedExhaustRules.Effect && !capturedActivation && !capturedBattlefieldSkill && !capturedGroupInstruction
-            && effect.EffectKind is not (TriggerKinds.UnitMovedOtherFriendlyPowerModifier or TriggerKinds.UnitMovedGrantSourceKeywordsAndPower)
-            && (effect.SourceCardNo is not { } no || !CardBehaviorRegistry.TryGetByCardNo(no, out var behavior)
-                || !behavior.RecyclesSourceIfPlayedFromStandby)) return effect;
-        return effect with { SourceObjectId = "HIDDEN" };
-    }
+    // CN 108.7.c, 129.4: a hand and the face of a face-down card are private. An effect can outlive its source's stay
+    // in public, so a row whose source this viewer cannot see no longer names it, whatever kind of effect it is.
+    // Effect ids are built from the source's id. A row that loses it is told apart by its place in the list.
+    internal static IReadOnlyList<ContinuousEffectState> PublicContinuousEffects(MatchState state, string viewer)
+        => state.ContinuousEffects.Select(effect => {
+            if (effect.SourceObjectId is { } source)
+                return ResolutionResult.VisibleObjectIdForViewer(state, source, viewer) != "HIDDEN" ? effect : effect with {
+                    EffectId = $"HIDDEN:{effect.Sequence}", SourceObjectId = "HIDDEN",
+                    SourceDependencyObjectIds = effect.SourceDependencyObjectIds?.Select(id => id == source ? "HIDDEN" : id).ToArray() };
+            if (effect.Scope != "GLOBAL") return effect;
+            // A turn-wide row has no source field. Its text can still name one.
+            var text = ResolutionResult.VisibleMetadataIdForViewer(state, effect.EffectId, viewer)!;
+            return text == effect.EffectId ? effect : effect with { EffectId = $"{text}:{effect.Sequence}" };
+        }).ToArray();
 
     // CN 124: an old skill cannot affect a later entry of the same physical card.
     private static CardObjectState? CurrentPlaySource(MatchState state, StackItemState item,

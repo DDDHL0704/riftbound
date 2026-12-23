@@ -30203,15 +30203,18 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 }));
         }
 
-        if (cleanupResult.ExpiredEffectIds.Count > 0)
+        // Bookkeeping that no view shows during the turn is not announced when it ends either.
+        var expiredEffects = cleanupResult.ExpiredEffectIds.Where(effect => !MatchState.IsInternalUntilEndOfTurnMarker(effect))
+            .Select(PublicEffectText).ToArray();
+        if (expiredEffects.Length > 0)
         {
             events.Add(new GameEvent(
                 "UNTIL_END_OF_TURN_EXPIRED",
                 "期限为本回合内的效果同时失效",
                 new Dictionary<string, object?>
                 {
-                    ["effectIds"] = cleanupResult.ExpiredEffectIds.Select(PublicTurnBattleWinEffectId).ToArray(),
-                    ["count"] = cleanupResult.ExpiredEffectIds.Count
+                    ["effectIds"] = expiredEffects,
+                    ["count"] = expiredEffects.Length
                 }));
         }
 

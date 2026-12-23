@@ -225,13 +225,11 @@ public sealed class DominusTests
             var effects = view["timing"]!["continuousEffects"]!.AsArray();
             var modifier = Assert.Single(effects.OfType<JsonObject>(),
                 effect => effect["layer"]?.GetValue<string>() == ContinuousEffectLayers.PowerModifier);
-            // This is the original public cast, not the spell's current private
-            // object or the private receipt that binds the granted ability.
-            Assert.Equal("SPELL", modifier["sourceObjectId"]!.GetValue<string>());
+            // The doubled Might stays public. The spell behind it is a card in hand by now.
+            Assert.Equal("HIDDEN", modifier["sourceObjectId"]!.GetValue<string>());
             Assert.Equal(Card, modifier["sourceCardNo"]!.GetValue<string>());
             Assert.Equal("HOST", modifier["targetObjectId"]!.GetValue<string>());
             Assert.Equal(4, modifier["powerDelta"]!.GetValue<int>());
-            modifier["sourceObjectId"] = "CHECKED_PUBLIC_CAST_MODIFIER";
             var serialized = view.ToJsonString();
             Assert.DoesNotContain(MarkerPrefix, serialized); Assert.DoesNotContain("CreatingStackItemId", serialized);
             Assert.DoesNotContain("temporaryActivation", serialized); Assert.DoesNotContain("\"SPELL\"", serialized);
@@ -241,12 +239,13 @@ public sealed class DominusTests
             var effects = Assert.IsAssignableFrom<IEnumerable<Dictionary<string, object?>>>(snapshot.Timing["continuousEffects"]);
             var modifier = Assert.Single(effects,
                 effect => Equals(effect.GetValueOrDefault("layer"), ContinuousEffectLayers.PowerModifier));
-            Assert.Equal("SPELL", modifier["sourceObjectId"]);
-            foreach (var forged in new[] { "HIDDEN", "HOST", "INVENTED-SOURCE" }) {
+            var seen = ReferenceEquals(snapshot, snapshots["P1"]) ? "SPELL" : "HIDDEN";
+            Assert.Equal(seen, modifier["sourceObjectId"]);
+            foreach (var forged in new[] { seen == "SPELL" ? "HIDDEN" : "SPELL", "HOST", "INVENTED-SOURCE" }) {
                 modifier["sourceObjectId"] = forged;
                 Assert.NotEmpty(MatchRecoveryValidator.ValidateComponentStateAndViews(state, recovered, spectator));
             }
-            modifier["sourceObjectId"] = "SPELL";
+            modifier["sourceObjectId"] = seen;
             var stack = Assert.IsType<Dictionary<string, object?>>(Assert.Single(snapshot.Stack));
             stack["temporaryActivation"] = Assert.Single(state.StackItems).TemporaryActivation;
             Assert.NotEmpty(MatchRecoveryValidator.ValidateComponentStateAndViews(state, recovered, spectator));
