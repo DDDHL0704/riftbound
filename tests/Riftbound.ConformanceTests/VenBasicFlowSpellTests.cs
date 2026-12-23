@@ -369,13 +369,8 @@ public sealed class VenBasicFlowSpellTests
                 Assert.Equal(promptsBefore, JsonSerializer.Serialize(ResolutionResult.BuildPrompts(State)));
             }
             FullGameEndToEndTests.AssertNoHiddenZoneLeak(result);
-            var sequence = entries[^1].CompletedEventSequence;
-            var snapshots = result.Snapshots; var prompts = result.Prompts;
-            var views = State.Seats.Keys.ToDictionary(p => p, p => new RecoveredPlayerView(p, State.Tick, sequence, snapshots[p], State.Tick, sequence, prompts[p]));
-            var spectator = MatchReplayRedactor.BuildSpectatorFrame(State.RoomId, State.Tick, sequence, [], State);
-            var errors = MatchRecoveryValidator.Validate(State.RoomId, sequence, Commands(), Events(), views, State, State.Tick, spectator);
-            Assert.True(errors.Count == 0, string.Join(Environment.NewLine, errors));
-            var frame = new MatchRecoveryFrame(State.RoomId, State.Tick, sequence, Commands(), Events(), views, errors, State, initial, spectator) { OpeningSeed = initial.Seed };
+            var frame = Frame(result);
+            Assert.True(frame.ValidationErrors.Count == 0, string.Join(Environment.NewLine, frame.ValidationErrors));
             session = MatchSession.Restore(frame, new CoreRuleEngine(), this);
             if (expectedAccepted) {
                 var count = entries.Count; var hash = MatchStateHasher.Hash(State);
