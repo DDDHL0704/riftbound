@@ -184,14 +184,24 @@
   gap: 12px;
   perspective: 900px;
 }
-.reveal__cards img {
+/* A card, or its name when its picture does not come. */
+.reveal__cards > div {
+  display: grid;
+  place-items: center;
   width: clamp(96px, 17vh, 170px);
   min-width: 0;
   flex: 0 1 auto;
+  aspect-ratio: 1 / 1.398;
   border-radius: 10px;
+  background: var(--felt-hi);
+  text-align: center;
   box-shadow:
     0 0 0 2px var(--glacier),
     0 12px 28px rgba(0, 0, 0, 0.6);
+}
+.reveal__cards img {
+  width: 100%;
+  border-radius: inherit;
 }
 
 /* While a decision is open the row waits small in the board's right-hand gutter, clear of the decision and the
@@ -215,7 +225,7 @@ body:has(.decide .decide__body > *, .pickbar) .reveal:not(.is-open) .reveal__car
   justify-content: center;
   gap: 6px;
 }
-body:has(.decide .decide__body > *, .pickbar) .reveal:not(.is-open) .reveal__cards img {
+body:has(.decide .decide__body > *, .pickbar) .reveal:not(.is-open) .reveal__cards > div {
   width: calc((var(--dock-w) - 16px - 16px - 6px) / 2);
   flex: none;
   border-radius: 5px;
