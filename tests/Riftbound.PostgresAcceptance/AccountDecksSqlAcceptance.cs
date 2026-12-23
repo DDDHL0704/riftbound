@@ -8,7 +8,7 @@ internal static class AccountDecksSqlAcceptance
 {
     public static async Task RunAsync(NpgsqlDataSource dataSource, string output)
     {
-        var handle = $"deck-account-{Guid.NewGuid():N}";
+        var handle = $"deck-account-{Guid.NewGuid():N}"[..24];
         var identity = new PlayerIdentityService(new PostgresPlayerIdentityStore(dataSource));
         var decks = new PostgresAccountDeckStore(dataSource);
         try
@@ -103,7 +103,7 @@ internal static class AccountDecksSqlAcceptance
 
     private static async Task CheckConcurrentPairAndRenameAsync(NpgsqlDataSource dataSource)
     {
-        var prefix = $"pair-rename-{Guid.NewGuid():N}";
+        var prefix = $"pair-rename-{Guid.NewGuid():N}"[..22];
         var firstSeat = prefix + "-b";
         var secondSeat = prefix + "-a";
         var renameOwner = prefix + "-c";

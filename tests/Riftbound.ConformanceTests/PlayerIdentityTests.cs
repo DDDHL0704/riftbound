@@ -151,6 +151,35 @@ public sealed class PlayerIdentityTests
         Assert.Equal(PlayerIdentityStatus.InvalidHandle, result.Status);
     }
 
+    [Theory]
+    [InlineData("ann:1")] [InlineData("ann|1")] [InlineData("ann#1")] [InlineData("ann,1")] [InlineData("ann/1")]
+    [InlineData("ann\u00071")] [InlineData("abcdefghijklmnopqrstuvwxy")]
+    public async Task ANewNameWithASeparatorOrTooManyCharactersIsRefusedButAnExistingOneStillSignsIn(string handle)
+    {
+        const string key = "separator-account-key-1234";
+        var store = new InMemoryPlayerIdentityStore();
+        var service = new PlayerIdentityService(store);
+        var refused = new PlayerIdentityResult(false, PlayerIdentityStatus.InvalidHandle, handle);
+        Assert.Equal(refused, await service.RegisterAsync(handle, key, default));
+        Assert.Equal(refused, await service.AuthenticateAsync(handle, key, default));
+        Assert.Null(await store.FindAsync(handle, default));
+
+        Assert.Equal(PlayerIdentityStatus.Registered, await store.RegisterAsync(handle, PlayerKeyHasher.Hash(key), default));
+        var known = new PlayerIdentityResult(true, PlayerIdentityStatus.Verified, handle);
+        Assert.Equal(known, await service.SignInAsync(handle, key, default));
+        Assert.Equal(known, await service.AuthenticateAsync(handle, key, default));
+    }
+
+    [Theory]
+    [InlineData("符文玩家")] [InlineData("alice_01-x")] [InlineData("ai_4f9k2z")] [InlineData("abcdefghijklmnopqrstuvwx")]
+    public async Task OrdinaryNamesCanStillBeRegisteredAndClaimed(string handle)
+    {
+        const string key = "ordinary-account-key-1234";
+        var registered = new PlayerIdentityResult(true, PlayerIdentityStatus.Registered, handle);
+        Assert.Equal(registered, await new PlayerIdentityService(new InMemoryPlayerIdentityStore()).RegisterAsync(handle, key, default));
+        Assert.Equal(registered, await new PlayerIdentityService(new InMemoryPlayerIdentityStore()).AuthenticateAsync(handle, key, default));
+    }
+
     [Fact]
     public async Task ShortKeyIsRejectedAsWeak()
     {

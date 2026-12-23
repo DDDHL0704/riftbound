@@ -8,7 +8,7 @@ internal static class DeckPlazaSqlAcceptance
 {
     internal static async Task RunAsync(NpgsqlDataSource dataSource)
     {
-        var suffix = Guid.NewGuid().ToString("N");
+        var suffix = Guid.NewGuid().ToString("N")[..10];
         var alice = "plaza-alice-" + suffix;
         var renamed = "plaza-renamed-" + suffix;
         var bob = "plaza-bob-" + suffix;

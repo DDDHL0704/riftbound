@@ -18,6 +18,18 @@ public sealed partial class CoreRuleEngine
                 ? behavior.UnitTokenReplacementFactoryCardNo : null)
             .FirstOrDefault(factory => factory is not null);
 
+    // CN 371.1, 479.3.c: “每回合限一次” limits one skill, and an armament's copy of it is another. One mark for each of them;
+    // the mark is public, so it does not name the armament.
+    private static string[] TokenCopySkills(MatchState state, CardObjectState unit)
+        => AttachedRuleTextRules.Instances(state, unit)
+            .Where(text => TokenReplacementSources.Value.Contains(OfficialCardSourceIdentityGroups.NormalizeCardNo(text.CardNo)))
+            .Select(text => text.Origin is null ? TokenReplacementUsed : $"{TokenReplacementUsed}:{MatchStateHasher.HashValue(text.Id)}")
+            .ToArray();
+
+    // The armament's copy goes first, because the armament can leave before the turn ends.
+    private static string? UnusedTokenCopySkill(MatchState state, CardObjectState unit)
+        => TokenCopySkills(state, unit).LastOrDefault(skill => !unit.UntilEndOfTurnEffects.Contains(skill));
+
     private static List<string?> TokenEntryFactories(TokenEntryPlan plan)
     {
         var factories = Enumerable.Repeat<string?>(null, plan.OriginalCount).ToList();
@@ -40,8 +52,7 @@ public sealed partial class CoreRuleEngine
         if (plan.NextToken >= factories.Count) return [];
         return state.CardObjects.Values.Where(c => c.ControllerId == player && IsFaceUpNonStandbyUnit(c)
             && BattlefieldLocalRules.AtUnit(state, c.ObjectId) is not null
-            && (TokenReplacementSources.Value.Contains(OfficialCardSourceIdentityGroups.NormalizeCardNo(c.CardNo))
-                    && !c.UntilEndOfTurnEffects.Contains(TokenReplacementUsed)
+            && (UnusedTokenCopySkill(state, c) is not null
                 || TokenReplacementFactory(state, c) is { } factory && factories[plan.NextToken] != factory))
             .Select(c => c.ObjectId).Order(StringComparer.Ordinal).ToArray();
     }
@@ -131,7 +142,6 @@ public sealed partial class CoreRuleEngine
         if (p.OriginalCount <= 0 || p.OriginalCount != TokenEntryCount(state, item) || p.Applied is null || p.Applied.Any(a => a is null)
             || p.NextToken < 0 || p.NextToken > p.OriginalCount + p.Applied.Count(a => a.FactoryCardNo is null)) return false;
         var count = p.OriginalCount; var lastIndex = 0;
-        var duplicates = new HashSet<string>(StringComparer.Ordinal);
         var factories = Enumerable.Repeat<string?>(null, count).ToList();
         foreach (var a in p.Applied)
         {
@@ -141,8 +151,8 @@ public sealed partial class CoreRuleEngine
                 || BattlefieldLocalRules.AtUnit(state, source.ObjectId) is null) return false;
             if (a.FactoryCardNo is null)
             {
-                if (!source.UntilEndOfTurnEffects.Contains(TokenReplacementUsed) || !duplicates.Add(source.ObjectId)
-                    || !TokenReplacementSources.Value.Contains(OfficialCardSourceIdentityGroups.NormalizeCardNo(source.CardNo))) return false;
+                if (p.Applied.Count(other => other.FactoryCardNo is null && other.Source == a.Source)
+                    > TokenCopySkills(state, source).Count(skill => source.UntilEndOfTurnEffects.Contains(skill))) return false;
                 factories.Add(factories[a.TokenIndex]); count++;
             }
             else
@@ -181,7 +191,8 @@ public sealed partial class CoreRuleEngine
             var source = cards[selected[0]];
             var factory = TokenReplacementFactory(state, source);
             if (factory is null)
-                cards[source.ObjectId] = source with { UntilEndOfTurnEffects = source.UntilEndOfTurnEffects.Append(TokenReplacementUsed).Order(StringComparer.Ordinal).ToArray() };
+                cards[source.ObjectId] = source with { UntilEndOfTurnEffects = source.UntilEndOfTurnEffects
+                    .Append(UnusedTokenCopySkill(state, source)!).Order(StringComparer.Ordinal).ToArray() };
             plan = plan with { Applied = plan.Applied.Append(new TokenReplacementApplication(new(source.ObjectId, source.ObjectGeneration), plan.NextToken, factory)).ToArray() };
         }
         var next = state with { CardObjects = cards, PendingCardChoice = null };

@@ -4136,6 +4136,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             : $"{BattlefieldHeldUnitCostIncreaseEffectPrefix}{playerId}:{manaDelta}";
     }
 
+    // One player's name can begin another's, so the marker must be exactly this player's, with or without an amount.
+    private static bool IsBattlefieldHeldUnitCostIncrease(string effectId, string playerId)
+        => effectId == BattlefieldHeldUnitCostIncreaseEffectPrefix + playerId
+            || effectId.StartsWith(BattlefieldHeldUnitCostIncreaseEffectPrefix + playerId + ":", StringComparison.Ordinal);
+
     private static string BuildBattlefieldHeldNextSpellEchoEffectId(string playerId)
     {
         return $"{BattlefieldHeldNextSpellEchoEffectPrefix}{playerId}";
@@ -4188,14 +4193,13 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var effectPrefix = $"{BattlefieldHeldUnitCostIncreaseEffectPrefix}{playerId}";
         foreach (var effectId in state.UntilEndOfTurnEffects)
         {
-            if (!effectId.StartsWith(effectPrefix, StringComparison.Ordinal))
+            if (!IsBattlefieldHeldUnitCostIncrease(effectId, playerId))
             {
                 continue;
             }
 
             var currentManaDelta = 1;
             if (effectId.Length > effectPrefix.Length
-                && effectId[effectPrefix.Length] == ':'
                 && int.TryParse(effectId[(effectPrefix.Length + 1)..], out var parsedManaDelta)
                 && parsedManaDelta > 0)
             {

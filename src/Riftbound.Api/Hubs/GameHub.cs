@@ -204,7 +204,7 @@ public sealed partial class GameHub(
             return new(false, ErrorCodes.AdminOnly);
         }
 
-        if (newName.Length == 0 || playerIdentityStore is null)
+        if (!PlayerIdentityService.IsAllowedNewHandle(newName) || playerIdentityStore is null)
         {
             LogAdmin("rename", oldName + "->" + newName, PlayerIdentityStatus.InvalidHandle.ToString());
             return new(false, PlayerIdentityStatus.InvalidHandle.ToString());

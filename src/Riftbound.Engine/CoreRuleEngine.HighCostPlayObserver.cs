@@ -44,6 +44,12 @@ public sealed partial class CoreRuleEngine
     private static string HighCostEffectFor(string cardNo) => HighCostReadiesSource(cardNo) ? HighCostReadySourceEffect
         : HighCostSetsSourceBasePower(cardNo) ? CardPlayBasePowerEffect
         : HighCostPlaysSourceFromGraveyard(cardNo) ? HighCostGraveyardPlayEffect : HighCostPlayEffect;
+    // Four cards share this trigger, so players are told which card's skill it is.
+    internal static (string Name, string Detail) HighCostPlayLabel(string cardNo)
+        => HighCostReadiesSource(cardNo) ? ("打出高费用卡牌：让来源活跃", "技能结算时让来源单位变为活跃状态。")
+            : HighCostSetsSourceBasePower(cardNo) ? ("打出卡牌：让来源的基础战力变为该卡牌的法力费用", "可让来源的基础战力在本回合内变为该卡牌的法力费用。")
+            : HighCostPlaysSourceFromGraveyard(cardNo) ? ("打出高费用卡牌：从废牌堆打出来源", "可支付费用，从废牌堆打出来源。")
+            : ("打出高费用单位、装备或主动技能：横置并活跃符文", "可横置来源，并让至多两枚符文活跃。");
     private static bool HighCostObservesCard(string cardNo, int types) => HighCostReadiesSource(cardNo)
         || HighCostSetsSourceBasePower(cardNo) || HighCostPlaysSourceFromGraveyard(cardNo) || (types & 3) != 0;
     // Only “打出…主动技能” observes skills; the other texts here say “打出一张卡牌”.
