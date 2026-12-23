@@ -1,4 +1,4 @@
-import type { CardInfo, PlayerMatch } from "./types";
+import type { CardInfo, PlayerMatch, PlayerProfile } from "./types";
 
 /*
  * Figures for a player's card. The streak, the modes and the season's rating line come from the server with the
@@ -11,6 +11,10 @@ export const form = (matches: PlayerMatch[], n = 10) =>
     .filter((m) => !m.voided)
     .slice(0, n)
     .reverse();
+
+/** Has played a ranked match, this season or an earlier one: the lobby then gives the ladder its room. */
+export const hasRanked = ({ season, modes }: Pick<PlayerProfile, "season" | "modes">) =>
+  season.wins + season.losses > 0 || modes.some((m) => m.mode === "ranked" && m.matches > 0);
 
 const AVATAR_RESULTS = 60;
 

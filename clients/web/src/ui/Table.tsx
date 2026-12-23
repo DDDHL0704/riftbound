@@ -21,6 +21,7 @@ import {
 import { choiceCardNo } from "../game/cards";
 import { matchPoint } from "../game/changes";
 import { conquestOutcome } from "../game/conquest";
+import { damagePoolAt } from "../game/fieldMight";
 import { preloadArt } from "../game/art";
 import { cue } from "../game/sound";
 import type { Choice, GameObject, PlayCostQuote, Prompt, Snapshot, TableBattlefield } from "../game/types";
@@ -96,6 +97,7 @@ import { usePlayBlock } from "./table/playBlock";
 import { ResultPanel } from "./table/ResultPanel";
 import { endReason, gameOver } from "../game/endReason";
 import { RuneBar } from "./table/RuneBar";
+import { SendingNote } from "./table/SendingNote";
 import { TurnBanner } from "./table/TurnBanner";
 import { ZoneViewer } from "./table/ZoneViewer";
 import { DeckViewer } from "./table/DeckViewer";
@@ -944,6 +946,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
                 hover={hoverCard}
                 related={prompt?.view?.relatedBattlefieldId === bf.battlefieldObjectId}
                 chainPending={(snapshot.stack?.length ?? 0) > 0}
+                damagePool={damagePoolAt(snapshot, bf.battlefieldObjectId)}
                 conquest={over ? null : conquestOutcome(bf, battlefields, meId, opp?.id, me?.score ?? 0, goal)}
                 focus={!over && duelAt === bf.battlefieldObjectId && focusHolder ? (focusHolder === meId ? "me" : "opp") : null}
                 passFocus={!over && duelAt === bf.battlefieldObjectId ? passFocus : null}
@@ -1120,6 +1123,9 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           )}
 
           <TurnBanner banner={over ? null : banner} turnNumber={snapshot.turnNumber} />
+
+          {/* A lost connection has its own strip in the same place. */}
+          <SendingNote waiting={busy && !state.connectionNote} />
 
           {over && landed && looking && (
             <button className="btn btn--primary result__back" onClick={() => setLooking(false)}>

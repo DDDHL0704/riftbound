@@ -87,6 +87,9 @@
 .db__tab small {
   font-family: var(--font-num);
   font-size: 12px;
+  color: var(--muted);
+}
+.db__tab small.is-short {
   color: var(--ember);
 }
 .db__tab small.is-ok {

@@ -516,7 +516,6 @@ body:has(.decide.is-side .decide__body > *) .lastplayed {
   --might-down: #ff8a80;
 }
 .obj.fx-might > .card-slot > .card__power {
-  z-index: 2;
   animation: might-pop 0.45s ease-out var(--after);
 }
 .obj.fx-might > .card-slot > .card__power::after {

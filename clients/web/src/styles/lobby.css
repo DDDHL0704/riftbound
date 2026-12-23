@@ -4,7 +4,8 @@
   position: relative;
   /* clip, not hidden: a hidden box can still be scrolled sideways when a focused control moves into view. */
   overflow: clip;
-  padding: 5vh 24px 64px;
+  --lobby-top: clamp(14px, 2.6vh, 28px);
+  padding: var(--lobby-top) 24px 64px;
 }
 /* The open mode's art, blurred far out, tints the whole window, edges included, and stays put as the page scrolls. */
 .lobby__glow {
@@ -31,58 +32,6 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-}
-
-.lobby__bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px 24px;
-  margin-bottom: 8px;
-}
-.lobby__title {
-  font-size: clamp(30px, 3.2vw, 40px);
-  letter-spacing: 0.16em;
-  padding-left: 0;
-}
-.lobby__me {
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px 18px;
-  color: var(--muted);
-  font-size: 13px;
-}
-.lobby__me strong {
-  color: var(--text);
-  font-size: 17px;
-}
-.lobby__out {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-  text-decoration: underline;
-  text-decoration-color: transparent;
-  text-underline-offset: 3px;
-  transition:
-    color 0.2s,
-    text-decoration-color 0.2s;
-}
-.lobby__out:hover {
-  color: var(--text);
-  text-decoration-color: currentColor;
-}
-.lobby__me b {
-  font-family: var(--font-num);
-  font-size: 20px;
-  font-weight: 600;
-  color: var(--text);
 }
 
 /* ---------- the ways to play: one row of equal tiles, each filled with its art and showing how busy it is ---------- */
@@ -243,6 +192,20 @@
   min-height: 46px;
   font-size: 15px;
 }
+/* Greyed out, not a paler brass, so it does not look like a faded way in; the reason stands on its left. */
+.tray__go:disabled {
+  border-color: transparent;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--muted);
+  box-shadow: none;
+  opacity: 1;
+}
+.tray__why {
+  margin-left: auto;
+}
+.tray__why + .tray__go {
+  margin-left: 0;
+}
 .tray__wait {
   display: flex;
   align-items: center;
@@ -265,9 +228,6 @@
   margin: 0;
   color: var(--muted);
   font-size: 12px;
-}
-.tray__bad {
-  margin: 0;
 }
 /* The last sealed setup, in the room cards' chips but a size up: it is what the tray's button opens. */
 .rcard__terms.tray__last > span {
@@ -463,7 +423,7 @@
 
 @media (max-width: 760px) {
   .gate--lobby {
-    padding: 24px 14px 48px;
+    padding: 14px 14px 48px;
   }
   .seg {
     display: flex;

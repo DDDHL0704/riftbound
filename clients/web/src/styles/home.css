@@ -1,19 +1,40 @@
 /* ---------- lobby home: bar entries, the deck list in the tray, first steps, the season, and the two pages the bar opens ---------- */
 
-/* Entries beside the player's card: quiet text buttons, so the mode cards stay the loudest thing on the page. The
-   title, the entries and the card's text stand on one baseline. */
+/* One line across the lobby and its social column: the title, the entries, a room number, the player's card. Nothing
+   wraps; on a narrower window the card gives up its figures first, then the entries go behind 菜单. */
 .lobby__bar {
-  align-items: baseline;
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-height: 48px;
+  white-space: nowrap;
+}
+.lobby__bar > * {
+  flex: none;
+}
+.lobby__title {
+  padding-left: 0;
+  font-size: clamp(26px, 2.4vw, 36px);
+  letter-spacing: 0.12em;
+}
+.lobby__entries {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
 }
 .lobby__nav {
   display: flex;
   align-items: center;
-  gap: 4px;
-  margin-left: auto;
+  gap: 2px;
 }
-:is(.lobby__nav, .lobby__settings) > button {
+:is(.lobby__nav, .lobby__settings) > button,
+.lobby__menu {
   min-height: 36px;
-  padding: 0 14px;
+  padding: 0 12px;
   border: 1px solid transparent;
   border-radius: 999px;
   background: none;
@@ -27,23 +48,29 @@
     background-color 0.2s;
 }
 :is(.lobby__nav, .lobby__settings) > button:hover,
-:is(.lobby__nav, .lobby__settings) > button[aria-expanded="true"] {
+:is(.lobby__nav, .lobby__settings) > button[aria-expanded="true"],
+.lobby__menu[aria-expanded="true"] {
   color: var(--text);
   border-color: var(--line);
   background: rgba(255, 255, 255, 0.04);
 }
-:is(.lobby__nav, .lobby__settings) > button:focus-visible {
+:is(.lobby__nav, .lobby__settings) > button:focus-visible,
+.lobby__menu:focus-visible {
   outline: 2px solid var(--glacier);
   outline-offset: 2px;
 }
-/* A room number a friend sent, beside the entries: one field and its button. */
+.lobby__menu {
+  position: relative;
+  display: none;
+  border-color: var(--line);
+}
+/* A room number a friend sent: one field and its button. */
 .lobby__code {
   display: flex;
-  align-self: center;
   gap: 6px;
 }
 .lobby__code .input {
-  width: 9.5em;
+  width: 8em;
   height: 36px;
   font-family: var(--font-num);
   letter-spacing: 0.06em;
@@ -61,6 +88,103 @@
   right: 0;
   max-height: calc(100vh - 120px);
   overflow-y: auto;
+  white-space: normal;
+}
+/* The player's own card: the picture, then the name with the tier and rating on its baseline. A long name is cut. */
+.lobby__me {
+  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0 14px 0 4px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    border-color 0.2s,
+    background 0.2s;
+}
+.lobby__me:hover {
+  border-color: rgba(240, 181, 74, 0.35);
+  background: rgba(240, 181, 74, 0.06);
+}
+.lobby__me:focus-visible {
+  outline: 2px solid var(--glacier);
+  outline-offset: 2px;
+}
+.lobby__me strong {
+  max-width: 11em;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 16px;
+  text-overflow: ellipsis;
+}
+.lobby__me b {
+  color: var(--text);
+  font-family: var(--font-num);
+  font-size: 18px;
+  font-weight: 600;
+}
+@media (max-width: 1100px) {
+  .lobby__bar {
+    gap: 14px;
+  }
+  .lobby__entries {
+    gap: 10px;
+  }
+  :is(.lobby__nav, .lobby__settings) > button {
+    padding: 0 9px;
+  }
+  .lobby__me {
+    padding-right: 10px;
+  }
+  .lobby__me strong {
+    max-width: 7em;
+  }
+  .lobby__me > .avatar ~ span {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .lobby__menu {
+    display: block;
+    margin-left: auto;
+  }
+  .lobby__entries {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    display: none;
+    width: min(320px, 100%);
+    padding: 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 14px;
+    background: rgb(24, 19, 36);
+    box-shadow: 0 20px 44px rgba(0, 0, 0, 0.65);
+  }
+  .lobby__entries.is-open {
+    display: grid;
+    justify-content: stretch;
+  }
+  .lobby__nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  :is(.lobby__nav, .lobby__settings) > button {
+    width: 100%;
+    min-height: 42px;
+    text-align: left;
+  }
+  .lobby__code .input {
+    flex: 1;
+    min-width: 0;
+  }
 }
 
 /* ---------- tray: the matched modes' opening rule, and every deck under the options ---------- */
@@ -82,9 +206,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-}
-.tray__tools .tray__bad {
-  margin-right: auto;
 }
 
 /* Decks as short rows: the champion's face, then name over legend. The list scrolls past about three rows. */
@@ -185,18 +306,13 @@
 
 /* ---------- below the deck shelf: standings and the daily card ---------- */
 
-/* Under the tray: the newest matches beside what is coming up. */
+/* Under the tray: a ranked player's newest matches, and what is coming up where no social column shows it. */
 .lobby__now {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   gap: 16px;
-  align-items: start;
 }
 .lobby__now:empty {
   display: none;
-}
-.lobby__now > :only-child {
-  grid-column: 1 / -1;
 }
 .recent {
   display: grid;
@@ -212,6 +328,9 @@
 .recent .records__list {
   width: 100%;
   max-height: none;
+}
+.recent li:first-child {
+  border-top: 0;
 }
 .activity {
   display: grid;
@@ -283,14 +402,32 @@
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 4fr);
   gap: 16px;
-  margin-top: 12px;
 }
 .lobby__info:empty {
   display: none;
 }
-/* The public catalog and the player's records arrive independently. */
-.lobby__info > :only-child {
+/* The public catalog and the player's records arrive independently: the daily card alone has the whole row. */
+.lobby__info > .seasonline,
+.lobby__info:not(:has(> .recent, > .standing:not(.meta, .seasonline))) > .daily {
   grid-column: 1 / -1;
+}
+/* Beside the daily card the games fill the same height, the way to the rest at the foot. */
+.lobby__info > .recent {
+  grid-template-rows: 1fr auto;
+}
+.seasonline {
+  padding-block: 12px;
+}
+.seasonline__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.seasonline .season__when {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
 }
 .standing,
 .daily {
@@ -403,7 +540,7 @@
 .daily__face {
   flex: none;
   /* At 1280 the panel is about 400 wide: a smaller card leaves the effect text room for whole lines. */
-  width: clamp(112px, 34%, 224px);
+  width: clamp(112px, 34%, 160px);
   cursor: zoom-in;
 }
 .daily__face:hover {
@@ -641,6 +778,19 @@
 .plaza__list > .decks {
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
 }
+/* No deck to look at beside the list yet. */
+.plaza__list:has(> .plaza__none) {
+  grid-column: 1 / -1;
+}
+.plaza__none {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding: 12vh 0;
+}
+.plaza__none p {
+  margin: 0;
+}
 .plaza__deck img {
   object-position: 50% 22%;
 }
@@ -728,31 +878,11 @@
 }
 
 @media (max-width: 959px) {
-  .lobby__info,
-  .lobby__now {
+  .lobby__info {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 760px) {
-  /* One scrolling row of entries under the title and the player's card. */
-  .lobby__nav {
-    order: 3;
-    width: calc(100% + 14px);
-    margin-left: -14px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  :is(.lobby__nav, .lobby__settings) > button {
-    padding: 0 12px;
-    white-space: nowrap;
-  }
-  .lobby__code {
-    order: 4;
-    width: 100%;
-  }
-  .lobby__code .input {
-    flex: 1;
-  }
   .lobby__settings .settings {
     position: fixed;
     inset: 12px 0 auto;

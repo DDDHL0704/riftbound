@@ -17,21 +17,24 @@ const copyName = (name: string) => `${[...name].slice(0, 26).join("")}（副本�
 export function DeckLibrary({
   decks,
   chosen,
+  publish,
   onChoose,
   onEdit,
   onClose,
 }: {
   decks: PreconstructedDeck[];
   chosen?: string;
+  /** The own deck to open on, with the form to publish it. */
+  publish?: string;
   onChoose: (id: string) => void;
   onEdit: (deck: CustomDeck) => void;
   onClose: () => void;
 }) {
-  const [focus, setFocus] = useState(chosen ?? decks[0]?.id);
+  const [focus, setFocus] = useState(publish ?? chosen ?? decks[0]?.id);
   const [importing, setImporting] = useState(false);
   // The practice hand belongs to the deck it was opened for; picking another deck closes it.
   const [trying, setTrying] = useState<string | null>(null);
-  const [publishing, setPublishing] = useState<string | null>(null);
+  const [publishing, setPublishing] = useState<string | null>(publish ?? null);
   const deck = decks.find((d) => d.id === focus) ?? decks[0];
   const custom = deck && "custom" in deck;
   const problem = deckProblem(deck);
