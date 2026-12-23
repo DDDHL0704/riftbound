@@ -12,6 +12,10 @@ public sealed partial class CoreRuleEngine
     internal static IReadOnlyList<IReadOnlyDictionary<string, object?>> TriggerInsertionControllerBlocks(MatchState state)
         => TriggerControllerBlockViews(BuildApnapTriggerControllerBlocks(state));
 
+    // Only skills of one group may trade places. The groups are listed from the top of the chain.
+    internal static string[][] TriggerOrderGroups(MatchState state)
+        => BuildLegalResolutionTriggerControllerBlocks(state).Select(block => block.TriggerIds.ToArray()).ToArray();
+
     internal static IReadOnlyList<string> TriggerChoiceControllerIds(MatchState state)
     {
         var controllers = BuildApnapTriggerControllerBlocks(state).Where(block => block.TriggerIds.Count > 1)
@@ -41,8 +45,11 @@ public sealed partial class CoreRuleEngine
         // when both observations are published by the same accepted command.
         var standardMove = RuleChoices.Value?.CommandType == CommandTypes.MoveUnit;
         var spellFinished = OnlyFinishedASpell(before.CardPlays, result.State.CardPlays);
-        var queue = result.State.TriggerQueue.Select(t => added.Contains(t.TriggerId)
-                ? t with { EnqueuedAtTick = tick, InstructionOrder = spellFinished ? SpellMoment(t) : null,
+        // A skill that already carries its time, as Draven's death does, was earned at one of these moments all the same.
+        var queue = result.State.TriggerQueue.Select(t => spellFinished && !prior.Contains(t.TriggerId)
+                && (t.EnqueuedAtTick ?? tick) == tick ? t with { InstructionOrder = SpellMoment(t) } : t)
+            .Select(t => added.Contains(t.TriggerId)
+                ? t with { EnqueuedAtTick = tick,
                     TriggeredByEventKind = standardMove && t.TriggeredByEventKind == "UNIT_EXHAUSTED"
                         ? StandardMovementExhaustionCostEvent : t.TriggeredByEventKind } : t)
             .OrderBy(t => t.EnqueuedAtTick).ToArray();
