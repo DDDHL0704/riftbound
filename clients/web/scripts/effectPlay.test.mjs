@@ -4,7 +4,14 @@ import { test } from "node:test";
 import { runnerImport } from "vite";
 
 const { module: policy } = await runnerImport("./src/ai/policy.ts", { configFile: false });
-const { module: actions } = await runnerImport("./src/game/actions.ts", { configFile: false });
+/* 踏苔蜥 is known by its text, so the catalog comes in along with the actions. */
+const TEXTS = { "UNL-047/219": { name: "踏苔蜥", category: "单位", colors: [], cost: 3, effect: "{{等级3>}} 我获得{{S}}+1和{{法盾}}。" } };
+const both = { name: "both", resolveId: (id) => (id === "virtual:both" ? id : null), load: (id) => (id === "virtual:both" ? 'export * from "/src/game/actions.ts"; export { catalogReady, loadCards } from "/src/game/cards.ts";' : null) };
+globalThis.fetch = async () => Response.json(TEXTS);
+const { module: actions } = await runnerImport("virtual:both", { configFile: false, plugins: [both] });
+actions.loadCards();
+while (!actions.catalogReady()) await new Promise((r) => setTimeout(r, 5));
+const { module: { ZoneViewer } } = await runnerImport("./src/ui/table/ZoneViewer.tsx", { configFile: false });
 
 const ME = "ai_1";
 const YOU = "dhl";
@@ -80,8 +87,69 @@ test("a card an effect asks for is offered from either player's piles, and from 
   assert.deepEqual([offered([ME, "graveyard"], null), offered([YOU, "graveyard"], YOU)], [[], []]);
 });
 
-test("a play for nothing comes without a refusal, one that costs something with it", () => {
-  const offered = (more) => actions.onOffer(actions.objectActions(prompt(asked(more)), {}).get("C1")).map((a) => a.cmdType);
-  assert.deepEqual(offered({ manaCost: 0, minimumManaCost: 0 }), ["PLAY_CARD"]);
-  assert.deepEqual(offered({ manaCost: 2, minimumManaCost: 2 }), ["PLAY_CARD", "REFUSE_PLAY_PAYMENT"]);
+/** What the page offers of a card an effect asks for: `also` are other cards on the table. */
+const offered = (more, also = {}) => (actions.onOffer(actions.objectActions(prompt(asked({ manaCost: 0, minimumManaCost: 0, ...more })), also), also, ME).get("C1") ?? []).map((a) => a.cmdType);
+const WITH_REFUSAL = ["PLAY_CARD", "REFUSE_PLAY_PAYMENT"];
+const cost = (id, label) => ({ id, label });
+
+test("a play nothing has to be paid for in any way comes without a refusal", () => {
+  assert.deepEqual(offered(), ["PLAY_CARD"]);
+  // 追猎雪狼 out of the other player's graveyard: a unit is destroyed for it, and that is no fee to refuse.
+  const wolf = cost("DESTROY_FRIENDLY_TRAIT_UNIT:U1", "摧毁符合属性的友方单位：呸呸魄罗");
+  assert.deepEqual(offered({ additionalCostChoices: [wolf], optionalCostChoices: [wolf], requiredAdditionalCostChoiceCount: 1 }), ["PLAY_CARD"]);
+  // Nor is a card shown, or the legend exhausted.
+  assert.deepEqual(offered({ optionalCostChoices: [cost("SHOWCASE:H1", "亮出：先见机甲"), cost("EXHAUST_LEGEND:L1", "休眠你的传奇")] }), ["PLAY_CARD"]);
+});
+
+test("one that may cost mana or power, however it is played, comes with a refusal", () => {
+  assert.deepEqual(offered({ manaCost: 2, minimumManaCost: 2 }), WITH_REFUSAL);
+  // 蚀魂夜 waives the mana alone, and only one of these places is free (猎风广场).
+  assert.deepEqual(offered({ printedPowerCost: 1 }), WITH_REFUSAL);
+  assert.deepEqual(offered({ manaCostByDestination: { BASE: 0, "BATTLEFIELD:B1": 1 } }), WITH_REFUSAL);
+  // 军团后卫 is free as it is, and 急速 costs 1 mana and 1 red.
+  assert.deepEqual(offered({ manaCost: 2, optionalCostChoices: [cost("HASTE_READY", "急速活跃：额外支付 1 法力 / 1 红色符能")] }), WITH_REFUSAL);
+  // Free only with a card discarded for it, which the player need not do.
+  assert.deepEqual(offered({ manaCost: 2, optionalCostChoices: [cost("DISCARD_HAND_CARD:H1", "弃置 先见机甲：费用减少 2")] }), WITH_REFUSAL);
+});
+
+test("a free spell may be refused where 法盾 can make it cost something", () => {
+  const unit = (id, player, cardNo, tags = []) => ({ [id]: { objectId: id, cardNo, controllerId: player, ownerId: player, tags: ["CARD_TYPE:UNIT", ...tags], location: { playerId: player, zone: "BATTLEFIELD" } } });
+  const aim = (also, at = Object.keys(also)) => offered({ cardNo: "OGS·011/024", minTargetCount: 1, maxTargetCount: 1, targetChoicesByIndex: { 0: at.map((id) => ({ id, label: id })) } }, also);
+  assert.deepEqual(aim(unit("V", YOU, "OGN·096/298")), ["PLAY_CARD"]);
+  assert.deepEqual(aim(unit("V", YOU, "OGN·096/298", ["法盾"])), WITH_REFUSAL);
+  // 踏苔蜥 has it from its level, which the table does not show.
+  assert.deepEqual(aim(unit("V", YOU, "UNL-047/219")), WITH_REFUSAL);
+  // One's own unit is aimed at for nothing, whatever the other player has.
+  assert.deepEqual(aim({ ...unit("U", ME, "OGN·096/298", ["法盾"]), ...unit("V", YOU, "OGN·096/298", ["法盾"]) }, ["U"]), ["PLAY_CARD"]);
+});
+
+test("a card in the graveyard with two ways to be played has a button for each, and each plays it that way", () => {
+  // 不死军团 with 无尽秘藏 on the table: at its normal cost, or at its own.
+  const source = { sourceObjectId: "C1", cardNo: "UNL-025/219", destinationChoices: [{ id: "BASE", label: "基地" }] };
+  const normal = cost("NORMAL_GRAVEYARD_PLAY", "从废牌堆支付普通费用打出");
+  const ways = [
+    { ...source, manaCost: 3, minimumManaCost: 3, printedPowerCost: 0, normalGraveyardPlayChoiceId: normal.id, optionalCostChoices: [normal] },
+    { ...source, manaCost: 3, minimumManaCost: 3, printedPowerCost: 0, graveyardPlayCost: { mana: 3, power: 1, traits: ["red"] } },
+  ];
+  const play = { ...candidate("PLAY_CARD", { sourceRequirements: ways }) };
+  play.commandTemplate = { cmdType: "PLAY_CARD", bindings: [...bindings, { field: "optionalCosts", source: "selectedOptionalCosts", asArray: true, omitEmpty: false }] };
+  const objects = { C1: { objectId: "C1", cardNo: "UNL-025/219" } };
+  const list = actions.objectActions({ candidates: [play] }, objects).get("C1");
+  assert.deepEqual(list.map((a) => a.detail), ["3 法力", "3 法力 + 1 红色符能"]);
+  const pressed = [], calls = [];
+  const view = ZoneViewer({ zoneView: { playerId: ME, zone: "graveyard", title: "废牌堆" }, zoneIds: ["C1"], objects, heroActions: () => list, onClose: () => calls.push("closed"), onAction: (a) => (calls.push("played"), pressed.push(a)) });
+  const buttons = (node) => (Array.isArray(node) ? node.flatMap(buttons) : node?.props ? [...(node.type === "button" ? [node] : []), ...buttons(node.props.children)] : []);
+  const shown = buttons(view).filter((b) => b.props.className.includes("btn--primary"));
+  assert.equal(shown.length, 2);
+  shown.forEach((b) => b.props.onClick());
+  // The list goes away first: the play may ask for a place on the table under it.
+  assert.deepEqual(calls, ["closed", "played", "closed", "played"]);
+  const sent = pressed.map((a) => actions.buildCommand(a, { targets: [], optionalCosts: [] }).optionalCosts);
+  assert.deepEqual(sent, [["NORMAL_GRAVEYARD_PLAY"], []]);
+});
+
+test("流转 is offered at its own power, not at the printed one", () => {
+  // 禁奥义！瞬狱影杀阵: 2 mana and 1 power by hand, 流转 at 1 mana and 2 of any.
+  const requirement = asked({ manaCost: 2, minimumManaCost: 1, printedPowerCost: 1, flowCostChoiceId: "FLOW_COST:1:2", flowCostChoices: [{ id: "FLOW_COST:1:2", mana: 1, power: 2, traits: [] }] });
+  assert.equal(actions.objectActions(prompt(requirement), {}).get("C1")[0].detail, "1 法力 + 2 符能");
 });

@@ -130,7 +130,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   // Everything visible (including the opponent's revealed cards) is fetched ahead of its first hover.
   useEffect(() => preloadArt(Object.values(objects).map((o) => o.cardNo)), [objects]);
 
-  const actions = useMemo(() => objectActions(prompt, objects), [prompt, objects]);
+  const actions = useMemo(() => onOffer(objectActions(prompt, objects), objects, meId), [prompt, objects, meId]);
   const promptType = prompt?.view?.type ?? "WAIT";
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [pick, setPick] = useState<Pick | null>(null);
@@ -834,7 +834,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
               animate={false}
             />
             <div className="tempo">
-              {onOffer(list).map((a) => (
+              {list.map((a) => (
                 <button key={a.key} className={`btn btn--wide${a.cmdType === "PLAY_CARD" ? " btn--primary" : ""}`} disabled={busy} onClick={() => start(a)}>
                   {a.label}
                   {a.detail ? ` · ${a.detail}` : ""}
@@ -884,7 +884,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const opening = useOpening(
     inMulligan && !me.mulliganCompleted && battlefields.some((bf) => bf.cardNo) ? `${state.roomId}:${series?.gameNumber ?? 1}` : null,
   );
-  const heroActions = (id: string) => onOffer(actions.get(id) ?? []).filter((a) => a.cmdType !== "MOVE_UNIT");
+  const heroActions = (id: string) => (actions.get(id) ?? []).filter((a) => a.cmdType !== "MOVE_UNIT");
   const pickOtherActions = pick && !currentStep?.repeat ? (actions.get(pick.action.sourceObjectId) ?? []).filter((a) => a.key !== pick.action.key) : [];
   const dragObject = drag?.active ? objects[drag.id] : undefined;
   const goal = snapshot.timing.winningScore || 8;
@@ -1116,11 +1116,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
               heroActions={heroActions}
               hoverCard={hoverCard}
               onClose={() => setZoneView(null)}
-              onAction={(a) => {
-                setZoneView(null);
-                if (a.cmdType === "PLAY_CARD") void playCard(a.sourceObjectId);
-                else start(a);
-              }}
+              onAction={(a) => start(a)}
             />
           )}
 
