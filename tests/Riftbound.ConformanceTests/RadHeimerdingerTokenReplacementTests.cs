@@ -76,26 +76,38 @@ public sealed class RadHeimerdingerTokenReplacementTests
         await g.Replay();
     }
 
-    [Fact]
-    public async Task AUnitWithBothSkillsCopiesATokenFirstAndCanThenReplaceEachOne()
+    // Zilean wears one or two songs that copied his skill and then takes Heimerdinger's face, so he has both skills. Each
+    // letter is one answer: H chooses him, "-" chooses nobody.
+    [Theory]
+    [InlineData(1, "HHH-", 3, 2)]
+    [InlineData(1, "-H--", 2, 1)]
+    [InlineData(1, "---H", 2, 1)]
+    [InlineData(1, "--HHH", 3, 2)]
+    [InlineData(2, "HHHHHH", 4, 4)]
+    [InlineData(2, "H-H----", 3, 1)]
+    public async Task AUnitWithBothSkillsCanUseEitherOfThemForEachToken(int songs, string answers, int tokens, int robots)
     {
         var s = AttachedRuleTextTests.AddSong(ShadySpectaclesTests.Position("RAD·132/167"), "SONG");
+        if (songs == 2) s = AttachedRuleTextTests.AddSong(s, "SONG-2");
         s = s with { Tick = 0, CardObjects = new Dictionary<string, CardObjectState>(s.CardObjects) {
             ["HOST"] = OfficialGarenConquestBattlefieldCountTests.Printed("HOST", "UNL-086/219", "P1") } };
         var g = new Driver(OfficialCopyIdentityTests.AddSpell(s, "CREATE", "UNL-069/219"));
-        await g.Act("P1", new AssembleEquipmentCommand("SONG", "HOST", ["ASSEMBLE_GREEN"])); await g.Top();
+        foreach (var song in new[] { "SONG", "SONG-2" }.Take(songs))
+        {
+            await g.Act("P1", new AssembleEquipmentCommand(song, "HOST", ["ASSEMBLE_GREEN"])); await g.Top();
+            Assert.Equal("UNL-086/219", g.State.CardObjects[song].AttachedRuleText!.CardNo);
+        }
         await g.Act("P1", new AssembleEquipmentCommand("GEAR", "HOST", ["ASSEMBLE_YELLOW"])); await g.Top();
         await g.Act("P1", new PayCostCommand(g.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", ["COPY:COPY-SOURCE"]));
         Assert.Equal("RAD·132/167", g.State.CardObjects["HOST"].CardNo);
-        Assert.Equal("UNL-086/219", g.State.CardObjects["SONG"].AttachedRuleText!.CardNo);
         await g.Act("P1", new MoveUnitCommand("HOST", "BASE", "BATTLEFIELD:F", []));
         while (g.State.SpellDuelState.IsActive) await g.Act(g.State.FocusPlayerId!, new PassFocusCommand());
         await g.Act("P1", new PlayCardCommand("CREATE", "UNL-069/219", [])); await g.Top();
-        Assert.Contains("同时有这两种技能", g.State.PendingCardChoice!.Reason);
-        await Choose(g, "HOST"); Assert.DoesNotContain("同时有这两种技能", g.State.PendingCardChoice!.Reason);
-        await Choose(g, "HOST"); await Choose(g, "HOST"); await Choose(g);
-        Assert.Equal(3, Tokens(g.State).Length);
-        Assert.Equal(2, Tokens(g.State).Count(t => t.TokenFactoryCardNo == "SFD·T01"));
+        Assert.Contains("接着决定是否替换", g.State.PendingCardChoice!.Reason);
+        foreach (var answer in answers) await Choose(g, answer == 'H' ? ["HOST"] : []);
+        Assert.Null(g.State.PendingCardChoice);
+        Assert.Equal(tokens, Tokens(g.State).Length);
+        Assert.Equal(robots, Tokens(g.State).Count(t => t.TokenFactoryCardNo == "SFD·T01"));
         await g.Replay();
     }
 
