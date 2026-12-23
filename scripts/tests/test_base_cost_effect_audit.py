@@ -32,7 +32,7 @@ class BaseCostEffectAuditTests(unittest.TestCase):
                                                   simpleEffect=dict(returnsFriendlyUnitThenFreePlayUpToPower=True))]),
             "RAD·135/167": dict(behaviors=[dict(base, effectPlaySourceZone="GRAVEYARD", effectPlayMaximumCount=3,
                                                 effectPlayMaximumManaCost=3, effectPlayMaximumPowerCost=1,
-                                                effectPlayRequiresUnitOrEquipment=True, effectPlayOptional=True)]),
+                                                effectPlayRequiresUnitOrEquipment=True)]),
             "RAD·136/167": dict(behaviors=[dict(unitEventAbility=dict(effect="BANISH_LINKED_UNIT_HERE"), heldPlaysLinkedExile=True)],
                                 legacyRoutes=dict(HeldDefinition=dict(kind="PLAY_LINKED_EXILE"))),
             "RAD·140/167": dict(behaviors=[dict(base, deckPlayKind="OWNED_FIELD_UNIT_REPLAY",

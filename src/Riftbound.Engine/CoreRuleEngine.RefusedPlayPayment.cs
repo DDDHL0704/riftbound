@@ -21,7 +21,7 @@ public sealed partial class CoreRuleEngine
         // source move or play trigger. Prior independent resource actions and the
         // already-paid parent remain in the original history and current state.
         return FinishEffectPlay(state with { Tick = state.Tick + 1 }, intent, pending, [],
-            refusedSource: PlaysAllLinkedArmamentUnits(pending.Parent)
+            refusedSource: PlaysEveryNamedCard(pending.Parent)
                 ? new(refusal.SourceObjectId, state.CardObjects[refusal.SourceObjectId].ObjectGeneration) : null);
     }
 }

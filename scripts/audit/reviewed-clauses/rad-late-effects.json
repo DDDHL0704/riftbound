@@ -757,8 +757,7 @@
             "effectPlayIgnoreBaseMana": true,
             "effectPlayIgnoreBasePower": true,
             "effectPlayMaximumCount": 3,
-            "effectPlayRequiresUnitOrEquipment": true,
-            "effectPlayOptional": true
+            "effectPlayRequiresUnitOrEquipment": true
           }
         ]
       },

@@ -150,6 +150,8 @@ public sealed class VenEmpowerInteractionTests
         await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, decline ? [] : ["GRAVE"]));
         if (decline) { Assert.Contains("GRAVE", game.State.PlayerZones["P1"].Graveyard); return; }
         await game.Top(); Assert.NotNull(game.State.PendingEffectPlay);
+        // "You may" was answered when the skill was confirmed with this unit, and the unit costs nothing.
+        await Reject(game.State, "P1", new ChooseCardsCommand(game.State.PendingEffectPlay!.ChoiceId, "EFFECT_PLAY", []));
         await Reject(game.State, "P1", new PlayCardCommand("GRAVE", "VEN·057", [], Destination: "BATTLEFIELD:BF"));
         await game.Act("P1", new PlayCardCommand("GRAVE", "VEN·057", [], Destination: "BASE"));
         Assert.Contains("GRAVE", game.State.PlayerZones["P1"].Base); Assert.True(game.State.CardObjects["GRAVE"].IsExhausted);
@@ -207,6 +209,7 @@ public sealed class VenEmpowerInteractionTests
             Assert.False(pending.IgnoreAllCosts); Assert.True(pending.IgnoreBaseMana); Assert.True(pending.IgnoreBasePower);
             Assert.Equal("P2", pending.SourcePlayerId);
             await Reject(game.State, "P2", new PlayCardCommand("OLD", "OGN·219/298", []));
+            await Reject(game.State, "P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
             await game.Act("P1", new PlayCardCommand("OLD", "OGN·219/298", []));
             Assert.Contains("OLD", game.State.PlayerZones["P1"].Base); Assert.DoesNotContain("OLD", game.State.PlayerZones["P2"].Graveyard);
             Assert.Equal("P2", game.State.CardObjects["OLD"].OwnerId); Assert.Equal("P1", game.State.CardObjects["OLD"].ControllerId);

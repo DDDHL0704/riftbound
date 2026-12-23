@@ -314,6 +314,17 @@ public sealed class VenBasicFlowSpellTests
             if (RecoverAfterEveryCommand) await Replay();
         }
 
+        // The server's own ruling is recorded, restored and replayed like any command.
+        internal async Task LoseGame(string player)
+        {
+            var result = await session.ApplyGameLossAsync("ruling-" + entries.Count, new(1, player), default);
+            Assert.True(result.Accepted, result.ErrorMessage); State = result.State;
+            var frame = Frame(result);
+            Assert.True(frame.ValidationErrors.Count == 0, string.Join(Environment.NewLine, frame.ValidationErrors));
+            session = MatchSession.Restore(frame, new CoreRuleEngine(), this);
+            await Replay();
+        }
+
         internal async Task ColdCheckpoint()
         {
             var frame = Frame(); Assert.Empty(frame.ValidationErrors);
