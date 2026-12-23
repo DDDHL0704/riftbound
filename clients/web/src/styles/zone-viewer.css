@@ -96,11 +96,16 @@
   content: none;
 }
 .zoneview__box--pile .zoneview__card .btn {
+  display: block;
   width: 100%;
   min-height: 42px;
+  padding: 5px 12px;
   font-size: 16px;
 }
+/* The price has a line to itself: beside the action it squeezed that into a column. */
 .zoneview__box--pile .zoneview__card .btn small {
+  display: block;
+  text-wrap: balance;
   font-size: 14px;
   font-weight: 500;
 }
