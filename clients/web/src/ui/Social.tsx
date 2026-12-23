@@ -1,14 +1,17 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { client, type ClientState, type Friend, type IncomingInvite, type OnlinePlayer } from "../net/client";
-import { openingTag, type OpeningRule } from "../game/opening";
-import { draftSetsText } from "../game/draft";
-import { OFFICIAL_PACKS } from "../game/sealed";
+import { inviteTerms, lastTable, lastWatch, rememberWatch, type LastTable } from "../game/invite";
+import type { OpeningRule } from "../game/opening";
+import { rememberSealedSetup, sealedTerms } from "../game/sealed";
+import type { PlayerMatch, SealedSet } from "../game/types";
 import { cue } from "../game/sound";
 import { Avatar, tierClass } from "./Profile";
 import { Name, useNameOf } from "./Name";
 import { useChatDraft } from "./useChatDraft";
 import { useFollow } from "./useFollow";
-import { BestOfPicker, RulePicker } from "./Pickers";
+import { BestOfPicker, RulePicker, Seg, Switch } from "./Pickers";
+import { SealedPicker, useSealedForm } from "./lobby/SealedPicker";
+import { readHistory } from "./MatchHistory";
 
 // Players waiting alone at a table come first, since a game with them can start now; then those who can be invited,
 // those searching, those in a match, and (friends only) those away. BUSY is what a stranger sees of someone in a
@@ -83,6 +86,28 @@ export function useChatUnread(state: ClientState, open: boolean) {
 }
 
 /**
+ * The last opponent and the table to open again (#1387), from the newest matches of this player's own history; practice
+ * games are passed over. Null until it is read, and for a server that keeps no history.
+ */
+export function useLastTable(server: string, handle: string, version: number): LastTable | null {
+  const [matches, setMatches] = useState<PlayerMatch[]>([]);
+  useEffect(() => {
+    let alive = true;
+    readHistory(handle).then(
+      (page) => alive && setMatches(page.items),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [server, handle, version]);
+  return useMemo(() => lastTable(matches, lastWatch(server, handle)), [matches, server, handle]);
+}
+
+/** Where a player is: friends see it in the friend list even of someone the online list hides (#1260). */
+const statusOf = (state: ClientState, handle: string) => (state.friends?.find((f) => f.handle === handle) ?? state.online?.find((p) => p.handle === handle))?.status;
+
+/**
  * The lobby's social column (#1083): who else is signed in, with an invitation to a friend room for anyone in the
  * lobby, then the lobby's shared chat, folded to one line that lights up with unread lines. With friends (#1091), a
  * second tab lists them; choosing one puts the conversation with them where the lobby chat was. `extra` goes
@@ -99,6 +124,8 @@ export function SocialPanel({
   extra,
   tables = {},
   watchable = {},
+  sets = [],
+  again = null,
 }: {
   state: ClientState;
   onOpen: (handle: string) => void;
@@ -112,6 +139,10 @@ export function SocialPanel({
   tables?: Record<string, () => void>;
   /** Watches the match each player in it plays, where the lobby's room list shows it open to watchers. */
   watchable?: Record<string, () => void>;
+  /** The sealed sets the server opens; without any, an invitation is for a constructed game. */
+  sets?: SealedSet[];
+  /** The last opponent, whose row offers the same table again while both players are free. */
+  again?: LastTable | null;
 }) {
   const [tab, setTab] = useState<"online" | "friends">("online");
   if (!state.online) return null;
@@ -119,6 +150,9 @@ export function SocialPanel({
   const friend = friends?.find((f) => f.handle === talking);
   // Requests to answer and friends with unread messages.
   const waiting = state.friendRequests.incoming.length + (friends ?? []).filter((f) => f.unread > 0).length;
+  // Both in the lobby. This player may hold a seat from another tab, and an account hidden from the list is not in it.
+  const free = state.phase === "lobby" && (statusOf(state, state.handle) ?? "LOBBY") === "LOBBY";
+  const table = again && free && statusOf(state, again.handle) === "LOBBY" ? again : null;
   return (
     <aside className="social" aria-label="在线玩家、好友和聊天">
       <section className="online">
@@ -138,20 +172,23 @@ export function SocialPanel({
           </h2>
         )}
         {friends && tab === "friends" ? (
-          <FriendList state={state} friends={friends} talking={friend?.handle ?? null} onOpen={onOpen} onTalk={onTalk} tables={tables} watchable={watchable} />
+          <FriendList state={state} friends={friends} talking={friend?.handle ?? null} onOpen={onOpen} onTalk={onTalk} tables={tables} watchable={watchable} sets={sets} again={table} />
         ) : (
-          <OnlineList state={state} online={state.online} onOpen={onOpen} tables={tables} />
+          <OnlineList state={state} online={state.online} onOpen={onOpen} tables={tables} sets={sets} again={table} />
         )}
       </section>
       {extra}
       {friend ? (
-        <DirectChat key={friend.handle} state={state} friend={friend} onOpen={onOpen} onBack={() => onTalk(null)} />
+        <DirectChat key={friend.handle} state={state} friend={friend} sets={sets} onOpen={onOpen} onBack={() => onTalk(null)} />
       ) : (
         <LobbyChat state={state} onOpen={onOpen} open={chatOpen} onToggle={() => onChat(!chatOpen)} unread={unread} />
       )}
     </aside>
   );
 }
+
+/** The last opponent leads either list while their table can be opened again. */
+const first = (again: LastTable | null, p: { handle: string }) => Number(again?.handle === p.handle);
 
 /** The friend's half of an invitation: the button, its rules form, or the seconds left on the one sent. */
 function useInvite(state: ClientState) {
@@ -162,7 +199,45 @@ function useInvite(state: ClientState) {
   return { outgoing, left, free };
 }
 
-function OnlineList({ state, online, onOpen, tables }: { state: ClientState; online: OnlinePlayer[]; onOpen: (handle: string) => void; tables: Record<string, () => void> }) {
+/** The seconds left on the invitation this tab sent, and taking it back. */
+function InviteWait({ left }: { left: number }) {
+  return (
+    <span className="online__wait">
+      等 {left} 秒
+      <button className="btn btn--ghost btn--small" onClick={() => void client.cancelInvite()}>
+        收回
+      </button>
+    </span>
+  );
+}
+
+/** Under the last opponent's row: the table the two had, and a button that invites them to it again. */
+function Again({ table, sets, disabled }: { table: LastTable; sets: SealedSet[]; disabled: boolean }) {
+  return (
+    <div className="online__again">
+      <span>{inviteTerms(table.options, (code) => sets.find((s) => s.setCode === code)?.name ?? code)}</span>
+      <button className="btn btn--small" disabled={disabled} onClick={() => void client.invite(table.handle, table.options)}>
+        再开一桌
+      </button>
+    </div>
+  );
+}
+
+function OnlineList({
+  state,
+  online,
+  onOpen,
+  tables,
+  sets,
+  again,
+}: {
+  state: ClientState;
+  online: OnlinePlayer[];
+  onOpen: (handle: string) => void;
+  tables: Record<string, () => void>;
+  sets: SealedSet[];
+  again: LastTable | null;
+}) {
   const nameOf = useNameOf();
   const [inviting, setInviting] = useState<string | null>(null);
   const { outgoing, left, free } = useInvite(state);
@@ -171,7 +246,7 @@ function OnlineList({ state, online, onOpen, tables }: { state: ClientState; onl
   }, [free]);
   const others = online
     .filter((p) => p.handle !== state.handle)
-    .sort((a, b) => rank(a.status) - rank(b.status) || nameOf(a.handle).localeCompare(nameOf(b.handle)));
+    .sort((a, b) => first(again, b) - first(again, a) || rank(a.status) - rank(b.status) || nameOf(a.handle).localeCompare(nameOf(b.handle)));
   return others.length ? (
         <ul className="online__list">
           {others.map((p) => (
@@ -182,12 +257,7 @@ function OnlineList({ state, online, onOpen, tables }: { state: ClientState; onl
                 <span className={tierClass(p.tier)}>{p.tier}</span>
               </button>
               {outgoing?.to === p.handle ? (
-                <span className="online__wait">
-                  等 {left} 秒
-                  <button className="btn btn--ghost btn--small" onClick={() => void client.cancelInvite()}>
-                    收回
-                  </button>
-                </span>
+                <InviteWait left={left} />
               ) : p.status === "WAITING" ? (
                 <Waiting join={tables[p.handle]} free={free} />
               ) : p.status === "LOBBY" ? (
@@ -202,7 +272,11 @@ function OnlineList({ state, online, onOpen, tables }: { state: ClientState; onl
               ) : (
                 <span className="online__busy">{BUSY[p.status] ?? ""}</span>
               )}
-              {inviting === p.handle && free && p.status === "LOBBY" && !outgoing && <InviteForm to={p.handle} onDone={() => setInviting(null)} />}
+              {inviting === p.handle && free && p.status === "LOBBY" && !outgoing ? (
+                <InviteForm state={state} to={p.handle} sets={sets} onDone={() => setInviting(null)} />
+              ) : (
+                again?.handle === p.handle && <Again table={again} sets={sets} disabled={Boolean(outgoing)} />
+              )}
             </li>
           ))}
         </ul>
@@ -223,6 +297,8 @@ function FriendList({
   onTalk,
   tables,
   watchable,
+  sets,
+  again,
 }: {
   state: ClientState;
   friends: Friend[];
@@ -231,11 +307,14 @@ function FriendList({
   onTalk: (handle: string) => void;
   tables: Record<string, () => void>;
   watchable: Record<string, () => void>;
+  sets: SealedSet[];
+  again: LastTable | null;
 }) {
   const nameOf = useNameOf();
-  const free = state.phase === "lobby";
+  const invite = useInvite(state);
+  const free = invite.free;
   const { incoming, outgoing } = state.friendRequests;
-  const sorted = [...friends].sort((a, b) => rank(a.status) - rank(b.status) || nameOf(a.handle).localeCompare(nameOf(b.handle)));
+  const sorted = [...friends].sort((a, b) => first(again, b) - first(again, a) || rank(a.status) - rank(b.status) || nameOf(a.handle).localeCompare(nameOf(b.handle)));
   if (!incoming.length && !sorted.length && !outgoing.length) return <p className="online__alone">还没有好友。点玩家的名字打开资料，就能加好友。</p>;
   return (
     <ul className="online__list">
@@ -267,6 +346,8 @@ function FriendList({
             <b className="friend__unread" aria-label={`${f.unread} 条未读`}>
               {f.unread}
             </b>
+          ) : invite.outgoing?.to === f.handle ? (
+            <InviteWait left={invite.left} />
           ) : f.status === "WAITING" ? (
             <Waiting join={tables[f.handle]} free={free} />
           ) : f.status === "IN_MATCH" && watchable[f.handle] ? (
@@ -274,6 +355,7 @@ function FriendList({
           ) : (
             <span className="online__busy">{WHERE[f.status] ?? ""}</span>
           )}
+          {again?.handle === f.handle && <Again table={again} sets={sets} disabled={Boolean(invite.outgoing)} />}
         </li>
       ))}
       {outgoing.map((h) => (
@@ -289,26 +371,68 @@ function FriendList({
   );
 }
 
-/** The friend-room rules an invitation proposes; the invited player sees them before answering. */
-function InviteForm({ to, onDone }: { to: string; onDone: () => void }) {
+/**
+ * The table an invitation proposes; the invited player sees all of it before answering. A sealed one has the options of
+ * a new sealed room, watching included, and starts from the last one this account opened.
+ */
+function InviteForm({ state, to, sets, onDone }: { state: ClientState; to: string; sets: SealedSet[]; onDone: () => void }) {
+  const [format, setFormat] = useState<"constructed" | "sealed">("constructed");
   const [rule, setRule] = useState<OpeningRule>("STANDARD");
   const [bestOf, setBestOf] = useState<1 | 3>(1);
+  const packs = useSealedForm(state.server, state.handle, sets);
+  const [watch, setWatch] = useState(() => lastWatch(state.server, state.handle) ?? true);
   const [sending, setSending] = useState(false);
+  const sealed = format === "sealed" ? packs.setup : null;
+  // Under a row far down the list, or on a phone, the options would open (or grow) out of sight.
+  const box = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    box.current?.scrollIntoView({ block: "nearest" });
+  }, [format, packs.form.mixing, packs.form.drafting]);
+  const send = async () => {
+    setSending(true);
+    const sent = await client.invite(to, sealed ? { ...sealedTerms(sealed), allowSpectators: watch } : { openingRule: rule, bestOf });
+    if (sent && sealed) {
+      rememberSealedSetup(state.server, state.handle, sealed);
+      rememberWatch(state.server, state.handle, watch);
+    }
+    setSending(false);
+    onDone();
+  };
   return (
     <form
+      ref={box}
       className="online__invite"
       onSubmit={(e) => {
         e.preventDefault();
-        setSending(true);
-        void client.invite(to, { openingRule: rule, bestOf }).then(() => {
-          setSending(false);
-          onDone();
-        });
+        void send();
       }}
     >
-      <RulePicker value={rule} onChange={setRule} />
-      <BestOfPicker value={bestOf} onChange={setBestOf} />
-      <button className="btn btn--primary btn--small" type="submit" disabled={sending}>
+      {sets.length > 0 && (
+        <Seg
+          label="模式"
+          value={format}
+          options={[
+            ["constructed", "构筑"],
+            ["sealed", "现开"],
+          ]}
+          onChange={setFormat}
+        />
+      )}
+      {format === "sealed" ? (
+        <>
+          <SealedPicker sets={sets} value={packs} />
+          <label className="tray__switch">
+            <Switch checked={watch} onChange={setWatch} />
+            允许观战
+          </label>
+        </>
+      ) : (
+        <>
+          <RulePicker value={rule} onChange={setRule} />
+          <BestOfPicker value={bestOf} onChange={setBestOf} />
+        </>
+      )}
+      <button className="btn btn--primary btn--small" type="submit" disabled={sending || (format === "sealed" && !sealed)}>
         邀请 <Name handle={to} /> 对战
       </button>
     </form>
@@ -321,7 +445,7 @@ const clock = (iso: string) => new Date(iso).toLocaleTimeString("zh-CN", { hour:
  * The conversation with one friend, where the lobby chat was. What arrives while it is open counts as read; the
  * friend can be invited from its head while both are in the lobby.
  */
-function DirectChat({ state, friend, onOpen, onBack }: { state: ClientState; friend: Friend; onOpen: (handle: string) => void; onBack: () => void }) {
+function DirectChat({ state, friend, sets, onOpen, onBack }: { state: ClientState; friend: Friend; sets: SealedSet[]; onOpen: (handle: string) => void; onBack: () => void }) {
   const nameOf = useNameOf();
   const friendName = nameOf(friend.handle);
   const conversation = state.conversations[friend.handle];
@@ -350,12 +474,7 @@ function DirectChat({ state, friend, onOpen, onBack }: { state: ClientState; fri
         </button>
         <span className="online__busy">{WHERE[friend.status] ?? ""}</span>
         {outgoing?.to === friend.handle ? (
-          <span className="online__wait">
-            等 {left} 秒
-            <button className="btn btn--ghost btn--small" onClick={() => void client.cancelInvite()}>
-              收回
-            </button>
-          </span>
+          <InviteWait left={left} />
         ) : (
           friend.status === "LOBBY" && (
             <button className="btn btn--small" disabled={!free || Boolean(outgoing)} aria-expanded={inviting} onClick={() => setInviting(!inviting)}>
@@ -364,7 +483,7 @@ function DirectChat({ state, friend, onOpen, onBack }: { state: ClientState; fri
           )
         )}
       </header>
-      {inviting && free && friend.status === "LOBBY" && !outgoing && <InviteForm to={friend.handle} onDone={() => setInviting(false)} />}
+      {inviting && free && friend.status === "LOBBY" && !outgoing && <InviteForm state={state} to={friend.handle} sets={sets} onDone={() => setInviting(false)} />}
       <ol className="lobbychat__lines" ref={box} role="log" aria-label={`和 ${friendName} 的私聊`} onScroll={onScroll}>
         {conversation?.before != null && (
           <li>
@@ -478,20 +597,7 @@ function InviteCard({ invite, sender }: { invite: IncomingInvite; sender?: Onlin
     setAnswering(true);
     void client.respondInvite(invite.inviteId, accept);
   };
-  const rematch = invite.rematch;
-  const sets = useSetNames(rematch?.format === "sealed");
-  const terms =
-    rematch?.format === "sealed"
-      ? [
-          rematch.twoPlayerDraft ? "两人轮抽" : "现开",
-          rematch.draftSets?.length
-            ? draftSetsText(rematch.draftSets, (code) => sets[code] ?? code)
-            : rematch.packs?.length
-              ? rematch.packs.map((p) => `${sets[p.setCode] ?? p.setCode} ${p.count} 包`).join(" + ")
-              : `${sets[rematch.setCode ?? ""] ?? rematch.setCode ?? ""} ${OFFICIAL_PACKS} 包`,
-        ]
-      : [openingTag(invite.options.openingRule) ?? "标准开局"];
-  const rules = [...terms, invite.options.bestOf === 3 ? "三局两胜" : "单局"].join("，");
+  const sets = useSetNames(invite.options.format === "sealed");
   // A keyboard player lands on 接受 when the invitation arrives, unless they are typing somewhere (P1-14).
   const accept = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -504,10 +610,10 @@ function InviteCard({ invite, sender }: { invite: IncomingInvite; sender?: Onlin
       <Avatar cardNo={sender?.avatarCardNo} name={from} size={44} />
       <div className="invite__text">
         <strong id={`${id}-title`} title={from === invite.from ? undefined : invite.from}>
-          {rematch ? `${from} 想再来一场` : `${from} 邀请你对战`}
+          {invite.rematch ? `${from} 想再来一场` : `${from} 邀请你对战`}
         </strong>
         <span id={`${id}-rules`}>
-          {rules}
+          {inviteTerms(invite.options, (code) => sets[code] ?? code)}
           <span className="invite__seconds">剩 {seconds} 秒</span>
         </span>
       </div>
