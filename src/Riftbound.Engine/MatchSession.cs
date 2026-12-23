@@ -86,14 +86,14 @@ public sealed record CardObjectState
     {
         ObjectId = string.IsNullOrWhiteSpace(objectId) ? string.Empty : objectId.Trim();
         Damage = Math.Max(0, damage);
-        UntilEndOfTurnEffects = untilEndOfTurnEffects ?? [];
+        UntilEndOfTurnEffects = NormalizeEffects(untilEndOfTurnEffects);
         IsFaceDown = isFaceDown;
         IsAttacking = isAttacking;
         IsDefending = isDefending;
         Power = power;
         UntilEndOfTurnPowerModifier = untilEndOfTurnPowerModifier;
         IsExhausted = isExhausted;
-        Tags = tags ?? [];
+        Tags = NormalizeTags(tags);
         ManaCost = Math.Max(0, manaCost);
         AttachedToObjectId = NormalizeOptionalText(attachedToObjectId);
         CardNo = NormalizeOptionalText(cardNo);
@@ -120,9 +120,9 @@ public sealed record CardObjectState
 
     public int Damage { get; init; }
 
-    // Rules add to these two lists in any order. They always stand in the order a save is read back in, because the hash of a
-    // state sees the order too.
-    public IReadOnlyList<string> UntilEndOfTurnEffects { get; init => field = TextLists.InOrder(value); }
+    // Rules add to these two lists in any order. They always stand in the order a save is read back in, because after a restart
+    // the replayed state is compared with the save by its hash, which sees the order too.
+    public IReadOnlyList<string> UntilEndOfTurnEffects { get; init => field = TextLists.Sorted(value); }
 
     public bool IsFaceDown { get; init; }
 
@@ -136,7 +136,7 @@ public sealed record CardObjectState
 
     public bool IsExhausted { get; init; }
 
-    public IReadOnlyList<string> Tags { get; init => field = TextLists.InOrder(value); }
+    public IReadOnlyList<string> Tags { get; init => field = TextLists.Sorted(value); }
 
     public int ManaCost { get; init; }
 
@@ -149,6 +149,26 @@ public sealed record CardObjectState
     public string? ControllerId { get; init; }
 
     public IReadOnlyList<PowerModifierLedgerEntry> UntilEndOfTurnPowerModifiers { get; init; }
+
+    private static IReadOnlyList<string> NormalizeEffects(IReadOnlyList<string>? effectIds)
+    {
+        return (effectIds ?? [])
+            .Where(effectId => !string.IsNullOrWhiteSpace(effectId))
+            .Select(effectId => effectId.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(effectId => effectId, StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    private static IReadOnlyList<string> NormalizeTags(IReadOnlyList<string>? tags)
+    {
+        return (tags ?? [])
+            .Where(tag => !string.IsNullOrWhiteSpace(tag))
+            .Select(tag => tag.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(tag => tag, StringComparer.Ordinal)
+            .ToArray();
+    }
 
     private static IReadOnlyList<PowerModifierLedgerEntry> NormalizePowerModifierLedger(
         IReadOnlyList<PowerModifierLedgerEntry>? entries)
@@ -847,7 +867,7 @@ public sealed partial record MatchState
         PlayerExperience = NormalizePlayerExperience(playerExperience);
         PlayerCardsPlayedThisTurn = NormalizePlayerCardsPlayedThisTurn(playerCardsPlayedThisTurn);
         PlayerDecklists = NormalizeOfficialDecklists(playerDecklists);
-        MulliganCompletedPlayerIds = mulliganCompletedPlayerIds ?? [];
+        MulliganCompletedPlayerIds = NormalizeTextList(mulliganCompletedPlayerIds);
         OpeningSecondActionPlayerId = NormalizeOptionalText(openingSecondActionPlayerId);
         CardObjects = NormalizeCardObjects(cardObjects);
         BattlefieldResolutions = NormalizeBattlefieldResolutions(battlefieldResolutions);
@@ -857,16 +877,16 @@ public sealed partial record MatchState
         PendingCardChoice = NormalizePendingCardChoice(pendingCardChoice);
         PendingEffectPlay = pendingEffectPlay;
         PriorityPlayerId = NormalizeOptionalText(priorityPlayerId);
-        PassedPriorityPlayerIds = passedPriorityPlayerIds ?? [];
+        PassedPriorityPlayerIds = NormalizeTextList(passedPriorityPlayerIds);
         StackItems = NormalizeStackItems(stackItems);
         TriggerQueue = NormalizeTriggerQueue(triggerQueue);
         FocusPlayerId = NormalizeOptionalText(focusPlayerId);
-        PassedFocusPlayerIds = passedFocusPlayerIds ?? [];
+        PassedFocusPlayerIds = NormalizeTextList(passedFocusPlayerIds);
         WinnerPlayerId = NormalizeOptionalText(winnerPlayerId);
-        DestroyedUnitOwnerIdsThisTurn = destroyedUnitOwnerIdsThisTurn ?? [];
+        DestroyedUnitOwnerIdsThisTurn = NormalizeTextList(destroyedUnitOwnerIdsThisTurn);
         Seed = seed;
         RngCursor = Math.Max(0, rngCursor);
-        UntilEndOfTurnEffects = untilEndOfTurnEffects ?? [];
+        UntilEndOfTurnEffects = NormalizeTextList(untilEndOfTurnEffects);
         ExtraTurnPlayerId = NormalizeOptionalText(extraTurnPlayerId);
     }
 
@@ -954,7 +974,7 @@ public sealed partial record MatchState
 
     public IReadOnlyDictionary<string, OfficialDecklist> PlayerDecklists { get; init; }
 
-    public IReadOnlyList<string> MulliganCompletedPlayerIds { get; init => field = TextLists.InOrder(value); }
+    public IReadOnlyList<string> MulliganCompletedPlayerIds { get; init => field = TextLists.Sorted(value); }
 
     public string? OpeningSecondActionPlayerId { get; init; }
 
@@ -962,7 +982,7 @@ public sealed partial record MatchState
 
     public string? PriorityPlayerId { get; init; }
 
-    public IReadOnlyList<string> PassedPriorityPlayerIds { get; init => field = TextLists.InOrder(value); }
+    public IReadOnlyList<string> PassedPriorityPlayerIds { get; init => field = TextLists.Sorted(value); }
 
     public IReadOnlyList<StackItemState> StackItems { get; init; }
 
@@ -970,18 +990,18 @@ public sealed partial record MatchState
 
     public string? FocusPlayerId { get; init; }
 
-    public IReadOnlyList<string> PassedFocusPlayerIds { get; init => field = TextLists.InOrder(value); }
+    public IReadOnlyList<string> PassedFocusPlayerIds { get; init => field = TextLists.Sorted(value); }
 
     public string? WinnerPlayerId { get; init; }
 
-    public IReadOnlyList<string> DestroyedUnitOwnerIdsThisTurn { get; init => field = TextLists.InOrder(value); }
+    public IReadOnlyList<string> DestroyedUnitOwnerIdsThisTurn { get; init => field = TextLists.Sorted(value); }
 
     public long Seed { get; init; }
 
     public long RngCursor { get; init; }
 
     // In the order a save is read back in, like the lists of a card.
-    public IReadOnlyList<string> UntilEndOfTurnEffects { get; init => field = TextLists.InOrder(value); }
+    public IReadOnlyList<string> UntilEndOfTurnEffects { get; init => field = TextLists.Sorted(value); }
 
     public string? ExtraTurnPlayerId { get; init; }
 
