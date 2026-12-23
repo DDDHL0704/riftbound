@@ -1658,7 +1658,7 @@ public sealed class TriggerPaymentTests
         Assert.Equal("P1-SFD-FIORA", openedEvent.Payload["sourceObjectId"]);
         Assert.Equal("P1-FIORA-TARGET", openedEvent.Payload["targetObjectId"]);
         Assert.Equal(4, Assert.IsType<int>(openedEvent.Payload["previousPower"]));
-        Assert.Equal(5, Assert.IsType<int>(openedEvent.Payload["resultingPower"]));
+        Assert.Equal(6, Assert.IsType<int>(openedEvent.Payload["resultingPower"])); // The boon is worth 2 this turn.
         Assert.Equal([PayOneYellowPower, Decline], Assert.IsType<string[]>(openedEvent.Payload["paymentChoices"]));
         Assert.Equal(expectedResourceActionIds, Assert.IsType<string[]>(openedEvent.Payload["paymentResourceActions"]));
 
