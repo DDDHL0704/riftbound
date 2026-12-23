@@ -154,7 +154,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 return ValueTask.FromResult(result);
             if (result.Accepted && result.State.RunePools.Values.Any(pool => !pool.HasSupportedAmounts))
                 return ValueTask.FromResult(RejectWithCorePrompts(state, "资源数量超出服务端支持范围，未执行此行动。", ErrorCodes.UnsupportedCardBehavior));
-            var completed = CollectStandbyCapacityCleanup(CollectResolutionEffects(state, result));
+            var completed = CollectStandbyCapacityCleanup(CollectResolutionEffects(state, RecordContests(state, result, intent.PlayerId)));
             // Each stage's newly produced events are collected once before the
             // next stage can run. A resulting chain/choice suspends settlement.
             for (var stage = 0; stage < 3; stage++)
@@ -163,6 +163,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 if (ReferenceEquals(advanced.State, completed.State)) break;
                 var addition = CollectStandbyCapacityCleanup(CollectResolutionEffects(completed.State, advanced, completed.Events.Count));
                 completed = addition with { Events = completed.Events.Concat(addition.Events).ToArray() };
+            }
+            if (completed.Accepted && TurnDuelIntoBattle(completed.State) is { } battle)
+            {
+                var started = CollectStandbyCapacityCleanup(CollectResolutionEffects(completed.State,
+                    completed with { State = battle, Events = [] }, completed.Events.Count));
+                completed = started with { Events = completed.Events.Concat(started.Events).ToArray() };
             }
             if (completed.Accepted && completed.State.RunePools.Values.Any(pool => !pool.HasSupportedAmounts))
                 return ValueTask.FromResult(RejectWithCorePrompts(state, "资源数量超出服务端支持范围，未执行此行动。", ErrorCodes.UnsupportedCardBehavior));
@@ -16797,6 +16803,18 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 state.DestroyedUnitOwnerIdsThisTurn,
                 cleanup.DestroyedUnitOwnerIds)
         }, cleanup.Events);
+    }
+
+    // CN 190.3.a.1: a unit contests a battlefield when it gets there, even while a chain or a duel elsewhere is still open. Once the
+    // duel of that battlefield starts, nothing shows any more who was there first, or that the last duel there is long over.
+    private static ResolutionResult RecordContests(MatchState previous, ResolutionResult result, string causingPlayerId)
+    {
+        var state = BattlefieldContestRules.RecordNewContests(
+            MatchState.ClearCompletedMarkersForNewBattlefieldContests(result.State, previous), previous, causingPlayerId);
+        return ReferenceEquals(state, result.State) ? result : result with
+        {
+            State = state, Snapshots = ResolutionResult.BuildSnapshots(state), Prompts = BuildCorePrompts(state)
+        };
     }
 
     private static (MatchState State, IReadOnlyList<GameEvent> Events) AdvancePendingBattlefieldTasksAfterStateChange(

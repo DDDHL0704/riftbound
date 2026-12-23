@@ -116,6 +116,8 @@ public sealed partial class CoreRuleEngine
             || result.State.PendingRuleChoice is not null || result.State.BattleState.IsActive
             || TurnSequenceBlocked(result.State)) return result;
         var finished = CompleteTurnEnd(result.State with { EndStep = null }, new("end-step-complete", end.PlayerId, CommandTypes.EndTurn), false);
+        // Effects of the turn wear off here, after the command itself was looked at, and a unit can reach 5 might by that.
+        finished = RecordMightyTransitions(result.State, finished);
         return finished with { Events = result.Events.Concat(finished.Events).ToArray() };
     }
 

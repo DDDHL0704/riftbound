@@ -71,15 +71,17 @@ public sealed partial class CoreRuleEngine
         public HashSet<(int TurnNumber, string ControllerId)> DestroyedPermanentControllers { get; } = [];
         public HashSet<(int TurnNumber, string ControllerId)> StartPhaseDestroyedUnitControllers { get; } = [];
         private int cursor;
+        private readonly Dictionary<string, int> keptInPrivate = new(StringComparer.Ordinal);
         public string Choose(string player, string reason, IReadOnlyList<RuleChoiceOption> options, int powerCost = 0, string kind = "DESTRUCTION_REPLACEMENT", MatchState? preview = null, string? privateReason = null, int manaCost = 0)
         {
             var request = new RuleChoiceRequest("", player, reason, options, powerCost, kind, preview, privateReason, manaCost);
-            request = request with { Id = RuleChoiceId(Origin, answers.Take(cursor).ToArray(), request) };
+            request = request with { Id = RuleChoiceId(Origin, answers.Take(cursor), request, keptInPrivate.GetValueOrDefault(player)) };
             if (cursor == answers.Count) throw new RuleChoiceRequired(request);
             var answer = answers[cursor++];
             if (answer.RequestHash != RuleChoiceHash(request) || !options.Any(o => o.Id == answer.OptionId)
                 || answer.PrivateLook && !IsPrivateLook(request))
                 throw new InvalidOperationException("Replacement decision transcript no longer matches its command.");
+            if (KeptInPrivate(answer)) keptInPrivate[player] = keptInPrivate.GetValueOrDefault(player) + 1;
             return answer.OptionId;
         }
         public bool Complete => cursor == answers.Count;

@@ -21,6 +21,7 @@ internal static class RadUnitEffectTestFixture
             "BATTLEFIELD" => destination with { Battlefields = [..destination.Battlefields, id] },
             "GRAVEYARD" => destination with { Graveyard = [..destination.Graveyard, id] },
             "BANISHED" => destination with { Banished = [..destination.Banished, id] },
+            "LEGEND" => destination with { LegendZone = [..destination.LegendZone, id] },
             _ => throw new ArgumentOutOfRangeException(nameof(zone), zone, "Unsupported fixture zone.") };
         return state with {
             PlayerZones = zones,
