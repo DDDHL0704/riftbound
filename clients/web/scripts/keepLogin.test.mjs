@@ -146,10 +146,13 @@ test("a login the server turned down is forgotten, unless another tab has signed
     assert.equal(get(ACCOUNT)?.handle, handle);
     assert.deepEqual(get(keysOf()), keys);
   }
-  signedIn("ann", { ann: "old-key", cat: "her-key" });
-  forgetRefused("", refused);
-  assert.equal(get(ACCOUNT), null);
-  assert.deepEqual(get(keysOf()), { cat: "her-key" });
+  // The tab may have the server's address in another spelling than the account.
+  for (const server of ["http://here", "http://Here/"]) {
+    signedIn("ann", { ann: "old-key", cat: "her-key" });
+    forgetRefused("", { ...refused, server });
+    assert.equal(get(ACCOUNT), null, server);
+    assert.deepEqual(get(keysOf()), { cat: "her-key" });
+  }
 });
 
 describe("a password changed in one tab, which puts the others out", () => {
@@ -220,9 +223,11 @@ test("a password typed by hand is kept at once, though the room this tab goes ba
   assert.deepEqual(get(keysOf()), { cat: "her-key", ann: "new-key" });
   // A page that gets in by itself has the device's key; it never puts one back that another tab has dropped since.
   assert.equal(signedIn(false), null);
+  // The same server written another way is no other one.
+  for (const server of ["http://here/", "HTTP://Here", "http://here:80"]) assert.deepEqual(keepLogin("", login, { ...old, server }, true), room, server);
   // Another name's room is not this one's, nor is one of another server.
   assert.equal(keepLogin("", login, { ...old, handle: "cat" }, true), null);
-  assert.equal(keepLogin("", login, { ...old, server: "http://there" }, true), null);
+  for (const server of ["http://there", "http://here:5088", "https://here", "here"]) assert.equal(keepLogin("", login, { ...old, server }, true), null, server);
   assert.equal(page.hasResumableRoom(), false);
 });
 
@@ -232,6 +237,10 @@ test("back to a match, the device's own account signs in; any other name shows i
   put(keysOf(), { ann: "her-key", cat: "cats-key" });
   put(ACCOUNT, { server: "http://here", handle: "ann" });
   assert.deepEqual(heldSeat(""), { ...seat, method: "SignIn" });
+  put(ACCOUNT, { server: "http://HERE/", handle: "ann" });
+  assert.deepEqual(heldSeat(""), { ...seat, method: "SignIn" });
+  put(ACCOUNT, { server: "http://there", handle: "ann" });
+  assert.deepEqual(heldSeat(""), { ...seat, method: "Authenticate" });
   put(ACCOUNT, { server: "http://here", handle: "cat" });
   assert.deepEqual(heldSeat(""), { ...seat, method: "Authenticate" });
   localStorage.removeItem(ACCOUNT);

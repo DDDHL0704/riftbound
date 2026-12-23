@@ -421,19 +421,23 @@ function stepByStep(ctx: Ctx, steps: SelectionStep[], skill: string): string[] {
 /**
  * Whether a card does some good when a skill plays it. Of the spells, one that counters has nothing to counter then, and
  * one that harms has to take its own card unless the other player has one where it looks, of no more might than it takes
- * (罡风).
+ * (罡风). Where it looks and that might go for units only: 冥火销魂 takes any equipment.
  */
 function doesGood(ctx: Ctx, card: CardInfo) {
   const text = card.effect ?? "";
   if (!/法术/.test(card.category)) return true;
   if (/无效化/.test(text)) return false;
-  const kind = /单位/.test(text) ? "CARD_TYPE:UNIT" : /装备/.test(text) ? "CARD_TYPE:EQUIPMENT" : undefined;
-  if (!kind || !harms(text)) return true;
+  const units = /单位/.test(text);
+  const gear = units ? /单位或(?:一件)?装备/.test(text) : /装备/.test(text);
+  if ((!units && !gear) || !harms(text)) return true;
   if (/友方/.test(text) && !/敌方/.test(text)) return false;
   const zones = /战场[上中]/.test(text) ? ["BATTLEFIELD"] : /基地中/.test(text) ? ["BASE"] : ["BATTLEFIELD", "BASE"];
   const most = Number(/(?:一名|总计战力)不得?高于(\d+)/.exec(text)?.[1] ?? Infinity);
-  return Object.values(ctx.objects).some(
-    (o) => controllerOf(o) !== ctx.me && zones.includes(o.location?.zone) && o.tags?.includes(kind) && !shielded(o) && (o.effectivePower ?? 0) <= most,
+  const theirs = Object.values(ctx.objects).filter((o) => controllerOf(o) !== ctx.me && ["BATTLEFIELD", "BASE"].includes(o.location?.zone) && !shielded(o));
+  return theirs.some(
+    (o) =>
+      (gear && o.tags?.includes("CARD_TYPE:EQUIPMENT")) ||
+      (units && o.tags?.includes("CARD_TYPE:UNIT") && zones.includes(o.location.zone) && (o.effectivePower ?? 0) <= most),
   );
 }
 

@@ -44,6 +44,9 @@ const CARDS = {
   魔法鲜豆: { category: "装备", cost: 2, effect: "当你在法术对决期间打出单位时，你可以选择让此装备变为休眠状态，以此抽一张牌。" },
   灵魂之轮: { category: "装备", cost: 2, effect: "当你将一名友方单位选为目标时，你可以选择支付{{1}}并让此牌变为休眠状态，以此抽一张牌。" },
   罡风: spell(1, "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n让战场上一名不高于3{{S}}的单位返回其所属的手牌。"),
+  冥火销魂: spell(3, "放逐一名不高于3{{S}}的单位或一件装备。\n{{燃烧2}}。（将你主牌堆顶部的两张牌放入你的废牌堆。）"),
+  血钱: spell(2, "{{迅捷}}（可在你的回合或法术对决中打出。）\n摧毁战场上一名不高于2{{S}}的单位。如果是敌方单位，则打出一个休眠的“金币”装备指示物。如果是友方单位，则打出两个休眠的“金币”装备指示物。"),
+  逝水如镜: spell(2, "让一名战场上的单位或一件装备变为{{瞬息}}。（在其控制者的下个回合开始阶段，结算得分之前将其摧毁。）"),
   妖异狐火: spell(3, "{{迅捷}}（可在你的回合或法术对决中打出。）\n摧毁一处战场中任意数量的单位，这些单位总计战力不得高于4。"),
   "忍法！气合盾": spell(2, "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n选择一名单位。抵挡该单位在本回合内将受到的7点伤害。（对手可以分配额外战斗伤害来摧毁该单位。）"),
   反击风暴: spell(2, "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n选择一名单位，在本回合内，抵挡该单位下一次受到的伤害。抽一张牌。"),
@@ -493,6 +496,16 @@ test("a skill that plays a spell of the graveyard takes the dearest that does so
   const gust = (power) => fizz(["G"], card("G", "罡风"), card("V", "先见机甲", "乙", "BATTLEFIELD", power), card("U", "先见机甲", "甲", "BATTLEFIELD", 2));
   const foxfire = (power) => fizz(["X"], card("X", "妖异狐火"), card("V", "先见机甲", "乙", "BATTLEFIELD", power));
   assert.deepEqual([gust(3), gust(4), foxfire(4), foxfire(5)], [["G", "G"], ["", ""], ["X", "X"], ["", ""]]);
+  // Equipment has no such limit, nor a place it has to be: one of the other player's is enough, and its own is not.
+  const gear = (controllerId, ...tags) => ({ ...card("E", "魔法鲜豆", controllerId, "BASE"), tags: ["CARD_TYPE:EQUIPMENT", ...tags] });
+  const strong = card("V", "先见机甲", "乙", "BASE", 4);
+  for (const name of ["冥火销魂", "逝水如镜"]) {
+    const only = (...things) => fizz(["X"], card("X", name), strong, ...things);
+    assert.deepEqual([only(gear("乙")), only(gear("甲")), only(gear("乙", "法盾")), only()], [["X", "X"], ["", ""], ["", ""], ["", ""]], name);
+  }
+  assert.deepEqual(fizz(["X"], card("X", "冥火销魂"), { ...strong, effectivePower: 3 }), ["X", "X"]);
+  // 血钱 only makes some.
+  for (const name of ["罡风", "血钱"]) assert.deepEqual(fizz(["X"], card("X", name), strong, gear("乙")), ["", ""], name);
   // Discarding for two cards harms nobody on the table.
   assert.deepEqual(takes("菲兹", [["T", "M"]], [0, 1], spells), ["M"]);
   // There is nothing to counter, and it does not send its own unit home.
