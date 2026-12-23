@@ -27,9 +27,14 @@
   height: var(--w);
 }
 
+/* It keeps its own size in the middle of its slot, which lies down when the card exhausts: so the card turns where it is,
+   and nothing but its turn may differ. */
 .card {
   position: absolute;
   inset: 0;
+  margin: auto;
+  width: var(--w);
+  height: calc(var(--w) * var(--card-ratio));
   /* A long press opens the card large (CardZoom), not the system callout. */
   -webkit-touch-callout: none;
   padding: 0;
@@ -48,12 +53,7 @@
     filter 0.2s;
 }
 .card-slot--exhausted .card {
-  inset: auto;
-  top: 50%;
-  left: 50%;
-  width: var(--w);
-  height: calc(var(--w) * var(--card-ratio));
-  transform: translate(-50%, -50%) rotate(var(--lying, 90deg));
+  transform: rotate(var(--lying, 90deg));
   filter: saturate(0.7) brightness(0.88);
 }
 .card--interactive {
@@ -65,12 +65,7 @@
   height: var(--w);
 }
 .card-slot--landscape .card {
-  inset: auto;
-  top: 50%;
-  left: 50%;
-  width: var(--w);
-  height: calc(var(--w) * var(--card-ratio));
-  transform: translate(-50%, -50%) rotate(-90deg);
+  transform: rotate(-90deg);
 }
 .card__art,
 .card__back {
@@ -390,10 +385,10 @@
   transform: translateY(-4px) scale(1.04);
 }
 .card-slot--exhausted .card--interactive:hover {
-  transform: translate(-50%, -56%) rotate(var(--lying, 90deg)) scale(1.04);
+  transform: translateY(-6%) rotate(var(--lying, 90deg)) scale(1.04);
 }
 .card-slot--landscape .card--interactive:hover {
-  transform: translate(-50%, -56%) rotate(-90deg) scale(1.04);
+  transform: translateY(-6%) rotate(-90deg) scale(1.04);
 }
 
 .obj {

@@ -582,10 +582,11 @@ function combinations<T>(items: T[], k: number): T[][] {
 
 /**
  * A modal spell ("choose two") becomes one action per combination of modes, so the menu reads like
- * the card; each chosen mode then asks for its own targets.
+ * the card; each chosen mode then asks for its own targets. The server lists every mode, even one that has to have a
+ * target and finds none: chosen, it would leave the player at a step with no choice.
  */
 function fromModalRequirement(candidate: Candidate, req: Record<string, any>, index: number): ObjectAction[] {
-  const modes: Record<string, any>[] = req.modeChoices;
+  const modes = (req.modeChoices as Record<string, any>[]).filter((m) => targetSteps(m, "").every((s) => s.choices.length > 0));
   const base = fromRequirement(candidate, { ...req, targetChoicesByIndex: {}, maxTargetCount: 0, minTargetCount: 0 }, index);
   if (!base) return [];
   return combinations(modes, Number(req.requiredModeCount)).map((combo) => {
