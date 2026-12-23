@@ -66,6 +66,9 @@ export function cardInfo(cardNo: string | null | undefined): CardInfo | undefine
   return cardNo ? cards[cardNo] : undefined;
 }
 
+/** Whether a card is printed lying down: a battlefield, a token one (草丛, 男爵巢穴) too. */
+export const liesDown = (card: CardInfo | undefined) => Boolean(card?.category.endsWith("战场"));
+
 export function cardName(cardNo: string | null | undefined) {
   return cardInfo(cardNo)?.name ?? cardNo ?? "未知卡牌";
 }

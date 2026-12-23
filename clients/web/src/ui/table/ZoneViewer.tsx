@@ -5,11 +5,10 @@ import type { GameObject } from "../../game/types";
 import { Card, type HoverHandler } from "../Card";
 import type { ZoneView } from "../Zones";
 
-/** A player's graveyard or banished pile, newest first; the viewer's own cards offer what they can do from there. */
+/** A player's graveyard or banished pile, newest first; each card offers what the viewer can do with it from there. */
 export function ZoneViewer({
   zoneView,
   zoneIds,
-  meId,
   objects,
   heroActions,
   hoverCard,
@@ -18,7 +17,6 @@ export function ZoneViewer({
 }: {
   zoneView: NonNullable<ZoneView>;
   zoneIds: string[];
-  meId: string;
   objects: Record<string, GameObject>;
   heroActions: (id: string) => ObjectAction[];
   hoverCard: HoverHandler;
@@ -45,14 +43,21 @@ export function ZoneViewer({
         </header>
         <div className="zoneview__cards">
           {[...zoneIds].reverse().map((id) => {
-            const acts = zoneView.playerId === meId ? heroActions(id) : [];
+            const acts = heroActions(id);
             return (
               <div key={id} className={`zoneview__card${acts.length ? " is-live" : ""}`} data-ping={id}>
                 <Card object={objects[id]} cardNo={objects[id]?.cardNo} size="board" marks={acts.length ? ["playable"] : []} onHover={hoverCard} animate={false} large={MIDSIZE_LARGE} />
                 {acts.map((a) => (
-                  <button key={a.key} className="btn btn--primary" onClick={() => onAction(a)}>
+                  <button
+                    key={a.key}
+                    className="btn btn--primary"
+                    onClick={() => {
+                      onClose();
+                      onAction(a);
+                    }}
+                  >
                     {a.label}
-                    {a.detail && <small> · {a.detail}</small>}
+                    {a.detail && <small>{a.detail}</small>}
                   </button>
                 ))}
               </div>

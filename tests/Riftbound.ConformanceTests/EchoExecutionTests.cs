@@ -117,8 +117,14 @@ public sealed class EchoExecutionTests
         await Answer(game, "CONFIRM");
         Assert.Equal("OPTIONAL_SPELL_CONTROL_PAYMENT", game.State.PendingRuleChoice!.Request.Kind);
         Assert.DoesNotContain("MIRROR", game.SnapshotFor("P2").Table!.Players.Single(player => player.PlayerId == "P1").Zones.Graveyard);
+        // Both players still see it on the chain, above the spell it already took over.
+        foreach (var viewer in new[] { "P1", "P2" })
+            Assert.Equal([("STANCE", "P1"), ("MIRROR", "P1")], game.SnapshotFor(viewer).Stack
+                .Select(entry => Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(entry))
+                .Select(entry => (entry["sourceObjectId"]?.ToString(), entry["controllerId"]?.ToString())));
         await Answer(game, "PAY:ANY");
         await Answer(game, "CONFIRM");
+        Assert.DoesNotContain(game.State.StackItems, item => item.SourceObjectId == "MIRROR");
         Assert.Single(game.State.PlayerZones["P1"].Graveyard, id => id == "MIRROR");
         Assert.Equal(onTheChain + 1, game.State.CardObjects["MIRROR"].ObjectGeneration);
         Assert.Equal(2, game.Events().Count(e => e.Event.Kind == "SPELL_CHOICES_REMADE"));

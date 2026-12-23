@@ -8,7 +8,7 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class BeforeDeckRevealTests
 {
-    private const string Seedling = "SFD·018/221";
+    internal const string Seedling = "SFD·018/221";
 
     [Theory]
     [InlineData(false)] [InlineData(true)]
@@ -330,7 +330,7 @@ public sealed class BeforeDeckRevealTests
     public async Task MalformedPrivateDisclosureIsRejectedByItsSemanticValidatorWithoutThrowing()
     {
         var game = new Driver(Position()); await ApprenticeBlacksmithRevealTests.Move(game); await game.Top();
-        var state = CoreRuleEngine.VisibleRuleChoiceState(game.State); var view = state.DeckObservationView!;
+        var state = CoreRuleEngine.VisibleRuleChoiceState(game.State, null); var view = state.DeckObservationView!;
         var context = view.BeforeReveal!;
         foreach (var malformed in new[] {
             state with { DeckObservationView = null },
@@ -356,7 +356,7 @@ public sealed class BeforeDeckRevealTests
         Assert.False(result.Accepted); Assert.Empty(result.Events); Assert.Equal(hash, MatchStateHasher.Hash(result.State));
     }
 
-    private static MatchState Position(string top = "OGN·219/298")
+    internal static MatchState Position(string top = "OGN·219/298")
     {
         var state = RadGearTestPosition.Put(ApprenticeBlacksmithRevealTests.Position(top, 2), "SEED", Seedling, "P1", "BASE");
         return state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {

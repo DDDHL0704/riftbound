@@ -131,7 +131,10 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         await game.Top();
         await game.Top();
         Assert.Contains("ALLY", game.State.PlayerZones["P1"].Hand);
-        Assert.Null(game.State.PendingCardChoice);
+        // The cards are still shown to the player, who has none to choose.
+        var look = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Empty(look.LegalObjectIds);
+        await game.Act("P1", new ChooseCardsCommand(look.ChoiceId, look.ChoiceWindow, []));
         Assert.Null(game.State.PendingEffectPlay);
         Assert.Equal(2, Assert.Single(game.Events(), e => e.Event.Kind == "CARDS_RECYCLED").Event.Payload["count"]);
         Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "UNIT_PLAYED_TO_BASE");
@@ -152,7 +155,10 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         await game.Top();
         await PaySmuggledRecall(game);
         Assert.Contains("ALLY", game.State.PlayerZones["P1"].Base);
-        Assert.Null(game.State.PendingCardChoice);
+        // The cards are still shown to the player, who has none to choose.
+        var look = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Empty(look.LegalObjectIds);
+        await game.Act("P1", new ChooseCardsCommand(look.ChoiceId, look.ChoiceWindow, []));
         Assert.Null(game.State.PendingEffectPlay);
         Assert.Equal(2, Assert.Single(game.Events(), e => e.Event.Kind == "CARDS_RECYCLED").Event.Payload["count"]);
         Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "UNIT_DESTROYED");

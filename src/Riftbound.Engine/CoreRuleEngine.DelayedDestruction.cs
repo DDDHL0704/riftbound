@@ -73,7 +73,7 @@ public sealed partial class CoreRuleEngine
                     && state.Seats.ContainsKey(c.Destroyed.OwnerId) && state.Seats.ContainsKey(c.Destroyed.ControllerId)
                     && (state.CardObjects.TryGetValue(c.Unit.ObjectId, out var dead)
                         ? dead.ObjectGeneration > c.Unit.Generation
-                        : P6TokenFactoryCatalog.TryGetByCardNo(c.Destroyed.CardNo, out _)));
+                        : c.Destroyed.WasToken));
 
     internal static bool ValidCurrentDelayedDestructions(MatchState state)
     {
