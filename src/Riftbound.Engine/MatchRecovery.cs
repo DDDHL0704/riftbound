@@ -924,6 +924,7 @@ public static class MatchActionLogReplayer
             && (recovered.RawCommand is not null || !input.MatchesRecordedType(recovered.CommandType)))
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "invalid typed command input");
 
+        session.ReplayingExpiredPrompt = recovered.ErrorMessage == MatchSession.ExpiredPromptMessage;
         if (recovered.Accepted && recovered.CommandType == MatchSession.RoomSeatCommandType)
             return await session.ReplayRoomSeatAsync(recovered, cancellationToken).ConfigureAwait(false);
 

@@ -12,6 +12,22 @@ public sealed partial class MatchSession
 {
     private PromptFreshnessCache? promptFreshnessCache;
 
+    // When each seat last changed its own step. Restored from the recorded commands.
+    private Dictionary<string, long> lastActedTicks = new(StringComparer.Ordinal);
+
+    internal const string ExpiredPromptMessage = "行动窗口已过期，请按最新提示重新提交。";
+
+    // Rooms written before answers could cross hold refusals that would be accepted now. They stay refused.
+    internal bool ReplayingExpiredPrompt { get; set; }
+
+    private void NoteOwnStep(string commandType, string playerId, long tick)
+    {
+        // A ruling ends the game for both, so neither may answer for the game before it.
+        foreach (var (player, seat) in state.Seats)
+            if (player == playerId || commandType == TournamentGameLossDecision.CommandType)
+                lastActedTicks[seat] = tick;
+    }
+
     private static readonly IReadOnlyList<string> MainOpenSourceDrivenActions =
     [
         CommandTypes.PlayCard,
@@ -170,13 +186,13 @@ public sealed partial class MatchSession
             return false;
         }
 
-        var currentPrompts = BuildPromptFreshnessCandidates(state, playerId);
+        var currentPrompts = AnswerablePrompts(state, playerId, command);
         if (hasPromptId
             && !currentPrompts.Any(currentPrompt => string.Equals(submittedPromptId, currentPrompt.PromptId, StringComparison.Ordinal)))
         {
             rejection = ResolutionResult.Rejected(
                 state,
-                "行动窗口已过期，请按最新提示重新提交。",
+                ExpiredPromptMessage,
                 ErrorCodes.PromptExpired);
             return true;
         }
@@ -218,7 +234,7 @@ public sealed partial class MatchSession
         // component. Match the components together here so a prompt id and a
         // snapshot tick that belong to different current prompt variants do
         // not authorize an action accidentally.
-        var currentPrompts = BuildPromptFreshnessCandidates(state, playerId)
+        var currentPrompts = AnswerablePrompts(state, playerId, raw)
             .Where(currentPrompt =>
                 (!hasPromptId || string.Equals(submittedPromptId, currentPrompt.PromptId, StringComparison.Ordinal))
                 && (!hasSnapshotTick || submittedSnapshotTick == currentPrompt.SnapshotTick))
@@ -244,6 +260,30 @@ public sealed partial class MatchSession
             "当前操作未在行动提示中提供，请按最新提示重新提交。",
             ErrorCodes.PromptExpired);
         return true;
+    }
+
+    // Both players prepare at the same time, and either may concede at any moment. What the opponent did
+    // meanwhile leaves that step as it was, so the prompt that asked for it counts until this player acts.
+    private IReadOnlyList<ActionPromptDto> AnswerablePrompts(MatchState state, string playerId, JsonElement command)
+    {
+        var prompts = BuildPromptFreshnessCandidates(state, playerId);
+        var conceding = state.Status == MatchStatuses.InProgress
+            && TryReadStringProperty(command, "cmdType", out var type) && type == CommandTypes.Surrender;
+        if (ReplayingExpiredPrompt || state.Status != MatchStatuses.Seating && !conceding
+            || !TryReadStringProperty(command, "promptId", out var promptId)
+            || !TryReadLongProperty(command, "snapshotTick", out var tick)
+            || tick >= ServerTick || tick < lastActedTicks.GetValueOrDefault(state.Seats[playerId]))
+            return prompts;
+
+        // The id that this step had then. Conceding is part of every window, so its id may name any of them.
+        var asked = state with { Tick = state.Tick - (ServerTick - tick) };
+        var earlier = ProjectRewindPrompt(prompts[0] with
+        {
+            PromptId = ActionPromptBuilder.PromptIdFor(asked, playerId, conceding ? [] : prompts[0].Actions),
+            SnapshotTick = asked.Tick
+        }, rewindFrame is { } frame ? frame with { State = asked } : null);
+        return promptId == earlier.PromptId || conceding && promptId!.StartsWith(earlier.PromptId!, StringComparison.Ordinal)
+            ? [earlier with { PromptId = promptId }] : prompts;
     }
 
     private IReadOnlyList<ActionPromptDto> BuildPromptFreshnessCandidates(MatchState state, string playerId)
