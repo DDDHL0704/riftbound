@@ -84,7 +84,7 @@ export function useChatUnread(state: ClientState, open: boolean) {
 
 /**
  * The lobby's social column (#1083): who else is signed in, with an invitation to a friend room for anyone in the
- * lobby, then the lobby's shared chat, folded to one line that lights up with unread lines. With friends (#1091), a
+ * lobby, then the lobby's shared chat, which folds to one line that lights up with unread lines. With friends (#1091), a
  * second tab lists them; choosing one puts the conversation with them where the lobby chat was. `extra` goes
  * between the two. Absent for a server without the lobby.
  */
@@ -95,6 +95,7 @@ export function SocialPanel({
   onTalk,
   chatOpen,
   onChat,
+  onSeen,
   unread,
   extra,
   tables = {},
@@ -106,6 +107,8 @@ export function SocialPanel({
   onTalk: (handle: string | null) => void;
   chatOpen: boolean;
   onChat: (open: boolean) => void;
+  /** The lobby chat came into view, or left it. */
+  onSeen: (seen: boolean) => void;
   unread: number;
   extra?: ReactNode;
   /** Joins each waiting host's open table, from the lobby's room list (asking a locked one's password). */
@@ -147,7 +150,7 @@ export function SocialPanel({
       {friend ? (
         <DirectChat key={friend.handle} state={state} friend={friend} onOpen={onOpen} onBack={() => onTalk(null)} />
       ) : (
-        <LobbyChat state={state} onOpen={onOpen} open={chatOpen} onToggle={() => onChat(!chatOpen)} unread={unread} />
+        <LobbyChat state={state} onOpen={onOpen} open={chatOpen} onToggle={() => onChat(!chatOpen)} onSeen={onSeen} unread={unread} />
       )}
     </aside>
   );
@@ -392,9 +395,32 @@ function DirectChat({ state, friend, onOpen, onBack }: { state: ClientState; fri
 }
 
 /** The lobby's shared chat. It follows the newest line unless the player has scrolled up to read. */
-function LobbyChat({ state, onOpen, open, onToggle, unread }: { state: ClientState; onOpen: (handle: string) => void; open: boolean; onToggle: () => void; unread: number }) {
+function LobbyChat({
+  state,
+  onOpen,
+  open,
+  onToggle,
+  onSeen,
+  unread,
+}: {
+  state: ClientState;
+  onOpen: (handle: string) => void;
+  open: boolean;
+  onToggle: () => void;
+  onSeen: (seen: boolean) => void;
+  unread: number;
+}) {
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const watcher = new IntersectionObserver(([at]) => onSeen(at.isIntersecting), { threshold: 0.5 });
+    watcher.observe(box.current!);
+    return () => {
+      watcher.disconnect();
+      onSeen(false);
+    };
+  }, [onSeen]);
   return (
-    <section className={`lobbychat${open ? "" : " is-shut"}`} id="lobby-chat">
+    <section ref={box} className={`lobbychat${open ? "" : " is-shut"}`} id="lobby-chat">
       <h2>
         <button className="lobbychat__toggle" aria-expanded={open} onClick={onToggle}>
           大厅聊天
