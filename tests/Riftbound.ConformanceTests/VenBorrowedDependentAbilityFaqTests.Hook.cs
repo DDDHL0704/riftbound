@@ -8,7 +8,7 @@ namespace Riftbound.ConformanceTests;
 
 public sealed partial class VenBorrowedDependentAbilityFaqTests
 {
-    private static MatchState BorrowedHookPosition(bool token = false)
+    internal static MatchState BorrowedHookPosition(bool token = false)
     {
         var state = BorrowedBombPosition("OGN·242/298");
         var deck = state.PlayerZones["P1"].MainDeck.ToHashSet();
@@ -30,7 +30,7 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
                 ["P1"] = new(20, 0, new Dictionary<string, int> { [RuneTrait.Yellow] = 2 }) } };
     }
 
-    private static ActivateAbilityCommand BorrowedHook(MatchState state, string target = "ALLY")
+    internal static ActivateAbilityCommand BorrowedHook(MatchState state, string target = "ALLY")
         => new("HOST", TemplateId(state, "查看牌堆顶部五张牌"), [target]);
 
     private static async Task SelectBorrowedHook(Driver game, bool decline = false)

@@ -112,7 +112,8 @@ public sealed partial class CoreRuleEngine
 
     private static string[] EmpowerInteractionTargets(MatchState state, StackItemState item)
     {
-        var c = item.EmpowerInteraction!; var spec = EmpowerInteractionDefinition(c.CardNo)!;
+        var c = item.EmpowerInteraction!;
+        if (EmpowerInteractionDefinition(c.CardNo) is not { } spec) return [];
         return state.CardObjects.Values.Where(card => !card.IsFaceDown && (spec.Effect switch {
             "DISENCHANT_OR_DESTROY_EQUIPMENT" => card.Tags.Contains(CardObjectTags.EquipmentCard)
                 && IsObjectOnField(state.PlayerZones, card.ObjectId) && card.ControllerId != item.ControllerId,
@@ -123,7 +124,8 @@ public sealed partial class CoreRuleEngine
                 && IsWhereSourceIs(state, item.SourceObjectId, c.Source.Generation, card.ObjectId),
             "PLAY_GRAVEYARD_UNIT" => state.PlayerZones[item.ControllerId].Graveyard.Contains(card.ObjectId)
                 && IsEmpowerInteractionPlayableUnit(card, spec),
-            "MILL_THEN_PLAY_OPPONENT_UNIT" when c.ReflexiveTick is not null => state.PlayerZones[c.Opponent!].Graveyard.Contains(card.ObjectId)
+            "MILL_THEN_PLAY_OPPONENT_UNIT" when c.ReflexiveTick is not null
+                => state.PlayerZones.GetValueOrDefault(c.Opponent ?? "")?.Graveyard.Contains(card.ObjectId) == true
                 && IsEmpowerInteractionPlayableUnit(card, spec),
             _ => false
         }) && TargetProtectionRules.IsLegalActivatedSkillTarget(state, item.ControllerId, card.ObjectId))
