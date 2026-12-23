@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { enabledCandidate } from "../../game/actions";
+import { nextStep } from "../../game/cardSteps";
 import type { Candidate, Choice, GameObject, Prompt } from "../../game/types";
 import { client } from "../../net/client";
 
@@ -41,18 +42,8 @@ export function useCardChoice(prompt: Prompt | null, objects: Record<string, Gam
     const skipContinues = min === 0 && steps.some((s) => /继续结算/.test(s.label ?? ""));
     const max = Number(md.maxCount ?? steps.length ?? 1);
     const submit = (ids: string[]) => void client.submit({ cmdType: cand.action, choiceId: md.choiceId, choiceWindow: md.choiceWindow, chosenObjectIds: ids });
-    // Steps that each offer their own cards are answered in order (祸心陌客: a battlefield, then an enemy unit there,
-    // sent as [battlefield, unit]). Otherwise every step offers the same cards, picked in any order.
-    const sequential = steps.length > 1 && steps.some((s) => !sameIds(s.choices, steps[0].choices));
-    if (sequential) {
-      const isField = (id: string | undefined) => Boolean(id && objects[id]?.location?.zoneKind === "battlefield-site");
-      // A step after a battlefield offers only the cards at that battlefield ("该处的敌方单位").
-      const offered = (k: number) => {
-        const prev = picked[k - 1];
-        return isField(prev) ? steps[k].choices.filter((c) => objects[c.id]?.location?.battlefieldObjectId === prev) : steps[k].choices;
-      };
-      const at = picked.length;
-      const current = at < steps.length ? offered(at) : [];
+    const current = nextStep(steps, picked, objects);
+    if (current) {
       const byId = new Map(steps.flatMap((s) => s.choices).map((c) => [c.id, c] as const));
       return {
         cand,
@@ -62,7 +53,7 @@ export function useCardChoice(prompt: Prompt | null, objects: Record<string, Gam
         confirmOne: false,
         skipContinues,
         picked,
-        stepLabel: at < steps.length && current.length > 0 ? steps[at].label : undefined,
+        stepLabel: current.length > 0 ? steps[picked.length].label : undefined,
         // Taking back a pick also takes back the picks that depended on it.
         toggle: (id: string) =>
           setPicked((cur) => (cur.includes(id) ? cur.slice(0, cur.indexOf(id)) : current.some((c) => c.id === id) ? [...cur, id] : cur)),
@@ -85,10 +76,6 @@ export function useCardChoice(prompt: Prompt | null, objects: Record<string, Gam
       submit,
     };
   }, [cand, picked, objects]);
-}
-
-function sameIds(a: Choice[], b: Choice[]) {
-  return a.length === b.length && a.every((c, i) => c.id === b[i].id);
 }
 
 /**
