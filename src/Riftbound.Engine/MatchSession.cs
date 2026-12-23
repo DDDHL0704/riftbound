@@ -1010,7 +1010,7 @@ public sealed partial record MatchState
             .OrderBy(effectId => effectId, StringComparer.Ordinal))
         {
             effects.Add(new ContinuousEffectState(
-                $"GLOBAL:{effectId}",
+                $"GLOBAL:{CoreRuleEngine.PublicEffectText(effectId)}",
                 "GLOBAL",
                 ContinuousEffectLayers.RuleText,
                 "UNTIL_END_OF_TURN"));
@@ -1213,7 +1213,7 @@ public sealed partial record MatchState
 
             foreach (var rawEffectId in cardObject.UntilEndOfTurnEffects.OrderBy(effectId => effectId, StringComparer.Ordinal))
             {
-                var effectId = CoreRuleEngine.PublicTemporaryActivationEffect(rawEffectId);
+                var effectId = CoreRuleEngine.PublicEffectText(rawEffectId);
                 if (BattleLimitedMarkers.PrivateMarker(effectId)) continue;
                 var battleGrant = cardObject.UntilEndOfTurnEffects.Select(text =>
                     BattleLimitedMarkers.TryGrant(text, out var grant) ? grant : null)
@@ -1258,7 +1258,7 @@ public sealed partial record MatchState
             .ToArray();
     }
 
-    private static bool IsInternalUntilEndOfTurnMarker(string effectId)
+    internal static bool IsInternalUntilEndOfTurnMarker(string effectId)
     {
         return BattleLimitedMarkers.PrivateMarker(effectId)
             || effectId.StartsWith(CoreRuleEngine.OptionalPlayCostReductionUsePrefix, StringComparison.Ordinal)
@@ -2319,7 +2319,9 @@ public sealed partial record ResolutionResult(
             ["paymentChoices"] = privateChoice ? Array.Empty<string>() : payment.LegalPaymentChoiceIds,
             ["paymentResourceActions"] = privateChoice ? Array.Empty<string>() : PendingPaymentResourceActionIds(state, payment)
         };
-        if (state.PendingRuleChoice?.Request.Kind is "DECK_OBSERVATION_BANISH" or CoreRuleEngine.BeforeDeckRevealChoiceKind && state.DeckObservationView is { } observation)
+        // Only a public reveal may tell everyone what is asked about. A private look that pauses has seen a certain card.
+        if (state.PendingRuleChoice?.Request.Kind is "DECK_OBSERVATION_BANISH" or CoreRuleEngine.BeforeDeckRevealChoiceKind
+            && state.DeckObservationView is { } observation && (observation.Public || !privateChoice))
             view["deckObservationKind"] = observation.Public ? "REVEAL" : "LOOK";
         return view;
     }
@@ -2445,7 +2447,7 @@ public sealed partial record ResolutionResult(
             ["isDefending"] = cardObject.IsDefending,
             ["tags"] = cardObject.Tags,
             ["untilEndOfTurnEffects"] = cardObject.UntilEndOfTurnEffects.Where(effect => !BattleLimitedMarkers.PrivateMarker(effect))
-                .Select(CoreRuleEngine.PublicTemporaryActivationEffect).ToArray(),
+                .Select(CoreRuleEngine.PublicEffectText).ToArray(),
             ["manaCost"] = cardObject.ManaCost,
             ["attachedToObjectId"] = cardObject.AttachedToObjectId,
             ["cardNo"] = cardObject.CardNo,

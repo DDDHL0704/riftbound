@@ -203,7 +203,9 @@ public sealed class AhriCombatMightTests
         Assert.False(serialized.GetProperty("players").GetProperty("P1").GetProperty("objects").TryGetProperty("HOST", out _));
         var timing = new Dictionary<string, object?>(snapshot.Timing);
         var effects = Assert.IsAssignableFrom<IEnumerable<object?>>(timing["continuousEffects"]).ToArray();
-        var index = Array.FindIndex(effects, e => e is Dictionary<string, object?> d && Equals(d.GetValueOrDefault("sourceObjectId"), "HOST"));
+        // CN 108.7.c: she is back in P1's hand, so P2 still sees the reduction but no longer which card it came from.
+        var index = Array.FindIndex(effects, e => e is Dictionary<string, object?> d && Equals(d.GetValueOrDefault("targetObjectId"), "ENEMY1")
+            && Equals(d.GetValueOrDefault("sourceObjectId"), "HIDDEN"));
         Assert.True(index >= 0); var effect = new Dictionary<string, object?>(Assert.IsType<Dictionary<string, object?>>(effects[index]));
         if (change == "source-card") effect["sourceCardNo"] = "OGN·001/298";
         else effect["sourceObjectId"] = change == "visible-other-source" ? "RESPONSE" : "INVENTED-SOURCE";
