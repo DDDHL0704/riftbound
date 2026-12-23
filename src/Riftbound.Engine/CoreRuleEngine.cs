@@ -405,22 +405,29 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private static MatchState ApplyFriendlyEquipmentStaticPowerRecompute(MatchState state)
     {
         var cardObjects = state.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
+        return RefreshFriendlyEquipmentPower(state.PlayerZones, cardObjects) ? state with { CardObjects = cardObjects } : state;
+    }
+
+    // The bonus for each friendly equipment is stored in the unit's own power. Whatever reads that power in the middle
+    // of a command brings it up to date first. The result does not depend on the power stored before.
+    private static bool RefreshFriendlyEquipmentPower(
+        IReadOnlyDictionary<string, PlayerZones> playerZones,
+        Dictionary<string, CardObjectState> cardObjects)
+    {
         var changed = false;
 
-        foreach (var entry in state.CardObjects.OrderBy(entry => entry.Key, StringComparer.Ordinal))
+        foreach (var (objectId, cardObject) in cardObjects.ToArray())
         {
-            var objectId = entry.Key;
-            var cardObject = entry.Value;
             if (string.IsNullOrWhiteSpace(cardObject.CardNo)
                 || cardObject.IsFaceDown
-                || !TryGetPublicFieldControllerId(state.PlayerZones, cardObjects, objectId, cardObject, out var controllerId))
+                || !TryGetPublicFieldControllerId(playerZones, cardObjects, objectId, cardObject, out var controllerId))
             {
                 continue;
             }
 
             var equipmentPowerDelta = ResolveFriendlyEquipmentSourceParticipantCountPowerDelta(
                 cardObject.CardNo,
-                state.PlayerZones,
+                playerZones,
                 cardObjects,
                 controllerId);
             if (!equipmentPowerDelta.HasValue)
@@ -447,9 +454,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             changed = true;
         }
 
-        return changed
-            ? state with { CardObjects = cardObjects }
-            : state;
+        return changed;
     }
 
     private static bool TryGetPublicFieldControllerId(
@@ -15292,6 +15297,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
 
         behavior = PermanentPlayDefinition(behavior, destination.StartsWith("BATTLEFIELD:", StringComparison.Ordinal));
+        // CN 811.1.d.3: a target named together with a permanent has to be where that permanent enters.
+        if (behavior.PlaysSourceToBaseAsUnit || behavior.PlaysSourceToBaseAsEquipment)
+            behavior = behavior with { StandbyPlayTo = destination };
         var targetObjectIds = NormalizeTargetObjectIds(command.TargetObjectIds);
         var targetScope = PlayCardTargetScopeForBehavior(behavior);
         var legalTargets = HasLegalDeclaredTargets(state, intent.PlayerId, command.SourceObjectId, behavior, targetObjectIds, targetScope);
@@ -28715,6 +28723,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             var passStart = events.Count;
             ReturnSourceStolenEquipmentForMissingSources(playerZones, cardObjects, events);
             EndDetachedUnitCopies(state, playerZones, cardObjects, events);
+            RefreshFriendlyEquipmentPower(playerZones, cardObjects);
             var layered = RecomputeRuleDerivedKeywords(state with { PlayerZones = playerZones, CardObjects = cardObjects,
                 ObjectLocations = objectLocations ?? ReconcileObjectLocations(state.ObjectLocations, playerZones) });
             if (!ReferenceEquals(layered.CardObjects, cardObjects))
