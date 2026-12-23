@@ -525,7 +525,7 @@ public sealed partial class CoreRuleEngine
             .Where(id => state.CardObjects.TryGetValue(id, out var card) && UnitEventGraveyardPlaySourceAllowed(item, card))
             .Order(StringComparer.Ordinal).ToArray()
             : state.CardObjects.Values.Where(c => !c.IsFaceDown && IsObjectOnField(state.PlayerZones, c.ObjectId)
-            && (SelectedUnitEventSpec(item.UnitEvent!)!.Effect switch {
+            && (SelectedUnitEventSpec(item.UnitEvent!)?.Effect switch {
                 PlayedUnitReadyRunes => c.Tags.Contains(CardObjectTags.RuneCard),
                 ArmamentUnitEventRules.FixedDamageEffect or RuneDomainDamageEffect => IsFaceUpNonStandbyUnit(c)
                     && EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) != item.ControllerId
