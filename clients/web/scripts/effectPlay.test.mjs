@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { runnerImport } from "vite";
 
 const { module: policy } = await runnerImport("./src/ai/policy.ts", { configFile: false });
+const { module: actions } = await runnerImport("./src/game/actions.ts", { configFile: false });
 
 const ME = "ai_1";
 const YOU = "dhl";
@@ -50,7 +51,37 @@ for (const level of ["easy", "normal"]) {
     assert.deepEqual(kinds(policy.decide(prompt(short), board(), ME, level)), ["REFUSE_PLAY_PAYMENT"]);
   });
 
+  test(`${level}: a unit out of the other player's graveyard is played as its own`, () => {
+    // 卡洛克斯, once the computer has chosen the unit; it lies among the other player's cards and still belongs to them.
+    const snapshot = board();
+    snapshot.players[YOU].zones.graveyard.push("C1");
+    snapshot.players[YOU].objects.C1 = { objectId: "C1", cardNo: "OGN·096/298", ownerId: YOU, controllerId: YOU, tags: ["CARD_TYPE:UNIT"], location: { playerId: YOU, zone: "GRAVEYARD" } };
+    const { cmd } = policy.decide(prompt(asked()), snapshot, ME, level)[0];
+    assert.deepEqual([cmd.cmdType, cmd.sourceObjectId, cmd.destination], ["PLAY_CARD", "C1", "BASE"]);
+  });
+
   test(`${level}: the other player's own play is left to them`, () => {
     assert.deepEqual(policy.decide(prompt(asked()), board({ waiting: YOU }), ME, level), []);
   });
 }
+
+test("a card an effect asks for is offered from either player's piles, and from nowhere else on the table", () => {
+  const offered = (where, waiting = ME) => {
+    const snapshot = board({ waiting });
+    const objects = where ? { C1: { objectId: "C1", cardNo: "OGN·096/298" } } : {};
+    if (where) snapshot.players[where[0]].zones[where[1]].push("C1");
+    return actions.effectPlays(actions.objectActions(prompt(asked()), objects), snapshot, ME, objects).map(([id]) => id);
+  };
+  // 卡洛克斯 plays a unit of the other player's graveyard; 艾克 taken from the other player is banished to them and played again.
+  for (const player of [ME, YOU]) for (const zone of ["graveyard", "banished"]) assert.deepEqual(offered([player, zone]), ["C1"]);
+  // 增援 banishes it from the deck top: there is no object to click. One in hand is clicked there.
+  assert.deepEqual([offered(null), offered([ME, "hand"])], [["C1"], []]);
+  // A card played from a pile without being asked (流转) is played from the pile itself.
+  assert.deepEqual([offered([ME, "graveyard"], null), offered([YOU, "graveyard"], YOU)], [[], []]);
+});
+
+test("a play for nothing comes without a refusal, one that costs something with it", () => {
+  const offered = (more) => actions.onOffer(actions.objectActions(prompt(asked(more)), {}).get("C1")).map((a) => a.cmdType);
+  assert.deepEqual(offered({ manaCost: 0, minimumManaCost: 0 }), ["PLAY_CARD"]);
+  assert.deepEqual(offered({ manaCost: 2, minimumManaCost: 2 }), ["PLAY_CARD", "REFUSE_PLAY_PAYMENT"]);
+});

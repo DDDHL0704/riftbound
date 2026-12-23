@@ -1,5 +1,5 @@
 import { abilityText, cardInfo, nameCardNumbers } from "./cards";
-import type { Candidate, Choice, GameObject, Prompt } from "./types";
+import type { Candidate, Choice, GameObject, Prompt, Snapshot } from "./types";
 
 /**
  * One selectable step of an action, e.g. "choose target 1" or "choose where to move".
@@ -654,6 +654,25 @@ export function objectActions(prompt: Prompt | null, objects: Record<string, Gam
       a.repeatPlays = ways.map(({ repeatPlays: _own, ...b }) => b);
     }
   return map;
+}
+
+/**
+ * The cards an effect makes this player play from outside the table: one with no object to click (增援 banishes it from
+ * the deck top), or one in a pile while the effect waits on it (幽灵主母 plays a unit from the graveyard, 卡洛克斯 one from
+ * the other player's), and the turn stays put until it is played.
+ */
+export function effectPlays(actions: Map<string, ObjectAction[]>, snapshot: Snapshot, me: string, objects: Record<string, GameObject>) {
+  const waits = snapshot.timing.pendingEffectPlay?.playerId === me;
+  const inPile = (id: string) => Object.values(snapshot.players).some(({ zones }) => zones.graveyard.includes(id) || zones.banished.includes(id));
+  return [...actions].filter(
+    ([id, list]) => (!objects[id] || (waits && inPile(id))) && list.some((a) => a.cmdType === "PLAY_CARD" || a.cmdType === "REFUSE_PLAY_PAYMENT"),
+  );
+}
+
+/** What to offer of a card's actions: a zero fee cannot be refused (CN 445.1.b), so a play for nothing comes alone. */
+export function onOffer(list: ObjectAction[]) {
+  const free = list.find((a) => a.cmdType === "PLAY_CARD")?.detail === "免费";
+  return free ? list.filter((a) => a.cmdType !== "REFUSE_PLAY_PAYMENT") : list;
 }
 
 /**
