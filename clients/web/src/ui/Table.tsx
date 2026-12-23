@@ -739,6 +739,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   };
   useCardNameHover(hoverCard, objects);
   const [zoom, closeZoom] = useCardZoom(objects, () => {
+    // Another finger is dragging a card.
+    if (dragRef.current?.active) return false;
     setHover(null);
     // The finger that opened it is still down: moving on from here plays nothing.
     cancelDrag();

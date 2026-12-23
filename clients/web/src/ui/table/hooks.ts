@@ -285,16 +285,18 @@ function useCloseWhenGone<T extends CardZoomTarget>(from: Element | undefined, s
   }, [from, setOpen]);
 }
 
-/** The card held open on touch (CardZoom) as it is now, and what closes it. It closes itself when its card leaves the page. */
-export function useCardZoom(objects: Record<string, GameObject>, onOpen: () => void) {
+/**
+ * The card held open on touch (CardZoom) as it is now, and what closes it. It closes itself when its card leaves the page.
+ * `onOpen` answers false to leave it closed.
+ */
+export function useCardZoom(objects: Record<string, GameObject>, onOpen: () => void | false) {
   const [zoom, setZoom] = useState<CardZoomTarget | null>(null);
   const opening = useRef(onOpen);
   opening.current = onOpen;
   useEffect(
     () =>
       listenCardZoom((z) => {
-        opening.current();
-        setZoom(z);
+        if (opening.current() !== false) setZoom(z);
       }),
     [],
   );
