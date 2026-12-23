@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, MotionConfig, useIsPresent, useReducedMotion } from "motion/react";
 import { client, type ClientState } from "../../net/client";
-import { preloadArt } from "../../game/art";
+import { MIDSIZE_LARGE, preloadArt, smallArt } from "../../game/art";
 import { cardInfo, cardName, COLOR_HEX, isNeutralColor, useCards } from "../../game/cards";
 import { MAIN_CATEGORIES } from "../../game/decks";
 import { costBins, DRAFT_ROUNDS, draftSetsText, fanSpots, fitPack, gridSpots, packCards, packHeight, passedOn, passSide, type PackCard } from "../../game/draft";
@@ -55,7 +55,7 @@ export function DraftScreen({ state, snapshot, prompt }: { state: ClientState; s
     () => packCards([...draft.cards].sort((a, b) => DOMAIN_ORDER.indexOf(domain(a.cardNo)) - DOMAIN_ORDER.indexOf(domain(b.cardNo)) || byCost(a.cardNo, b.cardNo) || Number(a.foil) - Number(b.foil)), draft.confirmed ? taken : null),
     [draft.cards, catalog], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  useEffect(() => preloadArt(cards.map((c) => c.cardNo)), [cards]);
+  useEffect(() => preloadArt(cards.map((c) => c.cardNo), MIDSIZE_LARGE), [cards]);
 
   // A new pack is heard: the wrapper of a fresh one, a chime for one this player waited for.
   const before = useRef({ pick: draft.pickNumber, waited: draft.confirmed });
@@ -163,7 +163,7 @@ function Rounds({ sets, current }: { sets: string[]; current: number }) {
           style={{ "--tint": face.tint } as CSSProperties}
           title={names[sets[i]] ?? sets[i]}
         >
-          {face.image && <img src={face.image} alt="" draggable={false} />}
+          {face.image && <img src={smallArt(face.image)} alt="" draggable={false} />}
         </span>
       ))}
     </span>
@@ -303,7 +303,7 @@ function Pack({
               onBlur={() => onPeek(null)}
               {...holdToRead(c.cardNo)}
             >
-              <CardFace cardNo={c.cardNo} />
+              <CardFace cardNo={c.cardNo} large={MIDSIZE_LARGE} />
             </motion.button>
           );
         })}
@@ -312,13 +312,13 @@ function Pack({
   );
 }
 
-function CardFace({ cardNo }: { cardNo: string }) {
+function CardFace({ cardNo, large }: { cardNo: string; large?: boolean }) {
   const info = cardInfo(cardNo);
   // The name shows until the picture has loaded over it.
   return (
     <span className="draft__face">
       <span className="draft__fallback">{cardName(cardNo)}</span>
-      {info?.image && <Art src={info.image} fallback={null} />}
+      {info?.image && <Art src={info.image} large={large} fallback={null} />}
     </span>
   );
 }

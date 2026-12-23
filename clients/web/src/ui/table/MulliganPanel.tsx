@@ -1,5 +1,6 @@
 import type { MouseEvent } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { MIDSIZE_LARGE } from "../../game/art";
 import { cardInfo, cardName } from "../../game/cards";
 import type { GameObject } from "../../game/types";
 import { Art } from "../Art";
@@ -101,7 +102,7 @@ export function MulliganPanel({
                   data-card-no={o?.cardNo ?? undefined}
                   data-object-id={id}
                 >
-                  <span className="mulligan__face">{image ? <Art src={image} fallback={<span>{cardName(o?.cardNo)}</span>} /> : <span>{cardName(o?.cardNo)}</span>}</span>
+                  <span className="mulligan__face">{image ? <Art src={image} large={MIDSIZE_LARGE} fallback={<span>{cardName(o?.cardNo)}</span>} /> : <span>{cardName(o?.cardNo)}</span>}</span>
                   <span className="mulligan__face mulligan__face--back card__back" />
                   {swap && !swapping && <span className="mulligan__mark">换掉</span>}
                 </motion.button>

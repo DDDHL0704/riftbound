@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import type { ObjectAction } from "../game/actions";
+import { MIDSIZE_LARGE } from "../game/art";
 import { BLANK_BATTLEFIELD, cardInfo, COLOR_HEX } from "../game/cards";
 import { conquestText, scoredBy as scoredByOf, type Conquest } from "../game/conquest";
 import { fieldMight, type FieldMight } from "../game/fieldMight";
@@ -445,7 +446,7 @@ export function Battlefield(props: BattlefieldProps) {
               {...holdToRead(bf.cardNo)}
             >
               {info?.image ? (
-                <Art src={info.image} className="field__art" fallback={<span className="field__fallback">{info?.name ?? bf.cardNo}</span>} />
+                <Art src={info.image} className="field__art" large={MIDSIZE_LARGE} fallback={<span className="field__fallback">{info?.name ?? bf.cardNo}</span>} />
               ) : (
                 <span className="field__fallback">{info?.name ?? bf.cardNo}</span>
               )}

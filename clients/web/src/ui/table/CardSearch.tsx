@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { smallArt } from "../../game/art";
 import { cardInfo, keywordReminder, tokenizeEffect, useCards } from "../../game/cards";
 import { searchCards } from "../../game/cardSearch";
 import type { CardInfo } from "../../game/types";
@@ -49,7 +50,7 @@ function Thumb({ cardNo }: { cardNo: string }) {
   if (!info?.image) return <span className="cardsearch__thumb" />;
   return (
     <span className={`cardsearch__thumb${info.category === "战场" ? " cardsearch__thumb--landscape" : ""}`}>
-      <img src={info.image} alt="" loading="lazy" decoding="async" draggable={false} />
+      <img src={smallArt(info.image)} alt="" loading="lazy" decoding="async" draggable={false} />
     </span>
   );
 }
@@ -149,7 +150,7 @@ export function PinnedCard({ cardNo, onUnpin }: { cardNo: string; onUnpin: () =>
   return (
     <section className="pinned" aria-label={info.name}>
       <span className={`pinned__art${info.category === "战场" ? " pinned__art--landscape" : ""}`} data-card-no={cardNo}>
-        {info.image && <img src={info.image} alt={info.name} draggable={false} />}
+        {info.image && <img src={smallArt(info.image)} alt={info.name} draggable={false} />}
       </span>
       <div className="pinned__body">
         <h3 className="pinned__name">
