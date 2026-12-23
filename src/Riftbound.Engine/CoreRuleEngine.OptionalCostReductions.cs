@@ -125,7 +125,7 @@ public sealed partial class CoreRuleEngine
     private static bool HasReducibleNonHasteOptionalResourceAdditionalCost(CardBehaviorDefinition behavior)
         => behavior.SourceReadyAdditionalPowerCost > 0 || behavior.SourceBoonAdditionalManaCost > 0
             || behavior.SourceDrawAdditionalPowerCost > 0 || behavior.SourceReadyPowerModifierAdditionalPowerCost > 0
-            || HasTargetEffectAdditionalCost(behavior);
+            || behavior.OptionalPowerModifier is not null || HasTargetEffectAdditionalCost(behavior);
 
     private static string OptionalCostReductionId(OptionalCostReducer source, string component, string mode,
         IReadOnlyDictionary<string, int>? allocation = null)

@@ -177,7 +177,7 @@ public sealed class VenActivatedUnitTests
         Assert.Equal(4, game.State.CardObjects["UNIT"].Power); Assert.Empty(game.State.StackItems); await game.Replay();
     }
 
-    private static MatchState InBase(string no)
+    internal static MatchState InBase(string no)
     {
         var state = LocalDestructionRecallTests.At(VenUnitEntryBasicTests.Position(no), "UNIT", "P1", "BASE");
         return state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {

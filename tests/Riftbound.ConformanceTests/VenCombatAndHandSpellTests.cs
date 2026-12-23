@@ -38,6 +38,35 @@ public sealed class VenCombatAndHandSpellTests
         await game.Replay();
     }
 
+    // CN 356.4.f.1: 伊泽瑞尔 SFD·149 reduces this optional orange cost as well, and the player has to declare it.
+    [Theory]
+    [InlineData(0)] [InlineData(1)]
+    public async Task EzrealPaysForTheOptionalOrangeCostOfRampage(int orangeInPool)
+    {
+        const string orange = "SPEND_POWER:orange:1", reduction = "OPTIONAL_COST_REDUCTION:EZREAL:0:ADDITIONAL:POWER-orange";
+        var initial = Position("VEN·083");
+        initial = LocalDestructionRecallTests.At(initial with {
+            CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
+                ["EZREAL"] = OfficialGarenConquestBattlefieldCountTests.Printed("EZREAL", "SFD·149/221", "P1") },
+            RunePools = new Dictionary<string, RunePool>(initial.RunePools) { ["P1"] = orangeInPool == 0 ? new(3, 0)
+                : new(3, 0, new Dictionary<string, int> { [RuneTrait.Orange] = orangeInPool }) } }, "EZREAL", "P1", "BASE");
+        var rows = Assert.Single(ResolutionResult.BuildPrompts(initial)["P1"].Candidates!, c => c.Action == CommandTypes.PlayCard).Metadata!["sourceRequirements"];
+        var row = Assert.Single(Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(rows), r => Equals(r["sourceObjectId"], "UNIT"));
+        var offered = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(row["optionalCostChoices"]).Select(c => c.Id).ToArray();
+        Assert.Contains(orange, offered); Assert.Contains(reduction, offered);
+        var command = new PlayCardCommand("UNIT", "VEN·083", ["ALLY", "ENEMY"], OptionalCosts: [orange, reduction]);
+        await Reject(initial, "P1", command with { OptionalCosts = [orange] });
+
+        var game = new Driver(initial);
+        await game.PlayQuoted("P1", command);
+        Assert.Equal(0, game.State.RunePools["P1"].Mana);
+        Assert.Equal(orangeInPool, game.State.RunePools["P1"].TotalPower);
+        await game.Top();
+        Assert.Equal(6, game.State.CardObjects["ALLY"].Power);
+        Assert.Contains("ENEMY", game.State.PlayerZones["P2"].Graveyard);
+        await game.Replay();
+    }
+
     [Fact]
     public async Task RampageStillGrantsItsPaidBonusWhenTheEnemyLeavesBeforeResolution()
     {
