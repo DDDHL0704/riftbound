@@ -34,7 +34,7 @@ const both = {
   resolveId: (id) => (id === "virtual:both" ? "\0both" : null),
   load: (id) =>
     id === "\0both"
-      ? 'export { LoginScreen } from "/src/ui/Login.tsx"; export { DeckBuilder } from "/src/ui/DeckBuilder.tsx"; export { busyLine } from "/src/ui/Notices.tsx"; export { newDeckFrom, checkDeck, deckProblems } from "/src/game/decks.ts"; export { GameClient, heldSeat } from "/src/net/client.ts";'
+      ? 'export { LoginScreen } from "/src/ui/Login.tsx"; export { DeckBuilder } from "/src/ui/DeckBuilder.tsx"; export { busyLine } from "/src/ui/Notices.tsx"; export { newDeckFrom, checkDeck, deckProblems } from "/src/game/decks.ts"; export { GameClient, heldSeat, keepLogin } from "/src/net/client.ts";'
       : null,
 };
 const pages = (await runnerImport("virtual:both", { configFile: false, mode: "production", plugins: [both] })).module;
@@ -49,23 +49,66 @@ function signedInAt(server) {
 }
 const login = () => renderToStaticMarkup(React.createElement(pages.LoginScreen, { state: new pages.GameClient().state }));
 
+const signedOut = () => {
+  for (const key of ["account", "keys", "last", "practice.keys", "practice.last"]) localStorage.removeItem(`riftbound.web.${key}`);
+  sessionStorage.removeItem("riftbound.web.session");
+};
+
 test("the published page talks to its own address, whatever one this browser saved", (t) => {
-  t.after(() => (localStorage.removeItem("riftbound.web.last"), sessionStorage.removeItem("riftbound.web.session")));
+  t.after(signedOut);
   assert.equal(new pages.GameClient().state.server, OWN);
   signedInAt(OLD);
   assert.equal(new pages.GameClient().state.server, OWN);
-  assert.deepEqual(pages.heldSeat(""), { server: OWN, handle: "ann", key: "her-key", method: "SignIn" });
   // Without the tab's seat, as when the browser is opened anew.
   sessionStorage.removeItem("riftbound.web.session");
   assert.equal(new pages.GameClient().state.server, OWN);
   assert.doesNotMatch(login(), /服务器地址/);
 });
 
+test("the published page goes back in by itself with a login of its own server, however its address was written", (t) => {
+  t.after(signedOut);
+  for (const written of [OWN, "HTTP://Game.Example:5088/"]) {
+    signedInAt(written);
+    const page = new pages.GameClient();
+    assert.equal(page.hasResumableRoom(), true, written);
+    assert.equal(page.hasAccount(), true, written);
+    assert.deepEqual(pages.heldSeat(""), { server: OWN, handle: "ann", key: "her-key", method: "SignIn" }, written);
+  }
+});
+
+test("a login saved at another server leaves the published page only the name", (t) => {
+  t.after(signedOut);
+  const stays = (when) => {
+    const page = new pages.GameClient();
+    assert.equal(page.hasResumableRoom(), false, when);
+    assert.equal(page.hasAccount(), false, when);
+    assert.equal(page.holdsKey("ann"), false, when);
+    assert.equal(pages.heldSeat(""), null, when);
+    assert.match(login(), /name="handle"[^>]* value="ann"/, when);
+  };
+  signedInAt(OLD);
+  stays("a tab that was at a table");
+  sessionStorage.removeItem("riftbound.web.session");
+  stays("a browser opened anew");
+});
+
+test("another server's keys go with the first login at the page's own", (t) => {
+  t.after(signedOut);
+  put(localStorage, "riftbound.web.practice.last", { server: OLD, handle: "ai_old" });
+  put(localStorage, "riftbound.web.practice.keys", { ai_old: "old-key" });
+  const computer = new pages.GameClient("practice");
+  assert.equal(computer.holdsKey("ai_old"), false);
+  pages.keepLogin("practice", { server: OWN, handle: "ai_new", key: "new-key" }, null, true);
+  assert.equal(computer.holdsKey("ai_new"), true);
+  assert.equal(computer.holdsKey("ai_old"), false);
+});
+
 test("a page opened on this machine keeps the address box and the address typed there", (t) => {
   globalThis.location = new URL("http://localhost:5176/");
-  t.after(() => (globalThis.location = new URL(`${OWN}/`)));
+  t.after(() => (signedOut(), (globalThis.location = new URL(`${OWN}/`))));
   signedInAt("http://127.0.0.1:5094");
   assert.equal(new pages.GameClient().state.server, "http://127.0.0.1:5094");
+  assert.equal(new pages.GameClient().hasResumableRoom(), true);
   assert.match(login(), /服务器地址/);
 });
 
