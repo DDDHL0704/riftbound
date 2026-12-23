@@ -46,5 +46,8 @@ test("a game played out says its last point, a special win the server's words", 
   assert.equal(why([{ events: [score, won] }]), "决定分：甲 征服得 1 分");
   assert.equal(why([{ events: [score, { kind: "TURN_START_BEGAN", payload: {} }, won] }]), null);
   assert.equal(why(ended("MATCH_WON", { winnerPlayerId: "甲", reason: "BATTLEFIELD" }, "据守水晶之痕获胜")), "据守水晶之痕获胜");
+  // 宏伟广场 is held for a point in the very turn that its seven units win the game.
+  const plaza = { kind: "MATCH_WON", payload: { winnerPlayerId: "甲", reason: "BATTLEFIELD_HELD_SEVEN_UNITS_WIN" }, description: "宏伟广场据守条件达成" };
+  assert.equal(why([{ events: [{ ...score, description: "甲 据守得 1 分" }] }, { events: [plaza] }]), "宏伟广场据守条件达成");
   assert.equal(why([]), null);
 });

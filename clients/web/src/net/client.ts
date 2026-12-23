@@ -316,6 +316,11 @@ function save(ns: string, saved: Saved | null) {
   writeJson(() => localStorage, k.keys, { ...readKeys(ns), [saved.handle]: saved.key });
 }
 
+/** Takes the room off this tab's seat. The keys stay as this device has them: another tab may have changed the password. */
+function leaveSeat(ns: string, { server, handle, key }: Saved) {
+  writeJson(() => sessionStorage, storageKeys(ns).session, { server, handle, key: keyFor(ns, handle) ?? key });
+}
+
 /** What a page gets back in with by itself: a name, the key this device holds for it, and the way in. */
 type Held = { server: string; handle: string; key: string; method: SignInMethod };
 
@@ -631,7 +636,7 @@ export class GameClient {
   /** Forgets the room this tab would go back to when loaded again. Its match goes on, and is opened from the lobby. */
   forgetRoom() {
     const saved = loadSaved(this.ns);
-    if (saved?.roomId) save(this.ns, { server: saved.server, handle: saved.handle, key: saved.key });
+    if (saved?.roomId) leaveSeat(this.ns, saved);
   }
 
   /** Connects the practice opponent under its name, with the key this device holds for it or a new one. */
@@ -2006,7 +2011,7 @@ export class GameClient {
   }
 
   leaveRoom() {
-    save(this.ns, { server: this.state.server, handle: this.state.handle, key: this.key });
+    leaveSeat(this.ns, { server: this.state.server, handle: this.state.handle, key: this.key });
     // Leaving the result screen ends a rematch either way asked; the player knows why, so it closes quietly.
     const old = this.state.roomId;
     this.left = old;
