@@ -4329,11 +4329,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return existingEffectIds;
         }
 
-        // CN 820.2: each Echo execution has its own choices, declared with the spell.
-        return AddEzrealEnemyTargetChoices(state, existingEffectIds, playerId,
-            spell.ModeExecutions?.SelectMany(mode => mode.Execution.TargetObjectIds)
-                ?? spell.RepeatExecutions?.SelectMany(execution => execution.TargetObjectIds)
-                ?? spell.TargetObjectIds);
+        return AddEzrealEnemyTargetChoices(state, existingEffectIds, playerId, DeclaredTargets(spell));
     }
 
     private static IReadOnlyList<string> AddEzrealEnemyTargetChoices(
@@ -16351,7 +16347,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 ? resolvedItem.InsightContext is { Kind: "DUEL", ReturnFocusPlayerId: not null } insight
                     ? insight.ReturnFocusPlayerId : resolvedItem.DamageDistribution?.ReturnFocusPlayerId ?? resolvedItem.FieldContext?.ReturnFocusPlayerId ?? NextPlayerIdAfter(state, resolvedItem.ControllerId)
                 : null;
-            var nextPriorityPlayerId = returnsToBattleResponse
+            // An effect that still has a card to play is not done resolving: nobody holds priority yet, whatever is below it.
+            var nextPriorityPlayerId = stackResolution.PendingEffectPlay is not null ? null
+                : returnsToBattleResponse
                 ? BattleResponsePriorityPlayerId(state, resolvedItem.ControllerId)
                 : pendingHandChoice is not null || pendingCardChoice is not null || pendingPayment is not null || nextStack.Length == 0 || queuedTriggers.Length > 1
                 ? null
