@@ -50,7 +50,7 @@ public sealed partial class CoreRuleEngine
                     // CN 753: confirming a remake makes each choice again.
                     effects = MarkEzrealEnemyTargetsThisTurn(context, effects, controlled.ControllerId, controlledBehavior, controlled);
                     if (ChoosesEnemyUnit(context, controlled.ControllerId, DeclaredTargets(controlled)))
-                        effects = effects.Append(EnemyUnitTargetMarker(controlled.ControllerId)).Distinct(StringComparer.Ordinal).ToArray();
+                        effects = AddUntilEndOfTurnEffect(effects, EnemyUnitTargetMarker(controlled.ControllerId));
                     foreach (var unit in ChosenUnits(cards, controlled))
                         CaptureImmediateTargetSelection(events, zones, cards, [unit.ObjectId], controlled.ControllerId,
                             controlled.StackItemId, spell: true);

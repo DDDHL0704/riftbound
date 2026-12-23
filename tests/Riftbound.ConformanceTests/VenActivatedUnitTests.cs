@@ -126,8 +126,10 @@ public sealed class VenActivatedUnitTests
         var initial = RadGearTestPosition.Put(InBase("VEN·125"), "GATE", "SFD·078/221", "P1", "BASE");
         initial = AttackDamageDistributionTests.Spell(initial, "MIRROR", "VEN·152", "P1");
         initial = AttackDamageDistributionTests.Spell(initial, "BOOST", "OGN·058/298", "P2");
-        initial = initial with { RunePools = new Dictionary<string, RunePool>(initial.RunePools) {
-            ["P1"] = new(20, 20, new Dictionary<string, int> { ["yellow"] = 5 }) } };
+        // P2 has chosen an enemy unit before, so the turn already carries a mark that sorts after P1's.
+        initial = initial with { UntilEndOfTurnEffects = [..initial.UntilEndOfTurnEffects, "TARGETED_ENEMY_UNIT_THIS_TURN:P2"],
+            RunePools = new Dictionary<string, RunePool>(initial.RunePools) {
+                ["P1"] = new(20, 20, new Dictionary<string, int> { ["yellow"] = 5 }) } };
         var game = new Driver(initial);
         await game.Act("P1", new ActivateAbilityCommand("GATE", P4ActivatedAbilityCatalog.NextSpellEchoAbilityId, [])); await game.Top();
         await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:OTHER", []));
