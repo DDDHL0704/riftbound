@@ -557,7 +557,7 @@ public sealed partial record MatchState
 
     internal static MatchState ClearCompletedMarkersForNewBattlefieldContests(MatchState state, MatchState? previousState)
     {
-        if (previousState is null || previousState.SpellDuelState.IsActive || previousState.BattleState.IsActive)
+        if (previousState is null)
         {
             return state;
         }
@@ -567,7 +567,8 @@ public sealed partial record MatchState
         var newlyContested = state.BattlefieldStates.Values
             .Where(field => field.Contested
                 && (!previousState.BattlefieldStates.TryGetValue(field.BattlefieldObjectId, out var previousField)
-                    || !previousField.Contested))
+                    || !previousField.Contested)
+                && !BattlefieldContestRules.IsFoughtOver(previousState, field.BattlefieldObjectId))
             .SelectMany(field => new[]
             {
                 BattlefieldTaskMarkers.SpellDuelCompleted(field.BattlefieldObjectId),

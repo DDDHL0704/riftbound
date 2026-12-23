@@ -193,7 +193,7 @@ public sealed class DuelBecomesBattleTests
         Assert.Equal(["ALLY", "ENEMY"], Dead(game.State));
     }
 
-    private static MatchState Position(string field = "OGN·275/298")
+    internal static MatchState Position(string field = "OGN·275/298")
     {
         var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "OTHER", field, "P2", "BATTLEFIELD", "OTHER");
         foreach (var player in new[] { "P1", "P2" })
@@ -201,7 +201,7 @@ public sealed class DuelBecomesBattleTests
         return state;
     }
 
-    private static async Task Contest(Driver game, string unit)
+    internal static async Task Contest(Driver game, string unit)
     {
         await game.Act("P1", new MoveUnitCommand(unit, "BASE", "BATTLEFIELD:OTHER", []));
         await Settle(game);
@@ -215,7 +215,7 @@ public sealed class DuelBecomesBattleTests
         await game.Act("P2", new PlayCardCommand("P2-WIND", Wind, [unit], Destination: "BATTLEFIELD:" + field));
     }
 
-    private static void AssertBattle(Driver game, string focus, string[] attackers, string[] defenders)
+    internal static void AssertBattle(Driver game, string focus, string[] attackers, string[] defenders)
     {
         var state = game.State;
         Assert.Equal((TimingStates.SpellDuelOpen, focus), (state.TimingState, state.FocusPlayerId));
@@ -260,15 +260,15 @@ public sealed class DuelBecomesBattleTests
         Assert.Equal(JsonSerializer.Serialize(here.PlayerZones), JsonSerializer.Serialize(elsewhere.PlayerZones));
     }
 
-    private static async Task PassTheFocus(Driver game)
+    internal static async Task PassTheFocus(Driver game)
     {
         await game.Act(game.State.FocusPlayerId!, new PassFocusCommand());
         await game.Act(game.State.FocusPlayerId!, new PassFocusCommand());
     }
 
-    private static Task Settle(Driver game) => Until(game, () => game.State.FocusPlayerId is not null);
+    internal static Task Settle(Driver game) => Until(game, () => game.State.FocusPlayerId is not null);
 
-    private static async Task Until(Driver game, Func<bool> reached)
+    internal static async Task Until(Driver game, Func<bool> reached)
     {
         for (var step = 0; !reached(); step++)
         {
@@ -284,9 +284,9 @@ public sealed class DuelBecomesBattleTests
         }
     }
 
-    private static string[] Dead(MatchState state)
+    internal static string[] Dead(MatchState state)
         => state.PlayerZones.Values.SelectMany(zones => zones.Graveyard).Where(id => state.CardObjects[id].Power > 0).Order(StringComparer.Ordinal).ToArray();
 
-    private static string[] Triggers(Driver game, string kind)
+    internal static string[] Triggers(Driver game, string kind)
         => game.Events().Where(e => e.Event.Kind == kind).Select(e => (string)e.Event.Payload["sourceObjectId"]!).ToArray();
 }
