@@ -10,7 +10,8 @@ namespace Riftbound.ConformanceTests;
 // while a chain or the duel of another battlefield is still open. The driver restores and replays the match after every command.
 public sealed class ContestInitiatorTests
 {
-    private const string Wind = "OGN·173/298", Hunt = "UNL-184/219", Sergeant = "OGN·219/298", Return = "OGN·104/298";
+    private const string Wind = "OGN·173/298", Hunt = "UNL-184/219", Sergeant = "OGN·219/298", Return = "OGN·104/298",
+        Rengar = "UNL-120/219";
 
     [Fact]
     public async Task WhoeverGotThereFirstDuringAnotherDuelAttacks()
@@ -86,6 +87,62 @@ public sealed class ContestInitiatorTests
         Assert.False(game.State.BattleState.IsActive);
         await PassTheFocus(game);
         Assert.Equal("P1", game.State.CardObjects["BF"].ControllerId);
+    }
+
+    // CN 468.5.a, 190.3.a.1: P1 has taken the battlefield by the first battle, so Rengar contests it anew.
+    [Fact]
+    public async Task WhoeverAmbushesAfterAConquestAttacks()
+    {
+        var game = await ConquerAndAmbush();
+        await Settle(game);
+
+        AssertBattle(game, "P2", ["RENGAR"], ["ALLY"]);
+        await PassTheFocus(game);
+        await game.Act("P2", new DeclareBattleCommand("OTHER", ["RENGAR"], ["ALLY"], ["COMBAT_ASSIGNMENT"]));
+        await Until(game, () => game.State.TimingState == TimingStates.NeutralOpen && game.State.PendingBattleResult is null);
+        Assert.Equal(["GRAVEYARD", "GRAVEYARD", "BATTLEFIELD"], new[] { "PORO", "ALLY", "RENGAR" }.Select(id => game.State.ObjectLocations[id].Zone));
+        Assert.Equal(("P2", 1, 1), (game.State.CardObjects["OTHER"].ControllerId, game.State.PlayerScores["P1"], game.State.PlayerScores["P2"]));
+    }
+
+    // CN 323.7, 323.11: with only Rengar left there, the duel is one without a battle, until a unit of P1 comes back.
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task WhoeverAmbushesAfterAConquestGetsADuelWithoutAnOpponent(bool opponentComes)
+    {
+        var game = await ConquerAndAmbush();
+        await Until(game, () => game.State.PriorityPlayerId == "P1" && game.State.ObjectLocations["RENGAR"].Zone == "BATTLEFIELD");
+        await game.Act("P1", new PlayCardCommand("RETURN", Return, ["ALLY"]));
+        await Settle(game);
+
+        Assert.Equal(("OTHER", "P2"), (game.State.SpellDuelState.BattlefieldObjectId, game.State.FocusPlayerId));
+        Assert.False(game.State.BattleState.IsActive);
+        if (opponentComes)
+        {
+            await Move(game, "P1", "SERGEANT", "OTHER");
+            AssertBattle(game, "P2", ["RENGAR"], ["SERGEANT"]);
+            return;
+        }
+        await PassTheFocus(game);
+        Assert.Equal(("P2", 1, 1), (game.State.CardObjects["OTHER"].ControllerId, game.State.PlayerScores["P1"], game.State.PlayerScores["P2"]));
+    }
+
+    // SFD·212: 当你征服此处时，将你主牌堆顶部的两张牌放入废牌堆。 Rengar comes while that skill is on the chain.
+    private static async Task<Driver> ConquerAndAmbush()
+    {
+        var state = RadGearTestPosition.Put(Position("SFD·212/221"), "PORO", "OGN·210/298", "P2", "BATTLEFIELD", "OTHER");
+        state = RadGearTestPosition.Put(state, "SERGEANT", Sergeant, "P1", "BASE");
+        state = RadGearTestPosition.Put(state, "RETURN", Return, "P1", "HAND");
+        var game = new Driver(RadGearTestPosition.Put(state, "RENGAR", Rengar, "P2", "HAND"));
+        await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:OTHER", []));
+        await Settle(game);
+        AssertBattle(game, "P1", ["ALLY"], ["PORO"]);
+        await PassTheFocus(game);
+        await game.Act("P1", new DeclareBattleCommand("OTHER", ["ALLY"], ["PORO"], ["COMBAT_ASSIGNMENT"]));
+        await Until(game, () => game.State.PriorityPlayerId == "P2");
+        Assert.Equal("P1", game.State.CardObjects["OTHER"].ControllerId);
+        Assert.NotNull(game.State.PendingBattleResult);
+        await game.Act("P2", new PlayCardCommand("RENGAR", Rengar, [], Destination: "BATTLEFIELD:OTHER"));
+        return game;
     }
 
     private static async Task Move(Driver game, string player, string unit, string field)
