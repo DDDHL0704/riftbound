@@ -49,6 +49,8 @@ public sealed partial class CoreRuleEngine
                         .Select(t => t with { TriggerId = $"spell-remade-{item.StackItemId}-{(item.CompletedRepeatExecutions > 0 ? item.CompletedRepeatExecutions + "-" : "")}{t.TriggerId}" }).ToArray();
                     // CN 753: confirming a remake makes each choice again.
                     effects = MarkEzrealEnemyTargetsThisTurn(context, effects, controlled.ControllerId, controlledBehavior, controlled);
+                    if (ChoosesEnemyUnit(context, controlled.ControllerId, DeclaredTargets(controlled)))
+                        effects = effects.Append(EnemyUnitTargetMarker(controlled.ControllerId)).Distinct(StringComparer.Ordinal).ToArray();
                     foreach (var unit in ChosenUnits(cards, controlled))
                         CaptureImmediateTargetSelection(events, zones, cards, [unit.ObjectId], controlled.ControllerId,
                             controlled.StackItemId, spell: true);

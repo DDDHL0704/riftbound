@@ -119,6 +119,36 @@ public sealed class VenActivatedUnitTests
         await game.Replay();
     }
 
+    // With Echo the spell is taken over and its choices are made again twice. The first ones count although they do not last.
+    [Fact]
+    public async Task ChoicesThatAnEchoedTakeoverReplacesAgainStillUnlockHunter()
+    {
+        var initial = RadGearTestPosition.Put(InBase("VEN·125"), "GATE", "SFD·078/221", "P1", "BASE");
+        initial = AttackDamageDistributionTests.Spell(initial, "MIRROR", "VEN·152", "P1");
+        initial = AttackDamageDistributionTests.Spell(initial, "BOOST", "OGN·058/298", "P2");
+        initial = initial with { RunePools = new Dictionary<string, RunePool>(initial.RunePools) {
+            ["P1"] = new(20, 20, new Dictionary<string, int> { ["yellow"] = 5 }) } };
+        var game = new Driver(initial);
+        await game.Act("P1", new ActivateAbilityCommand("GATE", P4ActivatedAbilityCatalog.NextSpellEchoAbilityId, [])); await game.Top();
+        await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:OTHER", []));
+        await game.Act("P1", new PassFocusCommand());
+        await game.Act("P2", new PlayCardCommand("BOOST", "OGN·058/298", ["ENEMY"]));
+        await game.Act("P2", new PassPriorityCommand());
+        await game.PlayQuoted("P1", new("MIRROR", "VEN·152", [Assert.Single(game.State.StackItems).StackItemId], OptionalCosts: ["ECHO"]));
+        await game.Top();
+        foreach (var option in new[] { "PAY:ANY", "CONFIRM", "PAY:ANY" }) await Choose(option);
+        await Choose(RebuttalRulesTests.Option(game.State, "重选目标 1 为", "（ALLY）"));
+        await Choose("CONFIRM");
+        Assert.Equal(["ALLY"], Assert.Single(game.State.StackItems).TargetObjectIds);
+        await game.Top();
+        while (game.State.FocusPlayerId is { } focus) await game.Act(focus, new PassFocusCommand());
+        await game.Act("P1", new ActivateAbilityCommand("UNIT", "TUNDRA_HUNTER_READY", [])); await game.Top();
+        Assert.Equal(5, game.State.CardObjects["UNIT"].Power);
+        await game.Replay();
+
+        Task Choose(string option) => game.Act("P1", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", [option]));
+    }
+
     [Fact]
     public async Task ARejectedEnemyTargetAndAResolvedFriendlyTargetDoNotUnlockHunter()
     {
