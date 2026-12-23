@@ -6,18 +6,21 @@ public sealed partial class CoreRuleEngine
 {
     internal const string AzirAttachmentWindow = "AZIR_ARMAMENT_ATTACHMENT";
 
-    private static bool CanExecuteAzirAttachment(MatchState state, StackItemState item)
-    {
-        var context = item.AzirMovement!;
-        return context.Equipment is { } binding && state.CardObjects.TryGetValue(item.SourceObjectId, out var source)
-            && source.ObjectGeneration == context.Source.Generation && IsFaceUpNonStandbyUnit(source)
+    // Azir and the unit he trades places with are the objects the skill was activated with.
+    private static bool CanExecuteAzirMovement(MatchState state, StackItemState item)
+        => state.CardObjects.TryGetValue(item.SourceObjectId, out var source)
+            && source.ObjectGeneration == item.AzirMovement!.Source.Generation && IsFaceUpNonStandbyUnit(source)
             && IsObjectOnField(state.PlayerZones, source.ObjectId)
             && state.CardObjects.TryGetValue(item.TargetObjectIds[0], out var unit)
             && unit.ObjectGeneration == item.TargetGenerations![unit.ObjectId]
-            && IsLegalAzirSwiftSwapTarget(state, item.ControllerId, item.SourceObjectId, unit.ObjectId)
+            && IsLegalAzirSwiftSwapTarget(state, item.ControllerId, item.SourceObjectId, unit.ObjectId);
+
+    // The unit must still carry the chosen armament.
+    private static bool CanExecuteAzirAttachment(MatchState state, StackItemState item)
+        => CanExecuteAzirMovement(state, item) && item.AzirMovement!.Equipment is { } binding
             && state.CardObjects.TryGetValue(binding.ObjectId, out var gear) && gear.ObjectGeneration == binding.Generation
-            && IsObjectOnField(state.PlayerZones, gear.ObjectId) && IsLegalAzirArmamentReattachChoice(state.CardObjects, unit.ObjectId, gear.ObjectId);
-    }
+            && IsObjectOnField(state.PlayerZones, gear.ObjectId)
+            && IsLegalAzirArmamentReattachChoice(state.CardObjects, item.TargetObjectIds[0], gear.ObjectId);
 
     private static PendingCardChoiceState AzirAttachmentChoice(StackItemState item)
         => new("AZIR-ATTACH:" + item.StackItemId, AzirAttachmentWindow, item.ControllerId, 0, 1,

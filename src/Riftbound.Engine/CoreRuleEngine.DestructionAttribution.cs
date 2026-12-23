@@ -16,7 +16,7 @@ public sealed partial class CoreRuleEngine
 {
     private sealed record AppliedDamageFact(ObjectBinding Target, DestructionAttribution? Attribution,
         CapturedSpellInstructionSource? ReflexiveSource = null);
-    private static readonly Lazy<HashSet<string>> PrintedSpellSources = new(() => OfficialCardCatalog.LoadDefaultAsync()
+    private static readonly Lazy<HashSet<string>> PrintedSpellSources = new(() => OfficialCardCatalog.LoadRuntimeAsync()
         .GetAwaiter().GetResult().Cards.Where(c => c.CardCategoryNameList.Any(category => category.Contains("法术", StringComparison.Ordinal)))
         .Select(c => c.CardNo).ToHashSet(StringComparer.Ordinal));
 

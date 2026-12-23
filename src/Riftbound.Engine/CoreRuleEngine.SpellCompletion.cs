@@ -51,16 +51,23 @@ public sealed partial class CoreRuleEngine
             || WinningPlayerId(result.PlayerScores, EffectiveWinningScore(result.PlayerZones, result.CardObjects)) is not null) return result;
         var zones = result.PlayerZones.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         var cards = result.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        var cleanup = RunStateBasedCleanupLoop(state with { PlayerScores = result.PlayerScores, PlayerExperience = result.PlayerExperience,
-                UntilEndOfTurnEffects = result.UntilEndOfTurnEffects }, zones, cards, item, result.RunePools,
-            objectLocations: ReconcileObjectLocations(result.ObjectLocations ?? state.ObjectLocations, zones),
+        var context = state with { PlayerScores = result.PlayerScores, PlayerExperience = result.PlayerExperience,
+            UntilEndOfTurnEffects = result.UntilEndOfTurnEffects };
+        var locations = ReconcileObjectLocations(result.ObjectLocations ?? state.ObjectLocations, zones);
+        var might = MightBeforeCleanup(context with { RunePools = result.RunePools }, item, zones, cards, locations).ToArray();
+        var cleanup = RunStateBasedCleanupLoop(context, zones, cards, item, result.RunePools, objectLocations: locations,
             destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn);
         return result with { PlayerZones = zones, CardObjects = cards, RunePools = cleanup.RunePools,
-            Events = result.Events.Concat(cleanup.Events).ToArray(),
+            Events = [.. result.Events, .. might, .. cleanup.Events],
             TriggerQueue = result.TriggerQueue.Concat(cleanup.TriggerQueue).ToArray(),
             DestroyedUnitOwnerIds = result.DestroyedUnitOwnerIds.Concat(cleanup.DestroyedUnitOwnerIds)
                 .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray() };
     }
+
+    // CN 354.3-354.4: playing a spell again waits until it has resolved and the cleanup is over. So its play is complete
+    // when the question comes, not when it is answered.
+    private static bool AllExecutionsDone(StackItemState spell)
+        => spell.CompletedRepeatExecutions >= (spell.RepeatExecutions?.Count ?? 0);
 
     private static StackResolutionResult FinishSpellPlay(MatchState state, StackItemState item, StackResolutionResult result, bool deferCompletion)
     {
@@ -69,7 +76,9 @@ public sealed partial class CoreRuleEngine
         result = CaptureLinkedGraveyardExile(state, item, result);
         result = FinishRecycledPlays(state, item, result, deferCompletion);
         if (result.CompletedCardPlayIds?.Contains(item.StackItemId) == true || deferCompletion || item.PlayCost is null
-            || result.PendingCardChoice is not null || result.PendingEffectPlay is not null
+            || result.PendingCardChoice is not null
+            || result.PendingEffectPlay is { } question && !(question.SourceReplay is not null && AllExecutionsDone(question.Parent))
+            || item.SourceReplayDecisionCompleted && AllExecutionsDone(item)
             || result.PendingPayment is not null || result.PendingHandChoice is not null
             || !CardBehaviorRegistry.TryGetByEffectKind(item.EffectKind, out var behavior) || !IsSpellPlayBehavior(behavior)) return result;
 
@@ -204,7 +213,7 @@ public sealed partial class CoreRuleEngine
         if (!ValidSpellContext(context, item.EffectKind, item.CardNo)
             || !ValidSpellContextSource(state, context, item.SourceObjectId)) return [];
         if (context.Kind == TriggerKinds.LegendHighCostSpellBanishCompletion)
-            return state.PlayerZones[context.PlayedOwnerId].Graveyard.Contains(context.PlayedObjectId)
+            return state.PlayerZones.GetValueOrDefault(context.PlayedOwnerId)?.Graveyard.Contains(context.PlayedObjectId) == true
                 && state.CardObjects.GetValueOrDefault(context.PlayedObjectId)?.ObjectGeneration == context.PlayedGeneration
                     ? [context.PlayedObjectId] : [];
         return state.CardObjects.Values.Where(c => c.ControllerId == item.ControllerId && IsFaceUpNonStandbyUnit(c)

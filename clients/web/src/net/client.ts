@@ -317,12 +317,12 @@ function save(ns: string, saved: Saved | null) {
 }
 
 /**
- * Keeps the login a page has just got in with, and gives the seat it goes back to, if this tab had one. A password typed
+ * Keeps the login a page has just got in with, and gives the seat it goes back to, if this tab had one there. A password typed
  * by hand is the key this device holds from here on: the room may be gone by now, and then no seat saves it.
  */
 export function keepLogin(ns: string, login: Saved, saved: Saved | null, typed: boolean) {
   const seat =
-    saved?.roomId && saved.reconnectToken && saved.handle.toLowerCase() === login.handle
+    saved?.roomId && saved.reconnectToken && saved.server === login.server && saved.handle.toLowerCase() === login.handle
       ? { roomId: saved.roomId, reconnectToken: saved.reconnectToken }
       : null;
   if (typed || !seat) save(ns, { ...login, ...seat });
@@ -1031,7 +1031,7 @@ export class GameClient {
       UnknownHandle: "没有这个账号，先注册一个吧。",
       // A key kept from before was right then.
       WrongKey: this.returning || reconnecting ? "密码已修改，请重新登录。" : "密码不对。",
-      InvalidHandle: "请填写玩家名。",
+      InvalidHandle: "玩家名要 1～24 个字，不能有 : | # , / 这些符号。",
       CutOff: `登录时连接断了，${this.returning ? "正在自动重试…" : "请再试一次。"}`,
     };
     const banned = status.startsWith("Banned:") ? `这个账号已被封禁${status.slice(7) ? `：${status.slice(7)}` : "。"}` : null;

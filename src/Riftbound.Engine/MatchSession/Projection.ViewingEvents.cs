@@ -67,6 +67,8 @@ public sealed partial record ResolutionResult
             if (item.Kind == "INSIGHT_COMPLETED") return new(item.Kind, describe(item), payload);
             foreach (var key in NumberFields)
                 if (Number(item.Payload.GetValueOrDefault(key)) is { } n) payload[key] = n;
+            // Everybody saw the card go from the hand to the banished pile instead of the graveyard.
+            if (Read(item, "replacedAction") == "DISCARD") payload["replacedAction"] = "DISCARD";
 
             List<GameEventObjectRef>? refs = null;
             foreach (var (key, role) in ReferenceFields)

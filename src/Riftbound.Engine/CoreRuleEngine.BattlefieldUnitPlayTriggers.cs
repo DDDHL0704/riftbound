@@ -168,7 +168,7 @@ public sealed partial class CoreRuleEngine
     private static string[] BattlefieldUnitPlayTargets(MatchState state, StackItemState item)
     {
         var context = item.FieldContext!;
-        if (context.Kind != BattlefieldFirstEntryMoveKind || context.BattlefieldUnitPlay is not { } origin
+        if (context.Kind != BattlefieldFirstEntryMoveKind || context.BattlefieldUnitPlay is not { Unit: not null } origin
             || BattlefieldLocalRules.Battlefield(state, context.BattlefieldId) is not { } field
             || field.ObjectGeneration != context.SourceGeneration) return [];
         return state.CardObjects.Values.Where(unit => unit.ObjectId != origin.Unit.ObjectId
