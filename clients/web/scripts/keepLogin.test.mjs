@@ -220,8 +220,10 @@ test("a password typed by hand is kept at once, though the room this tab goes ba
   assert.deepEqual(get(keysOf()), { cat: "her-key", ann: "new-key" });
   // A page that gets in by itself has the device's key; it never puts one back that another tab has dropped since.
   assert.equal(signedIn(false), null);
-  // Another name's room is not this one's.
+  // Another name's room is not this one's, nor is one of another server.
   assert.equal(keepLogin("", login, { ...old, handle: "cat" }, true), null);
+  assert.equal(keepLogin("", login, { ...old, server: "http://there" }, true), null);
+  assert.equal(page.hasResumableRoom(), false);
 });
 
 test("back to a match, the device's own account signs in; any other name shows its key; signed out, neither", () => {
