@@ -1,8 +1,7 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { cardInfo } from "../game/cards";
-import { smallArt } from "../game/art";
-import { LargeArt } from "./Art";
+import { Art, LargeArt } from "./Art";
 import { SHORTCUTS } from "./table/shortcuts";
 import { revealedCards } from "../game/reveal";
 import { client } from "../net/client";
@@ -365,17 +364,20 @@ export function RevealShow({ meId }: { meId: string }) {
         >
           <span className="spotlight__verb">{shown.verb}</span>
           <div className="reveal__cards">
-            {shown.cards.map((no, i) => (
-              <motion.img
-                key={i}
-                src={smallArt(cardInfo(no)?.image ?? "")}
-                alt={cardInfo(no)?.name ?? no}
-                data-card-no={no}
-                initial={{ opacity: 0, rotateY: 90 }}
-                animate={{ opacity: 1, rotateY: 0 }}
-                transition={{ delay: i * 0.08, duration: 0.25 }}
-              />
-            ))}
+            {shown.cards.map((no, i) => {
+              const { name, image } = cardInfo(no)!;
+              return (
+                <motion.div
+                  key={i}
+                  data-card-no={no}
+                  initial={{ opacity: 0, rotateY: 90 }}
+                  animate={{ opacity: 1, rotateY: 0 }}
+                  transition={{ delay: i * 0.08, duration: 0.25 }}
+                >
+                  {image ? <Art src={image} alt={name} fallback={name} /> : name}
+                </motion.div>
+              );
+            })}
           </div>
         </motion.div>
       )}
