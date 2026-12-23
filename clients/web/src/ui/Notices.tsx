@@ -78,6 +78,12 @@ export function LobbyNotices({ server }: { server: string }) {
   );
 }
 
+/** How many are on and playing; nothing while nobody is. */
+export function busyLine({ onlinePlayers, activeMatches }: { onlinePlayers: number; activeMatches: number }) {
+  if (!onlinePlayers) return "";
+  return `${onlinePlayers} 人在线${activeMatches ? `，${activeMatches} 局正在进行` : ""}`;
+}
+
 /** On the sign-in page: how many are playing now, and the newest announcement. */
 export function LoginNews({ server }: { server: string }) {
   const notices = useNotices(server);
@@ -92,14 +98,11 @@ export function LoginNews({ server }: { server: string }) {
       alive = false;
     };
   }, [server]);
-  if (!summary && !notices.length) return null;
+  const busy = summary ? busyLine(summary) : "";
+  if (!busy && !notices.length) return null;
   return (
     <div className="login__news">
-      {summary && (
-        <p className="muted small">
-          {summary.onlinePlayers} 人在线，{summary.activeMatches} 局正在进行
-        </p>
-      )}
+      {busy && <p className="muted small">{busy}</p>}
       {notices[0] && <p className="login__notice">{notices[0].text}</p>}
     </div>
   );

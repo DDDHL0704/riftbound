@@ -13,12 +13,16 @@ import type { PreconstructedDeck } from "../game/types";
  * `quiet` skips the toast when they cannot be read.
  */
 function usePreconstructedRead(server: string, quiet = false) {
-  const [read, setRead] = useState<{ decks: PreconstructedDeck[]; settled: boolean }>({ decks: [], settled: false });
+  const [read, setRead] = useState<{ decks: PreconstructedDeck[]; settled: boolean; failed?: boolean }>({ decks: [], settled: false });
   useEffect(() => {
     let alive = true;
     loadPreconstructed(server)
       .then((decks) => alive && setRead({ decks, settled: true }))
-      .catch(() => alive && !quiet && client.toast("无法读取预组卡组列表"));
+      .catch(() => {
+        if (!alive) return;
+        setRead((r) => ({ ...r, failed: true }));
+        if (!quiet) client.toast("无法读取预组卡组列表");
+      });
     return () => {
       alive = false;
     };
@@ -34,8 +38,8 @@ export function usePreconstructed(server: string, quiet = false) {
 /** Every deck the player can bring: their own first, then the preconstructed ones. */
 export function useAllDecks(server: string, quiet = false) {
   const custom = useCustomDecks();
-  const { decks: preconstructed, settled } = usePreconstructedRead(server, quiet);
-  return { all: useMemo<PreconstructedDeck[]>(() => [...custom, ...preconstructed], [custom, preconstructed]), loaded: settled };
+  const { decks: preconstructed, settled, failed } = usePreconstructedRead(server, quiet);
+  return { all: useMemo<PreconstructedDeck[]>(() => [...custom, ...preconstructed], [custom, preconstructed]), loaded: settled, failed };
 }
 
 // The deck picked in the lobby (or last used in a room); rooms start with it.

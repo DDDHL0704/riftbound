@@ -1,9 +1,10 @@
-import type { GameObject, TableBattlefield } from "./types";
+import { cardInfo } from "./cards";
+import type { GameObject, Snapshot, TableBattlefield } from "./types";
 
 type Side = "me" | "opp";
 
 /**
- * A battle's likely result from the two sides' current might, as the server reports it (`effectivePower` already
+ * A battle's likely result from what the two sides deal, as the server reports it (`effectivePower` already
  * holds Assault/Shield while the units attack or defend). It knows nothing of spells, standby cards or triggers.
  */
 export type BattleForecast = {
@@ -31,8 +32,20 @@ export function boonCountOf(object?: GameObject) {
   return object.tags?.includes("增益") ? 1 : 0;
 }
 
+/** 我无法造成战斗伤害 and 此处战力低于我的敌方单位无法造成战斗伤害, some with a condition; 眩晕's reminder says it of 该单位 or in other words. */
+const DEALS_NONE = /(?:我|敌方单位)无法造成战斗伤害/;
+
+/** What each unit deals in the battle here, once the server has it to be assigned. */
+export function damagePoolAt(snapshot: Snapshot, battlefieldId: string) {
+  const battle = snapshot.timing.battle;
+  return battle?.battlefieldObjectId === battlefieldId && battle.damageAssignment?.isPending ? battle.damageAssignment.damagePool : undefined;
+}
+
 /**
- * Both sides' total might at a battlefield, or null unless both sides have face-up units there.
+ * Both sides' total might at a battlefield as it is dealt in a battle, so the number is the one to be assigned: a stunned
+ * unit adds nothing. Null unless both sides have face-up units there, and until `pool`, the server's own count, is there
+ * also where only the server knows whether one of them deals its damage: its text says it may not (加里奥, 奥莉安娜,
+ * 卑鄙之喉), or its text is not here, as while the catalog loads or after that failed.
  * While the units there fight, also a forecast of the battle (CN 467–468):
  * - each side's units deal their might as damage, and the opposing player assigns it (CN 467.2.c);
  * - a target must take lethal damage before the next one may get any, so a side whose units need no more than
@@ -46,20 +59,26 @@ export function fieldMight(
   meId: string,
   oppId: string | undefined,
   chainPending = false,
+  pool?: Record<string, number>,
 ): FieldMight | null {
   const units = (playerId?: string) =>
     (playerId ? bf.unitsBySide[playerId] ?? [] : []).map((id) => objects[id]).filter((o): o is GameObject => Boolean(o && !o.isFaceDown));
   const sides: Record<Side, GameObject[]> = { me: units(meId), opp: units(oppId) };
   if (!sides.me.length || !sides.opp.length) return null;
-  const total = (us: GameObject[]) => us.reduce((n, o) => n + Math.max(0, o.effectivePower ?? 0), 0);
-  const result: FieldMight = { me: total(sides.me), opp: total(sides.opp), forecast: null };
+  const known = (o: GameObject) => {
+    if (pool?.[o.objectId] != null) return true;
+    const card = cardInfo(o.cardNo);
+    return Boolean(card && o.effectivePower != null && !DEALS_NONE.test(card.effect ?? ""));
+  };
+  if (![...sides.me, ...sides.opp].every(known)) return null;
+  const dealt = (s: Side) => sides[s].reduce((n, o) => n + (pool?.[o.objectId] ?? (isStunned(o) ? 0 : Math.max(0, o.effectivePower ?? 0))), 0);
+  const result: FieldMight = { me: dealt("me"), opp: dealt("opp"), forecast: null };
 
   const attacking = (s: Side) => sides[s].some((o) => o.isAttacking);
   const defending = (s: Side) => sides[s].some((o) => o.isDefending);
   const attacker: Side | null = attacking("me") && defending("opp") ? "me" : attacking("opp") && defending("me") ? "opp" : null;
   if (!attacker) return result;
 
-  const dealt = (s: Side) => total(sides[s].filter((o) => !isStunned(o)));
   // The damage that kills every unit of the side: what each still lacks of its might.
   const lethal = (s: Side) =>
     sides[s].some((o) => o.cannotTakeDamage)
@@ -67,7 +86,7 @@ export function fieldMight(
       : sides[s].reduce((n, o) => n + Math.max(0, (o.effectivePower ?? 0) - (o.damage ?? 0)), 0);
   const other = (s: Side): Side => (s === "me" ? "opp" : "me");
   const wiped = { me: false, opp: false };
-  for (const s of ["me", "opp"] as const) wiped[s] = dealt(other(s)) > 0 && dealt(other(s)) >= lethal(s);
+  for (const s of ["me", "opp"] as const) wiped[s] = result[other(s)] > 0 && result[other(s)] >= lethal(s);
 
   const defender = other(attacker);
   const holder = !wiped[defender] ? defender : !wiped[attacker] ? attacker : null;
