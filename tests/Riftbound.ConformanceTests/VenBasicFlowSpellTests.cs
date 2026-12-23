@@ -339,9 +339,8 @@ public sealed class VenBasicFlowSpellTests
             var spectator = MatchReplayRedactor.BuildSpectatorFrame(State.RoomId, State.Tick, sequence, [], State);
             // A match taken up again starts its record at the position it was saved in.
             var resumed = initial.Tick > 0;
-            // A question in the middle of a command shows a position the command is still working on. It is checked as it is
-            // read from a save.
-            var saved = State.PendingRuleChoice is null ? State : Saved(State);
+            // Every position is checked as it is read from a save.
+            var saved = Saved(State);
             var errors = MatchRecoveryValidator.Validate(State.RoomId, sequence, Commands(), Events(), views, saved, State.Tick, spectator,
                 initial.Tick, resumed ? initial.Seats : null);
             return new(State.RoomId, State.Tick, sequence, Commands(), Events(), views, errors, State, initial, spectator)
