@@ -397,12 +397,13 @@ public sealed class RadSpellBatchTests
     {
         var game = await ForbiddenTechniqueFromTheGraveyard(high: "OGN·116/298", echo: true);
         Assert.Equal(["HIGH", "SPELL"], game.State.StackItems.Select(item => item.SourceObjectId));
+        var onTheChain = game.State.CardObjects["SPELL"].ObjectGeneration;
         await game.Top();
         Assert.Equal(2, game.Events().Count(row => row.Event.Kind == "SPELL_EXECUTION_COMPLETED"));
         Assert.False(game.State.CardObjects["ALLY"].IsExhausted);
         Assert.False(game.State.CardObjects["HIGH"].IsExhausted);
         Assert.Contains("SPELL", game.State.PlayerZones["P1"].Banished);
-        Assert.DoesNotContain("SPELL", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Equal(onTheChain + 1, game.State.CardObjects["SPELL"].ObjectGeneration);
         await game.Top();
         Assert.Empty(game.State.StackItems);
         Assert.Equal(1, game.State.CardObjects["ENEMY"].Power);
