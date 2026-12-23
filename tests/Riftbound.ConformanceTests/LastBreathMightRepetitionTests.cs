@@ -27,12 +27,14 @@ public sealed class LastBreathMightRepetitionTests
         await Resolve(game, amplifiers + 1);
     }
 
-    [Fact]
-    public async Task ThePowerfulDrawStillResolvesAfterAnotherUnitLostItsCopiedFace()
+    // With an amplifier two draws wait to be ordered, and every player sees the board they remember.
+    [Theory]
+    [InlineData(0)] [InlineData(1)]
+    public async Task ThePowerfulDrawStillResolvesAfterAnotherUnitLostItsCopiedFace(int amplifiers)
     {
-        var game = await Prepare(LastBreathRepetitionTests.WithGlasses(Position(0, "SFD·056/221", false)));
+        var game = await Prepare(LastBreathRepetitionTests.WithGlasses(Position(amplifiers, "SFD·056/221", false)));
         await LastBreathRepetitionTests.Wear(game); await Destroy(game); await Order(game);
-        await LastBreathRepetitionTests.TakeOff(game); await Resolve(game, 1);
+        await LastBreathRepetitionTests.TakeOff(game); await Resolve(game, amplifiers + 1);
     }
 
     [Fact]
