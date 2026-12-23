@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
@@ -15,7 +16,7 @@ public sealed class PlayTriggerOrderTests
     private const string Explorer = "SFD·100/221", Seer = "UNL-062/219", Student = "OGN·103/298", Sentinel = "OGN·096/298",
         Seraphine = "T1S·005/005", Hourglass = "OGN·077/298", Gravity = "RAD·062/167", Fiora = "SFD·180/221";
     private const string Overload = "OGN·123/298", Vengeance = "OGN·229/298", Seeker = "OGN·024/298", Fire = "OGN·005/298",
-        Barrage = "SFD·077/221";
+        Barrage = "SFD·077/221", Duel = "OGS·008/024", Retreat = "UNL-175/219";
 
     // The watcher sees the spell played.
     private static MatchState Position(string spell, string watcher, string? field = null)
@@ -72,6 +73,13 @@ public sealed class PlayTriggerOrderTests
         Assert.Empty(game.State.StackItems);
         string Skill(string source) => Assert.Single(game.State.TriggerQueue, trigger => trigger.SourceObjectId == source).TriggerId;
         string[] ids = [Skill("SEER"), Skill("SEER2"), Skill("WATCHER")];
+        // The prompt tells which skills may trade places.
+        var metadata = JsonSerializer.SerializeToElement(Assert.Single(game.PromptFor("P1").Candidates!,
+            choice => choice.Action == CommandTypes.OrderTriggers).Metadata, JsonSerializerOptions.Web);
+        var groups = metadata.GetProperty("triggers").EnumerateArray()
+            .ToDictionary(row => row.GetProperty("triggerId").GetString()!, row => row.GetProperty("orderGroup").GetInt32());
+        Assert.Equal([0, 0, 1], ids.Select(id => groups[id]));
+        Assert.Equal(ids[..2].Order(), metadata.GetProperty("reorderableTriggerIds").Deserialize<string[]>()!.Order());
         foreach (var order in new[] { new[] { ids[2], ids[0], ids[1] }, [ids[0], ids[2], ids[1]] })
             await Reject(game.State, "P1", new OrderTriggersCommand(OrderedTriggerIds: order));
         var forged = game.State with { TriggerQueue = game.State.TriggerQueue.Select(trigger => trigger with { InstructionOrder = 3 }).ToArray() };
@@ -111,19 +119,51 @@ public sealed class PlayTriggerOrderTests
         Assert.Equal(chain, Chain(game));
     }
 
-    [Fact]
-    public async Task AUnitCanBecomePowerfulInTheCleanup()
+    // The duel gives +3 might and lets both units deal damage; the cleanup then destroys the enemy, or both.
+    [Theory]
+    [InlineData(0)] [InlineData(3)]
+    public async Task AUnitBecomesPowerfulByAnInstructionThoughUnitsDieInTheCleanup(int damage)
     {
-        // Leona gives a stunned enemy here -8 might, until the cleanup destroys her.
+        var state = Change(Put(Position(Duel, Student), "FIORA", Fiora, "P1", "BASE"), "ALLY", unit => unit with { Damage = damage });
+        var game = await Resolve(state, new("SPELL", Duel, ["ALLY", "ENEMY"]));
+        Assert.Contains("ENEMY", game.State.PlayerZones["P2"].Graveyard);
+        Assert.Equal(damage > 0, game.State.PlayerZones["P1"].Graveyard.Contains("ALLY"));
+        Assert.Equal(["FIORA", "WATCHER"], Chain(game));
+    }
+
+    // His skill already carries the time of his death.
+    [Fact]
+    public async Task DravensDeathInBattleIsEarnedInTheCleanup()
+    {
+        var state = Put(Put(Position(Seeker, Student), "DRAVEN", "SFD·148/221", "P1", "BASE"), "GUARD", "OGN·219/298", "P2", "BATTLEFIELD", "OTHER");
+        var game = new Driver(Change(state, "DRAVEN", unit => unit with { Damage = 2 }));
+        await game.Act("P1", new MoveUnitCommand("DRAVEN", "BASE", "BATTLEFIELD:OTHER", []));
+        await game.PlayQuoted("P1", new("SPELL", Seeker, ["DRAVEN"]));
+        await game.Top();
+        Assert.Contains("DRAVEN", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Equal(["WATCHER", "DRAVEN"], Chain(game));
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task AUnitCanBecomePowerfulInTheCleanup(bool recalled)
+    {
+        // Leona gives a stunned enemy here -8 might, until the cleanup destroys or recalls her.
         var state = Put(Put(Position(Seeker, Student), "STUNNED", "OGN·049/298", "P1", "BATTLEFIELD", "BF"), "FIORA", Fiora, "P1", "BASE");
         state = Change(state, "STUNNED", unit => unit with { UntilEndOfTurnEffects = ["STUNNED"] });
         state = Change(Put(state, "ENEMY", "OGN·079/298", "P2", "BASE"), "ENEMY", unit => unit with { Damage = 2 });
-        var game = new Driver(state with { TurnPlayerId = "P2", ActivePlayerId = "P2" });
+        var game = new Driver(Put(state, "RETREAT", Retreat, "P2", "HAND") with { TurnPlayerId = "P2", ActivePlayerId = "P2" });
+        if (recalled)
+        {
+            await game.PlayQuoted("P2", new("RETREAT", Retreat, ["ENEMY"]));
+            await game.Top();
+        }
         await game.Act("P2", new MoveUnitCommand("ENEMY", "BASE", "BATTLEFIELD:BF", []));
         if (game.State.FocusPlayerId != "P1") await game.Act(game.State.FocusPlayerId!, new PassFocusCommand());
         await game.PlayQuoted("P1", new("SPELL", Seeker, ["ENEMY"]));
         await game.Top();
-        Assert.Contains("ENEMY", game.State.PlayerZones["P2"].Graveyard);
+        Assert.Contains("ENEMY", recalled ? game.State.PlayerZones["P2"].Base : game.State.PlayerZones["P2"].Graveyard);
         Assert.Equal(["WATCHER", "FIORA"], Chain(game));
     }
 }

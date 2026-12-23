@@ -1619,11 +1619,13 @@ internal static partial class ActionPromptBuilder
         var orderingPlayerId = ResolutionResult.OrderTriggersOrderingPlayerId(state) ?? string.Empty;
         var triggerIds = ResolutionResult.OrderTriggerIds(state);
         var legalResolutionTriggerIds = ResolutionResult.OrderTriggerLegalResolutionIds(state);
+        var groups = CoreRuleEngine.TriggerOrderGroups(state);
         return new Dictionary<string, object?>
         {
             ["orderingPlayerId"] = orderingPlayerId,
             ["orderedTriggerIds"] = legalResolutionTriggerIds,
-            ["reorderableTriggerIds"] = state.TriggerQueue.Where(t => t.ControllerId == orderingPlayerId)
+            ["reorderableTriggerIds"] = state.TriggerQueue.Where(t => t.ControllerId == orderingPlayerId
+                    && groups.Any(group => group.Length > 1 && group.Contains(t.TriggerId)))
                 .Select(t => t.TriggerId).ToArray(),
             ["triggerIds"] = triggerIds,
             ["triggers"] = ResolutionResult.OrderTriggerViews(state, playerId),

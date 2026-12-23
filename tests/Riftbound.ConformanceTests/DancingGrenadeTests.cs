@@ -103,6 +103,39 @@ public sealed class DancingGrenadeTests
         await RideTheWindCurrentMovementTests.Replay(initial, driver);
     }
 
+    // CN 354.1, 323.5: a spell that is played again is on the chain already, and a battlefield is only given up in an open
+    // state. Until then its controller keeps the standby card there.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheBattlefieldLeftEmptyIsGivenUpWhenTheSpellIsNotPlayedAgain(bool replayed)
+    {
+        const string hidden = "UNL-083/219";
+        var initial = RadGearTestPosition.Put(WithPhoenix("OGN·219/298", "P1"), "STANDBY", hidden, "P1", "HAND");
+        var driver = Driver(initial, $"empty-battlefield-{replayed}");
+        void Kept()
+        {
+            Assert.Equal("P1", driver.State.BattlefieldStates["BF"].ControllerId);
+            Assert.Equal("BATTLEFIELD", driver.State.ObjectLocations["STANDBY"].Zone);
+        }
+        await driver.Act("P1", new HideCardCommand("STANDBY", hidden, "BATTLEFIELD:BF", ["STANDBY_A"]));
+        await Cast(driver);
+        Kept();
+        if (replayed) await driver.Act("P1", new PlayCardCommand("GRENADE", Card, ["ENEMY"]));
+        else await Decline(driver);
+        var cost = Assert.IsType<PendingPaymentState>(driver.State.PendingPayment);
+        await driver.Act("P1", new PayCostCommand(cost.PaymentId, cost.PaymentWindow, ["DECLINE"]));
+        while (driver.State.StackItems.Count > 0) await driver.Top();
+        if (replayed)
+        {
+            Kept();
+            await Decline(driver);
+        }
+        Assert.Null(driver.State.BattlefieldStates["BF"].ControllerId);
+        Assert.Contains("STANDBY", driver.State.PlayerZones["P1"].Graveyard);
+        await RideTheWindCurrentMovementTests.Replay(initial, driver);
+    }
+
     // The first two damage are lethal, and the caster has a phoenix in the graveyard.
     private static MatchState WithPhoenix(string victim, string owner)
     {
