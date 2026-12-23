@@ -196,7 +196,7 @@ export function ChainViewer({
                         className="chainview__art"
                         src={cardInfo(e.cardNo)?.image}
                         alt=""
-                        onMouseEnter={(ev) => onHover(e.cardNo ?? null, undefined, ev.currentTarget.getBoundingClientRect())}
+                        onMouseEnter={(ev) => onHover(e.cardNo ?? null, undefined, ev.currentTarget)}
                         onMouseLeave={() => onHover(null)}
                         {...holdToRead(e.cardNo)}
                       />

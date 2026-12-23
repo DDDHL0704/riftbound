@@ -37,7 +37,7 @@ export function GearTag({ object, marks = [], badge, onClick, onHover }: Props) 
       aria-disabled={onClick ? undefined : true}
       tabIndex={onClick ? undefined : -1}
       aria-label={`装备 ${name}${object.isExhausted ? "（已横置）" : ""}`}
-      onMouseEnter={(e) => onHover?.(object.cardNo ?? null, object, e.currentTarget.getBoundingClientRect())}
+      onMouseEnter={(e) => onHover?.(object.cardNo ?? null, object, e.currentTarget)}
       onMouseLeave={() => onHover?.(null)}
       {...holdToRead(object.cardNo, object)}
     >
