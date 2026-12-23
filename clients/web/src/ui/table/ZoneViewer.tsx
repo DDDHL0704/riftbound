@@ -57,7 +57,7 @@ export function ZoneViewer({
                     }}
                   >
                     {a.label}
-                    {a.detail && <small> · {a.detail}</small>}
+                    {a.detail && <small>{a.detail}</small>}
                   </button>
                 ))}
               </div>
