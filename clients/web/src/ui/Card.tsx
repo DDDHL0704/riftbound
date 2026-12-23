@@ -10,7 +10,8 @@ import { Art } from "./Art";
 /** blocked: a hand card that cannot be played now; clicking it says why. */
 export type CardMark = "selected" | "legal" | "linked" | "playable" | "autopay" | "nudge" | "blocked" | "attacking" | "defending" | "dragging" | "recent" | "paytap" | "payrecycle" | null;
 
-export type HoverHandler = (cardNo: string | null, object?: GameObject, rect?: DOMRect) => void;
+/** `from` is the element the pointer is on: the enlarged card stands beside it, and goes when the pointer or `from` does. */
+export type HoverHandler = (cardNo: string | null, object?: GameObject, from?: Element) => void;
 
 /**
  * What the enlarged card stands beside: the hovered card, or the whole decision box while that waits at the table's
@@ -147,7 +148,7 @@ export function Card({ cardNo, object, size = "board", faceDown, peek, marks = [
         aria-disabled={!onClick && !onPointerDown ? true : undefined}
         tabIndex={!onClick && !onPointerDown ? -1 : undefined}
         title={title ?? (hidden ? "背面朝上" : undefined)}
-        onMouseEnter={(e) => onHover?.(hidden ? null : no, object, previewAnchor(e.currentTarget))}
+        onMouseEnter={(e) => onHover?.(hidden ? null : no, object, e.currentTarget)}
         onMouseLeave={() => onHover?.(null)}
         aria-label={hidden ? "背面朝上的卡牌" : info?.name ?? no ?? "卡牌"}
       >

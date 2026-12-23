@@ -23,7 +23,7 @@ import { preloadArt } from "../game/art";
 import { cue } from "../game/sound";
 import type { Choice, GameObject, PlayCostQuote, Prompt, Snapshot, TableBattlefield } from "../game/types";
 import { Ambient, tiltHandlers } from "./Ambient";
-import { Card, CardZoom, HoverPreview, listenCardZoom, type CardMark, type CardZoomTarget, type HoverHandler } from "./Card";
+import { Card, CardZoom, HoverPreview, listenCardZoom, previewAnchor, type CardMark, type CardZoomTarget, type HoverHandler } from "./Card";
 import { GearTag } from "./GearTag";
 import { ChainArrows, Dock, EventFx, RevealShow, RewindFx, Spotlight } from "./Overlay";
 import { Flights, LastPlayed, Stage } from "./Stage";
@@ -35,6 +35,7 @@ import { RankedWarning } from "./table/Clock";
 import { ActionMenu } from "./table/ActionMenu";
 import { useCardDrag, type Drag } from "./table/drag";
 import {
+  hoverNow,
   touchPointer,
   useAutoPass,
   useAutoPassPreference,
@@ -50,6 +51,7 @@ import {
   useHandFit,
   useTurnBanner,
   useViewportFit,
+  type Hover,
 } from "./table/hooks";
 import { duplicateBadges, useCardChoice } from "./table/cardChoice";
 import { MulliganPanel } from "./table/MulliganPanel";
@@ -104,8 +106,6 @@ import { useAwayAlert } from "./table/awayAlert";
 import { quantityChoice } from "../game/quantity";
 import { answersOnTable, askedOnTable, namedCards } from "../game/ruleChoice";
 
-export type Hover = { cardNo: string; object?: GameObject; rect?: DOMRect } | null;
-
 /** Zones whose cards lie face up on the board (piles such as the trash open in a viewer instead). */
 const ON_TABLE = new Set(["BASE", "BATTLEFIELD", "HAND", "LEGEND", "CHAMPION"]);
 
@@ -136,7 +136,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const [sending, setSending] = useState(false);
   const busy = state.pending || sending;
   const [mulligan, setMulligan] = useState<string[]>([]);
-  const [hover, setHover] = useState<Hover>(null);
+  const [opened, setHover] = useState<Hover>(null);
+  const hover = hoverNow(opened, objects);
   const [zoneView, setZoneView] = useState<ZoneView>(null);
   const [deckOpen, setDeckOpen] = useState(false);
   const [chainOpen, setChainOpen] = useState(false);
@@ -690,12 +691,12 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       costs = [...pick.action.requiredCosts, ...paid.optionalCosts, ...(paid.legend ?? [])];
     }
     else {
-      const id = drag?.active ? drag.id : hover?.object?.objectId;
+      const id = drag?.active ? drag.id : hoverId;
       const play = id && me.zones.hand.includes(id) ? actions.get(id)?.find((a) => a.cmdType === "PLAY_CARD") : undefined;
       if (play) costs = [...play.presetCosts, ...(play.presetLegend ?? [])];
     }
     return { tap: new Set(costs.filter(isTap).map(runeOf)), recycle: new Set(costs.filter(isRecycle).map(runeOf)) };
-  }, [pick, hover, drag?.active, drag?.id, actions, me.zones.hand]);
+  }, [pick, hoverId, drag?.active, drag?.id, actions, me.zones.hand]);
 
   // ---------- rendering ----------
   // While an echo is chosen for, the units taken before are only on offer again.
@@ -729,11 +730,11 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     return marks;
   };
 
-  const hoverCard: HoverHandler = (cardNo, object, rect) => {
+  const hoverCard: HoverHandler = (cardNo, object, from) => {
     if (dragRef.current?.active) return;
     // A tap is not a hover: touch reads a card by holding it (AUD-006).
     if (cardNo && touchPointer()) return;
-    setHover(cardNo ? { cardNo, object, rect } : null);
+    setHover(cardNo && from ? { cardNo, object, from, rect: previewAnchor(from) } : null);
   };
   useCardNameHover(hoverCard, objects);
   const [zoom, setZoom] = useState<CardZoomTarget | null>(null);
@@ -745,7 +746,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       }),
     [],
   );
-  useHoverAutoClear(Boolean(hover), () => setHover(null));
+  useHoverAutoClear(hover, setHover);
 
   const isClickable = (id: string) =>
     promptType === "MULLIGAN"
