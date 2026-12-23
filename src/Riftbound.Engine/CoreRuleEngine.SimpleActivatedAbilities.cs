@@ -66,24 +66,21 @@ public sealed partial class CoreRuleEngine
 
     private static string EnemyUnitTargetMarker(string actor) => "TARGETED_ENEMY_UNIT_THIS_TURN:" + actor;
 
+    private static bool ChoosesEnemyUnit(MatchState state, string player, IEnumerable<string> targets)
+        => targets.Any(id => state.CardObjects.TryGetValue(id, out var target) && IsObjectOnField(state.PlayerZones, id)
+            && !target.IsFaceDown && target.Tags.Contains(CardObjectTags.UnitCard) && target.ControllerId != player);
+
     // Track confirmed targets for every skill/spell through the shared stack;
     // paying a non-target cost never counts as choosing an enemy unit.
     private static ResolutionResult RecordEnemyUnitTargets(MatchState before, ResolutionResult result)
     {
         if (!result.Accepted) return result;
         var markers = result.State.UntilEndOfTurnEffects.ToHashSet(StringComparer.Ordinal);
-        // CN 753: whoever remakes the choices for a spell makes all of them, also where they stay the same.
-        var remade = result.Events.Where(ev => ev.Kind == "SPELL_CHOICES_REMADE")
-            .Select(ev => ev.Payload.GetValueOrDefault("stackItemId") as string).ToHashSet(StringComparer.Ordinal);
         foreach (var item in result.State.StackItems) {
             if (item.EmpowerActivation is not null) continue;
             var targets = Chosen(item);
-            if (!remade.Contains(item.StackItemId)
-                && before.StackItems.FirstOrDefault(i => i.StackItemId == item.StackItemId) is { } prior && Chosen(prior).SequenceEqual(targets)) continue;
-            if (targets.Any(id => before.CardObjects.TryGetValue(id, out var target)
-                && IsObjectOnField(before.PlayerZones, id) && !target.IsFaceDown
-                && target.Tags.Contains(CardObjectTags.UnitCard) && target.ControllerId != item.ControllerId))
-                markers.Add(EnemyUnitTargetMarker(item.ControllerId));
+            if (before.StackItems.FirstOrDefault(i => i.StackItemId == item.StackItemId) is { } prior && Chosen(prior).SequenceEqual(targets)) continue;
+            if (ChoosesEnemyUnit(before, item.ControllerId, targets)) markers.Add(EnemyUnitTargetMarker(item.ControllerId));
         }
         if (markers.Count == result.State.UntilEndOfTurnEffects.Count) return result;
         var next = result.State with { UntilEndOfTurnEffects = markers.Order(StringComparer.Ordinal).ToArray() };
