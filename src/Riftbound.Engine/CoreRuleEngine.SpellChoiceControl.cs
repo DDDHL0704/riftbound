@@ -4,7 +4,8 @@ namespace Riftbound.Engine;
 
 public sealed partial class CoreRuleEngine
 {
-    private static StackResolutionResult ResolveSpellControl(MatchState state, StackItemState item, CardBehaviorDefinition behavior)
+    private static StackResolutionResult ResolveSpellControl(MatchState state, StackItemState item, CardBehaviorDefinition behavior,
+        bool deferCompletion)
     {
         var target = state.StackItems.FirstOrDefault(s => item.TargetObjectIds.Contains(s.StackItemId));
         var zones = NormalizeZonesForSeats(state);
@@ -44,9 +45,13 @@ public sealed partial class CoreRuleEngine
                     if (!CardBehaviorRegistry.TryGetByEffectKind(controlled.EffectKind, out var controlledBehavior))
                         throw new InvalidOperationException("A remade spell must retain a registered mode.");
                     var selected = CaptureSpellTriggers(context, controlled, controlledBehavior, out effects, targetSelection: true)
-                        .Select(t => t with { TriggerId = $"spell-remade-{item.StackItemId}-{t.TriggerId}" }).ToArray();
+                        // 回响可以让同一个法术被重选两次，两次引出的触发要分得开。
+                        .Select(t => t with { TriggerId = $"spell-remade-{item.StackItemId}-{(item.CompletedRepeatExecutions > 0 ? item.CompletedRepeatExecutions + "-" : "")}{t.TriggerId}" }).ToArray();
                     // CN 753: confirming a remake makes each choice again.
                     effects = MarkEzrealEnemyTargetsThisTurn(context, effects, controlled.ControllerId, controlledBehavior, controlled);
+                    foreach (var unit in ChosenUnits(cards, controlled))
+                        CaptureImmediateTargetSelection(events, zones, cards, [unit.ObjectId], controlled.ControllerId,
+                            controlled.StackItemId, spell: true);
                     triggers.AddRange(selected);
                     events.AddRange(selected.Select(BuildTriggerQueuedEvent));
                 }
@@ -56,7 +61,7 @@ public sealed partial class CoreRuleEngine
                 countered.Add(target.StackItemId); events.Add(counterEvent);
             }
         }
-        CompleteSpellSource(zones, cards, item, behavior, events);
+        if (!deferCompletion) CompleteSpellSource(zones, cards, item, behavior, events);
         return new(zones, cards, state.PlayerScores, state.PlayerExperience, pools, effects,
             null, events, [], stack, countered, null, triggers, state.RngCursor,
             ObjectLocations: ReconcileObjectLocations(state.ObjectLocations, zones));
@@ -178,8 +183,12 @@ public sealed partial class CoreRuleEngine
                         }
                 void Add(SpellExecutionState draft, string label, IReadOnlyList<string>? ids = null)
                 {
-                    draft = draft with { MovementDeclarationPlayerId = CardBehaviorRegistry.TryGetByEffectKind(draft.EffectKind, out var movement)
-                        && movement.MovesTargetsToChosenLocation ? spell.ControllerId : null };
+                    var movement = CardBehaviorRegistry.TryGetByEffectKind(draft.EffectKind, out var chosen) ? chosen : definition;
+                    // 目的地跟着这次选的效果走：不移动的没有目的地，移动装备的就是所选的那处战场。
+                    draft = draft with { MovementDeclarationPlayerId = movement.MovesTargetsToChosenLocation ? spell.ControllerId : null,
+                        Destination = !UsesDeclaredMovementDestination(movement) ? string.Empty
+                            : !movement.MovesFriendlyEquipmentToChosenBattlefield ? draft.Destination
+                            : draft.TargetObjectIds is [_, var field] ? "BATTLEFIELD:" + field : string.Empty };
                     var key = "EDIT:" + i + ":" + MatchStateHasher.HashValue(draft);
                     if (edits.TryAdd(key, (i, draft))) options.Add(new(key, label, ids));
                 }
@@ -251,7 +260,9 @@ public sealed partial class CoreRuleEngine
     }
 
     private static bool HasDistinctRemadeModes(StackItemState spell, IReadOnlyList<SpellExecutionState> executions)
-        => spell.ModeExecutions is null || CardBehaviorRegistry.TryGetByCardNo(spell.CardNo!, out var root)
+        => spell.ModeExecutions is null
+            ? ValidDistinctRepeatModes(spell with { EffectKind = executions[0].EffectKind, RepeatExecutions = executions })
+            : CardBehaviorRegistry.TryGetByCardNo(spell.CardNo!, out var root)
             && root.SpellModes is { } spec && executions.Chunk(spec.RequiredModes).All(group =>
                 group.Length == spec.RequiredModes && group.Select(e => e.EffectKind).Distinct(StringComparer.Ordinal).Count() == spec.RequiredModes
                     && group.All(e => spec.Modes.Any(mode => mode.EffectKind == e.EffectKind)));

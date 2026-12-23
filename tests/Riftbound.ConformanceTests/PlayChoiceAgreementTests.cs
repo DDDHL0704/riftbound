@@ -162,16 +162,16 @@ public sealed class PlayChoiceAgreementTests
     }
 
     [Theory]
-    [InlineData("VEN·148", "有己方单位的战场，然后位于其他位置的敌方单位")]
-    [InlineData("UNL-198/219", "有己方单位的战场，然后可选位于其他位置的敌方单位")]
-    public async Task MovedEnemyTextSaysWhereItIsAndWhetherItIsRequired(string spell, string label)
+    [InlineData("VEN·148", "有己方单位的战场，然后位于其他位置的敌方单位", "再选位于其他位置的敌方单位")]
+    [InlineData("UNL-198/219", "有己方单位的战场，然后可选位于其他位置的敌方单位", "然后可选位于其他位置的敌方单位")]
+    public async Task MovedEnemyTextSaysWhereItIsAndWhetherItIsRequired(string spell, string label, string refusal)
     {
         var state = RadUnitEffectTestFixture.Place(Position(spell), "ALLY", "P1", "BATTLEFIELD", "BF");
         Assert.Equal(label, Assert.Single(Requirements(state)).GetProperty("targetScopeLabel").GetString());
         var command = new PlayCardCommand("SPELL", spell, ["BF", "ALLY"]);
         var result = await new CoreRuleEngine().ResolveAsync(state, new("own-unit", "P1", command.CmdType), command, default);
         Assert.False(result.Accepted);
-        Assert.Contains("再选位于其他位置的敌方单位", result.ErrorMessage);
+        Assert.Contains(refusal, result.ErrorMessage);
     }
 
     [Theory]

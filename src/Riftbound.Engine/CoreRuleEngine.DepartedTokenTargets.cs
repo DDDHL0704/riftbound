@@ -13,7 +13,8 @@ public sealed partial class CoreRuleEngine
     private static ResolutionResult RecordDepartedTokenTargets(MatchState before, ResolutionResult result)
     {
         var changed = false;
-        var stack = result.State.StackItems.Select(item => {
+        StackItemState Record(StackItemState item)
+        {
             var targets = TargetBindings(item).Distinct().ToArray();
             var departed = (item.DepartedTokenTargets ?? []).Where(t => targets.Contains(t.Target)).ToList();
             foreach (var target in targets)
@@ -26,9 +27,12 @@ public sealed partial class CoreRuleEngine
             if (departed.SequenceEqual(item.DepartedTokenTargets ?? [])) return item;
             changed = true;
             return item with { DepartedTokenTargets = departed.Count == 0 ? null : departed.ToArray() };
-        }).ToArray();
+        }
+        var stack = result.State.StackItems.Select(Record).ToArray();
+        // 停下来等着打出一张牌的法术不在结算链上，它先前那次执行放逐的指示物也要记。
+        var play = result.State.PendingEffectPlay is { } pending ? pending with { Parent = Record(pending.Parent) } : null;
         if (!changed) return result;
-        var next = result.State with { StackItems = stack };
+        var next = result.State with { StackItems = stack, PendingEffectPlay = play };
         return result with { State = next, Snapshots = ResolutionResult.BuildSnapshots(next), Prompts = BuildCorePrompts(next) };
     }
 

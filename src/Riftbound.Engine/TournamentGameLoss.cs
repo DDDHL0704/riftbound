@@ -85,7 +85,7 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
                     { ["gameNumber"] = decision.GameNumber, ["loserPlayerId"] = playerId,
                         ["skipped"] = completed.State.Games[decision.GameNumber - 1].Skipped }),
                     new GameEvent("MATCH_WON", "对手被判本局负", new Dictionary<string, object?>
-                    { ["winnerPlayerId"] = winner, ["reason"] = "GAME_LOSS" })
+                    { ["winnerPlayerId"] = winner, ["loserPlayerId"] = playerId, ["reason"] = "GAME_LOSS" })
                 };
                 var scored = GameSummaryRules.Record(state, new ResolutionResult(true, null, terminal, events,
                     new Dictionary<string, SnapshotDto>(), new Dictionary<string, ActionPromptDto>()));
