@@ -26,8 +26,11 @@ export type LogPayment = {
   recycled: PaidRune[];
 };
 
-/** `source` is the card a line comes from, by its id: it ties a card's lines together and is never shown. */
-export type LogFacts = { actor?: string; source?: string; refs?: LogRef[]; pay?: LogPayment };
+/**
+ * `source` is the card a line comes from, by its id: it ties a card's lines together and is never shown. `rewoundTo` is
+ * the step the players went back to before.
+ */
+export type LogFacts = { actor?: string; source?: string; refs?: LogRef[]; pay?: LogPayment; rewoundTo?: number };
 
 /** Whether a payment has anything to itemise; a cost paid with nothing (or only other costs) keeps its own words. */
 export function itemised(pay: LogPayment | undefined): pay is LogPayment {
@@ -76,6 +79,7 @@ export function logFacts(events: GameEvent[]): LogFacts[] {
     const again = e.kind === "CARD_PLAYED_FROM_GRAVEYARD" ? (str(p.playedObjectId) ?? str(p.targetObjectId)) : undefined;
     const source = again ?? str(p.sourceObjectId);
     if (source && source !== "HIDDEN") facts.source = source;
+    if (e.kind === "MATCH_REWOUND" && typeof p.targetStep === "number") facts.rewoundTo = p.targetStep;
     const refs = (e.objectRefs ?? [])
       .filter((r) => r.role !== "符文" && r.role !== "回收")
       .map((r): LogRef => (r.isHidden || r.objectId === "HIDDEN" ? { objectId: r.objectId, cardNo: null, hidden: true } : { objectId: r.objectId, cardNo: visible(r.cardNo) }));
