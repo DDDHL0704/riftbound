@@ -13,6 +13,8 @@ export type Watch<F, E> = {
   watchId: string | null;
   seq: number;
   frame: F | null;
+  /** `frame` replaced the board (a join, a sync, a rewind): it does not follow from the one before, even with the next number. */
+  reset: boolean;
   /** The record's lines since the last reset, oldest first. */
   events: E[];
   /** Frames held until the join's or a sync's answer arrives. */
@@ -25,7 +27,7 @@ export type Watch<F, E> = {
 export const WATCH_EVENTS = 600;
 
 export function startWatch<F, E>(): Watch<F, E> {
-  return { watchId: null, seq: -1, frame: null, events: [], held: [], syncing: false };
+  return { watchId: null, seq: -1, frame: null, reset: true, events: [], held: [], syncing: false };
 }
 
 /**
@@ -41,7 +43,7 @@ export function takeFrame<F, E>(
   if (answer) {
     // A sync's answer older than the board already shown is dropped; a join's answer always starts the watch.
     if (watch.watchId === message.watchId && message.seq <= watch.seq) return release({ ...watch, syncing: false }, lines);
-    return release({ ...watch, watchId: message.watchId, seq: message.seq, frame: message.frame, events: lines(message.frame), syncing: false }, lines);
+    return release({ ...watch, watchId: message.watchId, seq: message.seq, frame: message.frame, reset: true, events: lines(message.frame), syncing: false }, lines);
   }
   if (watch.watchId === null || watch.syncing) return { watch: { ...watch, held: [...watch.held, message] }, sync: false };
   return apply(watch, message, lines);
@@ -49,10 +51,10 @@ export function takeFrame<F, E>(
 
 function apply<F, E>(watch: Watch<F, E>, message: WatchMessage<F>, lines: (frame: F) => E[]): { watch: Watch<F, E>; sync: boolean } {
   if (message.watchId !== watch.watchId || message.seq <= watch.seq) return { watch, sync: false };
-  if (message.reset) return { watch: { ...watch, seq: message.seq, frame: message.frame, events: lines(message.frame) }, sync: false };
+  if (message.reset) return { watch: { ...watch, seq: message.seq, frame: message.frame, reset: true, events: lines(message.frame) }, sync: false };
   if (message.seq !== watch.seq + 1) return { watch: { ...watch, syncing: true, held: [message] }, sync: true };
   const events = [...watch.events, ...lines(message.frame)];
-  return { watch: { ...watch, seq: message.seq, frame: message.frame, events: events.slice(-WATCH_EVENTS) }, sync: false };
+  return { watch: { ...watch, seq: message.seq, frame: message.frame, reset: false, events: events.slice(-WATCH_EVENTS) }, sync: false };
 }
 
 /** After an answer, the held frames are taken in order; one may start another sync. */
