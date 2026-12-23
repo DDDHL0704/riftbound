@@ -15,6 +15,10 @@ public sealed record LastKnownMightFrame(
 {
     public IReadOnlyList<string> ConditionalTurnHistory { get; init; } = [];
     public IReadOnlyDictionary<string, long> PaidPowerThisTurn { get; init; } = new Dictionary<string, long>();
+    public IReadOnlyDictionary<string, int> PlayerScores { get; init; } = new Dictionary<string, int>();
+    // Effects that make each boon worth more for the turn they name.
+    public int TurnNumber { get; init; }
+    public IReadOnlyList<string> BoonAmplifiers { get; init; } = [];
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -47,7 +51,10 @@ public sealed partial class CoreRuleEngine
             publicZones.Keys.ToDictionary(id => id, id => state.PlayerExperience.GetValueOrDefault(id), StringComparer.Ordinal)) {
                 ConditionalTurnHistory = PublicConditionalSourceUnitTurnHistory(state.UntilEndOfTurnEffects, publicZones.Keys),
                 PaidPowerThisTurn = publicZones.Keys.ToDictionary(id => id,
-                    id => state.RunePools.GetValueOrDefault(id, RunePool.Empty).PaidPowerThisTurn, StringComparer.Ordinal) };
+                    id => state.RunePools.GetValueOrDefault(id, RunePool.Empty).PaidPowerThisTurn, StringComparer.Ordinal),
+                PlayerScores = publicZones.Keys.ToDictionary(id => id, id => state.PlayerScores.GetValueOrDefault(id), StringComparer.Ordinal),
+                TurnNumber = state.TurnNumber,
+                BoonAmplifiers = state.UntilEndOfTurnEffects.Where(e => e.StartsWith(BoonAmplifierPrefix, StringComparison.Ordinal)).ToArray() };
     }
 
     private static bool ValidMightFrameExperience(LastKnownMightFrame frame)
@@ -56,19 +63,22 @@ public sealed partial class CoreRuleEngine
             && frame.PlayerExperience.Values.All(value => value >= 0)
             && frame.PaidPowerThisTurn is not null
             && frame.PaidPowerThisTurn.All(entry => frame.PlayerZones.ContainsKey(entry.Key) && entry.Value >= 0)
+            && frame.PlayerScores is not null && frame.PlayerScores.Keys.All(frame.PlayerZones.ContainsKey)
+            && frame.BoonAmplifiers is not null && frame.BoonAmplifiers.All(marker => marker is not null && ReadBoonAmplifier(marker) is { } boon
+                && boon.TurnNumber == frame.TurnNumber && frame.PlayerZones.ContainsKey(boon.ControllerId))
             && ValidConditionalSourceUnitTurnHistory(frame.ConditionalTurnHistory, frame.PlayerZones.Keys);
 
     private static MatchState MightFrameState(LastKnownMightFrame frame)
     {
         if (!ValidMightFrameExperience(frame)) throw new ArgumentException("Invalid public Might-frame experience inputs.");
-        return new("LAST-KNOWN-MIGHT", 0, 0, frame.PlayerZones.Keys.First(),
+        return new("LAST-KNOWN-MIGHT", 0, frame.TurnNumber, frame.PlayerZones.Keys.First(),
             frame.PlayerZones.Keys.ToDictionary(p => p, p => p, StringComparer.Ordinal),
             status: MatchStatuses.InProgress, phase: MatchPhases.Main,
             playerZones: frame.PlayerZones, cardObjects: frame.CardObjects,
-            objectLocations: frame.ObjectLocations, untilEndOfTurnEffects: [..frame.BattleDeclarations, ..frame.ConditionalTurnHistory],
+            objectLocations: frame.ObjectLocations, untilEndOfTurnEffects: [..frame.BattleDeclarations, ..frame.ConditionalTurnHistory, ..frame.BoonAmplifiers],
             runePools: frame.PlayerZones.Keys.ToDictionary(id => id,
                 id => new RunePool(0, 0, paidPowerThisTurn: frame.PaidPowerThisTurn.GetValueOrDefault(id)), StringComparer.Ordinal),
-            playerExperience: frame.PlayerExperience);
+            playerExperience: frame.PlayerExperience, playerScores: frame.PlayerScores);
     }
 
     private static LastBreathMightContext[] CaptureLastBreathMight(MatchState state,

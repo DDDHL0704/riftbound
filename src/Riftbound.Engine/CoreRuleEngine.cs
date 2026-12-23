@@ -16070,7 +16070,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             }
             if (stackResolution.WinnerPlayerId is null && canRunPostStackCleanup)
             {
-                postStackCleanupEvents.AddRange(MightBeforeCleanup(state with { PlayerExperience = stackResolution.PlayerExperience, RunePools = resolvedRunePools,
+                postStackCleanupEvents.AddRange(MightBeforeCleanup(state with { PlayerScores = stackResolution.PlayerScores, PlayerExperience = stackResolution.PlayerExperience, RunePools = resolvedRunePools,
                         UntilEndOfTurnEffects = stackResolution.UntilEndOfTurnEffects }, resolvedItem, resolvedPlayerZones, resolvedCardObjects, objectLocations));
                 var postStackCleanup = RunStateBasedCleanupLoop(state with { PlayerScores = stackResolution.PlayerScores, PlayerExperience = stackResolution.PlayerExperience },
                     resolvedPlayerZones,
