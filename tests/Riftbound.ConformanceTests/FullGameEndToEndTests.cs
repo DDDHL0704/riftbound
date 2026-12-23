@@ -2097,6 +2097,13 @@ public sealed partial class FullGameEndToEndTests
             current,
             "P1",
             "b0-sea-monster-hook-no-eligible");
+        // The player still looks at the five cards, and goes on by choosing none of them.
+        var choice = Assert.IsType<PendingCardChoiceState>(resolved.State.PendingCardChoice);
+        Assert.Equal(("DECK_PLAY_SELECTION", 0), (choice.ChoiceWindow, choice.LegalObjectIds.Count));
+        var none = new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, []);
+        var chosen = await session.SubmitAsync("P1", "b0-sea-monster-hook-no-eligible-choose-none", none, RawCommand(none), CancellationToken.None);
+        AssertAccepted(chosen);
+        resolved = chosen with { Events = resolved.Events.Concat(chosen.Events).ToArray() };
         AssertSeaMonsterHookActivatedAbilityNoEligibleTopFiveResolved(current, activated, resolved);
         var result = await DriveBattleCloseToScoreVictoryAsync(
             session,
@@ -2106,7 +2113,7 @@ public sealed partial class FullGameEndToEndTests
         await AssertActionLogReplaysToFinalStateHashOnlyAsync(initialState, journal, result);
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.ActivateAbility, StringComparison.Ordinal));
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.PassPriority, StringComparison.Ordinal));
-        Assert.DoesNotContain(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.ChooseCards, StringComparison.Ordinal));
+        Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.ChooseCards, StringComparison.Ordinal));
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.EndTurn, StringComparison.Ordinal));
         AssertScoreVictory(result);
     }
@@ -8254,8 +8261,7 @@ public sealed partial class FullGameEndToEndTests
             string.Equals(gameEvent.Kind, "UNIT_DESTROYED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["targetObjectId"] as string, destroyedUnitObjectId, StringComparison.Ordinal));
         Assert.DoesNotContain(resolved.Events, gameEvent =>
-            string.Equals(gameEvent.Kind, "CARD_CHOICE_REQUESTED", StringComparison.Ordinal)
-            || string.Equals(gameEvent.Kind, "UNIT_PLAYED_TO_BASE", StringComparison.Ordinal)
+            string.Equals(gameEvent.Kind, "UNIT_PLAYED_TO_BASE", StringComparison.Ordinal)
             || string.Equals(gameEvent.Kind, "CARDS_REVEALED", StringComparison.Ordinal));
         var recycled = Assert.Single(resolved.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "CARDS_RECYCLED", StringComparison.Ordinal)
