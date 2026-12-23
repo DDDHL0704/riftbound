@@ -650,10 +650,14 @@ body:has(.decide .decide__body > *) .rail__title {
 .chat__line.is-opp .chat__who {
   color: var(--glacier);
 }
-/* A line: what kind of action (icon), then what happened. Its side's colour runs down the left edge. */
+/*
+ * A line: what kind of action (icon), then what happened, and the button that opens its steps. Its side's colour runs
+ * down the left edge.
+ */
 .log__item {
   display: grid;
   grid-template-columns: 13px minmax(0, 1fr);
+  grid-auto-flow: column;
   align-items: start;
   column-gap: 6px;
   padding: 3px 0 3px 7px;
@@ -782,20 +786,68 @@ body:has(.decide .decide__body > *) .rail__title {
 .log__item--lead {
   margin-top: 4px;
 }
-.log__more {
-  margin-left: 6px;
-  padding: 0 6px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 11px;
+/* The steps of an opened row, set in under it. */
+.log__item--step {
+  padding-left: 24px;
+  border-bottom-color: transparent;
+}
+/* An answer sits under the card it was played against, a step further in, with an elbow back to it. */
+.log__item.is-answer {
+  position: relative;
+  margin-left: calc(var(--depth) * 13px);
+}
+.log__item--lead.is-answer::before {
+  content: "";
+  position: absolute;
+  left: -10px;
+  top: -5px;
+  width: 6px;
+  height: 18px;
+  border: solid var(--line-strong);
+  border-width: 0 0 1.5px 1.5px;
+  border-bottom-left-radius: 4px;
+}
+/* A countered card did nothing: its line is struck out. */
+.log__item.is-countered .log__text {
+  text-decoration: line-through;
+  text-decoration-color: var(--ember);
+  opacity: 0.6;
+}
+.log__fate {
+  color: var(--ember);
+  font-weight: 700;
+}
+.is-fold {
   cursor: pointer;
 }
-.log__more:hover {
-  color: var(--text);
-  border-color: var(--line-strong);
+.is-fold:hover {
+  background-color: rgba(237, 230, 214, 0.05);
+}
+.log__more {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 19px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  opacity: 0.55;
+  cursor: pointer;
+}
+.log__more::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+.log__more[aria-expanded="true"]::after {
+  transform: translateY(1px) rotate(225deg);
+}
+.is-fold:hover .log__more {
+  opacity: 1;
 }
 .log__item--error {
   color: var(--ember);
@@ -848,6 +900,7 @@ body:has(.decide .decide__body > *) .rail__title {
   color: var(--text);
 }
 .log__turn {
+  position: relative;
   margin: 8px 0 2px;
   padding: 2px 0;
   font-size: 11px;
@@ -855,6 +908,12 @@ body:has(.decide .decide__body > *) .rail__title {
   color: var(--brass);
   text-align: center;
   background: linear-gradient(90deg, transparent, rgba(240, 181, 74, 0.12), transparent);
+}
+.log__turn .log__more {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 100%;
 }
 .log__turn.is-opp {
   color: var(--glacier);
