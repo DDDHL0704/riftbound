@@ -6208,6 +6208,8 @@ public sealed partial class MatchSession : IMatchSession
                     throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "invalid stop-at-every-window setting");
                 SetWindowPreference(command.PlayerId, stop.Enabled);
             }
+            else if (command.Accepted)
+                NoteOwnStep(command.CommandType, command.PlayerId, command.CompletedTick);
             GameEvent[] events = [];
             if (command.Accepted && restoredState.SessionOptions?.Mode is MatchModes.Ranked or MatchModes.Tournament
                 && command.TypedCommand is { } input && input.TryGameLoss(out var decision)

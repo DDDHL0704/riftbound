@@ -283,6 +283,7 @@ public sealed partial class MatchSession
         seats.Add(player.PlayerId, player.Seat);
         reconnectTokens.Add(player.PlayerId, player.ReconnectToken);
         state = result.State;
+        NoteOwnStep(RoomSeatCommandType, player.PlayerId, entry.CompletedTick);
         if (rewindFrame is { } frame)
             Volatile.Write(ref rewindFrame, frame with { State = state });
         lastEventSequence++;
