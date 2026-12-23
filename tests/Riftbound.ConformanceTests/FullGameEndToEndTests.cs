@@ -25535,7 +25535,7 @@ public sealed partial class FullGameEndToEndTests
                             if (!result.State.CardObjects.TryGetValue(binding.ObjectId, out var current))
                             {
                                 Assert.Equal(delayed.Unit, binding);
-                                Assert.True(P6TokenFactoryCatalog.TryGetByCardNo(delayed.Destroyed.CardNo, out _));
+                                Assert.True(delayed.Destroyed.WasToken);
                                 continue;
                             }
                             Assert.InRange(binding.Generation, 0, current.ObjectGeneration);
