@@ -239,7 +239,15 @@
 /* While the options of an invitation are open, the half of the column they are in has the room and the other gives way. */
 @media (min-width: 1280px) {
   .online:has(.online__invite) {
+    flex: 0 1 auto;
     max-height: 70%;
+  }
+  /* The lobby chat gives up its lines, never its heading and its box to write in. */
+  .online:has(.online__invite) ~ .lobbychat:not(.is-shut) {
+    flex: 1 0 auto;
+  }
+  .online:has(.online__invite) ~ .lobbychat .lobbychat__lines {
+    flex: 1 1 0;
   }
   .social:has(.dm .online__invite) > .online {
     max-height: 24%;
