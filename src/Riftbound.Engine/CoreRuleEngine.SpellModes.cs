@@ -143,11 +143,6 @@ public sealed partial class CoreRuleEngine
                 CompletedDeckExecutions = index == original.CompletedModeExecutions ? original.CompletedDeckExecutions : 0,
                 DeckChoiceCompleted = index == original.CompletedModeExecutions && original.DeckChoiceCompleted
             };
-            // An empty look instruction needs no private choice. Complete it
-            // inside this sequence so it cannot finish the source early.
-            if (definition is not null && IsDeferredDeckChoice(definition)
-                && current.PlayerZones[original.ControllerId].MainDeck.Count == 0)
-                child = child with { DeckChoiceCompleted = true, CompletedDeckExecutions = 1 };
             var step = current with { StackItems = current.StackItems.Select(i =>
                 i.StackItemId == original.StackItemId ? child : i).ToArray() };
             result = ResolveStackItemEffect(step, child, deferCompletion: index < modes.Count - 1,

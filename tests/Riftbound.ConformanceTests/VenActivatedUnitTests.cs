@@ -80,6 +80,21 @@ public sealed class VenActivatedUnitTests
         Assert.Equal(4, game.State.CardObjects["UNIT"].Power); await Reject(game.State, command); await game.Replay();
     }
 
+    // CN 820.2: whom the echo is for is chosen as the spell is played, just like the first targets.
+    [Fact]
+    public async Task AnEnemyChosenOnlyForTheEchoUnlocksHunter()
+    {
+        var initial = AttackDamageDistributionTests.Spell(InBase("VEN·125"), "SPELL", "SFD·080/221", "P1");
+        initial = LocalDestructionRecallTests.At(initial, "ENEMY", "P2", "BATTLEFIELD", "OTHER");
+        var game = new Driver(initial);
+        await game.Act("P1", new PlayCardCommand("SPELL", "SFD·080/221", [], OptionalCosts: ["ECHO"], RepeatChoices: [new("", ["ENEMY"])]));
+        await game.Top();
+        await game.Act("P1", new ActivateAbilityCommand("UNIT", "TUNDRA_HUNTER_READY", []));
+        await game.Top();
+        Assert.Equal(5, game.State.CardObjects["UNIT"].Power);
+        await game.Replay();
+    }
+
     [Fact]
     public async Task ARejectedEnemyTargetAndAResolvedFriendlyTargetDoNotUnlockHunter()
     {

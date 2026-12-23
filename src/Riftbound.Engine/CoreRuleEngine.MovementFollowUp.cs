@@ -41,14 +41,6 @@ public sealed partial class CoreRuleEngine
         => item.TargetGenerations is { } generations && generations.TryGetValue(id, out var generation)
             && state.CardObjects.TryGetValue(id, out var card) && generation == card.ObjectGeneration;
 
-    private static StackItemState MovementExecution(StackItemState parent)
-        => parent.RepeatExecutions is { } executions && parent.CompletedRepeatExecutions < executions.Count
-            ? parent with { EffectKind = executions[parent.CompletedRepeatExecutions].EffectKind,
-                TargetObjectIds = executions[parent.CompletedRepeatExecutions].TargetObjectIds,
-                TargetGenerations = executions[parent.CompletedRepeatExecutions].TargetGenerations,
-                Destination = executions[parent.CompletedRepeatExecutions].Destination }
-            : parent;
-
     private static PendingCardChoiceState MovementAttachmentChoice(StackItemState parent)
         => new("MOVE-ATTACH:" + parent.StackItemId, MovementAttachmentWindow, parent.ControllerId, 0, 1,
             [parent.MovementFollowUp!.Equipment.ObjectId], [parent.MovementFollowUp.Unit.ObjectId],
@@ -59,7 +51,7 @@ public sealed partial class CoreRuleEngine
     {
         if (parent.MovementFollowUp is not { } context) return true;
         if (context.AttachmentChosen is not null || context.ExecutionIndex != parent.CompletedRepeatExecutions) return false;
-        var item = MovementExecution(parent);
+        var item = ActiveRepeatExecution(parent);
         if (!CardBehaviorRegistry.TryGetByEffectKind(item.EffectKind, out var behavior) || !behavior.OptionalEquipmentAfterMovement
             || item.CardNo != behavior.CardNo
             || item.TargetObjectIds.Count != 2 || item.TargetGenerations is not { } generations

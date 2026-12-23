@@ -96,7 +96,7 @@ public sealed partial class CoreRuleEngine
             && !string.IsNullOrWhiteSpace(context.Source.ObjectId) && !string.IsNullOrWhiteSpace(context.Card.ObjectId)
             && BeforeRevealSources.Value.Contains(context.SourceCardNo)
             && context.SourceFaceRevision >= 0 && context.CapturedTick >= 0 && context.CapturedTick <= state.Tick
-            && context.InstanceIndex >= 0 && context.ExecutionIndex >= 0 && context.ExecutionIndex < context.Parent.EffectRepeatCount
+            && context.InstanceIndex >= 0 && context.ExecutionIndex >= 0 && context.ExecutionIndex < DeckLookLimit(context.Parent)
             && ValidBeforeRevealInstruction(state, context)
             && (context.Origin is { } origin
                 ? AttachedRuleTextRules.ValidCaptured(state, origin, context.Source.ObjectId, context.Source.Generation, context.SourceCardNo)

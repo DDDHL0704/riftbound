@@ -406,9 +406,11 @@ public sealed partial class CoreRuleEngine
         });
     }
 
-    private static StackResolutionResult BeginEffectPlay(MatchState state, StackItemState parent, CardBehaviorDefinition behavior)
+    private static StackResolutionResult BeginEffectPlay(MatchState state, StackItemState parent, CardBehaviorDefinition behavior,
+        bool deferCompletion = false, HashSet<string>? repeatDamageDestroyTargets = null)
     {
-        if (behavior.EffectPlaySourceZone == "OPPONENT_HAND") return BeginRevealedHandPlay(state, parent, behavior);
+        if (behavior.EffectPlaySourceZone == "OPPONENT_HAND")
+            return BeginRevealedHandPlay(state, parent, behavior, deferCompletion, repeatDamageDestroyTargets);
         var zones = NormalizeZonesForSeats(state);
         var cards = state.CardObjects.ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal);
         var events = new List<GameEvent>();
@@ -477,11 +479,13 @@ public sealed partial class CoreRuleEngine
             // A self-banishing token has finished its skill and cannot be replayed.
             // Its source is already gone, so do not enter source validation again.
             var resolved = selfReplay ? NoopStackResolutionResult(resumed)
-                : ResolveStackItemEffect(resumed, parent with { EffectPlayCompleted = true });
+                : ResolveStackItemEffect(resumed, parent with { EffectPlayCompleted = true },
+                    deferCompletion: deferCompletion, repeatDamageDestroyTargets: repeatDamageDestroyTargets);
             return resolved with { Events = events.Concat(resolved.Events).ToArray() };
         }
         if (sources.Count == 0 && events.Count == 0)
-            return ResolveStackItemEffect(state, parent with { EffectPlayCompleted = true });
+            return ResolveStackItemEffect(state, parent with { EffectPlayCompleted = true },
+                deferCompletion: deferCompletion, repeatDamageDestroyTargets: repeatDamageDestroyTargets);
         var pending = new PendingEffectPlayState($"EFFECT-PLAY:{state.Tick + 1}:{parent.StackItemId}", actor, parent,
             sourceZone, sources.ToDictionary(id => id, id => cards[id].ObjectGeneration, StringComparer.Ordinal),
             behavior.EffectPlayIgnoreBaseMana, behavior.EffectPlayIgnoreBasePower, behavior.EffectPlayManaReduction,

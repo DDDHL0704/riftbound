@@ -53,21 +53,34 @@ public sealed partial class CoreRuleEngine
 
     private static void CaptureImmediateTargetSelection(List<GameEvent> events,
         IReadOnlyDictionary<string, PlayerZones> zones, IReadOnlyDictionary<string, CardObjectState> cards,
-        IReadOnlyList<string> targets, string actor, string cause)
+        IReadOnlyList<string> targets, string actor, string cause, bool spell = false)
     {
         var captures = targets.Distinct(StringComparer.Ordinal).Where(cards.ContainsKey)
             .SelectMany(id => CaptureSelfActions(zones, cards, cards[id], actor, "TARGETED", cause)).ToArray();
         var observers = targets.Distinct(StringComparer.Ordinal).Where(cards.ContainsKey)
-            .SelectMany(id => CaptureFriendlyUnitTargetedObservers(zones, cards, cards[id], actor, cause)).ToArray();
+            .SelectMany(id => CaptureFriendlyUnitTargetedObservers(zones, cards, cards[id], actor, cause, spell)).ToArray();
         if (captures.Length > 0 || observers.Length > 0) events.Add(new("INTERNAL_TARGET_CONFIRMATION", "",
             new Dictionary<string, object?> { [SelfReadyCaptureKey] = captures, [TargetSelectionCaptureKey] = observers }));
     }
 
     private static bool HasConfirmedTargets(MatchState state, StackItemState item)
-        => (item.TargetObjectIds.Count > 0 || item.ModeExecutions?.Any(m => m.Execution.TargetObjectIds.Count > 0) == true)
+        => (item.TargetObjectIds.Count > 0 || item.RepeatExecutions?.Any(e => e.TargetObjectIds.Count > 0) == true
+                || item.ModeExecutions?.Any(m => m.Execution.TargetObjectIds.Count > 0) == true)
             && !NeedsTriggerConfirmation(item)
             && state.PendingPayment?.ResolvingStackItemId != item.StackItemId
             && state.PendingCardChoice?.ResolvingStackItemId != item.StackItemId;
+
+    // A spell can independently choose the same unit more than once.
+    private static IEnumerable<CardObjectState> ChosenUnits(IReadOnlyDictionary<string, CardObjectState> cards, StackItemState item)
+    {
+        var executions = (item.ModeExecutions?.Select(m => m.Execution) ?? item.RepeatExecutions)?.Select(e => (Targets: e.TargetObjectIds, Bindings: (IReadOnlyDictionary<string, long>?)e.TargetGenerations))
+            ?? [(item.TargetObjectIds, item.TargetGenerations)];
+        foreach (var execution in executions)
+        foreach (var id in execution.Targets)
+            if (cards.TryGetValue(id, out var unit)
+                && (execution.Bindings is null || execution.Bindings.GetValueOrDefault(id, -1) == unit.ObjectGeneration))
+                yield return unit;
+    }
 
     private static ResolutionResult QueueSelfActionObservers(MatchState before, ResolutionResult result)
     {
@@ -109,23 +122,18 @@ public sealed partial class CoreRuleEngine
         }
         foreach (var item in result.State.StackItems.Where(i => HasConfirmedTargets(result.State, i))) {
             var old = before.StackItems.FirstOrDefault(i => i.StackItemId == item.StackItemId);
+            // A remake captured its own targets when it was confirmed.
             var remade = result.Events.Any(ev => ev.Kind == "SPELL_CHOICES_REMADE"
                 && Equals(ev.Payload.GetValueOrDefault("stackItemId"), item.StackItemId));
-            if (old is not null && HasConfirmedTargets(before, old) && !remade) continue;
-            var executions = (item.ModeExecutions?.Select(m => m.Execution) ?? item.RepeatExecutions)?.Select(e => (Targets: e.TargetObjectIds, Bindings: (IReadOnlyDictionary<string, long>?)e.TargetGenerations))
-                ?? [(item.TargetObjectIds, item.TargetGenerations)];
-            // A spell can independently choose the same unit more than once.
-            foreach (var execution in executions)
-            foreach (var id in execution.Targets)
-                if (result.State.CardObjects.TryGetValue(id, out var unit)
-                    && (execution.Bindings is null || execution.Bindings.GetValueOrDefault(id, -1) == unit.ObjectGeneration))
-                {
-                    foreach (var capture in CaptureSelfActions(result.State.PlayerZones, result.State.CardObjects,
-                        unit, item.ControllerId, "TARGETED", item.StackItemId)) Add(capture, "TARGET_CONFIRMED");
-                    QueueTargetSelectionObservers(result.State, CaptureFriendlyUnitTargetedObservers(result.State.PlayerZones,
-                        result.State.CardObjects, unit, item.ControllerId, item.StackItemId,
-                        StackObjectRules.IsSpell(item)), queue, events, ref targetOrdinal);
-                }
+            if (old is not null && (remade || HasConfirmedTargets(before, old))) continue;
+            foreach (var unit in ChosenUnits(result.State.CardObjects, item))
+            {
+                foreach (var capture in CaptureSelfActions(result.State.PlayerZones, result.State.CardObjects,
+                    unit, item.ControllerId, "TARGETED", item.StackItemId)) Add(capture, "TARGET_CONFIRMED");
+                QueueTargetSelectionObservers(result.State, CaptureFriendlyUnitTargetedObservers(result.State.PlayerZones,
+                    result.State.CardObjects, unit, item.ControllerId, item.StackItemId,
+                    StackObjectRules.IsSpell(item)), queue, events, ref targetOrdinal);
+            }
         }
         if (RuleChoices.Value is { } frame) frame.UnitEventOrdinal = targetOrdinal;
         if (ordinal == 0 && targetOrdinal == targetOrdinalStart && events.Count == result.Events.Count

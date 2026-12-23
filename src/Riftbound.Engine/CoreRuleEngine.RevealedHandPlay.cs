@@ -35,14 +35,18 @@ public sealed partial class CoreRuleEngine
             && card.Tags.Contains(CardObjectTags.UnitCard)
             && CardBehaviorRegistry.TryGetByCardNo(card.CardNo ?? "", out var definition) && definition.PlaysSourceToBaseAsUnit;
 
-    private static StackResolutionResult BeginRevealedHandPlay(MatchState state, StackItemState parent, CardBehaviorDefinition behavior)
+    private static StackResolutionResult BeginRevealedHandPlay(MatchState state, StackItemState parent, CardBehaviorDefinition behavior,
+        bool deferCompletion, HashSet<string>? repeatDamageDestroyTargets)
     {
         var target = parent.TargetObjectIds.SingleOrDefault();
         if (BattlefieldLocalRules.Battlefield(state, target) is not { } battlefield)
-            return ResolveStackItemEffect(state, parent with { EffectPlayCompleted = true });
+            return ResolveStackItemEffect(state, parent with { EffectPlayCompleted = true },
+                deferCompletion: deferCompletion, repeatDamageDestroyTargets: repeatDamageDestroyTargets);
         var owner = state.Seats.Keys.Single(id => id != parent.ControllerId);
         var hand = state.PlayerZones[owner].Hand.Order(StringComparer.Ordinal).ToDictionary(id => id, id => state.CardObjects[id].ObjectGeneration);
-        if (hand.Count == 0) return ResolveStackItemEffect(state, parent with { EffectPlayCompleted = true });
+        if (hand.Count == 0)
+            return ResolveStackItemEffect(state, parent with { EffectPlayCompleted = true },
+                deferCompletion: deferCompletion, repeatDamageDestroyTargets: repeatDamageDestroyTargets);
         var sources = hand.Where(kv => IsRevealedHandUnit(state, owner, kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
         var pending = new PendingEffectPlayState($"EFFECT-PLAY:{state.Tick + 1}:{parent.StackItemId}", parent.ControllerId,
             parent, "HAND", sources, true, true, 0, "SPECIFIED_BATTLEFIELD", true,
