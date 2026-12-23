@@ -50,7 +50,7 @@ internal static class RuneRecycleDestinationSqlAcceptance
         foreach (var actor in initial.Seats.Keys) await players.SavePlayerSessionAsync(room, actor, actor, ReconnectTokenHasher.Hash("audit-" + actor), default, initial.Seed);
         await File.WriteAllTextAsync(Path.Combine(output, "explicit-fixture-initial.json"), JsonSerializer.Serialize(initial, json));
         try {
-            await Submit("P1", new DeclareBattleCommand("THUNDER", ["ATTACKER"], ["DEFENDER"], ["COMBAT_ASSIGNMENT"], BattlefieldTargetObjectIds: []));
+            await Submit("P1", new DeclareBattleCommand("THUNDER", ["ATTACKER"], ["DEFENDER"], ["COMBAT_ASSIGNMENT"]));
             // CN 468.2: persist and recover the intervening death-skill window.
             Check(current.StackItems.Count == 1
                 && current.StackItems[0].DeathObserver?.Kind == TriggerKinds.SourceEnemyBatchDestroyedReady

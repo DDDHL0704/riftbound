@@ -2663,10 +2663,6 @@ internal static partial class ActionPromptBuilder
         int MaxDefenderCount,
         string DefenderCountLabel,
         IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>> TargetChoicesByIndex,
-        int MinBattlefieldTargetCount,
-        int MaxBattlefieldTargetCount,
-        string BattlefieldTargetScope,
-        IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>> BattlefieldTargetChoicesByIndex,
         IReadOnlyList<ActionPromptChoiceDto> BattlefieldChoices,
         IReadOnlyList<ActionPromptChoiceDto> OptionalCostChoices,
         IReadOnlyList<string> RequiredOptionalCosts,
@@ -5221,10 +5217,6 @@ internal static partial class ActionPromptBuilder
             ["maxDefenderCount"] = requirement.MaxDefenderCount,
             ["defenderCountLabel"] = requirement.DefenderCountLabel,
             ["targetChoicesByIndex"] = requirement.TargetChoicesByIndex,
-            ["minBattlefieldTargetCount"] = requirement.MinBattlefieldTargetCount,
-            ["maxBattlefieldTargetCount"] = requirement.MaxBattlefieldTargetCount,
-            ["battlefieldTargetScope"] = requirement.BattlefieldTargetScope,
-            ["battlefieldTargetChoicesByIndex"] = requirement.BattlefieldTargetChoicesByIndex,
             ["battlefieldChoices"] = requirement.BattlefieldChoices,
             ["optionalCostChoices"] = requirement.OptionalCostChoices,
             ["requiredOptionalCosts"] = requirement.RequiredOptionalCosts,
@@ -7107,10 +7099,6 @@ public sealed partial class MatchSession : IMatchSession
             if (command is RefusePlayPaymentCommand && rawCommand is { ValueKind: JsonValueKind.Object } refusalRaw
                 && (!HasCanonicalRequiredText(refusalRaw, "sourceObjectId") || !HasCanonicalRequiredText(refusalRaw, "cardNo")))
                 return Rejected(state, "拒付的出牌来源格式无效，请按最新提示重试。", ErrorCodes.InvalidPayload);
-            if (command is DeclareBattleCommand
-                && rawCommand is { ValueKind: JsonValueKind.Object } raw
-                && !HasCanonicalOptionalStringArray(raw, "battlefieldTargetObjectIds"))
-                return Rejected(state, "战场目标选项格式无效，请按最新提示重试。", ErrorCodes.InvalidPayload);
 
             if (command is ChooseSeriesBattlefieldCommand && rawCommand is { } battlefieldRaw
                 && !HasCanonicalRequiredText(battlefieldRaw, "cardNo"))

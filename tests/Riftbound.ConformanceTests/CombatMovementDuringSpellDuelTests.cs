@@ -110,8 +110,7 @@ public sealed class CombatMovementDuringSpellDuelTests
                     battlefieldId = OldBattlefieldId,
                     attackerObjectIds = new[] { EnteringUnitId },
                     defenderObjectIds = new[] { StayingUnitId },
-                    optionalCosts = new[] { "COMBAT_ASSIGNMENT" },
-                    battlefieldTargetObjectIds = Array.Empty<string>()
+                    optionalCosts = new[] { "COMBAT_ASSIGNMENT" }
                 });
             state = oldBattle.State;
             Assert.True(oldBattle.Accepted, oldBattle.ErrorMessage);
@@ -161,8 +160,7 @@ public sealed class CombatMovementDuringSpellDuelTests
                 battlefieldId = NewBattlefieldId,
                 attackerObjectIds = new[] { MovingUnitId },
                 defenderObjectIds = new[] { NewBattlefieldDefenderOneId, NewBattlefieldDefenderTwoId },
-                optionalCosts = new[] { "COMBAT_ASSIGNMENT" },
-                battlefieldTargetObjectIds = Array.Empty<string>()
+                optionalCosts = new[] { "COMBAT_ASSIGNMENT" }
             });
         state = newBattle.State;
         Assert.True(newBattle.Accepted, newBattle.ErrorMessage);

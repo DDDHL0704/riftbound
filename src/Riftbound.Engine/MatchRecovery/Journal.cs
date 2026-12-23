@@ -606,7 +606,6 @@ public static partial class MatchRecoveryValidator
                 ValidateRawCommandStringArray(command, rawCommand, "attackerObjectIds", errors);
                 ValidateRawCommandStringArray(command, rawCommand, "defenderObjectIds", errors);
                 ValidateRawCommandOptionalStringArray(command, rawCommand, "optionalCosts", errors);
-                ValidateRawCommandOptionalStringArray(command, rawCommand, "battlefieldTargetObjectIds", errors);
                 break;
             case CommandTypes.PayCost:
                 ValidateRawCommandRequiredString(command, rawCommand, "paymentId", errors);

@@ -94,8 +94,7 @@ public static class GameCommandJsonMapper
                 Text(cmd, "battlefieldId"),
                 TextArray(cmd, "attackerObjectIds"),
                 TextArray(cmd, "defenderObjectIds"),
-                TextArray(cmd, "optionalCosts"),
-                TextArray(cmd, "battlefieldTargetObjectIds")),
+                TextArray(cmd, "optionalCosts")),
             "PAY_COST" => new PayCostCommand(
                 Text(cmd, "paymentId"),
                 Text(cmd, "paymentWindow"),

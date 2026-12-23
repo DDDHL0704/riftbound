@@ -11,7 +11,6 @@ public sealed class StandbyDefendTeemoTests
     private const string SecondEnemyTargetObjectId = "P1-TEEMO-DEFEND-SECOND-ENEMY";
     private const string TeemoObjectId = "P2-TEEMO-FACE-UP-DEFENDER";
     private const string SecondDefenderObjectId = "P2-TEEMO-FACE-UP-SECOND-DEFENDER";
-    private const string ExhaustedFriendlyUnitObjectId = "P2-TEEMO-FACE-UP-EXHAUSTED-FRIENDLY";
 
     public static TheoryData<string> TeemoCards()
     {
@@ -24,51 +23,11 @@ public sealed class StandbyDefendTeemoTests
         };
     }
 
+    // CN 383.4.f, 466.2.c: each skill of the defended battlefield asks for its own target before anything resolves.
     [Fact]
-    public void DeclareBattlePromptMetadataExposesTeemoDefendTriggerTargetChoices()
+    public async Task FortifiedPositionAndTeemoEachAskForTheirOwnTarget()
     {
-        var session = new MatchSession(
-            BuildState("OGN·121/298", includeSecondEnemyTarget: true),
-            new CoreRuleEngine(),
-            NoopMatchJournal.Instance);
-
-        var prompt = session.PromptFor("P1");
-
-        Assert.Contains(CommandTypes.DeclareBattle, prompt.Actions);
-        var candidate = Assert.Single(
-            prompt.Candidates ?? [],
-            candidate => string.Equals(candidate.Action, CommandTypes.DeclareBattle, StringComparison.Ordinal));
-        var metadata = Assert.IsType<Dictionary<string, object?>>(candidate.Metadata);
-        var sourceRequirement = Assert.Single(
-            Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(metadata["sourceRequirements"]),
-            requirement => string.Equals(requirement["sourceObjectId"] as string, AttackerObjectId, StringComparison.Ordinal));
-
-        Assert.Equal(0, Assert.IsType<int>(sourceRequirement["minBattlefieldTargetCount"]));
-        Assert.Equal(0, Assert.IsType<int>(sourceRequirement["maxBattlefieldTargetCount"]));
-        Assert.Equal("", Assert.IsType<string>(sourceRequirement["battlefieldTargetScope"]));
-        var battlefieldTargetChoicesByIndex = Assert.IsAssignableFrom<IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>>>(
-            sourceRequirement["battlefieldTargetChoicesByIndex"]);
-        Assert.Empty(battlefieldTargetChoicesByIndex);
-    }
-
-    [Fact]
-    public async Task DeclareBattlePromptMetadataMultiplexesBattlefieldSteadfastAndTeemoDefendTriggerTargets()
-    {
-        var initial = BuildState("OGN·121/298", includeSecondEnemyTarget: true, includeSecondDefender: true,
-            battlefieldCardNo: "OGN·279/298", battlefieldControllerId: "P2");
-        var session = new MatchSession(initial, new CoreRuleEngine(), NoopMatchJournal.Instance);
-        var prompt = session.PromptFor("P1");
-        var candidate = Assert.Single(prompt.Candidates ?? [], candidate => candidate.Action == CommandTypes.DeclareBattle);
-        var metadata = Assert.IsType<Dictionary<string, object?>>(candidate.Metadata);
-        var sourceRequirement = Assert.Single(
-            Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(metadata["sourceRequirements"]),
-            requirement => Equals(requirement["sourceObjectId"], AttackerObjectId));
-        // CN 383.4f / 466.2c: this choice belongs to the earlier defended skill.
-        Assert.Equal(0, Assert.IsType<int>(sourceRequirement["minBattlefieldTargetCount"]));
-        Assert.Equal(0, Assert.IsType<int>(sourceRequirement["maxBattlefieldTargetCount"]));
-        Assert.Empty(Assert.IsAssignableFrom<IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>>>(
-            sourceRequirement["battlefieldTargetChoicesByIndex"]));
-        var result = await OpenFortifiedDefend();
+        var result = await OpenDefend("OGN·279/298");
         var choice = Assert.IsType<PendingCardChoiceState>(result.State.PendingCardChoice);
         Assert.Equal(TeemoObjectId, choice.SourceObjectId);
         Assert.Equal(1, choice.RequiredCount);
@@ -84,72 +43,6 @@ public sealed class StandbyDefendTeemoTests
             .Order(StringComparer.Ordinal), choice.LegalObjectIds.Order(StringComparer.Ordinal));
         Assert.Equal(TopFiveMainDeckCards().Length + 1, result.State.PlayerZones["P2"].MainDeck.Count);
         Assert.DoesNotContain(result.Events, e => e.Kind is "DAMAGE_APPLIED" or "MAIN_DECK_CARDS_REVEALED");
-    }
-
-    [Fact]
-    public void DeclareBattlePromptMetadataMultiplexesBattlefieldMoveToBaseAndTeemoDefendTriggerTargets()
-    {
-        var session = new MatchSession(
-            BuildState(
-                "OGN·121/298",
-                includeSecondEnemyTarget: true,
-                includeSecondDefender: true,
-                battlefieldCardNo: "OGN·285/298",
-                battlefieldControllerId: "P2"),
-            new CoreRuleEngine(),
-            NoopMatchJournal.Instance);
-
-        var prompt = session.PromptFor("P1");
-
-        var candidate = Assert.Single(
-            prompt.Candidates ?? [],
-            candidate => string.Equals(candidate.Action, CommandTypes.DeclareBattle, StringComparison.Ordinal));
-        var metadata = Assert.IsType<Dictionary<string, object?>>(candidate.Metadata);
-        var sourceRequirement = Assert.Single(
-            Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(metadata["sourceRequirements"]),
-            requirement => string.Equals(requirement["sourceObjectId"] as string, AttackerObjectId, StringComparison.Ordinal));
-
-        Assert.Equal(1, Assert.IsType<int>(sourceRequirement["minBattlefieldTargetCount"]));
-        Assert.Equal(1, Assert.IsType<int>(sourceRequirement["maxBattlefieldTargetCount"]));
-        var battlefieldTargetChoicesByIndex = Assert.IsAssignableFrom<IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>>>(
-            sourceRequirement["battlefieldTargetChoicesByIndex"]);
-        Assert.Equal(
-            [TeemoObjectId, SecondDefenderObjectId],
-            battlefieldTargetChoicesByIndex["0"].Select(choice => choice.Id).OrderBy(id => id, StringComparer.Ordinal).ToArray());
-        Assert.Single(battlefieldTargetChoicesByIndex);
-    }
-
-    [Fact]
-    public void DeclareBattlePromptMetadataUsesPlunderFriendlyUnitScopeBeyondDefenders()
-    {
-        var session = new MatchSession(
-            BuildState(
-                "OGN·121/298",
-                includeSecondEnemyTarget: true,
-                battlefieldCardNo: "OGN·285/298",
-                battlefieldControllerId: "P2",
-                includeExhaustedFriendlyUnit: true),
-            new CoreRuleEngine(),
-            NoopMatchJournal.Instance);
-
-        var prompt = session.PromptFor("P1");
-
-        var candidate = Assert.Single(
-            prompt.Candidates ?? [],
-            candidate => string.Equals(candidate.Action, CommandTypes.DeclareBattle, StringComparison.Ordinal));
-        var metadata = Assert.IsType<Dictionary<string, object?>>(candidate.Metadata);
-        var sourceRequirement = Assert.Single(
-            Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(metadata["sourceRequirements"]),
-            requirement => string.Equals(requirement["sourceObjectId"] as string, AttackerObjectId, StringComparison.Ordinal));
-
-        Assert.Equal(1, Assert.IsType<int>(sourceRequirement["minBattlefieldTargetCount"]));
-        Assert.Equal(1, Assert.IsType<int>(sourceRequirement["maxBattlefieldTargetCount"]));
-        var battlefieldTargetChoicesByIndex = Assert.IsAssignableFrom<IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>>>(
-            sourceRequirement["battlefieldTargetChoicesByIndex"]);
-        Assert.Equal(
-            [TeemoObjectId, ExhaustedFriendlyUnitObjectId],
-            battlefieldTargetChoicesByIndex["0"].Select(choice => choice.Id).OrderBy(id => id, StringComparer.Ordinal).ToArray());
-        Assert.Single(battlefieldTargetChoicesByIndex);
     }
 
     [Theory]
@@ -239,8 +132,7 @@ public sealed class StandbyDefendTeemoTests
                 BattlefieldObjectId,
                 [AttackerObjectId],
                 [TeemoObjectId],
-                OptionalCosts: ["COMBAT_ASSIGNMENT"],
-                BattlefieldTargetObjectIds: []),
+                OptionalCosts: ["COMBAT_ASSIGNMENT"]),
             CancellationToken.None);
 
         Assert.True(result.Accepted, result.ErrorMessage);
@@ -261,7 +153,7 @@ public sealed class StandbyDefendTeemoTests
     [Fact]
     public async Task FaceUpTeemoDefendTriggerMultiplexesBattlefieldSteadfastAndDamageTargets()
     {
-        var result = await OpenFortifiedDefend();
+        var result = await OpenDefend("OGN·279/298");
         var events = result.Events.ToList();
         for (var confirmation = 0; result.State.PendingCardChoice is { } choice; confirmation++) {
             Assert.InRange(confirmation, 0, 1);
@@ -301,109 +193,27 @@ public sealed class StandbyDefendTeemoTests
             && PayloadEquals(gameEvent, "keywordBonus", 2));
     }
 
-    [Fact]
-    public async Task FaceUpTeemoDefendTriggerMultiplexesBattlefieldMoveToBaseAndDamageTargets()
+    // The alley and Teemo each take their own target. Once the alley has moved Teemo home, no enemy is "here" for him (CN 359.3.f.2).
+    [Theory]
+    [InlineData(TeemoObjectId)] [InlineData(SecondDefenderObjectId)]
+    public async Task PlunderMovesADefenderHomeBeforeTeemoDealsHisDamage(string movedHome)
     {
-        var engine = new CoreRuleEngine();
-        var result = await engine.ResolveAsync(
-            BuildState(
-                "OGN·121/298",
-                includeSecondEnemyTarget: true,
-                includeSecondDefender: true,
-                battlefieldCardNo: "OGN·285/298",
-                battlefieldControllerId: "P2",
-                attackerPower: 1),
-            new PlayerIntent("intent-teemo-face-up-defend-trigger-multiplexed-move-to-base", "P1", CommandTypes.DeclareBattle),
-            new DeclareBattleCommand(
-                BattlefieldObjectId,
-                [AttackerObjectId],
-                [TeemoObjectId, SecondDefenderObjectId],
-                OptionalCosts: ["COMBAT_ASSIGNMENT"],
-                BattlefieldTargetObjectIds: [TeemoObjectId]),
-            CancellationToken.None);
-
-        Assert.True(result.Accepted, result.ErrorMessage);
-        result = await ConfirmAndResolveDefend(result, SecondEnemyTargetObjectId);
-        Assert.Contains(result.Events, gameEvent => string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
-            && Equals(gameEvent.Payload["trigger"], TriggerKinds.BattlefieldDefendMoveFriendlyUnitToBase)
-            && Equals(gameEvent.Payload["targetObjectId"], TeemoObjectId));
-        Assert.Contains(result.Events, gameEvent => string.Equals(gameEvent.Kind, "UNIT_MOVED_TO_BASE", StringComparison.Ordinal)
-            && Equals(gameEvent.Payload["targetObjectId"], TeemoObjectId)
-            && Equals(gameEvent.Payload["destinationZone"], "BASE"));
-        Assert.Contains(result.Events, gameEvent => string.Equals(gameEvent.Kind, "DAMAGE_APPLIED", StringComparison.Ordinal)
-            && Equals(gameEvent.Payload["sourceObjectId"], TeemoObjectId)
-            && Equals(gameEvent.Payload["targetObjectId"], SecondEnemyTargetObjectId)
-            && Equals(gameEvent.Payload["damage"], 2));
-        Assert.Contains(TeemoObjectId, result.State.PlayerZones["P2"].Base);
-        Assert.DoesNotContain(TeemoObjectId, result.State.PlayerZones["P2"].Battlefields);
+        var result = await OpenDefend("OGN·285/298");
+        while (result.State.PendingCardChoice is { } choice)
+            result = await OfficialInsightAndSpellLockTests.Act(result.State, "P2", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow,
+                [choice.SourceObjectId == BattlefieldObjectId ? movedHome : SecondEnemyTargetObjectId]));
+        Assert.Equal(BattlefieldObjectId, result.State.StackItems[^1].SourceObjectId);
+        result = await OfficialGraveyardRecastTests.Top(result.State);
+        Assert.Contains(movedHome, result.State.PlayerZones["P2"].Base); Assert.False(result.State.CardObjects[movedHome].IsDefending);
+        Assert.Equal(0, result.State.CardObjects[SecondEnemyTargetObjectId].Damage);
+        result = await OfficialGraveyardRecastTests.Top(result.State);
+        Assert.Equal(movedHome == TeemoObjectId ? 0 : 2, result.State.CardObjects[SecondEnemyTargetObjectId].Damage);
     }
 
-    [Fact]
-    public async Task FaceUpTeemoDefendTriggerLetsPlunderMoveAnotherDefenderBeforeAllAttackersDealDamage()
-    {
-        var engine = new CoreRuleEngine();
-        var result = await engine.ResolveAsync(
-            BuildState(
-                "OGN·121/298",
-                includeSecondEnemyTarget: true,
-                battlefieldCardNo: "OGN·285/298",
-                battlefieldControllerId: "P2",
-                includeExhaustedFriendlyUnit: true,
-                attackerPower: 1),
-            new PlayerIntent("intent-teemo-face-up-defend-trigger-multiplexed-plunder-friendly-unit", "P1", CommandTypes.DeclareBattle),
-            new DeclareBattleCommand(
-                BattlefieldObjectId,
-                [AttackerObjectId],
-                [TeemoObjectId],
-                OptionalCosts: ["COMBAT_ASSIGNMENT"],
-                BattlefieldTargetObjectIds: [ExhaustedFriendlyUnitObjectId]),
-            CancellationToken.None);
-
-        Assert.True(result.Accepted, result.ErrorMessage);
-        result = await ConfirmAndResolveDefend(result, SecondEnemyTargetObjectId);
-        Assert.Contains(result.Events, gameEvent => string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
-            && Equals(gameEvent.Payload["trigger"], TriggerKinds.BattlefieldDefendMoveFriendlyUnitToBase)
-            && Equals(gameEvent.Payload["targetObjectId"], ExhaustedFriendlyUnitObjectId));
-        Assert.Contains(result.Events, gameEvent => string.Equals(gameEvent.Kind, "UNIT_MOVED_TO_BASE", StringComparison.Ordinal)
-            && Equals(gameEvent.Payload["targetObjectId"], ExhaustedFriendlyUnitObjectId)
-            && Equals(gameEvent.Payload["destinationZone"], "BASE"));
-        Assert.Contains(result.Events, gameEvent => string.Equals(gameEvent.Kind, "DAMAGE_APPLIED", StringComparison.Ordinal)
-            && Equals(gameEvent.Payload["sourceObjectId"], TeemoObjectId)
-            && Equals(gameEvent.Payload["targetObjectId"], SecondEnemyTargetObjectId)
-            && Equals(gameEvent.Payload["damage"], 2));
-        Assert.Contains(ExhaustedFriendlyUnitObjectId, result.State.PlayerZones["P2"].Base);
-        // Both enemy units at this battlefield attack; Teemo remains after the
-        // movement trigger, then receives lethal damage during combat.
-        Assert.Contains(TeemoObjectId, result.State.PlayerZones["P2"].Graveyard);
-        Assert.Contains(result.Events, gameEvent => gameEvent.Kind == "UNIT_DESTROYED"
-            && Equals(gameEvent.Payload["targetObjectId"], TeemoObjectId));
-    }
-
-    [Fact]
-    public void DeclareBattlePromptBattlefieldDefendEffectTargetsUseGenericTriggerSpecs()
-    {
-        var matchSessionPath = Path.Combine(
-            RepositoryRoot(),
-            "src",
-            "Riftbound.Engine",
-            "MatchSession.cs");
-        var matchSessionSource = SourceFileParts.ReadAllText(matchSessionPath);
-        var promptHelper = matchSessionSource[
-            matchSessionSource.IndexOf("private static IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>> DeclareBattleBattlefieldDefendEffectTargetChoicesByIndex", StringComparison.Ordinal)..];
-        promptHelper = promptHelper[..promptHelper.IndexOf("private static IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>> DeclareBattleDefendTriggerTargetChoicesByIndex", StringComparison.Ordinal)];
-
-        Assert.DoesNotContain("TryGetDeclareBattlePromptDefendedUnitTargetBattlefieldTrigger", promptHelper, StringComparison.Ordinal);
-        Assert.DoesNotContain("BattlefieldTriggerSpecRules.TriggersForCard", promptHelper, StringComparison.Ordinal);
-        Assert.Contains("BattlefieldTriggerSpecRules.TryGetTrigger", promptHelper, StringComparison.Ordinal);
-        Assert.Contains("BattlefieldTriggerSpecRules.IsDeclareBattlePromptDefenderUnitTargetBattlefieldTrigger", promptHelper, StringComparison.Ordinal);
-        Assert.DoesNotContain("TryGetBattlefieldDefendGrantSteadfastTrigger", promptHelper, StringComparison.Ordinal);
-        Assert.DoesNotContain("TryGetBattlefieldDefendMoveFriendlyUnitToBaseTrigger", promptHelper, StringComparison.Ordinal);
-    }
-
-    private static async Task<ResolutionResult> OpenFortifiedDefend()
+    private static async Task<ResolutionResult> OpenDefend(string battlefieldCardNo)
     {
         var state = BuildState("OGN·121/298", includeSecondEnemyTarget: true, includeSecondDefender: true,
-            battlefieldCardNo: "OGN·279/298", battlefieldControllerId: "P2");
+            battlefieldCardNo: battlefieldCardNo, battlefieldControllerId: "P2");
         foreach (var id in new[] { AttackerObjectId, SecondEnemyTargetObjectId })
             state = LocalDestructionRecallTests.At(state, id, "P1", "BASE");
         var result = await OfficialInsightAndSpellLockTests.Act(state, "P1", new MoveUnitCommand(
@@ -451,9 +261,7 @@ public sealed class StandbyDefendTeemoTests
         bool includeSecondEnemyTarget = false,
         bool includeSecondDefender = false,
         string battlefieldCardNo = "OGN·278/298",
-        string battlefieldControllerId = "P1",
-        int attackerPower = 7,
-        bool includeExhaustedFriendlyUnit = false)
+        string battlefieldControllerId = "P1")
     {
         var topFive = TopFiveMainDeckCards();
         return new MatchState(
@@ -486,8 +294,7 @@ public sealed class StandbyDefendTeemoTests
                 {
                     Battlefields = P2BattlefieldObjects(
                         battlefieldControllerId,
-                        includeSecondDefender,
-                        includeExhaustedFriendlyUnit),
+                        includeSecondDefender),
                     MainDeck = [.. topFive, "P2-MAIN-BOTTOM"]
                 }
             },
@@ -496,15 +303,12 @@ public sealed class StandbyDefendTeemoTests
                 includeSecondEnemyTarget,
                 includeSecondDefender,
                 battlefieldCardNo,
-                battlefieldControllerId,
-                attackerPower,
-                includeExhaustedFriendlyUnit),
+                battlefieldControllerId),
             untilEndOfTurnEffects: [BattlefieldTaskMarkers.SpellDuelCompleted(BattlefieldObjectId)],
             objectLocations: BuildObjectLocations(
                 includeSecondEnemyTarget,
                 includeSecondDefender,
-                battlefieldControllerId,
-                includeExhaustedFriendlyUnit));
+                battlefieldControllerId));
     }
 
     private static string[] P1BattlefieldObjects(string battlefieldControllerId, bool includeSecondEnemyTarget)
@@ -526,8 +330,7 @@ public sealed class StandbyDefendTeemoTests
 
     private static string[] P2BattlefieldObjects(
         string battlefieldControllerId,
-        bool includeSecondDefender,
-        bool includeExhaustedFriendlyUnit)
+        bool includeSecondDefender)
     {
         var objectIds = new List<string>();
         if (string.Equals(battlefieldControllerId, "P2", StringComparison.Ordinal))
@@ -540,10 +343,6 @@ public sealed class StandbyDefendTeemoTests
         {
             objectIds.Add(SecondDefenderObjectId);
         }
-        if (includeExhaustedFriendlyUnit)
-        {
-            objectIds.Add(ExhaustedFriendlyUnitObjectId);
-        }
 
         return objectIds.ToArray();
     }
@@ -553,9 +352,7 @@ public sealed class StandbyDefendTeemoTests
         bool includeSecondEnemyTarget,
         bool includeSecondDefender,
         string battlefieldCardNo,
-        string battlefieldControllerId,
-        int attackerPower,
-        bool includeExhaustedFriendlyUnit)
+        string battlefieldControllerId)
     {
         var cardObjects = new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
         {
@@ -567,7 +364,7 @@ public sealed class StandbyDefendTeemoTests
                 controllerId: battlefieldControllerId),
             // Keep Teemo's target-choice fixture independent of Wildclaw Alpha's
             // printed protection of lower-Might friendly units here.
-            [AttackerObjectId] = Unit(AttackerObjectId, "P1", "SFD·094/221", attackerPower),
+            [AttackerObjectId] = Unit(AttackerObjectId, "P1", "SFD·094/221", 7),
             [TeemoObjectId] = Unit(TeemoObjectId, "P2", teemoCardNo, 2, ["约德尔人"]),
             ["P2-MAIN-STANDBY-001"] = Unit("P2-MAIN-STANDBY-001", "P2", "OGN·121/298", 2, [CardObjectTags.Standby]),
             ["P2-MAIN-STANDBY-002"] = Unit("P2-MAIN-STANDBY-002", "P2", "OGN·199/298", 2, [CardObjectTags.Standby]),
@@ -589,15 +386,6 @@ public sealed class StandbyDefendTeemoTests
         {
             cardObjects[SecondDefenderObjectId] = Unit(SecondDefenderObjectId, "P2", "SFD·125/221", 3, [CardCombatKeywordNames.Bulwark]);
         }
-        if (includeExhaustedFriendlyUnit)
-        {
-            cardObjects[ExhaustedFriendlyUnitObjectId] = Unit(
-                ExhaustedFriendlyUnitObjectId,
-                "P2",
-                "SFD·125/221",
-                3,
-                isExhausted: true);
-        }
 
         return cardObjects;
     }
@@ -605,8 +393,7 @@ public sealed class StandbyDefendTeemoTests
     private static Dictionary<string, ObjectLocationState> BuildObjectLocations(
         bool includeSecondEnemyTarget,
         bool includeSecondDefender,
-        string battlefieldControllerId,
-        bool includeExhaustedFriendlyUnit)
+        string battlefieldControllerId)
     {
         var objectLocations = new Dictionary<string, ObjectLocationState>(StringComparer.Ordinal)
         {
@@ -621,10 +408,6 @@ public sealed class StandbyDefendTeemoTests
         if (includeSecondDefender)
         {
             objectLocations[SecondDefenderObjectId] = new("P2", "BATTLEFIELD", BattlefieldObjectId);
-        }
-        if (includeExhaustedFriendlyUnit)
-        {
-            objectLocations[ExhaustedFriendlyUnitObjectId] = new("P2", "BATTLEFIELD", BattlefieldObjectId);
         }
 
         return objectLocations;
@@ -647,8 +430,7 @@ public sealed class StandbyDefendTeemoTests
         string playerId,
         string cardNo,
         int power,
-        IReadOnlyList<string>? extraTags = null,
-        bool isExhausted = false)
+        IReadOnlyList<string>? extraTags = null)
     {
         return new CardObjectState(
             objectId,
@@ -656,8 +438,7 @@ public sealed class StandbyDefendTeemoTests
             power: power,
             tags: [.. new[] { CardObjectTags.UnitCard }.Concat(extraTags ?? [])],
             ownerId: playerId,
-            controllerId: playerId,
-            isExhausted: isExhausted);
+            controllerId: playerId);
     }
 
     private static string RepositoryRoot()

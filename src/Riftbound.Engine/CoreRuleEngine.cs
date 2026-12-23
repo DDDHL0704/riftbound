@@ -10939,43 +10939,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         var defendingPlayerId = ResolveSingleDefendingPlayerId(playerZones, defenderObjectIds);
-        const bool hasUnitDefendTriggerTargetChoice = false;
-        var hasDefenderBattlefieldMoveTargets = !establishedBattleDuel && TryGetBattlefieldCardObject(
-                playerZones, state.CardObjects, battlefieldId, out _, out var defenderBattlefieldState)
-            && !string.IsNullOrWhiteSpace(defendingPlayerId)
-            && SourceObjectControlledByPlayerOrLegacyOwned(defenderBattlefieldState, defendingPlayerId)
-            && BattlefieldTriggerSpecRules.TryGetTrigger(
-                defenderBattlefieldState.CardNo,
-                BattlefieldTriggerSpecRules.IsBattlefieldDefendMoveFriendlyUnitToBaseTrigger,
-                out var defenderBattlefieldMoveTrigger)
-            && BattlefieldTriggerSpecRules.IsBattlefieldDefendMoveFriendlyUnitToBaseTrigger(defenderBattlefieldMoveTrigger);
-        if (NormalizeTargetObjectIds(command.BattlefieldTargetObjectIds ?? []).Count > 0
-            && !hasDefenderBattlefieldMoveTargets
-            && !hasUnitDefendTriggerTargetChoice)
-        {
-            return RejectWithCorePrompts(
-                state,
-                "只有需要选择战场效果目标时才能提交战场目标。",
-                ErrorCodes.InvalidTarget);
-        }
-        string? battlefieldDefenderMoveObjectId = null;
-        string battlefieldDefenderMoveObjectSourceId = string.Empty;
-        string? battlefieldDefenderMoveCardNo = null;
-        if (hasDefenderBattlefieldMoveTargets && !TryResolveBattlefieldDefenderMoveToBaseChoice(
-                state,
-                playerZones,
-                defendingPlayerId ?? string.Empty,
-                battlefieldId,
-                command.BattlefieldTargetObjectIds,
-                defenderObjectIds,
-                hasUnitDefendTriggerTargetChoice,
-                out battlefieldDefenderMoveObjectId,
-                out battlefieldDefenderMoveObjectSourceId,
-                out battlefieldDefenderMoveCardNo,
-                out var battlefieldDefenderMoveRejection))
-        {
-            return battlefieldDefenderMoveRejection;
-        }
         var importedStaticBattleResponse = state.BattlefieldStates.TryGetValue(battlefieldId, out var importedBattlefield)
             && BattlefieldContestRules.IsInitialStaticContest(state, importedBattlefield, hasStateBasedCleanup: false)
             && attackerObjectIds.Count + defenderObjectIds.Count > 2;
@@ -11011,7 +10974,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                         FieldContext = new(cardObjects[id].CardNo!, "DEFEND", cardObjects[id].ObjectGeneration, battlefieldId) }));
             if (queue.Count > 0)
             {
-                var marker = BuildBattleResponseDeclarationContextMarker(battlefieldId, attackerObjectIds, defenderObjectIds, optionalCosts, command.BattlefieldTargetObjectIds,
+                var marker = BuildBattleResponseDeclarationContextMarker(battlefieldId, attackerObjectIds, defenderObjectIds, optionalCosts,
                     publicObjectBindings: CaptureBattlePublicBindings(attackState, attackerObjectIds.Concat(defenderObjectIds)));
                 var waiting = state with { Tick = state.Tick + 1, PlayerZones = playerZones, CardObjects = cardObjects,
                     UntilEndOfTurnEffects = SetBattleResponseDeclarationContextMarker(state.UntilEndOfTurnEffects, marker),
@@ -11036,7 +10999,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 attackerObjectIds,
                 defenderObjectIds,
                 optionalCosts,
-                command.BattlefieldTargetObjectIds,
                 publicObjectBindings: CaptureBattlePublicBindings(state with { CardObjects = cardObjects, PlayerZones = playerZones }, attackerObjectIds.Concat(defenderObjectIds)));
             var responseState = state with
             {
@@ -11086,7 +11048,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                             ["attackerObjectIds"] = attackerObjectIds.ToArray(),
                             ["defenderObjectIds"] = defenderObjectIds.ToArray(),
                             ["optionalCosts"] = optionalCosts.ToArray(),
-                            ["battlefieldTargetObjectIds"] = NormalizeTargetObjectIds(command.BattlefieldTargetObjectIds ?? []).ToArray(),
                             ["declarationContextPreserved"] = true
                         }),
                     new(
@@ -11102,7 +11063,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                             ["attackerObjectIds"] = attackerObjectIds.ToArray(),
                             ["defenderObjectIds"] = defenderObjectIds.ToArray(),
                             ["optionalCosts"] = optionalCosts.ToArray(),
-                            ["battlefieldTargetObjectIds"] = NormalizeTargetObjectIds(command.BattlefieldTargetObjectIds ?? []).ToArray(),
                             ["declarationContextPreserved"] = true
                         })
                 };
@@ -11125,11 +11085,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 defenderObjectIds))
         {
             var assignmentObjectLocations = ReconcileObjectLocations(state.ObjectLocations, playerZones);
-            var assignmentEffects = MarkBattleCombatStarted(state, optionalCosts, command.BattlefieldTargetObjectIds, attackerObjectIds, defenderObjectIds);
+            var assignmentEffects = MarkBattleCombatStarted(state, optionalCosts, attackerObjectIds, defenderObjectIds);
             if (!TryReadBattleResponseDeclarationContext(state, battlefieldId, out _))
                 assignmentEffects = SetBattleResponseDeclarationContextMarker(assignmentEffects,
                     BuildBattleResponseDeclarationContextMarker(battlefieldId, attackerObjectIds, defenderObjectIds,
-                        optionalCosts, command.BattlefieldTargetObjectIds,
+                        optionalCosts,
                         publicObjectBindings: CaptureBattlePublicBindings(state, attackerObjectIds.Concat(defenderObjectIds))));
             var assignmentState = state with
             {
@@ -11157,8 +11117,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                         ["battlefieldId"] = battlefieldId,
                         ["attackerObjectIds"] = attackerObjectIds.ToArray(),
                         ["defenderObjectIds"] = defenderObjectIds.ToArray(),
-                        ["optionalCosts"] = optionalCosts.ToArray(),
-                        ["battlefieldTargetObjectIds"] = Array.Empty<string>()
+                        ["optionalCosts"] = optionalCosts.ToArray()
                     }),
                 new(
                     "BATTLE_DAMAGE_ASSIGNMENT_OPENED",
@@ -11395,11 +11354,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         void FinishBattleCleanup(List<GameEvent> events)
         {
-            if (!string.IsNullOrWhiteSpace(battlefieldDefenderMoveObjectId))
-                TryResolveBattlefieldDefenderMoveToBaseTrigger(state, playerZones, cardObjects,
-                    defendingPlayerId ?? string.Empty, battlefieldId, attackerObjectId, battlefieldDefenderMoveObjectId,
-                    battlefieldDefenderMoveObjectSourceId, battlefieldDefenderMoveCardNo, events);
-
             var locations = ReconcileObjectLocations(state.ObjectLocations, playerZones);
             ApplyBattleCleanup(playerZones, cardObjects, locations, battlefieldId, attackerObjectIds, defenderObjectIds, events,
                 beforeAttackerRecall: () => CaptureAttackingBattleDraw(state with { PlayerZones = playerZones, CardObjects = cardObjects },
@@ -11417,8 +11371,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             combatEvents.Insert(0, new GameEvent("BATTLE_DECLARED", $"{intent.PlayerId} 声明战斗",
                 new Dictionary<string, object?> { ["playerId"] = intent.PlayerId, ["battlefieldId"] = battlefieldId,
                     ["attackerObjectIds"] = attackerObjectIds.ToArray(), ["defenderObjectIds"] = defenderObjectIds.ToArray(),
-                    ["optionalCosts"] = optionalCosts.ToArray(), ["battlefieldTargetObjectIds"] = new[] { battlefieldDefenderMoveObjectId }
-                        .Where(id => !string.IsNullOrWhiteSpace(id)).ToArray() }));
+                    ["optionalCosts"] = optionalCosts.ToArray() }));
             return new(true, null, pendingResult, combatEvents, ResolutionResult.BuildSnapshots(pendingResult), BuildCorePrompts(pendingResult));
         }
 
@@ -11625,10 +11578,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     ["battlefieldId"] = battlefieldId,
                     ["attackerObjectIds"] = attackerObjectIds.ToArray(),
                     ["defenderObjectIds"] = defenderObjectIds.ToArray(),
-                    ["optionalCosts"] = optionalCosts.ToArray(),
-                    ["battlefieldTargetObjectIds"] = new[] { battlefieldDefenderMoveObjectId }
-                        .Where(objectId => !string.IsNullOrWhiteSpace(objectId))
-                        .ToArray()
+                    ["optionalCosts"] = optionalCosts.ToArray()
                 })
         };
         events.AddRange(combatEvents);
@@ -12189,8 +12139,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         string BattlefieldId,
         string[] AttackerObjectIds,
         string[] DefenderObjectIds,
-        string[] OptionalCosts,
-        string[] BattlefieldTargetObjectIds)
+        string[] OptionalCosts)
     {
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public string? InitialFocusPlayerId { get; init; }
@@ -12211,7 +12160,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         IReadOnlyList<string> attackerObjectIds,
         IReadOnlyList<string> defenderObjectIds,
         IReadOnlyList<string> optionalCosts,
-        IReadOnlyList<string>? battlefieldTargetObjectIds,
         string? initialFocusPlayerId = null,
         string? initialAttackingPlayerId = null,
         bool combatStarted = false,
@@ -12223,8 +12171,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             battlefieldId,
             attackerObjectIds.ToArray(),
             defenderObjectIds.ToArray(),
-            optionalCosts.ToArray(),
-            NormalizeTargetObjectIds(battlefieldTargetObjectIds ?? []).ToArray()) {
+            optionalCosts.ToArray()) {
                 InitialFocusPlayerId = initialFocusPlayerId, InitialAttackingPlayerId = initialAttackingPlayerId,
                 CombatStarted = combatStarted, InitialRolesEstablished = initialRolesEstablished, CeasedTokens = ceasedTokens,
                 PublicObjectBindings = publicObjectBindings };
@@ -12257,7 +12204,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         string battlefieldId,
         out BattleResponseDeclarationContext context)
     {
-        context = new BattleResponseDeclarationContext(string.Empty, [], [], [], []);
+        context = new BattleResponseDeclarationContext(string.Empty, [], [], []);
         var marker = state.UntilEndOfTurnEffects?.FirstOrDefault(effectId =>
             effectId?.StartsWith(BattleResponseDeclarationContextPrefix, StringComparison.Ordinal) == true);
         if (string.IsNullOrWhiteSpace(marker))
@@ -12273,7 +12220,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             if (parsed is null || string.IsNullOrWhiteSpace(parsed.BattlefieldId)
                 || !state.CardObjects.ContainsKey(parsed.BattlefieldId)
                 || !state.CardObjects[parsed.BattlefieldId].Tags.Contains(P6TokenFactoryCatalog.BattlefieldCardTag)
-                || parsed.OptionalCosts is null || parsed.BattlefieldTargetObjectIds is null
+                || parsed.OptionalCosts is null
                 || parsed.AttackerObjectIds is not { Length: > 0 } || parsed.DefenderObjectIds is not { Length: > 0 }
                 || parsed.AttackerObjectIds.Concat(parsed.DefenderObjectIds).Distinct(StringComparer.Ordinal).Count()
                     != parsed.AttackerObjectIds.Length + parsed.DefenderObjectIds.Length
@@ -12486,7 +12433,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 || importedStaticContest)
             && optionalCosts.Count == 1
             && optionalCosts.Contains(DeclareBattleOptionalCost, StringComparer.Ordinal)
-            && NormalizeTargetObjectIds(command.BattlefieldTargetObjectIds ?? []).Count == 0
             && (attackerObjectIds.Count > 1 || defenderObjectIds.Count > 1);
     }
 
@@ -13788,159 +13734,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         return false;
-    }
-
-    private static bool TryResolveBattlefieldDefenderMoveToBaseChoice(
-        MatchState state,
-        IReadOnlyDictionary<string, PlayerZones> playerZones,
-        string defendingPlayerId,
-        string battlefieldId,
-        IReadOnlyList<string>? battlefieldTargetObjectIds,
-        IReadOnlyList<string> defenderObjectIds,
-        bool allowUnitDefendTriggerTargets,
-        out string? targetObjectId,
-        out string battlefieldObjectId,
-        out string? battlefieldCardNo,
-        out ResolutionResult rejection)
-    {
-        targetObjectId = null;
-        battlefieldObjectId = string.Empty;
-        battlefieldCardNo = null;
-        rejection = default!;
-
-        if (!TryGetBattlefieldCardObject(playerZones, state.CardObjects, battlefieldId, out battlefieldObjectId, out var battlefieldState)
-            || string.IsNullOrWhiteSpace(defendingPlayerId)
-            || !SourceObjectControlledByPlayerOrLegacyOwned(battlefieldState, defendingPlayerId)
-            || !BattlefieldTriggerSpecRules.TryGetTrigger(
-                battlefieldState.CardNo,
-                BattlefieldTriggerSpecRules.IsBattlefieldDefendMoveFriendlyUnitToBaseTrigger,
-                out var trigger)
-            || !BattlefieldTriggerSpecRules.IsBattlefieldDefendMoveFriendlyUnitToBaseTrigger(trigger))
-        {
-            return true;
-        }
-
-        battlefieldCardNo = battlefieldState.CardNo;
-        var requestedTargetObjectIds = NormalizeTargetObjectIds(battlefieldTargetObjectIds ?? []);
-        var resolvedBattlefieldObjectId = battlefieldObjectId;
-        var legalTargetObjectIds = playerZones.TryGetValue(defendingPlayerId, out var defenderZones)
-            ? defenderZones.Battlefields
-                .Where(candidateObjectId => IsFriendlyUnitAtBattlefieldTriggerSource(
-                    playerZones,
-                    state.CardObjects,
-                    state.ObjectLocations,
-                    defendingPlayerId,
-                    candidateObjectId,
-                    resolvedBattlefieldObjectId))
-                .ToArray()
-            : [];
-        var legalTargetObjectIdSet = legalTargetObjectIds.ToHashSet(StringComparer.Ordinal);
-        var requestedFriendlyTargetObjectIds = requestedTargetObjectIds
-            .Where(requestedTargetObjectId => legalTargetObjectIdSet.Contains(requestedTargetObjectId))
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-        if (requestedFriendlyTargetObjectIds.Length == 0)
-        {
-            if (requestedTargetObjectIds.Count > 0 && !allowUnitDefendTriggerTargets)
-            {
-                rejection = RejectWithCorePrompts(
-                    state,
-                    "该战场效果最多选择 1 个此战场友方单位。",
-                    ErrorCodes.InvalidTarget);
-                return false;
-            }
-
-            return true;
-        }
-
-        if (requestedFriendlyTargetObjectIds.Length != 1
-            || (requestedTargetObjectIds.Count != requestedFriendlyTargetObjectIds.Length
-                && !allowUnitDefendTriggerTargets))
-        {
-            rejection = RejectWithCorePrompts(
-                state,
-                "该战场效果最多选择 1 个此战场友方单位。",
-                ErrorCodes.InvalidTarget);
-            return false;
-        }
-
-        targetObjectId = requestedFriendlyTargetObjectIds[0];
-        return true;
-    }
-
-    private static bool TryResolveBattlefieldDefenderMoveToBaseTrigger(
-        MatchState state,
-        Dictionary<string, PlayerZones> playerZones,
-        Dictionary<string, CardObjectState> cardObjects,
-        string playerId,
-        string battlefieldId,
-        string sourceObjectId,
-        string targetObjectId,
-        string battlefieldObjectId,
-        string? battlefieldCardNo,
-        List<GameEvent> events)
-    {
-        if (string.IsNullOrWhiteSpace(playerId)
-            || !playerZones.TryGetValue(playerId, out var zones)
-            || !zones.Battlefields.Contains(targetObjectId, StringComparer.Ordinal)
-            || string.IsNullOrWhiteSpace(battlefieldObjectId)
-            || !cardObjects.TryGetValue(battlefieldObjectId, out var battlefieldState)
-            || !SourceObjectControlledByPlayerOrLegacyOwned(battlefieldState, playerId)
-            || !BattlefieldTriggerSpecRules.TryGetTrigger(
-                battlefieldState.CardNo,
-                BattlefieldTriggerSpecRules.IsBattlefieldDefendMoveFriendlyUnitToBaseTrigger,
-                out var trigger)
-            || !BattlefieldTriggerSpecRules.IsBattlefieldDefendMoveFriendlyUnitToBaseTrigger(trigger)
-            || !cardObjects.TryGetValue(targetObjectId, out var targetState)
-            || !targetState.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
-            || !SourceObjectControlledByPlayerOrLegacyOwned(targetState, playerId)
-            || BattlefieldLocalRules.PreventsMoveToBase(state with { PlayerZones = playerZones, CardObjects = cardObjects }, targetObjectId))
-        {
-            return false;
-        }
-
-        var movementObservation = CaptureMovementObservers(state, cardObjects, targetObjectId, playerId, "BASE");
-        targetState = cardObjects[targetObjectId];
-        playerZones[playerId] = zones with
-        {
-            Battlefields = RemoveFromZone(zones.Battlefields, targetObjectId),
-            Base = zones.Base.Contains(targetObjectId, StringComparer.Ordinal)
-                ? zones.Base
-                : zones.Base.Concat([targetObjectId]).ToArray()
-        };
-        cardObjects[targetObjectId] = targetState with
-        {
-            IsAttacking = false,
-            IsDefending = false
-        };
-
-        events.Add(new GameEvent(
-            "BATTLEFIELD_TRIGGER_RESOLVED",
-            $"{playerId} 防守战场并将单位移动到基地",
-            new Dictionary<string, object?>
-            {
-                ["playerId"] = playerId,
-                ["battlefieldId"] = battlefieldId,
-                ["battlefieldObjectId"] = battlefieldObjectId,
-                ["battlefieldCardNo"] = battlefieldCardNo,
-                ["trigger"] = trigger.Kind,
-                ["sourceObjectId"] = sourceObjectId,
-                ["targetObjectId"] = targetObjectId
-            }));
-        events.Add(new GameEvent(
-            "UNIT_MOVED_TO_BASE",
-            $"{GameEventText.ObjectName(playerZones, cardObjects, targetObjectId, "一名单位")}因防守技能移动到基地",
-            new Dictionary<string, object?>
-            {
-                ["playerId"] = playerId,
-                ["sourceObjectId"] = battlefieldObjectId,
-                ["targetObjectId"] = targetObjectId,
-                ["originZone"] = MoveUnitBattlefieldZone,
-                ["destinationZone"] = MoveUnitBaseZone,
-                ["reason"] = trigger.Kind
-            }));
-        events.Add(movementObservation);
-        return true;
     }
 
     private static void CreateBattlefieldUnitTokensInBase(
@@ -16466,8 +16259,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 declarationContext.BattlefieldId ?? string.Empty,
                 declarationContext.AttackerObjectIds,
                 declarationContext.DefenderObjectIds,
-                declarationContext.OptionalCosts,
-                declarationContext.BattlefieldTargetObjectIds)
+                declarationContext.OptionalCosts)
             : new DeclareBattleCommand(
                 battle.BattlefieldObjectId ?? string.Empty,
                 battle.AttackerObjectIds,
@@ -16552,7 +16344,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     ["battleId"] = battle.BattleId,
                     ["attackingPlayerId"] = attackingPlayerId,
                     ["optionalCosts"] = (battleCommand.OptionalCosts ?? []).ToArray(),
-                    ["battlefieldTargetObjectIds"] = NormalizeTargetObjectIds(battleCommand.BattlefieldTargetObjectIds ?? []).ToArray(),
                     ["declarationContextPreserved"] = true,
                     ["passedPriorityPlayerIds"] = state.Seats.Keys
                         .OrderBy(playerId => playerId, StringComparer.Ordinal)
@@ -16595,7 +16386,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             events[0] = events[0] with { Payload = new Dictionary<string, object?>(events[0].Payload!) {
                 ["battlefieldObjectId"] = focusedBattle.BattlefieldId,
                 ["optionalCosts"] = focusedBattle.OptionalCosts,
-                ["battlefieldTargetObjectIds"] = focusedBattle.BattlefieldTargetObjectIds,
                 ["declarationContextPreserved"] = true
             } };
         }
@@ -16640,7 +16430,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 var payload = new Dictionary<string, object?>(events[^1].Payload!) {
                     ["battlefieldObjectId"] = closingBattle.BattlefieldId,
                     ["optionalCosts"] = closingBattle.OptionalCosts,
-                    ["battlefieldTargetObjectIds"] = closingBattle.BattlefieldTargetObjectIds,
                     ["declarationContextPreserved"] = true
                 };
                 events[^1] = events[^1] with { Payload = payload };
@@ -20241,34 +20030,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         return manaDelta;
-    }
-
-    private static bool IsFriendlyUnitAtBattlefieldTriggerSource(
-        IReadOnlyDictionary<string, PlayerZones> playerZones,
-        IReadOnlyDictionary<string, CardObjectState> cardObjects,
-        IReadOnlyDictionary<string, ObjectLocationState> objectLocations,
-        string playerId,
-        string targetObjectId,
-        string battlefieldObjectId)
-    {
-        if (string.IsNullOrWhiteSpace(battlefieldObjectId)
-            || !playerZones.TryGetValue(playerId, out var zones)
-            || !zones.Battlefields.Contains(targetObjectId, StringComparer.Ordinal)
-            || !cardObjects.TryGetValue(targetObjectId, out var cardObject)
-            || !SourceObjectControlledByPlayerOrLegacyOwned(cardObject, playerId)
-            || !cardObject.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal))
-        {
-            return false;
-        }
-
-        if (!objectLocations.TryGetValue(targetObjectId, out var location)
-            || !string.Equals(location.Zone, MoveUnitBattlefieldZone, StringComparison.Ordinal)
-            || string.IsNullOrWhiteSpace(location.BattlefieldObjectId))
-        {
-            return true;
-        }
-
-        return string.Equals(location.BattlefieldObjectId, battlefieldObjectId, StringComparison.Ordinal);
     }
 
     internal static bool IsSpellPlayBehavior(CardBehaviorDefinition behavior)

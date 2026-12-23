@@ -110,13 +110,6 @@ internal static class BattlefieldTriggerSpecRules
             && trigger.RuneCallCount == 1
             && trigger.Optional == true;
 
-    public static bool IsDeclareBattlePromptDefenderUnitTargetBattlefieldTrigger(TriggerSpec trigger)
-    {
-        return string.Equals(trigger.Timing, TriggerTimings.BattlefieldDefended, StringComparison.Ordinal)
-            && (string.Equals(trigger.TargetScope, TriggerTargetScopes.DefenderUnitAtThisBattlefield, StringComparison.Ordinal)
-                || string.Equals(trigger.TargetScope, TriggerTargetScopes.FriendlyUnitAtThisBattlefield, StringComparison.Ordinal));
-    }
-
     public static bool IsBattlefieldHeldGrantBoonTrigger(TriggerSpec trigger)
     {
         return string.Equals(trigger.Kind, TriggerKinds.BattlefieldHeldGrantBoon, StringComparison.Ordinal)

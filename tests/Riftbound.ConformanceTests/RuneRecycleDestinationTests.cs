@@ -69,7 +69,7 @@ public sealed class RuneRecycleDestinationTests
         Restore(done.State);
     }
 
-    internal static DeclareBattleCommand Battle() => new("THUNDER", ["ATTACKER"], ["DEFENDER"], ["COMBAT_ASSIGNMENT"], BattlefieldTargetObjectIds: []);
+    internal static DeclareBattleCommand Battle() => new("THUNDER", ["ATTACKER"], ["DEFENDER"], ["COMBAT_ASSIGNMENT"]);
 
     internal static MatchState ConquestPosition(int runeCount = 1, bool exhausted = false)
     {
