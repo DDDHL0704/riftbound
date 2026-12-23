@@ -415,10 +415,19 @@ test("a spell with one target goes to the next one when the first costs too much
     assert.deepEqual((await sent(spell, { tax: { W: 1 } }))?.[0].toSorted() ?? null, expected);
   }
   // One of the two effects of 炫音返场 is such a spell.
-  const [encore] = casting("炫音返场", { requiredModeCount: 2, modeChoices: [{ mode: "DAMAGE", ...upTo(1, "V", "W"), minTargetCount: 1 }, { mode: "MINIONS", ...upTo(0) }] });
-  const hits = (cmd) => cmd.modeChoices.flatMap((m) => m.targetObjectIds);
-  const cmd = await paid(encore, async (cmd) => ({ quote: { isValid: true, canPay: !hits(cmd).includes("W"), cost: { missingPower: 1, genericPower: 1, powerByTrait: {} } }, added: [] }));
-  assert.deepEqual([hits(encore.cmd), hits(cmd)], [["W"], ["V"]]);
+  const damage = (...ids) => ({ mode: "DAMAGE", ...upTo(1, ...ids), minTargetCount: 1 });
+  const encore = (level, ...modeChoices) => casting("炫音返场", { requiredModeCount: 2, modeChoices }, level)[0];
+  const hits = (cmd) => cmd && cmd.modeChoices.map((m) => m.targetObjectIds.join());
+  const dear = async (cmd) => ({ quote: { isValid: true, canPay: !hits(cmd).includes("W"), cost: { missingPower: 1, genericPower: 1, powerByTrait: {} } }, added: [] });
+  const tokens = encore("normal", damage("V", "W"), { mode: "MINIONS", ...upTo(0) });
+  assert.deepEqual([hits(tokens.cmd), hits(await paid(tokens, dear))], [["W", ""], ["V", ""]]);
+  // Its own unit, taken to be made stronger, is not hurt in the place of the other.
+  for (const level of LEVELS) {
+    for (let i = 0; i < 20; i++) {
+      const both = encore(level, damage("U1", "W"), { mode: "MIGHT", ...upTo(2, "U1", "W") });
+      assert.deepEqual(hits(await paid(both, dear)), hits(both.cmd)[0] === "U1" ? ["U1", "U1"] : null);
+    }
+  }
   // No other target helps where the card itself cannot be paid.
   asks.length = 0;
   assert.deepEqual(await sent(one("冥火销魂", ["V", "W"]), { own: { blue: 1 }, asks }), null);
