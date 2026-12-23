@@ -1,0 +1,54 @@
+// Run from clients/web with node --test scripts/barSpot.test.mjs. Vite resolves the app's TypeScript imports.
+import { strict as assert } from "node:assert";
+import { test } from "node:test";
+import { runnerImport } from "vite";
+
+const { barPlaces, choosePlace } = (await runnerImport("./src/ui/table/barSpot.ts")).module;
+
+const rect = (left, top, right, bottom) => ({ left, top, right, bottom });
+/** The table of a 1440 × 900 window. */
+const BOARD = rect(60, 0, 1135, 900);
+const PARTS = { side: rect(60, 652, 1135, 800), hand: rect(60, 800, 1135, 900), runes: rect(698, 660, 946, 790), fields: rect(75, 190, 960, 642) };
+const at = (p, height) => rect(BOARD.left + p.left, BOARD.top + p.top, BOARD.left + p.left + p.width, BOARD.top + p.top + height);
+const card = (left, top) => ({ at: rect(left, top, left + 104, top + 145), zone: false });
+const zone = (r) => ({ at: r, zone: true });
+const AT_BASE = card(300, 665), MY_UNIT = card(240, 470), THEIR_UNIT = card(690, 215), THEIR_BASE = card(400, 55);
+
+const pick = (now, { later = [], held, height = 115 } = {}) => {
+  const places = barPlaces(BOARD, PARTS, height);
+  return places[choosePlace(places.map((p) => at(p, height)), places.findIndex((p) => p.by === held), now, later)].by;
+};
+
+test("the bar opens right over the hand, clear of the runes", () => {
+  const [first] = barPlaces(BOARD, PARTS, 115);
+  assert.equal(first.by, "hand");
+  assert.ok(at(first, 115).right < PARTS.runes.left && at(first, 115).bottom <= PARTS.hand.top);
+  assert.equal(pick([THEIR_UNIT, THEIR_BASE]), "hand");
+});
+
+test("it steps aside for what can be picked, no further than it has to", () => {
+  assert.equal(pick([AT_BASE]), "foot");
+  assert.equal(pick([AT_BASE, MY_UNIT]), "middle");
+  assert.equal(pick([AT_BASE, MY_UNIT], { height: 260 }), "top");
+});
+
+test("once open it stays, unless something to pick is under it", () => {
+  assert.equal(pick([THEIR_UNIT], { held: "foot" }), "foot");
+  assert.equal(pick([], { held: "top" }), "top");
+  assert.equal(pick([AT_BASE], { held: "hand" }), "foot");
+});
+
+test("a place that will do for the later steps too comes first", () => {
+  assert.equal(pick([THEIR_UNIT], { later: [AT_BASE] }), "foot");
+});
+
+test("a base or a battlefield still shows under the bar while most of it is clear", () => {
+  const base = rect(276, 660, 682, 789);
+  assert.equal(pick([zone(base)]), "foot");
+  assert.equal(pick([zone(base), zone(rect(75, 190, 510, 642)), zone(rect(525, 190, 960, 642))]), "foot");
+});
+
+test("no room left of the runes: it opens over the player's side", () => {
+  const places = barPlaces(BOARD, { ...PARTS, runes: rect(460, 660, 700, 790) }, 115);
+  assert.deepEqual(places.map((p) => p.by), ["foot", "middle", "top"]);
+});

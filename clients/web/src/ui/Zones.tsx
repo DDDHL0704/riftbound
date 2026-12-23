@@ -12,6 +12,9 @@ import { PlayerTime } from "./table/Clock";
 /** `still`: drawn in place at once, without gliding over from where the object was before (see Battlefield). */
 export type RenderObject = (id: string, size?: "board" | "hand" | "hero" | "mini" | "rune", opts?: { peek?: boolean; still?: boolean }) => ReactNode;
 
+/** A card's height for a width of 1 (--card-ratio): what one lying down takes of its row. */
+const CARD_RATIO = 1.398;
+
 /** Which public pile is open; its cards are read from the live snapshot. */
 export type ZoneView = { title: string; playerId: string; zone: "graveyard" | "banished" } | null;
 
@@ -286,6 +289,8 @@ type BattlefieldProps = {
   mark?: "picked" | "linked" | null;
   /** Something waits on the chain, so a battle here may still change before damage. */
   chainPending?: boolean;
+  /** What each unit deals in the battle here, while that is being assigned. */
+  damagePool?: Record<string, number>;
   /** The viewer is about to conquer this battlefield, and what that brings. */
   conquest?: Conquest | null;
   /** A spell duel is on here: who holds focus. */
@@ -338,7 +343,8 @@ function FieldNote({
 /** One sentence for the might totals' tooltip: the battle forecast while there is one. */
 function mightTitle(might: FieldMight) {
   const fc = might.forecast;
-  if (!fc) return `合计战力：对手 ${might.opp}，你 ${might.me}`;
+  const totals = `合计战力：对手 ${might.opp}，你 ${might.me}`;
+  if (!fc) return totals;
   const who = (s: "me" | "opp") => (s === "me" ? "你" : "对手");
   // The side that does not end up with the battlefield (either side when nobody does).
   const loser = fc.holder === fc.attacker ? (fc.attacker === "me" ? "opp" : "me") : fc.attacker;
@@ -348,7 +354,7 @@ function mightTitle(might: FieldMight) {
       : fc.holder === fc.attacker
         ? `${who(loser)}的单位全部阵亡，${who(fc.holder)}拿下此战场`
         : `${who(loser)}的单位${fc.wiped[loser] ? "全部阵亡" : "被召回"}，${who(fc.holder)}守住此战场`;
-  return `预估${outcome}；伤害由对方分配${fc.unsure ? "，待命牌或结算链上的效果仍可能改变结果" : ""}`;
+  return `${totals}。预估${outcome}；伤害由对方分配${fc.unsure ? "，待命牌或结算链上的效果仍可能改变结果" : ""}`;
 }
 
 /** Each side's total might, in the card's corner facing that side's units; in a battle, who ends up with it and who is wiped out. */
@@ -363,6 +369,7 @@ function MightTotals({ might }: { might: FieldMight }) {
           className={[
             "field__might",
             `field__might--${side}`,
+            fc ? "is-battle" : "",
             fc?.holder === side ? "is-hold" : "",
             fc?.wiped[side] ? "is-out" : "",
             fc?.unsure ? "is-unsure" : "",
@@ -378,7 +385,7 @@ function MightTotals({ might }: { might: FieldMight }) {
 }
 
 export function Battlefield(props: BattlefieldProps) {
-  const { bf, meId, oppId, objects, render, onZone, legal, hover, related, mark, chainPending } = props;
+  const { bf, meId, oppId, objects, render, onZone, legal, hover, related, mark, chainPending, damagePool } = props;
   const info = cardInfo(bf.cardNo);
   const mine = bf.unitsBySide[meId] ?? [];
   const theirs = oppId ? bf.unitsBySide[oppId] ?? [] : [];
@@ -403,7 +410,7 @@ export function Battlefield(props: BattlefieldProps) {
       !o.isFaceDown &&
       !placed.has(o.objectId),
   );
-  const might = fieldMight(bf, objects, meId, oppId, chainPending);
+  const might = fieldMight(bf, objects, meId, oppId, chainPending, damagePool);
   // The battlefield itself can be the source (a delay on scoring it): name it by its card.
   const conquestSource =
     [
@@ -414,6 +421,10 @@ export function Battlefield(props: BattlefieldProps) {
       ),
     ].join("、") || null;
   const looseOf = (mineSide: boolean) => loose.filter((o) => ((o.controllerId ?? o.ownerId) === meId) === mineSide).map((o) => o.objectId);
+  const rows = { opp: [...theirs, ...looseOf(false)], me: [...mine, ...looseOf(true)] };
+  // How wide the fuller row is, in upright cards and gaps: on a wide table the units are sized to lie side by side.
+  const upright = (ids: string[]) => ids.reduce((n, id) => n + (objects[id]?.isExhausted ? CARD_RATIO : 1), 0);
+  const fuller = upright(rows.opp) > upright(rows.me) ? rows.opp : rows.me;
   const renderSlot = (s: (typeof slots)[number]) =>
     s.objectId && objects[s.objectId] ? (
       // Still: a card placed from the hand used to glide over with the hand's shared layout animation and was missing
@@ -432,8 +443,9 @@ export function Battlefield(props: BattlefieldProps) {
       data-oid={bf.battlefieldObjectId}
       data-drop={`BATTLEFIELD:${bf.battlefieldObjectId}`}
       aria-label={`战场 ${info?.name ?? ""}，${status}`}
+      style={{ "--row-cards": Math.max(1, upright(fuller)), "--row-gaps": Math.max(0, fuller.length - 1) } as CSSProperties}
     >
-      <Crowd className="field__row field__row--opp">{[...theirs, ...looseOf(false)].map((id) => render(id))}</Crowd>
+      <Crowd className="field__row field__row--opp">{rows.opp.map((id) => render(id))}</Crowd>
       <div className="field__mid">
         {theirSlots.length > 0 && <div className="field__standby field__standby--opp">{theirSlots.map(renderSlot)}</div>}
         <div className="field__cardwrap">
@@ -468,7 +480,7 @@ export function Battlefield(props: BattlefieldProps) {
         </div>
         {mySlots.length > 0 && <div className="field__standby field__standby--me">{mySlots.map(renderSlot)}</div>}
       </div>
-      <Crowd className="field__row field__row--me">{[...mine, ...looseOf(true)].map((id) => render(id))}</Crowd>
+      <Crowd className="field__row field__row--me">{rows.me.map((id) => render(id))}</Crowd>
     </section>
   );
 }

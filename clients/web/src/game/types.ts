@@ -209,7 +209,14 @@ export type Snapshot = {
     winnerPlayerId?: string | null;
     winningScore: number;
     roomStatus: string;
-    battle?: { isActive: boolean; battlefieldObjectId?: string | null; attackerObjectIds: string[]; defenderObjectIds: string[] };
+    battle?: {
+      isActive: boolean;
+      battlefieldObjectId?: string | null;
+      attackerObjectIds: string[];
+      defenderObjectIds: string[];
+      /** While damage is being assigned: what each unit in the battle deals. Watchers and replays are not sent it. */
+      damageAssignment?: { isPending: boolean; damagePool?: Record<string, number> };
+    };
     spellDuel?: { isActive: boolean; isClosed?: boolean; battlefieldObjectId?: string | null; focusPlayerId?: string | null };
     /** A resolving effect waits for its player to play a card (幽灵主母 plays a unit from the graveyard). */
     pendingEffectPlay?: { playerId: string; optional: boolean; step: string; reason: string } | null;

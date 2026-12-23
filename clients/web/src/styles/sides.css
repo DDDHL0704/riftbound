@@ -40,6 +40,12 @@
 .side--me {
   border-top: 1px solid var(--line);
 }
+/* A large window: the units at a base grow with it, past the size cards share on every page (--board-w in base.css). */
+@media (min-width: 1600px) {
+  .board {
+    --board-w: clamp(56px, 8.4vh, 124px);
+  }
+}
 
 /* Not a scroll box: overflow-x: auto also turns overflow-y into auto, which clipped the action menu a
    legend or champion opens above itself and hid the champion's button past the right edge. When the row
