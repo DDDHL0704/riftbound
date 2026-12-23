@@ -413,6 +413,42 @@ public sealed class DancingGrenadeTests
         await RideTheWindCurrentMovementTests.Replay(initial, driver);
     }
 
+    // The card made into a token that copies it.
+    internal static CardObjectState Image(CardObjectState card)
+        => card with { TokenFactoryCardNo = P6TokenFactoryCatalog.ImageTokenCardNo,
+            CopyFaceTransitions = [new(0, card.ObjectGeneration, P6TokenFactoryCatalog.ImageTokenCardNo, card.CardNo!)] };
+
+    [Fact]
+    public async Task ThePhoenixIsPlayedForAnImageASpellDestroyed()
+    {
+        var initial = CommonTriggerTimingTests.Change(WithPhoenix("OGN·219/298", "P2"), "VICTIM", Image);
+        var driver = Driver(initial, "image-phoenix");
+        await Cast(driver);
+        Assert.False(driver.State.CardObjects.ContainsKey("VICTIM"));
+        await Decline(driver);
+        var cost = Assert.IsType<PendingPaymentState>(driver.State.PendingPayment);
+        await driver.Act("P1", new PayCostCommand(cost.PaymentId, cost.PaymentWindow, ["PAY"]));
+        await driver.Top();
+        await driver.Act("P1", new PlayCardCommand("PHOENIX", DestructionGraveyardFamilyTests.Phoenix, []));
+        while (driver.State.StackItems.Count > 0) await driver.Top();
+        Assert.Contains("PHOENIX", driver.State.PlayerZones["P1"].Base);
+        await RideTheWindCurrentMovementTests.Replay(initial, driver);
+    }
+
+    [Fact]
+    public async Task AnImageThatCeasedToExistStillGaveItsControllerTheReplay()
+    {
+        var initial = CommonTriggerTimingTests.Change(Position(), "VICTIM", unit => Image(unit) with { Damage = 3 });
+        var driver = Driver(initial, "image-handoff");
+        await Cast(driver);
+        Assert.False(driver.State.CardObjects.ContainsKey("VICTIM"));
+        await driver.Act("P2", new PlayCardCommand("GRENADE", Card, ["HOST"]));
+        await driver.Top();
+        Assert.Equal(3, driver.State.CardObjects["HOST"].Damage);
+        await Decline(driver);
+        await RideTheWindCurrentMovementTests.Replay(initial, driver);
+    }
+
     [Fact]
     public async Task ARealFriendlyTargetGivesItsControllerTheSameReplayPermission()
     {
