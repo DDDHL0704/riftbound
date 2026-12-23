@@ -33,6 +33,15 @@ public sealed class SavedEntryFieldTests
         Assert.True(lost.Length == 0, "Lost when a save is read: " + string.Join(", ", lost));
     }
 
+    // Instructions such as "first your unit, then theirs" go by the position, so a target that is gone must leave its place empty.
+    [Fact]
+    public void ATargetThatIsGoneLeavesItsPlaceEmpty()
+    {
+        var read = typeof(MatchState).GetMethod("NormalizeStackItems", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var entry = new StackItemState("ENTRY", "P1", "SPELL", "EFFECT", "CARD", ["MINE", "THEIRS"]) with { TargetObjectIds = ["", "THEIRS"] };
+        Assert.Equal(["", "THEIRS"], Assert.Single((IEnumerable<StackItemState>)read.Invoke(null, [new[] { entry }])!).TargetObjectIds);
+    }
+
     // Any value other than the one a new entry starts with.
     private static object Sample(Type type)
     {

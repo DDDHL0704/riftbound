@@ -402,7 +402,8 @@ public sealed partial record StackItemState
         SourceObjectId = Normalize(sourceObjectId);
         EffectKind = Normalize(effectKind);
         CardNo = Normalize(cardNo);
-        TargetObjectIds = NormalizeList(targetObjectIds);
+        // A target that became illegal leaves its place empty, because instructions go by the position (CN 355.11).
+        TargetObjectIds = (targetObjectIds ?? []).Select(id => id?.Trim() ?? string.Empty).ToArray();
         DamageAmount = Math.Max(0, damageAmount);
         EffectRepeatCount = Math.Max(1, effectRepeatCount);
         OptionalCosts = NormalizeList(optionalCosts);
