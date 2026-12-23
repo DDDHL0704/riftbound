@@ -23,7 +23,7 @@ import type {
   RoomPage,
   RoomQuery,
   RoomRow,
-  SealedPackChoice,
+  InviteOptions,
   SealedSet,
   ServerMessage,
   ReplayFrame,
@@ -39,6 +39,7 @@ import type {
 } from "../game/types";
 import { checkForUpdate } from "./version";
 import { frameLines } from "../game/replay";
+import type { SealedTerms } from "../game/sealed";
 import { startWatch, takeFrame, type Watch, type WatchMessage } from "../game/watch";
 
 /**
@@ -86,13 +87,8 @@ export type EventBatch = { seq: number; events: GameEvent[] };
 export type OnlinePlayer = { handle: string; displayName?: string; status: string; avatarCardNo?: string | null; tier: string; rating: number };
 /** A line of the lobby's shared chat. */
 export type LobbyChatLine = { messageId: string; playerId: string; text: string; sentAtUtc: string };
-/** The room an invitation opens: the same choices as a friend room. */
-export type InviteOptions = { openingRule: string; bestOf: 1 | 3 };
-/**
- * A rematch (#1242): the finished room it was asked from and what the new private table repeats. Sealed deals new
- * packs: one set (six each) or the mix in order; a draft, new packs of the same four sets.
- */
-export type RematchTerms = { roomId: string; format: "constructed" | "sealed"; setCode?: string | null; packs?: SealedPackChoice[] | null; twoPlayerDraft?: boolean; draftSets?: string[] | null };
+/** A rematch (#1242): the finished room it was asked from. The invitation's options say what the new table repeats. */
+export type RematchTerms = { roomId: string };
 /** An invitation to this player. `deadline` is this browser's clock: the server lets it lapse 30 s after sending. */
 export type IncomingInvite = { inviteId: string; from: string; options: InviteOptions; deadline: number; rematch?: RematchTerms };
 /** The invitation this tab sent and is waiting on; `rematch` is the finished room a rematch was asked from. */
@@ -291,7 +287,12 @@ const FIRST_RETRY_MS = 1000;
  */
 const PUT_OUT_MS = 1000;
 
-const readKeys = (ns: string) => readJson<Record<string, string>>(() => localStorage, storageKeys(ns).keys) ?? {};
+/** The keys this device holds. They carry no server: they are the last login's, and count only where that one may be used. */
+function readKeys(ns: string): Record<string, string> {
+  const k = storageKeys(ns);
+  const last = readJson<{ server: string }>(() => localStorage, k.last);
+  return (usable(last?.server) && readJson<Record<string, string>>(() => localStorage, k.keys)) || {};
+}
 
 /** The key this device holds for a name, if any. */
 function keyFor(ns: string, handle: string): string | undefined {
@@ -303,17 +304,20 @@ function keyFor(ns: string, handle: string): string | undefined {
 function loadSaved(ns: string): Saved | null {
   const k = storageKeys(ns);
   const session = readJson<Saved>(() => sessionStorage, k.session);
-  if (session) return session;
+  // A seat at another server leaves its name alone, to start the sign-in form with.
+  if (session) return usable(session.server) ? { ...session, server: serverFor(session.server) } : { server: serverFor(), handle: session.handle, key: "" };
   const last = readJson<{ server: string; handle: string }>(() => localStorage, k.last);
-  return last ? { ...last, key: keyFor(ns, last.handle) ?? "" } : null;
+  return last ? { server: serverFor(last.server), handle: last.handle, key: keyFor(ns, last.handle) ?? "" } : null;
 }
 
 function save(ns: string, saved: Saved | null) {
   const k = storageKeys(ns);
   writeJson(() => sessionStorage, k.session, saved);
   if (!saved) return;
+  // Read before the last login changes: another server's keys go with it.
+  const keys = readKeys(ns);
   writeJson(() => localStorage, k.last, { server: saved.server, handle: saved.handle });
-  writeJson(() => localStorage, k.keys, { ...readKeys(ns), [saved.handle]: saved.key });
+  writeJson(() => localStorage, k.keys, { ...keys, [saved.handle]: saved.key });
 }
 
 /** Whether two addresses, as typed at sign-in, name one server: capitals in the host or a slash at the end make no other. */
@@ -352,8 +356,8 @@ type Held = { server: string; handle: string; key: string; method: SignInMethod 
 /** The account this device is signed in to; null once signed out, in whichever tab. */
 function heldAccount(ns: string): Held | null {
   const account = readJson<Account>(() => localStorage, ACCOUNT_KEY);
-  const key = account && keyFor(ns, account.handle);
-  return key ? { ...account, key, method: "SignIn" } : null;
+  const key = account && usable(account.server) && keyFor(ns, account.handle);
+  return key ? { server: serverFor(account.server), handle: account.handle, key, method: "SignIn" } : null;
 }
 
 /** The seat this tab had before it was reloaded; null once its name was signed out on this device. */
@@ -418,10 +422,20 @@ export function isQuickRoom(roomId: string) {
   }
 }
 
-export function defaultServer() {
-  const fromQuery = new URLSearchParams(location.search).get("server");
-  return fromQuery || import.meta.env.VITE_SERVER || "http://127.0.0.1:5088";
+/** On this machine a page and its server have an address each, so the player may name another server. */
+export const picksServer = () => import.meta.env.DEV || ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+
+/**
+ * The server a page talks to: anywhere but on this machine the one it came from, whatever address this browser saved
+ * before; here the one saved, or named in the page's address.
+ */
+function serverFor(saved?: string) {
+  if (!picksServer()) return location.origin;
+  return saved || new URLSearchParams(location.search).get("server") || import.meta.env.VITE_SERVER || "http://127.0.0.1:5088";
 }
+
+/** Whether what this browser saved at a server may be used here: a published page never sends its own server another's key. */
+const usable = (server = "") => picksServer() || sameServer(server, location.origin);
 
 let seq = 0;
 
@@ -509,7 +523,7 @@ export class GameClient {
     const saved = loadSaved(ns);
     this.state = {
       phase: "offline",
-      server: saved?.server || defaultServer(),
+      server: serverFor(saved?.server),
       handle: saved?.handle || "",
       roomId: saved?.roomId || "",
       session: null,
@@ -691,9 +705,10 @@ export class GameClient {
     return ok;
   }
 
-  /** The account this device is signed in to, if any. */
+  /** Whether this device is signed in to an account of this page's server. */
   hasAccount() {
-    return Boolean(readJson<Account>(() => localStorage, ACCOUNT_KEY));
+    const account = readJson<Account>(() => localStorage, ACCOUNT_KEY);
+    return Boolean(account && usable(account.server));
   }
 
   /** Signs in again with the account this device remembers (its key was saved at the last sign-in). */
@@ -1181,29 +1196,13 @@ export class GameClient {
   }
 
   /**
-   * One set (official six packs) or, with `packs`, a custom ordered mix where setCode stays empty.
-   * `reuseFrom` opens the same pools as that earlier room, each player getting their own back (ADR 0009, dev only).
+   * A sealed room or a two-player draft with these packs. `reuseFrom` opens the same pools as that earlier room, each
+   * player getting their own back (ADR 0009, dev only).
    */
-  async createSealedRoom(setCode: string | null, bestOf: 1 | 3, packs?: SealedPackChoice[], reuseFrom?: string, lock?: RoomLock) {
-    const result = await this.connection!.invoke<{ match: { roomId: string } } | null>(
-      "CreatePublicMatchWithOptions",
-      this.state.handle,
-      {
-        ...(packs ? { format: "sealed", setCode: null, bestOf, packs } : { format: "sealed", setCode, bestOf }),
-        ...(reuseFrom ? { reuseSealedPoolsFromRoomId: reuseFrom } : {}),
-        ...lockOptions(lock),
-      },
-    );
-    return result?.match.roomId ?? null;
-  }
-
-  /** Opens a two-player draft, always best of three: four packs each of one set, or a set for each of the four rounds. */
-  async createDraftRoom(sets: string | string[], lock?: RoomLock) {
+  async createSealedRoom(terms: SealedTerms, lock?: RoomLock, reuseFrom?: string) {
     const result = await this.connection!.invoke<{ match: { roomId: string } } | null>("CreatePublicMatchWithOptions", this.state.handle, {
-      format: "sealed",
-      bestOf: 3,
-      twoPlayerDraft: true,
-      ...(typeof sets === "string" ? { setCode: sets } : { draftSets: sets }),
+      ...terms,
+      ...(reuseFrom ? { reuseSealedPoolsFromRoomId: reuseFrom } : {}),
       ...lockOptions(lock),
     });
     return result?.match.roomId ?? null;
@@ -1749,7 +1748,7 @@ export class GameClient {
     }
   }
 
-  /** Invites a player in the lobby to a friend room with these rules; it waits for their answer for 30 s. */
+  /** Invites a player in the lobby to a private room with these options; it waits for their answer for 30 s. */
   async invite(to: string, options: InviteOptions) {
     if (!this.connection) return false;
     const receipt = await this.connection
@@ -1757,7 +1756,7 @@ export class GameClient {
       .catch(() => null);
     if (!receipt?.accepted || !receipt.inviteId) {
       const code = receipt?.errorCode ?? "";
-      this.toast(code === "PLAYER_BUSY" ? this.busyText(to) : INVITE_ERRORS[code] ?? "邀请没有发出去。");
+      this.toast(code === "PLAYER_BUSY" ? this.busyText(to) : INVITE_ERRORS[code] ?? (receipt?.errorMessage || "邀请没有发出去。"));
       return false;
     }
     this.set({ outgoing: { inviteId: receipt.inviteId, to, deadline: Date.now() + INVITE_LIFETIME_MS } });

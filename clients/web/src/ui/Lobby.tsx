@@ -3,10 +3,10 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { client, isQuickRoom, readableError, watchRefusal, type ClientState } from "../net/client";
 import { cardInfo, useCards } from "../game/cards";
 import { DeckPreview } from "./DeckPreview";
-import type { PreconstructedDeck, SealedPackChoice, SealedSet, Snapshot, Prompt, UnfinishedMatch } from "../game/types";
-import { MIX_MAX_PACKS, MIX_MIN_PACKS, OFFICIAL_PACKS, readPoolInfo, readSealedSetup, rememberSealedSetup, type SealedSetup } from "../game/sealed";
-import { DRAFT_ROUNDS, draftSetsText } from "../game/draft";
-import { DraftSets } from "./lobby/DraftSets";
+import type { PreconstructedDeck, SealedSet, Snapshot, Prompt, UnfinishedMatch } from "../game/types";
+import { MIX_MAX_PACKS, MIX_MIN_PACKS, readPoolInfo, rememberSealedSetup, sealedTerms } from "../game/sealed";
+import { lastWatch, rememberWatch } from "../game/invite";
+import { SealedPicker, useSealedForm } from "./lobby/SealedPicker";
 import { deckProblems, newDeckFrom, type CustomDeck } from "../game/decks";
 import { DeckBuilder } from "./DeckBuilder";
 import { RoomCode } from "./RoomCode";
@@ -31,13 +31,15 @@ import { ReportPanel } from "./Account";
 import { LegendMeta } from "./Notices";
 import type { Ladder, LadderEntry, PlayerMatch, PlayerProfile, TournamentSummary } from "../game/types";
 import { BestOfPicker, RulePicker, Seg } from "./Pickers";
-import { SocialPanel, useChatUnread } from "./Social";
+import { SocialPanel, useChatUnread, useLastTable } from "./Social";
 import { TournamentCall, TournamentPage, TournamentTray } from "./Tournament";
-import { bestOfText, hallRooms, modeLine, pulseOf, sortRooms, useLobbyFeed, useRoomList, watchableRoom, type HallRoom } from "./lobby/hall";
+import { hallRooms, modeLine, pulseOf, sortRooms, useLobbyFeed, useRoomList, watchableRoom, type HallRoom } from "./lobby/hall";
 import { PasswordBox, passwordOk, refusalText, RoomLockPicker } from "./lobby/RoomLock";
 import { LoadFailed, RoomWall, WaitingRow } from "./lobby/RoomWall";
 import { Activity } from "./lobby/Activity";
 import { useTabAlert } from "./lobby/tabAlert";
+import { setLobbyChatOpen, useLobbyChatOpen } from "../game/prefs";
+import { hasRanked } from "../game/profile";
 
 const LEVEL_HINT: Record<Level, string> = { easy: "随意出牌和移动，适合第一次上手", normal: "优先铺场，往能赢下的战场推进" };
 
@@ -82,10 +84,11 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const [tournaments, setTournaments] = useState<TournamentSummary[]>([]);
   const [roomRule, setRoomRule] = useState<OpeningRule>("STANDARD");
   const [roomBestOf, setRoomBestOf] = useState<1 | 3>(1);
-  // A new room's lock and watchers, shared by the constructed and sealed trays; the password is kept only here.
+  // A new room's lock and watchers, shared by the constructed and sealed trays; the password is kept only here, and
+  // watching starts as the last room had it.
   const [locked, setLocked] = useState(false);
   const [roomPassword, setRoomPassword] = useState("");
-  const [spectators, setSpectators] = useState(true);
+  const [spectators, setSpectators] = useState(() => lastWatch(state.server, state.handle) ?? true);
   const lock = { password: locked ? roomPassword : undefined, allowSpectators: spectators };
   const lockOk = !locked || passwordOk(roomPassword);
   const lockPicker = (
@@ -96,29 +99,19 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const [sets, setSets] = useState<SealedSet[]>([]);
   const [setsRead, setSetsRead] = useState<"loading" | "ok" | "failed">("loading");
   const [setsTry, setSetsTry] = useState(0);
-  const [sealedSet, setSealedSet] = useState("");
-  const [bestOf, setBestOf] = useState<1 | 3>(1);
-  const [mixing, setMixing] = useState(false);
-  const [mix, setMix] = useState<Record<string, number>>({});
-  const [packCount, setPackCount] = useState(OFFICIAL_PACKS);
-  // A two-player draft (unofficial): four packs each, of one set or of a set chosen for each round; always best of three.
-  const [drafting, setDrafting] = useState(false);
-  const [draftMix, setDraftMix] = useState<string[]>([]);
-  // The last sealed room this account opened here: the tray shows it as one line and opens the same again in one
-  // click; 修改 brings back the full form, filled in with it.
-  const [last, setLast] = useState<SealedSetup | null>(null);
-  const [tweaking, setTweaking] = useState(false);
+  const sealed = useSealedForm(state.server, state.handle, sets);
   // Bumped when the header and the ladder should be read again: the player changed their picture, a game ended
   // somewhere, or the lobby came back into view.
   const [version, setVersion] = useState(0);
   const records = useLobbyRecords(state.server, state.handle, version);
+  const again = useLastTable(state.server, state.handle, version);
   useLadderPulse(state, () => setVersion((v) => v + 1));
   useTabAlert(state);
   const [viewing, setViewing] = useState<string | null>(null);
   // The friend whose conversation the social column shows instead of the lobby chat.
   const [talking, setTalking] = useState<string | null>(null);
   // The deck the player brings to a quick match, a room or practice; rooms start with it (see SetupScreen).
-  const { all: decks, loaded } = useAllDecks(state.server);
+  const { all: decks, loaded, failed: decksFailed } = useAllDecks(state.server);
   const [deckId, setDeckId] = useState(chosenDeckId);
   const [editing, setEditing] = useState<CustomDeck | null>(null);
   // The card gallery, the deck library, the plaza and the admin page replace the lobby while open; settings open over it.
@@ -126,13 +119,16 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const [tournamentId, setTournamentId] = useState<string | null>(() => client.pendingTournamentPage());
   const [view, setView] = useState<"lobby" | "gallery" | "decks" | "plaza" | "admin" | "tournament">(() => (client.pendingTournamentPage() ? "tournament" : "lobby"));
   useEffect(() => void client.pendingTournamentPage(true), []);
+  // The own deck the library opens on to publish, from the plaza's button.
+  const [publish, setPublish] = useState<string | undefined>();
   // The preview set the gallery opens on, from the lobby's link to it.
   const [gallerySet, setGallerySet] = useState<string | undefined>();
-  const [unfinished, setUnfinished] = useState(0);
   // The constructed modes show the chosen deck; 换一套 lists them all.
   const [allDecks, setAllDecks] = useState(false);
-  const [chatOpen, setChatOpen] = useState(false);
-  const unread = useChatUnread(state, chatOpen);
+  // The chat stands open until the player folds it. Its lines count as read once the newest one is on screen: on a
+  // narrower window the chat is below the lobby.
+  const chatOpen = useLobbyChatOpen();
+  const [unread, seeChat] = useChatUnread(state);
   const [stepsDone, setStepsDone] = useState(firstStepsDone);
   const shown = useRef(view);
   useEffect(() => {
@@ -142,6 +138,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   }, [view]);
   // The settings and the feedback box drop below their buttons in the top bar; a click elsewhere closes them.
   const [pop, setPop] = useState<"settings" | "report" | null>(null);
+  const [menu, setMenu] = useState(false);
   const [importing, setImporting] = useState(false);
   // A deck that is gone (deleted, or never chosen) falls back to the first one that can be played.
   const deck = decks.find((d) => d.id === deckId) ?? decks.find((d) => !deckProblem(d));
@@ -173,32 +170,12 @@ export function LobbyScreen({ state }: { state: ClientState }) {
     void client.listSealedSets().then((list) => {
       if (!alive) return;
       setSetsRead(list ? "ok" : "failed");
-      if (!list) return;
-      setSets(list);
-      const saved = readSealedSetup(state.server, state.handle, list);
-      setLast(saved);
-      if (saved) {
-        setMixing(saved.mixed);
-        setBestOf(saved.bestOf);
-        setDrafting(Boolean(saved.draftSets));
-        if (saved.draftSets) {
-          if (saved.mixed) setDraftMix(saved.draftSets);
-          else setSealedSet(saved.draftSets[0]);
-        } else if (saved.mixed) setMix(Object.fromEntries(list.map((s) => [s.setCode, saved.packs.find((p) => p.setCode === s.setCode)?.count ?? 0])));
-        else {
-          setSealedSet(saved.packs[0].setCode);
-          setPackCount(saved.packs[0].count);
-        }
-      }
-      setSealedSet((current) => current || list[0]?.setCode || "");
-      setDraftMix((current) => (current.length ? current : list.length ? Array.from({ length: DRAFT_ROUNDS }, (_, i) => list[i % list.length].setCode) : []));
-      // Start the mix as an even split of the first two sets, which adds up to the official six.
-      setMix((current) => (Object.keys(current).length ? current : Object.fromEntries(list.map((s, i) => [s.setCode, i < 2 ? (list.length > 1 ? 3 : 6) : 0]))));
+      if (list) setSets(list);
     });
     return () => {
       alive = false;
     };
-  }, [state.server, state.handle, setsTry]);
+  }, [state.server, setsTry]);
 
   const matching = state.phase === "matchmaking";
   const queue: Mode = state.queue === "ranked" ? "ranked" : "quick";
@@ -211,12 +188,6 @@ export function LobbyScreen({ state }: { state: ClientState }) {
     setPicked(m);
     localStorage.setItem(MODE_KEY, m);
   };
-  const packs: SealedPackChoice[] = sets.flatMap((s) => ((mix[s.setCode] ?? 0) > 0 ? [{ setCode: s.setCode, count: mix[s.setCode] }] : []));
-  const mixTotal = packs.reduce((a, p) => a + p.count, 0);
-  const mixOk = mixTotal >= MIX_MIN_PACKS && mixTotal <= MIX_MAX_PACKS;
-  const bump = (setCode: string, by: number) => setMix((m) => ({ ...m, [setCode]: Math.max(0, Math.min(MIX_MAX_PACKS, (m[setCode] ?? 0) + by)) }));
-  // Six packs of one set stay the official room; any other count is sent as a one-set pack list.
-  const singlePacks = packCount === OFFICIAL_PACKS ? undefined : [{ setCode: sealedSet, count: packCount }];
   const glow = cardInfo(MODES.find((m) => m.id === mode)?.art)?.image;
   // Each way to play with rooms shows its own on a wall of room cards, and every mode card says how busy it is.
   const feed = useLobbyFeed(state.server);
@@ -246,7 +217,8 @@ export function LobbyScreen({ state }: { state: ClientState }) {
     hall.filter(watchableRoom).flatMap((r) => [r.host, r.guest].flatMap((p) => (p ? [[p.handle, () => watchRoom(r)] as const] : []))),
   );
   for (const f of state.friends ?? []) if (f.canSpectate && f.roomId) watchable[f.handle] = () => void watch(f.roomId!);
-  const createFriendRoom = () => void client.createRoom(roomRule, roomBestOf, false, lock);
+  // Only a room the server actually opened sets what the next one starts from.
+  const createFriendRoom = () => void client.createRoom(roomRule, roomBestOf, false, lock).then((id) => id && rememberWatch(state.server, state.handle, spectators));
   // The server first says what the number opens (#1225): a tournament seat is claimed from its event, which knows
   // the pairing; a wrong number gets the server's own message.
   const [checking, setChecking] = useState(false);
@@ -266,39 +238,36 @@ export function LobbyScreen({ state }: { state: ClientState }) {
     if (room.canSpectate) return void watch(room.roomId, room.requiresSpectatorPassword);
     void join(room.roomId, room.requiresJoinPassword ?? (room.hasPassword && !mine));
   };
-  // Only a room the server actually opened becomes the one to repeat.
   const createSealed = () => {
-    const setup: SealedSetup = drafting
-      ? { mixed: mixing, packs: [], bestOf: 3, draftSets: mixing ? draftMix : Array.from({ length: DRAFT_ROUNDS }, () => sealedSet) }
-      : { mixed: mixing, packs: mixing ? packs : [{ setCode: sealedSet, count: packCount }], bestOf };
-    void (
-      drafting
-        ? client.createDraftRoom(mixing ? draftMix : sealedSet, lock)
-        : mixing
-          ? client.createSealedRoom(null, bestOf, packs, undefined, lock)
-          : client.createSealedRoom(singlePacks ? null : sealedSet, bestOf, singlePacks, undefined, lock)
-    ).then((id) => id && rememberSealedSetup(state.server, state.handle, setup));
+    const setup = sealed.setup;
+    if (!setup) return;
+    void client.createSealedRoom(sealedTerms(setup), lock).then((id) => {
+      if (!id) return;
+      rememberSealedSetup(state.server, state.handle, setup);
+      rememberWatch(state.server, state.handle, spectators);
+    });
   };
-  const repeating = Boolean(last) && !tweaking;
-  // A mix outside 6–12 packs (or no set yet) cannot open a room from either button.
-  const sealedReady = !mixing ? Boolean(sealedSet) : drafting ? draftMix.length === DRAFT_ROUNDS : mixOk;
-  // One main action at a time (B7): back to a table that waits for this player, else a seat someone keeps open,
-  // else a newcomer's first game, else the open way to play's own button. The others stay, quieter.
   const joinable = (r: HallRoom) => !matching && (r.mine || (r.canJoin && (r.mode === "sealed" || !blocked)));
   // The one table to offer at the top of the tray: the longest wait under the open way to play, else anywhere; a
   // locked one is for whoever has its password. The other rooms are in the room list.
   const seats = sortRooms(hall.filter((r) => r.state === "open" && !r.mine && !r.locked && joinable(r)));
   const waiting = mode === "rooms" ? undefined : (seats.find((r) => r.mode === mode) ?? seats[0]);
   const newcomer = Boolean(records.profile && records.profile.totalMatches < 3 && !stepsDone);
-  const lead = state.tournamentMatch || unfinished > 0 ? "back" : seats.length > 0 ? "join" : newcomer ? "steps" : "go";
-  const go = `btn${lead === "go" ? " btn--primary" : ""} tray__go`;
+  // The open way to play's own button is always the brass one, whatever else waits for the player: a match to go back
+  // to, a table to join and a newcomer's first game each say so in their own row. Greyed out, it says why beside it.
+  const go = "btn btn--primary tray__go";
+  const noDeck = problem ? `这套卡组还不完整：${problem}` : deck ? null : loaded ? "还没有能用的卡组。" : decksFailed ? "卡组没有读到，刷新页面再试。" : null;
+  const badLock = lockOk ? null : "房间密码要 4–32 个字。";
   const editDeck = (d: PreconstructedDeck) => setEditing("custom" in d ? (d as CustomDeck) : newDeckFrom(d));
   useEffect(() => {
-    if (!pop) return;
-    const close = () => setPop(null);
+    if (!pop && !menu) return;
+    const close = () => {
+      setPop(null);
+      setMenu(false);
+    };
     window.addEventListener("click", close);
     return () => window.removeEventListener("click", close);
-  }, [pop]);
+  }, [pop, menu]);
 
   if (editing)
     return (
@@ -336,7 +305,17 @@ export function LobbyScreen({ state }: { state: ClientState }) {
       onTournament={openTournament}
     />
   );
-  if (view === "plaza") return <DeckPlaza server={state.server} handle={state.handle} onClose={() => setView("lobby")} />;
+  // Publishing starts on the deck's own page: the one chosen here if it can be published, else the player's first that
+  // can. An unfinished one says there what it lacks; without any, one is built first.
+  const publishOwn = () => {
+    const own = decks.filter((d) => "custom" in d);
+    const ready = own.filter((d) => !deckProblem(d));
+    const pick = ready.find((d) => d.id === deck?.id) ?? ready[0] ?? own[0] ?? newDeckFrom();
+    setPublish(pick.id);
+    setView("decks");
+    if (!own.length) setEditing(pick as CustomDeck);
+  };
+  if (view === "plaza") return <DeckPlaza server={state.server} handle={state.handle} onPublish={publishOwn} onClose={() => setView("lobby")} />;
   if (view === "admin" && state.admin) return <AdminPage onClose={() => setView("lobby")} />;
   if (view === "tournament" && tournamentId)
     return <TournamentPage id={tournamentId} state={state} deck={deck} onClose={() => setView("lobby")} />;
@@ -345,26 +324,44 @@ export function LobbyScreen({ state }: { state: ClientState }) {
       <DeckLibrary
         decks={decks}
         chosen={deck?.id}
+        publish={publish}
         onChoose={(id) => {
           choose(id);
           setView("lobby");
         }}
-        onEdit={setEditing}
+        onEdit={(d) => {
+          setPublish((id) => (id === d.id ? id : undefined));
+          setEditing(d);
+        }}
         onClose={() => setView("lobby")}
       />
     );
+
+  const ranked = records.profile !== null && hasRanked(records.profile);
+  const recent = records.profile && records.matches.length > 0 && <Recent matches={records.matches} rows={ranked ? 3 : 6} onMore={() => setViewing(state.handle)} />;
 
   return (
     <main className="gate gate--lobby">
       {/* The open card's art, blurred far out, tints the page behind everything. */}
       {glow && <img key={glow} className="lobby__glow" src={glow} alt="" aria-hidden draggable={false} />}
       <div className={`lobby-shell${state.online ? " lobby-shell--social" : ""}`}>
-      <div className="lobby">
-        <header className="lobby__bar">
-          <h1 className="gate__title lobby__title">符文战场</h1>
+      <header className="lobby__bar">
+        <h1 className="gate__title lobby__title">符文战场</h1>
+        {/* Beside the title; on a narrow window the entries and the room number wait behind 菜单. */}
+        <button
+          className="lobby__menu"
+          aria-expanded={menu}
+          onClick={(e) => {
+            e.stopPropagation();
+            setMenu(!menu);
+          }}
+        >
+          菜单{unread > 0 && <i className="social__dot" aria-label={`${unread} 条未读`} />}
+        </button>
+        <div className={`lobby__entries${menu ? " is-open" : ""}`}>
           <nav className="lobby__nav">
             <button onClick={() => setView("gallery")}>卡牌图鉴</button>
-            <button onClick={() => setView("decks")}>我的卡组</button>
+            <button onClick={() => (setPublish(undefined), setView("decks"))}>我的卡组</button>
             <button onClick={() => setView("plaza")}>卡组广场</button>
             {state.admin && <button onClick={() => setView("admin")}>管理</button>}
             {/* Where the social column falls below the lobby, the chat opens from the top. */}
@@ -372,7 +369,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
               <button
                 className="lobby__chatlink"
                 onClick={() => {
-                  setChatOpen(true);
+                  setLobbyChatOpen(true);
                   setTalking(null);
                   requestAnimationFrame(() => document.getElementById("lobby-chat")?.scrollIntoView({ behavior: "smooth", block: "start" }));
                 }}
@@ -398,6 +395,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
           {/* A room number a friend sent opens their room from any mode; a constructed deck is picked in the room. */}
           <form
             className="lobby__code"
+            onClick={(e) => e.stopPropagation()}
             onSubmit={(e) => {
               e.preventDefault();
               void enterRoom();
@@ -408,11 +406,13 @@ export function LobbyScreen({ state }: { state: ClientState }) {
               进房
             </button>
           </form>
-          <Me handle={state.handle} profile={records.profile} onOpen={() => setViewing(state.handle)} />
-        </header>
+        </div>
+        <Me handle={state.handle} profile={records.profile} onOpen={() => setViewing(state.handle)} />
+      </header>
+      <div className="lobby">
         {state.tournamentMatch && <TournamentCall target={state.tournamentMatch} disabled={matching} className="tcall--lobby" />}
-        <Unfinished handle={state.handle} disabled={matching} onCount={setUnfinished} />
-        {newcomer && <FirstSteps disabled={matching || blocked} primary={lead === "steps"} onDismiss={() => setStepsDone(true)} />}
+        <Unfinished handle={state.handle} disabled={matching} />
+        {newcomer && <FirstSteps disabled={matching || blocked} onDismiss={() => setStepsDone(true)} />}
         <div className="modebar" role="tablist" aria-label="玩法">
           {modes.map((m) => {
             const art = cardInfo(m.art)?.image;
@@ -439,7 +439,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
         <div className="tray">
           {/* The open way to play's art, faded in from the right, behind its options. */}
           {glow && <img key={glow} className="tray__art" src={glow} alt="" aria-hidden draggable={false} style={vars({ "--origin": MODES.find((m) => m.id === mode)?.origin ?? "50% 20%" })} />}
-          {waiting && <WaitingRow room={waiting} lead={lead === "join"} onJoin={joinRoom} />}
+          {waiting && <WaitingRow room={waiting} onJoin={joinRoom} />}
           <div id="tray-ranked" role="tabpanel" aria-labelledby="mode-ranked" className="tray__panel" hidden={mode !== "ranked"}>
             <p className="tray__rule">{SECOND_PLAYER_RULE}</p>
             {matching ? (
@@ -452,9 +452,12 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                 </button>
               </>
             ) : (
-              <button className={go} disabled={blocked} onClick={() => deck && void client.rankedMatch(deck)}>
-                开始排位
-              </button>
+              <>
+                <Why text={noDeck} />
+                <button className={go} disabled={blocked} onClick={() => deck && void client.rankedMatch(deck)}>
+                  开始排位
+                </button>
+              </>
             )}
           </div>
           <div id="tray-quick" role="tabpanel" aria-labelledby="mode-quick" className="tray__panel" hidden={mode !== "quick"}>
@@ -469,20 +472,24 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                 </button>
               </>
             ) : (
-              <button className={go} disabled={blocked} onClick={() => deck && void client.quickMatch(deck)}>
-                开始匹配
-              </button>
+              <>
+                <Why text={noDeck} />
+                <button className={go} disabled={blocked} onClick={() => deck && void client.quickMatch(deck)}>
+                  开始匹配
+                </button>
+              </>
             )}
           </div>
           <div id="tray-friend" role="tabpanel" aria-labelledby="mode-friend" className="tray__panel" hidden={mode !== "friend"}>
             <RulePicker value={roomRule} onChange={setRoomRule} />
             <BestOfPicker value={roomBestOf} onChange={setRoomBestOf} />
             {lockPicker}
+            <Why text={noDeck ?? badLock} />
             <button className={go} disabled={matching || blocked || !lockOk} onClick={createFriendRoom}>
               创建房间
             </button>
           </div>
-          <PracticeTray server={state.server} disabled={matching || blocked} hidden={mode !== "practice"} primary={lead === "go"} />
+          <PracticeTray server={state.server} disabled={matching || blocked} hidden={mode !== "practice"} why={noDeck} />
           {sets.length === 0 && setsRead !== "ok" && (
             <div id="tray-sealed" role="tabpanel" aria-labelledby="mode-sealed" className="tray__panel" hidden={mode !== "sealed"}>
               {setsRead === "failed" ? <LoadFailed text="现开系列没有读到。" onRetry={() => setSetsTry((n) => n + 1)} /> : <span className="muted">正在读取现开系列…</span>}
@@ -490,89 +497,16 @@ export function LobbyScreen({ state }: { state: ClientState }) {
           )}
           {sets.length > 0 && (
             <div id="tray-sealed" role="tabpanel" aria-labelledby="mode-sealed" className="tray__panel" hidden={mode !== "sealed"}>
-              {repeating && last ? (
-                <>
-                  <span className="rcard__terms tray__last">
-                    {last.draftSets && <span>两人轮抽</span>}
-                    {last.draftSets && <span>{draftSetsText(last.draftSets, (code) => sets.find((s) => s.setCode === code)?.name ?? code)}</span>}
-                    {last.packs.map((p) => (
-                      <span key={p.setCode} className="rcard__pack">
-                        {sets.find((s) => s.setCode === p.setCode)?.name ?? p.setCode} <b>{p.count}</b>
-                      </span>
-                    ))}
-                    <span>{bestOfText(last.bestOf)}</span>
-                  </span>
-                  <button className="btn btn--ghost btn--small" onClick={() => setTweaking(true)}>
-                    修改
-                  </button>
-                </>
-              ) : (
-                <>
-                  <Seg
-                    label="玩法"
-                    value={drafting ? "draft" : "solo"}
-                    options={[
-                      ["solo", "各自开包"],
-                      ["draft", "两人轮抽"],
-                    ]}
-                    onChange={(v) => setDrafting(v === "draft")}
-                  />
-                  <Seg
-                    label="卡包"
-                    value={mixing ? "mix" : "one"}
-                    options={[
-                      ["one", "单一系列"],
-                      ["mix", "自由组合"],
-                    ]}
-                    onChange={(v) => setMixing(v === "mix")}
-                  />
-                  {mixing && drafting ? (
-                    <DraftSets sets={sets} value={draftMix} onChange={setDraftMix} />
-                  ) : mixing ? (
-                    <div className="tray__mix" aria-label="卡包组合">
-                      {sets.map((s) => (
-                        <span key={s.setCode} className={`mix${(mix[s.setCode] ?? 0) > 0 ? " mix--on" : ""}`}>
-                          <span>{s.name}</span>
-                          <button className="mix__step" aria-label={`${s.name}少一包`} disabled={(mix[s.setCode] ?? 0) === 0} onClick={() => bump(s.setCode, -1)}>
-                            −
-                          </button>
-                          <b>{mix[s.setCode] ?? 0}</b>
-                          <button className="mix__step" aria-label={`${s.name}多一包`} disabled={mixTotal >= MIX_MAX_PACKS} onClick={() => bump(s.setCode, 1)}>
-                            ＋
-                          </button>
-                        </span>
-                      ))}
-                      <span className={`small${mixOk ? " muted" : " mix__bad"}`}>
-                        共 {mixTotal} 包{mixOk ? "" : `，需 ${MIX_MIN_PACKS}–${MIX_MAX_PACKS} 包`}
-                      </span>
-                    </div>
-                  ) : (
-                    <>
-                      <Seg label="系列" value={sealedSet} options={sets.map((s) => [s.setCode, s.name] as const)} onChange={setSealedSet} />
-                      {!drafting && (
-                        <span className="mix mix--on mix--count" aria-label="包数">
-                          <button className="mix__step" aria-label="少一包" disabled={packCount <= MIX_MIN_PACKS} onClick={() => setPackCount((n) => n - 1)}>
-                            −
-                          </button>
-                          <b>{packCount}</b> 包
-                          <button className="mix__step" aria-label="多一包" disabled={packCount >= MIX_MAX_PACKS} onClick={() => setPackCount((n) => n + 1)}>
-                            ＋
-                          </button>
-                        </span>
-                      )}
-                    </>
-                  )}
-                  {!drafting && <BestOfPicker value={bestOf} onChange={setBestOf} />}
-                </>
-              )}
+              <SealedPicker sets={sets} value={sealed} />
               {lockPicker}
-              <button className={go} disabled={matching || !sealedReady || !lockOk} onClick={createSealed}>
-                {repeating ? "照上次开新包" : drafting ? "创建轮抽房间" : "创建现开房间"}
+              <Why text={badLock} />
+              <button className={go} disabled={matching || !sealed.setup || !lockOk} onClick={createSealed}>
+                {sealed.last ? "照上次开新包" : sealed.form.drafting ? "创建轮抽房间" : "创建现开房间"}
               </button>
-              {drafting ? (
-                !repeating && <p className="tray__note">非官方玩法：每人 4 包，各选一张就交换手里的包，选满 52 张组牌，三局两胜</p>
+              {sealed.form.drafting ? (
+                !sealed.last && <p className="tray__note">非官方玩法：每人 4 包，各选一张就交换手里的包，选满 52 张组牌，三局两胜</p>
               ) : (
-                mixing && (
+                sealed.form.mixing && (
                   <p className="tray__note">
                     非官方玩法，合计 {MIX_MIN_PACKS}–{MIX_MAX_PACKS} 包，双方相同
                   </p>
@@ -593,7 +527,6 @@ export function LobbyScreen({ state }: { state: ClientState }) {
               failed={overview.failed}
               retry={roomsTry}
               onRetry={() => setRoomsTry((n) => n + 1)}
-              lead={lead === "join"}
             />
           </div>
           <TournamentTray
@@ -616,7 +549,6 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                 }}
               />
               <div className="tray__tools">
-                {problem && <span className="warn small tray__bad">这套卡组还不完整：{problem}</span>}
                 {decks.length > 1 && (
                   <button className="btn btn--ghost btn--small" disabled={matching} aria-expanded={allDecks} onClick={() => setAllDecks(!allDecks)}>
                     {allDecks ? "收起" : "换一套"}
@@ -646,19 +578,24 @@ export function LobbyScreen({ state }: { state: ClientState }) {
             </section>
           )}
         </div>
+        {/* What is coming up sits above the chat in the social column; without one, beside the recent games. */}
         <div className="lobby__now">
-          {records.matches.length > 0 && <Recent matches={records.matches} onMore={() => setViewing(state.handle)} />}
-          {/* What is coming up sits above the chat in the social column; without one, beside the recent games. */}
+          {ranked && recent}
           {!state.online && activity}
         </div>
+        {/* The ladder has this half's left side for a player who has played ranked; until then it is one line, and the
+            recent games stand there instead. */}
         <div className="lobby__info">
-          {records.ladder && (
-            <div className="standing">
-              {records.profile && <SeasonBar ladder={records.ladder} profile={records.profile} />}
-              <Records ladder={records.ladder} handle={state.handle} onOpen={setViewing} />
-            </div>
-          )}
+          {ranked
+            ? records.ladder && (
+                <div className="standing">
+                  {records.profile && <SeasonBar ladder={records.ladder} profile={records.profile} />}
+                  <Records ladder={records.ladder} handle={state.handle} onOpen={setViewing} />
+                </div>
+              )
+            : recent}
           <DailyCard />
+          {records.profile && !ranked && records.ladder && <SeasonLine ladder={records.ladder} handle={state.handle} onOpen={setViewing} />}
           <LegendMeta server={state.server} />
         </div>
       </div>
@@ -668,11 +605,14 @@ export function LobbyScreen({ state }: { state: ClientState }) {
         talking={talking}
         onTalk={setTalking}
         chatOpen={chatOpen}
-        onChat={setChatOpen}
+        onChat={setLobbyChatOpen}
+        onSeen={seeChat}
         unread={unread}
         extra={activity}
         tables={tables}
         watchable={watchable}
+        sets={sets}
+        again={again}
       />
       </div>
       {asking && <PasswordBox key={asking.roomId} roomId={asking.roomId} note={asking.note} watch={asking.watch} onClose={() => setAsking(null)} />}
@@ -695,6 +635,15 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   );
 }
 
+/** Why the main button beside it is greyed out. */
+function Why({ text }: { text: string | null }) {
+  return text ? (
+    <span className="warn small tray__why" role="status">
+      {text}
+    </span>
+  ) : null;
+}
+
 const RESUME_ERRORS: Record<string, string> = { SNAPSHOT_MISSING: "没有可用的存档", SNAPSHOT_INCOMPATIBLE: "存档和当前版本不兼容" };
 
 /**
@@ -705,10 +654,9 @@ const RESUME_ERRORS: Record<string, string> = { SNAPSHOT_MISSING: "没有可用�
  * dead ones by itself. The list is absent when there is nothing unfinished. The first read after a server restart
  * can take many seconds, so a read that lasts over a second says so instead of looking like an empty list.
  */
-function Unfinished({ handle, disabled, onCount }: { handle: string; disabled: boolean; onCount: (n: number) => void }) {
+function Unfinished({ handle, disabled }: { handle: string; disabled: boolean }) {
   const nameOf = useNameOf();
   const [list, setList] = useState<UnfinishedMatch[]>([]);
-  useEffect(() => onCount(list.length), [list.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const [read, setRead] = useState<"slow" | "failed" | null>(null);
   const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -793,7 +741,7 @@ function Unfinished({ handle, disabled, onCount }: { handle: string; disabled: b
               <button
                 className="btn btn--small"
                 disabled={disabled || busy}
-                onClick={() => void run(() => client.createSealedRoom(pool.setCode, pool.bestOf, pool.packs, m.roomId))}
+                onClick={() => void run(() => client.createSealedRoom({ format: "sealed", setCode: pool.setCode, bestOf: pool.bestOf, packs: pool.packs }, undefined, m.roomId))}
               >
                 同卡池开新房
               </button>
@@ -810,26 +758,21 @@ function Unfinished({ handle, disabled, onCount }: { handle: string; disabled: b
   );
 }
 
-/** The player's picture, name, tier and rating; it opens their card. Signing out sits beside it. */
+/** The player's picture, name, tier and rating; it opens their card. */
 function Me({ handle, profile, onOpen }: { handle: string; profile: PlayerProfile | null; onOpen: () => void }) {
   const name = useDisplayName(handle);
   return (
-    <div className="lobby__me">
-      <button className="lobby__card" onClick={onOpen}>
-        <Avatar cardNo={profile?.avatarCardNo} name={name} size={40} />
-        <strong>
-          <Name handle={handle} />
-        </strong>
-        {profile && (
-          <span>
-            <span className={tierClass(profile.tier)}>{profile.tier}</span> <b>{profile.rating}</b>
-          </span>
-        )}
-      </button>
-      <button className="lobby__out" onClick={() => void client.signOut()}>
-        退出登录
-      </button>
-    </div>
+    <button className="lobby__me" onClick={onOpen}>
+      <Avatar cardNo={profile?.avatarCardNo} name={name} size={40} />
+      <strong>
+        <Name handle={handle} />
+      </strong>
+      {profile && (
+        <span>
+          <span className={tierClass(profile.tier)}>{profile.tier}</span> <b>{profile.rating}</b>
+        </span>
+      )}
+    </button>
   );
 }
 
@@ -863,20 +806,16 @@ function useLadderPulse(state: ClientState, onEnded: () => void) {
   );
 }
 
-/**
- * This season's ladder beside the player's last matches. The ladder lists the top 50 and, when the player is
- * ranked lower, their own row after them; any row opens that player's card.
- */
-/** The newest three finished matches; the rest are on the player's own card. */
-function Recent({ matches, onMore }: { matches: PlayerMatch[]; onMore: () => void }) {
+/** The newest `rows` finished matches; the rest are on the player's own card. */
+function Recent({ matches, rows, onMore }: { matches: PlayerMatch[]; rows: number; onMore: () => void }) {
   return (
     <section className="records recent">
       <ul className="records__list">
-        {matches.slice(0, 3).map((m) => (
+        {matches.slice(0, rows).map((m) => (
           <MatchRow key={m.roomId + m.finishedAtUtc} m={m} />
         ))}
       </ul>
-      {matches.length > 3 && (
+      {matches.length > rows && (
         <button className="btn btn--ghost btn--small recent__more" onClick={onMore}>
           更多战绩
         </button>
@@ -885,6 +824,31 @@ function Recent({ matches, onMore }: { matches: PlayerMatch[]; onMore: () => voi
   );
 }
 
+/** The season in one line, for a player who has not played ranked yet; the ladder opens under it once anyone is on it. */
+function SeasonLine({ ladder, handle, onOpen }: { ladder: Ladder; handle: string; onOpen: (handle: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const listed = ladder.entries.length > 0;
+  return (
+    <div className="standing seasonline">
+      <div className="seasonline__row">
+        <SeasonWhen ladder={ladder} />
+        {listed ? (
+          <button className="btn btn--ghost btn--small" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {open ? "收起天梯" : "看天梯"}
+          </button>
+        ) : (
+          <span className="muted small">还没有人打排位</span>
+        )}
+      </div>
+      {listed && open && <Records ladder={ladder} handle={handle} onOpen={onOpen} />}
+    </div>
+  );
+}
+
+/**
+ * This season's ladder: the top 50 and, when the player is ranked lower, their own row after them; any row opens that
+ * player's card.
+ */
 function Records({ ladder, handle, onOpen }: { ladder: Ladder; handle: string; onOpen: (handle: string) => void }) {
   const nameOf = useNameOf();
   const me = ladder?.me && !ladder.entries.some((e) => e.playerId === handle) ? ladder.me : null;
@@ -943,17 +907,23 @@ function tierProgress(rating: number, tier: string) {
   return { share: Math.min(1, Math.max(0, (rating - floor) / (nextFloor - floor))), next: `再得 ${nextFloor - rating} 分升${nextName}` };
 }
 
+function SeasonWhen({ ladder }: { ladder: Ladder }) {
+  const days = Math.max(0, Math.ceil((new Date(ladder.season.endsAtUtc).getTime() - Date.now()) / 86_400_000));
+  return (
+    <div className="season__when">
+      <h2>{seasonName(ladder.season.id)}赛季</h2>
+      <span>还剩 {days} 天</span>
+    </div>
+  );
+}
+
 /** This season: its days left, the player's tier with how far to the next, and their ranked record this month. */
 function SeasonBar({ ladder, profile }: { ladder: Ladder; profile: PlayerProfile }) {
-  const days = Math.max(0, Math.ceil((new Date(ladder.season.endsAtUtc).getTime() - Date.now()) / 86_400_000));
   const { share, next } = tierProgress(profile.rating, profile.tier);
   const s = profile.season;
   return (
     <section className="season" aria-label="赛季">
-      <div className="season__when">
-        <h2>{seasonName(ladder.season.id)}赛季</h2>
-        <span>还剩 {days} 天</span>
-      </div>
+      <SeasonWhen ladder={ladder} />
       <div className="season__tier">
         <span className={tierClass(profile.tier)}>{profile.tier}</span>
         <b>{profile.rating}</b>
@@ -985,7 +955,7 @@ function firstStepsDone() {
  * For a player with fewer than three finished matches: one game against the easy computer, with the table tour
  * shown again from its start. It goes away by itself after three matches, or when dismissed.
  */
-function FirstSteps({ disabled, primary, onDismiss }: { disabled: boolean; primary: boolean; onDismiss: () => void }) {
+function FirstSteps({ disabled, onDismiss }: { disabled: boolean; onDismiss: () => void }) {
   const [starting, setStarting] = useState(false);
   const dismiss = () => {
     onDismiss();
@@ -1004,7 +974,7 @@ function FirstSteps({ disabled, primary, onDismiss }: { disabled: boolean; prima
         <p>先和简单难度的电脑打一局，桌上会逐个介绍每个区域怎么用。</p>
       </div>
       <button
-        className={`btn${primary ? " btn--primary" : ""}`}
+        className="btn"
         disabled={disabled || starting}
         onClick={() => {
           setStarting(true);
@@ -1305,7 +1275,7 @@ export function Seat({ name, handle, deck, ready, self }: { name?: string; handl
 }
 
 /** Practice against the computer: it joins a fresh room with a preconstructed deck. */
-function PracticeTray({ server, disabled, hidden, primary }: { server: string; disabled: boolean; hidden: boolean; primary: boolean }) {
+function PracticeTray({ server, disabled, hidden, why }: { server: string; disabled: boolean; hidden: boolean; why: string | null }) {
   const [level, setLevel] = useState<Level>("normal");
   const [deckId, setDeckId] = useState("random");
   const decks = usePreconstructed(server, true);
@@ -1323,8 +1293,9 @@ function PracticeTray({ server, disabled, hidden, primary }: { server: string; d
         ))}
       </select>
       <RulePicker value={rule} onChange={setRule} />
+      <Why text={why} />
       <button
-        className={`btn${primary ? " btn--primary" : ""} tray__go`}
+        className="btn btn--primary tray__go"
         disabled={disabled || starting}
         onClick={() => {
           setStarting(true);

@@ -517,9 +517,9 @@ function Standings({ standings, me }: { standings: TournamentStanding[]; me: str
           <th />
           <th />
           <th>积分</th>
-          <th title="对手平均比赛胜率">OMW</th>
-          <th title="本人单局胜率">GW</th>
-          <th title="对手平均单局胜率">OGW</th>
+          <th title="对手平均比赛胜率">对手胜率</th>
+          <th title="本人单局胜率">单局胜率</th>
+          <th title="对手平均单局胜率">对手单局胜率</th>
         </tr>
       </thead>
       <tbody>

@@ -1,10 +1,11 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { motion, useIsPresent } from "motion/react";
 import { choiceObjectIds, isAbility, manaCostAt, manaCostOn, type ActionStep, type ObjectAction } from "../../game/actions";
 import { smallArt } from "../../game/art";
 import { cardInfo, cardName, paymentChoiceLabel } from "../../game/cards";
 import type { Choice, GameObject } from "../../game/types";
 import { client } from "../../net/client";
+import { barPlaces, choosePlace, strayClicks, thingsToPick, type Place } from "./barSpot";
 import type { PointedLink } from "./hooks";
 import { Coach, useFirstTip } from "../Guide";
 import {
@@ -50,9 +51,6 @@ type PickBarProps = {
   onBack: (k: number) => void;
   onCancel: () => void;
 };
-
-/** The bar's usual distance from the top of the board (see .pickbar). */
-const TOP = 42;
 
 /** Hover-preview attributes for a choice that stands for a card on the table. */
 function cardRefAttrs(id: string, objects: Record<string, GameObject>) {
@@ -219,35 +217,48 @@ export function PickBar({ pick, cardNo, step, choices, otherActions, onOtherActi
   const [tip, dismissTip] = useFirstTip("recycle", !step && recycles.length > 0);
   // While it fades out after the prompt changed, its choices belong to a prompt that is gone.
   const leaving = !useIsPresent();
-  // The bar sits over the opponent's row; when a card to pick is under it there, it moves down above
-  // the player's own row instead, so every lit card stays clickable on the board.
   const ref = useRef<HTMLDivElement>(null);
-  const [lowTop, setLowTop] = useState<number | null>(null);
+  const [place, setPlace] = useState<Place | null>(null);
+  const [, remeasure] = useState(0);
+  const [stray] = useState(strayClicks);
+  useEffect(() => {
+    const bar = ref.current;
+    const board = bar?.offsetParent;
+    if (!bar || !board) return;
+    const resized = new ResizeObserver(() => remeasure((n) => n + 1));
+    resized.observe(board);
+    resized.observe(bar);
+    return () => resized.disconnect();
+  }, []);
+  // Measured after every render: what can be picked, and the bar's own height, change with each answer.
   useLayoutEffect(() => {
     const bar = ref.current;
     const board = bar?.offsetParent;
-    const mine = board?.querySelector(".side--me");
-    if (!bar || !board || !mine) return;
-    const b = board.getBoundingClientRect();
-    const { left, right } = bar.getBoundingClientRect();
-    const h = bar.offsetHeight;
-    const legal = [...board.querySelectorAll(".card--legal")].map((el) => el.getBoundingClientRect());
-    const covers = (top: number) => legal.some((c) => c.right > left && c.left < right && c.bottom > b.top + top && c.top < b.top + top + h);
-    const low = mine.getBoundingClientRect().top - b.top - h - 12;
-    const next = covers(TOP) && low > TOP && !covers(low) ? low : null;
-    if (next !== lowTop) setLowTop(next);
+    if (!bar || !board || leaving) return;
+    const rect = (selector: string) => board.querySelector(selector)!.getBoundingClientRect();
+    const all = board.getBoundingClientRect();
+    const places = barPlaces(all, { hand: rect(".hand"), side: rect(".side--me"), runes: rect(".side--me .runezone"), fields: rect(".fields") }, bar.offsetHeight);
+    const { now, later } = thingsToPick(board, pick.action.steps.slice(pick.step + 1));
+    const boxes = places.map((p) => new DOMRect(all.left + p.left, all.top + p.top, p.width, bar.offsetHeight));
+    const next = places[choosePlace(boxes, places.findIndex((p) => p.by === place?.by), now, later)];
+    if (place?.by !== next.by || place.left !== next.left || place.top !== next.top || place.width !== next.width) setPlace(next);
   });
   return (
     <motion.div
       ref={ref}
-      style={lowTop != null ? { top: lowTop } : undefined}
+      style={place ? { left: place.left, top: place.top, width: place.width } : undefined}
       className={leaving ? "pickbar pickbar--leaving" : "pickbar"}
+      onClickCapture={(e) => {
+        if (!stray(e.detail)) return;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
       onClick={(e) => e.stopPropagation()}
       role="dialog"
       aria-label="选择"
-      initial={{ opacity: 0, y: -10 }}
+      initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -10 }}
+      exit={{ opacity: 0, y: 10 }}
       transition={{ duration: 0.16 }}
     >
       {info?.image && <img className="pickbar__thumb" src={smallArt(info.image)} alt="" data-card-no={cardNo} data-object-id={src?.objectId} />}

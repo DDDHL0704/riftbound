@@ -209,7 +209,14 @@ export type Snapshot = {
     winnerPlayerId?: string | null;
     winningScore: number;
     roomStatus: string;
-    battle?: { isActive: boolean; battlefieldObjectId?: string | null; attackerObjectIds: string[]; defenderObjectIds: string[] };
+    battle?: {
+      isActive: boolean;
+      battlefieldObjectId?: string | null;
+      attackerObjectIds: string[];
+      defenderObjectIds: string[];
+      /** While damage is being assigned: what each unit in the battle deals. Watchers and replays are not sent it. */
+      damageAssignment?: { isPending: boolean; damagePool?: Record<string, number> };
+    };
     spellDuel?: { isActive: boolean; isClosed?: boolean; battlefieldObjectId?: string | null; focusPlayerId?: string | null };
     /** A resolving effect waits for its player to play a card (幽灵主母 plays a unit from the graveyard). */
     pendingEffectPlay?: { playerId: string; optional: boolean; step: string; reason: string } | null;
@@ -461,6 +468,18 @@ export type SealedSet = { setCode: string; name: string };
 /** Mirrors SealedPackChoiceDto: one entry of a custom pack mix. */
 export type SealedPackChoice = { setCode: string; count: number };
 
+/** The room an invitation opens, with the choices of a new constructed or sealed room (#1387); constructed when it does not say. */
+export type InviteOptions = {
+  openingRule?: string;
+  bestOf: 1 | 3;
+  allowSpectators?: boolean;
+  format?: "constructed" | "sealed";
+  setCode?: string | null;
+  packs?: SealedPackChoice[] | null;
+  twoPlayerDraft?: boolean;
+  draftSets?: string[] | null;
+};
+
 export type PreconstructedDeck = {
   id: string;
   name: string;
@@ -578,6 +597,8 @@ export type PlayerMatch = {
   opponentGameWins?: number;
   /** Only in the player's own paged history (#1268): whether a replay can be read; never for someone else's. */
   replayAvailable?: boolean;
+  /** Only in the player's own paged history (#1387): the room's settings, ready to send in an invitation. */
+  settings?: InviteOptions | null;
 };
 /** A finished match's replay (#1268): who sat where (displayName is the handle), this player's seat, and the games. */
 export type ReplayDirectory = {

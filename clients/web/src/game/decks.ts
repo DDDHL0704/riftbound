@@ -216,23 +216,27 @@ export function extraLegendAllowance(deck: PreconstructedDeck, lookup = cardInfo
   return max;
 }
 
-/** The editor offers a removal button for misplaced cards. Other checks only need a message. */
+/**
+ * What keeps a deck from being played: cards in the wrong part, which the editor offers to take out; what it still
+ * lacks (`short`), which the counts show as well; and what is wrong with the cards in it.
+ */
 export function checkDeck(deck: PreconstructedDeck) {
   // Until the catalog is in no card can be classified, so only the counts are checked (P1-11).
   const ready = catalogReady();
   const misplaced = ready ? misplacedCards(deck) : [];
-  const out: string[] = [];
+  const short: string[] = [];
+  const wrong: string[] = [];
   const legend = cardInfo(deck.legendCardNo);
   const champion = cardInfo(deck.championCardNo);
-  if (ready ? !legend : !deck.legendCardNo) out.push("还没有选择传奇。");
-  if (ready ? !champion : !deck.championCardNo) out.push("还没有选择英雄。");
-  else if (legend && champion && champion.hero !== legend.hero) out.push("英雄必须与传奇是同一位英雄。");
-  if (deck.mainDeck.length < MAIN_MIN) out.push(`主牌堆还差 ${MAIN_MIN - deck.mainDeck.length} 张（至少 ${MAIN_MIN} 张）。`);
-  if (champion && !deck.mainDeck.includes(deck.championCardNo)) out.push("主牌堆必须包含 1 张所选英雄。");
-  if (deck.runeDeck.length !== RUNES) out.push(`符文需要正好 ${RUNES} 张，现在 ${deck.runeDeck.length} 张。`);
-  if (deck.battlefields.length !== FIELDS) out.push(`战场需要正好 ${FIELDS} 张，现在 ${deck.battlefields.length} 张。`);
+  if (ready ? !legend : !deck.legendCardNo) short.push("还没有选择传奇。");
+  if (ready ? !champion : !deck.championCardNo) short.push("还没有选择英雄。");
+  else if (legend && champion && champion.hero !== legend.hero) wrong.push("英雄必须与传奇是同一位英雄。");
+  if (deck.mainDeck.length < MAIN_MIN) short.push(`主牌堆还差 ${MAIN_MIN - deck.mainDeck.length} 张（至少 ${MAIN_MIN} 张）。`);
+  if (champion && !deck.mainDeck.includes(deck.championCardNo)) wrong.push("主牌堆必须包含 1 张所选英雄。");
+  if (deck.runeDeck.length !== RUNES) short.push(`符文需要正好 ${RUNES} 张，现在 ${deck.runeDeck.length} 张。`);
+  if (deck.battlefields.length !== FIELDS) short.push(`战场需要正好 ${FIELDS} 张，现在 ${deck.battlefields.length} 张。`);
   const side = deck.sideboard ?? [];
-  if (side.length > SIDEBOARD_MAX) out.push(`备牌最多 ${SIDEBOARD_MAX} 张，现在 ${side.length} 张。`);
+  if (side.length > SIDEBOARD_MAX) wrong.push(`备牌最多 ${SIDEBOARD_MAX} 张，现在 ${side.length} 张。`);
 
   // A room that registers a sideboard checks the main deck and sideboard together (CN tournament 403.3, S5CityOpening), so copy
   // limits, exclusives, colours and bans count both.
@@ -245,35 +249,35 @@ export function checkDeck(deck: PreconstructedDeck) {
     byName.set(c.name, (byName.get(c.name) ?? 0) + 1);
     if (isExclusive(c)) {
       exclusive++;
-      if (legend && c.hero !== legend.hero) out.push(`专属牌《${c.name}》属于其他英雄。`);
+      if (legend && c.hero !== legend.hero) wrong.push(`专属牌《${c.name}》属于其他英雄。`);
     }
   }
   for (const [name, n] of byName) {
     const no = cards.find((x) => cardInfo(x)?.name === name)!;
-    if (n > copyLimit(no)) out.push(`《${name}》有 ${n} 张，上限 ${copyLimit(no)} 张。`);
+    if (n > copyLimit(no)) wrong.push(`《${name}》有 ${n} 张，上限 ${copyLimit(no)} 张。`);
   }
-  if (exclusive > MAX_EXCLUSIVE) out.push(`专属牌最多 ${MAX_EXCLUSIVE} 张，现在 ${exclusive} 张。`);
+  if (exclusive > MAX_EXCLUSIVE) wrong.push(`专属牌最多 ${MAX_EXCLUSIVE} 张，现在 ${exclusive} 张。`);
   if (legend) {
     const off = [...cards, ...deck.runeDeck, ...deck.battlefields].filter((no) => !fitsLegend(no, deck.legendCardNo));
-    if (off.length) out.push(`有 ${new Set(off).size} 种牌的颜色不属于所选传奇。`);
+    if (off.length) wrong.push(`有 ${new Set(off).size} 种牌的颜色不属于所选传奇。`);
   }
   const banned = [...new Set([deck.legendCardNo, deck.championCardNo, ...cards, ...deck.runeDeck, ...deck.battlefields].filter((no) => no && isBanned(no)))];
-  for (const no of banned) out.push(`《${cardInfo(no)?.name}》是中国区标准赛制禁卡。`);
+  for (const no of banned) wrong.push(`《${cardInfo(no)?.name}》是中国区标准赛制禁卡。`);
   const extra = deck.additionalLegendCardNos ?? [];
   const allowance = extraLegendAllowance(deck);
-  if (extra.length > allowance) out.push(allowance ? `最多额外登记 ${allowance} 名传奇。` : "卡组里没有允许额外登记传奇的牌，请清空额外传奇。");
+  if (extra.length > allowance) wrong.push(allowance ? `最多额外登记 ${allowance} 名传奇。` : "卡组里没有允许额外登记传奇的牌，请清空额外传奇。");
   // Without the catalog a card's number stands in for its name.
   const extraNames = extra.map((no) => cardInfo(no)?.name ?? no);
-  if (new Set(extraNames).size !== extraNames.length) out.push("额外传奇的名称不能相同。");
-  if (legend && extraNames.includes(legend.name)) out.push("额外传奇不能与起始传奇同名。");
+  if (new Set(extraNames).size !== extraNames.length) wrong.push("额外传奇的名称不能相同。");
+  if (legend && extraNames.includes(legend.name)) wrong.push("额外传奇不能与起始传奇同名。");
   const fieldNames = deck.battlefields.map((no) => cardInfo(no)?.name ?? no);
-  if (new Set(fieldNames).size !== fieldNames.length) out.push("战场不能重名。");
-  return { misplaced, problems: out };
+  if (new Set(fieldNames).size !== fieldNames.length) wrong.push("战场不能重名。");
+  return { misplaced, short, wrong };
 }
 
 export function deckProblems(deck: PreconstructedDeck): string[] {
-  const { misplaced, problems } = checkDeck(deck);
-  return [...misplaced.map((issue) => issue.message), ...problems];
+  const { misplaced, short, wrong } = checkDeck(deck);
+  return [...misplaced.map((issue) => issue.message), ...short, ...wrong];
 }
 
 // Plain-text deck lists, one line per entry, so a deck can be pasted into chat and back:

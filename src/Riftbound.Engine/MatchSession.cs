@@ -6216,6 +6216,8 @@ public sealed partial class MatchSession : IMatchSession
                     throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "invalid stop-at-every-window setting");
                 SetWindowPreference(command.PlayerId, stop.Enabled);
             }
+            else if (command.Accepted)
+                NoteOwnStep(command.CommandType, command.PlayerId, command.CompletedTick);
             GameEvent[] events = [];
             if (command.Accepted && restoredState.SessionOptions?.Mode is MatchModes.Ranked or MatchModes.Tournament
                 && command.TypedCommand is { } input && input.TryGameLoss(out var decision)
@@ -6257,6 +6259,8 @@ public sealed partial class MatchSession : IMatchSession
     public long EventSequence => Volatile.Read(ref lastEventSequence);
     public DateTimeOffset CreatedAtUtc { get; private set; } = DateTimeOffset.UtcNow;
     public IReadOnlyList<string> Players => Volatile.Read(ref state).Seats.Keys.Order(StringComparer.Ordinal).ToArray();
+
+    public InviteOptionsDto InviteSettings => options.InviteSettings;
 
     // Only carry the public format. Registered decks, pool overrides and tournament seats belong to the old room.
     public CreatePublicMatchOptionsDto RematchOptions() => new(

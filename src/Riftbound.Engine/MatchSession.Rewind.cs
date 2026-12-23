@@ -29,6 +29,7 @@ public sealed partial class MatchSession
         if (replayed.rewindFrame is { } frame)
             rewindFrame = frame with { State = state };
         stopSeats = replayed.stopSeats;
+        lastActedTicks = replayed.lastActedTicks;
         foreach (var view in recovery.PlayerViews.Values)
         {
             if (!view.Snapshot.RewindAllowed || view.Snapshot.RewindRequest != rewindFrame?.Request
@@ -194,6 +195,7 @@ public sealed partial class MatchSession
                 if (state.Status != MatchStatuses.InProgress && result.State.Status == MatchStatuses.InProgress)
                     gameStartedAt = recordedAt;
                 state = result.State;
+                NoteOwnStep(commandType, playerId, stored.ServerTick);
                 Volatile.Write(ref rewindFrame, next);
                 PublishSpectatorCommit(stored, commandType, clock);
                 // The next player can act after the journal commits. Capture that clock
