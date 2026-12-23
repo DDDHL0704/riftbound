@@ -54,6 +54,8 @@ public sealed partial class CoreRuleEngine
             if (ev.Payload.GetValueOrDefault(EmpowerInteractionCaptureKey) is not EmpowerInteractionObservation[] observations) continue;
             found = true;
             events[index] = ev with { Payload = ev.Payload.Where(p => p.Key != EmpowerInteractionCaptureKey).ToDictionary(p => p.Key, p => p.Value) };
+            // The point for a burnout (CN 432.3) can have ended the match; nothing follows then.
+            if (result.State.Status != MatchStatuses.InProgress) continue;
             foreach (var (o, ordinal) in observations.Select((o, ordinal) => (o, ordinal))) {
                 var source = o.Context.Source;
                 if (o.Context.ReflexiveTick is null && ev.Kind != "OBJECT_EMPOWERED" && before.CardObjects.TryGetValue(source.ObjectId, out var old)
