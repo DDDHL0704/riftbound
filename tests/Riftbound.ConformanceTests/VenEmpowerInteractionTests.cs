@@ -263,7 +263,7 @@ public sealed class VenEmpowerInteractionTests
         Assert.Contains("OLD", game.State.PlayerZones["P1"].Base); await game.Replay();
     }
 
-    private static MatchState KarloxPosition(string graveyardCard, int deckSize)
+    internal static MatchState KarloxPosition(string graveyardCard, int deckSize)
     {
         var state = InBase("VEN·114");
         var removed = state.PlayerZones["P2"].MainDeck.Skip(deckSize).ToHashSet();
@@ -276,7 +276,7 @@ public sealed class VenEmpowerInteractionTests
             RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(6, 0, new Dictionary<string, int> { ["purple"] = 2 }) } };
     }
 
-    private static async Task EmpowerKarlox(Driver game, int deckSize)
+    internal static async Task EmpowerKarlox(Driver game, int deckSize)
     {
         await game.Act("P1", new ActivateAbilityCommand("UNIT", "EMPOWER:0:0", [])); await game.Top();
         var choice = game.State.PendingCardChoice!; Assert.Equal("EMPOWER_OPPONENT", choice.ChoiceWindow);
@@ -318,7 +318,7 @@ public sealed class VenEmpowerInteractionTests
         Assert.False(game.State.CardObjects["HOST"].IsEmpowered); await game.Replay();
     }
 
-    private static MatchState InBase(string no)
+    internal static MatchState InBase(string no)
         => Move(VenUnitEntryBasicTests.Position(no), "UNIT", "P1", "BASE") with {
             RunePools = new Dictionary<string, RunePool> { ["P1"] = new(20, 0, new Dictionary<string, int> { ["purple"] = 20 }), ["P2"] = new(20, 20) } };
     private static MatchState Move(MatchState state, string id, string controller, string zone)

@@ -151,12 +151,12 @@ public sealed partial class CoreRuleEngine
     }
 
     private static bool IsPaidUnitStunTarget(MatchState state, StackItemState item, CardObjectState unit)
-        => PaidUnitStunSpec(item.FieldContext!.CardNo)!.TargetScope == TriggerTargetScopes.EnemyUnitHere
+        => PaidUnitStunSpec(item.FieldContext!.CardNo) is { } spec && (spec.TargetScope == TriggerTargetScopes.EnemyUnitHere
             ? EffectiveFieldControllerId(state.PlayerZones, unit.ObjectId, unit) != item.ControllerId
                 && IsCombatMightTargetHere(state, item, unit.ObjectId)
             // CN 811.1.d.3.a: once the unit that was face down has left the field, no target is legal.
             : item.FieldContext.PaidUnitTrigger?.StandbyBattlefieldId is not { } entered
-                || CombatMightHere(state, item) is not null && IsObjectLocatedAtBattlefield(state, unit.ObjectId, entered);
+                || CombatMightHere(state, item) is not null && IsObjectLocatedAtBattlefield(state, unit.ObjectId, entered));
 
     private static StackResolutionResult ResolvePaidUnitStun(MatchState state, StackItemState item)
     {
