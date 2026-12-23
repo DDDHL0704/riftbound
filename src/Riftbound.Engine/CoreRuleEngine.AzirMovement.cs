@@ -31,12 +31,12 @@ public sealed partial class CoreRuleEngine
     {
         if (item.AzirMovement is not { } context)
             return item.EffectKind != P4ActivatedAbilityCatalog.AzirSwiftSwapAbilityEffectKind;
-        bool BindingValid(ObjectBinding binding) => !string.IsNullOrWhiteSpace(binding.ObjectId) && binding.Generation >= 0
+        bool BindingValid(ObjectBinding? binding) => !string.IsNullOrWhiteSpace(binding?.ObjectId) && binding.Generation >= 0
             && (!state.CardObjects.TryGetValue(binding.ObjectId, out var card) || binding.Generation <= card.ObjectGeneration);
         if (item.EffectKind != P4ActivatedAbilityCatalog.AzirSwiftSwapAbilityEffectKind
             || !P4ActivatedAbilityCatalog.IsSourceCardNoForAbilityId(P4ActivatedAbilityCatalog.AzirSwiftSwapAbilityId, item.CardNo)
             || !state.Seats.ContainsKey(item.ControllerId) || item.SourceConfirmed || item.EffectRepeatCount != 1
-            || item.RepeatExecutions is not null || context.Source.ObjectId != item.SourceObjectId || !BindingValid(context.Source)
+            || item.RepeatExecutions is not null || !BindingValid(context.Source) || context.Source.ObjectId != item.SourceObjectId
             || context.CopiedInstance != (context.Origin is not null)
             || !AttachedRuleTextRules.ValidCaptured(state, context.Origin, item.SourceObjectId, context.Source.Generation, item.CardNo!)
             || item.TargetObjectIds.Count != (context.Equipment is null ? 1 : 2) || item.TargetObjectIds[0] == item.SourceObjectId
@@ -146,10 +146,7 @@ public sealed partial class CoreRuleEngine
             ["effectKind"] = item.EffectKind, ["targetObjectIds"] = item.TargetObjectIds.ToArray(),
             ["optionalCosts"] = item.OptionalCosts.ToArray(), ["selectedArmamentObjectId"] = context.Equipment?.ObjectId,
             ["armamentReattachPolicy"] = P4ActivatedAbilityCatalog.AzirArmamentReattachPolicy }) };
-        if (!state.CardObjects.TryGetValue(item.SourceObjectId, out var source) || !IsFaceUpNonStandbyUnit(source)
-            || source.ObjectGeneration != context.Source.Generation
-            || !state.CardObjects.TryGetValue(targetId, out var target) || target.ObjectGeneration != item.TargetGenerations![targetId]
-            || !IsLegalAzirSwiftSwapTarget(state, item.ControllerId, item.SourceObjectId, targetId)
+        if (!CanExecuteAzirMovement(state, item)
             || !TryGetPreciseFieldLocation(state.PlayerZones, state.ObjectLocations, item.SourceObjectId, out var sourceOrigin)
             || !TryGetPreciseFieldLocation(state.PlayerZones, state.ObjectLocations, targetId, out var targetOrigin))
         {

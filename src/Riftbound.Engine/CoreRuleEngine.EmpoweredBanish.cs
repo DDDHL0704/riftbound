@@ -98,7 +98,7 @@ public sealed partial class CoreRuleEngine
     private static bool IsEmpoweredBanishTarget(MatchState state, StackItemState item, CardObjectState card)
         => EffectiveFieldControllerId(state.PlayerZones, card.ObjectId, card) != item.ControllerId
             && state.ObjectLocations.TryGetValue(card.ObjectId, out var location) && location.Zone == "BATTLEFIELD"
-            && EmpoweredBanishFaces.Value.TryGetValue(item.FieldContext!.CardNo, out var maximum)
+            && item.FieldContext!.CardNo is { } cardNo && EmpoweredBanishFaces.Value.TryGetValue(cardNo, out var maximum)
             && ResolveCurrentFieldUnitPower(state, card) <= maximum;
 
     private static StackResolutionResult ResolveEmpoweredBanish(MatchState state, StackItemState item)

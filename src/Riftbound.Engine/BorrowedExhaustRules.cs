@@ -34,8 +34,8 @@ internal static class BorrowedExhaustRules
         Cards.Value.ToDictionary(p => p.Key, p => BorrowedExhaustParser.Parse(p.Value.CardEffect)));
     internal static bool Inherits(string cardNo) => Cards.Value.TryGetValue(cardNo, out var card)
         && BorrowedExhaustParser.InheritsFriendlyExhaustAbilities(card.CardEffect);
-    internal static BorrowedExhaustSpec? Spec(string cardNo, int index)
-        => Specs.Value.GetValueOrDefault(cardNo, []).FirstOrDefault(s => s.Index == index);
+    internal static BorrowedExhaustSpec? Spec(string? cardNo, int index)
+        => cardNo is null ? null : Specs.Value.GetValueOrDefault(cardNo, []).FirstOrDefault(s => s.Index == index);
     private static readonly Lazy<IReadOnlyDictionary<string, IReadOnlyList<BorrowedExhaustSpec>>> NativeSourceSpecs = new(() =>
     {
         var existing = P4ActivatedAbilityCatalog.GetAll().Where(a => !a.BorrowedSourceAlias)
@@ -70,7 +70,7 @@ internal static class BorrowedExhaustRules
         if (context.BattlefieldAbilityKind?.StartsWith(GrantedLegendAbilityPrefix, StringComparison.Ordinal) == true)
             return GrantedLegendSpec(context.BattlefieldAbilityKind[GrantedLegendAbilityPrefix.Length..]);
         if (context.BattlefieldAbilityKind is null)
-            return Spec(context.Donor.CardNo, context.AbilityIndex);
+            return Spec(context.Donor?.CardNo, context.AbilityIndex);
         if (context.BattlefieldAbilityKind == StaticAbilityKinds.BattlefieldGrantUnitExperienceAbility
             && context.BattlefieldCardNo is { Length: > 0 }
             && BattlefieldStaticAbilitySpecRules.TryGetAbility(context.BattlefieldCardNo,

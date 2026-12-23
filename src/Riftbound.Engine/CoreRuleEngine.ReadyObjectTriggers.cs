@@ -119,9 +119,10 @@ public sealed partial class CoreRuleEngine
     }
 
     private static string[] ReadyOtherObjectTargets(MatchState state, StackItemState item)
-        => state.PlayerZones.Values.SelectMany(z => z.Base.Concat(z.Battlefields).Concat(z.LegendZone))
+        => item.ReadyObjectTrigger!.Source is not { } source ? []
+            : state.PlayerZones.Values.SelectMany(z => z.Base.Concat(z.Battlefields).Concat(z.LegendZone))
             .Distinct(StringComparer.Ordinal).Where(id => state.CardObjects.TryGetValue(id, out var c)
-                && (id != item.SourceObjectId || c.ObjectGeneration != item.ReadyObjectTrigger!.Source.Generation)
+                && (id != item.SourceObjectId || c.ObjectGeneration != source.Generation)
                 && !c.IsFaceDown && c.IsExhausted
                 && TargetProtectionRules.IsLegalActivatedSkillTarget(state, item.ControllerId, id))
             .Order(StringComparer.Ordinal).ToArray();
