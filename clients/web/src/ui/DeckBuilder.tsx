@@ -40,10 +40,10 @@ function printings(cards: Record<string, CardInfo>, keep: (c: CardInfo) => boole
   return [...best.values()].sort((a, b) => (cards[a].cost ?? 0) - (cards[b].cost ?? 0) || cards[a].name.localeCompare(cards[b].name, "zh"));
 }
 
-/** Full-screen editor for a custom deck; every change is kept in this browser as it is made. */
 /**
- * `onClose` leaves the deck saved as it is and the player's chosen deck as it was; `onUse` also makes this deck the
- * one to play, and is offered only once the deck is complete (P1-02).
+ * Full-screen editor for a custom deck; every change is kept in this browser as it is made. `onClose` leaves the deck
+ * saved as it is and the player's chosen deck as it was; `onUse` also makes this deck the one to play. While something is
+ * still missing the button for that says what, in red; until then the counts are enough (P1-02).
  */
 export function DeckBuilder({ initial, onClose, onUse }: { initial: CustomDeck; onClose: () => void; onUse: () => void }) {
   const cards = useCards();
@@ -76,8 +76,18 @@ export function DeckBuilder({ initial, onClose, onUse }: { initial: CustomDeck; 
     setDropped(null);
   };
   const legend = cardInfo(deck.legendCardNo);
-  const { misplaced, problems } = useMemo(() => checkDeck(deck), [deck, cards]);
-  const problemCount = misplaced.length + problems.length;
+  const { misplaced, short, wrong } = useMemo(() => checkDeck(deck), [deck, cards]);
+  const ready = !misplaced.length && !short.length && !wrong.length;
+  // The player wanted to play it as it is: what is missing shows in red until nothing is.
+  const [refused, setRefused] = useState(false);
+  if (refused && ready) setRefused(false);
+  const problems = refused ? [...short, ...wrong] : wrong;
+  const shown = misplaced.length + problems.length;
+  const box = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    // On a phone the list stands below the cards.
+    if (refused) box.current?.scrollIntoView({ block: "nearest" });
+  }, [refused]);
 
   const legends = useMemo(() => printings(cards, (c) => c.category === "传奇", (c) => `${c.name}|${c.hero}`), [cards]);
   const champions = useMemo(
@@ -220,13 +230,13 @@ export function DeckBuilder({ initial, onClose, onUse }: { initial: CustomDeck; 
             </button>
           </span>
         ) : (
-          <span className="db__status">{problemCount ? `还有 ${problemCount} 处未完成` : ""}</span>
+          <span className="db__status" role="status">
+            {shown ? `还有 ${shown} 处未完成` : ""}
+          </span>
         )}
-        {problemCount === 0 && (
-          <button className="btn btn--primary" onClick={onUse}>
-            用这套出战
-          </button>
-        )}
+        <button className="btn btn--primary" onClick={() => (ready ? onUse() : setRefused(true))}>
+          用这套出战
+        </button>
         <CopyDeckButton deck={deck} />
         <button
           className={`btn btn--ghost db__delete${deleting ? " is-armed" : ""}`}
@@ -255,7 +265,7 @@ export function DeckBuilder({ initial, onClose, onUse }: { initial: CustomDeck; 
                 onClick={() => setTab(id)}
               >
                 {label}
-                <small className={done(id) ? "is-ok" : ""}>
+                <small className={done(id) ? "is-ok" : refused && id !== "side" ? "is-short" : ""}>
                   {counts[id]}/{need[id]}
                 </small>
               </button>
@@ -342,13 +352,16 @@ export function DeckBuilder({ initial, onClose, onUse }: { initial: CustomDeck; 
         </section>
 
         <aside className="db__side">
-          {misplaced.length > 0 && (
-            <ul className="db__problems">
+          {shown > 0 && (
+            <ul ref={box} className="db__problems">
               {misplaced.map((issue) => (
                 <li key={issue.field + issue.no}>
                   {issue.message}
                   <button className="btn btn--small" onClick={() => update(removeMisplaced(deck, issue))}>移除一张</button>
                 </li>
+              ))}
+              {problems.map((p) => (
+                <li key={p}>{p}</li>
               ))}
             </ul>
           )}
@@ -358,13 +371,6 @@ export function DeckBuilder({ initial, onClose, onUse }: { initial: CustomDeck; 
             main={{ onAdd: addMain, onRemove: (no) => removeFrom("mainDeck", no) }}
             side={{ onAdd: addSide, onRemove: (no) => removeFrom("sideboard", no) }}
           />
-          {problems.length > 0 && (
-            <ul className="db__problems">
-              {problems.map((p) => (
-                <li key={p}>{p}</li>
-              ))}
-            </ul>
-          )}
         </aside>
       </div>
       {peek && <PeekImage cardNo={peek} className="db__peek" />}
