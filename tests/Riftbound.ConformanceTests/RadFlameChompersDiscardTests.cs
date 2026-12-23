@@ -34,6 +34,7 @@ public sealed class RadFlameChompersDiscardTests
         Assert.Empty(Bonuses());
         await game.ColdCheckpoint();
         await game.Act("P1", Payment(game, "P1", answer));
+        await game.PlaceTokensInBase();
         Assert.Equal(expected, game.State.CardPlays.Finalized.Count);
         Assert.Equal(expected, Bonuses().Count());
         await game.Replay();

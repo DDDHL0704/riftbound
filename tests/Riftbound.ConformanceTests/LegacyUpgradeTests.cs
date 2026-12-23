@@ -40,7 +40,7 @@ public sealed class LegacyUpgradeTests
                 ["SPELL"] = new("P1", "HAND") } };
     }
 
-    // Full accepted event stream from 627ad5b7a, including the second selection.
+    // Full accepted event stream, including the second selection. The cost is asked for once the target is locked.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -58,7 +58,7 @@ public sealed class LegacyUpgradeTests
             Assert.NotNull(game.State.CardObjects[id].LegendEquipmentUnit);
         }
         Assert.Null(game.State.CardObjects["GEAR"].LegendEquipmentUnit);
-        Assert.Equal("333d9f402eee90ad61f6783c9cb11523d12a1355c0236ca7e84f85a9061c3a2c",
+        Assert.Equal("af5e65acfd4c71f36e78143f7d57cd8d90575d1207fedd9cbb642c7c3328b41f",
             MatchStateHasher.HashValue(game.Events()));
         await game.Replay();
     }
