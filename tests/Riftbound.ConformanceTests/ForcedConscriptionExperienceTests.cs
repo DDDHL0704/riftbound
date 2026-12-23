@@ -98,6 +98,29 @@ public sealed class ForcedConscriptionExperienceTests
         }); Assert.Equal(0, game.State.PlayerExperience["P1"]); await game.Replay();
     }
 
+    // The extra cost stays paid for whoever takes the spell over, and with it the free choice.
+    [Theory]
+    [InlineData(true)] [InlineData(false)]
+    public async Task APlayerWhoTakesThePaidSpellOverCanChooseAUnitOfAnyMight(bool pay)
+    {
+        var state = RadGearTestPosition.Put(Position(5, !pay), "MINE", "OGN·219/298", "P1", "BATTLEFIELD", "BF");
+        state = RadGearTestPosition.Put(state, "SMALL", "OGN·010/298", "P1", "BATTLEFIELD", "BF");
+        var game = new Driver(RadGearTestPosition.Put(state, "REVERSAL", ReversalTargetChoiceTests.Card, "P2", "HAND"));
+        await game.Act("P1", Command(pay)); await game.Act("P1", new PassPriorityCommand());
+        await game.Act("P2", new PlayCardCommand("REVERSAL", ReversalTargetChoiceTests.Card, [game.State.StackItems[0].StackItemId]));
+        await game.Top();
+        var remake = game.State.PendingRuleChoice!.Request;
+        Assert.Equal(("SPELL_CHOICE_REMAKE", "P2"), (remake.Kind, remake.PlayerId));
+        Assert.Contains(remake.Options, o => o.ObjectIds?.Contains("SMALL") == true);
+        Assert.Equal(pay, remake.Options.Any(o => o.ObjectIds?.Contains("MINE") == true));
+        var id = pay ? "MINE" : "SMALL";
+        await game.Act("P2", new PayCostCommand(remake.Id, "RULE_REPLACEMENT", [remake.Options.First(o => o.ObjectIds?.Contains(id) == true).Id]));
+        await game.Act("P2", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", ["CONFIRM"]));
+        await game.Top();
+        Assert.Equal("P2", game.State.CardObjects[id].ControllerId); Assert.Contains(id, game.State.PlayerZones["P2"].Base);
+        Assert.Equal(20, game.State.PlayerExperience["P2"]); await game.Replay();
+    }
+
     [Theory]
     [InlineData(4, false)] [InlineData(5, true)]
     public void QuotesAndPromptsExposeTheAdditionalCostOnlyWithEnoughExperience(int experience, bool available)

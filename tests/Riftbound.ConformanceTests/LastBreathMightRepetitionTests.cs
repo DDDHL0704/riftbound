@@ -28,6 +28,14 @@ public sealed class LastBreathMightRepetitionTests
     }
 
     [Fact]
+    public async Task ThePowerfulDrawStillResolvesAfterAnotherUnitLostItsCopiedFace()
+    {
+        var game = await Prepare(LastBreathRepetitionTests.WithGlasses(Position(0, "SFD·056/221", false)));
+        await LastBreathRepetitionTests.Wear(game); await Destroy(game); await Order(game);
+        await LastBreathRepetitionTests.TakeOff(game); await Resolve(game, 1);
+    }
+
+    [Fact]
     public async Task ActuallyCopiedPowerfulTextAndAmplificationProduceFourSeparateSkills()
     {
         var game = await Prepare(1, copied: true);

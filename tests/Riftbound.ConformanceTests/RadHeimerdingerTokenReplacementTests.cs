@@ -77,6 +77,29 @@ public sealed class RadHeimerdingerTokenReplacementTests
     }
 
     [Fact]
+    public async Task AUnitWithBothSkillsCopiesATokenFirstAndCanThenReplaceEachOne()
+    {
+        var s = AttachedRuleTextTests.AddSong(ShadySpectaclesTests.Position("RAD·132/167"), "SONG");
+        s = s with { Tick = 0, CardObjects = new Dictionary<string, CardObjectState>(s.CardObjects) {
+            ["HOST"] = OfficialGarenConquestBattlefieldCountTests.Printed("HOST", "UNL-086/219", "P1") } };
+        var g = new Driver(OfficialCopyIdentityTests.AddSpell(s, "CREATE", "UNL-069/219"));
+        await g.Act("P1", new AssembleEquipmentCommand("SONG", "HOST", ["ASSEMBLE_GREEN"])); await g.Top();
+        await g.Act("P1", new AssembleEquipmentCommand("GEAR", "HOST", ["ASSEMBLE_YELLOW"])); await g.Top();
+        await g.Act("P1", new PayCostCommand(g.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", ["COPY:COPY-SOURCE"]));
+        Assert.Equal("RAD·132/167", g.State.CardObjects["HOST"].CardNo);
+        Assert.Equal("UNL-086/219", g.State.CardObjects["SONG"].AttachedRuleText!.CardNo);
+        await g.Act("P1", new MoveUnitCommand("HOST", "BASE", "BATTLEFIELD:F", []));
+        while (g.State.SpellDuelState.IsActive) await g.Act(g.State.FocusPlayerId!, new PassFocusCommand());
+        await g.Act("P1", new PlayCardCommand("CREATE", "UNL-069/219", [])); await g.Top();
+        Assert.Contains("同时有这两种技能", g.State.PendingCardChoice!.Reason);
+        await Choose(g, "HOST"); Assert.DoesNotContain("同时有这两种技能", g.State.PendingCardChoice!.Reason);
+        await Choose(g, "HOST"); await Choose(g, "HOST"); await Choose(g);
+        Assert.Equal(3, Tokens(g.State).Length);
+        Assert.Equal(2, Tokens(g.State).Count(t => t.TokenFactoryCardNo == "SFD·T01"));
+        await g.Replay();
+    }
+
+    [Fact]
     public async Task OfficialHeroPaysSixAndYellowAndDoesNotReplaceFromBase()
     {
         var card = Assert.Single((await OfficialCardCatalog.LoadRuntimeAsync()).Cards, c => c.CardNo == "RAD·132/167");

@@ -116,10 +116,12 @@ public sealed partial class CoreRuleEngine
     private static PendingCardChoiceState TokenReplacementChoice(MatchState state, StackItemState parent, TokenEntryPlan plan)
     {
         var sources = EligibleTokenReplacements(state, TokenEntryPlayer(parent), plan);
+        var both = sources.Select(id => state.CardObjects[id]).Any(unit => UnusedTokenCopySkill(state, unit) is not null
+            && TokenReplacementFactory(state, unit) is not null) ? "同时有这两种技能的单位先增加复制体，再选它一次才替换。" : "";
         var modeSuffix = parent.CompletedModeExecutions > 0 ? $":mode:{parent.CompletedModeExecutions}" : "";
         return new($"token-replacement:{parent.StackItemId}:{parent.CompletedRepeatExecutions}:{plan.NextToken}:{plan.Applied.Count}{modeSuffix}", TokenReplacementWindow,
             TokenEntryPlayer(parent), 0, 1, sources, sources,
-            $"第 {plan.NextToken + 1}/{TokenEntryFactories(plan).Count} 名单位指示物：选择基兰增加复制体，或选择黑默丁格将它替换为机器人；不选则保留该指示物及未使用的替换。",
+            $"第 {plan.NextToken + 1}/{TokenEntryFactories(plan).Count} 名单位指示物：选择基兰增加复制体，或选择黑默丁格将它替换为机器人；不选则保留该指示物及未使用的替换。{both}",
             parent.SourceObjectId, parent.EffectKind) { ResolvingStackItemId = parent.StackItemId };
     }
 
@@ -189,10 +191,12 @@ public sealed partial class CoreRuleEngine
         else
         {
             var source = cards[selected[0]];
-            var factory = TokenReplacementFactory(state, source);
-            if (factory is null)
+            // A unit can have both skills. The copy comes first: each of the two tokens can still be replaced after it.
+            var copySkill = UnusedTokenCopySkill(state, source);
+            var factory = copySkill is null ? TokenReplacementFactory(state, source) : null;
+            if (copySkill is not null)
                 cards[source.ObjectId] = source with { UntilEndOfTurnEffects = source.UntilEndOfTurnEffects
-                    .Append(UnusedTokenCopySkill(state, source)!).Order(StringComparer.Ordinal).ToArray() };
+                    .Append(copySkill).Order(StringComparer.Ordinal).ToArray() };
             plan = plan with { Applied = plan.Applied.Append(new TokenReplacementApplication(new(source.ObjectId, source.ObjectGeneration), plan.NextToken, factory)).ToArray() };
         }
         var next = state with { CardObjects = cards, PendingCardChoice = null };
