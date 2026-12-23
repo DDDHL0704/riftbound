@@ -636,42 +636,44 @@ function useCardRects(ids: string[]) {
   return rects;
 }
 
-function TriggerPanel({ prompt, objects }: { prompt: Prompt | null; objects: Record<string, GameObject> }) {
+/**
+ * The skills waiting for the chain, from its top down. Only those one player earned at the same moment trade places:
+ * they share an `orderGroup` and stand together, apart from the next group. A row that cannot move has no arrows.
+ */
+export function TriggerPanel({ prompt, objects }: { prompt: Prompt | null; objects: Record<string, GameObject> }) {
   const cand = enabledCandidate(prompt, "ORDER_TRIGGERS");
   const md = cand?.metadata;
   // The order belongs to one prompt: a fresh prompt starts from the server's order, never an empty or stale list.
   const [saved, setSaved] = useState<{ promptId?: string; ids: string[] }>({ ids: [] });
   if (!cand || !md) return null;
   const order: string[] = saved.promptId === prompt?.promptId ? saved.ids : (md.orderedTriggerIds ?? md.triggerIds ?? []);
-  const setOrder = (f: (cur: string[]) => string[]) => setSaved({ promptId: prompt?.promptId, ids: f(order) });
-  const triggers: Record<string, { sourceObjectId?: string; effectKind?: string; summary?: string }> = Object.fromEntries(
+  const triggers: Record<string, { orderGroup: number; sourceObjectId?: string; effectKind?: string; summary?: string }> = Object.fromEntries(
     (md.triggers ?? []).map((t: any) => [t.triggerId, t]),
   );
-  const move = (i: number, d: number) =>
-    setOrder((cur) => {
-      const next = [...cur];
-      const j = i + d;
-      if (j < 0 || j >= next.length) return cur;
-      [next[i], next[j]] = [next[j], next[i]];
-      return next;
-    });
+  const groups = [...new Set(order.map((id) => triggers[id]?.orderGroup))].map((g) => order.filter((id) => triggers[id]?.orderGroup === g));
+  const swap = (a: string, b: string) => setSaved({ promptId: prompt?.promptId, ids: order.map((id) => (id === a ? b : id === b ? a : id)) });
   return (
     <div className="panel">
       <p className="muted small">从上到下依次结算。</p>
-      <ol className="order">
-        {order.map((id, i) => (
-          <motion.li key={id} layout transition={{ duration: 0.16 }}>
-            <span className="order__name">
-              <Named id={triggers[id]?.sourceObjectId ?? ""} objects={objects} fallback={triggers[id]?.effectKind ?? id} />
-              {triggers[id]?.summary && <small>{triggers[id].summary}</small>}
-            </span>
-            <span className="order__moves">
-              <button onClick={() => move(i, -1)} disabled={i === 0} aria-label="上移">↑</button>
-              <button onClick={() => move(i, 1)} disabled={i === order.length - 1} aria-label="下移">↓</button>
-            </span>
-          </motion.li>
-        ))}
-      </ol>
+      {groups.map((ids) => (
+        <ol key={triggers[ids[0]]?.orderGroup} className="order" start={order.indexOf(ids[0]) + 1}>
+          {ids.map((id, i) => (
+            <motion.li key={id} layout transition={{ duration: 0.16 }}>
+              <span className="order__name">
+                <Named id={triggers[id]?.sourceObjectId ?? ""} objects={objects} fallback={triggers[id]?.effectKind ?? id} />
+                {/* Without words of its own for a skill the server sends the card's name again. */}
+                {triggers[id]?.summary && triggers[id].summary !== cardName(objects[triggers[id].sourceObjectId ?? ""]?.cardNo) && <small>{triggers[id].summary}</small>}
+              </span>
+              {md.reorderableTriggerIds?.includes(id) && (
+                <span className="order__moves">
+                  <button onClick={() => swap(id, ids[i - 1])} disabled={i === 0} aria-label="上移">↑</button>
+                  <button onClick={() => swap(id, ids[i + 1])} disabled={i === ids.length - 1} aria-label="下移">↓</button>
+                </span>
+              )}
+            </motion.li>
+          ))}
+        </ol>
+      ))}
       <button className="btn btn--primary btn--wide" onClick={() => void client.submit({ cmdType: "ORDER_TRIGGERS", orderedTriggerIds: order })}>
         确认顺序
       </button>
