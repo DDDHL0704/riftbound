@@ -271,16 +271,6 @@ public sealed partial record MatchState
         (values ?? []).Where(value => !string.IsNullOrWhiteSpace(value))
             .Select(value => value.Trim()).Distinct(StringComparer.Ordinal).ToArray();
 
-    private static IReadOnlyList<string> NormalizeTextList(IReadOnlyList<string>? values)
-    {
-        return (values ?? [])
-            .Where(value => !string.IsNullOrWhiteSpace(value))
-            .Select(value => value.Trim())
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(value => value, StringComparer.Ordinal)
-            .ToArray();
-    }
-
     private static PlayerZones NormalizeZones(PlayerZones zones)
     {
         return new PlayerZones(
