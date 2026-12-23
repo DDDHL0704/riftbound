@@ -1,6 +1,7 @@
 import { Component, useEffect, useState, type CSSProperties } from "react";
 import { motion } from "motion/react";
 import { client, type EventBatch } from "../net/client";
+import { smallArt } from "../game/art";
 import { cardInfo } from "../game/cards";
 import { planChanges, planTable, type TableChange, type UnitChange } from "../game/changes";
 import { flightDelay, flightTime, planFlights, type Flight, type Spot } from "../game/flights";
@@ -438,6 +439,7 @@ export function LastPlayed({ meId, plays, onHover, onOpen }: { meId: string; pla
     <div className="lastplayed">
       {([["opp", opp], ["me", mine]] as const).map(([side, record]) => {
         const cardNo = record?.cards[0];
+        const card = cardInfo(cardNo);
         if (!record || !cardNo) return null;
         const pile = countOf(side === "me") > 1;
         return (
@@ -457,7 +459,7 @@ export function LastPlayed({ meId, plays, onHover, onOpen }: { meId: string; pla
             title={side === "opp" ? `对手本局出牌（${SHORTCUTS.plays.label}）` : "你本局出牌"}
             data-card-no={cardNo}
           >
-            <img src={cardInfo(cardNo)?.image} alt={cardInfo(cardNo)?.name ?? ""} />
+            <img src={card?.image && smallArt(card.image)} alt={card?.name ?? ""} />
           </motion.button>
         );
       })}

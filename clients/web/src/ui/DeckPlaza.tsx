@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { client } from "../net/client";
+import { smallArt } from "../game/art";
 import { COLOR_HEX, cardInfo, useCards } from "../game/cards";
 import { newDeckFrom, saveDeck } from "../game/decks";
 import type { OpeningDeck } from "../game/types";
@@ -155,7 +156,7 @@ export function DeckPlaza({ server, handle, onClose }: { server: string; handle:
                 const art = cardInfo(s.legendCardNo);
                 return (
                   <button key={s.id} role="radio" aria-checked={s.id === focus} className={`deck plaza__deck${s.id === focus ? " deck--on" : ""}`} onClick={() => setFocus(s.id)}>
-                    {art?.image && <img src={art.image} alt="" loading="lazy" />}
+                    {art?.image && <img src={smallArt(art.image)} alt="" loading="lazy" />}
                     <span className="deck__name">{s.title}</span>
                     <span className="deck__legend">
                       {s.mainColors.map((c) => (
