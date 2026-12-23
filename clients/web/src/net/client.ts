@@ -23,7 +23,7 @@ import type {
   RoomPage,
   RoomQuery,
   RoomRow,
-  SealedPackChoice,
+  InviteOptions,
   SealedSet,
   ServerMessage,
   ReplayFrame,
@@ -39,6 +39,7 @@ import type {
 } from "../game/types";
 import { checkForUpdate } from "./version";
 import { frameLines } from "../game/replay";
+import type { SealedTerms } from "../game/sealed";
 import { startWatch, takeFrame, type Watch, type WatchMessage } from "../game/watch";
 
 /**
@@ -86,13 +87,8 @@ export type EventBatch = { seq: number; events: GameEvent[] };
 export type OnlinePlayer = { handle: string; displayName?: string; status: string; avatarCardNo?: string | null; tier: string; rating: number };
 /** A line of the lobby's shared chat. */
 export type LobbyChatLine = { messageId: string; playerId: string; text: string; sentAtUtc: string };
-/** The room an invitation opens: the same choices as a friend room. */
-export type InviteOptions = { openingRule: string; bestOf: 1 | 3 };
-/**
- * A rematch (#1242): the finished room it was asked from and what the new private table repeats. Sealed deals new
- * packs: one set (six each) or the mix in order; a draft, new packs of the same four sets.
- */
-export type RematchTerms = { roomId: string; format: "constructed" | "sealed"; setCode?: string | null; packs?: SealedPackChoice[] | null; twoPlayerDraft?: boolean; draftSets?: string[] | null };
+/** A rematch (#1242): the finished room it was asked from. The invitation's options say what the new table repeats. */
+export type RematchTerms = { roomId: string };
 /** An invitation to this player. `deadline` is this browser's clock: the server lets it lapse 30 s after sending. */
 export type IncomingInvite = { inviteId: string; from: string; options: InviteOptions; deadline: number; rematch?: RematchTerms };
 /** The invitation this tab sent and is waiting on; `rematch` is the finished room a rematch was asked from. */
@@ -1181,29 +1177,13 @@ export class GameClient {
   }
 
   /**
-   * One set (official six packs) or, with `packs`, a custom ordered mix where setCode stays empty.
-   * `reuseFrom` opens the same pools as that earlier room, each player getting their own back (ADR 0009, dev only).
+   * A sealed room or a two-player draft with these packs. `reuseFrom` opens the same pools as that earlier room, each
+   * player getting their own back (ADR 0009, dev only).
    */
-  async createSealedRoom(setCode: string | null, bestOf: 1 | 3, packs?: SealedPackChoice[], reuseFrom?: string, lock?: RoomLock) {
-    const result = await this.connection!.invoke<{ match: { roomId: string } } | null>(
-      "CreatePublicMatchWithOptions",
-      this.state.handle,
-      {
-        ...(packs ? { format: "sealed", setCode: null, bestOf, packs } : { format: "sealed", setCode, bestOf }),
-        ...(reuseFrom ? { reuseSealedPoolsFromRoomId: reuseFrom } : {}),
-        ...lockOptions(lock),
-      },
-    );
-    return result?.match.roomId ?? null;
-  }
-
-  /** Opens a two-player draft, always best of three: four packs each of one set, or a set for each of the four rounds. */
-  async createDraftRoom(sets: string | string[], lock?: RoomLock) {
+  async createSealedRoom(terms: SealedTerms, lock?: RoomLock, reuseFrom?: string) {
     const result = await this.connection!.invoke<{ match: { roomId: string } } | null>("CreatePublicMatchWithOptions", this.state.handle, {
-      format: "sealed",
-      bestOf: 3,
-      twoPlayerDraft: true,
-      ...(typeof sets === "string" ? { setCode: sets } : { draftSets: sets }),
+      ...terms,
+      ...(reuseFrom ? { reuseSealedPoolsFromRoomId: reuseFrom } : {}),
       ...lockOptions(lock),
     });
     return result?.match.roomId ?? null;
@@ -1749,7 +1729,7 @@ export class GameClient {
     }
   }
 
-  /** Invites a player in the lobby to a friend room with these rules; it waits for their answer for 30 s. */
+  /** Invites a player in the lobby to a private room with these options; it waits for their answer for 30 s. */
   async invite(to: string, options: InviteOptions) {
     if (!this.connection) return false;
     const receipt = await this.connection
@@ -1757,7 +1737,7 @@ export class GameClient {
       .catch(() => null);
     if (!receipt?.accepted || !receipt.inviteId) {
       const code = receipt?.errorCode ?? "";
-      this.toast(code === "PLAYER_BUSY" ? this.busyText(to) : INVITE_ERRORS[code] ?? "邀请没有发出去。");
+      this.toast(code === "PLAYER_BUSY" ? this.busyText(to) : INVITE_ERRORS[code] ?? (receipt?.errorMessage || "邀请没有发出去。"));
       return false;
     }
     this.set({ outgoing: { inviteId: receipt.inviteId, to, deadline: Date.now() + INVITE_LIFETIME_MS } });

@@ -27,7 +27,7 @@ const RESULTS: readonly (readonly [Result, string])[] = [
 ];
 
 /** One page of a player's finished matches, newest first, filtered on the server (#1268). */
-async function readPage(handle: string, mode: Mode, result: Result, cursor: string | null): Promise<Page> {
+export async function readHistory(handle: string, mode: Mode = "", result: Result = "", cursor: string | null = null): Promise<Page> {
   const query = new URLSearchParams({ limit: String(HISTORY_PAGE) });
   if (mode) query.set("mode", mode);
   if (result) query.set("result", result);
@@ -73,7 +73,7 @@ export function MatchHistory({ handle, own, onBack, onWatch }: { handle: string;
   useEffect(() => {
     let alive = true;
     setState("loading");
-    readPage(handle, mode, result, cursors[at] ?? null).then(
+    readHistory(handle, mode, result, cursors[at] ?? null).then(
       (p) => {
         if (!alive) return;
         setPage(p);
