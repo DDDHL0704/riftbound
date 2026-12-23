@@ -30,11 +30,23 @@ const SMALL = smallWidth(RATIO);
 export const midsizeIsLarge = (ratio: number) => ratio > 1.5 && ratio <= 2.5;
 export const MIDSIZE_LARGE = midsizeIsLarge(RATIO);
 
-/** The small version of a card's picture; any other address stays as it is. */
-export const smallArt = (url: string) => (url.startsWith(CARD_ART) && !url.includes("?") ? `${url}${SCALED}${SMALL}x/format/webp/quality/80` : url);
+/** Originals whose small version did not come. */
+const noSmall = new Set<string>();
 
-/** The original a small version was made from; null for any other address. */
-export const originalOf = (url: string) => (url.includes(SCALED) ? url.slice(0, url.indexOf(SCALED)) : null);
+/** The small version of a card's picture; any other address stays as it is, and so does one whose small version failed. */
+export const smallArt = (url: string) =>
+  url.startsWith(CARD_ART) && !url.includes("?") && !noSmall.has(url) ? `${url}${SCALED}${SMALL}x/format/webp/quality/80` : url;
+
+/**
+ * A picture did not come: for a small version, the original to take instead, now and wherever that card is drawn until
+ * the page is loaded again; null for any other address.
+ */
+export function smallFailed(url: string) {
+  if (!url.includes(SCALED)) return null;
+  const original = url.slice(0, url.indexOf(SCALED));
+  noSmall.add(original);
+  return original;
+}
 
 const loaded = new Set<string>();
 const queued = new Set<string>();
@@ -57,19 +69,25 @@ function pump() {
       pump();
     };
     img.onload = () => done(true);
-    img.onerror = () => done(false);
+    img.onerror = () => {
+      const original = smallFailed(src);
+      if (original) enqueue(original);
+      done(false);
+    };
     img.src = src;
   }
+}
+
+function enqueue(src: string) {
+  if (loaded.has(src) || queued.has(src)) return;
+  queued.add(src);
+  waiting.push(src);
 }
 
 /** Starts fetching these cards' small pictures, then the originals of cards about to be drawn `large`. What has loaded is skipped. */
 export function preloadArt(cardNos: Iterable<string | null | undefined>, large = false) {
   const originals = [...cardNos].flatMap((no) => cardInfo(no)?.image || []);
-  for (const src of [...originals.map(smallArt), ...(large ? originals : [])]) {
-    if (loaded.has(src) || queued.has(src)) continue;
-    queued.add(src);
-    waiting.push(src);
-  }
+  for (const src of [...originals.map(smallArt), ...(large ? originals : [])]) enqueue(src);
   pump();
 }
 
@@ -101,7 +119,7 @@ export function registerArtCache() {
       if (!(img instanceof HTMLImageElement)) return;
       // A small picture that does not come is tried once as the original; whoever draws the card only hears of
       // it when that fails too.
-      const original = originalOf(img.src);
+      const original = smallFailed(img.src);
       if (original) {
         e.stopPropagation();
         img.src = original;
@@ -113,6 +131,8 @@ export function registerArtCache() {
     },
     true,
   );
+  // The same element may go on to draw another card.
+  document.addEventListener("load", (e) => e.target instanceof HTMLImageElement && e.target.classList.remove("img--broken"), true);
   if (!("serviceWorker" in navigator)) return;
   navigator.serviceWorker.register(`${import.meta.env.BASE_URL}art-sw.js`).catch(() => {
     /* without it images simply come from the CDN each visit */

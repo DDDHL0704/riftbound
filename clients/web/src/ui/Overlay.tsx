@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { cardInfo } from "../game/cards";
+import { smallArt } from "../game/art";
 import { LargeArt } from "./Art";
 import { SHORTCUTS } from "./table/shortcuts";
 import { revealedCards } from "../game/reveal";
@@ -314,8 +315,6 @@ type Revealed = { id: number; cards: string[]; verb: string };
 /** Something the player is deciding right now: the decision box with content, or a half-built pick. */
 const DECIDING = ".decide .decide__body > *, .pickbar";
 
-const MotionArt = motion.create(LargeArt);
-
 /**
  * Cards revealed from a hidden zone (Teemo's five deck cards, a rune deck top, a hand) laid out large in the
  * middle of the table for both players (CN 425.1). They usually go back face down within the same resolution, so
@@ -367,9 +366,9 @@ export function RevealShow({ meId }: { meId: string }) {
           <span className="spotlight__verb">{shown.verb}</span>
           <div className="reveal__cards">
             {shown.cards.map((no, i) => (
-              <MotionArt
+              <motion.img
                 key={i}
-                src={cardInfo(no)?.image}
+                src={smallArt(cardInfo(no)?.image ?? "")}
                 alt={cardInfo(no)?.name ?? no}
                 data-card-no={no}
                 initial={{ opacity: 0, rotateY: 90 }}

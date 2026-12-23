@@ -97,9 +97,11 @@ export function PackOpening({ pool, opened, onSeen, onDone }: Props) {
   const setCode = pack.setCode ?? pool.setCode ?? "";
   const last = current + 1 >= total;
 
+  useEffect(() => preloadArt(pack.cards.map((c) => c.cardNo)), [pack]);
+  // The originals are for the card just turned, so only the next two are fetched ahead, and none before the pack is torn.
   useEffect(() => {
-    preloadArt(pack.cards.map((c) => c.cardNo), true);
-  }, [pack]);
+    if (stage === "tearing" || stage === "dealt") preloadArt(order.slice(flipped, flipped + 2).map((c) => c.cardNo), true);
+  }, [stage, order, flipped]);
 
   useEffect(() => {
     if (stage !== "tearing") return;
