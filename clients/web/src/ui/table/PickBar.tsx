@@ -5,7 +5,7 @@ import { smallArt } from "../../game/art";
 import { cardInfo, cardName, paymentChoiceLabel } from "../../game/cards";
 import type { Choice, GameObject } from "../../game/types";
 import { client } from "../../net/client";
-import { barPlaces, choosePlace, thingsToPick, type Place } from "./barSpot";
+import { barPlaces, choosePlace, strayClicks, thingsToPick, type Place } from "./barSpot";
 import type { PointedLink } from "./hooks";
 import { Coach, useFirstTip } from "../Guide";
 import {
@@ -220,6 +220,7 @@ export function PickBar({ pick, cardNo, step, choices, otherActions, onOtherActi
   const ref = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<Place | null>(null);
   const [, remeasure] = useState(0);
+  const [stray] = useState(strayClicks);
   useEffect(() => {
     const bar = ref.current;
     const board = bar?.offsetParent;
@@ -247,6 +248,11 @@ export function PickBar({ pick, cardNo, step, choices, otherActions, onOtherActi
       ref={ref}
       style={place ? { left: place.left, top: place.top, width: place.width } : undefined}
       className={leaving ? "pickbar pickbar--leaving" : "pickbar"}
+      onClickCapture={(e) => {
+        if (!stray(e.detail)) return;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
       onClick={(e) => e.stopPropagation()}
       role="dialog"
       aria-label="选择"

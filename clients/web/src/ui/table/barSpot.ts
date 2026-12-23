@@ -67,3 +67,16 @@ export function thingsToPick(board: Element, later: ActionStep[]): { now: Thing[
     later: [...new Set(found)].filter((el) => el != null).map(thing),
   };
 }
+
+/**
+ * The bar opens where a card or its menu was just clicked, so the second click of a double click lands on it. That one
+ * is not meant for it: nothing in the bar was clicked for itself yet, and the browser counts it as a second (`detail`).
+ * Returns whether a click is such a one; every other counts at once.
+ */
+export function strayClicks() {
+  let used = false;
+  return (detail: number) => {
+    used ||= detail <= 1;
+    return !used;
+  };
+}
