@@ -39,6 +39,7 @@ public sealed partial class CoreRuleEngine
         var publicZones = zones.ToDictionary(p => p.Key, p => new PlayerZones([], [], [],
             Field(p.Value.Base), Field(p.Value.Battlefields), p.Value.Graveyard.ToArray(), Field(p.Value.Banished),
             Field(p.Value.LegendZone), Field(p.Value.ChampionZone)), StringComparer.Ordinal);
+        RefreshFriendlyEquipmentPower(publicZones, visible);
         var publicLocations = ReconcileObjectLocations(locations ?? state.ObjectLocations, zones)
             .Where(p => visible.ContainsKey(p.Key)).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
         return new(publicZones, visible, publicLocations, state.UntilEndOfTurnEffects

@@ -472,6 +472,7 @@ public sealed partial record CardBehaviorDefinition(
     public bool MayPayAnyAdditionalPower { get; init; }
     public bool RequiresDistinctRepeatModes { get; init; }
     public StackItemState? StandbyPlaySkill { get; init; }
+    public string StandbyPlayTo { get; init; } = "";
     public CombatSpellCostAdjustmentSpec? CombatSpellCostAdjustment { get; init; }
     public bool FirstTargetRequiresArmament { get; init; }
     public bool DetachesArmamentFromFirstTarget { get; init; }
