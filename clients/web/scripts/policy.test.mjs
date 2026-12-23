@@ -7,6 +7,7 @@ import { runnerImport } from "vite";
 const SPELLS = {
   顽皮触手: "移动任意数量的敌方单位到同一位置，这些单位的控制者必须相同且总计战力不超过 8。",
   风箱炎息: "{{迅捷}}（可在你的回合或法术对决中打出。）\n{{回响1蓝色}}（你可以选择支付此额外费用，以重复此法术效果，并做出不同的选择。）\n对同一位置的最多三名单位各造成1点伤害。",
+  星芒凝汇: "对最多两名单位各造成6点伤害。",
   不和箴言: "将任意数量的具有序理特性的敌方单位返回其所属的手牌，这些单位总计战力不得高于5。",
   闪现: "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n将最多两名友方单位从战场上移动到基地。",
   禁军之墙: "{{迅捷}}（可在你的回合或法术对决中打出。）\n将一处战场上任意数量的友方单位移动到其所属的基地。",
@@ -154,24 +155,28 @@ const full = table(
   thing("U1", "甲", 2, "BASE", true), thing("U2", "甲", 3, "BASE", true), thing("U3", "甲", 4, "BATTLEFIELD"), thing("E1", "甲", 0), thing("D1", "甲", 2, "GRAVEYARD"),
   thing("V", "乙", 2, "BATTLEFIELD"), thing("W", "乙", 3, "BATTLEFIELD"), thing("X", "乙", 5), thing("E2", "乙", 0), thing("D2", "乙", 6, "GRAVEYARD"),
 );
-/** What the computer plays, best first, with its targets and place; the board is `full` unless another is given. */
-const casts = (cardNo, requirement, level = "normal", board = full) => {
+/** The plays the computer would make of a card, best first; the board is `full` unless another is given. */
+const casting = (cardNo, requirement, level = "normal", board = full) => {
   const bindings = [["sourceObjectId", "selectedSource"], ["mode", "selectedMode"], ["targetObjectIds", "selectedTargets"], ["destination", "selectedDestination"]].map(([field, source]) => ({ field, source }));
   const reqs = [requirement].flat().map((r) => ({ sourceObjectId: "SPELL", cardNo, minTargetCount: 0, ...r }));
   const card = { action: "PLAY_CARD", enabled: true, label: "打出", commandTemplate: { cmdType: "PLAY_CARD", bindings }, metadata: { sourceRequirements: reqs } };
   const type = board.timing.pendingEffectPlay ? "EFFECT_PLAY" : "MAIN_ACTION";
-  return decide({ promptId: "p", actionable: true, view: { type }, candidates: [card] }, board, "甲", level).map((o) => o.cmd);
+  return decide({ promptId: "p", actionable: true, view: { type }, candidates: [card] }, board, "甲", level);
 };
+const casts = (...x) => casting(...x).map((o) => o.cmd);
 const targets = (cmds) => cmds.map((c) => c.targetObjectIds);
 /** The same choices at each of `n` steps, as the server lists them. */
 const upTo = (n, ...ids) => ({ maxTargetCount: n, targetChoicesByIndex: Object.fromEntries(Array.from({ length: n }, (_, i) => [i, list(...ids)])) });
 const LEVELS = ["easy", "normal"];
+/** Up to three units in one place: 甲's are in its base, 乙's V and W at a battlefield. */
+const bellows = (...ids) => ({ ...upTo(3, ...ids), destinationChoicesByTargetObjectId: { U1: list("BASE:甲"), U2: list("BASE:甲"), V: list("BATTLEFIELD:F1"), W: list("BATTLEFIELD:F1") } });
+/** The same board with an effect waiting for 甲 to play the card. */
+const asked = (board) => ({ ...board, timing: { ...board.timing, pendingEffectPlay: { playerId: "甲" } } });
 
 test("a spell that may go without a target takes every one that suits it, and is kept while none does", () => {
   for (const level of LEVELS) {
     const taken = (...x) => targets(casts(x[0], x[1], level, x[2])).map((ids) => [...ids].sort());
     // Harm goes to the other player's units, those in one place.
-    const bellows = (...ids) => ({ ...upTo(3, ...ids), destinationChoicesByTargetObjectId: { U1: list("BASE:甲"), U2: list("BASE:甲"), V: list("BATTLEFIELD:F1"), W: list("BATTLEFIELD:F1") } });
     assert.deepEqual(taken("风箱炎息", bellows("U1", "U2", "V", "W")), [["V", "W"]]);
     assert.deepEqual(taken("风箱炎息", bellows("U1", "U2")), []);
     assert.deepEqual(taken("不和箴言", upTo(1, "V")), [["V"]]);
@@ -222,13 +227,48 @@ test("each of the two effects of 炫音返场 goes to the side it is good for", 
   });
   const chosen = (...x) => casts("炫音返场", encore(...x)).map((c) => c.modeChoices.map((m) => `${m.mode} ${m.targetObjectIds}`.trim()).join(" + "));
   assert.deepEqual(chosen(["U3", "V", "W"], ["U1", "U3", "V"]), ["DAMAGE W + MINIONS", "DAMAGE W + MIGHT U3,U1", "MINIONS + MIGHT U3,U1"]);
+  // Each effect's targets are priced like any other, so the play is quoted before it is made.
+  const quoted = (...x) => casting("炫音返场", encore(...x)).map((o) => !o.play.plain);
+  assert.deepEqual([quoted(["V"], []), casting("公开行动", upTo(0)).map((o) => o.play.plain)], [[true], [true]]);
   // Only its own units are out, so none is hurt; with only the other player's, none is made stronger.
   assert.deepEqual([chosen(["U3"], ["U3"]), chosen(["V"], ["V"])], [["MINIONS + MIGHT U3"], ["DAMAGE V + MINIONS"]]);
 });
 
 test("a play that has to be made is made at nothing rather than at the wrong target", () => {
-  const board = { ...full, timing: { ...full.timing, pendingEffectPlay: { playerId: "甲" } } };
-  for (const level of LEVELS) assert.deepEqual(targets(casts("风箱炎息", upTo(3, "U1"), level, board)), [[]]);
+  for (const level of LEVELS) assert.deepEqual(targets(casts("风箱炎息", upTo(3, "U1"), level, asked(full))), [[]]);
+});
+
+test("a unit that costs more to aim at is left out, and the rest are taken", () => {
+  const shielded = (...tags) => ({ ...full, players: { ...full.players, 乙: { ...full.players.乙, objects: { ...full.players.乙.objects, W: { ...full.players.乙.objects.W, tags } } } } });
+  for (const level of LEVELS) {
+    for (const board of [shielded("CARD_TYPE:UNIT", "法盾"), shielded("法盾2")]) {
+      assert.deepEqual(targets(casts("风箱炎息", bellows("V", "W"), level, board)), [["V"]]);
+      assert.deepEqual(casts("风箱炎息", bellows("W"), level, board), []);
+      assert.deepEqual(targets(casts("风箱炎息", bellows("W"), level, asked(board))), [[]]);
+    }
+  }
+  // Its own unit is free to aim at, and so is a card that has the shield only while it is on the table.
+  const own = table({ ...thing("U1", "甲", 2, "BASE", true), tags: ["法盾"] }, { ...thing("D1", "甲", 2, "GRAVEYARD"), tags: ["法盾"] });
+  assert.deepEqual([targets(casts("加速之门", upTo(1, "U1"), "normal", own)), targets(casts("往日阴影", upTo(1, "D1"), "normal", own))], [[["U1"]], [["D1"]]]);
+});
+
+test("a play that has to be made ends with one at nothing, for when its targets cannot be paid", () => {
+  const encore = { requiredModeCount: 2, modeChoices: [{ mode: "DAMAGE", minTargetCount: 1, ...upTo(1) }, { mode: "MINIONS", minTargetCount: 0, ...upTo(0) }, { mode: "MIGHT", minTargetCount: 0, ...upTo(2, "U1") }] };
+  for (const level of LEVELS) {
+    const made = targets(casts("风箱炎息", bellows("V", "W"), level, asked(full)));
+    assert.deepEqual([made.map((ids) => [...ids].sort()).at(0), made.at(-1)], [["V", "W"], []]);
+    const both = casting("炫音返场", encore, level, asked(full));
+    assert.deepEqual(both.map((o) => o.cmd.modeChoices.map((m) => m.targetObjectIds.length)), [[0, 1], [0, 0]]);
+    // Refused with its targets, it is not taken for tried without them.
+    assert.equal(new Set(both.map((o) => o.key)).size, 2);
+  }
+});
+
+test("its own unit is not hurt to bring the price of a spell down", () => {
+  // 星芒凝汇 is one power short, and a unit of its own at 沙蚀墓穴 takes one off: every choice that can be paid has that unit.
+  const cheaper = { ...upTo(2, "U3", "V", "W"), legalTargetSelections: [["U3"], ["U3", "V"], ["U3", "W"], ["V", "U3"], ["W", "U3"]] };
+  assert.deepEqual(casts("星芒凝汇", cheaper), []);
+  assert.deepEqual(targets(casts("星芒凝汇", { ...cheaper, legalTargetSelections: [[], ["V"], ["W"], ["V", "W"], ["W", "V"], ...cheaper.legalTargetSelections] })), [["W", "V"]]);
 });
 
 test("a second target a spell can do without is still left out", () => {
