@@ -33,7 +33,8 @@ public sealed partial class CoreRuleEngine
                 if (behavior.MayPayPowerToGainControlAndRemakeSpellChoices || behavior.MayChooseNewTargetsForControlledSpell)
                     controlled = RemakeSpellChoices(context, controlled, item.StackItemId,
                         behavior.MayChooseNewTargetsForControlledSpell, out remade);
-                stack = transferred
+                // CN 359.3.d: this spell leaves the chain with its last execution. An echoed one still has another to go.
+                stack = transferred.Where(s => deferCompletion || s.StackItemId != item.StackItemId)
                     .Select(s => s.StackItemId == target.StackItemId ? controlled : s).ToArray();
                 events.Add(controlEvent);
                 if (remade)

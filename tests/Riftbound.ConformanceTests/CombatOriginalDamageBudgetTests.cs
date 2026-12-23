@@ -128,13 +128,17 @@ public sealed class CombatOriginalDamageBudgetTests
         await game.Replay();
     }
 
-    [Fact]
-    public async Task SurrenderClearsTheCapturedBattleOrder()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EndingTheGameEarlyClearsTheCapturedBattleOrder(bool byRuling)
     {
-        var game = await Opening(1, shield: true);
+        var game = await Opening(1, shield: true, ranked: byRuling);
         var p = game.State.PendingRuleChoice!;
         await game.Act("P2", new PayCostCommand(p.Request.Id, "RULE_REPLACEMENT", ["DOUBLE"]));
-        await game.Act("P1", new SurrenderCommand());
+        Assert.Contains(game.State.UntilEndOfTurnEffects, e => e.StartsWith(Order));
+        if (byRuling) await game.LoseGame("P1");
+        else await game.Act("P1", new SurrenderCommand());
         Assert.DoesNotContain(game.State.UntilEndOfTurnEffects, e => e.StartsWith(Order));
         await game.Replay();
     }
@@ -199,9 +203,10 @@ public sealed class CombatOriginalDamageBudgetTests
     private static int Damage(IEnumerable<GameEvent> events, string target)
         => events.Where(e => e.Kind == "DAMAGE_APPLIED" && Equals(e.Payload.GetValueOrDefault("targetObjectId"), target))
             .Sum(e => Convert.ToInt32(e.Payload["damage"]));
-    private static async Task<Driver> Opening(int doubles, bool shield, int shieldCopies = 1, bool manual = true)
+    private static async Task<Driver> Opening(int doubles, bool shield, int shieldCopies = 1, bool manual = true, bool ranked = false)
     {
         var state = Put(Create("OGN·297/298"), "OTHER", "OGN·297/298", "P2", "BATTLEFIELD", "OTHER");
+        if (ranked) state = state with { SessionOptions = MatchSessionOptions.ForRanked("P1", "P2") };
         state = RadUnitEffectTestFixture.Place(state, "ENEMY", "P2", "BATTLEFIELD", "OTHER");
         if (manual)
             state = Put(Put(state, "A2", "OGN·219/298", "P1", "BASE"), "ENEMY2", "OGN·219/298", "P2", "BATTLEFIELD", "OTHER");

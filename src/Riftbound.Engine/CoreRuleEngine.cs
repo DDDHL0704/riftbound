@@ -17632,6 +17632,18 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             .ToArray();
     }
 
+    // A surrender or a ruling stops the game where it stands. There is no focus left to hand back and no combat damage left to
+    // divide, and a finished game that still held either of those could not be restored.
+    internal static MatchState StoppedGame(MatchState state, string? winnerPlayerId) => state with
+    {
+        Tick = state.Tick + 1,
+        Status = MatchStatuses.Finished,
+        WinnerPlayerId = winnerPlayerId,
+        PendingRuleChoice = null,
+        DuelChainFocus = null,
+        UntilEndOfTurnEffects = state.UntilEndOfTurnEffects.Where(e => !e.StartsWith(CombatDamageOrderPrefix, StringComparison.Ordinal)).ToArray()
+    };
+
     private static ResolutionResult ResolveSurrender(MatchState state, PlayerIntent intent)
     {
         var winnerPlayerId = state.Seats.Keys.FirstOrDefault(playerId =>
@@ -17644,13 +17656,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 ErrorCodes.PhaseNotAllowed);
         }
 
-        var nextState = state with
-        {
-            Tick = state.Tick + 1,
-            Status = MatchStatuses.Finished,
-            WinnerPlayerId = winnerPlayerId,
-            UntilEndOfTurnEffects = state.UntilEndOfTurnEffects.Where(e => !e.StartsWith(CombatDamageOrderPrefix, StringComparison.Ordinal)).ToArray()
-        };
+        var nextState = StoppedGame(state, winnerPlayerId);
         var winningScore = EffectiveWinningScore(state);
         var events = new[]
         {
@@ -24414,7 +24420,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         updatedStackItems = stackItems
-            .Where(stackItem => !string.Equals(stackItem.StackItemId, gainingStackItem.StackItemId, StringComparison.Ordinal))
             .Select(stackItem => string.Equals(stackItem.StackItemId, targetStackItemId, StringComparison.Ordinal)
                 ? stackItem with { ControllerId = gainingStackItem.ControllerId }
                 : stackItem)
