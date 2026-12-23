@@ -63,8 +63,29 @@ public sealed class RadSingularityDrawThresholdTests
         var leave = Array.FindIndex(events, e => e.Kind == "EQUIPMENT_DESTROYED");
         var score = Array.FindIndex(events, e => e.Kind == "SCORE_GAINED");
         Assert.True(discard >= 0 && leave > discard && score > leave);
-        await game.Top(); // Already-earned play draw survives the equipment's destruction.
-        Assert.Equal(2, game.State.PlayerZones["P1"].Hand.Count);
+        Assert.Empty(game.State.StackItems);
+        await game.Replay();
+    }
+
+    // The spell's own draw earns the threshold skill and playing the spell earns the other one, so there is no order to choose.
+    // The later skill resolves first, and its two cards earn the threshold again.
+    [Fact]
+    public async Task ADrawSpellEarnsTheThresholdBeforeTheSkillForPlayingIt()
+    {
+        var game = new Driver(Put(Position(9), "DRAW", "OGN·048/298", "P1", "HAND"));
+        await game.Act("P1", new PlayCardCommand("DRAW", "OGN·048/298", [])); await game.Top();
+        Assert.Empty(game.State.TriggerQueue);
+        await ConfirmAll(game);
+        Assert.Equal(2, game.State.StackItems.Count); Assert.Equal(Effect, game.State.StackItems[0].EffectKind);
+        await game.Top();
+        Assert.Equal(12, game.State.PlayerZones["P1"].Hand.Count);
+        await ConfirmAll(game);
+        Assert.All(game.State.StackItems, i => Assert.Equal(Effect, i.EffectKind)); Assert.Equal(2, game.State.StackItems.Count);
+        await game.Top();
+        Assert.Empty(game.State.PlayerZones["P1"].Hand); Assert.Contains("SOURCE", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Equal(1, game.State.PlayerScores["P2"]);
+        await game.Top();
+        Assert.Equal(2, game.State.PlayerScores["P2"]);
         await game.Replay();
     }
 
@@ -79,8 +100,6 @@ public sealed class RadSingularityDrawThresholdTests
         Assert.Empty(game.State.PlayerZones["P1"].Hand);
         Assert.Contains("SOURCE", game.State.PlayerZones["P1"].Graveyard);
         Assert.Contains("SECOND", game.State.PlayerZones["P1"].Graveyard);
-        await game.Top(); await game.Top();
-        Assert.Equal(4, game.State.PlayerZones["P1"].Hand.Count);
         await game.Replay();
     }
 
@@ -145,7 +164,7 @@ public sealed class RadSingularityDrawThresholdTests
     {
         var game = await Earn(); await ConfirmAll(game);
         var state = game.State; var events = game.Events(); var commands = game.Commands();
-        var initial = Put(Position(9), "DRAW", "OGN·048/298", "P1", "HAND");
+        var initial = Position(9);
         MatchRecoveryFrame Frame() => new(state.RoomId, state.Tick, game.Events()[^1].Sequence, commands, events,
             new Dictionary<string, RecoveredPlayerView>(), [], state, initial) { OpeningSeed = initial.Seed };
         Assert.Empty(Audit(Frame()));
@@ -183,12 +202,11 @@ public sealed class RadSingularityDrawThresholdTests
 
     private static async Task<Driver> Earn(MatchState? initial = null)
     {
-        var game = new Driver(Put(initial ?? Position(9), "DRAW", "OGN·048/298", "P1", "HAND"));
-        await game.Act("P1", new PlayCardCommand("DRAW", "OGN·048/298", []));
+        var game = new Driver(initial ?? Position(9));
+        await game.Act("P1", new ActivateAbilityCommand("BF", P4ActivatedAbilityCatalog.BlackMarketAbilityId, []));
         await game.Top();
-        Assert.Contains(game.State.TriggerQueue, i => i.EffectKind == Effect);
-        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: game.State.TriggerQueue
-            .OrderByDescending(i => i.EffectKind == Effect).Select(i => i.TriggerId).ToArray()));
+        if (game.State.TriggerQueue.Count > 0)
+            await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: game.State.TriggerQueue.Select(i => i.TriggerId).ToArray()));
         return game;
     }
 
@@ -203,7 +221,8 @@ public sealed class RadSingularityDrawThresholdTests
 
     private static MatchState Position(int hand)
     {
-        var state = Source(Create(), "SOURCE");
+        // The black market draws without playing a card, which would earn this equipment's other skill.
+        var state = Source(Create("RAD·158/167"), "SOURCE");
         for (var i = 0; i < hand; i++) state = Put(state, "H" + i, "OGN·219/298", "P1", "HAND");
         return state;
     }

@@ -32,7 +32,10 @@ public sealed partial class CoreRuleEngine
     internal const string TookDamageThisTurn = "TOOK_DAMAGE_THIS_TURN";
     private const string UnitEventCaptureKey = "unitEventObservations";
     private sealed record UnitEventObservation(string Source, string Controller, UnitEventContext Context,
-        string InstructionEventKind = "UNIT_EXHAUSTED", string? PlayedCardPlayId = null);
+        string InstructionEventKind = "UNIT_EXHAUSTED", string? PlayedCardPlayId = null)
+    {
+        public bool InCleanup { get; } = RuleChoices.Value?.InCleanup == true;
+    }
     internal static UnitEventAbilitySpec? UnitEventSpec(string? no)
         => no is null ? null
             : (CardBehaviorRegistry.TryGetByCardNo(no, out var card) ? card.UnitEventAbility : null)
@@ -253,9 +256,10 @@ public sealed partial class CoreRuleEngine
     private static void CaptureFieldDeparture(IReadOnlyDictionary<string, PlayerZones> zones,
         IReadOnlyDictionary<string, CardObjectState> cards, string id)
     {
-        if (RuleChoices.Value is { } frame)
-            frame.InstructionUnitEvents.AddRange(CaptureUnitEvents(zones, cards, [id], "LEAVE")
-                .Select(o => o with { InstructionEventKind = "OBJECT_LEFT_FIELD" }));
+        if (RuleChoices.Value is not { } frame) return;
+        if (frame.InCleanup) frame.CleanedUpObjects.Add(id);
+        frame.InstructionUnitEvents.AddRange(CaptureUnitEvents(zones, cards, [id], "LEAVE")
+            .Select(o => o with { InstructionEventKind = "OBJECT_LEFT_FIELD" }));
     }
 
     internal const string MightUnitHereEffect = "MIGHT_UNIT_HERE";
@@ -339,6 +343,7 @@ public sealed partial class CoreRuleEngine
         if (captured.Origin is { ArmamentGranted: true })
             id = "armament-unit-event-" + MatchStateHasher.HashValue(new {
                 tick, ordinal, observation.Source, captured.CardNo, captured.Origin });
+        if (observation.InCleanup) RuleChoices.Value!.CleanupTriggers.Add(id);
         if (captured.Timing == EquipmentSkillCompletedTiming)
             captured = captured with { EquipmentSkillTriggerHash = MatchStateHasher.HashValue(id) };
         if (UnitEventSpecForContext(captured) is { Effect: "INSIGHT" } insight)
