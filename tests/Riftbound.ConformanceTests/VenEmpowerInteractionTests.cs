@@ -230,6 +230,23 @@ public sealed class VenEmpowerInteractionTests
         await game.Replay();
     }
 
+    // CN 432.2.c, 432.3.c.1: the point wins at once when the burnout is repeated, otherwise in the cleanup after the skill.
+    // Either way the match is over, so the second half of the skill never comes up.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public async Task KarloxWinningByBurningTheDeckOutLeavesNothingWaiting(int deckSize)
+    {
+        var state = KarloxPosition("OGN·219/298", deckSize);
+        var game = new Driver(state with { PlayerScores = new Dictionary<string, int>(state.PlayerScores) { ["P1"] = 7 } });
+        await game.Act("P1", new ActivateAbilityCommand("UNIT", "EMPOWER:0:0", [])); await game.Top();
+        var opponent = game.State.PendingCardChoice!;
+        await game.Act("P1", new ChooseCardsCommand(opponent.ChoiceId, opponent.ChoiceWindow, ["P2"])); await game.Top();
+        Assert.Equal((MatchStatuses.Finished, "P1"), (game.State.Status, game.State.WinnerPlayerId));
+        Assert.Empty(game.State.TriggerQueue); Assert.Empty(game.State.StackItems); Assert.Null(game.State.PendingCardChoice);
+        await game.Replay();
+    }
+
     [Fact]
     public async Task IgnoringBaseCostsStillRequiresTheChosenUnitsMandatoryAdditionalCost()
     {

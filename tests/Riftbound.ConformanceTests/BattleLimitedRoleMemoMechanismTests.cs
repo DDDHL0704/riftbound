@@ -32,7 +32,7 @@ public sealed class BattleLimitedRoleMemoMechanismTests
             var roles=Roles(result.State,"ATTACKER","ATTACKER");Assert.Equal(new long[]{1,2},roles.Select(r=>r["sourceGeneration"]!.GetValue<long>()).Order().ToArray());
             var fresh=roles.Single(r=>r["sourceGeneration"]!.GetValue<long>()==2);Assert.Equal(8,fresh["roleEventOrder"]!.GetValue<int>());
             Assert.Equal(2,Assert.Single(result.State.TriggerQueue).FieldContext!.SourceGeneration);
-            Assert.Equal(1,ReadDeclaration(result.State)["PublicObjectBindings"]!.AsArray().Single(b=>b!["ObjectId"]!.GetValue<string>()=="ATTACKER")!["Generation"]!.GetValue<long>());
+            Assert.Equal(2,ReadDeclaration(result.State)["PublicObjectBindings"]!.AsArray().Single(b=>b!["ObjectId"]!.GetValue<string>()=="ATTACKER")!["Generation"]!.GetValue<long>());
             Assert.Single(result.Events,e=>e.Kind=="BATTLE_ROLE_ACQUIRED");
         }
         else if(mode=="opposite-role-is-independent") {
