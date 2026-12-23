@@ -234,9 +234,11 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
 
       <DecisionBox
         key={prompt?.promptId ?? "none"}
-        // Damage is assigned on the cards themselves, and cards on offer that lie on the table can be picked there, so
-        // those boxes wait at the board's edge instead of covering the cards. So does a number for a unit on the table.
+        // A battle is looked at on the table before it starts, damage is assigned on the cards themselves, and cards on
+        // offer that lie on the table can be picked there, so those boxes wait at the board's edge instead of covering
+        // the cards. So does a number for a unit on the table.
         side={
+          Boolean(enabledCandidate(prompt, "DECLARE_BATTLE")) ||
           type === "ASSIGN_COMBAT_DAMAGE" ||
           Boolean(enabledCandidate(prompt, "ASSIGN_EFFECT_DAMAGE")) ||
           Boolean(choiceOnTable) ||
@@ -364,8 +366,8 @@ function BattlePanel({ prompt, objects }: { prompt: Prompt | null; objects: Reco
   const cand = enabledCandidate(prompt, "DECLARE_BATTLE");
   const req = cand?.metadata?.sourceRequirements?.[0];
   if (!cand || !req) return null;
-  // Every unit at a contested battlefield fights (the server rejects partial declarations),
-  // so participants are listed, not chosen.
+  // Every unit at a contested battlefield fights (the server rejects partial declarations), so there is nothing to
+  // choose: the units and what each side deals in all are on the battlefield itself.
   const attackers = fillByIndex(req.attackerChoicesByIndex, req.maxAttackerCount ?? req.minAttackerCount);
   const defenders = fillByIndex(req.targetChoicesByIndex, req.maxDefenderCount ?? req.minDefenderCount);
   const battlefieldId: string | undefined = req.battlefieldChoices?.[0]?.id;
@@ -373,16 +375,6 @@ function BattlePanel({ prompt, objects }: { prompt: Prompt | null; objects: Reco
   return (
     <div className="panel panel--battle">
       <p className="panel__title"><Named id={battlefieldId ?? ""} objects={objects} fallback={"战场"} /></p>
-      <div className="versus">
-        <div>
-          <p className="muted">进攻</p>
-          <ul>{attackers.map((id) => <li key={id}><Named id={id} objects={objects} />（{objects[id]?.effectivePower ?? "?"}）</li>)}</ul>
-        </div>
-        <div>
-          <p className="muted">防守</p>
-          <ul>{defenders.map((id) => <li key={id}><Named id={id} objects={objects} />（{objects[id]?.effectivePower ?? "?"}）</li>)}</ul>
-        </div>
-      </div>
       <button
         className="btn btn--primary btn--wide"
         onClick={() =>
@@ -533,7 +525,7 @@ function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null
             return (
               <div
                 key={t}
-                className={`dmgmark${n > 0 && n >= l ? " is-lethal" : ""}${n > 0 ? " is-hit" : ""}${blocker === t ? " is-next" : ""}`}
+                className={`dmgmark${r.width < 80 ? " is-narrow" : ""}${n > 0 && n >= l ? " is-lethal" : ""}${n > 0 ? " is-hit" : ""}${blocker === t ? " is-next" : ""}`}
                 style={{ left: r.left, top: r.top, width: r.width, height: r.height }}
               >
                 {/* The card itself: a click adds a point, a right click takes one back. */}
@@ -606,7 +598,8 @@ function orderBlocker(
 
 /**
  * Where the given objects' cards are on screen, followed every frame while the hook is in use (cards move when
- * the table re-lays out); an object not on the table has no entry. Updates only when something moved.
+ * the table re-lays out); an object not on the table has no entry. In a row too full to lie side by side it is the part
+ * of the card the next one leaves in sight. Updates only when something moved.
  */
 function useCardRects(ids: string[]) {
   const [rects, setRects] = useState<Record<string, { left: number; top: number; width: number; height: number }>>({});
@@ -621,8 +614,12 @@ function useCardRects(ids: string[]) {
     const tick = () => {
       const next: Record<string, { left: number; top: number; width: number; height: number }> = {};
       for (const id of ids) {
-        const r = document.querySelector(`.board [data-oid="${CSS.escape(id)}"] > .card-slot`)?.getBoundingClientRect();
-        if (r && r.width) next[id] = { left: Math.round(r.left), top: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) };
+        const slot = document.querySelector(`.board [data-oid="${CSS.escape(id)}"] > .card-slot`);
+        const r = slot?.getBoundingClientRect();
+        if (!r?.width) continue;
+        const after = slot!.parentElement!.nextElementSibling?.querySelector(":scope > .card-slot")?.getBoundingClientRect();
+        const width = Math.min(r.right, after?.left ?? r.right) - r.left;
+        next[id] = { left: Math.round(r.left), top: Math.round(r.top), width: Math.round(width), height: Math.round(r.height) };
       }
       const now = JSON.stringify(next);
       if (now !== last) {
