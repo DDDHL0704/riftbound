@@ -93,6 +93,36 @@ public sealed class CombatOriginalDamageBudgetTests
         await game.Replay();
     }
 
+    // The order is used up with the damage. The battle is still open while a skill waits, or stays open when the game ends.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheChosenOrderIsGoneOnceTheAutomaticDamageIsDealt(bool wins)
+    {
+        const string sentinel = "OGN·096/298", mech = "OGN·088/298", vanguard = "OGN·219/298";
+        var game = await Opening(1, shield: true, manual: false, change: state => state with {
+            CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+                ["ALLY"] = OfficialGarenConquestBattlefieldCountTests.Printed("ALLY", mech, "P1"),
+                ["ENEMY"] = OfficialGarenConquestBattlefieldCountTests.Printed("ENEMY", wins ? vanguard : sentinel, "P2") },
+            PlayerScores = new Dictionary<string, int>(state.PlayerScores) { ["P1"] = wins ? 7 : 0 },
+            UntilEndOfTurnEffects = wins ? [BattlefieldTaskMarkers.ScoreGainedThisTurn("BF", "P1")] : [] });
+        var pending = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice);
+        await game.Act("P2", new PayCostCommand(pending.Request.Id, "RULE_REPLACEMENT", ["DOUBLE"]));
+        Assert.Contains("ENEMY", game.State.PlayerZones["P2"].Graveyard);
+        Assert.DoesNotContain(game.State.UntilEndOfTurnEffects, e => e.StartsWith(Order));
+        if (wins) Assert.Equal((MatchStatuses.Finished, "P1"), (game.State.Status, game.State.WinnerPlayerId));
+        else
+        {
+            // 绝念：抽一张牌
+            var hand = game.State.PlayerZones["P2"].Hand.Count;
+            Assert.Equal("ENEMY", Assert.Single(game.State.StackItems).SourceObjectId);
+            await game.Top();
+            Assert.Equal(hand + 1, game.State.PlayerZones["P2"].Hand.Count);
+            Assert.Equal(1, game.State.PlayerScores["P1"]);
+        }
+        await game.Replay();
+    }
+
     [Theory]
     [InlineData(true)] [InlineData(false)]
     public async Task TheRecipientChoosesReplacementOrderBeforeAllocationAndTheCapturedOrderSurvivesRecovery(bool doubleFirst)
@@ -203,7 +233,8 @@ public sealed class CombatOriginalDamageBudgetTests
     private static int Damage(IEnumerable<GameEvent> events, string target)
         => events.Where(e => e.Kind == "DAMAGE_APPLIED" && Equals(e.Payload.GetValueOrDefault("targetObjectId"), target))
             .Sum(e => Convert.ToInt32(e.Payload["damage"]));
-    private static async Task<Driver> Opening(int doubles, bool shield, int shieldCopies = 1, bool manual = true, bool ranked = false)
+    private static async Task<Driver> Opening(int doubles, bool shield, int shieldCopies = 1, bool manual = true, bool ranked = false,
+        Func<MatchState, MatchState>? change = null)
     {
         var state = Put(Create("OGN·297/298"), "OTHER", "OGN·297/298", "P2", "BATTLEFIELD", "OTHER");
         if (ranked) state = state with { SessionOptions = MatchSessionOptions.ForRanked("P1", "P2") };
@@ -212,7 +243,7 @@ public sealed class CombatOriginalDamageBudgetTests
             state = Put(Put(state, "A2", "OGN·219/298", "P1", "BASE"), "ENEMY2", "OGN·219/298", "P2", "BATTLEFIELD", "OTHER");
         for (var i = 1; i <= doubles; i++) state = Put(state, "LOTUS" + i, "UNL-013/219", "P1", "HAND");
         if (shield) for (var i = 0; i < shieldCopies; i++) state = Put(state, "SHIELD" + i, "VEN·126", "P1", "HAND");
-        var game = new Driver(state);
+        var game = new Driver(change?.Invoke(state) ?? state);
         if (shield) for (var i = 0; i < shieldCopies; i++) { await game.Act("P1", new PlayCardCommand("SHIELD" + i, "VEN·126", ["ENEMY"])); await game.Top(); }
         for (var i = 1; i <= doubles; i++) { await game.Act("P1", new PlayCardCommand("LOTUS" + i, "UNL-013/219", ["ENEMY"])); await game.Top(); }
         await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:OTHER", [], manual ? ["ALLY", "A2"] : []));

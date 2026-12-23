@@ -11320,6 +11320,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             var applications = ApplyPooledCombatDamage(state, cardObjects, assignments, damageTriggeredDestroyTargetObjectIds);
             for (var index = 0; index < automaticDamage.Count; index++) combatEvents.Add(automaticDamage[index].Event(applications[index]));
             assignedOverkillDamageToEnemyUnits = AssignedOverkillDamage(assignments, applications, defenderObjectIds, markedLethalDamage);
+            // The order was chosen for this damage alone. A skill may wait or the game may end before the battle closes.
+            state = state with { UntilEndOfTurnEffects = ClearBattleDamageAssignmentLedgerMarkers(state.UntilEndOfTurnEffects) };
         }
         else
         {
@@ -19033,10 +19035,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var targetCountConditionApplies = TargetCountConditionApplies(behavior, stackItem);
         var minTargetCount = MinTargetCount(behavior, targetCountConditionApplies);
         var maxTargetCount = MaxResolvedTargetCount(behavior, stackItem, targetCountConditionApplies);
+        // A target that is gone, or a card whose fee was refused, leaves an empty place. Two of those are not a repeat.
+        var named = stackItem.TargetObjectIds.Where(id => id.Length > 0).ToArray();
         return stackItem.TargetObjectIds.Count >= minTargetCount
             && stackItem.TargetObjectIds.Count <= maxTargetCount
-            && (behavior.AllowsRepeatedTargets
-                || stackItem.TargetObjectIds.Distinct(StringComparer.Ordinal).Count() == stackItem.TargetObjectIds.Count);
+            && (behavior.AllowsRepeatedTargets || named.Distinct(StringComparer.Ordinal).Count() == named.Length);
     }
 
     private static int MaxResolvedTargetCount(
