@@ -109,7 +109,7 @@ public sealed class VenActivatedUnitTests
         await game.Act("P2", new PlayCardCommand("BOOST", "OGN·058/298", ["ENEMY"]));
         await game.Act("P2", new PassPriorityCommand());
         await game.Act("P1", new PlayCardCommand("MIRROR", "VEN·152", [game.State.StackItems[^1].StackItemId])); await game.Top();
-        foreach (var option in new[] { "PAY:ANY", answer })
+        foreach (var option in new[] { "PAY:TRAIT:red", answer })
             await game.Act("P1", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", [option]));
         Assert.Equal(["ENEMY"], game.State.StackItems[^1].TargetObjectIds);
         while (game.State.StackItems.Count > 0) await game.Top();
