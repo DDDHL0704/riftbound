@@ -29,7 +29,9 @@ internal static class TemporaryCombatKeywordRules
         var separator = effect.LastIndexOf(':');
         if (separator <= Prefix.Length || !int.TryParse(effect[(separator + 1)..], out var instance) || instance <= 0) return false;
         var keyword = effect[Prefix.Length..separator];
+        // 乱殴 gives an assault equal to the unit's might, and that can be 0.
         return keyword is CardCombatKeywordNames.Bulwark or CardCombatKeywordNames.BackRow or AssaultEqualToSteadfast
+                or CardCombatKeywordNames.Assault + "0"
             || CardCombatKeywordRules.KeywordAmount([keyword], CardCombatKeywordNames.Steadfast) > 0
             || CardCombatKeywordRules.KeywordAmount([keyword], CardCombatKeywordNames.Assault) > 0
             || CardResourceKeywordRules.SpellshieldTaxFromTags([keyword]) > 0;
