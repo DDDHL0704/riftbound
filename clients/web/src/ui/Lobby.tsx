@@ -128,6 +128,8 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const [tournamentId, setTournamentId] = useState<string | null>(() => client.pendingTournamentPage());
   const [view, setView] = useState<"lobby" | "gallery" | "decks" | "plaza" | "admin" | "tournament">(() => (client.pendingTournamentPage() ? "tournament" : "lobby"));
   useEffect(() => void client.pendingTournamentPage(true), []);
+  // The own deck the library opens on to publish, from the plaza's button.
+  const [publish, setPublish] = useState<string | undefined>();
   // The preview set the gallery opens on, from the lobby's link to it.
   const [gallerySet, setGallerySet] = useState<string | undefined>();
   // The constructed modes show the chosen deck; 换一套 lists them all.
@@ -344,7 +346,17 @@ export function LobbyScreen({ state }: { state: ClientState }) {
       onTournament={openTournament}
     />
   );
-  if (view === "plaza") return <DeckPlaza server={state.server} handle={state.handle} onClose={() => setView("lobby")} />;
+  // Publishing starts on the deck's own page: the one chosen here if it can be published, else the player's first that
+  // can. An unfinished one says there what it lacks; without any, one is built first.
+  const publishOwn = () => {
+    const own = decks.filter((d) => "custom" in d);
+    const ready = own.filter((d) => !deckProblem(d));
+    const pick = ready.find((d) => d.id === deck?.id) ?? ready[0] ?? own[0] ?? newDeckFrom();
+    setPublish(pick.id);
+    setView("decks");
+    if (!own.length) setEditing(pick as CustomDeck);
+  };
+  if (view === "plaza") return <DeckPlaza server={state.server} handle={state.handle} onPublish={publishOwn} onClose={() => setView("lobby")} />;
   if (view === "admin" && state.admin) return <AdminPage onClose={() => setView("lobby")} />;
   if (view === "tournament" && tournamentId)
     return <TournamentPage id={tournamentId} state={state} deck={deck} onClose={() => setView("lobby")} />;
@@ -353,11 +365,15 @@ export function LobbyScreen({ state }: { state: ClientState }) {
       <DeckLibrary
         decks={decks}
         chosen={deck?.id}
+        publish={publish}
         onChoose={(id) => {
           choose(id);
           setView("lobby");
         }}
-        onEdit={setEditing}
+        onEdit={(d) => {
+          setPublish((id) => (id === d.id ? id : undefined));
+          setEditing(d);
+        }}
         onClose={() => setView("lobby")}
       />
     );
@@ -386,7 +402,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
         <div className={`lobby__entries${menu ? " is-open" : ""}`}>
           <nav className="lobby__nav">
             <button onClick={() => setView("gallery")}>卡牌图鉴</button>
-            <button onClick={() => setView("decks")}>我的卡组</button>
+            <button onClick={() => (setPublish(undefined), setView("decks"))}>我的卡组</button>
             <button onClick={() => setView("plaza")}>卡组广场</button>
             {state.admin && <button onClick={() => setView("admin")}>管理</button>}
             {/* Where the social column falls below the lobby, the chat opens from the top. */}
