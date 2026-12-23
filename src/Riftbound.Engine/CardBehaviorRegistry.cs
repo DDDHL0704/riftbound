@@ -9922,7 +9922,7 @@ public static class CardBehaviorRegistry
             EffectPlaySourceZone: "GRAVEYARD", EffectPlayIgnoreBaseMana: true, EffectPlayIgnoreBasePower: true,
             EffectPlayAllowsAnyCard: true, EffectPlayRequiresUnitOrEquipment: true,
             EffectPlayMaximumCount: 3, EffectPlayMaximumManaCost: 3,
-            EffectPlayMaximumPowerCost: 1, EffectPlayOptional: true)
+            EffectPlayMaximumPowerCost: 1)
         ,
         new("RAD·051/167", "时光交错", 2, "TIME_WARP_RETURN_FRIENDLY_UNIT_DAMAGE_FIVE", 5, 1,
             TargetScope: CardTargetScopes.BattlefieldUnit,
