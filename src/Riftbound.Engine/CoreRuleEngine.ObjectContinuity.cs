@@ -146,8 +146,15 @@ public sealed partial class CoreRuleEngine
     internal static IReadOnlyList<bool> CurrentTargetValidity(MatchState state, StackItemState item)
     {
         var effective = MaskTargetsFromPreviousGenerations(state, item);
-        if (CardBehaviorRegistry.TryGetByEffectKind(item.EffectKind, out var behavior))
-            effective = MaskTargetsNoLongerLegal(state, effective, OptionalExperienceTargetDefinition(StandbyDefinition(behavior, item), item.OptionalCosts));
+        // Elder Dragon's targets belong to its play skill, which chooses by location and not by the scope of a card.
+        if (item.LocationDamage is null && CardBehaviorRegistry.TryGetByEffectKind(item.EffectKind, out var behavior))
+        {
+            behavior = OptionalExperienceTargetDefinition(StandbyDefinition(behavior, item), item.OptionalCosts);
+            effective = MaskTargetsNoLongerLegal(state, effective, behavior);
+            // CN 355.11.b: the player removes targets until the group is legal again. The last one leaves nothing to choose.
+            if (effective.TargetObjectIds.Where(id => id.Length > 0).ToArray() is [var last] && !HasValidTargetGroup(state, behavior, [last]))
+                effective = effective with { TargetObjectIds = effective.TargetObjectIds.Select(_ => string.Empty).ToArray() };
+        }
         else if (item.TargetGenerations is not null && item.TargetObjectIds.Count > 0)
             effective = MaskSkillTargetsNoLongerLegal(state, item, effective);
 
@@ -157,9 +164,11 @@ public sealed partial class CoreRuleEngine
     }
 
     // CN 359.3.e.2: a skill checks its targets again when it resolves, so the chain marks the ones it would now ignore.
+    // A damaged save is drawn as well before its errors are reported. There a skill that nobody controls, or whose
+    // definition cannot be found, has no legal target.
     private static StackItemState MaskSkillTargetsNoLongerLegal(MatchState state, StackItemState item, StackItemState masked)
     {
-        var confirmed = ConfirmedSkillTargets(state, item);
+        var confirmed = state.PlayerZones.ContainsKey(item.ControllerId) ? ConfirmedSkillTargets(state, item) : [];
         return masked with { TargetObjectIds = masked.TargetObjectIds.Select((id, index) => id.Length > 0
             && (confirmed?.Contains(id, StringComparer.Ordinal) ?? ActivatedTargetStillLegal(state, item, index)) ? id : string.Empty).ToArray() };
     }
@@ -170,9 +179,16 @@ public sealed partial class CoreRuleEngine
         var (player, id) = (item.ControllerId, item.TargetObjectIds[index]);
         if (item.DestroyDeckPlay is not null) return IsDestroyDeckPlayTarget(state, item, id);
         if (item.BorrowedExhaust is { } borrowed)
-            return BorrowedExhaustRules.Spec(state, borrowed) is not { } spec
-                || IsBorrowedExhaustTarget(state, player, id, spec, item.SourceObjectId, index);
+            return BorrowedExhaustRules.Spec(state, borrowed) is { } spec
+                && IsBorrowedExhaustTarget(state, player, id, spec, item.SourceObjectId, index);
         if (item.SimpleActivation?.LinkedAttribute is { } attribute) return IsLinkedAttributeTarget(state, player, id, attribute);
+        if (item.EffectKind == P4ActivatedAbilityCatalog.ShadowStunAbilityEffectKind)
+            return IsLegalShadowStunTarget(state, player, item.SourceObjectId, id, out _);
+        if (item.EffectKind == P4ActivatedAbilityCatalog.GatekeeperMaduliMoveAbilityEffectKind)
+            return IsLegalGatekeeperMaduliMoveTarget(state, player, item.SourceObjectId, id);
+        if (item.EffectKind == P4ActivatedAbilityCatalog.AzirSwiftSwapAbilityEffectKind)
+            return ValidAzirMovement(state, item)
+                && (index == 0 ? CanExecuteAzirMovement(state, item) : CanExecuteAzirAttachment(state, item));
         if (P4ActivatedAbilityCatalog.TryGetByEffectKind(item.EffectKind, out var ability))
             return item.SimpleActivation is not null ? IsSimpleAbilityTarget(state, player, item.SourceObjectId, id, ability)
                 : item.TargetedPowerAbility is null || IsPowerAbilityTarget(state, player, id, ability);

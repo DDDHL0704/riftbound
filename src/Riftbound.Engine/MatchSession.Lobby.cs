@@ -71,7 +71,7 @@ public sealed partial class MatchSession
             || current.Seats.Count is not (1 or 2)) return null;
 
         var waiting = current.Seats.Count == 1;
-        var board = current.Status == MatchStatuses.InProgress ? CoreRuleEngine.VisibleRuleChoiceState(current) : null;
+        var board = current.Status == MatchStatuses.InProgress ? CoreRuleEngine.VisibleRuleChoiceState(current, null) : null;
         var series = RoomMatchSeries.Current(current);
         var players = ResolutionResult.SnapshotSeats(current).Select(seat => new RoomPlayerDto(
             seat.Key, seat.Value, board?.PlayerScores.GetValueOrDefault(seat.Key),

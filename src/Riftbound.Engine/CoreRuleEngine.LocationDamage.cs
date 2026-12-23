@@ -7,11 +7,14 @@ public sealed partial class CoreRuleEngine
 {
     private static string LocationDamageKey(ObjectLocationState location)
         => location.Zone == "BASE" ? "BASE:" + location.PlayerId : "BATTLEFIELD:" + location.BattlefieldObjectId;
+    // Once chosen, a unit has to stay at the location it was chosen for.
     private static string[] LocationDamageTargets(MatchState state, StackItemState item)
         => state.CardObjects.Values.Where(card => FieldObjectTypeRules.IsVisibleUnit(card)
             && IsFieldObjectControlledByZonePlayer(state.PlayerZones, state.CardObjects, card.ObjectId)
             && FindFieldObjectLocation(state.PlayerZones, card.ObjectId) is { } field && field.PlayerId != item.ControllerId
             && state.ObjectLocations.TryGetValue(card.ObjectId, out var location) && location.Zone is "BASE" or "BATTLEFIELD"
+            && (item.LocationDamage?.TargetLocations is not { } chosen
+                || chosen.GetValueOrDefault(card.ObjectId) is { } at && LocationDamageKey(at) == LocationDamageKey(location))
             && TargetProtectionRules.IsLegalActivatedSkillTarget(state, item.ControllerId, card.ObjectId))
             .Select(card => card.ObjectId).Order(StringComparer.Ordinal).ToArray();
     private static PendingCardChoiceState LocationDamageChoice(MatchState state, StackItemState item)
@@ -59,15 +62,14 @@ public sealed partial class CoreRuleEngine
     private static StackResolutionResult ResolveLocationDamage(MatchState state, StackItemState item)
     {
         var result = NoopStackResolutionResult(state);
-        if (item.LocationDamage?.TargetLocations is not { } captured
+        if (item.LocationDamage?.TargetLocations is null
             || !CardBehaviorRegistry.TryGetByCardNo(item.CardNo, out var behavior)) return result;
         var legal = LocationDamageTargets(state, item).ToHashSet(StringComparer.Ordinal);
         var cards = state.CardObjects.ToDictionary(e => e.Key, e => e.Value); var zones = NormalizeZonesForSeats(state);
         var events = new List<GameEvent>(); var destroyed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var id in item.TargetObjectIds)
         {
-            if (!legal.Contains(id) || item.TargetGenerations?.GetValueOrDefault(id, -1) != cards[id].ObjectGeneration
-                || !captured.TryGetValue(id, out var prior) || LocationDamageKey(prior) != LocationDamageKey(state.ObjectLocations[id])) continue;
+            if (!legal.Contains(id) || item.TargetGenerations?.GetValueOrDefault(id, -1) != cards[id].ObjectGeneration) continue;
             var amount = ApplySpellSkillDamageBonuses(state, item.ControllerId, id, behavior.PlayDamagePerLocation);
             var damage = ApplyDamageToCardObject(state, cards, item.ControllerId, id, amount, destroyed,
                 state.UntilEndOfTurnEffects.Contains(PreventSpellAndSkillDamageThisTurnEffectId), PreventSpellAndSkillDamageThisTurnEffectId);

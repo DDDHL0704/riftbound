@@ -112,7 +112,8 @@ public sealed partial class CoreRuleEngine
 
     private static string[] EmpowerInteractionTargets(MatchState state, StackItemState item)
     {
-        var c = item.EmpowerInteraction!; var spec = EmpowerInteractionDefinition(c.CardNo)!;
+        var c = item.EmpowerInteraction!;
+        if (c.Source is null || EmpowerInteractionDefinition(c.CardNo) is not { } spec) return [];
         return state.CardObjects.Values.Where(card => !card.IsFaceDown && (spec.Effect switch {
             "DISENCHANT_OR_DESTROY_EQUIPMENT" => card.Tags.Contains(CardObjectTags.EquipmentCard)
                 && IsObjectOnField(state.PlayerZones, card.ObjectId) && card.ControllerId != item.ControllerId,
@@ -123,7 +124,8 @@ public sealed partial class CoreRuleEngine
                 && IsWhereSourceIs(state, item.SourceObjectId, c.Source.Generation, card.ObjectId),
             "PLAY_GRAVEYARD_UNIT" => state.PlayerZones[item.ControllerId].Graveyard.Contains(card.ObjectId)
                 && IsEmpowerInteractionPlayableUnit(card, spec),
-            "MILL_THEN_PLAY_OPPONENT_UNIT" when c.ReflexiveTick is not null => state.PlayerZones[c.Opponent!].Graveyard.Contains(card.ObjectId)
+            "MILL_THEN_PLAY_OPPONENT_UNIT" when c.ReflexiveTick is not null
+                => state.PlayerZones.GetValueOrDefault(c.Opponent ?? "")?.Graveyard.Contains(card.ObjectId) == true
                 && IsEmpowerInteractionPlayableUnit(card, spec),
             _ => false
         }) && TargetProtectionRules.IsLegalActivatedSkillTarget(state, item.ControllerId, card.ObjectId))
@@ -204,10 +206,11 @@ public sealed partial class CoreRuleEngine
         return PrepareTriggerConfirmation(new(true, null, next, events, ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next)));
     }
 
+    // CN 383.3.a, 388.4: "you may" was answered when the skill was confirmed with this unit. Resolving it plays the unit.
     private static CardBehaviorDefinition EmpowerInteractionPlayBehavior(EmpowerInteractionContext c)
         => new(c.CardNo, "强化触发：从废牌堆打出单位", 0, EmpowerInteractionEffect, 0, 0,
             EffectPlaySourceZone: "GRAVEYARD", EffectPlayIgnoreBaseMana: true, EffectPlayIgnoreBasePower: true,
-            EffectPlayDestination: c.Opponent is null ? "BASE" : "ANY", EffectPlayOptional: true,
+            EffectPlayDestination: c.Opponent is null ? "BASE" : "ANY",
             MaxTargetManaCost: EmpowerInteractionDefinition(c.CardNo)!.MaximumMana ?? 0,
             MaxTargetPowerCost: EmpowerInteractionDefinition(c.CardNo)!.MaximumPower);
 
@@ -259,7 +262,7 @@ public sealed partial class CoreRuleEngine
             && p.PlayerId == p.Parent.ControllerId && p.SourcePlayerId == c.Opponent
             && (c.Opponent is null || c.ReflexiveTick is not null)
             && p.SourceZone == "GRAVEYARD" && !p.IgnoreAllCosts && p.IgnoreBaseMana && p.IgnoreBasePower
-            && p.ManaReduction == 0 && p.DestinationPolicy == (c.Opponent is null ? "BASE" : "ANY") && p.Optional
+            && p.ManaReduction == 0 && p.DestinationPolicy == (c.Opponent is null ? "BASE" : "ANY") && !p.Optional
             && p.ViewedCardIds is null && p.RevealedHand is null && p.SourceReplay is null && !p.Parent.EffectPlayCompleted
             && p.Sources.Count > 0 && p.Sources.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(p.Parent.TargetObjectIds)
             && state.PlayerZones.TryGetValue(c.Opponent ?? p.PlayerId, out var zones)

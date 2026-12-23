@@ -8,7 +8,7 @@ namespace Riftbound.ConformanceTests;
 
 public sealed partial class VenBorrowedDependentAbilityFaqTests
 {
-    private static MatchState BorrowedHookPosition(bool token = false)
+    internal static MatchState BorrowedHookPosition(bool token = false)
     {
         var state = BorrowedBombPosition("OGN·242/298");
         var deck = state.PlayerZones["P1"].MainDeck.ToHashSet();
@@ -30,7 +30,7 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
                 ["P1"] = new(20, 0, new Dictionary<string, int> { [RuneTrait.Yellow] = 2 }) } };
     }
 
-    private static ActivateAbilityCommand BorrowedHook(MatchState state, string target = "ALLY")
+    internal static ActivateAbilityCommand BorrowedHook(MatchState state, string target = "ALLY")
         => new("HOST", TemplateId(state, "查看牌堆顶部五张牌"), [target]);
 
     private static async Task SelectBorrowedHook(Driver game, bool decline = false)
@@ -131,7 +131,10 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         await game.Top();
         await game.Top();
         Assert.Contains("ALLY", game.State.PlayerZones["P1"].Hand);
-        Assert.Null(game.State.PendingCardChoice);
+        // The cards are still shown to the player, who has none to choose.
+        var look = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Empty(look.LegalObjectIds);
+        await game.Act("P1", new ChooseCardsCommand(look.ChoiceId, look.ChoiceWindow, []));
         Assert.Null(game.State.PendingEffectPlay);
         Assert.Equal(2, Assert.Single(game.Events(), e => e.Event.Kind == "CARDS_RECYCLED").Event.Payload["count"]);
         Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "UNIT_PLAYED_TO_BASE");
@@ -152,7 +155,10 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         await game.Top();
         await PaySmuggledRecall(game);
         Assert.Contains("ALLY", game.State.PlayerZones["P1"].Base);
-        Assert.Null(game.State.PendingCardChoice);
+        // The cards are still shown to the player, who has none to choose.
+        var look = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Empty(look.LegalObjectIds);
+        await game.Act("P1", new ChooseCardsCommand(look.ChoiceId, look.ChoiceWindow, []));
         Assert.Null(game.State.PendingEffectPlay);
         Assert.Equal(2, Assert.Single(game.Events(), e => e.Event.Kind == "CARDS_RECYCLED").Event.Payload["count"]);
         Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "UNIT_DESTROYED");

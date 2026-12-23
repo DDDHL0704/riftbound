@@ -276,10 +276,10 @@ public sealed class DeckPlaySequenceTests
             Tags = [b.PlaysSourceToBaseAsUnit ? CardObjectTags.UnitCard : b.PlaysSourceToBaseAsEquipment ? CardObjectTags.EquipmentCard : CardObjectTags.SpellCard] } } };
     }
 
-    internal static async Task Select(StandbyDefendObserverTests.Driver driver, string card)
+    internal static async Task Select(StandbyDefendObserverTests.Driver driver, params string[] cards)
     {
         var choice = Assert.IsType<PendingCardChoiceState>(driver.State.PendingCardChoice);
-        await driver.Act(choice.PlayerId, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [card]));
+        await driver.Act(choice.PlayerId, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, cards));
     }
 
     internal static MatchState Position(string card)

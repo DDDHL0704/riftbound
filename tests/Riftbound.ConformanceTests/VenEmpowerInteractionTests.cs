@@ -150,6 +150,8 @@ public sealed class VenEmpowerInteractionTests
         await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, decline ? [] : ["GRAVE"]));
         if (decline) { Assert.Contains("GRAVE", game.State.PlayerZones["P1"].Graveyard); return; }
         await game.Top(); Assert.NotNull(game.State.PendingEffectPlay);
+        // "You may" was answered when the skill was confirmed with this unit, and the unit costs nothing.
+        await Reject(game.State, "P1", new ChooseCardsCommand(game.State.PendingEffectPlay!.ChoiceId, "EFFECT_PLAY", []));
         await Reject(game.State, "P1", new PlayCardCommand("GRAVE", "VEN·057", [], Destination: "BATTLEFIELD:BF"));
         await game.Act("P1", new PlayCardCommand("GRAVE", "VEN·057", [], Destination: "BASE"));
         Assert.Contains("GRAVE", game.State.PlayerZones["P1"].Base); Assert.True(game.State.CardObjects["GRAVE"].IsExhausted);
@@ -207,6 +209,7 @@ public sealed class VenEmpowerInteractionTests
             Assert.False(pending.IgnoreAllCosts); Assert.True(pending.IgnoreBaseMana); Assert.True(pending.IgnoreBasePower);
             Assert.Equal("P2", pending.SourcePlayerId);
             await Reject(game.State, "P2", new PlayCardCommand("OLD", "OGN·219/298", []));
+            await Reject(game.State, "P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
             await game.Act("P1", new PlayCardCommand("OLD", "OGN·219/298", []));
             Assert.Contains("OLD", game.State.PlayerZones["P1"].Base); Assert.DoesNotContain("OLD", game.State.PlayerZones["P2"].Graveyard);
             Assert.Equal("P2", game.State.CardObjects["OLD"].OwnerId); Assert.Equal("P1", game.State.CardObjects["OLD"].ControllerId);
@@ -263,7 +266,7 @@ public sealed class VenEmpowerInteractionTests
         Assert.Contains("OLD", game.State.PlayerZones["P1"].Base); await game.Replay();
     }
 
-    private static MatchState KarloxPosition(string graveyardCard, int deckSize)
+    internal static MatchState KarloxPosition(string graveyardCard, int deckSize)
     {
         var state = InBase("VEN·114");
         var removed = state.PlayerZones["P2"].MainDeck.Skip(deckSize).ToHashSet();
@@ -276,7 +279,7 @@ public sealed class VenEmpowerInteractionTests
             RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(6, 0, new Dictionary<string, int> { ["purple"] = 2 }) } };
     }
 
-    private static async Task EmpowerKarlox(Driver game, int deckSize)
+    internal static async Task EmpowerKarlox(Driver game, int deckSize)
     {
         await game.Act("P1", new ActivateAbilityCommand("UNIT", "EMPOWER:0:0", [])); await game.Top();
         var choice = game.State.PendingCardChoice!; Assert.Equal("EMPOWER_OPPONENT", choice.ChoiceWindow);
@@ -318,7 +321,7 @@ public sealed class VenEmpowerInteractionTests
         Assert.False(game.State.CardObjects["HOST"].IsEmpowered); await game.Replay();
     }
 
-    private static MatchState InBase(string no)
+    internal static MatchState InBase(string no)
         => Move(VenUnitEntryBasicTests.Position(no), "UNIT", "P1", "BASE") with {
             RunePools = new Dictionary<string, RunePool> { ["P1"] = new(20, 0, new Dictionary<string, int> { ["purple"] = 20 }), ["P2"] = new(20, 20) } };
     private static MatchState Move(MatchState state, string id, string controller, string zone)

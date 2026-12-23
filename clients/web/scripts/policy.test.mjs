@@ -8,6 +8,7 @@ const SPELLS = {
   顽皮触手: "移动任意数量的敌方单位到同一位置，这些单位的控制者必须相同且总计战力不超过 8。",
   风箱炎息: "{{迅捷}}（可在你的回合或法术对决中打出。）\n{{回响1蓝色}}（你可以选择支付此额外费用，以重复此法术效果，并做出不同的选择。）\n对同一位置的最多三名单位各造成1点伤害。",
   星芒凝汇: "对最多两名单位各造成6点伤害。",
+  星落: "进行两次：\n    对一名单位造成3点伤害。（可以选择不同的单位。）",
   不和箴言: "将任意数量的具有序理特性的敌方单位返回其所属的手牌，这些单位总计战力不得高于5。",
   闪现: "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n将最多两名友方单位从战场上移动到基地。",
   禁军之墙: "{{迅捷}}（可在你的回合或法术对决中打出。）\n将一处战场上任意数量的友方单位移动到其所属的基地。",
@@ -43,6 +44,9 @@ const CARDS = {
   魔法鲜豆: { category: "装备", cost: 2, effect: "当你在法术对决期间打出单位时，你可以选择让此装备变为休眠状态，以此抽一张牌。" },
   灵魂之轮: { category: "装备", cost: 2, effect: "当你将一名友方单位选为目标时，你可以选择支付{{1}}并让此牌变为休眠状态，以此抽一张牌。" },
   罡风: spell(1, "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n让战场上一名不高于3{{S}}的单位返回其所属的手牌。"),
+  冥火销魂: spell(3, "放逐一名不高于3{{S}}的单位或一件装备。\n{{燃烧2}}。（将你主牌堆顶部的两张牌放入你的废牌堆。）"),
+  血钱: spell(2, "{{迅捷}}（可在你的回合或法术对决中打出。）\n摧毁战场上一名不高于2{{S}}的单位。如果是敌方单位，则打出一个休眠的“金币”装备指示物。如果是友方单位，则打出两个休眠的“金币”装备指示物。"),
+  逝水如镜: spell(2, "让一名战场上的单位或一件装备变为{{瞬息}}。（在其控制者的下个回合开始阶段，结算得分之前将其摧毁。）"),
   妖异狐火: spell(3, "{{迅捷}}（可在你的回合或法术对决中打出。）\n摧毁一处战场中任意数量的单位，这些单位总计战力不得高于4。"),
   "忍法！气合盾": spell(2, "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n选择一名单位。抵挡该单位在本回合内将受到的7点伤害。（对手可以分配额外战斗伤害来摧毁该单位。）"),
   反击风暴: spell(2, "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n选择一名单位，在本回合内，抵挡该单位下一次受到的伤害。抽一张牌。"),
@@ -53,9 +57,9 @@ const CARDS = {
 };
 for (const [name, effect] of Object.entries(SPELLS)) CARDS[name] = { category: "法术", effect };
 globalThis.fetch = async () => Response.json(Object.fromEntries(Object.entries(CARDS).map(([name, card]) => [name, { name, colors: [], ...card }])));
-const both = { name: "both", resolveId: (id) => (id === "virtual:both" ? id : null), load: (id) => (id === "virtual:both" ? 'export { decide } from "/src/ai/policy.ts"; export { catalogReady, loadCards } from "/src/game/cards.ts";' : null) };
+const both = { name: "both", resolveId: (id) => (id === "virtual:both" ? id : null), load: (id) => (id === "virtual:both" ? 'export { asking, decide, paid } from "/src/ai/policy.ts"; export { catalogReady, loadCards } from "/src/game/cards.ts";' : null) };
 const { module } = await runnerImport("virtual:both", { configFile: false, plugins: [both] });
-const { decide } = module;
+const { asking, decide, paid } = module;
 module.loadCards();
 while (!module.catalogReady()) await new Promise((r) => setTimeout(r, 5));
 
@@ -188,7 +192,7 @@ const full = table(
 );
 /** The plays the computer would make of a card, best first; the board is `full` unless another is given. */
 const casting = (cardNo, requirement, level = "normal", board = full) => {
-  const bindings = [["sourceObjectId", "selectedSource"], ["mode", "selectedMode"], ["targetObjectIds", "selectedTargets"], ["destination", "selectedDestination"]].map(([field, source]) => ({ field, source }));
+  const bindings = [["sourceObjectId", "selectedSource"], ["mode", "selectedMode"], ["targetObjectIds", "selectedTargets"], ["destination", "selectedDestination"], ["optionalCosts", "selectedOptionalCosts"]].map(([field, source]) => ({ field, source }));
   const reqs = [requirement].flat().map((r) => ({ sourceObjectId: "SPELL", cardNo, minTargetCount: 0, ...r }));
   const card = { action: "PLAY_CARD", enabled: true, label: "打出", commandTemplate: { cmdType: "PLAY_CARD", bindings }, metadata: { sourceRequirements: reqs } };
   const type = board.timing.pendingEffectPlay ? "EFFECT_PLAY" : "MAIN_ACTION";
@@ -269,18 +273,196 @@ test("a play that has to be made is made at nothing rather than at the wrong tar
   for (const level of LEVELS) assert.deepEqual(targets(casts("风箱炎息", upTo(3, "U1"), level, asked(full))), [[]]);
 });
 
-test("a unit that costs more to aim at is left out, and the rest are taken", () => {
+/**
+ * What an option is sent as when the server prices it so: `tax` power of any color for each of these targets, `own` of the
+ * card's color, with `pool` power there to pay any of it. Null when the computer gives it up. `asks` are the targets priced.
+ */
+const sent = async (option, { tax = {}, own = {}, pool = 0, asks = [] } = {}) => {
+  const cmd = await paid(option, async ({ targetObjectIds: ids, optionalCosts = [] }) => {
+    asks.push(ids.join());
+    const available = {};
+    for (const id of optionalCosts) if (id.startsWith("RECYCLE_RUNE:")) available[COLORS[id[13]]] = (available[COLORS[id[13]]] ?? 0) + 1;
+    const genericPower = ids.reduce((n, id) => n + (tax[id] ?? 0), 0);
+    const missingPower = Math.max(0, genericPower + Object.entries(own).reduce((n, [t, power]) => n + Math.max(0, power - (available[t] ?? 0)), 0) - pool);
+    return { quote: { isValid: true, canPay: !missingPower, message: "", cost: { missingMana: 0, missingPower, missingExperience: 0, genericPower, powerByTrait: own, availablePowerByTrait: available, availableRainbowPower: pool } }, added: ["TAP_RUNE:T"] };
+  });
+  return cmd && [cmd.targetObjectIds, ...(own.blue ? [cmd.optionalCosts] : [])];
+};
+const COLORS = { B: "blue", R: "red" };
+
+test("a unit that costs more to aim at comes last, and is left out where its price cannot be paid", async () => {
   const shielded = (...tags) => ({ ...full, players: { ...full.players, 乙: { ...full.players.乙, objects: { ...full.players.乙.objects, W: { ...full.players.乙.objects.W, tags } } } } });
-  for (const level of LEVELS) {
-    for (const board of [shielded("CARD_TYPE:UNIT", "法盾"), shielded("法盾2")]) {
-      assert.deepEqual(targets(casts("风箱炎息", bellows("V", "W"), level, board)), [["V"]]);
-      assert.deepEqual(casts("风箱炎息", bellows("W"), level, board), []);
-      assert.deepEqual(targets(casts("风箱炎息", bellows("W"), level, asked(board))), [[]]);
+  const taxed = { tax: { W: 1 } };
+  for (const board of [shielded("CARD_TYPE:UNIT", "法盾"), shielded("法盾2")]) {
+    const [both] = casting("风箱炎息", bellows("V", "W"), "normal", board);
+    assert.deepEqual([await sent(both, taxed), await sent(both, { ...taxed, pool: 1 })], [[["V"]], [["V", "W"]]]);
+    // Where 世界之壳 lets 法盾 count for nothing, the quote is the only one to say so.
+    assert.deepEqual(await sent(both), [["V", "W"]]);
+    for (const level of LEVELS) {
+      const [alone, ...others] = casting("风箱炎息", bellows("W"), level, board);
+      assert.deepEqual([await sent(alone, taxed), await sent(alone), others], [null, [["W"]], []]);
+      const made = casting("风箱炎息", bellows("W"), level, asked(board));
+      assert.deepEqual(await Promise.all(made.map((o) => sent(o, taxed))), [null, [[]]]);
     }
   }
   // Its own unit is free to aim at, and so is a card that has the shield only while it is on the table.
   const own = table({ ...thing("U1", "甲", 2, "BASE", true), tags: ["法盾"] }, { ...thing("D1", "甲", 2, "GRAVEYARD"), tags: ["法盾"] });
   assert.deepEqual([targets(casts("加速之门", upTo(1, "U1"), "normal", own)), targets(casts("往日阴影", upTo(1, "D1"), "normal", own))], [[["U1"]], [["D1"]]]);
+});
+
+test("法盾 that shows only in the price keeps no other unit safe", async () => {
+  // 踏苔蜥 has it from a level: nothing on the table says so, and here it is the stronger one.
+  for (const level of LEVELS) {
+    const [spell] = casting("风箱炎息", bellows("V", "W"), level);
+    assert.deepEqual(await sent(spell, { tax: { W: 1 } }), [["V"]]);
+    assert.deepEqual(await sent(spell, { tax: { V: 1, W: 1 } }), null);
+  }
+  const [doors] = casting("不和箴言", upTo(3, "V", "W", "X"));
+  assert.deepEqual(await sent(doors, { tax: { V: 1, X: 2 } }), [["W"]]);
+  // One that has to have both its targets is given up at the first price, and so is one that lacks more than targets add.
+  const asks = [];
+  const [pair] = casting("透体圣光", { ...upTo(2, "V", "W"), minTargetCount: 2 });
+  assert.deepEqual([await sent(pair, { tax: { V: 1 }, asks }), await sent(spellAt(["V", "W"]), { own: { blue: 1 }, asks })], [null, null]);
+  assert.equal(asks.length, 2);
+  // 废物利用 draws a card even at nothing.
+  const [scrap] = casting("废物利用", upTo(1, "E2"));
+  assert.deepEqual(await sent(scrap, { tax: { E2: 1 } }), [[]]);
+});
+
+const spellAt = (ids) => casting("风箱炎息", bellows(...ids))[0];
+
+test("power of the card's color that only the quote finds missing is recycled too, and none for what targets add", async () => {
+  // 星芒凝汇 is offered for one blue less than its two while it could take a unit of its own at 沙蚀墓穴 along.
+  const comet = (...runes) => {
+    const ids = runes.map((id) => `RECYCLE_RUNE:${id}`);
+    const price = { printedPowerCost: 2, printedPowerTraits: ["blue"], minimumPrintedPowerShortfall: 1, targetDependentCosts: true };
+    return casting("星芒凝汇", { ...upTo(2, "V", "W"), ...price, paymentResourceChoices: list(...ids), paymentResourcePowerByChoice: Object.fromEntries(ids.map((id) => [id, { trait: COLORS[id[13]], power: 1 }])) })[0];
+  };
+  const own = { blue: 2 };
+  const paidWith = (...runes) => ["TAP_RUNE:T", ...runes.map((id) => `RECYCLE_RUNE:${id}`)];
+  assert.deepEqual(await sent(comet("B1", "R1", "B2", "B3"), { own }), [["W", "V"], paidWith("B1", "B2")]);
+  assert.deepEqual(await sent(comet("B1", "R1", "R2"), { own }), null);
+  assert.deepEqual(await sent(comet("B1", "B2", "B3"), { own, tax: { V: 1 } }), [["W"], paidWith("B1", "B2")]);
+});
+
+test("星落 hits a unit twice where there is no other to hit", async () => {
+  const starfall = (...ids) => ({ ...upTo(2, ...ids), minTargetCount: 2, allowsRepeatedTargets: true });
+  const falls = (ids, board, level) => targets(casts("星落", starfall(...ids), level, board));
+  assert.deepEqual([falls(["V"]), falls(["V", "W"]), falls(["U1", "V"]), falls(["U1"])], [[["V", "V"]], [["W", "V"]], [["V", "V"]], []]);
+  assert.deepEqual(falls(["V"], full, "easy"), [["V", "V"]]);
+  // Twice at one that is free to aim at, rather than once at one with 法盾.
+  const warded = table(thing("V", "乙", 2, "BATTLEFIELD"), { ...thing("W", "乙", 3, "BATTLEFIELD"), tags: ["法盾"] });
+  assert.deepEqual(falls(["V", "W"], warded), [["V", "V"]]);
+  // Its own unit is no such unit, nor is the easy computer sure to aim at the other player's first.
+  assert.deepEqual(falls(["U1"], full, "easy"), []);
+  for (let i = 0; i < 30; i++) assert.notDeepEqual(falls(["U1", "V"], full, "easy"), [["U1", "U1"]]);
+  // Nor when the other one turns out to cost too much.
+  for (let i = 0; i < 30; i++) {
+    const [fall] = casting("星落", starfall("U1", "W"), "easy");
+    assert.deepEqual(await sent(fall, { tax: { W: 1 } }), null);
+    const [three] = casting("星落", starfall("U1", "V", "W"), "easy");
+    const hit = (await sent(three, { tax: { W: 1 } }))?.[0] ?? [];
+    assert.ok(!hit.includes("W") && hit.join() !== "U1,U1", hit.join());
+  }
+  // Any other spell takes a unit once.
+  assert.deepEqual(casts("透体圣光", { ...upTo(2, "V"), minTargetCount: 2 }), []);
+});
+
+test("星落 hits the unit next to one whose 法盾 shows only in the price", async () => {
+  // 踏苔蜥 has it from a level. It is W, the stronger one, or V.
+  const [fall] = casting("星落", { ...upTo(2, "V", "W"), minTargetCount: 2, allowsRepeatedTargets: true });
+  assert.deepEqual([await sent(fall, { tax: { W: 1 } }), await sent(fall, { tax: { V: 1 } }), await sent(fall, { tax: { V: 1, W: 1 } })], [[["V", "V"]], [["W", "W"]], null]);
+});
+
+test("prices are asked for slowly, only so many for one action, and only while its prompt is there", async (t) => {
+  // A browser makes days out of a time far in the past, where Node waits for nothing.
+  const wait = setTimeout, waits = [];
+  t.after(() => (globalThis.setTimeout = wait));
+  globalThis.setTimeout = (then, ms) => (waits.push(ms), wait(then, ms));
+  const answer = { quote: { isValid: true, canPay: true }, added: [] };
+  let here = true, sent = [];
+  const ask = asking(async () => (sent.push(Date.now()), answer), () => here, 4, 25);
+  assert.deepEqual([await ask({}, []), await ask({}, []), await ask({}, [])], [answer, answer, answer]);
+  // A timer may be a little early by the clock.
+  assert.ok(sent[1] - sent[0] >= 23 && sent[2] - sent[1] >= 23, String(sent));
+  here = false;
+  assert.equal((await ask({}, [])).quote, null);
+  here = true;
+  assert.equal((await ask({}, [])).quote, null);
+  assert.equal(sent.length, 3);
+  assert.ok(waits.every((ms) => ms >= 0 && ms <= 25), String(waits));
+});
+
+test("a spell with one target goes to the next one when the first costs too much", async () => {
+  const one = (cardNo, ids, level, board) => casting(cardNo, { ...upTo(1, ...ids), minTargetCount: 1 }, level, board)[0];
+  const asks = [];
+  // The strongest one, X, costs 1 more, and the next one 2: neither shows on the table.
+  assert.deepEqual(await sent(one("冥火销魂", ["V", "W", "X"]), { tax: { X: 1, W: 2 }, asks }), [["V"]]);
+  assert.deepEqual(asks, ["X", "W", "V"]);
+  assert.deepEqual(await sent(one("冥火销魂", ["V", "W", "X"]), { tax: { X: 1, W: 1, V: 1 } }), null);
+  // It keeps the card rather than turn to its own unit; the easy computer may have aimed at that one from the start.
+  for (const level of LEVELS) {
+    for (let i = 0; i < 20; i++) {
+      const spell = one("冥火销魂", ["U1", "W"], level);
+      assert.deepEqual(await sent(spell, { tax: { W: 1 } }), spell.cmd.targetObjectIds[0] === "U1" ? [["U1"]] : null);
+    }
+  }
+  // With two targets, its own unit taken at first stays while the other one is replaced.
+  for (let i = 0; i < 30; i++) {
+    const [spell] = casting("透体圣光", { ...upTo(2, "U1", "V", "W"), minTargetCount: 2 }, "easy");
+    const first = spell.cmd.targetObjectIds;
+    const expected = !first.includes("W") ? first.toSorted() : first.includes("U1") ? ["U1", "V"] : null;
+    assert.deepEqual((await sent(spell, { tax: { W: 1 } }))?.[0].toSorted() ?? null, expected);
+  }
+  // One of the two effects of 炫音返场 is such a spell.
+  const damage = (...ids) => ({ mode: "DAMAGE", ...upTo(1, ...ids), minTargetCount: 1 });
+  const encore = (level, ...modeChoices) => casting("炫音返场", { requiredModeCount: 2, modeChoices }, level)[0];
+  const hits = (cmd) => cmd && cmd.modeChoices.map((m) => m.targetObjectIds.join());
+  const dear = async (cmd) => ({ quote: { isValid: true, canPay: !hits(cmd).includes("W"), cost: { missingPower: 1, genericPower: 1, powerByTrait: {} } }, added: [] });
+  const tokens = encore("normal", damage("V", "W"), { mode: "MINIONS", ...upTo(0) });
+  assert.deepEqual([hits(tokens.cmd), hits(await paid(tokens, dear))], [["W", ""], ["V", ""]]);
+  // Its own unit, taken to be made stronger, is not hurt in the place of the other.
+  for (const level of LEVELS) {
+    for (let i = 0; i < 20; i++) {
+      const both = encore(level, damage("U1", "W"), { mode: "MIGHT", ...upTo(2, "U1", "W") });
+      assert.deepEqual(hits(await paid(both, dear)), hits(both.cmd)[0] === "U1" ? ["U1", "U1"] : null);
+    }
+  }
+  // No other target helps where the card itself cannot be paid.
+  asks.length = 0;
+  assert.deepEqual(await sent(one("冥火销魂", ["V", "W"]), { own: { blue: 1 }, asks }), null);
+  assert.deepEqual(asks, ["W"]);
+});
+
+test("a price that did not come is told from one that cannot be paid", async () => {
+  const none = { quote: null, added: [] };
+  assert.equal(await paid(spellAt(["V", "W"]), async () => none), undefined);
+  assert.equal(await sent(spellAt(["V", "W"]), { tax: { V: 1, W: 1 } }), null);
+  // The prices ran out on the way to one that can be paid.
+  let left = 1;
+  const taxed = { quote: { isValid: true, canPay: false, cost: { missingPower: 1, genericPower: 1, powerByTrait: {} } }, added: [] };
+  assert.equal(await paid(spellAt(["V", "W"]), async () => (left-- > 0 ? taxed : none)), undefined);
+  // One that needs no price goes out without asking.
+  const [plain] = casting("公开行动", upTo(0));
+  assert.equal(await paid(plain, () => assert.fail("asked")), plain.cmd);
+});
+
+test("one copy of a card speaks for the others that are offered alike", () => {
+  const copy = (sourceObjectId, manaCost = 1) => ({ ...bellows("V", "W"), sourceObjectId, manaCost });
+  const [first, second, cheaper] = casting("风箱炎息", [copy("S1"), copy("S2"), copy("S3", 0)]).map((o) => [o.key, o.play.same]);
+  assert.notEqual(first[0], second[0]);
+  assert.equal(first[1], second[1]);
+  assert.notEqual(first[1], cheaper[1]);
+});
+
+test("the easy computer takes units with 法盾 last, so that the others are still hit", async () => {
+  const board = table(thing("V", "乙", 2, "BATTLEFIELD"), { ...thing("W", "乙", 3, "BATTLEFIELD"), tags: ["法盾"] }, thing("X", "乙", 1, "BATTLEFIELD"));
+  for (let i = 0; i < 30; i++) {
+    const [spell] = casting("风箱炎息", bellows("W", "V", "X"), "easy", board);
+    assert.deepEqual((await sent(spell, { tax: { W: 1 } }))[0].sort(), ["V", "X"]);
+    // One target alone is the one that costs nothing.
+    assert.notEqual(targets(casts("虚空索敌", upTo(1, "W", "V"), "easy", board))[0][0], "W");
+  }
 });
 
 test("a play that has to be made ends with one at nothing, for when its targets cannot be paid", () => {
@@ -369,6 +551,16 @@ test("a skill that plays a spell of the graveyard takes the dearest that does so
   const gust = (power) => fizz(["G"], card("G", "罡风"), card("V", "先见机甲", "乙", "BATTLEFIELD", power), card("U", "先见机甲", "甲", "BATTLEFIELD", 2));
   const foxfire = (power) => fizz(["X"], card("X", "妖异狐火"), card("V", "先见机甲", "乙", "BATTLEFIELD", power));
   assert.deepEqual([gust(3), gust(4), foxfire(4), foxfire(5)], [["G", "G"], ["", ""], ["X", "X"], ["", ""]]);
+  // Equipment has no such limit, nor a place it has to be: one of the other player's is enough, and its own is not.
+  const gear = (controllerId, ...tags) => ({ ...card("E", "魔法鲜豆", controllerId, "BASE"), tags: ["CARD_TYPE:EQUIPMENT", ...tags] });
+  const strong = card("V", "先见机甲", "乙", "BASE", 4);
+  for (const name of ["冥火销魂", "逝水如镜"]) {
+    const only = (...things) => fizz(["X"], card("X", name), strong, ...things);
+    assert.deepEqual([only(gear("乙")), only(gear("甲")), only(gear("乙", "法盾")), only()], [["X", "X"], ["", ""], ["", ""], ["", ""]], name);
+  }
+  assert.deepEqual(fizz(["X"], card("X", "冥火销魂"), { ...strong, effectivePower: 3 }), ["X", "X"]);
+  // 血钱 only makes some.
+  for (const name of ["罡风", "血钱"]) assert.deepEqual(fizz(["X"], card("X", name), strong, gear("乙")), ["", ""], name);
   // Discarding for two cards harms nobody on the table.
   assert.deepEqual(takes("菲兹", [["T", "M"]], [0, 1], spells), ["M"]);
   // There is nothing to counter, and it does not send its own unit home.

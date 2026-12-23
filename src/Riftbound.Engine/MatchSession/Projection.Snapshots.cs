@@ -96,10 +96,12 @@ public sealed partial record ResolutionResult
         MatchState state,
         string viewerPlayerId)
     {
+        var groups = CoreRuleEngine.TriggerOrderGroups(state);
         return state.TriggerQueue
             .Select(trigger => (IReadOnlyDictionary<string, object?>)new Dictionary<string, object?>
             {
                 ["triggerId"] = trigger.TriggerId,
+                ["orderGroup"] = Array.FindIndex(groups, group => group.Contains(trigger.TriggerId)),
                 ["sourceObjectId"] = OrderTriggerSourceObjectIdForViewer(state, trigger, viewerPlayerId),
                 ["sourceVisibility"] = OrderTriggerSourceObjectIdForViewer(state, trigger, viewerPlayerId) == "HIDDEN" ? "HIDDEN" : "VISIBLE",
                 ["controllerId"] = trigger.ControllerId,
@@ -470,7 +472,14 @@ public sealed partial record ResolutionResult
 
     private static IReadOnlyDictionary<string, SnapshotDto> BuildSnapshotsCore(MatchState state)
     {
-        state = CoreRuleEngine.VisibleRuleChoiceState(state);
+        var shown = BuildPlayerSnapshots(CoreRuleEngine.VisibleRuleChoiceState(state, null));
+        if (CoreRuleEngine.PrivateLooker(state) is { } looker)
+            shown[looker] = BuildPlayerSnapshots(CoreRuleEngine.VisibleRuleChoiceState(state, looker))[looker];
+        return shown;
+    }
+
+    private static Dictionary<string, SnapshotDto> BuildPlayerSnapshots(MatchState state)
+    {
         var battlefields = state.BattlefieldStates;
         var winningScore = EffectiveWinningScore(state);
         var conquestOutcomes = CoreRuleEngine.BuildConquestOutcomes(state, battlefields, winningScore);
@@ -488,7 +497,7 @@ public sealed partial record ResolutionResult
 
     public static SnapshotDto BuildSpectatorSnapshot(MatchState state)
     {
-        state = CoreRuleEngine.VisibleRuleChoiceState(state);
+        state = CoreRuleEngine.VisibleRuleChoiceState(state, null);
         var battlefields = state.BattlefieldStates;
         var winningScore = EffectiveWinningScore(state);
         var conquestOutcomes = CoreRuleEngine.BuildConquestOutcomes(state, battlefields, winningScore);

@@ -107,6 +107,20 @@ public sealed class RadSpellBatchTests
         await Reject(SpellPosition("RAD·004/167"), "P1", new PlayCardCommand("SPELL", "RAD·004/167", ["GEAR"]));
     }
 
+    // 钢爪：战力 0，强化后 +7
+    [Fact]
+    public async Task AnAssaultOfZeroCanBeSaved()
+    {
+        var state = SpellPosition("RAD·004/167");
+        var game = new Driver(state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["ALLY"] = OfficialGarenConquestBattlefieldCountTests.Printed("ALLY", "VEN·043", "P1") } });
+        await game.Act("P1", new PlayCardCommand("SPELL", "RAD·004/167", ["ALLY"]));
+        await game.Top();
+        Assert.Contains("COMBAT_KEYWORD:强攻0:1", game.State.CardObjects["ALLY"].UntilEndOfTurnEffects);
+        ArmamentMightTests.PublicRecovery(game.State);
+        await game.Replay();
+    }
+
     [Fact]
     public async Task WarGatheringCreatesThreeMinionsAtAnEnemyBattlefield()
     {
@@ -572,8 +586,10 @@ public sealed class RadSpellBatchTests
         Assert.Equal(new[] { "E1", "U1", "U3" }, pending.Sources.Keys.Order().ToArray());
         await Reject(game.State, "P1", new PlayCardCommand("U2", "OGN·041/298", [], Destination: "BASE"));
         await Reject(game.State, "P1", new PlayCardCommand("U4", "VEN·004", [], Destination: "BASE"));
+        await Reject(game.State, "P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
         await game.Act("P1", new PlayCardCommand("U1", "VEN·004", [], Destination: "BASE"));
         pending = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
+        await Reject(game.State, "P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
         await game.Act("P1", new PlayCardCommand("E1", "SFD·033/221", [], Destination: "BASE"));
         await game.Act("P1", new PlayCardCommand("U3", "VEN·004", [], Destination: "BASE"));
         Assert.Null(game.State.PendingEffectPlay);

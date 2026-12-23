@@ -54,7 +54,7 @@ public static class GameEventObjectRefProjector
         MatchState state,
         string? viewerPlayerId = null)
     {
-        var eventState = CoreRuleEngine.VisibleRuleChoiceState(RoomMatchSeries.EventState(state));
+        var eventState = CoreRuleEngine.VisibleRuleChoiceState(RoomMatchSeries.EventState(state), null);
         var view = new EventView(eventState, viewerPlayerId ?? ProjectionViewers.Spectator);
         foreach (var item in events)
             view.RecordPublicRuneRecycle(item);

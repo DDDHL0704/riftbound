@@ -83,9 +83,10 @@ public sealed partial class CoreRuleEngine
     }
 
     private static string[] ReflexiveCopyTargets(MatchState state, StackItemState item)
-        => HeldUnitsAt(state, item.ReflexiveCopy!.BattlefieldId!)
-            .Where(id => !item.ReflexiveCopy.Recipients.Any(r => r.ObjectId == id)
-                && TargetProtectionRules.IsLegalActivatedSkillTarget(state, item.ControllerId, id)).ToArray();
+        => ValidReflexiveCopy(item.ReflexiveCopy!, item.EffectKind, item.CardNo)
+            ? HeldUnitsAt(state, item.ReflexiveCopy!.BattlefieldId!)
+                .Where(id => !item.ReflexiveCopy.Recipients.Any(r => r.ObjectId == id)
+                    && TargetProtectionRules.IsLegalActivatedSkillTarget(state, item.ControllerId, id)).ToArray() : [];
 
     private static ResolutionResult PrepareReflexiveCopyConfirmation(ResolutionResult result)
     {
@@ -136,6 +137,7 @@ public sealed partial class CoreRuleEngine
                 Tags = transformed.Tags.Where(t => t != P6TokenFactoryCatalog.CopySourceRequiredTag)
                     .Concat(context.CopySourceIsSelf ? [] : [CardObjectTags.Ephemeral]).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray()
             };
+            RefreshFriendlyEquipmentPower(state.PlayerZones, cards);
             events.Add(new("UNIT_COPY_RESOLVED", copySource is null ? "复制来源失效" : "映像复制来源单位",
                 new Dictionary<string, object?> { ["playerId"] = item.ControllerId, ["sourceObjectId"] = item.SourceObjectId,
                     ["targetObjectId"] = image.ObjectId, ["copiedCardNo"] = copied?.CardNo, ["power"] = cards[image.ObjectId].Power }));

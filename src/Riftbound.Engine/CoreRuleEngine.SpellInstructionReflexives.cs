@@ -99,13 +99,16 @@ public sealed partial class CoreRuleEngine
     private static void QueueDamageInstructionReflexives(MatchState state, CapturedUnitDeath death,
         List<TriggerQueueItemState> queue, List<GameEvent> events)
     {
-        var damage = RuleChoices.Value!.AppliedDamages.LastOrDefault(d => d.Target.ObjectId == death.Unit.ObjectId
+        var frame = RuleChoices.Value!;
+        var damage = frame.AppliedDamages.LastOrDefault(d => d.Target.ObjectId == death.Unit.ObjectId
             && d.Target.Generation == death.Unit.Generation);
         if (damage?.ReflexiveSource is not { } source
             || UnitEventSpec(source.CardNo) is not { Timing: SpellInstructionReflexiveTiming, Effect: "GAIN_EXPERIENCE" or "DRAW" }) return;
         var context = SpellInstructionContext(source, death.Id);
         var trigger = UnitEventTrigger(new(source.Source.ObjectId, source.Controller, context), state.Tick,
-            RuleChoices.Value.UnitEventOrdinal++, "UNIT_DESTROYED");
+            frame.UnitEventOrdinal++, "UNIT_DESTROYED");
+        // Its source is the spell, not the unit that was cleaned up.
+        if (frame.CleanedUpObjects.Contains(death.Unit.ObjectId)) frame.CleanupTriggers.Add(trigger.TriggerId);
         queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
     }
 

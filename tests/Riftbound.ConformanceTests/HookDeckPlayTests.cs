@@ -64,7 +64,7 @@ public sealed class HookDeckPlayTests
         initial=OfficialHoldSequenceTests.AddUnit(initial,"P2_TARGET","OGN·001/298","F","P2");initial=LocalDestructionRecallTests.At(initial,"P2_TARGET","P2","BASE");
         var driver=Driver(initial,"target-returned");await Activate(driver);await driver.Act("P1",new PassPriorityCommand());
         await driver.Act("P2",new PlayCardCommand("RETURN","UNL-128/219",["P2_TARGET","HOST"]));await driver.Top();await driver.Top();
-        Assert.Contains("HOST",driver.State.PlayerZones["P1"].Hand);Assert.Null(driver.State.PendingCardChoice);Assert.Null(driver.State.PendingEffectPlay);
+        Assert.Contains("HOST",driver.State.PlayerZones["P1"].Hand);await LookWithoutALegalUnit(driver);
         Assert.DoesNotContain(driver.Events(),e=>e.Event.Kind=="UNIT_PLAYED_TO_BASE");
         Assert.Equal(2,Assert.Single(driver.Events(),e=>e.Event.Kind=="CARDS_RECYCLED").Event.Payload["count"]);
         await RideTheWindCurrentMovementTests.Replay(initial,driver);
@@ -106,7 +106,7 @@ public sealed class HookDeckPlayTests
         await driver.PlaceTokensInBase();
         var token=Assert.Single(driver.State.CardObjects.Values,c=>c.TokenFactoryCardNo==P6TokenFactoryCatalog.SandSoldierTokenCardNo).ObjectId;
         await Activate(driver,token);await driver.Act("P1",new PassPriorityCommand());await driver.Act("P2",new PlayCardCommand("RETURN","UNL-128/219",["P2_TARGET",token]));await driver.Top();
-        Assert.False(driver.State.CardObjects.ContainsKey(token));await driver.Top();Assert.Null(driver.State.PendingCardChoice);Assert.Null(driver.State.PendingEffectPlay);
+        Assert.False(driver.State.CardObjects.ContainsKey(token));await driver.Top();await LookWithoutALegalUnit(driver);
         Assert.Equal(2,Assert.Single(driver.Events(),e=>e.Event.Kind=="CARDS_RECYCLED").Event.Payload["count"]);
         await RideTheWindCurrentMovementTests.Replay(initial,driver);
     }
@@ -122,7 +122,7 @@ public sealed class HookDeckPlayTests
         Assert.Contains("REPLACER",driver.State.PlayerZones["P1"].Graveyard);
         Assert.Contains(driver.Events(),e=>e.Event.Kind=="UNIT_RECALLED_TO_BASE" && e.Event.Payload["sourceObjectId"] as string=="REPLACER");
         Assert.Contains("HOST",driver.State.PlayerZones["P1"].Base);Assert.DoesNotContain("HOST",driver.State.PlayerZones["P1"].Graveyard);
-        Assert.Null(driver.State.PendingCardChoice);Assert.Null(driver.State.PendingEffectPlay);
+        await LookWithoutALegalUnit(driver);
         Assert.DoesNotContain(driver.Events(),e=>e.Event.Kind=="UNIT_PLAYED_TO_BASE");Assert.Equal(2,Assert.Single(driver.Events(),e=>e.Event.Kind=="CARDS_RECYCLED").Event.Payload["count"]);
         await RideTheWindCurrentMovementTests.Replay(initial,driver);
     }
@@ -204,6 +204,13 @@ public sealed class HookDeckPlayTests
             PlayerZones=new Dictionary<string,PlayerZones>(state.PlayerZones){["P1"]=state.PlayerZones["P1"] with {MainDeck=["HOOK_TOP","HOOK_OTHER"]}},
             RunePools=new Dictionary<string,RunePool>(state.RunePools){["P1"]=new(20,20),["P2"]=new(20,20)}};
         return state;
+    }
+
+    // The player still sees the cards. Going on without a stop would tell the opponent that none of them could be played.
+    private static async Task LookWithoutALegalUnit(StandbyDefendObserverTests.Driver driver)
+    {
+        Assert.Empty(driver.State.PendingCardChoice!.LegalObjectIds);await DeckPlaySequenceTests.Select(driver);
+        Assert.Null(driver.State.PendingCardChoice);Assert.Null(driver.State.PendingEffectPlay);
     }
 
     internal static StandbyDefendObserverTests.Driver Driver(MatchState state,string branch)

@@ -56,10 +56,16 @@ public sealed class RadSingularityAdmissionTests
         Assert.Equal(2, thresholds.Length);
         Assert.Equal(2, thresholds.Select(i => i.DrawHandThreshold!.RuleTextInstanceId).Distinct().Count());
         Assert.Equal(2, game.State.TriggerQueue.Count(i => i.EffectKind == TriggerKinds.ControllerCardPlayDraw));
-        var order = game.State.TriggerQueue.OrderBy(i => i.EffectKind == Threshold ? 0 : 1)
-            .ThenBy(i => (i.DrawHandThreshold?.Origin is not null) == copiedFirst ? 0 : 1).ToArray();
-        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: order.Select(i => i.TriggerId).ToArray()));
-        await Confirm(game);
+        // The spell earned the thresholds with its draw and the other two by being played, so those two resolve first.
+        Task Order() => game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: game.State.TriggerQueue
+            .OrderBy(i => i.EffectKind == Threshold ? 1 : 0)
+            .ThenBy(i => i.EffectKind == Threshold ? (i.DrawHandThreshold!.Origin is not null) != copiedFirst : i.OutsideHandPlayObserver!.Origin is null)
+            .Select(i => i.TriggerId).ToArray()));
+        await Order(); await Confirm(game);
+        Assert.Equal(new[] { Threshold, Threshold, TriggerKinds.ControllerCardPlayDraw, TriggerKinds.ControllerCardPlayDraw },
+            game.State.StackItems.Select(i => i.EffectKind));
+        await game.Top(); // Two cards with ten others in hand: both thresholds again.
+        await Order(); await Confirm(game);
         Assert.Equal(copiedFirst, game.State.StackItems[^1].DrawHandThreshold!.Origin is not null);
         await game.Top();
         if (image)
@@ -82,8 +88,10 @@ public sealed class RadSingularityAdmissionTests
         Assert.Contains("SONG", game.State.PlayerZones["P1"].Base);
         if (image) Assert.DoesNotContain("SOURCE", game.State.CardObjects.Keys);
         else Assert.Contains("SOURCE", game.State.PlayerZones["P1"].Graveyard);
+        await game.Top(); Assert.Equal(2, game.State.PlayerZones["P1"].Hand.Count);
         await game.Top(); await game.Top();
-        Assert.Equal(4, game.State.PlayerZones["P1"].Hand.Count);
+        Assert.Equal(opponentScore + 4, game.State.PlayerScores["P2"]);
+        Assert.Empty(game.State.PlayerZones["P1"].Hand); Assert.Empty(game.State.StackItems);
         await game.Replay();
     }
 
@@ -94,17 +102,18 @@ public sealed class RadSingularityAdmissionTests
         var game = new Driver(initial); await Animate(game);
         var opponentScore = game.State.PlayerScores["P2"];
         await CastDraw(game);
-        await OrderThresholdFirst(game); await Confirm(game);
+        await Confirm(game);
         await game.Act("P1", new PlayCardCommand("RECALL", "OGN·104/298", ["SOURCE"]));
         await game.Top();
         Assert.Contains("SOURCE", game.State.PlayerZones["P1"].Hand);
         var skill = Assert.Single(game.State.StackItems, i => i.EffectKind == Threshold);
         Assert.True(game.State.CardObjects["SOURCE"].ObjectGeneration > skill.DrawHandThreshold!.Source.Generation);
+        await game.Top(); Assert.Equal(12, game.State.PlayerZones["P1"].Hand.Count); // The skill for playing the spell.
         await game.Top();
         Assert.Equal(opponentScore + 1, game.State.PlayerScores["P2"]);
         Assert.Empty(game.State.PlayerZones["P1"].Hand);
         Assert.Contains("SOURCE", game.State.PlayerZones["P1"].Graveyard);
-        await game.Top(); Assert.Equal(2, game.State.PlayerZones["P1"].Hand.Count);
+        Assert.Empty(game.State.StackItems);
         await game.Replay();
     }
 
@@ -145,9 +154,6 @@ public sealed class RadSingularityAdmissionTests
         await game.Act("P1", new PlayCardCommand("DRAW", "OGN·048/298", []));
         await game.Top();
     }
-    private static Task OrderThresholdFirst(Driver game)
-        => game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: game.State.TriggerQueue
-            .OrderByDescending(i => i.EffectKind == Threshold).Select(i => i.TriggerId).ToArray()));
     private static async Task Confirm(Driver game)
     {
         for (var n = 0; game.State.PendingCardChoice is { } choice; n++)

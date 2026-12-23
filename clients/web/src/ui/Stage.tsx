@@ -193,6 +193,8 @@ type FlightsProps = {
   batches: EventBatch[];
   /** Frames can be stepped back through and skipped: cards fly only to the one right after the frame on screen, and silently. */
   frames?: boolean;
+  /** This frame replaced the board (game/watch.ts): it counts as jumped to. */
+  reset?: boolean;
   /** The opening or the mulligan covers the table and deals its own cards. */
   quiet?: boolean;
 };
@@ -215,12 +217,12 @@ export class Flights extends Component<FlightsProps, { flying: Flying[]; broken:
   private frame = 0;
 
   getSnapshotBeforeUpdate(prev: FlightsProps): Step | "jump" | null {
-    const { snapshot, meId, batches, frames, quiet } = this.props;
+    const { snapshot, meId, batches, frames, reset, quiet } = this.props;
     // Events come ahead of the board they lead to: they wait for it.
     if (snapshot === prev.snapshot) return null;
     const fresh = batches.filter((b) => b.seq > this.seen);
     const events = fresh.flatMap((b) => b.events);
-    const follows = !frames || batches[0]?.seq === this.seen + 1;
+    const follows = !frames || (!reset && batches[0]?.seq === this.seen + 1);
     this.seen = batches.at(-1)?.seq ?? this.seen;
     const over = gameOver(snapshot) && !gameOver(prev.snapshot);
     if (!follows || over || events.some((e) => e.kind === "MATCH_REWOUND")) return "jump";

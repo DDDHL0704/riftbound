@@ -11,6 +11,7 @@ public sealed record TurnDeathLedger(int TurnNumber, IReadOnlyDictionary<string,
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal IReadOnlyList<PermanentDeath>? Permanents { get; init; }
 }
+// CardNo is the face it had: a 映像 goes by the card it copied, so only WasToken tells that it ceased to exist.
 public sealed record DestroyedUnitFact(string ObjectId, string CardNo, string OwnerId, string ControllerId, long Generation, bool WasMinion,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool WasStunned = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool WasToken = false);

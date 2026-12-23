@@ -67,6 +67,19 @@ public sealed class OrnnMightTimingTests
         await game.Replay();
     }
 
+    // 镜花水月 UNL-200: the event tells the might that the image has, bonus included.
+    [Fact]
+    public async Task AnImageOfOrnnIsReportedWithItsBonus()
+    {
+        var game = new Driver(Put(Position(Imp), "MIRROR", "UNL-200/219", "P1", "HAND"));
+        await game.Act("P1", new PlayCardCommand("MIRROR", "UNL-200/219", ["ORNN"])); await game.Top();
+        var image = Assert.Single(OfficialTokenReplacementTests.Tokens(game.State)).ObjectId;
+        await game.Top();
+        Assert.Equal((Ornn, 5), (game.State.CardObjects[image].CardNo, game.State.CardObjects[image].Power));
+        Assert.Equal(5, Assert.Single(game.Events(), e => e.Event.Kind == "UNIT_COPY_RESOLVED").Event.Payload["power"]);
+        await game.Replay();
+    }
+
     [Fact]
     public async Task OrnnDiesWithTheEquipmentThatKeptHimAlive()
     {
