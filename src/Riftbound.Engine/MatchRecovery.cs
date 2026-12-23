@@ -4621,6 +4621,7 @@ public static partial class MatchRecoveryValidator
         foreach (var trigger in state.TriggerQueue)
             if (!PermanentPlayTriggerRecoveryRules.ValidQueued(state, trigger)) errors.Add("invalid deferred permanent play ordering origin");
         if (!TriggerQueueRecoveryRules.Valid(state)) errors.Add("invalid queued trigger chronology");
+        if (!CoreRuleEngine.ValidUnfinishedDamage(state)) errors.Add("invalid damage of an unfinished item");
         if (!TriggerQueueRecoveryRules.ValidControllerOrderConfirmations(state)) errors.Add("invalid trigger controller order confirmations");
         foreach (var trigger in state.TriggerQueue)
             if (!RengarPlayRecoveryRules.ValidQueued(state, trigger))

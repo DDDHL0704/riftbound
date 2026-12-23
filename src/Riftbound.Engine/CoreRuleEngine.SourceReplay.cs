@@ -7,8 +7,14 @@ public sealed record SourceDamageOccurrence(string StackItemId, long Tick, Objec
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? CardNo = null);
 public sealed record SourceReplayProgress(ObjectBinding Source, string CardNo, int TurnNumber,
     IReadOnlyList<SourceDamageOccurrence> DamageOccurrences, bool IsReplay);
+public sealed record SourceReplayOffer(ObjectBinding Unit, string ControllerId);
 public sealed record SourceReplayContinuation(SourceReplayProgress Progress, ObjectBinding Unit,
-    string ControllerId, bool DecisionCompleted = false);
+    string ControllerId, bool DecisionCompleted = false)
+{
+    // An echoed spell offers to be played again for each execution. These are asked if the ones before them refuse.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<SourceReplayOffer>? Later { get; init; }
+}
 
 public sealed partial class CoreRuleEngine
 {
@@ -44,34 +50,29 @@ public sealed partial class CoreRuleEngine
             || !ValidSourceReplayProgress(state, progress, pending.Parent)
             || MatchStateHasher.HashValue(c.Progress) != MatchStateHasher.HashValue(progress)
             || !state.Seats.ContainsKey(c.ControllerId) || c.ControllerId != pending.PlayerId
-            || c.Unit is not { Generation: >= 0 } || !pending.Parent.TargetObjectIds.Contains(c.Unit.ObjectId)
-                && !(pending.Parent.RepeatExecutions?.Any(e => e.TargetObjectIds.Contains(c.Unit.ObjectId)) ?? false)
             || pending.SourceZone != "STACK" || pending.DestinationPolicy != "STACK" || !pending.Optional
             || !pending.IgnoreBaseMana || !pending.IgnoreBasePower || pending.IgnoreAllCosts || pending.ManaReduction != 0
             || pending.ViewedCardIds is not null || pending.RevealedHand is not null
             || pending.Sources.Count != 1 || pending.Sources.GetValueOrDefault(pending.Parent.SourceObjectId, -1) != progress.Source.Generation
             || !state.ObjectLocations.TryGetValue(progress.Source.ObjectId, out var location) || location.Zone != "STACK") return false;
-        var execution = pending.Parent.RepeatExecutions is { } repeats
-            ? pending.Parent.CompletedRepeatExecutions > 0 && pending.Parent.CompletedRepeatExecutions <= repeats.Count
-                ? repeats[pending.Parent.CompletedRepeatExecutions - 1] : null
-            : null;
-        if (pending.Parent.RepeatExecutions is not null && execution is null
-            || pending.Parent.RepeatExecutions is null && pending.Parent.CompletedRepeatExecutions != 0) return false;
-        var targets = execution?.TargetObjectIds ?? pending.Parent.TargetObjectIds;
-        var generations = execution?.TargetGenerations ?? pending.Parent.TargetGenerations;
-        if (!targets.Contains(c.Unit.ObjectId) || generations?.GetValueOrDefault(c.Unit.ObjectId, -1) != c.Unit.Generation) return false;
-        if (state.CardObjects.TryGetValue(c.Unit.ObjectId, out var unit) && unit.ObjectGeneration == c.Unit.Generation
-            && IsObjectOnField(state.PlayerZones, unit.ObjectId) && EffectiveFieldControllerId(state.PlayerZones, unit.ObjectId, unit) != c.ControllerId) return false;
-        return true;
+        if (pending.Parent.CompletedRepeatExecutions != (pending.Parent.RepeatExecutions?.Count ?? 0) || c.Later is { Count: 0 }) return false;
+        var targets = pending.Parent.RepeatExecutions?.Select(execution => execution.TargetGenerations).ToArray() ?? [pending.Parent.TargetGenerations!];
+        return new[] { new SourceReplayOffer(c.Unit, c.ControllerId) }.Concat(c.Later ?? []).All(offer => offer?.Unit is { Generation: >= 0 } target
+            && targets.Any(generations => generations?.GetValueOrDefault(target.ObjectId, -1) == target.Generation)
+            && state.Seats.ContainsKey(offer.ControllerId)
+            && !(state.CardObjects.TryGetValue(target.ObjectId, out var unit) && unit.ObjectGeneration == target.Generation
+                && IsObjectOnField(state.PlayerZones, unit.ObjectId)
+                && EffectiveFieldControllerId(state.PlayerZones, unit.ObjectId, unit) != offer.ControllerId));
     }
 
     private static PendingEffectPlayState SourceReplayChoice(MatchState state, StackItemState parent,
-        SourceReplayProgress progress, ObjectBinding target, string controller)
+        SourceReplayProgress progress, IReadOnlyList<SourceReplayOffer> offers)
     {
         parent = parent with { SourceReplay = progress };
-        return new($"SOURCE-REPLAY:{state.Tick + 1}:{parent.StackItemId}:{parent.CompletedRepeatExecutions}", controller,
+        return new($"SOURCE-REPLAY:{state.Tick + 1}:{parent.StackItemId}:{parent.CompletedRepeatExecutions}", offers[0].ControllerId,
             parent, "STACK", new Dictionary<string, long> { [parent.SourceObjectId] = progress.Source.Generation },
-            true, true, 0, "STACK", true) { SourceReplay = new(progress, target, controller) };
+            true, true, 0, "STACK", true) { SourceReplay = new(progress, offers[0].Unit, offers[0].ControllerId) {
+                Later = offers.Count > 1 ? offers.Skip(1).ToArray() : null } };
     }
 
     private static StackResolutionResult CompleteSourceReplayDecision(MatchState state, StackItemState item)

@@ -11,6 +11,15 @@ public sealed record DestructionAttribution(ObjectBinding Source, string CardNo,
 }
 public sealed record CapturedDestructionSourceIdentity(long FaceRevision, long CapturedTick,
     string? TokenFactoryCardNo, RuleTextInstanceBinding? Origin);
+public sealed record UnfinishedDamage(ObjectBinding Target, DestructionAttribution Attribution);
+
+public sealed partial record MatchState
+{
+    // What an item dealt before it stopped halfway for a choice. The units it made lethal die only once it is finished, and
+    // the skills that watch for that still have to know whose damage it was.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<UnfinishedDamage>? UnfinishedDamage { get; init; }
+}
 
 public sealed partial class CoreRuleEngine
 {
@@ -62,6 +71,26 @@ public sealed partial class CoreRuleEngine
         else attribution = StackDestructionAttribution(frame.ResolutionItem, damage.ControllerId);
         frame.AppliedDamages.Add(new(damage.Target, attribution, CaptureSpellInstructionSource(frame.ResolutionItem)));
     }
+
+    private static bool IsUnfinished(MatchState state, string stackItemId)
+        => state.PendingEffectPlay is { SourceReplay: null } play && play.Parent.StackItemId == stackItemId || state.StackItems.Any(item => item.StackItemId == stackItemId);
+
+    private static ResolutionResult RecordUnfinishedDamage(ResolutionResult result)
+    {
+        // Conceding instead of answering ends the match without a frame.
+        if (RuleChoices.Value is not { } frame) return result;
+        var damage = frame.AppliedDamages
+            .Where(dealt => dealt.Attribution is { } source && IsUnfinished(result.State, source.InstanceId))
+            .Select(dealt => new UnfinishedDamage(dealt.Target, dealt.Attribution!)).ToArray();
+        return damage.Length == 0 && result.State.UnfinishedDamage is null ? result
+            : result with { State = result.State with { UnfinishedDamage = damage.Length == 0 ? null : damage } };
+    }
+
+    internal static bool ValidUnfinishedDamage(MatchState state)
+        => state.UnfinishedDamage is not { } damage || damage.Count > 0 && damage.All(dealt =>
+            dealt?.Target is { Generation: >= 0 } target && !string.IsNullOrWhiteSpace(target.ObjectId)
+                && dealt.Attribution is { } source && ValidDestructionAttribution(state, source)
+                && IsUnfinished(state, source.InstanceId));
 
     private static DestructionAttribution? ActualDestructionAttribution(StackItemState item,
         CapturedUnitDeath death, string? reason, string? responsiblePlayerId = null)

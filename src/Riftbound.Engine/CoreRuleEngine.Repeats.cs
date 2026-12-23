@@ -138,9 +138,9 @@ public sealed partial class CoreRuleEngine
         // CN 359.3.e.15, 820.1.d.2: “放逐此牌” takes the spell off the chain at the end of its first execution, and that ends it.
         if (CardBehaviorRegistry.TryGetByEffectKind(original.EffectKind, out var printed) && printed.BanishesSourceOnResolution)
             executions = executions.Take(1).ToArray();
-        if (original.SourceReplayDecisionCompleted && original.CompletedRepeatExecutions >= executions.Count)
-            return CompleteSourceReplayDecision(state, original);
+        if (original.SourceReplayDecisionCompleted) return CompleteSourceReplayDecision(state, original);
         var damageDestroyTargets = new HashSet<string>(StringComparer.Ordinal);
+        var offers = new List<SourceReplayOffer>();
         // A choice made or cards played halfway belong to the execution that stopped for them; a later one starts afresh.
         var paused = original;
         original = original with { CompletedDeckExecutions = 0, DeckChoiceCompleted = false,
@@ -162,18 +162,19 @@ public sealed partial class CoreRuleEngine
                 AfterPlayRecycle = BanishesAfterPlay(original) ? original.AfterPlayRecycle : null,
                 ResolutionDamageChoice = original.ResolutionDamageChoice?.ExecutionIndex == index ? original.ResolutionDamageChoice : null,
                 MovementFollowUp = index == original.CompletedRepeatExecutions ? original.MovementFollowUp : null,
-                SourceReplayDecisionCompleted = false,
                 TokenEntryPlan = index == original.CompletedRepeatExecutions ? original.TokenEntryPlan : null };
-            result = ResolveStackItemEffect(current, item, deferCompletion: index < executions.Count - 1, repeatDamageDestroyTargets: damageDestroyTargets);
+            // The card stays on the chain if an earlier execution offers to play it again.
+            result = ResolveStackItemEffect(current, item, deferCompletion: index < executions.Count - 1 || offers.Count > 0,
+                repeatDamageDestroyTargets: damageDestroyTargets);
             events.AddRange(result.Events);
             triggers.AddRange(result.TriggerQueue);
             destroyed.AddRange(result.DestroyedUnitOwnerIds);
             countered.AddRange(result.CounteredStackItemIds);
-            if (result.PendingEffectPlay is { SourceReplay: { } c } replay)
+            if (result.PendingEffectPlay?.SourceReplay is { } offer)
             {
-                var suspended = original with { CompletedRepeatExecutions = index + 1, SourceReplay = c.Progress, SourceReplayDecisionCompleted = false };
-                return result with { Events = events, TriggerQueue = triggers, PendingEffectPlay = replay with { Parent = suspended },
-                    DestroyedUnitOwnerIds = destroyed.Distinct(StringComparer.Ordinal).ToArray(), CounteredStackItemIds = countered };
+                offers.Add(new(offer.Unit, offer.ControllerId));
+                original = original with { SourceReplay = offer.Progress };
+                result = result with { PendingEffectPlay = null };
             }
             if (result.PendingEffectPlay is { } play)
                 return result with { Events = events, TriggerQueue = triggers,
@@ -224,6 +225,10 @@ public sealed partial class CoreRuleEngine
             };
             if (result.WinnerPlayerId is not null) break;
         }
+        // CN 354.3: playing the spell again waits until all of it has resolved.
+        if (offers.Count > 0 && result.WinnerPlayerId is null)
+            result = result with { CleanupDue = true, PendingEffectPlay = SourceReplayChoice(state,
+                original with { CompletedRepeatExecutions = executions.Count }, original.SourceReplay!, offers) };
         // A later execution may leave locations untouched. Keep the exact
         // battlefield reached earlier instead of rebuilding it from the pre-spell zones.
         return result with { Events = events, TriggerQueue = triggers, ObjectLocations = current.ObjectLocations,
