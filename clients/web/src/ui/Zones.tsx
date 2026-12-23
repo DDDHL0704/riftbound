@@ -145,8 +145,8 @@ export function Side({ player, side, render, onZone, legal, onOpenZone, heroActi
   const baseLegal = legal.has(`BASE:${player.id}`) || (legal.has("BASE") && side === "me");
   const traits = Object.entries(pool.powerByTrait || {}).filter(([, v]) => v > 0);
   const heroes = [...z.legendZone, ...z.championZone];
-  // A card the prompt lets this player use from a pile (replay from banishment, graveyard play).
-  const liveIn = (ids: string[]) => side === "me" && ids.some((id) => heroActions(id).length > 0);
+  // A card the prompt lets this page's player use from a pile, the other player's too (卡洛克斯).
+  const liveIn = (ids: string[]) => ids.some((id) => heroActions(id).length > 0);
   return (
     <section className={`side side--${side}`} aria-label={side === "me" ? "你的区域" : "对手区域"}>
       <div className="heroes">

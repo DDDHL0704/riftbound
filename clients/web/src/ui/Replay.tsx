@@ -461,7 +461,6 @@ export function ReplayBoard({ frame, meId, oppId, loading, hoverCard }: { frame:
             <ZoneViewer
               zoneView={zoneView}
               zoneIds={zoneIds}
-              meId={meId}
               objects={objects}
               heroActions={() => []}
               hoverCard={hoverCard}
