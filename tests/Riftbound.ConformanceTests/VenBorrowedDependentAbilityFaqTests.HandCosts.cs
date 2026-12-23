@@ -52,7 +52,7 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         Assert.Contains(costs, c => c.Id == "DISCARD_HAND_CARD:PALACE-COST");
         Assert.DoesNotContain(costs, c => c.Id.Contains("ENEMY-PRIVATE-COST", StringComparison.Ordinal));
         Assert.Contains("法盾", (string)row["abilityLabel"]!);
-        var game = new Driver(initial);
+        var game = new Driver(initial); initial = game.State;
         await game.Act("P1", new ActivateAbilityCommand(source, ability, [], ["DISCARD_HAND_CARD:PALACE-COST"]));
         Assert.Contains("PALACE-COST", game.State.PlayerZones["P1"].Graveyard);
         Assert.DoesNotContain("PALACE-COST", game.State.PlayerZones["P1"].Hand);
