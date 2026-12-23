@@ -167,7 +167,7 @@ public sealed partial class EmpoweredBanishBoundaryTests
         });
     }
 
-    private static MatchState Position(string targetNo = "OGN·175/298")
+    internal static MatchState Position(string targetNo = "OGN·175/298")
     {
         var initial = Put(VenUnitEntryBasicTests.Position(Mel), "FODDER", "VEN·049", "P1", "HAND");
         initial = Put(initial, "TARGET", targetNo, "P2", "BATTLEFIELD", "OTHER");
@@ -186,13 +186,13 @@ public sealed partial class EmpoweredBanishBoundaryTests
                 "HAND" => zones with { Hand = [..zones.Hand, id] }, "BASE" => zones with { Base = [..zones.Base, id] },
                 "BATTLEFIELD" => zones with { Battlefields = [..zones.Battlefields, id] }, _ => throw new InvalidOperationException("Unsupported fixture zone.") } } };
     }
-    private static async Task Empower(Driver game)
+    internal static async Task Empower(Driver game)
     {
         await game.Act("P1", new PlayCardCommand("UNIT", Mel, []));
         await game.Act("P1", new ActivateAbilityCommand("UNIT", "EMPOWER:0:0", [], OptionalCosts: ["DISCARD_HAND_CARD:FODDER"]));
         await game.Top(); Assert.NotNull(game.State.PendingCardChoice);
     }
-    private static Task Choose(Driver game, string target)
+    internal static Task Choose(Driver game, string target)
         => game.Act(game.State.PendingCardChoice!.PlayerId, new ChooseCardsCommand(game.State.PendingCardChoice.ChoiceId, game.State.PendingCardChoice.ChoiceWindow, [target]));
     private static MatchState CopyPosition(int copies)
     {
