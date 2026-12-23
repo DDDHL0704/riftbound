@@ -107,7 +107,7 @@ export function Watch({ state }: { state: ClientState }) {
           {frame && low && <Log entries={watch.events} objects={objects} meId={low} oppId={high} full={false} watching />}
         </div>
       </aside>
-      {frame?.snapshot && low && <Flights key={watch.watchId} snapshot={frame.snapshot} meId={low} batches={[{ seq: watch.seq, events: frame.events }]} frames />}
+      {frame?.snapshot && low && <Flights key={watch.watchId} snapshot={frame.snapshot} meId={low} batches={[{ seq: watch.seq, events: frame.events }]} frames reset={watch.reset} />}
       {preview}
     </div>
   );
