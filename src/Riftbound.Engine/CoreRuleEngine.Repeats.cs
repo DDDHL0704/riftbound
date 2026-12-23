@@ -157,7 +157,9 @@ public sealed partial class CoreRuleEngine
                 CompletedRepeatExecutions = index,
                 DeckChoiceCompleted = resumes && paused.DeckChoiceCompleted,
                 EffectPlayCompleted = resumes && paused.EffectPlayCompleted, EffectPlayCount = resumes ? paused.EffectPlayCount : 0,
-                EffectRepeatCount = 1, RepeatExecutions = null, PlayCost = null, AfterPlayRecycle = null,
+                EffectRepeatCount = 1, RepeatExecutions = null, PlayCost = null,
+                // The last execution sends the spell to where it goes. Recycling it follows once the whole spell is done.
+                AfterPlayRecycle = BanishesAfterPlay(original) ? original.AfterPlayRecycle : null,
                 ResolutionDamageChoice = original.ResolutionDamageChoice?.ExecutionIndex == index ? original.ResolutionDamageChoice : null,
                 MovementFollowUp = index == original.CompletedRepeatExecutions ? original.MovementFollowUp : null,
                 SourceReplayDecisionCompleted = false,
