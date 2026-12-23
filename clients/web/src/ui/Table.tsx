@@ -4,12 +4,14 @@ import { client, readableError, type ClientState } from "../net/client";
 import {
   buildCommand,
   choiceObjectIds,
+  effectPlays,
   enabledCandidate,
   initialSelection,
   isRecycle,
   isTap,
   namesCost,
   objectActions,
+  onOffer,
   recyclesByLoss,
   tapBeforeRecycle,
   type ActionStep,
@@ -811,25 +813,16 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     );
   };
 
-  // A card an effect makes this player play from outside the table is offered in the rail with its play and
-  // refusal: one with no object to click (增援 banishes it from the deck top), or one in a pile while the
-  // effect waits on it (幽灵主母 plays a unit from the graveyard, and the turn stays put until it does).
-  const effectWaits = snapshot.timing.pendingEffectPlay?.playerId === meId;
-  const inPile = (id: string) => Boolean(me?.zones.graveyard.includes(id) || me?.zones.banished.includes(id));
-  const effectPlays = [...actions].filter(
-    ([id, list]) =>
-      (!objects[id] || (effectWaits && inPile(id))) && list.some((a) => a.cmdType === "PLAY_CARD" || a.cmdType === "REFUSE_PLAY_PAYMENT"),
-  );
+  // Offered in the rail with its play and refusal.
+  const askedPlays = effectPlays(actions, snapshot, meId, objects);
   const effectPlayCardNo = (id: string, list: ObjectAction[]) =>
     objects[id]?.cardNo ??
     (snapshot.stack?.find((item) => item.sourceObjectId === id)?.cardNo as string | undefined) ??
     list.map((a) => a.candidate.sources?.find((c) => c.id === id)).map((c) => c && choiceCardNo(c.label, c.id)).find(Boolean);
-  const effectPlayPanel = effectPlays.length ? (
+  const effectPlayPanel = askedPlays.length ? (
     <div className="panel">
-      {effectPlays.map(([id, list]) => {
+      {askedPlays.map(([id, list]) => {
         const play = list.find((a) => a.cmdType === "PLAY_CARD");
-        // A zero fee cannot be refused (CN 445.1.b), so a free play offers no refusal.
-        const shown = list.filter((a) => !(a.cmdType === "REFUSE_PLAY_PAYMENT" && play?.detail === "免费"));
         return (
           <div key={id} className="effectplay">
             <Card
@@ -841,7 +834,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
               animate={false}
             />
             <div className="tempo">
-              {shown.map((a) => (
+              {onOffer(list).map((a) => (
                 <button key={a.key} className={`btn btn--wide${a.cmdType === "PLAY_CARD" ? " btn--primary" : ""}`} disabled={busy} onClick={() => start(a)}>
                   {a.label}
                   {a.detail ? ` · ${a.detail}` : ""}
@@ -891,7 +884,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const opening = useOpening(
     inMulligan && !me.mulliganCompleted && battlefields.some((bf) => bf.cardNo) ? `${state.roomId}:${series?.gameNumber ?? 1}` : null,
   );
-  const heroActions = (id: string) => (actions.get(id) ?? []).filter((a) => a.cmdType !== "MOVE_UNIT");
+  const heroActions = (id: string) => onOffer(actions.get(id) ?? []).filter((a) => a.cmdType !== "MOVE_UNIT");
   const pickOtherActions = pick && !currentStep?.repeat ? (actions.get(pick.action.sourceObjectId) ?? []).filter((a) => a.key !== pick.action.key) : [];
   const dragObject = drag?.active ? objects[drag.id] : undefined;
   const goal = snapshot.timing.winningScore || 8;
@@ -919,7 +912,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
               onZone={onZone}
               legal={legal}
               onOpenZone={setZoneView}
-              heroActions={() => []}
+              heroActions={heroActions}
               onHeroAction={() => {}}
             />
           )}
@@ -1119,7 +1112,6 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
             <ZoneViewer
               zoneView={zoneView}
               zoneIds={zoneIds}
-              meId={meId}
               objects={objects}
               heroActions={heroActions}
               hoverCard={hoverCard}
