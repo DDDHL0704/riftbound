@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useDialogFocus } from "./useDialogFocus";
 import { client } from "../net/client";
 import { forgetPageError, REPORT_LIMIT, withPageError } from "../game/pageError";
@@ -18,6 +18,14 @@ export function PasswordForm({ onCancel, onDone }: { onCancel: () => void; onDon
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const mismatch = again.length > 0 && again !== next;
+  // The server would take it, and sign the other devices out for nothing.
+  const same = next.length > 0 && next === old;
+  const hint = same ? "新密码和原密码一样。" : mismatch ? "两次输入的新密码不一样。" : error;
+  const form = useRef<HTMLFormElement>(null);
+  // At the foot of the settings the hint and the buttons under it would be cut off.
+  useEffect(() => {
+    form.current?.scrollIntoView({ block: "nearest" });
+  }, [hint]);
   const submit = async () => {
     setBusy(true);
     setError("");
@@ -30,21 +38,22 @@ export function PasswordForm({ onCancel, onDone }: { onCancel: () => void; onDon
   };
   return (
     <form
+      ref={form}
       className="account__form"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!busy && old && next && next === again) void submit();
+        if (!busy && old && next && next === again && !same) void submit();
       }}
     >
       <input type="password" aria-label="原密码" placeholder="原密码" autoComplete="current-password" value={old} onChange={(e) => setOld(e.target.value)} />
       <input type="password" aria-label="新密码" placeholder="新密码" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
       <input type="password" aria-label="再输一次新密码" placeholder="再输一次新密码" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
-      {(mismatch || error) && <p className="warn small">{mismatch ? "两次输入的新密码不一样。" : error}</p>}
+      {hint && <p className="warn small">{hint}</p>}
       <div className="guide__actions">
         <button type="button" className="btn btn--ghost btn--small" onClick={onCancel}>
           取消
         </button>
-        <button className="btn btn--primary btn--small" disabled={busy || !old || !next || next !== again}>
+        <button className="btn btn--primary btn--small" disabled={busy || !old || !next || next !== again || same}>
           {busy ? "正在修改…" : "修改密码"}
         </button>
       </div>

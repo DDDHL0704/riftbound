@@ -103,6 +103,22 @@ describe("a page opened while the server is away", { concurrency: true }, () => 
     assert.ok(page.hasResumableRoom());
   });
 
+  test("a tab that goes back to the lobby leaves a password changed in another tab as it is", async (t) => {
+    const server = await away(t);
+    const session = (ns) => JSON.parse(sessionStorage.getItem(`riftbound.web.${ns}.session`));
+    // From the table, and from the page that stands in for one that could not be drawn.
+    for (const [ns, back] of [["left", (page) => page.leaveRoom()], ["broken", (page) => page.forgetRoom()]]) {
+      const page = matchTab(t, ns, server.url);
+      void page.resume();
+      assert.ok(await until(() => page.state.connectionNote));
+      put(keysOf(ns), { ben: "new-key" });
+      back(page);
+      assert.deepEqual(get(keysOf(ns)), { ben: "new-key" });
+      assert.deepEqual(session(ns), { server: server.url, handle: "ben", key: "new-key" });
+      assert.equal(page.hasResumableRoom(), false);
+    }
+  });
+
   test("the player turns to registering while the first try is on its way: it is also the last", async (t) => {
     const server = await away(t, 300);
     await server.open();
