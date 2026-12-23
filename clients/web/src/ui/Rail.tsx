@@ -597,7 +597,7 @@ function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null
                     if (n > 0 && !touchPointer()) remove(t);
                   }}
                   onPointerDown={holdToRead(objects[t]?.cardNo, objects[t]).onPointerDown}
-                  onMouseEnter={(e) => onHover(objects[t]?.cardNo ?? null, objects[t], e.currentTarget.getBoundingClientRect())}
+                  onMouseEnter={(e) => onHover(objects[t]?.cardNo ?? null, objects[t], e.currentTarget)}
                   onMouseLeave={() => onHover(null)}
                   aria-disabled={full}
                   aria-label={`给 ${cardName(objects[t]?.cardNo)} 加 1 点`}
@@ -1023,7 +1023,7 @@ function Chain({ snapshot, objects, meId, onHover }: { snapshot: Snapshot; objec
               key={(item.stackItemId as string) ?? i}
               data-stack={item.stackItemId as string}
               className={`chain__item chain__item--${item.controllerId === meId ? "me" : "opp"}${next ? " is-next" : ""}`}
-              onMouseEnter={(e) => onHover(no ?? null, undefined, e.currentTarget.getBoundingClientRect())}
+              onMouseEnter={(e) => onHover(no ?? null, undefined, e.currentTarget)}
               onMouseLeave={() => onHover(null)}
               {...holdToRead(no)}
             >

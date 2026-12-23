@@ -1,10 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { client } from "../../net/client";
 import { enabledCandidate } from "../../game/actions";
 import { switchPreference, turnChimeOn } from "../../game/prefs";
 import { cue, wantAmbience } from "../../game/sound";
 import type { GameObject, Prompt, Snapshot } from "../../game/types";
-import { holdToRead, previewAnchor, type HoverHandler } from "../Card";
+import { holdToRead, type HoverHandler } from "../Card";
 import { activating, openChat, pressed, SHORTCUTS, typing } from "./shortcuts";
 
 export const TABLE_MIN_WIDTH = 1100;
@@ -235,7 +235,7 @@ export function useCardNameHover(hoverCard: HoverHandler, objects: Record<string
       const el = (e.target as Element | null)?.closest?.("[data-card-no]") as HTMLElement | null;
       if (!el?.dataset.cardNo) return;
       const object = el.dataset.objectId ? objectsRef.current[el.dataset.objectId] : undefined;
-      hoverRef.current(el.dataset.cardNo, object, previewAnchor(el));
+      hoverRef.current(el.dataset.cardNo, object, el);
     };
     // On touch, holding a named card opens it large, as holding a card does (cards carry their own handler).
     const down = (e: globalThis.PointerEvent) => {
@@ -254,32 +254,48 @@ export function useCardNameHover(hoverCard: HoverHandler, objects: Record<string
   }, []);
 }
 
+/** The preview that is open: a card, and what the pointer was on to open it (`from`), with where that was then. */
+export type Hover = { cardNo: string; object?: GameObject; from: Element; rect: DOMRect } | null;
+
 /**
- * A hovered card can move or vanish without a mouseleave; drop the preview once nothing is under the pointer. Every
- * element that opens a preview on hover belongs in this list, or its preview closes on the first pointer move
- * (attached gear's tags were missing, so equipped gear could not be read).
+ * The open preview with its card as it is now: under a still pointer it can be hurt, or become a copy of another. A
+ * card's name (data-card-no) goes on standing for the card it names.
  */
-export function useHoverAutoClear(hovering: boolean, clear: () => void) {
-  const clearRef = useRef(clear);
-  clearRef.current = clear;
+export function hoverNow(hover: Hover, objects: Record<string, GameObject>): Hover {
+  const object = hover?.object && objects[hover.object.objectId];
+  if (!object) return hover;
+  return { ...hover, object, cardNo: (!hover.from.matches("[data-card-no]") && object.cardNo) || hover.cardNo };
+}
+
+/**
+ * Closes the preview once the pointer is no longer on what opened it, whether or not the pointer moved. A mouseleave
+ * cannot be relied on for that. A card that is played, moved or destroyed is taken off the page, and an element that is
+ * gone sends nothing: the page is watched for it. A card's name has none at all, and the record scrolls it away: what
+ * the pointer is over next tells.
+ */
+export function useHoverAutoClear(hover: Hover, setHover: Dispatch<SetStateAction<Hover>>) {
+  const from = hover?.from;
   useEffect(() => {
-    if (!hovering) return;
-    let frame = 0;
-    const check = (e: PointerEvent) => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const el = document.elementFromPoint(e.clientX, e.clientY);
-        if (!el?.closest(".card, .gear-tag, .field__card, .chain__item, .dmgmark__hit, [data-card-no]")) clearRef.current();
-      });
+    if (!from) return;
+    // Only its own preview: the next card under the pointer may have opened one by now.
+    const close = () => setHover((h) => (h?.from === from ? null : h));
+    const look = () => {
+      if (!from.isConnected) close();
     };
-    window.addEventListener("pointermove", check);
-    window.addEventListener("pointerdown", check);
+    look();
+    const page = new MutationObserver(look);
+    page.observe(document.body, { childList: true, subtree: true });
+    const pointed = (e: PointerEvent) => {
+      if (!from.contains(e.target as Node)) close();
+    };
+    window.addEventListener("pointerover", pointed);
+    window.addEventListener("pointermove", pointed);
     return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("pointermove", check);
-      window.removeEventListener("pointerdown", check);
+      page.disconnect();
+      window.removeEventListener("pointerover", pointed);
+      window.removeEventListener("pointermove", pointed);
     };
-  }, [hovering]);
+  }, [from, setHover]);
 }
 
 export type PointedLink = { id: string; from: "box" | "board" } | null;

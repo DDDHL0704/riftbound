@@ -33,9 +33,13 @@ internal static class AttachmentUnitCopyRules
         var transformed = card.LegendEquipmentUnit is not null;
         var tags = preserved.Concat(traits.Tags);
         if (transformed) tags = tags.Concat([CardObjectTags.EquipmentCard, CardObjectTags.UnitCard]);
+        // Ornn's bonus for friendly equipment is kept inside Power, so it has to leave with that face.
+        var modifiers = StaticAuraSpecRules.GetStaticAuras(previous.CardNo)
+            .Any(StaticAuraSpecRules.IsFriendlyEquipmentCountToSourcePowerStaticAura)
+            ? BoonRules.Count(card) + card.UntilEndOfTurnPowerModifier : card.Power - previous.Power;
         return CopyFaceTimeline.ChangeFace(card, traits.CardNo, tick) with {
             ManaCost = traits.ManaCost,
-            Power = card.Power - previous.Power + traits.Power,
+            Power = traits.Power + modifiers,
             Tags = tags.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(),
             RuleDerivedTags = null
         };

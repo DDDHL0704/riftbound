@@ -158,8 +158,8 @@
       "SPELL_EXECUTION_COMPLETED",
       "DAMAGE_APPLIED",
       "DAMAGE_APPLIED",
-      "UNIT_DESTROYED",
-      "SPELL_EXECUTION_COMPLETED"
+      "SPELL_EXECUTION_COMPLETED",
+      "UNIT_DESTROYED"
     ],
     "events": [
       {
@@ -254,21 +254,21 @@
         }
       },
       {
+        "kind": "SPELL_EXECUTION_COMPLETED",
+        "payload": {
+          "executionIndex": 1
+        }
+      },
+      {
         "kind": "UNIT_DESTROYED",
         "tick": 3,
-        "sequence": 12,
+        "sequence": 13,
         "payload": {
           "sourceObjectId": "P1-SPELL-MARCHING-ORDERS",
           "targetObjectId": "P2-BATTLEFIELD-MARCHING-001",
           "ownerPlayerId": "P2",
           "destroyedByPlayerId": "P1",
           "reason": "LETHAL_DAMAGE"
-        }
-      },
-      {
-        "kind": "SPELL_EXECUTION_COMPLETED",
-        "payload": {
-          "executionIndex": 1
         }
       }
     ],
