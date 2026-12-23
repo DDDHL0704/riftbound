@@ -3,10 +3,10 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { client, isQuickRoom, readableError, watchRefusal, type ClientState } from "../net/client";
 import { cardInfo, useCards } from "../game/cards";
 import { DeckPreview } from "./DeckPreview";
-import type { PreconstructedDeck, SealedPackChoice, SealedSet, Snapshot, Prompt, UnfinishedMatch } from "../game/types";
-import { MIX_MAX_PACKS, MIX_MIN_PACKS, OFFICIAL_PACKS, readPoolInfo, readSealedSetup, rememberSealedSetup, type SealedSetup } from "../game/sealed";
-import { DRAFT_ROUNDS, draftSetsText } from "../game/draft";
-import { DraftSets } from "./lobby/DraftSets";
+import type { PreconstructedDeck, SealedSet, Snapshot, Prompt, UnfinishedMatch } from "../game/types";
+import { MIX_MAX_PACKS, MIX_MIN_PACKS, readPoolInfo, rememberSealedSetup, sealedTerms } from "../game/sealed";
+import { lastWatch, rememberWatch } from "../game/invite";
+import { SealedPicker, useSealedForm } from "./lobby/SealedPicker";
 import { deckProblems, newDeckFrom, type CustomDeck } from "../game/decks";
 import { DeckBuilder } from "./DeckBuilder";
 import { RoomCode } from "./RoomCode";
@@ -31,9 +31,9 @@ import { ReportPanel } from "./Account";
 import { LegendMeta } from "./Notices";
 import type { Ladder, LadderEntry, PlayerMatch, PlayerProfile, TournamentSummary } from "../game/types";
 import { BestOfPicker, RulePicker, Seg } from "./Pickers";
-import { SocialPanel, useChatUnread } from "./Social";
+import { SocialPanel, useChatUnread, useLastTable } from "./Social";
 import { TournamentCall, TournamentPage, TournamentTray } from "./Tournament";
-import { bestOfText, hallRooms, modeLine, pulseOf, sortRooms, useLobbyFeed, useRoomList, watchableRoom, type HallRoom } from "./lobby/hall";
+import { hallRooms, modeLine, pulseOf, sortRooms, useLobbyFeed, useRoomList, watchableRoom, type HallRoom } from "./lobby/hall";
 import { PasswordBox, passwordOk, refusalText, RoomLockPicker } from "./lobby/RoomLock";
 import { LoadFailed, RoomWall, WaitingRow } from "./lobby/RoomWall";
 import { Activity } from "./lobby/Activity";
@@ -84,10 +84,11 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const [tournaments, setTournaments] = useState<TournamentSummary[]>([]);
   const [roomRule, setRoomRule] = useState<OpeningRule>("STANDARD");
   const [roomBestOf, setRoomBestOf] = useState<1 | 3>(1);
-  // A new room's lock and watchers, shared by the constructed and sealed trays; the password is kept only here.
+  // A new room's lock and watchers, shared by the constructed and sealed trays; the password is kept only here, and
+  // watching starts as the last room had it.
   const [locked, setLocked] = useState(false);
   const [roomPassword, setRoomPassword] = useState("");
-  const [spectators, setSpectators] = useState(true);
+  const [spectators, setSpectators] = useState(() => lastWatch(state.server, state.handle) ?? true);
   const lock = { password: locked ? roomPassword : undefined, allowSpectators: spectators };
   const lockOk = !locked || passwordOk(roomPassword);
   const lockPicker = (
@@ -98,22 +99,12 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const [sets, setSets] = useState<SealedSet[]>([]);
   const [setsRead, setSetsRead] = useState<"loading" | "ok" | "failed">("loading");
   const [setsTry, setSetsTry] = useState(0);
-  const [sealedSet, setSealedSet] = useState("");
-  const [bestOf, setBestOf] = useState<1 | 3>(1);
-  const [mixing, setMixing] = useState(false);
-  const [mix, setMix] = useState<Record<string, number>>({});
-  const [packCount, setPackCount] = useState(OFFICIAL_PACKS);
-  // A two-player draft (unofficial): four packs each, of one set or of a set chosen for each round; always best of three.
-  const [drafting, setDrafting] = useState(false);
-  const [draftMix, setDraftMix] = useState<string[]>([]);
-  // The last sealed room this account opened here: the tray shows it as one line and opens the same again in one
-  // click; 修改 brings back the full form, filled in with it.
-  const [last, setLast] = useState<SealedSetup | null>(null);
-  const [tweaking, setTweaking] = useState(false);
+  const sealed = useSealedForm(state.server, state.handle, sets);
   // Bumped when the header and the ladder should be read again: the player changed their picture, a game ended
   // somewhere, or the lobby came back into view.
   const [version, setVersion] = useState(0);
   const records = useLobbyRecords(state.server, state.handle, version);
+  const again = useLastTable(state.server, state.handle, version);
   useLadderPulse(state, () => setVersion((v) => v + 1));
   useTabAlert(state);
   const [viewing, setViewing] = useState<string | null>(null);
@@ -179,32 +170,12 @@ export function LobbyScreen({ state }: { state: ClientState }) {
     void client.listSealedSets().then((list) => {
       if (!alive) return;
       setSetsRead(list ? "ok" : "failed");
-      if (!list) return;
-      setSets(list);
-      const saved = readSealedSetup(state.server, state.handle, list);
-      setLast(saved);
-      if (saved) {
-        setMixing(saved.mixed);
-        setBestOf(saved.bestOf);
-        setDrafting(Boolean(saved.draftSets));
-        if (saved.draftSets) {
-          if (saved.mixed) setDraftMix(saved.draftSets);
-          else setSealedSet(saved.draftSets[0]);
-        } else if (saved.mixed) setMix(Object.fromEntries(list.map((s) => [s.setCode, saved.packs.find((p) => p.setCode === s.setCode)?.count ?? 0])));
-        else {
-          setSealedSet(saved.packs[0].setCode);
-          setPackCount(saved.packs[0].count);
-        }
-      }
-      setSealedSet((current) => current || list[0]?.setCode || "");
-      setDraftMix((current) => (current.length ? current : list.length ? Array.from({ length: DRAFT_ROUNDS }, (_, i) => list[i % list.length].setCode) : []));
-      // Start the mix as an even split of the first two sets, which adds up to the official six.
-      setMix((current) => (Object.keys(current).length ? current : Object.fromEntries(list.map((s, i) => [s.setCode, i < 2 ? (list.length > 1 ? 3 : 6) : 0]))));
+      if (list) setSets(list);
     });
     return () => {
       alive = false;
     };
-  }, [state.server, state.handle, setsTry]);
+  }, [state.server, setsTry]);
 
   const matching = state.phase === "matchmaking";
   const queue: Mode = state.queue === "ranked" ? "ranked" : "quick";
@@ -217,12 +188,6 @@ export function LobbyScreen({ state }: { state: ClientState }) {
     setPicked(m);
     localStorage.setItem(MODE_KEY, m);
   };
-  const packs: SealedPackChoice[] = sets.flatMap((s) => ((mix[s.setCode] ?? 0) > 0 ? [{ setCode: s.setCode, count: mix[s.setCode] }] : []));
-  const mixTotal = packs.reduce((a, p) => a + p.count, 0);
-  const mixOk = mixTotal >= MIX_MIN_PACKS && mixTotal <= MIX_MAX_PACKS;
-  const bump = (setCode: string, by: number) => setMix((m) => ({ ...m, [setCode]: Math.max(0, Math.min(MIX_MAX_PACKS, (m[setCode] ?? 0) + by)) }));
-  // Six packs of one set stay the official room; any other count is sent as a one-set pack list.
-  const singlePacks = packCount === OFFICIAL_PACKS ? undefined : [{ setCode: sealedSet, count: packCount }];
   const glow = cardInfo(MODES.find((m) => m.id === mode)?.art)?.image;
   // Each way to play with rooms shows its own on a wall of room cards, and every mode card says how busy it is.
   const feed = useLobbyFeed(state.server);
@@ -252,7 +217,8 @@ export function LobbyScreen({ state }: { state: ClientState }) {
     hall.filter(watchableRoom).flatMap((r) => [r.host, r.guest].flatMap((p) => (p ? [[p.handle, () => watchRoom(r)] as const] : []))),
   );
   for (const f of state.friends ?? []) if (f.canSpectate && f.roomId) watchable[f.handle] = () => void watch(f.roomId!);
-  const createFriendRoom = () => void client.createRoom(roomRule, roomBestOf, false, lock);
+  // Only a room the server actually opened sets what the next one starts from.
+  const createFriendRoom = () => void client.createRoom(roomRule, roomBestOf, false, lock).then((id) => id && rememberWatch(state.server, state.handle, spectators));
   // The server first says what the number opens (#1225): a tournament seat is claimed from its event, which knows
   // the pairing; a wrong number gets the server's own message.
   const [checking, setChecking] = useState(false);
@@ -272,22 +238,15 @@ export function LobbyScreen({ state }: { state: ClientState }) {
     if (room.canSpectate) return void watch(room.roomId, room.requiresSpectatorPassword);
     void join(room.roomId, room.requiresJoinPassword ?? (room.hasPassword && !mine));
   };
-  // Only a room the server actually opened becomes the one to repeat.
   const createSealed = () => {
-    const setup: SealedSetup = drafting
-      ? { mixed: mixing, packs: [], bestOf: 3, draftSets: mixing ? draftMix : Array.from({ length: DRAFT_ROUNDS }, () => sealedSet) }
-      : { mixed: mixing, packs: mixing ? packs : [{ setCode: sealedSet, count: packCount }], bestOf };
-    void (
-      drafting
-        ? client.createDraftRoom(mixing ? draftMix : sealedSet, lock)
-        : mixing
-          ? client.createSealedRoom(null, bestOf, packs, undefined, lock)
-          : client.createSealedRoom(singlePacks ? null : sealedSet, bestOf, singlePacks, undefined, lock)
-    ).then((id) => id && rememberSealedSetup(state.server, state.handle, setup));
+    const setup = sealed.setup;
+    if (!setup) return;
+    void client.createSealedRoom(sealedTerms(setup), lock).then((id) => {
+      if (!id) return;
+      rememberSealedSetup(state.server, state.handle, setup);
+      rememberWatch(state.server, state.handle, spectators);
+    });
   };
-  const repeating = Boolean(last) && !tweaking;
-  // A mix outside 6–12 packs (or no set yet) cannot open a room from either button.
-  const sealedReady = !mixing ? Boolean(sealedSet) : drafting ? draftMix.length === DRAFT_ROUNDS : mixOk;
   const joinable = (r: HallRoom) => !matching && (r.mine || (r.canJoin && (r.mode === "sealed" || !blocked)));
   // The one table to offer at the top of the tray: the longest wait under the open way to play, else anywhere; a
   // locked one is for whoever has its password. The other rooms are in the room list.
@@ -538,90 +497,16 @@ export function LobbyScreen({ state }: { state: ClientState }) {
           )}
           {sets.length > 0 && (
             <div id="tray-sealed" role="tabpanel" aria-labelledby="mode-sealed" className="tray__panel" hidden={mode !== "sealed"}>
-              {repeating && last ? (
-                <>
-                  <span className="rcard__terms tray__last">
-                    {last.draftSets && <span>两人轮抽</span>}
-                    {last.draftSets && <span>{draftSetsText(last.draftSets, (code) => sets.find((s) => s.setCode === code)?.name ?? code)}</span>}
-                    {last.packs.map((p) => (
-                      <span key={p.setCode} className="rcard__pack">
-                        {sets.find((s) => s.setCode === p.setCode)?.name ?? p.setCode} <b>{p.count}</b>
-                      </span>
-                    ))}
-                    <span>{bestOfText(last.bestOf)}</span>
-                  </span>
-                  <button className="btn btn--ghost btn--small" onClick={() => setTweaking(true)}>
-                    修改
-                  </button>
-                </>
-              ) : (
-                <>
-                  <Seg
-                    label="玩法"
-                    value={drafting ? "draft" : "solo"}
-                    options={[
-                      ["solo", "各自开包"],
-                      ["draft", "两人轮抽"],
-                    ]}
-                    onChange={(v) => setDrafting(v === "draft")}
-                  />
-                  <Seg
-                    label="卡包"
-                    value={mixing ? "mix" : "one"}
-                    options={[
-                      ["one", "单一系列"],
-                      ["mix", "自由组合"],
-                    ]}
-                    onChange={(v) => setMixing(v === "mix")}
-                  />
-                  {mixing && drafting ? (
-                    <DraftSets sets={sets} value={draftMix} onChange={setDraftMix} />
-                  ) : mixing ? (
-                    <div className="tray__mix" aria-label="卡包组合">
-                      {sets.map((s) => (
-                        <span key={s.setCode} className={`mix${(mix[s.setCode] ?? 0) > 0 ? " mix--on" : ""}`}>
-                          <span>{s.name}</span>
-                          <button className="mix__step" aria-label={`${s.name}少一包`} disabled={(mix[s.setCode] ?? 0) === 0} onClick={() => bump(s.setCode, -1)}>
-                            −
-                          </button>
-                          <b>{mix[s.setCode] ?? 0}</b>
-                          <button className="mix__step" aria-label={`${s.name}多一包`} disabled={mixTotal >= MIX_MAX_PACKS} onClick={() => bump(s.setCode, 1)}>
-                            ＋
-                          </button>
-                        </span>
-                      ))}
-                      <span className={`small${mixOk ? " muted" : " mix__bad"}`}>
-                        共 {mixTotal} 包{mixOk ? "" : `，需 ${MIX_MIN_PACKS}–${MIX_MAX_PACKS} 包`}
-                      </span>
-                    </div>
-                  ) : (
-                    <>
-                      <Seg label="系列" value={sealedSet} options={sets.map((s) => [s.setCode, s.name] as const)} onChange={setSealedSet} />
-                      {!drafting && (
-                        <span className="mix mix--on mix--count" aria-label="包数">
-                          <button className="mix__step" aria-label="少一包" disabled={packCount <= MIX_MIN_PACKS} onClick={() => setPackCount((n) => n - 1)}>
-                            −
-                          </button>
-                          <b>{packCount}</b> 包
-                          <button className="mix__step" aria-label="多一包" disabled={packCount >= MIX_MAX_PACKS} onClick={() => setPackCount((n) => n + 1)}>
-                            ＋
-                          </button>
-                        </span>
-                      )}
-                    </>
-                  )}
-                  {!drafting && <BestOfPicker value={bestOf} onChange={setBestOf} />}
-                </>
-              )}
+              <SealedPicker sets={sets} value={sealed} />
               {lockPicker}
               <Why text={badLock} />
-              <button className={go} disabled={matching || !sealedReady || !lockOk} onClick={createSealed}>
-                {repeating ? "照上次开新包" : drafting ? "创建轮抽房间" : "创建现开房间"}
+              <button className={go} disabled={matching || !sealed.setup || !lockOk} onClick={createSealed}>
+                {sealed.last ? "照上次开新包" : sealed.form.drafting ? "创建轮抽房间" : "创建现开房间"}
               </button>
-              {drafting ? (
-                !repeating && <p className="tray__note">非官方玩法：每人 4 包，各选一张就交换手里的包，选满 52 张组牌，三局两胜</p>
+              {sealed.form.drafting ? (
+                !sealed.last && <p className="tray__note">非官方玩法：每人 4 包，各选一张就交换手里的包，选满 52 张组牌，三局两胜</p>
               ) : (
-                mixing && (
+                sealed.form.mixing && (
                   <p className="tray__note">
                     非官方玩法，合计 {MIX_MIN_PACKS}–{MIX_MAX_PACKS} 包，双方相同
                   </p>
@@ -726,6 +611,8 @@ export function LobbyScreen({ state }: { state: ClientState }) {
         extra={activity}
         tables={tables}
         watchable={watchable}
+        sets={sets}
+        again={again}
       />
       </div>
       {asking && <PasswordBox key={asking.roomId} roomId={asking.roomId} note={asking.note} watch={asking.watch} onClose={() => setAsking(null)} />}
@@ -854,7 +741,7 @@ function Unfinished({ handle, disabled }: { handle: string; disabled: boolean })
               <button
                 className="btn btn--small"
                 disabled={disabled || busy}
-                onClick={() => void run(() => client.createSealedRoom(pool.setCode, pool.bestOf, pool.packs, m.roomId))}
+                onClick={() => void run(() => client.createSealedRoom({ format: "sealed", setCode: pool.setCode, bestOf: pool.bestOf, packs: pool.packs }, undefined, m.roomId))}
               >
                 同卡池开新房
               </button>
