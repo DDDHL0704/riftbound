@@ -1,6 +1,6 @@
 import type { CSSProperties, MouseEvent, PointerEvent } from "react";
 import { motion } from "motion/react";
-import { cardInfo, COLOR_HEX, keywordReminder, tokenizeEffect } from "../game/cards";
+import { cardInfo, COLOR_HEX, keywordReminder, liesDown, tokenizeEffect } from "../game/cards";
 import { boonCountOf, isStunned } from "../game/fieldMight";
 import type { CardInfo, GameObject } from "../game/types";
 import { Art, LargeArt } from "./Art";
@@ -28,7 +28,7 @@ export function previewAnchor(el: Element): DOMRect {
  * opens it large (CardZoom, mounted by the table); the tap that ends the hold does nothing else, and a finger that
  * moves first (a drag, a scroll) cancels it.
  */
-export type CardZoomTarget = { cardNo: string; object?: GameObject };
+export type CardZoomTarget = { cardNo: string; object?: GameObject; from: Element };
 let zoomTo: ((z: CardZoomTarget) => void) | null = null;
 export function listenCardZoom(fn: (z: CardZoomTarget) => void) {
   zoomTo = fn;
@@ -37,14 +37,14 @@ export function listenCardZoom(fn: (z: CardZoomTarget) => void) {
   };
 }
 const HOLD_MS = 450;
-const HOLD_SLOP = 10;
+export const HOLD_SLOP = 10;
 let lastTouchDown = 0;
 
-/** Touch handlers for anything that previews a card on hover (cards, gear tags, battlefields). */
-export function holdToRead(cardNo: string | null | undefined, object?: GameObject) {
+/** Touch handlers for anything that previews a card on hover (cards, gear tags, battlefields); `from` is that thing, if not the element they are put on. */
+export function holdToRead(cardNo: string | null | undefined, object?: GameObject, from?: Element) {
   return {
     onPointerDown: (e: PointerEvent | globalThis.PointerEvent) => {
-      if (e.pointerType === "touch" && cardNo) holdToZoom(e, { cardNo, object });
+      if (e.pointerType === "touch" && cardNo) holdToZoom(e, { cardNo, object, from: from ?? (e.currentTarget as Element) });
     },
     // A long press opens the zoom, not the system menu.
     onContextMenu: (e: MouseEvent) => {
@@ -117,7 +117,7 @@ export function Card({ cardNo, object, size = "board", faceDown, peek, marks = [
   const boons = boonCountOf(object);
   const stunned = !hidden && isStunned(object);
   // Battlefield scans are portrait with the text turned; a battlefield offered as a card lies down to read upright.
-  const landscape = !hidden && info?.category === "战场";
+  const landscape = !hidden && liesDown(info);
   const read = holdToRead(no, object);
   const cls = [
     "card",
@@ -195,7 +195,7 @@ export function Card({ cardNo, object, size = "board", faceDown, peek, marks = [
 /** `info` stands in for the catalog's entry, for a card that is not in it (the gallery's preview cards). */
 export function PeekImage({ cardNo, className, info = cardInfo(cardNo) }: { cardNo: string | null; className: string; info?: CardInfo }) {
   if (!info?.image) return null;
-  if (info.category !== "战场") return <LargeArt className={className} src={info.image} alt={info.name} />;
+  if (!liesDown(info)) return <LargeArt className={className} src={info.image} alt={info.name} />;
   return (
     <div className={`${className} peek--landscape`}>
       <LargeArt src={info.image} alt={info.name} />
@@ -260,7 +260,7 @@ export function HoverPreview({ cardNo, object, rect, docked, note }: { cardNo: s
   const info = cardInfo(cardNo);
   if (!info || !rect) return null;
   // Battlefield scans are portrait with the text turned clockwise; preview them lying down so they read upright.
-  const landscape = info.category === "战场";
+  const landscape = liesDown(info);
   const width = landscape ? 392 : 280;
   const height = landscape ? 280 : Math.round(width * 1.398);
   const gap = 18;
@@ -296,13 +296,13 @@ export function HoverPreview({ cardNo, object, rect, docked, note }: { cardNo: s
 }
 
 /** A card opened large by a long press on touch; any tap closes it. */
-export function CardZoom({ cardNo, object, onClose }: CardZoomTarget & { onClose: () => void }) {
+export function CardZoom({ cardNo, object, onClose }: { cardNo: string; object?: GameObject; onClose: () => void }) {
   const info = cardInfo(cardNo);
   if (!info) return null;
   const keywords = keywordsOf(info.effect);
   return (
     <motion.div
-      className={`cardzoom${info.category === "战场" ? " cardzoom--landscape" : ""}`}
+      className={`cardzoom${liesDown(info) ? " cardzoom--landscape" : ""}`}
       role="dialog"
       aria-label={info.name}
       onClick={onClose}
@@ -346,7 +346,7 @@ function PreviewFace({ cardNo }: { cardNo: string }) {
   const info = cardInfo(cardNo);
   if (!info) return null;
   return (
-    <div className={`hoverpreview__face${info.category === "战场" ? " hoverpreview__face--landscape" : ""}`}>
+    <div className={`hoverpreview__face${liesDown(info) ? " hoverpreview__face--landscape" : ""}`}>
       {info.image ? (
         <Art src={info.image} large fallback={<div className="hoverpreview__fallback">{info.name}</div>} />
       ) : (
