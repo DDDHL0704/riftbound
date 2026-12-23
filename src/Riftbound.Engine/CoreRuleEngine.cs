@@ -23027,7 +23027,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             ObjectLocations: resolvedObjectLocations,
             PendingPayment: pendingPayment,
             EquipmentPlayGrants: GrantEquipmentPlayAfterDestruction(state, stackItem, behavior, destroyedObjectIds, events),
-            CleanupDue: !deferCompletion && sourceReplayChoice is null);
+            CleanupDue: !deferCompletion);
     }
 
     private static StackResolutionResult ResolveUnitLastBreathDrawOneStackItem(
@@ -28474,6 +28474,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             : destroyedUnitOwnerIdsAlreadyThisTurn.ToHashSet(StringComparer.Ordinal);
         var firstPassDamageTriggeredDestroyTargetObjectIds =
             damageTriggeredDestroyTargetObjectIds ?? new HashSet<string>(StringComparer.Ordinal);
+        var frame = RuleChoices.Value!;
+        var alreadyInCleanup = frame.InCleanup;
+        frame.InCleanup = true;
 
         for (var pass = 0; pass < 32; pass++)
         {
@@ -28529,6 +28532,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             nextRunePools = cleanup.RunePools;
         }
 
+        frame.InCleanup = alreadyInCleanup;
         return new StateBasedCleanupResult(
             events,
             destroyedObjectIds

@@ -62,6 +62,11 @@ public sealed partial class CoreRuleEngine
                 .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray() };
     }
 
+    // CN 354.3-354.4: playing a spell again waits until it has resolved and the cleanup is over. So its play is complete
+    // when the question comes, not when it is answered.
+    private static bool AllExecutionsDone(StackItemState spell)
+        => spell.CompletedRepeatExecutions >= (spell.RepeatExecutions?.Count ?? 0);
+
     private static StackResolutionResult FinishSpellPlay(MatchState state, StackItemState item, StackResolutionResult result, bool deferCompletion)
     {
         // Every resolution that grants experience passes here, before cleanup reads “本回合内获得了经验值”.
@@ -69,7 +74,9 @@ public sealed partial class CoreRuleEngine
         result = CaptureLinkedGraveyardExile(state, item, result);
         result = FinishRecycledPlays(state, item, result, deferCompletion);
         if (result.CompletedCardPlayIds?.Contains(item.StackItemId) == true || deferCompletion || item.PlayCost is null
-            || result.PendingCardChoice is not null || result.PendingEffectPlay is not null
+            || result.PendingCardChoice is not null
+            || result.PendingEffectPlay is { } question && !(question.SourceReplay is not null && AllExecutionsDone(question.Parent))
+            || item.SourceReplayDecisionCompleted && AllExecutionsDone(item)
             || result.PendingPayment is not null || result.PendingHandChoice is not null
             || !CardBehaviorRegistry.TryGetByEffectKind(item.EffectKind, out var behavior) || !IsSpellPlayBehavior(behavior)) return result;
 

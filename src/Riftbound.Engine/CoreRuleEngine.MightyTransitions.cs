@@ -129,7 +129,11 @@ public sealed partial class CoreRuleEngine
             if (step.AlreadyCaptured) previous = step.After;
             else Record(step.After);
         }
+        // The last interval reaches past the cleanup: might that changed because a unit was cleaned up changed there.
+        var known = queue.Count;
+        var cleanedUp = RuleChoices.Value?.CleanedUpObjects.Any(id => IsObjectOnField(previous.PlayerZones, id)) == true;
         Record(CapturePublicMightFrame(state, state.PlayerZones, state.CardObjects));
+        if (cleanedUp) RuleChoices.Value!.CleanupTriggers.UnionWith(queue.Skip(known).Select(trigger => trigger.TriggerId));
         return result with { State = state with { TriggerQueue = queue }, Events = events };
     }
 
