@@ -17,7 +17,7 @@ globalThis.document = { querySelector: () => null };
 // SignalR writes every failed try to the console.
 console.error = console.warn = () => undefined;
 const { module } = await runnerImport("./src/net/client.ts", { configFile: false });
-const { GameClient, forgetPutOut, forgetRefused, heldSeat, saveChanged } = module;
+const { GameClient, forgetPutOut, forgetRefused, heldSeat, keepLogin, saveChanged } = module;
 
 const ACCOUNT = "riftbound.web.account";
 const keysOf = (ns = "") => `riftbound.web.${ns && `${ns}.`}keys`;
@@ -199,6 +199,29 @@ describe("a password changed in one tab, which puts the others out", () => {
     assert.equal(get(ACCOUNT).handle, "cat");
     assert.deepEqual(get(keysOf()), { ann: "new-key", cat: "her-key" });
   });
+});
+
+test("a password typed by hand is kept at once, though the room this tab goes back to turns out to be gone", () => {
+  // It was changed on another device, so this one has dropped the old key; the tab still has its room.
+  const login = { server: "http://here", handle: "ann", key: "new-key" };
+  const room = { roomId: "RB-1", reconnectToken: "token" };
+  const old = { ...login, key: "old-key", ...room };
+  const page = new GameClient();
+  const signedIn = (typed) => {
+    localStorage.removeItem(ACCOUNT);
+    put(keysOf(), { cat: "her-key" });
+    put("riftbound.web.session", old, sessionStorage);
+    assert.deepEqual(keepLogin("", login, old, typed), room);
+    assert.ok(page.hasResumableRoom());
+    page.forgetRoom();
+    return heldSeat("");
+  };
+  assert.deepEqual(signedIn(true), { ...login, method: "Authenticate" });
+  assert.deepEqual(get(keysOf()), { cat: "her-key", ann: "new-key" });
+  // A page that gets in by itself has the device's key; it never puts one back that another tab has dropped since.
+  assert.equal(signedIn(false), null);
+  // Another name's room is not this one's.
+  assert.equal(keepLogin("", login, { ...old, handle: "cat" }, true), null);
 });
 
 test("back to a match, the device's own account signs in; any other name shows its key; signed out, neither", () => {
