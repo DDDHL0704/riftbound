@@ -33,6 +33,8 @@ const DRAWN = new Set(["CARD_DRAWN", "CARD_ADDED_TO_HAND"]);
 const DISCARDED = new Set(["CARD_DISCARDED", "CARDS_DISCARDED"]);
 const RETURNED = new Set(["UNIT_RETURNED_TO_HAND", "EQUIPMENT_RETURNED_TO_HAND", "CARD_RETURNED_TO_HAND"]);
 const RECYCLED = new Set(["CARDS_RECYCLED", "RUNE_RECYCLED", "UNIT_RETURNED_TO_DECK"]);
+/** A discard, or what became of one: with 无尽秘藏 on the table the cards are banished instead, and the event says so. */
+const isDiscard = (e: GameEvent) => DISCARDED.has(e.kind) || e.payload.replacedAction === "DISCARD";
 
 type Known = { spot: Spot; cardNo?: string; owner: string; rune: boolean; glides: boolean };
 
@@ -122,12 +124,11 @@ export function planFlights(before: Snapshot, after: Snapshot, events: GameEvent
   const dropped = new Map<string, string[]>();
   const played = new Set<unknown>(before.stack.map((item) => item.sourceObjectId));
   for (const [player, { zones: z }] of Object.entries(after.players)) {
-    const sum = (kinds: Set<string>, open = false) =>
-      events.filter((e) => kinds.has(e.kind) && e.payload.playerId === player && !(open && named(e).length)).reduce((n, e) => n + countOf(e), 0);
+    const sum = (is: (e: GameEvent) => boolean) => events.filter((e) => e.payload.playerId === player && is(e)).reduce((n, e) => n + countOf(e), 0);
     const fresh = z.hand.filter((id) => !before.players[player]?.zones.hand.includes(id) && !brought.has(id) && was.get(id)?.spot.at !== "card");
-    drawn.set(player, fresh.slice(Math.max(0, fresh.length - sum(DRAWN))));
+    drawn.set(player, fresh.slice(Math.max(0, fresh.length - sum((e) => DRAWN.has(e.kind)))));
     const piled = [...z.graveyard, ...z.banished].filter((id) => (!was.has(id) || before.players[player]?.zones.hand.includes(id)) && !played.has(id));
-    dropped.set(player, piled.length === sum(DISCARDED, true) ? piled : []);
+    dropped.set(player, piled.length === sum((e) => isDiscard(e) && !named(e).length) ? piled : []);
   }
 
   for (const e of events) {
@@ -137,7 +138,7 @@ export function planFlights(before: Snapshot, after: Snapshot, events: GameEvent
       if (!z) continue;
       if (handShown(z, player === viewer)) for (const id of drawn.get(player)!.splice(0, countOf(e))) fly({ at: "deck", player }, { at: "card", id }, undefined, now.get(id));
       else for (let i = 0; i < countOf(e); i++) fly({ at: "deck", player }, { at: "back", player, index: 0 });
-    } else if (DISCARDED.has(e.kind)) {
+    } else if (isDiscard(e)) {
       const ids = named(e).length ? named(e) : (dropped.get(player)?.splice(0, countOf(e)) ?? []);
       for (const id of ids) {
         const [a, b] = [was.get(id), now.get(id)];

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
-import { artLoaded, markArtLoaded } from "../../game/art";
+import { artLoaded, markArtLoaded, smallArt } from "../../game/art";
 import { BLANK_BATTLEFIELD, cardInfo } from "../../game/cards";
 import type { TableBattlefield } from "../../game/types";
 import { Art } from "../Art";
@@ -90,8 +90,9 @@ export function OpeningReveal({
   const times = reduced ? TIMES.reduced : TIMES.full;
   const fields = battlefields.filter((bf) => bf.cardNo);
   const [phase, setPhase] = useState<Phase>("show");
-  // The large cards come up once their art has arrived, or after a short wait; the table preloads it too.
-  const arts = fields.flatMap((bf) => (bf.cardNo !== BLANK_BATTLEFIELD && cardInfo(bf.cardNo)?.image) || []);
+  // The large cards come up once there is a picture for each, or after a short wait. The small one will do, which the room
+  // has fetched already: they turn sharp when the originals come.
+  const arts = fields.flatMap((bf) => (bf.cardNo !== BLANK_BATTLEFIELD && cardInfo(bf.cardNo)?.image) || []).map((src) => (artLoaded(src) ? src : smallArt(src)));
   const [ready, setReady] = useState(() => arts.every(artLoaded));
   const root = useRef<HTMLDivElement>(null);
   const [places, setPlaces] = useState<Record<string, Place>>({});
@@ -211,7 +212,7 @@ export function OpeningReveal({
                   }}
                 >
                   {bf.cardNo !== BLANK_BATTLEFIELD && info?.image ? (
-                    <Art src={info.image} className="opening__art" fallback={<span className="opening__fallback">{info?.name ?? bf.cardNo}</span>} />
+                    <Art src={info.image} className="opening__art" large fallback={<span className="opening__fallback">{info?.name ?? bf.cardNo}</span>} />
                   ) : (
                     <span className="opening__fallback">{info?.name ?? ""}</span>
                   )}

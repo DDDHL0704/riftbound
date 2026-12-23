@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { cardInfo } from "../game/cards";
+import { smallArt } from "../game/art";
+import { LargeArt } from "./Art";
 import { SHORTCUTS } from "./table/shortcuts";
 import { revealedCards } from "../game/reveal";
 import { client } from "../net/client";
@@ -366,7 +368,7 @@ export function RevealShow({ meId }: { meId: string }) {
             {shown.cards.map((no, i) => (
               <motion.img
                 key={i}
-                src={cardInfo(no)?.image}
+                src={smallArt(cardInfo(no)?.image ?? "")}
                 alt={cardInfo(no)?.name ?? no}
                 data-card-no={no}
                 initial={{ opacity: 0, rotateY: 90 }}
@@ -422,7 +424,7 @@ export function Spotlight({ meId }: { meId: string }) {
           aria-live="polite"
         >
           <span className="spotlight__verb">{shown.verb}</span>
-          <img src={info.image} alt={info.name} />
+          <LargeArt src={info.image} alt={info.name} />
         </motion.div>
       )}
     </AnimatePresence>

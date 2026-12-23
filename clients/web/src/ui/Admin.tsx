@@ -162,24 +162,25 @@ function Players({ onChanged }: { onChanged: () => void }) {
   );
 }
 
-/** One field and one button: a reason to ban, a new password, a new name. */
+/** One field and one button: a reason to ban, a new password, a new name. A password counts as typed, spaces and all. */
 function Action({ label, placeholder, type = "text", danger, run }: { label: string; placeholder: string; type?: string; danger?: boolean; run: (value: string) => Promise<void> }) {
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
+  const text = type === "password" ? value : value.trim();
   return (
     <form
       className="admin__action"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (busy || !value.trim()) return;
+        if (busy || !text) return;
         setBusy(true);
-        await run(value.trim());
+        await run(text);
         setBusy(false);
         setValue("");
       }}
     >
       <input className="input" type={type} placeholder={placeholder} aria-label={placeholder} autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} />
-      <button className={`btn btn--small ${danger ? "btn--danger" : "btn--ghost"}`} disabled={busy || !value.trim()}>
+      <button className={`btn btn--small ${danger ? "btn--danger" : "btn--ghost"}`} disabled={busy || !text}>
         {label}
       </button>
     </form>

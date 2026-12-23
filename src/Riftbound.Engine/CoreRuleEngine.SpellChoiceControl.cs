@@ -49,6 +49,8 @@ public sealed partial class CoreRuleEngine
                         .Select(t => t with { TriggerId = $"spell-remade-{item.StackItemId}-{(item.CompletedRepeatExecutions > 0 ? item.CompletedRepeatExecutions + "-" : "")}{t.TriggerId}" }).ToArray();
                     // CN 753: confirming a remake makes each choice again.
                     effects = MarkEzrealEnemyTargetsThisTurn(context, effects, controlled.ControllerId, controlledBehavior, controlled);
+                    if (ChoosesEnemyUnit(context, controlled.ControllerId, DeclaredTargets(controlled)))
+                        effects = AddUntilEndOfTurnEffect(effects, EnemyUnitTargetMarker(controlled.ControllerId));
                     foreach (var unit in ChosenUnits(cards, controlled))
                         CaptureImmediateTargetSelection(events, zones, cards, [unit.ObjectId], controlled.ControllerId,
                             controlled.StackItemId, spell: true);
@@ -131,7 +133,8 @@ public sealed partial class CoreRuleEngine
             {
                 var execution = executions[i];
                 if (!CardBehaviorRegistry.TryGetByEffectKind(execution.EffectKind, out var definition)) continue;
-                definition = definition with { StandbyPlayFrom = spell.PlayedFromStandby };
+                definition = OptionalExperienceTargetDefinition(ShowcaseDefinition(definition, spell), spell.OptionalCosts)
+                    with { StandbyPlayFrom = spell.PlayedFromStandby };
                 if (!targetsOnly)
                     foreach (var mode in CardBehaviorRegistry.GetAll().Where(d => d.CardNo == spell.CardNo && d.EffectKind != execution.EffectKind && d.SpellModes is null))
                         Add(execution with { EffectKind = mode.EffectKind }, $"第 {i + 1} 次：模式 {mode.Mode}（{mode.DisplayName}）");

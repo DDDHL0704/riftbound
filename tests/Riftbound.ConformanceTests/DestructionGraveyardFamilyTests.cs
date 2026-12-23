@@ -104,6 +104,50 @@ public sealed class DestructionGraveyardFamilyTests
         await RideTheWindCurrentMovementTests.Replay(initial, run);
     }
 
+    // OGN·037: a spell of any set counts, whether it destroys the unit, deals the lethal damage or asks who survives first.
+    [Theory]
+    [InlineData("VEN·154", "ALLY", "VICTIM")]
+    [InlineData("RAD·059/167", "VICTIM")]
+    [InlineData("RAD·148/167", "ALLY", "VICTIM")]
+    [InlineData("VEN·090")]
+    public async Task ASpellOfALaterSetLetsItsPlayerPlayThePhoenix(string spell, params string[] targets)
+    {
+        var initial = LaterSpell(spell); var run = new StandbyDefendObserverTests.Driver(initial);
+        await run.Act("P1", new PlayCardCommand("SPELL", spell, targets)); await run.Top();
+        while (run.State.PendingRuleChoice is { Request: var kept })
+            await run.Act(kept.PlayerId, new PayCostCommand(kept.Id, "RULE_REPLACEMENT", [kept.PlayerId == "P1" ? "ALLY" : "ENEMY"]));
+        Assert.Contains("VICTIM", run.State.PlayerZones["P2"].Graveyard);
+        await PayPhoenix(run); await run.Top();
+        Assert.NotNull(run.State.PendingEffectPlay);
+        await run.Act("P1", new PlayCardCommand("PHOENIX", Phoenix, []));
+        if (run.State.StackItems.Count > 0) await run.Top();
+        Assert.Contains("PHOENIX", run.State.PlayerZones["P1"].Base);
+        await RideTheWindCurrentMovementTests.Replay(initial, run);
+    }
+
+    // CN 418.6.b.3: here the chosen units deal the damage, so the spell destroyed nothing.
+    [Theory]
+    [InlineData("VEN·083", "ALLY", "VICTIM")]
+    [InlineData("RAD·144/167", "VICTIM", "ALLY")]
+    public async Task DamageDealtByTheChosenUnitsIsNotTheSpells(string spell, params string[] targets)
+    {
+        var initial = LaterSpell(spell); var run = new StandbyDefendObserverTests.Driver(initial);
+        await run.Act("P1", new PlayCardCommand("SPELL", spell, targets)); await run.Top();
+        Assert.Contains("VICTIM", run.State.PlayerZones["P2"].Graveyard);
+        Assert.Null(run.State.PendingPayment); Assert.Empty(run.State.StackItems);
+        Assert.Contains("PHOENIX", run.State.PlayerZones["P1"].Graveyard);
+        await RideTheWindCurrentMovementTests.Replay(initial, run);
+    }
+
+    private static MatchState LaterSpell(string spell)
+    {
+        var state = RadGearTestPosition.Create() with { CardPlays = new(5, [], []), RunePools = new Dictionary<string, RunePool> {
+            ["P1"] = new(30, 30, new Dictionary<string, int> { ["red"] = 30 }), ["P2"] = new(30, 30) } };
+        state = RadGearTestPosition.Put(state, "SPELL", spell, "P1", "HAND");
+        state = RadGearTestPosition.Put(state, "PHOENIX", Phoenix, "P1", "GRAVEYARD");
+        return RadGearTestPosition.Put(state, "VICTIM", "OGN·210/298", "P2", "BASE");
+    }
+
     internal static async Task PayPhoenix(StandbyDefendObserverTests.Driver run, bool pay = true)
     {
         var cost = Assert.IsType<PendingPaymentState>(run.State.PendingPayment);

@@ -156,6 +156,23 @@ test("国王诏令 and 飓风席卷: every unit is a card, alike or not, and the
   assert.deepEqual(title("HURRICANE_SWEEP_RETURN_UNIT", "可以选择一名单位返回其拥有者手牌。"), { title: "选择返回手牌的单位", note: undefined, stack: true });
 });
 
+test("阿不思·菲罗斯: the units whose boons can go are cards, on the table too, and 不再消耗 is the quiet way out", () => {
+  const KIND = "CONSUME_ANY_NUMBER_OF_BOONS";
+  const boons = [pick(A), pick(B), pick(C), { id: "DONE", label: "不再消耗" }];
+  assert.deepEqual(picks(boons, KIND), { cards: [[A, A], [B, B], [C, C]], buttons: ["不再消耗"] });
+  assert.ok(askedOnTable(boons, KIND, anywhere));
+  // With one boon left it is asked the same way.
+  assert.deepEqual(picks([pick(C), boons[3]], KIND), { cards: [[C, C]], buttons: ["不再消耗"] });
+  const parts = ruleChoiceParts(boons, objects, KIND);
+  const box = renderToStaticMarkup(createElement(RuleChoiceBody, { parts, paymentId: "P", paymentWindow: "RULE_REPLACEMENT", objects, onHover() {} }));
+  assert.equal(/<button class="([^"]*)"[^>]*>不再消耗</.exec(box)?.[1], "btn btn--wide");
+  assert.deepEqual(ruleChoiceTitle(KIND, "选择要消耗的增益，每消耗一个便召出一枚休眠符文。", objects, boons), {
+    title: "选择消耗增益的单位",
+    note: "每消耗一个，召出一枚休眠符文",
+    stack: true,
+  });
+});
+
 test("other questions that pick a card show the cards too; options that say more keep their words", () => {
   const move = (id) => ({ id: `MOVE:${id}`, label: `${objects[id].cardNo}（${id}）`, objectIds: [id] });
   assert.deepEqual(picks([move(A), move(B), move(C)], "MOVEMENT_SELECTION").cards.map(([, id]) => id), [move(A), move(B), move(C)].map((c) => c.id));

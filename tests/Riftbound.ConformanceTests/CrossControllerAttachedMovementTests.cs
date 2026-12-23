@@ -12,7 +12,7 @@ public sealed class CrossControllerAttachedMovementTests
     [InlineData(false)] [InlineData(true)]
     public async Task AnExplicitTransferredHostMovesItsGearWithoutChangingEitherController(bool gearControlledByMover)
     {
-        var initial = Position(gearControlledByMover); var game = new Driver(initial);
+        var game = new Driver(Position(gearControlledByMover)); var initial = game.State;
         try
         {
             var gear = initial.CardObjects["GEAR"]; var unit = initial.CardObjects["HOST"];

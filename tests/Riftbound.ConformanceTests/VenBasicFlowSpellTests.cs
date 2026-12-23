@@ -243,7 +243,9 @@ public sealed class VenBasicFlowSpellTests
         private (string Player, string Intent, GameCommand Command, JsonElement Raw)? last;
         internal ActionPromptDto PromptFor(string player) => session.PromptFor(player);
         internal SnapshotDto SnapshotFor(string player) => session.SnapshotFor(player);
-        internal Driver(MatchState initial) { this.initial = initial; State = initial; session = new(initial, new CoreRuleEngine(), this); }
+        // A position starts as it would be read from a save, where every list is in its normal order.
+        internal Driver(MatchState initial) { this.initial = State = Saved(initial); session = new(State, new CoreRuleEngine(), this); }
+        private MatchState Saved(MatchState state) => JsonSerializer.Deserialize<MatchState>(JsonSerializer.Serialize(state, json), json)!;
         // A few focused fixtures build a validated opening and then alter a
         // private zone before exercising the rule directly. They do not append
         // more journal entries through this driver after replacing the state.
@@ -337,10 +339,21 @@ public sealed class VenBasicFlowSpellTests
             var spectator = MatchReplayRedactor.BuildSpectatorFrame(State.RoomId, State.Tick, sequence, [], State);
             // A match taken up again starts its record at the position it was saved in.
             var resumed = initial.Tick > 0;
-            var errors = MatchRecoveryValidator.Validate(State.RoomId, sequence, Commands(), Events(), views, State, State.Tick, spectator,
+            // Every position is checked as it is read from a save. After a restart the commands are replayed in memory and the hash
+            // of the result is compared with the save, so reading it must not change a letter.
+            var saved = Saved(State);
+            if (MatchStateHasher.Hash(State) != MatchStateHasher.Hash(saved)) FailWhereDifferent(State, saved);
+            var errors = MatchRecoveryValidator.Validate(State.RoomId, sequence, Commands(), Events(), views, saved, State.Tick, spectator,
                 initial.Tick, resumed ? initial.Seats : null);
             return new(State.RoomId, State.Tick, sequence, Commands(), Events(), views, errors, State, initial, spectator)
                 { OpeningSeed = initial.Seed, IsDevelopmentResume = resumed };
+        }
+        private void FailWhereDifferent(MatchState state, MatchState saved)
+        {
+            string live = JsonSerializer.Serialize(state, json), read = JsonSerializer.Serialize(saved, json);
+            var at = live.Zip(read).TakeWhile(pair => pair.First == pair.Second).Count();
+            string Around(string text) => text[Math.Max(0, at - 120)..Math.Min(text.Length, at + 80)];
+            Assert.Fail($"A save is read back as another position. Live: {Around(live)} Read: {Around(read)}");
         }
         internal async Task ActRetained(ConformanceCommand retained, bool expectedAccepted)
         {

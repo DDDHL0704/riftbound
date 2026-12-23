@@ -153,13 +153,70 @@ public sealed class RadNextUnitPlayGrantTests
         var choice = await SkillTargetChoice(game);
         await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["SHADOW-INSIDE"]));
         await game.Act("P1", new TapRuneCommand("NEXT-UNIT-MANA-1"));
+        Assert.True(TargetIsLegalOnTheChain(game));
         await game.Act("P1", new PlayCardCommand("BACK", back, ["SHADOW"])); await game.Top();
         Assert.Contains("SHADOW", game.State.PlayerZones["P1"].Hand);
+        Assert.False(TargetIsLegalOnTheChain(game));
         await ResolveDownToTheOpponentsCard(game);
         Assert.Equal("F", game.State.ObjectLocations["SHADOW-INSIDE"].BattlefieldObjectId);
         Assert.Equal(3, CurrentPowerTargetTests.Snapshot(game.State).GetProperty("players").GetProperty("P1")
             .GetProperty("objects").GetProperty("SHADOW-INSIDE").GetProperty("effectivePower").GetInt32());
         Assert.False(game.State.CardObjects["SHADOW-INSIDE"].IsEmpowered);
+        await game.Replay();
+    }
+
+    // 凯南 VEN·135 buys his stun after choosing the unit. The same rule applies, although his text only says "a unit".
+    [Theory]
+    [InlineData("VEN·135")] [InlineData("VEN·135a")]
+    public async Task AFaceDownKennenStunsOnlyAtTheBattlefieldHeEntered(string card)
+    {
+        var game = await HiddenAtFWithAResponseWindow(card, state => OfficialHoldSequenceTests.AddUnit(state, "THERE", Unit, "OTHER", "P2"));
+        foreach (var n in new[] { 3, 4 }) await game.Act("P1", new TapRuneCommand("NEXT-UNIT-MANA-" + n));
+        await FlipToOther(game, card);
+        var choice = await SkillTargetChoice(game);
+        Assert.Equal(["SHADOW", "THERE"], choice.LegalObjectIds.Order(StringComparer.Ordinal));
+        await RadGearTestPosition.Reject(game.State, "P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["SHADOW-INSIDE"]));
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["THERE"]));
+        await PayForTheStun(game);
+        await game.ColdCheckpoint();
+        await ResolveDownToTheOpponentsCard(game);
+        Assert.Contains("STUNNED", game.State.CardObjects["THERE"].UntilEndOfTurnEffects);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task AFaceDownKennenStunsNobodyOnceHeHasLeft()
+    {
+        const string card = "VEN·135", back = "OGN·104/298";
+        var game = await HiddenAtFWithAResponseWindow(card, state => AttackDamageDistributionTests.Spell(state, "BACK", back, "P1"));
+        foreach (var n in new[] { 1, 2, 3 }) await game.Act("P1", new TapRuneCommand("NEXT-UNIT-MANA-" + n));
+        await game.Act("P1", new PlayCardCommand("SHADOW", card, []));
+        var choice = await SkillTargetChoice(game);
+        Assert.DoesNotContain("SHADOW-OUTSIDE", choice.LegalObjectIds);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["SHADOW-INSIDE"]));
+        await PayForTheStun(game);
+        Assert.True(TargetIsLegalOnTheChain(game));
+        await game.Act("P1", new PlayCardCommand("BACK", back, ["SHADOW"])); await game.Top();
+        Assert.False(TargetIsLegalOnTheChain(game));
+        await ResolveDownToTheOpponentsCard(game);
+        Assert.DoesNotContain("STUNNED", game.State.CardObjects["SHADOW-INSIDE"].UntilEndOfTurnEffects);
+        await game.Replay();
+    }
+
+    // CN 811.1.d.3: a target named together with the unit has to be where the unit enters, too.
+    [Fact]
+    public async Task AFaceDownUnitsNamedTargetIsCheckedAtTheBattlefieldItEnters()
+    {
+        const string card = "OGN·097/298";
+        var game = await HiddenAtFWithAResponseWindow(card, state => OfficialHoldSequenceTests.AddUnit(state, "THERE", Unit, "OTHER", "P2"));
+        var before = CurrentPowerTargetTests.DisplayPower(game.State, "THERE");
+        await GrantInResponse(game);
+        await Reject(game.State, new("SHADOW", card, ["SHADOW-INSIDE"], Destination: "BATTLEFIELD:OTHER"));
+        await game.Act("P1", new PlayCardCommand("SHADOW", card, ["THERE"], Destination: "BATTLEFIELD:OTHER"));
+        Assert.Equal("OTHER", game.State.ObjectLocations["SHADOW"].BattlefieldObjectId);
+        await OrderOwnTriggers(game);
+        await ResolveDownToTheOpponentsCard(game);
+        Assert.Equal(before - 2, CurrentPowerTargetTests.DisplayPower(game.State, "THERE"));
         await game.Replay();
     }
 
@@ -183,7 +240,7 @@ public sealed class RadNextUnitPlayGrantTests
     private static async Task<Driver> HiddenAtFWithAResponseWindow(string card, Func<MatchState, MatchState>? change = null)
     {
         var initial = HandDiscardObserverTests.Put(StandbySourceRulesTests.Position(card), "GRANT", Spell, "P1", "HAND");
-        foreach (var n in new[] { 1, 2 }) {
+        foreach (var n in new[] { 1, 2, 3, 4 }) {
             var id = "NEXT-UNIT-MANA-" + n;
             initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
                 [id] = new(id, cardNo: "UNL-R03", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.RuneCard, "COLOR:blue"]) },
@@ -202,21 +259,46 @@ public sealed class RadNextUnitPlayGrantTests
         return game;
     }
 
-    private static async Task FlipToOther(Driver game, string card)
+    private static async Task GrantInResponse(Driver game)
     {
         foreach (var n in new[] { 1, 2 }) await game.Act("P1", new TapRuneCommand("NEXT-UNIT-MANA-" + n));
         await Grant(game);
         Assert.Equal("P2", game.State.PriorityPlayerId);
         await game.Act("P2", new PassPriorityCommand());
+    }
+
+    private static async Task FlipToOther(Driver game, string card)
+    {
+        await GrantInResponse(game);
         await game.Act("P1", new PlayCardCommand("SHADOW", card, [], Destination: "BATTLEFIELD:OTHER"));
         Assert.Equal("OTHER", game.State.ObjectLocations["SHADOW"].BattlefieldObjectId);
     }
 
+    private static async Task PayForTheStun(Driver game)
+    {
+        var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
+        Assert.Equal(2, payment.ManaCost);
+        await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
+    }
+
+    // What P1 sees on the chain for the skill of the unit that was face down.
+    private static bool TargetIsLegalOnTheChain(Driver game)
+    {
+        var item = game.SnapshotFor("P1").Stack.Select(entry => Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(entry))
+            .Single(entry => Equals(entry["sourceObjectId"], "SHADOW"));
+        return Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<bool?>>(item["targetValidity"])) == true;
+    }
+
     // The unit's own skill and the grant's boon trigger together, so P1 orders them first.
-    private static async Task<PendingCardChoiceState> SkillTargetChoice(Driver game)
+    private static async Task OrderOwnTriggers(Driver game)
     {
         if (game.State.TriggerQueue.Count > 1)
             await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: game.State.TriggerQueue.Select(t => t.TriggerId).ToArray()));
+    }
+
+    private static async Task<PendingCardChoiceState> SkillTargetChoice(Driver game)
+    {
+        await OrderOwnTriggers(game);
         return Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
     }
 
