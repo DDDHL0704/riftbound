@@ -38,6 +38,8 @@ import { PasswordBox, passwordOk, refusalText, RoomLockPicker } from "./lobby/Ro
 import { LoadFailed, RoomWall, WaitingRow } from "./lobby/RoomWall";
 import { Activity } from "./lobby/Activity";
 import { useTabAlert } from "./lobby/tabAlert";
+import { setLobbyChatOpen, useLobbyChatOpen } from "../game/prefs";
+import { hasRanked } from "../game/profile";
 
 const LEVEL_HINT: Record<Level, string> = { easy: "随意出牌和移动，适合第一次上手", normal: "优先铺场，往能赢下的战场推进" };
 
@@ -118,7 +120,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   // The friend whose conversation the social column shows instead of the lobby chat.
   const [talking, setTalking] = useState<string | null>(null);
   // The deck the player brings to a quick match, a room or practice; rooms start with it (see SetupScreen).
-  const { all: decks, loaded } = useAllDecks(state.server);
+  const { all: decks, loaded, failed: decksFailed } = useAllDecks(state.server);
   const [deckId, setDeckId] = useState(chosenDeckId);
   const [editing, setEditing] = useState<CustomDeck | null>(null);
   // The card gallery, the deck library, the plaza and the admin page replace the lobby while open; settings open over it.
@@ -128,11 +130,12 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   useEffect(() => void client.pendingTournamentPage(true), []);
   // The preview set the gallery opens on, from the lobby's link to it.
   const [gallerySet, setGallerySet] = useState<string | undefined>();
-  const [unfinished, setUnfinished] = useState(0);
   // The constructed modes show the chosen deck; 换一套 lists them all.
   const [allDecks, setAllDecks] = useState(false);
-  const [chatOpen, setChatOpen] = useState(false);
-  const unread = useChatUnread(state, chatOpen);
+  // The chat stands open until the player folds it. Its lines count as read once the newest one is on screen: on a
+  // narrower window the chat is below the lobby.
+  const chatOpen = useLobbyChatOpen();
+  const [unread, seeChat] = useChatUnread(state);
   const [stepsDone, setStepsDone] = useState(firstStepsDone);
   const shown = useRef(view);
   useEffect(() => {
@@ -142,6 +145,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   }, [view]);
   // The settings and the feedback box drop below their buttons in the top bar; a click elsewhere closes them.
   const [pop, setPop] = useState<"settings" | "report" | null>(null);
+  const [menu, setMenu] = useState(false);
   const [importing, setImporting] = useState(false);
   // A deck that is gone (deleted, or never chosen) falls back to the first one that can be played.
   const deck = decks.find((d) => d.id === deckId) ?? decks.find((d) => !deckProblem(d));
@@ -282,23 +286,27 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const repeating = Boolean(last) && !tweaking;
   // A mix outside 6–12 packs (or no set yet) cannot open a room from either button.
   const sealedReady = !mixing ? Boolean(sealedSet) : drafting ? draftMix.length === DRAFT_ROUNDS : mixOk;
-  // One main action at a time (B7): back to a table that waits for this player, else a seat someone keeps open,
-  // else a newcomer's first game, else the open way to play's own button. The others stay, quieter.
   const joinable = (r: HallRoom) => !matching && (r.mine || (r.canJoin && (r.mode === "sealed" || !blocked)));
   // The one table to offer at the top of the tray: the longest wait under the open way to play, else anywhere; a
   // locked one is for whoever has its password. The other rooms are in the room list.
   const seats = sortRooms(hall.filter((r) => r.state === "open" && !r.mine && !r.locked && joinable(r)));
   const waiting = mode === "rooms" ? undefined : (seats.find((r) => r.mode === mode) ?? seats[0]);
   const newcomer = Boolean(records.profile && records.profile.totalMatches < 3 && !stepsDone);
-  const lead = state.tournamentMatch || unfinished > 0 ? "back" : seats.length > 0 ? "join" : newcomer ? "steps" : "go";
-  const go = `btn${lead === "go" ? " btn--primary" : ""} tray__go`;
+  // The open way to play's own button is always the brass one, whatever else waits for the player: a match to go back
+  // to, a table to join and a newcomer's first game each say so in their own row. Greyed out, it says why beside it.
+  const go = "btn btn--primary tray__go";
+  const noDeck = problem ? `这套卡组还不完整：${problem}` : deck ? null : loaded ? "还没有能用的卡组。" : decksFailed ? "卡组没有读到，刷新页面再试。" : null;
+  const badLock = lockOk ? null : "房间密码要 4–32 个字。";
   const editDeck = (d: PreconstructedDeck) => setEditing("custom" in d ? (d as CustomDeck) : newDeckFrom(d));
   useEffect(() => {
-    if (!pop) return;
-    const close = () => setPop(null);
+    if (!pop && !menu) return;
+    const close = () => {
+      setPop(null);
+      setMenu(false);
+    };
     window.addEventListener("click", close);
     return () => window.removeEventListener("click", close);
-  }, [pop]);
+  }, [pop, menu]);
 
   if (editing)
     return (
@@ -354,14 +362,28 @@ export function LobbyScreen({ state }: { state: ClientState }) {
       />
     );
 
+  const ranked = records.profile !== null && hasRanked(records.profile);
+  const recent = records.profile && records.matches.length > 0 && <Recent matches={records.matches} rows={ranked ? 3 : 6} onMore={() => setViewing(state.handle)} />;
+
   return (
     <main className="gate gate--lobby">
       {/* The open card's art, blurred far out, tints the page behind everything. */}
       {glow && <img key={glow} className="lobby__glow" src={glow} alt="" aria-hidden draggable={false} />}
       <div className={`lobby-shell${state.online ? " lobby-shell--social" : ""}`}>
-      <div className="lobby">
-        <header className="lobby__bar">
-          <h1 className="gate__title lobby__title">符文战场</h1>
+      <header className="lobby__bar">
+        <h1 className="gate__title lobby__title">符文战场</h1>
+        {/* Beside the title; on a narrow window the entries and the room number wait behind 菜单. */}
+        <button
+          className="lobby__menu"
+          aria-expanded={menu}
+          onClick={(e) => {
+            e.stopPropagation();
+            setMenu(!menu);
+          }}
+        >
+          菜单{unread > 0 && <i className="social__dot" aria-label={`${unread} 条未读`} />}
+        </button>
+        <div className={`lobby__entries${menu ? " is-open" : ""}`}>
           <nav className="lobby__nav">
             <button onClick={() => setView("gallery")}>卡牌图鉴</button>
             <button onClick={() => setView("decks")}>我的卡组</button>
@@ -372,7 +394,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
               <button
                 className="lobby__chatlink"
                 onClick={() => {
-                  setChatOpen(true);
+                  setLobbyChatOpen(true);
                   setTalking(null);
                   requestAnimationFrame(() => document.getElementById("lobby-chat")?.scrollIntoView({ behavior: "smooth", block: "start" }));
                 }}
@@ -398,6 +420,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
           {/* A room number a friend sent opens their room from any mode; a constructed deck is picked in the room. */}
           <form
             className="lobby__code"
+            onClick={(e) => e.stopPropagation()}
             onSubmit={(e) => {
               e.preventDefault();
               void enterRoom();
@@ -408,11 +431,13 @@ export function LobbyScreen({ state }: { state: ClientState }) {
               进房
             </button>
           </form>
-          <Me handle={state.handle} profile={records.profile} onOpen={() => setViewing(state.handle)} />
-        </header>
+        </div>
+        <Me handle={state.handle} profile={records.profile} onOpen={() => setViewing(state.handle)} />
+      </header>
+      <div className="lobby">
         {state.tournamentMatch && <TournamentCall target={state.tournamentMatch} disabled={matching} className="tcall--lobby" />}
-        <Unfinished handle={state.handle} disabled={matching} onCount={setUnfinished} />
-        {newcomer && <FirstSteps disabled={matching || blocked} primary={lead === "steps"} onDismiss={() => setStepsDone(true)} />}
+        <Unfinished handle={state.handle} disabled={matching} />
+        {newcomer && <FirstSteps disabled={matching || blocked} onDismiss={() => setStepsDone(true)} />}
         <div className="modebar" role="tablist" aria-label="玩法">
           {modes.map((m) => {
             const art = cardInfo(m.art)?.image;
@@ -439,7 +464,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
         <div className="tray">
           {/* The open way to play's art, faded in from the right, behind its options. */}
           {glow && <img key={glow} className="tray__art" src={glow} alt="" aria-hidden draggable={false} style={vars({ "--origin": MODES.find((m) => m.id === mode)?.origin ?? "50% 20%" })} />}
-          {waiting && <WaitingRow room={waiting} lead={lead === "join"} onJoin={joinRoom} />}
+          {waiting && <WaitingRow room={waiting} onJoin={joinRoom} />}
           <div id="tray-ranked" role="tabpanel" aria-labelledby="mode-ranked" className="tray__panel" hidden={mode !== "ranked"}>
             <p className="tray__rule">{SECOND_PLAYER_RULE}</p>
             {matching ? (
@@ -452,9 +477,12 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                 </button>
               </>
             ) : (
-              <button className={go} disabled={blocked} onClick={() => deck && void client.rankedMatch(deck)}>
-                开始排位
-              </button>
+              <>
+                <Why text={noDeck} />
+                <button className={go} disabled={blocked} onClick={() => deck && void client.rankedMatch(deck)}>
+                  开始排位
+                </button>
+              </>
             )}
           </div>
           <div id="tray-quick" role="tabpanel" aria-labelledby="mode-quick" className="tray__panel" hidden={mode !== "quick"}>
@@ -469,20 +497,24 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                 </button>
               </>
             ) : (
-              <button className={go} disabled={blocked} onClick={() => deck && void client.quickMatch(deck)}>
-                开始匹配
-              </button>
+              <>
+                <Why text={noDeck} />
+                <button className={go} disabled={blocked} onClick={() => deck && void client.quickMatch(deck)}>
+                  开始匹配
+                </button>
+              </>
             )}
           </div>
           <div id="tray-friend" role="tabpanel" aria-labelledby="mode-friend" className="tray__panel" hidden={mode !== "friend"}>
             <RulePicker value={roomRule} onChange={setRoomRule} />
             <BestOfPicker value={roomBestOf} onChange={setRoomBestOf} />
             {lockPicker}
+            <Why text={noDeck ?? badLock} />
             <button className={go} disabled={matching || blocked || !lockOk} onClick={createFriendRoom}>
               创建房间
             </button>
           </div>
-          <PracticeTray server={state.server} disabled={matching || blocked} hidden={mode !== "practice"} primary={lead === "go"} />
+          <PracticeTray server={state.server} disabled={matching || blocked} hidden={mode !== "practice"} why={noDeck} />
           {sets.length === 0 && setsRead !== "ok" && (
             <div id="tray-sealed" role="tabpanel" aria-labelledby="mode-sealed" className="tray__panel" hidden={mode !== "sealed"}>
               {setsRead === "failed" ? <LoadFailed text="现开系列没有读到。" onRetry={() => setSetsTry((n) => n + 1)} /> : <span className="muted">正在读取现开系列…</span>}
@@ -566,6 +598,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                 </>
               )}
               {lockPicker}
+              <Why text={badLock} />
               <button className={go} disabled={matching || !sealedReady || !lockOk} onClick={createSealed}>
                 {repeating ? "照上次开新包" : drafting ? "创建轮抽房间" : "创建现开房间"}
               </button>
@@ -593,7 +626,6 @@ export function LobbyScreen({ state }: { state: ClientState }) {
               failed={overview.failed}
               retry={roomsTry}
               onRetry={() => setRoomsTry((n) => n + 1)}
-              lead={lead === "join"}
             />
           </div>
           <TournamentTray
@@ -616,7 +648,6 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                 }}
               />
               <div className="tray__tools">
-                {problem && <span className="warn small tray__bad">这套卡组还不完整：{problem}</span>}
                 {decks.length > 1 && (
                   <button className="btn btn--ghost btn--small" disabled={matching} aria-expanded={allDecks} onClick={() => setAllDecks(!allDecks)}>
                     {allDecks ? "收起" : "换一套"}
@@ -646,19 +677,24 @@ export function LobbyScreen({ state }: { state: ClientState }) {
             </section>
           )}
         </div>
+        {/* What is coming up sits above the chat in the social column; without one, beside the recent games. */}
         <div className="lobby__now">
-          {records.matches.length > 0 && <Recent matches={records.matches} onMore={() => setViewing(state.handle)} />}
-          {/* What is coming up sits above the chat in the social column; without one, beside the recent games. */}
+          {ranked && recent}
           {!state.online && activity}
         </div>
+        {/* The ladder has this half's left side for a player who has played ranked; until then it is one line, and the
+            recent games stand there instead. */}
         <div className="lobby__info">
-          {records.ladder && (
-            <div className="standing">
-              {records.profile && <SeasonBar ladder={records.ladder} profile={records.profile} />}
-              <Records ladder={records.ladder} handle={state.handle} onOpen={setViewing} />
-            </div>
-          )}
+          {ranked
+            ? records.ladder && (
+                <div className="standing">
+                  {records.profile && <SeasonBar ladder={records.ladder} profile={records.profile} />}
+                  <Records ladder={records.ladder} handle={state.handle} onOpen={setViewing} />
+                </div>
+              )
+            : recent}
           <DailyCard />
+          {records.profile && !ranked && records.ladder && <SeasonLine ladder={records.ladder} handle={state.handle} onOpen={setViewing} />}
           <LegendMeta server={state.server} />
         </div>
       </div>
@@ -668,7 +704,8 @@ export function LobbyScreen({ state }: { state: ClientState }) {
         talking={talking}
         onTalk={setTalking}
         chatOpen={chatOpen}
-        onChat={setChatOpen}
+        onChat={setLobbyChatOpen}
+        onSeen={seeChat}
         unread={unread}
         extra={activity}
         tables={tables}
@@ -695,6 +732,15 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   );
 }
 
+/** Why the main button beside it is greyed out. */
+function Why({ text }: { text: string | null }) {
+  return text ? (
+    <span className="warn small tray__why" role="status">
+      {text}
+    </span>
+  ) : null;
+}
+
 const RESUME_ERRORS: Record<string, string> = { SNAPSHOT_MISSING: "没有可用的存档", SNAPSHOT_INCOMPATIBLE: "存档和当前版本不兼容" };
 
 /**
@@ -705,10 +751,9 @@ const RESUME_ERRORS: Record<string, string> = { SNAPSHOT_MISSING: "没有可用�
  * dead ones by itself. The list is absent when there is nothing unfinished. The first read after a server restart
  * can take many seconds, so a read that lasts over a second says so instead of looking like an empty list.
  */
-function Unfinished({ handle, disabled, onCount }: { handle: string; disabled: boolean; onCount: (n: number) => void }) {
+function Unfinished({ handle, disabled }: { handle: string; disabled: boolean }) {
   const nameOf = useNameOf();
   const [list, setList] = useState<UnfinishedMatch[]>([]);
-  useEffect(() => onCount(list.length), [list.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const [read, setRead] = useState<"slow" | "failed" | null>(null);
   const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -810,26 +855,21 @@ function Unfinished({ handle, disabled, onCount }: { handle: string; disabled: b
   );
 }
 
-/** The player's picture, name, tier and rating; it opens their card. Signing out sits beside it. */
+/** The player's picture, name, tier and rating; it opens their card. */
 function Me({ handle, profile, onOpen }: { handle: string; profile: PlayerProfile | null; onOpen: () => void }) {
   const name = useDisplayName(handle);
   return (
-    <div className="lobby__me">
-      <button className="lobby__card" onClick={onOpen}>
-        <Avatar cardNo={profile?.avatarCardNo} name={name} size={40} />
-        <strong>
-          <Name handle={handle} />
-        </strong>
-        {profile && (
-          <span>
-            <span className={tierClass(profile.tier)}>{profile.tier}</span> <b>{profile.rating}</b>
-          </span>
-        )}
-      </button>
-      <button className="lobby__out" onClick={() => void client.signOut()}>
-        退出登录
-      </button>
-    </div>
+    <button className="lobby__me" onClick={onOpen}>
+      <Avatar cardNo={profile?.avatarCardNo} name={name} size={40} />
+      <strong>
+        <Name handle={handle} />
+      </strong>
+      {profile && (
+        <span>
+          <span className={tierClass(profile.tier)}>{profile.tier}</span> <b>{profile.rating}</b>
+        </span>
+      )}
+    </button>
   );
 }
 
@@ -863,20 +903,16 @@ function useLadderPulse(state: ClientState, onEnded: () => void) {
   );
 }
 
-/**
- * This season's ladder beside the player's last matches. The ladder lists the top 50 and, when the player is
- * ranked lower, their own row after them; any row opens that player's card.
- */
-/** The newest three finished matches; the rest are on the player's own card. */
-function Recent({ matches, onMore }: { matches: PlayerMatch[]; onMore: () => void }) {
+/** The newest `rows` finished matches; the rest are on the player's own card. */
+function Recent({ matches, rows, onMore }: { matches: PlayerMatch[]; rows: number; onMore: () => void }) {
   return (
     <section className="records recent">
       <ul className="records__list">
-        {matches.slice(0, 3).map((m) => (
+        {matches.slice(0, rows).map((m) => (
           <MatchRow key={m.roomId + m.finishedAtUtc} m={m} />
         ))}
       </ul>
-      {matches.length > 3 && (
+      {matches.length > rows && (
         <button className="btn btn--ghost btn--small recent__more" onClick={onMore}>
           更多战绩
         </button>
@@ -885,6 +921,31 @@ function Recent({ matches, onMore }: { matches: PlayerMatch[]; onMore: () => voi
   );
 }
 
+/** The season in one line, for a player who has not played ranked yet; the ladder opens under it once anyone is on it. */
+function SeasonLine({ ladder, handle, onOpen }: { ladder: Ladder; handle: string; onOpen: (handle: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const listed = ladder.entries.length > 0;
+  return (
+    <div className="standing seasonline">
+      <div className="seasonline__row">
+        <SeasonWhen ladder={ladder} />
+        {listed ? (
+          <button className="btn btn--ghost btn--small" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {open ? "收起天梯" : "看天梯"}
+          </button>
+        ) : (
+          <span className="muted small">还没有人打排位</span>
+        )}
+      </div>
+      {listed && open && <Records ladder={ladder} handle={handle} onOpen={onOpen} />}
+    </div>
+  );
+}
+
+/**
+ * This season's ladder: the top 50 and, when the player is ranked lower, their own row after them; any row opens that
+ * player's card.
+ */
 function Records({ ladder, handle, onOpen }: { ladder: Ladder; handle: string; onOpen: (handle: string) => void }) {
   const nameOf = useNameOf();
   const me = ladder?.me && !ladder.entries.some((e) => e.playerId === handle) ? ladder.me : null;
@@ -943,17 +1004,23 @@ function tierProgress(rating: number, tier: string) {
   return { share: Math.min(1, Math.max(0, (rating - floor) / (nextFloor - floor))), next: `再得 ${nextFloor - rating} 分升${nextName}` };
 }
 
+function SeasonWhen({ ladder }: { ladder: Ladder }) {
+  const days = Math.max(0, Math.ceil((new Date(ladder.season.endsAtUtc).getTime() - Date.now()) / 86_400_000));
+  return (
+    <div className="season__when">
+      <h2>{seasonName(ladder.season.id)}赛季</h2>
+      <span>还剩 {days} 天</span>
+    </div>
+  );
+}
+
 /** This season: its days left, the player's tier with how far to the next, and their ranked record this month. */
 function SeasonBar({ ladder, profile }: { ladder: Ladder; profile: PlayerProfile }) {
-  const days = Math.max(0, Math.ceil((new Date(ladder.season.endsAtUtc).getTime() - Date.now()) / 86_400_000));
   const { share, next } = tierProgress(profile.rating, profile.tier);
   const s = profile.season;
   return (
     <section className="season" aria-label="赛季">
-      <div className="season__when">
-        <h2>{seasonName(ladder.season.id)}赛季</h2>
-        <span>还剩 {days} 天</span>
-      </div>
+      <SeasonWhen ladder={ladder} />
       <div className="season__tier">
         <span className={tierClass(profile.tier)}>{profile.tier}</span>
         <b>{profile.rating}</b>
@@ -985,7 +1052,7 @@ function firstStepsDone() {
  * For a player with fewer than three finished matches: one game against the easy computer, with the table tour
  * shown again from its start. It goes away by itself after three matches, or when dismissed.
  */
-function FirstSteps({ disabled, primary, onDismiss }: { disabled: boolean; primary: boolean; onDismiss: () => void }) {
+function FirstSteps({ disabled, onDismiss }: { disabled: boolean; onDismiss: () => void }) {
   const [starting, setStarting] = useState(false);
   const dismiss = () => {
     onDismiss();
@@ -1004,7 +1071,7 @@ function FirstSteps({ disabled, primary, onDismiss }: { disabled: boolean; prima
         <p>先和简单难度的电脑打一局，桌上会逐个介绍每个区域怎么用。</p>
       </div>
       <button
-        className={`btn${primary ? " btn--primary" : ""}`}
+        className="btn"
         disabled={disabled || starting}
         onClick={() => {
           setStarting(true);
@@ -1305,7 +1372,7 @@ export function Seat({ name, handle, deck, ready, self }: { name?: string; handl
 }
 
 /** Practice against the computer: it joins a fresh room with a preconstructed deck. */
-function PracticeTray({ server, disabled, hidden, primary }: { server: string; disabled: boolean; hidden: boolean; primary: boolean }) {
+function PracticeTray({ server, disabled, hidden, why }: { server: string; disabled: boolean; hidden: boolean; why: string | null }) {
   const [level, setLevel] = useState<Level>("normal");
   const [deckId, setDeckId] = useState("random");
   const decks = usePreconstructed(server, true);
@@ -1323,8 +1390,9 @@ function PracticeTray({ server, disabled, hidden, primary }: { server: string; d
         ))}
       </select>
       <RulePicker value={rule} onChange={setRule} />
+      <Why text={why} />
       <button
-        className={`btn${primary ? " btn--primary" : ""} tray__go`}
+        className="btn btn--primary tray__go"
         disabled={disabled || starting}
         onClick={() => {
           setStarting(true);

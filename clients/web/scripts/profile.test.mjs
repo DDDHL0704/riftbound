@@ -38,3 +38,11 @@ test("typing searches every card with art, by name or number", () => {
   assert.deepEqual(profile.avatarChoices(cards, "unl-021").map(([no]) => no), ["UNL-021/219"]);
   assert.deepEqual(profile.avatarChoices(cards, "没有这张"), []);
 });
+
+test("the ladder has its room in the lobby once a ranked match was played, this season or before", () => {
+  const season = { id: "2026-12", wins: 0, losses: 0, winRate: 0 };
+  const sealed = { mode: "sealed", matches: 27, wins: 14 };
+  assert.equal(profile.hasRanked({ season, modes: [sealed] }), false);
+  assert.equal(profile.hasRanked({ season: { ...season, losses: 1 }, modes: [sealed] }), true);
+  assert.equal(profile.hasRanked({ season, modes: [sealed, { mode: "ranked", matches: 3, wins: 1 }] }), true);
+});
