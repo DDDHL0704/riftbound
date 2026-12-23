@@ -82,7 +82,7 @@ public sealed partial class CoreRuleEngine
 
     internal static bool SupportsSeparateExecution(CardBehaviorDefinition behavior)
         => !behavior.PlaysSourceToBaseAsUnit && !behavior.PlaysSourceToBaseAsEquipment
-            && behavior.HandChoice is null && behavior.MainDeckLookCount == 0 && string.IsNullOrEmpty(behavior.EffectPlaySourceZone)
+            && behavior.HandChoice is null && (behavior.MainDeckLookCount == 0 || IsDeckLookAmongModes(behavior))
             && !behavior.GainsControlOfTargetStackSpell && (!behavior.PerformsInsight || SupportsTargetedInsightRepeat(behavior))
             // Pure counters and Nightfall's controller restriction have completed the repeat audit.
             // Other counters still need their follow-up choices, restrictions,
@@ -90,6 +90,25 @@ public sealed partial class CoreRuleEngine
             && (!behavior.CountersTargetStackSpell || SupportsTargetedInsightRepeat(behavior)
                 || behavior.CounterUnlessControllerPaysMana > 0
                 || behavior.EffectKind is "WIND_WALL_COUNTER_SPELL" or "NIGHTFALL_LULLABY_COUNTER_SPELL_AND_SPELL_LOCK");
+
+    // 牌上还有别的效果可选时，查看牌堆的那次也要单独记；只会查看牌堆的牌没有可另选的，仍按次数重复。
+    private static bool IsDeckLookAmongModes(CardBehaviorDefinition behavior)
+        => IsDeferredDeckChoice(behavior)
+            && CardBehaviorRegistry.ForCardNo(behavior.CardNo).Any(other => other.EffectKind != behavior.EffectKind);
+
+    // 结算停在半路时，正在进行的那次执行。
+    internal static StackItemState ActiveRepeatExecution(StackItemState parent)
+        => parent.RepeatExecutions is { } executions && parent.CompletedRepeatExecutions < executions.Count
+            ? parent with { EffectKind = executions[parent.CompletedRepeatExecutions].EffectKind,
+                TargetObjectIds = executions[parent.CompletedRepeatExecutions].TargetObjectIds,
+                TargetGenerations = executions[parent.CompletedRepeatExecutions].TargetGenerations,
+                Destination = executions[parent.CompletedRepeatExecutions].Destination }
+            : parent;
+
+    // CN 820.2: every execution, and every effect of a card with several, has its own targets, all declared with the play.
+    private static IEnumerable<string> DeclaredTargets(StackItemState item)
+        => (item.ModeExecutions?.Select(mode => mode.Execution) ?? item.RepeatExecutions)?.SelectMany(execution => execution.TargetObjectIds)
+            ?? item.TargetObjectIds;
 
     // 每选中一个，就要多带一项 repeatChoices。不能逐次选择的牌没有。
     internal static IReadOnlyList<string> SeparateRepeatCosts(CardBehaviorDefinition behavior, IEnumerable<string> optionalCosts)
@@ -116,34 +135,57 @@ public sealed partial class CoreRuleEngine
         var countered = new List<string>();
         StackResolutionResult result = null!;
         var executions = original.RepeatExecutions!;
-        if (original.SourceReplayDecisionCompleted && original.CompletedRepeatExecutions >= executions.Count)
-            return CompleteSourceReplayDecision(state, original);
+        // CN 359.3.e.15, 820.1.d.2: “放逐此牌” takes the spell off the chain at the end of its first execution, and that ends it.
+        if (CardBehaviorRegistry.TryGetByEffectKind(original.EffectKind, out var printed) && printed.BanishesSourceOnResolution)
+            executions = executions.Take(1).ToArray();
+        if (original.SourceReplayDecisionCompleted) return CompleteSourceReplayDecision(state, original);
         var damageDestroyTargets = new HashSet<string>(StringComparer.Ordinal);
+        var offers = new List<SourceReplayOffer>();
+        // A choice made or cards played halfway belong to the execution that stopped for them; a later one starts afresh.
+        var paused = original;
+        original = original with { CompletedDeckExecutions = 0, DeckChoiceCompleted = false,
+            EffectPlayCompleted = false, EffectPlayCount = 0 };
         for (var index = original.CompletedRepeatExecutions; index < executions.Count; index++)
         {
             var execution = executions[index];
+            var resumes = index == paused.CompletedRepeatExecutions;
             // Echo shares one stack item, but each execution creates its own grants and delayed effects.
             var item = original with {
                 EffectKind = execution.EffectKind, DamageAmount = SpellExecutionDamage(original, execution.EffectKind),
                 TargetObjectIds = execution.TargetObjectIds, TargetGenerations = execution.TargetGenerations,
                 Destination = execution.Destination, MovementDestinations = execution.MovementDestinations,
                 CompletedRepeatExecutions = index,
-                EffectRepeatCount = 1, RepeatExecutions = null, PlayCost = null, AfterPlayRecycle = null,
+                DeckChoiceCompleted = resumes && paused.DeckChoiceCompleted,
+                EffectPlayCompleted = resumes && paused.EffectPlayCompleted, EffectPlayCount = resumes ? paused.EffectPlayCount : 0,
+                EffectRepeatCount = 1, RepeatExecutions = null, PlayCost = null,
+                // The last execution sends the spell to where it goes. Recycling it follows once the whole spell is done.
+                AfterPlayRecycle = BanishesAfterPlay(original) ? original.AfterPlayRecycle : null,
                 ResolutionDamageChoice = original.ResolutionDamageChoice?.ExecutionIndex == index ? original.ResolutionDamageChoice : null,
                 MovementFollowUp = index == original.CompletedRepeatExecutions ? original.MovementFollowUp : null,
-                SourceReplayDecisionCompleted = false,
                 TokenEntryPlan = index == original.CompletedRepeatExecutions ? original.TokenEntryPlan : null };
-            result = ResolveStackItemEffect(current, item, deferCompletion: index < executions.Count - 1, repeatDamageDestroyTargets: damageDestroyTargets);
+            // The card stays on the chain if an earlier execution offers to play it again.
+            result = ResolveStackItemEffect(current, item, deferCompletion: index < executions.Count - 1 || offers.Count > 0,
+                repeatDamageDestroyTargets: damageDestroyTargets);
             events.AddRange(result.Events);
             triggers.AddRange(result.TriggerQueue);
             destroyed.AddRange(result.DestroyedUnitOwnerIds);
             countered.AddRange(result.CounteredStackItemIds);
-            if (result.PendingEffectPlay is { SourceReplay: { } c } replay)
+            if (result.PendingEffectPlay?.SourceReplay is { } offer)
             {
-                var suspended = original with { CompletedRepeatExecutions = index + 1, SourceReplay = c.Progress, SourceReplayDecisionCompleted = false };
-                return result with { Events = events, TriggerQueue = triggers, PendingEffectPlay = replay with { Parent = suspended },
-                    DestroyedUnitOwnerIds = destroyed.Distinct(StringComparer.Ordinal).ToArray(), CounteredStackItemIds = countered };
+                offers.Add(new(offer.Unit, offer.ControllerId));
+                original = original with { SourceReplay = offer.Progress };
+                result = result with { PendingEffectPlay = null };
             }
+            if (result.PendingEffectPlay is { } play)
+                return result with { Events = events, TriggerQueue = triggers,
+                    DestroyedUnitOwnerIds = destroyed.Distinct(StringComparer.Ordinal).ToArray(), CounteredStackItemIds = countered,
+                    PendingEffectPlay = play with { Parent = original with { CompletedRepeatExecutions = index, EffectPlayCount = item.EffectPlayCount } },
+                    StackItems = current.StackItems.Where(i => i.StackItemId != original.StackItemId).ToArray() };
+            if (result.PendingCardChoice?.ChoiceWindow == "DECK_EFFECT")
+                return result with { Events = events, TriggerQueue = triggers,
+                    DestroyedUnitOwnerIds = destroyed.Distinct(StringComparer.Ordinal).ToArray(), CounteredStackItemIds = countered,
+                    StackItems = current.StackItems.Where(i => i.StackItemId != original.StackItemId)
+                        .Append(original with { CompletedRepeatExecutions = index }).ToArray() };
             if (result.PendingCardChoice?.ChoiceWindow == MovementAttachmentWindow)
             {
                 var suspended = original with { CompletedRepeatExecutions = index, MovementFollowUp = result.StackItems![^1].MovementFollowUp };
@@ -183,6 +225,10 @@ public sealed partial class CoreRuleEngine
             };
             if (result.WinnerPlayerId is not null) break;
         }
+        // CN 354.3: playing the spell again waits until all of it has resolved.
+        if (offers.Count > 0 && result.WinnerPlayerId is null)
+            result = result with { CleanupDue = true, PendingEffectPlay = SourceReplayChoice(state,
+                original with { CompletedRepeatExecutions = executions.Count }, original.SourceReplay!, offers) };
         // A later execution may leave locations untouched. Keep the exact
         // battlefield reached earlier instead of rebuilding it from the pre-spell zones.
         return result with { Events = events, TriggerQueue = triggers, ObjectLocations = current.ObjectLocations,

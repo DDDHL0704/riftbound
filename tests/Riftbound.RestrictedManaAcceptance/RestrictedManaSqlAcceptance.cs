@@ -18,7 +18,7 @@ internal static partial class RestrictedManaSqlAcceptance
     {
         Check(!Directory.Exists(folder), "Use a new restricted-mana fixture directory."); Directory.CreateDirectory(folder);
         var suffix = Guid.NewGuid().ToString("N"); var room = RoomIdentifiers.Canonicalize("restricted-mana-" + suffix);
-        var actor = "restricted-a-" + suffix[..12]; var peer = "restricted-b-" + suffix[..12];
+        var actor = "restricted-a-" + suffix[..11]; var peer = "restricted-b-" + suffix[..11];
         var session = new MatchSession(room, new CoreRuleEngine(), new PostgresMatchJournal(source), new PostgresMatchPlayerStore(source));
         var tokens = new Dictionary<string, string> { [actor] = (await session.EnsurePlayerAsync(actor, default)).ReconnectToken,
             [peer] = (await session.EnsurePlayerAsync(peer, default)).ReconnectToken };

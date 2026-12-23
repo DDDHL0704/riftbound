@@ -168,6 +168,10 @@ public sealed class VenEndlessHoardTests
         Assert.Single(game.State.StackItems); Assert.True(game.State.CardObjects["JINX"].IsExhausted);
         Assert.DoesNotContain(game.Events(), e => e.Event.Kind is "CARD_DISCARDED" or "CARDS_DISCARDED");
         Assert.Single(game.Events(), e => e.Event.Kind == "CARD_BANISHED" && Equals(e.Event.Payload.GetValueOrDefault("replacedAction"), "DISCARD"));
+        var events = game.Events().Select(e => e.Event).ToArray(); // Watchers and replays are told as well.
+        foreach (var viewer in new[] { null, "P1", "P2" })
+            Assert.Equal("DISCARD", Assert.Single(ResolutionResult.BuildViewingFrame(game.State, events, 1, game.State.Tick, selfPlayerId: viewer).Events,
+                e => e.Kind == "CARD_BANISHED").Payload["replacedAction"]);
         await game.Top(); Assert.Contains("SPELL", game.State.PlayerZones["P1"].Banished);
         Assert.Contains("ENEMY", game.State.PlayerZones["P2"].Graveyard); Assert.True(game.State.CardObjects["JINX"].IsExhausted);
         await game.Replay();

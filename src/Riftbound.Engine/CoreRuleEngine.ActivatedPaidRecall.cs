@@ -85,7 +85,8 @@ public sealed partial class CoreRuleEngine
                 : PaymentCostRules.CanPayPowerCost(pools.GetValueOrDefault(payer, RunePool.Empty), 0, PaidRecallPower))
                 choices.Add(new("PAY", "支付 1 点红色符能，改为移除伤害并休眠召回", [option.Target]));
             choices.Add(new("DECLINE", "不支付召回费用"));
-            var selected = RuleChoices.Value!.Choose(payer, "是否支付来路不明的武器授予的召回费用？", choices, powerCost: 1);
+            var selected = RuleChoices.Value!.Choose(payer, "是否支付来路不明的武器授予的召回费用？", choices, powerCost: 1,
+                preview: context with { PendingPayment = null });
             if (selected == "DECLINE") return false;
             if (selected == "PAY") return true;
             ApplyReplacementResourceAction(context, zones, cards, pools, payer, resources.Single(r => r.Choice.Id == selected), events);

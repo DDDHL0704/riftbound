@@ -9,7 +9,7 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class JayceReadyOtherObjectTests
 {
-    private static MatchState Position(string no, bool hand = true)
+    internal static MatchState Position(string no, bool hand = true)
     {
         var state = hand ? EmpowerTests.Position(no) : AttachedRuleTextTests.Position(no, 0);
         return state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) {

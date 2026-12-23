@@ -20427,9 +20427,9 @@ public sealed class MatchRecoveryTests
                     "defendingPlayerId": "bob",
                     "winnerPlayerId": "bob",
                     "attackerObjectIds": [],
-                    "defenderObjectIds": ["defender-1"],
+                    "defenderObjectIds": ["attacker-1", "defender-1"],
                     "survivingAttackerObjectIds": [],
-                    "survivingDefenderObjectIds": ["defender-1"],
+                    "survivingDefenderObjectIds": ["attacker-1", "defender-1"],
                     "destroyedObjectIds": [],
                     "relatedEventKinds": ["BATTLE_CLOSED"]
                 },
@@ -20465,15 +20465,11 @@ public sealed class MatchRecoveryTests
 
         var errors = MatchRecoveryValidator.Validate("room-a", 0, [], [], playerViews);
 
-        Assert.Contains(
+        // In the first battle the attacker changed hands; in the second it had nobody to fight.
+        Assert.Single(
             errors,
             error => error.Contains(
-                "snapshot for alice timing battle resolution item attacker object id list must not be empty",
-                StringComparison.Ordinal));
-        Assert.Contains(
-            errors,
-            error => error.Contains(
-                "snapshot for alice timing battle resolution item defender object id list must not be empty",
+                "snapshot for alice timing battle resolution item participant object id list must name at least two units",
                 StringComparison.Ordinal));
     }
 
@@ -28016,8 +28012,7 @@ public sealed class MatchRecoveryTests
                       "battlefieldId": "battlefield-1",
                       "attackerObjectIds": ["attacker-1"],
                       "defenderObjectIds": ["defender-1"],
-                      "optionalCosts": ["COMBAT_ASSIGNMENT", " "],
-                      "battlefieldTargetObjectIds": ["defender-1"]
+                      "optionalCosts": ["COMBAT_ASSIGNMENT", " "]
                     }
                     """),
                 0,
@@ -28025,27 +28020,7 @@ public sealed class MatchRecoveryTests
                 0,
                 0,
                 false,
-                "malformed declare battle optional costs"),
-            new RecoveredCommand(
-                "alice",
-                "intent-declare-battle-targets-malformed",
-                CommandTypes.DeclareBattle,
-                RawJson("""
-                    {
-                      "cmdType": "DECLARE_BATTLE",
-                      "battlefieldId": "battlefield-1",
-                      "attackerObjectIds": ["attacker-1"],
-                      "defenderObjectIds": ["defender-1"],
-                      "optionalCosts": ["COMBAT_ASSIGNMENT"],
-                      "battlefieldTargetObjectIds": "defender-1"
-                    }
-                    """),
-                0,
-                0,
-                0,
-                0,
-                false,
-                "malformed declare battle optional targets")
+                "malformed declare battle optional costs")
         };
 
         var errors = MatchRecoveryValidator.Validate(
@@ -28059,11 +28034,6 @@ public sealed class MatchRecoveryTests
             errors,
             error => error.Contains(
                 "command intent-declare-battle-optional-costs-malformed raw DECLARE_BATTLE optionalCosts[1] is required",
-                StringComparison.Ordinal));
-        Assert.Contains(
-            errors,
-            error => error.Contains(
-                "command intent-declare-battle-targets-malformed raw DECLARE_BATTLE battlefieldTargetObjectIds must be an array",
                 StringComparison.Ordinal));
     }
 
@@ -39107,9 +39077,9 @@ public sealed class MatchRecoveryTests
                     "bob",
                     "bob",
                     [],
-                    ["defender-1"],
+                    ["attacker-1", "defender-1"],
                     [],
-                    ["defender-1"],
+                    ["attacker-1", "defender-1"],
                     [],
                     ["BATTLE_CLOSED"]),
                 new(
@@ -39139,16 +39109,10 @@ public sealed class MatchRecoveryTests
             authoritativeState,
             currentTick: 2);
 
-        Assert.Contains(
-            errors,
-            error => error.Contains(
-                "authoritative state battle resolution battle-resolution-1 attacker object list must not be empty",
-                StringComparison.Ordinal));
-        Assert.Contains(
-            errors,
-            error => error.Contains(
-                "authoritative state battle resolution battle-resolution-2 defender object list must not be empty",
-                StringComparison.Ordinal));
+        // In the first battle the attacker changed hands; in the second it had nobody to fight.
+        Assert.Equal(
+            "authoritative state battle resolution battle-resolution-2 participant object list must name at least two units",
+            Assert.Single(errors, error => error.EndsWith("list must name at least two units", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -172758,11 +172722,11 @@ public sealed class MatchRecoveryTests
                 ["battlefieldId"] = "battlefield-1",
                 ["attackingPlayerId"] = "alice",
                 ["defendingPlayerId"] = "bob",
-                ["winnerPlayerId"] = "alice",
+                ["winnerPlayerId"] = "bob",
                 ["attackerObjectIds"] = Array.Empty<string>(),
-                ["defenderObjectIds"] = new[] { "defender-1" },
+                ["defenderObjectIds"] = new[] { "attacker-1", "defender-1" },
                 ["survivingAttackerObjectIds"] = Array.Empty<string>(),
-                ["survivingDefenderObjectIds"] = Array.Empty<string>(),
+                ["survivingDefenderObjectIds"] = new[] { "attacker-1" },
                 ["destroyedObjectIds"] = new[] { "defender-1" },
                 ["relatedEventKinds"] = new[] { "BATTLE_CLOSED" }
             },
@@ -172802,15 +172766,11 @@ public sealed class MatchRecoveryTests
             currentTick: 3,
             spectatorReplayFrame: spectatorReplayFrame);
 
-        Assert.Contains(
+        // In the first battle the attacker changed hands; in the second it had nobody to fight.
+        Assert.Single(
             errors,
             error => error.Contains(
-                "spectator replay frame timing battle resolution item attacker object id list must not be empty",
-                StringComparison.Ordinal));
-        Assert.Contains(
-            errors,
-            error => error.Contains(
-                "spectator replay frame timing battle resolution item defender object id list must not be empty",
+                "spectator replay frame timing battle resolution item participant object id list must name at least two units",
                 StringComparison.Ordinal));
     }
 

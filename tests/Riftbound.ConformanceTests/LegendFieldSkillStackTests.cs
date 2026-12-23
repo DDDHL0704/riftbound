@@ -137,6 +137,24 @@ public sealed class LegendFieldSkillStackTests
         Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
     }
 
+    // 规则 185：指示物不是牌。迅捷斥候要的是「提莫单位牌」，复制了提莫的映像不能选。
+    [Fact]
+    public async Task ATeemoImageIsNotAUnitCardToReturn()
+    {
+        var game = new Driver(RadGearTestPosition.Put(Position(Teemo), "COPY", "UNL-200/219", "P1", "HAND"));
+        await game.Act("P1", new PlayCardCommand("COPY", "UNL-200/219", ["HOST"]));
+        while (game.State.StackItems.Count > 0) await game.Top();
+        var image = Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo == P6TokenFactoryCatalog.ImageTokenCardNo);
+        Assert.Equal("OGN·121/298", image.CardNo);
+        var row = Assert.Single(CommonCostTests.Requirements(game, CommandTypes.LegendAct), r => Equals(r["abilityId"], Teemo));
+        Assert.Equal(["HOST"], CommonCostTests.Targets(row).Select(c => c.Id));
+        await RadGearTestPosition.Reject(game.State, "P1", Command(Teemo, image.ObjectId));
+        await game.Act("P1", Command(Teemo)); await game.Top();
+        Assert.Contains("HOST", game.State.PlayerZones["P1"].Hand);
+        Assert.Contains(image.ObjectId, game.State.PlayerZones["P1"].Base);
+        await game.Replay();
+    }
+
     [Fact]
     public async Task PykeReturnsToTheOwnerAndRebuildsTheUnitWhileDetachingItsEquipment()
     {

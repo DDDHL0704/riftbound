@@ -339,7 +339,8 @@
   .db__tab { padding: 10px; }
   .db__filters .input { width: 100%; }
   .db__grid { max-height: 55dvh; gap: 8px; }
-  .db__grid--wide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Two beside each other on a phone, more as there is room: past some 200px the small picture would blur. */
+  .db__grid--wide { grid-template-columns: repeat(auto-fill, minmax(min(130px, 45%), 1fr)); }
   .db__side { position: static; max-height: none; padding: 12px; }
   .db__minus, .db__step { width: 34px; height: 34px; }
   .db__list li { grid-template-columns: 20px minmax(0, 1fr) 34px 20px 34px; }

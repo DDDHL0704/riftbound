@@ -57,7 +57,7 @@ public sealed partial class CoreRuleEngine
         Dictionary<string, RunePool> pools, IReadOnlyList<string> candidates,
         StackItemState? cause = null, string? battlefieldId = null,
         IReadOnlyDictionary<string, ObjectLocationState>? locations = null, Func<string, string>? destructionReason = null,
-        IReadOnlyDictionary<string, StackItemState>? causesByTarget = null)
+        IReadOnlyDictionary<string, StackItemState>? causesByTarget = null, MatchState? shownState = null)
     {
         var frame = RuleChoices.Value ?? throw new InvalidOperationException("Destruction requires a rule command context.");
         var scope = new DestructionReplacementScope(frame);
@@ -135,7 +135,10 @@ public sealed partial class CoreRuleEngine
                         selected = frame.Choose(player,
                             $"当前可用 {pools.GetValueOrDefault(player, RunePool.Empty).Mana} 法力、{pools.GetValueOrDefault(player, RunePool.Empty).TotalPower} 符能。选择先执行的摧毁替换及对象；可选支付可先发动资源技能。", choices,
                             powerCost: options.Any(o => o.Kind is "SETT" or PaidRecallKind) ? 1
-                                : options.Where(o => o.GenericPowerCost > 0).Select(o => o.GenericPowerCost).DefaultIfEmpty().Min());
+                                : options.Where(o => o.GenericPowerCost > 0).Select(o => o.GenericPowerCost).DefaultIfEmpty().Min(),
+                            // Earlier instructions of this action, and earlier executions of an echoed spell, have already happened.
+                            preview: (shownState ?? state) with { PlayerZones = zones, CardObjects = cards, RunePools = pools, PendingPayment = null,
+                                ObjectLocations = ReconcileObjectLocations(locations ?? state.ObjectLocations, zones) });
                     }
                     if (selected == "DECLINE") { declinedOptional = true; continue; }
                     if (resources.FirstOrDefault(r => r.Choice.Id == selected) is { } resource) {
@@ -177,13 +180,9 @@ public sealed partial class CoreRuleEngine
                         option.Kind == "BANISH", option.Kind != "BANISH", unitBefore.Tags.Contains(CardObjectTags.EquipmentCard), unitBefore.Tags.Contains(CardObjectTags.UnitCard), []);
                 }
             }
-            frame.CurrentDestructionDrawFrame = remaining.Any(id => cards.TryGetValue(id, out var unit)
-                && (IsBomb(unit) || AttachedRuleTextRules.Instances(zones, cards, unit).Any(i => UnitDestroyedTriggerSpecRules.SelfDrawTriggers(i.CardNo).Count > 0
-                    || UnitDestroyedTriggerSpecRules.LastBreathRuneCallTriggers(i.CardNo).Count > 0
-                    || UnitDestroyedTriggerSpecRules.BaseTokenCreationTriggers(i.CardNo).Count > 0
-                    || UnitDestroyedTriggerSpecRules.TryGetTrigger(i.CardNo, UnitDestroyedTriggerSpecRules.IsLastBreathPowerfulDrawTrigger, out _)
-                    || IsInsightSource(i.CardNo, "LAST_BREATH")
-                    || UnitDestroyedTriggerSpecRules.LastBreathBattlefieldDamageTriggers(i.CardNo).Count > 0)))
+            // CN 383.2.c.3: every last breath of the group looks at the board as it stood
+            // before the first of them left, whichever card grants it.
+            frame.CurrentDestructionDrawFrame = remaining.Count > 0
                 ? CapturePublicMightFrame(state, zones, cards, locations) : null;
 
             return scope;

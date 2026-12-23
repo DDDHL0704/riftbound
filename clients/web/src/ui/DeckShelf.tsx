@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { client } from "../net/client";
+import { smallArt } from "../game/art";
 import { cardInfo } from "../game/cards";
 import { deckProblems, exportDeck, parseDeck, saveDeck, useCustomDecks, type CustomDeck } from "../game/decks";
 import { copyText } from "./RoomCode";
@@ -80,7 +81,7 @@ export function DeckGrid({
         const champion = cardInfo(d.championCardNo);
         return (
           <button key={d.id} role="radio" aria-checked={d.id === selected} className={`deck${d.id === selected ? " deck--on" : ""}`} disabled={disabled} onClick={() => onPick(d.id)}>
-            {champion?.image && <img src={champion.image} alt="" loading="lazy" />}
+            {champion?.image && <img src={smallArt(champion.image)} alt="" loading="lazy" />}
             <span className="deck__name">
               {"custom" in d && <em className="deck__tag">自定义</em>}
               {d.name}

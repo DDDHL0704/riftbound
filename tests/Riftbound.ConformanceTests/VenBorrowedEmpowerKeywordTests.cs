@@ -40,7 +40,7 @@ public sealed class VenBorrowedEmpowerKeywordTests
         await Reject(state, "P2", new ActivateAbilityCommand("BORROWER", id, []));
         await Reject(state, "P1", new ActivateAbilityCommand("BORROWER", id, ["BORROWER"]));
         await Reject(state, "P1", new ActivateAbilityCommand("BORROWER", id, [], OptionalCosts: ["FORGED"]));
-        var game = new Driver(state);
+        var game = new Driver(state); state = game.State;
         await game.Act("P1", new ActivateAbilityCommand("BORROWER", id, []));
         Assert.True(game.State.CardObjects["BORROWER"].IsExhausted);
         Assert.False(game.State.CardObjects["BORROWER"].IsEmpowered);

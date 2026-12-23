@@ -275,6 +275,17 @@ test("one effect takes a unit once, whatever another or the echo does to it", ()
   assert.ok(done(skipDeadTargets(skipped(answer(play([encore("X", "Y")], 1), "X")))));
 });
 
+test("an effect that has to have a target and finds none is offered neither for the spell nor for its echo", () => {
+  // As the server lists them with no unit on the table: +1 can do without one, and the look at the deck chooses later.
+  const { modeChoices, ...rest } = encore();
+  const alone = { ...rest, modeChoices: [...modeChoices, { mode: "LOOK", minTargetCount: 0, maxTargetCount: 0, deferredDeckChoice: true, targetChoicesByIndex: null }] };
+  const ways = (req) => (objectActions(prompt([req])).get("SPELL") ?? []).map((a) => a.effect);
+  const left = ["随从＋战力", "随从＋查看", "战力＋查看"];
+  assert.deepEqual([ways(alone), offered(tick(play([alone]), GRANTED))], [left, left]);
+  // One effect is not two: the card cannot be played.
+  assert.deepEqual(ways({ ...rest, modeChoices: modeChoices.slice(0, 2) }), []);
+});
+
 test("only the ways to play the card that are paid alike are ways to repeat it", () => {
   // The same card played from the graveyard for its flow cost.
   const flow = rocket.map((r) => ({ ...r, flowCostChoiceId: "FLOW:1" }));
@@ -349,6 +360,23 @@ test("a unit only the echo aims at counts for what the spell costs less", () => 
   assert.deepEqual(withPowerCut(aimed).sel.optionalCosts, aimed.sel.optionalCosts);
   const mana = tick(aimed, LESS_MANA);
   assert.deepEqual(withPowerCut(mana).sel.optionalCosts, mana.sel.optionalCosts);
+});
+
+test("what she takes off is offered too when only the effect the echo has can aim at her", () => {
+  // 火箭轰击 at an equipment, and its echo at 艾瑞莉娅 in the base: the server lists the two choices with that effect alone.
+  const cuts = [LESS_MANA, LESS_POWER].map((id) => ({ id, label: id, objectIds: ["IRELIA"] }));
+  // Any other cost that effect alone has is not the echo's to pay.
+  const atUnit = { ...rocket[0], ...target(["U1", "IRELIA"], { targetScopeLabel: "基地单位" }), optionalCostChoices: [...rocket[0].optionalCostChoices, { id: "OWN", label: "OWN" }, ...cuts] };
+  const ids = (pick) => offeredCosts(pick).map((c) => c.id);
+  const asked = answer(tick(answer(play([atUnit, rocket[1]], 1), "E1"), "ECHO"), "对基地单位造成 4 点伤害");
+  assert.deepEqual([ids(asked), ids(answer(asked, "U1"))], [["ECHO"], ["ECHO"]]);
+  const aimed = answer(asked, "IRELIA");
+  assert.deepEqual(ids(aimed), ["ECHO", LESS_MANA, LESS_POWER]);
+  const less = tick(aimed, LESS_MANA);
+  assert.deepEqual([sent(less).optionalCosts, sent(tick(less, LESS_POWER)).optionalCosts], [["ECHO", LESS_MANA], ["ECHO", LESS_POWER]]);
+  assert.deepEqual([tick(less, "ECHO"), rewind(less, 2), answer(rewind(less, 3), "U1")].map((p) => p.sel.optionalCosts), [[], ["ECHO"], ["ECHO"]]);
+  // Aimed at her twice over, each choice is there once.
+  assert.deepEqual(ids(answer(tick(answer(play([atUnit, rocket[1]]), "IRELIA"), "ECHO"), "对基地单位造成 4 点伤害", "IRELIA")), ["ECHO", "OWN", LESS_MANA, LESS_POWER]);
 });
 
 test("what she takes off goes with the echo aimed at her, or once that aims at another", () => {

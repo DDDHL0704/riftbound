@@ -54,6 +54,8 @@ public sealed partial class CoreRuleEngine
             if (ev.Payload.GetValueOrDefault(EmpowerInteractionCaptureKey) is not EmpowerInteractionObservation[] observations) continue;
             found = true;
             events[index] = ev with { Payload = ev.Payload.Where(p => p.Key != EmpowerInteractionCaptureKey).ToDictionary(p => p.Key, p => p.Value) };
+            // The point for a burnout (CN 432.3) can have ended the match; nothing follows then.
+            if (result.State.Status != MatchStatuses.InProgress) continue;
             foreach (var (o, ordinal) in observations.Select((o, ordinal) => (o, ordinal))) {
                 var source = o.Context.Source;
                 if (o.Context.ReflexiveTick is null && ev.Kind != "OBJECT_EMPOWERED" && before.CardObjects.TryGetValue(source.ObjectId, out var old)
@@ -110,7 +112,8 @@ public sealed partial class CoreRuleEngine
 
     private static string[] EmpowerInteractionTargets(MatchState state, StackItemState item)
     {
-        var c = item.EmpowerInteraction!; var spec = EmpowerInteractionDefinition(c.CardNo)!;
+        var c = item.EmpowerInteraction!;
+        if (c.Source is null || EmpowerInteractionDefinition(c.CardNo) is not { } spec) return [];
         return state.CardObjects.Values.Where(card => !card.IsFaceDown && (spec.Effect switch {
             "DISENCHANT_OR_DESTROY_EQUIPMENT" => card.Tags.Contains(CardObjectTags.EquipmentCard)
                 && IsObjectOnField(state.PlayerZones, card.ObjectId) && card.ControllerId != item.ControllerId,
@@ -121,7 +124,8 @@ public sealed partial class CoreRuleEngine
                 && IsWhereSourceIs(state, item.SourceObjectId, c.Source.Generation, card.ObjectId),
             "PLAY_GRAVEYARD_UNIT" => state.PlayerZones[item.ControllerId].Graveyard.Contains(card.ObjectId)
                 && IsEmpowerInteractionPlayableUnit(card, spec),
-            "MILL_THEN_PLAY_OPPONENT_UNIT" when c.ReflexiveTick is not null => state.PlayerZones[c.Opponent!].Graveyard.Contains(card.ObjectId)
+            "MILL_THEN_PLAY_OPPONENT_UNIT" when c.ReflexiveTick is not null
+                => state.PlayerZones.GetValueOrDefault(c.Opponent ?? "")?.Graveyard.Contains(card.ObjectId) == true
                 && IsEmpowerInteractionPlayableUnit(card, spec),
             _ => false
         }) && TargetProtectionRules.IsLegalActivatedSkillTarget(state, item.ControllerId, card.ObjectId))
@@ -202,10 +206,11 @@ public sealed partial class CoreRuleEngine
         return PrepareTriggerConfirmation(new(true, null, next, events, ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next)));
     }
 
+    // CN 383.3.a, 388.4: "you may" was answered when the skill was confirmed with this unit. Resolving it plays the unit.
     private static CardBehaviorDefinition EmpowerInteractionPlayBehavior(EmpowerInteractionContext c)
         => new(c.CardNo, "强化触发：从废牌堆打出单位", 0, EmpowerInteractionEffect, 0, 0,
             EffectPlaySourceZone: "GRAVEYARD", EffectPlayIgnoreBaseMana: true, EffectPlayIgnoreBasePower: true,
-            EffectPlayDestination: c.Opponent is null ? "BASE" : "ANY", EffectPlayOptional: true,
+            EffectPlayDestination: c.Opponent is null ? "BASE" : "ANY",
             MaxTargetManaCost: EmpowerInteractionDefinition(c.CardNo)!.MaximumMana ?? 0,
             MaxTargetPowerCost: EmpowerInteractionDefinition(c.CardNo)!.MaximumPower);
 
@@ -219,7 +224,7 @@ public sealed partial class CoreRuleEngine
         var events = new List<GameEvent>();
         if (spec.Effect == "MILL_THEN_PLAY_OPPONENT_UNIT" && c.ReflexiveTick is null) {
             var owner = c.Opponent!;
-            ApplyMillToPlayer(zones, cards, owner, spec.MillCount, item.SourceObjectId, events);
+            var burn = ApplyBurnToPlayer(state, zones, cards, state.PlayerScores, owner, spec.MillCount, state.RngCursor, item, events);
             // CN 387: the embedded trigger is confirmed after its parent finishes,
             // with its own targets and response window, even if no cards burned.
             events.Add(new("EMPOWER_MILL_COMPLETED", "燃烧指示完成，内嵌打出技能等待确认", new Dictionary<string, object?> {
@@ -227,7 +232,8 @@ public sealed partial class CoreRuleEngine
                 [EmpowerInteractionCaptureKey] = new[] { new EmpowerInteractionObservation(item.ControllerId,
                     c with { ReflexiveTick = RuleChoices.Value?.CompletionTick ?? state.Tick + 1 }) } }));
             return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards, Events = events,
-                ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, zones) };
+                ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, zones), PlayerScores = burn.PlayerScores,
+                WinnerPlayerId = burn.WinnerPlayerId, RngCursor = burn.RngCursor };
         }
         var id = item.TargetObjectIds.SingleOrDefault();
         if (id is null || !StackObjectRules.ReferencesCurrentObject(state, item, id) || !EmpowerInteractionTargets(state, item).Contains(id))
@@ -256,7 +262,7 @@ public sealed partial class CoreRuleEngine
             && p.PlayerId == p.Parent.ControllerId && p.SourcePlayerId == c.Opponent
             && (c.Opponent is null || c.ReflexiveTick is not null)
             && p.SourceZone == "GRAVEYARD" && !p.IgnoreAllCosts && p.IgnoreBaseMana && p.IgnoreBasePower
-            && p.ManaReduction == 0 && p.DestinationPolicy == (c.Opponent is null ? "BASE" : "ANY") && p.Optional
+            && p.ManaReduction == 0 && p.DestinationPolicy == (c.Opponent is null ? "BASE" : "ANY") && !p.Optional
             && p.ViewedCardIds is null && p.RevealedHand is null && p.SourceReplay is null && !p.Parent.EffectPlayCompleted
             && p.Sources.Count > 0 && p.Sources.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(p.Parent.TargetObjectIds)
             && state.PlayerZones.TryGetValue(c.Opponent ?? p.PlayerId, out var zones)

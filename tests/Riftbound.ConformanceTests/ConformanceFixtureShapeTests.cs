@@ -745,14 +745,13 @@ public sealed class ConformanceFixtureShapeTests
               "cmdType": "DECLARE_BATTLE",
               "battlefieldId": "BATTLEFIELD:P1-MAIN",
               "attackerObjectIds": ["P1-BATTLEFIELD-GAREN"],
-              "defenderObjectIds": ["P2-BATTLEFIELD-MUTANT-KITTEN"],
-              "battlefieldTargetObjectIds": ["  P2-BATTLEFIELD-LEFT  ", [], "   ", true, "P2-BATTLEFIELD-RIGHT"]
+              "defenderObjectIds": ["  P2-BATTLEFIELD-LEFT  ", [], "   ", true, "P2-BATTLEFIELD-RIGHT"]
             }
             """).RootElement));
 
         Assert.Equal(new[] { "P2-UNIT-001", "P2-UNIT-002" }, playCard.TargetObjectIds);
         Assert.Equal(new[] { "ECHO", "RECYCLE_RUNE:P1-RUNE-BLUE" }, playCard.OptionalCosts);
-        Assert.Equal(new[] { "P2-BATTLEFIELD-LEFT", "P2-BATTLEFIELD-RIGHT" }, declareBattle.BattlefieldTargetObjectIds);
+        Assert.Equal(new[] { "P2-BATTLEFIELD-LEFT", "P2-BATTLEFIELD-RIGHT" }, declareBattle.DefenderObjectIds);
     }
 
     [Fact]
@@ -2130,7 +2129,6 @@ public sealed class ConformanceFixtureShapeTests
               "attackerObjectIds": [" P1-CURRENT-ATTACKER "],
               "defenderObjectIds": [" P2-CURRENT-DEFENDER "],
               "optionalCosts": [" COMBAT_ASSIGNMENT "],
-              "battlefieldTargetObjectIds": [" P2-CURRENT-BATTLEFIELD-TARGET "],
               "sourceRequirements": [
                 {
                   "sourceObjectId": "P1-VISIBLE-SOURCE",
@@ -2150,7 +2148,6 @@ public sealed class ConformanceFixtureShapeTests
               "attackerObjectIds": ["P1-CURRENT-ATTACKER", null, { "id": "P1-UNREADABLE-ATTACKER" }, " "],
               "defenderObjectIds": [false, " P2-CURRENT-DEFENDER "],
               "optionalCosts": [7, " COMBAT_ASSIGNMENT "],
-              "battlefieldTargetObjectIds": [{ "id": "P2-UNREADABLE-BATTLEFIELD-TARGET" }, " P2-CURRENT-BATTLEFIELD-TARGET "],
               "sourceRequirements": [
                 {
                   "sourceObjectId": "P1-VISIBLE-SOURCE",
@@ -2170,7 +2167,6 @@ public sealed class ConformanceFixtureShapeTests
               "attackerObjectIds": "P1-CURRENT-ATTACKER",
               "defenderObjectIds": { "0": "P2-CURRENT-DEFENDER" },
               "optionalCosts": null,
-              "battlefieldTargetObjectIds": { "ids": ["P2-CURRENT-BATTLEFIELD-TARGET"] },
               "sourceRequirements": [
                 {
                   "sourceObjectId": "P1-VISIBLE-SOURCE",
@@ -2203,23 +2199,19 @@ public sealed class ConformanceFixtureShapeTests
         Assert.Equal(["P1-CURRENT-ATTACKER"], command.AttackerObjectIds);
         Assert.Equal(["P2-CURRENT-DEFENDER"], command.DefenderObjectIds);
         Assert.Equal(["COMBAT_ASSIGNMENT"], command.OptionalCosts);
-        Assert.Equal(["P2-CURRENT-BATTLEFIELD-TARGET"], command.BattlefieldTargetObjectIds);
 
         Assert.Equal(["P1-CURRENT-ATTACKER"], unreadableCurrent.AttackerObjectIds);
         Assert.Equal(["P2-CURRENT-DEFENDER"], unreadableCurrent.DefenderObjectIds);
         Assert.Equal(["COMBAT_ASSIGNMENT"], unreadableCurrent.OptionalCosts);
-        Assert.Equal(["P2-CURRENT-BATTLEFIELD-TARGET"], unreadableCurrent.BattlefieldTargetObjectIds);
 
         Assert.Empty(malformedCurrent.AttackerObjectIds ?? []);
         Assert.Empty(malformedCurrent.DefenderObjectIds ?? []);
         Assert.Empty(malformedCurrent.OptionalCosts ?? []);
-        Assert.Empty(malformedCurrent.BattlefieldTargetObjectIds ?? []);
 
         Assert.Equal(string.Empty, aliasOnly.BattlefieldId);
         Assert.Empty(aliasOnly.AttackerObjectIds ?? []);
         Assert.Empty(aliasOnly.DefenderObjectIds ?? []);
         Assert.Empty(aliasOnly.OptionalCosts ?? []);
-        Assert.Empty(aliasOnly.BattlefieldTargetObjectIds ?? []);
     }
 
     [Fact]

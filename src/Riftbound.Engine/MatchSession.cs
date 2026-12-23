@@ -120,7 +120,9 @@ public sealed record CardObjectState
 
     public int Damage { get; init; }
 
-    public IReadOnlyList<string> UntilEndOfTurnEffects { get; init; }
+    // Rules add to these two lists in any order. They always stand in the order a save is read back in, because after a restart
+    // the replayed state is compared with the save by its hash, which sees the order too.
+    public IReadOnlyList<string> UntilEndOfTurnEffects { get; init => field = TextLists.Sorted(value); }
 
     public bool IsFaceDown { get; init; }
 
@@ -134,7 +136,7 @@ public sealed record CardObjectState
 
     public bool IsExhausted { get; init; }
 
-    public IReadOnlyList<string> Tags { get; init; }
+    public IReadOnlyList<string> Tags { get; init => field = TextLists.Sorted(value); }
 
     public int ManaCost { get; init; }
 
@@ -400,7 +402,8 @@ public sealed partial record StackItemState
         SourceObjectId = Normalize(sourceObjectId);
         EffectKind = Normalize(effectKind);
         CardNo = Normalize(cardNo);
-        TargetObjectIds = NormalizeList(targetObjectIds);
+        // A target that became illegal leaves its place empty, because instructions go by the position (CN 355.11).
+        TargetObjectIds = (targetObjectIds ?? []).Select(id => id?.Trim() ?? string.Empty).ToArray();
         DamageAmount = Math.Max(0, damageAmount);
         EffectRepeatCount = Math.Max(1, effectRepeatCount);
         OptionalCosts = NormalizeList(optionalCosts);
@@ -517,6 +520,9 @@ public sealed partial record TriggerQueueItemState
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? EnqueuedAtTick { get; init; }
+    // Which moment of a spell's resolution earned this skill, when one command holds several (SpellMoment).
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? InstructionOrder { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? PermanentPlayStackItemId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -972,7 +978,7 @@ public sealed partial record MatchState
 
     public IReadOnlyDictionary<string, OfficialDecklist> PlayerDecklists { get; init; }
 
-    public IReadOnlyList<string> MulliganCompletedPlayerIds { get; init; }
+    public IReadOnlyList<string> MulliganCompletedPlayerIds { get; init => field = TextLists.Sorted(value); }
 
     public string? OpeningSecondActionPlayerId { get; init; }
 
@@ -980,7 +986,7 @@ public sealed partial record MatchState
 
     public string? PriorityPlayerId { get; init; }
 
-    public IReadOnlyList<string> PassedPriorityPlayerIds { get; init; }
+    public IReadOnlyList<string> PassedPriorityPlayerIds { get; init => field = TextLists.Sorted(value); }
 
     public IReadOnlyList<StackItemState> StackItems { get; init; }
 
@@ -988,17 +994,18 @@ public sealed partial record MatchState
 
     public string? FocusPlayerId { get; init; }
 
-    public IReadOnlyList<string> PassedFocusPlayerIds { get; init; }
+    public IReadOnlyList<string> PassedFocusPlayerIds { get; init => field = TextLists.Sorted(value); }
 
     public string? WinnerPlayerId { get; init; }
 
-    public IReadOnlyList<string> DestroyedUnitOwnerIdsThisTurn { get; init; }
+    public IReadOnlyList<string> DestroyedUnitOwnerIdsThisTurn { get; init => field = TextLists.Sorted(value); }
 
     public long Seed { get; init; }
 
     public long RngCursor { get; init; }
 
-    public IReadOnlyList<string> UntilEndOfTurnEffects { get; init; }
+    // In the order a save is read back in, like the lists of a card.
+    public IReadOnlyList<string> UntilEndOfTurnEffects { get; init => field = TextLists.Sorted(value); }
 
     public string? ExtraTurnPlayerId { get; init; }
 
@@ -1010,7 +1017,7 @@ public sealed partial record MatchState
             .OrderBy(effectId => effectId, StringComparer.Ordinal))
         {
             effects.Add(new ContinuousEffectState(
-                $"GLOBAL:{effectId}",
+                $"GLOBAL:{CoreRuleEngine.PublicEffectText(effectId)}",
                 "GLOBAL",
                 ContinuousEffectLayers.RuleText,
                 "UNTIL_END_OF_TURN"));
@@ -1213,7 +1220,7 @@ public sealed partial record MatchState
 
             foreach (var rawEffectId in cardObject.UntilEndOfTurnEffects.OrderBy(effectId => effectId, StringComparer.Ordinal))
             {
-                var effectId = CoreRuleEngine.PublicTemporaryActivationEffect(rawEffectId);
+                var effectId = CoreRuleEngine.PublicEffectText(rawEffectId);
                 if (BattleLimitedMarkers.PrivateMarker(effectId)) continue;
                 var battleGrant = cardObject.UntilEndOfTurnEffects.Select(text =>
                     BattleLimitedMarkers.TryGrant(text, out var grant) ? grant : null)
@@ -1258,7 +1265,7 @@ public sealed partial record MatchState
             .ToArray();
     }
 
-    private static bool IsInternalUntilEndOfTurnMarker(string effectId)
+    internal static bool IsInternalUntilEndOfTurnMarker(string effectId)
     {
         return BattleLimitedMarkers.PrivateMarker(effectId)
             || effectId.StartsWith(CoreRuleEngine.OptionalPlayCostReductionUsePrefix, StringComparison.Ordinal)
@@ -1566,7 +1573,7 @@ public sealed partial record MatchState
                 item.TimingContext,
                 item.TargetGenerations,
                 item.SourceConfirmed,
-                item.EffectPlayCompleted) { EffectPlayCount = item.EffectPlayCount, Showcase=item.Showcase, ReturnedEquipmentManaCost=item.ReturnedEquipmentManaCost, DestroyedUnitCosts=item.DestroyedUnitCosts, FlowPlay=item.FlowPlay, ObservedDeckPlay=item.ObservedDeckPlay, ObservedPlayPermission=item.ObservedPlayPermission, EndAbility = item.EndAbility, BombRebuild = item.BombRebuild, DestroyDeckPlay = item.DestroyDeckPlay, DeckPlayPendingCard = item.DeckPlayPendingCard, DeckPlayReflexive = item.DeckPlayReflexive, DeckPlaySequence = item.DeckPlaySequence, NextUnitPlayGrant = item.NextUnitPlayGrant, TurnUnitPlayBoon = item.TurnUnitPlayBoon, TurnUnitPlayDraw = item.TurnUnitPlayDraw, ResolutionDamageChoice = item.ResolutionDamageChoice, StandbyObserver = item.StandbyObserver, PlayedFromStandby = item.PlayedFromStandby, PlayedFromHand = item.PlayedFromHand, MovementFollowUp = item.MovementFollowUp, SourceReplay = item.SourceReplay, SourceReplayDecisionCompleted = item.SourceReplayDecisionCompleted, PermanentPlayTargetsPending = item.PermanentPlayTargetsPending, EmpowerActivation = item.EmpowerActivation, TemporaryActivation = item.TemporaryActivation, BorrowedExhaust = item.BorrowedExhaust, SelfMovement = item.SelfMovement, TargetedPowerAbility = item.TargetedPowerAbility, DamageDistribution = item.DamageDistribution, AttachmentObserver = item.AttachmentObserver, Tempered = item.Tempered, LegendAttachment = item.LegendAttachment, LegendDuelMovement = item.LegendDuelMovement, LegendFieldEffect = item.LegendFieldEffect, LegendUnitKeyword = item.LegendUnitKeyword, LegendUnitEffect = item.LegendUnitEffect, LegendEquipmentReady = item.LegendEquipmentReady, LegendDiscardDraw = item.LegendDiscardDraw, AzirMovement = item.AzirMovement, NamedUnitSwap = item.NamedUnitSwap, Equip = item.Equip, TriggerCost = item.TriggerCost, TokenEntryPlan = item.TokenEntryPlan, CompletedRepeatExecutions = item.CompletedRepeatExecutions, ReflexiveCopy = item.ReflexiveCopy, CreatedTokenReady = item.CreatedTokenReady, SelfCopySource = item.SelfCopySource, PermanentPlaySource = item.PermanentPlaySource, UnitEntryContext = item.UnitEntryContext, UnitPlayMight = item.UnitPlayMight, SourcePlayDraw = item.SourcePlayDraw, SourceUnitTokens = item.SourceUnitTokens, ReadyObjectTrigger = item.ReadyObjectTrigger, SourceReadied = item.SourceReadied, UnitBattleWinDraw = item.UnitBattleWinDraw, LegendBattleWinDraw = item.LegendBattleWinDraw, KhazixBattleWin = item.KhazixBattleWin, DravenBattleWinScore = item.DravenBattleWinScore, DravenBattleDeathScore = item.DravenBattleDeathScore, DrawHandThreshold = item.DrawHandThreshold, ModeExecutions = item.ModeExecutions, CompletedModeExecutions = item.CompletedModeExecutions, HeldContext = item.HeldContext, RepeatExecutions = item.RepeatExecutions, MovementDestinations = item.MovementDestinations, TargetStackSources = item.TargetStackSources, CompletedHandExecutions = item.CompletedHandExecutions, CompletedDeckExecutions = item.CompletedDeckExecutions, DeckChoiceCompleted = item.DeckChoiceCompleted, InsightCompleted = item.InsightCompleted, InsightContext = item.InsightContext, SivirRuneRecycle = item.SivirRuneRecycle, ConquestToken = item.ConquestToken, ConquestFlow = item.ConquestFlow, ConquestSource = item.ConquestSource, SourceBoonMight = item.SourceBoonMight, DeathRevealContext = item.DeathRevealContext, HandDiscardObserver = item.HandDiscardObserver, DeathObserver = item.DeathObserver, MovementObserver = item.MovementObserver, FieldContext = item.FieldContext, LastBreathMight = item.LastBreathMight, LastBreathUnitCreation = item.LastBreathUnitCreation, LastBreathRuneCall = item.LastBreathRuneCall, LastBreathDraw = item.LastBreathDraw, LastBreathBattlefieldDamage = item.LastBreathBattlefieldDamage, DelayedEmpower = item.DelayedEmpower, DelayedControlLoss = item.DelayedControlLoss, EmpowerOtherObserver = item.EmpowerOtherObserver, OutsideHandPlayObserver = item.OutsideHandPlayObserver, HighCostPlayObserver = item.HighCostPlayObserver, DelayedDestruction = item.DelayedDestruction, DamageDestruction = item.DamageDestruction, GraveyardPlay = item.GraveyardPlay, MightySkill = item.MightySkill, BattlefieldConquestMight = item.BattlefieldConquestMight, BattlefieldConquestMill = item.BattlefieldConquestMill, BattlefieldConquest = item.BattlefieldConquest, UnitConquestReturn = item.UnitConquestReturn, BattlefieldConquestConsumeBoon = item.BattlefieldConquestConsumeBoon, BattlefieldConquestDiscardDraw = item.BattlefieldConquestDiscardDraw, BattlefieldConquestReadyEquipment = item.BattlefieldConquestReadyEquipment, LegendConquest = item.LegendConquest, UnitConquest = item.UnitConquest, ReflexiveDuel = item.ReflexiveDuel, BeginningRecycle = item.BeginningRecycle, BeginningRune = item.BeginningRune, BeginningDraw = item.BeginningDraw, EphemeralStart = item.EphemeralStart, BattlefieldStart = item.BattlefieldStart, LocationDamage = item.LocationDamage, SpellContext = item.SpellContext, RecastContext = item.RecastContext, AfterPlayRecycle = item.AfterPlayRecycle, RecycledUnit = item.RecycledUnit, PlayCost = item.PlayCost, DepartedTokenTargets = item.DepartedTokenTargets, EmpowerInteraction = item.EmpowerInteraction, RecycleMightActivation = item.RecycleMightActivation, SelfMightActivation = item.SelfMightActivation, TimingAlias = item.TimingAlias, UnitEvent = item.UnitEvent, SimpleActivation = item.SimpleActivation, NativeUnitActivation = item.NativeUnitActivation })
+                item.EffectPlayCompleted) { EffectPlayCount = item.EffectPlayCount, Showcase=item.Showcase, ReturnedEquipmentManaCost=item.ReturnedEquipmentManaCost, DestroyedUnitCosts=item.DestroyedUnitCosts, FlowPlay=item.FlowPlay, ObservedDeckPlay=item.ObservedDeckPlay, ObservedPlayPermission=item.ObservedPlayPermission, EndAbility = item.EndAbility, BombRebuild = item.BombRebuild, DestroyDeckPlay = item.DestroyDeckPlay, DeckPlayPendingCard = item.DeckPlayPendingCard, DeckPlayReflexive = item.DeckPlayReflexive, DeckPlaySequence = item.DeckPlaySequence, NextUnitPlayGrant = item.NextUnitPlayGrant, TurnUnitPlayBoon = item.TurnUnitPlayBoon, TurnUnitPlayDraw = item.TurnUnitPlayDraw, ResolutionDamageChoice = item.ResolutionDamageChoice, StandbyObserver = item.StandbyObserver, PlayedFromStandby = item.PlayedFromStandby, PlayedFromHand = item.PlayedFromHand, MovementFollowUp = item.MovementFollowUp, SourceReplay = item.SourceReplay, SourceReplayDecisionCompleted = item.SourceReplayDecisionCompleted, PermanentPlayTargetsPending = item.PermanentPlayTargetsPending, EmpowerActivation = item.EmpowerActivation, TemporaryActivation = item.TemporaryActivation, BorrowedExhaust = item.BorrowedExhaust, SelfMovement = item.SelfMovement, TargetedPowerAbility = item.TargetedPowerAbility, DamageDistribution = item.DamageDistribution, AttachmentObserver = item.AttachmentObserver, Tempered = item.Tempered, LegendAttachment = item.LegendAttachment, LegendDuelMovement = item.LegendDuelMovement, LegendFieldEffect = item.LegendFieldEffect, LegendUnitKeyword = item.LegendUnitKeyword, LegendUnitEffect = item.LegendUnitEffect, LegendEquipmentReady = item.LegendEquipmentReady, LegendDiscardDraw = item.LegendDiscardDraw, AzirMovement = item.AzirMovement, NamedUnitSwap = item.NamedUnitSwap, Equip = item.Equip, TriggerCost = item.TriggerCost, TokenEntryPlan = item.TokenEntryPlan, CompletedRepeatExecutions = item.CompletedRepeatExecutions, ReflexiveCopy = item.ReflexiveCopy, CreatedTokenReady = item.CreatedTokenReady, SelfCopySource = item.SelfCopySource, PermanentPlaySource = item.PermanentPlaySource, UnitEntryContext = item.UnitEntryContext, UnitPlayMight = item.UnitPlayMight, SourcePlayDraw = item.SourcePlayDraw, SourceUnitTokens = item.SourceUnitTokens, ReadyObjectTrigger = item.ReadyObjectTrigger, SourceReadied = item.SourceReadied, UnitBattleWinDraw = item.UnitBattleWinDraw, LegendBattleWinDraw = item.LegendBattleWinDraw, KhazixBattleWin = item.KhazixBattleWin, DravenBattleWinScore = item.DravenBattleWinScore, DravenBattleDeathScore = item.DravenBattleDeathScore, DrawHandThreshold = item.DrawHandThreshold, ModeExecutions = item.ModeExecutions, CompletedModeExecutions = item.CompletedModeExecutions, HeldContext = item.HeldContext, RepeatExecutions = item.RepeatExecutions, MovementDestinations = item.MovementDestinations, TargetStackSources = item.TargetStackSources, CompletedHandExecutions = item.CompletedHandExecutions, CompletedDeckExecutions = item.CompletedDeckExecutions, DeckChoiceCompleted = item.DeckChoiceCompleted, InsightCompleted = item.InsightCompleted, InsightContext = item.InsightContext, SivirRuneRecycle = item.SivirRuneRecycle, ConquestToken = item.ConquestToken, ConquestFlow = item.ConquestFlow, ConquestSource = item.ConquestSource, SourceBoonMight = item.SourceBoonMight, DeathRevealContext = item.DeathRevealContext, HandDiscardObserver = item.HandDiscardObserver, DeathObserver = item.DeathObserver, MovementObserver = item.MovementObserver, FieldContext = item.FieldContext, LastBreathMight = item.LastBreathMight, LastBreathUnitCreation = item.LastBreathUnitCreation, LastBreathRuneCall = item.LastBreathRuneCall, LastBreathDraw = item.LastBreathDraw, LastBreathBattlefieldDamage = item.LastBreathBattlefieldDamage, DelayedEmpower = item.DelayedEmpower, DelayedControlLoss = item.DelayedControlLoss, EmpowerOtherObserver = item.EmpowerOtherObserver, OutsideHandPlayObserver = item.OutsideHandPlayObserver, HighCostPlayObserver = item.HighCostPlayObserver, DelayedDestruction = item.DelayedDestruction, DamageDestruction = item.DamageDestruction, GraveyardPlay = item.GraveyardPlay, MightySkill = item.MightySkill, BattlefieldConquestMight = item.BattlefieldConquestMight, BattlefieldConquestMill = item.BattlefieldConquestMill, BattlefieldConquest = item.BattlefieldConquest, UnitConquestReturn = item.UnitConquestReturn, BattlefieldConquestConsumeBoon = item.BattlefieldConquestConsumeBoon, BattlefieldConquestDiscardDraw = item.BattlefieldConquestDiscardDraw, BattlefieldConquestReadyEquipment = item.BattlefieldConquestReadyEquipment, LegendConquest = item.LegendConquest, UnitConquest = item.UnitConquest, ReflexiveDuel = item.ReflexiveDuel, BeginningRecycle = item.BeginningRecycle, BeginningRune = item.BeginningRune, BeginningDraw = item.BeginningDraw, EphemeralStart = item.EphemeralStart, BattlefieldStart = item.BattlefieldStart, LocationDamage = item.LocationDamage, SpellContext = item.SpellContext, RecastContext = item.RecastContext, AfterPlayRecycle = item.AfterPlayRecycle, RecycledUnit = item.RecycledUnit, PlayCost = item.PlayCost, DepartedTokenTargets = item.DepartedTokenTargets, EmpowerInteraction = item.EmpowerInteraction, RecycleMightActivation = item.RecycleMightActivation, SelfMightActivation = item.SelfMightActivation, LegendPlayCost = item.LegendPlayCost, UnitEventMovementBattlefield = item.UnitEventMovementBattlefield, TimingAlias = item.TimingAlias, UnitEvent = item.UnitEvent, SimpleActivation = item.SimpleActivation, NativeUnitActivation = item.NativeUnitActivation })
 
             .ToArray();
     }
@@ -1581,7 +1588,7 @@ public sealed partial record MatchState
                 item.SourceObjectId,
                 item.EffectKind,
                 item.TriggeredByEventKind,
-                item.TimingContext) { ControllerOrderConfirmed = item.ControllerOrderConfirmed, EnqueuedAtTick = item.EnqueuedAtTick, PermanentPlayStackItemId = item.PermanentPlayStackItemId, EndAbility = item.EndAbility, BombRebuild = item.BombRebuild, NextUnitPlayGrant = item.NextUnitPlayGrant, TurnUnitPlayBoon = item.TurnUnitPlayBoon, TurnUnitPlayDraw = item.TurnUnitPlayDraw, StandbyObserver = item.StandbyObserver, DamageDistribution = item.DamageDistribution, AttachmentObserver = item.AttachmentObserver, Tempered = item.Tempered, ReflexiveCopy = item.ReflexiveCopy, CreatedTokenReady = item.CreatedTokenReady, UnitEntryContext = item.UnitEntryContext, UnitPlayMight = item.UnitPlayMight, SourcePlayDraw = item.SourcePlayDraw, SourceUnitTokens = item.SourceUnitTokens, ReadyObjectTrigger = item.ReadyObjectTrigger, SourceReadied = item.SourceReadied, UnitBattleWinDraw = item.UnitBattleWinDraw, LegendBattleWinDraw = item.LegendBattleWinDraw, KhazixBattleWin = item.KhazixBattleWin, DravenBattleWinScore = item.DravenBattleWinScore, DravenBattleDeathScore = item.DravenBattleDeathScore, DrawHandThreshold = item.DrawHandThreshold, SourceCardNo = item.SourceCardNo, HeldContext = item.HeldContext, InsightContext = item.InsightContext, SivirRuneRecycle = item.SivirRuneRecycle, ConquestToken = item.ConquestToken, ConquestFlow = item.ConquestFlow, ConquestSource = item.ConquestSource, DeathRevealContext = item.DeathRevealContext, HandDiscardObserver = item.HandDiscardObserver, DeathObserver = item.DeathObserver, MovementObserver = item.MovementObserver, FieldContext = item.FieldContext, LastBreathMight = item.LastBreathMight, LastBreathUnitCreation = item.LastBreathUnitCreation, LastBreathRuneCall = item.LastBreathRuneCall, LastBreathDraw = item.LastBreathDraw, LastBreathBattlefieldDamage = item.LastBreathBattlefieldDamage, DelayedEmpower = item.DelayedEmpower, DelayedControlLoss = item.DelayedControlLoss, EmpowerOtherObserver = item.EmpowerOtherObserver, OutsideHandPlayObserver = item.OutsideHandPlayObserver, HighCostPlayObserver = item.HighCostPlayObserver, DelayedDestruction = item.DelayedDestruction, DamageDestruction = item.DamageDestruction, GraveyardPlay = item.GraveyardPlay, MightySkill = item.MightySkill, BattlefieldConquestMight = item.BattlefieldConquestMight, BattlefieldConquestMill = item.BattlefieldConquestMill, BattlefieldConquest = item.BattlefieldConquest, UnitConquestReturn = item.UnitConquestReturn, BattlefieldConquestConsumeBoon = item.BattlefieldConquestConsumeBoon, BattlefieldConquestDiscardDraw = item.BattlefieldConquestDiscardDraw, BattlefieldConquestReadyEquipment = item.BattlefieldConquestReadyEquipment, LegendConquest = item.LegendConquest, UnitConquest = item.UnitConquest, ReflexiveDuel = item.ReflexiveDuel, BeginningRecycle = item.BeginningRecycle, BeginningRune = item.BeginningRune, BeginningDraw = item.BeginningDraw, EphemeralStart = item.EphemeralStart, BattlefieldStart = item.BattlefieldStart, SpellContext = item.SpellContext, RecastContext = item.RecastContext, EmpowerInteraction = item.EmpowerInteraction, TimingAlias = item.TimingAlias, UnitEvent = item.UnitEvent })
+                item.TimingContext) { ControllerOrderConfirmed = item.ControllerOrderConfirmed, EnqueuedAtTick = item.EnqueuedAtTick, InstructionOrder = item.InstructionOrder, PermanentPlayStackItemId = item.PermanentPlayStackItemId, EndAbility = item.EndAbility, BombRebuild = item.BombRebuild, NextUnitPlayGrant = item.NextUnitPlayGrant, TurnUnitPlayBoon = item.TurnUnitPlayBoon, TurnUnitPlayDraw = item.TurnUnitPlayDraw, StandbyObserver = item.StandbyObserver, DamageDistribution = item.DamageDistribution, AttachmentObserver = item.AttachmentObserver, Tempered = item.Tempered, ReflexiveCopy = item.ReflexiveCopy, CreatedTokenReady = item.CreatedTokenReady, UnitEntryContext = item.UnitEntryContext, UnitPlayMight = item.UnitPlayMight, SourcePlayDraw = item.SourcePlayDraw, SourceUnitTokens = item.SourceUnitTokens, ReadyObjectTrigger = item.ReadyObjectTrigger, SourceReadied = item.SourceReadied, UnitBattleWinDraw = item.UnitBattleWinDraw, LegendBattleWinDraw = item.LegendBattleWinDraw, KhazixBattleWin = item.KhazixBattleWin, DravenBattleWinScore = item.DravenBattleWinScore, DravenBattleDeathScore = item.DravenBattleDeathScore, DrawHandThreshold = item.DrawHandThreshold, SourceCardNo = item.SourceCardNo, HeldContext = item.HeldContext, InsightContext = item.InsightContext, SivirRuneRecycle = item.SivirRuneRecycle, ConquestToken = item.ConquestToken, ConquestFlow = item.ConquestFlow, ConquestSource = item.ConquestSource, DeathRevealContext = item.DeathRevealContext, HandDiscardObserver = item.HandDiscardObserver, DeathObserver = item.DeathObserver, MovementObserver = item.MovementObserver, FieldContext = item.FieldContext, LastBreathMight = item.LastBreathMight, LastBreathUnitCreation = item.LastBreathUnitCreation, LastBreathRuneCall = item.LastBreathRuneCall, LastBreathDraw = item.LastBreathDraw, LastBreathBattlefieldDamage = item.LastBreathBattlefieldDamage, DelayedEmpower = item.DelayedEmpower, DelayedControlLoss = item.DelayedControlLoss, EmpowerOtherObserver = item.EmpowerOtherObserver, OutsideHandPlayObserver = item.OutsideHandPlayObserver, HighCostPlayObserver = item.HighCostPlayObserver, DelayedDestruction = item.DelayedDestruction, DamageDestruction = item.DamageDestruction, GraveyardPlay = item.GraveyardPlay, MightySkill = item.MightySkill, BattlefieldConquestMight = item.BattlefieldConquestMight, BattlefieldConquestMill = item.BattlefieldConquestMill, BattlefieldConquest = item.BattlefieldConquest, UnitConquestReturn = item.UnitConquestReturn, BattlefieldConquestConsumeBoon = item.BattlefieldConquestConsumeBoon, BattlefieldConquestDiscardDraw = item.BattlefieldConquestDiscardDraw, BattlefieldConquestReadyEquipment = item.BattlefieldConquestReadyEquipment, LegendConquest = item.LegendConquest, UnitConquest = item.UnitConquest, ReflexiveDuel = item.ReflexiveDuel, BeginningRecycle = item.BeginningRecycle, BeginningRune = item.BeginningRune, BeginningDraw = item.BeginningDraw, EphemeralStart = item.EphemeralStart, BattlefieldStart = item.BattlefieldStart, SpellContext = item.SpellContext, RecastContext = item.RecastContext, EmpowerInteraction = item.EmpowerInteraction, TimingAlias = item.TimingAlias, UnitEvent = item.UnitEvent })
             .ToArray();
     }
 
@@ -1697,6 +1704,10 @@ public sealed partial record ResolutionResult(
     public bool IsDuplicate { get; init; }
     public bool SuppressDuplicateReplay { get; init; }
 
+    // Only this player may notice the command: they kept a card found by a private look, which nobody else knows of.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? OnlyFor { get; init; }
+
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<WsServerMessage> EventMessages { get; init; } = [];
 
@@ -1754,8 +1765,7 @@ public sealed partial record ResolutionResult(
         if (trigger.StandbyObserver?.Unit is not null) return trigger.EffectKind == CoreRuleEngine.StandbyHiddenReadyEffect
             ? "背面放置卡牌：让来源单位活跃" : trigger.EffectKind == CoreRuleEngine.StandbyPlayedEquipmentTokenEffect
                 ? "从背面打出卡牌：打出休眠装备指示物" : "从背面打出卡牌：对敌方单位造成伤害";
-        if (trigger.HighCostPlayObserver is not null) return CoreRuleEngine.HighCostReadiesSource(trigger.SourceCardNo)
-            ? "打出高费用卡牌：让来源活跃" : "打出高费用单位、装备或主动技能：横置并活跃符文";
+        if (trigger.HighCostPlayObserver is { } highCost) return CoreRuleEngine.HighCostPlayLabel(highCost.CardNo).Name;
         if (trigger.ConquestSource is not null) return "征服效果：获得分数";
         if (trigger.FieldContext?.Kind == CoreRuleEngine.StunReadyPowerKind) return "眩晕敌方单位：活跃来源并获得战力";
         if (trigger.FieldContext?.Kind == CoreRuleEngine.StunBoonKind) return "眩晕敌方单位：给予友方单位增益";
@@ -1814,8 +1824,7 @@ public sealed partial record ResolutionResult(
             ? "对手回合打出卡牌；双方响应后打出随从。" : trigger.EffectKind == CoreRuleEngine.CardPlayDrawEffect
                 ? "你成功打出卡牌；双方响应后抽牌。" : "从手牌以外打出卡牌；双方响应后强化来源。";
         if (trigger.StandbyObserver?.Draw is not null) return "双方响应后抽一张牌；如果不是你的回合，则再弃置一张手牌。";
-        if (trigger.HighCostPlayObserver is not null) return CoreRuleEngine.HighCostReadiesSource(trigger.SourceCardNo)
-            ? "技能结算时让来源单位变为活跃状态。" : "可横置来源，并让至多两枚符文活跃。";
+        if (trigger.HighCostPlayObserver is { } highCost) return CoreRuleEngine.HighCostPlayLabel(highCost.CardNo).Detail;
         if (trigger.ConquestSource is not null) return "双方响应后获得分数。";
         if (trigger.FieldContext?.Kind == CoreRuleEngine.StunReadyPowerKind) return "眩晕敌方单位；双方响应后活跃来源并给予战力。";
         if (trigger.FieldContext?.Kind == CoreRuleEngine.StunBoonKind) return "眩晕敌方单位；选择友方单位，双方响应后给予增益。";
@@ -2101,7 +2110,7 @@ public sealed partial record ResolutionResult(
             ? "放逐自己的卡牌：双方响应后强化来源" : "其他物体被强化：双方响应后强化来源";
         if (!hiddenSource && item.OutsideHandPlayObserver is not null) view["abilityLabel"] = item.EffectKind == CoreRuleEngine.OpponentTurnPlayTokenEffect
             ? "对手回合打出卡牌：双方响应后打出随从" : "从手牌以外打出卡牌：双方响应后强化来源";
-        if (!hiddenSource && item.HighCostPlayObserver is not null) view["abilityLabel"] = "打出高费用单位、装备或主动技能：横置并活跃符文";
+        if (!hiddenSource && item.HighCostPlayObserver is { } highCost) view["abilityLabel"] = CoreRuleEngine.HighCostPlayLabel(highCost.CardNo).Name;
         if (!hiddenSource && item.SourceBoonMight is not null || item.ConquestSource is not null) view["abilityLabel"] = "征服效果：双方响应后获得分数";
         if (!hiddenSource && item.FieldContext?.Kind == CoreRuleEngine.StunReadyPowerKind) view["abilityLabel"] = "眩晕敌方单位：活跃来源并给予战力";
         if (!hiddenSource && item.FieldContext?.Kind == CoreRuleEngine.StunBoonKind) view["abilityLabel"] = "眩晕敌方单位：给予友方单位增益";
@@ -2319,7 +2328,9 @@ public sealed partial record ResolutionResult(
             ["paymentChoices"] = privateChoice ? Array.Empty<string>() : payment.LegalPaymentChoiceIds,
             ["paymentResourceActions"] = privateChoice ? Array.Empty<string>() : PendingPaymentResourceActionIds(state, payment)
         };
-        if (state.PendingRuleChoice?.Request.Kind is "DECK_OBSERVATION_BANISH" or CoreRuleEngine.BeforeDeckRevealChoiceKind && state.DeckObservationView is { } observation)
+        // Only a public reveal may tell everyone what is asked about. A private look that pauses has seen a certain card.
+        if (state.PendingRuleChoice?.Request.Kind is "DECK_OBSERVATION_BANISH" or CoreRuleEngine.BeforeDeckRevealChoiceKind
+            && state.DeckObservationView is { } observation && (observation.Public || !privateChoice))
             view["deckObservationKind"] = observation.Public ? "REVEAL" : "LOOK";
         return view;
     }
@@ -2445,7 +2456,7 @@ public sealed partial record ResolutionResult(
             ["isDefending"] = cardObject.IsDefending,
             ["tags"] = cardObject.Tags,
             ["untilEndOfTurnEffects"] = cardObject.UntilEndOfTurnEffects.Where(effect => !BattleLimitedMarkers.PrivateMarker(effect))
-                .Select(CoreRuleEngine.PublicTemporaryActivationEffect).ToArray(),
+                .Select(CoreRuleEngine.PublicEffectText).ToArray(),
             ["manaCost"] = cardObject.ManaCost,
             ["attachedToObjectId"] = cardObject.AttachedToObjectId,
             ["cardNo"] = cardObject.CardNo,
@@ -2661,16 +2672,8 @@ internal static partial class ActionPromptBuilder
         int MaxDefenderCount,
         string DefenderCountLabel,
         IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>> TargetChoicesByIndex,
-        int MinBattlefieldTargetCount,
-        int MaxBattlefieldTargetCount,
-        string BattlefieldTargetScope,
-        IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>> BattlefieldTargetChoicesByIndex,
         IReadOnlyList<ActionPromptChoiceDto> BattlefieldChoices,
         IReadOnlyList<ActionPromptChoiceDto> OptionalCostChoices,
-        IReadOnlyList<ActionPromptChoiceDto> PaymentResourceChoices,
-        IReadOnlyDictionary<string, IReadOnlyDictionary<string, object?>> PaymentResourcePowerByChoice,
-        int AvailablePower,
-        int AvailablePowerWithPaymentResources,
         IReadOnlyList<string> RequiredOptionalCosts,
         bool Composable,
         string? UnsupportedReason);
@@ -3165,7 +3168,8 @@ internal static partial class ActionPromptBuilder
         }
         if (EmpowerRules.CanActivate(state, playerId, cardObject))
         {
-            var pool = state.RunePools.TryGetValue(playerId, out var currentPool) ? currentPool : RunePool.Empty;
+            var pool = PaymentCostRules.PowerPoolForPurpose(state.RunePools.GetValueOrDefault(playerId, RunePool.Empty),
+                CoreRuleEngine.PowerPurposeForActivatedAbility(cardObject));
             var runes = EmpowerRules.ControlledRunes(state, playerId);
             foreach (var ability in EmpowerRules.Abilities(state, cardObject))
             {
@@ -5222,16 +5226,8 @@ internal static partial class ActionPromptBuilder
             ["maxDefenderCount"] = requirement.MaxDefenderCount,
             ["defenderCountLabel"] = requirement.DefenderCountLabel,
             ["targetChoicesByIndex"] = requirement.TargetChoicesByIndex,
-            ["minBattlefieldTargetCount"] = requirement.MinBattlefieldTargetCount,
-            ["maxBattlefieldTargetCount"] = requirement.MaxBattlefieldTargetCount,
-            ["battlefieldTargetScope"] = requirement.BattlefieldTargetScope,
-            ["battlefieldTargetChoicesByIndex"] = requirement.BattlefieldTargetChoicesByIndex,
             ["battlefieldChoices"] = requirement.BattlefieldChoices,
             ["optionalCostChoices"] = requirement.OptionalCostChoices,
-            ["paymentResourceChoices"] = requirement.PaymentResourceChoices,
-            ["paymentResourcePowerByChoice"] = requirement.PaymentResourcePowerByChoice,
-            ["availablePower"] = requirement.AvailablePower,
-            ["availablePowerWithPaymentResources"] = requirement.AvailablePowerWithPaymentResources,
             ["requiredOptionalCosts"] = requirement.RequiredOptionalCosts,
             ["composable"] = requirement.Composable,
             ["unsupportedReason"] = requirement.UnsupportedReason
@@ -7112,10 +7108,6 @@ public sealed partial class MatchSession : IMatchSession
             if (command is RefusePlayPaymentCommand && rawCommand is { ValueKind: JsonValueKind.Object } refusalRaw
                 && (!HasCanonicalRequiredText(refusalRaw, "sourceObjectId") || !HasCanonicalRequiredText(refusalRaw, "cardNo")))
                 return Rejected(state, "拒付的出牌来源格式无效，请按最新提示重试。", ErrorCodes.InvalidPayload);
-            if (command is DeclareBattleCommand
-                && rawCommand is { ValueKind: JsonValueKind.Object } raw
-                && !HasCanonicalOptionalStringArray(raw, "battlefieldTargetObjectIds"))
-                return Rejected(state, "战场目标选项格式无效，请按最新提示重试。", ErrorCodes.InvalidPayload);
 
             if (command is ChooseSeriesBattlefieldCommand && rawCommand is { } battlefieldRaw
                 && !HasCanonicalRequiredText(battlefieldRaw, "cardNo"))
@@ -7194,9 +7186,11 @@ public sealed partial class MatchSession : IMatchSession
                     .ConfigureAwait(false);
                 result = CompleteSeriesGame(result);
             }
+            var startedTick = ServerTick;
             result = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, command.CmdType, rawCommand, typedInput,
                 result, cancellationToken, nextRequest, command).ConfigureAwait(false);
 
+            if (result.Accepted && result.ServerTick == startedTick) RenewCachedViews(result);
             intentCache[cacheKey] = new CachedResolution(command.CmdType, rawCommandHash, result);
             return result;
         }
@@ -7205,6 +7199,21 @@ public sealed partial class MatchSession : IMatchSession
             if (command.CmdType != CommandTypes.SetStopAtEveryWindow) EndClockCommand();
             serialGate.Release();
         }
+    }
+
+    // A client takes any view of its current step, and the answers to private looks stay within one. So a command of that step that
+    // is sent again must not bring an answered question back. A player who may not notice the answer gets the same views as before.
+    private void RenewCachedViews(ResolutionResult latest)
+    {
+        foreach (var (key, cached) in intentCache.Where(entry => entry.Value.Result.ServerTick == latest.ServerTick).ToArray())
+            intentCache[key] = cached with { Result = cached.Result with
+            {
+                Snapshots = Renew(cached.Result.Snapshots, latest.Snapshots), Prompts = Renew(cached.Result.Prompts, latest.Prompts)
+            } };
+
+        IReadOnlyDictionary<string, T> Renew<T>(IReadOnlyDictionary<string, T> views, IReadOnlyDictionary<string, T> current)
+            => latest.OnlyFor is not { } player ? current
+                : new Dictionary<string, T>(views, StringComparer.Ordinal) { [player] = current[player] };
     }
 
     private sealed record CachedResolution(string CommandType, string? InputHash, ResolutionResult Result);

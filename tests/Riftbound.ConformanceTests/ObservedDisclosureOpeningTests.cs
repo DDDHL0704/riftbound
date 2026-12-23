@@ -61,9 +61,14 @@ public sealed class ObservedDisclosureOpeningTests(ITestOutputHelper output)
         Assert.Contains(reveal ? "展示" : "查看", Assert.Single(Assert.Single(prompt.Candidates!,
             c => c.Action == CommandTypes.PayCost).SelectionSteps!).Label);
         Assert.DoesNotContain(run.Prompt("P2").Candidates!, c => c.Action == CommandTypes.PayCost && c.Enabled);
-        foreach (var view in ResolutionResult.BuildSnapshots(run.State).Values.Append(ResolutionResult.BuildSpectatorSnapshot(run.State)))
-            Assert.Equal(reveal ? "REVEAL" : "LOOK", JsonSerializer.SerializeToElement(view.Timing)
-                .GetProperty("pendingPayment").GetProperty("deckObservationKind").GetString());
+        var shown = ResolutionResult.BuildSnapshots(run.State);
+        foreach (var view in shown.Values.Append(ResolutionResult.BuildSpectatorSnapshot(run.State)))
+        {
+            // Only the player who looked is told that there is anything to decide.
+            var payment = JsonSerializer.SerializeToElement(view.Timing).GetProperty("pendingPayment");
+            if (reveal || ReferenceEquals(view, shown["P1"])) Assert.Equal(reveal ? "REVEAL" : "LOOK", payment.GetProperty("deckObservationKind").GetString());
+            else Assert.Equal(JsonValueKind.Null, payment.ValueKind);
+        }
         foreach (var id in seen)
         {
             Assert.Contains(id, JsonSerializer.Serialize(ResolutionResult.BuildSnapshots(run.State)["P1"]));

@@ -34,7 +34,7 @@ internal static class RavenbloomPutIntoHandSqlAcceptance
             var players = new PostgresMatchPlayerStore(source); var store = new PostgresMatchRecoveryStore(source);
             IMatchSession session = new MatchSession(initial, engine, journal, players, options);
             var current = initial; var count = 0; var coldCount = 0; var nextMatched = 0; var afterCold = false;
-            var malformedTargetIngressRejections = 0;
+            var malformedCostIngressRejections = 0;
             var attacks = new List<object>(); var checkpoints = new List<object>();
             foreach (var player in initial.Seats.Keys)
                 await players.SavePlayerSessionAsync(room, player, initial.Seats[player], ReconnectTokenHasher.Hash("ravenbloom-" + player), default);
@@ -60,7 +60,7 @@ internal static class RavenbloomPutIntoHandSqlAcceptance
                 }
                 if (command is DeclareBattleCommand)
                 {
-                    await RejectMalformedTargets(entry.GetProperty("playerId").GetString()!,
+                    await RejectMalformedCosts(entry.GetProperty("playerId").GetString()!,
                         JsonNode.Parse(entry.GetProperty("rawCommand").GetRawText())!.AsObject());
                 }
                 var result = await Submit(entry.GetProperty("playerId").GetString()!, "prefix-" + count,
@@ -105,7 +105,7 @@ internal static class RavenbloomPutIntoHandSqlAcceptance
                 "Original next EndTurn reaches P2 open main after current cold recovery.");
             var final = await Cold();
             Check(count == 33 && coldCount == 6 && nextMatched == 4 && attacks.Count == 4
-                && malformedTargetIngressRejections == 15,
+                && malformedCostIngressRejections == 15,
                 "Retain every normal command, required cold restore, original next command and independent attack.");
             var fileName = Path.Combine(output, branch + "-" + format + "-original-frame.json.gz");
             Check(!File.Exists(fileName), "Never overwrite an original SQL frame.");
@@ -113,25 +113,25 @@ internal static class RavenbloomPutIntoHandSqlAcceptance
                 await JsonSerializer.SerializeAsync(zip, final, json);
             results.Add(new { branch, spell, format = format.ToString(), room, commands = final.Commands.Count,
                 events = final.Events.Count, coldRestores = coldCount, originalNextCommandsMatched = nextMatched,
-                attacks, checkpoints, malformedTargetIngressRejections, originalBlankSeed = 0, originalFullReplayMatched = true,
+                attacks, checkpoints, malformedCostIngressRejections, originalBlankSeed = 0, originalFullReplayMatched = true,
                 finalHash = MatchStateHasher.Hash(current), ruleInputs = current.RuleInputs });
 
-            async Task RejectMalformedTargets(string actor, JsonObject fields)
+            async Task RejectMalformedCosts(string actor, JsonObject fields)
             {
                 fields["promptId"] = session.PromptFor(actor).PromptId; fields["snapshotTick"] = current.Tick;
-                fields.Remove("battlefieldTargetObjectIds");
+                fields.Remove("optionalCosts");
                 var canonical = fields.ToJsonString(); var beforeDigest = await Digest();
                 var beforeHash = MatchStateHasher.Hash(current);
                 foreach (var property in new[] {
-                    "\"battlefieldTargetObjectIds\":null", "\"battlefieldTargetObjectIds\":{}",
-                    "\"battlefieldTargetObjectIds\":1", "\"battlefieldTargetObjectIds\":true",
-                    "\"battlefieldTargetObjectIds\":\"TARGET\"", "\"battlefieldTargetObjectIds\":[null]",
-                    "\"battlefieldTargetObjectIds\":[1]", "\"battlefieldTargetObjectIds\":[\"\"]",
-                    "\"battlefieldTargetObjectIds\":[\"  \"]", "\"battlefieldTargetObjectIds\":[\" TARGET\"]",
-                    "\"battlefieldTargetObjectIds\":[\"TARGET \"]", "\"battlefieldTargetObjectIds\":[\"TARGET\",null]",
-                    "\"battlefieldTargetObjectIds\":[],\"battlefieldTargetObjectIds\":[]",
-                    "\"battlefieldTargetObjectIds\":null,\"battlefieldTargetObjectIds\":[]",
-                    "\" battlefieldTargetObjectIds \":[]" })
+                    "\"optionalCosts\":null", "\"optionalCosts\":{}",
+                    "\"optionalCosts\":1", "\"optionalCosts\":true",
+                    "\"optionalCosts\":\"TARGET\"", "\"optionalCosts\":[null]",
+                    "\"optionalCosts\":[1]", "\"optionalCosts\":[\"\"]",
+                    "\"optionalCosts\":[\"  \"]", "\"optionalCosts\":[\" TARGET\"]",
+                    "\"optionalCosts\":[\"TARGET \"]", "\"optionalCosts\":[\"TARGET\",null]",
+                    "\"optionalCosts\":[],\"optionalCosts\":[]",
+                    "\"optionalCosts\":null,\"optionalCosts\":[]",
+                    "\" optionalCosts \":[]" })
                 {
                     using var document = JsonDocument.Parse(canonical[..^1] + "," + property + "}");
                     var raw = document.RootElement.Clone();
@@ -139,8 +139,8 @@ internal static class RavenbloomPutIntoHandSqlAcceptance
                         GameCommandJsonMapper.Map(raw), raw, default);
                     Check(!rejected.Accepted && rejected.ErrorCode == ErrorCodes.InvalidPayload
                         && rejected.Events.Count == 0 && MatchStateHasher.Hash(rejected.State) == beforeHash,
-                        "Malformed optional battlefield targets are rejected before the real SQL journal.");
-                    malformedTargetIngressRejections++;
+                        "Malformed optional costs are rejected before the real SQL journal.");
+                    malformedCostIngressRejections++;
                 }
                 Check(await Digest() == beforeDigest,
                     "All fifteen malformed attempts leave all seven SQL tables exact; the canonical command reuses the same intent.");

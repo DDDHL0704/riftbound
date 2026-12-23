@@ -47,7 +47,7 @@ export function Watch({ state }: { state: ClientState }) {
   const [low, high] = seats;
   const objects = useMemo(() => (frame ? frameObjects(frame) : {}), [frame]);
   const stage = useStageScale();
-  const { hoverCard, preview } = useCardPreview(frame, low ?? "");
+  const { hoverCard, preview } = useCardPreview(frame, objects, low ?? "");
   const series = frame?.snapshot?.bestOf ?? (frame?.wins ? 3 : 1);
   const wins = frame?.wins ?? {};
   const over = ended === "finished" || frame?.phase === "matchEnded";
@@ -56,7 +56,8 @@ export function Watch({ state }: { state: ClientState }) {
     <div className="replay replay--watch" role="main" aria-label="观战">
       <div className="replay__stage" ref={stage}>
         {frame?.snapshot && low ? (
-          <ReplayBoard frame={frame} meId={low} oppId={high} loading={false} hoverCard={hoverCard} />
+          // Another game is another board: back from a drop, the next frame can be one of it, and a card held open belongs to the last.
+          <ReplayBoard key={`${watching.roomId} ${frame.gameNumber}`} frame={frame} meId={low} oppId={high} loading={false} hoverCard={hoverCard} />
         ) : (
           <div className="replay__blank">
             {frame && low && high ? (
@@ -107,7 +108,7 @@ export function Watch({ state }: { state: ClientState }) {
           {frame && low && <Log entries={watch.events} objects={objects} meId={low} oppId={high} full={false} watching />}
         </div>
       </aside>
-      {frame?.snapshot && low && <Flights key={watch.watchId} snapshot={frame.snapshot} meId={low} batches={[{ seq: watch.seq, events: frame.events }]} frames />}
+      {frame?.snapshot && low && <Flights key={watch.watchId} snapshot={frame.snapshot} meId={low} batches={[{ seq: watch.seq, events: frame.events }]} frames reset={watch.reset} />}
       {preview}
     </div>
   );

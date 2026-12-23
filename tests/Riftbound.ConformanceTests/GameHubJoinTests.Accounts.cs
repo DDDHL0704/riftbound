@@ -113,6 +113,7 @@ public sealed partial class GameHubJoinTests
         Assert.True((await admin.SignIn("admin", key)).Authenticated);
         Assert.True((await player.SignIn("alice", key)).Authenticated);
 
+        Assert.Equal(nameof(PlayerIdentityStatus.InvalidHandle), (await admin.AdminRename("alice", "alice:2")).Status);
         Assert.True((await admin.AdminRename("Alice", " alice ")).Accepted);
         Assert.True(connections.IsRegisteredConnection("alice"));
         Assert.False(((TestHubCallerContext)player.Context).Aborted);

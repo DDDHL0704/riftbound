@@ -301,7 +301,14 @@ body:has(.decide .decide__body > *) .rail__title {
   display: grid;
   gap: 4px;
 }
+/* The next group of skills, which none of these can trade places with. */
+.order + .order {
+  padding-top: 8px;
+  border-top: 1px solid var(--line-strong);
+}
 .order li {
+  /* As tall with arrows as without. */
+  min-height: 30px;
   padding: 2px 0;
 }
 /* Each trigger: its card, and what it will do, beside the buttons that move it. */
@@ -312,6 +319,9 @@ body:has(.decide .decide__body > *) .rail__title {
   display: inline-grid;
   width: calc(100% - 60px);
   min-width: 0;
+}
+.order__name:only-child {
+  width: 100%;
 }
 .order__name > *,
 .order__name small {
@@ -336,6 +346,10 @@ body:has(.decide .decide__body > *) .rail__title {
   border-radius: 4px;
   background: none;
   cursor: pointer;
+}
+.order__moves button:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 .choices {
   display: flex;
@@ -1017,6 +1031,8 @@ body:has(.decide .decide__body > *) .rail__title {
 }
 .decide.is-side :is(.choices--cards, .rescue) .card-slot:not(.card-slot--rune) {
   --w: calc(var(--dock-w) / 2 - 8px);
+  /* The window sets their size and no card turns here: a slot that glides to it would lag behind its card. */
+  transition: none;
 }
 /* So an exhausted one stands up here, only dimmed; the table shows it lying down. */
 .decide.is-side .card-slot--exhausted:not(.card-slot--rune) {

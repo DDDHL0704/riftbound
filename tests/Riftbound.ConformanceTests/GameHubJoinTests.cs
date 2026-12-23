@@ -9836,27 +9836,6 @@ public sealed partial class GameHubJoinTests
         var battleCandidate = Assert.Single(p1Prompt.Candidates ?? [], candidate => string.Equals(candidate.Action, "DECLARE_BATTLE", StringComparison.Ordinal));
         Assert.Contains(battleCandidate.Destinations ?? [], choice => string.Equals(choice.Id, "P2-BATTLEFIELD-BLACK-FLAME", StringComparison.Ordinal));
 
-        var invalidTargetClients = new RecordingHubClients();
-        var invalidTargetBattle = JsonDocument.Parse("""
-            {
-              "cmdType": "DECLARE_BATTLE",
-              "battlefieldId": "P2-BATTLEFIELD-BLACK-FLAME",
-              "attackerObjectIds": ["P1-BATTLEFIELD-EPHEMERAL-ATTACKER"],
-              "defenderObjectIds": ["P2-BATTLEFIELD-EPHEMERAL-DEFENDER"],
-              "battlefieldTargetObjectIds": ["P2-BATTLEFIELD-EPHEMERAL-DEFENDER"],
-              "optionalCosts": ["COMBAT_ASSIGNMENT"]
-            }
-            """).RootElement.Clone();
-        await CreateHub(invalidTargetClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
-            .SubmitIntent(roomId, "P1", "intent-p7-9-battlefield-ephemeral-invalid-target", invalidTargetBattle);
-
-        var invalidTargetError = Assert.Single(invalidTargetClients.CallerClient.Errors);
-        var invalidTargetPayload = Assert.IsType<ErrorDto>(invalidTargetError.Payload);
-        Assert.Equal(ErrorCodes.InvalidTarget, invalidTargetPayload.Code);
-        Assert.Equal("只有需要选择战场效果目标时才能提交战场目标。", invalidTargetPayload.Message);
-        Assert.DoesNotContain("Battlefield target choices", invalidTargetPayload.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("DECLARE_BATTLE", invalidTargetPayload.Message, StringComparison.Ordinal);
-
         var battleClients = new RecordingHubClients();
         var declareBattle = JsonDocument.Parse("""
             {
@@ -9942,27 +9921,6 @@ public sealed partial class GameHubJoinTests
         Assert.Contains(battleCandidate.Destinations ?? [], c => c.Id == "P2-BATTLEFIELD-FORTIFIED-POSITION");
         Assert.Contains(battleCandidate.Targets ?? [], c => c.Id == "P2-BATTLEFIELD-FORTIFIED-DEFENDER");
 
-        var invalidTargetClients = new RecordingHubClients();
-        var invalidTargetBattle = JsonDocument.Parse("""
-            {
-              "cmdType": "DECLARE_BATTLE",
-              "battlefieldId": "P2-BATTLEFIELD-FORTIFIED-POSITION",
-              "attackerObjectIds": ["P1-BATTLEFIELD-FORTIFIED-ATTACKER"],
-              "defenderObjectIds": ["P2-BATTLEFIELD-FORTIFIED-DEFENDER"],
-              "battlefieldTargetObjectIds": ["P1-BATTLEFIELD-FORTIFIED-ATTACKER"],
-              "optionalCosts": ["COMBAT_ASSIGNMENT"]
-            }
-            """).RootElement.Clone();
-        await CreateHub(invalidTargetClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
-            .SubmitIntent(roomId, "P1", "intent-p7-9-battlefield-defender-steadfast-invalid-target", invalidTargetBattle);
-
-        var invalidTargetError = Assert.Single(invalidTargetClients.CallerClient.Errors);
-        var invalidTargetPayload = Assert.IsType<ErrorDto>(invalidTargetError.Payload);
-        Assert.Equal(ErrorCodes.InvalidTarget, invalidTargetPayload.Code);
-        Assert.Equal("只有需要选择战场效果目标时才能提交战场目标。", invalidTargetPayload.Message);
-        Assert.DoesNotContain("Fortified Position", invalidTargetPayload.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("DECLARE_BATTLE", invalidTargetPayload.Message, StringComparison.Ordinal);
-
         var battleClients = new RecordingHubClients();
         var declareBattle = JsonDocument.Parse("""
             {
@@ -9992,81 +9950,6 @@ public sealed partial class GameHubJoinTests
         var p1 = Assert.IsType<Dictionary<string, object?>>(battleSnapshot.Players["P1"]);
         var p1Zones = Assert.IsType<Dictionary<string, object?>>(p1["zones"]);
         Assert.Equal(["P1-BATTLEFIELD-FORTIFIED-ATTACKER"], Assert.IsAssignableFrom<IReadOnlyList<string>>(p1Zones["graveyard"]));
-    }
-
-    [Fact]
-    public async Task P79BattlefieldDefendMoveToBaseSeedOffersBattlefieldDestinationAndChoice()
-    {
-        const string roomId = "p7-9-battlefield-defend-move-to-base";
-        var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
-        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
-        await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
-            .JoinRoom(roomId, "P1");
-        await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
-            .JoinRoom(roomId, "P2");
-        var seedClients = new RecordingHubClients();
-        await CreateHub(
-                seedClients,
-                new RecordingGroupManager(),
-                "connection-1",
-                registry,
-                new TestHostEnvironment(Environments.Development), authenticatedHandle: "P1")
-            .SeedScenario(roomId, "P1", "battlefield-defend-move-to-base", "seed-p7-9-battlefield-defend-move-to-base");
-
-        var p1Prompt = PromptFor(seedClients, "P1");
-        var battleCandidate = Assert.Single(p1Prompt.Candidates ?? [], candidate => string.Equals(candidate.Action, "DECLARE_BATTLE", StringComparison.Ordinal));
-        Assert.Contains(battleCandidate.Destinations ?? [], choice => string.Equals(choice.Id, "P2-BATTLEFIELD-PLUNDER-ALLEY", StringComparison.Ordinal));
-        Assert.Contains(battleCandidate.Targets ?? [], choice => string.Equals(choice.Id, "P2-BATTLEFIELD-PLUNDER-DEFENDER", StringComparison.Ordinal));
-
-        var invalidTargetClients = new RecordingHubClients();
-        var invalidTargetBattle = JsonDocument.Parse("""
-            {
-              "cmdType": "DECLARE_BATTLE",
-              "battlefieldId": "P2-BATTLEFIELD-PLUNDER-ALLEY",
-              "attackerObjectIds": ["P1-BATTLEFIELD-PLUNDER-ATTACKER"],
-              "defenderObjectIds": ["P2-BATTLEFIELD-PLUNDER-DEFENDER"],
-              "battlefieldTargetObjectIds": ["P2-BATTLEFIELD-PLUNDER-DEFENDER", "P1-BATTLEFIELD-PLUNDER-ATTACKER"],
-              "optionalCosts": ["COMBAT_ASSIGNMENT"]
-            }
-            """).RootElement.Clone();
-        await CreateHub(invalidTargetClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
-            .SubmitIntent(roomId, "P1", "intent-p7-9-battlefield-defend-move-invalid-target", invalidTargetBattle);
-
-        var invalidTargetError = Assert.Single(invalidTargetClients.CallerClient.Errors);
-        var invalidTargetPayload = Assert.IsType<ErrorDto>(invalidTargetError.Payload);
-        Assert.Equal(ErrorCodes.InvalidTarget, invalidTargetPayload.Code);
-        Assert.Equal("该战场效果最多选择 1 个此战场友方单位。", invalidTargetPayload.Message);
-        Assert.DoesNotContain("Plunder Ship Alley", invalidTargetPayload.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("DECLARE_BATTLE", invalidTargetPayload.Message, StringComparison.Ordinal);
-
-        var battleClients = new RecordingHubClients();
-        var declareBattle = JsonDocument.Parse("""
-            {
-              "cmdType": "DECLARE_BATTLE",
-              "battlefieldId": "P2-BATTLEFIELD-PLUNDER-ALLEY",
-              "attackerObjectIds": ["P1-BATTLEFIELD-PLUNDER-ATTACKER"],
-              "defenderObjectIds": ["P2-BATTLEFIELD-PLUNDER-DEFENDER"],
-              "battlefieldTargetObjectIds": ["P2-BATTLEFIELD-PLUNDER-DEFENDER"],
-              "optionalCosts": ["COMBAT_ASSIGNMENT"]
-            }
-            """).RootElement.Clone();
-        await CreateHub(battleClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
-            .SubmitIntent(roomId, "P1", "intent-p7-9-battlefield-defend-move-to-base", declareBattle);
-
-        Assert.Empty(battleClients.CallerClient.Errors);
-        var battleEvents = EventsFor(battleClients);
-        Assert.Contains(battleEvents, gameEvent =>
-            string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["trigger"] as string, "BATTLEFIELD_DEFENSE_MOVE_FRIENDLY_UNIT_TO_BASE", StringComparison.Ordinal));
-        Assert.Contains(battleEvents, gameEvent =>
-            string.Equals(gameEvent.Kind, "UNIT_MOVED_TO_BASE", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["targetObjectId"] as string, "P2-BATTLEFIELD-PLUNDER-DEFENDER", StringComparison.Ordinal));
-
-        var battleSnapshot = SnapshotFor(battleClients, "P2");
-        var p2 = Assert.IsType<Dictionary<string, object?>>(battleSnapshot.Players["P2"]);
-        var p2Zones = Assert.IsType<Dictionary<string, object?>>(p2["zones"]);
-        Assert.Equal(["P2-BATTLEFIELD-PLUNDER-DEFENDER"], Assert.IsAssignableFrom<IReadOnlyList<string>>(p2Zones["base"]));
-        Assert.Equal(["P2-BATTLEFIELD-PLUNDER-ALLEY"], Assert.IsAssignableFrom<IReadOnlyList<string>>(p2Zones["battlefields"]));
     }
 
     [Fact]

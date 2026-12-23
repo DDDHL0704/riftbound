@@ -375,6 +375,20 @@ public sealed partial class CoreRuleEngine
         return $"《{name}》要求再次打出 · {cost}";
     }
 
+    // CN 055, 355.15: every card named for one instruction is played. Refusing a fee takes back only that card (445.2.a).
+    private static bool PlaysEveryNamedCard(StackItemState parent)
+        => TryGetEffectPlayDefinition(parent, out var behavior) && behavior.EffectPlayMaximumCount > 1;
+
+    // A refused card stays where it was, so the execution under way must stop naming it before the others go on.
+    private static StackItemState WithoutNamedCard(StackItemState parent, string id)
+    {
+        string[] Others(IReadOnlyList<string> targets) => targets.Select(target => target == id ? string.Empty : target).ToArray();
+        return parent.RepeatExecutions is not { } executions
+            ? parent with { TargetObjectIds = Others(parent.TargetObjectIds) }
+            : parent with { RepeatExecutions = executions.Select((execution, index) => index == parent.CompletedRepeatExecutions
+                ? execution with { TargetObjectIds = Others(execution.TargetObjectIds) } : execution).ToArray() };
+    }
+
     private static bool CanFinishWithoutEffectPlay(MatchState state)
     {
         var p = state.PendingEffectPlay!;
@@ -384,7 +398,7 @@ public sealed partial class CoreRuleEngine
         if (choices.Length == 0) return true;
         // A nonzero fee can be refused for one member of a play-all instruction;
         // it cannot cancel the other, possibly free, members of that instruction.
-        if (PlaysAllLinkedArmamentUnits(p.Parent)) return false;
+        if (PlaysEveryNamedCard(p.Parent)) return false;
         // CN445.2/445.2.a permits refusing a nonzero resource fee and
         // withdrawing that play, even when those resources are already pooled.
         // CN445.1.b does not permit refusing a zero fee. But the player can
@@ -406,9 +420,11 @@ public sealed partial class CoreRuleEngine
         });
     }
 
-    private static StackResolutionResult BeginEffectPlay(MatchState state, StackItemState parent, CardBehaviorDefinition behavior)
+    private static StackResolutionResult BeginEffectPlay(MatchState state, StackItemState parent, CardBehaviorDefinition behavior,
+        bool deferCompletion = false, HashSet<string>? repeatDamageDestroyTargets = null)
     {
-        if (behavior.EffectPlaySourceZone == "OPPONENT_HAND") return BeginRevealedHandPlay(state, parent, behavior);
+        if (behavior.EffectPlaySourceZone == "OPPONENT_HAND")
+            return BeginRevealedHandPlay(state, parent, behavior, deferCompletion, repeatDamageDestroyTargets);
         var zones = NormalizeZonesForSeats(state);
         var cards = state.CardObjects.ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal);
         var events = new List<GameEvent>();
@@ -477,11 +493,13 @@ public sealed partial class CoreRuleEngine
             // A self-banishing token has finished its skill and cannot be replayed.
             // Its source is already gone, so do not enter source validation again.
             var resolved = selfReplay ? NoopStackResolutionResult(resumed)
-                : ResolveStackItemEffect(resumed, parent with { EffectPlayCompleted = true });
+                : ResolveStackItemEffect(resumed, parent with { EffectPlayCompleted = true },
+                    deferCompletion: deferCompletion, repeatDamageDestroyTargets: repeatDamageDestroyTargets);
             return resolved with { Events = events.Concat(resolved.Events).ToArray() };
         }
         if (sources.Count == 0 && events.Count == 0)
-            return ResolveStackItemEffect(state, parent with { EffectPlayCompleted = true });
+            return ResolveStackItemEffect(state, parent with { EffectPlayCompleted = true },
+                deferCompletion: deferCompletion, repeatDamageDestroyTargets: repeatDamageDestroyTargets);
         var pending = new PendingEffectPlayState($"EFFECT-PLAY:{state.Tick + 1}:{parent.StackItemId}", actor, parent,
             sourceZone, sources.ToDictionary(id => id, id => cards[id].ObjectGeneration, StringComparer.Ordinal),
             behavior.EffectPlayIgnoreBaseMana, behavior.EffectPlayIgnoreBasePower, behavior.EffectPlayManaReduction,
@@ -572,53 +590,39 @@ public sealed partial class CoreRuleEngine
     {
         if(pending.Parent.ObservedPlayPermission is not null)return FinishObservedDeckPlay(state,pending,playEvents);
         if (pending.Parent.DeckPlaySequence is not null) return FinishDeckPlaySequence(state, intent, pending, playEvents);
+        // Once the spell is back on the chain nobody else can play the same card, so only a refusal passes the question on.
+        if (pending.SourceReplay is { Later: { } later } declined && playedSourceObjectId is null)
+        {
+            var next = SourceReplayChoice(state, pending.Parent, declined.Progress, later);
+            state = state with { PendingEffectPlay = next, ActivePlayerId = next.PlayerId, PriorityPlayerId = null, PassedPriorityPlayerIds = [] };
+            var refused = new GameEvent("EFFECT_PLAY_DECLINED", "未再次打出此法术", new Dictionary<string, object?> {
+                ["playerId"] = intent.PlayerId, ["sourceObjectId"] = pending.Parent.SourceObjectId, ["parentStackItemId"] = pending.Parent.StackItemId });
+            return new(true, null, state, [.. playEvents, refused], ResolutionResult.BuildSnapshots(state), BuildCorePrompts(state));
+        }
         if (pending.SourceReplay is not null)
             pending = pending with { Parent = pending.Parent with { SourceReplayDecisionCompleted = true } };
         var parent = pending.Parent;
         var maximum = TryGetEffectPlayDefinition(parent, out var effectPlayDefinition)
             ? Math.Max(1, effectPlayDefinition.EffectPlayMaximumCount) : 1;
-        if (refusedSource is not null && PlaysAllLinkedArmamentUnits(parent))
+        if (refusedSource is not null)
         {
-            parent = parent with { SimpleActivation = parent.SimpleActivation! with {
-                RefusedEffectPlays = (parent.SimpleActivation.RefusedEffectPlays ?? []).Append(refusedSource).ToArray() } };
-            playEvents = playEvents.Append(new GameEvent("EFFECT_PLAY_PAYMENT_REFUSED", "拒绝本张关联单位的非零资源费用，继续其余单位",
+            parent = !PlaysAllLinkedArmamentUnits(parent) ? WithoutNamedCard(parent, refusedSource.ObjectId)
+                : parent with { SimpleActivation = parent.SimpleActivation! with {
+                    RefusedEffectPlays = (parent.SimpleActivation.RefusedEffectPlays ?? []).Append(refusedSource).ToArray() } };
+            playEvents = playEvents.Append(new GameEvent("EFFECT_PLAY_PAYMENT_REFUSED", "拒绝支付这张牌的非零资源费用，继续打出其余的牌",
                 new Dictionary<string, object?> { ["parentStackItemId"] = parent.StackItemId,
                     ["playerId"] = intent.PlayerId, ["sourceObjectId"] = refusedSource.ObjectId,
                     ["sourceGeneration"] = refusedSource.Generation })).ToArray();
         }
         var countsEffectPlay = !string.IsNullOrWhiteSpace(playedSourceObjectId)
-            && !PlaysAllLinkedArmamentUnits(parent) && (maximum > 1 || parent.HighCostPlayObserver is not null);
+            && !PlaysAllLinkedArmamentUnits(parent) && maximum > 1;
         if (countsEffectPlay)
             parent = parent with { EffectPlayCount = checked(parent.EffectPlayCount + 1) };
-        var completed = PlaysAllLinkedArmamentUnits(parent)
-                && (refusedSource is not null || !string.IsNullOrWhiteSpace(playedSourceObjectId)) ? false
-            : string.IsNullOrWhiteSpace(playedSourceObjectId) || !countsEffectPlay || parent.EffectPlayCount >= maximum;
-        // Resume the parent through the ordinary stack resolver.  A high-cost
-        // graveyard play reuses the physical source card for the child spell;
-        // the child must resolve and leave the stack before the parent banishes
-        // that source, otherwise completion would append the same object to the
-        // graveyard after it was already banished.
-        var resumedParent = parent with { EffectPlayCompleted = completed };
-        var resumedStack = state.StackItems.Concat([resumedParent]).ToArray();
-        if (!string.IsNullOrWhiteSpace(playedSourceObjectId)
-            && resumedParent.HighCostPlayObserver is not null
-            && HighCostPlaysSourceFromGraveyard(resumedParent.CardNo)
-            && string.Equals(resumedParent.SourceObjectId, playedSourceObjectId, StringComparison.Ordinal))
-        {
-            var childIndex = state.StackItems
-                .Select((item, index) => (item, index))
-                .Where(pair => string.Equals(pair.item.SourceObjectId, playedSourceObjectId, StringComparison.Ordinal))
-                .Select(pair => (int?)pair.index)
-                .LastOrDefault();
-            if (childIndex is { } index)
-            {
-                var ordered = state.StackItems.ToList();
-                ordered.Insert(index, resumedParent);
-                resumedStack = ordered.ToArray();
-            }
-        }
+        var completed = refusedSource is null && (string.IsNullOrWhiteSpace(playedSourceObjectId)
+            || !PlaysAllLinkedArmamentUnits(parent) && (!countsEffectPlay || parent.EffectPlayCount >= maximum));
+        // CN 354.3: the parent finishes first. The card it played waits on the chain like any other.
         var resumed = state with { Tick = state.Tick - 1, PendingEffectPlay = null,
-            StackItems = resumedStack };
+            StackItems = state.StackItems.Append(parent with { EffectPlayCompleted = completed }).ToArray() };
         var result = ResolvePassPriority(resumed, intent, forceResolve: true);
         return result with { Events = playEvents.Concat(result.Events).ToArray() };
     }

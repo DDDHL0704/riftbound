@@ -525,6 +525,26 @@ public sealed class RadResourceObserverUnitTests
         await game.Replay();
     }
 
+    // Four cards watch plays with the same kind of trigger; each is named by its own skill, waiting and on the chain.
+    [Fact]
+    public async Task EveryCardThatWatchesPlaysIsNamedByItsOwnSkill()
+    {
+        var names = new Dictionary<string, string> {
+            ["LEGEND"] = "打出高费用单位、装备或主动技能：横置并活跃符文", ["KEEPER"] = "打出高费用卡牌：让来源活跃",
+            ["GUIDE"] = "打出卡牌：让来源的基础战力变为该卡牌的法力费用", ["UNIT"] = "打出高费用卡牌：从废牌堆打出来源" };
+        var state = ZedLegendBanishTests.Legend(RepairerPosition("OGN·088/298"), "VEN·145");
+        state = RadGearTestPosition.Put(state, "KEEPER", "RAD·030/167", "P1", "BASE");
+        var game = new Driver(RadGearTestPosition.Put(state, "GUIDE", GuideRobot, "P1", "BASE"));
+        await game.Act("P1", new PlayCardCommand("HIGH", "OGN·088/298", [], Destination: "BASE"));
+        var order = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.OrderTriggers);
+        var waiting = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(order.Metadata!["triggers"]);
+        Assert.Equal(names, waiting.ToDictionary(row => (string)row["sourceObjectId"]!, row => (string)row["summary"]!));
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: game.State.TriggerQueue.Select(t => t.TriggerId).ToArray()));
+        var chain = game.SnapshotFor("P1").Stack.Cast<IReadOnlyDictionary<string, object?>>();
+        Assert.Equal(names, chain.ToDictionary(row => (string)row["sourceObjectId"]!, row => (string)row["abilityLabel"]!));
+        await CommonTriggerTimingTests.Settle(game, "DECLINE"); await game.Replay();
+    }
+
     [Fact]
     public async Task RepairerRejectsWrongTraitPaymentAndForgedObserverSourceWithoutChangingState()
     {

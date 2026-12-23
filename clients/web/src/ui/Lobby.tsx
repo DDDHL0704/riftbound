@@ -10,7 +10,7 @@ import { DraftSets } from "./lobby/DraftSets";
 import { deckProblems, newDeckFrom, type CustomDeck } from "../game/decks";
 import { DeckBuilder } from "./DeckBuilder";
 import { RoomCode } from "./RoomCode";
-import { preloadArt } from "../game/art";
+import { preloadArt, smallArt } from "../game/art";
 import { enabledCandidate } from "../game/actions";
 import { LEVEL_LABEL, startPractice, usePractice } from "../ai/practice";
 import type { Level } from "../ai/policy";
@@ -998,7 +998,7 @@ function FirstSteps({ disabled, primary, onDismiss }: { disabled: boolean; prima
   const art = cardInfo(FIRST_STEPS_ART)?.image;
   return (
     <section className="firststeps">
-      {art && <img className="firststeps__art" src={art} alt="" draggable={false} />}
+      {art && <img className="firststeps__art" src={smallArt(art)} alt="" draggable={false} />}
       <div className="firststeps__text">
         <h2>第一次玩符文战场？</h2>
         <p>先和简单难度的电脑打一局，桌上会逐个介绍每个区域怎么用。</p>

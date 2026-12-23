@@ -64,6 +64,61 @@ public sealed class LastBreathRepetitionTests
         await game.Replay();
     }
 
+    // The opponent holds a card here because the crab looks at a hand before it grants its experience.
+    [Theory]
+    [InlineData(1)] [InlineData(2)]
+    public async Task EachAmplifierAddsAnIndependentRevealOfTheCrab(int amplifiers)
+    {
+        var state = RadUnitEffectTestFixture.Place(Position("UNL-053/219"), "UNIT", "P1", "BATTLEFIELD", "BF");
+        for (var i = 0; i < amplifiers; i++) state = AddAmplifier(state, "AMP-" + i, "P1", "BF");
+        var game = new Driver(Put(state, "SECRET", "OGN·219/298", "P2", "HAND"));
+        await KillUnit(game); await Order(game);
+        Assert.Equal(amplifiers + 1, game.State.StackItems.Count);
+        await Look(game, amplifiers + 1);
+    }
+
+    private static async Task Look(Driver game, int times)
+    {
+        for (var i = 1; i <= times; i++)
+        {
+            await game.Top();
+            var look = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            await game.Act("P1", new ChooseCardsCommand(look.ChoiceId, look.ChoiceWindow, []));
+            Assert.Equal(i, game.State.PlayerExperience["P1"]);
+        }
+        Assert.Empty(game.State.StackItems); await game.Replay();
+    }
+
+    // CN 383.2.c.3: units that die together still see each other, whichever card grants the last breath.
+    [Theory]
+    [InlineData("UNL-053/219", null)]
+    [InlineData("OGN·219/298", "SFD·172/221")]
+    public async Task KarthusDyingInTheSameWipeStillDoublesTheLastBreath(string no, string? armament)
+    {
+        const string wipe = "UNL-180/219";
+        var state = Put(Put(Create(), "KARTHUS", "OGN·236/298", "P1", "BASE"), "UNIT", no, "P1", "BATTLEFIELD", "BF");
+        state = Put(Put(state, "WIPE", wipe, "P1", "HAND"), "SECRET", "OGN·219/298", "P2", "HAND");
+        if (armament is not null) state = Put(state, "GEAR", armament, "P1", "BASE");
+        var game = new Driver(state);
+        if (armament is not null) {
+            await game.Act("P1", new AssembleEquipmentCommand("GEAR", "UNIT", ["ASSEMBLE_YELLOW"])); await game.Top();
+        }
+        await game.Act("P1", new PlayCardCommand("WIPE", wipe, [])); await game.Top();
+        Assert.Contains("KARTHUS", game.State.PlayerZones["P1"].Graveyard);
+        await Order(game);
+        Assert.Equal(2, game.State.StackItems.Count(item => item.SourceObjectId == "UNIT"));
+        var hand = game.State.PlayerZones["P1"].Hand.Count;
+        for (var i = 1; i <= 2; i++)
+        {
+            await game.Top();
+            if (game.State.PendingCardChoice is { } look)
+                await game.Act("P1", new ChooseCardsCommand(look.ChoiceId, look.ChoiceWindow, []));
+            if (armament is null) Assert.Equal(i, game.State.PlayerExperience["P1"]);
+            else Assert.Equal(hand + i, game.State.PlayerZones["P1"].Hand.Count);
+        }
+        Assert.Empty(game.State.StackItems); await game.Replay();
+    }
+
     [Theory]
     [InlineData("OTHER", "P1", false, 1)]
     [InlineData("BF", "P2", false, 1)]
@@ -102,6 +157,46 @@ public sealed class LastBreathRepetitionTests
         Assert.Equal(4, Draws(game.State).Length);
         Assert.Equal(2, Draws(game.State).Select(c => c.InstanceId).Distinct().Count());
         await Order(game); for (var i = 0; i < 4; i++) await game.Top(); await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(0)] [InlineData(1)]
+    public async Task ASongOnTheCrabRevealsTheHandAsOftenAsItsCopiedTextSays(int amplifiers)
+    {
+        var state = RadUnitEffectTestFixture.Place(Position("UNL-053/219"), "UNIT", "P1", "BATTLEFIELD", "BF");
+        if (amplifiers > 0) state = AddAmplifier(state, "AMP", "P1", "BF");
+        var game = new Driver(Put(Put(state, "SONG", "SFD·059/221", "P1", "BASE"), "SECRET", "OGN·219/298", "P2", "HAND"));
+        await game.Act("P1", new AssembleEquipmentCommand("SONG", "UNIT", ["ASSEMBLE_GREEN"])); await game.Top();
+        await KillUnit(game); await Order(game);
+        Assert.Equal(2 * (amplifiers + 1), game.State.StackItems.Count);
+        await Look(game, 2 * (amplifiers + 1));
+    }
+
+    // The board a last breath remembers shows the face the other unit had then.
+    [Fact]
+    public async Task ALastBreathStillResolvesAfterAnotherUnitLostItsCopiedFace()
+    {
+        var state = AddAmplifier(RadUnitEffectTestFixture.Place(Position("UNL-053/219"), "UNIT", "P1", "BATTLEFIELD", "BF"), "AMP", "P1", "BF");
+        var game = new Driver(WithGlasses(Put(state, "SECRET", "OGN·219/298", "P2", "HAND")));
+        await Wear(game); await KillUnit(game); await Order(game); await TakeOff(game);
+        await Look(game, 2);
+    }
+
+    internal static MatchState WithGlasses(MatchState state)
+        => Put(Put(Put(Put(state, "WEARER", "OGN·219/298", "P1", "BASE"), "MODEL", Draw, "P1", "BASE"),
+            "GLASSES", "VEN·137", "P1", "BASE"), "OFF", "SFD·011/221", "P1", "HAND");
+
+    internal static async Task Wear(Driver game)
+    {
+        await game.Act("P1", new AssembleEquipmentCommand("GLASSES", "WEARER", ["ASSEMBLE_YELLOW"])); await game.Top();
+        await game.Act("P1", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", ["COPY:MODEL"]));
+        Assert.Equal(Draw, game.State.CardObjects["WEARER"].CardNo);
+    }
+
+    internal static async Task TakeOff(Driver game)
+    {
+        await game.Act("P1", new PlayCardCommand("OFF", "SFD·011/221", ["WEARER", "GLASSES"])); await game.Top();
+        Assert.Equal("OGN·219/298", game.State.CardObjects["WEARER"].CardNo);
     }
 
     [Fact]

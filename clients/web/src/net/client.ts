@@ -316,6 +316,24 @@ function save(ns: string, saved: Saved | null) {
   writeJson(() => localStorage, k.keys, { ...readKeys(ns), [saved.handle]: saved.key });
 }
 
+/**
+ * Keeps the login a page has just got in with, and gives the seat it goes back to, if this tab had one there. A password typed
+ * by hand is the key this device holds from here on: the room may be gone by now, and then no seat saves it.
+ */
+export function keepLogin(ns: string, login: Saved, saved: Saved | null, typed: boolean) {
+  const seat =
+    saved?.roomId && saved.reconnectToken && saved.server === login.server && saved.handle.toLowerCase() === login.handle
+      ? { roomId: saved.roomId, reconnectToken: saved.reconnectToken }
+      : null;
+  if (typed || !seat) save(ns, { ...login, ...seat });
+  return seat;
+}
+
+/** Takes the room off this tab's seat. The keys stay as this device has them: another tab may have changed the password. */
+function leaveSeat(ns: string, { server, handle, key }: Saved) {
+  writeJson(() => sessionStorage, storageKeys(ns).session, { server, handle, key: keyFor(ns, handle) ?? key });
+}
+
 /** What a page gets back in with by itself: a name, the key this device holds for it, and the way in. */
 type Held = { server: string; handle: string; key: string; method: SignInMethod };
 
@@ -631,7 +649,7 @@ export class GameClient {
   /** Forgets the room this tab would go back to when loaded again. Its match goes on, and is opened from the lobby. */
   forgetRoom() {
     const saved = loadSaved(this.ns);
-    if (saved?.roomId) save(this.ns, { server: saved.server, handle: saved.handle, key: saved.key });
+    if (saved?.roomId) leaveSeat(this.ns, saved);
   }
 
   /** Connects the practice opponent under its name, with the key this device holds for it or a new one. */
@@ -959,11 +977,11 @@ export class GameClient {
     void this.checkTournament();
     this.signedInListeners.forEach((fn) => fn());
 
-    if (saved && saved.handle.toLowerCase() === normalized && saved.roomId && saved.reconnectToken) {
-      this.set({ phase: "room", roomId: saved.roomId, connectionNote: "" });
-      await this.takeSeatBack(saved.roomId, saved.reconnectToken);
+    const seat = keepLogin(this.ns, { server, handle: normalized, key: this.key }, saved, !this.returning);
+    if (seat) {
+      this.set({ phase: "room", roomId: seat.roomId, connectionNote: "" });
+      await this.takeSeatBack(seat.roomId, seat.reconnectToken);
     } else {
-      save(this.ns, { server, handle: normalized, key: this.key });
       // Turned down as it signed in again after a drop, the page still holds its room: another account's by now.
       this.set({ phase: "lobby", roomId: "", session: null, ...EMPTY_ROOM, connectionNote: "" });
     }
@@ -1013,7 +1031,7 @@ export class GameClient {
       UnknownHandle: "没有这个账号，先注册一个吧。",
       // A key kept from before was right then.
       WrongKey: this.returning || reconnecting ? "密码已修改，请重新登录。" : "密码不对。",
-      InvalidHandle: "请填写玩家名。",
+      InvalidHandle: "玩家名要 1～24 个字，不能有 : | # , / 这些符号。",
       CutOff: `登录时连接断了，${this.returning ? "正在自动重试…" : "请再试一次。"}`,
     };
     const banned = status.startsWith("Banned:") ? `这个账号已被封禁${status.slice(7) ? `：${status.slice(7)}` : "。"}` : null;
@@ -2006,7 +2024,7 @@ export class GameClient {
   }
 
   leaveRoom() {
-    save(this.ns, { server: this.state.server, handle: this.state.handle, key: this.key });
+    leaveSeat(this.ns, { server: this.state.server, handle: this.state.handle, key: this.key });
     // Leaving the result screen ends a rematch either way asked; the player knows why, so it closes quietly.
     const old = this.state.roomId;
     this.left = old;

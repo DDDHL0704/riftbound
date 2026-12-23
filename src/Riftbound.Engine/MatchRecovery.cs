@@ -1321,6 +1321,10 @@ public static partial class MatchRecoveryValidator
         var errors = new List<string>();
         if (authoritativeState is { } inputState && !RuleInputIdentity.IsCurrentState(inputState))
             errors.Add("authoritative rule input identity is missing or differs from running inputs");
+        // The journal led to the position that everyone sees. A question beside it, from a private look, is checked with the state.
+        var wholeState = authoritativeState;
+        var privateLooker = wholeState is null ? null : CoreRuleEngine.PrivateLooker(wholeState);
+        authoritativeState = wholeState is null ? null : CoreRuleEngine.WithoutPrivateLook(wholeState);
         if (commands.Any(command => !RuleInputIdentity.IsCurrent(command.RuleInputs)))
             errors.Add("command rule input identity is missing or differs from running inputs");
 
@@ -1387,11 +1391,10 @@ public static partial class MatchRecoveryValidator
             errors,
             allowAbsentDeckRoles: authoritativeState?.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed,
             initialTick: initialTick);
-        var visibleState = authoritativeState is null ? null : CoreRuleEngine.VisibleRuleChoiceState(authoritativeState);
-        var departedTokens = DepartedTokens(authoritativeState, ruleCommands, ruleEvents);
-        ValidatePlayerViews(currentTick, lastEventSequence, playerViews, errors, visibleState, departedTokens);
-        ValidatePlayerViewAgreement(playerViews, errors);
-        ValidateAuthoritativeState(roomId, currentTick - tickOffset, authoritativeState, playerViews, errors, departedTokens);
+        var departedTokens = DepartedTokens(authoritativeState, ruleCommands, ruleEvents, hasJournal: requireAcceptedBattleHistory);
+        ValidatePlayerViews(currentTick, lastEventSequence, playerViews, errors, wholeState, departedTokens);
+        ValidatePlayerViewAgreement(playerViews, errors, privateLooker);
+        ValidateAuthoritativeState(roomId, currentTick - tickOffset, wholeState, playerViews, errors, departedTokens);
         if (requireAcceptedBattleHistory && authoritativeState is not null)
         {
             errors.AddRange(SpellManaPaymentHistoryRules.ValidateOriginalPayments(authoritativeState, ruleCommands, ruleEvents));
@@ -1445,7 +1448,7 @@ public static partial class MatchRecoveryValidator
             lastEventSequence,
             currentTick,
             tickOffset,
-            authoritativeState,
+            wholeState,
             spectatorReplayFrame,
             errors,
             departedTokens);
@@ -1809,6 +1812,8 @@ public static partial class MatchRecoveryValidator
             && !CoreRuleEngine.ValidCeasedUnitHeldSource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
             && !HasValidatedCeasedBattlefieldUnitEventSource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
             && !(sourceObjectId is not null && departedTokens.Contains(sourceObjectId))
+            // A spell that is still having cards played is in no zone, but what it has already set off may be waiting.
+            && !(sourceObjectId is not null && authoritativeState?.PendingEffectPlay?.Parent.SourceObjectId == sourceObjectId)
             && !HasValidatedCeasedUnitEventTurnPlaySource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
             && !HasValidatedCeasedBombSource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
             && !HasValidatedCeasedBeginningRuneSource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
@@ -1961,7 +1966,7 @@ public static partial class MatchRecoveryValidator
             objectPayload,
             "untilEndOfTurnEffects",
             cardObject.UntilEndOfTurnEffects.Where(text => !BattleLimitedMarkers.PrivateMarker(text))
-                .Select(CoreRuleEngine.PublicTemporaryActivationEffect).ToArray(),
+                .Select(CoreRuleEngine.PublicEffectText).ToArray(),
             "until-end-of-turn effects",
             "until-end-of-turn effect",
             errors);
@@ -2028,6 +2033,8 @@ public static partial class MatchRecoveryValidator
         }
 
         if (effectKind == CoreRuleEngine.BoonAmplifierEffect) {
+            // The spell has left this viewer's sight, and its id with it. ValidateDynamicPowerAuraViews matches the row itself.
+            if (sourceObjectId == "HIDDEN") return;
             if (scope != "OBJECT" || duration != "UNTIL_END_OF_TURN" || !effectId.StartsWith("BOON_MIGHT:", StringComparison.Ordinal)
                 || !effectId.EndsWith(":" + targetObjectId, StringComparison.Ordinal)
                 || effectId.Length <= 12 + targetObjectId.Length
@@ -2339,7 +2346,9 @@ public static partial class MatchRecoveryValidator
         string diagnosticLabel,
         List<string> errors)
     {
-        if (string.Equals(actual, expected, StringComparison.Ordinal))
+        // The aura of a copied skill also names the armament holding the copy.
+        if (string.Equals(actual, expected, StringComparison.Ordinal)
+            || actual.StartsWith(expected + ":ATTACHED:", StringComparison.Ordinal))
         {
             return;
         }
@@ -4011,11 +4020,12 @@ public static partial class MatchRecoveryValidator
 
         // Private checkpoint and decision transcript are validated above. Public
         // snapshots render the deterministic intermediate replacement preview.
-        var paymentPromptState = authoritativeState;
-        authoritativeState = CoreRuleEngine.VisibleRuleChoiceState(authoritativeState);
+        var wholeState = authoritativeState;
 
         foreach (var view in playerViews.Values)
         {
+            authoritativeState = CoreRuleEngine.VisibleRuleChoiceState(wholeState, view.PlayerId);
+            var paymentPromptState = view.PlayerId == CoreRuleEngine.PrivateLooker(wholeState) ? wholeState : CoreRuleEngine.WithoutPrivateLook(wholeState);
             if (view.Snapshot is null)
             {
                 continue;
@@ -4068,7 +4078,7 @@ public static partial class MatchRecoveryValidator
             ValidateLocationDamageViews(view.Snapshot.Stack, authoritativeState, errors, $"snapshot for {view.PlayerId}");
             ValidateDamageMarkerViews(view.Snapshot, authoritativeState, errors, $"snapshot for {view.PlayerId}");
             ValidateBattleLimitedView(view, authoritativeState, errors);
-            ValidateDynamicPowerAuraViews(view.Snapshot, authoritativeState, errors, $"snapshot for {view.PlayerId}");
+            ValidateDynamicPowerAuraViews(view.Snapshot, authoritativeState, view.PlayerId, errors, $"snapshot for {view.PlayerId}");
             ValidateEmpoweredViews(view.Snapshot, authoritativeState, view.PlayerId, errors, $"snapshot for {view.PlayerId}");
             ValidateBeginningRecycleViews(view.Snapshot, authoritativeState, errors, $"snapshot for {view.PlayerId}");
             ValidateBeginningRuneViews(view.Snapshot, authoritativeState, errors, $"snapshot for {view.PlayerId}");
@@ -4156,14 +4166,14 @@ public static partial class MatchRecoveryValidator
             || (kind == StaticAuraKinds.FriendlyUnitsPower
                 && StaticAuraSpecRules.GetStaticAuras(sourceCardNo).Any(a => a.PowerDeltaIfSourceEmpowered.HasValue));
 
-    private static void ValidateDynamicPowerAuraViews(SnapshotDto snapshot, MatchState state, List<string> errors, string label)
+    private static void ValidateDynamicPowerAuraViews(SnapshotDto snapshot, MatchState state, string viewer, List<string> errors, string label)
     {
         if (state.UntilEndOfTurnEffects is null || state.UntilEndOfTurnEffects.Any(effect => effect is null))
         {
             errors.Add($"{label} dynamic power auras require a valid authoritative effect list");
             return;
         }
-        var expected = state.ContinuousEffects.Where(e => IsValidatedDynamicPowerAura(e.EffectKind, e.SourceCardNo))
+        var expected = CoreRuleEngine.PublicContinuousEffects(state, viewer).Where(e => IsValidatedDynamicPowerAura(e.EffectKind, e.SourceCardNo))
             .ToDictionary(e => e.EffectId, StringComparer.Ordinal);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         if (snapshot.Timing is not null && TryReadObjectList(snapshot.Timing, "continuousEffects", out var effects))
@@ -4511,9 +4521,11 @@ public static partial class MatchRecoveryValidator
             errors.Add("obsolete held resolution choice");
         if (state.PendingCardChoice is { ChoiceWindow: CoreRuleEngine.TriggerCostWindow or CoreRuleEngine.OptionalTriggerWindow } creationCost
             && !CoreRuleEngine.ValidTriggerCostChoice(state, creationCost)) errors.Add("invalid trigger cost choice");
+        // CN 158.3: a skill earned halfway through an effect waits until that whole effect, with every card it plays, is done.
         foreach (var item in state.StackItems)
             if (CoreRuleEngine.NeedsTriggerCostConfirmation(item)
-                && (state.PriorityPlayerId is not null || state.PendingCardChoice is null && state.PendingPayment is null && state.TriggerQueue.Count == 0))
+                && (state.PriorityPlayerId is not null || state.PendingCardChoice is null && state.PendingPayment is null
+                    && state.PendingEffectPlay is null && state.TriggerQueue.Count == 0))
                 errors.Add("unconfirmed trigger cost");
         if (state.PendingPayment is { PaymentWindow: CoreRuleEngine.TriggerCostWindow } triggerCost
             && !CoreRuleEngine.ValidTriggerCostPayment(state, triggerCost)) errors.Add("invalid trigger cost payment");
@@ -4613,6 +4625,7 @@ public static partial class MatchRecoveryValidator
         foreach (var trigger in state.TriggerQueue)
             if (!PermanentPlayTriggerRecoveryRules.ValidQueued(state, trigger)) errors.Add("invalid deferred permanent play ordering origin");
         if (!TriggerQueueRecoveryRules.Valid(state)) errors.Add("invalid queued trigger chronology");
+        if (!CoreRuleEngine.ValidUnfinishedDamage(state)) errors.Add("invalid damage of an unfinished item");
         if (!TriggerQueueRecoveryRules.ValidControllerOrderConfirmations(state)) errors.Add("invalid trigger controller order confirmations");
         foreach (var trigger in state.TriggerQueue)
             if (!RengarPlayRecoveryRules.ValidQueued(state, trigger))
@@ -4653,10 +4666,12 @@ public static partial class MatchRecoveryValidator
             || state.FaceDownLookPermissions.Distinct().Count() != state.FaceDownLookPermissions.Count)
             errors.Add("invalid face-down look permission");
         foreach (var trigger in state.TriggerQueue)
-            if (trigger.DeathRevealContext is not null ? !CoreRuleEngine.ValidDeathReveal(trigger.DeathRevealContext, trigger.EffectKind, trigger.ControllerId)
+            if (trigger.DeathRevealContext is { } reveal ? !CoreRuleEngine.ValidDeathReveal(reveal, trigger.EffectKind, trigger.ControllerId)
+                    || !CoreRuleEngine.ValidDeathRevealOccurrence(state, reveal, trigger.SourceObjectId, trigger.TriggerId)
                 : trigger.EffectKind == CoreRuleEngine.DeathRevealEffect) errors.Add("invalid death reveal trigger context");
         foreach (var item in state.StackItems)
-            if (item.DeathRevealContext is not null ? !CoreRuleEngine.ValidDeathReveal(item.DeathRevealContext, item.EffectKind, item.ControllerId, item.CardNo)
+            if (item.DeathRevealContext is { } reveal ? !CoreRuleEngine.ValidDeathReveal(reveal, item.EffectKind, item.ControllerId, item.CardNo)
+                    || !CoreRuleEngine.ValidDeathRevealOccurrence(state, reveal, item.SourceObjectId, item.StackItemId)
                 : item.EffectKind == CoreRuleEngine.DeathRevealEffect) errors.Add("invalid death reveal stack context");
         if (state.PendingCardChoice is { } handChoice && (handChoice.HandContext is not null || handChoice.ChoiceWindow == "REVEALED_HAND_EFFECT")
             && !CoreRuleEngine.ValidRevealedHandChoice(state, handChoice))
@@ -4665,7 +4680,10 @@ public static partial class MatchRecoveryValidator
             if (item.CompletedHandExecutions < 0 || item.CompletedHandExecutions > item.EffectRepeatCount
                 || item.CompletedHandExecutions > 0 && !CoreRuleEngine.TryGetRevealedHandChoiceSpec(item, out _))
                 errors.Add("invalid revealed hand execution count");
-        if (state.PendingEffectPlay is { Parent.DeckPlaySequence: null, Parent.ObservedPlayPermission: null } handPlay && (handPlay.RevealedHand is not null
+        // 带回响的法术停在第几次执行，就按那一次的目标核对。
+        var effectPlay = state.PendingEffectPlay is { } paused
+            ? paused with { Parent = CoreRuleEngine.ActiveRepeatExecution(paused.Parent) } : null;
+        if (effectPlay is { Parent.DeckPlaySequence: null, Parent.ObservedPlayPermission: null } handPlay && (handPlay.RevealedHand is not null
             || handPlay.Parent.BorrowedExhaust is not null
             || P4ActivatedAbilityCatalog.TryGetByEffectKind(handPlay.Parent.EffectKind, out var ability)
                 && ability.SimpleEffect?.ReturnsFriendlyUnitThenFreePlayUpToPower == true
@@ -4725,7 +4743,7 @@ public static partial class MatchRecoveryValidator
             && !CoreRuleEngine.ValidLinkedExileEffectPlay(state, foreignPlay)
             && !CoreRuleEngine.ValidSelfBanishReplayEffectPlay(state, foreignPlay))
             errors.Add("invalid foreign graveyard effect-play continuation");
-        if (state.PendingEffectPlay is { } graveyard && graveyard.Parent.RecastContext is null
+        if (effectPlay is { } graveyard && graveyard.Parent.RecastContext is null
             && graveyard.DestinationPolicy != "STACK"
             && (graveyard.SourceZone == "GRAVEYARD"
                 || CardBehaviorRegistry.TryGetByEffectKind(graveyard.Parent.EffectKind, out var graveyardBehavior)
@@ -4733,7 +4751,7 @@ public static partial class MatchRecoveryValidator
             && !CoreRuleEngine.ValidGraveyardUnitEffectPlay(state, graveyard))
             errors.Add("invalid graveyard unit effect-play continuation");
 
-        if (state.PendingEffectPlay is { } banished && BanishPlayRecoveryRules.Applies(banished)
+        if (effectPlay is { } banished && BanishPlayRecoveryRules.Applies(banished)
             && !BanishPlayRecoveryRules.Valid(state, banished))
             errors.Add("invalid banished unit effect-play continuation");
 
@@ -4938,7 +4956,7 @@ public static partial class MatchRecoveryValidator
         if(state.DeckObservationView is not null && (state.PendingRuleChoice is not { } visibilityChoice
             || visibilityChoice.Request.Kind is not ("DECK_OBSERVATION_BANISH" or CoreRuleEngine.BeforeDeckRevealChoiceKind)))
             errors.Add("invalid observed deck visibility outside static choice");
-        if (!CoreRuleEngine.ValidBeforeDeckRevealDisclosure(CoreRuleEngine.VisibleRuleChoiceState(state))) errors.Add("invalid before-reveal private disclosure");
+        if (!CoreRuleEngine.ValidBeforeDeckRevealDisclosure(CoreRuleEngine.VisibleRuleChoiceState(state, state.PendingRuleChoice?.Request?.PlayerId))) errors.Add("invalid before-reveal private disclosure");
         if(state.ObservedDeckPlays is { } observedHistory && (observedHistory.Any(c=>c is null || c.Card is null || c.Instruction is null)
             || observedHistory.Select(c=>c.Id).Distinct().Count()!=observedHistory.Count
             || observedHistory.Select(c=>c.Card.ObjectId).Distinct().Count()!=observedHistory.Count
@@ -4976,10 +4994,10 @@ public static partial class MatchRecoveryValidator
         {
             var top = state.StackItems.LastOrDefault();
             if (choice.DeckContext is not { } context || top is null || context.StackItemId != top.StackItemId
-                || context.ExecutionIndex != top.CompletedDeckExecutions || top.DeckChoiceCompleted
+                || context.ExecutionIndex != CoreRuleEngine.DeckLookIndex(top) || top.DeckChoiceCompleted
                 || choice.PlayerId != top.ControllerId || choice.SourceObjectId != top.SourceObjectId
                 || !CoreRuleEngine.TryGetDeckChoiceBehavior(state,top, out var behavior)
-                || !(CoreRuleEngine.ObservedRemainingDeckCards(state,top,top.ControllerId,top.CompletedDeckExecutions)
+                || !(CoreRuleEngine.ObservedRemainingDeckCards(state,top,top.ControllerId,context.ExecutionIndex)
                     ?? state.PlayerZones[top.ControllerId].MainDeck.Take(behavior.MainDeckLookCount).ToArray()).SequenceEqual(choice.ContextObjectIds))
                 errors.Add("invalid private deck choice continuation");
             else
@@ -4987,7 +5005,8 @@ public static partial class MatchRecoveryValidator
                 var legal = choice.ContextObjectIds.Where(id => CoreRuleEngine.DeckChoiceTargetAllowed(state, behavior, id)).ToArray();
                 var required = behavior.MinTargetCount != 0 && legal.Length > 0 ? 1 : 0;
                 if (!legal.SequenceEqual(choice.LegalObjectIds) || choice.RequiredCount != required
-                    || choice.MaxCount != (legal.Length > 0 ? 1 : 0) || choice.EffectKind != top.EffectKind)
+                    || choice.MaxCount != (legal.Length > 0 ? 1 : 0)
+                    || choice.EffectKind != CoreRuleEngine.ActiveRepeatExecution(top).EffectKind)
                     errors.Add("invalid private deck choice permissions");
             }
         }
@@ -5649,7 +5668,7 @@ public static partial class MatchRecoveryValidator
                 && capturedBomb.SourceObjectId == choice.SourceObjectId && CoreRuleEngine.ValidTriggerChoice(authoritativeState, choice)
                 && CoreRuleEngine.ValidFieldContextState(authoritativeState, bomb, capturedBomb.SourceObjectId, capturedBomb.ControllerId, capturedBomb.EffectKind, capturedBomb.CardNo);
             var capturedRecastSource = CeasedRecastSource(authoritativeState, choice.ResolvingStackItemId) is { } recast && recast == choice.SourceObjectId;
-            if (!capturedDeckSource && !capturedInsightSource && !capturedEmpoweredSource && !capturedBombSource && !capturedRecastSource) ValidateAuthoritativeStateOptionalObjectReferenceWithExpectedDetails(
+            if (!departedTokens.Contains(choice.SourceObjectId ?? "") && !capturedDeckSource && !capturedInsightSource && !capturedEmpoweredSource && !capturedBombSource && !capturedRecastSource) ValidateAuthoritativeStateOptionalObjectReferenceWithExpectedDetails(
                 $"pending card choice {authoritativeState.PendingCardChoice.ChoiceId} source object",
                 authoritativeState.PendingCardChoice.SourceObjectId,
                 knownObjectIds,
@@ -5664,7 +5683,7 @@ public static partial class MatchRecoveryValidator
             ValidateAuthoritativeStateObjectReferenceListWithExpectedDetails(
                 $"pending card choice {authoritativeState.PendingCardChoice.ChoiceId} context object",
                 authoritativeState.PendingCardChoice.ContextObjectIds,
-                knownObjectIds,
+                knownObjectIds.Union(departedTokens).ToHashSet(StringComparer.Ordinal),
                 errors);
         }
 

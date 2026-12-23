@@ -14,6 +14,7 @@ export type Cue =
   | "draw-opp"
   | "hit"
   | "destroy"
+  | "counter"
   | "clash"
   | "conquer"
   | "conquer-opp"
@@ -21,6 +22,8 @@ export type Cue =
   | "rewind"
   | "score-me"
   | "score-opp"
+  | "point"
+  | "point-opp"
   | "turn"
   | "respond"
   | "attention"
@@ -140,7 +143,7 @@ function out(a: AudioContext, node: AudioNode, send = 0.4) {
   }
 }
 
-/** One enveloped oscillator note, optionally sliding in pitch. */
+/** One enveloped oscillator note, optionally sliding in pitch; the oscillator, to stop it early. */
 function tone(a: AudioContext, at: number, freq: number, dur: number, gain: number, type: OscillatorType = "sine", slideTo?: number, send = 0.3) {
   const osc = a.createOscillator();
   const env = a.createGain();
@@ -154,12 +157,13 @@ function tone(a: AudioContext, at: number, freq: number, dur: number, gain: numb
   out(a, env, send);
   osc.start(at);
   osc.stop(at + dur + 0.05);
+  return osc;
 }
 
 /** A bell: inharmonic partials decaying at different rates, the basis of chimes and clangs. */
 function bell(a: AudioContext, at: number, freq: number, dur: number, gain: number, send = 0.6, metal = false) {
   const partials = metal ? [1, 2.4, 3.9, 5.6, 8.2] : [1, 2.76, 5.4, 8.93];
-  partials.forEach((p, i) => tone(a, at, freq * p, dur / (1 + i * 0.7), gain / (1 + i * 1.4), "sine", undefined, send));
+  return partials.map((p, i) => tone(a, at, freq * p, dur / (1 + i * 0.7), gain / (1 + i * 1.4), "sine", undefined, send));
 }
 
 /** A filtered noise burst: card slaps, impacts, sweeps. */
@@ -223,6 +227,15 @@ function swell(a: AudioContext, at: number, dur: number, gain: number, from: num
   src.start(at);
 }
 
+/** The match-point call, which waits for the point's own chime: each voice can still be dropped until its `at`. */
+let pointCue: { at: number; voice: OscillatorNode }[] = [];
+
+/** The game went back or is over: what has not sounded yet stays silent, and a note that already rings fades by itself. */
+export function dropPointCue() {
+  for (const { at, voice } of pointCue) if (ctx && ctx.currentTime < at) voice.stop();
+  pointCue = [];
+}
+
 // Several events of one kind often land together (a battle damages many units); one cue each is enough.
 const lastAt = new Map<Cue, number>();
 
@@ -275,6 +288,12 @@ export function cue(kind: Cue) {
       for (let i = 0; i < 6; i++) noise(a, now + 0.02 + i * 0.035, 0.06, 0.18, 3000 + Math.random() * 4000, { q: 6, send: 0.5 });
       tone(a, now + 0.05, 420, 0.45, 0.05, "sawtooth", 70, 0.4);
       break;
+    case "counter":
+      // A spell comes apart on the chain: thin glass, brighter and lighter than a unit's end.
+      bell(a, now + 0.1, 2093, 0.35, 0.05, 0.6, true);
+      for (let i = 0; i < 7; i++) noise(a, now + 0.1 + i * 0.03, 0.05, 0.16, 4200 + Math.random() * 3800, { q: 7, send: 0.5 });
+      whoosh(a, now + 0.12, 0.3, 0.1, 2600, 500);
+      break;
     case "clash":
       // Steel on steel: two metallic bells a beat apart over an impact.
       noise(a, now, 0.09, 0.6, 2500, { q: 1.5, shape: 3 });
@@ -316,6 +335,15 @@ export function cue(kind: Cue) {
       bell(a, now, 659, 0.9, 0.06);
       bell(a, now + 0.1, 523, 1.1, 0.05, 0.7);
       break;
+    case "point":
+    case "point-opp": {
+      // One more point wins: a held, rising call once the point's own chime has rung (the opponent's: low and falling).
+      const mine = kind === "point";
+      const at = now + 0.5;
+      const bells = [at, at + 0.16].flatMap((t, i) => bell(a, t, mine ? [784, 1175][i] : [370, 311][i], 1.3, 0.07, 0.8).map((voice) => ({ at: t, voice })));
+      pointCue = [...bells, { at, voice: tone(a, at, mine ? 196 : 98, 1.1, 0.07, "triangle", mine ? 294 : 82, 0.6) }];
+      break;
+    }
     case "turn":
       // A soft gong to mark the player's turn.
       bell(a, now, 220, 1.6, 0.07, 0.8);

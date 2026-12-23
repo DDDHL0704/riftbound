@@ -4,12 +4,14 @@ import { client, readableError, type ClientState } from "../net/client";
 import {
   buildCommand,
   choiceObjectIds,
+  effectPlays,
   enabledCandidate,
   initialSelection,
   isRecycle,
   isTap,
   namesCost,
   objectActions,
+  onOffer,
   recyclesByLoss,
   tapBeforeRecycle,
   type ActionStep,
@@ -17,12 +19,13 @@ import {
   type Selection,
 } from "../game/actions";
 import { choiceCardNo } from "../game/cards";
+import { matchPoint } from "../game/changes";
 import { conquestOutcome } from "../game/conquest";
 import { preloadArt } from "../game/art";
 import { cue } from "../game/sound";
 import type { Choice, GameObject, PlayCostQuote, Prompt, Snapshot, TableBattlefield } from "../game/types";
 import { Ambient, tiltHandlers } from "./Ambient";
-import { Card, CardZoom, HoverPreview, listenCardZoom, type CardMark, type CardZoomTarget, type HoverHandler } from "./Card";
+import { Card, CardZoom, HoverPreview, previewAnchor, type CardMark, type HoverHandler } from "./Card";
 import { GearTag } from "./GearTag";
 import { ChainArrows, Dock, EventFx, RevealShow, RewindFx, Spotlight } from "./Overlay";
 import { Flights, LastPlayed, Stage } from "./Stage";
@@ -34,11 +37,13 @@ import { RankedWarning } from "./table/Clock";
 import { ActionMenu } from "./table/ActionMenu";
 import { useCardDrag, type Drag } from "./table/drag";
 import {
+  hoverNow,
   touchPointer,
   useAutoPass,
   useAutoPassPreference,
   useStopAtEveryWindow,
   useCardNameHover,
+  useCardZoom,
   useEndTurnCheck,
   useEndTurnCheckPreference,
   useHoverAutoClear,
@@ -49,6 +54,7 @@ import {
   useHandFit,
   useTurnBanner,
   useViewportFit,
+  type Hover,
 } from "./table/hooks";
 import { duplicateBadges, useCardChoice } from "./table/cardChoice";
 import { MulliganPanel } from "./table/MulliganPanel";
@@ -103,8 +109,6 @@ import { useAwayAlert } from "./table/awayAlert";
 import { quantityChoice } from "../game/quantity";
 import { answersOnTable, askedOnTable, namedCards } from "../game/ruleChoice";
 
-export type Hover = { cardNo: string; object?: GameObject; rect?: DOMRect } | null;
-
 /** Zones whose cards lie face up on the board (piles such as the trash open in a viewer instead). */
 const ON_TABLE = new Set(["BASE", "BATTLEFIELD", "HAND", "LEGEND", "CHAMPION"]);
 
@@ -127,7 +131,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   // Everything visible (including the opponent's revealed cards) is fetched ahead of its first hover.
   useEffect(() => preloadArt(Object.values(objects).map((o) => o.cardNo)), [objects]);
 
-  const actions = useMemo(() => objectActions(prompt, objects), [prompt, objects]);
+  const actions = useMemo(() => onOffer(objectActions(prompt, objects), objects, meId), [prompt, objects, meId]);
   const promptType = prompt?.view?.type ?? "WAIT";
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [pick, setPick] = useState<Pick | null>(null);
@@ -135,7 +139,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const [sending, setSending] = useState(false);
   const busy = state.pending || sending;
   const [mulligan, setMulligan] = useState<string[]>([]);
-  const [hover, setHover] = useState<Hover>(null);
+  const [opened, setHover] = useState<Hover>(null);
+  const hover = hoverNow(opened, objects);
   const [zoneView, setZoneView] = useState<ZoneView>(null);
   const [deckOpen, setDeckOpen] = useState(false);
   const [chainOpen, setChainOpen] = useState(false);
@@ -155,7 +160,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const recent = useOpponentArrivals(snapshot, meId);
 
   // Drops act through the latest handlers: auto-pay quotes and prompts change after the drag starts.
-  const { drag, dragRef, suppressClick, begin: beginCardDrag } = useCardDrag(
+  const { drag, dragRef, suppressClick, begin: beginCardDrag, cancel: cancelDrag } = useCardDrag(
     (d, ids, _x, y) => {
       const handTop = document.querySelector(".hand")?.getBoundingClientRect().top ?? window.innerHeight;
       if (d.kind === "hand") {
@@ -689,12 +694,12 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       costs = [...pick.action.requiredCosts, ...paid.optionalCosts, ...(paid.legend ?? [])];
     }
     else {
-      const id = drag?.active ? drag.id : hover?.object?.objectId;
+      const id = drag?.active ? drag.id : hoverId;
       const play = id && me.zones.hand.includes(id) ? actions.get(id)?.find((a) => a.cmdType === "PLAY_CARD") : undefined;
       if (play) costs = [...play.presetCosts, ...(play.presetLegend ?? [])];
     }
     return { tap: new Set(costs.filter(isTap).map(runeOf)), recycle: new Set(costs.filter(isRecycle).map(runeOf)) };
-  }, [pick, hover, drag?.active, drag?.id, actions, me.zones.hand]);
+  }, [pick, hoverId, drag?.active, drag?.id, actions, me.zones.hand]);
 
   // ---------- rendering ----------
   // While an echo is chosen for, the units taken before are only on offer again.
@@ -728,23 +733,21 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     return marks;
   };
 
-  const hoverCard: HoverHandler = (cardNo, object, rect) => {
+  const hoverCard: HoverHandler = (cardNo, object, from) => {
     if (dragRef.current?.active) return;
     // A tap is not a hover: touch reads a card by holding it (AUD-006).
     if (cardNo && touchPointer()) return;
-    setHover(cardNo ? { cardNo, object, rect } : null);
+    setHover(cardNo && from ? { cardNo, object, from, rect: previewAnchor(from) } : null);
   };
   useCardNameHover(hoverCard, objects);
-  const [zoom, setZoom] = useState<CardZoomTarget | null>(null);
-  useEffect(
-    () =>
-      listenCardZoom((z) => {
-        setHover(null);
-        setZoom(z);
-      }),
-    [],
-  );
-  useHoverAutoClear(Boolean(hover), () => setHover(null));
+  const [zoom, closeZoom] = useCardZoom(objects, () => {
+    // Another finger is dragging a card.
+    if (dragRef.current?.active) return false;
+    setHover(null);
+    // The finger that opened it is still down: moving on from here plays nothing.
+    cancelDrag();
+  });
+  useHoverAutoClear(hover, setHover);
 
   const isClickable = (id: string) =>
     promptType === "MULLIGAN"
@@ -809,25 +812,16 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     );
   };
 
-  // A card an effect makes this player play from outside the table is offered in the rail with its play and
-  // refusal: one with no object to click (增援 banishes it from the deck top), or one in a pile while the
-  // effect waits on it (幽灵主母 plays a unit from the graveyard, and the turn stays put until it does).
-  const effectWaits = snapshot.timing.pendingEffectPlay?.playerId === meId;
-  const inPile = (id: string) => Boolean(me?.zones.graveyard.includes(id) || me?.zones.banished.includes(id));
-  const effectPlays = [...actions].filter(
-    ([id, list]) =>
-      (!objects[id] || (effectWaits && inPile(id))) && list.some((a) => a.cmdType === "PLAY_CARD" || a.cmdType === "REFUSE_PLAY_PAYMENT"),
-  );
+  // Offered in the rail with its play and refusal.
+  const askedPlays = effectPlays(actions, snapshot, meId, objects);
   const effectPlayCardNo = (id: string, list: ObjectAction[]) =>
     objects[id]?.cardNo ??
     (snapshot.stack?.find((item) => item.sourceObjectId === id)?.cardNo as string | undefined) ??
     list.map((a) => a.candidate.sources?.find((c) => c.id === id)).map((c) => c && choiceCardNo(c.label, c.id)).find(Boolean);
-  const effectPlayPanel = effectPlays.length ? (
+  const effectPlayPanel = askedPlays.length ? (
     <div className="panel">
-      {effectPlays.map(([id, list]) => {
+      {askedPlays.map(([id, list]) => {
         const play = list.find((a) => a.cmdType === "PLAY_CARD");
-        // A zero fee cannot be refused (CN 445.1.b), so a free play offers no refusal.
-        const shown = list.filter((a) => !(a.cmdType === "REFUSE_PLAY_PAYMENT" && play?.detail === "免费"));
         return (
           <div key={id} className="effectplay">
             <Card
@@ -839,7 +833,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
               animate={false}
             />
             <div className="tempo">
-              {shown.map((a) => (
+              {list.map((a) => (
                 <button key={a.key} className={`btn btn--wide${a.cmdType === "PLAY_CARD" ? " btn--primary" : ""}`} disabled={busy} onClick={() => start(a)}>
                   {a.label}
                   {a.detail ? ` · ${a.detail}` : ""}
@@ -902,7 +896,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   return (
     <LayoutGroup>
       <div className={`table${drag?.active ? " is-dragging" : ""}`} onClick={() => setMenuFor(null)}>
-        <ScoreSpine me={me} opp={opp} goal={goal} clock={snapshot.clock} ranked={snapshot.rankedClock} />
+        <ScoreSpine me={me} opp={opp} goal={goal} point={matchPoint(snapshot)} clock={snapshot.clock} ranked={snapshot.rankedClock} />
         <RankedWarning clock={snapshot.clock} ranked={snapshot.rankedClock} me={me.id} opp={opp?.id} />
 
         <div className="board">
@@ -917,7 +911,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
               onZone={onZone}
               legal={legal}
               onOpenZone={setZoneView}
-              heroActions={() => []}
+              heroActions={heroActions}
               onHeroAction={() => {}}
             />
           )}
@@ -1117,16 +1111,11 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
             <ZoneViewer
               zoneView={zoneView}
               zoneIds={zoneIds}
-              meId={meId}
               objects={objects}
               heroActions={heroActions}
               hoverCard={hoverCard}
               onClose={() => setZoneView(null)}
-              onAction={(a) => {
-                setZoneView(null);
-                if (a.cmdType === "PLAY_CARD") void playCard(a.sourceObjectId);
-                else start(a);
-              }}
+              onAction={(a) => start(a)}
             />
           )}
 
@@ -1179,7 +1168,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         {/* The result page is the last word: a late play or reveal does not cover it. */}
         {!over && <Spotlight meId={meId} />}
         {!over && <RevealShow meId={meId} />}
-        <AnimatePresence>{zoom && <CardZoom key={zoom.cardNo + (zoom.object?.objectId ?? "")} {...zoom} onClose={() => setZoom(null)} />}</AnimatePresence>
+        <AnimatePresence>{zoom && <CardZoom key={zoom.object?.objectId ?? zoom.cardNo} {...zoom} onClose={closeZoom} />}</AnimatePresence>
         <AnimatePresence>{hover && !zoom && !drag?.active && (
             <HoverPreview
               key={hover.cardNo + (hover.object?.objectId ?? "")}

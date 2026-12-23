@@ -54,15 +54,15 @@ public sealed partial class CoreRuleEngine
             || behavior.PlaysSourceToBaseAsUnit && scope == CardTargetScopes.BattlefieldThenEnemyUnit
             || behavior.TargetReferencedMovement is { ReferenceIsBattlefield: true } movement && index == movement.MovingTargetIndex
             || behavior.SwapsSourceWithFirstTargetLocation || behavior.SwapsTargetLocations && index>0)return true;
-        if(behavior.StandbyPlaySkill is { } skill)
-        {
-            // CN 811.1.d.3.a: the skill asks its permanent for the battlefield. Once that permanent has left the field, no target is legal.
-            if(PlayInstructionSource(state,skill) is { } source && CombatMightSourceLocation(state,source.ObjectId,source.Generation) is null)return false;
-            // A friendly unit is still chosen at the battlefield the card was hidden at.
-            if(scope!=CardTargetScopes.FriendlyUnit && TryParseBattlefieldDestination(skill.Destination,out var entered))
-                return state.ObjectLocations.TryGetValue(target,out var at) && at.Zone=="BATTLEFIELD" && at.BattlefieldObjectId==entered;
-        }
-        return state.CardObjects.TryGetValue(origin.Battlefield.ObjectId,out var field) && field.ObjectGeneration==origin.Battlefield.Generation
+        // CN 811.1.d.3.a: the skill asks its permanent for the battlefield. Once that permanent has left the field, no target is legal.
+        if(behavior.StandbyPlaySkill is { } skill && PlayInstructionSource(state,skill) is { } source
+            && CombatMightSourceLocation(state,source.ObjectId,source.Generation) is null)return false;
+        // A friendly unit is still chosen at the battlefield the card was hidden at.
+        if(scope!=CardTargetScopes.FriendlyUnit
+            && TryParseBattlefieldDestination(behavior.StandbyPlaySkill?.Destination ?? behavior.StandbyPlayTo,out var entered))
+            return state.ObjectLocations.TryGetValue(target,out var at) && at.Zone=="BATTLEFIELD" && at.BattlefieldObjectId==entered;
+        return origin.Battlefield is { ObjectId: not null }
+            && state.CardObjects.TryGetValue(origin.Battlefield.ObjectId,out var field) && field.ObjectGeneration==origin.Battlefield.Generation
             && state.ObjectLocations.TryGetValue(target,out var location) && location.Zone=="BATTLEFIELD"
             && (target==origin.Battlefield.ObjectId || location.BattlefieldObjectId==origin.Battlefield.ObjectId);
     }

@@ -346,7 +346,6 @@ public sealed partial record CardBehaviorDefinition(
     bool SourceReadiesWhenControllerHidesCard = false,
     int ControllerFaceDownPlayEnemyDamage = 0,
     string UnitHighCostSpellPowerModifierEffectKind = "",
-    string UnitAttackPayPowerModifierEffectKind = "",
     bool GrantsFreeStandbyHidePermission = false,
     string EffectPlaySourceZone = "",
     bool EffectPlayIgnoreBaseMana = false,
@@ -473,6 +472,7 @@ public sealed partial record CardBehaviorDefinition(
     public bool MayPayAnyAdditionalPower { get; init; }
     public bool RequiresDistinctRepeatModes { get; init; }
     public StackItemState? StandbyPlaySkill { get; init; }
+    public string StandbyPlayTo { get; init; } = "";
     public CombatSpellCostAdjustmentSpec? CombatSpellCostAdjustment { get; init; }
     public bool FirstTargetRequiresArmament { get; init; }
     public bool DetachesArmamentFromFirstTarget { get; init; }
@@ -6430,7 +6430,6 @@ public static class CardBehaviorRegistry
             0,
             PlaysSourceToBaseAsUnit: true,
             SourceUnitPower: 2,
-            UnitAttackPayPowerModifierEffectKind: "ICEVALE_ARCHER_ATTACK_PAY_1_POWER_MINUS_1",
             UnitEventAbility: new("ATTACK", CoreRuleEngine.MightUnitHereEffect, -1, Optional: true, LeadingManaCost: 1) { TargetsHere = true }),
         new(
             "SFD·100/221",
@@ -9923,7 +9922,7 @@ public static class CardBehaviorRegistry
             EffectPlaySourceZone: "GRAVEYARD", EffectPlayIgnoreBaseMana: true, EffectPlayIgnoreBasePower: true,
             EffectPlayAllowsAnyCard: true, EffectPlayRequiresUnitOrEquipment: true,
             EffectPlayMaximumCount: 3, EffectPlayMaximumManaCost: 3,
-            EffectPlayMaximumPowerCost: 1, EffectPlayOptional: true)
+            EffectPlayMaximumPowerCost: 1)
         ,
         new("RAD·051/167", "时光交错", 2, "TIME_WARP_RETURN_FRIENDLY_UNIT_DAMAGE_FIVE", 5, 1,
             TargetScope: CardTargetScopes.BattlefieldUnit,
@@ -10305,12 +10304,6 @@ public static class CardBehaviorRegistry
         {
             triggerEffectKinds[TriggerKinds.UnitHighCostSpellPowerModifier] =
                 definition.UnitHighCostSpellPowerModifierEffectKind;
-        }
-
-        if (!string.IsNullOrWhiteSpace(definition.UnitAttackPayPowerModifierEffectKind))
-        {
-            triggerEffectKinds[TriggerKinds.UnitAttackPayPowerModifier] =
-                definition.UnitAttackPayPowerModifierEffectKind;
         }
 
         return triggerEffectKinds;

@@ -1,8 +1,16 @@
+using System.Text.Json.Serialization;
 using Riftbound.Contracts;
 
 namespace Riftbound.Engine;
 
-public sealed record DeathRevealContext(string CardNo, string ControllerId, long SourceGeneration);
+public sealed record DeathRevealContext(string CardNo, string ControllerId, long SourceGeneration)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LastBreathRepetitionContext? Repetition { get; init; }
+    // The attachment that carries the text, when the unit's own card is not where this skill comes from.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RuleTextInstanceBinding? Origin { get; init; }
+}
 public sealed record FaceDownLookPermission(string ViewerId, string SubjectId, int TurnNumber, string SourceId, DeathRevealContext Source);
 
 public sealed partial class CoreRuleEngine
@@ -19,6 +27,34 @@ public sealed partial class CoreRuleEngine
         => context is not null && effect == DeathRevealEffect && context.SourceGeneration >= 0
             && context.ControllerId == controller && IsDeathRevealSource(context.CardNo)
             && (cardNo is null || cardNo == context.CardNo);
+
+    internal static bool ValidDeathRevealOccurrence(MatchState state, DeathRevealContext context, string source, string id)
+        => AttachedRuleTextRules.ValidCaptured(state, context.Origin, source, context.SourceGeneration, context.CardNo)
+            && id.EndsWith($"-{source}{DeathRevealSuffix(context, source)}", StringComparison.Ordinal)
+            && ValidLastBreathRepetition(state, context.Repetition, new(source, context.SourceGeneration),
+                context.ControllerId, context.CardNo, DeathRevealInstanceId(context, source));
+
+    private static string DeathRevealInstanceId(DeathRevealContext context, string source)
+        => context.Origin is { } origin ? $"ATTACHED:{origin.Equipment.ObjectId}:{origin.Equipment.Generation}:{origin.Revision}"
+            : $"PRINTED:{source}:{context.SourceGeneration}";
+
+    private static string DeathRevealSuffix(DeathRevealContext context, string source)
+        => (context.Origin is null ? "" : ":" + DeathRevealInstanceId(context, source)) + LastBreathOccurrenceSuffix(context.Repetition);
+
+    private static IReadOnlyList<DeathRevealContext> CaptureDeathReveals(MatchState state,
+        IReadOnlyDictionary<string, PlayerZones> zones, IReadOnlyDictionary<string, CardObjectState> cards,
+        CardObjectState unit, string controller)
+    {
+        if (unit.IsFaceDown) return [];
+        // Its own text and what is attached to it, from before any of the same batch leaves (CN 383.2.c.3).
+        var frame = RuleChoices.Value?.CurrentDestructionDrawFrame;
+        var texts = AttachedRuleTextRules.Instances(frame?.PlayerZones ?? zones, frame?.CardObjects ?? cards, unit)
+            .Where(text => IsDeathRevealSource(text.CardNo)).ToArray();
+        if (texts.Length == 0) return [];
+        var repetitions = CaptureLastBreathRepetitions(state, zones, cards, unit);
+        return texts.SelectMany(text => repetitions.Select(repetition =>
+            new DeathRevealContext(text.CardNo, controller, unit.ObjectGeneration) { Repetition = repetition, Origin = text.Origin })).ToArray();
+    }
 
     internal static bool TryGetRevealedHandChoiceSpec(StackItemState item, out RevealedHandChoiceSpec spec)
     {
@@ -40,11 +76,14 @@ public sealed partial class CoreRuleEngine
         for (var i = 0; i < result.Events.Count; i++)
         {
             var ev = result.Events[i];
-            if (ev.Kind != "UNIT_DESTROYED" || !ev.Payload.TryGetValue("deathRevealContext", out var raw)
-                || raw is not DeathRevealContext context || !ev.Payload.TryGetValue("targetObjectId", out var target) || target is not string id) continue;
-            var trigger = new TriggerQueueItemState($"death-reveal-{result.State.Tick}-{i}-{id}", context.ControllerId,
-                id, DeathRevealEffect, "UNIT_DESTROYED") { DeathRevealContext = context };
-            queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
+            if (ev.Kind != "UNIT_DESTROYED" || !ev.Payload.TryGetValue("deathRevealContexts", out var raw)
+                || raw is not IReadOnlyList<DeathRevealContext> contexts || !ev.Payload.TryGetValue("targetObjectId", out var target) || target is not string id) continue;
+            foreach (var context in contexts)
+            {
+                var trigger = new TriggerQueueItemState($"death-reveal-{result.State.Tick}-{i}-{id}{DeathRevealSuffix(context, id)}",
+                    context.ControllerId, id, DeathRevealEffect, "UNIT_DESTROYED") { DeathRevealContext = context };
+                queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
+            }
         }
         if (queue.Count == result.State.TriggerQueue.Count) return result;
         var state = result.State with { TriggerQueue = queue };
@@ -53,7 +92,8 @@ public sealed partial class CoreRuleEngine
 
     private static MatchState GrantFaceDownLook(MatchState state, StackItemState item, string subject, List<GameEvent> events)
     {
-        var permission = new FaceDownLookPermission(item.ControllerId, subject, state.TurnNumber, item.SourceObjectId, item.DeathRevealContext!);
+        var permission = new FaceDownLookPermission(item.ControllerId, subject, state.TurnNumber, item.SourceObjectId,
+            item.DeathRevealContext! with { Repetition = null, Origin = null });
 
         events.Add(new("FACEDOWN_LOOK_GRANTED", "本回合可查看所选对手场上正面朝下的卡牌", new Dictionary<string, object?> {
             ["playerId"] = item.ControllerId, ["subjectPlayerId"] = subject, ["turnNumber"] = state.TurnNumber, ["sourceObjectId"] = item.SourceObjectId }));

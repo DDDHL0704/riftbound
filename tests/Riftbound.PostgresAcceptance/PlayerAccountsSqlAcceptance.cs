@@ -11,11 +11,11 @@ internal static class PlayerAccountsSqlAcceptance
 
     public static async Task RunAsync(NpgsqlDataSource dataSource, string output)
     {
-        var registrationHandle = $"注册-{Guid.NewGuid():N}";
-        var signInHandle = $"登录-{Guid.NewGuid():N}";
-        var practiceHandle = $"练习-{Guid.NewGuid():N}";
-        var preMigrationHandle = $"旧账号-{Guid.NewGuid():N}";
-        var banHandle = $"封禁-{Guid.NewGuid():N}";
+        var registrationHandle = $"注册-{Guid.NewGuid():N}"[..24];
+        var signInHandle = $"登录-{Guid.NewGuid():N}"[..24];
+        var practiceHandle = $"练习-{Guid.NewGuid():N}"[..24];
+        var preMigrationHandle = $"旧账号-{Guid.NewGuid():N}"[..24];
+        var banHandle = $"封禁-{Guid.NewGuid():N}"[..24];
         try
         {
             await CheckRegistrationAsync(dataSource, registrationHandle);
@@ -356,7 +356,7 @@ internal static class PlayerAccountsSqlAcceptance
 
     private static async Task CheckRenameTransactionAsync(NpgsqlDataSource dataSource)
     {
-        var prefix = $"rename-{Guid.NewGuid():N}";
+        var prefix = $"rename-{Guid.NewGuid():N}"[..14];
         var oldHandle = prefix + "-m";
         var newHandle = prefix + "-z";
         var earlyFriend = prefix + "-a";

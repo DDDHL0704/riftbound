@@ -54,7 +54,7 @@ public static class GameEventObjectRefProjector
         MatchState state,
         string? viewerPlayerId = null)
     {
-        var eventState = CoreRuleEngine.VisibleRuleChoiceState(RoomMatchSeries.EventState(state));
+        var eventState = CoreRuleEngine.VisibleRuleChoiceState(RoomMatchSeries.EventState(state), null);
         var view = new EventView(eventState, viewerPlayerId ?? ProjectionViewers.Spectator);
         foreach (var item in events)
             view.RecordPublicRuneRecycle(item);
@@ -182,6 +182,12 @@ public static class GameEventObjectRefProjector
             {
                 payload = payload.Where(field => field.Key != "setAsidePositions").ToDictionary();
             }
+
+            // The text of an expired or spent effect can be the only place that names its source.
+            var effects = ReadStringList(gameEvent.Payload.GetValueOrDefault("effectIds")).ToArray();
+            if (effects.Length > 0)
+                foreach (var id in state.CardObjects.Keys)
+                    if (effects.Any(effect => effect.Contains(id, StringComparison.Ordinal))) Hide(id);
 
             // IDs also appear inside payment, stack and choice IDs. Redact
             // those aliases together with the object they identify.

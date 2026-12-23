@@ -10,7 +10,6 @@ public sealed class TriggerPaymentTests
     private const string GoldTrigger = "BATTLEFIELD_CONQUERED_PAY_1_CREATE_GOLD";
     private const string PowerfulDrawTrigger = "BATTLEFIELD_CONQUERED_POWERFUL_PAY_1_DRAW";
     private const string VayneTrigger = TriggerKinds.UnitConquestPayReturnSelfToHand;
-    private const string IcevaleTrigger = "ICEVALE_ARCHER_ATTACK_PAY_1_POWER_MINUS_1";
     private const string JaxTrigger = "JAX_WEAPON_ATTACH_PAY_1_DRAW_1";
     private const string FioraTrigger = "MIGHTY_TRANSITION_READY";
     private const string FioraPaymentWindow = "MIGHTY_SKILL_COST";
@@ -87,10 +86,8 @@ public sealed class TriggerPaymentTests
         Assert.DoesNotContain("UnitTriggerPaymentSpecRules.TryGetUnitControlledUnitPowerfulPayPowerReadyTriggerByEffectKind", source, StringComparison.Ordinal);
         Assert.DoesNotContain("UnitTriggerPaymentSpecRules.TryGetUnitAttackPayPowerModifierTrigger", source, StringComparison.Ordinal);
         Assert.Contains("UnitTriggerPaymentSpecRules.TryGetTrigger", source, StringComparison.Ordinal);
-        Assert.Contains("UnitTriggerPaymentSpecRules.TryGetTriggerByEffectKind", source, StringComparison.Ordinal);
         Assert.Contains("UnitTriggerPaymentSpecRules.IsUnitArmamentAttachedPayDrawTrigger", source, StringComparison.Ordinal);
         Assert.Contains("UnitTriggerPaymentSpecRules.IsUnitControlledUnitPowerfulPayPowerReadyTrigger", source, StringComparison.Ordinal);
-        Assert.Contains("UnitTriggerPaymentSpecRules.IsUnitAttackPayPowerModifierTrigger", source, StringComparison.Ordinal);
         Assert.DoesNotContain("string.Equals(sourceState.CardNo, OgnVayneCardNo", source, StringComparison.Ordinal);
         Assert.DoesNotContain("string.Equals(sourceState.CardNo, IcevaleArcherCardNo", source, StringComparison.Ordinal);
         Assert.DoesNotContain("IcevaleArcherAttackPaymentSourceEffectKind", source, StringComparison.Ordinal);
@@ -107,10 +104,8 @@ public sealed class TriggerPaymentTests
         Assert.DoesNotContain("TryGetUnitControlledUnitPowerfulPayPowerReadyTrigger", unitTriggerPaymentRulesSource, StringComparison.Ordinal);
         Assert.DoesNotContain("TryGetUnitAttackPayPowerModifierTrigger", unitTriggerPaymentRulesSource, StringComparison.Ordinal);
         Assert.Contains("public static bool TryGetTrigger(string? cardNo, Func<TriggerSpec, bool> predicate", unitTriggerPaymentRulesSource, StringComparison.Ordinal);
-        Assert.Contains("public static bool TryGetTriggerByEffectKind", unitTriggerPaymentRulesSource, StringComparison.Ordinal);
         Assert.Contains("public static bool IsUnitArmamentAttachedPayDrawTrigger", unitTriggerPaymentRulesSource, StringComparison.Ordinal);
         Assert.Contains("public static bool IsUnitControlledUnitPowerfulPayPowerReadyTrigger", unitTriggerPaymentRulesSource, StringComparison.Ordinal);
-        Assert.Contains("public static bool IsUnitAttackPayPowerModifierTrigger", unitTriggerPaymentRulesSource, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -969,234 +964,6 @@ public sealed class TriggerPaymentTests
         Assert.DoesNotContain(result.Events, IsVayneReturnedToHand);
     }
 
-    [Fact]
-    public async Task IcevaleArcherAttackOpensTriggerPaymentPromptForSameBattlefieldTarget()
-    {
-        var result = await DeclareIcevaleBattleAsync(BuildIcevaleArcherAttackState());
-
-        Assert.True(result.Accepted, result.ErrorMessage);
-        var payment = AssertIcevalePaymentOpen(result);
-        Assert.Equal(TriggerPaymentWindow, payment.PaymentWindow);
-        Assert.Equal("P1", payment.PlayerId);
-        Assert.Equal(1, payment.ManaCost);
-        Assert.Equal(1, result.State.RunePools["P1"].Mana);
-        Assert.Equal(3, result.State.CardObjects["P2-BATTLEFIELD-ICEVALE-TARGET"].Power);
-        Assert.Equal(0, result.State.CardObjects["P2-BATTLEFIELD-ICEVALE-TARGET"].UntilEndOfTurnPowerModifier);
-        Assert.DoesNotContain(result.Events, IsIcevaleTriggerResolved);
-        Assert.DoesNotContain(result.Events, IsIcevalePowerModified);
-    }
-
-    [Fact]
-    public async Task IcevaleArcherAttackPaymentAcceptedAppliesTemporaryPowerMinusOne()
-    {
-        var engine = new CoreRuleEngine();
-        var opened = await DeclareIcevaleBattleAsync(BuildIcevaleArcherAttackState(), engine);
-        var payment = AssertIcevalePaymentOpen(opened);
-
-        var paid = await engine.ResolveAsync(
-            opened.State,
-            new PlayerIntent("intent-icevale-pay", "P1", CommandTypes.PayCost),
-            new PayCostCommand(payment.PaymentId, payment.PaymentWindow, [PayOneMana]),
-            CancellationToken.None);
-
-        Assert.True(paid.Accepted, paid.ErrorMessage);
-        Assert.Null(paid.State.PendingPayment);
-        Assert.Equal(0, paid.State.RunePools["P1"].Mana);
-        var target = paid.State.CardObjects["P2-BATTLEFIELD-ICEVALE-TARGET"];
-        Assert.Equal(2, target.Power);
-        Assert.Equal(-1, target.UntilEndOfTurnPowerModifier);
-        var modifier = Assert.Single(target.UntilEndOfTurnPowerModifiers);
-        Assert.Equal(-1, modifier.PowerDelta);
-        Assert.Equal(-1, modifier.RequestedPowerDelta);
-        Assert.Equal(0, modifier.MinimumPower);
-        Assert.Equal(2, modifier.ResultingPower);
-        Assert.Equal(3, modifier.BasePower);
-        Assert.Equal(2, modifier.EffectivePower);
-        Assert.Equal(1, modifier.AppliedOrder);
-        Assert.Equal("P1-BATTLEFIELD-ICEVALE", modifier.SourceObjectId);
-        Assert.Equal("UNL-065/219", modifier.SourceCardNo);
-        Assert.Equal(IcevaleTrigger, modifier.EffectKind);
-        Assert.Equal("CoreRuleEngine.ResolveIcevaleArcherAttackTriggerPayment", modifier.SourcePath);
-        var powerEffect = Assert.Single(
-            paid.State.ContinuousEffects,
-            effect => string.Equals(effect.Layer, ContinuousEffectLayers.PowerModifier, StringComparison.Ordinal)
-                && string.Equals(effect.TargetObjectId, "P2-BATTLEFIELD-ICEVALE-TARGET", StringComparison.Ordinal));
-        Assert.Equal("P1-BATTLEFIELD-ICEVALE", powerEffect.SourceObjectId);
-        Assert.Equal("UNL-065/219", powerEffect.SourceCardNo);
-        Assert.Equal(IcevaleTrigger, powerEffect.EffectKind);
-        Assert.Equal("CoreRuleEngine.ResolveIcevaleArcherAttackTriggerPayment", powerEffect.SourcePath);
-        Assert.Equal(-1, powerEffect.RequestedPowerDelta);
-        Assert.Equal(-1, powerEffect.AppliedPowerDelta);
-        Assert.Equal(0, powerEffect.MinimumPower);
-        Assert.Equal(2, powerEffect.ResultingPower);
-        Assert.Equal(1, powerEffect.AppliedOrder);
-        var continuousEffects = Assert.IsAssignableFrom<IReadOnlyList<Dictionary<string, object?>>>(
-            paid.Snapshots["P1"].Timing["continuousEffects"]);
-        var powerEffectView = Assert.Single(
-            continuousEffects,
-            effect => string.Equals(effect["layer"] as string, ContinuousEffectLayers.PowerModifier, StringComparison.Ordinal)
-                && string.Equals(effect["targetObjectId"] as string, "P2-BATTLEFIELD-ICEVALE-TARGET", StringComparison.Ordinal));
-        Assert.Equal("P1-BATTLEFIELD-ICEVALE", powerEffectView["sourceObjectId"]);
-        Assert.Equal("UNL-065/219", powerEffectView["sourceCardNo"]);
-        Assert.Equal(IcevaleTrigger, powerEffectView["effectKind"]);
-        Assert.Equal("CoreRuleEngine.ResolveIcevaleArcherAttackTriggerPayment", powerEffectView["sourcePath"]);
-        Assert.Equal(-1, Assert.IsType<int>(powerEffectView["requestedPowerDelta"]));
-        Assert.Equal(-1, Assert.IsType<int>(powerEffectView["appliedPowerDelta"]));
-        Assert.Equal(0, Assert.IsType<int>(powerEffectView["minimumPower"]));
-        Assert.Equal(2, Assert.IsType<int>(powerEffectView["resultingPower"]));
-        Assert.Equal(1, Assert.IsType<int>(powerEffectView["appliedOrder"]));
-        Assert.Contains(paid.Events, gameEvent => string.Equals(gameEvent.Kind, "COST_PAID", StringComparison.Ordinal));
-        Assert.Contains(paid.Events, IsIcevaleTriggerResolved);
-        Assert.Contains(paid.Events, IsIcevalePowerModified);
-        Assert.Contains(paid.Events, gameEvent => string.Equals(gameEvent.Kind, "PAYMENT_WINDOW_CLOSED", StringComparison.Ordinal));
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task IcevaleAttackPaymentPrecedesDamageAndResumesAllParticipants(bool pay)
-    {
-        var engine = new CoreRuleEngine();
-        var opened = await DeclareIcevaleBattleAsync(BuildIcevaleArcherAttackState(), engine);
-        var payment = AssertIcevalePaymentOpen(opened);
-        Assert.DoesNotContain(opened.Events, e => e.Kind == "DAMAGE_APPLIED");
-        Assert.Equal(2, opened.State.BattleState.DefenderObjectIds.Count);
-        var paid = await engine.ResolveAsync(opened.State, new("icevale-before-damage", "P1", CommandTypes.PayCost),
-            new PayCostCommand(payment.PaymentId, payment.PaymentWindow, [pay ? PayOneMana : Decline]), default);
-        Assert.True(paid.Accepted, paid.ErrorMessage);
-        Assert.Null(paid.State.PendingPayment);
-        Assert.DoesNotContain(paid.Events, e => e.Kind == "DAMAGE_APPLIED");
-        Assert.Equal(pay ? 2 : 3, paid.State.CardObjects["P2-BATTLEFIELD-ICEVALE-TARGET"].Power);
-        var finished = await CombatTestDriver.FinishAsync(paid, engine);
-        Assert.False(finished.State.BattleState.IsActive);
-        Assert.Contains(finished.Events, e => e.Kind == "DAMAGE_APPLIED");
-        Assert.DoesNotContain(finished.Events, e => e.Kind == "PAYMENT_WINDOW_OPENED");
-        Assert.Contains("P1-BATTLEFIELD-ICEVALE", finished.State.PlayerZones["P1"].Graveyard);
-        Assert.Contains("P2-BATTLEFIELD-ICEVALE-TARGET", finished.State.PlayerZones["P2"].Battlefields);
-    }
-
-    [Fact]
-    public async Task IcevaleArcherAttackPaymentRejectsPostPaymentReplayWithoutMutation()
-    {
-        var engine = new CoreRuleEngine();
-        var opened = await DeclareIcevaleBattleAsync(BuildIcevaleArcherAttackState(), engine);
-        var payment = AssertIcevalePaymentOpen(opened);
-        var command = new PayCostCommand(payment.PaymentId, payment.PaymentWindow, [PayOneMana]);
-
-        var paid = await engine.ResolveAsync(
-            opened.State,
-            new PlayerIntent("intent-icevale-pay-before-replay", "P1", CommandTypes.PayCost),
-            command,
-            CancellationToken.None);
-
-        Assert.True(paid.Accepted, paid.ErrorMessage);
-        Assert.Null(paid.State.PendingPayment);
-        Assert.Equal(0, paid.State.RunePools["P1"].Mana);
-        var paidTarget = paid.State.CardObjects["P2-BATTLEFIELD-ICEVALE-TARGET"];
-        Assert.Equal(2, paidTarget.Power);
-        Assert.Equal(-1, paidTarget.UntilEndOfTurnPowerModifier);
-        Assert.Single(paidTarget.UntilEndOfTurnPowerModifiers);
-        Assert.Single(
-            paid.State.ContinuousEffects,
-            effect => string.Equals(effect.Layer, ContinuousEffectLayers.PowerModifier, StringComparison.Ordinal)
-                && string.Equals(effect.TargetObjectId, "P2-BATTLEFIELD-ICEVALE-TARGET", StringComparison.Ordinal)
-                && string.Equals(effect.EffectKind, IcevaleTrigger, StringComparison.Ordinal));
-        Assert.Equal(1, CountEvents(paid.Events, gameEvent => string.Equals(gameEvent.Kind, "COST_PAID", StringComparison.Ordinal)));
-        Assert.Equal(1, CountEvents(paid.Events, IsIcevaleTriggerResolved));
-        Assert.Equal(1, CountEvents(paid.Events, IsIcevalePowerModified));
-        Assert.Equal(1, CountEvents(paid.Events, gameEvent => string.Equals(gameEvent.Kind, "PAYMENT_WINDOW_CLOSED", StringComparison.Ordinal)));
-        var postPaymentHash = MatchStateHasher.Hash(paid.State);
-
-        var replay = await engine.ResolveAsync(
-            paid.State,
-            new PlayerIntent("intent-icevale-pay-stale-replay", "P1", CommandTypes.PayCost),
-            command,
-            CancellationToken.None);
-
-        AssertRepresentativeClosedReplayRejectedNoMutation(replay, paid.State, postPaymentHash);
-        Assert.Equal(0, replay.State.RunePools["P1"].Mana);
-        var replayTarget = replay.State.CardObjects["P2-BATTLEFIELD-ICEVALE-TARGET"];
-        Assert.Equal(2, replayTarget.Power);
-        Assert.Equal(-1, replayTarget.UntilEndOfTurnPowerModifier);
-        Assert.Single(replayTarget.UntilEndOfTurnPowerModifiers);
-        Assert.Single(
-            replay.State.ContinuousEffects,
-            effect => string.Equals(effect.Layer, ContinuousEffectLayers.PowerModifier, StringComparison.Ordinal)
-                && string.Equals(effect.TargetObjectId, "P2-BATTLEFIELD-ICEVALE-TARGET", StringComparison.Ordinal)
-                && string.Equals(effect.EffectKind, IcevaleTrigger, StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task IcevaleArcherAttackPaymentDeclineClosesWithoutPowerChange()
-    {
-        var engine = new CoreRuleEngine();
-        var opened = await DeclareIcevaleBattleAsync(BuildIcevaleArcherAttackState(), engine);
-        var payment = AssertIcevalePaymentOpen(opened);
-
-        var declined = await engine.ResolveAsync(
-            opened.State,
-            new PlayerIntent("intent-icevale-decline", "P1", CommandTypes.PayCost),
-            new PayCostCommand(payment.PaymentId, payment.PaymentWindow, [Decline]),
-            CancellationToken.None);
-
-        Assert.True(declined.Accepted, declined.ErrorMessage);
-        Assert.Null(declined.State.PendingPayment);
-        Assert.Equal(1, declined.State.RunePools["P1"].Mana);
-        Assert.Equal(3, declined.State.CardObjects["P2-BATTLEFIELD-ICEVALE-TARGET"].Power);
-        Assert.Equal(0, declined.State.CardObjects["P2-BATTLEFIELD-ICEVALE-TARGET"].UntilEndOfTurnPowerModifier);
-        Assert.Contains(declined.Events, gameEvent => string.Equals(gameEvent.Kind, "TRIGGER_PAYMENT_DECLINED", StringComparison.Ordinal));
-        Assert.Contains(declined.Events, gameEvent => string.Equals(gameEvent.Kind, "PAYMENT_WINDOW_CLOSED", StringComparison.Ordinal));
-        Assert.DoesNotContain(declined.Events, gameEvent => string.Equals(gameEvent.Kind, "COST_PAID", StringComparison.Ordinal));
-        Assert.DoesNotContain(declined.Events, IsIcevaleTriggerResolved);
-        Assert.DoesNotContain(declined.Events, IsIcevalePowerModified);
-    }
-
-    [Theory]
-    [InlineData("P2-BATTLEFIELD-ICEVALE-OFF-FIELD")]
-    [InlineData("P2-BATTLEFIELD-ICEVALE-WRONG-BATTLEFIELD")]
-    [InlineData("P2-BATTLEFIELD-ICEVALE-FACE-DOWN-TARGET")]
-    public async Task IcevaleArcherAttackRejectsInvalidPreselectedTargetWithoutMutation(string targetObjectId)
-    {
-        var state = BuildIcevaleArcherAttackState(includeInvalidTargets: true);
-
-        var result = await DeclareIcevaleBattleAsync(state, battlefieldTargetObjectId: targetObjectId);
-
-        Assert.False(result.Accepted);
-        Assert.True(
-            string.Equals(result.ErrorCode, ErrorCodes.InvalidTarget, StringComparison.Ordinal)
-            || string.Equals(result.ErrorCode, ErrorCodes.PhaseNotAllowed, StringComparison.Ordinal),
-            result.ErrorCode);
-        Assert.Equal(state.Tick, result.State.Tick);
-        Assert.Empty(result.Events);
-        Assert.Null(result.State.PendingPayment);
-        Assert.Equal(1, result.State.RunePools["P1"].Mana);
-        Assert.Equal(3, result.State.CardObjects["P2-BATTLEFIELD-ICEVALE-TARGET"].Power);
-        Assert.DoesNotContain(result.Events, gameEvent =>
-            string.Equals(gameEvent.Kind, "PAYMENT_WINDOW_OPENED", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["trigger"] as string, IcevaleTrigger, StringComparison.Ordinal));
-    }
-
-    [Theory]
-    [InlineData(true, false, false)]
-    [InlineData(false, true, false)]
-    [InlineData(false, false, true)]
-    public async Task IcevaleArcherInvalidSourceDoesNotOpenPayment(
-        bool faceDown,
-        bool standby,
-        bool opponentControlled)
-    {
-        var result = await DeclareIcevaleBattleAsync(
-            BuildIcevaleArcherAttackState(faceDown: faceDown, standby: standby, opponentControlled: opponentControlled),
-            battlefieldTargetObjectId: null);
-
-        Assert.Null(result.State.PendingPayment);
-        Assert.DoesNotContain(result.Events, gameEvent =>
-            string.Equals(gameEvent.Kind, "PAYMENT_WINDOW_OPENED", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["trigger"] as string, IcevaleTrigger, StringComparison.Ordinal));
-        Assert.DoesNotContain(result.Events, IsIcevaleTriggerResolved);
-        Assert.DoesNotContain(result.Events, IsIcevalePowerModified);
-    }
-
     [Theory]
     [InlineData("SFD·119/221")]
     [InlineData("SFD·119a/221")]
@@ -1685,23 +1452,6 @@ public sealed class TriggerPaymentTests
             CancellationToken.None);
     }
 
-    private static async Task<ResolutionResult> DeclareIcevaleBattleAsync(
-        MatchState state,
-        CoreRuleEngine? engine = null,
-        string? battlefieldTargetObjectId = "P2-BATTLEFIELD-ICEVALE-TARGET")
-    {
-        return await (engine ?? new CoreRuleEngine()).ResolveAsync(
-            state,
-            new PlayerIntent("intent-icevale-declare-battle", "P1", CommandTypes.DeclareBattle),
-            new DeclareBattleCommand(
-                "P1-BATTLEFIELD-ICEVALE-FIELD",
-                ["P1-BATTLEFIELD-ICEVALE"],
-                ["P2-BATTLEFIELD-ICEVALE-DEFENDER"],
-                ["COMBAT_ASSIGNMENT"],
-                string.IsNullOrWhiteSpace(battlefieldTargetObjectId) ? [] : [battlefieldTargetObjectId]),
-            CancellationToken.None);
-    }
-
     private static async Task<ResolutionResult> AssembleJaxWeaponAsync(
         MatchState state,
         CoreRuleEngine? engine = null)
@@ -1850,38 +1600,6 @@ public sealed class TriggerPaymentTests
         return payment;
     }
 
-    private static PendingPaymentState AssertIcevalePaymentOpen(ResolutionResult result)
-    {
-        var payment = result.State.PendingPayment;
-        Assert.NotNull(payment);
-        Assert.Equal(TriggerPaymentWindow, payment.PaymentWindow);
-        var openedEvent = Assert.Single(result.Events, gameEvent =>
-            string.Equals(gameEvent.Kind, "PAYMENT_WINDOW_OPENED", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["trigger"] as string, IcevaleTrigger, StringComparison.Ordinal));
-        Assert.Equal(payment.PaymentId, openedEvent.Payload["paymentId"]);
-        Assert.Equal(payment.PaymentWindow, openedEvent.Payload["paymentWindow"]);
-        Assert.Equal("P1-BATTLEFIELD-ICEVALE-FIELD", openedEvent.Payload["battlefieldId"]);
-        Assert.Equal("P1-BATTLEFIELD-ICEVALE", openedEvent.Payload["sourceObjectId"]);
-        Assert.Equal("P2-BATTLEFIELD-ICEVALE-TARGET", openedEvent.Payload["targetObjectId"]);
-        Assert.Equal([PayOneMana, Decline], Assert.IsType<string[]>(openedEvent.Payload["paymentChoices"]));
-
-        var prompt = result.Prompts["P1"];
-        Assert.True(prompt.Actionable);
-        Assert.Equal(PromptTypes.PayCost, prompt.View?.Type);
-        var candidate = Assert.Single(
-            prompt.Candidates ?? [],
-            promptCandidate => string.Equals(promptCandidate.Action, CommandTypes.PayCost, StringComparison.Ordinal));
-        var metadata = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(candidate.Metadata);
-        Assert.Equal(payment.PaymentId, Assert.IsType<string>(metadata["paymentId"]));
-        Assert.Equal(TriggerPaymentWindow, Assert.IsType<string>(metadata["paymentWindow"]));
-        var cost = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(metadata["cost"]);
-        Assert.Equal(1, Assert.IsType<int>(cost["mana"]));
-        var choices = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(metadata["paymentChoices"]).ToArray();
-        Assert.Contains(choices, choice => string.Equals(choice.Id, PayOneMana, StringComparison.Ordinal));
-        Assert.Contains(choices, choice => string.Equals(choice.Id, Decline, StringComparison.Ordinal));
-        return payment;
-    }
-
     private static PendingPaymentState AssertJaxPaymentOpen(ResolutionResult result)
     {
         var payment = result.State.PendingPayment;
@@ -1940,7 +1658,7 @@ public sealed class TriggerPaymentTests
         Assert.Equal("P1-SFD-FIORA", openedEvent.Payload["sourceObjectId"]);
         Assert.Equal("P1-FIORA-TARGET", openedEvent.Payload["targetObjectId"]);
         Assert.Equal(4, Assert.IsType<int>(openedEvent.Payload["previousPower"]));
-        Assert.Equal(5, Assert.IsType<int>(openedEvent.Payload["resultingPower"]));
+        Assert.Equal(6, Assert.IsType<int>(openedEvent.Payload["resultingPower"])); // The boon is worth 2 this turn.
         Assert.Equal([PayOneYellowPower, Decline], Assert.IsType<string[]>(openedEvent.Payload["paymentChoices"]));
         Assert.Equal(expectedResourceActionIds, Assert.IsType<string[]>(openedEvent.Payload["paymentResourceActions"]));
 
@@ -2275,19 +1993,6 @@ public sealed class TriggerPaymentTests
             && string.Equals(gameEvent.Payload["targetObjectId"] as string, "P1-BATTLEFIELD-VAYNE", StringComparison.Ordinal);
     }
 
-    private static bool IsIcevaleTriggerResolved(GameEvent gameEvent)
-    {
-        return string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["trigger"] as string, IcevaleTrigger, StringComparison.Ordinal);
-    }
-
-    private static bool IsIcevalePowerModified(GameEvent gameEvent)
-    {
-        return string.Equals(gameEvent.Kind, "POWER_MODIFIED_UNTIL_END_OF_TURN", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["reason"] as string, IcevaleTrigger, StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["targetObjectId"] as string, "P2-BATTLEFIELD-ICEVALE-TARGET", StringComparison.Ordinal);
-    }
-
     private static bool IsJaxTriggerResolved(GameEvent gameEvent)
     {
         return string.Equals(gameEvent.Kind, "TRIGGER_RESOLVED", StringComparison.Ordinal)
@@ -2604,151 +2309,6 @@ public sealed class TriggerPaymentTests
                 ["P1"] = 0,
                 ["P2"] = 0
             });
-    }
-
-    private static MatchState BuildIcevaleArcherAttackState(
-        int mana = 1,
-        bool faceDown = false,
-        bool standby = false,
-        bool opponentControlled = false,
-        bool includeInvalidTargets = false)
-    {
-        var icevaleTags = standby
-            ? new[] { CardObjectTags.UnitCard, CardObjectTags.Standby }
-            : [CardObjectTags.UnitCard];
-        var p1Battlefields = new List<string>
-        {
-            "P1-BATTLEFIELD-ICEVALE-FIELD",
-            "P1-BATTLEFIELD-ICEVALE"
-        };
-        var p1Base = new List<string>();
-        var p2Battlefields = new List<string>
-        {
-            "P2-BATTLEFIELD-ICEVALE-DEFENDER",
-            "P2-BATTLEFIELD-ICEVALE-TARGET"
-        };
-        var p2Base = new List<string>();
-        var cardObjects = new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
-        {
-            ["P1-BATTLEFIELD-ICEVALE-FIELD"] = new(
-                "P1-BATTLEFIELD-ICEVALE-FIELD",
-                cardNo: "SFD·013/221",
-                tags: [P6TokenFactoryCatalog.BattlefieldCardTag],
-                ownerId: "P1",
-                controllerId: "P1"),
-            ["P1-BATTLEFIELD-ICEVALE"] = new(
-                "P1-BATTLEFIELD-ICEVALE",
-                isFaceDown: faceDown,
-                cardNo: "UNL-065/219",
-                power: 2,
-                tags: icevaleTags,
-                ownerId: "P1",
-                controllerId: opponentControlled ? "P2" : "P1"),
-            ["P2-BATTLEFIELD-ICEVALE-DEFENDER"] = new(
-                "P2-BATTLEFIELD-ICEVALE-DEFENDER",
-                cardNo: "SFD·125/221",
-                power: 1,
-                tags: [CardObjectTags.UnitCard],
-                ownerId: "P2",
-                controllerId: "P2"),
-            ["P2-BATTLEFIELD-ICEVALE-TARGET"] = new(
-                "P2-BATTLEFIELD-ICEVALE-TARGET",
-                cardNo: "SFD·125/221",
-                power: 3,
-                tags: [CardObjectTags.UnitCard],
-                ownerId: "P2",
-                controllerId: "P2")
-        };
-        var objectLocations = new Dictionary<string, ObjectLocationState>(StringComparer.Ordinal)
-        {
-            ["P1-BATTLEFIELD-ICEVALE-FIELD"] = new("P1", "BATTLEFIELD", "P1-BATTLEFIELD-ICEVALE-FIELD"),
-            ["P1-BATTLEFIELD-ICEVALE"] = new("P1", "BATTLEFIELD", "P1-BATTLEFIELD-ICEVALE-FIELD"),
-            ["P2-BATTLEFIELD-ICEVALE-DEFENDER"] = new("P2", "BATTLEFIELD", "P1-BATTLEFIELD-ICEVALE-FIELD"),
-            ["P2-BATTLEFIELD-ICEVALE-TARGET"] = new("P2", "BATTLEFIELD", "P1-BATTLEFIELD-ICEVALE-FIELD")
-        };
-        if (includeInvalidTargets)
-        {
-            p2Base.Add("P2-BATTLEFIELD-ICEVALE-OFF-FIELD");
-            p2Battlefields.AddRange(
-            [
-                "P2-BATTLEFIELD-ICEVALE-WRONG-BATTLEFIELD",
-                "P2-BATTLEFIELD-ICEVALE-FACE-DOWN-TARGET"
-            ]);
-            cardObjects["P2-BATTLEFIELD-ICEVALE-OFF-FIELD"] = new(
-                "P2-BATTLEFIELD-ICEVALE-OFF-FIELD",
-                cardNo: "SFD·125/221",
-                power: 3,
-                tags: [CardObjectTags.UnitCard],
-                ownerId: "P2",
-                controllerId: "P2");
-            cardObjects["P2-BATTLEFIELD-ICEVALE-WRONG-BATTLEFIELD"] = new(
-                "P2-BATTLEFIELD-ICEVALE-WRONG-BATTLEFIELD",
-                cardNo: "SFD·125/221",
-                power: 3,
-                tags: [CardObjectTags.UnitCard],
-                ownerId: "P2",
-                controllerId: "P2");
-            cardObjects["P2-BATTLEFIELD-ICEVALE-FACE-DOWN-TARGET"] = new(
-                "P2-BATTLEFIELD-ICEVALE-FACE-DOWN-TARGET",
-                isFaceDown: true,
-                cardNo: "SFD·125/221",
-                power: 3,
-                tags: [CardObjectTags.UnitCard],
-                ownerId: "P2",
-                controllerId: "P2");
-            objectLocations["P2-BATTLEFIELD-ICEVALE-OFF-FIELD"] = new("P2", "BASE");
-            objectLocations["P2-BATTLEFIELD-ICEVALE-WRONG-BATTLEFIELD"] = new("P2", "BATTLEFIELD", "P2-OTHER-BATTLEFIELD");
-            objectLocations["P2-BATTLEFIELD-ICEVALE-FACE-DOWN-TARGET"] = new("P2", "BATTLEFIELD", "P1-BATTLEFIELD-ICEVALE-FIELD");
-        }
-
-        return new MatchState(
-            roomId: "trigger-payment-icevale-test",
-            tick: 23,
-            turnNumber: 1,
-            activePlayerId: "P1",
-            seats: new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["P1"] = "connection-1",
-                ["P2"] = "connection-2"
-            },
-            status: MatchStatuses.InProgress,
-            readyPlayerIds: ["P1", "P2"],
-            turnPlayerId: "P1",
-            phase: MatchPhases.Main,
-            timingState: TimingStates.NeutralOpen,
-            runePools: new Dictionary<string, RunePool>(StringComparer.Ordinal)
-            {
-                ["P1"] = new(mana, 0),
-                ["P2"] = RunePool.Empty
-            },
-            playerZones: new Dictionary<string, PlayerZones>(StringComparer.Ordinal)
-            {
-                ["P1"] = PlayerZones.Empty with
-                {
-                    Battlefields = p1Battlefields,
-                    Base = p1Base
-                },
-                ["P2"] = PlayerZones.Empty with
-                {
-                    Battlefields = p2Battlefields,
-                    Base = p2Base
-                }
-            },
-            playerScores: new Dictionary<string, int>(StringComparer.Ordinal)
-            {
-                ["P1"] = 0,
-                ["P2"] = 0
-            },
-            cardObjects: cardObjects,
-            objectLocations: objectLocations,
-            playerExperience: new Dictionary<string, int>(StringComparer.Ordinal)
-            {
-                ["P1"] = 0,
-                ["P2"] = 0
-            }) with
-            {
-                UntilEndOfTurnEffects = [BattlefieldTaskMarkers.SpellDuelCompleted("P1-BATTLEFIELD-ICEVALE-FIELD")]
-            };
     }
 
     private static MatchState BuildJaxWeaponAttachState(

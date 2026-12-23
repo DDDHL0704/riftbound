@@ -47,7 +47,8 @@ public sealed partial class CoreRuleEngine
 {
     private static MatchState RecordCeasedSelfAbilitySources(MatchState before, MatchState state, IReadOnlySet<string> departed)
     {
-        var stack = state.StackItems.Select(item => {
+        StackItemState Record(StackItemState item)
+        {
             // A borrowed skill may destroy its token source while paying the
             // activation cost, on the same tick on which the skill is captured.
             if (item.BorrowedExhaust is { } borrowed && BorrowedExhaustRules.Valid(before with { Tick = state.Tick }, item))
@@ -97,8 +98,11 @@ public sealed partial class CoreRuleEngine
                     before, state.Tick, new(ending.Source.ObjectId, ending.Source.ObjectGeneration), ending.Source.CardNo!,
                     ending.Source.CopyFaceTransitions?.Count ?? 0, captured, ending.Source.TokenFactoryCardNo) } };
             return item;
-        }).ToArray();
-        state = RecordCeasedActivatedPlayGrantSources(before, state with { StackItems = stack }, departed);
+        }
+        // A skill that removes the token it came from may already be waiting for its player to play a card.
+        state = state with { StackItems = state.StackItems.Select(Record).ToArray(),
+            PendingEffectPlay = state.PendingEffectPlay is { } playing ? playing with { Parent = Record(playing.Parent) } : null };
+        state = RecordCeasedActivatedPlayGrantSources(before, state, departed);
         return RecordCeasedExhaustedInsightSources(before, state, departed);
     }
 }

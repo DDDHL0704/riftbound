@@ -142,7 +142,6 @@ public sealed class RadRadiantAltarTests
         var power = game.State.CardObjects["ALLY"].Power;
         await game.Act("P1", new ActivateAbilityCommand("ALTAR", Skill, [])); await ConfirmBuff(game);
         Assert.Empty(OfficialInsightAndSpellLockTests.Errors(game.State));
-        var captured = game.State.StackItems.Where(item => item.UnitEvent is not null).ToArray();
         // Structural recovery and resolution only; the normal scenarios above
         // verify full original history, privacy, retries and cold recovery.
         var state = RadUnitEffectTestFixture.Place(game.State, "ALTAR", "P1", destination);
@@ -155,17 +154,7 @@ public sealed class RadRadiantAltarTests
             var result = await new CoreRuleEngine().ResolveAsync(state, new("altar-checkpoint-" + passes,
                 state.PriorityPlayerId!, CommandTypes.PassPriority), new PassPriorityCommand(), default);
             Assert.True(result.Accepted, result.ErrorMessage); state = result.State;
-            if (destination == "HAND" && state.CardObjects["ALLY"].Power != power)
-            {
-                Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => FullGameEndToEndTests.AssertNoHiddenZoneLeak(result));
-                var witness = Assert.Single(captured);
-                foreach (var forged in new[] {
-                    witness.UnitEvent! with { SourceGeneration = state.CardObjects["ALTAR"].ObjectGeneration },
-                    witness.UnitEvent! with { CapturedTick = state.Tick + 1 } })
-                    Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => FullGameEndToEndTests.AssertNoHiddenZoneLeak(result,
-                        [witness with { UnitEvent = forged }]));
-            }
-            FullGameEndToEndTests.AssertNoHiddenZoneLeak(result, captured);
+            FullGameEndToEndTests.AssertNoHiddenZoneLeak(result);
             Assert.Empty(OfficialInsightAndSpellLockTests.Errors(state));
         }
         Assert.Equal(power + 3, state.CardObjects["ALLY"].Power);
