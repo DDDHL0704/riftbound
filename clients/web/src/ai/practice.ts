@@ -153,13 +153,16 @@ class PracticeBot {
       if (this.tried.size > 40) this.tried.delete(this.tried.keys().next().value!);
       const current = () => this.client.state.prompt === prompt && prompt !== this.stale;
       const ask = asking((play, taps) => this.client.quotePlayWithTaps(play, taps), current);
+      let unpriced = false;
       for (const option of decide(prompt, snapshot, handle, this.meta.level)) {
         const same = option.play?.same ?? option.key;
         if (tried.has(option.key) || tried.has(same)) continue;
         const cmd = await paid(option, ask);
         if (!current()) return;
         if (!cmd) {
-          tried.add(same);
+          // One that got no price is passed over this time only.
+          if (cmd === null) tried.add(same);
+          else unpriced = true;
           continue;
         }
         await new Promise((r) => setTimeout(r, option.pause));
@@ -169,7 +172,7 @@ class PracticeBot {
         if (receipt?.accepted || prompt === this.stale) return;
         tried.add(option.key);
       }
-      this.exhausted = promptId;
+      if (!unpriced) this.exhausted = promptId;
     } finally {
       this.busy = false;
       // The next prompt may have arrived while this one was being answered; look again.
