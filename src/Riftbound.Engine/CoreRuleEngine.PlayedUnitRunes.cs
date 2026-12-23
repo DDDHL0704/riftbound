@@ -99,7 +99,7 @@ public sealed partial class CoreRuleEngine
                 .Concat(z.Banished).Concat(z.LegendZone).Concat(z.ChampionZone)).ToHashSet(StringComparer.Ordinal);
             return !frame.CardObjects.Any(p => p.Value is null || p.Key != p.Value.ObjectId || p.Value.IsFaceDown
                     || !publicIds.Contains(p.Key) || (state.CardObjects.TryGetValue(p.Key, out var current)
-                        ? current.ObjectGeneration < p.Value.ObjectGeneration || !ValidHistoricalMightyFace(state, current, p.Value)
+                        ? current.ObjectGeneration < p.Value.ObjectGeneration || !ValidHistoricalFace(state, current, p.Value)
                         : !HasKnownHistoricalTokenFactory(p.Value)))
                 && frame.ObjectLocations.Keys.All(frame.CardObjects.ContainsKey);
         }
