@@ -1321,6 +1321,10 @@ public static partial class MatchRecoveryValidator
         var errors = new List<string>();
         if (authoritativeState is { } inputState && !RuleInputIdentity.IsCurrentState(inputState))
             errors.Add("authoritative rule input identity is missing or differs from running inputs");
+        // The journal led to the position that everyone sees. A question beside it, from a private look, is checked with the state.
+        var wholeState = authoritativeState;
+        var privateLooker = wholeState is null ? null : CoreRuleEngine.PrivateLooker(wholeState);
+        authoritativeState = wholeState is null ? null : CoreRuleEngine.WithoutPrivateLook(wholeState);
         if (commands.Any(command => !RuleInputIdentity.IsCurrent(command.RuleInputs)))
             errors.Add("command rule input identity is missing or differs from running inputs");
 
@@ -1387,11 +1391,10 @@ public static partial class MatchRecoveryValidator
             errors,
             allowAbsentDeckRoles: authoritativeState?.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed,
             initialTick: initialTick);
-        var visibleState = authoritativeState is null ? null : CoreRuleEngine.VisibleRuleChoiceState(authoritativeState);
         var departedTokens = DepartedTokens(authoritativeState, ruleCommands, ruleEvents, hasJournal: requireAcceptedBattleHistory);
-        ValidatePlayerViews(currentTick, lastEventSequence, playerViews, errors, visibleState, departedTokens);
-        ValidatePlayerViewAgreement(playerViews, errors);
-        ValidateAuthoritativeState(roomId, currentTick - tickOffset, authoritativeState, playerViews, errors, departedTokens);
+        ValidatePlayerViews(currentTick, lastEventSequence, playerViews, errors, wholeState, departedTokens);
+        ValidatePlayerViewAgreement(playerViews, errors, privateLooker);
+        ValidateAuthoritativeState(roomId, currentTick - tickOffset, wholeState, playerViews, errors, departedTokens);
         if (requireAcceptedBattleHistory && authoritativeState is not null)
         {
             errors.AddRange(SpellManaPaymentHistoryRules.ValidateOriginalPayments(authoritativeState, ruleCommands, ruleEvents));
@@ -1445,7 +1448,7 @@ public static partial class MatchRecoveryValidator
             lastEventSequence,
             currentTick,
             tickOffset,
-            authoritativeState,
+            wholeState,
             spectatorReplayFrame,
             errors,
             departedTokens);
@@ -4017,11 +4020,12 @@ public static partial class MatchRecoveryValidator
 
         // Private checkpoint and decision transcript are validated above. Public
         // snapshots render the deterministic intermediate replacement preview.
-        var paymentPromptState = authoritativeState;
-        authoritativeState = CoreRuleEngine.VisibleRuleChoiceState(authoritativeState);
+        var wholeState = authoritativeState;
 
         foreach (var view in playerViews.Values)
         {
+            authoritativeState = CoreRuleEngine.VisibleRuleChoiceState(wholeState, view.PlayerId);
+            var paymentPromptState = view.PlayerId == CoreRuleEngine.PrivateLooker(wholeState) ? wholeState : CoreRuleEngine.WithoutPrivateLook(wholeState);
             if (view.Snapshot is null)
             {
                 continue;
@@ -4951,7 +4955,7 @@ public static partial class MatchRecoveryValidator
         if(state.DeckObservationView is not null && (state.PendingRuleChoice is not { } visibilityChoice
             || visibilityChoice.Request.Kind is not ("DECK_OBSERVATION_BANISH" or CoreRuleEngine.BeforeDeckRevealChoiceKind)))
             errors.Add("invalid observed deck visibility outside static choice");
-        if (!CoreRuleEngine.ValidBeforeDeckRevealDisclosure(CoreRuleEngine.VisibleRuleChoiceState(state))) errors.Add("invalid before-reveal private disclosure");
+        if (!CoreRuleEngine.ValidBeforeDeckRevealDisclosure(CoreRuleEngine.VisibleRuleChoiceState(state, state.PendingRuleChoice?.Request?.PlayerId))) errors.Add("invalid before-reveal private disclosure");
         if(state.ObservedDeckPlays is { } observedHistory && (observedHistory.Any(c=>c is null || c.Card is null || c.Instruction is null)
             || observedHistory.Select(c=>c.Id).Distinct().Count()!=observedHistory.Count
             || observedHistory.Select(c=>c.Card.ObjectId).Distinct().Count()!=observedHistory.Count

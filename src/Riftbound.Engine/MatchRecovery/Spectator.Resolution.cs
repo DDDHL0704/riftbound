@@ -64,7 +64,7 @@ public static partial class MatchRecoveryValidator
             errors.Add("spectator replay frame hash does not match authoritative state hash");
         }
 
-        authoritativeState = CoreRuleEngine.VisibleRuleChoiceState(authoritativeState);
+        authoritativeState = CoreRuleEngine.VisibleRuleChoiceState(authoritativeState, null);
 
         if (spectatorReplayFrame.SpectatorSnapshot is null)
         {

@@ -97,7 +97,7 @@ public sealed class RemembranceAltarDeathTests
         await Pay(game, true); await game.Top();
         if (!immediate) {
             Assert.Equal(MatchStatuses.InProgress, game.State.Status);
-            Assert.Equal(8, CoreRuleEngine.VisibleRuleChoiceState(game.State).PlayerScores["P2"]);
+            Assert.Equal(8, CoreRuleEngine.VisibleRuleChoiceState(game.State, null).PlayerScores["P2"]);
             Assert.NotNull(game.State.PendingRuleChoice); await Put(game, "KEEP", "TOP");
         }
         Assert.Equal(MatchStatuses.Finished, game.State.Status); Assert.Equal("P2", game.State.WinnerPlayerId);

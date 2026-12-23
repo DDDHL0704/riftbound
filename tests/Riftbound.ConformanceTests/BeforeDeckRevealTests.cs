@@ -330,7 +330,7 @@ public sealed class BeforeDeckRevealTests
     public async Task MalformedPrivateDisclosureIsRejectedByItsSemanticValidatorWithoutThrowing()
     {
         var game = new Driver(Position()); await ApprenticeBlacksmithRevealTests.Move(game); await game.Top();
-        var state = CoreRuleEngine.VisibleRuleChoiceState(game.State); var view = state.DeckObservationView!;
+        var state = CoreRuleEngine.VisibleRuleChoiceState(game.State, null); var view = state.DeckObservationView!;
         var context = view.BeforeReveal!;
         foreach (var malformed in new[] {
             state with { DeckObservationView = null },
