@@ -16,7 +16,7 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         var initial = BorrowedConditionPosition("RAD·022/167");
         initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
             ["HOST"] = initial.CardObjects["HOST"] with { OwnerId = owner } } };
-        var game = new VenBasicFlowSpellTests.Driver(initial);
+        var game = new VenBasicFlowSpellTests.Driver(initial); initial = game.State;
         var id = TemplateId(initial, "金币");
         await RejectBorrowedResource(initial, "HOST", id, ["ALLY"]);
         await game.Act("P1", new ActivateAbilityCommand("HOST", id, []));
