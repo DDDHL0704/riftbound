@@ -54,10 +54,17 @@ internal static class BattlefieldContestRules
         if (CoreRuleEngine.IsInitialBattleDuel(state, out var captured)
             && captured.BattlefieldId == battlefield.BattlefieldObjectId)
             return captured.InitialAttackingPlayerId!;
-        var prefix = MarkerPrefix(battlefield.BattlefieldObjectId);
-        var recorded = state.UntilEndOfTurnEffects.FirstOrDefault(effect => effect.StartsWith(prefix, StringComparison.Ordinal));
-        if (recorded is not null) return recorded[prefix.Length..];
+        return Recorded(state, battlefield.BattlefieldObjectId) ?? Presumed(state, battlefield);
+    }
 
+    private static string? Recorded(MatchState state, string battlefieldId)
+    {
+        var prefix = MarkerPrefix(battlefieldId);
+        return state.UntilEndOfTurnEffects.FirstOrDefault(effect => effect.StartsWith(prefix, StringComparison.Ordinal))?[prefix.Length..];
+    }
+
+    private static string Presumed(MatchState state, BattlefieldState battlefield)
+    {
         // Imported positions may predate contest provenance. A controller's opponent
         // is the contester; ownership of the physical battlefield is irrelevant.
         var opposing = battlefield.OccupantControllerIds
@@ -72,16 +79,21 @@ internal static class BattlefieldContestRules
         if (previous is null) return state;
         var markers = state.UntilEndOfTurnEffects.ToHashSet(StringComparer.Ordinal);
         var changed = false;
-        foreach (var battlefield in state.BattlefieldStates.Values.Where(field => field.Contested))
+        var before = previous.BattlefieldStates;
+        foreach (var battlefield in state.BattlefieldStates.Values.Where(field => field.Contested
+            && !IsFoughtOver(previous, field.BattlefieldObjectId) && !IsFoughtOver(state, field.BattlefieldObjectId)))
         {
-            previous.BattlefieldStates.TryGetValue(battlefield.BattlefieldObjectId, out var old);
-            if (old?.Contested == true) continue;
+            before.TryGetValue(battlefield.BattlefieldObjectId, out var old);
+            var recorded = Recorded(state, battlefield.BattlefieldObjectId);
+            // CN 323.10: when that player has no unit left there, a unit of the other player contests the battlefield anew.
+            if (old?.Contested == true && (recorded is null || battlefield.OccupantControllerIds.Contains(recorded, StringComparer.Ordinal)))
+                continue;
             var entrants = battlefield.OccupantControllerIds
                 .Except(old?.OccupantControllerIds ?? [], StringComparer.Ordinal).ToArray();
             var initiator = entrants.Length == 1 ? entrants[0]
                 : battlefield.OccupantControllerIds.Contains(causingPlayerId, StringComparer.Ordinal)
-                    ? causingPlayerId : Initiator(state, battlefield);
-            if (string.IsNullOrWhiteSpace(initiator)) continue;
+                    ? causingPlayerId : Presumed(state, battlefield);
+            if (string.IsNullOrWhiteSpace(initiator) || initiator == recorded) continue;
             var prefix = MarkerPrefix(battlefield.BattlefieldObjectId);
             markers.RemoveWhere(effect => effect.StartsWith(prefix, StringComparison.Ordinal));
             markers.Add(prefix + initiator);
@@ -89,6 +101,13 @@ internal static class BattlefieldContestRules
         }
         return changed ? state with { UntilEndOfTurnEffects = markers.Order(StringComparer.Ordinal).ToArray() } : state;
     }
+
+    // CN 190.3.b: a battlefield stays contested by the same player for as long as a duel or a battle goes on there.
+    internal static bool IsFoughtOver(MatchState state, string battlefieldId)
+        => BattlefieldTaskMarkers.ActiveSpellDuelBattlefieldId(state) == battlefieldId
+            || state.BattleState.IsActive && state.BattleState.BattlefieldObjectId == battlefieldId
+            || state.PendingBattleResult?.BattlefieldId == battlefieldId
+            || CoreRuleEngine.IsInitialBattleDuel(state, out var battle) && battle.BattlefieldId == battlefieldId;
 
     private static string MarkerPrefix(string battlefieldId) => InitiatorPrefix + battlefieldId + ":";
 }
