@@ -19,14 +19,14 @@ export function inviteTerms(o: InviteOptions, setName: (code: string) => string)
 export type LastTable = { handle: string; options: InviteOptions };
 
 /**
- * The newest of this player's matches that was against a person, as an invitation to the same table. Only friend and
- * sealed rooms had a player choose whether they may be watched; the others always say yes in the history, so there
- * this player's own last choice counts (`watch`), and without one nobody watches.
+ * The newest of this player's matches that was against a person, as an invitation to the same table. Only in a friend,
+ * sealed or draft room did a player choose whether it may be watched; the others always say yes in the history, so
+ * there this player's own last choice counts (`watch`), and without one nobody watches.
  */
 export function lastTable(history: PlayerMatch[], watch: boolean | null): LastTable | null {
   const m = history.find((row) => row.mode !== "practice");
   if (!m?.opponent || !m.settings) return null;
-  const chosen = m.mode === "friend" || m.mode === "sealed";
+  const chosen = m.mode === "friend" || m.mode === "sealed" || m.mode === "draft";
   return { handle: m.opponent, options: chosen ? m.settings : { ...m.settings, allowSpectators: watch ?? false } };
 }
 

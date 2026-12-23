@@ -104,8 +104,20 @@ export function useLastTable(server: string, handle: string, version: number): L
   return useMemo(() => lastTable(matches, lastWatch(server, handle)), [matches, server, handle]);
 }
 
-/** Where a player is: friends see it in the friend list even of someone the online list hides (#1260). */
-const statusOf = (state: ClientState, handle: string) => (state.friends?.find((f) => f.handle === handle) ?? state.online?.find((p) => p.handle === handle))?.status;
+/**
+ * Where a player is, by each list that has them. The friend list also has those the online list hides (#1260), and
+ * learns of a change a moment later than the online list (#1275).
+ */
+const placesOf = (state: ClientState, handle: string) => [state.friends, state.online].flatMap((list) => list?.find((p) => p.handle === handle)?.status ?? []);
+
+/**
+ * Whether this player and `other` could sit down now. This one may hold a seat from another tab, and hidden from the
+ * online list does not find themselves in it.
+ */
+export function bothInLobby(state: ClientState, other: string) {
+  const theirs = placesOf(state, other);
+  return state.phase === "lobby" && theirs.length > 0 && [...placesOf(state, state.handle), ...theirs].every((status) => status === "LOBBY");
+}
 
 /**
  * The lobby's social column (#1083): who else is signed in, with an invitation to a friend room for anyone in the
@@ -150,9 +162,7 @@ export function SocialPanel({
   const friend = friends?.find((f) => f.handle === talking);
   // Requests to answer and friends with unread messages.
   const waiting = state.friendRequests.incoming.length + (friends ?? []).filter((f) => f.unread > 0).length;
-  // Both in the lobby. This player may hold a seat from another tab, and an account hidden from the list is not in it.
-  const free = state.phase === "lobby" && (statusOf(state, state.handle) ?? "LOBBY") === "LOBBY";
-  const table = again && free && statusOf(state, again.handle) === "LOBBY" ? again : null;
+  const table = again && bothInLobby(state, again.handle) ? again : null;
   return (
     <aside className="social" aria-label="在线玩家、好友和聊天">
       <section className="online">
