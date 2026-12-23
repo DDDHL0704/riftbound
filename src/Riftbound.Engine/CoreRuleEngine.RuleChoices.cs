@@ -8,7 +8,7 @@ public sealed record RuleChoiceRequest(string Id, string PlayerId, string Reason
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? PrivateReason = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] int ManaCost = 0);
 // RequestHash covers the question itself, without the position it was shown on (RuleChoiceHash).
-// PrivateLook: the question came from a private look, so neither it nor its answer was a step of the match.
+// PrivateLook: the question came from a private look, and answering it was no step of the match.
 public sealed record RuleChoiceAnswer(string RequestHash, string OptionId,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool PrivateLook = false);
 // Deterministic command checkpoint for synchronous decisions.
@@ -32,9 +32,9 @@ public sealed partial class CoreRuleEngine
         public MatchState Origin { get; } = origin;
         public string? CommandType { get; set; }
         // Every question and every answer is a step of the match, so the command ends one step later with each of them.
-        // A private look is no step: the others would count it.
-        public long CompletionTick { get; set; } = origin.Tick + StepsBeforePrivateLook(answers) + 1;
-        public long AnswerTick => Origin.Tick + Math.Min(cursor, StepsBeforePrivateLook(answers)) + 1;
+        // A card kept in private is no step: the others would count it.
+        public long CompletionTick { get; set; } = origin.Tick + Steps(answers) + 1;
+        public long AnswerTick => Origin.Tick + Steps(answers.Take(cursor)) + 1;
         public TurnDeathLedger? ResourceDeathLedger { get; set; }
         public HashSet<string> DestructionCandidates { get; set; } = new(StringComparer.Ordinal);
         public HashSet<string> CurrentDestructions { get; set; } = [];
@@ -66,7 +66,8 @@ public sealed partial class CoreRuleEngine
         private int cursor;
         public string Choose(string player, string reason, IReadOnlyList<RuleChoiceOption> options, int powerCost = 0, string kind = "DESTRUCTION_REPLACEMENT", MatchState? preview = null, string? privateReason = null, int manaCost = 0)
         {
-            var request = new RuleChoiceRequest($"REPLACEMENT:{Origin.Tick}:{cursor}", player, reason, options, powerCost, kind, preview, privateReason, manaCost);
+            var request = new RuleChoiceRequest("", player, reason, options, powerCost, kind, preview, privateReason, manaCost);
+            request = request with { Id = RuleChoiceId(Origin, answers.Take(cursor).ToArray(), request) };
             if (cursor == answers.Count) throw new RuleChoiceRequired(request);
             var answer = answers[cursor++];
             if (answer.RequestHash != RuleChoiceHash(request) || !options.Any(o => o.Id == answer.OptionId)
@@ -96,12 +97,11 @@ public sealed partial class CoreRuleEngine
                 || choice.PaymentId != pending.Request.Id || choice.PaymentWindow != RuleChoiceWindow
                 || choice.PaymentChoiceIds is not { Count: 1 } selected || !pending.Request.Options.Any(o => o.Id == selected[0]))
                 return RejectWithCorePrompts(state, "请由当前结算选择的玩家确认。", ErrorCodes.InvalidTarget);
-            answers = [.. answers, AnswerTo(pending.Request, selected[0])];
+            answers = [.. answers, AnswerTo(pending.Request, selected[0], ended: published.Kept is not null)];
             if (IsPrivateLook(pending.Request) && selected[0] == KeepObservedCard) return KeepLookedAtCard(state, pending, answers);
             command = GameCommandJsonMapper.Map(pending.Command);
         }
-        // The step at which this ends. After a private look it is the one the others have already seen.
-        var tick = answers.Any(answer => answer.PrivateLook) ? state.Tick : state.Tick + 1;
+        var tick = answers.Any(JoinsEndedStep) ? state.Tick : state.Tick + 1;
         RuleChoiceContinuation? look = null;
         using var views = DeferredResolutionViews.DuringResolution();
         var previous = RuleChoices.Value;
@@ -260,9 +260,10 @@ public sealed partial class CoreRuleEngine
         return ReplayRuleChoice(pending) is { Request: { } next } && Question(next) == Question(saved.Request)
             ? pending with { Request = next } : null;
 
-        // What was done since the command began can have ended a battle, whose record the question shows as well.
+        // What was done since the command began can have ended a battle, whose record the question shows as well. Other versions
+        // number the questions in another way.
         string Question(RuleChoiceRequest request) => MatchStateHasher.HashValue(
-            request with { Preview = request.Preview is { } shown ? renew(shown) : null });
+            request with { Id = "", Preview = request.Preview is { } shown ? renew(shown) : null });
     }
 
     // One run of the command with the answers given so far: it stops at the next question or it completes.

@@ -9,7 +9,7 @@ namespace Riftbound.ConformanceTests;
 /// Nocturne (OGN·194) may be banished when its owner sees it while looking at the top of their deck. Nobody else sees which
 /// cards are there, so nothing they receive may differ from a look that finds any other unit.
 /// </summary>
-public sealed class PrivateLookPrivacyTests
+public sealed partial class PrivateLookPrivacyTests
 {
     private const string Nocturne = "OGN·194/298";
     private const string OtherUnit = "SFD·125/221";
@@ -91,19 +91,88 @@ public sealed class PrivateLookPrivacyTests
         await RideTheWindCurrentMovementTests.Replay(found.Initial, found.Driver);
     }
 
+    // That a player looks before they reveal, and may recycle the card, is known to everyone. What they saw is not.
     [Theory]
-    [InlineData("KEEP")]
-    [InlineData("BANISH")]
-    public async Task AGameLeftAtTheQuestionGoesOnInAnotherRoom(string answer)
+    [InlineData("SMITH", 1)]
+    [InlineData("SMITH", 2)]
+    [InlineData("BLIND_FURY", 1)]
+    public async Task TheOthersCannotTellThatNocturneWasSeenBeforeAReveal(string reveal, int looks)
     {
-        var found = await Open("CARD_TRICK", Nocturne);
-        var saved = Assert.IsType<MatchState>(ResumedMatchState.In("NEW-ROOM", found.Driver.State));
+        var found = await OpenReveal(reveal, looks, Nocturne);
+        var ordinary = await OpenReveal(reveal, looks, OtherUnit);
+        var asked = 0;
+        while (true)
+        {
+            AssertSameForTheOthers(ordinary, found);
+            if (found.Driver.State.PendingRuleChoice is not { } pending) break;
+            if (pending.Request.Kind == "DECK_OBSERVATION_BANISH")
+            {
+                asked++;
+                var kept = await Decide(found.Driver, "KEEP");
+                Assert.Empty(kept.Events);
+                AssertSameForTheOthers(ordinary with { Result = ordinary.Result with { Events = [] } }, found with { Result = kept });
+            }
+            // The order of two looks comes first, and the card is recycled after the last look: it would be revealed otherwise.
+            var question = found.Driver.State.PendingRuleChoice!.Request;
+            Assert.Equal(ordinary.Driver.State.PendingRuleChoice!.Request.Id, question.Id);
+            var option = question.Kind == CoreRuleEngine.BeforeDeckRevealOrderKind ? question.Options[0].Id : asked == looks ? "RECYCLE" : "KEEP";
+            found = found with { Result = await Decide(found.Driver, option) };
+            ordinary = ordinary with { Result = await Decide(ordinary.Driver, option) };
+        }
+        Assert.Equal(looks, asked);
+        Assert.Equal(found.Card, found.Driver.State.PlayerZones[found.Looker].MainDeck[^1]);
+        if (reveal == "SMITH") Assert.Contains("P1-D1", found.Driver.State.PlayerZones["P1"].Hand);
+        else Assert.Equal(["P2-D1"], found.Driver.State.PendingCardChoice!.LegalObjectIds);
+        await RideTheWindCurrentMovementTests.Replay(found.Initial, found.Driver);
+        await RideTheWindCurrentMovementTests.Replay(ordinary.Initial, ordinary.Driver);
+    }
+
+    [Theory]
+    [InlineData("CARD_TRICK", "KEEP")]
+    [InlineData("CARD_TRICK", "BANISH")]
+    [InlineData("THREE", "KEEP")]
+    [InlineData("THREE", "BANISH")]
+    public async Task AGameLeftAtTheQuestionGoesOnInAnotherRoom(string look, string answer)
+    {
+        var found = await Open(look, Nocturne);
+        // With three of them, the game is left at the last question.
+        for (var kept = 0; look == "THREE" && kept < 2; kept++) await Decide(found.Driver, "KEEP");
+        await AssertGoesOn(found.Driver.State, answer);
+    }
+
+    // Before private looks were kept private, the question stopped everyone, and it was numbered like any other choice.
+    [Theory]
+    [InlineData("CARD_TRICK", "KEEP")]
+    [InlineData("CARD_TRICK", "BANISH")]
+    [InlineData("THREE", "KEEP")]
+    [InlineData("THREE", "BANISH")]
+    public async Task AGameThatAnOlderVersionLeftAtTheQuestionGoesOn(string look, string answer)
+    {
+        var found = await Open(look, Nocturne);
+        var origin = found.Driver.State.PendingRuleChoice!.Origin;
+        for (var kept = 0; look == "THREE" && kept < 2; kept++) await Decide(found.Driver, "KEEP");
+        var pending = found.Driver.State.PendingRuleChoice!;
+        await AssertGoesOn(origin with
+        {
+            Tick = origin.Tick + pending.Answers.Count + 1, PriorityPlayerId = null, PassedPriorityPlayerIds = [],
+            PendingRuleChoice = pending with
+            {
+                IfKept = null, Answers = pending.Answers.Select(known => known with { PrivateLook = false }).ToArray(),
+                Request = pending.Request with { Id = $"REPLACEMENT:{origin.Tick}:{pending.Answers.Count}" }
+            }
+        }, answer);
+    }
+
+    private static async Task AssertGoesOn(MatchState left, string answer)
+    {
+        var saved = Assert.IsType<MatchState>(ResumedMatchState.In("NEW-ROOM", left));
         var room = await new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance)
             .CreateDevelopmentResumeAsync("NEW-ROOM", saved, default);
         var answered = await Submit(new PayCostCommand(saved.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", [answer]));
         Assert.Equal(answer == "KEEP" ? [] : ["CARD_BANISHED", "CARD_CHOICE_REQUESTED"], answered.Events.Select(e => e.Kind));
         var choice = Assert.IsType<PendingCardChoiceState>(answered.State.PendingCardChoice);
-        var closed = await Submit(new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, choice.LegalObjectIds.TakeLast(1).ToArray()));
+        var closed = await Submit(new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow,
+            choice.LegalObjectIds.TakeLast(1).ToArray()));
         Assert.Equal(answer == "BANISH", closed.State.PendingEffectPlay is not null);
 
         async Task<ResolutionResult> Submit(GameCommand command)
@@ -174,7 +243,42 @@ public sealed class PrivateLookPrivacyTests
             choice.LegalObjectIds.TakeLast(choice.RequiredCount).ToArray()));
     }
 
+    private static async Task<Position> OpenReveal(string reveal, int looks, string card)
+    {
+        if (reveal == "BLIND_FURY")
+        {
+            // P1 makes P2 reveal, and P2 has the Seedling.
+            var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "SEED", BeforeDeckRevealTests.Seedling, "P2", "BASE");
+            state = RadGearTestPosition.Put(state, "SPELL", DeckPlaySequenceTests.BlindFury, "P1", "HAND");
+            state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects)
+                { ["P2-D0"] = OfficialGarenConquestBattlefieldCountTests.Printed("P2-D0", card, "P2") } };
+            var game = new StandbyDefendObserverTests.Driver(state);
+            await game.Act("P1", new PlayCardCommand("SPELL", DeckPlaySequenceTests.BlindFury, []));
+            return new(state, game, await game.Top(), "P2", "P2-D0");
+        }
+        var initial = BeforeDeckRevealTests.Position(card);
+        for (var more = 1; more < looks; more++)
+            initial = RadGearTestPosition.Put(initial, "SEED" + more, BeforeDeckRevealTests.Seedling, "P1", "BASE");
+        var driver = new StandbyDefendObserverTests.Driver(initial);
+        await driver.Act("P1", new MoveUnitCommand("SMITH", "BASE", "BATTLEFIELD:BF", []));
+        return new(initial, driver, await driver.Top(), "P1", "P1-D0");
+    }
+
     private static async Task<Position> Open(string look, string card)
+    {
+        var (initial, top) = Start(look, card);
+        var driver = new StandbyDefendObserverTests.Driver(initial);
+        if (look.StartsWith("HOOK", StringComparison.Ordinal)) await HookDeckPlayTests.Activate(driver);
+        else if (look.StartsWith("BRIGHT", StringComparison.Ordinal)) await driver.Act("P1", new PlayCardCommand("PARENT", DeckPlaySequenceTests.BrightFuture, []));
+        else if (look == "INSIGHT") await driver.Act("P1", new PlayCardCommand("INSIGHT", LunarEclipse, ["HOST"]));
+        else await driver.Act("P1", new PlayCardCommand("TRICK", CardTrick, []));
+        var result = await driver.Top();
+        // The players look one after the other.
+        if (look == "BRIGHT_FUTURE_OPPONENT") result = await Close(driver);
+        return new(initial, driver, result, look == "BRIGHT_FUTURE_OPPONENT" ? "P2" : "P1", top);
+    }
+
+    internal static (MatchState Initial, string Top) Start(string look, string card)
     {
         var top = look switch { "BRIGHT_FUTURE" => "P1_TOP", "BRIGHT_FUTURE_OPPONENT" => "P2_TOP", _ when look.StartsWith("HOOK", StringComparison.Ordinal) => "HOOK_TOP", _ => "NOCT" };
         var initial = look switch
@@ -190,17 +294,8 @@ public sealed class PrivateLookPrivacyTests
         foreach (var id in look == "THREE" ? [top, "P1_SECOND", "P1_THIRD"] : new[] { top })
             initial = DeckPlaySequenceTests.TopCard(initial, id, card);
         // Playing the unit that was banished costs one rune power.
-        initial = initial with { RunePools = initial.RunePools.ToDictionary(pool => pool.Key,
-            pool => pool.Key == "P2" ? new RunePool(0, 1) : pool.Value) };
-        var driver = new StandbyDefendObserverTests.Driver(initial);
-        if (look.StartsWith("HOOK", StringComparison.Ordinal)) await HookDeckPlayTests.Activate(driver);
-        else if (look.StartsWith("BRIGHT", StringComparison.Ordinal)) await driver.Act("P1", new PlayCardCommand("PARENT", DeckPlaySequenceTests.BrightFuture, []));
-        else if (look == "INSIGHT") await driver.Act("P1", new PlayCardCommand("INSIGHT", LunarEclipse, ["HOST"]));
-        else await driver.Act("P1", new PlayCardCommand("TRICK", CardTrick, []));
-        var result = await driver.Top();
-        // The players look one after the other.
-        if (look == "BRIGHT_FUTURE_OPPONENT") result = await Close(driver);
-        return new(initial, driver, result, look == "BRIGHT_FUTURE_OPPONENT" ? "P2" : "P1", top);
+        return (initial with { RunePools = initial.RunePools.ToDictionary(pool => pool.Key,
+            pool => pool.Key == "P2" ? new RunePool(0, 1) : pool.Value) }, top);
     }
 
     private static MatchState WithMore(MatchState state, params string[] ids)

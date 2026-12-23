@@ -156,7 +156,8 @@ public sealed partial class MatchSession
                 && IsOrdinaryMainOpenPromptState(state, priorActivePlayer)
                 && result.State.ActivePlayerId is { Length: > 0 } activePlayer
                 && IsOrdinaryMainOpenPromptState(result.State, activePlayer);
-            next = new RewindFrame(result.State, tickOffset, nextRequest, points);
+            // Any other action withdraws a rewind that is being asked for. One that nobody may notice does not.
+            next = new RewindFrame(result.State, tickOffset, result.OnlyFor is null ? nextRequest : next.Request, points);
         }
 
         var completedAt = JournalTime.GetTimestamp();
@@ -185,7 +186,9 @@ public sealed partial class MatchSession
             RecordEventMessages(eventMessages, result.State);
             lock (seatGate)
             {
-                PublishClock(clock, rankedPlayerElapsedTicks, completedAt, JournalTime.GetTimestamp(), playerId);
+                // Nobody may notice from the clock that a card was kept: the time runs on as if nobody had acted.
+                PublishClock(clock, rankedPlayerElapsedTicks, completedAt,
+                    result.OnlyFor is null ? JournalTime.GetTimestamp() : completedAt, result.OnlyFor is null ? playerId : string.Empty);
                 if (MatchResultRecords.IsTournamentFinish(result.State, result.Events))
                     tournamentFinish = MatchResultRecords.FromFinishedState(result.State, recordedAt, result.Events);
                 if (state.Status != MatchStatuses.InProgress && result.State.Status == MatchStatuses.InProgress)
