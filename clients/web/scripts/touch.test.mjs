@@ -18,7 +18,10 @@ Object.assign(globalThis, {
     observe() {}
     disconnect() {}
   },
-  addEventListener: (type, hear, options) => heard.set(type, (heard.get(type) ?? new Map()).set(hear, options)),
+  addEventListener: (type, hear, options) => {
+    heard.set(type, (heard.get(type) ?? new Map()).set(hear, options));
+    options?.signal?.addEventListener("abort", () => heard.get(type).delete(hear));
+  },
   removeEventListener: (type, hear) => heard.get(type)?.delete(hear),
 });
 // One run for both: a card tells the zoom that listens in its own copy of the module.
@@ -33,34 +36,41 @@ const HOLD = 450;
 const objects = { "甲-1": { objectId: "甲-1", cardNo: "赐面守侍" } };
 let dragging, zoom, closeZoom, drops;
 const Table = () => {
-  dragging = useCardDrag((drag, ids) => drops.push([drag.id, ids]), () => {});
-  [zoom, closeZoom] = useCardZoom(objects, dragging.cancel);
+  dragging = useCardDrag((drag, ids, x) => drops.push([drag.id, ids, x - 100]), () => {});
+  // As ui/Table.tsx does.
+  [zoom, closeZoom] = useCardZoom(objects, () => (dragging.dragRef.current?.active ? false : dragging.cancel()));
   return null;
 };
 const deaf = { addEventListener() {} };
 flushSync(() => createRoot({ nodeType: 1, tagName: "DIV", ownerDocument: deaf, ...deaf }).render(createElement(Table)));
 
 const card = { isConnected: true, matches: () => false, getBoundingClientRect: () => ({ left: 90, top: 90 }) };
-/** What the finger does, `x` pixels from where it came down, told to the window's listeners as the page tells them. */
-const finger = (type, x = 0) =>
+/** What a finger does, `x` pixels from where it came down, told to the window's listeners as the page tells them; whether it got past them. */
+const finger = (type, x = 0, pointerId = 1) => {
+  let passed = true;
   flushSync(() => {
     for (const [hear, options] of [...(heard.get(type) ?? [])]) {
       if (options?.once) heard.get(type).delete(hear);
-      hear({ type, pointerType: "touch", clientX: 100 + x, clientY: 100 });
+      hear({ type, pointerId, pointerType: "touch", clientX: 100 + x, clientY: 100, preventDefault() {}, stopPropagation: () => (passed = false) });
     }
   });
+  return passed;
+};
 /** It comes down on a card in the hand, which takes it as the card button does: a drag may start, and a hold. */
-const press = () =>
+const press = (id = "甲-1", pointerId = 1, isPrimary = pointerId === 1) => {
+  finger("pointerdown", 0, pointerId);
   flushSync(() => {
-    const e = { pointerType: "touch", button: 0, clientX: 100, clientY: 100, currentTarget: card };
-    dragging.begin("甲-1", "hand", e);
+    const e = { pointerId, isPrimary, pointerType: "touch", button: 0, clientX: 100, clientY: 100, currentTarget: card };
+    dragging.begin(id, "hand", e);
     holdToRead("赐面守侍", objects["甲-1"]).onPointerDown(e);
   });
+};
 const wait = (ms) => flushSync(() => mock.timers.tick(ms));
 
 mock.timers.enable({ apis: ["setTimeout"] });
 beforeEach(() => {
-  finger("pointercancel");
+  for (const id of [1, 2]) finger("pointercancel", 0, id);
+  finger("pointerdown");
   flushSync(closeZoom);
   drops = [];
 });
@@ -79,7 +89,7 @@ test("a drag that the browser takes over for a scroll is given up: nothing is dr
   press();
   finger("pointermove", 40);
   finger("pointerup", 40);
-  assert.deepEqual(drops, [["甲-1", ["BASE"]]], "the next drag plays its card");
+  assert.deepEqual(drops, [["甲-1", ["BASE"], 40]], "the next drag plays its card");
 });
 
 test("however far a finger strays before it is still, the card is read or dragged, not both", () => {
@@ -104,4 +114,62 @@ test("a finger that goes on after it opened the card drags nothing", () => {
   assert.equal(dragging.drag, null);
   finger("pointerup", 200);
   assert.deepEqual(drops, []);
+});
+
+test("only the finger that took the card moves it, drops it or gives it up", () => {
+  press("甲-1", 1);
+  finger("pointermove", 40, 1);
+  press("甲-2", 2);
+  finger("pointermove", 90, 2);
+  assert.deepEqual([dragging.drag?.id, dragging.drag?.x], ["甲-1", 140]);
+  finger("pointercancel", 90, 2);
+  assert.ok(dragging.drag?.active, "the browser took only the other finger");
+  press("甲-2", 3);
+  wait(HOLD);
+  assert.ok(dragging.drag?.active && !zoom, "one that rests on another card opens nothing over the drag");
+  finger("pointerup", 0, 3);
+  assert.deepEqual(drops, []);
+  finger("pointermove", 60, 1);
+  finger("pointerup", 60, 1);
+  assert.deepEqual(drops, [["甲-1", ["BASE"], 60]]);
+
+  // A finger whose lift never came: the next one that comes down alone has the card it is on.
+  press("甲-1", 1);
+  press("甲-2", 4, true);
+  finger("pointermove", 40, 4);
+  assert.equal(dragging.drag?.id, "甲-2");
+  finger("pointercancel", 40, 4);
+});
+
+test("another finger does not end a hold", () => {
+  press("甲-1", 1);
+  finger("pointermove", 200, 2);
+  finger("pointerup", 200, 2);
+  wait(HOLD);
+  assert.ok(zoom);
+});
+
+test("the click after a hold is swallowed however long the card was read, and no other click is", () => {
+  for (const read of [100, 5000]) {
+    press();
+    wait(HOLD + read);
+    finger("pointerup");
+    assert.equal(finger("click"), false, `lifted after ${read} ms`);
+    assert.equal(finger("click"), true);
+  }
+  // The browser takes the finger over once the card is open: no click comes, and the next tap closes the card.
+  press();
+  wait(HOLD);
+  finger("pointermove", 40);
+  finger("pointercancel", 40);
+  finger("pointerdown", 0, 2);
+  finger("pointerup", 0, 2);
+  assert.equal(finger("click", 0, 2), true);
+  // A lift that brings no click does not take the next tap's.
+  press();
+  wait(HOLD);
+  finger("pointerup");
+  finger("pointerdown", 0, 2);
+  finger("pointerup", 0, 2);
+  assert.equal(finger("click", 0, 2), true);
 });

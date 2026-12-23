@@ -56,31 +56,43 @@ export function holdToRead(cardNo: string | null | undefined, object?: GameObjec
 function holdToZoom(e: PointerEvent | globalThis.PointerEvent, target: CardZoomTarget) {
   lastTouchDown = Date.now();
   if (!zoomTo) return;
-  const x0 = e.clientX;
-  const y0 = e.clientY;
+  const { pointerId, clientX: x0, clientY: y0 } = e;
+  let open = false;
   const stop = () => {
     window.clearTimeout(timer);
     window.removeEventListener("pointermove", move);
-    window.removeEventListener("pointerup", stop);
-    window.removeEventListener("pointercancel", stop);
+    window.removeEventListener("pointerup", end);
+    window.removeEventListener("pointercancel", end);
   };
   const move = (m: globalThis.PointerEvent) => {
-    if (Math.hypot(m.clientX - x0, m.clientY - y0) > HOLD_SLOP) stop();
+    if (!open && m.pointerId === pointerId && Math.hypot(m.clientX - x0, m.clientY - y0) > HOLD_SLOP) stop();
+  };
+  const end = (u: globalThis.PointerEvent) => {
+    if (u.pointerId !== pointerId) return;
+    stop();
+    // Where the browser took the finger over there is no lift, and no click follows.
+    if (open && u.type === "pointerup") swallowClick();
   };
   const timer = window.setTimeout(() => {
-    stop();
+    open = true;
     zoomTo?.(target);
-    // The click that follows the lift belongs to the hold, not to the card.
-    const swallow = (c: Event) => {
-      c.preventDefault();
-      c.stopPropagation();
-    };
-    window.addEventListener("click", swallow, { capture: true, once: true });
-    window.setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 800);
   }, HOLD_MS);
   window.addEventListener("pointermove", move);
-  window.addEventListener("pointerup", stop);
-  window.addEventListener("pointercancel", stop);
+  window.addEventListener("pointerup", end);
+  window.addEventListener("pointercancel", end);
+}
+
+/** The click that follows the lift belongs to the hold, not to the card. If none comes, the next press or key ends the wait: its own click counts. */
+function swallowClick() {
+  const done = new AbortController();
+  const swallow = (c: Event) => {
+    c.preventDefault();
+    c.stopPropagation();
+    done.abort();
+  };
+  const listen = { capture: true, signal: done.signal };
+  window.addEventListener("click", swallow, listen);
+  for (const next of ["pointerdown", "keydown"]) window.addEventListener(next, () => done.abort(), listen);
 }
 
 type CardProps = {

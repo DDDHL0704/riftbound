@@ -56,7 +56,8 @@ export function Watch({ state }: { state: ClientState }) {
     <div className="replay replay--watch" role="main" aria-label="观战">
       <div className="replay__stage" ref={stage}>
         {frame?.snapshot && low ? (
-          <ReplayBoard frame={frame} meId={low} oppId={high} loading={false} hoverCard={hoverCard} />
+          // Another game is another board: back from a drop, the next frame can be one of it, and a card held open belongs to the last.
+          <ReplayBoard key={`${watching.roomId} ${frame.gameNumber}`} frame={frame} meId={low} oppId={high} loading={false} hoverCard={hoverCard} />
         ) : (
           <div className="replay__blank">
             {frame && low && high ? (
