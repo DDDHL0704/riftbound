@@ -12,7 +12,7 @@ public sealed partial class WorkshopBattlefieldUnitPlayTests
     private const string Spring = "UNL-215/219", Valley = "UNL-218/219";
     private const string WardInvader = "OGN·161/298";
 
-    private static MatchState Position(string battlefield, string played = Plain, bool otherHere = true)
+    internal static MatchState Position(string battlefield, string played = Plain, bool otherHere = true)
     {
         var state = RadGearTestPosition.Put(RadGearTestPosition.Create(battlefield), "BORN", played, "P1", "HAND");
         state = RadGearTestPosition.Put(state, "NEXT", Plain, "P1", "HAND");

@@ -204,7 +204,7 @@ public sealed partial class CoreRuleEngine
         if (!ValidSpellContext(context, item.EffectKind, item.CardNo)
             || !ValidSpellContextSource(state, context, item.SourceObjectId)) return [];
         if (context.Kind == TriggerKinds.LegendHighCostSpellBanishCompletion)
-            return state.PlayerZones[context.PlayedOwnerId].Graveyard.Contains(context.PlayedObjectId)
+            return state.PlayerZones.GetValueOrDefault(context.PlayedOwnerId)?.Graveyard.Contains(context.PlayedObjectId) == true
                 && state.CardObjects.GetValueOrDefault(context.PlayedObjectId)?.ObjectGeneration == context.PlayedGeneration
                     ? [context.PlayedObjectId] : [];
         return state.CardObjects.Values.Where(c => c.ControllerId == item.ControllerId && IsFaceUpNonStandbyUnit(c)

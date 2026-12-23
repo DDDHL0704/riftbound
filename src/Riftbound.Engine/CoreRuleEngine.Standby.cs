@@ -61,7 +61,8 @@ public sealed partial class CoreRuleEngine
         if(scope!=CardTargetScopes.FriendlyUnit
             && TryParseBattlefieldDestination(behavior.StandbyPlaySkill?.Destination ?? behavior.StandbyPlayTo,out var entered))
             return state.ObjectLocations.TryGetValue(target,out var at) && at.Zone=="BATTLEFIELD" && at.BattlefieldObjectId==entered;
-        return state.CardObjects.TryGetValue(origin.Battlefield.ObjectId,out var field) && field.ObjectGeneration==origin.Battlefield.Generation
+        return origin.Battlefield is { ObjectId: not null }
+            && state.CardObjects.TryGetValue(origin.Battlefield.ObjectId,out var field) && field.ObjectGeneration==origin.Battlefield.Generation
             && state.ObjectLocations.TryGetValue(target,out var location) && location.Zone=="BATTLEFIELD"
             && (target==origin.Battlefield.ObjectId || location.BattlefieldObjectId==origin.Battlefield.ObjectId);
     }
