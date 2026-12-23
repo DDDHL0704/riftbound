@@ -208,15 +208,6 @@ body:has(.decide .decide__body > *) .rail__title {
   font-family: var(--font-display);
   font-size: 17px;
 }
-.versus {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-.versus ul {
-  margin: 4px 0 0;
-  padding-left: 16px;
-}
 /* Damage sources: whose points are being handed out, and how many are placed. */
 .dmg-sources {
   display: grid;
@@ -1024,6 +1015,10 @@ body:has(.decide .decide__body > *) .rail__title {
 .decide.is-side .dmg-actions {
   grid-template-columns: 1fr;
 }
+/* A battle to start or its damage to assign: the box keeps to the gutter, clear of the units at the battlefield's edge. */
+.decide.is-side:has(.panel--battle, .panel--damage) {
+  width: calc(var(--dock-w) - 4px);
+}
 /* Cards on offer at the edge: two to a row in the narrow box (a battlefield lies down and takes a row). */
 .decide.is-side .choices--cards {
   gap: 14px 8px;
@@ -1092,6 +1087,10 @@ body:has(.decide .decide__body > *) .rail__title {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
   white-space: nowrap;
   pointer-events: auto;
+}
+/* Too narrow for the control beside the unit's might: it hangs below the card. */
+.dmgmark.is-narrow .dmgmark__ctl {
+  bottom: -42px;
 }
 .dmgmark__ctl button {
   width: 24px;
