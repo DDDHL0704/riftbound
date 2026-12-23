@@ -1065,6 +1065,13 @@ public sealed record MatchSessionOptions(
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? DraftSets { get; init; }
+
+    // Enough to invite somebody to the same table again. Decks, pools and seats stay with the old room.
+    [JsonIgnore]
+    public InviteOptionsDto InviteSettings => new(OpeningRule ?? OpeningRules.Standard, MatchBestOf, EffectiveAllowSpectators,
+        DeckFormat == OfficialDeckFormat.Sealed ? MatchFormats.Sealed : MatchFormats.Constructed, SealedSetCode, SealedPacks,
+        TwoPlayerDraftVersion is not null, SealedSetCode is null ? DraftSets : null);
+
     [JsonIgnore]
     public int? DraftPackCount => TwoPlayerDraftVersion is null ? null : PassDraft.Rounds * PassDraft.Seats;
 

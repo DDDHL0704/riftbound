@@ -223,7 +223,7 @@ internal static class RankedLadderSqlAcceptance
             Check((await results.ReadHistoryAsync(rankedHistory, default)) is
                 { Total: 1, Items: [{ ReplayAvailable: true, Result.Players.Count: 2 }] }
                 && (await results.ReadHistoryAsync(rankedHistory with { IncludeReplay = false }, default)) is
-                    { Total: 1, Items: [{ ReplayAvailable: false }] }
+                    { Total: 1, Items: [{ ReplayAvailable: false, Result.Settings: null }] }
                 && (await results.ReadHistoryAsync(rankedHistory with { Won = false }, default)).Total == 0
                 && (await results.ReadHistoryAsync(historyQuery with { PlayerId = alice }, default)).Total == 0,
                 "History filters or replay ownership failed after an account rename.");

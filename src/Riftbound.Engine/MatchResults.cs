@@ -36,6 +36,9 @@ public sealed record MatchResultRecord(
     [System.Text.Json.Serialization.JsonIgnore]
     public int? BestOf { get; init; }
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    public InviteOptionsDto? Settings { get; init; }
+
     // Draft still uses sealed gameplay and the existing sealed result category.
     [System.Text.Json.Serialization.JsonIgnore]
     public bool TwoPlayerDraft { get; init; }
@@ -209,6 +212,7 @@ public static class MatchResultRecords
                 && TournamentGameLossDecision.IsForfeitCode(reason) ? reason : null)
         {
             BestOf = series?.BestOf ?? 1,
+            Settings = state.SessionOptions?.InviteSettings,
             TwoPlayerDraft = mode == MatchModes.Sealed && state.SessionOptions?.TwoPlayerDraftVersion is not null
         };
         if (mode == MatchModes.Tournament)

@@ -289,6 +289,11 @@ internal static class SealedSeriesSqlAcceptance
                 var recent = (await results.ListMatchResultsForPlayerAsync("alice", 100, default)).Single(r => r.RoomId == room);
                 Check(recent.BestOf == bestOf && recent.Players.SequenceEqual(recorded.Players),
                     "Public match history must preserve the series format and both scores.");
+                var ownHistory = new PlayerHistoryQuery("alice", 50, null, null, null, true);
+                var again = (await results.ReadHistoryAsync(ownHistory, default)).Items.Single(row => row.Result.RoomId == room).Result.Settings;
+                Check(again is not null && PublicMatchCreation.InvitedRoom(again) == MatchSessionOptions.ForSealed(setCode, packs, bestOf, false) with
+                    { AllowSpectators = roomOptions.EffectiveAllowSpectators },
+                    "The player's own history must carry the settings that open the same table again.");
                 await Cold("completed-result");
                 await Save("original-nine-tables-final.json.gz", await Rows(["matches", "match_players", .. HistoryTables, "match_results", "match_result_players"]));
                 await Save("receipt.json.gz", new
