@@ -14,6 +14,8 @@ public sealed class BattleEndSidesTests
     private const string Fissure = "VEN·066";
     private const string Shove = "UNL-042/219";
     private const string Plain = "OGN·219/298";
+    private const string Witness = "VEN·028";
+    private const string SendHome = "OGN·168/298";
 
     // CN 719.3.a: what is attached goes wherever its unit goes, also on the way home from a battle.
     [Fact]
@@ -120,10 +122,70 @@ public sealed class BattleEndSidesTests
         await game.Replay();
     }
 
-    private static MatchState Position(string attacker, bool stunned = false)
+    // CN 468.7.b; the English card reads "a combat that I was in", which stays true for a unit that went home early.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ADefenderSentHomeDuringTheDuelStillSeesItsBattleEnd(bool anotherOneFightsOn)
+    {
+        var state = Put(Position("RAD·075/167", defender: Witness), "SEND-HOME", SendHome, "P1", "HAND");
+        if (anotherOneFightsOn) state = Put(state, "SECOND", Plain, "P2", "BATTLEFIELD", "OTHER");
+        var game = new Driver(state);
+        await Attack(game);
+        await game.Act("P1", new PlayCardCommand("SEND-HOME", SendHome, ["DEFENDER"]));
+        await game.Top();
+        Assert.Equal(new ObjectLocationState("P2", "BASE"), game.State.ObjectLocations["DEFENDER"]);
+        await FinishCombat(game);
+
+        Assert.Equal(anotherOneFightsOn, game.Events().Any(e => e.Event.Kind == "DAMAGE_APPLIED"));
+        Assert.Equal(("P2", "BATTLE_END"), (Assert.Single(game.State.StackItems).ControllerId, game.State.StackItems[0].UnitEvent!.Timing));
+        await game.Top();
+        Assert.True(game.State.CardObjects["DEFENDER"].IsEmpowered);
+        await game.Replay();
+    }
+
+    // CN 124, 468.2: a last breath is done before the result is judged, and what it plays there is a new unit.
+    // CN 468.3.d: both players have a unit left then, so nobody has won.
+    [Fact]
+    public async Task ADefenderPlayedBackBeforeTheResultIsNotCountedAsDestroyed()
+    {
+        const string bartender = "SFD·165/221", docker = "OGN·175/298";
+        var state = Change(Position("RAD·075/167", defender: bartender), "ATTACKER", card => card with { Power = 20 });
+        var game = new Driver(Put(state, "DOCKER", docker, "P2", "BATTLEFIELD", "OTHER"));
+        await Attack(game);
+        await FightUntil(game, () => game.State.PendingCardChoice is not null);
+        var choice = game.State.PendingCardChoice!;
+        await game.Act("P2", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["DOCKER"]));
+        await game.Top();
+        await game.Act("P2", new PlayCardCommand("DOCKER", docker, [], Destination: "BATTLEFIELD:OTHER"));
+        await FinishCombat(game);
+
+        var result = Assert.Single(game.State.BattleResolutions);
+        Assert.Null(result.WinnerPlayerId);
+        Assert.Equal(["ATTACKER"], result.SurvivingAttackerObjectIds);
+        Assert.Equal(["DOCKER"], result.SurvivingDefenderObjectIds);
+        Assert.Equal(["DEFENDER"], result.DestroyedObjectIds);
+        await game.Replay();
+    }
+
+    // A match taken up again starts a record of its own, and an earlier battle has no events in there.
+    [Fact]
+    public async Task AMatchSavedAfterARecallGoesOnInAnotherRoom()
+    {
+        var game = new Driver(Position("RAD·075/167", stunned: true));
+        await Attack(game);
+        await FinishCombat(game);
+        Assert.Equal("BATTLE_CLEANUP_ATTACKER_RECALL", Assert.Single(game.State.BattleResolutions).Reason);
+
+        var resumed = new Driver(Assert.IsType<MatchState>(ResumedMatchState.In("NEW-ROOM", game.State)));
+        await resumed.Act("P1", new EndTurnCommand());
+        await resumed.Replay();
+    }
+
+    private static MatchState Position(string attacker, bool stunned = false, string defender = Plain)
     {
         var state = Put(Create(), "ATTACKER", attacker, "P1", "BASE");
-        state = Put(state, "DEFENDER", Plain, "P2", "BATTLEFIELD", "OTHER");
+        state = Put(state, "DEFENDER", defender, "P2", "BATTLEFIELD", "OTHER");
         return stunned ? Change(state, "DEFENDER", card => card with { Power = 9, UntilEndOfTurnEffects = ["STUNNED"] }) : state;
     }
 

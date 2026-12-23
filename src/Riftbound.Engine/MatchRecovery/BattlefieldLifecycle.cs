@@ -1576,7 +1576,7 @@ public static partial class MatchRecoveryValidator
         return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     }
 
-    // One side may be empty: its only unit can have been taken over during the battle (CN 323.2.b).
+    // Each side brought a unit (CN 463), but one side's may all have been taken over since (CN 323.2.b).
     private static void ValidateBattleResolutionHasParticipants(
         IReadOnlyList<string>? attackerObjectIds,
         IReadOnlyList<string>? defenderObjectIds,
@@ -1584,9 +1584,9 @@ public static partial class MatchRecoveryValidator
         string objectLabel,
         List<string> errors)
     {
-        if (attackerObjectIds is { Count: 0 } && defenderObjectIds is { Count: 0 })
+        if (attackerObjectIds is not null && defenderObjectIds is not null && attackerObjectIds.Count + defenderObjectIds.Count < 2)
         {
-            errors.Add($"{payloadLabel} {objectLabel} list must not be empty");
+            errors.Add($"{payloadLabel} {objectLabel} list must name at least two units");
         }
     }
 

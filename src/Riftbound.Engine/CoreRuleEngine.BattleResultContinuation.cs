@@ -216,7 +216,9 @@ public sealed partial class CoreRuleEngine
             CaptureBattlePublicBindings(resultState, liveAttackers.Concat(liveDefenders))));
         var continuation = new BattleResultContinuation(battlefield, attacker, defender, winner, resultState.Tick,
             attackers, defenders, liveAttackers, liveDefenders,
-            cleanup.DestroyedObjectIds, cleanup.RelatedEventKinds.Concat(events.Where(e => e.Kind is "DAMAGE_APPLIED"
+            // A last breath can have played one of the destroyed units back here: that one fights on as a new object.
+            cleanup.DestroyedObjectIds.Where(id => !liveAttackers.Contains(id) && !liveDefenders.Contains(id)).ToArray(),
+            cleanup.RelatedEventKinds.Concat(events.Where(e => e.Kind is "DAMAGE_APPLIED"
                 or "UNIT_DESTROYED" or "DAMAGE_REMOVED" or "UNIT_RECALLED_TO_BASE" or "BATTLE_NO_RESULT")
                 .Select(e => e.Kind)).Concat(winner is null ? ["BATTLE_NO_RESULT"] : [])
                 .Distinct(StringComparer.Ordinal).ToArray(), bindings, cleanup.AssignedOverkillDamage, "RESULT_TRIGGERS")
@@ -296,7 +298,8 @@ public sealed partial class CoreRuleEngine
         var zones = NormalizeZonesForSeats(state);
         var cards = state.CardObjects.ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal);
         CloseResolvedBattle(zones, cards, state.ObjectLocations, continuation.BattlefieldId, continuation.AttackerObjectIds,
-            continuation.DefenderObjectIds, events, forceClosureEvent: true, participants: continuation.PublicObjectBindings);
+            continuation.DefenderObjectIds, events, forceClosureEvent: true, participants: continuation.PublicObjectBindings
+                .Concat(BattleLimitedMarkers.Fighters(state, continuation.BattlefieldId)).ToArray());
         var resultKind = continuation.WinnerPlayerId is null ? "NO_RESULT" : "CLOSED";
         var resultReason = BattleResultReason(continuation);
         var history = new BattleResolutionState(

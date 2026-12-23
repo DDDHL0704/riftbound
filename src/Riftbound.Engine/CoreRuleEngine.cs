@@ -11777,9 +11777,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             .Where(objectId => !IsObjectOnField(playerZones, objectId))
             .ToArray();
         // CN 468.1.a.2, 468.7.b: an attacker recalled by the cleanup has no role left, but its battle ends only now.
+        // Neither has a unit that went home while the others fought on: it was in this battle all the same.
         var battleEndObservers = CaptureUnitEvents(playerZones, cardObjects,
-            participantObjectIds.Where(id => cardObjects.TryGetValue(id, out var unit) && (unit.IsAttacking || unit.IsDefending
-                || participants?.Contains(new(id, unit.ObjectGeneration)) == true)), "BATTLE_END");
+            participantObjectIds.Concat(participants?.Select(fighter => fighter.ObjectId) ?? [])
+                .Where(id => cardObjects.TryGetValue(id, out var unit) && (unit.IsAttacking || unit.IsDefending
+                    || participants?.Contains(new(id, unit.ObjectGeneration)) == true)), "BATTLE_END");
         var clearedObjectIds = new List<string>();
         foreach (var objectId in participantObjectIds)
         {
