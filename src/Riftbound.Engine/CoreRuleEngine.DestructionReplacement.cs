@@ -177,13 +177,9 @@ public sealed partial class CoreRuleEngine
                         option.Kind == "BANISH", option.Kind != "BANISH", unitBefore.Tags.Contains(CardObjectTags.EquipmentCard), unitBefore.Tags.Contains(CardObjectTags.UnitCard), []);
                 }
             }
-            frame.CurrentDestructionDrawFrame = remaining.Any(id => cards.TryGetValue(id, out var unit)
-                && (IsBomb(unit) || AttachedRuleTextRules.Instances(zones, cards, unit).Any(i => UnitDestroyedTriggerSpecRules.SelfDrawTriggers(i.CardNo).Count > 0
-                    || UnitDestroyedTriggerSpecRules.LastBreathRuneCallTriggers(i.CardNo).Count > 0
-                    || UnitDestroyedTriggerSpecRules.BaseTokenCreationTriggers(i.CardNo).Count > 0
-                    || UnitDestroyedTriggerSpecRules.TryGetTrigger(i.CardNo, UnitDestroyedTriggerSpecRules.IsLastBreathPowerfulDrawTrigger, out _)
-                    || IsInsightSource(i.CardNo, "LAST_BREATH")
-                    || UnitDestroyedTriggerSpecRules.LastBreathBattlefieldDamageTriggers(i.CardNo).Count > 0)))
+            // CN 383.2.c.3: every last breath of the group looks at the board as it stood
+            // before the first of them left, whichever card grants it.
+            frame.CurrentDestructionDrawFrame = remaining.Count > 0
                 ? CapturePublicMightFrame(state, zones, cards, locations) : null;
 
             return scope;

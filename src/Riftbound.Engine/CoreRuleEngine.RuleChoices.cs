@@ -218,9 +218,12 @@ public sealed partial class CoreRuleEngine
             if (ReproduceRuleChoice(pending) is not { } asked) return null;
             pending = pending with { Answers = [.. pending.Answers, answer with { RequestHash = RuleChoiceHash(asked.Request) }] };
         }
-        var open = saved.Request with { Preview = saved.Request.Preview is { } shown ? renew(shown) : null };
-        return ReproduceRuleChoice(pending) is { } next && MatchStateHasher.HashValue(next.Request) == MatchStateHasher.HashValue(open)
+        return ReproduceRuleChoice(pending) is { } next && Question(next.Request) == Question(saved.Request)
             ? pending with { Request = next.Request } : null;
+
+        // What was done since the command began can have ended a battle, whose record the question shows as well.
+        string Question(RuleChoiceRequest request) => MatchStateHasher.HashValue(
+            request with { Preview = request.Preview is { } shown ? renew(shown) : null });
     }
 
     private static (RuleChoiceRequest Request, RuleChoiceFrame Frame)? ReproduceRuleChoice(RuleChoiceContinuation pending)

@@ -1137,11 +1137,6 @@ public static partial class MatchRecoveryValidator
                 resolution.AttackerObjectIds,
                 errors,
                 requireList: false);
-            ValidateBattleResolutionParticipantObjectListCount(
-                attackerObjectIds,
-                diagnosticResolutionLabel,
-                "attacker object",
-                errors);
             var defenderObjectIds = ValidateAuthoritativeStateResolutionTextList(
                 "battle resolution",
                 resolutionId,
@@ -1149,10 +1144,11 @@ public static partial class MatchRecoveryValidator
                 resolution.DefenderObjectIds,
                 errors,
                 requireList: false);
-            ValidateBattleResolutionParticipantObjectListCount(
+            ValidateBattleResolutionHasParticipants(
+                attackerObjectIds,
                 defenderObjectIds,
                 diagnosticResolutionLabel,
-                "defender object",
+                "participant object",
                 errors);
             var survivingAttackerObjectIds = ValidateAuthoritativeStateResolutionTextList(
                 "battle resolution",

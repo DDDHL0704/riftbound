@@ -14,6 +14,8 @@ public static class ResumedMatchState
         {
             RoomId = roomId,
             RuleInputs = RuleInputIdentity.Current,
+            // A finished battle is checked against the events it came from, and this room starts a record of its own.
+            BattleResolutions = [],
             LastCompletedSeriesGame = old.LastCompletedSeriesGame is { State: { } finished } completed
                 ? completed with { State = finished with { RoomId = roomId, RuleInputs = RuleInputIdentity.Current } }
                 : old.LastCompletedSeriesGame
