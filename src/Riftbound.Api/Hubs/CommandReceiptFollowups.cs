@@ -37,7 +37,8 @@ internal static class CommandReceiptFollowups
 
     public static IReadOnlyList<CommandReceiptEventRefDto>? EventRefs(
         IReadOnlyList<GameEvent> events,
-        long serverTick)
+        long serverTick,
+        long? step = null)
     {
         if (events.Count == 0)
         {
@@ -47,7 +48,7 @@ internal static class CommandReceiptFollowups
         var refs = new CommandReceiptEventRefDto[events.Count];
         for (var index = 0; index < events.Count; index++)
         {
-            refs[index] = new CommandReceiptEventRefDto(serverTick, index, events[index].Kind);
+            refs[index] = new CommandReceiptEventRefDto(serverTick, index, events[index].Kind, step);
         }
 
         return refs;

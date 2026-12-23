@@ -21,18 +21,20 @@ Object.assign(globalThis, deaf, {
   },
 });
 const { Flights } = (await runnerImport("./src/ui/Stage.tsx", { configFile: false })).module;
+const { startWatch, takeFrame } = (await runnerImport("./src/game/watch.ts", { configFile: false })).module;
 
 const board = (roomStatus = "IN_PROGRESS") => ({ players: {}, stack: [], timing: { roomStatus } });
 
 /** A card in the air, one breaking on the chain and a ringed legend, and then the next board: what is left of the three? */
-const left = (before, after, ...kinds) => {
+const left = (before, after, ...kinds) => leftBetween({ snapshot: before, batches: [] }, { snapshot: after, batches: kinds.length ? [{ seq: 1, events: kinds.map((kind) => ({ kind, payload: {} })) }] : [] });
+const leftBetween = (before, after) => {
   lit.add("fx-legend");
   const place = {};
-  const props = { snapshot: before, meId: "me", batches: [] };
+  const props = { meId: "me", ...before };
   const table = new Flights(props);
   table.state = { flying: [{ slot: { style: { setProperty: (name, value) => (place[name] = value) } } }], broken: [{}] };
   table.setState = (state) => Object.assign(table.state, state);
-  table.props = { ...props, snapshot: after, batches: kinds.length ? [{ seq: 1, events: kinds.map((kind) => ({ kind, payload: {} })) }] : [] };
+  table.props = { ...props, ...after };
   table.componentDidUpdate(props, null, table.getSnapshotBeforeUpdate(props));
   return { flying: table.state.flying.length, broken: table.state.broken.length, ring: lit.has("fx-legend"), landsAtOnce: place["--fly"] === "0s" && place["--wait"] === "0s" };
 };
@@ -48,4 +50,15 @@ test("the next step of play lets them go on, as does a board that is only sent a
   assert.deepEqual(left(board(), board(), "CARD_PLAYED"), all);
   assert.deepEqual(left(board(), board()), all);
   assert.deepEqual(left(board("FINISHED"), board("FINISHED")), all, "after the end nothing ends twice");
+});
+
+test("for a watcher a board that is replaced ends them too, though its number is the next one", () => {
+  // As ui/Watch.tsx hands them on.
+  const shown = ({ frame, seq, reset }) => ({ snapshot: frame.snapshot, batches: [{ seq, events: frame.events }], frames: true, reset });
+  const take = (watch, seq, reset) => takeFrame(watch, { roomId: "RB-1", watchId: "w", seq, reset, frame: { snapshot: board(), events: [] } }, () => [], watch.watchId === null).watch;
+  const playing = take(take(startWatch(), 0, true), 1, false);
+  assert.deepEqual(leftBetween(shown(playing), shown(take(playing, 2, false))), all, "the next frame lets them go on");
+  const rewound = take(playing, 2, true);
+  assert.deepEqual(leftBetween(shown(playing), shown(rewound)), nothing);
+  assert.deepEqual(leftBetween(shown(rewound), shown(take(rewound, 3, false))), all, "and so does the one after a rewind");
 });

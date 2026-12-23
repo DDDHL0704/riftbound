@@ -277,30 +277,7 @@ public sealed class RuleChoiceRuneCapacityTests
     [InlineData(false)]
     public async Task GameLossClosesPendingRuleChoiceAndPreservesSummaryAcrossRecovery(bool ranked)
     {
-        Func<MatchState, MatchState> configure;
-        if (ranked)
-            configure = state => state with { SessionOptions = MatchSessionOptions.ForRanked("P1", "P2") };
-        else
-        {
-            var (deck, reserve) = await GameHubJoinTests.CityDeck();
-            configure = state =>
-            {
-                var players = new[] { "P1", "P2" };
-                var series = MatchSeries.Create(3, players, state.Seed);
-                return state with
-                {
-                    SessionOptions = MatchSessionOptions.ForConstructedSeries(),
-                    SeriesState = series.ChoosePlayOrder(series.PlayOrderChooserPlayerId!,
-                        series.PlayOrderChooserPlayerId == state.TurnPlayerId).StartGame().State,
-                    PlayerDecklists = players.ToDictionary(player => player, _ => deck),
-                    CityOpening = new(players.ToDictionary(player => player, _ => new CityDeckRegistration(deck, reserve)),
-                        players.ToDictionary(player => player, _ => (IReadOnlyList<string>)reserve)),
-                    ConstructedBattlefields = new(new Dictionary<string, string>(),
-                        [new(1, players.ToDictionary(player => player, _ => deck.Battlefields[0]))])
-                };
-            };
-        }
-
+        var configure = await Match(ranked);
         var run = await Open("counter", "finite", 0, configure: configure);
         var request = Assert.IsType<RuleChoiceContinuation>(run.State.PendingRuleChoice).Request;
         Assert.Equal("COUNTER_TARGET_MANA_PAYMENT", request.Kind);
@@ -334,6 +311,29 @@ public sealed class RuleChoiceRuneCapacityTests
         });
         await run.Cold();
         await run.Replay();
+    }
+
+    // A position becomes a ranked match, or the first game of a best of three.
+    internal static async Task<Func<MatchState, MatchState>> Match(bool ranked)
+    {
+        if (ranked) return state => state with { SessionOptions = MatchSessionOptions.ForRanked("P1", "P2") };
+        var (deck, reserve) = await GameHubJoinTests.CityDeck();
+        return state =>
+        {
+            var players = new[] { "P1", "P2" };
+            var series = MatchSeries.Create(3, players, state.Seed);
+            return state with
+            {
+                SessionOptions = MatchSessionOptions.ForConstructedSeries(),
+                SeriesState = series.ChoosePlayOrder(series.PlayOrderChooserPlayerId!,
+                    series.PlayOrderChooserPlayerId == state.TurnPlayerId).StartGame().State,
+                PlayerDecklists = players.ToDictionary(player => player, _ => deck),
+                CityOpening = new(players.ToDictionary(player => player, _ => new CityDeckRegistration(deck, reserve)),
+                    players.ToDictionary(player => player, _ => (IReadOnlyList<string>)reserve)),
+                ConstructedBattlefields = new(new Dictionary<string, string>(),
+                    [new(1, players.ToDictionary(player => player, _ => deck.Battlefields[0]))])
+            };
+        };
     }
 
     private static async Task<Run> Open(string kind, string balance, int capacity, bool echo = false,

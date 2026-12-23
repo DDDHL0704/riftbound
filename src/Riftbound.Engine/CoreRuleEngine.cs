@@ -170,6 +170,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             completed = RecordUnitControlHistory(state, completed);
             completed = RecordLevelTargetHistory(state, completed);
             completed = RecordUnitEventTurnPlayHistory(state, completed);
+            completed = RecordUnfinishedDamage(completed);
             return ValueTask.FromResult(RecordPaidPermanentPlayHistory(state, completed));
         }
 
@@ -11325,6 +11326,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             var applications = ApplyPooledCombatDamage(state, cardObjects, assignments, damageTriggeredDestroyTargetObjectIds);
             for (var index = 0; index < automaticDamage.Count; index++) combatEvents.Add(automaticDamage[index].Event(applications[index]));
             assignedOverkillDamageToEnemyUnits = AssignedOverkillDamage(assignments, applications, defenderObjectIds, markedLethalDamage);
+            // The order was chosen for this damage alone. A skill may wait or the game may end before the battle closes.
+            state = state with { UntilEndOfTurnEffects = ClearBattleDamageAssignmentLedgerMarkers(state.UntilEndOfTurnEffects) };
         }
         else
         {
@@ -16070,7 +16073,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             }
             if (stackResolution.WinnerPlayerId is null && canRunPostStackCleanup)
             {
-                postStackCleanupEvents.AddRange(MightBeforeCleanup(state with { PlayerExperience = stackResolution.PlayerExperience, RunePools = resolvedRunePools,
+                postStackCleanupEvents.AddRange(MightBeforeCleanup(state with { PlayerScores = stackResolution.PlayerScores, PlayerExperience = stackResolution.PlayerExperience, RunePools = resolvedRunePools,
                         UntilEndOfTurnEffects = stackResolution.UntilEndOfTurnEffects }, resolvedItem, resolvedPlayerZones, resolvedCardObjects, objectLocations));
                 var postStackCleanup = RunStateBasedCleanupLoop(state with { PlayerScores = stackResolution.PlayerScores, PlayerExperience = stackResolution.PlayerExperience },
                     resolvedPlayerZones,
@@ -17642,6 +17645,18 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             .ToArray();
     }
 
+    // A surrender or a ruling stops the game where it stands. There is no focus left to hand back and no combat damage left to
+    // divide, and a finished game that still held either of those could not be restored.
+    internal static MatchState StoppedGame(MatchState state, string? winnerPlayerId) => state with
+    {
+        Tick = state.Tick + 1,
+        Status = MatchStatuses.Finished,
+        WinnerPlayerId = winnerPlayerId,
+        PendingRuleChoice = null,
+        DuelChainFocus = null,
+        UntilEndOfTurnEffects = state.UntilEndOfTurnEffects.Where(e => !e.StartsWith(CombatDamageOrderPrefix, StringComparison.Ordinal)).ToArray()
+    };
+
     private static ResolutionResult ResolveSurrender(MatchState state, PlayerIntent intent)
     {
         var winnerPlayerId = state.Seats.Keys.FirstOrDefault(playerId =>
@@ -17654,13 +17669,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 ErrorCodes.PhaseNotAllowed);
         }
 
-        var nextState = state with
-        {
-            Tick = state.Tick + 1,
-            Status = MatchStatuses.Finished,
-            WinnerPlayerId = winnerPlayerId,
-            UntilEndOfTurnEffects = state.UntilEndOfTurnEffects.Where(e => !e.StartsWith(CombatDamageOrderPrefix, StringComparison.Ordinal)).ToArray()
-        };
+        var nextState = StoppedGame(state, winnerPlayerId);
         var winningScore = EffectiveWinningScore(state);
         var events = new[]
         {
@@ -19037,10 +19046,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var targetCountConditionApplies = TargetCountConditionApplies(behavior, stackItem);
         var minTargetCount = MinTargetCount(behavior, targetCountConditionApplies);
         var maxTargetCount = MaxResolvedTargetCount(behavior, stackItem, targetCountConditionApplies);
+        // A target that is gone, or a card whose fee was refused, leaves an empty place. Two of those are not a repeat.
+        var named = stackItem.TargetObjectIds.Where(id => id.Length > 0).ToArray();
         return stackItem.TargetObjectIds.Count >= minTargetCount
             && stackItem.TargetObjectIds.Count <= maxTargetCount
-            && (behavior.AllowsRepeatedTargets
-                || stackItem.TargetObjectIds.Distinct(StringComparer.Ordinal).Count() == stackItem.TargetObjectIds.Count);
+            && (behavior.AllowsRepeatedTargets || named.Distinct(StringComparer.Ordinal).Count() == named.Length);
     }
 
     private static int MaxResolvedTargetCount(
@@ -22377,10 +22387,13 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
                     if (sourceReplayProgress is not null)
                     {
+                        // A 映像 goes by the card it copies, but it ceases to exist as the token it is.
                         if (sourceReplayDamage > 0)
                             sourceReplayProgress = sourceReplayProgress with { DamageOccurrences = [..sourceReplayProgress.DamageOccurrences,
-                                new(stackItem.StackItemId, state.Tick, new(targetObjectId, targetState.ObjectGeneration), sourceReplayDamage, targetState.CardNo)] };
-                        sourceReplayChoice = SourceReplayChoice(state, stackItem, sourceReplayProgress, new(targetObjectId, targetState.ObjectGeneration), damagedController!);
+                                new(stackItem.StackItemId, state.Tick, new(targetObjectId, targetState.ObjectGeneration), sourceReplayDamage,
+                                    targetState.TokenFactoryCardNo ?? targetState.CardNo)] };
+                        sourceReplayChoice = SourceReplayChoice(state, stackItem, sourceReplayProgress,
+                            [new(new(targetObjectId, targetState.ObjectGeneration), damagedController!)]);
                     }
 
                     if (behavior.DelayedDestructionReward is not null)
@@ -24424,7 +24437,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         updatedStackItems = stackItems
-            .Where(stackItem => !string.Equals(stackItem.StackItemId, gainingStackItem.StackItemId, StringComparison.Ordinal))
             .Select(stackItem => string.Equals(stackItem.StackItemId, targetStackItemId, StringComparison.Ordinal)
                 ? stackItem with { ControllerId = gainingStackItem.ControllerId }
                 : stackItem)

@@ -141,6 +141,9 @@ public sealed partial class CoreRuleEngine
         // Replay still uses the original command's coordinates while choices
         // are pending. Only its final, retained events receive journal slots.
         var previous = before.UntilEndOfTurnEffects.ToHashSet(StringComparer.Ordinal);
+        // A private look has published this very step already. The roles taken before it have their place in it.
+        var placed = before.UntilEndOfTurnEffects.Where(text => RoleStep(text) == completedTick)
+            .ToLookup(WithoutRolePlace, StringComparer.Ordinal);
         int EventOrder(int originalOrder)
         {
             var roleEvent = result.Events[originalOrder];
@@ -152,11 +155,13 @@ public sealed partial class CoreRuleEngine
         var scopes = new Dictionary<BattleLimitedScope, BattleLimitedScope>();
         foreach (var text in result.State.UntilEndOfTurnEffects)
             if (!previous.Contains(text) && BattleLimitedMarkers.TryScope(text, out var scope))
-                scopes.Add(scope!, scope! with { StartedAtTick = completedTick, RoleEventOrder = EventOrder(scope.RoleEventOrder) });
+                scopes.Add(scope!, BattleLimitedMarkers.TryScope(placed[WithoutRolePlace(text)].FirstOrDefault() ?? "", out var known) ? known!
+                    : scope! with { StartedAtTick = completedTick, RoleEventOrder = EventOrder(scope.RoleEventOrder) });
         var effects = result.State.UntilEndOfTurnEffects.Select(text => {
             // Resource children and earlier commands already have accepted
             // coordinates; their identities must survive the parent replay.
             if (previous.Contains(text)) return text;
+            if (placed[WithoutRolePlace(text)].FirstOrDefault() is { } known) return known;
             if (BattleLimitedMarkers.TryScope(text, out var scope))
                 return BattleLimitedMarkers.ScopeId(scopes[scope!]);
             if (BattleLimitedMarkers.TryRole(text, out var role))
@@ -167,6 +172,20 @@ public sealed partial class CoreRuleEngine
         }).ToArray();
         return result.State with { UntilEndOfTurnEffects = effects };
     }
+
+    private static long? RoleStep(string text) => BattleLimitedMarkers.TryScope(text, out var scope) ? scope!.StartedAtTick
+        : BattleLimitedMarkers.TryRole(text, out var role) ? role!.AcquiredAtTick : null;
+
+    // The same role wherever its event stands in the journal.
+    private static string WithoutRolePlace(string text)
+        => BattleLimitedMarkers.TryScope(text, out var scope)
+            ? BattleLimitedMarkers.ScopeId(scope! with { StartedAtTick = 0, RoleEventOrder = 0 })
+            : BattleLimitedMarkers.TryRole(text, out var role) && role is { Scope: not null }
+                ? BattleLimitedMarkers.RoleId(role with { Scope = role.Scope with { StartedAtTick = 0, RoleEventOrder = 0 }, AcquiredAtTick = 0, RoleEventOrder = 0 })
+                : text;
+
+    private static MatchState WithoutRolePlaces(MatchState state)
+        => state with { UntilEndOfTurnEffects = state.UntilEndOfTurnEffects.Select(WithoutRolePlace).ToArray() };
 
     private static ObjectBinding[] CaptureBattlePublicBindings(MatchState state, IEnumerable<string> participants)
         => participants.Distinct(StringComparer.Ordinal).Where(id => state.CardObjects.TryGetValue(id, out var card)
