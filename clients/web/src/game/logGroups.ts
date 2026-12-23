@@ -30,8 +30,8 @@ const CARDS = new Set(["CARD_PLAYED", "CARD_PLAYED_FROM_GRAVEYARD", "CARD_HIDDEN
 const SKILLS = new Set(["ABILITY_ACTIVATED", "LEGEND_ABILITY_ACTIVATED"]);
 /** Something of a card's leaves the chain. */
 const ENDS = new Set(["STACK_ITEM_RESOLVED", "STACK_ITEM_COUNTERED", "TRIGGER_NOT_CONFIRMED", "TRIGGER_EXPIRED", "TRIGGER_PAYMENT_DECLINED"]);
-/** Never while a card waits on the chain: whatever still seems to is over (or was taken back). */
-const CHAIN_EMPTY = new Set(["TURN_END_DECLARED", "TURN_PLAYER_ADVANCED", "SPELL_DUEL_CLOSED", "BATTLE_DECLARED", "MATCH_STARTED", "MATCH_REWOUND"]);
+/** Never while a card waits on the chain: whatever still seems to is over. */
+const CHAIN_EMPTY = new Set(["TURN_END_DECLARED", "TURN_PLAYER_ADVANCED", "SPELL_DUEL_CLOSED", "BATTLE_DECLARED", "MATCH_STARTED"]);
 /** Points, battlefields won and the end of a game are never tucked away under the card that brought them. */
 const STANDS = /^(SCORE|MATCH|GAME|SERIES|PLAYER|BURNOUT)_|^BATTLEFIELD_(CONQUERED|HELD|CONTROL_)|^BATTLE_(DECLARED|NO_RESULT|SKIPPED)/;
 
@@ -80,8 +80,22 @@ function turnSteps(action: LogEntry[]) {
   return steps;
 }
 
-/** What a card or a used skill still has on the chain: itself, or a skill it set off. */
-type Play = { source?: string; group: LogGroup; waits: ("itself" | "skill")[] };
+/** A card played or a skill used, and its row. */
+type Play = { source?: string; group: LogGroup };
+/** What waits on the chain: such a card itself, or a skill it set off. */
+type Wait = { play: Play; what: "itself" | "skill" };
+/** How things stand after an action. Never changed in place: going back to before a step takes up the one of that time again. */
+type Standing = {
+  /** In the order they went on, so the last is the one to resolve. */
+  chain: Wait[];
+  /** The chain was seen empty since the record began: nothing waits on it that the record does not know of. */
+  whole: boolean;
+  countered: Set<LogGroup>;
+  /** Cards countered whose own number is out of sight, as they went back to a hand; which ones is not known yet. */
+  unseen: LogEntry[];
+  turn?: LogGroup;
+};
+const START: Standing = { chain: [], whole: false, countered: new Set(), unseen: [] };
 
 /**
  * The record with one row to a card played or a skill used: paying for it, the chain, its resolution and what that did
@@ -96,40 +110,71 @@ export function logGroups(entries: LogEntry[]): LogGroup[] {
     groups.push(group);
     return group;
   };
-  let chain: Play[] = [];
-  let turn: LogGroup | undefined;
-  const depth = () => chain.filter((p) => p.waits.includes("itself")).length;
+  let now = START;
+  const before: { step: number; was: Standing }[] = [];
+  const depth = () => new Set(now.chain.filter((w) => w.what === "itself").map((w) => w.play)).size;
+  const cards = () => now.chain.filter((w) => w.what === "itself" && CARDS.has(w.play.group.lines[0].entry.kind));
   const waiting = (e: LogEntry) => {
-    const own = e.source ? chain.filter((p) => p.source === e.source).pop() : undefined;
-    // A spell that went back to a hand or a deck as it resolved has no source left for a watcher: the chain's last one it is.
-    return own ?? (!e.source && ENDS.has(e.kind) && !e.text.includes("技能") ? chain[chain.length - 1] : undefined);
+    if (e.source) return now.chain.filter((w) => w.play.source === e.source).pop();
+    // A spell that went back to a hand or a deck as it resolved has no number left for a watcher: the last of them it is.
+    return e.kind === "STACK_ITEM_RESOLVED" && !e.text.includes("技能") ? cards().pop() : undefined;
+  };
+  const counter = (group: LogGroup, e?: LogEntry) => {
+    now = { ...now, countered: new Set(now.countered).add(group) };
+    if (e) add(group, e, true);
+  };
+  /** Once no more cards wait than were countered out of sight, those are the ones. Until then none is marked. */
+  const tellUnseen = () => {
+    const left = cards();
+    const { unseen } = now;
+    if (!now.whole || !unseen.length || left.length !== unseen.length) return;
+    now = { ...now, chain: now.chain.filter((w) => !left.includes(w)), unseen: [] };
+    for (const w of left) counter(w.play.group, unseen.length === 1 ? unseen[0] : undefined);
   };
 
   for (const action of actions(entries)) {
+    const { step } = action[0];
+    if (step !== undefined) before.push({ step, was: now });
     const steps = turnSteps(action);
     const begun: Play[] = [];
     let rest: LogGroup | undefined;
     // The card this action is about: the one that resolves, else one that still waits and is named as the cause.
     const resolves = action.find((e) => e.kind === "STACK_ITEM_RESOLVED" || e.kind === "STACK_ITEM_SUSPENDED");
-    let play = resolves ? waiting(resolves) : action.filter((e) => e.source).map(waiting).find(Boolean);
+    // A card countered out of sight names no cause: that is the last on the chain, the one resolving.
+    const counters = action.some((e) => e.kind === "STACK_ITEM_COUNTERED");
+    const about = resolves ? waiting(resolves) : (action.filter((e) => e.source).map(waiting).find(Boolean) ?? (counters ? now.chain[now.chain.length - 1] : undefined));
+    let play = about?.play;
 
     for (const e of action) {
       if (e.tone !== "event") {
         open(e, 0);
         continue;
       }
+      if (e.kind === "MATCH_REWOUND") {
+        // The chain and the countered cards are again as they were before that step (the first one after it, if it has no lines).
+        now = before.find((b) => b.step >= (e.rewoundTo ?? Infinity))?.was ?? START;
+        open(e, 0);
+        continue;
+      }
       if (CHAIN_EMPTY.has(e.kind)) {
-        chain = [];
+        now = { ...now, chain: [], unseen: [], whole: true };
         play = undefined;
+      }
+      // A card a skill plays from the graveyard is told twice, as played and then as coming from there: one row, saying where from.
+      const again = e.kind === "CARD_PLAYED_FROM_GRAVEYARD" && e.source ? begun.find((p) => p.source === e.source) : undefined;
+      if (again) {
+        again.group.lines[0].entry = e;
+        continue;
       }
       // A skill used while paying for a card is part of paying for it.
       if (CARDS.has(e.kind) || (SKILLS.has(e.kind) && !begun.length)) {
-        play = { source: e.source, group: open(e, depth()), waits: [] };
+        play = { source: e.source, group: open(e, depth()) };
         begun.push(play);
         continue;
       }
       if (e.kind === "TURN_PLAYER_ADVANCED") {
-        turn = open(e, 0);
+        const turn = open(e, 0);
+        now = { ...now, turn };
         // The clean-up the last turn ended with is a step of every turn too.
         if (rest?.lines.every((l) => PROCEDURAL.has(l.entry.kind))) {
           groups.splice(groups.indexOf(rest), 1);
@@ -141,27 +186,27 @@ export function logGroups(entries: LogEntry[]): LogGroup[] {
       // The battle goes on after what just resolved.
       if (/^BATTLE_(?!ROLES)/.test(e.kind) && !begun.length) play = undefined;
       let own = begun.find((p) => p.source && p.source === e.source) ?? play;
-      if (own && own.source === e.source && (e.kind === "STACK_ITEM_ADDED" || e.kind === "TRIGGER_QUEUED")) {
-        if (!own.waits.length) chain.push(own);
-        own.waits.push(e.kind === "STACK_ITEM_ADDED" ? "itself" : "skill");
-      }
+      if (own && own.source === e.source && (e.kind === "STACK_ITEM_ADDED" || e.kind === "TRIGGER_QUEUED"))
+        now = { ...now, chain: [...now.chain, { play: own, what: e.kind === "STACK_ITEM_ADDED" ? "itself" : "skill" }] };
       if (ENDS.has(e.kind)) {
         const ended = waiting(e);
-        const what = ended?.waits.pop();
-        if (ended && !ended.waits.length) chain = chain.filter((p) => p !== ended);
+        if (ended) now = { ...now, chain: now.chain.filter((w) => w !== ended) };
         if (e.kind === "STACK_ITEM_COUNTERED") {
           // Told under both: what the one card did, and how the other ended.
-          if (ended && what === "itself") ended.group.countered = true;
-          if (ended && ended !== own) add(ended.group, e, true);
+          if (ended?.what === "itself") counter(ended.play.group);
+          if (ended && ended.play !== own) add(ended.play.group, e, true);
+          if (!e.source && !e.text.endsWith("技能失效")) now = { ...now, unseen: [...now.unseen, e] };
         } else {
-          own = ended;
-          if (e.kind === "STACK_ITEM_RESOLVED") play = ended;
+          own = ended?.play;
+          if (e.kind === "STACK_ITEM_RESOLVED") play = own;
         }
+        tellUnseen();
       }
-      if (steps.has(e) && turn) add(turn, e, true);
+      if (steps.has(e) && now.turn) add(now.turn, e, true);
       else if (ROUTINE.has(e.kind) && !itemised(e.pay)) continue;
       else if (own && !STANDS.test(e.kind)) add(own.group, e, true);
-      else if (!rest) rest = open(e, depth());
+      // Asking to go back answers no card.
+      else if (!rest) rest = open(e, e.kind.startsWith("REWIND_") ? 0 : depth());
       else add(rest, e, steps.has(e) || PROCEDURAL.has(e.kind));
     }
     // A row begins with what happened, not with a step on the way there.
@@ -173,6 +218,7 @@ export function logGroups(entries: LogEntry[]): LogGroup[] {
       }
     }
   }
+  for (const group of now.countered) group.countered = true;
   return joinRepeats(groups);
 }
 
