@@ -83,9 +83,10 @@ public sealed partial class CoreRuleEngine
     }
 
     private static string[] ReflexiveCopyTargets(MatchState state, StackItemState item)
-        => HeldUnitsAt(state, item.ReflexiveCopy!.BattlefieldId!)
-            .Where(id => !item.ReflexiveCopy.Recipients.Any(r => r.ObjectId == id)
-                && TargetProtectionRules.IsLegalActivatedSkillTarget(state, item.ControllerId, id)).ToArray();
+        => ValidReflexiveCopy(item.ReflexiveCopy!, item.EffectKind, item.CardNo)
+            ? HeldUnitsAt(state, item.ReflexiveCopy!.BattlefieldId!)
+                .Where(id => !item.ReflexiveCopy.Recipients.Any(r => r.ObjectId == id)
+                    && TargetProtectionRules.IsLegalActivatedSkillTarget(state, item.ControllerId, id)).ToArray() : [];
 
     private static ResolutionResult PrepareReflexiveCopyConfirmation(ResolutionResult result)
     {

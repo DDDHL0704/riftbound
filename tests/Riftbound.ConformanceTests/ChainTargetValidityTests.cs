@@ -109,6 +109,19 @@ public sealed class ChainTargetValidityTests
     [Fact]
     public async Task LeblancMarksTheUnitToCopyThatLeftTheBattlefield()
     {
+        var game = await LeblancCopiesAlly();
+        var image = Assert.Single(OfficialTokenReplacementTests.Tokens(game.State)).ObjectId;
+        AssertMarked(game.State, "LEGEND", true);
+        await Answer(game, "P1", "BLINK", Blink, "ALLY");
+        AssertMarked(game.State, "LEGEND", false);
+        await game.Top();
+        Assert.Equal(0, game.State.CardObjects[image].Power);
+        await game.Replay();
+    }
+
+    // The image has entered at OTHER and P1 has chosen ALLY for it to copy.
+    internal static async Task<Driver> LeblancCopiesAlly()
+    {
         var initial = Put(Put(Create(), "DISCARD", Vanguard, "P1", "HAND"), "BLINK", Blink, "P1", "HAND");
         initial = initial with { PlayerZones = new Dictionary<string, PlayerZones>(initial.PlayerZones) {
                 ["P1"] = initial.PlayerZones["P1"] with { LegendZone = ["LEGEND"] } },
@@ -119,13 +132,56 @@ public sealed class ChainTargetValidityTests
         await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:OTHER", []));
         await game.Act("P1", new PassFocusCommand()); await game.Act("P2", new PassFocusCommand());
         await Choose(game, "DISCARD"); await game.Top();
-        var image = Assert.Single(OfficialTokenReplacementTests.Tokens(game.State)).ObjectId;
         await Choose(game, "ALLY");
-        AssertMarked(game.State, "LEGEND", true);
-        await Answer(game, "P1", "BLINK", Blink, "ALLY");
-        AssertMarked(game.State, "LEGEND", false);
+        return game;
+    }
+
+    // 阿兹尔 SFD·050：「选择一个受你控制的单位……如果该单位已配有武装，则你可以选择将其中一件武装贴附到我身上」
+    [Fact]
+    public async Task AzirMarksTheArmamentThatAnotherUnitCarriesNow()
+    {
+        var initial = Put(Put(Put(Put(Create(), "AZIR", "SFD·050/221", "P1", "BATTLEFIELD", "BF"),
+            "THIRD", Vanguard, "P1", "BASE"), "GEAR", "SFD·022/221", "P1", "BASE"), "ATTACH", "SFD·011/221", "P1", "HAND");
+        var game = new Driver(CoreRuleEngine.RecomputeRuleDerivedKeywords(initial with {
+            CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
+                ["GEAR"] = initial.CardObjects["GEAR"] with { AttachedToObjectId = "ALLY" } },
+            RunePools = new Dictionary<string, RunePool>(initial.RunePools) {
+                ["P1"] = new(5, 0, new Dictionary<string, int> { [RuneTrait.Green] = 1 }) } }));
+        await game.Act("P1", new ActivateAbilityCommand("AZIR", P4ActivatedAbilityCatalog.AzirSwiftSwapAbilityId, ["ALLY", "GEAR"], []));
+        Assert.Equal((true, true), (Marks(game.State, "AZIR")["ALLY"], Marks(game.State, "AZIR")["GEAR"]));
+        await Answer(game, "P1", "ATTACH", "SFD·011/221", "THIRD", "GEAR");
+        Assert.Equal((true, false), (Marks(game.State, "AZIR")["ALLY"], Marks(game.State, "AZIR")["GEAR"]));
         await game.Top();
-        Assert.Equal(0, game.State.CardObjects[image].Power);
+        Assert.Null(game.State.PendingCardChoice);
+        Assert.Equal(("BASE", "BATTLEFIELD"), (game.State.ObjectLocations["AZIR"].Zone, game.State.ObjectLocations["ALLY"].Zone));
+        Assert.Equal("THIRD", game.State.CardObjects["GEAR"].AttachedToObjectId);
+        await game.Replay();
+    }
+
+    // 妖异狐火 OGN·256：「任意数量的单位，这些单位总计战力不得高于4」
+    [Fact]
+    public async Task SpiritFireMarksItsLastUnitWhenThatUnitAloneIsTooStrong()
+    {
+        var initial = Put(Put(Put(Put(Put(Create(), "FIRE", "OGN·256/298", "P1", "HAND"),
+            "GROWS", Vanguard, "P2", "BATTLEFIELD", "OTHER"), "LEAVES", Vanguard, "P2", "BATTLEFIELD", "OTHER"),
+            "MIGHT", Might, "P2", "HAND"), "BLINK", Blink, "P2", "HAND");
+        var game = new Driver(initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
+            ["GROWS"] = initial.CardObjects["GROWS"] with { Power = 3 }, ["LEAVES"] = initial.CardObjects["LEAVES"] with { Power = 1 } } });
+        await game.Act("P1", new PlayCardCommand("FIRE", "OGN·256/298", ["GROWS", "LEAVES"]));
+        await Answer(game, "P2", "MIGHT", Might, "GROWS");
+        // P1 will choose which unit to leave out, so neither is marked yet.
+        Assert.Equal((true, true), (Marks(game.State, "FIRE")["GROWS"], Marks(game.State, "FIRE")["LEAVES"]));
+        await Answer(game, "P2", "BLINK", Blink, "LEAVES");
+        Assert.Equal((false, false), (Marks(game.State, "FIRE")["GROWS"], Marks(game.State, "FIRE")["LEAVES"]));
+        await game.Top();
+        foreach (var option in new[] { "REMOVE:GROWS", "CONFIRM" })
+        {
+            var request = game.State.PendingRuleChoice!.Request;
+            Assert.Equal(option, Assert.Single(request.Options).Id);
+            await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", [option]));
+        }
+        Assert.Empty(game.State.StackItems);
+        Assert.Contains("GROWS", game.State.PlayerZones["P2"].Battlefields); Assert.Contains("LEAVES", game.State.PlayerZones["P2"].Base);
         await game.Replay();
     }
 
@@ -152,10 +208,10 @@ public sealed class ChainTargetValidityTests
     }
 
     // The player answers the skill on the chain with a spell, which resolves first.
-    private static async Task Answer(Driver game, string player, string spell, string cardNo, string target)
+    private static async Task Answer(Driver game, string player, string spell, string cardNo, params string[] targets)
     {
         if (game.State.PriorityPlayerId != player) await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
-        await game.Act(player, new PlayCardCommand(spell, cardNo, [target])); await game.Top();
+        await game.Act(player, new PlayCardCommand(spell, cardNo, targets)); await game.Top();
     }
 
     // P1's skill is on the chain. P2 answers by moving the chosen unit back to base, and then the skill resolves.

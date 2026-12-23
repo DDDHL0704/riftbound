@@ -113,7 +113,7 @@ public sealed partial class CoreRuleEngine
     private static string[] EmpowerInteractionTargets(MatchState state, StackItemState item)
     {
         var c = item.EmpowerInteraction!;
-        if (EmpowerInteractionDefinition(c.CardNo) is not { } spec) return [];
+        if (c.Source is null || EmpowerInteractionDefinition(c.CardNo) is not { } spec) return [];
         return state.CardObjects.Values.Where(card => !card.IsFaceDown && (spec.Effect switch {
             "DISENCHANT_OR_DESTROY_EQUIPMENT" => card.Tags.Contains(CardObjectTags.EquipmentCard)
                 && IsObjectOnField(state.PlayerZones, card.ObjectId) && card.ControllerId != item.ControllerId,

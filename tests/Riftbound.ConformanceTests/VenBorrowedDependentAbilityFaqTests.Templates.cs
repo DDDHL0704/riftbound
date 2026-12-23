@@ -115,7 +115,7 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         await game.Replay();
     }
 
-    private static async Task<Driver> WithTemplate(string donor, string category, int allyPower = 7,
+    internal static async Task<Driver> WithTemplate(string donor, string category, int allyPower = 7,
         bool empower = false, int experience = 5, RunePool? pool = null, Func<MatchState, MatchState>? adjust = null)
     {
         var game = await Ready("OGN·111/298", empower, adjust: initial => {
