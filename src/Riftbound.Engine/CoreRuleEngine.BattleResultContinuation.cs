@@ -77,10 +77,10 @@ public sealed partial class CoreRuleEngine
             collected = ResolveBattlefieldStartResourceTriggers(state, RecordBattleDuelRoles(state, collected, roleEventOffset));
             collected = RecordMightyTransitions(state, collected);
             collected = ResumeDuelChainFocus(collected);
-            collected = StampNewTriggerQueueTimes(state, collected);
             // A physical play has completed before its earned skills confirm,
             // including a checked target intent supplied in the same command.
             collected = RecordCardPlayHistory(state, collected);
+            collected = StampNewTriggerQueueTimes(state, collected);
             var completed = RecordCardPlayHistory(state, RefreshRuleDerivedKeywordLayers(ApplyObjectContinuity(state,
                 PrepareTriggerConfirmation(AdvanceTurnStartSequence(AdvanceEndStep(AdvanceObservedDeckPlays(PrepareTriggerConfirmation(PublishPendingTriggers(CaptureDeathTriggerSources(state,
                     RecordCombatMightSourceLocations(state, RecordDistributionSourceLocations(state, collected))))))))))));

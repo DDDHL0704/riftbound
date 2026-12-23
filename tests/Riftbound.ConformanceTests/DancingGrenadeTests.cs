@@ -59,25 +59,59 @@ public sealed class DancingGrenadeTests
     internal static MatchState Position()
         => AttackDamageDistributionTests.Spell(DeadlyFlourishTests.Position(), "GRENADE", Card, "P1");
 
-    [Fact]
-    public async Task LethalDamageWaitsForTheReplayDecisionBeforeCleanup()
+    // CN 354.3-354.4: the spell has been played and the cleanup is over before its next play chooses a target.
+    // CN 429.5.c: the cleanup destroyed the unit because of the first caster's spell.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheUnitIsDestroyedByTheFirstPlayBeforeTheNextOneChoosesATarget(bool replayed)
     {
-        var initial = Position();
-        initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
-            ["VICTIM"] = initial.CardObjects["VICTIM"] with { Damage = 3 } } };
-        var driver = Driver(initial, "lethal-before-cleanup");
+        var initial = RadGearTestPosition.Put(WithPhoenix("OGN·219/298", "P2"), "STUDENT", "OGN·103/298", "P1", "BASE");
+        var driver = Driver(initial, $"lethal-{replayed}");
         await Cast(driver);
-        Assert.Equal(5, driver.State.CardObjects["VICTIM"].Damage);
-        Assert.Equal("BASE", driver.State.ObjectLocations["VICTIM"].Zone);
-        var pending = Assert.IsType<PendingEffectPlayState>(driver.State.PendingEffectPlay);
-        Assert.Equal("P2", pending.PlayerId);
-        await driver.Act("P2", new PlayCardCommand("GRENADE", Card, ["HOST"]));
         Assert.Contains("VICTIM", driver.State.PlayerZones["P2"].Graveyard);
-        Assert.Single(driver.State.StackItems);
+        Assert.Equal("P2", Assert.IsType<PendingEffectPlayState>(driver.State.PendingEffectPlay).PlayerId);
+        await RadGearTestPosition.Reject(driver.State, "P2", new PlayCardCommand("GRENADE", Card, ["VICTIM"]));
+        if (replayed) await driver.Act("P2", new PlayCardCommand("GRENADE", Card, ["ALLY"]));
+        else await Decline(driver);
+        string[] skills = ["STUDENT", "PHOENIX"]; // Played, then destroyed.
+        Assert.Equal(replayed ? ["GRENADE", .. skills] : skills, driver.State.StackItems.Select(item => item.SourceObjectId));
+        var cost = Assert.IsType<PendingPaymentState>(driver.State.PendingPayment);
+        await driver.Act("P1", new PayCostCommand(cost.PaymentId, cost.PaymentWindow, ["PAY"]));
         await driver.Top();
-        await Decline(driver);
-        Assert.Equal(3, driver.State.CardObjects["HOST"].Damage);
+        await driver.Act("P1", new PlayCardCommand("PHOENIX", DestructionGraveyardFamilyTests.Phoenix, []));
+        while (driver.State.StackItems.Count > 0) await driver.Top();
+        Assert.Contains("PHOENIX", driver.State.PlayerZones["P1"].Base);
+        Assert.Equal(replayed ? 3 : 0, driver.State.CardObjects["ALLY"].Damage);
+        if (replayed) await Decline(driver);
+        Assert.Contains("GRENADE", driver.State.PlayerZones["P1"].Graveyard);
+        Assert.Null(driver.State.BattlefieldStates["OTHER"].ControllerId);
         await RideTheWindCurrentMovementTests.Replay(initial, driver);
+    }
+
+    [Fact]
+    public async Task TheSkillsOfThatCleanupAreOrderedAboveTheNextPlay()
+    {
+        var initial = WithPhoenix("UNL-062/219", "P1");
+        var driver = Driver(initial, "ordered-above-replay");
+        await Cast(driver);
+        await driver.Act("P1", new PlayCardCommand("GRENADE", Card, ["ENEMY"]));
+        string[] order = ["VICTIM", "PHOENIX"];
+        await driver.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: order
+            .Select(source => driver.State.TriggerQueue.Single(trigger => trigger.SourceObjectId == source).TriggerId).ToArray()));
+        Assert.Equal(["GRENADE", "PHOENIX", "VICTIM"], driver.State.StackItems.Select(item => item.SourceObjectId));
+        await RideTheWindCurrentMovementTests.Replay(initial, driver);
+    }
+
+    // The first two damage are lethal, and the caster has a phoenix in the graveyard.
+    private static MatchState WithPhoenix(string victim, string owner)
+    {
+        var state = RadGearTestPosition.Create();
+        state = state with { CardPlays = new(5, [], []), RunePools = new Dictionary<string, RunePool>(state.RunePools) {
+            ["P1"] = new(30, 30, new Dictionary<string, int> { ["red"] = 30 }) } };
+        state = RadGearTestPosition.Put(RadGearTestPosition.Put(RadGearTestPosition.Put(state, "GRENADE", Card, "P1", "HAND"),
+            "PHOENIX", DestructionGraveyardFamilyTests.Phoenix, "P1", "GRAVEYARD"), "VICTIM", victim, owner, "BATTLEFIELD", owner == "P1" ? "BF" : "OTHER");
+        return CommonTriggerTimingTests.Change(state, "VICTIM", unit => unit with { Damage = 2 });
     }
 
     [Fact]
@@ -270,7 +304,7 @@ public sealed class DancingGrenadeTests
     }
 
     [Fact]
-    public async Task ARealMinionCanHandOffTheSpellBeforeItsCleanupDeparture()
+    public async Task AMinionThatCeasedToExistStillGaveItsControllerTheReplay()
     {
         var initial = Position();
         var token = Assert.Single(P6TokenFactoryCatalog.GetAll(), c => c.CardNo == P6TokenFactoryCatalog.ZaunMinionTokenCardNo);
@@ -278,9 +312,8 @@ public sealed class DancingGrenadeTests
             ["VICTIM"] = token.CreateObject("VICTIM", "P2", "P2") } };
         var driver = Driver(initial, "minion-handoff");
         await Cast(driver);
-        Assert.True(driver.State.CardObjects.ContainsKey("VICTIM"));
-        await driver.Act("P2", new PlayCardCommand("GRENADE", Card, ["HOST"]));
         Assert.False(driver.State.CardObjects.ContainsKey("VICTIM"));
+        await driver.Act("P2", new PlayCardCommand("GRENADE", Card, ["HOST"]));
         await driver.Top();
         Assert.Equal(3, driver.State.CardObjects["HOST"].Damage);
         await Decline(driver);
