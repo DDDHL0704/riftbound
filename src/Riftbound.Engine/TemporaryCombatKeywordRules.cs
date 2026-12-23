@@ -7,9 +7,13 @@ internal static class TemporaryCombatKeywordRules
     internal const string Prefix = "COMBAT_KEYWORD:";
     internal const string AssaultEqualToSteadfast = "强攻等同于坚守";
     internal static string AppliedEffectId(CardObjectState card, string definition)
-        => definition.StartsWith(Prefix, StringComparison.Ordinal)
-            ? definition + ":" + (card.UntilEndOfTurnEffects.Count(e => e.StartsWith(definition + ":", StringComparison.Ordinal)) + 1)
-            : definition;
+    {
+        if (!definition.StartsWith(Prefix, StringComparison.Ordinal)) return definition;
+        // Grants for one battle go when it is over, so the next number follows the highest one still there and not their count.
+        var highest = card.UntilEndOfTurnEffects.Where(e => e.StartsWith(definition + ":", StringComparison.Ordinal))
+            .Select(e => int.TryParse(e.AsSpan(definition.Length + 1), out var number) ? number : 0).DefaultIfEmpty().Max();
+        return $"{definition}:{highest + 1}";
+    }
     private static IEnumerable<string> Keywords(CardObjectState card)
         => card.UntilEndOfTurnEffects.Where(e => e.StartsWith(Prefix, StringComparison.Ordinal) && IsValid(e))
             .Select(e => e[Prefix.Length..e.LastIndexOf(':')]);
