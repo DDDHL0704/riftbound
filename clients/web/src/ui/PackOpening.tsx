@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerE
 import { AnimatePresence, LayoutGroup, motion, MotionConfig, useReducedMotion } from "motion/react";
 import { client } from "../net/client";
 import { cardInfo, COLOR_HEX, useCards } from "../game/cards";
-import { preloadArt } from "../game/art";
+import { preloadArt, smallArt } from "../game/art";
 import { cue } from "../game/sound";
 import { Art } from "./Art";
 import { PeekImage } from "./Card";
@@ -97,9 +97,11 @@ export function PackOpening({ pool, opened, onSeen, onDone }: Props) {
   const setCode = pack.setCode ?? pool.setCode ?? "";
   const last = current + 1 >= total;
 
+  useEffect(() => preloadArt(pack.cards.map((c) => c.cardNo)), [pack]);
+  // The originals are for the card just turned, so only the next two are fetched ahead, and none before the pack is torn.
   useEffect(() => {
-    preloadArt(pack.cards.map((c) => c.cardNo));
-  }, [pack]);
+    if (stage === "tearing" || stage === "dealt") preloadArt(order.slice(flipped, flipped + 2).map((c) => c.cardNo), true);
+  }, [stage, order, flipped]);
 
   useEffect(() => {
     if (stage !== "tearing") return;
@@ -184,7 +186,7 @@ export function PackOpening({ pool, opened, onSeen, onDone }: Props) {
               style={{ "--tint": faces[i].tint } as CSSProperties}
               title={names[p.setCode ?? pool.setCode ?? ""] ?? p.setCode ?? pool.setCode ?? undefined}
             >
-              {faces[i].image && <img src={faces[i].image} alt="" draggable={false} />}
+              {faces[i].image && <img src={smallArt(faces[i].image)} alt="" draggable={false} />}
             </span>
           ))}
         </div>
@@ -267,10 +269,10 @@ export function PackOpening({ pool, opened, onSeen, onDone }: Props) {
   );
 }
 
-function CardFace({ cardNo }: { cardNo: string }) {
+function CardFace({ cardNo, large }: { cardNo: string; large?: boolean }) {
   const info = cardInfo(cardNo);
   const name = <span className="pull__name">{info?.name ?? cardNo}</span>;
-  return info?.image ? <Art className="pull__img" src={info.image} alt={info.name} fallback={name} /> : name;
+  return info?.image ? <Art className="pull__img" src={info.image} alt={info.name} large={large} fallback={name} /> : name;
 }
 
 /** The wrapper. Its crimped top tears off along the perforation: click it, or drag across the pack. */
@@ -384,7 +386,7 @@ function Revealed({ id, card, reduced, onClick }: { id: string; card: SealedPack
       >
         <span className="pull__back card__back" />
         <span className="pull__face">
-          <CardFace cardNo={card.cardNo} />
+          <CardFace cardNo={card.cardNo} large />
         </span>
       </motion.div>
     </motion.div>

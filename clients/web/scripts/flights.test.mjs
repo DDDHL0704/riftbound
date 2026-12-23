@@ -74,6 +74,20 @@ test("a discarded card that is banished instead goes to that pile", () => {
   assert.deepEqual(lines(board({ hand: ["a"] }, {}), board({ banished: ["a"] }, {}), [event("CARD_DISCARDED", { playerId: "me", targetObjectId: "a", destinationZone: "BANISHED" })]), ["a face > banished:me face no-a"]);
 });
 
+test("discards turned into a banishment fly to that pile; cards banished for any other reason do not", () => {
+  const instead = (kind, more) => event(kind, { destinationZone: "BANISHED", replacedAction: "DISCARD", ...more });
+  const before = board({ hand: ["a", "b", "c"] }, { hand: 3 });
+  assert.deepEqual(lines(before, board({ hand: ["b", "c"], banished: ["a"] }, { hand: 3 }), [instead("CARD_BANISHED", { playerId: "me", targetObjectId: "a" })]), ["a face > banished:me face no-a"]);
+  const both = board({ hand: ["c"], banished: ["a", "b"] }, { hand: 1, banished: ["p", "q"] });
+  const mine = ["a face > banished:me face no-a", "b face > banished:me face no-b"];
+  const theirs = ["opp[1] back > banished:opp face no-p", "opp[2] back > banished:opp face no-q"];
+  assert.deepEqual(lines(before, both, [instead("CARDS_BANISHED", { playerId: "me", count: 2, objectIds: ["a", "b"] }), instead("CARDS_BANISHED", { playerId: "opp", count: 2, objectIds: ["p", "q"] })]), [...mine, ...theirs]);
+  assert.deepEqual(lines(before, both, [instead("CARDS_BANISHED", { playerId: "opp", count: 2 })]), theirs, "told only how many");
+  // 无尽秘藏 itself takes hand and graveyard away as it is played.
+  assert.deepEqual(lines(before, both, [event("CARDS_BANISHED", { playerId: "me", count: 2, cardIds: ["a", "b"], fromZones: ["HAND", "GRAVEYARD"], destinationZone: "BANISHED" })]), []);
+  assert.deepEqual(lines(before, both, [event("CARD_BANISHED", { playerId: "me", targetObjectId: "a", fromZone: "HAND", destinationZone: "BANISHED" })]), []);
+});
+
 test("discarded, and shuffled into the deck by a burnout in the same step: nothing to show", () => {
   const events = [event("CARDS_DISCARDED", { playerId: "me", count: 1, objectIds: ["HIDDEN"] }), event("BURNOUT_APPLIED", { playerId: "me" }), event("CARDS_RECYCLED", { playerId: "me", count: 3 })];
   assert.deepEqual(lines(board({ hand: ["a"], graveyard: ["g", "h"] }, {}), board({}, {}), events), []);

@@ -141,10 +141,43 @@ public sealed partial class CoreRuleEngine
         var effective = MaskTargetsFromPreviousGenerations(state, item);
         if (CardBehaviorRegistry.TryGetByEffectKind(item.EffectKind, out var behavior))
             effective = MaskTargetsNoLongerLegal(state, effective, OptionalExperienceTargetDefinition(StandbyDefinition(behavior, item), item.OptionalCosts));
+        else if (item.TargetGenerations is not null && item.TargetObjectIds.Count > 0)
+            effective = MaskSkillTargetsNoLongerLegal(state, item, effective);
 
         return item.TargetObjectIds.Select((objectId, index) =>
             !string.IsNullOrWhiteSpace(objectId)
             && string.Equals(effective.TargetObjectIds[index], objectId, StringComparison.Ordinal)).ToArray();
+    }
+
+    // CN 359.3.e.2: a skill checks its targets again when it resolves, so the chain marks the ones it would now ignore.
+    private static StackItemState MaskSkillTargetsNoLongerLegal(MatchState state, StackItemState item, StackItemState masked)
+    {
+        var confirmed = ConfirmedSkillTargets(state, item);
+        return masked with { TargetObjectIds = masked.TargetObjectIds.Select((id, index) => id.Length > 0
+            && (confirmed?.Contains(id, StringComparer.Ordinal) ?? ActivatedTargetStillLegal(state, item, index)) ? id : string.Empty).ToArray() };
+    }
+
+    // An activated skill resolves with the check it was activated with. Any other item only needs the same object.
+    private static bool ActivatedTargetStillLegal(MatchState state, StackItemState item, int index)
+    {
+        var (player, id) = (item.ControllerId, item.TargetObjectIds[index]);
+        if (item.DestroyDeckPlay is not null) return IsDestroyDeckPlayTarget(state, item, id);
+        if (item.BorrowedExhaust is { } borrowed)
+            return BorrowedExhaustRules.Spec(state, borrowed) is not { } spec
+                || IsBorrowedExhaustTarget(state, player, id, spec, item.SourceObjectId, index);
+        if (item.SimpleActivation?.LinkedAttribute is { } attribute) return IsLinkedAttributeTarget(state, player, id, attribute);
+        if (P4ActivatedAbilityCatalog.TryGetByEffectKind(item.EffectKind, out var ability))
+            return item.SimpleActivation is not null ? IsSimpleAbilityTarget(state, player, item.SourceObjectId, id, ability)
+                : item.TargetedPowerAbility is null || IsPowerAbilityTarget(state, player, id, ability);
+        return !TryGetLegendAbility(item.LegendFieldEffect?.AbilityId ?? item.LegendUnitEffect?.AbilityId
+                ?? item.LegendUnitKeyword?.AbilityId ?? item.LegendAttachment?.AbilityId ?? item.LegendDuelMovement?.AbilityId
+                ?? item.LegendEquipmentReady?.AbilityId ?? string.Empty, out var legend)
+            || (index == 1 && legend.RequiresArmamentSecondTarget
+                    ? IsValidLegendArmamentSecondTarget(state, player, item.TargetObjectIds[0], id, legend)
+                : legend.RequiresAnyEquipmentTarget ? IsLegendEquipmentReadyTarget(state, player, id)
+                : IsLegendFieldEffect(legend.EffectKind) ? IsLegendFieldTarget(state, player, id, legend)
+                : legend.RequiresAnyUnitTarget ? IsLegendUnitEffectTarget(state, player, id, legend.RequiresBattlefieldTarget)
+                : !legend.RequiresFriendlyUnitTarget || IsValidLegendAbilityTarget(state, player, id, legend));
     }
 
     private static bool IsLegalChosenCardTarget(MatchState state, string playerId, string objectId, int index,

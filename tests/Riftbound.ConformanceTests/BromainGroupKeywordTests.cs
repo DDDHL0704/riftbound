@@ -38,6 +38,19 @@ public sealed class BromainGroupKeywordTests
         await game.Act("P1", new EndTurnCommand()); Assert.Equal(0, Assault(game, "HOST")); await game.Replay();
     }
 
+    // The shared driver compares every position with the one read from its save. These two are granted in the opposite order of
+    // their names, and a save puts them in the order of their names.
+    [Fact]
+    public async Task AssaultAndThenSteadfastInOneTurnCanBeRestored()
+    {
+        var game = new Driver(RadGearTestPosition.Put(Position(), "DANCER", "UNL-071/219", "P1", "HAND"));
+        await Play(game); await game.Top();
+        await game.Act("P1", new PlayCardCommand("DANCER", "UNL-071/219", [], Destination: "BASE")); await game.Top();
+        Assert.Equal(1, Assault(game, "HOST"));
+        Assert.Equal(1, TemporaryCombatKeywordRules.Amount(game.State.CardObjects["HOST"], CardCombatKeywordNames.Steadfast));
+        Assert.Equal(2, game.State.CardObjects["HOST"].UntilEndOfTurnEffects.Count); await game.Replay();
+    }
+
     [Fact]
     public async Task TheGrantedAssaultActuallyChangesMightOnlyAfterItsRecipientAttacks()
     {

@@ -21,7 +21,7 @@ public sealed class LegendEmpowerSpentEffectTests
             ["HOST"] = state.CardObjects["HOST"] with { IsExhausted = true } } };
     }
 
-    private static MatchState EnemyPosition(string cardNo)
+    internal static MatchState EnemyPosition(string cardNo)
     {
         var state = VenFlowCombatKeywordTests.Position(false);
         return state with {

@@ -29,8 +29,7 @@ public sealed class VenBasicFlowReplayReuseTests
     [InlineData("COMMAND_JOURNAL")]
     public async Task ChangedInputsCannotBorrowAnEarlierSuccessfulAudit(string attack)
     {
-        var initial = VenUnitEntryBasicTests.Position("OGN·096/298");
-        var game = new Driver(initial);
+        var game = new Driver(VenUnitEntryBasicTests.Position("OGN·096/298")); var initial = game.State;
         await game.Act("P1", new PlayCardCommand("UNIT", "OGN·096/298", []));
         var tick = game.State.Tick;
         Assert.Equal(1, game.ReplayAuditCount);

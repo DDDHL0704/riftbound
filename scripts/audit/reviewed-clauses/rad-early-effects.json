@@ -140,8 +140,8 @@
       "text": "放逐此牌。",
       "scope": "当你打出一张法力费用不低于{{7}}的卡牌时，你可以选择从你的废牌堆中以{{1}}和{{红色}}{{红色}}的费用打出此牌。",
       "status": "route",
-      "reason": "本句属于高费卡牌触发的废牌堆重放；以1法力2红符能实际重放完成后放逐来源，普通手牌打出仍正常进废牌堆，未重放不放逐",
-      "rules": "核心355–359 效果打出、原文同一触发技能作用域；RAD·010 官方中文牌面",
+      "reason": "本句属于高费卡牌触发的废牌堆重放；重放的法术照常等待响应，结算完成或被无效化而离开结算链时放逐，普通手牌打出仍正常进废牌堆，未重放不放逐",
+      "rules": "核心391.3.a 延迟替换、359.3.c 响应；辉耀群星官方勘误“然后将此牌放逐”",
       "runtime": {
         "behaviors": [
           {
@@ -154,10 +154,10 @@
       },
       "evidence": [
         {
-          "path": "src/Riftbound.Engine/CoreRuleEngine.HighCostPlayObserver.cs",
+          "path": "src/Riftbound.Engine/CoreRuleEngine.Recast.cs",
           "contains": [
-            "completedBehavior.HighCostGraveyardPlayBanishSource",
-            "BanishCompletedHighCostSource(state, item)"
+            "HighCostGraveyardPlayBehavior(highCost.CardNo).HighCostGraveyardPlayBanishSource",
+            "private static bool BanishesAfterPlay(StackItemState item)"
           ]
         }
       ],
@@ -165,7 +165,8 @@
         {
           "path": "tests/Riftbound.ConformanceTests/RadSpellBatchTests.cs",
           "methods": [
-            "ForbiddenTechniqueReadiesAUnitAndCanReplayItFromTheGraveyardForOneAndTwoRed"
+            "ForbiddenTechniqueReadiesAUnitAndCanReplayItFromTheGraveyardForOneAndTwoRed",
+            "ForbiddenTechniqueFromTheGraveyardCanBeCounteredAndIsBanishedAllTheSame"
           ]
         }
       ]

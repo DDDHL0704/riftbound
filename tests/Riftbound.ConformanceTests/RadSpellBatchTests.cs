@@ -367,18 +367,72 @@ public sealed class RadSpellBatchTests
         Assert.Contains("SPELL", fromHand.State.PlayerZones["P1"].Graveyard);
         await fromHand.Replay();
 
+        var game = await ForbiddenTechniqueFromTheGraveyard();
+        await game.Top();
+        Assert.False(game.State.CardObjects["ALLY"].IsExhausted);
+        Assert.Contains("SPELL", game.State.PlayerZones["P1"].Banished);
+        await game.Replay();
+    }
+
+    // Errata: “然后将此牌放逐”. It is a spell like any other until it leaves the chain, however that happens (CN 359.3.c, 391.3.a).
+    [Theory]
+    [InlineData("OGN·064/298")] [InlineData("UNL-131/219")]
+    public async Task ForbiddenTechniqueFromTheGraveyardCanBeCounteredAndIsBanishedAllTheSame(string counterCard)
+    {
+        var game = await ForbiddenTechniqueFromTheGraveyard(state => RadGearTestPosition.Put(state, "COUNTER", counterCard, "P2", "HAND"));
+        await game.Act("P1", new PassPriorityCommand());
+        await game.Act("P2", new PlayCardCommand("COUNTER", counterCard, [Assert.Single(game.State.StackItems).StackItemId]));
+        await game.Top();
+        if (game.State.PendingCardChoice is { } insight)
+            await game.Act("P2", new ChooseCardsCommand(insight.ChoiceId, insight.ChoiceWindow, []));
+        Assert.Empty(game.State.StackItems);
+        Assert.True(game.State.CardObjects["ALLY"].IsExhausted);
+        Assert.Contains("SPELL", game.State.PlayerZones["P1"].Banished);
+        await game.Replay();
+    }
+
+    // 千尾监视者 OGN·116 costs exactly seven, and its own skill still waits below the spell.
+    [Fact]
+    public async Task ForbiddenTechniqueFromTheGraveyardRunsTwiceWithEchoAndIsBanishedOnce()
+    {
+        var game = await ForbiddenTechniqueFromTheGraveyard(high: "OGN·116/298", echo: true);
+        Assert.Equal(["HIGH", "SPELL"], game.State.StackItems.Select(item => item.SourceObjectId));
+        var onTheChain = game.State.CardObjects["SPELL"].ObjectGeneration;
+        await game.Top();
+        Assert.Equal(2, game.Events().Count(row => row.Event.Kind == "SPELL_EXECUTION_COMPLETED"));
+        Assert.False(game.State.CardObjects["ALLY"].IsExhausted);
+        Assert.False(game.State.CardObjects["HIGH"].IsExhausted);
+        Assert.Contains("SPELL", game.State.PlayerZones["P1"].Banished);
+        Assert.Equal(onTheChain + 1, game.State.CardObjects["SPELL"].ObjectGeneration);
+        await game.Top();
+        Assert.Empty(game.State.StackItems);
+        Assert.Equal(1, game.State.CardObjects["ENEMY"].Power);
+        await game.Replay();
+    }
+
+    // P1 has just played it from the graveyard on ALLY, after a unit that costs seven or more. The echo readies that unit.
+    private static async Task<Driver> ForbiddenTechniqueFromTheGraveyard(Func<MatchState, MatchState>? change = null,
+        string high = "OGN·041/298", bool echo = false)
+    {
         var initial = SpellPosition("RAD·010/167");
         var zones = initial.PlayerZones.ToDictionary();
         zones["P1"] = zones["P1"] with { Hand = zones["P1"].Hand.Where(id => id != "SPELL").ToArray(), Graveyard = ["GRAVE", "SPELL"] };
         var locations = initial.ObjectLocations.ToDictionary(); locations["SPELL"] = new("P1", "GRAVEYARD");
         var cards = initial.CardObjects.ToDictionary();
         cards["ALLY"] = cards["ALLY"] with { IsExhausted = true };
-        cards["HIGH"] = OfficialGarenConquestBattlefieldCountTests.Printed("HIGH", "OGN·041/298", "P1");
+        cards["HIGH"] = OfficialGarenConquestBattlefieldCountTests.Printed("HIGH", high, "P1");
         locations["HIGH"] = new("P1", "HAND"); zones["P1"] = zones["P1"] with { Hand = [.. zones["P1"].Hand, "HIGH"] };
         var pools = initial.RunePools.ToDictionary(); pools["P1"] = new(20, 20, new Dictionary<string, int> { [RuneTrait.Red] = 20 });
+        pools["P2"] = new(20, 20);
         initial = initial with { CardObjects = cards, PlayerZones = zones, ObjectLocations = locations, RunePools = pools };
-        var game = new Driver(initial);
-        await game.Act("P1", new PlayCardCommand("HIGH", "OGN·041/298", [], Destination: "BASE"));
+        if (echo) initial = RadGearTestPosition.Put(initial, "GATE", "SFD·078/221", "P1", "BASE");
+        var game = new Driver(change?.Invoke(initial) ?? initial);
+        if (echo)
+        {
+            await game.Act("P1", new ActivateAbilityCommand("GATE", P4ActivatedAbilityCatalog.NextSpellEchoAbilityId, []));
+            await game.Top();
+        }
+        await game.Act("P1", new PlayCardCommand("HIGH", high, [], Destination: "BASE"));
         if (game.State.PendingCardChoice is { } trigger)
             await game.Act("P1", new ChooseCardsCommand(trigger.ChoiceId, trigger.ChoiceWindow, []));
         var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
@@ -388,12 +442,15 @@ public sealed class RadSpellBatchTests
         await game.Top();
         var effect = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
         Assert.Equal(["SPELL"], effect.Sources.Keys);
-        await game.Act("P1", new PlayCardCommand("SPELL", "RAD·010/167", ["ALLY"], Destination: "BASE"));
-        await game.Top();
-        Assert.False(game.State.CardObjects["ALLY"].IsExhausted);
-        Assert.Contains("SPELL", game.State.PlayerZones["P1"].Banished);
-
-        await game.Replay();
+        await game.Act("P1", new PlayCardCommand("SPELL", "RAD·010/167", ["ALLY"], OptionalCosts: echo ? ["ECHO"] : null, Destination: "BASE",
+            RepeatChoices: echo ? [new("", ["HIGH"])] : null));
+        // The skill is done and the spell waits for both players.
+        Assert.Equal("SPELL", game.State.StackItems[^1].SourceObjectId);
+        Assert.NotNull(game.State.StackItems[^1].PlayCost);
+        Assert.Equal("P1", game.State.PriorityPlayerId);
+        Assert.True(game.State.CardObjects["ALLY"].IsExhausted);
+        await game.ColdCheckpoint();
+        return game;
     }
 
     [Fact]

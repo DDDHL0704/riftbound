@@ -72,6 +72,18 @@ test("a countered spell that went back to a hidden hand is told by whose entry i
   assert.deepEqual(around({ stack: two }, {}, [back]).countered, [], "either of two could be the one");
 });
 
+test("two spells of one player countered in a step both break, though neither is named", () => {
+  const back = event("STACK_ITEM_COUNTERED", { controllerId: "opp" });
+  const chain = [item("a", { controllerId: "opp" }), item("d", { controllerId: "opp" }), item("b", { controllerId: "me" })];
+  assert.deepEqual(around({ stack: chain }, {}, [back, back]).countered, ["no-a", "no-d"]);
+  assert.deepEqual(around({ stack: chain }, { stack: [chain[1]] }, [back, back]).countered, [], "two are told of and one is gone");
+  // One of them is named: the other is the one that is left.
+  const named = event("STACK_ITEM_COUNTERED", { sourceObjectId: "src-d", controllerId: "opp" });
+  assert.deepEqual(around({ stack: chain }, {}, [back, named]).countered, ["no-a", "no-d"]);
+  // Each player's are told apart.
+  assert.deepEqual(around({ stack: chain.slice(1) }, {}, [back, event("STACK_ITEM_COUNTERED", { controllerId: "me" })]).countered, ["no-d", "no-b"]);
+});
+
 test("a legend's ability shows once: as it goes on the chain, or as it resolves without waiting there", () => {
   const legend = (stackItemId) => item(stackItemId, { sourceObjectId: "me-legend" });
   const resolved = event("LEGEND_TRIGGER_RESOLVED", { legendObjectId: "me-legend" });
@@ -87,6 +99,8 @@ test("a legend's ability shows once: as it goes on the chain, or as it resolves 
 test("match point is one short of a win at this table, and new only on the step that brings it", () => {
   assert.deepEqual(fx.matchPoint(table({ me: 7, opp: 6 })), ["me"]);
   assert.deepEqual(fx.matchPoint(table({ me: 7, opp: 8, goal: 9 })), ["opp"]);
+  assert.deepEqual(fx.matchPoint(table({ me: 7, opp: 7, goal: 9 })), []);
+  assert.deepEqual(fx.matchPoint(table({ me: 8, opp: 6, goal: 9 })), ["me"]);
   assert.deepEqual(fx.matchPoint(table({ me: 7, opp: 8, roomStatus: "FINISHED" })), []);
   assert.deepEqual(around({ me: 6 }, { me: 7 }).point, ["me"]);
   assert.deepEqual(around({ me: 5, opp: 7 }, { me: 7, opp: 7 }).point, ["me"]);

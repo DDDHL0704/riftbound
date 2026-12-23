@@ -1,4 +1,5 @@
 import { useMemo, type CSSProperties } from "react";
+import { smallArt } from "../../game/art";
 import { useCards } from "../../game/cards";
 import type { SealedSet } from "../../game/types";
 import { packFace } from "../PackOpening";
@@ -12,7 +13,7 @@ export function DraftSets({ sets, value, onChange }: { sets: SealedSet[]; value:
       {value.map((code, i) => (
         <label key={i} className="dsets__pack">
           <span className="packs__mini" style={{ "--tint": faces[i].tint } as CSSProperties}>
-            {faces[i].image && <img src={faces[i].image} alt="" draggable={false} />}
+            {faces[i].image && <img src={smallArt(faces[i].image)} alt="" draggable={false} />}
           </span>
           <span className="dsets__name">
             <b>{i + 1}</b>
