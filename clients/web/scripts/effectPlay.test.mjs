@@ -99,6 +99,8 @@ test("a play nothing has to be paid for in any way comes without a refusal", () 
   assert.deepEqual(offered({ additionalCostChoices: [wolf], optionalCostChoices: [wolf], requiredAdditionalCostChoiceCount: 1 }), ["PLAY_CARD"]);
   // Nor is a card shown, or the legend exhausted.
   assert.deepEqual(offered({ optionalCostChoices: [cost("SHOWCASE:H1", "亮出：先见机甲"), cost("EXHAUST_LEGEND:L1", "休眠你的传奇")] }), ["PLAY_CARD"]);
+  // 祖安混混, 冥想 and 盘踞野猪: these add an effect, and take nothing off the price.
+  for (const id of ["DESTROY_FRIENDLY_PERMANENT:E1", "EXHAUST_FRIENDLY_UNIT:U1", "ENTER_READY_CANNOT_MOVE"]) assert.deepEqual(offered({ optionalCostChoices: [cost(id, id)] }), ["PLAY_CARD"], id);
 });
 
 test("one that may cost mana or power, however it is played, comes with a refusal", () => {
@@ -110,6 +112,10 @@ test("one that may cost mana or power, however it is played, comes with a refusa
   assert.deepEqual(offered({ manaCost: 2, optionalCostChoices: [cost("HASTE_READY", "急速活跃：额外支付 1 法力 / 1 红色符能")] }), WITH_REFUSAL);
   // Free only with a card discarded for it, which the player need not do.
   assert.deepEqual(offered({ manaCost: 2, optionalCostChoices: [cost("DISCARD_HAND_CARD:H1", "弃置 先见机甲：费用减少 2")] }), WITH_REFUSAL);
+  // 鹰翼中队 played by 前来相助: free only with a piece of equipment taken back for it.
+  assert.deepEqual(offered({ manaCost: 5, optionalCostChoices: [cost("RETURN_FRIENDLY_EQUIPMENT:E1", "返回友方装备：多兰之戒")] }), WITH_REFUSAL);
+  // 时空断裂 played by 暴怒冲动: free itself, and then any amount of power on top.
+  assert.deepEqual(offered({ manaCost: 6, variableAdditionalPowerCost: { choicePrefix: "ADDITIONAL_POWER:", minimum: 0, defaultAmount: 0, step: 1 } }), WITH_REFUSAL);
 });
 
 test("a free spell may be refused where 法盾 can make it cost something", () => {
