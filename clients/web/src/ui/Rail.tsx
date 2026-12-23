@@ -4,7 +4,7 @@ import { motion } from "motion/react";
 import { OPENING_HINT, openingTag, type OpeningRule } from "../game/opening";
 import { client, type ClientState } from "../net/client";
 import { smallArt } from "../game/art";
-import { cardName, choiceCardNo, paymentChoiceLabel } from "../game/cards";
+import { cardName, choiceCardNo } from "../game/cards";
 import { enabledCandidate } from "../game/actions";
 import { fillByIndex, suggestCombat, suggestEffect, type Assignment, type Required } from "../game/decisions";
 import type { Choice, GameObject, Prompt, Snapshot } from "../game/types";
@@ -362,29 +362,12 @@ function DecisionBox({ title, source, message, side, children }: { title: string
 function BattlePanel({ prompt, objects }: { prompt: Prompt | null; objects: Record<string, GameObject> }) {
   const cand = enabledCandidate(prompt, "DECLARE_BATTLE");
   const req = cand?.metadata?.sourceRequirements?.[0];
-  const [targets, setTargets] = useState<string[]>([]);
-  const [costs, setCosts] = useState<string[]>([]);
-  useEffect(() => {
-    setTargets([]);
-    setCosts([]);
-  }, [prompt?.promptId]);
   if (!cand || !req) return null;
   // Every unit at a contested battlefield fights (the server rejects partial declarations),
   // so participants are listed, not chosen.
   const attackers = fillByIndex(req.attackerChoicesByIndex, req.maxAttackerCount ?? req.minAttackerCount);
   const defenders = fillByIndex(req.targetChoicesByIndex, req.maxDefenderCount ?? req.minDefenderCount);
   const battlefieldId: string | undefined = req.battlefieldChoices?.[0]?.id;
-  const required: string[] = req.requiredOptionalCosts ?? [];
-  const minTargets = Number(req.minBattlefieldTargetCount ?? 0);
-  const maxTargets = Number(req.maxBattlefieldTargetCount ?? 0);
-  const targetChoices: Choice[] = [];
-  for (const list of Object.values((req.battlefieldTargetChoicesByIndex ?? {}) as Record<string, Choice[]>))
-    for (const c of list) if (!targetChoices.some((x) => x.id === c.id)) targetChoices.push(c);
-  const extraCosts: Choice[] = [];
-  for (const c of [...(req.optionalCostChoices ?? []), ...(req.paymentResourceChoices ?? [])] as Choice[])
-    if (!required.includes(c.id) && !extraCosts.some((x) => x.id === c.id)) extraCosts.push(c);
-  const toggle = (list: string[], id: string, max = Infinity) =>
-    list.includes(id) ? list.filter((x) => x !== id) : max === 1 ? [id] : list.length < max ? [...list, id] : list;
 
   return (
     <div className="panel panel--battle">
@@ -399,49 +382,15 @@ function BattlePanel({ prompt, objects }: { prompt: Prompt | null; objects: Reco
           <ul>{defenders.map((id) => <li key={id}><Named id={id} objects={objects} />（{objects[id]?.effectivePower ?? "?"}）</li>)}</ul>
         </div>
       </div>
-      {maxTargets > 0 && targetChoices.length > 0 && (
-        <div className="panel__group">
-          <p className="small">
-            进攻触发目标{req.battlefieldTargetScope ? `（${req.battlefieldTargetScope}）` : ""}
-            {minTargets === 0 ? "，可不选" : `，需选 ${minTargets} 个`}
-          </p>
-          <div className="choices">
-            {targetChoices.map((c) => (
-              <button
-                key={c.id}
-                className={`chip${targets.includes(c.id) ? " chip--on" : ""}`}
-                onClick={() => setTargets((cur) => toggle(cur, c.id, maxTargets))}
-              >
-                <Named id={c.id} objects={objects} fallback={c.label} />
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-      {extraCosts.length > 0 && (
-        <div className="panel__group">
-          <p className="small">可选费用</p>
-          <div className="choices">
-            {extraCosts.map((c) => (
-              <label key={c.id} className="chip chip--toggle">
-                <input type="checkbox" checked={costs.includes(c.id)} onChange={() => setCosts((cur) => toggle(cur, c.id))} />
-                {paymentChoiceLabel(c.id, c.label, objects)}
-              </label>
-            ))}
-          </div>
-        </div>
-      )}
       <button
         className="btn btn--primary btn--wide"
-        disabled={targets.length < minTargets}
         onClick={() =>
           void client.submit({
             cmdType: "DECLARE_BATTLE",
             battlefieldId,
             attackerObjectIds: attackers,
             defenderObjectIds: defenders,
-            optionalCosts: [...required, ...costs],
-            ...(targets.length ? { battlefieldTargetObjectIds: targets } : {}),
+            optionalCosts: req.requiredOptionalCosts ?? [],
           })
         }
       >
