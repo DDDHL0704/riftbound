@@ -316,6 +316,19 @@ function save(ns: string, saved: Saved | null) {
   writeJson(() => localStorage, k.keys, { ...readKeys(ns), [saved.handle]: saved.key });
 }
 
+/**
+ * Keeps the login a page has just got in with, and gives the seat it goes back to, if this tab had one. A password typed
+ * by hand is the key this device holds from here on: the room may be gone by now, and then no seat saves it.
+ */
+export function keepLogin(ns: string, login: Saved, saved: Saved | null, typed: boolean) {
+  const seat =
+    saved?.roomId && saved.reconnectToken && saved.handle.toLowerCase() === login.handle
+      ? { roomId: saved.roomId, reconnectToken: saved.reconnectToken }
+      : null;
+  if (typed || !seat) save(ns, { ...login, ...seat });
+  return seat;
+}
+
 /** Takes the room off this tab's seat. The keys stay as this device has them: another tab may have changed the password. */
 function leaveSeat(ns: string, { server, handle, key }: Saved) {
   writeJson(() => sessionStorage, storageKeys(ns).session, { server, handle, key: keyFor(ns, handle) ?? key });
@@ -964,11 +977,11 @@ export class GameClient {
     void this.checkTournament();
     this.signedInListeners.forEach((fn) => fn());
 
-    if (saved && saved.handle.toLowerCase() === normalized && saved.roomId && saved.reconnectToken) {
-      this.set({ phase: "room", roomId: saved.roomId, connectionNote: "" });
-      await this.takeSeatBack(saved.roomId, saved.reconnectToken);
+    const seat = keepLogin(this.ns, { server, handle: normalized, key: this.key }, saved, !this.returning);
+    if (seat) {
+      this.set({ phase: "room", roomId: seat.roomId, connectionNote: "" });
+      await this.takeSeatBack(seat.roomId, seat.reconnectToken);
     } else {
-      save(this.ns, { server, handle: normalized, key: this.key });
       // Turned down as it signed in again after a drop, the page still holds its room: another account's by now.
       this.set({ phase: "lobby", roomId: "", session: null, ...EMPTY_ROOM, connectionNote: "" });
     }

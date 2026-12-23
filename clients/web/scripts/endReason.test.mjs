@@ -49,5 +49,10 @@ test("a game played out says its last point, a special win the server's words", 
   // 宏伟广场 is held for a point in the very turn that its seven units win the game.
   const plaza = { kind: "MATCH_WON", payload: { winnerPlayerId: "甲", reason: "BATTLEFIELD_HELD_SEVEN_UNITS_WIN" }, description: "宏伟广场据守条件达成" };
   assert.equal(why([{ events: [{ ...score, description: "甲 据守得 1 分" }] }, { events: [plaza] }]), "宏伟广场据守条件达成");
+  // A point the other player's burnout gave is not told as one gained earlier in the turn, nor one it gave the loser.
+  const burnout = (burned, scored) => ({ kind: "BURNOUT_APPLIED", payload: { playerId: burned, scoredPlayerId: scored }, description: `${burned} 执行燃尽` });
+  assert.equal(why([{ events: [score, burnout("乙", "甲"), won] }]), "决定分：乙燃尽，你得 1 分");
+  assert.equal(why([{ events: [burnout("甲", "乙"), { kind: "MATCH_WON", payload: { winnerPlayerId: "乙" } }] }]), "决定分：你燃尽，乙得 1 分");
+  assert.equal(why([{ events: [score, burnout("甲", "乙"), won] }]), "决定分：甲 征服得 1 分");
   assert.equal(why([]), null);
 });

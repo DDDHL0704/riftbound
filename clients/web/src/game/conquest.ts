@@ -4,7 +4,7 @@ import type { TableBattlefield } from "./types";
  * What conquering a battlefield now would bring the viewer (CN 470–473):
  * - `score`: one point;
  * - `win`: the final point;
- * - `scored`: nothing, the viewer has scored this battlefield this turn;
+ * - `scored`: control and no conquest, the viewer has scored this battlefield this turn already (CN 471.1);
  * - `draw`: a card instead of the point, because some other battlefield was not scored this turn (CN 473.1.b) or a card
  *   says so;
  * - `prevented`: no point, another card keeps it back;
@@ -66,7 +66,7 @@ export function conquestText({ kind }: Conquest, source: string | null) {
     case "win":
       return "征服 +1 分，获胜";
     case "scored":
-      return "征服，本回合不再得分";
+      return "取得控制权，本回合已在此得分";
     case "draw":
       return source ? `征服，因「${source}」改为抽一张牌` : "征服，最后一分改为抽一张牌";
     case "prevented":

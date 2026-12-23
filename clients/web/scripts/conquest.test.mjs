@@ -23,6 +23,6 @@ test("what a conquest brings is told as the server says it", () => {
   const said = (kind, ...ids) => conquestText(about(kind, ...ids), ids.length ? "章獭" : null);
   assert.deepEqual(
     [said("SCORE"), said("WIN"), said("SCORED"), said("DRAW_CARD"), said("DRAW_CARD", "U9"), said("PREVENTED")],
-    ["征服 +1 分", "征服 +1 分，获胜", "征服，本回合不再得分", "征服，最后一分改为抽一张牌", "征服，因「章獭」改为抽一张牌", "征服，不能得分"],
+    ["征服 +1 分", "征服 +1 分，获胜", "取得控制权，本回合已在此得分", "征服，最后一分改为抽一张牌", "征服，因「章獭」改为抽一张牌", "征服，不能得分"],
   );
 });
