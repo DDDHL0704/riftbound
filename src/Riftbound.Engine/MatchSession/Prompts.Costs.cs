@@ -1032,27 +1032,6 @@ internal static partial class ActionPromptBuilder
                 {
                     targetChoicesByIndex[index.ToString(System.Globalization.CultureInfo.InvariantCulture)] = defenderChoices;
                 }
-                var triggerBattlefieldObjectId = DeclareBattleTriggerBattlefieldObjectId(
-                    state,
-                    activeBattlefieldObjectId,
-                    attacker.ObjectId);
-                var defenderObjectIds = defenderCandidates.Select(candidate => candidate.ObjectId).ToArray();
-                var defendingPlayerId = DeclareBattleDefendingPlayerId(state, defenderObjectIds);
-                var battlefieldDefendEffectTargetChoicesByIndex = DeclareBattleBattlefieldDefendEffectTargetChoicesByIndex(
-                    state,
-                    defendingPlayerId,
-                    triggerBattlefieldObjectId,
-                    defenderObjectIds);
-                var defendTriggerTargetChoicesByIndex = DeclareBattleDefendTriggerTargetChoicesByIndex(
-                    state,
-                    playerId,
-                    triggerBattlefieldObjectId,
-                    defenderObjectIds);
-                var battlefieldTargetChoicesByIndex = MergeDeclareBattlefieldTargetChoicesByIndex(
-                    battlefieldDefendEffectTargetChoicesByIndex,
-                    defendTriggerTargetChoicesByIndex);
-                var minBattlefieldTargetCount = battlefieldTargetChoicesByIndex.Count;
-                var maxBattlefieldTargetCount = battlefieldTargetChoicesByIndex.Count;
 
                 return new DeclareBattlePromptRequirement(
                     attacker.ObjectId,
@@ -1066,12 +1045,6 @@ internal static partial class ActionPromptBuilder
                     maxDefenderCount,
                     allParticipantsRequired ? $"全部 {maxDefenderCount} 名防守单位" : $"最多 {maxDefenderCount} 名防守单位",
                     targetChoicesByIndex,
-                    minBattlefieldTargetCount,
-                    maxBattlefieldTargetCount,
-                    battlefieldDefendEffectTargetChoicesByIndex.Count == 0 && defendTriggerTargetChoicesByIndex.Count == 1
-                        ? CardTargetScopes.EnemyUnitAtSourceBattlefield
-                        : string.Empty,
-                    battlefieldTargetChoicesByIndex,
                     battlefieldChoices,
                     DeclareBattleRequiredOptionalCostChoices()
                                 .ToArray(),
@@ -1080,148 +1053,6 @@ internal static partial class ActionPromptBuilder
                     null);
             })
             .ToArray();
-    }
-
-    private static string DeclareBattleDefendingPlayerId(MatchState state, IReadOnlyList<string> defenderObjectIds)
-    {
-        foreach (var defenderObjectId in defenderObjectIds)
-        {
-            if (state.CardObjects.TryGetValue(defenderObjectId, out var defenderState))
-            {
-                if (!string.IsNullOrWhiteSpace(defenderState.ControllerId))
-                {
-                    return defenderState.ControllerId;
-                }
-
-                if (!string.IsNullOrWhiteSpace(defenderState.OwnerId))
-                {
-                    return defenderState.OwnerId;
-                }
-            }
-
-            if (state.ObjectLocations.TryGetValue(defenderObjectId, out var location)
-                && !string.IsNullOrWhiteSpace(location.PlayerId))
-            {
-                return location.PlayerId;
-            }
-        }
-
-        return string.Empty;
-    }
-
-    private static string DeclareBattleTriggerBattlefieldObjectId(
-        MatchState state,
-        string activeBattlefieldObjectId,
-        string attackerObjectId)
-    {
-        if (!string.IsNullOrWhiteSpace(activeBattlefieldObjectId))
-        {
-            return activeBattlefieldObjectId;
-        }
-
-        return state.ObjectLocations.TryGetValue(attackerObjectId, out var location)
-            && string.Equals(location.Zone, "BATTLEFIELD", StringComparison.Ordinal)
-            ? location.BattlefieldObjectId ?? string.Empty
-            : string.Empty;
-    }
-
-    private static IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>> DeclareBattleBattlefieldDefendEffectTargetChoicesByIndex(
-        MatchState state,
-        string defendingPlayerId,
-        string battlefieldObjectId,
-        IReadOnlyList<string> defenderObjectIds)
-    {
-        if (CoreRuleEngine.IsInitialBattleDuel(state, out _)
-            || string.IsNullOrWhiteSpace(defendingPlayerId)
-            || string.IsNullOrWhiteSpace(battlefieldObjectId)
-            || !state.CardObjects.TryGetValue(battlefieldObjectId, out var battlefieldState)
-            || !IsPromptBattlefieldCardObject(battlefieldState)
-            || !SourceObjectControlledByPlayerOrLegacyOwned(battlefieldState, defendingPlayerId)
-            || BattlefieldTriggerSpecRules.TryGetTrigger(battlefieldState.CardNo,
-                trigger => BattlefieldTriggerSpecRules.IsBattlefieldDefendGrantSteadfastTrigger(trigger)
-                    || BattlefieldTriggerSpecRules.IsBattlefieldDefendGrantBulwarkTrigger(trigger), out _)
-            || !BattlefieldTriggerSpecRules.TryGetTrigger(
-                battlefieldState.CardNo,
-                BattlefieldTriggerSpecRules.IsDeclareBattlePromptDefenderUnitTargetBattlefieldTrigger,
-                out var trigger))
-        {
-            return new Dictionary<string, IReadOnlyList<ActionPromptChoiceDto>>(StringComparer.Ordinal);
-        }
-
-        var choices = DeclareBattleBattlefieldDefendEffectTargetObjectIds(
-                state,
-                defendingPlayerId,
-                battlefieldObjectId,
-                defenderObjectIds,
-                trigger.TargetScope ?? string.Empty)
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(objectId => objectId, StringComparer.Ordinal)
-            .Select(objectId => ObjectChoice(state, objectId, "战场防守效果防守单位"))
-            .ToArray();
-
-        return choices.Length == 0
-            ? new Dictionary<string, IReadOnlyList<ActionPromptChoiceDto>>(StringComparer.Ordinal)
-            : new Dictionary<string, IReadOnlyList<ActionPromptChoiceDto>>(StringComparer.Ordinal)
-            {
-                ["0"] = choices
-            };
-    }
-
-    private static IEnumerable<string> DeclareBattleBattlefieldDefendEffectTargetObjectIds(
-        MatchState state,
-        string defendingPlayerId,
-        string battlefieldObjectId,
-        IReadOnlyList<string> defenderObjectIds,
-        string targetScope)
-    {
-        if (string.Equals(targetScope, TriggerTargetScopes.DefenderUnitAtThisBattlefield, StringComparison.Ordinal))
-        {
-            return defenderObjectIds
-                .Where(objectId => state.CardObjects.TryGetValue(objectId, out var defenderState)
-                    && defenderState.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
-                    && SourceObjectControlledByPlayerOrLegacyOwned(defenderState, defendingPlayerId));
-        }
-
-        if (string.Equals(targetScope, TriggerTargetScopes.FriendlyUnitAtThisBattlefield, StringComparison.Ordinal))
-        {
-            return state.ObjectLocations
-                .Where(entry => string.Equals(entry.Value.Zone, MoveUnitBattlefieldZone, StringComparison.Ordinal)
-                    && string.Equals(entry.Value.BattlefieldObjectId, battlefieldObjectId, StringComparison.Ordinal))
-                .Select(entry => entry.Key)
-                .Where(objectId => state.CardObjects.TryGetValue(objectId, out var objectState)
-                    && objectState.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
-                    && SourceObjectControlledByPlayerOrLegacyOwned(objectState, defendingPlayerId));
-        }
-
-        return [];
-    }
-
-    // Unit defend targets are confirmed independently by the defender when the role is acquired.
-    private static IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>> DeclareBattleDefendTriggerTargetChoicesByIndex(
-        MatchState state, string playerId, string battlefieldObjectId, IReadOnlyList<string> defenderObjectIds)
-        => new Dictionary<string, IReadOnlyList<ActionPromptChoiceDto>>(StringComparer.Ordinal);
-
-    private static IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>> MergeDeclareBattlefieldTargetChoicesByIndex(
-        params IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>>[] choiceGroups)
-    {
-        var merged = new Dictionary<string, IReadOnlyList<ActionPromptChoiceDto>>(StringComparer.Ordinal);
-        var index = 0;
-        foreach (var choiceGroup in choiceGroups)
-        {
-            foreach (var choices in choiceGroup
-                .OrderBy(entry => int.TryParse(entry.Key, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
-                    ? parsed
-                    : int.MaxValue)
-                .ThenBy(entry => entry.Key, StringComparer.Ordinal)
-                .Select(entry => entry.Value)
-                .Where(choices => choices.Count > 0))
-            {
-                merged[index.ToString(CultureInfo.InvariantCulture)] = choices;
-                index++;
-            }
-        }
-
-        return merged;
     }
 
     private static bool IsObjectLocatedAtBattlefield(

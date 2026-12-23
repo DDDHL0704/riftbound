@@ -28012,8 +28012,7 @@ public sealed class MatchRecoveryTests
                       "battlefieldId": "battlefield-1",
                       "attackerObjectIds": ["attacker-1"],
                       "defenderObjectIds": ["defender-1"],
-                      "optionalCosts": ["COMBAT_ASSIGNMENT", " "],
-                      "battlefieldTargetObjectIds": ["defender-1"]
+                      "optionalCosts": ["COMBAT_ASSIGNMENT", " "]
                     }
                     """),
                 0,
@@ -28021,27 +28020,7 @@ public sealed class MatchRecoveryTests
                 0,
                 0,
                 false,
-                "malformed declare battle optional costs"),
-            new RecoveredCommand(
-                "alice",
-                "intent-declare-battle-targets-malformed",
-                CommandTypes.DeclareBattle,
-                RawJson("""
-                    {
-                      "cmdType": "DECLARE_BATTLE",
-                      "battlefieldId": "battlefield-1",
-                      "attackerObjectIds": ["attacker-1"],
-                      "defenderObjectIds": ["defender-1"],
-                      "optionalCosts": ["COMBAT_ASSIGNMENT"],
-                      "battlefieldTargetObjectIds": "defender-1"
-                    }
-                    """),
-                0,
-                0,
-                0,
-                0,
-                false,
-                "malformed declare battle optional targets")
+                "malformed declare battle optional costs")
         };
 
         var errors = MatchRecoveryValidator.Validate(
@@ -28055,11 +28034,6 @@ public sealed class MatchRecoveryTests
             errors,
             error => error.Contains(
                 "command intent-declare-battle-optional-costs-malformed raw DECLARE_BATTLE optionalCosts[1] is required",
-                StringComparison.Ordinal));
-        Assert.Contains(
-            errors,
-            error => error.Contains(
-                "command intent-declare-battle-targets-malformed raw DECLARE_BATTLE battlefieldTargetObjectIds must be an array",
                 StringComparison.Ordinal));
     }
 
