@@ -21,7 +21,31 @@ const SPELLS = {
   时空断裂: "支付任意数量的符能，作为打出此牌的额外费用。\n放逐同样数量的你所控制的单位，然后，于每个所放逐的单位，其所属者将其打出回到相同位置或到其基地，无视其费用。（顺序由你决定。）",
   透体圣光: "{{迅捷}}（可在你的回合或法术对决中打出。）\n对战场上的一名单位造成2点伤害，然后对最多另一名单位造成2点伤害。",
 };
-globalThis.fetch = async () => Response.json(Object.fromEntries(Object.entries(SPELLS).map(([name, effect]) => [name, { name, category: "法术", colors: [], effect }])));
+/* Units whose skills ask for cards, and what those skills may play. */
+const unit = (cost, power, effect, powerCost) => ({ category: "单位", cost, power, powerCost, effect });
+const spell = (cost, effect) => ({ category: "法术", cost, effect });
+const CARDS = {
+  海渊巨兽: unit(7, 8, "当你打出我时，让另一名友方单位和一名敌方单位返回其所属的手牌。", 2),
+  祸心陌客: unit(2, 2, "{{待命}}（支付{{A}}正面朝下放置此牌，之后可支付{{0}}将其当作反应牌打出。）\n当你打出我时，选择一处战场。如果该处有不少于四名单位，则你可以选择让该处的一名敌方单位返回其所属的手牌。"),
+  菲兹: unit(3, 3, "当你打出我时，你可以选择从你的废牌堆中打出一个法力费用不高于{{3}}的法术，无需支付其法力费用（仍需支付所有符能费用）。打出该法术后，将其回收。", 1),
+  咂魂者: unit(8, 5, "当你打出我时，你可以选择从废牌堆中打出一名单位，无视其法力费用（仍需支付所有符能费用）。", 2),
+  兰博: unit(4, 4, "你的“机械”属性单位获得{{强攻}}。（如果它是进攻方，则{{S}}+1。）\n当我征服一处战场时，你可以选择回收另一名友方单位，以此从废牌堆中打出一名“机械”属性单位，将其所需法力费用减去被回收单位的战力。"),
+  先见机甲: unit(2, 2, "你的“机械”属性单位获得{{预知}}。（当你打出我时，查看主牌堆顶部的一张牌，你可以选择将其回收。）"),
+  泡泡机: unit(3, 3, "当你打出我时，让另一名友方“机械”属性单位变为活跃状态。"),
+  铁甲先锋: unit(6, 6, "{{绝念}}—打出两名3{{S}}的“机器人”到你的基地。（当我被摧毁后，发动此效果。）", 1),
+  狂热粉丝: unit(2, 2, "当我防守时，你可以选择摧毁我，以此将一名进攻方单位移动到其基地。"),
+  海洋亚龙: unit(8, 7, "你可以选择将我打出到一处开放的战场。\n当你打出我时，你可以选择让一名非“龙”属性的单位返回其所属的手牌。", 2),
+  影分身: unit(0, 0, "当我进攻时，你可以选择从你的废牌堆中放逐一名单位。若如此做，则给予我在本回合内{{强攻4}}。（如果我是进攻方，则{{S}}+4。）"),
+  虚空索敌: spell(3, "{{迅捷}}（可在你的回合或法术对决中打出。）\n对战场上的一名单位造成4点伤害，然后抽一张牌。"),
+  "“敲”诈": spell(1, "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n让一名单位在本回合内{{S}}-1，不得低于1{{S}}。抽一张牌。"),
+  反击风暴: spell(2, "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n选择一名单位，在本回合内，抵挡该单位下一次受到的伤害。抽一张牌。"),
+  卡牌骗术: spell(1, "{{迅捷}}（可在你的回合或法术对决中打出。）\n查看你主牌堆顶部的三张牌。选择其中一张加入手牌，并回收其余的卡牌。"),
+  月神恩赐: spell(3, "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n弃置一张手牌，然后抽两张牌。"),
+  择日再战: spell(1, "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n让一名友方单位返回其所属的手牌，然后让其拥有者召出一枚休眠的符文。"),
+  强买强卖: spell(2, "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n{{回响2}}（你可以选择支付此额外费用，以重复此法术效果。）\n选择一个法术，除非其控制者选择支付{{2}}，否则无效化该法术。"),
+};
+for (const [name, effect] of Object.entries(SPELLS)) CARDS[name] = { category: "法术", effect };
+globalThis.fetch = async () => Response.json(Object.fromEntries(Object.entries(CARDS).map(([name, card]) => [name, { name, colors: [], ...card }])));
 const both = { name: "both", resolveId: (id) => (id === "virtual:both" ? id : null), load: (id) => (id === "virtual:both" ? 'export { decide } from "/src/ai/policy.ts"; export { catalogReady, loadCards } from "/src/game/cards.ts";' : null) };
 const { module } = await runnerImport("virtual:both", { configFile: false, plugins: [both] });
 const { decide } = module;
@@ -274,4 +298,93 @@ test("its own unit is not hurt to bring the price of a spell down", () => {
 test("a second target a spell can do without is still left out", () => {
   const pierce = { minTargetCount: 1, ...upTo(2, "V", "W") };
   assert.deepEqual(targets(casts("透体圣光", pierce)), [["W"]]);
+});
+
+test("a spell that hurts and then draws goes at the other player's unit", () => {
+  for (const name of ["虚空索敌", "“敲”诈"]) {
+    assert.deepEqual(targets(casts(name, { ...upTo(1, "U3", "V", "W"), minTargetCount: 1 })), [["W"]]);
+    assert.deepEqual(casts(name, { ...upTo(1, "U3"), minTargetCount: 1 }), []);
+  }
+  // With 法盾 the stronger one costs power to aim at.
+  const warded = table(thing("V", "乙", 2, "BATTLEFIELD"), { ...thing("W", "乙", 3, "BATTLEFIELD"), tags: ["法盾"] }, thing("U3", "甲", 4, "BATTLEFIELD"));
+  const shot = (...ids) => targets(casts("虚空索敌", { ...upTo(1, ...ids), minTargetCount: 1 }, "normal", warded));
+  assert.deepEqual([shot("U3", "V", "W"), shot("U3", "W")], [[["V"]], [["W"]]]);
+  // 反击风暴 wards off damage, so it is nothing for the other player's.
+  assert.ok(casts("反击风暴", { ...upTo(1, "U3", "V"), minTargetCount: 1 }).every((c) => c.targetObjectIds[0] === "U3"));
+});
+
+/* 甲's skills ask for cards: the source S is a card of that name, the others are those of `cards` and lie where they are put. */
+const card = (objectId, cardNo, controllerId = "甲", zone = "GRAVEYARD", effectivePower = 0) => ({ ...thing(objectId, controllerId, effectivePower, zone), cardNo, tags: [`CARD_TYPE:${CARDS[cardNo].category === "单位" ? "UNIT" : "SPELL"}`] });
+const at = (field, o) => ({ ...o, location: { zone: "BATTLEFIELD", zoneKind: "battlefield", battlefieldObjectId: field } });
+const site = (objectId) => ({ objectId, location: { zone: "BATTLEFIELD", zoneKind: "battlefield-site" } });
+/** The cards taken of those a skill offers at each step, the fewest and the most it takes being `count`. */
+const takes = (skill, steps, count, cards, { level = "normal", runes = 0, ...metadata } = {}) => {
+  const board = table(card("S", skill, "甲", "BATTLEFIELD", 4), ...cards.filter((o) => o.controllerId));
+  for (const o of cards.filter((x) => !x.controllerId)) board.players.甲.objects[o.objectId] = o;
+  board.players.甲.zones = { baseRunes: Array.from({ length: runes }, (_, i) => `R${i}`) };
+  const asks = { action: "CHOOSE_CARDS", enabled: true, metadata: { choiceId: "C", choiceWindow: "TRIGGER_CONFIRMATION", requiredCount: count[0], maxCount: count[1], sourceObjectId: "S", ...metadata }, selectionSteps: steps.map((ids) => ({ role: "target", label: "选择目标", required: count[0] > 0, choices: list(...ids) })) };
+  const view = { type: "CARD_CHOICE", title: "选择卡牌", message: "请选择要处理的卡牌" };
+  return decide({ promptId: "p", actionable: true, view, candidates: [asks] }, board, "甲", level)[0].cmd.chosenObjectIds;
+};
+const over = (n, pick) => [...new Set(Array.from({ length: n }, () => pick().join()))].sort();
+
+test("targets asked for one after the other are each taken from their own step", () => {
+  const units = [card("A", "先见机甲", "甲", "BASE", 5), card("B", "先见机甲", "甲", "BASE", 2), at("F1", card("V", "先见机甲", "乙", "BATTLEFIELD", 3)), at("F2", card("W", "先见机甲", "乙", "BATTLEFIELD", 6))];
+  // 海渊巨兽: one of its own goes back to hand and one of the other player's.
+  const behemoth = (level) => takes("海渊巨兽", [["A", "B"], ["V", "W"]], [2, 2], units, { level });
+  assert.deepEqual(behemoth("normal"), ["B", "W"]);
+  assert.deepEqual(over(80, () => behemoth("easy")), ["A,V", "A,W", "B,V", "B,W"]);
+  // 祸心陌客: a battlefield, then a unit there.
+  const stranger = (level, theirs = ["V", "W"], cards = [site("F0"), site("F1"), site("F2"), ...units]) => takes("祸心陌客", [["F0", "F1", "F2"], theirs], [1, 2], cards, { level });
+  assert.deepEqual(stranger("normal"), ["F1", "V"]);
+  assert.deepEqual(over(80, () => stranger("easy")), ["F1,V", "F2,W"]);
+  assert.deepEqual(stranger("normal", []), ["F0"]);
+});
+
+test("a skill that plays a spell of the graveyard takes the dearest that does some good", () => {
+  const spells = Object.entries({ T: "卡牌骗术", H: "虚空索敌", M: "月神恩赐", R: "择日再战", C: "强买强卖" }).map(([id, name]) => card(id, name));
+  const fizz = (ids, ...units) => LEVELS.map((level) => takes("菲兹", [ids], [0, 1], [...spells, ...units], { level }).join());
+  const enemy = (zone, ...tags) => { const o = card("V", "先见机甲", "乙", zone, 3); return { ...o, tags: [...o.tags, ...tags] }; };
+  // What harms is taken while the other player has a unit where it looks, and free to aim at: its own would be hit instead.
+  assert.deepEqual(takes("菲兹", [["T", "H"]], [0, 1], [...spells, enemy("BATTLEFIELD")]), ["H"]);
+  assert.deepEqual(fizz(["T", "H"], enemy("BASE")), ["T", "T"]);
+  assert.deepEqual(fizz(["H"], enemy("BATTLEFIELD", "法盾")), ["", ""]);
+  // Discarding for two cards harms nobody on the table.
+  assert.deepEqual(takes("菲兹", [["T", "M"]], [0, 1], spells), ["M"]);
+  // There is nothing to counter, and it does not send its own unit home.
+  assert.deepEqual(fizz(["R", "C"], enemy("BATTLEFIELD")), ["", ""]);
+  // 咂魂者 plays a unit.
+  assert.deepEqual(takes("咂魂者", [["A", "B"]], [0, 1], [card("A", "先见机甲"), card("B", "铁甲先锋")]), ["B"]);
+});
+
+test("兰博 gives up a unit only for one that is no weaker and can be paid", () => {
+  const buried = [card("P", "先见机甲"), card("B", "泡泡机"), card("K", "铁甲先锋")];
+  const own = (...powers) => powers.map((power, i) => card(`U${i}`, "狂热粉丝", "甲", "BASE", power));
+  const front = card("F", "狂热粉丝", "甲", "BATTLEFIELD", 1);
+  for (const level of LEVELS) {
+    const first = (units, runes) => takes("兰博", [["P", "B", "K"]], [0, 1], [...buried, ...units], { level, runes }).join();
+    // 泡泡机 costs one more than the unit of might two leaves off, 先见机甲 none; 铁甲先锋 asks for power.
+    assert.equal(first(own(5, 2), 0), "P");
+    assert.equal(first(own(3), 0), "B");
+    assert.equal(first(own(4), 9), "");
+    // The only unit to spare holds a battlefield.
+    assert.equal(first([front], 9), "");
+    // Then the weakest of the base goes, or none.
+    const second = (units) => takes("兰博", [["F", ...units.map((o) => o.objectId)]], [0, 1], [front, ...units], { level, choiceWindow: "TRIGGER_COST_CONFIRMATION" });
+    assert.deepEqual([second(own(5, 2, 3)), second([])], [["U1"], []]);
+  }
+  assert.equal(takes("兰博", [["P", "B", "K"]], [0, 1], [...buried, ...own(2)], { runes: 1 }).join(), "B");
+});
+
+test("other optional skills are still passed up", () => {
+  const cards = [card("A", "先见机甲", "甲", "BASE", 2), at("F1", card("V", "先见机甲", "乙", "BATTLEFIELD", 3)), card("D", "先见机甲")];
+  for (const level of LEVELS) {
+    // One destroys its own unit, one sends back any unit, one banishes a card of the graveyard, one exhausts the legend.
+    assert.deepEqual(takes("狂热粉丝", [["V"]], [0, 1], cards, { level }), []);
+    assert.deepEqual(takes("海洋亚龙", [["A", "V"]], [0, 1], cards, { level }), []);
+    assert.deepEqual(takes("影分身", [["D"]], [0, 1], cards, { level }), []);
+    assert.deepEqual(takes("先见机甲", [["A"]], [0, 1], cards, { level, choiceWindow: "TRIGGER_COST_CONFIRMATION" }), []);
+    // Its reason does not make it one: this sentence comes with every skill that may take a target.
+    assert.deepEqual(takes("海洋亚龙", [["A", "V"]], [0, 1], cards, { level, reason: "常驻牌已入场：选择打出技能的目标并确认法盾费用，随后双方可以响应。" }), []);
+  }
 });
