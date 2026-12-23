@@ -186,8 +186,8 @@ public sealed partial class RejectedCommandCacheRecoveryTests
             var duplicate = await Send(cold, accepted.PlayerId, accepted.ClientIntentId, accepted.RawCommand!.Value);
             Assert.True(duplicate.Accepted); Assert.Empty(duplicate.Events); Assert.Equal(count, Entries.Count);
             Assert.Equal(currentHash, MatchStateHasher.Hash(duplicate.State));
-            Assert.Same(duplicate.Snapshots, result.Snapshots);
-            Assert.Same(duplicate.Prompts, result.Prompts);
+            Assert.Equal(ViewHash(result.Snapshots), ViewHash(duplicate.Snapshots));
+            Assert.Equal(ViewHash(result.Prompts), ViewHash(duplicate.Prompts));
             Assert.Equal(journalText, JsonSerializer.Serialize(Entries, Web));
             Save("cold-code-observation", new { firstCode = attempt.Original.ErrorCode, actualCode = result.ErrorCode,
                 exactCodePreserved = attempt.Original.ErrorCode == result.ErrorCode, result, commands, events,

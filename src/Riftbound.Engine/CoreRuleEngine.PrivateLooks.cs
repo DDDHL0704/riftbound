@@ -17,9 +17,8 @@ public sealed partial class CoreRuleEngine
     // Where the command leads once everything found is kept. Without a result it stops there at a choice that all may know of.
     private sealed record KeptLook(MatchState State, ResolutionResult? Result, RuleChoiceContinuation? Stop, int ResourcesBefore);
 
-    // A look because of "before you reveal" is known to everyone, and so is what it stops for.
     private static bool IsPrivateLook(RuleChoiceRequest request)
-        => request is { Kind: "DECK_OBSERVATION_BANISH", Preview.DeckObservationView: { Public: false, BeforeReveal: null } };
+        => request is { Kind: "DECK_OBSERVATION_BANISH", Preview.DeckObservationView.Public: false };
 
     internal static string? PrivateLooker(MatchState state)
         => state.PendingRuleChoice?.Request is { } request && IsPrivateLook(request) ? request.PlayerId : null;
@@ -27,14 +26,22 @@ public sealed partial class CoreRuleEngine
     internal static MatchState WithoutPrivateLook(MatchState state)
         => PrivateLooker(state) is null ? state : state with { PendingRuleChoice = state.PendingRuleChoice!.IfKept };
 
-    private static RuleChoiceAnswer AnswerTo(RuleChoiceRequest request, string option)
-        => new(RuleChoiceHash(request), option, IsPrivateLook(request));
+    // Keeping a card is no step of the match. Banishing it joins the step at which the command has already ended for everyone,
+    // because the skills earned by then are tied to that step. If it has not ended, that answer is a step like any other.
+    private static RuleChoiceAnswer AnswerTo(RuleChoiceRequest request, string option, bool ended = false)
+        => new(RuleChoiceHash(request), option, IsPrivateLook(request) && (ended || option == KeepObservedCard));
 
-    private static int StepsBeforePrivateLook(IReadOnlyList<RuleChoiceAnswer> answers)
+    private static bool JoinsEndedStep(RuleChoiceAnswer answer) => answer.PrivateLook && answer.OptionId != KeepObservedCard;
+
+    private static int Steps(IEnumerable<RuleChoiceAnswer> answers)
+        => answers.TakeWhile(answer => !JoinsEndedStep(answer)).Count(answer => !answer.PrivateLook);
+
+    // Everyone sees the id of a choice that all may know of, so it does not count the cards kept in private. A private question
+    // has an id of its own, or an answer sent twice would answer the next question.
+    private static string RuleChoiceId(MatchState origin, IReadOnlyCollection<RuleChoiceAnswer> before, RuleChoiceRequest request)
     {
-        for (var index = 0; index < answers.Count; index++)
-            if (answers[index].PrivateLook) return index;
-        return answers.Count;
+        var kept = before.Count(answer => answer.PrivateLook && !JoinsEndedStep(answer));
+        return $"REPLACEMENT:{origin.Tick}:{before.Count - kept}" + (IsPrivateLook(request) ? $":{kept}" : "");
     }
 
     private static KeptLook? KeepPrivateLook(RuleChoiceContinuation asked)
@@ -58,7 +65,7 @@ public sealed partial class CoreRuleEngine
         var asked = pending with { Answers = answers };
         var next = ReplayRuleChoice(asked) is { Request: { } request } && IsPrivateLook(request)
             ? state with { PendingRuleChoice = asked with { Request = request } } : WithoutPrivateLook(state);
-        return new(true, null, next, [], ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next));
+        return new(true, null, next, [], ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next)) { OnlyFor = pending.Request.PlayerId };
     }
 
     // A saved match can come from a version that stopped everyone where the command began.

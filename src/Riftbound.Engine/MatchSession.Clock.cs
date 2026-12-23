@@ -109,7 +109,8 @@ public sealed partial class MatchSession
                 ClockPlayers(result.Prompts), 0, true, recordedAt), null);
         }
 
-        var (clock, playerTicks) = AdvanceClock(previous, completedAt, clockCommandStartedAt ?? completedAt, recordedAt);
+        var playersAt = result.OnlyFor is null ? clockCommandStartedAt ?? completedAt : completedAt;
+        var (clock, playerTicks) = AdvanceClock(previous, completedAt, playersAt, recordedAt);
         return (clock with
         {
             RunningPlayerIds = running ? ClockPlayers(result.Prompts) : [],

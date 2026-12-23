@@ -1701,6 +1701,10 @@ public sealed partial record ResolutionResult(
     public bool IsDuplicate { get; init; }
     public bool SuppressDuplicateReplay { get; init; }
 
+    // Only this player may notice the command: they kept a card found by a private look, which nobody else knows of.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? OnlyFor { get; init; }
+
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<WsServerMessage> EventMessages { get; init; } = [];
 
@@ -7077,13 +7081,22 @@ public sealed partial class MatchSession : IMatchSession
                     return Rejected(state, "行动请求输入不一致或格式无效。", ErrorCodes.InvalidPayload);
 
                 var renamed = CacheContainsRenamedPlayer(cached.Result);
-                return RewindAllowed || MatchMode is MatchModes.Ranked or MatchModes.Tournament || command is UnreadyCommand or SetStopAtEveryWindowCommand or DraftPickCommand || renamed
+                var again = RewindAllowed || MatchMode is MatchModes.Ranked or MatchModes.Tournament || command is UnreadyCommand or SetStopAtEveryWindowCommand or DraftPickCommand || renamed
                     ? cached.Result with
                     {
                         IsDuplicate = true,
                         SuppressDuplicateReplay = renamed
                     }
                     : cached.Result;
+                if (renamed || !again.Accepted || state.Status != MatchStatuses.InProgress || again.ServerTick != ServerTick) return again;
+                // A client takes any view of its current step, and the questions of private looks follow one another within a
+                // step. So it gets the current view: an answered question must not come back.
+                EndClockCommand();
+                return again with
+                {
+                    Snapshots = state.Seats.Keys.ToDictionary(id => id, SnapshotFor, StringComparer.Ordinal),
+                    Prompts = state.Seats.Keys.ToDictionary(id => id, PromptFor, StringComparer.Ordinal)
+                };
             }
 
             if (!HasCanonicalPresentRawEnvelope(rawCommand, command.CmdType))

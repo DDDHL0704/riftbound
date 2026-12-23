@@ -2188,10 +2188,9 @@ public sealed partial class GameHub(
             || command is SubmitDeckCommand && result.State.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed);
         // Counts, kinds and indices must describe this caller's batch, including when
         // their pass resolves an ability with a private explanation for the other seat.
-        var receiptEvents = !suppressDuplicateViews && result.EventMessages
-            .FirstOrDefault(message => message.PlayerId == normalizedPlayerId)?.Payload is IReadOnlyList<GameEvent> visible
-            ? visible
-            : Array.Empty<GameEvent>();
+        var receiptBatch = suppressDuplicateViews ? null
+            : result.EventMessages.FirstOrDefault(message => message.PlayerId == normalizedPlayerId);
+        var receiptEvents = receiptBatch?.Payload as IReadOnlyList<GameEvent> ?? Array.Empty<GameEvent>();
         MatchResultRecord? rankedResult = null;
         // A restored duplicate can carry the room's current (even finished) state.
         // A pregame pick must never retry settlement of that later result.
@@ -2243,9 +2242,7 @@ public sealed partial class GameHub(
             await socialLobby.NotifyFriendsAsync(result.State.Seats.Keys, Clients);
         }
         if (!suppressDuplicateViews && (!result.IsDuplicate || command is not (RewindCommand or UnreadyCommand)))
-            // Keeping a card found by a private look changes nothing for anyone else, so nobody else may notice an answer.
-            await PublishResolutionAsync(Clients, result, clockView, session,
-                onlyTo: command is PayCostCommand && result.Events.Count == 0 ? normalizedPlayerId : null);
+            await PublishResolutionAsync(Clients, result, clockView, session, onlyTo: result.OnlyFor);
         // Kickoff changes the live entry without writing the tournament or bumping its version.
         if (tournament is not null && session.AllowSpectators && !result.IsDuplicate
             && result.Events.Any(item => item.Kind == "MATCH_STARTED"))
@@ -2273,7 +2270,7 @@ public sealed partial class GameHub(
                 promptCount: suppressDuplicateViews ? 0 : result.Prompts.Count,
                 receiptState: "ACCEPTED",
                 eventKinds: receiptEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
-                eventRefs: CommandReceiptFollowups.EventRefs(receiptEvents, result.ServerTick)));
+                eventRefs: CommandReceiptFollowups.EventRefs(receiptEvents, result.ServerTick, receiptBatch?.EventPosition?.Step)));
     }
 
     private async Task SendEvents(ResolutionResult result)
