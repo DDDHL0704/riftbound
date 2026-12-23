@@ -47,9 +47,9 @@ const CARDS = {
 };
 for (const [name, effect] of Object.entries(SPELLS)) CARDS[name] = { category: "法术", effect };
 globalThis.fetch = async () => Response.json(Object.fromEntries(Object.entries(CARDS).map(([name, card]) => [name, { name, colors: [], ...card }])));
-const both = { name: "both", resolveId: (id) => (id === "virtual:both" ? id : null), load: (id) => (id === "virtual:both" ? 'export { decide, paid } from "/src/ai/policy.ts"; export { catalogReady, loadCards } from "/src/game/cards.ts";' : null) };
+const both = { name: "both", resolveId: (id) => (id === "virtual:both" ? id : null), load: (id) => (id === "virtual:both" ? 'export { asking, decide, paid } from "/src/ai/policy.ts"; export { catalogReady, loadCards } from "/src/game/cards.ts";' : null) };
 const { module } = await runnerImport("virtual:both", { configFile: false, plugins: [both] });
-const { decide, paid } = module;
+const { asking, decide, paid } = module;
 module.loadCards();
 while (!module.catalogReady()) await new Promise((r) => setTimeout(r, 5));
 
@@ -343,8 +343,61 @@ test("星落 hits a unit twice where there is no other to hit", () => {
   // Twice at one that is free to aim at, rather than once at one with 法盾.
   const warded = table(thing("V", "乙", 2, "BATTLEFIELD"), { ...thing("W", "乙", 3, "BATTLEFIELD"), tags: ["法盾"] });
   assert.deepEqual(falls(["V", "W"], warded), [["V", "V"]]);
+  // Its own unit is no such unit, nor is the easy computer sure to aim at the other player's first.
+  assert.deepEqual(falls(["U1"], full, "easy"), []);
+  for (let i = 0; i < 30; i++) assert.notDeepEqual(falls(["U1", "V"], full, "easy"), [["U1", "U1"]]);
   // Any other spell takes a unit once.
   assert.deepEqual(casts("透体圣光", { ...upTo(2, "V"), minTargetCount: 2 }), []);
+});
+
+test("星落 hits the unit next to one whose 法盾 shows only in the price", async () => {
+  // 踏苔蜥 has it from a level. It is W, the stronger one, or V.
+  const [fall] = casting("星落", { ...upTo(2, "V", "W"), minTargetCount: 2, allowsRepeatedTargets: true });
+  assert.deepEqual([await sent(fall, { tax: { W: 1 } }), await sent(fall, { tax: { V: 1 } }), await sent(fall, { tax: { V: 1, W: 1 } })], [[["V", "V"]], [["W", "W"]], null]);
+});
+
+test("prices are asked for slowly, only so many for one action, and only while its prompt is there", async (t) => {
+  // A browser makes days out of a time far in the past, where Node waits for nothing.
+  const wait = setTimeout, waits = [];
+  t.after(() => (globalThis.setTimeout = wait));
+  globalThis.setTimeout = (then, ms) => (waits.push(ms), wait(then, ms));
+  const answer = { quote: { isValid: true, canPay: true }, added: [] };
+  let here = true, sent = [];
+  const ask = asking(async () => (sent.push(Date.now()), answer), () => here, 4, 25);
+  assert.deepEqual([await ask({}, []), await ask({}, []), await ask({}, [])], [answer, answer, answer]);
+  // A timer may be a little early by the clock.
+  assert.ok(sent[1] - sent[0] >= 23 && sent[2] - sent[1] >= 23, String(sent));
+  here = false;
+  assert.equal((await ask({}, [])).quote, null);
+  here = true;
+  assert.equal((await ask({}, [])).quote, null);
+  assert.equal(sent.length, 3);
+  assert.ok(waits.every((ms) => ms >= 0 && ms <= 25), String(waits));
+});
+
+test("a play the server gives no price for is not made", async () => {
+  assert.equal(await paid(spellAt(["V", "W"]), async () => ({ quote: null, added: [] })), null);
+  // One that needs no price goes out without asking.
+  const [plain] = casting("公开行动", upTo(0));
+  assert.equal(await paid(plain, () => assert.fail("asked")), plain.cmd);
+});
+
+test("one copy of a card speaks for the others that are offered alike", () => {
+  const copy = (sourceObjectId, manaCost = 1) => ({ ...bellows("V", "W"), sourceObjectId, manaCost });
+  const [first, second, cheaper] = casting("风箱炎息", [copy("S1"), copy("S2"), copy("S3", 0)]).map((o) => [o.key, o.play.same]);
+  assert.notEqual(first[0], second[0]);
+  assert.equal(first[1], second[1]);
+  assert.notEqual(first[1], cheaper[1]);
+});
+
+test("the easy computer takes units with 法盾 last, so that the others are still hit", async () => {
+  const board = table(thing("V", "乙", 2, "BATTLEFIELD"), { ...thing("W", "乙", 3, "BATTLEFIELD"), tags: ["法盾"] }, thing("X", "乙", 1, "BATTLEFIELD"));
+  for (let i = 0; i < 30; i++) {
+    const [spell] = casting("风箱炎息", bellows("W", "V", "X"), "easy", board);
+    assert.deepEqual((await sent(spell, { tax: { W: 1 } }))[0].sort(), ["V", "X"]);
+    // One target alone is the one that costs nothing.
+    assert.notEqual(targets(casts("虚空索敌", upTo(1, "W", "V"), "easy", board))[0][0], "W");
+  }
 });
 
 test("a play that has to be made ends with one at nothing, for when its targets cannot be paid", () => {

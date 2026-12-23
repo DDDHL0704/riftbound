@@ -23,8 +23,9 @@ export type Option = {
    * A card play is quoted first; runes it may tap cover mana the quote says is missing. A plain play (no
    * target, no chosen place, nothing beyond its preset rune taps, no power shortfall) already knows its cost
    * and goes straight to the server, as the table does. One with several targets may do with fewer, down to `fewest`.
+   * What is offered and chosen for another copy of the card reads the `same`, so one that cannot be paid speaks for all.
    */
-  play?: { pick: Pick; taps: string[]; plain: boolean; fewest: number };
+  play?: { pick: Pick; taps: string[]; plain: boolean; fewest: number; same: string };
   /** How long to wait before acting, so the player can follow the opponent's turn. */
   pause: number;
 };
@@ -45,15 +46,28 @@ const controllerOf = (o?: GameObject) => o?.controllerId ?? o?.ownerId;
 const shielded = (o?: GameObject) => Boolean(o?.tags?.some((t) => t.startsWith("法盾")));
 const shuffle = <T,>(list: T[]) => list.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
 
+const anyOf = <T,>(list: T[]): T | undefined => list[Math.floor(Math.random() * list.length)];
+
+/**
+ * The easy computer aims at anybody. Of the other player's units it takes those without 法盾 first, as the others cost power
+ * to aim at, and only one of those `again` once everybody has been taken.
+ */
+function anyChoice(ctx: Ctx, choices: Choice[], taken: string[], again: boolean): Choice | undefined {
+  const theirs = choices.filter((c) => controllerOf(ctx.objects[c.id]) !== ctx.me);
+  const fresh = (list: Choice[]) => list.filter((c) => !taken.includes(c.id));
+  const hit = anyOf(fresh(choices)) ?? (again ? anyOf(theirs) : undefined);
+  const costly = (c?: Choice) => theirs.some((x) => x === c) && shielded(ctx.objects[c!.id]);
+  return costly(hit) ? (anyOf(fresh(theirs).filter((c) => !costly(c))) ?? hit) : hit;
+}
+
 /**
  * Picks one choice for a step: harmful effects aim at the opponent's strongest, helpful ones at our own. One taken before is
  * only open to a play that may take it `again` (星落), after the others that are as good.
  */
 function preferChoice(ctx: Ctx, choices: Choice[], sourceText: string, taken: string[], again = false): Choice | undefined {
-  const fresh = choices.filter((c) => !taken.includes(c.id));
-  const open = again && (!fresh.length || ctx.level !== "easy") ? choices : fresh;
+  if (ctx.level === "easy") return anyChoice(ctx, choices, taken, again);
+  const open = again ? choices : choices.filter((c) => !taken.includes(c.id));
   if (!open.length) return undefined;
-  if (ctx.level === "easy") return open[Math.floor(Math.random() * open.length)];
   // Cards drawn on top say nothing of the target: 虚空索敌 damages it, then draws.
   const harmful = HARMFUL.test(sourceText) && !HELPFUL.test(sourceText.replace(HARMFUL, "").replace(/抽.{1,2}张牌/g, ""));
   const helpful = !harmful && HELPFUL.test(sourceText);
@@ -235,16 +249,18 @@ function ranked(ctx: Ctx, wanted: (cmdType: string) => boolean, bare = false): R
       const pick = priced({ action, sel: chosen, step: action.steps.length, group: [] });
       if (lacksPower(pick)) continue;
       const { sel } = pick;
+      const cmd = buildCommand(action, sel);
       out.push({
         value: actionValue(ctx, action, sel),
         option: {
           key: `${action.key}|${[sel.targets, ...Object.values(sel.modeTargets ?? {})].join("|")}|${sel.destination ?? ""}`,
-          cmd: buildCommand(action, sel),
+          cmd,
           play:
             action.cmdType === "PLAY_CARD"
               ? {
                   pick,
                   fewest: Math.max(Number(action.requirement?.minTargetCount ?? 0), doesMore(ctx, action) ? 0 : 1),
+                  same: JSON.stringify([cmd, action.requirement]).replaceAll(action.sourceObjectId, ""),
                   taps: action.taps.filter((t) => !sel.optionalCosts.includes(t)),
                   plain:
                     chosenTargets(sel).size === 0 &&
@@ -264,31 +280,51 @@ function ranked(ctx: Ctx, wanted: (cmdType: string) => boolean, bare = false): R
   return out.sort((a, b) => b.value - a.value);
 }
 
+type Ask = (cmd: Record<string, unknown>, taps: string[]) => Promise<{ quote: PlayCostQuote | null; added: string[] }>;
+
 /**
- * The command of an option once it is paid for, by the server's quotes; null when it cannot be. Power of the card's own
- * colors that turns out to be missing is recycled: 星芒凝汇 is offered for one less while a unit at 沙蚀墓穴 could be its
- * target. For what targets add, no rune goes: those that cost more are left out, one after the other. Only a quote tells which
- * they are, as 法盾 may come from a level (踏苔蜥), or count for nothing where its unit stands (世界之壳).
+ * Asks for the prices of one action. The server takes 20 calls a second from a connection and 100 in ten, and tells no price
+ * beyond that. So they go out eight a second and end after `most`, or when the prompt they are about is no longer `current`.
  */
-export async function paid(option: Option, ask: (cmd: Record<string, unknown>, taps: string[]) => Promise<{ quote: PlayCostQuote | null; added: string[] }>) {
+export function asking(ask: Ask, current: () => boolean, most = 20, apart = 125): Ask {
+  let next = 0;
+  return async (cmd, taps) => {
+    if (most-- > 0) await new Promise((r) => setTimeout(r, Math.max(0, next - Date.now())));
+    if (most < 0 || !current()) return { quote: null, added: [] };
+    next = Date.now() + apart;
+    return ask(cmd, taps);
+  };
+}
+
+/**
+ * The command of an option once it is paid for, by the server's quotes; null when it cannot be, or no quote says so. Power of
+ * the card's own colors that turns out to be missing is recycled: 星芒凝汇 is offered for one less while a unit at 沙蚀墓穴
+ * could be its target. For what targets add, no rune goes: those that cost more are left out, one after the other, or another
+ * is hit again in their place (星落). Only a quote tells which they are, as 法盾 may come from a level (踏苔蜥), or count for
+ * nothing where its unit stands (世界之壳).
+ */
+export async function paid(option: Option, ask: Ask) {
   const { play } = option;
   if (!play || play.plain) return option.cmd;
   type Priced = { pick: Pick; cmd: Record<string, unknown>; quote: PlayCostQuote | null; ok: boolean };
   const price = async (pick: Pick): Promise<Priced> => {
     const cmd = buildCommand(pick.action, pick.sel);
     const { quote, added } = await ask(cmd, play.taps);
-    // Without an answer the play goes to the server as it is.
-    const ok = !quote || (quote.isValid && quote.canPay);
+    const ok = Boolean(quote?.isValid && quote.canPay);
     const more = ok ? null : withOwnPower(pick, quote);
     return more ? price(more) : { pick, cmd: added.length ? { ...cmd, optionalCosts: [...added, ...((cmd.optionalCosts as string[]) ?? [])] } : cmd, quote, ok };
   };
   const tax = (x: Priced) => (x.quote?.isValid && x.quote.cost?.genericPower) || 0;
   let best = await price(play.pick);
-  for (let i = play.pick.sel.targets.length - 1; i >= 0 && !best.ok && tax(best) > 0; i--) {
-    const { sel } = best.pick;
-    if (sel.targets.length <= play.fewest) break;
-    const fewer = await price({ ...best.pick, sel: { ...sel, targets: sel.targets.filter((_, k) => k !== i) } });
-    if (fewer.ok || (fewer.quote?.isValid && tax(fewer) < tax(best))) best = fewer;
+  for (const id of [...new Set(play.pick.sel.targets)].reverse()) {
+    if (best.ok || !tax(best)) break;
+    const { sel, action } = best.pick;
+    const others = sel.targets.filter((t) => t !== id);
+    const again = action.requirement?.allowsRepeatedTargets && others.length > 0;
+    if (others.length < play.fewest && !again) break;
+    const targets = others.length < play.fewest ? sel.targets.map((t) => (t === id ? others[0] : t)) : others;
+    const without = await price({ ...best.pick, sel: { ...sel, targets } });
+    if (without.ok || (without.quote?.isValid && tax(without) < tax(best))) best = without;
   }
   return best.ok ? best.cmd : null;
 }
