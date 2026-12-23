@@ -92,10 +92,6 @@ public sealed partial class CoreRuleEngine
                 ["turnNumber"] = reward.TurnNumber, ["turnPlayerId"] = reward.TurnPlayerId }));
     }
 
-    private static string PublicTurnBattleWinEffectId(string effect)
-        => effect.StartsWith(TurnBattleWinRewardPrefix, StringComparison.Ordinal)
-            ? ReadTurnBattleWinReward(effect)?.InstanceId ?? "TURN_BATTLE_WIN_REWARD" : effect;
-
     private static ResolutionResult RetireTurnBattleWinRewardsForTokenDeparture(MatchState before, ResolutionResult result)
     {
         var rewards = before.UntilEndOfTurnEffects.Select(ReadTurnBattleWinReward).OfType<TurnBattleWinReward>()

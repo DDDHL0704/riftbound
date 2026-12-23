@@ -35,7 +35,7 @@ public static partial class MatchRecoveryValidator
             if (authoritativeState is not null)
                 ValidatePrivateSourceSkillSnapshot(view, authoritativeState, errors);
             if (authoritativeState is not null && view.Snapshot.Timing is { } disclosureTiming)
-                ValidateObservedDisclosureSnapshot(disclosureTiming, authoritativeState, $"snapshot for {view.PlayerId}", errors);
+                ValidateObservedDisclosureSnapshot(disclosureTiming, authoritativeState, view.PlayerId, $"snapshot for {view.PlayerId}", errors);
 
             if (view.Snapshot.Players is null)
             {
