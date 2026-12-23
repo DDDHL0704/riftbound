@@ -674,17 +674,20 @@ export function effectPlays(actions: Map<string, ObjectAction[]>, snapshot: Snap
   );
 }
 
-/** Extra costs that change nothing about the mana and power to pay: a card is shown, exhausted, destroyed or taken back. */
-const NO_FEE = /^(SHOWCASE|ENTER_READY_CANNOT_MOVE|EXHAUST_LEGEND|EXHAUST_FRIENDLY_UNIT|DESTROY_FRIENDLY_PERMANENT|RETURN_FRIENDLY_EQUIPMENT)(:|$)/;
+/**
+ * Extra costs that neither take mana or power nor stand in for some, as equipment taken back does for 鹰翼中队: a card is
+ * shown, exhausted or destroyed for one more effect.
+ */
+const NO_FEE = /^(SHOWCASE|ENTER_READY_CANNOT_MOVE|EXHAUST_LEGEND|EXHAUST_FRIENDLY_UNIT|DESTROY_FRIENDLY_PERMANENT)(:|$)/;
 
 /**
  * Whether a card can be played in a way that takes mana or power: by its price at one of its places, by an extra cost the
- * player may choose or do without, or by a target with 法盾. That one goes by the card's text too, as the table does not
- * show it on every unit that has it (踏苔蜥 from its level).
+ * player may choose or do without, by any amount of power on top (时空断裂), or by a target with 法盾. That last one goes by
+ * the card's text too, as the table does not show it on every unit that has it (踏苔蜥 from its level).
  */
-function mayCost({ requirement: req = {}, optionalCosts, steps }: ObjectAction, objects: Record<string, GameObject>, me: string) {
+function mayCost({ requirement: req = {}, optionalCosts, variablePower, steps }: ObjectAction, objects: Record<string, GameObject>, me: string) {
   const prices = [req.minimumManaCost ?? req.manaCost, ...Object.values(req.manaCostByDestination ?? {}), req.printedPowerCost, req.minimumPrintedPowerShortfall, wayCost(req)?.power];
-  if (prices.some((n) => Number(n) > 0) || optionalCosts.some((c) => !NO_FEE.test(c.id))) return true;
+  if (variablePower || prices.some((n) => Number(n) > 0) || optionalCosts.some((c) => !NO_FEE.test(c.id))) return true;
   const theirs = (o?: GameObject) => o && (o.controllerId ?? o.ownerId) !== me && ["BASE", "BATTLEFIELD"].includes(o.location?.zone);
   const aimed = steps.some((s) => s.role === "target" && s.choices.some((c) => theirs(objects[c.id])));
   return aimed && Object.values(objects).some((o) => theirs(o) && (o.tags?.some((t) => t.startsWith("法盾")) || cardInfo(o.cardNo)?.effect?.includes("法盾")));
