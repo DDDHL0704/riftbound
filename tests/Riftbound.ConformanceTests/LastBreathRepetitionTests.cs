@@ -172,6 +172,33 @@ public sealed class LastBreathRepetitionTests
         await Look(game, 2 * (amplifiers + 1));
     }
 
+    // The board a last breath remembers shows the face the other unit had then.
+    [Fact]
+    public async Task ALastBreathStillResolvesAfterAnotherUnitLostItsCopiedFace()
+    {
+        var state = AddAmplifier(RadUnitEffectTestFixture.Place(Position("UNL-053/219"), "UNIT", "P1", "BATTLEFIELD", "BF"), "AMP", "P1", "BF");
+        var game = new Driver(WithGlasses(Put(state, "SECRET", "OGN·219/298", "P2", "HAND")));
+        await Wear(game); await KillUnit(game); await Order(game); await TakeOff(game);
+        await Look(game, 2);
+    }
+
+    internal static MatchState WithGlasses(MatchState state)
+        => Put(Put(Put(Put(state, "WEARER", "OGN·219/298", "P1", "BASE"), "MODEL", Draw, "P1", "BASE"),
+            "GLASSES", "VEN·137", "P1", "BASE"), "OFF", "SFD·011/221", "P1", "HAND");
+
+    internal static async Task Wear(Driver game)
+    {
+        await game.Act("P1", new AssembleEquipmentCommand("GLASSES", "WEARER", ["ASSEMBLE_YELLOW"])); await game.Top();
+        await game.Act("P1", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", ["COPY:MODEL"]));
+        Assert.Equal(Draw, game.State.CardObjects["WEARER"].CardNo);
+    }
+
+    internal static async Task TakeOff(Driver game)
+    {
+        await game.Act("P1", new PlayCardCommand("OFF", "SFD·011/221", ["WEARER", "GLASSES"])); await game.Top();
+        Assert.Equal("OGN·219/298", game.State.CardObjects["WEARER"].CardNo);
+    }
+
     [Fact]
     public async Task RecoveryRejectsDuplicateOccurrencesAndForgedRepetitionEvidence()
     {

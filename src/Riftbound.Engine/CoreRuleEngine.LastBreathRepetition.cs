@@ -61,8 +61,7 @@ public sealed partial class CoreRuleEngine
                     || p.Value.Hand.Count != 0 || p.Value.MainDeck.Count != 0 || p.Value.RuneDeck.Count != 0)
                 || frame.CardObjects.Any(p => p.Value is null || p.Key != p.Value.ObjectId || p.Value.IsFaceDown
                     || (state.CardObjects.TryGetValue(p.Key, out var current)
-                        ? current.ObjectGeneration < p.Value.ObjectGeneration
-                            || current.ObjectGeneration == p.Value.ObjectGeneration && current.CardNo != p.Value.CardNo
+                        ? !ValidHistoricalFace(state, current, p.Value)
                         : !IsTokenObject(p.Value)))
                 || !frame.CardObjects.TryGetValue(source.ObjectId, out var before)
                 || before.ObjectGeneration != source.Generation || !IsObjectOnField(frame.PlayerZones, source.ObjectId)
