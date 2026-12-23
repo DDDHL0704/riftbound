@@ -25,6 +25,18 @@ public static class RoomIdentifiers
 
 public static class PublicMatchCreation
 {
+    // An invitation accepts and rejects the same settings as a new room.
+    public static MatchSessionOptions InvitedRoom(InviteOptionsDto invite)
+    {
+        var room = Normalize(new(invite.Format, invite.SetCode, invite.BestOf, invite.Packs, invite.OpeningRule,
+            TwoPlayerDraft: invite.TwoPlayerDraft, AllowSpectators: invite.AllowSpectators, DraftSets: invite.DraftSets));
+        var options = room.Format == MatchFormats.Sealed
+            ? MatchSessionOptions.ForSealed(room.SetCode, room.Packs, room.BestOf, room.TwoPlayerDraft, room.DraftSets)
+            : (room.BestOf == 3 ? MatchSessionOptions.ForConstructedSeries(room.OpeningRule)
+                : MatchSessionOptions.ForOpeningRule(room.OpeningRule)) with { Mode = MatchModes.Friend };
+        return options with { AllowSpectators = room.AllowSpectators };
+    }
+
     public static CreatePublicMatchOptionsDto Normalize(CreatePublicMatchOptionsDto? options)
     {
         var openingRule = options is null ? OpeningRules.Standard : options.OpeningRule;
