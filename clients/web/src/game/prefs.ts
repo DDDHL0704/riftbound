@@ -62,3 +62,8 @@ const friendOnline = switchPreference("riftbound.web.friendOnlineAlert");
 export const useFriendOnlineAlert = friendOnline.use;
 export const friendOnlineAlertOn = () => tabAlert.get() && friendOnline.get();
 export const setFriendOnlineAlert = friendOnline.set;
+
+const lobbyChat = switchPreference("riftbound.web.lobbyChat");
+/** The lobby chat stands open; a player who folds it finds it folded next time. */
+export const useLobbyChatOpen = lobbyChat.use;
+export const setLobbyChatOpen = lobbyChat.set;

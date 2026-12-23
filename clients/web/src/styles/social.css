@@ -1,15 +1,15 @@
 /* ---------- the lobby's social column: who is online, invitations, lobby chat (#1083) ---------- */
 
-/* The lobby and its social column. Wide screens put the column on the lobby's right, with what is coming up above
-   the chat, both centred together so the chat sits beside the play area rather than at the window's edge; the column
-   stays in view while the page scrolls, and the lobby widens with the screen. Narrower screens put the column after
-   the records. */
+/* The lobby's top line, the lobby and its social column. Wide screens put the column on the lobby's right, with what is
+   coming up above the chat, both centred together so the chat sits beside the play area rather than at the window's
+   edge; the column stays in view while the page scrolls, and the lobby widens with the screen. Narrower screens put the
+   column after the records. */
 .lobby-shell {
   position: relative;
   width: min(1120px, 100%);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 28px;
+  gap: 16px 28px;
 }
 @media (min-width: 1280px) {
   /* Room between the window's edges and the column, growing with the screen. */
@@ -19,20 +19,24 @@
   .lobby-shell--social {
     width: min(1880px, 100%);
     grid-template-columns: minmax(0, 1fr) clamp(280px, 21vw, 360px);
-    grid-template-areas: "lobby social";
+    grid-template-areas:
+      "bar bar"
+      "lobby social";
     align-items: start;
-    gap: 28px;
+  }
+  .lobby-shell--social .lobby__bar {
+    grid-area: bar;
   }
   .lobby-shell--social .lobby {
     grid-area: lobby;
     width: 100%;
   }
-  /* From the title row's top to near the window's bottom. */
+  /* From under the top line to near the window's bottom. */
   .lobby-shell--social .social {
     grid-area: social;
     position: sticky;
-    top: 5vh;
-    height: min(880px, calc(95vh - 24px));
+    top: var(--lobby-top);
+    height: min(880px, calc(100vh - var(--lobby-top) - 88px));
   }
 }
 
