@@ -56,7 +56,7 @@
   }
   /* The gear's tags have the card's own width now, so the next unit's stay clear of them. */
   .field__row .obj__gear {
-    margin-inline: -2px;
+    --out: 2px;
   }
   .field :is(.card__power, .card__damage, .field__might) {
     --badge: max(24px, calc(var(--unit-w) * 0.2));
