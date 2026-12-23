@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { client, GameClient, readableError } from "../net/client";
 import type { PreconstructedDeck, Prompt } from "../game/types";
-import { decide, type Level } from "./policy";
+import { decide, paid, type Level } from "./policy";
 import { sideboardSplit, takesSideboard } from "../game/opening";
 import { movePracticeSetup, NEW_ROOM, practiceSetup, savePracticeSetup, type PracticeSetup } from "../game/practiceRooms";
 import { loadPreconstructed } from "../game/preconstructed";
@@ -153,15 +153,10 @@ class PracticeBot {
       if (this.tried.size > 40) this.tried.delete(this.tried.keys().next().value!);
       for (const option of decide(prompt, snapshot, handle, this.meta.level)) {
         if (tried.has(option.key)) continue;
-        let cmd = option.cmd;
-        if (option.play && !option.play.plain) {
-          // Quote the play like the table does (one round trip, missing mana covered by rune taps); skip what can't be paid.
-          const { quote, added } = await this.client.quotePlayWithTaps(cmd, option.play.taps);
-          if (added.length) cmd = { ...cmd, optionalCosts: [...added, ...((cmd.optionalCosts as string[]) ?? [])] };
-          if (quote && !(quote.isValid && quote.canPay)) {
-            tried.add(option.key);
-            continue;
-          }
+        const cmd = await paid(option, (play, taps) => this.client.quotePlayWithTaps(play, taps));
+        if (!cmd) {
+          tried.add(option.key);
+          continue;
         }
         await new Promise((r) => setTimeout(r, option.pause));
         if (this.client.state.prompt !== prompt || prompt === this.stale) return;
