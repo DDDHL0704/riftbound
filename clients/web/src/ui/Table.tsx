@@ -96,6 +96,7 @@ import { usePlayBlock } from "./table/playBlock";
 import { ResultPanel } from "./table/ResultPanel";
 import { endReason, gameOver } from "../game/endReason";
 import { RuneBar } from "./table/RuneBar";
+import { SendingNote } from "./table/SendingNote";
 import { TurnBanner } from "./table/TurnBanner";
 import { ZoneViewer } from "./table/ZoneViewer";
 import { DeckViewer } from "./table/DeckViewer";
@@ -1120,6 +1121,9 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           )}
 
           <TurnBanner banner={over ? null : banner} turnNumber={snapshot.turnNumber} />
+
+          {/* A lost connection has its own strip in the same place. */}
+          <SendingNote waiting={busy && !state.connectionNote} />
 
           {over && landed && looking && (
             <button className="btn btn--primary result__back" onClick={() => setLooking(false)}>
