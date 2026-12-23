@@ -9,8 +9,9 @@ namespace Riftbound.ConformanceTests;
 public sealed partial class ConformanceFixtureRunnerTests
 {
 
+    // CN 107.1.c, 457: a permanent lives in the base of the player who controls it.
     [Fact]
-    public async Task P4BattleCleanupRecallsTemporarilyControlledAttackerToOwnerBase()
+    public async Task P4BattleCleanupRecallsTemporarilyControlledAttackerToItsControllersBase()
     {
         var state = PunishmentState(mana: 0) with
         {
@@ -47,7 +48,7 @@ public sealed partial class ConformanceFixtureRunnerTests
 
         var result = await new CoreRuleEngine().ResolveAsync(
             state,
-            new PlayerIntent("intent-p4-battle-cleanup-recall-owner-base", "P1", "DECLARE_BATTLE"),
+            new PlayerIntent("intent-p4-battle-cleanup-recall-controller-base", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
                 ["P2-OWNED-CONTROLLED-ATTACKER"],
@@ -64,8 +65,8 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.Equal("BATTLE_CLEANUP_ATTACKER_RECALL", recalledEvent.Payload["reason"]);
 
         Assert.Empty(result.State.PlayerZones["P1"].Battlefields);
-        Assert.Empty(result.State.PlayerZones["P1"].Base);
-        Assert.Equal(["P2-OWNED-CONTROLLED-ATTACKER"], result.State.PlayerZones["P2"].Base);
+        Assert.Equal(["P2-OWNED-CONTROLLED-ATTACKER"], result.State.PlayerZones["P1"].Base);
+        Assert.Empty(result.State.PlayerZones["P2"].Base);
         Assert.Equal(["P2-BATTLEFIELD-DEFENDER"], result.State.PlayerZones["P2"].Battlefields);
         var attackerState = result.State.CardObjects["P2-OWNED-CONTROLLED-ATTACKER"];
         Assert.Equal("P2", attackerState.OwnerId);
@@ -73,7 +74,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.Equal(0, attackerState.Damage);
         Assert.False(attackerState.IsAttacking);
         var attackerLocation = result.State.ObjectLocations["P2-OWNED-CONTROLLED-ATTACKER"];
-        Assert.Equal("P2", attackerLocation.PlayerId);
+        Assert.Equal("P1", attackerLocation.PlayerId);
         Assert.Equal("BASE", attackerLocation.Zone);
         Assert.Null(attackerLocation.BattlefieldObjectId);
         Assert.Empty(result.State.StackItems);

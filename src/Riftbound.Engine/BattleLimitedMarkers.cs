@@ -155,6 +155,12 @@ internal static class BattleLimitedMarkers
         }
         return result;
     }
+    /// <summary>Everyone who has had a role in the battle at this battlefield, whether or not they are still there.</summary>
+    internal static IEnumerable<ObjectBinding> Fighters(MatchState state, string battlefield)
+        => ScopeFor(state, battlefield) is not { } scope ? [] : state.UntilEndOfTurnEffects
+            .Select(text => TryRole(text, out var role) ? role : null).OfType<BattleFirstRole>()
+            .Where(role => role.Scope == scope && role.Role is "ATTACKER" or "DEFENDER")
+            .Select(role => new ObjectBinding(role.SourceObjectId, role.SourceGeneration));
     internal static BattleFirstRole? First(MatchState state, BattleLimitedScope scope, string source, long generation, string role)
     {
         var entries = state.UntilEndOfTurnEffects.Where(v => v.StartsWith(RolePrefix, StringComparison.Ordinal))

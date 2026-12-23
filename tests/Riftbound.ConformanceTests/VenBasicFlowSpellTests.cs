@@ -335,8 +335,12 @@ public sealed class VenBasicFlowSpellTests
             var prompts = result?.Prompts ?? ResolutionResult.BuildPrompts(State);
             var views = State.Seats.Keys.ToDictionary(p => p, p => new RecoveredPlayerView(p, State.Tick, sequence, snapshots[p], State.Tick, sequence, prompts[p]));
             var spectator = MatchReplayRedactor.BuildSpectatorFrame(State.RoomId, State.Tick, sequence, [], State);
-            var errors = MatchRecoveryValidator.Validate(State.RoomId, sequence, Commands(), Events(), views, State, State.Tick, spectator);
-            return new(State.RoomId, State.Tick, sequence, Commands(), Events(), views, errors, State, initial, spectator) { OpeningSeed = initial.Seed };
+            // A match taken up again starts its record at the position it was saved in.
+            var resumed = initial.Tick > 0;
+            var errors = MatchRecoveryValidator.Validate(State.RoomId, sequence, Commands(), Events(), views, State, State.Tick, spectator,
+                initial.Tick, resumed ? initial.Seats : null);
+            return new(State.RoomId, State.Tick, sequence, Commands(), Events(), views, errors, State, initial, spectator)
+                { OpeningSeed = initial.Seed, IsDevelopmentResume = resumed };
         }
         internal async Task ActRetained(ConformanceCommand retained, bool expectedAccepted)
         {

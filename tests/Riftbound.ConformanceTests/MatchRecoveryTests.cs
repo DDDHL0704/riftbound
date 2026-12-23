@@ -20427,9 +20427,9 @@ public sealed class MatchRecoveryTests
                     "defendingPlayerId": "bob",
                     "winnerPlayerId": "bob",
                     "attackerObjectIds": [],
-                    "defenderObjectIds": ["defender-1"],
+                    "defenderObjectIds": ["attacker-1", "defender-1"],
                     "survivingAttackerObjectIds": [],
-                    "survivingDefenderObjectIds": ["defender-1"],
+                    "survivingDefenderObjectIds": ["attacker-1", "defender-1"],
                     "destroyedObjectIds": [],
                     "relatedEventKinds": ["BATTLE_CLOSED"]
                 },
@@ -20441,10 +20441,10 @@ public sealed class MatchRecoveryTests
                     "battlefieldId": "battlefield-1",
                     "attackingPlayerId": "alice",
                     "defendingPlayerId": "bob",
-                    "winnerPlayerId": null,
-                    "attackerObjectIds": [],
+                    "winnerPlayerId": "alice",
+                    "attackerObjectIds": ["attacker-1"],
                     "defenderObjectIds": [],
-                    "survivingAttackerObjectIds": [],
+                    "survivingAttackerObjectIds": ["attacker-1"],
                     "survivingDefenderObjectIds": [],
                     "destroyedObjectIds": [],
                     "relatedEventKinds": ["BATTLE_CLOSED"]
@@ -20465,11 +20465,11 @@ public sealed class MatchRecoveryTests
 
         var errors = MatchRecoveryValidator.Validate("room-a", 0, [], [], playerViews);
 
-        // Only the second battle has nobody on either side.
+        // In the first battle the attacker changed hands; in the second it had nobody to fight.
         Assert.Single(
             errors,
             error => error.Contains(
-                "snapshot for alice timing battle resolution item participant object id list must not be empty",
+                "snapshot for alice timing battle resolution item participant object id list must name at least two units",
                 StringComparison.Ordinal));
     }
 
@@ -39103,9 +39103,9 @@ public sealed class MatchRecoveryTests
                     "bob",
                     "bob",
                     [],
-                    ["defender-1"],
+                    ["attacker-1", "defender-1"],
                     [],
-                    ["defender-1"],
+                    ["attacker-1", "defender-1"],
                     [],
                     ["BATTLE_CLOSED"]),
                 new(
@@ -39116,10 +39116,10 @@ public sealed class MatchRecoveryTests
                     "battlefield-1",
                     "alice",
                     "bob",
-                    null,
+                    "alice",
+                    ["attacker-1"],
                     [],
-                    [],
-                    [],
+                    ["attacker-1"],
                     [],
                     [],
                     ["BATTLE_CLOSED"])
@@ -39135,10 +39135,10 @@ public sealed class MatchRecoveryTests
             authoritativeState,
             currentTick: 2);
 
-        // Only the second battle has nobody on either side.
+        // In the first battle the attacker changed hands; in the second it had nobody to fight.
         Assert.Equal(
-            "authoritative state battle resolution battle-resolution-2 participant object list must not be empty",
-            Assert.Single(errors, error => error.EndsWith("list must not be empty", StringComparison.Ordinal)));
+            "authoritative state battle resolution battle-resolution-2 participant object list must name at least two units",
+            Assert.Single(errors, error => error.EndsWith("list must name at least two units", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -172748,11 +172748,11 @@ public sealed class MatchRecoveryTests
                 ["battlefieldId"] = "battlefield-1",
                 ["attackingPlayerId"] = "alice",
                 ["defendingPlayerId"] = "bob",
-                ["winnerPlayerId"] = "alice",
+                ["winnerPlayerId"] = "bob",
                 ["attackerObjectIds"] = Array.Empty<string>(),
-                ["defenderObjectIds"] = new[] { "defender-1" },
+                ["defenderObjectIds"] = new[] { "attacker-1", "defender-1" },
                 ["survivingAttackerObjectIds"] = Array.Empty<string>(),
-                ["survivingDefenderObjectIds"] = Array.Empty<string>(),
+                ["survivingDefenderObjectIds"] = new[] { "attacker-1" },
                 ["destroyedObjectIds"] = new[] { "defender-1" },
                 ["relatedEventKinds"] = new[] { "BATTLE_CLOSED" }
             },
@@ -172765,12 +172765,12 @@ public sealed class MatchRecoveryTests
                 ["battlefieldId"] = "battlefield-1",
                 ["attackingPlayerId"] = "alice",
                 ["defendingPlayerId"] = "bob",
-                ["winnerPlayerId"] = null,
-                ["attackerObjectIds"] = Array.Empty<string>(),
+                ["winnerPlayerId"] = "bob",
+                ["attackerObjectIds"] = new[] { "attacker-1" },
                 ["defenderObjectIds"] = Array.Empty<string>(),
                 ["survivingAttackerObjectIds"] = Array.Empty<string>(),
                 ["survivingDefenderObjectIds"] = Array.Empty<string>(),
-                ["destroyedObjectIds"] = Array.Empty<string>(),
+                ["destroyedObjectIds"] = new[] { "attacker-1" },
                 ["relatedEventKinds"] = new[] { "BATTLE_CLOSED" }
             }
         };
@@ -172792,11 +172792,11 @@ public sealed class MatchRecoveryTests
             currentTick: 3,
             spectatorReplayFrame: spectatorReplayFrame);
 
-        // Only the second battle has nobody on either side.
+        // In the first battle the attacker changed hands; in the second it had nobody to fight.
         Assert.Single(
             errors,
             error => error.Contains(
-                "spectator replay frame timing battle resolution item participant object id list must not be empty",
+                "spectator replay frame timing battle resolution item participant object id list must name at least two units",
                 StringComparison.Ordinal));
     }
 

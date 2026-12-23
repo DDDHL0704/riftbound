@@ -122,9 +122,11 @@ public sealed class Ven014And030EmpoweredCombatConsumerTests
             PlayerZones = new Dictionary<string, PlayerZones>(state.PlayerZones) { ["P1"] = state.PlayerZones["P1"] with { Base = [..state.PlayerZones["P1"].Base, ..added] } },
             RunePools = new Dictionary<string, RunePool> { ["P1"] = RunePool.Empty, ["P2"] = RunePool.Empty } };
     }
-    internal static async Task FinishCombat(Driver game)
+    internal static Task FinishCombat(Driver game) => FightUntil(game, () => game.Events().Any(e => e.Event.Kind == "BATTLE_CLOSED"));
+    // Both pass, fight and assign their damage until then.
+    internal static async Task FightUntil(Driver game, Func<bool> reached)
     {
-        for (var step = 0; step < 40 && !game.Events().Any(e => e.Event.Kind == "BATTLE_CLOSED"); step++)
+        for (var step = 0; step < 40 && !reached(); step++)
         {
             var prompts = ResolutionResult.BuildPrompts(game.State);
             var assignment = prompts.Values.FirstOrDefault(p => p.Candidates?.Any(c => c.Action == CommandTypes.AssignCombatDamage && c.Enabled) == true);
@@ -139,7 +141,7 @@ public sealed class Ven014And030EmpoweredCombatConsumerTests
                 await game.Act(actor, new DeclareBattleCommand(battle.BattlefieldObjectId!, battle.AttackerObjectIds, battle.DefenderObjectIds, ["COMBAT_ASSIGNMENT"]));
             }
         }
-        Assert.Contains(game.Events(), e => e.Event.Kind == "BATTLE_CLOSED");
+        Assert.True(reached());
     }
     private static int Might(MatchState state) => JsonSerializer.SerializeToElement(ResolutionResult.BuildSnapshots(state)["P1"], Json)
         .GetProperty("players").GetProperty("P1").GetProperty("objects").GetProperty("UNIT").GetProperty("effectivePower").GetInt32();

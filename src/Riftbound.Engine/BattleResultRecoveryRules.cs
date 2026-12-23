@@ -24,8 +24,8 @@ internal static class BattleResultRecoveryRules
             || c.WinnerPlayerId is not null && c.WinnerPlayerId != c.AttackingPlayerId && c.WinnerPlayerId != c.DefendingPlayerId
             || c.AttackerObjectIds is null || c.DefenderObjectIds is null || c.SurvivingAttackerObjectIds is null
             || c.SurvivingDefenderObjectIds is null || c.DestroyedObjectIds is null || c.RelatedEventKinds is null
-            // One side may be empty: its only unit can have been taken over during the battle.
-            || c.PublicObjectBindings is null || c.AttackerObjectIds.Count + c.DefenderObjectIds.Count == 0) return false;
+            // Each side brought a unit (CN 463), but one side's may all have been taken over since (CN 323.2.b).
+            || c.PublicObjectBindings is null || c.AttackerObjectIds.Count + c.DefenderObjectIds.Count < 2) return false;
         var all = c.AttackerObjectIds.Concat(c.DefenderObjectIds).ToArray();
         return all.All(id => !string.IsNullOrWhiteSpace(id)) && all.Distinct(StringComparer.Ordinal).Count() == all.Length
             && c.SurvivingAttackerObjectIds.All(c.AttackerObjectIds.Contains)
