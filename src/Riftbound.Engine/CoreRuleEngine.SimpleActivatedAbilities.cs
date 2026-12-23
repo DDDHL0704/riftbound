@@ -73,10 +73,10 @@ public sealed partial class CoreRuleEngine
         if (!result.Accepted) return result;
         var markers = result.State.UntilEndOfTurnEffects.ToHashSet(StringComparer.Ordinal);
         foreach (var item in result.State.StackItems) {
-            if (item.TargetGenerations is null || item.EmpowerActivation is not null) continue;
-            var prior = before.StackItems.FirstOrDefault(i => i.StackItemId == item.StackItemId);
-            if (prior?.TargetGenerations is not null && prior.TargetObjectIds.SequenceEqual(item.TargetObjectIds)) continue;
-            if (item.TargetObjectIds.Any(id => before.CardObjects.TryGetValue(id, out var target)
+            if (item.EmpowerActivation is not null) continue;
+            var targets = Chosen(item);
+            if (before.StackItems.FirstOrDefault(i => i.StackItemId == item.StackItemId) is { } prior && Chosen(prior).SequenceEqual(targets)) continue;
+            if (targets.Any(id => before.CardObjects.TryGetValue(id, out var target)
                 && IsObjectOnField(before.PlayerZones, id) && !target.IsFaceDown
                 && target.Tags.Contains(CardObjectTags.UnitCard) && target.ControllerId != item.ControllerId))
                 markers.Add(EnemyUnitTargetMarker(item.ControllerId));
@@ -84,6 +84,10 @@ public sealed partial class CoreRuleEngine
         if (markers.Count == result.State.UntilEndOfTurnEffects.Count) return result;
         var next = result.State with { UntilEndOfTurnEffects = markers.Order(StringComparer.Ordinal).ToArray() };
         return result with { State = next, Snapshots = ResolutionResult.BuildSnapshots(next), Prompts = BuildCorePrompts(next) };
+
+        // Until a skill's targets are bound to the objects they name, nothing has been chosen for it yet.
+        static string[] Chosen(StackItemState item)
+            => item is { TargetGenerations: null, RepeatExecutions: null, ModeExecutions: null } ? [] : DeclaredTargets(item).ToArray();
     }
 
     internal static string[] SimpleActivationDiscardChoices(MatchState state, string actor, bool anyCard = false)

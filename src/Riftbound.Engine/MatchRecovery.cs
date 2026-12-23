@@ -1810,6 +1810,8 @@ public static partial class MatchRecoveryValidator
             && !CoreRuleEngine.ValidCeasedUnitHeldSource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
             && !HasValidatedCeasedBattlefieldUnitEventSource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
             && !(sourceObjectId is not null && departedTokens.Contains(sourceObjectId))
+            // A spell that is still having cards played is in no zone, but what it has already set off may be waiting.
+            && !(sourceObjectId is not null && authoritativeState?.PendingEffectPlay?.Parent.SourceObjectId == sourceObjectId)
             && !HasValidatedCeasedUnitEventTurnPlaySource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
             && !HasValidatedCeasedBombSource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
             && !HasValidatedCeasedBeginningRuneSource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
@@ -4528,9 +4530,11 @@ public static partial class MatchRecoveryValidator
             errors.Add("obsolete held resolution choice");
         if (state.PendingCardChoice is { ChoiceWindow: CoreRuleEngine.TriggerCostWindow or CoreRuleEngine.OptionalTriggerWindow } creationCost
             && !CoreRuleEngine.ValidTriggerCostChoice(state, creationCost)) errors.Add("invalid trigger cost choice");
+        // CN 158.3: a skill earned halfway through an effect waits until that whole effect, with every card it plays, is done.
         foreach (var item in state.StackItems)
             if (CoreRuleEngine.NeedsTriggerCostConfirmation(item)
-                && (state.PriorityPlayerId is not null || state.PendingCardChoice is null && state.PendingPayment is null && state.TriggerQueue.Count == 0))
+                && (state.PriorityPlayerId is not null || state.PendingCardChoice is null && state.PendingPayment is null
+                    && state.PendingEffectPlay is null && state.TriggerQueue.Count == 0))
                 errors.Add("unconfirmed trigger cost");
         if (state.PendingPayment is { PaymentWindow: CoreRuleEngine.TriggerCostWindow } triggerCost
             && !CoreRuleEngine.ValidTriggerCostPayment(state, triggerCost)) errors.Add("invalid trigger cost payment");
@@ -4684,7 +4688,10 @@ public static partial class MatchRecoveryValidator
             if (item.CompletedHandExecutions < 0 || item.CompletedHandExecutions > item.EffectRepeatCount
                 || item.CompletedHandExecutions > 0 && !CoreRuleEngine.TryGetRevealedHandChoiceSpec(item, out _))
                 errors.Add("invalid revealed hand execution count");
-        if (state.PendingEffectPlay is { Parent.DeckPlaySequence: null, Parent.ObservedPlayPermission: null } handPlay && (handPlay.RevealedHand is not null
+        // 带回响的法术停在第几次执行，就按那一次的目标核对。
+        var effectPlay = state.PendingEffectPlay is { } paused
+            ? paused with { Parent = CoreRuleEngine.ActiveRepeatExecution(paused.Parent) } : null;
+        if (effectPlay is { Parent.DeckPlaySequence: null, Parent.ObservedPlayPermission: null } handPlay && (handPlay.RevealedHand is not null
             || handPlay.Parent.BorrowedExhaust is not null
             || P4ActivatedAbilityCatalog.TryGetByEffectKind(handPlay.Parent.EffectKind, out var ability)
                 && ability.SimpleEffect?.ReturnsFriendlyUnitThenFreePlayUpToPower == true
@@ -4744,7 +4751,7 @@ public static partial class MatchRecoveryValidator
             && !CoreRuleEngine.ValidLinkedExileEffectPlay(state, foreignPlay)
             && !CoreRuleEngine.ValidSelfBanishReplayEffectPlay(state, foreignPlay))
             errors.Add("invalid foreign graveyard effect-play continuation");
-        if (state.PendingEffectPlay is { } graveyard && graveyard.Parent.RecastContext is null
+        if (effectPlay is { } graveyard && graveyard.Parent.RecastContext is null
             && graveyard.DestinationPolicy != "STACK"
             && (graveyard.SourceZone == "GRAVEYARD"
                 || CardBehaviorRegistry.TryGetByEffectKind(graveyard.Parent.EffectKind, out var graveyardBehavior)
@@ -4752,7 +4759,7 @@ public static partial class MatchRecoveryValidator
             && !CoreRuleEngine.ValidGraveyardUnitEffectPlay(state, graveyard))
             errors.Add("invalid graveyard unit effect-play continuation");
 
-        if (state.PendingEffectPlay is { } banished && BanishPlayRecoveryRules.Applies(banished)
+        if (effectPlay is { } banished && BanishPlayRecoveryRules.Applies(banished)
             && !BanishPlayRecoveryRules.Valid(state, banished))
             errors.Add("invalid banished unit effect-play continuation");
 
@@ -4996,10 +5003,10 @@ public static partial class MatchRecoveryValidator
         {
             var top = state.StackItems.LastOrDefault();
             if (choice.DeckContext is not { } context || top is null || context.StackItemId != top.StackItemId
-                || context.ExecutionIndex != top.CompletedDeckExecutions || top.DeckChoiceCompleted
+                || context.ExecutionIndex != CoreRuleEngine.DeckLookIndex(top) || top.DeckChoiceCompleted
                 || choice.PlayerId != top.ControllerId || choice.SourceObjectId != top.SourceObjectId
                 || !CoreRuleEngine.TryGetDeckChoiceBehavior(state,top, out var behavior)
-                || !(CoreRuleEngine.ObservedRemainingDeckCards(state,top,top.ControllerId,top.CompletedDeckExecutions)
+                || !(CoreRuleEngine.ObservedRemainingDeckCards(state,top,top.ControllerId,context.ExecutionIndex)
                     ?? state.PlayerZones[top.ControllerId].MainDeck.Take(behavior.MainDeckLookCount).ToArray()).SequenceEqual(choice.ContextObjectIds))
                 errors.Add("invalid private deck choice continuation");
             else
@@ -5007,7 +5014,8 @@ public static partial class MatchRecoveryValidator
                 var legal = choice.ContextObjectIds.Where(id => CoreRuleEngine.DeckChoiceTargetAllowed(state, behavior, id)).ToArray();
                 var required = behavior.MinTargetCount != 0 && legal.Length > 0 ? 1 : 0;
                 if (!legal.SequenceEqual(choice.LegalObjectIds) || choice.RequiredCount != required
-                    || choice.MaxCount != (legal.Length > 0 ? 1 : 0) || choice.EffectKind != top.EffectKind)
+                    || choice.MaxCount != (legal.Length > 0 ? 1 : 0)
+                    || choice.EffectKind != CoreRuleEngine.ActiveRepeatExecution(top).EffectKind)
                     errors.Add("invalid private deck choice permissions");
             }
         }

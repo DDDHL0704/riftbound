@@ -3246,7 +3246,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             events.Add(exhaustedEvent);
         }
 
-        using (var costReplacements = PrepareDestructionReplacements(state with { PlayerExperience = playerExperience }, playerZones, cardObjects, runePools, plan.DestroyedAdditionalCostTargetObjectIds))
+        // The card being paid for is already on the chain when its cost asks a question.
+        using (var costReplacements = PrepareDestructionReplacements(state with { PlayerExperience = playerExperience }, playerZones, cardObjects, runePools,
+            plan.DestroyedAdditionalCostTargetObjectIds, shownState: nextState))
         {
             events.AddRange(costReplacements.Events);
             foreach (var additionalCostTargetObjectId in plan.DestroyedAdditionalCostTargetObjectIds.Where(id => !costReplacements.Replaced.Contains(id)))
@@ -3270,9 +3272,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         // A replacement pays the additional cost, but leaves no destroyed unit
-        // whose costs can authorize a graveyard play. Keep that result on the chain.
+        // whose costs can authorize a graveyard play. Keep that result on the chain,
+        // for every execution: none of them has a unit left to play.
         if (behavior.RequiresTargetCostsAtMostDestroyedAdditionalCostUnit && destroyedAdditionalCostOwnerIds.Count == 0)
-            stackItem = stackItem with { EffectPlayCompleted = true };
+            stackItem = stackItem with { EffectPlayCompleted = true,
+                CompletedRepeatExecutions = Math.Max(0, (stackItem.RepeatExecutions?.Count ?? 0) - 1) };
         if (stackItem.LegendPlayCost is not null || stackItem.EffectPlayCompleted)
             nextState = nextState with { StackItems = nextState.StackItems.Select(item =>
                 item.StackItemId == stackItem.StackItemId ? stackItem : item).ToArray() };
@@ -4330,11 +4334,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return existingEffectIds;
         }
 
-        // CN 820.2: each Echo execution has its own choices, declared with the spell.
-        return AddEzrealEnemyTargetChoices(state, existingEffectIds, playerId,
-            spell.ModeExecutions?.SelectMany(mode => mode.Execution.TargetObjectIds)
-                ?? spell.RepeatExecutions?.SelectMany(execution => execution.TargetObjectIds)
-                ?? spell.TargetObjectIds);
+        return AddEzrealEnemyTargetChoices(state, existingEffectIds, playerId, DeclaredTargets(spell));
     }
 
     private static IReadOnlyList<string> AddEzrealEnemyTargetChoices(
@@ -15344,7 +15344,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 && ValidateTargetGroup(state, behavior, targetObjectIds) == TargetGroupValidationFailure.TotalPowerExceeded;
             var errorMessage = totalPowerExceeded
                 ? $"所选单位总战力不能超过 {behavior.MaxTotalTargetPower}。"
-                : $"{behavior.DisplayName}需要选择 {DescribeTargetCount(state, intent.PlayerId, behavior, command.SourceObjectId)} {DescribeTargetScope(targetScope)}。";
+                : $"{behavior.DisplayName}需要选择 {DescribeTargetCount(state, intent.PlayerId, behavior, command.SourceObjectId)} {DescribeTargetScope(targetScope, behavior.MinTargetCount)}。";
             rejection = Reject(
                 state,
                 errorMessage,
@@ -16356,7 +16356,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 ? resolvedItem.InsightContext is { Kind: "DUEL", ReturnFocusPlayerId: not null } insight
                     ? insight.ReturnFocusPlayerId : resolvedItem.DamageDistribution?.ReturnFocusPlayerId ?? resolvedItem.FieldContext?.ReturnFocusPlayerId ?? NextPlayerIdAfter(state, resolvedItem.ControllerId)
                 : null;
-            var nextPriorityPlayerId = returnsToBattleResponse
+            // An effect that still has a card to play is not done resolving: nobody holds priority yet, whatever is below it.
+            var nextPriorityPlayerId = stackResolution.PendingEffectPlay is not null ? null
+                : returnsToBattleResponse
                 ? BattleResponsePriorityPlayerId(state, resolvedItem.ControllerId)
                 : pendingHandChoice is not null || pendingCardChoice is not null || pendingPayment is not null || nextStack.Length == 0 || queuedTriggers.Length > 1
                 ? null
@@ -20714,7 +20716,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             && !targetState.IsFaceDown;
     }
 
-    private static string DescribeTargetScope(string targetScope) => targetScope switch
+    private static string DescribeTargetScope(string targetScope, int minTargetCount) => targetScope switch
     {
         CardTargetScopes.FriendlyEquipment => "件友方装备作为目标",
         CardTargetScopes.Battlefield => "处战场作为目标",
@@ -20735,7 +20737,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         CardTargetScopes.ControlledBattlefieldThenFriendlyUnit => "个目标（先选你控制的战场，再选位于别处的友方单位）",
         CardTargetScopes.FriendlyBaseUnitThenBattlefield => "个目标（先选己方基地中的单位，再选战场）",
         CardTargetScopes.BattlefieldThenEnemyUnit => "个目标（先选战场，再选该处的敌方单位）",
-        CardTargetScopes.FriendlyOccupiedBattlefieldThenEnemyUnit => "个目标（先选有己方单位的战场，再选位于其他位置的敌方单位）",
+        CardTargetScopes.FriendlyOccupiedBattlefieldThenEnemyUnit => minTargetCount == 1
+            ? "个目标（先选有己方单位的战场，然后可选位于其他位置的敌方单位）" : "个目标（先选有己方单位的战场，再选位于其他位置的敌方单位）",
         CardTargetScopes.FriendlyUnitThenFriendlyUnit => "个不同的友方单位作为目标",
         CardTargetScopes.FriendlyThenEnemyUnits => "个目标（先选友方单位，再选敌方单位）",
         CardTargetScopes.EnemyThenFriendlyUnits => "个目标（先选敌方单位，再选友方单位）",
@@ -20860,7 +20863,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return ResolveSelfCopyTokenPlay(state, stackItem, selfCopyBehavior);
         if (CardBehaviorRegistry.TryGetByEffectKind(stackItem.EffectKind, out var choiceBehavior)
             && (choiceBehavior.MayPayPowerToGainControlAndRemakeSpellChoices || choiceBehavior.GainsControlOfTargetStackSpell))
-            return ResolveSpellControl(state, stackItem, choiceBehavior);
+            return ResolveSpellControl(state, stackItem, choiceBehavior, deferCompletion);
         if (stackItem.AttachmentObserver is not null) return ResolveAttachmentObserver(state, stackItem);
         if (stackItem.HandDiscardObserver is not null) return ResolveHandDiscardObserver(state, stackItem);
         if (stackItem.MovementObserver is not null) return ResolveMovementObserver(state, stackItem);
@@ -21056,7 +21059,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             var invalidCards = state.CardObjects.ToDictionary(p => p.Key, p => p.Value);
             var invalidEvents = new List<GameEvent>();
             ResolvePermanentPlaySourceInstructions(state, stackItem, behavior, invalidZones, invalidCards, invalidEvents);
-            CompleteSpellSource(invalidZones, invalidCards, stackItem, behavior, invalidEvents);
+            if (!deferCompletion) CompleteSpellSource(invalidZones, invalidCards, stackItem, behavior, invalidEvents);
             return new StackResolutionResult(
                 invalidZones,
                 invalidCards,
@@ -21082,7 +21085,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         if (!confirmPermanent && behavior.DeckPlayKind.Length > 0 && !stackItem.EffectPlayCompleted)
             return BeginDeckPlaySequence(state, stackItem, behavior);
         if (!confirmPermanent && IsDeferredDeckChoice(behavior) && !stackItem.DeckChoiceCompleted)
-            return BeginDeckChoice(state, stackItem, behavior);
+            return BeginDeckChoice(state, stackItem, behavior, deferCompletion, repeatDamageDestroyTargets);
         stackItem = ResolveTargetGroup(state, MaskTargetsNoLongerLegal(state, stackItem, behavior), behavior);
         if (behavior.DamageAlternativeDrawCount > 0)
         {
@@ -21098,7 +21101,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return BeginRecastPlay(state, stackItem);
         if (!stackItem.EffectPlayCompleted && !string.IsNullOrEmpty(behavior.EffectPlaySourceZone)
             && (!behavior.PlaysSourceToBaseAsUnit || stackItem.SourceConfirmed))
-            return BeginEffectPlay(state, stackItem, behavior);
+            return BeginEffectPlay(state, stackItem, behavior, deferCompletion, repeatDamageDestroyTargets);
         var playerZones = NormalizeZonesForSeats(state);
         var cardObjects = state.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         var untilEndOfTurnEffects = state.UntilEndOfTurnEffects
@@ -22777,8 +22780,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     if (behavior.GrantsActivatedAbilityUntilEndOfTurn is not null)
                         targetState = GrantTemporaryActivation(state, stackItem, targetState, events);
 
-                    ScheduleTurnBattleWinReward(state, stackItem, behavior, targetState, repeatIndex,
-                        untilEndOfTurnEffects, events);
+                    ScheduleTurnBattleWinReward(state, stackItem, behavior, targetState,
+                        stackItem.CompletedRepeatExecutions + repeatIndex, untilEndOfTurnEffects, events);
 
                     if (behavior.ReadiesTarget && !behavior.GainsControlOfTargetToBattlefield
                         || behavior.RuneReadyCountIfShowcase > 0

@@ -63,8 +63,12 @@ public sealed partial class AttachedSelfDestructionReplacementTests
         var (initial, run) = await OpenTwoGuardians(); var p = run.State.PendingRuleChoice!;
         var changed = run.State.CardObjects["ANGEL"] with { ObjectGeneration = run.State.CardObjects["ANGEL"].ObjectGeneration + 1 };
         var cards = new Dictionary<string, CardObjectState>(run.State.CardObjects) { ["ANGEL"] = changed };
-        var forged = run.State with { CardObjects = cards, PendingRuleChoice = p with { Origin = p.Origin with {
-            CardObjects = new Dictionary<string, CardObjectState>(p.Origin.CardObjects) { ["ANGEL"] = changed } } } };
+        // The question shows the position it is asked on, so a coherent change reaches that one too.
+        var shown = p.Request.Preview!;
+        var forged = run.State with { CardObjects = cards, PendingRuleChoice = p with {
+            Origin = p.Origin with { CardObjects = new Dictionary<string, CardObjectState>(p.Origin.CardObjects) { ["ANGEL"] = changed } },
+            Request = p.Request with { Preview = shown with {
+                CardObjects = new Dictionary<string, CardObjectState>(shown.CardObjects) { ["ANGEL"] = changed } } } } };
         var frame = GuardianFrame(initial, run, forged); Assert.Empty(GuardianErrors(frame));
         var originalCommands = JsonSerializer.Serialize(run.Commands(), Json);
         var genuine = await MatchActionLogReplayer.VerifyFinalStateAsync(initial, run.Commands(), run.State, new CoreRuleEngine(), default, run.Events());
