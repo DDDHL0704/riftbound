@@ -116,8 +116,11 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
             foreach (var viewer in new[] { "P1", "P2" })
             {
                 var effects = Assert.IsAssignableFrom<IEnumerable<Dictionary<string, object?>>>(snapshots[viewer].Timing["continuousEffects"]);
-                var row = Assert.Single(effects, e => Equals(e.GetValueOrDefault("effectId"), modifier.EffectId));
+                var row = Assert.Single(effects, e => Equals(e.GetValueOrDefault("effectKind"), modifier.EffectKind));
                 Assert.Equal(viewer == "P1" ? "HOST" : "HIDDEN", row["sourceObjectId"]);
+                // HOST is back in P1's hand, so P2 does not read its name in the effect's id either.
+                Assert.Equal(viewer == "P1", Equals(row["effectId"], modifier.EffectId));
+                Assert.Equal(viewer == "P1", ((string)row["effectId"]!).Contains("HOST", StringComparison.Ordinal));
             }
         }
         await game.Replay();
