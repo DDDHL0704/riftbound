@@ -48,7 +48,14 @@ export function ZoneViewer({
               <div key={id} className={`zoneview__card${acts.length ? " is-live" : ""}`} data-ping={id}>
                 <Card object={objects[id]} cardNo={objects[id]?.cardNo} size="board" marks={acts.length ? ["playable"] : []} onHover={hoverCard} animate={false} large={MIDSIZE_LARGE} />
                 {acts.map((a) => (
-                  <button key={a.key} className="btn btn--primary" onClick={() => onAction(a)}>
+                  <button
+                    key={a.key}
+                    className="btn btn--primary"
+                    onClick={() => {
+                      onClose();
+                      onAction(a);
+                    }}
+                  >
                     {a.label}
                     {a.detail && <small> · {a.detail}</small>}
                   </button>
