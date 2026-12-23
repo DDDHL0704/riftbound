@@ -1088,6 +1088,10 @@ body:has(.decide .decide__body > *) .rail__title {
   white-space: nowrap;
   pointer-events: auto;
 }
+/* Too narrow for the control beside the unit's might: it hangs below the card. */
+.dmgmark.is-narrow .dmgmark__ctl {
+  bottom: -42px;
+}
 .dmgmark__ctl button {
   width: 24px;
   height: 24px;

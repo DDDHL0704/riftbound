@@ -21,7 +21,7 @@ export type ZoneView = { title: string; playerId: string; zone: "graveyard" | "b
 /**
  * A row that never grows past its own width: once its cards no longer fit side by side, each card
  * tucks under its left neighbour just enough to fit (at most most of a card, so every card stays
- * clickable).
+ * clickable). `--crowd-over` is how much of a card the next one then covers: its numbers keep clear of that.
  */
 export function Crowd({ className, style, children }: { className: string; style?: CSSProperties; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -32,14 +32,16 @@ export function Crowd({ className, style, children }: { className: string; style
     const fit = () => {
       const all = cards();
       let shift = 0;
+      let gap = 0;
       if (all.length > 1) {
         // Exhausted cards lie sideways and are wider, so add up each card's own width.
         const widths = all.map((c) => c.offsetWidth);
-        const gap = parseFloat(getComputedStyle(el).columnGap) || 0;
+        gap = parseFloat(getComputedStyle(el).columnGap) || 0;
         const need = widths.reduce((a, w) => a + w, 0) + (all.length - 1) * gap;
         shift = Math.min(Math.min(...widths) * 0.8 + gap, Math.max(0, (need - el.clientWidth) / (all.length - 1)));
       }
       el.style.setProperty("--crowd-shift", `${shift}px`);
+      el.style.setProperty("--crowd-over", `${Math.max(0, shift - gap)}px`);
     };
     // Re-fit when the row resizes, a card comes or goes, or a card turns sideways.
     const ro = new ResizeObserver(fit);

@@ -525,7 +525,7 @@ function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null
             return (
               <div
                 key={t}
-                className={`dmgmark${n > 0 && n >= l ? " is-lethal" : ""}${n > 0 ? " is-hit" : ""}${blocker === t ? " is-next" : ""}`}
+                className={`dmgmark${r.width < 80 ? " is-narrow" : ""}${n > 0 && n >= l ? " is-lethal" : ""}${n > 0 ? " is-hit" : ""}${blocker === t ? " is-next" : ""}`}
                 style={{ left: r.left, top: r.top, width: r.width, height: r.height }}
               >
                 {/* The card itself: a click adds a point, a right click takes one back. */}
@@ -598,7 +598,8 @@ function orderBlocker(
 
 /**
  * Where the given objects' cards are on screen, followed every frame while the hook is in use (cards move when
- * the table re-lays out); an object not on the table has no entry. Updates only when something moved.
+ * the table re-lays out); an object not on the table has no entry. In a row too full to lie side by side it is the part
+ * of the card the next one leaves in sight. Updates only when something moved.
  */
 function useCardRects(ids: string[]) {
   const [rects, setRects] = useState<Record<string, { left: number; top: number; width: number; height: number }>>({});
@@ -613,8 +614,12 @@ function useCardRects(ids: string[]) {
     const tick = () => {
       const next: Record<string, { left: number; top: number; width: number; height: number }> = {};
       for (const id of ids) {
-        const r = document.querySelector(`.board [data-oid="${CSS.escape(id)}"] > .card-slot`)?.getBoundingClientRect();
-        if (r && r.width) next[id] = { left: Math.round(r.left), top: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) };
+        const slot = document.querySelector(`.board [data-oid="${CSS.escape(id)}"] > .card-slot`);
+        const r = slot?.getBoundingClientRect();
+        if (!r?.width) continue;
+        const after = slot!.parentElement!.nextElementSibling?.querySelector(":scope > .card-slot")?.getBoundingClientRect();
+        const width = Math.min(r.right, after?.left ?? r.right) - r.left;
+        next[id] = { left: Math.round(r.left), top: Math.round(r.top), width: Math.round(width), height: Math.round(r.height) };
       }
       const now = JSON.stringify(next);
       if (now !== last) {

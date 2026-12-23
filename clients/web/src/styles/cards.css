@@ -96,7 +96,7 @@
 }
 .card__power {
   position: absolute;
-  right: -6px;
+  right: calc(var(--covered, 0px) - 6px);
   bottom: -6px;
   min-width: 24px;
   height: 24px;
@@ -119,7 +119,7 @@
 }
 .card__damage {
   position: absolute;
-  left: -6px;
+  left: calc(var(--tucked, 0px) - 6px);
   bottom: -6px;
   min-width: 24px;
   height: 24px;
@@ -139,7 +139,7 @@
 .card__badge {
   position: absolute;
   top: -10px;
-  left: 50%;
+  left: calc((100% - var(--covered, 0px)) / 2);
   translate: -50% 0;
   z-index: 3;
   min-width: 24px;
@@ -161,7 +161,7 @@
 /* Empowered: how many times, top-left so it never covers power or damage. */
 .card__empower {
   position: absolute;
-  left: -6px;
+  left: calc(var(--tucked, 0px) - 6px);
   top: -6px;
   padding: 0 6px;
   height: 20px;
@@ -178,7 +178,7 @@
 /* Boon (+1 might counter): a green seal top-right, clear of power, damage and empower. */
 .card__boon {
   position: absolute;
-  right: -6px;
+  right: calc(var(--covered, 0px) - 6px);
   top: -6px;
   width: 22px;
   height: 22px;
@@ -204,7 +204,7 @@
 .card__stun {
   position: absolute;
   top: -9px;
-  left: 50%;
+  left: calc((100% - var(--covered, 0px)) / 2);
   translate: -50% 0;
   width: 22px;
   height: 22px;
@@ -405,10 +405,13 @@
   isolation: isolate;
 }
 .obj__gear {
+  --out: 10px;
+  contain: inline-size; /* a long name is cut short, it does not make the unit's box wider */
   position: relative;
   z-index: 1;
   align-self: stretch;
-  margin: calc(-20px - var(--gear-n, 1) * 22px) -10px 22px;
+  margin: calc(-20px - var(--gear-n, 1) * 22px) calc(var(--covered, 0px) + min(var(--out), var(--tucked, 0px)) - var(--out)) 22px
+    calc(var(--tucked, 0px) - var(--out));
   display: flex;
   flex-direction: column-reverse;
   align-items: center;
@@ -530,10 +533,24 @@
 .crowd > .obj + .obj {
   margin-left: calc(var(--crowd-shift, 0px) * -1);
 }
-.crowd > .obj:hover {
+/* Units stay where they lie: one that rose over the next would wear that one's might at its corner, and the pointer
+   shows the whole card beside it anyway. */
+.runes > .obj:hover {
   z-index: 3;
 }
-/* A card dragged over the row hides which unit rose; none does, so a drop takes the one the player saw there. */
-.is-dragging .crowd > .obj:hover {
-  z-index: auto;
+/* A row too full to lie side by side: what a card shows on its corners, and its gear's tags, move onto the part of it
+   the next card leaves in sight, over the cards of the row. The marks on the left keep clear of the card before. */
+.crowd > .obj {
+  --tucked: min(14px, var(--crowd-shift, 0px));
+  isolation: auto;
+}
+.crowd > .obj:has(+ .obj) {
+  --covered: var(--crowd-over, 0px);
+}
+.crowd > .obj > .obj__gear,
+.crowd > .obj > .card-slot > :is(.card__damage, .card__badge, .card__empower, .card__boon, .card__stun) {
+  z-index: 4;
+}
+.crowd > .obj > .card-slot > .card__power {
+  z-index: 5;
 }
