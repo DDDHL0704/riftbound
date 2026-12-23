@@ -261,21 +261,23 @@ function ProfileBody({
             <b>{percent(s.wins, s.wins + s.losses)}</b>
           </dd>
         </div>
-        <div>
-          <dt>近 {recent.length || 10} 局</dt>
-          <dd className="profile__form">
-            {run && (
-              <b className={run.won ? "records__win" : "records__loss"}>
-                {run.count} {run.won ? "连胜" : "连败"}
-              </b>
-            )}
-            <span className="pips" aria-label={recent.map((m) => (m.won ? "胜" : "负")).join("")}>
-              {recent.map((m) => (
-                <i key={m.roomId + m.finishedAtUtc} className={m.won ? "pip pip--win" : "pip pip--loss"} title={`${when(m.finishedAtUtc)} ${m.won ? "胜" : "负"} ${m.opponent ?? ""}`} />
-              ))}
-            </span>
-          </dd>
-        </div>
+        {profile.totalMatches > 0 && (
+          <div>
+            <dt>近 {recent.length || 10} 局</dt>
+            <dd className="profile__form">
+              {run && (
+                <b className={run.won ? "records__win" : "records__loss"}>
+                  {run.count} {run.won ? "连胜" : "连败"}
+                </b>
+              )}
+              <span className="pips" aria-label={recent.map((m) => (m.won ? "胜" : "负")).join("")}>
+                {recent.map((m) => (
+                  <i key={m.roomId + m.finishedAtUtc} className={m.won ? "pip pip--win" : "pip pip--loss"} title={`${when(m.finishedAtUtc)} ${m.won ? "胜" : "负"} ${m.opponent ?? ""}`} />
+                ))}
+              </span>
+            </dd>
+          </div>
+        )}
         <div>
           <dt>全部对局</dt>
           <dd>

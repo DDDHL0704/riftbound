@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from "react";
-import { client, type ClientState } from "../net/client";
+import { client, picksServer, type ClientState } from "../net/client";
 import { cardInfo, useCards } from "../game/cards";
 import { LoginNews } from "./Notices";
 
@@ -111,10 +111,12 @@ export function LoginScreen({ state }: { state: ClientState }) {
             {note}
           </p>
         </form>
-        <details className="gate__advanced login__server">
-          <summary>服务器地址</summary>
-          <input className="input" value={server} onChange={(e) => setServer(e.target.value)} aria-label="服务器地址" disabled={busy} />
-        </details>
+        {picksServer() && (
+          <details className="gate__advanced login__server">
+            <summary>服务器地址</summary>
+            <input className="input" value={server} onChange={(e) => setServer(e.target.value)} aria-label="服务器地址" disabled={busy} />
+          </details>
+        )}
       </section>
     </main>
   );

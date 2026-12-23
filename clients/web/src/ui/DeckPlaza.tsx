@@ -36,9 +36,9 @@ const usage = (s: Summary) => `用过 ${s.matches} 次${s.winRate === null ? "" 
 /*
  * "卡组广场" from the lobby bar: decks players published (#1107), newest, most played or best winning first, one
  * legend at a time if wanted. A deck opens beside the list; it can be copied into the player's own decks, and its
- * author can take it down.
+ * author can take it down. While nobody has published one, the page offers to be the first (`onPublish`).
  */
-export function DeckPlaza({ server, handle, onClose }: { server: string; handle: string; onClose: () => void }) {
+export function DeckPlaza({ server, handle, onPublish, onClose }: { server: string; handle: string; onPublish: () => void; onClose: () => void }) {
   const cards = useCards();
   const [sort, setSort] = useState<Sort>("new");
   const [legend, setLegend] = useState("");
@@ -149,7 +149,14 @@ export function DeckPlaza({ server, handle, onClose }: { server: string; handle:
           {state === "failed" ? (
             <p className="muted">广场暂时打不开，稍后再试。</p>
           ) : state === "ready" && items.length === 0 ? (
-            <p className="muted">{legend ? `${legend}还没有公开的卡组。` : "还没有人公开卡组。"}</p>
+            <div className="plaza__none">
+              <p className="muted">{legend ? `${legend}还没有公开的卡组。` : "还没有人公开卡组。"}</p>
+              {!legend && client.hasAccount() && (
+                <button className="btn btn--primary" onClick={onPublish}>
+                  公开我的卡组
+                </button>
+              )}
+            </div>
           ) : (
             <div className="decks" role="radiogroup" aria-label="公开的卡组">
               {items.map((s) => {
