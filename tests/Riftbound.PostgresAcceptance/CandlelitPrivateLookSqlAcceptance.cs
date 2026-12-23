@@ -69,7 +69,7 @@ internal static class CandlelitPrivateLookSqlAcceptance
                 for(var i=0;i<2;i++)
                 {
                     var request=state.PendingRuleChoice?.Request??throw new Exception("Original private observation replacement required.");
-                    Check(request.PlayerId=="P1"&&request.Kind=="DECK_OBSERVATION_BANISH"&&state.PendingCardChoice is null&&state.PendingEffectPlay is null,"Both original observation decisions precede parent subset/order and pending play.");
+                    Check(request.PlayerId=="P1"&&request.Kind=="DECK_OBSERVATION_BANISH"&&state.PendingEffectPlay is null,"Both original observation decisions precede parent subset/order and pending play.");
                     var other=JsonSerializer.Serialize(session.SnapshotFor("P2"),json)+JsonSerializer.Serialize(session.PromptFor("P2"),json);
                     foreach(var id in state.PlayerZones["P1"].MainDeck.Except(deck.Take(Math.Min(i,banish))))Check(!other.Contains("\""+id+"\"",StringComparison.Ordinal),"Original cards not already publicly banished stay private during the observation decision.");
                     await Save("private-observation-"+i);

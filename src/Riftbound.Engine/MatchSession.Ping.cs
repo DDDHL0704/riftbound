@@ -9,7 +9,7 @@ public sealed partial class MatchSession
 
         // Use the same displayed state as the snapshot during rewind and rule choices.
         var frame = Volatile.Read(ref rewindFrame);
-        var current = CoreRuleEngine.VisibleRuleChoiceState(frame?.State ?? Volatile.Read(ref state));
+        var current = CoreRuleEngine.VisibleRuleChoiceState(frame?.State ?? Volatile.Read(ref state), null);
         return ResolutionResult.IsPublicPingTarget(current, targetId) ? frame?.Tick ?? current.Tick : null;
     }
 }

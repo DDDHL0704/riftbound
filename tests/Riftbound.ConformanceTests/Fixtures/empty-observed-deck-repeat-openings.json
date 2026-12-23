@@ -361,7 +361,7 @@
         {
           "playerId": "P1",
           "rawCommand": {
-            "paymentId": "REPLACEMENT:21:0",
+            "paymentId": "REPLACEMENT:21:0:0",
             "paymentWindow": "RULE_REPLACEMENT",
             "paymentChoiceIds": [
               "BANISH"
@@ -374,7 +374,7 @@
         {
           "playerId": "P1",
           "rawCommand": {
-            "paymentId": "REPLACEMENT:21:1",
+            "paymentId": "REPLACEMENT:21:1:0",
             "paymentWindow": "RULE_REPLACEMENT",
             "paymentChoiceIds": [
               "BANISH"
@@ -738,7 +738,7 @@
         {
           "playerId": "P1",
           "rawCommand": {
-            "paymentId": "REPLACEMENT:20:0",
+            "paymentId": "REPLACEMENT:20:0:0",
             "paymentWindow": "RULE_REPLACEMENT",
             "paymentChoiceIds": [
               "BANISH"
@@ -751,7 +751,7 @@
         {
           "playerId": "P1",
           "rawCommand": {
-            "paymentId": "REPLACEMENT:20:1",
+            "paymentId": "REPLACEMENT:20:1:0",
             "paymentWindow": "RULE_REPLACEMENT",
             "paymentChoiceIds": [
               "BANISH"
@@ -764,7 +764,7 @@
         {
           "playerId": "P1",
           "rawCommand": {
-            "paymentId": "REPLACEMENT:20:2",
+            "paymentId": "REPLACEMENT:20:2:0",
             "paymentWindow": "RULE_REPLACEMENT",
             "paymentChoiceIds": [
               "BANISH"

@@ -1111,10 +1111,12 @@ public sealed record ClientIntentDto(
     string ClientIntentId,
     JsonElement Cmd);
 
+// A tick can have more than one batch of events. Step is the one of their message (EventPositionDto).
 public sealed record CommandReceiptEventRefDto(
     long ServerTick,
     int Order,
-    string Kind);
+    string Kind,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Step = null);
 
 public sealed record CommandReceiptFollowupDto(
     long ServerTick,
