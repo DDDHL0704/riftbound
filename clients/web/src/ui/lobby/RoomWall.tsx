@@ -46,7 +46,6 @@ export function RoomWall({
   failed,
   retry,
   onRetry,
-  lead,
 }: {
   /** The lobby's read of every room players opened, first page on. */
   rooms: HallRoom[];
@@ -66,8 +65,6 @@ export function RoomWall({
   failed: boolean;
   retry: number;
   onRetry: () => void;
-  /** Joining is the lobby's main action now (someone waits and nothing calls the player back to a table). */
-  lead: boolean;
 }) {
   useMinute();
   const [kind, setKind] = useState<RoomKind | "all">("all");
@@ -121,7 +118,7 @@ export function RoomWall({
           <ul className="wall__grid">
             {shown.map((r) => (
               <li key={r.id}>
-                <RoomCard room={r} canJoin={canJoin(r)} onJoin={onJoin} onWatch={onWatch} lead={lead && r === first} />
+                <RoomCard room={r} canJoin={canJoin(r)} onJoin={onJoin} onWatch={onWatch} lead={r === first} />
               </li>
             ))}
           </ul>
@@ -263,7 +260,7 @@ function RoomCard({
 }
 
 /** The one table the lobby offers at the top of the open tray: someone waits there now. */
-export function WaitingRow({ room, lead, onJoin }: { room: HallRoom; lead: boolean; onJoin: (room: HallRoom) => void }) {
+export function WaitingRow({ room, onJoin }: { room: HallRoom; onJoin: (room: HallRoom) => void }) {
   useMinute();
   const name = useDisplayName(room.host.handle);
   return (
@@ -274,7 +271,7 @@ export function WaitingRow({ room, lead, onJoin }: { room: HallRoom; lead: boole
       </strong>
       <Terms room={room} />
       <span className="muted small">{waited(room.openedAt)}</span>
-      <button className={`btn${lead ? " btn--primary" : ""} waitrow__go`} onClick={() => onJoin(room)}>
+      <button className="btn waitrow__go" onClick={() => onJoin(room)}>
         加入
       </button>
     </div>
