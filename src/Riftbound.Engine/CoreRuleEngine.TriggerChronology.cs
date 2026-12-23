@@ -12,6 +12,10 @@ public sealed partial class CoreRuleEngine
     internal static IReadOnlyList<IReadOnlyDictionary<string, object?>> TriggerInsertionControllerBlocks(MatchState state)
         => TriggerControllerBlockViews(BuildApnapTriggerControllerBlocks(state));
 
+    // Only skills of one group may trade places. The groups are listed from the top of the chain.
+    internal static string[][] TriggerOrderGroups(MatchState state)
+        => BuildLegalResolutionTriggerControllerBlocks(state).Select(block => block.TriggerIds.ToArray()).ToArray();
+
     internal static IReadOnlyList<string> TriggerChoiceControllerIds(MatchState state)
     {
         var controllers = BuildApnapTriggerControllerBlocks(state).Where(block => block.TriggerIds.Count > 1)
@@ -40,7 +44,11 @@ public sealed partial class CoreRuleEngine
         // costs happens before movement. Preserve that instruction boundary even
         // when both observations are published by the same accepted command.
         var standardMove = RuleChoices.Value?.CommandType == CommandTypes.MoveUnit;
-        var queue = result.State.TriggerQueue.Select(t => added.Contains(t.TriggerId)
+        var spellFinished = OnlyFinishedASpell(before.CardPlays, result.State.CardPlays);
+        // A skill that already carries its time, as Draven's death does, was earned at one of these moments all the same.
+        var queue = result.State.TriggerQueue.Select(t => spellFinished && !prior.Contains(t.TriggerId)
+                && (t.EnqueuedAtTick ?? tick) == tick ? t with { InstructionOrder = SpellMoment(t) } : t)
+            .Select(t => added.Contains(t.TriggerId)
                 ? t with { EnqueuedAtTick = tick,
                     TriggeredByEventKind = standardMove && t.TriggeredByEventKind == "UNIT_EXHAUSTED"
                         ? StandardMovementExhaustionCostEvent : t.TriggeredByEventKind } : t)
@@ -62,8 +70,37 @@ public sealed partial class CoreRuleEngine
     // (CN 467.3, 468.1, 468.3). Sharing a command tick does not make them
     // simultaneous. Within either instruction the ordinary APNAP rule applies.
     internal static int TriggerInstructionOrder(TriggerQueueItemState trigger)
-        => trigger.TriggeredByEventKind == StandardMovementExhaustionCostEvent ? -1
-            : trigger.TriggeredByEventKind == "BATTLE_RESULT_DETERMINED" ? 1 : 0;
+        => trigger.InstructionOrder ?? (trigger.TriggeredByEventKind == StandardMovementExhaustionCostEvent ? -1
+            : trigger.TriggeredByEventKind == "BATTLE_RESULT_DETERMINED" ? 1 : 0);
+
+    internal const int SpellPlayedMoment = 1, SpellCleanupMoment = 2;
+
+    // Resolving a spell has three moments: its instructions, then its play is complete (CN 420.4.a), and only then the
+    // cleanup, which never runs during a resolution (CN 321). Only skills of the same moment are simultaneous (CN 383.3.d).
+    private static int? SpellMoment(TriggerQueueItemState trigger)
+        => trigger.TriggeredByEventKind is "SPELL_PLAY_COMPLETED" or "CARD_PLAY_COMPLETED" or "FIRST_CARD_PLAYED"
+                or "CARD_PLAYED" or "CARD_PLAYED_FROM_FACE_DOWN" ? SpellPlayedMoment
+            : RuleChoices.Value is { } frame && (frame.CleanupTriggers.Contains(trigger.TriggerId)
+                || trigger.TriggeredByEventKind is "UNIT_DESTROYED" or "EQUIPMENT_DESTROYED" or "CARD_BANISHED"
+                    && frame.CleanedUpObjects.Contains(RemovedObjectId(trigger))) ? SpellCleanupMoment
+            : null;
+
+    // The object whose removal earned the skill. A last breath is earned by its own source.
+    private static string RemovedObjectId(TriggerQueueItemState trigger)
+        => trigger.DeathObserver?.Destroyed.ObjectId ?? trigger.GraveyardPlay?.Destroyed.ObjectId
+            ?? trigger.DelayedDestruction?.Unit.ObjectId ?? trigger.EmpowerOtherObserver?.Observed.ObjectId
+            ?? trigger.FieldContext?.EquipmentDestruction?.Equipment.ObjectId
+            ?? trigger.FieldContext?.BombDestruction?.Bomb.ObjectId ?? trigger.SourceObjectId;
+
+    // A card played inside the resolution waits until all three moments are over (CN 354.3-354.4). Its own skills would need
+    // a fourth, so such a command keeps one moment, as every other command does.
+    private static bool OnlyFinishedASpell(TurnCardPlayHistory before, TurnCardPlayHistory after)
+    {
+        CardPlayHistoryEntry[] Added(IReadOnlyList<CardPlayHistoryEntry> old, IReadOnlyList<CardPlayHistoryEntry> current)
+            => current.Where(play => old.All(known => known.PlayId != play.PlayId)).ToArray();
+        return Added(before.Resolved, after.Resolved) is [var spell] && (spell.Types & 4) != 0
+            && Added(before.Finalized, after.Finalized).Length == 0;
+    }
 
     private static bool AreDistinctCommandTriggers(IReadOnlyList<TriggerQueueItemState> triggers)
         => triggers.All(t => t.EnqueuedAtTick is not null)

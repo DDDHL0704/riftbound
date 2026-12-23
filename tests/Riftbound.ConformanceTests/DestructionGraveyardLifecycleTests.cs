@@ -158,11 +158,11 @@ public sealed class DestructionGraveyardLifecycleTests
         Assert.Contains("LATE", run.State.PlayerZones["P1"].Battlefields);
         var generation = run.State.CardObjects["LATE"].ObjectGeneration;
         await run.Act("P1", new PlayCardCommand("RAY", Ray, ["LATE"])); await run.Top();
-        Assert.Equal(2, run.State.TriggerQueue.Count);
-        var delayed = Assert.Single(run.State.TriggerQueue, t => t.DamageDestruction is not null);
-        Assert.Equal(new ObjectBinding("LATE", generation), delayed.DamageDestruction!.DamagedUnit);
-        Assert.Single(run.State.TriggerQueue, t => t.GraveyardPlay is not null);
-        await run.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: run.State.TriggerQueue.OrderBy(t => t.GraveyardPlay is null ? 0 : 1).Select(t => t.TriggerId).ToArray()));
+        // CN 321, 383.3: the damage earned the decree's skill, and the cleanup after it the phoenix's.
+        Assert.Empty(run.State.TriggerQueue);
+        Assert.Equal(2, run.State.StackItems.Count);
+        Assert.Equal(new ObjectBinding("LATE", generation), run.State.StackItems[0].DamageDestruction!.DamagedUnit);
+        Assert.NotNull(run.State.StackItems[1].GraveyardPlay);
         // Payment confirmations are completed before either earned skill receives responses.
         await PayPhoenix(run, false); await run.Top();
         Assert.Equal(1, run.Events().Count(e => e.Event.Kind == "UNIT_DESTROYED"));

@@ -44,6 +44,10 @@ public sealed partial class CoreRuleEngine
         public StackItemState? ResolutionItem { get; set; }
         public List<AppliedDamageFact> AppliedDamages { get; } = [];
         public List<UnitEventObservation> InstructionUnitEvents { get; } = [];
+        // Whether a cleanup is running, what the cleanups of this command removed from the field, and the skills known to come from them.
+        public bool InCleanup { get; set; }
+        public HashSet<string> CleanedUpObjects { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> CleanupTriggers { get; } = new(StringComparer.Ordinal);
         public List<FieldTriggerContext> BattlefieldUnitReturns { get; } = [];
         public int UnitEventOrdinal { get; set; }
         public List<TriggerQueueItemState> NestedTriggers { get; } = [];

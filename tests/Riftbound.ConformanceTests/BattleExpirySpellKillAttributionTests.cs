@@ -109,8 +109,9 @@ public sealed class BattleExpirySpellKillAttributionTests(ITestOutputHelper outp
                 var metadata = JsonSerializer.SerializeToElement(choice.Candidate.Metadata,
                     new JsonSerializerOptions(JsonSerializerDefaults.Web));
                 var ids = metadata.GetProperty("orderedTriggerIds").Deserialize<string[]>()!;
-                Assert.Equal(run.State.TriggerQueue.Where(t => t.ControllerId == choice.Player)
-                    .Select(t => t.TriggerId).Order(), metadata.GetProperty("reorderableTriggerIds").Deserialize<string[]>()!.Order());
+                // A player's only skill has nothing to trade places with.
+                var own = run.State.TriggerQueue.Where(t => t.ControllerId == choice.Player).Select(t => t.TriggerId).Order().ToArray();
+                Assert.Equal(own.Length > 1 ? own : [], metadata.GetProperty("reorderableTriggerIds").Deserialize<string[]>()!.Order());
                 await run.Act(choice.Player, new OrderTriggersCommand(OrderedTriggerIds: ids));
             }
             else if (run.State.StackItems.Count > 0) await run.Top();
