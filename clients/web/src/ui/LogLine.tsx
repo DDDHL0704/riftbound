@@ -104,11 +104,6 @@ function Runes({ runes, objects }: { runes: PaidRune[]; objects: Record<string, 
   );
 }
 
-/** Whether a payment has anything to itemise; a cost paid with nothing (or only other costs) keeps its own words. */
-export function itemised(pay: LogPayment | undefined): pay is LogPayment {
-  return Boolean(pay && (pay.mana > 0 || Object.keys(pay.power).length || pay.experience > 0 || pay.tapped.length || pay.recycled.length));
-}
-
 /**
  * A payment as its cost and how it was paid: 支付 ② ◆ — 横置 ◆◆ · 回收 ◆. Each rune is drawn in its domain's colour.
  */

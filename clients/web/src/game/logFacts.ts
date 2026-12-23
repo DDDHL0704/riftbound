@@ -26,7 +26,13 @@ export type LogPayment = {
   recycled: PaidRune[];
 };
 
-export type LogFacts = { actor?: string; refs?: LogRef[]; pay?: LogPayment };
+/** `source` is the card a line comes from, by its id: it ties a card's lines together and is never shown. */
+export type LogFacts = { actor?: string; source?: string; refs?: LogRef[]; pay?: LogPayment };
+
+/** Whether a payment has anything to itemise; a cost paid with nothing (or only other costs) keeps its own words. */
+export function itemised(pay: LogPayment | undefined): pay is LogPayment {
+  return Boolean(pay && (pay.mana > 0 || Object.keys(pay.power).length || pay.experience > 0 || pay.tapped.length || pay.recycled.length));
+}
 
 const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -66,6 +72,10 @@ export function logFacts(events: GameEvent[]): LogFacts[] {
     // A new turn belongs to the player whose turn it is.
     const actor = e.kind === "TURN_PLAYER_ADVANCED" ? str(p.turnPlayerId) : actorOf(e);
     if (actor) facts.actor = actor;
+    // Played again by another card's skill, a card is the skill's target (or named as the one played), not its source.
+    const again = e.kind === "CARD_PLAYED_FROM_GRAVEYARD" ? (str(p.playedObjectId) ?? str(p.targetObjectId)) : undefined;
+    const source = again ?? str(p.sourceObjectId);
+    if (source && source !== "HIDDEN") facts.source = source;
     const refs = (e.objectRefs ?? [])
       .filter((r) => r.role !== "符文" && r.role !== "回收")
       .map((r): LogRef => (r.isHidden || r.objectId === "HIDDEN" ? { objectId: r.objectId, cardNo: null, hidden: true } : { objectId: r.objectId, cardNo: visible(r.cardNo) }));
