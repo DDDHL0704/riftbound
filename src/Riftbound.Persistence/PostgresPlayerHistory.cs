@@ -48,7 +48,13 @@ public sealed partial class PostgresMatchResultStore : IPlayerHistoryStore
                              and not exists (select 1 from development_removed_rooms d where d.room_id = m.match_id)
                              and (m.development_resume_state->>'status' = 'IN_PROGRESS' or exists (
                                  select 1 from game_events e where e.match_id = m.match_id and e.event_type = 'MATCH_STARTED'))
-                       ) else false end as replay_available
+                       ) else false end as replay_available,
+                       -- The settings of a room never change, and its first checkpoint has no board yet.
+                       case when @own then (
+                           select first_step.payload->'sessionOptions' from state_snapshots first_step
+                           where first_step.match_id = r.match_id
+                           order by first_step.last_event_sequence limit 1
+                       )::text end as settings
                 from page join match_results r using (match_id)
             )
             select recent.*, p.player_id, p.seat, p.score, p.won, p.legend_card_no, p.rating_change::text, totals.n
@@ -75,16 +81,18 @@ public sealed partial class PostgresMatchResultStore : IPlayerHistoryStore
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            total = reader.GetInt64(19);
+            total = reader.GetInt64(20);
             if (reader.IsDBNull(0)) break; // The count survives an empty page.
             if (rows.Count == 0 || rows[^1].Result.RoomId != reader.GetString(0))
             {
                 players = new(2);
-                rows.Add(new(ReadResult(reader) with { Players = players }, reader.GetBoolean(12)));
+                var settings = NullableText(reader, 13) is { } options
+                    ? JsonSerializer.Deserialize<MatchSessionOptions>(options, JsonSerializerOptions.Web)?.InviteSettings : null;
+                rows.Add(new(ReadResult(reader) with { Players = players, Settings = settings }, reader.GetBoolean(12)));
             }
-            players.Add(new(reader.GetString(13), reader.GetString(14), reader.GetInt32(15), reader.GetBoolean(16),
-                NullableText(reader, 17), reader.IsDBNull(18) ? null :
-                    JsonSerializer.Deserialize<RatingChangeDto>(reader.GetString(18), RatingJson)));
+            players.Add(new(reader.GetString(14), reader.GetString(15), reader.GetInt32(16), reader.GetBoolean(17),
+                NullableText(reader, 18), reader.IsDBNull(19) ? null :
+                    JsonSerializer.Deserialize<RatingChangeDto>(reader.GetString(19), RatingJson)));
         }
         return PlayerHistoryPage.FromRows(rows, total, query.Limit);
     }

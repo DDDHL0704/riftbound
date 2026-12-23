@@ -40,7 +40,8 @@ public sealed class MatchHistoryEndpoints(PlayerIdentityService identity, Accoun
             var page = await history.ReadHistoryAsync(query, cancellationToken);
             var items = page.Items.Select(row => PlayerProfileEndpoints.ToDto(row.Result, player) with
             {
-                ReplayAvailable = own && row.ReplayAvailable
+                ReplayAvailable = own && row.ReplayAvailable,
+                Settings = own ? row.Result.Settings : null
             }).ToArray();
             return Results.Ok(new PlayerHistoryDto(items, page.Next is null ? null : Encode(page.Next), page.Total));
         });

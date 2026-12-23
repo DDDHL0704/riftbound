@@ -53,8 +53,9 @@ public sealed partial class GameHub
         if (AccountHandle is not { } from) return InviteRejected(ErrorCodes.AccountRequired);
         var target = PlayerIdentityService.NormalizeHandle(targetHandle);
         if (target == from) return InviteRejected(ErrorCodes.CannotInviteSelf);
-        if (options is null || !OpeningRules.IsValid(options.OpeningRule) || options.BestOf is not (1 or 3))
-            return InviteRejected(ErrorCodes.InvalidPayload);
+        if (options is null) return InviteRejected(ErrorCodes.InvalidPayload);
+        try { options = PublicMatchCreation.InvitedRoom(options).InviteSettings; }
+        catch (ArgumentException refused) { return new(false, null, null, ErrorCodes.InvalidPayload, refused.Message); }
 
         // Keep the recipient's policy stable without holding the lobby lock during a friendship lookup.
         using var operation = await PlayerOperations.BeginAsync(Context.ConnectionAborted, from, target);
@@ -94,7 +95,7 @@ public sealed partial class GameHub
             {
                 var rules = room.RematchOptions();
                 var allowSpectators = socialLobby.RematchAllowsSpectators(room, from, target);
-                return await SendInviteAsync(from, target, new(rules.OpeningRule, rules.BestOf, allowSpectators),
+                return await SendInviteAsync(from, target, room.InviteSettings with { AllowSpectators = allowSpectators },
                     new(roomId, rules.Format, rules.SetCode, rules.Packs, rules.TwoPlayerDraft, rules.DraftSets));
             }
             incoming = reverse;
@@ -139,17 +140,6 @@ public sealed partial class GameHub
         && (invite.Message.Rematch is not { } source
             || AtResultScreen(invite.Message.From, source.RoomId) && AtResultScreen(invite.To, source.RoomId));
 
-    private static MatchSessionOptions InvitedRoomOptions(InviteDto invite)
-    {
-        var rules = invite.Options;
-        if (invite.Rematch is { Format: MatchFormats.Sealed } source)
-            return MatchSessionOptions.ForSealed(source.SetCode, source.Packs, rules.BestOf, source.TwoPlayerDraft,
-                source.SetCode is null ? source.DraftSets : null);
-        var constructed = rules.BestOf == 3 ? MatchSessionOptions.ForConstructedSeries(rules.OpeningRule)
-            : MatchSessionOptions.ForOpeningRule(rules.OpeningRule);
-        return constructed with { Mode = MatchModes.Friend };
-    }
-
     private async Task<InviteResultDto> ResolveInviteAsync(string inviteId, bool respond, bool accept)
     {
         if (AccountHandle is null) return new(inviteId, null, ErrorCode: ErrorCodes.AccountRequired);
@@ -193,16 +183,16 @@ public sealed partial class GameHub
         IMatchSession? session = null;
         try
         {
-            var options = InvitedRoomOptions(invite.Message) with
+            var options = PublicMatchCreation.InvitedRoom(invite.Message.Options) with
             {
                 RewindAllowed = true, PrivatePlayerIds = participants, AllowSpectators = allowSpectators
             };
             using var roomOperation = await sessions.RoomOperations.BeginAsync(CancellationToken.None, roomId);
             var room = await sessions.CreatePairAsync(roomId, options, invite.Message.From, invite.To, CancellationToken.None);
             session = room.Session;
-            if (invite.Message.Rematch is { TwoPlayerDraft: true } draft)
-                logger?.LogInformation("Created draft rematch {RoomId} from {SourceRoomId} for {FirstPlayer} and {SecondPlayer}",
-                    roomId, draft.RoomId, invite.Message.From, invite.To);
+            if (invite.Message.Options.TwoPlayerDraft)
+                logger?.LogInformation("Created invited draft {RoomId} from {SourceRoomId} for {FirstPlayer} and {SecondPlayer}",
+                    roomId, invite.Message.Rematch?.RoomId, invite.Message.From, invite.To);
             foreach (var participant in participants)
                 ForgetQueues(participant, matchmakingQueue, rankedQueue);
             using var lobbyEntry = await EnterSocialLobbyAsync(CancellationToken.None);

@@ -77,8 +77,13 @@ public sealed record PresenceDto(string Handle, string Status);
 public sealed record OnlinePlayerDto(string Handle, string Status, string? AvatarCardNo, string Tier, int Rating,
     string DisplayName);
 public sealed record OnlinePlayersDto(IReadOnlyList<OnlinePlayerDto> Players, int Count, string? ErrorCode = null);
+// The room settings of CreatePublicMatchOptionsDto. Without a format this is a constructed room.
 public sealed record InviteOptionsDto(string OpeningRule = OpeningRules.Standard, int BestOf = 1,
-    bool AllowSpectators = true);
+    bool AllowSpectators = true, string Format = MatchFormats.Constructed,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SetCode = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SealedPackChoiceDto>? Packs = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool TwoPlayerDraft = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? DraftSets = null);
 public sealed record RematchDto(string RoomId, string Format,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SetCode,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SealedPackChoiceDto>? Packs,
@@ -412,9 +417,13 @@ public sealed record PlayerMatchDto(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Voided { get; init; }
 
-    // Only /history publishes this viewer-specific field. /matches stays unchanged.
+    // Only /history publishes these viewer-specific fields. /matches stays unchanged.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? ReplayAvailable { get; init; }
+
+    // Ready to send in InvitePlayer again. Only in the player's own history.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public InviteOptionsDto? Settings { get; init; }
 }
 
 public sealed record PlayerLegendDto(string LegendCardNo, int Matches, int Wins, double WinRate);

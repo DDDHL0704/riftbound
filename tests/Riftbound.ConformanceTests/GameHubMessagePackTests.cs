@@ -29,13 +29,15 @@ public sealed class GameHubMessagePackTests
                 ["alice", JsonSerializer.SerializeToElement(new { format = "constructed", allowSpectators }, web)]),
                 typeof(string), typeof(CreatePublicMatchOptionsDto));
             var invite = ReadInvocation(protocol, new InvocationMessage("InvitePlayer",
-                ["bob", JsonSerializer.SerializeToElement(new { bestOf = 3, allowSpectators }, web)]),
+                ["bob", JsonSerializer.SerializeToElement(new { bestOf = 3, allowSpectators, packs = new[] { new { setCode = "OGN", count = 6 } } }, web)]),
                 typeof(string), typeof(InviteOptionsDto));
             var tournament = ReadInvocation(protocol, new InvocationMessage("CreateTournament",
                 [JsonSerializer.SerializeToElement(new { title = "周赛", format = "Swiss", gameFormat = "Constructed",
                     capacity = 4, allowSpectators }, web)]), typeof(TournamentCreateRequest));
             Assert.Equal(expected, Assert.IsType<CreatePublicMatchOptionsDto>(room.Arguments[1]).AllowSpectators);
-            Assert.Equal(expected, Assert.IsType<InviteOptionsDto>(invite.Arguments[1]).AllowSpectators);
+            var invited = Assert.IsType<InviteOptionsDto>(invite.Arguments[1]);
+            Assert.Equal((expected, MatchFormats.Constructed), (invited.AllowSpectators, invited.Format));
+            Assert.Equal(new SealedPackChoiceDto("OGN", 6), Assert.Single(invited.Packs!));
             Assert.Equal(expected, Assert.IsType<TournamentCreateRequest>(tournament.Arguments[0]).AllowSpectators);
         }
     }
