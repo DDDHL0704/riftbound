@@ -23,7 +23,7 @@ import { preloadArt } from "../game/art";
 import { cue } from "../game/sound";
 import type { Choice, GameObject, PlayCostQuote, Prompt, Snapshot, TableBattlefield } from "../game/types";
 import { Ambient, tiltHandlers } from "./Ambient";
-import { Card, CardZoom, HoverPreview, listenCardZoom, previewAnchor, type CardMark, type CardZoomTarget, type HoverHandler } from "./Card";
+import { Card, CardZoom, HoverPreview, previewAnchor, type CardMark, type HoverHandler } from "./Card";
 import { GearTag } from "./GearTag";
 import { ChainArrows, Dock, EventFx, RevealShow, RewindFx, Spotlight } from "./Overlay";
 import { Flights, LastPlayed, Stage } from "./Stage";
@@ -41,6 +41,7 @@ import {
   useAutoPassPreference,
   useStopAtEveryWindow,
   useCardNameHover,
+  useCardZoom,
   useEndTurnCheck,
   useEndTurnCheckPreference,
   useHoverAutoClear,
@@ -157,7 +158,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const recent = useOpponentArrivals(snapshot, meId);
 
   // Drops act through the latest handlers: auto-pay quotes and prompts change after the drag starts.
-  const { drag, dragRef, suppressClick, begin: beginCardDrag } = useCardDrag(
+  const { drag, dragRef, suppressClick, begin: beginCardDrag, cancel: cancelDrag } = useCardDrag(
     (d, ids, _x, y) => {
       const handTop = document.querySelector(".hand")?.getBoundingClientRect().top ?? window.innerHeight;
       if (d.kind === "hand") {
@@ -737,15 +738,11 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     setHover(cardNo && from ? { cardNo, object, from, rect: previewAnchor(from) } : null);
   };
   useCardNameHover(hoverCard, objects);
-  const [zoom, setZoom] = useState<CardZoomTarget | null>(null);
-  useEffect(
-    () =>
-      listenCardZoom((z) => {
-        setHover(null);
-        setZoom(z);
-      }),
-    [],
-  );
+  const [zoom, closeZoom] = useCardZoom(objects, () => {
+    setHover(null);
+    // The finger that opened it is still down: moving on from here plays nothing.
+    cancelDrag();
+  });
   useHoverAutoClear(hover, setHover);
 
   const isClickable = (id: string) =>
@@ -1181,7 +1178,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         {/* The result page is the last word: a late play or reveal does not cover it. */}
         {!over && <Spotlight meId={meId} />}
         {!over && <RevealShow meId={meId} />}
-        <AnimatePresence>{zoom && <CardZoom key={zoom.cardNo + (zoom.object?.objectId ?? "")} {...zoom} onClose={() => setZoom(null)} />}</AnimatePresence>
+        <AnimatePresence>{zoom && <CardZoom key={zoom.object?.objectId ?? zoom.cardNo} {...zoom} onClose={closeZoom} />}</AnimatePresence>
         <AnimatePresence>{hover && !zoom && !drag?.active && (
             <HoverPreview
               key={hover.cardNo + (hover.object?.objectId ?? "")}

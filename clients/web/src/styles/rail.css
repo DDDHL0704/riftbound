@@ -1017,6 +1017,8 @@ body:has(.decide .decide__body > *) .rail__title {
 }
 .decide.is-side :is(.choices--cards, .rescue) .card-slot:not(.card-slot--rune) {
   --w: calc(var(--dock-w) / 2 - 8px);
+  /* The window sets their size and no card turns here: a slot that glides to it would lag behind its card. */
+  transition: none;
 }
 /* So an exhausted one stands up here, only dimmed; the table shows it lying down. */
 .decide.is-side .card-slot--exhausted:not(.card-slot--rune) {

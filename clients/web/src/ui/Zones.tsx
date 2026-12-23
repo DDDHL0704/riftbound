@@ -443,9 +443,9 @@ export function Battlefield(props: BattlefieldProps) {
           ) : (
             <div
               className="field__card"
-              onMouseEnter={(e) => hover(bf.cardNo ?? null, undefined, e.currentTarget)}
+              onMouseEnter={(e) => hover(bf.cardNo ?? null, objects[bf.battlefieldObjectId], e.currentTarget)}
               onMouseLeave={() => hover(null)}
-              {...holdToRead(bf.cardNo)}
+              {...holdToRead(bf.cardNo, objects[bf.battlefieldObjectId])}
             >
               {info?.image ? (
                 <Art src={info.image} className="field__art" large={MIDSIZE_LARGE} fallback={<span className="field__fallback">{info?.name ?? bf.cardNo}</span>} />

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { HOLD_SLOP } from "../Card";
 
 export type Drag = { id: string; kind: "hand" | "unit"; x: number; y: number; ox: number; oy: number; active: boolean };
 
-const DRAG_THRESHOLD = 6;
+/** How far a press travels before it is a drag. Up to there a finger is holding the card to read it: one or the other, never both. */
+const dragsAfter = (e: PointerEvent) => (e.pointerType === "touch" ? HOLD_SLOP : 6);
 
 /** Ids under a screen point that a drop can mean: drop zones first, then cards. */
 export function dropIdsAt(x: number, y: number): string[] {
@@ -23,7 +25,7 @@ export function dropIdsAt(x: number, y: number): string[] {
  * Dragging a hand card or a unit. A press only becomes a drag after the pointer travels a few
  * pixels, so plain clicks still work; the click that follows a real drag is swallowed
  * (`suppressClick`). `onDrop` gets the drag and the ids under the release point, and always runs
- * as of the latest render: auto-pay quotes and prompts change after the drag starts.
+ * as of the latest render: auto-pay quotes and prompts change after the drag starts. `cancel` lets go without a drop.
  */
 export function useCardDrag(onDrop: (drag: Drag, ids: string[], x: number, y: number) => void, onActive: () => void) {
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -37,6 +39,8 @@ export function useCardDrag(onDrop: (drag: Drag, ids: string[], x: number, y: nu
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
     setDrag({ id, kind, x: e.clientX, y: e.clientY, ox: e.clientX - rect.left, oy: e.clientY - rect.top, active: false });
   };
+
+  const cancel = useCallback(() => setDrag(null), []);
 
   const finish = useCallback((x: number, y: number) => {
     const d = dragRef.current;
@@ -52,7 +56,7 @@ export function useCardDrag(onDrop: (drag: Drag, ids: string[], x: number, y: nu
     const move = (e: PointerEvent) => {
       setDrag((cur) => {
         if (!cur) return cur;
-        const active = cur.active || Math.hypot(e.clientX - cur.x, e.clientY - cur.y) > DRAG_THRESHOLD;
+        const active = cur.active || Math.hypot(e.clientX - cur.x, e.clientY - cur.y) > dragsAfter(e);
         return { ...cur, x: active ? e.clientX : cur.x, y: active ? e.clientY : cur.y, active };
       });
       if (dragRef.current?.active) latest.current.onActive();
@@ -60,11 +64,14 @@ export function useCardDrag(onDrop: (drag: Drag, ids: string[], x: number, y: nu
     const up = (e: PointerEvent) => finish(e.clientX, e.clientY);
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up, { once: true });
+    // The browser took the finger over, for a scroll or a system gesture: it sends no pointerup, and nothing was dropped.
+    window.addEventListener("pointercancel", cancel, { once: true });
     return () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
     };
-  }, [drag?.id, finish]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [drag?.id, finish, cancel]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { drag, dragRef, suppressClick, begin };
+  return { drag, dragRef, suppressClick, begin, cancel };
 }

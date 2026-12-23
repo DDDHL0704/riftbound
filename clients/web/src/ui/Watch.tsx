@@ -47,7 +47,7 @@ export function Watch({ state }: { state: ClientState }) {
   const [low, high] = seats;
   const objects = useMemo(() => (frame ? frameObjects(frame) : {}), [frame]);
   const stage = useStageScale();
-  const { hoverCard, preview } = useCardPreview(frame, low ?? "");
+  const { hoverCard, preview } = useCardPreview(frame, objects, low ?? "");
   const series = frame?.snapshot?.bestOf ?? (frame?.wins ? 3 : 1);
   const wins = frame?.wins ?? {};
   const over = ended === "finished" || frame?.phase === "matchEnded";

@@ -1,10 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { client } from "../../net/client";
 import { enabledCandidate } from "../../game/actions";
 import { switchPreference, turnChimeOn } from "../../game/prefs";
 import { cue, wantAmbience } from "../../game/sound";
 import type { GameObject, Prompt, Snapshot } from "../../game/types";
-import { holdToRead, type HoverHandler } from "../Card";
+import { holdToRead, listenCardZoom, type CardZoomTarget, type HoverHandler } from "../Card";
 import { activating, openChat, pressed, SHORTCUTS, typing } from "./shortcuts";
 
 export const TABLE_MIN_WIDTH = 1100;
@@ -243,7 +243,7 @@ export function useCardNameHover(hoverCard: HoverHandler, objects: Record<string
       const el = (e.target as Element | null)?.closest?.("[data-card-no]") as HTMLElement | null;
       if (!el?.dataset.cardNo || el.closest(".card, .gear-tag, .field__card")) return;
       const object = el.dataset.objectId ? objectsRef.current[el.dataset.objectId] : undefined;
-      holdToRead(el.dataset.cardNo, object).onPointerDown(e);
+      holdToRead(el.dataset.cardNo, object, el).onPointerDown(e);
     };
     document.addEventListener("mouseover", over);
     document.addEventListener("pointerdown", down);
@@ -258,40 +258,68 @@ export function useCardNameHover(hoverCard: HoverHandler, objects: Record<string
 export type Hover = { cardNo: string; object?: GameObject; from: Element; rect: DOMRect } | null;
 
 /**
- * The open preview with its card as it is now: under a still pointer it can be hurt, or become a copy of another. A
- * card's name (data-card-no) goes on standing for the card it names.
+ * The open preview, or the card held open, with its card as it is now: while it is read it can be hurt, or become a copy
+ * of another. A card's name (data-card-no) goes on standing for the card it names.
  */
-export function hoverNow(hover: Hover, objects: Record<string, GameObject>): Hover {
-  const object = hover?.object && objects[hover.object.objectId];
-  if (!object) return hover;
-  return { ...hover, object, cardNo: (!hover.from.matches("[data-card-no]") && object.cardNo) || hover.cardNo };
+export function hoverNow<T extends CardZoomTarget>(open: T | null, objects: Record<string, GameObject>): T | null {
+  const object = open?.object && objects[open.object.objectId];
+  if (!object) return open;
+  return { ...open, object, cardNo: (!open.from.matches("[data-card-no]") && object.cardNo) || open.cardNo };
 }
 
 /**
- * Closes the preview once the pointer is no longer on what opened it, whether or not the pointer moved. A mouseleave
- * cannot be relied on for that. A card that is played, moved or destroyed is taken off the page, and an element that is
- * gone sends nothing: the page is watched for it. A card's name has none at all, and the record scrolls it away: what
- * the pointer is over next tells.
+ * Closes what was opened on an element once that is off the page: a card that is played, moved or destroyed is taken off
+ * it, and an element that is gone sends nothing, so the page is watched for it.
  */
-export function useHoverAutoClear(hover: Hover, setHover: Dispatch<SetStateAction<Hover>>) {
-  const from = hover?.from;
+function useCloseWhenGone<T extends CardZoomTarget>(from: Element | undefined, setOpen: Dispatch<SetStateAction<T | null>>) {
   useEffect(() => {
     if (!from) return;
-    // Only its own preview: the next card under the pointer may have opened one by now.
-    const close = () => setHover((h) => (h?.from === from ? null : h));
     const look = () => {
-      if (!from.isConnected) close();
+      // Only its own: the next card may have opened one by now.
+      if (!from.isConnected) setOpen((o) => (o?.from === from ? null : o));
     };
     look();
     const page = new MutationObserver(look);
     page.observe(document.body, { childList: true, subtree: true });
+    return () => page.disconnect();
+  }, [from, setOpen]);
+}
+
+/** The card held open on touch (CardZoom) as it is now, and what closes it. It closes itself when its card leaves the page. */
+export function useCardZoom(objects: Record<string, GameObject>, onOpen: () => void) {
+  const [zoom, setZoom] = useState<CardZoomTarget | null>(null);
+  const opening = useRef(onOpen);
+  opening.current = onOpen;
+  useEffect(
+    () =>
+      listenCardZoom((z) => {
+        opening.current();
+        setZoom(z);
+      }),
+    [],
+  );
+  useCloseWhenGone(zoom?.from, setZoom);
+  const close = useCallback(() => setZoom(null), []);
+  return [hoverNow(zoom, objects), close] as const;
+}
+
+/**
+ * Closes the preview once the pointer is no longer on what opened it, whether or not the pointer moved. A mouseleave
+ * cannot be relied on for that: an element that is gone sends none, and a card's name has none at all, and the record
+ * scrolls it away: what the pointer is over next tells.
+ */
+export function useHoverAutoClear(hover: Hover, setHover: Dispatch<SetStateAction<Hover>>) {
+  const from = hover?.from;
+  useCloseWhenGone(from, setHover);
+  useEffect(() => {
+    if (!from) return;
+    // Only its own preview: the next card under the pointer may have opened one by now.
     const pointed = (e: PointerEvent) => {
-      if (!from.contains(e.target as Node)) close();
+      if (!from.contains(e.target as Node)) setHover((h) => (h?.from === from ? null : h));
     };
     window.addEventListener("pointerover", pointed);
     window.addEventListener("pointermove", pointed);
     return () => {
-      page.disconnect();
       window.removeEventListener("pointerover", pointed);
       window.removeEventListener("pointermove", pointed);
     };
