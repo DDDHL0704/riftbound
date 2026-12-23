@@ -196,7 +196,7 @@
         "P1": {
           "hand": [],
           "battlefields": [],
-          "graveyard": ["P1-UNIT-001", "P1-SPELL-BLADE-WHIRLWIND"]
+          "graveyard": ["P1-SPELL-BLADE-WHIRLWIND", "P1-UNIT-001"]
         },
         "P2": {
           "battlefields": [],
