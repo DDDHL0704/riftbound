@@ -37,8 +37,35 @@ test("a card of 180 to 220 px needs its original on a 2x screen only", () => {
   assert.deepEqual([2.625, 3, 3.5].map(art.midsizeIsLarge), [false, false, false]);
 });
 
-test("a small picture that fails is asked for once more as the original, and that only once", () => {
-  assert.equal(art.originalOf(art.smallArt(CARD)), CARD);
-  assert.equal(art.originalOf(`${CARD}?imageMogr2/thumbnail/600x/format/webp/quality/80`), CARD);
-  for (const url of [CARD, "preview/lgc/lgc-001.webp", "https://example.com/a.png?b=1", ""]) assert.equal(art.originalOf(url), null);
+test("a picture on the page: the original steps in for a small one, a broken one hides until the element draws another card", () => {
+  const on = {};
+  globalThis.document = { addEventListener: (kind, listener) => (on[kind] = listener) };
+  globalThis.HTMLImageElement = class {
+    src = "";
+    classes = new Set();
+    classList = { add: (c) => this.classes.add(c), remove: (c) => this.classes.delete(c) };
+  };
+  art.registerArtCache();
+  const img = new HTMLImageElement(), card = CARD.replace("ad74", "2222");
+  let told = true;
+  const fail = () => ((told = true), on.error({ target: img, stopPropagation: () => (told = false) }));
+  img.src = art.smallArt(card);
+  fail();
+  assert.deepEqual([img.src, told, img.classes.size], [card, false, 0]); // whoever draws it hears nothing yet
+  fail();
+  assert.deepEqual([img.src, told, [...img.classes]], [card, true, ["img--broken"]]);
+  img.src = art.smallArt(CARD);
+  on.load({ target: img });
+  assert.equal(img.classes.size, 0);
+});
+
+test("a small picture that fails is asked for once more as the original, and never again as the small one", () => {
+  const [gone, other] = [CARD.replace("ad74", "0000"), CARD.replace("ad74", "1111")];
+  assert.equal(art.smallFailed(art.smallArt(gone)), gone);
+  assert.equal(art.smallArt(gone), gone);
+  assert.notEqual(art.smallArt(other), other); // every other card keeps its small picture
+  assert.equal(art.smallFailed(`${other}?imageMogr2/thumbnail/600x/format/webp/quality/80`), other);
+  // An original that fails has nothing to stand in for it.
+  for (const url of [gone, CARD, "preview/lgc/lgc-001.webp", "https://example.com/a.png?b=1", ""]) assert.equal(art.smallFailed(url), null);
+  assert.notEqual(art.smallArt(CARD), CARD);
 });

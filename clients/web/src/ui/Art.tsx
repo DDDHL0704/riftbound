@@ -1,6 +1,9 @@
 import { useEffect, useReducer, useState, type ComponentProps, type ReactNode, type SyntheticEvent } from "react";
 import { artLoaded, fetchOriginal, markArtLoaded, smallArt } from "../game/art";
 
+/** What the element draws by now: the original, where the small picture failed (registerArtCache). */
+const drawn = (e: SyntheticEvent<HTMLImageElement>) => e.currentTarget.getAttribute("src")!;
+
 /**
  * The address to draw a card's picture from: the small picture's, and where the card is drawn `large` the original's as
  * soon as that has arrived. It is only asked for once the small one shows, so on a slow line the card is there early
@@ -13,9 +16,8 @@ function useArt(original: string, large = false) {
   useEffect(() => (wanted ? fetchOriginal(original, redraw) : undefined), [wanted, original]);
   return {
     src,
-    // What loaded is the original if the small picture failed (registerArtCache).
     onLoad: (e: SyntheticEvent<HTMLImageElement>) => {
-      markArtLoaded(e.currentTarget.getAttribute("src")!);
+      markArtLoaded(drawn(e));
       redraw();
     },
     // A large picture is decoded before it is swapped in; "async" could still leave the card empty for a frame.
@@ -52,9 +54,9 @@ export function Art({ src: original, className = "", alt = "", fallback, lazy, l
       draggable={false}
       onLoad={(e) => {
         onLoad(e);
-        setState({ src, status: "ok" });
+        setState({ src: drawn(e), status: "ok" });
       }}
-      onError={() => setState({ src, status: "bad" })}
+      onError={(e) => setState({ src: drawn(e), status: "bad" })}
     />
   );
 }
