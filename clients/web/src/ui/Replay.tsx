@@ -166,8 +166,11 @@ export function Replay({ match, onClose, onRefused }: { match: PlayerMatch; onCl
 
   const entries = useMemo(() => {
     if (!store) return [];
-    let id = 0;
-    return store.upTo(at).flatMap(({ index, frame: f }) => frameLines(f, index, () => ++id));
+    // Numbered by its frame, a line keeps its number (and stays opened) when frames before it are read later.
+    return store.upTo(at).flatMap(({ index, frame: f }) => {
+      let id = index * 1000;
+      return frameLines(f, index, () => ++id);
+    });
     // `version` brings in frames as they are read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store, at, version]);

@@ -1,4 +1,5 @@
 import type { EventBatch } from "../net/client";
+import { cardName } from "./cards";
 import type { GameEvent, Snapshot } from "./types";
 
 /** Whether the game is over. A tournament's may end with no winner: neither player got ready in time, or both dropped out. */
@@ -18,9 +19,14 @@ const LOST_BY: Record<string, string> = {
 /**
  * The record's line for an event: the server's words, except for a loss that was given. There the server speaks to the
  * winner ("对手被判整场负") and everyone reads it, so the line names who lost, and how where the event says it: a
- * replay's and a watched game's do not.
+ * replay's and a watched game's do not. A card played from the graveyard goes unnamed in the server's words too.
  */
 export function recordLine(e: GameEvent) {
+  if (e.kind === "CARD_PLAYED_FROM_GRAVEYARD") {
+    const { playerId, playedCardNo, targetObjectId } = e.payload ?? {};
+    const no = playedCardNo ?? e.objectRefs?.find((r) => r.objectId === targetObjectId)?.cardNo;
+    if (playerId && no) return `${playerId} 从废牌堆打出「${cardName(String(no))}」`;
+  }
   const { loserPlayerId, reason } = e.payload ?? {};
   if (e.kind !== "MATCH_WON" || !loserPlayerId) return e.description;
   const lostBy = LOST_BY[String(reason)];
