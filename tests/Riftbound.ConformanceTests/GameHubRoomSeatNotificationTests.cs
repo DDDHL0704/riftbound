@@ -84,18 +84,17 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(deckBeforeOpponent ? 3 : 2, journal.Entries.Count);
         if (!deckBeforeOpponent)
         {
+            // Bob sitting down does not change what Alice was asked, but her own deck does.
+            var accepted = await first.SubmitIntent(room, "alice", "deck-for-the-earlier-prompt", RoomSeatDeckIntent(deck, previousPrompt));
+            Assert.True(accepted.Accepted);
+            Assert.Equal(currentTick + 1, accepted.ServerTick);
             var stale = await first.SubmitIntent(room, "alice", "retained-original-stale-deck", RoomSeatDeckIntent(deck, previousPrompt));
             Assert.False(stale.Accepted);
             Assert.Equal(ErrorCodes.PromptExpired, stale.ErrorCode);
-            Assert.Equal(currentTick, session.SnapshotFor("alice").Tick);
-            var delivered = Assert.IsType<ActionPromptDto>(firstClients.CallerClient.Prompts[^1].Payload);
-            Assert.Equal(currentTick, delivered.SnapshotTick);
-            var accepted = await first.SubmitIntent(room, "alice", "fresh-delivered-deck", RoomSeatDeckIntent(deck, delivered));
-            Assert.True(accepted.Accepted);
-            Assert.Equal(currentTick + 1, accepted.ServerTick);
+            Assert.Equal(currentTick + 1, session.SnapshotFor("alice").Tick);
             Assert.Equal(4, journal.Entries.Count);
-            Assert.False(journal.Entries[^2].Accepted);
-            Assert.True(journal.Entries[^1].Accepted);
+            Assert.True(journal.Entries[^2].Accepted);
+            Assert.False(journal.Entries[^1].Accepted);
         }
     }
 
