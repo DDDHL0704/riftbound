@@ -241,21 +241,25 @@ public static class MatchActionLogReplayer
 
         var branch = RewindRecoveryHistory.RetainedBranch(recovery.Commands, recovery.Events, inputErrors);
         if (inputErrors.Count > 0) return inputErrors;
-        var retained = recovery with { Commands = branch.Commands, Events = branch.Events };
-        if (recovery.AuthoritativeState is { } paymentState)
+        // As in MatchRecoveryValidator.Validate: a match that was taken up again has no record of how it got there.
+        if (!recovery.IsDevelopmentResume)
         {
-            var paymentErrors = SpellManaPaymentHistoryRules.ValidateOriginalPayments(paymentState, retained.Commands, retained.Events);
-            if (paymentErrors.Count > 0) return paymentErrors;
-        }
+            var retained = recovery with { Commands = branch.Commands, Events = branch.Events };
+            if (recovery.AuthoritativeState is { } paymentState)
+            {
+                var paymentErrors = SpellManaPaymentHistoryRules.ValidateOriginalPayments(paymentState, retained.Commands, retained.Events);
+                if (paymentErrors.Count > 0) return paymentErrors;
+            }
 
-        var drawErrors = DrawHandThresholdRecoveryRules.ValidateOriginalTriggers(retained);
-        if (drawErrors.Count > 0) return drawErrors;
-        var deathErrors = DravenBattleDeathRecoveryRules.ValidateOriginalTriggers(retained);
-        if (deathErrors.Count > 0) return deathErrors;
-        var battleResultErrors = BattleResultRecoveryRules.ValidateOriginalTriggers(retained);
-        if (battleResultErrors.Count > 0) return battleResultErrors;
-        var startErrors = BattlefieldStartRecoveryRules.ValidateOriginalTriggers(retained);
-        if (startErrors.Count > 0) return startErrors;
+            var drawErrors = DrawHandThresholdRecoveryRules.ValidateOriginalTriggers(retained);
+            if (drawErrors.Count > 0) return drawErrors;
+            var deathErrors = DravenBattleDeathRecoveryRules.ValidateOriginalTriggers(retained);
+            if (deathErrors.Count > 0) return deathErrors;
+            var battleResultErrors = BattleResultRecoveryRules.ValidateOriginalTriggers(retained);
+            if (battleResultErrors.Count > 0) return battleResultErrors;
+            var startErrors = BattlefieldStartRecoveryRules.ValidateOriginalTriggers(retained);
+            if (startErrors.Count > 0) return startErrors;
+        }
 
         if (recovery.ReplayInitialState is { } resumeBaseline && recovery.IsDevelopmentResume)
         {
@@ -1287,8 +1291,10 @@ public static partial class MatchRecoveryValidator
         long initialTick = 0,
         IReadOnlyDictionary<string, string>? initialSeats = null)
     {
+        // The record of a match that was taken up again begins at the position it was left in. How that position came about is not
+        // in it, so nothing there can be looked up. The replay from that position still has to lead to the saved one.
         return ValidateFrame(roomId, lastEventSequence, commands, events, playerViews,
-            authoritativeState, currentTick, spectatorReplayFrame, requireAcceptedBattleHistory: true, initialTick, initialSeats);
+            authoritativeState, currentTick, spectatorReplayFrame, requireAcceptedBattleHistory: initialSeats is null, initialTick, initialSeats);
     }
 
     // A component fixture has no journal. This checks its state and views, but
