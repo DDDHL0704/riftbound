@@ -21,7 +21,7 @@ public sealed class RuneDestinationConquestPreconditionTests
         Assert.Equal(alreadyControlled ? "P1" : "P2", initial.CardObjects["THUNDER"].ControllerId);
         var driver = new StandbyDefendObserverTests.Driver(initial);
         var battle = await driver.Act("P1", new DeclareBattleCommand("THUNDER", ["ATTACKER"], ["DEFENDER"],
-            ["COMBAT_ASSIGNMENT"], BattlefieldTargetObjectIds: []));
+            ["COMBAT_ASSIGNMENT"]));
         // CN 468.2: finish the death skill before checking new control.
         Assert.DoesNotContain(battle.Events, e => e.Kind is "BATTLEFIELD_CONQUERED" or "CARDS_RECYCLED");
         Assert.Equal(new[] { "BOTTOM" }, driver.State.PlayerZones["P1"].RuneDeck);

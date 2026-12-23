@@ -12,7 +12,7 @@ public sealed partial class CoreRuleEngine
         var attacking = units.Where(c => EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) == attacker).Select(c => c.ObjectId).ToArray();
         var defending = units.Where(c => EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) != attacker).Select(c => c.ObjectId).ToArray();
         if (attacking.Length == 0 || defending.Length == 0) return state;
-        var marker = BuildBattleResponseDeclarationContextMarker(battlefield, attacking, defending, [DeclareBattleOptionalCost], [],
+        var marker = BuildBattleResponseDeclarationContextMarker(battlefield, attacking, defending, [DeclareBattleOptionalCost],
             state.FocusPlayerId ?? attacker, attacker, publicObjectBindings: CaptureBattlePublicBindings(state, attacking.Concat(defending)));
         return state with { UntilEndOfTurnEffects = SetBattleResponseDeclarationContextMarker(state.UntilEndOfTurnEffects, marker) };
     }
@@ -32,7 +32,7 @@ public sealed partial class CoreRuleEngine
         => state.TriggerQueue.Any(t => t.TriggeredByEventKind == "BATTLE_ROLES_ESTABLISHED")
             && IsInitialBattleDuel(state, out var context) ? context.InitialAttackingPlayerId : null;
 
-    private static IReadOnlyList<string> MarkBattleCombatStarted(MatchState state, IReadOnlyList<string> costs, IReadOnlyList<string>? targets,
+    private static IReadOnlyList<string> MarkBattleCombatStarted(MatchState state, IReadOnlyList<string> costs,
         IReadOnlyList<string> attackers, IReadOnlyList<string> defenders)
     {
         if (!IsInitialBattleDuel(state, out var context)) return state.UntilEndOfTurnEffects;
@@ -44,7 +44,7 @@ public sealed partial class CoreRuleEngine
         // frame together; the original accepted duel history is unchanged.
         return SetBattleResponseDeclarationContextMarker(state.UntilEndOfTurnEffects,
             BuildBattleResponseDeclarationContextMarker(context.BattlefieldId, attackers,
-                defenders, costs, targets ?? [],
+                defenders, costs,
                 context.InitialFocusPlayerId, context.InitialAttackingPlayerId, combatStarted: true, initialRolesEstablished: true,
                 ceasedTokens: ceased is { Count: > 0 } ? ceased : null,
                 publicObjectBindings: context.PublicObjectBindings?.Where(binding => participants.Contains(binding.ObjectId)).ToArray()));
@@ -118,7 +118,7 @@ public sealed partial class CoreRuleEngine
         var marker = BuildBattleResponseDeclarationContextMarker(context.BattlefieldId,
             context.AttackerObjectIds.Concat(newAttackers.Where(id => !context.DefenderObjectIds.Contains(id))).Distinct(StringComparer.Ordinal).ToArray(),
             context.DefenderObjectIds.Concat(newDefenders.Where(id => !context.AttackerObjectIds.Contains(id))).Distinct(StringComparer.Ordinal).ToArray(), context.OptionalCosts,
-            context.BattlefieldTargetObjectIds, context.InitialFocusPlayerId, context.InitialAttackingPlayerId, context.CombatStarted,
+            context.InitialFocusPlayerId, context.InitialAttackingPlayerId, context.CombatStarted,
             initialRolesEstablished: true, ceasedTokens: context.CeasedTokens,
             publicObjectBindings: context.PublicObjectBindings is { } known
                 ? LatestBattleBindings(known.Concat(CaptureBattlePublicBindings(state, newAttackers.Concat(newDefenders)))) : null);
@@ -129,7 +129,7 @@ public sealed partial class CoreRuleEngine
             events.Add(new GameEvent(roleKind, "确立进攻和防守身份", new Dictionary<string, object?> {
                 ["battlefieldId"] = context.BattlefieldId, ["attackingPlayerId"] = context.InitialAttackingPlayerId,
                 ["attackerObjectIds"] = newAttackers.ToArray(), ["defenderObjectIds"] = newDefenders.ToArray(),
-                ["optionalCosts"] = context.OptionalCosts, ["battlefieldTargetObjectIds"] = context.BattlefieldTargetObjectIds,
+                ["optionalCosts"] = context.OptionalCosts,
                 ["declarationContextPreserved"] = true }));
         events.AddRange(queue.Select(BuildTriggerQueuedEvent));
         return result with { State = state, Events = events, Snapshots = ResolutionResult.BuildSnapshots(state), Prompts = BuildCorePrompts(state) };

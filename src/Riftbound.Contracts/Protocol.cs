@@ -569,9 +569,7 @@ public sealed record DeclareBattleCommand(
     IReadOnlyList<string>? AttackerObjectIds = null,
     IReadOnlyList<string>? DefenderObjectIds = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<string>? OptionalCosts = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<string>? BattlefieldTargetObjectIds = null) : GameCommand("DECLARE_BATTLE");
+    IReadOnlyList<string>? OptionalCosts = null) : GameCommand("DECLARE_BATTLE");
 
 public sealed record PayCostCommand(
     string PaymentId = "",

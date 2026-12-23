@@ -190,7 +190,6 @@ public sealed partial class MatchSession
             "battlefield-held-rune" => BuildBattlefieldHeldRuneScenario(current, seed),
             "battlefield-static-power" => BuildBattlefieldStaticPowerScenario(current, seed),
             "battlefield-defender-steadfast" => BuildBattlefieldDefenderSteadfastScenario(current, seed),
-            "battlefield-defend-move-to-base" => BuildBattlefieldDefendMoveToBaseScenario(current, seed),
             "battlefield-isolated-defender" => BuildBattlefieldIsolatedDefenderScenario(current, seed),
             "battlefield-conquer-ready-legend" => BuildBattlefieldConquerReadyLegendScenario(current, seed),
             "battlefield-conquer-ready-runes-end" => BuildBattlefieldConquerReadyRunesEndScenario(current, seed),
