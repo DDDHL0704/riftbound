@@ -63,12 +63,10 @@ public sealed partial class MatchClockTests
         var endTurn = await ActAsync(session, first, "turn", new EndTurnCommand());
         AssertLiveClock(second, 4400, 2400, 6800);
 
-        // A repeated intent returns the current clock and leaves the current interval alone.
+        // A repeated intent returns its original clock and leaves the current interval alone.
         time.Advance(700);
         var duplicate = await ActAsync(session, first, "turn", new EndTurnCommand());
-        Assert.Equal(6800, endTurn.Snapshots[first].Clock!.MatchElapsedMs);
-        Assert.Equal(7500, duplicate.Snapshots[first].Clock!.MatchElapsedMs);
-        AssertLiveClock(second, 4400, 3100, 7500);
+        Assert.Equal(endTurn.Snapshots[first].Clock, duplicate.Snapshots[first].Clock);
         var finished = await ActAsync(session, second, "done", new SurrenderCommand());
         var final = Assert.IsType<MatchClockDto>(finished.Snapshots[first].Clock);
         Assert.False(final.MatchRunning);

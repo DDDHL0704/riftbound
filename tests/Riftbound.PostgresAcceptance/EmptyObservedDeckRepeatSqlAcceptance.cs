@@ -137,7 +137,9 @@ internal static class EmptyObservedDeckRepeatSqlAcceptance
             await using (var connection = await source.OpenConnectionAsync())
                 foreach (var (table, tickColumn) in new[] { ("state_snapshots", "state_tick"), ("snapshots", "snapshot_tick"), ("action_prompts", "prompt_tick") })
                 {
-                    await using var read = new NpgsqlCommand($"select id,{(table == "state_snapshots" ? "null::text" : "player_id")},payload::text from {table} where match_id=@room and {tickColumn}=@tick", connection);
+                    // Cards banished one after the other from a private look are saved within one step. Recovery reads the last save.
+                    var last = table == "state_snapshots" ? " order by last_event_sequence desc limit 1" : "";
+                    await using var read = new NpgsqlCommand($"select id,{(table == "state_snapshots" ? "null::text" : "player_id")},payload::text from {table} where match_id=@room and {tickColumn}=@tick{last}", connection);
                     read.Parameters.AddWithValue("room", room); read.Parameters.AddWithValue("tick", current.Tick);
                     await using var rows = await read.ExecuteReaderAsync();
                     while (await rows.ReadAsync()) saved.Add((table, rows.GetInt64(0), rows.IsDBNull(1) ? null : rows.GetString(1), rows.GetString(2)));

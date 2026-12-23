@@ -7081,22 +7081,13 @@ public sealed partial class MatchSession : IMatchSession
                     return Rejected(state, "行动请求输入不一致或格式无效。", ErrorCodes.InvalidPayload);
 
                 var renamed = CacheContainsRenamedPlayer(cached.Result);
-                var again = RewindAllowed || MatchMode is MatchModes.Ranked or MatchModes.Tournament || command is UnreadyCommand or SetStopAtEveryWindowCommand or DraftPickCommand || renamed
+                return RewindAllowed || MatchMode is MatchModes.Ranked or MatchModes.Tournament || command is UnreadyCommand or SetStopAtEveryWindowCommand or DraftPickCommand || renamed
                     ? cached.Result with
                     {
                         IsDuplicate = true,
                         SuppressDuplicateReplay = renamed
                     }
                     : cached.Result;
-                if (renamed || !again.Accepted || state.Status != MatchStatuses.InProgress || again.ServerTick != ServerTick) return again;
-                // A client takes any view of its current step, and the questions of private looks follow one another within a
-                // step. So it gets the current view: an answered question must not come back.
-                EndClockCommand();
-                return again with
-                {
-                    Snapshots = state.Seats.Keys.ToDictionary(id => id, SnapshotFor, StringComparer.Ordinal),
-                    Prompts = state.Seats.Keys.ToDictionary(id => id, PromptFor, StringComparer.Ordinal)
-                };
             }
 
             if (!HasCanonicalPresentRawEnvelope(rawCommand, command.CmdType))
@@ -7192,9 +7183,11 @@ public sealed partial class MatchSession : IMatchSession
                     .ConfigureAwait(false);
                 result = CompleteSeriesGame(result);
             }
+            var startedTick = ServerTick;
             result = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, command.CmdType, rawCommand, typedInput,
                 result, cancellationToken, nextRequest, command).ConfigureAwait(false);
 
+            if (result.Accepted && result.ServerTick == startedTick) RenewCachedViews(result);
             intentCache[cacheKey] = new CachedResolution(command.CmdType, rawCommandHash, result);
             return result;
         }
@@ -7203,6 +7196,21 @@ public sealed partial class MatchSession : IMatchSession
             if (command.CmdType != CommandTypes.SetStopAtEveryWindow) EndClockCommand();
             serialGate.Release();
         }
+    }
+
+    // A client takes any view of its current step, and the answers to private looks stay within one. So a command of that step that
+    // is sent again must not bring an answered question back. A player who may not notice the answer gets the same views as before.
+    private void RenewCachedViews(ResolutionResult latest)
+    {
+        foreach (var (key, cached) in intentCache.Where(entry => entry.Value.Result.ServerTick == latest.ServerTick).ToArray())
+            intentCache[key] = cached with { Result = cached.Result with
+            {
+                Snapshots = Renew(cached.Result.Snapshots, latest.Snapshots), Prompts = Renew(cached.Result.Prompts, latest.Prompts)
+            } };
+
+        IReadOnlyDictionary<string, T> Renew<T>(IReadOnlyDictionary<string, T> views, IReadOnlyDictionary<string, T> current)
+            => latest.OnlyFor is not { } player ? current
+                : new Dictionary<string, T>(views, StringComparer.Ordinal) { [player] = current[player] };
     }
 
     private sealed record CachedResolution(string CommandType, string? InputHash, ResolutionResult Result);
