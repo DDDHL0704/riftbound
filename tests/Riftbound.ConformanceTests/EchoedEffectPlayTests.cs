@@ -231,18 +231,40 @@ public sealed class EchoedEffectPlayTests
         await Finished(game);
     }
 
+    // CN 158.3: the monk's own skill, price and all, waits until the spell has played its second unit too.
     [Fact]
-    public async Task ArcaneShiftDamagesInBothExecutionsAndBanishesItselfOnceAtTheEnd()
+    public async Task APaidEntrySkillWaitsForTheSecondExecution()
+    {
+        const string monk = "VEN·101";
+        var game = await Open(Rescue, state => Put(Put(state, "MONK", monk, "P1", "BASE"), "OLD", Sergeant, "P1", "GRAVEYARD"));
+        await Cast(game, Rescue, ["MONK"], ["ALLY"]);
+        Waiting(game, "P1", "MONK");
+        await game.PlayQuoted("P1", new("MONK", monk, [], Destination: "BASE", OptionalCosts: ["SPEND_MANA:1"]));
+        Waiting(game, "P1", "ALLY");
+        await Play(game, "P1", "ALLY");
+        foreach (var chosen in new[] { "GUARD", "OLD" }) // whom it is for, then what pays for it
+        {
+            var choice = game.State.PendingCardChoice!;
+            await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [chosen]));
+        }
+        await game.Top();
+        Assert.Contains("OLD", game.State.PlayerZones["P1"].Banished);
+        Assert.Contains("COMBAT_KEYWORD:强攻2:1", game.State.CardObjects["GUARD"].UntilEndOfTurnEffects);
+        await Finished(game);
+    }
+
+    // CN 359.3.e.15, 820.1.d.2: “放逐此牌” takes the spell off the chain, so what it was paid to do again never happens.
+    [Fact]
+    public async Task ArcaneShiftIsOverOnceItHasBanishedItself()
     {
         const string shift = "SFD·200/221";
         var game = await Open(shift, state => Put(state, "THEIRS", Dragon, "P2", "BATTLEFIELD", "OTHER"));
         await Cast(game, shift, ["ALLY", "THEIRS"], ["GUARD", "THEIRS"]);
         Waiting(game, "P1", "ALLY");
         await Play(game, "P1", "ALLY");
-        Waiting(game, "P1", "GUARD");
         Assert.Equal(4, game.State.CardObjects["THEIRS"].Damage); // 3, and 1 more from 虚空之门
-        await Play(game, "P1", "GUARD");
-        Assert.Contains("THEIRS", game.State.PlayerZones["P2"].Graveyard);
+        Assert.Equal("BF", game.State.ObjectLocations["GUARD"].BattlefieldObjectId);
+        Assert.Single(game.Events(), e => e.Event.Kind == "UNIT_BANISHED");
         await Finished(game, "BANISHED");
     }
 

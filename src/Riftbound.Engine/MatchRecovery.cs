@@ -4513,9 +4513,11 @@ public static partial class MatchRecoveryValidator
             errors.Add("obsolete held resolution choice");
         if (state.PendingCardChoice is { ChoiceWindow: CoreRuleEngine.TriggerCostWindow or CoreRuleEngine.OptionalTriggerWindow } creationCost
             && !CoreRuleEngine.ValidTriggerCostChoice(state, creationCost)) errors.Add("invalid trigger cost choice");
+        // CN 158.3: a skill earned halfway through an effect waits until that whole effect, with every card it plays, is done.
         foreach (var item in state.StackItems)
             if (CoreRuleEngine.NeedsTriggerCostConfirmation(item)
-                && (state.PriorityPlayerId is not null || state.PendingCardChoice is null && state.PendingPayment is null && state.TriggerQueue.Count == 0))
+                && (state.PriorityPlayerId is not null || state.PendingCardChoice is null && state.PendingPayment is null
+                    && state.PendingEffectPlay is null && state.TriggerQueue.Count == 0))
                 errors.Add("unconfirmed trigger cost");
         if (state.PendingPayment is { PaymentWindow: CoreRuleEngine.TriggerCostWindow } triggerCost
             && !CoreRuleEngine.ValidTriggerCostPayment(state, triggerCost)) errors.Add("invalid trigger cost payment");

@@ -105,6 +105,11 @@ public sealed partial class CoreRuleEngine
                 Destination = executions[parent.CompletedRepeatExecutions].Destination }
             : parent;
 
+    // CN 820.2: every execution, and every effect of a card with several, has its own targets, all declared with the play.
+    private static IEnumerable<string> DeclaredTargets(StackItemState item)
+        => (item.ModeExecutions?.Select(mode => mode.Execution) ?? item.RepeatExecutions)?.SelectMany(execution => execution.TargetObjectIds)
+            ?? item.TargetObjectIds;
+
     // 每选中一个，就要多带一项 repeatChoices。不能逐次选择的牌没有。
     internal static IReadOnlyList<string> SeparateRepeatCosts(CardBehaviorDefinition behavior, IEnumerable<string> optionalCosts)
         => behavior.SpellModes is null && !SupportsSeparateExecution(behavior) ? []
@@ -130,6 +135,9 @@ public sealed partial class CoreRuleEngine
         var countered = new List<string>();
         StackResolutionResult result = null!;
         var executions = original.RepeatExecutions!;
+        // CN 359.3.e.15, 820.1.d.2: “放逐此牌” takes the spell off the chain at the end of its first execution, and that ends it.
+        if (CardBehaviorRegistry.TryGetByEffectKind(original.EffectKind, out var printed) && printed.BanishesSourceOnResolution)
+            executions = executions.Take(1).ToArray();
         if (original.SourceReplayDecisionCompleted && original.CompletedRepeatExecutions >= executions.Count)
             return CompleteSourceReplayDecision(state, original);
         var damageDestroyTargets = new HashSet<string>(StringComparer.Ordinal);
