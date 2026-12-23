@@ -75,7 +75,7 @@ public sealed partial class CoreRuleEngine
             || source.OwnerId != c.ControllerId || source.ObjectGeneration == c.Source.Generation
                 && (source.CardNo != c.CardNo || !state.PlayerZones[c.ControllerId].Graveyard.Contains(source.ObjectId))
             || (state.CardObjects.TryGetValue(d.ObjectId, out var victim) ? victim.ObjectGeneration <= d.Generation
-                : !P6TokenFactoryCatalog.TryGetByCardNo(d.CardNo, out _))) return false;
+                : !d.WasToken)) return false;
         var id = Regex.Match(c.DeathId ?? "", @"^death-(0|[1-9][0-9]*)-(0|[1-9][0-9]*)$", RegexOptions.CultureInvariant);
         return id.Success && long.TryParse(id.Groups[1].Value, out var tick) && tick < c.CreatedAtTick;
     }

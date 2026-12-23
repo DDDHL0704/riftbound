@@ -172,20 +172,80 @@ public sealed class DancingGrenadeTests
         var driver = Driver(initial, replayFirst ? "echo-replay-first" : "echo-decline-both");
         await driver.Act("P1", new PlayCardCommand("GRENADE", Card, ["VICTIM"], OptionalCosts: ["ECHO"], RepeatChoices: [new("", ["VICTIM"])]));
         await driver.Top();
-        Assert.Equal(2, driver.State.CardObjects["VICTIM"].Damage);
-        if (replayFirst) await driver.Act("P2", new PlayCardCommand("GRENADE", Card, ["HOST"]));
-        else await Decline(driver);
         Assert.Equal(4, driver.State.CardObjects["VICTIM"].Damage);
-        Assert.NotNull(driver.State.PendingEffectPlay);
-        await Decline(driver);
         if (replayFirst)
         {
+            // The card is on the chain again, so the second instruction has nothing left to play.
+            await driver.Act("P2", new PlayCardCommand("GRENADE", Card, ["HOST"]));
+            Assert.Null(driver.State.PendingEffectPlay);
             await driver.Top();
             Assert.Equal(4, driver.State.CardObjects["HOST"].Damage);
             await Decline(driver);
         }
+        else
+        {
+            await Decline(driver);
+            Assert.NotNull(driver.State.PendingEffectPlay);
+            await Decline(driver);
+        }
         Assert.Contains("GRENADE", driver.State.PlayerZones["P1"].Graveyard);
         await RideTheWindCurrentMovementTests.Replay(initial, driver);
+    }
+
+    // CN 354.3-354.4: the echo and the cleanup are over before either unit's controller may play the spell again.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task AnEchoedSpellIsOverBeforeItIsPlayedAgain(bool first, bool second)
+    {
+        var initial = RadGearTestPosition.Put(WithPhoenix("OGN·219/298", "P2"), "STUDENT", "OGN·103/298", "P1", "BASE")
+            with { UntilEndOfTurnEffects = [EchoCostRules.GrantPrefix + "P1"] };
+        var driver = Driver(initial, $"echo-over-{first}-{second}");
+        await driver.Act("P1", new PlayCardCommand("GRENADE", Card, ["VICTIM"], OptionalCosts: ["ECHO"], RepeatChoices: [new("", ["ALLY"])]));
+        await driver.Top();
+        Assert.Contains("VICTIM", driver.State.PlayerZones["P2"].Graveyard);
+        Assert.Equal(2, driver.State.CardObjects["ALLY"].Damage);
+        if (first) await driver.Act("P2", new PlayCardCommand("GRENADE", Card, ["ENEMY"]));
+        else
+        {
+            await Decline(driver);
+            Assert.Equal("P1", Assert.IsType<PendingEffectPlayState>(driver.State.PendingEffectPlay).PlayerId);
+            if (second) await driver.Act("P1", new PlayCardCommand("GRENADE", Card, ["ALLY"]));
+            else await Decline(driver);
+        }
+        Assert.Null(driver.State.PendingEffectPlay);
+        string[] chain = [.. first ? ["P2 GRENADE"] : Array.Empty<string>(), .. second ? ["P1 GRENADE"] : Array.Empty<string>(), "P1 STUDENT", "P1 PHOENIX"];
+        Assert.Equal(chain, driver.State.StackItems.Select(item => $"{item.ControllerId} {item.SourceObjectId}"));
+        var cost = Assert.IsType<PendingPaymentState>(driver.State.PendingPayment);
+        await driver.Act("P1", new PayCostCommand(cost.PaymentId, cost.PaymentWindow, ["PAY"]));
+        await driver.Top();
+        await driver.Act("P1", new PlayCardCommand("PHOENIX", DestructionGraveyardFamilyTests.Phoenix, []));
+        while (driver.State.StackItems.Count > 0 || driver.State.PendingEffectPlay is not null)
+            await (driver.State.PendingEffectPlay is null ? driver.Top() : Decline(driver));
+        Assert.Contains("PHOENIX", driver.State.PlayerZones["P1"].Base);
+        Assert.Equal(first, driver.State.PlayerZones["P2"].Graveyard.Contains("ENEMY"));
+        Assert.Equal(second, driver.State.PlayerZones["P1"].Graveyard.Contains("ALLY"));
+        Assert.Contains("GRENADE", driver.State.PlayerZones["P1"].Graveyard);
+        await RideTheWindCurrentMovementTests.Replay(initial, driver);
+    }
+
+    [Theory]
+    [InlineData("none")]
+    [InlineData("unit")]
+    [InlineData("controller")]
+    public async Task ASaveCannotChangeWhoIsAskedNext(string change)
+    {
+        var driver = Driver(Position() with { UntilEndOfTurnEffects = [EchoCostRules.GrantPrefix + "P1"] }, $"forged-next-{change}");
+        await driver.Act("P1", new PlayCardCommand("GRENADE", Card, ["VICTIM"], OptionalCosts: ["ECHO"], RepeatChoices: [new("", ["HOST"])]));
+        await driver.Top();
+        var pending = driver.State.PendingEffectPlay!;
+        var next = Assert.Single(pending.SourceReplay!.Later!);
+        Assert.Equal(("HOST", "P1"), (next.Unit.ObjectId, next.ControllerId));
+        SourceReplayOffer[] later = change switch {
+            "none" => [], "unit" => [next with { Unit = new("GRENADE", 1) }], _ => [next with { ControllerId = "P2" }] };
+        var forged = driver.State with { PendingEffectPlay = pending with { SourceReplay = pending.SourceReplay with { Later = later } } };
+        Assert.Contains(OfficialInsightAndSpellLockTests.Errors(forged), error => error.Contains("source replay"));
     }
 
     [Fact]
@@ -344,6 +404,42 @@ public sealed class DancingGrenadeTests
         initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
             ["VICTIM"] = token.CreateObject("VICTIM", "P2", "P2") } };
         var driver = Driver(initial, "minion-handoff");
+        await Cast(driver);
+        Assert.False(driver.State.CardObjects.ContainsKey("VICTIM"));
+        await driver.Act("P2", new PlayCardCommand("GRENADE", Card, ["HOST"]));
+        await driver.Top();
+        Assert.Equal(3, driver.State.CardObjects["HOST"].Damage);
+        await Decline(driver);
+        await RideTheWindCurrentMovementTests.Replay(initial, driver);
+    }
+
+    // The card made into a token that copies it.
+    internal static CardObjectState Image(CardObjectState card)
+        => card with { TokenFactoryCardNo = P6TokenFactoryCatalog.ImageTokenCardNo,
+            CopyFaceTransitions = [new(0, card.ObjectGeneration, P6TokenFactoryCatalog.ImageTokenCardNo, card.CardNo!)] };
+
+    [Fact]
+    public async Task ThePhoenixIsPlayedForAnImageASpellDestroyed()
+    {
+        var initial = CommonTriggerTimingTests.Change(WithPhoenix("OGN·219/298", "P2"), "VICTIM", Image);
+        var driver = Driver(initial, "image-phoenix");
+        await Cast(driver);
+        Assert.False(driver.State.CardObjects.ContainsKey("VICTIM"));
+        await Decline(driver);
+        var cost = Assert.IsType<PendingPaymentState>(driver.State.PendingPayment);
+        await driver.Act("P1", new PayCostCommand(cost.PaymentId, cost.PaymentWindow, ["PAY"]));
+        await driver.Top();
+        await driver.Act("P1", new PlayCardCommand("PHOENIX", DestructionGraveyardFamilyTests.Phoenix, []));
+        while (driver.State.StackItems.Count > 0) await driver.Top();
+        Assert.Contains("PHOENIX", driver.State.PlayerZones["P1"].Base);
+        await RideTheWindCurrentMovementTests.Replay(initial, driver);
+    }
+
+    [Fact]
+    public async Task AnImageThatCeasedToExistStillGaveItsControllerTheReplay()
+    {
+        var initial = CommonTriggerTimingTests.Change(Position(), "VICTIM", unit => Image(unit) with { Damage = 3 });
+        var driver = Driver(initial, "image-handoff");
         await Cast(driver);
         Assert.False(driver.State.CardObjects.ContainsKey("VICTIM"));
         await driver.Act("P2", new PlayCardCommand("GRENADE", Card, ["HOST"]));

@@ -316,13 +316,25 @@ function save(ns: string, saved: Saved | null) {
   writeJson(() => localStorage, k.keys, { ...readKeys(ns), [saved.handle]: saved.key });
 }
 
+/** Whether two addresses, as typed at sign-in, name one server: capitals in the host or a slash at the end make no other. */
+function sameServer(a: string, b: string) {
+  const plain = (server: string) => {
+    try {
+      return new URL(server).href.replace(/\/$/, "");
+    } catch {
+      return server;
+    }
+  };
+  return plain(a) === plain(b);
+}
+
 /**
  * Keeps the login a page has just got in with, and gives the seat it goes back to, if this tab had one there. A password typed
  * by hand is the key this device holds from here on: the room may be gone by now, and then no seat saves it.
  */
 export function keepLogin(ns: string, login: Saved, saved: Saved | null, typed: boolean) {
   const seat =
-    saved?.roomId && saved.reconnectToken && saved.server === login.server && saved.handle.toLowerCase() === login.handle
+    saved?.roomId && saved.reconnectToken && sameServer(saved.server, login.server) && saved.handle.toLowerCase() === login.handle
       ? { roomId: saved.roomId, reconnectToken: saved.reconnectToken }
       : null;
   if (typed || !seat) save(ns, { ...login, ...seat });
@@ -352,7 +364,7 @@ export function heldSeat(ns: string): Held | null {
   const { server, handle } = saved;
   const account = heldAccount(ns);
   // Only a connection signed in to the account may change its password or open the admin page.
-  return { server, handle, key, method: account?.handle === handle && account.server === server ? "SignIn" : "Authenticate" };
+  return { server, handle, key, method: account?.handle === handle && sameServer(account.server, server) ? "SignIn" : "Authenticate" };
 }
 
 /** This device signs in to the name by itself no more. */
@@ -365,7 +377,7 @@ function forget(ns: string, handle: string) {
 /** The server takes this login no more, so the device forgets it, unless another tab has signed in anew since. */
 export function forgetRefused(ns: string, refused: Held) {
   const now = heldAccount(ns);
-  if (now?.key === refused.key && now.handle === refused.handle && now.server === refused.server) forget(ns, refused.handle);
+  if (now?.key === refused.key && now.handle === refused.handle && sameServer(now.server, refused.server)) forget(ns, refused.handle);
 }
 
 /** The server put this page out: its login is no good any more, unless a tab of this device has just changed the password. */

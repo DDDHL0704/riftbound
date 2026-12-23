@@ -16,7 +16,7 @@ public sealed class PlayTriggerOrderTests
     private const string Explorer = "SFD·100/221", Seer = "UNL-062/219", Student = "OGN·103/298", Sentinel = "OGN·096/298",
         Seraphine = "T1S·005/005", Hourglass = "OGN·077/298", Gravity = "RAD·062/167", Fiora = "SFD·180/221";
     private const string Overload = "OGN·123/298", Vengeance = "OGN·229/298", Seeker = "OGN·024/298", Fire = "OGN·005/298",
-        Barrage = "SFD·077/221", Duel = "OGS·008/024", Retreat = "UNL-175/219";
+        Barrage = "SFD·077/221", Duel = "OGS·008/024", Retreat = "UNL-175/219", Pain = "SFD·070/221";
 
     // The watcher sees the spell played.
     private static MatchState Position(string spell, string watcher, string? field = null)
@@ -129,6 +129,20 @@ public sealed class PlayTriggerOrderTests
         Assert.Contains("ENEMY", game.State.PlayerZones["P2"].Graveyard);
         Assert.Equal(damage > 0, game.State.PlayerZones["P1"].Graveyard.Contains("ALLY"));
         Assert.Equal(["FIORA", "WATCHER"], Chain(game));
+    }
+
+    // Ornn has 1 more might for each friendly equipment, and the spell makes the first one, a Gold token.
+    [Theory]
+    [InlineData(0)] [InlineData(3)]
+    public async Task AUnitBecomesPowerfulByTheEquipmentTheSpellMakes(int damage)
+    {
+        var state = Put(Put(Position(Pain, Student), "ORNN", "SFD·085/221", "P1", "BASE"), "FIORA", Fiora, "P1", "BASE");
+        state = Change(Put(state, "GUARD", "SFD·058/221", "P2", "BATTLEFIELD", "OTHER"), "GUARD", unit => unit with { Damage = damage });
+        var game = await Resolve(state, new("SPELL", Pain, ["GUARD"]));
+        Assert.Equal(damage > 0, game.State.PlayerZones["P2"].Graveyard.Contains("GUARD"));
+        Assert.Equal(5, game.State.CardObjects["ORNN"].Power);
+        Assert.Equal(["FIORA", "WATCHER"], Chain(game));
+        await game.Replay();
     }
 
     // His skill already carries the time of his death.

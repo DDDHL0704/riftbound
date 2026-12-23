@@ -324,7 +324,7 @@
           "path": "src/Riftbound.Engine/CoreRuleEngine.LastKnownMight.cs",
           "contains": [
             "ConditionalTurnHistory = PublicConditionalSourceUnitTurnHistory(state.UntilEndOfTurnEffects, publicZones.Keys)",
-            "untilEndOfTurnEffects: [..frame.BattleDeclarations, ..frame.ConditionalTurnHistory]"
+            "untilEndOfTurnEffects: [..frame.BattleDeclarations, ..frame.ConditionalTurnHistory, ..frame.BoonAmplifiers]"
           ]
         }
       ],

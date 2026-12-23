@@ -26,15 +26,16 @@ public sealed class ObservedDisclosurePresentationTests
         {
             var payment = JsonSerializer.SerializeToElement(snapshot.Timing).GetProperty("pendingPayment");
             var asked = ReferenceEquals(snapshot, snapshots["P1"]);
-            // A look only ever pauses for one card, so its mode alone would say that the player has seen it.
-            Assert.Equal(reveal ? "REVEAL" : asked ? "LOOK" : null,
-                payment.TryGetProperty("deckObservationKind", out var mode) ? mode.GetString() : null);
+            // A look only ever pauses for one card, so the pause itself would say that the player has seen it.
+            if (!reveal && !asked) { Assert.Equal(JsonValueKind.Null, payment.ValueKind); continue; }
+            Assert.Equal(reveal ? "REVEAL" : "LOOK", payment.GetProperty("deckObservationKind").GetString());
             Assert.Equal(asked ? "DECK_OBSERVATION_BANISH" : null, payment.GetProperty("choiceKind").GetString());
         }
         // A card found by a private look stays unknown to the opponent, also in the log.
         var latest = driver.Events().Where(e => e.Tick == driver.State.Tick).Select(e => e.Event).ToArray();
-        var logged = Assert.Single(GameEventObjectRefProjector.ProjectEvents(latest, driver.State, "P2"), e => e.Kind == "RULE_CHOICE_REQUESTED");
-        Assert.Equal(reveal, logged.Description.Contains("放逐", StringComparison.Ordinal));
+        var logged = GameEventObjectRefProjector.ProjectEvents(latest, driver.State, "P2").Where(e => e.Kind == "RULE_CHOICE_REQUESTED").ToArray();
+        Assert.Equal(reveal ? 1 : 0, logged.Length);
+        Assert.All(logged, item => Assert.Contains("放逐", item.Description));
         ArmamentMightTests.PublicRecovery(driver.State);
         await RideTheWindCurrentMovementTests.Replay(initial, driver);
     }
@@ -44,7 +45,7 @@ public sealed class ObservedDisclosurePresentationTests
         foreach (var reveal in new[] { false, true })
         foreach (var viewer in new[] { "P1", "P2", "SPECTATOR" })
         foreach (var mutation in new[] { "MISSING", "FLIP", "INVALID", "NUMBER", "NULL" })
-            // Everyone but the player who looks has no mode to lose. The other mutations add one.
+            // Everyone but the player who looks is shown no payment at all. The other mutations add one.
             if (reveal || viewer == "P1" || mutation != "MISSING") yield return [reveal, viewer, mutation];
     }
 
@@ -61,7 +62,7 @@ public sealed class ObservedDisclosurePresentationTests
         var original = viewer == "SPECTATOR" ? spectator.SpectatorSnapshot : snapshots[viewer];
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         var node = JsonSerializer.SerializeToNode(original, options)!;
-        var payment = node["timing"]!["pendingPayment"]!.AsObject();
+        if (node["timing"]!["pendingPayment"] is not JsonObject payment) node["timing"]!["pendingPayment"] = payment = [];
         if (mutation == "MISSING") payment.Remove("deckObservationKind");
         else payment["deckObservationKind"] = mutation switch {
             "FLIP" => JsonValue.Create(reveal ? "LOOK" : "REVEAL"),

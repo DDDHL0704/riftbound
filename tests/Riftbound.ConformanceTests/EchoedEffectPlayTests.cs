@@ -164,23 +164,72 @@ public sealed class EchoedEffectPlayTests
         await Finished(game);
     }
 
+    // CN 055, 355.13, 355.15: "up to three" is settled when the spell is played. Every card named then is played.
     [Fact]
     public async Task ImmortalMemoryCountsUpToThreeCardsForEachExecution()
     {
-        string[] first = ["G0", "G1", "G2"], second = ["G3", "G4", "G5"];
-        var game = await Open(Immortal, state => first.Concat(second).Aggregate(state, (current, id) => Put(current, id, Rearguard, "P1", "GRAVEYARD")));
+        string[] first = ["G0", "G1", "G2"], second = ["G3", "G4"];
+        var game = await Open(Immortal, state => first.Concat(second).Append("G5").Aggregate(state, (current, id) => Put(current, id, Rearguard, "P1", "GRAVEYARD")));
         await Cast(game, Immortal, first, second);
-        for (var i = 0; i < 3; i++)
+        foreach (var named in new[] { first, second })
+            for (var i = 0; i < named.Length; i++)
+            {
+                var pending = Waiting(game, "P1", named[i..]);
+                await Reject(game.State, "P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
+                await Play(game, "P1", named[i]);
+            }
+        Assert.Subset(game.State.PlayerZones["P1"].Base.ToHashSet(), first.Concat(second).ToHashSet());
+        Assert.Contains("G5", game.State.PlayerZones["P1"].Graveyard);
+        await Finished(game);
+    }
+
+    // Two refused fees leave two empty places among the three cards, and the third card is still played.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RefusingTwoFeesStillPlaysTheThirdCard(bool echoed)
+    {
+        var game = await Open(Immortal, state => Put(new[] { "FAST1", "FAST2" }.Aggregate(state, (current, id) =>
+            Put(current, id, Rearguard, "P1", "GRAVEYARD")), "FREE", Lurker, "P1", "GRAVEYARD"));
+        if (echoed) await Cast(game, Immortal, ["FAST1", "FAST2", "FREE"], ["FAST2", "FAST1"]);
+        else
         {
-            Waiting(game, "P1", first[i..]);
-            await Play(game, "P1", first[i]);
+            await game.PlayQuoted("P1", new("SPELL", Immortal, ["FAST1", "FAST2", "FREE"]));
+            await game.Top();
         }
-        Waiting(game, "P1", second);
-        await Play(game, "P1", "G3");
-        var pending = Waiting(game, "P1", "G4", "G5");
-        await game.Act("P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
-        Assert.Subset(game.State.PlayerZones["P1"].Base.ToHashSet(), new HashSet<string> { "G0", "G1", "G2", "G3" });
-        Assert.Subset(game.State.PlayerZones["P1"].Graveyard.ToHashSet(), new HashSet<string> { "G4", "G5" });
+        await Refuse("FAST1"); await Refuse("FAST2");
+        Waiting(game, "P1", "FREE");
+        await Play(game, "P1", "FREE");
+        // The other execution named only the two units, and both are refused again.
+        if (echoed) { await Refuse("FAST1"); await Refuse("FAST2"); }
+        Assert.Contains("FREE", game.State.PlayerZones["P1"].Base);
+        Assert.Subset(game.State.PlayerZones["P1"].Graveyard.ToHashSet(), new HashSet<string> { "FAST1", "FAST2" });
+        await Finished(game);
+
+        Task Refuse(string id) => game.Act("P1",
+            new RefusePlayPaymentCommand(id, Rearguard, [], Destination: "BASE", OptionalCosts: [HasteOptionalCostNames.HasteReady]));
+    }
+
+    // CN 445.2.a: refusing a fee takes back that play alone. The other cards the execution named are still played.
+    [Fact]
+    public async Task RefusingTheFeeOfOneNamedUnitStillPlaysTheOthers()
+    {
+        var game = await Open(Immortal, state => new[] { "G0", "G1", "FAST" }.Aggregate(state, (current, id) => Put(current, id, Rearguard, "P1", "GRAVEYARD")));
+        await Cast(game, Immortal, ["FAST", "G0"], ["G1", "FAST"]);
+        Waiting(game, "P1", "FAST", "G0");
+        await Reject(game.State, "P1", new RefusePlayPaymentCommand("FAST", Rearguard, [], Destination: "BASE"));
+        var pool = game.State.RunePools["P1"];
+        await game.Act("P1", new RefusePlayPaymentCommand("FAST", Rearguard, [], Destination: "BASE", OptionalCosts: [HasteOptionalCostNames.HasteReady]));
+        Assert.Equal(pool, game.State.RunePools["P1"]);
+        var pending = Waiting(game, "P1", "G0");
+        await Reject(game.State, "P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
+        await Play(game, "P1", "G0");
+        // The other execution named FAST as well, and there nothing was refused.
+        Waiting(game, "P1", "G1", "FAST");
+        await Play(game, "P1", "G1");
+        Waiting(game, "P1", "FAST");
+        await Play(game, "P1", "FAST");
+        Assert.Subset(game.State.PlayerZones["P1"].Base.ToHashSet(), new HashSet<string> { "G0", "G1", "FAST" });
         await Finished(game);
     }
 
