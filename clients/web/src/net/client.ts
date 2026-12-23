@@ -303,9 +303,9 @@ function keyFor(ns: string, handle: string): string | undefined {
 function loadSaved(ns: string): Saved | null {
   const k = storageKeys(ns);
   const session = readJson<Saved>(() => sessionStorage, k.session);
-  if (session) return session;
+  if (session) return { ...session, server: serverFor(session.server) };
   const last = readJson<{ server: string; handle: string }>(() => localStorage, k.last);
-  return last ? { ...last, key: keyFor(ns, last.handle) ?? "" } : null;
+  return last ? { server: serverFor(last.server), handle: last.handle, key: keyFor(ns, last.handle) ?? "" } : null;
 }
 
 function save(ns: string, saved: Saved | null) {
@@ -353,7 +353,7 @@ type Held = { server: string; handle: string; key: string; method: SignInMethod 
 function heldAccount(ns: string): Held | null {
   const account = readJson<Account>(() => localStorage, ACCOUNT_KEY);
   const key = account && keyFor(ns, account.handle);
-  return key ? { ...account, key, method: "SignIn" } : null;
+  return key ? { server: serverFor(account.server), handle: account.handle, key, method: "SignIn" } : null;
 }
 
 /** The seat this tab had before it was reloaded; null once its name was signed out on this device. */
@@ -418,9 +418,16 @@ export function isQuickRoom(roomId: string) {
   }
 }
 
-export function defaultServer() {
-  const fromQuery = new URLSearchParams(location.search).get("server");
-  return fromQuery || import.meta.env.VITE_SERVER || "http://127.0.0.1:5088";
+/** On this machine a page and its server have an address each, so the player may name another server. */
+export const picksServer = () => import.meta.env.DEV || ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+
+/**
+ * The server a page talks to: anywhere but on this machine the one it came from, whatever address this browser saved
+ * before; here the one saved, or named in the page's address.
+ */
+function serverFor(saved?: string) {
+  if (!picksServer()) return location.origin;
+  return saved || new URLSearchParams(location.search).get("server") || import.meta.env.VITE_SERVER || "http://127.0.0.1:5088";
 }
 
 let seq = 0;
@@ -509,7 +516,7 @@ export class GameClient {
     const saved = loadSaved(ns);
     this.state = {
       phase: "offline",
-      server: saved?.server || defaultServer(),
+      server: serverFor(saved?.server),
       handle: saved?.handle || "",
       roomId: saved?.roomId || "",
       session: null,

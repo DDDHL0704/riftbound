@@ -641,6 +641,19 @@
 .plaza__list > .decks {
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
 }
+/* No deck to look at beside the list yet. */
+.plaza__list:has(> .plaza__none) {
+  grid-column: 1 / -1;
+}
+.plaza__none {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding: 12vh 0;
+}
+.plaza__none p {
+  margin: 0;
+}
 .plaza__deck img {
   object-position: 50% 22%;
 }
