@@ -294,15 +294,18 @@ public sealed class DeadlyFlourishTests
         Assert.Equal("HAND", second.State.ObjectLocations[id].Zone);
     }
 
-    [Fact]
-    public async Task ARealMinionDeathKeepsTheDelayedSkillAfterTheTokenCeasesToExist()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARealTokenDeathKeepsTheDelayedSkillAfterTheTokenCeasesToExist(bool image)
     {
         var initial = Position();
         var definition = Assert.Single(P6TokenFactoryCatalog.GetAll(), c => c.CardNo == P6TokenFactoryCatalog.ZaunMinionTokenCardNo);
         initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
-            ["VICTIM"] = definition.CreateObject("VICTIM", "P2", "P2", false) } };
-        var driver = Driver(initial, "minion-ceases");
+            ["VICTIM"] = image ? DancingGrenadeTests.Image(initial.CardObjects["VICTIM"]) : definition.CreateObject("VICTIM", "P2", "P2", false) } };
+        var driver = Driver(initial, image ? "image-ceases" : "minion-ceases");
         await Cast(driver);
+        if (image) await Kill(driver);
         Assert.False(driver.State.CardObjects.ContainsKey("VICTIM"));
         Assert.NotNull(Assert.Single(driver.State.StackItems).DelayedDestruction!.Destroyed);
         await driver.Top();

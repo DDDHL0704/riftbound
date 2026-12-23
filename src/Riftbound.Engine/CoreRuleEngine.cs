@@ -22378,9 +22378,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
                     if (sourceReplayProgress is not null)
                     {
+                        // A 映像 goes by the card it copies, but it ceases to exist as the token it is.
                         if (sourceReplayDamage > 0)
                             sourceReplayProgress = sourceReplayProgress with { DamageOccurrences = [..sourceReplayProgress.DamageOccurrences,
-                                new(stackItem.StackItemId, state.Tick, new(targetObjectId, targetState.ObjectGeneration), sourceReplayDamage, targetState.CardNo)] };
+                                new(stackItem.StackItemId, state.Tick, new(targetObjectId, targetState.ObjectGeneration), sourceReplayDamage,
+                                    targetState.TokenFactoryCardNo ?? targetState.CardNo)] };
                         sourceReplayChoice = SourceReplayChoice(state, stackItem, sourceReplayProgress,
                             [new(new(targetObjectId, targetState.ObjectGeneration), damagedController!)]);
                     }
