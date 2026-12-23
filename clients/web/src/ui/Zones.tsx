@@ -456,7 +456,7 @@ export function Battlefield(props: BattlefieldProps) {
           ) : (
             <div
               className="field__card"
-              onMouseEnter={(e) => hover(bf.cardNo ?? null, undefined, e.currentTarget.getBoundingClientRect())}
+              onMouseEnter={(e) => hover(bf.cardNo ?? null, undefined, e.currentTarget)}
               onMouseLeave={() => hover(null)}
               {...holdToRead(bf.cardNo)}
             >

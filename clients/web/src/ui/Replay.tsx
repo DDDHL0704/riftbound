@@ -4,7 +4,7 @@ import { client } from "../net/client";
 import { matchPoint } from "../game/changes";
 import { frameLines, frameObjects as objectsOf, frameStore, type FramePage } from "../game/replay";
 import type { GameObject, PlayerMatch, ReplayDirectory, ReplayFrame, TableBattlefield } from "../game/types";
-import { Card, CardZoom, HoverPreview, listenCardZoom, type CardMark, type CardZoomTarget, type HoverHandler } from "./Card";
+import { Card, CardZoom, HoverPreview, listenCardZoom, previewAnchor, type CardMark, type CardZoomTarget, type HoverHandler } from "./Card";
 import { GearTag } from "./GearTag";
 import { Battlefield, OpponentHand, ScoreSpine, Side, type RenderObject, type ZoneView } from "./Zones";
 import { Flights } from "./Stage";
@@ -292,7 +292,7 @@ export function Replay({ match, onClose, onRefused }: { match: PlayerMatch; onCl
  * frame can move the card under the pointer away, so it closes the preview.
  */
 export function useCardPreview(frame: ReplayFrame | null, meId: string) {
-  const [hover, setHover] = useState<{ cardNo: string; object?: GameObject; rect?: DOMRect } | null>(null);
+  const [hover, setHover] = useState<{ cardNo: string; object?: GameObject; rect: DOMRect } | null>(null);
   const [zoom, setZoom] = useState<CardZoomTarget | null>(null);
   useEffect(
     () =>
@@ -303,9 +303,9 @@ export function useCardPreview(frame: ReplayFrame | null, meId: string) {
     [],
   );
   useEffect(() => setHover(null), [frame]);
-  const hoverCard: HoverHandler = (cardNo, object, rect) => {
+  const hoverCard: HoverHandler = (cardNo, object, from) => {
     if (cardNo && touchPointer()) return;
-    setHover(cardNo ? { cardNo, object, rect } : null);
+    setHover(cardNo && from ? { cardNo, object, rect: previewAnchor(from) } : null);
   };
   const hand = (frame?.snapshot?.players[meId]?.zones.hand ?? []) as string[];
   const preview = (
