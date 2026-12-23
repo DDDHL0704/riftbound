@@ -4540,7 +4540,7 @@ def base_cost_effect_play_route(card: dict, clause: dict, sources: Sources) -> d
         if not any(base_only(b) and inventory_contains(b, dict(
                 effectPlaySourceZone="GRAVEYARD", effectPlayMaximumCount=3,
                 effectPlayMaximumManaCost=3, effectPlayMaximumPowerCost=1,
-                effectPlayRequiresUnitOrEquipment=True, effectPlayOptional=True)) for b in behaviors):
+                effectPlayRequiresUnitOrEquipment=True)) for b in behaviors):
             return result("review", "基础费用豁免的规格或执行消费者不完整")
         add("CoreRuleEngine.cs", "return BeginEffectPlay(state, stackItem, behavior, deferCompletion, repeatDamageDestroyTargets);")
         add("CoreRuleEngine.EffectPlay.cs", 'pending.IgnoreAllCosts == behavior.EffectPlayIgnoreAllCosts',

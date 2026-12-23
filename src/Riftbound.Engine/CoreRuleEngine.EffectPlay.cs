@@ -375,6 +375,20 @@ public sealed partial class CoreRuleEngine
         return $"《{name}》要求再次打出 · {cost}";
     }
 
+    // CN 055, 355.15: every card named for one instruction is played. Refusing a fee takes back only that card (445.2.a).
+    private static bool PlaysEveryNamedCard(StackItemState parent)
+        => TryGetEffectPlayDefinition(parent, out var behavior) && behavior.EffectPlayMaximumCount > 1;
+
+    // A refused card stays where it was, so the execution under way must stop naming it before the others go on.
+    private static StackItemState WithoutNamedCard(StackItemState parent, string id)
+    {
+        string[] Others(IReadOnlyList<string> targets) => targets.Select(target => target == id ? string.Empty : target).ToArray();
+        return parent.RepeatExecutions is not { } executions
+            ? parent with { TargetObjectIds = Others(parent.TargetObjectIds) }
+            : parent with { RepeatExecutions = executions.Select((execution, index) => index == parent.CompletedRepeatExecutions
+                ? execution with { TargetObjectIds = Others(execution.TargetObjectIds) } : execution).ToArray() };
+    }
+
     private static bool CanFinishWithoutEffectPlay(MatchState state)
     {
         var p = state.PendingEffectPlay!;
@@ -384,7 +398,7 @@ public sealed partial class CoreRuleEngine
         if (choices.Length == 0) return true;
         // A nonzero fee can be refused for one member of a play-all instruction;
         // it cannot cancel the other, possibly free, members of that instruction.
-        if (PlaysAllLinkedArmamentUnits(p.Parent)) return false;
+        if (PlaysEveryNamedCard(p.Parent)) return false;
         // CN445.2/445.2.a permits refusing a nonzero resource fee and
         // withdrawing that play, even when those resources are already pooled.
         // CN445.1.b does not permit refusing a zero fee. But the player can
@@ -590,11 +604,12 @@ public sealed partial class CoreRuleEngine
         var parent = pending.Parent;
         var maximum = TryGetEffectPlayDefinition(parent, out var effectPlayDefinition)
             ? Math.Max(1, effectPlayDefinition.EffectPlayMaximumCount) : 1;
-        if (refusedSource is not null && PlaysAllLinkedArmamentUnits(parent))
+        if (refusedSource is not null)
         {
-            parent = parent with { SimpleActivation = parent.SimpleActivation! with {
-                RefusedEffectPlays = (parent.SimpleActivation.RefusedEffectPlays ?? []).Append(refusedSource).ToArray() } };
-            playEvents = playEvents.Append(new GameEvent("EFFECT_PLAY_PAYMENT_REFUSED", "拒绝本张关联单位的非零资源费用，继续其余单位",
+            parent = !PlaysAllLinkedArmamentUnits(parent) ? WithoutNamedCard(parent, refusedSource.ObjectId)
+                : parent with { SimpleActivation = parent.SimpleActivation! with {
+                    RefusedEffectPlays = (parent.SimpleActivation.RefusedEffectPlays ?? []).Append(refusedSource).ToArray() } };
+            playEvents = playEvents.Append(new GameEvent("EFFECT_PLAY_PAYMENT_REFUSED", "拒绝支付这张牌的非零资源费用，继续打出其余的牌",
                 new Dictionary<string, object?> { ["parentStackItemId"] = parent.StackItemId,
                     ["playerId"] = intent.PlayerId, ["sourceObjectId"] = refusedSource.ObjectId,
                     ["sourceGeneration"] = refusedSource.Generation })).ToArray();
@@ -603,9 +618,8 @@ public sealed partial class CoreRuleEngine
             && !PlaysAllLinkedArmamentUnits(parent) && maximum > 1;
         if (countsEffectPlay)
             parent = parent with { EffectPlayCount = checked(parent.EffectPlayCount + 1) };
-        var completed = PlaysAllLinkedArmamentUnits(parent)
-                && (refusedSource is not null || !string.IsNullOrWhiteSpace(playedSourceObjectId)) ? false
-            : string.IsNullOrWhiteSpace(playedSourceObjectId) || !countsEffectPlay || parent.EffectPlayCount >= maximum;
+        var completed = refusedSource is null && (string.IsNullOrWhiteSpace(playedSourceObjectId)
+            || !PlaysAllLinkedArmamentUnits(parent) && (!countsEffectPlay || parent.EffectPlayCount >= maximum));
         // CN 354.3: the parent finishes first. The card it played waits on the chain like any other.
         var resumed = state with { Tick = state.Tick - 1, PendingEffectPlay = null,
             StackItems = state.StackItems.Append(parent with { EffectPlayCompleted = completed }).ToArray() };
