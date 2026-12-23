@@ -10,7 +10,7 @@ public sealed class ObservedDisclosurePresentationTests
 {
     [Theory]
     [InlineData(false)] [InlineData(true)]
-    public async Task ActualObservationChoiceCarriesItsPublicOrPrivateModeAndMatchingOwnerText(bool reveal)
+    public async Task OnlyAPublicRevealTellsEveryoneThatAnObservedCardIsBeingDecided(bool reveal)
     {
         var (initial, driver) = await Open(reveal);
         var choice = Assert.IsType<RuleChoiceContinuation>(driver.State.PendingRuleChoice);
@@ -25,15 +25,16 @@ public sealed class ObservedDisclosurePresentationTests
         foreach (var snapshot in snapshots.Values.Append(ResolutionResult.BuildSpectatorSnapshot(driver.State)))
         {
             var payment = JsonSerializer.SerializeToElement(snapshot.Timing).GetProperty("pendingPayment");
-            Assert.True(payment.TryGetProperty("deckObservationKind", out var mode), "Observed choice snapshot has no explicit LOOK or REVEAL disclosure mode.");
-            Assert.Equal(reveal ? "REVEAL" : "LOOK", mode.GetString());
-            Assert.Equal(ReferenceEquals(snapshot, snapshots["P1"]) ? "DECK_OBSERVATION_BANISH" : null,
-                payment.GetProperty("choiceKind").GetString());
+            var asked = ReferenceEquals(snapshot, snapshots["P1"]);
+            // A look only ever pauses for one card, so its mode alone would say that the player has seen it.
+            Assert.Equal(reveal ? "REVEAL" : asked ? "LOOK" : null,
+                payment.TryGetProperty("deckObservationKind", out var mode) ? mode.GetString() : null);
+            Assert.Equal(asked ? "DECK_OBSERVATION_BANISH" : null, payment.GetProperty("choiceKind").GetString());
         }
         // A card found by a private look stays unknown to the opponent, also in the log.
         var latest = driver.Events().Where(e => e.Tick == driver.State.Tick).Select(e => e.Event).ToArray();
-        var asked = Assert.Single(GameEventObjectRefProjector.ProjectEvents(latest, driver.State, "P2"), e => e.Kind == "RULE_CHOICE_REQUESTED");
-        Assert.Equal(reveal, asked.Description.Contains("放逐", StringComparison.Ordinal));
+        var logged = Assert.Single(GameEventObjectRefProjector.ProjectEvents(latest, driver.State, "P2"), e => e.Kind == "RULE_CHOICE_REQUESTED");
+        Assert.Equal(reveal, logged.Description.Contains("放逐", StringComparison.Ordinal));
         ArmamentMightTests.PublicRecovery(driver.State);
         await RideTheWindCurrentMovementTests.Replay(initial, driver);
     }
@@ -43,7 +44,8 @@ public sealed class ObservedDisclosurePresentationTests
         foreach (var reveal in new[] { false, true })
         foreach (var viewer in new[] { "P1", "P2", "SPECTATOR" })
         foreach (var mutation in new[] { "MISSING", "FLIP", "INVALID", "NUMBER", "NULL" })
-            yield return [reveal, viewer, mutation];
+            // Everyone but the player who looks has no mode to lose. The other mutations add one.
+            if (reveal || viewer == "P1" || mutation != "MISSING") yield return [reveal, viewer, mutation];
     }
 
     [Theory]

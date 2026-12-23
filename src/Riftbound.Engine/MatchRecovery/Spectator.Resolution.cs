@@ -137,7 +137,7 @@ public static partial class MatchRecoveryValidator
         {
             ValidateDamageMarkerViews(spectatorReplayFrame.SpectatorSnapshot, authoritativeState, errors, "spectator replay frame");
             ValidateBeginningDrawViews(spectatorReplayFrame.SpectatorSnapshot, authoritativeState, errors, "spectator replay frame");
-            ValidateDynamicPowerAuraViews(spectatorReplayFrame.SpectatorSnapshot, authoritativeState, errors, "spectator replay frame");
+            ValidateDynamicPowerAuraViews(spectatorReplayFrame.SpectatorSnapshot, authoritativeState, ProjectionViewers.Spectator, errors, "spectator replay frame");
             ValidateTurnUnitPlayBoonViews(spectatorReplayFrame.SpectatorSnapshot, authoritativeState, errors, ProjectionViewers.Spectator);
             ValidateEmpoweredViews(spectatorReplayFrame.SpectatorSnapshot, authoritativeState, null, errors, "spectator replay frame");
             ValidateBeginningRecycleViews(spectatorReplayFrame.SpectatorSnapshot, authoritativeState, errors, "spectator replay frame");
@@ -421,7 +421,7 @@ public static partial class MatchRecoveryValidator
 
         ValidateSpectatorPendingTaskQueuePayload(spectatorReplayFrame.SpectatorSnapshot.Timing, authoritativeState, errors);
         ValidateSpectatorPendingPaymentPayload(spectatorReplayFrame.SpectatorSnapshot.Timing, authoritativeState, errors);
-        ValidateObservedDisclosureSnapshot(spectatorReplayFrame.SpectatorSnapshot.Timing, authoritativeState, "spectator replay frame", errors);
+        ValidateObservedDisclosureSnapshot(spectatorReplayFrame.SpectatorSnapshot.Timing, authoritativeState, ProjectionViewers.Spectator, "spectator replay frame", errors);
         ValidateSpectatorPendingHandChoicePayload(spectatorReplayFrame.SpectatorSnapshot.Timing, authoritativeState, errors);
         ValidateSpectatorPendingCardChoicePayload(spectatorReplayFrame.SpectatorSnapshot.Timing, authoritativeState, errors);
         ValidateSpectatorContinuousEffectPayloads(spectatorReplayFrame.SpectatorSnapshot.Timing, authoritativeState, errors);

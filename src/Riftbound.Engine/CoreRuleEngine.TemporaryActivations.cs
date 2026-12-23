@@ -42,14 +42,23 @@ public sealed partial class CoreRuleEngine
     internal static string TemporaryActivationId(TemporaryActivatedAbilityGrant grant)
         => "GRANTED:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(TemporaryActivationMarker(grant))));
 
-    internal static string PublicTemporaryActivationEffect(string effect)
+    private static readonly string[] EffectRecordPrefixes = [GrantedConquestReturnPrefix, DamageDestructionPrefix, DelayedDestructionPrefix,
+        DelayedEndReadyPrefix, BombRebuildPrefix, NextUnitPlayGrantPrefix];
+
+    // These effects are stored as whole records, with the source's id in base64 or JSON where no mask can find it.
+    // Views and events show the kind and a hash instead.
+    internal static string PublicEffectText(string effect)
         => effect.StartsWith(TemporaryActivationPrefix, StringComparison.Ordinal)
             ? ReadTemporaryActivation(effect) is { } grant ? TemporaryActivationId(grant) : "GRANTED:INVALID"
             : effect.StartsWith(TimeAssassinDestructionPrefix, StringComparison.Ordinal)
                 ? ReadTimeAssassinDestructionMarker(effect) is not null
                     ? "TIME_ASSASSIN_DESTROY_AT_END:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(effect)))
                     : "TIME_ASSASSIN_DESTROY_INVALID"
-                : effect;
+                : effect.StartsWith(TurnBattleWinRewardPrefix, StringComparison.Ordinal)
+                    ? ReadTurnBattleWinReward(effect)?.InstanceId ?? "TURN_BATTLE_WIN_REWARD"
+                    : EffectRecordPrefixes.FirstOrDefault(prefix => effect.StartsWith(prefix, StringComparison.Ordinal)) is { } record
+                        ? record + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(effect)))
+                        : effect;
 
     internal static GrantedActivatedAbilitySpec? TemporaryActivationDefinition(TemporaryActivatedAbilityGrant grant)
         => CardBehaviorRegistry.TryGetByCardNo(grant.CardNo, out var behavior)
