@@ -771,6 +771,24 @@ export function withQuote(pick: Pick, quote: PlayCostQuote | null, reason?: stri
 }
 
 /**
+ * The pick with more runes recycled for the power of the card's own colors that a quote finds missing; null when none is, or
+ * no rune gives any. What the targets add (法盾) takes any color, and is left out.
+ */
+export function withOwnPower(pick: Pick, quote: PlayCostQuote | null): Pick | null {
+  const cost = quote?.isValid ? quote.cost : undefined;
+  if (!cost) return null;
+  const { requirement, recycles, taps } = pick.action;
+  const { colors, colored } = powerLack(cost, coloredParts(pick, cost));
+  const costs = pick.sel.optionalCosts;
+  const more: string[] = [];
+  for (const id of recyclesByLoss(recycles.map((c) => c.id), taps)) {
+    if (powerFrom(requirement, more, colors) >= colored) break;
+    if (!costs.includes(id) && powerFrom(requirement, [id], colors) > 0) more.push(id);
+  }
+  return more.length ? withCosts(pick, [...costs, ...more]) : null;
+}
+
+/**
  * An ability or an assembly with its price for the targets and payment chosen, its missing power recycled from runes unless
  * the player is picking those. Anything else is left as it is: the price of a play is the server's to say.
  */

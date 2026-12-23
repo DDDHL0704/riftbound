@@ -227,13 +227,13 @@ function swell(a: AudioContext, at: number, dur: number, gain: number, from: num
   src.start(at);
 }
 
-/** The match-point call, which waits for the point's own chime: until `at` it can still be dropped. */
-let pointCue: { at: number; voices: OscillatorNode[] } | null = null;
+/** The match-point call, which waits for the point's own chime: each voice can still be dropped until its `at`. */
+let pointCue: { at: number; voice: OscillatorNode }[] = [];
 
-/** It has not sounded yet, and the game went back or is over: it stays silent. */
+/** The game went back or is over: what has not sounded yet stays silent, and a note that already rings fades by itself. */
 export function dropPointCue() {
-  if (ctx && pointCue && ctx.currentTime < pointCue.at) for (const voice of pointCue.voices) voice.stop();
-  pointCue = null;
+  for (const { at, voice } of pointCue) if (ctx && ctx.currentTime < at) voice.stop();
+  pointCue = [];
 }
 
 // Several events of one kind often land together (a battle damages many units); one cue each is enough.
@@ -340,8 +340,8 @@ export function cue(kind: Cue) {
       // One more point wins: a held, rising call once the point's own chime has rung (the opponent's: low and falling).
       const mine = kind === "point";
       const at = now + 0.5;
-      const bells = [at, at + 0.16].flatMap((t, i) => bell(a, t, mine ? [784, 1175][i] : [370, 311][i], 1.3, 0.07, 0.8));
-      pointCue = { at, voices: [...bells, tone(a, at, mine ? 196 : 98, 1.1, 0.07, "triangle", mine ? 294 : 82, 0.6)] };
+      const bells = [at, at + 0.16].flatMap((t, i) => bell(a, t, mine ? [784, 1175][i] : [370, 311][i], 1.3, 0.07, 0.8).map((voice) => ({ at: t, voice })));
+      pointCue = [...bells, { at, voice: tone(a, at, mine ? 196 : 98, 1.1, 0.07, "triangle", mine ? 294 : 82, 0.6) }];
       break;
     }
     case "turn":

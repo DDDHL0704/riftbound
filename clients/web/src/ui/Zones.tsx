@@ -145,8 +145,8 @@ export function Side({ player, side, render, onZone, legal, onOpenZone, heroActi
   const baseLegal = legal.has(`BASE:${player.id}`) || (legal.has("BASE") && side === "me");
   const traits = Object.entries(pool.powerByTrait || {}).filter(([, v]) => v > 0);
   const heroes = [...z.legendZone, ...z.championZone];
-  // A card the prompt lets this player use from a pile (replay from banishment, graveyard play).
-  const liveIn = (ids: string[]) => side === "me" && ids.some((id) => heroActions(id).length > 0);
+  // A card the prompt lets this page's player use from a pile, the other player's too (卡洛克斯).
+  const liveIn = (ids: string[]) => ids.some((id) => heroActions(id).length > 0);
   return (
     <section className={`side side--${side}`} aria-label={side === "me" ? "你的区域" : "对手区域"}>
       <div className="heroes">
@@ -443,9 +443,9 @@ export function Battlefield(props: BattlefieldProps) {
           ) : (
             <div
               className="field__card"
-              onMouseEnter={(e) => hover(bf.cardNo ?? null, undefined, e.currentTarget)}
+              onMouseEnter={(e) => hover(bf.cardNo ?? null, objects[bf.battlefieldObjectId], e.currentTarget)}
               onMouseLeave={() => hover(null)}
-              {...holdToRead(bf.cardNo)}
+              {...holdToRead(bf.cardNo, objects[bf.battlefieldObjectId])}
             >
               {info?.image ? (
                 <Art src={info.image} className="field__art" large={MIDSIZE_LARGE} fallback={<span className="field__fallback">{info?.name ?? bf.cardNo}</span>} />

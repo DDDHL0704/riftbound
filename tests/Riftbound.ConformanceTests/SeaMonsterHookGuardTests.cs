@@ -453,7 +453,7 @@ public sealed class SeaMonsterHookGuardTests
     }
 
     [Fact]
-    public async Task SeaMonsterHookActivatedAbilityWithNoEligibleTopFiveUnitsRecyclesAllLookedCardsPrivatelyWithoutChoice()
+    public async Task SeaMonsterHookActivatedAbilityWithNoEligibleTopFiveUnitsRecyclesAllLookedCardsPrivatelyOnceTheyWereSeen()
     {
         var engine = new CoreRuleEngine();
         var ability = SeaMonsterHookActivatedAbility();
@@ -480,28 +480,36 @@ public sealed class SeaMonsterHookGuardTests
 
         Assert.True(activated.Accepted, activated.ErrorMessage);
         Assert.True(p2Pass.Accepted, p2Pass.ErrorMessage);
-        Assert.Empty(p2Pass.State.StackItems);
-        Assert.Null(p2Pass.State.PendingCardChoice);
+        // The opponent sees the same pause as with an eligible unit. The controller sees the cards and can take none.
+        var choice = Assert.IsType<PendingCardChoiceState>(p2Pass.State.PendingCardChoice);
+        Assert.Empty(choice.LegalObjectIds);
+        var closed = await engine.ResolveAsync(
+            p2Pass.State,
+            new PlayerIntent("intent-sea-monster-hook-no-eligible-close", "P1", CommandTypes.ChooseCards),
+            new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, []),
+            CancellationToken.None);
+        Assert.True(closed.Accepted, closed.ErrorMessage);
+        Assert.Empty(closed.State.StackItems);
+        Assert.Null(closed.State.PendingCardChoice);
         Assert.Equal(
             [SeaMonsterHookBaseObjectId, "P1-OTHER-EQUIPMENT"],
-            p2Pass.State.PlayerZones["P1"].Base);
-        Assert.Equal(["P1-TARGET-UNIT"], p2Pass.State.PlayerZones["P1"].Graveyard);
-        CardZoneTestAssertions.RetainedOutsidePlay(p2Pass.State, "P1-TARGET-UNIT", "GRAVEYARD");
-        Assert.Equal("P1-DECK-KEEP", p2Pass.State.PlayerZones["P1"].MainDeck[0]);
-        Assert.Contains("P1-INELIGIBLE-UNIT", p2Pass.State.PlayerZones["P1"].MainDeck);
-        Assert.Contains("P1-TOP-SPELL", p2Pass.State.PlayerZones["P1"].MainDeck);
-        Assert.Contains("P1-TOP-EQUIPMENT", p2Pass.State.PlayerZones["P1"].MainDeck);
-        Assert.Contains("P1-TOP-RUNE", p2Pass.State.PlayerZones["P1"].MainDeck);
-        Assert.Contains("P1-SECOND-TOP-SPELL", p2Pass.State.PlayerZones["P1"].MainDeck);
-        Assert.DoesNotContain(p2Pass.Prompts.Values, prompt => prompt.Actions.Contains(CommandTypes.ChooseCards));
-        Assert.DoesNotContain(p2Pass.Events, gameEvent =>
-            string.Equals(gameEvent.Kind, "CARD_CHOICE_REQUESTED", StringComparison.Ordinal)
-            || string.Equals(gameEvent.Kind, "UNIT_PLAYED_TO_BASE", StringComparison.Ordinal)
+            closed.State.PlayerZones["P1"].Base);
+        Assert.Equal(["P1-TARGET-UNIT"], closed.State.PlayerZones["P1"].Graveyard);
+        CardZoneTestAssertions.RetainedOutsidePlay(closed.State, "P1-TARGET-UNIT", "GRAVEYARD");
+        Assert.Equal("P1-DECK-KEEP", closed.State.PlayerZones["P1"].MainDeck[0]);
+        Assert.Contains("P1-INELIGIBLE-UNIT", closed.State.PlayerZones["P1"].MainDeck);
+        Assert.Contains("P1-TOP-SPELL", closed.State.PlayerZones["P1"].MainDeck);
+        Assert.Contains("P1-TOP-EQUIPMENT", closed.State.PlayerZones["P1"].MainDeck);
+        Assert.Contains("P1-TOP-RUNE", closed.State.PlayerZones["P1"].MainDeck);
+        Assert.Contains("P1-SECOND-TOP-SPELL", closed.State.PlayerZones["P1"].MainDeck);
+        Assert.DoesNotContain(closed.Prompts.Values, prompt => prompt.Actions.Contains(CommandTypes.ChooseCards));
+        Assert.DoesNotContain(p2Pass.Events.Concat(closed.Events), gameEvent =>
+            string.Equals(gameEvent.Kind, "UNIT_PLAYED_TO_BASE", StringComparison.Ordinal)
             || string.Equals(gameEvent.Kind, "CARDS_REVEALED", StringComparison.Ordinal));
         Assert.Contains(p2Pass.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "UNIT_DESTROYED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["targetObjectId"] as string, "P1-TARGET-UNIT", StringComparison.Ordinal));
-        var recycleEvent = Assert.Single(p2Pass.Events, gameEvent => string.Equals(gameEvent.Kind, "CARDS_RECYCLED", StringComparison.Ordinal));
+        var recycleEvent = Assert.Single(closed.Events, gameEvent => string.Equals(gameEvent.Kind, "CARDS_RECYCLED", StringComparison.Ordinal));
         Assert.Equal(5, recycleEvent.Payload["count"]);
         Assert.False(recycleEvent.Payload.ContainsKey("cardIds"));
         Assert.False(recycleEvent.Payload.ContainsKey("cardIds"));

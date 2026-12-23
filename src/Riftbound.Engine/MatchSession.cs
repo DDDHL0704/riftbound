@@ -1704,6 +1704,10 @@ public sealed partial record ResolutionResult(
     public bool IsDuplicate { get; init; }
     public bool SuppressDuplicateReplay { get; init; }
 
+    // Only this player may notice the command: they kept a card found by a private look, which nobody else knows of.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? OnlyFor { get; init; }
+
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<WsServerMessage> EventMessages { get; init; } = [];
 
@@ -7182,9 +7186,11 @@ public sealed partial class MatchSession : IMatchSession
                     .ConfigureAwait(false);
                 result = CompleteSeriesGame(result);
             }
+            var startedTick = ServerTick;
             result = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, command.CmdType, rawCommand, typedInput,
                 result, cancellationToken, nextRequest, command).ConfigureAwait(false);
 
+            if (result.Accepted && result.ServerTick == startedTick) RenewCachedViews(result);
             intentCache[cacheKey] = new CachedResolution(command.CmdType, rawCommandHash, result);
             return result;
         }
@@ -7193,6 +7199,21 @@ public sealed partial class MatchSession : IMatchSession
             if (command.CmdType != CommandTypes.SetStopAtEveryWindow) EndClockCommand();
             serialGate.Release();
         }
+    }
+
+    // A client takes any view of its current step, and the answers to private looks stay within one. So a command of that step that
+    // is sent again must not bring an answered question back. A player who may not notice the answer gets the same views as before.
+    private void RenewCachedViews(ResolutionResult latest)
+    {
+        foreach (var (key, cached) in intentCache.Where(entry => entry.Value.Result.ServerTick == latest.ServerTick).ToArray())
+            intentCache[key] = cached with { Result = cached.Result with
+            {
+                Snapshots = Renew(cached.Result.Snapshots, latest.Snapshots), Prompts = Renew(cached.Result.Prompts, latest.Prompts)
+            } };
+
+        IReadOnlyDictionary<string, T> Renew<T>(IReadOnlyDictionary<string, T> views, IReadOnlyDictionary<string, T> current)
+            => latest.OnlyFor is not { } player ? current
+                : new Dictionary<string, T>(views, StringComparer.Ordinal) { [player] = current[player] };
     }
 
     private sealed record CachedResolution(string CommandType, string? InputHash, ResolutionResult Result);

@@ -80,6 +80,7 @@ const CHOICE_TITLE: Record<string, string> = {
   INSIGHT_ORDER: "洞察 · 放回顺序",
   S5_OPENING_INSIGHT: "后手洞察",
   TRIGGER_CONFIRMATION: "选择目标",
+  EMPOWER_OPPONENT: "选择对手",
   UNIT_EVENT_MODE_CONFIRMATION: "选择效果",
   TRIGGER_COST_CONFIRMATION: "是否发动",
   TRIGGER_OPTIONAL_CONFIRMATION: "是否发动",
@@ -254,7 +255,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
         {type === "ORDER_TRIGGERS" && <TriggerPanel prompt={prompt} objects={objects} />}
         {/* Usually its own prompt, but an effect's optional play offers its decline as a card choice inside another one. */}
         {(type === "HAND_CHOICE" || type === "CARD_CHOICE" || enabledCandidate(prompt, "CHOOSE_CARDS")) && cardChoice && (
-          <ChoicePanel prompt={prompt} choice={cardChoice} objects={objects} onHover={onHover} badges={badges} link={link} />
+          <ChoicePanel prompt={prompt} choice={cardChoice} players={snapshot.players} objects={objects} onHover={onHover} badges={badges} link={link} />
         )}
         {quantity ? (
           <QuantityPanel prompt={prompt} q={quantity} pending={state.pending} />
@@ -684,6 +685,7 @@ export function TriggerPanel({ prompt, objects }: { prompt: Prompt | null; objec
 type ChoicePanelProps = {
   prompt: Prompt | null;
   choice: CardChoice;
+  players: Snapshot["players"];
   objects: Record<string, GameObject>;
   onHover: RailProps["onHover"];
   badges?: Map<string, number>;
@@ -694,7 +696,7 @@ type ChoicePanelProps = {
  * The cards on offer, picked here or on the board (the same selection). A card that is on the table carries its
  * object id (data-link-id): under the pointer it marks its twin on the board, and the other way round.
  */
-function ChoicePanel({ prompt, choice, objects, onHover, badges, link }: ChoicePanelProps) {
+function ChoicePanel({ prompt, choice, players, objects, onHover, badges, link }: ChoicePanelProps) {
   const { cand, choices, min, max, picked, toggle, submit: submitIds } = choice;
   const md = cand.metadata ?? {};
   const submit = () => submitIds(picked);
@@ -764,7 +766,8 @@ function ChoicePanel({ prompt, choice, objects, onHover, badges, link }: ChoiceP
           ) : (
             <button key={c.id} className={`option${on ? " is-on" : ""}`} onClick={() => toggle(c.id)} aria-pressed={on}>
               {order ? `${order}. ` : ""}
-              {c.label}
+              {/* 卡洛克斯 asks for an opponent: the server has a name for its cards only. */}
+              {players[c.id] ? "对手" : c.label}
             </button>
           );
         })}
