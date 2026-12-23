@@ -351,7 +351,7 @@ public sealed partial class CoreRuleEngine
                 // A repeated hold effect adds to the increase that is already there.
                 TryGetBattlefieldHeldUnitCostIncreaseMana(state, player, out var present);
                 effects = AddUntilEndOfTurnEffect(
-                    effects.Where(e => !e.StartsWith(BattlefieldHeldUnitCostIncreaseEffectPrefix + player, StringComparison.Ordinal)).ToArray(),
+                    effects.Where(e => !IsBattlefieldHeldUnitCostIncrease(e, player)).ToArray(),
                     BuildBattlefieldHeldUnitCostIncreaseEffectId(player, present + context.Amount));
                 break;
             default: throw new InvalidOperationException($"Unimplemented captured Hold effect: {context.Kind}");

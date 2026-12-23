@@ -74,12 +74,17 @@ public sealed class LastBreathRepetitionTests
         var game = new Driver(Put(state, "SECRET", "OGN·219/298", "P2", "HAND"));
         await KillUnit(game); await Order(game);
         Assert.Equal(amplifiers + 1, game.State.StackItems.Count);
-        for (var i = 0; i <= amplifiers; i++)
+        await Look(game, amplifiers + 1);
+    }
+
+    private static async Task Look(Driver game, int times)
+    {
+        for (var i = 1; i <= times; i++)
         {
             await game.Top();
             var look = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
             await game.Act("P1", new ChooseCardsCommand(look.ChoiceId, look.ChoiceWindow, []));
-            Assert.Equal(i + 1, game.State.PlayerExperience["P1"]);
+            Assert.Equal(i, game.State.PlayerExperience["P1"]);
         }
         Assert.Empty(game.State.StackItems); await game.Replay();
     }
@@ -152,6 +157,19 @@ public sealed class LastBreathRepetitionTests
         Assert.Equal(4, Draws(game.State).Length);
         Assert.Equal(2, Draws(game.State).Select(c => c.InstanceId).Distinct().Count());
         await Order(game); for (var i = 0; i < 4; i++) await game.Top(); await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(0)] [InlineData(1)]
+    public async Task ASongOnTheCrabRevealsTheHandAsOftenAsItsCopiedTextSays(int amplifiers)
+    {
+        var state = RadUnitEffectTestFixture.Place(Position("UNL-053/219"), "UNIT", "P1", "BATTLEFIELD", "BF");
+        if (amplifiers > 0) state = AddAmplifier(state, "AMP", "P1", "BF");
+        var game = new Driver(Put(Put(state, "SONG", "SFD·059/221", "P1", "BASE"), "SECRET", "OGN·219/298", "P2", "HAND"));
+        await game.Act("P1", new AssembleEquipmentCommand("SONG", "UNIT", ["ASSEMBLE_GREEN"])); await game.Top();
+        await KillUnit(game); await Order(game);
+        Assert.Equal(2 * (amplifiers + 1), game.State.StackItems.Count);
+        await Look(game, 2 * (amplifiers + 1));
     }
 
     [Fact]

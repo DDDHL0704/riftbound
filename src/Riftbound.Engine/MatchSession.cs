@@ -1754,8 +1754,7 @@ public sealed partial record ResolutionResult(
         if (trigger.StandbyObserver?.Unit is not null) return trigger.EffectKind == CoreRuleEngine.StandbyHiddenReadyEffect
             ? "背面放置卡牌：让来源单位活跃" : trigger.EffectKind == CoreRuleEngine.StandbyPlayedEquipmentTokenEffect
                 ? "从背面打出卡牌：打出休眠装备指示物" : "从背面打出卡牌：对敌方单位造成伤害";
-        if (trigger.HighCostPlayObserver is not null) return CoreRuleEngine.HighCostReadiesSource(trigger.SourceCardNo)
-            ? "打出高费用卡牌：让来源活跃" : "打出高费用单位、装备或主动技能：横置并活跃符文";
+        if (trigger.HighCostPlayObserver is { } highCost) return CoreRuleEngine.HighCostPlayLabel(highCost.CardNo).Name;
         if (trigger.ConquestSource is not null) return "征服效果：获得分数";
         if (trigger.FieldContext?.Kind == CoreRuleEngine.StunReadyPowerKind) return "眩晕敌方单位：活跃来源并获得战力";
         if (trigger.FieldContext?.Kind == CoreRuleEngine.StunBoonKind) return "眩晕敌方单位：给予友方单位增益";
@@ -1814,8 +1813,7 @@ public sealed partial record ResolutionResult(
             ? "对手回合打出卡牌；双方响应后打出随从。" : trigger.EffectKind == CoreRuleEngine.CardPlayDrawEffect
                 ? "你成功打出卡牌；双方响应后抽牌。" : "从手牌以外打出卡牌；双方响应后强化来源。";
         if (trigger.StandbyObserver?.Draw is not null) return "双方响应后抽一张牌；如果不是你的回合，则再弃置一张手牌。";
-        if (trigger.HighCostPlayObserver is not null) return CoreRuleEngine.HighCostReadiesSource(trigger.SourceCardNo)
-            ? "技能结算时让来源单位变为活跃状态。" : "可横置来源，并让至多两枚符文活跃。";
+        if (trigger.HighCostPlayObserver is { } highCost) return CoreRuleEngine.HighCostPlayLabel(highCost.CardNo).Detail;
         if (trigger.ConquestSource is not null) return "双方响应后获得分数。";
         if (trigger.FieldContext?.Kind == CoreRuleEngine.StunReadyPowerKind) return "眩晕敌方单位；双方响应后活跃来源并给予战力。";
         if (trigger.FieldContext?.Kind == CoreRuleEngine.StunBoonKind) return "眩晕敌方单位；选择友方单位，双方响应后给予增益。";
@@ -2101,7 +2099,7 @@ public sealed partial record ResolutionResult(
             ? "放逐自己的卡牌：双方响应后强化来源" : "其他物体被强化：双方响应后强化来源";
         if (!hiddenSource && item.OutsideHandPlayObserver is not null) view["abilityLabel"] = item.EffectKind == CoreRuleEngine.OpponentTurnPlayTokenEffect
             ? "对手回合打出卡牌：双方响应后打出随从" : "从手牌以外打出卡牌：双方响应后强化来源";
-        if (!hiddenSource && item.HighCostPlayObserver is not null) view["abilityLabel"] = "打出高费用单位、装备或主动技能：横置并活跃符文";
+        if (!hiddenSource && item.HighCostPlayObserver is { } highCost) view["abilityLabel"] = CoreRuleEngine.HighCostPlayLabel(highCost.CardNo).Name;
         if (!hiddenSource && item.SourceBoonMight is not null || item.ConquestSource is not null) view["abilityLabel"] = "征服效果：双方响应后获得分数";
         if (!hiddenSource && item.FieldContext?.Kind == CoreRuleEngine.StunReadyPowerKind) view["abilityLabel"] = "眩晕敌方单位：活跃来源并给予战力";
         if (!hiddenSource && item.FieldContext?.Kind == CoreRuleEngine.StunBoonKind) view["abilityLabel"] = "眩晕敌方单位：给予友方单位增益";

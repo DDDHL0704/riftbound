@@ -262,6 +262,27 @@ public sealed class TriggerDecisionTimingTests
         Task Answer(string id) => game.Act("P2", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", [id]));
     }
 
+    // With nothing cheap enough in the new controller's graveyard there is no other choice to make.
+    [Theory, InlineData("OGN·080/298"), InlineData("VEN·152")]
+    public async Task ATakenOverRevivalWithNothingCheapEnoughOffersNoNewChoice(string takeover)
+    {
+        var state = Put(Put(Create(), "REVIVE", Revive, "P1", "HAND"), "GRAVE", Vanilla, "P1", "GRAVEYARD");
+        state = Put(Put(state, "DEAR", "OGN·001/298", "P2", "GRAVEYARD"), "COLOURED", "UNL-137/219", "P2", "GRAVEYARD");
+        var game = new Driver(Put(state, "TAKEOVER", takeover, "P2", "HAND"));
+        await game.Act("P1", new PlayCardCommand("REVIVE", Revive, ["GRAVE"], OptionalCosts: ["DESTROY_FRIENDLY_UNIT:ALLY"]));
+        await Respond(game, "P2", new PlayCardCommand("TAKEOVER", takeover, [Assert.Single(game.State.StackItems).StackItemId]));
+        await game.Top();
+        if (takeover == "VEN·152")
+            await game.Act("P2", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", ["PAY:ANY"]));
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Equal("P2", Assert.Single(game.State.StackItems).ControllerId);
+        await game.Top();
+        Assert.Empty(game.State.StackItems); Assert.Null(game.State.PendingEffectPlay);
+        Assert.Contains("GRAVE", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Superset(new HashSet<string> { "DEAR", "COLOURED" }, game.State.PlayerZones["P2"].Graveyard.ToHashSet());
+        await game.Replay();
+    }
+
     [Fact]
     public async Task ElderPoroIsOnlyShutOutDuringItsControllersOwnFirstTurns()
     {

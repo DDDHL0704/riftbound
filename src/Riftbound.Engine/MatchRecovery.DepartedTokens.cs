@@ -20,8 +20,8 @@ public static partial class MatchRecoveryValidator
 
     // What a position kept without its journal (a match to be continued, a finished game of a series) still waits for.
     // Nothing there shows whether one of these tokens left the field first. A printed card never ceases to exist.
+    // A damaged save can lack a source altogether: that is reported by the checks of the entry itself.
     private static IReadOnlySet<string> WaitingTokens(MatchState state)
         => state.StackItems.Select(item => item.SourceObjectId).Concat(state.TriggerQueue.Select(trigger => trigger.SourceObjectId))
-            .Append(state.PendingEffectPlay?.Parent.SourceObjectId)
             .OfType<string>().Where(CoreRuleEngine.IsTokenObjectId).ToHashSet(StringComparer.Ordinal);
 }
