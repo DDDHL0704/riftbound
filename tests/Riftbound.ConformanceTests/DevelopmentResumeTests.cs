@@ -145,6 +145,88 @@ public sealed class DevelopmentResumeTests
     private static PayCostCommand Answer(MatchState state, string option)
         => new(state.PendingRuleChoice!.Request.Id, CoreRuleEngine.RuleChoiceWindow, [option]);
 
+    // A match remembers what was paid and conquered this turn, who fights and whose unit was taken. The new room has no record of
+    // how that came about, and still has to find the match again after a restart: at once, and after every later command.
+    [Theory, InlineData("spell paid for"), InlineData("battle under way"), InlineData("unit taken")]
+    public async Task TheResumedRoomSurvivesARestart(string left)
+    {
+        var start = Resume(await LeftWith(left));
+        var journal = new TestJournal();
+        var room = await new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal).CreateDevelopmentResumeAsync("NEW-ROOM", start, default);
+        await AssertRestarts(start);
+        var turn = start.TurnNumber;
+        for (var step = 0; start.TurnNumber + 1 >= turn; step++)
+        {
+            Assert.InRange(step, 0, 20);
+            var state = step == 0 ? start : journal.Entries[^1].AuthoritativeState!;
+            var (player, command) = Next(state);
+            var result = await room.SubmitAsync(player, "next-" + step, command, JsonSerializer.SerializeToElement(command, command.GetType(),
+                new JsonSerializerOptions(JsonSerializerDefaults.Web)), default);
+            Assert.True(result.Accepted, result.ErrorMessage);
+            await AssertRestarts(result.State);
+            turn = result.State.TurnNumber;
+        }
+
+        // The replay from where the match was left still has to lead to the saved position.
+        var last = journal.Entries[^1].AuthoritativeState!;
+        await Assert.ThrowsAsync<MatchSessionException>(() => Restart(last with { PlayerScores =
+            last.PlayerScores.ToDictionary(score => score.Key, score => score.Value + 1) }));
+
+        async Task AssertRestarts(MatchState state)
+        {
+            var restored = await Restart(state);
+            foreach (var player in state.Seats.Keys)
+                Assert.Equal(JsonSerializer.Serialize(room.SnapshotFor(player)), JsonSerializer.Serialize(restored.SnapshotFor(player)));
+        }
+
+        async Task<IMatchSession> Restart(MatchState state)
+        {
+            var sequence = journal.Entries.LastOrDefault()?.CompletedEventSequence ?? 0;
+            var snapshots = ResolutionResult.BuildSnapshots(state);
+            var prompts = ResolutionResult.BuildPrompts(state);
+            var frame = new MatchRecoveryFrame("NEW-ROOM", state.Tick, sequence,
+                journal.Entries.Select(entry => new RecoveredCommand(entry.PlayerId, entry.ClientIntentId, entry.CommandType, entry.RawCommand,
+                    entry.StartedTick, entry.CompletedTick, entry.StartedEventSequence, entry.CompletedEventSequence, entry.Accepted,
+                    entry.ErrorMessage) { TypedCommand = entry.TypedCommand, ErrorCode = entry.ErrorCode, RuleInputs = entry.RuleInputs }).ToArray(),
+                journal.Entries.SelectMany(entry => entry.Events.Select((item, index) =>
+                    new RecoveredEvent(entry.StartedEventSequence + index + 1, entry.CompletedTick, index, item))).ToArray(),
+                state.Seats.Keys.ToDictionary(player => player, player => new RecoveredPlayerView(player, state.Tick, sequence,
+                    snapshots[player], state.Tick, sequence, prompts[player])),
+                [], state, start, MatchReplayRedactor.BuildSpectatorFrame("NEW-ROOM", state.Tick, sequence, [], state))
+                { IsDevelopmentResume = true, OpeningSeed = start.Seed };
+            return await new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance, new TestRecoveryStore(frame))
+                .GetOrCreateAsync("NEW-ROOM", default);
+        }
+    }
+
+    private static async Task<MatchState> LeftWith(string what)
+    {
+        const string wind = "OGN·173/298", takeover = "SFD·202/221";
+        var state = RadGearTestPosition.Put(RadGearTestPosition.Create("OGN·275/298"), "WIND", wind, "P1", "HAND");
+        state = RadGearTestPosition.Put(state, "TAKE", takeover, "P1", "HAND");
+        if (what != "spell paid for") state = RadUnitEffectTestFixture.Place(state, "ENEMY", "P2", "BATTLEFIELD", "OTHER");
+        var game = new VenBasicFlowSpellTests.Driver(state);
+        await game.Act("P1", what switch
+        {
+            "spell paid for" => new PlayCardCommand("WIND", wind, ["ALLY"], Destination: "BATTLEFIELD:BF"),
+            "battle under way" => new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:OTHER", []),
+            _ => new PlayCardCommand("TAKE", takeover, ["ENEMY"])
+        });
+        if (what != "battle under way") await game.Top();
+        Assert.Equal(what == "battle under way", game.State.BattleState.IsActive);
+        Assert.Equal(what == "unit taken" ? "P1" : "P2", game.State.CardObjects["ENEMY"].ControllerId);
+        return game.State;
+    }
+
+    private static (string Player, GameCommand Command) Next(MatchState state)
+        => ResolutionResult.HasOpenOrderTriggersWindow(state) ? (ResolutionResult.OrderTriggersOrderingPlayerId(state)!,
+                new OrderTriggersCommand(OrderedTriggerIds: CoreRuleEngine.TriggerResolutionOrderIds(state)))
+            : state.PriorityPlayerId is { } priority ? (priority, new PassPriorityCommand())
+            : state.FocusPlayerId is { } focus ? (focus, new PassFocusCommand())
+            : state.BattleState.IsActive ? ("P1", new DeclareBattleCommand(state.BattleState.BattlefieldObjectId!,
+                state.BattleState.AttackerObjectIds, state.BattleState.DefenderObjectIds, ["COMBAT_ASSIGNMENT"]))
+            : (state.TurnPlayerId!, new EndTurnCommand());
+
     // Room and rule version are part of every position kept with a choice, and of what an answer is checked against.
     private static MatchState SavedByTheLastRelease(MatchState state)
     {
