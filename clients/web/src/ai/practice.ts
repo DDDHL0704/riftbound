@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { client, GameClient, readableError } from "../net/client";
 import type { PreconstructedDeck, Prompt } from "../game/types";
-import { decide, paid, type Level } from "./policy";
+import { asking, decide, paid, type Level } from "./policy";
 import { sideboardSplit, takesSideboard } from "../game/opening";
 import { movePracticeSetup, NEW_ROOM, practiceSetup, savePracticeSetup, type PracticeSetup } from "../game/practiceRooms";
 import { loadPreconstructed } from "../game/preconstructed";
@@ -151,15 +151,19 @@ class PracticeBot {
       const tried = this.tried.get(promptId) ?? new Set<string>();
       this.tried.set(promptId, tried);
       if (this.tried.size > 40) this.tried.delete(this.tried.keys().next().value!);
+      const current = () => this.client.state.prompt === prompt && prompt !== this.stale;
+      const ask = asking((play, taps) => this.client.quotePlayWithTaps(play, taps), current);
       for (const option of decide(prompt, snapshot, handle, this.meta.level)) {
-        if (tried.has(option.key)) continue;
-        const cmd = await paid(option, (play, taps) => this.client.quotePlayWithTaps(play, taps));
+        const same = option.play?.same ?? option.key;
+        if (tried.has(option.key) || tried.has(same)) continue;
+        const cmd = await paid(option, ask);
+        if (!current()) return;
         if (!cmd) {
-          tried.add(option.key);
+          tried.add(same);
           continue;
         }
         await new Promise((r) => setTimeout(r, option.pause));
-        if (this.client.state.prompt !== prompt || prompt === this.stale) return;
+        if (!current()) return;
         const receipt = await this.client.submit(cmd, promptId);
         // Cut off before the answer, nothing was refused: the option is still open when the prompt comes again.
         if (receipt?.accepted || prompt === this.stale) return;
