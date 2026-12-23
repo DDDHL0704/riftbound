@@ -112,6 +112,12 @@ public sealed partial class CoreRuleEngine
             Snapshots = ResolutionResult.BuildSnapshots(state), Prompts = BuildCorePrompts(state) };
     }
 
+    private static bool IsChainUnfinished(MatchState state)
+        => state.StackItems.Count > 0 || state.TriggerQueue.Any(IsImmediateTrigger)
+            || state.PendingHandChoice is not null || state.PendingCardChoice is not null
+            || state.PendingPayment is not null || state.PendingEffectPlay is not null
+            || state.PendingRuleChoice is not null || HasObservedConfirmationBeforeTriggers(state);
+
     private static ResolutionResult ResumeDuelChainFocus(ResolutionResult result)
     {
         var state = result.State;
@@ -120,10 +126,7 @@ public sealed partial class CoreRuleEngine
             state = state with { DuelChainFocus = null };
         else
         {
-            var resolving = state.StackItems.Count > 0 || state.TriggerQueue.Any(IsImmediateTrigger)
-                || state.PendingHandChoice is not null || state.PendingCardChoice is not null
-                || state.PendingPayment is not null || state.PendingEffectPlay is not null
-                || state.PendingRuleChoice is not null || HasObservedConfirmationBeforeTriggers(state);
+            var resolving = IsChainUnfinished(state);
             state = state with {
                 TimingState = resolving ? TimingStates.SpellDuelClosed : TimingStates.SpellDuelOpen,
                 ActivePlayerId = resolving ? state.ActivePlayerId : continuation.FocusPlayerId,

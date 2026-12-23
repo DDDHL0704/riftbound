@@ -4,6 +4,17 @@ namespace Riftbound.Engine;
 
 public sealed partial class CoreRuleEngine
 {
+    // CN 323.13, 462.1, 466.2: once a duel over an empty battlefield is open again with units of both players there, it goes on
+    // as the duel of a battle. Whoever contested the battlefield attacks, no matter who arrived last or has the focus now.
+    private static MatchState? TurnDuelIntoBattle(MatchState state)
+    {
+        if (state.Status != MatchStatuses.InProgress || state.TimingState != TimingStates.SpellDuelOpen || IsChainUnfinished(state)
+            || BattlefieldTaskMarkers.ActiveSpellDuelBattlefieldId(state) is not { } id
+            || !state.BattlefieldStates.TryGetValue(id, out var battlefield)) return null;
+        var battle = EstablishBattleDuel(state, id, BattlefieldContestRules.Initiator(state, battlefield));
+        return ReferenceEquals(battle, state) ? null : battle;
+    }
+
     private static MatchState EstablishBattleDuel(MatchState state, string battlefield, string attacker)
     {
         if (TryReadBattleResponseDeclarationContext(state, string.Empty, out _)) return state;
@@ -13,7 +24,7 @@ public sealed partial class CoreRuleEngine
         var defending = units.Where(c => EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) != attacker).Select(c => c.ObjectId).ToArray();
         if (attacking.Length == 0 || defending.Length == 0) return state;
         var marker = BuildBattleResponseDeclarationContextMarker(battlefield, attacking, defending, [DeclareBattleOptionalCost],
-            state.FocusPlayerId ?? attacker, attacker, publicObjectBindings: CaptureBattlePublicBindings(state, attacking.Concat(defending)));
+            attacker, attacker, publicObjectBindings: CaptureBattlePublicBindings(state, attacking.Concat(defending)));
         return state with { UntilEndOfTurnEffects = SetBattleResponseDeclarationContextMarker(state.UntilEndOfTurnEffects, marker) };
     }
 
@@ -75,7 +86,7 @@ public sealed partial class CoreRuleEngine
             if (defending && (!sameRoleObject || !previous!.IsDefending)) newDefenders.Add(c.ObjectId);
         }
         state = state with { CardObjects = cards };
-        var focus = context.InitialRolesEstablished ? state.FocusPlayerId ?? context.InitialFocusPlayerId! : context.InitialFocusPlayerId!;
+        var focus = state.FocusPlayerId ?? context.InitialFocusPlayerId!;
         var roleKind = context.InitialRolesEstablished ? "BATTLE_ROLE_ACQUIRED" : "BATTLE_ROLES_ESTABLISHED";
         var roleEventOrder = roleEventOffset + result.Events.Count(e => e.Kind != CapturedMightInstruction
             && e.Kind != "INTERNAL_CARD_PLAY_COMPLETION");
