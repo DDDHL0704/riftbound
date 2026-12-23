@@ -24622,7 +24622,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             });
         if (destinationZone == "BANISHED")
             counteredEvent = CaptureOwnedBanishObservers(counteredEvent, playerZones, cardObjects,
-                targetStackItem.FlowPlay?.OwnerId ?? targetStackItem.ControllerId, [targetStackItem.SourceObjectId]);
+                destinationOwner, [targetStackItem.SourceObjectId]);
         return true;
     }
 

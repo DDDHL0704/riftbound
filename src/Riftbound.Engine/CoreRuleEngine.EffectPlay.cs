@@ -591,38 +591,15 @@ public sealed partial class CoreRuleEngine
                     ["sourceGeneration"] = refusedSource.Generation })).ToArray();
         }
         var countsEffectPlay = !string.IsNullOrWhiteSpace(playedSourceObjectId)
-            && !PlaysAllLinkedArmamentUnits(parent) && (maximum > 1 || parent.HighCostPlayObserver is not null);
+            && !PlaysAllLinkedArmamentUnits(parent) && maximum > 1;
         if (countsEffectPlay)
             parent = parent with { EffectPlayCount = checked(parent.EffectPlayCount + 1) };
         var completed = PlaysAllLinkedArmamentUnits(parent)
                 && (refusedSource is not null || !string.IsNullOrWhiteSpace(playedSourceObjectId)) ? false
             : string.IsNullOrWhiteSpace(playedSourceObjectId) || !countsEffectPlay || parent.EffectPlayCount >= maximum;
-        // Resume the parent through the ordinary stack resolver.  A high-cost
-        // graveyard play reuses the physical source card for the child spell;
-        // the child must resolve and leave the stack before the parent banishes
-        // that source, otherwise completion would append the same object to the
-        // graveyard after it was already banished.
-        var resumedParent = parent with { EffectPlayCompleted = completed };
-        var resumedStack = state.StackItems.Concat([resumedParent]).ToArray();
-        if (!string.IsNullOrWhiteSpace(playedSourceObjectId)
-            && resumedParent.HighCostPlayObserver is not null
-            && HighCostPlaysSourceFromGraveyard(resumedParent.CardNo)
-            && string.Equals(resumedParent.SourceObjectId, playedSourceObjectId, StringComparison.Ordinal))
-        {
-            var childIndex = state.StackItems
-                .Select((item, index) => (item, index))
-                .Where(pair => string.Equals(pair.item.SourceObjectId, playedSourceObjectId, StringComparison.Ordinal))
-                .Select(pair => (int?)pair.index)
-                .LastOrDefault();
-            if (childIndex is { } index)
-            {
-                var ordered = state.StackItems.ToList();
-                ordered.Insert(index, resumedParent);
-                resumedStack = ordered.ToArray();
-            }
-        }
+        // CN 354.3: the parent finishes first. The card it played waits on the chain like any other.
         var resumed = state with { Tick = state.Tick - 1, PendingEffectPlay = null,
-            StackItems = resumedStack };
+            StackItems = state.StackItems.Append(parent with { EffectPlayCompleted = completed }).ToArray() };
         var result = ResolvePassPriority(resumed, intent, forceResolve: true);
         return result with { Events = playEvents.Concat(result.Events).ToArray() };
     }
