@@ -73,6 +73,36 @@ public sealed class BattleLimitedResolutionTests
         await run.Replay();
     }
 
+    // 强化阵地 gives 坚守2 for one battle and 聆听天意 for the turn. After an earlier battle of this turn only the second one is left.
+    [Fact]
+    public async Task TheGrantOfABattleStaysApartFromTheOneLeftFromAnEarlierBattle()
+    {
+        const string left = "COMBAT_KEYWORD:坚守2:2";
+        var first = new Driver(Position("steadfast-any-unit"));
+        await first.Act("P1", new PlayCardCommand("HOST", "OGN·210/298", [], Destination: "BATTLEFIELD:HOME"));
+        await first.Act("P1", new EndTurnCommand());
+        var cards = new Dictionary<string, CardObjectState>(first.State.CardObjects);
+        cards["HOST"] = cards["HOST"] with { UntilEndOfTurnEffects = [left] };
+        var run = new Driver(first.State with { CardObjects = cards });
+        var funding = Enumerable.Range(1, 12).Select(i => "P2-FUND-" + i).ToArray();
+        await run.Act("P2", new TapRuneCommand(funding[0], funding));
+        await run.Act("P2", new RecycleRuneCommand("P2-ORANGE"));
+        await run.Act("P2", new PlayCardCommand("ATTACKER", "OGN·210/298", [], Destination: "BASE"));
+        await run.Act("P2", new PlayCardCommand("READY", "OGN·146/298", ["ATTACKER"])); await run.Top();
+        await run.Act("P2", new MoveUnitCommand("ATTACKER", "BASE", "BATTLEFIELD:HOME", []));
+        var choice = Assert.IsType<PendingCardChoiceState>(run.State.PendingCardChoice);
+        await run.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["HOST"])); await run.Top();
+        string[] Grants() => run.State.CardObjects["HOST"].UntilEndOfTurnEffects.Where(e => e.StartsWith("COMBAT_KEYWORD:")).ToArray();
+        Assert.Equal(2, Grants().Distinct().Count());
+
+        for (var i = 0; run.State.FocusPlayerId is not null; i++) { Assert.InRange(i, 0, 3); await run.Act(run.State.FocusPlayerId, new PassFocusCommand()); }
+        await run.Act("P2", new DeclareBattleCommand("HOME", ["ATTACKER"], ["HOST"], ["COMBAT_ASSIGNMENT"]));
+        for (var i = 0; run.State.PendingBattleResult is not null; i++) { Assert.InRange(i, 0, 7); await run.Act(run.State.PriorityPlayerId!, new PassPriorityCommand()); }
+        Assert.Contains(run.Events(), e => e.Event.Kind == "BATTLE_CLOSED");
+        Assert.Equal([left], Grants());
+        await run.Replay();
+    }
+
     private static MatchState Position(string mode)
     {
         var state = BattleLimitedTestSupport.Position("plain");

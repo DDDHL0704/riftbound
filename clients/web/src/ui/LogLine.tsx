@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cardInfo, cardName, COLOR_HEX } from "../game/cards";
+import { cardInfo, cardName, COLOR_HEX, liesDown } from "../game/cards";
 import type { LogPayment, LogRef, PaidRune } from "../game/logFacts";
 import type { GameObject } from "../game/types";
 import { Art } from "./Art";
@@ -16,7 +16,7 @@ export function CardThumb({ cardNo }: { cardNo: string | null }) {
   const info = cardInfo(cardNo);
   if (!info?.image) return null;
   return (
-    <span className={`log__thumb${info.category.startsWith("战场") ? " log__thumb--field" : ""}`}>
+    <span className={`log__thumb${liesDown(info) ? " log__thumb--field" : ""}`}>
       <Art src={info.image} fallback={null} lazy />
     </span>
   );

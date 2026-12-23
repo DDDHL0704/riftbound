@@ -64,14 +64,10 @@ public sealed partial class CoreRuleEngine
         return result;
     }
 
-    private static ResolutionResult ResolveTriggerTargetPayment(MatchState state, PlayerIntent intent, PendingPaymentState pending,
-        IReadOnlyList<string> choices, int rawCount)
-    {
-        if (!ValidTriggerTargetPayment(state, pending) || rawCount != 1 || choices.Count != 1 || choices[0] is not ("PAY" or "DECLINE"))
-            return RejectWithCorePrompts(state, "请选择支付法盾费用或放弃技能。", ErrorCodes.InvalidTarget);
-        var item = state.StackItems.Single(i => i.StackItemId == pending.ResolvingStackItemId);
-        var next = state with { Tick = state.Tick + 1, PendingPayment = null };
-        var legal = item.HighCostPlayObserver is not null ? HighCostRuneTargets(state, item)
+    // The skill families that check one and the same list when a target is confirmed, paid for and resolved.
+    // Null for any other item.
+    private static string[]? ConfirmedSkillTargets(MatchState state, StackItemState item)
+        => item.HighCostPlayObserver is not null ? HighCostRuneTargets(state, item)
             : item.EffectKind == StandbyPlayedEnemyDamageEffect ? StandbyUnitDamageTargets(state, item)
             : NeedsLastBreathHereTarget(item) ? LastBreathHereTargets(state, item)
             : HasTargetedMovementSkill(item) ? TargetedMovementTargets(state, item)
@@ -85,9 +81,20 @@ public sealed partial class CoreRuleEngine
             : item.LocationDamage is not null ? LocationDamageTargets(state,item)
             : item.ReflexiveDuel is not null ? ReflexiveDuelTargets(state,item)
             : item.UnitConquest is not null ? ConquestDamageTargets(state,item)
+            : item.ReflexiveCopy is { BattlefieldId: not null } ? ReflexiveCopyTargets(state, item)
+            : item.SpellContext is { } spell && NeedsSpellTriggerChoice(spell) ? SpellTriggerChoices(state, item)
             : HasHeldTargetConfirmation(item) ? HeldTargetChoices(state, item)
             : HasLegendConquestTarget(item) ? LegendConquestTargets(state, item)
-            : item.FieldContext is not null ? FieldTriggerTargets(state, item) : ReflexiveCopyTargets(state, item);
+            : item.FieldContext is not null ? FieldTriggerTargets(state, item) : null;
+
+    private static ResolutionResult ResolveTriggerTargetPayment(MatchState state, PlayerIntent intent, PendingPaymentState pending,
+        IReadOnlyList<string> choices, int rawCount)
+    {
+        if (!ValidTriggerTargetPayment(state, pending) || rawCount != 1 || choices.Count != 1 || choices[0] is not ("PAY" or "DECLINE"))
+            return RejectWithCorePrompts(state, "请选择支付法盾费用或放弃技能。", ErrorCodes.InvalidTarget);
+        var item = state.StackItems.Single(i => i.StackItemId == pending.ResolvingStackItemId);
+        var next = state with { Tick = state.Tick + 1, PendingPayment = null };
+        var legal = ConfirmedSkillTargets(state, item)!;
         if (choices[0] == "DECLINE" || item.TargetObjectIds.Any(id => !legal.Contains(id)
             || item.TargetGenerations![id] != state.CardObjects.GetValueOrDefault(id)?.ObjectGeneration))
             return DiscardUnconfirmedTrigger(new(true, null, next, [], ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next)), item);

@@ -44,6 +44,7 @@ public sealed partial class CoreRuleEngine
 
     private static string[] PermanentPlayTargetChoices(MatchState state, StackItemState item, int? position = null)
     {
+        if (!CardBehaviorRegistry.TryGetByEffectKind(item.EffectKind, out _)) return [];
         var behavior = PermanentPlayTargetBehavior(item);
         var maximum = MaxResolvedTargetCount(behavior, item, TargetCountConditionApplies(behavior, item));
         var scope = PlayCardTargetScopeForBehavior(behavior);

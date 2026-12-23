@@ -96,10 +96,12 @@ public sealed partial record ResolutionResult
         MatchState state,
         string viewerPlayerId)
     {
+        var groups = CoreRuleEngine.TriggerOrderGroups(state);
         return state.TriggerQueue
             .Select(trigger => (IReadOnlyDictionary<string, object?>)new Dictionary<string, object?>
             {
                 ["triggerId"] = trigger.TriggerId,
+                ["orderGroup"] = Array.FindIndex(groups, group => group.Contains(trigger.TriggerId)),
                 ["sourceObjectId"] = OrderTriggerSourceObjectIdForViewer(state, trigger, viewerPlayerId),
                 ["sourceVisibility"] = OrderTriggerSourceObjectIdForViewer(state, trigger, viewerPlayerId) == "HIDDEN" ? "HIDDEN" : "VISIBLE",
                 ["controllerId"] = trigger.ControllerId,

@@ -40,7 +40,23 @@ public sealed partial class CoreRuleEngine
 
     private const string CapturedMightInstruction = "INTERNAL_STABLE_MIGHT_INSTRUCTION";
     private sealed record MightInstructionFrames(LastKnownMightFrame Before, LastKnownMightFrame After,
-        bool AlreadyCaptured = false);
+        bool AlreadyCaptured = false, bool StartsCleanup = false);
+
+    private static bool WatchesMight(IReadOnlyDictionary<string, PlayerZones> zones, IReadOnlyDictionary<string, CardObjectState> cards)
+        => cards.Values.Any(c => (IsObjectOnField(zones, c.ObjectId) || zones.Values.Any(z => z.LegendZone.Contains(c.ObjectId)))
+            && AttachedRuleTextRules.Instances(zones, cards, c).Any(i => MightySkillDefinition(i.CardNo) is not null || UnitEventSpec(i.CardNo)?.Timing == EnemyMightReducedHere));
+
+    // The might a spell's instructions gave was reached before the cleanup that follows them.
+    private static IEnumerable<GameEvent> MightBeforeCleanup(MatchState state, StackItemState item, IReadOnlyDictionary<string, PlayerZones> zones,
+        IReadOnlyDictionary<string, CardObjectState> cards, IReadOnlyDictionary<string, ObjectLocationState> locations)
+    {
+        if (!CardBehaviorRegistry.TryGetByEffectKind(item.EffectKind, out var behavior) || !IsSpellPlayBehavior(behavior)
+            || !WatchesMight(zones, cards)) yield break;
+        var current = RecomputeRuleDerivedKeywords(state with { PlayerZones = zones, CardObjects = cards, ObjectLocations = locations });
+        var frame = CapturePublicMightFrame(current, zones, current.CardObjects, locations);
+        yield return new(CapturedMightInstruction, "记录清理开始时的公开战力输入",
+            new Dictionary<string, object?> { ["frames"] = new MightInstructionFrames(frame, frame, StartsCleanup: true) });
+    }
 
     // Only complete instruction results are observed. Numeric-layer iterations
     // are instantaneous and never produce intermediate Mighty crossings.
@@ -99,12 +115,9 @@ public sealed partial class CoreRuleEngine
         if (!result.Accepted || result.State.Status != MatchStatuses.InProgress)
             return result with { Events = events };
         var state = result.State; var queue = state.TriggerQueue.ToList();
-        if (steps.Length == 0 && !state.CardObjects.Values.Any(c =>
-            (IsObjectOnField(state.PlayerZones, c.ObjectId) || state.PlayerZones.Values.Any(z => z.LegendZone.Contains(c.ObjectId)))
-            && AttachedRuleTextRules.Instances(state, c).Any(i => MightySkillDefinition(i.CardNo) is not null || UnitEventSpec(i.CardNo)?.Timing == EnemyMightReducedHere)))
-            return result;
+        if (steps.Length == 0 && !WatchesMight(state.PlayerZones, state.CardObjects)) return result;
         var previous = resourceBefore ?? CapturePublicMightFrame(before, before.PlayerZones, before.CardObjects);
-        var index = 0;
+        var index = 0; int? beforeCleanup = null;
         void Record(LastKnownMightFrame after)
         {
             foreach (var context in MightyCrossings(previous, after)) {
@@ -127,9 +140,12 @@ public sealed partial class CoreRuleEngine
             // own accepted answer. Resume observing after it, without another
             // crossing when the containing instruction is replayed.
             if (step.AlreadyCaptured) previous = step.After;
+            else if (step.StartsCleanup) beforeCleanup ??= queue.Count;
             else Record(step.After);
         }
         Record(CapturePublicMightFrame(state, state.PlayerZones, state.CardObjects));
+        if (beforeCleanup is { } earned)
+            RuleChoices.Value!.CleanupTriggers.UnionWith(queue.Skip(earned).Select(trigger => trigger.TriggerId));
         return result with { State = state with { TriggerQueue = queue }, Events = events };
     }
 
@@ -174,7 +190,7 @@ public sealed partial class CoreRuleEngine
             && controller == context.ControllerId && state.Seats.ContainsKey(controller)
             && new[] { context.Before, context.After }.All(frame => frame.PlayerZones.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(state.Seats.Keys)
                 && frame.CardObjects.All(p => state.CardObjects.TryGetValue(p.Key, out var current)
-                    ? ValidHistoricalMightyFace(state, current, p.Value)
+                    ? ValidHistoricalFace(state, current, p.Value)
                     : ValidCeasedMightyToken(state, p.Value)));
 
     private static bool ValidCeasedMightyToken(MatchState state, CardObjectState captured)
@@ -182,7 +198,7 @@ public sealed partial class CoreRuleEngine
             && P6TokenFactoryCatalog.IsTokenFactory(captured.TokenFactoryCardNo ?? captured.CardNo)
             && CopyFaceTimeline.Valid(state, captured);
 
-    private static bool ValidHistoricalMightyFace(MatchState state, CardObjectState current, CardObjectState captured)
+    private static bool ValidHistoricalFace(MatchState state, CardObjectState current, CardObjectState captured)
     {
         if (current.ObjectGeneration < captured.ObjectGeneration) return false;
         if (current.ObjectGeneration > captured.ObjectGeneration) return true;

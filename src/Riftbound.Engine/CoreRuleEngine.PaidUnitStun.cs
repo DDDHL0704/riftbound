@@ -6,7 +6,9 @@ namespace Riftbound.Engine;
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record PaidUnitTriggerOrigin(string Event, long CapturedTick, long FaceRevision,
     string RuleTextInstanceId, bool CostPaid = false, CeasedEmpoweredSource? CeasedSource = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TriggerHandDiscardCost? DiscardCost = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TriggerHandDiscardCost? DiscardCost = null,
+    // CN 811.1.d.3: where a unit played from face down entered. Its play skill chooses there.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? StandbyBattlefieldId = null);
 
 public sealed partial class CoreRuleEngine
 {
@@ -39,13 +41,15 @@ public sealed partial class CoreRuleEngine
     {
         if (entered.IsFaceDown || ev.Kind is not ("UNIT_PLAYED_TO_BASE" or "UNIT_PLAYED_TO_BATTLEFIELD" or "UNIT_TOKEN_CREATED")) return ev;
         var controller = EffectiveFieldControllerId(zones, entered.ObjectId, entered);
+        var standbyBattlefield = entered.LastStandbyPlay is not null && TryBattlefieldPermanentPlay(ev, out _, out var field) ? field : null;
         var sources = AttachedRuleTextRules.Instances(zones, cards, entered)
             .SelectMany(instance => PaidUnitTriggerKinds.Where(kind =>
                 PaidUnitTriggerSpec(instance.CardNo, kind)?.Timing == TriggerTimings.SourceUnitPlayedOrAttack)
             .Select(kind => new PaidUnitStunCapture(entered.ObjectId, controller, instance.Id,
                 new(instance.CardNo, kind, entered.ObjectGeneration) {
                     Origin = instance.Origin, SourceTokenFactoryCardNo = entered.TokenFactoryCardNo,
-                    PaidUnitTrigger = new("PLAY", 0, instance.Origin?.FaceRevision ?? entered.CopyFaceTransitions?.Count ?? 0, instance.Id) })))
+                    PaidUnitTrigger = new("PLAY", 0, instance.Origin?.FaceRevision ?? entered.CopyFaceTransitions?.Count ?? 0, instance.Id,
+                        StandbyBattlefieldId: standbyBattlefield) })))
             .ToArray();
         return sources.Length == 0 ? ev : ev with { Payload = new Dictionary<string, object?>(ev.Payload) {
             [PaidUnitPlayStunCapture] = sources } };
@@ -117,6 +121,7 @@ public sealed partial class CoreRuleEngine
             || context.AffectedUnit is not null || context.AffectedUnitCeasedToExist || context.AttackConditionFrame is not null
             || birth.Event == "PLAY" && (context.BattlefieldId is not null || context.ReturnFocusPlayerId is not null)
             || birth.Event == "ATTACK" && string.IsNullOrWhiteSpace(context.BattlefieldId)
+            || birth.StandbyBattlefieldId is { } entered && (birth.Event != "PLAY" || string.IsNullOrWhiteSpace(entered))
             || context.SourceTokenFactoryCardNo is null && (context.SourceCeasedToExist || birth.CeasedSource is not null)
             || context.SourceTokenFactoryCardNo is not null && (!P6TokenFactoryCatalog.TryGetByCardNo(context.SourceTokenFactoryCardNo, out var token)
                 || !token.Tags.Contains(CardObjectTags.UnitCard) || context.SourceCeasedToExist != (birth.CeasedSource is not null))) return false;
@@ -129,7 +134,8 @@ public sealed partial class CoreRuleEngine
         if (string.IsNullOrWhiteSpace(source) || !state.Seats.ContainsKey(controller) || birth.CapturedTick > state.Tick
             || context.Kind == PaidUnitDestroyKind && !ValidTriggerHandDiscardCost(state, birth, controller)
             || context.ReturnFocusPlayerId is not null && !state.Seats.ContainsKey(context.ReturnFocusPlayerId)
-            || birth.Event == "ATTACK" && BattlefieldLocalRules.Battlefield(state, context.BattlefieldId) is null) return false;
+            || (birth.Event == "ATTACK" ? context.BattlefieldId : birth.StandbyBattlefieldId) is { } battlefield
+                && BattlefieldLocalRules.Battlefield(state, battlefield) is null) return false;
         if (context.SourceCeasedToExist) {
             if (state.CardObjects.ContainsKey(source) || birth.CeasedSource is not { } ceased
                 || ceased.Tick < birth.CapturedTick || ceased.Tick > state.Tick || ceased.CardNo != context.CardNo) return false;
@@ -143,6 +149,14 @@ public sealed partial class CoreRuleEngine
                 && birth.RuleTextInstanceId == $"ATTACHED:{equipment.ObjectId}:{equipment.Generation}:{context.Origin.Revision}"
                 && AttachedRuleTextRules.ValidCaptured(state, context.Origin, source, context.SourceGeneration, context.CardNo);
     }
+
+    private static bool IsPaidUnitStunTarget(MatchState state, StackItemState item, CardObjectState unit)
+        => PaidUnitStunSpec(item.FieldContext!.CardNo) is { } spec && (spec.TargetScope == TriggerTargetScopes.EnemyUnitHere
+            ? EffectiveFieldControllerId(state.PlayerZones, unit.ObjectId, unit) != item.ControllerId
+                && IsCombatMightTargetHere(state, item, unit.ObjectId)
+            // CN 811.1.d.3.a: once the unit that was face down has left the field, no target is legal.
+            : item.FieldContext.PaidUnitTrigger?.StandbyBattlefieldId is not { } entered
+                || CombatMightHere(state, item) is not null && IsObjectLocatedAtBattlefield(state, unit.ObjectId, entered));
 
     private static StackResolutionResult ResolvePaidUnitStun(MatchState state, StackItemState item)
     {

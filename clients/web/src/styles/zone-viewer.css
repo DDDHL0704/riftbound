@@ -88,6 +88,10 @@
   --w: var(--pile-card-w);
   animation: none;
 }
+/* A battlefield lies down: as wide as its column, not as tall as the cards beside it. */
+.zoneview__box--pile .zoneview__card .card-slot--landscape {
+  --w: calc(var(--pile-card-w) / var(--card-ratio));
+}
 .zoneview__box--pile .zoneview__card .card-slot::after {
   content: none;
 }
