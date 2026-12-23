@@ -345,7 +345,7 @@ test("power of the card's color that only the quote finds missing is recycled to
   assert.deepEqual(await sent(comet("B1", "B2", "B3"), { own, tax: { V: 1 } }), [["W"], paidWith("B1", "B2")]);
 });
 
-test("星落 hits a unit twice where there is no other to hit", () => {
+test("星落 hits a unit twice where there is no other to hit", async () => {
   const starfall = (...ids) => ({ ...upTo(2, ...ids), minTargetCount: 2, allowsRepeatedTargets: true });
   const falls = (ids, board, level) => targets(casts("星落", starfall(...ids), level, board));
   assert.deepEqual([falls(["V"]), falls(["V", "W"]), falls(["U1", "V"]), falls(["U1"])], [[["V", "V"]], [["W", "V"]], [["V", "V"]], []]);
@@ -356,6 +356,14 @@ test("星落 hits a unit twice where there is no other to hit", () => {
   // Its own unit is no such unit, nor is the easy computer sure to aim at the other player's first.
   assert.deepEqual(falls(["U1"], full, "easy"), []);
   for (let i = 0; i < 30; i++) assert.notDeepEqual(falls(["U1", "V"], full, "easy"), [["U1", "U1"]]);
+  // Nor when the other one turns out to cost too much.
+  for (let i = 0; i < 30; i++) {
+    const [fall] = casting("星落", starfall("U1", "W"), "easy");
+    assert.deepEqual(await sent(fall, { tax: { W: 1 } }), null);
+    const [three] = casting("星落", starfall("U1", "V", "W"), "easy");
+    const hit = (await sent(three, { tax: { W: 1 } }))?.[0] ?? [];
+    assert.ok(!hit.includes("W") && hit.join() !== "U1,U1", hit.join());
+  }
   // Any other spell takes a unit once.
   assert.deepEqual(casts("透体圣光", { ...upTo(2, "V"), minTargetCount: 2 }), []);
 });
@@ -385,8 +393,46 @@ test("prices are asked for slowly, only so many for one action, and only while i
   assert.ok(waits.every((ms) => ms >= 0 && ms <= 25), String(waits));
 });
 
-test("a play the server gives no price for is not made", async () => {
-  assert.equal(await paid(spellAt(["V", "W"]), async () => ({ quote: null, added: [] })), null);
+test("a spell with one target goes to the next one when the first costs too much", async () => {
+  const one = (cardNo, ids, level, board) => casting(cardNo, { ...upTo(1, ...ids), minTargetCount: 1 }, level, board)[0];
+  const asks = [];
+  // The strongest one, X, costs 1 more, and the next one 2: neither shows on the table.
+  assert.deepEqual(await sent(one("冥火销魂", ["V", "W", "X"]), { tax: { X: 1, W: 2 }, asks }), [["V"]]);
+  assert.deepEqual(asks, ["X", "W", "V"]);
+  assert.deepEqual(await sent(one("冥火销魂", ["V", "W", "X"]), { tax: { X: 1, W: 1, V: 1 } }), null);
+  // It keeps the card rather than turn to its own unit; the easy computer may have aimed at that one from the start.
+  for (const level of LEVELS) {
+    for (let i = 0; i < 20; i++) {
+      const spell = one("冥火销魂", ["U1", "W"], level);
+      assert.deepEqual(await sent(spell, { tax: { W: 1 } }), spell.cmd.targetObjectIds[0] === "U1" ? [["U1"]] : null);
+    }
+  }
+  // With two targets, its own unit taken at first stays while the other one is replaced.
+  for (let i = 0; i < 30; i++) {
+    const [spell] = casting("透体圣光", { ...upTo(2, "U1", "V", "W"), minTargetCount: 2 }, "easy");
+    const first = spell.cmd.targetObjectIds;
+    const expected = !first.includes("W") ? first.toSorted() : first.includes("U1") ? ["U1", "V"] : null;
+    assert.deepEqual((await sent(spell, { tax: { W: 1 } }))?.[0].toSorted() ?? null, expected);
+  }
+  // One of the two effects of 炫音返场 is such a spell.
+  const [encore] = casting("炫音返场", { requiredModeCount: 2, modeChoices: [{ mode: "DAMAGE", ...upTo(1, "V", "W"), minTargetCount: 1 }, { mode: "MINIONS", ...upTo(0) }] });
+  const hits = (cmd) => cmd.modeChoices.flatMap((m) => m.targetObjectIds);
+  const cmd = await paid(encore, async (cmd) => ({ quote: { isValid: true, canPay: !hits(cmd).includes("W"), cost: { missingPower: 1, genericPower: 1, powerByTrait: {} } }, added: [] }));
+  assert.deepEqual([hits(encore.cmd), hits(cmd)], [["W"], ["V"]]);
+  // No other target helps where the card itself cannot be paid.
+  asks.length = 0;
+  assert.deepEqual(await sent(one("冥火销魂", ["V", "W"]), { own: { blue: 1 }, asks }), null);
+  assert.deepEqual(asks, ["W"]);
+});
+
+test("a price that did not come is told from one that cannot be paid", async () => {
+  const none = { quote: null, added: [] };
+  assert.equal(await paid(spellAt(["V", "W"]), async () => none), undefined);
+  assert.equal(await sent(spellAt(["V", "W"]), { tax: { V: 1, W: 1 } }), null);
+  // The prices ran out on the way to one that can be paid.
+  let left = 1;
+  const taxed = { quote: { isValid: true, canPay: false, cost: { missingPower: 1, genericPower: 1, powerByTrait: {} } }, added: [] };
+  assert.equal(await paid(spellAt(["V", "W"]), async () => (left-- > 0 ? taxed : none)), undefined);
   // One that needs no price goes out without asking.
   const [plain] = casting("公开行动", upTo(0));
   assert.equal(await paid(plain, () => assert.fail("asked")), plain.cmd);

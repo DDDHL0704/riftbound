@@ -22,10 +22,11 @@ export type Option = {
   /**
    * A card play is quoted first; runes it may tap cover mana the quote says is missing. A plain play (no
    * target, no chosen place, nothing beyond its preset rune taps, no power shortfall) already knows its cost
-   * and goes straight to the server, as the table does. One with several targets may do with fewer, down to `fewest`.
-   * What is offered and chosen for another copy of the card reads the `same`, so one that cannot be paid speaks for all.
+   * and goes straight to the server, as the table does. `without` chooses again when some targets cost too much; null when
+   * the rest make no play worth making. What is offered and chosen for another copy of the card reads the `same`, so one
+   * that cannot be paid speaks for all.
    */
-  play?: { pick: Pick; taps: string[]; plain: boolean; fewest: number; same: string };
+  play?: { pick: Pick; taps: string[]; plain: boolean; without: (targets: string[]) => Pick | null; same: string };
   /** How long to wait before acting, so the player can follow the opponent's turn. */
   pause: number;
 };
@@ -154,10 +155,10 @@ function worthTaking(ctx: Ctx, action: ObjectAction, text: string, id: string) {
  * Fills every required step; optional ones are left empty where the play may stop there, except by a spell that can do
  * without any target: unless it is to be played `bare`, that takes all those worth taking. Each step chooses among what
  * goes with the targets already taken, as on the table: chosen on their own they make a pair the server refuses (取放自如
- * takes a unit and a 武装 of that unit's controller), and the card is wasted. Returns null when a step that must be filled
- * has no choice.
+ * takes a unit and a 武装 of that unit's controller), and the card is wasted. Targets that are not `open` are passed over.
+ * Returns null when a step that must be filled has no choice.
  */
-function select(ctx: Ctx, action: ObjectAction, bare: boolean): Selection | null {
+function select(ctx: Ctx, action: ObjectAction, bare: boolean, open: (target: string) => boolean): Selection | null {
   const sel: Selection = initialSelection(action);
   const might = ctx.objects[action.sourceObjectId]?.effectivePower ?? 0;
   for (const step of action.steps) {
@@ -183,7 +184,8 @@ function select(ctx: Ctx, action: ObjectAction, bare: boolean): Selection | null
       const text = textOf(ctx, action, step.mode);
       const taken = targetsOf(sel, step.mode);
       const again = !step.mode && Boolean(action.requirement?.allowsRepeatedTargets);
-      const c = preferChoice(ctx, optional ? choices.filter((x) => worthTaking(ctx, action, text, x.id)) : choices, text, taken, again);
+      const good = choices.filter((x) => open(x.id) && (!optional || worthTaking(ctx, action, text, x.id)));
+      const c = preferChoice(ctx, good, text, taken, again);
       if (!c && optional) continue;
       if (!c) return null;
       if (step.mode) (sel.modeTargets ??= {})[step.mode] = [...taken, c.id];
@@ -245,11 +247,14 @@ function ranked(ctx: Ctx, wanted: (cmdType: string) => boolean, bare = false): R
   for (const list of objectActions(ctx.prompt, ctx.objects).values()) {
     for (const action of list) {
       if (!wanted(action.cmdType)) continue;
-      const chosen = select(ctx, action, bare);
-      if (!chosen) continue;
-      // Power the runes recycled by themselves cannot cover makes the play unaffordable for an unattended opponent.
-      const pick = priced({ action, sel: chosen, step: action.steps.length, group: [] });
-      if (lacksPower(pick)) continue;
+      const fill = (open: (target: string) => boolean) => {
+        const sel = select(ctx, action, bare, open);
+        const pick = sel && priced({ action, sel, step: action.steps.length, group: [] });
+        // Power the runes recycled by themselves cannot cover makes the play unaffordable for an unattended opponent.
+        return pick && !lacksPower(pick) ? pick : null;
+      };
+      const pick = fill(() => true);
+      if (!pick) continue;
       const { sel } = pick;
       const cmd = buildCommand(action, sel);
       out.push({
@@ -261,7 +266,11 @@ function ranked(ctx: Ctx, wanted: (cmdType: string) => boolean, bare = false): R
             action.cmdType === "PLAY_CARD"
               ? {
                   pick,
-                  fewest: Math.max(Number(action.requirement?.minTargetCount ?? 0), doesMore(ctx, action) ? 0 : 1),
+                  without: (targets) => {
+                    // Its own units are free to aim at, but none is hit just because another costs too much.
+                    const other = fill((id) => !targets.includes(id) && (chosenTargets(sel).has(id) || controllerOf(ctx.objects[id]) !== ctx.me));
+                    return other && actionValue(ctx, action, other.sel) > 0 ? other : null;
+                  },
                   same: JSON.stringify([cmd, action.requirement]).replaceAll(action.sourceObjectId, ""),
                   taps: action.taps.filter((t) => !sel.optionalCosts.includes(t)),
                   plain:
@@ -299,13 +308,13 @@ export function asking(ask: Ask, current: () => boolean, most = 20, apart = 125)
 }
 
 /**
- * The command of an option once it is paid for, by the server's quotes; null when it cannot be, or no quote says so. Power of
- * the card's own colors that turns out to be missing is recycled: 星芒凝汇 is offered for one less while a unit at 沙蚀墓穴
- * could be its target. For what targets add, no rune goes: those that cost more are left out, one after the other, or another
- * is hit again in their place (星落). Only a quote tells which they are, as 法盾 may come from a level (踏苔蜥), or count for
- * nothing where its unit stands (世界之壳).
+ * The command of an option once it is paid for, by the server's quotes: null when it cannot be, undefined when a price did
+ * not come, which says nothing of the card. Power of the card's own colors that turns out to be missing is recycled:
+ * 星芒凝汇 is offered for one less while a unit at 沙蚀墓穴 could be its target. For what targets add, no rune goes: those
+ * that cost more are left out one after the other, and others taken in their place where the play needs them. Only a quote
+ * tells which they are, as 法盾 may come from a level (踏苔蜥), or count for nothing where its unit stands (世界之壳).
  */
-export async function paid(option: Option, ask: Ask) {
+export async function paid(option: Option, ask: Ask): Promise<Record<string, unknown> | null | undefined> {
   const { play } = option;
   if (!play || play.plain) return option.cmd;
   type Priced = { pick: Pick; cmd: Record<string, unknown>; quote: PlayCostQuote | null; ok: boolean };
@@ -318,17 +327,23 @@ export async function paid(option: Option, ask: Ask) {
   };
   const tax = (x: Priced) => (x.quote?.isValid && x.quote.cost?.genericPower) || 0;
   let best = await price(play.pick);
-  for (const id of [...new Set(play.pick.sel.targets)].reverse()) {
+  const costly: string[] = [];
+  const targets = [...chosenTargets(play.pick.sel)].reverse();
+  // Those taken in the place of others join the list as it goes.
+  for (const id of targets) {
     if (best.ok || !tax(best)) break;
-    const { sel, action } = best.pick;
-    const others = sel.targets.filter((t) => t !== id);
-    const again = action.requirement?.allowsRepeatedTargets && others.length > 0;
-    if (others.length < play.fewest && !again) break;
-    const targets = others.length < play.fewest ? sel.targets.map((t) => (t === id ? others[0] : t)) : others;
-    const without = await price({ ...best.pick, sel: { ...sel, targets } });
-    if (without.ok || (without.quote?.isValid && tax(without) < tax(best))) best = without;
+    const pick = play.without([...costly, id]);
+    if (!pick) continue;
+    const next = await price(pick);
+    // What a single target adds is known to be its own, however much the next one adds.
+    const taken = chosenTargets(pick.sel);
+    const single = taken.size === 1 && chosenTargets(best.pick.sel).size === 1;
+    if (next.quote && !next.ok && !(next.quote.isValid && (single || tax(next) < tax(best)))) continue;
+    costly.push(id);
+    targets.push(...[...taken].filter((t) => !targets.includes(t)));
+    best = next;
   }
-  return best.ok ? best.cmd : null;
+  return best.ok ? best.cmd : best.quote ? null : undefined;
 }
 
 const worth = (x: Ranked) => x.value > 0;
