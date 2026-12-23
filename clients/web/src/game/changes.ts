@@ -58,20 +58,32 @@ export function matchPoint(board: Snapshot): string[] {
 /** How many of a card's abilities wait on the chain. */
 const waiting = (board: Snapshot, id: unknown) => board.stack.filter((i) => i.sourceObjectId === id).length;
 
+/** The chain's entries that were made to fail, in the order of the events. */
+function counteredOn(before: Snapshot, after: Snapshot, events: GameEvent[]) {
+  const left = [...before.stack];
+  const take = (is: (i: (typeof left)[number]) => boolean) => {
+    const at = left.findIndex(is);
+    return at < 0 ? undefined : left.splice(at, 1)[0];
+  };
+  // A player is told which entry it was, a watcher which card it came from.
+  const told = events
+    .filter((e) => e.kind === "STACK_ITEM_COUNTERED")
+    .map(({ payload: p }) => ({
+      player: p.controllerId,
+      item: take((i) => i.stackItemId === p.stackItemId) ?? take((i) => i.sourceObjectId === p.sourceObjectId && p.sourceObjectId !== "HIDDEN"),
+    }));
+  // Neither is once that card is back in a hidden hand: then those are the entries its player has lost, if they are as many.
+  for (const player of new Set(told.map((t) => t.player))) {
+    const open = told.filter((t) => !t.item && t.player === player);
+    const lost = left.filter((i) => i.controllerId === player && !waiting(after, i.sourceObjectId));
+    if (open.length === lost.length) open.forEach((t, i) => (t.item = lost[i]));
+  }
+  return told.flatMap((t) => (t.item ? [t.item] : []));
+}
+
 export function planTable(before: Snapshot, after: Snapshot, events: GameEvent[]): TableChange {
   if (!isStep(events)) return { countered: [], legends: [], point: [] };
-  // A player is told which entry it was, a watcher which card it came from. Neither is once that card is back in a hidden
-  // hand: then it is the one entry its player has lost.
-  const countered = events.flatMap(({ kind, payload: p }) => {
-    if (kind !== "STACK_ITEM_COUNTERED") return [];
-    const { stack } = before;
-    const lost = stack.filter((i) => i.controllerId === p.controllerId && !waiting(after, i.sourceObjectId));
-    const item =
-      stack.find((i) => i.stackItemId === p.stackItemId) ??
-      stack.find((i) => i.sourceObjectId === p.sourceObjectId && p.sourceObjectId !== "HIDDEN") ??
-      (lost.length === 1 ? lost[0] : undefined);
-    return item ? [item.cardNo && item.cardNo !== "HIDDEN" ? item.cardNo : undefined] : [];
-  });
+  const countered = counteredOn(before, after, events).map(({ cardNo }) => (cardNo && cardNo !== "HIDDEN" ? cardNo : undefined));
   // An ability shows when it goes on the chain, or as it resolves when it never waited there.
   const has = (kind: string, id: string) => events.some((e) => e.kind === kind && (e.payload.legendObjectId ?? e.payload.sourceObjectId) === id);
   const legends = Object.values(after.players)

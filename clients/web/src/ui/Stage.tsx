@@ -3,10 +3,11 @@ import { motion } from "motion/react";
 import { client, type EventBatch } from "../net/client";
 import { cardInfo } from "../game/cards";
 import { planChanges, planTable, type TableChange, type UnitChange } from "../game/changes";
+import { gameOver } from "../game/endReason";
 import { flightDelay, flightTime, planFlights, type Flight, type Spot } from "../game/flights";
 import { motionSpeed } from "../game/motion";
 import type { PlayRecord } from "../game/plays";
-import { cue } from "../game/sound";
+import { cue, dropPointCue } from "../game/sound";
 import type { Snapshot } from "../game/types";
 import { Art } from "./Art";
 import type { HoverHandler } from "./Card";
@@ -217,11 +218,12 @@ export class Flights extends Component<FlightsProps, { flying: Flying[]; broken:
     // Events come ahead of the board they lead to: they wait for it.
     if (snapshot === prev.snapshot) return null;
     const fresh = batches.filter((b) => b.seq > this.seen);
+    const events = fresh.flatMap((b) => b.events);
     const follows = !frames || batches[0]?.seq === this.seen + 1;
     this.seen = batches.at(-1)?.seq ?? this.seen;
-    if (!follows) return "jump";
+    const over = gameOver(snapshot) && !gameOver(prev.snapshot);
+    if (!follows || over || events.some((e) => e.kind === "MATCH_REWOUND")) return "jump";
     if (quiet || prev.quiet) return null;
-    const events = fresh.flatMap((b) => b.events);
     const table = planTable(prev.snapshot, snapshot, events);
     // Nothing is drawn in a background tab, but it is heard, as is all else that happens there.
     if (document.hidden) return { leaving: [], changes: [], table, chain: null };
@@ -246,8 +248,12 @@ export class Flights extends Component<FlightsProps, { flying: Flying[]; broken:
     cancelAnimationFrame(this.frame);
   }
 
-  /** Another frame was jumped to: what is still in the air or alight ends, and the cards that were to land show at once. */
+  /**
+   * Another frame was jumped to, the game went back to an earlier position, or it is over: what is still in the air or
+   * alight ends, and the cards that were to land show at once.
+   */
   private clear() {
+    dropPointCue();
     for (const { slot } of this.state.flying) for (const time of ["--fly", "--wait"]) slot?.style.setProperty(time, "0s");
     for (const cls of LIGHTS) for (const el of document.querySelectorAll(`.${cls}`)) el.classList.remove(cls);
     if (this.state.flying.length || this.state.broken.length) this.setState({ flying: [], broken: [] });
