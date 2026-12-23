@@ -183,6 +183,33 @@ public sealed class EchoedEffectPlayTests
         await Finished(game);
     }
 
+    // Two refused fees leave two empty places among the three cards, and the third card is still played.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RefusingTwoFeesStillPlaysTheThirdCard(bool echoed)
+    {
+        var game = await Open(Immortal, state => Put(new[] { "FAST1", "FAST2" }.Aggregate(state, (current, id) =>
+            Put(current, id, Rearguard, "P1", "GRAVEYARD")), "FREE", Lurker, "P1", "GRAVEYARD"));
+        if (echoed) await Cast(game, Immortal, ["FAST1", "FAST2", "FREE"], ["FAST2", "FAST1"]);
+        else
+        {
+            await game.PlayQuoted("P1", new("SPELL", Immortal, ["FAST1", "FAST2", "FREE"]));
+            await game.Top();
+        }
+        await Refuse("FAST1"); await Refuse("FAST2");
+        Waiting(game, "P1", "FREE");
+        await Play(game, "P1", "FREE");
+        // The other execution named only the two units, and both are refused again.
+        if (echoed) { await Refuse("FAST1"); await Refuse("FAST2"); }
+        Assert.Contains("FREE", game.State.PlayerZones["P1"].Base);
+        Assert.Subset(game.State.PlayerZones["P1"].Graveyard.ToHashSet(), new HashSet<string> { "FAST1", "FAST2" });
+        await Finished(game);
+
+        Task Refuse(string id) => game.Act("P1",
+            new RefusePlayPaymentCommand(id, Rearguard, [], Destination: "BASE", OptionalCosts: [HasteOptionalCostNames.HasteReady]));
+    }
+
     // CN 445.2.a: refusing a fee takes back that play alone. The other cards the execution named are still played.
     [Fact]
     public async Task RefusingTheFeeOfOneNamedUnitStillPlaysTheOthers()
