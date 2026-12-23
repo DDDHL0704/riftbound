@@ -151,6 +151,9 @@ function worthTaking(ctx: Ctx, action: ObjectAction, text: string, id: string) {
   return mine !== harms(text);
 }
 
+/** Whether a target may be taken, by one of the effects chosen or by the play as a whole. */
+type Open = (target: string, mode?: string) => boolean;
+
 /**
  * Fills every required step; optional ones are left empty where the play may stop there, except by a spell that can do
  * without any target: unless it is to be played `bare`, that takes all those worth taking. Each step chooses among what
@@ -158,7 +161,7 @@ function worthTaking(ctx: Ctx, action: ObjectAction, text: string, id: string) {
  * takes a unit and a 武装 of that unit's controller), and the card is wasted. Targets that are not `open` are passed over.
  * Returns null when a step that must be filled has no choice.
  */
-function select(ctx: Ctx, action: ObjectAction, bare: boolean, open: (target: string) => boolean): Selection | null {
+function select(ctx: Ctx, action: ObjectAction, bare: boolean, open: Open): Selection | null {
   const sel: Selection = initialSelection(action);
   const might = ctx.objects[action.sourceObjectId]?.effectivePower ?? 0;
   for (const step of action.steps) {
@@ -184,7 +187,7 @@ function select(ctx: Ctx, action: ObjectAction, bare: boolean, open: (target: st
       const text = textOf(ctx, action, step.mode);
       const taken = targetsOf(sel, step.mode);
       const again = !step.mode && Boolean(action.requirement?.allowsRepeatedTargets);
-      const good = choices.filter((x) => open(x.id) && (!optional || worthTaking(ctx, action, text, x.id)));
+      const good = choices.filter((x) => open(x.id, step.mode) && (!optional || worthTaking(ctx, action, text, x.id)));
       const c = preferChoice(ctx, good, text, taken, again);
       if (!c && optional) continue;
       if (!c) return null;
@@ -247,7 +250,7 @@ function ranked(ctx: Ctx, wanted: (cmdType: string) => boolean, bare = false): R
   for (const list of objectActions(ctx.prompt, ctx.objects).values()) {
     for (const action of list) {
       if (!wanted(action.cmdType)) continue;
-      const fill = (open: (target: string) => boolean) => {
+      const fill = (open: Open) => {
         const sel = select(ctx, action, bare, open);
         const pick = sel && priced({ action, sel, step: action.steps.length, group: [] });
         // Power the runes recycled by themselves cannot cover makes the play unaffordable for an unattended opponent.
@@ -267,8 +270,9 @@ function ranked(ctx: Ctx, wanted: (cmdType: string) => boolean, bare = false): R
               ? {
                   pick,
                   without: (targets) => {
-                    // Its own units are free to aim at, but none is hit just because another costs too much.
-                    const other = fill((id) => !targets.includes(id) && (chosenTargets(sel).has(id) || controllerOf(ctx.objects[id]) !== ctx.me));
+                    // Its own units are free to aim at, but none is hit just because another costs too much: an effect keeps
+                    // those it took at first, and takes no more.
+                    const other = fill((id, mode) => !targets.includes(id) && (targetsOf(sel, mode).includes(id) || controllerOf(ctx.objects[id]) !== ctx.me));
                     return other && actionValue(ctx, action, other.sel) > 0 ? other : null;
                   },
                   same: JSON.stringify([cmd, action.requirement]).replaceAll(action.sourceObjectId, ""),
