@@ -6250,6 +6250,8 @@ public sealed partial class MatchSession : IMatchSession
     public DateTimeOffset CreatedAtUtc { get; private set; } = DateTimeOffset.UtcNow;
     public IReadOnlyList<string> Players => Volatile.Read(ref state).Seats.Keys.Order(StringComparer.Ordinal).ToArray();
 
+    public InviteOptionsDto InviteSettings => options.InviteSettings;
+
     // Only carry the public format. Registered decks, pool overrides and tournament seats belong to the old room.
     public CreatePublicMatchOptionsDto RematchOptions() => new(
         options.DeckFormat == OfficialDeckFormat.Sealed ? MatchFormats.Sealed : MatchFormats.Constructed,

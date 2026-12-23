@@ -46,7 +46,8 @@ public sealed class MatchHistoryEndpointTests
             var score = i <= 4 ? 8 : 2;
             await store.RecordMatchResultAsync(new MatchResultRecord($"game-{i:D2}",
                 [new("小雨", "P1", won ? score : 1, won, "L1"), new("bob", "P2", won ? 1 : score, !won, "L2")],
-                won ? "小雨" : "bob", time, i <= 4 ? MatchModes.Ranked : MatchModes.Sealed) { BestOf = i <= 4 ? 1 : 3 }, default);
+                won ? "小雨" : "bob", time, i <= 4 ? MatchModes.Ranked : MatchModes.Sealed)
+                { BestOf = i <= 4 ? 1 : 3, Settings = i <= 4 ? null : new(BestOf: 3, Format: MatchFormats.Sealed, SetCode: "OGN") }, default);
         }
         Assert.True(await store.VoidMatchAsync("game-02", "void", "admin", default));
         using var owner = await Login(app, "小雨");
@@ -61,6 +62,7 @@ public sealed class MatchHistoryEndpointTests
             first.Items[0].OpponentLegendCardNo));
         Assert.Equal(2, first.Items[0].MyGameWins);
         Assert.Equal(1, first.Items[0].OpponentGameWins);
+        Assert.Equal(new InviteOptionsDto(BestOf: 3, Format: MatchFormats.Sealed, SetCode: "OGN"), first.Items[0].Settings);
         // A newly completed match must not shift a previously issued cursor.
         await store.RecordMatchResultAsync(new("new", [new("小雨", "P1", 8, true), new("bob", "P2", 1, false)],
             "小雨", time.AddMinutes(1), MatchModes.Quick), default);
@@ -74,6 +76,7 @@ public sealed class MatchHistoryEndpointTests
         var other = await Page(visitor, history + "?limit=50");
         Assert.Equal(27, other.Items.Count);
         Assert.All(other.Items, item => Assert.False(item.ReplayAvailable));
+        Assert.All(other.Items, item => Assert.Null(item.Settings));
         var wins = await Page(visitor, history + "?mode=ranked&result=win");
         Assert.Equal(1, wins.Total);
         Assert.Equal("game-04", Assert.Single(wins.Items).RoomId);
@@ -92,7 +95,7 @@ public sealed class MatchHistoryEndpointTests
         using var guest = new HttpClient { BaseAddress = owner.BaseAddress };
         var old = await guest.GetFromJsonAsync<JsonElement>("/players/小雨/matches?limit=50");
         Assert.Equal(20, old.GetArrayLength());
-        Assert.All(old.EnumerateArray(), row => Assert.False(row.TryGetProperty("replayAvailable", out _)));
+        Assert.All(old.EnumerateArray(), row => Assert.False(row.TryGetProperty("replayAvailable", out _) || row.TryGetProperty("settings", out _)));
     }
 
     [Fact]

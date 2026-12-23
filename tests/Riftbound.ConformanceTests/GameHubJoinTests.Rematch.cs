@@ -30,7 +30,8 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(fixture.Clock.GetUtcNow().AddSeconds(30), sent.ExpiresAtUtc);
         var invite = Assert.Single(fixture.Events.Invites);
         Assert.Equal("account:alice", Assert.Single(fixture.InviteGroups));
-        Assert.Equal(new InviteOptionsDto(BestOf: settings.BestOf, AllowSpectators: settings.AllowSpectators), invite.Options);
+        Assert.Equal(InviteFor(settings) with { Packs = null }, invite.Options with { Packs = null });
+        Assert.Equal(settings.Packs ?? [], invite.Options.Packs ?? []);
         var rematch = Assert.IsType<RematchDto>(invite.Rematch);
         Assert.Equal(source, rematch.RoomId);
         Assert.Equal(MatchFormats.Sealed, rematch.Format);
