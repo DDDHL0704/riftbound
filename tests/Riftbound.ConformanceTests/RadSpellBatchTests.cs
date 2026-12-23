@@ -107,6 +107,20 @@ public sealed class RadSpellBatchTests
         await Reject(SpellPosition("RAD·004/167"), "P1", new PlayCardCommand("SPELL", "RAD·004/167", ["GEAR"]));
     }
 
+    // 钢爪：战力 0，强化后 +7
+    [Fact]
+    public async Task AnAssaultOfZeroCanBeSaved()
+    {
+        var state = SpellPosition("RAD·004/167");
+        var game = new Driver(state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["ALLY"] = OfficialGarenConquestBattlefieldCountTests.Printed("ALLY", "VEN·043", "P1") } });
+        await game.Act("P1", new PlayCardCommand("SPELL", "RAD·004/167", ["ALLY"]));
+        await game.Top();
+        Assert.Contains("COMBAT_KEYWORD:强攻0:1", game.State.CardObjects["ALLY"].UntilEndOfTurnEffects);
+        ArmamentMightTests.PublicRecovery(game.State);
+        await game.Replay();
+    }
+
     [Fact]
     public async Task WarGatheringCreatesThreeMinionsAtAnEnemyBattlefield()
     {
