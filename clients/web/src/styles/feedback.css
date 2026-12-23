@@ -75,6 +75,14 @@
   color: #2a1a02;
   font-size: 13px;
 }
+/* A command still waiting for its answer: the same strip, quieter. */
+.conn--sending {
+  z-index: 102;
+  border: 1px solid var(--line-strong);
+  border-top: 0;
+  background: var(--ink);
+  color: var(--text);
+}
 /* A newer build is on the server: same strip as the connection note, in brass, and the whole strip reloads. */
 .update {
   position: fixed;
