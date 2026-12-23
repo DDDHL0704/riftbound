@@ -72,10 +72,14 @@ public sealed partial class CoreRuleEngine
     {
         if (!result.Accepted) return result;
         var markers = result.State.UntilEndOfTurnEffects.ToHashSet(StringComparer.Ordinal);
+        // CN 753: whoever remakes the choices for a spell makes all of them, also where they stay the same.
+        var remade = result.Events.Where(ev => ev.Kind == "SPELL_CHOICES_REMADE")
+            .Select(ev => ev.Payload.GetValueOrDefault("stackItemId") as string).ToHashSet(StringComparer.Ordinal);
         foreach (var item in result.State.StackItems) {
             if (item.EmpowerActivation is not null) continue;
             var targets = Chosen(item);
-            if (before.StackItems.FirstOrDefault(i => i.StackItemId == item.StackItemId) is { } prior && Chosen(prior).SequenceEqual(targets)) continue;
+            if (!remade.Contains(item.StackItemId)
+                && before.StackItems.FirstOrDefault(i => i.StackItemId == item.StackItemId) is { } prior && Chosen(prior).SequenceEqual(targets)) continue;
             if (targets.Any(id => before.CardObjects.TryGetValue(id, out var target)
                 && IsObjectOnField(before.PlayerZones, id) && !target.IsFaceDown
                 && target.Tags.Contains(CardObjectTags.UnitCard) && target.ControllerId != item.ControllerId))

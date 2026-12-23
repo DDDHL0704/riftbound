@@ -95,6 +95,30 @@ public sealed class VenActivatedUnitTests
         await game.Replay();
     }
 
+    // CN 753: whoever takes over a spell and makes new choices makes all of them, also where they stay the same.
+    [Theory]
+    [InlineData("CONFIRM", true)] [InlineData("KEEP_ALL", false)]
+    public async Task ASpellThatWasTakenOverUnlocksHunterOnlyWhenItsChoicesAreMadeAgain(string answer, bool unlocked)
+    {
+        var initial = AttackDamageDistributionTests.Spell(InBase("VEN·125"), "SPELL", "OGN·004/298", "P1");
+        initial = AttackDamageDistributionTests.Spell(initial, "MIRROR", "VEN·152", "P1");
+        initial = AttackDamageDistributionTests.Spell(initial, "BOOST", "OGN·058/298", "P2");
+        var game = new Driver(initial);
+        await game.Act("P1", new PlayCardCommand("SPELL", "OGN·004/298", ["ALLY"]));
+        await game.Act("P1", new PassPriorityCommand());
+        await game.Act("P2", new PlayCardCommand("BOOST", "OGN·058/298", ["ENEMY"]));
+        await game.Act("P2", new PassPriorityCommand());
+        await game.Act("P1", new PlayCardCommand("MIRROR", "VEN·152", [game.State.StackItems[^1].StackItemId])); await game.Top();
+        foreach (var option in new[] { "PAY:ANY", answer })
+            await game.Act("P1", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", [option]));
+        Assert.Equal(["ENEMY"], game.State.StackItems[^1].TargetObjectIds);
+        while (game.State.StackItems.Count > 0) await game.Top();
+        var skill = new ActivateAbilityCommand("UNIT", "TUNDRA_HUNTER_READY", []);
+        if (unlocked) { await game.Act("P1", skill); await game.Top(); Assert.Equal(5, game.State.CardObjects["UNIT"].Power); }
+        else await Reject(game.State, skill);
+        await game.Replay();
+    }
+
     [Fact]
     public async Task ARejectedEnemyTargetAndAResolvedFriendlyTargetDoNotUnlockHunter()
     {
