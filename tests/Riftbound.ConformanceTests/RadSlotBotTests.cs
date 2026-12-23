@@ -141,7 +141,7 @@ public sealed class RadSlotBotTests
 
     private static Task Start(Driver game) => game.Act("P1", new PassPriorityCommand());
 
-    private static MatchState Position(string ownTop = "OGN·219/298", string enemyTop = "OGN·219/298")
+    internal static MatchState Position(string ownTop = "OGN·219/298", string enemyTop = "OGN·219/298")
     {
         var state = Put(Create("OGN·294/298"), "GEAR", Slot, "P1", "BASE") with {
             Phase = MatchPhases.TurnStart, TimingState = TimingStates.NeutralClosed };

@@ -127,6 +127,64 @@ public sealed partial class PrivateLookPrivacyTests
         await RideTheWindCurrentMovementTests.Replay(ordinary.Initial, ordinary.Driver);
     }
 
+    // Each player looks at their own deck before both reveal, and P2 finds a Nocturne as well.
+    [Fact]
+    public async Task TheOpponentsOwnQuestionDoesNotTellThatNocturneWasSeen()
+    {
+        var (found, asked) = await UntilTheOpponentIsAsked(Nocturne);
+        var (ordinary, askedToo) = await UntilTheOpponentIsAsked(OtherUnit);
+        Assert.Equal(asked, askedToo + 1);
+        Assert.Equal("P2", ordinary.Driver.State.PendingRuleChoice!.Request.PlayerId);
+        AssertSameForTheOthers(ordinary, found);
+        var kept = await Decide(found.Driver, "KEEP");
+        AssertSameForTheOthers(ordinary with { Result = await Decide(ordinary.Driver, "KEEP") }, found with { Result = kept });
+        await RideTheWindCurrentMovementTests.Replay(found.Initial, found.Driver);
+
+        static async Task<(Position Position, int Asked)> UntilTheOpponentIsAsked(string card)
+        {
+            var initial = RadSlotBotTests.Position(card, Nocturne);
+            foreach (var player in new[] { "P1", "P2" })
+                initial = RadGearTestPosition.Put(initial, player + "-SEED", BeforeDeckRevealTests.Seedling, player, "BASE");
+            var driver = new StandbyDefendObserverTests.Driver(initial);
+            await driver.Act("P1", new PassPriorityCommand());
+            var result = await driver.Top();
+            var asked = 0;
+            while (driver.State.PendingRuleChoice!.Request is { PlayerId: "P1" } question)
+            {
+                var looked = question.Kind == "DECK_OBSERVATION_BANISH";
+                if (looked) asked++;
+                result = await Decide(driver, looked ? "KEEP" : "RECYCLE");
+            }
+            return (new(initial, driver, result, "P1", "P1-D0"), asked);
+        }
+    }
+
+    // Two looks before one reveal: the second one sees the next card, because the first one is gone.
+    [Fact]
+    public async Task TwoOfThemFoundOneAfterTheOtherAreBothPlayed()
+    {
+        var initial = BeforeDeckRevealTests.Position(Nocturne);
+        initial = RadGearTestPosition.Put(initial, "SEED1", BeforeDeckRevealTests.Seedling, "P1", "BASE");
+        initial = initial with
+        {
+            CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects)
+                { ["P1-D1"] = OfficialGarenConquestBattlefieldCountTests.Printed("P1-D1", Nocturne, "P1") },
+            RunePools = new Dictionary<string, RunePool>(initial.RunePools) { ["P1"] = new(0, 2) }
+        };
+        var driver = new StandbyDefendObserverTests.Driver(initial);
+        await driver.Act("P1", new MoveUnitCommand("SMITH", "BASE", "BATTLEFIELD:BF", []));
+        await driver.Top();
+        await Decide(driver, driver.State.PendingRuleChoice!.Request.Options[0].Id);
+        await Decide(driver, "BANISH");
+        await Decide(driver, "BANISH");
+        Assert.Equal(["P1-D0", "P1-D1"], driver.State.ObservedDeckPlays!.Select(play => play.Card.ObjectId));
+
+        foreach (var card in new[] { "P1-D0", "P1-D1" })
+            await driver.Act("P1", new PlayCardCommand(card, Nocturne, []));
+        Assert.All(new[] { "P1-D0", "P1-D1" }, card => Assert.Contains(card, driver.State.PlayerZones["P1"].Base));
+        await RideTheWindCurrentMovementTests.Replay(initial, driver);
+    }
+
     [Theory]
     [InlineData("CARD_TRICK", "KEEP")]
     [InlineData("CARD_TRICK", "BANISH")]
