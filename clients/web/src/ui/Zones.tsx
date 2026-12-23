@@ -77,11 +77,13 @@ export function ScoreSpine({
 }) {
   const [mine, theirs] = [me, opp].map((p) => Boolean(p && point.includes(p.id)));
   const next = mine && theirs ? "；谁再得 1 分谁赢" : mine ? "；你再得 1 分就赢" : theirs ? "；对手再得 1 分就赢" : "";
+  // Two players level at the goal have both got there, and neither has won.
+  const race = Math.max(me.score, opp?.score ?? 0) < goal ? `，先到 ${goal} 分获胜` : "";
   const notches = Array.from({ length: goal }, (_, i) => i + 1);
   return (
     <div
       className={`spine${mine ? " is-point-me" : ""}${theirs ? " is-point-opp" : ""}`}
-      aria-label={`比分：你 ${me.score}，对手 ${opp?.score ?? 0}，先到 ${goal} 分获胜${next}`}
+      aria-label={`比分：你 ${me.score}，对手 ${opp?.score ?? 0}${race}${next}`}
     >
       <div className="spine__score spine__score--opp" data-oid={`score:${opp?.id}`}>
         {opp?.score ?? 0}
