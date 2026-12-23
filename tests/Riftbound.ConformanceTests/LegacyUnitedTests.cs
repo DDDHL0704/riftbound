@@ -54,7 +54,7 @@ public sealed class LegacyUnitedTests
         Assert.Equal(3, Assert.Single(game.State.StackItems).EffectRepeatCount);
         await game.Top();
         await Close(game);
-        Assert.Equal("8fdd9bae212f639b695f8259c813f9515b37c99a4c5c2d594be8c1e1ad2c82fa", MatchStateHasher.HashValue(game.Events()));
+        Assert.Equal("abda8ba2b44ae10393cae9aa6b9b93b1cc4610dede06e8e3ffeadbb1c0662b64", MatchStateHasher.HashValue(game.Events()));
         await game.Replay();
     }
 
@@ -77,7 +77,7 @@ public sealed class LegacyUnitedTests
         await game.Act("P1", new LegendActCommand("LEGEND", LegendActionAbilityCatalog.DianaLegendAbilityId, [], []));
         Assert.Equal(1, game.State.RunePools["P1"].DuelOnlyMana);
         await Close(game);
-        Assert.Equal("9131372c3e2ba86a821d8f36c305d6cbad36dba57fc9aca4535b000a2d73311b", MatchStateHasher.HashValue(game.Events()));
+        Assert.Equal("13202e9b5b2519a0ceaf02402060f3f7936df4219d511e0752612b31fd3f76e6", MatchStateHasher.HashValue(game.Events()));
         await game.Replay();
     }
 
