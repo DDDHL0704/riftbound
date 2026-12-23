@@ -13,11 +13,12 @@ public static partial class MatchRecoveryValidator
         long lastEventSequence,
         IReadOnlyDictionary<string, RecoveredPlayerView> playerViews,
         List<string> errors,
-        MatchState? authoritativeState,
+        MatchState? wholeState,
         IReadOnlySet<string> departedTokens)
     {
         foreach (var (playerId, view) in playerViews)
         {
+            var authoritativeState = wholeState is null ? null : CoreRuleEngine.VisibleRuleChoiceState(wholeState, view.PlayerId);
             if (!string.Equals(playerId, view.PlayerId, StringComparison.Ordinal))
             {
                 errors.Add($"player view key {playerId} does not match payload player {view.PlayerId}");

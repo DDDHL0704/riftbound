@@ -470,7 +470,14 @@ public sealed partial record ResolutionResult
 
     private static IReadOnlyDictionary<string, SnapshotDto> BuildSnapshotsCore(MatchState state)
     {
-        state = CoreRuleEngine.VisibleRuleChoiceState(state);
+        var shown = BuildPlayerSnapshots(CoreRuleEngine.VisibleRuleChoiceState(state, null));
+        if (CoreRuleEngine.PrivateLooker(state) is { } looker)
+            shown[looker] = BuildPlayerSnapshots(CoreRuleEngine.VisibleRuleChoiceState(state, looker))[looker];
+        return shown;
+    }
+
+    private static Dictionary<string, SnapshotDto> BuildPlayerSnapshots(MatchState state)
+    {
         var battlefields = state.BattlefieldStates;
         var winningScore = EffectiveWinningScore(state);
         var conquestOutcomes = CoreRuleEngine.BuildConquestOutcomes(state, battlefields, winningScore);
@@ -488,7 +495,7 @@ public sealed partial record ResolutionResult
 
     public static SnapshotDto BuildSpectatorSnapshot(MatchState state)
     {
-        state = CoreRuleEngine.VisibleRuleChoiceState(state);
+        state = CoreRuleEngine.VisibleRuleChoiceState(state, null);
         var battlefields = state.BattlefieldStates;
         var winningScore = EffectiveWinningScore(state);
         var conquestOutcomes = CoreRuleEngine.BuildConquestOutcomes(state, battlefields, winningScore);

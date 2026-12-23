@@ -266,6 +266,9 @@ public sealed class DeckObservationPlayTests
     {
         var initial=WithNocturne(HookDeckPlayTests.Position(),"HOOK_TOP","P1");var driver=Driver(initial,"hook-own-permission");
         await HookDeckPlayTests.Activate(driver);await driver.Top();await Decide(driver,true);
+        // The hook itself has no legal unit left, which only its controller knows.
+        Assert.Empty(driver.State.PendingCardChoice!.LegalObjectIds);
+        await driver.Act("P1",new ChooseCardsCommand(driver.State.PendingCardChoice.ChoiceId,driver.State.PendingCardChoice.ChoiceWindow,[]));
         Assert.NotNull(driver.State.PendingEffectPlay);Assert.Null(driver.State.PendingCardChoice);
         Assert.Equal(4,driver.State.CardObjects["HOOK_TOP"].Power);
         await driver.Act("P1",new PlayCardCommand("HOOK_TOP",Nocturne,[]));

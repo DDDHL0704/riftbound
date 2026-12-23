@@ -2243,7 +2243,9 @@ public sealed partial class GameHub(
             await socialLobby.NotifyFriendsAsync(result.State.Seats.Keys, Clients);
         }
         if (!suppressDuplicateViews && (!result.IsDuplicate || command is not (RewindCommand or UnreadyCommand)))
-            await PublishResolutionAsync(Clients, result, clockView, session);
+            // Keeping a card found by a private look changes nothing for anyone else, so nobody else may notice an answer.
+            await PublishResolutionAsync(Clients, result, clockView, session,
+                onlyTo: command is PayCostCommand && result.Events.Count == 0 ? normalizedPlayerId : null);
         // Kickoff changes the live entry without writing the tournament or bumping its version.
         if (tournament is not null && session.AllowSpectators && !result.IsDuplicate
             && result.Events.Any(item => item.Kind == "MATCH_STARTED"))
@@ -2281,13 +2283,13 @@ public sealed partial class GameHub(
     }
 
     internal static async Task PublishResolutionAsync(IHubClients<IGameClient> clients, ResolutionResult result,
-        RankedClockDto? clockView = null, IMatchSession? session = null)
+        RankedClockDto? clockView = null, IMatchSession? session = null, string? onlyTo = null)
     {
         var roomId = result.State.RoomId;
         foreach (var message in result.EventMessages)
             await clients.Group(PlayerGroup(message.RoomId, message.PlayerId)).Events(message);
 
-        foreach (var (player, snapshot) in result.Snapshots)
+        foreach (var (player, snapshot) in result.Snapshots.Where(entry => onlyTo is null || entry.Key == onlyTo))
             await PublishSnapshotAsync(clients, roomId, player, clockView is null ? snapshot : snapshot with
             {
                 Clock = result.CommittedRankedClock!.Clock,
@@ -2295,7 +2297,7 @@ public sealed partial class GameHub(
             });
 
         // An action retry can replay a cached prompt after this seat changed its setting.
-        foreach (var (player, prompt) in result.Prompts)
+        foreach (var (player, prompt) in result.Prompts.Where(entry => onlyTo is null || entry.Key == onlyTo))
             await clients.Group(PlayerGroup(roomId, player)).Prompt(new WsServerMessage(
                 MessageType.PROMPT, roomId, player, result.ServerTick, session?.WithWindowPreference(prompt) ?? prompt));
     }

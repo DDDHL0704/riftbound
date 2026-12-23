@@ -25450,12 +25450,15 @@ public sealed partial class FullGameEndToEndTests
             .SelectMany(part => new[] { part, Regex.Replace(part, "^STACK-[0-9]+-", "") });
     }
 
-    internal static void AssertNoHiddenZoneLeak(ResolutionResult result)
+    internal static void AssertNoHiddenZoneLeak(ResolutionResult published)
     {
-        if(result.State.PendingRuleChoice is {Request.Preview:{ } preview} pending)
-            result=result with {State=preview with {Tick=result.State.Tick,PendingRuleChoice=pending}};
-        foreach (var viewerId in result.State.Seats.Keys)
+        var pending = published.State.PendingRuleChoice;
+        // The others never see the position of a question that comes from a private look.
+        var askedPrivately = pending?.Request is { Kind: "DECK_OBSERVATION_BANISH", Preview.DeckObservationView: { Public: false, BeforeReveal: null } };
+        foreach (var viewerId in published.State.Seats.Keys)
         {
+            var result = pending?.Request.Preview is { } preview && (!askedPrivately || viewerId == pending.Request.PlayerId)
+                ? published with { State = preview with { Tick = published.State.Tick, PendingRuleChoice = pending } } : published;
             var snapshot = JsonNode.Parse(JsonSerializer.Serialize(result.Snapshots[viewerId],
                 new JsonSerializerOptions(JsonSerializerDefaults.Web)))!;
             // A public rule enum may equal a private object's arbitrary ID.

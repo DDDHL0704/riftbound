@@ -141,12 +141,6 @@ public sealed partial class CoreRuleEngine
                 var resumed = BeginDeckPlaySequence(next, next.StackItems.Single(s => s.StackItemId == item.StackItemId), definition);
                 return resumed with { Events = events.Concat(selected).Concat(resumed.Events).ToArray() };
             }
-            if (c.Kind == "SINGLE_PRIVATE_LIMITED_UNIT_PLAY" && legal.Length == 0)
-            {
-                var (next, recycled) = ApplyDeckPlaySelection(state, item, owner, null, definition);
-                var resumed = BeginDeckPlaySequence(next, next.StackItems.Single(s => s.StackItemId == item.StackItemId), definition);
-                return resumed with { Events = events.Concat(recycled).Concat(resumed.Events).ToArray() };
-            }
             var required = definition.EffectPlayOptional ? 0 : 1;
             var actor = c.Kind == "OPPONENT_REVEAL_PLAY" ? item.ControllerId : owner;
             var choice = new PendingCardChoiceState(DeckPlaySelectionId(item, c), DeckPlayChoiceWindow,

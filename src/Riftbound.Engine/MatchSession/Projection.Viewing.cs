@@ -30,7 +30,7 @@ public sealed partial record ResolutionResult
         if (board.Status == MatchStatuses.Seating)
             return new(gameNumber, "betweenGames", wins, null, []);
         var phase = room.Status == MatchStatuses.Finished ? "matchEnded" : useCompletedSeriesGame ? "gameEnded" : "playing";
-        var view = new ViewingBoard(CoreRuleEngine.VisibleRuleChoiceState(board), selfPlayerId ?? ProjectionViewers.Spectator);
+        var view = new ViewingBoard(CoreRuleEngine.VisibleRuleChoiceState(board, selfPlayerId), selfPlayerId ?? ProjectionViewers.Spectator);
         var snapshot = view.Snapshot(room, tick, clock);
         return new(gameNumber, phase, wins, snapshot, view.Events(events));
     }

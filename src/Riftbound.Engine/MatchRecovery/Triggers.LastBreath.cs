@@ -2066,7 +2066,8 @@ public static partial class MatchRecoveryValidator
 
     private static void ValidatePlayerViewAgreement(
         IReadOnlyDictionary<string, RecoveredPlayerView> playerViews,
-        List<string> errors)
+        List<string> errors,
+        string? privateLooker)
     {
         var viewsWithSnapshots = playerViews.Values
             .Where(view => view.Snapshot is not null)
@@ -2077,7 +2078,8 @@ public static partial class MatchRecoveryValidator
         }
 
         var baseline = viewsWithSnapshots
-            .OrderBy(view => view.PlayerId, StringComparer.Ordinal)
+            .OrderBy(view => view.PlayerId == privateLooker)
+            .ThenBy(view => view.PlayerId, StringComparer.Ordinal)
             .First();
         var baselineSnapshot = baseline.Snapshot;
         var baselineSnapshotTick = baseline.SnapshotTick;
@@ -2100,7 +2102,9 @@ public static partial class MatchRecoveryValidator
                 errors.Add($"snapshot for {view.PlayerId} disagrees on turn number");
             }
 
-            if (!string.Equals(view.Snapshot.ActivePlayerId, baselineSnapshot.ActivePlayerId, StringComparison.Ordinal))
+            // The player who looked is still shown the resolution that the others see completed.
+            if (view.PlayerId != privateLooker
+                && !string.Equals(view.Snapshot.ActivePlayerId, baselineSnapshot.ActivePlayerId, StringComparison.Ordinal))
             {
                 errors.Add($"snapshot for {view.PlayerId} disagrees on active player");
             }
