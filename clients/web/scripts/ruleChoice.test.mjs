@@ -272,6 +272,14 @@ test("鲜血祭坛: its runes only fill the pool, and their line says that it ta
   assert.deepEqual(Object.keys(shown([settRune(A, RED), ...runes]).runes), [line]);
 });
 
+test("tapping stands above recycling, whether or not the first rune is exhausted already", () => {
+  const pay = { id: "PAY", label: "支付 2 点法力" };
+  const verbs = (...runes) => Object.keys(shown([pay, ...runes, LET_GO], "COUNTER_TARGET_MANA_PAYMENT").runes);
+  const order = ["横置符文，每枚 +1 法力", "回收符文，每枚 +1 符能"];
+  assert.deepEqual(verbs(tap(RED), recycle(RED), tap(BLUE), recycle(BLUE)), order);
+  assert.deepEqual(verbs(recycle(RED), tap(BLUE), recycle(BLUE)), order);
+});
+
 test("giving up says what it gives up and what applies all the same", () => {
   const words = (...choices) => plainDecline([...choices, GIVE_UP], DESTRUCTION, objects).at(-1).label;
   const [payA, payB] = [settRune(A, RED), settRune(B, RED)];
