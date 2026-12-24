@@ -85,7 +85,8 @@ public sealed class TemperedPlayTriggerAuditTests
         Assert.Equal(before.Mana - mana, after.Mana);
         Assert.Equal(10, after.Power);
         Assert.Equal(5, after.PowerByTrait[RuneTrait.Red]); Assert.Equal(5, after.PowerByTrait[RuneTrait.Green]);
-        Assert.Equal(0, Assert.Single(resolved.Events, e => e.Kind == "COST_PAID").Payload["totalPowerCost"]);
+        var paid = Assert.Single(resolved.Events, e => e.Kind == "COST_PAID").Payload;
+        Assert.Equal(0, paid["totalPowerCost"]); Assert.Equal("EQUIPMENT", paid["powerPurpose"]);
         Assert.DoesNotContain(resolved.Events, e => e.Kind == "STACK_ITEM_ADDED");
         Restore(resolved.State); PublicRecovery(resolved.State);
     }
