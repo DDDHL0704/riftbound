@@ -709,7 +709,10 @@ public sealed class OriannaLegendEquipmentUnitTests
         await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["GEAR"]));
         var red = game.State.RunePools["P1"].PowerByTrait[RuneTrait.Red];
         await game.Top();
-        Assert.Equal(red - 1, game.State.RunePools["P1"].PowerByTrait.GetValueOrDefault(RuneTrait.Red));
+        // Its one red power is what Weaponmaster takes off, so the payment is made and costs nothing.
+        Assert.Single(game.Events(), e => e.Event.Kind == "COST_PAID"
+            && Equals(e.Event.Payload.GetValueOrDefault("equipmentObjectId"), "GEAR"));
+        Assert.Equal(red, game.State.RunePools["P1"].PowerByTrait[RuneTrait.Red]);
         Assert.Contains("SMITH", game.State.PlayerZones["P1"].Base);
         Assert.Contains(CardObjectTags.UnitCard, game.State.CardObjects["GEAR"].Tags);
         Assert.Null(game.State.CardObjects["GEAR"].AttachedToObjectId);
