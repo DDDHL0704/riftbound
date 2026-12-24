@@ -51,18 +51,62 @@
 .sealed__order p {
   margin: 0;
 }
-.sealed__traits i {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-}
 .sealed__traits {
   display: flex;
   align-items: center;
-  gap: 8px;
+}
+.sealed__traits .muted {
+  margin-right: 4px;
+}
+/* A trait of the deck takes all its cards out: a dot with a cross, or the plain dot while the deck cannot change. */
+.sealed__trait {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.sealed__trait i {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: rgba(16, 11, 25, 0.8);
+}
+.sealed__trait:hover:not(:disabled) i {
+  box-shadow: 0 0 0 2px var(--text);
+}
+.sealed__trait:disabled {
+  width: 18px;
+  cursor: default;
+}
+.sealed__trait:disabled i {
+  width: 12px;
+  height: 12px;
+}
+.sealed__trait:disabled svg {
+  display: none;
+}
+@media (pointer: coarse) {
+  .sealed__trait:not(:disabled) {
+    width: 36px;
+    height: 36px;
+  }
+  .sealed__trait:not(:disabled) i {
+    width: 26px;
+    height: 26px;
+  }
+  .sealed__trait svg {
+    width: 10px;
+    height: 10px;
+  }
 }
 .sealed__traits b {
-  margin-left: auto;
+  margin-left: 6px;
   font-family: var(--font-num);
   font-size: 18px;
 }
