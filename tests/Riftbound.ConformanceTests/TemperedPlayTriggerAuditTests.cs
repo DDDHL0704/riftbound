@@ -75,14 +75,16 @@ public sealed class TemperedPlayTriggerAuditTests
     {
         var selected = await Confirm(PositionFor(gear: gear));
         var before = selected.State.RunePools["P1"];
+        // Nothing is paid before the responses: only the unit's own three mana are gone.
+        Assert.Equal(17, before.Mana); Assert.Equal(10, before.Power);
+        Assert.Equal(5, before.PowerByTrait[RuneTrait.Red]); Assert.Equal(5, before.PowerByTrait[RuneTrait.Green]);
         Assert.Null(selected.State.CardObjects["GEAR"].AttachedToObjectId);
         var resolved = await Top(selected.State);
         Assert.Equal("HOST", resolved.State.CardObjects["GEAR"].AttachedToObjectId);
         var after = resolved.State.RunePools["P1"];
         Assert.Equal(before.Mana - mana, after.Mana);
-        Assert.Equal(before.Power, after.Power);
-        Assert.Equal(before.PowerByTrait[RuneTrait.Red], after.PowerByTrait[RuneTrait.Red]);
-        Assert.Equal(before.PowerByTrait[RuneTrait.Green], after.PowerByTrait[RuneTrait.Green]);
+        Assert.Equal(10, after.Power);
+        Assert.Equal(5, after.PowerByTrait[RuneTrait.Red]); Assert.Equal(5, after.PowerByTrait[RuneTrait.Green]);
         Assert.Equal(0, Assert.Single(resolved.Events, e => e.Kind == "COST_PAID").Payload["totalPowerCost"]);
         Assert.DoesNotContain(resolved.Events, e => e.Kind == "STACK_ITEM_ADDED");
         Restore(resolved.State); PublicRecovery(resolved.State);
