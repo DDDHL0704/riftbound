@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { enabledCandidate } from "../../game/actions";
 import { nextStep } from "../../game/cardSteps";
+import { namePlayers } from "../../game/players";
 import type { Candidate, Choice, GameObject, Prompt } from "../../game/types";
 import { client } from "../../net/client";
 
@@ -62,7 +63,7 @@ export function useCardChoice(prompt: Prompt | null, objects: Record<string, Gam
     }
     const seen = new Map<string, Choice>();
     for (const s of steps) for (const c of s.choices) if (!seen.has(c.id)) seen.set(c.id, c);
-    const choices = [...seen.values()];
+    const choices = namePlayers([...seen.values()], client.state);
     return {
       cand,
       choices,
