@@ -656,7 +656,7 @@
     "Riftbound.ConformanceTests.PendingLegendResourceTests.ARealBattlefieldPaymentCanBankRestrictedPowerButStillNeedsFourOrdinaryPower": 1.1971,
     "Riftbound.ConformanceTests.PendingLegendResourceTests.ARealFizzRecastCanAcquireLegendPowerAndOnlySpellPowerPaysTheRetainedFee": 1.5466,
     "Riftbound.ConformanceTests.PendingLegendResourceTests.ARealPermanentTargetConfirmationKeepsItsChoiceWhileGainingResources": 1.6728,
-    "Riftbound.ConformanceTests.PendingLegendResourceTests.ARealTemperedPaymentCanAcquireLegendPowerAndOnlyEquipmentPowerPays": 1.5403,
+    "Riftbound.ConformanceTests.PendingLegendResourceTests.ARealTemperedPaymentStaysOpenForItsManaWhileLegendPowerIsGained": 1.5403,
     "Riftbound.ConformanceTests.PendingLegendResourceTests.ActualEncourageEnablesDariusReactionResourceInsidePaymentAndResolution": 2.211,
     "Riftbound.ConformanceTests.PhysicalOriginCostReductionTests.ARealEmptyOpeningRecoversThePhysicalSourceAndQuotedCost": 2.0258,
     "Riftbound.ConformanceTests.PhysicalOriginCostReductionTests.RealRevealedDeckPlayQuotesOffersAndPaysTheNonHandReduction": 1.3853,
