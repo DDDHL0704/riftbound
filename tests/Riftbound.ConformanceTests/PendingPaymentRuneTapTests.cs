@@ -162,11 +162,9 @@ public sealed class PendingPaymentRuneTapTests
             state = state with { RunePools = new Dictionary<string, RunePool> { ["P1"] = new(10, 0), ["P2"] = RunePool.Empty } };
             return (await Act(state, "P1", new MoveUnitCommand("UNIT", Destination: "BATTLEFIELD:HILL", SourceObjectIds: ["UNIT"]))).State;
         }
-        var selected = await TemperedPlayTriggerAuditTests.Confirm(AddRune(TemperedPlayTriggerAuditTests.PositionFor(gear: "SFD·022/221")));
-        // The referenced cost has no mana component; acquisition can be voluntary.
+        var selected = await TemperedPlayTriggerAuditTests.Confirm(AddRune(TemperedPlayTriggerAuditTests.PositionFor(gear: "UNL-019/219")));
         selected = selected with { State = selected.State with { RunePools = new Dictionary<string, RunePool> {
             ["P1"] = RunePool.Empty, ["P2"] = RunePool.Empty } } };
-        return (await Top(selected.State)).State with { RunePools = new Dictionary<string, RunePool> {
-            ["P1"] = new(0, 1), ["P2"] = RunePool.Empty } };
+        return (await Top(selected.State)).State;
     }
 }

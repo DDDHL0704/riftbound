@@ -80,7 +80,7 @@ public sealed class RadHeroReprintTests
         var power = selected.State.RunePools["P1"].TotalPower;
         var resolved = await OfficialGraveyardRecastTests.Top(selected.State);
         Assert.Equal("HOST", resolved.State.CardObjects["GEAR"].AttachedToObjectId);
-        Assert.Equal(power - 1, resolved.State.RunePools["P1"].TotalPower);
+        Assert.Equal(power, resolved.State.RunePools["P1"].TotalPower);
         Assert.Empty(resolved.State.StackItems);
         OfficialGraveyardRecastTests.Restore(resolved.State);
         ArmamentMightTests.PublicRecovery(resolved.State);

@@ -64,23 +64,26 @@ public sealed class TemperedPlayTriggerAuditTests
         return selected;
     }
 
+    // CN 821.1.c takes [A], one power of any trait, off the referenced cost; 356.4.f.1 shows that this covers a colored power.
     [Theory]
-    [InlineData("SFD·022/221", 1, 0)]
-    [InlineData("SFD·186/221", 0, 0)]
-    [InlineData("SFD·056/221", 0, 0)]
-    public async Task ReferencedEquipCostReducesOnlyGenericPowerAndIsPaidAfterResponses(string gear, int red, int generic)
+    [InlineData("SFD·022/221", 0)]
+    [InlineData("SFD·056/221", 0)]
+    [InlineData("SFD·186/221", 0)]
+    [InlineData("UNL-039/219", 0)]
+    [InlineData("UNL-019/219", 1)]
+    public async Task WeaponmasterTakesOnePowerOfAnyTraitOffTheReferencedCostAndIsPaidAfterResponses(string gear, int mana)
     {
-        var initial = PositionFor(gear: gear);
-        var selected = await Confirm(initial);
-        Assert.Equal(5, selected.State.RunePools["P1"].PowerByTrait[RuneTrait.Red]);
-        Assert.Equal(10, selected.State.RunePools["P1"].Power);
+        var selected = await Confirm(PositionFor(gear: gear));
+        var before = selected.State.RunePools["P1"];
         Assert.Null(selected.State.CardObjects["GEAR"].AttachedToObjectId);
         var resolved = await Top(selected.State);
         Assert.Equal("HOST", resolved.State.CardObjects["GEAR"].AttachedToObjectId);
-        Assert.Equal(5 - red, resolved.State.RunePools["P1"].PowerByTrait[RuneTrait.Red]);
-        Assert.Equal(10 - generic, resolved.State.RunePools["P1"].Power);
-        Assert.Equal(gear == "SFD·056/221" ? 4 : 5, resolved.State.RunePools["P1"].PowerByTrait[RuneTrait.Green]);
-        Assert.Contains(resolved.Events, e => e.Kind == "COST_PAID");
+        var after = resolved.State.RunePools["P1"];
+        Assert.Equal(before.Mana - mana, after.Mana);
+        Assert.Equal(before.Power, after.Power);
+        Assert.Equal(before.PowerByTrait[RuneTrait.Red], after.PowerByTrait[RuneTrait.Red]);
+        Assert.Equal(before.PowerByTrait[RuneTrait.Green], after.PowerByTrait[RuneTrait.Green]);
+        Assert.Equal(0, Assert.Single(resolved.Events, e => e.Kind == "COST_PAID").Payload["totalPowerCost"]);
         Assert.DoesNotContain(resolved.Events, e => e.Kind == "STACK_ITEM_ADDED");
         Restore(resolved.State); PublicRecovery(resolved.State);
     }
@@ -131,17 +134,17 @@ public sealed class TemperedPlayTriggerAuditTests
     }
 
     [Fact]
-    public async Task MissingColoredPowerOpensARecoverableInstructionPaymentAndCannotBeFreelyDeclinedOnceFunded()
+    public async Task MissingManaOpensARecoverableInstructionPaymentAndCannotBeFreelyDeclinedOnceFunded()
     {
-        var state = PositionFor() with { RunePools = new Dictionary<string, RunePool> { ["P1"] = new(20, 0), ["P2"] = RunePool.Empty } };
+        var state = PositionFor(gear: "UNL-019/219") with { RunePools = new Dictionary<string, RunePool> { ["P1"] = new(3, 0), ["P2"] = RunePool.Empty } };
         var selected = await Confirm(state);
         var waiting = await Top(selected.State);
         var payment = Assert.IsType<PendingPaymentState>(waiting.State.PendingPayment);
-        Assert.Equal(1, payment.PowerCostByTrait[RuneTrait.Red]); Assert.Equal(0, payment.PowerCost);
+        Assert.Equal(1, payment.ManaCost); Assert.Empty(payment.PowerCostByTrait); Assert.Equal(0, payment.PowerCost);
         Assert.Null(waiting.State.CardObjects["GEAR"].AttachedToObjectId);
         Restore(waiting.State); PublicRecovery(waiting.State);
         var funded = waiting.State with { RunePools = new Dictionary<string, RunePool>(waiting.State.RunePools) {
-            ["P1"] = new(17, 0, new Dictionary<string, int> { [RuneTrait.Red] = 1 })
+            ["P1"] = new(1, 0)
         }};
         var rejected = await new CoreRuleEngine().ResolveAsync(funded, new("cannot-falsely-decline", "P1", CommandTypes.PayCost),
             new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["UNABLE_TO_PAY"]), default);
@@ -149,14 +152,14 @@ public sealed class TemperedPlayTriggerAuditTests
         var paid = await Act(funded, "P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
         Assert.Equal("HOST", paid.State.CardObjects["GEAR"].AttachedToObjectId);
         Assert.Null(paid.State.PendingPayment); Assert.Empty(paid.State.StackItems);
-        Assert.Equal(0, paid.State.RunePools["P1"].PowerByTrait.GetValueOrDefault(RuneTrait.Red));
+        Assert.Equal(0, paid.State.RunePools["P1"].Mana);
         Restore(paid.State); PublicRecovery(paid.State);
     }
 
     [Fact]
     public async Task InabilityToPayKeepsTheOldHostAndDoesNotCreateAttachmentObservers()
     {
-        var state = PositionFor() with { RunePools = new Dictionary<string, RunePool> { ["P1"] = new(20, 0), ["P2"] = RunePool.Empty } };
+        var state = PositionFor(gear: "UNL-019/219") with { RunePools = new Dictionary<string, RunePool> { ["P1"] = new(3, 0), ["P2"] = RunePool.Empty } };
         state = OfficialHoldSequenceTests.AddUnit(state, "OLD", "OGN·001/298", "F", "P1");
         state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
             ["GEAR"] = state.CardObjects["GEAR"] with { AttachedToObjectId = "OLD" }
@@ -215,7 +218,7 @@ public sealed class TemperedPlayTriggerAuditTests
         var initial = PositionFor(gear: "SFD·178/221");
         initial = OfficialHoldSequenceTests.AddUnit(initial, "COST-UNIT", "OGN·001/298", "F", "P1");
         initial = initial with { RunePools = new Dictionary<string, RunePool>(initial.RunePools) {
-            ["P1"] = new(20, 0, new Dictionary<string, int> { [RuneTrait.Yellow] = 1 })
+            ["P1"] = new(20, 0)
         }};
         var selected = await Confirm(initial); var waiting = await Top(selected.State);
         var choice = Assert.IsType<PendingCardChoiceState>(waiting.State.PendingCardChoice);
@@ -226,7 +229,6 @@ public sealed class TemperedPlayTriggerAuditTests
         var target = destroyHost ? "HOST" : "COST-UNIT";
         var done = await Act(waiting.State, "P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [target]));
         Assert.Contains(target, done.State.PlayerZones["P1"].Graveyard);
-        Assert.Equal(0, done.State.RunePools["P1"].PowerByTrait.GetValueOrDefault(RuneTrait.Yellow));
         Assert.Equal(destroyHost ? null : "HOST", done.State.CardObjects["GEAR"].AttachedToObjectId);
         Assert.Empty(done.State.StackItems); Assert.Null(done.State.PendingCardChoice);
         Assert.Contains(done.Events, e => e.Kind == "UNIT_DESTROYED");
@@ -235,7 +237,7 @@ public sealed class TemperedPlayTriggerAuditTests
     }
 
     [Fact]
-    public async Task ReferencedGraveyardCostRecyclesExactlyTwoCardsAndPaysColoredPower()
+    public async Task ReferencedGraveyardCostRecyclesExactlyTwoCardsWithoutItsColoredPower()
     {
         var initial = PositionFor(gear: "SFD·150/221");
         var cards = new Dictionary<string, CardObjectState>(initial.CardObjects) {
@@ -247,7 +249,7 @@ public sealed class TemperedPlayTriggerAuditTests
         }, ObjectLocations = new Dictionary<string, ObjectLocationState>(initial.ObjectLocations) {
             ["C1"] = new("P1", "GRAVEYARD"), ["C2"] = new("P1", "GRAVEYARD")
         }, RunePools = new Dictionary<string, RunePool>(initial.RunePools) {
-            ["P1"] = new(20, 0, new Dictionary<string, int> { [RuneTrait.Purple] = 1 })
+            ["P1"] = new(20, 0)
         }};
         var selected = await Confirm(initial); var waiting = await Top(selected.State);
         var choice = Assert.IsType<PendingCardChoiceState>(waiting.State.PendingCardChoice);
@@ -256,7 +258,6 @@ public sealed class TemperedPlayTriggerAuditTests
         Assert.Empty(done.State.PlayerZones["P1"].Graveyard);
         Assert.Contains("C1", done.State.PlayerZones["P1"].MainDeck); Assert.Contains("C2", done.State.PlayerZones["P1"].MainDeck);
         Assert.Equal(initial.RngCursor + 1, done.State.RngCursor);
-        Assert.Equal(0, done.State.RunePools["P1"].PowerByTrait.GetValueOrDefault(RuneTrait.Purple));
         Assert.Equal("HOST", done.State.CardObjects["GEAR"].AttachedToObjectId); Assert.Empty(done.State.StackItems);
         Assert.Single(done.Events, e => e.Kind == "CARDS_RECYCLED");
         Restore(done.State); PublicRecovery(done.State);

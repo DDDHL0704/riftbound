@@ -96,7 +96,7 @@ public sealed class AkshanTemperedOrderingTests
         Assert.Equal("P2", game.State.CardObjects["GEAR"].OwnerId);
         Assert.Equal("UNIT", game.State.CardObjects["GEAR"].AttachedToObjectId);
         Assert.Equal("UNIT", game.State.CardObjects["OWN-GEAR"].AttachedToObjectId);
-        Assert.Equal(0, game.State.RunePools["P1"].PowerByTrait.GetValueOrDefault(RuneTrait.Red));
+        Assert.Equal(1, game.State.RunePools["P1"].PowerByTrait[RuneTrait.Red]);
         Assert.Single(game.State.CardPlays.Resolved, p => p.CardNo == Akshan && p.PlayerId == "P1");
         await game.ColdCheckpoint();
     }
