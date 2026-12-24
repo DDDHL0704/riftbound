@@ -68,7 +68,7 @@ export function SealedScreen({ state, snapshot, prompt }: { state: ClientState; 
     // Drafted cards are not dealt again (the server refuses), so only a sealed room's pools are kept to reopen.
     if (!snapshot.twoPlayerDraft) rememberPool(state.roomId, state.handle, pool, bestOf);
     if (draft.forGame === gameNumber) return;
-    if (lock !== "none") return update({ ...draft, forGame: gameNumber, packsOpened: pool.packs.length, deck });
+    if (lock !== "none") return update({ ...draft, forGame: gameNumber, edited: false, packsOpened: pool.packs.length, deck });
     // A room opened with the pools of an earlier one (ADR 0009) starts from the deck built there.
     const base = draft.deck.mainDeck.length
       ? draft
@@ -82,15 +82,15 @@ export function SealedScreen({ state, snapshot, prompt }: { state: ClientState; 
       left.set(no, (left.get(no) ?? 0) + 1);
       return uses > 0;
     });
-    update({ ...base, forGame: gameNumber, deck: { ...base.deck, battlefields } });
+    update({ ...base, forGame: gameNumber, edited: false, deck: { ...base.deck, battlefields } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameNumber, pool]);
 
-  // A submission made on another device after this page opened fills an empty draft here; edits stay as they are.
-  // Keyed on the deck's content, so emptying the draft by hand does not bring it back.
+  // A submission made on another device after this page opened fills an empty draft here; edits stay as they are,
+  // a draft emptied by hand included, on this page and after a reload.
   const registeredKey = registered ? JSON.stringify(registered) : "";
   useEffect(() => {
-    if (!pool || lock !== "none" || !registered || draft.forGame !== gameNumber || draft.deck.mainDeck.length) return;
+    if (!pool || lock !== "none" || !registered || draft.forGame !== gameNumber || draft.edited || draft.deck.mainDeck.length) return;
     update({ ...draft, deck: registered, packsOpened: pool.packs.length });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [registeredKey]);
@@ -122,7 +122,7 @@ export function SealedScreen({ state, snapshot, prompt }: { state: ClientState; 
         bestOf={bestOf}
         deck={deck}
         lock={lock}
-        onChange={(deck) => update({ ...draft, deck })}
+        onChange={(deck) => update({ ...draft, deck, edited: true })}
         prompt={prompt}
         pending={state.pending}
         submitted={Boolean(me?.deckSubmitted)}
