@@ -218,7 +218,7 @@ public sealed partial class CoreRuleEngine
             { ResolvingStackItemId = item.StackItemId, ExperienceCost = amounts.Experience };
 
     private static EquipmentCostAmounts TemperedAmounts(MatchState state, StackItemState item, AssembleEquipmentProfile profile)
-        => EquipmentCosts(state, profile, state.CardObjects[item.SourceObjectId], genericPowerReduction: 1,
+        => EquipmentCosts(state, profile, state.CardObjects[item.SourceObjectId], powerReduction: 1,
             exhaustUnitInstead: item.Tempered!.Costs?.ExhaustInstead == true);
 
     private static bool NeedsTemperedBaseCost(StackItemState item, AssembleEquipmentProfile profile)

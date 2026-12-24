@@ -12,14 +12,14 @@ public sealed class TemperedPlayNativeTests
     [Theory]
     [InlineData("axe")]
     [InlineData("decline")]
-    [InlineData("colored-rune")]
+    [InlineData("missing-mana")]
     [InlineData("jax")]
     public async Task ProductionPlayConfirmationResourceAndResponseCommandsRecoverAndReplayExactly(string scenario)
     {
         var initial = TemperedPlayTriggerAuditTests.PositionFor(scenario == "jax" ? "SFD·119/221" : "SFD·008/221",
-            scenario == "colored-rune" ? "SFD·022/221" : "SFD·186/221");
-        if (scenario == "colored-rune") initial = initial with {
-            RunePools = new Dictionary<string, RunePool>(initial.RunePools) { ["P1"] = new(20, 0) },
+            scenario == "missing-mana" ? "UNL-019/219" : "SFD·186/221");
+        if (scenario == "missing-mana") initial = initial with {
+            RunePools = new Dictionary<string, RunePool>(initial.RunePools) { ["P1"] = new(3, 0) },
             CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
                 ["RUNE"] = new("RUNE", cardNo: "OGN·007/298", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.RuneCard, "COLOR:red"]) },
             PlayerZones = new Dictionary<string, PlayerZones>(initial.PlayerZones) {
@@ -67,7 +67,7 @@ public sealed class TemperedPlayNativeTests
             result = await Submit("pass-1", "P1", new PassPriorityCommand());
             result = await Submit("pass-2", "P2", new PassPriorityCommand());
         }
-        if (scenario == "colored-rune") {
+        if (scenario == "missing-mana") {
             Assert.NotNull(result.State.PendingPayment); Assert.Null(result.State.CardObjects["GEAR"].AttachedToObjectId);
             result = await Submit("tap", "P1", new TapRuneCommand("RUNE"));
             Assert.True(result.State.CardObjects["RUNE"].IsExhausted);
@@ -75,7 +75,8 @@ public sealed class TemperedPlayNativeTests
             Assert.Contains("RUNE", result.State.PlayerZones["P1"].RuneDeck);
             var payment = result.State.PendingPayment!;
             result = await Submit("pay", "P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
-            Assert.Equal(0, result.State.RunePools["P1"].PowerByTrait.GetValueOrDefault(RuneTrait.Red));
+            Assert.Equal(0, result.State.RunePools["P1"].Mana);
+            Assert.Equal(1, result.State.RunePools["P1"].PowerByTrait[RuneTrait.Red]);
         }
         if (scenario == "jax") {
             Assert.DoesNotContain("DRAW", result.State.PlayerZones["P1"].Hand);
