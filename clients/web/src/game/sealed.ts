@@ -58,6 +58,16 @@ export function deckTraits(deck: SealedDeck) {
   return [...traits];
 }
 
+/**
+ * The deck without one trait: every card that has it goes, a card of two traits included. Colourless cards stay,
+ * and so do the battlefields, which belong to no trait.
+ */
+export function withoutTrait(deck: SealedDeck, trait: string): SealedDeck {
+  const keep = (no: string) => !cardInfo(no)?.colors.includes(trait);
+  const one = (no: string) => (keep(no) ? no : "");
+  return { ...deck, legendCardNo: one(deck.legendCardNo), championCardNo: one(deck.championCardNo), mainDeck: deck.mainDeck.filter(keep), runeDeck: deck.runeDeck.filter(keep) };
+}
+
 /** Whether adding this card would take the deck past the trait limit. */
 export function breaksTraits(no: string, traits: string[], limit: number) {
   const next = new Set(traits);

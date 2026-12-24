@@ -1,0 +1,142 @@
+// Run from clients/web with node --test scripts/sealedBuilder.test.mjs.
+// Taking a whole trait, or everything, out of the deck being built from a sealed or drafted pool: the builder itself,
+// drawn to text, with the clicks made between its draws.
+import { strict as assert } from "node:assert";
+import { createRequire } from "node:module";
+import { test } from "node:test";
+import { runnerImport } from "vite";
+
+const store = () => {
+  const items = new Map();
+  return { getItem: (k) => items.get(k) ?? null, setItem: (k, v) => void items.set(k, String(v)), removeItem: (k) => void items.delete(k) };
+};
+Object.assign(globalThis, {
+  window: globalThis,
+  document: { querySelector: () => null, documentElement: { dataset: {} }, addEventListener() {}, removeEventListener() {} },
+  location: new URL("http://127.0.0.1/"),
+  localStorage: store(),
+  sessionStorage: store(),
+  addEventListener() {},
+  removeEventListener() {},
+});
+// Drawing to text asks each shared value for its state on a server; the page's have only the one.
+const require = createRequire(import.meta.url);
+const React = require("react");
+const { useSyncExternalStore } = React;
+React.useSyncExternalStore = (subscribe, get) => useSyncExternalStore(subscribe, get, get);
+const { renderToStaticMarkup } = require("react-dom/server");
+
+const both = {
+  name: "both",
+  resolveId: (id) => (id === "virtual:both" ? "\0both" : null),
+  load: (id) =>
+    id === "\0both"
+      ? 'export { SealedBuilder } from "/src/ui/sealed/SealedBuilder.tsx"; export { deckTraits, emptySealedDeck, withoutTrait } from "/src/game/sealed.ts"; export { BLANK_BATTLEFIELD, catalogReady, loadCards } from "/src/game/cards.ts";'
+      : null,
+};
+const { SealedBuilder, deckTraits, emptySealedDeck, withoutTrait, BLANK_BATTLEFIELD, catalogReady, loadCards } = (await runnerImport("virtual:both", { configFile: false, plugins: [both] })).module;
+
+const card = (category, ...colors) => ({ category, colors });
+const CARDS = {
+  红蓝传奇: card("传奇", "red", "blue"),
+  红英雄: card("英雄单位", "red"),
+  蓝英雄: card("英雄单位", "blue"),
+  红单位: card("单位", "red"),
+  蓝单位: card("单位", "blue"),
+  绿单位: card("单位", "green"),
+  红蓝法术: card("专属法术", "red", "blue"),
+  无色装备: card("装备", "colorless"),
+  战场甲: card("战场", "colorless"),
+  炽烈符文: card("符文", "red"),
+  灵光符文: card("符文", "blue"),
+  翠意符文: card("符文", "green"),
+};
+globalThis.fetch = async () => Response.json(Object.fromEntries(Object.entries(CARDS).map(([name, c]) => [name, { name, ...c }])));
+loadCards();
+while (!catalogReady()) await new Promise((r) => setTimeout(r, 5));
+
+const DECK = {
+  legendCardNo: "红蓝传奇",
+  championCardNo: "红英雄",
+  mainDeck: ["红英雄", "红单位", "蓝单位", "红蓝法术", "蓝单位", "绿单位", "无色装备"],
+  runeDeck: ["炽烈符文", "灵光符文", "翠意符文", "炽烈符文"],
+  battlefields: ["战场甲", BLANK_BATTLEFIELD],
+};
+const POOL = { setCode: null, packs: [], pool: Object.keys(CARDS).map((cardNo) => ({ cardNo, count: 3 })) };
+const props = (more) => ({ pool: POOL, bestOf: 1, deck: DECK, lock: "none", onChange() {}, prompt: null, pending: false, submitted: false, gameNumber: 1, ...more });
+
+test("a trait goes from every part of the deck, with each card that also has another one", () => {
+  assert.deepEqual(withoutTrait(DECK, "red"), {
+    legendCardNo: "",
+    championCardNo: "",
+    mainDeck: ["蓝单位", "蓝单位", "绿单位", "无色装备"],
+    runeDeck: ["灵光符文", "翠意符文"],
+    battlefields: ["战场甲", BLANK_BATTLEFIELD],
+  });
+  // The traits left are the ones there were, less the one taken out.
+  assert.deepEqual(deckTraits(DECK).sort(), ["blue", "green", "red"]);
+  assert.deepEqual(deckTraits(withoutTrait(DECK, "red")).sort(), ["blue", "green"]);
+});
+
+test("a legend and a champion without the trait stay chosen", () => {
+  const next = withoutTrait(DECK, "green");
+  assert.deepEqual([next.legendCardNo, next.championCardNo], ["红蓝传奇", "红英雄"]);
+  assert.deepEqual(next.mainDeck, ["红英雄", "红单位", "蓝单位", "红蓝法术", "蓝单位", "无色装备"]);
+  assert.deepEqual(next.runeDeck, ["炽烈符文", "灵光符文", "炽烈符文"]);
+});
+
+/** The builder's deck after each of the steps, each taking the workspace's own controls as that draw hands them over. */
+function play(steps, more = {}) {
+  const decks = [];
+  function Play() {
+    const [deck, onChange] = React.useState(DECK);
+    const [at, setAt] = React.useState(0);
+    const panel = SealedBuilder(props({ ...more, deck, onChange })).props.children.find((x) => x?.props?.ops).props;
+    if (decks.length === at) decks.push(deck);
+    if (at < steps.length) {
+      steps[at](panel);
+      setAt(at + 1);
+    }
+    return null;
+  }
+  renderToStaticMarkup(React.createElement(Play));
+  return decks;
+}
+const undo = ({ history }) => history.undo();
+const redo = ({ history }) => history.redo();
+
+test("taking a trait out is one step: undo brings all of it back, redo takes it out again", () => {
+  const red = withoutTrait(DECK, "red");
+  assert.deepEqual(play([({ ops }) => ops.removeTrait("red"), undo, redo]), [DECK, red, DECK, red]);
+});
+
+test("clearing leaves an empty deck, battlefields included, and is one step too", () => {
+  assert.deepEqual(play([({ ops }) => ops.clear(), undo]), [DECK, emptySealedDeck(), DECK]);
+});
+
+/** The trait buttons and 清空 as drawn: what each is called, and whether it can be used. */
+function buttons(more) {
+  const html = renderToStaticMarkup(React.createElement(SealedBuilder, props(more)));
+  const drawn = (cls) => (html.match(new RegExp(`<button[^>]*class="${cls}"[^>]*>`, "g")) ?? []).map((tag) => `${tag.match(/aria-label="([^"]*)"/)[1]}${tag.includes(' disabled=""') ? " (off)" : ""}`);
+  return [...drawn("sealed__trait"), ...drawn("sb__clear")];
+}
+
+test("both follow the rule for taking a card out, and an empty deck has nothing to clear", () => {
+  const usable = ["移出所有含炽烈的牌", "移出所有含灵光的牌", "移出所有含翠意的牌", "清空卡组"];
+  const frozen = ["炽烈 (off)", "灵光 (off)", "翠意 (off)", "清空卡组 (off)"];
+  assert.deepEqual(buttons({}), usable);
+  // Between the games of a best-of-three cards may be swapped, so they may be taken out.
+  assert.deepEqual(buttons({ bestOf: 3, gameNumber: 2 }), usable);
+  // A submitted deck, while the server still takes another one and once it does not.
+  const prompt = { candidates: [{ action: "SUBMIT_DECK", enabled: true }] };
+  assert.deepEqual(buttons({ submitted: true, prompt }), usable);
+  assert.deepEqual(buttons({ submitted: true }), frozen);
+  // After a skipped opening only the battlefield may change, after a draw nothing.
+  for (const lock of ["deck", "all"]) {
+    assert.deepEqual(buttons({ lock }), frozen);
+    assert.deepEqual(play([({ ops }) => ops.removeTrait("red"), ({ ops }) => ops.clear()], { lock }), [DECK, DECK, DECK]);
+  }
+  assert.deepEqual(buttons({ deck: emptySealedDeck() }), ["清空卡组 (off)"]);
+  // Battlefields alone are something to clear.
+  assert.deepEqual(buttons({ deck: { ...emptySealedDeck(), battlefields: ["战场甲"] } }), ["清空卡组"]);
+});
