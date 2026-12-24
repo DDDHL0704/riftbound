@@ -10,6 +10,7 @@ import {
   basicRunePrintings,
   breaksTraits,
   deckTraits,
+  emptySealedDeck,
   evenRunes,
   fieldsNeeded,
   fieldUsesLeft,
@@ -17,6 +18,7 @@ import {
   sealedProblems,
   traitLimit,
   usedCounts,
+  withoutTrait,
   type DeckLock,
   type SealedDeck,
 } from "../../game/sealed";
@@ -290,6 +292,9 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
     addMain: (key) => addMain(nextCopy(printingsOf(key))),
     canAddMain: (key) => printingsOf(key).some((no) => copiesLeft(no) > 0),
     removeRune: (nos) => set({ runeDeck: removeLast(deck.runeDeck, deck.runeDeck.filter((no) => nos.includes(no)).pop() ?? nos[0]) }),
+    // One change each, so a single undo brings every card back.
+    removeTrait: (trait) => set(withoutTrait(deck, trait)),
+    clear: () => set(emptySealedDeck()),
     showKind: (k) => lock === "none" && (setKind(k), setPeek(null)),
     bind: (no) => bind(no, ".sb__deck"),
     peekRow: (no, el) => {

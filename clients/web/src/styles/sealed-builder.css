@@ -279,13 +279,16 @@
   align-items: center;
   gap: 8px;
 }
+/* The traits take the spare width; with too many of them for one row, the views and the buttons drop below together. */
 .sb__tools .sealed__traits {
-  flex: 1 1 auto;
-  min-width: 0;
-  gap: 6px;
+  flex: 999 1 auto;
 }
-.sb__tools .sealed__traits b {
-  margin-left: 2px;
+.sb__toolset {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 .sb__views {
   display: flex;
@@ -324,6 +327,12 @@
   color: var(--text);
   font-size: 16px;
   cursor: pointer;
+}
+.sb__history .sb__clear {
+  width: auto;
+  padding: 0 6px;
+  font: inherit;
+  font-size: 12.5px;
 }
 .sb__history button:hover:not(:disabled) {
   border-color: var(--line-strong);

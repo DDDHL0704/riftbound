@@ -21,6 +21,9 @@ export type DeckOps = {
   addMain: (key: string) => void;
   canAddMain: (key: string) => boolean;
   removeRune: (printings: string[]) => void;
+  /** Takes out every card of a trait. */
+  removeTrait: (trait: string) => void;
+  clear: () => void;
   showKind: (kind: PoolKind) => void;
   bind: (no: string) => Peek;
   peekRow: (no: string | null, el: HTMLElement | null) => void;
@@ -44,7 +47,7 @@ const TYPES: [string, (category: string) => boolean][] = [
 /**
  * The deck being built: how full each part is and its cost curve, always in view, then the deck itself as a list,
  * as cards or as numbers, and the submit controls. A narrow screen stacks the deck under the pool, so while the
- * pool is in view the counts sit in a bar at the bottom that opens to the curve.
+ * pool is in view the counts sit in a bar at the bottom that opens to the curve, the traits and the undo buttons.
  */
 export function DeckWorkspace({
   deck,
@@ -180,14 +183,37 @@ export function DeckWorkspace({
     </div>
   );
   const traitRow = (
-    <div className="sealed__traits" aria-label={`特性 ${traits.length} / ${traitLimit}`}>
+    <div className="sealed__traits" role="group" aria-label={`特性 ${traits.length} / ${traitLimit}`}>
       <span className="muted small">特性</span>
-      {traits.map((t) => (
-        <i key={t} title={DOMAIN_NAME[t]} style={{ background: COLOR_HEX[t] }} />
-      ))}
+      {traits.map((t) => {
+        const label = mainOff ? DOMAIN_NAME[t] : `移出所有含${DOMAIN_NAME[t]}的牌`;
+        return (
+          <button key={t} className="sealed__trait" title={label} aria-label={label} disabled={mainOff} onClick={() => ops.removeTrait(t)}>
+            <i style={{ background: COLOR_HEX[t] }}>
+              <svg viewBox="0 0 10 10" width="8" height="8" aria-hidden="true">
+                <path d="m1.5 1.5 7 7m0-7-7 7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+            </i>
+          </button>
+        );
+      })}
       <b className={traits.length > traitLimit ? "is-over" : ""}>
         {traits.length}/{traitLimit}
       </b>
+    </div>
+  );
+
+  const historyRow = (
+    <div className="sb__history">
+      <button aria-label="撤销" title="撤销 (⌘Z / Ctrl+Z)" disabled={!history.canUndo} onClick={history.undo}>
+        <TurnIcon />
+      </button>
+      <button aria-label="重做" title="重做 (⇧⌘Z / Ctrl+Y)" disabled={!history.canRedo} onClick={history.redo}>
+        <TurnIcon flip />
+      </button>
+      <button className="sb__clear" aria-label="清空卡组" title="清空卡组" disabled={mainOff || empty} onClick={ops.clear}>
+        清空
+      </button>
     </div>
   );
 
@@ -199,20 +225,15 @@ export function DeckWorkspace({
       </div>
       <div className="sb__tools">
         {traitRow}
-        <div className="sb__views" role="tablist">
-          {VIEWS.map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={view === id} className={view === id ? "is-on" : ""} onClick={() => (onView(id), ops.clearPeek())}>
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="sb__history">
-          <button aria-label="撤销" title="撤销 (⌘Z / Ctrl+Z)" disabled={!history.canUndo} onClick={history.undo}>
-            <TurnIcon />
-          </button>
-          <button aria-label="重做" title="重做 (⇧⌘Z / Ctrl+Y)" disabled={!history.canRedo} onClick={history.redo}>
-            <TurnIcon flip />
-          </button>
+        <div className="sb__toolset">
+          <div className="sb__views" role="tablist">
+            {VIEWS.map(([id, label]) => (
+              <button key={id} role="tab" aria-selected={view === id} className={view === id ? "is-on" : ""} onClick={() => (onView(id), ops.clearPeek())}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {historyRow}
         </div>
       </div>
 
@@ -279,7 +300,10 @@ export function DeckWorkspace({
             {dockOpen && (
               <div className="sb__dock-more">
                 <CostCurve cards={deck.mainDeck} />
-                {traitRow}
+                <div className="sb__tools">
+                  {traitRow}
+                  {historyRow}
+                </div>
               </div>
             )}
             <div className="sb__dock-row">

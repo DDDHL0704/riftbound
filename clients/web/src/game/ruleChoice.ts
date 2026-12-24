@@ -1,4 +1,4 @@
-import { choiceObjectIds, traitColor } from "./actions";
+import { choiceObjectIds, isRecycle, traitColor } from "./actions";
 import { cardName, nameObjectIds } from "./cards";
 import type { Choice, GameObject } from "./types";
 
@@ -223,9 +223,12 @@ export function ruleChoiceParts(choices: Choice[], objects: Record<string, GameO
     if (runeVerb || (options.length > 1 && new Set(options.map((o) => o.object.objectId)).size === options.length)) parts.groups.push({ verb, options });
     else parts.rest.push(...options.map((o) => o.choice));
   }
+  // Tapping stands above recycling, whatever the server lists first: an exhausted rune can only be recycled.
+  const recycled = (g: { options: OnObject[] }) => isRecycle(g.options[0].choice.id);
+  parts.groups.sort((a, b) => Number(recycled(a)) - Number(recycled(b)));
   // Among the ways to save a unit only 鲜血祭坛 has runes recycled first and paid after, and one rune is not enough.
   if (kind === DESTRUCTION)
-    for (const g of parts.groups) if (g.options[0].choice.id.startsWith("RECYCLE_RUNE:")) g.verb += "，攒够 3 点可支付鲜血祭坛";
+    for (const g of parts.groups) if (recycled(g)) g.verb += "，攒够 3 点可支付鲜血祭坛";
   parts.amounts.sort((a, b) => a.n - b.n);
   // Mana only helps a question that asks for mana; otherwise tapping stays with the other rare ways to pay.
   const asksMana = parts.rest.some((c) => c.label.includes("法力"));

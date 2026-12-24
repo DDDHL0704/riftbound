@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { client } from "../../net/client";
 import { choiceObjectIds, enabledCandidate, isRecycle, isTap } from "../../game/actions";
 import { cardName, nameObjectIds, paymentChoiceLabel } from "../../game/cards";
+import { namePlayers } from "../../game/players";
 import { needsLayout, plainDecline, ruleChoiceParts, wayOut } from "../../game/ruleChoice";
 import type { Choice, GameObject, Prompt } from "../../game/types";
 import { Card, type HoverHandler } from "../Card";
@@ -53,7 +54,7 @@ export function PayPanel({
   if (md.serverPaymentState === "WAIT") return null;
   // A choice midway through an effect, offered as one flat list: laid out by what each option does.
   const ruleChoice = md.paymentWindow === "RULE_REPLACEMENT";
-  const steps = (cand.selectionSteps ?? []).map((s) => (ruleChoice ? { ...s, choices: plainDecline(s.choices, kind, objects) } : s));
+  const steps = (cand.selectionSteps ?? []).map((s) => (ruleChoice ? { ...s, choices: namePlayers(plainDecline(s.choices, kind, objects), client.state) } : s));
   if (ruleChoice && steps.length === 1) {
     const parts = ruleChoiceParts(steps[0].choices, objects, kind);
     if (needsLayout(parts))
