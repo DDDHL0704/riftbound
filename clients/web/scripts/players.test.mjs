@@ -24,3 +24,15 @@ test("options that are no players stay as they are, and so does everything befor
   assert.equal(g.namePlayers(modes, table("甲")), modes);
   assert.equal(g.namePlayers(modes, { handle: "甲", snapshot: null }), modes);
 });
+
+test("a list of names stays as it is, also when a player's account is called like one of them", () => {
+  // 坠落猫咪 declares a spell name, and each option's id is the name itself.
+  const names = ["风箱炎息", "冥想"].map((name) => ({ id: name, label: name }));
+  const seated = { handle: "甲", snapshot: { players: { 甲: {}, 风箱炎息: {} } } };
+  assert.equal(g.namePlayers(names, seated), names);
+  assert.equal(g.namePlayers([...names, { id: "DECLINE", label: "放弃" }], seated)[0].label, "风箱炎息");
+});
+
+test("giving up beside the players keeps its words and stays last", () => {
+  assert.deepEqual(shown([{ id: "甲", label: "P1" }, { id: "乙", label: "P2" }, { id: "DECLINE", label: "放弃" }], "甲"), ["乙:对手", "甲:自己", "DECLINE:放弃"]);
+});
