@@ -19,14 +19,16 @@ public sealed partial class CoreRuleEngine
     private sealed record EquipmentCostAmounts(int Mana, int GenericPower,
         IReadOnlyDictionary<string, int> PowerByTrait, int Experience);
 
-    // Equip and effects referencing Equip use the same adjusted amounts. The
-    // Weaponmaster reduction applies only to generic Power (current core 821).
+    // Equip and effects referencing Equip use the same adjusted amounts. Weaponmaster takes off one power of any
+    // trait, so a colored power too (CN 821.1.c, 356.4.f.1). A cost without power stays as it is (821.1.c.3).
     private static EquipmentCostAmounts EquipmentCosts(MatchState state,
-        AssembleEquipmentProfile profile, CardObjectState host, int genericPowerReduction = 0, bool exhaustUnitInstead = false)
-        => exhaustUnitInstead ? new(0, 0, new Dictionary<string, int>(), 0)
-            : new(AssembleEquipmentManaCost(state, profile, host),
-            Math.Max(0, AssembleEquipmentAnyPowerCost(profile) - Math.Max(0, genericPowerReduction)),
-            AssembleEquipmentPowerCostByTrait(profile), profile.ExperienceCost);
+        AssembleEquipmentProfile profile, CardObjectState host, int powerReduction = 0, bool exhaustUnitInstead = false)
+    {
+        if (exhaustUnitInstead) return new(0, 0, new Dictionary<string, int>(), 0);
+        // An Equip cost has one kind of power, any or one color, so there is one way to reduce it.
+        var power = ReduceSpellPower(AssembleEquipmentAnyPowerCost(profile), AssembleEquipmentPowerCostByTrait(profile), powerReduction)[0];
+        return new(AssembleEquipmentManaCost(state, profile, host), power.GenericPower, power.TypedPower, profile.ExperienceCost);
+    }
 
     private static PaymentCostRules.PaymentPlan EquipmentPaymentPlan(EquipmentCostAmounts amounts,
         AssembleEquipmentProfile profile, string paymentId, string paymentWindow, string player,

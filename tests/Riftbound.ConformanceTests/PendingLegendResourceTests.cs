@@ -19,12 +19,12 @@ public sealed class PendingLegendResourceTests
 
     [Theory]
     [MemberData(nameof(LegendResourceBridgeVerifierTests.PowerSuccessProfiles), MemberType = typeof(LegendResourceBridgeVerifierTests))]
-    public async Task ARealTemperedPaymentCanAcquireLegendPowerAndOnlyEquipmentPowerPays(Profile profile)
+    public async Task ARealTemperedPaymentStaysOpenForItsManaWhileLegendPowerIsGained(Profile profile)
     {
         var initial = WithLegend(TemperedPlayTriggerAuditTests.PositionFor(), profile, new(3, 0));
         initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
             ["HOST"] = Printed("HOST", "SFD·008/221"),
-            ["GEAR"] = Printed("GEAR", "SFD·022/221") with { Tags = [CardObjectTags.EquipmentCard, CardEquipmentKeywordNames.Weapon] } } };
+            ["GEAR"] = Printed("GEAR", "UNL-019/219") with { Tags = [CardObjectTags.EquipmentCard, CardEquipmentKeywordNames.Weapon] } } };
         var game = new Driver(initial); var probe = new Dictionary<string, object?>();
         try
         {
@@ -34,28 +34,16 @@ public sealed class PendingLegendResourceTests
             await game.Top();
             var pending = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
             Assert.Equal("TEMPERED_EQUIPMENT_PAYMENT", pending.PaymentWindow);
-            Assert.Equal(1, pending.PowerCostByTrait[RuneTrait.Red]);
+            Assert.Equal(1, pending.ManaCost); Assert.Empty(pending.PowerCostByTrait);
             Assert.Null(game.State.CardObjects["GEAR"].AttachedToObjectId);
             await Bank(game, profile, probe);
             Assert.Equal(pending, game.State.PendingPayment);
-            var pays = profile.AbilityId == LegendActionAbilityCatalog.OrnnLegendAbilityId;
             var pay = new PayCostCommand(pending.PaymentId, pending.PaymentWindow, ["PAY"]);
-            if (pays) await game.Act("P1", pay);
-            else
-            {
-                await Retained(game, "P1", pay, false);
-                await game.Act("P1", new PayCostCommand(pending.PaymentId, pending.PaymentWindow, ["UNABLE_TO_PAY"]));
-            }
+            await Retained(game, "P1", pay, false);
+            await game.Act("P1", new PayCostCommand(pending.PaymentId, pending.PaymentWindow, ["UNABLE_TO_PAY"]));
             Assert.Null(game.State.PendingPayment); Assert.Empty(game.State.StackItems);
-            Assert.Equal(pays ? "HOST" : null, game.State.CardObjects["GEAR"].AttachedToObjectId);
-            Assert.Equal(pays ? RunePool.Empty : Granted(profile), game.State.RunePools["P1"]);
-            if (pays)
-            {
-                var paid = Assert.Single(game.Events(), e => e.Event.Kind == "COST_PAID"
-                    && Equals(e.Event.Payload.GetValueOrDefault("paymentWindow"), "TEMPERED_EQUIPMENT_PAYMENT")).Event;
-                Assert.Equal("EQUIPMENT", paid.Payload["powerPurpose"]);
-                Assert.Equal(1, paid.Payload["totalPowerCost"]);
-            }
+            Assert.Null(game.State.CardObjects["GEAR"].AttachedToObjectId);
+            Assert.Equal(Granted(profile), game.State.RunePools["P1"]);
             await game.Replay();
         }
         finally { await Export("tempered", profile, initial, game, probe); }
@@ -175,7 +163,7 @@ public sealed class PendingLegendResourceTests
         if (window == "tempered") initial = initial with {
             CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
                 ["HOST"] = Printed("HOST", "SFD·008/221"),
-                ["GEAR"] = Printed("GEAR", "SFD·022/221") with { Tags = [CardObjectTags.EquipmentCard, CardEquipmentKeywordNames.Weapon] } } };
+                ["GEAR"] = Printed("GEAR", "UNL-019/219") with { Tags = [CardObjectTags.EquipmentCard, CardEquipmentKeywordNames.Weapon] } } };
         if (window == "effect-play") initial = initial with {
             CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
                 ["F"] = Printed("F", "SFD·140/221"), ["C"] = Printed("C", "UNL-010/219") } };
@@ -223,7 +211,7 @@ public sealed class PendingLegendResourceTests
     public async Task ARealPaymentDoesNotAdmitViktorsNonresourceLegendAction()
     {
         var profile = new Profile("Viktor", "OGN·265/298", "LEGEND", LegendActionAbilityCatalog.ViktorLegendAbilityId, "none", "payment-negative");
-        var initial = WithLegend(TemperedPlayTriggerAuditTests.PositionFor(), profile, new(7, 0));
+        var initial = WithLegend(TemperedPlayTriggerAuditTests.PositionFor(gear: "UNL-158/219"), profile, new(7, 0));
         var game = new Driver(initial); var probe = new Dictionary<string, object?>();
         try
         {
