@@ -3,6 +3,7 @@ import { motion, useIsPresent } from "motion/react";
 import { choiceObjectIds, isAbility, manaCostAt, manaCostOn, type ActionStep, type ObjectAction } from "../../game/actions";
 import { smallArt } from "../../game/art";
 import { cardInfo, cardName, paymentChoiceLabel } from "../../game/cards";
+import { namePlayers } from "../../game/players";
 import type { Choice, GameObject } from "../../game/types";
 import { client } from "../../net/client";
 import { barPlaces, choosePlace, strayClicks, thingsToPick, type Place } from "./barSpot";
@@ -191,7 +192,7 @@ function Trail({ pick, objects, onBack }: { pick: Pick; objects: Record<string, 
         const id = trail[i];
         // A step left empty by itself had no choice to make, so there is nothing to show or take back.
         if (id === false) return null;
-        const c = id ? s.choices.find((x) => x.id === id) : undefined;
+        const c = id ? namePlayers(s.choices, client.state).find((x) => x.id === id) : undefined;
         const oid = c ? choiceObjectIds(c).find((x) => objects[x]) : undefined;
         // What was paid says what happens to it (摧毁友方单位：X), so it does not read as one more target.
         const name = s.role === "cost" ? paymentChoiceLabel : choiceName;
@@ -278,7 +279,7 @@ export function PickBar({ pick, cardNo, step, choices, otherActions, onOtherActi
             {moving && pick.group.length > 0 && <p className="pickbar__hint pickbar__hint--group">{pick.group.length + 1} 个单位一起移动</p>}
             {/* Keyed by step, so the next step's options come in fresh. */}
             <div className="pickbar__choices" key={pick.step}>
-              {choices
+              {namePlayers(choices, client.state)
                 .filter((c) => !targetTaken(pick, c.id) && !(step.role === "cost" && pick.sel.optionalCosts.includes(c.id)))
                 .map((c) => {
                   // A chip for a card on the table marks that card while pointed at (data-link-id), and the other way round.
