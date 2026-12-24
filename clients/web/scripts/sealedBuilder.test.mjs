@@ -22,8 +22,18 @@ Object.assign(globalThis, {
 // Drawing to text asks each shared value for its state on a server; the page's have only the one.
 const require = createRequire(import.meta.url);
 const React = require("react");
-const { useSyncExternalStore } = React;
+const { useSyncExternalStore, useEffect, useRef } = React;
 React.useSyncExternalStore = (subscribe, get) => useSyncExternalStore(subscribe, get, get);
+// Drawing to text runs no effects either; while this is on they run as the page is drawn, once for each change of
+// what they depend on.
+let effects = false;
+React.useEffect = (run, deps) => {
+  const last = useRef(null);
+  if (!effects) return useEffect(run, deps);
+  if (last.current && deps?.every((d, i) => Object.is(d, last.current[i]))) return;
+  last.current = deps;
+  run();
+};
 const { renderToStaticMarkup } = require("react-dom/server");
 
 const both = {
@@ -31,10 +41,10 @@ const both = {
   resolveId: (id) => (id === "virtual:both" ? "\0both" : null),
   load: (id) =>
     id === "\0both"
-      ? 'export { SealedBuilder } from "/src/ui/sealed/SealedBuilder.tsx"; export { deckTraits, emptySealedDeck, withoutTrait } from "/src/game/sealed.ts"; export { BLANK_BATTLEFIELD, catalogReady, loadCards } from "/src/game/cards.ts";'
+      ? 'export { SealedBuilder } from "/src/ui/sealed/SealedBuilder.tsx"; export { SealedScreen } from "/src/ui/Sealed.tsx"; export { deckTraits, emptySealedDeck, readDraft, withoutTrait } from "/src/game/sealed.ts"; export { BLANK_BATTLEFIELD, catalogReady, loadCards } from "/src/game/cards.ts";'
       : null,
 };
-const { SealedBuilder, deckTraits, emptySealedDeck, withoutTrait, BLANK_BATTLEFIELD, catalogReady, loadCards } = (await runnerImport("virtual:both", { configFile: false, plugins: [both] })).module;
+const { SealedBuilder, SealedScreen, deckTraits, emptySealedDeck, readDraft, withoutTrait, BLANK_BATTLEFIELD, catalogReady, loadCards } = (await runnerImport("virtual:both", { configFile: false, plugins: [both] })).module;
 
 const card = (category, ...colors) => ({ category, colors });
 const CARDS = {
@@ -139,4 +149,61 @@ test("both follow the rule for taking a card out, and an empty deck has nothing 
   assert.deepEqual(buttons({ deck: emptySealedDeck() }), ["清空卡组 (off)"]);
   // Battlefields alone are something to clear.
   assert.deepEqual(buttons({ deck: { ...emptySealedDeck(), battlefields: ["战场甲"] } }), ["清空卡组"]);
+});
+
+/** Opens a sealed room's page as a browser does, with whatever it kept, and makes the changes one after another. */
+function visit(room, { submitted = null, game = 1 } = {}, ...changes) {
+  const seat = { id: "ann", deckSubmitted: Boolean(submitted) };
+  const snapshot = {
+    format: "sealed",
+    sealedPool: POOL,
+    bestOf: 3,
+    players: { ann: seat },
+    timing: { roomStatus: "WAITING" },
+    series: { bestOf: 3, gameNumber: game, phase: "submitting_decks", wins: {}, usedBattlefields: {} },
+    openingSetup: { ownDeck: submitted },
+  };
+  function Visit() {
+    const [at, setAt] = React.useState(0);
+    const page = SealedScreen({ state: { roomId: room, handle: "ann", server: "", pending: false }, snapshot, prompt: null });
+    const builder = page.props.children.find((x) => x?.type === SealedBuilder);
+    // The first draw only settles what the draft starts from; a player's clicks come after it.
+    if (at > 0 && at <= changes.length) builder.props.onChange(changes[at - 1](builder.props.deck));
+    if (at <= changes.length) setAt(at + 1);
+    return null;
+  }
+  effects = true;
+  try {
+    renderToStaticMarkup(React.createElement(Visit));
+  } finally {
+    effects = false;
+  }
+  return readDraft(room, "ann").deck;
+}
+const clear = () => emptySealedDeck();
+
+test("a deck emptied after it was submitted stays empty when the page is opened again", () => {
+  assert.deepEqual(visit("CLEARED", {}, () => DECK), DECK);
+  assert.deepEqual(visit("CLEARED", { submitted: DECK }, clear), emptySealedDeck());
+  assert.deepEqual(visit("CLEARED", { submitted: DECK }), emptySealedDeck());
+  // The next game starts from the deck that was played, and may be emptied again.
+  assert.deepEqual(visit("CLEARED", { submitted: DECK, game: 2 }), DECK);
+  assert.deepEqual(visit("CLEARED", { submitted: DECK, game: 2 }, clear), emptySealedDeck());
+  assert.deepEqual(visit("CLEARED", { submitted: DECK, game: 2 }), emptySealedDeck());
+});
+
+test("a trait that held the whole main deck leaves the rest of the deck as it is", () => {
+  const red = { ...DECK, legendCardNo: "", championCardNo: "", mainDeck: ["红单位", "红英雄"] };
+  const left = withoutTrait(red, "red");
+  assert.deepEqual([left.mainDeck, left.runeDeck], [[], ["灵光符文", "翠意符文"]]);
+  visit("TRAIT", {}, () => red);
+  visit("TRAIT", { submitted: red }, () => left);
+  assert.deepEqual(visit("TRAIT", { submitted: red }), left);
+});
+
+test("a deck submitted on another device still fills a page nothing was chosen on", () => {
+  assert.deepEqual(visit("OTHER", {}), emptySealedDeck());
+  assert.deepEqual(visit("OTHER", { submitted: DECK }), DECK);
+  // And a browser that opens the room for the first time.
+  assert.deepEqual(visit("FRESH", { submitted: DECK }), DECK);
 });

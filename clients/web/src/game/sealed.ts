@@ -144,7 +144,13 @@ export function deckLock(series: MatchSeries | null, meId: string): DeckLock {
 // from the last deck rather than an empty one. It is never sent until the player submits it.
 const key = (roomId: string, handle: string) => `riftbound.web.sealed.${roomId}.${handle}`;
 
-export type SealedDraft = { deck: SealedDeck; packsOpened: number; forGame?: number };
+export type SealedDraft = {
+  deck: SealedDeck;
+  packsOpened: number;
+  forGame?: number;
+  /** The player changed the deck for this game here, so an empty one was emptied on purpose. */
+  edited?: boolean;
+};
 
 export function readDraft(roomId: string, handle: string): SealedDraft {
   try {
