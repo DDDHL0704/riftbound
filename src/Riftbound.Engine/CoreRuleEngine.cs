@@ -16223,7 +16223,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             {
                 "PERMANENT_CONFIRMED" => $"{GameEventText.ObjectName(state, resolvedItem.SourceObjectId, "常驻牌")}确认入场",
                 "STACK_ITEM_SUSPENDED" => $"{GameEventText.StackAction(state, resolvedItem)}等待选择后继续结算",
-                "EFFECT_PLAY_REQUESTED" => $"{GameEventText.StackAction(state, resolvedItem)}等待再次打出卡牌",
+                "EFFECT_PLAY_REQUESTED" => $"{GameEventText.StackAction(state, resolvedItem)}等待打出卡牌",
                 _ => $"{GameEventText.StackAction(state, resolvedItem)}结算"
             };
             var completionEvent = new GameEvent(completionKind, completionText, resolvedPayload);

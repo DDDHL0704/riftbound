@@ -91,6 +91,29 @@ public sealed class BanishEffectPlayTests
         await Replay(initial, driver);
     }
 
+    // These four cards used to be registered twice, which listed one card as two plays.
+    [Theory]
+    [InlineData("RAD·003/167")]
+    [InlineData("RAD·008/167")]
+    [InlineData("RAD·058/167")]
+    [InlineData("RAD·118/167")]
+    public async Task TheBanishedCardIsOfferedOnce(string unit)
+    {
+        var (initial, driver) = await Open(Rescue, unit);
+        var candidate = Assert.Single(ResolutionResult.BuildPrompts(driver.State)["P1"].Candidates!, c => c.Action == CommandTypes.PlayCard);
+        Assert.Equal("HOST", Assert.Single(candidate.Sources!).Id);
+        Assert.Single(Assert.IsAssignableFrom<System.Collections.IEnumerable>(candidate.Metadata!["sourceRequirements"]).Cast<object>());
+        Assert.EndsWith("等待打出卡牌", Assert.Single(driver.Events(), e => e.Event.Kind == "EFFECT_PLAY_REQUESTED").Event.Description);
+        await driver.Act("P1", new PlayCardCommand("HOST", unit, [], Destination: "BASE"));
+        Assert.Equal("BASE", driver.State.ObjectLocations["HOST"].Zone);
+        await Replay(initial, driver);
+    }
+
+    [Fact]
+    public void EveryPlayOfACardIsRegisteredOnce()
+        => Assert.Empty(CardBehaviorRegistry.GetAll().GroupBy(behavior => (behavior.CardNo, behavior.Mode))
+            .Where(plays => plays.Count() > 1).Select(plays => plays.Key));
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
