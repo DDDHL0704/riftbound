@@ -46,8 +46,8 @@ const VERB: [RegExp, string][] = [
 
 /** Options that only add to the pool, after which the server asks the same question again. */
 export const onlyGains = (id: string) => /^(TAP_RUNE|RECYCLE_RUNE|RESOURCE|LEGEND_RESOURCE):/.test(id);
-/** Refusing what is offered, having picked enough, or going back a step: a quieter button after the answers. */
-export const wayOut = (id: string) => /DECLINE|^SKIP$|^DONE$|^CANCEL_/.test(id);
+/** Refusing what is offered, being unable to pay it, having picked enough, or going back a step: a quieter button after the answers. */
+export const wayOut = (id: string) => /DECLINE|^SKIP$|^DONE$|^CANCEL_|^UNABLE_TO_PAY$/.test(id);
 
 const DESTRUCTION = "DESTRUCTION_REPLACEMENT";
 /** Saving a unit for power: 腕豪, 来路不明的武器 (PAY asks its controller when that is the other player), 鲜血祭坛. */

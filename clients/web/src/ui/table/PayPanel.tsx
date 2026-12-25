@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { client } from "../../net/client";
-import { choiceObjectIds, enabledCandidate, isRecycle, isTap } from "../../game/actions";
+import { choiceObjectIds, enabledCandidate } from "../../game/actions";
 import { cardName, nameObjectIds, paymentChoiceLabel } from "../../game/cards";
 import { namePlayers } from "../../game/players";
 import { needsLayout, plainDecline, ruleChoiceParts, wayOut } from "../../game/ruleChoice";
-import type { Choice, GameObject, Prompt } from "../../game/types";
+import type { Choice, GameObject, Prompt, SnapshotPlayer } from "../../game/types";
 import { Card, type HoverHandler } from "../Card";
 import type { PointedLink } from "./hooks";
+import { duePayment, payCommand, pickedShort, runeOf, runesInWords, runesOffered, toggleRune } from "./payment";
+import { costInWords } from "./pick";
 import { RuleChoiceBody } from "./RuleChoice";
 
 /** A choice naming something on the table (a battlefield, a unit) reads as that card; a base as 基地. */
@@ -28,7 +30,7 @@ export function PayPanel({
   prompt,
   kind,
   objects,
-  pool,
+  player,
   onHover,
   badges,
   link,
@@ -37,16 +39,17 @@ export function PayPanel({
   /** Which question a rule choice is. */
   kind?: string | null;
   objects: Record<string, GameObject>;
-  pool?: { mana: number; power: number };
+  player?: SnapshotPlayer;
   onHover: HoverHandler;
   badges?: Map<string, number>;
   link?: PointedLink;
 }) {
   const cand = enabledCandidate(prompt, "PAY_COST");
-  const [recycles, setRecycles] = useState<string[]>([]);
+  /** The runes to recycle, once the player picks among them. */
+  const [runes, setRunes] = useState<string[] | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   useEffect(() => {
-    setRecycles([]);
+    setRunes(null);
     setPicked(null);
   }, [prompt?.promptId]);
   if (!cand) return null;
@@ -87,50 +90,51 @@ export function PayPanel({
       : [];
   const chosen = cardOptions.length === 1 ? cardOptions[0].id : picked;
   const spend: Choice[] = md.paymentChoices ?? [];
-  const resources: Choice[] = steps.length ? steps.slice(1).flatMap((s) => s.choices as Choice[]) : md.paymentResourceChoices ?? [];
-  const recycleOptions = resources.filter((c, i) => isRecycle(c.id) && resources.findIndex((x) => x.id === c.id) === i);
-  // Each option of a rule choice can be paid as it stands and says what it costs, and the server takes exactly one:
-  // nothing is worked out from the pool, and no rune is tapped or recycled on top of it.
-  const cost = ruleChoice ? undefined : (md.cost as { mana?: number; power?: number; powerByTrait?: Record<string, number> } | undefined);
-  const decline = (id: string) => client.submit({ cmdType: "PAY_COST", paymentId: md.paymentId, paymentWindow: md.paymentWindow, paymentChoiceIds: [id] });
-  // The pay command itself taps runes for mana the pool lacks.
-  const tapChoices = [...resources, ...((md.paymentResourceChoices ?? []) as Choice[])].map((c) => c.id).filter((id, i, all) => isTap(id) && all.indexOf(id) === i);
-  const missingMana = Math.max(0, (cost?.mana ?? 0) - (pool?.mana ?? 0));
-  const canTap = tapChoices.length >= missingMana;
-  // Power the pool lacks is covered by recycling runes in the same payment; pick the unpicked ones.
-  const missingPower = Math.max(0, (cost?.power ?? 0) - (pool?.power ?? 0) - recycles.length);
-  const extraRecycles = recycleOptions.map((c) => c.id).filter((id) => !recycles.includes(id)).slice(0, missingPower);
-  const canPay = canTap && extraRecycles.length >= missingPower;
-  const pay = (ids: string[]) =>
-    client.submit({ cmdType: "PAY_COST", paymentId: md.paymentId, paymentWindow: md.paymentWindow, paymentChoiceIds: [...tapChoices.slice(0, missingMana), ...ids, ...recycles, ...extraRecycles] });
+  const due = duePayment(prompt, player, objects);
+  const { cost, pool } = due;
+  const price = costInWords(cost, "");
+  const recycled = runes ?? due.first;
+  const unpaid = due.short || pickedShort(due, recycled);
+  // Which rune goes only matters between colors, and between one that is ready and one that is not.
+  const isTapped = (id: string) => Boolean(objects[runeOf(id)]?.isExhausted);
+  const kindOf = (id: string) => `${due.traits[id]}${isTapped(id)}`;
+  const offered = runesOffered(due, kindOf);
+  const alike = new Set(offered.map(kindOf)).size < 2;
+  const moreSkills = enabledCandidate(prompt, "LEGEND_ACT") ?? enabledCandidate(prompt, "ACTIVATE_ABILITY");
+  const decline = (id: string) => client.submit({ cmdType: "PAY_COST", ...due.payment, paymentChoiceIds: [id] });
+  const pay = (answers: string[]) => client.submit(payCommand(due, answers, recycled));
   const payLabel = (base: string) => {
-    const pre = [missingMana > 0 && `横置 ${missingMana} 枚符文`, missingPower > 0 && `回收 ${missingPower} 枚符文`].filter(Boolean).join("、");
+    const pre = due.short ? "" : runesInWords(due, recycled);
     return pre ? `${pre}并${base}` : base;
   };
-  const toggle = (id: string) => setRecycles((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+  // The server's words for paying leave colors out, or give them as codes.
+  const answerText = (c: Choice) => (price && /^PAY$|^SPEND_/.test(c.id) ? `支付 ${price}` : choiceText(c, objects));
 
   return (
     <div className="panel">
-      {cost && (cost.mana || cost.power) ? (
+      {price && (
         <p className="small">
           需要支付
-          {cost.mana ? <span className="sym sym--mana">{cost.mana}</span> : null}
-          {cost.power ? ` ${cost.power} 符能` : ""}
-          {pool && <span className="muted">（法力池：{pool.mana} 法力，{pool.power} 符能）</span>}
+          {cost.mana ? <span className="sym sym--mana">{cost.mana}</span> : null} {costInWords({ ...cost, mana: 0 }, "")}
+          <span className="muted">
+            （法力池：{pool.mana} 法力，{costInWords({ powerByTrait: pool.powerByTrait, genericPower: pool.power }, "0 符能")}）
+          </span>
         </p>
-      ) : null}
-      {!canPay && <p className="small warn">{canTap ? "符能不足，可回收的符文也不够" : "法力不足，可用的未横置符文也不够"}，只能选择放弃。</p>}
-      {recycleOptions.length > 0 && (
+      )}
+      {due.short && <p className="small warn">{due.short}，{moreSkills ? "先用技能补上，或者放弃" : "只能选择放弃"}。</p>}
+      {!due.short && due.count > 0 && !alike && offered.length > due.count && (
         <div className="panel__group">
           <p className="small">可回收符文来支付符能：</p>
           <div className="choices">
-            {recycleOptions.map((c) => (
-              <label key={c.id} className="chip chip--toggle">
-                <input type="checkbox" checked={recycles.includes(c.id)} onChange={() => toggle(c.id)} />
-                {paymentChoiceLabel(c.id, c.label, objects)}
+            {offered.map((id) => (
+              <label key={id} className="chip chip--toggle">
+                <input type="checkbox" checked={recycled.includes(id)} onChange={() => setRunes(toggleRune(due, recycled, id))} />
+                {paymentChoiceLabel(id, "", objects)}
+                {isTapped(id) && "（已横置）"}
               </label>
             ))}
           </div>
+          {unpaid && <p className="small warn">{unpaid}。</p>}
         </div>
       )}
       {cardOptions.length > 0 && (
@@ -155,24 +159,24 @@ export function PayPanel({
       {steps.length ? (
         <div className="tempo">
           {cardOptions.length > 0 && (
-            <button className="btn btn--wide btn--primary" disabled={!chosen || !canPay} onClick={() => chosen && void pay([chosen])}>
+            <button className="btn btn--wide btn--primary" disabled={!chosen || Boolean(unpaid)} onClick={() => chosen && void pay([chosen])}>
               {payLabel("确认")}
             </button>
           )}
-          {steps[0].choices.filter((c) => !cardOptions.includes(c)).map((c) => (
+          {steps[0].choices.filter((c) => !cardOptions.includes(c) && !(due.covered && c.id === "UNABLE_TO_PAY")).map((c) => (
             <button
               key={c.id}
               className={`btn btn--wide${wayOut(c.id) ? "" : " btn--primary"}`}
-              disabled={!wayOut(c.id) && !canPay}
+              disabled={!wayOut(c.id) && Boolean(unpaid)}
               onClick={() => void (wayOut(c.id) ? decline(c.id) : pay([c.id]))}
             >
-              {wayOut(c.id) ? c.label : payLabel(choiceText(c, objects))}
+              {wayOut(c.id) ? c.label : payLabel(answerText(c))}
             </button>
           ))}
         </div>
       ) : (
-        <button className="btn btn--primary btn--wide" disabled={!canPay} onClick={() => void pay(spend.map((c) => c.id))}>
-          {payLabel(spend.length ? spend.map((c) => c.label).join("，") : "确认支付")}
+        <button className="btn btn--primary btn--wide" disabled={Boolean(unpaid)} onClick={() => void pay(spend.map((c) => c.id))}>
+          {payLabel(price ? `支付 ${price}` : spend.map((c) => c.label).join("，") || "确认支付")}
         </button>
       )}
     </div>
