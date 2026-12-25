@@ -387,13 +387,16 @@ function destinationStep(choices: Choice[] | undefined, label: string): ActionSt
   return [{ key: "destination", role: "destination", label, required: true, choices }];
 }
 
+/** The power of any colour an effect takes in place of the card's own cost (曼舞手雷 again, 魔腾 out of banishment): the server only says it in words. */
+const replacedCost = (req: Record<string, any>) => Number(/ · 以 (\d+) 通用符能替换基础费用/.exec(req.effectPlayReason ?? "")?.[1] ?? 0);
+
 function costLabel(req: Record<string, any>) {
   const parts: string[] = [];
   const mana = req.minimumManaCost ?? req.manaCost;
   if (typeof mana === "number" && mana > 0) parts.push(`${mana} 法力`);
   for (const [trait, n] of Object.entries(req.powerCostByTrait ?? {})) parts.push(`${n} ${traitColor(trait)}符能`);
   const way = wayCost(req);
-  const power = way ? way.power : req.printedPowerCost ?? req.powerCost;
+  const power = way ? way.power : replacedCost(req) || (req.printedPowerCost ?? req.powerCost);
   if (typeof power === "number" && power > 0) parts.push(`${power} ${powerTraitLabel(way?.traits ?? [])}符能`);
   if (typeof req.experienceCost === "number" && req.experienceCost > 0) parts.push(`${req.experienceCost} 经验`);
   return parts.join(" + ");
@@ -662,16 +665,13 @@ export function objectActions(prompt: Prompt | null, objects: Record<string, Gam
 }
 
 /**
- * The cards an effect makes this player play from outside the table: one with no object to click (增援 banishes it from
- * the deck top), or one in a pile while the effect waits on it (幽灵主母 plays a unit from the graveyard, 卡洛克斯 one from
- * the other player's), and the turn stays put until it is played.
+ * The cards offered for a play beside the table. While an effect waits for this player to play a card, that is every card
+ * it lets them play, wherever it is: in the hand (峡谷先锋), a pile (幽灵主母, 卡洛克斯 the other player's) or on its way
+ * from the deck (增援). Otherwise only one with no object to click.
  */
 export function effectPlays(actions: Map<string, ObjectAction[]>, snapshot: Snapshot, me: string, objects: Record<string, GameObject>) {
   const waits = snapshot.timing.pendingEffectPlay?.playerId === me;
-  const inPile = (id: string) => Object.values(snapshot.players).some(({ zones }) => zones.graveyard.includes(id) || zones.banished.includes(id));
-  return [...actions].filter(
-    ([id, list]) => (!objects[id] || (waits && inPile(id))) && list.some((a) => a.cmdType === "PLAY_CARD" || a.cmdType === "REFUSE_PLAY_PAYMENT"),
-  );
+  return [...actions].filter(([id, list]) => (waits || !objects[id]) && list.some((a) => a.cmdType === "PLAY_CARD" || a.cmdType === "REFUSE_PLAY_PAYMENT"));
 }
 
 /**
@@ -686,16 +686,19 @@ const NO_FEE = /^(SHOWCASE|ENTER_READY_CANNOT_MOVE|EXHAUST_LEGEND|EXHAUST_FRIEND
  * the card's text too, as the table does not show it on every unit that has it (踏苔蜥 from its level).
  */
 function mayCost({ requirement: req = {}, optionalCosts, variablePower, steps }: ObjectAction, objects: Record<string, GameObject>, me: string) {
-  const prices = [req.minimumManaCost ?? req.manaCost, ...Object.values(req.manaCostByDestination ?? {}), req.printedPowerCost, req.minimumPrintedPowerShortfall, wayCost(req)?.power];
+  const prices = [req.minimumManaCost ?? req.manaCost, ...Object.values(req.manaCostByDestination ?? {}), req.printedPowerCost, req.minimumPrintedPowerShortfall, wayCost(req)?.power, replacedCost(req)];
   if (variablePower || prices.some((n) => Number(n) > 0) || optionalCosts.some((c) => !NO_FEE.test(c.id))) return true;
   const theirs = (o?: GameObject) => o && (o.controllerId ?? o.ownerId) !== me && ["BASE", "BATTLEFIELD"].includes(o.location?.zone);
   const aimed = steps.some((s) => s.role === "target" && s.choices.some((c) => theirs(objects[c.id])));
   return aimed && Object.values(objects).some((o) => theirs(o) && (o.tags?.some((t) => t.startsWith("法盾")) || cardInfo(o.cardNo)?.effect?.includes("法盾")));
 }
 
-/** The actions without the refusals the server would turn down: a fee of nothing cannot be refused (CN 445.1.b). */
-export function onOffer(actions: Map<string, ObjectAction[]>, objects: Record<string, GameObject>, me: string) {
-  return new Map([...actions].map(([id, list]) => [id, list.filter((a) => a.cmdType !== "REFUSE_PLAY_PAYMENT" || mayCost(a, objects, me))]));
+/**
+ * The actions without the refusals that say nothing of their own: those the server would turn down, as a fee of nothing
+ * cannot be refused (CN 445.1.b), and all of them where the play can be left out as it is (`skippable`), which ends the same.
+ */
+export function onOffer(actions: Map<string, ObjectAction[]>, objects: Record<string, GameObject>, me: string, skippable = false) {
+  return new Map([...actions].map(([id, list]) => [id, list.filter((a) => a.cmdType !== "REFUSE_PLAY_PAYMENT" || (!skippable && mayCost(a, objects, me)))]));
 }
 
 /**

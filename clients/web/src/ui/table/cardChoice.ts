@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { enabledCandidate } from "../../game/actions";
 import { nextStep } from "../../game/cardSteps";
+import { playSkip } from "../../game/effectPlay";
 import { namePlayers } from "../../game/players";
 import type { Candidate, Choice, GameObject, Prompt } from "../../game/types";
 import { client } from "../../net/client";
@@ -36,7 +37,8 @@ export function useCardChoice(prompt: Prompt | null, objects: Record<string, Gam
   useEffect(() => setPicked([]), [prompt?.promptId]);
   // One object per selection, so the table's lit cards are recomputed only when something changed.
   return useMemo(() => {
-    if (!cand) return null;
+    // Leaving out a play an effect asks for is a button beside that play, not a choice of cards.
+    if (!cand || cand === playSkip(prompt)) return null;
     const md = cand.metadata ?? {};
     const steps = cand.selectionSteps ?? [];
     const min = Number(md.requiredCount ?? 0);

@@ -5,8 +5,14 @@ import { runnerImport } from "vite";
 
 const { module: policy } = await runnerImport("./src/ai/policy.ts", { configFile: false });
 /* 踏苔蜥 is known by its text, so the catalog comes in along with the actions. */
-const TEXTS = { "UNL-047/219": { name: "踏苔蜥", category: "单位", colors: [], cost: 3, effect: "{{等级3>}} 我获得{{S}}+1和{{法盾}}。" } };
-const both = { name: "both", resolveId: (id) => (id === "virtual:both" ? id : null), load: (id) => (id === "virtual:both" ? 'export * from "/src/game/actions.ts"; export { catalogReady, loadCards } from "/src/game/cards.ts";' : null) };
+const TEXTS = {
+  "UNL-047/219": { name: "踏苔蜥", category: "单位", colors: [], cost: 3, effect: "{{等级3>}} 我获得{{S}}+1和{{法盾}}。" },
+  "OGN·142/298": { name: "山脉亚龙", category: "单位", colors: ["orange"], cost: 9 },
+  "SFD·024/221": { name: "芮尔", category: "英雄单位", colors: ["red"], cost: 4 },
+  "SFD·009/221": { name: "锯齿短匕", category: "装备", colors: ["red"], cost: 1 },
+  "UNL-083/219": { name: "镜中幻影", category: "法术", colors: ["blue"], cost: 2 },
+};
+const both = { name: "both", resolveId: (id) => (id === "virtual:both" ? id : null), load: (id) => (id === "virtual:both" ? 'export * from "/src/game/actions.ts"; export * from "/src/game/effectPlay.ts"; export { catalogReady, loadCards } from "/src/game/cards.ts";' : null) };
 globalThis.fetch = async () => Response.json(TEXTS);
 const { module: actions } = await runnerImport("virtual:both", { configFile: false, plugins: [both] });
 actions.loadCards();
@@ -72,7 +78,7 @@ for (const level of ["easy", "normal"]) {
   });
 }
 
-test("a card an effect asks for is offered from either player's piles, and from nowhere else on the table", () => {
+test("a card an effect asks for is offered wherever it is, and only while the effect waits for this player", () => {
   const offered = (where, waiting = ME) => {
     const snapshot = board({ waiting });
     const objects = where ? { C1: { objectId: "C1", cardNo: "OGN·096/298" } } : {};
@@ -81,10 +87,55 @@ test("a card an effect asks for is offered from either player's piles, and from 
   };
   // 卡洛克斯 plays a unit of the other player's graveyard; 艾克 taken from the other player is banished to them and played again.
   for (const player of [ME, YOU]) for (const zone of ["graveyard", "banished"]) assert.deepEqual(offered([player, zone]), ["C1"]);
-  // 增援 banishes it from the deck top: there is no object to click. One in hand is clicked there.
-  assert.deepEqual([offered(null), offered([ME, "hand"])], [["C1"], []]);
-  // A card played from a pile without being asked (流转) is played from the pile itself.
-  assert.deepEqual([offered([ME, "graveyard"], null), offered([YOU, "graveyard"], YOU)], [[], []]);
+  // 增援 banishes it from the deck top: there is no object to click. 峡谷先锋 plays one from the hand.
+  assert.deepEqual([offered(null), offered([ME, "hand"])], [["C1"], ["C1"]]);
+  // Without being asked, a card is played from the hand or the pile (流转) itself.
+  for (const zone of ["hand", "graveyard"]) assert.deepEqual([offered([ME, zone], null), offered([ME, zone], YOU)], [[], []]);
+});
+
+test("going on without the play is told apart from a choice of cards, and sends an empty one", () => {
+  const skip = actions.playSkip(prompt(asked(), { without: true }));
+  assert.deepEqual(actions.withoutPlay(skip), { cmdType: "CHOOSE_CARDS", choiceId: "CHOICE", choiceWindow: "EFFECT_PLAY", chosenObjectIds: [] });
+  // The server does not always allow it (every unit in the hand is free), and other cards are chosen in other windows.
+  assert.equal(actions.playSkip(prompt(asked())), undefined);
+  assert.equal(actions.playSkip({ candidates: [candidate("CHOOSE_CARDS", { choiceId: "CHOICE", choiceWindow: "REVEALED_HAND_PLAY" })] }), undefined);
+  assert.equal(actions.playSkip(null), undefined);
+});
+
+test("where the play can be left out, its refusal is not offered as well", () => {
+  const list = (skippable) => actions.onOffer(actions.objectActions(prompt(asked({ printedPowerCost: 1 }), { without: true }), {}), {}, ME, skippable).get("C1").map((a) => a.cmdType);
+  assert.deepEqual([list(true), list(false)], [["PLAY_CARD"], ["PLAY_CARD", "REFUSE_PLAY_PAYMENT"]]);
+});
+
+test("the effect that waits is this player's own, once it asks for the play itself", () => {
+  const waiting = (id, step = "PLAY_CARD") => { const s = board({ waiting: id }); s.timing.pendingEffectPlay.step = step; return actions.effectPlayFor(s, ME); };
+  assert.equal(waiting(ME).playerId, ME);
+  // 透骨尖钉 first has a unit chosen of the opponent's hand.
+  assert.deepEqual([waiting(YOU), waiting(ME, "REVEALED_HAND_CHOICE"), actions.effectPlayFor(board({ waiting: null }), ME)], [null, null, null]);
+});
+
+test("the box says in a sentence what to play, where it goes and what it costs", () => {
+  const AT = [{ id: "BATTLEFIELD:B1", label: "战场" }];
+  const note = (reason, cards, more = {}) => actions.effectPlayNote(reason, cards.map((cardNo) => ({ requirement: asked({ cardNo, sourceZone: "HAND", ...more }) })));
+  const [UNIT, HERO, ARMAMENT, SPELL] = ["OGN·142/298", "SFD·024/221", "SFD·009/221", "UNL-083/219"];
+  // The reasons are the server's own: 峡谷先锋, 前来相助, 芮尔, 斥候标兵 艾娃.
+  const HERALD = "《从手牌打出单位并无视基础法力费用》要求再次打出 · 忽略基础法力，仍需支付符能与额外费用";
+  assert.equal(note(HERALD, [UNIT, HERO]), "从手牌打出一名单位到基地，不用付牌面法力，符能照付。");
+  assert.equal(note("《前来相助》要求再次打出 · 费用减少 3，仍需支付符能", [UNIT], { destinationChoices: AT }), "从手牌打出一名单位到战场，法力费用减少 3，符能照付。");
+  assert.equal(note("《从手牌打出武装，随后触发贴附》要求再次打出 · 忽略基础法力与符能，额外费用仍需支付", [ARMAMENT]), "从手牌打出一件武装，不用付牌面费用。");
+  const AVA = "《进攻后从手牌打出待命牌》要求再次打出 · 从手牌正面朝上打出待命牌，忽略基础法力与符能，额外费用仍需支付；单位须打到技能来源当前所在的位置";
+  assert.equal(note(AVA, [SPELL, UNIT], { destinationChoices: AT }), "从手牌打出一张待命牌，不用付牌面费用。");
+  // Nothing in the hand fits: it says so, rather than nothing.
+  assert.equal(note(HERALD, []), "现在没有能打出的牌。");
+  // A card from elsewhere is there to be seen: only its price is said (蚀魂夜, 传送门大营救, 曼舞手雷, 增援). 法盾 or a dearer
+  // battlefield may still add to it, so it is the printed cost that is waived, unless every cost is.
+  const other = (terms) => note(`《效果》要求再次打出 · ${terms}`, [UNIT], { sourceZone: "GRAVEYARD" });
+  assert.equal(other("忽略基础法力，仍需支付符能与额外费用"), "不用付牌面法力，符能照付。");
+  assert.equal(other("忽略基础法力与符能，额外费用仍需支付"), "不用付牌面费用。");
+  assert.equal(other("忽略一切费用；不能支付额外费用；必须打到指定战场"), "不用付费用。");
+  assert.equal(other("以 1 通用符能替换基础费用，额外费用仍需支付"), "牌面费用换成 1 点任意符能。");
+  assert.equal(other("费用减少 5，仍需支付符能"), "法力费用减少 5，符能照付。");
+  assert.equal(other("正常支付法力、符能及额外费用"), "照常付费。");
 });
 
 /** What the page offers of a card an effect asks for: `also` are other cards on the table. */
@@ -152,6 +203,19 @@ test("a card in the graveyard with two ways to be played has a button for each, 
   assert.deepEqual(calls, ["closed", "played", "closed", "played"]);
   const sent = pressed.map((a) => actions.buildCommand(a, { targets: [], optionalCosts: [] }).optionalCosts);
   assert.deepEqual(sent, [["NORMAL_GRAVEYARD_PLAY"], []]);
+});
+
+test("a card played for 1 power of any colour in place of its cost says so, and is not free", () => {
+  // 曼舞手雷 played again, 魔腾 out of banishment. With that power in the pool nothing is short, and the server names the price in words alone.
+  const again = { cardNo: "UNL-020/219", manaCost: 2, minimumManaCost: 0, effectPlayReason: "《曼舞手雷》要求再次打出 · 以 1 通用符能替换基础费用，额外费用仍需支付" };
+  const [play] = actions.objectActions(prompt(asked(again)), {}).get("C1");
+  assert.equal(play.detail, "1 符能");
+  assert.deepEqual(offered(again), WITH_REFUSAL);
+  // Where a place adds mana, both are said.
+  const dearer = actions.objectActions(prompt(asked({ ...again, manaCostByDestination: { BASE: 0, "BATTLEFIELD:B1": 1 } })), {}).get("C1")[0];
+  assert.deepEqual(["BASE", "BATTLEFIELD:B1"].map((at) => actions.detailAt(dearer, at)), ["1 符能", "1 法力 + 1 符能"]);
+  // Waived altogether, it is free.
+  assert.equal(actions.objectActions(prompt(asked({ ...again, effectPlayReason: "《传送门大营救》要求再次打出 · 忽略基础法力与符能，额外费用仍需支付" })), {}).get("C1")[0].detail, "免费");
 });
 
 test("流转 is offered at its own power, not at the printed one", () => {
