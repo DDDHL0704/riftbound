@@ -99,7 +99,15 @@ export type Zones = {
   championZone: string[];
 };
 
-export type RunePool = { mana: number; power: number; untypedPower: number; powerByTrait: Record<string, number> };
+export type RunePool = {
+  mana: number;
+  power: number;
+  untypedPower: number;
+  powerByTrait: Record<string, number>;
+  /** Power that only equipment may use (奥恩), and only the play of a unit or equipment (莫德凯撒); not counted in `power`. */
+  equipmentOnlyPower?: number;
+  unitOrEquipmentPlayOnlyPower?: number;
+};
 
 export type SnapshotPlayer = {
   id: string;

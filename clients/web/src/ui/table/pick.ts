@@ -606,7 +606,7 @@ export function plainPlay({ action, sel }: Pick) {
   return !chosen && !action.optionalCosts.length && !action.powerShortfall && !action.variablePower && !targetDependentCosts && !costsByChoice;
 }
 
-type QuotedCost = NonNullable<PlayCostQuote["cost"]>;
+export type QuotedCost = NonNullable<PlayCostQuote["cost"]>;
 const FREE = "免费";
 const sum = (ns: number[]) => ns.reduce((a, n) => a + n, 0);
 
@@ -619,7 +619,7 @@ const amountsOf = (id = "") => Object.fromEntries([...id.matchAll(/(\w+):(\d+)/g
 type Part = { colors: string[]; power: number };
 
 /** The colored power in a quoted cost, each color a part of its own. */
-const asSplit = (cost: QuotedCost): Part[] => Object.entries(cost.powerByTrait ?? {}).flatMap(([t, power]) => (power > 0 ? [{ colors: [t], power }] : []));
+export const asSplit = (cost: QuotedCost): Part[] => Object.entries(cost.powerByTrait ?? {}).flatMap(([t, power]) => (power > 0 ? [{ colors: [t], power }] : []));
 
 /**
  * How much of a quoted cost is sure to be of one of the card's colors: what the player named it for, less what a reduction
@@ -654,7 +654,7 @@ function coloredParts(pick: Pick, cost: QuotedCost): Part[] {
  * The power a quoted cost lacks in a pool, counted as the server does: power of any color pays a color too, another
  * color does not. `colored` is the part only `colors` can make up, `all` the whole of it.
  */
-function powerLack(cost: QuotedCost, parts: Part[], pool = cost.availablePowerByTrait ?? {}) {
+export function powerLack(cost: QuotedCost, parts: Part[], pool = cost.availablePowerByTrait ?? {}) {
   const left = { ...pool };
   const short = parts.flatMap(({ colors, power }) => {
     let lack = power;
@@ -721,14 +721,14 @@ export const withoutDoubtful = (pick: Pick): Pick | null =>
   pick.doubtful?.length ? withCosts(pick, pick.sel.optionalCosts.filter((c) => c !== pick.doubtful![0])) : null;
 
 /** A quoted cost in words, as the title gives it. */
-function costInWords(cost: QuotedCost) {
+export function costInWords(cost: Partial<QuotedCost>, nothing = FREE) {
   const parts = [
     [cost.mana, "法力"],
     ...Object.entries(cost.powerByTrait ?? {}).map(([t, n]) => [n, `${traitColor(t)}符能`]),
     [cost.genericPower, "符能"],
     [cost.experience, "经验"],
   ];
-  return parts.flatMap(([n, unit]) => (n ? [`${n} ${unit}`] : [])).join(" + ") || FREE;
+  return parts.flatMap(([n, unit]) => (n ? [`${n} ${unit}`] : [])).join(" + ") || nothing;
 }
 
 /**

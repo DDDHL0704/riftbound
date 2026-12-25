@@ -271,7 +271,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, effectPlay, pl
           <QuantityPanel prompt={prompt} q={quantity} pending={state.pending} />
         ) : (
           enabledCandidate(prompt, "PAY_COST") && (
-            <PayPanel prompt={prompt} kind={ruleKind} objects={objects} pool={snapshot.players[meId]?.runePool} onHover={onHover} badges={badges} link={link} />
+            <PayPanel prompt={prompt} kind={ruleKind} objects={objects} player={snapshot.players[meId]} onHover={onHover} badges={badges} link={link} />
           )
         )}
         <GenericPanel prompt={prompt} />
