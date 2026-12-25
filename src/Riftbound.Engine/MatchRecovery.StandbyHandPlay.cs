@@ -35,7 +35,7 @@ public static partial class MatchRecoveryValidator
                     && TryReadObjectString(input, "paymentWindow", out var window) && window?.Trim() == CoreRuleEngine.TriggerCostWindow
                     && TryReadObjectStringList(input, "paymentChoiceIds", out var choices)
                     // Runes tapped or recycled in the same payment are listed beside the answer.
-                    && choices.Select(choice => choice.Trim()).Where(choice => !CoreRuleEngine.IsPaymentResourceActionId(choice))
+                    && choices.Select(choice => choice.Trim()).Where(choice => !CoreRuleEngine.IsRunePaymentResourceActionId(choice))
                         .SequenceEqual(["PAY"])))
                 errors.Add("standby hand effect-play receipt is not bound to accepted payment history");
         }

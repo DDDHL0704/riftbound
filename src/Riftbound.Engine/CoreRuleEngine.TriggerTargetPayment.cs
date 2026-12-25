@@ -87,6 +87,15 @@ public sealed partial class CoreRuleEngine
             : HasLegendConquestTarget(item) ? LegendConquestTargets(state, item)
             : item.FieldContext is not null ? FieldTriggerTargets(state, item) : null;
 
+    // This window names the colored power apart from PowerCost.
+    private static PaymentCostRules.PaymentPlan TriggerTargetPaymentPlan(PendingPaymentState pending, StackItemState item)
+        => new(pending.PaymentId, pending.PaymentWindow, item.ControllerId,
+            baseManaCost: pending.ManaCost, totalManaCost: pending.ManaCost, genericPowerCost: pending.PowerCost,
+            totalPowerCost: pending.PowerCost + pending.PowerCostByTrait.Values.Sum(),
+            powerCostByTrait: pending.PowerCostByTrait, experienceCost: pending.ExperienceCost, sourceObjectId: item.SourceObjectId,
+            manaPurpose: SkillCostManaPurpose(item),
+            powerPurpose: PlayedForSkillCost(item) is { } played ? PowerPurposeForPlay(played) : PowerPaymentPurpose.Other);
+
     private static ResolutionResult ResolveTriggerTargetPayment(MatchState state, PlayerIntent intent, PendingPaymentState pending,
         IReadOnlyList<string> choices, int rawCount)
     {
@@ -98,20 +107,18 @@ public sealed partial class CoreRuleEngine
         if (choices[0] == "DECLINE" || item.TargetObjectIds.Any(id => !legal.Contains(id)
             || item.TargetGenerations![id] != state.CardObjects.GetValueOrDefault(id)?.ObjectGeneration))
             return DiscardUnconfirmedTrigger(new(true, null, next, [], ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next)), item);
-        var plan = new PaymentCostRules.PaymentPlan(pending.PaymentId, pending.PaymentWindow, intent.PlayerId,
-            baseManaCost: pending.ManaCost, totalManaCost: pending.ManaCost, genericPowerCost: pending.PowerCost,
-            totalPowerCost: pending.PowerCost + pending.PowerCostByTrait.Values.Sum(),
-            powerCostByTrait: pending.PowerCostByTrait, experienceCost: pending.ExperienceCost, sourceObjectId: item.SourceObjectId);
+        var plan = TriggerTargetPaymentPlan(pending, item);
         var committed = PaymentCostRules.TryCommitPayment(plan, state.RunePools, state.PlayerExperience, state: state);
         if (!committed.Accepted) return RejectWithCorePrompts(state, "资源不足；可先使用资源技能或放弃此触发技能。", ErrorCodes.InsufficientCost);
         next = next with { RunePools = committed.RunePools, PlayerExperience = committed.PlayerExperience };
         if (item.FieldContext is { Kind: PaidUnitStunKind, PaidUnitTrigger: { } paid })
             item = item with { FieldContext = item.FieldContext with { PaidUnitTrigger = paid with { CostPaid = true } } };
+        var details = item.StandbyObserver?.Unit is not null || item.UnitEvent is not null || item.ReadyObjectTrigger is not null || item.FieldContext?.Kind is PaidUnitStunKind or PaidUnitDestroyKind ? new Dictionary<string, object?> {
+                ["sourceObjectId"] = ResolutionResult.VisibleObjectIdForViewer(next, item.SourceObjectId, ProjectionViewers.Spectator) }
+            : new Dictionary<string, object?>();
+        AddRestrictedResourcesSpent(details, state, committed, item.ControllerId);
         var completed = CompleteTriggerTargetConfirmation(next, item, [new("COST_PAID", "支付触发技能费用",
-            PaymentCostRules.BuildCostPaidPayload(plan, committed.RunePools, committed.PlayerExperience,
-                item.StandbyObserver?.Unit is not null || item.UnitEvent is not null || item.ReadyObjectTrigger is not null || item.FieldContext?.Kind is PaidUnitStunKind or PaidUnitDestroyKind ? new Dictionary<string, object?> {
-                    ["sourceObjectId"] = ResolutionResult.VisibleObjectIdForViewer(next, item.SourceObjectId, ProjectionViewers.Spectator) }
-                    : new Dictionary<string, object?>()))]);
+            PaymentCostRules.BuildCostPaidPayload(plan, committed.RunePools, committed.PlayerExperience, details))]);
         return completed.Accepted ? completed : RejectWithCorePrompts(state, completed.ErrorMessage!, ErrorCodes.InvalidTarget);
     }
 }

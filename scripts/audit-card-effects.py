@@ -3278,9 +3278,10 @@ def battle_win_and_paid_combat_route(card: dict, clause: dict, sources: Sources)
             ("CoreRuleEngine.cs", "ResolvePendingPayCost", [
                 "intent.PlayerId, pendingPayment.PlayerId", "pendingPayment.PaymentWindow == TriggerCostWindow",
                 "return ResolveTriggerCostPayment(state, intent, pendingPayment, submittedChoices, paymentChoiceIds.Count)"]),
+            ("CoreRuleEngine.TriggerCosts.cs", "TriggerCostPaymentPlan", ["powerCostByTrait: pending.PowerCostByTrait"]),
             ("CoreRuleEngine.TriggerCosts.cs", "ResolveTriggerCostPayment", [
                 'choices[0] == "DECLINE"', "CompleteTriggerCost(state, item, null, [])",
-                "powerCostByTrait: pending.PowerCostByTrait", "PaymentCostRules.TryCommitPayment(",
+                "TriggerCostPaymentPlan(state, pending, item)", "PaymentCostRules.TryCommitPayment(",
                 "RunePools = committed.RunePools", "Power: LeadingTriggerCost(item)!.Power", "CompleteTriggerCost(paid, item, receipt, events)"]),
             ("CoreRuleEngine.TriggerCosts.cs", "CompleteTriggerCost", [
                 "item with { TriggerCost = receipt }", '"TRIGGER_CONFIRMED"']),
