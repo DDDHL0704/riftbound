@@ -2875,7 +2875,7 @@ internal static partial class ActionPromptBuilder
             if (CoreRuleEngine.RecyclesRunesBeforePaying(payment)) {
                 var runes = PendingPaymentResourceChoiceDtos(state, payment)
                     .Where(choice => TryParseRecycleRunePaymentActionId(choice.Id, out _)).ToArray();
-                for (var missing = Math.Min(CoreRuleEngine.PendingPowerShortfall(state, payment), runes.Length); missing > 0; missing--)
+                for (var missing = Math.Min(CoreRuleEngine.PendingPaymentShortfall(state, payment).Power, runes.Length); missing > 0; missing--)
                     AddSelectionStep(steps, "target", "可选回收符文以支付符能；放弃时不选", false, runes);
             }
             selectionSteps = steps;
@@ -5036,6 +5036,19 @@ internal static partial class ActionPromptBuilder
             ["availablePowerWithPaymentResources"] = reachability.MaximumTotal,
             ["availablePowerByTraitWithPaymentResources"] = reachability.TraitUpperBounds()
         };
+        // Tapping the first missingMana runes offered and recycling the first missingPower pays when payable is true.
+        // Whoever picks other runes checks their colors against usablePool, since a restricted resource may pay as well.
+        // A rule choice asks a question instead, and its options carry their own prices.
+        if (payment.PaymentWindow != CoreRuleEngine.RuleChoiceWindow)
+        {
+            var usable = CoreRuleEngine.PendingPaymentUsablePool(state, payment);
+            view["usablePool"] = new Dictionary<string, object?> {
+                ["mana"] = usable.Mana, ["power"] = usable.Power, ["powerByTrait"] = usable.PowerByTrait };
+            var missing = CoreRuleEngine.PendingPaymentShortfall(state, payment);
+            view["missingMana"] = missing.Mana;
+            view["missingPower"] = missing.Power;
+            view["payable"] = CoreRuleEngine.CanPayPendingPayment(state, payment);
+        }
         return WithPowerCapacity(view, reachability);
     }
 

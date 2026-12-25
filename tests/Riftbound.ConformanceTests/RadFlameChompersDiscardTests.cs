@@ -201,6 +201,8 @@ public sealed class RadFlameChompersDiscardTests
         await Choose(game, "P1", Chompers);
 
         Assert.False(game.PromptFor("P1").Actionable);
+        Assert.DoesNotContain("missingPower", Assert.Single(game.PromptFor("P2").Candidates!,
+            candidate => candidate.Action == CommandTypes.PayCost).Metadata!.Keys);
         var pay = Payment(game, "P2", "PAY_RED:P2-RED");
         await Reject(game, "P1", pay);
         await game.Act("P2", pay);

@@ -634,10 +634,44 @@ public sealed partial class CoreRuleEngine
         => item.TargetObjectIds.All(id => state.CardObjects.GetValueOrDefault(id)?.ObjectGeneration == item.TargetGenerations![id])
             && item.TargetObjectIds.All(UnitEventInstructionTargets(state, item).Contains);
 
-    private static PowerPaymentPurpose TriggerCostPowerPurpose(MatchState state, StackItemState? item)
-        => item?.GraveyardPlay is not null ? PowerPaymentPurpose.PlayUnit
-            : item is not null && state.CardObjects.TryGetValue(item.SourceObjectId, out var source)
+    // Paying a skill to play its own source from the graveyard is paying to play that card, so resources restricted
+    // to playing such a card may pay (official Radiance FAQ on Immortal Phoenix and Careful Restorer).
+    private static CardBehaviorDefinition? PlayedForSkillCost(StackItemState item)
+        => (item.GraveyardPlay is not null || IsUnitEventSelfGraveSpellPlay(item)
+                || item.HighCostPlayObserver is { } highCost && HighCostPlaysSourceFromGraveyard(highCost.CardNo))
+            && item.CardNo is { } cardNo && CardBehaviorRegistry.TryGetByCardNo(cardNo, out var behavior) ? behavior : null;
+
+    private static PowerPaymentPurpose TriggerCostPowerPurpose(MatchState state, StackItemState item)
+        => PlayedForSkillCost(item) is { } played ? PowerPurposeForPlay(played)
+            : state.CardObjects.TryGetValue(item.SourceObjectId, out var source)
                 && source.Tags.Contains(CardObjectTags.EquipmentCard) ? PowerPaymentPurpose.Equipment : PowerPaymentPurpose.Other;
+
+    private static ManaPaymentPurpose SkillCostManaPurpose(StackItemState item)
+        => PlayedForSkillCost(item) is { } played ? ManaPurposeForPlay(played) : ManaPaymentPurpose.Other;
+
+    // This window counts the colored power in PowerCost.
+    private static PaymentCostRules.PaymentPlan TriggerCostPaymentPlan(MatchState state, PendingPaymentState pending, StackItemState item)
+        => new(pending.PaymentId, pending.PaymentWindow, item.ControllerId,
+            baseManaCost: pending.ManaCost, totalManaCost: pending.ManaCost,
+            genericPowerCost: pending.PowerCost - pending.PowerCostByTrait.Values.Sum(), totalPowerCost: pending.PowerCost,
+            powerCostByTrait: pending.PowerCostByTrait,
+            legalPaymentChoiceIds: pending.LegalPaymentChoiceIds,
+            reason: pending.Reason, sourceObjectId: item.SourceObjectId,
+            manaPurpose: SkillCostManaPurpose(item), powerPurpose: TriggerCostPowerPurpose(state, item));
+
+    // The pools shown with a payment leave restricted resources out, so what they paid is named apart.
+    private static void AddRestrictedResourcesSpent(Dictionary<string, object?> details, MatchState state,
+        PaymentCostRules.PaymentCommitResult committed, string player)
+    {
+        var before = state.RunePools.GetValueOrDefault(player, RunePool.Empty);
+        var after = committed.RunePools.GetValueOrDefault(player, RunePool.Empty);
+        if (before.SpellOnlyMana != after.SpellOnlyMana) details["spellOnlyManaSpent"] = before.SpellOnlyMana - after.SpellOnlyMana;
+        if (before.UnitPlayOrUnitAbilityOnlyMana != after.UnitPlayOrUnitAbilityOnlyMana)
+            details["unitPlayOrUnitAbilityOnlyManaSpent"] = before.UnitPlayOrUnitAbilityOnlyMana - after.UnitPlayOrUnitAbilityOnlyMana;
+        if (before.UnitOrEquipmentPlayOnlyPower == after.UnitOrEquipmentPlayOnlyPower) return;
+        details["unitOrEquipmentPlayOnlyPowerSpent"] = before.UnitOrEquipmentPlayOnlyPower - after.UnitOrEquipmentPlayOnlyPower;
+        details["remainingUnitOrEquipmentPlayOnlyPower"] = after.UnitOrEquipmentPlayOnlyPower;
+    }
 
     private static ResolutionResult ResolveTriggerCostPayment(MatchState state, PlayerIntent intent, PendingPaymentState pending,
         IReadOnlyList<string> choices, int rawCount)
@@ -649,23 +683,11 @@ public sealed partial class CoreRuleEngine
             return RejectWithCorePrompts(state, "请选择支付或放弃。", ErrorCodes.InvalidTarget);
         if (choices[0] == "DECLINE" || StagesTargetsForCost(item) && !StagedTargetsRemain(state, item))
             return CompleteTriggerCost(state, item, null, []);
-        var plan = new PaymentCostRules.PaymentPlan(pending.PaymentId, pending.PaymentWindow, intent.PlayerId,
-            baseManaCost: pending.ManaCost, totalManaCost: pending.ManaCost,
-            genericPowerCost: pending.PowerCost - pending.PowerCostByTrait.Values.Sum(), totalPowerCost: pending.PowerCost,
-            powerCostByTrait: pending.PowerCostByTrait,
-            legalPaymentChoiceIds: pending.LegalPaymentChoiceIds,
-            reason: pending.Reason, sourceObjectId: item.SourceObjectId,
-            powerPurpose: TriggerCostPowerPurpose(state, item));
+        var plan = TriggerCostPaymentPlan(state, pending, item);
         var committed = PaymentCostRules.TryCommitPayment(plan, state.RunePools, state.PlayerExperience, state: state);
         if (!committed.Accepted) return RejectWithCorePrompts(state, "资源不足，可以先使用符文或反应资源技能，或放弃此技能。", ErrorCodes.InsufficientCost);
         var details = new Dictionary<string, object?> { ["sourceObjectId"] = item.FieldContext?.Kind is EquipmentDeathReturnKind or StunMoveSourceKind || HasLastBreathSourceRecycleCost(item) ? ResolutionResult.VisibleObjectIdForViewer(state, item.SourceObjectId, ProjectionViewers.Spectator) : item.SourceObjectId };
-        var restrictedBefore = state.RunePools[item.ControllerId].UnitOrEquipmentPlayOnlyPower;
-        var restrictedAfter = committed.RunePools[item.ControllerId].UnitOrEquipmentPlayOnlyPower;
-        if (restrictedBefore != restrictedAfter)
-        {
-            details["unitOrEquipmentPlayOnlyPowerSpent"] = restrictedBefore - restrictedAfter;
-            details["remainingUnitOrEquipmentPlayOnlyPower"] = restrictedAfter;
-        }
+        AddRestrictedResourcesSpent(details, state, committed, item.ControllerId);
         if (item.BattlefieldConquestMight is not null || item.UnitConquestReturn is not null || BattlefieldConquestReturnsUnitAsCost(item)) {
             details["reason"] = item.EffectKind; details["paymentChoiceIds"] = choices.ToArray();
             details["mana"] = pending.ManaCost; details["power"] = pending.PowerCost;

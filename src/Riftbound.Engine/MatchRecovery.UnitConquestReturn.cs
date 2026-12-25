@@ -131,7 +131,7 @@ public static partial class MatchRecoveryValidator
                 && TryReadObjectLong(e.Event.Payload, "experienceCost", out var experience) && experience == 0
                 && TryReadObjectStringList(e.Event.Payload, "paymentChoiceIds", out var choices)
                 // Runes tapped in the same payment are listed beside the answer.
-                && choices.Where(choice => !CoreRuleEngine.IsPaymentResourceActionId(choice)).SequenceEqual([$"SPEND_MANA:{receipt.Mana}"]))
+                && choices.Where(choice => !CoreRuleEngine.IsRunePaymentResourceActionId(choice)).SequenceEqual([$"SPEND_MANA:{receipt.Mana}"]))
                 .Take(2).ToArray();
             // Typed callers retain their original arguments; the payment executor trims text.
             if (payments.Length != 1 || !commands.Any(command => command.Accepted && command.PlayerId == item.ControllerId

@@ -14,7 +14,7 @@ public sealed class TriggerPowerRecyclePaymentTests
 {
     private const string Ava = "OGN·107/298", Draw = "OGN·083/298";
 
-    private static MatchState Runes(MatchState state, params (string Id, string Trait, bool Ready)[] runes)
+    internal static MatchState Runes(MatchState state, params (string Id, string Trait, bool Ready)[] runes)
     {
         foreach (var (id, trait, ready) in runes)
             state = CommonTriggerTimingTests.Change(VoluntaryPaymentResourceChoicesTests.WithRune(state, trait, id),
@@ -22,7 +22,7 @@ public sealed class TriggerPowerRecyclePaymentTests
         return state;
     }
 
-    private static MatchState Pool(MatchState state, RunePool pool)
+    internal static MatchState Pool(MatchState state, RunePool pool)
         => state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = pool } };
 
     private static PendingPaymentState Payment(Driver game, string window)
@@ -32,7 +32,7 @@ public sealed class TriggerPowerRecyclePaymentTests
         return payment;
     }
 
-    private static PayCostCommand Pay(MatchState state, params string[] choices)
+    internal static PayCostCommand Pay(MatchState state, params string[] choices)
         => new(state.PendingPayment!.PaymentId, state.PendingPayment.PaymentWindow, choices);
 
     // The payer's prompt and every snapshot offer the same resource actions, and the prompt has one step for each missing power.
@@ -165,11 +165,13 @@ public sealed class TriggerPowerRecyclePaymentTests
         Assert.Equal(2, Payment(game, "TRIGGER_COST_CONFIRMATION").PowerCost);
         if (equipmentPower)
         {
+            PendingPaymentShortfallTests.Shortfall(game.State, 0, 1, true, (0, 1));
             AssertOffered(game, 1, "RECYCLE_RUNE:A-RED", "RECYCLE_RUNE:B-RED", "RECYCLE_RUNE:C-ORANGE");
             await game.Act("P1", Pay(game.State, "PAY", "RECYCLE_RUNE:A-RED"));
         }
         else
         {
+            PendingPaymentShortfallTests.Shortfall(game.State, 0, 2, true);
             AssertOffered(game, 2, "RECYCLE_RUNE:A-RED", "RECYCLE_RUNE:C-ORANGE", "RECYCLE_RUNE:B-RED");
             await Reject(game.State, "P1", Pay(game.State, "PAY", "RECYCLE_RUNE:A-RED", "RECYCLE_RUNE:B-RED"));
             await game.Act("P1", Pay(game.State, "PAY", "RECYCLE_RUNE:A-RED", "RECYCLE_RUNE:C-ORANGE"));

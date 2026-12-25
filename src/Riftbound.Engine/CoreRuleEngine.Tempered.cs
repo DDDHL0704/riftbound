@@ -221,6 +221,11 @@ public sealed partial class CoreRuleEngine
         => EquipmentCosts(state, profile, state.CardObjects[item.SourceObjectId], powerReduction: 1,
             exhaustUnitInstead: item.Tempered!.Costs?.ExhaustInstead == true);
 
+    private static PaymentCostRules.PaymentPlan TemperedPaymentPlan(MatchState state, StackItemState item,
+        AssembleEquipmentProfile profile, string paymentId)
+        => EquipmentPaymentPlan(TemperedAmounts(state, item, profile), profile, paymentId,
+            TemperedPaymentWindow, item.ControllerId, item.SourceObjectId, [], []);
+
     private static bool NeedsTemperedBaseCost(StackItemState item, AssembleEquipmentProfile profile)
         => profile.HasExhaustUnitAlternative && item.Tempered!.Costs?.ExhaustInstead is null;
 
@@ -287,8 +292,7 @@ public sealed partial class CoreRuleEngine
         if (!ValidTemperedPayment(state, payment) || choices.Count != 1 || rawCount != 1 || choices[0] is not ("PAY" or "UNABLE_TO_PAY"))
             return RejectWithCorePrompts(state, "百炼费用支付状态不再合法。", ErrorCodes.InvalidTarget);
         var item = state.StackItems[^1]; TemperedGear(state, item, out _, out var profile);
-        var plan = EquipmentPaymentPlan(TemperedAmounts(state, item, profile), profile, payment.PaymentId,
-            TemperedPaymentWindow, item.ControllerId, item.SourceObjectId, [], []);
+        var plan = TemperedPaymentPlan(state, item, profile, payment.PaymentId);
         var canPay = PaymentCostRules.AuthorizePayment(plan, state.RunePools.GetValueOrDefault(item.ControllerId, RunePool.Empty),
             state.PlayerExperience.GetValueOrDefault(item.ControllerId), state: state).Accepted;
         if (choices[0] == "PAY" && !canPay) return RejectWithCorePrompts(state, "资源不足，可以先使用符文或反应资源技能。", ErrorCodes.InsufficientCost);
@@ -319,8 +323,7 @@ public sealed partial class CoreRuleEngine
             return NoopStackResolutionResult(state);
         var amounts = TemperedAmounts(state, item, profile);
         var payment = TemperedPayment(item, amounts);
-        var plan = EquipmentPaymentPlan(amounts, profile, payment.PaymentId, TemperedPaymentWindow,
-            item.ControllerId, item.SourceObjectId, [], []);
+        var plan = TemperedPaymentPlan(state, item, profile, payment.PaymentId);
         var commit = PaymentCostRules.TryCommitPayment(plan, state.RunePools, state.PlayerExperience, state: state);
         if (!commit.Accepted) return NoopStackResolutionResult(state) with { PendingPayment = payment,
             StackItems = state.StackItems, Events = [new("PAYMENT_WINDOW_OPENED", "等待支付百炼引用的装配费用",

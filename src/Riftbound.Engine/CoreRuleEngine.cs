@@ -9621,7 +9621,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return choiceId.StartsWith(RecycleRunePaymentOptionalCostPrefix, StringComparison.Ordinal);
     }
 
-    internal static bool IsPaymentResourceActionId(string choiceId)
+    private static bool IsPaymentResourceActionId(string choiceId)
     {
         return IsTapRunePaymentResourceActionId(choiceId)
             || IsRecycleRunePaymentResourceActionId(choiceId)
