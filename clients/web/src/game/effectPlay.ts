@@ -18,11 +18,15 @@ export function playSkip(prompt: Prompt | null) {
 /** The command that goes on without the play. */
 export const withoutPlay = ({ action, metadata }: Candidate) => ({ cmdType: action, choiceId: metadata?.choiceId, choiceWindow: metadata?.choiceWindow, chosenObjectIds: [] });
 
-/** The server's terms for the price, as a player says them; extra costs are asked for by the play itself. */
+/**
+ * The server's terms for the price, as a player says them. They are about the printed cost: 法盾 or a battlefield that
+ * makes cards dearer still adds to it, unless every cost is waived. Extra costs are asked for by the play itself.
+ */
 function priceWords(terms: string) {
-  if (/^以 1 通用符能/.test(terms)) return "只付 1 点任意符能";
-  if (/^忽略一切费用|忽略基础法力与符能/.test(terms)) return "不用付费用";
-  if (/^忽略基础法力/.test(terms)) return "不用付法力，符能照付";
+  if (/^以 1 通用符能/.test(terms)) return "牌面费用换成 1 点任意符能";
+  if (/^忽略一切费用/.test(terms)) return "不用付费用";
+  if (/忽略基础法力与符能/.test(terms)) return "不用付牌面费用";
+  if (/^忽略基础法力/.test(terms)) return "不用付牌面法力，符能照付";
   if (/^费用减少/.test(terms)) return terms.replace(/^费用减少 (\d+).*/, "法力费用减少 $1，符能照付");
   return /^正常支付/.test(terms) ? "照常付费" : terms;
 }

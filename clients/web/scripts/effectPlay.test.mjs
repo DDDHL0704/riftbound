@@ -120,19 +120,20 @@ test("the box says in a sentence what to play, where it goes and what it costs",
   const [UNIT, HERO, ARMAMENT, SPELL] = ["OGN·142/298", "SFD·024/221", "SFD·009/221", "UNL-083/219"];
   // The reasons are the server's own: 峡谷先锋, 前来相助, 芮尔, 斥候标兵 艾娃.
   const HERALD = "《从手牌打出单位并无视基础法力费用》要求再次打出 · 忽略基础法力，仍需支付符能与额外费用";
-  assert.equal(note(HERALD, [UNIT, HERO]), "从手牌打出一名单位到基地，不用付法力，符能照付。");
+  assert.equal(note(HERALD, [UNIT, HERO]), "从手牌打出一名单位到基地，不用付牌面法力，符能照付。");
   assert.equal(note("《前来相助》要求再次打出 · 费用减少 3，仍需支付符能", [UNIT], { destinationChoices: AT }), "从手牌打出一名单位到战场，法力费用减少 3，符能照付。");
-  assert.equal(note("《从手牌打出武装，随后触发贴附》要求再次打出 · 忽略基础法力与符能，额外费用仍需支付", [ARMAMENT]), "从手牌打出一件武装，不用付费用。");
+  assert.equal(note("《从手牌打出武装，随后触发贴附》要求再次打出 · 忽略基础法力与符能，额外费用仍需支付", [ARMAMENT]), "从手牌打出一件武装，不用付牌面费用。");
   const AVA = "《进攻后从手牌打出待命牌》要求再次打出 · 从手牌正面朝上打出待命牌，忽略基础法力与符能，额外费用仍需支付；单位须打到技能来源当前所在的位置";
-  assert.equal(note(AVA, [SPELL, UNIT], { destinationChoices: AT }), "从手牌打出一张待命牌，不用付费用。");
+  assert.equal(note(AVA, [SPELL, UNIT], { destinationChoices: AT }), "从手牌打出一张待命牌，不用付牌面费用。");
   // Nothing in the hand fits: it says so, rather than nothing.
   assert.equal(note(HERALD, []), "现在没有能打出的牌。");
-  // A card from elsewhere is there to be seen: only its price is said (蚀魂夜, 传送门大营救, 增援).
+  // A card from elsewhere is there to be seen: only its price is said (蚀魂夜, 传送门大营救, 曼舞手雷, 增援). 法盾 or a dearer
+  // battlefield may still add to it, so it is the printed cost that is waived, unless every cost is.
   const other = (terms) => note(`《效果》要求再次打出 · ${terms}`, [UNIT], { sourceZone: "GRAVEYARD" });
-  assert.equal(other("忽略基础法力，仍需支付符能与额外费用"), "不用付法力，符能照付。");
-  assert.equal(other("忽略基础法力与符能，额外费用仍需支付"), "不用付费用。");
+  assert.equal(other("忽略基础法力，仍需支付符能与额外费用"), "不用付牌面法力，符能照付。");
+  assert.equal(other("忽略基础法力与符能，额外费用仍需支付"), "不用付牌面费用。");
   assert.equal(other("忽略一切费用；不能支付额外费用；必须打到指定战场"), "不用付费用。");
-  assert.equal(other("以 1 通用符能替换基础费用，额外费用仍需支付"), "只付 1 点任意符能。");
+  assert.equal(other("以 1 通用符能替换基础费用，额外费用仍需支付"), "牌面费用换成 1 点任意符能。");
   assert.equal(other("费用减少 5，仍需支付符能"), "法力费用减少 5，符能照付。");
   assert.equal(other("正常支付法力、符能及额外费用"), "照常付费。");
 });
@@ -202,6 +203,19 @@ test("a card in the graveyard with two ways to be played has a button for each, 
   assert.deepEqual(calls, ["closed", "played", "closed", "played"]);
   const sent = pressed.map((a) => actions.buildCommand(a, { targets: [], optionalCosts: [] }).optionalCosts);
   assert.deepEqual(sent, [["NORMAL_GRAVEYARD_PLAY"], []]);
+});
+
+test("a card played for 1 power of any colour in place of its cost says so, and is not free", () => {
+  // 曼舞手雷 played again, 魔腾 out of banishment. With that power in the pool nothing is short, and the server names the price in words alone.
+  const again = { cardNo: "UNL-020/219", manaCost: 2, minimumManaCost: 0, effectPlayReason: "《曼舞手雷》要求再次打出 · 以 1 通用符能替换基础费用，额外费用仍需支付" };
+  const [play] = actions.objectActions(prompt(asked(again)), {}).get("C1");
+  assert.equal(play.detail, "1 符能");
+  assert.deepEqual(offered(again), WITH_REFUSAL);
+  // Where a place adds mana, both are said.
+  const dearer = actions.objectActions(prompt(asked({ ...again, manaCostByDestination: { BASE: 0, "BATTLEFIELD:B1": 1 } })), {}).get("C1")[0];
+  assert.deepEqual(["BASE", "BATTLEFIELD:B1"].map((at) => actions.detailAt(dearer, at)), ["1 符能", "1 法力 + 1 符能"]);
+  // Waived altogether, it is free.
+  assert.equal(actions.objectActions(prompt(asked({ ...again, effectPlayReason: "《传送门大营救》要求再次打出 · 忽略基础法力与符能，额外费用仍需支付" })), {}).get("C1")[0].detail, "免费");
 });
 
 test("流转 is offered at its own power, not at the printed one", () => {

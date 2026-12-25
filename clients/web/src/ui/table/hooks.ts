@@ -143,19 +143,20 @@ export const setEndTurnCheck = endTurnCheckPreference.set;
 /**
  * A press that gives something up asks twice while there is something to lose (`guard`): the turn with cards left to
  * play, or a play an effect gives for free. The first press arms the button (it is relabelled and those cards glow), a
- * second one within a few seconds runs it. A new prompt, the timeout or Esc (`disarm`) puts it back.
+ * second one within a few seconds runs it. The timeout, Esc (`disarm`) or anything else the player does in between puts it
+ * back: `moment` names the prompt, whether a command is under way and whether a play is being put together.
  */
-export function useSecondPress(guard: boolean, promptId: string | undefined, run: () => void) {
+export function useSecondPress(guard: boolean, moment: string, run: () => void) {
   const [armed, setArmed] = useState(false);
-  useEffect(() => setArmed(false), [promptId]);
+  useEffect(() => setArmed(false), [moment]);
   useEffect(() => {
     if (!armed) return;
     const t = setTimeout(() => setArmed(false), 4000);
     return () => clearTimeout(t);
   }, [armed]);
   const press = () => {
-    if (guard && !armed) setArmed(true);
-    else run();
+    setArmed(guard && !armed);
+    if (!guard || armed) run();
   };
   return { armed: armed && guard, press, disarm: () => setArmed(false) };
 }

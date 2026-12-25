@@ -359,7 +359,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         : [],
     [endTurnCheck, myMainTurn, actions, me.zones.base],
   );
-  const endTurn = useSecondPress(leftover.length > 0, prompt?.promptId, () => void client.submit({ cmdType: "END_TURN" }));
+  const moment = `${prompt?.promptId}|${busy}|${Boolean(pick)}`;
+  const endTurn = useSecondPress(leftover.length > 0, moment, () => void client.submit({ cmdType: "END_TURN" }));
 
   const runRuneCommand = async (cmdType: "TAP_RUNE" | "RECYCLE_RUNE", ids: string[]) => {
     if (!ids.length) return null;
@@ -826,7 +827,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     (snapshot.stack?.find((item) => item.sourceObjectId === id)?.cardNo as string | undefined) ??
     list.map((a) => a.candidate.sources?.find((c) => c.id === id)).map((c) => c && choiceCardNo(c.label, c.id)).find(Boolean);
   const freePlay = (list: ObjectAction[]) => list.some((a) => a.cmdType === "PLAY_CARD" && a.detail === "免费");
-  const skipPlay = useSecondPress(askedPlays.some(([, list]) => freePlay(list)), prompt?.promptId, () => skip && void client.submit(withoutPlay(skip)));
+  const skipPlay = useSecondPress(askedPlays.some(([, list]) => freePlay(list)), moment, () => skip && void client.submit(withoutPlay(skip)));
   const effectPlayPanel = (
     <>
       {askedPlays.length > 0 && (
