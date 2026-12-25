@@ -128,6 +128,8 @@ test("only a payment that cannot be made says so, with what is missing", () => {
   // One rune of the color, where another of any is still missing.
   const half = asked({ cost: { power: 2, powerByTrait: { blue: 1 } }, power: 2, payable: false, runes: ["blue1"] });
   assert.equal(half.due.short, "符能还差 1 点");
+  // The button that cannot be pressed does not speak of the rune there is.
+  assert.match(half.html, />支付 1 蓝色符能 \+ 1 符能</);
   // A legend or an item that makes power may still do it.
   assert.match(asked({ cost, mana: 2, power: 1, payable: false, skills: ["LEGEND_ACT"] }).html, /先用技能补上，或者放弃/);
   assert.equal(asked({ window: WARD, cost: { experience: 2 }, payable: false, experience: 1 }).due.short, "经验还差 1 点");
@@ -165,6 +167,15 @@ test("runes that are all alike, or all needed, are not laid out to choose from",
   assert.doesNotMatch(asked({ cost, power: 1, runes: ["blue1", "blue2"] }).html, /checkbox/);
   assert.match(asked({ cost, power: 1, runes: ["blue1", "blue2"], ready: ["blue1"] }).html, /（已横置）/);
   assert.doesNotMatch(asked({ cost: { power: 2 }, power: 2, runes: ["blue1", "red1"] }).html, /checkbox/);
+});
+
+test("of runes that are as good as each other, no more are laid out than the payment takes", () => {
+  const runes = ["red1", "red2", "red3", "red4", "orange1", "orange2", "orange3"], ready = ["red3", "red4", "orange1", "orange2", "orange3"];
+  const chips = (html) => [...html.matchAll(/<input type="checkbox"( checked="")?\/>[^<]*(（已横置）)?/g)].map(([text, on]) => [/已横置/.test(text), Boolean(on)]);
+  const one = asked({ window: WARD, cost: { power: 1 }, power: 1, runes, ready });
+  assert.deepEqual(chips(one.html), [[true, true], [false, false], [false, false]]);
+  const two = asked({ window: WARD, cost: { power: 2 }, power: 2, runes, ready });
+  assert.deepEqual(chips(two.html), [[true, true], [true, true], [false, false], [false, false], [false, false], [false, false]]);
 });
 
 test("菲奥娜 is paid with a yellow rune, and none is laid out once the pool pays", () => {

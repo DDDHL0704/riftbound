@@ -7,7 +7,7 @@ import { needsLayout, plainDecline, ruleChoiceParts, wayOut } from "../../game/r
 import type { Choice, GameObject, Prompt, SnapshotPlayer } from "../../game/types";
 import { Card, type HoverHandler } from "../Card";
 import type { PointedLink } from "./hooks";
-import { duePayment, payCommand, pickedShort, runeOf, runesInWords, toggleRune } from "./payment";
+import { duePayment, payCommand, pickedShort, runeOf, runesInWords, runesOffered, toggleRune } from "./payment";
 import { costInWords } from "./pick";
 import { RuleChoiceBody } from "./RuleChoice";
 
@@ -97,12 +97,14 @@ export function PayPanel({
   const unpaid = due.short || pickedShort(due, recycled);
   // Which rune goes only matters between colors, and between one that is ready and one that is not.
   const isTapped = (id: string) => Boolean(objects[runeOf(id)]?.isExhausted);
-  const alike = new Set(due.runes.map((id) => `${due.traits[id]}${isTapped(id)}`)).size < 2;
+  const kindOf = (id: string) => `${due.traits[id]}${isTapped(id)}`;
+  const offered = runesOffered(due, kindOf);
+  const alike = new Set(offered.map(kindOf)).size < 2;
   const moreSkills = enabledCandidate(prompt, "LEGEND_ACT") ?? enabledCandidate(prompt, "ACTIVATE_ABILITY");
   const decline = (id: string) => client.submit({ cmdType: "PAY_COST", ...due.payment, paymentChoiceIds: [id] });
   const pay = (answers: string[]) => client.submit(payCommand(due, answers, recycled));
   const payLabel = (base: string) => {
-    const pre = runesInWords(due, recycled);
+    const pre = due.short ? "" : runesInWords(due, recycled);
     return pre ? `${pre}并${base}` : base;
   };
   // The server's words for paying leave colors out, or give them as codes.
@@ -120,11 +122,11 @@ export function PayPanel({
         </p>
       )}
       {due.short && <p className="small warn">{due.short}，{moreSkills ? "先用技能补上，或者放弃" : "只能选择放弃"}。</p>}
-      {!due.short && due.count > 0 && !alike && due.runes.length > due.count && (
+      {!due.short && due.count > 0 && !alike && offered.length > due.count && (
         <div className="panel__group">
           <p className="small">可回收符文来支付符能：</p>
           <div className="choices">
-            {due.runes.map((id) => (
+            {offered.map((id) => (
               <label key={id} className="chip chip--toggle">
                 <input type="checkbox" checked={recycled.includes(id)} onChange={() => setRunes(toggleRune(due, recycled, id))} />
                 {paymentChoiceLabel(id, "", objects)}

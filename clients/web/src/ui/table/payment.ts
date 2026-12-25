@@ -87,6 +87,10 @@ export function duePayment(prompt: Prompt | null, player: SnapshotPlayer | undef
   };
 }
 
+/** The runes to pick from: of those of one kind, which are as good as each other, no more than it takes. The first ones are among them. */
+export const runesOffered = ({ runes, count }: Pick<Due, "runes" | "count">, kindOf: (id: string) => string) =>
+  runes.filter((id, i) => runes.slice(0, i).filter((x) => kindOf(x) === kindOf(id)).length < count);
+
 /** What keeps the runes the player picked from paying it, in words. Empty when they do. */
 export function pickedShort(due: Due, picked: string[]): string {
   if (picked.length < due.count) return `还要选 ${due.count - picked.length} 枚符文`;
