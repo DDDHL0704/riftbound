@@ -2326,27 +2326,13 @@ public sealed partial record ResolutionResult(
             ["playerId"] = payment.PlayerId,
             ["cost"] = BuildPaymentCostView(payment),
             ["paymentChoices"] = privateChoice ? Array.Empty<string>() : payment.LegalPaymentChoiceIds,
-            ["paymentResourceActions"] = privateChoice ? Array.Empty<string>() : PendingPaymentResourceActionIds(state, payment)
+            ["paymentResourceActions"] = privateChoice ? Array.Empty<string>() : CoreRuleEngine.PendingPaymentResourceActionIds(state, payment)
         };
         // Only a public reveal may tell everyone what is asked about. A private look that pauses has seen a certain card.
         if (state.PendingRuleChoice?.Request.Kind is "DECK_OBSERVATION_BANISH" or CoreRuleEngine.BeforeDeckRevealChoiceKind
             && state.DeckObservationView is { } observation && (observation.Public || !privateChoice))
             view["deckObservationKind"] = observation.Public ? "REVEAL" : "LOOK";
         return view;
-    }
-
-    private static IReadOnlyList<string> PendingPaymentResourceActionIds(
-        MatchState state,
-        PendingPaymentState payment)
-    {
-        return payment.PaymentResourceActionIds
-                .Concat(payment.LegalPaymentChoiceIds.Where(choiceId =>
-                    choiceId.StartsWith("RECYCLE_RUNE:", StringComparison.Ordinal)))
-                .Concat(payment.PaymentWindow == CoreRuleEngine.RuleChoiceWindow
-                    ? [] : CoreRuleEngine.TapRunePaymentResourceActionIds(state, payment.PlayerId))
-
-                .Distinct(StringComparer.Ordinal)
-                .ToArray();
     }
 
     private static Dictionary<string, object?>? BuildPendingHandChoiceSnapshotView(
@@ -2884,6 +2870,13 @@ internal static partial class ActionPromptBuilder
                 var resources = PendingPaymentResourceChoiceDtos(state, payment);
                 for (var index = 0; index < resources.Count; index++)
                     AddSelectionStep(steps, "target", "可选回收符文以支付符能；放弃时不选", false, resources);
+            }
+            // One step for each power the pool is short of, as far as there are runes to recycle.
+            if (CoreRuleEngine.RecyclesRunesBeforePaying(payment)) {
+                var runes = PendingPaymentResourceChoiceDtos(state, payment)
+                    .Where(choice => TryParseRecycleRunePaymentActionId(choice.Id, out _)).ToArray();
+                for (var missing = Math.Min(CoreRuleEngine.PendingPowerShortfall(state, payment), runes.Length); missing > 0; missing--)
+                    AddSelectionStep(steps, "target", "可选回收符文以支付符能；放弃时不选", false, runes);
             }
             selectionSteps = steps;
             commandTemplate = CommandTemplate(CommandTypes.PayCost,
@@ -5032,7 +5025,7 @@ internal static partial class ActionPromptBuilder
             ["paymentChoices"] = PendingPaymentChoiceDtos(state, payment),
             ["paymentResourceChoices"] = PendingPaymentResourceChoiceDtos(state, payment),
             ["paymentResourcePowerByChoice"] = PendingPaymentResourcePowerByChoice(state, payment),
-            ["paymentResourceActionIds"] = PendingPaymentResourceActionIds(state, payment),
+            ["paymentResourceActionIds"] = CoreRuleEngine.PendingPaymentResourceActionIds(state, payment),
             ["serverPaymentState"] = "PENDING",
             ["resourceLedgerBeforePayment"] = new Dictionary<string, object?>
             {

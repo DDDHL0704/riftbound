@@ -190,6 +190,18 @@ public sealed partial class BattleDamageAssignmentLifecycleTests
     }
 
     [Fact]
+    public async Task VaynePaidByARuneTappedInTheSamePaymentIsRestored()
+    {
+        var (initial, game, _) = await OpenVaynePaymentTimingBattle(mana: 0, includeRune: true);
+        var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
+        await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["TAP_RUNE:VAYNE-RUNE", "SPEND_MANA:1"]));
+        Assert.NotNull(Assert.Single(game.State.StackItems).TriggerCost);
+        AssertVayneJsonColdFrame(initial, game);
+        await game.Top();
+        Assert.Contains(AttackerObjectId, game.State.PlayerZones["P1"].Hand);
+    }
+
+    [Fact]
     public async Task VaynePaymentAndReceiptRejectForgedBindingsAndCoordinatedRefund()
     {
         var (initial, game, _) = await OpenVaynePaymentTimingBattle();

@@ -4,13 +4,65 @@ namespace Riftbound.Engine;
 
 public sealed partial class CoreRuleEngine
 {
-    private static ResolutionResult ResolvePendingPayCostWithRuneTaps(MatchState state, PlayerIntent intent,
+    // The skill payments whose resolver takes one answer, so runes recycled for their power are recycled before it runs.
+    internal static bool RecyclesRunesBeforePaying(PendingPaymentState payment)
+        => payment.PaymentWindow is TriggerCostWindow or TriggerTargetCostWindow;
+
+    // The power such a payment asks for beyond what the pool covers.
+    internal static int PendingPowerShortfall(MatchState state, PendingPaymentState payment)
+        => RecyclesRunesBeforePaying(payment)
+            ? PendingPowerShortfall(state, payment, state.RunePools.GetValueOrDefault(payment.PlayerId, RunePool.Empty)) : 0;
+
+    // One window counts the colored power in PowerCost, the other names it apart.
+    private static int PendingPowerShortfall(MatchState state, PendingPaymentState payment, RunePool pool)
+        => payment.PaymentWindow == TriggerCostWindow
+            ? PaymentCostRules.PowerDeficit(PaymentCostRules.PowerPoolForPurpose(pool, TriggerCostPowerPurpose(state,
+                    state.StackItems.FirstOrDefault(item => item.StackItemId == payment.ResolvingStackItemId))),
+                payment.PowerCost - payment.PowerCostByTrait.Values.Sum(), payment.PowerCostByTrait)
+            : PaymentCostRules.PowerDeficit(pool, payment.PowerCost, payment.PowerCostByTrait);
+
+    // CN 445.2.c, 430.3: the runes that bring such a payment closer when recycled, so none of another color for a colored
+    // cost and none once the pool covers it. Runes that pay it together come first, exhausted ones before those that can
+    // still make mana.
+    private static IReadOnlyList<string> PendingPowerRecycles(MatchState state, PendingPaymentState payment)
+    {
+        if (!RecyclesRunesBeforePaying(payment)) return [];
+        var pool = state.RunePools.GetValueOrDefault(payment.PlayerId, RunePool.Empty);
+        string Rune(string action) => action[RecycleRunePaymentOptionalCostPrefix.Length..];
+        RunePool With(string action) => ApplyRecycleRunePaymentToPool(pool, state.CardObjects, [Rune(action)]);
+        bool Helps(string action) => PendingPowerShortfall(state, payment, With(action)) < PendingPowerShortfall(state, payment, pool);
+        var useful = RecycleRunePaymentResourceActionIds(state, payment.PlayerId).Where(Helps)
+            .OrderByDescending(action => state.CardObjects[Rune(action)].IsExhausted).ToArray();
+        var together = new List<string>();
+        foreach (var action in useful.Where(Helps))
+        {
+            pool = With(action);
+            together.Add(action);
+        }
+        return together.Concat(useful.Except(together)).ToArray();
+    }
+
+    // Every view of a pending payment offers these resource actions: prompts, snapshots and the spectator check.
+    internal static IReadOnlyList<string> PendingPaymentResourceActionIds(MatchState state, PendingPaymentState payment)
+        => payment.PaymentResourceActionIds
+            .Concat(payment.LegalPaymentChoiceIds.Where(IsRecycleRunePaymentResourceActionId))
+            .Where(action => !string.IsNullOrWhiteSpace(action))
+            .Concat(payment.PaymentWindow == RuleChoiceWindow ? [] : TapRunePaymentResourceActionIds(state, payment.PlayerId))
+            .Concat(PendingPowerRecycles(state, payment))
+            .Distinct(StringComparer.Ordinal).ToArray();
+
+    private static ResolutionResult ResolvePendingPayCostWithRuneResources(MatchState state, PlayerIntent intent,
         PendingPaymentState payment, IReadOnlyList<string> choices, int rawCount)
     {
+        IReadOnlyList<string> recycledRunes = [];
         if (choices.Count != rawCount || choices.Distinct(StringComparer.Ordinal).Count() != rawCount
             || choices.Contains(DeclinePaymentChoiceId, StringComparer.Ordinal)
             || !TryExtractTapRunePaymentResourceActions(state, intent.PlayerId, choices,
-                out var spendAndRecycleChoices, out var tapActions, out var tappedRunes)
+                out var otherChoices, out _, out var tappedRunes)
+            // A payment recycles no more runes than it needs. Taking more is a separate action.
+            || RecyclesRunesBeforePaying(payment) && (!TryExtractRecycleRunePaymentResourceActions(state, intent.PlayerId,
+                    otherChoices, out otherChoices, out _, out recycledRunes)
+                || recycledRunes.Count > PendingPowerShortfall(state, payment))
             || !TryPreviewOrderedPaymentResources(state, intent.PlayerId,
                 state.RunePools.GetValueOrDefault(intent.PlayerId, RunePool.Empty),
                 choices.Where(c => IsTapRunePaymentResourceActionId(c) || IsRecycleRunePaymentResourceActionId(c)).ToArray(), out _))
@@ -20,11 +72,14 @@ public sealed partial class CoreRuleEngine
         // choice or payment returns the original state, including unexhausted runes.
         var zones = state.PlayerZones.ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal);
         var cards = state.CardObjects.ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal);
+        var locations = state.ObjectLocations.ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal);
         var resourceEvents = new List<GameEvent>();
         var pools = ApplyTapRunePaymentResourceActions(state.RunePools, zones, cards, intent.PlayerId,
             tappedRunes, resourceEvents, payment.PaymentWindow, payment.PaymentId);
-        var staged = state with { PlayerZones = zones, CardObjects = cards, RunePools = pools };
-        var result = ResolvePendingPayCost(staged, intent, payment, payment.PaymentId, payment.PaymentWindow, spendAndRecycleChoices);
+        pools = ApplyRecycleRunePaymentResourceActions(pools, zones, cards, locations, intent.PlayerId,
+            recycledRunes, resourceEvents, payment.PaymentWindow, payment.PaymentId);
+        var staged = state with { PlayerZones = zones, CardObjects = cards, ObjectLocations = locations, RunePools = pools };
+        var result = ResolvePendingPayCost(staged, intent, payment, payment.PaymentId, payment.PaymentWindow, otherChoices);
         if (!result.Accepted)
             return RejectWithCorePrompts(state, result.ErrorMessage ?? "支付失败。", result.ErrorCode ?? ErrorCodes.InvalidTarget);
 
@@ -35,9 +90,10 @@ public sealed partial class CoreRuleEngine
             {
                 ["paymentChoiceIds"] = choices.ToArray(),
                 ["tappedRuneObjectIds"] = tappedRunes.ToArray(),
-                ["paymentResourceActions"] = choices.Where(c => tapActions.Contains(c, StringComparer.Ordinal)
+                ["paymentResourceActions"] = choices.Where(c => IsTapRunePaymentResourceActionId(c)
                     || IsRecycleRunePaymentResourceActionId(c)).ToArray()
             };
+            if (recycledRunes.Count > 0) payload["recycledRuneObjectIds"] = recycledRunes.ToArray();
             return e with { Payload = payload };
         });
         return result with { Events = resourceEvents.Concat(events).ToArray() };
