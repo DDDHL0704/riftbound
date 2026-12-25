@@ -606,7 +606,7 @@ export function plainPlay({ action, sel }: Pick) {
   return !chosen && !action.optionalCosts.length && !action.powerShortfall && !action.variablePower && !targetDependentCosts && !costsByChoice;
 }
 
-export type QuotedCost = NonNullable<PlayCostQuote["cost"]>;
+type QuotedCost = NonNullable<PlayCostQuote["cost"]>;
 const FREE = "免费";
 const sum = (ns: number[]) => ns.reduce((a, n) => a + n, 0);
 
@@ -619,7 +619,7 @@ const amountsOf = (id = "") => Object.fromEntries([...id.matchAll(/(\w+):(\d+)/g
 type Part = { colors: string[]; power: number };
 
 /** The colored power in a quoted cost, each color a part of its own. */
-export const asSplit = (cost: QuotedCost): Part[] => Object.entries(cost.powerByTrait ?? {}).flatMap(([t, power]) => (power > 0 ? [{ colors: [t], power }] : []));
+const asSplit = (cost: QuotedCost): Part[] => Object.entries(cost.powerByTrait ?? {}).flatMap(([t, power]) => (power > 0 ? [{ colors: [t], power }] : []));
 
 /**
  * How much of a quoted cost is sure to be of one of the card's colors: what the player named it for, less what a reduction
@@ -654,7 +654,7 @@ function coloredParts(pick: Pick, cost: QuotedCost): Part[] {
  * The power a quoted cost lacks in a pool, counted as the server does: power of any color pays a color too, another
  * color does not. `colored` is the part only `colors` can make up, `all` the whole of it.
  */
-export function powerLack(cost: QuotedCost, parts: Part[], pool = cost.availablePowerByTrait ?? {}) {
+function powerLack(cost: QuotedCost, parts: Part[], pool = cost.availablePowerByTrait ?? {}) {
   const left = { ...pool };
   const short = parts.flatMap(({ colors, power }) => {
     let lack = power;

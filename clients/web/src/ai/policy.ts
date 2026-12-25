@@ -4,7 +4,7 @@ import { cardInfo } from "../game/cards";
 import { fillByIndex, suggestCombat, suggestEffect } from "../game/decisions";
 import { onlyGains, wayOut } from "../game/ruleChoice";
 import type { Candidate, CardInfo, Choice, GameObject, PlayCostQuote, Prompt, SelectionStep, Snapshot } from "../game/types";
-import { duePayment, payCommands, recycledFor, stillShort } from "../ui/table/payment";
+import { duePayment, payCommands } from "../ui/table/payment";
 import { chosenTargets, lacksPower, placeFiltered, priced, targetOptions, withOwnPower, type Pick } from "../ui/table/pick";
 
 /*
@@ -397,9 +397,8 @@ function payOptions(ctx: Ctx): Option[] {
   const steps = cand.selectionSteps ?? [];
   const spend: Choice[] = md.paymentChoices ?? [];
   const due = duePayment(ctx.prompt, ctx.snapshot.players[ctx.me], ctx.objects);
-  const recycled = recycledFor(due);
   // Runes recycled ahead of the payment bring the same question again, with less missing.
-  const pay = (ids: string[]) => payCommands(due, ids, recycled)[0];
+  const pay = (ids: string[]) => payCommands(due, ids, due.first)[0];
   const first = steps[0]?.choices ?? [];
   const decline = first.find((c) => wayOut(c.id));
   // A rule choice may offer runes to tap or recycle before it can be paid (MODE_INSTRUCTION_PAYMENT); those only gain
@@ -407,7 +406,7 @@ function payOptions(ctx: Ctx): Option[] {
   // recycle rune after rune.
   const accept = preferUnit(ctx, first.filter((c) => !wayOut(c.id) && !onlyGains(c.id)));
   const out: Option[] = [];
-  if (!stillShort(due, recycled) && (accept || !steps.length)) out.push({ key: "pay", cmd: steps.length ? pay([accept!.id]) : pay(spend.map((c) => c.id)), pause: 500 });
+  if (!due.short && (accept || !steps.length)) out.push({ key: "pay", cmd: steps.length ? pay([accept!.id]) : pay(spend.map((c) => c.id)), pause: 500 });
   if (decline) out.push({ key: "decline", cmd: { cmdType: "PAY_COST", ...due.payment, paymentChoiceIds: [decline.id] }, pause: 500 });
   return out;
 }

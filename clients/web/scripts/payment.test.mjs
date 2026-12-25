@@ -14,7 +14,7 @@ Object.assign(globalThis, deaf, {
   matchMedia: () => ({ ...deaf, matches: false }),
 });
 const load = async (path) => (await runnerImport(path, { configFile: false })).module;
-const { duePayment, payCommands, recycledFor, runesInWords, stillShort, swapRune } = await load("./src/ui/table/payment.ts");
+const { duePayment, payCommands, pickedShort, runesInWords, toggleRune } = await load("./src/ui/table/payment.ts");
 const { PayPanel } = await load("./src/ui/table/PayPanel.tsx");
 const { decide } = await load("./src/ai/policy.ts");
 
@@ -25,151 +25,165 @@ const list = (ids) => ids.map((id) => ({ id, label: id }));
 
 /**
  * The runes on the table, named by color and number ("blue1"); those in `ready` are not tapped yet. `offered` are the ones
- * the server lets the payment recycle, with a step for each power the pool lacks (`steps`).
+ * the server lets the payment recycle. `mana` and `power` are how many it says to tap and recycle, `payable` whether the
+ * first so many pay it.
  */
-function asked({ window = SKILL, cost, pool = {}, runes = [], ready = [], offered = runes, steps = 0, answers = ["PAY", "DECLINE"], skills = [], experience = 0 }) {
+function asked({ window = SKILL, cost, mana = 0, power = 0, payable = true, pool = {}, runes = [], ready = [], offered = runes, answers = ["PAY", "DECLINE"], skills = [], experience = 0 }) {
   const trait = (id) => id.replace(/\d+$/, "");
   const objects = Object.fromEntries(runes.map((id) => [id, { objectId: id, cardNo: "OGN·089/298", tags: ["CARD_TYPE:RUNE", `COLOR:${trait(id)}`], isExhausted: !ready.includes(id), ownerId: "甲" }]));
   const resources = [...ready.map(tap), ...offered.map(recycle)];
+  const metadata = {
+    paymentId: "P",
+    paymentWindow: window,
+    cost: { mana: 0, power: 0, powerByTrait: {}, ...cost },
+    missingMana: mana,
+    missingPower: power,
+    payable,
+    paymentChoices: list(answers),
+    paymentResourceChoices: list(resources),
+    paymentResourcePowerByChoice: Object.fromEntries(offered.map((id) => [recycle(id), { power: 1, trait: trait(id) }])),
+    serverPaymentState: "PENDING",
+  };
   const candidates = [
-    {
-      action: "PAY_COST",
-      enabled: true,
-      metadata: { paymentId: "P", paymentWindow: window, cost: { mana: 0, power: 0, powerByTrait: {}, ...cost }, paymentChoices: list(answers), paymentResourceChoices: list(resources), serverPaymentState: "PENDING" },
-      selectionSteps: [{ role: "target", choices: list(answers) }, ...Array.from({ length: steps }, () => ({ role: "target", choices: list(window === MIGHTY ? resources : offered.map(recycle)) }))],
-    },
+    { action: "PAY_COST", enabled: true, metadata, selectionSteps: [{ role: "target", choices: list(answers) }] },
     { action: "RECYCLE_RUNE", enabled: runes.length > 0, sources: list(runes) },
     ...skills.map((action) => ({ action, enabled: true, sources: list(["LEGEND"]) })),
   ];
   const prompt = { promptId: "p", actionable: true, candidates };
   const player = { id: "甲", experience, objects, runePool: { mana: 0, power: 0, untypedPower: 0, powerByTrait: {}, ...pool } };
   const due = duePayment(prompt, player, objects);
-  const recycled = recycledFor(due);
   return {
     due,
-    recycled: recycled.map((id) => id.slice(13)),
-    short: stillShort(due, recycled),
-    words: runesInWords(due, recycled),
-    commands: payCommands(due, [answers[0]], recycled),
+    first: due.first.map(runeOf),
+    commands: payCommands(due, [answers[0]], due.first),
     html: renderToStaticMarkup(createElement(PayPanel, { prompt, objects, player, onHover: () => {} })),
     computer: decide(prompt, { players: { 甲: player }, timing: { turnPlayerId: "甲" } }, "甲", "normal").map((o) => o.cmd),
   };
 }
+const runeOf = (id) => id.slice(id.indexOf(":") + 1);
 const choices = (cmd) => cmd.paymentChoiceIds;
+const payButton = (html) => html.match(/<button class="btn btn--wide btn--primary"[^>]*>/)[0];
 
-test("one power of a color takes one rune of that color, a tapped one before a ready one", () => {
-  // 艾娃: the window counts the blue power in the whole.
-  const ava = asked({ cost: { power: 1, powerByTrait: { blue: 1 } }, runes: ["blue1", "blue2", "red1"], ready: ["blue1"], offered: ["blue2", "blue1"], steps: 1 });
-  assert.deepEqual(ava.recycled, ["blue2"]);
-  assert.equal(ava.words, "回收 1 枚蓝色符文");
+test("a skill that takes a color is paid with the first rune the server lists, in one press", () => {
+  // 艾娃
+  const ava = asked({ cost: { power: 1, powerByTrait: { blue: 1 } }, power: 1, runes: ["blue1", "blue2", "red1"], ready: ["blue1"], offered: ["blue2", "blue1"] });
   assert.deepEqual(ava.commands, [{ cmdType: "PAY_COST", paymentId: "P", paymentWindow: SKILL, paymentChoiceIds: ["PAY", "RECYCLE_RUNE:blue2"] }]);
   assert.match(ava.html, /回收 1 枚蓝色符文并支付 1 蓝色符能/);
   assert.doesNotMatch(ava.html, /只能选择放弃/);
   assert.deepEqual(ava.computer.map(choices), [["PAY", "RECYCLE_RUNE:blue2"], ["DECLINE"]]);
 });
 
-test("power of another color in the pool does not cover it", () => {
-  const red = { power: 1, powerByTrait: { red: 1 } };
-  const skill = { cost: { power: 1, powerByTrait: { blue: 1 } }, runes: ["blue1"], steps: 1 };
-  assert.deepEqual(asked({ ...skill, pool: red }).recycled, ["blue1"]);
-  assert.match(asked({ ...skill, pool: red }).html, /法力池：0 法力，1 红色符能/);
-  // Power of any color does, and so does its own.
-  for (const pool of [{ power: 1, untypedPower: 1 }, { power: 1, powerByTrait: { blue: 1 } }]) {
-    const covered = asked({ ...skill, pool, offered: [], steps: 0 });
-    assert.deepEqual([covered.recycled, covered.short, choices(covered.commands[0])], [[], "", ["PAY"]]);
-  }
+test("power of another color in the pool leaves the gap the server names", () => {
+  const skill = { cost: { power: 1, powerByTrait: { blue: 1 } }, pool: { power: 1, powerByTrait: { red: 1 } }, runes: ["blue1"] };
+  const short = asked({ ...skill, power: 1 });
+  assert.deepEqual(short.first, ["blue1"]);
+  assert.match(short.html, /法力池：0 法力，1 红色符能/);
 });
 
-test("power of any color takes any runes, as many as the pool lacks", () => {
+test("the server's numbers stand where the pool alone would not do", () => {
+  // 不朽凤凰 with mana and power that only a unit may use, which the pool does not count.
+  const phoenix = { cost: { mana: 1, power: 1, powerByTrait: { red: 1 } }, runes: ["red1"], ready: ["red1"] };
+  const covered = asked(phoenix);
+  assert.deepEqual([covered.due.short, covered.commands.map(choices)], ["", [["PAY"]]]);
+  assert.match(covered.html, />支付 1 法力 \+ 1 红色符能</);
+  assert.doesNotMatch(covered.html, /放弃。|checkbox/);
+  assert.deepEqual(covered.computer.map(choices), [["PAY"], ["DECLINE"]]);
+  // And a pool that looks full does not pay what the server says it does not.
+  const refused = asked({ ...phoenix, pool: { mana: 9, power: 9, untypedPower: 9 }, runes: [], ready: [], mana: 1, payable: false });
+  assert.match(refused.html, /法力还差 1 点，只能选择放弃/);
+  assert.match(payButton(refused.html), /disabled/);
+  assert.deepEqual(refused.computer.map(choices), [["DECLINE"]]);
+});
+
+test("power of any color takes the first runes of whatever color, as many as are missing", () => {
   // 能量枢纽: four, with one in the pool.
-  const hub = asked({ cost: { power: 4 }, pool: { power: 1, powerByTrait: { green: 1 } }, runes: ["red1", "blue1", "yellow1", "green1"], steps: 3 });
-  assert.deepEqual(hub.recycled, ["red1", "blue1", "yellow1"]);
+  const hub = asked({ cost: { power: 4 }, power: 3, pool: { power: 1, powerByTrait: { green: 1 } }, runes: ["red1", "blue1", "yellow1", "green1"] });
+  assert.deepEqual(hub.first, ["red1", "blue1", "yellow1"]);
   assert.match(hub.html, /回收 1 枚红色、1 枚蓝色、1 枚黄色符文并支付 4 符能/);
 });
 
-test("one of a color and one of any never take the same rune twice, nor two of the wrong color", () => {
-  // 便携传送门 aimed at 法盾: 1 orange in the whole of 2.
-  const portal = { cost: { power: 2, powerByTrait: { orange: 1 } }, steps: 2 };
-  assert.deepEqual(asked({ ...portal, runes: ["red1", "red2", "orange1"] }).recycled, ["red1", "orange1"]);
-  assert.deepEqual(asked({ ...portal, runes: ["orange1", "orange2"] }).recycled, ["orange1", "orange2"]);
-  const reds = asked({ ...portal, runes: ["red1", "red2"] });
-  assert.deepEqual([reds.recycled.length, reds.short], [1, "橙色符能还差 1 点"]);
-  // The other window names the two apart.
-  assert.deepEqual(asked({ window: WARD, cost: { power: 1, powerByTrait: { orange: 1 } }, runes: ["red1", "red2", "orange1"], steps: 2 }).recycled, ["red1", "orange1"]);
+test("one of a color and one of any are two runes, however the window writes the cost", () => {
+  // 便携传送门 aimed at 法盾 counts the orange in the whole of 2; the other window names the two apart.
+  const mixed = { power: 2, runes: ["orange1", "red1", "red2"] };
+  for (const [window, cost] of [[SKILL, { power: 2, powerByTrait: { orange: 1 } }], [WARD, { power: 1, powerByTrait: { orange: 1 } }]]) {
+    const portal = asked({ ...mixed, window, cost });
+    assert.deepEqual(choices(portal.commands[0]), ["PAY", "RECYCLE_RUNE:orange1", "RECYCLE_RUNE:red1"]);
+    assert.match(portal.html, /回收 1 枚橙色、1 枚红色符文并支付 1 橙色符能 \+ 1 符能/);
+  }
 });
 
-test("mana is tapped for first, from the rune that is recycled anyway", () => {
-  // 不朽凤凰: 1 mana and 1 red.
+test("runes are tapped before any is recycled, the same one if it comes to that", () => {
   const cost = { mana: 1, power: 1, powerByTrait: { red: 1 } };
-  const one = asked({ cost, runes: ["blue1", "red1"], ready: ["blue1", "red1"], offered: ["red1"], steps: 1 });
+  const one = asked({ cost, mana: 1, power: 1, runes: ["red1"], ready: ["red1"] });
   assert.deepEqual(choices(one.commands[0]), ["TAP_RUNE:red1", "PAY", "RECYCLE_RUNE:red1"]);
   assert.match(one.html, /横置 1 枚符文，回收 1 枚红色符文并支付 1 法力 \+ 1 红色符能/);
-  // 禁忌秘术 from the graveyard: 1 mana and 2 red, which its window names apart from the power of any color.
-  const arcana = asked({ window: WARD, cost: { mana: 1, powerByTrait: { red: 2 } }, runes: ["red1", "red2", "blue1"], ready: ["red1"], offered: ["red2", "red1"], steps: 2 });
-  assert.deepEqual(choices(arcana.commands[0]), ["TAP_RUNE:red1", "PAY", "RECYCLE_RUNE:red2", "RECYCLE_RUNE:red1"]);
-  assert.match(arcana.html, /回收 2 枚红色符文并支付 1 法力 \+ 2 红色符能/);
+  const two = asked({ cost, mana: 1, power: 1, runes: ["blue1", "red1"], ready: ["blue1"], offered: ["red1"] });
+  assert.deepEqual(choices(two.commands[0]), ["TAP_RUNE:blue1", "PAY", "RECYCLE_RUNE:red1"]);
 });
 
 test("only a payment that cannot be made says so, with what is missing", () => {
   const cost = { mana: 2, power: 1, powerByTrait: { blue: 1 } };
-  const none = asked({ cost, runes: ["red1"], ready: ["red1"], offered: [] });
-  assert.equal(none.short, "法力还差 1 点，蓝色符能还差 1 点");
+  const none = asked({ cost, mana: 2, power: 1, payable: false, runes: ["red1"], ready: ["red1"], offered: [] });
+  assert.equal(none.due.short, "法力还差 1 点，蓝色符能还差 1 点");
   assert.match(none.html, /只能选择放弃/);
-  assert.match(none.html, /<button class="btn btn--wide btn--primary" disabled="">/);
+  assert.match(payButton(none.html), /disabled/);
   assert.deepEqual(none.computer.map(choices), [["DECLINE"]]);
+  // One rune of the color, where another of any is still missing.
+  const half = asked({ cost: { power: 2, powerByTrait: { blue: 1 } }, power: 2, payable: false, runes: ["blue1"] });
+  assert.equal(half.due.short, "符能还差 1 点");
   // A legend or an item that makes power may still do it.
-  assert.match(asked({ cost, runes: [], skills: ["LEGEND_ACT"] }).html, /先用技能补上，或者放弃/);
-  assert.equal(asked({ window: WARD, cost: { experience: 2 }, experience: 1 }).short, "经验还差 1 点");
+  assert.match(asked({ cost, mana: 2, power: 1, payable: false, skills: ["LEGEND_ACT"] }).html, /先用技能补上，或者放弃/);
+  assert.equal(asked({ window: WARD, cost: { experience: 2 }, payable: false, experience: 1 }).due.short, "经验还差 1 点");
 });
 
-test("power kept for equipment counts where the server counts it", () => {
-  const kept = { equipmentOnlyPower: 1 };
-  const portal = { cost: { power: 2, powerByTrait: { orange: 1 } }, pool: kept, runes: ["red1", "red2"] };
-  // 便携传送门 is equipment: one step for two power.
-  assert.deepEqual([asked({ ...portal, steps: 1 }).recycled, asked({ ...portal, steps: 1 }).short], [["red1"], ""]);
-  // A unit's skill has a step for each.
-  assert.deepEqual(asked({ ...portal, runes: ["red1", "orange1"], steps: 2 }).recycled, ["red1", "orange1"]);
-  assert.equal(asked({ window: WARD, cost: { power: 1 }, pool: kept }).short, "符能还差 1 点");
+test("the player picks other runes to recycle, and the button says which go", () => {
+  const { due, html } = asked({ cost: { power: 2, powerByTrait: { blue: 1 } }, power: 2, runes: ["blue1", "blue2", "red1", "red2"] });
+  const click = (picked, id) => toggleRune(due, picked.map(recycle), recycle(id)).map(runeOf).sort();
+  assert.equal((html.match(/type="checkbox"/g) ?? []).length, 4);
+  // No more go than it takes: another color takes the place of the one of any color, one of the same color that of its like.
+  assert.deepEqual(click(["blue1", "blue2"], "red1").length, 2);
+  assert.equal(pickedShort(due, click(["blue1", "blue2"], "red1").map(recycle)), "");
+  assert.deepEqual(click(["blue1", "red1"], "red2"), ["blue1", "red2"]);
+  assert.deepEqual(click(["blue1", "red1"], "blue2"), ["blue2", "red1"]);
+  assert.equal(runesInWords(due, ["blue1", "red1"].map(recycle)), "回收 1 枚蓝色、1 枚红色符文");
+  // Taking the blue one out for a red one leaves the color missing, and it says so.
+  assert.deepEqual(click(["blue1", "red1"], "blue1"), ["red1"]);
+  assert.equal(pickedShort(due, ["red1"].map(recycle)), "还要选 1 枚符文");
+  assert.deepEqual(click(["red1"], "red2"), ["red1", "red2"]);
+  assert.equal(pickedShort(due, ["red1", "red2"].map(recycle)), "还差 1 枚蓝色符文");
 });
 
-test("the player swaps the runes to recycle, and the button says which go", () => {
-  const { due } = asked({ cost: { power: 2, powerByTrait: { blue: 1 } }, runes: ["blue1", "blue2", "red1", "red2"], steps: 2 });
-  const swap = (chosen, id) => swapRune(due, chosen.map(recycle), recycle(id)).map((x) => x.slice(13));
-  const auto = recycledFor(due).map((id) => id.slice(13));
-  assert.deepEqual(auto, ["blue1", "blue2"]);
-  // Another color goes for the one of any color; one of the same color takes the place of its like.
-  assert.deepEqual(swap(auto, "red1").sort(), ["blue1", "red1"]);
-  assert.deepEqual(swap(["blue1", "red1"], "red2").sort(), ["blue1", "red2"]);
-  assert.deepEqual(swap(["blue1", "red1"], "blue2").sort(), ["blue2", "red1"]);
-  // One taken out gives way to the next, and there is always enough.
-  assert.deepEqual(swap(["blue1", "red1"], "blue1").sort(), ["blue2", "red1"]);
-  assert.equal(runesInWords(due, ["RECYCLE_RUNE:red1", "RECYCLE_RUNE:blue1"]), "回收 1 枚蓝色、1 枚红色符文");
-  // The only blue rune stays.
-  const only = asked({ cost: { power: 2, powerByTrait: { blue: 1 } }, runes: ["blue1", "red1", "red2"], steps: 2 });
-  assert.deepEqual(swapRune(only.due, only.recycled.map(recycle), recycle("blue1")), only.recycled.map(recycle));
-  assert.equal((only.html.match(/type="checkbox"/g) ?? []).length, 3);
-  assert.equal((only.html.match(/disabled="" checked=""|checked="" disabled=""/g) ?? []).length, 1);
+test("a color the pool makes up for may be left out of the runes picked", () => {
+  const picked = (pool) => {
+    const { due } = asked({ cost: { power: 2, powerByTrait: { blue: 1 } }, power: 1, pool, runes: ["blue1", "red1"] });
+    return pickedShort(due, [recycle("red1")]);
+  };
+  assert.equal(picked({ power: 1, powerByTrait: { blue: 1 } }), "");
+  assert.equal(picked({ power: 1, untypedPower: 1 }), "");
+  assert.equal(picked({ power: 1, powerByTrait: { red: 1 } }), "还差 1 枚蓝色符文");
 });
 
-test("runes that are all alike are not laid out to choose from", () => {
+test("runes that are all alike, or all needed, are not laid out to choose from", () => {
   const cost = { power: 1, powerByTrait: { blue: 1 } };
-  assert.doesNotMatch(asked({ cost, runes: ["blue1", "blue2"], steps: 1 }).html, /checkbox/);
-  assert.match(asked({ cost, runes: ["blue1", "blue2"], ready: ["blue1"], steps: 1 }).html, /（已横置）/);
+  assert.doesNotMatch(asked({ cost, power: 1, runes: ["blue1", "blue2"] }).html, /checkbox/);
+  assert.match(asked({ cost, power: 1, runes: ["blue1", "blue2"], ready: ["blue1"] }).html, /（已横置）/);
+  assert.doesNotMatch(asked({ cost: { power: 2 }, power: 2, runes: ["blue1", "red1"] }).html, /checkbox/);
 });
 
 test("菲奥娜 is paid with a yellow rune out of all that are offered, in words that name the color", () => {
   const cost = { powerByTrait: { yellow: 1 } };
-  const runes = ["red1", "yellow1", "yellow2"];
-  const fiora = asked({ window: MIGHTY, cost, runes, ready: ["yellow1"], steps: 4, answers: ["SPEND_POWER:yellow:1", "DECLINE"] });
-  assert.deepEqual(choices(fiora.commands[0]), ["SPEND_POWER:yellow:1", "RECYCLE_RUNE:yellow2"]);
+  const spend = { window: MIGHTY, cost, answers: ["SPEND_POWER:yellow:1", "DECLINE"] };
+  // The first rune listed is red, so the server's word on it does not count for the yellow one.
+  const fiora = asked({ ...spend, power: 1, payable: false, runes: ["red1", "yellow1", "yellow2"] });
+  assert.deepEqual(choices(fiora.commands[0]), ["SPEND_POWER:yellow:1", "RECYCLE_RUNE:yellow1"]);
   assert.match(fiora.html, /回收 1 枚黄色符文并支付 1 黄色符能/);
-  assert.deepEqual(choices(fiora.computer[0]), ["SPEND_POWER:yellow:1", "RECYCLE_RUNE:yellow2"]);
-  const paid = asked({ window: MIGHTY, cost, runes, pool: { power: 1, powerByTrait: { yellow: 1 } }, steps: 3, answers: ["SPEND_POWER:yellow:1", "DECLINE"] });
-  assert.deepEqual(choices(paid.commands[0]), ["SPEND_POWER:yellow:1"]);
+  assert.deepEqual(choices(fiora.computer[0]), ["SPEND_POWER:yellow:1", "RECYCLE_RUNE:yellow1"]);
+  assert.deepEqual(choices(asked({ ...spend, runes: ["red1", "yellow1"] }).commands[0]), ["SPEND_POWER:yellow:1"]);
+  assert.match(asked({ ...spend, power: 1, payable: false, runes: ["red1"] }).html, /黄色符能还差 1 点，只能选择放弃/);
 });
 
 test("百炼 takes no runes in its payment, so they are recycled ahead of it", () => {
-  const tempered = { window: TEMPERED, cost: { mana: 1, powerByTrait: { red: 1 } }, runes: ["red1", "blue1"], ready: ["red1"], offered: [], answers: ["PAY", "UNABLE_TO_PAY"] };
+  const tempered = { window: TEMPERED, cost: { mana: 1, powerByTrait: { red: 1 } }, mana: 1, power: 1, payable: false, runes: ["blue1", "red1"], ready: ["red1"], offered: [], answers: ["PAY", "UNABLE_TO_PAY"] };
   const pay = { cmdType: "PAY_COST", paymentId: "P", paymentWindow: TEMPERED };
   const asks = asked(tempered);
   assert.deepEqual(asks.commands, [
@@ -183,6 +197,10 @@ test("百炼 takes no runes in its payment, so they are recycled ahead of it", (
   const poor = asked({ ...tempered, runes: ["blue1"], ready: ["blue1"] });
   assert.deepEqual(poor.computer.map(choices), [["UNABLE_TO_PAY"]]);
   assert.match(poor.html, /<button class="btn btn--wide">UNABLE_TO_PAY<\/button>/);
-  // Its cost is that of equipment.
-  assert.equal(asked({ ...tempered, cost: { powerByTrait: { red: 1 } }, runes: [], ready: [], pool: { equipmentOnlyPower: 1 } }).short, "");
+});
+
+test("a rule choice is paid as it stands, whatever else its question says", () => {
+  const rule = asked({ window: "RULE_REPLACEMENT", cost: { mana: 2, power: 2 }, mana: 2, power: 2, payable: false, runes: ["red1"], ready: ["red1"] });
+  assert.deepEqual([rule.due.short, choices(rule.commands[0])], ["", ["PAY"]]);
+  assert.deepEqual(rule.computer.map(choices), [["PAY"], ["DECLINE"]]);
 });

@@ -150,10 +150,11 @@ test("targets that no longer go together are cut down to some that do, and confi
   assert.deepEqual(settle({ A: "field", B: "base", C: "field" }), ["C", "A"]);
 });
 
-test("a rule choice is answered with one option, and only an ordinary payment recycles a rune for what the pool lacks", () => {
-  const answers = (ids, paymentWindow, resources) => {
-    const steps = [{ role: "target", choices: list(...ids) }, ...(resources ? [{ role: "resource", choices: list(...resources) }] : [])];
-    const pay = { action: "PAY_COST", enabled: true, metadata: { cost: { mana: 0, power: 1 }, paymentWindow }, selectionSteps: steps };
+test("a rule choice is answered with one option, and only an ordinary payment recycles the runes the server says are missing", () => {
+  const answers = (ids, paymentWindow, resources = []) => {
+    const steps = [{ role: "target", choices: list(...ids) }];
+    const metadata = { cost: { mana: 0, power: 1 }, paymentWindow, missingPower: 1, payable: resources.length > 0, paymentResourceChoices: list(...resources) };
+    const pay = { action: "PAY_COST", enabled: true, metadata, selectionSteps: steps };
     return decide({ promptId: "p", actionable: true, candidates: [pay] }, snapshot, "甲", "easy").map((o) => o.cmd.paymentChoiceIds);
   };
   // 腕豪 with an empty pool: the option itself recycles the rune.
@@ -161,7 +162,7 @@ test("a rule choice is answered with one option, and only an ordinary payment re
   // 鲜血祭坛 with an empty pool: recycling only fills the pool and is asked again, so it is no answer.
   assert.deepEqual(answers(["RECYCLE_RUNE:R1", "DECLINE"], "RULE_REPLACEMENT"), [["DECLINE"]]);
   assert.deepEqual(answers(["PAY", "DECLINE"], "TRIGGER_COST", ["RECYCLE_RUNE:R1", "RECYCLE_RUNE:R2"]), [["PAY", "RECYCLE_RUNE:R1"], ["DECLINE"]]);
-  assert.deepEqual(answers(["PAY", "DECLINE"], "TRIGGER_COST", []), [["DECLINE"]]);
+  assert.deepEqual(answers(["PAY", "DECLINE"], "TRIGGER_COST"), [["DECLINE"]]);
 });
 
 test("an ability is used with the runes of its color and for the target it takes, or left alone", () => {
