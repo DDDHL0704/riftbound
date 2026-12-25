@@ -1661,7 +1661,7 @@ internal static partial class ActionPromptBuilder
         MatchState state,
         PendingPaymentState payment)
     {
-        return PendingPaymentResourceActionIds(state, payment)
+        return CoreRuleEngine.PendingPaymentResourceActionIds(state, payment)
             .Select(choiceId =>
             {
                 var label = PaymentChoiceLabel(choiceId);
@@ -1686,26 +1686,6 @@ internal static partial class ActionPromptBuilder
     {
         return payment.LegalPaymentChoiceIds
             .Where(choiceId => payment.PaymentWindow == CoreRuleEngine.RuleChoiceWindow || !IsRecycleRunePaymentActionId(choiceId))
-            .ToArray();
-    }
-
-    private static IReadOnlyList<string> PendingPaymentResourceActionIds(PendingPaymentState payment)
-    {
-        return payment.PaymentResourceActionIds
-            .Concat(payment.LegalPaymentChoiceIds.Where(IsRecycleRunePaymentActionId))
-            .Where(choiceId => !string.IsNullOrWhiteSpace(choiceId))
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-    }
-
-    private static IReadOnlyList<string> PendingPaymentResourceActionIds(
-        MatchState state,
-        PendingPaymentState payment)
-    {
-        return PendingPaymentResourceActionIds(payment)
-            .Concat(payment.PaymentWindow == CoreRuleEngine.RuleChoiceWindow
-                ? [] : CoreRuleEngine.TapRunePaymentResourceActionIds(state, payment.PlayerId))
-            .Distinct(StringComparer.Ordinal)
             .ToArray();
     }
 

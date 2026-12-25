@@ -601,9 +601,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             .Where(choiceId => !string.IsNullOrWhiteSpace(choiceId))
             .Select(choiceId => choiceId.Trim())
             .ToArray();
-        if (pendingPayment.PaymentWindow != RuleChoiceWindow
-            && submittedChoices.Any(IsTapRunePaymentResourceActionId))
-            return ResolvePendingPayCostWithRuneTaps(state, intent, pendingPayment, submittedChoices, paymentChoiceIds.Count);
+        if (pendingPayment.PaymentWindow != RuleChoiceWindow && submittedChoices.Any(IsTapRunePaymentResourceActionId)
+            || RecyclesRunesBeforePaying(pendingPayment) && submittedChoices.Any(IsRecycleRunePaymentResourceActionId))
+            return ResolvePendingPayCostWithRuneResources(state, intent, pendingPayment, submittedChoices, paymentChoiceIds.Count);
         var legalChoices = pendingPayment.LegalPaymentChoiceIds.ToHashSet(StringComparer.Ordinal);
         if (pendingPayment.PaymentWindow == TemperedPaymentWindow)
             return ResolveTemperedPayment(state, pendingPayment, submittedChoices, paymentChoiceIds.Count);
@@ -9621,7 +9621,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return choiceId.StartsWith(RecycleRunePaymentOptionalCostPrefix, StringComparison.Ordinal);
     }
 
-    private static bool IsPaymentResourceActionId(string choiceId)
+    internal static bool IsPaymentResourceActionId(string choiceId)
     {
         return IsTapRunePaymentResourceActionId(choiceId)
             || IsRecycleRunePaymentResourceActionId(choiceId)

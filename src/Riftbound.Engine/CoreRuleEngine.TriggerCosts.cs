@@ -634,6 +634,11 @@ public sealed partial class CoreRuleEngine
         => item.TargetObjectIds.All(id => state.CardObjects.GetValueOrDefault(id)?.ObjectGeneration == item.TargetGenerations![id])
             && item.TargetObjectIds.All(UnitEventInstructionTargets(state, item).Contains);
 
+    private static PowerPaymentPurpose TriggerCostPowerPurpose(MatchState state, StackItemState? item)
+        => item?.GraveyardPlay is not null ? PowerPaymentPurpose.PlayUnit
+            : item is not null && state.CardObjects.TryGetValue(item.SourceObjectId, out var source)
+                && source.Tags.Contains(CardObjectTags.EquipmentCard) ? PowerPaymentPurpose.Equipment : PowerPaymentPurpose.Other;
+
     private static ResolutionResult ResolveTriggerCostPayment(MatchState state, PlayerIntent intent, PendingPaymentState pending,
         IReadOnlyList<string> choices, int rawCount)
     {
@@ -650,9 +655,7 @@ public sealed partial class CoreRuleEngine
             powerCostByTrait: pending.PowerCostByTrait,
             legalPaymentChoiceIds: pending.LegalPaymentChoiceIds,
             reason: pending.Reason, sourceObjectId: item.SourceObjectId,
-            powerPurpose: item.GraveyardPlay is not null ? PowerPaymentPurpose.PlayUnit
-                : state.CardObjects.TryGetValue(item.SourceObjectId, out var costSource)
-                    && costSource.Tags.Contains(CardObjectTags.EquipmentCard) ? PowerPaymentPurpose.Equipment : PowerPaymentPurpose.Other);
+            powerPurpose: TriggerCostPowerPurpose(state, item));
         var committed = PaymentCostRules.TryCommitPayment(plan, state.RunePools, state.PlayerExperience, state: state);
         if (!committed.Accepted) return RejectWithCorePrompts(state, "资源不足，可以先使用符文或反应资源技能，或放弃此技能。", ErrorCodes.InsufficientCost);
         var details = new Dictionary<string, object?> { ["sourceObjectId"] = item.FieldContext?.Kind is EquipmentDeathReturnKind or StunMoveSourceKind || HasLastBreathSourceRecycleCost(item) ? ResolutionResult.VisibleObjectIdForViewer(state, item.SourceObjectId, ProjectionViewers.Spectator) : item.SourceObjectId };
