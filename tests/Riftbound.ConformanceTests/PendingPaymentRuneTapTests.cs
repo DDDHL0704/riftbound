@@ -150,7 +150,7 @@ public sealed class PendingPaymentRuneTapTests
             ObjectLocations = new Dictionary<string, ObjectLocationState>(state.ObjectLocations) { [Rune] = new(player, "BASE") } };
     }
 
-    private static async Task<MatchState> Open(string window)
+    internal static async Task<MatchState> Open(string window)
     {
         if (window == "ordinary") return AddRune(PlayCostPreviewTests.Position(RunePool.Empty, "OGN·064/298")) with {
             PendingPayment = new("inline-test", "TEST_PAYMENT", "P1", manaCost: 1, legalPaymentChoiceIds: ["SPEND_MANA:1"]) };

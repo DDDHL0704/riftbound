@@ -10125,20 +10125,6 @@ public static class CardBehaviorRegistry
 
     private static readonly CardBehaviorDefinition[] RadiantNextBatchUnits =
     [
-        new("RAD·003/167", "比港追捕者", 3, "RAD_003_PLAY_DAMAGE_UP_TO_TWO", 1, 2,
-            TargetScope: CardTargetScopes.AnyUnit, MinTargetCount: 0,
-            PlaysSourceToBaseAsUnit: true, SourceUnitPower: 3),
-        new("RAD·008/167", "战争斥候", 3, "RAD_008_PLAY_BUFF_HASTE", 0, 1,
-            TargetScope: CardTargetScopes.AnyUnit, PowerModifierAmount: 2,
-            PlaysSourceToBaseAsUnit: true, SourceUnitPower: 2, SourceUnitTags: "急速",
-            HasteReadyManaCost: 1, HasteReadyPowerCost: 1, HasteReadyPowerTrait: RuneTrait.Red),
-        new("RAD·058/167", "怒海法师", 4, "RAD_058_PLAY_DEBUFF_HASTE", 0, 1,
-            TargetScope: CardTargetScopes.EnemyUnit, PowerModifierAmount: -3,
-            PlaysSourceToBaseAsUnit: true, SourceUnitPower: 3, SourceUnitTags: "急速",
-            HasteReadyManaCost: 1, HasteReadyPowerCost: 1, HasteReadyPowerTrait: RuneTrait.Blue),
-        new("RAD·118/167", "帝皇令使", 5, "RAD_118_PLAY_SET_POWER", 0, 1,
-            TargetScope: CardTargetScopes.FriendlyUnit, BasePowerUntilEndOfTurn: 5,
-            PlaysSourceToBaseAsUnit: true, SourceUnitPower: 3),
         new("RAD·019/167", "焰烙劫掠者", 6, "RAD_019_PLAY_READY_ENEMIES", 0, 0,
             PlaysSourceToBaseAsUnit: true, SourceUnitPower: 6, SourceUnitIsExhausted: false,
             ReadiesAllEnemyUnitsOnPlay: true, OtherUnitsEnterReady: true, SuppressesAllUnitWake: true),

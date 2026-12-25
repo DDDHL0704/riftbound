@@ -879,11 +879,7 @@ public static partial class MatchRecoveryValidator
         PendingPaymentState payment)
     {
         if (authoritativeState.PendingRuleChoice is not null) return [];
-        return payment.PaymentResourceActionIds
-            .Concat(payment.LegalPaymentChoiceIds.Where(choiceId =>
-                choiceId.StartsWith("RECYCLE_RUNE:", StringComparison.Ordinal)))
-            .Concat(payment.PaymentWindow == CoreRuleEngine.RuleChoiceWindow
-                ? [] : CoreRuleEngine.TapRunePaymentResourceActionIds(authoritativeState, payment.PlayerId))
+        return CoreRuleEngine.PendingPaymentResourceActionIds(authoritativeState, payment)
             .Concat(ExpectedBlueSentinelDelayedResourceActionIdsForRecovery(authoritativeState, payment))
             .Distinct(StringComparer.Ordinal)
             .ToArray();

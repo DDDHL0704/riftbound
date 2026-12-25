@@ -721,14 +721,14 @@ export const withoutDoubtful = (pick: Pick): Pick | null =>
   pick.doubtful?.length ? withCosts(pick, pick.sel.optionalCosts.filter((c) => c !== pick.doubtful![0])) : null;
 
 /** A quoted cost in words, as the title gives it. */
-function costInWords(cost: QuotedCost) {
+export function costInWords(cost: Partial<QuotedCost>, nothing = FREE) {
   const parts = [
     [cost.mana, "法力"],
     ...Object.entries(cost.powerByTrait ?? {}).map(([t, n]) => [n, `${traitColor(t)}符能`]),
     [cost.genericPower, "符能"],
     [cost.experience, "经验"],
   ];
-  return parts.flatMap(([n, unit]) => (n ? [`${n} ${unit}`] : [])).join(" + ") || FREE;
+  return parts.flatMap(([n, unit]) => (n ? [`${n} ${unit}`] : [])).join(" + ") || nothing;
 }
 
 /**

@@ -2328,27 +2328,13 @@ public sealed partial record ResolutionResult(
             ["playerId"] = payment.PlayerId,
             ["cost"] = BuildPaymentCostView(payment),
             ["paymentChoices"] = privateChoice ? Array.Empty<string>() : payment.LegalPaymentChoiceIds,
-            ["paymentResourceActions"] = privateChoice ? Array.Empty<string>() : PendingPaymentResourceActionIds(state, payment)
+            ["paymentResourceActions"] = privateChoice ? Array.Empty<string>() : CoreRuleEngine.PendingPaymentResourceActionIds(state, payment)
         };
         // Only a public reveal may tell everyone what is asked about. A private look that pauses has seen a certain card.
         if (state.PendingRuleChoice?.Request.Kind is "DECK_OBSERVATION_BANISH" or CoreRuleEngine.BeforeDeckRevealChoiceKind
             && state.DeckObservationView is { } observation && (observation.Public || !privateChoice))
             view["deckObservationKind"] = observation.Public ? "REVEAL" : "LOOK";
         return view;
-    }
-
-    private static IReadOnlyList<string> PendingPaymentResourceActionIds(
-        MatchState state,
-        PendingPaymentState payment)
-    {
-        return payment.PaymentResourceActionIds
-                .Concat(payment.LegalPaymentChoiceIds.Where(choiceId =>
-                    choiceId.StartsWith("RECYCLE_RUNE:", StringComparison.Ordinal)))
-                .Concat(payment.PaymentWindow == CoreRuleEngine.RuleChoiceWindow
-                    ? [] : CoreRuleEngine.TapRunePaymentResourceActionIds(state, payment.PlayerId))
-
-                .Distinct(StringComparer.Ordinal)
-                .ToArray();
     }
 
     private static Dictionary<string, object?>? BuildPendingHandChoiceSnapshotView(
@@ -2888,6 +2874,13 @@ internal static partial class ActionPromptBuilder
                 var resources = PendingPaymentResourceChoiceDtos(state, payment);
                 for (var index = 0; index < resources.Count; index++)
                     AddSelectionStep(steps, "target", "可选回收符文以支付符能；放弃时不选", false, resources);
+            }
+            // One step for each power the pool is short of, as far as there are runes to recycle.
+            if (CoreRuleEngine.RecyclesRunesBeforePaying(payment)) {
+                var runes = PendingPaymentResourceChoiceDtos(state, payment)
+                    .Where(choice => TryParseRecycleRunePaymentActionId(choice.Id, out _)).ToArray();
+                for (var missing = Math.Min(CoreRuleEngine.PendingPaymentShortfall(state, payment).Power, runes.Length); missing > 0; missing--)
+                    AddSelectionStep(steps, "target", "可选回收符文以支付符能；放弃时不选", false, runes);
             }
             selectionSteps = steps;
             commandTemplate = CommandTemplate(CommandTypes.PayCost,
@@ -5036,7 +5029,7 @@ internal static partial class ActionPromptBuilder
             ["paymentChoices"] = PendingPaymentChoiceDtos(state, payment),
             ["paymentResourceChoices"] = PendingPaymentResourceChoiceDtos(state, payment),
             ["paymentResourcePowerByChoice"] = PendingPaymentResourcePowerByChoice(state, payment),
-            ["paymentResourceActionIds"] = PendingPaymentResourceActionIds(state, payment),
+            ["paymentResourceActionIds"] = CoreRuleEngine.PendingPaymentResourceActionIds(state, payment),
             ["serverPaymentState"] = "PENDING",
             ["resourceLedgerBeforePayment"] = new Dictionary<string, object?>
             {
@@ -5047,6 +5040,19 @@ internal static partial class ActionPromptBuilder
             ["availablePowerWithPaymentResources"] = reachability.MaximumTotal,
             ["availablePowerByTraitWithPaymentResources"] = reachability.TraitUpperBounds()
         };
+        // Tapping the first missingMana runes offered and recycling the first missingPower pays when payable is true.
+        // Whoever picks other runes checks their colors against usablePool, since a restricted resource may pay as well.
+        // A rule choice asks a question instead, and its options carry their own prices.
+        if (payment.PaymentWindow != CoreRuleEngine.RuleChoiceWindow)
+        {
+            var usable = CoreRuleEngine.PendingPaymentUsablePool(state, payment);
+            view["usablePool"] = new Dictionary<string, object?> {
+                ["mana"] = usable.Mana, ["power"] = usable.Power, ["powerByTrait"] = usable.PowerByTrait };
+            var missing = CoreRuleEngine.PendingPaymentShortfall(state, payment);
+            view["missingMana"] = missing.Mana;
+            view["missingPower"] = missing.Power;
+            view["payable"] = CoreRuleEngine.CanPayPendingPayment(state, payment);
+        }
         return WithPowerCapacity(view, reachability);
     }
 

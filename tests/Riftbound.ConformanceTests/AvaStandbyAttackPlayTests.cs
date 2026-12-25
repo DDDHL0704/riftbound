@@ -246,6 +246,29 @@ public sealed class AvaStandbyAttackPlayTests
         await game.Replay();
     }
 
+    [Theory]
+    [InlineData("PAY", false)]
+    [InlineData("LUX_SPELL_ONLY_RESOURCE:LUX", true)]
+    public async Task OnlyRuneResourcesStandBesideTheAnswerInItsPaymentHistory(string beside, bool refused)
+    {
+        var game = new Driver(Position());
+        await Attack(game); await Pay(game);
+        var state = game.State;
+        var payment = game.Commands()[^1].RawCommand!.Value;
+        var commands = game.Commands();
+        commands[^1] = commands[^1] with { RawCommand = JsonSerializer.SerializeToElement(new {
+            cmdType = CommandTypes.PayCost, paymentId = payment.GetProperty("paymentId").GetString(),
+            paymentWindow = payment.GetProperty("paymentWindow").GetString(),
+            paymentChoiceIds = new[] { beside, "PAY" }.Distinct().ToArray() }) };
+        var sequence = game.Events().Last().Sequence;
+        var snapshots = ResolutionResult.BuildSnapshots(state);
+        var prompts = ResolutionResult.BuildPrompts(state);
+        var errors = MatchRecoveryValidator.Validate(state.RoomId, sequence, commands, game.Events(),
+            state.Seats.Keys.ToDictionary(p => p, p => new RecoveredPlayerView(p, state.Tick, sequence, snapshots[p], state.Tick, sequence, prompts[p])),
+            state, state.Tick, MatchReplayRedactor.BuildSpectatorFrame(state.RoomId, state.Tick, sequence, [], state));
+        Assert.Equal(refused, errors.Contains("standby hand effect-play receipt is not bound to accepted payment history"));
+    }
+
     [Fact]
     public async Task AnUnjournalledConfirmationCannotInventAFreePlayPermission()
     {

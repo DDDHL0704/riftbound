@@ -15,7 +15,7 @@ internal static partial class ActionPromptBuilder
         MatchState state,
         PendingPaymentState payment)
     {
-        var powerByTrait = PendingPaymentResourceActionIds(payment)
+        var powerByTrait = CoreRuleEngine.PendingPaymentResourceActionIds(state, payment)
             .Select(choiceId => TryParseRecycleRunePaymentActionId(choiceId, out var objectId)
                 && state.CardObjects.TryGetValue(objectId, out var runeState)
                 && TryGetRuneTrait(runeState, out var runeTrait)
@@ -36,7 +36,7 @@ internal static partial class ActionPromptBuilder
     private static int PendingPaymentResourceTotalPower(MatchState state, PendingPaymentState payment)
     {
         var total = 0;
-        foreach (var choiceId in PendingPaymentResourceActionIds(state, payment))
+        foreach (var choiceId in CoreRuleEngine.PendingPaymentResourceActionIds(state, payment))
         {
             if (TryParseRecycleRunePaymentActionId(choiceId, out _))
             {
@@ -53,7 +53,7 @@ internal static partial class ActionPromptBuilder
         MatchState state,
         PendingPaymentState payment)
     {
-        return PendingPaymentResourceActionIds(state, payment)
+        return CoreRuleEngine.PendingPaymentResourceActionIds(state, payment)
             .ToDictionary(
                 choiceId => choiceId,
                 choiceId =>

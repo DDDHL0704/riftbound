@@ -47,6 +47,11 @@
   border-color: var(--ember);
   color: #2a1a02;
 }
+/* Pressed once, asking for a second press before it gives something up. */
+.btn--armed {
+  border-color: var(--ember);
+  background: color-mix(in srgb, var(--ember) 24%, transparent);
+}
 .btn--small {
   min-height: 30px;
   padding: 0 12px;

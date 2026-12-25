@@ -61,6 +61,22 @@ public sealed class SivirPaymentTriggerTests
         Assert.Contains("RUNE2", done.PlayerZones["P1"].Base); Restore(done);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARuneRecycledWithinTheWardPaymentTriggersSivirOnceThePaymentIsDone(bool sivirPay)
+    {
+        var prepared = await PendingWardPosition("SFD·203/221"); var pending = prepared.PendingPayment!;
+        var paid = await Act(prepared, "P1", new PayCostCommand(pending.PaymentId, pending.PaymentWindow, ["PAY", "RECYCLE_RUNE:RUNE"])); Restore(paid.State);
+        Assert.Null(paid.State.PendingPayment); Assert.Empty(paid.State.TriggerQueue);
+        Assert.Equal(0, paid.State.RunePools["P1"].TotalPower);
+        var done = await ConfirmSivirAndResolve(paid.State, sivirPay);
+        Assert.Equal(5, done.CardObjects["ENEMY"].Damage);
+        Assert.Equal(sivirPay, done.CardObjects["SIVIR"].IsExhausted);
+        Assert.Equal(sivirPay ? 1 : 0, done.PlayerZones["P1"].Base.Except(prepared.PlayerZones["P1"].Base).Count());
+        Restore(done);
+    }
+
     [Fact]
     public async Task InvalidInlineRunePaymentRejectsWithoutMovementOrCapturedTrigger()
     {

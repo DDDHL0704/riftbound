@@ -1,9 +1,10 @@
-import { buildCommand, enabledCandidate, initialSelection, isRecycle, isTap, objectActions, type ObjectAction, type Selection } from "../game/actions";
+import { buildCommand, enabledCandidate, initialSelection, objectActions, type ObjectAction, type Selection } from "../game/actions";
 import { nextStep } from "../game/cardSteps";
 import { cardInfo } from "../game/cards";
 import { fillByIndex, suggestCombat, suggestEffect } from "../game/decisions";
 import { onlyGains, wayOut } from "../game/ruleChoice";
 import type { Candidate, CardInfo, Choice, GameObject, PlayCostQuote, Prompt, SelectionStep, Snapshot } from "../game/types";
+import { duePayment, payCommand } from "../ui/table/payment";
 import { chosenTargets, lacksPower, placeFiltered, priced, targetOptions, withOwnPower, type Pick } from "../ui/table/pick";
 
 /*
@@ -393,19 +394,10 @@ function payOptions(ctx: Ctx): Option[] {
   const cand = enabledCandidate(ctx.prompt, "PAY_COST");
   const md = cand?.metadata ?? {};
   if (!cand || md.serverPaymentState === "WAIT") return [];
-  const pool = ctx.snapshot.players[ctx.me]?.runePool;
   const steps = cand.selectionSteps ?? [];
   const spend: Choice[] = md.paymentChoices ?? [];
-  const resources: Choice[] = steps.length ? steps.slice(1).flatMap((s) => s.choices) : md.paymentResourceChoices ?? [];
-  const taps = [...resources, ...((md.paymentResourceChoices ?? []) as Choice[])].map((c) => c.id).filter((id, i, all) => isTap(id) && all.indexOf(id) === i);
-  const recycles = resources.map((c) => c.id).filter((id, i, all) => isRecycle(id) && all.indexOf(id) === i);
-  // A rule choice's options can each be paid as they stand, and the server takes exactly one of them.
-  const cost = md.paymentWindow === "RULE_REPLACEMENT" ? undefined : (md.cost as { mana?: number; power?: number } | undefined);
-  const missingMana = Math.max(0, (cost?.mana ?? 0) - (pool?.mana ?? 0));
-  const missingPower = Math.max(0, (cost?.power ?? 0) - (pool?.power ?? 0));
-  const canPay = taps.length >= missingMana && recycles.length >= missingPower;
-  const base = { cmdType: "PAY_COST", paymentId: md.paymentId, paymentWindow: md.paymentWindow };
-  const pay = (ids: string[]) => ({ ...base, paymentChoiceIds: [...taps.slice(0, missingMana), ...ids, ...recycles.slice(0, missingPower)] });
+  const due = duePayment(ctx.prompt, ctx.snapshot.players[ctx.me], ctx.objects);
+  const pay = (ids: string[]) => payCommand(due, ids, due.first);
   const first = steps[0]?.choices ?? [];
   const decline = first.find((c) => wayOut(c.id));
   // A rule choice may offer runes to tap or recycle before it can be paid (MODE_INSTRUCTION_PAYMENT); those only gain
@@ -413,8 +405,8 @@ function payOptions(ctx: Ctx): Option[] {
   // recycle rune after rune.
   const accept = preferUnit(ctx, first.filter((c) => !wayOut(c.id) && !onlyGains(c.id)));
   const out: Option[] = [];
-  if (canPay && (accept || !steps.length)) out.push({ key: "pay", cmd: steps.length ? pay([accept!.id]) : pay(spend.map((c) => c.id)), pause: 500 });
-  if (decline) out.push({ key: "decline", cmd: { ...base, paymentChoiceIds: [decline.id] }, pause: 500 });
+  if (!due.short && (accept || !steps.length)) out.push({ key: "pay", cmd: steps.length ? pay([accept!.id]) : pay(spend.map((c) => c.id)), pause: 500 });
+  if (decline) out.push({ key: "decline", cmd: { cmdType: "PAY_COST", ...due.payment, paymentChoiceIds: [decline.id] }, pause: 500 });
   return out;
 }
 

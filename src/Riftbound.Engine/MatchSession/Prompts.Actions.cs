@@ -1426,7 +1426,7 @@ internal static partial class ActionPromptBuilder
             return;
         }
 
-        AddPaymentResourceRelatedObjectIds(state, playerId, relatedObjects, PendingPaymentResourceActionIds(state, payment));
+        AddPaymentResourceRelatedObjectIds(state, playerId, relatedObjects, CoreRuleEngine.PendingPaymentResourceActionIds(state, payment));
     }
 
     private static void AddPendingHandChoiceRelatedObjectIds(

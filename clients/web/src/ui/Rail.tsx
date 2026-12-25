@@ -43,7 +43,9 @@ type RailProps = {
   prompt: Prompt | null;
   objects: Record<string, GameObject>;
   onHover: HoverHandler;
-  /** Cards an effect makes the player play from outside the table, with their play controls. */
+  /** The card whose effect waits for this player to play one, and what it asks in a sentence. */
+  effectPlay?: { source: GameObject; note: string } | null;
+  /** The cards on offer for that, with their play controls. */
   plays?: ReactNode;
   /** The card choice of this prompt; the table shares its selection with the board. */
   cardChoice?: CardChoice | null;
@@ -105,7 +107,7 @@ function Named({ id, objects, fallback }: { id: string; objects: Record<string, 
 }
 
 
-export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardChoice, choiceOnTable, badges, link }: RailProps) {
+export function Rail({ state, snapshot, prompt, objects, onHover, effectPlay, plays, cardChoice, choiceOnTable, badges, link }: RailProps) {
   const meId = state.handle;
   const view = prompt?.view;
   const type = view?.type ?? "WAIT";
@@ -125,6 +127,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
   const ruleSource = ruleTop?.sourceObjectId
     ? objects[ruleTop.sourceObjectId] ?? (ruleTop.cardNo ? ({ objectId: ruleTop.sourceObjectId, cardNo: ruleTop.cardNo } as GameObject) : undefined)
     : objects[rule?.source ?? ""];
+  const effectPlayTitle = effectPlay?.source.cardNo ? cardName(effectPlay.source.cardNo) : undefined;
   const [confirmSurrender, setConfirmSurrender] = useState(false);
   const surrender = useRef<HTMLButtonElement>(null);
   const cancelSurrender = () => {
@@ -233,7 +236,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
           )}
         </p>
         {/* What to do now. A decision box says it itself; while the opponent acts, the dock beside the hand says so. */}
-        {(actionable || type === "MATCH_RESULT") && <h2 className="rail__title">{quantityText?.title ?? rule?.title ?? view?.title ?? "行动"}</h2>}
+        {(actionable || type === "MATCH_RESULT") && <h2 className="rail__title">{quantityText?.title ?? rule?.title ?? effectPlayTitle ?? view?.title ?? "行动"}</h2>}
       </header>
 
       {pinned && <PinnedCard cardNo={pinned} onUnpin={() => setPinned(null)} />}
@@ -250,9 +253,9 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
           Boolean(choiceOnTable) ||
           Boolean(quantity && objects[quantity.purpose])
         }
-        title={actionable ? quantityText?.title ?? rule?.title ?? choiceTitle ?? view?.title ?? "行动" : "等待对手"}
-        source={actionable ? (quantity ? objects[quantity.source] ?? ruleSource : choiceSource ?? ruleSource) : undefined}
-        message={quantityText ? quantityText.note : !actionable ? undefined : rule ? rule.note : ownWords(view?.message || prompt?.reason)}
+        title={actionable ? quantityText?.title ?? rule?.title ?? choiceTitle ?? effectPlayTitle ?? view?.title ?? "行动" : "等待对手"}
+        source={actionable ? (quantity ? objects[quantity.source] ?? ruleSource : choiceSource ?? ruleSource ?? effectPlay?.source) : undefined}
+        message={quantityText ? quantityText.note : !actionable ? undefined : rule ? rule.note : effectPlay ? effectPlay.note : ownWords(view?.message || prompt?.reason)}
       >
         <RewindRequestBar snapshot={snapshot} prompt={prompt} meId={meId} />
         {plays}
@@ -261,15 +264,14 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
         {type === "ASSIGN_COMBAT_DAMAGE" && <DamagePanel prompt={prompt} objects={objects} kind="combat" onHover={onHover} />}
         {enabledCandidate(prompt, "ASSIGN_EFFECT_DAMAGE") && <DamagePanel prompt={prompt} objects={objects} kind="effect" onHover={onHover} />}
         {type === "ORDER_TRIGGERS" && <TriggerPanel prompt={prompt} objects={objects} />}
-        {/* Usually its own prompt, but an effect's optional play offers its decline as a card choice inside another one. */}
-        {(type === "HAND_CHOICE" || type === "CARD_CHOICE" || enabledCandidate(prompt, "CHOOSE_CARDS")) && cardChoice && (
-          <ChoicePanel prompt={prompt} choice={cardChoice} objects={objects} onHover={onHover} badges={badges} link={link} />
+        {(type === "HAND_CHOICE" || type === "CARD_CHOICE") && cardChoice && (
+          <ChoicePanel choice={cardChoice} objects={objects} onHover={onHover} badges={badges} link={link} />
         )}
         {quantity ? (
           <QuantityPanel prompt={prompt} q={quantity} pending={state.pending} />
         ) : (
           enabledCandidate(prompt, "PAY_COST") && (
-            <PayPanel prompt={prompt} kind={ruleKind} objects={objects} pool={snapshot.players[meId]?.runePool} onHover={onHover} badges={badges} link={link} />
+            <PayPanel prompt={prompt} kind={ruleKind} objects={objects} player={snapshot.players[meId]} onHover={onHover} badges={badges} link={link} />
           )
         )}
         <GenericPanel prompt={prompt} />
@@ -343,15 +345,16 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
  */
 function DecisionBox({ title, source, message, side, children }: { title: string; source?: GameObject; message?: string; side?: boolean; children: ReactNode }) {
   const [folded, setFolded] = useState(false);
+  const sourceName = source?.cardNo ? cardName(source.cardNo) : undefined;
   return createPortal(
     <div className={`decide${folded ? " is-folded" : ""}${side ? " is-side" : ""}`} role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
       <header className="decide__head">
         <h2 className="decide__title">
-          {title}
-          {/* The card whose effect asks: its name previews it, and points at it on the table. */}
-          {source?.cardNo && (
-            <span className="decide__source cardref" data-card-no={source.cardNo} data-object-id={source.objectId} data-link-id={source.objectId}>
-              {cardName(source.cardNo)}
+          {/* The card whose effect asks: its name previews it, and points at it on the table. It may be the title itself. */}
+          {title !== sourceName && title}
+          {source && sourceName && (
+            <span className={`cardref${title === sourceName ? "" : " decide__source"}`} data-card-no={source.cardNo} data-object-id={source.objectId} data-link-id={source.objectId}>
+              {sourceName}
             </span>
           )}
         </h2>
@@ -686,7 +689,6 @@ export function TriggerPanel({ prompt, objects }: { prompt: Prompt | null; objec
 }
 
 type ChoicePanelProps = {
-  prompt: Prompt | null;
   choice: CardChoice;
   objects: Record<string, GameObject>;
   onHover: RailProps["onHover"];
@@ -698,7 +700,7 @@ type ChoicePanelProps = {
  * The cards on offer, picked here or on the board (the same selection). A card that is on the table carries its
  * object id (data-link-id): under the pointer it marks its twin on the board, and the other way round.
  */
-function ChoicePanel({ prompt, choice, objects, onHover, badges, link }: ChoicePanelProps) {
+function ChoicePanel({ choice, objects, onHover, badges, link }: ChoicePanelProps) {
   const { cand, choices, min, max, picked, toggle, submit: submitIds } = choice;
   const md = cand.metadata ?? {};
   const submit = () => submitIds(picked);
@@ -787,11 +789,9 @@ function ChoicePanel({ prompt, choice, objects, onHover, badges, link }: ChoiceP
         })}
       </div>
       <button className="btn btn--primary btn--wide" disabled={picked.length < min} onClick={submit}>
-        {choices.length === 0 && !/^(HAND|CARD)_CHOICE$/.test(prompt?.view?.type ?? "")
-          ? cand.label
-          : picked.length === 0 && choice.skipContinues
-            ? SKIP_CONTINUES
-            : choiceButtonText(String(md.choiceWindow ?? ""), picked.length, min, max, confirmation, cards ? "张" : "项")}
+        {picked.length === 0 && choice.skipContinues
+          ? SKIP_CONTINUES
+          : choiceButtonText(String(md.choiceWindow ?? ""), picked.length, min, max, confirmation, cards ? "张" : "项")}
       </button>
     </div>
   );
