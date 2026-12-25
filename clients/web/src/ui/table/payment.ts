@@ -1,18 +1,23 @@
 import { enabledCandidate, isRecycle, isTap, traitColor, type PowerByChoice } from "../../game/actions";
-import type { Choice, GameObject, Prompt, RunePool, SnapshotPlayer } from "../../game/types";
-import { costInWords } from "./pick";
+import type { Choice, GameObject, Prompt, SnapshotPlayer } from "../../game/types";
 
 /*
- * A payment the server waits for (PAY_COST). How many runes it still takes and whether they pay it is the server's to
- * say, as some of the pool may only be spent on certain cards. The payment box and the practice opponent both go by it.
+ * A payment the server waits for (PAY_COST). How many runes it still takes, whether they pay it and which of the pool may
+ * go into it are the server's to say, as some mana and power is kept for certain cards. The payment box and the practice
+ * opponent both go by it.
  */
 
 /** Counts the colored power of a skill in the whole power it takes; every other window names the two apart. */
 const TRIGGER_COST = "TRIGGER_COST_CONFIRMATION";
 
+/** Mana, power of any color, and power by color. */
+type Pool = { mana: number; power: number; powerByTrait: Record<string, number> };
+
 export type Due = {
   /** What it takes. Nothing for a rule choice: its options are paid as they stand. */
   cost: { mana: number; experience: number; genericPower: number; powerByTrait: Record<string, number> };
+  /** What it may take from the pool. */
+  pool: Pool;
   /** The runes tapped for it. */
   tapped: string[];
   /** How many runes it takes recycled, the choices of runes that can be, and the first of them, which go unless others are picked. */
@@ -22,11 +27,8 @@ export type Due = {
   traits: Record<string, string>;
   /** What is missing for it, in words. Empty when the first runes pay it. */
   short: string;
-  /** Power in the pool by color, and how much colored power is left to that of any color: what the first runes leave to it. */
-  pool: Record<string, number>;
-  spare: number;
-  /** This payment takes no recycled runes, so they are recycled ahead of it. */
-  ahead: boolean;
+  /** The pool pays it alone, and then the server takes no word of being unable to. */
+  covered: boolean;
   payment: { paymentId?: string; paymentWindow?: string };
 };
 
@@ -34,18 +36,14 @@ export type Due = {
 export const runeOf = (id: string) => id.slice(id.indexOf(":") + 1);
 const sum = (ns: number[]) => ns.reduce((a, n) => a + n, 0);
 
-/** The colored power of the cost that neither the pool nor these runes have, by color. */
+/** The colors the cost still lacks with these runes, once power of any color has made up for what it can. */
 function colorsLacking({ cost, pool, traits }: Pick<Due, "cost" | "pool" | "traits">, runes: string[]): [string, number][] {
-  return Object.entries(cost.powerByTrait)
-    .map(([trait, n]): [string, number] => [trait, n - (pool[trait] ?? 0) - runes.filter((id) => traits[id] === trait).length])
-    .filter(([, n]) => n > 0);
-}
-/** So much of what is lacking, color by color. */
-function upTo(left: number, lacking: [string, number][]): [string, number][] {
-  return lacking.flatMap(([trait, n]): [string, number][] => {
-    const part = Math.min(n, left);
-    left -= part;
-    return part > 0 ? [[trait, part]] : [];
+  let any = pool.power;
+  return Object.entries(cost.powerByTrait).flatMap(([trait, n]): [string, number][] => {
+    const lack = Math.max(0, n - (pool.powerByTrait[trait] ?? 0) - runes.filter((id) => traits[id] === trait).length);
+    const made = Math.min(any, lack);
+    any -= made;
+    return lack > made ? [[trait, lack - made]] : [];
   });
 }
 
@@ -54,57 +52,46 @@ export function duePayment(prompt: Prompt | null, player: SnapshotPlayer | undef
   const own = md.paymentWindow === "RULE_REPLACEMENT" ? {} : md;
   const { mana = 0, power = 0, powerByTrait = {}, experience = 0 }: { mana?: number; power?: number; powerByTrait?: Record<string, number>; experience?: number } = own.cost ?? {};
   const { missingMana = 0, missingPower: count = 0, payable = true }: { missingMana?: number; missingPower?: number; payable?: boolean } = own;
+  const pool: Pool = own.usablePool ?? { mana: 0, power: 0, powerByTrait: {} };
   const colored = sum(Object.values(powerByTrait));
   const cost = { mana, experience, powerByTrait, genericPower: power - (own.paymentWindow === TRIGGER_COST ? colored : 0) };
 
   const resources = ((own.paymentResourceChoices ?? []) as Choice[]).map((c) => c.id);
   const taps = resources.filter(isTap);
-  const listed = resources.filter(isRecycle);
-  const ahead = count > 0 && !listed.length;
-  const offered = ahead ? (enabledCandidate(prompt, "RECYCLE_RUNE")?.sources ?? []).map((s) => `RECYCLE_RUNE:${s.id}`) : listed;
   const byChoice: PowerByChoice = own.paymentResourcePowerByChoice ?? {};
-  const colorOf = (id: string) => byChoice[id]?.trait ?? objects[runeOf(id)]?.tags.find((t) => t.startsWith("COLOR:"))?.slice(6) ?? "";
-  const traits = Object.fromEntries(offered.map((id) => [id, colorOf(id)]));
-  // 菲奥娜 is offered every rune there is and 百炼 none, so there the ones of another color are left out here.
-  const runes = offered.filter((id) => cost.genericPower > 0 || traits[id] in powerByTrait);
+  const traits = Object.fromEntries(
+    resources.filter(isRecycle).map((id) => [id, byChoice[id]?.trait ?? objects[runeOf(id)]?.tags.find((t) => t.startsWith("COLOR:"))?.slice(6) ?? ""]),
+  );
+  // The runes that pay it together come first. 菲奥娜 is offered every other rune after them, of use or not.
+  const runes = Object.keys(traits).filter((id) => cost.genericPower > 0 || traits[id] in powerByTrait);
   const first = runes.slice(0, count);
-  const pool = player?.runePool?.powerByTrait ?? {};
-  const rainbow = player?.runePool?.untypedPower ?? 0;
-  const colors = colorsLacking({ cost, pool, traits }, first);
 
-  // `payable` speaks for the first runes the server lists; for others, each being of use, their number is enough.
-  const asListed = !ahead && first.every((id, i) => id === listed[i]);
-  const missingExperience = experience - (player?.experience ?? 0);
-  const enough = asListed ? payable : first.length === count && taps.length >= missingMana && missingExperience <= 0;
-  const missingRunes = count && Math.max(count - first.length, sum(colors.map(([, n]) => n)) - rainbow);
-  const missingColors = upTo(missingRunes, colors);
+  const colors = colorsLacking({ cost, pool, traits }, first);
   const missing: [number, string][] = [
     [missingMana - taps.length, "法力"],
-    ...missingColors.map(([trait, n]): [number, string] => [n, `${traitColor(trait)}符能`]),
-    [missingRunes - sum(missingColors.map(([, n]) => n)), "符能"],
-    [missingExperience, "经验"],
+    ...colors.map(([trait, n]): [number, string] => [n, `${traitColor(trait)}符能`]),
+    [count - first.length - sum(colors.map(([, n]) => n)), "符能"],
+    [experience - (player?.experience ?? 0), "经验"],
   ];
   return {
     cost,
+    pool,
     tapped: taps.slice(0, missingMana),
     count,
     runes,
     first,
     traits,
-    short: enough ? "" : missing.flatMap(([n, unit]) => (n > 0 ? [`${unit}还差 ${n} 点`] : [])).join("，") || "资源不足",
-    pool,
-    spare: Math.max(sum(colors.map(([, n]) => n)), rainbow),
-    ahead,
+    short: payable ? "" : missing.flatMap(([n, unit]) => (n > 0 ? [`${unit}还差 ${n} 点`] : [])).join("，") || "资源不足",
+    covered: payable && !missingMana && !count,
     payment: { paymentId: md.paymentId, paymentWindow: md.paymentWindow },
   };
 }
 
-/** What keeps the runes the player picked from paying it as the first ones would, in words. Empty when they do. */
+/** What keeps the runes the player picked from paying it, in words. Empty when they do. */
 export function pickedShort(due: Due, picked: string[]): string {
   if (picked.length < due.count) return `还要选 ${due.count - picked.length} 枚符文`;
-  const lacking = colorsLacking(due, picked);
-  const colors = upTo(sum(lacking.map(([, n]) => n)) - due.spare, lacking);
-  return colors.length ? `还差 ${colors.map(([trait, n]) => `${n} 枚${traitColor(trait)}`).join("、")}符文` : "";
+  const colors = colorsLacking(due, picked).map(([trait, n]) => `${n} 枚${traitColor(trait)}`);
+  return colors.length ? `还差 ${colors.join("、")}符文` : "";
 }
 
 /**
@@ -119,16 +106,6 @@ export function toggleRune(due: Due, picked: string[], id: string): string[] {
   return swaps.find((next) => !pickedShort(due, next)) ?? swaps[0];
 }
 
-/** What a pool holds, in words, with what it keeps for certain plays and skills apart: 0 法力，0 符能，另有 1 限定符能. */
-export function poolInWords(pool: RunePool): string {
-  const kept: [number, string][] = [
-    [(pool.spellOnlyMana ?? 0) + (pool.duelOnlyMana ?? 0) + (pool.unitPlayOrUnitAbilityOnlyMana ?? 0), "限定法力"],
-    [(pool.spellOnlyPower ?? 0) + (pool.equipmentOnlyPower ?? 0) + (pool.unitOrEquipmentPlayOnlyPower ?? 0), "限定符能"],
-  ];
-  const also = kept.flatMap(([n, unit]) => (n ? [`${n} ${unit}`] : [])).join("、");
-  return `${pool.mana} 法力，${costInWords({ powerByTrait: pool.powerByTrait, genericPower: pool.untypedPower }, "0 符能")}${also && `，另有 ${also}`}`;
-}
-
 /** What paying does to the runes, in words: 横置 1 枚符文，回收 1 枚红色符文. Empty when the pool covers it. */
 export function runesInWords({ tapped, runes, traits }: Due, recycled: string[]): string {
   const colors = new Map<string, number>();
@@ -137,10 +114,9 @@ export function runesInWords({ tapped, runes, traits }: Due, recycled: string[])
   return [tapped.length ? `横置 ${tapped.length} 枚符文` : "", each && `回收 ${each}符文`].filter(Boolean).join("，");
 }
 
-/** The commands that pay with these answers: one, unless its runes have to be recycled ahead of it. */
-export function payCommands({ tapped, ahead, payment }: Due, answers: string[], recycled: string[]): Record<string, unknown>[] {
-  const pay = (paymentChoiceIds: string[]) => ({ cmdType: "PAY_COST", ...payment, paymentChoiceIds });
-  if (!ahead) return [pay([...tapped, ...answers, ...recycled])];
-  const runes = (cmdType: string, ids: string[]) => (ids.length ? [{ cmdType, sourceObjectId: runeOf(ids[0]), sourceObjectIds: ids.map(runeOf) }] : []);
-  return [...runes("TAP_RUNE", tapped), ...runes("RECYCLE_RUNE", recycled), pay(answers)];
-}
+/** The command that pays with these answers, its runes tapped before any is recycled. */
+export const payCommand = ({ tapped, payment }: Due, answers: string[], recycled: string[]) => ({
+  cmdType: "PAY_COST",
+  ...payment,
+  paymentChoiceIds: [...tapped, ...answers, ...recycled],
+});

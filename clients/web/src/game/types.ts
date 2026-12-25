@@ -99,19 +99,7 @@ export type Zones = {
   championZone: string[];
 };
 
-export type RunePool = {
-  mana: number;
-  power: number;
-  untypedPower: number;
-  powerByTrait: Record<string, number>;
-  /** Kept for certain plays and skills, counted in none of the above, and sent only while there is some. */
-  spellOnlyMana?: number;
-  duelOnlyMana?: number;
-  unitPlayOrUnitAbilityOnlyMana?: number;
-  spellOnlyPower?: number;
-  equipmentOnlyPower?: number;
-  unitOrEquipmentPlayOnlyPower?: number;
-};
+export type RunePool = { mana: number; power: number; untypedPower: number; powerByTrait: Record<string, number> };
 
 export type SnapshotPlayer = {
   id: string;

@@ -7,7 +7,7 @@ import { needsLayout, plainDecline, ruleChoiceParts, wayOut } from "../../game/r
 import type { Choice, GameObject, Prompt, SnapshotPlayer } from "../../game/types";
 import { Card, type HoverHandler } from "../Card";
 import type { PointedLink } from "./hooks";
-import { duePayment, payCommands, pickedShort, poolInWords, runeOf, runesInWords, toggleRune } from "./payment";
+import { duePayment, payCommand, pickedShort, runeOf, runesInWords, toggleRune } from "./payment";
 import { costInWords } from "./pick";
 import { RuleChoiceBody } from "./RuleChoice";
 
@@ -54,7 +54,6 @@ export function PayPanel({
   }, [prompt?.promptId]);
   if (!cand) return null;
   const md = cand.metadata ?? {};
-  const pool = player?.runePool;
   if (md.serverPaymentState === "WAIT") return null;
   // A choice midway through an effect, offered as one flat list: laid out by what each option does.
   const ruleChoice = md.paymentWindow === "RULE_REPLACEMENT";
@@ -92,7 +91,7 @@ export function PayPanel({
   const chosen = cardOptions.length === 1 ? cardOptions[0].id : picked;
   const spend: Choice[] = md.paymentChoices ?? [];
   const due = duePayment(prompt, player, objects);
-  const { cost } = due;
+  const { cost, pool } = due;
   const price = costInWords(cost, "");
   const recycled = runes ?? due.first;
   const unpaid = due.short || pickedShort(due, recycled);
@@ -101,9 +100,7 @@ export function PayPanel({
   const alike = new Set(due.runes.map((id) => `${due.traits[id]}${isTapped(id)}`)).size < 2;
   const moreSkills = enabledCandidate(prompt, "LEGEND_ACT") ?? enabledCandidate(prompt, "ACTIVATE_ABILITY");
   const decline = (id: string) => client.submit({ cmdType: "PAY_COST", ...due.payment, paymentChoiceIds: [id] });
-  const pay = async (answers: string[]) => {
-    for (const cmd of payCommands(due, answers, recycled)) if (!(await client.submit(cmd))?.accepted) return;
-  };
+  const pay = (answers: string[]) => client.submit(payCommand(due, answers, recycled));
   const payLabel = (base: string) => {
     const pre = runesInWords(due, recycled);
     return pre ? `${pre}并${base}` : base;
@@ -117,11 +114,13 @@ export function PayPanel({
         <p className="small">
           需要支付
           {cost.mana ? <span className="sym sym--mana">{cost.mana}</span> : null} {costInWords({ ...cost, mana: 0 }, "")}
-          {pool && <span className="muted">（法力池：{poolInWords(pool)}）</span>}
+          <span className="muted">
+            （法力池：{pool.mana} 法力，{costInWords({ powerByTrait: pool.powerByTrait, genericPower: pool.power }, "0 符能")}）
+          </span>
         </p>
       )}
       {due.short && <p className="small warn">{due.short}，{moreSkills ? "先用技能补上，或者放弃" : "只能选择放弃"}。</p>}
-      {!due.short && !alike && due.runes.length > due.count && (
+      {!due.short && due.count > 0 && !alike && due.runes.length > due.count && (
         <div className="panel__group">
           <p className="small">可回收符文来支付符能：</p>
           <div className="choices">
@@ -162,7 +161,7 @@ export function PayPanel({
               {payLabel("确认")}
             </button>
           )}
-          {steps[0].choices.filter((c) => !cardOptions.includes(c)).map((c) => (
+          {steps[0].choices.filter((c) => !cardOptions.includes(c) && !(due.covered && c.id === "UNABLE_TO_PAY")).map((c) => (
             <button
               key={c.id}
               className={`btn btn--wide${wayOut(c.id) ? "" : " btn--primary"}`}
