@@ -95,6 +95,15 @@ test("the server's numbers stand where the pool alone would not do", () => {
   assert.deepEqual(refused.computer.map(choices), [["DECLINE"]]);
 });
 
+test("what the pool keeps for certain plays and skills is written after the rest, only while there is some", () => {
+  const cost = { mana: 1, power: 1, powerByTrait: { red: 1 } };
+  const line = (pool) => asked({ cost, pool }).html.match(/（法力池：(?:<!-- -->)?(.*?)(?:<!-- -->)?）/)[1];
+  assert.equal(line({}), "0 法力，0 符能");
+  assert.equal(line({ unitOrEquipmentPlayOnlyPower: 1 }), "0 法力，0 符能，另有 1 限定符能");
+  assert.equal(line({ mana: 1, unitPlayOrUnitAbilityOnlyMana: 2 }), "1 法力，0 符能，另有 2 限定法力");
+  assert.equal(line({ power: 1, powerByTrait: { red: 1 }, spellOnlyMana: 1, duelOnlyMana: 1, spellOnlyPower: 1, equipmentOnlyPower: 2 }), "0 法力，1 红色符能，另有 2 限定法力、3 限定符能");
+});
+
 test("power of any color takes the first runes of whatever color, as many as are missing", () => {
   // 能量枢纽: four, with one in the pool.
   const hub = asked({ cost: { power: 4 }, power: 3, pool: { power: 1, powerByTrait: { green: 1 } }, runes: ["red1", "blue1", "yellow1", "green1"] });

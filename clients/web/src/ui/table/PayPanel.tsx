@@ -7,7 +7,7 @@ import { needsLayout, plainDecline, ruleChoiceParts, wayOut } from "../../game/r
 import type { Choice, GameObject, Prompt, SnapshotPlayer } from "../../game/types";
 import { Card, type HoverHandler } from "../Card";
 import type { PointedLink } from "./hooks";
-import { duePayment, payCommands, pickedShort, runeOf, runesInWords, toggleRune } from "./payment";
+import { duePayment, payCommands, pickedShort, poolInWords, runeOf, runesInWords, toggleRune } from "./payment";
 import { costInWords } from "./pick";
 import { RuleChoiceBody } from "./RuleChoice";
 
@@ -117,11 +117,7 @@ export function PayPanel({
         <p className="small">
           需要支付
           {cost.mana ? <span className="sym sym--mana">{cost.mana}</span> : null} {costInWords({ ...cost, mana: 0 }, "")}
-          {pool && (
-            <span className="muted">
-              （法力池：{pool.mana} 法力，{costInWords({ powerByTrait: pool.powerByTrait, genericPower: pool.untypedPower }, "0 符能")}）
-            </span>
-          )}
+          {pool && <span className="muted">（法力池：{poolInWords(pool)}）</span>}
         </p>
       )}
       {due.short && <p className="small warn">{due.short}，{moreSkills ? "先用技能补上，或者放弃" : "只能选择放弃"}。</p>}

@@ -1,5 +1,6 @@
 import { enabledCandidate, isRecycle, isTap, traitColor, type PowerByChoice } from "../../game/actions";
-import type { Choice, GameObject, Prompt, SnapshotPlayer } from "../../game/types";
+import type { Choice, GameObject, Prompt, RunePool, SnapshotPlayer } from "../../game/types";
+import { costInWords } from "./pick";
 
 /*
  * A payment the server waits for (PAY_COST). How many runes it still takes and whether they pay it is the server's to
@@ -116,6 +117,16 @@ export function toggleRune(due: Due, picked: string[], id: string): string[] {
   const alike = (x: string) => Number(due.traits[x] === due.traits[id]);
   const swaps = [...picked].sort((a, b) => alike(b) - alike(a)).map((out) => [...picked.filter((x) => x !== out), id]);
   return swaps.find((next) => !pickedShort(due, next)) ?? swaps[0];
+}
+
+/** What a pool holds, in words, with what it keeps for certain plays and skills apart: 0 法力，0 符能，另有 1 限定符能. */
+export function poolInWords(pool: RunePool): string {
+  const kept: [number, string][] = [
+    [(pool.spellOnlyMana ?? 0) + (pool.duelOnlyMana ?? 0) + (pool.unitPlayOrUnitAbilityOnlyMana ?? 0), "限定法力"],
+    [(pool.spellOnlyPower ?? 0) + (pool.equipmentOnlyPower ?? 0) + (pool.unitOrEquipmentPlayOnlyPower ?? 0), "限定符能"],
+  ];
+  const also = kept.flatMap(([n, unit]) => (n ? [`${n} ${unit}`] : [])).join("、");
+  return `${pool.mana} 法力，${costInWords({ powerByTrait: pool.powerByTrait, genericPower: pool.untypedPower }, "0 符能")}${also && `，另有 ${also}`}`;
 }
 
 /** What paying does to the runes, in words: 横置 1 枚符文，回收 1 枚红色符文. Empty when the pool covers it. */
