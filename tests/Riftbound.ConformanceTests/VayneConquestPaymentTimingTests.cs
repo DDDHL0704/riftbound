@@ -149,6 +149,7 @@ public sealed partial class BattleDamageAssignmentLifecycleTests
     {
         var (_, game, _) = await OpenVaynePaymentTimingBattle(mana: 0);
         var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
+        PendingPaymentShortfallTests.Shortfall(game.State, 1, 0, false);
         var before = MatchStateHasher.Hash(game.State);
         var command = new PayCostCommand(payment.PaymentId, payment.PaymentWindow, [choice]);
         var rejected = await new CoreRuleEngine().ResolveAsync(game.State, new("vayne-unfunded", "P1", command.CmdType), command, default);
@@ -187,6 +188,31 @@ public sealed partial class BattleDamageAssignmentLifecycleTests
         var replay = await MatchActionLogReplayer.VerifyFinalStateAsync(initial, game.Commands(), game.State,
             new CoreRuleEngine(), default, JournalRoundTrip(game.Events()));
         Assert.True(replay.IsMatch, string.Join("; ", replay.Errors));
+    }
+
+    [Fact]
+    public async Task VaynePaidByARuneTappedInTheSamePaymentIsRestored()
+    {
+        var (initial, game, _) = await OpenVaynePaymentTimingBattle(mana: 0, includeRune: true);
+        var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
+        var pay = PendingPaymentShortfallTests.Shortfall(game.State, 1, 0, true);
+        Assert.Equal(["TAP_RUNE:VAYNE-RUNE", "SPEND_MANA:1"], pay.PaymentChoiceIds);
+        await game.Act("P1", pay);
+        Assert.NotNull(Assert.Single(game.State.StackItems).TriggerCost);
+        AssertVayneJsonColdFrame(initial, game);
+
+        // This window takes no other resource action, so a history that names one did not happen here.
+        const string other = "LUX_SPELL_ONLY_RESOURCE:LUX";
+        var events = game.Events().Select(e => e.Event.Kind != "COST_PAID" || !Equals(e.Event.Payload["paymentId"], payment.PaymentId) ? e
+            : e with { Event = e.Event with { Payload = new Dictionary<string, object?>(e.Event.Payload) {
+                ["paymentChoiceIds"] = new[] { other, "SPEND_MANA:1" } } } }).ToArray();
+        var commands = game.Commands();
+        commands[^1] = commands[^1] with { RawCommand = JsonSerializer.SerializeToElement(
+            pay with { PaymentChoiceIds = [other, "SPEND_MANA:1"] }, new JsonSerializerOptions(JsonSerializerDefaults.Web)) };
+        Assert.Contains("captured unit conquest return receipt is not bound to accepted payment history",
+            VayneRecoveryFrame(initial, game, game.State, commands, events).ValidationErrors);
+        await game.Top();
+        Assert.Contains(AttackerObjectId, game.State.PlayerZones["P1"].Hand);
     }
 
     [Fact]
@@ -499,16 +525,19 @@ public sealed partial class BattleDamageAssignmentLifecycleTests
                 pair => pair.Value with { PlayerId = Swap(pair.Value.PlayerId)! }, StringComparer.Ordinal) };
     }
 
-    private static MatchRecoveryFrame VayneRecoveryFrame(MatchState initial, StandbyDefendObserverTests.Driver game, MatchState state)
+    private static MatchRecoveryFrame VayneRecoveryFrame(MatchState initial, StandbyDefendObserverTests.Driver game, MatchState state,
+        IReadOnlyList<RecoveredCommand>? commands = null, IReadOnlyList<RecoveredEvent>? events = null)
     {
-        var sequence = game.Commands().Last().CompletedEventSequence;
+        commands ??= game.Commands();
+        events ??= game.Events();
+        var sequence = commands[^1].CompletedEventSequence;
         var snapshots = ResolutionResult.BuildSnapshots(state);
         var prompts = ResolutionResult.BuildPrompts(state);
         var views = state.Seats.Keys.ToDictionary(id => id,
             id => new RecoveredPlayerView(id, state.Tick, sequence, snapshots[id], state.Tick, sequence, prompts[id]));
         var spectator = MatchReplayRedactor.BuildSpectatorFrame(state.RoomId, state.Tick, sequence, [], state);
-        var errors = MatchRecoveryValidator.Validate(state.RoomId, sequence, game.Commands(), game.Events(), views, state, state.Tick, spectator);
-        return new(state.RoomId, state.Tick, sequence, game.Commands(), game.Events(), views, errors, state, initial, spectator)
+        var errors = MatchRecoveryValidator.Validate(state.RoomId, sequence, commands, events, views, state, state.Tick, spectator);
+        return new(state.RoomId, state.Tick, sequence, commands, events, views, errors, state, initial, spectator)
             { OpeningSeed = initial.Seed };
     }
 

@@ -50,8 +50,9 @@ public sealed class BattlefieldHoldScoreOpeningTests
         var candidate = Assert.Single(game.PromptFor("P1").Candidates!,
             item => item.Enabled && item.Action == CommandTypes.PayCost);
         var optionId = pay ? "PAY" : "DECLINE";
-        var step = Assert.Single(candidate.SelectionSteps!);
-        Assert.Contains(step.Choices, option => option.Id == optionId);
+        // The answer, then an optional rune to recycle for each power still missing.
+        Assert.Equal(pay ? 1 : 1 + payment.PowerCost, candidate.SelectionSteps!.Count);
+        Assert.Contains(candidate.SelectionSteps[0].Choices, option => option.Id == optionId);
         await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, [optionId]));
         Assert.Equal(2, game.State.PlayerScores["P1"]);
         Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
