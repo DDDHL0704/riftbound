@@ -18,6 +18,7 @@ import {
   type ObjectAction,
   type Selection,
 } from "../game/actions";
+import { effectPlayFor, effectPlayNote, playSkip, withoutPlay } from "../game/effectPlay";
 import { choiceCardNo } from "../game/cards";
 import { matchPoint } from "../game/changes";
 import { conquestOutcome } from "../game/conquest";
@@ -45,7 +46,7 @@ import {
   useStopAtEveryWindow,
   useCardNameHover,
   useCardZoom,
-  useEndTurnCheck,
+  useSecondPress,
   useEndTurnCheckPreference,
   useHoverAutoClear,
   useOpponentArrivals,
@@ -133,7 +134,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   // Everything visible (including the opponent's revealed cards) is fetched ahead of its first hover.
   useEffect(() => preloadArt(Object.values(objects).map((o) => o.cardNo)), [objects]);
 
-  const actions = useMemo(() => onOffer(objectActions(prompt, objects), objects, meId), [prompt, objects, meId]);
+  const skip = playSkip(prompt);
+  const actions = useMemo(() => onOffer(objectActions(prompt, objects), objects, meId, Boolean(skip)), [prompt, objects, meId, skip]);
   const promptType = prompt?.view?.type ?? "WAIT";
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [pick, setPick] = useState<Pick | null>(null);
@@ -311,6 +313,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     setPick(null);
     setRuneSel([]);
     endTurn.disarm();
+    skipPlay.disarm();
   });
 
   // ---------- resources ----------
@@ -326,7 +329,9 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
 
   // Auto-pass: in a priority or focus window where this player has nothing at all to respond with,
   // pass after a short beat. Any playable card or ability stops it.
-  const respondable = [...actions.values()].flat().some((a) => a.cmdType !== "TAP_RUNE" && a.cmdType !== "RECYCLE_RUNE");
+  // An effect that waits for a play is theirs to answer, also where nothing can be played.
+  const effectPlay = effectPlayFor(snapshot, meId);
+  const respondable = Boolean(effectPlay) || [...actions.values()].flat().some((a) => a.cmdType !== "TAP_RUNE" && a.cmdType !== "RECYCLE_RUNE");
   useAutoPass(autoPass, prompt, respondable, Boolean(pick || menuFor));
   // A response window the player must answer: the table edge and the pass button breathe, and a soft
   // chime sounds as it opens. Windows auto-pass will answer stay quiet.
@@ -354,7 +359,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         : [],
     [endTurnCheck, myMainTurn, actions, me.zones.base],
   );
-  const endTurn = useEndTurnCheck(leftover, prompt?.promptId);
+  const endTurn = useSecondPress(leftover.length > 0, prompt?.promptId, () => void client.submit({ cmdType: "END_TURN" }));
 
   const runRuneCommand = async (cmdType: "TAP_RUNE" | "RECYCLE_RUNE", ids: string[]) => {
     if (!ids.length) return null;
@@ -814,39 +819,56 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     );
   };
 
-  // Offered in the rail with its play and refusal.
+  // Offered in the decision box with its play, and with its refusal where the play cannot simply be left out.
   const askedPlays = effectPlays(actions, snapshot, meId, objects);
   const effectPlayCardNo = (id: string, list: ObjectAction[]) =>
     objects[id]?.cardNo ??
     (snapshot.stack?.find((item) => item.sourceObjectId === id)?.cardNo as string | undefined) ??
     list.map((a) => a.candidate.sources?.find((c) => c.id === id)).map((c) => c && choiceCardNo(c.label, c.id)).find(Boolean);
-  const effectPlayPanel = askedPlays.length ? (
-    <div className="panel">
-      {askedPlays.map(([id, list]) => {
-        const play = list.find((a) => a.cmdType === "PLAY_CARD");
-        return (
-          <div key={id} className="effectplay">
-            <Card
-              cardNo={effectPlayCardNo(id, list)}
-              size="board"
-              marks={pick?.action.sourceObjectId === id ? ["selected"] : ["playable"]}
-              onClick={play ? () => start(play) : undefined}
-              onHover={hoverCard}
-              animate={false}
-            />
-            <div className="tempo">
-              {list.map((a) => (
-                <button key={a.key} className={`btn btn--wide${a.cmdType === "PLAY_CARD" ? " btn--primary" : ""}`} disabled={busy} onClick={() => start(a)}>
-                  {a.label}
-                  {a.detail ? ` · ${a.detail}` : ""}
-                </button>
-              ))}
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  ) : null;
+  const freePlay = (list: ObjectAction[]) => list.some((a) => a.cmdType === "PLAY_CARD" && a.detail === "免费");
+  const skipPlay = useSecondPress(askedPlays.some(([, list]) => freePlay(list)), prompt?.promptId, () => skip && void client.submit(withoutPlay(skip)));
+  const effectPlayPanel = (
+    <>
+      {askedPlays.length > 0 && (
+        <div className="panel panel--plays">
+          {askedPlays.map(([id, list]) => {
+            const play = list.find((a) => a.cmdType === "PLAY_CARD");
+            const marks: CardMark[] = [pick?.action.sourceObjectId === id ? "selected" : "playable"];
+            if (skipPlay.armed && freePlay(list)) marks.push("nudge");
+            return (
+              <div key={id} className="effectplay" data-link-id={objects[id] ? id : undefined}>
+                <Card
+                  cardNo={effectPlayCardNo(id, list)}
+                  size="board"
+                  marks={marks}
+                  onClick={play && !busy ? () => start(play) : undefined}
+                  onHover={hoverCard}
+                  animate={false}
+                />
+                <div className="tempo">
+                  {list.map((a) => {
+                    // Side by side there is room for the price; which runes pay it shows once the play is being put together.
+                    const price = askedPlays.length > 1 ? a.detail?.split(" · ").filter((p) => !p.startsWith("自动横置")).join(" · ") : a.detail;
+                    return (
+                      <button key={a.key} className={`btn btn--wide${a.cmdType === "PLAY_CARD" ? " btn--primary" : ""}`} title={a.detail} disabled={busy} onClick={() => start(a)}>
+                        {a.label}
+                        {price && <> · <span>{price}</span></>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {skip && (
+        <button className={`btn btn--ghost btn--wide${skipPlay.armed ? " btn--armed" : ""}`} disabled={busy} onClick={skipPlay.press}>
+          {skipPlay.armed ? "还能免费打出，确定不打？" : "不打出，继续"}
+        </button>
+      )}
+    </>
+  );
 
   const battlefields: TableBattlefield[] = snapshot.table?.battlefields ?? [];
   const zoneIds = zoneView ? snapshot.players[zoneView.playerId]?.zones[zoneView.zone] ?? [] : [];
@@ -929,7 +951,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
                 prompt={prompt}
                 pending={busy}
                 endTurn={endTurn}
-                respond={awaitingResponse}
+                respond={awaitingResponse && !effectPlay}
                 waiting={!prompt?.actionable && snapshot.timing.roomStatus === "IN_PROGRESS" && promptType !== "MULLIGAN" ? prompt?.view?.message : undefined}
               />
             )}
@@ -1156,8 +1178,14 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           prompt={prompt}
           objects={objects}
           onHover={hoverCard}
+          effectPlay={
+            effectPlay && {
+              source: { objectId: effectPlay.sourceObjectId ?? "", cardNo: effectPlay.sourceCardNo } as GameObject,
+              note: effectPlayNote(effectPlay.reason, askedPlays.flatMap(([, list]) => list.filter((a) => a.cmdType === "PLAY_CARD"))),
+            }
+          }
           // While a play is being put together its bar is the one place to answer; the offer comes back on 取消.
-          plays={pick ? null : effectPlayPanel}
+          plays={pick || !(askedPlays.length || skip) ? null : effectPlayPanel}
           cardChoice={cardChoice}
           choiceOnTable={choiceOnTable || ruleOnTable}
           badges={badges}

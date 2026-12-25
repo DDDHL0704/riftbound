@@ -662,16 +662,13 @@ export function objectActions(prompt: Prompt | null, objects: Record<string, Gam
 }
 
 /**
- * The cards an effect makes this player play from outside the table: one with no object to click (增援 banishes it from
- * the deck top), or one in a pile while the effect waits on it (幽灵主母 plays a unit from the graveyard, 卡洛克斯 one from
- * the other player's), and the turn stays put until it is played.
+ * The cards offered for a play beside the table. While an effect waits for this player to play a card, that is every card
+ * it lets them play, wherever it is: in the hand (峡谷先锋), a pile (幽灵主母, 卡洛克斯 the other player's) or on its way
+ * from the deck (增援). Otherwise only one with no object to click.
  */
 export function effectPlays(actions: Map<string, ObjectAction[]>, snapshot: Snapshot, me: string, objects: Record<string, GameObject>) {
   const waits = snapshot.timing.pendingEffectPlay?.playerId === me;
-  const inPile = (id: string) => Object.values(snapshot.players).some(({ zones }) => zones.graveyard.includes(id) || zones.banished.includes(id));
-  return [...actions].filter(
-    ([id, list]) => (!objects[id] || (waits && inPile(id))) && list.some((a) => a.cmdType === "PLAY_CARD" || a.cmdType === "REFUSE_PLAY_PAYMENT"),
-  );
+  return [...actions].filter(([id, list]) => (waits || !objects[id]) && list.some((a) => a.cmdType === "PLAY_CARD" || a.cmdType === "REFUSE_PLAY_PAYMENT"));
 }
 
 /**
@@ -693,9 +690,12 @@ function mayCost({ requirement: req = {}, optionalCosts, variablePower, steps }:
   return aimed && Object.values(objects).some((o) => theirs(o) && (o.tags?.some((t) => t.startsWith("法盾")) || cardInfo(o.cardNo)?.effect?.includes("法盾")));
 }
 
-/** The actions without the refusals the server would turn down: a fee of nothing cannot be refused (CN 445.1.b). */
-export function onOffer(actions: Map<string, ObjectAction[]>, objects: Record<string, GameObject>, me: string) {
-  return new Map([...actions].map(([id, list]) => [id, list.filter((a) => a.cmdType !== "REFUSE_PLAY_PAYMENT" || mayCost(a, objects, me))]));
+/**
+ * The actions without the refusals that say nothing of their own: those the server would turn down, as a fee of nothing
+ * cannot be refused (CN 445.1.b), and all of them where the play can be left out as it is (`skippable`), which ends the same.
+ */
+export function onOffer(actions: Map<string, ObjectAction[]>, objects: Record<string, GameObject>, me: string, skippable = false) {
+  return new Map([...actions].map(([id, list]) => [id, list.filter((a) => a.cmdType !== "REFUSE_PLAY_PAYMENT" || (!skippable && mayCost(a, objects, me)))]));
 }
 
 /**

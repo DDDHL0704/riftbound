@@ -141,11 +141,11 @@ export const useEndTurnCheckPreference = endTurnCheckPreference.use;
 export const setEndTurnCheck = endTurnCheckPreference.set;
 
 /**
- * Ending the turn while `leftover` still names something asks twice: the first press arms the end-turn
- * button (the dock relabels it and the leftover cards glow), a second press within a few seconds ends
- * the turn. A new prompt, the timeout or Esc (`disarm`) puts it back.
+ * A press that gives something up asks twice while there is something to lose (`guard`): the turn with cards left to
+ * play, or a play an effect gives for free. The first press arms the button (it is relabelled and those cards glow), a
+ * second one within a few seconds runs it. A new prompt, the timeout or Esc (`disarm`) puts it back.
  */
-export function useEndTurnCheck(leftover: string[], promptId: string | undefined) {
+export function useSecondPress(guard: boolean, promptId: string | undefined, run: () => void) {
   const [armed, setArmed] = useState(false);
   useEffect(() => setArmed(false), [promptId]);
   useEffect(() => {
@@ -154,10 +154,10 @@ export function useEndTurnCheck(leftover: string[], promptId: string | undefined
     return () => clearTimeout(t);
   }, [armed]);
   const press = () => {
-    if (leftover.length && !armed) setArmed(true);
-    else void client.submit({ cmdType: "END_TURN" });
+    if (guard && !armed) setArmed(true);
+    else run();
   };
-  return { armed: armed && leftover.length > 0, press, disarm: () => setArmed(false) };
+  return { armed: armed && guard, press, disarm: () => setArmed(false) };
 }
 
 // 手动让过 (#1237): the server keeps it for the match and sends it in this player's prompt. A press stops auto-pass

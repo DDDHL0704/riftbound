@@ -26,7 +26,7 @@ export const TEMPO_ACTIONS = TEMPO.map((t) => t.action);
 type DockProps = {
   prompt: Prompt | null;
   pending: boolean;
-  /** The end-turn press asks twice while something is left to do (see useEndTurnCheck). */
+  /** The end-turn press asks twice while something is left to do (see useSecondPress). */
   endTurn: { armed: boolean; press: () => void };
   /** The player must answer a response window; the pass button calls for attention. */
   respond?: boolean;
