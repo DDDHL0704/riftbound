@@ -67,8 +67,8 @@ const DESTRUCTION = "DESTRUCTION_REPLACEMENT";
 const MIRROR = "OPTIONAL_SPELL_CONTROL_PAYMENT";
 
 /** The question laid out: each unit beside its buttons and its rune rows, then the rows and buttons for them all. */
-function shown(choices, kind = DESTRUCTION) {
-  const parts = ruleChoiceParts(plainDecline(choices, kind, objects), objects, kind);
+function shown(choices, kind = DESTRUCTION, onTable = objects) {
+  const parts = ruleChoiceParts(plainDecline(choices, kind, onTable), onTable, kind);
   // Laid out, so every option is offered as it is; the pool is never weighed against a cost.
   assert.ok(needsLayout(parts));
   const rows = (groups) => Object.fromEntries(groups.map((g) => [g.verb, g.options.map((o) => [o.object.objectId, o.choice.id])]));
@@ -129,6 +129,19 @@ test("the unit's controller does not pay for the other player's weapon, and the 
   // With 中娅沙漏 there too, whichever of the two goes first can save the unit alone: neither is promised.
   assert.deepEqual(shown([called, settRune(A, RED), glass(A), GIVE_UP]).buttons, [["不支付，其余效果照常处理", "DECLINE"]]);
   assert.deepEqual(shown([called, settRune(A, RED), settRune(B, RED), glass(A), GIVE_UP]).buttons, [["都不支付，其余效果照常处理", "DECLINE"]]);
+});
+
+test("the same weapon used twice on a unit answers on the table as it does in the box", () => {
+  const twice = [called, calledBy(SECOND)];
+  assert.equal(answersOnTable(twice).get(A), called.id);
+  assert.equal(answersOnTable([...twice, GIVE_UP]).get(A), called.id);
+  assert.equal(askedOnTable([...twice, GIVE_UP], DESTRUCTION, (id) => id === A), true);
+  // The words name no unit: the same weapon on another one is another answer, in the box too.
+  const onB = { ...calledBy(SECOND), id: `PAID_RECALL:${B}:${SECOND}`, objectIds: [B] };
+  assert.deepEqual([...answersOnTable([called, onB])].filter(([id]) => objects[id]), [[A, called.id], [B, onB.id]]);
+  assert.deepEqual(shown([called, onB]).units.map((u) => u.buttons[0][1]), [called.id, onB.id]);
+  // With 中娅沙漏 there as well, a click on the unit could mean either.
+  assert.equal(answersOnTable([...twice, glass(A)]).has(A), false);
 });
 
 test("the same weapon used twice on a unit is offered once, and so is the same banishing spell", () => {
@@ -455,7 +468,8 @@ test("无尽秘藏 destroyed with the rest banishes them all, itself too: nothin
 test("a 中娅沙漏 that 发条魔灵 made a unit does not save itself: destroying it is a quiet button", () => {
   const own = glass(GLASS);
   const alone = ["摧毁OGN·077/298自己", own.id];
-  assert.deepEqual(shown([own, { ...recall, id: `RECALL:${GLASS}`, objectIds: [GLASS, GLASS] }]).units[0].buttons[0], alone);
+  // Used for itself it is destroyed in its turn, and what else there is for it may save it then: no end is told.
+  assert.deepEqual(shown([own, { ...recall, id: `RECALL:${GLASS}`, objectIds: [GLASS, GLASS] }]).units[0].buttons[0], ["先用OGN·077/298自己的效果", own.id]);
   assert.equal(shown([own, settRune(GLASS, RED), GIVE_UP]).buttons[0][0], `不支付${GLASS_STAYS}`);
   // Dying with another unit, it can save that one only: this is not a pick between two units to save.
   const both = [glass(A), own];
@@ -467,6 +481,30 @@ test("a 中娅沙漏 that 发条魔灵 made a unit does not save itself: destroy
   assert.equal(answersOnTable([own, settRune(A, RED)]).has(GLASS), false);
   const box = renderToStaticMarkup(createElement(RuleChoiceBody, { parts: ruleChoiceParts(both, objects, DESTRUCTION), objects, onHover() {} }));
   assert.equal(/<button class="([^"]*)"[^>]*>摧毁OGN·077\/298自己</.exec(box)?.[1], "btn btn--wide");
+});
+
+test("two 中娅沙漏 where one is a unit about to be destroyed: the words tell which of them stays", () => {
+  const unit = (id) => object(id, "OGN·077/298", "UNIT");
+  const [first, second] = [{ ...objects, [GLASS]: unit(GLASS) }, { ...objects, [GLASS]: unit(GLASS), [GLASS_2]: unit(GLASS_2) }];
+  const NAME = "OGN·077/298";
+  const OTHER_GOES = `摧毁另一个${NAME}，让这一个休眠召回`;
+  const said = (choices, onTable) => shown(choices, DESTRUCTION, onTable).units;
+  const line = (id, own, words, other) => ({ unit: id, buttons: [[own, glass(id, id).id]], runes: { [words]: [[other, glass(id, other).id]] } });
+  // Both dying (RadSimultaneousDestructionFaqTests): one used for itself stays and the other goes; the other way round both go.
+  const both = [glass(GLASS, GLASS), glass(GLASS, GLASS_2), glass(GLASS_2, GLASS), glass(GLASS_2, GLASS_2)];
+  assert.deepEqual(said(both, second), [line(GLASS, OTHER_GOES, `两个${NAME}都被摧毁`, GLASS_2), line(GLASS_2, OTHER_GOES, `两个${NAME}都被摧毁`, GLASS)]);
+  // Only one dying. The other, a unit too, is saved in its place when it is the one used; a plain one is just used up.
+  const one = both.slice(0, 2);
+  assert.deepEqual(said(one, second), [line(GLASS, OTHER_GOES, `摧毁这一个${NAME}，让另一个休眠召回`, GLASS_2)]);
+  assert.deepEqual(said(one, first), [line(GLASS, OTHER_GOES, `摧毁一个${NAME}，让${NAME}休眠召回`, GLASS_2)]);
+  // Anything else there can come in between, another unit to save among it: the words tell no end.
+  const [OWN_FIRST, OTHER_FIRST] = [`先用${NAME}自己的效果`, `先用另一个${NAME}的效果`];
+  assert.deepEqual(said([...one, settRune(GLASS, RED), GIVE_UP], second)[0].buttons, [[OWN_FIRST, glass(GLASS, GLASS).id]]);
+  const among = said([glass(A), glass(A, GLASS_2), ...both], second);
+  assert.deepEqual(among.slice(1), [line(GLASS, OWN_FIRST, OTHER_FIRST, GLASS_2), line(GLASS_2, OWN_FIRST, OTHER_FIRST, GLASS)]);
+  assert.deepEqual(Object.keys(among[0].runes), [`摧毁一个${NAME}，让OGN·210/298休眠召回`]);
+  // On the table a click on either says nothing of all this.
+  for (const choices of [both, one]) assert.deepEqual([...answersOnTable(choices)].filter(([id]) => objects[id]), []);
 });
 
 test("other questions keep their own words for giving up", () => {
