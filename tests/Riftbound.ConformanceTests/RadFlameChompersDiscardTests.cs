@@ -167,7 +167,9 @@ public sealed class RadFlameChompersDiscardTests
 
         var candidate = PayCandidate(game, "P1");
         var choices = Assert.Single(candidate.SelectionSteps!).Choices;
-        Assert.Equal(new[] { "PAY_RED:RED-1", "PAY_RED:RED-2", "DECLINE" }, choices.Select(choice => choice.Id));
+        string[] expected = exhausted ? ["PAY_RED:RED-1", "PAY_RED:RED-2", "TAP_RUNE:RED-1", "DECLINE"]
+            : ["PAY_RED:RED-1", "PAY_RED:RED-2", "TAP_RUNE:RED-1", "TAP_RUNE:RED-2", "DECLINE"];
+        Assert.Equal(expected, choices.Select(choice => choice.Id));
         Assert.Equal("RED-2", Assert.Single(choices[1].ObjectIds));
         await game.ColdCheckpoint();
         await game.Act("P1", Payment(game, "P1", pay ? "PAY_RED:RED-2" : "DECLINE"));
@@ -186,6 +188,29 @@ public sealed class RadFlameChompersDiscardTests
             && Equals(e.Event.Payload.GetValueOrDefault("sourceObjectId"), "RED-2")));
         Assert.Equal(!pay, game.Events().Any(IsChompersDiscard));
         await game.ColdCheckpoint();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TapBeforeDiscardReplacementKeepsManaAndTheHandPrivate(bool pay)
+    {
+        var game = new Driver(Put(ChempunkPosition(), "RED", RedRune, "P1", "BASE"));
+        await PlayChempunk(game);
+        await game.Act("P1", Payment(game, "P1", "TAP_RUNE:RED"));
+        Assert.DoesNotContain(game.State.PendingRuleChoice!.Request.Options, o => o.Id == "TAP_RUNE:RED");
+        Assert.DoesNotContain("嚼火者", CanonicalJson.Serialize(game.PromptFor("P2")));
+        Assert.Contains(Chompers, game.State.PlayerZones["P1"].Hand);
+        await game.ColdCheckpoint();
+        await game.Act("P1", Payment(game, "P1", pay ? "PAY_RED:RED" : "DECLINE"));
+        await game.PlaceTokensInBase();
+        Assert.Equal(1, game.State.RunePools["P1"].Mana);
+        Assert.Equal(pay, game.State.PlayerZones["P1"].RuneDeck.Contains("RED"));
+        Assert.Equal(pay, game.State.PlayerZones["P1"].Base.Contains(Chompers));
+        Assert.Equal(!pay, game.Events().Any(IsChompersDiscard));
+        Assert.Single(game.Events(), e => e.Event.Kind == "RUNE_TAPPED"
+            && Equals(e.Event.Payload.GetValueOrDefault("sourceObjectId"), "RED"));
+        await game.Replay();
     }
 
     [Fact]

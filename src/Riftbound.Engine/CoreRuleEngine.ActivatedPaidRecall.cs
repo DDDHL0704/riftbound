@@ -34,7 +34,7 @@ public sealed partial class CoreRuleEngine
 
     private static void AddPaidRecallOptions(MatchState state, Dictionary<string, PlayerZones> zones,
         Dictionary<string, CardObjectState> cards, Dictionary<string, RunePool> pools, string target, string player,
-        List<DestructionOption> options, ref bool optionalAvailable)
+        bool declinedOptional, List<DestructionOption> options, ref bool optionalAvailable)
     {
         foreach (var marker in state.UntilEndOfTurnEffects)
         {
@@ -43,24 +43,38 @@ public sealed partial class CoreRuleEngine
                 // A prompt weighs the same options after the command, when there is no choice frame.
                 || RuleChoices.Value?.ConsumedNextUnitPlayGrants.Contains(grant.StackItemId) == true) continue;
             var payer = grant.ControllerId;
-            if (payer == player) optionalAvailable = true;
-            var payments = new List<string>();
-            if (PaymentCostRules.CanPayPowerCost(pools.GetValueOrDefault(payer, RunePool.Empty), 0, PaidRecallPower)) payments.Add("");
-            payments.AddRange(PaidRecallRunes(zones, cards, payer).Select(id => "RUNE:" + id));
-            // The affected player orders replacements; the skill controller
-            // independently authorizes payment and any resource skills.
-            if (payer != player && payments.Count == 0
-                && ReplacementResourceActions(ReplacementResourceContext(state, zones, cards, pools, payer), payer).Count > 0)
-                payments.Add("");
+            // The affected unit's controller orders the replacements, but can only decline their own.
+            if (declinedOptional && payer == player) continue;
+            if (!CanFundRecall(state, zones, cards, pools, payer, 1, RuneTrait.Red)) continue;
             var source = grant.Borrowed?.Borrower.Object.ObjectId ?? grant.Printed!.Source.ObjectId;
             var identity = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(grant.StackItemId)));
-            foreach (var payment in payments)
-                options.Add(new(new($"PAID_RECALL:{target}:{identity}" + (payment.Length == 0 ? "" : ":" + payment),
-                    payment.Length == 0 ? "支付 1 点红色符能，改为移除伤害并休眠召回"
-                        : $"回收红色符文 {payment[5..]} 支付，改为移除伤害并休眠召回", [target]),
-                    target, source, PaidRecallKind, "PAID_RECALL:" + grant.StackItemId, grant.CardNo, Optional: true,
+            var choiceId = $"PAID_RECALL:{target}:{identity}";
+            // Only the grant controller can choose which resources to spend.
+            if (payer != player)
+            {
+                Add("", "选择来路不明的武器的召回效果，由技能控制者决定是否支付");
+                continue;
+            }
+            optionalAvailable = true;
+            foreach (var payment in PaidRecallPayments(zones, cards, pools, payer, target))
+                Add(payment.Id == "PAY" ? "" : payment.Id["PAY:".Length..], payment.Label);
+
+            void Add(string payment, string label)
+                => options.Add(new(new(payment.Length == 0 ? choiceId : choiceId + ":" + payment, label, [target]),
+                    target, source, PaidRecallKind, "PAID_RECALL:" + grant.StackItemId, grant.CardNo, Optional: payer == player,
                     Payment: payment, PaidRecall: grant));
         }
+    }
+
+    private static IEnumerable<RuleChoiceOption> PaidRecallPayments(IReadOnlyDictionary<string, PlayerZones> zones,
+        IReadOnlyDictionary<string, CardObjectState> cards, IReadOnlyDictionary<string, RunePool> pools, string payer, string target)
+    {
+        var pool = pools.GetValueOrDefault(payer, RunePool.Empty);
+        if (PaymentCostRules.CanPayPowerCost(pool, 0, PaidRecallPower))
+            yield return new("PAY", "支付 1 点红色符能，改为移除伤害并休眠召回", [target]);
+        if (pool.TotalStoredPower == int.MaxValue) yield break;
+        foreach (var rune in PaidRecallRunes(zones, cards, payer))
+            yield return new("PAY:RUNE:" + rune, $"回收红色符文 {rune} 支付，改为移除伤害并休眠召回", [target, rune]);
     }
 
     private static IEnumerable<string> PaidRecallRunes(IReadOnlyDictionary<string, PlayerZones> zones,
@@ -69,26 +83,26 @@ public sealed partial class CoreRuleEngine
             && card.Tags.Contains(CardObjectTags.RuneCard) && SourceObjectControlledByPlayerOrLegacyOwned(card, player)
             && TryGetRuneTrait(card, out var trait) && trait == RuneTrait.Red).Order(StringComparer.Ordinal);
 
-    private static bool ConfirmPaidRecallPayment(MatchState state, Dictionary<string, PlayerZones> zones,
-        Dictionary<string, CardObjectState> cards, Dictionary<string, RunePool> pools, string affectedPlayer,
-        DestructionOption option, List<GameEvent> events)
+    private static string? ChoosePaidRecallPayment(MatchState state, Dictionary<string, PlayerZones> zones,
+        Dictionary<string, CardObjectState> cards, Dictionary<string, RunePool> pools, string payer, string target, List<GameEvent> events)
     {
-        var payer = option.PaidRecall!.ControllerId;
-        if (payer == affectedPlayer) return true;
         while (true)
         {
             var context = ReplacementResourceContext(state, zones, cards, pools, payer);
             var resources = ReplacementResourceActions(context, payer);
             var choices = resources.Select(r => r.Choice).ToList();
-            if (option.Payment.StartsWith("RUNE:", StringComparison.Ordinal)
-                ? PaidRecallRunes(zones, cards, payer).Contains(option.Payment[5..])
-                : PaymentCostRules.CanPayPowerCost(pools.GetValueOrDefault(payer, RunePool.Empty), 0, PaidRecallPower))
-                choices.Add(new("PAY", "支付 1 点红色符能，改为移除伤害并休眠召回", [option.Target]));
+            choices.AddRange(PaidRecallPayments(zones, cards, pools, payer, target));
+            choices.AddRange(TapRuneChoices(context, payer));
             choices.Add(new("DECLINE", "不支付召回费用"));
             var selected = RuleChoices.Value!.Choose(payer, "是否支付来路不明的武器授予的召回费用？", choices, powerCost: 1,
                 preview: context with { PendingPayment = null });
-            if (selected == "DECLINE") return false;
-            if (selected == "PAY") return true;
+            if (selected == "DECLINE") return null;
+            if (selected == "PAY") return "";
+            if (selected.StartsWith("PAY:RUNE:", StringComparison.Ordinal)) return selected["PAY:".Length..];
+            if (TryParseTapRunePaymentOptionalCost(selected, out var tappedRune))
+            {
+                ApplyRuleChoiceTapRuneResource(context, zones, cards, pools, payer, tappedRune, events); continue;
+            }
             ApplyReplacementResourceAction(context, zones, cards, pools, payer, resources.Single(r => r.Choice.Id == selected), events);
         }
     }

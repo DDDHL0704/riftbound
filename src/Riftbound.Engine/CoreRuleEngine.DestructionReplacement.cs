@@ -131,10 +131,12 @@ public sealed partial class CoreRuleEngine
                     if (options.Count == 1 && !optional) selected = options[0].Choice.Id;
                     else {
                         var choices = options.Select(o => o.Choice).Concat(resources.Select(r => r.Choice)).Concat(recycleChoices).ToList();
-                        if (optional) choices.Add(new("DECLINE", "不使用可选替换；仍需执行适用的强制替换"));
+                        // Mana alone cannot pay these costs. Tapping must not open a prompt by itself.
+                        if (optional && hasOptionalPayment) choices.AddRange(TapRuneChoices(resourceContext, player));
+                        if (optional) choices.Add(new("DECLINE", "放弃由你决定的可选替换"));
                         selected = frame.Choose(player,
                             $"当前可用 {pools.GetValueOrDefault(player, RunePool.Empty).Mana} 法力、{pools.GetValueOrDefault(player, RunePool.Empty).TotalPower} 符能。选择先执行的摧毁替换及对象；可选支付可先发动资源技能。", choices,
-                            powerCost: options.Any(o => o.Kind is "SETT" or PaidRecallKind) ? 1
+                            powerCost: options.Any(o => o.Kind == "SETT" || o.PaidRecall?.ControllerId == player) ? 1
                                 : options.Where(o => o.GenericPowerCost > 0).Select(o => o.GenericPowerCost).DefaultIfEmpty().Min(),
                             // Earlier instructions of this action, and earlier executions of an echoed spell, have already happened.
                             preview: (shownState ?? state) with { PlayerZones = zones, CardObjects = cards, RunePools = pools, PendingPayment = null,
@@ -150,6 +152,10 @@ public sealed partial class CoreRuleEngine
                             scope.Events, RuleChoiceWindow);
                         continue;
                     }
+                    if (TryParseTapRunePaymentOptionalCost(selected, out var tappedRune)) {
+                        ApplyRuleChoiceTapRuneResource(resourceContext, zones, cards, pools, player, tappedRune, scope.Events);
+                        continue;
+                    }
                     var option = options.Single(o => o.Choice.Id == selected);
                     FixedPowerAllocation? allocation = null;
                     if (option.GenericPowerCost > 0 && HasMultipleFixedPowerAllocations(pool, option.GenericPowerCost)) {
@@ -158,8 +164,10 @@ public sealed partial class CoreRuleEngine
                             "CONFIRM_DESTRUCTION_REPLACEMENT_POWER", "CANCEL_DESTRUCTION_REPLACEMENT_POWER");
                         if (allocation is null) continue;
                     }
-                    if (option.PaidRecall is not null && !ConfirmPaidRecallPayment(state, zones, cards, pools, player, option, scope.Events)) {
-                        declinedPaidRecalls.Add(option.EffectKey); continue;
+                    if (option.PaidRecall is { } grant && grant.ControllerId != player) {
+                        var payment = ChoosePaidRecallPayment(state, zones, cards, pools, grant.ControllerId, option.Target, scope.Events);
+                        if (payment is null) { declinedPaidRecalls.Add(option.EffectKey); continue; }
+                        option = option with { Payment = payment };
                     }
                     if ((option.Kind == "LOCAL_RECALL" || option.EffectKey.StartsWith("GRAVEYARD_BANISH:", StringComparison.Ordinal)) && activeLocalGroup is null) {
                         startedLocalSources.Add(option.EffectKey);
@@ -302,8 +310,8 @@ public sealed partial class CoreRuleEngine
                 || !CardReplacementSpecRules.TryGetReplacement(gear.CardNo, CardReplacementSpecRules.IsFriendlyUnitDestroyedDestroySourceRecallExhaustedReplacement, out _)) continue;
             Add("GEAR", source, $"由中娅沙漏（{source}）替换，摧毁沙漏并休眠召回");
         }
+        AddPaidRecallOptions(state, zones, cards, pools, target, player, declinedOptional, options, ref optionalAvailable);
         if (declinedOptional) return options;
-        AddPaidRecallOptions(state, zones, cards, pools, target, player, options, ref optionalAvailable);
         options.AddRange(SourceSacrificeRecallOptions(zones, cards, unit, player));
         var field = ResolveDestroyedSourceBattlefieldObjectId(locations, target, battlefieldId);
         var inBattle = cause?.EffectKind == "DECLARE_BATTLE_COMBAT_DAMAGE" && field == battlefieldId
@@ -313,7 +321,8 @@ public sealed partial class CoreRuleEngine
             // CN 190.6.b–c：由将被摧毁单位的控制者选择，即使战场无人控制。
             && BattlefieldStaticAbilitySpecRules.TryGetAbility(fieldState.CardNo,
                 BattlefieldStaticAbilitySpecRules.IsBattlefieldDestroyedInBattlePayRecallReplacementAbility, out var ability) && ability.Amount > 0
-            && !(appliedReplacements ?? RuleChoices.Value!.AppliedDestructionReplacements).Contains(Key("ALTAR", fieldId))) {
+            && !(appliedReplacements ?? RuleChoices.Value!.AppliedDestructionReplacements).Contains(Key("ALTAR", fieldId))
+            && CanFundRecall(state, zones, cards, pools, player, ability.Amount)) {
             optionalAvailable = true;
             optionalPowerRecall = true;
             if (CanPayPowerCost(pool, ability.Amount, new Dictionary<string, int>()))
@@ -324,7 +333,8 @@ public sealed partial class CoreRuleEngine
         foreach (var source in zones.SelectMany(z => z.Value.LegendZone).Order(StringComparer.Ordinal)) {
             if (!cards.TryGetValue(source, out var legend) || legend.IsFaceDown || legend.IsExhausted
                 || !LegendCardHasIdentity(legend.CardNo, SettLegendIdentityId)
-                || !SourceObjectControlledByPlayerOrLegacyOwned(legend, player)) continue;
+                || !SourceObjectControlledByPlayerOrLegacyOwned(legend, player)
+                || !CanFundRecall(state, zones, cards, pools, player, 1)) continue;
             optionalAvailable = true;
             if (pool.Power > 0) Add("SETT", source, "支付 1 通用符能，休眠腕豪并消耗增益召回", true, "ANY");
             foreach (var trait in pool.PowerByTrait.Where(e => e.Value > 0).OrderBy(e => e.Key, StringComparer.Ordinal))
