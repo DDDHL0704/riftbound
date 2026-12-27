@@ -397,7 +397,7 @@ public sealed class ZhonyasHourglassGuardTests
     private static async Task<ResolutionResult> DeclareZhonyasBattleAsync(MatchState state, string intentId)
     {
         return await new CoreRuleEngine().ResolveAsync(
-            state,
+            RadGearTestPosition.Put(state, "BATTLEFIELD:P1-MAIN", "OGN·275/298", "P1", "BATTLEFIELD", "BATTLEFIELD:P1-MAIN"),
             new PlayerIntent(intentId, "P1", CommandTypes.DeclareBattle),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",

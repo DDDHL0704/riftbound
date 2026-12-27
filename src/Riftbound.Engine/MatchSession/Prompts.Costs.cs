@@ -784,7 +784,7 @@ internal static partial class ActionPromptBuilder
                     .GroupBy(choice => choice.Id, StringComparer.Ordinal)
                     .Select(group => group.First())
             ],
-            "DECLARE_BATTLE" => DeclareBattleDestinationChoices(state, playerId),
+            "DECLARE_BATTLE" => DeclareBattleDestinationChoices(state),
             _ => null
         };
     }
@@ -799,7 +799,7 @@ internal static partial class ActionPromptBuilder
         return choices.Length == 0 ? null : choices;
     }
 
-    private static IReadOnlyList<ActionPromptChoiceDto>? DeclareBattleDestinationChoices(MatchState state, string playerId)
+    private static IReadOnlyList<ActionPromptChoiceDto>? DeclareBattleDestinationChoices(MatchState state)
     {
         if (ResolutionResult.ActiveStartBattleTask(state) is { BattlefieldObjectId.Length: > 0 } activeStartBattleTask)
         {
@@ -808,14 +808,8 @@ internal static partial class ActionPromptBuilder
                 : null;
         }
 
-        // The stand-in is only for positions without any battlefield, as in IsSupportedDeclareBattlefieldId.
-        ActionPromptChoiceDto[] standIn = state.BattlefieldStates.Count == 0
-            ? [new($"BATTLEFIELD:{playerId}-MAIN", "己方主战场", "默认战斗战场")] : [];
-        var choices = standIn
-            .Concat(PublicBattlefieldCardObjects(state)
-                .Select(objectId => ObjectChoice(state, objectId, "公开战场牌")))
-            .GroupBy(choice => choice.Id, StringComparer.Ordinal)
-            .Select(group => group.First())
+        var choices = PublicBattlefieldCardObjects(state)
+            .Select(objectId => ObjectChoice(state, objectId, "公开战场牌"))
             .ToArray();
         return choices.Length == 0 ? null : choices;
     }
@@ -993,7 +987,7 @@ internal static partial class ActionPromptBuilder
             .Select(entry => entry.Choice)
             .ToArray();
         var battlefieldChoices = string.IsNullOrWhiteSpace(activeBattlefieldObjectId)
-            ? DeclareBattleDestinationChoices(state, playerId)?.ToArray() ?? []
+            ? DeclareBattleDestinationChoices(state)?.ToArray() ?? []
             : IsPromptBattlefieldCardObject(state, activeBattlefieldObjectId)
                 ? [ObjectChoice(state, activeBattlefieldObjectId, "当前争夺战场战斗任务")]
                 : [];

@@ -75,11 +75,11 @@ public sealed class RoamDestinationTests
     {
         var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "ATTACKER", "OGN·219/298", "P1", "BATTLEFIELD", "BF");
         state = RadGearTestPosition.Put(state, "DEFENDER", "OGN·210/298", "P2", "BATTLEFIELD", "BF");
+        var command = new DeclareBattleCommand("BATTLEFIELD:P1-MAIN", ["ATTACKER"], ["DEFENDER"], ["COMBAT_ASSIGNMENT"]);
+        await RadGearTestPosition.Reject(state, "P1", command);
         var declaration = Assert.Single(ResolutionResult.BuildPrompts(state)["P1"].Candidates!, candidate => candidate.Action == CommandTypes.DeclareBattle);
         Assert.Equal(["BF", "OTHER"], declaration.Destinations!.Select(choice => choice.Id).Order());
 
-        var command = new DeclareBattleCommand("BATTLEFIELD:P1-MAIN", ["ATTACKER"], ["DEFENDER"], ["COMBAT_ASSIGNMENT"]);
-        await RadGearTestPosition.Reject(state, "P1", command);
         var game = new Driver(state);
         await game.Act("P1", command with { BattlefieldId = "BF" });
         Assert.Contains(game.Events(), e => e.Event.Kind == "BATTLE_DECLARED" && Equals(e.Event.Payload["battlefieldId"], "BF"));

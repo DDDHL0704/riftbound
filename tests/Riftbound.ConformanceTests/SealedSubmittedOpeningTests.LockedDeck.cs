@@ -72,7 +72,7 @@ public sealed partial class SealedSubmittedOpeningTests
     [InlineData(false)]
     public async Task TheLegendsChosenForNeekoStayInTheLockedDeck(bool draw)
     {
-        var (run, alice) = await WithNeeko(draw ? new DrawFirstGameEngine() : new CoreRuleEngine());
+        var (run, alice) = await WithNeeko();
         var decks = new Dictionary<string, OfficialDecklist> {
             ["alice"] = alice, ["bob"] = await Deck(run.State.PlayerSealedPools!["bob"], false, false, 1) };
         await run.Choose();
@@ -80,13 +80,20 @@ public sealed partial class SealedSubmittedOpeningTests
         if (draw)
         {
             foreach (var player in decks.Keys) await run.Act(player, new ReadyCommand());
-            await run.Act("bob", new SurrenderCommand());
+            // A null winner is the series API for a draw (407.4). No player command declares one.
+            var first = run.State;
+            var series = MatchSeries.Restore(first.SeriesState!, first.Seed).CompleteGame(1, null);
+            var next = first with { SeriesState = series.State, LastCompletedSeriesGame = new(1, first) };
+            var view = RoomMatchSeries.ViewFor(next, "alice")!.LockedDeck!;
+            Assert.Equal(alice.AdditionalLegendCardNos, view.AdditionalLegendCardNos);
+            Assert.NotEmpty(SealedSeriesDecks.SubmissionErrors(next, "alice", alice with { AdditionalLegendCardNos = null }));
+            Assert.Empty(SealedSeriesDecks.SubmissionErrors(next, "alice", alice with {
+                AdditionalLegendCardNos = alice.AdditionalLegendCardNos!.Reverse().ToArray() }));
+            return;
         }
-        else
-        {
-            await Award(run, "skip-with-neeko", new(1, "bob"));
-            await run.Choose();
-        }
+
+        await Award(run, "skip-with-neeko", new(1, "bob"));
+        await run.Choose();
         await run.Cold();
         AssertLockedDeckViews(run, decks);
 
@@ -111,13 +118,13 @@ public sealed partial class SealedSubmittedOpeningTests
     }
 
     // The first seed whose packs give alice Neeko and three more legends of different names.
-    private static async Task<(Run Run, OfficialDecklist Alice)> WithNeeko(IRuleEngine engine)
+    private static async Task<(Run Run, OfficialDecklist Alice)> WithNeeko()
     {
         const string neeko = "RAD·167/167";
         var cards = (await OfficialCardCatalog.LoadRuntimeAsync()).Cards.ToDictionary(card => card.CardNo, StringComparer.Ordinal);
         for (var seed = 1; seed <= 200; seed++)
         {
-            var run = new Run(3, engine, seed, packs: [new("RAD", 12)]);
+            var run = new Run(3, seed: seed, packs: [new("RAD", 12)]);
             await run.Join("alice");
             var pool = run.State.PlayerSealedPools!["alice"];
             if (!pool.Pool.ContainsKey(neeko)) continue;

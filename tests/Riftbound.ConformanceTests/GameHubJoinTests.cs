@@ -7415,22 +7415,9 @@ public sealed partial class GameHubJoinTests
         var battleCandidate = Assert.Single(
             p1Prompt.Candidates ?? [],
             candidate => string.Equals(candidate.Action, "DECLARE_BATTLE", StringComparison.Ordinal));
-        Assert.True(battleCandidate.Enabled);
-        Assert.Equal(["P1-BATTLE-KNOWN-ATTACKER"], (battleCandidate.Sources ?? []).Select(source => source.Id).ToArray());
-        Assert.Equal(["P2-BATTLE-KNOWN-DEFENDER"], (battleCandidate.Targets ?? []).Select(target => target.Id).ToArray());
-        Assert.DoesNotContain(
-            battleCandidate.Destinations ?? [],
-            choice => string.Equals(choice.Id, unknownBattlefieldObjectId, StringComparison.Ordinal));
-
-        var metadata = Assert.IsType<Dictionary<string, object?>>(battleCandidate.Metadata);
-        var sourceRequirement = Assert.Single(
-            Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(metadata["sourceRequirements"]));
-        var battlefieldChoices = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(
-            sourceRequirement["battlefieldChoices"]);
-        Assert.Contains(battlefieldChoices, choice => string.Equals(choice.Id, "BATTLEFIELD:P1-MAIN", StringComparison.Ordinal));
-        Assert.DoesNotContain(
-            battlefieldChoices,
-            choice => string.Equals(choice.Id, unknownBattlefieldObjectId, StringComparison.Ordinal));
+        Assert.False(battleCandidate.Enabled);
+        Assert.Empty(battleCandidate.Destinations ?? []);
+        Assert.Empty(battleCandidate.Sources ?? []);
 
         var p1Snapshot = SnapshotFor(seedClients, "P1");
         var p1 = Assert.IsType<Dictionary<string, object?>>(p1Snapshot.Players["P1"]);
@@ -9019,7 +9006,7 @@ public sealed partial class GameHubJoinTests
         var battleSnapshot = SnapshotFor(battleClients, "P1");
         var p1 = Assert.IsType<Dictionary<string, object?>>(battleSnapshot.Players["P1"]);
         var p1Zones = Assert.IsType<Dictionary<string, object?>>(p1["zones"]);
-        Assert.Equal(["P1-BATTLE-SAME-VOLIBEAR"], Assert.IsAssignableFrom<IReadOnlyList<string>>(p1Zones["battlefields"]));
+        Assert.Equal(["BATTLEFIELD:P1-MAIN", "P1-BATTLE-SAME-VOLIBEAR"], Assert.IsAssignableFrom<IReadOnlyList<string>>(p1Zones["battlefields"]));
         var p2 = Assert.IsType<Dictionary<string, object?>>(battleSnapshot.Players["P2"]);
         var p2Zones = Assert.IsType<Dictionary<string, object?>>(p2["zones"]);
         Assert.Empty(Assert.IsAssignableFrom<IReadOnlyList<string>>(p2Zones["battlefields"]));
@@ -9106,7 +9093,7 @@ public sealed partial class GameHubJoinTests
         var battleSnapshot = SnapshotFor(battleClients, "P1");
         var p1 = Assert.IsType<Dictionary<string, object?>>(battleSnapshot.Players["P1"]);
         var p1Zones = Assert.IsType<Dictionary<string, object?>>(p1["zones"]);
-        Assert.Equal(["P1-BATTLE-MULTI-YI"], Assert.IsAssignableFrom<IReadOnlyList<string>>(p1Zones["battlefields"]));
+        Assert.Equal(["BATTLEFIELD:P1-MAIN", "P1-BATTLE-MULTI-YI"], Assert.IsAssignableFrom<IReadOnlyList<string>>(p1Zones["battlefields"]));
         Assert.Equal(["P1-BATTLE-MULTI-GAREN"], Assert.IsAssignableFrom<IReadOnlyList<string>>(p1Zones["graveyard"]));
         var p2 = Assert.IsType<Dictionary<string, object?>>(battleSnapshot.Players["P2"]);
         var p2Zones = Assert.IsType<Dictionary<string, object?>>(p2["zones"]);
@@ -9298,7 +9285,7 @@ public sealed partial class GameHubJoinTests
         var battleSnapshot = SnapshotFor(battleClients, "P1");
         var p1 = Assert.IsType<Dictionary<string, object?>>(battleSnapshot.Players["P1"]);
         var p1Zones = Assert.IsType<Dictionary<string, object?>>(p1["zones"]);
-        Assert.Empty(Assert.IsAssignableFrom<IReadOnlyList<string>>(p1Zones["battlefields"]));
+        Assert.Equal(["BATTLEFIELD:P1-MAIN"], Assert.IsAssignableFrom<IReadOnlyList<string>>(p1Zones["battlefields"]));
         Assert.Equal(["P1-BATTLE-NO-RESULT-GAREN"], Assert.IsAssignableFrom<IReadOnlyList<string>>(p1Zones["graveyard"]));
         var p2 = Assert.IsType<Dictionary<string, object?>>(battleSnapshot.Players["P2"]);
         var p2Zones = Assert.IsType<Dictionary<string, object?>>(p2["zones"]);

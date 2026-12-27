@@ -5393,7 +5393,7 @@ public static class CardBehaviorRegistry
             0,
             PlaysSourceToBaseAsUnit: true,
             SourceUnitPower: 2,
-            SourceUnitTags: "强攻3"),
+            SourceUnitTags: "哨兵|强攻3"),
         new(
             "OGN·036/298",
             "蔚",

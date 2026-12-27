@@ -12311,7 +12311,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return false;
         }
 
-        if (!IsSupportedDeclareBattlefieldId(state, intent.PlayerId, command.BattlefieldId?.Trim()))
+        if (!IsSupportedDeclareBattlefieldId(state, command.BattlefieldId?.Trim()))
         {
             return false;
         }
@@ -12409,20 +12409,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return true;
     }
 
-    private static bool IsSupportedDeclareBattlefieldId(MatchState state, string playerId, string? battlefieldId)
-    {
-        // Only positions without any battlefield have this stand-in. A match always fights over one that is in play.
-        if (state.BattlefieldStates.Count == 0 && string.Equals(
-                battlefieldId,
-                $"{DeclareBattleBattlefieldPrefix}{playerId}-MAIN",
-                StringComparison.Ordinal))
-        {
-            return true;
-        }
-
-        return TryGetBattlefieldCardObject(state.PlayerZones, state.CardObjects, battlefieldId, out _, out var battlefieldState)
+    private static bool IsSupportedDeclareBattlefieldId(MatchState state, string? battlefieldId)
+        => TryGetBattlefieldCardObject(state.PlayerZones, state.CardObjects, battlefieldId, out _, out var battlefieldState)
             && !string.IsNullOrWhiteSpace(battlefieldState.CardNo);
-    }
 
     private static bool DeclareBattleMatchesActiveStartBattleTask(
         MatchState state,
@@ -17757,12 +17746,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         if (!normalized.StartsWith($"{MoveUnitBattlefieldZone}:", StringComparison.Ordinal))
         {
             return false;
-        }
-
-        if (state.BattlefieldStates.Count == 0
-            && string.Equals(normalized, $"{MoveUnitBattlefieldZone}:{playerId}-MAIN", StringComparison.Ordinal))
-        {
-            return true;
         }
 
         var battlefieldObjectId = PreciseBattlefieldLocationObjectId(normalized);

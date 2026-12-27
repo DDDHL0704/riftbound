@@ -123,7 +123,7 @@
       "cardObjects": {
         "P1-UNIT-OGN-VAYNE-ASSAULT3": {
           "power": 2,
-          "tags": ["CARD_TYPE:UNIT", "强攻3"],
+          "tags": ["CARD_TYPE:UNIT", "哨兵", "强攻3"],
           "isExhausted": true
         }
       }
