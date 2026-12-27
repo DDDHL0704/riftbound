@@ -61,6 +61,8 @@ export type ObjectAction = {
   repeatPlays?: ObjectAction[];
   /** For targets that must go together (`targetGroupConstraint`): each one's might and whose it is, as the table shows them. */
   targetUnits?: Record<string, { might: number; player?: string }>;
+  /** For a unit with several ways to move (`joinMoves`): what going to each place is sent with. */
+  ways?: Record<string, Pick<ObjectAction, "requirement" | "requiredCosts">>;
   /** Prefix of a declared extra power amount the player may add (e.g. "ADDITIONAL_POWER:"). */
   variablePower?: string;
   /** The prompt this action was offered in; a submission after that prompt changed is stale. */
@@ -469,10 +471,15 @@ function fromRequirement(candidate: Candidate, req: Record<string, any>, index: 
     case "HIDE_CARD":
       steps = destinationStep(req.destinationChoices, "选择待命位置");
       break;
-    case "MOVE_UNIT":
-      steps = destinationStep(req.destinationChoices, "选择移动目的地");
+    case "MOVE_UNIT": {
+      // With 游走 the server also lists a "己方主战场" (BATTLEFIELD:<player>-MAIN) that is on no table, and takes the move: the unit is gone.
+      const destinationChoices = req.destinationChoices?.filter((c: Choice) => !c.id.endsWith("-MAIN"));
+      if (!destinationChoices?.length) return null;
+      req = { ...req, destinationChoices };
+      steps = destinationStep(destinationChoices, "选择移动目的地");
       label = req.modeLabel ? `移动 · ${req.modeLabel}` : label;
       break;
+    }
     case "ACTIVATE_ABILITY":
     case "LEGEND_ACT":
       steps = targetSteps(req, req.targetScopeLabel && req.targetScopeLabel !== "无目标" ? `选择${req.targetScopeLabel}` : "选择目标");
@@ -612,6 +619,35 @@ const unitsToTarget = (steps: ActionStep[], objects: Record<string, GameObject>)
     steps.flatMap((s) => (s.role === "target" ? s.choices : [])).map(({ id }) => [id, { might: objects[id]?.effectivePower ?? 0, player: objects[id]?.location?.playerId }]),
   );
 
+/**
+ * A unit's moves as one action. The server lists going home, 游走 and the way between two 男爵巢穴 apart, each with its own
+ * origin and costs; the player only chooses where the unit goes, and units that can all go to one place go there together.
+ */
+export function joinMoves(actions: Map<string, ObjectAction[]>): Map<string, ObjectAction[]> {
+  const joined = (list: ObjectAction[]) => {
+    const moves = list.filter((a) => a.cmdType === "MOVE_UNIT");
+    if (moves.length < 2) return list;
+    const ways: NonNullable<ObjectAction["ways"]> = {};
+    for (const { steps, requirement, requiredCosts } of moves) for (const { id } of steps.flatMap((s) => s.choices)) ways[id] ??= { requirement, requiredCosts };
+    const destinationChoices = uniqueChoices(moves.flatMap((a) => a.steps.flatMap((s) => s.choices)));
+    const steps = destinationStep(destinationChoices, moves[0].steps[0]?.label);
+    const move = { ...moves[0], label: VERB.MOVE_UNIT, requirement: { ...moves[0].requirement, destinationChoices }, steps, ways };
+    return list.flatMap((a) => (a === moves[0] ? move : moves.includes(a) ? [] : a));
+  };
+  return new Map([...actions].map(([id, list]) => [id, joined(list)]));
+}
+
+/**
+ * What moving `count` units to a place together costs, for what the other player has there. It is paid once for the whole
+ * move: 重力场 takes the same however many go, 搜魔人巡管 only for those after the first.
+ */
+export function moveFee({ candidate: { metadata } }: ObjectAction, destination: string, count: number): string {
+  const at = (fees: string) => Number(metadata?.[fees]?.[destination] ?? 0);
+  const mana = at("manaPerMoveByDestination");
+  const power = at("powerPerMoveByDestination") + at("powerPerExtraUnitByDestination") * (count - 1);
+  return [mana && `${mana} 法力`, power && `${power} 符能`].filter(Boolean).join(" + ");
+}
+
 /** Every enabled, object-anchored action in the prompt, grouped by source object id. `objects` is what is on the table. */
 export function objectActions(prompt: Prompt | null, objects: Record<string, GameObject> = {}): Map<string, ObjectAction[]> {
   const map = new Map<string, ObjectAction[]>();
@@ -714,7 +750,8 @@ function repeatChoices(action: ObjectAction, repeats: NonNullable<Selection["rep
 }
 
 /** Fills the server's command template with the player's selection. */
-export function buildCommand(action: ObjectAction, sel: Selection): Record<string, unknown> {
+export function buildCommand(chosen: ObjectAction, sel: Selection): Record<string, unknown> {
+  const action = { ...chosen, ...chosen.ways?.[sel.destination ?? ""] };
   const template = action.candidate.commandTemplate!;
   const req = action.requirement ?? {};
   const cmd: Record<string, unknown> = { cmdType: template.cmdType };
