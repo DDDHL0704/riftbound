@@ -112,7 +112,7 @@ const NO_RECALL = { id: "DECLINE", label: "不支付召回费用" };
 const RECALLED = "来路不明的武器移除伤害并休眠召回";
 
 test("the unit's controller does not pay for the other player's weapon, and the words say so", () => {
-  const answer = [`${RECALLED}，由对手决定是否支付`, called.id];
+  const answer = [`若对手支付，${RECALLED}`, called.id];
   const STILL = "来路不明的武器仍由对手决定";
   // Nothing here is this player's to refuse: which of the two comes first is all that is asked.
   const first = shown([called, banish]);

@@ -159,7 +159,7 @@ function rescuesOf(choices: Choice[], objects: Record<string, GameObject>, kind:
       }
       const trait = /:TRAIT:(.+)$/.exec(c.id)?.[1] ?? saved?.trait;
       const label = theyPay(c)
-        ? `${WEAPON.by}，由对手决定是否支付`
+        ? `若对手支付，${WEAPON.by}`
         : saved && !c.id.includes(":RUNE:")
           ? `支付 1 点${trait ? traitColor(trait) : "通用"}符能，${saved.by}`
           : // The unit's card stands beside the button, so its name in front is left out.
