@@ -195,8 +195,8 @@ function Trail({ pick, objects, onBack }: { pick: Pick; objects: Record<string, 
         if (id === false) return null;
         const c = id ? namePlayers(s.choices, client.state).find((x) => x.id === id) : undefined;
         const oid = c ? choiceObjectIds(c).find((x) => objects[x]) : undefined;
-        // What was paid says what happens to it (摧毁友方单位：X), so it does not read as one more target.
-        const name = s.role === "cost" ? paymentChoiceLabel : choiceName;
+        // What was paid or shown says what happens to it (摧毁友方单位：X), so it does not read as one more target.
+        const name = s.role === "cost" || s.role === "show" ? paymentChoiceLabel : choiceName;
         return (
           <li key={s.key}>
             <button className="pickbar__done" onClick={() => onBack(i)} title="撤回这一步" data-back data-link-id={oid} {...(id ? cardRefAttrs(id, objects) : {})}>

@@ -59,14 +59,12 @@ export function PayPanel({
   const ruleChoice = md.paymentWindow === "RULE_REPLACEMENT";
   const steps = (cand.selectionSteps ?? []).map((s) => (ruleChoice ? { ...s, choices: namePlayers(plainDecline(s.choices, kind, objects), client.state) } : s));
   if (ruleChoice && steps.length === 1) {
-    const parts = ruleChoiceParts(steps[0].choices, objects, kind);
+    const parts = ruleChoiceParts(steps[0].choices, objects, kind, md.cost?.mana);
     if (needsLayout(parts))
       return (
         <RuleChoiceBody
           key={prompt?.promptId}
           parts={parts}
-          paymentId={md.paymentId}
-          paymentWindow={md.paymentWindow}
           objects={objects}
           onHover={onHover}
           badges={badges}

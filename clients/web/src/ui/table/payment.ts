@@ -18,8 +18,9 @@ export type Due = {
   cost: { mana: number; experience: number; genericPower: number; powerByTrait: Record<string, number> };
   /** What it may take from the pool. */
   pool: Pool;
-  /** The runes tapped for it. */
-  tapped: string[];
+  /** How much mana the runes tapped for it have to bring, and the choices of runes that can be tapped. */
+  mana: number;
+  taps: string[];
   /** How many runes it takes recycled, the choices of runes that can be, and the first of them, which go unless others are picked. */
   count: number;
   runes: string[];
@@ -76,7 +77,8 @@ export function duePayment(prompt: Prompt | null, player: SnapshotPlayer | undef
   return {
     cost,
     pool,
-    tapped: taps.slice(0, missingMana),
+    mana: missingMana,
+    taps,
     count,
     runes,
     first,
@@ -110,17 +112,40 @@ export function toggleRune(due: Due, picked: string[], id: string): string[] {
   return swaps.find((next) => !pickedShort(due, next)) ?? swaps[0];
 }
 
+/**
+ * The runes tapped for it: those recycled while ready, whose mana would be lost with them, and others for the mana still
+ * missing then.
+ */
+function tapped({ taps, mana }: Due, recycled: string[]) {
+  const gone = new Set(recycled.map(runeOf));
+  const own = taps.filter((id) => gone.has(runeOf(id)));
+  return { own, others: taps.filter((id) => !own.includes(id)).slice(0, Math.max(0, mana - own.length)) };
+}
+
 /** What paying does to the runes, in words: 横置 1 枚符文，回收 1 枚红色符文. Empty when the pool covers it. */
-export function runesInWords({ tapped, runes, traits }: Due, recycled: string[]): string {
-  const colors = new Map<string, number>();
-  for (const id of runes.filter((x) => recycled.includes(x))) colors.set(traits[id], (colors.get(traits[id]) ?? 0) + 1);
-  const each = [...colors].map(([trait, n]) => `${n} 枚${trait && traitColor(trait)}`).join("、");
-  return [tapped.length ? `横置 ${tapped.length} 枚符文` : "", each && `回收 ${each}符文`].filter(Boolean).join("，");
+export function runesInWords(due: Due, recycled: string[]): string {
+  const { own, others } = tapped(due, recycled);
+  const ready = new Set(own.map(runeOf));
+  const byColor = (runes: string[]) => {
+    const colors = new Map<string, number>();
+    for (const id of runes) colors.set(due.traits[id], (colors.get(due.traits[id]) ?? 0) + 1);
+    return [...colors].map(([trait, n]) => `${n} 枚${trait && traitColor(trait)}`).join("、");
+  };
+  const gone = due.runes.filter((id) => recycled.includes(id));
+  const [both, only] = [gone.filter((id) => ready.has(runeOf(id))), gone.filter((id) => !ready.has(runeOf(id)))].map(byColor);
+  return [others.length ? `横置 ${others.length} 枚符文` : "", both && `横置并回收 ${both}符文`, only && `回收 ${only}符文`].filter(Boolean).join("，");
 }
 
 /** The command that pays with these answers, its runes tapped before any is recycled. */
-export const payCommand = ({ tapped, payment }: Due, answers: string[], recycled: string[]) => ({
-  cmdType: "PAY_COST",
-  ...payment,
-  paymentChoiceIds: [...tapped, ...answers, ...recycled],
-});
+export const payCommand = (due: Due, answers: string[], recycled: string[]) => {
+  const { own, others } = tapped(due, recycled);
+  return { cmdType: "PAY_COST", ...due.payment, paymentChoiceIds: [...own, ...others, ...answers, ...recycled] };
+};
+
+/** The command that answers a rule choice with one of its options; null when the prompt asks nothing that has it. */
+export function ruleAnswer(prompt: Prompt | null, id: string) {
+  const cand = enabledCandidate(prompt, "PAY_COST");
+  const { paymentId, paymentWindow } = cand?.metadata ?? {};
+  if (paymentWindow !== "RULE_REPLACEMENT" || !cand?.selectionSteps?.[0]?.choices.some((c) => c.id === id)) return null;
+  return { cmdType: "PAY_COST", paymentId, paymentWindow, paymentChoiceIds: [id] };
+}
