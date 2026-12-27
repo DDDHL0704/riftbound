@@ -141,8 +141,6 @@ public sealed partial class CoreRuleEngine
         return actions;
     }
 
-    // A replacement is optional only if the payer can finish paying. Count each exhaustible
-    // source once, even if it offers several amounts, modes or borrowed skills.
     private static bool CanFundRecall(MatchState state, Dictionary<string, PlayerZones> zones,
         Dictionary<string, CardObjectState> cards, Dictionary<string, RunePool> pools, string player,
         int cost, string? trait = null)
@@ -156,64 +154,28 @@ public sealed partial class CoreRuleEngine
         if (Math.Min(runes, int.MaxValue - pool.TotalStoredPower) >= cost - available) return true;
 
         var context = ReplacementResourceContext(state, zones, cards, pools, player);
-        var sources = ReplacementResourceActions(context, player).GroupBy(a => a.Choice.ObjectIds![0]).ToArray();
-        if (sources.Length == 0) return false;
-        if (Enough(null, null)) return true;
+        var actions = ReplacementResourceActions(context, player);
+        // A borrowed converter can spend resources reserved for the borrower. Let the
+        // actual payment decide instead of ruling out a conversion from the current pool.
+        if (actions.Any(a => a.Ability?.AbilityId == P4ActivatedAbilityCatalog.AncientSteleResourceAbilityId
+            || a.Borrowed?.Conversion == "MANA_TO_POWER")) return true;
 
-        // Tap before recycling. Only a converter can turn that mana into usable power.
-        foreach (var stele in sources.Where(s => s.Any(a => a.Ability?.AbilityId == P4ActivatedAbilityCatalog.AncientSteleResourceAbilityId
-            || a.Borrowed?.Conversion == "MANA_TO_POWER")))
-        {
-            if (Enough(stele.Key, null)) return true;
-            foreach (var anomaly in sources.Where(s => s.Key != stele.Key && s.Any(a =>
-                a.Ability?.AbilityId == P4ActivatedAbilityCatalog.HextechAnomalyResourceAbilityId || a.Borrowed?.Conversion == "POWER_TO_MANA")))
-                if (Enough(stele.Key, anomaly.Key)) return true;
-        }
-        return false;
+        // All choices on the same source share its exhaust cost.
+        var produced = actions.Where(a => !a.Restricted).GroupBy(a => a.Choice.ObjectIds![0])
+            .Sum(group => group.Max(Gain));
+        return Math.Min(runes + produced, int.MaxValue - pool.TotalStoredPower) >= cost - available;
 
-        bool Enough(string? stele, string? anomaly)
-        {
-            long total = available + (long)runes;
-            if (stele is not null)
-                total += PaymentCostRules.AvailableMana(pool, ManaPaymentPurpose.Other, context)
-                    + (long)TapRuneChoices(context, player).Count();
-            if (anomaly is not null) total += (long)pool.TotalPower - available + pool.EquipmentOnlyPower;
-            foreach (var source in sources)
-            {
-                if (source.Key == stele || source.Key == anomaly) continue;
-                total += source.Max(a => Gain(a, cards[source.Key], stele is not null, anomaly is not null));
-            }
-            return total >= cost;
-        }
-
-        int Gain(ReplacementResourceAction action, CardObjectState source, bool convertMana, bool convertPower)
+        long Gain(ReplacementResourceAction action)
         {
             int Typed(IReadOnlyDictionary<string, int> amounts)
-                => trait is null || convertPower ? amounts.Values.Sum() : amounts.GetValueOrDefault(trait);
-            if (action.Command is LegendActCommand legend)
-                return legend.AbilityId switch
-                {
-                    DariusLegendAbilityId when convertMana => DariusLegendManaGain,
-                    DianaLegendAbilityId when convertMana && PaymentCostRules.IsSpellDuel(context) => DianaLegendManaGain,
-                    OrnnLegendAbilityId when convertPower => OrnnLegendPowerGain,
-                    _ => 0
-                };
+                => trait is null ? amounts.Values.Sum() : amounts.GetValueOrDefault(trait);
             if (action.Borrowed is { } borrowed)
             {
-                var spec = EffectiveBorrowedResourceSpec(context, player, source, borrowed);
-                var mana = source.IsEmpowered ? spec.EmpoweredMana ?? spec.GeneratedMana : spec.GeneratedMana;
-                return Typed(spec.GeneratedTraits)
-                    + (spec.ResourceRestriction == "" || convertPower && spec.ResourceRestriction == "EQUIPMENT" ? spec.GeneratedPower : 0)
-                    + (convertMana && (spec.ResourceRestriction == "" || spec.ResourceRestriction == "DUEL" && PaymentCostRules.IsSpellDuel(context)) ? mana : 0);
+                var spec = EffectiveBorrowedResourceSpec(context, player, cards[action.Choice.ObjectIds![0]], borrowed);
+                return spec.GeneratedPower + Typed(spec.GeneratedTraits);
             }
-            if (action.Restricted || action.Ability is not { } ability) return 0;
-            var generatedMana = ImmediateResourceMana(ability, source);
-            if (P4ActivatedAbilityCatalog.IsHoneyfruitResourceAbility(ability.AbilityId)
-                && action.Command is ActivateAbilityCommand { OptionalCosts.Count: 1 }
-                || P4ActivatedAbilityCatalog.IsGoldTokenResourceAbility(ability.AbilityId) && RenataGoldBonusActive(context, player))
-                generatedMana = 1;
-            return ability.GeneratedPower + Typed(P4ActivatedAbilityCatalog.GeneratedPowerByTraitForAbility(ability))
-                + (convertMana ? generatedMana : 0);
+            return action.Ability is { } ability
+                ? ability.GeneratedPower + Typed(P4ActivatedAbilityCatalog.GeneratedPowerByTraitForAbility(ability)) : 0;
         }
     }
 

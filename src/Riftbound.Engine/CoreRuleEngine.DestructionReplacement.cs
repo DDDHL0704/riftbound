@@ -136,7 +136,7 @@ public sealed partial class CoreRuleEngine
                         if (optional) choices.Add(new("DECLINE", "不使用可选替换；仍需执行适用的强制替换"));
                         selected = frame.Choose(player,
                             $"当前可用 {pools.GetValueOrDefault(player, RunePool.Empty).Mana} 法力、{pools.GetValueOrDefault(player, RunePool.Empty).TotalPower} 符能。选择先执行的摧毁替换及对象；可选支付可先发动资源技能。", choices,
-                            powerCost: options.Any(o => o.Kind is "SETT" or PaidRecallKind) ? 1
+                            powerCost: options.Any(o => o.Kind == "SETT" || o.PaidRecall?.ControllerId == player) ? 1
                                 : options.Where(o => o.GenericPowerCost > 0).Select(o => o.GenericPowerCost).DefaultIfEmpty().Min(),
                             // Earlier instructions of this action, and earlier executions of an echoed spell, have already happened.
                             preview: (shownState ?? state) with { PlayerZones = zones, CardObjects = cards, RunePools = pools, PendingPayment = null,
@@ -164,8 +164,10 @@ public sealed partial class CoreRuleEngine
                             "CONFIRM_DESTRUCTION_REPLACEMENT_POWER", "CANCEL_DESTRUCTION_REPLACEMENT_POWER");
                         if (allocation is null) continue;
                     }
-                    if (option.PaidRecall is not null && !ConfirmPaidRecallPayment(state, zones, cards, pools, player, option, scope.Events)) {
-                        declinedPaidRecalls.Add(option.EffectKey); continue;
+                    if (option.PaidRecall is { } grant && grant.ControllerId != player) {
+                        var payment = ChoosePaidRecallPayment(state, zones, cards, pools, grant.ControllerId, scope.Events);
+                        if (payment is null) { declinedPaidRecalls.Add(option.EffectKey); continue; }
+                        option = option with { Payment = payment };
                     }
                     if ((option.Kind == "LOCAL_RECALL" || option.EffectKey.StartsWith("GRAVEYARD_BANISH:", StringComparison.Ordinal)) && activeLocalGroup is null) {
                         startedLocalSources.Add(option.EffectKey);
