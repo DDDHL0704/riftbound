@@ -231,14 +231,10 @@
 
 /*
  * Narrower than the table needs (a tablet held upright, a phone): the board keeps its proportions at 1000 × 680
- * and is scaled to the screen's width (Replay.tsx writes the scale as --s); the rail goes under it, controls first.
- * Card sizes are fixed here, as the window's height no longer sizes the board.
+ * and is scaled to its column's width (Replay.tsx writes the scale as --s). Card sizes are fixed here, as the window's
+ * height no longer sizes the board.
  */
 @media (max-width: 999px) {
-  .replay {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-  }
   .replay__stage {
     display: block;
     height: calc(680px * var(--s, 1));
@@ -256,11 +252,9 @@
     transform: scale(var(--s, 1));
     transform-origin: 0 0;
   }
-  .replay__rail {
-    grid-template-rows: auto auto auto auto minmax(0, 1fr);
-    grid-template-areas: "head" "games" "turn" "controls" "log";
-    border-top: 1px solid var(--line);
-    border-left: 0;
+  /* Why there is no board is read, not looked at: it does not shrink with it. */
+  .replay__blank > p:not(.replay__score) {
+    font-size: calc(15px / var(--s, 1));
   }
   .replay__head {
     padding: 10px 14px;
@@ -271,13 +265,42 @@
   .replay__turn {
     padding: 10px 14px;
   }
+  .replay__log.log {
+    padding: 6px 14px 0;
+  }
+}
+/* Upright, the rail goes under the board, controls first. */
+@media (max-width: 999px) and (orientation: portrait) {
+  .replay {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .replay__rail {
+    grid-template-rows: auto auto auto auto minmax(0, 1fr);
+    grid-template-areas: "head" "games" "turn" "controls" "log";
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
   .replay__controls {
     padding: 10px 14px 12px;
     border-top: 0;
     border-bottom: 1px solid var(--line);
   }
-  .replay__log.log {
-    padding: 6px 14px 0;
+}
+/* On its side there is no height to spare: the rail stays beside the board, which is as wide as its height allows. */
+@media (max-width: 999px) and (orientation: landscape) {
+  .replay {
+    grid-template-columns: min(100vw - 264px, 100dvh * 1000 / 680) minmax(0, 1fr);
+  }
+  .replay__stage {
+    align-self: center;
+  }
+  .replay__controls {
+    gap: 8px;
+    padding: 10px 12px;
+  }
+  .replay__buttons {
+    gap: 2px;
   }
 }
 
