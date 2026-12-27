@@ -99,7 +99,7 @@ public sealed partial class CoreRuleEngine
         if (pending is not null && command is SurrenderCommand)
             return GameSummaryRules.Record(state,
                 await ResolveCoreAsync(state with { PendingRuleChoice = null }, intent, command, cancellationToken));
-        var origin = pending?.Origin ?? state; var originalIntent = pending?.Intent ?? intent;
+        var origin = pending?.Origin.InCommandOrder() ?? state; var originalIntent = pending?.Intent ?? intent;
         var answers = pending?.Answers ?? [];
         if (pending is not null) {
             if (intent.PlayerId != pending.Request.PlayerId || command is not PayCostCommand choice
@@ -124,7 +124,8 @@ public sealed partial class CoreRuleEngine
                 var beside = result.State with { PendingRuleChoice = look with { IfKept = result.State.PendingRuleChoice } };
                 result = result with { State = beside, Snapshots = ResolutionResult.BuildSnapshots(beside), Prompts = BuildCorePrompts(beside) };
             }
-            return DeferredResolutionViews.Materialize(result);
+            // Select the ordered state while views are still lazy. Only its projections need to run.
+            return DeferredResolutionViews.Materialize(result.InCommandOrder());
         }
 
         while (true)
@@ -278,12 +279,12 @@ public sealed partial class CoreRuleEngine
     // One run of the command with the answers given so far: it stops at the next question or it completes.
     private static (RuleChoiceFrame Frame, RuleChoiceRequest? Request, ResolutionResult? Result)? ReplayRuleChoice(RuleChoiceContinuation pending)
     {
-        var frame = new RuleChoiceFrame(pending.Origin, pending.Answers);
+        var frame = new RuleChoiceFrame(pending.Origin.InCommandOrder(), pending.Answers);
         var previous = RuleChoices.Value; RuleChoices.Value = frame;
         try {
             var command = GameCommandJsonMapper.Map(pending.Command);
             frame.CommandType = command.CmdType;
-            var result = new CoreRuleEngine().ResolveCoreAsync(pending.Origin, pending.Intent,
+            var result = new CoreRuleEngine().ResolveCoreAsync(frame.Origin, pending.Intent,
                 command, default).GetAwaiter().GetResult();
             return result.Accepted && frame.Complete ? (frame, null, result) : null;
         } catch (RuleChoiceRequired required) { return (frame, required.Request, null); }

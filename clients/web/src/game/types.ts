@@ -188,7 +188,7 @@ export type GamePlayerStats = { cardsPlayed: number; battlefieldsConquered: numb
 /** One finished game of a match: its number, how many turns it ran and each player's counts, in seat order. */
 export type GameSummary = { gameNumber: number; turnCount: number; players: Record<string, GamePlayerStats> };
 
-export type SealedLockedDeck = { legendCardNo: string; championCardNo: string; mainDeck: string[]; runeDeck: string[]; battlefields: string[] };
+export type SealedLockedDeck = { legendCardNo: string; championCardNo: string; mainDeck: string[]; runeDeck: string[]; battlefields: string[]; additionalLegendCardNos?: string[] | null };
 
 export type Snapshot = {
   tick: number;

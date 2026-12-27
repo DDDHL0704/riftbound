@@ -1,13 +1,14 @@
 import * as signalR from "@microsoft/signalr";
 import { MessagePackHubProtocol } from "@microsoft/signalr-protocol-msgpack";
 import { accountKey } from "./accountKey";
-import { privacyArrived, type Privacy } from "./privacy";
+import { askPrivacy, privacyArrived, type Privacy } from "./privacy";
+import { goesIn, inviteOut, inviteOver, lapsed, stillOut, takingBack, type SentInvite } from "./sentInvite";
 import { EMPTY_ROOM, enterRoom, isCurrent, sameRoom } from "./views";
 import { recordLine } from "../game/endReason";
 import { logFacts, type LogFacts } from "../game/logFacts";
 import { saveMatchDeck, saveRegisteredDeck } from "../game/matchDeck";
 import { movePracticeSetup } from "../game/practiceRooms";
-import { playsFromHistory, recordPlays, settlePlays, type Plays } from "../game/plays";
+import { gameOf, playsFromHistory, recordPlays, settlePlays, type Plays } from "../game/plays";
 import { revealedCards } from "../game/reveal";
 import { isUndoRewind, restoredText } from "../game/rewind";
 import type {
@@ -40,14 +41,15 @@ import type {
 import { checkForUpdate } from "./version";
 import { frameLines } from "../game/replay";
 import type { SealedTerms } from "../game/sealed";
-import { startWatch, takeFrame, type Watch, type WatchMessage } from "../game/watch";
+import { endedEarly, endOf, startWatch, takeFrame, type Watch, type WatchMessage } from "../game/watch";
 
 /**
  * `cards` lists the card numbers a reveal showed, so the record can name them after they are hidden again. The
  * facts (who acted, the cards named, a payment's runes) come from the event itself, as the server projected it.
  */
 /** `settled` marks a refusal that a later accepted command of this player has moved past (P1-09). */
-/** A log line; an event's line also says which game and event step it came from, so the history can fill gaps. */
+/** A log line; an event's line also says which game and event step it came from, so the history can fill gaps. The log
+ * keeps the whole match; the table draws part of it at a time (drawnRows.ts). */
 export type LogEntry = {
   id: number;
   tick: number;
@@ -56,7 +58,8 @@ export type LogEntry = {
   tone: "event" | "error" | "info";
   cards?: string[];
   settled?: boolean;
-  game?: number;
+  /** The game of the match it belongs to: each has a record of its own. */
+  game: number;
   step?: number;
 } & LogFacts;
 
@@ -91,8 +94,11 @@ export type LobbyChatLine = { messageId: string; playerId: string; text: string;
 export type RematchTerms = { roomId: string };
 /** An invitation to this player. `deadline` is this browser's clock: the server lets it lapse 30 s after sending. */
 export type IncomingInvite = { inviteId: string; from: string; options: InviteOptions; deadline: number; rematch?: RematchTerms };
-/** The invitation this tab sent and is waiting on; `rematch` is the finished room a rematch was asked from. */
-export type OutgoingInvite = { inviteId: string; to: string; deadline: number; rematch?: string };
+/**
+ * The invitation this tab sent and is waiting on; `rematch` is the finished room a rematch was asked from. The player
+ * who asks for it back no longer wants it (`unwanted`); `takingBack` while the server is being asked.
+ */
+export type OutgoingInvite = { inviteId: string; to: string; deadline: number; rematch?: string; takingBack?: boolean; unwanted?: boolean };
 /** A friend (#1091): where they are now (as an online player's status, or OFFLINE) and how many of their messages are unread. */
 /** `roomId` and `canSpectate` (#1275): the quick or ranked match this friend plays that this account may watch now. */
 export type Friend = {
@@ -113,11 +119,13 @@ export type DirectMessage = { messageId: number; from: string; to: string; text:
 /** A conversation as far as it has been read: oldest first; `before` is where the next older page starts, null at the very first message. */
 export type Conversation = { messages: DirectMessage[]; before: number | null };
 type FriendReceipt = { accepted: boolean; handle?: string | null; errorCode?: string | null; errorMessage?: string | null };
-type InviteResult = { inviteId: string; outcome?: string | null; roomId?: string | null; errorCode?: string | null; errorMessage?: string | null };
+export type InviteResult = { inviteId: string; outcome?: string | null; roomId?: string | null; errorCode?: string | null; errorMessage?: string | null };
 
 // The server ends an invitation 30 s after it is sent (SocialLobby.InviteLifetime). Counting from when it arrived
 // keeps a browser whose clock is off from showing the wrong time left; the server's result closes it either way.
 const INVITE_LIFETIME_MS = 30_000;
+/** How long after that the server's word may still be on its way. */
+const INVITE_GRACE_MS = 2000;
 
 const INVITE_ERRORS: Record<string, string> = {
   PLAYER_OFFLINE: "对方已经离线了。",
@@ -507,8 +515,10 @@ export class GameClient {
   private listeners = new Set<() => void>();
   private signedInListeners = new Set<() => void>();
   private pingListeners = new Set<(ping: TablePing) => void>();
-  /** The last invitations' endings, by id: a rematch's receipt can come after its InviteResult (#1242). */
+  /** The last invitations' endings, by id: an invitation's receipt can come after its InviteResult (#1242). */
   private endedInvites = new Map<string, InviteResult>();
+  /** The last invitation this tab sent, until the server says how it ended; the screen may have let go of it by then. */
+  private lastInvite: OutgoingInvite | null = null;
   private tournamentListeners = new Set<(summary: TournamentSummary) => void>();
   private key = "";
   private method: SignInMethod = "Authenticate";
@@ -583,13 +593,13 @@ export class GameClient {
     return target && isUndoRewind(target) ? restoredText(target.turnNumber) : e.description;
   }
 
-  /** The log lines for one event batch, tagged with its game and step when the server sends its position. */
+  /** The log lines for one event batch, tagged with its game, and with its step when the server sends its position. */
   private eventEntries(m: ServerMessage<GameEvent[]>): Omit<LogEntry, "id">[] {
     const events = m.payload || [];
     const facts = logFacts(events);
-    const at = m.eventPosition ? { game: m.eventPosition.gameNumber, step: m.eventPosition.step } : {};
+    const at = m.eventPosition ? { game: m.eventPosition.gameNumber, step: m.eventPosition.step } : { game: gameOf(this.state.snapshot) };
     return events.flatMap((e, i) => {
-      // A draft's 104 confirmations name no card and would push the game out of the log.
+      // A draft's 104 confirmations name no card: the log is about the game.
       if (e.kind === "DRAFT_PICKED") return [];
       const cards = revealedCards(e);
       return { tick: m.serverTick, kind: e.kind, text: this.eventText(e), tone: "event" as const, ...(cards.length ? { cards } : {}), ...facts[i], ...at };
@@ -635,7 +645,7 @@ export class GameClient {
       log.splice(at < 0 ? log.length : at, 0, ...entries);
     }
     this.set({
-      log: log.slice(-300),
+      log,
       plays: playsFromHistory(
         batches.map((b) => ({ position: b.eventPosition!, events: b.payload || [] })),
         this.state.plays,
@@ -644,10 +654,23 @@ export class GameClient {
     });
   }
 
+  /** What just happened in the game: it plays out on the table, and goes into the log and the list of plays. */
+  private takeEvents(m: ServerMessage<GameEvent[]>) {
+    // The room just left may still send some. One opened from here has its number by now: Joined comes first.
+    if (m.playerId !== this.state.handle || !sameRoom(m.roomId, this.state.roomId)) return;
+    const events = m.payload || [];
+    this.set({ eventBatches: [...this.state.eventBatches, { seq: ++seq, events }].slice(-20) });
+    // After a reconnect the history can bring a step before its own message comes in: it is written down once. The other
+    // way round, fillHistory leaves out what is here already.
+    const at = m.eventPosition;
+    if (at && this.state.log.some((e) => e.game === at.gameNumber && e.step === at.step)) return;
+    this.set({ plays: recordPlays(this.state.plays, events, this.state.snapshot, at?.step) });
+    this.pushLog(this.eventEntries(m));
+  }
+
   private pushLog(entries: Omit<LogEntry, "id">[]) {
     if (!entries.length) return;
-    const log = [...this.state.log, ...entries.map((e) => ({ ...e, id: ++seq }))].slice(-300);
-    this.set({ log });
+    this.set({ log: [...this.state.log, ...entries.map((e) => ({ ...e, id: ++seq }))] });
   }
 
   toast(text: string, tone: "error" | "info" = "error") {
@@ -813,13 +836,12 @@ export class GameClient {
       save(this.ns, { server, handle: this.state.handle, key: this.key, roomId: m.roomId, reconnectToken: session.reconnectToken });
     });
     connection.on("SpectatorFrame", (m: WatchMessage<ReplayFrame>) => this.takeWatch(m));
-    // The server ended this watch: a finished match keeps its last board, anything else clears it.
     connection.on("SpectatorEnded", (m: { roomId: string; watchId: string; reason: string }) => {
       const now = this.state.watching;
-      if (!now || now.watch.watchId !== m.watchId) return;
-      if (m.reason === "finished") return this.set({ watching: { ...now, ended: m.reason } });
-      this.endWatch();
-      this.toast(WATCH_ENDED[m.reason] ?? "观战已结束。", "info");
+      if (!now) return;
+      // It can overtake the join's answer, which says whether it is ours (askWatch).
+      if (now.watch.watchId === null) this.set({ watching: { ...now, watch: endedEarly(now.watch, m.watchId, m.reason) } });
+      else if (now.watch.watchId === m.watchId) this.watchOver(m.reason);
     });
     // Sent to the players on taking a seat, on reconnecting and when the number changes; zero included.
     connection.on("SpectatorCountChanged", (m: { roomId: string; count: number; revision: number }) => {
@@ -838,16 +860,7 @@ export class GameClient {
       if (m.playerId !== this.state.handle || !isCurrent(m.roomId, m.payload.snapshotTick, this.state)) return;
       this.set({ prompt: m.payload });
     });
-    connection.on("Events", (m: ServerMessage<GameEvent[]>) => {
-      // The room just left may still send some. One opened from here has its number by now: Joined comes first.
-      if (m.playerId !== this.state.handle || !sameRoom(m.roomId, this.state.roomId)) return;
-      const events = m.payload || [];
-      this.set({
-        eventBatches: [...this.state.eventBatches, { seq: ++seq, events }].slice(-20),
-        plays: recordPlays(this.state.plays, events, this.state.snapshot),
-      });
-      this.pushLog(this.eventEntries(m));
-    });
+    connection.on("Events", (m: ServerMessage<GameEvent[]>) => this.takeEvents(m));
     connection.on("Chat", (m: ServerMessage<ChatMessage>) => {
       const c = m.payload;
       if (m.roomId !== this.state.roomId || !c?.text) return;
@@ -867,7 +880,7 @@ export class GameClient {
         Object.assign(seat, { code, text });
         return;
       }
-      this.pushLog([{ tick: m.serverTick, kind: code, text, tone: "error" }]);
+      this.pushLog([{ tick: m.serverTick, game: gameOf(this.state.snapshot), kind: code, text, tone: "error" }]);
       const inRoom = this.state.phase === "room";
       // The lobby has no log to read, so a refused room request has to say so here. One still on its way from the room
       // just left would only cover the reason for leaving it.
@@ -911,7 +924,7 @@ export class GameClient {
       clearTimeout(this.friendsTimer);
       this.friendsTimer = setTimeout(() => void this.refreshFriends(), 300);
     });
-    // The player's other tabs changed the privacy settings (#1260).
+    // This page or another of the player's changed the privacy settings (#1260).
     connection.on("PrivacyChanged", (p: Privacy) => privacyArrived(this.state.handle, p));
     connection.on("FriendRemoved", (m: { handle: string }) => {
       const { [m.handle]: _gone, ...conversations } = this.state.conversations;
@@ -1563,17 +1576,19 @@ export class GameClient {
   /** Reads this account's privacy settings (#1260) into the shared copy; false when they could not be read. */
   async readPrivacy() {
     const handle = this.state.handle;
+    const answered = askPrivacy(handle);
     const response = await fetch(`${this.state.server.replace(/\/$/, "")}/players/${encodeURIComponent(handle)}/privacy`, {
       headers: { Authorization: `Bearer ${this.key}` },
     }).catch(() => null);
     if (!response?.ok) return false;
-    privacyArrived(handle, (await response.json()) as Privacy);
+    answered((await response.json()) as Privacy);
     return true;
   }
 
   /** Changes the given privacy settings; the server answers with all three, which become the shared copy. */
   async setPrivacy(change: Partial<Privacy>) {
     const handle = this.state.handle;
+    const answered = askPrivacy(handle);
     const response = await fetch(`${this.state.server.replace(/\/$/, "")}/players/${encodeURIComponent(handle)}/privacy`, {
       method: "PUT",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${this.key}` },
@@ -1583,7 +1598,7 @@ export class GameClient {
       this.toast(response?.status === 401 ? "登录已失效，请重新登录后再改。" : "隐私设置没有改成，请稍后再试。");
       return false;
     }
-    privacyArrived(handle, (await response.json()) as Privacy);
+    answered((await response.json()) as Privacy);
     return true;
   }
 
@@ -1759,8 +1774,27 @@ export class GameClient {
       this.toast(code === "PLAYER_BUSY" ? this.busyText(to) : INVITE_ERRORS[code] ?? (receipt?.errorMessage || "邀请没有发出去。"));
       return false;
     }
-    this.set({ outgoing: { inviteId: receipt.inviteId, to, deadline: Date.now() + INVITE_LIFETIME_MS } });
+    this.inviteSent(inviteOut({ inviteId: receipt.inviteId, to, deadline: Date.now() + INVITE_LIFETIME_MS }));
     return true;
+  }
+
+  private get sent(): SentInvite {
+    return { waiting: this.state.outgoing, last: this.lastInvite };
+  }
+
+  private setSent({ waiting, last }: SentInvite) {
+    this.lastInvite = last;
+    this.set({ outgoing: waiting });
+  }
+
+  /** An invitation has gone out. One whose end never comes, lost with a dropped connection, is let go of in time. */
+  private inviteSent(sent: SentInvite) {
+    this.setSent(sent);
+    const { inviteId, deadline } = sent.last!;
+    setTimeout(() => this.setSent(lapsed(this.sent, inviteId)), deadline - Date.now() + INVITE_GRACE_MS);
+    // The answer can come before the receipt; it is the one that counts.
+    const ended = this.endedInvites.get(inviteId);
+    if (ended) this.inviteEnded(ended);
   }
 
   /**
@@ -1771,6 +1805,7 @@ export class GameClient {
     const roomId = this.state.roomId;
     if (!this.connection || !roomId) return;
     if (this.agreed?.from === roomId) return this.enterRematch(this.agreed.to);
+    const opp = Object.values(this.state.snapshot?.players ?? {}).find((p) => p.id !== this.state.handle);
     const receipt = await this.connection
       .invoke<{ accepted: boolean; inviteId?: string | null; roomId?: string | null; errorCode?: string | null; errorMessage?: string | null }>("InviteRematch", roomId)
       .catch(() => null);
@@ -1782,12 +1817,9 @@ export class GameClient {
       return;
     }
     if (receipt.roomId) return this.enterRematch(receipt.roomId);
-    // The answer can come before this receipt; it is the one that counts.
-    const ended = this.endedInvites.get(receipt.inviteId);
-    if (ended) return ended.outcome === "ACCEPTED" && ended.roomId ? this.enterRematch(ended.roomId) : undefined;
-    if (this.state.roomId !== roomId) return;
-    const opp = Object.values(this.state.snapshot?.players ?? {}).find((p) => p.id !== this.state.handle);
-    this.set({ outgoing: { inviteId: receipt.inviteId, to: opp?.name || opp?.id || "对手", deadline: Date.now() + INVITE_LIFETIME_MS, rematch: roomId } });
+    const sent = inviteOut({ inviteId: receipt.inviteId, to: opp?.name || opp?.id || "对手", deadline: Date.now() + INVITE_LIFETIME_MS, rematch: roomId });
+    // Gone from the result screen meanwhile, the player no longer waits for it.
+    this.inviteSent(this.state.roomId === roomId ? sent : { ...sent, waiting: this.state.outgoing });
   }
 
   /** A rematch both players want, at a table this page could not ask for (a drop, too many calls): 再来一场 goes there. */
@@ -1816,12 +1848,20 @@ export class GameClient {
     return status && status !== "LOBBY" ? INVITE_ERRORS.PLAYER_BUSY : "你或对方正在匹配或对局，邀请没有发出去。";
   }
 
-  /** Takes back this tab's invitation; the result that follows is not news to this player, so it says nothing. */
+  /**
+   * Takes back this tab's invitation. The server ends it, or names no outcome: the other player's yes is being carried
+   * out, and the result that follows takes this tab into the room all the same (inviteEnded).
+   */
   async cancelInvite() {
     const outgoing = this.state.outgoing;
-    if (!outgoing || !this.connection) return;
-    this.set({ outgoing: null });
-    await this.connection.invoke("CancelInvite", outgoing.inviteId).catch(() => undefined);
+    if (!outgoing || outgoing.takingBack || !this.connection) return;
+    this.setSent(takingBack(this.sent));
+    let failure: unknown;
+    const result = await this.connection.invoke<InviteResult>("CancelInvite", outgoing.inviteId).catch((error) => void (failure = error));
+    if (result?.outcome) return this.inviteEnded(result);
+    this.setSent(stillOut(this.sent, outgoing.inviteId));
+    const wait = rateLimitWait(failure);
+    if (wait !== null) this.toast(tooFast(wait));
   }
 
   /**
@@ -1843,23 +1883,29 @@ export class GameClient {
 
   /**
    * An invitation ended. For the one this tab sent, an accepted one takes it into the room (the inviter is the
-   * host); any other ending says why. An invitation to this player just closes.
+   * host), taken back meanwhile or not, unless the player has gone where it would only drag them away (goesIn); any
+   * other ending says why. An invitation to this player just closes.
    */
   private inviteEnded(result: InviteResult) {
-    // A rematch's receipt and this result can arrive in either order; remember the ending so a late receipt does
+    // The receipt and this result can arrive in either order; remember the ending so a late receipt does
     // not reopen it or join twice.
     this.endedInvites.set(result.inviteId, result);
     if (this.endedInvites.size > 20) this.endedInvites.delete(this.endedInvites.keys().next().value!);
-    const outgoing = this.state.outgoing;
-    const mine = outgoing?.inviteId === result.inviteId;
     const incoming = this.state.invites.find((i) => i.inviteId === result.inviteId);
-    this.set({ invites: this.state.invites.filter((i) => i.inviteId !== result.inviteId), ...(mine ? { outgoing: null } : {}) });
+    const { now, mine, waited } = inviteOver(this.sent, result.inviteId);
+    this.setSent(now);
+    this.set({ invites: this.state.invites.filter((i) => i.inviteId !== result.inviteId) });
     // Both asked for the rematch: should this page's own receipt be cut off, 再来一场 still leads to its table.
     if (incoming?.rematch && result.outcome === "ACCEPTED" && result.roomId) this.agreed = { from: incoming.rematch.roomId, to: result.roomId };
     if (mine) {
-      if (result.outcome === "ACCEPTED" && result.roomId) void (outgoing.rematch ? this.enterRematch(result.roomId) : this.joinRoom(result.roomId));
-      else if (outgoing.rematch && result.outcome === "CANCELLED") this.toast(`${this.nameOf(outgoing.to)} 离开了，再来一场作废。`, "info");
-      else if (result.outcome && OUTCOME_TEXT[result.outcome]) this.toast(`${this.nameOf(outgoing.to)} ${OUTCOME_TEXT[result.outcome]}`, "info");
+      const to = this.nameOf(mine.to);
+      if (result.outcome === "ACCEPTED" && result.roomId) {
+        if (!goesIn(mine, waited, this.state)) return this.toast(`${to} 已经接受了邀请，房间 ${result.roomId} 开好了。`, "info");
+        if (!waited) this.toast(`${to} 已经接受了邀请。`, "info");
+        void (mine.rematch ? this.enterRematch(result.roomId) : this.joinRoom(result.roomId));
+      } else if (!waited) return;
+      else if (mine.rematch && result.outcome === "CANCELLED") this.toast(`${to} 离开了，再来一场作废。`, "info");
+      else if (result.outcome && OUTCOME_TEXT[result.outcome]) this.toast(`${to} ${OUTCOME_TEXT[result.outcome]}`, "info");
     } else if (incoming && (this.state.phase === "lobby" || incoming.rematch) && (result.outcome === "CANCELLED" || result.outcome === "OFFLINE")) {
       // Out of the lobby, it was this player's own queue or room that ended it; a rematch ends when its sender goes.
       this.toast(`${this.nameOf(incoming.from)} 收回了邀请。`, "info");
@@ -1970,8 +2016,18 @@ export class GameClient {
       return null;
     }
     this.watchPassword = password;
-    this.takeWatch(result.data, true);
+    const over = endOf(this.state.watching.watch, result.data.watchId);
+    // Ended already: only a finished match still has a board to show.
+    if (!over || over === "finished") this.takeWatch(result.data, true);
+    if (over) this.watchOver(over);
     return null;
+  }
+
+  /** The server ended this watch: a finished match keeps its last board, anything else clears it. */
+  private watchOver(reason: string) {
+    if (reason === "finished") return this.set({ watching: { ...this.state.watching!, ended: reason } });
+    this.endWatch();
+    this.toast(WATCH_ENDED[reason] ?? "观战已结束。", "info");
   }
 
   /** Joins a watch again; the board stays until then, and a refusal now says why the watch stopped. */
@@ -2112,9 +2168,11 @@ export class GameClient {
    * Sends intent bound to the prompt it answers; the server decides legality. `forPrompt` names the
    * prompt a selection was built from: once that prompt is gone the selection is stale, so it is
    * dropped here instead of being sent under the newer prompt's identity. `quiet` keeps a refusal off the
-   * screen, for commands the page sends on its own and tries again.
+   * screen, for commands the page sends on its own and tries again. The answer is null for a command that was not
+   * sent or was turned away without a receipt, and undefined when the connection went before one came: the server may
+   * have taken it then, and what it sends once the page is back tells.
    */
-  async submit(cmd: Record<string, unknown>, forPrompt?: string, quiet = false): Promise<CommandReceipt | null> {
+  async submit(cmd: Record<string, unknown>, forPrompt?: string, quiet = false): Promise<CommandReceipt | null | undefined> {
     if (!this.connection || this.state.pending) return null;
     const { prompt, roomId } = this.state;
     if (forPrompt && prompt?.promptId !== forPrompt) {
@@ -2143,7 +2201,7 @@ export class GameClient {
     } catch (error) {
       const wait = rateLimitWait(error);
       if (!quiet) this.toastIn(roomId, wait !== null ? tooFast(wait) : error instanceof Error ? error.message : "提交失败");
-      return null;
+      return cutOff(error) ? undefined : null;
     } finally {
       this.set({ pending: false });
     }

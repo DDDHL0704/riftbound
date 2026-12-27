@@ -8,10 +8,11 @@ import type { Candidate, Choice, GameObject, Prompt, Snapshot } from "./types";
 export type ActionStep = {
   key: string;
   /**
-   * `move` picks where the matching target goes, for spells that move each target separately. `repeat` begins one more
-   * time the spell is carried out and answers itself; `effect` picks which of the card's effects that time has.
+   * `move` picks where the matching target goes, for spells that move each target separately. `show` picks the card to
+   * show for 亮出; optional targets after it are there only for one that is shown. `repeat` begins one more time the
+   * spell is carried out and answers itself; `effect` picks which of the card's effects that time has.
    */
-  role: "target" | "destination" | "move" | "cost" | "repeat" | "effect";
+  role: "target" | "destination" | "move" | "show" | "cost" | "repeat" | "effect";
   label: string;
   required: boolean;
   choices: Choice[];
@@ -61,6 +62,8 @@ export type ObjectAction = {
   repeatPlays?: ObjectAction[];
   /** For targets that must go together (`targetGroupConstraint`): each one's might and whose it is, as the table shows them. */
   targetUnits?: Record<string, { might: number; player?: string }>;
+  /** For a unit with several ways to move (`joinMoves`): what going to each place is sent with. */
+  ways?: Record<string, Pick<ObjectAction, "requirement" | "requiredCosts">>;
   /** Prefix of a declared extra power amount the player may add (e.g. "ADDITIONAL_POWER:"). */
   variablePower?: string;
   /** The prompt this action was offered in; a submission after that prompt changed is stale. */
@@ -80,6 +83,7 @@ export const traitColor = (trait: string) => `${TRAIT_LABEL[trait] ?? trait}色`
 export const isRecycle = (id: string) => id.startsWith("RECYCLE_RUNE:");
 export const isTap = (id: string) => id.startsWith("TAP_RUNE:");
 export const isLegendPay = (id: string) => id.startsWith("LEGEND_RESOURCE:");
+const isShown = (id: string) => id.startsWith("SHOWCASE:");
 
 /**
  * A legend that pays part of a unit's mana (雷克顿 VEN·141/190): it spends 2 power, some or all of it from runes
@@ -361,10 +365,14 @@ function targetSteps(req: Record<string, any>, label: string): ActionStep[] {
   const parts = typeof req.targetScopeLabel === "string" ? req.targetScopeLabel.split("，然后") : [];
   const own =
     max > 1 && parts.length > 1 && parts.length <= max && label.startsWith("选择")
-      ? Array.from({ length: max }, (_, i) => parts[Math.min(i, parts.length - 1)].replace(/^(可选择?|选择)/, ""))
+      ? Array.from({ length: max }, (_, i) => parts[Math.min(i, parts.length - 1)].replace(/^(可选择?|选择)|（需要亮出）$/g, ""))
       : null;
+  // What only a shown card gives (战前仪式's runes) is listed also when there is none to show, and refused then.
+  const showable = (req.optionalCostChoices ?? []).some((c: Choice) => isShown(c.id));
+  const forShown = (i: number) => own !== null && parts[Math.min(i, parts.length - 1)].endsWith("（需要亮出）");
   const steps: ActionStep[] = [];
   for (let i = 0; i < max; i++) {
+    if (forShown(i) && !showable) continue;
     const choices = byIndex[String(i)] || [];
     if (!choices.length && i >= min) continue;
     steps.push({
@@ -547,6 +555,11 @@ function fromRequirement(candidate: Candidate, req: Record<string, any>, index: 
     if (pickOne && extras.length === 1) required = [extras[0].id];
     optional = pickOne ? [] : extras;
   }
+  // 亮出 is a step of its own rather than one more box to tick, as 洪荒咆哮 is paid in full and does nothing without it.
+  const shown = optional.filter((c) => isShown(c.id));
+  const given = steps.findIndex((s) => s.role === "target" && !s.required);
+  if (shown.length) steps.splice(given < 0 ? steps.length : given, 0, { key: "show", role: "show", label: "亮出", required: false, choices: shown, skipLabel: "不亮出" });
+  optional = optional.filter((c) => !isShown(c.id));
   required = [...variant, ...required];
   // With a cost per option the shortfall is only known once the option is chosen. A refusal pays nothing.
   const perOption = Boolean(req.costsByChoice) || action === "REFUSE_PLAY_PAYMENT";
@@ -612,6 +625,35 @@ const unitsToTarget = (steps: ActionStep[], objects: Record<string, GameObject>)
     steps.flatMap((s) => (s.role === "target" ? s.choices : [])).map(({ id }) => [id, { might: objects[id]?.effectivePower ?? 0, player: objects[id]?.location?.playerId }]),
   );
 
+/**
+ * A unit's moves as one action. The server lists going home, 游走 and the way between two 男爵巢穴 apart, each with its own
+ * origin and costs; the player only chooses where the unit goes, and units that can all go to one place go there together.
+ */
+export function joinMoves(actions: Map<string, ObjectAction[]>): Map<string, ObjectAction[]> {
+  const joined = (list: ObjectAction[]) => {
+    const moves = list.filter((a) => a.cmdType === "MOVE_UNIT");
+    if (moves.length < 2) return list;
+    const ways: NonNullable<ObjectAction["ways"]> = {};
+    for (const { steps, requirement, requiredCosts } of moves) for (const { id } of steps.flatMap((s) => s.choices)) ways[id] ??= { requirement, requiredCosts };
+    const destinationChoices = uniqueChoices(moves.flatMap((a) => a.steps.flatMap((s) => s.choices)));
+    const steps = destinationStep(destinationChoices, moves[0].steps[0]?.label);
+    const move = { ...moves[0], label: VERB.MOVE_UNIT, requirement: { ...moves[0].requirement, destinationChoices }, steps, ways };
+    return list.flatMap((a) => (a === moves[0] ? move : moves.includes(a) ? [] : a));
+  };
+  return new Map([...actions].map(([id, list]) => [id, joined(list)]));
+}
+
+/**
+ * What moving `count` units to a place together costs, for what the other player has there. It is paid once for the whole
+ * move: 重力场 takes the same however many go, 搜魔人巡管 only for those after the first.
+ */
+export function moveFee({ candidate: { metadata } }: ObjectAction, destination: string, count: number): string {
+  const at = (fees: string) => Number(metadata?.[fees]?.[destination] ?? 0);
+  const mana = at("manaPerMoveByDestination");
+  const power = at("powerPerMoveByDestination") + at("powerPerExtraUnitByDestination") * (count - 1);
+  return [mana && `${mana} 法力`, power && `${power} 符能`].filter(Boolean).join(" + ");
+}
+
 /** Every enabled, object-anchored action in the prompt, grouped by source object id. `objects` is what is on the table. */
 export function objectActions(prompt: Prompt | null, objects: Record<string, GameObject> = {}): Map<string, ObjectAction[]> {
   const map = new Map<string, ObjectAction[]>();
@@ -676,9 +718,9 @@ export function effectPlays(actions: Map<string, ObjectAction[]>, snapshot: Snap
 
 /**
  * Extra costs that neither take mana or power nor stand in for some, as equipment taken back does for 鹰翼中队: a card is
- * shown, exhausted or destroyed for one more effect.
+ * exhausted or destroyed for one more effect.
  */
-const NO_FEE = /^(SHOWCASE|ENTER_READY_CANNOT_MOVE|EXHAUST_LEGEND|EXHAUST_FRIENDLY_UNIT|DESTROY_FRIENDLY_PERMANENT)(:|$)/;
+const NO_FEE = /^(ENTER_READY_CANNOT_MOVE|EXHAUST_LEGEND|EXHAUST_FRIENDLY_UNIT|DESTROY_FRIENDLY_PERMANENT)(:|$)/;
 
 /**
  * Whether a card can be played in a way that takes mana or power: by its price at one of its places, by an extra cost the
@@ -714,7 +756,8 @@ function repeatChoices(action: ObjectAction, repeats: NonNullable<Selection["rep
 }
 
 /** Fills the server's command template with the player's selection. */
-export function buildCommand(action: ObjectAction, sel: Selection): Record<string, unknown> {
+export function buildCommand(chosen: ObjectAction, sel: Selection): Record<string, unknown> {
+  const action = { ...chosen, ...chosen.ways?.[sel.destination ?? ""] };
   const template = action.candidate.commandTemplate!;
   const req = action.requirement ?? {};
   const cmd: Record<string, unknown> = { cmdType: template.cmdType };

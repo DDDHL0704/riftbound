@@ -4,6 +4,10 @@ namespace Riftbound.Engine;
 
 internal static class TriggerQueueRecoveryRules
 {
+    // Every timing a unit's skill can be earned at when units become exhausted, and so by paying a standard move (CN 144.2).
+    internal static readonly string[] ExhaustionTimings = ["BECAME_EXHAUSTED", "PLAY_OR_EXHAUST",
+        "ANOTHER_FRIENDLY_UNIT_EXHAUSTED", "FRIENDLY_UNITS_EXHAUSTED_TOGETHER"];
+
     // Validate recorded facts independently of the producer and ordering builder.
     // No absent timestamp is reconstructed when loading an old development game.
     internal static bool Valid(MatchState state)
@@ -16,8 +20,7 @@ internal static class TriggerQueueRecoveryRules
                 && t.InstructionOrder is CoreRuleEngine.SpellPlayedMoment or CoreRuleEngine.SpellCleanupMoment)
             && state.TriggerQueue.Where(t => t.TriggeredByEventKind == CoreRuleEngine.StandardMovementExhaustionCostEvent)
                 .All(t => t.EnqueuedAtTick is not null
-                    && (t.UnitEvent?.Timing is "BECAME_EXHAUSTED" or "ANOTHER_FRIENDLY_UNIT_EXHAUSTED"
-                        || t.InsightContext is { Kind: "EXHAUSTED" }));
+                    && (ExhaustionTimings.Contains(t.UnitEvent?.Timing) || t.InsightContext is { Kind: "EXHAUSTED" }));
     }
 
     internal static bool ValidControllerOrderConfirmations(MatchState state)

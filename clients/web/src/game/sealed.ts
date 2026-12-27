@@ -1,5 +1,5 @@
-import { BLANK_BATTLEFIELD, cardInfo, isNeutralColor } from "./cards";
-import { MAIN_CATEGORIES, RUNES } from "./decks";
+import { BLANK_BATTLEFIELD, cardInfo, cardName, catalogReady, isNeutralColor } from "./cards";
+import { extraLegendAllowance, MAIN_CATEGORIES, RUNES } from "./decks";
 import { DRAFT_ROUNDS } from "./draft";
 import type { CardInfo, MatchSeries, SealedPackChoice, SealedPool, SealedSet } from "./types";
 
@@ -12,9 +12,17 @@ export const SEALED_MAIN_MIN = 25;
 const MAX_TRAITS = 3;
 export const traitLimit = (pool: SealedPool) => pool.traitLimit ?? MAX_TRAITS;
 
-export type SealedDeck = { legendCardNo: string; championCardNo: string; mainDeck: string[]; runeDeck: string[]; battlefields: string[] };
+export type SealedDeck = {
+  legendCardNo: string;
+  championCardNo: string;
+  mainDeck: string[];
+  runeDeck: string[];
+  battlefields: string[];
+  /** Named besides the starting legend, for 妮蔻. They come out of the pool, and stay out of the traits. */
+  additionalLegendCardNos?: string[] | null;
+};
 
-export const emptySealedDeck = (): SealedDeck => ({ legendCardNo: "", championCardNo: "", mainDeck: [], runeDeck: [], battlefields: [] });
+export const emptySealedDeck = (): SealedDeck => ({ legendCardNo: "", championCardNo: "", mainDeck: [], runeDeck: [], battlefields: [], additionalLegendCardNos: [] });
 
 /** Best-of-one brings three battlefields and one is drawn; best-of-three names one per game (602.3.e). */
 export const fieldsNeeded = (bestOf: number) => (bestOf === 3 ? 1 : 3);
@@ -41,10 +49,11 @@ export function basicRunePrintings(cards: Record<string, CardInfo>, setCode: str
 
 export const poolCounts = (pool: SealedPool) => new Map(pool.pool.map((p) => [p.cardNo, p.count]));
 
-/** Physical copies a deck takes from the pool; the chosen champion is one of the main deck's cards. */
+/** Physical copies a deck takes from the pool, the additional legends' too; the chosen champion is one of the main deck's cards. */
 export function usedCounts(deck: SealedDeck) {
   const used = new Map<string, number>();
-  for (const no of [...deck.mainDeck, ...deck.battlefields, ...(deck.legendCardNo ? [deck.legendCardNo] : [])]) used.set(no, (used.get(no) ?? 0) + 1);
+  for (const no of [...deck.mainDeck, ...deck.battlefields, ...(deck.legendCardNo ? [deck.legendCardNo] : []), ...(deck.additionalLegendCardNos ?? [])])
+    used.set(no, (used.get(no) ?? 0) + 1);
   return used;
 }
 
@@ -66,6 +75,17 @@ export function withoutTrait(deck: SealedDeck, trait: string): SealedDeck {
   const keep = (no: string) => !cardInfo(no)?.colors.includes(trait);
   const one = (no: string) => (keep(no) ? no : "");
   return { ...deck, legendCardNo: one(deck.legendCardNo), championCardNo: one(deck.championCardNo), mainDeck: deck.mainDeck.filter(keep), runeDeck: deck.runeDeck.filter(keep) };
+}
+
+/**
+ * The deck with the additional legends it may still name: they go with the last card that lets it name them, and one
+ * goes when the deck starts with a legend of its name. Until the cards are read nothing says what 妮蔻 is, so all stay.
+ */
+export function fitExtraLegends(deck: SealedDeck): SealedDeck {
+  if (!catalogReady()) return deck;
+  const named = deck.additionalLegendCardNos ?? [];
+  const fits = named.filter((no) => cardName(no) !== cardName(deck.legendCardNo)).slice(0, extraLegendAllowance(deck));
+  return fits.length === named.length ? deck : { ...deck, additionalLegendCardNos: fits };
 }
 
 /** Whether adding this card would take the deck past the trait limit. */

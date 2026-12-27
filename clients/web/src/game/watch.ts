@@ -3,7 +3,8 @@
  * numbered by `seq` for that watch. Only a higher seq is taken. A reset frame replaces the board and starts the
  * record again; an ordinary frame adds its events. A gap in the numbers means frames were lost: the watch asks for
  * the whole board again (SyncSpectator) and holds what arrives meanwhile, so nothing after the answer is lost.
- * Frames pushed before the join's answer are held the same way, then taken after it.
+ * Frames pushed before the join's answer are held the same way, then taken after it, and so is word that the watch
+ * has ended: by the time the answer arrives the server may have stopped it already.
  * The record's lines are made from each frame as it is taken (`lines`), while that frame's board still names its cards.
  */
 
@@ -21,14 +22,20 @@ export type Watch<F, E> = {
   held: WatchMessage<F>[];
   /** A sync is on its way: frames are held until it answers. */
   syncing: boolean;
+  /** Watches that ended before the join's answer said which one is ours, with the server's reasons. */
+  over: { watchId: string; reason: string }[];
 };
 
 /** The longest record a watch keeps; older lines drop off the top. */
 export const WATCH_EVENTS = 600;
 
 export function startWatch<F, E>(): Watch<F, E> {
-  return { watchId: null, seq: -1, frame: null, reset: true, events: [], held: [], syncing: false };
+  return { watchId: null, seq: -1, frame: null, reset: true, events: [], held: [], syncing: false, over: [] };
 }
+
+/** The server ended a watch: with ours not known yet it is kept, and `endOf` finds it once the join's answer names it. */
+export const endedEarly = <F, E>(watch: Watch<F, E>, watchId: string, reason: string): Watch<F, E> => ({ ...watch, over: [...watch.over, { watchId, reason }] });
+export const endOf = <F, E>(watch: Watch<F, E>, watchId: string) => watch.over.find((o) => o.watchId === watchId)?.reason;
 
 /**
  * Takes one message: a join's or a sync's answer (`answer`), or a pushed frame. Returns the watch after it and

@@ -32,12 +32,12 @@ public sealed partial class DianaDuelManaBoundaryTests
             Assert.True(game.State.SpellDuelState.IsActive); Assert.True(game.State.SpellDuelState.IsClosed);
             if (game.State.PriorityPlayerId != "P1") await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
             Assert.Equal("P1", game.State.PriorityPlayerId);
-            var stack = game.State.StackItems.ToArray();
+            var stack = MatchStateHasher.HashValue(game.State.StackItems);
             await game.Act("P1", new LegendActCommand("LEGEND", Ability, [], []));
-            Assert.Equal(stack, game.State.StackItems); Assert.Equal("P1", game.State.PriorityPlayerId);
+            Assert.Equal(stack, MatchStateHasher.HashValue(game.State.StackItems)); Assert.Equal("P1", game.State.PriorityPlayerId);
             Assert.Equal(RunePool.Empty with { DuelOnlyMana = 1 }, game.State.RunePools["P1"]);
             await Reject(game, new LegendActCommand("LEGEND", Ability, [], []), "P2", "diana-waiting-player");
-            Assert.Equal("P1", game.State.PriorityPlayerId); Assert.Equal(stack, game.State.StackItems);
+            Assert.Equal("P1", game.State.PriorityPlayerId); Assert.Equal(stack, MatchStateHasher.HashValue(game.State.StackItems));
             await game.Act("P1", new TapRuneCommand("THIRD-RUNE"));
             await game.Act("P1", new RecycleRuneCommand("SECOND-RUNE"));
             var second = new PlayCardCommand("SECOND-GEAR", "SFD·022/221", ["HOST"]);
@@ -113,7 +113,7 @@ public sealed partial class DianaDuelManaBoundaryTests
             Assert.Equal("INSIGHT_EFFECT", payment.PaymentWindow); Assert.Equal("P2", payment.PlayerId); Assert.Equal(1, payment.ManaCost);
             Assert.True(game.State.TurnWindow.IsSpellDuel);
             await game.Act("P2", new LegendActCommand("LEGEND", Ability, [], []));
-            Assert.Equal(payment, game.State.PendingPayment);
+            Assert.Equal(MatchStateHasher.HashValue(payment), MatchStateHasher.HashValue(game.State.PendingPayment));
             Assert.Equal(RunePool.Empty with { DuelOnlyMana = 1 }, game.State.RunePools["P2"]);
             await game.Act("P2", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
             Assert.Null(game.State.PendingPayment); Assert.Equal(RunePool.Empty, game.State.RunePools["P2"]);

@@ -4065,9 +4065,7 @@ public sealed class ConformanceFixtureShapeTests
         Assert.True(battleCandidate.Enabled);
         Assert.Equal(["P1-ATTACKER"], (battleCandidate.Sources ?? []).Select(choice => choice.Id).ToArray());
         Assert.Equal(["P2-DEFENDER", "P2-BULWARK-DEFENDER"], (battleCandidate.Targets ?? []).Select(choice => choice.Id).ToArray());
-        Assert.Contains(battleCandidate.Destinations ?? [], choice => string.Equals(choice.Id, "BATTLEFIELD:P1-MAIN", StringComparison.Ordinal));
-        Assert.Contains(battleCandidate.Destinations ?? [], choice => string.Equals(choice.Id, "P2-BATTLEFIELD-CARD", StringComparison.Ordinal));
-        Assert.DoesNotContain(battleCandidate.Destinations ?? [], choice => string.Equals(choice.Id, "BATTLEFIELD:P2-MAIN", StringComparison.Ordinal));
+        Assert.Equal("P2-BATTLEFIELD-CARD", Assert.Single(battleCandidate.Destinations ?? []).Id);
         Assert.Equal(["COMBAT_ASSIGNMENT"], (battleCandidate.OptionalCosts ?? []).Select(choice => choice.Id).ToArray());
 
         var metadata = Assert.IsType<Dictionary<string, object?>>(battleCandidate.Metadata);
@@ -4086,7 +4084,7 @@ public sealed class ConformanceFixtureShapeTests
         Assert.Equal(["P2-DEFENDER", "P2-BULWARK-DEFENDER"], secondDefenderChoices.Select(choice => choice.Id).ToArray());
         var battlefieldChoices = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(
             sourceRequirement["battlefieldChoices"]);
-        Assert.Contains(battlefieldChoices, choice => string.Equals(choice.Id, "BATTLEFIELD:P1-MAIN", StringComparison.Ordinal));
+        Assert.Equal("P2-BATTLEFIELD-CARD", Assert.Single(battlefieldChoices).Id);
         Assert.Equal(
             ["COMBAT_ASSIGNMENT"],
             Assert.IsAssignableFrom<IEnumerable<string>>(sourceRequirement["requiredOptionalCosts"]).ToArray());
@@ -4212,21 +4210,9 @@ public sealed class ConformanceFixtureShapeTests
             prompt.Candidates ?? [],
             candidate => string.Equals(candidate.Action, "DECLARE_BATTLE", StringComparison.Ordinal));
 
-        Assert.True(battleCandidate.Enabled);
-        Assert.Equal(["P1-BATTLE-KNOWN-ATTACKER"], (battleCandidate.Sources ?? []).Select(choice => choice.Id).ToArray());
-        Assert.Equal(["P2-BATTLE-KNOWN-DEFENDER"], (battleCandidate.Targets ?? []).Select(choice => choice.Id).ToArray());
-        Assert.Contains(battleCandidate.Destinations ?? [], choice => string.Equals(choice.Id, "BATTLEFIELD:P1-MAIN", StringComparison.Ordinal));
-        Assert.DoesNotContain(
-            battleCandidate.Destinations ?? [],
-            choice => string.Equals(choice.Id, "P1-BATTLEFIELD-UNKNOWN-DECLARE-BATTLE-DESTINATION", StringComparison.Ordinal));
-        var metadata = Assert.IsType<Dictionary<string, object?>>(battleCandidate.Metadata);
-        var sourceRequirement = Assert.Single(Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(
-            metadata["sourceRequirements"]));
-        var battlefieldChoices = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(
-            sourceRequirement["battlefieldChoices"]);
-        Assert.DoesNotContain(
-            battlefieldChoices,
-            choice => string.Equals(choice.Id, "P1-BATTLEFIELD-UNKNOWN-DECLARE-BATTLE-DESTINATION", StringComparison.Ordinal));
+        Assert.False(battleCandidate.Enabled);
+        Assert.Empty(battleCandidate.Destinations ?? []);
+        Assert.Empty(battleCandidate.Sources ?? []);
     }
 
     [Fact]
@@ -5302,7 +5288,7 @@ public sealed class ConformanceFixtureShapeTests
         var destinationChoices = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(
             sourceRequirement["destinationChoices"]);
         Assert.Contains(destinationChoices, choice => string.Equals(choice.Id, "BASE", StringComparison.Ordinal));
-        Assert.Contains(destinationChoices, choice => string.Equals(choice.Id, "BATTLEFIELD:P1-MAIN", StringComparison.Ordinal));
+        Assert.DoesNotContain(destinationChoices, choice => string.Equals(choice.Id, "BATTLEFIELD:P1-MAIN", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -6637,7 +6623,7 @@ public sealed class ConformanceFixtureShapeTests
                         "P1-BATTLEFIELD-UNKNOWN-MOVE-DESTINATION"
                     ]
                 },
-                ["P2"] = PlayerZones.Empty
+                ["P2"] = PlayerZones.Empty with { Battlefields = ["P2-BATTLEFIELD-KNOWN-MOVE-DESTINATION"] }
             },
             cardObjects: new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
             {
@@ -6658,13 +6644,20 @@ public sealed class ConformanceFixtureShapeTests
                     "P1-BATTLEFIELD-UNKNOWN-MOVE-DESTINATION",
                     tags: [P6TokenFactoryCatalog.BattlefieldCardTag],
                     ownerId: "P1",
-                    controllerId: "P1")
+                    controllerId: "P1"),
+                ["P2-BATTLEFIELD-KNOWN-MOVE-DESTINATION"] = new(
+                    "P2-BATTLEFIELD-KNOWN-MOVE-DESTINATION",
+                    cardNo: "OGN·291/298",
+                    tags: [P6TokenFactoryCatalog.BattlefieldCardTag],
+                    ownerId: "P2",
+                    controllerId: "P2")
             },
             objectLocations: new Dictionary<string, ObjectLocationState>(StringComparer.Ordinal)
             {
                 ["P1-BATTLEFIELD-KNOWN-MOVE-ORIGIN"] = new("P1", "BATTLEFIELD", "P1-BATTLEFIELD-KNOWN-MOVE-ORIGIN"),
                 ["P1-UNIT-ROAM-MOVE-DESTINATION-FILTER"] = new("P1", "BATTLEFIELD", "P1-BATTLEFIELD-KNOWN-MOVE-ORIGIN"),
-                ["P1-BATTLEFIELD-UNKNOWN-MOVE-DESTINATION"] = new("P1", "BATTLEFIELD", "P1-BATTLEFIELD-UNKNOWN-MOVE-DESTINATION")
+                ["P1-BATTLEFIELD-UNKNOWN-MOVE-DESTINATION"] = new("P1", "BATTLEFIELD", "P1-BATTLEFIELD-UNKNOWN-MOVE-DESTINATION"),
+                ["P2-BATTLEFIELD-KNOWN-MOVE-DESTINATION"] = new("P2", "BATTLEFIELD", "P2-BATTLEFIELD-KNOWN-MOVE-DESTINATION")
             });
 
         var prompt = ResolutionResult.BuildPrompts(state)["P1"];
@@ -6684,7 +6677,7 @@ public sealed class ConformanceFixtureShapeTests
             string.Equals(requirement["mode"] as string, "ROAM", StringComparison.Ordinal));
         var destinationChoices = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(
             roamRequirement["destinationChoices"]);
-        Assert.Equal(["BATTLEFIELD:P1-MAIN"], destinationChoices.Select(choice => choice.Id).ToArray());
+        Assert.Equal(["BATTLEFIELD:P2-BATTLEFIELD-KNOWN-MOVE-DESTINATION"], destinationChoices.Select(choice => choice.Id).ToArray());
     }
 
     [Fact]

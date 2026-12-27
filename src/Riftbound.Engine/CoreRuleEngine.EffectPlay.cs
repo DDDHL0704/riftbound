@@ -164,7 +164,7 @@ public sealed partial class CoreRuleEngine
             && (!(IsStandbyHandPlayHere(pending.Parent) || IsArmamentPlayAttachmentPermission(pending.Parent))
                 || TryGetEffectPlayDefinition(pending.Parent, out var handDefinition) && EffectPlaySourceMatches(card, handDefinition))
             && (RecastSpec(pending.Parent) is not { } spec || RecastSourceAllowed(state, playerId, card, spec)))
-            .Select(x => x.Key).ToArray();
+            .Select(x => x.Key).Order(StringComparer.Ordinal).ToArray();
     }
 
     // Restore the same policy selected by the registered effect, never client-supplied waivers.
@@ -577,10 +577,7 @@ public sealed partial class CoreRuleEngine
             return ResolveLegendAct(state, intent, legendResource);
         if (command is TapRuneCommand tap) return ResolveTapRune(state, intent, tap);
         if (command is RecycleRuneCommand recycle) return ResolveRecycleRune(state, intent, recycle);
-        if (command is ActivateAbilityCommand resource
-            && (IsBorrowedReactionResource(state, intent.PlayerId, resource)
-                || P4ActivatedAbilityCatalog.TryGetByAbilityId(resource.AbilityId, out var ability)
-                    && ability.IsResourceSkill && ability.ReactionSpeed))
+        if (command is ActivateAbilityCommand resource && IsReactionResource(state, intent.PlayerId, resource))
             return ResolveActivateAbility(state, intent, resource);
         return RejectWithCorePrompts(state, "请先完成效果要求的再次打出。", ErrorCodes.PhaseNotAllowed);
     }

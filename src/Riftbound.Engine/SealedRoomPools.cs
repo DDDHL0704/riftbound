@@ -173,6 +173,7 @@ public static class SealedRoomPools
     private static Dictionary<string, int> ConfiguredCardCounts(OfficialDecklist deck) =>
         deck.MainDeck.Concat(deck.RuneDeck).Concat(deck.Battlefields)
             .Concat(string.IsNullOrEmpty(deck.LegendCardNo) ? [] : new[] { deck.LegendCardNo })
+            .Concat(deck.AdditionalLegendCardNos ?? [])
             .GroupBy(cardNo => cardNo, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
 

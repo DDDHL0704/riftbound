@@ -13,6 +13,8 @@ on:
       - 'tests/Riftbound.NativeNetworkSmoke/Program.cs'
       - 'tests/Riftbound.NativeNetworkSmoke/Riftbound.NativeNetworkSmoke.csproj'
       - 'tests/Riftbound.PostgresAcceptance/**'
+      - 'src/Riftbound.Persistence/PostgresMatchJournal.cs'
+      - 'src/Riftbound.Persistence/PostgresMatchRecoveryStore.cs'
       - 'src/Riftbound.Persistence/PostgresSocialStore.cs'
       - 'src/Riftbound.Persistence/Sql/020_social_friends_messages.sql'
       - 'tests/Riftbound.PaymentResourceSurplusAcceptance/Program.cs'
@@ -76,6 +78,8 @@ jobs:
         run: dotnet build tests/Riftbound.PostgresAcceptance -c Release -m:1 --nologo -v:q
       - name: Real PostgreSQL player registration and sign-in
         run: dotnet run --project tests/Riftbound.PostgresAcceptance -c Release --no-build -- --player-accounts-only
+      - name: Stored views, long-game recovery and the result of the last command in PostgreSQL
+        run: dotnet run --project tests/Riftbound.PostgresAcceptance -c Release --no-build -- --stored-views-only
       - name: Real PostgreSQL account decks and paired seat rollback
         run: dotnet run --project tests/Riftbound.PostgresAcceptance -c Release --no-build -- --account-decks-only
       - name: Deck plaza snapshots and match usage in PostgreSQL

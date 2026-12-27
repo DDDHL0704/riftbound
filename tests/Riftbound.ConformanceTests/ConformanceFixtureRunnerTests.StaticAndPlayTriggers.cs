@@ -58,15 +58,15 @@ public sealed partial class ConformanceFixtureRunnerTests
             new MoveUnitCommand(
                 "P1-SPEEDING-MECH-ROAMER",
                 "BATTLEFIELD:P1-SPEEDING-ORIGIN",
-                "BATTLEFIELD:P1-SPEEDING-DESTINATION",
+                "BATTLEFIELD:P2-SPEEDING-BATTLEFIELD",
                 ["ROAM"]),
             CancellationToken.None);
 
         Assert.True(moveResult.Accepted, moveResult.ErrorMessage);
-        Assert.Equal(new[] {"UNIT_MOVED_TO_BATTLEFIELD", "BATTLEFIELD_CONTROL_LOST"}, moveResult.Events.Select(e => e.Kind));
         var moveEvent = Assert.Single(moveResult.Events, e => e.Kind == "UNIT_MOVED_TO_BATTLEFIELD");
         Assert.Equal("UNIT_MOVED_TO_BATTLEFIELD", moveEvent.Kind);
         Assert.Equal(CardCombatKeywordNames.Roam, moveEvent.Payload["movementKeyword"]);
+        Assert.Equal("P2-SPEEDING-BATTLEFIELD", moveResult.State.ObjectLocations["P1-SPEEDING-MECH-ROAMER"].BattlefieldObjectId);
         Assert.DoesNotContain(CardCombatKeywordNames.Roam, moveResult.State.CardObjects["P1-SPEEDING-MECH-ROAMER"].Tags);
 
         var spellResult = await new CoreRuleEngine().ResolveAsync(
@@ -259,7 +259,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         };
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p7-9-soul-shepherd-token-static-battle", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -268,6 +268,7 @@ public sealed partial class ConformanceFixtureRunnerTests
                 ["COMBAT_ASSIGNMENT"]),
             CancellationToken.None);
 
+        result = await CombatTestDriver.FinishAsync(result);
         Assert.True(result.Accepted, result.ErrorMessage);
         var attackerDamageEvents = result.Events
             .Where(gameEvent => string.Equals(gameEvent.Kind, "DAMAGE_APPLIED", StringComparison.Ordinal)
@@ -1578,7 +1579,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         };
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p7-9-scarlet-pigeon-static-battle", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -1587,6 +1588,7 @@ public sealed partial class ConformanceFixtureRunnerTests
                 ["COMBAT_ASSIGNMENT"]),
             CancellationToken.None);
 
+        result = await CombatTestDriver.FinishAsync(result);
         Assert.True(result.Accepted, result.ErrorMessage);
         var pigeonDamageEvent = Assert.Single(result.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "DAMAGE_APPLIED", StringComparison.Ordinal)
@@ -1645,7 +1647,7 @@ public sealed partial class ConformanceFixtureRunnerTests
             "P1-SCARLET-PIGEON");
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p7-9-scarlet-pigeon-standby-source-static-battle", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -1654,6 +1656,7 @@ public sealed partial class ConformanceFixtureRunnerTests
                 ["COMBAT_ASSIGNMENT"]),
             CancellationToken.None);
 
+        result = await CombatTestDriver.FinishAsync(result);
         Assert.True(result.Accepted, result.ErrorMessage);
         var pigeonDamageEvent = Assert.Single(result.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "DAMAGE_APPLIED", StringComparison.Ordinal)
@@ -1729,7 +1732,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         // CN 811.5. A face-up standby keyword does not suppress the attack skill.
         if (hasStandby) state = WithStandbyTag(state, source);
 
-        var declared = await OfficialInsightAndSpellLockTests.Act(state, "P1",
+        var declared = await OfficialInsightAndSpellLockTests.Act(WithBattlefieldCard(state), "P1",
             new DeclareBattleCommand("BATTLEFIELD:P1-MAIN", [source], ["P2-DUNE-DEFENDER"], ["COMBAT_ASSIGNMENT"]));
         Assert.Equal(source, Assert.Single(declared.State.StackItems).SourceObjectId);
         Assert.Equal(5, declared.State.CardObjects[source].Power);
@@ -1748,7 +1751,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         var state = DuneDrakeBattleState(duneDrakeAttacks: false);
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p7-9-dune-drake-defending-no-static", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -1780,7 +1783,7 @@ public sealed partial class ConformanceFixtureRunnerTests
             new MoveUnitCommand(
                 "P1-BATTLEFIELD-WIND-RUNNER",
                 "BATTLEFIELD:P1-BATTLEFIELD-WIND-HILL",
-                "BATTLEFIELD:P1-FAR-FIELD",
+                "BATTLEFIELD:P2-BATTLEFIELD-FAR-FIELD",
                 ["ROAM"]),
             CancellationToken.None);
 
@@ -1791,7 +1794,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.Equal("UNIT_MOVED_TO_BATTLEFIELD", moveEvent.Kind);
         Assert.Equal("游走", moveEvent.Payload["movementKeyword"]);
         Assert.Equal("BATTLEFIELD:P1-BATTLEFIELD-WIND-HILL", moveEvent.Payload["origin"]);
-        Assert.Equal("BATTLEFIELD:P1-FAR-FIELD", moveEvent.Payload["destination"]);
+        Assert.Equal("BATTLEFIELD:P2-BATTLEFIELD-FAR-FIELD", moveEvent.Payload["destination"]);
         Assert.Equal(["P1-BATTLEFIELD-WIND-HILL", "P1-BATTLEFIELD-WIND-RUNNER"], result.State.PlayerZones["P1"].Battlefields);
         Assert.DoesNotContain("游走", result.State.CardObjects["P1-BATTLEFIELD-WIND-RUNNER"].Tags);
         Assert.DoesNotContain("ROAM", result.State.CardObjects["P1-BATTLEFIELD-WIND-RUNNER"].UntilEndOfTurnEffects);
@@ -1820,7 +1823,7 @@ public sealed partial class ConformanceFixtureRunnerTests
             new MoveUnitCommand(
                 "P1-BILGEWATER-BULLY",
                 "BATTLEFIELD:P1-BILGEWATER-DOCK",
-                "BATTLEFIELD:P1-MAIN",
+                "BATTLEFIELD:P2-FAR-FIELD",
                 ["ROAM"]),
             CancellationToken.None);
 
@@ -1830,11 +1833,11 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.Equal("UNIT_MOVED_TO_BATTLEFIELD", moveEvent.Kind);
         Assert.Equal("游走", moveEvent.Payload["movementKeyword"]);
         Assert.Equal("BATTLEFIELD:P1-BILGEWATER-DOCK", moveEvent.Payload["origin"]);
-        Assert.Equal("BATTLEFIELD:P1-MAIN", moveEvent.Payload["destination"]);
+        Assert.Equal("BATTLEFIELD:P2-FAR-FIELD", moveEvent.Payload["destination"]);
         var bully = result.State.CardObjects["P1-BILGEWATER-BULLY"];
         Assert.Contains(CardObjectTags.Boon, bully.Tags);
         Assert.DoesNotContain("游走", bully.Tags);
-        Assert.Equal("P1-MAIN", result.State.ObjectLocations["P1-BILGEWATER-BULLY"].BattlefieldObjectId);
+        Assert.Equal("P2-FAR-FIELD", result.State.ObjectLocations["P1-BILGEWATER-BULLY"].BattlefieldObjectId);
     }
 
     [Fact]
@@ -1860,7 +1863,7 @@ public sealed partial class ConformanceFixtureRunnerTests
             new MoveUnitCommand(
                 "P1-BILGEWATER-BULLY",
                 "BATTLEFIELD:P1-BILGEWATER-DOCK",
-                "BATTLEFIELD:P1-MAIN",
+                "BATTLEFIELD:P2-FAR-FIELD",
                 ["ROAM"]),
             CancellationToken.None);
 
@@ -2541,7 +2544,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         var state = WiseElderBoonBattleState(hasBoon: true);
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p7-9-wise-elder-boon-power", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -2566,7 +2569,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         var state = WiseElderBoonBattleState(hasBoon: false);
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p7-9-wise-elder-no-boon-power", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -2591,7 +2594,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         var state = WaterbenderBattleState(isAttacking: true, lone: true);
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p7-9-waterbender-lone-attacker", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -2617,7 +2620,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         var state = WithStandbyTag(WaterbenderBattleState(isAttacking: true, lone: true), "P1-WATERBENDER");
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p7-9-waterbender-standby-source-static", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -2641,7 +2644,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         var state = WaterbenderBattleState(isAttacking: true, lone: false);
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p7-9-waterbender-multi-attacker", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -2650,6 +2653,7 @@ public sealed partial class ConformanceFixtureRunnerTests
                 ["COMBAT_ASSIGNMENT"]),
             CancellationToken.None);
 
+        result = await CombatTestDriver.FinishAsync(result);
         Assert.True(result.Accepted, result.ErrorMessage);
         var waterbenderDamageEvent = Assert.Single(result.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "DAMAGE_APPLIED", StringComparison.Ordinal)
@@ -2666,7 +2670,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         var state = WaterbenderBattleState(isAttacking: false, lone: true);
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p7-9-waterbender-lone-defender", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",

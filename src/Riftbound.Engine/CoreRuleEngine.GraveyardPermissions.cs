@@ -63,7 +63,7 @@ public sealed partial class CoreRuleEngine
         IEnumerable<string> targets)
     {
         var result = new List<CapturedDestructionOption>();
-        foreach (var source in cards.Values.Where(c => !c.IsFaceDown && IsObjectOnField(zones, c.ObjectId)))
+        foreach (var source in cards.Values.Where(c => !c.IsFaceDown && IsObjectOnField(zones, c.ObjectId)).OrderBy(c => c.ObjectId, StringComparer.Ordinal))
             foreach (var rule in AttachedRuleTextRules.Instances(zones, cards, source).Where(i =>
                 CardBehaviorRegistry.TryGetByCardNo(i.CardNo, out var b) && b.BanishesNonDeckGraveyardEntries)) {
                 var owner = EffectiveFieldControllerId(zones, source.ObjectId, source);

@@ -1,6 +1,7 @@
 // Run from clients/web with node --test scripts/pages.test.mjs.
 // The sign-in page and the deck editor as the published page first draws them: the pages' own components, drawn to text.
 import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 import { runnerImport } from "vite";
@@ -110,6 +111,14 @@ test("a page opened on this machine keeps the address box and the address typed 
   assert.equal(new pages.GameClient().state.server, "http://127.0.0.1:5094");
   assert.equal(new pages.GameClient().hasResumableRoom(), true);
   assert.match(login(), /服务器地址/);
+});
+
+test("nothing from another server holds the first drawing of the page up", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const outside = html.match(/<(?:link|script)\b[^>]*(?:href|src)="https?:[^>]*>/g).filter((tag) => !tag.includes('rel="preconnect"'));
+  assert.equal(outside.length, 1);
+  // The browser reads a style sheet for paper without waiting for it.
+  assert.match(outside[0], /media="print" onload="this\.media = 'all'"/);
 });
 
 test("the sign-in page says who is on only while someone is", () => {

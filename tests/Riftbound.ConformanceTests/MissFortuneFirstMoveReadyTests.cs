@@ -209,7 +209,7 @@ public sealed class MissFortuneFirstMoveReadyTests
         if (returned == "HOST") Assert.DoesNotContain("\"HOST\"", JsonSerializer.Serialize(ResolutionResult.BuildSnapshots(game.State)["P2"].Stack));
         var count = game.Events().Length; var targetBefore = game.State.CardObjects["TARGET"];
         await game.Top();
-        if (returned == "TARGET") Assert.Equal(targetBefore, game.State.CardObjects["TARGET"]);
+        if (returned == "TARGET") Assert.Equal(MatchStateHasher.HashValue(targetBefore), MatchStateHasher.HashValue(game.State.CardObjects["TARGET"]));
         else Assert.False(game.State.CardObjects["TARGET"].IsExhausted);
         if (returned == "HOST") Assert.DoesNotContain("\"HOST\"", JsonSerializer.Serialize(game.Events().Skip(count)));
         else Assert.DoesNotContain(game.Events().Skip(count), e => e.Event.Kind == "UNIT_READIED");

@@ -27,7 +27,7 @@ public sealed partial class CoreRuleEngine
         IReadOnlyList<MovedUnitFact> units)
     {
         foreach (var source in state.CardObjects.Values.Where(source => FieldObjectTypeRules.IsVisibleUnit(source)
-            && IsObjectOnField(state.PlayerZones, source.ObjectId)))
+            && IsObjectOnField(state.PlayerZones, source.ObjectId)).OrderBy(source => source.ObjectId, StringComparer.Ordinal))
         {
             var controller = EffectiveFieldControllerId(state.PlayerZones, source.ObjectId, source);
             var here = units.FirstOrDefault(unit => unit.ObjectId == source.ObjectId)?.Destination

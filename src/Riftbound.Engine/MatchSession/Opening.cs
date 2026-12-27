@@ -289,7 +289,7 @@ public sealed partial class MatchSession
         };
 
         nextState = ConstructedSeriesDecks.RecordOpening(nextState, selectedBattlefields);
-        return new OfficialOpeningBuildResult(SealedSeriesDecks.RecordOpening(nextState, selectedBattlefields), events);
+        return new OfficialOpeningBuildResult(SealedSeriesDecks.RecordOpening(nextState, selectedBattlefields).InCommandOrder(), events);
     }
 
     private static OfficialPlayerOpeningBuildResult BuildOfficialPlayerOpening(

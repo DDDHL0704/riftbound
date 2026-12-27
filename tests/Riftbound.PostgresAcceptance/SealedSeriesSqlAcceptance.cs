@@ -13,11 +13,16 @@ internal static class SealedSeriesSqlAcceptance
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private static readonly string[] HistoryTables = ["command_log", "game_events", "state_snapshots", "snapshots", "action_prompts"];
 
-    public static async Task RunAsync(NpgsqlDataSource source, string output)
+    public static async Task RunAsync(NpgsqlDataSource source, string output, bool poolReuseOnly = false)
     {
         Check(!Directory.Exists(output), "Fresh sealed SQL output required.");
         Directory.CreateDirectory(output);
         var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
+        if (poolReuseOnly)
+        {
+            await RunPoolReuse();
+            return;
+        }
         await SeriesHistoryBoundarySqlAcceptance.RunAsync(source, Path.Combine(output, "constructed-series-history"), catalog);
         await Run("OGN", 1);
         await Run("SFD", 3);
@@ -31,18 +36,25 @@ internal static class SealedSeriesSqlAcceptance
             Directory.CreateDirectory(folder);
             var sourceRoom = RoomIdentifiers.Canonicalize("sealed-pool-source-" + Guid.NewGuid().ToString("N"));
             var newRoom = RoomIdentifiers.Canonicalize("sealed-pool-reuse-" + Guid.NewGuid().ToString("N"));
+            var renamedRoom = RoomIdentifiers.Canonicalize("sealed-pool-renamed-" + Guid.NewGuid().ToString("N"));
+            var suffix = Guid.NewGuid().ToString("N")[..8];
+            string alice = "pool-alice-" + suffix, bob = "pool-bob-" + suffix, carol = "pool-carol-" + suffix, dave = "pool-dave-" + suffix;
+            var identities = new PostgresPlayerIdentityStore(source);
+            var accounts = new PlayerIdentityService(identities);
             var engine = new CoreRuleEngine();
             var players = new PostgresMatchPlayerStore(source);
             var sourceJournal = new CapturingJournal(new PostgresMatchJournal(source));
             try
             {
+                foreach (var player in new[] { alice, bob })
+                    Check((await accounts.RegisterAsync(player, "sealed-pool-key-" + suffix, default)).Authenticated, "Could not register " + player);
                 var original = new MatchSession(MatchState.Create(sourceRoom) with
                 {
                     Seed = 424242,
                     SessionOptions = MatchSessionOptions.ForSealed("OGN")
                 }, engine, sourceJournal, players);
-                await original.EnsurePlayerAsync("alice", default);
-                await original.EnsurePlayerAsync("bob", default);
+                await original.EnsurePlayerAsync(alice, default);
+                await original.EnsurePlayerAsync(bob, default);
                 var sourceState = sourceJournal.Entries[^1].AuthoritativeState;
                 var sourcePools = sourceState.PlayerSealedPools!;
                 var decks = sourcePools.ToDictionary(entry => entry.Key, entry =>
@@ -51,21 +63,21 @@ internal static class SealedSeriesSqlAcceptance
                 var sourceFingerprint = await HistoryFingerprint(sourceRoom);
                 var available = await new PostgresDevelopmentMatchStore(source).FindRoomAsync(sourceRoom, default)
                     ?? throw new InvalidOperationException("Persistent sealed room could not be found for reuse.");
-                Check(available.HasParticipant("alice") && available.State?.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed
+                Check(available.HasParticipant(alice) && available.State?.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed
                     && available.State.PlayerSealedPools is not null,
                     "Pool reuse source must retain the sealed room participants and authoritative pools.");
 
                 var options = MatchSessionOptions.ForSealed("OGN") with
                 {
                     RewindAllowed = true,
-                    SealedPoolOverridesByPlayer = available.State!.PlayerSealedPools
+                    SealedPoolOverridesByPlayer = available.ReusableSealedPools()
                 };
                 var newJournal = new CapturingJournal(new PostgresMatchJournal(source));
                 var live = new MatchSession(newRoom, engine, newJournal, players, options);
-                var alice = await live.EnsurePlayerAsync("alice", default);
-                await live.EnsurePlayerAsync("bob", default);
+                var seated = await live.EnsurePlayerAsync(alice, default);
+                await live.EnsurePlayerAsync(bob, default);
                 var newPools = newJournal.Entries[^1].AuthoritativeState.PlayerSealedPools!;
-                foreach (var player in new[] { "alice", "bob" })
+                foreach (var player in new[] { alice, bob })
                     Check(MatchStateHasher.HashValue(sourcePools[player]) == MatchStateHasher.HashValue(newPools[player]),
                         $"New room changed {player}'s original sealed pool.");
                 Check(sourceJournal.Entries[0].OpeningSeed != newJournal.Entries[0].OpeningSeed,
@@ -83,8 +95,8 @@ internal static class SealedSeriesSqlAcceptance
                 Check((await MatchActionLogReplayer.ValidateRecoveryFrameAsync(frame, engine, default)).Count == 0,
                     "The new room action log did not replay from the copied sealed pools.");
                 var cold = MatchSession.Restore(frame, engine, NoopMatchJournal.Instance, players);
-                await cold.ReconnectPlayerAsync("alice", alice.ReconnectToken, default);
-                foreach (var player in new[] { "alice", "bob" })
+                await cold.ReconnectPlayerAsync(alice, seated.ReconnectToken, default);
+                foreach (var player in new[] { alice, bob })
                 {
                     Check(JsonSerializer.Serialize(cold.SnapshotFor(player).SealedPool, Json)
                         == JsonSerializer.Serialize(live.SnapshotFor(player).SealedPool, Json),
@@ -95,6 +107,7 @@ internal static class SealedSeriesSqlAcceptance
                         && JsonSerializer.Serialize(liveHistory, Json) == JsonSerializer.Serialize(coldHistory, Json),
                         $"Cold recovery changed {player}'s event history.");
                 }
+                await RunAfterRename(original, live);
                 await File.WriteAllTextAsync(Path.Combine(folder, "receipt.json"), JsonSerializer.Serialize(new
                 {
                     status = "PASSED_SEALED_POOL_REUSE_AND_COLD_RECOVERY",
@@ -111,13 +124,48 @@ internal static class SealedSeriesSqlAcceptance
             {
                 await using var connection = await source.OpenConnectionAsync();
                 await using var command = new NpgsqlCommand("delete from matches where match_id = any(@rooms)", connection);
-                command.Parameters.AddWithValue("rooms", new[] { sourceRoom, newRoom });
+                command.Parameters.AddWithValue("rooms", new[] { sourceRoom, newRoom, renamedRoom });
                 await command.ExecuteNonQueryAsync();
+                await using var people = new NpgsqlCommand("delete from player_identity where handle = any(@handles)", connection);
+                people.Parameters.AddWithValue("handles", new[] { alice, bob, carol, dave });
+                await people.ExecuteNonQueryAsync();
+            }
+
+            // alice changes the account name twice and bob only the shown one. Both still get their own pool,
+            // under today's names, and the room they come from keeps the names it was played with.
+            async Task RunAfterRename(MatchSession original, MatchSession live)
+            {
+                foreach (var session in new[] { original, live })
+                    Check((await session.SubmitAsync(bob, "resign", new SurrenderCommand(), Raw(new SurrenderCommand()), default)).Accepted,
+                        "A rename needs both rooms finished.");
+                var played = original.SnapshotFor(alice).SealedPool;
+                Check(await identities.RenameAsync(alice, carol, default) == PlayerIdentityStatus.Verified
+                    && await identities.RenameAsync(carol, dave, default) == PlayerIdentityStatus.Verified, "Could not rename twice.");
+                Check(await identities.SetDisplayNameAsync(bob, PlayerKeyHasher.Hash("sealed-pool-key-" + suffix), "池友" + suffix, default)
+                    == PlayerIdentityStatus.Verified, "Could not change the display name.");
+                var history = await HistoryFingerprint(sourceRoom);
+                var stored = await new PostgresDevelopmentMatchStore(source).FindRoomAsync(sourceRoom, default);
+                Check(stored is not null && stored.HasParticipant(dave) && !stored.HasParticipant(alice), "The renamed player lost the seat.");
+                var pools = stored!.ReusableSealedPools()
+                    ?? throw new InvalidOperationException("A rename lost the reusable pools.");
+                var journal = new CapturingJournal(new PostgresMatchJournal(source));
+                var again = new MatchSession(renamedRoom, engine, journal, players,
+                    MatchSessionOptions.ForSealed("OGN") with { SealedPoolOverridesByPlayer = pools });
+                await again.EnsurePlayerAsync(bob, default);
+                await again.EnsurePlayerAsync(dave, default);
+                Check(JsonSerializer.Serialize(again.SnapshotFor(dave).SealedPool, Json) == JsonSerializer.Serialize(played, Json)
+                    && JsonSerializer.Serialize(again.SnapshotFor(bob).SealedPool, Json)
+                        == JsonSerializer.Serialize(original.SnapshotFor(bob).SealedPool, Json), "A rename changed who owns which pool.");
+                var recovered = await new PostgresMatchRecoveryStore(source).LoadAsync(renamedRoom, default);
+                Check(recovered is { IsConsistent: true }
+                    && (await MatchActionLogReplayer.ValidateRecoveryFrameAsync(recovered, engine, default)).Count == 0,
+                    "The room opened after the rename does not recover.");
+                Check(await HistoryFingerprint(sourceRoom) == history, "Reuse after a rename changed the original room.");
             }
 
             async Task<MatchState> Open(MatchSession session, IReadOnlyDictionary<string, OfficialDecklist> decks)
             {
-                var chooser = session.SnapshotFor("alice").Series!.PlayOrderChooserPlayerId!;
+                var chooser = session.SnapshotFor(alice).Series!.PlayOrderChooserPlayerId!;
                 var order = new ChoosePlayOrderCommand(true);
                 Check((await session.SubmitAsync(chooser, "choose", order, Raw(order), default)).Accepted,
                     "The opening order choice was rejected.");
@@ -129,8 +177,8 @@ internal static class SealedSeriesSqlAcceptance
                     Check(result.Accepted, result.ErrorMessage ?? "The original pool deck was rejected.");
                 }
                 var ready = new ReadyCommand();
-                Check((await session.ReadyAsync("alice", "ready", Raw(ready), default)).Accepted, "Alice could not ready.");
-                var started = await session.ReadyAsync("bob", "ready", Raw(ready), default);
+                Check((await session.ReadyAsync(alice, "ready", Raw(ready), default)).Accepted, "Alice could not ready.");
+                var started = await session.ReadyAsync(bob, "ready", Raw(ready), default);
                 Check(started.Accepted && started.State.Phase == MatchPhases.Mulligan, "The reused deck game did not start.");
                 return started.State;
             }
@@ -236,10 +284,11 @@ internal static class SealedSeriesSqlAcceptance
                     continue;
                 }
 
-                // Fail the actual result INSERT after the authoritative ending
-                // has committed. The application must repair only the missing
-                // result, using the original accepted command after cold restore.
+                // Fail the actual result INSERT inside the last command's transaction. Nothing of that command
+                // may stay: the match goes on, and the same command ends it once the result can be written.
                 var finalId = "final-result-original-input";
+                string[] allTables = ["matches", "match_players", .. HistoryTables, "match_results", "match_result_players"];
+                var beforeFinal = await Rows(allTables);
                 var constraint = "qa_sealed_result_" + Guid.NewGuid().ToString("N");
                 await Execute($"alter table match_results add constraint {constraint} check (match_id <> '{room}') not valid");
                 var failed = false;
@@ -249,23 +298,27 @@ internal static class SealedSeriesSqlAcceptance
                     catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.CheckViolation) { failed = true; }
                 }
                 finally { await Execute($"alter table match_results drop constraint {constraint}"); }
-                Check(failed && State().Status == MatchStatuses.Finished, "Real result SQL failure must retain the committed final game.");
-                Check(await results.GetMatchResultAsync(room, default) is null, "Failed result transaction left a partial result.");
-                Check((await replayReader.DirectoryAsync(room, "alice", default)).ErrorCode == "REPLAY_UNAVAILABLE",
-                    "A failed results transaction published a replay.");
-                var failedRows = await Rows(["matches", "match_players", .. HistoryTables, "match_results", "match_result_players"]);
-                Check(failedRows["match_results"].Length == 0 && failedRows["match_result_players"].Length == 0,
-                    "Failed final-result transaction left public player-result rows.");
+                var failedRows = await Rows(allTables);
                 await Save("original-nine-tables-after-result-rollback.json.gz", failedRows);
+                Check(failed && MatchStateHasher.HashValue(beforeFinal) == MatchStateHasher.HashValue(failedRows),
+                    "A result that could not be written left part of the last command in the database.");
+                Check(session.Status == MatchStatuses.InProgress && State().Status == MatchStatuses.InProgress,
+                    "A result that could not be written ended the match in memory.");
+                Check((await replayReader.DirectoryAsync(room, "alice", default)).ErrorCode == "REPLAY_NOT_FINISHED",
+                    "A failed last command published a replay.");
+
+                var finish = await Finish(finalId);
+                Check(finish.Events.Count > 0 && session.Status == MatchStatuses.Finished && State().Status == MatchStatuses.Finished,
+                    "The same last command did not end the match once its result could be written.");
                 await VerifyGame(game);
-                await Cold("final-state-before-result-repair");
+                await Cold("final-state-with-its-result");
                 var history = await Rows(HistoryTables);
                 var retries = await Task.WhenAll(Finish(finalId), Finish(finalId));
                 Check(retries.All(retried => retried.Accepted && retried.Events.Count == 0),
                     "Concurrent cold retries must return the restored receipt without another ending.");
                 Check(MatchStateHasher.HashValue(history) == MatchStateHasher.HashValue(await Rows(HistoryTables)),
-                    "Repairing the public result rewrote original authoritative history.");
-                var recorded = await results.GetMatchResultAsync(room, default) ?? throw new InvalidOperationException("Final public result missing after retry.");
+                    "Repeating the last command rewrote original authoritative history.");
+                var recorded = await results.GetMatchResultAsync(room, default) ?? throw new InvalidOperationException("Final public result missing after the last command.");
                 await VerifyReplay(replayReader, room, bestOf, losers);
                 Check(recorded.BestOf == bestOf && recorded.WinnerPlayerId == "alice"
                     && recorded.Players.Single(p => p.PlayerId == "alice").Score == (bestOf == 1 ? 1 : 2)
@@ -298,10 +351,10 @@ internal static class SealedSeriesSqlAcceptance
                 await Save("original-nine-tables-final.json.gz", await Rows(["matches", "match_players", .. HistoryTables, "match_results", "match_result_players"]));
                 await Save("receipt.json.gz", new
                 {
-                    status = "PASSED_REAL_SEALED_SQL_SERIES_RECOVERY_AND_FINAL_RESULT_REPAIR", room, setCode, packs, bestOf,
+                    status = "PASSED_REAL_SEALED_SQL_SERIES_RECOVERY_AND_ATOMIC_FINAL_RESULT", room, setCode, packs, bestOf,
                     originalPools, coldRecoveries = coldCount, gameReplays, commands = journal.Entries.Count, tick = State().Tick,
                     actualRuleInputs = RuleInputIdentity.Current, result = recorded,
-                    realResultCheckViolation = failed, originalHistoryRetained = true, concurrentFinalAdmission = true,
+                    realResultCheckViolation = failed, lastCommandRolledBack = true, concurrentFinalAdmission = true,
                     completeScoringGameCoverage = false
                 });
 

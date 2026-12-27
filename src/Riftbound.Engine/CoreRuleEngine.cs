@@ -164,6 +164,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 var addition = CollectStandbyCapacityCleanup(CollectResolutionEffects(completed.State, advanced, completed.Events.Count));
                 completed = addition with { Events = completed.Events.Concat(addition.Events).ToArray() };
             }
+            if (StartDuelAfterChain(state, completed, intent.PlayerId) is { } duel)
+            {
+                // The duel of a battle also sets off what attacks and defends.
+                var started = CollectStandbyCapacityCleanup(CollectResolutionEffects(completed.State, duel, completed.Events.Count));
+                completed = started with { Events = completed.Events.Concat(started.Events).ToArray() };
+            }
             if (completed.Accepted && TurnDuelIntoBattle(completed.State) is { } battle)
             {
                 var started = CollectStandbyCapacityCleanup(CollectResolutionEffects(completed.State,
@@ -218,10 +224,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 && TryGetLegendAbility(legendResource.AbilityId, out var legendDefinition)
                 && legendDefinition.TimingKind == LegendAbilityTimingKinds.ResourceAction)
                 return Complete(ResolveLegendAct(state, intent, legendResource));
-            if (command is ActivateAbilityCommand resource
-                && (IsBorrowedReactionResource(state, intent.PlayerId, resource)
-                    || P4ActivatedAbilityCatalog.TryGetByAbilityId(resource.AbilityId, out var definition)
-                        && definition.IsResourceSkill && definition.ReactionSpeed))
+            if (command is ActivateAbilityCommand resource && IsReactionResource(state, intent.PlayerId, resource))
                 return Complete(ResolveActivateAbility(state, intent, resource));
             if (command is TapRuneCommand tap) return Complete(ResolveTapRune(state, intent, tap));
             if (command is RecycleRuneCommand recycle) return Complete(ResolveRecycleRune(state, intent, recycle));
@@ -248,9 +251,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     && TryGetLegendAbility(legendResource.AbilityId, out var legendDefinition)
                     && legendDefinition.TimingKind == LegendAbilityTimingKinds.ResourceAction)
                     return Complete(ResolveLegendAct(state, intent, legendResource));
-                if (command is ActivateAbilityCommand resource && (IsBorrowedReactionResource(state, intent.PlayerId, resource)
-                    || P4ActivatedAbilityCatalog.TryGetByAbilityId(resource.AbilityId, out var definition)
-                        && definition.IsResourceSkill && definition.ReactionSpeed)) return Complete(ResolveActivateAbility(state, intent, resource));
+                if (command is ActivateAbilityCommand resource && IsReactionResource(state, intent.PlayerId, resource))
+                    return Complete(ResolveActivateAbility(state, intent, resource));
                 if (command is TapRuneCommand tap) return Complete(ResolveTapRune(state, intent, tap));
                 if (command is RecycleRuneCommand recycle) return Complete(ResolveRecycleRune(state, intent, recycle));
             }
@@ -343,8 +345,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             // group. The per-unit validator itself remains payment-free.
             if (moveUnitCommand.SourceObjectIds is not { Count: > 0 }
                 && moveUnitCommand.Destination is { } imposedDestination
-                && imposedDestination.StartsWith("BATTLEFIELD:", StringComparison.Ordinal)
-                && (!StandardMovementCostRules.TryCost(state, intent.PlayerId, imposedDestination[12..], 1,
+                && (!StandardMovementCostRules.TryCost(state, intent.PlayerId,
+                        PreciseBattlefieldLocationObjectId(NormalizeMoveUnitLocation(imposedDestination)), 1,
                         out var imposedMana, out var imposedPower) || imposedMana > 0 || imposedPower > 0))
                 return Complete(ResolveStandardMoveGroup(state, intent,
                     moveUnitCommand with { SourceObjectIds = [moveUnitCommand.SourceObjectId] }));
@@ -1253,6 +1255,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 ErrorCodes.InvalidPayload);
         }
 
+        using var cacheScope = new ActionPromptBuilder.PromptBuildCacheScope(state, commandStart: true);
         var battle = state.BattleState;
         if (!HasOpenBattleDamageAssignmentWindow(state)
             || !string.Equals(battle.BattleId, battleId, StringComparison.Ordinal)
@@ -1870,6 +1873,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     }
 
     private static IReadOnlyDictionary<string, int> BuildCombatDamagePool(MatchState state, BattleState battle)
+        => ActionPromptBuilder.OncePerPrompt(state, battle, CombatDamagePool);
+
+    private static IReadOnlyDictionary<string, int> CombatDamagePool(MatchState state, BattleState battle)
     {
         return battle.AttackerObjectIds
             .Concat(battle.DefenderObjectIds)
@@ -1881,6 +1887,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     }
 
     private static IReadOnlyDictionary<string, IReadOnlyList<string>> BuildCombatDamageLegalTargets(
+        MatchState state, BattleState battle)
+        => ActionPromptBuilder.OncePerPrompt(state, battle, CombatDamageLegalTargets);
+
+    private static IReadOnlyDictionary<string, IReadOnlyList<string>> CombatDamageLegalTargets(
         MatchState state,
         BattleState battle)
     {
@@ -1920,7 +1930,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     }
 
     internal static IReadOnlyDictionary<string, int> BuildCombatLethalDamageThreshold(MatchState state, BattleState battle)
-        => CombatLethalDamage(state, battle, RequiredLethalDamage);
+        => ActionPromptBuilder.OncePerPrompt(state, battle,
+            static (state, battle) => CombatLethalDamage(state, battle, RequiredLethalDamage));
 
     private static IReadOnlyDictionary<string, int> CombatLethalDamage(MatchState state, BattleState battle,
         Func<MatchState, CardObjectState, int, string?, int> lethalDamage)
@@ -9975,6 +9986,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 ErrorCodes.InvalidTarget);
         }
 
+        // A unit on the field stands at one battlefield, so with battlefields in play the command has to name it.
+        if (string.Equals(destinationZone, MoveUnitBattlefieldZone, StringComparison.Ordinal) && state.BattlefieldStates.Count > 0)
+            return RejectWithCorePrompts(state, "请选择要移动到哪一处战场。", ErrorCodes.InvalidTarget);
+
         var sourceLocation = FindFieldObjectLocation(state.PlayerZones, command.SourceObjectId);
         if (sourceLocation is null
             || !string.Equals(sourceLocation.Value.PlayerId, intent.PlayerId, StringComparison.Ordinal)
@@ -10286,14 +10301,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         var destinationLocation = NormalizeMoveUnitLocation(command.Destination);
         var destinationBattlefieldObjectId = PreciseBattlefieldLocationObjectId(destinationLocation);
-        if (destinationBattlefieldObjectId.EndsWith("-MAIN", StringComparison.Ordinal))
-        {
-            return RejectWithCorePrompts(
-                state,
-                "精确战场移动路径暂未开放。",
-                ErrorCodes.UnsupportedCommand);
-        }
-
         if (string.IsNullOrWhiteSpace(destinationBattlefieldObjectId)
             || !state.BattlefieldStates.ContainsKey(destinationBattlefieldObjectId)
             || !state.CardObjects.TryGetValue(destinationBattlefieldObjectId, out var battlefieldObject)
@@ -10707,10 +10714,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         var originLocation = NormalizeMoveUnitLocation(command.Origin);
         var destinationLocation = NormalizeMoveUnitLocation(command.Destination);
-        if ((!state.BattlefieldStates.ContainsKey(PreciseBattlefieldLocationObjectId(originLocation))
-                && !MoveUnitPreciseBattlefieldBelongsToPlayer(originLocation, intent.PlayerId))
-            || (!state.BattlefieldStates.ContainsKey(PreciseBattlefieldLocationObjectId(destinationLocation))
-                && !MoveUnitPreciseBattlefieldBelongsToPlayer(destinationLocation, intent.PlayerId))
+        if (!state.BattlefieldStates.ContainsKey(PreciseBattlefieldLocationObjectId(originLocation))
+            || !state.BattlefieldStates.ContainsKey(PreciseBattlefieldLocationObjectId(destinationLocation))
             || string.Equals(originLocation, destinationLocation, StringComparison.Ordinal))
         {
             return RejectWithCorePrompts(
@@ -10719,8 +10724,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 ErrorCodes.InvalidTarget);
         }
 
-        if (!MoveUnitPreciseBattlefieldLocationIsKnownOrAbstract(state, originLocation)
-            || !MoveUnitPreciseBattlefieldLocationIsKnownOrAbstract(state, destinationLocation))
+        if (!MoveUnitPreciseBattlefieldLocationIsKnown(state, originLocation)
+            || !MoveUnitPreciseBattlefieldLocationIsKnown(state, destinationLocation))
         {
             return RejectWithCorePrompts(
                 state,
@@ -12325,7 +12330,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return false;
         }
 
-        if (!IsSupportedDeclareBattlefieldId(state, intent.PlayerId, command.BattlefieldId?.Trim()))
+        if (!IsSupportedDeclareBattlefieldId(state, command.BattlefieldId?.Trim()))
         {
             return false;
         }
@@ -12423,19 +12428,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return true;
     }
 
-    private static bool IsSupportedDeclareBattlefieldId(MatchState state, string playerId, string? battlefieldId)
-    {
-        if (string.Equals(
-                battlefieldId,
-                $"{DeclareBattleBattlefieldPrefix}{playerId}-MAIN",
-                StringComparison.Ordinal))
-        {
-            return true;
-        }
-
-        return TryGetBattlefieldCardObject(state.PlayerZones, state.CardObjects, battlefieldId, out _, out var battlefieldState)
+    private static bool IsSupportedDeclareBattlefieldId(MatchState state, string? battlefieldId)
+        => TryGetBattlefieldCardObject(state.PlayerZones, state.CardObjects, battlefieldId, out _, out var battlefieldState)
             && !string.IsNullOrWhiteSpace(battlefieldState.CardNo);
-    }
 
     private static bool DeclareBattleMatchesActiveStartBattleTask(
         MatchState state,
@@ -12503,9 +12498,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     {
         // Battle assignment and the legacy direct battle path share the same
         // live keyword layer; neither depends on a previous command's cache.
+        // A copy would lose the keywords already worked out for this very state.
         if (conditionalPowerAuras)
         {
-            state = RecomputeRuleDerivedKeywords(state with { PlayerZones = playerZones });
+            state = RecomputeRuleDerivedKeywords(ReferenceEquals(state.PlayerZones, playerZones)
+                ? state : state with { PlayerZones = playerZones });
             cardObject = state.CardObjects.GetValueOrDefault(objectId) ?? cardObject;
         }
         keywordBonus = 0;
@@ -14966,6 +14963,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             rejection = Reject(state, "请选择另一张符合亮出条件的手牌或正面朝上的友方卡牌。", ErrorCodes.InvalidTarget);
             return false;
         }
+        // CN 820.2 / 832.1.c.2: validate each set of targets against the whole play declaration.
+        // The remaining costs below no longer say whether a card was showcased.
+        var playDeclaration = command;
         command = command with { OptionalCosts = costsWithoutShowcase };
         behavior = OptionalExperienceTargetDefinition(ShowcaseTargetDefinition(behavior, showcase is not null), command.OptionalCosts);
 
@@ -15559,7 +15559,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             rejection = Reject(state, modesError, ErrorCodes.InvalidTarget);
             return false;
         }
-        if (validateRepeats && !incompleteTargets && !TryBuildRepeatExecutions(state, intent, command, behavior, targetObjectIds,
+        if (validateRepeats && !incompleteTargets && !TryBuildRepeatExecutions(state, intent, playDeclaration, behavior, targetObjectIds,
                 effectRepeatCount, out repeatExecutions, out var repeatError))
         {
             rejection = Reject(state, repeatError, ErrorCodes.InvalidTarget);
@@ -16817,6 +16817,21 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         };
     }
 
+    // CN 323.7, 383.3.a.2: a chain is also over when its last trigger was given up or had nothing to choose, and never resolved.
+    // The duel of a battlefield contested meanwhile starts then too. After a trigger that did resolve nothing is left to start.
+    private static ResolutionResult? StartDuelAfterChain(MatchState before, ResolutionResult result, string playerId)
+    {
+        var state = result.State;
+        if (!result.Accepted || state.TimingState != TimingStates.NeutralOpen || IsChainUnfinished(state)
+            || !IsChainUnfinished(before) && result.Events.All(e => e.Kind != "TRIGGER_NOT_CONFIRMED")) return null;
+        var advance = AdvancePendingBattlefieldTasksAfterStateChange(state, playerId, before);
+        return advance.State == state ? null : result with
+        {
+            State = advance.State, Events = advance.Events,
+            Snapshots = ResolutionResult.BuildSnapshots(advance.State), Prompts = BuildCorePrompts(advance.State)
+        };
+    }
+
     private static (MatchState State, IReadOnlyList<GameEvent> Events) AdvancePendingBattlefieldTasksAfterStateChange(
         MatchState state, string? causingPlayerId, MatchState? previousState = null)
     {
@@ -16887,11 +16902,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var battlefield = stagedCombats.FirstOrDefault() ?? pendingDuels.FirstOrDefault();
         return battlefield is null
             ? (RestoreTurnPlayerAsActiveIfOrdinaryMainOpen(state), [])
-            : OpenBattlefieldSpellDuel(state, battlefield, causingPlayerId);
+            : OpenBattlefieldSpellDuel(state, battlefield);
     }
 
     private static (MatchState State, IReadOnlyList<GameEvent> Events) OpenBattlefieldSpellDuel(
-        MatchState state, BattlefieldState battlefield, string causingPlayerId)
+        MatchState state, BattlefieldState battlefield)
     {
         if (battlefield.OccupantControllerIds.Count < 1)
         {
@@ -16925,7 +16940,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 {
                     ["battlefieldObjectId"] = battlefield.BattlefieldObjectId,
                     ["playerId"] = focusPlayerId,
-                    ["causedByPlayerId"] = causingPlayerId.Trim(),
+                    // Whoever contested it. The duel may start later, after a trigger of the opponent.
+                    ["causedByPlayerId"] = focusPlayerId,
                     ["participantControllerIds"] = battlefield.OccupantControllerIds.ToArray(),
                     ["participantObjectIds"] = battlefield.OccupantObjectIds.ToArray()
                 }),
@@ -16939,7 +16955,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     ["reason"] = "BATTLEFIELD_CONTESTED",
                     ["playerId"] = focusPlayerId,
                     ["focusPlayerId"] = focusPlayerId,
-                    ["causedByPlayerId"] = causingPlayerId.Trim(),
+                    ["causedByPlayerId"] = focusPlayerId,
                     ["participantControllerIds"] = battlefield.OccupantControllerIds.ToArray(),
                     ["participantObjectIds"] = battlefield.OccupantObjectIds.ToArray()
                 })
@@ -17757,11 +17773,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return false;
         }
 
-        if (string.Equals(normalized, $"{MoveUnitBattlefieldZone}:{playerId}-MAIN", StringComparison.Ordinal))
-        {
-            return state.BattlefieldStates.Count == 0;
-        }
-
         var battlefieldObjectId = PreciseBattlefieldLocationObjectId(normalized);
         return !string.IsNullOrWhiteSpace(battlefieldObjectId)
             && state.CardObjects.TryGetValue(battlefieldObjectId, out var battlefieldState)
@@ -17824,25 +17835,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             : location[(index + 1)..];
     }
 
-    private static bool MoveUnitPreciseBattlefieldBelongsToPlayer(string location, string playerId)
-    {
-        return location.StartsWith(
-            $"{MoveUnitBattlefieldZone}:{playerId}-",
-            StringComparison.Ordinal);
-    }
-
-    private static bool MoveUnitPreciseBattlefieldLocationIsKnownOrAbstract(MatchState state, string location)
-    {
-        var battlefieldObjectId = PreciseBattlefieldLocationObjectId(location);
-        if (string.IsNullOrWhiteSpace(battlefieldObjectId)
-            || !state.CardObjects.TryGetValue(battlefieldObjectId, out var cardObject))
-        {
-            return true;
-        }
-
-        return !string.IsNullOrWhiteSpace(cardObject.CardNo)
+    private static bool MoveUnitPreciseBattlefieldLocationIsKnown(MatchState state, string location)
+        => state.CardObjects.TryGetValue(PreciseBattlefieldLocationObjectId(location), out var cardObject)
+            && !string.IsNullOrWhiteSpace(cardObject.CardNo)
             && IsBattlefieldCardObject(cardObject);
-    }
 
     // CN144.4.c.1 / CN810.1: prompts and movement execution read the same live permission.
     internal static bool HasRoamPermission(

@@ -16,7 +16,7 @@ public sealed partial class CoreRuleEngine
             ["SFD·027/221"] = ("DRAW", 2), ["SFD·035/221"] = ("RETURN_PERMANENT", 1),
             ["SFD·089/221"] = ("ROBOT", 1), ["SFD·152/221"] = ("GOLD", 2),
             ["SFD·201/221"] = ("RENATA", 1), ["SFD·214/221"] = ("PAY_POWER_SCORE", 4), ["SFD·219/221"] = ("CHANNEL_ALL", 1),
-            ["UNL-043/219"] = ("BOON_ALL", 1), ["UNL-060/219"] = ("DRAW", 1),
+            ["UNL-043/219"] = ("BOON_ALL", 1), ["UNL-060/219"] = ("DRAW", 1), ["UNL-060a/219"] = ("DRAW", 1),
             ["UNL-087/219"] = ("BLUE_DELAYED_POWER", 1), ["UNL-193/219"] = ("VEX", 1),
             ["UNL-195/219"] = ("IVERN", 1), ["UNL-199/219"] = ("LEBLANC_DISCARD", 1), ["UNL-203/219"] = ("EXPERIENCE", 1), ["UNL-207/219"] = ("MOVE_BASE", 1),
             ["UNL-216/219"] = ("NEXT_ECHO", 1), ["UNL-219/219"] = ("UNIT_TAX", 1)
@@ -110,7 +110,7 @@ public sealed partial class CoreRuleEngine
             var equipment = state.CardObjects.Values.Where(c => !c.IsFaceDown && c.Tags.Contains(CardObjectTags.EquipmentCard)
                 && IsObjectOnField(state.PlayerZones, c.ObjectId) && c.ControllerId == player
                 && state.ObjectLocations.TryGetValue(c.ObjectId, out var at) && at.Zone == "BATTLEFIELD" && at.BattlefieldObjectId == field)
-                .Select(c => c.ObjectId);
+                .Select(c => c.ObjectId).Order(StringComparer.Ordinal);
             var sources = aliasUnits is null
                 ? new[] { field }.Concat(units).Concat(equipment).Concat(state.PlayerZones[player].LegendZone).Distinct().ToArray()
                 : selectedUnits;

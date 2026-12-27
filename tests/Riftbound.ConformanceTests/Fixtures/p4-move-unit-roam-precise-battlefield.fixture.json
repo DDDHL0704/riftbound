@@ -40,7 +40,7 @@
         "runeDeck": ["P1-RUNE-001"],
         "hand": [],
         "base": [],
-        "battlefields": ["P1-BATTLEFIELD-SFD-YASUO"],
+        "battlefields": ["P1-FIELD", "P1-BATTLEFIELD-SFD-YASUO"],
         "graveyard": [],
         "banished": [],
         "legendZone": [],
@@ -51,7 +51,7 @@
         "runeDeck": ["P2-RUNE-001"],
         "hand": [],
         "base": [],
-        "battlefields": [],
+        "battlefields": ["P2-FIELD"],
         "graveyard": [],
         "banished": [],
         "legendZone": [],
@@ -65,7 +65,14 @@
         "isExhausted": false,
         "tags": ["CARD_TYPE:UNIT", "游走"],
         "manaCost": 4
-      }
+      },
+      "P1-FIELD": { "cardNo": "OGN·275/298", "tags": ["CARD_TYPE:BATTLEFIELD"], "ownerId": "P1", "controllerId": "P1" },
+      "P2-FIELD": { "cardNo": "OGN·291/298", "tags": ["CARD_TYPE:BATTLEFIELD"], "ownerId": "P2", "controllerId": "P1" }
+    },
+    "objectLocations": {
+      "P1-BATTLEFIELD-SFD-YASUO": { "playerId": "P1", "zone": "BATTLEFIELD", "battlefieldObjectId": "P1-FIELD" },
+      "P1-FIELD": { "playerId": "P1", "zone": "BATTLEFIELD", "battlefieldObjectId": "P1-FIELD" },
+      "P2-FIELD": { "playerId": "P2", "zone": "BATTLEFIELD", "battlefieldObjectId": "P2-FIELD" }
     }
   },
   "commands": [
@@ -75,15 +82,15 @@
       "cmd": {
         "cmdType": "MOVE_UNIT",
         "sourceObjectId": "P1-BATTLEFIELD-SFD-YASUO",
-        "origin": "BATTLEFIELD:P1-LEFT",
-        "destination": "BATTLEFIELD:P1-RIGHT",
+        "origin": "BATTLEFIELD:P1-FIELD",
+        "destination": "BATTLEFIELD:P2-FIELD",
         "optionalCosts": ["ROAM"]
       }
     }
   ],
   "expected": {
     "finalTick": 1,
-    "eventKinds": ["UNIT_MOVED_TO_BATTLEFIELD"],
+    "eventKinds": ["UNIT_MOVED_TO_BATTLEFIELD", "BATTLEFIELD_CONTROL_LOST"],
     "events": [
       {
         "kind": "UNIT_MOVED_TO_BATTLEFIELD",
@@ -93,11 +100,15 @@
           "targetObjectId": "P1-BATTLEFIELD-SFD-YASUO",
           "originZone": "BATTLEFIELD",
           "destinationZone": "BATTLEFIELD",
-          "origin": "BATTLEFIELD:P1-LEFT",
-          "destination": "BATTLEFIELD:P1-RIGHT",
+          "origin": "BATTLEFIELD:P1-FIELD",
+          "destination": "BATTLEFIELD:P2-FIELD",
           "movementKeyword": "游走",
           "optionalCosts": ["ROAM"]
         }
+      },
+      {
+        "kind": "BATTLEFIELD_CONTROL_LOST",
+        "payload": { "playerId": "P1", "battlefieldObjectId": "P1-FIELD" }
       }
     ],
     "promptActions": {
@@ -118,13 +129,13 @@
         "P1": {
           "hand": [],
           "base": [],
-          "battlefields": ["P1-BATTLEFIELD-SFD-YASUO"],
+          "battlefields": ["P1-FIELD", "P1-BATTLEFIELD-SFD-YASUO"],
           "graveyard": []
         },
         "P2": {
           "hand": [],
           "base": [],
-          "battlefields": []
+          "battlefields": ["P2-FIELD"]
         }
       },
       "cardObjects": {

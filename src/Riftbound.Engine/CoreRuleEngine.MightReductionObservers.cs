@@ -44,7 +44,7 @@ public sealed partial class CoreRuleEngine
                 .Any(i => UnitEventSpec(i.CardNo)?.Timing == EnemyMightReducedHere))) yield break;
         var prior = MightFrameState(before); var current = MightFrameState(after);
         foreach (var target in after.CardObjects.Values.Where(c => IsFaceUpNonStandbyUnit(c)
-            && IsObjectOnField(after.PlayerZones, c.ObjectId))) {
+            && IsObjectOnField(after.PlayerZones, c.ObjectId)).OrderBy(c => c.ObjectId, StringComparer.Ordinal)) {
             var previous = before.CardObjects.TryGetValue(target.ObjectId, out var old)
                 && old.ObjectGeneration == target.ObjectGeneration
                 ? ConditionalPowerAuraContributions(prior, old) : [];

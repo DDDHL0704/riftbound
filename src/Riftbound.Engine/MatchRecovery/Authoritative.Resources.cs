@@ -618,11 +618,6 @@ public static partial class MatchRecoveryValidator
                 errors.Add($"authoritative state trigger queue item {triggerLabel} triggered event kind must not be redacted");
             }
 
-            ValidateTriggerQueueTriggeredEventKindKnownValue(
-                $"authoritative state trigger queue item {triggerLabel}",
-                triggeredEventKind,
-                errors);
-
             var sourceObjectId = ValidateAuthoritativeStateOptionalTextValue(
                 $"trigger queue item {triggerLabel} source object",
                 trigger.SourceObjectId,

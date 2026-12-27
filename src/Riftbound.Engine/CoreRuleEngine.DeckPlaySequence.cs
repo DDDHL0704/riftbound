@@ -100,6 +100,7 @@ public sealed partial class CoreRuleEngine
                     if (viewed[player].Count > 0) events.Add(new("CARDS_REVEALED", "展示原效果看到的顶部卡牌", new Dictionary<string,object?> {
                         ["playerId"] = player, ["sourceObjectId"] = item.SourceObjectId, ["count"] = viewed[player].Count,
                         ["cards"] = viewed[player].Select(card => new { objectId = card.ObjectId, cardNo = state.CardObjects[card.ObjectId].CardNo }).ToArray() }));
+            IndexRevealsAndDraws(item, 0, events);
             foreach(var player in definition.DeckPlayKind=="EACH_PLAYER_LOOK_PLAY"?Array.Empty<string>():players)
             {
                 var remaining=ObserveDeckCards(state,observationZones,observationCards,item,player,viewed[player].Select(card=>card.ObjectId).ToArray(),
@@ -143,12 +144,13 @@ public sealed partial class CoreRuleEngine
             }
             var required = definition.EffectPlayOptional ? 0 : 1;
             var actor = c.Kind == "OPPONENT_REVEAL_PLAY" ? item.ControllerId : owner;
+            // SelectionIndex identifies the choosing player within this execution, not the Echo.
             var choice = new PendingCardChoiceState(DeckPlaySelectionId(item, c), DeckPlayChoiceWindow,
                 actor, required, legal.Length > 0 ? 1 : 0, legal, ids,
                 c.Kind == "OPPONENT_REVEAL_PLAY" ? "选择展示的卡牌，放逐后无视费用打出"
                     : definition.DeckPlayDrawsUnselected ? "可以放逐一张展示的牌并打出；抽取未放逐的牌"
                     : "查看主牌堆顶部的牌，选择放逐并打出，回收其余牌",
-                item.SourceObjectId, item.EffectKind) { DeckContext = new(item.StackItemId, c.SelectionIndex) };
+                item.SourceObjectId, item.EffectKind) { DeckContext = new(item.StackItemId, c.ExecutionIndex) };
             events.Add(new("CARD_CHOICE_REQUESTED", "等待结算中的牌堆选择", new Dictionary<string,object?> {
                 ["playerId"] = actor, ["sourceObjectId"] = item.SourceObjectId, ["choiceId"] = choice.ChoiceId,
                 ["choiceWindow"] = choice.ChoiceWindow, ["contextCount"] = ids.Length }));
@@ -177,6 +179,7 @@ public sealed partial class CoreRuleEngine
         if (c.Kind != OwnedUnitReplayKind && c.ExecutionIndex + 1 < item.EffectRepeatCount)
         {
             var count = DeckPlayLookCount(definition);
+            var firstEvent = events.Count;
             var repeatedZones=NormalizeZonesForSeats(state);var repeatedCards=state.CardObjects.ToDictionary();
             var repeatedPools = state.RunePools.ToDictionary();
             if (DeckPlaySequenceReveals(item))
@@ -190,6 +193,7 @@ public sealed partial class CoreRuleEngine
                     if (c.Viewed[player].Count > 0) events.Add(new("CARDS_REVEALED", "下一次执行展示主牌堆顶部的卡牌", new Dictionary<string,object?> {
                         ["playerId"] = player, ["sourceObjectId"] = item.SourceObjectId, ["count"] = c.Viewed[player].Count,
                         ["cards"] = c.Viewed[player].Select(card => new { objectId = card.ObjectId, cardNo = state.CardObjects[card.ObjectId].CardNo }).ToArray() }));
+            IndexRevealsAndDraws(item, c.ExecutionIndex, events, firstEvent);
             var repeatedViewed=c.Viewed.ToDictionary();
             foreach(var player in c.Kind=="EACH_PLAYER_LOOK_PLAY"?Array.Empty<string>():c.Players)
             {
@@ -315,6 +319,7 @@ public sealed partial class CoreRuleEngine
                 if (remaining.Length > 1) cursor++;
             }
         }
+        IndexRevealsAndDraws(item, c.ExecutionIndex, events);
         item = item with { DeckPlaySequence = c with { Selected = picked, Queue = queue,
             SelectionIndex = c.Kind == "OPPONENT_REVEAL_PLAY" ? c.Players.Count : c.SelectionIndex + 1 } };
         var next = state with { PendingCardChoice = null, PlayerZones = zones, CardObjects = cards,
@@ -433,7 +438,7 @@ public sealed partial class CoreRuleEngine
             && choice.PlayerId == (c.Kind == "OPPONENT_REVEAL_PLAY" ? c.ControllerId : c.Players[c.SelectionIndex])
             && choice.SourceObjectId == item.SourceObjectId && choice.EffectKind == item.EffectKind
             && choice.RequiredCount == (definition.EffectPlayOptional ? 0 : 1) && choice.MaxCount == (legal.Length > 0 ? 1 : 0) && legal.SequenceEqual(choice.LegalObjectIds)
-            && ids.SequenceEqual(choice.ContextObjectIds) && choice.DeckContext == new DeckChoiceContext(item.StackItemId, c.SelectionIndex);
+            && ids.SequenceEqual(choice.ContextObjectIds) && choice.DeckContext == new DeckChoiceContext(item.StackItemId, c.ExecutionIndex);
     }
 
     internal static bool ValidDeckPlayPending(MatchState state, PendingEffectPlayState pending)

@@ -344,11 +344,16 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
     {
         var prompts = await LoadLatestPromptsAsync(connection, roomId, cancellationToken).ConfigureAwait(false);
         const string sql = """
-            select distinct on (coalesce(replay_player_id, player_id))
-                   coalesce(replay_player_id, player_id), snapshot_tick, last_event_sequence, payload::text
+            -- Pick each seat's last row first: sorting every step together with its payload spilled to disk.
+            select coalesce(replay_player_id, player_id), snapshot_tick, last_event_sequence, payload::text
             from snapshots
-            where match_id = @match_id
-            order by coalesce(replay_player_id, player_id), last_event_sequence desc, snapshot_tick desc, id desc;
+            where id in (
+                select distinct on (coalesce(replay_player_id, player_id)) id
+                from snapshots
+                where match_id = @match_id
+                order by coalesce(replay_player_id, player_id), last_event_sequence desc, snapshot_tick desc, id desc
+            )
+            order by 1;
             """;
         await using var command = new NpgsqlCommand(sql, connection);
         command.Parameters.AddWithValue("match_id", roomId);
@@ -546,11 +551,16 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
         CancellationToken cancellationToken)
     {
         const string sql = """
-            select distinct on (coalesce(replay_player_id, player_id))
-                   coalesce(replay_player_id, player_id), prompt_tick, last_event_sequence, payload::text
+            -- Pick each seat's last row first: sorting every step together with its payload spilled to disk.
+            select coalesce(replay_player_id, player_id), prompt_tick, last_event_sequence, payload::text
             from action_prompts
-            where match_id = @match_id
-            order by coalesce(replay_player_id, player_id), last_event_sequence desc, prompt_tick desc, id desc;
+            where id in (
+                select distinct on (coalesce(replay_player_id, player_id)) id
+                from action_prompts
+                where match_id = @match_id
+                order by coalesce(replay_player_id, player_id), last_event_sequence desc, prompt_tick desc, id desc
+            )
+            order by 1;
             """;
         await using var command = new NpgsqlCommand(sql, connection);
         command.Parameters.AddWithValue("match_id", roomId);

@@ -124,7 +124,7 @@ public sealed class PrintedEnemyMovementTests
         await game.Act("P1", new PassPriorityCommand());
         await game.Act("P2", new PlayCardCommand("RETURN", "OGN·104/298", ["TARGET"])); await game.Top();
         var hand = game.State.CardObjects["TARGET"]; Assert.Contains("TARGET", game.State.PlayerZones["P2"].Hand);
-        await game.Top(); Assert.Equal(hand, game.State.CardObjects["TARGET"]);
+        await game.Top(); Assert.Equal(MatchStateHasher.HashValue(hand), MatchStateHasher.HashValue(game.State.CardObjects["TARGET"]));
         Assert.DoesNotContain(game.Events(), e => e.Event.Kind is "UNIT_MOVED_TO_BASE" or "UNIT_MOVED_TO_BATTLEFIELD"); await game.Replay();
     }
 }

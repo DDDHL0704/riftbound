@@ -4,7 +4,9 @@ namespace Riftbound.Engine;
 
 public sealed partial class CoreRuleEngine
 {
-    private sealed record ReplacementResourceAction(RuleChoiceOption Choice, GameCommand Command, P4ActivatedAbilityDefinition? Ability = null);
+    // Restricted: it adds nothing a move can be paid with, because the gain is for certain cards or skills only, or is none at all.
+    private sealed record ReplacementResourceAction(RuleChoiceOption Choice, GameCommand Command, P4ActivatedAbilityDefinition? Ability = null,
+        bool Restricted = false);
 
     // CN 430.3: reaction resource skills resolve while paying, including a
     // restricted gain that cannot itself pay the instruction being resolved.
@@ -32,7 +34,7 @@ public sealed partial class CoreRuleEngine
                     var card = cost[LegendGraveyardBanishCostRules.Prefix.Length..];
                     actions.Add(new(new($"LEGEND_RESOURCE:{id}:{abilityId}:{cost}",
                         "放逐废牌堆中的单位或装备并横置传奇：获得 1 点单位或装备打出专用符能", [id, card]),
-                        new LegendActCommand(id, abilityId, [], [cost])));
+                        new LegendActCommand(id, abilityId, [], [cost]), Restricted: true));
                 }
                 continue;
             }
@@ -46,7 +48,7 @@ public sealed partial class CoreRuleEngine
                     var spent = string.Join("、", option[PlayPowerSpendSelectionRules.ChoicePrefix.Length..].Split(',')
                         .Select(part => part.Split(':')).Select(pair => pair[1] + " 点" + (pair[0] == "A" ? "任意" : RuneTraitLabel(pair[0])) + "符能"));
                     actions.Add(new(new(choiceId, $"支付{spent}并横置传奇：获得 2 点单位专用法力", [id]),
-                        new LegendActCommand(id, abilityId, [], [option])));
+                        new LegendActCommand(id, abilityId, [], [option]), Restricted: true));
                 }
                 continue;
             }
@@ -54,7 +56,7 @@ public sealed partial class CoreRuleEngine
             var gain = abilityId == DianaLegendAbilityId ? "1 点仅可在法术对决期间消耗的法力" : legendAbility.ManaGainAmount > 0 ? "1 点法力" : $"1 点仅可用于{restriction}的符能";
             actions.Add(new(new($"LEGEND_RESOURCE:{id}:{abilityId}",
                 $"横置传奇：获得 {gain}，之后继续选择", [id]),
-                new LegendActCommand(id, abilityId, [], [])));
+                new LegendActCommand(id, abilityId, [], []), Restricted: abilityId != DariusLegendAbilityId));
         }
         foreach (var id in state.PlayerZones[player].Base.Concat(state.PlayerZones[player].Battlefields).Order(StringComparer.Ordinal))
         foreach (var ability in P4ActivatedAbilityCatalog.AvailableAbilities().Where(a => a.IsResourceSkill && a.ReactionSpeed
@@ -64,7 +66,7 @@ public sealed partial class CoreRuleEngine
             {
                 if (CanUseLuxSpellOnlyResourceSource(state, player, id)
                     && CanGainSpellOnlyMana(state.RunePools.GetValueOrDefault(player, RunePool.Empty), P4ActivatedAbilityCatalog.LuxGeneratedMana))
-                    Add([], "横置：获得 2 点只能用于打出法术的法力");
+                    Add([], "横置：获得 2 点只能用于打出法术的法力", restricted: true);
                 continue;
             }
             if ((!IsImmediatePoolResourceAbility(ability.AbilityId) && !P4ActivatedAbilityCatalog.IsSelfDestroyingTokenResource(ability.AbilityId))
@@ -78,7 +80,7 @@ public sealed partial class CoreRuleEngine
                     Add([prefix + ResourceQuantityRules.ChooseAmountSuffix], $"横置：选择 0–{maximum} 的转换数量");
                 else
                     for (var amount = 0; amount <= maximum; amount++)
-                        Add([prefix + amount], stele ? $"横置：将 {amount} 法力转为符能" : $"横置：将 {amount} 符能转为法力");
+                        Add([prefix + amount], stele ? $"横置：将 {amount} 法力转为符能" : $"横置：将 {amount} 符能转为法力", restricted: amount == 0);
             }
             else
             {
@@ -92,14 +94,14 @@ public sealed partial class CoreRuleEngine
                 if (P4ActivatedAbilityCatalog.IsHoneyfruitResourceAbility(ability.AbilityId) && state.PlayerExperience.GetValueOrDefault(player) >= 6)
                     Add([P4ActivatedAbilityCatalog.HoneyfruitLevelSixOptionalCostPrefix + id], "横置：获得 1 点法力和 1 点任意符能");
             }
-            void Add(string[] costs, string label)
+            void Add(string[] costs, string label, bool restricted = false)
             {
                 if (!ResourceAbilityAmountsSupported(state, player, ability, costs, id)) return;
                 var name = CardBehaviorRegistry.TryGetByCardNo(state.CardObjects[id].CardNo ?? "", out var card) ? card.DisplayName
                     : ability.AbilityId == P4ActivatedAbilityCatalog.ScrapResourceAbilityId ? "废料"
                     : P4ActivatedAbilityCatalog.IsGoldTokenResourceAbility(ability.AbilityId) ? "金币" : state.CardObjects[id].CardNo;
                 var key = $"RESOURCE:{id}:{ability.AbilityId}:{string.Join(',',costs)}";
-                actions.Add(new(new(key, $"{name}：{label}，之后继续选择支付或放弃", [id]), new ActivateAbilityCommand(id, ability.AbilityId, [], costs), ability));
+                actions.Add(new(new(key, $"{name}：{label}，之后继续选择支付或放弃", [id]), new ActivateAbilityCommand(id, ability.AbilityId, [], costs), ability, restricted));
             }
         }
         foreach (var source in state.CardObjects.Values.OrderBy(c => c.ObjectId, StringComparer.Ordinal))
@@ -133,7 +135,8 @@ public sealed partial class CoreRuleEngine
                 var costId = spec.BanishesGraveyardPermanentAsCost ? choices[0][LegendGraveyardBanishCostRules.Prefix.Length..] : null;
                 var label = costId is null ? quantity + "发动获得的资源技能" : "放逐废牌堆中的单位或装备，获得 1 点单位或装备打出专用符能";
                 actions.Add(new(new($"RESOURCE:{source.ObjectId}:{borrowed.Id}{suffix}", "横置：" + label + "，之后继续选择", costId is null ? [source.ObjectId] : [source.ObjectId, costId]),
-                    new ActivateAbilityCommand(source.ObjectId, borrowed.Id, [], choices)));
+                    new ActivateAbilityCommand(source.ObjectId, borrowed.Id, [], choices),
+                    Restricted: spec.ResourceRestriction.Length > 0 || choices is [BorrowedExhaustRules.ConversionChoicePrefix + "0"]));
             }
         }
         return actions;

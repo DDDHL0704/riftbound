@@ -30,14 +30,15 @@ internal static partial class ActionPromptBuilder
             {
                 var battlefieldDestinations = MoveUnitBaseToBattlefieldDestinationChoices(state)
                     .ToArray();
-                requirements.Add(new MoveUnitPromptRequirement(
+                var payable = battlefieldDestinations.Where(choice => CanMeetMoveCost(state, playerId, objectId, choice)).ToArray();
+                if (battlefieldDestinations.Length == 0 || payable.Length > 0) requirements.Add(new MoveUnitPromptRequirement(
                     objectId,
                     MoveUnitBaseZone,
                     "基地",
                     "BASE_TO_BATTLEFIELD",
                     "基地 -> 战场",
                     battlefieldDestinations.Length > 0
-                        ? battlefieldDestinations
+                        ? payable
                         : [new ActionPromptChoiceDto(MoveUnitBattlefieldZone, "战场", "implemented coarse battlefield destination")],
                     [],
                     [],
@@ -71,6 +72,7 @@ internal static partial class ActionPromptBuilder
                     state,
                     playerId,
                     baronOrigin)
+                    .Where(choice => CanMeetMoveCost(state, playerId, objectId, choice))
                     .ToArray();
                 if (baronNestDestinations.Length > 0)
                 {
@@ -99,11 +101,8 @@ internal static partial class ActionPromptBuilder
                 continue;
             }
 
-            var preciseDestinations = MoveUnitPreciseBattlefieldDestinationChoices(
-                state,
-                playerId,
-                preciseOrigin)
-                .ToArray();
+            var preciseDestinations = MoveUnitPreciseBattlefieldDestinationChoices(state, preciseOrigin)
+                .Where(choice => CanMeetMoveCost(state, playerId, objectId, choice)).ToArray();
             if (preciseDestinations.Length == 0)
             {
                 continue;
@@ -124,6 +123,9 @@ internal static partial class ActionPromptBuilder
 
         return requirements;
     }
+
+    private static bool CanMeetMoveCost(MatchState state, string playerId, string objectId, ActionPromptChoiceDto destination) =>
+        CoreRuleEngine.CanMeetStandardMovementCost(state, playerId, objectId, destination.Id[(MoveUnitBattlefieldZone.Length + 1)..]);
 
     private static bool HasMoveUnitPromptPreventMoveToBase(MatchState state, string playerId, string sourceObjectId) =>
         BattlefieldLocalRules.PreventsMoveToBase(state, sourceObjectId);
@@ -202,25 +204,17 @@ internal static partial class ActionPromptBuilder
 
     private static IEnumerable<ActionPromptChoiceDto> MoveUnitPreciseBattlefieldDestinationChoices(
         MatchState state,
-        string playerId,
         string origin)
     {
-        IEnumerable<ActionPromptChoiceDto> choices = state.BattlefieldStates.Keys
+        // CN 107.2.b, 144.4.c.1: each battlefield in play is one location, and roam only leads to another of them.
+        return state.BattlefieldStates.Keys
                 .Where(objectId => state.CardObjects.TryGetValue(objectId, out var cardObject)
                     && IsPromptBattlefieldCardObject(cardObject))
                 .Select(objectId => new ActionPromptChoiceDto(
                     $"{MoveUnitBattlefieldZone}:{objectId}",
                     BattlefieldLocationLabel(state, objectId),
-                    "implemented precise battlefield roam destination"));
-
-        return choices
-            .Append(new ActionPromptChoiceDto(
-                $"{MoveUnitBattlefieldZone}:{playerId}-MAIN",
-                "己方主战场",
-                "implemented precise battlefield roam destination"))
-            .Where(choice => !string.Equals(choice.Id, origin, StringComparison.Ordinal))
-            .GroupBy(choice => choice.Id, StringComparer.Ordinal)
-            .Select(group => group.First());
+                    "implemented precise battlefield roam destination"))
+            .Where(choice => !string.Equals(choice.Id, origin, StringComparison.Ordinal));
     }
 
     private static IEnumerable<ActionPromptChoiceDto> MoveUnitBaseToBattlefieldDestinationChoices(MatchState state)
@@ -1149,9 +1143,10 @@ internal static partial class ActionPromptBuilder
         if (ability.AbilityId == P4ActivatedAbilityCatalog.ShadowStunAbilityId)
             return CoreRuleEngine.IsShadowBattleResponseWindow(state, playerId);
         if (ability.SwiftSpeed) return CoreRuleEngine.CanActivateSwiftAbility(state, playerId);
-        if (ability.IsResourceSkill && ability.ReactionSpeed)
+        if (ability.IsReactionResource)
             return CoreRuleEngine.CanActivateReactionResourceSkill(state, playerId);
-        if (state.PendingPayment is not null || state.PendingHandChoice is not null || state.PendingCardChoice is not null
+        if (state.PendingPayment is not null || state.PendingEffectPlay is not null
+            || state.PendingHandChoice is not null || state.PendingCardChoice is not null
             || (state.PendingTaskQueue.IsBlocking && !HasOpenBattleResponsePriority(state))) return false;
 
         var isOpenMain = state.Phase == MatchPhases.Main && state.TimingState == TimingStates.NeutralOpen

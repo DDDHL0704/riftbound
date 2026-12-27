@@ -127,9 +127,8 @@
   font-size: 13px;
 }
 /* Shown with the defaults but not changeable yet: the server keeps them. */
-.prefs__off {
+.prefs .seg:has(:disabled) {
   opacity: 0.45;
-  pointer-events: none;
 }
 .prefs__note {
   margin: 6px 0 0;

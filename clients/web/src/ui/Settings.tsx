@@ -171,17 +171,16 @@ export function SettingsPage({ avatarCardNo, onClose, onChanged }: { avatarCardN
               </Row>
               <div className="prefs__row">
                 <span>谁能邀请我</span>
-                <span className={!privacy || saving ? "prefs__off" : undefined}>
-                  <Seg<Privacy["invitesFrom"]>
-                    label="谁能邀请我"
-                    value={privacy?.invitesFrom ?? "all"}
-                    options={[
-                      ["all", "所有人"],
-                      ["friends", "只有好友"],
-                    ]}
-                    onChange={(v) => void changePrivacy({ invitesFrom: v })}
-                  />
-                </span>
+                <Seg<Privacy["invitesFrom"]>
+                  label="谁能邀请我"
+                  value={privacy?.invitesFrom ?? "all"}
+                  options={[
+                    ["all", "所有人"],
+                    ["friends", "只有好友"],
+                  ]}
+                  disabled={!privacy || saving}
+                  onChange={(v) => void changePrivacy({ invitesFrom: v })}
+                />
               </div>
               <Row label="在线名单里显示我">
                 <Switch

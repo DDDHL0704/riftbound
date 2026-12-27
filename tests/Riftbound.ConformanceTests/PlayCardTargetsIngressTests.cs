@@ -146,17 +146,19 @@ public sealed class PlayCardTargetsIngressTests
             optionalCosts = Array.Empty<string>(), promptId = session.PromptFor("P1").PromptId, snapshotTick = initial.Tick
         }, Web);
         Assert.Empty(Assert.IsType<PlayCardCommand>(GameCommandJsonMapper.Map(raw)).TargetObjectIds);
-        var before = SessionHash(session, initial, journal);
+        var committed = session.CommittedState();
+        var before = SessionHash(session, committed, journal);
         var result = await session.SubmitAsync("P1", "original-blank-frontier", GameCommandJsonMapper.Map(raw), raw, default);
         WriteEvidence("blank-" + (cardNo.StartsWith("OGN", StringComparison.Ordinal) ? "old-warfare" : "n15"),
             new { initial, raw, result.Accepted, result.ErrorCode, result.State, result.Events, journal.Entries, engine.Calls });
         Assert.False(result.Accepted);
         Assert.Equal(ErrorCodes.InvalidPayload, result.ErrorCode);
         Assert.Empty(result.Events);
-        Assert.Same(initial, result.State);
+        Assert.Same(committed, result.State);
+        Assert.Same(committed, session.CommittedState());
         Assert.Equal(0, engine.Calls);
         Assert.Empty(journal.Entries);
-        Assert.Equal(before, SessionHash(session, initial, journal));
+        Assert.Equal(before, SessionHash(session, committed, journal));
     }
 
     [Fact]

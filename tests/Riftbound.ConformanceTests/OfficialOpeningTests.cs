@@ -19408,7 +19408,7 @@ public sealed class OfficialOpeningTests
             {
                 ["P1"] = PlayerZones.Empty with
                 {
-                    Battlefields = ["P1-UNIT-ROAM"]
+                    Battlefields = ["P1-BATTLEFIELD-A", "P1-BATTLEFIELD-B", "P1-UNIT-ROAM"]
                 },
                 ["P2"] = PlayerZones.Empty
             },
@@ -19420,11 +19420,25 @@ public sealed class OfficialOpeningTests
                     power: 3,
                     tags: [CardObjectTags.UnitCard, "游走"],
                     ownerId: "P1",
+                    controllerId: "P1"),
+                ["P1-BATTLEFIELD-A"] = new(
+                    "P1-BATTLEFIELD-A",
+                    cardNo: "OGN·275/298",
+                    tags: [P6TokenFactoryCatalog.BattlefieldCardTag],
+                    ownerId: "P1",
+                    controllerId: "P1"),
+                ["P1-BATTLEFIELD-B"] = new(
+                    "P1-BATTLEFIELD-B",
+                    cardNo: "OGN·275/298",
+                    tags: [P6TokenFactoryCatalog.BattlefieldCardTag],
+                    ownerId: "P1",
                     controllerId: "P1")
             },
             objectLocations: new Dictionary<string, ObjectLocationState>(StringComparer.Ordinal)
             {
-                ["P1-UNIT-ROAM"] = new("P1", "BATTLEFIELD", "P1-BATTLEFIELD-A")
+                ["P1-UNIT-ROAM"] = new("P1", "BATTLEFIELD", "P1-BATTLEFIELD-A"),
+                ["P1-BATTLEFIELD-A"] = new("P1", "BATTLEFIELD", "P1-BATTLEFIELD-A"),
+                ["P1-BATTLEFIELD-B"] = new("P1", "BATTLEFIELD", "P1-BATTLEFIELD-B")
             });
 
         var result = await new CoreRuleEngine().ResolveAsync(
@@ -19474,7 +19488,7 @@ public sealed class OfficialOpeningTests
             {
                 ["P1"] = PlayerZones.Empty with
                 {
-                    Battlefields = ["P1-UNIT-ROAM"]
+                    Battlefields = ["P1-BATTLEFIELD-A", "P1-BATTLEFIELD-B", "P1-UNIT-ROAM"]
                 },
                 ["P2"] = PlayerZones.Empty
             },
@@ -19485,11 +19499,25 @@ public sealed class OfficialOpeningTests
                     power: 3,
                     tags: [CardObjectTags.UnitCard, "游走"],
                     ownerId: "P1",
+                    controllerId: "P1"),
+                ["P1-BATTLEFIELD-A"] = new(
+                    "P1-BATTLEFIELD-A",
+                    cardNo: "OGN·275/298",
+                    tags: [P6TokenFactoryCatalog.BattlefieldCardTag],
+                    ownerId: "P1",
+                    controllerId: "P1"),
+                ["P1-BATTLEFIELD-B"] = new(
+                    "P1-BATTLEFIELD-B",
+                    cardNo: "OGN·275/298",
+                    tags: [P6TokenFactoryCatalog.BattlefieldCardTag],
+                    ownerId: "P1",
                     controllerId: "P1")
             },
             objectLocations: new Dictionary<string, ObjectLocationState>(StringComparer.Ordinal)
             {
-                ["P1-UNIT-ROAM"] = new("P1", "BATTLEFIELD", "P1-BATTLEFIELD-A")
+                ["P1-UNIT-ROAM"] = new("P1", "BATTLEFIELD", "P1-BATTLEFIELD-A"),
+                ["P1-BATTLEFIELD-A"] = new("P1", "BATTLEFIELD", "P1-BATTLEFIELD-A"),
+                ["P1-BATTLEFIELD-B"] = new("P1", "BATTLEFIELD", "P1-BATTLEFIELD-B")
             });
 
         var result = await new CoreRuleEngine().ResolveAsync(
@@ -19497,8 +19525,8 @@ public sealed class OfficialOpeningTests
             new PlayerIntent("intent-roam-mismatch", "P1", "MOVE_UNIT"),
             new MoveUnitCommand(
                 "P1-UNIT-ROAM",
-                "BATTLEFIELD:P1-BATTLEFIELD-Z",
                 "BATTLEFIELD:P1-BATTLEFIELD-B",
+                "BATTLEFIELD:P1-BATTLEFIELD-A",
                 ["ROAM"]),
             CancellationToken.None);
 

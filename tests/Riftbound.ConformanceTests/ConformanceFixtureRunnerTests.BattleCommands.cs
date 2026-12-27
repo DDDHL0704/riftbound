@@ -47,7 +47,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         };
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p4-battle-cleanup-recall-controller-base", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -64,7 +64,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.Equal("P1", recalledEvent.Payload["controllerId"]);
         Assert.Equal("BATTLE_CLEANUP_ATTACKER_RECALL", recalledEvent.Payload["reason"]);
 
-        Assert.Empty(result.State.PlayerZones["P1"].Battlefields);
+        Assert.Equal(["BATTLEFIELD:P1-MAIN"], result.State.PlayerZones["P1"].Battlefields);
         Assert.Equal(["P2-OWNED-CONTROLLED-ATTACKER"], result.State.PlayerZones["P1"].Base);
         Assert.Empty(result.State.PlayerZones["P2"].Base);
         Assert.Equal(["P2-BATTLEFIELD-DEFENDER"], result.State.PlayerZones["P2"].Battlefields);
@@ -131,7 +131,7 @@ public sealed partial class ConformanceFixtureRunnerTests
             }
         };
 
-        var prompt = ResolutionResult.BuildPrompts(state)["P1"];
+        var prompt = ResolutionResult.BuildPrompts(WithBattlefieldCard(state))["P1"];
         var declareBattleCandidate = Assert.Single(
             prompt.Candidates ?? [],
             candidate => string.Equals(candidate.Action, "DECLARE_BATTLE", StringComparison.Ordinal));
@@ -202,7 +202,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         };
 
         var exhaustedAttackerResult = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p4-declare-battle-exhausted-attacker", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -216,7 +216,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.True(exhaustedAttackerResult.State.Tick > state.Tick);
 
         var exhaustedDefenderResult = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p4-declare-battle-exhausted-defender", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -434,7 +434,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         };
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p4-declare-battle-hunt-held-experience", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -696,7 +696,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         };
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p4-declare-battle-same-priority-bulwark", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -705,6 +705,11 @@ public sealed partial class ConformanceFixtureRunnerTests
                 ["COMBAT_ASSIGNMENT"]),
             CancellationToken.None);
 
+        result = await P4FinishBattleAssignments(result,
+            [new("P1-BATTLEFIELD-VOLIBEAR", "P2-BATTLEFIELD-BULWARK-B", 4),
+             new("P1-BATTLEFIELD-VOLIBEAR", "P2-BATTLEFIELD-BULWARK-A", 6)],
+            [new("P2-BATTLEFIELD-BULWARK-B", "P1-BATTLEFIELD-VOLIBEAR", 4),
+             new("P2-BATTLEFIELD-BULWARK-A", "P1-BATTLEFIELD-VOLIBEAR", 4)]);
         Assert.True(result.Accepted);
         Assert.Null(result.ErrorCode);
         var attackerDamageEvents = result.Events
@@ -732,8 +737,8 @@ public sealed partial class ConformanceFixtureRunnerTests
             });
         Assert.Contains(result.Events, gameEvent => string.Equals(gameEvent.Kind, "BATTLE_CLOSED", StringComparison.Ordinal));
 
-        Assert.Equal(1, result.State.Tick);
-        Assert.Equal(["P1-BATTLEFIELD-VOLIBEAR"], result.State.PlayerZones["P1"].Battlefields);
+        Assert.Equal(3, result.State.Tick);
+        Assert.Equal(["P1-BATTLEFIELD-VOLIBEAR", "BATTLEFIELD:P1-MAIN"], result.State.PlayerZones["P1"].Battlefields);
         Assert.Empty(result.State.PlayerZones["P2"].Battlefields);
         Assert.Contains("P2-BATTLEFIELD-BULWARK-A", result.State.PlayerZones["P2"].Graveyard);
         Assert.Contains("P2-BATTLEFIELD-BULWARK-B", result.State.PlayerZones["P2"].Graveyard);
@@ -1136,7 +1141,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         };
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p4-declare-battle-no-result", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -1172,7 +1177,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.DoesNotContain(result.Events, gameEvent => string.Equals(gameEvent.Kind, "BATTLEFIELD_HELD", StringComparison.Ordinal));
 
         Assert.Equal(1, result.State.Tick);
-        Assert.Empty(result.State.PlayerZones["P1"].Battlefields);
+        Assert.Equal(["BATTLEFIELD:P1-MAIN"], result.State.PlayerZones["P1"].Battlefields);
         Assert.Empty(result.State.PlayerZones["P2"].Battlefields);
         Assert.Equal(["P1-BATTLEFIELD-GAREN"], result.State.PlayerZones["P1"].Graveyard);
         Assert.Equal(["P2-BATTLEFIELD-DEFENDER"], result.State.PlayerZones["P2"].Graveyard);

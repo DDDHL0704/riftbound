@@ -2067,9 +2067,9 @@ public sealed partial class ConformanceFixtureRunnerTests
             {
                 ["P1"] = PlayerZones.Empty with
                 {
-                    Battlefields = ["P1-BATTLEFIELD-SFD-YASUO"]
+                    Battlefields = ["P1-FIELD", "P1-BATTLEFIELD-SFD-YASUO"]
                 },
-                ["P2"] = PlayerZones.Empty
+                ["P2"] = PlayerZones.Empty with { Battlefields = ["P2-FIELD"] }
             },
             CardObjects = new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
             {
@@ -2077,7 +2077,25 @@ public sealed partial class ConformanceFixtureRunnerTests
                     "P1-BATTLEFIELD-SFD-YASUO",
                     power: 4,
                     tags: [CardObjectTags.UnitCard, "游走"],
-                    cardNo: "SFD·235/221")
+                    cardNo: "SFD·235/221"),
+                ["P1-FIELD"] = new(
+                    "P1-FIELD",
+                    cardNo: "OGN·275/298",
+                    tags: [P6TokenFactoryCatalog.BattlefieldCardTag],
+                    ownerId: "P1",
+                    controllerId: "P1"),
+                ["P2-FIELD"] = new(
+                    "P2-FIELD",
+                    cardNo: "OGN·291/298",
+                    tags: [P6TokenFactoryCatalog.BattlefieldCardTag],
+                    ownerId: "P2",
+                    controllerId: "P1")
+            },
+            ObjectLocations = new Dictionary<string, ObjectLocationState>(StringComparer.Ordinal)
+            {
+                ["P1-BATTLEFIELD-SFD-YASUO"] = new("P1", "BATTLEFIELD", "P1-FIELD"),
+                ["P1-FIELD"] = new("P1", "BATTLEFIELD", "P1-FIELD"),
+                ["P2-FIELD"] = new("P2", "BATTLEFIELD", "P2-FIELD")
             }
         };
 
@@ -2086,18 +2104,18 @@ public sealed partial class ConformanceFixtureRunnerTests
             new PlayerIntent("intent-p4-move-unit-roam-precise", "P1", "MOVE_UNIT"),
             new MoveUnitCommand(
                 "P1-BATTLEFIELD-SFD-YASUO",
-                "BATTLEFIELD:P1-LEFT",
-                "BATTLEFIELD:P1-RIGHT",
+                "BATTLEFIELD:P1-FIELD",
+                "BATTLEFIELD:P2-FIELD",
                 ["ROAM"]),
             CancellationToken.None);
 
         Assert.True(result.Accepted);
         Assert.Null(result.ErrorCode);
-        var evt = Assert.Single(result.Events);
-        Assert.Equal("UNIT_MOVED_TO_BATTLEFIELD", evt.Kind);
+        Assert.Equal(["UNIT_MOVED_TO_BATTLEFIELD", "BATTLEFIELD_CONTROL_LOST"], result.Events.Select(e => e.Kind));
+        Assert.Equal("P2-FIELD", result.State.ObjectLocations["P1-BATTLEFIELD-SFD-YASUO"].BattlefieldObjectId);
         Assert.Equal(1, result.State.Tick);
         Assert.Equal(new RunePool(0, 0), result.State.RunePools["P1"]);
-        Assert.Equal(["P1-BATTLEFIELD-SFD-YASUO"], result.State.PlayerZones["P1"].Battlefields);
+        Assert.Equal(["P1-FIELD", "P1-BATTLEFIELD-SFD-YASUO"], result.State.PlayerZones["P1"].Battlefields);
         Assert.Equal(4, result.State.CardObjects["P1-BATTLEFIELD-SFD-YASUO"].Power);
         Assert.True(result.State.CardObjects["P1-BATTLEFIELD-SFD-YASUO"].IsExhausted);
         Assert.Empty(result.State.StackItems);
@@ -2342,9 +2360,9 @@ public sealed partial class ConformanceFixtureRunnerTests
             {
                 ["P1"] = PlayerZones.Empty with
                 {
-                    Battlefields = ["P1-BATTLEFIELD-OPPONENT-CONTROLLED-ROAM"]
+                    Battlefields = ["P1-FIELD", "P1-BATTLEFIELD-OPPONENT-CONTROLLED-ROAM"]
                 },
-                ["P2"] = PlayerZones.Empty
+                ["P2"] = PlayerZones.Empty with { Battlefields = ["P2-FIELD"] }
             },
             CardObjects = new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
             {
@@ -2354,7 +2372,25 @@ public sealed partial class ConformanceFixtureRunnerTests
                     power: 4,
                     tags: [CardObjectTags.UnitCard, "游走"],
                     ownerId: "P2",
-                    controllerId: "P2")
+                    controllerId: "P2"),
+                ["P1-FIELD"] = new(
+                    "P1-FIELD",
+                    cardNo: "OGN·275/298",
+                    tags: [P6TokenFactoryCatalog.BattlefieldCardTag],
+                    ownerId: "P1",
+                    controllerId: "P1"),
+                ["P2-FIELD"] = new(
+                    "P2-FIELD",
+                    cardNo: "OGN·291/298",
+                    tags: [P6TokenFactoryCatalog.BattlefieldCardTag],
+                    ownerId: "P2",
+                    controllerId: "P1")
+            },
+            ObjectLocations = new Dictionary<string, ObjectLocationState>(StringComparer.Ordinal)
+            {
+                ["P1-BATTLEFIELD-OPPONENT-CONTROLLED-ROAM"] = new("P1", "BATTLEFIELD", "P1-FIELD"),
+                ["P1-FIELD"] = new("P1", "BATTLEFIELD", "P1-FIELD"),
+                ["P2-FIELD"] = new("P2", "BATTLEFIELD", "P2-FIELD")
             }
         };
 
@@ -2363,8 +2399,8 @@ public sealed partial class ConformanceFixtureRunnerTests
             new PlayerIntent("intent-p4-move-unit-precise-opponent-controlled-player-zone", "P1", "MOVE_UNIT"),
             new MoveUnitCommand(
                 "P1-BATTLEFIELD-OPPONENT-CONTROLLED-ROAM",
-                "BATTLEFIELD:P1-LEFT",
-                "BATTLEFIELD:P1-RIGHT",
+                "BATTLEFIELD:P1-FIELD",
+                "BATTLEFIELD:P2-FIELD",
                 ["ROAM"]),
             CancellationToken.None);
 
@@ -2374,8 +2410,8 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.DoesNotContain("MOVE_UNIT", result.ErrorMessage, StringComparison.Ordinal);
         Assert.Empty(result.Events);
         Assert.Equal(0, result.State.Tick);
-        Assert.Equal(["P1-BATTLEFIELD-OPPONENT-CONTROLLED-ROAM"], result.State.PlayerZones["P1"].Battlefields);
-        Assert.False(result.State.ObjectLocations.ContainsKey("P1-BATTLEFIELD-OPPONENT-CONTROLLED-ROAM"));
+        Assert.Equal(["P1-FIELD", "P1-BATTLEFIELD-OPPONENT-CONTROLLED-ROAM"], result.State.PlayerZones["P1"].Battlefields);
+        Assert.Equal("P1-FIELD", result.State.ObjectLocations["P1-BATTLEFIELD-OPPONENT-CONTROLLED-ROAM"].BattlefieldObjectId);
         Assert.Empty(result.State.StackItems);
     }
 
@@ -2486,8 +2522,8 @@ public sealed partial class ConformanceFixtureRunnerTests
             CancellationToken.None);
 
         Assert.False(result.Accepted);
-        Assert.Equal(ErrorCodes.UnsupportedCommand, result.ErrorCode);
-        Assert.Equal("精确战场移动路径暂未开放。", result.ErrorMessage);
+        Assert.Equal(ErrorCodes.UnsupportedCardBehavior, result.ErrorCode);
+        Assert.Equal("精确战场移动需要服务端已确认的战场牌信息。", result.ErrorMessage);
         Assert.DoesNotContain("MOVE_UNIT", result.ErrorMessage, StringComparison.Ordinal);
         Assert.Empty(result.Events);
         Assert.Equal(0, result.State.Tick);
@@ -2740,7 +2776,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.Empty(ConformanceFixtureRunner.CompareExpected(fixture, result));
         Assert.Equal(1, result.FinalState.Tick);
         Assert.Equal(new RunePool(0, 0), result.FinalState.RunePools["P1"]);
-        Assert.Equal(["P1-BATTLEFIELD-SFD-YASUO"], result.FinalState.PlayerZones["P1"].Battlefields);
+        Assert.Equal(["P1-FIELD", "P1-BATTLEFIELD-SFD-YASUO"], result.FinalState.PlayerZones["P1"].Battlefields);
         Assert.Equal(4, result.FinalState.CardObjects["P1-BATTLEFIELD-SFD-YASUO"].Power);
         Assert.True(result.FinalState.CardObjects["P1-BATTLEFIELD-SFD-YASUO"].IsExhausted);
         Assert.Empty(result.FinalState.StackItems);

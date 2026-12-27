@@ -111,7 +111,7 @@ public sealed partial class CoreRuleEngine
         AddFieldObjectToLocation(zones, controller, next.Zone, unitId);
         locations[unitId] = next;
         foreach (var gear in cards.Values.Where(c => c.Tags.Contains(CardObjectTags.EquipmentCard)
-            && c.AttachedToObjectId == unitId && IsObjectOnField(zones, c.ObjectId)).ToArray())
+            && c.AttachedToObjectId == unitId && IsObjectOnField(zones, c.ObjectId)).OrderBy(c => c.ObjectId, StringComparer.Ordinal).ToArray())
         {
             var gearController = EffectiveFieldControllerId(zones, gear.ObjectId, gear);
             var gearOrigin = FindFieldObjectLocation(zones, gear.ObjectId)!.Value;

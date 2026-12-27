@@ -78,10 +78,11 @@ var rankedLadderOnly = args.SequenceEqual(new[] { "--ranked-ladder-only" });
 var developmentResumeOnly = args.SequenceEqual(new[] { "--development-resume-only" });
 var socialFriendsMessagesOnly = args.SequenceEqual(new[] { "--social-friends-messages-only" });
 var playerAccountsOnly = args.SequenceEqual(new[] { "--player-accounts-only" });
+var storedViewsOnly = args.SequenceEqual(new[] { "--stored-views-only" });
 var accountDecksOnly = args.SequenceEqual(new[] { "--account-decks-only" });
 var deckPlazaOnly = args.SequenceEqual(new[] { "--deck-plaza-only" });
 var tournamentStoreOnly = args.SequenceEqual(new[] { "--tournament-store-only" });
-if (args.Length != 0 && !tournamentStoreOnly && !deckPlazaOnly && !homeStatsOnly && !socialFriendsMessagesOnly && !playerAccountsOnly && !accountDecksOnly && !sealedSeriesOnly && !openingRandomnessOnly && !optionalCostsOnly && !battlefieldPlayRecoveryOnly && !battlefieldPlayDamageOnly && !banishEffectPlayOnly && !hereLocationOnly && !fateWeaverOnly && !multiControllerOrderOnly && !emptyObservedRepeatOnly && !observedPlayWindowOnly && !ravenbloomPutHandOnly && !attachedPredictOnly && !copiedLastBreathOnly && !copiedDuelOnly && !empoweredInsightOnly && !pakaRevealOnly && !emptyRevealFollowupOnly && !pakaDualTypeRevealOnly && !hweiMoveDiscardTypesOnly && !destructionGraveyardOnly && !conditionalCounterPaymentOnly && !reversalTargetChoiceOnly && !spellRemakeDeclarationOnly && !candlelitPrivateLookOnly && !candlelitObservedPendingOnly && !candlelitOptionalObservedOnly && !candlelitLegendPendingOnly && !revealedHandPromptOrderOnly && !battlefieldSpellDamageOnly && !exhaustedLegendConfirmationOnly && !teemoCountedDamageOnly && !controllerDamageBonusOnly && !specialTriggerDamageBonusOnly && !roomSeatJournalOnly && !battlefieldStartControllerOnly && !battlefieldStartLabYouOnly && !deckPendingParentOnly && !wildClawReflexiveOnly && !lightningRushFlowOnly && !finalConquestScoreOnly && !burnoutActionCompletionOnly && !victoryCleanupGarenOnly && !battleResultContinuationOnly && !dravenFirstWinScoreOnly && !selectedFieldDamageOnly && !dravenBattleDeathOnly && !developmentResumeOnly && !rankedLadderOnly && !partition.IsPartition) throw new ArgumentException("Unknown PostgreSQL acceptance selector.");
+if (args.Length != 0 && !storedViewsOnly && !tournamentStoreOnly && !deckPlazaOnly && !homeStatsOnly && !socialFriendsMessagesOnly && !playerAccountsOnly && !accountDecksOnly && !sealedSeriesOnly && !openingRandomnessOnly && !optionalCostsOnly && !battlefieldPlayRecoveryOnly && !battlefieldPlayDamageOnly && !banishEffectPlayOnly && !hereLocationOnly && !fateWeaverOnly && !multiControllerOrderOnly && !emptyObservedRepeatOnly && !observedPlayWindowOnly && !ravenbloomPutHandOnly && !attachedPredictOnly && !copiedLastBreathOnly && !copiedDuelOnly && !empoweredInsightOnly && !pakaRevealOnly && !emptyRevealFollowupOnly && !pakaDualTypeRevealOnly && !hweiMoveDiscardTypesOnly && !destructionGraveyardOnly && !conditionalCounterPaymentOnly && !reversalTargetChoiceOnly && !spellRemakeDeclarationOnly && !candlelitPrivateLookOnly && !candlelitObservedPendingOnly && !candlelitOptionalObservedOnly && !candlelitLegendPendingOnly && !revealedHandPromptOrderOnly && !battlefieldSpellDamageOnly && !exhaustedLegendConfirmationOnly && !teemoCountedDamageOnly && !controllerDamageBonusOnly && !specialTriggerDamageBonusOnly && !roomSeatJournalOnly && !battlefieldStartControllerOnly && !battlefieldStartLabYouOnly && !deckPendingParentOnly && !wildClawReflexiveOnly && !lightningRushFlowOnly && !finalConquestScoreOnly && !burnoutActionCompletionOnly && !victoryCleanupGarenOnly && !battleResultContinuationOnly && !dravenFirstWinScoreOnly && !selectedFieldDamageOnly && !dravenBattleDeathOnly && !developmentResumeOnly && !rankedLadderOnly && !partition.IsPartition) throw new ArgumentException("Unknown PostgreSQL acceptance selector.");
 var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true };
 await using var dataSource = NpgsqlDataSource.Create(connectionString);
 await using (var connection = await dataSource.OpenConnectionAsync()) {
@@ -100,6 +101,12 @@ if (playerAccountsOnly)
 {
     await PlayerAccountsSqlAcceptance.RunAsync(dataSource, Path.Combine(output, "player-accounts"));
     Console.WriteLine("SCOPED_POSTGRES_ONLY: player-accounts; registration and sign-in passed.");
+    return;
+}
+if (storedViewsOnly)
+{
+    await StoredViewsSqlAcceptance.RunAsync(dataSource, Path.Combine(output, "stored-views"));
+    Console.WriteLine("SCOPED_POSTGRES_ONLY: stored-views");
     return;
 }
 if (accountDecksOnly)
@@ -488,9 +495,9 @@ await partition.RunAsync("core-opening", async () =>
         var counts = new { commands = reader.GetInt64(0), events = reader.GetInt64(1), states = reader.GetInt64(2), snapshots = reader.GetInt64(3), prompts = reader.GetInt64(4), currentSnapshots = reader.GetInt64(6), currentPrompts = reader.GetInt64(7) };
         await File.WriteAllTextAsync(Path.Combine(output, "sql-counts.json"), JsonSerializer.Serialize(new { submitted, counts }, json));
         Check(counts.commands == submitted && counts.events == expectedEventSequence && counts.events > 0 && counts.states == expectedFrames.Count
-            && counts.snapshots == 2 * expectedTicks.Count && counts.prompts == 2 * expectedTicks.Count
+            && counts.snapshots == 2 && counts.prompts == 2
             && counts.currentSnapshots == 2 && counts.currentPrompts == 2,
-            "SQL rows must retain accepted state/view history and both current player views: " + JsonSerializer.Serialize(counts, json));
+            "SQL rows must retain the accepted state history and only both current player views: " + JsonSerializer.Serialize(counts, json));
         var receipt = new { status = "REAL_POSTGRES_CORE_OPENING_RECOVERY_REPLAY_AND_TAMPER_PASS", databaseVersion = reader.GetString(5), host = settings.Host, port = settings.Port, database = settings.Database,
             executedAtUtc = DateTimeOffset.UtcNow, room, submitted, counts, expectedDistinctTicks = expectedTicks.Count, expectedStateFrames = expectedFrames.Count,
             checkpoints, tamperResults, finalStateHash = MatchStateHasher.Hash(current),
@@ -617,6 +624,7 @@ await partition.RunAsync("draven-battle-death", () => DravenBattleDeathSqlAccept
 await partition.RunAsync("sealed-series-recovery", () => SealedSeriesSqlAcceptance.RunAsync(dataSource, Path.Combine(output, "sealed-series-recovery")));
 await partition.RunAsync("development-resume", () => DevelopmentResumeSqlAcceptance.RunAsync(dataSource, Path.Combine(output, "development-resume")));
 await partition.RunAsync("player-accounts", () => PlayerAccountsSqlAcceptance.RunAsync(dataSource, Path.Combine(output, "player-accounts")));
+await partition.RunAsync("stored-views", () => StoredViewsSqlAcceptance.RunAsync(dataSource, Path.Combine(output, "stored-views")));
 await partition.RunAsync("social-friends-messages", () => SocialStoreSqlAcceptance.RunAsync(dataSource, Path.Combine(output, "social-friends-messages")));
 await partition.RunAsync("tournament-store", () => TournamentStoreSqlAcceptance.RunAsync(dataSource, Path.Combine(output, "tournament-store")));
 

@@ -2748,7 +2748,7 @@ def provided_armament_keyword_route(card: dict, clause: dict, sources: Sources) 
             'CombatKeywordAmount(unit.RuleDerivedTags ?? [], keyword)',
         ],
         'CoreRuleEngine.cs': [
-            'if (conditionalPowerAuras)\n        {\n            state = RecomputeRuleDerivedKeywords(state with { PlayerZones = playerZones });',
+            'if (conditionalPowerAuras)\n        {\n            state = RecomputeRuleDerivedKeywords(ReferenceEquals(state.PlayerZones, playerZones)\n                ? state : state with { PlayerZones = playerZones });',
             'cardObject = state.CardObjects.GetValueOrDefault(objectId) ?? cardObject;',
         ],
     }
@@ -4741,7 +4741,8 @@ def printed_alternative_echo_route(card: dict, clause: dict, sources: Sources) -
         "PrintedPowerCostRules.Combine(typed, cost.TypedPower)"])
     exact = exact and bool(re.search(r"effectRepeatCount\s*(?:=\s*1\s*\+|\+=)\s*echoCosts\.Count", payment))
     plan = member("CoreRuleEngine.cs", "TryBuildPlayCardPlan")
-    exact = exact and "TryBuildOptionalCostPlan(" in plan and "TryBuildRepeatExecutions(state, intent, command, behavior, targetObjectIds," in plan \
+    exact = exact and "TryBuildOptionalCostPlan(" in plan and "var playDeclaration = command;" in plan \
+        and "TryBuildRepeatExecutions(state, intent, playDeclaration, behavior, targetObjectIds," in plan \
         and "TryBuildPlayCardPlan(state, intent, command" in member("CoreRuleEngine.cs", "ResolvePlayCard") \
         and "TryBuildPlayCardPlan(state," in member("CoreRuleEngine.PlayCostPreview.cs", "PreviewPlayCard")
     prompts = member("MatchSession.cs", "PlayCardOptionalCostChoicesForBehavior")
@@ -4758,7 +4759,8 @@ def printed_alternative_echo_route(card: dict, clause: dict, sources: Sources) -
     exact = exact and "CoreRuleEngine.ValidDistinctRepeatModes(item)" in member("MatchRecovery.cs", "ValidateSpellContinuations")
     resolve = member("CoreRuleEngine.Repeats.cs", "ResolveSeparateSpellExecutions")
     exact = exact and all(marker in resolve for marker in ["index < executions.Count", "ResolveStackItemEffect(current, item",
-        "EffectRepeatCount = 1, RepeatExecutions = null, PlayCost = null", "SPELL_EXECUTION_COMPLETED"])
+        "EffectRepeatCount = 1, RepeatExecutions = null, PlayCost = null", "events.Add(SpellExecutionCompleted(original, index))"])
+    exact = exact and "SPELL_EXECUTION_COMPLETED" in member("CoreRuleEngine.Repeats.cs", "SpellExecutionCompleted")
     paths = [prefix + path for path in ["EchoCostRules.cs", "CoreRuleEngine.cs", "CoreRuleEngine.Repeats.cs",
         "CoreRuleEngine.PlayCostPreview.cs", "MatchSession.cs", "MatchRecovery.cs"]]
     if exact:

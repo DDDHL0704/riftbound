@@ -26,7 +26,7 @@ public sealed partial class CoreRuleEngine
     {
         foreach (var source in state.CardObjects.Values.Where(source => !source.IsFaceDown
             && (source.Tags.Contains(CardObjectTags.UnitCard) || source.Tags.Contains(CardObjectTags.EquipmentCard))
-            && IsObjectOnField(state.PlayerZones, source.ObjectId)))
+            && IsObjectOnField(state.PlayerZones, source.ObjectId)).OrderBy(source => source.ObjectId, StringComparer.Ordinal))
         {
             var controller = EffectiveFieldControllerId(state.PlayerZones, source.ObjectId, source);
             foreach (var instance in AttachedRuleTextRules.Instances(state, source).Where(i => MovedEnemyStunDefinition(i.CardNo)))

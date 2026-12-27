@@ -146,8 +146,10 @@ public sealed class LegacyLuxRepeatTests
         await game.ColdCheckpoint();
         await game.Top();
         Assert.Equal("BF", game.State.ObjectLocations["A"].BattlefieldObjectId);
-        Assert.Equal(2, game.Events().Count(row => row.Event.Kind == "ABILITY_EXECUTION_COMPLETED"));
-        Assert.Equal(2, game.Events().Count(row => row.Event.Kind == "SPELL_EXECUTION_COMPLETED"));
+        var events = game.Events();
+        foreach (var kind in new[] { "ABILITY_EXECUTION_COMPLETED", "SPELL_EXECUTION_COMPLETED" })
+            Assert.Equal([0, 1], events.Where(row => row.Event.Kind == kind)
+                .Select(row => Assert.IsType<int>(row.Event.Payload["executionIndex"])));
         Assert.Single(game.State.CardPlays.Finalized);
         await game.Replay();
     }

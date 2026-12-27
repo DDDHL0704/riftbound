@@ -36,6 +36,48 @@ public sealed class DeckPlayPendingBeforeParentTests
         await RideTheWindCurrentMovementTests.Replay(initial, driver);
     }
 
+    [Theory]
+    [InlineData(DeckPlaySequenceTests.BlindFury, "P2", "RAD·032/167")]
+    [InlineData(DeckPlaySequenceTests.BlindFury, "P2", "RAD·152/167")]
+    [InlineData(SingleDeckPlaySequenceTests.VoidRush, "P1", "RAD·032/167")]
+    public async Task AQueuedSpellRestoresBeforeItsTargetsOrModesAreDeclared(string parent, string owner, string spell)
+    {
+        var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "PARENT", parent, "P1", "HAND");
+        state = RadGearTestPosition.Put(state, "GATE", "SFD·078/221", "P1", "BASE");
+        var source = owner + "-D0";
+        var game = new VenBasicFlowSpellTests.Driver(DeckPlaySequenceTests.TopCard(state, source, spell));
+        await game.Act("P1", new ActivateAbilityCommand("GATE", P4ActivatedAbilityCatalog.NextSpellEchoAbilityId, []));
+        await game.Top();
+        await game.PlayQuoted("P1", new("PARENT", parent, [], OptionalCosts: ["ECHO"]));
+        await game.Top();
+        await Select(source);
+        var queued = Assert.Single(game.State.StackItems, i => i.DeckPlayPendingCard is not null);
+        Assert.Empty(queued.TargetObjectIds);
+        Assert.Null(queued.ModeExecutions);
+        Assert.Equal(1, game.State.PendingCardChoice!.DeckContext!.ExecutionIndex);
+        await game.ColdCheckpoint();
+
+        var second = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice).LegalObjectIds[0];
+        await Select(second);
+        Assert.Equal(source, Assert.Single(game.State.PendingEffectPlay!.Sources).Key);
+        await game.ColdCheckpoint();
+        var rite = spell == "RAD·032/167";
+        await game.Act("P1", rite ? new PlayCardCommand(source, spell, ["ALLY"])
+            : new PlayCardCommand(source, spell, [], ModeChoices: [new("DAMAGE", ["ENEMY"]), new("MIGHT", ["ALLY"])]));
+        await game.Act("P1", new PlayCardCommand(second, "OGN·219/298", []));
+        await game.Top();
+        Assert.Equal(rite ? 2 : 1, game.State.CardObjects["ALLY"].UntilEndOfTurnPowerModifier);
+        Assert.Equal(rite ? 0 : 2, game.State.CardObjects["ENEMY"].Damage);
+        Assert.Contains(source, game.State.PlayerZones[owner].Graveyard);
+        await game.Replay();
+
+        async Task Select(string id)
+        {
+            var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            await game.Act(choice.PlayerId, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [id]));
+        }
+    }
+
     [Fact]
     public async Task BrightFutureFinishesAllBanishAndRecycleSelectionsBeforeItsFirstPlayInstruction()
     {

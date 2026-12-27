@@ -91,7 +91,8 @@ public sealed partial class CoreRuleEngine
     internal static bool ValidSpellModeExecutions(MatchState state, StackItemState item)
     {
         var spec = CardBehaviorRegistry.TryGetByCardNo(item.CardNo ?? "", out var root) ? root.SpellModes : null;
-        if (spec is null || StackObjectRules.IsAbility(item)) return item.ModeExecutions is null && item.CompletedModeExecutions == 0;
+        if (spec is null || StackObjectRules.IsAbility(item) || IsUnconfirmedDeckInstruction(item))
+            return item.ModeExecutions is null && item.CompletedModeExecutions == 0;
         if (item.ModeExecutions is not { } modes || item.RepeatExecutions is not null
             || item.EffectRepeatCount < 1 || modes.Count != (long)item.EffectRepeatCount * spec.RequiredModes
             || item.CompletedModeExecutions < 0 || item.CompletedModeExecutions >= modes.Count) return false;
@@ -124,6 +125,10 @@ public sealed partial class CoreRuleEngine
             : item.EffectKind == modes[item.CompletedModeExecutions].Execution.EffectKind
                 && item.TargetObjectIds.SequenceEqual(modes[item.CompletedModeExecutions].Execution.TargetObjectIds);
     }
+
+    // Deck observations distinguish individual modes. Events group those modes by spell execution.
+    private static int SpellExecutionIndex(StackItemState item, int index)
+        => item.ModeExecutions is { } modes ? index / (modes.Count / item.EffectRepeatCount) : index;
 
     private static StackResolutionResult ResolveSpellModes(MatchState state, StackItemState original)
     {
@@ -158,7 +163,7 @@ public sealed partial class CoreRuleEngine
                     StackItems = result.StackItems!.Select(i => i.StackItemId == original.StackItemId ? suspended : i).ToArray() };
             }
             events.Add(new("SPELL_MODE_COMPLETED", "已完成所选模式", new Dictionary<string, object?> {
-                ["stackItemId"] = original.StackItemId, ["mode"] = modes[index].Mode, ["executionIndex"] = index }));
+                ["stackItemId"] = original.StackItemId, ["mode"] = modes[index].Mode, ["executionIndex"] = SpellExecutionIndex(original, index) }));
             current = current with { PlayerZones = result.PlayerZones, CardObjects = result.CardObjects,
                 RunePools = result.RunePools, PlayerScores = result.PlayerScores, PlayerExperience = result.PlayerExperience,
                 UntilEndOfTurnEffects = result.UntilEndOfTurnEffects, RngCursor = result.RngCursor,
