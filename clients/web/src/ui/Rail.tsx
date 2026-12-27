@@ -37,6 +37,7 @@ import { LogText, PaymentText, RevealedCards } from "./LogLine";
 import { useDisplayName, useNameOf } from "./Name";
 import { itemised } from "../game/logFacts";
 import { fullGroups, logGroups, logRows } from "../game/logGroups";
+import { gameOf } from "../game/plays";
 import { handleIn, renameIn } from "../game/logNames";
 
 type RailProps = {
@@ -1019,7 +1020,7 @@ const LOG_KEY = "riftbound.web.fullLog";
  * The rail's lower half: the match record and the room chat, one tab each. Opponent lines that come in while
  * the record is showing put a count on the chat tab until it is opened.
  */
-function Records({ state, snapshot, objects }: { state: ClientState; snapshot: Snapshot; objects: Record<string, GameObject> }) {
+export function Records({ state, snapshot, objects }: { state: ClientState; snapshot: Snapshot; objects: Record<string, GameObject> }) {
   const meId = state.handle;
   const [tab, setTab] = useState<"log" | "chat">("log");
   // The unsent chat line lives here, not in the chat tab, so a look at the record does not wipe it.
@@ -1050,6 +1051,9 @@ function Records({ state, snapshot, objects }: { state: ClientState; snapshot: S
       }
       return !on;
     });
+  // A best of three goes on in the same room, and each of its games has a record of its own.
+  const game = gameOf(snapshot);
+  const entries = useMemo(() => state.log.filter((e) => e.game === game), [state.log, game]);
   const last = state.chat[state.chat.length - 1]?.id ?? "";
   const [read, setRead] = useState(last);
   useEffect(() => {
@@ -1072,8 +1076,8 @@ function Records({ state, snapshot, objects }: { state: ClientState; snapshot: S
           </button>
         )}
       </div>
-      {/* The two readings share no rows: each opens on the newest one. */}
-      {tab === "log" ? <Log key={full ? "full" : "key"} entries={state.log} objects={objects} meId={meId} oppId={Object.keys(snapshot.players).find((id) => id !== meId)} full={full} /> : <Chat lines={state.chat} snapshot={snapshot} meId={meId} draft={draft} focus={focusChat} />}
+      {/* The two readings share no rows, nor do two games: each opens on the newest one. */}
+      {tab === "log" ? <Log key={`${full} ${game}`} entries={entries} objects={objects} meId={meId} oppId={Object.keys(snapshot.players).find((id) => id !== meId)} full={full} /> : <Chat lines={state.chat} snapshot={snapshot} meId={meId} draft={draft} focus={focusChat} />}
     </section>
   );
 }

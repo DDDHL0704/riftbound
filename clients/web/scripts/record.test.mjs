@@ -12,14 +12,20 @@ const deaf = { addEventListener() {}, removeEventListener() {} };
 const store = { getItem: () => null, setItem() {}, removeItem() {} };
 Object.assign(globalThis, deaf, {
   window: globalThis,
-  document: { ...deaf, body: {}, querySelector: () => null },
+  document: { ...deaf, body: {}, documentElement: { dataset: {}, style: { setProperty() {} } }, querySelector: () => null },
   localStorage: store,
   sessionStorage: store,
-  location: { search: "" },
+  location: new URL("http://127.0.0.1/"),
   HTMLIFrameElement: class {},
 });
 const { DRAWN, useDrawnRows } = (await runnerImport("./src/ui/table/drawnRows.ts", { configFile: false })).module;
-const { GameClient } = (await runnerImport("./src/net/client.ts", { configFile: false })).module;
+// The page's own client and the rail that draws its log share what both import.
+const both = {
+  name: "both",
+  resolveId: (id) => (id === "virtual:both" ? "\0both" : null),
+  load: (id) => (id === "\0both" ? 'export { GameClient } from "/src/net/client.ts"; export { Records } from "/src/ui/Rail.tsx";' : null),
+};
+const { GameClient, Records } = (await runnerImport("virtual:both", { configFile: false, plugins: [both] })).module;
 const { logRows } = (await runnerImport("./src/game/logGroups.ts", { configFile: false })).module;
 
 const ROW = 20;
@@ -58,9 +64,57 @@ beforeEach(() => {
 
 test("the log keeps every line of a long match", () => {
   const client = new GameClient();
-  for (let i = 0; i < 1400; i++) client.pushLog([{ tick: i, kind: "PRIORITY_PASSED", text: `${i}`, tone: "event" }]);
+  for (let i = 0; i < 1400; i++) client.pushLog([{ tick: i, game: 1, kind: "PRIORITY_PASSED", text: `${i}`, tone: "event" }]);
   const { log } = client.getState();
   assert.deepEqual([log.length, log[0].text, log.at(-1).text], [1400, "0", "1399"]);
+});
+
+/** A step of the game as the server tells of it: 甲 plays a card. */
+const step = (gameNumber, step) => ({
+  roomId: "RB-1",
+  playerId: "甲",
+  serverTick: step,
+  eventPosition: { gameNumber, step, previousStep: step - 1, turnNumber: 1, turnPlayerId: "甲", nextTurnNumber: 1, nextTurnPlayerId: "甲" },
+  payload: [{ kind: "CARD_PLAYED", description: `第 ${gameNumber} 局第 ${step} 步`, payload: { playerId: "甲", cardNo: "赐面守侍" } }],
+});
+const seated = () => {
+  const client = new GameClient();
+  client.state = { ...client.state, roomId: "RB-1", handle: "甲" };
+  return client;
+};
+
+test("a step that the history brought before its own message came in is written down once, and still plays out", () => {
+  const client = seated();
+  client.takeEvents(step(1, 4));
+  // What the history adds is the same lines, tagged with the same game and step.
+  client.pushLog(client.eventEntries(step(1, 5)));
+  const { plays } = client.state;
+  client.takeEvents(step(1, 5));
+  assert.deepEqual(client.state.log.map((e) => [e.game, e.step]), [[1, 4], [1, 5]]);
+  assert.equal(client.state.plays, plays);
+  assert.equal(client.state.eventBatches.length, 2);
+  client.takeEvents(step(1, 6));
+  client.takeEvents(step(2, 5));
+  assert.deepEqual(client.state.log.map((e) => [e.game, e.step]), [[1, 4], [1, 5], [1, 6], [2, 5]]);
+});
+
+test("the next game of a series starts a record of its own, on its newest line", () => {
+  const client = seated();
+  for (const m of [step(1, 1), step(1, 2), step(2, 3)]) client.takeEvents(m);
+  const shown = (series) => {
+    let drawn;
+    const Page = () => {
+      drawn = Records({ state: client.state, snapshot: { players: { 甲: {}, 乙: {} }, series }, objects: {} });
+      return null;
+    };
+    flushSync(() => createRoot({ nodeType: 1, tagName: "DIV", ownerDocument: deaf, ...deaf }).render(createElement(Page)));
+    const log = drawn.props.children.find((c) => c?.props?.entries);
+    return { key: log.key, steps: log.props.entries.map((e) => e.step) };
+  };
+  const [first, second] = [shown({ gameNumber: 1 }), shown({ gameNumber: 2 })];
+  assert.deepEqual([first.steps, second.steps], [[1, 2], [3]]);
+  assert.notEqual(first.key, second.key, "what was opened and how far it was scrolled belong to the last game");
+  assert.deepEqual(shown(null).steps, [1, 2], "a match of one game");
 });
 
 test("while it follows the match only the newest rows are drawn", async () => {

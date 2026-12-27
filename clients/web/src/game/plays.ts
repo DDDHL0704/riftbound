@@ -41,7 +41,8 @@ export type Plays = {
 
 let seq = 0;
 
-const gameOf = (s: Snapshot | null) => s?.series?.gameNumber ?? 1;
+/** Which game of the match a snapshot shows: the first where only one is played. */
+export const gameOf = (s: Snapshot | null) => s?.series?.gameNumber ?? 1;
 
 // The server redacts what a viewer may not see: a hidden object's card number is null or "HIDDEN".
 const visible = (cardNo: unknown) => (typeof cardNo === "string" && cardNo && cardNo !== "HIDDEN" ? cardNo : null);

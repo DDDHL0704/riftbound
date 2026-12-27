@@ -7,7 +7,7 @@ import { recordLine } from "../game/endReason";
 import { logFacts, type LogFacts } from "../game/logFacts";
 import { saveMatchDeck, saveRegisteredDeck } from "../game/matchDeck";
 import { movePracticeSetup } from "../game/practiceRooms";
-import { playsFromHistory, recordPlays, settlePlays, type Plays } from "../game/plays";
+import { gameOf, playsFromHistory, recordPlays, settlePlays, type Plays } from "../game/plays";
 import { revealedCards } from "../game/reveal";
 import { isUndoRewind, restoredText } from "../game/rewind";
 import type {
@@ -57,7 +57,8 @@ export type LogEntry = {
   tone: "event" | "error" | "info";
   cards?: string[];
   settled?: boolean;
-  game?: number;
+  /** The game of the match it belongs to: each has a record of its own. */
+  game: number;
   step?: number;
 } & LogFacts;
 
@@ -584,11 +585,11 @@ export class GameClient {
     return target && isUndoRewind(target) ? restoredText(target.turnNumber) : e.description;
   }
 
-  /** The log lines for one event batch, tagged with its game and step when the server sends its position. */
+  /** The log lines for one event batch, tagged with its game, and with its step when the server sends its position. */
   private eventEntries(m: ServerMessage<GameEvent[]>): Omit<LogEntry, "id">[] {
     const events = m.payload || [];
     const facts = logFacts(events);
-    const at = m.eventPosition ? { game: m.eventPosition.gameNumber, step: m.eventPosition.step } : {};
+    const at = m.eventPosition ? { game: m.eventPosition.gameNumber, step: m.eventPosition.step } : { game: gameOf(this.state.snapshot) };
     return events.flatMap((e, i) => {
       // A draft's 104 confirmations name no card: the log is about the game.
       if (e.kind === "DRAFT_PICKED") return [];
@@ -643,6 +644,19 @@ export class GameClient {
         snapshot,
       ),
     });
+  }
+
+  /** What just happened in the game: it plays out on the table, and goes into the log and the list of plays. */
+  private takeEvents(m: ServerMessage<GameEvent[]>) {
+    // The room just left may still send some. One opened from here has its number by now: Joined comes first.
+    if (m.playerId !== this.state.handle || !sameRoom(m.roomId, this.state.roomId)) return;
+    const events = m.payload || [];
+    this.set({ eventBatches: [...this.state.eventBatches, { seq: ++seq, events }].slice(-20) });
+    // After a reconnect the history can bring a step before its own message comes in; it is written down once.
+    const at = m.eventPosition;
+    if (at && this.state.log.some((e) => e.game === at.gameNumber && e.step === at.step)) return;
+    this.set({ plays: recordPlays(this.state.plays, events, this.state.snapshot) });
+    this.pushLog(this.eventEntries(m));
   }
 
   private pushLog(entries: Omit<LogEntry, "id">[]) {
@@ -838,16 +852,7 @@ export class GameClient {
       if (m.playerId !== this.state.handle || !isCurrent(m.roomId, m.payload.snapshotTick, this.state)) return;
       this.set({ prompt: m.payload });
     });
-    connection.on("Events", (m: ServerMessage<GameEvent[]>) => {
-      // The room just left may still send some. One opened from here has its number by now: Joined comes first.
-      if (m.playerId !== this.state.handle || !sameRoom(m.roomId, this.state.roomId)) return;
-      const events = m.payload || [];
-      this.set({
-        eventBatches: [...this.state.eventBatches, { seq: ++seq, events }].slice(-20),
-        plays: recordPlays(this.state.plays, events, this.state.snapshot),
-      });
-      this.pushLog(this.eventEntries(m));
-    });
+    connection.on("Events", (m: ServerMessage<GameEvent[]>) => this.takeEvents(m));
     connection.on("Chat", (m: ServerMessage<ChatMessage>) => {
       const c = m.payload;
       if (m.roomId !== this.state.roomId || !c?.text) return;
@@ -867,7 +872,7 @@ export class GameClient {
         Object.assign(seat, { code, text });
         return;
       }
-      this.pushLog([{ tick: m.serverTick, kind: code, text, tone: "error" }]);
+      this.pushLog([{ tick: m.serverTick, game: gameOf(this.state.snapshot), kind: code, text, tone: "error" }]);
       const inRoom = this.state.phase === "room";
       // The lobby has no log to read, so a refused room request has to say so here. One still on its way from the room
       // just left would only cover the reason for leaving it.

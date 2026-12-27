@@ -24,16 +24,17 @@ const request = { requestStep: 9, requesterPlayerId: "opp", targetStep: 4 };
 
 let change, sent, root;
 const Table = () => {
-  const [now, set] = useState({ snapshot: {}, prompt: null });
+  const [now, set] = useState({ snapshot: {}, prompt: null, pending: false });
   change = (more) => {
-    if (more.prompt) client.state = { ...client.state, prompt: more.prompt };
+    client.state = { ...client.state, ...more };
     flushSync(() => set((was) => ({ ...was, ...more })));
   };
-  useAutoPass(true, now.snapshot, now.prompt, false, false);
+  useAutoPass(true, now.snapshot, now.prompt, false, now.pending);
   return null;
 };
 beforeEach(() => {
   sent = [];
+  client.state = { ...client.state, snapshot: {}, prompt: null, pending: false };
   client.submit = async (cmd) => void sent.push(cmd.cmdType);
   mock.timers.enable({ apis: ["setTimeout"] });
   root = createRoot({ nodeType: 1, tagName: "DIV", ownerDocument: deaf, ...deaf });
@@ -70,4 +71,44 @@ test("a request that comes in during the beat stops it", () => {
   change({ prompt: asked("P2") });
   mock.timers.tick(5000);
   assert.deepEqual(sent, []);
+});
+
+test("a prompt that offers an answer to a rewind holds it as well, though the snapshot does not say so yet", () => {
+  const offers = (...actions) => actions.map((action) => ({ action, requestStep: 9 }));
+  for (const rewindCandidates of [offers("ACCEPT_REWIND", "REJECT_REWIND"), offers("CANCEL_REWIND")]) {
+    change({ prompt: { ...asked("P1"), rewindCandidates } });
+    mock.timers.tick(5000);
+    assert.deepEqual(sent, []);
+  }
+  change({ prompt: { ...asked("P2"), rewindCandidates: offers("REQUEST_REWIND") } });
+  mock.timers.tick(800);
+  assert.deepEqual(sent, ["PASS_PRIORITY"], "the offer to ask for one holds nothing");
+});
+
+test("while a command is on its way the beat waits, and starts once that is answered", () => {
+  // The answer to a refused rewind comes in after the new prompt it led to.
+  change({ pending: true });
+  change({ prompt: asked("P1") });
+  mock.timers.tick(5000);
+  assert.deepEqual(sent, []);
+  change({ pending: false });
+  mock.timers.tick(600);
+  assert.deepEqual(sent, []);
+  mock.timers.tick(200);
+  assert.deepEqual(sent, ["PASS_PRIORITY"]);
+});
+
+test("a prompt is passed once, whatever became of the pass, until it is sent again", () => {
+  change({ prompt: asked("P1") });
+  mock.timers.tick(800);
+  for (let i = 0; i < 3; i++) {
+    change({ pending: true });
+    change({ pending: false });
+    mock.timers.tick(5000);
+  }
+  assert.deepEqual(sent, ["PASS_PRIORITY"]);
+  // Back after a dropped connection the server asks the same again.
+  change({ prompt: asked("P1") });
+  mock.timers.tick(800);
+  assert.deepEqual(sent, ["PASS_PRIORITY", "PASS_PRIORITY"]);
 });

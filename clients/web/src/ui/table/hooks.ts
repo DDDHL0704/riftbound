@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { client } from "../../net/client";
 import { enabledCandidate } from "../../game/actions";
 import { switchPreference, turnChimeOn } from "../../game/prefs";
+import { rewindPending } from "../../game/rewind";
 import { cue, wantAmbience } from "../../game/sound";
 import type { GameObject, Prompt, Snapshot } from "../../game/types";
 import { holdToRead, listenCardZoom, type CardZoomTarget, type HoverHandler } from "../Card";
@@ -185,12 +186,15 @@ export async function setStopAtEveryWindow(enabled: boolean) {
 
 /**
  * Auto-pass: in a priority or focus window where this player has nothing at all to respond with,
- * pass after a short beat. Any playable card or ability (`respondable`) or a half-built choice (`busy`) stops it, and
- * so does a rewind one of the players has asked for: the pass would end the request before it is answered. Once it is
- * settled the beat starts again.
+ * pass after a short beat. Any playable card or ability (`respondable`) stops it, and so does a half-built choice or a
+ * command still on its way (`busy`), and a rewind one of the players has asked for: the pass would end the request
+ * before it is answered. Once that is settled the beat starts again.
  */
 export function useAutoPass(enabled: boolean, snapshot: Snapshot, prompt: Prompt | null, respondable: boolean, busy: boolean) {
-  const rewinding = Boolean(snapshot.rewindRequest);
+  const rewinding = rewindPending(snapshot, prompt);
+  // Each prompt is passed once: a pass that was refused is the player's to make, and one that went through is not
+  // repeated while the next prompt is on its way.
+  const passed = useRef<Prompt | null>(null);
   useEffect(() => {
     if (!enabled || !prompt?.actionable || busy || rewinding) return;
     const type = prompt.view?.type;
@@ -199,7 +203,9 @@ export function useAutoPass(enabled: boolean, snapshot: Snapshot, prompt: Prompt
     const passAction = enabledCandidate(prompt, "PASS_PRIORITY") ? "PASS_PRIORITY" : enabledCandidate(prompt, "PASS_FOCUS") ? "PASS_FOCUS" : null;
     if (!passAction) return;
     const t = setTimeout(() => {
-      if (client.state.prompt?.promptId === prompt.promptId) void client.submit({ cmdType: passAction });
+      if (passed.current === prompt || client.state.pending || client.state.prompt?.promptId !== prompt.promptId) return;
+      passed.current = prompt;
+      void client.submit({ cmdType: passAction });
     }, 700);
     return () => clearTimeout(t);
   }, [enabled, prompt, respondable, busy, rewinding]);
