@@ -37,7 +37,10 @@ export function listenCardZoom(fn: (z: CardZoomTarget) => void) {
   };
 }
 const HOLD_MS = 450;
-export const HOLD_SLOP = 10;
+/** So many pixels of the screen, in the page's own: a phone shows the table scaled down, and a finger is as big as ever. */
+export const onScreen = (px: number) => px / (window.visualViewport?.scale ?? 1);
+/** How far a finger strays and still holds the card it is on. */
+export const holdSlop = () => onScreen(10);
 let lastTouchDown = 0;
 
 /** Touch handlers for anything that previews a card on hover (cards, gear tags, battlefields); `from` is that thing, if not the element they are put on. */
@@ -65,7 +68,7 @@ function holdToZoom(e: PointerEvent | globalThis.PointerEvent, target: CardZoomT
     window.removeEventListener("pointercancel", end);
   };
   const move = (m: globalThis.PointerEvent) => {
-    if (!open && m.pointerId === pointerId && Math.hypot(m.clientX - x0, m.clientY - y0) > HOLD_SLOP) stop();
+    if (!open && m.pointerId === pointerId && Math.hypot(m.clientX - x0, m.clientY - y0) > holdSlop()) stop();
   };
   const end = (u: globalThis.PointerEvent) => {
     if (u.pointerId !== pointerId) return;
@@ -82,8 +85,8 @@ function holdToZoom(e: PointerEvent | globalThis.PointerEvent, target: CardZoomT
   window.addEventListener("pointercancel", end);
 }
 
-/** The click that follows the lift belongs to the hold, not to the card. If none comes, the next press or key ends the wait: its own click counts. */
-function swallowClick() {
+/** The click that follows the lift belongs to the hold or the drag, not to the card. If none comes, the next press or key ends the wait: its own click counts. */
+export function swallowClick() {
   const done = new AbortController();
   const swallow = (c: Event) => {
     c.preventDefault();
@@ -138,6 +141,7 @@ export function Card({ cardNo, object, size = "board", faceDown, peek, marks = [
     peek ? "card--peek" : "",
     exhausted ? "card--exhausted" : "",
     onClick ? "card--interactive" : "",
+    onPointerDown ? "card--grab" : "",
     ...marks.filter(Boolean).map((m) => `card--${m}`),
   ].join(" ");
 
