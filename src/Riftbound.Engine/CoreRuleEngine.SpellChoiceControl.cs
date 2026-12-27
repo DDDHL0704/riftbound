@@ -97,9 +97,9 @@ public sealed partial class CoreRuleEngine
             {
                 ApplyReplacementResourceAction(context, zones, cards, pools, player, resource, events); continue;
             }
-            if (selected.StartsWith("TAP_RUNE:", StringComparison.Ordinal))
+            if (TryParseTapRunePaymentOptionalCost(selected, out var tappedRune))
             {
-                ApplyRuleChoiceTapRuneResource(context, zones, cards, pools, player, selected[9..], events); continue;
+                ApplyRuleChoiceTapRuneResource(context, zones, cards, pools, player, tappedRune, events); continue;
             }
             string? traitToSpend = selected.StartsWith("PAY:TRAIT:", StringComparison.Ordinal) ? selected[10..] : null;
             if (selected.StartsWith("PAY:RUNE:", StringComparison.Ordinal))

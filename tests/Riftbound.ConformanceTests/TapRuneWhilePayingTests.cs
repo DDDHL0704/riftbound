@@ -49,7 +49,8 @@ public sealed class TapRuneWhilePayingTests
         await Choose(game, "RESOURCE:STELE:", ":" + P4ActivatedAbilityCatalog.AncientSteleConversionOptionalCostPrefix + "1");
         await Choose(game, "SETT:ALLY:LEGEND:ANY");
         Assert.Equal((0, 0), (game.State.RunePools["P1"].Mana, game.State.RunePools["P1"].TotalPower));
-        Assert.Superset(new HashSet<string> { "ALLY", "RUNE" }, game.State.PlayerZones["P1"].Base.ToHashSet());
+        Assert.Contains("RUNE", game.State.PlayerZones["P1"].Base);
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Base);
         await game.Replay();
     }
 
@@ -107,11 +108,17 @@ public sealed class TapRuneWhilePayingTests
         if (card == "ALTAR")
         {
             state = Put(Put(state, "ALLY", "OGN·210/298", "P1", "BASE"), "ENEMY", "OGN·219/298", "P2", "BATTLEFIELD", "BF");
-            var battle = new Driver(state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(mana, 2) } });
+            // The defender controls the Altar before P1 initiates the battle.
+            var battle = new Driver(state with
+            {
+                CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+                    ["BF"] = state.CardObjects["BF"] with { ControllerId = "P2" } },
+                RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(mana, 2) }
+            });
             await battle.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:BF", []));
-            while (battle.State.FocusPlayerId is { } player) await battle.Act(player, new PassFocusCommand());
-            if (battle.State.PendingRuleChoice is null)
-                await battle.Act("P1", new DeclareBattleCommand("BF", ["ALLY"], ["ENEMY"], ["COMBAT_ASSIGNMENT"]));
+            await BattleLimitedTestSupport.PassFocus(battle);
+            var combat = battle.State.BattleState;
+            await battle.Act("P1", new DeclareBattleCommand("BF", combat.AttackerObjectIds, combat.DefenderObjectIds, ["COMBAT_ASSIGNMENT"]));
             return battle;
         }
         state = Put(Put(state, "LEGEND", "OGN·269/298", "P1", "LEGEND"), "REVENGE", Revenge, "P1", "HAND");

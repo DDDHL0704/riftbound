@@ -90,9 +90,9 @@ public sealed partial class CoreRuleEngine
                 preview: context with { PendingPayment = null });
             if (selected == "DECLINE") return false;
             if (selected == "PAY") return true;
-            if (selected.StartsWith("TAP_RUNE:", StringComparison.Ordinal))
+            if (TryParseTapRunePaymentOptionalCost(selected, out var tappedRune))
             {
-                ApplyRuleChoiceTapRuneResource(context, zones, cards, pools, payer, selected[9..], events); continue;
+                ApplyRuleChoiceTapRuneResource(context, zones, cards, pools, payer, tappedRune, events); continue;
             }
             ApplyReplacementResourceAction(context, zones, cards, pools, payer, resources.Single(r => r.Choice.Id == selected), events);
         }
