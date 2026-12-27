@@ -1630,6 +1630,7 @@ public sealed partial class MatchSession
                 [seed.P2] = Zones(
                     mainDeck: [],
                     runeDeck: [],
+                    battlefields: ["P2-BATTLEFIELD-KNOWN-MOVE-DESTINATION"],
                     legendZone: ["P2-LEGEND-001"],
                     championZone: ["P2-CHAMPION-001"])
             },
@@ -1652,7 +1653,13 @@ public sealed partial class MatchSession
                     "P1-BATTLEFIELD-UNKNOWN-MOVE-DESTINATION",
                     tags: [P6TokenFactoryCatalog.BattlefieldCardTag],
                     ownerId: seed.P1,
-                    controllerId: seed.P1)
+                    controllerId: seed.P1),
+                ["P2-BATTLEFIELD-KNOWN-MOVE-DESTINATION"] = new(
+                    "P2-BATTLEFIELD-KNOWN-MOVE-DESTINATION",
+                    cardNo: "OGN·291/298",
+                    tags: [P6TokenFactoryCatalog.BattlefieldCardTag],
+                    ownerId: seed.P2,
+                    controllerId: seed.P2)
             });
 
         return state with
@@ -1670,7 +1677,11 @@ public sealed partial class MatchSession
                 ["P1-BATTLEFIELD-UNKNOWN-MOVE-DESTINATION"] = new(
                     seed.P1,
                     "BATTLEFIELD",
-                    "P1-BATTLEFIELD-UNKNOWN-MOVE-DESTINATION")
+                    "P1-BATTLEFIELD-UNKNOWN-MOVE-DESTINATION"),
+                ["P2-BATTLEFIELD-KNOWN-MOVE-DESTINATION"] = new(
+                    seed.P2,
+                    "BATTLEFIELD",
+                    "P2-BATTLEFIELD-KNOWN-MOVE-DESTINATION")
             }
         };
     }

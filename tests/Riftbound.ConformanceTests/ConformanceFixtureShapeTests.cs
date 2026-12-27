@@ -6637,7 +6637,7 @@ public sealed class ConformanceFixtureShapeTests
                         "P1-BATTLEFIELD-UNKNOWN-MOVE-DESTINATION"
                     ]
                 },
-                ["P2"] = PlayerZones.Empty
+                ["P2"] = PlayerZones.Empty with { Battlefields = ["P2-BATTLEFIELD-KNOWN-MOVE-DESTINATION"] }
             },
             cardObjects: new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
             {
@@ -6658,13 +6658,20 @@ public sealed class ConformanceFixtureShapeTests
                     "P1-BATTLEFIELD-UNKNOWN-MOVE-DESTINATION",
                     tags: [P6TokenFactoryCatalog.BattlefieldCardTag],
                     ownerId: "P1",
-                    controllerId: "P1")
+                    controllerId: "P1"),
+                ["P2-BATTLEFIELD-KNOWN-MOVE-DESTINATION"] = new(
+                    "P2-BATTLEFIELD-KNOWN-MOVE-DESTINATION",
+                    cardNo: "OGN·291/298",
+                    tags: [P6TokenFactoryCatalog.BattlefieldCardTag],
+                    ownerId: "P2",
+                    controllerId: "P2")
             },
             objectLocations: new Dictionary<string, ObjectLocationState>(StringComparer.Ordinal)
             {
                 ["P1-BATTLEFIELD-KNOWN-MOVE-ORIGIN"] = new("P1", "BATTLEFIELD", "P1-BATTLEFIELD-KNOWN-MOVE-ORIGIN"),
                 ["P1-UNIT-ROAM-MOVE-DESTINATION-FILTER"] = new("P1", "BATTLEFIELD", "P1-BATTLEFIELD-KNOWN-MOVE-ORIGIN"),
-                ["P1-BATTLEFIELD-UNKNOWN-MOVE-DESTINATION"] = new("P1", "BATTLEFIELD", "P1-BATTLEFIELD-UNKNOWN-MOVE-DESTINATION")
+                ["P1-BATTLEFIELD-UNKNOWN-MOVE-DESTINATION"] = new("P1", "BATTLEFIELD", "P1-BATTLEFIELD-UNKNOWN-MOVE-DESTINATION"),
+                ["P2-BATTLEFIELD-KNOWN-MOVE-DESTINATION"] = new("P2", "BATTLEFIELD", "P2-BATTLEFIELD-KNOWN-MOVE-DESTINATION")
             });
 
         var prompt = ResolutionResult.BuildPrompts(state)["P1"];
@@ -6684,7 +6691,7 @@ public sealed class ConformanceFixtureShapeTests
             string.Equals(requirement["mode"] as string, "ROAM", StringComparison.Ordinal));
         var destinationChoices = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(
             roamRequirement["destinationChoices"]);
-        Assert.Equal(["BATTLEFIELD:P1-MAIN"], destinationChoices.Select(choice => choice.Id).ToArray());
+        Assert.Equal(["BATTLEFIELD:P2-BATTLEFIELD-KNOWN-MOVE-DESTINATION"], destinationChoices.Select(choice => choice.Id).ToArray());
     }
 
     [Fact]
