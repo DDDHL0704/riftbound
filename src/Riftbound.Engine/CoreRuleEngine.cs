@@ -341,8 +341,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             // group. The per-unit validator itself remains payment-free.
             if (moveUnitCommand.SourceObjectIds is not { Count: > 0 }
                 && moveUnitCommand.Destination is { } imposedDestination
-                && imposedDestination.StartsWith("BATTLEFIELD:", StringComparison.Ordinal)
-                && (!StandardMovementCostRules.TryCost(state, intent.PlayerId, imposedDestination[12..], 1,
+                && (!StandardMovementCostRules.TryCost(state, intent.PlayerId,
+                        PreciseBattlefieldLocationObjectId(NormalizeMoveUnitLocation(imposedDestination)), 1,
                         out var imposedMana, out var imposedPower) || imposedMana > 0 || imposedPower > 0))
                 return Complete(ResolveStandardMoveGroup(state, intent,
                     moveUnitCommand with { SourceObjectIds = [moveUnitCommand.SourceObjectId] }));
