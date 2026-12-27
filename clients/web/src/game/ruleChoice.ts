@@ -45,13 +45,6 @@ const LONG_LIST = 16;
 
 const ANY_AMOUNT = /^SPEND_POWER:(\d+)$/;
 const BY_COLOUR = /^SPEND_POWER:[^:]+:|^SPEND_POWER:ALLOCATE$/;
-/** Recycling a rune to pay at once (灵魂折镜, 嚼火者手雷), in the words of the options that pay from the pool: the cards say which rune. */
-const RUNE_PAYS: [RegExp, string][] = [
-  [/^PAY:RUNE:/, "回收一枚符文：获得控制权"],
-  [/^PAY_RED:/, "回收一枚红色符文，改为打出到场上"],
-];
-const runePays = (c: Choice) => RUNE_PAYS.find(([id]) => id.test(c.id))?.[1];
-
 /** Options that only add to the pool, after which the server asks the same question again. */
 export const onlyGains = (id: string) => /^(TAP_RUNE|RECYCLE_RUNE|RESOURCE|LEGEND_RESOURCE):/.test(id);
 /** Refusing what is offered, being unable to pay it, having picked enough, or going back a step: a quieter button after the answers. */
@@ -59,14 +52,29 @@ export const wayOut = (id: string) => /DECLINE|^SKIP$|^DONE$|^CANCEL_|^UNABLE_TO
 
 const DESTRUCTION = "DESTRUCTION_REPLACEMENT";
 /** Saving a unit for power: 腕豪, 来路不明的武器 (PAY asks its controller when that is the other player), 鲜血祭坛. */
-const PAID_RESCUE = /^(SETT|PAID_RECALL|ALTAR):|^PAY$/;
+const PAID_RESCUE = /^(SETT|PAID_RECALL|ALTAR|PAY)(:|$)/;
+/** The weapon was the other player's: the unit's controller only calls on it, and that player is asked to PAY next. */
+const theyPay = (c: Choice) => c.id.startsWith("PAID_RECALL:") && c.label.endsWith("是否支付");
 /** What replaces a destruction without being asked for: 中娅沙漏, 索拉卡, a banish or a recall already on the unit. */
 const APPLIES_ANYWAY = /^(GEAR|ATTACHED_GEAR|LOCAL_RECALL|GRAVEYARD_BANISH|RECALL|BANISH):/;
 /** What saves the unit and the runes that pay for it, shorter than the server's words, which name every rune by its id. */
-const SAVED_BY: Record<string, { rune: string; by: string }> = {
+const WEAPON = { rune: "红色符文", trait: "red", by: "来路不明的武器移除伤害并休眠召回" };
+const SAVED_BY: Record<string, { rune: string; trait?: string; by: string }> = {
   SETT: { rune: "符文", by: "休眠腕豪并消耗增益召回" },
-  PAID_RECALL: { rune: "红色符文", by: "来路不明的武器移除伤害并休眠召回" },
+  PAID_RECALL: WEAPON,
+  PAY: WEAPON,
 };
+
+/** What recycling a rune pays for at once, by the kind of question, in the words of the options that pay from the pool: the cards say which rune. */
+const RUNE_PAYS: Record<string, string> = {
+  OPTIONAL_SPELL_CONTROL_PAYMENT: "回收一枚符文：获得控制权",
+  FLAME_CHOMPERS_DISCARD_REPLACEMENT: "回收一枚红色符文，改为打出到场上",
+  [DESTRUCTION]: `回收一枚${WEAPON.rune}，${WEAPON.by}`,
+};
+const runePays = (c: Choice, kind: string | null | undefined) => (/^PAY(_RED|:RUNE):/.test(c.id) ? RUNE_PAYS[kind ?? ""] : undefined);
+
+/** The unit an option would save, which it names first; one that pays with a rune may name only the rune. */
+const unitOf = (c: Choice) => c.objectIds?.find((id) => c.id !== `PAY:RUNE:${id}`);
 
 /** The one 中娅沙漏 that can save any of several units, when that is all the question holds: which one is it to be? */
 function onlyGlass(choices: Choice[], kind: string | null | undefined): string | undefined {
@@ -76,12 +84,12 @@ function onlyGlass(choices: Choice[], kind: string | null | undefined): string |
 }
 
 /**
- * The units about to be destroyed, in the server's order, each to stand beside what saves it. An option names its unit
- * first. None when the units themselves are the answers (one 中娅沙漏 for several of them).
+ * The units about to be destroyed, in the server's order, each to stand beside what saves it. None when the units
+ * themselves are the answers (one 中娅沙漏 for several of them).
  */
 export function rescuedUnits(choices: Choice[], kind: string | null | undefined): string[] {
   if (kind !== DESTRUCTION || onlyGlass(choices, kind)) return [];
-  return [...new Set(choices.filter((c) => !wayOut(c.id) && !onlyGains(c.id)).flatMap((c) => c.objectIds?.slice(0, 1) ?? []))];
+  return [...new Set(choices.filter((c) => !wayOut(c.id) && !onlyGains(c.id)).flatMap((c) => unitOf(c) ?? []))];
 }
 
 /**
@@ -98,8 +106,8 @@ export const namedCards = (choices: Choice[], objects: Record<string, GameObject
 function giveUp(choices: Choice[], objects: Record<string, GameObject>) {
   const anyway = choices.filter((c) => APPLIES_ANYWAY.test(c.id));
   const refused = choices.filter((c) => !wayOut(c.id) && !anyway.includes(c));
-  const paid = refused.filter((c) => PAID_RESCUE.test(c.id) || onlyGains(c.id));
-  const units = new Set(refused.filter((c) => !onlyGains(c.id)).map((c) => c.objectIds?.[0]));
+  const paid = refused.filter((c) => (PAID_RESCUE.test(c.id) && !theyPay(c)) || onlyGains(c.id));
+  const units = new Set(refused.filter((c) => !onlyGains(c.id)).map(unitOf));
   const several = units.size > 1 || (paid.length > 0 && paid.length < refused.length);
   // An option names its unit, then the card that saves it; an effect already on the unit names the unit twice or once.
   const names = anyway.map((c) => {
@@ -110,7 +118,7 @@ function giveUp(choices: Choice[], objects: Record<string, GameObject>) {
 }
 
 /** What saves this unit: all of it is laid out with the unit or folded away under its name. */
-const saving = (choices: Choice[], unit: string) => choices.filter((c) => c.objectIds?.[0] === unit && !onlyGains(c.id));
+const saving = (choices: Choice[], unit: string) => choices.filter((c) => unitOf(c) === unit && !onlyGains(c.id));
 
 /** The units to save, and the rarely wanted rows for their runes. */
 function rescuesOf(choices: Choice[], objects: Record<string, GameObject>, kind: string | null | undefined, taps: OnObject[]) {
@@ -131,8 +139,7 @@ function rescuesOf(choices: Choice[], objects: Record<string, GameObject>, kind:
       const saved = SAVED_BY[by];
       const rune = objects[/:RUNE:(.+)$/.exec(c.id)?.[1] ?? ""];
       if (saved && rune) {
-        // The weapon's controller pays, who may be the other player when the unit changed hands.
-        offer(`${rune.controllerId === unit.controllerId ? "" : "对手"}回收一枚${saved.rune}，${saved.by}`, c, rune);
+        offer(`回收一枚${saved.rune}，${saved.by}`, c, rune);
         continue;
       }
       // Used up or destroyed instead of the unit: the card says which one. The unit may even name itself.
@@ -148,9 +155,10 @@ function rescuesOf(choices: Choice[], objects: Record<string, GameObject>, kind:
         else row.answers.push({ ...c, label: `摧毁${cardName(unit.cardNo)}自己` });
         continue;
       }
-      const trait = /:TRAIT:(.+)$/.exec(c.id)?.[1] ?? (c.id.startsWith("PAID_RECALL:") ? "red" : undefined);
-      const label =
-        saved && !c.id.includes(":RUNE:")
+      const trait = /:TRAIT:(.+)$/.exec(c.id)?.[1] ?? saved?.trait;
+      const label = theyPay(c)
+        ? `${WEAPON.by}，由对手决定是否支付`
+        : saved && !c.id.includes(":RUNE:")
           ? `支付 1 点${trait ? traitColor(trait) : "通用"}符能，${saved.by}`
           : // The unit's card stands beside the button, so its name in front is left out.
             nameObjectIds(c.label.split(`（${id}）：`).pop()!, objects);
@@ -264,7 +272,7 @@ export function ruleChoiceParts(choices: Choice[], objects: Record<string, GameO
     const words = wordsWithout(c.label, object.objectId);
     const key = `${c.id.split(object.objectId).join("*")}|${words}`;
     // The words shown above the cards: shortened for runes, else the options' shared sentence without the id.
-    if (!verbs.has(key)) verbs.set(key, runePays(c) ?? nameObjectIds(words, objects));
+    if (!verbs.has(key)) verbs.set(key, runePays(c, kind) ?? nameObjectIds(words, objects));
     byVerb.set(key, [...(byVerb.get(key) ?? []), { choice: c, object }]);
   }
   const payFolded: Row[] = [];
@@ -272,7 +280,7 @@ export function ruleChoiceParts(choices: Choice[], objects: Record<string, GameO
     const verb = verbs.get(key)!;
     // Runes are always the cards themselves. Another single option reads fine as a button, and so do two that name the
     // same card.
-    if (runePays(options[0].choice)) {
+    if (runePays(options[0].choice, kind)) {
       const paid = tapFirst({ verb, options }, taps);
       parts.groups.push(...paid.rows);
       payFolded.push(...paid.folded);

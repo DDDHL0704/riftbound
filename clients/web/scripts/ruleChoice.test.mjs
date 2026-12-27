@@ -23,7 +23,6 @@ const LEGEND = "甲-LEGEND-OGN-269-298-01";
 const FIELD = "甲-BATTLEFIELD-UNL-206-219-01";
 const [GLASS, GLASS_2] = ["甲-MAIN-OGN-077-298-05", "甲-MAIN-OGN-077-298-06"];
 const [RED, BLUE] = ["甲-RUNE-UNL-R01-01", "甲-RUNE-UNL-R03-02"];
-const THEIR_RED = "乙-RUNE-UNL-R01-01";
 const objects = Object.fromEntries(
   [
     object(A, "OGN·210/298", "UNIT"),
@@ -36,7 +35,6 @@ const objects = Object.fromEntries(
     object(GLASS_2, "OGN·077/298", "EQUIPMENT"),
     object(RED, "UNL-R01", "RUNE"),
     object(BLUE, "UNL-R03", "RUNE"),
-    object(THEIR_RED, "UNL-R01", "RUNE", "乙"),
   ].map((o) => [o.objectId, o]),
 );
 
@@ -96,10 +94,9 @@ test("腕豪, power in the pool: it can pay instead of a rune", () => {
   assert.deepEqual(Object.keys(runes), [`回收一枚符文，${BY_SETT}`]);
 });
 
-test("来路不明的武器, pool empty: a red rune pays, and the line says when it is the other player's", () => {
+test("来路不明的武器, pool empty: a red rune pays", () => {
   const line = "回收一枚红色符文，来路不明的武器移除伤害并休眠召回";
   assert.deepEqual(shown([weaponRune(RED), GIVE_UP]), { units: [{ unit: A, buttons: [], runes: { [line]: row(weaponRune, RED) } }], runes: {}, buttons: [NOT_PAID] });
-  assert.deepEqual(shown([weaponRune(THEIR_RED), GIVE_UP]).units[0].runes, { [`对手${line}`]: row(weaponRune, THEIR_RED) });
 });
 
 test("来路不明的武器, red power in the pool: it can pay instead", () => {
@@ -107,11 +104,35 @@ test("来路不明的武器, red power in the pool: it can pay instead", () => {
   assert.deepEqual(buttons, [["支付 1 点红色符能，来路不明的武器移除伤害并休眠召回", weaponPool.id]]);
 });
 
-test("the weapon's controller is asked beside the unit; with the rune already chosen the pool may be empty", () => {
-  const ask = [{ id: "PAY", label: "支付 1 点红色符能，改为移除伤害并休眠召回", objectIds: [A] }, { id: "DECLINE", label: "不支付召回费用" }];
-  assert.deepEqual(shown(ask), { units: [{ unit: A, buttons: [["支付 1 点红色符能，改为移除伤害并休眠召回", "PAY"]], runes: {} }], runes: {}, buttons: [NOT_PAID] });
+/* 来路不明的武器 armed by one player, on a unit the other controls by now: that one calls on it, and the first is asked to pay. */
+const called = { id: `PAID_RECALL:${A}:${GRANT}`, label: "选择来路不明的武器的召回效果，由技能控制者决定是否支付", objectIds: [A] };
+const payRune = (rune, ...unit) => ({ id: `PAY:RUNE:${rune}`, label: `回收红色符文 ${rune} 支付，改为移除伤害并休眠召回`, objectIds: [rune, ...unit] });
+const payPool = (...unit) => ({ id: "PAY", label: "支付 1 点红色符能，改为移除伤害并休眠召回", objectIds: unit });
+const NO_RECALL = { id: "DECLINE", label: "不支付召回费用" };
+const RECALLED = "来路不明的武器移除伤害并休眠召回";
+
+test("the unit's controller does not pay for the other player's weapon, and the words say so", () => {
+  const answer = [`${RECALLED}，由对手决定是否支付`, called.id];
+  assert.deepEqual(shown([called, GIVE_UP]), { units: [{ unit: A, buttons: [answer], runes: {} }], runes: {}, buttons: [["不使用", "DECLINE"]] });
+  const both = shown([called, settRune(A, RED), GIVE_UP]);
+  assert.deepEqual([both.units[0].buttons, both.buttons], [[answer], [["都不使用", "DECLINE"]]]);
+});
+
+test("the weapon's controller is asked for red power or a red rune, a ready one tapped first", () => {
+  const line = `回收一枚红色符文，${RECALLED}`;
   const reason = "是否支付来路不明的武器授予的召回费用？";
-  assert.equal(ruleChoiceTitle(DESTRUCTION, reason, objects, ask).note, reason);
+  const ask = (...unit) => plainDecline([payPool(...unit), payRune(BLUE, ...unit), payRune(RED, ...unit), tap(RED), NO_RECALL], DESTRUCTION, objects);
+  const runes = [[`横置并${line}`, tapThen(payRune)], [line, [payRune(BLUE).id]]];
+  const folded = [[TAP, [tap(RED).id]], [`仅${line}`, [payRune(RED).id]]];
+  // The options name the rune alone: no rune stands there as a unit about to be destroyed.
+  const alone = ruleChoiceParts(ask(), objects, DESTRUCTION);
+  assert.deepEqual([alone.rescues, rows(alone.groups), rows(alone.moreRows)], [[], runes, folded]);
+  assert.deepEqual(alone.rest.map((c) => [c.label, c.id]), [[payPool().label, "PAY"], NOT_PAID]);
+  assert.equal(ruleChoiceTitle(DESTRUCTION, reason, objects, ask()).note, reason);
+  // With the unit named as well, it all stands beside the unit.
+  const beside = ruleChoiceParts(ask(A), objects, DESTRUCTION);
+  assert.deepEqual(beside.rescues.map((u) => [u.unit.objectId, u.answers.map((c) => [c.label, c.id]), rows(u.groups)]), [[A, [[`支付 1 点红色符能，${RECALLED}`, "PAY"]], runes]]);
+  assert.deepEqual([beside.groups, rows(beside.moreRows), beside.rest.map((c) => [c.label, c.id])], [[], folded, [NOT_PAID]]);
 });
 
 test("灵魂折镜: a rune pays even when only one is left, and so does power in the pool", () => {
@@ -347,12 +368,6 @@ test("two units under 来路不明的武器 with one ready red rune between them
   assert.deepEqual(parts.rescues.map((u) => [u.answers, rows(u.groups)]), [A, B].map((unit) => [[], [[`横置并${line}`, [tap(RED).id, armed(unit).id]]]]));
   assert.deepEqual([parts.groups, parts.rest], [[], [GIVE_UP]]);
   assert.deepEqual(parts.moreRows.map((g) => [g.verb, g.unit?.objectId, g.options[0].choice.id]), [[TAP, undefined, tap(RED).id], [`仅${line}`, A, armed(A).id], [`仅${line}`, B, armed(B).id]]);
-});
-
-test("the other player's rune is not one to tap", () => {
-  const { rescues, moreRows } = ruleChoiceParts([weaponRune(THEIR_RED), settRune(A, RED), tap(RED), GIVE_UP], objects, DESTRUCTION);
-  assert.deepEqual(rows(rescues[0].groups), [["对手回收一枚红色符文，来路不明的武器移除伤害并休眠召回", [weaponRune(THEIR_RED).id]], [`横置并回收一枚符文，${BY_SETT}`, tapThen((rune) => settRune(A, rune))]]);
-  assert.deepEqual(moreRows.map((g) => g.verb), [TAP, `仅回收一枚符文，${BY_SETT}`]);
 });
 
 test("a question that takes mana has tapping first, before the pool can pay and after", () => {
