@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { shareTags } from "./card-tags.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const source = path.resolve(here, "../../../data/official/card-catalog.zh-CN.json");
@@ -148,6 +149,7 @@ for (const card of [...base, ...admittedAdditions().filter((c) => !known.has(c.c
     rarity: RARITY[card.rarity],
   };
 }
+shareTags(cards);
 const unknown = Object.keys(runeCosts).filter((no) => !cards[no]);
 if (unknown.length) console.warn(`build-cards: rune-costs.json names unknown cards: ${unknown.join(", ")}`);
 // public/ also holds the committed art-sw.js; this generated file is git-ignored.
