@@ -110,17 +110,24 @@ public sealed partial class CoreRuleEngine
         var behavior = DiscardReplacementPlays.Value[card.CardNo!];
         const string payFromPool = "PAY_RED";
         const string recycleAndPay = "PAY_RED:";
-        var options = new List<RuleChoiceOption>();
-        if (canPayFromPool) options.Add(new(payFromPool, "支付 1 点红色符能，改为打出到场上"));
-        foreach (var rune in redRunes)
-            options.Add(new(recycleAndPay + rune, "回收炽烈符文并支付 1 点红色符能，改为打出到场上", [rune]));
-        options.Add(new(DeclinePaymentChoiceId, "放弃替代，正常弃置"));
+        string selected;
+        while (true)
+        {
+            var context = ReplacementResourceContext(state, zones, cards, pools, player);
+            var options = new List<RuleChoiceOption>();
+            if (canPayFromPool) options.Add(new(payFromPool, "支付 1 点红色符能，改为打出到场上"));
+            foreach (var rune in redRunes)
+                options.Add(new(recycleAndPay + rune, "回收炽烈符文并支付 1 点红色符能，改为打出到场上", [rune]));
+            options.AddRange(TapRuneChoices(context, player));
+            options.Add(new(DeclinePaymentChoiceId, "放弃替代，正常弃置"));
 
-        // Each choice is a complete, server-priced action. The existing rule
-        // choice prompt sends exactly one ID, including when selecting a rune.
-        var selected = RuleChoices.Value!.Choose(player, DiscardReplacementPublicReason,
-            options, kind: "FLAME_CHOMPERS_DISCARD_REPLACEMENT", preview: state,
-            privateReason: $"弃置{behavior.DisplayName}时，你可以支付 1 点红色符能，改为打出到场上。");
+            // Keep the payment private until the card actually enters play.
+            selected = RuleChoices.Value!.Choose(player, DiscardReplacementPublicReason,
+                options, kind: "FLAME_CHOMPERS_DISCARD_REPLACEMENT", preview: state,
+                privateReason: $"弃置{behavior.DisplayName}时，你可以支付 1 点红色符能，改为打出到场上。");
+            if (!TryParseTapRunePaymentOptionalCost(selected, out var tappedRune)) break;
+            ApplyRuleChoiceTapRuneResource(context, zones, cards, pools, player, tappedRune, events);
+        }
         if (selected == DeclinePaymentChoiceId) return false;
         // CN 355.2: the card says "to the field", so its player picks any location a unit may be played to.
         var battlefield = ChooseUnitTokenBattlefield(state, player, behavior.DisplayName, zones, cards, locations, pools,

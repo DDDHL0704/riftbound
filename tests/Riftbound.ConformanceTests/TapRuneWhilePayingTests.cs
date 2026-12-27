@@ -83,8 +83,68 @@ public sealed class TapRuneWhilePayingTests
         Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
     }
 
+    [Theory]
+    [InlineData(null, 0)]
+    [InlineData(P4ActivatedAbilityCatalog.AncientSteleCardNo, 0)]
+    [InlineData(P4ActivatedAbilityCatalog.HoneyfruitCardNo, 6)]
+    public async Task AnUnaffordableAltarDoesNotAskForResources(string? extraSource, int experience)
+    {
+        var game = await Asked("ALTAR", state => extraSource is null ? state
+            : Put(state, "RESOURCE", extraSource, "P1", "BASE") with
+            {
+                PlayerExperience = new Dictionary<string, int>(state.PlayerExperience) { ["P1"] = experience }
+            }, mana: 0, altarPower: 0);
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Contains("RUNE", game.State.PlayerZones["P1"].Base);
+        Assert.False(game.State.CardObjects["RUNE"].IsExhausted);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task TheAltarCanUseBothGainsFromOneRuneThroughStele()
+    {
+        var game = await Asked("ALTAR", state => Put(state, "STELE", P4ActivatedAbilityCatalog.AncientSteleCardNo, "P1", "BASE"),
+            mana: 1, altarPower: 0);
+        await Choose(game, "TAP_RUNE:RUNE");
+        await Choose(game, "RESOURCE:STELE:", ":" + P4ActivatedAbilityCatalog.AncientSteleConversionOptionalCostPrefix + "2");
+        await Choose(game, "RECYCLE_RUNE:RUNE");
+        await Choose(game, "ALTAR:ALLY:BF");
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Base);
+        Assert.Equal((0, 0), (game.State.RunePools["P1"].Mana, game.State.RunePools["P1"].TotalPower));
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task SettCannotBePaidWithManaAlone()
+    {
+        var game = await Asked("LEGEND", state => Put(state, "CHANNEL", P4ActivatedAbilityCatalog.EnergyChannelCardNo, "P1", "BASE"),
+            rune: null);
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(P4ActivatedAbilityCatalog.FocusSigilCardNo, false)]
+    [InlineData(P4ActivatedAbilityCatalog.RageSigilCardNo, true)]
+    public async Task TheWeaponRequiresAnAvailableRedOrWildcardSource(string sigil, bool payable)
+    {
+        var game = new Driver(Put((await Armed("UNL-R03")).State, "SIGIL", sigil, "P1", "BASE"));
+        await Destroy(game);
+        if (payable)
+        {
+            await Choose(game, "RESOURCE:SIGIL:");
+            await Choose(game, "PAID_RECALL:ALLY:");
+        }
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Equal(payable, game.State.PlayerZones["P1"].Base.Contains("ALLY"));
+        await game.Replay();
+    }
+
     // P1 is asked to pay and has a ready red rune, but no power to pay with.
-    private static async Task<Driver> Asked(string card, Func<MatchState, MatchState>? with = null, int mana = 20)
+    private static async Task<Driver> Asked(string card, Func<MatchState, MatchState>? with = null, int mana = 20,
+        int altarPower = 2, string? rune = Rune)
     {
         if (card == "WEAPON")
         {
@@ -92,7 +152,8 @@ public sealed class TapRuneWhilePayingTests
             await Destroy(armed);
             return armed;
         }
-        var state = Put(Create(card == "ALTAR" ? "UNL-206/219" : "OGN·296/298"), "RUNE", Rune, "P1", "BASE");
+        var state = Create(card == "ALTAR" ? "UNL-206/219" : "OGN·296/298");
+        if (rune is not null) state = Put(state, "RUNE", rune, "P1", "BASE");
         if (with is not null) state = with(state);
         if (card == "SPELL_CONTROL")
         {
@@ -113,7 +174,7 @@ public sealed class TapRuneWhilePayingTests
             {
                 CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
                     ["BF"] = state.CardObjects["BF"] with { ControllerId = "P2" } },
-                RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(mana, 2) }
+                RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(mana, altarPower) }
             });
             await battle.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:BF", []));
             await BattleLimitedTestSupport.PassFocus(battle);

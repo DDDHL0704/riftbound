@@ -319,7 +319,8 @@ public sealed partial class CoreRuleEngine
             // CN 190.6.b–c：由将被摧毁单位的控制者选择，即使战场无人控制。
             && BattlefieldStaticAbilitySpecRules.TryGetAbility(fieldState.CardNo,
                 BattlefieldStaticAbilitySpecRules.IsBattlefieldDestroyedInBattlePayRecallReplacementAbility, out var ability) && ability.Amount > 0
-            && !(appliedReplacements ?? RuleChoices.Value!.AppliedDestructionReplacements).Contains(Key("ALTAR", fieldId))) {
+            && !(appliedReplacements ?? RuleChoices.Value!.AppliedDestructionReplacements).Contains(Key("ALTAR", fieldId))
+            && CanFundRecall(state, zones, cards, pools, player, ability.Amount)) {
             optionalAvailable = true;
             optionalPowerRecall = true;
             if (CanPayPowerCost(pool, ability.Amount, new Dictionary<string, int>()))
@@ -330,7 +331,8 @@ public sealed partial class CoreRuleEngine
         foreach (var source in zones.SelectMany(z => z.Value.LegendZone).Order(StringComparer.Ordinal)) {
             if (!cards.TryGetValue(source, out var legend) || legend.IsFaceDown || legend.IsExhausted
                 || !LegendCardHasIdentity(legend.CardNo, SettLegendIdentityId)
-                || !SourceObjectControlledByPlayerOrLegacyOwned(legend, player)) continue;
+                || !SourceObjectControlledByPlayerOrLegacyOwned(legend, player)
+                || !CanFundRecall(state, zones, cards, pools, player, 1)) continue;
             optionalAvailable = true;
             if (pool.Power > 0) Add("SETT", source, "支付 1 通用符能，休眠腕豪并消耗增益召回", true, "ANY");
             foreach (var trait in pool.PowerByTrait.Where(e => e.Value > 0).OrderBy(e => e.Key, StringComparer.Ordinal))

@@ -1,3 +1,4 @@
+using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 
 namespace Riftbound.Engine;
@@ -6,7 +7,7 @@ public sealed partial class CoreRuleEngine
 {
     // Restricted: it adds nothing a move can be paid with, because the gain is for certain cards or skills only, or is none at all.
     private sealed record ReplacementResourceAction(RuleChoiceOption Choice, GameCommand Command, P4ActivatedAbilityDefinition? Ability = null,
-        bool Restricted = false);
+        bool Restricted = false, BorrowedExhaustSpec? Borrowed = null);
 
     // CN 430.3: reaction resource skills resolve while paying, including a
     // restricted gain that cannot itself pay the instruction being resolved.
@@ -133,10 +134,87 @@ public sealed partial class CoreRuleEngine
                 var label = costId is null ? quantity + "发动获得的资源技能" : "放逐废牌堆中的单位或装备，获得 1 点单位或装备打出专用符能";
                 actions.Add(new(new($"RESOURCE:{source.ObjectId}:{borrowed.Id}{suffix}", "横置：" + label + "，之后继续选择", costId is null ? [source.ObjectId] : [source.ObjectId, costId]),
                     new ActivateAbilityCommand(source.ObjectId, borrowed.Id, [], choices),
-                    Restricted: spec.ResourceRestriction.Length > 0 || choices is [BorrowedExhaustRules.ConversionChoicePrefix + "0"]));
+                    Restricted: spec.ResourceRestriction.Length > 0 || choices is [BorrowedExhaustRules.ConversionChoicePrefix + "0"],
+                    Borrowed: spec));
             }
         }
         return actions;
+    }
+
+    // A replacement is optional only if the payer can finish paying. Count each exhaustible
+    // source once, even if it offers several amounts, modes or borrowed skills.
+    private static bool CanFundRecall(MatchState state, Dictionary<string, PlayerZones> zones,
+        Dictionary<string, CardObjectState> cards, Dictionary<string, RunePool> pools, string player,
+        int cost, string? trait = null)
+    {
+        var pool = pools.GetValueOrDefault(player, RunePool.Empty);
+        if (!pool.HasSupportedAmounts || pool.PaidPowerThisTurn > long.MaxValue - cost) return false;
+        var available = trait is null ? pool.TotalPower : pool.Power + pool.PowerByTrait.GetValueOrDefault(trait);
+        if (available >= cost) return true;
+        var runes = zones[player].Base.Count(id => IsRecyclableRuneResource(cards, player, id)
+            && (trait is null || TryGetRuneTrait(cards[id], out var color) && color == trait));
+        if (Math.Min(runes, int.MaxValue - pool.TotalStoredPower) >= cost - available) return true;
+
+        var context = ReplacementResourceContext(state, zones, cards, pools, player);
+        var sources = ReplacementResourceActions(context, player).GroupBy(a => a.Choice.ObjectIds![0]).ToArray();
+        if (sources.Length == 0) return false;
+        if (Enough(null, null)) return true;
+
+        // Tap before recycling. Only a converter can turn that mana into usable power.
+        foreach (var stele in sources.Where(s => s.Any(a => a.Ability?.AbilityId == P4ActivatedAbilityCatalog.AncientSteleResourceAbilityId
+            || a.Borrowed?.Conversion == "MANA_TO_POWER")))
+        {
+            if (Enough(stele.Key, null)) return true;
+            foreach (var anomaly in sources.Where(s => s.Key != stele.Key && s.Any(a =>
+                a.Ability?.AbilityId == P4ActivatedAbilityCatalog.HextechAnomalyResourceAbilityId || a.Borrowed?.Conversion == "POWER_TO_MANA")))
+                if (Enough(stele.Key, anomaly.Key)) return true;
+        }
+        return false;
+
+        bool Enough(string? stele, string? anomaly)
+        {
+            long total = available + (long)runes;
+            if (stele is not null)
+                total += PaymentCostRules.AvailableMana(pool, ManaPaymentPurpose.Other, context)
+                    + (long)TapRuneChoices(context, player).Count();
+            if (anomaly is not null) total += (long)pool.TotalPower - available + pool.EquipmentOnlyPower;
+            foreach (var source in sources)
+            {
+                if (source.Key == stele || source.Key == anomaly) continue;
+                total += source.Max(a => Gain(a, cards[source.Key], stele is not null, anomaly is not null));
+            }
+            return total >= cost;
+        }
+
+        int Gain(ReplacementResourceAction action, CardObjectState source, bool convertMana, bool convertPower)
+        {
+            int Typed(IReadOnlyDictionary<string, int> amounts)
+                => trait is null || convertPower ? amounts.Values.Sum() : amounts.GetValueOrDefault(trait);
+            if (action.Command is LegendActCommand legend)
+                return legend.AbilityId switch
+                {
+                    DariusLegendAbilityId when convertMana => DariusLegendManaGain,
+                    DianaLegendAbilityId when convertMana && PaymentCostRules.IsSpellDuel(context) => DianaLegendManaGain,
+                    OrnnLegendAbilityId when convertPower => OrnnLegendPowerGain,
+                    _ => 0
+                };
+            if (action.Borrowed is { } borrowed)
+            {
+                var spec = EffectiveBorrowedResourceSpec(context, player, source, borrowed);
+                var mana = source.IsEmpowered ? spec.EmpoweredMana ?? spec.GeneratedMana : spec.GeneratedMana;
+                return Typed(spec.GeneratedTraits)
+                    + (spec.ResourceRestriction == "" || convertPower && spec.ResourceRestriction == "EQUIPMENT" ? spec.GeneratedPower : 0)
+                    + (convertMana && (spec.ResourceRestriction == "" || spec.ResourceRestriction == "DUEL" && PaymentCostRules.IsSpellDuel(context)) ? mana : 0);
+            }
+            if (action.Restricted || action.Ability is not { } ability) return 0;
+            var generatedMana = ImmediateResourceMana(ability, source);
+            if (P4ActivatedAbilityCatalog.IsHoneyfruitResourceAbility(ability.AbilityId)
+                && action.Command is ActivateAbilityCommand { OptionalCosts.Count: 1 }
+                || P4ActivatedAbilityCatalog.IsGoldTokenResourceAbility(ability.AbilityId) && RenataGoldBonusActive(context, player))
+                generatedMana = 1;
+            return ability.GeneratedPower + Typed(P4ActivatedAbilityCatalog.GeneratedPowerByTraitForAbility(ability))
+                + (convertMana ? generatedMana : 0);
+        }
     }
 
     private static IReadOnlyList<string> RenektonPowerSpendChoices(RunePool pool)

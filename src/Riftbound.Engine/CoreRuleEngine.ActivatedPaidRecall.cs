@@ -43,15 +43,14 @@ public sealed partial class CoreRuleEngine
                 // A prompt weighs the same options after the command, when there is no choice frame.
                 || RuleChoices.Value?.ConsumedNextUnitPlayGrants.Contains(grant.StackItemId) == true) continue;
             var payer = grant.ControllerId;
+            if (!CanFundRecall(state, zones, cards, pools, payer, 1, RuneTrait.Red)) continue;
             if (payer == player) optionalAvailable = true;
             var payments = new List<string>();
             if (PaymentCostRules.CanPayPowerCost(pools.GetValueOrDefault(payer, RunePool.Empty), 0, PaidRecallPower)) payments.Add("");
             payments.AddRange(PaidRecallRunes(zones, cards, payer).Select(id => "RUNE:" + id));
             // The affected player orders replacements; the skill controller
             // independently authorizes payment and any resource skills.
-            if (payer != player && payments.Count == 0
-                && ReplacementResourceActions(ReplacementResourceContext(state, zones, cards, pools, payer), payer).Count > 0)
-                payments.Add("");
+            if (payer != player && payments.Count == 0) payments.Add("");
             var source = grant.Borrowed?.Borrower.Object.ObjectId ?? grant.Printed!.Source.ObjectId;
             var identity = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(grant.StackItemId)));
             foreach (var payment in payments)
