@@ -31,7 +31,7 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         else await RadGearTestPosition.Reject(game.State, "P1", new ActivateAbilityCommand("HOST", id, []));
         var expected = active ? 1 : 0;
         Assert.Equal(before.RunePools["P1"].Mana + expected, game.State.RunePools["P1"].Mana);
-        Assert.Equal(before.StackItems, game.State.StackItems);
+        Assert.Equal(MatchStateHasher.HashValue(before.StackItems), MatchStateHasher.HashValue(game.State.StackItems));
         Assert.Equal(before.PriorityPlayerId, game.State.PriorityPlayerId);
         Assert.Equal(before.TimingState, game.State.TimingState);
         Assert.Equal(active, game.State.CardObjects["HOST"].IsExhausted);

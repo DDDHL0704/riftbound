@@ -40,13 +40,13 @@ public sealed partial class CoreRuleEngine
         steps = [];
         if (pending.Origin is null || pending.Intent is null || pending.Answers is null || pending.Request is null
             || pending.Command.ValueKind != JsonValueKind.Object) return false;
-        var frame = new RuleChoiceFrame(pending.Origin, pending.Answers);
+        var frame = new RuleChoiceFrame(pending.Origin.InCommandOrder(), pending.Answers);
         var previous = RuleChoices.Value; RuleChoices.Value = frame;
         try
         {
             var command = GameCommandJsonMapper.Map(pending.Command);
             frame.CommandType = command.CmdType;
-            _ = new CoreRuleEngine().ResolveCoreAsync(pending.Origin, pending.Intent,
+            _ = new CoreRuleEngine().ResolveCoreAsync(frame.Origin, pending.Intent,
                 command, default).GetAwaiter().GetResult();
             return false;
         }

@@ -71,7 +71,8 @@ public sealed partial class CoreRuleEngine
             || context.OwnerId != RevealedHandOwner(state, top)
             || !state.PlayerZones.TryGetValue(context.OwnerId, out var zones)
             || !context.Cards.Keys.Order(StringComparer.Ordinal).SequenceEqual(zones.Hand.Order(StringComparer.Ordinal))
-            || !context.Cards.Keys.SequenceEqual(choice.ContextObjectIds)
+            // The list keeps its order in a save; the keys of a dictionary do not.
+            || !context.Cards.Keys.Order(StringComparer.Ordinal).SequenceEqual(choice.ContextObjectIds)
             || context.Cards.Any(kv => !state.CardObjects.TryGetValue(kv.Key, out var card) || card.ObjectGeneration != kv.Value)) return false;
         var legal = RevealedHandChoices(state, choice.PlayerId, spec, choice.ContextObjectIds);
         return legal.SequenceEqual(choice.LegalObjectIds) && choice.RequiredCount == (!spec.Optional && legal.Length > 0 ? 1 : 0)

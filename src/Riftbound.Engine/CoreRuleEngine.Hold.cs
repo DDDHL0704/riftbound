@@ -110,7 +110,7 @@ public sealed partial class CoreRuleEngine
             var equipment = state.CardObjects.Values.Where(c => !c.IsFaceDown && c.Tags.Contains(CardObjectTags.EquipmentCard)
                 && IsObjectOnField(state.PlayerZones, c.ObjectId) && c.ControllerId == player
                 && state.ObjectLocations.TryGetValue(c.ObjectId, out var at) && at.Zone == "BATTLEFIELD" && at.BattlefieldObjectId == field)
-                .Select(c => c.ObjectId);
+                .Select(c => c.ObjectId).Order(StringComparer.Ordinal);
             var sources = aliasUnits is null
                 ? new[] { field }.Concat(units).Concat(equipment).Concat(state.PlayerZones[player].LegendZone).Distinct().ToArray()
                 : selectedUnits;

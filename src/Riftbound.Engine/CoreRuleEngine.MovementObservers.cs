@@ -223,7 +223,7 @@ public sealed partial class CoreRuleEngine
                 observers.Add(new(battlefield.ObjectId, controller, new(battlefield.CardNo!, bar.Kind, battlefield.ObjectGeneration, fact)));
             }
         }
-        foreach (var source in before.CardObjects.Values)
+        foreach (var source in before.CardObjects.Values.OrderBy(source => source.ObjectId, StringComparer.Ordinal))
         {
             if (source.IsFaceDown || !source.Tags.Contains(CardObjectTags.UnitCard) || source.IsFaceDown
                 || FindFieldObjectLocation(before.PlayerZones, source.ObjectId) is not { } field) continue;

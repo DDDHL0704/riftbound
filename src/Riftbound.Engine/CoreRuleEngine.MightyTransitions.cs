@@ -79,7 +79,7 @@ public sealed partial class CoreRuleEngine
         => frame.CardObjects.Values.Where(c => !c.IsFaceDown
             && (IsObjectOnField(frame.PlayerZones, c.ObjectId) && c.Tags.Contains(CardObjectTags.UnitCard)
                 || frame.PlayerZones.Values.Any(z => z.LegendZone.Contains(c.ObjectId))))
-            .SelectMany(source => AttachedRuleTextRules.Instances(frame.PlayerZones, frame.CardObjects, source).Select(instance =>
+            .OrderBy(c => c.ObjectId, StringComparer.Ordinal).SelectMany(source => AttachedRuleTextRules.Instances(frame.PlayerZones, frame.CardObjects, source).Select(instance =>
                 (Source: source, Instance: instance, Spec: MightySkillDefinition(instance.CardNo))))
             .Where(c => c.Spec is not null).Select(c => (c.Source, c.Instance, c.Spec!)).ToArray();
 
@@ -88,7 +88,7 @@ public sealed partial class CoreRuleEngine
         var sources = MightySources(after); if (sources.Length == 0) yield break;
         var priorState = MightFrameState(before); var afterState = MightFrameState(after);
         foreach (var target in after.CardObjects.Values.Where(c => IsVisibleFieldUnitObject(after.CardObjects, c.ObjectId)
-            && IsObjectOnField(after.PlayerZones, c.ObjectId))) {
+            && IsObjectOnField(after.PlayerZones, c.ObjectId)).OrderBy(c => c.ObjectId, StringComparer.Ordinal)) {
             var previous = before.CardObjects.TryGetValue(target.ObjectId, out var old)
                 && old.ObjectGeneration == target.ObjectGeneration && IsVisibleFieldUnitObject(before.CardObjects, old.ObjectId)
                 && IsObjectOnField(before.PlayerZones, old.ObjectId)

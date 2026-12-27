@@ -123,6 +123,9 @@ public sealed partial class MatchSession
         var startedTick = ServerTick;
         var startedSequence = lastEventSequence;
         var completedSequence = startedSequence + result.Events.Count;
+        // Room commands can bypass the engine's final projection.
+        if (!ReferenceEquals(result.State, state))
+            result = result.InCommandOrder();
         var next = rewindFrame;
         var reuseOrdinaryPromptCache = false;
         if (next is not null && result.Accepted)

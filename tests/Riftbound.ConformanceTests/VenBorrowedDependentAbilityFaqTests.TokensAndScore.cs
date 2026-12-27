@@ -33,7 +33,7 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         Assert.Equal("P1", gold.ControllerId);
         Assert.True(gold.IsExhausted);
         Assert.Contains(gold.ObjectId, game.State.PlayerZones["P1"].Base);
-        Assert.Equal(initial.CardObjects["DONOR"], game.State.CardObjects["DONOR"]);
+        Assert.Equal(MatchStateHasher.HashValue(initial.CardObjects["DONOR"]), MatchStateHasher.HashValue(game.State.CardObjects["DONOR"]));
         var resource = Assert.Single(P4ActivatedAbilityCatalog.GetAll(), a => P4ActivatedAbilityCatalog.IsGoldTokenResourceAbility(a.AbilityId)
             && P4ActivatedAbilityCatalog.IsSourceCardNoForAbility(a, gold.CardNo));
         await RejectBorrowedResource(game.State, gold.ObjectId, resource.AbilityId, []);

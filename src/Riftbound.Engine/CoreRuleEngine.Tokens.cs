@@ -121,7 +121,7 @@ public sealed partial class CoreRuleEngine
         state = RecordCeasedSelfAbilitySources(before, state, departed);
         state = RecordCeasedDisarmContributions(before, state, departed);
         var events = result.Events.ToList();
-        foreach (var id in departed)
+        foreach (var id in departed.Order(StringComparer.Ordinal))
             if (!events.Any(e => e.Kind == "TOKEN_CEASED_TO_EXIST"
                 && e.Payload.TryGetValue("targetObjectId", out var target) && Equals(target, id)))
                 events.Add(new("TOKEN_CEASED_TO_EXIST", "离场指示物消失", new Dictionary<string, object?>

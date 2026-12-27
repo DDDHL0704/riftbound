@@ -243,9 +243,9 @@ public sealed class VenBasicFlowSpellTests
         private (string Player, string Intent, GameCommand Command, JsonElement Raw)? last;
         internal ActionPromptDto PromptFor(string player) => session.PromptFor(player);
         internal SnapshotDto SnapshotFor(string player) => session.SnapshotFor(player);
-        // A position starts as it would be read from a save, where every list is in its normal order.
+        // A position starts as it would be read from a save, where every list is in its normal order and dictionaries are not.
         internal Driver(MatchState initial) { this.initial = State = Saved(initial); session = new(State, new CoreRuleEngine(), this); }
-        private MatchState Saved(MatchState state) => JsonSerializer.Deserialize<MatchState>(JsonSerializer.Serialize(state, json), json)!;
+        private MatchState Saved(MatchState state) => JsonbObjectOrder.Stored(state, json);
         // A few focused fixtures build a validated opening and then alter a
         // private zone before exercising the rule directly. They do not append
         // more journal entries through this driver after replacing the state.
@@ -356,7 +356,7 @@ public sealed class VenBasicFlowSpellTests
             if (MatchStateHasher.Hash(State) != MatchStateHasher.Hash(saved)) FailWhereDifferent(State, saved);
             var errors = MatchRecoveryValidator.Validate(State.RoomId, sequence, Commands(), Events(), views, saved, State.Tick, spectator,
                 initial.Tick, resumed ? initial.Seats : null);
-            return new(State.RoomId, State.Tick, sequence, Commands(), Events(), views, errors, State, initial, spectator)
+            return new(State.RoomId, State.Tick, sequence, Commands(), Events(), views, errors, saved, initial, spectator)
                 { OpeningSeed = initial.Seed, IsDevelopmentResume = resumed };
         }
         private void FailWhereDifferent(MatchState state, MatchState saved)
@@ -368,16 +368,16 @@ public sealed class VenBasicFlowSpellTests
         }
         internal async Task ActRetained(ConformanceCommand retained, bool expectedAccepted)
         {
-            var before = MatchStateHasher.Hash(State); var snapshotsBefore = JsonSerializer.Serialize(ResolutionResult.BuildSnapshots(State));
-            var promptsBefore = JsonSerializer.Serialize(ResolutionResult.BuildPrompts(State));
+            var before = MatchStateHasher.Hash(State); var snapshotsBefore = MatchStateHasher.HashValue(ResolutionResult.BuildSnapshots(State));
+            var promptsBefore = MatchStateHasher.HashValue(ResolutionResult.BuildPrompts(State));
             var raw = retained.Cmd.Clone(); var command = GameCommandJsonMapper.Map(raw);
             var result = await session.SubmitAsync(retained.PlayerId, retained.ClientIntentId, command, raw, default);
             LastRetainedResult = result;
             Assert.Equal(expectedAccepted, result.Accepted); State = result.State;
             if (!expectedAccepted) {
                 Assert.Equal(before, MatchStateHasher.Hash(State)); Assert.Empty(result.Events);
-                Assert.Equal(snapshotsBefore, JsonSerializer.Serialize(ResolutionResult.BuildSnapshots(State)));
-                Assert.Equal(promptsBefore, JsonSerializer.Serialize(ResolutionResult.BuildPrompts(State)));
+                Assert.Equal(snapshotsBefore, MatchStateHasher.HashValue(ResolutionResult.BuildSnapshots(State)));
+                Assert.Equal(promptsBefore, MatchStateHasher.HashValue(ResolutionResult.BuildPrompts(State)));
             }
             FullGameEndToEndTests.AssertNoHiddenZoneLeak(result);
             var frame = Frame(result);

@@ -164,7 +164,7 @@ public sealed partial class CoreRuleEngine
             && (!(IsStandbyHandPlayHere(pending.Parent) || IsArmamentPlayAttachmentPermission(pending.Parent))
                 || TryGetEffectPlayDefinition(pending.Parent, out var handDefinition) && EffectPlaySourceMatches(card, handDefinition))
             && (RecastSpec(pending.Parent) is not { } spec || RecastSourceAllowed(state, playerId, card, spec)))
-            .Select(x => x.Key).ToArray();
+            .Select(x => x.Key).Order(StringComparer.Ordinal).ToArray();
     }
 
     // Restore the same policy selected by the registered effect, never client-supplied waivers.

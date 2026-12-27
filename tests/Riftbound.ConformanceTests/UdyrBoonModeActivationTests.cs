@@ -160,8 +160,8 @@ public sealed class UdyrBoonModeActivationTests
         var game = new Driver(Spell(Position(), "RETURN", "OGN·104/298"));
         await game.Act("P1", Mode(mode));
         await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["HOST"])); await game.Top();
-        var hash = game.State.CardObjects["HOST"];
-        await game.Top(); Assert.Equal(hash, game.State.CardObjects["HOST"]);
+        var hash = MatchStateHasher.HashValue(game.State.CardObjects["HOST"]);
+        await game.Top(); Assert.Equal(hash, MatchStateHasher.HashValue(game.State.CardObjects["HOST"]));
         Assert.Equal("HAND", game.State.ObjectLocations["HOST"].Zone);
         Assert.DoesNotContain("ROAM", game.State.CardObjects["HOST"].UntilEndOfTurnEffects);
         await game.Replay();
