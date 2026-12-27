@@ -109,6 +109,9 @@ function giveUp(choices: Choice[], objects: Record<string, GameObject>) {
   return `${several ? "都" : ""}${paid.length === refused.length ? "不支付" : "不使用"}${names.length ? `，${[...new Set(names)].join("、")}仍会生效` : ""}`;
 }
 
+/** What saves this unit: all of it is laid out with the unit or folded away under its name. */
+const saving = (choices: Choice[], unit: string) => choices.filter((c) => c.objectIds?.[0] === unit && !onlyGains(c.id));
+
 /** The units to save, and the rarely wanted rows for their runes. */
 function rescuesOf(choices: Choice[], objects: Record<string, GameObject>, kind: string | null | undefined, taps: OnObject[]) {
   const folded: Row[] = [];
@@ -116,7 +119,7 @@ function rescuesOf(choices: Choice[], objects: Record<string, GameObject>, kind:
     const unit = objects[id];
     if (!unit?.cardNo) return [];
     const row: Rescue = { unit, answers: [], groups: [] };
-    const mine = choices.filter((c) => c.objectIds?.[0] === id && !onlyGains(c.id));
+    const mine = saving(choices, id);
     const glasses = mine.filter((c) => c.id.startsWith("GEAR:")).length;
     const offer = (verb: string, choice: Choice, object: GameObject) => {
       const group = row.groups.find((g) => g.verb === verb);
@@ -231,9 +234,7 @@ export function ruleChoiceParts(choices: Choice[], objects: Record<string, GameO
   });
   const { rescues, folded: rescueRows } = rescuesOf(choices, objects, kind, taps);
   const parts: RuleChoiceParts = { cards: cardAnswers(choices, objects, kind), rescues, amounts: [], groups: [], more: [], moreRows: [], rest: [], long: false };
-  const placed = new Set(
-    [...parts.cards.map((o) => o.choice), ...parts.rescues.flatMap((r) => [...r.answers, ...r.groups.flatMap((g) => g.options.map((o) => o.choice))])].map((c) => c.id),
-  );
+  const placed = new Set([...parts.cards.map((o) => o.choice), ...rescues.flatMap((r) => saving(choices, r.unit.objectId))].map((c) => c.id));
   // Options on a table object, keyed by what they do: the id and the words with the object's id taken out. Words that
   // still differ (移除 盖伦, 移除 诺克萨斯) name their objects already and stay buttons.
   const byVerb = new Map<string, OnObject[]>();

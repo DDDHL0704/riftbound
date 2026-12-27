@@ -318,7 +318,11 @@ test("a ready rune that saves a unit is tapped first, beside each unit; folded a
   const line = `回收一枚符文，${BY_SETT}`;
   const beside = (unit) => [[`横置并${line}`, tapThen(settOf(unit))], [line, [settRune(unit, BLUE).id]]];
   const question = (...units) => [...units.flatMap((u) => [settRune(u, BLUE), settRune(u, RED)]), tap(RED), GIVE_UP];
-  const drawn = (...units) => ruleChoiceParts(question(...units), objects, DESTRUCTION);
+  const drawn = (...units) => {
+    const parts = ruleChoiceParts(question(...units), objects, DESTRUCTION);
+    assert.deepEqual(parts.rest, [GIVE_UP], "a rune that saves a unit is never a bare button as well");
+    return parts;
+  };
   const one = drawn(A);
   assert.deepEqual(one.rescues.map((u) => rows(u.groups)), [beside(A)]);
   assert.deepEqual([one.groups, rows(one.moreRows)], [[], [[TAP, [tap(RED).id]], [`仅${line}`, [settRune(A, RED).id]]]]);
@@ -334,6 +338,15 @@ test("a ready rune that saves a unit is tapped first, beside each unit; folded a
   assert.deepEqual(lines(A), [`横置并${line}`, line, TAP, `仅${line}`]);
   // With 鲜血祭坛 asking too, its own runes are tapped first as well.
   assert.deepEqual(rows(ruleChoiceParts([settRune(A, RED), recycle(RED), tap(RED), GIVE_UP], objects, DESTRUCTION).groups), [[`${BOTH}，攒够 3 点可支付鲜血祭坛`, tapFirst]]);
+});
+
+test("two units under 来路不明的武器 with one ready red rune between them: no button that leaves the unit open", () => {
+  const armed = (unit) => ({ id: `PAID_RECALL:${unit}:${GRANT}:RUNE:${RED}`, label: `回收红色符文 ${RED} 支付，改为移除伤害并休眠召回`, objectIds: [unit] });
+  const line = "回收一枚红色符文，来路不明的武器移除伤害并休眠召回";
+  const parts = ruleChoiceParts([armed(A), armed(B), tap(RED), GIVE_UP], objects, DESTRUCTION);
+  assert.deepEqual(parts.rescues.map((u) => [u.answers, rows(u.groups)]), [A, B].map((unit) => [[], [[`横置并${line}`, [tap(RED).id, armed(unit).id]]]]));
+  assert.deepEqual([parts.groups, parts.rest], [[], [GIVE_UP]]);
+  assert.deepEqual(parts.moreRows.map((g) => [g.verb, g.unit?.objectId, g.options[0].choice.id]), [[TAP, undefined, tap(RED).id], [`仅${line}`, A, armed(A).id], [`仅${line}`, B, armed(B).id]]);
 });
 
 test("the other player's rune is not one to tap", () => {
