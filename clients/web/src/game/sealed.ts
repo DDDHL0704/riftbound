@@ -1,4 +1,4 @@
-import { BLANK_BATTLEFIELD, cardInfo, cardName, isNeutralColor } from "./cards";
+import { BLANK_BATTLEFIELD, cardInfo, cardName, catalogReady, isNeutralColor } from "./cards";
 import { extraLegendAllowance, MAIN_CATEGORIES, RUNES } from "./decks";
 import { DRAFT_ROUNDS } from "./draft";
 import type { CardInfo, MatchSeries, SealedPackChoice, SealedPool, SealedSet } from "./types";
@@ -22,7 +22,7 @@ export type SealedDeck = {
   additionalLegendCardNos?: string[] | null;
 };
 
-export const emptySealedDeck = (): SealedDeck => ({ legendCardNo: "", championCardNo: "", mainDeck: [], runeDeck: [], battlefields: [] });
+export const emptySealedDeck = (): SealedDeck => ({ legendCardNo: "", championCardNo: "", mainDeck: [], runeDeck: [], battlefields: [], additionalLegendCardNos: [] });
 
 /** Best-of-one brings three battlefields and one is drawn; best-of-three names one per game (602.3.e). */
 export const fieldsNeeded = (bestOf: number) => (bestOf === 3 ? 1 : 3);
@@ -78,9 +78,10 @@ export function withoutTrait(deck: SealedDeck, trait: string): SealedDeck {
 
 /**
  * The deck with the additional legends it may still name: they go with the last card that lets it name them, and one
- * goes when the deck starts with a legend of its name.
+ * goes when the deck starts with a legend of its name. Until the cards are read nothing says what 妮蔻 is, so all stay.
  */
 export function fitExtraLegends(deck: SealedDeck): SealedDeck {
+  if (!catalogReady()) return deck;
   const named = deck.additionalLegendCardNos ?? [];
   const fits = named.filter((no) => cardName(no) !== cardName(deck.legendCardNo)).slice(0, extraLegendAllowance(deck));
   return fits.length === named.length ? deck : { ...deck, additionalLegendCardNos: fits };

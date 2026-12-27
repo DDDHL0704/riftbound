@@ -31,6 +31,17 @@ test("the server's copy of the deck brings its additional legends along", () => 
   assert.equal(sameCards(DECK, { ...DECK, additionalLegendCardNos: null }), true);
 });
 
+test("a deck kept from before the additional legends were does not count as changed for them", () => {
+  items.set("riftbound.web.matchDeck.RB-3.甲", JSON.stringify(DECK));
+  assert.equal(sameAsSubmitted("RB-3", "甲", one), true);
+  assert.equal(sameAsSubmitted("RB-3", "甲", { ...one, mainDeck: ["A", "妮蔻"] }), false);
+  assert.equal(sameAsSubmitted("RB-3", "甲", { ...one, legendCardNo: "M" }), false);
+  // An empty list says there were none.
+  items.set("riftbound.web.matchDeck.RB-3.甲", JSON.stringify({ ...DECK, additionalLegendCardNos: [] }));
+  assert.equal(sameAsSubmitted("RB-3", "甲", one), false);
+  assert.equal(sameAsSubmitted("RB-3", "甲", DECK), true);
+});
+
 test("a note about a deck is over once its additional legends change", () => {
   assert.notEqual(deckSignature({ id: "d", ...one }), deckSignature({ id: "d", ...other }));
 });

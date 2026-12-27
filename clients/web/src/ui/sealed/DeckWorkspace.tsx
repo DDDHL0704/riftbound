@@ -122,7 +122,7 @@ export function DeckWorkspace({
     </button>
   );
 
-  const empty = !deck.legendCardNo && !champion && !deck.mainDeck.length && !deck.battlefields.length && !deck.runeDeck.length;
+  const empty = !deck.legendCardNo && !extraLegends.length && !champion && !deck.mainDeck.length && !deck.battlefields.length && !deck.runeDeck.length;
 
   const listRow = (no: string, key: string, n: number, onRemove: () => void, off: boolean, lead: ReactNode, opts: { note?: string; plus?: () => void; chosen?: boolean } = {}) => (
     <li key={key} className={opts.chosen ? "is-chosen" : ""}>
@@ -274,7 +274,7 @@ export function DeckWorkspace({
             <p className="muted small">还没有选牌。</p>
           ) : (
             <div className="sb__list">
-              {(deck.legendCardNo || champion || deck.battlefields.length > 0) && (
+              {(deck.legendCardNo || extraLegends.length > 0 || champion || deck.battlefields.length > 0) && (
                 <ul>
                   {deck.legendCardNo && listRow(deck.legendCardNo, "legend", 1, ops.removeLegend, mainOff, dots(deck.legendCardNo), { note: "传奇" })}
                   {extraLegends.map((no) => listRow(no, no, 1, () => ops.removeExtraLegend(no), mainOff, dots(no), { note: "额外传奇" }))}

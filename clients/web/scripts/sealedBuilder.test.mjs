@@ -67,6 +67,8 @@ const CARDS = {
   翠意符文: card("符文", "green"),
 };
 globalThis.fetch = async () => Response.json(Object.fromEntries(Object.entries(CARDS).map(([name, c]) => [name, { name, ...c }])));
+// While the cards are still being read nothing is known of 妮蔻.
+const early = fitExtraLegends({ ...emptySealedDeck(), mainDeck: ["妮蔻", "红单位"], additionalLegendCardNos: ["绿传奇", "黄传奇"] });
 loadCards();
 while (!catalogReady()) await new Promise((r) => setTimeout(r, 5));
 
@@ -212,6 +214,22 @@ test("they go with the last 妮蔻, and one undo brings both back", () => {
   assert.deepEqual(choose(["绿传奇", out, ({ history }) => history.undo()]).named, ["绿传奇"]);
   const two = { ...WITH_NEEKO, mainDeck: [...WITH_NEEKO.mainDeck, "妮蔻"] };
   assert.deepEqual(choose(["绿传奇", out], { deck: two }).named, ["绿传奇"]);
+});
+
+test("a change made before the cards are read leaves them alone, and clearing still takes them out", () => {
+  assert.deepEqual(early.additionalLegendCardNos, ["绿传奇", "黄传奇"]);
+  assert.equal(fitExtraLegends(early), early);
+  assert.deepEqual({ ...early, ...emptySealedDeck() }.additionalLegendCardNos, []);
+});
+
+test("the list shows them before the deck has a legend, a champion or a battlefield", (t) => {
+  t.after(() => localStorage.removeItem("riftbound.web.sealed.view"));
+  localStorage.setItem("riftbound.web.sealed.view", "list");
+  const rows = (deck) => renderToStaticMarkup(React.createElement(SealedBuilder, props({ deck: { ...emptySealedDeck(), ...deck } }))).split('class="sb__list"')[1] ?? "";
+  const list = rows({ mainDeck: ["妮蔻"], additionalLegendCardNos: ["绿传奇"] });
+  assert.match(list, /绿传奇/);
+  assert.match(list, /额外传奇/);
+  assert.doesNotMatch(rows({ mainDeck: ["妮蔻"] }), /额外传奇/);
 });
 
 test("the legend a deck starts with is not named twice", () => {

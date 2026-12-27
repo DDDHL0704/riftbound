@@ -73,7 +73,9 @@ export function sameAsSubmitted(
   d: Cards & { legendCardNo?: string | null },
 ): boolean {
   const s = loadMatchDeck(roomId, handle);
-  return Boolean(s) && s!.legendCardNo === (d.legendCardNo ?? "") && sameCards(s!, d);
+  if (!s || s.legendCardNo !== (d.legendCardNo ?? "")) return false;
+  // A list kept by a page from before it held the additional legends does not say which they were.
+  return sameCards({ ...s, additionalLegendCardNos: s.additionalLegendCardNos ?? d.additionalLegendCardNos }, d);
 }
 
 type Cards = { championCardNo?: string | null; mainDeck: string[]; runeDeck: string[]; battlefields: string[]; additionalLegendCardNos?: string[] | null };
