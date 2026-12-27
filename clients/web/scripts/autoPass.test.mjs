@@ -136,3 +136,27 @@ test("a pass that does not go through is left to the player, until the next prom
   assert.equal(left, false);
   assert.equal(sent.length, 3);
 });
+
+test("a pass cut off before its answer is not taken as turned down: the prompt that comes back is passed anew", async () => {
+  answer = undefined;
+  change({ prompt: asked("P1") });
+  mock.timers.tick(800);
+  for (let i = 0; i < 3; i++) await new Promise((drawn) => setImmediate(drawn));
+  assert.equal(left, false);
+  answer = { accepted: true };
+  change({ prompt: asked("P1") });
+  mock.timers.tick(800);
+  assert.deepEqual(sent, ["PASS_PRIORITY", "PASS_PRIORITY"]);
+});
+
+test("a command tells a connection that went from a server that turned it away", async () => {
+  const { submit } = Object.getPrototypeOf(client);
+  const failing = (message) => {
+    client.connection = { invoke: async () => Promise.reject(new Error(message)) };
+    return submit.call(client, { cmdType: "PASS_PRIORITY" }, undefined, true);
+  };
+  assert.equal(await failing("Invocation canceled due to the underlying connection being closed."), undefined);
+  assert.equal(await failing("WebSocket closed with status code: 1006 (no reason given)."), undefined);
+  assert.equal(await failing("An unexpected error occurred invoking 'SubmitIntent' on the server. HubException: RATE_LIMITED:3"), null);
+  client.connection = null;
+});
