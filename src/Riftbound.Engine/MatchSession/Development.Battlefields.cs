@@ -28,7 +28,7 @@ public sealed partial class MatchSession
                 [seed.P1] = Zones(
                     mainDeck: ["P1-MAIN-001"],
                     runeDeck: ["P1-RUNE-001", "P1-RUNE-002"],
-                    battlefields: ["P1-BATTLE-ATTACKER-001"],
+                    battlefields: ["BATTLEFIELD:P1-MAIN", "P1-BATTLE-ATTACKER-001"],
                     legendZone: ["P1-LEGEND-001"],
                     championZone: ["P1-CHAMPION-001"]),
                 [seed.P2] = Zones(
@@ -40,6 +40,8 @@ public sealed partial class MatchSession
             },
             new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
             {
+                ["BATTLEFIELD:P1-MAIN"] = new("BATTLEFIELD:P1-MAIN", cardNo: "OGN·275/298",
+                    tags: [P6TokenFactoryCatalog.BattlefieldCardTag], ownerId: seed.P1, controllerId: seed.P2),
                 ["P1-BATTLE-ATTACKER-001"] = new(
                     "P1-BATTLE-ATTACKER-001",
                     cardNo: "SFD·125/221",
@@ -75,6 +77,7 @@ public sealed partial class MatchSession
                     baseZone: ["P1-BATTLE-PROMPT-BASE-UNIT"],
                     battlefields:
                     [
+                        "BATTLEFIELD:P1-MAIN",
                         "P1-BATTLE-PROMPT-ATTACKER",
                         "P1-BATTLE-PROMPT-FACEDOWN",
                         "P1-BATTLE-PROMPT-ALREADY-ATTACKING"
@@ -95,6 +98,8 @@ public sealed partial class MatchSession
             },
             new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
             {
+                ["BATTLEFIELD:P1-MAIN"] = new("BATTLEFIELD:P1-MAIN", cardNo: "OGN·275/298",
+                    tags: [P6TokenFactoryCatalog.BattlefieldCardTag], ownerId: seed.P1, controllerId: seed.P2),
                 ["P1-BATTLE-PROMPT-BASE-UNIT"] = new(
                     "P1-BATTLE-PROMPT-BASE-UNIT",
                     power: 2,
@@ -174,7 +179,7 @@ public sealed partial class MatchSession
             new Dictionary<string, PlayerZones>(StringComparer.Ordinal)
             {
                 [seed.P1] = Zones(
-                    battlefields: ["P1-BATTLE-MULTI-VOLIBEAR"],
+                    battlefields: ["BATTLEFIELD:P1-MAIN", "P1-BATTLE-MULTI-VOLIBEAR"],
                     legendZone: ["P1-LEGEND-001"],
                     championZone: ["P1-CHAMPION-001"]),
                 [seed.P2] = Zones(
@@ -184,6 +189,8 @@ public sealed partial class MatchSession
             },
             new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
             {
+                ["BATTLEFIELD:P1-MAIN"] = new("BATTLEFIELD:P1-MAIN", cardNo: "OGN·275/298",
+                    tags: [P6TokenFactoryCatalog.BattlefieldCardTag], ownerId: seed.P1, controllerId: seed.P2),
                 ["P1-BATTLE-MULTI-VOLIBEAR"] = new(
                     "P1-BATTLE-MULTI-VOLIBEAR",
                     cardNo: "OGN·158/298",
@@ -223,7 +230,7 @@ public sealed partial class MatchSession
             new Dictionary<string, PlayerZones>(StringComparer.Ordinal)
             {
                 [seed.P1] = Zones(
-                    battlefields: ["P1-BATTLE-SAME-VOLIBEAR"],
+                    battlefields: ["BATTLEFIELD:P1-MAIN", "P1-BATTLE-SAME-VOLIBEAR"],
                     legendZone: ["P1-LEGEND-001"],
                     championZone: ["P1-CHAMPION-001"]),
                 [seed.P2] = Zones(
@@ -233,6 +240,8 @@ public sealed partial class MatchSession
             },
             new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
             {
+                ["BATTLEFIELD:P1-MAIN"] = new("BATTLEFIELD:P1-MAIN", cardNo: "OGN·275/298",
+                    tags: [P6TokenFactoryCatalog.BattlefieldCardTag], ownerId: seed.P1, controllerId: seed.P2),
                 ["P1-BATTLE-SAME-VOLIBEAR"] = new(
                     "P1-BATTLE-SAME-VOLIBEAR",
                     cardNo: "OGN·158/298",
@@ -272,7 +281,7 @@ public sealed partial class MatchSession
             new Dictionary<string, PlayerZones>(StringComparer.Ordinal)
             {
                 [seed.P1] = Zones(
-                    battlefields: ["P1-BATTLE-MULTI-GAREN", "P1-BATTLE-MULTI-YI"],
+                    battlefields: ["BATTLEFIELD:P1-MAIN", "P1-BATTLE-MULTI-GAREN", "P1-BATTLE-MULTI-YI"],
                     legendZone: ["P1-LEGEND-001"],
                     championZone: ["P1-CHAMPION-001"]),
                 [seed.P2] = Zones(
@@ -282,6 +291,8 @@ public sealed partial class MatchSession
             },
             new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
             {
+                ["BATTLEFIELD:P1-MAIN"] = new("BATTLEFIELD:P1-MAIN", cardNo: "OGN·275/298",
+                    tags: [P6TokenFactoryCatalog.BattlefieldCardTag], ownerId: seed.P1, controllerId: seed.P2),
                 ["P1-BATTLE-MULTI-GAREN"] = new(
                     "P1-BATTLE-MULTI-GAREN",
                     cardNo: "OGS·007/024",
@@ -387,7 +398,7 @@ public sealed partial class MatchSession
             new Dictionary<string, PlayerZones>(StringComparer.Ordinal)
             {
                 [seed.P1] = Zones(
-                    battlefields: ["P1-BATTLE-NO-RESULT-GAREN"],
+                    battlefields: ["BATTLEFIELD:P1-MAIN", "P1-BATTLE-NO-RESULT-GAREN"],
                     legendZone: ["P1-LEGEND-001"],
                     championZone: ["P1-CHAMPION-001"]),
                 [seed.P2] = Zones(
@@ -397,6 +408,8 @@ public sealed partial class MatchSession
             },
             new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
             {
+                ["BATTLEFIELD:P1-MAIN"] = new("BATTLEFIELD:P1-MAIN", cardNo: "OGN·275/298",
+                    tags: [P6TokenFactoryCatalog.BattlefieldCardTag], ownerId: seed.P1, controllerId: seed.P2),
                 ["P1-BATTLE-NO-RESULT-GAREN"] = new(
                     "P1-BATTLE-NO-RESULT-GAREN",
                     cardNo: "OGS·007/024",

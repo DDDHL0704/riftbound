@@ -2022,7 +2022,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.Null(rumbleLegendAura.ParticipantObjectIds);
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p7-9-rumble-static-battle", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -2067,9 +2067,9 @@ public sealed partial class ConformanceFixtureRunnerTests
                 }
             },
             ObjectLocations = new Dictionary<string, ObjectLocationState> {
-                ["P1-BATTLEFIELD-ATTACKER"] = new("P1", "BATTLEFIELD", "P1-MAIN"),
-                ["P1-BATTLEFIELD-ATTACHED-EQUIPMENT"] = new("P1", "BATTLEFIELD", "P1-MAIN"),
-                ["P2-BATTLEFIELD-DEFENDER"] = new("P2", "BATTLEFIELD", "P1-MAIN"),
+                ["P1-BATTLEFIELD-ATTACKER"] = new("P1", "BATTLEFIELD", "BATTLEFIELD:P1-MAIN"),
+                ["P1-BATTLEFIELD-ATTACHED-EQUIPMENT"] = new("P1", "BATTLEFIELD", "BATTLEFIELD:P1-MAIN"),
+                ["P2-BATTLEFIELD-DEFENDER"] = new("P2", "BATTLEFIELD", "BATTLEFIELD:P1-MAIN"),
                 ["P1-LEGEND-LUCIAN"] = new("P1", "LEGEND") },
             CardObjects = new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
             {
@@ -2103,7 +2103,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         };
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p7-9-lucian-static-battle", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -2112,7 +2112,7 @@ public sealed partial class ConformanceFixtureRunnerTests
                 ["COMBAT_ASSIGNMENT"]),
             CancellationToken.None);
 
-        Assert.True(result.Accepted);
+        Assert.True(result.Accepted, result.ErrorMessage);
         var attackerDamageEvent = Assert.Single(result.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "DAMAGE_APPLIED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["combatRole"] as string, "ATTACKER", StringComparison.Ordinal));
@@ -2168,7 +2168,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         };
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p7-9-master-yi-static-battle", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -2401,7 +2401,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         var state = VexBattlefieldHoldState("UNL-193/219", "P2-LEGEND-VEX", legendExhausted: false);
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p7-9-vex-battlefield-held", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -2423,7 +2423,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         var state = VexBattlefieldHoldState("UNL-232/219", "P2-LEGEND-VEX-REPRINT", legendExhausted: true);
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p7-9-vex-battlefield-held-rejected", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -2508,7 +2508,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         var state = RenataBattlefieldHoldState("SFD·201/221", "P2-LEGEND-RENATA", legendExhausted: false, score: 5);
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p7-9-renata-battlefield-held", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -2530,7 +2530,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         var state = RenataBattlefieldHoldState("SFD·249/221", "P2-LEGEND-RENATA-REPRINT", legendExhausted: false, score: 4);
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p7-9-renata-battlefield-held-no-bonus", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -2552,7 +2552,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         var state = RenataBattlefieldHoldState("SFD·201/221", "P2-LEGEND-RENATA", legendExhausted: true, score: 5);
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p7-9-renata-battlefield-held-rejected", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -2603,7 +2603,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         var state = LeblancBattlefieldHoldState("UNL-235/219", "P2-LEGEND-LEBLANC-REPRINT", hasDiscard: true, legendExhausted: false);
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p7-9-leblanc-battlefield-held", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -2625,7 +2625,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         var noDiscardState = LeblancBattlefieldHoldState("UNL-235*/219", "P2-LEGEND-LEBLANC-ALT", hasDiscard: false, legendExhausted: false);
 
         var noDiscardResult = await new CoreRuleEngine().ResolveAsync(
-            noDiscardState,
+            WithBattlefieldCard(noDiscardState),
             new PlayerIntent("intent-p7-9-leblanc-battlefield-held-no-discard", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -2644,7 +2644,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         var exhaustedLegendState = LeblancBattlefieldHoldState("UNL-199/219", "P2-LEGEND-LEBLANC", hasDiscard: true, legendExhausted: true);
 
         var exhaustedLegendResult = await new CoreRuleEngine().ResolveAsync(
-            exhaustedLegendState,
+            WithBattlefieldCard(exhaustedLegendState),
             new PlayerIntent("intent-p7-9-leblanc-battlefield-held-exhausted", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -2693,7 +2693,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         };
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p7-9-leblanc-dirty-legend", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -2760,7 +2760,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         var state = IvernBattlefieldResultState("UNL-233/219", "P2-LEGEND-IVERN-REPRINT", controllerHolds: true, legendExhausted: false);
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p7-9-ivern-battlefield-held", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -2782,7 +2782,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         var state = IvernBattlefieldResultState("UNL-233*/219", "P2-LEGEND-IVERN-ALT", controllerHolds: true, legendExhausted: true);
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p7-9-ivern-battlefield-held-exhausted", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
