@@ -109,13 +109,6 @@ public sealed partial class CoreRuleEngine
                 && (!behavior.PlaysSourceToBaseAsUnit || !HasBattlefieldStaticPreventUnitPlayToBattlefield(state, player, destination)))
                 choices.Add(new(destination, field.ObjectId));
         }
-        // Retain ordinary Base-only development fixtures' existing destination;
-        // Ambush always requires a real occupied battlefield.
-        if (state.BattlefieldStates.Count == 0 && CardPermissionKeywordRules.EvaluatePlayTiming(state, player, behavior).IsAllowed) {
-            var destination = "BATTLEFIELD:" + player + "-MAIN";
-            if (UnitPlayLocationRestrictionAllows(state, player, behavior, destination)
-                && (!behavior.PlaysSourceToBaseAsUnit || !HasBattlefieldStaticPreventUnitPlayToBattlefield(state, player, destination))) choices.Add(new(destination, "己方主战场"));
-        }
         return choices;
     }
 }

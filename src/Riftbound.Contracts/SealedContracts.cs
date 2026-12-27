@@ -69,7 +69,8 @@ public sealed record SealedLockedDeckDto(
     string ChampionCardNo,
     IReadOnlyList<string> MainDeck,
     IReadOnlyList<string> RuneDeck,
-    IReadOnlyList<string> Battlefields);
+    IReadOnlyList<string> Battlefields,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? AdditionalLegendCardNos = null);
 
 public sealed record MatchSeriesDto(
     int BestOf,

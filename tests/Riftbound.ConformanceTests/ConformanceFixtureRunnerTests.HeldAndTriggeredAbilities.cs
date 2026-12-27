@@ -1767,7 +1767,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         };
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p7-9-master-yi-level-static-battle", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",

@@ -11,7 +11,7 @@ namespace Riftbound.ConformanceTests;
 public sealed class DeclinedTriggerContestTests
 {
     private const string Shade = "RAD·102/167", Quake = "RAD·084/167", Thunder = "OGN·250/298", Takeover = "SFD·202/221";
-    private const string Hall = "UNL-205/219", Jhin = "UNL-181/219", Diana = "UNL-197/219", Altar = "SFD·169/221", Sorrow = "RAD·126/167";
+    private const string Hall = "UNL-205/219", Jhin = "UNL-181/219", Pirate = "OGN·130/298", Diana = "UNL-079/219", Altar = "SFD·169/221", Sorrow = "RAD·126/167";
 
     [Theory]
     // The hall has none of the player's units, so its trigger goes away by itself.
@@ -21,13 +21,16 @@ public sealed class DeclinedTriggerContestTests
     [InlineData("JHIN", Quake, 1)] [InlineData("JHIN", Thunder, 1)] [InlineData("JHIN", Takeover, 1)] [InlineData("JHIN", Takeover, 2)]
     // The spell also kills a unit over an empty hall, and the opponent gives up what that set off: a cost not paid, a target not chosen.
     [InlineData("ALTAR", Thunder, 1)] [InlineData("SORROW", Thunder, 1)]
-    public async Task TheDuelStartsAsIfTheTriggerWereNotThere(string source, string spell, int defenders)
+    // Diana asks for a payment when a duel starts where she is.
+    [InlineData("EMPTY_HALL", Shade, 0, Diana)] [InlineData("HALL", Quake, 1, Diana)] [InlineData("JHIN", Thunder, 1, Diana)]
+    [InlineData("SORROW", Thunder, 1, Diana)]
+    public async Task TheDuelStartsAsIfTheTriggerWereNotThere(string source, string spell, int defenders, string mover = Pirate)
     {
-        var plain = new Driver(Position(source, spell, defenders, present: false));
+        var plain = new Driver(Position(source, spell, defenders, present: false, mover));
         await Cast(plain, spell);
         Assert.True(plain.State.SpellDuelState.IsActive);
 
-        var game = new Driver(Position(source, spell, defenders, present: true));
+        var game = new Driver(Position(source, spell, defenders, present: true, mover));
         await Cast(game, spell);
         if (source == "EMPTY_HALL")
             Assert.Contains(game.Events(), e => e.Event.Kind == "TRIGGER_NOT_CONFIRMED");
@@ -39,7 +42,17 @@ public sealed class DeclinedTriggerContestTests
 
         // The driver has saved, read back and replayed both games after every command.
         Assert.Equal(View(plain), View(game));
+        foreach (var kind in new[] { "BATTLEFIELD_CONTESTED", "SPELL_DUEL_STARTED" })
+            Assert.Equal("P1", Assert.Single(game.Events(), e => e.Event.Kind == kind).Event.Payload["causedByPlayerId"]);
+        if (mover == Diana)
+        {
+            Assert.Equal(("MOVER", "P1"), (Assert.Single(game.State.StackItems).SourceObjectId, game.State.PendingPayment!.PlayerId));
+            await game.Act("P1", new PayCostCommand(game.State.PendingPayment.PaymentId, game.State.PendingPayment.PaymentWindow, ["DECLINE"]));
+            Assert.Equal((null, "P1"), (game.State.PendingPayment, game.State.FocusPlayerId));
+        }
         await Finish(plain); await Finish(game);
+        if (mover == Diana)
+            Assert.Single(game.Events(), e => e.Event.Kind == "TRIGGER_QUEUED" && Equals(e.Event.Payload["sourceObjectId"], "MOVER"));
         Assert.Equal(View(plain), View(game));
         Assert.Equal(FromTheDuel(plain), FromTheDuel(game));
         await game.Act("P1", new EndTurnCommand());
@@ -74,16 +87,14 @@ public sealed class DeclinedTriggerContestTests
         Assert.Equal("P1", game.State.BattlefieldStates["OTHER"].ControllerId);
     }
 
-    private static MatchState Position(string source, string spell, int defenders, bool present)
+    private static MatchState Position(string source, string spell, int defenders, bool present, string mover = Pirate)
     {
         const string plainField = "OGN·296/298", plainUnit = "OGN·210/298";
         var guarded = source is "HALL" or "HALL_AND_JHIN";
         var state = RadGearTestPosition.Create(source != "JHIN" && present ? Hall : plainField);
-        // It deals damage when it attacks: the battle has to set that off as well.
-        state = RadGearTestPosition.Put(state, "MOVER", "OGN·130/298", "P1", "BASE");
+        // The pirate deals damage when it attacks: the battle has to set that off as well.
+        state = RadGearTestPosition.Put(state, "MOVER", mover, "P1", "BASE");
         if (guarded) state = RadGearTestPosition.Put(state, "GUARD", "OGN·219/298", "P1", "BATTLEFIELD", "BF");
-        // She sees every duel of her player start.
-        if (source is "HALL" or "EMPTY_HALL") state = RadGearTestPosition.Put(state, "DIANA", Diana, "P1", "LEGEND");
         if (source is "JHIN" or "HALL_AND_JHIN" && present) state = RadGearTestPosition.Put(state, "JHIN", Jhin, "P1", "LEGEND");
         if (source == "ALTAR" && present) state = RadGearTestPosition.Put(state, "ALTAR", Altar, "P2", "BASE");
         for (var i = 0; i < defenders; i++)

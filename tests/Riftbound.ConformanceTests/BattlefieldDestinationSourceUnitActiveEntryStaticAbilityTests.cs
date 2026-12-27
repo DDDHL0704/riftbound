@@ -38,7 +38,7 @@ public sealed class BattlefieldDestinationSourceUnitActiveEntryStaticAbilityTest
     public async Task ShadowEntersReadyWhenPlayedToBattlefieldDestination()
     {
         var engine = new CoreRuleEngine();
-        var state = BuildShadowState();
+        var state = RadGearTestPosition.Put(BuildShadowState(), "P1-MAIN", "OGN·296/298", "P1", "BATTLEFIELD", "P1-MAIN");
 
         var played = await PlayShadowAsync(engine, state, MainBattlefieldDestination);
         Assert.True(played.Accepted, played.ErrorMessage);
@@ -55,6 +55,16 @@ public sealed class BattlefieldDestinationSourceUnitActiveEntryStaticAbilityTest
         Assert.Equal(StaticAbilityKinds.SourceUnitEnterReady, unitEvent.Payload["entryStaticAbilityKind"]);
         Assert.Equal(ShadowObjectId, unitEvent.Payload["entryStaticAbilitySourceObjectId"]);
         Assert.Equal(ShadowCardNo, unitEvent.Payload["entryStaticAbilitySourceCardNo"]);
+    }
+
+    [Fact]
+    public async Task APlayerWithoutABattlefieldCannotPlayToAPlaceholder()
+    {
+        var state = BuildShadowState();
+        var result = await PlayShadowAsync(new CoreRuleEngine(), state, MainBattlefieldDestination);
+        Assert.False(result.Accepted);
+        Assert.Empty(result.Events);
+        Assert.Equal(MatchStateHasher.Hash(state), MatchStateHasher.Hash(result.State));
     }
 
     [Fact]

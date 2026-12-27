@@ -24,7 +24,7 @@ public sealed class FinalConquestScoreLifecycleTests
         var original = ResolutionResult.BuildPrompts(initial)["P1"];
         var actual = ResolutionResult.BuildPrompts(restored)["P1"];
         var declaration = Assert.Single(original.Candidates!, candidate => candidate.Action == CommandTypes.DeclareBattle);
-        Assert.Equal(new[] { "BATTLEFIELD:P1-MAIN", "OTHER", "BF" }, declaration.Destinations!.Select(choice => choice.Id));
+        Assert.Equal(new[] { "OTHER", "BF" }, declaration.Destinations!.Select(choice => choice.Id));
         var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(original, json), JsonSerializer.SerializeToNode(actual, json)),
             "The entire original prompt, including destination and selection-step order, must survive JSONB dictionary reordering.");
