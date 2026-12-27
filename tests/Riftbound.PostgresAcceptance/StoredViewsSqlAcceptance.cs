@@ -118,8 +118,9 @@ internal static class StoredViewsSqlAcceptance
             var afterRename = await Cold("after the rename");
             Check(afterRename.PlayerViews.Keys.ToHashSet().SetEquals([alice, bob]), "Recovery lost the original seat names.");
             var late = await (await Registry().GetOrCreateAsync(room, default))
-                .SubmitAsync(bob, "late-after-rename", new EndTurnCommand(), null, default);
-            Check(!late.Accepted, "A finished match accepted another turn.");
+                .SubmitAsync(bob, "late-after-rename", new RequestRewindCommand(target), null, default);
+            Check(!late.Accepted && (await Load()).Commands.Count == afterRename.Commands.Count + 1,
+                "The refused command after the rename was not stored.");
             await StoredOnce();
             await Cold("after a refused command that followed the rename");
             Check(await identities.RenameAsync(renamed, alice, default) == PlayerIdentityStatus.Verified, "Could not take the old name back.");
