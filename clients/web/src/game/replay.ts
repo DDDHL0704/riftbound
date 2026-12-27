@@ -160,6 +160,6 @@ export function frameLines(frame: ReplayFrame, tick: number, nextId: () => numbe
     const cards = revealedCards(e);
     // A viewer's turn event does not say whose turn it is, which colours the divider; the board it leads to does.
     const actor = facts[i].actor ?? (e.kind === "TURN_PLAYER_ADVANCED" ? frame.snapshot?.timing.turnPlayerId : undefined);
-    return [{ id: nextId(), tick, kind: e.kind, text: recordLine(e), tone: "event", ...(cards.length ? { cards } : {}), ...facts[i], ...(actor ? { actor } : {}) }];
+    return [{ id: nextId(), tick, game: frame.gameNumber, kind: e.kind, text: recordLine(e), tone: "event", ...(cards.length ? { cards } : {}), ...facts[i], ...(actor ? { actor } : {}) }];
   });
 }

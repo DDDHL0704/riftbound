@@ -21,6 +21,12 @@ export function dropIdsAt(x: number, y: number): string[] {
   return [...new Set(ids)];
 }
 
+/** Whether a hand card let go here is played: clear of the hand it came from, and on the table, not on the record beside it. */
+export function playsAt(x: number, y: number): boolean {
+  const handTop = document.querySelector(".hand")?.getBoundingClientRect().top ?? window.innerHeight;
+  return y < handTop - 20 && document.elementsFromPoint(x, y).some((el) => el.classList.contains("board"));
+}
+
 /**
  * Dragging a hand card or a unit. A press only becomes a drag after the pointer travels a few
  * pixels, so plain clicks still work; the click that follows a real drag is swallowed

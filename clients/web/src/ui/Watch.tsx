@@ -50,6 +50,8 @@ export function Watch({ state }: { state: ClientState }) {
   const { hoverCard, preview } = useCardPreview(frame, objects, low ?? "");
   const series = frame?.snapshot?.bestOf ?? (frame?.wins ? 3 : 1);
   const wins = frame?.wins ?? {};
+  // Each game of a series has a record of its own, as at the table.
+  const lines = useMemo(() => watch.events.filter((e) => e.game === frame?.gameNumber), [watch.events, frame?.gameNumber]);
   const over = ended === "finished" || frame?.phase === "matchEnded";
 
   return (
@@ -105,7 +107,7 @@ export function Watch({ state }: { state: ClientState }) {
         <p className="replay__turn">{frame ? <TurnLine frame={frame} /> : " "}</p>
 
         <div className="replay__log log">
-          {frame && low && <Log entries={watch.events} objects={objects} meId={low} oppId={high} full={false} watching />}
+          {frame && low && <Log key={frame.gameNumber} entries={lines} objects={objects} meId={low} oppId={high} full={false} watching />}
         </div>
       </aside>
       {frame?.snapshot && low && <Flights key={watch.watchId} snapshot={frame.snapshot} meId={low} batches={[{ seq: watch.seq, events: frame.events }]} frames reset={watch.reset} />}

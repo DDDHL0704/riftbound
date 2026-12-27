@@ -113,9 +113,25 @@ test("runes are tapped before any is recycled, the same one if it comes to that"
   const cost = { mana: 1, power: 1, powerByTrait: { red: 1 } };
   const one = asked({ cost, mana: 1, power: 1, runes: ["red1"], ready: ["red1"] });
   assert.deepEqual(choices(one.command), ["TAP_RUNE:red1", "PAY", "RECYCLE_RUNE:red1"]);
-  assert.match(one.html, /横置 1 枚符文，回收 1 枚红色符文并支付 1 法力 \+ 1 红色符能/);
+  assert.match(one.html, /横置并回收 1 枚红色符文并支付 1 法力 \+ 1 红色符能/);
   const two = asked({ cost, mana: 1, power: 1, runes: ["blue1", "red1"], ready: ["blue1"], offered: ["red1"] });
   assert.deepEqual(choices(two.command), ["TAP_RUNE:blue1", "PAY", "RECYCLE_RUNE:red1"]);
+  assert.match(two.html, /横置 1 枚符文，回收 1 枚红色符文并支付/);
+});
+
+test("a rune recycled while ready is tapped first though no mana is asked, and its mana counts where some is", () => {
+  const cost = { power: 1, powerByTrait: { red: 1 } };
+  const ready = asked({ cost, power: 1, runes: ["red1", "blue1"], ready: ["red1", "blue1"], offered: ["red1"] });
+  assert.deepEqual(choices(ready.command), ["TAP_RUNE:red1", "PAY", "RECYCLE_RUNE:red1"]);
+  assert.match(ready.html, /横置并回收 1 枚红色符文并支付 1 红色符能/);
+  // Two mana and a red one: the red rune brings one of them, so one other is tapped and not two.
+  const both = asked({ cost: { ...cost, mana: 2 }, mana: 2, power: 1, runes: ["blue1", "blue2", "red1"], ready: ["blue1", "blue2", "red1"], offered: ["red1"] });
+  assert.deepEqual(choices(both.command), ["TAP_RUNE:red1", "TAP_RUNE:blue1", "PAY", "RECYCLE_RUNE:red1"]);
+  assert.match(both.html, /横置 1 枚符文，横置并回收 1 枚红色符文并支付/);
+  // Exhausted ones go as they are, beside a ready one.
+  const mixed = asked({ cost: { power: 2 }, power: 2, runes: ["red1", "blue1"], ready: ["blue1"] });
+  assert.deepEqual(choices(mixed.command), ["TAP_RUNE:blue1", "PAY", "RECYCLE_RUNE:red1", "RECYCLE_RUNE:blue1"]);
+  assert.match(mixed.html, /横置并回收 1 枚蓝色符文，回收 1 枚红色符文并支付/);
 });
 
 test("only a payment that cannot be made says so, with what is missing", () => {
