@@ -147,7 +147,7 @@ public sealed class AccelerationGateTests
         await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["HOST"])); await game.Top();
         Assert.Contains("HOST", game.State.PlayerZones["P1"].Hand);
         var returned = game.State.CardObjects["HOST"]; await game.Top();
-        Assert.Equal(returned, game.State.CardObjects["HOST"]); Assert.False(game.State.CardObjects["GEAR"].IsExhausted);
+        Assert.Equal(MatchStateHasher.HashValue(returned), MatchStateHasher.HashValue(game.State.CardObjects["HOST"])); Assert.False(game.State.CardObjects["GEAR"].IsExhausted);
         await game.Replay();
     }
 

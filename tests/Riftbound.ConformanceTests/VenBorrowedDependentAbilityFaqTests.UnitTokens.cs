@@ -69,7 +69,7 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         await game.Act("P1", new ActivateAbilityCommand("HOST", id, []));
         Assert.Empty(BorrowedCreatedUnits(game.State));
         Assert.True(game.State.CardObjects["HOST"].IsExhausted);
-        Assert.Equal(before.CardObjects["DONOR"], game.State.CardObjects["DONOR"]);
+        Assert.Equal(MatchStateHasher.HashValue(before.CardObjects["DONOR"]), MatchStateHasher.HashValue(game.State.CardObjects["DONOR"]));
         Assert.Equal(before.RunePools["P1"].Mana - (family != "战鹰" && count == 1 ? 1 : 0), game.State.RunePools["P1"].Mana);
         await RejectBorrowedResource(game.State, "HOST", id, []);
         if (donor == "VEN·087") Assert.False(game.State.CardObjects["HOST"].IsEmpowered);

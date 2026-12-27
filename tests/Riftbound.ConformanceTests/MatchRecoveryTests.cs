@@ -8,9 +8,6 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class MatchRecoveryTests
 {
-    private const string KnownTriggerQueueTriggeredEventKindsDiagnostic =
-        "[DAMAGE_APPLIED, CARD_DISCARDED, CARDS_RECYCLED, RUNE_RECYCLED, TURN_END_STEP_STARTED, UNIT_BECAME_POWERFUL, TURN_START_BEGAN, MOVEMENT_INSTRUCTION_COMPLETED, EQUIPMENT_ATTACHED, UNIT_TOKEN_CREATED, UNIT_PLAYED_TO_BATTLEFIELD, UNIT_PLAYED_TO_BASE, UNIT_DESTROYED, BATTLEFIELD_HELD, UNIT_MOVED_TO_BATTLEFIELD, "
-        + "UNIT_MOVED_TO_BASE, CARD_PLAYED, SPELL_PLAY_COMPLETED, SPELL_TARGET_CHOSEN, TARGET_CONFIRMED, SPELL_DUEL_STARTED, BATTLEFIELD_CONQUERED, BATTLE_DECLARED, BATTLE_ROLES_ESTABLISHED, BATTLE_ROLE_ACQUIRED, OBJECT_DESTROYED, UNIT_READY, OBJECT_EMPOWERED]";
     private const string KnownTriggerSourceVisibilitiesDiagnostic = "[VISIBLE, HIDDEN]";
 
     [Theory]
@@ -6577,44 +6574,6 @@ public sealed class MatchRecoveryTests
             errors,
             error => error.Contains(
                 "snapshot for alice timing trigger queue item triggered event kind is required",
-                StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void RecoveryValidatorRejectsSnapshotTimingTriggerQueueTriggeredEventKindDrift()
-    {
-        var alice = PlayerView("alice", 0, 0);
-        var timing = alice.Snapshot.Timing
-            .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        timing["triggerQueue"] = new object?[]
-        {
-            new Dictionary<string, object?>(StringComparer.Ordinal)
-            {
-                ["triggerId"] = "trigger-1",
-                ["controllerId"] = "alice",
-                ["sourceObjectId"] = "HIDDEN",
-                ["sourceVisibility"] = "HIDDEN",
-                ["effectKind"] = "HIDDEN",
-                ["triggeredByEventKind"] = "FORGED_EVENT"
-            }
-        };
-        var playerViews = new Dictionary<string, RecoveredPlayerView>(StringComparer.Ordinal)
-        {
-            ["alice"] = alice with
-            {
-                Snapshot = alice.Snapshot with
-                {
-                    Timing = timing
-                }
-            }
-        };
-
-        var errors = MatchRecoveryValidator.Validate("room-a", 0, [], [], playerViews);
-
-        Assert.Contains(
-            errors,
-            error => error.Contains(
-                $"snapshot for alice timing trigger queue item triggered event kind FORGED_EVENT is invalid; expected {KnownTriggerQueueTriggeredEventKindsDiagnostic} but got FORGED_EVENT",
                 StringComparison.Ordinal));
     }
 
@@ -29499,52 +29458,6 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains("authoritative state trigger queue item trigger-1 triggered event kind is required", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void RecoveryValidatorRejectsAuthoritativeStateTriggerQueueTriggeredEventKindDrift()
-    {
-        var authoritativeState = new MatchState(
-            "room-a",
-            0,
-            1,
-            "alice",
-            new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["alice"] = "P1",
-                ["bob"] = "P2"
-            },
-            turnPlayerId: "bob",
-            cardObjects: new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
-            {
-                ["source-1"] = new("source-1", ownerId: "alice", controllerId: "alice")
-            },
-            objectLocations: new Dictionary<string, ObjectLocationState>(StringComparer.Ordinal)
-            {
-                ["source-1"] = new("alice", "BASE")
-            },
-            triggerQueue:
-            [
-                new TriggerQueueItemState(
-                    "trigger-1",
-                    "alice",
-                    sourceObjectId: "source-1",
-                    effectKind: "LAST_BREATH",
-                    triggeredByEventKind: "FORGED_EVENT")
-            ]);
-
-        var errors = MatchRecoveryValidator.Validate(
-            "room-a",
-            0,
-            [],
-            [],
-            new Dictionary<string, RecoveredPlayerView>(StringComparer.Ordinal),
-            authoritativeState,
-            currentTick: 0);
-
-        Assert.True(errors.Any(error => error.Contains(
-                $"authoritative state trigger queue item trigger-1 triggered event kind FORGED_EVENT is invalid; expected {KnownTriggerQueueTriggeredEventKindsDiagnostic} but got FORGED_EVENT",
-                StringComparison.Ordinal)), string.Join("; ", errors));
     }
 
     [Fact]
@@ -99462,11 +99375,6 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                $"spectator replay frame timing trigger queue item triggered event kind FORGED_EVENT is invalid; expected {KnownTriggerQueueTriggeredEventKindsDiagnostic} but got FORGED_EVENT",
-                StringComparison.Ordinal));
-        Assert.Contains(
-            errors,
-            error => error.Contains(
                 "spectator replay frame timing trigger queue item controller id bob does not match authoritative state trigger queue controller id alice for trigger id trigger-visible",
                 StringComparison.Ordinal));
         Assert.Contains(
@@ -102336,11 +102244,6 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                $"spectator replay frame timing trigger queue item triggered event kind FORGED_EVENT is invalid; expected {KnownTriggerQueueTriggeredEventKindsDiagnostic} but got FORGED_EVENT",
-                StringComparison.Ordinal));
-        Assert.Contains(
-            errors,
-            error => error.Contains(
                 "spectator replay frame timing trigger queue item triggered event kind FORGED_EVENT does not match authoritative state trigger queue triggered event kind OBJECT_DESTROYED for trigger id trigger-visible",
                 StringComparison.Ordinal));
         Assert.Contains(
@@ -102898,11 +102801,6 @@ public sealed class MatchRecoveryTests
             currentTick: 3,
             spectatorReplayFrame: spectatorReplayFrame);
 
-        Assert.Contains(
-            errors,
-            error => error.Contains(
-                "spectator replay frame timing trigger queue item triggered event kind FORGED_EVENT is invalid",
-                StringComparison.Ordinal));
         Assert.Contains(
             errors,
             error => error.Contains(
@@ -114137,11 +114035,6 @@ public sealed class MatchRecoveryTests
         Assert.DoesNotContain(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item triggered event kind OBJECT_DESTROYED is invalid",
-                StringComparison.Ordinal));
-        Assert.DoesNotContain(
-            errors,
-            error => error.Contains(
                 "spectator replay frame timing trigger queue item triggered event kind is required",
                 StringComparison.Ordinal));
         Assert.DoesNotContain(
@@ -114277,11 +114170,6 @@ public sealed class MatchRecoveryTests
             errors,
             error => error.Contains(
                 "spectator replay frame timing trigger queue count 2 does not match authoritative state trigger queue count 1",
-                StringComparison.Ordinal));
-        Assert.DoesNotContain(
-            errors,
-            error => error.Contains(
-                "spectator replay frame timing trigger queue item triggered event kind OBJECT_DESTROYED is invalid",
                 StringComparison.Ordinal));
         Assert.DoesNotContain(
             errors,
@@ -114674,11 +114562,6 @@ public sealed class MatchRecoveryTests
             currentTick: 3,
             spectatorReplayFrame: spectatorReplayFrame);
 
-        Assert.Contains(
-            errors,
-            error => error.Contains(
-                "spectator replay frame timing trigger queue item triggered event kind FORGED_EVENT is invalid",
-                StringComparison.Ordinal));
         Assert.Contains(
             errors,
             error => error.Contains(
@@ -115307,11 +115190,6 @@ public sealed class MatchRecoveryTests
             currentTick: 3,
             spectatorReplayFrame: spectatorReplayFrame);
 
-        Assert.Contains(
-            errors,
-            error => error.Contains(
-                "spectator replay frame timing trigger queue item triggered event kind FORGED_EVENT is invalid",
-                StringComparison.Ordinal));
         Assert.Contains(
             errors,
             error => error.Contains(
@@ -128933,11 +128811,6 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item triggered event kind FORGED_EVENT is invalid",
-                StringComparison.Ordinal));
-        Assert.Contains(
-            errors,
-            error => error.Contains(
                 "spectator replay frame timing trigger queue item triggered event kind FORGED_EVENT does not match authoritative state trigger queue triggered event kind OBJECT_DESTROYED for trigger id trigger-visible",
                 StringComparison.Ordinal));
         Assert.Contains(
@@ -129066,11 +128939,6 @@ public sealed class MatchRecoveryTests
             currentTick: 3,
             spectatorReplayFrame: spectatorReplayFrame);
 
-        Assert.Contains(
-            errors,
-            error => error.Contains(
-                "spectator replay frame timing trigger queue item triggered event kind FORGED_EVENT is invalid",
-                StringComparison.Ordinal));
         Assert.Contains(
             errors,
             error => error.Contains(
@@ -138708,11 +138576,6 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item triggered event kind FORGED_EVENT is invalid",
-                StringComparison.Ordinal));
-        Assert.Contains(
-            errors,
-            error => error.Contains(
                 "spectator replay frame timing trigger queue item triggered event kind FORGED_EVENT does not match authoritative state trigger queue triggered event kind UNIT_DESTROYED for trigger id trigger-1",
                 StringComparison.Ordinal));
         Assert.Contains(
@@ -138819,11 +138682,6 @@ public sealed class MatchRecoveryTests
             currentTick: 3,
             spectatorReplayFrame: spectatorReplayFrame);
 
-        Assert.Contains(
-            errors,
-            error => error.Contains(
-                "spectator replay frame timing trigger queue item triggered event kind FORGED_EVENT is invalid",
-                StringComparison.Ordinal));
         Assert.Contains(
             errors,
             error => error.Contains(

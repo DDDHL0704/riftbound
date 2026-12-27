@@ -77,7 +77,8 @@ public sealed partial class CoreRuleEngine
                             .Where(id => cards.TryGetValue(id, out var card) && IsBattlefieldCardObject(card)
                                 && EffectiveFieldControllerId(zones, id, card) == player
                                 && !BattlefieldScoredThisTurn(state.UntilEndOfTurnEffects, id, player)
-                                && !TryBuildBattlefieldScorePreventedEvent(state, player, "BATTLEFIELD_HELD_SCORE", [id], out _)).ToArray();
+                                && !TryBuildBattlefieldScorePreventedEvent(state, player, "BATTLEFIELD_HELD_SCORE", [id], out _))
+                            .Order(StringComparer.Ordinal).ToArray();
                         var heldScore = ApplyBattlefieldHeldScoresAtTurnStart(state, zones, cards, player);
                         events.AddRange(heldScore.Events);
                         state = state with { PlayerScores = heldScore.PlayerScores, WinnerPlayerId = heldScore.WinnerPlayerId,

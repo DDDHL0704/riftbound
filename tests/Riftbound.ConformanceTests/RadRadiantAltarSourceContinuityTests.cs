@@ -44,8 +44,8 @@ public sealed class RadRadiantAltarSourceContinuityTests
         Assert.Equal(allyPower + sourcePower, game.State.CardObjects["ALLY"].Power);
         Assert.Equal(deck - 1, game.State.PlayerZones["P1"].MainDeck.Count);
         Assert.Equal(runes, game.State.PlayerZones["P1"].RuneDeck);
-        Assert.Equal(buff, Assert.Single(game.State.StackItems, item => item.StackItemId == buff.StackItemId));
-        Assert.Equal(activation, Assert.Single(game.State.StackItems, item => item.StackItemId == activation.StackItemId));
+        Assert.Equal(MatchStateHasher.HashValue(buff), MatchStateHasher.HashValue(Assert.Single(game.State.StackItems, item => item.StackItemId == buff.StackItemId)));
+        Assert.Equal(MatchStateHasher.HashValue(activation), MatchStateHasher.HashValue(Assert.Single(game.State.StackItems, item => item.StackItemId == activation.StackItemId)));
         Assert.Empty(OfficialInsightAndSpellLockTests.Errors(game.State));
         Assert.NotEmpty(OfficialInsightAndSpellLockTests.Errors(game.State with {
             StackItems = game.State.StackItems.Select(item => item.StackItemId == activation.StackItemId
@@ -101,8 +101,8 @@ public sealed class RadRadiantAltarSourceContinuityTests
         Assert.Contains("ALTAR", setup.State.PlayerZones[owner].Hand);
         Assert.True(setup.State.CardObjects["ALTAR"].ObjectGeneration > buff.UnitEvent!.SourceGeneration);
         Assert.Null(setup.State.CardObjects["ALTAR"].LegendEquipmentUnit);
-        Assert.Equal(buff, Assert.Single(setup.State.StackItems, item => item.StackItemId == buff.StackItemId));
-        Assert.Equal(activation, Assert.Single(setup.State.StackItems, item => item.StackItemId == activation.StackItemId));
+        Assert.Equal(MatchStateHasher.HashValue(buff), MatchStateHasher.HashValue(Assert.Single(setup.State.StackItems, item => item.StackItemId == buff.StackItemId)));
+        Assert.Equal(MatchStateHasher.HashValue(activation), MatchStateHasher.HashValue(Assert.Single(setup.State.StackItems, item => item.StackItemId == activation.StackItemId)));
         Assert.Equal(power, setup.State.CardObjects["ALLY"].Power);
         Assert.Equal(deck, setup.State.PlayerZones["P1"].MainDeck.Count);
         foreach (var player in new[] { "P1", "P2" })

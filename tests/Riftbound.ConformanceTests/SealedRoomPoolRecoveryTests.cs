@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
@@ -393,22 +392,7 @@ public sealed class SealedRoomPoolRecoveryTests
     private static MatchRecoveryFrame RoundTrip(MatchRecoveryFrame frame) =>
         JsonSerializer.Deserialize<MatchRecoveryFrame>(JsonSerializer.Serialize(frame, Json), Json)!;
 
-    private static MatchRecoveryFrame RoundTripWithReorderedObjectKeys(MatchRecoveryFrame frame)
-    {
-        // Reorder object properties recursively as JSONB does, while retaining every value and array order.
-        var payload = Reorder(JsonSerializer.SerializeToElement(frame, Json));
-        return JsonSerializer.Deserialize<MatchRecoveryFrame>(JsonSerializer.Serialize(payload, Json), Json)!;
-
-        static object Reorder(JsonElement value) => value.ValueKind switch
-        {
-            JsonValueKind.Object => value.EnumerateObject()
-                .OrderBy(property => Encoding.UTF8.GetByteCount(property.Name))
-                .ThenBy(property => property.Name, StringComparer.Ordinal)
-                .ToDictionary(property => property.Name, property => Reorder(property.Value), StringComparer.Ordinal),
-            JsonValueKind.Array => value.EnumerateArray().Select(Reorder).ToArray(),
-            _ => value.Clone()
-        };
-    }
+    private static MatchRecoveryFrame RoundTripWithReorderedObjectKeys(MatchRecoveryFrame frame) => JsonbObjectOrder.Stored(frame, Json);
 
     private static MatchRecoveryFrame Frame(IReadOnlyList<MatchJournalEntry> entries)
     {

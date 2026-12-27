@@ -63,7 +63,7 @@ public sealed partial class CoreRuleEngine
         var scope = new DestructionReplacementScope(frame);
         var remaining = candidates.Where(id => IsObjectOnField(zones, id)).ToHashSet(StringComparer.Ordinal);
         var localRecallSources = cards.Values.Where(source => source.Tags.Contains(CardObjectTags.UnitCard)
-            && FieldObjectTypeRules.IsVisibleUnit(source) && IsObjectOnField(zones, source.ObjectId))
+            && FieldObjectTypeRules.IsVisibleUnit(source) && IsObjectOnField(zones, source.ObjectId)).OrderBy(source => source.ObjectId, StringComparer.Ordinal)
             .SelectMany(source => AttachedRuleTextRules.Instances(zones, cards, source)
                 .Where(rule => CardReplacementSpecRules.TryGetReplacement(rule.CardNo,
                     CardReplacementSpecRules.IsOtherFriendlyLowerPowerUnitHereDestroyedRecallExhaustedReplacement, out _))

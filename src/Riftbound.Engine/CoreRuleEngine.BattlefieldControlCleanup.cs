@@ -10,7 +10,7 @@ public sealed partial class CoreRuleEngine
         if(state.Status!=MatchStatuses.InProgress || state.StackItems.Count>0
             || state.TimingState is not (TimingStates.NeutralOpen or TimingStates.SpellDuelOpen)) return (state,[]);
         var cards=state.CardObjects.ToDictionary(e=>e.Key,e=>e.Value);var events=new List<GameEvent>();
-        foreach(var field in state.BattlefieldStates.Values)
+        foreach(var field in state.BattlefieldStates.Values.OrderBy(field => field.BattlefieldObjectId, StringComparer.Ordinal))
         {
             if(field.ControllerId is not { } controller || field.OccupantControllerIds.Contains(controller)
                 || state.BattleState.IsActive && state.BattleState.BattlefieldObjectId==field.BattlefieldObjectId

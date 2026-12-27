@@ -102,7 +102,7 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         Assert.Single(before.StackItems);
         Assert.Equal("P1", before.PriorityPlayerId);
         await game.Act("P1", new ActivateAbilityCommand("HOST", id, []));
-        Assert.Equal(before.StackItems, game.State.StackItems);
+        Assert.Equal(MatchStateHasher.HashValue(before.StackItems), MatchStateHasher.HashValue(game.State.StackItems));
         Assert.Equal(before.TimingState, game.State.TimingState);
         Assert.Equal(before.PriorityPlayerId, game.State.PriorityPlayerId);
         Assert.Equal(before.PassedPriorityPlayerIds, game.State.PassedPriorityPlayerIds);
