@@ -808,10 +808,10 @@ internal static partial class ActionPromptBuilder
                 : null;
         }
 
-        var choices = new[]
-            {
-                new ActionPromptChoiceDto($"BATTLEFIELD:{playerId}-MAIN", "己方主战场", "默认战斗战场")
-            }
+        // The stand-in is only for positions without any battlefield, as in IsSupportedDeclareBattlefieldId.
+        ActionPromptChoiceDto[] standIn = state.BattlefieldStates.Count == 0
+            ? [new($"BATTLEFIELD:{playerId}-MAIN", "己方主战场", "默认战斗战场")] : [];
+        var choices = standIn
             .Concat(PublicBattlefieldCardObjects(state)
                 .Select(objectId => ObjectChoice(state, objectId, "公开战场牌")))
             .GroupBy(choice => choice.Id, StringComparer.Ordinal)

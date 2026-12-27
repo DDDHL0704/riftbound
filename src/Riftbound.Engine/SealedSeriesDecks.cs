@@ -36,7 +36,7 @@ public static class SealedSeriesDecks
         var deck = AfterDraw(state) ? previous : AfterSkippedFirstGame(state)
             ? state.PlayerDecklists.GetValueOrDefault(playerId) ?? previous : null;
         return deck is null ? null : new(deck.LegendCardNo, deck.ChampionCardNo,
-            deck.MainDeck.ToArray(), deck.RuneDeck.ToArray(), deck.Battlefields.ToArray());
+            deck.MainDeck.ToArray(), deck.RuneDeck.ToArray(), deck.Battlefields.ToArray(), deck.AdditionalLegendCardNos?.ToArray());
     }
 
     public static IReadOnlyList<string> SubmissionErrors(MatchState state, string playerId, OfficialDecklist deck)
@@ -49,7 +49,7 @@ public static class SealedSeriesDecks
         {
             if (state.LastCompletedSeriesGame?.State.PlayerDecklists.TryGetValue(playerId, out var previous) != true
                 || previous is null || !SameConfiguration(previous, deck))
-                errors.Add("平局后不能更换备牌，必须保留上一局的传奇、选定英雄、主牌、符文和战场配置（403.10、406.1.b）。");
+                errors.Add("平局后不能更换备牌，必须保留上一局的传奇、额外传奇、选定英雄、主牌、符文和战场配置（403.10、406.1.b）。");
             return errors;
         }
         if (AfterSkippedFirstGame(state))
@@ -144,6 +144,8 @@ public static class SealedSeriesDecks
     private static bool SameConfiguration(OfficialDecklist left, OfficialDecklist right, bool includeBattlefields = true) =>
         left.LegendCardNo == right.LegendCardNo && left.ChampionCardNo == right.ChampionCardNo
         && SameCards(left.MainDeck, right.MainDeck) && SameCards(left.RuneDeck, right.RuneDeck)
+        // CN tournament 401.2.a: they are registered with the deck and cannot be changed afterwards.
+        && SameCards(left.AdditionalLegendCardNos ?? [], right.AdditionalLegendCardNos ?? [])
         && (!includeBattlefields || SameCards(left.Battlefields, right.Battlefields));
 
     private static bool SameCards(IReadOnlyList<string> left, IReadOnlyList<string> right) =>

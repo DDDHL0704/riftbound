@@ -259,7 +259,7 @@ public sealed partial class SealedSubmittedOpeningTests
     }
 
     private static SubmitDeckCommand Command(OfficialDecklist deck) =>
-        new(deck.LegendCardNo, deck.ChampionCardNo, deck.MainDeck, deck.RuneDeck, deck.Battlefields);
+        new(deck.LegendCardNo, deck.ChampionCardNo, deck.MainDeck, deck.RuneDeck, deck.Battlefields, deck.AdditionalLegendCardNos);
     private static JsonElement Raw(GameCommand command) => JsonSerializer.SerializeToElement(command, command.GetType(), Json);
     private static JsonElement NullableRoles(SubmitDeckCommand command)
     {

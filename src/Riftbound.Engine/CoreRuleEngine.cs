@@ -10282,14 +10282,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         var destinationLocation = NormalizeMoveUnitLocation(command.Destination);
         var destinationBattlefieldObjectId = PreciseBattlefieldLocationObjectId(destinationLocation);
-        if (destinationBattlefieldObjectId.EndsWith("-MAIN", StringComparison.Ordinal))
-        {
-            return RejectWithCorePrompts(
-                state,
-                "精确战场移动路径暂未开放。",
-                ErrorCodes.UnsupportedCommand);
-        }
-
         if (string.IsNullOrWhiteSpace(destinationBattlefieldObjectId)
             || !state.BattlefieldStates.ContainsKey(destinationBattlefieldObjectId)
             || !state.CardObjects.TryGetValue(destinationBattlefieldObjectId, out var battlefieldObject)
@@ -12419,7 +12411,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
     private static bool IsSupportedDeclareBattlefieldId(MatchState state, string playerId, string? battlefieldId)
     {
-        if (string.Equals(
+        // Only positions without any battlefield have this stand-in. A match always fights over one that is in play.
+        if (state.BattlefieldStates.Count == 0 && string.Equals(
                 battlefieldId,
                 $"{DeclareBattleBattlefieldPrefix}{playerId}-MAIN",
                 StringComparison.Ordinal))
@@ -16818,7 +16811,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var state = result.State;
         if (!result.Accepted || state.TimingState != TimingStates.NeutralOpen || IsChainUnfinished(state)
             || !IsChainUnfinished(before) && result.Events.All(e => e.Kind != "TRIGGER_NOT_CONFIRMED")) return null;
-        var advance = AdvancePendingBattlefieldTasksAfterStateChange(state, before.StackItems.LastOrDefault()?.ControllerId ?? playerId, before);
+        var advance = AdvancePendingBattlefieldTasksAfterStateChange(state, playerId, before);
         return advance.State == state ? null : result with
         {
             State = advance.State, Events = advance.Events,
@@ -16896,11 +16889,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var battlefield = stagedCombats.FirstOrDefault() ?? pendingDuels.FirstOrDefault();
         return battlefield is null
             ? (RestoreTurnPlayerAsActiveIfOrdinaryMainOpen(state), [])
-            : OpenBattlefieldSpellDuel(state, battlefield, causingPlayerId);
+            : OpenBattlefieldSpellDuel(state, battlefield);
     }
 
     private static (MatchState State, IReadOnlyList<GameEvent> Events) OpenBattlefieldSpellDuel(
-        MatchState state, BattlefieldState battlefield, string causingPlayerId)
+        MatchState state, BattlefieldState battlefield)
     {
         if (battlefield.OccupantControllerIds.Count < 1)
         {
@@ -16933,7 +16926,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 {
                     ["battlefieldObjectId"] = battlefield.BattlefieldObjectId,
                     ["playerId"] = focusPlayerId,
-                    ["causedByPlayerId"] = causingPlayerId.Trim(),
+                    // Whoever contested it. The duel may start later, after a trigger of the opponent.
+                    ["causedByPlayerId"] = focusPlayerId,
                     ["participantControllerIds"] = battlefield.OccupantControllerIds.ToArray(),
                     ["participantObjectIds"] = battlefield.OccupantObjectIds.ToArray()
                 }),
@@ -16947,7 +16941,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     ["reason"] = "BATTLEFIELD_CONTESTED",
                     ["playerId"] = focusPlayerId,
                     ["focusPlayerId"] = focusPlayerId,
-                    ["causedByPlayerId"] = causingPlayerId.Trim(),
+                    ["causedByPlayerId"] = focusPlayerId,
                     ["participantControllerIds"] = battlefield.OccupantControllerIds.ToArray(),
                     ["participantObjectIds"] = battlefield.OccupantObjectIds.ToArray()
                 })
@@ -17765,9 +17759,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return false;
         }
 
-        if (string.Equals(normalized, $"{MoveUnitBattlefieldZone}:{playerId}-MAIN", StringComparison.Ordinal))
+        if (state.BattlefieldStates.Count == 0
+            && string.Equals(normalized, $"{MoveUnitBattlefieldZone}:{playerId}-MAIN", StringComparison.Ordinal))
         {
-            return state.BattlefieldStates.Count == 0;
+            return true;
         }
 
         var battlefieldObjectId = PreciseBattlefieldLocationObjectId(normalized);

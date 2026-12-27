@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
@@ -65,6 +66,71 @@ public sealed partial class SealedSubmittedOpeningTests
         AssertLockedDeckViews(run, new Dictionary<string, OfficialDecklist>());
     }
 
+    // CN tournament 401.2.a: the legends Neeko lets a player choose are registered with the deck and cannot be changed afterwards.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheLegendsChosenForNeekoStayInTheLockedDeck(bool draw)
+    {
+        var (run, alice) = await WithNeeko(draw ? new DrawFirstGameEngine() : new CoreRuleEngine());
+        var decks = new Dictionary<string, OfficialDecklist> {
+            ["alice"] = alice, ["bob"] = await Deck(run.State.PlayerSealedPools!["bob"], false, false, 1) };
+        await run.Choose();
+        foreach (var (player, deck) in decks) await run.Act(player, Command(deck));
+        if (draw)
+        {
+            foreach (var player in decks.Keys) await run.Act(player, new ReadyCommand());
+            await run.Act("bob", new SurrenderCommand());
+        }
+        else
+        {
+            await Award(run, "skip-with-neeko", new(1, "bob"));
+            await run.Choose();
+        }
+        await run.Cold();
+        AssertLockedDeckViews(run, decks);
+
+        var locked = run.Live.SnapshotFor("alice").Series!.LockedDeck!;
+        var again = new SubmitDeckCommand(locked.LegendCardNo, locked.ChampionCardNo, locked.MainDeck, locked.RuneDeck,
+            locked.Battlefields, locked.AdditionalLegendCardNos);
+        var before = MatchStateHasher.Hash(run.State);
+        foreach (var legends in new string[]?[] { null, alice.AdditionalLegendCardNos!.Skip(1).ToArray() })
+        {
+            var changed = again with { AdditionalLegendCardNos = legends };
+            var rejected = await run.Live.SubmitDeckAsync("alice", "other-legends-" + legends?.Length, changed, Raw(changed), default);
+            Assert.False(rejected.Accepted);
+            Assert.Contains("不能更换备牌", rejected.ErrorMessage);
+            Assert.Equal(before, MatchStateHasher.Hash(rejected.State));
+        }
+        await run.Act("alice", again with { AdditionalLegendCardNos = again.AdditionalLegendCardNos!.Reverse().ToArray() });
+        await run.Act("bob", Command(decks["bob"]));
+        foreach (var player in decks.Keys) await run.Act(player, new ReadyCommand());
+        Assert.Equal(MatchStatuses.InProgress, run.State.Status);
+        Assert.Equal(alice.AdditionalLegendCardNos!.Order(), run.State.PlayerDecklists["alice"].AdditionalLegendCardNos!.Order());
+        await run.Cold();
+    }
+
+    // The first seed whose packs give alice Neeko and three more legends of different names.
+    private static async Task<(Run Run, OfficialDecklist Alice)> WithNeeko(IRuleEngine engine)
+    {
+        const string neeko = "RAD·167/167";
+        var cards = (await OfficialCardCatalog.LoadRuntimeAsync()).Cards.ToDictionary(card => card.CardNo, StringComparer.Ordinal);
+        for (var seed = 1; seed <= 200; seed++)
+        {
+            var run = new Run(3, engine, seed, packs: [new("RAD", 12)]);
+            await run.Join("alice");
+            var pool = run.State.PlayerSealedPools!["alice"];
+            if (!pool.Pool.ContainsKey(neeko)) continue;
+            var deck = await Deck(pool, true, false, 1);
+            var others = pool.Pool.Keys.Where(no => cards[no].CardCategoryNameList.Contains("传奇") && cards[no].CardName != cards[deck.LegendCardNo].CardName)
+                .Order(StringComparer.Ordinal).DistinctBy(no => cards[no].CardName).Take(3).ToArray();
+            if (others.Length < 3) continue;
+            await run.Join("bob");
+            return (run, deck with { MainDeck = [.. deck.MainDeck.Where(no => no != neeko).Take(24), neeko], AdditionalLegendCardNos = others });
+        }
+        throw new Xunit.Sdk.XunitException("No seed gives Neeko and three more legends.");
+    }
+
     private static void AssertLockedDeckViews(Run run, IReadOnlyDictionary<string, OfficialDecklist> expected)
     {
         foreach (var player in run.State.Seats.Keys)
@@ -76,7 +142,8 @@ public sealed partial class SealedSubmittedOpeningTests
                 Assert.NotNull(locked);
                 Assert.Equal(JsonSerializer.Serialize(deck, Json), JsonSerializer.Serialize(locked, Json));
                 var wire = JsonSerializer.SerializeToElement(snapshot, Json).GetProperty("series").GetProperty("lockedDeck");
-                Assert.Equal(new[] { "battlefields", "championCardNo", "legendCardNo", "mainDeck", "runeDeck" },
+                string[] legends = deck.AdditionalLegendCardNos is null ? [] : ["additionalLegendCardNos"];
+                Assert.Equal([.. legends, "battlefields", "championCardNo", "legendCardNo", "mainDeck", "runeDeck"],
                     wire.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
             }
             else

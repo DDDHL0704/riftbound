@@ -57,6 +57,17 @@ public sealed class SealedDeckValidationTests
         Valid(Validate(await Catalog(), Deck() with { LegendCardNo = null!, ChampionCardNo = null! }));
     }
 
+    // CN tournament 602.1.a.1: only basic runes and blank battlefields may come from outside the player's packs.
+    [Fact]
+    public async Task ALegendChosenForNeekoHasToBeInThePool()
+    {
+        const string neeko = "RAD·167/167", other = "OGN·247/298";
+        var deck = Deck() with { MainDeck = Deck(24).MainDeck.Append(neeko).ToArray(), LegendCardNo = Legend, AdditionalLegendCardNos = [other] };
+        var pool = Pool(deck);
+        Invalid(Validate(await Catalog(), deck, pool), $"（{other}）使用 1 张，超过卡池持有的 0 张");
+        Valid(Validate(await Catalog(), deck, new Dictionary<string, int>(pool) { [other] = 1 }));
+    }
+
     [Theory]
     [InlineData(24, false)]
     [InlineData(25, true)]
