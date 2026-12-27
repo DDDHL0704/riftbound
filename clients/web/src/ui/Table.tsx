@@ -185,8 +185,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     const md = cand?.metadata;
     const first = cand?.selectionSteps?.[0];
     if (!cand || !md || md.paymentWindow !== "RULE_REPLACEMENT" || !first || md.cost?.mana || md.cost?.power || quantity) return null;
-    return { md, choices: first.choices, map: answersOnTable(first.choices) };
-  }, [prompt, quantity]);
+    return { md, choices: first.choices, map: answersOnTable(first.choices, objects) };
+  }, [prompt, quantity, objects]);
   // A card choice (the decision box's cards) is answered on the board too: its cards light up and toggle on click.
   const cardChoice = useCardChoice(prompt, objects);
   const link = usePointedLink();
@@ -455,7 +455,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   // answered there, so the decision box waits at the edge too instead of covering those cards.
   const choiceKind = snapshot.timing.pendingPayment?.choiceKind;
   const onTable = (id: string) => id === "BASE" || id.startsWith("BASE:") || ON_TABLE.has(String(objects[id]?.location?.zone ?? ""));
-  const ruleOnTable = Boolean(ruleChoice && !pick && askedOnTable(ruleChoice.choices, choiceKind, onTable));
+  const ruleOnTable = Boolean(ruleChoice && !pick && askedOnTable(ruleChoice.choices, objects, choiceKind, onTable));
   // Offered cards that look alike get a number, shown on the board and in the decision box or pick bar alike. A rule
   // choice numbers every card it is about, also where a click on the table would not say which answer is meant.
   const badges = useMemo(() => {

@@ -127,10 +127,18 @@ function giveUp(choices: Choice[], objects: Record<string, GameObject>) {
 const saving = (choices: Choice[], unit: string) => choices.filter((c) => unitOf(c) === unit && !onlyGains(c.id));
 
 /**
- * Whether one of these options for a unit repeats an earlier one: the same weapon used twice on it, or the same spell
- * that banishes it. Either does the same, and a second weapon is offered again when the first was not paid for.
+ * The options without those that repeat an earlier one for the same unit: the same weapon used twice on it, or the same
+ * spell that banishes it. Either does the same, and a second weapon is offered again when the first was not paid for.
  */
-const repeats = (c: Choice, i: number, all: Choice[]) => /^(PAID_RECALL|BANISH):/.test(c.id) && all.findIndex((o) => o.label === c.label) < i;
+const withoutRepeats = (choices: Choice[]) =>
+  choices.filter((c, i) => !/^(PAID_RECALL|BANISH):/.test(c.id) || choices.findIndex((o) => o.label === c.label && unitOf(o) === unitOf(c)) === i);
+
+/**
+ * Whether what is used up is a 中娅沙漏 that 发条魔灵 made a unit. Destroyed in its turn, it can be saved by what the options
+ * do not show yet (索拉卡 beside it), so for another unit the words do not say that it goes.
+ */
+const usesUnitGlass = (c: Choice, objects: Record<string, GameObject>) =>
+  c.id.startsWith("GEAR:") && Boolean(objects[c.objectIds?.at(-1) ?? ""]?.tags.includes("CARD_TYPE:UNIT"));
 
 /** The units to save, and the rarely wanted rows for their runes. */
 function rescuesOf(choices: Choice[], objects: Record<string, GameObject>, kind: string | null | undefined, taps: OnObject[]) {
@@ -139,8 +147,10 @@ function rescuesOf(choices: Choice[], objects: Record<string, GameObject>, kind:
     const unit = objects[id];
     if (!unit?.cardNo) return [];
     const row: Rescue = { unit, answers: [], groups: [] };
-    const mine = saving(choices, id).filter((c, i, all) => !repeats(c, i, all));
-    const glasses = mine.filter((c) => c.id.startsWith("GEAR:")).length;
+    const mine = saving(choices, id);
+    const glasses = mine.filter((c) => c.id.startsWith("GEAR:"));
+    // A 中娅沙漏 itself, with several ways to save it: which one stays in the end is open whichever goes first.
+    const glass = mine.length > 1 && glasses.some(itself);
     const offer = (verb: string, choice: Choice, object: GameObject) => {
       const group = row.groups.find((g) => g.verb === verb);
       if (group) group.options.push({ choice, object });
@@ -155,15 +165,18 @@ function rescuesOf(choices: Choice[], objects: Record<string, GameObject>, kind:
         continue;
       }
       if (itself(c)) {
-        row.answers.push({ ...c, label: `摧毁${cardName(unit.cardNo)}自己` });
+        const name = cardName(unit.cardNo);
+        row.answers.push({ ...c, label: glass ? `先用${name}自己的效果` : `摧毁${name}自己` });
         continue;
       }
       // Used up or destroyed instead of the unit: the card says which one.
       const instead = objects[c.objectIds?.[1] ?? ""];
       const saves = `让${cardName(unit.cardNo)}休眠召回`;
       if (by === "GEAR" && instead?.cardNo) {
-        if (glasses > 1) offer(`摧毁一个${cardName(instead.cardNo)}，${saves}`, c, instead);
-        else row.answers.push({ ...c, label: `摧毁${cardName(instead.cardNo)}，${saves}` });
+        const name = cardName(instead.cardNo), several = glasses.length > 1;
+        const does = glass ? `先用另一个${name}的效果` : usesUnitGlass(c, objects) ? `先用${name}的效果，${saves}` : `摧毁${several ? "一个" : ""}${name}，${saves}`;
+        if (several) offer(does, c, instead);
+        else row.answers.push({ ...c, label: does });
         continue;
       }
       if (by === "SACRIFICE_RECALL" && instead?.cardNo) {
@@ -250,7 +263,8 @@ function runeRows(taps: OnObject[], recycles: OnObject[], mana: number) {
 }
 
 /** `mana` is how much of it the question takes. */
-export function ruleChoiceParts(choices: Choice[], objects: Record<string, GameObject>, kind?: string | null, mana = 0): RuleChoiceParts {
+export function ruleChoiceParts(offered: Choice[], objects: Record<string, GameObject>, kind?: string | null, mana = 0): RuleChoiceParts {
+  const choices = withoutRepeats(offered);
   const taps = choices.flatMap((choice): OnObject[] => {
     const object = isTap(choice.id) ? tableObject(choice, objects) : undefined;
     return object ? [{ choice, object }] : [];
@@ -313,19 +327,22 @@ export function ruleChoiceParts(choices: Choice[], objects: Record<string, GameO
 
 /** 莫德凯撒 and what is destroyed instead of him, which may be himself: the option names him first. */
 const sacrifice = (c: Choice) => c.id.startsWith("SACRIFICE_RECALL:");
-/** 莫德凯撒, or a 中娅沙漏 that 发条魔灵 made a unit, destroying itself, which saves nothing: only a quiet button. */
+/** 莫德凯撒, or a 中娅沙漏 that 发条魔灵 made a unit, used for itself. That alone saves nothing: only a quiet button. */
 export const itself = (c: Choice) => /^(SACRIFICE_RECALL|GEAR):/.test(c.id) && new Set(c.objectIds).size === 1;
 
 /**
  * The cards and places on the table that answer the question when clicked, each with its answer. One that several
  * options name (a rune to tap or to recycle, one 中娅沙漏 for two dying units) answers nothing there: which of them is
  * meant is chosen in the decision box, where each says what it does. Nor does 莫德凯撒, who looks like the unit to save:
- * a click on him would destroy another unit, or him.
+ * a click on him would destroy another unit, or him; nor a 中娅沙漏 that is a unit for another one that is dying, since it
+ * may be the one that stays. What the box offers once counts once here.
  */
-export function answersOnTable(choices: Choice[]): Map<string, string> {
+export function answersOnTable(choices: Choice[], objects: Record<string, GameObject>): Map<string, string> {
   const named = new Map<string, Choice[]>();
-  for (const c of choices) for (const id of choiceObjectIds(c)) named.set(id, [...(named.get(id) ?? []), c]);
-  return new Map([...named].flatMap(([id, [c, other]]) => (other || itself(c) || (sacrifice(c) && c.objectIds?.[0] === id) ? [] : [[id, c.id] as const])));
+  for (const c of withoutRepeats(choices)) for (const id of choiceObjectIds(c)) named.set(id, [...(named.get(id) ?? []), c]);
+  const dyingGlass = new Set(choices.filter((c) => c.id.startsWith("GEAR:") && itself(c)).map(unitOf));
+  const boxOnly = (c: Choice, id: string) => itself(c) || (sacrifice(c) && unitOf(c) === id) || (usesUnitGlass(c, objects) && dyingGlass.has(unitOf(c)));
+  return new Map([...named].flatMap(([id, [c, other]]) => (other || boxOnly(c, id) ? [] : [[id, c.id] as const])));
 }
 
 /**
@@ -333,9 +350,9 @@ export function answersOnTable(choices: Choice[]): Map<string, string> {
  * `lit` tells whether an answer's card or place is out on the table. Several units beside what saves them need the
  * width of the middle.
  */
-export function askedOnTable(choices: Choice[], kind: string | null | undefined, lit: (id: string) => boolean): boolean {
+export function askedOnTable(choices: Choice[], objects: Record<string, GameObject>, kind: string | null | undefined, lit: (id: string) => boolean): boolean {
   if (rescuedUnits(choices, kind).length > 1) return false;
-  const table = answersOnTable(choices);
+  const table = answersOnTable(choices, objects);
   const answers = choices.filter((c) => !wayOut(c.id) && !itself(c));
   return answers.length > 0 && answers.every((c) => choiceObjectIds(c).some((id) => table.has(id) && lit(id)));
 }
