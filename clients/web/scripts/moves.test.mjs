@@ -68,3 +68,13 @@ test("the other things a unit can do stay beside its one move", () => {
   assert.deepEqual(actions.get(ROAMER).map((a) => a.cmdType), ["MOVE_UNIT", "ACTIVATE_ABILITY"]);
   assert.deepEqual(go(actions.get(HOME)[0], B), { cmdType: "MOVE_UNIT", sourceObjectId: HOME, origin: "BASE", destination: B });
 });
+
+test("the main battlefield the server lists with 游走 is no place on any table: it is never offered", () => {
+  const nowhere = "BATTLEFIELD:甲-MAIN";
+  const [move] = movesOf(way(ROAMER, "BATTLEFIELD", "BATTLEFIELD_TO_BASE", "战场 -> 基地", ["BASE"]), way(ROAMER, A, "ROAM", "游走", [B, nowhere], ["ROAM"])).get(ROAMER);
+  assert.deepEqual(move.steps[0].choices.map((c) => c.id), ["BASE", B]);
+  assert.deepEqual(move.requirement.destinationChoices.map((c) => c.id), ["BASE", B]);
+  // The other battlefield gone, 游走 leads nowhere.
+  const alone = movesOf(way(ROAMER, "BATTLEFIELD", "BATTLEFIELD_TO_BASE", "战场 -> 基地", ["BASE"]), way(ROAMER, A, "ROAM", "游走", [nowhere], ["ROAM"]));
+  assert.deepEqual(alone.get(ROAMER).map((a) => a.steps[0].choices.map((c) => c.id)), [["BASE"]]);
+});

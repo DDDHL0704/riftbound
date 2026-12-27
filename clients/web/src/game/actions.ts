@@ -471,10 +471,15 @@ function fromRequirement(candidate: Candidate, req: Record<string, any>, index: 
     case "HIDE_CARD":
       steps = destinationStep(req.destinationChoices, "选择待命位置");
       break;
-    case "MOVE_UNIT":
-      steps = destinationStep(req.destinationChoices, "选择移动目的地");
+    case "MOVE_UNIT": {
+      // With 游走 the server also lists a "己方主战场" (BATTLEFIELD:<player>-MAIN) that is on no table, and takes the move: the unit is gone.
+      const destinationChoices = req.destinationChoices?.filter((c: Choice) => !c.id.endsWith("-MAIN"));
+      if (!destinationChoices?.length) return null;
+      req = { ...req, destinationChoices };
+      steps = destinationStep(destinationChoices, "选择移动目的地");
       label = req.modeLabel ? `移动 · ${req.modeLabel}` : label;
       break;
+    }
     case "ACTIVATE_ABILITY":
     case "LEGEND_ACT":
       steps = targetSteps(req, req.targetScopeLabel && req.targetScopeLabel !== "无目标" ? `选择${req.targetScopeLabel}` : "选择目标");
