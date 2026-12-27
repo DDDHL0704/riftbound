@@ -25,6 +25,7 @@ const asSealed = (d: OpeningDeck): SealedDeck => ({
   mainDeck: d.mainDeck,
   runeDeck: d.runeDeck,
   battlefields: d.battlefields,
+  additionalLegendCardNos: d.additionalLegendCardNos,
 });
 
 export function SealedScreen({ state, snapshot, prompt }: { state: ClientState; snapshot: Snapshot; prompt: Prompt | null }) {
