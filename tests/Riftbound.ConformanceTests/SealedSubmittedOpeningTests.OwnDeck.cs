@@ -63,7 +63,7 @@ public sealed partial class SealedSubmittedOpeningTests
         Assert.Equal(expected.RuneDeck, ownDeck.RuneDeck);
         Assert.Equal(expected.MainDeck, ownDeck.MainDeck);
         var configured = expected.MainDeck.Concat(expected.RuneDeck).Concat(expected.Battlefields)
-            .Append(expected.LegendCardNo).ToList();
+            .Append(expected.LegendCardNo).Concat(expected.AdditionalLegendCardNos ?? []).ToList();
         var remaining = pool.Pool.OrderBy(card => card.Key, StringComparer.Ordinal)
             .SelectMany(card => Enumerable.Repeat(card.Key, card.Value))
             .Where(card => !configured.Remove(card));

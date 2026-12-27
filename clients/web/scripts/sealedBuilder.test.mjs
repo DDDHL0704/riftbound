@@ -41,10 +41,10 @@ const both = {
   resolveId: (id) => (id === "virtual:both" ? "\0both" : null),
   load: (id) =>
     id === "\0both"
-      ? 'export { SealedBuilder } from "/src/ui/sealed/SealedBuilder.tsx"; export { SealedScreen } from "/src/ui/Sealed.tsx"; export { deckTraits, emptySealedDeck, fitExtraLegends, readDraft, withoutTrait } from "/src/game/sealed.ts"; export { BLANK_BATTLEFIELD, catalogReady, loadCards } from "/src/game/cards.ts"; export { client } from "/src/net/client.ts";'
+      ? 'export { SealedBuilder } from "/src/ui/sealed/SealedBuilder.tsx"; export { SealedScreen } from "/src/ui/Sealed.tsx"; export { deckTraits, emptySealedDeck, fitExtraLegends, readDraft, sealedProblems, withoutTrait } from "/src/game/sealed.ts"; export { BLANK_BATTLEFIELD, catalogReady, loadCards } from "/src/game/cards.ts"; export { client } from "/src/net/client.ts";'
       : null,
 };
-const { client, SealedBuilder, SealedScreen, deckTraits, emptySealedDeck, fitExtraLegends, readDraft, withoutTrait, BLANK_BATTLEFIELD, catalogReady, loadCards } = (await runnerImport("virtual:both", { configFile: false, plugins: [both] })).module;
+const { client, SealedBuilder, SealedScreen, deckTraits, emptySealedDeck, fitExtraLegends, readDraft, sealedProblems, withoutTrait, BLANK_BATTLEFIELD, catalogReady, loadCards } = (await runnerImport("virtual:both", { configFile: false, plugins: [both] })).module;
 
 const card = (category, ...colors) => ({ category, colors });
 const CARDS = {
@@ -206,6 +206,32 @@ test("with 妮蔻 in the deck, up to three legends of the pool can be named besi
   assert.equal(allowed, 0);
   // Nothing of it counts towards the deck's traits.
   assert.deepEqual(deckTraits(three.deck), deckTraits(WITH_NEEKO));
+});
+
+test("a legend named for 妮蔻 comes out of the pool, off the sideboard's number", () => {
+  const pool = { ...POOL, pool: ["红英雄", "妮蔻", "绿传奇", "黄传奇", "红单位"].map((cardNo) => ({ cardNo, count: 1 })) };
+  const deck = { ...emptySealedDeck(), championCardNo: "红英雄", mainDeck: ["红英雄", "妮蔻"] };
+  const drawn = (additionalLegendCardNos) => renderToStaticMarkup(React.createElement(SealedBuilder, props({ pool, deck: { ...deck, additionalLegendCardNos } })));
+  assert.match(drawn([]), /备牌 3 张/);
+  assert.match(drawn(["绿传奇", "黄传奇"]), /备牌 1 张/);
+  // The server counts each printing against the pool, a named legend's included, and so do the problems listed here.
+  assert.doesNotMatch(sealedProblems({ ...deck, additionalLegendCardNos: ["绿传奇"] }, pool, 1).join(), /绿传奇/);
+  assert.match(sealedProblems({ ...deck, additionalLegendCardNos: ["紫传奇"] }, pool, 1).join(), /《紫传奇》用了 1 张，卡池只有 0 张/);
+});
+
+test("the only copy of a legend named for 妮蔻 can still be the one the deck starts with", () => {
+  const pool = { ...POOL, pool: POOL.pool.map((p) => ({ ...p, count: 1 })) };
+  const deck = { ...WITH_NEEKO, additionalLegendCardNos: ["绿传奇", "黄传奇"] };
+  let next;
+  let drawn;
+  function Draw() {
+    drawn = tile(props({ pool, deck, onChange: (d) => (next = d) }), "绿传奇");
+    return null;
+  }
+  renderToStaticMarkup(React.createElement(Draw));
+  assert.deepEqual([drawn["aria-label"], drawn["aria-disabled"]], ["绿传奇 ×0", undefined]);
+  drawn.onClick();
+  assert.deepEqual([next.legendCardNo, next.additionalLegendCardNos], ["绿传奇", ["黄传奇"]]);
 });
 
 test("they go with the last 妮蔻, and one undo brings both back", () => {

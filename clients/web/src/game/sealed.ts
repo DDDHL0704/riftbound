@@ -18,7 +18,7 @@ export type SealedDeck = {
   mainDeck: string[];
   runeDeck: string[];
   battlefields: string[];
-  /** Named besides the starting legend, for 妮蔻. They stay out of the counts and the traits. */
+  /** Named besides the starting legend, for 妮蔻. They come out of the pool, and stay out of the traits. */
   additionalLegendCardNos?: string[] | null;
 };
 
@@ -49,10 +49,11 @@ export function basicRunePrintings(cards: Record<string, CardInfo>, setCode: str
 
 export const poolCounts = (pool: SealedPool) => new Map(pool.pool.map((p) => [p.cardNo, p.count]));
 
-/** Physical copies a deck takes from the pool; the chosen champion is one of the main deck's cards. */
+/** Physical copies a deck takes from the pool, the additional legends' too; the chosen champion is one of the main deck's cards. */
 export function usedCounts(deck: SealedDeck) {
   const used = new Map<string, number>();
-  for (const no of [...deck.mainDeck, ...deck.battlefields, ...(deck.legendCardNo ? [deck.legendCardNo] : [])]) used.set(no, (used.get(no) ?? 0) + 1);
+  for (const no of [...deck.mainDeck, ...deck.battlefields, ...(deck.legendCardNo ? [deck.legendCardNo] : []), ...(deck.additionalLegendCardNos ?? [])])
+    used.set(no, (used.get(no) ?? 0) + 1);
   return used;
 }
 
