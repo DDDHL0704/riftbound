@@ -162,11 +162,21 @@ public sealed class SingleDeckPlaySequenceTests
                 MainDeck=initial.PlayerZones["P1"].MainDeck.Take(index).Concat(["SECOND"]).Concat(initial.PlayerZones["P1"].MainDeck.Skip(index)).ToArray() } } };
         var driver=Driver(initial,card==Reinforce?"reinforce-echo":"void-rush-echo");
         await driver.Act("P1",new PlayCardCommand("PARENT",card,[],OptionalCosts:["ECHO"]));await driver.Top();
+        var first = driver.State.PendingCardChoice!.DeckContext!;
+        Assert.Equal(0, first.ExecutionIndex);
         await DeckPlaySequenceTests.Select(driver,"P1_TOP");Assert.DoesNotContain("PARENT",driver.State.PlayerZones["P1"].Graveyard);
+        Assert.Equal(new DeckChoiceContext(first.StackItemId, 1), driver.State.PendingCardChoice!.DeckContext);
         Assert.DoesNotContain(driver.Events(),e=>e.Event.Kind=="UNIT_PLAYED_TO_BASE");
         await DeckPlaySequenceTests.Select(driver,"SECOND");Assert.Contains("PARENT",driver.State.PlayerZones["P1"].Graveyard);
         Assert.Equal(["P1_TOP","SECOND"],driver.State.StackItems.Select(i=>i.SourceObjectId));
-        if(card==VoidRush)Assert.Equal(["N1","N2"],driver.State.PlayerZones["P1"].Hand);
+        if (card == VoidRush)
+        {
+            Assert.Equal(["N1","N2"], driver.State.PlayerZones["P1"].Hand);
+            var steps = driver.Events().Where(e => e.Event.Kind is "CARDS_REVEALED" or "CARD_DRAWN").ToArray();
+            Assert.Equal(["CARDS_REVEALED", "CARD_DRAWN", "CARDS_REVEALED", "CARD_DRAWN"], steps.Select(e => e.Event.Kind));
+            Assert.Equal([0, 0, 1, 1], steps.Select(e => Assert.IsType<int>(e.Event.Payload["executionIndex"])));
+            Assert.All(steps, e => Assert.Equal(first.StackItemId, e.Event.Payload["stackItemId"]));
+        }
         foreach(var id in new[]{"P1_TOP","SECOND"})await driver.Act("P1",new PlayCardCommand(id,"OGN·096/298",[]));
         Assert.Null(driver.State.PendingEffectPlay);Assert.Equal(2,driver.Events().Count(e=>e.Event.Kind=="UNIT_PLAYED_TO_BASE"));
         await RideTheWindCurrentMovementTests.Replay(initial,driver);

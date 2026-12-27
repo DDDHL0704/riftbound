@@ -177,10 +177,16 @@ public sealed class DeckPlaySequenceTests
         }
         var driver=Driver(initial,card==BlindFury?"blind-fury-echo":"bright-future-echo");
         await driver.Act("P1",new PlayCardCommand("PARENT",card,[],OptionalCosts:["ECHO"]));await driver.Top();
-        if(card==BrightFuture) await Select(driver,"P1_TOP");await Select(driver,"P2_TOP");
+        Assert.Equal(0, driver.State.PendingCardChoice!.DeckContext!.ExecutionIndex);
+        if (card == BrightFuture) await Select(driver, "P1_TOP");
+        Assert.Equal(0, driver.State.PendingCardChoice!.DeckContext!.ExecutionIndex);
+        await Select(driver, "P2_TOP");
         Assert.DoesNotContain("PARENT",driver.State.PlayerZones["P1"].Graveyard);
         Assert.DoesNotContain(driver.Events(),e=>e.Event.Kind=="UNIT_PLAYED_TO_BASE");
-        if(card==BrightFuture) await Select(driver,"P1_SECOND");await Select(driver,"P2_SECOND");
+        Assert.Equal(1, driver.State.PendingCardChoice!.DeckContext!.ExecutionIndex);
+        if (card == BrightFuture) await Select(driver, "P1_SECOND");
+        Assert.Equal(1, driver.State.PendingCardChoice!.DeckContext!.ExecutionIndex);
+        await Select(driver, "P2_SECOND");
         var order=card==BlindFury?new[]{"P2_TOP","P2_SECOND"}:new[]{"P2_TOP","P1_TOP","P2_SECOND","P1_SECOND"};
         Assert.Equal(order,driver.State.StackItems.Select(i=>i.SourceObjectId));
         Assert.Contains("PARENT",driver.State.PlayerZones["P1"].Graveyard);

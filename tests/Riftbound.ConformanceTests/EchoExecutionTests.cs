@@ -70,6 +70,8 @@ public sealed class EchoExecutionTests
         Assert.Equal(3, game.State.CardObjects["ENEMY"].Damage);
         Assert.Equal(0, game.State.CardObjects["ALLY"].Damage);
         Assert.Contains("P2-DRAW-1", game.State.PlayerZones["P2"].Hand);
+        var draw = Assert.Single(game.Events(), e => e.Event.Kind == "CARD_DRAWN");
+        Assert.Equal(1, draw.Event.Payload["executionIndex"]);
     }
 
     // CN 753.3: the new choices keep the limits of the old ones. Perfect Finale never uses one effect twice.

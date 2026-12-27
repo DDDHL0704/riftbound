@@ -104,7 +104,8 @@ class AlternativeEchoAuditTests(unittest.TestCase):
             self.missing(sources=self.change('CoreRuleEngine.cs', 'TryBuildOptionalCostPlan', old))
 
     def test_live_plan_and_quote_use_the_same_repeat_validation(self):
-        for filename, member, old in [('CoreRuleEngine.cs', 'TryBuildPlayCardPlan', 'TryBuildRepeatExecutions(state, intent, command, behavior, targetObjectIds,'),
+        for filename, member, old in [('CoreRuleEngine.cs', 'TryBuildPlayCardPlan', 'var playDeclaration = command;'),
+            ('CoreRuleEngine.cs', 'TryBuildPlayCardPlan', 'TryBuildRepeatExecutions(state, intent, playDeclaration, behavior, targetObjectIds,'),
             ('CoreRuleEngine.cs', 'ResolvePlayCard', 'TryBuildPlayCardPlan(state, intent, command'),
             ('CoreRuleEngine.PlayCostPreview.cs', 'PreviewPlayCard', 'TryBuildPlayCardPlan(state,')]:
             self.missing(sources=self.change(filename, member, old))
@@ -123,8 +124,10 @@ class AlternativeEchoAuditTests(unittest.TestCase):
             'executions.Select(execution => execution.EffectKind).Distinct(StringComparer.Ordinal).Count() == executions.Count'))
 
     def test_each_execution_resolves_once_without_a_second_card_play_or_payment(self):
-        for old in ['ResolveStackItemEffect(current, item', 'EffectRepeatCount = 1, RepeatExecutions = null, PlayCost = null', 'SPELL_EXECUTION_COMPLETED']:
+        for old in ['ResolveStackItemEffect(current, item', 'EffectRepeatCount = 1, RepeatExecutions = null, PlayCost = null',
+                    'events.Add(SpellExecutionCompleted(original, index))']:
             self.missing(sources=self.change('CoreRuleEngine.Repeats.cs', 'ResolveSeparateSpellExecutions', old))
+        self.missing(sources=self.change('CoreRuleEngine.Repeats.cs', 'SpellExecutionCompleted', 'SPELL_EXECUTION_COMPLETED'))
 
     def test_other_scopes_and_card_text_are_not_certified_by_the_finale_profile(self):
         card = self.card(); row = audit.card_clauses(card)[2]; row['scope'] = '来自其他技能：' + row['scope']

@@ -14943,6 +14943,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             rejection = Reject(state, "请选择另一张符合亮出条件的手牌或正面朝上的友方卡牌。", ErrorCodes.InvalidTarget);
             return false;
         }
+        // CN 820.2 / 832.1.c.2: validate each set of targets against the whole play declaration.
+        // The remaining costs below no longer say whether a card was showcased.
+        var playDeclaration = command;
         command = command with { OptionalCosts = costsWithoutShowcase };
         behavior = OptionalExperienceTargetDefinition(ShowcaseTargetDefinition(behavior, showcase is not null), command.OptionalCosts);
 
@@ -15536,7 +15539,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             rejection = Reject(state, modesError, ErrorCodes.InvalidTarget);
             return false;
         }
-        if (validateRepeats && !incompleteTargets && !TryBuildRepeatExecutions(state, intent, command, behavior, targetObjectIds,
+        if (validateRepeats && !incompleteTargets && !TryBuildRepeatExecutions(state, intent, playDeclaration, behavior, targetObjectIds,
                 effectRepeatCount, out repeatExecutions, out var repeatError))
         {
             rejection = Reject(state, repeatError, ErrorCodes.InvalidTarget);
