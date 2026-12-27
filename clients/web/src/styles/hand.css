@@ -235,6 +235,23 @@
   font-size: 12px;
   white-space: nowrap;
 }
+/* Under a finger the card hangs over it, with what it says above, and both stay in sight. Tilted, they reach a little further than their box. */
+.dragghost--touch {
+  --tilt: 12px;
+  left: var(--x);
+  top: var(--y);
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  translate:
+    max(min(-50%, calc(var(--right) - var(--tilt) - var(--x) - 100%)), calc(var(--left) + var(--tilt) - var(--x)))
+    max(calc(-100% - var(--finger)), calc(var(--top) + var(--tilt) - var(--y)));
+}
+.dragghost--touch .dragghost__hint {
+  position: static;
+  order: -1;
+  transform: rotate(4deg);
+}
 .mulligan__order {
   margin: -8px 0 0;
   font-size: 15px;

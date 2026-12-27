@@ -29,7 +29,7 @@ import { preloadArt } from "../game/art";
 import { cue } from "../game/sound";
 import type { Choice, GameObject, PlayCostQuote, Prompt, Snapshot, TableBattlefield } from "../game/types";
 import { Ambient, tiltHandlers } from "./Ambient";
-import { Card, CardZoom, HoverPreview, previewAnchor, type CardMark, type HoverHandler } from "./Card";
+import { Card, CardZoom, HoverPreview, onScreen, previewAnchor, type CardMark, type HoverHandler } from "./Card";
 import { GearTag } from "./GearTag";
 import { ChainArrows, Dock, EventFx, RevealShow, RewindFx, Spotlight } from "./Overlay";
 import { Flights, LastPlayed, Stage } from "./Stage";
@@ -185,8 +185,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     const md = cand?.metadata;
     const first = cand?.selectionSteps?.[0];
     if (!cand || !md || md.paymentWindow !== "RULE_REPLACEMENT" || !first || md.cost?.mana || md.cost?.power || quantity) return null;
-    return { md, choices: first.choices, map: answersOnTable(first.choices) };
-  }, [prompt, quantity]);
+    return { md, choices: first.choices, map: answersOnTable(first.choices, objects) };
+  }, [prompt, quantity, objects]);
   // A card choice (the decision box's cards) is answered on the board too: its cards light up and toggle on click.
   const cardChoice = useCardChoice(prompt, objects);
   const link = usePointedLink();
@@ -455,7 +455,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   // answered there, so the decision box waits at the edge too instead of covering those cards.
   const choiceKind = snapshot.timing.pendingPayment?.choiceKind;
   const onTable = (id: string) => id === "BASE" || id.startsWith("BASE:") || ON_TABLE.has(String(objects[id]?.location?.zone ?? ""));
-  const ruleOnTable = Boolean(ruleChoice && !pick && askedOnTable(ruleChoice.choices, choiceKind, onTable));
+  const ruleOnTable = Boolean(ruleChoice && !pick && askedOnTable(ruleChoice.choices, objects, choiceKind, onTable));
   // Offered cards that look alike get a number, shown on the board and in the decision box or pick bar alike. A rule
   // choice numbers every card it is about, also where a click on the table would not say which answer is meant.
   const badges = useMemo(() => {
@@ -923,6 +923,13 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const heroActions = (id: string) => (actions.get(id) ?? []).filter((a) => a.cmdType !== "MOVE_UNIT");
   const pickOtherActions = pick && !currentStep?.repeat ? (actions.get(pick.action.sourceObjectId) ?? []).filter((a) => a.key !== pick.action.key) : [];
   const dragObject = drag?.active ? objects[drag.id] : undefined;
+  const ghostPlace = (d: Drag) => {
+    if (!d.touch) return { left: d.x - d.ox, top: d.y - d.oy };
+    // The part of the page in sight, which a page that was zoomed in shows only so much of.
+    const { offsetLeft, offsetTop, width } = window.visualViewport!;
+    const px = { "--x": d.x, "--y": d.y, "--finger": onScreen(16), "--left": offsetLeft, "--right": offsetLeft + width, "--top": offsetTop };
+    return Object.fromEntries(Object.entries(px).map(([name, n]) => [name, `${n}px`])) as CSSProperties;
+  };
   const goal = snapshot.timing.winningScore || 8;
   // The battlefield a spell duel is about, and who holds its focus (null while a rule choice is pending).
   const duel = snapshot.timing.spellDuel;
@@ -1225,7 +1232,11 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
             />
           )}</AnimatePresence>
         {drag?.active && (
-          <div className="dragghost" style={{ left: drag.x - drag.ox, top: drag.y - drag.oy }} aria-hidden>
+          <div
+            className={`dragghost${drag.touch ? " dragghost--touch" : ""}`}
+            style={ghostPlace(drag)}
+            aria-hidden
+          >
             <Card object={dragObject} cardNo={dragObject?.cardNo} size={drag.kind === "hand" ? "hand" : "board"} animate={false} />
             {(drag.kind === "unit" || dropPlays) && (
               <span className="dragghost__hint">
