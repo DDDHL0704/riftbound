@@ -102,6 +102,16 @@ internal static class DevelopmentResumeSqlAcceptance
                 JsonSerializer.SerializeToElement(command, new JsonSerializerOptions(JsonSerializerDefaults.Web)), default);
             Check(continued.Accepted, continued.ErrorMessage ?? "The resumed game rejected its first normal action.");
 
+            await using (var stored = dataSource.CreateCommand("""
+                select (select count(*) from snapshots where match_id=@room), (select count(*) from action_prompts where match_id=@room)
+                """))
+            {
+                stored.Parameters.AddWithValue("room", resumedRoom);
+                await using var rows = await stored.ExecuteReaderAsync();
+                Check(await rows.ReadAsync() && rows.GetInt64(0) == 2 && rows.GetInt64(1) == 2,
+                    "The copied starting views stayed beside those of the first new step.");
+            }
+
             var coldRegistry = NewRegistry();
             var cold = await coldRegistry.GetOrCreateAsync(resumedRoom, default);
             Check(cold.HasPassword && cold.CreatedAtUtc == resumed.CreatedAtUtc, "Cold recovery lost the resumed room lock or creation time.");
