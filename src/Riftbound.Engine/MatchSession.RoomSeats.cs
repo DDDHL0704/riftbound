@@ -249,7 +249,7 @@ public sealed partial class MatchSession
                 lockedDeck.MainDeck, lockedDeck.RuneDeck, lockedDeck.Battlefields, lockedDeck.AdditionalLegendCardNos));
             nextState = nextState with { PlayerDecklists = decklists };
         }
-        nextState = RoomMatchSeries.SeatPlayers(nextState).InCommandOrder();
+        nextState = RoomMatchSeries.SeatPlayers(nextState);
 
         var payload = new Dictionary<string, object?> { ["playerId"] = player.PlayerId, ["seat"] = player.Seat };
         if (CityOpeningRules.Enabled(nextState))
@@ -309,7 +309,7 @@ public sealed partial class MatchSession
     private static MatchState StateWithRoomSeats(MatchState current, IReadOnlyDictionary<string, string> roomSeats, string addedPlayerId)
     {
         var active = roomSeats.ContainsKey(current.ActivePlayerId) ? current.ActivePlayerId : addedPlayerId;
-        return current with
+        var seated = current with
         {
             ActivePlayerId = active,
             TurnPlayerId = roomSeats.ContainsKey(current.TurnPlayerId) ? current.TurnPlayerId : addedPlayerId,
@@ -326,5 +326,6 @@ public sealed partial class MatchSession
             PlayerDecklists = PlayerDecklistsForSeats(current.PlayerDecklists, roomSeats.Keys),
             MulliganCompletedPlayerIds = current.MulliganCompletedPlayerIds.Where(roomSeats.ContainsKey).OrderBy(id => id, StringComparer.Ordinal).ToArray()
         };
+        return seated.InCommandOrder();
     }
 }

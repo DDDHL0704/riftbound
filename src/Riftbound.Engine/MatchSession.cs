@@ -6673,6 +6673,7 @@ public sealed partial class MatchSession : IMatchSession
                 nextState = preparation.State;
                 preparationEvents = preparation.Events;
             }
+            nextState = nextState.InCommandOrder();
             var events = new[]
             {
                 new GameEvent(

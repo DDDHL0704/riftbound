@@ -31,3 +31,18 @@ public sealed partial record MatchState
         return index;
     }
 }
+
+public sealed partial record ResolutionResult
+{
+    internal ResolutionResult InCommandOrder()
+    {
+        if (!Accepted) return this;
+        var ordered = State.InCommandOrder();
+        return ReferenceEquals(State, ordered) ? this : this with
+        {
+            State = ordered,
+            Snapshots = BuildSnapshots(ordered),
+            Prompts = BuildPrompts(ordered)
+        };
+    }
+}

@@ -97,11 +97,13 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.Equal(PromptTypes.MainAction, prompt.View?.Type);
         Assert.Contains(CommandTypes.PlayCard, prompt.EnabledActions());
         var missingTargetsRawCommand = PromptScopedRawCommand(CommandTypes.PlayCard, prompt);
+        var committed = session.CommittedState();
         var malformed = await session.SubmitAsync("P1", "intent-punishment-stale-missing-targets", command,
             missingTargetsRawCommand, CancellationToken.None);
         Assert.False(malformed.Accepted);
         Assert.Equal(ErrorCodes.InvalidPayload, malformed.ErrorCode);
-        Assert.Same(state, malformed.State);
+        Assert.Same(committed, malformed.State);
+        Assert.Same(committed, session.CommittedState());
         Assert.Empty(malformed.Events);
         Assert.Empty(journal.Entries);
         var staleRawCommand = PromptScopedPlayCardRawCommand(command, prompt);
@@ -285,11 +287,13 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.Equal(PromptTypes.MainAction, prompt.View?.Type);
         Assert.Contains(CommandTypes.PlayCard, prompt.EnabledActions());
         var missingTargetsRawCommand = PromptScopedRawCommand(CommandTypes.PlayCard, prompt);
+        var committed = session.CommittedState();
         var malformed = await session.SubmitAsync("P1", "intent-punishment-idempotency-missing-targets", command,
             missingTargetsRawCommand, CancellationToken.None);
         Assert.False(malformed.Accepted);
         Assert.Equal(ErrorCodes.InvalidPayload, malformed.ErrorCode);
-        Assert.Same(state, malformed.State);
+        Assert.Same(committed, malformed.State);
+        Assert.Same(committed, session.CommittedState());
         Assert.Empty(malformed.Events);
         Assert.Empty(journal.Entries);
         var rawCommand = PromptScopedPlayCardRawCommand(command, prompt);

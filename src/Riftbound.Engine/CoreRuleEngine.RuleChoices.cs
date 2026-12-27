@@ -122,7 +122,8 @@ public sealed partial class CoreRuleEngine
                 var beside = result.State with { PendingRuleChoice = look with { IfKept = result.State.PendingRuleChoice } };
                 result = result with { State = beside, Snapshots = ResolutionResult.BuildSnapshots(beside), Prompts = BuildCorePrompts(beside) };
             }
-            return DeferredResolutionViews.Materialize(result);
+            // Select the ordered state while views are still lazy. Only its projections need to run.
+            return DeferredResolutionViews.Materialize(result.InCommandOrder());
         }
 
         while (true)
