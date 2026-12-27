@@ -495,6 +495,23 @@ export function droppedChoice(pick: Pick, ids: string[]): { step: ActionStep; ch
 }
 
 /**
+ * Whether a play with every step answered still waits for the player: for a cost to choose, or for something to see
+ * before it is sent. A legend it cannot do without is shown once, with what it takes and gives. After 亮出 it always
+ * waits: 不亮出 pays in full for less, and a slip can be taken back there.
+ */
+export function needsConfirm(pick: Pick): boolean {
+  const { steps, powerShortfall, variablePower, legendNeeded } = pick.action;
+  return (
+    steps.some((s) => s.role === "show") ||
+    offeredCosts(pick).length > 0 ||
+    boonSteppers(pick.action).length > 0 ||
+    powerShortfall > 0 ||
+    neededPower(pick) > 0 ||
+    Boolean(variablePower || legendNeeded)
+  );
+}
+
+/**
  * Passes over target steps that can take nothing, so the player is never left at a step with no choice and
  * no way on (风箱炎息 hits up to three units in one place: with one unit there, the second and third have
  * none). An optional step whose every choice is in another place than the targets taken is dead too

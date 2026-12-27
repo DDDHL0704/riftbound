@@ -7,7 +7,7 @@ import { runnerImport } from "vite";
 const load = async (path) => (await runnerImport(path, { configFile: false })).module;
 Object.assign(globalThis, { localStorage: { getItem: () => null, setItem: () => {} } });
 const { buildCommand, initialSelection, objectActions } = await load("./src/game/actions.ts");
-const { applyChoice, droppedChoice, offeredCosts, rewind, skipDeadTargets, skipped, toggleCost } = await load("./src/ui/table/pick.ts");
+const { applyChoice, droppedChoice, needsConfirm, offeredCosts, rewind, skipDeadTargets, skipped, toggleCost } = await load("./src/ui/table/pick.ts");
 
 const [CARD, FOE, MINE, HAND] = ["甲-MAIN-RAD-082-167-1", "乙-MAIN-OGN-044-298-1", "甲-MAIN-OGN-039-298-1", "甲-MAIN-OGN-039-298-2"];
 const RUNES = [1, 2, 3].map((n) => `甲-RUNE-OGN-126-298-${n}`);
@@ -51,8 +51,11 @@ test("洪荒咆哮 asks what to show once its target is chosen, and does not go 
   assert.deepEqual(sent(take(aimed, HAND)), [[FOE], [`SHOWCASE:${HAND}`]]);
   const without = pass(aimed);
   assert.deepEqual([done(without), sent(without)], [true, [[FOE], []]]);
-  // With nothing to show there is nothing to ask.
-  assert.ok(done(take(roar(), FOE)));
+  // Either answer can still be taken back before it is sent.
+  assert.deepEqual([take(aimed, HAND), without].map(needsConfirm), [true, true]);
+  // With nothing to show there is nothing to ask, nor to confirm.
+  const plain = take(roar(), FOE);
+  assert.deepEqual([done(plain), needsConfirm(plain)], [true, false]);
 });
 
 test("another card is shown by taking the answer back, and the target stays", () => {
@@ -78,6 +81,17 @@ test("战前仪式 gets its runes after the equipment is shown, and none without
   // Taking the choice back brings the runes with it, still after it.
   const again = take(rewind(without, 1), HAND);
   assert.deepEqual([now(again).label, now(again).choices.length], ["选择符文", 3]);
+});
+
+test("战前仪式 asks for no runes when there is no equipment to show", () => {
+  // The server lists them all the same.
+  const rite = playing({
+    targetScopeLabel: "一名单位，然后符文（需要亮出）", minTargetCount: 1, maxTargetCount: 3,
+    targetChoicesByIndex: { 0: list(MINE, FOE), 1: list(...RUNES), 2: list(...RUNES) }, optionalCostChoices: [],
+  });
+  assert.deepEqual(rite.action.steps.map((s) => s.label), ["选择一名单位"]);
+  const aimed = take(rite, MINE);
+  assert.deepEqual([done(aimed), sent(aimed)], [true, [[MINE], []]]);
 });
 
 test("an echo asks for its target whether or not a card was shown, and shows nothing of its own", () => {

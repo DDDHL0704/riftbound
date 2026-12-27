@@ -365,8 +365,12 @@ function targetSteps(req: Record<string, any>, label: string): ActionStep[] {
     max > 1 && parts.length > 1 && parts.length <= max && label.startsWith("选择")
       ? Array.from({ length: max }, (_, i) => parts[Math.min(i, parts.length - 1)].replace(/^(可选择?|选择)|（需要亮出）$/g, ""))
       : null;
+  // What only a shown card gives (战前仪式's runes) is listed also when there is none to show, and refused then.
+  const showable = (req.optionalCostChoices ?? []).some((c: Choice) => isShown(c.id));
+  const forShown = (i: number) => own !== null && parts[Math.min(i, parts.length - 1)].endsWith("（需要亮出）");
   const steps: ActionStep[] = [];
   for (let i = 0; i < max; i++) {
+    if (forShown(i) && !showable) continue;
     const choices = byIndex[String(i)] || [];
     if (!choices.length && i >= min) continue;
     steps.push({

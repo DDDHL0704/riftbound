@@ -64,7 +64,6 @@ import { OpeningReveal, useOpening } from "./table/OpeningReveal";
 import {
   aheadStep,
   applyChoice,
-  boonSteppers,
   carryPick,
   chooseLegend,
   chosenFor,
@@ -74,7 +73,7 @@ import {
   GROUP,
   legendReady,
   legendRuneChoices,
-  neededPower,
+  needsConfirm,
   offeredCosts,
   placeFiltered,
   plainPlay,
@@ -547,8 +546,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     let p = skipDeadTargets(next);
     if (p.step >= p.action.steps.length) {
       p = priced(withPowerCut(p));
-      // A legend the play cannot do without is shown once, with what it takes and gives, before anything is sent.
-      if (offeredCosts(p).length || boonSteppers(p.action).length || p.action.powerShortfall > 0 || neededPower(p) > 0 || p.action.variablePower || p.action.legendNeeded) setPick(p);
+      if (needsConfirm(p)) setPick(p);
       else submitPick(p);
       return;
     }
