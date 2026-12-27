@@ -352,6 +352,10 @@
     0 0 0 2px var(--rift),
     0 0 14px rgba(183, 139, 255, 0.7);
 }
+/* One finger on it drags it, so the browser scrolls nothing from there; two still zoom the page. */
+.card--grab {
+  touch-action: pinch-zoom;
+}
 .card--dragging {
   opacity: 0.25;
 }

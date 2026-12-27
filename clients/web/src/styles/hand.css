@@ -235,6 +235,16 @@
   font-size: 12px;
   white-space: nowrap;
 }
+/* Under a finger the card hangs over it, in sight, and what it says stands over the card. */
+.dragghost--touch {
+  left: var(--x);
+  top: var(--y);
+  translate: -50% max(calc(-100% - var(--finger)), calc(40px - var(--y)));
+}
+.dragghost--touch .dragghost__hint {
+  top: auto;
+  bottom: calc(100% + 8px);
+}
 .mulligan__order {
   margin: -8px 0 0;
   font-size: 15px;

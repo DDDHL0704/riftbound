@@ -8,10 +8,17 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { runnerImport } from "vite";
 
-const heard = new Map();
+const heard = new Map(), held = [];
 Object.assign(globalThis, {
   window: globalThis,
-  document: { body: {}, querySelector: () => null, elementsFromPoint: () => [{ dataset: { drop: "BASE" } }] },
+  document: {
+    body: {},
+    documentElement: { setPointerCapture: (id) => held.push(id) },
+    querySelector: () => null,
+    elementsFromPoint: () => [{ dataset: { drop: "BASE" } }],
+    addEventListener: (type, hear) => addEventListener(type, hear),
+    removeEventListener: (type, hear) => removeEventListener(type, hear),
+  },
   location: new URL("http://127.0.0.1/"),
   HTMLIFrameElement: class {},
   MutationObserver: class {
@@ -45,22 +52,22 @@ const deaf = { addEventListener() {} };
 flushSync(() => createRoot({ nodeType: 1, tagName: "DIV", ownerDocument: deaf, ...deaf }).render(createElement(Table)));
 
 const card = { isConnected: true, matches: () => false, getBoundingClientRect: () => ({ left: 90, top: 90 }) };
-/** What a finger does, `x` pixels from where it came down, told to the window's listeners as the page tells them; whether it got past them. */
-const finger = (type, x = 0, pointerId = 1) => {
+/** What a finger does, `x` pixels from where it came down, told to the page's listeners as the page tells them; whether it got past them. */
+const finger = (type, x = 0, pointerId = 1, pointerType = "touch") => {
   let passed = true;
   flushSync(() => {
     for (const [hear, options] of [...(heard.get(type) ?? [])]) {
       if (options?.once) heard.get(type).delete(hear);
-      hear({ type, pointerId, pointerType: "touch", clientX: 100 + x, clientY: 100, preventDefault() {}, stopPropagation: () => (passed = false) });
+      hear({ type, pointerId, pointerType, clientX: 100 + x, clientY: 100, preventDefault() {}, stopPropagation: () => (passed = false) });
     }
   });
   return passed;
 };
 /** It comes down on a card in the hand, which takes it as the card button does: a drag may start, and a hold. */
-const press = (id = "甲-1", pointerId = 1, isPrimary = pointerId === 1) => {
-  finger("pointerdown", 0, pointerId);
+const press = (id = "甲-1", pointerId = 1, isPrimary = pointerId === 1, pointerType = "touch") => {
+  finger("pointerdown", 0, pointerId, pointerType);
   flushSync(() => {
-    const e = { pointerId, isPrimary, pointerType: "touch", button: 0, clientX: 100, clientY: 100, currentTarget: card };
+    const e = { pointerId, isPrimary, pointerType, button: 0, clientX: 100, clientY: 100, currentTarget: card };
     dragging.begin(id, "hand", e);
     holdToRead("赐面守侍", objects["甲-1"]).onPointerDown(e);
   });
@@ -116,21 +123,17 @@ test("a finger that goes on after it opened the card drags nothing", () => {
   assert.deepEqual(drops, []);
 });
 
-test("only the finger that took the card moves it, drops it or gives it up", () => {
-  press("甲-1", 1);
-  finger("pointermove", 40, 1);
-  press("甲-2", 2);
-  finger("pointermove", 90, 2);
-  assert.deepEqual([dragging.drag?.id, dragging.drag?.x], ["甲-1", 140]);
-  finger("pointercancel", 90, 2);
-  assert.ok(dragging.drag?.active, "the browser took only the other finger");
-  press("甲-2", 3);
-  wait(HOLD);
-  assert.ok(dragging.drag?.active && !zoom, "one that rests on another card opens nothing over the drag");
-  finger("pointerup", 0, 3);
-  assert.deepEqual(drops, []);
-  finger("pointermove", 60, 1);
-  finger("pointerup", 60, 1);
+test("the finger that took the card moves and drops it, and keeps hold of it if the card is drawn anew", () => {
+  held.length = 0;
+  press("甲-1", 5, true);
+  finger("pointermove", 40, 5);
+  finger("pointermove", 60, 5);
+  assert.deepEqual([...new Set(held)], [5]);
+  finger("pointermove", 90, 6);
+  finger("pointerup", 90, 6);
+  finger("pointercancel", 90, 6);
+  assert.deepEqual([dragging.drag?.active, dragging.drag?.x], [true, 160], "another pointer is none of its business");
+  finger("pointerup", 60, 5);
   assert.deepEqual(drops, [["甲-1", ["BASE"], 60]]);
 
   // A finger whose lift never came: the next one that comes down alone has the card it is on.
@@ -139,6 +142,64 @@ test("only the finger that took the card moves it, drops it or gives it up", () 
   finger("pointermove", 40, 4);
   assert.equal(dragging.drag?.id, "甲-2");
   finger("pointercancel", 40, 4);
+});
+
+test("a second finger anywhere, or the page out of sight, ends the drag for good", () => {
+  const ends = {
+    "a finger on the table": () => finger("pointerdown", 80, 2),
+    "a finger on another card": () => press("甲-2", 2),
+    "a mouse": () => finger("pointerdown", 80, 7, "mouse"),
+    "another app": () => finger("visibilitychange"),
+  };
+  for (const [name, end] of Object.entries(ends)) {
+    press("甲-1", 1);
+    finger("pointermove", 40);
+    assert.ok(dragging.drag?.active, name);
+    end();
+    assert.equal(dragging.drag, null, name);
+    finger("pointermove", 90);
+    finger("pointermove", 90, 2);
+    finger("pointerup", 90, 2);
+    finger("pointerup", 90);
+    assert.equal(dragging.drag, null, name);
+    assert.deepEqual(drops, [], name);
+  }
+  // Two fingers that both come down before either moves are a pinch.
+  press("甲-1", 1);
+  press("甲-2", 2);
+  finger("pointermove", 40, 1);
+  finger("pointermove", -40, 2);
+  assert.equal(dragging.drag, null);
+});
+
+test("a finger strays as far on the screen whatever the page's scale", () => {
+  globalThis.visualViewport = { scale: 0.5 };
+  for (const [x, drags] of [[18, false], [22, true]]) {
+    press();
+    finger("pointermove", x);
+    wait(HOLD);
+    assert.deepEqual([Boolean(dragging.drag?.active), Boolean(zoom)], [drags, !drags], `${x} px of the page`);
+    finger("pointercancel", x);
+    flushSync(closeZoom);
+  }
+  delete globalThis.visualViewport;
+});
+
+test("the click after a finger's drag is swallowed however late it comes; a mouse's comes at once", () => {
+  press();
+  finger("pointermove", 40);
+  finger("pointerup", 40);
+  wait(350);
+  assert.equal(finger("click"), false);
+  assert.equal(finger("click"), true);
+
+  press("甲-1", 1, true, "mouse");
+  finger("pointermove", 8, 1, "mouse");
+  finger("pointerup", 8, 1, "mouse");
+  assert.equal(dragging.suppressClick.current, true);
+  wait(0);
+  assert.equal(dragging.suppressClick.current, false);
+  assert.equal(finger("click", 0, 1, "mouse"), true);
 });
 
 test("another finger does not end a hold", () => {

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { HOLD_SLOP } from "../Card";
+import { holdSlop, swallowClick } from "../Card";
 
-export type Drag = { id: string; kind: "hand" | "unit"; pointerId: number; x: number; y: number; ox: number; oy: number; active: boolean };
+export type Drag = { id: string; kind: "hand" | "unit"; pointerId: number; touch: boolean; x: number; y: number; ox: number; oy: number; active: boolean };
 
 /** How far a press travels before it is a drag. Up to there a finger is holding the card to read it: one or the other, never both. */
-const dragsAfter = (e: PointerEvent) => (e.pointerType === "touch" ? HOLD_SLOP : 6);
+const dragsAfter = (e: PointerEvent) => (e.pointerType === "touch" ? holdSlop() : 6);
 
 /** Ids under a screen point that a drop can mean: drop zones first, then cards. */
 export function dropIdsAt(x: number, y: number): string[] {
@@ -32,7 +32,10 @@ export function playsAt(x: number, y: number): boolean {
  * pixels, so plain clicks still work; the click that follows a real drag is swallowed
  * (`suppressClick`). `onDrop` gets the drag and the ids under the release point, and always runs
  * as of the latest render: auto-pay quotes and prompts change after the drag starts. `cancel` lets go without a drop.
- * Only the finger that took the card moves it, drops it or gives it up: another one on the table changes nothing.
+ *
+ * A card that can be dragged leaves one finger to the page (`.card--grab`): from anywhere else it scrolls the table. Only
+ * the finger that took the card moves or drops it. Another one that comes down ends the drag, since two are a pinch, and
+ * so does the page going out of sight.
  */
 export function useCardDrag(onDrop: (drag: Drag, ids: string[], x: number, y: number) => void, onActive: () => void) {
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -44,9 +47,9 @@ export function useCardDrag(onDrop: (drag: Drag, ids: string[], x: number, y: nu
 
   const begin = (id: string, kind: Drag["kind"], e: ReactPointerEvent) => {
     // A second finger. A primary one comes down alone: whatever became of the drag before, its finger is gone.
-    if (dragRef.current && !e.isPrimary) return;
+    if (!e.isPrimary) return;
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    setDrag({ id, kind, pointerId: e.pointerId, x: e.clientX, y: e.clientY, ox: e.clientX - rect.left, oy: e.clientY - rect.top, active: false });
+    setDrag({ id, kind, pointerId: e.pointerId, touch: e.pointerType === "touch", x: e.clientX, y: e.clientY, ox: e.clientX - rect.left, oy: e.clientY - rect.top, active: false });
   };
 
   const cancel = useCallback(() => setDrag(null), []);
@@ -55,8 +58,12 @@ export function useCardDrag(onDrop: (drag: Drag, ids: string[], x: number, y: nu
     const d = dragRef.current;
     setDrag(null);
     if (!d?.active) return;
-    suppressClick.current = true;
-    setTimeout(() => (suppressClick.current = false), 0);
+    // After a finger the click comes late or not at all, depending on the browser.
+    if (d.touch) swallowClick();
+    else {
+      suppressClick.current = true;
+      setTimeout(() => (suppressClick.current = false), 0);
+    }
     latest.current.onDrop(d, dropIdsAt(x, y), x, y);
   }, []);
 
@@ -70,18 +77,26 @@ export function useCardDrag(onDrop: (drag: Drag, ids: string[], x: number, y: nu
         const active = cur.active || Math.hypot(e.clientX - cur.x, e.clientY - cur.y) > dragsAfter(e);
         return { ...cur, x: active ? e.clientX : cur.x, y: active ? e.clientY : cur.y, active };
       });
-      if (dragRef.current?.active) latest.current.onActive();
+      if (!dragRef.current?.active) return;
+      latest.current.onActive();
+      // A finger's events go to the card it came down on. Should that leave the page meanwhile, they still arrive.
+      if (e.pointerType === "touch") document.documentElement.setPointerCapture(e.pointerId);
     };
     const up = (e: PointerEvent) => mine(e) && finish(e.clientX, e.clientY);
     // The browser took the finger over, for a scroll or a system gesture: it sends no pointerup, and nothing was dropped.
     const taken = (e: PointerEvent) => mine(e) && cancel();
+    const another = (e: PointerEvent) => setDrag((cur) => (cur?.pointerId === e.pointerId ? cur : null));
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", taken);
+    window.addEventListener("pointerdown", another);
+    document.addEventListener("visibilitychange", cancel);
     return () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", taken);
+      window.removeEventListener("pointerdown", another);
+      document.removeEventListener("visibilitychange", cancel);
     };
   }, [drag?.id, finish, cancel]); // eslint-disable-line react-hooks/exhaustive-deps
 

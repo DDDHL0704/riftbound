@@ -29,7 +29,7 @@ import { preloadArt } from "../game/art";
 import { cue } from "../game/sound";
 import type { Choice, GameObject, PlayCostQuote, Prompt, Snapshot, TableBattlefield } from "../game/types";
 import { Ambient, tiltHandlers } from "./Ambient";
-import { Card, CardZoom, HoverPreview, previewAnchor, type CardMark, type HoverHandler } from "./Card";
+import { Card, CardZoom, HoverPreview, onScreen, previewAnchor, type CardMark, type HoverHandler } from "./Card";
 import { GearTag } from "./GearTag";
 import { ChainArrows, Dock, EventFx, RevealShow, RewindFx, Spotlight } from "./Overlay";
 import { Flights, LastPlayed, Stage } from "./Stage";
@@ -1225,7 +1225,11 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
             />
           )}</AnimatePresence>
         {drag?.active && (
-          <div className="dragghost" style={{ left: drag.x - drag.ox, top: drag.y - drag.oy }} aria-hidden>
+          <div
+            className={`dragghost${drag.touch ? " dragghost--touch" : ""}`}
+            style={drag.touch ? ({ "--x": `${drag.x}px`, "--y": `${drag.y}px`, "--finger": `${onScreen(16)}px` } as CSSProperties) : { left: drag.x - drag.ox, top: drag.y - drag.oy }}
+            aria-hidden
+          >
             <Card object={dragObject} cardNo={dragObject?.cardNo} size={drag.kind === "hand" ? "hand" : "board"} animate={false} />
             {(drag.kind === "unit" || dropPlays) && (
               <span className="dragghost__hint">
