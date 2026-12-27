@@ -1137,9 +1137,10 @@ internal static partial class ActionPromptBuilder
         if (ability.AbilityId == P4ActivatedAbilityCatalog.ShadowStunAbilityId)
             return CoreRuleEngine.IsShadowBattleResponseWindow(state, playerId);
         if (ability.SwiftSpeed) return CoreRuleEngine.CanActivateSwiftAbility(state, playerId);
-        if (ability.IsResourceSkill && ability.ReactionSpeed)
+        if (ability.IsReactionResource)
             return CoreRuleEngine.CanActivateReactionResourceSkill(state, playerId);
-        if (state.PendingPayment is not null || state.PendingHandChoice is not null || state.PendingCardChoice is not null
+        if (state.PendingPayment is not null || state.PendingEffectPlay is not null
+            || state.PendingHandChoice is not null || state.PendingCardChoice is not null
             || (state.PendingTaskQueue.IsBlocking && !HasOpenBattleResponsePriority(state))) return false;
 
         var isOpenMain = state.Phase == MatchPhases.Main && state.TimingState == TimingStates.NeutralOpen

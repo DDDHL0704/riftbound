@@ -49,7 +49,11 @@ public sealed record P4ActivatedAbilityDefinition(
     bool BindsUnitSource = false,
     bool ModifiesUnitSource = false,
     int? MaximumTargetCount = null,
-    bool UsesSharedPayment = false);
+    bool UsesSharedPayment = false)
+{
+    // The only skills that may be used while a cost or a demanded play is waiting.
+    internal bool IsReactionResource => IsResourceSkill && ReactionSpeed;
+}
 
 public sealed record SimpleActivatedEffectSpec(bool RemovesSourceEmpowermentAsCost = false,
     int DrawCount = 0, int CreatedRobotCount = 0, bool EmpowersOtherEquipment = false,
