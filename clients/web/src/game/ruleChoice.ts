@@ -100,13 +100,14 @@ export const namedCards = (choices: Choice[], objects: Record<string, GameObject
   choices.filter((c) => !onlyGains(c.id)).flatMap(choiceObjectIds).filter((id) => objects[id] && !objects[id].tags.includes("CARD_TYPE:RUNE"));
 
 /**
- * Giving up refuses every optional effect for all the units at once, paid or not, and leaves the others in force:
- * 中娅沙漏 is still used up. The words say as much of that as the question holds.
+ * Giving up refuses every optional effect of one's own for all the units at once, paid or not, and leaves the others in
+ * force: 中娅沙漏 is still used up, and the other player is still asked to pay for a weapon. The words say as much of
+ * that as the question holds.
  */
 function giveUp(choices: Choice[], objects: Record<string, GameObject>) {
   const anyway = choices.filter((c) => APPLIES_ANYWAY.test(c.id));
-  const refused = choices.filter((c) => !wayOut(c.id) && !anyway.includes(c));
-  const paid = refused.filter((c) => (PAID_RESCUE.test(c.id) && !theyPay(c)) || onlyGains(c.id));
+  const refused = choices.filter((c) => !wayOut(c.id) && !anyway.includes(c) && !theyPay(c));
+  const paid = refused.filter((c) => PAID_RESCUE.test(c.id) || onlyGains(c.id));
   const units = new Set(refused.filter((c) => !onlyGains(c.id)).map(unitOf));
   const several = units.size > 1 || (paid.length > 0 && paid.length < refused.length);
   // An option names its unit, then the card that saves it; an effect already on the unit names the unit twice or once.
@@ -114,7 +115,8 @@ function giveUp(choices: Choice[], objects: Record<string, GameObject>) {
     const source = c.objectIds?.find((id) => id !== c.objectIds![0]);
     return source ? cardName(objects[source]?.cardNo) : c.id.startsWith("BANISH:") ? "放逐" : "召回";
   });
-  return `${several ? "都" : ""}${paid.length === refused.length ? "不支付" : "不使用"}${names.length ? `，${[...new Set(names)].join("、")}仍会生效` : ""}`;
+  const own = `${several ? "都" : ""}${paid.length === refused.length ? "不支付" : "不使用"}`;
+  return [own, ...(names.length ? [`${[...new Set(names)].join("、")}仍会生效`] : []), ...(choices.some(theyPay) ? ["来路不明的武器仍由对手决定"] : [])].join("，");
 }
 
 /** What saves this unit: all of it is laid out with the unit or folded away under its name. */

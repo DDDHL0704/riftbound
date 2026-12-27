@@ -54,7 +54,7 @@ const sacrificeOf = (ally) => ({ id: `SACRIFICE_RECALL:${A}:${ally}`, label: `�
 const sacrifice = sacrificeOf(B);
 const banish = { id: `BANISH:${A}:0`, label: `莽莽魄罗（${A}）：应用 乙 的惩戒效果，改为放逐`, objectIds: [A] };
 const recall = { id: `RECALL:${A}`, label: `莽莽魄罗（${A}）：应用本回合效果，移除伤害并休眠召回`, objectIds: [A, A] };
-const GIVE_UP = { id: "DECLINE", label: "不使用可选替换；仍需执行适用的强制替换" };
+const GIVE_UP = { id: "DECLINE", label: "放弃由你决定的可选替换" };
 const LET_GO = { id: "DECLINE", label: "不支付：尝试无效化该法术" };
 /** An option that is the card itself, under its name; the catalog is not loaded here, so a card goes by its number. */
 const pick = (id) => ({ id, label: objects[id].cardNo, objectIds: [id] });
@@ -106,16 +106,22 @@ test("来路不明的武器, red power in the pool: it can pay instead", () => {
 
 /* 来路不明的武器 armed by one player, on a unit the other controls by now: that one calls on it, and the first is asked to pay. */
 const called = { id: `PAID_RECALL:${A}:${GRANT}`, label: "选择来路不明的武器的召回效果，由技能控制者决定是否支付", objectIds: [A] };
-const payRune = (rune, ...unit) => ({ id: `PAY:RUNE:${rune}`, label: `回收红色符文 ${rune} 支付，改为移除伤害并休眠召回`, objectIds: [rune, ...unit] });
+const payRune = (rune, ...unit) => ({ id: `PAY:RUNE:${rune}`, label: `回收红色符文 ${rune} 支付，改为移除伤害并休眠召回`, objectIds: [...unit, rune] });
 const payPool = (...unit) => ({ id: "PAY", label: "支付 1 点红色符能，改为移除伤害并休眠召回", objectIds: unit });
 const NO_RECALL = { id: "DECLINE", label: "不支付召回费用" };
 const RECALLED = "来路不明的武器移除伤害并休眠召回";
 
 test("the unit's controller does not pay for the other player's weapon, and the words say so", () => {
   const answer = [`${RECALLED}，由对手决定是否支付`, called.id];
-  assert.deepEqual(shown([called, GIVE_UP]), { units: [{ unit: A, buttons: [answer], runes: {} }], runes: {}, buttons: [["不使用", "DECLINE"]] });
+  const STILL = "来路不明的武器仍由对手决定";
+  // Nothing here is this player's to refuse: which of the two comes first is all that is asked.
+  const first = shown([called, banish]);
+  assert.deepEqual([first.units[0].buttons[0], first.buttons], [answer, []]);
+  // Refusing one's own leaves the weapon: the other player is asked all the same.
   const both = shown([called, settRune(A, RED), GIVE_UP]);
-  assert.deepEqual([both.units[0].buttons, both.buttons], [[answer], [["都不使用", "DECLINE"]]]);
+  assert.deepEqual([both.units[0].buttons, both.buttons], [[answer], [[`不支付，${STILL}`, "DECLINE"]]]);
+  assert.deepEqual(shown([called, sacrifice, GIVE_UP]).buttons, [[`不使用，${STILL}`, "DECLINE"]]);
+  assert.deepEqual(shown([called, settRune(A, RED), settRune(B, RED), glass(A), GIVE_UP]).buttons, [[`都不支付${GLASS_STAYS}，${STILL}`, "DECLINE"]]);
 });
 
 test("the weapon's controller is asked for red power or a red rune, a ready one tapped first", () => {
