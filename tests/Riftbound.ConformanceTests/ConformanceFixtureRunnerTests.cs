@@ -443,7 +443,7 @@ public sealed partial class ConformanceFixtureRunnerTests
     [InlineData("p2-preflight-play-tidecaller-standby-swap-static.fixture.json", "P1-UNIT-TIDE-CALLER", 2, "CARD_TYPE:UNIT|待命")]
     [InlineData("p2-preflight-play-ogn-darius-second-card-trigger-static.fixture.json", "P1-UNIT-OGN-DARIUS-SECOND-CARD", 5, "CARD_TYPE:UNIT|崔法利")]
     [InlineData("p2-preflight-play-ogn-darius-alt-a-second-card-trigger-static.fixture.json", "P1-UNIT-OGN-DARIUS-SECOND-CARD-A", 5, "CARD_TYPE:UNIT|崔法利")]
-    [InlineData("p2-preflight-play-ogn-vayne-assault3-static.fixture.json", "P1-UNIT-OGN-VAYNE-ASSAULT3", 2, "CARD_TYPE:UNIT|强攻3")]
+    [InlineData("p2-preflight-play-ogn-vayne-assault3-static.fixture.json", "P1-UNIT-OGN-VAYNE-ASSAULT3", 2, "CARD_TYPE:UNIT|哨兵|强攻3")]
     [InlineData("p2-preflight-play-ogn-vi-roam-recycle-static.fixture.json", "P1-UNIT-OGN-VI-ROAM", 3, "CARD_TYPE:UNIT|游走")]
     [InlineData("p2-preflight-play-ogn-blitzcrank-barrier-static.fixture.json", "P1-UNIT-OGN-BLITZCRANK-BARRIER", 5, "CARD_TYPE:UNIT|壁垒|机械")]
     [InlineData("p2-preflight-play-ogn-caitlyn-back-row-static.fixture.json", "P1-UNIT-OGN-CAITLYN-BACKROW", 3, "CARD_TYPE:UNIT|后排")]

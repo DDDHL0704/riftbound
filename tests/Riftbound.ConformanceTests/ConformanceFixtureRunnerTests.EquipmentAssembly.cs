@@ -4324,7 +4324,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         };
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            WithBattlefieldCard(state),
             new PlayerIntent("intent-p4-declare-battle-stunned-defender", "P1", "DECLARE_BATTLE"),
             new DeclareBattleCommand(
                 "BATTLEFIELD:P1-MAIN",
@@ -4365,7 +4365,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.Equal("LETHAL_DAMAGE", destroyedEvent.Payload["reason"]);
         Assert.Contains(result.Events, gameEvent => string.Equals(gameEvent.Kind, "BATTLE_CLOSED", StringComparison.Ordinal));
 
-        Assert.Equal(["P1-BATTLEFIELD-ATTACKER"], result.State.PlayerZones["P1"].Battlefields);
+        Assert.Equal(["P1-BATTLEFIELD-ATTACKER", "BATTLEFIELD:P1-MAIN"], result.State.PlayerZones["P1"].Battlefields);
         Assert.Empty(result.State.PlayerZones["P2"].Battlefields);
         Assert.Equal(["P2-BATTLEFIELD-STUNNED-DEFENDER"], result.State.PlayerZones["P2"].Graveyard);
         Assert.Equal(0, result.State.CardObjects["P1-BATTLEFIELD-ATTACKER"].Damage);

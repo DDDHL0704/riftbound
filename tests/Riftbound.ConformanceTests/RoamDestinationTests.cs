@@ -69,4 +69,30 @@ public sealed class RoamDestinationTests
         Assert.True(named.Accepted, named.ErrorMessage);
         Assert.Equal("BF", named.State.ObjectLocations["ALLY"].BattlefieldObjectId);
     }
+
+    [Fact]
+    public async Task ABattleIsDeclaredAtABattlefieldInPlay()
+    {
+        var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "ATTACKER", "OGN·219/298", "P1", "BATTLEFIELD", "BF");
+        state = RadGearTestPosition.Put(state, "DEFENDER", "OGN·210/298", "P2", "BATTLEFIELD", "BF");
+        var command = new DeclareBattleCommand("BATTLEFIELD:P1-MAIN", ["ATTACKER"], ["DEFENDER"], ["COMBAT_ASSIGNMENT"]);
+        await RadGearTestPosition.Reject(state, "P1", command);
+        var declaration = Assert.Single(ResolutionResult.BuildPrompts(state)["P1"].Candidates!, candidate => candidate.Action == CommandTypes.DeclareBattle);
+        Assert.Equal(["BF", "OTHER"], declaration.Destinations!.Select(choice => choice.Id).Order());
+
+        var game = new Driver(state);
+        await game.Act("P1", command with { BattlefieldId = "BF" });
+        Assert.Contains(game.Events(), e => e.Event.Kind == "BATTLE_DECLARED" && Equals(e.Event.Payload["battlefieldId"], "BF"));
+    }
+
+    // The name alone does not make it the stand-in of positions without battlefields.
+    [Fact]
+    public async Task ABattlefieldInPlayMayBeNamedLikeTheStandIn()
+    {
+        var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "P1-MAIN", "OGN·296/298", "P1", "BATTLEFIELD", "P1-MAIN");
+        var game = new Driver(RadGearTestPosition.Put(state, "PLAYED", "SFD·125/221", "P1", "HAND"));
+        await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:P1-MAIN", []));
+        await game.Act("P1", new PlayCardCommand("PLAYED", "SFD·125/221", [], Destination: "BATTLEFIELD:P1-MAIN"));
+        Assert.All(new[] { "ALLY", "PLAYED" }, id => Assert.Equal("P1-MAIN", game.State.ObjectLocations[id].BattlefieldObjectId));
+    }
 }

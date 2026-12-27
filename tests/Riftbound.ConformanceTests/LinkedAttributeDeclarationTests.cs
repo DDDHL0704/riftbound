@@ -66,6 +66,23 @@ public sealed class LinkedAttributeDeclarationTests
         await game.Replay();
     }
 
+    // UNL-138 can name any attribute, including the Sentinel tag on Vayne's SFD prints.
+    [Theory]
+    [InlineData("OGN·035/298")]
+    [InlineData("SFD·223/221")]
+    [InlineData("SFD·223*/221")]
+    public async Task DeclaringSentinelLetsTheListTargetEveryPrintingOfVayne(string printing)
+    {
+        var game = new Driver(Put(Position(), "VAYNE", printing, "P1", "HAND"));
+        await game.Act("P1", new PlayCardCommand("VAYNE", printing, []));
+        await game.Act("P1", new PlayCardCommand("LIST", List, []));
+        await Declare(game, "哨兵");
+        await game.Act("P1", new ActivateAbilityCommand("LIST", Skill, ["VAYNE"]));
+        await game.Top();
+        Assert.Equal(0, game.State.CardObjects["VAYNE"].Power);
+        await game.Replay();
+    }
+
     [Fact]
     public async Task TwoPrintedListsKeepIndependentDeclarations()
     {

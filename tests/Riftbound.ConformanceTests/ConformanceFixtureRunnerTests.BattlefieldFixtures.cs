@@ -9,6 +9,9 @@ namespace Riftbound.ConformanceTests;
 public sealed partial class ConformanceFixtureRunnerTests
 {
 
+    private static MatchState WithBattlefieldCard(MatchState state)
+        => RadGearTestPosition.Put(state, "BATTLEFIELD:P1-MAIN", "OGN·275/298", "P1", "BATTLEFIELD", "BATTLEFIELD:P1-MAIN");
+
     // Current midgame initial data, prepared before the tested command/journal.
     private static MatchState P4PhysicalBattlefieldState(MatchState state)
     {

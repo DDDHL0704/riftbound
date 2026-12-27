@@ -50,7 +50,7 @@ public sealed partial class CoreRuleEngine
         }
 
         var (next, startEvents) = OpenBattlefieldSpellDuel(
-            state with { Tick = state.Tick + 1, PendingCardChoice = null }, battlefield, playerId);
+            state with { Tick = state.Tick + 1, PendingCardChoice = null }, battlefield);
         var events = new List<GameEvent>
         {
             new("CARD_CHOICE_RESOLVED", "已选择先开始的战斗", new Dictionary<string, object?>

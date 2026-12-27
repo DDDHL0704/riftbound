@@ -120,7 +120,10 @@ public static partial class OfficialDeckValidator
         {
             // Champion is already part of MainDeck. Count the separate legend
             // once; never count the chosen champion a second time (core 103.3).
-            foreach (var group in usedCards.Where(card => card.CardNo != SealedDeckRules.BlankBattlefieldCardNo
+            // CN tournament 602.1.a.1: a legend a card lets the player choose
+            // has to come from their packs like any other card.
+            var additionalLegends = (deck.AdditionalLegendCardNos ?? []).Where(cardsByNo.ContainsKey).Select(cardNo => cardsByNo[cardNo]);
+            foreach (var group in usedCards.Concat(additionalLegends).Where(card => card.CardNo != SealedDeckRules.BlankBattlefieldCardNo
                 && !SealedDeckRules.IsBasicRune(card)).GroupBy(card => card.CardNo, StringComparer.Ordinal))
             {
                 var owned = context.Pool.GetValueOrDefault(group.Key);
