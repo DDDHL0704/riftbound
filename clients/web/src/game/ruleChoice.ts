@@ -78,7 +78,7 @@ const unitOf = (c: Choice) => c.objectIds?.find((id) => c.id !== `PAY:RUNE:${id}
 
 /** The one 中娅沙漏 that can save any of several units, when that is all the question holds: which one is it to be? */
 function onlyGlass(choices: Choice[], kind: string | null | undefined): string | undefined {
-  if (kind !== DESTRUCTION || choices.length < 2 || !choices.every((c) => c.id.startsWith("GEAR:"))) return undefined;
+  if (kind !== DESTRUCTION || choices.length < 2 || !choices.every((c) => c.id.startsWith("GEAR:") && !itself(c))) return undefined;
   const glasses = new Set(choices.map((c) => c.objectIds?.[1]));
   return glasses.size === 1 ? [...glasses][0] : undefined;
 }
@@ -99,28 +99,38 @@ export function rescuedUnits(choices: Choice[], kind: string | null | undefined)
 export const namedCards = (choices: Choice[], objects: Record<string, GameObject>) =>
   choices.filter((c) => !onlyGains(c.id)).flatMap(choiceObjectIds).filter((id) => objects[id] && !objects[id].tags.includes("CARD_TYPE:RUNE"));
 
+/** What an effect left in force does, as far as it is sure to: a weapon is still the other player's to pay for. */
+function stays(c: Choice, objects: Record<string, GameObject>) {
+  if (theyPay(c)) return "来路不明的武器仍由对手决定";
+  // An effect already on the unit names no card; any other names its card last, which may be the one dying (无尽秘藏).
+  const name = c.id.startsWith("BANISH:") ? "放逐" : c.id.startsWith("RECALL:") ? "召回" : cardName(objects[c.objectIds?.at(-1) ?? ""]?.cardNo);
+  return `${name}仍会生效`;
+}
+
 /**
  * Giving up refuses every optional effect of one's own for all the units at once, paid or not, and leaves the others in
- * force: 中娅沙漏 is still used up, and the other player is still asked to pay for a weapon. The words say as much of
- * that as the question holds.
+ * force: 中娅沙漏 is still used up, and the other player is still asked to pay for a weapon. The words name what is left
+ * when it is one thing. Of several, the one that goes first can leave the others nothing to do, so none is promised.
  */
 function giveUp(choices: Choice[], objects: Record<string, GameObject>) {
-  const anyway = choices.filter((c) => APPLIES_ANYWAY.test(c.id));
-  const refused = choices.filter((c) => !wayOut(c.id) && !anyway.includes(c) && !theyPay(c));
+  const left = choices.filter((c) => APPLIES_ANYWAY.test(c.id) || theyPay(c));
+  const refused = choices.filter((c) => !wayOut(c.id) && !left.includes(c));
   const paid = refused.filter((c) => PAID_RESCUE.test(c.id) || onlyGains(c.id));
   const units = new Set(refused.filter((c) => !onlyGains(c.id)).map(unitOf));
   const several = units.size > 1 || (paid.length > 0 && paid.length < refused.length);
-  // An option names its unit, then the card that saves it; an effect already on the unit names the unit twice or once.
-  const names = anyway.map((c) => {
-    const source = c.objectIds?.find((id) => id !== c.objectIds![0]);
-    return source ? cardName(objects[source]?.cardNo) : c.id.startsWith("BANISH:") ? "放逐" : "召回";
-  });
   const own = `${several ? "都" : ""}${paid.length === refused.length ? "不支付" : "不使用"}`;
-  return [own, ...(names.length ? [`${[...new Set(names)].join("、")}仍会生效`] : []), ...(choices.some(theyPay) ? ["来路不明的武器仍由对手决定"] : [])].join("，");
+  const words = [...new Set(left.map((c) => stays(c, objects)))];
+  return [own, ...(words.length > 1 ? ["其余效果照常处理"] : words)].join("，");
 }
 
 /** What saves this unit: all of it is laid out with the unit or folded away under its name. */
 const saving = (choices: Choice[], unit: string) => choices.filter((c) => unitOf(c) === unit && !onlyGains(c.id));
+
+/**
+ * Whether one of these options for a unit repeats an earlier one: the same weapon used twice on it, or the same spell
+ * that banishes it. Either does the same, and a second weapon is offered again when the first was not paid for.
+ */
+const repeats = (c: Choice, i: number, all: Choice[]) => /^(PAID_RECALL|BANISH):/.test(c.id) && all.findIndex((o) => o.label === c.label) < i;
 
 /** The units to save, and the rarely wanted rows for their runes. */
 function rescuesOf(choices: Choice[], objects: Record<string, GameObject>, kind: string | null | undefined, taps: OnObject[]) {
@@ -129,7 +139,7 @@ function rescuesOf(choices: Choice[], objects: Record<string, GameObject>, kind:
     const unit = objects[id];
     if (!unit?.cardNo) return [];
     const row: Rescue = { unit, answers: [], groups: [] };
-    const mine = saving(choices, id);
+    const mine = saving(choices, id).filter((c, i, all) => !repeats(c, i, all));
     const glasses = mine.filter((c) => c.id.startsWith("GEAR:")).length;
     const offer = (verb: string, choice: Choice, object: GameObject) => {
       const group = row.groups.find((g) => g.verb === verb);
@@ -144,7 +154,11 @@ function rescuesOf(choices: Choice[], objects: Record<string, GameObject>, kind:
         offer(`回收一枚${saved.rune}，${saved.by}`, c, rune);
         continue;
       }
-      // Used up or destroyed instead of the unit: the card says which one. The unit may even name itself.
+      if (itself(c)) {
+        row.answers.push({ ...c, label: `摧毁${cardName(unit.cardNo)}自己` });
+        continue;
+      }
+      // Used up or destroyed instead of the unit: the card says which one.
       const instead = objects[c.objectIds?.[1] ?? ""];
       const saves = `让${cardName(unit.cardNo)}休眠召回`;
       if (by === "GEAR" && instead?.cardNo) {
@@ -152,9 +166,8 @@ function rescuesOf(choices: Choice[], objects: Record<string, GameObject>, kind:
         else row.answers.push({ ...c, label: `摧毁${cardName(instead.cardNo)}，${saves}` });
         continue;
       }
-      if (by === "SACRIFICE_RECALL") {
-        if (instead?.cardNo) offer(`摧毁一名友方单位，${saves}`, c, instead);
-        else row.answers.push({ ...c, label: `摧毁${cardName(unit.cardNo)}自己` });
+      if (by === "SACRIFICE_RECALL" && instead?.cardNo) {
+        offer(`摧毁一名友方单位，${saves}`, c, instead);
         continue;
       }
       const trait = /:TRAIT:(.+)$/.exec(c.id)?.[1] ?? saved?.trait;
@@ -300,8 +313,8 @@ export function ruleChoiceParts(choices: Choice[], objects: Record<string, GameO
 
 /** 莫德凯撒 and what is destroyed instead of him, which may be himself: the option names him first. */
 const sacrifice = (c: Choice) => c.id.startsWith("SACRIFICE_RECALL:");
-/** 莫德凯撒 destroying himself: only a quiet button. */
-export const itself = (c: Choice) => sacrifice(c) && c.objectIds?.length === 1;
+/** 莫德凯撒, or a 中娅沙漏 that 发条魔灵 made a unit, destroying itself, which saves nothing: only a quiet button. */
+export const itself = (c: Choice) => /^(SACRIFICE_RECALL|GEAR):/.test(c.id) && new Set(c.objectIds).size === 1;
 
 /**
  * The cards and places on the table that answer the question when clicked, each with its answer. One that several
@@ -312,7 +325,7 @@ export const itself = (c: Choice) => sacrifice(c) && c.objectIds?.length === 1;
 export function answersOnTable(choices: Choice[]): Map<string, string> {
   const named = new Map<string, Choice[]>();
   for (const c of choices) for (const id of choiceObjectIds(c)) named.set(id, [...(named.get(id) ?? []), c]);
-  return new Map([...named].flatMap(([id, [c, other]]) => (other || (sacrifice(c) && c.objectIds?.[0] === id) ? [] : [[id, c.id] as const])));
+  return new Map([...named].flatMap(([id, [c, other]]) => (other || itself(c) || (sacrifice(c) && c.objectIds?.[0] === id) ? [] : [[id, c.id] as const])));
 }
 
 /**
