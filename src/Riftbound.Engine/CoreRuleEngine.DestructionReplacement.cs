@@ -133,7 +133,7 @@ public sealed partial class CoreRuleEngine
                         var choices = options.Select(o => o.Choice).Concat(resources.Select(r => r.Choice)).Concat(recycleChoices).ToList();
                         // Mana alone cannot pay these costs. Tapping must not open a prompt by itself.
                         if (optional && hasOptionalPayment) choices.AddRange(TapRuneChoices(resourceContext, player));
-                        if (optional) choices.Add(new("DECLINE", "不使用可选替换；仍需执行适用的强制替换"));
+                        if (optional) choices.Add(new("DECLINE", "放弃由你决定的可选替换"));
                         selected = frame.Choose(player,
                             $"当前可用 {pools.GetValueOrDefault(player, RunePool.Empty).Mana} 法力、{pools.GetValueOrDefault(player, RunePool.Empty).TotalPower} 符能。选择先执行的摧毁替换及对象；可选支付可先发动资源技能。", choices,
                             powerCost: options.Any(o => o.Kind == "SETT" || o.PaidRecall?.ControllerId == player) ? 1
@@ -165,7 +165,7 @@ public sealed partial class CoreRuleEngine
                         if (allocation is null) continue;
                     }
                     if (option.PaidRecall is { } grant && grant.ControllerId != player) {
-                        var payment = ChoosePaidRecallPayment(state, zones, cards, pools, grant.ControllerId, scope.Events);
+                        var payment = ChoosePaidRecallPayment(state, zones, cards, pools, grant.ControllerId, option.Target, scope.Events);
                         if (payment is null) { declinedPaidRecalls.Add(option.EffectKey); continue; }
                         option = option with { Payment = payment };
                     }
@@ -310,8 +310,8 @@ public sealed partial class CoreRuleEngine
                 || !CardReplacementSpecRules.TryGetReplacement(gear.CardNo, CardReplacementSpecRules.IsFriendlyUnitDestroyedDestroySourceRecallExhaustedReplacement, out _)) continue;
             Add("GEAR", source, $"由中娅沙漏（{source}）替换，摧毁沙漏并休眠召回");
         }
+        AddPaidRecallOptions(state, zones, cards, pools, target, player, declinedOptional, options, ref optionalAvailable);
         if (declinedOptional) return options;
-        AddPaidRecallOptions(state, zones, cards, pools, target, player, options, ref optionalAvailable);
         options.AddRange(SourceSacrificeRecallOptions(zones, cards, unit, player));
         var field = ResolveDestroyedSourceBattlefieldObjectId(locations, target, battlefieldId);
         var inBattle = cause?.EffectKind == "DECLARE_BATTLE_COMBAT_DAMAGE" && field == battlefieldId

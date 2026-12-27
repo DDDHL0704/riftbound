@@ -61,46 +61,14 @@ public sealed class TapRuneWhilePayingTests
     [InlineData("DECLINE", false)]
     public async Task TheWeaponPayerChoosesTheRuneAfterControlChanges(string payment, bool hasRedPower)
     {
-        var state = Put(Put(Create(), "ALLY", "OGN·111/298", "P1", "BASE"), "DONATION", "VEN·133", "P1", "BASE");
-        state = Put(Put(state, "READY", Rune, "P1", "BASE"), "SPENT", Rune, "P1", "BASE");
-        state = Put(Put(state, "WEAPON", Weapon, "P1", "BASE"), "DISCARD", "OGN·048/298", "P1", "HAND");
-        state = Put(state, "REVENGE", Revenge, "P1", "HAND");
-        var traits = new Dictionary<string, int> { [RuneTrait.Yellow] = 2 };
-        if (hasRedPower) traits[RuneTrait.Red] = 1;
-        var game = new Driver(state with
-        {
-            CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
-                ["ALLY"] = state.CardObjects["ALLY"] with { IsEmpowered = true },
-                ["DONATION"] = state.CardObjects["DONATION"] with { IsExhausted = true } },
-            RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(20, 0, traits) }
-        });
-        await game.TapRunes("P1", ["SPENT"]);
-        await Arm(game);
-        var give = VenBorrowedDependentAbilityFaqTests.TemplateId(game.State, "获得此牌控制权", "ALLY");
-        await game.Act("P1", new ActivateAbilityCommand("ALLY", give, ["P2"]));
-        await game.Top();
-        Assert.Equal("P2", game.State.CardObjects["ALLY"].ControllerId);
-        await Destroy(game);
-
-        var replacement = game.State.PendingRuleChoice!.Request;
-        Assert.Equal("P2", replacement.PlayerId);
-        var recall = Assert.Single(replacement.Options, o => o.Id.StartsWith("PAID_RECALL:ALLY:", StringComparison.Ordinal));
-        Assert.DoesNotContain("RUNE:", recall.Id);
-        Assert.Equal(0, replacement.PowerCost);
-        await Choose(game, recall.Id);
-        var request = game.State.PendingRuleChoice!.Request;
-        Assert.Equal("P1", request.PlayerId);
-        Assert.Equal(hasRedPower, request.Options.Any(o => o.Id == "PAY"));
-        foreach (var id in new[] { "READY", "SPENT" })
-        {
-            var choice = Assert.Single(request.Options, o => o.Id == "PAY:RUNE:" + id);
-            Assert.Contains(id, choice.Label);
-            Assert.Equal(id, Assert.Single(choice.ObjectIds!));
-        }
-        Assert.DoesNotContain(request.Options, o => o.Id == "TAP_RUNE:SPENT");
+        var game = new Driver(TransferPosition(hasRedPower));
+        await TransferAndDestroy(game);
+        CheckPayments();
+        Assert.DoesNotContain(game.State.PendingRuleChoice!.Request.Options, o => o.Id == "TAP_RUNE:SPENT");
         var mana = game.State.RunePools["P1"].Mana;
         await Choose(game, "TAP_RUNE:READY");
         await game.ColdCheckpoint();
+        CheckPayments();
         await Choose(game, payment);
         Assert.Equal(payment != "DECLINE", game.State.PlayerZones["P2"].Base.Contains("ALLY"));
         Assert.Equal(payment == "DECLINE", game.State.PlayerZones["P1"].Graveyard.Contains("ALLY"));
@@ -109,6 +77,108 @@ public sealed class TapRuneWhilePayingTests
         Assert.Equal(payment == "PAY:RUNE:SPENT", game.State.PlayerZones["P1"].RuneDeck.Contains("SPENT"));
         Assert.Equal(hasRedPower && payment != "PAY" ? 1 : 0, game.State.RunePools["P1"].TotalPower);
         await game.Replay();
+
+        void CheckPayments()
+        {
+            var request = game.State.PendingRuleChoice!.Request;
+            Assert.Equal("P1", request.PlayerId);
+            var candidate = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.PayCost);
+            var choices = Assert.Single(candidate.SelectionSteps!).Choices;
+            if (hasRedPower) Check("PAY", ["ALLY"]);
+            else Assert.DoesNotContain(choices, c => c.Id == "PAY");
+            foreach (var id in new[] { "READY", "SPENT" })
+            {
+                Assert.Contains(id, Assert.Single(request.Options, o => o.Id == "PAY:RUNE:" + id).Label);
+                Check("PAY:RUNE:" + id, ["ALLY", id]);
+            }
+
+            void Check(string option, string[] ids)
+            {
+                Assert.Equal(ids, Assert.Single(request.Options, o => o.Id == option).ObjectIds);
+                Assert.Equal(ids, Assert.Single(choices, c => c.Id == option).ObjectIds);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task TheUnitControllerOrdersTwoWeaponsButCannotDeclineForTheirPayer()
+    {
+        var state = Put(Put(TransferPosition(true), "SECOND", Weapon, "P1", "BASE"), "COST", "OGN·048/298", "P1", "HAND");
+        var game = new Driver(state);
+        await Arm(game, "SECOND", "COST");
+        await TransferAndDestroy(game);
+
+        var order = game.State.PendingRuleChoice!.Request;
+        Assert.Equal("P2", order.PlayerId);
+        Assert.Equal(0, order.PowerCost);
+        Assert.Equal(2, order.Options.Count);
+        Assert.All(order.Options, o => {
+            Assert.StartsWith("PAID_RECALL:ALLY:", o.Id);
+            Assert.DoesNotContain("RUNE:", o.Id);
+            Assert.Equal("ALLY", Assert.Single(o.ObjectIds!));
+        });
+        await Choose(game, order.Options[1].Id);
+        Assert.Equal("P1", game.State.PendingRuleChoice!.Request.PlayerId);
+        await Choose(game, "DECLINE");
+        await game.ColdCheckpoint();
+        Assert.Equal("P1", game.State.PendingRuleChoice!.Request.PlayerId);
+        await Choose(game, "PAY");
+        Assert.Contains("ALLY", game.State.PlayerZones["P2"].Base);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData("PAY")]
+    [InlineData("DECLINE")]
+    public async Task DecliningSettLeavesTheOtherPlayersWeaponToItsPayer(string answer)
+    {
+        var state = Put(TransferPosition(true), "SETT", "OGN·269/298", "P2", "LEGEND");
+        var game = new Driver(state with {
+            CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+                ["ALLY"] = state.CardObjects["ALLY"] with { Tags = [.. state.CardObjects["ALLY"].Tags, CardObjectTags.Boon] } } });
+        await TransferAndDestroy(game);
+        var order = game.State.PendingRuleChoice!.Request;
+        Assert.Equal("P2", order.PlayerId);
+        Assert.Contains(order.Options, o => o.Id == "SETT:ALLY:SETT:ANY");
+        Assert.Single(order.Options, o => o.Id.StartsWith("PAID_RECALL:ALLY:", StringComparison.Ordinal));
+        await Choose(game, "DECLINE");
+        await game.ColdCheckpoint();
+        Assert.Equal("P1", game.State.PendingRuleChoice!.Request.PlayerId);
+        await Choose(game, answer);
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.False(game.State.CardObjects["SETT"].IsExhausted);
+        Assert.Equal(answer == "PAY", game.State.PlayerZones["P2"].Base.Contains("ALLY"));
+        Assert.Equal(answer == "DECLINE", game.State.PlayerZones["P1"].Graveyard.Contains("ALLY"));
+        await game.Replay();
+    }
+
+    private static MatchState TransferPosition(bool hasRedPower)
+    {
+        var state = Put(Put(Create(), "ALLY", "OGN·111/298", "P1", "BASE"), "DONATION", "VEN·133", "P1", "BASE");
+        state = Put(Put(state, "READY", Rune, "P1", "BASE"), "SPENT", Rune, "P1", "BASE");
+        state = Put(Put(state, "WEAPON", Weapon, "P1", "BASE"), "DISCARD", "OGN·048/298", "P1", "HAND");
+        state = Put(state, "REVENGE", Revenge, "P1", "HAND");
+        var traits = new Dictionary<string, int> { [RuneTrait.Yellow] = 2 };
+        if (hasRedPower) traits[RuneTrait.Red] = 1;
+        return state with
+        {
+            CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+                ["ALLY"] = state.CardObjects["ALLY"] with { IsEmpowered = true },
+                ["DONATION"] = state.CardObjects["DONATION"] with { IsExhausted = true } },
+            RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(20, 0, traits) }
+        };
+    }
+
+    private static async Task TransferAndDestroy(Driver game)
+    {
+        await game.TapRunes("P1", ["SPENT"]);
+        await Arm(game);
+        var give = VenBorrowedDependentAbilityFaqTests.TemplateId(game.State, "获得此牌控制权", "ALLY");
+        await game.Act("P1", new ActivateAbilityCommand("ALLY", give, ["P2"]));
+        await game.Top();
+        Assert.Equal("P2", game.State.CardObjects["ALLY"].ControllerId);
+        await Destroy(game);
     }
 
     [Fact]
@@ -271,9 +341,9 @@ public sealed class TapRuneWhilePayingTests
         return game;
     }
 
-    private static async Task Arm(Driver game)
+    private static async Task Arm(Driver game, string weapon = "WEAPON", string discard = "DISCARD")
     {
-        await game.Act("P1", new ActivateAbilityCommand("WEAPON", P4ActivatedAbilityCatalog.MysteriousWeaponRecallAbilityId, ["ALLY"], ["DISCARD_HAND_CARD:DISCARD"]));
+        await game.Act("P1", new ActivateAbilityCommand(weapon, P4ActivatedAbilityCatalog.MysteriousWeaponRecallAbilityId, ["ALLY"], ["DISCARD_HAND_CARD:" + discard]));
         await game.Top();
     }
 
