@@ -205,7 +205,7 @@ export function fitsLegend(cardNo: string, legendNo: string) {
 const EXTRA_LEGENDS = /如果你的卡组中包含([^，。\r\n]+)，则在起始传奇之外，选择(?:最多)?([0-9]+|[一二三四五六七八九])名不同的传奇/;
 
 /** How many legends this deck may register besides its starting legend. */
-export function extraLegendAllowance(deck: PreconstructedDeck, lookup = cardInfo) {
+export function extraLegendAllowance(deck: { mainDeck: string[] }, lookup = cardInfo) {
   const names = new Set(deck.mainDeck.map((no) => lookup(no)?.name));
   let max = 0;
   for (const no of new Set(deck.mainDeck)) {

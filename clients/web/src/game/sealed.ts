@@ -1,5 +1,5 @@
-import { BLANK_BATTLEFIELD, cardInfo, isNeutralColor } from "./cards";
-import { MAIN_CATEGORIES, RUNES } from "./decks";
+import { BLANK_BATTLEFIELD, cardInfo, cardName, isNeutralColor } from "./cards";
+import { extraLegendAllowance, MAIN_CATEGORIES, RUNES } from "./decks";
 import { DRAFT_ROUNDS } from "./draft";
 import type { CardInfo, MatchSeries, SealedPackChoice, SealedPool, SealedSet } from "./types";
 
@@ -12,7 +12,15 @@ export const SEALED_MAIN_MIN = 25;
 const MAX_TRAITS = 3;
 export const traitLimit = (pool: SealedPool) => pool.traitLimit ?? MAX_TRAITS;
 
-export type SealedDeck = { legendCardNo: string; championCardNo: string; mainDeck: string[]; runeDeck: string[]; battlefields: string[] };
+export type SealedDeck = {
+  legendCardNo: string;
+  championCardNo: string;
+  mainDeck: string[];
+  runeDeck: string[];
+  battlefields: string[];
+  /** Named besides the starting legend, for 妮蔻. They stay out of the counts and the traits. */
+  additionalLegendCardNos?: string[] | null;
+};
 
 export const emptySealedDeck = (): SealedDeck => ({ legendCardNo: "", championCardNo: "", mainDeck: [], runeDeck: [], battlefields: [] });
 
@@ -66,6 +74,16 @@ export function withoutTrait(deck: SealedDeck, trait: string): SealedDeck {
   const keep = (no: string) => !cardInfo(no)?.colors.includes(trait);
   const one = (no: string) => (keep(no) ? no : "");
   return { ...deck, legendCardNo: one(deck.legendCardNo), championCardNo: one(deck.championCardNo), mainDeck: deck.mainDeck.filter(keep), runeDeck: deck.runeDeck.filter(keep) };
+}
+
+/**
+ * The deck with the additional legends it may still name: they go with the last card that lets it name them, and one
+ * goes when the deck starts with a legend of its name.
+ */
+export function fitExtraLegends(deck: SealedDeck): SealedDeck {
+  const named = deck.additionalLegendCardNos ?? [];
+  const fits = named.filter((no) => cardName(no) !== cardName(deck.legendCardNo)).slice(0, extraLegendAllowance(deck));
+  return fits.length === named.length ? deck : { ...deck, additionalLegendCardNos: fits };
 }
 
 /** Whether adding this card would take the deck past the trait limit. */
