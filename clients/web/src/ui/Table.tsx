@@ -923,6 +923,13 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const heroActions = (id: string) => (actions.get(id) ?? []).filter((a) => a.cmdType !== "MOVE_UNIT");
   const pickOtherActions = pick && !currentStep?.repeat ? (actions.get(pick.action.sourceObjectId) ?? []).filter((a) => a.key !== pick.action.key) : [];
   const dragObject = drag?.active ? objects[drag.id] : undefined;
+  const ghostPlace = (d: Drag) => {
+    if (!d.touch) return { left: d.x - d.ox, top: d.y - d.oy };
+    // The part of the page in sight, which a page that was zoomed in shows only so much of.
+    const { offsetLeft, offsetTop, width } = window.visualViewport!;
+    const px = { "--x": d.x, "--y": d.y, "--finger": onScreen(16), "--left": offsetLeft, "--right": offsetLeft + width, "--top": offsetTop };
+    return Object.fromEntries(Object.entries(px).map(([name, n]) => [name, `${n}px`])) as CSSProperties;
+  };
   const goal = snapshot.timing.winningScore || 8;
   // The battlefield a spell duel is about, and who holds its focus (null while a rule choice is pending).
   const duel = snapshot.timing.spellDuel;
@@ -1227,7 +1234,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         {drag?.active && (
           <div
             className={`dragghost${drag.touch ? " dragghost--touch" : ""}`}
-            style={drag.touch ? ({ "--x": `${drag.x}px`, "--y": `${drag.y}px`, "--finger": `${onScreen(16)}px` } as CSSProperties) : { left: drag.x - drag.ox, top: drag.y - drag.oy }}
+            style={ghostPlace(drag)}
             aria-hidden
           >
             <Card object={dragObject} cardNo={dragObject?.cardNo} size={drag.kind === "hand" ? "hand" : "board"} animate={false} />
