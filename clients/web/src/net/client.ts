@@ -2168,9 +2168,11 @@ export class GameClient {
    * Sends intent bound to the prompt it answers; the server decides legality. `forPrompt` names the
    * prompt a selection was built from: once that prompt is gone the selection is stale, so it is
    * dropped here instead of being sent under the newer prompt's identity. `quiet` keeps a refusal off the
-   * screen, for commands the page sends on its own and tries again.
+   * screen, for commands the page sends on its own and tries again. The answer is null for a command that was not
+   * sent or was turned away without a receipt, and undefined when the connection went before one came: the server may
+   * have taken it then, and what it sends once the page is back tells.
    */
-  async submit(cmd: Record<string, unknown>, forPrompt?: string, quiet = false): Promise<CommandReceipt | null> {
+  async submit(cmd: Record<string, unknown>, forPrompt?: string, quiet = false): Promise<CommandReceipt | null | undefined> {
     if (!this.connection || this.state.pending) return null;
     const { prompt, roomId } = this.state;
     if (forPrompt && prompt?.promptId !== forPrompt) {
@@ -2199,7 +2201,7 @@ export class GameClient {
     } catch (error) {
       const wait = rateLimitWait(error);
       if (!quiet) this.toastIn(roomId, wait !== null ? tooFast(wait) : error instanceof Error ? error.message : "提交失败");
-      return null;
+      return cutOff(error) ? undefined : null;
     } finally {
       this.set({ pending: false });
     }

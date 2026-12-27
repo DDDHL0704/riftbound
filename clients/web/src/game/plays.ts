@@ -98,17 +98,17 @@ export type HistoryBatch = { position: EventPosition; events: GameEvent[] };
  * or a connection that dropped batches. Every batch's plays are kept in `seen` with its rewinds, so a later rewind
  * back onto an old branch still finds them; `records` are the plays on the path the game stands on, walked from the
  * newest batch back through each one's previous step. The list is complete when that walk reaches the game's first
- * batch. Plays that arrived live after the history was read (a newer step, or one not known yet) stay; those the history
- * has too are the history's.
+ * batch. Plays and rewinds that arrived live after the history was read (a newer step, or one not known yet) stay; those
+ * the history has too are the history's.
  */
 export function playsFromHistory(batches: HistoryBatch[], current: Plays | null, snapshot: Snapshot | null): Plays {
   const game = gameOf(snapshot);
   const byStep = new Map(batches.map((b) => [b.position.step, b]));
   const head = Math.max(0, ...byStep.keys());
-  const onPath = new Set<number>();
+  let first = head;
   let step = head;
   for (let b = byStep.get(step); b; b = byStep.get(step)) {
-    onPath.add(step);
+    first = step;
     step = b.position.previousStep;
   }
   const seen: PlayRecord[] = [];
@@ -131,15 +131,17 @@ export function playsFromHistory(batches: HistoryBatch[], current: Plays | null,
       if (play) seen.push({ id: ++seq, ...play, turn, turnPlayerId, step: b.position.step });
     }
   }
-  const later = current && current.game === game ? current.seen.filter((r) => (r.step === undefined ? r.pending : r.step > head)) : [];
-  const first = byStep.get(Math.min(...onPath));
+  if (current?.game === game) {
+    seen.push(...current.seen.filter((r) => (r.step === undefined ? r.pending : r.step > head)));
+    rewinds.push(...current.rewinds.filter((r) => r.at === undefined || r.at > head));
+  }
   return {
     game,
     // The walk stops at 0 only after the game's first batch; a gap leaves it on the missing step.
-    from: step === 0 ? null : (first?.position.turnNumber ?? snapshot?.turnNumber ?? null),
+    from: step === 0 ? null : (byStep.get(first)?.position.turnNumber ?? snapshot?.turnNumber ?? null),
     lastStep: maxStep(snapshot),
-    records: [...seen.filter((r) => onPath.has(r.step!)), ...later],
-    seen: [...seen, ...later],
+    records: onPath(seen, rewinds, head + 0.5),
+    seen,
     rewinds,
   };
 }
