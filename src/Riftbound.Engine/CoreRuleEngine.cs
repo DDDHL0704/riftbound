@@ -9956,6 +9956,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 ErrorCodes.InvalidTarget);
         }
 
+        // A unit on the field stands at one battlefield, so with battlefields in play the command has to name it.
+        if (string.Equals(destinationZone, MoveUnitBattlefieldZone, StringComparison.Ordinal) && state.BattlefieldStates.Count > 0)
+            return RejectWithCorePrompts(state, "请选择要移动到哪一处战场。", ErrorCodes.InvalidTarget);
+
         var sourceLocation = FindFieldObjectLocation(state.PlayerZones, command.SourceObjectId);
         if (sourceLocation is null
             || !string.Equals(sourceLocation.Value.PlayerId, intent.PlayerId, StringComparison.Ordinal)
@@ -10688,10 +10692,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         var originLocation = NormalizeMoveUnitLocation(command.Origin);
         var destinationLocation = NormalizeMoveUnitLocation(command.Destination);
-        if ((!state.BattlefieldStates.ContainsKey(PreciseBattlefieldLocationObjectId(originLocation))
-                && !MoveUnitPreciseBattlefieldBelongsToPlayer(originLocation, intent.PlayerId))
-            || (!state.BattlefieldStates.ContainsKey(PreciseBattlefieldLocationObjectId(destinationLocation))
-                && !MoveUnitPreciseBattlefieldBelongsToPlayer(destinationLocation, intent.PlayerId))
+        if (!state.BattlefieldStates.ContainsKey(PreciseBattlefieldLocationObjectId(originLocation))
+            || !state.BattlefieldStates.ContainsKey(PreciseBattlefieldLocationObjectId(destinationLocation))
             || string.Equals(originLocation, destinationLocation, StringComparison.Ordinal))
         {
             return RejectWithCorePrompts(
@@ -10700,8 +10702,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 ErrorCodes.InvalidTarget);
         }
 
-        if (!MoveUnitPreciseBattlefieldLocationIsKnownOrAbstract(state, originLocation)
-            || !MoveUnitPreciseBattlefieldLocationIsKnownOrAbstract(state, destinationLocation))
+        if (!MoveUnitPreciseBattlefieldLocationIsKnown(state, originLocation)
+            || !MoveUnitPreciseBattlefieldLocationIsKnown(state, destinationLocation))
         {
             return RejectWithCorePrompts(
                 state,
@@ -17802,25 +17804,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             : location[(index + 1)..];
     }
 
-    private static bool MoveUnitPreciseBattlefieldBelongsToPlayer(string location, string playerId)
-    {
-        return location.StartsWith(
-            $"{MoveUnitBattlefieldZone}:{playerId}-",
-            StringComparison.Ordinal);
-    }
-
-    private static bool MoveUnitPreciseBattlefieldLocationIsKnownOrAbstract(MatchState state, string location)
-    {
-        var battlefieldObjectId = PreciseBattlefieldLocationObjectId(location);
-        if (string.IsNullOrWhiteSpace(battlefieldObjectId)
-            || !state.CardObjects.TryGetValue(battlefieldObjectId, out var cardObject))
-        {
-            return true;
-        }
-
-        return !string.IsNullOrWhiteSpace(cardObject.CardNo)
+    private static bool MoveUnitPreciseBattlefieldLocationIsKnown(MatchState state, string location)
+        => state.CardObjects.TryGetValue(PreciseBattlefieldLocationObjectId(location), out var cardObject)
+            && !string.IsNullOrWhiteSpace(cardObject.CardNo)
             && IsBattlefieldCardObject(cardObject);
-    }
 
     // CN144.4.c.1 / CN810.1: prompts and movement execution read the same live permission.
     internal static bool HasRoamPermission(

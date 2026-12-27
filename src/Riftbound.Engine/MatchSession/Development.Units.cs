@@ -787,6 +787,7 @@ public sealed partial class MatchSession
                 [seed.P2] = Zones(
                     mainDeck: ["P2-MAIN-001"],
                     runeDeck: ["P2-RUNE-001", "P2-RUNE-002"],
+                    battlefields: ["P2-BATTLEFIELD-FAR-FIELD"],
                     legendZone: ["P2-LEGEND-001"],
                     championZone: ["P2-CHAMPION-001"])
             },
@@ -804,12 +805,19 @@ public sealed partial class MatchSession
                     power: 2,
                     tags: [CardObjectTags.UnitCard],
                     ownerId: seed.P1,
+                    controllerId: seed.P1),
+                ["P2-BATTLEFIELD-FAR-FIELD"] = new(
+                    "P2-BATTLEFIELD-FAR-FIELD",
+                    cardNo: "OGN·291/298",
+                    tags: [P6TokenFactoryCatalog.BattlefieldCardTag],
+                    ownerId: seed.P2,
                     controllerId: seed.P1)
             });
         return state with { ObjectLocations = new Dictionary<string, ObjectLocationState>
         {
             ["P1-BATTLEFIELD-WIND-HILL"] = new(seed.P1, "BATTLEFIELD", "P1-BATTLEFIELD-WIND-HILL"),
-            ["P1-BATTLEFIELD-WIND-RUNNER"] = new(seed.P1, "BATTLEFIELD", "P1-BATTLEFIELD-WIND-HILL")
+            ["P1-BATTLEFIELD-WIND-RUNNER"] = new(seed.P1, "BATTLEFIELD", "P1-BATTLEFIELD-WIND-HILL"),
+            ["P2-BATTLEFIELD-FAR-FIELD"] = new(seed.P2, "BATTLEFIELD", "P2-BATTLEFIELD-FAR-FIELD")
         } };
     }
 

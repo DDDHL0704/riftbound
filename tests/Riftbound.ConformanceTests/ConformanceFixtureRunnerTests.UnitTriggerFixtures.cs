@@ -16,7 +16,8 @@ public sealed partial class ConformanceFixtureRunnerTests
             ObjectLocations = new Dictionary<string, ObjectLocationState>
             {
                 ["P1-BATTLEFIELD-WIND-HILL"] = new("P1", "BATTLEFIELD", "P1-BATTLEFIELD-WIND-HILL"),
-                ["P1-BATTLEFIELD-WIND-RUNNER"] = new("P1", "BATTLEFIELD", "P1-BATTLEFIELD-WIND-HILL")
+                ["P1-BATTLEFIELD-WIND-RUNNER"] = new("P1", "BATTLEFIELD", "P1-BATTLEFIELD-WIND-HILL"),
+                ["P2-BATTLEFIELD-FAR-FIELD"] = new("P2", "BATTLEFIELD", "P2-BATTLEFIELD-FAR-FIELD")
             },
             PlayerZones = new Dictionary<string, PlayerZones>(StringComparer.Ordinal)
             {
@@ -24,7 +25,7 @@ public sealed partial class ConformanceFixtureRunnerTests
                 {
                     Battlefields = ["P1-BATTLEFIELD-WIND-HILL", "P1-BATTLEFIELD-WIND-RUNNER"]
                 },
-                ["P2"] = PlayerZones.Empty
+                ["P2"] = PlayerZones.Empty with { Battlefields = ["P2-BATTLEFIELD-FAR-FIELD"] }
             },
             CardObjects = new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
             {
@@ -40,6 +41,12 @@ public sealed partial class ConformanceFixtureRunnerTests
                     power: 2,
                     tags: [CardObjectTags.UnitCard],
                     ownerId: "P1",
+                    controllerId: "P1"),
+                ["P2-BATTLEFIELD-FAR-FIELD"] = new(
+                    "P2-BATTLEFIELD-FAR-FIELD",
+                    cardNo: "OGN·291/298",
+                    tags: [P6TokenFactoryCatalog.BattlefieldCardTag],
+                    ownerId: "P2",
                     controllerId: "P1")
             }
         };
@@ -158,13 +165,13 @@ public sealed partial class ConformanceFixtureRunnerTests
                 {
                     Battlefields = ["P1-BILGEWATER-DOCK", "P1-BILGEWATER-BULLY"]
                 },
-                ["P2"] = PlayerZones.Empty
+                ["P2"] = PlayerZones.Empty with { Battlefields = ["P2-FAR-FIELD"] }
             },
             CardObjects = new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
             {
                 ["P1-BILGEWATER-DOCK"] = new(
                     "P1-BILGEWATER-DOCK",
-                    cardNo: "TEST-BATTLEFIELD",
+                    cardNo: "OGN·275/298",
                     tags: [P6TokenFactoryCatalog.BattlefieldCardTag],
                     ownerId: "P1",
                     controllerId: "P1"),
@@ -174,12 +181,19 @@ public sealed partial class ConformanceFixtureRunnerTests
                     power: 6,
                     tags: bullyTags,
                     ownerId: "P1",
+                    controllerId: "P1"),
+                ["P2-FAR-FIELD"] = new(
+                    "P2-FAR-FIELD",
+                    cardNo: "OGN·291/298",
+                    tags: [P6TokenFactoryCatalog.BattlefieldCardTag],
+                    ownerId: "P2",
                     controllerId: "P1")
             },
             ObjectLocations = new Dictionary<string, ObjectLocationState>(StringComparer.Ordinal)
             {
                 ["P1-BILGEWATER-DOCK"] = new("P1", "BATTLEFIELD", "P1-BILGEWATER-DOCK"),
-                ["P1-BILGEWATER-BULLY"] = new("P1", "BATTLEFIELD", "P1-BILGEWATER-DOCK")
+                ["P1-BILGEWATER-BULLY"] = new("P1", "BATTLEFIELD", "P1-BILGEWATER-DOCK"),
+                ["P2-FAR-FIELD"] = new("P2", "BATTLEFIELD", "P2-FAR-FIELD")
             }
         };
     }
