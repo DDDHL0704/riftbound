@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { client, GameClient, readableError } from "../net/client";
 import type { PreconstructedDeck, Prompt } from "../game/types";
+import { anyOf, computerDeck } from "./computerDeck";
 import { asking, decide, paid, type Level } from "./policy";
 import { sideboardSplit, takesSideboard } from "../game/opening";
 import { movePracticeSetup, NEW_ROOM, practiceSetup, savePracticeSetup, type PracticeSetup } from "../game/practiceRooms";
@@ -13,6 +14,8 @@ import { loadPreconstructed } from "../game/preconstructed";
  */
 
 const HANDLE_KEY = "riftbound.web.practice.handle";
+/** How long the computer waits before it tries again to read the decks. */
+const NO_DECK_MS = 3000;
 
 type Meta = PracticeSetup & { roomId: string };
 
@@ -42,7 +45,11 @@ function botHandle(holdsKey: (handle: string) => boolean) {
 
 class PracticeBot {
   readonly client = new GameClient("practice");
-  private deck: PreconstructedDeck | null = null;
+  private deck: ReturnType<typeof computerDeck>;
+  /** Asked for its deck, it could not read the list. */
+  private deckless = false;
+  /** The server its decks are read from. */
+  private server = "";
   stopped = false;
   private unsubscribe: (() => void) | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -57,13 +64,15 @@ class PracticeBot {
   /** Another is to take its place: its connection gave up, or its seat did not come back after a drop. */
   lost = false;
 
-  constructor(readonly meta: Meta) {}
+  constructor(readonly meta: Meta) {
+    this.deck = computerDeck(meta.deckId, () => loadPreconstructed(this.server));
+  }
 
   /** Takes the computer's seat, a new one or the one it had. False when it did not get it. */
   async start(server: string, handle: string) {
-    const decks = await fetchDecks(server);
+    this.server = server;
     // Needed only while the room is in setup; the server says whether a deck is still to be submitted.
-    this.deck = decks.find((d) => d.id === this.meta.deckId) ?? anyOf(decks) ?? null;
+    await this.deck.take();
     const seated = !this.stopped && (await this.client.connect(server, handle)) && !this.stopped && (await this.sit());
     // The player may have left while it was on its way: whatever it opened since then closes too.
     if (this.stopped) await this.client.close();
@@ -116,7 +125,7 @@ class PracticeBot {
       return;
     }
     if (!prompt?.actionable || !snapshot || this.client.state.pending || prompt.promptId === this.exhausted) return;
-    this.timer = setTimeout(() => void this.act(), 300);
+    this.timer = setTimeout(() => void this.act(), this.deckless ? NO_DECK_MS : 300);
   }
 
   private async act() {
@@ -126,24 +135,28 @@ class PracticeBot {
     try {
       const promptId = prompt.promptId ?? "";
       // It may still change its deck until it is ready, and the server refuses the same one twice.
-      if (prompt.candidates?.some((c) => c.action === "SUBMIT_DECK" && c.enabled) && this.deck && !snapshot.players[handle]?.deckSubmitted) {
+      if (prompt.candidates?.some((c) => c.action === "SUBMIT_DECK" && c.enabled) && !this.deck.refused() && !snapshot.players[handle]?.deckSubmitted) {
+        const deck = await this.deck.take();
+        this.deckless = !deck;
+        // Without one it looks again in a moment; one that took long to read may be for a prompt already gone.
+        if (!deck || this.stopped || this.client.state.prompt !== prompt) return;
         // A city or best-of-three room registers the deck's 40 main cards and its sideboard; preconstructed decks have none.
-        const city = takesSideboard(snapshot.openingRule, snapshot.bestOf ?? 1) ? sideboardSplit(this.deck) : null;
+        const city = takesSideboard(snapshot.openingRule, snapshot.bestOf ?? 1) ? sideboardSplit(deck) : null;
         const receipt = await this.client.submit({
           cmdType: "SUBMIT_DECK",
-          legendCardNo: this.deck.legendCardNo,
-          championCardNo: this.deck.championCardNo,
-          mainDeck: city?.mainDeck ?? this.deck.mainDeck,
+          legendCardNo: deck.legendCardNo,
+          championCardNo: deck.championCardNo,
+          mainDeck: city?.mainDeck ?? deck.mainDeck,
           ...(city ? { sideboard: city.sideboard } : {}),
-          runeDeck: this.deck.runeDeck,
-          battlefields: this.deck.battlefields,
-          ...(this.deck.additionalLegendCardNos?.length ? { additionalLegendCardNos: this.deck.additionalLegendCardNos } : {}),
+          runeDeck: deck.runeDeck,
+          battlefields: deck.battlefields,
+          ...(deck.additionalLegendCardNos?.length ? { additionalLegendCardNos: deck.additionalLegendCardNos } : {}),
         });
         // The player's own step can come first and leave this prompt behind: the next one asks for the deck again.
         if (receipt?.errorCode === "PROMPT_EXPIRED") this.exhausted = promptId;
         else if (receipt && !receipt.accepted) {
           // The same deck would be refused again.
-          this.deck = null;
+          this.deck.refuse();
           client.toast(`电脑的卡组没有通过，请换一套重新开房。${readableError(receipt.errorCode, receipt.message)}`);
         }
         return;
@@ -189,8 +202,6 @@ const notify = () => listeners.forEach((fn) => fn());
 
 // The lobby has usually read the list already; this reuses that read (or the one still in flight).
 const fetchDecks = (server: string) => loadPreconstructed(server).catch((): PreconstructedDeck[] => []);
-
-const anyOf = (decks: PreconstructedDeck[]): PreconstructedDeck | undefined => decks[Math.floor(Math.random() * decks.length)];
 
 /** Creates a practice room for the player; the computer takes the other seat with a preconstructed deck. */
 export async function startPractice(level: Level, deckId: string | "random", openingRule?: string) {

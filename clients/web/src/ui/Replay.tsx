@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSPro
 import { AnimatePresence, LayoutGroup } from "motion/react";
 import { client } from "../net/client";
 import { matchPoint } from "../game/changes";
-import { frameLines, frameObjects as objectsOf, frameStore, passing, type FramePage, type ReadError } from "../game/replay";
+import { forGood, frameLines, frameObjects as objectsOf, frameStore, passing, playFrom, type FramePage, type ReadError } from "../game/replay";
 import type { GameObject, PlayerMatch, ReplayDirectory, ReplayFrame, TableBattlefield } from "../game/types";
 import { Card, CardZoom, HoverPreview, previewAnchor, type CardMark, type HoverHandler } from "./Card";
 import { GearTag } from "./GearTag";
@@ -105,7 +105,7 @@ export function Replay({ match, onClose, onRefused }: { match: PlayerMatch; onCl
     return () => clearTimeout(t);
   }, [store, at, version]);
 
-  const failure = store?.failure() as ReadError | null | undefined;
+  const failure = store?.failure();
   useEffect(() => {
     if (!failure || !store) return;
     if (failure.status === 403) return refused.current();
@@ -123,13 +123,19 @@ export function Replay({ match, onClose, onRefused }: { match: PlayerMatch; onCl
   if (frame) Object.assign(shown.current, { frame, at });
 
   // Playing waits on a frame not read yet rather than skipping it, and stops at the end of the game.
+  const gone = forGood(dirError);
   useEffect(() => {
     if (!playing || !store) return;
-    if (at >= count - 1) return setPlaying(false);
-    if (!store.frame(at) || !store.frame(at + 1)) return;
-    const t = setTimeout(() => setAt(at + 1), STEP_MS[speed]);
+    const next = playFrom(store, at, gone);
+    if (next === "stop") return setPlaying(false);
+    if (next === "wait") return;
+    const t = setTimeout(() => {
+      // Asked for right here, a frame that did not come ahead of time gets another try before the screen says so.
+      store.want(at + 1);
+      setAt(at + 1);
+    }, STEP_MS[speed]);
     return () => clearTimeout(t);
-  }, [playing, at, count, store, version, speed]);
+  }, [playing, at, store, version, speed, gone]);
 
   const go = (i: number) => setAt(Math.max(0, Math.min(count - 1, i)));
   const pickGame = (n: number) => {
@@ -178,15 +184,15 @@ export function Replay({ match, onClose, onRefused }: { match: PlayerMatch; onCl
 
   const games = dir?.games ?? [];
   // What keeps the frame asked for off the screen for good; one that is only late leaves the board there, dimmed.
-  const missing = store?.failedAt(at) as ReadError | null | undefined;
+  const missing = store?.failedAt(at);
   const message = frame
     ? null
-    : dirError && !passing(dirError) && dirError.status !== 403
-      ? refusal(dirError)
+    : gone
+      ? refusal(dirError!)
       : dir && !game
         ? REFUSALS.REPLAY_UNAVAILABLE
-        : missing && !passing(missing) && missing.status !== 403 && missing.status !== 410
-          ? refusal(missing)
+        : forGood(missing)
+          ? refusal(missing!)
           : !view && (dirError ?? missing)?.status === 0
             ? "连不上服务器，正在重试。"
             : null;

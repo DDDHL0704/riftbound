@@ -4,7 +4,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { runnerImport } from "vite";
 
-const { module: { inviteOut, inviteOver, takenBack, takingBack } } = await runnerImport("./src/net/sentInvite.ts", { configFile: false });
+const { module: { goesIn, inviteOut, inviteOver, lapsed, stillOut, takingBack } } = await runnerImport("./src/net/sentInvite.ts", { configFile: false });
 
 const invite = { inviteId: "1", to: "乙", deadline: 0 };
 const told = ({ mine, waited }) => [mine?.to ?? null, waited];
@@ -22,22 +22,47 @@ test("a yes that was first still counts after the player asked for the invitatio
   // It shows until the server has answered, and cannot be asked for twice.
   assert.equal(asked.waiting.takingBack, true);
   assert.deepEqual(told(inviteOver(asked, "1")), ["乙", false]);
-  // The server turned the asking down, then said yes for the other player.
-  const answered = takenBack(asked, "1", true);
-  assert.equal(answered.waiting, null);
-  assert.deepEqual(told(inviteOver(answered, "1")), ["乙", false]);
 });
 
-test("asked for back without an answer, it is still out and can be asked for again", () => {
-  const cut = takenBack(takingBack(inviteOut(invite)), "1", false);
-  assert.equal(cut.waiting.takingBack, false);
-  assert.deepEqual(told(inviteOver(cut, "1")), ["乙", true]);
+test("an invitation the server did not end stays on screen and can be asked for again", () => {
+  // The other player's yes is being carried out: the server names no outcome yet.
+  const out = stillOut(takingBack(inviteOut(invite)), "1");
+  assert.equal(out.waiting.inviteId, "1");
+  assert.equal(out.waiting.takingBack, false);
+  // Only the yes is still news to a player who wanted it back.
+  assert.deepEqual(told(inviteOver(out, "1")), ["乙", false]);
+  assert.equal(inviteOver(out, "1").now.waiting, null);
+});
+
+test("an invitation whose end never came is let go of, and a yes that comes late still counts", () => {
+  const now = lapsed(inviteOut(invite), "1");
+  assert.equal(now.waiting, null);
+  assert.deepEqual(told(inviteOver(now, "1")), ["乙", false]);
+  // Its time running out says nothing about the next one.
+  const next = inviteOut({ ...invite, inviteId: "2" });
+  assert.equal(lapsed(next, "1"), next);
+});
+
+test("a yes takes the player to the table unless they have gone to another one", () => {
+  const lobby = { phase: "lobby", roomId: "", watching: null };
+  const room = (roomId) => ({ phase: "room", roomId, watching: null });
+  assert.equal(goesIn(invite, true, lobby), true);
+  assert.equal(goesIn(invite, false, lobby), true);
+  assert.equal(goesIn(invite, true, room("RB-2")), false);
+  const rematch = { ...invite, rematch: "RB-1" };
+  assert.equal(goesIn(rematch, true, room("RB-1")), true);
+  assert.equal(goesIn(rematch, false, room("RB-2")), false);
+  assert.equal(goesIn(rematch, false, lobby), true);
+  // Watching while waiting for the answer, they still want it; not after they gave the invitation up.
+  const watching = { ...lobby, watching: {} };
+  assert.equal(goesIn(invite, true, watching), true);
+  assert.equal(goesIn(invite, false, watching), false);
 });
 
 test("the answer about one invitation leaves the next one alone", () => {
   const next = { ...invite, inviteId: "2", to: "丙" };
   const now = inviteOut(next);
-  assert.equal(takenBack(now, "1", true), now);
+  assert.equal(stillOut(now, "1"), now);
   assert.deepEqual(told(inviteOver(now, "1")), [null, false]);
   assert.equal(inviteOver(now, "1").now.waiting, next);
 });

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { client } from "../net/client";
 import { smallArt } from "../game/art";
 import { COLOR_HEX, cardInfo, useCards } from "../game/cards";
@@ -43,7 +43,8 @@ export function DeckPlaza({ server, handle, onPublish, onClose }: { server: stri
   const cards = useCards();
   const [sort, setSort] = useState<Sort>("new");
   const [legend, setLegend] = useState("");
-  const [held, setHeld] = useState(() => plazaList<Summary>(""));
+  const [held, setHeld] = useState(() => plazaList<Summary>("", 0));
+  const turn = useRef(0);
   const [picked, setPicked] = useState<string | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [withdrawing, setWithdrawing] = useState(false);
@@ -59,17 +60,18 @@ export function DeckPlaza({ server, handle, onPublish, onClose }: { server: stri
 
   const choice = String(new URLSearchParams([["sort", sort], ["limit", "24"], ...printings.map((no) => ["legend", no])]));
   // From the moment something else is chosen, nothing of the list before is on the page any more.
-  const list = held.choice === choice ? held : plazaList<Summary>(choice);
+  const list = held.choice === choice ? held : plazaList<Summary>(choice, 0);
   const focus = openDeck(list, picked);
 
-  const page = (after: string | null) =>
+  const page = (of: number, after: string | null) =>
     fetch(`${base}/decks/plaza?${choice}${after ? `&cursor=${encodeURIComponent(after)}` : ""}`)
       .then((r) => (r.ok ? (r.json() as Promise<PlazaPage<Summary>>) : Promise.reject()))
-      .then((p) => setHeld((now) => withPage(now, choice, after, p)));
+      .then((p) => setHeld((now) => withPage(now, of, after, p)));
 
   useEffect(() => {
-    setHeld(plazaList(choice));
-    page(null).catch(() => setHeld((now) => (now.choice === choice && now.state === "loading" ? { ...now, state: "failed" } : now)));
+    const mine = ++turn.current;
+    setHeld(plazaList(choice, mine));
+    page(mine, null).catch(() => setHeld((now) => (now.turn === mine && now.state === "loading" ? { ...now, state: "failed" } : now)));
   }, [base, choice]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -92,7 +94,7 @@ export function DeckPlaza({ server, handle, onPublish, onClose }: { server: stri
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const more = () => page(list.cursor).catch(() => client.toast("没能读到更多卡组，稍后再试。"));
+  const more = () => page(list.turn, list.cursor).catch(() => client.toast("没能读到更多卡组，稍后再试。"));
 
   const copy = (d: Detail) => {
     const deck = newDeckFrom({ id: "", name: "", description: "", ...d.deck, additionalLegendCardNos: d.deck.additionalLegendCardNos ?? [], sideboard: d.deck.sideboard ?? [] });

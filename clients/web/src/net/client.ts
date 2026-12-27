@@ -2,7 +2,7 @@ import * as signalR from "@microsoft/signalr";
 import { MessagePackHubProtocol } from "@microsoft/signalr-protocol-msgpack";
 import { accountKey } from "./accountKey";
 import { askPrivacy, privacyArrived, type Privacy } from "./privacy";
-import { inviteOut, inviteOver, takenBack, takingBack, type SentInvite } from "./sentInvite";
+import { goesIn, inviteOut, inviteOver, lapsed, stillOut, takingBack, type SentInvite } from "./sentInvite";
 import { EMPTY_ROOM, enterRoom, isCurrent, sameRoom } from "./views";
 import { recordLine } from "../game/endReason";
 import { logFacts, type LogFacts } from "../game/logFacts";
@@ -93,10 +93,10 @@ export type RematchTerms = { roomId: string };
 /** An invitation to this player. `deadline` is this browser's clock: the server lets it lapse 30 s after sending. */
 export type IncomingInvite = { inviteId: string; from: string; options: InviteOptions; deadline: number; rematch?: RematchTerms };
 /**
- * The invitation this tab sent and is waiting on; `rematch` is the finished room a rematch was asked from, and
- * `takingBack` says the server has been asked to end it.
+ * The invitation this tab sent and is waiting on; `rematch` is the finished room a rematch was asked from. The player
+ * who asks for it back no longer wants it (`unwanted`); `takingBack` while the server is being asked.
  */
-export type OutgoingInvite = { inviteId: string; to: string; deadline: number; rematch?: string; takingBack?: boolean };
+export type OutgoingInvite = { inviteId: string; to: string; deadline: number; rematch?: string; takingBack?: boolean; unwanted?: boolean };
 /** A friend (#1091): where they are now (as an online player's status, or OFFLINE) and how many of their messages are unread. */
 /** `roomId` and `canSpectate` (#1275): the quick or ranked match this friend plays that this account may watch now. */
 export type Friend = {
@@ -122,6 +122,8 @@ export type InviteResult = { inviteId: string; outcome?: string | null; roomId?:
 // The server ends an invitation 30 s after it is sent (SocialLobby.InviteLifetime). Counting from when it arrived
 // keeps a browser whose clock is off from showing the wrong time left; the server's result closes it either way.
 const INVITE_LIFETIME_MS = 30_000;
+/** How long after that the server's word may still be on its way. */
+const INVITE_GRACE_MS = 2000;
 
 const INVITE_ERRORS: Record<string, string> = {
   PLAYER_OFFLINE: "对方已经离线了。",
@@ -1766,10 +1768,7 @@ export class GameClient {
       this.toast(code === "PLAYER_BUSY" ? this.busyText(to) : INVITE_ERRORS[code] ?? (receipt?.errorMessage || "邀请没有发出去。"));
       return false;
     }
-    this.setSent(inviteOut({ inviteId: receipt.inviteId, to, deadline: Date.now() + INVITE_LIFETIME_MS }));
-    // The answer can come before this receipt; it is the one that counts.
-    const ended = this.endedInvites.get(receipt.inviteId);
-    if (ended) this.inviteEnded(ended);
+    this.inviteSent(inviteOut({ inviteId: receipt.inviteId, to, deadline: Date.now() + INVITE_LIFETIME_MS }));
     return true;
   }
 
@@ -1780,6 +1779,16 @@ export class GameClient {
   private setSent({ waiting, last }: SentInvite) {
     this.lastInvite = last;
     this.set({ outgoing: waiting });
+  }
+
+  /** An invitation has gone out. One whose end never comes, lost with a dropped connection, is let go of in time. */
+  private inviteSent(sent: SentInvite) {
+    this.setSent(sent);
+    const { inviteId, deadline } = sent.last!;
+    setTimeout(() => this.setSent(lapsed(this.sent, inviteId)), deadline - Date.now() + INVITE_GRACE_MS);
+    // The answer can come before the receipt; it is the one that counts.
+    const ended = this.endedInvites.get(inviteId);
+    if (ended) this.inviteEnded(ended);
   }
 
   /**
@@ -1802,12 +1811,9 @@ export class GameClient {
       return;
     }
     if (receipt.roomId) return this.enterRematch(receipt.roomId);
-    // The answer can come before this receipt; it is the one that counts.
-    const ended = this.endedInvites.get(receipt.inviteId);
-    if (ended) return ended.outcome === "ACCEPTED" && ended.roomId ? this.enterRematch(ended.roomId) : undefined;
     const sent = inviteOut({ inviteId: receipt.inviteId, to: opp?.name || opp?.id || "对手", deadline: Date.now() + INVITE_LIFETIME_MS, rematch: roomId });
     // Gone from the result screen meanwhile, the player no longer waits for it.
-    this.setSent(this.state.roomId === roomId ? sent : { ...sent, waiting: this.state.outgoing });
+    this.inviteSent(this.state.roomId === roomId ? sent : { ...sent, waiting: this.state.outgoing });
   }
 
   /** A rematch both players want, at a table this page could not ask for (a drop, too many calls): 再来一场 goes there. */
@@ -1837,16 +1843,17 @@ export class GameClient {
   }
 
   /**
-   * Takes back this tab's invitation. The server turns that down once the other player's yes is being carried out, and
-   * the result that follows takes this tab into the room all the same (inviteEnded).
+   * Takes back this tab's invitation. The server ends it, or names no outcome: the other player's yes is being carried
+   * out, and the result that follows takes this tab into the room all the same (inviteEnded).
    */
   async cancelInvite() {
     const outgoing = this.state.outgoing;
     if (!outgoing || outgoing.takingBack || !this.connection) return;
     this.setSent(takingBack(this.sent));
     let failure: unknown;
-    await this.connection.invoke("CancelInvite", outgoing.inviteId).catch((error) => (failure = error));
-    this.setSent(takenBack(this.sent, outgoing.inviteId, failure === undefined));
+    const result = await this.connection.invoke<InviteResult>("CancelInvite", outgoing.inviteId).catch((error) => void (failure = error));
+    if (result?.outcome) return this.inviteEnded(result);
+    this.setSent(stillOut(this.sent, outgoing.inviteId));
     const wait = rateLimitWait(failure);
     if (wait !== null) this.toast(tooFast(wait));
   }
@@ -1870,7 +1877,8 @@ export class GameClient {
 
   /**
    * An invitation ended. For the one this tab sent, an accepted one takes it into the room (the inviter is the
-   * host), taken back meanwhile or not; any other ending says why. An invitation to this player just closes.
+   * host), taken back meanwhile or not, unless the player has gone where it would only drag them away (goesIn); any
+   * other ending says why. An invitation to this player just closes.
    */
   private inviteEnded(result: InviteResult) {
     // The receipt and this result can arrive in either order; remember the ending so a late receipt does
@@ -1886,6 +1894,7 @@ export class GameClient {
     if (mine) {
       const to = this.nameOf(mine.to);
       if (result.outcome === "ACCEPTED" && result.roomId) {
+        if (!goesIn(mine, waited, this.state)) return this.toast(`${to} 已经接受了邀请，房间 ${result.roomId} 开好了。`, "info");
         if (!waited) this.toast(`${to} 已经接受了邀请。`, "info");
         void (mine.rematch ? this.enterRematch(result.roomId) : this.joinRoom(result.roomId));
       } else if (!waited) return;

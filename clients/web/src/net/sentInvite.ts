@@ -10,19 +10,33 @@ export type SentInvite = { waiting: OutgoingInvite | null; last: OutgoingInvite 
 
 export const inviteOut = (invite: OutgoingInvite): SentInvite => ({ waiting: invite, last: invite });
 
-/** The player asked for it back: it stays on screen until the server has answered, and is not asked for twice. */
-export const takingBack = (now: SentInvite): SentInvite => ({ ...now, waiting: now.waiting && { ...now.waiting, takingBack: true } });
+/** The player asks for it back: it stays on screen until the server says it has ended, and is not asked for twice at once. */
+export const takingBack = (now: SentInvite): SentInvite => ({ ...now, waiting: now.waiting && { ...now.waiting, takingBack: true, unwanted: true } });
 
-/** The server has answered that, whatever it said; without an answer (`answered` false) the player can ask again. */
-export const takenBack = (now: SentInvite, inviteId: string, answered: boolean): SentInvite =>
-  now.waiting?.inviteId === inviteId ? { ...now, waiting: answered ? null : { ...now.waiting, takingBack: false } } : now;
+/**
+ * The server has not ended it, because the other player's yes is being carried out or the call was cut off: it is
+ * still out, and the player can ask again.
+ */
+export const stillOut = (now: SentInvite, inviteId: string): SentInvite =>
+  now.waiting?.inviteId === inviteId ? { ...now, waiting: { ...now.waiting, takingBack: false } } : now;
+
+/** Its time is up and nothing has come, lost with a dropped connection perhaps: the screen lets go, and a late yes still counts. */
+export const lapsed = (now: SentInvite, inviteId: string): SentInvite => (now.waiting?.inviteId === inviteId ? { ...now, waiting: null } : now);
 
 /**
  * An invitation ended. `mine` is the one this tab sent, told once; `waited` says whether the player was still waiting
- * for it: once let go of, only a yes is news. Null for an invitation of another tab, or to this player.
+ * for it: once asked for back or let go of, only a yes is news. Null for an invitation of another tab, or to this player.
  */
 export function inviteOver(now: SentInvite, inviteId: string): { now: SentInvite; mine: OutgoingInvite | null; waited: boolean } {
   if (now.last?.inviteId !== inviteId) return { now, mine: null, waited: false };
   const shown = now.waiting?.inviteId === inviteId;
-  return { now: { waiting: shown ? null : now.waiting, last: null }, mine: now.last, waited: shown && !now.waiting?.takingBack };
+  return { now: { waiting: shown ? null : now.waiting, last: null }, mine: now.last, waited: shown && !now.waiting?.unwanted };
 }
+
+/**
+ * Whether a yes takes this page to its table: from the lobby and from the result screen the rematch was asked from,
+ * never out of another room. The lobby's other pages count as the lobby, as they do for the server, and lose nothing by
+ * it; so does a match watched while waiting, but not one watched after the player gave the invitation up.
+ */
+export const goesIn = (mine: OutgoingInvite, waited: boolean, at: { phase: string; roomId: string; watching: unknown }) =>
+  at.phase === "room" ? mine.rematch === at.roomId : waited || !at.watching;
