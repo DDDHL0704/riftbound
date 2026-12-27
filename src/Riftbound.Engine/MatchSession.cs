@@ -6189,6 +6189,7 @@ public sealed partial class MatchSession : IMatchSession
         if ((CityOpeningRules.OptionError(this.options) ?? ConstructedSeriesDecks.OptionError(this.options)) is { } openingError)
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, openingError);
         var recordedOptions = this.options == MatchSessionOptions.Default ? null : this.options;
+        restoredState = restoredState.InCommandOrder();
         state = restoredState.SessionOptions == recordedOptions
             ? restoredState : restoredState with { SessionOptions = recordedOptions };
         if (SealedRoomPools.Validate(state) is { Count: > 0 } poolErrors)

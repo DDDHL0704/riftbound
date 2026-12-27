@@ -123,6 +123,13 @@ public sealed partial class MatchSession
         var startedTick = ServerTick;
         var startedSequence = lastEventSequence;
         var completedSequence = startedSequence + result.Events.Count;
+        if (result.Accepted && !ReferenceEquals(result.State, state))
+        {
+            var ordered = result.State.InCommandOrder();
+            if (!ReferenceEquals(ordered, result.State))
+                result = result with { State = ordered, Snapshots = ResolutionResult.BuildSnapshots(ordered),
+                    Prompts = ResolutionResult.BuildPrompts(ordered) };
+        }
         var next = rewindFrame;
         var reuseOrdinaryPromptCache = false;
         if (next is not null && result.Accepted)

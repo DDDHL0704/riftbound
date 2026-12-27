@@ -1224,58 +1224,6 @@ public static partial class MatchRecoveryValidator
     private const string UnitLastBreathCreateBaseUnitSourceTriggerSpecLabelForRecovery =
         "BehaviorSpec unit last-breath create-base-unit trigger";
 
-    private static readonly string[] KnownTriggerQueueTriggeredEventKinds =
-    [
-        "DAMAGE_APPLIED",
-        "CARD_DISCARDED",
-        "CARDS_RECYCLED",
-        "RUNE_RECYCLED",
-        "TURN_END_STEP_STARTED",
-        "UNIT_BECAME_POWERFUL",
-        "TURN_START_BEGAN",
-        "MOVEMENT_INSTRUCTION_COMPLETED",
-        "EQUIPMENT_ATTACHED",
-        "UNIT_TOKEN_CREATED",
-        "UNIT_PLAYED_TO_BATTLEFIELD",
-        "UNIT_PLAYED_TO_BASE",
-        "UNIT_DESTROYED",
-        "BATTLEFIELD_HELD",
-        "UNIT_MOVED_TO_BATTLEFIELD",
-        "UNIT_MOVED_TO_BASE",
-        "CARD_PLAYED",
-        "SPELL_PLAY_COMPLETED",
-        "SPELL_TARGET_CHOSEN",
-        "TARGET_CONFIRMED",
-        "SPELL_DUEL_STARTED",
-        "BATTLEFIELD_CONQUERED",
-        "BATTLE_DECLARED",
-        "BATTLE_ROLES_ESTABLISHED",
-        "BATTLE_ROLE_ACQUIRED",
-        "OBJECT_DESTROYED",
-        "UNIT_READY",
-        "OBJECT_EMPOWERED"
-    ];
-
-    // Preserve the established enum diagnostic for existing recovery clients.
-    // New event kinds are accepted and reported as an explicit extension.
-    private static readonly string[] AdditionalTriggerQueueTriggeredEventKinds =
-    [
-        "CARD_DRAWN", "UNIT_EXHAUSTED", CoreRuleEngine.StandardMovementExhaustionCostEvent,
-        "EQUIPMENT_DESTROYED", "CARDS_DISCARDED", "EQUIPMENT_PLAYED_TO_BASE",
-        "EQUIPMENT_PLAYED_TO_BATTLEFIELD", "EQUIPMENT_TOKEN_CREATED", "MAIN_PHASE_BEGAN",
-        "REFLEXIVE_BURN_MIGHT_CREATED", CoreRuleEngine.RuneDomainReflexiveCreatedEvent, CoreRuleEngine.PlayedArmamentAttachmentCreatedEvent,
-        CoreRuleEngine.DeckSelectionBoonCreatedEvent, CoreRuleEngine.SpellInstructionReflexiveTiming, "BATTLE_CLOSED",
-        "BATTLE_TIED", "STATUS_EFFECT_APPLIED", "CARD_BANISHED",
-        "CARD_PLAY_COMPLETED", "OBJECT_LEFT_FIELD", "BATTLE_RESULT_DETERMINED",
-        "CARD_PLAYED_FROM_FACE_DOWN", "CARD_HIDDEN", CoreRuleEngine.CreatedTokenReadyTriggerEvent,
-        "BOON_CONSUMED", "FIRST_CARD_PLAYED", "SECOND_CARD_DRAWN",
-        "UNIT_RETURNED_TO_HAND", "BOON_GRANTED", "OBJECTS_READIED",
-        "UNIT_READIED", "EQUIPMENT_READIED", "ABILITY_ACTIVATED",
-        "STACK_ITEM_RESOLVED", "ABILITY_RESOLVED", "SOURCE_MIGHT_REACHED",
-        "BATTLEFIELD_SCORED", "SCORE_GAINED", "SCORE_GAIN_PREVENTED",
-        "BATTLEFIELD_SCORE_REPLACED_BY_DRAW", "EQUIPMENT_MOVED_TO_BATTLEFIELD", "EQUIPMENT_MOVED_TO_BASE"
-    ];
-
     private static readonly string[] KnownTriggerSourceVisibilities =
     [
         "VISIBLE",
@@ -1591,7 +1539,6 @@ public static partial class MatchRecoveryValidator
                 controllerId,
                 triggeredEventKind,
                 errors);
-            ValidateTriggerQueueTriggeredEventKindKnownValue(triggerLabel, triggeredEventKind, errors);
             ValidateTriggerQueueControllerPlayerMembership(
                 triggerLabel,
                 controllerId,
@@ -3652,7 +3599,6 @@ public static partial class MatchRecoveryValidator
             controllerId,
             triggeredEventKind,
             errors);
-        ValidateTriggerQueueTriggeredEventKindKnownValue(payloadLabel, triggeredEventKind, errors);
         ValidateTriggerQueueControllerPlayerMembership(
             payloadLabel,
             controllerId,

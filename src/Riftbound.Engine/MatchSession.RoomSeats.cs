@@ -249,7 +249,7 @@ public sealed partial class MatchSession
                 lockedDeck.MainDeck, lockedDeck.RuneDeck, lockedDeck.Battlefields, lockedDeck.AdditionalLegendCardNos));
             nextState = nextState with { PlayerDecklists = decklists };
         }
-        nextState = RoomMatchSeries.SeatPlayers(nextState);
+        nextState = RoomMatchSeries.SeatPlayers(nextState).InCommandOrder();
 
         var payload = new Dictionary<string, object?> { ["playerId"] = player.PlayerId, ["seat"] = player.Seat };
         if (CityOpeningRules.Enabled(nextState))

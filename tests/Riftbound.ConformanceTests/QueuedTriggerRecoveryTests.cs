@@ -14,6 +14,52 @@ public sealed class QueuedTriggerRecoveryTests
 {
     private const string Harbor = "OGN·143/298", Progress = "SFD·075/221", Ball = "RAD·146/167", Map = "UNL-085/219";
 
+    [Fact]
+    public async Task KarloxMillAndBothFiorasWaitForOrderingAcrossRestore()
+    {
+        var state = Put(VenEmpowerInteractionTests.InBase("VEN·114"), "SMOKE", "OGN·093/298", "P1", "HAND");
+        state = Put(state, "MUNDO", "OGN·109/298", "P2", "BASE");
+        foreach (var id in new[] { "F1", "F2" }) state = Put(state, id, "SFD·180/221", "P2", "BASE");
+        var game = new Driver(state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(20, 20) } });
+        await game.Act("P1", new PlayCardCommand("SMOKE", "OGN·093/298", ["MUNDO"]));
+        await game.Top();
+        Assert.Equal(2, CurrentPowerTargetTests.DisplayPower(game.State, "MUNDO"));
+        await VenEmpowerInteractionTests.EmpowerKarlox(game, 3);
+        Assert.Equal(5, CurrentPowerTargetTests.DisplayPower(game.State, "MUNDO"));
+        Assert.True(Waiting(game));
+        Assert.Single(game.State.TriggerQueue, t => t.TriggeredByEventKind == "EMPOWER_MILL_COMPLETED");
+        Assert.Equal(2, game.State.TriggerQueue.Count(t => t.SourceObjectId is "F1" or "F2"));
+        await game.ColdCheckpoint();
+        while (true)
+        {
+            if (game.State.PendingCardChoice is { ChoiceWindow: "TRIGGER_CONFIRMATION", PlayerId: "P1" } choice)
+                await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, []));
+            else if (!await Advance(game)) break;
+        }
+        Assert.Empty(game.State.TriggerQueue);
+        Assert.Empty(game.State.StackItems);
+        Assert.Equal(3, game.State.PlayerZones["P2"].Graveyard.Count);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task ReplayRejectsAChangedEventKindInTheSavedQueue()
+    {
+        var initial = Put(Put(Create(), "HERON", "VEN·044", "P1", "BATTLEFIELD", "BF"), "HERON2", "VEN·044", "P1", "BATTLEFIELD", "BF");
+        initial = Put(initial, "FIRST", "OGN·083/298", "P1", "HAND");
+        var game = new Driver(initial);
+        await game.Act("P1", new PlayCardCommand("FIRST", "OGN·083/298", []));
+        while (!Waiting(game)) Assert.True(await Advance(game));
+        await game.Replay();
+        var queue = game.State.TriggerQueue.ToArray();
+        queue[0] = queue[0] with { TriggeredByEventKind = "CHANGED_EVENT" };
+        var replay = await MatchActionLogReplayer.VerifyFinalStateAsync(initial, game.Commands(),
+            game.State with { TriggerQueue = queue }, new CoreRuleEngine(), default, game.Events());
+        Assert.False(replay.IsMatch);
+        Assert.Equal(MatchStateHasher.Hash(game.State), replay.ReplayedStateHash);
+        Assert.Contains(replay.Errors, error => error.Contains("replayed final state hash", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("FIRST_CARD_PLAYED")]
     [InlineData("SECOND_CARD_DRAWN")]
