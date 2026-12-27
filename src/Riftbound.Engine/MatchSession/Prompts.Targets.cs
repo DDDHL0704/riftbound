@@ -99,11 +99,7 @@ internal static partial class ActionPromptBuilder
                 continue;
             }
 
-            var preciseDestinations = MoveUnitPreciseBattlefieldDestinationChoices(
-                state,
-                playerId,
-                preciseOrigin)
-                .ToArray();
+            var preciseDestinations = MoveUnitPreciseBattlefieldDestinationChoices(state, preciseOrigin).ToArray();
             if (preciseDestinations.Length == 0)
             {
                 continue;
@@ -202,25 +198,17 @@ internal static partial class ActionPromptBuilder
 
     private static IEnumerable<ActionPromptChoiceDto> MoveUnitPreciseBattlefieldDestinationChoices(
         MatchState state,
-        string playerId,
         string origin)
     {
-        IEnumerable<ActionPromptChoiceDto> choices = state.BattlefieldStates.Keys
+        // CN 107.2.b, 144.4.c.1: each battlefield in play is one location, and roam only leads to another of them.
+        return state.BattlefieldStates.Keys
                 .Where(objectId => state.CardObjects.TryGetValue(objectId, out var cardObject)
                     && IsPromptBattlefieldCardObject(cardObject))
                 .Select(objectId => new ActionPromptChoiceDto(
                     $"{MoveUnitBattlefieldZone}:{objectId}",
                     BattlefieldLocationLabel(state, objectId),
-                    "implemented precise battlefield roam destination"));
-
-        return choices
-            .Append(new ActionPromptChoiceDto(
-                $"{MoveUnitBattlefieldZone}:{playerId}-MAIN",
-                "己方主战场",
-                "implemented precise battlefield roam destination"))
-            .Where(choice => !string.Equals(choice.Id, origin, StringComparison.Ordinal))
-            .GroupBy(choice => choice.Id, StringComparer.Ordinal)
-            .Select(group => group.First());
+                    "implemented precise battlefield roam destination"))
+            .Where(choice => !string.Equals(choice.Id, origin, StringComparison.Ordinal));
     }
 
     private static IEnumerable<ActionPromptChoiceDto> MoveUnitBaseToBattlefieldDestinationChoices(MatchState state)

@@ -7271,7 +7271,7 @@ public sealed partial class GameHubJoinTests
             string.Equals(requirement["mode"] as string, "ROAM", StringComparison.Ordinal));
         var destinationChoices = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(
             roamRequirement["destinationChoices"]);
-        Assert.Equal(["BATTLEFIELD:P1-MAIN"], destinationChoices.Select(choice => choice.Id).ToArray());
+        Assert.Equal(["BATTLEFIELD:P2-BATTLEFIELD-KNOWN-MOVE-DESTINATION"], destinationChoices.Select(choice => choice.Id).ToArray());
 
         var p1Snapshot = SnapshotFor(seedClients, "P1");
         var p1 = Assert.IsType<Dictionary<string, object?>>(p1Snapshot.Players["P1"]);
@@ -10835,7 +10835,7 @@ public sealed partial class GameHubJoinTests
               "cmdType": "MOVE_UNIT",
               "sourceObjectId": "P1-BATTLEFIELD-WIND-RUNNER",
               "origin": "BATTLEFIELD:P1-BATTLEFIELD-WIND-HILL",
-              "destination": "BATTLEFIELD:P1-FAR-FIELD",
+              "destination": "BATTLEFIELD:P2-BATTLEFIELD-FAR-FIELD",
               "optionalCosts": ["ROAM"]
             }
             """).RootElement.Clone();
@@ -10846,7 +10846,7 @@ public sealed partial class GameHubJoinTests
         var moveEvent = Assert.Single(EventsFor(moveClients), gameEvent => string.Equals(gameEvent.Kind, "UNIT_MOVED_TO_BATTLEFIELD", StringComparison.Ordinal));
         Assert.Equal("游走", moveEvent.Payload["movementKeyword"]);
         Assert.Equal("BATTLEFIELD:P1-BATTLEFIELD-WIND-HILL", moveEvent.Payload["origin"]);
-        Assert.Equal("BATTLEFIELD:P1-FAR-FIELD", moveEvent.Payload["destination"]);
+        Assert.Equal("BATTLEFIELD:P2-BATTLEFIELD-FAR-FIELD", moveEvent.Payload["destination"]);
 
         var p1Snapshot = SnapshotFor(moveClients, "P1");
         var p1 = Assert.IsType<Dictionary<string, object?>>(p1Snapshot.Players["P1"]);
@@ -10888,7 +10888,7 @@ public sealed partial class GameHubJoinTests
               "cmdType": "MOVE_UNIT",
               "sourceObjectId": "P1-BATTLEFIELD-WIND-RUNNER",
               "origin": "BATTLEFIELD:P1-BATTLEFIELD-WIND-HILL",
-              "destination": "BATTLEFIELD:P1-FAR-FIELD",
+              "destination": "BATTLEFIELD:P2-BATTLEFIELD-FAR-FIELD",
               "optionalCosts": ["ROAM"]
             }
             """).RootElement.Clone();
@@ -10904,7 +10904,7 @@ public sealed partial class GameHubJoinTests
         var acceptedMoveEvent = Assert.Single(acceptedEvents, gameEvent => string.Equals(gameEvent.Kind, "UNIT_MOVED_TO_BATTLEFIELD", StringComparison.Ordinal));
         Assert.Equal("游走", acceptedMoveEvent.Payload["movementKeyword"]);
         Assert.Equal("BATTLEFIELD:P1-BATTLEFIELD-WIND-HILL", acceptedMoveEvent.Payload["origin"]);
-        Assert.Equal("BATTLEFIELD:P1-FAR-FIELD", acceptedMoveEvent.Payload["destination"]);
+        Assert.Equal("BATTLEFIELD:P2-BATTLEFIELD-FAR-FIELD", acceptedMoveEvent.Payload["destination"]);
         Assert.Equal(2, acceptedClients.GroupClient.Snapshots.Count);
         Assert.Equal(2, acceptedClients.GroupClient.Prompts.Count);
         var acceptedSnapshot = SnapshotFor(acceptedClients, "P1");
@@ -10931,7 +10931,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal("MOVE_UNIT", rawCommand.GetProperty("cmdType").GetString());
         Assert.Equal("P1-BATTLEFIELD-WIND-RUNNER", rawCommand.GetProperty("sourceObjectId").GetString());
         Assert.Equal("BATTLEFIELD:P1-BATTLEFIELD-WIND-HILL", rawCommand.GetProperty("origin").GetString());
-        Assert.Equal("BATTLEFIELD:P1-FAR-FIELD", rawCommand.GetProperty("destination").GetString());
+        Assert.Equal("BATTLEFIELD:P2-BATTLEFIELD-FAR-FIELD", rawCommand.GetProperty("destination").GetString());
         Assert.Equal(
             ["ROAM"],
             rawCommand.GetProperty("optionalCosts")
@@ -10998,7 +10998,7 @@ public sealed partial class GameHubJoinTests
               "cmdType": "MOVE_UNIT",
               "sourceObjectId": "P1-BATTLEFIELD-WIND-RUNNER",
               "origin": "BATTLEFIELD:P1-BATTLEFIELD-WIND-HILL",
-              "destination": "BATTLEFIELD:P1-FAR-FIELD",
+              "destination": "BATTLEFIELD:P2-BATTLEFIELD-FAR-FIELD",
               "optionalCosts": ["ROAM"],
               "clientNote": "changed"
             }
