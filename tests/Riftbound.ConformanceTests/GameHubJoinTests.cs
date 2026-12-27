@@ -7271,7 +7271,7 @@ public sealed partial class GameHubJoinTests
             string.Equals(requirement["mode"] as string, "ROAM", StringComparison.Ordinal));
         var destinationChoices = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(
             roamRequirement["destinationChoices"]);
-        Assert.Equal(["BATTLEFIELD:P1-MAIN"], destinationChoices.Select(choice => choice.Id).ToArray());
+        Assert.Equal(["BATTLEFIELD:P2-BATTLEFIELD-KNOWN-MOVE-DESTINATION"], destinationChoices.Select(choice => choice.Id).ToArray());
 
         var p1Snapshot = SnapshotFor(seedClients, "P1");
         var p1 = Assert.IsType<Dictionary<string, object?>>(p1Snapshot.Players["P1"]);
@@ -10835,7 +10835,7 @@ public sealed partial class GameHubJoinTests
               "cmdType": "MOVE_UNIT",
               "sourceObjectId": "P1-BATTLEFIELD-WIND-RUNNER",
               "origin": "BATTLEFIELD:P1-BATTLEFIELD-WIND-HILL",
-              "destination": "BATTLEFIELD:P1-FAR-FIELD",
+              "destination": "BATTLEFIELD:P2-BATTLEFIELD-FAR-FIELD",
               "optionalCosts": ["ROAM"]
             }
             """).RootElement.Clone();
@@ -10846,7 +10846,7 @@ public sealed partial class GameHubJoinTests
         var moveEvent = Assert.Single(EventsFor(moveClients), gameEvent => string.Equals(gameEvent.Kind, "UNIT_MOVED_TO_BATTLEFIELD", StringComparison.Ordinal));
         Assert.Equal("游走", moveEvent.Payload["movementKeyword"]);
         Assert.Equal("BATTLEFIELD:P1-BATTLEFIELD-WIND-HILL", moveEvent.Payload["origin"]);
-        Assert.Equal("BATTLEFIELD:P1-FAR-FIELD", moveEvent.Payload["destination"]);
+        Assert.Equal("BATTLEFIELD:P2-BATTLEFIELD-FAR-FIELD", moveEvent.Payload["destination"]);
 
         var p1Snapshot = SnapshotFor(moveClients, "P1");
         var p1 = Assert.IsType<Dictionary<string, object?>>(p1Snapshot.Players["P1"]);
@@ -10888,7 +10888,7 @@ public sealed partial class GameHubJoinTests
               "cmdType": "MOVE_UNIT",
               "sourceObjectId": "P1-BATTLEFIELD-WIND-RUNNER",
               "origin": "BATTLEFIELD:P1-BATTLEFIELD-WIND-HILL",
-              "destination": "BATTLEFIELD:P1-FAR-FIELD",
+              "destination": "BATTLEFIELD:P2-BATTLEFIELD-FAR-FIELD",
               "optionalCosts": ["ROAM"]
             }
             """).RootElement.Clone();
@@ -10904,7 +10904,7 @@ public sealed partial class GameHubJoinTests
         var acceptedMoveEvent = Assert.Single(acceptedEvents, gameEvent => string.Equals(gameEvent.Kind, "UNIT_MOVED_TO_BATTLEFIELD", StringComparison.Ordinal));
         Assert.Equal("游走", acceptedMoveEvent.Payload["movementKeyword"]);
         Assert.Equal("BATTLEFIELD:P1-BATTLEFIELD-WIND-HILL", acceptedMoveEvent.Payload["origin"]);
-        Assert.Equal("BATTLEFIELD:P1-FAR-FIELD", acceptedMoveEvent.Payload["destination"]);
+        Assert.Equal("BATTLEFIELD:P2-BATTLEFIELD-FAR-FIELD", acceptedMoveEvent.Payload["destination"]);
         Assert.Equal(2, acceptedClients.GroupClient.Snapshots.Count);
         Assert.Equal(2, acceptedClients.GroupClient.Prompts.Count);
         var acceptedSnapshot = SnapshotFor(acceptedClients, "P1");
@@ -10931,7 +10931,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal("MOVE_UNIT", rawCommand.GetProperty("cmdType").GetString());
         Assert.Equal("P1-BATTLEFIELD-WIND-RUNNER", rawCommand.GetProperty("sourceObjectId").GetString());
         Assert.Equal("BATTLEFIELD:P1-BATTLEFIELD-WIND-HILL", rawCommand.GetProperty("origin").GetString());
-        Assert.Equal("BATTLEFIELD:P1-FAR-FIELD", rawCommand.GetProperty("destination").GetString());
+        Assert.Equal("BATTLEFIELD:P2-BATTLEFIELD-FAR-FIELD", rawCommand.GetProperty("destination").GetString());
         Assert.Equal(
             ["ROAM"],
             rawCommand.GetProperty("optionalCosts")
@@ -10998,7 +10998,7 @@ public sealed partial class GameHubJoinTests
               "cmdType": "MOVE_UNIT",
               "sourceObjectId": "P1-BATTLEFIELD-WIND-RUNNER",
               "origin": "BATTLEFIELD:P1-BATTLEFIELD-WIND-HILL",
-              "destination": "BATTLEFIELD:P1-FAR-FIELD",
+              "destination": "BATTLEFIELD:P2-BATTLEFIELD-FAR-FIELD",
               "optionalCosts": ["ROAM"],
               "clientNote": "changed"
             }
@@ -17837,6 +17837,40 @@ public sealed partial class GameHubJoinTests
             recorded.Players.Select(player => $"{player.PlayerId}:{player.Seat}:{player.Score}:{player.Won}").ToArray());
         Assert.Single(await resultStore.ListMatchResultsForPlayerAsync("alice", limit: 10, CancellationToken.None));
         Assert.Single(await resultStore.ListMatchResultsForPlayerAsync("bob", limit: 10, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task AFriendRoomKeepsTheResultWrittenWithItsLastCommand()
+    {
+        var results = new InMemoryMatchResultStore();
+        var state = new MatchState("RESULT-ONCE", 12, 4, "alice",
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["alice"] = "P1", ["bob"] = "P2" },
+            status: MatchStatuses.InProgress, readyPlayerIds: ["alice", "bob"], turnPlayerId: "alice",
+            phase: MatchPhases.Main, timingState: TimingStates.NeutralOpen);
+        var session = new MatchSession(state, new CoreRuleEngine(), new ResultWritingJournal(results),
+            NoopMatchPlayerStore.Instance, MatchSessionOptions.Default with { RewindAllowed = true });
+        var clock = new LadderTests.TestClock(DateTimeOffset.UtcNow.AddHours(1));
+        var hub = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "alice", new FixedMatchSessionRegistry(session),
+            matchResultStore: results, authenticatedHandle: "alice", clock: clock);
+
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var receipt = await hub.SubmitIntent("RESULT-ONCE", "alice", "resign", JsonSerializer.SerializeToElement(new { cmdType = "SURRENDER" }));
+            Assert.True(receipt.Accepted, receipt.Message);
+            var saved = (await results.GetMatchResultAsync("RESULT-ONCE", default))!;
+            Assert.Equal("bob", saved.WinnerPlayerId);
+            Assert.True(saved.FinishedAtUtc < clock.GetUtcNow().AddMinutes(-30), "The hub wrote the finished match again.");
+        }
+    }
+
+    // PostgreSQL stores a result in the transaction of the command that ends the match.
+    private sealed class ResultWritingJournal(IMatchResultStore results) : IMatchJournal
+    {
+        public ValueTask RecordAsync(MatchJournalEntry entry, CancellationToken cancellationToken)
+            => entry.Accepted && MatchResultRecords.IsMatchFinish(entry.AuthoritativeState, entry.Events)
+                ? results.RecordFinalMatchResultAsync(
+                    MatchResultRecords.FromFinishedState(entry.AuthoritativeState, entry.RecordedAt, entry.Events), cancellationToken)
+                : ValueTask.CompletedTask;
     }
 
     [Fact]

@@ -31,6 +31,7 @@ internal static partial class ActionPromptBuilder
         internal readonly Dictionary<PromptPlayCostKey, PlayTargetOptions> PlayTargets = [];
         internal readonly Dictionary<PromptSourceKey, IReadOnlyList<CardBehaviorDefinition>> PlayBehaviors = [];
         internal readonly Dictionary<string, IReadOnlyList<ActivateAbilityPromptRequirement>> ActivateAbilitySources = new(StringComparer.Ordinal);
+        internal readonly Dictionary<string, IReadOnlyList<RevealCardPromptRequirement>> RevealCardSources = new(StringComparer.Ordinal);
         internal readonly Dictionary<string, IReadOnlyList<(string SourceObjectId, CardBehaviorDefinition Behavior)>> PlayCardChoices = new(StringComparer.Ordinal);
     }
 
@@ -38,10 +39,12 @@ internal static partial class ActionPromptBuilder
     {
         private readonly PromptBuildCache? previous;
 
-        internal PromptBuildCacheScope(MatchState state)
+        // While a command resolves it goes on editing the tables of its next states, so nothing is kept of those.
+        // The state the command started from stays as it is.
+        internal PromptBuildCacheScope(MatchState state, bool commandStart = false)
         {
             previous = currentPromptBuildCache;
-            currentPromptBuildCache = CoreRuleEngine.IsRuleChoiceResolutionActive
+            currentPromptBuildCache = CoreRuleEngine.IsRuleChoiceResolutionActive && !commandStart
                 ? null
                 : new PromptBuildCache(state);
         }
@@ -58,6 +61,13 @@ internal static partial class ActionPromptBuilder
     {
         if (BuildCacheFor(state) is not { } cache) return derive(state);
         if (!cache.Views.TryGetValue(derive, out var view)) cache.Views[derive] = view = derive(state);
+        return (T)view;
+    }
+
+    internal static T OncePerPrompt<T>(MatchState state, BattleState battle, Func<MatchState, BattleState, T> derive) where T : class
+    {
+        if (BuildCacheFor(state) is not { } cache || !ReferenceEquals(battle, state.BattleState)) return derive(state, battle);
+        if (!cache.Views.TryGetValue(derive, out var view)) cache.Views[derive] = view = derive(state, battle);
         return (T)view;
     }
 

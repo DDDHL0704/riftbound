@@ -122,6 +122,15 @@
 .sb__dot--colorless {
   border: 2px solid #9d97a6;
 }
+.sb__extra {
+  margin: 8px 0;
+  font-size: 15px;
+}
+.sb__extra b {
+  margin-left: 6px;
+  font-family: var(--font-num);
+  color: var(--muted);
+}
 .sb__grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
@@ -432,6 +441,9 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(clamp(62px, 18cqi, 96px), 1fr));
   gap: 6px;
+}
+.sb__deckgrid > .sb__slot-empty {
+  aspect-ratio: 1 / 1.398;
 }
 .sb__deckgrid--runes {
   grid-template-columns: repeat(6, minmax(0, 1fr));

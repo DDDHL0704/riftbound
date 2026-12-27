@@ -5,17 +5,19 @@ export function Seg<T extends string | number>({
   label,
   value,
   options,
+  disabled,
   onChange,
 }: {
   label: string;
   value: T;
   options: readonly (readonly [T, string, string?])[];
+  disabled?: boolean;
   onChange: (value: T) => void;
 }) {
   return (
     <div className="seg" role="radiogroup" aria-label={label}>
       {options.map(([v, text, hint]) => (
-        <button key={String(v)} type="button" role="radio" aria-checked={v === value} className="seg__opt" title={hint} onClick={() => onChange(v)}>
+        <button key={String(v)} type="button" role="radio" aria-checked={v === value} className="seg__opt" title={hint} disabled={disabled} onClick={() => onChange(v)}>
           {text}
         </button>
       ))}

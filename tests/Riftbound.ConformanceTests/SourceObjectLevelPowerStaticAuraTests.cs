@@ -443,17 +443,21 @@ public sealed class SourceObjectLevelPowerStaticAuraTests
             {
                 ["P1"] = PlayerZones.Empty with
                 {
-                    Battlefields = [WindrunnerObjectId]
+                    Battlefields = [WindrunnerOriginBattlefieldObjectId, WindrunnerDestinationBattlefieldObjectId, WindrunnerObjectId]
                 },
                 ["P2"] = PlayerZones.Empty
             },
             cardObjects: new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
             {
-                [WindrunnerObjectId] = Windrunner(WindrunnerObjectId)
+                [WindrunnerObjectId] = Windrunner(WindrunnerObjectId),
+                [WindrunnerOriginBattlefieldObjectId] = Battlefield(WindrunnerOriginBattlefieldObjectId, "P1"),
+                [WindrunnerDestinationBattlefieldObjectId] = Battlefield(WindrunnerDestinationBattlefieldObjectId, "P1")
             },
             objectLocations: new Dictionary<string, ObjectLocationState>(StringComparer.Ordinal)
             {
-                [WindrunnerObjectId] = new("P1", "BATTLEFIELD", WindrunnerOriginBattlefieldObjectId)
+                [WindrunnerObjectId] = new("P1", "BATTLEFIELD", WindrunnerOriginBattlefieldObjectId),
+                [WindrunnerOriginBattlefieldObjectId] = new("P1", "BATTLEFIELD", WindrunnerOriginBattlefieldObjectId),
+                [WindrunnerDestinationBattlefieldObjectId] = new("P1", "BATTLEFIELD", WindrunnerDestinationBattlefieldObjectId)
             });
     }
 

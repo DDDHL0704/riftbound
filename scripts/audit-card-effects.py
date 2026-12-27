@@ -2748,7 +2748,7 @@ def provided_armament_keyword_route(card: dict, clause: dict, sources: Sources) 
             'CombatKeywordAmount(unit.RuleDerivedTags ?? [], keyword)',
         ],
         'CoreRuleEngine.cs': [
-            'if (conditionalPowerAuras)\n        {\n            state = RecomputeRuleDerivedKeywords(state with { PlayerZones = playerZones });',
+            'if (conditionalPowerAuras)\n        {\n            state = RecomputeRuleDerivedKeywords(ReferenceEquals(state.PlayerZones, playerZones)\n                ? state : state with { PlayerZones = playerZones });',
             'cardObject = state.CardObjects.GetValueOrDefault(objectId) ?? cardObject;',
         ],
     }

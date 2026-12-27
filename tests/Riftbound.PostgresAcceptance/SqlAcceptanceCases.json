@@ -364,6 +364,11 @@
       "defaultPartition": 3
     },
     {
+      "id": "stored-views",
+      "sourceType": "StoredViewsSqlAcceptance",
+      "defaultPartition": 2
+    },
+    {
       "id": "social-friends-messages",
       "sourceType": "SocialStoreSqlAcceptance",
       "defaultPartition": 0
