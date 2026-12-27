@@ -1,7 +1,7 @@
 import { cardInfo, cardName, isNeutralColor } from "./cards";
 
 /** The parts of a deck that can ask for power; custom and sealed decks both have them. */
-export type PowerDeck = { legendCardNo: string; mainDeck: string[]; runeDeck: string[]; battlefields: string[]; additionalLegendCardNos?: string[] };
+export type PowerDeck = { legendCardNo: string; mainDeck: string[]; runeDeck: string[]; battlefields: string[]; additionalLegendCardNos?: string[] | null };
 
 /** The use of a printed play cost, as opposed to a cost named in the card text. */
 export const PLAY = "打出";

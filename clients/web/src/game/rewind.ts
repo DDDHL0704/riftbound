@@ -1,4 +1,11 @@
-import type { RewindTarget } from "./types";
+import type { Prompt, RewindTarget, Snapshot } from "./types";
+
+/**
+ * Whether a rewind waits for its answer. The prompt says so too, by offering that answer or taking the request back:
+ * one sent on its own (手动让过 switched) can come before the snapshot.
+ */
+export const rewindPending = (snapshot: Snapshot, prompt: Prompt | null) =>
+  Boolean(snapshot.rewindRequest || prompt?.rewindCandidates?.some((c) => c.action !== "REQUEST_REWIND"));
 
 /**
  * The step a rewind target names (AUD-047): ACTION goes back to before a command; UNDO_REWIND takes back the last

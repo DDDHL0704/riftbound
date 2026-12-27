@@ -5,7 +5,7 @@ import { client } from "../../net/client";
 import { enabledCandidate } from "../../game/actions";
 import { smallArt } from "../../game/art";
 import { BLANK_BATTLEFIELD, cardInfo, cardName, COLOR_HEX, useCards } from "../../game/cards";
-import { MAIN_CATEGORIES, RUNES } from "../../game/decks";
+import { extraLegendAllowance, MAIN_CATEGORIES, RUNES } from "../../game/decks";
 import {
   basicRunePrintings,
   breaksTraits,
@@ -14,6 +14,7 @@ import {
   evenRunes,
   fieldsNeeded,
   fieldUsesLeft,
+  fitExtraLegends,
   poolCounts,
   sealedProblems,
   traitLimit,
@@ -116,7 +117,7 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
   const history = useDeckHistory(deck, onChange, `${gameNumber}|${lock}`);
   const set = (patch: Partial<SealedDeck>) => {
     if (locked || lock === "all" || (lock === "deck" && Object.keys(patch).some((k) => k !== "battlefields"))) return;
-    history.commit({ ...deck, ...patch });
+    history.commit(fitExtraLegends({ ...deck, ...patch }));
   };
   const undo = () => fieldsEditable && history.undo();
   const redo = () => fieldsEditable && history.redo();
@@ -273,10 +274,22 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
     return list.length < 2 || list.every((g) => g.entries.length === 1) ? [{ domain: "", entries }] : list;
   }, [entries, cards]);
 
+  // 妮蔻 in the deck lets it name legends besides the one it starts with, here out of the pool: no more than it holds.
+  const extraLegends = deck.additionalLegendCardNos ?? [];
+  const extraAllowance = useMemo(() => {
+    const others = new Set([...owned.keys()].filter((no) => cards[no]?.category === "传奇").map(cardName));
+    others.delete(cardName(deck.legendCardNo));
+    return Math.min(extraLegendAllowance(deck), others.size);
+  }, [owned, deck.mainDeck, deck.legendCardNo, cards]); // eslint-disable-line react-hooks/exhaustive-deps
+  const extraEntries = kind === "legend" && extraAllowance > 0 ? entries.filter((e) => cardName(e.face) !== cardName(deck.legendCardNo)) : [];
+  const removeExtraLegend = (no: string) => set({ additionalLegendCardNos: extraLegends.filter((x) => x !== no) });
+
   const ops: DeckOps = {
     editable,
     fieldsEditable,
+    extraAllowance,
     removeLegend: () => set({ legendCardNo: "" }),
+    removeExtraLegend,
     removeChampion: () => set({ championCardNo: "" }),
     removeField: (i) => set({ battlefields: deck.battlefields.filter((_, j) => j !== i) }),
     removeMain: (nos) => {
@@ -309,6 +322,7 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
       mainDeck: deck.mainDeck,
       runeDeck: deck.runeDeck,
       battlefields: deck.battlefields,
+      ...(extraLegends.length ? { additionalLegendCardNos: extraLegends } : {}),
     });
 
   /** Right-click takes back one copy of what a click put in, so a card with several copies goes one at a time. */
@@ -350,6 +364,27 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
         {c?.image ? <img src={smallArt(c.image)} alt="" loading="lazy" /> : <span className="sb__fallback">{cardName(e.face)}</span>}
         {e.picked > 0 && <b className="sb__picked">{e.picked}</b>}
         {badge && <b className="sb__n">{badge}</b>}
+      </button>
+    );
+  };
+
+  const extraTile = (e: PoolEntry) => {
+    const c = cardInfo(e.face);
+    const named = extraLegends.find((no) => e.printings.includes(no));
+    const out = !named && extraLegends.length >= extraAllowance;
+    const drop = () => editable && named && removeExtraLegend(named);
+    return (
+      <button
+        key={e.key}
+        className={`sb__card${named ? " is-chosen" : ""}${out ? " is-out" : ""}`}
+        aria-pressed={Boolean(named)}
+        aria-disabled={!editable || out || undefined}
+        aria-label={cardName(e.face)}
+        onClick={() => (named ? drop() : editable && !out && set({ additionalLegendCardNos: [...extraLegends, e.face] }))}
+        onContextMenu={(ev) => (ev.preventDefault(), drop())}
+        {...bind(e.face, null)}
+      >
+        {c?.image ? <img src={smallArt(c.image)} alt="" loading="lazy" /> : <span className="sb__fallback">{cardName(e.face)}</span>}
       </button>
     );
   };
@@ -414,6 +449,14 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
               <div className="sb__grid">{g.entries.map(tile)}</div>
             </section>
           ))}
+          {extraEntries.length > 0 && (
+            <section>
+              <h3 className="sb__extra">
+                额外传奇 <b>{extraLegends.length}/{extraAllowance}</b>
+              </h3>
+              <div className="sb__grid">{extraEntries.map(extraTile)}</div>
+            </section>
+          )}
         </section>
       )}
 

@@ -164,6 +164,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 var addition = CollectStandbyCapacityCleanup(CollectResolutionEffects(completed.State, advanced, completed.Events.Count));
                 completed = addition with { Events = completed.Events.Concat(addition.Events).ToArray() };
             }
+            if (StartDuelAfterChain(state, completed, intent.PlayerId) is { } duel)
+            {
+                // The duel of a battle also sets off what attacks and defends.
+                var started = CollectStandbyCapacityCleanup(CollectResolutionEffects(completed.State, duel, completed.Events.Count));
+                completed = started with { Events = completed.Events.Concat(started.Events).ToArray() };
+            }
             if (completed.Accepted && TurnDuelIntoBattle(completed.State) is { } battle)
             {
                 var started = CollectStandbyCapacityCleanup(CollectResolutionEffects(completed.State,
@@ -214,10 +220,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 && TryGetLegendAbility(legendResource.AbilityId, out var legendDefinition)
                 && legendDefinition.TimingKind == LegendAbilityTimingKinds.ResourceAction)
                 return Complete(ResolveLegendAct(state, intent, legendResource));
-            if (command is ActivateAbilityCommand resource
-                && (IsBorrowedReactionResource(state, intent.PlayerId, resource)
-                    || P4ActivatedAbilityCatalog.TryGetByAbilityId(resource.AbilityId, out var definition)
-                        && definition.IsResourceSkill && definition.ReactionSpeed))
+            if (command is ActivateAbilityCommand resource && IsReactionResource(state, intent.PlayerId, resource))
                 return Complete(ResolveActivateAbility(state, intent, resource));
             if (command is TapRuneCommand tap) return Complete(ResolveTapRune(state, intent, tap));
             if (command is RecycleRuneCommand recycle) return Complete(ResolveRecycleRune(state, intent, recycle));
@@ -244,9 +247,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     && TryGetLegendAbility(legendResource.AbilityId, out var legendDefinition)
                     && legendDefinition.TimingKind == LegendAbilityTimingKinds.ResourceAction)
                     return Complete(ResolveLegendAct(state, intent, legendResource));
-                if (command is ActivateAbilityCommand resource && (IsBorrowedReactionResource(state, intent.PlayerId, resource)
-                    || P4ActivatedAbilityCatalog.TryGetByAbilityId(resource.AbilityId, out var definition)
-                        && definition.IsResourceSkill && definition.ReactionSpeed)) return Complete(ResolveActivateAbility(state, intent, resource));
+                if (command is ActivateAbilityCommand resource && IsReactionResource(state, intent.PlayerId, resource))
+                    return Complete(ResolveActivateAbility(state, intent, resource));
                 if (command is TapRuneCommand tap) return Complete(ResolveTapRune(state, intent, tap));
                 if (command is RecycleRuneCommand recycle) return Complete(ResolveRecycleRune(state, intent, recycle));
             }
@@ -339,8 +341,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             // group. The per-unit validator itself remains payment-free.
             if (moveUnitCommand.SourceObjectIds is not { Count: > 0 }
                 && moveUnitCommand.Destination is { } imposedDestination
-                && imposedDestination.StartsWith("BATTLEFIELD:", StringComparison.Ordinal)
-                && (!StandardMovementCostRules.TryCost(state, intent.PlayerId, imposedDestination[12..], 1,
+                && (!StandardMovementCostRules.TryCost(state, intent.PlayerId,
+                        PreciseBattlefieldLocationObjectId(NormalizeMoveUnitLocation(imposedDestination)), 1,
                         out var imposedMana, out var imposedPower) || imposedMana > 0 || imposedPower > 0))
                 return Complete(ResolveStandardMoveGroup(state, intent,
                     moveUnitCommand with { SourceObjectIds = [moveUnitCommand.SourceObjectId] }));
@@ -16806,6 +16808,21 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return ReferenceEquals(state, result.State) ? result : result with
         {
             State = state, Snapshots = ResolutionResult.BuildSnapshots(state), Prompts = BuildCorePrompts(state)
+        };
+    }
+
+    // CN 323.7, 383.3.a.2: a chain is also over when its last trigger was given up or had nothing to choose, and never resolved.
+    // The duel of a battlefield contested meanwhile starts then too. After a trigger that did resolve nothing is left to start.
+    private static ResolutionResult? StartDuelAfterChain(MatchState before, ResolutionResult result, string playerId)
+    {
+        var state = result.State;
+        if (!result.Accepted || state.TimingState != TimingStates.NeutralOpen || IsChainUnfinished(state)
+            || !IsChainUnfinished(before) && result.Events.All(e => e.Kind != "TRIGGER_NOT_CONFIRMED")) return null;
+        var advance = AdvancePendingBattlefieldTasksAfterStateChange(state, before.StackItems.LastOrDefault()?.ControllerId ?? playerId, before);
+        return advance.State == state ? null : result with
+        {
+            State = advance.State, Events = advance.Events,
+            Snapshots = ResolutionResult.BuildSnapshots(advance.State), Prompts = BuildCorePrompts(advance.State)
         };
     }
 

@@ -41,10 +41,10 @@ const both = {
   resolveId: (id) => (id === "virtual:both" ? "\0both" : null),
   load: (id) =>
     id === "\0both"
-      ? 'export { SealedBuilder } from "/src/ui/sealed/SealedBuilder.tsx"; export { SealedScreen } from "/src/ui/Sealed.tsx"; export { deckTraits, emptySealedDeck, readDraft, withoutTrait } from "/src/game/sealed.ts"; export { BLANK_BATTLEFIELD, catalogReady, loadCards } from "/src/game/cards.ts";'
+      ? 'export { SealedBuilder } from "/src/ui/sealed/SealedBuilder.tsx"; export { SealedScreen } from "/src/ui/Sealed.tsx"; export { deckTraits, emptySealedDeck, fitExtraLegends, readDraft, withoutTrait } from "/src/game/sealed.ts"; export { BLANK_BATTLEFIELD, catalogReady, loadCards } from "/src/game/cards.ts"; export { client } from "/src/net/client.ts";'
       : null,
 };
-const { SealedBuilder, SealedScreen, deckTraits, emptySealedDeck, readDraft, withoutTrait, BLANK_BATTLEFIELD, catalogReady, loadCards } = (await runnerImport("virtual:both", { configFile: false, plugins: [both] })).module;
+const { client, SealedBuilder, SealedScreen, deckTraits, emptySealedDeck, fitExtraLegends, readDraft, withoutTrait, BLANK_BATTLEFIELD, catalogReady, loadCards } = (await runnerImport("virtual:both", { configFile: false, plugins: [both] })).module;
 
 const card = (category, ...colors) => ({ category, colors });
 const CARDS = {
@@ -56,6 +56,8 @@ const CARDS = {
   绿单位: card("单位", "green"),
   红蓝法术: card("专属法术", "red", "blue"),
   无色装备: card("装备", "colorless"),
+  妮蔻: { ...card("英雄单位", "colorless"), effect: "如果你的卡组中包含妮蔻，则在起始传奇之外，选择最多三名不同的传奇。" },
+  ...Object.fromEntries(["绿传奇", "黄传奇", "紫传奇", "橙传奇"].map((name, i) => [name, card("传奇", ["green", "yellow", "purple", "orange"][i])])),
   战场甲: card("战场", "colorless"),
   战场乙: card("战场", "colorless"),
   // Another printing of it.
@@ -65,6 +67,8 @@ const CARDS = {
   翠意符文: card("符文", "green"),
 };
 globalThis.fetch = async () => Response.json(Object.fromEntries(Object.entries(CARDS).map(([name, c]) => [name, { name, ...c }])));
+// While the cards are still being read nothing is known of 妮蔻.
+const early = fitExtraLegends({ ...emptySealedDeck(), mainDeck: ["妮蔻", "红单位"], additionalLegendCardNos: ["绿传奇", "黄传奇"] });
 loadCards();
 while (!catalogReady()) await new Promise((r) => setTimeout(r, 5));
 
@@ -153,6 +157,103 @@ test("taking a trait out is one step: undo brings all of it back, redo takes it 
 
 test("clearing leaves an empty deck, battlefields included, and is one step too", () => {
   assert.deepEqual(play([({ ops }) => ops.clear(), undo]), [DECK, emptySealedDeck(), DECK]);
+});
+
+const WITH_NEEKO = { ...DECK, mainDeck: [...DECK.mainDeck, "妮蔻"] };
+
+/** The deck after a player's clicks, each named by the button's label: the pool's legend page is open. */
+function choose(clicks, { deck: from = WITH_NEEKO, ...more } = {}) {
+  let deck;
+  let labels;
+  const all = (x) => (Array.isArray(x) ? x.flatMap(all) : x?.props ? [x, ...all(x.props.children)] : []);
+  const text = (x) => (Array.isArray(x) ? x.map(text).join("") : typeof x === "string" ? x : "");
+  function Choose() {
+    const [now, onChange] = React.useState(from);
+    const [at, setAt] = React.useState(0);
+    const tree = all(SealedBuilder(props({ ...more, deck: now, onChange })));
+    const buttons = tree.filter((x) => x.type === "button");
+    const extra = buttons.filter((x) => "aria-pressed" in x.props && x.props["aria-label"]);
+    deck = now;
+    labels = extra.map((x) => `${x.props["aria-label"]}${x.props["aria-pressed"] ? " 已选" : x.props["aria-disabled"] ? " 不可选" : ""}`);
+    if (at <= clicks.length) {
+      const step = clicks[at - 1];
+      if (at === 0) buttons.find((x) => text(x.props.children) === "传奇")?.props.onClick();
+      else if (typeof step === "function") step(tree.find((x) => x.props.ops).props);
+      else (extra.find((x) => x.props["aria-label"] === step) ?? buttons.find((x) => text(x.props.children) === step)).props.onClick();
+      setAt(at + 1);
+    }
+    return null;
+  }
+  renderToStaticMarkup(React.createElement(Choose));
+  return { named: deck.additionalLegendCardNos ?? [], labels, deck };
+}
+
+test("with 妮蔻 in the deck, up to three legends of the pool can be named besides the one it starts with", () => {
+  assert.deepEqual(choose([], { deck: DECK }).labels, []);
+  assert.deepEqual(choose([]).labels.sort(), ["橙传奇", "紫传奇", "绿传奇", "黄传奇"]);
+  const three = choose(["绿传奇", "黄传奇", "紫传奇"]);
+  assert.deepEqual(three.named, ["绿传奇", "黄传奇", "紫传奇"]);
+  assert.deepEqual(three.labels.sort(), ["橙传奇 不可选", "紫传奇 已选", "绿传奇 已选", "黄传奇 已选"]);
+  assert.deepEqual(choose(["绿传奇", "黄传奇", "紫传奇", "橙传奇"]).named, ["绿传奇", "黄传奇", "紫传奇"]);
+  assert.deepEqual(choose(["绿传奇", "黄传奇", "绿传奇"]).named, ["黄传奇"]);
+  // A pool with fewer legends offers what it has, and nothing at all when its only one starts the deck.
+  const pool = (...legends) => ({ ...POOL, pool: POOL.pool.filter((p) => CARDS[p.cardNo].category !== "传奇" || legends.includes(p.cardNo)) });
+  let allowed;
+  const read = ({ ops }) => (allowed = ops.extraAllowance);
+  assert.deepEqual(choose(["绿传奇", read], { pool: pool("红蓝传奇", "绿传奇") }).labels, ["绿传奇 已选"]);
+  assert.equal(allowed, 1);
+  assert.deepEqual(choose([read], { pool: pool("红蓝传奇") }).labels, []);
+  assert.equal(allowed, 0);
+  // Nothing of it counts towards the deck's traits.
+  assert.deepEqual(deckTraits(three.deck), deckTraits(WITH_NEEKO));
+});
+
+test("they go with the last 妮蔻, and one undo brings both back", () => {
+  const out = ({ ops }) => ops.removeMain(["妮蔻"]);
+  assert.deepEqual(choose(["绿传奇", out]).named, []);
+  assert.deepEqual(choose(["绿传奇", out, ({ history }) => history.undo()]).named, ["绿传奇"]);
+  const two = { ...WITH_NEEKO, mainDeck: [...WITH_NEEKO.mainDeck, "妮蔻"] };
+  assert.deepEqual(choose(["绿传奇", out], { deck: two }).named, ["绿传奇"]);
+});
+
+test("a change made before the cards are read leaves them alone, and clearing still takes them out", () => {
+  assert.deepEqual(early.additionalLegendCardNos, ["绿传奇", "黄传奇"]);
+  assert.equal(fitExtraLegends(early), early);
+  assert.deepEqual({ ...early, ...emptySealedDeck() }.additionalLegendCardNos, []);
+});
+
+test("the list shows them before the deck has a legend, a champion or a battlefield", (t) => {
+  t.after(() => localStorage.removeItem("riftbound.web.sealed.view"));
+  localStorage.setItem("riftbound.web.sealed.view", "list");
+  const rows = (deck) => renderToStaticMarkup(React.createElement(SealedBuilder, props({ deck: { ...emptySealedDeck(), ...deck } }))).split('class="sb__list"')[1] ?? "";
+  const list = rows({ mainDeck: ["妮蔻"], additionalLegendCardNos: ["绿传奇"] });
+  assert.match(list, /绿传奇/);
+  assert.match(list, /额外传奇/);
+  assert.doesNotMatch(rows({ mainDeck: ["妮蔻"] }), /额外传奇/);
+});
+
+test("the legend a deck starts with is not named twice", () => {
+  const started = fitExtraLegends({ ...WITH_NEEKO, legendCardNo: "绿传奇", additionalLegendCardNos: ["绿传奇", "黄传奇"] });
+  assert.deepEqual(started.additionalLegendCardNos, ["黄传奇"]);
+  assert.equal(fitExtraLegends(started), started);
+});
+
+test("the named legends go out with the deck, a deck locked after a skipped opening included", (t) => {
+  const { submit } = client;
+  t.after(() => (client.submit = submit));
+  const sent = [];
+  client.submit = (command) => sent.push(command);
+  const ready = {
+    ...WITH_NEEKO,
+    mainDeck: [...Array(25).fill("无色装备"), "红英雄", "妮蔻"],
+    runeDeck: Array(12).fill("炽烈符文"),
+    battlefields: ["战场甲"],
+  };
+  const prompt = { actions: ["SUBMIT_DECK"], candidates: [{ action: "SUBMIT_DECK", enabled: true }] };
+  choose(["绿传奇", "用这副牌打第 2 局"], { deck: ready, bestOf: 3, gameNumber: 2, prompt });
+  choose(["用这副牌打第 2 局"], { deck: { ...ready, additionalLegendCardNos: ["黄传奇", "绿传奇"] }, bestOf: 3, gameNumber: 2, prompt, lock: "deck" });
+  choose(["用这副牌打第 2 局"], { deck: ready, bestOf: 3, gameNumber: 2, prompt });
+  assert.deepEqual(sent.map((c) => c.additionalLegendCardNos), [["绿传奇"], ["黄传奇", "绿传奇"], undefined]);
 });
 
 /** The trait buttons and 清空 as drawn: what each is called, and whether it can be used. */

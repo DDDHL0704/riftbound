@@ -1,9 +1,28 @@
 // Run from clients/web with node --test scripts/profile.test.mjs. Vite resolves the app's TypeScript imports.
 import { strict as assert } from "node:assert";
+import { createRequire } from "node:module";
 import { test } from "node:test";
 import { runnerImport } from "vite";
 
 const { module: profile } = await runnerImport("./src/game/profile.ts", { configFile: false });
+
+// What the match rows need of a browser, and of React to be drawn to text.
+const store = { getItem: () => null, setItem() {}, removeItem() {} };
+Object.assign(globalThis, {
+  window: globalThis,
+  document: { querySelector: () => null, documentElement: { dataset: {} }, addEventListener() {}, removeEventListener() {} },
+  location: new URL("http://game.example/"),
+  localStorage: store,
+  sessionStorage: store,
+  addEventListener() {},
+  removeEventListener() {},
+});
+const require = createRequire(import.meta.url);
+const React = require("react");
+const { useSyncExternalStore } = React;
+React.useSyncExternalStore = (subscribe, get) => useSyncExternalStore(subscribe, get, get);
+const { renderToStaticMarkup } = require("react-dom/server");
+const { module: { MatchRow } } = await runnerImport("./src/ui/Profile.tsx", { configFile: false });
 
 // Newest first, as GET /players/{handle}/matches lists them.
 const match = (won, extra = {}) => ({ roomId: `R${Math.random()}`, finishedAtUtc: "2026-12-20T10:00:00Z", mode: "ranked", won, ratingDelta: null, ...extra });
@@ -11,6 +30,13 @@ const match = (won, extra = {}) => ({ roomId: `R${Math.random()}`, finishedAtUtc
 test("the form reads oldest to newest and leaves out voided matches", () => {
   const list = [match(true, { roomId: "c" }), match(false, { roomId: "v", voided: true }), match(false, { roomId: "b" }), match(true, { roomId: "a" })];
   assert.deepEqual(profile.form(list, 2).map((m) => m.roomId), ["b", "c"]);
+});
+
+test("a voided match says so in place of its result and shows no rating", () => {
+  const row = (extra) => renderToStaticMarkup(React.createElement(MatchRow, { m: match(true, { ratingDelta: 18, opponent: "对手", ...extra }) }));
+  assert.match(row({}), /<span class="records__win">胜<\/span>.*\+18/);
+  assert.match(row({ voided: true }), /<span class="muted">作废<\/span>/);
+  assert.doesNotMatch(row({ voided: true }), /胜|18|records__(win|loss)/);
 });
 
 test("the picker opens on each legend once, by name", () => {

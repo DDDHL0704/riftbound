@@ -2,15 +2,14 @@ import { useMemo, useState } from "react";
 import { client } from "../../net/client";
 import { cardName, paymentChoiceLabel } from "../../game/cards";
 import { traitColor } from "../../game/actions";
-import { itself, wayOut, type RuleChoiceParts } from "../../game/ruleChoice";
+import { itself, wayOut, type Row, type RuleChoiceParts } from "../../game/ruleChoice";
 import type { Choice, GameObject } from "../../game/types";
 import { Card, type HoverHandler } from "../Card";
 import type { PointedLink } from "./hooks";
+import { ruleAnswer } from "./payment";
 
 type Props = {
   parts: RuleChoiceParts;
-  paymentId: unknown;
-  paymentWindow: unknown;
   objects: Record<string, GameObject>;
   onHover: HoverHandler;
   badges?: Map<string, number>;
@@ -21,23 +20,26 @@ type Props = {
  * A rule choice laid out by what each option does: the cards to pick one of, each unit about to be destroyed beside
  * what saves it, the amounts as one row of numbers, options that do the same to several runes or units as those cards
  * under one line, the effect's own options as buttons, and paying with a chosen colour folded away. Every click answers
- * the server's question at once, as a click on the table does; recycling a rune for the pool makes the server ask
- * again with the larger pool.
+ * the server's question at once, as a click on the table does; a rune for the pool makes the server ask again with the
+ * larger pool, and one tapped to be recycled answers that question too.
  */
-export function RuleChoiceBody({ parts, paymentId, paymentWindow, objects, onHover, badges, link }: Props) {
+export function RuleChoiceBody({ parts, objects, onHover, badges, link }: Props) {
   const [sent, setSent] = useState<string | null>(null);
-  const send = (id: string) => {
-    if (sent != null) return;
+  const send = async (id: string, then?: string) => {
+    const answer = ruleAnswer(client.state.prompt, id);
+    if (sent != null || !answer) return;
     setSent(id);
-    void client.submit({ cmdType: "PAY_COST", paymentId, paymentWindow, paymentChoiceIds: [id] }).then((r) => {
-      if (!r?.accepted) setSent(null);
-    });
+    const receipt = await client.submit(answer);
+    if (!receipt?.accepted) return setSent(null);
+    // The question is a new one by now, and what it offers decides whether the rune can still go.
+    const next = then && ruleAnswer(client.state.prompt, then);
+    if (next) await client.submit(next);
   };
   const linked = (id: string) => (link?.from === "board" && link.id === id ? "linked" : null);
   const isRune = (o: GameObject) => o.tags.includes("CARD_TYPE:RUNE");
-  const cards = (options: { choice: Choice; object: GameObject }[], verb?: string) => (
+  const cards = (options: Row["options"], verb?: string) => (
     <div className={`choices${options.every((o) => isRune(o.object)) ? "" : " choices--cards"}`}>
-      {options.map(({ choice, object }) => {
+      {options.map(({ choice, object, then }) => {
         const rune = isRune(object);
         return (
           <span key={choice.id} className="choices__slot" data-link-id={object.objectId}>
@@ -46,7 +48,7 @@ export function RuleChoiceBody({ parts, paymentId, paymentWindow, objects, onHov
               object={{ ...object, isFaceDown: false }}
               size={rune ? "rune" : "board"}
               marks={[sent === choice.id ? "selected" : "legal", linked(object.objectId)]}
-              onClick={() => send(choice.id)}
+              onClick={() => void send(choice.id, then?.id)}
               // Enlarged, a rune says nothing more and covers the others; holding it on touch still opens it.
               onHover={rune ? () => onHover(null) : onHover}
               title={verb}
@@ -63,18 +65,16 @@ export function RuleChoiceBody({ parts, paymentId, paymentWindow, objects, onHov
   const declines = parts.rest.filter((c) => wayOut(c.id));
   const answers = parts.rest.filter((c) => !declines.includes(c));
   const button = (c: Choice, label = paymentChoiceLabel(c.id, c.label, objects)) => (
-    <button key={c.id} className={`btn btn--wide${declines.includes(c) || itself(c) ? "" : " btn--primary"}`} disabled={sent != null} onClick={() => send(c.id)}>
+    <button key={c.id} className={`btn btn--wide${declines.includes(c) || itself(c) ? "" : " btn--primary"}`} disabled={sent != null} onClick={() => void send(c.id)}>
       {label}
     </button>
   );
-  const group = (g: RuleChoiceParts["groups"][number]) => (
+  const group = (g: Row) => (
     <div key={g.verb} className="panel__group">
       <p className="small muted">{g.verb}</p>
       {cards(g.options, g.verb)}
     </div>
   );
-  const tapped = parts.more.filter((c) => c.id.startsWith("TAP_RUNE:"));
-  const otherWays = parts.more.filter((c) => !tapped.includes(c));
 
   return (
     <div className="panel rulechoice">
@@ -100,39 +100,28 @@ export function RuleChoiceBody({ parts, paymentId, paymentWindow, objects, onHov
       {parts.amounts.length > 0 && (
         <div className="choices choices--numbers">
           {parts.amounts.map(({ n, choice }) => (
-            <button key={choice.id} className={`btn${sent === choice.id ? " btn--primary" : ""}`} disabled={sent != null} onClick={() => send(choice.id)} title={choice.label}>
+            <button key={choice.id} className={`btn${sent === choice.id ? " btn--primary" : ""}`} disabled={sent != null} onClick={() => void send(choice.id)} title={choice.label}>
               {n}
             </button>
           ))}
         </div>
       )}
-      {parts.long ? <NameSearch options={answers} objects={objects} sent={sent} onPick={send} /> : answers.map((c) => button(c))}
+      {parts.long ? <NameSearch options={answers} objects={objects} sent={sent} onPick={(id) => void send(id)} /> : answers.map((c) => button(c))}
       {parts.groups.map(group)}
       {declines.map((c) => button(c))}
-      {parts.more.length > 0 && (
+      {parts.more.length + parts.moreRows.length > 0 && (
         <details className="rulechoice__more">
           <summary className="small">其他支付方式</summary>
-          {otherWays.length > 0 && (
+          {parts.more.length > 0 && (
             <div className="choices">
-              {otherWays.map((c) => (
-                <button key={c.id} className="chip" disabled={sent != null} onClick={() => send(c.id)} title={c.label}>
+              {parts.more.map((c) => (
+                <button key={c.id} className="chip" disabled={sent != null} onClick={() => void send(c.id)} title={c.label}>
                   {colourLabel(c)}
                 </button>
               ))}
             </div>
           )}
-          {tapped.length > 0 && (
-            <>
-              <p className="small muted">横置符文，每枚 +1 法力</p>
-              {cards(
-                tapped.flatMap((c) => {
-                  const object = objects[c.objectIds?.[0] ?? c.id.slice("TAP_RUNE:".length)];
-                  return object ? [{ choice: c, object }] : [];
-                }),
-                "横置这枚符文，+1 法力",
-              )}
-            </>
-          )}
+          {parts.moreRows.map(group)}
         </details>
       )}
     </div>

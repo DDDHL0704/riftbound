@@ -2551,6 +2551,7 @@ internal static partial class ActionPromptBuilder
         bool Composable,
         string? UnsupportedReason)
     {
+        public IReadOnlyList<IReadOnlyList<string>> LegalTargetSelections { get; init; } = [];
         public IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>>? SharedBattlefieldChoicesByTargetObjectId { get; init; }
     }
 
@@ -3008,8 +3009,12 @@ internal static partial class ActionPromptBuilder
         return requirements;
     }
 
+    // This shortcut out of standby pays nothing and is submitted without a quote, so it lists only the plays that need
+    // neither. PLAY_CARD offers the same cards with their price, their payment and every other choice.
     private static IReadOnlyList<RevealCardPromptRequirement> RevealCardSourceRequirements(MatchState state, string playerId)
     {
+        var cache = BuildCacheFor(state)?.RevealCardSources;
+        if (cache is not null && cache.TryGetValue(playerId, out var cached)) return cached;
         var result = new List<RevealCardPromptRequirement>();
         foreach (var source in CoreRuleEngine.StandbyPlaySources(state, playerId))
         foreach (var behavior in PlayCardPromptBehaviorsForSource(state, playerId, source))
@@ -3019,37 +3024,28 @@ internal static partial class ActionPromptBuilder
             var destination = behavior.PlaysSourceToBaseAsUnit || behavior.PlaysSourceToBaseAsEquipment
                 ? "BATTLEFIELD:" + behavior.StandbyPlayFrom!.Battlefield.ObjectId : StandbyReactionDestination;
             var mode = string.IsNullOrEmpty(behavior.Mode) ? StandbyReactionMode : behavior.Mode;
-            var choicesByIndex = PromptTargetChoicesByIndex(state, playerId, behavior, count, source);
-            var targetChoices = Enumerable.Range(0, count).ToDictionary(i => i.ToString(), i => choicesByIndex[i]);
-            if (behavior.TargetReferencedMovement is not null && !behavior.AnyNumberOfTargets)
-            {
-                // The standby battlefield can fix the movement reference. List only
-                // choices that still participate in a legal target combination.
-                var legalSelections = PlayCardTargets(state, playerId, behavior, source).Selections;
-                if (legalSelections.Count == 0)
-                    continue;
-
-                for (var i = 0; i < count; i++)
-                {
-                    var legalIds = legalSelections.Where(selection => selection.Count > i)
-                        .Select(selection => selection[i]).ToHashSet(StringComparer.Ordinal);
-                    var key = i.ToString();
-                    targetChoices[key] = targetChoices[key].Where(choice => legalIds.Contains(choice.Id)).ToArray();
-                }
-            }
+            var targets = BuildPlayCardTargets(state, playerId, behavior, source,
+                (chosen, ward) => CoreRuleEngine.CostsNothingToPlay(state, playerId, behavior, source, chosen, ward), firstOnly: false);
+            // Without a list of combinations no target changes the price, so one look at it is enough.
+            if (!targets.HasSelection || targets.Selections.Count == 0
+                && !CoreRuleEngine.CostsNothingToPlay(state, playerId, behavior, source, [], 0)) continue;
+            var targetChoices = Enumerable.Range(0, count).ToDictionary(i => i.ToString(), i => targets.Choices[i]);
+            var unsupported = CoreRuleEngine.UsesDeclaredMovementDestination(behavior) ? "请使用完整出牌面板选择移动计划"
+                : behavior.AnyNumberOfTargets ? "请使用完整出牌面板选择任意数量的目标" : null;
             result.Add(new(source, behavior.CardNo, behavior.DisplayName, mode, "从待命打出",
                 [new(destination, destination == StandbyReactionDestination ? "结算链" : "待命原战场")],
                 [new(StandbyRevealOptionalCost, "免基础费用；额外费用请使用完整出牌面板")],
                 targetChoices,
                 PromptMinTargetCount(state, playerId, behavior, condition), count,
-                PromptTargetScopeForBehavior(behavior), [StandbyRevealOptionalCost],
-                !CoreRuleEngine.UsesDeclaredMovementDestination(behavior), CoreRuleEngine.UsesDeclaredMovementDestination(behavior) ? "请使用完整出牌面板选择移动计划" : null)
+                PromptTargetScopeForBehavior(behavior), [StandbyRevealOptionalCost], unsupported is null, unsupported)
             {
+                LegalTargetSelections = targets.Selections,
                 SharedBattlefieldChoicesByTargetObjectId = behavior.TargetsShareBattlefield
                     ? PromptSharedBattlefieldChoices(state, targetChoices.Values.SelectMany(choices => choices))
                     : null
             });
         }
+        cache?.Add(playerId, result);
         return result;
     }
 
@@ -5165,6 +5161,7 @@ internal static partial class ActionPromptBuilder
             ["destinationChoices"] = requirement.DestinationChoices,
             ["optionalCostChoices"] = requirement.OptionalCostChoices,
             ["targetChoicesByIndex"] = requirement.TargetChoicesByIndex,
+            ["legalTargetSelections"] = requirement.LegalTargetSelections,
             ["minTargetCount"] = requirement.MinTargetCount,
             ["maxTargetCount"] = requirement.MaxTargetCount,
             ["targetScope"] = requirement.TargetScope,

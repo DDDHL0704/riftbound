@@ -14,7 +14,10 @@ type Peek = { onMouseEnter: (e: MouseEvent<HTMLElement>) => void; onMouseLeave: 
 export type DeckOps = {
   editable: boolean;
   fieldsEditable: boolean;
+  /** How many legends of the pool the deck may name besides its own. */
+  extraAllowance: number;
   removeLegend: () => void;
+  removeExtraLegend: (no: string) => void;
   removeChampion: () => void;
   removeField: (index: number) => void;
   removeMain: (printings: string[]) => void;
@@ -75,6 +78,7 @@ export function DeckWorkspace({
   const main = useMemo(() => deckRows(deck.mainDeck, cardKey), [deck.mainDeck, cards]); // eslint-disable-line react-hooks/exhaustive-deps
   const runes = useMemo(() => deckRows(deck.runeDeck, cardName), [deck.runeDeck, cards]); // eslint-disable-line react-hooks/exhaustive-deps
   const champion = deck.championCardNo;
+  const extraLegends = deck.additionalLegendCardNos ?? [];
 
   const slots: [PoolKind, string, string, "ok" | "short" | ""][] = [
     ["legend", "传奇", `${deck.legendCardNo ? 1 : 0}/1`, deck.legendCardNo ? "ok" : ""],
@@ -118,7 +122,7 @@ export function DeckWorkspace({
     </button>
   );
 
-  const empty = !deck.legendCardNo && !champion && !deck.mainDeck.length && !deck.battlefields.length && !deck.runeDeck.length;
+  const empty = !deck.legendCardNo && !extraLegends.length && !champion && !deck.mainDeck.length && !deck.battlefields.length && !deck.runeDeck.length;
 
   const listRow = (no: string, key: string, n: number, onRemove: () => void, off: boolean, lead: ReactNode, opts: { note?: string; plus?: () => void; chosen?: boolean } = {}) => (
     <li key={key} className={opts.chosen ? "is-chosen" : ""}>
@@ -252,6 +256,14 @@ export function DeckWorkspace({
                 )}
               </div>
             </div>
+            {(extraLegends.length > 0 || (ops.extraAllowance > 0 && !mainOff)) && (
+              <div className="sb__deckgrid">
+                {extraLegends.map((no) => face(no, no, () => ops.removeExtraLegend(no), mainOff))}
+                {extraLegends.length < ops.extraAllowance && !mainOff && (
+                  <button className="sb__slot-empty" title="额外传奇" aria-label="选择额外传奇" onClick={() => ops.showKind("legend")} />
+                )}
+              </div>
+            )}
             {main.length > 0 && <div className="sb__deckgrid">{main.map((r) => tile(r, ops.removeMain))}</div>}
             {runes.length > 0 && <div className="sb__deckgrid sb__deckgrid--runes">{runes.map((r) => tile(r, ops.removeRune))}</div>}
           </div>
@@ -262,9 +274,10 @@ export function DeckWorkspace({
             <p className="muted small">还没有选牌。</p>
           ) : (
             <div className="sb__list">
-              {(deck.legendCardNo || champion || deck.battlefields.length > 0) && (
+              {(deck.legendCardNo || extraLegends.length > 0 || champion || deck.battlefields.length > 0) && (
                 <ul>
                   {deck.legendCardNo && listRow(deck.legendCardNo, "legend", 1, ops.removeLegend, mainOff, dots(deck.legendCardNo), { note: "传奇" })}
+                  {extraLegends.map((no) => listRow(no, no, 1, () => ops.removeExtraLegend(no), mainOff, dots(no), { note: "额外传奇" }))}
                   {champion && listRow(champion, "champion", 1, ops.removeChampion, mainOff, cardInfo(champion)?.cost ?? "–", { note: "英雄", chosen: true })}
                   {deck.battlefields.map((no, i) => listRow(no, `field-${i}`, 1, () => ops.removeField(i), !ops.fieldsEditable, <i className="sb__glyph-field" />))}
                 </ul>
