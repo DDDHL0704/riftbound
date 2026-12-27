@@ -335,6 +335,9 @@ public sealed partial record ResolutionResult
     }
 
     internal static IReadOnlyDictionary<string, int> BattleDamagePoolFor(MatchState state, BattleState battle)
+        => ActionPromptBuilder.OncePerPrompt(state, battle, BattleDamagePool);
+
+    private static IReadOnlyDictionary<string, int> BattleDamagePool(MatchState state, BattleState battle)
     {
         return BattleParticipantObjectIds(battle)
             .ToDictionary(
@@ -344,6 +347,10 @@ public sealed partial record ResolutionResult
     }
 
     internal static IReadOnlyDictionary<string, IReadOnlyList<string>> BattleDamageLegalTargetsFor(
+        MatchState state, BattleState battle)
+        => ActionPromptBuilder.OncePerPrompt(state, battle, BattleDamageLegalTargets);
+
+    private static IReadOnlyDictionary<string, IReadOnlyList<string>> BattleDamageLegalTargets(
         MatchState state,
         BattleState battle)
     {
@@ -480,6 +487,7 @@ public sealed partial record ResolutionResult
 
     private static Dictionary<string, SnapshotDto> BuildPlayerSnapshots(MatchState state)
     {
+        using var cacheScope = new ActionPromptBuilder.PromptBuildCacheScope(state);
         var battlefields = state.BattlefieldStates;
         var winningScore = EffectiveWinningScore(state);
         var conquestOutcomes = CoreRuleEngine.BuildConquestOutcomes(state, battlefields, winningScore);
@@ -498,6 +506,7 @@ public sealed partial record ResolutionResult
     public static SnapshotDto BuildSpectatorSnapshot(MatchState state)
     {
         state = CoreRuleEngine.VisibleRuleChoiceState(state, null);
+        using var cacheScope = new ActionPromptBuilder.PromptBuildCacheScope(state);
         var battlefields = state.BattlefieldStates;
         var winningScore = EffectiveWinningScore(state);
         var conquestOutcomes = CoreRuleEngine.BuildConquestOutcomes(state, battlefields, winningScore);

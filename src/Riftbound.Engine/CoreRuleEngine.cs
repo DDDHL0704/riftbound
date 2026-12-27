@@ -1249,6 +1249,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 ErrorCodes.InvalidPayload);
         }
 
+        using var cacheScope = new ActionPromptBuilder.PromptBuildCacheScope(state, commandStart: true);
         var battle = state.BattleState;
         if (!HasOpenBattleDamageAssignmentWindow(state)
             || !string.Equals(battle.BattleId, battleId, StringComparison.Ordinal)
@@ -1866,6 +1867,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     }
 
     private static IReadOnlyDictionary<string, int> BuildCombatDamagePool(MatchState state, BattleState battle)
+        => ActionPromptBuilder.OncePerPrompt(state, battle, CombatDamagePool);
+
+    private static IReadOnlyDictionary<string, int> CombatDamagePool(MatchState state, BattleState battle)
     {
         return battle.AttackerObjectIds
             .Concat(battle.DefenderObjectIds)
@@ -1877,6 +1881,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     }
 
     private static IReadOnlyDictionary<string, IReadOnlyList<string>> BuildCombatDamageLegalTargets(
+        MatchState state, BattleState battle)
+        => ActionPromptBuilder.OncePerPrompt(state, battle, CombatDamageLegalTargets);
+
+    private static IReadOnlyDictionary<string, IReadOnlyList<string>> CombatDamageLegalTargets(
         MatchState state,
         BattleState battle)
     {
@@ -1916,7 +1924,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     }
 
     internal static IReadOnlyDictionary<string, int> BuildCombatLethalDamageThreshold(MatchState state, BattleState battle)
-        => CombatLethalDamage(state, battle, RequiredLethalDamage);
+        => ActionPromptBuilder.OncePerPrompt(state, battle,
+            static (state, battle) => CombatLethalDamage(state, battle, RequiredLethalDamage));
 
     private static IReadOnlyDictionary<string, int> CombatLethalDamage(MatchState state, BattleState battle,
         Func<MatchState, CardObjectState, int, string?, int> lethalDamage)
@@ -12488,7 +12497,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         // live keyword layer; neither depends on a previous command's cache.
         if (conditionalPowerAuras)
         {
-            state = RecomputeRuleDerivedKeywords(state with { PlayerZones = playerZones });
+            // A copy would lose the keywords already worked out for this very state.
+            state = RecomputeRuleDerivedKeywords(ReferenceEquals(state.PlayerZones, playerZones)
+                ? state : state with { PlayerZones = playerZones });
             cardObject = state.CardObjects.GetValueOrDefault(objectId) ?? cardObject;
         }
         keywordBonus = 0;

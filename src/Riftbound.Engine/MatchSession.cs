@@ -927,7 +927,7 @@ public sealed partial record MatchState
 
     public SpellDuelState SpellDuelState => BuildSpellDuelState(this);
 
-    public BattleState BattleState => BuildBattleState(this);
+    public BattleState BattleState => ActionPromptBuilder.OncePerPrompt(this, BuildBattleState);
 
     public IReadOnlyDictionary<string, RunePool> RunePools { get; init; }
 
@@ -5052,7 +5052,16 @@ internal static partial class ActionPromptBuilder
         return WithPowerCapacity(view, reachability);
     }
 
+    // Both players read the same numbers, and only the assigning one is asked to act on them.
     private static IReadOnlyDictionary<string, object?> AssignCombatDamageMetadataFor(MatchState state, string playerId)
+    {
+        var shared = OncePerPrompt(state, CombatDamageMetadata);
+        return shared.TryGetValue("assigningPlayerId", out var assigning) && string.Equals(playerId, assigning as string, StringComparison.Ordinal)
+            ? new Dictionary<string, object?>(shared) { ["battleState"] = "PENDING_ASSIGNMENT" }
+            : shared;
+    }
+
+    private static IReadOnlyDictionary<string, object?> CombatDamageMetadata(MatchState state)
     {
         var battle = state.BattleState;
         if (!ResolutionResult.HasOpenBattleDamageAssignmentWindow(state))
@@ -5133,9 +5142,7 @@ internal static partial class ActionPromptBuilder
             ["submittedAssignments"] = ResolutionResult.BattleDamageAssignmentLedgerFor(state, battle),
             ["assignmentChoices"] = assignmentChoices,
             ["battleParticipants"] = battleParticipants,
-            ["battleState"] = string.Equals(playerId, assigningPlayerId, StringComparison.Ordinal)
-                ? "PENDING_ASSIGNMENT"
-                : "WAITING_FOR_ASSIGNMENT",
+            ["battleState"] = "WAITING_FOR_ASSIGNMENT",
             ["participantControllerIds"] = battle.ParticipantControllerIds,
             ["damageLedger"] = new Dictionary<string, object?>
             {
