@@ -30,7 +30,7 @@ const both = {
   resolveId: (id) => (id === "virtual:both" ? "\0both" : null),
   load: (id) => (id === "\0both" ? ["ui/Card", "ui/table/drag", "ui/table/hooks"].map((file) => `export * from "/src/${file}";`).join("\n") : null),
 };
-const { holdToRead, useCardDrag, useCardZoom } = (await runnerImport("virtual:both", { configFile: false, plugins: [both] })).module;
+const { holdToRead, playsAt, useCardDrag, useCardZoom } = (await runnerImport("virtual:both", { configFile: false, plugins: [both] })).module;
 
 const HOLD = 450;
 const objects = { "甲-1": { objectId: "甲-1", cardNo: "赐面守侍" } };
@@ -172,4 +172,20 @@ test("the click after a hold is swallowed however long the card was read, and no
   finger("pointerdown", 0, 2);
   finger("pointerup", 0, 2);
   assert.equal(finger("click", 0, 2), true);
+});
+
+test("a hand card is played only where it is let go on the table, clear of the hand", () => {
+  const was = { ...document };
+  // The hand's top at 500, the record from 900 on, the scores up to 100.
+  const at = (name) => ({ classList: { contains: (x) => x === name } });
+  Object.assign(document, {
+    querySelector: (selector) => (selector === ".hand" ? { getBoundingClientRect: () => ({ top: 500 }) } : null),
+    elementsFromPoint: (x) => (x < 0 || x > 1200 ? [] : [at(x < 100 ? "spine" : x < 900 ? "board" : "rail"), at("table")]),
+  });
+  assert.equal(playsAt(500, 300), true);
+  assert.equal(playsAt(500, 490), false, "still over the hand");
+  assert.equal(playsAt(1000, 300), false, "over the record");
+  assert.equal(playsAt(50, 300), false, "over the scores");
+  assert.equal(playsAt(1300, 300), false, "off the page");
+  Object.assign(document, was);
 });

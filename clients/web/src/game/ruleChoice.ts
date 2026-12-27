@@ -1,4 +1,4 @@
-import { choiceObjectIds, isRecycle, traitColor } from "./actions";
+import { choiceObjectIds, isRecycle, isTap, traitColor } from "./actions";
 import { cardName, nameObjectIds } from "./cards";
 import type { Choice, GameObject } from "./types";
 
@@ -17,32 +17,37 @@ export type RuleChoiceParts = {
   /** "Pay N power" of any colour, by amount. */
   amounts: { n: number; choice: Choice }[];
   /** Options that do the same thing, each to its own rune or unit on the table (回收符文 ×3): shown as the cards. */
-  groups: { verb: string; options: OnObject[] }[];
-  /** Paying with a chosen colour, splitting by colour, typing a larger amount; and tapping when no mana is asked. */
+  groups: Row[];
+  /** Paying with a chosen colour, splitting by colour, typing a larger amount. */
   more: Choice[];
+  /** The rarely wanted things to do to a rune, kept with those: recycling a ready one as it is, tapping when no mana is asked. */
+  moreRows: Row[];
   /** Everything else (paying, declining, the effect's own options), as the server words them. */
   rest: Choice[];
   /** Only names to pick from, too many for a column of buttons (every spell name, every attribute): searched instead. */
   long: boolean;
 };
 
-type OnObject = { choice: Choice; object: GameObject };
+type OnObject = {
+  choice: Choice;
+  object: GameObject;
+  /** The answer to the question the server asks after `choice`: recycling the rune just tapped. */
+  then?: Choice;
+};
+/** Cards under one line that says what a click on any of them does. */
+export type Row = { verb: string; options: OnObject[] };
 
 /** One unit about to be destroyed: what can be paid or used up for the same effect as cards, anything else as a button. */
-export type Rescue = { unit: GameObject; answers: Choice[]; groups: { verb: string; options: OnObject[] }[] };
+export type Rescue = { unit: GameObject; answers: Choice[]; groups: Row[] };
 
 /** More answers than this, and nothing else to lay out, and the names are searched instead of listed as buttons. */
 const LONG_LIST = 16;
 
 const ANY_AMOUNT = /^SPEND_POWER:(\d+)$/;
 const BY_COLOUR = /^SPEND_POWER:[^:]+:|^SPEND_POWER:ALLOCATE$/;
-/** The same words for each rune, shortened: the cards below say which rune. */
-const VERB: [RegExp, string][] = [
-  [/^RECYCLE_RUNE:/, "回收符文，每枚 +1 符能"],
-  [/^TAP_RUNE:/, "横置符文，每枚 +1 法力"],
-  // 灵魂折镜, in the words of its options that pay from the pool.
-  [/^PAY:RUNE:/, "回收一枚符文：获得控制权"],
-];
+/** 灵魂折镜, in the words of its options that pay from the pool: the cards below say which rune. */
+const MIRROR_RUNE = /^PAY:RUNE:/;
+const BY_MIRROR = "回收一枚符文：获得控制权";
 
 /** Options that only add to the pool, after which the server asks the same question again. */
 export const onlyGains = (id: string) => /^(TAP_RUNE|RECYCLE_RUNE|RESOURCE|LEGEND_RESOURCE):/.test(id);
@@ -184,8 +189,28 @@ function cardAnswers(choices: Choice[], objects: Record<string, GameObject>, kin
   return new Set(cards.map((o) => o.object.objectId)).size === answers.length ? cards : [];
 }
 
-export function ruleChoiceParts(choices: Choice[], objects: Record<string, GameObject>, kind?: string | null): RuleChoiceParts {
-  const parts: RuleChoiceParts = { cards: cardAnswers(choices, objects, kind), rescues: rescuesOf(choices, objects, kind), amounts: [], groups: [], more: [], rest: [], long: false };
+/**
+ * The runes that fill the pool, by what a click does, in the order the rune bar on the table has: tapping, tapping and
+ * recycling, recycling. A rune recycled while ready takes its mana along, so a ready one is tapped first and recycling
+ * it as it is stays with the rare ways to pay; and so does tapping alone when the question takes no `mana`.
+ */
+function runeRows(taps: OnObject[], recycles: OnObject[], mana: number) {
+  const tapOf = (o: OnObject) => taps.find((t) => t.object === o.object);
+  const ready = recycles.filter(tapOf);
+  const tap = { verb: "横置符文，每枚 +1 法力", options: taps };
+  const rows = [
+    { verb: "横置并回收符文，每枚 +1 法力 +1 符能", options: ready.map((o) => ({ ...tapOf(o)!, then: o.choice })) },
+    { verb: "回收符文，每枚 +1 符能", options: recycles.filter((o) => !ready.includes(o)) },
+  ];
+  const folded = [{ verb: "仅回收符文，每枚 +1 符能", options: ready }];
+  (mana ? rows : folded).unshift(tap);
+  const some = (row: Row) => row.options.length > 0;
+  return { rows: rows.filter(some), folded: folded.filter(some) };
+}
+
+/** `mana` is how much of it the question takes. */
+export function ruleChoiceParts(choices: Choice[], objects: Record<string, GameObject>, kind?: string | null, mana = 0): RuleChoiceParts {
+  const parts: RuleChoiceParts = { cards: cardAnswers(choices, objects, kind), rescues: rescuesOf(choices, objects, kind), amounts: [], groups: [], more: [], moreRows: [], rest: [], long: false };
   const placed = new Set(
     [...parts.cards.map((o) => o.choice), ...parts.rescues.flatMap((r) => [...r.answers, ...r.groups.flatMap((g) => g.options.map((o) => o.choice))])].map((c) => c.id),
   );
@@ -193,6 +218,7 @@ export function ruleChoiceParts(choices: Choice[], objects: Record<string, GameO
   // still differ (移除 盖伦, 移除 诺克萨斯) name their objects already and stay buttons.
   const byVerb = new Map<string, OnObject[]>();
   const verbs = new Map<string, string>();
+  const [taps, recycles]: OnObject[][] = [[], []];
   for (const c of choices) {
     if (placed.has(c.id)) continue;
     const amount = ANY_AMOUNT.exec(c.id);
@@ -209,34 +235,28 @@ export function ruleChoiceParts(choices: Choice[], objects: Record<string, GameO
       parts.rest.push(c);
       continue;
     }
+    if (isTap(c.id) || isRecycle(c.id)) {
+      (isTap(c.id) ? taps : recycles).push({ choice: c, object });
+      continue;
+    }
     const words = wordsWithout(c.label, object.objectId);
     const key = `${c.id.split(object.objectId).join("*")}|${words}`;
     // The words shown above the cards: shortened for runes, else the options' shared sentence without the id.
-    if (!verbs.has(key)) verbs.set(key, VERB.find(([re]) => re.test(c.id))?.[1] ?? nameObjectIds(words, objects));
+    if (!verbs.has(key)) verbs.set(key, MIRROR_RUNE.test(c.id) ? BY_MIRROR : nameObjectIds(words, objects));
     byVerb.set(key, [...(byVerb.get(key) ?? []), { choice: c, object }]);
   }
   for (const [key, options] of byVerb) {
     const verb = verbs.get(key)!;
-    // Tapping and recycling runes are always the runes themselves. Another single option reads fine as a button, and
-    // so do two that name the same card.
-    const runeVerb = VERB.some(([, v]) => v === verb);
-    if (runeVerb || (options.length > 1 && new Set(options.map((o) => o.object.objectId)).size === options.length)) parts.groups.push({ verb, options });
+    // Runes are always the cards themselves. Another single option reads fine as a button, and so do two that name the
+    // same card.
+    if (verb === BY_MIRROR || (options.length > 1 && new Set(options.map((o) => o.object.objectId)).size === options.length)) parts.groups.push({ verb, options });
     else parts.rest.push(...options.map((o) => o.choice));
   }
-  // Tapping stands above recycling, whatever the server lists first: an exhausted rune can only be recycled.
-  const recycled = (g: { options: OnObject[] }) => isRecycle(g.options[0].choice.id);
-  parts.groups.sort((a, b) => Number(recycled(a)) - Number(recycled(b)));
+  const { rows, folded } = runeRows(taps, recycles, mana);
   // Among the ways to save a unit only 鲜血祭坛 has runes recycled first and paid after, and one rune is not enough.
-  if (kind === DESTRUCTION)
-    for (const g of parts.groups) if (recycled(g)) g.verb += "，攒够 3 点可支付鲜血祭坛";
+  parts.groups.push(...(kind === DESTRUCTION ? rows.map((g) => ({ ...g, verb: `${g.verb}，攒够 3 点可支付鲜血祭坛` })) : rows));
+  parts.moreRows = folded;
   parts.amounts.sort((a, b) => a.n - b.n);
-  // Mana only helps a question that asks for mana; otherwise tapping stays with the other rare ways to pay.
-  const asksMana = parts.rest.some((c) => c.label.includes("法力"));
-  const tap = parts.groups.find((g) => g.options[0].choice.id.startsWith("TAP_RUNE:"));
-  if (tap && !asksMana && parts.amounts.length) {
-    parts.groups = parts.groups.filter((g) => g !== tap);
-    parts.more.push(...tap.options.map((o) => o.choice));
-  }
   parts.long = !parts.cards.length && !parts.rescues.length && !parts.amounts.length && !parts.groups.length && parts.rest.filter((c) => !wayOut(c.id)).length > LONG_LIST;
   return parts;
 }
@@ -271,7 +291,7 @@ export function askedOnTable(choices: Choice[], kind: string | null | undefined,
 }
 
 /** Worth laying out: cards, units to save, amounts, repeated per-object options or a long list, which read badly as a column of buttons. */
-export const needsLayout = (p: RuleChoiceParts) => p.cards.length > 0 || p.rescues.length > 0 || p.amounts.length > 1 || p.groups.length > 0 || p.long;
+export const needsLayout = (p: RuleChoiceParts) => p.cards.length > 0 || p.rescues.length > 0 || p.amounts.length > 1 || p.groups.length + p.moreRows.length > 0 || p.long;
 
 /** The server's sentence, shown as it is. */
 const REASON = (reason: string) => reason;

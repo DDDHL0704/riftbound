@@ -28,7 +28,7 @@ const seen = (roomId, gameNumber, turnNumber) => ({
   },
 });
 
-let page;
+let page, record;
 const Page = ({ state }) => {
   page = Watch({ state });
   return null;
@@ -38,6 +38,7 @@ const root = createRoot({ nodeType: 1, tagName: "DIV", ownerDocument: deaf, ...d
 /** What React tells the board on the stage by. */
 const board = (state) => {
   flushSync(() => root.render(createElement(Page, { state })));
+  record = page.props.children.find((c) => c?.type === "aside").props.children.find((c) => c?.props?.className === "replay__log log").props.children;
   const stage = page.props.children.find((c) => c?.props?.className === "replay__stage").props.children;
   assert.equal(stage.type.name, "ReplayBoard");
   return stage.key;
@@ -48,4 +49,17 @@ test("each game a watcher sees has its own board; a drop within one keeps it", (
   assert.equal(board(seen("RB-1", 1, 5)), first);
   assert.notEqual(board(seen("RB-1", 2, 1)), first, "the next game of the series");
   assert.notEqual(board(seen("RB-2", 1, 1)), first, "a tournament's rematch, in a room of its own");
+});
+
+test("each game has its own record too", () => {
+  const events = [1, 1, 2].map((game, id) => ({ id, game, tick: id, kind: "CARD_PLAYED", text: `${id}`, tone: "event" }));
+  const shown = (game) => {
+    const state = seen("RB-1", game, 3);
+    state.watching.watch.events = events;
+    board(state);
+    return record;
+  };
+  const [first, second] = [shown(1), shown(2)];
+  assert.deepEqual([first, second].map((r) => r.props.entries.map((e) => e.id)), [[0, 1], [2]]);
+  assert.notEqual(first.key, second.key);
 });
