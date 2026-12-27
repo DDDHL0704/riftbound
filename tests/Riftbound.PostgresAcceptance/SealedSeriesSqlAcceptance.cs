@@ -284,10 +284,11 @@ internal static class SealedSeriesSqlAcceptance
                     continue;
                 }
 
-                // Fail the actual result INSERT after the authoritative ending
-                // has committed. The application must repair only the missing
-                // result, using the original accepted command after cold restore.
+                // Fail the actual result INSERT inside the last command's transaction. Nothing of that command
+                // may stay: the match goes on, and the same command ends it once the result can be written.
                 var finalId = "final-result-original-input";
+                string[] allTables = ["matches", "match_players", .. HistoryTables, "match_results", "match_result_players"];
+                var beforeFinal = await Rows(allTables);
                 var constraint = "qa_sealed_result_" + Guid.NewGuid().ToString("N");
                 await Execute($"alter table match_results add constraint {constraint} check (match_id <> '{room}') not valid");
                 var failed = false;
@@ -297,23 +298,27 @@ internal static class SealedSeriesSqlAcceptance
                     catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.CheckViolation) { failed = true; }
                 }
                 finally { await Execute($"alter table match_results drop constraint {constraint}"); }
-                Check(failed && State().Status == MatchStatuses.Finished, "Real result SQL failure must retain the committed final game.");
-                Check(await results.GetMatchResultAsync(room, default) is null, "Failed result transaction left a partial result.");
-                Check((await replayReader.DirectoryAsync(room, "alice", default)).ErrorCode == "REPLAY_UNAVAILABLE",
-                    "A failed results transaction published a replay.");
-                var failedRows = await Rows(["matches", "match_players", .. HistoryTables, "match_results", "match_result_players"]);
-                Check(failedRows["match_results"].Length == 0 && failedRows["match_result_players"].Length == 0,
-                    "Failed final-result transaction left public player-result rows.");
+                var failedRows = await Rows(allTables);
                 await Save("original-nine-tables-after-result-rollback.json.gz", failedRows);
+                Check(failed && MatchStateHasher.HashValue(beforeFinal) == MatchStateHasher.HashValue(failedRows),
+                    "A result that could not be written left part of the last command in the database.");
+                Check(session.Status == MatchStatuses.InProgress && State().Status == MatchStatuses.InProgress,
+                    "A result that could not be written ended the match in memory.");
+                Check((await replayReader.DirectoryAsync(room, "alice", default)).ErrorCode == "REPLAY_NOT_FINISHED",
+                    "A failed last command published a replay.");
+
+                var finish = await Finish(finalId);
+                Check(finish.Events.Count > 0 && session.Status == MatchStatuses.Finished && State().Status == MatchStatuses.Finished,
+                    "The same last command did not end the match once its result could be written.");
                 await VerifyGame(game);
-                await Cold("final-state-before-result-repair");
+                await Cold("final-state-with-its-result");
                 var history = await Rows(HistoryTables);
                 var retries = await Task.WhenAll(Finish(finalId), Finish(finalId));
                 Check(retries.All(retried => retried.Accepted && retried.Events.Count == 0),
                     "Concurrent cold retries must return the restored receipt without another ending.");
                 Check(MatchStateHasher.HashValue(history) == MatchStateHasher.HashValue(await Rows(HistoryTables)),
-                    "Repairing the public result rewrote original authoritative history.");
-                var recorded = await results.GetMatchResultAsync(room, default) ?? throw new InvalidOperationException("Final public result missing after retry.");
+                    "Repeating the last command rewrote original authoritative history.");
+                var recorded = await results.GetMatchResultAsync(room, default) ?? throw new InvalidOperationException("Final public result missing after the last command.");
                 await VerifyReplay(replayReader, room, bestOf, losers);
                 Check(recorded.BestOf == bestOf && recorded.WinnerPlayerId == "alice"
                     && recorded.Players.Single(p => p.PlayerId == "alice").Score == (bestOf == 1 ? 1 : 2)
@@ -346,10 +351,10 @@ internal static class SealedSeriesSqlAcceptance
                 await Save("original-nine-tables-final.json.gz", await Rows(["matches", "match_players", .. HistoryTables, "match_results", "match_result_players"]));
                 await Save("receipt.json.gz", new
                 {
-                    status = "PASSED_REAL_SEALED_SQL_SERIES_RECOVERY_AND_FINAL_RESULT_REPAIR", room, setCode, packs, bestOf,
+                    status = "PASSED_REAL_SEALED_SQL_SERIES_RECOVERY_AND_ATOMIC_FINAL_RESULT", room, setCode, packs, bestOf,
                     originalPools, coldRecoveries = coldCount, gameReplays, commands = journal.Entries.Count, tick = State().Tick,
                     actualRuleInputs = RuleInputIdentity.Current, result = recorded,
-                    realResultCheckViolation = failed, originalHistoryRetained = true, concurrentFinalAdmission = true,
+                    realResultCheckViolation = failed, lastCommandRolledBack = true, concurrentFinalAdmission = true,
                     completeScoringGameCoverage = false
                 });
 

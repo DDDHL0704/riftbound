@@ -1419,6 +1419,8 @@
 
 ## 服务端传输（X 线）
 
+- [ ] **回退列表每步整份重发**。开了回退的房间，每走一步双方都会再收一次整段可回退操作，打得越久越长。现开用例第 179 步时，这份列表占一方画面 47,566 字节里的 16,164 字节，没有证据表明造成过掉线。位置在 `MatchSession.Rewind.cs` 的 `RecordCommandAsync`、`ProjectRewindSnapshot`，和 `GameHub.PublishSnapshotAsync`。可选做法：首次、重连、回退和换局发全量，普通步骤只发新增条目，或者等玩家打开回退面板再读。
+- [ ] **切换「不自动跳过」时，推送占着双方的账号锁**。`GameHub` 处理 `SetStopAtEveryWindowCommand` 时，要等发给本人整组连接的提示送完才释放 `matchParticipants`。本人另一台设备的连接堵住时，对手出牌也得等，走查得出，未实测到。普通命令是先释放再推送。可选做法：在锁内取好本人提示、按席位顺序入队，释放后再发，保留同一步多端切换的先后。
 - [x] **提示瘦身与协议协商**。35 条出牌提示离线对比，JSON 中位数从 51,164 B 降至 19,652 B（减少 61.6%），最大值从 148,588 B 降至 52,396 B。DevUi 可按需查询诊断。客户端选用 MessagePack 后，同一批瘦身提示的中位数为 16,348 B。现有 JSON 客户端兼容，未测量 UU 链路 RTT。 [#688](https://github.com/DDDHL0704/riftbound/pull/688) · [#689](https://github.com/DDDHL0704/riftbound/pull/689)
 - [x] **减少符文支付和复杂出牌的往返**。服务端回归验证同一枚符文在一条命令中先横置再回收，费用被拒绝时不改状态。复杂出牌新增 `PreviewPlayCardWithRuneTaps`。网页接入后，组合支付从两次命令降到一次，复杂出牌从两次报价降到一次，仍需单独提交出牌。四个实现 PR 的 L2 均已通过。 [#692](https://github.com/DDDHL0704/riftbound/pull/692) · [#694](https://github.com/DDDHL0704/riftbound/pull/694)
 - [x] **网页接入（Claude）**。组合支付移除 `tapBeforeRecycle` 的独立横置，复杂出牌接入新报价并按返回顺序提交费用。MessagePack 由客户端显式选择，接入细节见对应 PR。网页已接入：复杂出牌走 `PreviewPlayCardWithRuneTaps`（服务端没有该方法时退回两步报价），回收未横置的符文时同一条命令先横置再回收。
