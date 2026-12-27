@@ -464,16 +464,23 @@ public sealed record DevelopmentMatchCandidate(string RoomId, string Status, Dat
         return null;
     }
 
-    public bool HasReusableSealedPools()
+    // Both pools under the names the players have now. The match keeps the names it was played under, so an
+    // account renamed since then finds its pool by seat.
+    public IReadOnlyDictionary<string, SealedPoolGeneration>? ReusableSealedPools()
     {
         // Resuming a draft preserves both players' selections. Reusing them as
         // unopened sealed packs would bypass the entire draft in a new room.
-        return State is { SessionOptions: { DeckFormat: OfficialDeckFormat.Sealed, TwoPlayerDraftVersion: null },
+        if (State is not { SessionOptions: { DeckFormat: OfficialDeckFormat.Sealed, TwoPlayerDraftVersion: null },
                 PlayerSealedPools: { Count: 2 } pools }
-            && Players.Count == 2
-            && Players.All(player => pools.ContainsKey(player.PlayerId))
-            && SealedRoomPools.Validate(State).Count == 0;
+            || SealedRoomPools.Validate(State).Count > 0
+            || !Players.Select(player => player.Seat).Order(StringComparer.Ordinal)
+                .SequenceEqual(State.Seats.Values.Order(StringComparer.Ordinal)))
+            return null;
+        return Players.ToDictionary(player => player.PlayerId,
+            player => pools[State.Seats.Single(seat => seat.Value == player.Seat).Key], StringComparer.Ordinal);
     }
+
+    public bool HasReusableSealedPools() => ReusableSealedPools() is not null;
 
     public bool CanResume(string playerId) => ResumeErrorFor(playerId) is null;
 }
