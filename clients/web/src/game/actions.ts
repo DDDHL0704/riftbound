@@ -8,10 +8,11 @@ import type { Candidate, Choice, GameObject, Prompt, Snapshot } from "./types";
 export type ActionStep = {
   key: string;
   /**
-   * `move` picks where the matching target goes, for spells that move each target separately. `repeat` begins one more
-   * time the spell is carried out and answers itself; `effect` picks which of the card's effects that time has.
+   * `move` picks where the matching target goes, for spells that move each target separately. `show` picks the card to
+   * show for 亮出; optional targets after it are there only for one that is shown. `repeat` begins one more time the
+   * spell is carried out and answers itself; `effect` picks which of the card's effects that time has.
    */
-  role: "target" | "destination" | "move" | "cost" | "repeat" | "effect";
+  role: "target" | "destination" | "move" | "show" | "cost" | "repeat" | "effect";
   label: string;
   required: boolean;
   choices: Choice[];
@@ -80,6 +81,7 @@ export const traitColor = (trait: string) => `${TRAIT_LABEL[trait] ?? trait}色`
 export const isRecycle = (id: string) => id.startsWith("RECYCLE_RUNE:");
 export const isTap = (id: string) => id.startsWith("TAP_RUNE:");
 export const isLegendPay = (id: string) => id.startsWith("LEGEND_RESOURCE:");
+const isShown = (id: string) => id.startsWith("SHOWCASE:");
 
 /**
  * A legend that pays part of a unit's mana (雷克顿 VEN·141/190): it spends 2 power, some or all of it from runes
@@ -361,7 +363,7 @@ function targetSteps(req: Record<string, any>, label: string): ActionStep[] {
   const parts = typeof req.targetScopeLabel === "string" ? req.targetScopeLabel.split("，然后") : [];
   const own =
     max > 1 && parts.length > 1 && parts.length <= max && label.startsWith("选择")
-      ? Array.from({ length: max }, (_, i) => parts[Math.min(i, parts.length - 1)].replace(/^(可选择?|选择)/, ""))
+      ? Array.from({ length: max }, (_, i) => parts[Math.min(i, parts.length - 1)].replace(/^(可选择?|选择)|（需要亮出）$/g, ""))
       : null;
   const steps: ActionStep[] = [];
   for (let i = 0; i < max; i++) {
@@ -547,6 +549,11 @@ function fromRequirement(candidate: Candidate, req: Record<string, any>, index: 
     if (pickOne && extras.length === 1) required = [extras[0].id];
     optional = pickOne ? [] : extras;
   }
+  // 亮出 is a step of its own rather than one more box to tick, as 洪荒咆哮 is paid in full and does nothing without it.
+  const shown = optional.filter((c) => isShown(c.id));
+  const given = steps.findIndex((s) => s.role === "target" && !s.required);
+  if (shown.length) steps.splice(given < 0 ? steps.length : given, 0, { key: "show", role: "show", label: "亮出", required: false, choices: shown, skipLabel: "不亮出" });
+  optional = optional.filter((c) => !isShown(c.id));
   required = [...variant, ...required];
   // With a cost per option the shortfall is only known once the option is chosen. A refusal pays nothing.
   const perOption = Boolean(req.costsByChoice) || action === "REFUSE_PLAY_PAYMENT";
@@ -676,9 +683,9 @@ export function effectPlays(actions: Map<string, ObjectAction[]>, snapshot: Snap
 
 /**
  * Extra costs that neither take mana or power nor stand in for some, as equipment taken back does for 鹰翼中队: a card is
- * shown, exhausted or destroyed for one more effect.
+ * exhausted or destroyed for one more effect.
  */
-const NO_FEE = /^(SHOWCASE|ENTER_READY_CANNOT_MOVE|EXHAUST_LEGEND|EXHAUST_FRIENDLY_UNIT|DESTROY_FRIENDLY_PERMANENT)(:|$)/;
+const NO_FEE = /^(ENTER_READY_CANNOT_MOVE|EXHAUST_LEGEND|EXHAUST_FRIENDLY_UNIT|DESTROY_FRIENDLY_PERMANENT)(:|$)/;
 
 /**
  * Whether a card can be played in a way that takes mana or power: by its price at one of its places, by an extra cost the

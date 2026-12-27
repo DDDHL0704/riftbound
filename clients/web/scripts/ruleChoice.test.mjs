@@ -13,6 +13,7 @@ Object.assign(globalThis, { document: { querySelector: () => null }, location: n
 const { duplicateBadges } = await load("./src/ui/table/cardChoice.ts");
 const { RuleChoiceBody } = await load("./src/ui/table/RuleChoice.tsx");
 const { PayPanel } = await load("./src/ui/table/PayPanel.tsx");
+const { ruleAnswer } = await load("./src/ui/table/payment.ts");
 
 /* A small table: three of my units (two alike), my runes, two 中娅沙漏, the legend 腕豪, and a unit and a rune of the other player. */
 const object = (objectId, cardNo, type, controllerId = "甲") => ({ objectId, cardNo, controllerId, tags: [`CARD_TYPE:${type}`] });
@@ -272,12 +273,43 @@ test("鲜血祭坛: its runes only fill the pool, and their line says that it ta
   assert.deepEqual(Object.keys(shown([settRune(A, RED), ...runes]).runes), [line]);
 });
 
-test("tapping stands above recycling, whether or not the first rune is exhausted already", () => {
-  const pay = { id: "PAY", label: "支付 2 点法力" };
-  const verbs = (...runes) => Object.keys(shown([pay, ...runes, LET_GO], "COUNTER_TARGET_MANA_PAYMENT").runes);
-  const order = ["横置符文，每枚 +1 法力", "回收符文，每枚 +1 符能"];
-  assert.deepEqual(verbs(tap(RED), recycle(RED), tap(BLUE), recycle(BLUE)), order);
-  assert.deepEqual(verbs(recycle(RED), tap(BLUE), recycle(BLUE)), order);
+/* The runes that fill the pool: RED is ready, BLUE exhausted, so only RED can be tapped. */
+const [TAP, BOTH, RECYCLE, ONLY] = ["横置符文，每枚 +1 法力", "横置并回收符文，每枚 +1 法力 +1 符能", "回收符文，每枚 +1 符能", "仅回收符文，每枚 +1 符能"];
+const ONE_READY = [recycle(BLUE), tap(RED), recycle(RED)];
+/** Each row by its line: what a click on a rune sends, and what right after it. */
+const rows = (list) => list.map((g) => [g.verb, ...g.options.map((o) => [o.choice.id, ...(o.then ? [o.then.id] : [])])]);
+const laidOut = (choices, kind, mana) => {
+  const parts = ruleChoiceParts(choices, objects, kind, mana);
+  assert.ok(needsLayout(parts));
+  return [rows(parts.groups), rows(parts.moreRows)];
+};
+const [tapFirst, asItIs] = [[tap(RED).id, recycle(RED).id], [recycle(RED).id]];
+
+test("a ready rune is tapped before it is recycled for power; recycling it as it is stays folded away, with tapping alone", () => {
+  // 鲁莽的发明家, then 弹幕时间, which asks for an amount.
+  const amounts = [0, 1].map((n) => ({ id: `SPEND_POWER:${n}`, label: `支付 ${n} 点任意特性符能，造成等量伤害` }));
+  for (const [kind, ...answers] of [["MODE_INSTRUCTION_PAYMENT", { id: "DECLINE", label: "不支付，跳过此效果" }], ["INSTRUCTION_POWER_PAYMENT", ...amounts]])
+    assert.deepEqual(laidOut([...answers, ...ONE_READY], kind, 0), [[[BOTH, tapFirst], [RECYCLE, [recycle(BLUE).id]]], [[TAP, [tap(RED).id]], [ONLY, asItIs]]]);
+  // All exhausted, there is one way only.
+  assert.deepEqual(laidOut([LET_GO, recycle(RED), recycle(BLUE)], "MODE_INSTRUCTION_PAYMENT", 0), [[[RECYCLE, asItIs, [recycle(BLUE).id]]], []]);
+});
+
+test("a question that takes mana has tapping first, before the pool can pay and after", () => {
+  const paying = { id: "PAY:ANY", label: "支付急速：1 法力和 1 点通用符能" };
+  for (const answers of [[LET_GO], [LET_GO, paying]])
+    assert.deepEqual(laidOut([...answers, ...ONE_READY], "TOKEN_HASTE_PAYMENT", 1), [[[TAP, [tap(RED).id]], [BOTH, tapFirst], [RECYCLE, [recycle(BLUE).id]]], [[ONLY, asItIs]]]);
+});
+
+test("an answer names the question that has it, and the next one is asked anew whether it does", () => {
+  const prompt = (paymentId, choices, paymentWindow = "RULE_REPLACEMENT") => ({ promptId: paymentId, candidates: [{ action: "PAY_COST", enabled: true, metadata: { paymentId, paymentWindow }, selectionSteps: [{ choices }] }] });
+  const sent = (paymentId, id) => ({ cmdType: "PAY_COST", paymentId, paymentWindow: "RULE_REPLACEMENT", paymentChoiceIds: [id] });
+  assert.deepEqual(ruleAnswer(prompt("1", [LET_GO, ...ONE_READY]), tap(RED).id), sent("1", tap(RED).id));
+  assert.deepEqual(ruleAnswer(prompt("2", [LET_GO, recycle(BLUE), recycle(RED)]), recycle(RED).id), sent("2", recycle(RED).id));
+  // The question is over, or another one has come up.
+  assert.equal(ruleAnswer(prompt("3", [LET_GO, recycle(BLUE)]), recycle(RED).id), null);
+  assert.equal(ruleAnswer(prompt("4", [recycle(RED)], "TRIGGER_COST_CONFIRMATION"), recycle(RED).id), null);
+  assert.equal(ruleAnswer({ candidates: [] }, recycle(RED).id), null);
+  assert.equal(ruleAnswer(null, recycle(RED).id), null);
 });
 
 test("giving up says what it gives up and what applies all the same", () => {

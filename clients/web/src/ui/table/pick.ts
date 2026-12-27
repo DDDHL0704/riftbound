@@ -59,7 +59,7 @@ const SPELL_POWER_REDUCTION = "SPELL_POWER_REDUCTION:";
  * Optional costs of which a play takes at most one: the reduction names the whole power it takes off, 急速 granted to
  * a card of two colors is paid in either, and one card is discarded (怒吼清算) or one unit exhausted (冥想).
  */
-const EXCLUSIVE_COST_PREFIXES = ["SHOWCASE:", PRINTED_POWER, SPELL_POWER_REDUCTION, "HASTE_READY:", "DISCARD_HAND_CARD:", "EXHAUST_FRIENDLY_UNIT:"];
+const EXCLUSIVE_COST_PREFIXES = [PRINTED_POWER, SPELL_POWER_REDUCTION, "HASTE_READY:", "DISCARD_HAND_CARD:", "EXHAUST_FRIENDLY_UNIT:"];
 export const TARGETED_SPELL_REDUCTION = "TARGETED_SPELL_REDUCTION:";
 export const BOON_PLAY_COST = "BOON_PLAY_COST:";
 
@@ -147,9 +147,9 @@ function fitRecycles(pick: Pick, chosen: string[], need: number): string[] {
 }
 
 /**
- * The key shared by optional costs that exclude each other, or null. A showcase takes one card; a
- * targeted spell reduction ("TARGETED_SPELL_REDUCTION:<source>:MANA|POWER") takes one dimension per
- * source; boons that ignore the base cost may come from one unit only.
+ * The key shared by optional costs that exclude each other, or null. A targeted spell reduction
+ * ("TARGETED_SPELL_REDUCTION:<source>:MANA|POWER") takes one dimension per source; boons that ignore the
+ * base cost may come from one unit only.
  */
 export function exclusiveKey(action: ObjectAction, id: string): string | null {
   const prefix = EXCLUSIVE_COST_PREFIXES.find((p) => id.startsWith(p));
@@ -291,6 +291,7 @@ function withChoice(sel: Selection, step: ActionStep, choiceId: string): Selecti
     case "move":
       return { ...sel, movements: [...(sel.movements ?? []), choiceId] };
     // Cost steps add up when a cost takes several options; rune payments stay last.
+    case "show":
     case "cost":
       return { ...sel, optionalCosts: [...sel.optionalCosts.filter((c) => !isRune(c)), choiceId, ...sel.optionalCosts.filter(isRune)] };
     default:
@@ -344,9 +345,12 @@ function begun(pick: Pick, step: ActionStep): Pick {
   return withPlay({ ...pick, action }, id, left[0]);
 }
 
-/** An echo with its effect settled, and the steps that one needs right after it. What it costs is the play's own. */
+/** What a card costs and shows is settled once for the play, and not again by its echoes. */
+const echoAsks = (s: ActionStep) => s.role !== "cost" && s.role !== "show";
+
+/** An echo with its effect settled, and the steps that one needs right after it. */
 function withPlay(pick: Pick, id: string, play: ObjectAction): Pick {
-  const steps = play.steps.filter((s) => s.role !== "cost").map((s) => ({ ...s, key: `${id}-${s.key}`, repeat: id }));
+  const steps = play.steps.filter(echoAsks).map((s) => ({ ...s, key: `${id}-${s.key}`, repeat: id }));
   return { ...withSteps(pick, steps), sel: { ...pick.sel, repeats: { ...pick.sel.repeats, [id]: { play: play.key, sel: { targets: [], optionalCosts: [] } } } } };
 }
 
@@ -356,7 +360,7 @@ function withPlay(pick: Pick, id: string, play: ObjectAction): Pick {
  */
 function paidRepeats({ action, sel }: Chosen): string[] {
   const plays = action.repeatPlays ?? [];
-  const asks = action.requirement?.supportsSeparateExecutions !== false && (plays.length > 1 || plays[0]?.steps.some((s) => s.role !== "cost"));
+  const asks = action.requirement?.supportsSeparateExecutions !== false && (plays.length > 1 || plays[0]?.steps.some(echoAsks));
   return asks ? sel.optionalCosts.filter((c) => repeatCosts(action).includes(c)) : [];
 }
 
@@ -476,11 +480,12 @@ export function placeFiltered(pick: Chosen, step: ActionStep | undefined, choice
 
 /**
  * What a card dropped on the table answers right away: the first step, or the one that may come before it. `ids` run
- * from the top down, so of units lying over each other the uppermost that can be chosen is taken.
+ * from the top down, so of units lying over each other the uppermost that can be chosen is taken. A unit it happens to
+ * land on is not the card to show.
  */
 export function droppedChoice(pick: Pick, ids: string[]): { step: ActionStep; choice: Choice } | undefined {
   const open = [pick.action.steps[pick.step], aheadStep(pick)].flatMap((step) =>
-    step ? placeFiltered(pick, step, targetOptions(pick, step)?.choices ?? step.choices).map((choice) => ({ step, choice })) : [],
+    step && step.role !== "show" ? placeFiltered(pick, step, targetOptions(pick, step)?.choices ?? step.choices).map((choice) => ({ step, choice })) : [],
   );
   for (const id of ids) {
     const hit = open.find(({ choice }) => choiceObjectIds(choice).includes(id));
@@ -494,8 +499,9 @@ export function droppedChoice(pick: Pick, ids: string[]): { step: ActionStep; ch
  * no way on (风箱炎息 hits up to three units in one place: with one unit there, the second and third have
  * none). An optional step whose every choice is in another place than the targets taken is dead too
  * (灼热焦土 after the last unit of that battlefield, AUD-037). Once a target is left out every later one is too,
- * with its move: a later target would shift into the empty place in the ordered list and mean something else. An echo
- * has a list of its own, as has each effect of a spell with two (炫音返场); the step that begins an echo asks nothing.
+ * with its move: a later target would shift into the empty place in the ordered list and mean something else. So are the
+ * targets a shown card gives when none is shown (战前仪式's runes). An echo has a list of its own, as has each effect of a
+ * spell with two (炫音返场); the step that begins an echo asks nothing.
  */
 export function skipDeadTargets(pick: Pick): Pick {
   let p = pick;
@@ -505,7 +511,7 @@ export function skipDeadTargets(pick: Pick): Pick {
       p = applyChoice(p, step, repeat!);
       continue;
     }
-    const leftOut = p.action.steps.slice(0, p.step).some((s, i) => s.role === "target" && s.mode === mode && s.repeat === repeat && typeof p.trail?.[i] !== "string");
+    const leftOut = p.action.steps.slice(0, p.step).some((s, i) => typeof p.trail?.[i] !== "string" && (s.role === "show" ? !step.required : s.role === "target" && s.mode === mode && s.repeat === repeat));
     const options = targetOptions(p, step);
     const live = step.role === "target" ? placeFiltered(p, step, options?.choices ?? step.choices).filter((c) => !targetTaken(p, c.id)) : null;
     const dead = live !== null && live.length === 0 && (options ? options.canSkip : !step.required);
