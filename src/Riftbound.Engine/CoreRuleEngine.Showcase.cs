@@ -86,10 +86,14 @@ public sealed partial class CoreRuleEngine
             : behavior;
 
     internal static bool ValidShowcaseRuneTargetCount(StackItemState item)
-        => !CardBehaviorRegistry.TryGetByEffectKind(item.EffectKind, out var behavior)
-            || behavior.RuneReadyCountIfShowcase <= 0
-            || item.TargetObjectIds.Count >= 1
-                && item.TargetObjectIds.Count <= ShowcaseTargetDefinition(behavior, item.Showcase is not null).RequiredTargetCount;
+    {
+        if (!CardBehaviorRegistry.TryGetByEffectKind(item.EffectKind, out var behavior)
+            || behavior.RuneReadyCountIfShowcase <= 0) return true;
+        var maximum = ShowcaseTargetDefinition(behavior, item.Showcase is not null).RequiredTargetCount;
+        bool Valid(IReadOnlyList<string>? targets) => targets is { Count: >= 1 } && targets.Count <= maximum;
+        return Valid(item.TargetObjectIds) && (item.RepeatExecutions is null
+            || item.RepeatExecutions.All(execution => Valid(execution?.TargetObjectIds)));
+    }
 
     internal static bool IsFieldRuneObject(MatchState state, string id)
         => state.CardObjects.TryGetValue(id, out var rune) && !rune.IsFaceDown

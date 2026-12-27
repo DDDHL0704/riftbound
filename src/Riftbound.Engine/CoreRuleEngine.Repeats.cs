@@ -126,6 +126,32 @@ public sealed partial class CoreRuleEngine
         return CardBehaviorRegistry.TryGetByEffectKind(effectKind, out var mode) ? mode.DamageAmount : 0;
     }
 
+    // A deck choice can suspend the spell. Bind its reveal and draw before the next execution resumes.
+    private static void IndexRevealsAndDraws(StackItemState spell, int index, List<GameEvent> events, int start = 0)
+    {
+        if (spell.EffectRepeatCount <= 1) return;
+        for (var i = start; i < events.Count; i++)
+        {
+            var action = events[i];
+            if (action.Kind is not ("CARD_REVEALED" or "CARDS_REVEALED" or "MAIN_DECK_CARDS_REVEALED" or "CARD_DRAWN")) continue;
+            events[i] = action with { Payload = new Dictionary<string, object?>(action.Payload) {
+                ["stackItemId"] = spell.StackItemId, ["executionIndex"] = index } };
+        }
+    }
+
+    private static GameEvent SpellExecutionCompleted(StackItemState spell, int index)
+    {
+        var execution = spell.RepeatExecutions?[index];
+        var payload = new Dictionary<string, object?> {
+            ["stackItemId"] = spell.StackItemId, ["executionIndex"] = index,
+            ["effectKind"] = execution?.EffectKind ?? spell.EffectKind,
+            ["targetObjectIds"] = execution?.TargetObjectIds ?? spell.TargetObjectIds
+        };
+        // The play has a single public confirmation, even when several executions use it.
+        if (spell.Showcase is not null) payload["showcased"] = true;
+        return new("SPELL_EXECUTION_COMPLETED", $"第 {index + 1} 次法术效果完成", payload);
+    }
+
     private static StackResolutionResult ResolveSeparateSpellExecutions(MatchState state, StackItemState original)
     {
         var current = state;
@@ -166,7 +192,9 @@ public sealed partial class CoreRuleEngine
             // The card stays on the chain if an earlier execution offers to play it again.
             result = ResolveStackItemEffect(current, item, deferCompletion: index < executions.Count - 1 || offers.Count > 0,
                 repeatDamageDestroyTargets: damageDestroyTargets);
+            var firstEvent = events.Count;
             events.AddRange(result.Events);
+            IndexRevealsAndDraws(original, index, events, firstEvent);
             triggers.AddRange(result.TriggerQueue);
             destroyed.AddRange(result.DestroyedUnitOwnerIds);
             countered.AddRange(result.CounteredStackItemIds);
@@ -209,11 +237,7 @@ public sealed partial class CoreRuleEngine
                     DestroyedUnitOwnerIds = destroyed.Distinct(StringComparer.Ordinal).ToArray(), CounteredStackItemIds = countered,
                     StackItems = current.StackItems.Where(i => i.StackItemId != original.StackItemId).Append(suspended).ToArray() };
             }
-            events.Add(new("SPELL_EXECUTION_COMPLETED", $"第 {index + 1} 次法术效果完成", new Dictionary<string, object?>
-            {
-                ["stackItemId"] = original.StackItemId, ["executionIndex"] = index,
-                ["effectKind"] = execution.EffectKind, ["targetObjectIds"] = execution.TargetObjectIds
-            }));
+            events.Add(SpellExecutionCompleted(original, index));
             current = current with
             {
                 PlayerZones = result.PlayerZones, CardObjects = result.CardObjects, RunePools = result.RunePools,

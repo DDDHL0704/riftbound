@@ -95,7 +95,15 @@ public sealed class AttackOrderEchoTests
         }
         Assert.Equal(first == Move ? "BF" : null, Field(game, "FLAG"));
         Assert.Equal(second == Move ? "BF" : null, Field(game, "PORTAL"));
-        Assert.Equal(2, game.Events().Count(e => e.Event.Kind == "SPELL_EXECUTION_COMPLETED"));
+        var completed = game.Events().Where(e => e.Event.Kind == "SPELL_EXECUTION_COMPLETED").ToArray();
+        Assert.Equal(2, completed.Length);
+        var looks = new[] { first, second }.Select((mode, index) => (mode, index)).Where(x => x.mode == Look).Select(x => x.index).ToArray();
+        foreach (var kind in new[] { "CARD_REVEALED", "CARD_DRAWN" })
+        {
+            var actions = game.Events().Where(e => e.Event.Kind == kind).ToArray();
+            Assert.Equal(looks, actions.Select(e => Assert.IsType<int>(e.Event.Payload["executionIndex"])));
+            Assert.All(actions, e => Assert.Equal(completed[0].Event.Payload["stackItemId"], e.Event.Payload["stackItemId"]));
+        }
         await Finished(game);
     }
 

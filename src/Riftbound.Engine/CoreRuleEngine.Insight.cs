@@ -130,10 +130,8 @@ public sealed partial class CoreRuleEngine
             deferNormalVictory: true);
         if (item.EffectRepeatCount > 1)
         {
-            events.Add(new("SPELL_EXECUTION_COMPLETED", $"第 {item.CompletedDeckExecutions + 1} 次法术效果完成",
-                new Dictionary<string, object?> { ["stackItemId"] = item.StackItemId,
-                    ["executionIndex"] = item.CompletedDeckExecutions, ["effectKind"] = item.EffectKind,
-                    ["targetObjectIds"] = item.RepeatExecutions?[item.CompletedDeckExecutions].TargetObjectIds ?? item.TargetObjectIds }));
+            IndexRevealsAndDraws(item, item.CompletedDeckExecutions, events);
+            events.Add(SpellExecutionCompleted(item, item.CompletedDeckExecutions));
             if (subsequentDraw.WinnerPlayerId is null && item.CompletedDeckExecutions + 1 < item.EffectRepeatCount)
             {
                 var nextItem = item with { CompletedDeckExecutions = item.CompletedDeckExecutions + 1, InsightCompleted = false };

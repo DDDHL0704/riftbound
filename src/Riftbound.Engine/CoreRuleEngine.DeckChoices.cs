@@ -133,6 +133,7 @@ public sealed partial class CoreRuleEngine
         // reveal the selected card; unselected looked cards remain private.
         if (!behavior.MainDeckSelectionIsDraw)
             events = events.Select(e => e.Kind == "CARD_DRAWN" ? e with { Kind = "CARD_ADDED_TO_HAND", Description = $"{item.ControllerId} 将 {selected.Count} 张牌加入手牌" } : e).ToList();
+        IndexRevealsAndDraws(item, context.ExecutionIndex, events);
         events.Add(new("CARD_CHOICE_RESOLVED", "已完成本次牌库选择", new Dictionary<string, object?>
         { ["choiceId"] = choice.ChoiceId, ["playerId"] = item.ControllerId, ["chosenCount"] = selected.Count }));
         var nextItem = item with { CompletedDeckExecutions = item.CompletedDeckExecutions + 1,

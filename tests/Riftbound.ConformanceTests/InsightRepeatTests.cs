@@ -96,6 +96,9 @@ public sealed class InsightRepeatTests
             await driver.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ordered));
             Assert.Equal(expectedHand, driver.State.PlayerZones["P1"].Hand);
             Assert.Equal(expectedDeck, driver.State.PlayerZones["P1"].MainDeck);
+            var draw = driver.Events().Last(e => e.Event.Kind == "CARD_DRAWN").Event;
+            Assert.Equal(item.StackItemId, draw.Payload["stackItemId"]);
+            Assert.Equal(execution, draw.Payload["executionIndex"]);
         }
         Assert.Null(driver.State.PendingCardChoice); Assert.Empty(driver.State.StackItems);
         Assert.Single(driver.State.CardPlays.Finalized); Assert.Single(driver.State.CardPlays.Resolved);
