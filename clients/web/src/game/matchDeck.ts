@@ -10,6 +10,8 @@ export type MatchDeck = {
   mainDeck: string[];
   runeDeck: string[];
   battlefields: string[];
+  /** The other legends a card in the deck may call on (妮蔻); absent for a deck without them. */
+  additionalLegendCardNos?: string[];
   /** The series game the list was registered for; absent outside a best-of-three. */
   gameNumber?: number;
 };
@@ -34,6 +36,7 @@ export function saveMatchDeck(roomId: string, handle: string, cmd: Record<string
     mainDeck: list(cmd.mainDeck),
     runeDeck: list(cmd.runeDeck),
     battlefields: list(cmd.battlefields),
+    additionalLegendCardNos: list(cmd.additionalLegendCardNos),
     gameNumber,
   });
 }
@@ -67,27 +70,30 @@ export function loadMatchDeck(roomId: string, handle: string, gameNumber?: numbe
 export function sameAsSubmitted(
   roomId: string,
   handle: string,
-  d: { legendCardNo?: string | null; championCardNo?: string | null; mainDeck: string[]; runeDeck: string[]; battlefields: string[] },
+  d: Cards & { legendCardNo?: string | null },
 ): boolean {
   const s = loadMatchDeck(roomId, handle);
-  return Boolean(s) && s!.legendCardNo === (d.legendCardNo ?? "") && sameCards(s!, d);
+  if (!s || s.legendCardNo !== (d.legendCardNo ?? "")) return false;
+  // A list kept by a page from before it held the additional legends does not say which they were.
+  return sameCards({ ...s, additionalLegendCardNos: s.additionalLegendCardNos ?? d.additionalLegendCardNos }, d);
 }
 
-type Cards = { championCardNo?: string | null; mainDeck: string[]; runeDeck: string[]; battlefields: string[] };
+type Cards = { championCardNo?: string | null; mainDeck: string[]; runeDeck: string[]; battlefields: string[]; additionalLegendCardNos?: string[] | null };
 
-/** Whether two decks hold the same champion, main deck, runes and battlefields, in any order. */
+/** Whether two decks hold the same champion, main deck, runes, battlefields and additional legends, in any order. */
 export function sameCards(a: Cards, b: Cards): boolean {
   const same = (x: string[], y: string[]) => x.length === y.length && [...x].sort().join("|") === [...y].sort().join("|");
   return (
     (a.championCardNo ?? "") === (b.championCardNo ?? "") &&
     same(a.mainDeck, b.mainDeck) &&
     same(a.runeDeck, b.runeDeck) &&
-    same(a.battlefields, b.battlefields)
+    same(a.battlefields, b.battlefields) &&
+    same(a.additionalLegendCardNos ?? [], b.additionalLegendCardNos ?? [])
   );
 }
 
 /** One string for a deck and its cards, so a note about the deck can tell that the deck has changed since. */
 export function deckSignature(d: Cards & { id: string; legendCardNo?: string | null; sideboard?: string[] }): string {
-  const list = (x: string[] | undefined) => [...(x ?? [])].sort().join(",");
-  return [d.id, d.legendCardNo ?? "", d.championCardNo ?? "", list(d.mainDeck), list(d.runeDeck), list(d.battlefields), list(d.sideboard)].join("|");
+  const list = (x: string[] | null | undefined) => [...(x ?? [])].sort().join(",");
+  return [d.id, d.legendCardNo ?? "", d.championCardNo ?? "", list(d.mainDeck), list(d.runeDeck), list(d.battlefields), list(d.additionalLegendCardNos), list(d.sideboard)].join("|");
 }

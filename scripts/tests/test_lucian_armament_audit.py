@@ -4,6 +4,8 @@ from test_effect_clause_audit import audit
 
 
 class ProvidedArmamentKeywordAuditTests(unittest.TestCase):
+    REFRESH = ('state = RecomputeRuleDerivedKeywords(ReferenceEquals(state.PlayerZones, playerZones)\n'
+               '                ? state : state with { PlayerZones = playerZones });')
     TEXT = '你的每件武装都会提供{{强攻}}。（如果配装的单位是进攻方，则{{S}}+1。）'
 
     @classmethod
@@ -65,13 +67,11 @@ class ProvidedArmamentKeywordAuditTests(unittest.TestCase):
         self.assertEqual('missing', self.outcome(sources=sources))
 
     def test_battle_damage_also_requires_a_live_keyword_refresh(self):
-        self.assertEqual('missing', self.outcome(sources=self.changed('CoreRuleEngine.cs',
-            'state = RecomputeRuleDerivedKeywords(state with { PlayerZones = playerZones });')))
+        self.assertEqual('missing', self.outcome(sources=self.changed('CoreRuleEngine.cs', self.REFRESH)))
 
     def test_battle_refresh_must_not_reenter_its_own_keyword_dependencies(self):
         self.assertEqual('missing', self.outcome(sources=self.changed('CoreRuleEngine.cs',
-            'if (conditionalPowerAuras)\n        {\n            state = RecomputeRuleDerivedKeywords(state with { PlayerZones = playerZones });',
-            'state = RecomputeRuleDerivedKeywords(state with { PlayerZones = playerZones });')))
+            'if (conditionalPowerAuras)\n        {\n            ' + self.REFRESH, self.REFRESH)))
 
     def test_weapons_must_still_be_qualified_and_attached_at_the_same_public_location(self):
         for token in ['IsArmamentKeywordProvider(gear)',

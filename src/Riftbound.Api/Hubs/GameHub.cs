@@ -2211,13 +2211,8 @@ public sealed partial class GameHub(
                 else if (state.SeriesState is not null)
                     await MatchResultRecords.RecordFinishedSeriesAsync(matchResultStore, result, CancellationToken.None);
                 else
-                {
-                    var finished = MatchResultRecords.FromFinishedState(state, time.GetUtcNow());
-                    if (session.RewindAllowed)
-                        await matchResultStore.RecordMatchResultAsync(finished, CancellationToken.None);
-                    else
-                        await matchResultStore.RecordFinalMatchResultAsync(finished, CancellationToken.None);
-                }
+                    await matchResultStore.RecordFinalMatchResultAsync(
+                        MatchResultRecords.FromFinishedState(state, time.GetUtcNow(), result.Events), CancellationToken.None);
             }
         }
 

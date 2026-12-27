@@ -8,6 +8,17 @@ const KEY = "riftbound.web.pageError";
 /** The server takes this many characters of a report, the player's own words and what goes with them together. */
 export const REPORT_LIMIT = 500;
 
+/**
+ * The id a report goes out under, one for each text: the server keeps the first report of an id and answers a second
+ * with "received", so the same text sent again after a drop is not kept twice, and a changed one is not lost.
+ */
+export function reportId(sent: Map<string, string>, text: string) {
+  let id = sent.get(text);
+  // randomUUID needs a secure page, and the play server is plain http.
+  if (!id) sent.set(text, (id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("")));
+  return id;
+}
+
 /** The first places in a stack, a file named once for all of its own: "index-Ab12.js:40:1234 < 40:88". */
 function places(stack: string, count: number) {
   let last = "";
