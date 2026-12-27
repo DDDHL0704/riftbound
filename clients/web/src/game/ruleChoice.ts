@@ -20,7 +20,7 @@ export type RuleChoiceParts = {
   groups: Row[];
   /** Paying with a chosen colour, splitting by colour, typing a larger amount. */
   more: Choice[];
-  /** The rarely wanted things to do to a rune, kept with those: recycling a ready one as it is, tapping when no mana is asked. */
+  /** The rarely wanted things to do to a rune, kept with those: recycling a ready one untapped, tapping when no mana is asked. */
   moreRows: Row[];
   /** Everything else (paying, declining, the effect's own options), as the server words them. */
   rest: Choice[];
@@ -34,8 +34,8 @@ type OnObject = {
   /** The answer to the question the server asks after `choice`: recycling the rune just tapped. */
   then?: Choice;
 };
-/** Cards under one line that says what a click on any of them does. */
-export type Row = { verb: string; options: OnObject[] };
+/** Cards under one line that says what a click on any of them does; `unit` is the one it saves, for a row away from its card. */
+export type Row = { verb: string; options: OnObject[]; unit?: GameObject };
 
 /** One unit about to be destroyed: what can be paid or used up for the same effect as cards, anything else as a button. */
 export type Rescue = { unit: GameObject; answers: Choice[]; groups: Row[] };
@@ -45,9 +45,12 @@ const LONG_LIST = 16;
 
 const ANY_AMOUNT = /^SPEND_POWER:(\d+)$/;
 const BY_COLOUR = /^SPEND_POWER:[^:]+:|^SPEND_POWER:ALLOCATE$/;
-/** 灵魂折镜, in the words of its options that pay from the pool: the cards below say which rune. */
-const MIRROR_RUNE = /^PAY:RUNE:/;
-const BY_MIRROR = "回收一枚符文：获得控制权";
+/** Recycling a rune to pay at once (灵魂折镜, 嚼火者手雷), in the words of the options that pay from the pool: the cards say which rune. */
+const RUNE_PAYS: [RegExp, string][] = [
+  [/^PAY:RUNE:/, "回收一枚符文：获得控制权"],
+  [/^PAY_RED:/, "回收一枚红色符文，改为打出到场上"],
+];
+const runePays = (c: Choice) => RUNE_PAYS.find(([id]) => id.test(c.id))?.[1];
 
 /** Options that only add to the pool, after which the server asks the same question again. */
 export const onlyGains = (id: string) => /^(TAP_RUNE|RECYCLE_RUNE|RESOURCE|LEGEND_RESOURCE):/.test(id);
@@ -62,7 +65,7 @@ const APPLIES_ANYWAY = /^(GEAR|ATTACHED_GEAR|LOCAL_RECALL|GRAVEYARD_BANISH|RECAL
 /** What saves the unit and the runes that pay for it, shorter than the server's words, which name every rune by its id. */
 const SAVED_BY: Record<string, { rune: string; by: string }> = {
   SETT: { rune: "符文", by: "休眠腕豪并消耗增益召回" },
-  PAID_RECALL: { rune: "红色符文", by: "来路不明的武器将其召回，保留伤害" },
+  PAID_RECALL: { rune: "红色符文", by: "来路不明的武器移除伤害并休眠召回" },
 };
 
 /** The one 中娅沙漏 that can save any of several units, when that is all the question holds: which one is it to be? */
@@ -106,8 +109,10 @@ function giveUp(choices: Choice[], objects: Record<string, GameObject>) {
   return `${several ? "都" : ""}${paid.length === refused.length ? "不支付" : "不使用"}${names.length ? `，${[...new Set(names)].join("、")}仍会生效` : ""}`;
 }
 
-function rescuesOf(choices: Choice[], objects: Record<string, GameObject>, kind: string | null | undefined): Rescue[] {
-  return rescuedUnits(choices, kind).flatMap((id) => {
+/** The units to save, and the rarely wanted rows for their runes. */
+function rescuesOf(choices: Choice[], objects: Record<string, GameObject>, kind: string | null | undefined, taps: OnObject[]) {
+  const folded: Row[] = [];
+  const rescues = rescuedUnits(choices, kind).flatMap((id): Rescue[] => {
     const unit = objects[id];
     if (!unit?.cardNo) return [];
     const row: Rescue = { unit, answers: [], groups: [] };
@@ -148,8 +153,12 @@ function rescuesOf(choices: Choice[], objects: Record<string, GameObject>, kind:
             nameObjectIds(c.label.split(`（${id}）：`).pop()!, objects);
       row.answers.push({ ...c, label });
     }
+    const tapped = row.groups.map((g) => tapFirst(g, taps));
+    row.groups = tapped.flatMap((t) => t.rows);
+    folded.push(...tapped.flatMap((t) => t.folded.map((g) => ({ ...g, unit }))));
     return [row];
   });
+  return { rescues, folded };
 }
 
 function tableObject(c: Choice, objects: Record<string, GameObject>) {
@@ -189,28 +198,39 @@ function cardAnswers(choices: Choice[], objects: Record<string, GameObject>, kin
   return new Set(cards.map((o) => o.object.objectId)).size === answers.length ? cards : [];
 }
 
+const some = (row: Row) => row.options.length > 0;
+
+/**
+ * A row of runes to recycle, in two: a rune recycled while ready takes its mana along, so a ready one is tapped first,
+ * and recycling it as it is stays with the rare ways to pay. Runes nobody offers to tap, and other cards, stay one row.
+ */
+function tapFirst({ verb, options }: Row, taps: OnObject[], both = `横置并${verb}`) {
+  const tapOf = (o: OnObject) => taps.find((t) => t.object === o.object);
+  const ready = options.filter(tapOf);
+  return {
+    rows: [{ verb: both, options: ready.map((o) => ({ ...tapOf(o)!, then: o.choice })) }, { verb, options: options.filter((o) => !ready.includes(o)) }].filter(some),
+    folded: [{ verb: `仅${verb}`, options: ready }].filter(some),
+  };
+}
+
 /**
  * The runes that fill the pool, by what a click does, in the order the rune bar on the table has: tapping, tapping and
- * recycling, recycling. A rune recycled while ready takes its mana along, so a ready one is tapped first and recycling
- * it as it is stays with the rare ways to pay; and so does tapping alone when the question takes no `mana`.
+ * recycling, recycling. Tapping alone stays with the rare ways to pay when the question takes no `mana`.
  */
 function runeRows(taps: OnObject[], recycles: OnObject[], mana: number) {
-  const tapOf = (o: OnObject) => taps.find((t) => t.object === o.object);
-  const ready = recycles.filter(tapOf);
-  const tap = { verb: "横置符文，每枚 +1 法力", options: taps };
-  const rows = [
-    { verb: "横置并回收符文，每枚 +1 法力 +1 符能", options: ready.map((o) => ({ ...tapOf(o)!, then: o.choice })) },
-    { verb: "回收符文，每枚 +1 符能", options: recycles.filter((o) => !ready.includes(o)) },
-  ];
-  const folded = [{ verb: "仅回收符文，每枚 +1 符能", options: ready }];
-  (mana ? rows : folded).unshift(tap);
-  const some = (row: Row) => row.options.length > 0;
-  return { rows: rows.filter(some), folded: folded.filter(some) };
+  const { rows, folded } = tapFirst({ verb: "回收符文，每枚 +1 符能", options: recycles }, taps, "横置并回收符文，每枚 +1 法力 +1 符能");
+  if (taps.length) (mana ? rows : folded).unshift({ verb: "横置符文，每枚 +1 法力", options: taps });
+  return { rows, folded };
 }
 
 /** `mana` is how much of it the question takes. */
 export function ruleChoiceParts(choices: Choice[], objects: Record<string, GameObject>, kind?: string | null, mana = 0): RuleChoiceParts {
-  const parts: RuleChoiceParts = { cards: cardAnswers(choices, objects, kind), rescues: rescuesOf(choices, objects, kind), amounts: [], groups: [], more: [], moreRows: [], rest: [], long: false };
+  const taps = choices.flatMap((choice): OnObject[] => {
+    const object = isTap(choice.id) ? tableObject(choice, objects) : undefined;
+    return object ? [{ choice, object }] : [];
+  });
+  const { rescues, folded: rescueRows } = rescuesOf(choices, objects, kind, taps);
+  const parts: RuleChoiceParts = { cards: cardAnswers(choices, objects, kind), rescues, amounts: [], groups: [], more: [], moreRows: [], rest: [], long: false };
   const placed = new Set(
     [...parts.cards.map((o) => o.choice), ...parts.rescues.flatMap((r) => [...r.answers, ...r.groups.flatMap((g) => g.options.map((o) => o.choice))])].map((c) => c.id),
   );
@@ -218,7 +238,7 @@ export function ruleChoiceParts(choices: Choice[], objects: Record<string, GameO
   // still differ (移除 盖伦, 移除 诺克萨斯) name their objects already and stay buttons.
   const byVerb = new Map<string, OnObject[]>();
   const verbs = new Map<string, string>();
-  const [taps, recycles]: OnObject[][] = [[], []];
+  const recycles: OnObject[] = [];
   for (const c of choices) {
     if (placed.has(c.id)) continue;
     const amount = ANY_AMOUNT.exec(c.id);
@@ -235,27 +255,33 @@ export function ruleChoiceParts(choices: Choice[], objects: Record<string, GameO
       parts.rest.push(c);
       continue;
     }
-    if (isTap(c.id) || isRecycle(c.id)) {
-      (isTap(c.id) ? taps : recycles).push({ choice: c, object });
+    if (isTap(c.id)) continue;
+    if (isRecycle(c.id)) {
+      recycles.push({ choice: c, object });
       continue;
     }
     const words = wordsWithout(c.label, object.objectId);
     const key = `${c.id.split(object.objectId).join("*")}|${words}`;
     // The words shown above the cards: shortened for runes, else the options' shared sentence without the id.
-    if (!verbs.has(key)) verbs.set(key, MIRROR_RUNE.test(c.id) ? BY_MIRROR : nameObjectIds(words, objects));
+    if (!verbs.has(key)) verbs.set(key, runePays(c) ?? nameObjectIds(words, objects));
     byVerb.set(key, [...(byVerb.get(key) ?? []), { choice: c, object }]);
   }
+  const payFolded: Row[] = [];
   for (const [key, options] of byVerb) {
     const verb = verbs.get(key)!;
     // Runes are always the cards themselves. Another single option reads fine as a button, and so do two that name the
     // same card.
-    if (verb === BY_MIRROR || (options.length > 1 && new Set(options.map((o) => o.object.objectId)).size === options.length)) parts.groups.push({ verb, options });
+    if (runePays(options[0].choice)) {
+      const paid = tapFirst({ verb, options }, taps);
+      parts.groups.push(...paid.rows);
+      payFolded.push(...paid.folded);
+    } else if (options.length > 1 && new Set(options.map((o) => o.object.objectId)).size === options.length) parts.groups.push({ verb, options });
     else parts.rest.push(...options.map((o) => o.choice));
   }
   const { rows, folded } = runeRows(taps, recycles, mana);
   // Among the ways to save a unit only 鲜血祭坛 has runes recycled first and paid after, and one rune is not enough.
   parts.groups.push(...(kind === DESTRUCTION ? rows.map((g) => ({ ...g, verb: `${g.verb}，攒够 3 点可支付鲜血祭坛` })) : rows));
-  parts.moreRows = folded;
+  parts.moreRows = [...folded, ...payFolded, ...rescueRows];
   parts.amounts.sort((a, b) => a.n - b.n);
   parts.long = !parts.cards.length && !parts.rescues.length && !parts.amounts.length && !parts.groups.length && parts.rest.filter((c) => !wayOut(c.id)).length > LONG_LIST;
   return parts;

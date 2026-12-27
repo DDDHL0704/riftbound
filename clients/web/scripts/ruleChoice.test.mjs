@@ -44,8 +44,8 @@ const objects = Object.fromEntries(
 const sett = (unit, pay, text) => ({ id: `SETT:${unit}:${LEGEND}:${pay}`, label: `莽莽魄罗（${unit}）：${text}，休眠腕豪并消耗增益召回`, objectIds: [unit, LEGEND] });
 const settRune = (unit, rune) => sett(unit, `RUNE:${rune}`, `回收符文 ${rune} 支付`);
 const GRANT = "AB12".repeat(16);
-const weaponRune = (rune) => ({ id: `PAID_RECALL:${A}:${GRANT}:RUNE:${rune}`, label: `回收红色符文 ${rune} 支付，改为休眠召回（保留伤害）`, objectIds: [A] });
-const weaponPool = { id: `PAID_RECALL:${A}:${GRANT}`, label: "支付 1 点红色符能，改为休眠召回（保留伤害）", objectIds: [A] };
+const weaponRune = (rune) => ({ id: `PAID_RECALL:${A}:${GRANT}:RUNE:${rune}`, label: `回收红色符文 ${rune} 支付，改为移除伤害并休眠召回`, objectIds: [A] });
+const weaponPool = { id: `PAID_RECALL:${A}:${GRANT}`, label: "支付 1 点红色符能，改为移除伤害并休眠召回", objectIds: [A] };
 const mirrorRune = (rune) => ({ id: `PAY:RUNE:${rune}`, label: `回收符文 ${rune}，支付 1 点符能：获得控制权`, objectIds: [rune] });
 const mirrorPool = { id: "PAY:TRAIT:red", label: "支付 1 点红色符能：获得控制权" };
 const recycle = (rune) => ({ id: `RECYCLE_RUNE:${rune}`, label: "回收符文获得 1 点符能，之后继续选择", objectIds: [rune] });
@@ -97,19 +97,19 @@ test("腕豪, power in the pool: it can pay instead of a rune", () => {
 });
 
 test("来路不明的武器, pool empty: a red rune pays, and the line says when it is the other player's", () => {
-  const line = "回收一枚红色符文，来路不明的武器将其召回，保留伤害";
+  const line = "回收一枚红色符文，来路不明的武器移除伤害并休眠召回";
   assert.deepEqual(shown([weaponRune(RED), GIVE_UP]), { units: [{ unit: A, buttons: [], runes: { [line]: row(weaponRune, RED) } }], runes: {}, buttons: [NOT_PAID] });
   assert.deepEqual(shown([weaponRune(THEIR_RED), GIVE_UP]).units[0].runes, { [`对手${line}`]: row(weaponRune, THEIR_RED) });
 });
 
 test("来路不明的武器, red power in the pool: it can pay instead", () => {
   const [{ buttons }] = shown([weaponPool, weaponRune(RED), GIVE_UP]).units;
-  assert.deepEqual(buttons, [["支付 1 点红色符能，来路不明的武器将其召回，保留伤害", weaponPool.id]]);
+  assert.deepEqual(buttons, [["支付 1 点红色符能，来路不明的武器移除伤害并休眠召回", weaponPool.id]]);
 });
 
 test("the weapon's controller is asked beside the unit; with the rune already chosen the pool may be empty", () => {
-  const ask = [{ id: "PAY", label: "支付 1 点红色符能，改为休眠召回", objectIds: [A] }, { id: "DECLINE", label: "不支付召回费用" }];
-  assert.deepEqual(shown(ask), { units: [{ unit: A, buttons: [["支付 1 点红色符能，改为休眠召回", "PAY"]], runes: {} }], runes: {}, buttons: [NOT_PAID] });
+  const ask = [{ id: "PAY", label: "支付 1 点红色符能，改为移除伤害并休眠召回", objectIds: [A] }, { id: "DECLINE", label: "不支付召回费用" }];
+  assert.deepEqual(shown(ask), { units: [{ unit: A, buttons: [["支付 1 点红色符能，改为移除伤害并休眠召回", "PAY"]], runes: {} }], runes: {}, buttons: [NOT_PAID] });
   const reason = "是否支付来路不明的武器授予的召回费用？";
   assert.equal(ruleChoiceTitle(DESTRUCTION, reason, objects, ask).note, reason);
 });
@@ -292,6 +292,54 @@ test("a ready rune is tapped before it is recycled for power; recycling it as it
     assert.deepEqual(laidOut([...answers, ...ONE_READY], kind, 0), [[[BOTH, tapFirst], [RECYCLE, [recycle(BLUE).id]]], [[TAP, [tap(RED).id]], [ONLY, asItIs]]]);
   // All exhausted, there is one way only.
   assert.deepEqual(laidOut([LET_GO, recycle(RED), recycle(BLUE)], "MODE_INSTRUCTION_PAYMENT", 0), [[[RECYCLE, asItIs, [recycle(BLUE).id]]], []]);
+});
+
+/* A ready rune that pays at once: tapped, then answering the same question again, which has it still. */
+const tapThen = (option, rune = RED) => [tap(rune).id, option(rune).id];
+
+test("灵魂折镜 and 嚼火者手雷: a ready rune that pays is tapped first, then come the others, and the rest is folded away", () => {
+  const redRune = (rune) => ({ id: `PAY_RED:${rune}`, label: "回收炽烈符文并支付 1 点红色符能，改为打出到场上", objectIds: [rune] });
+  const keep = { id: "DECLINE", label: "放弃替代，正常弃置" };
+  for (const [kind, option, line, ...answers] of [
+    [MIRROR, mirrorRune, "回收一枚符文：获得控制权", LET_GO, mirrorPool],
+    ["FLAME_CHOMPERS_DISCARD_REPLACEMENT", redRune, "回收一枚红色符文，改为打出到场上", { id: "PAY_RED", label: "支付 1 点红色符能，改为打出到场上" }, keep],
+  ]) {
+    const both = [...answers, option(BLUE), option(RED)];
+    assert.deepEqual(laidOut([...both, tap(RED)], kind, 0), [[[`横置并${line}`, tapThen(option)], [line, [option(BLUE).id]]], [[TAP, [tap(RED).id]], [`仅${line}`, [option(RED).id]]]]);
+    // Tapped by itself, the rune still pays.
+    assert.deepEqual(laidOut(both, kind, 0), [[[line, [option(BLUE).id], [option(RED).id]]], []]);
+    // The only rune is a card as well, never a button.
+    assert.deepEqual(laidOut([...answers, option(RED), tap(RED)], kind, 0)[0], [[`横置并${line}`, tapThen(option)]]);
+  }
+});
+
+test("a ready rune that saves a unit is tapped first, beside each unit; folded away, each line names its unit", () => {
+  const settOf = (unit) => (rune) => settRune(unit, rune);
+  const line = `回收一枚符文，${BY_SETT}`;
+  const beside = (unit) => [[`横置并${line}`, tapThen(settOf(unit))], [line, [settRune(unit, BLUE).id]]];
+  const question = (...units) => [...units.flatMap((u) => [settRune(u, BLUE), settRune(u, RED)]), tap(RED), GIVE_UP];
+  const drawn = (...units) => ruleChoiceParts(question(...units), objects, DESTRUCTION);
+  const one = drawn(A);
+  assert.deepEqual(one.rescues.map((u) => rows(u.groups)), [beside(A)]);
+  assert.deepEqual([one.groups, rows(one.moreRows)], [[], [[TAP, [tap(RED).id]], [`仅${line}`, [settRune(A, RED).id]]]]);
+  const two = drawn(A, C);
+  assert.deepEqual(two.rescues.map((u) => rows(u.groups)), [beside(A), beside(C)]);
+  assert.deepEqual(two.moreRows.map((g) => [g.verb, g.unit?.objectId]), [[TAP, undefined], [`仅${line}`, A], [`仅${line}`, C]]);
+  // Units that look alike carry their numbers there too.
+  const lines = (...units) => {
+    const html = renderToStaticMarkup(createElement(RuleChoiceBody, { parts: drawn(...units), objects, onHover() {}, badges: duplicateBadges(namedCards(question(...units), objects), objects) }));
+    return [...html.matchAll(/<p class="small muted">([^<]*)<\/p>/g)].map((m) => m[1]);
+  };
+  assert.deepEqual(lines(A, B).slice(-3), [TAP, `OGN·210/298 1：仅${line}`, `OGN·210/298 2：仅${line}`]);
+  assert.deepEqual(lines(A), [`横置并${line}`, line, TAP, `仅${line}`]);
+  // With 鲜血祭坛 asking too, its own runes are tapped first as well.
+  assert.deepEqual(rows(ruleChoiceParts([settRune(A, RED), recycle(RED), tap(RED), GIVE_UP], objects, DESTRUCTION).groups), [[`${BOTH}，攒够 3 点可支付鲜血祭坛`, tapFirst]]);
+});
+
+test("the other player's rune is not one to tap", () => {
+  const { rescues, moreRows } = ruleChoiceParts([weaponRune(THEIR_RED), settRune(A, RED), tap(RED), GIVE_UP], objects, DESTRUCTION);
+  assert.deepEqual(rows(rescues[0].groups), [["对手回收一枚红色符文，来路不明的武器移除伤害并休眠召回", [weaponRune(THEIR_RED).id]], [`横置并回收一枚符文，${BY_SETT}`, tapThen((rune) => settRune(A, rune))]]);
+  assert.deepEqual(moreRows.map((g) => g.verb), [TAP, `仅回收一枚符文，${BY_SETT}`]);
 });
 
 test("a question that takes mana has tapping first, before the pool can pay and after", () => {

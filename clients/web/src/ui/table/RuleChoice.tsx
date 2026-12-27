@@ -25,10 +25,12 @@ type Props = {
  */
 export function RuleChoiceBody({ parts, objects, onHover, badges, link }: Props) {
   const [sent, setSent] = useState<string | null>(null);
+  // A rune may be tapped for one of several things, so what comes after tells its cards apart.
+  const click = (id: string, then?: string) => (then ? `${id} ${then}` : id);
   const send = async (id: string, then?: string) => {
     const answer = ruleAnswer(client.state.prompt, id);
     if (sent != null || !answer) return;
-    setSent(id);
+    setSent(click(id, then));
     const receipt = await client.submit(answer);
     if (!receipt?.accepted) return setSent(null);
     // The question is a new one by now, and what it offers decides whether the rune can still go.
@@ -47,7 +49,7 @@ export function RuleChoiceBody({ parts, objects, onHover, badges, link }: Props)
               // The viewer's own standby cards are picked by their faces.
               object={{ ...object, isFaceDown: false }}
               size={rune ? "rune" : "board"}
-              marks={[sent === choice.id ? "selected" : "legal", linked(object.objectId)]}
+              marks={[sent === click(choice.id, then?.id) ? "selected" : "legal", linked(object.objectId)]}
               onClick={() => void send(choice.id, then?.id)}
               // Enlarged, a rune says nothing more and covers the others; holding it on touch still opens it.
               onHover={rune ? () => onHover(null) : onHover}
@@ -69,12 +71,16 @@ export function RuleChoiceBody({ parts, objects, onHover, badges, link }: Props)
       {label}
     </button>
   );
-  const group = (g: Row) => (
-    <div key={g.verb} className="panel__group">
-      <p className="small muted">{g.verb}</p>
-      {cards(g.options, g.verb)}
-    </div>
-  );
+  const group = (g: Row) => {
+    // Only one unit to save needs no name.
+    const unit = parts.rescues.length > 1 && g.unit && `${cardName(g.unit.cardNo)} ${badges?.get(g.unit.objectId) ?? ""}`.trimEnd() + "：";
+    return (
+      <div key={`${g.unit?.objectId ?? ""}${g.verb}`} className="panel__group">
+        <p className="small muted">{unit}{g.verb}</p>
+        {cards(g.options, g.verb)}
+      </div>
+    );
+  };
 
   return (
     <div className="panel rulechoice">
