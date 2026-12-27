@@ -235,3 +235,21 @@ export function fullGroups(entries: LogEntry[]): LogGroup[] {
     }),
   );
 }
+
+export type LogRow = LogLine & { group: LogGroup; first: boolean; folds: boolean; open: boolean; at: number };
+
+/**
+ * The rows the record comes to with these groups opened. `at` counts them as if none were, so opening one moves no other;
+ * a folded line goes with the row above it.
+ */
+export function logRows(groups: LogGroup[], opened: Set<number>): { rows: LogRow[]; count: number } {
+  let count = 0;
+  const rows = groups.flatMap((group) => {
+    const folds = group.lines.some((l) => l.folded);
+    const open = opened.has(group.key);
+    return group.lines
+      .filter((l) => open || !l.folded)
+      .map((line, i) => ({ ...line, group, first: i === 0, folds, open, at: line.folded ? count - 1 : count++ }));
+  });
+  return { rows, count };
+}

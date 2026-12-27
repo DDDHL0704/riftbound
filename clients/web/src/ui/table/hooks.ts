@@ -185,11 +185,14 @@ export async function setStopAtEveryWindow(enabled: boolean) {
 
 /**
  * Auto-pass: in a priority or focus window where this player has nothing at all to respond with,
- * pass after a short beat. Any playable card or ability (`respondable`) or a half-built choice (`busy`) stops it.
+ * pass after a short beat. Any playable card or ability (`respondable`) or a half-built choice (`busy`) stops it, and
+ * so does a rewind one of the players has asked for: the pass would end the request before it is answered. Once it is
+ * settled the beat starts again.
  */
-export function useAutoPass(enabled: boolean, prompt: Prompt | null, respondable: boolean, busy: boolean) {
+export function useAutoPass(enabled: boolean, snapshot: Snapshot, prompt: Prompt | null, respondable: boolean, busy: boolean) {
+  const rewinding = Boolean(snapshot.rewindRequest);
   useEffect(() => {
-    if (!enabled || !prompt?.actionable || busy) return;
+    if (!enabled || !prompt?.actionable || busy || rewinding) return;
     const type = prompt.view?.type;
     if (type !== "STACK_PRIORITY" && type !== "SPELL_DUEL_FOCUS") return;
     if (respondable) return;
@@ -199,7 +202,7 @@ export function useAutoPass(enabled: boolean, prompt: Prompt | null, respondable
       if (client.state.prompt?.promptId === prompt.promptId) void client.submit({ cmdType: passAction });
     }, 700);
     return () => clearTimeout(t);
-  }, [enabled, prompt, respondable, busy]);
+  }, [enabled, prompt, respondable, busy, rewinding]);
 }
 
 /**

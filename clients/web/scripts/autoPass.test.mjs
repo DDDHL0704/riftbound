@@ -1,0 +1,73 @@
+// Run from clients/web with node --test scripts/autoPass.test.mjs.
+// Passing for a player who has nothing to respond with: the table's own hook, run by React in a component that draws nothing.
+import { strict as assert } from "node:assert";
+import { afterEach, beforeEach, mock, test } from "node:test";
+import { createElement, useState } from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
+import { createServer } from "vite";
+
+const deaf = { addEventListener() {}, removeEventListener() {} };
+Object.assign(globalThis, deaf, {
+  window: globalThis,
+  document: { ...deaf, body: {}, querySelector: () => null },
+  location: new URL("http://127.0.0.1/"),
+  HTMLIFrameElement: class {},
+});
+const vite = await createServer({ configFile: false, appType: "custom", server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true }, logLevel: "error" });
+const { useAutoPass } = await vite.ssrLoadModule("/src/ui/table/hooks.ts");
+const { client } = await vite.ssrLoadModule("/src/net/client.ts");
+await vite.close();
+
+const asked = (promptId) => ({ promptId, actionable: true, view: { type: "STACK_PRIORITY" }, candidates: [{ action: "PASS_PRIORITY", enabled: true }] });
+const request = { requestStep: 9, requesterPlayerId: "opp", targetStep: 4 };
+
+let change, sent, root;
+const Table = () => {
+  const [now, set] = useState({ snapshot: {}, prompt: null });
+  change = (more) => {
+    if (more.prompt) client.state = { ...client.state, prompt: more.prompt };
+    flushSync(() => set((was) => ({ ...was, ...more })));
+  };
+  useAutoPass(true, now.snapshot, now.prompt, false, false);
+  return null;
+};
+beforeEach(() => {
+  sent = [];
+  client.submit = async (cmd) => void sent.push(cmd.cmdType);
+  mock.timers.enable({ apis: ["setTimeout"] });
+  root = createRoot({ nodeType: 1, tagName: "DIV", ownerDocument: deaf, ...deaf });
+  flushSync(() => root.render(createElement(Table)));
+});
+afterEach(() => {
+  flushSync(() => root.unmount());
+  mock.timers.reset();
+});
+
+test("with nothing to respond with it passes after a beat", () => {
+  change({ prompt: asked("P1") });
+  mock.timers.tick(600);
+  assert.deepEqual(sent, []);
+  mock.timers.tick(200);
+  assert.deepEqual(sent, ["PASS_PRIORITY"]);
+});
+
+test("it holds while a rewind waits for its answer, and passes once that is given", () => {
+  change({ prompt: asked("P1"), snapshot: { rewindRequest: request } });
+  mock.timers.tick(5000);
+  assert.deepEqual(sent, []);
+  // Refused or taken back: the same window is open again, under a new prompt.
+  change({ snapshot: { rewindRequest: null } });
+  change({ prompt: asked("P2") });
+  mock.timers.tick(800);
+  assert.deepEqual(sent, ["PASS_PRIORITY"]);
+});
+
+test("a request that comes in during the beat stops it", () => {
+  change({ prompt: asked("P1") });
+  mock.timers.tick(500);
+  change({ snapshot: { rewindRequest: request } });
+  change({ prompt: asked("P2") });
+  mock.timers.tick(5000);
+  assert.deepEqual(sent, []);
+});

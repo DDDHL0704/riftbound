@@ -6,6 +6,7 @@ import { client, type ClientState } from "../net/client";
 import { smallArt } from "../game/art";
 import { cardName, choiceCardNo } from "../game/cards";
 import { enabledCandidate } from "../game/actions";
+import { damageProblem } from "../game/combatDamage";
 import { fillByIndex, suggestCombat, suggestEffect, type Assignment, type Required } from "../game/decisions";
 import type { Choice, GameObject, Prompt, Snapshot } from "../game/types";
 import { ruleChoiceTitle } from "../game/ruleChoice";
@@ -24,6 +25,7 @@ import { CardSearch, PinnedCard } from "./table/CardSearch";
 import { canRequestRewind, RewindPicker, RewindRequestBar } from "./Rewind";
 import { practiceHandle, usePractice } from "../ai/practice";
 import type { CardChoice } from "./table/cardChoice";
+import { useDrawnRows } from "./table/drawnRows";
 import type { PointedLink } from "./table/hooks";
 import { useFollow } from "./useFollow";
 import { ChatBox } from "./Danmaku";
@@ -34,7 +36,7 @@ import { actionOf, LogIcon } from "./LogIcon";
 import { LogText, PaymentText, RevealedCards } from "./LogLine";
 import { useDisplayName, useNameOf } from "./Name";
 import { itemised } from "../game/logFacts";
-import { fullGroups, logGroups } from "../game/logGroups";
+import { fullGroups, logGroups, logRows } from "../game/logGroups";
 import { handleIn, renameIn } from "../game/logNames";
 
 type RailProps = {
@@ -455,12 +457,13 @@ function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null
   const totalsOk = required.every((r) => used(r.sourceObjectId) === r.damage);
   const targetsOk = kind === "combat" || plan.filter((a) => a.damage > 0).length === targetCount;
   const unplaced = targets.filter((t) => !placed[t]);
-  // Combat damage goes in order: a target must take lethal before the next one gets any. The plan breaking that is
-  // named here (the server would refuse it); the server's long guidance stays on the hint's tooltip.
-  const blocker =
+  // Combat damage goes in order: a target must take lethal before the next one gets any. A plan breaking that would be
+  // refused, so it cannot be sent and what breaks it is named; the server's long guidance stays on the hint's tooltip.
+  const problem =
     kind === "combat"
-      ? orderBlocker(targets, onTarget, lethal, (t) => priorityOptions[t] ?? (t in priorityOf ? [priorityOf[t]] : [1]), new Set(md.damageImmuneTargetIds ?? []))
+      ? damageProblem(targets, onTarget, lethal, (t) => priorityOptions[t] ?? (t in priorityOf ? [priorityOf[t]] : [1]), new Set(md.damageImmuneTargetIds ?? []))
       : null;
+  const blocker = problem && problem !== "last" ? problem.first : null;
 
   return (
     <div className="panel panel--damage">
@@ -480,9 +483,15 @@ function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null
         ))}
       </div>
       {kind === "effect" && targetCount > 0 && <p className={`small${targetsOk ? " muted" : " warn"}`}>正好分给 {targetCount} 个目标，每个至少 1 点</p>}
-      {blocker && (
+      {problem && (
         <p className="small warn" title={md.assignmentGuidance ?? undefined}>
-          先把 <Named id={blocker} objects={objects} /> 分到致命，再分给下一个
+          {blocker ? (
+            <>
+              先把 <Named id={blocker} objects={objects} /> 分到致命，再分给下一个
+            </>
+          ) : (
+            "多出的伤害只能全部分给最后一个单位"
+          )}
         </p>
       )}
       {/* A target not on the table (rare) keeps a row here. */}
@@ -511,7 +520,7 @@ function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null
         </span>
         <button
           className="btn btn--primary"
-          disabled={!totalsOk || !targetsOk}
+          disabled={!totalsOk || !targetsOk || Boolean(problem)}
           onClick={() =>
             void client.submit(
               kind === "combat"
@@ -575,34 +584,6 @@ function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null
       )}
     </div>
   );
-}
-
-/**
- * The target a combat damage plan must bring to lethal before its other hits are legal, or null when the plan keeps
- * the order (CN 467.2.c, and the server's guidance): bulwark (0) before ordinary (1) before back row (2), a unit with
- * both counting as either, same rank in any order; and one target lethal before the next gets any. Immune targets are
- * left out. The server stays the judge: this only names the first problem it sees.
- */
-function orderBlocker(
-  targets: string[],
-  onTarget: (t: string) => number,
-  lethal: Record<string, number>,
-  ranks: (t: string) => number[],
-  immune: Set<string>,
-): string | null {
-  const live = targets.filter((t) => !immune.has(t));
-  const full = (t: string) => onTarget(t) >= (lethal[t] ?? 0);
-  const hit = live.filter((t) => onTarget(t) > 0);
-  // A target not yet lethal blocks any hit on a target that must come after it.
-  for (const u of live) {
-    if (full(u)) continue;
-    const latest = Math.max(...ranks(u));
-    if (hit.some((t) => t !== u && Math.min(...ranks(t)) > latest)) return u;
-  }
-  // Two targets hit but neither lethal: the first one had to be finished before the second got any.
-  const partial = hit.filter((t) => !full(t));
-  if (partial.length > 1) return [...partial].sort((a, b) => onTarget(b) - onTarget(a))[0];
-  return null;
 }
 
 /**
@@ -1091,7 +1072,8 @@ function Records({ state, snapshot, objects }: { state: ClientState; snapshot: S
           </button>
         )}
       </div>
-      {tab === "log" ? <Log entries={state.log} objects={objects} meId={meId} oppId={Object.keys(snapshot.players).find((id) => id !== meId)} full={full} /> : <Chat lines={state.chat} snapshot={snapshot} meId={meId} draft={draft} focus={focusChat} />}
+      {/* The two readings share no rows: each opens on the newest one. */}
+      {tab === "log" ? <Log key={full ? "full" : "key"} entries={state.log} objects={objects} meId={meId} oppId={Object.keys(snapshot.players).find((id) => id !== meId)} full={full} /> : <Chat lines={state.chat} snapshot={snapshot} meId={meId} draft={draft} focus={focusChat} />}
     </section>
   );
 }
@@ -1110,7 +1092,7 @@ function useLogFollow(change: unknown, tolerance = 1) {
       </svg>
     </button>
   );
-  return { box, onScroll, jump: away ? jump : null };
+  return { box, onScroll, away, jump: away ? jump : null };
 }
 
 function Chat({ lines, snapshot, meId, draft, focus }: { lines: ClientState["chat"]; snapshot: Snapshot; meId: string; draft: ChatDraft; focus: number }) {
@@ -1185,51 +1167,56 @@ export function Log({
       if (!next.delete(key)) next.add(key);
       return next;
     });
-  const { box, onScroll, jump } = useLogFollow(`${groups.length}:${entries[entries.length - 1]?.id}:${full}`, 24);
+  const { box, onScroll, away, jump } = useLogFollow(`${groups.length}:${entries[entries.length - 1]?.id}`, 24);
+  const { rows, count: closed } = useMemo(() => logRows(groups, opened), [groups, opened]);
+  const { from, nearTop } = useDrawnRows(box, closed, away);
   return (
     <div className="log__pane">
-      <div className="log__scroll" ref={box} onScroll={onScroll}>
+      <div
+        className="log__scroll"
+        ref={box}
+        onScroll={() => {
+          onScroll();
+          nearTop();
+        }}
+      >
         <ol>
-          {groups.flatMap((group) => {
-            const folds = group.lines.some((l) => l.folded);
-            const open = opened.has(group.key);
-            return group.lines
-              .filter((l) => open || !l.folded)
-              .map(({ entry, count, folded }, i) => {
-                const named = renameIn(readable(entry.text, objects, pattern), me, watching ? meName : "你");
-                const text = bot ? renameIn(named, bot, "电脑") : opp ? renameIn(named, opp, oppNick) : named;
-                // Each side's lines carry its colour down their left edge (yours brass, the opponent's glacier).
-                const side = entry.actor ? (entry.actor === meId ? " is-me" : " is-opp") : "";
-                // A click anywhere on the row opens it; the button is what a keyboard reaches.
-                const fold = i === 0 && folds;
-                const row = {
-                  style: group.depth ? ({ "--depth": Math.min(group.depth, 3) } as CSSProperties) : undefined,
-                  onClick: fold ? () => toggle(group.key) : undefined,
-                };
-                const more = fold && <button className="log__more" aria-expanded={open} aria-label={open ? "收起过程" : "展开过程"} />;
-                // A new turn starts a new block in the record.
-                if (entry.kind === "TURN_PLAYER_ADVANCED")
-                  return (
-                    <li key={entry.id} className={`log__turn${side}${fold ? " is-fold" : ""}`} {...row}>
-                      {text.replace(/^回合推进至\s*/, "")}的回合
-                      {more}
-                    </li>
-                  );
-                const marks = `${i === 0 ? " log__item--lead" : ""}${folded ? " log__item--step" : ""}${group.depth ? " is-answer" : ""}${fold ? " is-fold" : ""}${i === 0 && group.countered ? " is-countered" : ""}`;
+          {rows
+            .filter((r) => r.at >= from)
+            .map(({ entry, count, folded, group, first, folds, open }) => {
+              const named = renameIn(readable(entry.text, objects, pattern), me, watching ? meName : "你");
+              const text = bot ? renameIn(named, bot, "电脑") : opp ? renameIn(named, opp, oppNick) : named;
+              // Each side's lines carry its colour down their left edge (yours brass, the opponent's glacier).
+              const side = entry.actor ? (entry.actor === meId ? " is-me" : " is-opp") : "";
+              // A click anywhere on the row opens it; the button is what a keyboard reaches.
+              const fold = first && folds;
+              const row = {
+                style: group.depth ? ({ "--depth": Math.min(group.depth, 3) } as CSSProperties) : undefined,
+                onClick: fold ? () => toggle(group.key) : undefined,
+              };
+              const more = fold && <button className="log__more" aria-expanded={open} aria-label={open ? "收起过程" : "展开过程"} />;
+              // A new turn starts a new block in the record.
+              if (entry.kind === "TURN_PLAYER_ADVANCED")
                 return (
-                  <li key={`${group.key}:${entry.id}`} className={`log__item log__item--${entry.tone}${side}${marks}`} {...row}>
-                    <LogIcon action={actionOf(entry.kind, entry.tone)} />
-                    <span className="log__text">
-                      {itemised(entry.pay) ? <PaymentText pay={entry.pay} objects={objects} /> : <LogText text={text} refs={entry.refs} byName={byName} />}
-                      {entry.cards && <RevealedCards cards={entry.cards} />}
-                      {count > 1 && <span className="log__count">×{count}</span>}
-                    </span>
-                    {i === 0 && group.countered && <span className="log__fate">被无效</span>}
+                  <li key={entry.id} className={`log__turn${side}${fold ? " is-fold" : ""}`} {...row}>
+                    {text.replace(/^回合推进至\s*/, "")}的回合
                     {more}
                   </li>
                 );
-              });
-          })}
+              const marks = `${first ? " log__item--lead" : ""}${folded ? " log__item--step" : ""}${group.depth ? " is-answer" : ""}${fold ? " is-fold" : ""}${first && group.countered ? " is-countered" : ""}`;
+              return (
+                <li key={`${group.key}:${entry.id}`} className={`log__item log__item--${entry.tone}${side}${marks}`} {...row}>
+                  <LogIcon action={actionOf(entry.kind, entry.tone)} />
+                  <span className="log__text">
+                    {itemised(entry.pay) ? <PaymentText pay={entry.pay} objects={objects} /> : <LogText text={text} refs={entry.refs} byName={byName} />}
+                    {entry.cards && <RevealedCards cards={entry.cards} />}
+                    {count > 1 && <span className="log__count">×{count}</span>}
+                  </span>
+                  {first && group.countered && <span className="log__fate">被无效</span>}
+                  {more}
+                </li>
+              );
+            })}
         </ol>
       </div>
       {jump}

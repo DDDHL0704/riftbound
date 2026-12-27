@@ -47,7 +47,8 @@ import { startWatch, takeFrame, type Watch, type WatchMessage } from "../game/wa
  * facts (who acted, the cards named, a payment's runes) come from the event itself, as the server projected it.
  */
 /** `settled` marks a refusal that a later accepted command of this player has moved past (P1-09). */
-/** A log line; an event's line also says which game and event step it came from, so the history can fill gaps. */
+/** A log line; an event's line also says which game and event step it came from, so the history can fill gaps. The log
+ * keeps the whole match; the table draws part of it at a time (drawnRows.ts). */
 export type LogEntry = {
   id: number;
   tick: number;
@@ -589,7 +590,7 @@ export class GameClient {
     const facts = logFacts(events);
     const at = m.eventPosition ? { game: m.eventPosition.gameNumber, step: m.eventPosition.step } : {};
     return events.flatMap((e, i) => {
-      // A draft's 104 confirmations name no card and would push the game out of the log.
+      // A draft's 104 confirmations name no card: the log is about the game.
       if (e.kind === "DRAFT_PICKED") return [];
       const cards = revealedCards(e);
       return { tick: m.serverTick, kind: e.kind, text: this.eventText(e), tone: "event" as const, ...(cards.length ? { cards } : {}), ...facts[i], ...at };
@@ -635,7 +636,7 @@ export class GameClient {
       log.splice(at < 0 ? log.length : at, 0, ...entries);
     }
     this.set({
-      log: log.slice(-300),
+      log,
       plays: playsFromHistory(
         batches.map((b) => ({ position: b.eventPosition!, events: b.payload || [] })),
         this.state.plays,
@@ -646,8 +647,7 @@ export class GameClient {
 
   private pushLog(entries: Omit<LogEntry, "id">[]) {
     if (!entries.length) return;
-    const log = [...this.state.log, ...entries.map((e) => ({ ...e, id: ++seq }))].slice(-300);
-    this.set({ log });
+    this.set({ log: [...this.state.log, ...entries.map((e) => ({ ...e, id: ++seq }))] });
   }
 
   toast(text: string, tone: "error" | "info" = "error") {

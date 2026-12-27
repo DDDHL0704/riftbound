@@ -332,7 +332,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   // An effect that waits for a play is theirs to answer, also where nothing can be played.
   const effectPlay = effectPlayFor(snapshot, meId);
   const respondable = Boolean(effectPlay) || [...actions.values()].flat().some((a) => a.cmdType !== "TAP_RUNE" && a.cmdType !== "RECYCLE_RUNE");
-  useAutoPass(autoPass, prompt, respondable, Boolean(pick || menuFor));
+  useAutoPass(autoPass, snapshot, prompt, respondable, Boolean(pick || menuFor));
   // A response window the player must answer: the table edge and the pass button breathe, and a soft
   // chime sounds as it opens. Windows auto-pass will answer stay quiet.
   const awaitingResponse =
