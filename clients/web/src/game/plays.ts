@@ -13,7 +13,7 @@ export type PlayRecord = {
   cards: (string | null)[];
   turn: number;
   turnPlayerId: string;
-  /** Room event step of the command that made it, from the next snapshot's rewind targets (rewindable rooms only). */
+  /** Room event step of the command that made it: its batch's own, or from the next snapshot's rewind targets. */
   step?: number;
   /**
    * Waiting for the snapshot that follows its batch: "step" for the rewind step, "turn" also for the turn (a new
@@ -98,7 +98,8 @@ export type HistoryBatch = { position: EventPosition; events: GameEvent[] };
  * or a connection that dropped batches. Every batch's plays are kept in `seen` with its rewinds, so a later rewind
  * back onto an old branch still finds them; `records` are the plays on the path the game stands on, walked from the
  * newest batch back through each one's previous step. The list is complete when that walk reaches the game's first
- * batch. Plays that arrived live after the history was read (a newer step, or still waiting for their snapshot) stay.
+ * batch. Plays that arrived live after the history was read (a newer step, or one not known yet) stay; those the history
+ * has too are the history's.
  */
 export function playsFromHistory(batches: HistoryBatch[], current: Plays | null, snapshot: Snapshot | null): Plays {
   const game = gameOf(snapshot);
@@ -130,7 +131,7 @@ export function playsFromHistory(batches: HistoryBatch[], current: Plays | null,
       if (play) seen.push({ id: ++seq, ...play, turn, turnPlayerId, step: b.position.step });
     }
   }
-  const later = current && current.game === game ? current.seen.filter((r) => r.pending || (r.step ?? 0) > head) : [];
+  const later = current && current.game === game ? current.seen.filter((r) => (r.step === undefined ? r.pending : r.step > head)) : [];
   const first = byStep.get(Math.min(...onPath));
   return {
     game,
@@ -143,8 +144,8 @@ export function playsFromHistory(batches: HistoryBatch[], current: Plays | null,
   };
 }
 
-/** Adds the plays in one event batch; `snapshot` is the latest one, from before these events. */
-export function recordPlays(plays: Plays | null, events: GameEvent[], snapshot: Snapshot | null): Plays {
+/** Adds the plays in one event batch, made at `step`; `snapshot` is the latest one, from before these events. */
+export function recordPlays(plays: Plays | null, events: GameEvent[], snapshot: Snapshot | null, step?: number): Plays {
   let next = plays && plays.game === gameOf(snapshot) ? plays : fresh(snapshot);
   let turnBegan = false;
   const added: PlayRecord[] = [];
@@ -157,7 +158,7 @@ export function recordPlays(plays: Plays | null, events: GameEvent[], snapshot: 
     if (e.kind === "MATCH_REWOUND" && typeof p.targetStep === "number") {
       // The game went back to before that command. Until the snapshot names the accepting step, the rewind counts
       // as after every play seen.
-      const rewinds = [...next.rewinds, { to: p.targetStep }];
+      const rewinds = [...next.rewinds, { at: step, to: p.targetStep }];
       next = { ...next, rewinds, records: onPath(next.seen, rewinds, next.lastStep + 0.5) };
       continue;
     }
@@ -168,6 +169,7 @@ export function recordPlays(plays: Plays | null, events: GameEvent[], snapshot: 
       ...play,
       turn: snapshot?.turnNumber ?? 0,
       turnPlayerId: snapshot?.timing.turnPlayerId ?? "",
+      step,
       pending: turnBegan || !snapshot ? "turn" : "step",
     });
   }
@@ -187,7 +189,7 @@ export function settlePlays(plays: Plays | null, snapshot: Snapshot): Plays {
     const { pending, ...settled } = r;
     return {
       ...settled,
-      ...(step !== undefined ? { step } : {}),
+      step: settled.step ?? step,
       ...(pending === "turn" ? { turn: snapshot.turnNumber, turnPlayerId: snapshot.timing.turnPlayerId } : {}),
     };
   };

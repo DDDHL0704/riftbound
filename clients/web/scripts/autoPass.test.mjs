@@ -22,20 +22,22 @@ await vite.close();
 const asked = (promptId) => ({ promptId, actionable: true, view: { type: "STACK_PRIORITY" }, candidates: [{ action: "PASS_PRIORITY", enabled: true }] });
 const request = { requestStep: 9, requesterPlayerId: "opp", targetStep: 4 };
 
-let change, sent, root;
+let change, sent, root, left;
 const Table = () => {
   const [now, set] = useState({ snapshot: {}, prompt: null, pending: false });
   change = (more) => {
     client.state = { ...client.state, ...more };
     flushSync(() => set((was) => ({ ...was, ...more })));
   };
-  useAutoPass(true, now.snapshot, now.prompt, false, now.pending);
+  left = useAutoPass(true, now.snapshot, now.prompt, false, now.pending);
   return null;
 };
+let answer;
 beforeEach(() => {
   sent = [];
   client.state = { ...client.state, snapshot: {}, prompt: null, pending: false };
-  client.submit = async (cmd) => void sent.push(cmd.cmdType);
+  answer = { accepted: true };
+  client.submit = async (cmd) => (sent.push(cmd.cmdType), answer);
   mock.timers.enable({ apis: ["setTimeout"] });
   root = createRoot({ nodeType: 1, tagName: "DIV", ownerDocument: deaf, ...deaf });
   flushSync(() => root.render(createElement(Table)));
@@ -111,4 +113,26 @@ test("a prompt is passed once, whatever became of the pass, until it is sent aga
   change({ prompt: asked("P1") });
   mock.timers.tick(800);
   assert.deepEqual(sent, ["PASS_PRIORITY", "PASS_PRIORITY"]);
+});
+
+test("a pass that does not go through is left to the player, until the next prompt", async () => {
+  const settle = async () => {
+    for (let i = 0; i < 3; i++) await new Promise((drawn) => setImmediate(drawn));
+  };
+  // Turned down by the server, or never taken: too many commands in a short time.
+  for (const [i, none] of [{ accepted: false }, null].entries()) {
+    answer = none;
+    change({ prompt: asked(`P${i}`) });
+    assert.equal(left, false);
+    mock.timers.tick(800);
+    await settle();
+    assert.equal(left, true);
+  }
+  answer = { accepted: true };
+  change({ prompt: asked("P2") });
+  assert.equal(left, false);
+  mock.timers.tick(800);
+  await settle();
+  assert.equal(left, false);
+  assert.equal(sent.length, 3);
 });

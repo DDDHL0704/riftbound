@@ -3,7 +3,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { runnerImport } from "vite";
 
-const { buildCommand, initialSelection, joinMoves, objectActions } = (await runnerImport("./src/game/actions.ts", { configFile: false })).module;
+const { buildCommand, initialSelection, joinMoves, moveFee, objectActions } = (await runnerImport("./src/game/actions.ts", { configFile: false })).module;
 
 const [ROAMER, WALKER, HOME] = ["甲-MAIN-1", "甲-MAIN-2", "甲-MAIN-3"];
 const [A, B, NEST] = ["BATTLEFIELD:甲-战场", "BATTLEFIELD:乙-战场", "BATTLEFIELD:巢穴"];
@@ -77,4 +77,13 @@ test("the main battlefield the server lists with 游走 is no place on any table
   // The other battlefield gone, 游走 leads nowhere.
   const alone = movesOf(way(ROAMER, "BATTLEFIELD", "BATTLEFIELD_TO_BASE", "战场 -> 基地", ["BASE"]), way(ROAMER, A, "ROAM", "游走", [nowhere], ["ROAM"]));
   assert.deepEqual(alone.get(ROAMER).map((a) => a.steps[0].choices.map((c) => c.id)), [["BASE"]]);
+});
+
+test("a move says what it costs: 重力场 once however many go, 搜魔人巡管 for each after the first", () => {
+  const fees = { manaPerMoveByDestination: { [A]: 0, [B]: 1 }, powerPerMoveByDestination: { [A]: 0, [B]: 1 }, powerPerExtraUnitByDestination: { [A]: 1, [B]: 1 } };
+  const move = { candidate: { metadata: fees } };
+  assert.deepEqual([1, 2, 3].map((n) => moveFee(move, A, n)), ["", "1 符能", "2 符能"]);
+  assert.deepEqual([1, 2, 3].map((n) => moveFee(move, B, n)), ["1 法力 + 1 符能", "1 法力 + 2 符能", "1 法力 + 3 符能"]);
+  assert.equal(moveFee(move, "BASE", 3), "");
+  assert.equal(moveFee({ candidate: {} }, B, 2), "", "a server that names none");
 });

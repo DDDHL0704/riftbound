@@ -10,6 +10,7 @@ import {
   isRecycle,
   isTap,
   joinMoves,
+  moveFee,
   namesCost,
   objectActions,
   onOffer,
@@ -38,7 +39,7 @@ import { Rail } from "./Rail";
 import { Battlefield, OpponentHand, ScoreSpine, Side, type RenderObject, type ZoneView } from "./Zones";
 import { RankedWarning } from "./table/Clock";
 import { ActionMenu } from "./table/ActionMenu";
-import { playsAt, useCardDrag, type Drag } from "./table/drag";
+import { dropIdsAt, playsAt, useCardDrag, type Drag } from "./table/drag";
 import {
   hoverNow,
   touchPointer,
@@ -332,18 +333,18 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   // An effect that waits for a play is theirs to answer, also where nothing can be played.
   const effectPlay = effectPlayFor(snapshot, meId);
   const respondable = Boolean(effectPlay) || [...actions.values()].flat().some((a) => a.cmdType !== "TAP_RUNE" && a.cmdType !== "RECYCLE_RUNE");
-  useAutoPass(autoPass, snapshot, prompt, respondable, Boolean(pick || menuFor || busy));
+  const passRefused = useAutoPass(autoPass, snapshot, prompt, respondable, Boolean(pick || menuFor || busy));
+  const autoAnswered = (promptType === "STACK_PRIORITY" || promptType === "SPELL_DUEL_FOCUS") && autoPass && !respondable && !passRefused;
   // A response window the player must answer: the table edge and the pass button breathe, and a soft
   // chime sounds as it opens. Windows auto-pass will answer stay quiet.
   const awaitingResponse =
-    Boolean(prompt?.actionable) && (promptType === "STACK_PRIORITY" || promptType === "SPELL_DUEL_FOCUS") && !(autoPass && !respondable);
+    Boolean(prompt?.actionable) && (promptType === "STACK_PRIORITY" || promptType === "SPELL_DUEL_FOCUS") && !autoAnswered;
   const wasAwaiting = useRef(false);
   useEffect(() => {
     if (awaitingResponse && !wasAwaiting.current) cue("respond");
     wasAwaiting.current = awaitingResponse;
   }, [awaitingResponse]);
   // Anything that waits on the player, except windows auto-pass answers, calls them back when they are away.
-  const autoAnswered = (promptType === "STACK_PRIORITY" || promptType === "SPELL_DUEL_FOCUS") && autoPass && !respondable;
   useAwayAlert(Boolean(prompt?.actionable) && !autoAnswered);
 
   // What the turn could still use, read only from the server's offer: cards it lets the player play, and
@@ -598,9 +599,12 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     } else start(list[0], dropIds);
   };
 
+  /** The place under a drop that the unit may move to. */
+  const dropPlace = (id: string, dropIds: string[]): Choice | undefined =>
+    (moveOf(id)?.requirement?.destinationChoices ?? []).find((d: Choice) => choiceObjectIds(d).some((x) => dropIds.includes(x)) || dropIds.includes(d.id));
   const moveUnitsTo = (unitIds: string[], dropIds: string[]) => {
     const move = moveOf(unitIds[0]);
-    const dest = (move?.requirement?.destinationChoices ?? []).find((d: Choice) => choiceObjectIds(d).some((x) => dropIds.includes(x)) || dropIds.includes(d.id));
+    const dest = dropPlace(unitIds[0], dropIds);
     if (!move || !dest) {
       client.toast("这个单位不能移动到那里。");
       return;
@@ -693,6 +697,13 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
 
   /** The hand card that would be played if it were let go now. */
   const dropPlays = drag?.active && drag.kind === "hand" && playsAt(drag.x, drag.y) ? drag.id : null;
+
+  /** What the unit under the finger pays to move where it would be let go now. */
+  const dropFee = () => {
+    const move = drag?.kind === "unit" ? moveOf(drag.id) : undefined;
+    const place = move && dropPlace(drag!.id, dropIdsAt(drag!.x, drag!.y));
+    return place ? moveFee(move!, place.id, 1) : "";
+  };
 
   // ---------- payment preview ----------
   // Runes a play will exhaust or recycle, shown before anything is sent: the half-built pick's chosen costs, or
@@ -1094,7 +1105,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
                 choices={stepChoices}
                 otherActions={pickOtherActions}
                 onOtherAction={(a) => start(a)}
-                extraPower={(dest) => Number(pick.action.candidate.metadata?.powerPerExtraUnitByDestination?.[dest] ?? 0) * pick.group.length}
+                moveFee={(dest) => moveFee(pick.action, dest, pick.group.length + 1)}
                 objects={objects}
                 badges={pickBadges}
                 link={link}
@@ -1219,7 +1230,9 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           <div className="dragghost" style={{ left: drag.x - drag.ox, top: drag.y - drag.oy }} aria-hidden>
             <Card object={dragObject} cardNo={dragObject?.cardNo} size={drag.kind === "hand" ? "hand" : "board"} animate={false} />
             {(drag.kind === "unit" || dropPlays) && (
-              <span className="dragghost__hint">{drag.kind === "hand" ? (autoTapOf(drag.id) ? `松手打出 · 自动横置 ${autoTapOf(drag.id)} 枚符文` : "松手打出") : "拖到战场或基地"}</span>
+              <span className="dragghost__hint">
+                {drag.kind === "hand" ? (autoTapOf(drag.id) ? `松手打出 · 自动横置 ${autoTapOf(drag.id)} 枚符文` : "松手打出") : dropFee() ? `松手移动 · 需付 ${dropFee()}` : "拖到战场或基地"}
+              </span>
             )}
           </div>
         )}

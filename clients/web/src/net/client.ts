@@ -652,10 +652,11 @@ export class GameClient {
     if (m.playerId !== this.state.handle || !sameRoom(m.roomId, this.state.roomId)) return;
     const events = m.payload || [];
     this.set({ eventBatches: [...this.state.eventBatches, { seq: ++seq, events }].slice(-20) });
-    // After a reconnect the history can bring a step before its own message comes in; it is written down once.
+    // After a reconnect the history can bring a step before its own message comes in: it is written down once. The other
+    // way round, fillHistory leaves out what is here already.
     const at = m.eventPosition;
     if (at && this.state.log.some((e) => e.game === at.gameNumber && e.step === at.step)) return;
-    this.set({ plays: recordPlays(this.state.plays, events, this.state.snapshot) });
+    this.set({ plays: recordPlays(this.state.plays, events, this.state.snapshot, at?.step) });
     this.pushLog(this.eventEntries(m));
   }
 

@@ -189,12 +189,14 @@ export async function setStopAtEveryWindow(enabled: boolean) {
  * pass after a short beat. Any playable card or ability (`respondable`) stops it, and so does a half-built choice or a
  * command still on its way (`busy`), and a rewind one of the players has asked for: the pass would end the request
  * before it is answered. Once that is settled the beat starts again.
+ * Returns whether the pass for this prompt did not go through, which leaves it to the player.
  */
 export function useAutoPass(enabled: boolean, snapshot: Snapshot, prompt: Prompt | null, respondable: boolean, busy: boolean) {
   const rewinding = rewindPending(snapshot, prompt);
   // Each prompt is passed once: a pass that was refused is the player's to make, and one that went through is not
   // repeated while the next prompt is on its way.
   const passed = useRef<Prompt | null>(null);
+  const [refused, setRefused] = useState<Prompt | null>(null);
   useEffect(() => {
     if (!enabled || !prompt?.actionable || busy || rewinding) return;
     const type = prompt.view?.type;
@@ -205,10 +207,11 @@ export function useAutoPass(enabled: boolean, snapshot: Snapshot, prompt: Prompt
     const t = setTimeout(() => {
       if (passed.current === prompt || client.state.pending || client.state.prompt?.promptId !== prompt.promptId) return;
       passed.current = prompt;
-      void client.submit({ cmdType: passAction });
+      void client.submit({ cmdType: passAction }).then((receipt) => receipt?.accepted || setRefused(prompt));
     }, 700);
     return () => clearTimeout(t);
   }, [enabled, prompt, respondable, busy, rewinding]);
+  return prompt !== null && refused === prompt;
 }
 
 /**

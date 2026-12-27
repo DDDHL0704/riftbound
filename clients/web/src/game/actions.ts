@@ -637,6 +637,17 @@ export function joinMoves(actions: Map<string, ObjectAction[]>): Map<string, Obj
   return new Map([...actions].map(([id, list]) => [id, joined(list)]));
 }
 
+/**
+ * What moving `count` units to a place together costs, for what the other player has there. It is paid once for the whole
+ * move: 重力场 takes the same however many go, 搜魔人巡管 only for those after the first.
+ */
+export function moveFee({ candidate: { metadata } }: ObjectAction, destination: string, count: number): string {
+  const at = (fees: string) => Number(metadata?.[fees]?.[destination] ?? 0);
+  const mana = at("manaPerMoveByDestination");
+  const power = at("powerPerMoveByDestination") + at("powerPerExtraUnitByDestination") * (count - 1);
+  return [mana && `${mana} 法力`, power && `${power} 符能`].filter(Boolean).join(" + ");
+}
+
 /** Every enabled, object-anchored action in the prompt, grouped by source object id. `objects` is what is on the table. */
 export function objectActions(prompt: Prompt | null, objects: Record<string, GameObject> = {}): Map<string, ObjectAction[]> {
   const map = new Map<string, ObjectAction[]>();
