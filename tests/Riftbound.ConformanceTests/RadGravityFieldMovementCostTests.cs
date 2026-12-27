@@ -171,13 +171,19 @@ public sealed class RadGravityFieldMovementCostTests
         Assert.Equal("FIELD2", result.State.ObjectLocations["A"].BattlefieldObjectId);
     }
 
-    // CN 204.4.c. FIELD2 asks for a fee; a unit is offered it while the fee can be paid or a resource can still be added.
+    // CN 204.4.c. FIELD2 asks for a fee; a unit is offered it while the fee can be paid or a resource that pays for it can still be added.
+    // Lux only adds mana for spells. HEIMER has the skill of the exhausted seal, but has to exhaust itself to move.
     [Theory]
     [InlineData("nothing", "A>FIELD1 B>FIELD1")]
     [InlineData("mana", "A>FIELD1 B>FIELD1")]
     [InlineData("both", "A>FIELD1 A>FIELD2 B>FIELD1 B>FIELD2")]
     [InlineData("rune", "A>FIELD1 A>FIELD2 B>FIELD1 B>FIELD2")]
-    [InlineData("lux", "A>FIELD1 A>FIELD2 B>FIELD1 B>FIELD2 LUX>FIELD1")]
+    [InlineData("lux", "A>FIELD1 B>FIELD1 LUX>FIELD1")]
+    [InlineData("darius", "A>FIELD1 A>FIELD2 B>FIELD1 B>FIELD2")]
+    [InlineData("kaisa", "A>FIELD1 B>FIELD1")]
+    [InlineData("an empty stele", "A>FIELD1 B>FIELD1")]
+    [InlineData("a stele and mana", "A>FIELD1 A>FIELD2 B>FIELD1 B>FIELD2")]
+    [InlineData("heimerdinger", "A>FIELD1 A>FIELD2 B>FIELD1 B>FIELD2 HEIMER>FIELD1")]
     [InlineData("roam", "B>FIELD1")]
     [InlineData("roam and rune", "A>FIELD2 B>FIELD1 B>FIELD2")]
     [InlineData("a fee everywhere", "")]
@@ -187,6 +193,12 @@ public sealed class RadGravityFieldMovementCostTests
         if (resources == "mana") state = WithPool(state, new(1, 0));
         if (resources == "both") state = WithPool(state, new(1, 1));
         if (resources == "lux") state = AddBase(state, "LUX", "OGS·014/024");
+        if (resources == "darius")
+            state = RadGearTestPosition.Put(WithPool(state, new(0, 1)), "DARIUS", "OGN·253/298", "P1", "LEGEND") with { PlayerCardsPlayedThisTurn = new Dictionary<string, int> { ["P1"] = 1 } };
+        if (resources == "kaisa") state = RadGearTestPosition.Put(WithPool(state, new(1, 0)), "KAISA", "OGN·247/298", "P1", "LEGEND");
+        if (resources.Contains("stele", StringComparison.Ordinal)) state = AddBase(state, "STELE", P4ActivatedAbilityCatalog.AncientSteleCardNo);
+        if (resources == "a stele and mana") state = WithPool(state, new(2, 0));
+        if (resources == "heimerdinger") state = Heimerdinger(WithPool(state, new(1, 0)));
         if (resources == "a fee everywhere") state = Tax(state, "TAX1", "FIELD1");
         if (resources.StartsWith("roam", StringComparison.Ordinal))
         {
@@ -210,6 +222,29 @@ public sealed class RadGravityFieldMovementCostTests
                 new MoveUnitCommand(unit, from is null ? "BASE" : "BATTLEFIELD:" + from, "BATTLEFIELD:" + field, from is null ? [] : ["ROAM"]), default);
             Assert.True(offered.Contains(unit + ">" + field) == result.Accepted, $"{unit}>{field}: {result.ErrorMessage}");
         }
+    }
+
+    [Fact]
+    public async Task AUnitMovingWithOthersDoesNotPayWithASkillItHasFromAnotherCard()
+    {
+        var both = new MoveUnitCommand("HEIMER", "BASE", "BATTLEFIELD:FIELD2", SourceObjectIds: ["HEIMER", "A"]);
+        var state = Heimerdinger(WithPool(WithoutRune(Position()), new(1, 0)));
+        await RadGearTestPosition.Reject(state, "P1", both);
+        await RadGearTestPosition.Reject(state, "P1", both with { SourceObjectId = "A", SourceObjectIds = ["A", "HEIMER"] });
+
+        // With a rune the fee can be paid, and only the rune is offered for it.
+        var game = new StandbyDefendObserverTests.Driver(Heimerdinger(WithPool(Position(), new(1, 0))));
+        await game.Act("P1", both);
+        Assert.Equal(["DECLINE", "TAP_RUNE:RUNE", "RECYCLE_RUNE:RUNE"], game.State.PendingRuleChoice!.Request.Options.Select(option => option.Id));
+        await Decide(game, "RECYCLE_RUNE:RUNE"); await Decide(game, "PAY");
+        Assert.All(new[] { "HEIMER", "A" }, id => Assert.Equal("FIELD2", game.State.ObjectLocations[id].BattlefieldObjectId));
+    }
+
+    private static MatchState Heimerdinger(MatchState state)
+    {
+        state = AddBase(AddBase(state, "HEIMER", "OGN·111/298"), "SEAL", "OGN·040/298");
+        return state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["SEAL"] = state.CardObjects["SEAL"] with { IsExhausted = true } } };
     }
 
     [Fact]

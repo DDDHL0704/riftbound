@@ -11,7 +11,7 @@ public sealed partial class CoreRuleEngine
     private const string CancelImposedMovementPowerChoice = "CANCEL_IMPOSED_MOVEMENT_POWER";
     private sealed record FixedPowerAllocation(int Wildcard, IReadOnlyDictionary<string, int> PowerByTrait);
 
-    // CN 204.4.c: a standard move is offered, and taken, while its fee can be paid or a resource can still be added for it.
+    // CN 204.4.c: a standard move is offered, and taken, while its fee can be paid or a resource that pays for it can still be added.
     internal static bool CanMeetStandardMovementCost(MatchState state, string player, string unitId, string? battlefield)
     {
         if (!StandardMovementCostRules.TryCost(state, player, battlefield, 1, out var mana, out var power)) return false;
@@ -19,7 +19,7 @@ public sealed partial class CoreRuleEngine
         var pool = state.RunePools.GetValueOrDefault(player, RunePool.Empty);
         if (PaymentCostRules.AuthorizePayment(ImposedMovementPlan(state, player, unitId, mana, power), pool, state: state).Accepted) return true;
         var paying = ImposedMovementContext(state, player);
-        return ImposedMovementRuneOptions(paying, player).Any() || ImposedMovementResources(paying, player, true, [unitId]).Any();
+        return ImposedMovementRuneOptions(paying, player).Any() || ImposedMovementResources(paying, player, true, [unitId]).Any(r => !r.Restricted);
     }
 
     private static MatchState ImposedMovementContext(MatchState state, string player)
@@ -46,10 +46,11 @@ public sealed partial class CoreRuleEngine
         }
     }
 
-    // A unit exhausts to make its standard move, so it cannot also exhaust itself to help pay for it.
+    // A unit exhausts to make its standard move, so it cannot also exhaust itself to help pay for it. Every borrowed skill, which has no
+    // definition here, exhausts its source.
     private static ReplacementResourceAction[] ImposedMovementResources(MatchState context, string player, bool standardMove, string[] movers)
         => ReplacementResourceActions(context, player)
-            .Where(r => !standardMove || r.Ability?.ExhaustsSourceAsCost != true
+            .Where(r => !standardMove || r.Ability?.ExhaustsSourceAsCost == false
                 || r.Command is not ActivateAbilityCommand activated || !movers.Contains(activated.SourceObjectId, StringComparer.Ordinal))
             .ToArray();
 
@@ -79,15 +80,17 @@ public sealed partial class CoreRuleEngine
             // A uniquely funded standard intent still completes directly.
             if (canPay && standardMove && !acquired && !multipleAllocations) { Commit(plan); return ImposedMovementPaymentResult.Paid; }
 
+            var runes = ImposedMovementRuneOptions(context, player).ToArray();
             var resources = ImposedMovementResources(context, player, standardMove, movers);
+            if (!canPay && standardMove && !acquired && runes.Length == 0 && resources.All(r => r.Restricted))
+                return ImposedMovementPaymentResult.Unfunded;
             var options = new List<RuleChoiceOption>();
             if (canPay) options.Add(new("PAY", $"支付 {costLabel}，执行此次移动"));
             if (multipleAllocations)
                 options.Add(new(AllocateImposedMovementPowerChoice, $"自行分配此次 {amount} 点符能的各特性数量"));
             options.Add(new("DECLINE", "不支付，放弃此次移动"));
-            options.AddRange(ImposedMovementRuneOptions(context, player));
+            options.AddRange(runes);
             options.AddRange(resources.Select(r => r.Choice));
-            if (!canPay && options.Count == 1 && standardMove && !acquired) return ImposedMovementPaymentResult.Unfunded;
             var selected = RuleChoices.Value!.Choose(player,
                 $"此次移动需额外支付 {costLabel}；可先获得资源或放弃此次移动。",
                 options, amount, ImposedMovementPaymentKind, context with { PendingPayment = null }, manaCost: mana);
