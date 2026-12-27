@@ -163,6 +163,9 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
   const copiesLeft = (no: string) => Math.max(0, fieldUsesLeft(no, owned.get(no) ?? 0, usedBefore) - (used.get(no) ?? 0));
   /** The printing a click adds: the plainest one with a copy still in the pool. */
   const nextCopy = (printings: string[]) => printings.find((no) => copiesLeft(no) > 0);
+  const extraLegends = deck.additionalLegendCardNos ?? [];
+  /** The copy of a legend that is named as an additional one: starting with that legend frees it. */
+  const namedCopy = (printings: string[]) => printings.find((no) => extraLegends.includes(no));
   const printingsOf = (key: string) => pool.pool.map((p) => p.cardNo).filter((no) => cardKey(no) === key).sort(byPrinting);
 
   const addMain = (no: string | undefined) => {
@@ -197,7 +200,7 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
     if (e.action === "main") addMain(nextCopy(e.printings));
     else if (e.action === "champion") chooseChampion(e.printings);
     else if (e.action === "legend") {
-      const no = nextCopy(e.printings);
+      const no = nextCopy(e.printings) ?? namedCopy(e.printings);
       if (no) set({ legendCardNo: no });
     } else if (e.action === "field") {
       const no = nextCopy(e.printings);
@@ -255,7 +258,7 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
             ? spent || left <= 0 || (fields > 1 && deck.battlefields.length >= fields)
             : action === "champion"
               ? left <= 0 && !printings.some((no) => deck.mainDeck.includes(no))
-              : left <= 0;
+              : left <= 0 && !(action === "legend" && namedCopy(printings));
       out.push({ key, face, printings, action, left, total, chosen, picked, spent, blocked, warn: breaksTraits(face, traits, traitLimit(pool)) });
     }
     const rank: Record<Action, number> = { legend: 0, champion: 1, main: 1, field: 2, rune: 3 };
@@ -275,7 +278,6 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
   }, [entries, cards]);
 
   // 妮蔻 in the deck lets it name legends besides the one it starts with, here out of the pool: no more than it holds.
-  const extraLegends = deck.additionalLegendCardNos ?? [];
   const extraAllowance = useMemo(() => {
     const others = new Set([...owned.keys()].filter((no) => cards[no]?.category === "传奇").map(cardName));
     others.delete(cardName(deck.legendCardNo));
@@ -350,7 +352,7 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
     const off = !(e.action === "field" ? fieldsEditable : editable);
     // All copies in the deck: dimmed a little. Greying out is for a card that cannot be added for another reason.
     const kept = e.chosen || e.picked > 0;
-    const done = kept && e.left <= 0;
+    const done = (kept || namedCopy(e.printings)) && e.left <= 0;
     return (
       <button
         key={e.key}

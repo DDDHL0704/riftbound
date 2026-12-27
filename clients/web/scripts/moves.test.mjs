@@ -69,14 +69,11 @@ test("the other things a unit can do stay beside its one move", () => {
   assert.deepEqual(go(actions.get(HOME)[0], B), { cmdType: "MOVE_UNIT", sourceObjectId: HOME, origin: "BASE", destination: B });
 });
 
-test("the main battlefield the server lists with 游走 is no place on any table: it is never offered", () => {
-  const nowhere = "BATTLEFIELD:甲-MAIN";
-  const [move] = movesOf(way(ROAMER, "BATTLEFIELD", "BATTLEFIELD_TO_BASE", "战场 -> 基地", ["BASE"]), way(ROAMER, A, "ROAM", "游走", [B, nowhere], ["ROAM"])).get(ROAMER);
-  assert.deepEqual(move.steps[0].choices.map((c) => c.id), ["BASE", B]);
-  assert.deepEqual(move.requirement.destinationChoices.map((c) => c.id), ["BASE", B]);
-  // The other battlefield gone, 游走 leads nowhere.
-  const alone = movesOf(way(ROAMER, "BATTLEFIELD", "BATTLEFIELD_TO_BASE", "战场 -> 基地", ["BASE"]), way(ROAMER, A, "ROAM", "游走", [nowhere], ["ROAM"]));
-  assert.deepEqual(alone.get(ROAMER).map((a) => a.steps[0].choices.map((c) => c.id)), [["BASE"]]);
+test("a battlefield counts as a place whatever its id ends with", () => {
+  const main = "BATTLEFIELD:甲-MAIN";
+  const [move] = movesOf(way(HOME, "BASE", "BASE_TO_BATTLEFIELD", "基地 -> 战场", [main, B])).get(HOME);
+  assert.deepEqual(move.steps[0].choices.map((c) => c.id), [main, B]);
+  assert.deepEqual(go(move, main), { cmdType: "MOVE_UNIT", sourceObjectId: HOME, origin: "BASE", destination: main });
 });
 
 test("a move says what it costs: 重力场 once however many go, 搜魔人巡管 for each after the first", () => {
