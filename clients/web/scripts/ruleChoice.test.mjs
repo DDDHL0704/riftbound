@@ -133,15 +133,15 @@ test("the unit's controller does not pay for the other player's weapon, and the 
 
 test("the same weapon used twice on a unit answers on the table as it does in the box", () => {
   const twice = [called, calledBy(SECOND)];
-  assert.equal(answersOnTable(twice).get(A), called.id);
-  assert.equal(answersOnTable([...twice, GIVE_UP]).get(A), called.id);
-  assert.equal(askedOnTable([...twice, GIVE_UP], DESTRUCTION, (id) => id === A), true);
+  assert.equal(answersOnTable(twice, objects).get(A), called.id);
+  assert.equal(answersOnTable([...twice, GIVE_UP], objects).get(A), called.id);
+  assert.equal(askedOnTable([...twice, GIVE_UP], objects, DESTRUCTION, (id) => id === A), true);
   // The words name no unit: the same weapon on another one is another answer, in the box too.
   const onB = { ...calledBy(SECOND), id: `PAID_RECALL:${B}:${SECOND}`, objectIds: [B] };
-  assert.deepEqual([...answersOnTable([called, onB])].filter(([id]) => objects[id]), [[A, called.id], [B, onB.id]]);
+  assert.deepEqual([...answersOnTable([called, onB], objects)].filter(([id]) => objects[id]), [[A, called.id], [B, onB.id]]);
   assert.deepEqual(shown([called, onB]).units.map((u) => u.buttons[0][1]), [called.id, onB.id]);
   // With 中娅沙漏 there as well, a click on the unit could mean either.
-  assert.equal(answersOnTable([...twice, glass(A)]).has(A), false);
+  assert.equal(answersOnTable([...twice, glass(A)], objects).has(A), false);
 });
 
 test("the same weapon used twice on a unit is offered once, and so is the same banishing spell", () => {
@@ -214,9 +214,9 @@ test("国王诏令 and 飓风席卷: every unit is a card, alike or not, and the
   const sweep = [pick(A), pick(C), pick(THEIR_UNIT), SKIP];
   assert.deepEqual(picks(sweep, "HURRICANE_SWEEP_RETURN_UNIT"), { cards: [[A, A], [C, C], [THEIR_UNIT, THEIR_UNIT]], buttons: ["不返手"] });
   // The way out is only in the box, which waits at the edge all the same, unless a card is out of reach.
-  assert.ok(askedOnTable(edict, "KINGS_EDICT_CHOOSE_UNIT", anywhere));
-  assert.ok(askedOnTable(sweep, "HURRICANE_SWEEP_RETURN_UNIT", anywhere));
-  assert.equal(askedOnTable(sweep, "HURRICANE_SWEEP_RETURN_UNIT", (id) => id !== C), false);
+  assert.ok(askedOnTable(edict, objects, "KINGS_EDICT_CHOOSE_UNIT", anywhere));
+  assert.ok(askedOnTable(sweep, objects, "HURRICANE_SWEEP_RETURN_UNIT", anywhere));
+  assert.equal(askedOnTable(sweep, objects, "HURRICANE_SWEEP_RETURN_UNIT", (id) => id !== C), false);
   const title = (kind, reason) => ruleChoiceTitle(kind, reason, objects, []);
   assert.deepEqual(title("KINGS_EDICT_CHOOSE_UNIT", "选择一名不受施法者控制、尚未被选中的单位。"), { title: "选择要摧毁的单位", note: undefined, stack: true });
   assert.deepEqual(title("HURRICANE_SWEEP_RETURN_UNIT", "可以选择一名单位返回其拥有者手牌。"), { title: "选择返回手牌的单位", note: undefined, stack: true });
@@ -226,7 +226,7 @@ test("阿不思·菲罗斯: the units whose boons can go are cards, on the table
   const KIND = "CONSUME_ANY_NUMBER_OF_BOONS";
   const boons = [pick(A), pick(B), pick(C), { id: "DONE", label: "不再消耗" }];
   assert.deepEqual(picks(boons, KIND), { cards: [[A, A], [B, B], [C, C]], buttons: ["不再消耗"] });
-  assert.ok(askedOnTable(boons, KIND, anywhere));
+  assert.ok(askedOnTable(boons, objects, KIND, anywhere));
   // With one boon left it is asked the same way.
   assert.deepEqual(picks([pick(C), boons[3]], KIND), { cards: [[C, C]], buttons: ["不再消耗"] });
   const parts = ruleChoiceParts(boons, objects, KIND);
@@ -297,7 +297,7 @@ test("one 中娅沙漏 for several units asks which of them it saves", () => {
   const choices = [glass(A), glass(B)];
   assert.deepEqual(picks(choices, DESTRUCTION), { cards: [[A, glass(A).id], [B, glass(B).id]], buttons: [] });
   assert.deepEqual(ruleChoiceTitle(DESTRUCTION, "当前可用 0 法力、0 符能。选择先执行的摧毁替换及对象；可选支付可先发动资源技能。", objects, choices), { title: "选择要救的单位", source: GLASS });
-  assert.ok(askedOnTable(choices, DESTRUCTION, anywhere));
+  assert.ok(askedOnTable(choices, objects, DESTRUCTION, anywhere));
 });
 
 test("several 中娅沙漏: each unit stands beside all of them", () => {
@@ -305,23 +305,23 @@ test("several 中娅沙漏: each unit stands beside all of them", () => {
   const saved = (unit) => ({ unit, buttons: [], runes: { [line]: [[GLASS, glass(unit).id], [GLASS_2, glass(unit, GLASS_2).id]] } });
   const one = [glass(A), glass(A, GLASS_2)];
   assert.deepEqual(shown(one), { units: [saved(A)], runes: {}, buttons: [] });
-  assert.ok(askedOnTable(one, DESTRUCTION, anywhere));
+  assert.ok(askedOnTable(one, objects, DESTRUCTION, anywhere));
   const two = [...one, glass(B), glass(B, GLASS_2)];
   assert.deepEqual(shown(two), { units: [saved(A), saved(B)], runes: {}, buttons: [] });
-  assert.equal(askedOnTable(two, DESTRUCTION, anywhere), false);
+  assert.equal(askedOnTable(two, objects, DESTRUCTION, anywhere), false);
 });
 
 test("莫德凯撒: the friendly units to destroy instead are cards, and destroying itself is only a button", () => {
   const choices = [sacrificeOf(A), sacrificeOf(B), sacrificeOf(C), GIVE_UP];
   const row = { unit: A, buttons: [["摧毁OGN·210/298自己", sacrificeOf(A).id]], runes: { "摧毁一名友方单位，让OGN·210/298休眠召回": [[B, sacrificeOf(B).id], [C, sacrificeOf(C).id]] } };
   assert.deepEqual(shown(choices), { units: [row], runes: {}, buttons: [["不使用", "DECLINE"]] });
-  assert.ok(askedOnTable(choices, DESTRUCTION, anywhere));
+  assert.ok(askedOnTable(choices, objects, DESTRUCTION, anywhere));
   // With no other unit there is nothing to click on the table.
-  assert.equal(askedOnTable([sacrificeOf(A), GIVE_UP], DESTRUCTION, anywhere), false);
+  assert.equal(askedOnTable([sacrificeOf(A), GIVE_UP], objects, DESTRUCTION, anywhere), false);
 });
 
 test("莫德凯撒 himself never answers on the table, however few other units there are", () => {
-  const clicks = (...choices) => Object.fromEntries([...answersOnTable([...choices, GIVE_UP])].filter(([id]) => objects[id]));
+  const clicks = (...choices) => Object.fromEntries([...answersOnTable([...choices, GIVE_UP], objects)].filter(([id]) => objects[id]));
   assert.deepEqual(clicks(sacrificeOf(A), sacrificeOf(B), sacrificeOf(C)), { [B]: sacrificeOf(B).id, [C]: sacrificeOf(C).id });
   assert.deepEqual(clicks(sacrificeOf(A), sacrificeOf(B)), { [B]: sacrificeOf(B).id });
   assert.deepEqual(clicks(sacrificeOf(A)), {});
@@ -478,33 +478,42 @@ test("a 中娅沙漏 that 发条魔灵 made a unit does not save itself: destroy
     { unit: GLASS, buttons: [alone], runes: {} },
   ]);
   assert.equal(ruleChoiceTitle(DESTRUCTION, undefined, objects, both).title, "单位即将被摧毁");
-  assert.equal(answersOnTable([own, settRune(A, RED)]).has(GLASS), false);
+  assert.equal(answersOnTable([own, settRune(A, RED)], objects).has(GLASS), false);
   const box = renderToStaticMarkup(createElement(RuleChoiceBody, { parts: ruleChoiceParts(both, objects, DESTRUCTION), objects, onHover() {} }));
   assert.equal(/<button class="([^"]*)"[^>]*>摧毁OGN·077\/298自己</.exec(box)?.[1], "btn btn--wide");
 });
 
-test("two 中娅沙漏 where one is a unit about to be destroyed: the words tell which of them stays", () => {
-  const unit = (id) => object(id, "OGN·077/298", "UNIT");
-  const [first, second] = [{ ...objects, [GLASS]: unit(GLASS) }, { ...objects, [GLASS]: unit(GLASS), [GLASS_2]: unit(GLASS_2) }];
-  const NAME = "OGN·077/298";
-  const OTHER_GOES = `摧毁另一个${NAME}，让这一个休眠召回`;
-  const said = (choices, onTable) => shown(choices, DESTRUCTION, onTable).units;
-  const line = (id, own, words, other) => ({ unit: id, buttons: [[own, glass(id, id).id]], runes: { [words]: [[other, glass(id, other).id]] } });
-  // Both dying (RadSimultaneousDestructionFaqTests): one used for itself stays and the other goes; the other way round both go.
-  const both = [glass(GLASS, GLASS), glass(GLASS, GLASS_2), glass(GLASS_2, GLASS), glass(GLASS_2, GLASS_2)];
-  assert.deepEqual(said(both, second), [line(GLASS, OTHER_GOES, `两个${NAME}都被摧毁`, GLASS_2), line(GLASS_2, OTHER_GOES, `两个${NAME}都被摧毁`, GLASS)]);
-  // Only one dying. The other, a unit too, is saved in its place when it is the one used; a plain one is just used up.
-  const one = both.slice(0, 2);
-  assert.deepEqual(said(one, second), [line(GLASS, OTHER_GOES, `摧毁这一个${NAME}，让另一个休眠召回`, GLASS_2)]);
-  assert.deepEqual(said(one, first), [line(GLASS, OTHER_GOES, `摧毁一个${NAME}，让${NAME}休眠召回`, GLASS_2)]);
-  // Anything else there can come in between, another unit to save among it: the words tell no end.
-  const [OWN_FIRST, OTHER_FIRST] = [`先用${NAME}自己的效果`, `先用另一个${NAME}的效果`];
-  assert.deepEqual(said([...one, settRune(GLASS, RED), GIVE_UP], second)[0].buttons, [[OWN_FIRST, glass(GLASS, GLASS).id]]);
-  const among = said([glass(A), glass(A, GLASS_2), ...both], second);
-  assert.deepEqual(among.slice(1), [line(GLASS, OWN_FIRST, OTHER_FIRST, GLASS_2), line(GLASS_2, OWN_FIRST, OTHER_FIRST, GLASS)]);
-  assert.deepEqual(Object.keys(among[0].runes), [`摧毁一个${NAME}，让OGN·210/298休眠召回`]);
-  // On the table a click on either says nothing of all this.
-  for (const choices of [both, one]) assert.deepEqual([...answersOnTable(choices)].filter(([id]) => objects[id]), []);
+/** The table once 发条魔灵 has made these 中娅沙漏 units. */
+const asUnits = (...ids) => ({ ...objects, ...Object.fromEntries(ids.map((id) => [id, object(id, "OGN·077/298", "UNIT")])) });
+const [ONE_UNIT, TWO_UNITS] = [asUnits(GLASS), asUnits(GLASS, GLASS_2)];
+const ONE_DIES = [glass(GLASS, GLASS), glass(GLASS, GLASS_2)], BOTH_DIE = [...ONE_DIES, glass(GLASS_2, GLASS), glass(GLASS_2, GLASS_2)];
+
+test("a 中娅沙漏 that is a unit, saved by itself or another one: the words tell whose effect goes first, not which one stays", () => {
+  const line = (id, other) => ({
+    unit: id,
+    buttons: [["先用OGN·077/298自己的效果", glass(id, id).id]],
+    runes: { "先用另一个OGN·077/298的效果": [[other, glass(id, other).id]] },
+  });
+  // 索拉卡 beside the second one is asked about only later: what is on offer never tells.
+  assert.deepEqual(shown(BOTH_DIE, DESTRUCTION, TWO_UNITS).units, [line(GLASS, GLASS_2), line(GLASS_2, GLASS)]);
+  for (const onTable of [ONE_UNIT, TWO_UNITS]) assert.deepEqual(shown(ONE_DIES, DESTRUCTION, onTable).units, [line(GLASS, GLASS_2)]);
+  assert.deepEqual(shown([glass(A), ...ONE_DIES], DESTRUCTION, TWO_UNITS).units[1], line(GLASS, GLASS_2));
+});
+
+test("another unit is saved for sure, the 中娅沙漏 used for it not always destroyed if that is a unit", () => {
+  // RadSimultaneousDestructionFaqTests: 索拉卡 comes back, and so may the 中娅沙漏.
+  const saves = "让OGN·210/298休眠召回", uses = `先用OGN·077/298的效果，${saves}`;
+  assert.deepEqual(shown([glass(A), glass(GLASS)], DESTRUCTION, ONE_UNIT).units.map((u) => u.buttons[0][0]), [uses, "摧毁OGN·077/298自己"]);
+  assert.deepEqual(shown([glass(A), glass(A, GLASS_2)], DESTRUCTION, ONE_UNIT).units[0].runes, {
+    [uses]: [[GLASS, glass(A).id]],
+    [`摧毁一个OGN·077/298，${saves}`]: [[GLASS_2, glass(A, GLASS_2).id]],
+  });
+});
+
+test("a click on a plain 中娅沙漏 uses it up, also for one that is a unit; on a unit it might save that one instead", () => {
+  const clicks = (choices, onTable) => [...answersOnTable(choices, onTable)].filter(([id]) => objects[id]);
+  assert.deepEqual(clicks(ONE_DIES, ONE_UNIT), [[GLASS_2, glass(GLASS, GLASS_2).id]]);
+  for (const choices of [ONE_DIES, BOTH_DIE]) assert.deepEqual(clicks(choices, TWO_UNITS), []);
 });
 
 test("other questions keep their own words for giving up", () => {
@@ -515,10 +524,10 @@ test("other questions keep their own words for giving up", () => {
 
 test("a card on the table answers only when a single option names it", () => {
   // 弹幕时间: one rune can be tapped or recycled, the other is tapped already.
-  const runes = answersOnTable([{ id: "SPEND_POWER:0", label: "支付 0 点任意特性符能，造成等量伤害" }, tap(RED), recycle(RED), recycle(BLUE)]);
+  const runes = answersOnTable([{ id: "SPEND_POWER:0", label: "支付 0 点任意特性符能，造成等量伤害" }, tap(RED), recycle(RED), recycle(BLUE)], objects);
   assert.deepEqual([runes.has(RED), runes.get(BLUE)], [false, recycle(BLUE).id]);
   // One 中娅沙漏 for two units: each unit answers for itself, the 中娅沙漏 for neither.
-  const units = answersOnTable([glass(A), glass(B)]);
+  const units = answersOnTable([glass(A), glass(B)], objects);
   assert.deepEqual([units.get(A), units.get(B), units.has(GLASS)], [glass(A).id, glass(B).id, false]);
 });
 
