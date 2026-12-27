@@ -25,6 +25,10 @@ public sealed partial class CoreRuleEngine
         => spec.RequiredEnemyTargetEvents == 0
             || EzrealEnemyTargetsThisTurnCount(state.UntilEndOfTurnEffects, player) >= spec.RequiredEnemyTargetEvents;
 
+    private static bool IsReactionResource(MatchState state, string player, ActivateAbilityCommand command)
+        => IsBorrowedReactionResource(state, player, command)
+            || P4ActivatedAbilityCatalog.TryGetByAbilityId(command.AbilityId, out var ability) && ability.IsReactionResource;
+
     private static bool IsBorrowedReactionResource(MatchState state, string player, ActivateAbilityCommand command)
         => state.CardObjects.TryGetValue(command.SourceObjectId, out var source)
             && BorrowedExhaustRules.Abilities(state, player, source).Any(a => a.Id == command.AbilityId

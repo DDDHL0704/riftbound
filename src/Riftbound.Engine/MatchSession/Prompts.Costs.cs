@@ -31,6 +31,7 @@ internal static partial class ActionPromptBuilder
         internal readonly Dictionary<PromptPlayCostKey, PlayTargetOptions> PlayTargets = [];
         internal readonly Dictionary<PromptSourceKey, IReadOnlyList<CardBehaviorDefinition>> PlayBehaviors = [];
         internal readonly Dictionary<string, IReadOnlyList<ActivateAbilityPromptRequirement>> ActivateAbilitySources = new(StringComparer.Ordinal);
+        internal readonly Dictionary<string, IReadOnlyList<RevealCardPromptRequirement>> RevealCardSources = new(StringComparer.Ordinal);
         internal readonly Dictionary<string, IReadOnlyList<(string SourceObjectId, CardBehaviorDefinition Behavior)>> PlayCardChoices = new(StringComparer.Ordinal);
     }
 
