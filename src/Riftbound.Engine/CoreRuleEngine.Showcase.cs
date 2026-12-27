@@ -87,6 +87,8 @@ public sealed partial class CoreRuleEngine
 
     internal static bool ValidShowcaseRuneTargetCount(StackItemState item)
     {
+        // A card queued by a deck instruction declares its targets only when it is played.
+        if (IsUnconfirmedDeckInstruction(item)) return item.RepeatExecutions is null;
         if (!CardBehaviorRegistry.TryGetByEffectKind(item.EffectKind, out var behavior)
             || behavior.RuneReadyCountIfShowcase <= 0) return true;
         var maximum = ShowcaseTargetDefinition(behavior, item.Showcase is not null).RequiredTargetCount;

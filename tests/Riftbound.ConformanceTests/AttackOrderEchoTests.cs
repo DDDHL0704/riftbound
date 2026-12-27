@@ -193,6 +193,11 @@ public sealed class AttackOrderEchoTests
         await Decide(game, "BANISH");
         await Take(game, "P1", "P1-D1");
         await Take(game, "P1", "P1-D2");
+        var events = game.Events();
+        Assert.Equal([0, 1], events.Where(e => e.Event.Kind == "CARD_DRAWN")
+            .Select(e => Assert.IsType<int>(e.Event.Payload["executionIndex"])));
+        Assert.Equal([0, 0, 1, 1], events.Where(e => e.Event.Kind == "SPELL_MODE_COMPLETED")
+            .Select(e => Assert.IsType<int>(e.Event.Payload["executionIndex"])));
         Assert.Equal(5, game.State.CardObjects["ALLY"].Power);
         Assert.Equal(2, game.State.CardObjects["ENEMY"].Damage);
         await DeclineNocturne(game);
