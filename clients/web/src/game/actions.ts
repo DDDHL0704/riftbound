@@ -61,6 +61,8 @@ export type ObjectAction = {
   repeatPlays?: ObjectAction[];
   /** For targets that must go together (`targetGroupConstraint`): each one's might and whose it is, as the table shows them. */
   targetUnits?: Record<string, { might: number; player?: string }>;
+  /** For a unit with several ways to move (`joinMoves`): what going to each place is sent with. */
+  ways?: Record<string, Pick<ObjectAction, "requirement" | "requiredCosts">>;
   /** Prefix of a declared extra power amount the player may add (e.g. "ADDITIONAL_POWER:"). */
   variablePower?: string;
   /** The prompt this action was offered in; a submission after that prompt changed is stale. */
@@ -612,6 +614,24 @@ const unitsToTarget = (steps: ActionStep[], objects: Record<string, GameObject>)
     steps.flatMap((s) => (s.role === "target" ? s.choices : [])).map(({ id }) => [id, { might: objects[id]?.effectivePower ?? 0, player: objects[id]?.location?.playerId }]),
   );
 
+/**
+ * A unit's moves as one action. The server lists going home, 游走 and the way between two 男爵巢穴 apart, each with its own
+ * origin and costs; the player only chooses where the unit goes, and units that can all go to one place go there together.
+ */
+export function joinMoves(actions: Map<string, ObjectAction[]>): Map<string, ObjectAction[]> {
+  const joined = (list: ObjectAction[]) => {
+    const moves = list.filter((a) => a.cmdType === "MOVE_UNIT");
+    if (moves.length < 2) return list;
+    const ways: NonNullable<ObjectAction["ways"]> = {};
+    for (const { steps, requirement, requiredCosts } of moves) for (const { id } of steps.flatMap((s) => s.choices)) ways[id] ??= { requirement, requiredCosts };
+    const destinationChoices = uniqueChoices(moves.flatMap((a) => a.steps.flatMap((s) => s.choices)));
+    const steps = destinationStep(destinationChoices, moves[0].steps[0]?.label);
+    const move = { ...moves[0], label: VERB.MOVE_UNIT, requirement: { ...moves[0].requirement, destinationChoices }, steps, ways };
+    return list.flatMap((a) => (a === moves[0] ? move : moves.includes(a) ? [] : a));
+  };
+  return new Map([...actions].map(([id, list]) => [id, joined(list)]));
+}
+
 /** Every enabled, object-anchored action in the prompt, grouped by source object id. `objects` is what is on the table. */
 export function objectActions(prompt: Prompt | null, objects: Record<string, GameObject> = {}): Map<string, ObjectAction[]> {
   const map = new Map<string, ObjectAction[]>();
@@ -714,7 +734,8 @@ function repeatChoices(action: ObjectAction, repeats: NonNullable<Selection["rep
 }
 
 /** Fills the server's command template with the player's selection. */
-export function buildCommand(action: ObjectAction, sel: Selection): Record<string, unknown> {
+export function buildCommand(chosen: ObjectAction, sel: Selection): Record<string, unknown> {
+  const action = { ...chosen, ...chosen.ways?.[sel.destination ?? ""] };
   const template = action.candidate.commandTemplate!;
   const req = action.requirement ?? {};
   const cmd: Record<string, unknown> = { cmdType: template.cmdType };

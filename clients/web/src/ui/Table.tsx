@@ -9,6 +9,7 @@ import {
   initialSelection,
   isRecycle,
   isTap,
+  joinMoves,
   namesCost,
   objectActions,
   onOffer,
@@ -37,7 +38,7 @@ import { Rail } from "./Rail";
 import { Battlefield, OpponentHand, ScoreSpine, Side, type RenderObject, type ZoneView } from "./Zones";
 import { RankedWarning } from "./table/Clock";
 import { ActionMenu } from "./table/ActionMenu";
-import { useCardDrag, type Drag } from "./table/drag";
+import { playsAt, useCardDrag, type Drag } from "./table/drag";
 import {
   hoverNow,
   touchPointer,
@@ -135,7 +136,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   useEffect(() => preloadArt(Object.values(objects).map((o) => o.cardNo)), [objects]);
 
   const skip = playSkip(prompt);
-  const actions = useMemo(() => onOffer(objectActions(prompt, objects), objects, meId, Boolean(skip)), [prompt, objects, meId, skip]);
+  const actions = useMemo(() => onOffer(joinMoves(objectActions(prompt, objects)), objects, meId, Boolean(skip)), [prompt, objects, meId, skip]);
   const promptType = prompt?.view?.type ?? "WAIT";
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [pick, setPick] = useState<Pick | null>(null);
@@ -165,10 +166,9 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
 
   // Drops act through the latest handlers: auto-pay quotes and prompts change after the drag starts.
   const { drag, dragRef, suppressClick, begin: beginCardDrag, cancel: cancelDrag } = useCardDrag(
-    (d, ids, _x, y) => {
-      const handTop = document.querySelector(".hand")?.getBoundingClientRect().top ?? window.innerHeight;
+    (d, ids, x, y) => {
       if (d.kind === "hand") {
-        if (y < handTop - 20) void playCard(d.id, ids);
+        if (playsAt(x, y)) void playCard(d.id, ids);
       } else if (ids.some((i) => i === "BASE" || i.startsWith("BATTLEFIELD:"))) {
         moveUnitsTo([d.id], ids);
       }
@@ -691,6 +691,9 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     beginCardDrag(id, kind, e);
   };
 
+  /** The hand card that would be played if it were let go now. */
+  const dropPlays = drag?.active && drag.kind === "hand" && playsAt(drag.x, drag.y) ? drag.id : null;
+
   // ---------- payment preview ----------
   // Runes a play will exhaust or recycle, shown before anything is sent: the half-built pick's chosen costs, or
   // the preset ones of the hand card under the pointer or being dragged (what a drop would pay with).
@@ -702,12 +705,12 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       costs = [...pick.action.requiredCosts, ...paid.optionalCosts, ...(paid.legend ?? [])];
     }
     else {
-      const id = drag?.active ? drag.id : hoverId;
+      const id = dropPlays ?? hoverId;
       const play = id && me.zones.hand.includes(id) ? actions.get(id)?.find((a) => a.cmdType === "PLAY_CARD") : undefined;
       if (play) costs = [...play.presetCosts, ...(play.presetLegend ?? [])];
     }
     return { tap: new Set(costs.filter(isTap).map(runeOf)), recycle: new Set(costs.filter(isRecycle).map(runeOf)) };
-  }, [pick, hoverId, drag?.active, drag?.id, actions, me.zones.hand]);
+  }, [pick, hoverId, dropPlays, actions, me.zones.hand]);
 
   // ---------- rendering ----------
   // While an echo is chosen for, the units taken before are only on offer again.
@@ -1215,7 +1218,9 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         {drag?.active && (
           <div className="dragghost" style={{ left: drag.x - drag.ox, top: drag.y - drag.oy }} aria-hidden>
             <Card object={dragObject} cardNo={dragObject?.cardNo} size={drag.kind === "hand" ? "hand" : "board"} animate={false} />
-            <span className="dragghost__hint">{drag.kind === "hand" ? (autoTapOf(drag.id) ? `松手打出 · 自动横置 ${autoTapOf(drag.id)} 枚符文` : "松手打出") : "拖到战场或基地"}</span>
+            {(drag.kind === "unit" || dropPlays) && (
+              <span className="dragghost__hint">{drag.kind === "hand" ? (autoTapOf(drag.id) ? `松手打出 · 自动横置 ${autoTapOf(drag.id)} 枚符文` : "松手打出") : "拖到战场或基地"}</span>
+            )}
           </div>
         )}
       </div>
