@@ -112,20 +112,8 @@ internal static class StoredViewsSqlAcceptance
                 && await results.GetPlayerMatchStatsAsync(bob, default) is { TotalMatches: 1, Losses: 1 },
                 "A repeated last command counted the match again.");
 
-            // The seat keeps the name it was played under. A command after the rename must not leave it two rows,
-            // or taking the old name back would find that name's row in the way.
-            Check(await identities.RenameAsync(alice, renamed, default) == PlayerIdentityStatus.Verified, "Could not rename after the match.");
-            var afterRename = await Cold("after the rename");
-            Check(afterRename.PlayerViews.Keys.ToHashSet().SetEquals([alice, bob]), "Recovery lost the original seat names.");
-            var late = await (await Registry().GetOrCreateAsync(room, default))
-                .SubmitAsync(bob, "late-after-rename", new RequestRewindCommand(target), null, default);
-            Check(!late.Accepted && (await Load()).Commands.Count == afterRename.Commands.Count + 1,
-                "The refused command after the rename was not stored.");
-            await StoredOnce();
-            await Cold("after a refused command that followed the rename");
-            Check(await identities.RenameAsync(renamed, alice, default) == PlayerIdentityStatus.Verified, "Could not take the old name back.");
-            await Cold("after the old name came back");
-            await StoredOnce();
+            await PlayedUnder("one player renamed", (alice, renamed));
+            await PlayedUnder("the players took each other's names", (alice, renamed), (bob, alice));
 
             await File.WriteAllTextAsync(Path.Combine(output, "receipt.json"), JsonSerializer.Serialize(new
             {
@@ -133,6 +121,27 @@ internal static class StoredViewsSqlAcceptance
                 commands = (await Load()).Commands.Count
             }));
             Console.WriteLine($"POSTGRES_STORED_VIEWS_PASS: {steps} steps; long game, rewind, failed and repeated last command, rename");
+
+            // The seats keep the names they were played under. A command after a rename must replace each seat's own row:
+            // a second row for a seat, or one under the other seat's name, is in the way when the names go back.
+            async Task PlayedUnder(string moment, params (string From, string To)[] names)
+            {
+                foreach (var (from, to) in names) await Rename(from, to);
+                var frame = await Cold(moment);
+                Check(frame.PlayerViews.Keys.ToHashSet().SetEquals([alice, bob]), $"{moment}: recovery lost the original seat names.");
+                var late = await (await Registry().GetOrCreateAsync(room, default))
+                    .SubmitAsync(bob, "late-" + frame.Commands.Count, new RequestRewindCommand(target), null, default);
+                Check(!late.Accepted && (await Load()).Commands.Count == frame.Commands.Count + 1,
+                    $"{moment}: the refused command was not stored.");
+                await StoredOnce();
+                await Cold($"{moment}, after a refused command");
+                foreach (var (from, to) in names.AsEnumerable().Reverse()) await Rename(to, from);
+                await Cold($"{moment}, after the names went back");
+                await StoredOnce();
+
+                async Task Rename(string from, string to) => Check(await identities.RenameAsync(from, to, default)
+                    == PlayerIdentityStatus.Verified, $"{moment}: could not rename.");
+            }
 
             async Task<ResolutionResult> Act(string player, GameCommand command)
             {

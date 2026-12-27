@@ -66,11 +66,8 @@ public static class MatchResultRecords
         if (await results.GetMatchResultAsync(result.State.RoomId, cancellationToken).ConfigureAwait(false) is not null)
             return;
         var finishedAt = result.Snapshots.Values.FirstOrDefault()?.Clock?.AsOfUtc ?? clock.GetUtcNow();
-        var record = FromFinishedState(result.State, finishedAt, result.Events);
-        if (result.State.SessionOptions?.RewindAllowed == true)
-            await results.RecordMatchResultAsync(record, cancellationToken).ConfigureAwait(false);
-        else
-            await results.RecordFinalMatchResultAsync(record, cancellationToken).ConfigureAwait(false);
+        await results.RecordFinalMatchResultAsync(FromFinishedState(result.State, finishedAt, result.Events), cancellationToken)
+            .ConfigureAwait(false);
     }
 
     public static async ValueTask RecordFinishedSeriesAsync(

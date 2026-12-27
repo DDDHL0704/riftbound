@@ -31,10 +31,9 @@ public sealed class PostgresMatchJournal(NpgsqlDataSource dataSource) : IMatchRo
         if (entry.Accepted && MatchResultRecords.IsMatchFinish(entry.AuthoritativeState, entry.Events))
         {
             // A restart after the terminal command cannot leave the result or deck usage behind.
-            // A room with rewinds keeps its last result, any other room its first.
             var result = MatchResultRecords.FromFinishedState(entry.AuthoritativeState, entry.RecordedAt, entry.Events);
             await PostgresMatchResultStore.RecordInTransactionAsync(connection, transaction, result,
-                firstOnly: entry.AuthoritativeState.SessionOptions?.RewindAllowed != true, cancellationToken).ConfigureAwait(false);
+                firstOnly: true, cancellationToken).ConfigureAwait(false);
         }
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -299,20 +298,15 @@ public sealed class PostgresMatchJournal(NpgsqlDataSource dataSource) : IMatchRo
         CancellationToken cancellationToken)
     {
         const string sql = """
-            -- Recovery reads only each seat's last row, so a new step replaces what the seat had.
-            -- A renamed player's rows are found by the name the match was played under.
-            delete from snapshots
-            where match_id = @match_id and coalesce(replay_player_id, player_id) = @player_id
-              and (last_event_sequence, snapshot_tick) <= (@last_event_sequence, @snapshot_tick);
-
             insert into snapshots (
-                match_id, player_id, snapshot_tick, last_event_sequence,
+                match_id, player_id, replay_player_id, snapshot_tick, last_event_sequence,
                 ruleset_version, faq_version, rule_inputs, rules_audit_status, rules_evidence, payload
             )
-            values (
-                @match_id, @player_id, @snapshot_tick, @last_event_sequence,
+            -- Keep a renamed seat under its current name: its old one may be the other seat's name by now.
+            select @match_id, coalesce(renamed.player_id, @player_id), renamed.replay_player_id, @snapshot_tick, @last_event_sequence,
                 @ruleset_version, @faq_version, @rule_inputs, @rules_audit_status, @rules_evidence, @payload
-            )
+            from (select 1) step
+            left join match_players renamed on renamed.match_id = @match_id and renamed.replay_player_id = @player_id
             on conflict (match_id, player_id, snapshot_tick) do update
             set last_event_sequence = excluded.last_event_sequence,
                 ruleset_version = excluded.ruleset_version,
@@ -323,6 +317,8 @@ public sealed class PostgresMatchJournal(NpgsqlDataSource dataSource) : IMatchRo
                 created_at = now();
             """;
 
+        await DeleteEarlierViewsAsync("snapshots", "snapshot_tick", entry.Snapshots.Keys, connection, transaction, entry, cancellationToken)
+            .ConfigureAwait(false);
         foreach (var (playerId, snapshot) in entry.Snapshots)
         {
             await using var command = new NpgsqlCommand(sql, connection, transaction);
@@ -334,6 +330,23 @@ public sealed class PostgresMatchJournal(NpgsqlDataSource dataSource) : IMatchRo
             AddJson(command, "payload", snapshot);
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    // Recovery reads only each seat's last row, so a new step replaces what these seats had.
+    // A renamed player's rows are found by the name the match was played under.
+    private static async Task DeleteEarlierViewsAsync(string table, string tickColumn, IEnumerable<string> playerIds,
+        NpgsqlConnection connection, NpgsqlTransaction transaction, MatchJournalEntry entry, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand($"""
+            delete from {table}
+            where match_id = @match_id and coalesce(replay_player_id, player_id) = any(@player_ids)
+              and (last_event_sequence, {tickColumn}) <= (@last_event_sequence, @tick);
+            """, connection, transaction);
+        command.Parameters.AddWithValue("match_id", entry.RoomId);
+        command.Parameters.AddWithValue("player_ids", playerIds.ToArray());
+        command.Parameters.AddWithValue("last_event_sequence", entry.CompletedEventSequence);
+        command.Parameters.AddWithValue("tick", entry.CompletedTick);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task UpsertStateSnapshotAsync(
@@ -375,20 +388,15 @@ public sealed class PostgresMatchJournal(NpgsqlDataSource dataSource) : IMatchRo
         CancellationToken cancellationToken)
     {
         const string sql = """
-            -- Recovery reads only each seat's last row, so a new step replaces what the seat had.
-            -- A renamed player's rows are found by the name the match was played under.
-            delete from action_prompts
-            where match_id = @match_id and coalesce(replay_player_id, player_id) = @player_id
-              and (last_event_sequence, prompt_tick) <= (@last_event_sequence, @prompt_tick);
-
             insert into action_prompts (
-                match_id, player_id, prompt_tick, last_event_sequence,
+                match_id, player_id, replay_player_id, prompt_tick, last_event_sequence,
                 ruleset_version, faq_version, rule_inputs, rules_audit_status, rules_evidence, payload
             )
-            values (
-                @match_id, @player_id, @prompt_tick, @last_event_sequence,
+            -- Keep a renamed seat under its current name: its old one may be the other seat's name by now.
+            select @match_id, coalesce(renamed.player_id, @player_id), renamed.replay_player_id, @prompt_tick, @last_event_sequence,
                 @ruleset_version, @faq_version, @rule_inputs, @rules_audit_status, @rules_evidence, @payload
-            )
+            from (select 1) step
+            left join match_players renamed on renamed.match_id = @match_id and renamed.replay_player_id = @player_id
             on conflict (match_id, player_id, prompt_tick) do update
             set last_event_sequence = excluded.last_event_sequence,
                 ruleset_version = excluded.ruleset_version,
@@ -399,6 +407,8 @@ public sealed class PostgresMatchJournal(NpgsqlDataSource dataSource) : IMatchRo
                 created_at = now();
             """;
 
+        await DeleteEarlierViewsAsync("action_prompts", "prompt_tick", entry.Prompts.Keys, connection, transaction, entry, cancellationToken)
+            .ConfigureAwait(false);
         foreach (var (playerId, prompt) in entry.Prompts)
         {
             await using var command = new NpgsqlCommand(sql, connection, transaction);
