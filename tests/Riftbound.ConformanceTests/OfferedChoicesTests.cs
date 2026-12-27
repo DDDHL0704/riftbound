@@ -94,6 +94,31 @@ public sealed class OfferedChoicesTests
         await game.Replay();
     }
 
+    // A spell that targets her costs one mana or one power less, and which of them is up to the player. Without a word about it the
+    // mana goes, so the price in power stands as soon as it can be paid.
+    [Fact]
+    public async Task AReductionTheShortcutCannotNameIsLeftToTheFullPlay()
+    {
+        const string block = "OGN·057/298", irelia = "SFD·141/221";
+        var game = await FaceDownInADuel(block, Vortex, friend: irelia);
+        var row = Assert.Single(Shortcuts(game));
+        Assert.Equal(["FRIEND"], Selections(row).Select(Assert.Single));
+        var free = await new CoreRuleEngine().ResolveAsync(game.State, new("offered", "P1", CommandTypes.RevealCard), Reveal(row, ["FRIEND"]), default);
+        Assert.True(free.Accepted, free.ErrorMessage);
+
+        await game.Act("P1", new RecycleRuneCommand("RUNE"));
+        Assert.Equal(1, game.State.RunePools["P1"].TotalPower);
+        Assert.Empty(Shortcuts(game));
+        var play = Assert.Single(Rows(game, CommandTypes.PlayCard), r => Equals(r["sourceObjectId"], "DOWN"));
+        var power = Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<ActionPromptChoiceDto>>(play["targetedSpellReductionChoices"]),
+            choice => choice.Id.EndsWith(":POWER", StringComparison.Ordinal));
+        await game.PlayQuoted("P1", new PlayCardCommand("DOWN", block, ["FRIEND"], OptionalCosts: [power.Id]));
+        await game.Top();
+        Assert.Equal(1, game.State.RunePools["P1"].TotalPower);
+        Assert.Contains("DOWN", game.State.PlayerZones["P1"].Graveyard);
+        await game.Replay();
+    }
+
     // CN 340.1 and 445.2.c: only skills that add resources may be used while a play is being completed.
     [Fact]
     public async Task WhileAnEffectAsksForAPlayOnlySkillsThatAddResourcesAreOffered()
@@ -128,10 +153,10 @@ public sealed class OfferedChoicesTests
     }
 
     /// <summary>P1 hid the card last turn; P2 attacks its battlefield and passes, so P1 may answer.</summary>
-    private static async Task<Driver> FaceDownInADuel(string card, string field, bool recover = true)
+    private static async Task<Driver> FaceDownInADuel(string card, string field, bool recover = true, string friend = "OGN·219/298")
     {
         var state = RadGearTestPosition.Create(field);
-        state = RadGearTestPosition.Put(state, "FRIEND", "OGN·219/298", "P1", "BATTLEFIELD", "BF");
+        state = RadGearTestPosition.Put(state, "FRIEND", friend, "P1", "BATTLEFIELD", "BF");
         state = RadGearTestPosition.Put(state, "FADING", "UNL-081/219", "P1", "BATTLEFIELD", "BF");
         state = RadGearTestPosition.Put(state, "WARDED", "OGN·013/298", "P2", "BASE");
         state = RadGearTestPosition.Put(state, "FAR", "OGN·219/298", "P2", "BASE");

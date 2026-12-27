@@ -101,14 +101,17 @@ public sealed partial class CoreRuleEngine
             .Any(option => reachability.CanPay(option.GenericPower, option.TypedPower));
     }
 
-    // Nothing to pay and nothing to name: an optional reduction only counts once the player chooses it.
+    // Nothing to pay and nothing to name: an optional reduction only counts once the player chooses it. Among the prices left, a play
+    // that names none is charged the first its player can pay, even if a later one is free.
     internal static bool CostsNothingToPlay(MatchState state, string player, CardBehaviorDefinition behavior, string source,
         IReadOnlyList<string> targets, int spellshieldPower)
         => CalculatePlayManaCost(state, player, behavior, targets: targets, sourceObjectId: source).Total == 0
             && TryTargetedSpellReductions(state, player, behavior, targets, [], out var reductions)
-            && reductions.Any(reduction => SpellPlayPowerOptions(state, player, behavior, null, spellshieldPower,
-                    new Dictionary<string, int>(), targets: targets, targetedReduction: reduction.Power)
-                .Any(option => option.GenericPower == 0 && option.TypedPower.Values.Sum() == 0));
+            && reductions.SelectMany(reduction => SpellPlayPowerOptions(state, player, behavior, null, spellshieldPower,
+                    new Dictionary<string, int>(), targets: targets, targetedReduction: reduction.Power))
+                .FirstOrDefault(option => PaymentCostRules.CanPayPowerCost(state.RunePools.GetValueOrDefault(player, RunePool.Empty),
+                    option.GenericPower, option.TypedPower, PowerPurposeForPlay(behavior))) is { GenericPower: 0 } charged
+            && charged.TypedPower.Values.Sum() == 0;
 
     // Target enumeration already handles spellshield separately. These are the
     // other target-dependent adjustments used by the mana and power quotes.
