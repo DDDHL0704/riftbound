@@ -234,11 +234,11 @@ function useInvite(state: ClientState) {
 }
 
 /** The seconds left on the invitation this tab sent, and taking it back. */
-function InviteWait({ left }: { left: number }) {
+function InviteWait({ left, takingBack }: { left: number; takingBack?: boolean }) {
   return (
     <span className="online__wait">
       等 {left} 秒
-      <button className="btn btn--ghost btn--small" onClick={() => void client.cancelInvite()}>
+      <button className="btn btn--ghost btn--small" disabled={takingBack} onClick={() => void client.cancelInvite()}>
         收回
       </button>
     </span>
@@ -291,7 +291,7 @@ function OnlineList({
                 <span className={tierClass(p.tier)}>{p.tier}</span>
               </button>
               {outgoing?.to === p.handle ? (
-                <InviteWait left={left} />
+                <InviteWait left={left} takingBack={outgoing.takingBack} />
               ) : p.status === "WAITING" ? (
                 <Waiting join={tables[p.handle]} free={free} />
               ) : p.status === "LOBBY" ? (
@@ -381,7 +381,7 @@ function FriendList({
               {f.unread}
             </b>
           ) : invite.outgoing?.to === f.handle ? (
-            <InviteWait left={invite.left} />
+            <InviteWait left={invite.left} takingBack={invite.outgoing.takingBack} />
           ) : f.status === "WAITING" ? (
             <Waiting join={tables[f.handle]} free={free} />
           ) : f.status === "IN_MATCH" && watchable[f.handle] ? (
@@ -508,7 +508,7 @@ function DirectChat({ state, friend, sets, onOpen, onBack }: { state: ClientStat
         </button>
         <span className="online__busy">{WHERE[friend.status] ?? ""}</span>
         {outgoing?.to === friend.handle ? (
-          <InviteWait left={left} />
+          <InviteWait left={left} takingBack={outgoing.takingBack} />
         ) : (
           friend.status === "LOBBY" && (
             <button className="btn btn--small" disabled={!free || Boolean(outgoing)} aria-expanded={inviting} onClick={() => setInviting(!inviting)}>

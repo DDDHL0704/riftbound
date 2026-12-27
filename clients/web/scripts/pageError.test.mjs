@@ -36,3 +36,14 @@ test("it goes under the player's words as far as the report has room", () => {
   const full = "长".repeat(480);
   assert.equal(page.withPageError(full, error), full);
 });
+
+test("a report sent again keeps its id, one that was changed in between gets its own", () => {
+  const sent = new Map();
+  const first = page.reportId(sent, "卡住了");
+  assert.match(first, /^[0-9a-f]{32}$/);
+  assert.equal(page.reportId(sent, "卡住了"), first);
+  const more = page.reportId(sent, "卡住了，对手出了提莫以后");
+  assert.notEqual(more, first);
+  // Changed back to what may have arrived already.
+  assert.equal(page.reportId(sent, "卡住了"), first);
+});

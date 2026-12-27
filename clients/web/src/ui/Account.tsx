@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useDialogFocus } from "./useDialogFocus";
 import { client } from "../net/client";
-import { forgetPageError, REPORT_LIMIT, withPageError } from "../game/pageError";
+import { forgetPageError, REPORT_LIMIT, reportId, withPageError } from "../game/pageError";
 import { useShortcutLayer } from "./table/shortcuts";
 
 const PASSWORD_ERRORS: Record<string, string> = {
@@ -63,13 +63,11 @@ export function PasswordForm({ onCancel, onDone }: { onCancel: () => void; onDon
 
 /**
  * Tells the admins about a problem, in a game or from the lobby. In a game the server keeps it with this player's
- * prompt at that moment, so the note only needs to say what went wrong; the last page error goes along. A retry reuses
- * the same report id.
+ * prompt at that moment, so the note only needs to say what went wrong; the last page error goes along.
  */
 export function ReportPanel({ onClose, lobby = false }: { onClose: () => void; lobby?: boolean }) {
   useShortcutLayer(true, onClose);
-  // randomUUID needs a secure page, and the play server is plain http.
-  const [id] = useState(() => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join(""));
+  const [sent] = useState(() => new Map<string, string>());
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -81,7 +79,7 @@ export function ReportPanel({ onClose, lobby = false }: { onClose: () => void; l
   const send = async () => {
     setBusy(true);
     setError("");
-    const receipt = await client.reportIssue(id, whole);
+    const receipt = await client.reportIssue(reportId(sent, whole), whole);
     setBusy(false);
     if (receipt?.accepted) {
       if (whole !== said) forgetPageError();
@@ -99,6 +97,7 @@ export function ReportPanel({ onClose, lobby = false }: { onClose: () => void; l
         rows={5}
         maxLength={REPORT_LIMIT}
         value={text}
+        readOnly={busy}
         autoFocus
         onChange={(e) => setText(e.target.value)}
       />
