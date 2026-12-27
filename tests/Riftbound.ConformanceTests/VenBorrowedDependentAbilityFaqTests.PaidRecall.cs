@@ -203,12 +203,9 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         await game.Act("P1", new PlayCardCommand("KILL-ONE", "OGN·229/298", ["HOST"]));
         await game.Top();
         var request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
-        Assert.Equal("P2", request.PlayerId);
-        var option = Assert.Single(request.Options, o => o.Id.StartsWith("PAID_RECALL:HOST:", StringComparison.Ordinal));
-        await game.Act("P2", new PayCostCommand(request.Id, "RULE_REPLACEMENT", [option.Id]));
-        request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
         Assert.Equal("P1", request.PlayerId);
-        await RadGearTestPosition.Reject(game.State, "P2", new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["PAY"]));
+        Assert.Equal("HOST", Assert.Single(Assert.Single(request.Options, o => o.Id == "PAY").ObjectIds!));
+        await RadGearTestPosition.Reject(game.State, "P2", new PayCostCommand(request.Id, "RULE_REPLACEMENT", [pay ? "PAY" : "DECLINE"]));
         await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", [pay ? "PAY" : "DECLINE"]));
         Assert.Equal(pay ? 1 : 2, game.State.RunePools["P1"].PowerByTrait[RuneTrait.Red]);
         Assert.Equal(MatchStateHasher.HashValue(initial.RunePools["P2"]), MatchStateHasher.HashValue(game.State.RunePools["P2"]));
@@ -240,17 +237,12 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         await game.Top();
 
         var request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
-        Assert.Equal("P2", request.PlayerId);
-        var recall = Assert.Single(request.Options, option => option.Id.StartsWith("PAID_RECALL:HOST:", StringComparison.Ordinal));
-        await game.Act("P2", new PayCostCommand(request.Id, "RULE_REPLACEMENT", [recall.Id]));
-
-        request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
         Assert.Equal("P1", request.PlayerId);
         var gold = Assert.Single(request.Options, option => option.Id.StartsWith("RESOURCE:RECALL-GOLD:", StringComparison.Ordinal));
         await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", [gold.Id]));
 
         request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
-        Assert.Contains(request.Options, option => option.Id == "PAY");
+        Assert.Equal("HOST", Assert.Single(Assert.Single(request.Options, o => o.Id == "PAY").ObjectIds!));
         await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["PAY"]));
         Assert.Contains("HOST", game.State.PlayerZones["P2"].Base);
         Assert.True(game.State.CardObjects["HOST"].IsExhausted);

@@ -1,3 +1,4 @@
+using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 
 namespace Riftbound.Engine;
@@ -6,7 +7,7 @@ public sealed partial class CoreRuleEngine
 {
     // Restricted: it adds nothing a move can be paid with, because the gain is for certain cards or skills only, or is none at all.
     private sealed record ReplacementResourceAction(RuleChoiceOption Choice, GameCommand Command, P4ActivatedAbilityDefinition? Ability = null,
-        bool Restricted = false);
+        bool Restricted = false, BorrowedExhaustSpec? Borrowed = null);
 
     // CN 430.3: reaction resource skills resolve while paying, including a
     // restricted gain that cannot itself pay the instruction being resolved.
@@ -133,10 +134,49 @@ public sealed partial class CoreRuleEngine
                 var label = costId is null ? quantity + "发动获得的资源技能" : "放逐废牌堆中的单位或装备，获得 1 点单位或装备打出专用符能";
                 actions.Add(new(new($"RESOURCE:{source.ObjectId}:{borrowed.Id}{suffix}", "横置：" + label + "，之后继续选择", costId is null ? [source.ObjectId] : [source.ObjectId, costId]),
                     new ActivateAbilityCommand(source.ObjectId, borrowed.Id, [], choices),
-                    Restricted: spec.ResourceRestriction.Length > 0 || choices is [BorrowedExhaustRules.ConversionChoicePrefix + "0"]));
+                    Restricted: spec.ResourceRestriction.Length > 0 || choices is [BorrowedExhaustRules.ConversionChoicePrefix + "0"],
+                    Borrowed: spec));
             }
         }
         return actions;
+    }
+
+    private static bool CanFundRecall(MatchState state, Dictionary<string, PlayerZones> zones,
+        Dictionary<string, CardObjectState> cards, Dictionary<string, RunePool> pools, string player,
+        int cost, string? trait = null)
+    {
+        var pool = pools.GetValueOrDefault(player, RunePool.Empty);
+        if (!pool.HasSupportedAmounts || pool.PaidPowerThisTurn > long.MaxValue - cost) return false;
+        var available = trait is null ? pool.TotalPower : pool.Power + pool.PowerByTrait.GetValueOrDefault(trait);
+        if (available >= cost) return true;
+        var runes = zones[player].Base.Count(id => IsRecyclableRuneResource(cards, player, id)
+            && (trait is null || TryGetRuneTrait(cards[id], out var color) && color == trait));
+        if (Math.Min(runes, int.MaxValue - pool.TotalStoredPower) >= cost - available) return true;
+
+        var context = ReplacementResourceContext(state, zones, cards, pools, player);
+        var actions = ReplacementResourceActions(context, player);
+        // A borrowed converter can spend resources reserved for the borrower. Let the
+        // actual payment decide instead of ruling out a conversion from the current pool.
+        if (actions.Any(a => a.Ability?.AbilityId == P4ActivatedAbilityCatalog.AncientSteleResourceAbilityId
+            || a.Borrowed?.Conversion == "MANA_TO_POWER")) return true;
+
+        // All choices on the same source share its exhaust cost.
+        var produced = actions.Where(a => !a.Restricted).GroupBy(a => a.Choice.ObjectIds![0])
+            .Sum(group => group.Max(Gain));
+        return Math.Min(runes + produced, int.MaxValue - pool.TotalStoredPower) >= cost - available;
+
+        long Gain(ReplacementResourceAction action)
+        {
+            int Typed(IReadOnlyDictionary<string, int> amounts)
+                => trait is null ? amounts.Values.Sum() : amounts.GetValueOrDefault(trait);
+            if (action.Borrowed is { } borrowed)
+            {
+                var spec = EffectiveBorrowedResourceSpec(context, player, cards[action.Choice.ObjectIds![0]], borrowed);
+                return spec.GeneratedPower + Typed(spec.GeneratedTraits);
+            }
+            return action.Ability is { } ability
+                ? ability.GeneratedPower + Typed(P4ActivatedAbilityCatalog.GeneratedPowerByTraitForAbility(ability)) : 0;
+        }
     }
 
     private static IReadOnlyList<string> RenektonPowerSpendChoices(RunePool pool)
