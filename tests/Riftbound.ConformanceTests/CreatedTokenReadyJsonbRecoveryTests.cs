@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using Riftbound.Contracts;
 using Riftbound.Engine;
@@ -114,8 +113,7 @@ public sealed class CreatedTokenReadyJsonbRecoveryTests
     {
         var state = original.AuthoritativeState!;
         var room = original.RoomId;
-        var frame = JsonSerializer.Deserialize<MatchRecoveryFrame>(JsonSerializer.Serialize(
-            Reorder(JsonSerializer.SerializeToElement(original, Json)), Json), Json)!;
+        var frame = JsonbObjectOrder.Stored(original, Json);
         var before = JsonSerializer.SerializeToElement(state);
         var after = JsonSerializer.SerializeToElement(frame.AuthoritativeState!);
         var differences = before.EnumerateObject().Where(property =>
@@ -130,14 +128,6 @@ public sealed class CreatedTokenReadyJsonbRecoveryTests
         frame = frame with { ValidationErrors = errors };
         return await new InMemoryMatchSessionRegistry(engine, journal, new Store(frame)).GetOrCreateAsync(room, default);
     }
-
-    private static object Reorder(JsonElement value) => value.ValueKind switch {
-        JsonValueKind.Object => value.EnumerateObject().OrderBy(property => Encoding.UTF8.GetByteCount(property.Name))
-            .ThenBy(property => property.Name, StringComparer.Ordinal)
-            .ToDictionary(property => property.Name, property => Reorder(property.Value), StringComparer.Ordinal),
-        JsonValueKind.Array => value.EnumerateArray().Select(Reorder).ToArray(),
-        _ => value.Clone()
-    };
 
     private sealed class Journal : IMatchJournal
     {

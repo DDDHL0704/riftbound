@@ -53,8 +53,10 @@ public sealed partial class CoreRuleEngine
             if (kind == EquipmentControlCaptured) payload[EquipmentControlProof] = row.Proof;
             events.Add(new(kind, "装备控制效果记录", payload));
         }
-        foreach (var row in current.Values.Where(row => !prior.ContainsKey(row.Key))) Record(EquipmentControlCaptured, row);
-        foreach (var row in prior.Values.Where(row => !current.ContainsKey(row.Key))) Record(EquipmentControlRetired, row);
+        foreach (var row in current.Values.Where(row => !prior.ContainsKey(row.Key)).OrderBy(row => row.Key, StringComparer.Ordinal))
+            Record(EquipmentControlCaptured, row);
+        foreach (var row in prior.Values.Where(row => !current.ContainsKey(row.Key)).OrderBy(row => row.Key, StringComparer.Ordinal))
+            Record(EquipmentControlRetired, row);
         return events.Count == result.Events.Count ? result : result with { Events = events };
     }
 }

@@ -61,7 +61,7 @@ public sealed class VenBorrowedEmpowerKeywordTests
                 StackItems = [item with { EmpowerActivation = forged }] }));
         await game.Top();
         Assert.True(game.State.CardObjects["BORROWER"].IsEmpowered);
-        Assert.Equal(state.CardObjects["DONOR"], game.State.CardObjects["DONOR"]);
+        Assert.Equal(MatchStateHasher.HashValue(state.CardObjects["DONOR"]), MatchStateHasher.HashValue(game.State.CardObjects["DONOR"]));
         Assert.Empty(Skills(game.State));
         Assert.Single(game.Events(), e => e.Event.Kind == "OBJECT_EMPOWERED");
         await game.Replay();

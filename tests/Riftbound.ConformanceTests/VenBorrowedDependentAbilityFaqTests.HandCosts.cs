@@ -61,7 +61,7 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         Assert.Equal(initial.RunePools["P1"].Mana, game.State.RunePools["P1"].Mana);
         Assert.Equal(initial.RunePools["P1"].TotalPower, game.State.RunePools["P1"].TotalPower);
         Assert.True(game.State.CardObjects[source].IsExhausted);
-        if (borrowed) Assert.Equal(initial.CardObjects["UNIT"], game.State.CardObjects["UNIT"]);
+        if (borrowed) Assert.Equal(MatchStateHasher.HashValue(initial.CardObjects["UNIT"]), MatchStateHasher.HashValue(game.State.CardObjects["UNIT"]));
         Assert.Empty(BorrowedCreatedUnits(game.State));
         var kinds = game.Events().Select(e => e.Event.Kind).ToArray();
         Assert.True(Array.IndexOf(kinds, "CARD_DISCARDED") < Array.IndexOf(kinds, "STACK_ITEM_ADDED"));

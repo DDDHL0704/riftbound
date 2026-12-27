@@ -1800,12 +1800,6 @@ public static partial class MatchRecoveryValidator
             $"{payloadLabel} {diagnosticName} source visibility must be VISIBLE; {FormatExpectedActualForRecovery("VISIBLE", sourceVisibility)}");
     }
 
-    private static bool IsKnownTriggerQueueTriggeredEventKind(string value)
-    {
-        return KnownTriggerQueueTriggeredEventKinds.Contains(value, StringComparer.Ordinal)
-            || AdditionalTriggerQueueTriggeredEventKinds.Contains(value, StringComparer.Ordinal);
-    }
-
     private static bool IsKnownRuleQueueCoverageKey(string value)
     {
         return KnownRuleQueueCoverageKeys.Contains(value, StringComparer.Ordinal);

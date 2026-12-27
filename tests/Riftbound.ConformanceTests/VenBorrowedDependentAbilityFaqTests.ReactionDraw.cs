@@ -60,7 +60,7 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         var before = game.State;
         await game.Act("P1", new ActivateAbilityCommand("HOST", ability, []));
         Assert.True(game.State.CardObjects["HOST"].IsExhausted);
-        Assert.Equal(before.CardObjects["UNIT"], game.State.CardObjects["UNIT"]);
+        Assert.Equal(MatchStateHasher.HashValue(before.CardObjects["UNIT"]), MatchStateHasher.HashValue(game.State.CardObjects["UNIT"]));
         Assert.Equal(before.PlayerZones["P1"].MainDeck, game.State.PlayerZones["P1"].MainDeck);
         Assert.Equal(before.PlayerZones["P1"].Hand, game.State.PlayerZones["P1"].Hand);
         Assert.Equal(2, game.State.StackItems.Count);

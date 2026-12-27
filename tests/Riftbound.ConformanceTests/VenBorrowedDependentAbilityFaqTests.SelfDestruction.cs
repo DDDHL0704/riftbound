@@ -55,7 +55,7 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         var deck = game.State.PlayerZones["P1"].MainDeck.ToArray();
         await game.Top();
         Assert.Contains("DONOR", game.State.PlayerZones["P1"].Base);
-        Assert.Equal(initial.CardObjects["DONOR"], game.State.CardObjects["DONOR"]);
+        Assert.Equal(MatchStateHasher.HashValue(initial.CardObjects["DONOR"]), MatchStateHasher.HashValue(game.State.CardObjects["DONOR"]));
         Assert.Equal(deck, game.State.PlayerZones["P1"].MainDeck);
         Assert.Empty(game.State.PlayerZones["P1"].Banished);
         if (token) Assert.False(game.State.CardObjects.ContainsKey("HOST"));

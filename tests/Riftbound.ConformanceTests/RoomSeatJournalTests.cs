@@ -8,6 +8,26 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class RoomSeatJournalTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SeatIndexesFollowIdsWithoutChangingTheSeatAssignment(bool asyncJoin)
+    {
+        var session = new MatchSession("seat-index-order", new CoreRuleEngine());
+        foreach (var player in new[] { "zoe", "alex" })
+        {
+            if (asyncJoin) await session.EnsurePlayerAsync(player, default);
+            else session.EnsurePlayer(player);
+        }
+
+        var state = session.CommittedState();
+        Assert.Equal("P1", state.Seats["zoe"]);
+        Assert.Equal("P2", state.Seats["alex"]);
+        Assert.Equal(new[] { "alex", "zoe" }, state.Seats.Keys);
+        Assert.Equal(state.Seats.Keys, state.PlayerZones.Keys);
+        Assert.Equal(state.Seats.Keys, state.RunePools.Keys);
+    }
+
     [Fact]
     public async Task LaterJoinIsAnOriginalTransitionAndEveryFirstDeckHistoryReplaysFromItsActualEmptyRoom()
     {

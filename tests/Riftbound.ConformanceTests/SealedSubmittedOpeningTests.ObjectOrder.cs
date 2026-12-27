@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using Riftbound.Contracts;
 using Riftbound.Engine;
@@ -67,19 +66,5 @@ public sealed partial class SealedSubmittedOpeningTests
     }
 
     private static MatchRecoveryFrame ReorderRecoveryFrameObjects(MatchRecoveryFrame frame)
-    {
-        var payload = Reorder(JsonSerializer.SerializeToElement(frame, Json));
-        return JsonSerializer.Deserialize<MatchRecoveryFrame>(JsonSerializer.Serialize(payload, Json), Json)!;
-
-        // JSONB reorders object properties; values and array order remain authoritative.
-        static object Reorder(JsonElement value) => value.ValueKind switch
-        {
-            JsonValueKind.Object => value.EnumerateObject()
-                .OrderBy(property => Encoding.UTF8.GetByteCount(property.Name))
-                .ThenBy(property => property.Name, StringComparer.Ordinal)
-                .ToDictionary(property => property.Name, property => Reorder(property.Value), StringComparer.Ordinal),
-            JsonValueKind.Array => value.EnumerateArray().Select(Reorder).ToArray(),
-            _ => value.Clone()
-        };
-    }
+        => JsonbObjectOrder.Stored(frame, Json);
 }
