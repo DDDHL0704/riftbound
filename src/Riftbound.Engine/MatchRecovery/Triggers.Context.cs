@@ -259,6 +259,22 @@ public static partial class MatchRecoveryValidator
         }
     }
 
+    private static void ValidateTriggerQueueTriggeredEventKindKnownValue(
+        string payloadLabel,
+        string? triggeredEventKind,
+        List<string> errors)
+    {
+        if (triggeredEventKind is null
+            || string.Equals(triggeredEventKind, "HIDDEN", StringComparison.Ordinal)
+            || IsKnownTriggerQueueTriggeredEventKind(triggeredEventKind))
+        {
+            return;
+        }
+
+        errors.Add(
+            $"{payloadLabel} triggered event kind {triggeredEventKind} is invalid; {FormatExpectedActualForRecovery(KnownTriggerQueueTriggeredEventKinds, triggeredEventKind)}; additional supported trigger event kinds [{string.Join(", ", AdditionalTriggerQueueTriggeredEventKinds)}]");
+    }
+
     private static void ValidateTriggerQueueTriggeredEventKindMustBe(
         string payloadLabel,
         string diagnosticName,

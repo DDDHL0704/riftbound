@@ -39,8 +39,10 @@ public sealed partial class CoreRuleEngine
             if (kind == UnitControlCaptured) payload[UnitControlProof] = row.Proof;
             events.Add(new(kind, "控制效果及延时技能记录", payload));
         }
-        foreach (var row in current.Values.Where(row => !prior.ContainsKey(row.Key))) Record(UnitControlCaptured, row);
-        foreach (var row in prior.Values.Where(row => !current.ContainsKey(row.Key))) Record(UnitControlRetired, row);
+        foreach (var row in current.Values.Where(row => !prior.ContainsKey(row.Key)).OrderBy(row => row.Key, StringComparer.Ordinal))
+            Record(UnitControlCaptured, row);
+        foreach (var row in prior.Values.Where(row => !current.ContainsKey(row.Key)).OrderBy(row => row.Key, StringComparer.Ordinal))
+            Record(UnitControlRetired, row);
         return events.Count == result.Events.Count ? result : result with { Events = events };
     }
 }

@@ -37,7 +37,7 @@ public sealed class PendingLegendResourceTests
             Assert.Equal(1, pending.ManaCost); Assert.Empty(pending.PowerCostByTrait);
             Assert.Null(game.State.CardObjects["GEAR"].AttachedToObjectId);
             await Bank(game, profile, probe);
-            Assert.Equal(pending, game.State.PendingPayment);
+            Assert.Equal(MatchStateHasher.HashValue(pending), MatchStateHasher.HashValue(game.State.PendingPayment));
             var pay = new PayCostCommand(pending.PaymentId, pending.PaymentWindow, ["PAY"]);
             await Retained(game, "P1", pay, false);
             await game.Act("P1", new PayCostCommand(pending.PaymentId, pending.PaymentWindow, ["UNABLE_TO_PAY"]));
@@ -102,7 +102,7 @@ public sealed class PendingLegendResourceTests
             Assert.Equal("TRIGGER_CONFIRMATION", pending.ChoiceWindow);
             Assert.Contains("HOST", pending.LegalObjectIds);
             await Bank(game, profile, probe);
-            Assert.Equal(pending, game.State.PendingCardChoice);
+            Assert.Equal(MatchStateHasher.HashValue(pending), MatchStateHasher.HashValue(game.State.PendingCardChoice));
             await game.Act("P1", new ChooseCardsCommand(pending.ChoiceId, pending.ChoiceWindow, ["HOST"]));
             await game.Top(); Assert.Null(game.State.PendingCardChoice);
             Assert.Equal(Granted(profile), game.State.RunePools["P1"]);
@@ -127,7 +127,7 @@ public sealed class PendingLegendResourceTests
             var pending = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
             Assert.Contains("C", pending.Sources.Keys); Assert.True(pending.IgnoreBaseMana); Assert.False(pending.IgnoreBasePower);
             await Bank(game, profile, probe);
-            Assert.Equal(pending, game.State.PendingEffectPlay);
+            Assert.Equal(MatchStateHasher.HashValue(pending), MatchStateHasher.HashValue(game.State.PendingEffectPlay));
             var pays = profile.AbilityId == LegendActionAbilityCatalog.KaisaLegendAbilityId;
             var play = new PlayCardCommand("C", "UNL-010/219", ["F"]);
             if (pays)

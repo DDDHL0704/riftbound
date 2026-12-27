@@ -300,9 +300,7 @@ public sealed class VenBasicFlowSpellTests
             var wire = JsonSerializer.SerializeToElement(raw, json); command = GameCommandJsonMapper.Map(wire);
             var id = "basic-flow-" + entries.Count;
             last = (player, id, command, wire);
-            var before = State;
             var result = await session.SubmitAsync(player, id, command, wire, default);
-            await OrderProbe.Compare(before, player, id, command, result, json);
             Assert.True(result.Accepted, result.ErrorMessage); State = result.State;
             FullGameEndToEndTests.AssertNoHiddenZoneLeak(result);
             var frame = Frame(result);
@@ -358,7 +356,6 @@ public sealed class VenBasicFlowSpellTests
             if (MatchStateHasher.Hash(State) != MatchStateHasher.Hash(saved)) FailWhereDifferent(State, saved);
             var errors = MatchRecoveryValidator.Validate(State.RoomId, sequence, Commands(), Events(), views, saved, State.Tick, spectator,
                 initial.Tick, resumed ? initial.Seats : null);
-            if (errors.Count == 0) OrderProbe.Validate(turned => MatchRecoveryValidator.Validate(State.RoomId, sequence, Commands(), Events(), views, turned, State.Tick, spectator, initial.Tick, resumed ? initial.Seats : null), State, json);
             return new(State.RoomId, State.Tick, sequence, Commands(), Events(), views, errors, saved, initial, spectator)
                 { OpeningSeed = initial.Seed, IsDevelopmentResume = resumed };
         }

@@ -19,6 +19,7 @@ public sealed class DictionaryOrderTests
     [InlineData("FRIEND_MOVED", "TRIGGER_QUEUED")]
     [InlineData("ENEMY_MOVED", "TRIGGER_QUEUED")]
     [InlineData("HOLD", "TRIGGER_QUEUED")]
+    [InlineData("CONTROL_GAINED", "UNIT_CONTROL_EFFECT_CAPTURED")]
     [InlineData("CONTROL_LOST", "BATTLEFIELD_CONTROL_LOST")]
     [InlineData("TOKENS_KILLED", "TOKEN_CEASED_TO_EXIST")]
     public async Task TheOrderOfASaveChangesNothing(string position, string twice)
@@ -50,6 +51,19 @@ public sealed class DictionaryOrderTests
                 return (Two(state, "OGN·177/298", "P1"), "P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:OTHER", []));
             case "ENEMY_MOVED":
                 return await Spell(Two(state, "UNL-133/219", "P1"), "OGN·043/298", ["ENEMY"], "BATTLEFIELD:OTHER");
+            case "CONTROL_GAINED":
+            {
+                state = Put(Put(state, "ONE", "OGN·219/298", "P2", "BATTLEFIELD", "OTHER"),
+                    "TWO", "OGN·219/298", "P2", "BATTLEFIELD", "OTHER");
+                var control = new Driver(Put(Put(state, "GATE", "SFD·078/221", "P1", "BASE"),
+                    "TAKE", "OGN·203/298", "P1", "HAND"));
+                await control.Act("P1", new ActivateAbilityCommand("GATE", P4ActivatedAbilityCatalog.NextSpellEchoAbilityId, []));
+                await control.Top();
+                await control.PlayQuoted("P1", new("TAKE", "OGN·203/298", ["ONE"],
+                    OptionalCosts: ["ECHO"], RepeatChoices: [new("", ["TWO"])]));
+                await control.Act("P1", new PassPriorityCommand());
+                return (control.State, "P2", new PassPriorityCommand());
+            }
             case "CONTROL_LOST":
                 return await Spell(OnBothFields(state, "OGN·219/298"), "OGS·011/024", ["ONE", "TWO"]);
             case "TOKENS_KILLED":
