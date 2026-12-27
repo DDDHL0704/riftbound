@@ -159,7 +159,8 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
   const runes = useMemo(() => basicRunePrintings(cards, runeSet), [cards, runeSet]);
   // Everything the deck leaves out is the sideboard; the server computes the same number for the opponent to see.
   const sideboard = pool.pool.reduce((sum, p) => sum + Math.max(0, p.count - (used.get(p.cardNo) ?? 0)), 0);
-  const copiesLeft = (no: string) => Math.max(0, (owned.get(no) ?? 0) - (used.get(no) ?? 0));
+  // Each copy names a battlefield once a match: what earlier games of it used is off too, printing by printing.
+  const copiesLeft = (no: string) => Math.max(0, fieldUsesLeft(no, owned.get(no) ?? 0, usedBefore) - (used.get(no) ?? 0));
   /** The printing a click adds: the plainest one with a copy still in the pool. */
   const nextCopy = (printings: string[]) => printings.find((no) => copiesLeft(no) > 0);
   const printingsOf = (key: string) => pool.pool.map((p) => p.cardNo).filter((no) => cardKey(no) === key).sort(byPrinting);
@@ -184,7 +185,7 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
     if (no) set({ championCardNo: no, mainDeck: [no, ...deck.mainDeck] });
   };
   const addField = (no: string) => {
-    if (no !== BLANK_BATTLEFIELD && copiesLeft(no) <= 0) return;
+    if (copiesLeft(no) <= 0) return;
     if (fields === 1) return set({ battlefields: [no] });
     if (deck.battlefields.length < fields) set({ battlefields: [...deck.battlefields, no] });
   };
@@ -199,7 +200,7 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
       const no = nextCopy(e.printings);
       if (no) set({ legendCardNo: no });
     } else if (e.action === "field") {
-      const no = e.face === BLANK_BATTLEFIELD ? BLANK_BATTLEFIELD : nextCopy(e.printings);
+      const no = nextCopy(e.printings);
       if (no) addField(no);
     } else if (deck.runeDeck.length < RUNES) set({ runeDeck: [...deck.runeDeck, e.face] });
   };
@@ -237,14 +238,8 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
       if (ofType && !(action === "main" && ofType(c))) continue;
       const unlimited = action === "rune" || face === BLANK_BATTLEFIELD;
       const total = unlimited ? Infinity : printings.reduce((s, no) => s + (owned.get(no) ?? 0), 0);
-      let left = unlimited ? Infinity : printings.reduce((s, no) => s + copiesLeft(no), 0);
-      let spent = false;
-      if (action === "field" && !unlimited && bestOf === 3) {
-        // Each copy names a battlefield once a match: take off what earlier games used, then what this one picked.
-        const usesLeft = (no: string) => Math.max(0, fieldUsesLeft(no, owned.get(no) ?? 0, usedBefore));
-        spent = printings.every((no) => usesLeft(no) <= 0);
-        left = printings.reduce((s, no) => s + Math.max(0, usesLeft(no) - (used.get(no) ?? 0)), 0);
-      }
+      const left = unlimited ? Infinity : printings.reduce((s, no) => s + copiesLeft(no), 0);
+      const spent = action === "field" && printings.every((no) => fieldUsesLeft(no, owned.get(no) ?? 0, usedBefore) <= 0);
       const chosen =
         action === "legend"
           ? printings.includes(deck.legendCardNo)

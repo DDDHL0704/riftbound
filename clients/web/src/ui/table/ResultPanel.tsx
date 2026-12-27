@@ -102,7 +102,7 @@ function Rematch({ outgoing }: { outgoing: OutgoingInvite | null }) {
     return (
       <span className="result__rematch">
         等 <Name handle={waiting.to} /> 回应 · {left} 秒
-        <button className="btn btn--ghost btn--small" onClick={() => void client.cancelInvite()}>
+        <button className="btn btn--ghost btn--small" disabled={waiting.takingBack} onClick={() => void client.cancelInvite()}>
           取消
         </button>
       </span>

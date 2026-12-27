@@ -59,6 +59,9 @@ const CARDS = {
   妮蔻: { ...card("英雄单位", "colorless"), effect: "如果你的卡组中包含妮蔻，则在起始传奇之外，选择最多三名不同的传奇。" },
   ...Object.fromEntries(["绿传奇", "黄传奇", "紫传奇", "橙传奇"].map((name, i) => [name, card("传奇", ["green", "yellow", "purple", "orange"][i])])),
   战场甲: card("战场", "colorless"),
+  战场乙: card("战场", "colorless"),
+  // Another printing of it.
+  战场乙异画: { ...card("战场", "colorless"), name: "战场乙" },
   炽烈符文: card("符文", "red"),
   灵光符文: card("符文", "blue"),
   翠意符文: card("符文", "green"),
@@ -114,6 +117,34 @@ function play(steps, more = {}) {
   renderToStaticMarkup(React.createElement(Play));
   return decks;
 }
+/** A card of the pool as drawn, by the name it is read out under. */
+function tile(props, label) {
+  const all = (x) => (Array.isArray(x) ? x.flatMap(all) : x?.props ? [x, ...all(x.props.children)] : []);
+  return all(SealedBuilder(props)).find((x) => x.type === "button" && String(x.props["aria-label"]).startsWith(label))?.props;
+}
+
+test("a battlefield used in an earlier game gives its other printing, which is the one that is left", () => {
+  const pool = { ...POOL, pool: [...POOL.pool.filter((p) => !p.cardNo.startsWith("战场")), { cardNo: "战场乙", count: 1 }, { cardNo: "战场乙异画", count: 1 }] };
+  /** What a click on the battlefield brings into an empty deck, or null where it cannot be clicked. */
+  const click = (usedBefore, more) => {
+    let next = null;
+    let drawn;
+    function Draw() {
+      drawn = tile(props({ pool, bestOf: 3, gameNumber: 2, deck: emptySealedDeck(), usedBefore, onChange: (deck) => (next = deck.battlefields), ...more }), "战场乙");
+      return null;
+    }
+    renderToStaticMarkup(React.createElement(Draw));
+    drawn.onClick();
+    return [drawn["aria-label"], drawn["aria-disabled"] ? null : next];
+  };
+  assert.deepEqual(click([]), ["战场乙 ×2", ["战场乙"]]);
+  assert.deepEqual(click(["战场乙"]), ["战场乙 ×1", ["战场乙异画"]]);
+  assert.deepEqual(click(["战场乙异画"]), ["战场乙 ×1", ["战场乙"]]);
+  assert.deepEqual(click(["战场乙", "战场乙异画"]), ["战场乙 已用过", null]);
+  // A single game takes three different ones, each off the pool it came from.
+  assert.deepEqual(click(undefined, { bestOf: 1, gameNumber: 1, deck: { ...emptySealedDeck(), battlefields: ["战场乙"] } }), ["战场乙 已选 1 ×1", ["战场乙", "战场乙异画"]]);
+});
+
 const undo = ({ history }) => history.undo();
 const redo = ({ history }) => history.redo();
 

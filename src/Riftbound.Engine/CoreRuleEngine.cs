@@ -164,6 +164,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 var addition = CollectStandbyCapacityCleanup(CollectResolutionEffects(completed.State, advanced, completed.Events.Count));
                 completed = addition with { Events = completed.Events.Concat(addition.Events).ToArray() };
             }
+            if (StartDuelAfterChain(state, completed, intent.PlayerId) is { } duel)
+            {
+                // The duel of a battle also sets off what attacks and defends.
+                var started = CollectStandbyCapacityCleanup(CollectResolutionEffects(completed.State, duel, completed.Events.Count));
+                completed = started with { Events = completed.Events.Concat(started.Events).ToArray() };
+            }
             if (completed.Accepted && TurnDuelIntoBattle(completed.State) is { } battle)
             {
                 var started = CollectStandbyCapacityCleanup(CollectResolutionEffects(completed.State,
@@ -1249,6 +1255,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 ErrorCodes.InvalidPayload);
         }
 
+        using var cacheScope = new ActionPromptBuilder.PromptBuildCacheScope(state, commandStart: true);
         var battle = state.BattleState;
         if (!HasOpenBattleDamageAssignmentWindow(state)
             || !string.Equals(battle.BattleId, battleId, StringComparison.Ordinal)
@@ -1866,6 +1873,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     }
 
     private static IReadOnlyDictionary<string, int> BuildCombatDamagePool(MatchState state, BattleState battle)
+        => ActionPromptBuilder.OncePerPrompt(state, battle, CombatDamagePool);
+
+    private static IReadOnlyDictionary<string, int> CombatDamagePool(MatchState state, BattleState battle)
     {
         return battle.AttackerObjectIds
             .Concat(battle.DefenderObjectIds)
@@ -1877,6 +1887,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     }
 
     private static IReadOnlyDictionary<string, IReadOnlyList<string>> BuildCombatDamageLegalTargets(
+        MatchState state, BattleState battle)
+        => ActionPromptBuilder.OncePerPrompt(state, battle, CombatDamageLegalTargets);
+
+    private static IReadOnlyDictionary<string, IReadOnlyList<string>> CombatDamageLegalTargets(
         MatchState state,
         BattleState battle)
     {
@@ -1916,7 +1930,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     }
 
     internal static IReadOnlyDictionary<string, int> BuildCombatLethalDamageThreshold(MatchState state, BattleState battle)
-        => CombatLethalDamage(state, battle, RequiredLethalDamage);
+        => ActionPromptBuilder.OncePerPrompt(state, battle,
+            static (state, battle) => CombatLethalDamage(state, battle, RequiredLethalDamage));
 
     private static IReadOnlyDictionary<string, int> CombatLethalDamage(MatchState state, BattleState battle,
         Func<MatchState, CardObjectState, int, string?, int> lethalDamage)
@@ -12486,9 +12501,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     {
         // Battle assignment and the legacy direct battle path share the same
         // live keyword layer; neither depends on a previous command's cache.
+        // A copy would lose the keywords already worked out for this very state.
         if (conditionalPowerAuras)
         {
-            state = RecomputeRuleDerivedKeywords(state with { PlayerZones = playerZones });
+            state = RecomputeRuleDerivedKeywords(ReferenceEquals(state.PlayerZones, playerZones)
+                ? state : state with { PlayerZones = playerZones });
             cardObject = state.CardObjects.GetValueOrDefault(objectId) ?? cardObject;
         }
         keywordBonus = 0;
@@ -16795,6 +16812,21 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return ReferenceEquals(state, result.State) ? result : result with
         {
             State = state, Snapshots = ResolutionResult.BuildSnapshots(state), Prompts = BuildCorePrompts(state)
+        };
+    }
+
+    // CN 323.7, 383.3.a.2: a chain is also over when its last trigger was given up or had nothing to choose, and never resolved.
+    // The duel of a battlefield contested meanwhile starts then too. After a trigger that did resolve nothing is left to start.
+    private static ResolutionResult? StartDuelAfterChain(MatchState before, ResolutionResult result, string playerId)
+    {
+        var state = result.State;
+        if (!result.Accepted || state.TimingState != TimingStates.NeutralOpen || IsChainUnfinished(state)
+            || !IsChainUnfinished(before) && result.Events.All(e => e.Kind != "TRIGGER_NOT_CONFIRMED")) return null;
+        var advance = AdvancePendingBattlefieldTasksAfterStateChange(state, before.StackItems.LastOrDefault()?.ControllerId ?? playerId, before);
+        return advance.State == state ? null : result with
+        {
+            State = advance.State, Events = advance.Events,
+            Snapshots = ResolutionResult.BuildSnapshots(advance.State), Prompts = BuildCorePrompts(advance.State)
         };
     }
 

@@ -260,8 +260,11 @@
     color 0.15s,
     background-color 0.15s;
 }
-.seg__opt:hover {
+.seg__opt:enabled:hover {
   color: var(--text);
+}
+.seg__opt:disabled {
+  cursor: default;
 }
 .seg__opt[aria-checked="true"] {
   background: linear-gradient(180deg, rgba(255, 210, 122, 0.24), rgba(240, 181, 74, 0.1));
