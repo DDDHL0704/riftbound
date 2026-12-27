@@ -54,7 +54,7 @@ internal static class BattleHistorySqlAcceptance
                 query.Parameters.AddWithValue("room", room);
                 await using var reader = await query.ExecuteReaderAsync(); Check(await reader.ReadAsync(), "Actual SQL rows required.");
                 var counts = new { commands = reader.GetInt64(0), events = reader.GetInt64(1), states = reader.GetInt64(2), snapshots = reader.GetInt64(3), prompts = reader.GetInt64(4) };
-                Check(counts.commands == submitted && counts.events == sequence && counts.states == submitted && counts.snapshots == 2 * submitted && counts.prompts == 2 * submitted,
+                Check(counts.commands == submitted && counts.events == sequence && counts.states == submitted && counts.snapshots == 2 && counts.prompts == 2,
                     "SQL retained rows disagree with actual unique commands/events/frames: " + JsonSerializer.Serialize(counts));
                 var receipt = new { status = "REAL_POSTGRES_BATTLE_HISTORY_COLD_REPLAY_TAMPER_PASS", executedAtUtc = DateTimeOffset.UtcNow,
                     room, scenario, attackerEmpty, defenderEmpty, databaseVersion = reader.GetString(5), submitted, counts, checkpoints, tamper,

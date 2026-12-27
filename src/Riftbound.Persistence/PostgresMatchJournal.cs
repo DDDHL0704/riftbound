@@ -28,14 +28,13 @@ public sealed class PostgresMatchJournal(NpgsqlDataSource dataSource) : IMatchRo
             await InsertCommandAsync(connection, transaction, entry, cancellationToken).ConfigureAwait(false);
         else
             await RecordInTransactionAsync(connection, transaction, entry, cancellationToken).ConfigureAwait(false);
-        if (entry.Accepted && (MatchResultRecords.IsRankedFinish(entry.AuthoritativeState, entry.Events)
-            || MatchResultRecords.IsQuickFinish(entry.AuthoritativeState, entry.Events)
-            || MatchResultRecords.IsTournamentFinish(entry.AuthoritativeState, entry.Events)))
+        if (entry.Accepted && MatchResultRecords.IsMatchFinish(entry.AuthoritativeState, entry.Events))
         {
-            // A restart after the terminal command cannot leave the queue result or usage behind.
+            // A restart after the terminal command cannot leave the result or deck usage behind.
+            // A room with rewinds keeps its last result, any other room its first.
             var result = MatchResultRecords.FromFinishedState(entry.AuthoritativeState, entry.RecordedAt, entry.Events);
             await PostgresMatchResultStore.RecordInTransactionAsync(connection, transaction, result,
-                firstOnly: true, cancellationToken).ConfigureAwait(false);
+                firstOnly: entry.AuthoritativeState.SessionOptions?.RewindAllowed != true, cancellationToken).ConfigureAwait(false);
         }
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -300,6 +299,12 @@ public sealed class PostgresMatchJournal(NpgsqlDataSource dataSource) : IMatchRo
         CancellationToken cancellationToken)
     {
         const string sql = """
+            -- Recovery reads only each seat's last row, so a new step replaces what the seat had.
+            -- A renamed player's rows are found by the name the match was played under.
+            delete from snapshots
+            where match_id = @match_id and coalesce(replay_player_id, player_id) = @player_id
+              and (last_event_sequence, snapshot_tick) <= (@last_event_sequence, @snapshot_tick);
+
             insert into snapshots (
                 match_id, player_id, snapshot_tick, last_event_sequence,
                 ruleset_version, faq_version, rule_inputs, rules_audit_status, rules_evidence, payload
@@ -370,6 +375,12 @@ public sealed class PostgresMatchJournal(NpgsqlDataSource dataSource) : IMatchRo
         CancellationToken cancellationToken)
     {
         const string sql = """
+            -- Recovery reads only each seat's last row, so a new step replaces what the seat had.
+            -- A renamed player's rows are found by the name the match was played under.
+            delete from action_prompts
+            where match_id = @match_id and coalesce(replay_player_id, player_id) = @player_id
+              and (last_event_sequence, prompt_tick) <= (@last_event_sequence, @prompt_tick);
+
             insert into action_prompts (
                 match_id, player_id, prompt_tick, last_event_sequence,
                 ruleset_version, faq_version, rule_inputs, rules_audit_status, rules_evidence, payload

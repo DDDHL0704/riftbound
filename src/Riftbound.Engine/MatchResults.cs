@@ -82,8 +82,8 @@ public static class MatchResultRecords
         if (!result.Accepted || result.State.Status != MatchStatuses.Finished
             || RoomMatchSeries.Current(result.State) is not { Phase: MatchSeriesPhase.Finished })
             return;
-        await results.RecordFinalMatchResultAsync(FromFinishedState(result.State, DateTimeOffset.UtcNow), cancellationToken)
-            .ConfigureAwait(false);
+        await results.RecordFinalMatchResultAsync(FromFinishedState(result.State, DateTimeOffset.UtcNow, result.Events),
+            cancellationToken).ConfigureAwait(false);
     }
 
     public static async ValueTask RecordTournamentFinishAsync(IMatchResultStore results, ResolutionResult result,
@@ -168,17 +168,15 @@ public static class MatchResultRecords
         return (await results.GetMatchResultAsync(resolution.State.RoomId, CancellationToken.None).ConfigureAwait(false))!;
     }
 
-    public static bool IsRankedFinish(MatchState state, IReadOnlyList<GameEvent> events) =>
-        state.SessionOptions?.Mode == MatchModes.Ranked && state.Status == MatchStatuses.Finished
-        && HasMatchOutcome(events);
+    // The end of the whole match. A game inside an unfinished series reports GAME_WON instead.
+    public static bool IsMatchFinish(MatchState state, IReadOnlyList<GameEvent> events) =>
+        state.Status == MatchStatuses.Finished && HasMatchOutcome(events);
 
-    public static bool IsQuickFinish(MatchState state, IReadOnlyList<GameEvent> events) =>
-        state.SessionOptions?.Mode == MatchModes.Quick && state.Status == MatchStatuses.Finished
-        && HasMatchOutcome(events);
+    public static bool IsRankedFinish(MatchState state, IReadOnlyList<GameEvent> events) =>
+        state.SessionOptions?.Mode == MatchModes.Ranked && IsMatchFinish(state, events);
 
     public static bool IsTournamentFinish(MatchState state, IReadOnlyList<GameEvent> events) =>
-        state.SessionOptions?.Mode == MatchModes.Tournament && state.Status == MatchStatuses.Finished
-        && HasMatchOutcome(events);
+        state.SessionOptions?.Mode == MatchModes.Tournament && IsMatchFinish(state, events);
 
     public static MatchResultRecord FromFinishedState(MatchState state, DateTimeOffset finishedAtUtc,
         IReadOnlyList<GameEvent>? events = null)
