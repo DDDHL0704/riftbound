@@ -3,6 +3,7 @@ import { client } from "../net/client";
 import { smallArt } from "../game/art";
 import { COLOR_HEX, cardInfo, useCards } from "../game/cards";
 import { newDeckFrom, saveDeck } from "../game/decks";
+import { openDeck, plazaList, withoutDeck, withPage, type PlazaPage } from "../game/plaza";
 import type { OpeningDeck } from "../game/types";
 import { DeckPreview } from "./DeckPreview";
 import { Name } from "./Name";
@@ -42,10 +43,8 @@ export function DeckPlaza({ server, handle, onPublish, onClose }: { server: stri
   const cards = useCards();
   const [sort, setSort] = useState<Sort>("new");
   const [legend, setLegend] = useState("");
-  const [items, setItems] = useState<Summary[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
-  const [focus, setFocus] = useState<string | null>(null);
+  const [held, setHeld] = useState(() => plazaList<Summary>(""));
+  const [picked, setPicked] = useState<string | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [withdrawing, setWithdrawing] = useState(false);
   const base = server.replace(/\/$/, "");
@@ -58,30 +57,20 @@ export function DeckPlaza({ server, handle, onPublish, onClose }: { server: stri
   }, [cards]);
   const printings = legends.find(([name]) => name === legend)?.[1] ?? [];
 
-  const page = (after: string | null) => {
-    const query = new URLSearchParams({ sort, limit: "24" });
-    printings.forEach((no) => query.append("legend", no));
-    if (after) query.set("cursor", after);
-    return fetch(`${base}/decks/plaza?${query}`).then((r) => (r.ok ? (r.json() as Promise<{ items: Summary[]; nextCursor: string | null }>) : Promise.reject()));
-  };
+  const choice = String(new URLSearchParams([["sort", sort], ["limit", "24"], ...printings.map((no) => ["legend", no])]));
+  // From the moment something else is chosen, nothing of the list before is on the page any more.
+  const list = held.choice === choice ? held : plazaList<Summary>(choice);
+  const focus = openDeck(list, picked);
+
+  const page = (after: string | null) =>
+    fetch(`${base}/decks/plaza?${choice}${after ? `&cursor=${encodeURIComponent(after)}` : ""}`)
+      .then((r) => (r.ok ? (r.json() as Promise<PlazaPage<Summary>>) : Promise.reject()))
+      .then((p) => setHeld((now) => withPage(now, choice, after, p)));
 
   useEffect(() => {
-    let alive = true;
-    setState("loading");
-    page(null)
-      .then((p) => {
-        if (!alive) return;
-        setItems(p.items);
-        setCursor(p.nextCursor);
-        setState("ready");
-        setFocus((f) => (f && p.items.some((s) => s.id === f) ? f : (p.items[0]?.id ?? null)));
-      })
-      .catch(() => alive && setState("failed"));
-    return () => {
-      alive = false;
-    };
-    // `printings` follows `legend` and the catalog.
-  }, [base, sort, legend, legends.length]); // eslint-disable-line react-hooks/exhaustive-deps
+    setHeld(plazaList(choice));
+    page(null).catch(() => setHeld((now) => (now.choice === choice && now.state === "loading" ? { ...now, state: "failed" } : now)));
+  }, [base, choice]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     setDetail(null);
@@ -103,13 +92,7 @@ export function DeckPlaza({ server, handle, onPublish, onClose }: { server: stri
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const more = () =>
-    page(cursor)
-      .then((p) => {
-        setItems((list) => [...list, ...p.items.filter((s) => !list.some((x) => x.id === s.id))]);
-        setCursor(p.nextCursor);
-      })
-      .catch(() => client.toast("没能读到更多卡组，稍后再试。"));
+  const more = () => page(list.cursor).catch(() => client.toast("没能读到更多卡组，稍后再试。"));
 
   const copy = (d: Detail) => {
     const deck = newDeckFrom({ id: "", name: "", description: "", ...d.deck, additionalLegendCardNos: d.deck.additionalLegendCardNos ?? [], sideboard: d.deck.sideboard ?? [] });
@@ -121,8 +104,7 @@ export function DeckPlaza({ server, handle, onPublish, onClose }: { server: stri
     if (!withdrawing) return setWithdrawing(true);
     const result = await client.withdrawDeck(s.id);
     if (!result?.accepted) return client.toast(result?.message || "没能撤回，稍后再试。");
-    setItems((list) => list.filter((x) => x.id !== s.id));
-    setFocus(items.find((x) => x.id !== s.id)?.id ?? null);
+    setHeld((now) => withoutDeck(now, s.id));
     client.toast(`“${s.title}”已撤回`, "info");
   };
 
@@ -146,9 +128,9 @@ export function DeckPlaza({ server, handle, onPublish, onClose }: { server: stri
       </header>
       <section className="library__body">
         <div className="plaza__list">
-          {state === "failed" ? (
+          {list.state === "failed" ? (
             <p className="muted">广场暂时打不开，稍后再试。</p>
-          ) : state === "ready" && items.length === 0 ? (
+          ) : list.state === "ready" && list.decks.length === 0 ? (
             <div className="plaza__none">
               <p className="muted">{legend ? `${legend}还没有公开的卡组。` : "还没有人公开卡组。"}</p>
               {!legend && client.hasAccount() && (
@@ -159,10 +141,10 @@ export function DeckPlaza({ server, handle, onPublish, onClose }: { server: stri
             </div>
           ) : (
             <div className="decks" role="radiogroup" aria-label="公开的卡组">
-              {items.map((s) => {
+              {list.decks.map((s) => {
                 const art = cardInfo(s.legendCardNo);
                 return (
-                  <button key={s.id} role="radio" aria-checked={s.id === focus} className={`deck plaza__deck${s.id === focus ? " deck--on" : ""}`} onClick={() => setFocus(s.id)}>
+                  <button key={s.id} role="radio" aria-checked={s.id === focus} className={`deck plaza__deck${s.id === focus ? " deck--on" : ""}`} onClick={() => setPicked(s.id)}>
                     {art?.image && <img src={smallArt(art.image)} alt="" loading="lazy" />}
                     <span className="deck__name">{s.title}</span>
                     <span className="deck__legend">
@@ -177,7 +159,7 @@ export function DeckPlaza({ server, handle, onPublish, onClose }: { server: stri
               })}
             </div>
           )}
-          {cursor && state === "ready" && (
+          {list.cursor && list.state === "ready" && (
             <button className="btn btn--ghost gallery__more" onClick={() => void more()}>
               再看 24 套
             </button>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSPro
 import { AnimatePresence, LayoutGroup } from "motion/react";
 import { client } from "../net/client";
 import { matchPoint } from "../game/changes";
-import { frameLines, frameObjects as objectsOf, frameStore, type FramePage } from "../game/replay";
+import { frameLines, frameObjects as objectsOf, frameStore, passing, type FramePage, type ReadError } from "../game/replay";
 import type { GameObject, PlayerMatch, ReplayDirectory, ReplayFrame, TableBattlefield } from "../game/types";
 import { Card, CardZoom, HoverPreview, previewAnchor, type CardMark, type HoverHandler } from "./Card";
 import { GearTag } from "./GearTag";
@@ -14,10 +14,7 @@ import { Log } from "./Rail";
 import { Name } from "./Name";
 import { MODE_NAME } from "./Profile";
 
-/** What a replay read answered when it was not the data: HTTP status, the server's code, and how long to wait. */
-type ReadError = { status: number; code: string | null; retryAfter: number | null };
-
-/** The server's refusals (#1268), each said in one sentence; a busy server is waited out instead. */
+/** The server's refusals (#1268), each said in one sentence; a busy server or a network that is out is waited out instead. */
 const REFUSALS: Record<string, string> = {
   REPLAY_NOT_FINISHED: "这局还没打完，打完才能回放。",
   MATCH_VOIDED: "这局已作废，没有回放。",
@@ -27,15 +24,16 @@ const REFUSALS: Record<string, string> = {
   MATCH_NOT_FOUND: "找不到这局对局。",
   AUTHENTICATION_REQUIRED: "登录已失效，重新登录后再看。",
 };
-const busy = (e: ReadError) => e.status === 429 || e.status === 503;
 const refusal = (e: ReadError) => (e.code && REFUSALS[e.code]) ?? (e.status === 401 ? REFUSALS.AUTHENTICATION_REQUIRED : "回放没有读到，请稍后再试。");
 
 async function readReplay<T>(path: string): Promise<T> {
   const response = await client.readSigned(path);
-  if (response?.ok) return (await response.json()) as T;
-  const body = (await response?.json().catch(() => null)) as { code?: string; retryAfterSeconds?: number | null } | null;
+  const answer: unknown = await response?.json().catch(() => null);
+  if (response?.ok && answer) return answer as T;
+  const body = answer as { code?: string; retryAfterSeconds?: number | null } | null | undefined;
   const header = Number(response?.headers.get("Retry-After"));
-  const error: ReadError = { status: response?.status ?? 0, code: body?.code ?? null, retryAfter: body?.retryAfterSeconds ?? (header > 0 ? header : null) };
+  // A page that broke off on its way is no more of an answer than none at all.
+  const error: ReadError = { status: response && !response.ok ? response.status : 0, code: body?.code ?? null, retryAfter: body?.retryAfterSeconds ?? (header > 0 ? header : null) };
   throw error;
 }
 
@@ -53,7 +51,7 @@ const noZone = () => () => {};
 export function Replay({ match, onClose, onRefused }: { match: PlayerMatch; onClose: () => void; onRefused: () => void }) {
   const [dir, setDir] = useState<ReplayDirectory | null>(null);
   const [dirError, setDirError] = useState<ReadError | null>(null);
-  // Bumped to read the directory again: on a busy server after its wait, and when the replay has expired (410).
+  // Bumped to read the directory again: after a wait on a busy server or a dead network, and when the replay has expired (410).
   const [dirRead, setDirRead] = useState(0);
   const [game, setGame] = useState(0);
   const [at, setAt] = useState(0);
@@ -85,7 +83,7 @@ export function Replay({ match, onClose, onRefused }: { match: PlayerMatch; onCl
   useEffect(() => {
     if (!dirError) return;
     if (dirError.status === 403) return refused.current();
-    if (!busy(dirError)) return;
+    if (!passing(dirError)) return;
     const t = setTimeout(() => setDirRead((n) => n + 1), (dirError.retryAfter ?? 2) * 1000);
     return () => clearTimeout(t);
   }, [dirError]);
@@ -113,7 +111,7 @@ export function Replay({ match, onClose, onRefused }: { match: PlayerMatch; onCl
     if (failure.status === 403) return refused.current();
     // An expired replay is looked up again; the same game and frame stay chosen.
     if (failure.status === 410) return setDirRead((n) => n + 1);
-    if (!busy(failure)) return;
+    if (!passing(failure)) return;
     const t = setTimeout(() => store.retry(), (failure.retryAfter ?? 2) * 1000);
     return () => clearTimeout(t);
   }, [failure, store]);
@@ -179,19 +177,24 @@ export function Replay({ match, onClose, onRefused }: { match: PlayerMatch; onCl
   const { hoverCard, preview } = useCardPreview(view, viewObjects, meId);
 
   const games = dir?.games ?? [];
-  const message =
-    dirError && !busy(dirError) && dirError.status !== 403
+  // What keeps the frame asked for off the screen for good; one that is only late leaves the board there, dimmed.
+  const missing = store?.failedAt(at) as ReadError | null | undefined;
+  const message = frame
+    ? null
+    : dirError && !passing(dirError) && dirError.status !== 403
       ? refusal(dirError)
       : dir && !game
         ? REFUSALS.REPLAY_UNAVAILABLE
-        : !frame && failure && !busy(failure) && failure.status !== 410
-          ? refusal(failure)
-          : null;
+        : missing && !passing(missing) && missing.status !== 403 && missing.status !== 410
+          ? refusal(missing)
+          : !view && (dirError ?? missing)?.status === 0
+            ? "连不上服务器，正在重试。"
+            : null;
 
   return (
     <div className="replay" role="dialog" aria-label="对局回放">
       <div className="replay__stage" ref={stage}>
-        {view?.snapshot ? (
+        {view?.snapshot && !message ? (
           <ReplayBoard frame={view} meId={meId} oppId={oppId} loading={!frame} hoverCard={hoverCard} />
         ) : (
           <div className="replay__blank">

@@ -78,3 +78,15 @@ test("the record keeps the latest lines only", () => {
   assert.equal(w.events.length, watch.WATCH_EVENTS);
   assert.equal(w.events.at(-1), `e${watch.WATCH_EVENTS + 5}`);
 });
+
+test("word that the watch has ended waits for the join's answer to say which watch is ours", () => {
+  let w = watch.endedEarly(watch.startWatch(), "old", "replaced");
+  ({ watch: w } = take(w, msg(1)));
+  assert.equal(watch.endOf(w, "w1"), undefined);
+  w = watch.endedEarly(w, "w1", "revoked");
+  assert.equal(watch.endOf(w, "w1"), "revoked");
+  // A finished match still shows its last board, the frames held until now included.
+  assert.equal(take(w, msg(0, { reset: true }), true).watch.frame.seq, 1);
+  // Joining again starts anew.
+  assert.equal(watch.endOf(watch.startWatch(), "w1"), undefined);
+});

@@ -3,7 +3,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { runnerImport } from "vite";
 
-const { module: { frameLines, frameStore, winnerOf } } = await runnerImport("./src/game/replay.ts", { configFile: false });
+const { module: { frameLines, frameStore, passing, winnerOf } } = await runnerImport("./src/game/replay.ts", { configFile: false });
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 const frame = (i) => ({ gameNumber: 1, phase: "playing", wins: null, snapshot: null, events: [{ kind: "STEP", description: `第 ${i} 步`, payload: {} }] });
@@ -85,6 +85,68 @@ test("a failed read is kept until retried, and nothing is read meanwhile", async
   await settle();
   assert.equal(store.failure(), null);
   assert.deepEqual(s.reads, ["0+4", "0+4", "4+4"]);
+});
+
+test("with the network out the frame wanted is read once it is back, by itself or on moving elsewhere", async () => {
+  let out = false;
+  const read = server(80).read;
+  // What Replay.tsx makes of a call that got no answer.
+  const store = frameStore(80, async (from, limit) => (out ? Promise.reject({ status: 0, code: null, retryAfter: null }) : read(from, limit)));
+  store.want(0);
+  await settle();
+  out = true;
+  store.want(40);
+  await settle();
+  assert.ok(passing(store.failedAt(40)), "waited out, not told");
+  // Moving asks at once, and still finds nobody.
+  store.want(50);
+  await settle();
+  assert.equal(store.failedAt(40), null);
+  assert.ok(passing(store.failedAt(50)));
+  out = false;
+  store.retry();
+  await settle();
+  assert.equal(store.failure(), null);
+  assert.equal(store.frame(50).events[0].description, "第 50 步");
+  out = true;
+  store.want(20);
+  await settle();
+  out = false;
+  store.want(30);
+  await settle();
+  assert.equal(store.frame(30).events[0].description, "第 30 步");
+});
+
+test("a page that failed to come ahead of time is no failure of the frame on screen, and is asked for on reaching it", async () => {
+  let broken = true;
+  const read = server(20).read;
+  const store = frameStore(20, async (from, limit) => (broken && from === 4 ? Promise.reject({ status: 500, code: null, retryAfter: null }) : read(from, limit)));
+  store.want(0);
+  await settle();
+  assert.equal(store.frame(3).events[0].description, "第 3 步");
+  assert.equal(store.failedAt(0), null);
+  assert.equal(store.failedAt(4).status, 500);
+  assert.equal(passing(store.failedAt(4)), false);
+  broken = false;
+  store.want(4);
+  await settle();
+  assert.equal(store.failedAt(4), null);
+  assert.equal(store.frame(4).events[0].description, "第 4 步");
+});
+
+test("a page the viewer has left behind can fail without holding up the one they are at", async () => {
+  let fail;
+  const read = server(80).read;
+  const store = frameStore(80, (from, limit) => (from === 0 ? new Promise((_, reject) => (fail = reject)) : read(from, limit)));
+  store.want(0);
+  store.want(40);
+  await settle();
+  fail({ status: 500, code: null, retryAfter: null });
+  await settle();
+  assert.equal(store.failure(), null);
+  store.want(44);
+  await settle();
+  assert.equal(store.frame(48).events[0].description, "第 48 步");
 });
 
 const frameOf = (events, snapshot = null) => ({ gameNumber: 1, phase: "playing", wins: {}, snapshot, events });

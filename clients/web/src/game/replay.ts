@@ -10,19 +10,25 @@ export const FRAME_PAGE = 4;
 export type FramePage = { frames: { index: number; frame: ReplayFrame }[]; nextFrom: number | null };
 export type FrameRead = (from: number, limit: number) => Promise<FramePage>;
 
+/** What a replay read answered when it was not the data: the HTTP status (0 without an answer), the server's code, and how long to wait. */
+export type ReadError = { status: number; code: string | null; retryAfter: number | null };
+
+/** A read that may well come through in a moment: the network is out, or the server is busy. */
+export const passing = (e: ReadError) => e.status === 0 || e.status === 429 || e.status === 503;
+
 /**
  * The frames of one game of a replay, read a page at a time as the viewer reaches them, never all at once. Wanting
  * a frame reads the page that starts there (or, stepping back towards frames already held, the page that ends
  * there), and once that page is in, the next page ahead too, so stepping and playing forward seldom wait. A page
- * the server cut short leaves its missing frames to be asked for again. A failed read is kept for the screen to
- * show or wait out; `retry` clears it and asks again.
+ * the server cut short leaves its missing frames to be asked for again. A failed read is kept, with the frames it
+ * was for, for the screen to show or wait out; `retry` clears it and asks again, and so does wanting another frame.
  */
 export function frameStore(count: number, read: FrameRead) {
   const frames = new Map<number, ReplayFrame>();
   const asked = new Set<number>();
   const listeners = new Set<() => void>();
   let version = 0;
-  let failure: unknown = null;
+  let failure: { error: unknown; from: number; end: number } | null = null;
   let last = 0;
   const changed = () => {
     version++;
@@ -48,15 +54,19 @@ export function frameStore(count: number, read: FrameRead) {
       },
       (error) => {
         for (let k = from; k < from + limit; k++) asked.delete(k);
-        failure = error;
+        // The viewer has moved on, and this page is nowhere near: it is asked for again if they come back to it.
+        if (last < from - FRAME_PAGE || last >= from + limit) return want(last);
+        failure = { error, from, end: from + limit };
         changed();
       },
     );
   };
 
   const want = (i: number) => {
+    // What failed for one frame says nothing about the next one wanted.
+    if (i !== last) failure = null;
     last = i;
-    if (failure !== null) return;
+    if (failure) return;
     readAround(i);
     if (!frames.has(i)) return;
     // One page ahead of the frame on screen.
@@ -69,7 +79,9 @@ export function frameStore(count: number, read: FrameRead) {
     count,
     frame: (i: number) => frames.get(i),
     want,
-    failure: () => failure,
+    failure: () => failure?.error ?? null,
+    /** The failure that keeps this very frame from the screen; one of a page read ahead does not. */
+    failedAt: (i: number) => (failure && i >= failure.from && i < failure.end ? failure.error : null),
     retry() {
       failure = null;
       changed();
