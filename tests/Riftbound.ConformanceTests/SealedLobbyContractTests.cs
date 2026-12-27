@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Riftbound.Api;
+using Riftbound.Api.Hubs;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Riftbound.Persistence;
@@ -316,6 +317,51 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(JsonSerializer.Serialize(sourceSession.SnapshotFor("bob").SealedPool),
             JsonSerializer.Serialize(newSession.SnapshotFor("bob").SealedPool));
         Assert.Empty(SealedRoomPools.Validate(newRoomJournal.Entries[^1].AuthoritativeState));
+    }
+
+    // The room was played as alice and bob. An account may have a new name since, even the other seat's old one.
+    [Theory]
+    [InlineData("carol", "bob", true)]
+    [InlineData("carol", "bob", false)]
+    [InlineData("bob", "carol", true)]
+    [InlineData("bob", "carol", false)]
+    public async Task ARenamedPlayerAndTheirOpponentReuseTheirOwnPools(string first, string second, bool firstCreates)
+    {
+        var sourceJournal = new CapturingJournal();
+        var played = new MatchSession("SEALED-SOURCE", new CoreRuleEngine(), sourceJournal, NoopMatchPlayerStore.Instance,
+            MatchSessionOptions.ForSealed("OGN"));
+        await played.EnsurePlayerAsync("alice", default);
+        await played.EnsurePlayerAsync("bob", default);
+        var state = sourceJournal.Entries[^1].AuthoritativeState;
+        var before = MatchStateHasher.Hash(state);
+        var store = new FakeDevelopmentMatchStore(new DevelopmentMatchCandidate("SEALED-SOURCE", state.Status,
+            DateTimeOffset.UtcNow, state, [new(first, "P1"), new(second, "P2")], null));
+        var journal = new CapturingJournal();
+        var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        var directory = new InMemoryPublicMatchDirectory();
+        var options = new CreatePublicMatchOptionsDto(Format: MatchFormats.Sealed, SetCode: "OGN",
+            ReuseSealedPoolsFromRoomId: "sealed-source");
+        GameHub Hub(string player, RecordingHubClients clients) => CreateHub(clients, new RecordingGroupManager(),
+            "renamed-" + player, registry, hostEnvironment: new TestHostEnvironment("Development"),
+            publicMatches: directory, developmentMatchStore: store, authenticatedHandle: player);
+
+        // Whoever holds the old name now never sat there.
+        var strangers = new RecordingHubClients();
+        Assert.Null(await Hub("alice", strangers).CreatePublicMatchWithOptions("alice", options));
+        Assert.Equal(ErrorCodes.SealedPoolReuseNotAllowed,
+            Assert.IsType<ErrorDto>(Assert.Single(strangers.CallerClient.Errors).Payload).Code);
+
+        var (creator, guest) = firstCreates ? (first, second) : (second, first);
+        var created = await Hub(creator, new RecordingHubClients()).CreatePublicMatchWithOptions(creator, options);
+        Assert.NotNull(created);
+        await Hub(guest, new RecordingHubClients()).JoinRoom(created.Match.RoomId, guest);
+
+        var room = Assert.IsAssignableFrom<IMatchSession>(await registry.FindAsync(created.Match.RoomId, default));
+        foreach (var (now, then) in new[] { (first, "alice"), (second, "bob") })
+            Assert.Equal(JsonSerializer.Serialize(played.SnapshotFor(then).SealedPool),
+                JsonSerializer.Serialize(room.SnapshotFor(now).SealedPool));
+        Assert.Empty(SealedRoomPools.Validate(journal.Entries[^1].AuthoritativeState));
+        Assert.Equal(before, MatchStateHasher.Hash(state));
     }
 
     [Fact]

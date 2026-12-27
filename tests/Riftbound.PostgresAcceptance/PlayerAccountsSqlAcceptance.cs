@@ -24,6 +24,8 @@ internal static class PlayerAccountsSqlAcceptance
             await CheckTemporaryBanAsync(dataSource, banHandle);
             await CheckSocialEligibilityAsync(dataSource, signInHandle, practiceHandle, preMigrationHandle);
             await CheckRenameTransactionAsync(dataSource);
+            // A finished sealed room stays under the names it was played with, and its pools still go to the same people.
+            await SealedSeriesSqlAcceptance.RunAsync(dataSource, Path.Combine(output, "renamed-sealed-pools"), poolReuseOnly: true);
             await CheckIssueReportsAsync(dataSource);
             await CheckReportedMatchClosureAsync(dataSource);
         }
