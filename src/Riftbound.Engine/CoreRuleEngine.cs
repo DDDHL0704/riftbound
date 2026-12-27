@@ -12495,9 +12495,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     {
         // Battle assignment and the legacy direct battle path share the same
         // live keyword layer; neither depends on a previous command's cache.
+        // A copy would lose the keywords already worked out for this very state.
         if (conditionalPowerAuras)
         {
-            // A copy would lose the keywords already worked out for this very state.
             state = RecomputeRuleDerivedKeywords(ReferenceEquals(state.PlayerZones, playerZones)
                 ? state : state with { PlayerZones = playerZones });
             cardObject = state.CardObjects.GetValueOrDefault(objectId) ?? cardObject;
