@@ -89,12 +89,17 @@ public sealed partial class CoreRuleEngine
                 options.Add(new("PAY:RUNE:" + rune, "回收符文 " + rune + "，支付 1 点符能：获得控制权", [rune]));
             var resources = ReplacementResourceActions(context, player);
             options.AddRange(resources.Select(r => r.Choice));
+            options.AddRange(TapRuneChoices(context, player));
             var selected = RuleChoices.Value!.Choose(player, "结算时可支付 1 点任意符能，获得法术控制权并可重选；不支付则尝试无效化。",
                 options, powerCost: 1, kind: "OPTIONAL_SPELL_CONTROL_PAYMENT", preview: context with { PendingPayment = null });
             if (selected == "DECLINE") return false;
             if (resources.FirstOrDefault(r => r.Choice.Id == selected) is { } resource)
             {
                 ApplyReplacementResourceAction(context, zones, cards, pools, player, resource, events); continue;
+            }
+            if (selected.StartsWith("TAP_RUNE:", StringComparison.Ordinal))
+            {
+                ApplyRuleChoiceTapRuneResource(context, zones, cards, pools, player, selected[9..], events); continue;
             }
             string? traitToSpend = selected.StartsWith("PAY:TRAIT:", StringComparison.Ordinal) ? selected[10..] : null;
             if (selected.StartsWith("PAY:RUNE:", StringComparison.Ordinal))

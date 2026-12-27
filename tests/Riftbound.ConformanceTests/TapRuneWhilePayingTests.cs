@@ -1,0 +1,153 @@
+using Riftbound.Contracts;
+using Riftbound.Engine;
+using Xunit;
+using static Riftbound.ConformanceTests.RadGearTestPosition;
+using Driver = Riftbound.ConformanceTests.VenBasicFlowSpellTests.Driver;
+
+namespace Riftbound.ConformanceTests;
+
+/// <summary>
+/// CN 164.2, 430.3: a rune is tapped for 1 mana and recycled for 1 power, both whenever a resolving effect asks to be paid.
+/// Whoever recycles a ready rune here may tap it first and keep the mana.
+/// </summary>
+public sealed class TapRuneWhilePayingTests
+{
+    private const string Rune = "OGN·007/298";
+    private const string Weapon = "OGN·023/298";
+    private const string Revenge = "OGN·229/298";
+
+    [Theory]
+    [InlineData("SPELL_CONTROL", "PAY:RUNE:RUNE")]
+    [InlineData("LEGEND", "SETT:ALLY:LEGEND:RUNE:RUNE")]
+    [InlineData("WEAPON", "PAID_RECALL:ALLY:")]
+    [InlineData("ALTAR", "RECYCLE_RUNE:RUNE", "ALTAR:ALLY:BF")]
+    public async Task ARuneIsTappedBeforeItIsRecycled(string card, params string[] pay)
+    {
+        var game = await Asked(card);
+        var mana = game.State.RunePools["P1"].Mana;
+        await Choose(game, "TAP_RUNE:RUNE");
+        Assert.True(game.State.PendingRuleChoice!.Request.Preview!.CardObjects["RUNE"].IsExhausted);
+        Assert.DoesNotContain(game.State.PendingRuleChoice.Request.Options, option => option.Id == "TAP_RUNE:RUNE");
+        foreach (var option in pay) await Choose(game, option);
+        if (card == "SPELL_CONTROL")
+        {
+            await Choose(game, "KEEP_ALL");
+            Assert.Equal("P1", Assert.Single(game.State.StackItems).ControllerId);
+        }
+        else Assert.Contains("ALLY", game.State.PlayerZones["P1"].Base);
+        Assert.Equal((mana + 1, 0), (game.State.RunePools["P1"].Mana, game.State.RunePools["P1"].TotalPower));
+        Assert.Contains("RUNE", game.State.PlayerZones["P1"].RuneDeck);
+        Assert.Single(game.Events(), e => e.Event.Kind == "RUNE_TAPPED");
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task TheManaOfATappedRunePaysThroughAncientStele()
+    {
+        var game = await Asked("LEGEND", state => Put(state, "STELE", P4ActivatedAbilityCatalog.AncientSteleCardNo, "P1", "BASE"), mana: 4);
+        await Choose(game, "TAP_RUNE:RUNE");
+        await Choose(game, "RESOURCE:STELE:", ":" + P4ActivatedAbilityCatalog.AncientSteleConversionOptionalCostPrefix + "1");
+        await Choose(game, "SETT:ALLY:LEGEND:ANY");
+        Assert.Equal((0, 0), (game.State.RunePools["P1"].Mana, game.State.RunePools["P1"].TotalPower));
+        Assert.Superset(new HashSet<string> { "ALLY", "RUNE" }, game.State.PlayerZones["P1"].Base.ToHashSet());
+        await game.Replay();
+    }
+
+    // P2 has taken the unit over since: P2 decides what replaces its destruction, P1 whether to pay for the weapon's skill.
+    [Fact]
+    public async Task TheOwnerOfTheWeaponTapsAsWell()
+    {
+        var armed = (await Armed()).State;
+        armed = RadUnitEffectTestFixture.Place(armed, "ALLY", "P2", "BASE");
+        var game = new Driver(armed with { CardObjects = new Dictionary<string, CardObjectState>(armed.CardObjects) {
+            ["ALLY"] = armed.CardObjects["ALLY"] with { ControllerId = "P2" } } });
+        await Destroy(game);
+        await Choose(game, "PAID_RECALL:ALLY:", ":RUNE:RUNE");
+        Assert.Equal("P1", game.State.PendingRuleChoice!.Request.PlayerId);
+        var mana = game.State.RunePools["P1"].Mana;
+        await Choose(game, "TAP_RUNE:RUNE");
+        await Choose(game, "PAY");
+        Assert.Contains("ALLY", game.State.PlayerZones["P2"].Base);
+        Assert.Equal(mana + 1, game.State.RunePools["P1"].Mana);
+        Assert.Contains("RUNE", game.State.PlayerZones["P1"].RuneDeck);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task NothingIsAskedWhenTheRunesCannotPay()
+    {
+        var game = await Armed("UNL-R03");
+        await Destroy(game);
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
+    }
+
+    // P1 is asked to pay and has a ready red rune, but no power to pay with.
+    private static async Task<Driver> Asked(string card, Func<MatchState, MatchState>? with = null, int mana = 20)
+    {
+        if (card == "WEAPON")
+        {
+            var armed = await Armed();
+            await Destroy(armed);
+            return armed;
+        }
+        var state = Put(Create(card == "ALTAR" ? "UNL-206/219" : "OGN·296/298"), "RUNE", Rune, "P1", "BASE");
+        if (with is not null) state = with(state);
+        if (card == "SPELL_CONTROL")
+        {
+            state = Put(Put(state, "SPELL", "OGN·095/298", "P2", "HAND"), "MIRROR", "VEN·152", "P1", "HAND");
+            state = state with { ActivePlayerId = "P2", TurnPlayerId = "P2", RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(mana, 1) } };
+            var game = new Driver(state);
+            await game.Act("P2", new PlayCardCommand("SPELL", "OGN·095/298", ["ALLY"]));
+            await game.Act("P2", new PassPriorityCommand());
+            await game.Act("P1", new PlayCardCommand("MIRROR", "VEN·152", [game.State.StackItems.Single().StackItemId]));
+            await game.Top();
+            return game;
+        }
+        if (card == "ALTAR")
+        {
+            state = Put(Put(state, "ALLY", "OGN·210/298", "P1", "BASE"), "ENEMY", "OGN·219/298", "P2", "BATTLEFIELD", "BF");
+            var battle = new Driver(state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(mana, 2) } });
+            await battle.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:BF", []));
+            while (battle.State.FocusPlayerId is { } player) await battle.Act(player, new PassFocusCommand());
+            if (battle.State.PendingRuleChoice is null)
+                await battle.Act("P1", new DeclareBattleCommand("BF", ["ALLY"], ["ENEMY"], ["COMBAT_ASSIGNMENT"]));
+            return battle;
+        }
+        state = Put(Put(state, "LEGEND", "OGN·269/298", "P1", "LEGEND"), "REVENGE", Revenge, "P1", "HAND");
+        state = state with
+        {
+            CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+                ["ALLY"] = state.CardObjects["ALLY"] with { Tags = [.. state.CardObjects["ALLY"].Tags, CardObjectTags.Boon] } },
+            RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(mana, 2) }
+        };
+        var destroyed = new Driver(state);
+        await Destroy(destroyed);
+        return destroyed;
+    }
+
+    // 来路不明的武器 has been used on ALLY this turn.
+    private static async Task<Driver> Armed(string rune = Rune)
+    {
+        var state = Put(Put(Create(), "RUNE", rune, "P1", "BASE"), "WEAPON", Weapon, "P1", "BASE");
+        state = Put(Put(state, "DISCARD", "OGN·048/298", "P1", "HAND"), "REVENGE", Revenge, "P1", "HAND");
+        var game = new Driver(state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(20, 2) } });
+        await game.Act("P1", new ActivateAbilityCommand("WEAPON", P4ActivatedAbilityCatalog.MysteriousWeaponRecallAbilityId, ["ALLY"], ["DISCARD_HAND_CARD:DISCARD"]));
+        await game.Top();
+        return game;
+    }
+
+    private static async Task Destroy(Driver game)
+    {
+        await game.Act("P1", new PlayCardCommand("REVENGE", Revenge, ["ALLY"]));
+        await game.Top();
+    }
+
+    private static Task Choose(Driver game, string start, string end = "")
+    {
+        var request = game.State.PendingRuleChoice!.Request;
+        var option = Assert.Single(request.Options, option => end.Length == 0 && option.Id == start
+            || (end.Length > 0 || start.EndsWith(':')) && option.Id.StartsWith(start, StringComparison.Ordinal) && option.Id.EndsWith(end, StringComparison.Ordinal));
+        return game.Act(request.PlayerId, new PayCostCommand(request.Id, "RULE_REPLACEMENT", [option.Id]));
+    }
+}

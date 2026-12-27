@@ -60,6 +60,16 @@ public sealed partial class CoreRuleEngine
         finally { RuleChoices.Value = previous; }
     }
 
+    // CN 164.2, 430.3: both skills of a rune may be used while something is paid for, and a rune that is tapped first can
+    // still be recycled.
+    private static IEnumerable<RuleChoiceOption> TapRuneChoices(MatchState context, string player)
+        => context.PlayerZones[player].Base.Where(id => context.CardObjects.TryGetValue(id, out var card)
+                && card.Tags.Contains(CardObjectTags.RuneCard) && !card.IsFaceDown && !card.IsExhausted
+                && SourceObjectControlledByPlayerOrLegacyOwned(card, player) && TryGetRuneTrait(card, out _)
+                && CanGainSpellOnlyMana(context.RunePools.GetValueOrDefault(player, RunePool.Empty), 1))
+            .Order(StringComparer.Ordinal)
+            .Select(rune => new RuleChoiceOption("TAP_RUNE:" + rune, "横置符文获得 1 法力，之后继续选择", [rune]));
+
     private static void ApplyRuleChoiceTapRuneResource(MatchState context, Dictionary<string, PlayerZones> zones,
         Dictionary<string, CardObjectState> cards, Dictionary<string, RunePool> pools, string player,
         string rune, List<GameEvent> events)

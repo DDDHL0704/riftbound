@@ -127,10 +127,12 @@ public sealed partial class CoreRuleEngine
                         break;
                     }
                     var optional = options.Any(o => o.Optional) || resources.Count > 0 || recycleChoices.Length > 0;
+                    // Mana alone pays for none of these: tapping runes is offered beside something that does, and opens no choice.
+                    RuleChoiceOption[] tapChoices = optional && hasOptionalPayment ? [.. TapRuneChoices(resourceContext, player)] : [];
                     string selected;
                     if (options.Count == 1 && !optional) selected = options[0].Choice.Id;
                     else {
-                        var choices = options.Select(o => o.Choice).Concat(resources.Select(r => r.Choice)).Concat(recycleChoices).ToList();
+                        var choices = options.Select(o => o.Choice).Concat(resources.Select(r => r.Choice)).Concat(recycleChoices).Concat(tapChoices).ToList();
                         if (optional) choices.Add(new("DECLINE", "不使用可选替换；仍需执行适用的强制替换"));
                         selected = frame.Choose(player,
                             $"当前可用 {pools.GetValueOrDefault(player, RunePool.Empty).Mana} 法力、{pools.GetValueOrDefault(player, RunePool.Empty).TotalPower} 符能。选择先执行的摧毁替换及对象；可选支付可先发动资源技能。", choices,
@@ -148,6 +150,10 @@ public sealed partial class CoreRuleEngine
                     if (recycleChoices.Any(choice => choice.Id == selected)) {
                         ApplyRuleChoiceRecycleRuneResource(resourceContext, zones, cards, pools, player, selected[13..],
                             scope.Events, RuleChoiceWindow);
+                        continue;
+                    }
+                    if (tapChoices.Any(choice => choice.Id == selected)) {
+                        ApplyRuleChoiceTapRuneResource(resourceContext, zones, cards, pools, player, selected[9..], scope.Events);
                         continue;
                     }
                     var option = options.Single(o => o.Choice.Id == selected);
