@@ -11,6 +11,48 @@ public sealed partial class CoreRuleEngine
     private const string CancelImposedMovementPowerChoice = "CANCEL_IMPOSED_MOVEMENT_POWER";
     private sealed record FixedPowerAllocation(int Wildcard, IReadOnlyDictionary<string, int> PowerByTrait);
 
+    // CN 204.4.c: a standard move is offered, and taken, while its fee can be paid or a resource can still be added for it.
+    internal static bool CanMeetStandardMovementCost(MatchState state, string player, string unitId, string? battlefield)
+    {
+        if (!StandardMovementCostRules.TryCost(state, player, battlefield, 1, out var mana, out var power)) return false;
+        if (mana == 0 && power == 0) return true;
+        var pool = state.RunePools.GetValueOrDefault(player, RunePool.Empty);
+        if (PaymentCostRules.AuthorizePayment(ImposedMovementPlan(state, player, unitId, mana, power), pool, state: state).Accepted) return true;
+        var paying = ImposedMovementContext(state, player);
+        return ImposedMovementRuneOptions(paying, player).Any() || ImposedMovementResources(paying, player, true, [unitId]).Any();
+    }
+
+    private static MatchState ImposedMovementContext(MatchState state, string player)
+        => state with { PendingRuleChoice = null, PendingPayment = new("imposed-movement-resource", RuleChoiceWindow, player) };
+
+    private static PaymentCostRules.PaymentPlan ImposedMovementPlan(MatchState state, string player, string sourceId, int mana, int power)
+        => new(PaymentCostRules.BuildPaymentId(state.Tick, ImposedMovementPaymentKind, player, sourceId),
+            ImposedMovementPaymentKind, player, baseManaCost: mana, totalManaCost: mana,
+            genericPowerCost: power, totalPowerCost: power,
+            reason: mana == 0 ? "MAGESEEKER_PATROL_MOVE_TAX_STATIC" : "IMPOSED_MOVEMENT_COST", sourceObjectId: sourceId);
+
+    private static IEnumerable<RuleChoiceOption> ImposedMovementRuneOptions(MatchState context, string player)
+    {
+        var pool = context.RunePools.GetValueOrDefault(player, RunePool.Empty);
+        foreach (var id in context.PlayerZones[player].Base.Order(StringComparer.Ordinal))
+        {
+            if (!context.CardObjects.TryGetValue(id, out var rune) || rune.IsFaceDown || !rune.Tags.Contains(CardObjectTags.RuneCard)
+                || !SourceObjectControlledByPlayerOrLegacyOwned(rune, player) || !TryGetRuneTrait(rune, out _)
+                || context.ObjectLocations.GetValueOrDefault(id) is not { Zone: "BASE" } position || position.PlayerId != player) continue;
+            if (!rune.IsExhausted && CanGainSpellOnlyMana(pool, 1))
+                yield return new("TAP_RUNE:" + id, "横置符文获得 1 点法力，之后继续选择", [id]);
+            if (pool.HasSupportedAmounts && (long)pool.TotalStoredPower + 1 <= int.MaxValue)
+                yield return new("RECYCLE_RUNE:" + id, "回收符文获得 1 点符能，之后继续选择", [id]);
+        }
+    }
+
+    // A unit exhausts to make its standard move, so it cannot also exhaust itself to help pay for it.
+    private static ReplacementResourceAction[] ImposedMovementResources(MatchState context, string player, bool standardMove, string[] movers)
+        => ReplacementResourceActions(context, player)
+            .Where(r => !standardMove || r.Ability?.ExhaustsSourceAsCost != true
+                || r.Command is not ActivateAbilityCommand activated || !movers.Contains(activated.SourceObjectId, StringComparer.Ordinal))
+            .ToArray();
+
     // CN 204.4.b / 430.3: pause this movement instruction, not the ordinary
     // priority flow. Re-execution uses the existing authoritative choice journal.
     private static ImposedMovementPaymentResult PayImposedMovementCost(MatchState state, string player,
@@ -22,9 +64,8 @@ public sealed partial class CoreRuleEngine
         var acquired = false;
         while (true)
         {
-            var context = state with { PlayerZones = zones, CardObjects = cards, ObjectLocations = locations,
-                RunePools = pools, PendingRuleChoice = null,
-                PendingPayment = new("imposed-movement-resource", RuleChoiceWindow, player) };
+            var context = ImposedMovementContext(state with { PlayerZones = zones, CardObjects = cards, ObjectLocations = locations,
+                RunePools = pools }, player);
             var movers = currentMovers(context);
             if (movers is null) return ImposedMovementPaymentResult.Declined;
             if (!StandardMovementCostRules.TryCost(context, player, battlefield, movers.Length, out var mana, out var amount))
@@ -32,35 +73,19 @@ public sealed partial class CoreRuleEngine
             if (mana == 0 && amount == 0) return ImposedMovementPaymentResult.Paid;
             var costLabel = mana == 0 ? $"{amount} 点符能" : $"{mana} 点法力和 {amount} 点符能";
             var pool = pools.GetValueOrDefault(player, RunePool.Empty);
-            var plan = new PaymentCostRules.PaymentPlan(
-                PaymentCostRules.BuildPaymentId(state.Tick, ImposedMovementPaymentKind, player, sourceId),
-                ImposedMovementPaymentKind, player, baseManaCost: mana, totalManaCost: mana,
-                genericPowerCost: amount, totalPowerCost: amount,
-                reason: mana == 0 ? "MAGESEEKER_PATROL_MOVE_TAX_STATIC" : "IMPOSED_MOVEMENT_COST", sourceObjectId: sourceId);
+            var plan = ImposedMovementPlan(state, player, sourceId, mana, amount);
             var canPay = PaymentCostRules.AuthorizePayment(plan, pool, state: state).Accepted;
             var multipleAllocations = canPay && HasMultipleFixedPowerAllocations(pool, amount);
             // A uniquely funded standard intent still completes directly.
             if (canPay && standardMove && !acquired && !multipleAllocations) { Commit(plan); return ImposedMovementPaymentResult.Paid; }
 
-            var resources = ReplacementResourceActions(context, player)
-                .Where(r => !standardMove || r.Ability?.ExhaustsSourceAsCost != true
-                    || r.Command is not ActivateAbilityCommand activated || !movers.Contains(activated.SourceObjectId, StringComparer.Ordinal))
-                .ToArray();
+            var resources = ImposedMovementResources(context, player, standardMove, movers);
             var options = new List<RuleChoiceOption>();
             if (canPay) options.Add(new("PAY", $"支付 {costLabel}，执行此次移动"));
             if (multipleAllocations)
                 options.Add(new(AllocateImposedMovementPowerChoice, $"自行分配此次 {amount} 点符能的各特性数量"));
             options.Add(new("DECLINE", "不支付，放弃此次移动"));
-            foreach (var id in zones[player].Base.Order(StringComparer.Ordinal))
-            {
-                if (!cards.TryGetValue(id, out var rune) || rune.IsFaceDown || !rune.Tags.Contains(CardObjectTags.RuneCard)
-                    || !SourceObjectControlledByPlayerOrLegacyOwned(rune, player) || !TryGetRuneTrait(rune, out _)
-                    || locations.GetValueOrDefault(id) is not { Zone: "BASE" } position || position.PlayerId != player) continue;
-                if (!rune.IsExhausted && CanGainSpellOnlyMana(pool, 1))
-                    options.Add(new("TAP_RUNE:" + id, "横置符文获得 1 点法力，之后继续选择", [id]));
-                if (pool.HasSupportedAmounts && (long)pool.TotalStoredPower + 1 <= int.MaxValue)
-                    options.Add(new("RECYCLE_RUNE:" + id, "回收符文获得 1 点符能，之后继续选择", [id]));
-            }
+            options.AddRange(ImposedMovementRuneOptions(context, player));
             options.AddRange(resources.Select(r => r.Choice));
             if (!canPay && options.Count == 1 && standardMove && !acquired) return ImposedMovementPaymentResult.Unfunded;
             var selected = RuleChoices.Value!.Choose(player,

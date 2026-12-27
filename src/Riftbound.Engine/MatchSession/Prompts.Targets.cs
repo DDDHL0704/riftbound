@@ -30,14 +30,15 @@ internal static partial class ActionPromptBuilder
             {
                 var battlefieldDestinations = MoveUnitBaseToBattlefieldDestinationChoices(state)
                     .ToArray();
-                requirements.Add(new MoveUnitPromptRequirement(
+                var payable = battlefieldDestinations.Where(choice => CanMeetMoveCost(state, playerId, objectId, choice)).ToArray();
+                if (battlefieldDestinations.Length == 0 || payable.Length > 0) requirements.Add(new MoveUnitPromptRequirement(
                     objectId,
                     MoveUnitBaseZone,
                     "基地",
                     "BASE_TO_BATTLEFIELD",
                     "基地 -> 战场",
                     battlefieldDestinations.Length > 0
-                        ? battlefieldDestinations
+                        ? payable
                         : [new ActionPromptChoiceDto(MoveUnitBattlefieldZone, "战场", "implemented coarse battlefield destination")],
                     [],
                     [],
@@ -71,6 +72,7 @@ internal static partial class ActionPromptBuilder
                     state,
                     playerId,
                     baronOrigin)
+                    .Where(choice => CanMeetMoveCost(state, playerId, objectId, choice))
                     .ToArray();
                 if (baronNestDestinations.Length > 0)
                 {
@@ -99,7 +101,8 @@ internal static partial class ActionPromptBuilder
                 continue;
             }
 
-            var preciseDestinations = MoveUnitPreciseBattlefieldDestinationChoices(state, preciseOrigin).ToArray();
+            var preciseDestinations = MoveUnitPreciseBattlefieldDestinationChoices(state, preciseOrigin)
+                .Where(choice => CanMeetMoveCost(state, playerId, objectId, choice)).ToArray();
             if (preciseDestinations.Length == 0)
             {
                 continue;
@@ -120,6 +123,9 @@ internal static partial class ActionPromptBuilder
 
         return requirements;
     }
+
+    private static bool CanMeetMoveCost(MatchState state, string playerId, string objectId, ActionPromptChoiceDto destination) =>
+        CoreRuleEngine.CanMeetStandardMovementCost(state, playerId, objectId, destination.Id[(MoveUnitBattlefieldZone.Length + 1)..]);
 
     private static bool HasMoveUnitPromptPreventMoveToBase(MatchState state, string playerId, string sourceObjectId) =>
         BattlefieldLocalRules.PreventsMoveToBase(state, sourceObjectId);

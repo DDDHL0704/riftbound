@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
@@ -158,6 +159,59 @@ public sealed class RadGravityFieldMovementCostTests
         await RideTheWindCurrentMovementTests.Replay(initial, game);
     }
 
+    [Theory]
+    [InlineData("BATTLEFIELD:FIELD2")] [InlineData("battlefield:FIELD2")] [InlineData(" Battlefield:FIELD2")] [InlineData("BATTLEFIELD: FIELD2 ")]
+    public async Task TheFeeIsChargedHoweverTheBattlefieldIsWritten(string destination)
+    {
+        var move = Move(1) with { Destination = destination };
+        await RadGearTestPosition.Reject(WithoutRune(Position()), "P1", move);
+        var result = await new CoreRuleEngine().ResolveAsync(WithPool(Position(), new(1, 1)), new("gravity-spelling", "P1", CommandTypes.MoveUnit), move, default);
+        Assert.True(result.Accepted, result.ErrorMessage);
+        Assert.Equal((0, 0), (result.State.RunePools["P1"].Mana, result.State.RunePools["P1"].TotalPower));
+        Assert.Equal("FIELD2", result.State.ObjectLocations["A"].BattlefieldObjectId);
+    }
+
+    // CN 204.4.c. FIELD2 asks for a fee; a unit is offered it while the fee can be paid or a resource can still be added.
+    [Theory]
+    [InlineData("nothing", "A>FIELD1 B>FIELD1")]
+    [InlineData("mana", "A>FIELD1 B>FIELD1")]
+    [InlineData("both", "A>FIELD1 A>FIELD2 B>FIELD1 B>FIELD2")]
+    [InlineData("rune", "A>FIELD1 A>FIELD2 B>FIELD1 B>FIELD2")]
+    [InlineData("lux", "A>FIELD1 A>FIELD2 B>FIELD1 B>FIELD2 LUX>FIELD1")]
+    [InlineData("roam", "B>FIELD1")]
+    [InlineData("roam and rune", "A>FIELD2 B>FIELD1 B>FIELD2")]
+    [InlineData("a fee everywhere", "")]
+    public async Task ABattlefieldIsOfferedExactlyWhenMovingThereIsAccepted(string resources, string expected)
+    {
+        var state = resources.EndsWith("rune", StringComparison.Ordinal) ? Position() : WithoutRune(Position());
+        if (resources == "mana") state = WithPool(state, new(1, 0));
+        if (resources == "both") state = WithPool(state, new(1, 1));
+        if (resources == "lux") state = AddBase(state, "LUX", "OGS·014/024");
+        if (resources == "a fee everywhere") state = Tax(state, "TAX1", "FIELD1");
+        if (resources.StartsWith("roam", StringComparison.Ordinal))
+        {
+            state = RadUnitEffectTestFixture.Place(state, "A", "P1", "BATTLEFIELD", "FIELD1");
+            state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+                ["A"] = state.CardObjects["A"] with { Tags = [.. state.CardObjects["A"].Tags, "游走"] } } };
+        }
+        var offered = ResolutionResult.BuildPrompts(state)["P1"].Candidates!.Where(c => c.Action == CommandTypes.MoveUnit)
+            .SelectMany(c => JsonSerializer.SerializeToElement(c.Metadata).GetProperty("sourceRequirements").EnumerateArray())
+            .SelectMany(unit => unit.GetProperty("destinationChoices").Deserialize<ActionPromptChoiceDto[]>()!.Where(choice => choice.Id != "BASE")
+                .Select(choice => unit.GetProperty("sourceObjectId").GetString() + ">" + choice.Id["BATTLEFIELD:".Length..]))
+            .Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(expected, string.Join(' ', offered));
+
+        foreach (var unit in state.PlayerZones["P1"].Base.Append("A").Distinct().Where(id => state.CardObjects[id].Tags.Contains(CardObjectTags.UnitCard)))
+        foreach (var field in new[] { "FIELD1", "FIELD2" })
+        {
+            var from = state.ObjectLocations[unit].BattlefieldObjectId;
+            if (from == field) continue;
+            var result = await new CoreRuleEngine().ResolveAsync(state, new($"gravity-{unit}-{field}", "P1", CommandTypes.MoveUnit),
+                new MoveUnitCommand(unit, from is null ? "BASE" : "BATTLEFIELD:" + from, "BATTLEFIELD:" + field, from is null ? [] : ["ROAM"]), default);
+            Assert.True(offered.Contains(unit + ">" + field) == result.Accepted, $"{unit}>{field}: {result.ErrorMessage}");
+        }
+    }
+
     [Fact]
     public async Task CompletedMovementAndLastBreathSupportAdmitsThePrinting()
         => Assert.Contains((await OfficialCardCatalog.LoadRuntimeAsync()).Cards, c => c.CardNo == Card);
@@ -170,16 +224,14 @@ public sealed class RadGravityFieldMovementCostTests
     {
         var state = ImposedMovementPaymentTests.Position();
         if (!patrol) state = RadUnitEffectTestFixture.Place(state, "PATROL", "P2", "GRAVEYARD");
-        for (var n = 0; n < sources; n++)
-        {
-            var id = "TAX" + n;
-            state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
-                [id] = new(id, cardNo: Card, ownerId: "P2", controllerId: "P2",
-                    tags: [CardObjectTags.EquipmentCard, "部署"]) } };
-            state = RadUnitEffectTestFixture.Place(state, id, "P2", "BATTLEFIELD", "FIELD2");
-        }
+        for (var n = 0; n < sources; n++) state = Tax(state, "TAX" + n, "FIELD2");
         return state;
     }
+
+    private static MatchState Tax(MatchState state, string id, string field)
+        => RadUnitEffectTestFixture.Place(state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            [id] = new(id, cardNo: Card, ownerId: "P2", controllerId: "P2", tags: [CardObjectTags.EquipmentCard, "部署"]) } },
+            id, "P2", "BATTLEFIELD", field);
 
     private static MatchState WithoutRune(MatchState state) => state with {
         PlayerZones = new Dictionary<string, PlayerZones>(state.PlayerZones) {
