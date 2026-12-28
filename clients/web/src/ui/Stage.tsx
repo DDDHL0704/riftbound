@@ -250,6 +250,8 @@ export class Flights extends Component<FlightsProps, { flying: Flying[]; broken:
     if (!follows || over || events.some((e) => e.kind === "MATCH_REWOUND")) return "jump";
     if (quiet || prev.quiet) return null;
     const table = planTable(prev.snapshot, snapshot, events);
+    // The layer has a ring of its own for a legend (fx/legend).
+    if (fresh.some((b) => claim(b, meId).any)) table.legends = [];
     // Nothing is drawn in a background tab, but it is heard, as is all else that happens there.
     if (document.hidden) return { leaving: [], changes: [], table, chain: null };
     const leaving = planFlights(prev.snapshot, snapshot, events, meId).flatMap((flight) => {

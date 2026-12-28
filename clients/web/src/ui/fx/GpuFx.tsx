@@ -10,6 +10,7 @@ import { claim, gpuFx, gpuWanted, setGpuReady, wipeBlows } from "./gpu";
 import { Haze } from "./haze";
 import type { Kind } from "./kind";
 import type { Scene } from "./kit";
+import { Legends } from "./legend/start";
 import { Layer } from "./layer";
 import { Pace, usualGap } from "./pace";
 import { Spells } from "./spell/start";
@@ -43,7 +44,7 @@ export class GpuFx extends Component<Props> {
   private unsubscribe = () => {};
   private seen = this.props.batches.at(-1)?.seq ?? 0;
   /** In this order they start, and are drawn. */
-  private kinds: Kind[] = [new Entrances(), new Spells(), new Conquests()];
+  private kinds: Kind[] = [new Entrances(), new Spells(), new Conquests(), new Legends()];
 
   componentDidMount() {
     document.addEventListener("visibilitychange", this.hidden);
