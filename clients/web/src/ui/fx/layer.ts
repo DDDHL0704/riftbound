@@ -35,8 +35,11 @@ export type Speck = {
   stray?: number;
 };
 
-/** One thing to be seen; `now` is the layer's clock in seconds. False once it is over. */
-export type Effect = { frame(now: number, layer: Layer): boolean; end?(): void };
+/**
+ * One thing to be seen; `now` is the layer's clock in seconds. False once it is over. `slight`: so short and so often
+ * that it says nothing about the device: what is late then is late for the new board.
+ */
+export type Effect = { frame(now: number, layer: Layer): boolean; end?(): void; slight?: boolean };
 
 type Program = { id: WebGLProgram; at: Map<string, WebGLUniformLocation | null> };
 type Target = { texture: WebGLTexture; buffer: WebGLFramebuffer; w: number; h: number };
@@ -56,7 +59,7 @@ export class Layer {
   view = { x: 0, y: 0, zoom: 1, dx: 0, dy: 0 };
   /** For a device that is slow with all of it: fewer pixels, half the specks, no hot air. */
   spare = false;
-  /** Told how long each frame took to come, and when it came, in milliseconds. */
+  /** Told how long each frame took to come, and when it came, in milliseconds; not of those with only slight effects. */
   onFrame: (gap: number, at: number) => void = () => {};
   /** Told when it cannot draw: no memory for the pictures, or anything else that goes wrong in a frame. */
   onFail: (why: unknown) => void = () => {};
@@ -301,13 +304,14 @@ export class Layer {
   private tick = (at: number) => {
     const gap = Math.max(0, at - this.last);
     this.last = at;
+    const slight = this.effects.length > 0 && this.effects.every((e) => e.slight);
     try {
       this.step(gap);
     } catch (why) {
       return this.onFail(why);
     }
     // Last, as it may be the end of this layer.
-    this.onFrame(gap, at);
+    if (!slight) this.onFrame(gap, at);
   };
 
   private step(gap: number) {

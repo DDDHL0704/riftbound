@@ -147,7 +147,24 @@ test("as the server sends it: a spell from standby comes from that battlefield, 
 });
 
 test("a big unit enters with the big entrance; small units, gear and a standby card that turns over do not", () => {
-  assert.deepEqual(moments(...enters("g", "GIANT", "opp"), ...enters("s", "SCOUT"), ...enters("a", "ANVIL"), ...enters("t", "GIANT", "me", true)).entered, [{ id: "g", cardNo: "GIANT", mine: false }]);
+  const { entered, arrived } = moments(...enters("g", "GIANT", "opp"), ...enters("s", "SCOUT"), ...enters("a", "ANVIL"), ...enters("t", "GIANT", "me", true));
+  assert.deepEqual(entered, [{ id: "g", cardNo: "GIANT", mine: false }]);
+  // They light up on their place instead; gear does not.
+  assert.deepEqual(arrived.map((u) => [u.id, u.turned]), [["s", false], ["t", true]]);
+});
+
+test("as the server sends it: every other unit lights up in its own color, wherever it comes from, and tokens in none", () => {
+  const arrived = (steps, me = "me") => steps.flatMap((events) => plan.planMoments(events, me, (no) => cards[no]).arrived).map((u) => [u.id, u.colors.join(), ...(u.turned ? ["turned"] : [])]);
+  const preview = (name) => JSON.parse(readFileSync(new URL(`../src/dev/recorded/${name}.json`, import.meta.url), "utf8")).map((step) => step.events);
+  const tokens = (id, n) => Array.from({ length: n }, (_, i) => [`${id}-TOKEN-00${i + 1}`, ""]);
+  // The last one is a big unit.
+  assert.deepEqual(arrived(preview("small"), "你"), [["A-HAND-1", "red"], ["A-HAND-2", "blue"], ["A-HAND-3", "orange"], ["A-HAND-4", "yellow"], ["A-HAND-5", "green"], ...tokens("A-HAND-6", 2), ...tokens("A-HAND-7", 4)]);
+  assert.deepEqual(arrived(preview("theirs"), "你"), [["A-HAND-1", "red"], ["A-HAND-2", "purple"], ["A-HAND-3", "orange", "turned"]]);
+  assert.deepEqual(arrived(plays["不死军团：从废牌堆"]), [["A-HOME-1", "red"]]);
+  assert.deepEqual(arrived(plays["厄努克牛群：从待命区"]), [["A-HAND-1", "orange", "turned"]]);
+  assert.deepEqual(arrived(plays["狩猎律动：放逐再打出"]), [["A-BASE-1", "blue"]]);
+  // Taking the looks of another card is no entrance.
+  assert.deepEqual(arrived(plays["赐面守侍：两个映像"]), [["A-HAND-2", "blue"], ...tokens("A-HAND-2", 2)]);
 });
 
 test("a spell gathers in its first color when it has targets or is about to deal damage", () => {

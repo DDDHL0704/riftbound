@@ -187,6 +187,6 @@ export function planFlights(before: Snapshot, after: Snapshot, events: GameEvent
 }
 
 /** Seconds a flight takes, one that turns over first a little more. */
-export const flightTime = (f: Flight) => (f.revealed ? 0.6 : 0.4);
+export const flightTime = (f: Pick<Flight, "revealed">) => (f.revealed ? 0.6 : 0.4);
 /** How long after the first one the i-th of `n` leaves: one by one, a crowd closer together. */
 export const flightDelay = (i: number, n: number) => i * Math.min(0.1, 0.5 / Math.max(1, n - 1));

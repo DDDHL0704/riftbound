@@ -16,7 +16,6 @@ import { pointAt, pointsIn, TOP, type Point } from "./scoring";
 import { flash, unitOn } from "./Stage";
 import { pointSource } from "./fx/conquer/plan";
 import { claim, onTold, setTeller, type Blow } from "./fx/gpu";
-import type { Cast } from "./fx/plan";
 import type { Color } from "./fx/spell/plan";
 
 const TEMPO: { action: string; label: string }[] = [
@@ -225,7 +224,7 @@ export function EventFx({ meId }: { meId: string }) {
       const shown = fresh.map((b) => claim(b, meId));
       show(
         fresh.flatMap((b, i) => b.events.filter((e) => !shown[i].hitBy.has(e) && !shown[i].told.has(e))),
-        shown.flatMap((s) => [...s.entered, ...s.cast]),
+        shown.flatMap((s) => [...s.entered, ...s.arrived, ...s.cast]),
         points,
         (e) => shown.some((s) => s.broken.has(e)),
       );
@@ -260,7 +259,7 @@ export function EventFx({ meId }: { meId: string }) {
       setTimeout(() => setBursts((cur) => cur.filter((b) => !done.has(b.id))), 1100);
     };
     /** `breaks`: the unit's card is seen to break. `lit`: the layer has its own light there. `from`: see tellEvent. */
-    const show = (events: GameEvent[], casts: Cast[], points: Map<GameEvent, Point>, breaks: (e: GameEvent) => boolean, lit = false, from: { x: number; y: number } | null = null) => {
+    const show = (events: GameEvent[], casts: { id: string }[], points: Map<GameEvent, Point>, breaks: (e: GameEvent) => boolean, lit = false, from: { x: number; y: number } | null = null) => {
       const at = (...ids: unknown[]) => {
         for (const id of ids) {
           if (typeof id !== "string") continue;
