@@ -7,12 +7,12 @@ import { createServer } from "vite";
 /** The units on the page, by id. */
 let units = {};
 const row = { closest: () => null, querySelectorAll: () => [] };
-const unit = () => ({
+const unit = (zone = ".base__units") => ({
   dataset: {},
   parentElement: row,
   offsetWidth: 100,
   offsetHeight: 140,
-  matches: (selector) => selector === ".obj",
+  matches: (selector) => selector.split(", ").some((s) => s === ".obj" || s === `${zone} > .obj`),
   closest: () => null,
   querySelector: () => null,
   getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 140 }),
@@ -33,7 +33,7 @@ const { Arrivals } = await vite.ssrLoadModule("/src/ui/fx/entrance/small.ts");
 const { setMotionSpeed } = await vite.ssrLoadModule("/src/game/motion.ts");
 await vite.close();
 
-/** Lets units arrive, `before` being on the page already, and gives the milliseconds after which each begins to shine. */
+/** Lets units arrive, `before` being on the page already, and gives the milliseconds after which each begins to shine. `zone`: where one lies by then. */
 function board(t, arrived, { before = [], speed = "normal" } = {}) {
   setMotionSpeed(speed);
   t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -43,7 +43,7 @@ function board(t, arrived, { before = [], speed = "normal" } = {}) {
   const layer = { now: 0, drawn: 0, speck() {}, draw: () => layer.drawn++, play: (effect) => (playing.push(effect), begun.push(clock)) };
   const kind = new Arrivals();
   const after = kind.before([{ arrived: arrived.map((u) => ({ colors: [], turned: false, ...u })) }]);
-  units = Object.fromEntries(arrived.map(({ id }) => [id, unit()]));
+  units = Object.fromEntries(arrived.map(({ id, zone }) => [id, unit(zone)]));
   after({ layer, camera: { still: (p) => p } });
   return { kind, layer, playing, begun, wait: (ms) => { for (let i = 0; i < ms; i += 5) ((clock += 5), t.mock.timers.tick(5)); } };
 }
@@ -96,15 +96,30 @@ test("it is over in four tenths of a second, and at once when the unit is gone",
   assert.equal(a.frame(0.4, layer), false);
 });
 
+test("one that is back in the hand has no light there: not if it was gone at once, not if it goes before the light, and not under it", (t) => {
+  const both = board(t, [{ id: "kept", zone: ".field__row" }, { id: "back", zone: ".hand__card" }]);
+  both.wait(1000);
+  assert.equal(both.begun.length, 1);
+  assert.ok("lit" in units.kept.dataset && !("lit" in units.back.dataset));
+  t.mock.timers.reset();
+  const { begun, layer, playing, wait } = board(t, [{ id: "a" }, { id: "b" }]);
+  wait(150);
+  units = { a: unit(".hand__card"), b: unit(".hand__card") };
+  assert.equal(playing[0].frame(0.05, layer), false);
+  wait(1000);
+  assert.deepEqual([begun.length, layer.drawn], [1, 0]);
+});
+
 test("its light takes the place of the frame that spreads from every new card", (t) => {
   board(t, [{ id: "a" }]);
   assert.ok("lit" in units.a.dataset);
 });
 
-test("what has not lit up yet never does once the effects end", (t) => {
+test("what has not lit up yet never does once the effects end, and has the plain frame again", (t) => {
   const { kind, begun, wait } = board(t, [{ id: "a" }, { id: "b" }]);
   wait(150);
   kind.finish();
   wait(1000);
   assert.equal(begun.length, 1);
+  assert.ok("lit" in units.a.dataset && !("lit" in units.b.dataset));
 });

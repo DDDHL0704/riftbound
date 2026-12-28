@@ -1,6 +1,7 @@
 import { flightTime } from "../../../game/flights";
 import { motionSpeed } from "../../../game/motion";
-import { boxOf, byOid, unitOn } from "../../Stage";
+import { boxOf, byOid } from "../../Stage";
+import { inPlay } from "../board";
 import type { Kind } from "../kind";
 import { mix, rand, times, type Box, type Scene } from "../kit";
 import type { Effect, Layer, Rgb } from "../layer";
@@ -35,19 +36,20 @@ const apart = (i: number, n: number) => i * Math.min(0.08, 0.3 / n);
 
 /** Small units entering. */
 export class Arrivals implements Kind {
-  private coming = new Set<number>();
+  /** Those that have not lit up yet, by their timer. */
+  private coming = new Map<number, HTMLElement>();
 
   before(plans: Moments[]) {
     const arrived = plans.flatMap((p) => p.arrived).map((unit) => ({ ...unit, seen: Boolean(byOid(unit.id)) }));
     return (scene: Scene) => {
       const rate = motionSpeed() === "fast" ? 2 : 1;
       arrived.forEach(({ id, colors, turned, seen }, i) => {
-        const place = unitOn(id);
+        const place = inPlay(id);
         if (!place) return;
         // In the stead of the frame that spreads from every card that is new on the board. For good, or it would come after.
         place.dataset.lit = "";
         const slot = () => {
-          const el = unitOn(id);
+          const el = inPlay(id);
           const at = el && boxOf(el);
           return at && scene.camera.still(at);
         };
@@ -56,29 +58,32 @@ export class Arrivals implements Kind {
         const timer = window.setTimeout(
           () => {
             this.coming.delete(timer);
-            scene.layer.play(new Arrival(scene.layer.now, slot, colors.length ? colors.map((c) => HUES[c]) : [PLAIN], arrived.length > 1 ? 0.7 : 1));
+            if (inPlay(id)) scene.layer.play(new Arrival(scene.layer.now, slot, colors.length ? colors.map((c) => HUES[c]) : [PLAIN], arrived.length > 1 ? 0.7 : 1));
           },
           (down + apart(i, arrived.length) / rate) * 1000,
         );
-        this.coming.add(timer);
+        this.coming.set(timer, place);
       });
     };
   }
 
   finish() {
-    this.coming.forEach(clearTimeout);
+    for (const [timer, place] of this.coming) {
+      clearTimeout(timer);
+      // Without its light it has the frame of every new card.
+      delete place.dataset.lit;
+    }
     this.coming.clear();
   }
 }
 
 class Arrival implements Effect {
-  readonly slight = true;
   private struck = false;
   private seed = Math.random();
 
   constructor(
     private begun: number,
-    /** Where the unit is now; null once it is gone. */
+    /** Where the unit is now; null once it is not in play any more. */
     private slot: () => Box | null,
     private hues: Rgb[],
     /** How bright: together several are no more than one. */

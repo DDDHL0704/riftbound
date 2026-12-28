@@ -1,6 +1,7 @@
 /*
- * Whether a device keeps up with the effects. One late frame says nothing: a new board, a sound or another tab can cost
- * that. What counts is a whole second in which most of the time went into late frames.
+ * Whether a device keeps up with the effects. One late frame says nothing: a sound or another tab can cost that. What
+ * counts is a whole second in which most of the time went into late frames. Those in which the table itself changed are
+ * left out: a weak phone is late then without any effects, and that is where most frames of a small unit's light may be.
  */
 
 /** Milliseconds looked back on, and how many late frames there must be among them at least. */
@@ -17,6 +18,7 @@ export class Pace {
   private sum = 0;
   private idle = 0;
   private last = 0;
+  private changed = 0;
   private limit: number;
 
   /** `usual` is the time from one frame to the next while nothing plays. Some screens show only 30 a second; what is slower than that is the device. */
@@ -24,11 +26,17 @@ export class Pace {
     this.limit = Math.max(22, Math.min(usual, 34) * 1.5);
   }
 
+  /** The table has changed, at that time. */
+  table(at: number) {
+    this.changed = at;
+  }
+
   /** Takes the time since the last frame, and what time it is, in milliseconds. True once the device cannot keep up; it then counts afresh. */
   late(time: number, at: number) {
     const gap = Math.min(time, HALT);
     if (this.last) this.idle += Math.max(0, at - time - this.last);
     this.last = at;
+    if (at - time < this.changed) return false;
     this.frames.push({ gap, idle: this.idle });
     this.sum += gap;
     while (this.idle - this.frames[0].idle > IDLE || (this.frames.length > FEW && this.sum - this.frames[0].gap >= SPAN)) this.sum -= this.frames.shift()!.gap;

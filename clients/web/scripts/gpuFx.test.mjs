@@ -252,6 +252,21 @@ test("a few late frames or one long halt say nothing", () => {
   assert.equal(lateAfter(16.7, [...run(60, 16.7), 2000, ...run(60, 16.7), 900, ...run(60, 16.7)]), 0);
 });
 
+test("late frames in which the table changed say nothing, those in between do", () => {
+  // Units played in a row, as a phone had them with a quarter of its speed: what is late there is the page, with every change.
+  const played = (gap) => [[133, 1], [gap], [gap], [66, 1], [67, 1], [gap], [150, 1], [150, 1]];
+  const lateIn = (gap) => {
+    const p = new pace.Pace(16.7);
+    let at = 0;
+    return Array(12).fill(played(gap)).flat().some(([time, changed]) => {
+      at += time;
+      if (changed) p.table(at - 5);
+      return p.late(time, at);
+    });
+  };
+  assert.deepEqual([lateIn(16.7), lateIn(50)], [false, true]);
+});
+
 test("a whole second of late frames says it, and then a second more is asked for", () => {
   const late = clocked(16.7);
   const at = run(60, 50).map((g, i) => (late(g) ? i + 1 : 0)).filter(Boolean);

@@ -43,6 +43,7 @@ export class GpuFx extends Component<Props> {
   private host = createRef<HTMLDivElement>();
   private cards = createRef<HTMLDivElement>();
   private scene: Scene | null = null;
+  private pace: Pace | null = null;
   private starting = 0;
   private unsubscribe = () => {};
   private seen = this.props.batches.at(-1)?.seq ?? 0;
@@ -104,7 +105,7 @@ export class GpuFx extends Component<Props> {
       if (last) gaps.push(now - last);
       last = now;
       if (gaps.length < 15) return void requestAnimationFrame(count);
-      const pace = new Pace(usualGap(gaps));
+      const pace = (this.pace = new Pace(usualGap(gaps)));
       layer.onFrame = (gap, at) => {
         if (!pace.late(gap, at)) return;
         if (layer.spare) this.fail("too slow");
@@ -157,6 +158,7 @@ export class GpuFx extends Component<Props> {
   }
 
   componentDidUpdate(_prev: Props, _state: unknown, starts: Start[] | "stop" | null) {
+    this.pace?.table(performance.now());
     if (starts === "stop") this.finish(true);
     else if (starts)
       try {
