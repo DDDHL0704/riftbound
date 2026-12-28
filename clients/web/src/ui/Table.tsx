@@ -38,13 +38,14 @@ import { GpuFx } from "./fx/GpuFx";
 import { Danmaku } from "./Danmaku";
 import { useDisplayName } from "./Name";
 import { Rail } from "./Rail";
-import { Battlefield, OpponentHand, ScoreSpine, Side, type RenderObject, type ZoneView } from "./Zones";
+import { Battlefield, HeroActsRow, OpponentHand, ScoreSpine, Side, type RenderObject, type ZoneView } from "./Zones";
 import { RankedWarning } from "./table/Clock";
 import { ActionMenu } from "./table/ActionMenu";
 import { dropIdsAt, playsAt, useCardDrag, type Drag } from "./table/drag";
 import {
   hoverNow,
   touchPointer,
+  useActsInHandRow,
   useAutoPass,
   useAutoPassPreference,
   useStopAtEveryWindow,
@@ -931,6 +932,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     const px = { "--x": d.x, "--y": d.y, "--finger": onScreen(16), "--left": offsetLeft, "--right": offsetLeft + width, "--top": offsetTop };
     return Object.fromEntries(Object.entries(px).map(([name, n]) => [name, `${n}px`])) as CSSProperties;
   };
+  const actsInHandRow = useActsInHandRow();
+  const onHeroAction = (a: ObjectAction) => (a.cmdType === "PLAY_CARD" ? void playCard(a.sourceObjectId) : start(a));
   const goal = snapshot.timing.winningScore || 8;
   // The battlefield a spell duel is about, and who holds its focus (null while a rule choice is pending).
   const duel = snapshot.timing.spellDuel;
@@ -1013,7 +1016,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
             legal={legal}
             onOpenZone={setZoneView}
             heroActions={heroActions}
-            onHeroAction={(a) => (a.cmdType === "PLAY_CARD" ? void playCard(a.sourceObjectId) : start(a))}
+            onHeroAction={onHeroAction}
+            actsInHandRow={actsInHandRow}
             onOpenDeck={matchDeck ? () => setDeckOpen(true) : undefined}
             runeBar={
               runeSel.length > 0 ? (
@@ -1074,30 +1078,32 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
             )}
           </AnimatePresence>
 
-          <div
-            ref={handRef}
-            className={`hand${handStep === null ? "" : " hand--flat"}${promptType === "MULLIGAN" || showMulligan ? " hand--mulligan" : ""}`}
-            style={handStep === null ? undefined : { ["--hand-step" as string]: `${handStep}px` }}
-            aria-label="你的手牌"
-          >
-            {me.zones.hand.map((id, i) => {
-              const n = me.zones.hand.length;
-              // A hand too long for its row lies flat (useHandFit), so every card keeps a strip to click.
-              const spread = handStep === null ? Math.min(5, 40 / Math.max(n, 1)) : 0;
-              const angle = (i - (n - 1) / 2) * spread;
-              return (
-                <div
-                  className="hand__card"
-                  key={id}
-                  style={{ transform: `rotate(${angle}deg) translateY(${Math.abs(angle) * 1.6}px)`, ["--fan" as string]: `${angle}deg`, ["--i" as string]: i }}
-                  {...handTilt}
-                >
-                  {renderObject(id, "hand")}
-                </div>
-              );
-            })}
+          <div className="hand-row">
+            {actsInHandRow && <HeroActsRow player={me} heroActions={heroActions} onHeroAction={onHeroAction} />}
+            <div
+              ref={handRef}
+              className={`hand${handStep === null ? "" : " hand--flat"}${promptType === "MULLIGAN" || showMulligan ? " hand--mulligan" : ""}`}
+              style={{ ["--cards" as string]: me.zones.hand.length, ...(handStep !== null && { ["--hand-step" as string]: `${handStep}px` }) }}
+              aria-label="你的手牌"
+            >
+              {me.zones.hand.map((id, i) => {
+                const n = me.zones.hand.length;
+                // A hand too long for its row lies flat (useHandFit), so every card keeps a strip to click.
+                const spread = handStep === null ? Math.min(5, 40 / Math.max(n, 1)) : 0;
+                const angle = (i - (n - 1) / 2) * spread;
+                return (
+                  <div
+                    className="hand__card"
+                    key={id}
+                    style={{ transform: `rotate(${angle}deg) translateY(${Math.abs(angle) * 1.6}px)`, ["--fan" as string]: `${angle}deg`, ["--i" as string]: i }}
+                    {...handTilt}
+                  >
+                    {renderObject(id, "hand")}
+                  </div>
+                );
+              })}
+            </div>
           </div>
-
 
           {awaitingResponse && !over && <div className="respond" aria-hidden />}
 
