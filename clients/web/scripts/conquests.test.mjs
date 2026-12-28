@@ -34,7 +34,7 @@ globalThis.document = { hidden: false, documentElement: { dataset: {} }, addEven
 // All of them in one go: each import has a state of its own.
 const files = ["fx/plan.ts", "fx/gpu.ts", "fx/conquer/score.ts", "fx/conquer/start.ts", "scoring.ts", "Stage.tsx"].map((name) => `export * from "/src/ui/${name}";`).join("");
 const together = { name: "together", resolveId: (id) => (id === "together" ? id : null), load: (id) => (id === "together" ? files : null) };
-const { planMoments, Conquests, pointsComing, LANDS, onTold, onWipe, wipeBlows, pointIn, pointAt, TOP, markOf, lastMarks } = (await runnerImport("together", { configFile: false, plugins: [together] })).module;
+const { planMoments, Conquests, pointsComing, LANDS, onTold, onWipe, wipeBlows, pointsIn, pointAt, TOP, markOf, lastMarks } = (await runnerImport("together", { configFile: false, plugins: [together] })).module;
 
 /** Plays on a local server, the batches that matter as a player's page got them; only the names of the players are changed. */
 const plays = JSON.parse(readFileSync(new URL("./conquestEvents.json", import.meta.url), "utf8"));
@@ -47,7 +47,7 @@ let layer;
 let said = [];
 onTold((event, lit, from) => {
   told.push([event.kind, Math.round(layer.now * 100) / 100, lit]);
-  const point = pointIn(event);
+  const point = pointsIn([event], new Map()).get(event);
   if (point) said.push(pointAt(event, point.player, point.player === "me", lit, from).says);
 });
 beforeEach(() => {
@@ -179,10 +179,24 @@ test("the first turn's point comes from its battlefield, above the banner", () =
 });
 
 test("a burnout brings the other player a point, unless that was prevented", () => {
-  const points = (name) => plays[name].flatMap((batch) => batch.map((e, i) => pointIn(e, batch[i + 1])).filter(Boolean));
-  assert.deepEqual(points("抽牌燃尽"), [{ player: "opp", amount: 1 }]);
-  assert.deepEqual(points("征服改抽牌燃尽，对手获胜"), [{ player: "opp", amount: 1 }]);
-  assert.deepEqual(points("抽牌燃尽，得分被挡"), []);
+  /** What the play brings, from the scores of the board it finds. */
+  const points = (name, scores) => plays[name].flatMap((batch) => [...pointsIn(batch, scores).values()]);
+  const theirs = (score) => new Map([["me", 3], ["opp", score]]);
+  const one = [{ player: "opp", amount: 1 }];
+  assert.deepEqual(points("抽牌燃尽", theirs(3)), one);
+  assert.deepEqual(points("征服改抽牌燃尽，对手获胜", theirs(7)), one);
+  assert.deepEqual(points("燃烧时燃尽", theirs(4)), one);
+  // The server says of the first of these that the point was prevented, and of the second only that the score is what it was.
+  assert.deepEqual(points("抽牌燃尽，得分被挡", theirs(3)), []);
+  assert.deepEqual(points("燃烧时燃尽，得分被挡", theirs(3)), []);
+  // Three burnouts: the first and the last bring nothing.
+  assert.equal(plays["连续两次燃尽，只挡第一次"][0].filter((e) => e.kind === "BURNOUT_APPLIED").length, 3);
+  assert.deepEqual(points("连续两次燃尽，只挡第一次", theirs(3)), one);
+  // The scores go along with what brings points before it, until the next board is there.
+  const scores = theirs(3);
+  assert.deepEqual(points("临界零点", scores), one);
+  assert.deepEqual(points("燃烧时燃尽", scores), one);
+  assert.deepEqual([...scores], [["me", 3], ["opp", 5]]);
   // The layer leaves it to be told as it comes in, with it and without it alike.
   for (const name of ["抽牌燃尽", "征服改抽牌燃尽，对手获胜"]) assert.ok(plansOf(name).every(({ told }) => ![...told].some((e) => e.kind === "BURNOUT_APPLIED")));
   const burnout = plays["抽牌燃尽"][0].find((e) => e.kind === "BURNOUT_APPLIED");

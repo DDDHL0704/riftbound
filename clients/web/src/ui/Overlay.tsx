@@ -12,7 +12,7 @@ import { rewoundTo } from "./Rewind";
 import { chainTargets } from "../game/chainTargets";
 import { Coach, useFirstTip } from "./Guide";
 import { setStopAtEveryWindow, useStopAtEveryWindow } from "./table/hooks";
-import { pointAt, pointIn, TOP } from "./scoring";
+import { pointAt, pointsIn, TOP, type Point } from "./scoring";
 import { flash, unitOn } from "./Stage";
 import { pointSource } from "./fx/conquer/plan";
 import { claim, onTold, setTeller, type Blow } from "./fx/gpu";
@@ -206,17 +206,26 @@ export function EventFx({ meId }: { meId: string }) {
   useEffect(() => {
     // Batches that existed before this table mounted are history, not fresh feedback.
     let lastSeq = client.state.eventBatches.at(-1)?.seq ?? 0;
+    // The scores before what comes in next: those of the board it finds, and what has come in since that.
+    let board: Snapshot | null = null;
+    let scores = new Map<string, number>();
     // Measure inside the store listener, before React renders: events often share a network
     // frame with the snapshot that removes destroyed units, and one render would apply both.
     const unsubscribe = client.subscribe(() => {
       const fresh = client.state.eventBatches.filter((b) => b.seq > lastSeq);
       if (!fresh.length) return;
       lastSeq = fresh[fresh.length - 1].seq;
+      if (board !== client.state.snapshot) {
+        board = client.state.snapshot;
+        scores = new Map(Object.values(board?.players ?? {}).map((p) => [p.id, p.score]));
+      }
+      const points = pointsIn(fresh.flatMap((b) => b.events), scores);
       // What the layer draws brings its own feedback, when it gets there.
       const shown = fresh.map((b) => claim(b, meId));
       show(
         fresh.flatMap((b, i) => b.events.filter((e) => !shown[i].hitBy.has(e) && !shown[i].told.has(e))),
         shown.flatMap((s) => [...s.entered, ...s.cast]),
+        points,
       );
     });
     const tell = ({ at, unit, damage, killed, burnt }: Blow) => {
@@ -249,7 +258,7 @@ export function EventFx({ meId }: { meId: string }) {
       setTimeout(() => setBursts((cur) => cur.filter((b) => !done.has(b.id))), 1100);
     };
     /** `lit`: the layer has its own light there. `from`: see tellEvent. */
-    const show = (events: GameEvent[], casts: Cast[], lit = false, from: { x: number; y: number } | null = null) => {
+    const show = (events: GameEvent[], casts: Cast[], points: Map<GameEvent, Point>, lit = false, from: { x: number; y: number } | null = null) => {
       const at = (...ids: unknown[]) => {
         for (const id of ids) {
           if (typeof id !== "string") continue;
@@ -273,9 +282,9 @@ export function EventFx({ meId }: { meId: string }) {
         const up = pos.y - n * 30 < TOP ? -1 : 1;
         next.push({ id: ++fxSeq, x: pos.x, y: pos.y - up * n * 30, lit, text, tone });
       };
-      for (const [i, e] of events.entries()) {
+      for (const e of events) {
         const p = e.payload ?? {};
-        const point = pointIn(e, events[i + 1]);
+        const point = points.get(e);
         if (point) cue(point.player === meId ? "score-me" : "score-opp");
         if (e.kind === "CARD_PLAYED") cue(p.playerId === meId ? "play" : "play-opp");
         else if (e.kind === "DAMAGE_APPLIED" && Number(p.damage) > 0) cue("hit");
@@ -310,7 +319,7 @@ export function EventFx({ meId }: { meId: string }) {
       burst(booms);
       rise(next);
     };
-    const unhear = onTold((event, lit, from) => show([event], [], lit, from));
+    const unhear = onTold((event, lit, from) => show([event], [], pointsIn([event], new Map()), lit, from));
     return () => {
       unsubscribe();
       unhear();

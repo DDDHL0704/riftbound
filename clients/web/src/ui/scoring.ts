@@ -4,12 +4,28 @@ import { byOid, centre, heldAt } from "./Stage";
 
 type Pos = { x: number; y: number };
 
-/** What an event brings to whom. A burnout brings a point without an event for that, unless the next one says that it was prevented. */
-export function pointIn({ kind, payload: p = {} }: GameEvent, next?: GameEvent): { player: string; amount: number } | null {
-  if (kind === "SCORE_GAINED" && Number(p.amount) > 0) return { player: String(p.playerId), amount: Number(p.amount) };
-  const prevented = next?.kind === "SCORE_GAIN_PREVENTED" && next.payload?.reason === "BURNOUT";
-  if (kind === "BURNOUT_APPLIED" && p.scoredPlayerId && !prevented) return { player: String(p.scoredPlayerId), amount: 1 };
-  return null;
+export type Point = { player: string; amount: number };
+
+/**
+ * Which events bring points, and to whom. A burnout has no event of its own for that, and its point may be prevented: it
+ * says what the score is after it, which is more than before or not. `scores`: those before the events; they come out as
+ * those after them.
+ */
+export function pointsIn(events: GameEvent[], scores: Map<string, number>): Map<GameEvent, Point> {
+  const points = new Map<GameEvent, Point>();
+  for (const event of events) {
+    const { kind, payload: p = {} } = event;
+    const burnout = kind === "BURNOUT_APPLIED";
+    if (!burnout && kind !== "SCORE_GAINED") continue;
+    const player = String(burnout ? p.scoredPlayerId : p.playerId);
+    const was = scores.get(player) ?? 0;
+    const amount = burnout ? 1 : Number(p.amount);
+    const score = burnout ? Number(p.scoredPlayerScore) : was + amount;
+    if (!(score > was)) continue;
+    scores.set(player, score);
+    points.set(event, { player, amount });
+  }
+  return points;
 }
 
 /** As far up as a number can be told: it rises from there. */
