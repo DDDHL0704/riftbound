@@ -9924,8 +9924,9 @@ public sealed class ConformanceFixtureShapeTests
         var jaxRequirement = Assert.Single(sourceRequirements, requirement =>
             string.Equals(Assert.IsType<string>(requirement["abilityId"]), "LEGEND_PAY_1_EXHAUST_ATTACH_UNATTACHED_ARMAMENT", StringComparison.Ordinal));
         Assert.Equal("P1-LEGEND-JAX", Assert.IsType<string>(jaxRequirement["sourceObjectId"]));
-        Assert.False(Assert.IsType<bool>(jaxRequirement["composable"]));
-        Assert.Contains("第二目标", Assert.IsType<string>(jaxRequirement["unsupportedReason"]));
+        Assert.True(Assert.IsType<bool>(jaxRequirement["composable"]));
+        Assert.Null(jaxRequirement["unsupportedReason"]);
+        Assert.Equal("友方单位，然后未贴附的武装", jaxRequirement["targetScopeLabel"]);
         var jaxTargetChoicesByIndex = Assert.IsAssignableFrom<IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>>>(
             jaxRequirement["targetChoicesByIndex"]);
         Assert.Equal(["P1-BASE-UNIT", "P1-BATTLEFIELD-UNIT"], jaxTargetChoicesByIndex["0"].Select(choice => choice.Id).ToArray());
