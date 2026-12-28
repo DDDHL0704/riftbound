@@ -40,6 +40,59 @@ public sealed class LegendAttachmentTests
     }
 
     [Theory]
+    [InlineData("SFD·193/221", Attach, "未贴附的武装")]
+    [InlineData("SFD·245/221", Attach, "未贴附的武装")]
+    [InlineData("SFD·193/221", Reattach, "已贴附的武装")]
+    [InlineData("SFD·245/221", Reattach, "已贴附的武装")]
+    [InlineData("OGN·265/298", Forge, "受控武装")]
+    public async Task LegendPromptOffersBothTargetsAndPaysToAttachAfterPasses(string card, string ability, string armament)
+    {
+        var state = ability == Forge ? ForgePosition() : PositionFor(card, attached: ability == Reattach);
+        if (ability == Reattach) state = At(state, "GEAR", "P1", "BATTLEFIELD", "F");
+        state = RadGearTestPosition.Put(state, "SECOND", "OGN·001/298", "P1", "BASE");
+        var game = new VenBasicFlowSpellTests.Driver(state);
+        Assert.DoesNotContain(game.PromptFor("P2").Candidates ?? [], c => c.Action == CommandTypes.LegendAct);
+        var candidate = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Enabled && c.Action == CommandTypes.LegendAct);
+        var requirements = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(candidate.Metadata!["sourceRequirements"]);
+        var req = Assert.Single(requirements, r => Equals(r["abilityId"], ability));
+        Assert.DoesNotContain(requirements, r => Equals(r["abilityId"], ability == Attach ? Reattach : Attach));
+        Assert.True(Assert.IsType<bool>(req["composable"]));
+        Assert.Null(req["unsupportedReason"]);
+        Assert.Equal("友方单位，然后" + armament, req["targetScopeLabel"]);
+        Assert.Equal(2, req["minTargetCount"]);
+        Assert.Equal(2, req["maxTargetCount"]);
+        var targets = Assert.IsAssignableFrom<IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>>>(req["targetChoicesByIndex"]);
+        Assert.Equal(["HOST", "SECOND"], targets["0"].Select(c => c.Id).Order());
+        var unit = Assert.Single(targets["0"], c => c.Id == "SECOND").Id;
+        var gear = Assert.Single(targets["1"]).Id;
+        Assert.Equal("GEAR", gear);
+        var command = new LegendActCommand(Assert.IsType<string>(req["sourceObjectId"]), Assert.IsType<string>(req["abilityId"]),
+            [unit, gear], Assert.IsAssignableFrom<IReadOnlyList<string>>(req["requiredOptionalCosts"]));
+        await game.Act("P1", command);
+        Assert.True(game.State.CardObjects["LEGEND"].IsExhausted);
+        Assert.Equal(ability == Attach ? 19 : 20, game.State.RunePools["P1"].Mana);
+        await game.Act("P1", new PassPriorityCommand());
+        Assert.Equal(ability == Reattach ? "HOST" : null, game.State.CardObjects[gear].AttachedToObjectId);
+        await game.Act("P2", new PassPriorityCommand());
+        Assert.Equal(unit, game.State.CardObjects[gear].AttachedToObjectId);
+        await game.Replay();
+    }
+
+    [Fact]
+    public void LegendAttachmentNeedsBothTargetsAnAvailableLegendAndEnoughMana()
+    {
+        var state = PositionFor();
+        NoAction(RadUnitEffectTestFixture.Place(state, "HOST", "P1", "HAND"));
+        NoAction(RadUnitEffectTestFixture.Place(state, "GEAR", "P1", "HAND"));
+        NoAction(state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = RunePool.Empty } });
+        NoAction(state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["LEGEND"] = state.CardObjects["LEGEND"] with { IsExhausted = true } } });
+
+        static void NoAction(MatchState position) => Assert.DoesNotContain(ResolutionResult.BuildPrompts(position)["P1"].Candidates ?? [],
+            c => c.Action == CommandTypes.LegendAct && c.Enabled);
+    }
+
+    [Theory]
     [InlineData("SFD·193/221")]
     [InlineData("SFD·245/221")]
     public async Task LegendAttachmentPaysAndExhaustsBeforeBothResponsePasses(string card)

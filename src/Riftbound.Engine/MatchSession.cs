@@ -3449,7 +3449,6 @@ internal static partial class ActionPromptBuilder
                     cost, "放逐废牌堆中的单位或装备", cost[LegendGraveyardBanishCostRules.Prefix.Length..])).ToArray()
                 : requiredCosts.Select(cost => new ActionPromptChoiceDto(cost, LegendActionCostLabel(cost))).ToArray();
             if (ability.BanishesGraveyardPermanentAsCost && optionalCostChoices.Length == 0) continue;
-            var unsupportedReason = LegendActionUnsupportedCompositionReason(ability);
             var spellshieldByTarget = ability.RequiresAnyUnitTarget || ability.RequiresAnyEquipmentTarget || ability.RequiresOwnedTeemoUnitTarget
                 ? targetChoicesByIndex["0"].ToDictionary(choice => choice.Id,
                     choice => SpellshieldTaxPowerForTarget(state, playerId, choice.Id), StringComparer.Ordinal)
@@ -3473,8 +3472,8 @@ internal static partial class ActionPromptBuilder
                 !CoreRuleEngine.IsLegendAttachmentEffect(ability.EffectKind) && !CoreRuleEngine.IsLegendDuelMovementEffect(ability.EffectKind)
                     && !CoreRuleEngine.IsLegendUnitKeywordEffect(ability.EffectKind) && !CoreRuleEngine.IsLegendUnitEffect(ability.EffectKind)
                     && !CoreRuleEngine.IsLegendEquipmentReadyEffect(ability.EffectKind) && !CoreRuleEngine.IsLegendDiscardDrawEffect(ability.EffectKind),
-                unsupportedReason is null,
-                unsupportedReason,
+                true,
+                null,
                 ability.PowerCost,
                 spellshieldByTarget, ability.BanishesGraveyardPermanentAsCost ? 1 : 0);
 
@@ -3804,9 +3803,12 @@ internal static partial class ActionPromptBuilder
         }
         if (ability.RequiresArmamentSecondTarget)
         {
-            var unitChoices = LegendActionFriendlyUnitTargetChoices(state, playerId, ability).ToArray();
-            result["0"] = unitChoices;
-            result["1"] = LegendActionArmamentTargetChoices(state, playerId, ability, unitChoices.FirstOrDefault()?.Id).ToArray();
+            // The armament's attachment state matters, not which friendly unit will receive it.
+            result["0"] = LegendActionFriendlyUnitTargetChoices(state, playerId, ability).ToArray();
+            result["1"] = PublicBoardObjects(state)
+                .Where(id => CoreRuleEngine.IsControlledArmamentTarget(state, playerId, id,
+                    ability.RequiresUnattachedArmamentSecondTarget, ability.RequiresAttachedArmamentSecondTarget))
+                .Select(id => ObjectChoice(state, id, "受控武装目标")).ToArray();
             return result;
         }
 
@@ -3832,13 +3834,6 @@ internal static partial class ActionPromptBuilder
         return ControlledLegendActionObjects(state, playerId)
             .Where(objectId => LegendActionIsValidFriendlyUnitTarget(state, playerId, objectId, ability))
             .Select(objectId => ObjectChoice(state, objectId, LegendActionTargetScopeLabel(ability)));
-    }
-
-    private static string? LegendActionUnsupportedCompositionReason(LegendActionAbilityDefinition ability)
-    {
-        return ability.RequiresArmamentSecondTarget
-            ? "该传奇行动需要第二目标依赖第一目标，服务端已公开候选但前端组合器暂不提交依赖型双目标。"
-            : null;
     }
 
     private static string LegendActionAbilityLabel(LegendActionAbilityDefinition ability)
@@ -3897,7 +3892,9 @@ internal static partial class ActionPromptBuilder
 
         if (ability.RequiresArmamentSecondTarget)
         {
-            return "友方单位 + 受控武装";
+            if (ability.RequiresUnattachedArmamentSecondTarget) return "友方单位，然后未贴附的武装";
+            if (ability.RequiresAttachedArmamentSecondTarget) return "友方单位，然后已贴附的武装";
+            return "友方单位，然后受控武装";
         }
 
         if (ability.RequiresBattlefieldTarget)
