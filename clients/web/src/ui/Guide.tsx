@@ -13,12 +13,12 @@ import { Seg } from "./Pickers";
 // short note on what it is for. It opens by itself once per browser and from the settings panel; players who
 // already know the table use the cheat sheet ("?", Cheatsheet.tsx) instead.
 
-const STEPS: { sel: string; title: string; text: string }[] = [
+const STEPS: { sel: string; more?: string; title: string; text: string }[] = [
   { sel: ".spine", title: "计分轨", text: "上方是对手、下方是你的分数，先到 8 分获胜。征服或据守战场都能得分。" },
   { sel: ".side--opp", title: "对手区域", text: "对手的传奇与英雄、基地、符文和牌堆。点「废牌」「放逐」可以查看公开的牌。" },
   { sel: ".fields", title: "战场", text: "双方争夺的战场。把单位移动过去即可争夺；你控制的战场每回合可以据守得分。" },
-  // On a phone the buttons hang out of the region (sides.css).
-  { sel: ".side--me, .side--me .hero__acts", title: "你的区域", text: "传奇与英雄的技能按钮在旁边；基地放打出的单位；点符文横置得法力，或回收得符能。" },
+  // On a phone the buttons are in the hand's row (HeroActsRow); elsewhere there is no such row.
+  { sel: ".side--me", more: ".hand-row__acts", title: "你的区域", text: "传奇与英雄的技能按钮在旁边；基地放打出的单位；点符文横置得法力，或回收得符能。" },
   { sel: ".hand", title: "手牌", text: "把牌拖到桌面上打出，或点一下选择操作。发光的牌现在就能打出，带浅金边的会自动横置符文付费。" },
   { sel: ".dock", title: "行动按钮", text: `让过、结束回合（${SHORTCUTS.pass.label}），以及一键横置全部符文（${SHORTCUTS.tapAll.label}）。没有可响应的牌时会自动让过，可在设置里关掉。` },
   { sel: ".rail", title: "提示与记录", text: `顶部说明现在该做什么，中间是结算链（上方先结算），下方是对局记录和聊天。以后按 ${SHORTCUTS.help.label} 可以一眼查看所有操作。` },
@@ -131,11 +131,11 @@ export function TableGuide({ onClose }: { onClose: () => void }) {
 
   useLayoutEffect(() => {
     const look = () => {
-      const at = measure([current.sel]);
+      const at = measure([current.more ? `${current.sel}, ${current.more}` : current.sel]);
       setBox(at && new DOMRect(at.left, at.top, at.width, at.height));
     };
     // On a short screen the table scrolls, and the region may be out of view.
-    for (const el of document.querySelectorAll(current.sel)) el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    for (const sel of [current.sel, current.more]) if (sel) document.querySelector(sel)?.scrollIntoView({ block: "nearest", inline: "nearest" });
     look();
     // Regions can still be settling (cards animating in); look again once they have.
     const later = setTimeout(look, 400);
@@ -144,7 +144,7 @@ export function TableGuide({ onClose }: { onClose: () => void }) {
       clearTimeout(later);
       window.removeEventListener("resize", look);
     };
-  }, [current.sel]);
+  }, [current]);
 
   const close = () => {
     try {

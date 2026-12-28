@@ -35,7 +35,7 @@ const SPOTS: Spot[] = [
       </>
     ),
   },
-  { at: [".side--me .heroes, .side--me .hero__acts"], within: ".board", places: ["above start", "below start"], say: "点传奇、英雄旁的按钮发动技能" },
+  { at: [".side--me .heroes, .hand-row__acts"], within: ".board", places: ["above start", "below start"], say: "点传奇、英雄旁的按钮发动技能" },
   { at: [".side--me .base"], within: ".board", places: ["in center", "above center"], say: "点单位选择操作，或直接拖动" },
   {
     at: [".side--me .runezone"],
