@@ -35,7 +35,7 @@ const SPOTS: Spot[] = [
       </>
     ),
   },
-  { at: [".side--me .heroes"], within: ".board", places: ["above start", "below start"], say: "点传奇、英雄旁的按钮发动技能" },
+  { at: [".side--me .heroes, .side--me .hero__acts"], within: ".board", places: ["above start", "below start"], say: "点传奇、英雄旁的按钮发动技能" },
   { at: [".side--me .base"], within: ".board", places: ["in center", "above center"], say: "点单位选择操作，或直接拖动" },
   {
     at: [".side--me .runezone"],
@@ -92,7 +92,8 @@ const SPOTS: Spot[] = [
   },
 ];
 
-function measure(selectors: string[]): Box | null {
+/** The box around all that the first of the selectors with something to see finds. */
+export function measure(selectors: string[]): Box | null {
   for (const selector of selectors) {
     const rects = [...document.querySelectorAll(selector)].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
     if (!rects.length) continue;
