@@ -73,7 +73,9 @@ const Table = () => {
 const deaf = { addEventListener() {} };
 flushSync(() => createRoot({ nodeType: 1, tagName: "DIV", ownerDocument: deaf, ...deaf }).render(createElement(Table)));
 
-const card = { isConnected: true, matches: () => false, getBoundingClientRect: () => ({ left: 90, top: 90 }) };
+const card = { isConnected: true, matches: () => false, closest: () => unit, getBoundingClientRect: () => ({ left: 90, top: 90 }) };
+/** The card on the table, and a tag pinned to it. */
+const unit = { querySelector: () => card }, tag = { closest: () => unit, getBoundingClientRect: () => ({ left: 98, top: 97 }) };
 /**
  * What a finger does, `x` pixels from where it came down, told as the page tells it: to the listeners that come first, to
  * the card (`onCard`), to the rest. Whether it got past them.
@@ -301,6 +303,14 @@ test("the click after a finger's drag is swallowed however late it comes; a mous
   wait(0);
   assert.equal(dragging.suppressClick.current, false);
   assert.equal(finger("click", 0, 1, "mouse"), true);
+});
+
+test("a unit taken by the tag of its gear is held where it was pressed, like one taken by its card", () => {
+  finger("pointerdown", 0, 1, "mouse", () => dragging.begin("甲-1", "unit", { pointerId: 1, isPrimary: true, pointerType: "mouse", button: 0, clientX: 100, clientY: 100, currentTarget: tag }));
+  assert.deepEqual([dragging.drag.ox, dragging.drag.oy], [10, 10]);
+  finger("pointermove", 40, 1, "mouse");
+  finger("pointerup", 40, 1, "mouse");
+  assert.deepEqual(drops, [["甲-1", ["BASE"], 40]]);
 });
 
 test("another finger does not end a hold", () => {
