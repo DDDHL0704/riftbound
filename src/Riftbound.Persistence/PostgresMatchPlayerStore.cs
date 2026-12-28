@@ -53,6 +53,9 @@ public sealed class PostgresMatchPlayerStore(NpgsqlDataSource dataSource) : IMat
         long openingSeed = 0)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        // The live seat must publish the same reconnect token that PostgreSQL accepts.
+        cancellationToken.ThrowIfCancellationRequested();
+        cancellationToken = CancellationToken.None;
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
         await SavePlayerSessionInTransactionAsync(connection, transaction, roomId, playerId, seat,

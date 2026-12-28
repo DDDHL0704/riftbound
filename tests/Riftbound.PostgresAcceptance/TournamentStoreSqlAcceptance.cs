@@ -30,6 +30,7 @@ internal static class TournamentStoreSqlAcceptance
             tournamentIds.Add(first);
             var second = (await service.CreateAsync(handles[0], settings, default)).Id;
             tournamentIds.Add(second);
+            Require(postgres.RegisteringCount == 2, "Live registration count differs from the committed tournaments.");
             foreach (var handle in handles.Skip(1).Take(4))
                 await service.RegisterAsync(first, handle, null, default);
 
@@ -42,6 +43,7 @@ internal static class TournamentStoreSqlAcceptance
 
             await service.RegisterAsync(second, handles[^1], null, default);
             var cancelled = await service.CancelAsync(second, handles[0], default);
+            Require(postgres.RegisteringCount == 1, "Live registration count differs from the committed tournaments.");
             var restored = new PostgresTournamentStore(dataSource);
             var restoredCancellation = (await restored.FindAsync(second, default))!;
             Require(restoredCancellation.Status == TournamentStatus.Cancelled
@@ -55,6 +57,7 @@ internal static class TournamentStoreSqlAcceptance
 
             var starts = await Task.WhenAll(service.StartAsync(first, handles[0], default).AsTask(),
                 service.StartAsync(first, handles[0], default).AsTask());
+            Require(postgres.RegisteringCount == 0, "Live registration count differs from the committed tournaments.");
             Require(starts[0].Seed == starts[1].Seed && starts[0].Version == starts[1].Version, "Concurrent start reseeded.");
             var baseline = (await postgres.FindAsync(first, default))!;
             Require(baseline.TotalRounds == 2 && baseline.Pairings.Length == 2 && baseline.Entries.Count(e => e.Seed is not null) == 4,
