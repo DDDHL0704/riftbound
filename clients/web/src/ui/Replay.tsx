@@ -5,6 +5,7 @@ import { matchPoint } from "../game/changes";
 import { forGood, frameLines, frameObjects as objectsOf, frameStore, passing, playFrom, type FramePage, type ReadError } from "../game/replay";
 import type { GameObject, PlayerMatch, ReplayDirectory, ReplayFrame, TableBattlefield } from "../game/types";
 import { Card, CardZoom, HoverPreview, previewAnchor, type CardMark, type HoverHandler } from "./Card";
+import { handTilt } from "./Foil";
 import { GearTag } from "./GearTag";
 import { Battlefield, OpponentHand, ScoreSpine, Side, type RenderObject, type ZoneView } from "./Zones";
 import { Flights } from "./Stage";
@@ -462,6 +463,7 @@ export function ReplayBoard({ frame, meId, oppId, loading, hoverCard }: { frame:
                   className="hand__card"
                   key={id}
                   style={{ transform: `rotate(${angle}deg) translateY(${Math.abs(angle) * 1.6}px)`, ["--fan" as string]: `${angle}deg`, ["--i" as string]: i }}
+                  {...handTilt}
                 >
                   {render(id, "hand")}
                 </div>

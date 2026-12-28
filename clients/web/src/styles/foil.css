@@ -1,0 +1,201 @@
+/*
+ * The shine of rare cards (ui/Foil.tsx). --fx and --fy, -1 to 1, say how the card is held: they tilt it and move the light
+ * over it, by transforms alone. Without them a card lies flat with its light at rest.
+ */
+
+.foiled {
+  --tilt: perspective(900px) rotateX(calc(var(--fy, 0) * -7deg)) rotateY(calc(var(--fx, 0) * 8deg));
+}
+/* The pointer rests: the card lies down to be read, its light stays where it was. */
+.foiled[data-flat] {
+  --tilt: perspective(900px);
+}
+/* The picture and each layer of light tilt by themselves: tilted as one, browsers draw them at a coarse size and the small print with them. */
+.foiled > img,
+.foiled > .foil > i {
+  transform: var(--tilt);
+  transition: transform 0.16s ease-out;
+  will-change: transform;
+}
+.foiled.hoverpreview__face--landscape > img,
+.foiled.peek--landscape > img {
+  transform: translate(-50%, -50%) var(--tilt) rotate(-90deg);
+}
+.foiled[data-flat] > img,
+.foiled[data-flat] > .foil > i {
+  transition: transform 0.6s ease-in-out;
+}
+/* What lies flat under the tilting picture must not show: its shadow goes along with it. */
+.foiled.peek {
+  overflow: visible;
+  background: none;
+  box-shadow: none;
+}
+.foiled.peek > img {
+  --down: 0 20px;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.12),
+    var(--down) 44px rgba(0, 0, 0, 0.6);
+}
+/* This picture is turned on its side, and its shadow with it. */
+.foiled.peek--landscape > img {
+  --down: -20px 0;
+}
+/* The light mixes with the picture and with nothing behind the card. */
+:has(> .foil) {
+  isolation: isolate;
+}
+.foil {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.hoverpreview__face > .foil {
+  border-radius: 14px;
+}
+.foil i {
+  position: absolute;
+  inset: 0;
+}
+.foil > i {
+  overflow: hidden;
+  border-radius: inherit;
+}
+/* Nothing to shine on until the picture is there. */
+.art--wait ~ .foil,
+.img--broken ~ .foil {
+  display: none;
+}
+
+/*
+ * Overlay adds the colours to what the picture has there: black stays black and white white, so print stays readable, and
+ * a bright picture takes on colour where a plain light would bleach it. Over the name and the rules text there is little
+ * of it all the same.
+ */
+.foil__shine {
+  mix-blend-mode: overlay;
+}
+.foil__shine,
+.foil__specks {
+  -webkit-mask-image: var(--print);
+  mask-image: var(--print);
+  --print: linear-gradient(#000 48%, rgba(0, 0, 0, 0.26) 64%);
+}
+/* A battlefield lying down has its text along the lower edge, and again along the upper one, turned to the other player. */
+.hoverpreview__face--landscape > .foil > i,
+.peek--landscape > .foil > i {
+  --print: linear-gradient(rgba(0, 0, 0, 0.26) 12%, #000 26%, #000 56%, rgba(0, 0, 0, 0.26) 72%);
+}
+.foil__shine > i,
+.foil__specks > i {
+  inset: -40%;
+  transform: translate(calc(var(--fx, 0) * var(--run)), calc(var(--fy, 0) * var(--run)));
+  transition: transform 0.16s ease-out;
+  will-change: transform;
+}
+/* The colours, and over them bars of grey, which overlays as nothing, running the other way: where the two cross the light seems to jump. */
+.foil__shine > i:first-child {
+  --run: 20%;
+  background: repeating-linear-gradient(
+    112deg,
+    hsl(350 95% 60%) 0%,
+    hsl(36 97% 53%) 4%,
+    hsl(75 85% 47%) 8%,
+    hsl(165 92% 45%) 12%,
+    hsl(205 97% 57%) 16%,
+    hsl(270 95% 65%) 20%,
+    hsl(350 95% 60%) 24%
+  );
+}
+.foil__shine > i:last-child {
+  --run: -14%;
+  background: repeating-linear-gradient(128deg, #808080 0%, #808080 3%, transparent 7.5%, #808080 11.5%, rgba(128, 128, 128, 0.7) 13%, #808080 15%);
+}
+.foil__glare {
+  mix-blend-mode: soft-light;
+}
+.foil__glare > i {
+  inset: -60%;
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.25) 45%, transparent 75%);
+  transform: translate(calc(var(--fx, 0) * 23%), calc(var(--fy, -0.4) * 23%));
+  transition: transform 0.16s ease-out;
+  will-change: transform;
+}
+
+/* Rare: one pale band, no colours to speak of. */
+.foil--rare .foil__shine > i:first-child {
+  background: linear-gradient(115deg, transparent 36%, hsl(38 60% 70%) 45%, hsl(205 45% 84%) 50%, hsl(265 55% 74%) 55%, transparent 64%);
+}
+.foil--rare .foil__shine > i:last-child {
+  display: none;
+}
+.foil--epic .foil__shine {
+  opacity: 0.85;
+}
+/* Specks set in the print: they stay where they are and light up one after another as the bars pass over them, in the dark too, which takes a dodge. */
+.foil__specks {
+  mix-blend-mode: color-dodge;
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 12 0 0 0 -8'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)'/%3E%3C/svg%3E");
+  -webkit-mask-image: var(--print), var(--grain);
+  mask-image: var(--print), var(--grain);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+.foil__specks > i {
+  --run: 26%;
+  background: repeating-linear-gradient(100deg, transparent 0%, transparent 5%, hsl(38 90% 66%) 8%, hsl(320 80% 70%) 10%, hsl(195 90% 66%) 12%, transparent 15%, transparent 22%);
+}
+
+/* A card on the table has no foil, and one in the hand shows it under the mouse only. */
+.card > .foil {
+  display: none;
+}
+/* Drawn into the card, which tilts as one here: layers of their own would coarsen it (see .foiled). */
+.card > .foil i {
+  transition: none;
+  will-change: auto;
+}
+@media (hover: hover) {
+  .hand__card:hover .card > .foil {
+    display: block;
+  }
+}
+
+/* As a card opens large, its light passes over it once and comes to rest. */
+.foiled > .foil .foil__shine > i,
+.foiled > .foil .foil__specks > i {
+  animation: foil-pass 0.9s var(--ease-out);
+}
+@keyframes foil-pass {
+  from {
+    translate: -34% 0;
+  }
+}
+/* The card just turned over in a pack goes on glinting: on a phone nothing else would move its light. */
+.pull__face > .foil .foil__shine > i,
+.pull__face > .foil .foil__specks > i {
+  animation: foil-glint 4.8s ease-in-out infinite alternate;
+}
+@keyframes foil-glint {
+  from {
+    translate: -26% 0;
+  }
+  to {
+    translate: 22% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .foil i {
+    animation: none !important;
+  }
+}
+
+/* A finger on the card held open turns it. One finger elsewhere still scrolls what does not fit, two still zoom. */
+.cardzoom .foiled {
+  touch-action: pinch-zoom;
+}
+/* In a page the card scrolls with it; going sideways the finger turns it. */
+.peek.foiled {
+  touch-action: pan-y pinch-zoom;
+}

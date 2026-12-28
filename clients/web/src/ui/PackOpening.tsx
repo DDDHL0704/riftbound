@@ -3,9 +3,11 @@ import { AnimatePresence, LayoutGroup, motion, MotionConfig, useReducedMotion } 
 import { client } from "../net/client";
 import { cardInfo, COLOR_HEX, useCards } from "../game/cards";
 import { preloadArt, smallArt } from "../game/art";
+import { foilOf } from "../game/foil";
 import { cue } from "../game/sound";
 import { Art } from "./Art";
 import { PeekImage } from "./Card";
+import { Foil, useFoil } from "./Foil";
 import type { CardInfo, CardRarity, SealedPackCard, SealedPool } from "../game/types";
 
 /*
@@ -205,12 +207,13 @@ export function PackOpening({ pool, opened, onSeen, onDone }: Props) {
                   <motion.figure
                     key={id(k)}
                     layoutId={id(k)}
-                    className={`pull__thumb rarity--${packRarity(card)}${card.foil ? " is-foil" : ""}`}
+                    className={`pull__thumb rarity--${packRarity(card)}`}
                     transition={{ duration: 0.45, ease: EASE }}
                     onMouseEnter={(e) => setPeek(card.cardNo, e.clientX)}
                     onMouseLeave={() => setPeek(null)}
                   >
                     <CardFace cardNo={card.cardNo} />
+                    {card.foil && <Foil level={foilOf(packRarity(card), true)} />}
                   </motion.figure>
                 ))}
               </div>
@@ -263,7 +266,7 @@ export function PackOpening({ pool, opened, onSeen, onDone }: Props) {
             </button>
           )}
         </div>
-        {peek && <PeekImage cardNo={peek.cardNo} className={`db__peek packs__peek${peek.left ? " packs__peek--left" : ""}`} />}
+        {peek && <PeekImage cardNo={peek.cardNo} className={`db__peek packs__peek${peek.left ? " packs__peek--left" : ""}`} follow="pointed" />}
       </section>
     </MotionConfig>
   );
@@ -368,10 +371,12 @@ function Stack({ count, rising, onClick }: { count: number; rising: boolean; onC
 /** The card just turned, lying on the stack; the next click lays it aside and turns the next. */
 function Revealed({ id, card, reduced, onClick }: { id: string; card: SealedPackCard; reduced: boolean; onClick: () => void }) {
   const rarity = packRarity(card);
+  const level = foilOf(rarity, card.foil);
+  const face = useFoil(Boolean(level), "itself");
   return (
     <motion.div
       layoutId={id}
-      className={`pull__card rarity--${rarity}${card.foil ? " is-foil" : ""}`}
+      className={`pull__card rarity--${rarity}`}
       transition={{ duration: 0.45, ease: EASE }}
       role="button"
       tabIndex={0}
@@ -385,8 +390,9 @@ function Revealed({ id, card, reduced, onClick }: { id: string; card: SealedPack
         transition={{ duration: reduced ? 0.25 : 0.6, ease: EASE }}
       >
         <span className="pull__back card__back" />
-        <span className="pull__face">
+        <span ref={face} className={`pull__face${level ? " foiled" : ""}`}>
           <CardFace cardNo={card.cardNo} large />
+          <Foil level={level} />
         </span>
       </motion.div>
     </motion.div>
@@ -417,7 +423,7 @@ function PulledCard({ id, card, enter, reduced, onPeek }: { id: string; card: Se
   return (
     <motion.figure
       layoutId={id}
-      className={`packs__card rarity--${packRarity(card)}${card.foil ? " is-foil" : ""}`}
+      className={`packs__card rarity--${packRarity(card)}`}
       initial={enter === null ? false : reduced ? { opacity: 0 } : { opacity: 0, rotateY: 80, y: 16 }}
       animate={{ opacity: 1, rotateY: 0, y: 0 }}
       transition={{ duration: flip ? 0.4 : 0.45, delay: enter === null ? 0 : enter * (reduced ? 0.02 : 0.06), ease: EASE }}
@@ -425,6 +431,7 @@ function PulledCard({ id, card, enter, reduced, onPeek }: { id: string; card: Se
       onMouseLeave={() => onPeek(null)}
     >
       <CardFace cardNo={card.cardNo} />
+      {card.foil && <Foil level={foilOf(packRarity(card), true)} />}
     </motion.figure>
   );
 }

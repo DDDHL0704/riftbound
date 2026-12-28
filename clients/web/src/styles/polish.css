@@ -169,7 +169,7 @@
 /* The tilt carries its own perspective, so the slot stays flat: with preserve-3d the half of the card
    tipping away sank behind the slot's plane, and a click there hit the slot instead of the card. */
 .hand__card:hover .card-slot--hand .card {
-  transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transform: perspective(800px) rotateX(calc(var(--fy, 0) * -7deg)) rotateY(calc(var(--fx, 0) * 8deg));
   transition: transform 0.08s linear, box-shadow 0.2s var(--ease-out);
 }
 .hand__card:hover .card-slot--hand .card:not(.card--playable) {
@@ -185,7 +185,7 @@
   border-radius: inherit;
   pointer-events: none;
   background:
-    radial-gradient(circle at var(--gx, 50%) var(--gy, 30%), rgba(255, 255, 255, 0.42), transparent 46%),
+    radial-gradient(circle at calc(50% + var(--fx, 0) * 50%) calc(50% + var(--fy, -0.4) * 50%), rgba(255, 255, 255, 0.42), transparent 46%),
     linear-gradient(115deg, transparent 28%, rgba(255, 255, 255, 0.14) 44%, rgba(183, 139, 255, 0.16) 52%, rgba(111, 208, 238, 0.12) 58%, transparent 70%);
   mix-blend-mode: overlay;
   opacity: 0;
@@ -193,6 +193,10 @@
 }
 .hand__card:hover .card::before {
   opacity: 1;
+}
+/* A rare card has its foil there (foil.css), which is made of the same light. */
+.hand__card .card:has(> .foil)::before {
+  display: none;
 }
 
 /* ---------- board: arrival ring, hover sheen ---------- */
