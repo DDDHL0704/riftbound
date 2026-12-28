@@ -152,6 +152,16 @@ function worthTaking(ctx: Ctx, action: ObjectAction, text: string, id: string) {
   return mine !== harms(text);
 }
 
+/**
+ * Whether an ability that puts 武装 on a unit (武器大师, 魄罗熔炉) still does something with this target: back on the unit it is
+ * on already, the legend is exhausted for nothing. So a unit is only taken when there is other 武装 for it.
+ */
+function movesGear(ctx: Ctx, action: ObjectAction, taken: string[], id: string) {
+  if (!/贴附/.test(action.requirement?.abilityLabel ?? "")) return true;
+  const moves = (gear: string, unit: string) => gear !== unit && ctx.objects[gear]?.attachedToObjectId !== unit;
+  return taken.length ? moves(id, taken[0]) : ((action.requirement?.targetChoicesByIndex?.[1] ?? []) as Choice[]).some((c) => moves(c.id, id));
+}
+
 /** Whether a target may be taken, by one of the effects chosen or by the play as a whole. */
 type Open = (target: string, mode?: string) => boolean;
 
@@ -188,7 +198,7 @@ function select(ctx: Ctx, action: ObjectAction, bare: boolean, open: Open): Sele
       const text = textOf(ctx, action, step.mode);
       const taken = targetsOf(sel, step.mode);
       const again = !step.mode && Boolean(action.requirement?.allowsRepeatedTargets);
-      const good = choices.filter((x) => open(x.id, step.mode) && (!optional || worthTaking(ctx, action, text, x.id)));
+      const good = choices.filter((x) => open(x.id, step.mode) && (!optional || worthTaking(ctx, action, text, x.id)) && movesGear(ctx, action, taken, x.id));
       const c = preferChoice(ctx, good, text, taken, again);
       if (!c && optional) continue;
       if (!c) return null;
