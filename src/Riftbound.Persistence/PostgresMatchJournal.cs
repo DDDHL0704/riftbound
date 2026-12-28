@@ -21,22 +21,25 @@ public sealed class PostgresMatchJournal(NpgsqlDataSource dataSource) : IMatchRo
     {
         entry.ValidateRuleInputs();
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        // Once writing starts, a disconnect must not hide a successful COMMIT from the live session.
+        cancellationToken.ThrowIfCancellationRequested();
+        await using var transaction = await connection.BeginTransactionAsync().ConfigureAwait(false);
 
         // A setting shares the existing game tick. Never overwrite that tick's checkpoint or views.
         if (entry.CommandType == CommandTypes.SetStopAtEveryWindow)
-            await InsertCommandAsync(connection, transaction, entry, cancellationToken).ConfigureAwait(false);
+            await InsertCommandAsync(connection, transaction, entry, CancellationToken.None).ConfigureAwait(false);
         else
-            await RecordInTransactionAsync(connection, transaction, entry, cancellationToken).ConfigureAwait(false);
+            await RecordInTransactionAsync(connection, transaction, entry, CancellationToken.None).ConfigureAwait(false);
         if (entry.Accepted && MatchResultRecords.IsMatchFinish(entry.AuthoritativeState, entry.Events))
         {
             // A restart after the terminal command cannot leave the result or deck usage behind.
             var result = MatchResultRecords.FromFinishedState(entry.AuthoritativeState, entry.RecordedAt, entry.Events);
             await PostgresMatchResultStore.RecordInTransactionAsync(connection, transaction, result,
-                firstOnly: true, cancellationToken).ConfigureAwait(false);
+                firstOnly: true, CancellationToken.None).ConfigureAwait(false);
         }
 
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
     }
 
     public ValueTask RecordRoomSeatAsync(MatchJournalEntry entry, string reconnectTokenHash,
