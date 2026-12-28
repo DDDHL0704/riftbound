@@ -1214,7 +1214,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         />
 
         <ChainArrows snapshot={snapshot} meId={meId} />
-        <GpuFx snapshot={snapshot} meId={meId} batches={state.eventBatches} quiet={showMulligan || opening.active} />
+        <GpuFx snapshot={snapshot} meId={meId} batches={state.eventBatches} quiet={showMulligan || opening.active} game={`${state.roomId}:${gameNumber ?? 1}`} />
         <EventFx meId={meId} />
         <RewindFx meId={meId} />
         <Stage meId={meId} />

@@ -5,6 +5,7 @@ import { runnerImport } from "vite";
 
 const { module: plan } = await runnerImport("./src/ui/fx/plan.ts", { configFile: false });
 const { module: burn } = await runnerImport("./src/ui/fx/burn.ts", { configFile: false });
+const { module: pace } = await runnerImport("./src/ui/fx/pace.ts", { configFile: false });
 
 const CARDS = {
   GIANT: { name: "", category: "英雄单位", colors: ["red"], cost: 10 },
@@ -14,27 +15,46 @@ const CARDS = {
   RAGE: { name: "", category: "法术", colors: ["red"], cost: 1, effect: "本回合内让一名单位+2战力。" },
   FROST: { name: "", category: "法术", colors: ["blue"], cost: 3, effect: "对一名单位造成3点伤害。" },
 };
-const moments = (...events) => plan.planMoments(events.map(([kind, payload]) => ({ kind, description: "", payload })), "me", (no) => CARDS[no]);
+const asEvents = (list) => list.map(([kind, payload]) => ({ kind, description: "", payload }));
+const moments = (...events) => plan.planMoments(asEvents(events), "me", (no) => CARDS[no]);
+/** What the server sends when a permanent is played: the event of the unit names the unit, not its card. */
+const enters = (id, cardNo, who = "me", standby = false) => [
+  ["CARD_PLAYED", { sourceObjectId: id, cardNo, playerId: who, ...(standby ? { playedFromStandby: true } : {}) }],
+  ["COST_PAID", { sourceObjectId: id, playerId: who }],
+  ["PERMANENT_CONFIRMED", { sourceObjectId: id, cardNo, controllerId: who }],
+  [cardNo === "ANVIL" ? "EQUIPMENT_PLAYED_TO_BASE" : "UNIT_PLAYED_TO_BASE", { sourceObjectId: id, unitObjectId: id, playerId: who }],
+];
 const chain = (sourceObjectId, cardNo, controllerId = "me") => ["STACK_ITEM_ADDED", { sourceObjectId, cardNo, controllerId }];
 const resolved = (sourceObjectId, cardNo, controllerId = "me") => ["STACK_ITEM_RESOLVED", { sourceObjectId, cardNo, controllerId }];
 const damage = (sourceObjectId, targetObjectId, n = 2) => ["DAMAGE_APPLIED", { sourceObjectId, targetObjectId, damage: n }];
 const destroyed = (targetObjectId) => ["UNIT_DESTROYED", { targetObjectId }];
 
-test("a big unit is shown when it is played and again when it is in play; small units and gear are not", () => {
-  const m = moments(chain("g", "GIANT"), chain("s", "SCOUT"), chain("a", "ANVIL"), ["UNIT_PLAYED_TO_BASE", { sourceObjectId: "s", cardNo: "SCOUT", playerId: "me" }], ["UNIT_PLAYED_TO_BATTLEFIELD", { sourceObjectId: "g", cardNo: "GIANT", playerId: "opp" }]);
-  assert.deepEqual(m.shown, [{ id: "g", cardNo: "GIANT", mine: true }]);
-  assert.deepEqual(m.entered, [{ id: "g", cardNo: "GIANT", mine: false }]);
+test("a big unit enters with the big entrance; small units, gear and a standby card that turns over do not", () => {
+  assert.deepEqual(moments(...enters("g", "GIANT", "opp"), ...enters("s", "SCOUT"), ...enters("a", "ANVIL"), ...enters("t", "GIANT", "me", true)).entered, [{ id: "g", cardNo: "GIANT", mine: false }]);
 });
 
 test("only a red spell that deals damage is a fire spell", () => {
   assert.deepEqual(moments(chain("f", "FIRE", "opp"), chain("r", "RAGE"), chain("b", "FROST")).cast, [{ id: "f", cardNo: "FIRE", mine: false }]);
 });
 
-test("a fire spell hits each unit once and burns the ones it destroys", () => {
-  assert.deepEqual(moments(resolved("f", "FIRE"), damage("f", "x"), damage("f", "y"), damage("f", "x"), destroyed("y")).hits, [
-    { source: "f", mine: true, target: "x", killed: false },
-    { source: "f", mine: true, target: "y", killed: true },
+test("a fire spell hits each unit once, with all its damage, and burns the ones it destroys", () => {
+  assert.deepEqual(moments(resolved("f", "FIRE"), damage("f", "x"), damage("f", "y"), damage("f", "x", 3), destroyed("y")).hits, [
+    { source: "f", mine: true, target: "x", damage: 5, killed: false },
+    { source: "f", mine: true, target: "y", damage: 2, killed: true },
   ]);
+});
+
+test("damage from elsewhere to a unit the fire hits keeps its own number", () => {
+  const events = asEvents([resolved("f", "FIRE"), damage("f", "x"), damage("w", "x", 1), destroyed("x")]);
+  const { hits, hitBy } = plan.planMoments(events, "me", (no) => CARDS[no]);
+  assert.equal(hits[0].damage, 2);
+  assert.deepEqual(events.filter((e) => !hitBy.has(e)).map((e) => e.payload.sourceObjectId), ["f", "w"]);
+});
+
+test("a spell that resolved or was countered is done with; letting something pass is not a next step", () => {
+  assert.deepEqual(moments(["PRIORITY_PASSED", {}], resolved("f", "FIRE"), ["STACK_ITEM_COUNTERED", { sourceObjectId: "b" }]).done, ["f", "b"]);
+  assert.equal(moments(["PRIORITY_PASSED", {}], ["FOCUS_PASSED", {}]).any, false);
+  assert.equal(moments(["PRIORITY_PASSED", {}], ["TURN_ENDED", {}]).any, true);
 });
 
 test("other damage and other deaths keep the effects they have", () => {
@@ -48,4 +68,34 @@ test("a card burns from where it was hit to its far end, and all of it burns", (
   assert.ok(Math.abs(Math.min(...map)) < 1e-6 && Math.abs(Math.max(...map) - 1) < 1e-6);
   assert.ok(at(0.5, 0.95) < 0.35 && at(0.5, 0.95) < at(0.5, 0.5) && at(0.5, 0.5) < at(0.5, 0.02));
   assert.deepEqual(burn.burnMap(0.5, 1, 7), map);
+});
+
+/** How many frames it takes until the device counts as too slow; 0 if it never does. */
+const lateAfter = (usual, gaps) => {
+  const p = new pace.Pace(usual);
+  return gaps.findIndex((g) => p.late(g)) + 1;
+};
+const run = (n, gap) => Array(n).fill(gap);
+
+test("a device that keeps up is not taken for a slow one, whatever its screen", () => {
+  assert.equal(lateAfter(16.7, run(600, 16.7)), 0);
+  assert.equal(lateAfter(8.3, run(600, 16.7)), 0);
+  assert.equal(lateAfter(33.3, run(600, 33.3)), 0);
+});
+
+test("a few late frames or one long halt say nothing", () => {
+  assert.equal(lateAfter(16.7, run(20, [...run(15, 16.7), 50, 50]).flat()), 0);
+  assert.equal(lateAfter(16.7, [...run(60, 16.7), 2000, ...run(60, 16.7), 900, ...run(60, 16.7)]), 0);
+});
+
+test("a whole second of late frames says it, and then a second more is asked for", () => {
+  const p = new pace.Pace(16.7);
+  const at = run(60, 50).map((g, i) => (p.late(g) ? i + 1 : 0)).filter(Boolean);
+  assert.deepEqual(at, [20, 40, 60]);
+  // One that shows a few frames a second even while nothing plays is slow, not a slow screen.
+  assert.ok(lateAfter(200, run(10, 200)) > 0);
+});
+
+test("the screen's own pace is read from frames of which some were late", () => {
+  assert.equal(pace.usualGap([50, 16.7, 16.7, 33, 16.7, 16.7, 120, 16.7, 16.7, 16.7]), 16.7);
 });

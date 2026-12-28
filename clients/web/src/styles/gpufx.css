@@ -14,6 +14,10 @@
   width: 100%;
   height: 100%;
 }
+/* It goes with the table when the page is scrolled (ui/fx/layer.ts). */
+.gpufx__cards {
+  top: var(--scrolled, 0);
+}
 .gpufx__card,
 .gpufx__marks {
   position: absolute;

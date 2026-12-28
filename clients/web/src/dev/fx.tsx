@@ -2,18 +2,17 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { preloadArt } from "../game/art";
 import { loadCards, useCatalogStatus } from "../game/cards";
-import "../game/motion";
+import { BATTLE_FX, setBattleFx, useBattleFx } from "../game/motion";
 import { registerArtCache } from "../game/art";
 import { client, type ClientState } from "../net/client";
 import "../styles.css";
 import { Table } from "../ui/Table";
-import { setGpuFx } from "../ui/fx/gpu";
 import "./fx.css";
 import { batch, LENGTH, ME, SCRIPT } from "./scene";
 
 /*
  * The effects preview (fx.html): the real table with a made-up board, played over and over. `?mode=now` starts with the
- * effects as they are today, `?bare` leaves the buttons out.
+ * plain effects, `?bare` leaves the buttons out.
  */
 
 loadCards();
@@ -22,6 +21,7 @@ registerArtCache();
 const params = new URLSearchParams(location.search);
 // No first-visit tour over the demonstration.
 localStorage.setItem("riftbound.web.guideSeen", "1");
+setBattleFx(params.get("mode") === "now" ? "plain" : "rich");
 const store = client as unknown as { set(patch: Partial<ClientState>): void };
 let seq = 0;
 
@@ -41,10 +41,9 @@ function play() {
 function Preview() {
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const catalog = useCatalogStatus();
-  const [mode, setMode] = useState(params.get("mode") === "now" ? "now" : "new");
+  const mode = useBattleFx();
   const [round, setRound] = useState(0);
   const again = useCallback(() => setRound((n) => n + 1), []);
-  setGpuFx(mode === "new");
 
   useEffect(() => {
     if (catalog !== "ready") return;
@@ -68,8 +67,8 @@ function Preview() {
       <Table key={`${mode}${round}`} state={state} snapshot={state.snapshot} prompt={state.prompt} />
       {!params.has("bare") && (
         <div className="fxbar">
-          {([["now", "现在"], ["new", "新"]] as const).map(([id, name]) => (
-            <button key={id} className={`btn${mode === id ? " btn--primary" : ""}`} aria-pressed={mode === id} onClick={() => setMode(id)}>
+          {BATTLE_FX.map(([id, name]) => (
+            <button key={id} className={`btn${mode === id ? " btn--primary" : ""}`} aria-pressed={mode === id} onClick={() => setBattleFx(id)}>
               {name}
             </button>
           ))}

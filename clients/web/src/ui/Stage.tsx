@@ -35,6 +35,11 @@ export function centre(el: Element | null | undefined): Pos | null {
   return r && r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
 }
 export const byOid = (id: unknown) => (typeof id === "string" ? document.querySelector<HTMLElement>(`[data-oid="${CSS.escape(id)}"]`) : null);
+/** A unit where it stands on the table, and not the same card in a hand or on a pile. */
+export const unitOn = (id: unknown) => {
+  const el = byOid(id);
+  return el?.matches(".obj") ? el : null;
+};
 
 const flashes = new WeakMap<Element, Map<string, number>>();
 /** Restarts a one-shot CSS animation class on an element, for `ms` or for good; the same one again, before the first has ended, plays in full. */

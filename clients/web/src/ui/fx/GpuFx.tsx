@@ -3,12 +3,13 @@ import { cardInfo } from "../../game/cards";
 import { gameOver } from "../../game/endReason";
 import type { Snapshot } from "../../game/types";
 import type { EventBatch } from "../../net/client";
-import { boxOf, byOid } from "../Stage";
+import { boxOf, byOid, unitOn } from "../Stage";
 import { Camera } from "./camera";
 import { Blast, Burn, Entrance, Fireball, FLIGHT, type Box, type Remains, type Scene } from "./effects";
-import { gpuFx, setGpuReady } from "./gpu";
+import { gpuFx, gpuWanted, setGpuReady } from "./gpu";
 import { Haze } from "./haze";
 import { Layer } from "./layer";
+import { Pace, usualGap } from "./pace";
 import { planMoments, type Cast, type Moments } from "./plan";
 
 type Props = {
@@ -17,18 +18,24 @@ type Props = {
   batches: EventBatch[];
   /** The opening or the mulligan covers the table. */
   quiet?: boolean;
+  /** Which game this is: one in which the device could not keep up is played out without the layer. */
+  game: string;
 };
 
 /** What the old board had where something happens: cards that leave it, and the places of those beside them. */
 type Before = {
   moments: Moments;
   from: Map<string, Box>;
+  places: Map<string, Box>;
   remains: Map<string, Remains>;
   beside: { el: HTMLElement; x: number; y: number }[];
 };
 
 /** What stands on a unit in the corners of its card. */
 const NUMBERS = ".card__power, .card__damage, .card__boon, .card__empower, .card__stun";
+
+/** What this device has shown it can do, for as long as the page is open: it does not start over with every table. */
+const device = { able: true, spare: false, slowIn: "" };
 
 /**
  * Effects drawn by the graphics card over the table: a big unit entering, a fire spell and what it hits, a card burning
@@ -41,116 +48,192 @@ export class GpuFx extends Component<Props> {
   private scene: Scene | null = null;
   private starting = 0;
   private seen = this.props.batches.at(-1)?.seq ?? 0;
-  private entrances = new Map<string, Entrance>();
+  /** Big units whose cards are still in the air, and balls of fire not yet thrown. */
+  private landing = new Map<string, { card: Entrance; place: HTMLElement }>();
   private balls = new Map<string, { from: Box; ball: Fireball }>();
   /** Cards kept where they were, until the one that left has burnt. */
   private held = new Set<HTMLElement>();
 
   componentDidMount() {
-    // Making the shaders ready takes the page's time once: not while the table is being put up.
-    const start = () => {
-      const layer = Layer.create(this.host.current!);
-      if (!layer) return;
-      // The browser makes the filter ready when it first shows: that is a moment to be had now, not in mid-flight.
-      const air = new Haze(this.cards.current!);
-      air.show(1, 1, 2, 2, 0, 0);
-      setTimeout(() => air.remove(), 200);
-      this.scene = { layer, camera: new Camera(layer, this.cards.current!), cards: this.cards.current! };
-      setGpuReady(true);
-      layer.canvas.addEventListener("webglcontextlost", () => setGpuReady(false));
-    };
-    this.starting = window.setTimeout(start, 300);
+    document.addEventListener("visibilitychange", this.clear);
+    for (const act of ["pointerdown", "keydown"]) document.addEventListener(act, this.hurry, true);
+    this.prepare();
   }
 
   componentWillUnmount() {
+    document.removeEventListener("visibilitychange", this.clear);
+    for (const act of ["pointerdown", "keydown"]) document.removeEventListener(act, this.hurry, true);
     clearTimeout(this.starting);
-    setGpuReady(false);
-    this.scene?.layer.dispose();
-    this.release();
+    this.starting = 0;
+    this.drop();
   }
 
+  /** Makes the layer, unless there is one or it is not wanted. That takes the page's time once: not while the table is being put up. */
+  private prepare() {
+    if (this.scene || this.starting || !gpuWanted() || !device.able || device.slowIn === this.props.game) return;
+    this.starting = window.setTimeout(() => {
+      this.starting = 0;
+      const layer = Layer.create(this.host.current!);
+      if (!layer) return void (device.able = false);
+      const cards = this.cards.current!;
+      layer.spare = device.spare;
+      // The browser makes the filter ready when it first shows: that is a moment to be had now, not in mid-flight.
+      const air = new Haze(cards, layer);
+      air.show(1, 1, 2, 2, 0, 0);
+      setTimeout(() => air.remove(), 200);
+      this.scene = { layer, camera: new Camera(layer, cards), cards };
+      // A phone may take the graphics card away from a page that was in the background: the next board makes it anew.
+      layer.canvas.addEventListener("webglcontextlost", () => this.scene?.layer === layer && this.drop());
+      setGpuReady(true);
+      this.watch(layer);
+    }, 300);
+  }
+
+  /** Too slow for all of it: first less of it, and if that does not help this game goes on without. It never goes back up. */
+  private watch(layer: Layer) {
+    const gaps: number[] = [];
+    let last = 0;
+    const count = (now: number) => {
+      if (last) gaps.push(now - last);
+      last = now;
+      if (gaps.length < 15) return void requestAnimationFrame(count);
+      const pace = new Pace(usualGap(gaps));
+      layer.onFrame = (gap) => {
+        if (!pace.late(gap)) return;
+        if (layer.spare) {
+          device.slowIn = this.props.game;
+          this.drop();
+        } else device.spare = layer.spare = true;
+      };
+    };
+    requestAnimationFrame(count);
+  }
+
+  /** All that plays ends now, with everything in its place. */
+  private clear = () => {
+    this.scene?.layer.stop();
+    for (const { place } of this.landing.values()) delete place.dataset.entering;
+    this.landing.clear();
+    this.balls.clear();
+    this.release();
+  };
+
+  private drop() {
+    this.clear();
+    this.scene?.layer.dispose();
+    this.scene = null;
+    setGpuReady(false);
+  }
+
+  /** What comes next does not wait for a card that is still in the air. */
+  private hurry = () => {
+    for (const { card } of this.landing.values()) card.hurry();
+  };
+
   getSnapshotBeforeUpdate(prev: Props): Before | "stop" | null {
-    const { snapshot, meId, batches, quiet } = this.props;
+    const { snapshot, meId, batches, quiet, game } = this.props;
     // Events come ahead of the board they lead to: they wait for it.
     if (snapshot === prev.snapshot) return null;
     const events = batches.filter((b) => b.seq > this.seen).flatMap((b) => b.events);
     this.seen = batches.at(-1)?.seq ?? this.seen;
     if (!this.scene) return null;
-    if (!gpuFx() || quiet || gameOver(snapshot) || events.some((e) => e.kind === "MATCH_REWOUND")) return "stop";
+    if (!gpuFx() || quiet || game !== prev.game || gameOver(snapshot) || events.some((e) => e.kind === "MATCH_REWOUND")) return "stop";
     const moments = planMoments(events, meId);
-    if (!Object.values(moments).some((m) => m.length)) return null;
-    const from = new Map([...moments.shown, ...moments.entered, ...moments.cast].map((c) => [c.id, this.handBox(c)]));
+    if (!moments.any) return null;
+    const { camera } = this.scene;
+    const from = new Map([...moments.entered, ...moments.cast].map((c) => [c.id, this.handBox(c)]));
+    const places = new Map<string, Box>();
     const remains = new Map<string, Remains>();
     const beside: Before["beside"] = [];
-    for (const id of [...moments.cast.map((c) => c.id), ...moments.hits.filter((h) => h.killed).map((h) => h.target)]) {
-      const el = byOid(id);
-      const left = el && this.remains(el);
+    for (const { id } of moments.cast) {
+      const left = this.remains(byOid(id));
       if (left) remains.set(id, left);
     }
-    for (const { target, killed } of moments.hits)
-      if (killed && remains.has(target))
-        for (const el of byOid(target)?.parentElement?.querySelectorAll<HTMLElement>(":scope > .obj") ?? []) if (el.dataset.oid !== target && !beside.some((b) => b.el === el)) beside.push({ el, ...this.place(el) });
-    return { moments, from, remains, beside };
+    for (const { target, killed } of moments.hits) {
+      const el = unitOn(target);
+      const at = el && boxOf(el);
+      if (!at) continue;
+      places.set(target, camera.still(at));
+      const left = killed && this.remains(el);
+      if (!left) continue;
+      remains.set(target, left);
+      for (const near of el.parentElement?.querySelectorAll<HTMLElement>(":scope > .obj") ?? []) if (near !== el && !beside.some((b) => b.el === near)) beside.push({ el: near, ...this.place(near) });
+    }
+    return { moments, from, places, remains, beside };
   }
 
   componentDidUpdate(_prev: Props, _state: unknown, before: Before | "stop" | null) {
-    if (before === "stop") {
-      this.scene?.layer.stop();
-      this.entrances.clear();
-      this.balls.clear();
-      return this.release();
+    if (before === "stop") this.clear();
+    else if (before) this.show(this.scene!, before);
+    // A unit that moves on before its card is down stands in an element of its own there.
+    for (const [id, to] of this.landing) {
+      const now = unitOn(id);
+      if (now && now !== to.place) this.arriving(id, to.card, now);
     }
-    if (before) this.show(this.scene!, before);
+    this.prepare();
   }
 
-  private show(scene: Scene, { moments, from, remains, beside }: Before) {
-    const { layer } = scene;
-    // The opponent's card is shown large beside the table while it is on the chain (Spotlight): only its landing is for here.
-    for (const c of moments.shown) if (c.mine) this.enter(scene, c, from.get(c.id)!);
-    for (const c of moments.entered) {
+  private show(scene: Scene, { moments, from, places, remains, beside }: Before) {
+    const { layer, camera } = scene;
+    this.hurry();
+    this.release();
+    moments.entered.forEach((c, i) => {
+      const place = unitOn(c.id);
+      if (!place) return;
       const slot = () => {
-        const el = byOid(c.id);
+        const el = unitOn(c.id);
         const at = el && boxOf(el);
-        return at && scene.camera.still(at);
+        return at && camera.still(at);
       };
-      const place = byOid(c.id);
-      if (!place) continue;
-      // The unit itself is there and can be used, only not seen yet.
-      place.dataset.entering = "";
-      const landed = () => void delete place.dataset.entering;
-      if (!this.entrances.get(c.id)?.land(slot, landed)) this.enter(scene, c, from.get(c.id)!).land(slot, landed);
-      this.entrances.delete(c.id);
-    }
+      const landed = () => {
+        delete this.landing.get(c.id)?.place.dataset.entering;
+        this.landing.delete(c.id);
+      };
+      const entrance = new Entrance(scene, cardInfo(c.cardNo)?.image ?? "", from.get(c.id)!, slot, landed);
+      layer.play(entrance);
+      this.arriving(c.id, entrance, place);
+      // Of several at once the first has the stage.
+      if (i) entrance.hurry();
+    });
     for (const c of moments.cast) {
       const at = from.get(c.id)!;
       const left = remains.get(c.id);
       if (left) layer.play(new Burn(scene, left, { wait: 0, lasts: 0.5, lit: [0.5, 0], lift: left.box.w * 0.5 }));
       this.balls.set(c.id, { from: at, ball: this.ball(scene, at) });
     }
-    for (const { source, mine, target, killed } of moments.hits) {
-      const left = killed ? remains.get(target) : undefined;
-      const el = byOid(target);
-      const at = left?.box ?? (el && boxOf(el) && scene.camera.still(boxOf(el)!));
+    for (const { source, mine, target } of moments.hits) {
+      let at = places.get(target);
       if (!at) continue;
+      const left = unitOn(target) ? undefined : remains.get(target);
       const cast = this.balls.get(source) ?? { from: this.handBox({ id: source, cardNo: "", mine }), ball: null };
+      // One that lives on may move while the ball is in the air.
+      const where = () => {
+        const el = left ? null : unitOn(target);
+        const now = el && boxOf(el);
+        return (at = now ? camera.still(now) : at!);
+      };
       // Lit where the ball comes in, which is from the caster's side.
       const burn = left && new Burn(scene, left, { wait: FLIGHT, lasts: 1.7, lit: lit(left.box, cast.from), over: () => this.release() });
-      const hit = (dx: number, dy: number) => {
-        layer.play(new Blast(scene, at, dx, dy));
+      const hit = (box: Box, dx: number, dy: number) => {
+        layer.play(new Blast(scene, box, dx, dy));
         burn?.hit(dx, dy);
       };
-      if (!cast.ball?.loose(at, hit)) this.ball(scene, cast.from).loose(at, hit);
+      if (!cast.ball?.loose(where, hit)) this.ball(scene, cast.from).loose(where, hit);
       if (burn) layer.play(burn);
     }
-    for (const h of moments.hits) this.balls.delete(h.source);
+    // The ball of a spell that hit nothing goes out.
+    for (const id of moments.done) {
+      this.balls.get(id)?.ball.leave();
+      this.balls.delete(id);
+    }
     this.hold(beside);
   }
 
-  private enter(scene: Scene, { id, cardNo }: Cast, from: Box) {
-    const entrance = new Entrance(scene, cardInfo(cardNo)?.image ?? "", from);
-    this.entrances.set(id, entrance);
-    scene.layer.play(entrance);
-    return entrance;
+  /** The unit itself is there and can be used, only not seen yet. */
+  private arriving(id: string, card: Entrance, place: HTMLElement) {
+    delete this.landing.get(id)?.place.dataset.entering;
+    place.dataset.entering = "";
+    this.landing.set(id, { card, place });
   }
 
   private ball(scene: Scene, from: Box) {
@@ -167,10 +250,10 @@ export class GpuFx extends Component<Props> {
     return this.scene!.camera.still(card ? at : { ...at, w: 70 });
   }
 
-  private remains(el: HTMLElement): Remains | null {
-    const image = el.querySelector<HTMLImageElement>(":scope > .card-slot > .card > .card__art");
-    const slot = el.querySelector<HTMLElement>(":scope > .card-slot");
-    const box = boxOf(el);
+  private remains(el: HTMLElement | null): Remains | null {
+    const image = el?.querySelector<HTMLImageElement>(":scope > .card-slot > .card > .card__art");
+    const slot = el?.querySelector<HTMLElement>(":scope > .card-slot");
+    const box = el && boxOf(el);
     if (!image?.naturalWidth || !slot || !box) return null;
     const marks = document.createElement("div");
     marks.className = "gpufx__marks";
@@ -192,7 +275,6 @@ export class GpuFx extends Component<Props> {
 
   /** The cards beside one that burns do not move into its place before it is gone. */
   private hold(beside: Before["beside"]) {
-    this.release();
     for (const { el, x, y } of beside) {
       if (!el.isConnected) continue;
       const now = this.place(el);

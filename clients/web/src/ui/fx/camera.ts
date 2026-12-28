@@ -26,10 +26,10 @@ export class Camera implements Effect {
     this.jolts.push({ at: this.layer.now, by });
   }
 
-  /** Where a point that shows at `x`, `y` lies on the table at rest: places are measured while the camera moves, too. */
+  /** Where a point that shows at `x`, `y` lies on the table at rest: places are measured while the camera moves, too, and on a page that has been scrolled. */
   still<P extends { x: number; y: number }>(p: P): P {
     const { x, y, zoom, dx, dy } = this.layer.view;
-    return { ...p, x: x + (p.x - dx - x) / zoom, y: y + (p.y - dy - y) / zoom };
+    return { ...p, x: x + (p.x - dx - x) / zoom, y: y + (p.y - this.layer.scrolled - dy - y) / zoom };
   }
 
   private begin(x: number, y: number) {
@@ -39,7 +39,7 @@ export class Camera implements Effect {
     this.parts = [...document.querySelectorAll<HTMLElement>(TABLE), this.cards];
     for (const part of this.parts) {
       const at = part.getBoundingClientRect();
-      part.style.transformOrigin = `${x - at.left}px ${y - at.top}px`;
+      part.style.transformOrigin = `${x - at.left}px ${y + this.layer.scrolled - at.top}px`;
       part.style.willChange = "scale, translate";
     }
     this.layer.play(this, true);

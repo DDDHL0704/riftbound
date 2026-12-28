@@ -44,35 +44,46 @@ const RISE = 0.36;
 const SHOWN = 0.62;
 const WIND_UP = 0.13;
 const FALL = 0.13;
-/** So long it waits above the table for the chain to resolve; after that it goes to the chain and comes from there. */
-const PATIENCE = 1.5;
+const DOWN = SHOWN + WIND_UP;
 
 /**
- * It rises out of the hand to the middle of the table, large; light breaks out from behind it once it has resolved, and
- * it slams down into its place.
+ * It rises out of the hand to the middle of the table, large; light breaks out from behind it, and it slams down into
+ * its place. When something else happens or the player does something, it lands right away.
  */
 export class Entrance implements Effect {
   private begun: number;
-  private burst = Infinity;
+  private burst: number;
   private struck = false;
-  private slot: () => Box | null = () => null;
-  private landed = () => {};
   private el = document.createElement("div");
   private top: Box;
   private base: number;
   private opened = false;
+  /** Where the card is, and how large. */
+  private at: Box;
+  private scale: number;
+  /** Where it falls from. */
+  private from: Box;
+  private high = 1.1;
 
   constructor(
     private scene: Scene,
     image: string,
-    private from: Box,
+    private hand: Box,
+    /** Where the unit is now; null once it is gone. */
+    private slot: () => Box | null,
+    private landed: () => void,
   ) {
     this.begun = scene.layer.now;
+    this.burst = this.begun + RISE - 0.04;
     // Large, but with room above and below, and not over the hand.
     const w = Math.min(window.innerHeight * 0.3, window.innerWidth * 0.2);
     const board = document.querySelector(".fields")?.getBoundingClientRect() ?? new DOMRect(0, 0, window.innerWidth, window.innerHeight);
-    this.top = { x: mix(from.x, board.x + board.width / 2, 0.6), y: board.y + board.height * 0.52, w, turn: 0 };
+    const middle = scene.camera.still({ x: board.x + board.width / 2, y: board.y + board.height * 0.52 });
+    this.top = { x: mix(hand.x, middle.x, 0.6), y: middle.y, w, turn: 0 };
+    this.from = { ...this.top, y: this.top.y - 22, turn: -4 };
     this.base = w;
+    this.at = hand;
+    this.scale = hand.w / w;
     this.el.className = "gpufx__card";
     this.el.style.width = `${w}px`;
     const picture = document.createElement("img");
@@ -80,20 +91,19 @@ export class Entrance implements Effect {
     fetchOriginal(image, () => (picture.src = image));
     this.el.append(picture);
     scene.cards.append(this.el);
-    place(this.el, from, from.w / w);
+    place(this.el, hand, this.scale);
     this.gather();
   }
 
-  /** The unit is in play: `slot` finds its place there. False when the card has given up waiting. */
-  land(slot: () => Box | null, landed: () => void) {
-    if (this.burst < Infinity || this.leaving(this.scene.layer.now)) return false;
-    this.burst = Math.max(this.scene.layer.now, this.begun + RISE - 0.04);
-    this.slot = slot;
-    this.landed = landed;
-    return true;
+  /** Something else is to be seen or done: it falls into its place now, from wherever it is. */
+  hurry() {
+    const { now } = this.scene.layer;
+    if (now - this.burst >= SHOWN) return;
+    this.from = this.at;
+    this.high = this.scale;
+    this.burst = now - DOWN;
+    this.opened = true;
   }
-
-  private leaving = (now: number) => this.burst === Infinity && now > this.begun + PATIENCE;
 
   /** Light streams in from all sides. */
   private gather() {
@@ -147,20 +157,13 @@ export class Entrance implements Effect {
     const { camera } = this.scene;
     const t = now - this.begun;
     const b = now - this.burst;
-    if (this.leaving(now)) {
-      const k = (now - this.begun - PATIENCE) / 0.3;
-      camera.look(this.top.x, this.top.y, mix(1.035, 1, inOut(k)));
-      this.el.style.opacity = String(1 - clamp(k));
-      place(this.el, { ...this.top, x: this.top.x + 120 * k * k }, 1 - 0.4 * clamp(k));
-      return k < 1;
-    }
-    const hit = SHOWN + WIND_UP + FALL;
+    const hit = DOWN + FALL;
     const end = this.slot();
+    if (!end) return false;
     if (b >= 0 && !this.opened) {
       this.opened = true;
       this.open();
     }
-    if (b > 0 && !end) return false;
 
     // Where the card is.
     const float = Math.sin(t * 5) * 3;
@@ -169,17 +172,19 @@ export class Entrance implements Effect {
     if (b < SHOWN) {
       const k = out(t / RISE);
       const kick = b > 0 ? 0.07 * Math.exp(-b * 9) + 0.03 * ramp(b, 0, SHOWN) : 0;
-      at = { x: mix(this.from.x, this.top.x, k), y: mix(this.from.y, this.top.y, k) + float * k, w: 0, turn: mix(this.from.turn, 0, k) - Math.sin(k * Math.PI) * 5 };
-      scale = mix(this.from.w / this.base, 1, k) + kick;
-    } else if (b < SHOWN + WIND_UP) {
+      at = { x: mix(this.hand.x, this.top.x, k), y: mix(this.hand.y, this.top.y, k) + float * k, w: 0, turn: mix(this.hand.turn, 0, k) - Math.sin(k * Math.PI) * 5 };
+      scale = mix(this.hand.w / this.base, 1, k) + kick;
+    } else if (b < DOWN) {
       const k = inOut((b - SHOWN) / WIND_UP);
       at = { ...this.top, y: this.top.y + float - 22 * k, turn: -4 * k };
       scale = 1.03 + 0.07 * k;
-    } else if (end) {
-      const k = clamp((b - SHOWN - WIND_UP) / FALL) ** 2.2;
-      at = { x: mix(this.top.x, end.x, k), y: mix(this.top.y - 22, end.y, k), w: 0, turn: mix(-4, end.turn, k) };
-      scale = mix(1.1, end.w / this.base, k);
+    } else {
+      const k = clamp((b - DOWN) / FALL) ** 2.2;
+      at = { x: mix(this.from.x, end.x, k), y: mix(this.from.y, end.y, k), w: 0, turn: mix(this.from.turn, end.turn, k) };
+      scale = mix(this.high, end.w / this.base, k);
     }
+    this.at = at;
+    this.scale = scale;
     const card: [number, number] = [(this.base * scale) / 2, (this.base * scale * RATIO) / 2];
     const turn = radians(at.turn);
     const round = 0.05 * this.base * scale;
@@ -188,7 +193,7 @@ export class Entrance implements Effect {
       place(this.el, at, scale);
       const lit = b > 0 ? 1 : 0.35 * ramp(t, 0.1, RISE);
       const going = 1 - ramp(b, SHOWN + WIND_UP * 0.5, hit);
-      camera.look(end?.x ?? this.top.x, end?.y ?? this.top.y, 1 + 0.045 * ramp(t, 0, RISE + 0.25));
+      camera.look(end.x, end.y, 1 + 0.045 * ramp(t, 0, RISE + 0.25));
       layer.cover("shade", { uEye: [at.x - window.innerWidth / 2, at.y - window.innerHeight / 2], uDark: 0.5 * ramp(t, 0.02, RISE) * mix(0.45, 1, going), uReach: this.base * 1.9 });
       const reach = window.innerHeight * mix(0.36, 0.72, b > 0 ? out(b / 0.3) : 0);
       const beams = lit * going * (b > 0 ? 0.6 + 0.55 * Math.exp(-b * 7) : 1);
@@ -201,10 +206,9 @@ export class Entrance implements Effect {
       this.struck = true;
       this.el.remove();
       this.landed();
-      if (end) this.strike(end);
+      this.strike(end);
     }
     const a = b - hit;
-    if (!end) return false;
     camera.look(end.x, end.y, 1 + 0.045 * (1 - out(a / 0.4)));
     const flat: [number, number] = [end.w / 2, (end.w * RATIO) / 2];
     const wide = end.w * 3.2;
@@ -228,15 +232,18 @@ export class Entrance implements Effect {
 /** Seconds a ball of fire is on its way: the numbers it brings wait for it (EventFx). */
 export const FLIGHT = 0.42;
 const GATHER = 0.42;
+/** So long it waits for the spell to resolve before it goes out; the one that flies then starts anew. */
+const PATIENCE = 1.5;
 
 /** A ball of fire that gathers over the card it was cast from, waits for the spell to resolve and flies at its target. */
 export class Fireball implements Effect {
   private begun: number;
   private loosed = Infinity;
+  private target: (() => Box) | null = null;
   private to: Box | null = null;
   private home: { x: number; y: number };
   private last: { x: number; y: number } | null = null;
-  private hit = (_x: number, _y: number) => {};
+  private hit = (_at: Box, _dx: number, _dy: number) => {};
   private seed = Math.random();
   private r: number;
   private air: Haze;
@@ -246,23 +253,28 @@ export class Fireball implements Effect {
     from: Box,
   ) {
     this.begun = scene.layer.now;
-    this.air = new Haze(scene.cards);
+    this.air = new Haze(scene.cards, scene.layer);
     this.r = Math.max(from.w, 84) * 0.3;
     // Over the card, towards the table.
     const up = from.y > window.innerHeight / 2 ? -1 : 1;
     this.home = { x: from.x, y: from.y + up * (from.w * RATIO * 0.5 + this.r * 1.7) };
   }
 
-  /** Lets it fly; `hit` is told from where it came. False when it has gone out waiting. */
-  loose(to: Box, hit: (dx: number, dy: number) => void) {
-    if (this.to || this.fading(this.scene.layer.now)) return false;
-    this.to = to;
+  /** Lets it fly to where its target is; `hit` is told where that was and from where the ball came. False when it has gone out waiting. */
+  loose(target: () => Box, hit: (at: Box, dx: number, dy: number) => void) {
+    if (this.target || this.fading(this.scene.layer.now)) return false;
+    this.target = target;
     this.hit = hit;
     this.loosed = this.scene.layer.now;
     return true;
   }
 
-  private fading = (now: number) => !this.to && now > this.begun + PATIENCE;
+  /** The spell hits nothing: it was countered, or its target is no longer there. */
+  leave() {
+    if (!this.target) this.begun = Math.min(this.begun, this.scene.layer.now - PATIENCE);
+  }
+
+  private fading = (now: number) => !this.target && now > this.begun + PATIENCE;
 
   /** Its way: up out of the hand and round in a bow. `k` from 0 to 1. */
   private way(k: number) {
@@ -279,10 +291,12 @@ export class Fireball implements Effect {
     const grown = Math.max(out(t / GATHER), f > 0 ? clamp(f * 4) : 0);
     const weak = this.fading(now) ? 1 - (now - this.begun - PATIENCE) / 0.3 : 1;
     if (weak <= 0) return false;
+    if (this.target) this.to = this.target();
     if (f >= 1) {
+      const to = this.to!;
       const before = this.way(0.92);
-      const d = Math.hypot(this.to!.x - before.x, this.to!.y - before.y) || 1;
-      this.hit((this.to!.x - before.x) / d, (this.to!.y - before.y) / d);
+      const d = Math.hypot(to.x - before.x, to.y - before.y) || 1;
+      this.hit(to, (to.x - before.x) / d, (to.y - before.y) / d);
       return false;
     }
     const flying = f > 0;
@@ -415,7 +429,7 @@ export class Burn implements Effect {
     this.paper = new PaperCard(card.image, card.box.w, card.round, this.map);
     this.el.className = "gpufx__card";
     this.el.style.width = `${card.box.w}px`;
-    this.air = new Haze(cards);
+    this.air = new Haze(cards, layer);
     this.el.append(this.paper.canvas);
     cards.append(this.el, ...(card.marks ? [card.marks] : []));
     this.move(card.box);

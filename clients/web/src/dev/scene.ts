@@ -45,7 +45,7 @@ function player(id: string, seat: string, score: number, cards: GameObject[], co
 const runes = (owner: string, cardNos: string[], spent: number) =>
   cardNos.map((no, i) => object(owner, `${owner}-RUNE-${i}`, no, "RUNE", "BASE", { isExhausted: i < spent }));
 
-type Stage = { big: "hand" | "chain" | "base"; spell: "hand" | "chain" | "gone"; victim: boolean };
+type Stage = { big: "hand" | "base"; spell: "hand" | "chain" | "gone"; victim: boolean };
 
 function board({ big, spell, victim }: Stage, tick: number): Snapshot {
   const unit = (owner: string, id: string, no: string, power: number, at?: string, rest: Placed = {}) => object(owner, id, no, "UNIT", at ? "BATTLEFIELD" : "BASE", { at, power, ...rest });
@@ -55,7 +55,7 @@ function board({ big, spell, victim }: Stage, tick: number): Snapshot {
     unit(ME, "ME-A", "UNL-098/219", 6, undefined, { isExhausted: true }),
     unit(ME, "ME-B", "UNL-018/219", 6, FIELD_1),
     unit(ME, "ME-C", "SFD·027/221", 7, FIELD_2),
-    ...(big === "hand" ? [object(ME, BIG, BEAR, "UNIT", "HAND", { power: 9 })] : big === "base" ? [unit(ME, BIG, BEAR, 9, undefined, { isExhausted: true })] : []),
+    ...(big === "hand" ? [object(ME, BIG, BEAR, "UNIT", "HAND", { power: 9 })] : [unit(ME, BIG, BEAR, 9, undefined, { isExhausted: true })]),
     ...(spell === "hand" ? [object(ME, SPELL, INCINERATE, "SPELL", "HAND")] : []),
     object(ME, "ME-H1", "OGN·005/298", "SPELL", "HAND"),
     object(ME, "ME-H2", "UNL-008/219", "UNIT", "HAND", { power: 6 }),
@@ -84,7 +84,7 @@ function board({ big, spell, victim }: Stage, tick: number): Snapshot {
       [ME]: player(ME, "P1", 4, mine, { deck: 24, handHidden: 0, graveyard: spell === "gone" ? 7 : 6 }, 0),
       [OPP]: player(OPP, "P2", 5, theirs, { deck: 22, handHidden: 4, graveyard: victim ? 5 : 6 }, 0),
     },
-    stack: [...(big === "chain" ? [chain(BIG, BEAR, [])] : []), ...(spell === "chain" ? [chain(SPELL, INCINERATE, [VICTIM])] : [])],
+    stack: [...(spell === "chain" ? [chain(SPELL, INCINERATE, [VICTIM])] : [])],
     timing: { phase: "MAIN", timingState: "NEUTRAL_OPEN", turnPlayerId: ME, priorityPlayerId: ME, winningScore: 8, roomStatus: "IN_PROGRESS" },
     table: {
       viewerPlayerId: ME,
@@ -101,10 +101,7 @@ const prompt = (tick: number): Prompt => ({
 });
 
 const event = (kind: string, description: string, payload: Record<string, unknown>): GameEvent => ({ kind, description, payload });
-const played = (sourceObjectId: string, cardNo: string, name: string, targetObjectIds: string[]) => [
-  event("CARD_PLAYED", `${ME} 打出${name}`, { playerId: ME, sourceObjectId, cardNo }),
-  event("STACK_ITEM_ADDED", `${name}加入结算链`, { stackItemId: `STACK-${sourceObjectId}`, controllerId: ME, sourceObjectId, cardNo, targetObjectIds }),
-];
+const played = (sourceObjectId: string, cardNo: string, name: string) => event("CARD_PLAYED", `${ME} 打出${name}`, { playerId: ME, sourceObjectId, cardNo });
 const item = (sourceObjectId: string, cardNo: string, targetObjectIds: string[]) => ({ stackItemId: `STACK-${sourceObjectId}`, controllerId: ME, sourceObjectId, cardNo, targetObjectIds });
 
 export type Step = { at: number; events: GameEvent[]; snapshot: Snapshot; prompt: Prompt };
@@ -114,19 +111,22 @@ const step = (tick: number, at: number, stage: Stage, events: GameEvent[]): Step
 /** What the server would send, and when, in milliseconds: first the table comes to rest. */
 export const SCRIPT: Step[] = [
   step(1, 0, { big: "hand", spell: "hand", victim: true }, []),
-  step(2, 1300, { big: "chain", spell: "hand", victim: true }, played(BIG, BEAR, "沃利贝尔", [])),
-  step(3, 1600, { big: "base", spell: "hand", victim: true }, [
+  step(2, 1300, { big: "base", spell: "hand", victim: true }, [
+    played(BIG, BEAR, "沃利贝尔"),
     event("PERMANENT_CONFIRMED", "沃利贝尔确认入场", item(BIG, BEAR, [])),
-    event("UNIT_PLAYED_TO_BASE", "沃利贝尔打出单位到基地", { playerId: ME, controllerId: ME, sourceObjectId: BIG, cardNo: BEAR }),
+    event("UNIT_PLAYED_TO_BASE", "沃利贝尔打出单位到基地", { playerId: ME, sourceObjectId: BIG, unitObjectId: BIG, destinationZone: "BASE" }),
   ]),
-  step(4, 4700, { big: "base", spell: "chain", victim: true }, played(SPELL, INCINERATE, "焚烧", [VICTIM])),
-  step(5, 5500, { big: "base", spell: "gone", victim: false }, [
+  step(3, 4400, { big: "base", spell: "chain", victim: true }, [
+    played(SPELL, INCINERATE, "焚烧"),
+    event("STACK_ITEM_ADDED", "焚烧加入结算链", item(SPELL, INCINERATE, [VICTIM])),
+  ]),
+  step(4, 5200, { big: "base", spell: "gone", victim: false }, [
     event("STACK_ITEM_RESOLVED", "焚烧结算", item(SPELL, INCINERATE, [VICTIM])),
     event("DAMAGE_APPLIED", "焚烧造成2点伤害", { sourceObjectId: SPELL, targetObjectId: VICTIM, damage: 2 }),
     event("UNIT_DESTROYED", "惊艳守护者被摧毁", { targetObjectId: VICTIM, ownerPlayerId: OPP, controllerId: OPP }),
   ]),
 ];
 /** How long the whole of it takes to be seen. */
-export const LENGTH = 10500;
+export const LENGTH = 10200;
 
 export const batch = (seq: number, events: GameEvent[]): EventBatch => ({ seq, events });

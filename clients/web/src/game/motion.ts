@@ -15,6 +15,18 @@ export const MOTION_SPEEDS: readonly (readonly [MotionSpeed, string])[] = [
 ];
 export const setMotionSpeed = speed.set;
 
+export type BattleFx = "rich" | "plain";
+
+// 战斗特效 in the settings: big moments drawn by the graphics card (ui/fx), or everything as it is without it.
+const battle = choicePreference<BattleFx>("riftbound.web.battleFx", "rich", ["rich", "plain"]);
+export const useBattleFx = battle.use;
+export const battleFx = battle.get;
+export const BATTLE_FX: readonly (readonly [BattleFx, string])[] = [
+  ["rich", "华丽"],
+  ["plain", "简单"],
+];
+export const setBattleFx = battle.set;
+
 const FAST_RATE = 2;
 
 /**

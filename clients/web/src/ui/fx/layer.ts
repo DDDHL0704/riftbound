@@ -44,6 +44,7 @@ const FIELDS = 16;
 const GLOW_STEPS = 5;
 /** The canvas has at most so many pixels: glow is soft, and a 4K screen need not be filled one to one. */
 const MOST_PIXELS = 2_400_000;
+const SPARE_PIXELS = 700_000;
 
 export class Layer {
   readonly canvas = document.createElement("canvas");
@@ -51,7 +52,10 @@ export class Layer {
   now = 0;
   /** Where the camera is: the point it closes in on and how much, and how far the table is shaken (camera.ts). */
   view = { x: 0, y: 0, zoom: 1, dx: 0, dy: 0 };
-  lost = false;
+  /** For a device that is slow with all of it: fewer pixels, half the specks, no hot air. */
+  spare = false;
+  /** Told how long each frame took to come, in milliseconds. */
+  onFrame: (gap: number) => void = () => {};
   private gl: WebGL2RenderingContext;
   private programs = new Map<string, Program>();
   private effects: Effect[] = [];
@@ -68,6 +72,8 @@ export class Layer {
   private page: [number, number] = [0, 0];
   private frameId = 0;
   private last = 0;
+  /** Where the page was scrolled to when the canvas came up: all places are kept as they were then. */
+  private top = 0;
 
   /** Null where the browser has no WebGL2 or cannot draw into the kind of picture the glow needs. */
   static create(host: HTMLElement): Layer | null {
@@ -82,10 +88,6 @@ export class Layer {
     const gl = this.canvas.getContext("webgl2", { alpha: true, antialias: false, depth: false, stencil: false });
     if (!gl || !(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"))) throw new Error("no WebGL2");
     this.gl = gl;
-    this.canvas.addEventListener("webglcontextlost", () => {
-      this.lost = true;
-      this.stop();
-    });
     const corners = gl.createBuffer();
     this.quads = gl.createVertexArray();
     this.instances = gl.createVertexArray();
@@ -185,7 +187,7 @@ export class Layer {
 
   private fit() {
     const page: [number, number] = [window.innerWidth, window.innerHeight];
-    const scale = Math.min(window.devicePixelRatio, Math.sqrt(MOST_PIXELS / (page[0] * page[1])));
+    const scale = Math.min(window.devicePixelRatio, Math.sqrt((this.spare ? SPARE_PIXELS : MOST_PIXELS) / (page[0] * page[1])));
     const [w, h] = page.map((n) => Math.round(n * scale));
     this.page = page;
     if (this.scene?.w === w && this.scene.h === h) return;
@@ -203,7 +205,9 @@ export class Layer {
   /** What plays keeps the layer going. One that goes `first` runs before all others in every frame. */
   play(effect: Effect, first = false) {
     this.effects[first ? "unshift" : "push"](effect);
-    if (this.frameId || this.lost) return;
+    if (this.frameId) return;
+    this.top = window.scrollY;
+    this.host.style.setProperty("--scrolled", "0px");
     this.fit();
     this.host.append(this.canvas);
     this.last = performance.now();
@@ -238,10 +242,16 @@ export class Layer {
     this.draw(look, w / 2, h / 2, [w / 2, h / 2], { uZoom: [0, 0, 1], uShake: [0, 0], ...values });
   }
 
-  private camera = () => ({ uZoom: [this.view.x, this.view.y, this.view.zoom], uShake: [this.view.dx, this.view.dy] });
+  /** How far the page has been scrolled since: a phone held sideways does not show all of the table. */
+  get scrolled() {
+    return this.frameId ? this.top - window.scrollY : 0;
+  }
+
+  private camera = () => ({ uZoom: [this.view.x, this.view.y, this.view.zoom], uShake: [this.view.dx, this.view.dy + this.scrolled] });
 
   /** Lets a speck go. When all of them are out, the oldest gives way. */
   speck({ kind, x, y, vx, vy, drag = 2, fall = 0, life, wait = 0, size, grown = size, tint = [1, 1, 1], stray = 0 }: Speck) {
+    if (this.spare && Math.random() < 0.5) return;
     const born = this.now + wait;
     this.specks.set([x, y, vx, vy, born, life, drag, fall, size, grown, Math.random(), KIND[kind], ...tint, stray], this.next * FIELDS);
     this.next = (this.next + 1) % SPECKS;
@@ -264,9 +274,11 @@ export class Layer {
   }
 
   private tick = (at: number) => {
-    this.now += (Math.max(0, at - this.last) / 1000) * (motionSpeed() === "fast" ? 2 : 1);
+    const gap = Math.max(0, at - this.last);
+    this.now += (gap / 1000) * (motionSpeed() === "fast" ? 2 : 1);
     this.last = at;
     this.fit();
+    this.host.style.setProperty("--scrolled", `${this.scrolled}px`);
     const gl = this.gl;
     const scene = this.scene!;
     gl.bindFramebuffer(gl.FRAMEBUFFER, scene.buffer);
@@ -287,6 +299,8 @@ export class Layer {
     }
     if (this.effects.length || this.now < this.aliveUntil) this.frameId = requestAnimationFrame(this.tick);
     else this.stop();
+    // Last, as it may be the end of this layer.
+    this.onFrame(gap);
   };
 
   private drawSpecks(covering: number) {
