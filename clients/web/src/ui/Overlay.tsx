@@ -12,6 +12,10 @@ import { rewoundTo } from "./Rewind";
 import { chainTargets } from "../game/chainTargets";
 import { Coach, useFirstTip } from "./Guide";
 import { setStopAtEveryWindow, useStopAtEveryWindow } from "./table/hooks";
+import { motionSpeed } from "../game/motion";
+import { FLIGHT } from "./fx/effects";
+import { gpuFx } from "./fx/gpu";
+import { isShown, planMoments } from "./fx/plan";
 
 const TEMPO: { action: string; label: string }[] = [
   { action: "PASS_PRIORITY", label: "让过" },
@@ -179,7 +183,7 @@ export function ChainArrows({ snapshot, meId }: { snapshot: Snapshot; meId: stri
   );
 }
 
-type Fx = { id: number; x: number; y: number; text: string; tone: "damage" | "destroy" | "score-me" | "score-opp" };
+type Fx = { id: number; x: number; y: number; wait: number; /** Over fire: it stands out from that. */ lit: boolean; text: string; tone: "damage" | "destroy" | "score-me" | "score-opp" };
 type Burst = { id: number; x: number; y: number; tone: "hit" | "destroy" | "score-me" | "score-opp" | "play"; bits: { dx: number; dy: number; s: number; d: number }[] };
 
 /** Scatter of sparks for a burst; directions are spread evenly with a little jitter. */
@@ -224,6 +228,11 @@ export function EventFx({ meId }: { meId: string }) {
         }
         return null;
       };
+      // At the upper edge of a unit that burns, so that both the numbers and the fire can be seen; never off the top of a phone.
+      const above = (id: unknown) => {
+        const r = node(id)?.getBoundingClientRect();
+        return r ? { x: r.left + r.width / 2, y: Math.max(r.top + r.height * 0.22, 92) } : null;
+      };
       const next: Fx[] = [];
       const booms: Burst[] = [];
       const boom = (pos: { x: number; y: number } | null, tone: Burst["tone"], count: number, reach: number) => {
@@ -231,17 +240,23 @@ export function EventFx({ meId }: { meId: string }) {
       };
       const node = (id: unknown) => (typeof id === "string" ? document.querySelector(`[data-oid="${CSS.escape(id)}"]`) : null);
       const stacked = new Map<string, number>();
-      const push = (key: string, pos: { x: number; y: number } | null, text: string, tone: Fx["tone"]) => {
+      const batch = fresh.flatMap((b) => b.events);
+      // A fire spell's damage is seen when the ball of fire gets there (fx/GpuFx.tsx), which brings its own burst.
+      const burnt = new Set(gpuFx() ? planMoments(batch, meId).hits.map((h) => h.target) : []);
+      const flight = (FLIGHT * 1000) / (motionSpeed() === "fast" ? 2 : 1);
+      const push = (key: string, pos: { x: number; y: number } | null, text: string, tone: Fx["tone"], wait = 0) => {
         if (!pos) return;
         const n = stacked.get(key) ?? 0;
         stacked.set(key, n + 1);
-        next.push({ id: ++fxSeq, x: pos.x, y: pos.y - n * 30, text, tone });
+        next.push({ id: ++fxSeq, x: pos.x, y: pos.y - n * (wait ? 56 : 30), wait, lit: wait > 0, text, tone });
       };
-      for (const e of fresh.flatMap((b) => b.events)) {
+      for (const e of batch) {
         const p = e.payload ?? {};
+        const byFire = (e.kind === "DAMAGE_APPLIED" || e.kind === "UNIT_DESTROYED") && burnt.has(String(p.targetObjectId));
+        const later = (show: () => void) => (byFire ? setTimeout(show, flight) : show());
         if (e.kind === "CARD_PLAYED") cue(p.playerId === meId ? "play" : "play-opp");
-        else if (e.kind === "DAMAGE_APPLIED" && Number(p.damage) > 0) cue("hit");
-        else if (e.kind === "UNIT_DESTROYED") cue("destroy");
+        else if (e.kind === "DAMAGE_APPLIED" && Number(p.damage) > 0) later(() => cue("hit"));
+        else if (e.kind === "UNIT_DESTROYED") later(() => cue("destroy"));
         else if (e.kind === "SCORE_GAINED" && Number(p.amount) > 0) cue(p.playerId === meId ? "score-me" : "score-opp");
         else if (e.kind === "STACK_ITEM_ADDED" && (Array.isArray(p.targetObjectIds) ? p.targetObjectIds.length : p.targetObjectId))
           cue(p.controllerId === meId ? "cast" : "cast-opp");
@@ -249,14 +264,14 @@ export function EventFx({ meId }: { meId: string }) {
         else if (e.kind === "BATTLEFIELD_CONQUERED") cue(p.playerId === meId ? "conquer" : "conquer-opp");
         else if (e.kind === "BATTLEFIELD_HELD") cue("hold");
         if (e.kind === "DAMAGE_APPLIED" && Number(p.damage) > 0) {
-          const pos = at(p.targetObjectId, p.battlefieldId);
-          push(String(p.targetObjectId), pos, `−${p.damage}`, "damage");
-          boom(pos, "hit", 8, 42);
-          flash(node(p.targetObjectId), "fx-hit", 520);
+          const pos = byFire ? above(p.targetObjectId) : at(p.targetObjectId, p.battlefieldId);
+          push(String(p.targetObjectId), pos, `−${p.damage}`, "damage", byFire ? flight : 0);
+          if (!byFire) boom(pos, "hit", 8, 42);
+          later(() => flash(node(p.targetObjectId), "fx-hit", 520));
         } else if (e.kind === "UNIT_DESTROYED") {
-          const pos = at(p.targetObjectId);
-          push(String(p.targetObjectId), pos, "摧毁", "destroy");
-          boom(pos, "destroy", 16, 78);
+          const pos = byFire ? above(p.targetObjectId) : at(p.targetObjectId);
+          push(String(p.targetObjectId), pos, "摧毁", "destroy", byFire ? flight : 0);
+          if (!byFire) boom(pos, "destroy", 16, 78);
         } else if (e.kind === "SCORE_GAINED" && Number(p.amount) > 0) {
           const tone = p.playerId === meId ? "score-me" : "score-opp";
           const pos = at(p.battlefieldObjectId, p.sourceObjectId, `score:${p.playerId}`);
@@ -264,7 +279,7 @@ export function EventFx({ meId }: { meId: string }) {
           boom(pos, tone, 14, 70);
           boom(at(`score:${p.playerId}`), tone, 10, 40);
           flash(node(`score:${p.playerId}`), "fx-pop", 700);
-        } else if (e.kind === "CARD_PLAYED" && p.playerId === meId && !p.playedFromStandby) {
+        } else if (e.kind === "CARD_PLAYED" && p.playerId === meId && !p.playedFromStandby && !(gpuFx() && isShown(cardInfo(p.cardNo as string)))) {
           // A standby card turns over where it lay instead (Stage.tsx).
           boom(at(p.sourceObjectId), "play", 10, 54);
         }
@@ -278,7 +293,7 @@ export function EventFx({ meId }: { meId: string }) {
       setItems((cur) => [...cur, ...next]);
       // Each batch removes only its own marks, so a quick follow-up batch can't cancel the cleanup.
       const ids = new Set(next.map((f) => f.id));
-      setTimeout(() => setItems((cur) => cur.filter((f) => !ids.has(f.id))), 1500);
+      setTimeout(() => setItems((cur) => cur.filter((f) => !ids.has(f.id))), 1500 + Math.max(...next.map((f) => f.wait)));
     });
     return () => {
       unsubscribe();
@@ -301,7 +316,7 @@ export function EventFx({ meId }: { meId: string }) {
         </span>
       ))}
       {items.map((f) => (
-        <span key={f.id} className={`fx__item fx__item--${f.tone}`} style={{ left: f.x, top: f.y }}>
+        <span key={f.id} className={`fx__item fx__item--${f.tone}${f.lit ? " is-lit" : ""}`} style={{ left: f.x, top: f.y, animationDelay: `${f.wait}ms` }}>
           {f.text}
         </span>
       ))}
