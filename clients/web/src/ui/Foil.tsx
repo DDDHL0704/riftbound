@@ -83,11 +83,14 @@ export function useFoil(on: boolean, follow: Follow) {
     window.addEventListener("pointerup", lift);
     // The browser took the finger over, for a scroll: no more pointer events come of it, but its touches go on, and the
     // card it holds open goes on turning.
-    const slide = (e: TouchEvent) => turn(el, e.touches[0]);
+    const slide = (e: TouchEvent) => {
+      if (e.touches[0]) turn(el, e.touches[0]);
+    };
     const letGo = () => dark(el);
     if (follow === "held") {
       window.addEventListener("touchmove", slide, { passive: true });
       window.addEventListener("touchend", letGo);
+      window.addEventListener("touchcancel", letGo);
     } else window.addEventListener("pointercancel", lift);
     return () => {
       window.removeEventListener("pointermove", move);
@@ -95,6 +98,7 @@ export function useFoil(on: boolean, follow: Follow) {
       window.removeEventListener("pointercancel", lift);
       window.removeEventListener("touchmove", slide);
       window.removeEventListener("touchend", letGo);
+      window.removeEventListener("touchcancel", letGo);
       window.clearTimeout(settle);
       delete el.dataset.flat;
       dark(el);

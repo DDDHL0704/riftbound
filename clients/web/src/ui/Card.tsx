@@ -1,4 +1,4 @@
-import type { CSSProperties, MouseEvent, PointerEvent } from "react";
+import { useEffect, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
 import { motion } from "motion/react";
 import { cardInfo, COLOR_HEX, keywordReminder, liesDown, tokenizeEffect } from "../game/cards";
 import { boonCountOf, isStunned } from "../game/fieldMight";
@@ -32,17 +32,28 @@ export function previewAnchor(el: Element): DOMRect {
  */
 export type CardZoomTarget = { cardNo: string; object?: GameObject; from: Element };
 let zoomTo: ((z: CardZoomTarget) => void) | null = null;
-/** A finger is holding a card open. It turns the card then (Foil.tsx) and must not scroll the page: a scroll would take it away. */
+/** The finger that holds a card open. It turns the card then (Foil.tsx) and must not scroll the page: a scroll would take it away. */
 let holding = false;
+/** Cards open large. With none left the page scrolls again, though the finger may still be down: its card can leave play under it. */
+let zooms = 0;
 export function listenCardZoom(fn: (z: CardZoomTarget) => void) {
   zoomTo = fn;
   const keep = (e: TouchEvent) => {
-    if (holding && e.cancelable) e.preventDefault();
+    if (holding && zooms > 0 && e.cancelable) e.preventDefault();
+  };
+  // No finger is left on the screen, whatever the browser said or did not say of the one that held the card.
+  const free = (e: TouchEvent) => {
+    if (!e.touches.length) holding = false;
   };
   // There all along, not only once a card is open: Safari asks nobody who was not listening as the finger came down.
   window.addEventListener("touchmove", keep, { passive: false });
+  window.addEventListener("touchend", free);
+  window.addEventListener("touchcancel", free);
   return () => {
     window.removeEventListener("touchmove", keep);
+    window.removeEventListener("touchend", free);
+    window.removeEventListener("touchcancel", free);
+    holding = false;
     if (zoomTo === fn) zoomTo = null;
   };
 }
@@ -329,6 +340,10 @@ export function HoverPreview({ cardNo, object, rect, docked, note }: { cardNo: s
 /** A card opened large by a long press on touch; any tap closes it. */
 export function CardZoom({ cardNo, object, onClose }: { cardNo: string; object?: GameObject; onClose: () => void }) {
   const info = cardInfo(cardNo);
+  useEffect(() => {
+    zooms++;
+    return () => void zooms--;
+  }, []);
   if (!info) return null;
   const keywords = keywordsOf(info.effect);
   return (
