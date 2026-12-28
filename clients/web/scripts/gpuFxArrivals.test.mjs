@@ -29,10 +29,12 @@ Object.assign(globalThis, deaf, {
   Image: class { decode = () => new Promise(() => {}); },
   DOMMatrix: class { a = 1; b = 0; },
   getComputedStyle: () => ({}),
+  matchMedia: () => ({ ...deaf, matches: false }),
 });
 const vite = await createServer({ configFile: false, appType: "custom", server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true }, logLevel: "error" });
 const { Arrivals } = await vite.ssrLoadModule("/src/ui/fx/entrance/small.ts");
 const { Entrances } = await vite.ssrLoadModule("/src/ui/fx/entrance/start.ts");
+const { GpuFx } = await vite.ssrLoadModule("/src/ui/fx/GpuFx.tsx");
 const { setMotionSpeed } = await vite.ssrLoadModule("/src/game/motion.ts");
 await vite.close();
 
@@ -150,4 +152,20 @@ test("a big unit that is back in the hand before its card is down does not land 
   // Gone within the same step: nothing begins.
   board([{ id: "big", cardNo: "OGN·088/298", mine: true }], ".hand__card");
   assert.equal(playing.length, 1);
+});
+
+test("the table has changed with what the server tells and with a command, not with a card dragged or pointed at", () => {
+  setMotionSpeed("off");
+  const props = { snapshot: {}, meId: "me", batches: [], prompt: {}, pending: false, quiet: false, game: "room:1" };
+  /** Whether the frame counts as one in which the table changed, when it is drawn again with these. */
+  const changed = (next) => {
+    const fx = new GpuFx(props);
+    let told = false;
+    fx.pace = { table: () => (told = true) };
+    fx.props = { ...props, ...next };
+    fx.componentDidUpdate(props, null, null);
+    return told;
+  };
+  assert.equal(changed({}), false);
+  for (const next of [{ snapshot: {} }, { batches: [] }, { prompt: {} }, { pending: true }]) assert.equal(changed(next), true, Object.keys(next)[0]);
 });

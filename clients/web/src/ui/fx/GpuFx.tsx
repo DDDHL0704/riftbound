@@ -1,7 +1,7 @@
 import { Component, createRef } from "react";
 import { gameOver } from "../../game/endReason";
 import { onEffectsChange } from "../../game/motion";
-import type { Snapshot } from "../../game/types";
+import type { Prompt, Snapshot } from "../../game/types";
 import type { EventBatch } from "../../net/client";
 import { Fallen } from "./battle/start";
 import { Camera } from "./camera";
@@ -22,6 +22,9 @@ type Props = {
   snapshot: Snapshot;
   meId: string;
   batches: EventBatch[];
+  prompt: Prompt | null;
+  /** A command is on its way to the server. */
+  pending: boolean;
   /** The opening or the mulligan covers the table, or the server cannot be reached: what came in until then is past. */
   quiet?: boolean;
   /** Which game this is: one in which the device could not keep up is played out without the layer. */
@@ -30,6 +33,9 @@ type Props = {
 
 /** What starts the effects on the new board, one of each kind. */
 type Start = ReturnType<Kind["before"]>;
+
+/** What makes the table draw something new, which a weak phone is late with. A drag, a pointer or a clock has it drawn again as it is. */
+const NEWS = ["snapshot", "batches", "prompt", "pending"] as const;
 
 /** What this device has shown it can do, for as long as the page is open: it does not start over with every table. */
 const device = { able: true, spare: false, offIn: "" };
@@ -157,8 +163,8 @@ export class GpuFx extends Component<Props> {
     return this.kinds.map((kind) => kind.before(plans, prev.snapshot, snapshot, this.scene));
   }
 
-  componentDidUpdate(_prev: Props, _state: unknown, starts: Start[] | "stop" | null) {
-    this.pace?.table(performance.now());
+  componentDidUpdate(prev: Props, _state: unknown, starts: Start[] | "stop" | null) {
+    if (NEWS.some((name) => this.props[name] !== prev[name])) this.pace?.table(performance.now());
     if (starts === "stop") this.finish(true);
     else if (starts)
       try {
