@@ -32,7 +32,7 @@ const chain = (sourceObjectId, cardNo, controllerId = "me", targetObjectIds = []
 const resolved = (sourceObjectId, cardNo, targetObjectIds = []) => ["STACK_ITEM_RESOLVED", { stackItemId: `STACK-${sourceObjectId}`, sourceObjectId, cardNo, controllerId: "me", targetObjectIds }];
 const damage = (sourceObjectId, targetObjectId, n = 2) => ["DAMAGE_APPLIED", { sourceObjectId, targetObjectId, damage: n }];
 const destroyed = (targetObjectId, by, dealt = by, instanceId = `STACK-${dealt}`) => ["UNIT_DESTROYED", { targetObjectId, sourceObjectId: by, destructionAttribution: { source: { objectId: dealt }, instanceId } }];
-const hit = (source, target, color, deed, damage = 0, end = {}) => ({ source, target, color, deed, damage, killed: false, banished: false, led: false, ...end });
+const hit = (source, target, color, deed, damage = 0, end = {}) => ({ source, target, color, deed, damage, killed: false, banished: false, led: "", ...end });
 
 /** Plays on a local server, batch by batch as a player's page got them; only the names of the players are changed. */
 const { cards, plays } = JSON.parse(readFileSync(new URL("./gpuFxEvents.json", import.meta.url), "utf8"));
@@ -126,18 +126,18 @@ test("as the server sends it: all that are hit at once, and one that is hit six 
 });
 
 test("as the server sends it: 月之降临 weakens the unit that it moved, where that is now", () => {
-  assert.deepEqual(deeds("月之降临"), [["B-BASE-1", "weaken", true]]);
+  assert.deepEqual(deeds("月之降临"), [["B-BASE-1", "weaken", "A-FIELD"]]);
 });
 
 test("as the server sends it: 虹吸能量 does nothing to a unit whose might is 1 already", () => {
-  assert.deepEqual(deeds("虹吸能量：战力 2"), [["B-HOME-1", "weaken", false]]);
+  assert.deepEqual(deeds("虹吸能量：战力 2"), [["B-HOME-1", "weaken", ""]]);
   // All that is left is its target, the battlefield.
-  assert.deepEqual(deeds("虹吸能量：战力 1"), [["B-FIELD", "touch", false]]);
+  assert.deepEqual(deeds("虹吸能量：战力 1"), [["B-FIELD", "touch", ""]]);
 });
 
 test("as the server sends it: 存在焦虑 with its echo takes the unit back to the hand, on both sides", () => {
-  assert.deepEqual(deeds("存在焦虑：单位的一方"), [["A-BASE-1", "move", false]]);
-  assert.deepEqual(deeds("存在焦虑：施放的一方"), [["HIDDEN", "move", false]]);
+  assert.deepEqual(deeds("存在焦虑：单位的一方"), [["A-BASE-1", "move", ""]]);
+  assert.deepEqual(deeds("存在焦虑：施放的一方"), [["HIDDEN", "move", ""]]);
 });
 
 test("as the server sends it: a spell from standby comes from that battlefield, one from the hand does not", () => {
@@ -147,7 +147,24 @@ test("as the server sends it: a spell from standby comes from that battlefield, 
 });
 
 test("a big unit enters with the big entrance; small units, gear and a standby card that turns over do not", () => {
-  assert.deepEqual(moments(...enters("g", "GIANT", "opp"), ...enters("s", "SCOUT"), ...enters("a", "ANVIL"), ...enters("t", "GIANT", "me", true)).entered, [{ id: "g", cardNo: "GIANT", mine: false }]);
+  const { entered, arrived } = moments(...enters("g", "GIANT", "opp"), ...enters("s", "SCOUT"), ...enters("a", "ANVIL"), ...enters("t", "GIANT", "me", true));
+  assert.deepEqual(entered, [{ id: "g", cardNo: "GIANT", mine: false }]);
+  // They light up on their place instead; gear does not.
+  assert.deepEqual(arrived.map((u) => [u.id, u.turned]), [["s", false], ["t", true]]);
+});
+
+test("as the server sends it: every other unit lights up in its own color, wherever it comes from, and tokens in none", () => {
+  const arrived = (steps, me = "me") => steps.flatMap((events) => plan.planMoments(events, me, (no) => cards[no]).arrived).map((u) => [u.id, u.colors.join(), ...(u.turned ? ["turned"] : [])]);
+  const preview = (name) => JSON.parse(readFileSync(new URL(`../src/dev/recorded/${name}.json`, import.meta.url), "utf8")).map((step) => step.events);
+  const tokens = (id, n) => Array.from({ length: n }, (_, i) => [`${id}-TOKEN-00${i + 1}`, ""]);
+  // The last one is a big unit.
+  assert.deepEqual(arrived(preview("small"), "你"), [["A-HAND-1", "red"], ["A-HAND-2", "blue"], ["A-HAND-3", "orange"], ["A-HAND-4", "yellow"], ["A-HAND-5", "green"], ...tokens("A-HAND-6", 2), ...tokens("A-HAND-7", 4)]);
+  assert.deepEqual(arrived(preview("theirs"), "你"), [["A-HAND-1", "red"], ["A-HAND-2", "purple"], ["A-HAND-3", "orange", "turned"]]);
+  assert.deepEqual(arrived(plays["不死军团：从废牌堆"]), [["A-HOME-1", "red"]]);
+  assert.deepEqual(arrived(plays["厄努克牛群：从待命区"]), [["A-HAND-1", "orange", "turned"]]);
+  assert.deepEqual(arrived(plays["狩猎律动：放逐再打出"]), [["A-BASE-1", "blue"]]);
+  // Taking the looks of another card is no entrance.
+  assert.deepEqual(arrived(plays["赐面守侍：两个映像"]), [["A-HAND-2", "blue"], ...tokens("A-HAND-2", 2)]);
 });
 
 test("a spell gathers in its first color when it has targets or is about to deal damage", () => {
@@ -233,6 +250,21 @@ test("a device that keeps up is not taken for a slow one, whatever its screen", 
 test("a few late frames or one long halt say nothing", () => {
   assert.equal(lateAfter(16.7, run(20, [...run(15, 16.7), 50, 50]).flat()), 0);
   assert.equal(lateAfter(16.7, [...run(60, 16.7), 2000, ...run(60, 16.7), 900, ...run(60, 16.7)]), 0);
+});
+
+test("late frames in which the table changed say nothing, those in between do", () => {
+  // Units played in a row, as a phone had them with a quarter of its speed: what is late there is the page, with every change.
+  const played = (gap) => [[133, 1], [gap], [gap], [66, 1], [67, 1], [gap], [150, 1], [150, 1]];
+  const lateIn = (gap) => {
+    const p = new pace.Pace(16.7);
+    let at = 0;
+    return Array(12).fill(played(gap)).flat().some(([time, changed]) => {
+      at += time;
+      if (changed) p.table(at - 5);
+      return p.late(time, at);
+    });
+  };
+  assert.deepEqual([lateIn(16.7), lateIn(50)], [false, true]);
 });
 
 test("a whole second of late frames says it, and then a second more is asked for", () => {

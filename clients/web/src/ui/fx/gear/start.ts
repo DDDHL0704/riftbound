@@ -23,9 +23,8 @@ const BREAKING = { full: 6, spare: 3 };
 
 /** Gear that comes into play, is put on a unit, or is destroyed. */
 export class Gear implements Kind {
-  /** Those that are not down yet. */
-  private coming = new Set<number>();
-  private breaking: Shatter[] = [];
+  /** Those that are not down yet, by their timer. */
+  private coming = new Map<number, HTMLElement>();
 
   constructor(
     private neighbours: Neighbours,
@@ -61,7 +60,7 @@ export class Gear implements Kind {
           const slot = kept(() => inPlay(id));
           layer.play(new Glint(layer.now, () => boxAt(scene, slot()), colorsOf(now, id)));
         }, wait * 1000);
-        this.coming.add(timer);
+        this.coming.set(timer, place);
       }
       for (const { gear, unit, from } of worn) {
         const tag = kept(() => tagOn(unit, gear));
@@ -70,15 +69,12 @@ export class Gear implements Kind {
 
       const held: Held = { cards: new Set(), rows: new Map(), going: 0 };
       for (const { gear, card, lay, colors } of scrapped) {
-        this.breaking = layer.playing(this.breaking);
-        if (this.breaking.length >= BREAKING[layer.spare ? "spare" : "full"]) break;
+        if (layer.playing(this) >= BREAKING[layer.spare ? "spare" : "full"]) break;
         if (lay) held.going++;
         const over = () => {
           if (lay && !--held.going) this.neighbours.release(held);
         };
-        const pieces = new Shatter(scene, card, { wait: this.spells.arrives(gear), edge: colors[0], pieces: 11, speed: 0.75, lasts: 0.42, crack: 0.04, over });
-        layer.play(pieces);
-        this.breaking.push(pieces);
+        layer.play(new Shatter(scene, card, { wait: this.spells.arrives(gear), edge: colors[0], pieces: 11, speed: 0.75, lasts: 0.42, crack: 0.04, over }), { by: this });
       }
       if (held.going) this.neighbours.hold(held, rows);
       this.neighbours.check();
@@ -86,7 +82,11 @@ export class Gear implements Kind {
   }
 
   finish() {
-    this.coming.forEach(clearTimeout);
+    for (const [timer, place] of this.coming) {
+      clearTimeout(timer);
+      // Without its light it has the frame of every new card.
+      delete place.dataset.lit;
+    }
     this.coming.clear();
   }
 }

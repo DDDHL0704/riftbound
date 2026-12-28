@@ -185,7 +185,7 @@ type Leaving = Flight & { start: Box };
 /** `slot` is what the card lands in or on, none when it stays where it turned over; `wait` holds it back at the start, in seconds. */
 type Flying = Leaving & { id: number; slot: HTMLElement | null; end: Box; wait: number; ends: number };
 
-/** What stands at a spot now: a card or a gear's tag, one back of a face-down hand, a standby card or a pile. */
+/** What stands at a spot now: a card or a gear's tag, one back of a face-down hand, a standby card, all of a player's on a battlefield, or a pile. */
 export function standing(spot: Spot) {
   const el = (selector: string) => document.querySelector<HTMLElement>(selector);
   switch (spot.at) {
@@ -195,6 +195,8 @@ export function standing(spot: Spot) {
       return document.querySelectorAll<HTMLElement>(`[data-hand="${CSS.escape(spot.player)}"] > .opp-hand__card`)[spot.index];
     case "slot":
       return el(`[data-slot="${CSS.escape(spot.id)}"]`);
+    case "slots":
+      return el(`[data-slot="${CSS.escape(spot.id)}"]`)?.parentElement;
     default:
       return el(`[data-pile="${spot.at}:${CSS.escape(spot.player)}"]`);
   }
@@ -215,9 +217,11 @@ export function boxOf(place: HTMLElement): Box | null {
   // (fx/camera.ts). A gear tag or a pile's link is no card: its height is the width.
   const board = el.closest<HTMLElement>(".board > .side, .field, .board");
   const zoom = board ? board.getBoundingClientRect().width / board.offsetWidth : 1;
+  // Of several standby cards: the middle of them, as wide as one.
+  const one = el.querySelector<HTMLElement>(":scope > .standby-hidden") ?? el;
   return {
     ...at,
-    w: Math.min(el.offsetWidth, el.offsetHeight) * zoom,
+    w: Math.min(one.offsetWidth, one.offsetHeight) * zoom,
     turn: turnOf(el) + turnOf(el.parentElement?.closest(".hand__card")),
     card: !el.matches(".piles__link, .obj__gear-item"),
   };

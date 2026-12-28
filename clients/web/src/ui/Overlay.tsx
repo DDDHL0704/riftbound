@@ -224,7 +224,7 @@ export function EventFx({ meId }: { meId: string }) {
       const shown = fresh.map((b) => claim(b, meId));
       show(
         fresh.flatMap((b, i) => b.events.filter((e) => !shown[i].hitBy.has(e) && !shown[i].told.has(e))),
-        shown.flatMap((s) => [...s.entered, ...s.cast, ...s.forged]),
+        shown.flatMap((s) => [...s.entered, ...s.arrived, ...s.cast, ...s.forged]),
         points,
         (e) => shown.some((s) => s.broken.has(e)),
       );

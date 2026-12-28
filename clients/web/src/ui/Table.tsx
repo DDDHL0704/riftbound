@@ -785,6 +785,9 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     const inHand = me.zones.hand.includes(id);
     const clickable = isClickable(id);
     const draggable = inHand ? canDragHand(id) : canDragUnit(id);
+    // The tag of a gear with nothing of its own to do is a part of the unit's card: on a phone two of them cover most of it.
+    const onUnit = (gear: string) =>
+      isClickable(gear) ? {} : { onClick: clickable ? onObject(id) : undefined, onPointerDown: draggable ? beginDrag(id, "unit") : undefined };
     return (
       <div className={`obj${attachments.length ? " obj--equipped" : ""}`} key={id} data-oid={id}>
         <Card
@@ -803,7 +806,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         {attachments.length > 0 && (
           <div className="obj__gear" style={{ "--gear-n": attachments.length } as CSSProperties}>
             {attachments.map((a) => (
-              <div key={a.objectId} className="obj__gear-item" data-oid={a.objectId}>
+              <div key={a.objectId} className="obj__gear-item" data-oid={a.objectId} {...onUnit(a.objectId)}>
                 <GearTag
                   object={a}
                   marks={marksFor(a.objectId)}
@@ -1220,7 +1223,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         />
 
         <ChainArrows snapshot={snapshot} meId={meId} />
-        <GpuFx snapshot={snapshot} meId={meId} batches={state.eventBatches} quiet={showMulligan || opening.active || Boolean(state.connectionNote)} game={`${state.roomId}:${gameNumber ?? 1}`} />
+        <GpuFx snapshot={snapshot} meId={meId} batches={state.eventBatches} prompt={prompt} pending={state.pending} quiet={showMulligan || opening.active || Boolean(state.connectionNote)} game={`${state.roomId}:${gameNumber ?? 1}`} />
         <EventFx meId={meId} />
         <RewindFx meId={meId} />
         <Stage meId={meId} />

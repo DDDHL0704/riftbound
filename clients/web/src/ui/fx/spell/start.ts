@@ -1,6 +1,6 @@
 import type { Snapshot } from "../../../game/types";
 import { boxOf, byOid, unitOn } from "../../Stage";
-import { chainBox, handBox, lies, standbyBox, still } from "../board";
+import { besideBox, chainBox, handBox, lies, standbyBox, still } from "../board";
 import { makeGround } from "../burn";
 import { wornBox } from "../gear/worn";
 import { tellBlow } from "../gpu";
@@ -39,8 +39,8 @@ const DYING = { full: 4, spare: 2 };
 /** A card that was moved has glided to its new place by then (Card.tsx). */
 const GLIDE = 0.3;
 
-/** Whether it is gone from where it was hit once that is over: destroyed, or brought back to its base instead. One that the spell itself has moved is met in its new place. */
-const leaves = ({ target, killed, led }: Hit, was: Snapshot, now: Snapshot) => killed || (!led && lies(was, target) !== lies(now, target));
+/** Whether it is gone from where it was hit once that is over: destroyed, or brought back to its base instead. One that the spell itself has moved is hit in its new place. */
+const leaves = ({ target, killed, led }: Hit, was: Snapshot, now: Snapshot) => killed || (led || lies(was, target)) !== lies(now, target);
 
 /** Spells that do something to units: it gathers as one is cast, and goes there as it resolves. */
 export class Spells implements Kind {
@@ -49,7 +49,6 @@ export class Spells implements Kind {
   private balls = new Map<string, { from: Box; ball: Thrown }>();
   /** What is on its way to a unit. */
   private flying = new Map<Hit, Due>();
-  private dying: Dying[] = [];
 
   constructor(private neighbours: Neighbours) {}
 
@@ -72,13 +71,15 @@ export class Spells implements Kind {
       const { source, target } = hit;
       if (!before.from.has(source)) before.from.set(source, chainBox(scene));
       const el = unitOn(target);
-      const box = el && boxOf(el);
+      const at = el && boxOf(el);
       const left = leaves(hit, was, now);
-      this.flying.set(hit, { at: box ? still(scene, box) : wornBox(scene, target), lies: lies(now, target), left });
-      if (!box || !left) continue;
-      const card = (hit.killed || hit.banished) && remains(scene, el);
+      // Moved there and gone again at once: the new board does not show it there.
+      const there = el && left && hit.led && hit.deed !== "move" ? besideBox(scene, hit.led, el) : null;
+      this.flying.set(hit, { at: there ?? (at ? still(scene, at) : wornBox(scene, target)), lies: lies(now, target), left });
+      if (!at || !left) continue;
+      const card = (hit.killed || hit.banished) && remains(scene, el, there);
       if (card) before.kept.set(target, card);
-      this.neighbours.note(before.rows, el);
+      if (!there) this.neighbours.note(before.rows, el);
     }
     return (scene: Scene) => {
       this.moved(now);
@@ -189,11 +190,9 @@ export class Spells implements Kind {
     const over = () => {
       if (!--held.going) this.neighbours.release(held);
     };
-    this.dying = scene.layer.playing(this.dying);
-    if (left && this.dying.length < DYING[scene.layer.spare ? "spare" : "full"]) {
+    if (left && scene.layer.playing(this) < DYING[scene.layer.spare ? "spare" : "full"]) {
       const card = slay(scene, left, { from, wait, over });
-      scene.layer.play(card);
-      this.dying.push(card);
+      scene.layer.play(card, { by: this });
       return card;
     }
     const stand = new Stand(scene, left ?? null, over);

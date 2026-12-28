@@ -450,6 +450,13 @@
 .gear-tag--interactive {
   cursor: pointer;
 }
+/* A press on a tag goes to the unit's card where the gear has nothing to do (Table's onUnit). */
+.card-slot:has(> .card--interactive) ~ .obj__gear .gear-tag {
+  cursor: pointer;
+}
+.card-slot:has(> .card--grab) ~ .obj__gear .obj__gear-item {
+  touch-action: pinch-zoom;
+}
 .gear-tag:hover {
   background: rgba(40, 30, 58, 0.96);
 }

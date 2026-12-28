@@ -408,17 +408,6 @@ internal static partial class ActionPromptBuilder
                 StringComparer.Ordinal);
     }
 
-    private static IEnumerable<ActionPromptChoiceDto> LegendActionArmamentTargetChoices(
-        MatchState state,
-        string playerId,
-        LegendActionAbilityDefinition ability,
-        string? selectedUnitObjectId)
-    {
-        return PublicBoardObjects(state)
-            .Where(objectId => LegendActionIsValidArmamentSecondTarget(state, playerId, selectedUnitObjectId, objectId, ability))
-            .Select(objectId => ObjectChoice(state, objectId, "受控武装目标"));
-    }
-
     private static IEnumerable<ActionPromptChoiceDto> LegendActionOwnedTeemoTargetChoices(
         MatchState state,
         string playerId,
@@ -465,19 +454,6 @@ internal static partial class ActionPromptBuilder
 
         return !ability.RequiresExhaustedTarget
             || targetState.IsExhausted;
-    }
-
-    private static bool LegendActionIsValidArmamentSecondTarget(
-        MatchState state,
-        string playerId,
-        string? unitObjectId,
-        string equipmentObjectId,
-        LegendActionAbilityDefinition ability)
-    {
-        return !string.IsNullOrWhiteSpace(unitObjectId)
-            && !string.Equals(unitObjectId, equipmentObjectId, StringComparison.Ordinal)
-            && CoreRuleEngine.IsControlledArmamentTarget(state, playerId, equipmentObjectId,
-                ability.RequiresUnattachedArmamentSecondTarget, ability.RequiresAttachedArmamentSecondTarget);
     }
 
     private static bool LegendActionIsValidOwnedTeemoUnitTarget(MatchState state, string playerId, string targetObjectId)

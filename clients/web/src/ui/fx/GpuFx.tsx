@@ -1,11 +1,12 @@
 import { Component, createRef } from "react";
 import { gameOver } from "../../game/endReason";
 import { onEffectsChange } from "../../game/motion";
-import type { Snapshot } from "../../game/types";
+import type { Prompt, Snapshot } from "../../game/types";
 import type { EventBatch } from "../../net/client";
 import { Fallen } from "./battle/start";
 import { Camera } from "./camera";
 import { Conquests } from "./conquer/start";
+import { Arrivals } from "./entrance/small";
 import { Entrances } from "./entrance/start";
 import { Gear } from "./gear/start";
 import { claim, gpuFx, gpuWanted, setGpuReady, wipeBlows } from "./gpu";
@@ -22,6 +23,9 @@ type Props = {
   snapshot: Snapshot;
   meId: string;
   batches: EventBatch[];
+  prompt: Prompt | null;
+  /** A command is on its way to the server. */
+  pending: boolean;
   /** The opening or the mulligan covers the table, or the server cannot be reached: what came in until then is past. */
   quiet?: boolean;
   /** Which game this is: one in which the device could not keep up is played out without the layer. */
@@ -30,6 +34,9 @@ type Props = {
 
 /** What starts the effects on the new board, one of each kind. */
 type Start = ReturnType<Kind["before"]>;
+
+/** What makes the table draw something new, which a weak phone is late with. A drag, a pointer or a clock has it drawn again as it is. */
+const NEWS = ["snapshot", "batches", "prompt", "pending"] as const;
 
 /** What this device has shown it can do, for as long as the page is open: it does not start over with every table. */
 const device = { able: true, spare: false, offIn: "" };
@@ -43,13 +50,14 @@ export class GpuFx extends Component<Props> {
   private host = createRef<HTMLDivElement>();
   private cards = createRef<HTMLDivElement>();
   private scene: Scene | null = null;
+  private pace: Pace | null = null;
   private starting = 0;
   private unsubscribe = () => {};
   private seen = this.props.batches.at(-1)?.seq ?? 0;
   private neighbours = new Neighbours();
   private spells = new Spells(this.neighbours);
   /** In this order they start, and are drawn. */
-  private kinds: Kind[] = [new Entrances(), this.spells, new Fallen(this.neighbours), new Gear(this.neighbours, this.spells), new Conquests(), new Legends()];
+  private kinds: Kind[] = [new Entrances(), new Arrivals(), this.spells, new Fallen(this.neighbours), new Gear(this.neighbours, this.spells), new Conquests(), new Legends()];
 
   componentDidMount() {
     document.addEventListener("visibilitychange", this.hidden);
@@ -105,7 +113,7 @@ export class GpuFx extends Component<Props> {
       if (last) gaps.push(now - last);
       last = now;
       if (gaps.length < 15) return void requestAnimationFrame(count);
-      const pace = new Pace(usualGap(gaps));
+      const pace = (this.pace = new Pace(usualGap(gaps)));
       layer.onFrame = (gap, at) => {
         if (!pace.late(gap, at)) return;
         if (layer.spare) this.fail("too slow");
@@ -157,7 +165,8 @@ export class GpuFx extends Component<Props> {
     return this.kinds.map((kind) => kind.before(plans, prev.snapshot, snapshot, this.scene));
   }
 
-  componentDidUpdate(_prev: Props, _state: unknown, starts: Start[] | "stop" | null) {
+  componentDidUpdate(prev: Props, _state: unknown, starts: Start[] | "stop" | null) {
+    if (NEWS.some((name) => this.props[name] !== prev[name])) this.pace?.table(performance.now());
     if (starts === "stop") this.finish(true);
     else if (starts)
       try {
