@@ -226,6 +226,11 @@ export class Layer {
     this.frameId = requestAnimationFrame(this.tick);
   }
 
+  /** Those of them that still play. */
+  playing<E extends Effect>(effects: E[]) {
+    return effects.filter((e) => this.effects.includes(e));
+  }
+
   /** Ends everything at once: the layer is empty. */
   stop() {
     cancelAnimationFrame(this.frameId);

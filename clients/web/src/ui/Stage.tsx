@@ -158,7 +158,7 @@ type Leaving = Flight & { start: Box };
 type Flying = Leaving & { id: number; slot: HTMLElement | null; end: Box; wait: number; ends: number };
 
 /** What stands at a spot now: a card or a gear's tag, one back of a face-down hand, a standby card or a pile. */
-function standing(spot: Spot) {
+export function standing(spot: Spot) {
   const el = (selector: string) => document.querySelector<HTMLElement>(selector);
   switch (spot.at) {
     case "card":

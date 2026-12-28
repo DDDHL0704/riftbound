@@ -55,12 +55,12 @@ export abstract class Thrown implements Effect {
     return !this.target && this.scene.layer.now <= this.left;
   }
 
-  /** Lets it fly to where its target is; `hit` is told where that was and which way it came in. */
-  loose(target: () => Box, hit: (at: Box, dx: number, dy: number) => void) {
+  /** Lets it fly to where its target is, `wait` seconds from now; `hit` is told where that was and which way it came in. */
+  loose(target: () => Box, hit: (at: Box, dx: number, dy: number) => void, wait = 0) {
     this.target = target;
     this.to = target();
     this.hit = hit;
-    this.loosed = this.scene.layer.now;
+    this.loosed = this.scene.layer.now + wait;
     this.left = Infinity;
     return this;
   }

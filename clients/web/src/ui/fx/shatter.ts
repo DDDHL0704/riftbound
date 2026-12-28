@@ -73,6 +73,7 @@ export function cutUp(w: number, h: number, hit: Point, many: number): Point[][]
 export class Shatter implements Effect {
   private begun: number;
   private canvas = document.createElement("canvas");
+  private pen: CanvasRenderingContext2D;
   private sheet = document.createElement("canvas");
   private sharp = Math.min(window.devicePixelRatio, 2);
   private pieces: Piece[] = [];
@@ -93,6 +94,10 @@ export class Shatter implements Effect {
     const size = Math.round(box.w * ROOM * 2);
     this.canvas.style.width = `${size}px`;
     this.canvas.width = this.canvas.height = Math.round(size * this.sharp);
+    // Without it there is nothing to draw with, and the page is left as it is.
+    const pen = this.canvas.getContext("2d");
+    if (!pen) throw new Error("no canvas for the pieces");
+    this.pen = pen;
     this.cut();
     cards.append(this.canvas, ...(marks ? [marks] : []));
     place(this.canvas, { ...box, turn: 0 });
@@ -181,8 +186,7 @@ export class Shatter implements Effect {
 
   /** False once nothing of it is left. */
   private draw(t: number) {
-    const { canvas, sharp, how, card } = this;
-    const c = canvas.getContext("2d")!;
+    const { canvas, pen: c, sharp, how, card } = this;
     const turn = radians(card.box.turn);
     const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
     const k = card.box.w / 100;

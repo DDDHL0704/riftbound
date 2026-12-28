@@ -9,12 +9,12 @@ import { remains } from "../remains";
 import { Shatter } from "../shatter";
 
 const STEEL: Rgb = [0.95, 1.05, 1.3];
-/** So many cards break at a time; more of them only vanish in a burst. */
+/** So many cards break at a time, each on a canvas of its own until its last piece is gone; more of them only vanish in a burst. */
 const BREAKING = { full: 6, spare: 3 };
 
 /** Units that fall in battle break to pieces at once. */
 export class Fallen implements Kind {
-  private breaking = 0;
+  private breaking: Shatter[] = [];
 
   constructor(private neighbours: Neighbours) {}
 
@@ -35,7 +35,8 @@ export class Fallen implements Kind {
       const held: Held = { cards: new Set(), rows: new Map(), going: 0 };
       for (const { card, theirs } of cards) {
         const { x, y, w } = card.box;
-        if (this.breaking >= BREAKING[layer.spare ? "spare" : "full"]) {
+        this.breaking = layer.playing(this.breaking);
+        if (this.breaking.length >= BREAKING[layer.spare ? "spare" : "full"]) {
           times(16, () => {
             const a = rand(0, Math.PI * 2);
             const speed = rand(1.5, 5) * w;
@@ -43,10 +44,8 @@ export class Fallen implements Kind {
           });
           continue;
         }
-        this.breaking++;
         held.going++;
         const over = () => {
-          this.breaking--;
           if (!--held.going) this.neighbours.release(held);
         };
         // The blow comes from across the battlefield.
@@ -54,6 +53,7 @@ export class Fallen implements Kind {
         const pieces = new Shatter(scene, card, { wait: 0, from: { x, y: y - down * w }, edge: STEEL, pieces: 18, speed: 0.9, over });
         pieces.hit(0, down);
         layer.play(pieces);
+        this.breaking.push(pieces);
       }
       if (cards.length) camera.jolt(cards[0].card.box.x, cards[0].card.box.y, 5);
       if (held.going) this.neighbours.hold(held, rows);

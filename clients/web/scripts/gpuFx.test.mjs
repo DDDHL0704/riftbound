@@ -32,7 +32,7 @@ const chain = (sourceObjectId, cardNo, controllerId = "me", targetObjectIds = []
 const resolved = (sourceObjectId, cardNo, targetObjectIds = []) => ["STACK_ITEM_RESOLVED", { stackItemId: `STACK-${sourceObjectId}`, sourceObjectId, cardNo, controllerId: "me", targetObjectIds }];
 const damage = (sourceObjectId, targetObjectId, n = 2) => ["DAMAGE_APPLIED", { sourceObjectId, targetObjectId, damage: n }];
 const destroyed = (targetObjectId, by, dealt = by, instanceId = `STACK-${dealt}`) => ["UNIT_DESTROYED", { targetObjectId, sourceObjectId: by, destructionAttribution: { source: { objectId: dealt }, instanceId } }];
-const hit = (source, target, color, deed, damage = 0, end = {}) => ({ source, target, color, deed, damage, killed: false, banished: false, ...end });
+const hit = (source, target, color, deed, damage = 0, end = {}) => ({ source, target, color, deed, damage, killed: false, banished: false, led: false, ...end });
 
 /** Plays on a local server, batch by batch as a player's page got them; only the names of the players are changed. */
 const { cards, plays } = JSON.parse(readFileSync(new URL("./gpuFxEvents.json", import.meta.url), "utf8"));
@@ -41,6 +41,7 @@ const played = (name) => {
   const all = (key) => plans.flatMap((p) => p[key]);
   return { entered: all("entered").map((c) => c.cardNo), cast: all("cast").map((c) => c.id), hits: all("hits").map(({ target, damage, killed }) => [target, damage, killed]) };
 };
+const deeds = (name) => plays[name].flatMap((batch) => plan.planMoments(batch, "me", (no) => cards[no]).hits).map((h) => [h.target, h.deed, h.led]);
 
 /** What the preview plays was recorded from a local server, too: every batch of events as it came. */
 const previewed = (name) => {
@@ -122,6 +123,27 @@ test("as the server sends it: 完美谢幕 goes at a unit, or not, as was chosen
 test("as the server sends it: all that are hit at once, and one that is hit six times", () => {
   assert.deepEqual(played("烈火风暴").hits, [["B-HOME-1", 3, true], ["B-HOME-2", 3, false], ["B-HOME-3", 3, true]]);
   assert.deepEqual(played("艾卡西亚暴雨").hits, [["B-HOME-1", 12, true]]);
+});
+
+test("as the server sends it: 月之降临 weakens the unit that it moved, where that is now", () => {
+  assert.deepEqual(deeds("月之降临"), [["B-BASE-1", "weaken", true]]);
+});
+
+test("as the server sends it: 虹吸能量 does nothing to a unit whose might is 1 already", () => {
+  assert.deepEqual(deeds("虹吸能量：战力 2"), [["B-HOME-1", "weaken", false]]);
+  // All that is left is its target, the battlefield.
+  assert.deepEqual(deeds("虹吸能量：战力 1"), [["B-FIELD", "touch", false]]);
+});
+
+test("as the server sends it: 存在焦虑 with its echo takes the unit back to the hand, on both sides", () => {
+  assert.deepEqual(deeds("存在焦虑：单位的一方"), [["A-BASE-1", "move", false]]);
+  assert.deepEqual(deeds("存在焦虑：施放的一方"), [["HIDDEN", "move", false]]);
+});
+
+test("as the server sends it: a spell from standby comes from that battlefield, one from the hand does not", () => {
+  const from = (name) => plays[name].flatMap((batch) => plan.planMoments(batch, "me", (no) => cards[no]).cast).map((c) => c.revealed?.payload.battlefieldObjectId);
+  assert.deepEqual(from("走开：从待命区"), ["A-FIELD"]);
+  assert.deepEqual(from("月之降临"), [undefined]);
 });
 
 test("a big unit enters with the big entrance; small units, gear and a standby card that turns over do not", () => {

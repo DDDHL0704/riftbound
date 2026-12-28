@@ -1,6 +1,6 @@
 import type { Snapshot } from "../../../game/types";
 import { boxOf, byOid, unitOn } from "../../Stage";
-import { chainBox, handBox, lies, still } from "../board";
+import { chainBox, handBox, lies, standbyBox, still } from "../board";
 import { makeGround } from "../burn";
 import { tellBlow } from "../gpu";
 import type { Kind } from "../kind";
@@ -32,11 +32,14 @@ type Due = {
 /** What the old board had where something happens. */
 type Before = { cast: SpellMoments["cast"]; hits: Hit[]; from: Map<string, Box>; kept: Map<string, Remains>; rows: Rows };
 
-/** So many cards are seen to go at a time; more of them only vanish in a burst. */
+/** So many cards are seen to go at a time, each on a canvas of its own; more of them only vanish in a burst. */
 const DYING = { full: 4, spare: 2 };
 
-/** Whether it is gone from where it was hit once that is over: destroyed, or brought back to its base instead. */
-const leaves = ({ target, killed }: Hit, was: Snapshot, now: Snapshot) => killed || lies(was, target) !== lies(now, target);
+/** A card that was moved has glided to its new place by then (Card.tsx). */
+const GLIDE = 0.3;
+
+/** Whether it is gone from where it was hit once that is over: destroyed, or brought back to its base instead. One that the spell itself has moved is met in its new place. */
+const leaves = ({ target, killed, led }: Hit, was: Snapshot, now: Snapshot) => killed || (!led && lies(was, target) !== lies(now, target));
 
 /** Spells that do something to units: it gathers as one is cast, and goes there as it resolves. */
 export class Spells implements Kind {
@@ -45,7 +48,7 @@ export class Spells implements Kind {
   private balls = new Map<string, { from: Box; ball: Thrown }>();
   /** What is on its way to a unit. */
   private flying = new Map<Hit, Due>();
-  private dying = 0;
+  private dying: Dying[] = [];
 
   constructor(private neighbours: Neighbours) {}
 
@@ -58,9 +61,10 @@ export class Spells implements Kind {
     this.neighbours.before(scene);
     const cast = plans.flatMap((p) => p.cast);
     const hits = named(plans.flatMap((p) => p.hits), was, now);
-    const before: Before = { cast, hits, from: new Map(cast.map((c) => [c.id, handBox(scene, c)])), kept: new Map(), rows: new Map() };
-    for (const { id } of cast) {
-      const left = remains(scene, byOid(id));
+    const before: Before = { cast, hits, from: new Map(cast.map((c) => [c.id, (c.revealed && standbyBox(scene, was, c.revealed)) ?? handBox(scene, c)])), kept: new Map(), rows: new Map() };
+    for (const { id, revealed } of cast) {
+      // One played from standby is seen to turn over where it lay (Stage.tsx).
+      const left = !revealed && remains(scene, byOid(id));
       if (left) before.kept.set(id, left);
     }
     for (const hit of hits) {
@@ -152,9 +156,9 @@ export class Spells implements Kind {
         gone?.hit(dx, dy);
         this.tell(hit, gone !== undefined && !(gone instanceof Stand));
       };
-      // It is on its way already: that begins as the spell takes hold of it.
+      // It is on its way already: that begins as the spell takes hold of it. A ball that flies at another one goes on.
       if (hit.deed === "move" || hit.deed === "banish") {
-        start.ball?.leave();
+        if (start.ball?.waits()) start.ball.leave();
         struck(due.at, 0, 0, hit.banished ? this.goes(scene, magic, kept.get(hit.target), start.from, held, 0) : undefined);
         continue;
       }
@@ -167,7 +171,7 @@ export class Spells implements Kind {
       const gone = due.left ? this.goes(scene, magic, kept.get(hit.target), start.ball?.home ?? start.from, held) : undefined;
       // The one that waited flies at the first of them.
       const ball = start.ball?.waits() ? start.ball : this.gather(scene, hit.color, start.from);
-      due.ball = ball.loose(where, (at, dx, dy) => struck(at, dx, dy, gone));
+      due.ball = ball.loose(where, (at, dx, dy) => struck(at, dx, dy, gone), hit.led && !due.left ? GLIDE : 0);
     }
     if (held.going) this.neighbours.hold(held, rows);
   }
@@ -178,10 +182,11 @@ export class Spells implements Kind {
     const over = () => {
       if (!--held.going) this.neighbours.release(held);
     };
-    if (left && this.dying < DYING[scene.layer.spare ? "spare" : "full"]) {
-      const card = slay(scene, left, { from, wait, over: () => (this.dying--, over()) });
-      this.dying++;
+    this.dying = scene.layer.playing(this.dying);
+    if (left && this.dying.length < DYING[scene.layer.spare ? "spare" : "full"]) {
+      const card = slay(scene, left, { from, wait, over });
       scene.layer.play(card);
+      this.dying.push(card);
       return card;
     }
     const stand = new Stand(scene, left ?? null, over);

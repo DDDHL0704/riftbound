@@ -15,17 +15,20 @@ const deals = (card: CardInfo, mode: string) => /造成[^。]*伤害/.test(card.
  */
 const DEEDS = ["harm", "weaken", "banish", "move", "help", "touch"] as const;
 export type Deed = (typeof DEEDS)[number];
-/** What a spell does to one unit: all the damage it deals to that, `killed` when it destroys it, `banished` when it is not seen again otherwise. */
-export type Hit = { source: string; target: string; color: Color; deed: Deed; damage: number; killed: boolean; banished: boolean };
+/**
+ * What a spell does to one unit: all the damage it deals to that, `killed` when it destroys it, `banished` when it is not
+ * seen again otherwise. `led`: it moved the unit as well, which is met where it is now.
+ */
+export type Hit = { source: string; target: string; color: Color; deed: Deed; damage: number; killed: boolean; banished: boolean; led: boolean };
 export type SpellMoments = {
-  /** Spells played to the chain that will do something to units. */
-  cast: (Cast & { color: Color })[];
+  /** Spells played to the chain that will do something to units. `revealed`: one played from standby, as that is told. */
+  cast: (Cast & { color: Color; revealed?: GameEvent })[];
   hits: Hit[];
   /** The events of those hits that have numbers and sounds: damage from elsewhere to the same unit is not among them. */
   hitBy: Set<GameEvent>;
 };
 
-const blank = (source: string, target: string, color: Color, deed: Deed): Hit => ({ source, target, color, deed, damage: 0, killed: false, banished: false });
+const blank = (source: string, target: string, color: Color, deed: Deed): Hit => ({ source, target, color, deed, damage: 0, killed: false, banished: false, led: false });
 const targetsOf = ({ payload: p = {} }: GameEvent) => (Array.isArray(p.targetObjectIds) ? p.targetObjectIds.map(text) : []);
 
 function deedOf({ kind, payload: p = {} }: GameEvent): Deed | undefined {
@@ -34,8 +37,11 @@ function deedOf({ kind, payload: p = {} }: GameEvent): Deed | undefined {
       return Number(p.damage) > 0 ? "harm" : undefined;
     case "UNIT_DESTROYED":
       return "harm";
-    case "POWER_MODIFIED_UNTIL_END_OF_TURN":
-      return Number(p.powerDelta) < 0 ? "weaken" : "help";
+    case "POWER_MODIFIED_UNTIL_END_OF_TURN": {
+      // Less than was meant where it may not fall below 1 (虹吸能量), and that can be nothing at all.
+      const by = Number(p.appliedPowerDelta ?? p.powerDelta);
+      return by < 0 ? "weaken" : by > 0 ? "help" : undefined;
+    }
     case "STATUS_EFFECT_APPLIED":
       return /^STUN|DAMAGE_RECEIVED/.test(text(p.effectId)) ? "weaken" : "help";
     case "UNIT_EXHAUSTED":
@@ -55,6 +61,10 @@ function deedOf({ kind, payload: p = {} }: GameEvent): Deed | undefined {
   }
 }
 
+const LED = ["UNIT_MOVED_TO_BASE", "UNIT_MOVED_TO_BATTLEFIELD"];
+/** The unit is not there any more: that is what shows, and not how it was weakened first (存在焦虑 with its echo). */
+const TAKEN = ["UNIT_RETURNED_TO_HAND", "UNIT_BANISHED"];
+
 /** What a spell does is told after one of these. One that asks for something before it leaves the chain (曼舞手雷, 月蚀) has done the rest by then. */
 const DONE = ["STACK_ITEM_RESOLVED", "STACK_ITEM_SUSPENDED", "EFFECT_PLAY_REQUESTED"];
 
@@ -64,18 +74,20 @@ export function planSpells(events: GameEvent[], meId: string, infoOf: InfoOf): S
   /** The spell of each item of the chain. */
   const spells = new Map<string, string>();
   const touched: Hit[] = [];
+  const revealed = new Map<string, GameEvent>();
   for (const event of events) {
     const { kind, payload: p = {} } = event;
     const card = cardOf(event, meId);
     const info = infoOf(card.cardNo);
     const color = colorOf(info);
+    if (kind === "CARD_REVEALED") revealed.set(card.id, event);
     if (color && DONE.includes(kind)) {
       done.set(card.id, color);
       spells.set(text(p.stackItemId), card.id);
     }
     if (color && kind === "STACK_ITEM_RESOLVED") for (const target of targetsOf(event)) touched.push(blank(card.id, target, color, "touch"));
     if (color && kind === "STACK_ITEM_ADDED") {
-      if (targetsOf(event).length || deals(info!, text(p.mode))) plan.cast.push({ ...card, color });
+      if (targetsOf(event).length || deals(info!, text(p.mode))) plan.cast.push({ ...card, color, ...(revealed.has(card.id) ? { revealed: revealed.get(card.id) } : {}) });
       continue;
     }
     const deed = deedOf(event);
@@ -89,7 +101,8 @@ export function planSpells(events: GameEvent[], meId: string, infoOf: InfoOf): S
     if (!look) continue;
     let hit = plan.hits.find((h) => h.target === target && h.source === by);
     if (!hit) plan.hits.push((hit = blank(by, target, look, deed)));
-    if (DEEDS.indexOf(deed) < DEEDS.indexOf(hit.deed)) hit.deed = deed;
+    if (TAKEN.includes(kind) ? hit.deed !== "harm" : DEEDS.indexOf(deed) < DEEDS.indexOf(hit.deed)) hit.deed = deed;
+    if (LED.includes(kind)) hit.led = true;
     if (killed) hit.killed = true;
     if (deed === "banish") hit.banished = true;
     if (kind === "DAMAGE_APPLIED") hit.damage += Number(p.damage);
