@@ -191,6 +191,29 @@ const full = table(
   thing("U1", "甲", 2, "BASE", true), thing("U2", "甲", 3, "BASE", true), thing("U3", "甲", 4, "BATTLEFIELD"), thing("E1", "甲", 0), thing("D1", "甲", 2, "GRAVEYARD"),
   thing("V", "乙", 2, "BATTLEFIELD"), thing("W", "乙", 3, "BATTLEFIELD"), thing("X", "乙", 5), thing("E2", "乙", 0), thing("D2", "乙", 6, "GRAVEYARD"),
 );
+
+test("武装 is moved to another unit by the legend, never put back on its own", () => {
+  const worn = (objectId, on) => ({ ...thing(objectId, "甲", 0), attachedToObjectId: on });
+  const board = (...gear) => table(thing("U1", "甲", 2), thing("U2", "甲", 3), ...gear);
+  /** What each level of the computer aims the ability at, over many tries. */
+  const aims = (position, units, gear, cmdType = "LEGEND_ACT") => {
+    const bindings = [["targetObjectIds", "selectedTargets"]].map(([field, source]) => ({ field, source }));
+    const req = { sourceObjectId: "LEGEND", abilityLabel: "横置：重贴附已贴附武装", minTargetCount: 2, maxTargetCount: 2, targetChoicesByIndex: { 0: list(...units), 1: list(...gear) } };
+    const prompt = { promptId: "p", actionable: true, view: { type: "MAIN_ACTION" }, candidates: [{ action: cmdType, enabled: true, label: "技能", commandTemplate: { cmdType, bindings }, metadata: { sourceRequirements: [req] } }] };
+    return ["normal", "easy"].map((level) => [...new Set(Array.from({ length: 60 }, () => decide(prompt, position, "甲", level).map((o) => o.cmd.targetObjectIds.join()).join()))].sort());
+  };
+  // U1 comes first in the list, but has the only 武装.
+  assert.deepEqual(aims(board(worn("G1", "U1")), ["U1", "U2"], ["G1"]), [["U2,G1"], ["U2,G1"]]);
+  assert.deepEqual(aims(board(worn("G1", "U1"), worn("G2", "U2")), ["U1", "U2"], ["G1", "G2"]), [["U1,G2"], ["U1,G2", "U2,G1"]]);
+  // 魄罗熔炉 takes loose 武装, too.
+  assert.deepEqual(aims(board(worn("G1", "U1"), worn("G2")), ["U1"], ["G1", "G2"]), [["U1,G2"], ["U1,G2"]]);
+  // Nothing to move: the legend stays ready.
+  assert.deepEqual(aims(board(worn("G1", "U1"), worn("G2", "U1")), ["U1"], ["G1", "G2"]), [[""], [""]]);
+  // A unit that borrowed the ability; and 武装 that is a unit for now goes on another one.
+  assert.deepEqual(aims(board(worn("G1", "U1")), ["U1", "U2"], ["G1"], "ACTIVATE_ABILITY"), [["U2,G1"], ["U2,G1"]]);
+  assert.deepEqual(aims(board(worn("G1"), worn("G2", "G1")), ["G1", "U1"], ["G1", "G2"]), [["U1,G1"], ["U1,G1", "U1,G2"]]);
+});
+
 /** The plays the computer would make of a card, best first; the board is `full` unless another is given. */
 const casting = (cardNo, requirement, level = "normal", board = full) => {
   const bindings = [["sourceObjectId", "selectedSource"], ["mode", "selectedMode"], ["targetObjectIds", "selectedTargets"], ["destination", "selectedDestination"], ["optionalCosts", "selectedOptionalCosts"]].map(([field, source]) => ({ field, source }));
