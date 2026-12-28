@@ -2,6 +2,7 @@ import type { Snapshot } from "../../../game/types";
 import { boxOf, byOid, unitOn } from "../../Stage";
 import { chainBox, handBox, lies, standbyBox, still } from "../board";
 import { makeGround } from "../burn";
+import { wornBox } from "../gear/worn";
 import { tellBlow } from "../gpu";
 import type { Kind } from "../kind";
 import type { Box, Scene } from "../kit";
@@ -18,7 +19,7 @@ import { SHADOW } from "./shadow";
 import type { Thrown } from "./thrown";
 import { WIND } from "./wind";
 
-const MAGIC: Record<Color, Magic> = { red: FIRE, blue: LIGHTNING, green: WIND, orange: ROCK, purple: SHADOW, yellow: HOLY };
+export const MAGIC: Record<Color, Magic> = { red: FIRE, blue: LIGHTNING, green: WIND, orange: ROCK, purple: SHADOW, yellow: HOLY };
 
 /** What a spell did already, but is seen and told only when it gets there. */
 type Due = {
@@ -71,10 +72,10 @@ export class Spells implements Kind {
       const { source, target } = hit;
       if (!before.from.has(source)) before.from.set(source, chainBox(scene));
       const el = unitOn(target);
-      const at = el && boxOf(el);
+      const box = el && boxOf(el);
       const left = leaves(hit, was, now);
-      this.flying.set(hit, { at: at && still(scene, at), lies: lies(now, target), left });
-      if (!at || !left) continue;
+      this.flying.set(hit, { at: box ? still(scene, box) : wornBox(scene, target), lies: lies(now, target), left });
+      if (!box || !left) continue;
       const card = (hit.killed || hit.banished) && remains(scene, el);
       if (card) before.kept.set(target, card);
       this.neighbours.note(before.rows, el);

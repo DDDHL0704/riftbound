@@ -82,3 +82,7 @@
 .obj[data-entering] {
   opacity: 0;
 }
+/* A light of its own colour is on it instead (ui/fx/gear). */
+.obj[data-lit] > .card-slot::after {
+  animation: none;
+}
