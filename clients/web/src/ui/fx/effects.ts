@@ -48,7 +48,7 @@ const DOWN = SHOWN + WIND_UP;
 
 /**
  * It rises out of the hand to the middle of the table, large; light breaks out from behind it, and it slams down into
- * its place. When something else happens or the player does something, it lands right away.
+ * its place. When something else happens it falls right away, and once the player does something it is down.
  */
 export class Entrance implements Effect {
   private begun: number;
@@ -64,6 +64,8 @@ export class Entrance implements Effect {
   /** Where it falls from. */
   private from: Box;
   private high = 1.1;
+  /** How much closer the table is than at rest. */
+  private near = 0;
 
   constructor(
     private scene: Scene,
@@ -95,7 +97,7 @@ export class Entrance implements Effect {
     this.gather();
   }
 
-  /** Something else is to be seen or done: it falls into its place now, from wherever it is. */
+  /** Something else is to be seen: it falls into its place now, from wherever it is. */
   hurry() {
     const { now } = this.scene.layer;
     if (now - this.burst >= SHOWN) return;
@@ -103,6 +105,21 @@ export class Entrance implements Effect {
     this.high = this.scale;
     this.burst = now - DOWN;
     this.opened = true;
+  }
+
+  /** The player is about to use the table: the unit itself shows this very moment. Nothing shakes under the pointer. */
+  land() {
+    const end = this.slot();
+    if (this.struck || !end) return;
+    this.burst = this.scene.layer.now - DOWN - FALL;
+    this.touchDown();
+    this.dust(end);
+  }
+
+  private touchDown() {
+    this.struck = true;
+    this.el.remove();
+    this.landed();
   }
 
   /** Light streams in from all sides. */
@@ -137,10 +154,9 @@ export class Entrance implements Effect {
     });
   }
 
-  private strike(at: Box) {
-    const { layer, camera } = this.scene;
+  private dust(at: Box) {
+    const { layer } = this.scene;
     const k = at.w / 100;
-    camera.jolt(at.x, at.y, 9);
     const lying = Math.abs(Math.sin(radians(at.turn))) > 0.7;
     const [hw, hh] = lying ? [(at.w * RATIO) / 2, at.w / 2] : [at.w / 2, (at.w * RATIO) / 2];
     times(110, (i) => {
@@ -189,11 +205,12 @@ export class Entrance implements Effect {
     const turn = radians(at.turn);
     const round = 0.05 * this.base * scale;
 
-    if (b < hit) {
+    if (!this.struck && b < hit) {
       place(this.el, at, scale);
       const lit = b > 0 ? 1 : 0.35 * ramp(t, 0.1, RISE);
       const going = 1 - ramp(b, SHOWN + WIND_UP * 0.5, hit);
-      camera.look(end.x, end.y, 1 + 0.045 * ramp(t, 0, RISE + 0.25));
+      this.near = 0.045 * ramp(t, 0, RISE + 0.25);
+      camera.look(end.x, end.y, 1 + this.near);
       layer.cover("shade", { uEye: [at.x - window.innerWidth / 2, at.y - window.innerHeight / 2], uDark: 0.5 * ramp(t, 0.02, RISE) * mix(0.45, 1, going), uReach: this.base * 1.9 });
       const reach = window.innerHeight * mix(0.36, 0.72, b > 0 ? out(b / 0.3) : 0);
       const beams = lit * going * (b > 0 ? 0.6 + 0.55 * Math.exp(-b * 7) : 1);
@@ -203,13 +220,12 @@ export class Entrance implements Effect {
       return true;
     }
     if (!this.struck) {
-      this.struck = true;
-      this.el.remove();
-      this.landed();
-      this.strike(end);
+      this.touchDown();
+      camera.jolt(end.x, end.y, 9);
+      this.dust(end);
     }
     const a = b - hit;
-    camera.look(end.x, end.y, 1 + 0.045 * (1 - out(a / 0.4)));
+    camera.look(end.x, end.y, 1 + this.near * (1 - out(a / 0.4)));
     const flat: [number, number] = [end.w / 2, (end.w * RATIO) / 2];
     const wide = end.w * 3.2;
     if (a < 0.4) layer.cover("shade", { uEye: [end.x - window.innerWidth / 2, end.y - window.innerHeight / 2], uDark: 0.28 * (1 - ramp(a, 0, 0.4)), uReach: this.base * 1.9 });
@@ -273,15 +289,16 @@ export class Fireball implements Effect {
   /** Lets it fly to where its target is; `hit` is told where that was and from where the ball came. */
   loose(target: () => Box, hit: (at: Box, dx: number, dy: number) => void) {
     this.target = target;
+    this.to = target();
     this.hit = hit;
     this.loosed = this.scene.layer.now;
     this.left = Infinity;
     return this;
   }
 
-  /** It hits nothing: the spell was countered, or its target has gone elsewhere, be it while the ball is in the air. */
+  /** It hits nothing: the spell was countered, or its target has gone elsewhere, be it while the ball is in the air. One that has not been seen yet never is. */
   leave() {
-    this.left = Math.min(this.left, this.scene.layer.now);
+    this.left = this.last ? Math.min(this.left, this.scene.layer.now) : -Infinity;
   }
 
   /** Its way: up out of the hand and round in a bow. `k` from 0 to 1. */
@@ -413,16 +430,17 @@ type Burning = {
   over?: () => void;
 };
 
-/** A card that is no longer on the board stands where it lay until it is hit. */
+/** A card that is no longer on the board stands where it lay until it is hit; one without a picture only keeps its place. */
 export class Stand implements Effect {
   private el = document.createElement("div");
   private struck = false;
 
   constructor(
     { cards }: Scene,
-    private card: Remains,
+    private card: Remains | null,
     private over: () => void,
   ) {
+    if (!card) return;
     this.el.className = "gpufx__card is-standing";
     this.el.style.width = `${card.box.w}px`;
     const picture = document.createElement("img");
@@ -443,7 +461,7 @@ export class Stand implements Effect {
 
   end() {
     this.el.remove();
-    this.card.marks?.remove();
+    this.card?.marks?.remove();
     this.over();
   }
 }

@@ -24,9 +24,11 @@ export function claim(batch: EventBatch, meId: string): Moments {
   return moments;
 }
 
-/** What fire did to a unit, and where on the screen that is told, if it could be seen there. `burnt`: the layer shows it go. */
-export type Blow = { at: { x: number; y: number } | null; target: string; damage: number; killed: boolean; burnt: boolean };
-let show: ((blow: Blow) => void) | null = null;
-/** Numbers and sounds come from here (EventFx), but only the layer knows when the fire gets there: it says so once for each. */
-export const onBlow = (next: typeof show) => void (show = next);
-export const blow = (b: Blow) => show?.(b);
+/** What fire did to a unit. `at`: where on the screen that is told, if it could be seen there. `unit`: it stands there still. `burnt`: the layer shows it go. */
+export type Blow = { at: { x: number; y: number } | null; unit: string | null; damage: number; killed: boolean; burnt: boolean };
+/** Numbers and sounds come from EventFx, but only the layer knows when the fire gets there: it says so, once for each. `wipe`: what is up already is past, too. */
+type Teller = { tell: (blow: Blow) => void; wipe: () => void };
+let teller: Teller | null = null;
+export const setTeller = (next: Teller | null) => void (teller = next);
+export const tellBlow = (blow: Blow) => teller?.tell(blow);
+export const wipeBlows = () => teller?.wipe();

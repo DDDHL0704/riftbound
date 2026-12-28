@@ -42,7 +42,7 @@ export const unitOn = (id: unknown) => {
 
 const flashes = new WeakMap<Element, Map<string, number>>();
 /** Restarts a one-shot CSS animation class on an element, for `ms` or for good; the same one again, before the first has ended, plays in full. */
-function flash(el: Element | null, cls: string, ms?: number, style?: Record<string, string>) {
+export function flash(el: Element | null, cls: string, ms?: number, style?: Record<string, string>) {
   if (!(el instanceof HTMLElement)) return;
   const ends = flashes.get(el) ?? new Map<string, number>();
   clearTimeout(ends.get(cls));

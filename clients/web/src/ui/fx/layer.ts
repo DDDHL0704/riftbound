@@ -54,8 +54,8 @@ export class Layer {
   view = { x: 0, y: 0, zoom: 1, dx: 0, dy: 0 };
   /** For a device that is slow with all of it: fewer pixels, half the specks, no hot air. */
   spare = false;
-  /** Told how long each frame took to come, in milliseconds. */
-  onFrame: (gap: number) => void = () => {};
+  /** Told how long each frame took to come, and when it came, in milliseconds. */
+  onFrame: (gap: number, at: number) => void = () => {};
   /** Told when it cannot draw: no memory for the pictures, or anything else that goes wrong in a frame. */
   onFail: (why: unknown) => void = () => {};
   private gl: WebGL2RenderingContext;
@@ -282,6 +282,8 @@ export class Layer {
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, w, data.length / w, 0, gl.RED, gl.FLOAT, data);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    // Asked for here and in fit() only: the page waits for the answer.
+    if (gl.getError()) throw new Error("no memory for a picture");
     return texture;
   }
   drop(picture: WebGLTexture) {
@@ -298,7 +300,7 @@ export class Layer {
       return this.onFail(why);
     }
     // Last, as it may be the end of this layer.
-    this.onFrame(gap);
+    this.onFrame(gap, at);
   };
 
   private step(gap: number) {

@@ -28,35 +28,35 @@ const enters = (id, cardNo, who = "me", standby = false) => [
 const chain = (sourceObjectId, cardNo, controllerId = "me") => ["STACK_ITEM_ADDED", { sourceObjectId, cardNo, controllerId }];
 const resolved = (sourceObjectId, cardNo, controllerId = "me") => ["STACK_ITEM_RESOLVED", { sourceObjectId, cardNo, controllerId }];
 const damage = (sourceObjectId, targetObjectId, n = 2) => ["DAMAGE_APPLIED", { sourceObjectId, targetObjectId, damage: n }];
-const destroyed = (targetObjectId) => ["UNIT_DESTROYED", { targetObjectId }];
+const destroyed = (targetObjectId, by, dealt = by) => ["UNIT_DESTROYED", { targetObjectId, sourceObjectId: by, destructionAttribution: { source: { objectId: dealt } } }];
 
 /** Plays on a local server, batch by batch as a player's page got them; only the names of the players are changed. */
 const { cards, plays } = JSON.parse(readFileSync(new URL("./gpuFxEvents.json", import.meta.url), "utf8"));
 const played = (name) => {
   const plans = plays[name].map((batch) => plan.planMoments(batch, "me", (no) => cards[no]));
   const all = (key) => plans.flatMap((p) => p[key]);
-  return { entered: all("entered").map((c) => c.cardNo), cast: all("cast").map((c) => c.id), hits: all("hits").map(({ target, damage, killed }) => [target, damage, killed]), done: all("done") };
+  return { entered: all("entered").map((c) => c.cardNo), cast: all("cast").map((c) => c.id), hits: all("hits").map(({ target, damage, killed }) => [target, damage, killed]) };
 };
 
 test("as the server sends it: a big unit enters", () => {
-  assert.deepEqual(played("超能机甲"), { entered: ["OGN·088/298"], cast: [], hits: [], done: [] });
+  assert.deepEqual(played("超能机甲"), { entered: ["OGN·088/298"], cast: [], hits: [] });
 });
 
 test("as the server sends it: an ability of a big unit that is in play already is no entrance, nor a spell", () => {
-  for (const name of ["阿兹尔", "守门者马杜里"]) assert.deepEqual(played(name), { entered: [], cast: [], hits: [], done: ["A-BASE-1"] });
+  for (const name of ["阿兹尔", "守门者马杜里"]) assert.deepEqual(played(name), { entered: [], cast: [], hits: [] });
 });
 
 test("as the server sends it: 曼舞手雷 hits although it stays to be played again", () => {
-  assert.deepEqual(played("曼舞手雷"), { entered: [], cast: ["A-HAND-1"], hits: [["B-HOME-1", 2, false]], done: ["A-HAND-1"] });
+  assert.deepEqual(played("曼舞手雷"), { entered: [], cast: ["A-HAND-1"], hits: [["B-HOME-1", 2, false]] });
 });
 
 test("as the server sends it: 罪恶快感 hits after the choice of the card that sets its damage", () => {
-  assert.deepEqual(played("罪恶快感"), { entered: [], cast: ["A-HAND-1"], hits: [["B-HOME-1", 4, false]], done: ["A-HAND-1"] });
+  assert.deepEqual(played("罪恶快感"), { entered: [], cast: ["A-HAND-1"], hits: [["B-HOME-1", 4, false]] });
 });
 
 test("as the server sends it: 完美谢幕 is fire only when damage is what was chosen", () => {
-  assert.deepEqual(played("完美谢幕：伤害"), { entered: [], cast: ["A-HAND-1"], hits: [["B-HOME-1", 2, false]], done: ["A-HAND-1"] });
-  for (const name of ["完美谢幕：抽牌", "完美谢幕：减战力"]) assert.deepEqual(played(name), { entered: [], cast: [], hits: [], done: ["A-HAND-1"] });
+  assert.deepEqual(played("完美谢幕：伤害"), { entered: [], cast: ["A-HAND-1"], hits: [["B-HOME-1", 2, false]] });
+  for (const name of ["完美谢幕：抽牌", "完美谢幕：减战力"]) assert.deepEqual(played(name), { entered: [], cast: [], hits: [] });
 });
 
 test("as the server sends it: all that are hit at once, and one that is hit six times", () => {
@@ -73,27 +73,33 @@ test("only a red spell that deals damage is a fire spell", () => {
 });
 
 test("a fire spell hits each unit once, with all its damage, and burns the ones it destroys", () => {
-  assert.deepEqual(moments(resolved("f", "FIRE"), damage("f", "x"), damage("f", "y"), damage("f", "x", 3), destroyed("y")).hits, [
+  assert.deepEqual(moments(resolved("f", "FIRE"), damage("f", "x"), damage("f", "y"), damage("f", "x", 3), destroyed("y", "f")).hits, [
     { source: "f", target: "x", damage: 5, killed: false },
     { source: "f", target: "y", damage: 2, killed: true },
   ]);
 });
 
-test("damage from elsewhere to a unit the fire hits keeps its own number", () => {
-  const events = asEvents([resolved("f", "FIRE"), damage("f", "x"), damage("w", "x", 1), destroyed("x")]);
+test("damage from elsewhere to a unit the fire hits keeps its own number, and the death it causes", () => {
+  const events = asEvents([resolved("f", "FIRE"), damage("f", "x"), damage("w", "x", 1), destroyed("x", "f", "w")]);
   const { hits, hitBy } = plan.planMoments(events, "me", (no) => CARDS[no]);
-  assert.equal(hits[0].damage, 2);
-  assert.deepEqual(events.filter((e) => !hitBy.has(e)).map((e) => e.payload.sourceObjectId), ["f", "w"]);
+  assert.deepEqual(hits, [{ source: "f", target: "x", damage: 2, killed: false }]);
+  assert.deepEqual(events.filter((e) => !hitBy.has(e)).map((e) => e.kind), ["STACK_ITEM_RESOLVED", "DAMAGE_APPLIED", "UNIT_DESTROYED"]);
 });
 
-test("a spell that resolved or was countered is done with; letting something pass is not a next step", () => {
-  assert.deepEqual(moments(["PRIORITY_PASSED", {}], resolved("f", "FIRE"), ["STACK_ITEM_COUNTERED", { sourceObjectId: "b" }]).done, ["f", "b"]);
+test("two fires that hit the same unit each have their number; the one that destroys it is the last", () => {
+  assert.deepEqual(moments(resolved("f", "FIRE"), damage("f", "x"), resolved("g", "FIRE"), damage("g", "x", 3), destroyed("x", "g")).hits, [
+    { source: "f", target: "x", damage: 2, killed: false },
+    { source: "g", target: "x", damage: 3, killed: true },
+  ]);
+});
+
+test("letting something pass is not a next step", () => {
   assert.equal(moments(["PRIORITY_PASSED", {}], ["FOCUS_PASSED", {}]).any, false);
   assert.equal(moments(["PRIORITY_PASSED", {}], ["TURN_ENDED", {}]).any, true);
 });
 
 test("other damage and other deaths keep the effects they have", () => {
-  assert.deepEqual(moments(resolved("b", "FROST"), damage("b", "x"), destroyed("x"), resolved("f", "FIRE"), damage("f", "z", 0), damage("w", "v"), destroyed("v")).hits, []);
+  assert.deepEqual(moments(resolved("b", "FROST"), damage("b", "x"), destroyed("x", "b"), resolved("f", "FIRE"), damage("f", "z", 0), damage("w", "v"), destroyed("v", "w")).hits, []);
 });
 
 test("a card burns from where it was hit to its far end, and all of it burns", () => {
@@ -105,10 +111,16 @@ test("a card burns from where it was hit to its far end, and all of it burns", (
   assert.deepEqual(burn.burnMap(0.5, 1, 0.7), map);
 });
 
+/** Tells a new Pace of a frame, `idle` milliseconds after the last thing that played. */
+const clocked = (usual) => {
+  const p = new pace.Pace(usual);
+  let at = 0;
+  return (gap, idle = 0) => p.late(gap, (at += gap + idle));
+};
 /** How many frames it takes until the device counts as too slow; 0 if it never does. */
 const lateAfter = (usual, gaps) => {
-  const p = new pace.Pace(usual);
-  return gaps.findIndex((g) => p.late(g)) + 1;
+  const late = clocked(usual);
+  return gaps.findIndex((g) => late(g)) + 1;
 };
 const run = (n, gap) => Array(n).fill(gap);
 
@@ -124,11 +136,21 @@ test("a few late frames or one long halt say nothing", () => {
 });
 
 test("a whole second of late frames says it, and then a second more is asked for", () => {
-  const p = new pace.Pace(16.7);
-  const at = run(60, 50).map((g, i) => (p.late(g) ? i + 1 : 0)).filter(Boolean);
+  const late = clocked(16.7);
+  const at = run(60, 50).map((g, i) => (late(g) ? i + 1 : 0)).filter(Boolean);
   assert.deepEqual(at, [20, 40, 60]);
   // One that shows a few frames a second even while nothing plays is slow, not a slow screen.
   assert.ok(lateAfter(200, run(10, 200)) > 0);
+});
+
+test("late frames of effects long apart do not add up", () => {
+  const late = clocked(16.7);
+  // Each time a third of a second of them, then ten seconds in which nothing plays.
+  assert.equal(run(20, 0).some((_, i) => run(7, 50).some((g, k) => late(g, i && !k ? 10_000 : 0))), false);
+  // One that shows a frame a second takes its time, but nothing in between is idle.
+  assert.equal(lateAfter(16.7, run(6, 1000)), 6);
+  // Right after one another they do.
+  assert.equal(run(20, 0).some(() => run(7, 50).some((g) => late(g))), true);
 });
 
 test("the screen's own pace is read from frames of which some were late", () => {

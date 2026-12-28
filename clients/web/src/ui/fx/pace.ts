@@ -8,10 +8,15 @@ const SPAN = 1000;
 const FEW = 6;
 /** One long halt counts as no more than this. */
 const HALT = 250;
+/** Frames only come while something plays. After so long a time with nothing, those before it say nothing any more. */
+const IDLE = 3000;
 
 export class Pace {
-  private gaps: number[] = [];
+  /** `idle`: for how long nothing had played by then, all in all. */
+  private frames: { gap: number; idle: number }[] = [];
   private sum = 0;
+  private idle = 0;
+  private last = 0;
   private limit: number;
 
   /** `usual` is the time from one frame to the next while nothing plays. Some screens show only 30 a second; what is slower than that is the device. */
@@ -19,15 +24,17 @@ export class Pace {
     this.limit = Math.max(22, Math.min(usual, 34) * 1.5);
   }
 
-  /** Takes the time since the last frame, in milliseconds. True once the device cannot keep up; it then counts afresh. */
-  late(time: number) {
+  /** Takes the time since the last frame, and what time it is, in milliseconds. True once the device cannot keep up; it then counts afresh. */
+  late(time: number, at: number) {
     const gap = Math.min(time, HALT);
-    this.gaps.push(gap);
+    if (this.last) this.idle += Math.max(0, at - time - this.last);
+    this.last = at;
+    this.frames.push({ gap, idle: this.idle });
     this.sum += gap;
-    while (this.gaps.length > FEW && this.sum - this.gaps[0] >= SPAN) this.sum -= this.gaps.shift()!;
-    const late = this.gaps.filter((g) => g > this.limit);
-    if (this.sum < SPAN || late.length < FEW || late.reduce((a, b) => a + b, 0) < this.sum * 0.6) return false;
-    this.gaps = [];
+    while (this.idle - this.frames[0].idle > IDLE || (this.frames.length > FEW && this.sum - this.frames[0].gap >= SPAN)) this.sum -= this.frames.shift()!.gap;
+    const late = this.frames.filter((f) => f.gap > this.limit);
+    if (this.sum < SPAN || late.length < FEW || late.reduce((sum, f) => sum + f.gap, 0) < this.sum * 0.6) return false;
+    this.frames = [];
     this.sum = 0;
     return true;
   }

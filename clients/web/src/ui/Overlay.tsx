@@ -12,8 +12,8 @@ import { rewoundTo } from "./Rewind";
 import { chainTargets } from "../game/chainTargets";
 import { Coach, useFirstTip } from "./Guide";
 import { setStopAtEveryWindow, useStopAtEveryWindow } from "./table/hooks";
-import { unitOn } from "./Stage";
-import { claim, onBlow } from "./fx/gpu";
+import { flash, unitOn } from "./Stage";
+import { claim, setTeller, type Blow } from "./fx/gpu";
 import type { Cast } from "./fx/plan";
 
 const TEMPO: { action: string; label: string }[] = [
@@ -194,16 +194,9 @@ function sparks(count: number, reach: number) {
   });
 }
 
-/** Restarts a one-shot CSS animation class on an element (used for hit shakes and score pops). */
-function flash(el: Element | null, cls: string, ms: number) {
-  if (!el) return;
-  el.classList.remove(cls);
-  void (el as HTMLElement).offsetWidth;
-  el.classList.add(cls);
-  setTimeout(() => el.classList.remove(cls), ms);
-}
-
 let fxSeq = 0;
+/** The end of a match, or of a game before the last of a series. */
+const ENDS = ["MATCH_WON", "MATCH_DRAWN", "GAME_WON"];
 
 /** Short-lived marks where events land: damage numbers, destroyed units, points scored. */
 export function EventFx({ meId }: { meId: string }) {
@@ -219,6 +212,8 @@ export function EventFx({ meId }: { meId: string }) {
       const fresh = client.state.eventBatches.filter((b) => b.seq > lastSeq);
       if (!fresh.length) return;
       lastSeq = fresh[fresh.length - 1].seq;
+      // Only what ended the game is still to be seen after it.
+      if (fresh.some((b) => b.events.some((e) => ENDS.includes(e.kind)))) wipe();
       // What the layer draws brings its own feedback, when it gets there.
       const shown = fresh.map((b) => claim(b, meId));
       show(
@@ -226,16 +221,22 @@ export function EventFx({ meId }: { meId: string }) {
         shown.flatMap((s) => [...s.entered, ...s.cast]),
       );
     });
-    onBlow(({ at, target, damage, killed, burnt }) => {
+    const tell = ({ at, unit, damage, killed, burnt }: Blow) => {
       cue("hit");
       if (killed) cue("destroy");
-      flash(unitOn(target), "fx-hit", 520);
+      flash(unitOn(unit), "fx-hit", 520);
       if (!at) return;
       // Never off the top of the screen.
       const y = Math.max(at.y, 92);
       rise([{ id: ++fxSeq, x: at.x, y, lit: true, text: `−${damage}`, tone: "damage" }, ...(killed ? [{ id: ++fxSeq, x: at.x, y: y - 56, lit: true, text: "摧毁", tone: "destroy" as const }] : [])]);
       if (killed && !burnt) burst([{ id: ++fxSeq, x: at.x, y, tone: "destroy", bits: sparks(16, 78) }]);
-    });
+    };
+    const wipe = () => {
+      setItems((cur) => (cur.length ? [] : cur));
+      setBursts((cur) => (cur.length ? [] : cur));
+      for (const el of document.querySelectorAll(".fx-hit")) el.classList.remove("fx-hit");
+    };
+    setTeller({ tell, wipe });
     const rise = (next: Fx[]) => {
       if (!next.length) return;
       setItems((cur) => [...cur, ...next]);
@@ -308,7 +309,7 @@ export function EventFx({ meId }: { meId: string }) {
     };
     return () => {
       unsubscribe();
-      onBlow(null);
+      setTeller(null);
     };
   }, [meId]);
 
