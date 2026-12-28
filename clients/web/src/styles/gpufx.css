@@ -1,0 +1,60 @@
+/* ---------- effects drawn by the graphics card (ui/fx) ---------- */
+
+/* Over the cards, the hand and the buttons; below the boxes, the numbers that rise and everything that asks something. */
+.gpufx {
+  position: fixed;
+  inset: 0;
+  z-index: 29;
+  pointer-events: none;
+}
+.gpufx__cards,
+.gpufx > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* It goes with the table when the page is scrolled (ui/fx/layer.ts). */
+.gpufx__cards {
+  top: var(--scrolled, 0);
+}
+.gpufx__card,
+.gpufx__marks {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
+}
+.gpufx__card > * {
+  display: block;
+  width: 100%;
+}
+.gpufx__card > img {
+  aspect-ratio: 1 / var(--card-ratio);
+  border-radius: 5%;
+  object-fit: cover;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+.gpufx__card.is-standing > img {
+  box-shadow: none;
+}
+/* Hot air (ui/fx/haze.ts). */
+.gpufx__haze {
+  position: absolute;
+  top: 0;
+  left: 0;
+  backdrop-filter: url("#gpufx-haze");
+  mask-image: radial-gradient(closest-side, #000 45%, transparent);
+}
+/* A number over fire. */
+.fx__item--damage.is-lit {
+  color: #fff;
+  font-size: 40px;
+  -webkit-text-stroke: 7px #3d0d06;
+  paint-order: stroke fill;
+  text-shadow: 0 3px 12px #3d0d06;
+}
+/* The unit is in play already; its card is still on the way. */
+.obj[data-entering] {
+  opacity: 0;
+}

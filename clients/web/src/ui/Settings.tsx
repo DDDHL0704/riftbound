@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { MOTION_SPEEDS, setMotionSpeed, useMotionSpeed, type MotionSpeed } from "../game/motion";
+import { BATTLE_FX, MOTION_SPEEDS, setBattleFx, setMotionSpeed, useBattleFx, useMotionSpeed, type BattleFx, type MotionSpeed } from "../game/motion";
 import { setFriendOnlineAlert, setTabAlert, setTurnChime, useFriendOnlineAlert, useTabAlert, useTurnChime } from "../game/prefs";
 import { cue, setAmbienceEnabled, setSoundEnabled, setSoundVolume, useAmbienceEnabled, useSoundEnabled, useSoundVolume } from "../game/sound";
 import { client } from "../net/client";
@@ -35,6 +35,7 @@ export function SettingsPage({ avatarCardNo, onClose, onChanged }: { avatarCardN
   const autoPass = useAutoPassPreference();
   const endTurnCheck = useEndTurnCheckPreference();
   const motion = useMotionSpeed();
+  const battleFx = useBattleFx();
   const sound = useSoundEnabled();
   const volume = useSoundVolume();
   const turnChime = useTurnChime();
@@ -117,6 +118,10 @@ export function SettingsPage({ avatarCardNo, onClose, onChanged }: { avatarCardN
               <div className="prefs__row">
                 <span>动画速度</span>
                 <Seg<MotionSpeed> label="动画速度" value={motion} options={MOTION_SPEEDS} onChange={setMotionSpeed} />
+              </div>
+              <div className="prefs__row">
+                <span>战斗特效</span>
+                <Seg<BattleFx> label="战斗特效" value={battleFx} options={BATTLE_FX} onChange={setBattleFx} />
               </div>
               <TableLook />
             </section>

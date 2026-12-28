@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { MOTION_SPEEDS, setMotionSpeed, useMotionSpeed, type MotionSpeed } from "../game/motion";
+import { BATTLE_FX, MOTION_SPEEDS, setBattleFx, setMotionSpeed, useBattleFx, useMotionSpeed, type BattleFx, type MotionSpeed } from "../game/motion";
 import { setTurnChime, useTurnChime } from "../game/prefs";
 import { cue, setAmbienceEnabled, setSoundEnabled, setSoundVolume, useAmbienceEnabled, useSoundEnabled, useSoundVolume } from "../game/sound";
 import { setAutoPass, setEndTurnCheck, useAutoPassPreference, useEndTurnCheckPreference } from "./table/hooks";
@@ -199,6 +199,7 @@ export function SettingsPanel({ onClose, onGuide }: { onClose: () => void; onGui
   const autoPass = useAutoPassPreference();
   const endTurnCheck = useEndTurnCheckPreference();
   const motion = useMotionSpeed();
+  const battleFx = useBattleFx();
   const panel = useRef<HTMLDivElement>(null);
   useDialogFocus(panel);
   return (
@@ -215,6 +216,10 @@ export function SettingsPanel({ onClose, onGuide }: { onClose: () => void; onGui
       <div className="settings__row">
         动画速度
         <Seg<MotionSpeed> label="动画速度" value={motion} options={MOTION_SPEEDS} onChange={setMotionSpeed} />
+      </div>
+      <div className="settings__row">
+        战斗特效
+        <Seg<BattleFx> label="战斗特效" value={battleFx} options={BATTLE_FX} onChange={setBattleFx} />
       </div>
       <TableLook />
       <label className="settings__row">
