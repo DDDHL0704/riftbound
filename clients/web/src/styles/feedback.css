@@ -197,6 +197,20 @@
     transform: translate(-50%, -140%) scale(1);
   }
 }
+/* Without motion they stay where they are, and go. */
+@keyframes fx-stay {
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx__item {
+    animation-name: fx-stay;
+  }
+}
 
 .pickbar__stepper {
   display: flex;

@@ -195,8 +195,6 @@ function sparks(count: number, reach: number) {
 }
 
 let fxSeq = 0;
-/** The end of a match, or of a game before the last of a series. */
-const ENDS = ["MATCH_WON", "MATCH_DRAWN", "GAME_WON"];
 
 /** Short-lived marks where events land: damage numbers, destroyed units, points scored. */
 export function EventFx({ meId }: { meId: string }) {
@@ -212,8 +210,6 @@ export function EventFx({ meId }: { meId: string }) {
       const fresh = client.state.eventBatches.filter((b) => b.seq > lastSeq);
       if (!fresh.length) return;
       lastSeq = fresh[fresh.length - 1].seq;
-      // Only what ended the game is still to be seen after it.
-      if (fresh.some((b) => b.events.some((e) => ENDS.includes(e.kind)))) wipe();
       // What the layer draws brings its own feedback, when it gets there.
       const shown = fresh.map((b) => claim(b, meId));
       show(

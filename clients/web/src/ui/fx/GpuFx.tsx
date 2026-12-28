@@ -24,14 +24,15 @@ type Props = {
   game: string;
 };
 
-/** What the old board had where something happens: cards that leave it, and the places of those beside them. */
+/** What the old board had where something happens: cards that leave it, and the places of all in the same row. */
 type Before = {
   moments: Pick<Moments, "entered" | "cast" | "hits">;
   from: Map<string, Box>;
   places: Map<string, Box>;
   remains: Map<string, Remains>;
-  beside: { el: HTMLElement; x: number; y: number }[];
+  rows: Map<HTMLElement, Map<HTMLElement, Place>>;
 };
+type Place = { x: number; y: number };
 /** Damage that is dealt already, but told only when the fire gets there. */
 type Due = {
   /** Where the unit was seen last, if it was: that is where it is told, wherever the unit goes. */
@@ -41,8 +42,8 @@ type Due = {
   left: boolean;
   ball?: Fireball;
 };
-/** Cards kept where they were, until all that go beside them are gone. */
-type Held = { cards: Set<HTMLElement>; going: number };
+/** Cards kept where they were, until all that go beside them are gone; and what lies in each of their rows in the meantime. */
+type Held = { cards: Set<HTMLElement>; rows: Map<HTMLElement, HTMLElement[]>; going: number };
 
 /** What stands on a unit in the corners of its card. */
 const NUMBERS = ".card__power, .card__damage, .card__boon, .card__empower, .card__stun";
@@ -51,6 +52,8 @@ const BURNING = { full: 4, spare: 2 };
 
 /** What this device has shown it can do, for as long as the page is open: it does not start over with every table. */
 const device = { able: true, spare: false, offIn: "" };
+
+const inRow = (row: HTMLElement) => [...row.querySelectorAll<HTMLElement>(":scope > .obj")];
 
 /** Where a card lies by the rules, wherever that is on the screen. */
 function lies({ players }: Snapshot, id: string) {
@@ -78,6 +81,8 @@ export class GpuFx extends Component<Props> {
   /** What is on its way to a unit. */
   private flying = new Map<Hit, Due>();
   private held = new Set<Held>();
+  /** Where the held ones stood before the board changed again. */
+  private stood = new Map<HTMLElement, Place>();
   private burning = 0;
 
   componentDidMount() {
@@ -190,6 +195,7 @@ export class GpuFx extends Component<Props> {
     const { snapshot, meId, batches, quiet, game } = this.props;
     // Events come ahead of the board they lead to: they wait for it.
     if (snapshot === prev.snapshot && !quiet) return null;
+    this.stood = new Map([...this.held].flatMap((h) => [...h.cards]).map((el) => [el, this.place(el)]));
     const fresh = batches.filter((b) => b.seq > this.seen);
     this.seen = batches.at(-1)?.seq ?? this.seen;
     if (quiet || game !== prev.game || fresh.some((b) => b.events.some((e) => e.kind === "MATCH_REWOUND"))) return "stop";
@@ -199,7 +205,7 @@ export class GpuFx extends Component<Props> {
     const from = new Map([...moments.entered, ...moments.cast].map((c) => [c.id, this.handBox(c)]));
     const places = new Map<string, Box>();
     const remains = new Map<string, Remains>();
-    const beside: Before["beside"] = [];
+    const rows: Before["rows"] = new Map();
     for (const { id } of moments.cast) {
       const left = this.remains(byOid(id));
       if (left) remains.set(id, left);
@@ -214,9 +220,10 @@ export class GpuFx extends Component<Props> {
       if (!leaves(hit, prev.snapshot, snapshot)) continue;
       const left = hit.killed && this.remains(el);
       if (left) remains.set(target, left);
-      for (const near of el.parentElement?.querySelectorAll<HTMLElement>(":scope > .obj") ?? []) if (near !== el && !beside.some((b) => b.el === near)) beside.push({ el: near, ...this.place(near) });
+      const row = el.parentElement!;
+      if (!rows.has(row)) rows.set(row, new Map(inRow(row).map((card) => [card, this.place(card)])));
     }
-    return { moments, from, places, remains, beside };
+    return { moments, from, places, remains, rows };
   }
 
   componentDidUpdate(prev: Props, _state: unknown, before: Before | "stop" | null) {
@@ -241,6 +248,7 @@ export class GpuFx extends Component<Props> {
         this.fail(why);
       }
     }
+    if (snapshot !== prev.snapshot) this.unhold();
     // The ball of a spell that is no longer on the chain, and has not been thrown, goes out. What became of the spell may be hidden.
     for (const [id, { ball }] of this.balls) {
       if (snapshot.stack.some((item) => item.sourceObjectId === id)) continue;
@@ -263,7 +271,7 @@ export class GpuFx extends Component<Props> {
     tellBlow({ at: due.at && this.edge(due.at), unit: due.left ? null : hit.target, damage: hit.damage, killed: hit.killed, burnt });
   }
 
-  private show(scene: Scene, { moments, from, remains, beside }: Before) {
+  private show(scene: Scene, { moments, from, remains, rows }: Before) {
     const { layer, camera } = scene;
     // What comes next does not wait for a card that is still in the air.
     for (const { card } of this.landing.values()) card.hurry();
@@ -291,7 +299,7 @@ export class GpuFx extends Component<Props> {
       if (left) layer.play(new Burn(scene, left, { wait: 0, lasts: 0.5, lit: [0.5, 0], lift: left.box.w * 0.5 }));
       this.balls.set(c.id, { from: at, ball: this.ball(scene, at) });
     }
-    const held: Held = { cards: new Set(), going: 0 };
+    const held: Held = { cards: new Set(), rows: new Map(), going: 0 };
     let shaken = false;
     const starts = new Map<string, { from: Box; ball: Fireball | null }>();
     for (const hit of moments.hits) {
@@ -322,7 +330,7 @@ export class GpuFx extends Component<Props> {
       const ball = start.ball?.waits() ? start.ball : this.ball(scene, start.from);
       due.ball = ball.loose(where, struck);
     }
-    if (held.going) this.hold(held, beside);
+    if (held.going) this.hold(held, rows);
   }
 
   /** How a card that is gone from there goes: it burns, or stands until it is hit and breaks. Without a picture, and of a unit that lives on elsewhere, only its place stays until then. */
@@ -402,22 +410,47 @@ export class GpuFx extends Component<Props> {
   private still = <P extends { x: number; y: number; w?: number }>(at: P) => this.scene?.camera.still(at) ?? at;
 
   /** The cards beside one that burns do not move into its place before it is gone. */
-  private hold(held: Held, beside: Before["beside"]) {
-    for (const { el, x, y } of beside) {
-      if (!el.isConnected) continue;
-      // The last to hold a card has it.
-      for (const other of this.held) other.cards.delete(el);
-      el.style.transition = "none";
-      el.style.translate = "none";
-      const now = this.place(el);
-      el.style.translate = `${x - now.x}px ${y - now.y}px`;
-      held.cards.add(el);
+  private hold(held: Held, rows: Before["rows"]) {
+    for (const [row, places] of rows) {
+      const cards = inRow(row);
+      // One that came at the same time stands in their way.
+      if (cards.some((el) => !places.has(el))) continue;
+      held.rows.set(row, cards);
+      for (const el of cards) {
+        // The last to hold a card has it.
+        for (const other of this.held) other.cards.delete(el);
+        this.keep(el, places.get(el)!);
+        held.cards.add(el);
+      }
     }
     this.held.add(held);
   }
+  /** A card more or less in a row, and those held there would lie over others: they go to their own places now. */
+  private unhold() {
+    for (const { cards, rows } of this.held)
+      for (const [row, had] of rows) {
+        const now = inRow(row);
+        if (now.length === had.length && now.every((el) => had.includes(el))) continue;
+        rows.delete(row);
+        const free = now.filter((el) => cards.delete(el));
+        for (const el of free) this.keep(el, this.stood.get(el)!);
+        // They are seen there first, or there is nothing to move from.
+        void row.offsetWidth;
+        this.settle(free);
+      }
+  }
+  private keep(el: HTMLElement, { x, y }: Place) {
+    el.style.transition = "none";
+    el.style.translate = "none";
+    const now = this.place(el);
+    el.style.translate = `${x - now.x}px ${y - now.y}px`;
+  }
   private release(held: Held) {
     this.held.delete(held);
-    for (const el of held.cards) {
+    this.settle(held.cards);
+  }
+  private settle(cards: Iterable<HTMLElement>) {
+    for (const el of cards) {
       el.style.transition = "translate 0.28s ease-out";
       el.style.translate = "0px 0px";
       const done = () => !this.holds(el) && ["transition", "translate"].forEach((p) => el.style.removeProperty(p));
