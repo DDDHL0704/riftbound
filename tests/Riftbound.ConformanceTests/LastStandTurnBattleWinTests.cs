@@ -321,7 +321,7 @@ public sealed class LastStandTurnBattleWinTests
     }
 
     [Fact]
-    public async Task ANewTokenReusingTheSamePublicIdAndGenerationCannotInheritTheCeasedTokensReward()
+    public async Task ReplayingTheSameSpellCreatesADistinctTokenWithoutTheCeasedTokensReward()
     {
         var state = RadGearTestPosition.Put(Position(enemyNo: "OGN·010/298"), "SUMMON", "OGN·094/298", "P1", "HAND");
         state = RadGearTestPosition.Put(state, "ANNIE", "OGS·010/024", "P1", "HAND");
@@ -346,7 +346,7 @@ public sealed class LastStandTurnBattleWinTests
         var recreated = game.Events().Last(entry => entry.Event.Kind == "UNIT_TOKEN_CREATED");
         var fresh = game.State.CardObjects[(string)recreated.Event.Payload["tokenObjectId"]!];
         Assert.Equal(original.TokenFactoryCardNo, fresh.TokenFactoryCardNo);
-        Assert.Equal(original.ObjectId, fresh.ObjectId); Assert.Equal(original.ObjectGeneration, fresh.ObjectGeneration); Assert.Equal(3, fresh.Power);
+        Assert.NotEqual(original.ObjectId, fresh.ObjectId); Assert.Equal(original.ObjectGeneration, fresh.ObjectGeneration); Assert.Equal(3, fresh.Power);
         await game.Act("P1", new MoveUnitCommand(fresh.ObjectId, "BASE", "BATTLEFIELD:OTHER", []));
         for (var i = 0; game.State.FocusPlayerId is { } focus; i++) {
             Assert.InRange(i, 0, 3); await game.Act(focus, new PassFocusCommand());

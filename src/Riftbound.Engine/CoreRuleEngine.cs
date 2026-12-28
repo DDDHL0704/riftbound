@@ -183,6 +183,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             completed = RecordLevelTargetHistory(state, completed);
             completed = RecordUnitEventTurnPlayHistory(state, completed);
             completed = RecordUnfinishedDamage(completed);
+            // A paused choice replays from its origin. Only the completed command commits its allocations.
+            if (completed.Accepted && RuleChoices.Value?.LastTokenNumbers is { } numbers)
+                completed = completed with { State = completed.State with { LastTokenNumbers = numbers } };
             return ValueTask.FromResult(RecordPaidPermanentPlayHistory(state, completed));
         }
 
@@ -26620,23 +26623,38 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             .ToArray();
     }
 
+    // A publicly cast spell may already be back in the deck when its token first appears.
+    private static string RecycledSpellTokenPrefix(string sourceId) => "RECAST-" + MatchStateHasher.HashValue(sourceId);
+
     private static string NextTokenObjectId(
         IReadOnlyDictionary<string, PlayerZones> playerZones,
         IReadOnlyDictionary<string, CardObjectState> cardObjects,
         string sourceObjectId,
         int initialTokenNumber)
     {
-        var tokenNumber = Math.Max(1, initialTokenNumber);
+        var frame = RuleChoices.Value!;
+        var prefix = sourceObjectId;
+        if (cardObjects.TryGetValue(sourceObjectId, out var source)
+            && (source.IsFaceDown || playerZones.Values.Any(z => z.Hand.Contains(sourceObjectId)
+                || z.MainDeck.Contains(sourceObjectId) || z.RuneDeck.Contains(sourceObjectId))))
+            prefix = "PUBLIC";
+        // Echo clears the recycle instruction on each execution. It stays on the original play.
+        else if (frame.Origin.StackItems.Any(play => play.SourceObjectId == sourceObjectId
+            && play.AfterPlayRecycle is not null && !BanishesAfterPlay(play)))
+            prefix = RecycledSpellTokenPrefix(sourceObjectId);
+
+        // A departed token can still be named by a skill, a modifier or a turn record (CN 186.1).
+        var numbers = frame.LastTokenNumbers ??= frame.Origin.LastTokenNumbers?.ToDictionary() ?? new(StringComparer.Ordinal);
+        var number = Math.Max(initialTokenNumber, checked(numbers.GetValueOrDefault(prefix) + 1));
         while (true)
         {
-            var candidate = $"{sourceObjectId}-TOKEN-{tokenNumber:000}";
-            if (!cardObjects.ContainsKey(candidate)
-                && !IsObjectIdInAnyZone(playerZones, candidate))
+            var candidate = $"{prefix}-TOKEN-{number:000}";
+            if (!cardObjects.ContainsKey(candidate) && !IsObjectIdInAnyZone(playerZones, candidate))
             {
+                numbers[prefix] = number;
                 return candidate;
             }
-
-            tokenNumber++;
+            number = checked(number + 1);
         }
     }
 
@@ -26714,7 +26732,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     resultingPower,
                     appliedOrder,
                     snapshotMight) { ChosenNegativeMight = replacement,
-                        CeasedSource = SelfAbilitySourceRules.ModifierSource(stackItem) })
+                        CeasedSource = SelfAbilitySourceRules.ModifierSource(stackItem),
+                        TokenSourceGeneration = powerState?.CardObjects.GetValueOrDefault(stackItem.SourceObjectId) is { } source
+                            && IsTokenObject(source) ? source.ObjectGeneration : null })
                 .ToArray();
         var nextTargetState = targetState with
         {
@@ -26756,7 +26776,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         int requestedPowerDelta,
         int resultingPower,
         int minimumPower = 0,
-        CeasedSelfAbilitySource? ceasedSource = null)
+        CeasedSelfAbilitySource? ceasedSource = null,
+        long? tokenSourceGeneration = null)
     {
         var appliedPowerDelta = resultingPower - targetState.Power;
         var appliedOrder = appliedPowerDelta == 0 ? 0 : NextPowerModifierAppliedOrder(targetState);
@@ -26783,7 +26804,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     requestedPowerDelta,
                     minimumPower,
                     resultingPower,
-                    appliedOrder) { CeasedSource = ceasedSource })
+                    appliedOrder) { CeasedSource = ceasedSource, TokenSourceGeneration = tokenSourceGeneration })
                 .ToArray();
 
         return targetState with

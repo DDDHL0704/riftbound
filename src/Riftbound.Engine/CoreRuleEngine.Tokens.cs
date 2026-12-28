@@ -2,6 +2,12 @@ using Riftbound.Contracts;
 
 namespace Riftbound.Engine;
 
+public sealed partial record MatchState
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, int>? LastTokenNumbers { get; init; }
+}
+
 public sealed partial class CoreRuleEngine
 {
     private static bool IsTokenObject(CardObjectState card) =>
@@ -98,7 +104,7 @@ public sealed partial class CoreRuleEngine
                     result.State.Tick, factory!, result.State.Tick) : null;
         }
         MovementObserverContext? BindMovement(string id, MovementObserverContext? movement)
-            => movement is { Kind: TriggerKinds.UnitMovedOtherFriendlyPowerModifier }
+            => movement is { Kind: TriggerKinds.UnitMovedOtherFriendlyPowerModifier, CeasedSource: null }
                 && departed.Contains(id) && before.CardObjects[id].ObjectGeneration == movement.SourceGeneration
                 ? movement with { CeasedSource = DepartingSource(id, movement.CardNo) } : movement;
         var state = result.State with { ObjectLocations = result.State.ObjectLocations
@@ -115,15 +121,18 @@ public sealed partial class CoreRuleEngine
                 MovementObserver = BindMovement(t.SourceObjectId, t.MovementObserver),
                 FieldContext = Invalidate(t.SourceObjectId, t.FieldContext),
                 HeldContext = MarkCeasedUnitHeld(before, departed, t.SourceObjectId, t.HeldContext) }).ToArray() };
+        bool NeedsReceipt(PowerModifierLedgerEntry modifier)
+            => modifier.CeasedSource is null && modifier.SourceObjectId is { } id && modifier.SourceCardNo is not null
+                && departed.Contains(id) && modifier.TokenSourceGeneration == before.CardObjects[id].ObjectGeneration;
+
         Dictionary<string, CardObjectState>? updated = null;
         foreach (var (target, card) in state.CardObjects)
         {
             var modifiers = card.UntilEndOfTurnPowerModifiers;
-            if (modifiers.Count == 0 || !modifiers.Any(m => m.SourceObjectId is { } id && departed.Contains(id))) continue;
+            if (modifiers.Count == 0 || !modifiers.Any(NeedsReceipt)) continue;
             updated ??= state.CardObjects.ToDictionary();
             updated[target] = card with { UntilEndOfTurnPowerModifiers = modifiers.Select(m =>
-                m.SourceObjectId is { } id && departed.Contains(id) && m.SourceCardNo is { } face
-                    ? m with { CeasedSource = DepartingSource(id, face) } : m).ToArray() };
+                NeedsReceipt(m) ? m with { CeasedSource = DepartingSource(m.SourceObjectId!, m.SourceCardNo!) } : m).ToArray() };
         }
         if (updated is not null) state = state with { CardObjects = updated };
         // Preserve the originally declared participant identities. The current

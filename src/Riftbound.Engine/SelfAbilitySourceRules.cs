@@ -23,6 +23,7 @@ internal static class SelfAbilitySourceRules
     internal static bool ValidResolvedModifier(MatchState state, PowerModifierLedgerEntry modifier)
         => modifier.CeasedSource is { } source && modifier.Duration == "UNTIL_END_OF_TURN"
             && modifier.SourceObjectId == source.Source.ObjectId && modifier.SourceCardNo == source.CardNo
+            && (modifier.TokenSourceGeneration is null || modifier.TokenSourceGeneration == source.Source.Generation)
             && Valid(state, source.Source, source.CardNo, source.FaceRevision, source.AcquiredTick,
                 source.TokenFactoryCardNo, source, usesPrintedFace: true, ceasedAsCost: true);
 

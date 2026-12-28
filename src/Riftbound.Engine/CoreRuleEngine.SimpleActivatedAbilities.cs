@@ -570,7 +570,9 @@ public sealed partial class CoreRuleEngine
                     var next = ApplyDirectUntilEndPowerModifier(
                         target, targetId, item.SourceObjectId, item.CardNo, item.EffectKind,
                         "CoreRuleEngine.ResolveSimpleActivationEffect.PrismwingFlock", spec.ExistingBoonPowerBonus,
-                        target.Power + spec.ExistingBoonPowerBonus, ceasedSource: SelfAbilitySourceRules.ModifierSource(item));
+                        target.Power + spec.ExistingBoonPowerBonus, ceasedSource: SelfAbilitySourceRules.ModifierSource(item),
+                        tokenSourceGeneration: item.SimpleActivation!.SourceTokenFactoryCardNo is not null
+                            ? item.SimpleActivation.Source.Generation : null);
                     cards[targetId] = next;
                     events.Add(new("POWER_MODIFIED_UNTIL_END_OF_TURN", "已有增益的单位本回合战力提高",
                         new Dictionary<string, object?> {
