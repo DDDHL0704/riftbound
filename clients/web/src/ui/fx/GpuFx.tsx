@@ -1,22 +1,24 @@
 import { Component, createRef } from "react";
 import { cardInfo } from "../../game/cards";
 import { gameOver } from "../../game/endReason";
+import { onEffectsChange } from "../../game/motion";
 import type { Snapshot } from "../../game/types";
 import type { EventBatch } from "../../net/client";
-import { boxOf, byOid, unitOn } from "../Stage";
+import { boxOf, byOid, centre, unitOn } from "../Stage";
+import { makeGround } from "./burn";
 import { Camera } from "./camera";
-import { Blast, Burn, Entrance, Fireball, FLIGHT, type Box, type Remains, type Scene } from "./effects";
-import { gpuFx, gpuWanted, setGpuReady } from "./gpu";
+import { Blast, Burn, Entrance, Fireball, FLIGHT, Stand, type Box, type Remains, type Scene } from "./effects";
+import { blow, claim, gpuFx, gpuWanted, setGpuReady, type Blow } from "./gpu";
 import { Haze } from "./haze";
 import { Layer } from "./layer";
 import { Pace, usualGap } from "./pace";
-import { planMoments, type Cast, type Moments } from "./plan";
+import type { Cast, Hit, Moments } from "./plan";
 
 type Props = {
   snapshot: Snapshot;
   meId: string;
   batches: EventBatch[];
-  /** The opening or the mulligan covers the table. */
+  /** The opening or the mulligan covers the table, or the server cannot be reached: what came in until then is past. */
   quiet?: boolean;
   /** Which game this is: one in which the device could not keep up is played out without the layer. */
   game: string;
@@ -24,18 +26,28 @@ type Props = {
 
 /** What the old board had where something happens: cards that leave it, and the places of those beside them. */
 type Before = {
-  moments: Moments;
+  moments: Pick<Moments, "entered" | "cast" | "hits" | "done">;
   from: Map<string, Box>;
   places: Map<string, Box>;
   remains: Map<string, Remains>;
   beside: { el: HTMLElement; x: number; y: number }[];
 };
+/** Cards kept where they were, until all that burn beside them are gone. */
+type Held = { cards: Set<HTMLElement>; burning: number };
 
 /** What stands on a unit in the corners of its card. */
 const NUMBERS = ".card__power, .card__damage, .card__boon, .card__empower, .card__stun";
+/** So many cards burn at a time; more of them only break apart. */
+const BURNING = { full: 4, spare: 2 };
 
 /** What this device has shown it can do, for as long as the page is open: it does not start over with every table. */
-const device = { able: true, spare: false, slowIn: "" };
+const device = { able: true, spare: false, offIn: "" };
+
+/** Where a card lies by the rules, wherever that is on the screen. */
+function lies({ players }: Snapshot, id: string) {
+  for (const { objects } of Object.values(players)) if (objects[id]) return `${objects[id].location?.zone} ${objects[id].location?.battlefieldObjectId ?? ""}`;
+  return "";
+}
 
 /**
  * Effects drawn by the graphics card over the table: a big unit entering, a fire spell and what it hits, a card burning
@@ -47,43 +59,57 @@ export class GpuFx extends Component<Props> {
   private cards = createRef<HTMLDivElement>();
   private scene: Scene | null = null;
   private starting = 0;
+  private unsubscribe = () => {};
   private seen = this.props.batches.at(-1)?.seq ?? 0;
   /** Big units whose cards are still in the air, and balls of fire not yet thrown. */
   private landing = new Map<string, { card: Entrance; place: HTMLElement }>();
   private balls = new Map<string, { from: Box; ball: Fireball }>();
-  /** Cards kept where they were, until the one that left has burnt. */
-  private held = new Set<HTMLElement>();
+  /** What is on its way to a unit: told when it gets there, and never if it does not. */
+  private flying = new Map<Hit, { blow: Blow; lies: string; ball?: Fireball }>();
+  private held = new Set<Held>();
+  private burning = 0;
 
   componentDidMount() {
     document.addEventListener("visibilitychange", this.clear);
     for (const act of ["pointerdown", "keydown"]) document.addEventListener(act, this.hurry, true);
+    // Switched off, or less motion asked for: that counts from now on, not from the next thing that happens.
+    this.unsubscribe = onEffectsChange(() => {
+      if (gpuWanted()) return this.prepare();
+      this.clear();
+      this.drop();
+    });
     this.prepare();
   }
 
   componentWillUnmount() {
     document.removeEventListener("visibilitychange", this.clear);
     for (const act of ["pointerdown", "keydown"]) document.removeEventListener(act, this.hurry, true);
+    this.unsubscribe();
     clearTimeout(this.starting);
     this.starting = 0;
+    this.clear();
     this.drop();
   }
 
   /** Makes the layer, unless there is one or it is not wanted. That takes the page's time once: not while the table is being put up. */
   private prepare() {
-    if (this.scene || this.starting || !gpuWanted() || !device.able || device.slowIn === this.props.game) return;
+    if (this.scene || this.starting || !gpuWanted() || !device.able || device.offIn === this.props.game) return;
     this.starting = window.setTimeout(() => {
       this.starting = 0;
+      if (!gpuWanted()) return;
       const layer = Layer.create(this.host.current!);
       if (!layer) return void (device.able = false);
       const cards = this.cards.current!;
       layer.spare = device.spare;
+      layer.onFail = this.fail;
       // The browser makes the filter ready when it first shows: that is a moment to be had now, not in mid-flight.
       const air = new Haze(cards, layer);
-      air.show(1, 1, 2, 2, 0, 0);
+      air.show(1, 1, 2, 2, 0, 0.01);
       setTimeout(() => air.remove(), 200);
+      makeGround();
       this.scene = { layer, camera: new Camera(layer, cards), cards };
-      // A phone may take the graphics card away from a page that was in the background: the next board makes it anew.
-      layer.canvas.addEventListener("webglcontextlost", () => this.scene?.layer === layer && this.drop());
+      // A phone may take the graphics card away from a page.
+      layer.canvas.addEventListener("webglcontextlost", () => this.scene?.layer === layer && this.fail("context lost"));
       setGpuReady(true);
       this.watch(layer);
     }, 300);
@@ -100,26 +126,36 @@ export class GpuFx extends Component<Props> {
       const pace = new Pace(usualGap(gaps));
       layer.onFrame = (gap) => {
         if (!pace.late(gap)) return;
-        if (layer.spare) {
-          device.slowIn = this.props.game;
-          this.drop();
-        } else device.spare = layer.spare = true;
+        if (layer.spare) this.fail("too slow");
+        else device.spare = layer.spare = true;
       };
     };
     requestAnimationFrame(count);
   }
 
-  /** All that plays ends now, with everything in its place. */
+  /** This game goes on without the layer. What was on its way is told now. */
+  private fail = (why: unknown) => {
+    console.warn("[effects] off for this game:", why);
+    device.offIn = this.props.game;
+    device.spare = true;
+    const due = [...this.flying.values()].map((f) => f.blow);
+    this.clear();
+    this.burning = 0;
+    this.drop();
+    for (const b of due) blow(b);
+  };
+
+  /** All that plays ends now, with everything in its place; what was on its way is never told. */
   private clear = () => {
+    this.flying.clear();
     this.scene?.layer.stop();
     for (const { place } of this.landing.values()) delete place.dataset.entering;
     this.landing.clear();
     this.balls.clear();
-    this.release();
+    for (const held of this.held) this.release(held);
   };
 
   private drop() {
-    this.clear();
     this.scene?.layer.dispose();
     this.scene = null;
     setGpuReady(false);
@@ -133,14 +169,13 @@ export class GpuFx extends Component<Props> {
   getSnapshotBeforeUpdate(prev: Props): Before | "stop" | null {
     const { snapshot, meId, batches, quiet, game } = this.props;
     // Events come ahead of the board they lead to: they wait for it.
-    if (snapshot === prev.snapshot) return null;
-    const events = batches.filter((b) => b.seq > this.seen).flatMap((b) => b.events);
+    if (snapshot === prev.snapshot && !quiet) return null;
+    const fresh = batches.filter((b) => b.seq > this.seen);
     this.seen = batches.at(-1)?.seq ?? this.seen;
-    if (!this.scene) return null;
-    if (!gpuFx() || quiet || game !== prev.game || gameOver(snapshot) || events.some((e) => e.kind === "MATCH_REWOUND")) return "stop";
-    const moments = planMoments(events, meId);
-    if (!moments.any) return null;
-    const { camera } = this.scene;
+    if (quiet || game !== prev.game || fresh.some((b) => b.events.some((e) => e.kind === "MATCH_REWOUND"))) return "stop";
+    const plans = fresh.map((b) => claim(b, meId));
+    if (!plans.some((p) => p.any)) return null;
+    const moments = { entered: plans.flatMap((p) => p.entered), cast: plans.flatMap((p) => p.cast), hits: plans.flatMap((p) => p.hits), done: plans.flatMap((p) => p.done) };
     const from = new Map([...moments.entered, ...moments.cast].map((c) => [c.id, this.handBox(c)]));
     const places = new Map<string, Box>();
     const remains = new Map<string, Remains>();
@@ -149,22 +184,44 @@ export class GpuFx extends Component<Props> {
       const left = this.remains(byOid(id));
       if (left) remains.set(id, left);
     }
-    for (const { target, killed } of moments.hits) {
+    for (const { source, target, killed } of moments.hits) {
+      if (!from.has(source)) from.set(source, this.chain());
       const el = unitOn(target);
       const at = el && boxOf(el);
       if (!at) continue;
-      places.set(target, camera.still(at));
-      const left = killed && this.remains(el);
-      if (!left) continue;
-      remains.set(target, left);
+      places.set(target, this.still(at));
+      if (!killed) continue;
+      const left = this.remains(el);
+      if (left) remains.set(target, left);
       for (const near of el.parentElement?.querySelectorAll<HTMLElement>(":scope > .obj") ?? []) if (near !== el && !beside.some((b) => b.el === near)) beside.push({ el: near, ...this.place(near) });
     }
     return { moments, from, places, remains, beside };
   }
 
   componentDidUpdate(_prev: Props, _state: unknown, before: Before | "stop" | null) {
-    if (before === "stop") this.clear();
-    else if (before) this.show(this.scene!, before);
+    const { snapshot } = this.props;
+    const over = gameOver(snapshot);
+    if (before === "stop" || over) this.clear();
+    // A unit that has gone elsewhere since is hit no more.
+    for (const [hit, { lies: was, ball }] of this.flying) {
+      if (hit.killed || lies(snapshot, hit.target) === was) continue;
+      this.flying.delete(hit);
+      ball?.leave();
+    }
+    if (before && before !== "stop") {
+      for (const hit of before.moments.hits) {
+        const { target, damage, killed } = hit;
+        const at = before.places.get(target);
+        this.flying.set(hit, { blow: { at: at ? this.edge(at) : null, target, damage, killed, burnt: false }, lies: lies(snapshot, target) });
+      }
+      try {
+        // Without the layer, or at the end of the game, what happened is told at once.
+        if (this.scene && gpuFx() && !over) this.show(this.scene, before);
+        else for (const hit of before.moments.hits) this.tell(hit);
+      } catch (why) {
+        this.fail(why);
+      }
+    }
     // A unit that moves on before its card is down stands in an element of its own there.
     for (const [id, to] of this.landing) {
       const now = unitOn(id);
@@ -173,10 +230,16 @@ export class GpuFx extends Component<Props> {
     this.prepare();
   }
 
+  /** Numbers, sounds and all: once for each hit, now. */
+  private tell(hit: Hit, now: Partial<Blow> = {}) {
+    const due = this.flying.get(hit);
+    this.flying.delete(hit);
+    if (due) blow({ ...due.blow, ...now });
+  }
+
   private show(scene: Scene, { moments, from, places, remains, beside }: Before) {
     const { layer, camera } = scene;
     this.hurry();
-    this.release();
     moments.entered.forEach((c, i) => {
       const place = unitOn(c.id);
       if (!place) return;
@@ -201,32 +264,69 @@ export class GpuFx extends Component<Props> {
       if (left) layer.play(new Burn(scene, left, { wait: 0, lasts: 0.5, lit: [0.5, 0], lift: left.box.w * 0.5 }));
       this.balls.set(c.id, { from: at, ball: this.ball(scene, at) });
     }
-    for (const { source, mine, target } of moments.hits) {
-      let at = places.get(target);
-      if (!at) continue;
-      const left = unitOn(target) ? undefined : remains.get(target);
-      const cast = this.balls.get(source) ?? { from: this.handBox({ id: source, cardNo: "", mine }), ball: null };
-      // One that lives on may move while the ball is in the air.
+    const held: Held = { cards: new Set(), burning: 0 };
+    let shaken = false;
+    const starts = new Map<string, { from: Box; ball: Fireball | null }>();
+    for (const hit of moments.hits) {
+      let at = places.get(hit.target);
+      if (!at) {
+        this.tell(hit);
+        continue;
+      }
+      const waiting = this.balls.get(hit.source);
+      if (!starts.has(hit.source)) starts.set(hit.source, waiting?.ball.waits() ? waiting : { from: from.get(hit.source)!, ball: null });
+      const start = starts.get(hit.source)!;
+      // It may be moved along by others while the ball is in the air.
       const where = () => {
-        const el = left ? null : unitOn(target);
+        const el = hit.killed ? null : unitOn(hit.target);
         const now = el && boxOf(el);
         return (at = now ? camera.still(now) : at!);
       };
-      // Lit where the ball comes in, which is from the caster's side.
-      const burn = left && new Burn(scene, left, { wait: FLIGHT, lasts: 1.7, lit: lit(left.box, cast.from), over: () => this.release() });
-      const hit = (box: Box, dx: number, dy: number) => {
+      const gone = hit.killed ? this.goes(scene, remains.get(hit.target), start.from, held) : null;
+      const struck = (box: Box, dx: number, dy: number) => {
         layer.play(new Blast(scene, box, dx, dy));
-        burn?.hit(dx, dy);
+        // Once for all that is hit together.
+        if (!shaken) camera.jolt(box.x, box.y, 7);
+        shaken = true;
+        gone?.hit(dx, dy);
+        this.tell(hit, { at: this.edge(box), burnt: gone instanceof Burn });
       };
-      if (!cast.ball?.loose(where, hit)) this.ball(scene, cast.from).loose(where, hit);
-      if (burn) layer.play(burn);
+      // The one that waited flies at the first of them.
+      const ball = start.ball?.waits() ? start.ball : this.ball(scene, start.from);
+      this.flying.get(hit)!.ball = ball.loose(where, struck);
     }
     // The ball of a spell that hit nothing goes out.
     for (const id of moments.done) {
-      this.balls.get(id)?.ball.leave();
+      const ball = this.balls.get(id)?.ball;
+      if (ball?.waits()) ball.leave();
       this.balls.delete(id);
     }
-    this.hold(beside);
+    if (held.burning) this.hold(held, beside);
+  }
+
+  /** How a card that is gone from the board goes: it burns, or stands until it is hit and breaks. Without its picture, nothing is left of it. */
+  private goes(scene: Scene, left: Remains | undefined, from: Box, held: Held) {
+    if (!left) return null;
+    held.burning++;
+    const over = () => {
+      if (!--held.burning) this.release(held);
+    };
+    if (this.burning < BURNING[scene.layer.spare ? "spare" : "full"]) {
+      this.burning++;
+      // Lit where the ball comes in, which is from the caster's side.
+      const burn = new Burn(scene, left, { wait: FLIGHT, lasts: 1.7, lit: lit(left.box, from), over: () => (this.burning--, over()) });
+      scene.layer.play(burn);
+      return burn;
+    }
+    const stand = new Stand(scene, left, over);
+    scene.layer.play(stand);
+    return stand;
+  }
+
+  /** Where a unit's numbers rise, on the screen: at its upper edge, so that both they and the fire can be seen. */
+  private edge({ x, y, w, turn }: Box) {
+    const h = Math.abs(Math.sin((turn * Math.PI) / 180)) > 0.5 ? w : w * 1.4;
+    return { x, y: y - h * 0.28 + (this.scene?.layer.scrolled ?? 0) };
   }
 
   /** The unit itself is there and can be used, only not seen yet. */
@@ -247,7 +347,14 @@ export class GpuFx extends Component<Props> {
     const card = byOid(id);
     const el = card ?? document.querySelector<HTMLElement>(mine ? ".hand" : ".opp-hand");
     const at = (el && boxOf(el)) ?? { x: window.innerWidth / 2, y: mine ? window.innerHeight : 0, w: 0, turn: 0 };
-    return this.scene!.camera.still(card ? at : { ...at, w: 70 });
+    return this.still(card ? at : { ...at, w: 70 });
+  }
+
+  /** Where the chain shows its cards: a spell that has been there so long that its ball went out flies from there. */
+  private chain(): Box {
+    const pile = document.querySelector<HTMLElement>(".chainchip__pile");
+    const middle = centre(document.querySelector(".fields")) ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+    return this.still((pile && boxOf(pile)) ?? { ...middle, w: 70, turn: 0 });
   }
 
   private remains(el: HTMLElement | null): Remains | null {
@@ -265,33 +372,42 @@ export class GpuFx extends Component<Props> {
       Object.assign(copy.style, { minWidth, height, fontSize });
       marks.append(copy);
     }
-    return { box: this.scene!.camera.still(box), image, round: parseFloat(getComputedStyle(image).borderTopLeftRadius), marks };
+    return { box: this.still(box), image, round: parseFloat(getComputedStyle(image).borderTopLeftRadius), marks };
   }
 
   private place(el: HTMLElement) {
     const { x, y } = el.getBoundingClientRect();
-    return this.scene!.camera.still({ x, y });
+    return this.still({ x, y });
   }
+  private still = <P extends { x: number; y: number; w?: number }>(at: P) => this.scene?.camera.still(at) ?? at;
 
   /** The cards beside one that burns do not move into its place before it is gone. */
-  private hold(beside: Before["beside"]) {
+  private hold(held: Held, beside: Before["beside"]) {
     for (const { el, x, y } of beside) {
       if (!el.isConnected) continue;
-      const now = this.place(el);
-      if (Math.hypot(x - now.x, y - now.y) < 1) continue;
+      // The last to hold a card has it.
+      for (const other of this.held) other.cards.delete(el);
       el.style.transition = "none";
+      el.style.translate = "none";
+      const now = this.place(el);
       el.style.translate = `${x - now.x}px ${y - now.y}px`;
-      this.held.add(el);
+      held.cards.add(el);
     }
+    this.held.add(held);
   }
-  private release() {
-    for (const el of this.held) {
+  private release(held: Held) {
+    this.held.delete(held);
+    for (const el of held.cards) {
       el.style.transition = "translate 0.28s ease-out";
       el.style.translate = "0px 0px";
-      el.addEventListener("transitionend", () => ["transition", "translate"].forEach((p) => el.style.removeProperty(p)), { once: true });
+      const done = () => !this.holds(el) && ["transition", "translate"].forEach((p) => el.style.removeProperty(p));
+      // Nothing moves with animations off, or where it stood in its place already.
+      const move = el.getAnimations().find((a) => a instanceof CSSTransition && a.transitionProperty === "translate");
+      if (move) move.finished.then(done, done);
+      else done();
     }
-    this.held.clear();
   }
+  private holds = (el: HTMLElement) => [...this.held].some((h) => h.cards.has(el));
 
   render() {
     return (

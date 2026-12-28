@@ -24,23 +24,37 @@ function hills(seed: number) {
   };
 }
 
-/** When the fire comes to each place, from 0 (where it was lit, at `x`, `y` of the card's width and height) to 1 (the last bit left). */
+/** One stretch of rough ground for all cards, made once: each burns over a part of it. Making it anew for every card would hold up the page when several burn at once. */
+const SPARE = 160;
+const GROUND_W = MAP_W + SPARE;
+let ground: Float32Array | null = null;
+export function makeGround() {
+  if (ground) return ground;
+  const rough = hills(7);
+  ground = new Float32Array(GROUND_W * (MAP_H + SPARE));
+  for (let at = 0; at < ground.length; at++) {
+    const [u, v] = [(at % GROUND_W) / MAP_W, Math.floor(at / GROUND_W) / MAP_W];
+    for (let k = 0, many = 3.2, share = 0.425; k < 4; k++, many *= 2.1, share *= 0.55) ground[at] += rough(u * many + k * 9, v * many + k * 5) * share;
+  }
+  return ground;
+}
+
+/** When the fire comes to each place, from 0 (where it was lit, at `x`, `y` of the card's width and height) to 1 (the last bit left). `seed`, 0 to 1, is the ground it burns over. */
 export function burnMap(x: number, y: number, seed: number): Float32Array {
-  const rough = hills(seed);
+  const rough = makeGround();
+  const from = Math.floor(seed * SPARE) * GROUND_W + Math.floor(((seed * 61) % 1) * SPARE);
   const map = new Float32Array(MAP_W * MAP_H);
-  const ratio = MAP_H / MAP_W;
   let [least, most] = [Infinity, -Infinity];
   for (let j = 0; j < MAP_H; j++)
     for (let i = 0; i < MAP_W; i++) {
-      const [u, v] = [(i + 0.5) / MAP_W, ((j + 0.5) / MAP_H) * ratio];
-      let bumps = 0;
-      for (let k = 0, many = 3.2, share = 0.5; k < 4; k++, many *= 2.1, share *= 0.55) bumps += rough(u * many + k * 9, v * many + k * 5) * share;
-      const n = Math.hypot(u - x, v - y * ratio) + bumps * 0.85;
+      const [across, down] = [(i + 0.5) / MAP_W - x, (j + 0.5 - y * MAP_H) / MAP_W];
+      const n = Math.sqrt(across * across + down * down) + rough[from + j * GROUND_W + i];
       map[j * MAP_W + i] = n;
-      least = Math.min(least, n);
-      most = Math.max(most, n);
+      if (n < least) least = n;
+      if (n > most) most = n;
     }
-  return map.map((n) => (n - least) / (most - least));
+  for (let i = 0; i < map.length; i++) map[i] = (map[i] - least) / (most - least);
+  return map;
 }
 
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
@@ -59,6 +73,7 @@ export class PaperCard {
   ) {
     const sharp = Math.min(window.devicePixelRatio, 2);
     Object.assign(this.canvas, { width: Math.round(w * sharp), height: Math.round((w * MAP_H * sharp) / MAP_W) });
+    for (let i = 0; i < this.map.length; i++) this.pixels.data.set([16, 8, 6], i * 4);
     this.draw(-1);
   }
 
@@ -81,18 +96,13 @@ export class PaperCard {
     c.restore();
     if (gone < 0) return;
     // Scorched ahead of the fire, then cut where it has been.
-    this.layer(c, "source-atop", (until) => 0.92 * clamp(1 - until / 0.15) ** 1.4, gone);
+    this.layer(c, "source-atop", (until) => (until > 0.15 ? 0 : 0.92 * clamp(1 - until / 0.15) ** 1.4), gone);
     this.layer(c, "destination-in", (until) => clamp(until / 0.014 + 0.5), gone);
   }
 
   private layer(c: CanvasRenderingContext2D, how: GlobalCompositeOperation, alpha: (until: number) => number, gone: number) {
     const { data } = this.pixels;
-    for (let i = 0; i < this.map.length; i++) {
-      data[i * 4] = 16;
-      data[i * 4 + 1] = 8;
-      data[i * 4 + 2] = 6;
-      data[i * 4 + 3] = 255 * alpha(this.map[i] - gone);
-    }
+    for (let i = 0; i < this.map.length; i++) data[i * 4 + 3] = 255 * alpha(this.map[i] - gone);
     this.map2.getContext("2d")!.putImageData(this.pixels, 0, 0);
     c.globalCompositeOperation = how;
     c.imageSmoothingQuality = "high";

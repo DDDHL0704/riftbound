@@ -43,7 +43,7 @@ const SPECKS = 3000;
 const FIELDS = 16;
 const GLOW_STEPS = 5;
 /** The canvas has at most so many pixels: glow is soft, and a 4K screen need not be filled one to one. */
-const MOST_PIXELS = 2_400_000;
+const MOST_PIXELS = matchMedia("(pointer: coarse)").matches ? 1_300_000 : 2_400_000;
 const SPARE_PIXELS = 700_000;
 
 export class Layer {
@@ -56,12 +56,18 @@ export class Layer {
   spare = false;
   /** Told how long each frame took to come, in milliseconds. */
   onFrame: (gap: number) => void = () => {};
+  /** Told when it cannot draw: no memory for the pictures, or anything else that goes wrong in a frame. */
+  onFail: (why: unknown) => void = () => {};
   private gl: WebGL2RenderingContext;
   private programs = new Map<string, Program>();
   private effects: Effect[] = [];
   private specks = new Float32Array(SPECKS * FIELDS);
+  /** From here on looks for a place for the next speck; behind `out` there are none. */
   private next = 0;
+  private out = 0;
   private fresh = false;
+  /** Until when there are specks that cover something. */
+  private coverUntil = 0;
   private aliveUntil = 0;
   private speckBuffer: WebGLBuffer;
   private quads: WebGLVertexArrayObject;
@@ -192,14 +198,19 @@ export class Layer {
     this.page = page;
     if (this.scene?.w === w && this.scene.h === h) return;
     const gl = this.gl;
-    for (const t of [this.scene, ...this.glow]) {
+    const old = [this.scene, ...this.glow];
+    // Should there be no room for the new ones, the next to ask starts from nothing.
+    this.scene = null;
+    this.glow = [];
+    for (const t of old) {
       if (!t) continue;
       gl.deleteTexture(t.texture);
       gl.deleteFramebuffer(t.buffer);
     }
     Object.assign(this.canvas, { width: w, height: h });
     this.scene = this.target(w, h, gl.RGBA16F);
-    this.glow = Array.from({ length: GLOW_STEPS }, (_, i) => this.target(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1)), gl.RGBA16F));
+    this.glow = Array.from({ length: this.spare ? GLOW_STEPS - 1 : GLOW_STEPS }, (_, i) => this.target(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1)), gl.RGBA16F));
+    if (gl.getError()) throw new Error("no memory for the effects");
   }
 
   /** What plays keeps the layer going. One that goes `first` runs before all others in every frame. */
@@ -208,7 +219,6 @@ export class Layer {
     if (this.frameId) return;
     this.top = window.scrollY;
     this.host.style.setProperty("--scrolled", "0px");
-    this.fit();
     this.host.append(this.canvas);
     this.last = performance.now();
     this.frameId = requestAnimationFrame(this.tick);
@@ -218,9 +228,9 @@ export class Layer {
   stop() {
     cancelAnimationFrame(this.frameId);
     this.frameId = 0;
-    this.aliveUntil = 0;
+    this.aliveUntil = this.coverUntil = 0;
     this.specks.fill(0);
-    this.fresh = true;
+    this.next = this.out = 0;
     for (const e of this.effects.splice(0)) e.end?.();
     this.canvas.remove();
   }
@@ -249,15 +259,20 @@ export class Layer {
 
   private camera = () => ({ uZoom: [this.view.x, this.view.y, this.view.zoom], uShake: [this.view.dx, this.view.dy + this.scrolled] });
 
-  /** Lets a speck go. When all of them are out, the oldest gives way. */
+  /** Lets a speck go. When all of them are out, one gives way. */
   speck({ kind, x, y, vx, vy, drag = 2, fall = 0, life, wait = 0, size, grown = size, tint = [1, 1, 1], stray = 0 }: Speck) {
     if (this.spare && Math.random() < 0.5) return;
     const born = this.now + wait;
-    this.specks.set([x, y, vx, vy, born, life, drag, fall, size, grown, Math.random(), KIND[kind], ...tint, stray], this.next * FIELDS);
-    this.next = (this.next + 1) % SPECKS;
+    while (this.next < SPECKS && this.alive(this.next)) this.next++;
+    const at = this.next < SPECKS ? this.next : Math.floor(Math.random() * SPECKS);
+    this.specks.set([x, y, vx, vy, born, life, drag, fall, size, grown, Math.random(), KIND[kind], ...tint, stray], at * FIELDS);
+    this.out = Math.max(this.out, at + 1);
     this.aliveUntil = Math.max(this.aliveUntil, born + life);
+    if (kind === "smoke" || kind === "ash") this.coverUntil = Math.max(this.coverUntil, born + life);
     this.fresh = true;
   }
+
+  private alive = (i: number) => this.specks[i * FIELDS + 4] + this.specks[i * FIELDS + 5] > this.now;
 
   /** A picture of single numbers from 0 to 1, `w` across. */
   picture(data: Float32Array, w: number): WebGLTexture {
@@ -273,10 +288,22 @@ export class Layer {
     this.gl.deleteTexture(picture);
   }
 
+  /** One frame. What goes wrong in it is the end of the effects, never of the page. */
   private tick = (at: number) => {
     const gap = Math.max(0, at - this.last);
-    this.now += (gap / 1000) * (motionSpeed() === "fast" ? 2 : 1);
     this.last = at;
+    try {
+      this.step(gap);
+    } catch (why) {
+      return this.onFail(why);
+    }
+    // Last, as it may be the end of this layer.
+    this.onFrame(gap);
+  };
+
+  private step(gap: number) {
+    this.now += (gap / 1000) * (motionSpeed() === "fast" ? 2 : 1);
+    this.next = 0;
     this.fit();
     this.host.style.setProperty("--scrolled", `${this.scrolled}px`);
     const gl = this.gl;
@@ -288,7 +315,7 @@ export class Layer {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     // What covers goes below what shines, but its specks are only known once the effects have run: they show a frame later.
-    this.drawSpecks(1);
+    if (this.now < this.coverUntil) this.drawSpecks(1);
     gl.bindVertexArray(this.quads);
     const over = [...this.effects].filter((e) => !e.frame(this.now, this));
     this.drawSpecks(0);
@@ -299,20 +326,20 @@ export class Layer {
     }
     if (this.effects.length || this.now < this.aliveUntil) this.frameId = requestAnimationFrame(this.tick);
     else this.stop();
-    // Last, as it may be the end of this layer.
-    this.onFrame(gap);
-  };
+  }
 
   private drawSpecks(covering: number) {
     const gl = this.gl;
+    while (this.out && !this.alive(this.out - 1)) this.out--;
+    if (!this.out) return;
     if (this.fresh) {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.speckBuffer);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.specks);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.specks, 0, this.out * FIELDS);
       this.fresh = false;
     }
     gl.bindVertexArray(this.instances);
     this.use("speck", { uPage: this.page, ...this.camera(), uTime: this.now, uCover: covering, uNoise: this.noise });
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, SPECKS);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.out);
   }
 
   /** The glow around all that shines, and both together on the canvas. */

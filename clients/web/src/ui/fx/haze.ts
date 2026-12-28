@@ -16,6 +16,9 @@ const FILTER = `<svg width="0" height="0"><filter id="gpufx-haze" x="0" y="0" wi
 <feTile result="air"/>
 <feDisplacementMap in="SourceGraphic" in2="air" scale="${BEND}" xChannelSelector="R" yChannelSelector="G"/></filter></svg>`;
 
+/** All of it shares one filter: in each frame it bends as much as the hottest needs. */
+const heat = { at: 0, most: 0 };
+
 export class Haze {
   private el = document.createElement("div");
   private filter: Element;
@@ -35,6 +38,9 @@ export class Haze {
     // It costs more than all the rest together.
     if (this.layer.spare) return this.remove();
     Object.assign(this.el.style, { width: `${w}px`, height: `${h}px`, transform: `translate(${x - w / 2}px, ${y - h / 2}px)` });
+    if (heat.at !== now) Object.assign(heat, { at: now, most: 0 });
+    if (strong <= heat.most) return;
+    heat.most = strong;
     this.filter.querySelector("feOffset")!.setAttribute("dy", String(-((now * 110) % TILE)));
     this.filter.querySelector("feDisplacementMap")!.setAttribute("scale", String(BEND * strong));
   }

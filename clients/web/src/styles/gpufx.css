@@ -35,6 +35,9 @@
   object-fit: cover;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
 }
+.gpufx__card.is-standing > img {
+  box-shadow: none;
+}
 /* Hot air (ui/fx/haze.ts). */
 .gpufx__haze {
   position: absolute;

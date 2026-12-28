@@ -260,8 +260,12 @@
 
 /* ---------- impacts ---------- */
 
-.obj.fx-hit {
-  animation: hit-shake 0.5s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+/* Its card, not all of it: the unit itself may be held where it was (ui/fx/GpuFx.tsx). The arrival stays listed, or it
+   would play again afterwards. */
+.obj.fx-hit > .card-slot {
+  animation:
+    arrive-pop 0.5s var(--ease-out),
+    hit-shake 0.5s cubic-bezier(0.36, 0.07, 0.19, 0.97);
 }
 .obj.fx-hit::after {
   content: "";
@@ -613,7 +617,7 @@
   .hand__card,
   .board .card-slot--board,
   .board .card-slot--board::after,
-  .obj.fx-hit,
+  .obj.fx-hit > .card-slot,
   .dock__tempo.btn--primary {
     animation: none !important;
   }

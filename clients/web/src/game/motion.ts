@@ -27,6 +27,17 @@ export const BATTLE_FX: readonly (readonly [BattleFx, string])[] = [
 ];
 export const setBattleFx = battle.set;
 
+/** Tells when effects are switched on or off: 动画速度, 战斗特效, or less motion asked of the system. */
+export function onEffectsChange(tell: () => void) {
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  still.addEventListener("change", tell);
+  const off = [speed.subscribe(tell), battle.subscribe(tell)];
+  return () => {
+    still.removeEventListener("change", tell);
+    off.forEach((f) => f());
+  };
+}
+
 const FAST_RATE = 2;
 
 /**

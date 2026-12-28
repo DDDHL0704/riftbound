@@ -229,11 +229,13 @@ export class Entrance implements Effect {
 
 // ---------- fire ----------
 
-/** Seconds a ball of fire is on its way: the numbers it brings wait for it (EventFx). */
+/** Seconds a ball of fire is on its way. */
 export const FLIGHT = 0.42;
 const GATHER = 0.42;
-/** So long it waits for the spell to resolve before it goes out; the one that flies then starts anew. */
+/** So long it waits for the spell to resolve before it goes out; the one that flies then comes from the chain. */
 const PATIENCE = 1.5;
+/** How long it takes to go out. */
+const OUT = 0.3;
 
 /** A ball of fire that gathers over the card it was cast from, waits for the spell to resolve and flies at its target. */
 export class Fireball implements Effect {
@@ -247,12 +249,15 @@ export class Fireball implements Effect {
   private seed = Math.random();
   private r: number;
   private air: Haze;
+  /** From when on it goes out. */
+  private left: number;
 
   constructor(
     private scene: Scene,
     from: Box,
   ) {
     this.begun = scene.layer.now;
+    this.left = this.begun + PATIENCE;
     this.air = new Haze(scene.cards, scene.layer);
     this.r = Math.max(from.w, 84) * 0.3;
     // Over the card, towards the table.
@@ -260,21 +265,24 @@ export class Fireball implements Effect {
     this.home = { x: from.x, y: from.y + up * (from.w * RATIO * 0.5 + this.r * 1.7) };
   }
 
-  /** Lets it fly to where its target is; `hit` is told where that was and from where the ball came. False when it has gone out waiting. */
+  /** It can still be thrown. */
+  waits() {
+    return !this.target && this.scene.layer.now <= this.left;
+  }
+
+  /** Lets it fly to where its target is; `hit` is told where that was and from where the ball came. */
   loose(target: () => Box, hit: (at: Box, dx: number, dy: number) => void) {
-    if (this.target || this.fading(this.scene.layer.now)) return false;
     this.target = target;
     this.hit = hit;
     this.loosed = this.scene.layer.now;
-    return true;
+    this.left = Infinity;
+    return this;
   }
 
-  /** The spell hits nothing: it was countered, or its target is no longer there. */
+  /** It hits nothing: the spell was countered, or its target has gone elsewhere, be it while the ball is in the air. */
   leave() {
-    if (!this.target) this.begun = Math.min(this.begun, this.scene.layer.now - PATIENCE);
+    this.left = Math.min(this.left, this.scene.layer.now);
   }
-
-  private fading = (now: number) => !this.target && now > this.begun + PATIENCE;
 
   /** Its way: up out of the hand and round in a bow. `k` from 0 to 1. */
   private way(k: number) {
@@ -289,10 +297,11 @@ export class Fireball implements Effect {
     const f = (now - this.loosed) / FLIGHT;
     const { r } = this;
     const grown = Math.max(out(t / GATHER), f > 0 ? clamp(f * 4) : 0);
-    const weak = this.fading(now) ? 1 - (now - this.begun - PATIENCE) / 0.3 : 1;
+    const weak = 1 - clamp((now - this.left) / OUT);
     if (weak <= 0) return false;
-    if (this.target) this.to = this.target();
+    if (this.target && weak === 1) this.to = this.target();
     if (f >= 1) {
+      if (weak < 1) return false;
       const to = this.to!;
       const before = this.way(0.92);
       const d = Math.hypot(to.x - before.x, to.y - before.y) || 1;
@@ -360,11 +369,10 @@ export class Blast implements Effect {
     dx: number,
     dy: number,
   ) {
-    const { layer, camera } = scene;
+    const { layer } = scene;
     this.begun = layer.now;
     const { x, y, w } = at;
     const k = w / 100;
-    camera.jolt(x, y, 7);
     times(120, (i) => {
       // More of it goes on the way the ball was going.
       const a = rand(0, Math.PI * 2);
@@ -405,6 +413,41 @@ type Burning = {
   over?: () => void;
 };
 
+/** A card that is no longer on the board stands where it lay until it is hit. */
+export class Stand implements Effect {
+  private el = document.createElement("div");
+  private struck = false;
+
+  constructor(
+    { cards }: Scene,
+    private card: Remains,
+    private over: () => void,
+  ) {
+    this.el.className = "gpufx__card is-standing";
+    this.el.style.width = `${card.box.w}px`;
+    const picture = document.createElement("img");
+    picture.src = card.image.currentSrc;
+    this.el.append(picture);
+    cards.append(this.el, ...(card.marks ? [card.marks] : []));
+    place(this.el, card.box);
+    if (card.marks) place(card.marks, { ...card.box, turn: 0 });
+  }
+
+  hit() {
+    this.struck = true;
+  }
+
+  frame() {
+    return !this.struck;
+  }
+
+  end() {
+    this.el.remove();
+    this.card.marks?.remove();
+    this.over();
+  }
+}
+
 /** A card that is no longer on the board burns away where it lay, from where it was hit. */
 export class Burn implements Effect {
   private begun: number;
@@ -424,7 +467,7 @@ export class Burn implements Effect {
   ) {
     const { layer, cards } = scene;
     this.begun = layer.now + how.wait;
-    this.map = burnMap(how.lit[0], how.lit[1], this.seed * 100);
+    this.map = burnMap(how.lit[0], how.lit[1], this.seed);
     this.picture = layer.picture(this.map, MAP_W);
     this.paper = new PaperCard(card.image, card.box.w, card.round, this.map);
     this.el.className = "gpufx__card";

@@ -4,6 +4,7 @@ import { cardInfo, COLOR_HEX, keywordReminder, liesDown, tokenizeEffect } from "
 import { boonCountOf, isStunned } from "../game/fieldMight";
 import type { CardInfo, GameObject } from "../game/types";
 import { Art, LargeArt } from "./Art";
+import { atRest } from "./fx/camera";
 
 /** paytap / payrecycle: a rune the play being looked at will exhaust or recycle (a preview, nothing sent yet). */
 /** linked: the same card is under the pointer in the decision box or on the board, so the two can be matched. */
@@ -18,7 +19,7 @@ export type HoverHandler = (cardNo: string | null, object?: GameObject, from?: E
  * edge, so its other cards and buttons stay in sight. There the room is on the left, the log is right behind the box.
  */
 export function previewAnchor(el: Element): DOMRect {
-  const at = el.getBoundingClientRect();
+  const at = atRest(el);
   const box = el.closest(".decide.is-side");
   return box ? new DOMRect(box.getBoundingClientRect().x, at.y, window.innerWidth, at.height) : at;
 }

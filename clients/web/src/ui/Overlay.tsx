@@ -12,11 +12,9 @@ import { rewoundTo } from "./Rewind";
 import { chainTargets } from "../game/chainTargets";
 import { Coach, useFirstTip } from "./Guide";
 import { setStopAtEveryWindow, useStopAtEveryWindow } from "./table/hooks";
-import { motionSpeed } from "../game/motion";
-import { FLIGHT } from "./fx/effects";
 import { unitOn } from "./Stage";
-import { gpuFx } from "./fx/gpu";
-import { isShown, planMoments } from "./fx/plan";
+import { claim, onBlow } from "./fx/gpu";
+import type { Cast } from "./fx/plan";
 
 const TEMPO: { action: string; label: string }[] = [
   { action: "PASS_PRIORITY", label: "让过" },
@@ -215,44 +213,28 @@ export function EventFx({ meId }: { meId: string }) {
   useEffect(() => {
     // Batches that existed before this table mounted are history, not fresh feedback.
     let lastSeq = client.state.eventBatches.at(-1)?.seq ?? 0;
-    const later = new Set<number>();
     // Measure inside the store listener, before React renders: events often share a network
     // frame with the snapshot that removes destroyed units, and one render would apply both.
     const unsubscribe = client.subscribe(() => {
       const fresh = client.state.eventBatches.filter((b) => b.seq > lastSeq);
       if (!fresh.length) return;
       lastSeq = fresh[fresh.length - 1].seq;
-      const batch = fresh.flatMap((b) => b.events);
-      if (batch.some((e) => e.kind === "MATCH_REWOUND")) {
-        later.forEach(clearTimeout);
-        later.clear();
-      }
-      // A fire spell's damage is seen when the ball of fire gets there (fx/GpuFx.tsx), which brings its own burst.
-      const { hits, hitBy } = planMoments(gpuFx() ? batch : [], meId);
-      show(batch.filter((e) => !hitBy.has(e)));
-      if (!hits.length) return;
-      // At the upper edge of the unit, so that both the numbers and the fire can be seen. On the page: a phone may scroll it.
-      const edge = (id: string) => {
-        const r = unitOn(id)?.getBoundingClientRect();
-        return r && { x: r.left + r.width / 2, y: r.top + r.height * 0.22 + scrollY };
-      };
-      const was = hits.map((h) => edge(h.target));
-      const timer = window.setTimeout(() => {
-        later.delete(timer);
-        rise(
-          hits.flatMap(({ target, damage, killed }, i) => {
-            cue("hit");
-            if (killed) cue("destroy");
-            flash(unitOn(target), "fx-hit", 520);
-            // By now one that lives on may stand elsewhere.
-            const at = (!killed && edge(target)) || was[i];
-            // Never off the top of the screen.
-            const mark = (text: string, tone: Fx["tone"], up = 0): Fx => ({ id: ++fxSeq, x: at!.x, y: Math.max(at!.y - scrollY, 92) - up, lit: true, text, tone });
-            return at ? [mark(`−${damage}`, "damage"), ...(killed ? [mark("摧毁", "destroy", 56)] : [])] : [];
-          }),
-        );
-      }, (FLIGHT * 1000) / (motionSpeed() === "fast" ? 2 : 1));
-      later.add(timer);
+      // What the layer draws brings its own feedback, when it gets there.
+      const shown = fresh.map((b) => claim(b, meId));
+      show(
+        fresh.flatMap((b, i) => b.events.filter((e) => !shown[i].hitBy.has(e))),
+        shown.flatMap((s) => [...s.entered, ...s.cast]),
+      );
+    });
+    onBlow(({ at, target, damage, killed, burnt }) => {
+      cue("hit");
+      if (killed) cue("destroy");
+      flash(unitOn(target), "fx-hit", 520);
+      if (!at) return;
+      // Never off the top of the screen.
+      const y = Math.max(at.y, 92);
+      rise([{ id: ++fxSeq, x: at.x, y, lit: true, text: `−${damage}`, tone: "damage" }, ...(killed ? [{ id: ++fxSeq, x: at.x, y: y - 56, lit: true, text: "摧毁", tone: "destroy" as const }] : [])]);
+      if (killed && !burnt) burst([{ id: ++fxSeq, x: at.x, y, tone: "destroy", bits: sparks(16, 78) }]);
     });
     const rise = (next: Fx[]) => {
       if (!next.length) return;
@@ -261,7 +243,13 @@ export function EventFx({ meId }: { meId: string }) {
       const ids = new Set(next.map((f) => f.id));
       setTimeout(() => setItems((cur) => cur.filter((f) => !ids.has(f.id))), 1500);
     };
-    const show = (events: GameEvent[]) => {
+    const burst = (booms: Burst[]) => {
+      if (!booms.length) return;
+      setBursts((cur) => [...cur, ...booms]);
+      const done = new Set(booms.map((b) => b.id));
+      setTimeout(() => setBursts((cur) => cur.filter((b) => !done.has(b.id))), 1100);
+    };
+    const show = (events: GameEvent[], casts: Cast[]) => {
       const at = (...ids: unknown[]) => {
         for (const id of ids) {
           if (typeof id !== "string") continue;
@@ -310,21 +298,17 @@ export function EventFx({ meId }: { meId: string }) {
           boom(pos, tone, 14, 70);
           boom(at(`score:${p.playerId}`), tone, 10, 40);
           flash(node(`score:${p.playerId}`), "fx-pop", 700);
-        } else if (e.kind === "CARD_PLAYED" && p.playerId === meId && !p.playedFromStandby && !(gpuFx() && isShown(cardInfo(p.cardNo as string)))) {
+        } else if (e.kind === "CARD_PLAYED" && p.playerId === meId && !p.playedFromStandby && !casts.some((c) => c.id === p.sourceObjectId)) {
           // A standby card turns over where it lay instead (Stage.tsx).
           boom(at(p.sourceObjectId), "play", 10, 54);
         }
       }
-      if (booms.length) {
-        setBursts((cur) => [...cur, ...booms]);
-        const done = new Set(booms.map((b) => b.id));
-        setTimeout(() => setBursts((cur) => cur.filter((b) => !done.has(b.id))), 1100);
-      }
+      burst(booms);
       rise(next);
     };
     return () => {
       unsubscribe();
-      later.forEach(clearTimeout);
+      onBlow(null);
     };
   }, [meId]);
 
@@ -441,10 +425,9 @@ export function Spotlight({ meId }: { meId: string }) {
       const fresh = client.state.eventBatches.filter((b) => b.seq > lastSeq);
       if (!fresh.length) return;
       lastSeq = fresh[fresh.length - 1].seq;
-      const events = fresh.flatMap((b) => b.events);
       // A big unit is shown in the middle of the table as it enters (fx/GpuFx.tsx).
-      const { entered } = planMoments(gpuFx() ? events : [], meId);
-      for (const e of events) {
+      const entered = fresh.flatMap((b) => claim(b, meId).entered);
+      for (const e of fresh.flatMap((b) => b.events)) {
         const p = e.payload ?? {};
         const cardNo = typeof p.cardNo === "string" ? p.cardNo : undefined;
         if (e.kind !== "CARD_PLAYED" || !cardNo || p.playerId === meId || !cardInfo(cardNo) || entered.some((c) => c.id === p.sourceObjectId)) continue;

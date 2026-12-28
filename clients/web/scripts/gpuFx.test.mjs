@@ -1,5 +1,6 @@
 // Run from clients/web with node --test scripts/gpuFx.test.mjs. Vite resolves the app's TypeScript imports.
 import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { runnerImport } from "vite";
 
@@ -29,6 +30,40 @@ const resolved = (sourceObjectId, cardNo, controllerId = "me") => ["STACK_ITEM_R
 const damage = (sourceObjectId, targetObjectId, n = 2) => ["DAMAGE_APPLIED", { sourceObjectId, targetObjectId, damage: n }];
 const destroyed = (targetObjectId) => ["UNIT_DESTROYED", { targetObjectId }];
 
+/** Plays on a local server, batch by batch as a player's page got them; only the names of the players are changed. */
+const { cards, plays } = JSON.parse(readFileSync(new URL("./gpuFxEvents.json", import.meta.url), "utf8"));
+const played = (name) => {
+  const plans = plays[name].map((batch) => plan.planMoments(batch, "me", (no) => cards[no]));
+  const all = (key) => plans.flatMap((p) => p[key]);
+  return { entered: all("entered").map((c) => c.cardNo), cast: all("cast").map((c) => c.id), hits: all("hits").map(({ target, damage, killed }) => [target, damage, killed]), done: all("done") };
+};
+
+test("as the server sends it: a big unit enters", () => {
+  assert.deepEqual(played("超能机甲"), { entered: ["OGN·088/298"], cast: [], hits: [], done: [] });
+});
+
+test("as the server sends it: an ability of a big unit that is in play already is no entrance, nor a spell", () => {
+  for (const name of ["阿兹尔", "守门者马杜里"]) assert.deepEqual(played(name), { entered: [], cast: [], hits: [], done: ["A-BASE-1"] });
+});
+
+test("as the server sends it: 曼舞手雷 hits although it stays to be played again", () => {
+  assert.deepEqual(played("曼舞手雷"), { entered: [], cast: ["A-HAND-1"], hits: [["B-HOME-1", 2, false]], done: ["A-HAND-1"] });
+});
+
+test("as the server sends it: 罪恶快感 hits after the choice of the card that sets its damage", () => {
+  assert.deepEqual(played("罪恶快感"), { entered: [], cast: ["A-HAND-1"], hits: [["B-HOME-1", 4, false]], done: ["A-HAND-1"] });
+});
+
+test("as the server sends it: 完美谢幕 is fire only when damage is what was chosen", () => {
+  assert.deepEqual(played("完美谢幕：伤害"), { entered: [], cast: ["A-HAND-1"], hits: [["B-HOME-1", 2, false]], done: ["A-HAND-1"] });
+  for (const name of ["完美谢幕：抽牌", "完美谢幕：减战力"]) assert.deepEqual(played(name), { entered: [], cast: [], hits: [], done: ["A-HAND-1"] });
+});
+
+test("as the server sends it: all that are hit at once, and one that is hit six times", () => {
+  assert.deepEqual(played("烈火风暴").hits, [["B-HOME-1", 3, true], ["B-HOME-2", 3, false], ["B-HOME-3", 3, true]]);
+  assert.deepEqual(played("艾卡西亚暴雨").hits, [["B-HOME-1", 12, true]]);
+});
+
 test("a big unit enters with the big entrance; small units, gear and a standby card that turns over do not", () => {
   assert.deepEqual(moments(...enters("g", "GIANT", "opp"), ...enters("s", "SCOUT"), ...enters("a", "ANVIL"), ...enters("t", "GIANT", "me", true)).entered, [{ id: "g", cardNo: "GIANT", mine: false }]);
 });
@@ -39,8 +74,8 @@ test("only a red spell that deals damage is a fire spell", () => {
 
 test("a fire spell hits each unit once, with all its damage, and burns the ones it destroys", () => {
   assert.deepEqual(moments(resolved("f", "FIRE"), damage("f", "x"), damage("f", "y"), damage("f", "x", 3), destroyed("y")).hits, [
-    { source: "f", mine: true, target: "x", damage: 5, killed: false },
-    { source: "f", mine: true, target: "y", damage: 2, killed: true },
+    { source: "f", target: "x", damage: 5, killed: false },
+    { source: "f", target: "y", damage: 2, killed: true },
   ]);
 });
 
@@ -62,12 +97,12 @@ test("other damage and other deaths keep the effects they have", () => {
 });
 
 test("a card burns from where it was hit to its far end, and all of it burns", () => {
-  const map = burn.burnMap(0.5, 1, 7);
+  const map = burn.burnMap(0.5, 1, 0.7);
   const at = (x, y) => map[Math.round(y * (burn.MAP_H - 1)) * burn.MAP_W + Math.round(x * (burn.MAP_W - 1))];
   assert.equal(map.length, burn.MAP_W * burn.MAP_H);
   assert.ok(Math.abs(Math.min(...map)) < 1e-6 && Math.abs(Math.max(...map) - 1) < 1e-6);
   assert.ok(at(0.5, 0.95) < 0.35 && at(0.5, 0.95) < at(0.5, 0.5) && at(0.5, 0.5) < at(0.5, 0.02));
-  assert.deepEqual(burn.burnMap(0.5, 1, 7), map);
+  assert.deepEqual(burn.burnMap(0.5, 1, 0.7), map);
 });
 
 /** How many frames it takes until the device counts as too slow; 0 if it never does. */

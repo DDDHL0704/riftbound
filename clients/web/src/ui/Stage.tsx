@@ -11,8 +11,7 @@ import type { PlayRecord } from "../game/plays";
 import { cue, dropPointCue } from "../game/sound";
 import type { Snapshot } from "../game/types";
 import { Art } from "./Art";
-import { gpuFx } from "./fx/gpu";
-import { isFire } from "./fx/plan";
+import { claim } from "./fx/gpu";
 import type { HoverHandler } from "./Card";
 import { SHORTCUTS } from "./table/shortcuts";
 
@@ -67,12 +66,13 @@ export function Stage({ meId }: { meId: string }) {
       lastSeq = fresh[fresh.length - 1].seq;
       const nextBolts: Bolt[] = [];
       const nextMarks: Mark[] = [];
+      // A fire spell gathers where it was cast and flies when it resolves (fx/GpuFx.tsx).
+      const fires = fresh.flatMap((b) => claim(b, meId).cast);
       for (const e of fresh.flatMap((b) => b.events)) {
         const p = e.payload ?? {};
         if (e.kind === "STACK_ITEM_ADDED") {
           const targets = (Array.isArray(p.targetObjectIds) ? p.targetObjectIds : p.targetObjectId ? [p.targetObjectId] : []) as string[];
-          // A fire spell gathers where it was cast and flies when it resolves (fx/GpuFx.tsx).
-          if (!targets.length || (gpuFx() && isFire(cardInfo(p.cardNo as string)))) continue;
+          if (!targets.length || fires.some((c) => c.id === p.sourceObjectId)) continue;
           const mine = p.controllerId === meId;
           // A spell from the opponent's hidden hand starts from their side of the table.
           const from = centre(byOid(p.sourceObjectId)) ?? centre(document.querySelector(mine ? ".hand" : ".opp-hand"));
@@ -183,8 +183,9 @@ export function boxOf(place: HTMLElement): Box | null {
   const el = place.querySelector<HTMLElement>(":scope > .card-slot > .card") ?? place;
   const at = centre(el);
   if (!at) return null;
-  // A replay's board is scaled down on a narrow screen. A gear tag or a pile's link is no card: its height is the width.
-  const board = el.closest<HTMLElement>(".board");
+  // A replay's board is scaled down on a narrow screen, and the camera of the effects moves the parts of the table closer
+  // (fx/camera.ts). A gear tag or a pile's link is no card: its height is the width.
+  const board = el.closest<HTMLElement>(".board > .side, .field, .board");
   const zoom = board ? board.getBoundingClientRect().width / board.offsetWidth : 1;
   return {
     ...at,

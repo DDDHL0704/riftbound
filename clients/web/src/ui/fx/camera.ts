@@ -2,6 +2,15 @@ import type { Effect, Layer } from "./layer";
 
 /** What moves: both sides' cards and the battlefields. The hand, the buttons, the numbers and every box stay still. */
 const TABLE = ".board > .side, .board > .fields > .field, .board > .board__rift";
+/** However much hits it at once, it shakes by no more than so many pixels: the table is played on meanwhile. */
+const MOST = 9;
+
+let moving: Camera | null = null;
+/** Where something shows on the screen once the camera is back: what is put beside it stays there longer than that. */
+export function atRest(el: Element) {
+  const at = el.getBoundingClientRect();
+  return moving && el.closest(TABLE) ? moving.rest(at) : at;
+}
 
 /** Moves the table a little closer and shakes it, and the light and the cards of the effects with it. */
 export class Camera implements Effect {
@@ -27,14 +36,21 @@ export class Camera implements Effect {
   }
 
   /** Where a point that shows at `x`, `y` lies on the table at rest: places are measured while the camera moves, too, and on a page that has been scrolled. */
-  still<P extends { x: number; y: number }>(p: P): P {
+  still<P extends { x: number; y: number; w?: number }>(p: P): P {
     const { x, y, zoom, dx, dy } = this.layer.view;
-    return { ...p, x: x + (p.x - dx - x) / zoom, y: y + (p.y - this.layer.scrolled - dy - y) / zoom };
+    return { ...p, x: x + (p.x - dx - x) / zoom, y: y + (p.y - this.layer.scrolled - dy - y) / zoom, ...(p.w === undefined ? {} : { w: p.w / zoom }) };
+  }
+
+  rest({ x, y, width, height }: DOMRect) {
+    const { zoom } = this.layer.view;
+    const at = this.still({ x, y });
+    return new DOMRect(at.x, at.y + this.layer.scrolled, width / zoom, height / zoom);
   }
 
   private begin(x: number, y: number) {
     if (this.playing) return;
     this.playing = true;
+    moving = this;
     Object.assign(this.layer.view, { x, y });
     this.parts = [...document.querySelectorAll<HTMLElement>(TABLE), this.cards];
     for (const part of this.parts) {
@@ -55,6 +71,9 @@ export class Camera implements Effect {
       view.dx += left * Math.sin(t * 92 + 0.6);
       view.dy += left * Math.cos(t * 78);
     }
+    const over = Math.max(1, Math.hypot(view.dx, view.dy) / MOST);
+    view.dx /= over;
+    view.dy /= over;
     for (const part of this.parts) {
       part.style.scale = String(view.zoom);
       part.style.translate = `${view.dx.toFixed(2)}px ${view.dy.toFixed(2)}px`;
@@ -68,5 +87,6 @@ export class Camera implements Effect {
     this.parts = [];
     this.jolts = [];
     this.playing = false;
+    moving = null;
   }
 }
