@@ -10,12 +10,12 @@ import type { GameEvent, Snapshot, Zones } from "./types";
 
 /**
  * Where a flight leaves from or lands: a card on its own (or a gear's tag on its unit), one back of a face-down hand
- * (from the left), the opponent's standby card in its slot, or a pile.
+ * (from the left), the opponent's standby card in its slot or, as `slots`, somewhere among all of theirs there, or a pile.
  */
 export type Spot =
   | { at: "card"; id: string }
   | { at: "back"; player: string; index: number }
-  | { at: "slot"; id: string }
+  | { at: "slot" | "slots"; id: string }
   | { at: "deck" | "runes" | "graveyard" | "banished"; player: string };
 
 export type Flight = {
@@ -73,13 +73,13 @@ function cardsOn(board: Snapshot, viewer: string) {
   return cards;
 }
 
-/** The slot a revealed standby card lay in; the viewer sees no more of the opponent's than that one is there. */
+/** The slot a revealed standby card lay in. The viewer sees no more of the opponent's than that one is there, and of two not which it was. */
 export function standbySpot(board: Snapshot, { payload: p }: GameEvent): Spot | null {
   const slots = board.table?.battlefields.find((f) => f.battlefieldObjectId === p.battlefieldObjectId)?.standbySlots ?? [];
   const own = slots.find((s) => s.objectId === p.sourceObjectId);
   if (own) return { at: "card", id: own.objectId! };
   const theirs = slots.filter((s) => !s.objectId && (s.sidePlayerId ?? s.controllerId) === p.playerId);
-  return theirs.length === 1 ? { at: "slot", id: theirs[0].slotId } : null;
+  return theirs.length ? { at: theirs.length === 1 ? "slot" : "slots", id: theirs[0].slotId } : null;
 }
 
 /** The cards an event names; one the viewer may not know comes as "HIDDEN". */
