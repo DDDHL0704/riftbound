@@ -74,7 +74,7 @@ function cardsOn(board: Snapshot, viewer: string) {
 }
 
 /** The slot a revealed standby card lay in; the viewer sees no more of the opponent's than that one is there. */
-function standbySpot(board: Snapshot, { payload: p }: GameEvent): Spot | null {
+export function standbySpot(board: Snapshot, { payload: p }: GameEvent): Spot | null {
   const slots = board.table?.battlefields.find((f) => f.battlefieldObjectId === p.battlefieldObjectId)?.standbySlots ?? [];
   const own = slots.find((s) => s.objectId === p.sourceObjectId);
   if (own) return { at: "card", id: own.objectId! };

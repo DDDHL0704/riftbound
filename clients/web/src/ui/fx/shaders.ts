@@ -1,6 +1,7 @@
 /*
- * The shaders of the effects layer (layer.ts). All colours are premultiplied: light is written with no alpha, so it only
- * adds to the page below, and smoke and shade with some, so they cover it.
+ * The shaders of the effects layer (layer.ts) that all effects have in common; those of a single one lie with it, and
+ * looks.ts lists them. All colours are premultiplied: light is written with no alpha, so it only adds to the page below,
+ * and smoke and shade with some, so they cover it.
  */
 
 /**
@@ -21,7 +22,8 @@ void main() {
   gl_Position = vec4(at.x, -at.y, 0., 1.);
 }`;
 
-const HEAD = `#version 300 es
+/** What every look starts with. */
+export const HEAD = `#version 300 es
 precision highp float;
 in vec2 vP;
 out vec4 o;
@@ -109,24 +111,6 @@ void main() {
   o = vec4(uColor * (front + drag) * pow(1. - uAge, 1.7) * card, 0.);
 }`;
 
-/** Beams from behind a card, which hides their root. */
-export const RAYS = `${HEAD}
-uniform vec3 uColor;
-uniform vec2 uCard;
-uniform float uReach, uCardTurn, uRound;
-void main() {
-  float d = length(vP) / uReach;
-  vec2 way = vP / max(length(vP), 1.);
-  float wide = cloud(way * .21 + vec2(uTime * .035, uSeed));
-  float thin = cloud2(way * .43 - vec2(uSeed, uTime * .05));
-  float beam = pow(smoothstep(.42, .86, wide), 1.6) * 1.1 + pow(smoothstep(.5, .92, thin), 2.) * .8;
-  float c = cos(-uCardTurn), s = sin(-uCardTurn);
-  float off = outside(mat2(c, s, -s, c) * vP, uCard, uRound);
-  float fall = pow(max(1. - d, 0.), 1.7);
-  float veil = exp(-max(off, 0.) / (uReach * .16));
-  o = vec4(uColor * (beam * fall * 1.7 + veil * .4) * smoothstep(-1., 2., off), 0.);
-}`;
-
 /** The light on a card itself: its rim, a gleam running over its face, and a flash in the middle of it. */
 export const SHINE = `${HEAD}
 uniform vec3 uColor;
@@ -143,89 +127,7 @@ void main() {
   o = vec4(uColor * (rim * uRim + inside * (gleam * .8 * step(.001, uGleam) * step(uGleam, .999) + flash * uFlash)), 0.);
 }`;
 
-/** A ball of fire with its tail; it flies along x. `uTail` is the tail's length for a ball of 1; the ball is `uAhead` of the middle. */
-export const BALL = `${HEAD}
-uniform float uSize, uTail, uHeat, uAhead;
-void main() {
-  vec2 q = (vP - vec2(uAhead, 0.)) / uSize;
-  float back = clamp(-q.x / uTail, 0., 1.);
-  vec2 flow = vec2(q.x * .085 + uTime * (.55 + .12 * uTail), q.y * .13 + uSeed);
-  float n = cloud(flow) * .62 + cloud2(flow * 1.9 + vec2(uTime * .4, .37)) * .38;
-  float wide = q.x > 0. ? 1. : mix(1., .22, pow(back, .7));
-  float d = q.x > 0. ? length(q) : abs(q.y) / wide;
-  float body = 1.06 - d + (n - .5) * mix(1.1, 3., back) - pow(back, 1.3) * 1.15;
-  float heat = smoothstep(-.08, 1.05, body) * mix(1.12, .5, smoothstep(0., .8, back));
-  float core = exp(-dot(q, q) * 2.6) * .8;
-  float halo = exp(-length(vec2(max(q.x, 0.) + max(-q.x, 0.) * .45, q.y)) * 1.35) * .3;
-  o = vec4((flame(heat * step(0., body + .08)) + flame(1.2) * core * .55 + vec3(1., .33, .07) * halo) * uHeat, 0.);
-}`;
-
-/** The burst where it hits: fire rolling outwards that breaks up and leaves smoke. `uAge` goes from 0 to 1. */
-export const BOOM = `${HEAD}
-uniform float uReach, uAge;
-void main() {
-  vec2 q = vP / uReach;
-  float d = length(q);
-  vec2 way = q / max(d, .001);
-  float grown = 1. - exp(-7. * uAge);
-  // Clouds that grow with it, themselves bent by clouds: billows instead of a ball.
-  vec2 at = q * .3 / (.35 + .75 * grown) + uSeed + vec2(0., uAge * .08);
-  vec2 bend = vec2(cloud(at), cloud(at + 5.3)) - .5;
-  float big = cloud(at + bend * .3);
-  float fine = cloud2(at * 2.1 + bend * .5 + uSeed * 1.7 + vec2(0., uAge * .1));
-  float lobes = cloud(way * .19 + uSeed * 3.1);
-  float rim = grown * (.34 + .62 * smoothstep(.25, .75, lobes)) * (.86 + (big - .5) * .9);
-  float body = smoothstep(rim, rim * .45, d);
-  float n = big * .55 + fine * .45;
-  float torn = smoothstep(uAge * 1.3 - .3, uAge * 1.3 + .1, n + body * .22 - .06);
-  float heat = body * torn * (.05 + n * 1.95) * mix(1.05, .45, smoothstep(.08, .6, uAge));
-  float smoke = body * smoothstep(.12, .45, uAge) * (1. - smoothstep(.5, 1., uAge)) * n * .7;
-  o = vec4(flame(heat) * (1. - smoothstep(.45, .85, uAge)) + vec3(.045, .03, .035) * smoke, smoke);
-}`;
-
-/**
- * What burns on a card: a bright line where it is being eaten away, sparks behind that, and flames rising from it.
- * `uMap` says when the fire comes to each place of the card (burn.ts), `uGone` how far it is; the card itself is cut by
- * the same map, so the line lies on its edge.
- */
-export const BURN = `${HEAD}
-uniform sampler2D uMap;
-uniform vec2 uCard;
-uniform float uCardTurn, uGone, uTall;
-/** How long until the fire is here: below 0 it has passed. Far off the card, never. */
-float until(vec2 p) {
-  float c = cos(-uCardTurn), s = sin(-uCardTurn);
-  vec2 at = (mat2(c, s, -s, c) * p) / uCard * .5 + .5;
-  if (min(at.x, at.y) < 0. || max(at.x, at.y) > 1.) return 9.;
-  return texture(uMap, at).r - uGone;
-}
-float front(vec2 p) {
-  float u = until(p);
-  return u > 8. ? 0. : exp(-pow(max(u, 0.) / .05, 2.)) * smoothstep(-.17, -.005, u);
-}
-void main() {
-  float live = smoothstep(0., .06, uGone) * (1. - smoothstep(1., 1.16, uGone));
-  float u = until(vP);
-  float line = 0.;
-  if (u < 8.) {
-    line = exp(-pow(u / .016, 2.)) * 1.25 + exp(-pow(max(u, 0.) / .06, 2.)) * smoothstep(-.02, .0, u) * .42;
-    float bits = smoothstep(.62, .8, cloud2(vP * .021 + uSeed));
-    line += bits * smoothstep(-.3, -.01, u) * step(u, 0.) * .85;
-  }
-  float tongue = 0.;
-  // Each pixel looks from a little elsewhere, or the steps would show.
-  float shift = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584))));
-  for (int i = 0; i < 16; i++) {
-    float k = (float(i) + shift) / 16.;
-    float sway = (cloud(vec2(vP.x * .006 + uSeed, vP.y * .0045 + uTime * .75 + k * .12)) - .5) * 46. * k;
-    tongue = max(tongue, front(vP + vec2(sway, k * uTall)) * (1. - k * .92));
-  }
-  float lick = cloud(vec2(vP.x * .011 + uSeed, vP.y * .0068 + uTime * 1.05)) * .6 + cloud2(vec2(vP.x * .017, vP.y * .01 + uTime * 1.5)) * .4;
-  float heat = smoothstep(.25, 1.1, tongue * (.2 + lick * 1.5)) * .95;
-  o = vec4((flame(heat) + flame(line)) * live, 0.);
-}`;
-
-/** Sparks, embers, flames, smoke, ash and glints. Where each one is follows from its start alone, so nothing is worked out per frame. */
+/** Sparks, embers, flames, smoke, ash, glints, leaves and stones. Where each one is follows from its start alone, so nothing is worked out per frame. */
 export const SPECK = `#version 300 es
 in vec2 aCorner;
 in vec4 aFrom, aLife, aLook, aTint;
@@ -238,7 +140,7 @@ flat out float vKind, vSeed;
 out float vAge;
 void main() {
   float t = uTime - aLife.x, age = t / aLife.y;
-  bool covers = aLook.w > 1.5 && aLook.w < 3.5;
+  bool covers = aLook.w > 1.5 && aLook.w < 3.5 || aLook.w > 5.5;
   if (t < 0. || age >= 1. || covers != (uCover > .5)) { gl_Position = vec4(2., 2., 0., 1.); return; }
   float drag = aLife.z, seed = aLook.z;
   vec2 at = aFrom.xy + aFrom.zw * (1. - exp(-drag * t)) / drag + vec2(0., aLife.w * t * t * .5);
@@ -257,6 +159,12 @@ void main() {
     float a = seed * 6.28 + t * (seed - .5) * (aLook.w > 2.5 && aLook.w < 3.5 ? 9. : 2.4);
     along = vec2(cos(a), sin(a));
     if (aLook.w > 4.5) along = vec2(1., 0.);
+    if (aLook.w > 5.5) {
+      a = seed * 6.28 + t * (seed - .5) * (aLook.w > 6.5 ? 14. : 9.);
+      along = vec2(cos(a), sin(a));
+      // A leaf turns over and over as it flies.
+      if (aLook.w < 6.5) half_.y *= .4 + .6 * abs(cos(t * (4. + seed * 6.) + seed * 9.));
+    }
   }
   vP = aCorner;
   if (aLook.w < .5) vP.x *= half_.x / half_.y;
@@ -302,6 +210,23 @@ void main() {
     float body = 1. - d - (n - .3) * (.55 + vAge * 1.5);
     float heat = smoothstep(0., .75, body) * mix(1.15, .5, vAge);
     o = vec4(flame(heat) * smoothstep(0., .25, left) * vTint.rgb, 0.);
+  } else if (vKind > 5.5 && vKind < 6.5) {
+    // A leaf: pointed at both ends, a light rib, one half in the shade.
+    float wide = .46 * (1. - vP.x * vP.x) * (1. + .25 * vP.x);
+    float a = smoothstep(.1, -.04, abs(vP.y) - wide) * smoothstep(0., .3, left);
+    float rib = exp(-pow(vP.y / .05, 2.)) * .5;
+    o = vec4(vTint.rgb * (vP.y < 0. ? 1. : .58) * (.75 + rib + .4 * vSeed) * a, a);
+  } else if (vKind > 6.5) {
+    // A stone: cut off by a few planes, each with its own light.
+    float d = -9., lit = 0.;
+    for (int i = 0; i < 7; i++) {
+      float n = fract(sin(float(i) * 12.9898 + vSeed * 78.233) * 43758.5453);
+      float way = float(i) * .8976 + vSeed * 6.28 + (n - .5) * .7;
+      float e = dot(vP, vec2(cos(way), sin(way))) - .48 - .36 * n;
+      if (e > d) { d = e; lit = n; }
+    }
+    float a = smoothstep(.05, -.05, d) * smoothstep(0., .25, left);
+    o = vec4(vTint.rgb * (.4 + lit * 1.1) * (1. + .5 * smoothstep(-.14, 0., d)) * a, a);
   } else {
     // A glint: a four-pointed star.
     vec2 q = abs(vP);

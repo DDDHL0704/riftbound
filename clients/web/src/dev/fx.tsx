@@ -8,11 +8,11 @@ import { client, type ClientState } from "../net/client";
 import "../styles.css";
 import { Table } from "../ui/Table";
 import "./fx.css";
-import { batch, LENGTH, ME, SCRIPT } from "./scene";
+import { batch, lengthOf, ME, PLAYS, type Step } from "./scene";
 
 /*
- * The effects preview (fx.html): the real table with a made-up board, played over and over. `?mode=now` starts with the
- * plain effects, `?bare` leaves the buttons out.
+ * The effects preview (fx.html): the real table with a made-up board, played over and over. `?play=blue` picks what is
+ * played, `?mode=now` starts with the plain effects, `?bare` leaves the buttons out.
  */
 
 loadCards();
@@ -26,8 +26,7 @@ const store = client as unknown as { set(patch: Partial<ClientState>): void };
 let seq = 0;
 
 /** Puts the board back to its start, then hands the page what the server would send. */
-function play() {
-  const [start, ...steps] = SCRIPT;
+function play([start, ...steps]: Step[]) {
   store.set({ phase: "room", handle: ME, roomId: "PREVIEW", snapshot: start.snapshot, prompt: start.prompt, eventBatches: [], log: [], plays: null, pending: false });
   const timers = steps.map((s) =>
     setTimeout(() => {
@@ -42,31 +41,38 @@ function Preview() {
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const catalog = useCatalogStatus();
   const mode = useBattleFx();
+  const [which, setWhich] = useState(params.get("play") ?? "red");
+  const { steps } = PLAYS[which];
   const [round, setRound] = useState(0);
   const again = useCallback(() => setRound((n) => n + 1), []);
 
   useEffect(() => {
     if (catalog !== "ready") return;
-    preloadArt(Object.values(SCRIPT[0].snapshot.players).flatMap((p) => Object.values(p.objects).map((o) => o.cardNo)));
-  }, [catalog]);
+    preloadArt(Object.values(steps[0].snapshot.players).flatMap((p) => Object.values(p.objects).map((o) => o.cardNo)));
+  }, [catalog, steps]);
   useEffect(() => {
-    if (catalog !== "ready" || (params.has("wait") && !round)) return void store.set({ phase: "room", handle: ME, roomId: "PREVIEW", snapshot: SCRIPT[0].snapshot, prompt: SCRIPT[0].prompt });
-    const stop = play();
-    const next = params.has("bare") ? undefined : setTimeout(again, LENGTH + 1500);
+    if (catalog !== "ready" || (params.has("wait") && !round)) return void store.set({ phase: "room", handle: ME, roomId: "PREVIEW", snapshot: steps[0].snapshot, prompt: steps[0].prompt });
+    const stop = play(steps);
+    const next = params.has("bare") ? undefined : setTimeout(again, lengthOf(steps) + 1500);
     return () => {
       stop();
       clearTimeout(next);
     };
-  }, [catalog, mode, round, again]);
+  }, [catalog, mode, steps, round, again]);
   useEffect(() => void ((window as unknown as { replay: () => void }).replay = again), [again]);
 
   if (catalog !== "ready" || !state.snapshot) return null;
   return (
     <>
       {/* A table of its own for each round, or cards would fly back to where the last one started. */}
-      <Table key={`${mode}${round}`} state={state} snapshot={state.snapshot} prompt={state.prompt} />
+      <Table key={`${mode}${which}${round}`} state={state} snapshot={state.snapshot} prompt={state.prompt} />
       {!params.has("bare") && (
         <div className="fxbar">
+          {Object.entries(PLAYS).map(([id, { name }]) => (
+            <button key={id} className={`btn${which === id ? " btn--primary" : ""}`} aria-pressed={which === id} onClick={() => setWhich(id)}>
+              {name}
+            </button>
+          ))}
           {BATTLE_FX.map(([id, name]) => (
             <button key={id} className={`btn${mode === id ? " btn--primary" : ""}`} aria-pressed={mode === id} onClick={() => setBattleFx(id)}>
               {name}

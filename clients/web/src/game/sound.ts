@@ -239,13 +239,14 @@ export function dropPointCue() {
 // Several events of one kind often land together (a battle damages many units); one cue each is enough.
 const lastAt = new Map<Cue, number>();
 
-export function cue(kind: Cue) {
+/** `wait`: seconds from now. */
+export function cue(kind: Cue, wait = 0) {
   // While the page is hidden the away alert (ui/table/awayAlert.ts) calls the player back with its own chime;
   // the turn gong and the response chime would only stack on it.
   if (document.hidden && (kind === "turn" || kind === "respond")) return;
   const a = audio();
   if (!a) return;
-  const now = a.currentTime;
+  const now = a.currentTime + wait;
   if (now - (lastAt.get(kind) ?? -1) < 0.12) return;
   lastAt.set(kind, now);
   switch (kind) {
