@@ -7,6 +7,7 @@ import { fieldMight, type FieldMight } from "../game/fieldMight";
 import type { GameObject, MatchClock, RankedClock, SnapshotPlayer, TableBattlefield } from "../game/types";
 import { holdToRead, type HoverHandler } from "./Card";
 import { Art } from "./Art";
+import { usePointsComing } from "./fx/conquer/score";
 import { PlayerTime } from "./table/Clock";
 
 /** `still`: drawn in place at once, without gliding over from where the object was before (see Battlefield). */
@@ -82,23 +83,26 @@ export function ScoreSpine({
   ranked?: RankedClock | null;
 }) {
   const [mine, theirs] = [me, opp].map((p) => Boolean(p && point.includes(p.id)));
+  // Light that is on its way brings the point (fx/conquer): the numbers, the notches and the glow wait for it, and what is said does not.
+  const [myComing, theirComing] = [usePointsComing(me.id), usePointsComing(opp?.id)];
+  const [myScore, theirScore] = [me.score - myComing, (opp?.score ?? 0) - theirComing];
   const next = mine && theirs ? "；谁再得 1 分谁赢" : mine ? "；你再得 1 分就赢" : theirs ? "；对手再得 1 分就赢" : "";
   // Two players level at the goal have both got there, and neither has won.
   const race = Math.max(me.score, opp?.score ?? 0) < goal ? `，先到 ${goal} 分获胜` : "";
   const notches = Array.from({ length: goal }, (_, i) => i + 1);
   return (
     <div
-      className={`spine${mine ? " is-point-me" : ""}${theirs ? " is-point-opp" : ""}`}
+      className={`spine${mine && !myComing ? " is-point-me" : ""}${theirs && !theirComing ? " is-point-opp" : ""}`}
       aria-label={`比分：你 ${me.score}，对手 ${opp?.score ?? 0}${race}${next}`}
     >
       <div className="spine__score spine__score--opp" data-oid={`score:${opp?.id}`}>
-        {opp?.score ?? 0}
+        {theirScore}
       </div>
       <PlayerTime clock={clock} ranked={ranked} playerId={opp?.id} className="spine__time spine__time--opp" label="对手用时" />
       <div className="spine__track">
         <div className="spine__half spine__half--opp">
           {notches.map((n) => (
-            <span key={n} className={`spine__notch${(opp?.score ?? 0) >= n ? " is-on" : ""}`} />
+            <span key={n} className={`spine__notch${theirScore >= n ? " is-on" : ""}`} />
           ))}
         </div>
         <div className="spine__goal" title={`${goal} 分获胜`}>
@@ -106,13 +110,13 @@ export function ScoreSpine({
         </div>
         <div className="spine__half spine__half--me">
           {notches.map((n) => (
-            <span key={n} className={`spine__notch${me.score >= n ? " is-on" : ""}`} />
+            <span key={n} className={`spine__notch${myScore >= n ? " is-on" : ""}`} />
           ))}
         </div>
       </div>
       <PlayerTime clock={clock} ranked={ranked} playerId={me.id} className="spine__time spine__time--me" label="你的用时" />
       <div className="spine__score spine__score--me" data-oid={`score:${me.id}`}>
-        {me.score}
+        {myScore}
       </div>
     </div>
   );

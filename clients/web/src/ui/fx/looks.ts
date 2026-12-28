@@ -1,6 +1,8 @@
 import { BURN } from "./burn";
+import { PILLAR, STREAK } from "./conquer/look";
 import { EDGE } from "./dissolve";
 import { RAYS } from "./entrance/look";
+import { HALO } from "./legend/look";
 import { LIGHT, RING, SHADE, SHINE } from "./shaders";
 import { BALL, BOOM } from "./spell/fire";
 import { SHAFT, SUN } from "./spell/holy";
@@ -32,4 +34,7 @@ export const LOOKS = {
   vortex: VORTEX,
   sun: SUN,
   shaft: SHAFT,
+  pillar: PILLAR,
+  streak: STREAK,
+  halo: HALO,
 };

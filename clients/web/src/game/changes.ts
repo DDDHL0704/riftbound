@@ -81,14 +81,17 @@ function counteredOn(before: Snapshot, after: Snapshot, events: GameEvent[]) {
   return told.flatMap((t) => (t.item ? [t.item] : []));
 }
 
+/** Legends that used an ability or had one triggered. It shows when it goes on the chain, or as it resolves when it never waited there. */
+export function legendsUsed(before: Snapshot, after: Snapshot, events: GameEvent[]): string[] {
+  const has = (kind: string, id: string) => events.some((e) => e.kind === kind && (e.payload.legendObjectId ?? e.payload.sourceObjectId) === id);
+  return Object.values(after.players)
+    .flatMap((p) => p.zones.legendZone)
+    .filter((id) => waiting(after, id) > waiting(before, id) || has("LEGEND_ABILITY_ACTIVATED", id) || (!waiting(before, id) && has("LEGEND_TRIGGER_RESOLVED", id)));
+}
+
 export function planTable(before: Snapshot, after: Snapshot, events: GameEvent[]): TableChange {
   if (!isStep(events)) return { countered: [], legends: [], point: [] };
   const countered = counteredOn(before, after, events).map(({ cardNo }) => (cardNo && cardNo !== "HIDDEN" ? cardNo : undefined));
-  // An ability shows when it goes on the chain, or as it resolves when it never waited there.
-  const has = (kind: string, id: string) => events.some((e) => e.kind === kind && (e.payload.legendObjectId ?? e.payload.sourceObjectId) === id);
-  const legends = Object.values(after.players)
-    .flatMap((p) => p.zones.legendZone)
-    .filter((id) => waiting(after, id) > waiting(before, id) || has("LEGEND_ABILITY_ACTIVATED", id) || (!waiting(before, id) && has("LEGEND_TRIGGER_RESOLVED", id)));
   const old = matchPoint(before);
-  return { countered, legends, point: matchPoint(after).filter((p) => !old.includes(p)) };
+  return { countered, legends: legendsUsed(before, after, events), point: matchPoint(after).filter((p) => !old.includes(p)) };
 }

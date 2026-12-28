@@ -12,8 +12,10 @@ import { rewoundTo } from "./Rewind";
 import { chainTargets } from "../game/chainTargets";
 import { Coach, useFirstTip } from "./Guide";
 import { setStopAtEveryWindow, useStopAtEveryWindow } from "./table/hooks";
+import { pointAt, pointsIn, TOP, type Point } from "./scoring";
 import { flash, unitOn } from "./Stage";
-import { claim, setTeller, type Blow } from "./fx/gpu";
+import { pointSource } from "./fx/conquer/plan";
+import { claim, onTold, setTeller, type Blow } from "./fx/gpu";
 import type { Cast } from "./fx/plan";
 import type { Color } from "./fx/spell/plan";
 
@@ -205,17 +207,26 @@ export function EventFx({ meId }: { meId: string }) {
   useEffect(() => {
     // Batches that existed before this table mounted are history, not fresh feedback.
     let lastSeq = client.state.eventBatches.at(-1)?.seq ?? 0;
+    // The scores before what comes in next: those of the board it finds, and what has come in since that.
+    let board: Snapshot | null = null;
+    let scores = new Map<string, number>();
     // Measure inside the store listener, before React renders: events often share a network
     // frame with the snapshot that removes destroyed units, and one render would apply both.
     const unsubscribe = client.subscribe(() => {
       const fresh = client.state.eventBatches.filter((b) => b.seq > lastSeq);
       if (!fresh.length) return;
       lastSeq = fresh[fresh.length - 1].seq;
+      if (board !== client.state.snapshot) {
+        board = client.state.snapshot;
+        scores = new Map(Object.values(board?.players ?? {}).map((p) => [p.id, p.score]));
+      }
+      const points = pointsIn(fresh.flatMap((b) => b.events), scores);
       // What the layer draws brings its own feedback, when it gets there.
       const shown = fresh.map((b) => claim(b, meId));
       show(
-        fresh.flatMap((b, i) => b.events.filter((e) => !shown[i].hitBy.has(e))),
+        fresh.flatMap((b, i) => b.events.filter((e) => !shown[i].hitBy.has(e) && !shown[i].told.has(e))),
         shown.flatMap((s) => [...s.entered, ...s.cast]),
+        points,
         (e) => shown.some((s) => s.broken.has(e)),
       );
     });
@@ -248,7 +259,8 @@ export function EventFx({ meId }: { meId: string }) {
       const done = new Set(booms.map((b) => b.id));
       setTimeout(() => setBursts((cur) => cur.filter((b) => !done.has(b.id))), 1100);
     };
-    const show = (events: GameEvent[], casts: Cast[], breaks: (e: GameEvent) => boolean) => {
+    /** `breaks`: the unit's card is seen to break. `lit`: the layer has its own light there. `from`: see tellEvent. */
+    const show = (events: GameEvent[], casts: Cast[], points: Map<GameEvent, Point>, breaks: (e: GameEvent) => boolean, lit = false, from: { x: number; y: number } | null = null) => {
       const at = (...ids: unknown[]) => {
         for (const id of ids) {
           if (typeof id !== "string") continue;
@@ -260,7 +272,7 @@ export function EventFx({ meId }: { meId: string }) {
       const next: Fx[] = [];
       const booms: Burst[] = [];
       const boom = (pos: { x: number; y: number } | null, tone: Burst["tone"], count: number, reach: number) => {
-        if (pos) booms.push({ id: ++fxSeq, x: pos.x, y: pos.y, tone, bits: sparks(count, reach) });
+        if (pos && !lit) booms.push({ id: ++fxSeq, x: pos.x, y: pos.y, tone, bits: sparks(count, reach) });
       };
       const node = (id: unknown) => (typeof id === "string" ? document.querySelector(`[data-oid="${CSS.escape(id)}"]`) : null);
       const stacked = new Map<string, number>();
@@ -268,14 +280,17 @@ export function EventFx({ meId }: { meId: string }) {
         if (!pos) return;
         const n = stacked.get(key) ?? 0;
         stacked.set(key, n + 1);
-        next.push({ id: ++fxSeq, x: pos.x, y: pos.y - n * 30, text, tone });
+        // The next one goes above the last, or below it where there is no room.
+        const up = pos.y - n * 30 < TOP ? -1 : 1;
+        next.push({ id: ++fxSeq, x: pos.x, y: pos.y - up * n * 30, text, tone });
       };
       for (const e of events) {
         const p = e.payload ?? {};
+        const point = points.get(e);
+        if (point) cue(point.player === meId ? "score-me" : "score-opp");
         if (e.kind === "CARD_PLAYED") cue(p.playerId === meId ? "play" : "play-opp");
         else if (e.kind === "DAMAGE_APPLIED" && Number(p.damage) > 0) cue("hit");
         else if (e.kind === "UNIT_DESTROYED") cue("destroy");
-        else if (e.kind === "SCORE_GAINED" && Number(p.amount) > 0) cue(p.playerId === meId ? "score-me" : "score-opp");
         else if (e.kind === "STACK_ITEM_ADDED" && (Array.isArray(p.targetObjectIds) ? p.targetObjectIds.length : p.targetObjectId))
           cue(p.controllerId === meId ? "cast" : "cast-opp");
         else if (e.kind === "BATTLE_DECLARED") cue("clash");
@@ -290,13 +305,14 @@ export function EventFx({ meId }: { meId: string }) {
           const pos = at(p.targetObjectId);
           push(String(p.targetObjectId), pos, "摧毁", "destroy");
           if (!breaks(e)) boom(pos, "destroy", 16, 78);
-        } else if (e.kind === "SCORE_GAINED" && Number(p.amount) > 0) {
-          const tone = p.playerId === meId ? "score-me" : "score-opp";
-          const pos = at(p.battlefieldObjectId, p.sourceObjectId, `score:${p.playerId}`);
-          push(String(p.battlefieldObjectId ?? p.playerId), pos, `+${p.amount} 分`, tone);
-          boom(pos, tone, 14, 70);
-          boom(at(`score:${p.playerId}`), tone, 10, 40);
-          flash(node(`score:${p.playerId}`), "fx-pop", 700);
+        } else if (point) {
+          const mine = point.player === meId;
+          const tone = mine ? "score-me" : "score-opp";
+          const place = pointAt(e, point.player, mine, lit, from);
+          push(pointSource(p) || point.player, place && place.says, `+${point.amount} 分`, tone);
+          boom(place && place.at, tone, 14, 70);
+          boom(at(`score:${point.player}`), tone, 10, 40);
+          flash(node(`score:${point.player}`), "fx-pop", 700);
         } else if (e.kind === "CARD_PLAYED" && p.playerId === meId && !p.playedFromStandby && !casts.some((c) => c.id === p.sourceObjectId)) {
           // A standby card turns over where it lay instead (Stage.tsx).
           boom(at(p.sourceObjectId), "play", 10, 54);
@@ -305,8 +321,10 @@ export function EventFx({ meId }: { meId: string }) {
       burst(booms);
       rise(next);
     };
+    const unhear = onTold((event, lit, from) => show([event], [], pointsIn([event], new Map()), () => false, lit, from));
     return () => {
       unsubscribe();
+      unhear();
       setTeller(null);
     };
   }, [meId]);

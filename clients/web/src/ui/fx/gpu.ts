@@ -1,4 +1,5 @@
 import { battleFx, motionSpeed } from "../../game/motion";
+import type { GameEvent } from "../../game/types";
 import type { EventBatch } from "../../net/client";
 import { planMoments, type Moments } from "./plan";
 import type { Color } from "./spell/plan";
@@ -32,4 +33,20 @@ type Teller = { tell: (blow: Blow) => void; wipe: () => void };
 let teller: Teller | null = null;
 export const setTeller = (next: Teller | null) => void (teller = next);
 export const tellBlow = (blow: Blow) => teller?.tell(blow);
-export const wipeBlows = () => teller?.wipe();
+export const wipeBlows = () => {
+  teller?.wipe();
+  for (const wipe of wipers) wipe();
+};
+const wipers = new Set<() => void>();
+/** As with the numbers, so with what else is up already when the game went back, was left or lost its connection. */
+export const onWipe = (wipe: () => void) => (wipers.add(wipe), () => void wipers.delete(wipe));
+
+/**
+ * Events with a stamp, a number or a sound that the layer gets to only later (`told` in its plan): Stage and EventFx, who
+ * show those, hear of each once, when the light is there. Without `lit` there is none, and they show their own. `from`:
+ * where on the screen a point came from.
+ */
+type Hear = (event: GameEvent, lit: boolean, from: { x: number; y: number } | null) => void;
+const hearers = new Set<Hear>();
+export const onTold = (hear: Hear) => (hearers.add(hear), () => void hearers.delete(hear));
+export const tellEvent: Hear = (event, lit, from) => hearers.forEach((hear) => hear(event, lit, from));

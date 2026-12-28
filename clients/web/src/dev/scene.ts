@@ -41,6 +41,8 @@ export const PLAYS: Record<string, { name: string; steps: Step[] }> = {
   purple: { name: "紫", steps: play("purple") },
   yellow: { name: "黄", steps: play("yellow") },
   battle: { name: "战斗", steps: play("battle") },
+  conquer: { name: "征服", steps: play("conquer") },
+  legend: { name: "传奇", steps: play("legend") },
 };
 /** How long the whole of one takes to be seen. */
 export const lengthOf = (steps: Step[]) => steps[steps.length - 1].at + 4700;
