@@ -17037,6 +17037,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var nextTurnState = cleanupState with
         {
             TurnNumber = state.TurnNumber + 1,
+            DepartedTokensThisTurn = null,
             EquipmentPlayGrants = null,
             TimedBanishPlayGrants = TimedBanishPlayRules.BeginNextTurn(state, nextPlayerId),
             FaceDownLookPermissions = [],
@@ -26731,10 +26732,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     minimumPower,
                     resultingPower,
                     appliedOrder,
-                    snapshotMight) { ChosenNegativeMight = replacement,
-                        CeasedSource = SelfAbilitySourceRules.ModifierSource(stackItem),
-                        TokenSourceGeneration = powerState?.CardObjects.GetValueOrDefault(stackItem.SourceObjectId) is { } source
-                            && IsTokenObject(source) ? source.ObjectGeneration : null })
+                    snapshotMight) { ChosenNegativeMight = replacement })
                 .ToArray();
         var nextTargetState = targetState with
         {
@@ -26775,9 +26773,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         string sourcePath,
         int requestedPowerDelta,
         int resultingPower,
-        int minimumPower = 0,
-        CeasedSelfAbilitySource? ceasedSource = null,
-        long? tokenSourceGeneration = null)
+        int minimumPower = 0)
     {
         var appliedPowerDelta = resultingPower - targetState.Power;
         var appliedOrder = appliedPowerDelta == 0 ? 0 : NextPowerModifierAppliedOrder(targetState);
@@ -26804,7 +26800,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     requestedPowerDelta,
                     minimumPower,
                     resultingPower,
-                    appliedOrder) { CeasedSource = ceasedSource, TokenSourceGeneration = tokenSourceGeneration })
+                    appliedOrder))
                 .ToArray();
 
         return targetState with

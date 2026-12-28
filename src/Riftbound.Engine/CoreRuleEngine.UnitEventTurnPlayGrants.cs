@@ -25,6 +25,8 @@ public sealed partial class CoreRuleEngine
             && b.UnitEventAbility is { Effect: UnitEventTurnPlayGrantEffect } spec
             && UnitEventTimingMatches(spec.Timing, "HOLD") && context.CardNo == grant.CardNo
             && context.SourceGeneration == grant.Source.Generation
+            && (state.CardObjects.ContainsKey(grant.Source.ObjectId)
+                || state.WasUnitToken(grant.Source.ObjectId, grant.CardNo, grant.Source.Generation, context.TokenFactoryCardNo))
             && grant.StackItemId.StartsWith("ordered-", StringComparison.Ordinal)
             && ValidUnitEvent(state, context, UnitEventEffect, grant.Source.ObjectId, grant.CardNo, grant.ControllerId)
             && ValidTimingAlias(state, origin.TimingAlias, grant.Source.ObjectId, grant.ControllerId, context);

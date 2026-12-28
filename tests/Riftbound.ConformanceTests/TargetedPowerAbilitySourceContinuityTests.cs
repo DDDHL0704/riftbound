@@ -183,6 +183,21 @@ public sealed class TargetedPowerAbilitySourceContinuityTests
         await game.Replay();
     }
 
+    [Fact]
+    public async Task ImageGrantingTheLegendPowerLeavesAfterTheSkillResolves()
+    {
+        const string response = "OGN·104/298";
+        var game = new Driver(EquipChainTests.Response(GrantedPosition(startsAsCopy: true), response));
+        var power = game.State.CardObjects["ALLY"].Power;
+        await game.Act("P1", new ActivateAbilityCommand("LEGEND", P4ActivatedAbilityCatalog.SoulOfInspirationAbilityId, ["ALLY"]));
+        await game.Top();
+        await game.Act("P1", new PlayCardCommand("RESPONSE", response, ["UNIT"]));
+        await game.Top();
+        Assert.False(game.State.CardObjects.ContainsKey("UNIT"));
+        Assert.Equal(power + 3, game.State.CardObjects["ALLY"].Power);
+        await game.ColdCheckpoint();
+    }
+
     [Theory]
     [InlineData("controller")]
     [InlineData("face")]
@@ -261,6 +276,7 @@ public sealed class TargetedPowerAbilitySourceContinuityTests
         await game.ColdCheckpoint();
         await game.Act("P1", new EndTurnCommand());
         Assert.Equal(power, game.State.CardObjects["ALLY"].Power);
+        Assert.Null(game.State.DepartedTokensThisTurn);
         await game.Replay();
     }
 
@@ -269,18 +285,28 @@ public sealed class TargetedPowerAbilitySourceContinuityTests
         var ally = game.State.CardObjects["ALLY"];
         Assert.Equal(power, ally.Power);
         var modifier = Assert.Single(ally.UntilEndOfTurnPowerModifiers);
-        Assert.Equal(sourceId, modifier.CeasedSource?.Source.ObjectId);
+        Assert.Equal(sourceId, modifier.SourceObjectId);
+        var departed = game.State.DepartedTokensThisTurn![sourceId];
+        Assert.Equal(modifier.SourceCardNo, departed.CardNo);
+        Assert.Equal(P6TokenFactoryCatalog.ImageTokenCardNo, departed.TokenFactoryCardNo);
         Assert.False(game.State.CardObjects.ContainsKey(sourceId));
-        foreach (var view in new[] { game.SnapshotFor("P2"), ResolutionResult.BuildSpectatorSnapshot(game.State) })
+        foreach (var view in new[] { game.SnapshotFor("P1"), game.SnapshotFor("P2"), ResolutionResult.BuildSpectatorSnapshot(game.State) })
         {
             var snapshot = JsonSerializer.SerializeToElement(view, JsonSerializerOptions.Web);
             var objects = snapshot.GetProperty("players").GetProperty("P1").GetProperty("objects");
             Assert.False(objects.TryGetProperty(sourceId, out _));
             Assert.Equal(power, objects.GetProperty("ALLY").GetProperty("effectivePower").GetInt32());
-            Assert.DoesNotContain("ceasedSource", snapshot.GetRawText());
+            Assert.DoesNotContain("departedTokensThisTurn", snapshot.GetRawText());
         }
-        var missing = game.State with { CardObjects = new Dictionary<string, CardObjectState>(game.State.CardObjects) {
-            ["ALLY"] = ally with { UntilEndOfTurnPowerModifiers = [modifier with { CeasedSource = null }] } } };
+        var prompts = ResolutionResult.BuildPrompts(game.State);
+        Assert.DoesNotContain("departedTokensThisTurn", JsonSerializer.Serialize(new { prompts, events = game.Events() }, JsonSerializerOptions.Web));
+        var missing = game.State with { DepartedTokensThisTurn = null };
+        Assert.NotEqual(MatchStateHasher.Hash(game.State), MatchStateHasher.Hash(missing));
+        foreach (var bad in new[] { departed with { TurnNumber = departed.TurnNumber - 1 },
+            departed with { CardNo = "OGN·001/298" }, departed with { DepartedTick = game.State.Tick + 1 },
+            departed with { TokenFactoryCardNo = P6TokenFactoryCatalog.BombTokenCardNo } })
+            Assert.NotEmpty(MatchRecoveryValidator.ValidateComponentStateAndViews(game.State with {
+                DepartedTokensThisTurn = new Dictionary<string, TurnTokenDeparture> { [sourceId] = bad } }));
         Assert.Contains(MatchRecoveryValidator.ValidateComponentStateAndViews(missing),
             error => error.Contains("power modifier") && error.Contains("source object"));
     }

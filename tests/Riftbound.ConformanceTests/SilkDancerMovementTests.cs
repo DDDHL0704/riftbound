@@ -177,9 +177,7 @@ public sealed class SilkDancerMovementTests
         await game.Top();
         if (beforeResolution)
         {
-            var item = Assert.Single(game.State.StackItems);
-            var missing = item with { MovementObserver = item.MovementObserver! with { CeasedSource = null } };
-            Assert.Contains(MatchRecoveryValidator.ValidateComponentStateAndViews(game.State with { StackItems = [missing] }),
+            Assert.Contains(MatchRecoveryValidator.ValidateComponentStateAndViews(game.State with { DepartedTokensThisTurn = null }),
                 error => error.Contains("movement observer stack"));
             await game.Top();
         }

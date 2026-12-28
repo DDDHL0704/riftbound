@@ -54,8 +54,9 @@ public sealed class OfficialUnitEntryTriggerTests
     public async Task SourceLeavingAfterTriggerDoesNotCancelStun(bool copiedSource)
     {
         var s=Position();
-        if(copiedSource)s=s with {CardObjects=new Dictionary<string,CardObjectState>(s.CardObjects) {
-            ["VEX"]=s.CardObjects["VEX"] with {TokenFactoryCardNo=P6TokenFactoryCatalog.ImageTokenCardNo} } };s=s with {CardObjects=new Dictionary<string,CardObjectState>(s.CardObjects){["SPELL"]=s.CardObjects["SPELL"] with {CardNo="OGN·104/298"}}};
+        if (copiedSource) s = TargetedPowerAbilitySourceContinuityTests.AsCopy(s, "VEX");
+        s = s with { CardObjects = new Dictionary<string, CardObjectState>(s.CardObjects) {
+            ["SPELL"] = s.CardObjects["SPELL"] with { CardNo = "OGN·104/298" } } };
         var entered=await Act(s,"P1",new PlayCardCommand("C","OGN·219/298",[]));
         var bounced=await Act(entered.State,"P2",new PlayCardCommand("SPELL","OGN·104/298",["VEX"]));
         var sourceGone=await Top(bounced.State);Assert.Equal(!copiedSource,sourceGone.State.PlayerZones["P2"].Hand.Contains("VEX"));

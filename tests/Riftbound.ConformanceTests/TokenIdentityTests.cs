@@ -47,16 +47,13 @@ public sealed class TokenIdentityTests
         var first = await CopyCouncilor();
         await game.Act("P1", new ActivateAbilityCommand(first, ability.AbilityId, ["ALLY"]));
         await game.Top();
-        var modifier = Assert.Single(game.State.CardObjects["ALLY"].UntilEndOfTurnPowerModifiers);
-        Assert.Null(modifier.CeasedSource);
-        Assert.Equal(game.State.CardObjects[first].ObjectGeneration, modifier.TokenSourceGeneration);
+        var generation = game.State.CardObjects[first].ObjectGeneration;
         await game.Act("P1", new PlayCardCommand("RETURN1", reconsider, [first]));
         await game.Top();
         Assert.False(game.State.CardObjects.ContainsKey(first));
         Assert.Equal(power + 3, game.State.CardObjects["ALLY"].Power);
-        var receipt = Assert.IsType<CeasedSelfAbilitySource>(
-            Assert.Single(game.State.CardObjects["ALLY"].UntilEndOfTurnPowerModifiers).CeasedSource);
-        Assert.Equal(first, receipt.Source.ObjectId);
+        var receipt = game.State.DepartedTokensThisTurn![first];
+        Assert.Equal(generation, receipt.Generation);
         await game.ColdCheckpoint();
 
         await game.Act("P1", new MoveUnitCommand("KAISA", "BASE", "BATTLEFIELD:OTHER", []));
@@ -80,9 +77,9 @@ public sealed class TokenIdentityTests
         Assert.False(game.State.CardObjects.ContainsKey(second));
         var ally = game.State.CardObjects["ALLY"];
         Assert.Equal(power + 6, ally.Power);
-        Assert.Collection(ally.UntilEndOfTurnPowerModifiers,
-            old => Assert.Equal(receipt, old.CeasedSource),
-            current => Assert.Equal(second, current.CeasedSource?.Source.ObjectId));
+        Assert.Equal(new[] { first, second }, ally.UntilEndOfTurnPowerModifiers.Select(m => m.SourceObjectId));
+        Assert.Equal(receipt.DepartedTick, game.State.DepartedTokensThisTurn![first].DepartedTick);
+        Assert.True(game.State.DepartedTokensThisTurn[second].DepartedTick > receipt.DepartedTick);
         await game.ColdCheckpoint();
         await game.Replay();
     }

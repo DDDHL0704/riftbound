@@ -15,20 +15,22 @@ internal static class CopyFaceTimeline
     }
 
     internal static bool Valid(MatchState state, CardObjectState card)
+        => Valid(state.Tick, card.ObjectGeneration, card.TokenFactoryCardNo,
+            AttachedRuleTextRules.Face(card), card.CopyFaceTransitions);
+
+    internal static bool Valid(long atTick, long generation, string? factory, string? face,
+        IReadOnlyList<CopyFaceTransition>? transitions)
     {
-        if (card.CopyFaceTransitions is null) return card.TokenFactoryCardNo is null
-            || card.TokenFactoryCardNo == AttachedRuleTextRules.Face(card);
-        if (card.CopyFaceTransitions.Count == 0) return false;
-        if (card.TokenFactoryCardNo is { } intrinsic
-            && card.CopyFaceTransitions[0]?.FromCardNo != intrinsic) return false;
+        if (transitions is null) return factory is null || factory == face;
+        if (transitions.Count == 0 || factory is not null && transitions[0]?.FromCardNo != factory) return false;
         string? preceding = null; long tick = -1;
-        foreach (var frame in card.CopyFaceTransitions) {
-            if (frame is null || frame.Tick < tick || frame.Tick > state.Tick || frame.Generation != card.ObjectGeneration
+        foreach (var frame in transitions) {
+            if (frame is null || frame.Tick < tick || frame.Tick > atTick || frame.Generation != generation
                 || !CopyCharacteristics.HasFace(frame.FromCardNo) || !CopyCharacteristics.HasFace(frame.ToCardNo)
                 || frame.FromCardNo == frame.ToCardNo || preceding is not null && frame.FromCardNo != preceding) return false;
             tick = frame.Tick; preceding = frame.ToCardNo;
         }
-        return preceding == AttachedRuleTextRules.Face(card);
+        return preceding == face;
     }
 
     internal static string? FaceAt(CardObjectState card, long? revision, long? acquiredTick)
