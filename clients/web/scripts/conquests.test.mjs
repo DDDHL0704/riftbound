@@ -78,6 +78,22 @@ test("the stamp comes as the pillar is at the card, the point as its light is at
   assert.equal(layer.effects.length, 0);
 });
 
+test("the light stays on the battlefield as that moves, and where it was if that is gone", () => {
+  const field = page["B-FIELD"];
+  const crossed = (then) => {
+    const at = new Set();
+    layer.draw = (look, _x, y) => look === "pillar" && at.add(y);
+    start("征服");
+    run(0.05);
+    page["B-FIELD"] = then;
+    run(2);
+    page["B-FIELD"] = field;
+    return [...at];
+  };
+  assert.deepEqual(crossed(element(525, 153, 436, 446, element(679, 330, 127, 91))), [416, 376]);
+  assert.deepEqual(crossed(null), [416]);
+});
+
 test("two points at once get there one after the other, both within half a second", () => {
   start("两处据守");
   assert.equal(pointsComing("me"), 2);

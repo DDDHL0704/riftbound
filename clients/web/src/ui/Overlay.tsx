@@ -12,7 +12,7 @@ import { rewoundTo } from "./Rewind";
 import { chainTargets } from "../game/chainTargets";
 import { Coach, useFirstTip } from "./Guide";
 import { setStopAtEveryWindow, useStopAtEveryWindow } from "./table/hooks";
-import { flash, unitOn } from "./Stage";
+import { flash, heldAt, unitOn } from "./Stage";
 import { claim, onTold, setTeller, type Blow } from "./fx/gpu";
 import type { Cast } from "./fx/plan";
 
@@ -246,7 +246,7 @@ export function EventFx({ meId }: { meId: string }) {
       const done = new Set(booms.map((b) => b.id));
       setTimeout(() => setBursts((cur) => cur.filter((b) => !done.has(b.id))), 1100);
     };
-    /** `lit`: the layer has its own light there, and a stamp is up already. */
+    /** `lit`: the layer has its own light there. */
     const show = (events: GameEvent[], casts: Cast[], lit = false) => {
       const at = (...ids: unknown[]) => {
         for (const id of ids) {
@@ -267,7 +267,7 @@ export function EventFx({ meId }: { meId: string }) {
         if (!pos) return;
         const n = stacked.get(key) ?? 0;
         stacked.set(key, n + 1);
-        next.push({ id: ++fxSeq, x: pos.x, y: pos.y - n * 30 - (lit ? 88 : 0), lit, text, tone });
+        next.push({ id: ++fxSeq, x: pos.x, y: pos.y - n * 30, lit, text, tone });
       };
       for (const e of events) {
         const p = e.payload ?? {};
@@ -290,9 +290,13 @@ export function EventFx({ meId }: { meId: string }) {
           push(String(p.targetObjectId), pos, "摧毁", "destroy");
           boom(pos, "destroy", 16, 78);
         } else if (e.kind === "SCORE_GAINED" && Number(p.amount) > 0) {
-          const tone = p.playerId === meId ? "score-me" : "score-opp";
-          const pos = at(p.battlefieldObjectId, p.sourceObjectId, `score:${p.playerId}`);
-          push(String(p.battlefieldObjectId ?? p.playerId), pos, `+${p.amount} 分`, tone);
+          const mine = p.playerId === meId;
+          const tone = mine ? "score-me" : "score-opp";
+          const held = p.reason === "BATTLEFIELD_HELD_SCORE" ? heldAt(p.battlefieldObjectId, mine) : null;
+          const pos = held ?? at(p.battlefieldObjectId, p.sourceObjectId, `score:${p.playerId}`);
+          // Clear of the stamp: beside it, or above it when that is up already.
+          const beside = pos && (held ? { x: pos.x + 112, y: pos.y } : { x: pos.x, y: pos.y - (lit ? 88 : 0) });
+          push(String(p.battlefieldObjectId ?? p.playerId), beside, `+${p.amount} 分`, tone);
           boom(pos, tone, 14, 70);
           boom(at(`score:${p.playerId}`), tone, 10, 40);
           flash(node(`score:${p.playerId}`), "fx-pop", 700);

@@ -35,6 +35,15 @@ export function centre(el: Element | null | undefined): Pos | null {
   return r && r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
 }
 export const byOid = (id: unknown) => (typeof id === "string" ? document.querySelector<HTMLElement>(`[data-oid="${CSS.escape(id)}"]`) : null);
+/**
+ * Where a battlefield tells that it is held. That comes with the turn's banner, which lies across the middle of the table:
+ * it goes right beside that, on the side of the player who has no unit there.
+ */
+export function heldAt(field: unknown, mine: boolean): Pos | null {
+  const at = centre(byOid(field));
+  const table = centre(document.querySelector(".board"));
+  return at && table && { x: at.x, y: table.y + (mine ? -102 : 102) };
+}
 /** A unit where it stands on the table, and not the same card in a hand or on a pile. */
 export const unitOn = (id: unknown) => {
   const el = byOid(id);
@@ -70,9 +79,9 @@ export function Stage({ meId }: { meId: string }) {
     const taken = ({ kind, payload: p = {} }: GameEvent): Mark[] => {
       if (kind !== "BATTLEFIELD_CONQUERED" && kind !== "BATTLEFIELD_HELD") return [];
       const field = byOid(p.battlefieldObjectId ?? p.battlefieldId);
-      const at = centre(field);
       const mine = p.playerId === meId;
       const conquer = kind === "BATTLEFIELD_CONQUERED";
+      const at = conquer ? centre(field) : heldAt(field?.dataset.oid, mine);
       flash(field?.querySelector(".field__card") ?? null, conquer ? "stage-flip" : "stage-hold", 1000, { "--side": mine ? "var(--brass)" : "var(--glacier)" });
       return at ? [{ id: ++seq, at, kind: conquer ? "conquer" : "hold", mine, text: conquer ? "征服" : "据守" }] : [];
     };

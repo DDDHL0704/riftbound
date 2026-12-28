@@ -22,22 +22,22 @@ export class Conquests implements Kind {
     for (const { told } of plans) for (const event of told) this.due.add(event);
     // A battlefield can give way to another the moment it is held, and a card that brought a point may be gone.
     const fields = new Map(taken.map(({ field }) => [field, fieldBox(old, field)]));
-    const from = new Map(points.map((p) => [p, fields.get(p.from) ?? spot(old, byOid(p.from))]));
+    const from = new Map(points.map((p) => [p, spot(old, byOid(p.from))]));
     return (scene: Scene) => {
+      const place = (id: string) => () => fieldBox(scene, id) ?? fields.get(id)!;
       for (const { event, field, mine, held } of taken) {
-        const at = fields.get(field);
         const tell = () => this.tell(event);
-        if (at) scene.layer.play(held ? new Guard(scene, at, mine, tell) : new Pillar(scene, at, mine, tell));
+        if (place(field)()) scene.layer.play(held ? new Guard(scene, place(field), mine, tell) : new Pillar(scene, place(field), mine, tell));
         else this.tell(event, false);
       }
       points.forEach((p, i) => {
         const to = spot(scene, byOid(`score:${p.player}`));
-        const start = from.get(p);
-        if (!to || !start) return this.tell(p.event, false);
+        const source = fields.get(p.from) ? place(p.from) : () => from.get(p)!;
+        if (!to || !source()) return this.tell(p.event, false);
         this.send(p);
         // Several at once come one after the other, as far as there is time for that.
         const lands = LANDS + Math.min(i, 1) * 0.04;
-        scene.layer.play(new Streak(scene, start, to, p.mine, taken.some((t) => t.field === p.from) ? MIDDLE : 0.05, lands, () => this.arrive(p)));
+        scene.layer.play(new Streak(scene, source, to, p.mine, taken.some((t) => t.field === p.from) ? MIDDLE : 0.05, lands, () => this.arrive(p)));
       });
     };
   }
@@ -75,7 +75,11 @@ const spot = (scene: Scene | null, el: Element | null): Point | null => {
 /** A battlefield as it lies on the table; the effects have it at the size it is drawn. */
 function fieldBox(scene: Scene | null, id: string): Field | null {
   const el = byOid(id);
-  const at = spot(scene, el);
-  const card = el?.querySelector<HTMLElement>(".field__card");
-  return el && at && { ...at, half: [el.offsetWidth / 2, el.offsetHeight / 2], card: [(card?.offsetWidth ?? 0) / 2, (card?.offsetHeight ?? 0) / 2] };
+  const field = area(scene, el);
+  return field && { ...field, card: area(scene, el?.querySelector<HTMLElement>(".field__card")) ?? { ...field, half: [0, 0] } };
+}
+
+function area(scene: Scene | null, el: HTMLElement | null | undefined): Field["card"] | null {
+  const at = el && spot(scene, el);
+  return at ? { ...at, half: [el.offsetWidth / 2, el.offsetHeight / 2] } : null;
 }

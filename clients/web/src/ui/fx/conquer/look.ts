@@ -3,8 +3,10 @@ import type { Effect, Rgb } from "../layer";
 import { HEAD } from "../shaders";
 
 type Point = { x: number; y: number };
-/** The middle of a battlefield, half its width and height, and those of the card in it. */
-export type Field = Point & { half: [number, number]; card: [number, number] };
+/** A middle, and half the width and height around it. */
+type Area = Point & { half: [number, number] };
+/** A battlefield and the card in it, which is not in its middle where there is little room. */
+export type Field = Area & { card: Area };
 
 /** Each side's own colour (styles/base.css: brass, glacier), as light. */
 export const SIDE = { me: [1.25, 0.8, 0.28] as Rgb, opp: [0.3, 0.82, 1.3] as Rgb };
@@ -75,16 +77,19 @@ export class Pillar implements Effect {
   private begun: number;
   private color: Rgb;
   private told = false;
+  private field: Field;
   private last: number;
 
   constructor(
     private scene: Scene,
-    private field: Field,
+    /** Where it is now: the rows of a small screen change their height with the turn and with what can be done in it. */
+    private place: () => Field,
     mine: boolean,
     private crossed: () => void,
   ) {
     this.begun = scene.layer.now;
     this.color = mine ? SIDE.me : SIDE.opp;
+    this.field = place();
     this.last = -this.reach;
   }
 
@@ -98,6 +103,7 @@ export class Pillar implements Effect {
 
   frame(now: number) {
     const t = now - this.begun;
+    this.field = this.place();
     const { x, y, half, card } = this.field;
     const { layer, camera } = this.scene;
     const { color, unit } = this;
@@ -105,7 +111,7 @@ export class Pillar implements Effect {
     if (!this.told && t >= MIDDLE) {
       this.told = true;
       camera.jolt(x, y, 4);
-      layer.speck({ kind: "glint", x, y, vx: 0, vy: 0, life: 0.5, size: card[0] * 0.9, grown: card[0] * 0.3, tint: color });
+      layer.speck({ kind: "glint", x: card.x, y: card.y, vx: 0, vy: 0, life: 0.5, size: card.half[0] * 0.9, grown: card.half[0] * 0.3, tint: color });
       this.crossed();
     }
     const on = ramp(t, 0, 0.05) * (1 - ramp(t, CROSS * 0.5, CROSS * 0.86));
@@ -151,7 +157,7 @@ export class Guard implements Effect {
 
   constructor(
     private scene: Scene,
-    private field: Field,
+    private place: () => Field,
     mine: boolean,
     private shown: () => void,
   ) {
@@ -161,7 +167,7 @@ export class Guard implements Effect {
 
   frame(now: number) {
     const t = now - this.begun;
-    const { x, y, card } = this.field;
+    const { x, y, half: card } = this.place().card;
     const { layer } = this.scene;
     const { color } = this;
     if (!this.told) {
@@ -174,8 +180,9 @@ export class Guard implements Effect {
     }
     const swell = ramp(t, 0, 0.16) * (1 - ramp(t, 0.3, 0.95));
     const reach = card[0] * 2.6;
-    layer.draw("light", x, y, [reach, reach], { uColor: color.map((c) => c * 0.45 * swell), uReach: reach });
-    layer.draw("shine", x, y, [card[0] + 60, card[1] + 60], { uColor: color, uCard: card, uRound: 9, uRim: swell, uGleam: clamp(t / 0.5), uFlash: swell * 0.2 });
+    layer.draw("light", x, y, [reach, reach], { uColor: color.map((c) => c * 0.3 * swell), uReach: reach });
+    // Its rim alone: the words of the turn's banner lie over its face.
+    layer.draw("shine", x, y, [card[0] + 60, card[1] + 60], { uColor: color, uCard: card, uRound: 9, uRim: swell, uGleam: 0, uFlash: 0 });
     if (t < 0.7) layer.draw("ring", x, y, [reach, reach], { uColor: color.map((c) => c * 0.6), uCard: card, uCardTurn: 0, uReach: reach, uAge: t / 0.7, uStart: 0.42, uSeed: 0.37 });
     return t < 0.95;
   }
@@ -186,11 +193,13 @@ export class Streak implements Effect {
   private begun: number;
   private color: Rgb;
   private there = false;
-  private bend: Point;
+  private from!: Point;
+  private bend!: Point;
 
   constructor(
     private scene: Scene,
-    private from: Point,
+    /** Asked for as it leaves. */
+    private source: () => Point,
     private to: Point,
     mine: boolean,
     /** When it leaves and when it gets there, in seconds from now. */
@@ -200,6 +209,11 @@ export class Streak implements Effect {
   ) {
     this.begun = scene.layer.now;
     this.color = mine ? SIDE.me : SIDE.opp;
+  }
+
+  private leave() {
+    const { to } = this;
+    const from = (this.from = this.source());
     // First across to the column, then along it.
     this.bend = { x: mix(to.x, from.x, 0.06), y: mix(from.y, to.y, 0.12) };
   }
@@ -213,10 +227,11 @@ export class Streak implements Effect {
   frame(now: number) {
     const t = now - this.begun;
     const { layer } = this.scene;
-    const { color, from, to, bend } = this;
     const flight = this.lands - this.leaves;
     const gone = t - this.leaves;
     if (gone < 0) return true;
+    if (!this.from) this.leave();
+    const { color, from, to, bend } = this;
     if (t >= this.lands && !this.there) {
       this.there = true;
       this.burst();
