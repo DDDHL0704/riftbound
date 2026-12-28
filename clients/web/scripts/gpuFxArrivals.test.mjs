@@ -1,5 +1,5 @@
 // Run from clients/web with node --test scripts/gpuFxArrivals.test.mjs.
-// When small units light up, and for how long: units without pictures, a layer that only counts the time.
+// When small units light up, and for how long, and where big ones land: units without pictures, a layer that only counts the time.
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { createServer } from "vite";
@@ -20,16 +20,19 @@ const unit = (zone = ".base__units") => ({
 const deaf = { addEventListener() {}, removeEventListener() {} };
 const kept = {};
 Object.assign(globalThis, deaf, {
-  window: globalThis,
+  window: Object.assign(globalThis, { innerWidth: 1200, innerHeight: 860 }),
   location: new URL("http://127.0.0.1/"),
   localStorage: { getItem: (key) => kept[key] ?? null, setItem: (key, value) => (kept[key] = value) },
-  document: { ...deaf, documentElement: { dataset: {} }, getAnimations: () => [], querySelector: (selector) => units[/data-oid="(.+)"/.exec(selector)?.[1]] ?? null },
+  document: { ...deaf, createElement: () => ({ style: {}, append() {}, remove() {} }), documentElement: { dataset: {} }, getAnimations: () => [], querySelector: (selector) => units[/data-oid="(.+)"/.exec(selector)?.[1]] ?? null },
   CSS: { escape: (s) => s },
+  DOMRect: class { constructor(x, y, width, height) { Object.assign(this, { x, y, width, height }); } },
+  Image: class { decode = () => new Promise(() => {}); },
   DOMMatrix: class { a = 1; b = 0; },
   getComputedStyle: () => ({}),
 });
 const vite = await createServer({ configFile: false, appType: "custom", server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true }, logLevel: "error" });
 const { Arrivals } = await vite.ssrLoadModule("/src/ui/fx/entrance/small.ts");
+const { Entrances } = await vite.ssrLoadModule("/src/ui/fx/entrance/start.ts");
 const { setMotionSpeed } = await vite.ssrLoadModule("/src/game/motion.ts");
 await vite.close();
 
@@ -122,4 +125,29 @@ test("what has not lit up yet never does once the effects end, and has the plain
   wait(1000);
   assert.equal(begun.length, 1);
   assert.ok("lit" in units.a.dataset && !("lit" in units.b.dataset));
+});
+
+test("a big unit that is back in the hand before its card is down does not land there", () => {
+  const playing = [];
+  const layer = { now: 0, speck() {}, draw() {}, cover() {}, play: (effect) => playing.push(effect) };
+  const scene = { layer, camera: { still: (p) => p, look() {}, jolt() {} }, cards: { append() {} } };
+  const kind = new Entrances();
+  const board = (entered, zone) => {
+    const start = kind.before([{ entered, any: true }], null, null, scene);
+    units = { big: unit(zone) };
+    start(scene);
+    return units.big;
+  };
+  const place = board([{ id: "big", cardNo: "OGN·088/298", mine: true }], ".base__units");
+  const [card] = playing;
+  assert.equal(card.frame(0.2, layer), true);
+  assert.ok("entering" in place.dataset, "its card is in the air");
+  const hand = board([], ".hand__card");
+  assert.ok(!("entering" in hand.dataset), "it is seen in the hand at once");
+  assert.equal(card.frame(0.3, layer), false);
+  card.end();
+  assert.ok(!("entering" in place.dataset));
+  // Gone within the same step: nothing begins.
+  board([{ id: "big", cardNo: "OGN·088/298", mine: true }], ".hand__card");
+  assert.equal(playing.length, 1);
 });

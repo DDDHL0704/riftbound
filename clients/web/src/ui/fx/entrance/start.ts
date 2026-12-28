@@ -1,7 +1,7 @@
 import { cardInfo } from "../../../game/cards";
 import type { Snapshot } from "../../../game/types";
-import { boxOf, unitOn } from "../../Stage";
-import { handBox } from "../board";
+import { boxOf } from "../../Stage";
+import { handBox, inPlay } from "../board";
 import type { Kind } from "../kind";
 import type { Scene } from "../kit";
 import type { Moments } from "../plan";
@@ -18,10 +18,10 @@ export class Entrances implements Kind {
       // What comes next does not wait for a card that is still in the air.
       if (plans.some((p) => p.any)) for (const { card } of this.landing.values()) card.hurry();
       entered.forEach(({ card: c, from }, i) => {
-        const place = unitOn(c.id);
+        const place = inPlay(c.id);
         if (!place) return;
         const slot = () => {
-          const el = unitOn(c.id);
+          const el = inPlay(c.id);
           const at = el && boxOf(el);
           return at && scene.camera.still(at);
         };
@@ -37,7 +37,7 @@ export class Entrances implements Kind {
       });
       // A unit that moves on before its card is down stands in an element of its own there.
       for (const [id, to] of this.landing) {
-        const now = unitOn(id);
+        const now = inPlay(id);
         if (now && now !== to.place) this.arriving(id, to.card, now);
       }
     };
