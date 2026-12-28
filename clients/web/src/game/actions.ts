@@ -354,7 +354,10 @@ const VERB: Record<string, string> = {
 };
 
 function targetSteps(req: Record<string, any>, label: string): ActionStep[] {
-  const byIndex: Record<string, Choice[]> = req.targetChoicesByIndex || {};
+  const byIndex: Record<string, Choice[]> = { ...req.targetChoicesByIndex };
+  // The second target may hang on the first (阿兹尔: 武装 on the unit he trades places with). Here it may be any of them; once
+  // the first is taken, only its own are left (see `targetOptions`).
+  if (req.targetChoicesByFirstTarget) byIndex[1] = uniqueChoices(Object.values(req.targetChoicesByFirstTarget as Record<string, Choice[]>).flat());
   const moves: Record<string, Choice[]> | null = req.movementDestinationChoicesByIndex ?? null;
   const max = Number(req.maxTargetCount ?? Object.keys(byIndex).length);
   const min = Number(req.minTargetCount ?? 0);
@@ -363,6 +366,8 @@ function targetSteps(req: Record<string, any>, label: string): ActionStep[] {
   // With more targets than parts (阿尔法突袭: one friendly unit, then any number of enemies), the targets past
   // the first parts all belong to the last one (AUD-041).
   const parts = typeof req.targetScopeLabel === "string" ? req.targetScopeLabel.split("，然后") : [];
+  // Such a second target is named apart: "确认武装目标".
+  if (req.additionalTargetLabel) parts.push(req.additionalTargetLabel.replace(/^确认|目标$/g, ""));
   const own =
     max > 1 && parts.length > 1 && parts.length <= max && label.startsWith("选择")
       ? Array.from({ length: max }, (_, i) => parts[Math.min(i, parts.length - 1)].replace(/^(可选择?|选择)|（需要亮出）$/g, ""))

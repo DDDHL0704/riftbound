@@ -423,6 +423,15 @@ function groupOptions({ action, sel }: Chosen, step: ActionStep | undefined): Ch
 }
 
 /**
+ * Every combination of targets where the server lists the second ones under the first instead (阿兹尔): one that has any goes
+ * with each of them, never alone.
+ */
+function pairedTargets(req: Record<string, any> | undefined): string[][] | undefined {
+  const second: Record<string, Choice[]> | undefined = req?.targetChoicesByFirstTarget;
+  return second && Object.entries(second).flatMap(([id, choices]) => (choices.length ? choices.map((c) => [id, c.id]) : [[id]]));
+}
+
+/**
  * What a target step may take, from the server's list of every legal target combination (#734): the cards that
  * extend the targets chosen so far into one of them, and whether the chosen ones already form one, so the step
  * may stay empty. Targets go to the server as one ordered list, so the next one lands at `targets.length`
@@ -440,7 +449,7 @@ export function targetOptions(pick: Chosen, step: ActionStep | undefined): { cho
   const { action, sel } = chosenFor(pick, step);
   const paired = paidOptions({ action, sel }, step) ?? assemblyOptions({ action, sel }, step) ?? groupOptions({ action, sel }, step);
   if (paired) return { choices: paired, canSkip: !step?.required };
-  const listed: string[][] | undefined = action.requirement?.legalTargetSelections;
+  const listed: string[][] | undefined = action.requirement?.legalTargetSelections ?? pairedTargets(action.requirement);
   if (step?.role !== "target" || step.mode || !Array.isArray(listed) || !listed.length) return null;
   const chosen = sel.targets;
   const fits = listed.filter((s) => chosen.every((id, k) => s[k] === id));
