@@ -191,7 +191,7 @@ public sealed partial class CoreRuleEngine
                 && (index == 0 ? CanExecuteAzirMovement(state, item) : CanExecuteAzirAttachment(state, item));
         if (P4ActivatedAbilityCatalog.TryGetByEffectKind(item.EffectKind, out var ability))
             return item.SimpleActivation is not null ? IsSimpleAbilityTarget(state, player, item.SourceObjectId, id, ability)
-                : item.TargetedPowerAbility is null || IsPowerAbilityTarget(state, player, id, ability);
+                : item.TargetedPowerAbility is null || IsPowerAbilityTarget(state, player, id);
         return !TryGetLegendAbility(item.LegendFieldEffect?.AbilityId ?? item.LegendUnitEffect?.AbilityId
                 ?? item.LegendUnitKeyword?.AbilityId ?? item.LegendAttachment?.AbilityId ?? item.LegendDuelMovement?.AbilityId
                 ?? item.LegendEquipmentReady?.AbilityId ?? string.Empty, out var legend)

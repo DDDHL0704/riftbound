@@ -8,7 +8,7 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class RadActivatedUnitTests
 {
-    private static MatchState Position(string sourceCardNo, string sourceAbility, bool enemyTarget = false,
+    private static MatchState Position(string sourceCardNo, bool enemyTarget = false,
         bool targetHasBoon = false, bool targetAlreadyStunned = false, bool targetHasSpellshield = false)
     {
         var targetPlayer = enemyTarget ? "P2" : "P1";
@@ -52,6 +52,103 @@ public sealed class RadActivatedUnitTests
     }
 
     [Fact]
+    public async Task EveryRuntimePrintingListsEachActivatedCostAndEffectOnce()
+    {
+        var duplicates = new List<string>();
+        foreach (var card in (await OfficialCardCatalog.LoadRuntimeAsync()).Cards)
+        {
+            var native = P4ActivatedAbilityCatalog.GetAll()
+                .Where(d => P4ActivatedAbilityCatalog.IsSourceCardNoForAbility(d, card.CardNo));
+            foreach (var group in native.GroupBy(Skill).Where(g => g.Count() > 1))
+                duplicates.Add($"{card.CardNo}: {string.Join(", ", group.Select(d => d.AbilityId))}");
+
+            var fallback = BorrowedExhaustRules.NativeSpecs(card.CardNo);
+            foreach (var group in fallback.GroupBy(s => MatchStateHasher.HashValue(s with { Index = 0 })).Where(g => g.Count() > 1))
+                duplicates.Add($"{card.CardNo}: {group.First().Kind}");
+        }
+        Assert.Empty(duplicates);
+
+        // Compare the printed cost and effect, independent of the registration ID and UI wording.
+        static object Skill(P4ActivatedAbilityDefinition d)
+        {
+            object effect = d.SimpleEffect switch
+            {
+                { GrantsBoonOrPower: true } => (ActivatedAbilityKinds.GrantUnitBoonOrTemporaryPower, d.SimpleEffect.ExistingBoonPowerBonus),
+                { StunsTarget: true, ConsumesSourceBoonAsCost: false } => (ActivatedAbilityKinds.StunEnemyUnit, 0),
+                { } spec => spec,
+                null => (d.Kind.Length == 0 ? d.EffectKind : d.Kind, d.PowerModifierAmount)
+            };
+            return new { d.ManaCost, d.PowerCost, d.ExperienceCost, d.ExhaustsSourceAsCost,
+                Traits = MatchStateHasher.HashValue(d.PowerCostByTrait), d.RequiredTargetCount, d.DamageAmount, effect };
+        }
+    }
+
+    [Theory]
+    [InlineData("RAD·027/167")]
+    [InlineData("RAD·104/167")]
+    [InlineData("OGN·078a/298")]
+    public void ControllerSeesOneNativeSkillEvenWhenTheUnitBelongsToTheOpponent(string cardNo)
+    {
+        var initial = PrintedExhaustAbilityTests.Position(cardNo);
+        var game = new Driver(initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
+            ["HOST"] = initial.CardObjects["HOST"] with { OwnerId = "P2" } } });
+        var row = Assert.Single(CommonCostTests.Requirements(game), r => Equals(r["sourceObjectId"], "HOST"));
+        Assert.True(P4ActivatedAbilityCatalog.IsSourceCardNoForAbilityId((string)row["abilityId"]!, cardNo));
+    }
+
+    [Theory]
+    [InlineData("RAD·027/167")]
+    [InlineData("RAD·104/167")]
+    public async Task CopyingTheUnitOffersItsSkillOnceOnEachUnit(string cardNo)
+    {
+        var initial = OfficialHoldSequenceTests.AddUnit(ShadySpectaclesTests.Position(cardNo), "ENEMY", "OGN·001/298", "OTHER", "P2");
+        var game = new Driver(await ShadySpectaclesTests.Attach(initial));
+        var rows = CommonCostTests.Requirements(game).ToArray();
+        var original = Assert.Single(rows, r => Equals(r["sourceObjectId"], "COPY-SOURCE"));
+        var copy = Assert.Single(rows, r => Equals(r["sourceObjectId"], "HOST"));
+        Assert.Equal(original["abilityId"], copy["abilityId"]);
+        await game.Act("P1", new ActivateAbilityCommand("HOST", (string)copy["abilityId"]!, ["ENEMY"]) {
+            AbilityInstanceId = (string)copy["abilityInstanceId"]! });
+        await game.Top();
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData("RAD·027/167", "增益")]
+    [InlineData("RAD·104/167", "眩晕")]
+    public async Task BorrowerReceivesOneSkillFromTheDonor(string cardNo, string label)
+    {
+        var game = await VenBorrowedDependentAbilityFaqTests.WithTemplate(cardNo, "UNIT");
+        var row = Assert.Single(CommonCostTests.Requirements(game), r => Equals(r["sourceObjectId"], "HOST")
+            && r["abilityLabel"] is string text && text.Contains(label, StringComparison.Ordinal));
+        await game.Act("P1", new ActivateAbilityCommand("HOST", (string)row["abilityId"]!, ["ENEMY"]));
+        await game.Top();
+        if (label == "增益") Assert.Contains(CardObjectTags.Boon, game.State.CardObjects["ENEMY"].Tags);
+        else Assert.Contains("STUNNED", game.State.CardObjects["ENEMY"].UntilEndOfTurnEffects);
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData("RAD·027/167")]
+    [InlineData("RAD·104/167")]
+    public async Task EachPrintedAndAttachedTextInstanceOffersOneSkill(string cardNo)
+    {
+        var initial = OfficialHoldSequenceTests.AddUnit(AttachedRuleTextTests.Position(cardNo, 0), "ENEMY", "OGN·001/298", "OTHER", "P2");
+        var game = new Driver((await AttachedRuleTextTests.Attach(initial)).State);
+        var rows = CommonCostTests.Requirements(game).Where(r => Equals(r["sourceObjectId"], "HOST")).ToArray();
+        var native = Assert.Single(rows, r => r.GetValueOrDefault("abilityInstanceId") is null);
+        var copy = Assert.Single(rows, r => r.GetValueOrDefault("abilityInstanceId") is not null);
+        Assert.Equal(native["abilityId"], copy["abilityId"]);
+        await game.Act("P1", new ActivateAbilityCommand("HOST", (string)copy["abilityId"]!, ["ENEMY"]) {
+            AbilityInstanceId = (string)copy["abilityInstanceId"]! });
+        await game.ColdCheckpoint();
+        await game.Top();
+        if (cardNo == "RAD·027/167") Assert.Contains(CardObjectTags.Boon, game.State.CardObjects["ENEMY"].Tags);
+        else Assert.Contains("STUNNED", game.State.CardObjects["ENEMY"].UntilEndOfTurnEffects);
+        await game.Replay();
+    }
+
+    [Fact]
     public void CatalogExposesBothActivatedUnitSkills()
     {
         Assert.True(P4ActivatedAbilityCatalog.TryGetByAbilityId(
@@ -81,14 +178,14 @@ public sealed class RadActivatedUnitTests
     [Fact]
     public async Task PrismwingFlockGrantsBoonOrAddsTwoPowerToExistingBoon()
     {
-        var fresh = new Driver(Position("RAD·027/167", P4ActivatedAbilityCatalog.PrismwingFlockAbilityId));
+        var fresh = new Driver(Position("RAD·027/167"));
         await fresh.Act("P1", new ActivateAbilityCommand("SOURCE",
             P4ActivatedAbilityCatalog.PrismwingFlockAbilityId, ["TARGET"]));
         await fresh.Top();
         Assert.Equal(5, fresh.State.CardObjects["TARGET"].Power);
         Assert.Contains(CardObjectTags.Boon, fresh.State.CardObjects["TARGET"].Tags);
 
-        var existing = new Driver(Position("RAD·027/167", P4ActivatedAbilityCatalog.PrismwingFlockAbilityId,
+        var existing = new Driver(Position("RAD·027/167",
             targetHasBoon: true));
         await existing.Act("P1", new ActivateAbilityCommand("SOURCE",
             P4ActivatedAbilityCatalog.PrismwingFlockAbilityId, ["TARGET"]));
@@ -101,7 +198,7 @@ public sealed class RadActivatedUnitTests
     [Fact]
     public async Task RelentlessStalkerStunsEnemyUnit()
     {
-        var game = new Driver(Position("RAD·104/167", P4ActivatedAbilityCatalog.RelentlessStalkerAbilityId,
+        var game = new Driver(Position("RAD·104/167",
             enemyTarget: true));
         await game.Act("P1", new ActivateAbilityCommand("SOURCE",
             P4ActivatedAbilityCatalog.RelentlessStalkerAbilityId, ["TARGET"]));
@@ -115,7 +212,7 @@ public sealed class RadActivatedUnitTests
     [Fact]
     public async Task RelentlessStalkerRejectsFriendlyTargetWithoutMutation()
     {
-        var initial = Position("RAD·104/167", P4ActivatedAbilityCatalog.RelentlessStalkerAbilityId);
+        var initial = Position("RAD·104/167");
         var before = MatchStateHasher.Hash(initial);
         var result = await new CoreRuleEngine().ResolveAsync(initial,
             new PlayerIntent("invalid-stalker-target", "P1", CommandTypes.ActivateAbility),
@@ -129,7 +226,7 @@ public sealed class RadActivatedUnitTests
     [Fact]
     public async Task EnemySpellshieldTargetAddsOnePowerToTheActivatedAbilityCost()
     {
-        var game = new Driver(Position("RAD·104/167", P4ActivatedAbilityCatalog.RelentlessStalkerAbilityId,
+        var game = new Driver(Position("RAD·104/167",
             enemyTarget: true, targetHasSpellshield: true) with
         {
             RunePools = new Dictionary<string, RunePool>(StringComparer.Ordinal) {
@@ -145,7 +242,7 @@ public sealed class RadActivatedUnitTests
     [Fact]
     public async Task AlreadyStunnedEnemyRemainsAValidTargetButTheSkillHasNoEffect()
     {
-        var game = new Driver(Position("RAD·104/167", P4ActivatedAbilityCatalog.RelentlessStalkerAbilityId,
+        var game = new Driver(Position("RAD·104/167",
             enemyTarget: true, targetAlreadyStunned: true));
         await game.Act("P1", new ActivateAbilityCommand("SOURCE",
             P4ActivatedAbilityCatalog.RelentlessStalkerAbilityId, ["TARGET"]));

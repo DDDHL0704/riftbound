@@ -289,13 +289,8 @@ public static class P4ActivatedAbilityCatalog
     public const string TranspositionMageAbilityId = "RAD_115_RETURN_FRIENDLY_PLAY_LOWER_POWER";
     public const string TranspositionMageAbilityEffectKind = "RAD_115_RETURN_FRIENDLY_PLAY_LOWER_POWER";
 
-    public const string PrismwingFlockCardNo = "RAD·027/167";
-    public const string PrismwingFlockAbilityId = "RAD_027_GRANT_BOON_OR_POWER";
-    public const string PrismwingFlockAbilityEffectKind = "RAD_027_GRANT_BOON_OR_POWER";
-
-    public const string RelentlessStalkerCardNo = "RAD·104/167";
-    public const string RelentlessStalkerAbilityId = "RAD_104_EXHAUST_STUN_ENEMY_UNIT";
-    public const string RelentlessStalkerAbilityEffectKind = "RAD_104_EXHAUST_STUN_ENEMY_UNIT";
+    public const string PrismwingFlockAbilityId = "RAD_027_167_GRANT_UNIT_BOON_OR_TEMPORARY_POWER";
+    public const string RelentlessStalkerAbilityId = "RAD_104_167_STUN_ENEMY_UNIT";
 
     public const string RunebladeAnvilAbilityId = "RAD_012_PAY_RED_EXHAUST_DESTROY_SOURCE";
     public const string MysteriousWeaponCardNo = "OGN·023/298";
@@ -393,18 +388,6 @@ public static class P4ActivatedAbilityCatalog
             PowerCostByTrait: new Dictionary<string, int>(StringComparer.Ordinal) { [RuneTrait.Purple] = 1 },
             SourceRequiredTag: CardObjectTags.UnitCard,
             SimpleEffect: new(ReturnsFriendlyUnitThenFreePlayUpToPower: true)),
-        new(PrismwingFlockAbilityId, PrismwingFlockCardNo, PrismwingFlockAbilityEffectKind, "幻彩飞禽", 0, 0, 1,
-            RequiresBattlefieldSource: false, ExhaustsSourceAsCost: true, DamageAmount: 0,
-            AppliesSpellshieldTargetTax: true,
-            Reason: "官方中文：横置，给予一名单位增益；如果该单位已拥有增益，则改为给予其本回合内战力+2。",
-            SourceRequiredTag: CardObjectTags.UnitCard,
-            SimpleEffect: new(GrantsBoonOrPower: true, ExistingBoonPowerBonus: 2)),
-        new(RelentlessStalkerAbilityId, RelentlessStalkerCardNo, RelentlessStalkerAbilityEffectKind, "无情潜伏者", 0, 0, 1,
-            RequiresBattlefieldSource: false, ExhaustsSourceAsCost: true, DamageAmount: 0,
-            AppliesSpellshieldTargetTax: true,
-            Reason: "官方中文：横置，眩晕一名敌方单位。",
-            SourceRequiredTag: CardObjectTags.UnitCard,
-            SimpleEffect: new(StunsTarget: true)),
         new("GLOWING_STONE_TRANSFER", "VEN·133", "GLOWING_STONE_TRANSFER", "发光石", 0, 0, 1,
             false, true, 0, false, "解除强化并横置：选择一名玩家，该玩家获得此牌的控制权并将其召回。",
             SourceRequiredTag: CardObjectTags.EquipmentCard,
@@ -1129,8 +1112,7 @@ public static class P4ActivatedAbilityCatalog
     }
 
     public static bool IsOrdinaryTargetedExhaustAbility(P4ActivatedAbilityDefinition ability)
-        => ability.Kind is ActivatedAbilityKinds.UnitPowerModifierUntilEndOfTurn
-            or ActivatedAbilityKinds.StunEnemyUnit or ActivatedAbilityKinds.GrantUnitBoonOrTemporaryPower;
+        => ability.Kind == ActivatedAbilityKinds.UnitPowerModifierUntilEndOfTurn;
 
     private static bool IsDestroySourceGraveyardRecycleSpec(ActivatedAbilitySpec ability)
         => ability.Kind == ActivatedAbilityKinds.DestroySourceRecycleGraveyard && ability.DestroysSourceAsCost == true
@@ -1171,9 +1153,12 @@ public static class P4ActivatedAbilityCatalog
     private static P4ActivatedAbilityDefinition TargetedUnitExhaustDefinition(BehaviorSpec spec, ActivatedAbilitySpec ability)
     {
         var id = BuildBehaviorSpecAbilityId(spec.CardNo, ability.Kind!);
+        // Use the printed activation path for both native and copied text, with one definition per skill.
         return new(id, spec.CardNo, id, spec.CardName, 0, 0, 1, false, true, 0, true,
-            ability.Reason, Kind: ability.Kind!, TargetScope: ability.TargetScope!,
-            PowerModifierAmount: ability.PowerModifierAmount.GetValueOrDefault(), SourceRequiredTag: CardObjectTags.UnitCard);
+            ability.Reason, Kind: ability.Kind!, TargetScope: ability.TargetScope!, SourceRequiredTag: CardObjectTags.UnitCard,
+            SimpleEffect: ability.Kind == ActivatedAbilityKinds.StunEnemyUnit
+                ? new(StunsTarget: true)
+                : new(GrantsBoonOrPower: true, ExistingBoonPowerBonus: ability.PowerModifierAmount!.Value));
     }
 
     private static bool IsTargetedPowerModifier(ActivatedAbilitySpec ability)

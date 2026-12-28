@@ -25559,7 +25559,8 @@ public sealed partial class FullGameEndToEndTests
                     if (generation is null || item is null || !result.State.CardObjects.TryGetValue(item.SourceObjectId, out var source)
                         || source.ObjectGeneration == generation) continue;
                     Assert.True(generation >= 0 && generation < source.ObjectGeneration);
-                    if (item.UnitEvent is not null || item.TimingAlias is not null || CoreRuleEngine.IsEquipmentTheftPlaySkill(item))
+                    if (item.SimpleActivation is not null || item.UnitEvent is not null || item.TimingAlias is not null
+                        || CoreRuleEngine.IsEquipmentTheftPlaySkill(item))
                     {
                         var expectedSource = ResolutionResult.VisibleObjectIdForViewer(result.State, item.SourceObjectId, viewerId);
                         Assert.Equal(expectedSource, row["sourceObjectId"]?.GetValue<string>());

@@ -716,7 +716,7 @@ internal static partial class ActionPromptBuilder
         if (P4ActivatedAbilityCatalog.IsOrdinaryTargetedExhaustAbility(ability))
             return new Dictionary<string, IReadOnlyList<ActionPromptChoiceDto>>(StringComparer.Ordinal) {
                 ["0"] = PublicBoardObjects(state)
-                    .Where(id => CoreRuleEngine.IsPowerAbilityTarget(state, playerId, id, ability))
+                    .Where(id => CoreRuleEngine.IsPowerAbilityTarget(state, playerId, id))
                     .Where(id => CanPayXerathTargetCost(state, playerId, ability, id))
                     .Select(id => ObjectChoice(state, id, "unit target")).ToArray() };
 
@@ -995,7 +995,6 @@ internal static partial class ActionPromptBuilder
     {
         var powerCostByTrait = P4ActivatedAbilityCatalog.PowerCostByTraitForAbility(ability);
         return ability.PowerCost > 0 || powerCostByTrait.Count > 0 || ability.AppliesSpellshieldTargetTax
-            || ability.Kind == ActivatedAbilityKinds.UnitPowerModifierUntilEndOfTurn
             || P4ActivatedAbilityCatalog.IsOrdinaryTargetedExhaustAbility(ability)
                 ? RecycleRunePaymentResourceChoices(state, playerId, "回收符文支付技能费用") : [];
     }
@@ -1187,7 +1186,7 @@ internal static partial class ActionPromptBuilder
         if (ability.Kind == ActivatedAbilityKinds.DestroySourceRecycleGraveyard) return $"{ability.DisplayName}：摧毁此装备，回收任意废牌堆中最多 {ability.MaximumTargetCount} 张卡牌";
         if (ability.Kind == ActivatedAbilityKinds.GrantSelfBoon) return $"{ability.DisplayName}：横置，给予我增益";
         if (ability.Kind == ActivatedAbilityKinds.StunEnemyUnit) return $"{ability.DisplayName}：横置，眩晕一名敌方单位";
-        if (ability.Kind == ActivatedAbilityKinds.GrantUnitBoonOrTemporaryPower) return $"{ability.DisplayName}：横置，给予单位增益；已有增益则本回合战力 +{ability.PowerModifierAmount}";
+        if (ability.Kind == ActivatedAbilityKinds.GrantUnitBoonOrTemporaryPower) return $"{ability.DisplayName}：横置，给予单位增益；已有增益则本回合战力+{ability.SimpleEffect!.ExistingBoonPowerBonus}";
         if (ability.Kind == ActivatedAbilityKinds.UnitPowerModifierUntilEndOfTurn)
             return $"{ability.DisplayName}：横置，让一名单位本回合战力{ability.PowerModifierAmount:+0;-0}，最低{ability.MinimumPowerAfterModifier}";
         return ability.AbilityId switch
@@ -1195,8 +1194,6 @@ internal static partial class ActionPromptBuilder
             "CRUMBLING_PALACE_DISCARD_CREATE_WARHAWK" => "倾颓宫殿：弃置一张手牌并横置，打出拥有法盾的1战力战鹰",
             P4ActivatedAbilityCatalog.LanternDragonAbilityId => "提灯亚龙：横置，选择一名对手移动其单位",
             P4ActivatedAbilityCatalog.TranspositionMageAbilityId => "易位法师：支付 1 紫色符能并横置，返回友方单位并免费打出较弱单位",
-            P4ActivatedAbilityCatalog.PrismwingFlockAbilityId => "幻彩飞禽：横置，给予单位增益；已有增益则本回合战力+2",
-            P4ActivatedAbilityCatalog.RelentlessStalkerAbilityId => "无情潜伏者：横置，眩晕一名敌方单位",
             P4ActivatedAbilityCatalog.ViDoublePowerAbilityId => "蔚：支付 2 法力和 1 红色符能，战力翻倍",
             P4ActivatedAbilityCatalog.XerathDamageAbilityId => "泽拉斯：横置并支付 1 红色符能，造成 3 点伤害",
             P4ActivatedAbilityCatalog.MalzaharResourceAbilityId => "玛尔扎哈：摧毁友方单位或装备并横置，获得 2 点任意特性符能",
@@ -1232,8 +1229,6 @@ internal static partial class ActionPromptBuilder
         if (ability.SimpleEffect?.StunsTarget == true) return "一名敌方单位";
         if (ability.SimpleEffect?.GrantsBoonOrPower == true) return "一名单位";
         if (ability.SimpleEffect?.TargetsDeclaredAttribute == true) return "具有已宣告属性的一名单位";
-        if (P4ActivatedAbilityCatalog.IsOrdinaryTargetedExhaustAbility(ability))
-            return ability.TargetScope == CardTargetScopes.EnemyUnit ? "敌方公开单位" : "任意公开单位";
         return ability.RequiredTargetCount == 0
             ? "无目标"
             : string.Equals(ability.AbilityId, P4ActivatedAbilityCatalog.XerathDamageAbilityId, StringComparison.Ordinal)
