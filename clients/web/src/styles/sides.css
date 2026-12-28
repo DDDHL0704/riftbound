@@ -106,6 +106,54 @@
     padding: 4px 8px;
   }
 }
+/* A touch screen held sideways: every row has its least height there, and the buttons under a hero's card made this one so
+   tall that the units on the battlefields stood on the base. They hang into the hand's row instead, side by side at its
+   left, and the hand begins beside them. With the rail folded the side is wide and they fit beside the cards. */
+@media (pointer: coarse) and (max-width: 1260px) and (max-height: 740px) {
+  .board {
+    /* A button of the legend's and the gap after it: wide enough for the longest name, of forty characters, to end above
+       the edge of the table. */
+    --legend-act: 156px;
+    --legend-acts: 0px;
+    /* The champion's begins under its card, or after the legend's. */
+    --champion-act: 110px;
+    --champion-at: max(var(--legend-acts), var(--hero-w) + 12px);
+    --acts: var(--legend-acts);
+  }
+  .board:has(.hero:first-child .hero__act) {
+    --legend-acts: var(--legend-act);
+  }
+  .board:has(.hero:first-child .hero__act + .hero__act) {
+    --legend-act: 132px;
+    --legend-acts: 264px;
+  }
+  .board:has(.hero + .hero .hero__act) {
+    --acts: calc(var(--champion-at) + var(--champion-act));
+  }
+  :root:not([data-rail="folded"]) .board:has(.hero__act) .hand {
+    margin-left: calc(18px + var(--acts));
+  }
+  @container side (max-width: 860px) {
+    .side .heroes {
+      position: relative;
+    }
+    .side .hero {
+      position: static;
+    }
+    .side .hero__acts {
+      position: absolute;
+      top: calc(100% + 5px);
+      left: 0;
+      width: max-content;
+      grid-auto-flow: column;
+      grid-auto-columns: calc(var(--legend-act) - 6px);
+    }
+    .side .hero + .hero .hero__acts {
+      left: var(--champion-at);
+      grid-auto-columns: calc(var(--champion-act) - 6px);
+    }
+  }
+}
 .hero__act:hover {
   transform: translateY(-1px);
   background: linear-gradient(180deg, rgba(240, 181, 74, 0.32), rgba(240, 181, 74, 0.12));
