@@ -32,7 +32,7 @@ const chain = (sourceObjectId, cardNo, controllerId = "me", targetObjectIds = []
 const resolved = (sourceObjectId, cardNo, targetObjectIds = []) => ["STACK_ITEM_RESOLVED", { stackItemId: `STACK-${sourceObjectId}`, sourceObjectId, cardNo, controllerId: "me", targetObjectIds }];
 const damage = (sourceObjectId, targetObjectId, n = 2) => ["DAMAGE_APPLIED", { sourceObjectId, targetObjectId, damage: n }];
 const destroyed = (targetObjectId, by, dealt = by, instanceId = `STACK-${dealt}`) => ["UNIT_DESTROYED", { targetObjectId, sourceObjectId: by, destructionAttribution: { source: { objectId: dealt }, instanceId } }];
-const hit = (source, target, color, deed, damage = 0, end = {}) => ({ source, target, color, deed, damage, killed: false, banished: false, led: false, ...end });
+const hit = (source, target, color, deed, damage = 0, end = {}) => ({ source, target, color, deed, damage, killed: false, banished: false, led: "", ...end });
 
 /** Plays on a local server, batch by batch as a player's page got them; only the names of the players are changed. */
 const { cards, plays } = JSON.parse(readFileSync(new URL("./gpuFxEvents.json", import.meta.url), "utf8"));
@@ -126,18 +126,18 @@ test("as the server sends it: all that are hit at once, and one that is hit six 
 });
 
 test("as the server sends it: 月之降临 weakens the unit that it moved, where that is now", () => {
-  assert.deepEqual(deeds("月之降临"), [["B-BASE-1", "weaken", true]]);
+  assert.deepEqual(deeds("月之降临"), [["B-BASE-1", "weaken", "A-FIELD"]]);
 });
 
 test("as the server sends it: 虹吸能量 does nothing to a unit whose might is 1 already", () => {
-  assert.deepEqual(deeds("虹吸能量：战力 2"), [["B-HOME-1", "weaken", false]]);
+  assert.deepEqual(deeds("虹吸能量：战力 2"), [["B-HOME-1", "weaken", ""]]);
   // All that is left is its target, the battlefield.
-  assert.deepEqual(deeds("虹吸能量：战力 1"), [["B-FIELD", "touch", false]]);
+  assert.deepEqual(deeds("虹吸能量：战力 1"), [["B-FIELD", "touch", ""]]);
 });
 
 test("as the server sends it: 存在焦虑 with its echo takes the unit back to the hand, on both sides", () => {
-  assert.deepEqual(deeds("存在焦虑：单位的一方"), [["A-BASE-1", "move", false]]);
-  assert.deepEqual(deeds("存在焦虑：施放的一方"), [["HIDDEN", "move", false]]);
+  assert.deepEqual(deeds("存在焦虑：单位的一方"), [["A-BASE-1", "move", ""]]);
+  assert.deepEqual(deeds("存在焦虑：施放的一方"), [["HIDDEN", "move", ""]]);
 });
 
 test("as the server sends it: a spell from standby comes from that battlefield, one from the hand does not", () => {

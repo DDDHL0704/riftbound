@@ -58,7 +58,7 @@ export class Camera implements Effect {
       part.style.transformOrigin = `${x - at.left}px ${y + this.layer.scrolled - at.top}px`;
       part.style.willChange = "scale, translate";
     }
-    this.layer.play(this, true);
+    this.layer.play(this, { first: true });
   }
 
   frame(now: number) {

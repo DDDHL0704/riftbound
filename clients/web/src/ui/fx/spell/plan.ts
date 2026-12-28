@@ -17,9 +17,9 @@ const DEEDS = ["harm", "weaken", "banish", "move", "help", "touch"] as const;
 export type Deed = (typeof DEEDS)[number];
 /**
  * What a spell does to one unit: all the damage it deals to that, `killed` when it destroys it, `banished` when it is not
- * seen again otherwise. `led`: it moved the unit as well, which is met where it is now.
+ * seen again otherwise. `led`: it moved the unit as well, to there (board.ts, lies), and that is where the unit is met.
  */
-export type Hit = { source: string; target: string; color: Color; deed: Deed; damage: number; killed: boolean; banished: boolean; led: boolean };
+export type Hit = { source: string; target: string; color: Color; deed: Deed; damage: number; killed: boolean; banished: boolean; led: string };
 export type SpellMoments = {
   /** Spells played to the chain that will do something to units. `revealed`: one played from standby, as that is told. */
   cast: (Cast & { color: Color; revealed?: GameEvent })[];
@@ -28,7 +28,7 @@ export type SpellMoments = {
   hitBy: Set<GameEvent>;
 };
 
-const blank = (source: string, target: string, color: Color, deed: Deed): Hit => ({ source, target, color, deed, damage: 0, killed: false, banished: false, led: false });
+const blank = (source: string, target: string, color: Color, deed: Deed): Hit => ({ source, target, color, deed, damage: 0, killed: false, banished: false, led: "" });
 const targetsOf = ({ payload: p = {} }: GameEvent) => (Array.isArray(p.targetObjectIds) ? p.targetObjectIds.map(text) : []);
 
 function deedOf({ kind, payload: p = {} }: GameEvent): Deed | undefined {
@@ -61,7 +61,6 @@ function deedOf({ kind, payload: p = {} }: GameEvent): Deed | undefined {
   }
 }
 
-const LED = ["UNIT_MOVED_TO_BASE", "UNIT_MOVED_TO_BATTLEFIELD"];
 /** The unit is not there any more: that is what shows, and not how it was weakened first (存在焦虑 with its echo). */
 const TAKEN = ["UNIT_RETURNED_TO_HAND", "UNIT_BANISHED"];
 
@@ -102,7 +101,8 @@ export function planSpells(events: GameEvent[], meId: string, infoOf: InfoOf): S
     let hit = plan.hits.find((h) => h.target === target && h.source === by);
     if (!hit) plan.hits.push((hit = blank(by, target, look, deed)));
     if (TAKEN.includes(kind) ? hit.deed !== "harm" : DEEDS.indexOf(deed) < DEEDS.indexOf(hit.deed)) hit.deed = deed;
-    if (LED.includes(kind)) hit.led = true;
+    if (kind === "UNIT_MOVED_TO_BASE") hit.led = "BASE";
+    if (kind === "UNIT_MOVED_TO_BATTLEFIELD") hit.led = text(p.battlefieldObjectId);
     if (killed) hit.killed = true;
     if (deed === "banish") hit.banished = true;
     if (kind === "DAMAGE_APPLIED") hit.damage += Number(p.damage);
