@@ -186,3 +186,49 @@ test("the computer opponent only makes plays that go together", () => {
     assert.ok(goes[mine].includes(to) && goes[theirs].includes(toTheirs), made);
   }
 });
+
+/* 阿兹尔 trades places with a unit. The server wants to know which of its 武装 he may get, and lists them by unit; whether he takes it is asked later. */
+const swap = {
+  abilityLabel: "阿兹尔：迅捷，支付 1 绿色符能，与受控单位交换位置",
+  minTargetCount: 1,
+  maxTargetCount: 2,
+  targetScopeLabel: "受你控制的公开单位",
+  additionalTargetLabel: "确认武装目标",
+  targetChoicesByIndex: { 0: list("BARE", "ONE", "TWO") },
+  targetChoicesByFirstTarget: { BARE: [], ONE: list("SWORD"), TWO: list("AXE", "SHIELD") },
+};
+const swapPrompt = (requirement) => {
+  const { candidates, ...rest } = prompt(requirement);
+  return { ...rest, candidates: candidates.map((c) => ({ ...c, action: "ACTIVATE_ABILITY", commandTemplate: { cmdType: "ACTIVATE_ABILITY", bindings } })) };
+};
+const swapping = (requirement = swap) => {
+  const [action] = objectActions(swapPrompt(requirement)).get("SPELL");
+  return { action, sel: initialSelection(action), step: 0, group: [] };
+};
+
+test("阿兹尔: 武装 on the unit he trades places with has to be named, one of its own", () => {
+  const pick = swapping();
+  assert.deepEqual([labels(pick), offered(pick)], [["选择受你控制的公开单位", "选择武装"], ["BARE", "ONE", "TWO"]]);
+  for (const [unit, gear] of [["ONE", ["SWORD"]], ["TWO", ["AXE", "SHIELD"]]]) {
+    const next = skipDeadTargets(answer(pick, unit));
+    assert.deepEqual([now(next)?.label, offered(next), targetOptions(next, now(next)).canSkip], ["选择武装", gear, false]);
+    assert.deepEqual(sent(answer(next, gear.at(-1))).targetObjectIds, [unit, gear.at(-1)]);
+    // Another unit instead: its own 武装 then.
+    assert.deepEqual([rewind(next, 1).sel.targets, offered(rewind(next, 0))], [[unit], ["BARE", "ONE", "TWO"]]);
+  }
+});
+
+test("阿兹尔: a unit without any is asked for nothing more", () => {
+  const next = skipDeadTargets(answer(swapping(), "BARE"));
+  assert.deepEqual([now(next), next.trail, sent(next).targetObjectIds], [undefined, ["BARE", false], ["BARE"]]);
+  // None on the table: the unit is all there is to choose.
+  const bare = swapping({ ...swap, maxTargetCount: 1, targetChoicesByFirstTarget: { BARE: [], ONE: [], TWO: [] } });
+  assert.deepEqual(labels(bare), ["选择受你控制的公开单位"]);
+});
+
+test("阿兹尔: the computer names 武装 of the unit it takes, and none for one without", () => {
+  const board = { players: { 甲: { objects: Object.fromEntries([["BARE", 1], ["ONE", 2], ["TWO", 3]].map(([objectId, effectivePower]) => [objectId, { objectId, controllerId: "甲", effectivePower }])), runePool: { mana: 0, power: 0 } } }, timing: { turnPlayerId: "甲" } };
+  const seen = new Set(["easy", "normal"].flatMap((level) => Array.from({ length: 100 }, () => decide(swapPrompt(swap), board, "甲", level)[0].cmd.targetObjectIds.join())));
+  const legal = ["BARE", "ONE,SWORD", "TWO,AXE", "TWO,SHIELD"];
+  assert.ok([...seen].every((x) => legal.includes(x)) && seen.size === legal.length, [...seen].join(" | "));
+});
