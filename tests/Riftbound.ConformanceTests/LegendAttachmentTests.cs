@@ -59,6 +59,7 @@ public sealed class LegendAttachmentTests
         Assert.True(Assert.IsType<bool>(req["composable"]));
         Assert.Null(req["unsupportedReason"]);
         Assert.Equal("友方单位，然后" + armament, req["targetScopeLabel"]);
+        if (ability == Forge) Assert.Equal("横置：贴附受控武装", req["abilityLabel"]);
         Assert.Equal(2, req["minTargetCount"]);
         Assert.Equal(2, req["maxTargetCount"]);
         var targets = Assert.IsAssignableFrom<IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>>>(req["targetChoicesByIndex"]);
@@ -75,6 +76,56 @@ public sealed class LegendAttachmentTests
         Assert.Equal(ability == Reattach ? "HOST" : null, game.State.CardObjects[gear].AttachedToObjectId);
         await game.Act("P2", new PassPriorityCommand());
         Assert.Equal(unit, game.State.CardObjects[gear].AttachedToObjectId);
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(false, false, null, null)]
+    [InlineData(true, false, "ALLY", "GEAR")]
+    [InlineData(true, false, "ALLY", "GEAR", true)]
+    [InlineData(false, true, "GEAR", "SECOND")]
+    [InlineData(true, true, "ALLY", "GEAR")]
+    [InlineData(true, true, "ALLY", "SECOND")]
+    [InlineData(true, true, "GEAR", "SECOND")]
+    public async Task ForgeOffersOnlyDistinctPairsAfterOriannaAnimatesAnArmament(
+        bool hasUnit, bool hasSecondArmament, string? unit, string? gear, bool borrowed = false)
+    {
+        var state = RadGearTestPosition.Put(OriannaLegendEquipmentUnitTests.Position(), "BF", "SFD·208/221", "P1", "BATTLEFIELD", "BF");
+        if (borrowed) state = RadGearTestPosition.Put(state, "ALLY", "OGN·111/298", "P1", "BASE");
+        if (!hasUnit) state = RadUnitEffectTestFixture.Place(state, "ALLY", "P1", "HAND");
+        if (!hasSecondArmament) state = RadUnitEffectTestFixture.Place(state, "SECOND", "P1", "HAND");
+        var game = new VenBasicFlowSpellTests.Driver(state);
+        await OriannaLegendEquipmentUnitTests.BeginMain(game);
+        await OriannaLegendEquipmentUnitTests.Select(game, "GEAR");
+        await OriannaLegendEquipmentUnitTests.Pay(game);
+        await game.Top();
+        Assert.NotNull(game.State.CardObjects["GEAR"].LegendEquipmentUnit);
+        await game.Act("P1", new MoveUnitCommand("GEAR", "BASE", "BATTLEFIELD:BF"));
+        await BattleLimitedTestSupport.PassFocus(game);
+        Assert.Equal("P1", game.State.BattlefieldStates["BF"].ControllerId);
+
+        var prompt = game.PromptFor("P1");
+        if (unit is null)
+        {
+            Assert.DoesNotContain(prompt.Candidates ?? [], c => c.Action == CommandTypes.LegendAct && c.Enabled);
+            return;
+        }
+        var action = borrowed ? CommandTypes.ActivateAbility : CommandTypes.LegendAct;
+        var ability = borrowed ? VenBorrowedDependentAbilityFaqTests.TemplateId(game.State, "一件武装", "ALLY") : Forge;
+        var candidate = Assert.Single(prompt.Candidates!, c => c.Action == action && c.Enabled);
+        var requirements = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(candidate.Metadata!["sourceRequirements"]);
+        var req = Assert.Single(requirements, r => Equals(r["abilityId"], ability));
+        var targets = Assert.IsAssignableFrom<IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>>>(req["targetChoicesByIndex"]);
+        Assert.Equal(hasUnit && hasSecondArmament ? ["ALLY", "GEAR"] : new[] { unit }, targets["0"].Select(c => c.Id).Order());
+        Assert.Equal(hasUnit && hasSecondArmament ? ["GEAR", "SECOND"] : new[] { gear }, targets["1"].Select(c => c.Id).Order());
+        var source = Assert.IsType<string>(req["sourceObjectId"]);
+        var equipment = Assert.Single(targets["1"], c => c.Id == gear).Id;
+        await game.Act("P1", borrowed ? new ActivateAbilityCommand(source, ability, [unit, equipment])
+            : new LegendActCommand(source, ability, [unit, equipment]));
+        Assert.True(game.State.CardObjects[source].IsExhausted);
+        await game.Top();
+        // An armament that is itself a unit can be targeted but cannot become attached.
+        Assert.Equal(equipment == "GEAR" ? null : unit, game.State.CardObjects[equipment].AttachedToObjectId);
         await game.Replay();
     }
 

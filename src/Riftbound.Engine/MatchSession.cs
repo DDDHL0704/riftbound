@@ -3803,12 +3803,12 @@ internal static partial class ActionPromptBuilder
         }
         if (ability.RequiresArmamentSecondTarget)
         {
-            // The armament's attachment state matters, not which friendly unit will receive it.
             result["0"] = LegendActionFriendlyUnitTargetChoices(state, playerId, ability).ToArray();
             result["1"] = PublicBoardObjects(state)
                 .Where(id => CoreRuleEngine.IsControlledArmamentTarget(state, playerId, id,
                     ability.RequiresUnattachedArmamentSecondTarget, ability.RequiresAttachedArmamentSecondTarget))
                 .Select(id => ObjectChoice(state, id, "受控武装目标")).ToArray();
+            KeepDistinctAttachmentTargets(result);
             return result;
         }
 
@@ -3824,6 +3824,15 @@ internal static partial class ActionPromptBuilder
         }
 
         return result;
+    }
+
+    private static void KeepDistinctAttachmentTargets(Dictionary<string, IReadOnlyList<ActionPromptChoiceDto>> choices)
+    {
+        // An animated armament can fill either role, but cannot be both targets of one activation.
+        var units = choices["0"];
+        var armaments = choices["1"];
+        if (armaments.Count == 1) choices["0"] = units.Where(unit => unit.Id != armaments[0].Id).ToArray();
+        if (units.Count == 1) choices["1"] = armaments.Where(gear => gear.Id != units[0].Id).ToArray();
     }
 
     private static IEnumerable<ActionPromptChoiceDto> LegendActionFriendlyUnitTargetChoices(
@@ -3860,7 +3869,7 @@ internal static partial class ActionPromptBuilder
             PykeLegendAbilityId => "支付 1 并横置：召回战场友方单位并打出金币",
             JaxLegendAttachAbilityId => "支付 1 并横置：贴附未贴附武装",
             JaxLegendReattachAbilityId => "横置：重贴附已贴附武装",
-            BattlefieldGrantedLegendAttachArmamentAbilityId => "魄罗熔炉横置：贴附受控武装",
+            BattlefieldGrantedLegendAttachArmamentAbilityId => "横置：贴附受控武装",
             DariusLegendAbilityId => "鼓舞并横置：获得 1 法力",
             DianaLegendAbilityId => "法术对决横置：获得 1 法力",
             KaisaLegendAbilityId => "法术反应横置：获得 1 符能",

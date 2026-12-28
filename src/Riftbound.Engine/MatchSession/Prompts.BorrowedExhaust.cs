@@ -48,14 +48,15 @@ internal static partial class ActionPromptBuilder
                 if (!CoreRuleEngine.TryBorrowedConversionMaximum(state, player, source, ability.Spec, out var maximum)) continue;
                 optional = ResourceConversionChoices(BorrowedExhaustRules.ConversionChoicePrefix, maximum, "选择资源转换数量");
             }
+            var attaches = ability.Spec.Kind is "ATTACH_ARMAMENT" or "REATTACH_ARMAMENT" or BorrowedExhaustRules.AttachAnyArmament;
             var choices = Enumerable.Range(0, ability.Spec.Targets).ToDictionary(i => i.ToString(),
                 i => (IReadOnlyList<ActionPromptChoiceDto>)(BorrowedExhaustRules.TargetsPlayer(ability.Spec)
                     ? state.Seats.Keys : state.CardObjects.Keys).Order(StringComparer.Ordinal)
                     .Where(id => CoreRuleEngine.IsBorrowedExhaustTarget(state, player, id, ability.Spec, source.ObjectId, i))
                     .Select(id => BorrowedExhaustRules.TargetsPlayer(ability.Spec)
                         ? new ActionPromptChoiceDto(id, id, "所选玩家") : ObjectChoice(state, id,
-                            ability.Spec.Kind is "ATTACH_ARMAMENT" or "REATTACH_ARMAMENT" or BorrowedExhaustRules.AttachAnyArmament
-                                ? i == 0 ? "单位" : "武装" : "技能目标")).ToArray());
+                            attaches ? i == 0 ? "单位" : "武装" : "技能目标")).ToArray());
+            if (attaches) KeepDistinctAttachmentTargets(choices);
             var targets = choices.Values.SelectMany(c => c).DistinctBy(c => c.Id).ToArray();
             if (choices.Values.Any(c => c.Count == 0) || targets.Length < ability.Spec.Targets) continue;
             var effect = ability.Spec.Kind switch {
