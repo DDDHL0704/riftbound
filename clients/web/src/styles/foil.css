@@ -76,23 +76,39 @@
 .foil__shine {
   mix-blend-mode: overlay;
 }
-.foil__shine,
-.foil__specks {
-  -webkit-mask-image: var(--print);
-  mask-image: var(--print);
+/* The cost and the power stand in the corners, gold on whatever the picture has there: little light over them either. */
+.foil > i {
   --print: linear-gradient(#000 48%, rgba(0, 0, 0, 0.26) 64%);
+  --cost: radial-gradient(34% 19% at 12% 8.5%, rgba(0, 0, 0, 0.2) 42%, #000);
+  --power: radial-gradient(36% 19% at 86% 8.5%, rgba(0, 0, 0, 0.2) 42%, #000);
+}
+.foil__shine {
+  -webkit-mask-image: var(--print), var(--cost), var(--power);
+  mask-image: var(--print), var(--cost), var(--power);
+}
+.foil__glare {
+  -webkit-mask-image: var(--cost), var(--power);
+  mask-image: var(--cost), var(--power);
+}
+.foil__shine,
+.foil__specks,
+.foil__glare {
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
 }
 /* A battlefield lying down has its text along the lower edge, and again along the upper one, turned to the other player. */
 .hoverpreview__face--landscape > .foil > i,
 .peek--landscape > .foil > i {
   --print: linear-gradient(rgba(0, 0, 0, 0.26) 12%, #000 26%, #000 56%, rgba(0, 0, 0, 0.26) 72%);
+  /* It costs nothing and has no power. */
+  --cost: linear-gradient(#000, #000);
+  --power: var(--cost);
 }
 .foil__shine > i,
 .foil__specks > i {
   inset: -40%;
   transform: translate(calc(var(--fx, 0) * var(--run)), calc(var(--fy, 0) * var(--run)));
   transition: transform 0.16s ease-out;
-  will-change: transform;
 }
 /* The colours, and over them bars of grey, which overlays as nothing, running the other way: where the two cross the light seems to jump. */
 .foil__shine > i:first-child {
@@ -120,6 +136,9 @@
   background: radial-gradient(closest-side, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.25) 45%, transparent 75%);
   transform: translate(calc(var(--fx, 0) * 23%), calc(var(--fy, -0.4) * 23%));
   transition: transform 0.16s ease-out;
+}
+/* Only where it moves: a pack's or a draft's small cards shine as they lie and need no layers of their own. */
+.foiled > .foil > i > i {
   will-change: transform;
 }
 
@@ -137,10 +156,8 @@
 .foil__specks {
   mix-blend-mode: color-dodge;
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 12 0 0 0 -8'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)'/%3E%3C/svg%3E");
-  -webkit-mask-image: var(--print), var(--grain);
-  mask-image: var(--print), var(--grain);
-  -webkit-mask-composite: source-in;
-  mask-composite: intersect;
+  -webkit-mask-image: var(--print), var(--cost), var(--power), var(--grain);
+  mask-image: var(--print), var(--cost), var(--power), var(--grain);
 }
 .foil__specks > i {
   --run: 26%;
@@ -154,7 +171,6 @@
 /* Drawn into the card, which tilts as one here: layers of their own would coarsen it (see .foiled). */
 .card > .foil i {
   transition: none;
-  will-change: auto;
 }
 @media (hover: hover) {
   .hand__card:hover .card > .foil {
