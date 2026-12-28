@@ -14,6 +14,12 @@ export function lies({ players }: Snapshot, id: string): string {
   return at?.battlefieldObjectId || at?.zone || "";
 }
 
+/** A card where it lies in a base or on a battlefield. Null once it is anywhere else, even where it can still be seen: in a hand. */
+export const inPlay = (id: string) => {
+  const el = byOid(id);
+  return el?.matches(".base__units > .obj, .field__row > .obj") ? el : null;
+};
+
 /** Where a point that shows on the screen now lies on the table at rest. */
 export const still = <P extends { x: number; y: number; w?: number }>(scene: Scene | null, at: P) => scene?.camera.still(at) ?? at;
 

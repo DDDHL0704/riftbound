@@ -2,7 +2,7 @@ import type { CardInfo, GameEvent, Snapshot } from "../../../game/types";
 import { cardOf, text, type InfoOf } from "../events";
 import type { Cast } from "../plan";
 
-const COLORS = ["red", "green", "blue", "orange", "purple", "yellow"] as const;
+export const COLORS = ["red", "green", "blue", "orange", "purple", "yellow"] as const;
 export type Color = (typeof COLORS)[number];
 /** Which look a spell has: that of its first color. */
 const colorOf = (card: CardInfo | undefined) => (card?.category.includes("法术") ? COLORS.find((c) => c === card.colors[0]) : undefined);

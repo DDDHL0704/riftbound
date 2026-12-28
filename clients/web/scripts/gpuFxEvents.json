@@ -31,7 +31,13 @@
     "UNL-182/219": {"name": "完美谢幕", "category": "专属法术", "colors": ["red", "blue"], "cost": 4, "effect": "{{回响}} — 支付{{1}}/支付{{A}}/支付{{1}}和{{A}}（你可以选择支付各额外费用一次，以重复多次此法术效果。）\n从以下中选择一个未选过的效果 —\n- 抽一张牌。\n- 对战场上的一名单位造成2点伤害。\n- 对基地中的一名单位造成3点伤害。\n- 让战场上的一名单位在本回合内{{S}}-4。"},
     "UNL-198/219": {"name": "月之降临", "category": "专属法术", "colors": ["blue", "purple"], "cost": 3, "effect": "{{迅捷}}（可在你的回合或法术对决中打出。）\n选择一处你拥有单位的战场。你可以选择将最多一名敌方单位移动至该战场，然后让该处的敌方单位本回合内{{S}}-2。"},
     "VEN·106": {"name": "风灵瞬转", "category": "法术", "colors": ["purple"], "cost": 3, "effect": "{{迅捷}}（可在你的回合或法术对决中打出。）\n选择战场上的一名单位。如果其战力不高于3{{S}}，则将其放逐。否则让其返回其所属的手牌。"},
-    "VEN·140": {"name": "我流奥义！隼舞", "category": "专属法术", "colors": ["red", "green"], "cost": 1, "effect": "对战场上最多一名敌方单位造成2点伤害，然后移动一名友方单位。\n{{流转3A}}（你可以选择支付此牌的流转费用，以此将其从你的废牌堆中打出。然后将其放逐。）"}
+    "VEN·140": {"name": "我流奥义！隼舞", "category": "专属法术", "colors": ["red", "green"], "cost": 1, "effect": "对战场上最多一名敌方单位造成2点伤害，然后移动一名友方单位。\n{{流转3A}}（你可以选择支付此牌的流转费用，以此将其从你的废牌堆中打出。然后将其放逐。）"},
+    "OGN·084/298": {"name": "踊跃的学徒", "category": "单位", "colors": ["blue"], "cost": 3, "effect": "如果我位于战场上，则你打出法术所需的法力费用减少{{1}}，不得低于{{1}}。"},
+    "RAD·081/167": {"name": "厄努克牛群", "category": "单位", "colors": ["orange"], "cost": 6, "effect": "{{待命}}（支付{{A}}正面朝下放置此牌，之后可支付{{0}}将其当作反应牌打出。）\n当你打出我时，给予一名友方单位在本回合内{{S}}+3，然后，如果我从正面朝下的状态被打出，则将我回收。"},
+    "UNL-025/219": {"name": "不死军团", "category": "单位", "colors": ["red"], "cost": 3, "effect": "{{鼓舞>}} 你可以选择支付{{3}}和{{红色}}，将我从废牌堆中打出。（如果你在本回合内已打出过其他卡牌，则发动此效果。）"},
+    "UNL-081/219": {"name": "赐面守侍", "category": "单位", "colors": ["blue"], "cost": 2, "effect": "{{待命}}（支付{{A}}正面朝下放置此牌，之后可支付{{0}}将其当作反应牌打出。）\n{{瞬息}}（在我控制者的下个开始阶段开始时，结算得分之前将我摧毁。）\n当你打出我时，在此处打出两名“映像”。然后进行一次：它们变为我的复制体。"},
+    "UNL-184/219": {"name": "狩猎律动", "category": "专属法术", "colors": ["red", "orange"], "cost": 2, "effect": "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n放逐一名友方单位，然后让其拥有者将其打出到任意一处战场，无视其费用。"},
+    "UNL·T06": {"name": "映像", "category": "指示物单位", "colors": ["colorless"], "cost": null, "effect": "（当我被打出时，变为某张卡牌的复制体。我不会获得该卡牌的打出效果。）"}
   },
   "plays": {
     "曼舞手雷": [
@@ -470,6 +476,76 @@
         {"kind":"STACK_ITEM_RESOLVED","payload":{"stackItemId":"STACK-26-A-HAND-1","controllerId":"opp","sourceObjectId":"A-HAND-1","effectKind":"STAY_AWAY_STUN_DRAW_1","cardNo":"UNL-042/219","targetObjectIds":["A-HOME-1"]}},
         {"kind":"STATUS_EFFECT_APPLIED","payload":{"sourceObjectId":"A-HAND-1","targetObjectId":"A-HOME-1","effectId":"STUNNED","stunningPlayerId":"opp"}},
         {"kind":"FACE_DOWN_SPELL_PLAY_COMPLETED","payload":{"playerId":"opp","cardNo":"UNL-042/219","sourceObjectId":"A-HAND-1","completedPlayHash":"134633815ea3872bcc5f684b0c1ce52621c4e77e234db82273e0e39571848a69","playedFromStandby":true}}
+      ]
+    ],
+    "不死军团：从废牌堆": [
+      [
+        {"kind":"CARD_PLAYED","payload":{"playerId":"me","sourceObjectId":"A-HOME-1","cardNo":"UNL-025/219","mode":"","destination":""}},
+        {"kind":"COST_PAID","payload":{"playerId":"me","playId":"STACK-51-A-HOME-1","sourceObjectId":"A-HOME-1","cardNo":"UNL-025/219","turnNumber":5,"mana":3,"spellOnlyManaSpent":0,"duelOnlyManaSpent":0,"ordinaryManaSpent":3,"power":1,"powerByTrait":{"red":1},"experience":0,"baseMana":3,"costReductionMana":0,"optionalCostManaReduction":0,"battlefieldEchoCostReductionMana":0,"battlefieldEquipmentCostReductionMana":0,"nextSpellCostReductionMana":0,"battlefieldSpellCostReductionMana":0,"battlefieldHeldUnitCostIncreaseMana":0,"spellshieldTaxPower":0,"spellshieldTaxTargetObjectIds":[],"optionalCosts":[],"paymentResourceActions":[],"tappedRuneObjectIds":[],"recycledRuneObjectIds":[],"luxSpellOnlyResourceActions":[],"luxSpellOnlyResourceSourceObjectIds":[],"luxSpellOnlyGeneratedMana":0,"luxSpellOnlyConsumedMana":0,"luxSpellOnlyRemainingMana":0,"paymentId":"PLAY_CARD:51:me:A-HOME-1","paymentWindow":"PLAY_CARD","remainingMana":53,"remainingPower":59,"remainingPowerByTrait":{},"remainingExperience":0,"baseManaCost":3,"totalManaCost":3,"genericPower":0,"totalPowerCost":1,"experienceCost":0,"extraCosts":[],"legalPaymentChoiceIds":[],"reason":"UNDEAD_LEGION_HAND_PLAY_SPIRIT_UNIT","dragonUnitCostReductionMana":0,"timeAssassinCostReductionMana":0,"powerPaymentReceipt":{"playerId":"me","turnNumber":5,"amount":1,"paidPowerTotal":1}}},
+        {"kind":"PERMANENT_CONFIRMED","payload":{"stackItemId":"STACK-51-A-HOME-1","controllerId":"me","sourceObjectId":"A-HOME-1","effectKind":"UNDEAD_LEGION_HAND_PLAY_SPIRIT_UNIT","cardNo":"UNL-025/219","targetObjectIds":[]}},
+        {"kind":"UNIT_PLAYED_TO_BASE","payload":{"playerId":"me","sourceObjectId":"A-HOME-1","unitObjectId":"A-HOME-1","unitName":"不死军团","destinationZone":"BASE","power":3,"tags":["CARD_CATEGORY:单位","CARD_TYPE:UNIT","COLOR:red","灵体"],"isExhausted":true}}
+      ]
+    ],
+    "厄努克牛群：从待命区": [
+      [
+        {"kind":"CARD_REVEALED","payload":{"playerId":"opp","sourceObjectId":"A-HAND-1","cardNo":"RAD·081/167","battlefieldObjectId":"A-FIELD","isFaceDown":false}},
+        {"kind":"CARD_PLAYED","payload":{"playerId":"opp","sourceObjectId":"A-HAND-1","cardNo":"RAD·081/167","mode":"","destination":"BATTLEFIELD:A-FIELD","playedFromStandby":true,"battlefieldObjectId":"A-FIELD"}},
+        {"kind":"COST_PAID","payload":{"playerId":"opp","playId":"STACK-29-A-HAND-1","sourceObjectId":"A-HAND-1","cardNo":"RAD·081/167","turnNumber":7,"mana":0,"spellOnlyManaSpent":0,"duelOnlyManaSpent":0,"ordinaryManaSpent":0,"power":0,"powerByTrait":{},"experience":0,"baseMana":6,"costReductionMana":0,"optionalCostManaReduction":0,"battlefieldEchoCostReductionMana":0,"battlefieldEquipmentCostReductionMana":0,"nextSpellCostReductionMana":0,"battlefieldSpellCostReductionMana":0,"battlefieldHeldUnitCostIncreaseMana":0,"spellshieldTaxPower":0,"spellshieldTaxTargetObjectIds":[],"optionalCosts":[],"paymentResourceActions":[],"tappedRuneObjectIds":[],"recycledRuneObjectIds":[],"luxSpellOnlyResourceActions":[],"luxSpellOnlyResourceSourceObjectIds":[],"luxSpellOnlyGeneratedMana":0,"luxSpellOnlyConsumedMana":0,"luxSpellOnlyRemainingMana":0,"paymentId":"PLAY_CARD:29:opp:A-HAND-1","paymentWindow":"PLAY_CARD","remainingMana":0,"remainingPower":0,"remainingPowerByTrait":{},"remainingExperience":0,"baseManaCost":6,"totalManaCost":0,"genericPower":0,"totalPowerCost":0,"experienceCost":0,"extraCosts":[],"legalPaymentChoiceIds":[],"reason":"RAD_081_PLAY_MIGHT_RECYCLE_SELF","dragonUnitCostReductionMana":0,"timeAssassinCostReductionMana":0}},
+        {"kind":"PERMANENT_CONFIRMED","payload":{"stackItemId":"STACK-29-A-HAND-1","controllerId":"opp","sourceObjectId":"A-HAND-1","effectKind":"RAD_081_PLAY_MIGHT_RECYCLE_SELF","cardNo":"RAD·081/167","targetObjectIds":[]}},
+        {"kind":"UNIT_PLAYED_TO_BATTLEFIELD","payload":{"playerId":"opp","sourceObjectId":"A-HAND-1","unitObjectId":"A-HAND-1","unitName":"厄努克牛群","destinationZone":"BATTLEFIELD","destination":"BATTLEFIELD:A-FIELD","power":5,"tags":["CARD_CATEGORY:单位","CARD_TYPE:UNIT","COLOR:orange"],"isExhausted":true}},
+        {"kind":"TRIGGER_QUEUED","payload":{"sourceObjectId":"A-HAND-1","controllerId":"opp","stackItemId":"STACK-29-A-HAND-1","effectKind":"RAD_081_PLAY_MIGHT_RECYCLE_SELF"}}
+      ]
+    ],
+    "狩猎律动：放逐再打出": [
+      [
+        {"kind":"CARD_PLAYED","payload":{"playerId":"me","sourceObjectId":"A-HAND-1","cardNo":"UNL-184/219","mode":"","destination":"","spellManaPayment":{"source":{"objectId":"A-HAND-1","generation":1},"cardNo":"UNL-184/219","playerId":"me","playId":"STACK-12-A-HAND-1","mana":2,"turnNumber":5,"tick":12}}},
+        {"kind":"COST_PAID","payload":{"playerId":"me","playId":"STACK-12-A-HAND-1","sourceObjectId":"A-HAND-1","cardNo":"UNL-184/219","turnNumber":5,"mana":2,"spellOnlyManaSpent":0,"duelOnlyManaSpent":0,"ordinaryManaSpent":2,"power":1,"powerByTrait":{"orange":1},"experience":0,"baseMana":2,"costReductionMana":0,"optionalCostManaReduction":0,"battlefieldEchoCostReductionMana":0,"battlefieldEquipmentCostReductionMana":0,"nextSpellCostReductionMana":0,"battlefieldSpellCostReductionMana":0,"battlefieldHeldUnitCostIncreaseMana":0,"spellshieldTaxPower":0,"spellshieldTaxTargetObjectIds":[],"optionalCosts":[],"paymentResourceActions":[],"tappedRuneObjectIds":[],"recycledRuneObjectIds":[],"luxSpellOnlyResourceActions":[],"luxSpellOnlyResourceSourceObjectIds":[],"luxSpellOnlyGeneratedMana":0,"luxSpellOnlyConsumedMana":0,"luxSpellOnlyRemainingMana":0,"paymentId":"PLAY_CARD:12:me:A-HAND-1","paymentWindow":"PLAY_CARD","remainingMana":58,"remainingPower":59,"remainingPowerByTrait":{},"remainingExperience":0,"baseManaCost":2,"totalManaCost":2,"genericPower":0,"totalPowerCost":1,"experienceCost":0,"manaPurpose":"PLAY_SPELL","powerPurpose":"PLAY_SPELL","extraCosts":[],"legalPaymentChoiceIds":[],"reason":"HUNTING_RHYTHM_BANISH_FRIENDLY_UNIT_PLAY_TO_BATTLEFIELD","dragonUnitCostReductionMana":0,"timeAssassinCostReductionMana":0,"powerPaymentReceipt":{"playerId":"me","turnNumber":5,"amount":1,"paidPowerTotal":1}}},
+        {"kind":"STACK_ITEM_ADDED","payload":{"stackItemId":"STACK-12-A-HAND-1","controllerId":"me","sourceObjectId":"A-HAND-1","cardNo":"UNL-184/219","targetObjectIds":["A-BASE-1"],"effectKind":"HUNTING_RHYTHM_BANISH_FRIENDLY_UNIT_PLAY_TO_BATTLEFIELD","mode":"","effectRepeatCount":1,"playedAfterAnotherCardThisTurn":false}}
+      ],
+      [
+        {"kind":"PRIORITY_PASSED","payload":{"playerId":"me","priorityPlayerId":"me"}}
+      ],
+      [
+        {"kind":"PRIORITY_PASSED","payload":{"playerId":"opp","priorityPlayerId":"opp"}},
+        {"kind":"EFFECT_PLAY_REQUESTED","payload":{"stackItemId":"STACK-12-A-HAND-1","controllerId":"me","sourceObjectId":"A-HAND-1","effectKind":"HUNTING_RHYTHM_BANISH_FRIENDLY_UNIT_PLAY_TO_BATTLEFIELD","cardNo":"UNL-184/219","targetObjectIds":["A-BASE-1"]}},
+        {"kind":"UNIT_BANISHED","payload":{"sourceObjectId":"A-HAND-1","targetObjectId":"A-BASE-1","ownerPlayerId":"me","destinationZone":"BANISHED","originalLocation":null,"originalBattlefield":null,"parentStackItemId":"STACK-12-A-HAND-1","targetGeneration":0}}
+      ],
+      [
+        {"kind":"CARD_PLAYED","payload":{"playerId":"me","sourceObjectId":"A-BASE-1","cardNo":"OGN·084/298","mode":"","destination":"BATTLEFIELD:A-FIELD"}},
+        {"kind":"COST_PAID","payload":{"playerId":"me","playId":"STACK-15-A-BASE-1","sourceObjectId":"A-BASE-1","cardNo":"OGN·084/298","turnNumber":5,"mana":0,"spellOnlyManaSpent":0,"duelOnlyManaSpent":0,"ordinaryManaSpent":0,"power":0,"powerByTrait":{},"experience":0,"baseMana":3,"costReductionMana":0,"optionalCostManaReduction":0,"battlefieldEchoCostReductionMana":0,"battlefieldEquipmentCostReductionMana":0,"nextSpellCostReductionMana":0,"battlefieldSpellCostReductionMana":0,"battlefieldHeldUnitCostIncreaseMana":0,"spellshieldTaxPower":0,"spellshieldTaxTargetObjectIds":[],"optionalCosts":[],"paymentResourceActions":[],"tappedRuneObjectIds":[],"recycledRuneObjectIds":[],"luxSpellOnlyResourceActions":[],"luxSpellOnlyResourceSourceObjectIds":[],"luxSpellOnlyGeneratedMana":0,"luxSpellOnlyConsumedMana":0,"luxSpellOnlyRemainingMana":0,"paymentId":"PLAY_CARD:15:me:A-BASE-1","paymentWindow":"PLAY_CARD","remainingMana":58,"remainingPower":59,"remainingPowerByTrait":{},"remainingExperience":0,"baseManaCost":3,"totalManaCost":0,"genericPower":0,"totalPowerCost":0,"experienceCost":0,"extraCosts":[],"legalPaymentChoiceIds":[],"reason":"EAGER_APPRENTICE_SPELL_COST_STATIC_PLAY_UNIT","dragonUnitCostReductionMana":0,"timeAssassinCostReductionMana":0}},
+        {"kind":"PERMANENT_CONFIRMED","payload":{"stackItemId":"STACK-15-A-BASE-1","controllerId":"me","sourceObjectId":"A-BASE-1","effectKind":"EAGER_APPRENTICE_SPELL_COST_STATIC_PLAY_UNIT","cardNo":"OGN·084/298","targetObjectIds":[]}},
+        {"kind":"UNIT_PLAYED_TO_BATTLEFIELD","payload":{"playerId":"me","sourceObjectId":"A-BASE-1","unitObjectId":"A-BASE-1","unitName":"踊跃的学徒","destinationZone":"BATTLEFIELD","destination":"BATTLEFIELD:A-FIELD","power":3,"tags":["CARD_CATEGORY:单位","CARD_TYPE:UNIT","COLOR:blue"],"isExhausted":true}},
+        {"kind":"STACK_ITEM_RESOLVED","payload":{"stackItemId":"STACK-12-A-HAND-1","controllerId":"me","sourceObjectId":"A-HAND-1","effectKind":"HUNTING_RHYTHM_BANISH_FRIENDLY_UNIT_PLAY_TO_BATTLEFIELD","cardNo":"UNL-184/219","targetObjectIds":["A-BASE-1"]}}
+      ]
+    ],
+    "赐面守侍：两个映像": [
+      [
+        {"kind":"CARD_PLAYED","payload":{"playerId":"opp","sourceObjectId":"A-HAND-2","cardNo":"UNL-081/219","mode":"","destination":"BATTLEFIELD:A-FIELD"}},
+        {"kind":"COST_PAID","payload":{"playerId":"opp","playId":"STACK-53-A-HAND-2","sourceObjectId":"A-HAND-2","cardNo":"UNL-081/219","turnNumber":5,"mana":2,"spellOnlyManaSpent":0,"duelOnlyManaSpent":0,"ordinaryManaSpent":2,"power":0,"powerByTrait":{},"experience":0,"baseMana":2,"costReductionMana":0,"optionalCostManaReduction":0,"battlefieldEchoCostReductionMana":0,"battlefieldEquipmentCostReductionMana":0,"nextSpellCostReductionMana":0,"battlefieldSpellCostReductionMana":0,"battlefieldHeldUnitCostIncreaseMana":0,"spellshieldTaxPower":0,"spellshieldTaxTargetObjectIds":[],"optionalCosts":[],"paymentResourceActions":[],"tappedRuneObjectIds":[],"recycledRuneObjectIds":[],"luxSpellOnlyResourceActions":[],"luxSpellOnlyResourceSourceObjectIds":[],"luxSpellOnlyGeneratedMana":0,"luxSpellOnlyConsumedMana":0,"luxSpellOnlyRemainingMana":0,"paymentId":"PLAY_CARD:53:opp:A-HAND-2","paymentWindow":"PLAY_CARD","remainingMana":58,"remainingPower":60,"remainingPowerByTrait":{},"remainingExperience":0,"baseManaCost":2,"totalManaCost":2,"genericPower":0,"totalPowerCost":0,"experienceCost":0,"extraCosts":[],"legalPaymentChoiceIds":[],"reason":"MASKED_ATTENDANT_EPHEMERAL_COPY_STATIC","dragonUnitCostReductionMana":0,"timeAssassinCostReductionMana":0}},
+        {"kind":"PERMANENT_CONFIRMED","payload":{"stackItemId":"STACK-53-A-HAND-2","controllerId":"opp","sourceObjectId":"A-HAND-2","effectKind":"MASKED_ATTENDANT_EPHEMERAL_COPY_STATIC","cardNo":"UNL-081/219","targetObjectIds":[]}},
+        {"kind":"UNIT_PLAYED_TO_BATTLEFIELD","payload":{"playerId":"opp","sourceObjectId":"A-HAND-2","unitObjectId":"A-HAND-2","unitName":"赐面守侍","destinationZone":"BATTLEFIELD","destination":"BATTLEFIELD:A-FIELD","power":1,"tags":["CARD_CATEGORY:单位","CARD_TYPE:UNIT","COLOR:blue","待命","瞬息"],"isExhausted":true}},
+        {"kind":"TRIGGER_QUEUED","payload":{"sourceObjectId":"A-HAND-2","controllerId":"opp","stackItemId":"STACK-53-A-HAND-2","effectKind":"MASKED_ATTENDANT_EPHEMERAL_COPY_STATIC"}}
+      ],
+      [
+        {"kind":"PRIORITY_PASSED","payload":{"playerId":"opp","priorityPlayerId":"opp"}}
+      ],
+      [
+        {"kind":"PRIORITY_PASSED","payload":{"playerId":"me","priorityPlayerId":"me"}},
+        {"kind":"STACK_ITEM_RESOLVED","payload":{"stackItemId":"STACK-53-A-HAND-2","controllerId":"opp","sourceObjectId":"A-HAND-2","effectKind":"MASKED_ATTENDANT_EPHEMERAL_COPY_STATIC","cardNo":"UNL-081/219","targetObjectIds":[]}},
+        {"kind":"UNIT_TOKEN_CREATED","payload":{"playerId":"opp","sourceObjectId":"A-HAND-2","abilityId":null,"tokenObjectId":"A-HAND-2-TOKEN-001","tokenCardNo":"UNL·T06","tokenName":"映像","power":0,"destinationZone":"BATTLEFIELD","battlefieldId":"A-FIELD","tokenFactoryCardNo":"UNL·T06","tokenTags":["CARD_TYPE:UNIT","COPY_SOURCE_REQUIRED"],"isExhausted":true,"azirTempered":false}},
+        {"kind":"UNIT_TOKEN_CREATED","payload":{"playerId":"opp","sourceObjectId":"A-HAND-2","abilityId":null,"tokenObjectId":"A-HAND-2-TOKEN-002","tokenCardNo":"UNL·T06","tokenName":"映像","power":0,"destinationZone":"BATTLEFIELD","battlefieldId":"A-FIELD","tokenFactoryCardNo":"UNL·T06","tokenTags":["CARD_TYPE:UNIT","COPY_SOURCE_REQUIRED"],"isExhausted":true,"azirTempered":false}},
+        {"kind":"REFLEXIVE_COPY_CREATED","payload":{"playerId":"opp","sourceObjectId":"A-HAND-2","reflexiveCopyContext":{"cardNo":"UNL-081/219","copySource":{"objectId":"A-HAND-2","generation":1},"recipients":[{"objectId":"A-HAND-2-TOKEN-001","generation":0},{"objectId":"A-HAND-2-TOKEN-002","generation":0}],"battlefieldId":null,"targetConfirmed":true,"copySourceIsSelf":true}}},
+        {"kind":"TRIGGER_QUEUED","payload":{"triggerId":"copy-55-4","controllerId":"opp","sourceObjectId":"A-HAND-2","effectKind":"REFLEXIVE_COPY_UNIT","observerKind":null,"triggeredByEventKind":"UNIT_TOKEN_CREATED","enqueuedAtTick":55}},
+        {"kind":"TRIGGERS_MOVED_TO_STACK","payload":{"orderedTriggerIds":["copy-55-4"],"confirmationTriggerIds":["copy-55-4"],"stackItemIds":["ordered-copy-55-4"],"topStackItemId":"ordered-copy-55-4","nextPriorityPlayerId":"opp","orderingPolicy":"SINGLE_TRIGGER_AUTO_STACK"}}
+      ],
+      [
+        {"kind":"PRIORITY_PASSED","payload":{"playerId":"opp","priorityPlayerId":"opp"}}
+      ],
+      [
+        {"kind":"PRIORITY_PASSED","payload":{"playerId":"me","priorityPlayerId":"me"}},
+        {"kind":"STACK_ITEM_RESOLVED","payload":{"stackItemId":"ordered-copy-55-4","controllerId":"opp","sourceObjectId":"A-HAND-2","effectKind":"REFLEXIVE_COPY_UNIT","cardNo":"UNL-081/219","targetObjectIds":[]}},
+        {"kind":"UNIT_COPY_RESOLVED","payload":{"playerId":"opp","sourceObjectId":"A-HAND-2","targetObjectId":"A-HAND-2-TOKEN-001","copiedCardNo":"UNL-081/219","power":1}},
+        {"kind":"UNIT_COPY_RESOLVED","payload":{"playerId":"opp","sourceObjectId":"A-HAND-2","targetObjectId":"A-HAND-2-TOKEN-002","copiedCardNo":"UNL-081/219","power":1}}
       ]
     ]
   }
