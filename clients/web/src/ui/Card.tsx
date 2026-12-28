@@ -32,9 +32,17 @@ export function previewAnchor(el: Element): DOMRect {
  */
 export type CardZoomTarget = { cardNo: string; object?: GameObject; from: Element };
 let zoomTo: ((z: CardZoomTarget) => void) | null = null;
+/** A finger is holding a card open. It turns the card then (Foil.tsx) and must not scroll the page: a scroll would take it away. */
+let holding = false;
 export function listenCardZoom(fn: (z: CardZoomTarget) => void) {
   zoomTo = fn;
+  const keep = (e: TouchEvent) => {
+    if (holding && e.cancelable) e.preventDefault();
+  };
+  // There all along, not only once a card is open: Safari asks nobody who was not listening as the finger came down.
+  window.addEventListener("touchmove", keep, { passive: false });
   return () => {
+    window.removeEventListener("touchmove", keep);
     if (zoomTo === fn) zoomTo = null;
   };
 }
@@ -64,6 +72,7 @@ function holdToZoom(e: PointerEvent | globalThis.PointerEvent, target: CardZoomT
   const { pointerId, clientX: x0, clientY: y0 } = e;
   let open = false;
   const stop = () => {
+    if (open) holding = false;
     window.clearTimeout(timer);
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", end);
@@ -79,7 +88,7 @@ function holdToZoom(e: PointerEvent | globalThis.PointerEvent, target: CardZoomT
     if (open && u.type === "pointerup") swallowClick();
   };
   const timer = window.setTimeout(() => {
-    open = true;
+    open = holding = true;
     zoomTo?.(target);
   }, HOLD_MS);
   window.addEventListener("pointermove", move);

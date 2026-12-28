@@ -70,23 +70,31 @@ export function useFoil(on: boolean, follow: Follow) {
     const el = ref.current;
     if (!on || !el) return;
     let settle: number | undefined;
-    const move = (e: PointerEvent) => {
-      const under = e.target as Element;
+    const turn = (under: Element, at: { clientX: number; clientY: number }) => {
       if (follow === "itself" && !el.contains(under)) return dark(el);
       window.clearTimeout(settle);
       delete el.dataset.flat;
       settle = window.setTimeout(() => (el.dataset.flat = ""), SETTLE_MS);
-      light(el, (follow === "pointed" ? (under.closest("button, li, figure, summary") ?? under) : el).getBoundingClientRect(), e);
+      light(el, (follow === "pointed" ? (under.closest("button, li, figure, summary") ?? under) : el).getBoundingClientRect(), at);
     };
+    const move = (e: PointerEvent) => turn(e.target as Element, e);
     const lift = (e: PointerEvent) => e.pointerType !== "mouse" && dark(el);
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", lift);
-    // The browser took the finger over, for a scroll.
-    window.addEventListener("pointercancel", lift);
+    // The browser took the finger over, for a scroll: no more pointer events come of it, but its touches go on, and the
+    // card it holds open goes on turning.
+    const slide = (e: TouchEvent) => turn(el, e.touches[0]);
+    const letGo = () => dark(el);
+    if (follow === "held") {
+      window.addEventListener("touchmove", slide, { passive: true });
+      window.addEventListener("touchend", letGo);
+    } else window.addEventListener("pointercancel", lift);
     return () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", lift);
       window.removeEventListener("pointercancel", lift);
+      window.removeEventListener("touchmove", slide);
+      window.removeEventListener("touchend", letGo);
       window.clearTimeout(settle);
       delete el.dataset.flat;
       dark(el);
