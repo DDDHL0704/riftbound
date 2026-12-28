@@ -1,8 +1,56 @@
+import { Haze } from "./haze";
+import { clamp, EMBER, HOT, out, place, radians, ramp, rand, RATIO, times, type Box, type Scene } from "./kit";
+import type { Effect, Layer } from "./layer";
+import type { Remains } from "./remains";
+import { HEAD } from "./shaders";
+
 /*
  * A card that burns away. The pictures of cards come from a server that does not let a page read them, so WebGL cannot
  * have them; an ordinary canvas can still draw them. So the card is drawn there and cut by a map of when the fire comes
- * to each place, and the glowing edge is drawn over it from the same map (shaders.ts, BURN): the two meet exactly.
+ * to each place, and the glowing edge is drawn over it from the same map (BURN): the two meet exactly.
  */
+
+/**
+ * What burns on a card: a bright line where it is being eaten away, sparks behind that, and flames rising from it.
+ * `uMap` says when the fire comes to each place of the card (burnMap), `uGone` how far it is; the card itself is cut by
+ * the same map, so the line lies on its edge.
+ */
+export const BURN = `${HEAD}
+uniform sampler2D uMap;
+uniform vec2 uCard;
+uniform float uCardTurn, uGone, uTall;
+/** How long until the fire is here: below 0 it has passed. Far off the card, never. */
+float until(vec2 p) {
+  float c = cos(-uCardTurn), s = sin(-uCardTurn);
+  vec2 at = (mat2(c, s, -s, c) * p) / uCard * .5 + .5;
+  if (min(at.x, at.y) < 0. || max(at.x, at.y) > 1.) return 9.;
+  return texture(uMap, at).r - uGone;
+}
+float front(vec2 p) {
+  float u = until(p);
+  return u > 8. ? 0. : exp(-pow(max(u, 0.) / .05, 2.)) * smoothstep(-.17, -.005, u);
+}
+void main() {
+  float live = smoothstep(0., .06, uGone) * (1. - smoothstep(1., 1.16, uGone));
+  float u = until(vP);
+  float line = 0.;
+  if (u < 8.) {
+    line = exp(-pow(u / .016, 2.)) * 1.25 + exp(-pow(max(u, 0.) / .06, 2.)) * smoothstep(-.02, .0, u) * .42;
+    float bits = smoothstep(.62, .8, cloud2(vP * .021 + uSeed));
+    line += bits * smoothstep(-.3, -.01, u) * step(u, 0.) * .85;
+  }
+  float tongue = 0.;
+  // Each pixel looks from a little elsewhere, or the steps would show.
+  float shift = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584))));
+  for (int i = 0; i < 16; i++) {
+    float k = (float(i) + shift) / 16.;
+    float sway = (cloud(vec2(vP.x * .006 + uSeed, vP.y * .0045 + uTime * .75 + k * .12)) - .5) * 46. * k;
+    tongue = max(tongue, front(vP + vec2(sway, k * uTall)) * (1. - k * .92));
+  }
+  float lick = cloud(vec2(vP.x * .011 + uSeed, vP.y * .0068 + uTime * 1.05)) * .6 + cloud2(vec2(vP.x * .017, vP.y * .01 + uTime * 1.5)) * .4;
+  float heat = smoothstep(.25, 1.1, tongue * (.2 + lick * 1.5)) * .95;
+  o = vec4((flame(heat) + flame(line)) * live, 0.);
+}`;
 
 /** The map's own size; it is stretched over the card. */
 export const MAP_W = 96;
@@ -57,8 +105,6 @@ export function burnMap(x: number, y: number, seed: number): Float32Array {
   return map;
 }
 
-const clamp = (n: number) => Math.max(0, Math.min(1, n));
-
 /** The card's picture on a canvas of its own size, less what has burnt. */
 export class PaperCard {
   readonly canvas = document.createElement("canvas");
@@ -107,5 +153,118 @@ export class PaperCard {
     c.globalCompositeOperation = how;
     c.imageSmoothingQuality = "high";
     c.drawImage(this.map2, 0, 0, this.canvas.width, this.canvas.height);
+  }
+}
+
+type Burning = {
+  /** Seconds until it catches fire, and how long it burns. */
+  wait: number;
+  lasts: number;
+  /** Where it is lit, in shares of its width and height. */
+  lit: readonly [number, number];
+  /** It moves up by so much while it burns. */
+  lift?: number;
+  over?: () => void;
+};
+
+/** A card that is no longer on the board burns away where it lay, from where it was hit. */
+export class Burn implements Effect {
+  private begun: number;
+  private el = document.createElement("div");
+  private paper: PaperCard;
+  private map: Float32Array;
+  private picture: WebGLTexture;
+  private seed = Math.random();
+  private blow: [number, number] = [0, 0];
+  private air: Haze;
+  private cooled = false;
+
+  constructor(
+    private scene: Scene,
+    private card: Remains,
+    private how: Burning,
+  ) {
+    const { layer, cards } = scene;
+    this.begun = layer.now + how.wait;
+    this.map = burnMap(how.lit[0], how.lit[1], this.seed);
+    this.picture = layer.picture(this.map, MAP_W);
+    this.paper = new PaperCard(card.image, card.box.w, card.round, this.map);
+    this.el.className = "gpufx__card";
+    this.el.style.width = `${card.box.w}px`;
+    this.air = new Haze(cards, layer);
+    this.el.append(this.paper.canvas);
+    cards.append(this.el, ...(card.marks ? [card.marks] : []));
+    this.move(card.box);
+  }
+
+  /** Its numbers stay upright on a card that lies on its side. */
+  private move(at: Box) {
+    place(this.el, at);
+    if (this.card.marks) place(this.card.marks, { ...at, turn: 0 });
+  }
+
+  /** The way of the blow that lit it: the card gives way. */
+  hit(dx: number, dy: number) {
+    this.blow = [dx, dy];
+  }
+
+  frame(now: number, layer: Layer) {
+    const t = now - this.begun;
+    if (t < 0) return true;
+    const { box, marks } = this.card;
+    const { lasts, lift = 0 } = this.how;
+    const back = Math.exp(-t * 7) * Math.sin(Math.min(t * 16, Math.PI * 3)) * 15;
+    const at = { ...box, x: box.x + this.blow[0] * back, y: box.y + this.blow[1] * back - lift * out(t / lasts), turn: box.turn + this.blow[0] * back * 0.35 };
+    const gone = 1.18 * clamp(t / lasts) ** 1.15;
+    const half: [number, number] = [box.w / 2, (box.w * RATIO) / 2];
+    const turn = radians(at.turn);
+    if (gone < 1.18) {
+      this.move(at);
+      this.paper.draw(gone);
+      this.air.show(at.x, at.y - box.w * 0.5, box.w * 2, box.w * 2.4, now, Math.sin(clamp(gone) * Math.PI));
+      if (marks) marks.style.opacity = String(1 - ramp(t, 0.18, 0.5));
+      if (t < 0.4) layer.draw("shine", at.x, at.y, [half[0] + 40, half[1] + 40], { uColor: [1.5, 0.72, 0.26], uCard: half, uRound: this.card.round, uRim: 0.55 * Math.exp(-t * 9), uGleam: 0, uFlash: 0 }, turn);
+      const tall = box.w * 0.46;
+      const [w, h] = [Math.max(...half) + tall, Math.max(...half) + tall];
+      layer.draw("light", at.x, at.y, [box.w * 2.6, box.w * 2.6], { uColor: [0.36, 0.14, 0.03].map((c) => c * Math.sin(clamp(gone) * Math.PI)), uReach: box.w * 2.6 });
+      layer.draw("burn", at.x, at.y, [w, h], { uMap: this.picture, uCard: half, uCardTurn: turn, uGone: gone, uTall: tall, uSeed: this.seed });
+      this.shed(layer, at, gone);
+      return true;
+    }
+    if (!this.cooled) {
+      this.cooled = true;
+      this.how.over?.();
+      if (!lift) this.leave(layer, box);
+    }
+    return false;
+  }
+
+  /** Embers and ash come off where the fire is now. */
+  private shed(layer: Layer, at: Box, gone: number) {
+    const [c, s] = [Math.cos(radians(at.turn)), Math.sin(radians(at.turn))];
+    const k = at.w / 100;
+    times(26, () => {
+      const i = Math.floor(Math.random() * this.map.length);
+      if (Math.abs(this.map[i] - gone) > 0.03) return;
+      const [u, v] = [((i % MAP_W) / MAP_W - 0.5) * at.w, (Math.floor(i / MAP_W) / (this.map.length / MAP_W) - 0.5) * at.w * RATIO];
+      const [x, y] = [at.x + u * c - v * s, at.y + u * s + v * c];
+      const ash = Math.random() < 0.24;
+      layer.speck({ kind: ash ? "ash" : "ember", x, y, vx: rand(-46, 46) * k, vy: rand(-170, -40) * k, drag: 0.9, fall: ash ? -24 : -70, life: rand(0.7, 1.9), size: ash ? rand(2, 5) * k : rand(3, 7.5) * k, grown: ash ? 1.5 : 2, tint: Math.random() < 0.4 ? HOT : EMBER, stray: 24 });
+    });
+  }
+
+  /** A few embers glow on where it lay. */
+  private leave(layer: Layer, { x, y, w }: Box) {
+    times(26, () =>
+      layer.speck({ kind: "ember", x: x + rand(-0.42, 0.42) * w, y: y + rand(-0.3, 0.6) * w, vx: rand(-6, 6), vy: rand(-22, 2), drag: 0.8, fall: -7, life: rand(0.7, 2.1), size: rand(3, 7) * (w / 100), grown: 1.5, tint: EMBER, stray: 9 }),
+    );
+  }
+
+  end() {
+    this.el.remove();
+    this.card.marks?.remove();
+    this.air.remove();
+    this.scene.layer.drop(this.picture);
+    if (!this.cooled) this.how.over?.();
   }
 }
