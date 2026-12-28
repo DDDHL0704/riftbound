@@ -1,13 +1,18 @@
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import { lightAt, type FoilLevel } from "../game/foil";
+import { useBattleFx } from "../game/motion";
 
 /*
  * The shine of a rare card: light that runs over the picture as the card is turned, as on a printed foil. Only the card
  * under the pointer moves, and only by --fx and --fy, which styles/foil.css turns into transforms.
  */
 
+/** With 战斗特效 on 简单 no card shines, not even one that is open as it is chosen. */
+export const useShine = (level: FoilLevel | null) => (useBattleFx() === "plain" ? null : level);
+
 /** The light over a card's picture, put right after it. It takes no clicks. */
-export function Foil({ level }: { level: FoilLevel | null }) {
+export function Foil({ level: printed }: { level: FoilLevel | null }) {
+  const level = useShine(printed);
   if (!level) return null;
   return (
     <span className={`foil foil--${level}`} aria-hidden>

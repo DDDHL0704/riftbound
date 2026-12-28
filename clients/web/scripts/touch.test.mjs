@@ -22,6 +22,7 @@ Object.assign(globalThis, {
   document: {
     body: {},
     documentElement: {
+      dataset: {},
       setPointerCapture: (id) => {
         if (!down.has(id)) throw new Error("NotFoundError");
         held.add(id);

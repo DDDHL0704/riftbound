@@ -14,20 +14,20 @@ const page = { dataset: {} };
 let lessMotion = false;
 Object.assign(globalThis, {
   window: globalThis,
-  document: { body: {}, documentElement: page, querySelector: () => null },
+  document: { body: {}, documentElement: page, querySelector: () => null, addEventListener() {} },
   location: new URL("http://127.0.0.1/"),
   HTMLIFrameElement: class {},
   matchMedia: (query) => ({ matches: lessMotion && query.includes("reduced-motion") }),
   addEventListener: (type, hear) => heard.set(type, (heard.get(type) ?? new Set()).add(hear)),
   removeEventListener: (type, hear) => heard.get(type)?.delete(hear),
 });
-const files = ["game/cards", "game/foil", "ui/Card", "ui/Foil"];
+const files = ["game/cards", "game/foil", "game/motion", "ui/Card", "ui/Foil"];
 const all = {
   name: "all",
   resolveId: (id) => (id === "virtual:all" ? "\0all" : null),
   load: (id) => (id === "\0all" ? files.map((file) => `export * from "/src/${file}";`).join("\n") : null),
 };
-const { Card, CardZoom, PeekImage, catalogReady, foilOf, handTilt, lightAt, loadCards, useFoil } = (
+const { Card, CardZoom, PeekImage, catalogReady, foilOf, handTilt, holdToRead, lightAt, listenCardZoom, loadCards, setBattleFx, useFoil, useShine } = (
   await runnerImport("virtual:all", { configFile: false, plugins: [all] })
 ).module;
 
@@ -56,11 +56,18 @@ const pointer = (type, target, x, y, pointerType = "mouse") => [...(heard.get(ty
 
 const deaf = { addEventListener() {} };
 let root;
+/** What the browser tells of the fingers on the screen: those that are left, at their places. Answers whether the page may scroll. */
+function touch(type, ...at) {
+  let scrolls = true;
+  const e = { touches: at.map(([clientX, clientY]) => ({ clientX, clientY })), cancelable: true, preventDefault: () => (scrolls = false) };
+  [...(heard.get(type) ?? [])].forEach((hear) => hear(e));
+  return scrolls;
+}
 /** Puts a large card on the page that follows the pointer so. */
 function open(follow, on = true) {
   const el = element();
   const Large = () => {
-    useFoil(on, follow).current = el;
+    useFoil(Boolean(useShine(on ? "epic" : null)), follow).current = el;
     return null;
   };
   root = createRoot({ nodeType: 1, tagName: "DIV", ownerDocument: deaf, ...deaf });
@@ -72,6 +79,7 @@ afterEach(() => {
   root = undefined;
   lessMotion = false;
   page.dataset.motion = "normal";
+  setBattleFx("rich");
 });
 
 test("rare, epic and showcase cards shine, commons and uncommons do not", () => {
@@ -133,6 +141,44 @@ test("a card held open turns with the finger wherever that is, and lies down whe
   assert.equal(lit(el), null);
 });
 
+test("a touch the system takes away leaves no light behind, and one without a finger does nothing", () => {
+  const el = open("held");
+  touch("touchmove", [150, 100]);
+  assert.deepEqual(lit(el), [0.5, 0]);
+  touch("touchcancel");
+  assert.equal(lit(el), null);
+  touch("touchmove");
+  assert.equal(lit(el), null);
+});
+
+test("the finger that holds a card open does not scroll the page, but once the card is gone the page scrolls again", () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  const show = (more) => flushSync(() => root.render(more));
+  const deafen = listenCardZoom(() => show(createElement(Zoomed)));
+  // What CardZoom does for as long as it is there, without drawing it.
+  const Zoomed = () => (CardZoom({ cardNo: "没有这张", onClose() {} }), null);
+  const hold = () => {
+    holdToRead("史诗").onPointerDown({ pointerType: "touch", pointerId: 1, clientX: 50, clientY: 50, currentTarget: element() });
+    mock.timers.tick(450);
+  };
+  try {
+    root = createRoot({ nodeType: 1, tagName: "DIV", ownerDocument: deaf, ...deaf });
+    hold();
+    assert.equal(touch("touchmove", [60, 50]), false);
+    show(null);
+    assert.equal(touch("touchmove", [60, 50]), true, "its card left play under the finger");
+    hold();
+    assert.equal(touch("touchend", [90, 90]), true);
+    assert.equal(touch("touchmove", [60, 50]), false, "another finger was lifted");
+    touch("touchcancel");
+    assert.equal(touch("touchmove", [60, 50]), true, "none is left");
+  } finally {
+    [...heard.get("pointercancel")].forEach((hear) => hear({ type: "pointercancel", pointerId: 1 }));
+    deafen();
+    mock.timers.reset();
+  }
+});
+
 test("while the pointer rests the card lies flat to be read, its light where it was", () => {
   mock.timers.enable({ apis: ["setTimeout"] });
   try {
@@ -160,6 +206,19 @@ test("nothing turns with 动画速度 off or where the system asks for less moti
   lessMotion = true;
   pointer("pointermove", el, 150, 100);
   assert.equal(lit(el), null);
+});
+
+test("with 战斗特效 on 简单 no card shines or turns, from the moment it is chosen", () => {
+  const el = open("itself");
+  pointer("pointermove", el, 150, 100);
+  assert.deepEqual(lit(el), [0.5, 0]);
+  flushSync(() => setBattleFx("plain"));
+  assert.equal(lit(el), null);
+  assert.equal(heard.get("pointermove").size, 0);
+  assert.doesNotMatch(renderToStaticMarkup(createElement(PeekImage, { cardNo: "异画", className: "x" })), /foil/);
+  assert.doesNotMatch(renderToStaticMarkup(createElement(Card, { cardNo: "异画", size: "hand" })), /foil/);
+  flushSync(() => setBattleFx("rich"));
+  assert.equal(heard.get("pointermove").size, 1);
 });
 
 test("a plain card listens to nothing, and a closed one no longer", () => {

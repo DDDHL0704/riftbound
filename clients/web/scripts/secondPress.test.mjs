@@ -11,7 +11,7 @@ import { runnerImport } from "vite";
 const deaf = { addEventListener() {}, removeEventListener() {} };
 Object.assign(globalThis, deaf, {
   window: globalThis,
-  document: { ...deaf, body: {}, querySelector: () => null },
+  document: { ...deaf, documentElement: { dataset: {} }, body: {}, querySelector: () => null },
   location: new URL("http://127.0.0.1/"),
   HTMLIFrameElement: class {},
 });

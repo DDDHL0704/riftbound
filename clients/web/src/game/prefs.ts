@@ -21,7 +21,8 @@ export function choicePreference<T extends string>(key: string, fallback: T, all
   };
   return {
     get: () => value,
-    use: () => useSyncExternalStore(subscribe, () => value),
+    // Given twice: the tests draw to a string, where React asks for the second one.
+    use: () => useSyncExternalStore(subscribe, () => value, () => value),
     subscribe,
     set: (next: T) => {
       value = next;

@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { runnerImport } from "vite";
 
 // The score column is drawn without a browser: loading it only asks for the page's address, script tag and pointer.
-Object.assign(globalThis, { window: globalThis, addEventListener() {}, document: { querySelector: () => null }, location: new URL("http://127.0.0.1/") });
+Object.assign(globalThis, { window: globalThis, addEventListener() {}, document: { documentElement: { dataset: {} }, querySelector: () => null, addEventListener() {} }, location: new URL("http://127.0.0.1/") });
 const { ScoreSpine } = (await runnerImport("./src/ui/Zones.tsx", { configFile: false })).module;
 
 /** What a screen reader says of it. */

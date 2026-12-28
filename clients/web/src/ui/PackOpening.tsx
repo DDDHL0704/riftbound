@@ -7,7 +7,7 @@ import { foilOf } from "../game/foil";
 import { cue } from "../game/sound";
 import { Art } from "./Art";
 import { PeekImage } from "./Card";
-import { Foil, useFoil } from "./Foil";
+import { Foil, useFoil, useShine } from "./Foil";
 import type { CardInfo, CardRarity, SealedPackCard, SealedPool } from "../game/types";
 
 /*
@@ -371,7 +371,7 @@ function Stack({ count, rising, onClick }: { count: number; rising: boolean; onC
 /** The card just turned, lying on the stack; the next click lays it aside and turns the next. */
 function Revealed({ id, card, reduced, onClick }: { id: string; card: SealedPackCard; reduced: boolean; onClick: () => void }) {
   const rarity = packRarity(card);
-  const level = foilOf(rarity, card.foil);
+  const level = useShine(foilOf(rarity, card.foil));
   const face = useFoil(Boolean(level), "itself");
   return (
     <motion.div

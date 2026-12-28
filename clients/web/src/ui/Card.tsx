@@ -5,7 +5,7 @@ import { boonCountOf, isStunned } from "../game/fieldMight";
 import { foilOf } from "../game/foil";
 import type { CardInfo, GameObject } from "../game/types";
 import { Art, LargeArt } from "./Art";
-import { Foil, useFoil, type Follow } from "./Foil";
+import { Foil, useFoil, useShine, type Follow } from "./Foil";
 import { atRest } from "./fx/camera";
 
 /** paytap / payrecycle: a rune the play being looked at will exhaust or recycle (a preview, nothing sent yet). */
@@ -235,7 +235,7 @@ export function Card({ cardNo, object, size = "board", faceDown, peek, marks = [
  */
 /** `info` stands in for the catalog's entry, for a card that is not in it (the gallery's preview cards). */
 export function PeekImage({ cardNo, className, info = cardInfo(cardNo), follow = "itself" }: { cardNo: string | null; className: string; info?: CardInfo; follow?: Follow }) {
-  const level = foilOf(info?.rarity);
+  const level = useShine(foilOf(info?.rarity));
   const ref = useFoil(Boolean(level && info?.image), follow);
   if (!info?.image) return null;
   return (
@@ -391,7 +391,7 @@ function Gloss({ keywords, className, style }: { keywords: { k: string; text: st
 // Battlefield scans are portrait with the text turned clockwise; they lie down so they read upright.
 function PreviewFace({ cardNo, follow }: { cardNo: string; follow: Follow }) {
   const info = cardInfo(cardNo);
-  const level = info?.image ? foilOf(info.rarity) : null;
+  const level = useShine(info?.image ? foilOf(info.rarity) : null);
   const ref = useFoil(Boolean(level), follow);
   if (!info) return null;
   return (

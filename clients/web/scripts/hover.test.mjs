@@ -13,7 +13,7 @@ const heard = new Map();
 const watching = new Set();
 Object.assign(globalThis, {
   window: globalThis,
-  document: { body: {}, querySelector: () => null },
+  document: { documentElement: { dataset: {} }, body: {}, querySelector: () => null, addEventListener() {} },
   location: new URL("http://127.0.0.1/"),
   HTMLIFrameElement: class {},
   addEventListener: (type, hear) => heard.set(type, (heard.get(type) ?? new Set()).add(hear)),
