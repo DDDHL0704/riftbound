@@ -32,9 +32,9 @@ for (const [id, el] of Object.entries(page)) el.dataset.oid = id;
 globalThis.document = { hidden: false, documentElement: { dataset: {} }, addEventListener() {}, querySelector: (s) => page[/data-oid="([^"]*)"/.exec(s)?.[1] ?? s] ?? null, querySelectorAll: () => [] };
 
 // All of them in one go: each import has a state of its own.
-const files = ["fx/plan.ts", "fx/gpu.ts", "fx/conquer/score.ts", "fx/conquer/start.ts", "scoring.ts", "Stage.tsx"].map((name) => `export * from "/src/ui/${name}";`).join("");
+const files = ["ui/fx/plan.ts", "ui/fx/gpu.ts", "ui/fx/conquer/score.ts", "ui/fx/conquer/start.ts", "ui/scoring.ts", "ui/Stage.tsx", "dev/scene.ts"].map((name) => `export * from "/src/${name}";`).join("");
 const together = { name: "together", resolveId: (id) => (id === "together" ? id : null), load: (id) => (id === "together" ? files : null) };
-const { planMoments, Conquests, pointsComing, LANDS, onTold, onWipe, wipeBlows, pointsIn, pointAt, TOP, markOf, lastMarks } = (await runnerImport("together", { configFile: false, plugins: [together] })).module;
+const { planMoments, Conquests, pointsComing, LANDS, onTold, onWipe, wipeBlows, pointsIn, pointAt, TOP, markOf, lastMarks, PLAYS } = (await runnerImport("together", { configFile: false, plugins: [together] })).module;
 
 /** Plays on a local server, the batches that matter as a player's page got them; only the names of the players are changed. */
 const plays = JSON.parse(readFileSync(new URL("./conquestEvents.json", import.meta.url), "utf8"));
@@ -211,6 +211,24 @@ test("a battle won and its battlefield conquered in one go: one stamp, and the p
   for (const lit of [false, true]) assert.deepEqual(pointAt(score, "opp", false, lit, null).says, { x: stamps[0].at.x + 112, y: stamps[0].at.y });
   // Two battlefields, each with its own.
   assert.equal(lastMarks(plays["两处据守"][0].map((e) => markOf(e, "me")).filter(Boolean)).length, 2);
+});
+
+test("deaths and a conquest in one go: whatever a spell, a battle and the conquest bring is told by one of them", () => {
+  const spells = JSON.parse(readFileSync(new URL("./gpuFxEvents.json", import.meta.url), "utf8"));
+  const kindsOf = (set) => [...set].map((e) => e.kind);
+  // A battle won and its battlefield taken come as one batch: the page tells the first two at once, the layer the others.
+  const [won] = plansOf("对手打赢后征服");
+  assert.deepEqual(kindsOf(won.broken), ["DAMAGE_APPLIED", "UNIT_DESTROYED"]);
+  assert.deepEqual(kindsOf(won.told), ["BATTLEFIELD_CONQUERED", "SCORE_GAINED"]);
+  // And of everything recorded, nothing is left to two of them.
+  const batches = [...Object.values(plays), ...Object.values(spells.plays)].flat().concat(Object.values(PLAYS).flatMap(({ steps }) => steps.map((s) => s.events)));
+  let hits = 0;
+  for (const batch of batches) {
+    const { hitBy, broken, told } = planMoments(batch, "me", (no) => spells.cards[no]);
+    hits += hitBy.size;
+    for (const e of batch) assert.ok(hitBy.has(e) + broken.has(e) + told.has(e) <= 1, `${e.kind} ${e.description}`);
+  }
+  assert.ok(hits, "spells are among them");
 });
 
 test("what is up already is cleared with the numbers, by all who have something up", () => {

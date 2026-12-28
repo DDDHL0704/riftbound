@@ -3,6 +3,7 @@ import { gameOver } from "../../game/endReason";
 import { onEffectsChange } from "../../game/motion";
 import type { Snapshot } from "../../game/types";
 import type { EventBatch } from "../../net/client";
+import { Fallen } from "./battle/start";
 import { Camera } from "./camera";
 import { Conquests } from "./conquer/start";
 import { Entrances } from "./entrance/start";
@@ -12,6 +13,7 @@ import type { Kind } from "./kind";
 import type { Scene } from "./kit";
 import { Legends } from "./legend/start";
 import { Layer } from "./layer";
+import { Neighbours } from "./neighbours";
 import { Pace, usualGap } from "./pace";
 import { Spells } from "./spell/start";
 
@@ -43,8 +45,9 @@ export class GpuFx extends Component<Props> {
   private starting = 0;
   private unsubscribe = () => {};
   private seen = this.props.batches.at(-1)?.seq ?? 0;
+  private neighbours = new Neighbours();
   /** In this order they start, and are drawn. */
-  private kinds: Kind[] = [new Entrances(), new Spells(), new Conquests(), new Legends()];
+  private kinds: Kind[] = [new Entrances(), new Spells(this.neighbours), new Fallen(this.neighbours), new Conquests(), new Legends()];
 
   componentDidMount() {
     document.addEventListener("visibilitychange", this.hidden);

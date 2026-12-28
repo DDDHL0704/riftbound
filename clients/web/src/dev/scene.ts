@@ -1,26 +1,50 @@
 import type { GameEvent, Prompt, Snapshot } from "../game/types";
 import type { EventBatch } from "../net/client";
-import conquer from "./conquer.json";
-import legend from "./legend.json";
-import recorded from "./recorded.json";
 
 /*
- * What the effects preview plays: a big unit enters, a red spell hits an enemy unit, and that unit is destroyed. With
- * `?show=conquer`: two battlefields conquered in one turn, one of them lost again in battle, the other held. With
- * `?show=legend`: the legend of each player uses its ability. Boards and events are what a local server sent one of two
- * players for just that, from a position laid out for it; only the names are made neutral, and what the player could do
- * next is left out. Record it anew rather than write into it.
+ * What the effects preview plays. Boards and events are what a local server sent one of two players, from positions laid
+ * out for it; only the names are made neutral, and what the player could do next is left out. Record them anew rather
+ * than write into them. The first board is there as a whole, of the others what has changed: "-" lists what is gone.
  */
-const played = { conquer, legend }[new URLSearchParams(location.search).get("show") ?? ""] ?? recorded;
 
 export const ME = "你";
-export type Step = { at: number; events: GameEvent[]; snapshot: Snapshot; prompt: Prompt };
+type Board = { snapshot: Snapshot; prompt: Prompt };
+export type Step = Board & { at: number; events: GameEvent[] };
+type Tree = { [key: string]: unknown };
+type Recorded = [Step, ...{ at: number; events: GameEvent[]; change: Tree }[]];
+
+const isTree = (v: unknown): v is Tree => typeof v === "object" && v !== null && !Array.isArray(v);
+function merge(was: unknown, change: unknown): unknown {
+  if (!isTree(was) || !isTree(change)) return change;
+  const { "-": gone = [], ...rest } = change;
+  const now = { ...was };
+  for (const key of gone as string[]) delete now[key];
+  for (const [key, value] of Object.entries(rest)) now[key] = merge(now[key], value);
+  return now;
+}
 
 /** First the table comes to rest. */
 const REST = 1300;
-/** What the server sends, and when, in milliseconds. */
-export const SCRIPT = (played as unknown as Step[]).map((s, i) => (i ? { ...s, at: s.at + REST } : s));
-/** How long the whole of it takes to be seen. */
-export const LENGTH = SCRIPT.at(-1)!.at + 4800;
+/** Every step with its whole board, and when the server sends it, in milliseconds. */
+function unpack([start, ...steps]: Recorded): Step[] {
+  let board: Board = { snapshot: start.snapshot, prompt: start.prompt };
+  return [start, ...steps.map(({ at, events, change }) => ({ at: at + REST, events, ...(board = merge(board, change) as Board) }))];
+}
+
+const files = import.meta.glob<Recorded>("./recorded/*.json", { eager: true, import: "default" });
+const play = (name: string) => unpack(files[`./recorded/${name}.json`]);
+export const PLAYS: Record<string, { name: string; steps: Step[] }> = {
+  red: { name: "红", steps: play("red") },
+  green: { name: "绿", steps: play("green") },
+  blue: { name: "蓝", steps: play("blue") },
+  orange: { name: "橙", steps: play("orange") },
+  purple: { name: "紫", steps: play("purple") },
+  yellow: { name: "黄", steps: play("yellow") },
+  battle: { name: "战斗", steps: play("battle") },
+  conquer: { name: "征服", steps: play("conquer") },
+  legend: { name: "传奇", steps: play("legend") },
+};
+/** How long the whole of one takes to be seen. */
+export const lengthOf = (steps: Step[]) => steps[steps.length - 1].at + 4700;
 
 export const batch = (seq: number, events: GameEvent[]): EventBatch => ({ seq, events });

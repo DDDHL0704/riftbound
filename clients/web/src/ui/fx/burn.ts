@@ -1,5 +1,5 @@
 import { Haze } from "./haze";
-import { clamp, EMBER, HOT, out, place, radians, ramp, rand, RATIO, times, type Box, type Scene } from "./kit";
+import { clamp, drawCard, EMBER, HOT, out, place, radians, ramp, rand, RATIO, times, type Box, type Scene } from "./kit";
 import type { Effect, Layer } from "./layer";
 import type { Remains } from "./remains";
 import { HEAD } from "./shaders";
@@ -116,10 +116,11 @@ export class PaperCard {
     private w: number,
     private round: number,
     private map: Float32Array,
+    scorched: readonly [number, number, number] = [16, 8, 6],
   ) {
     const sharp = Math.min(window.devicePixelRatio, 2);
     Object.assign(this.canvas, { width: Math.round(w * sharp), height: Math.round((w * MAP_H * sharp) / MAP_W) });
-    for (let i = 0; i < this.map.length; i++) this.pixels.data.set([16, 8, 6], i * 4);
+    for (let i = 0; i < this.map.length; i++) this.pixels.data.set(scorched, i * 4);
     this.draw(-1);
   }
 
@@ -129,17 +130,7 @@ export class PaperCard {
     const c = this.canvas.getContext("2d")!;
     c.globalCompositeOperation = "source-over";
     c.clearRect(0, 0, width, height);
-    c.save();
-    c.beginPath();
-    c.roundRect(0, 0, width, height, (this.round * width) / this.w);
-    c.clip();
-    // As object-fit: cover does.
-    const { naturalWidth: iw, naturalHeight: ih } = this.image;
-    if (iw) {
-      const k = Math.max(width / iw, height / ih);
-      c.drawImage(this.image, (width - iw * k) / 2, (height - ih * k) / 2, iw * k, ih * k);
-    }
-    c.restore();
+    drawCard(c, this.image, width, height, (this.round * width) / this.w);
     if (gone < 0) return;
     // Scorched ahead of the fire, then cut where it has been.
     this.layer(c, "source-atop", (until) => (until > 0.15 ? 0 : 0.92 * clamp(1 - until / 0.15) ** 1.4), gone);

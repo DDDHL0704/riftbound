@@ -1,5 +1,6 @@
-import type { Snapshot } from "../../game/types";
-import { boxOf, byOid, centre } from "../Stage";
+import { standbySpot } from "../../game/flights";
+import type { GameEvent, Snapshot } from "../../game/types";
+import { boxOf, byOid, centre, standing } from "../Stage";
 import type { Box, Scene } from "./kit";
 import type { Cast } from "./plan";
 
@@ -22,6 +23,14 @@ export function handBox(scene: Scene | null, { id, mine }: Cast): Box {
   const el = card ?? document.querySelector<HTMLElement>(mine ? ".hand" : ".opp-hand");
   const at = (el && boxOf(el)) ?? { x: window.innerWidth / 2, y: mine ? window.innerHeight : 0, w: 0, turn: 0 };
   return still(scene, card ? at : { ...at, w: 70 });
+}
+
+/** Where the standby card lay that this tells of. */
+export function standbyBox(scene: Scene | null, was: Snapshot, revealed: GameEvent): Box | null {
+  const spot = standbySpot(was, revealed);
+  const el = spot && standing(spot);
+  const at = el && boxOf(el);
+  return at && still(scene, at);
 }
 
 /** Where the chain shows its cards: a spell that has been there so long that its ball went out flies from there. */

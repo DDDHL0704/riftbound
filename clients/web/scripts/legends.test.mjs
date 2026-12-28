@@ -1,7 +1,6 @@
 // Run from clients/web with node --test scripts/legends.test.mjs. Vite resolves the app's TypeScript imports.
 // The ring around a legend that acts, as the effects layer plays it.
 import { strict as assert } from "node:assert";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { runnerImport } from "vite";
 
@@ -16,12 +15,12 @@ Object.assign(globalThis, {
 globalThis.document = { hidden: false, documentElement: { dataset: {} }, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] };
 
 // All of them in one go: each import has a state of its own.
-const files = ["plan", "legend/start", "legend/look"].map((name) => `export * from "/src/ui/fx/${name}.ts";`).join("");
+const files = ["ui/fx/plan", "ui/fx/legend/start", "ui/fx/legend/look", "dev/scene"].map((name) => `export * from "/src/${name}.ts";`).join("");
 const together = { name: "together", resolveId: (id) => (id === "together" ? id : null), load: (id) => (id === "together" ? files : null) };
-const { planMoments, Legends, lightOf } = (await runnerImport("together", { configFile: false, plugins: [together] })).module;
+const { planMoments, Legends, lightOf, PLAYS } = (await runnerImport("together", { configFile: false, plugins: [together] })).module;
 
 /** What a local server sent while the legend of each player used its ability once, on the chain: the preview's round. */
-const round = JSON.parse(readFileSync(new URL("../src/dev/legend.json", import.meta.url), "utf8"));
+const round = PLAYS.legend.steps;
 
 /** How many rings each step of the round starts. */
 const rings = (planned) =>

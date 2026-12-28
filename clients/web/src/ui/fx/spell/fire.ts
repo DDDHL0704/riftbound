@@ -1,7 +1,11 @@
+import { Burn } from "../burn";
 import { Haze } from "../haze";
-import { clamp, EMBER, HOT, mix, out, rand, RATIO, times, type Box, type Scene } from "../kit";
-import type { Effect, Layer } from "../layer";
+import { clamp, EMBER, HOT, mix, radians, rand, times, type Box, type Scene } from "../kit";
+import type { Effect, Layer, Rgb } from "../layer";
 import { HEAD } from "../shaders";
+import { gentle } from "./landing";
+import type { Magic, Struck } from "./magic";
+import { gathers, Thrown, type Flying } from "./thrown";
 
 /** A ball of fire with its tail; it flies along x. `uTail` is the tail's length for a ball of 1; the ball is `uAhead` of the middle. */
 export const BALL = `${HEAD}
@@ -43,93 +47,20 @@ void main() {
   o = vec4(flame(heat) * (1. - smoothstep(.45, .85, uAge)) + vec3(.045, .03, .035) * smoke, smoke);
 }`;
 
-/** Seconds a ball of fire is on its way. */
-export const FLIGHT = 0.42;
-const GATHER = 0.42;
-/** So long it waits for the spell to resolve before it goes out; the one that flies then comes from the chain. */
-const PATIENCE = 1.5;
-/** How long it takes to go out. */
-const OUT = 0.3;
-
-/** A ball of fire that gathers over the card it was cast from, waits for the spell to resolve and flies at its target. */
-export class Fireball implements Effect {
-  private begun: number;
-  private loosed = Infinity;
-  private target: (() => Box) | null = null;
-  private to: Box | null = null;
-  private home: { x: number; y: number };
-  private last: { x: number; y: number } | null = null;
-  private hit = (_at: Box, _dx: number, _dy: number) => {};
-  private seed = Math.random();
-  private r: number;
+/** A ball of fire. */
+class Fireball extends Thrown {
   private air: Haze;
-  /** From when on it goes out. */
-  private left: number;
 
-  constructor(
-    private scene: Scene,
-    from: Box,
-  ) {
-    this.begun = scene.layer.now;
-    this.left = this.begun + PATIENCE;
+  constructor(scene: Scene, from: Box) {
+    super(scene, from, FLIGHT);
     this.air = new Haze(scene.cards, scene.layer);
-    this.r = Math.max(from.w, 84) * 0.3;
-    // Over the card, towards the table.
-    const up = from.y > window.innerHeight / 2 ? -1 : 1;
-    this.home = { x: from.x, y: from.y + up * (from.w * RATIO * 0.5 + this.r * 1.7) };
   }
 
-  /** It can still be thrown. */
-  waits() {
-    return !this.target && this.scene.layer.now <= this.left;
-  }
-
-  /** Lets it fly to where its target is; `hit` is told where that was and from where the ball came. */
-  loose(target: () => Box, hit: (at: Box, dx: number, dy: number) => void) {
-    this.target = target;
-    this.to = target();
-    this.hit = hit;
-    this.loosed = this.scene.layer.now;
-    this.left = Infinity;
-    return this;
-  }
-
-  /** It hits nothing: the spell was countered, or its target has gone elsewhere, be it while the ball is in the air. One that has not been seen yet never is. */
-  leave() {
-    this.left = this.last ? Math.min(this.left, this.scene.layer.now) : -Infinity;
-  }
-
-  /** Its way: up out of the hand and round in a bow. `k` from 0 to 1. */
-  private way(k: number) {
-    const { home, to } = this;
-    const bend = { x: mix(home.x, to!.x, 0.32) + (home.y - to!.y) * 0.16, y: mix(home.y, to!.y, 0.62) };
-    const [a, b, c] = [(1 - k) ** 2, 2 * k * (1 - k), k * k];
-    return { x: a * home.x + b * bend.x + c * to!.x, y: a * home.y + b * bend.y + c * to!.y };
-  }
-
-  frame(now: number, layer: Layer) {
-    const t = now - this.begun;
-    const f = (now - this.loosed) / FLIGHT;
+  protected show(layer: Layer, flight: Flying) {
+    const { now, t, f, at, last, step, grown, weak } = flight;
     const { r } = this;
-    const grown = Math.max(out(t / GATHER), f > 0 ? clamp(f * 4) : 0);
-    const weak = 1 - clamp((now - this.left) / OUT);
-    if (weak <= 0) return false;
-    if (this.target && weak === 1) this.to = this.target();
-    if (f >= 1) {
-      if (weak < 1) return false;
-      const to = this.to!;
-      const before = this.way(0.92);
-      const d = Math.hypot(to.x - before.x, to.y - before.y) || 1;
-      this.hit(to, (to.x - before.x) / d, (to.y - before.y) / d);
-      return false;
-    }
     const flying = f > 0;
-    // It draws back a touch, then goes faster and faster.
-    const at = flying ? this.way(Math.max(0, f ** 1.75)) : { x: this.home.x, y: this.home.y + Math.sin(t * 6) * 3 };
-    const last = this.last ?? at;
     const [dx, dy] = [at.x - last.x, at.y - last.y];
-    const step = Math.hypot(dx, dy);
-    this.last = at;
 
     this.air.show(at.x - dx * 1.5, at.y - dy * 1.5 - (flying ? 0 : r), r * 11, r * 11, now, grown * weak);
 
@@ -138,7 +69,7 @@ export class Fireball implements Effect {
     const size = r * grown * (flying ? 1 : 0.86 + 0.06 * Math.sin(t * 21));
     layer.draw("light", at.x, at.y, [r * 13, r * 13], { uColor: [0.34 * grown * weak, 0.13 * grown * weak, 0.03 * grown * weak], uReach: r * 13 });
     if (!flying)
-      times(t < GATHER ? 5 : 2, () => {
+      times(gathers(flight) ? 5 : 2, () => {
         const a = rand(0, Math.PI * 2);
         const far = rand(1.8, 4.2) * r;
         const life = rand(0.2, 0.36);
@@ -161,7 +92,6 @@ export class Fireball implements Effect {
     const shift = size * (tail * 0.5 - 0.4);
     // The quad's middle lies behind the ball, halfway down its tail.
     this.ball(layer, at.x - Math.cos(angle) * shift, at.y - Math.sin(angle) * shift, long, size, tail, angle, shift, weak);
-    return true;
   }
 
   end() {
@@ -174,17 +104,13 @@ export class Fireball implements Effect {
 }
 
 /** The burst where the fire hits. */
-export class Blast implements Effect {
+class Blast implements Effect {
   private begun: number;
   private seed = Math.random();
+  private at: Box;
 
-  constructor(
-    scene: Scene,
-    private at: Box,
-    dx: number,
-    dy: number,
-  ) {
-    const { layer } = scene;
+  constructor({ layer }: Scene, { at, dx, dy }: Struck) {
+    this.at = at;
     this.begun = layer.now;
     const { x, y, w } = at;
     const k = w / 100;
@@ -213,3 +139,23 @@ export class Blast implements Effect {
     return t < 1;
   }
 }
+
+const FLIGHT = 0.42;
+const GLOW: Rgb = [1.4, 0.55, 0.16];
+
+/** Where on a card the fire starts: the edge that faces where the ball came from, in shares of its width and height. */
+function lit({ x, y, turn }: Box, from: { x: number; y: number }): [number, number] {
+  const a = Math.atan2(from.y - y, from.x - x) - radians(turn);
+  return [0.5 + Math.cos(a) * 0.32, 0.5 + Math.sin(a) * 0.3];
+}
+
+const blast = (scene: Scene, struck: Struck) => new Blast(scene, struck);
+export const FIRE: Magic = {
+  flight: FLIGHT,
+  jolt: 7,
+  gather: (scene, from) => new Fireball(scene, from),
+  spend: (scene, card) => new Burn(scene, card, { wait: 0, lasts: 0.5, lit: [0.5, 0], lift: card.box.w * 0.5 }),
+  strike: { ...gentle(GLOW, "ember"), harm: blast, banish: blast },
+  // Lit where the ball comes in, which is from the caster's side.
+  slay: (scene, card, { from, wait, over }) => new Burn(scene, card, { wait, lasts: 1.7, lit: lit(card.box, from), over }),
+};
