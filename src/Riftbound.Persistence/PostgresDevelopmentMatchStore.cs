@@ -212,6 +212,9 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        // The registry must retire the live session once the room is removed.
+        cancellationToken.ThrowIfCancellationRequested();
+        cancellationToken = CancellationToken.None;
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
         // Serialize report submission with room removal. A report that commits first keeps

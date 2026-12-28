@@ -20,6 +20,7 @@ internal static class RoomSeatJournalSqlAcceptance
         foreach (var atomicFirst in new[] { true, false }) await RunAtomicity(atomicFirst);
         await RejectNonAtomicDurableJournal();
         await RejectMetadataOnlyCurrentRoom();
+        await DisconnectDuringRoomWrites(source);
 
         async Task RunAtomicity(bool atomicFirst)
         {
@@ -332,6 +333,72 @@ internal static class RoomSeatJournalSqlAcceptance
                 await using var gzip = new GZipStream(stream, CompressionLevel.SmallestSize);
                 await JsonSerializer.SerializeAsync(gzip, frame, json);
             }
+        }
+    }
+
+    private static async Task DisconnectDuringRoomWrites(NpgsqlDataSource source)
+    {
+        var room = RoomIdentifiers.Canonicalize("room-disconnect-" + Guid.NewGuid().ToString("N"));
+        const string actor = "seat-a";
+        var players = new PostgresMatchPlayerStore(source);
+        var recovery = new PostgresMatchRecoveryStore(source);
+        var storage = new PostgresDevelopmentMatchStore(source);
+        InMemoryMatchSessionRegistry Registry() => new(new CoreRuleEngine(), new PostgresMatchJournal(source), recovery, players);
+        var registry = Registry();
+        var session = await registry.GetOrCreateAsync(room, default);
+        var original = await session.EnsurePlayerAsync(actor, default);
+        var rotated = await DisconnectDuring(token => session.ReconnectPlayerAsync(actor, original.ReconnectToken, token));
+        Check(await players.HasReconnectTokenHashAsync(room, actor, ReconnectTokenHasher.Hash(rotated.ReconnectToken), default)
+            && !await players.HasReconnectTokenHashAsync(room, actor, ReconnectTokenHasher.Hash(original.ReconnectToken), default),
+            "Disconnected rotation did not replace the stored token.");
+        await RejectOldToken(session);
+        registry = Registry();
+        (session, _) = await registry.ReconnectAsync(room, actor, rotated.ReconnectToken, default);
+        await RejectOldToken(session);
+
+        var closed = await DisconnectDuring(token => registry.CloseUnfinishedRoomAsync(room,
+            write => storage.DeleteUnfinishedAsync(room, null, write), token));
+        Check(closed == DevelopmentMatchRemoval.Removed && await registry.FindAsync(room, default) is null
+            && await Registry().IsClosedRoomAsync(room, default), "Disconnected closure left the room available.");
+        try
+        {
+            await session.ReadyAsync(actor, "after-close", null, default);
+            throw new Exception("A stale session still accepted commands after closure.");
+        }
+        catch (MatchSessionException error) when (error.Code == ErrorCodes.MatchNotFound) { }
+        await using var exists = source.CreateCommand("select 1 from matches where match_id = @room");
+        exists.Parameters.AddWithValue("room", room);
+        Check(await exists.ExecuteScalarAsync() is null, "A stale session recreated the removed room.");
+
+        async Task RejectOldToken(IMatchSession live)
+        {
+            try
+            {
+                await live.ReconnectPlayerAsync(actor, original.ReconnectToken, default);
+                throw new Exception("The live session still recognized the replaced token.");
+            }
+            catch (MatchSessionException error) when (error.Code == ErrorCodes.InvalidReconnectToken) { }
+        }
+
+        async Task<T> DisconnectDuring<T>(Func<CancellationToken, ValueTask<T>> write)
+        {
+            // Both writes lock this match. Cancel only once PostgreSQL confirms the transaction is waiting.
+            await using var connection = await source.OpenConnectionAsync();
+            await using var transaction = await connection.BeginTransactionAsync();
+            await using var hold = new NpgsqlCommand("select 1 from matches where match_id = @room for update", connection, transaction);
+            hold.Parameters.AddWithValue("room", room);
+            Check(await hold.ExecuteScalarAsync() is 1, "Missing room to lock.");
+            using var disconnect = new CancellationTokenSource();
+            var pending = write(disconnect.Token);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await using var waiting = new NpgsqlCommand("""
+                select exists (select from pg_locks where not granted and pg_backend_pid() = any(pg_blocking_pids(pid)))
+                """, connection, transaction);
+            while (await waiting.ExecuteScalarAsync(timeout.Token) is not true)
+                await Task.Delay(10, timeout.Token);
+            disconnect.Cancel();
+            await transaction.RollbackAsync();
+            return await pending;
         }
     }
 
