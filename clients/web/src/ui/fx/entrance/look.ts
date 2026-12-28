@@ -56,7 +56,7 @@ export class Entrance implements Effect {
     private scene: Scene,
     image: string,
     private hand: Box,
-    /** Where the unit is now; null once it is gone. */
+    /** Where the unit is now; null once it is not in play any more. */
     private slot: () => Box | null,
     private landed: () => void,
   ) {

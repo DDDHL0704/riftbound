@@ -76,7 +76,8 @@ export function useCardDrag(onDrop: (drag: Drag, ids: string[], x: number, y: nu
     // gone, whatever became of it, does not stand in the way.
     const before = dragRef.current;
     if (!e.isPrimary || (before && before.pointerId !== e.pointerId && present(before.pointerId))) return;
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    // The card is what is dragged, also from a tag on it.
+    const rect = (e.currentTarget as HTMLElement).closest(".obj")!.querySelector(".card")!.getBoundingClientRect();
     put({ id, kind, pointerId: e.pointerId, touch: e.pointerType === "touch", x: e.clientX, y: e.clientY, ox: e.clientX - rect.left, oy: e.clientY - rect.top, active: false });
   };
 

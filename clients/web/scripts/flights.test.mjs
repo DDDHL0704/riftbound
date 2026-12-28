@@ -19,7 +19,7 @@ const board = (me, opp, stack = []) => ({ players: { me: side("me", me), opp: si
 const event = (kind, payload = {}) => ({ kind, description: "", payload });
 const plan = (before, after, events, viewer = "me") => fx.planFlights(before, after, events, viewer);
 /** A flight as one line: where from, where to, and the faces shown at the two ends. */
-const spot = (s) => (s.at === "card" || s.at === "slot" ? s.id : s.at === "back" ? `${s.player}[${s.index}]` : s.player ? `${s.at}:${s.player}` : s.at);
+const spot = (s) => (s.at === "card" || s.at === "slot" ? s.id : s.at === "slots" ? `one beside ${s.id}` : s.at === "back" ? `${s.player}[${s.index}]` : s.player ? `${s.at}:${s.player}` : s.at);
 const line = (f) => `${spot(f.from)} ${f.shownFrom ? "face" : "back"} > ${spot(f.to)} ${f.shownTo ? "face" : "back"}${f.cardNo ? ` ${f.cardNo}` : ""}`;
 const lines = (...args) => plan(...args).map(line);
 
@@ -204,7 +204,8 @@ test("a standby card that is played turns up where it lay, for its owner and for
   assert.deepEqual(lines(hidden, after, [played]), ["f:2 back > f:2 face no-s"]);
   assert.deepEqual(lines(hidden, after, [played], "watcher"), ["f:2 back > f:2 face no-s"]);
   const two = { ...board({}, {}), ...field({ slotId: "f:1", sidePlayerId: "me" }, { slotId: "f:2", sidePlayerId: "me" }) };
-  assert.deepEqual(lines(two, after, [played]), [], "either of two could be the one");
+  // Either of two could be the one: it does not matter to what is shown which it was.
+  assert.deepEqual(lines(two, after, [played]), ["one beside f:1 back > one beside f:1 face no-s"]);
   const unit = { ...board({ battlefields: ["s"] }, {}), ...field() };
   assert.deepEqual(lines(own, unit, [played]), ["s back > s face no-s"]);
   assert.deepEqual(lines(hidden, unit, [played]), ["f:2 back > s face no-s"]);

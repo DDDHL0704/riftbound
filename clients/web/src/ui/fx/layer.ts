@@ -63,6 +63,8 @@ export class Layer {
   private gl: WebGL2RenderingContext;
   private programs = new Map<string, Program>();
   private effects: Effect[] = [];
+  /** Whose they are, where that is counted. */
+  private whose = new WeakMap<Effect, object>();
   private specks = new Float32Array(SPECKS * FIELDS);
   /** From here on looks for a place for the next speck; behind `out` there are none. */
   private next = 0;
@@ -215,8 +217,9 @@ export class Layer {
     if (gl.getError()) throw new Error("no memory for the effects");
   }
 
-  /** What plays keeps the layer going. One that goes `first` runs before all others in every frame. */
-  play(effect: Effect, first = false) {
+  /** What plays keeps the layer going. One that goes `first` runs before all others in every frame. `by`: whose it is. */
+  play(effect: Effect, { first = false, by }: { first?: boolean; by?: object } = {}) {
+    if (by) this.whose.set(effect, by);
     this.effects[first ? "unshift" : "push"](effect);
     if (this.frameId) return;
     this.top = window.scrollY;
@@ -226,9 +229,9 @@ export class Layer {
     this.frameId = requestAnimationFrame(this.tick);
   }
 
-  /** Those of them that still play. */
-  playing<E extends Effect>(effects: E[]) {
-    return effects.filter((e) => this.effects.includes(e));
+  /** How many of someone's effects play. None is kept for that once it is over: it may hold a whole picture. */
+  playing(by: object) {
+    return this.effects.filter((e) => this.whose.get(e) === by).length;
   }
 
   /** Ends everything at once: the layer is empty. */
