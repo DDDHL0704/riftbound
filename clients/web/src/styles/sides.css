@@ -106,6 +106,60 @@
     padding: 4px 8px;
   }
 }
+/* The heroes' buttons in the hand's row (HeroActsRow): from its left on, and the hand has the rest. Where they do not all
+   fit, the cards that have none give way first, then the buttons narrow, down to four characters in a line; only then does
+   the hand close up further. */
+.hand-row {
+  display: contents;
+}
+.hand-row:has(.hand-row__acts) {
+  display: flex;
+  min-width: 0;
+}
+.hand-row:has(.hand-row__acts) .hand {
+  /* So much of each card to see and to touch, and the last one whole. */
+  flex: 1 1 calc((var(--cards) - 1) * 34px + var(--hand-w) + 32px);
+}
+.hand-row__acts {
+  flex: 0 1000 auto;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  /* Up to right under the cards: five lines of text end above the edge of the table. */
+  margin-top: -6px;
+  padding-left: 18px;
+  z-index: 1;
+}
+.hand-row__acts .hero__acts {
+  flex: 0 1 auto;
+  min-width: auto;
+  display: flex;
+}
+.hand-row__acts .hero__acts:empty {
+  flex: 0 1000 auto;
+  width: var(--hero-w);
+  min-width: 0;
+}
+.hand-row__acts .hero__act {
+  flex: 0 1 auto;
+  min-width: 66px;
+  max-width: 150px;
+  align-content: start;
+  padding: 4px 8px 3px;
+}
+/* A long name ends with an ellipsis before it would leave the page. */
+.hand-row__acts .hero__act > * {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.hand-row__acts .hero__act > i {
+  -webkit-line-clamp: 2;
+}
+.hand-row__acts .hero__act > :only-child {
+  -webkit-line-clamp: 5;
+}
 .hero__act:hover {
   transform: translateY(-1px);
   background: linear-gradient(180deg, rgba(240, 181, 74, 0.32), rgba(240, 181, 74, 0.12));

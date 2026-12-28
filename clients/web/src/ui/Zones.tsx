@@ -134,57 +134,79 @@ export function OpponentHand({ player }: { player: SnapshotPlayer }) {
   );
 }
 
-type SideProps = {
+/** The cards beside a player's base: every legend (there may be more than one, 妮蔻), then the chosen champion. */
+const heroesOf = ({ zones }: SnapshotPlayer) => [...zones.legendZone, ...zones.championZone];
+
+type HeroActsProps = { heroActions: (id: string) => ObjectAction[]; onHeroAction: (action: ObjectAction) => void };
+
+function HeroActs({ id, heroActions, onHeroAction }: HeroActsProps & { id: string }) {
+  return (
+    <div className="hero__acts">
+      {heroActions(id).map((a) => (
+        <button
+          key={a.key}
+          className="hero__act"
+          onClick={(e) => {
+            e.stopPropagation();
+            onHeroAction(a);
+          }}
+          title={a.label}
+        >
+          <span>{a.cmdType === "PLAY_CARD" ? "打出英雄" : a.label}</span>
+          {a.detail && <i>{a.detail}</i>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * What the heroes can do, in the hand's row instead of beside each card (useActsInHandRow): one row, in the order of the
+ * cards. One without anything to do keeps its card's width while there is room, so that the next one's begin under theirs.
+ */
+export function HeroActsRow({ player, ...acts }: HeroActsProps & { player: SnapshotPlayer }) {
+  const heroes = heroesOf(player);
+  while (heroes.length && !acts.heroActions(heroes[heroes.length - 1]).length) heroes.pop();
+  if (!heroes.length) return null;
+  return (
+    <div className="hand-row__acts">
+      {heroes.map((id) => (
+        <HeroActs key={id} id={id} {...acts} />
+      ))}
+    </div>
+  );
+}
+
+type SideProps = HeroActsProps & {
   player: SnapshotPlayer;
   side: "me" | "opp";
   render: RenderObject;
   onZone: (ids: string[]) => (e: MouseEvent) => void;
   legal: Map<string, string>;
   onOpenZone: (zone: ZoneView) => void;
-  heroActions: (id: string) => ObjectAction[];
-  onHeroAction: (action: ObjectAction) => void;
+  /** The heroes' buttons are not here but in the hand's row (HeroActsRow). */
+  actsInHandRow?: boolean;
   runeBar?: ReactNode;
   onOpenDeck?: () => void;
 };
 
-export function Side({ player, side, render, onZone, legal, onOpenZone, heroActions, onHeroAction, runeBar, onOpenDeck }: SideProps) {
+export function Side({ player, side, render, onZone, legal, onOpenZone, heroActions, onHeroAction, actsInHandRow, runeBar, onOpenDeck }: SideProps) {
   const z = player.zones;
   const units = z.baseCards.filter((id) => !player.objects[id]?.attachedToObjectId);
   const pool = player.runePool;
   const baseLegal = legal.has(`BASE:${player.id}`) || (legal.has("BASE") && side === "me");
   const traits = Object.entries(pool.powerByTrait || {}).filter(([, v]) => v > 0);
-  const heroes = [...z.legendZone, ...z.championZone];
   // A card the prompt lets this page's player use from a pile, the other player's too (卡洛克斯).
   const liveIn = (ids: string[]) => ids.some((id) => heroActions(id).length > 0);
   return (
     <section className={`side side--${side}`} aria-label={side === "me" ? "你的区域" : "对手区域"}>
       <div className="heroes">
-        {heroes.map((id) => {
-          const acts = side === "me" ? heroActions(id) : [];
-          return (
-            <div className="hero" key={id}>
-              {render(id, "hero")}
-              {acts.length > 0 && (
-                <div className="hero__acts">
-                  {acts.map((a) => (
-                    <button
-                      key={a.key}
-                      className="hero__act"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onHeroAction(a);
-                      }}
-                      title={a.label}
-                    >
-                      <span>{a.cmdType === "PLAY_CARD" ? "打出英雄" : a.label}</span>
-                      {a.detail && <i>{a.detail}</i>}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
+        {heroesOf(player).map((id) => (
+          <div className="hero" key={id}>
+            {render(id, "hero")}
+            {side === "me" && !actsInHandRow && heroActions(id).length > 0 && <HeroActs id={id} heroActions={heroActions} onHeroAction={onHeroAction} />}
+          </div>
+        ))}
       </div>
 
       <div className={`base${baseLegal ? " is-legal" : ""}`} onClick={onZone(["BASE", `BASE:${player.id}`])} data-drop="BASE" data-drop-owner={player.id} aria-label="基地">

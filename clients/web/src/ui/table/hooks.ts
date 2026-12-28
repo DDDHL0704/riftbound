@@ -388,6 +388,18 @@ export function useFullscreen() {
   return { supported: Boolean(document.fullscreenEnabled && document.documentElement.requestFullscreen), on, toggle };
 }
 
+const SIDEWAYS = "(pointer: coarse) and (max-width: 1260px) and (max-height: 740px)";
+const onSideways = (change: () => void) => {
+  const query = matchMedia(SIDEWAYS);
+  query.addEventListener("change", change);
+  return () => query.removeEventListener("change", change);
+};
+/**
+ * Whether the heroes' buttons go into the hand's row. On a touch screen held sideways every row has its least height, and
+ * under the heroes' cards they made that one so tall that the units on the battlefields stood on the base.
+ */
+export const useActsInHandRow = () => useSyncExternalStore(onSideways, () => matchMedia(SIDEWAYS).matches);
+
 /**
  * How far apart the hand's cards sit when the fanned hand would not fit its row; null while it fits.
  *
