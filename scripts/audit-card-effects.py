@@ -2002,7 +2002,6 @@ def stun_source_movement_route(card: dict, clause: dict, sources: Sources) -> di
             ("CoreRuleEngine.MovedEnemyStun.cs", "ResolveMovedEnemyStun"),
             ("CoreRuleEngine.PaidUnitStun.cs", "ResolvePaidUnitStun"),
             ("CoreRuleEngine.SimpleActivatedAbilities.cs", "ResolveSimpleActivationEffect"),
-            ("CoreRuleEngine.TargetedPowerAbility.cs", "ResolveTargetedPowerModifierAbilityStackItem"),
             ("CoreRuleEngine.UnitEntryTriggers.cs", "ResolveUnitEntryTrigger"),
             ("CoreRuleEngine.UnitEventBoonInstructions.cs", "ApplyUnitEventStun"),
             ("CoreRuleEngine.cs", "ResolveStackItemEffectCore"),
