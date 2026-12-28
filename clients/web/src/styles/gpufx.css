@@ -19,7 +19,8 @@
   top: var(--scrolled, 0);
 }
 .gpufx__card,
-.gpufx__marks {
+.gpufx__marks,
+.gpufx__shards {
   position: absolute;
   top: 0;
   left: 0;
@@ -46,13 +47,36 @@
   backdrop-filter: url("#gpufx-haze");
   mask-image: radial-gradient(closest-side, #000 45%, transparent);
 }
-/* A number over fire. */
-.fx__item--damage.is-lit {
+/* A number over what a spell does, on a dark shade of its color. */
+.fx__item--damage[data-over] {
   color: #fff;
   font-size: 40px;
-  -webkit-text-stroke: 7px #3d0d06;
+  -webkit-text-stroke: 7px var(--under);
   paint-order: stroke fill;
-  text-shadow: 0 3px 12px #3d0d06;
+  text-shadow: 0 3px 12px var(--under);
+}
+/* That shade, and the light of a unit that only vanishes (--c, polish.css). */
+.fx [data-over] {
+  --under: #3d0d06;
+}
+.fx [data-over="blue"] {
+  --under: #06184a;
+  --c: #7fb6ff;
+}
+.fx [data-over="green"] {
+  --under: #08331a;
+  --c: #7de88f;
+}
+.fx [data-over="orange"] {
+  --under: #40210a;
+}
+.fx [data-over="purple"] {
+  --under: #240a45;
+  --c: #b98aff;
+}
+.fx [data-over="yellow"] {
+  --under: #473306;
+  --c: #ffd45e;
 }
 /* The unit is in play already; its card is still on the way. */
 .obj[data-entering] {

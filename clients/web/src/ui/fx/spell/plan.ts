@@ -1,47 +1,110 @@
-import type { CardInfo, GameEvent } from "../../../game/types";
+import type { CardInfo, GameEvent, Snapshot } from "../../../game/types";
 import { cardOf, text, type InfoOf } from "../events";
 import type { Cast } from "../plan";
 
-const isRedSpell = (card: CardInfo | undefined) => Boolean(card?.category.includes("法术") && card.colors.includes("red"));
-/** One that is about to deal damage. Of a card with several effects to choose from, `mode` is the one that was chosen. */
-const isFire = (card: CardInfo | undefined, mode: string) => isRedSpell(card) && /造成[^。]*伤害/.test(card!.effect ?? "") && (!mode || mode.includes("DAMAGE"));
+const COLORS = ["red", "green", "blue", "orange", "purple", "yellow"] as const;
+export type Color = (typeof COLORS)[number];
+/** Which look a spell has: that of its first color. */
+const colorOf = (card: CardInfo | undefined) => (card?.category.includes("法术") ? COLORS.find((c) => c === card.colors[0]) : undefined);
+/** One that has no targets of its own and is about to deal damage. Of a card with several effects to choose from, `mode` is the one that was chosen. */
+const deals = (card: CardInfo, mode: string) => /造成[^。]*伤害/.test(card.effect ?? "") && (!mode || mode.includes("DAMAGE"));
 
-/** What a fire spell does to one unit: all the damage it deals to that, `killed` when that is what destroys it. */
-export type Hit = { source: string; target: string; damage: number; killed: boolean };
+/**
+ * What becomes of a unit, from the worst to the best: it is hit, is made weaker, is banished, goes elsewhere, or gets better.
+ * `touch`: the spell chose it, and nothing of that is told as an event of the unit (血戮 on a strong one, 诺克萨斯断头台).
+ */
+const DEEDS = ["harm", "weaken", "banish", "move", "help", "touch"] as const;
+export type Deed = (typeof DEEDS)[number];
+/** What a spell does to one unit: all the damage it deals to that, `killed` when it destroys it, `banished` when it is not seen again otherwise. */
+export type Hit = { source: string; target: string; color: Color; deed: Deed; damage: number; killed: boolean; banished: boolean };
 export type SpellMoments = {
-  /** Fire spells played to the chain. */
-  cast: Cast[];
+  /** Spells played to the chain that will do something to units. */
+  cast: (Cast & { color: Color })[];
   hits: Hit[];
-  /** The events those hits are made of: damage from elsewhere to the same unit is not among them. */
+  /** The events of those hits that have numbers and sounds: damage from elsewhere to the same unit is not among them. */
   hitBy: Set<GameEvent>;
 };
 
-/** What a spell does is told after one of these. One that asks for another play before it leaves the chain (曼舞手雷) has done its damage by then. */
-const DONE = ["STACK_ITEM_RESOLVED", "EFFECT_PLAY_REQUESTED"];
+const blank = (source: string, target: string, color: Color, deed: Deed): Hit => ({ source, target, color, deed, damage: 0, killed: false, banished: false });
+const targetsOf = ({ payload: p = {} }: GameEvent) => (Array.isArray(p.targetObjectIds) ? p.targetObjectIds.map(text) : []);
+
+function deedOf({ kind, payload: p = {} }: GameEvent): Deed | undefined {
+  switch (kind) {
+    case "DAMAGE_APPLIED":
+      return Number(p.damage) > 0 ? "harm" : undefined;
+    case "UNIT_DESTROYED":
+      return "harm";
+    case "POWER_MODIFIED_UNTIL_END_OF_TURN":
+      return Number(p.powerDelta) < 0 ? "weaken" : "help";
+    case "STATUS_EFFECT_APPLIED":
+      return /^STUN|DAMAGE_RECEIVED/.test(text(p.effectId)) ? "weaken" : "help";
+    case "UNIT_EXHAUSTED":
+      return "weaken";
+    case "UNIT_READIED":
+    case "BOON_GRANTED":
+    case "DAMAGE_REMOVED":
+    case "OBJECT_EMPOWERED":
+      return "help";
+    case "UNIT_RETURNED_TO_HAND":
+    case "UNIT_MOVED_TO_BASE":
+    case "UNIT_MOVED_TO_BATTLEFIELD":
+    case "UNIT_CONTROL_GAINED":
+      return "move";
+    case "UNIT_BANISHED":
+      return "banish";
+  }
+}
+
+/** What a spell does is told after one of these. One that asks for something before it leaves the chain (曼舞手雷, 月蚀) has done the rest by then. */
+const DONE = ["STACK_ITEM_RESOLVED", "STACK_ITEM_SUSPENDED", "EFFECT_PLAY_REQUESTED"];
 
 export function planSpells(events: GameEvent[], meId: string, infoOf: InfoOf): SpellMoments {
   const plan: SpellMoments = { cast: [], hits: [], hitBy: new Set() };
-  const fires = new Set<string>();
+  const done = new Map<string, Color>();
+  /** The spell of each item of the chain. */
+  const spells = new Map<string, string>();
+  const touched: Hit[] = [];
   for (const event of events) {
     const { kind, payload: p = {} } = event;
     const card = cardOf(event, meId);
     const info = infoOf(card.cardNo);
-    if (DONE.includes(kind) && isRedSpell(info)) fires.add(card.id);
-    if (kind === "STACK_ITEM_ADDED" && isFire(info, text(p.mode))) plan.cast.push(card);
-    else if (kind === "DAMAGE_APPLIED" && Number(p.damage) > 0 && p.targetObjectId && fires.has(card.id)) {
-      const target = text(p.targetObjectId);
-      const hit = plan.hits.find((h) => h.target === target && h.source === card.id);
-      if (hit) hit.damage += Number(p.damage);
-      else plan.hits.push({ source: card.id, target, damage: Number(p.damage), killed: false });
-      plan.hitBy.add(event);
-    } else if (kind === "UNIT_DESTROYED") {
-      // Whose damage was the last of it, where damage destroyed it; else what did.
-      const by = (p.destructionAttribution as { source?: { objectId?: string } } | undefined)?.source?.objectId ?? p.sourceObjectId;
-      const hit = plan.hits.find((h) => h.target === p.targetObjectId && h.source === by);
-      if (!hit) continue;
-      hit.killed = true;
-      plan.hitBy.add(event);
+    const color = colorOf(info);
+    if (color && DONE.includes(kind)) {
+      done.set(card.id, color);
+      spells.set(text(p.stackItemId), card.id);
     }
+    if (color && kind === "STACK_ITEM_RESOLVED") for (const target of targetsOf(event)) touched.push(blank(card.id, target, color, "touch"));
+    if (color && kind === "STACK_ITEM_ADDED") {
+      if (targetsOf(event).length || deals(info!, text(p.mode))) plan.cast.push({ ...card, color });
+      continue;
+    }
+    const deed = deedOf(event);
+    const target = text(p.targetObjectId);
+    if (!deed || !target) continue;
+    const killed = kind === "UNIT_DESTROYED";
+    // Whose damage was the last of it, where damage destroyed it; else what did. In a duel (决斗) that is the other unit, for the spell.
+    const last = killed ? (p.destructionAttribution as { source?: { objectId?: string }; instanceId?: string } | undefined) : undefined;
+    const by = last ? (spells.get(text(last.instanceId)) ?? text(last.source?.objectId)) : card.id;
+    const look = done.get(by);
+    if (!look) continue;
+    let hit = plan.hits.find((h) => h.target === target && h.source === by);
+    if (!hit) plan.hits.push((hit = blank(by, target, look, deed)));
+    if (DEEDS.indexOf(deed) < DEEDS.indexOf(hit.deed)) hit.deed = deed;
+    if (killed) hit.killed = true;
+    if (deed === "banish") hit.banished = true;
+    if (kind === "DAMAGE_APPLIED") hit.damage += Number(p.damage);
+    if (killed || kind === "DAMAGE_APPLIED") plan.hitBy.add(event);
   }
+  const did = new Set(plan.hits.map((h) => h.source));
+  plan.hits.push(...touched.filter((h) => !did.has(h.source)));
   return plan;
+}
+
+/** A unit that goes back to the opponent's hand is told as "HIDDEN", like all that is there. Which one it was shows: the board has it no more. */
+export function named(hits: Hit[], was: Snapshot, now: Snapshot): Hit[] {
+  const known = new Set(Object.values(now.players).flatMap((p) => Object.keys(p.objects)));
+  const lost = Object.values(was.players)
+    .flatMap((p) => Object.keys(p.objects))
+    .filter((id) => !known.has(id) && !hits.some((h) => h.target === id));
+  return hits.flatMap((hit) => (hit.target !== "HIDDEN" ? [hit] : hit.deed === "move" ? lost.splice(0).map((target) => ({ ...hit, target })) : []));
 }

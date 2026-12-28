@@ -15,6 +15,7 @@ import { setStopAtEveryWindow, useStopAtEveryWindow } from "./table/hooks";
 import { flash, unitOn } from "./Stage";
 import { claim, setTeller, type Blow } from "./fx/gpu";
 import type { Cast } from "./fx/plan";
+import type { Color } from "./fx/spell/plan";
 
 const TEMPO: { action: string; label: string }[] = [
   { action: "PASS_PRIORITY", label: "让过" },
@@ -182,8 +183,8 @@ export function ChainArrows({ snapshot, meId }: { snapshot: Snapshot; meId: stri
   );
 }
 
-type Fx = { id: number; x: number; y: number; /** Over fire: it stands out from that. */ lit: boolean; text: string; tone: "damage" | "destroy" | "score-me" | "score-opp" };
-type Burst = { id: number; x: number; y: number; tone: "hit" | "destroy" | "score-me" | "score-opp" | "play"; bits: { dx: number; dy: number; s: number; d: number }[] };
+type Fx = { id: number; x: number; y: number; /** Over what a spell of this color does: it stands out from that. */ over?: Color; text: string; tone: "damage" | "destroy" | "score-me" | "score-opp" };
+type Burst = { id: number; x: number; y: number; over?: Color; tone: "hit" | "destroy" | "score-me" | "score-opp" | "play"; bits: { dx: number; dy: number; s: number; d: number }[] };
 
 /** Scatter of sparks for a burst; directions are spread evenly with a little jitter. */
 function sparks(count: number, reach: number) {
@@ -215,17 +216,18 @@ export function EventFx({ meId }: { meId: string }) {
       show(
         fresh.flatMap((b, i) => b.events.filter((e) => !shown[i].hitBy.has(e))),
         shown.flatMap((s) => [...s.entered, ...s.cast]),
+        (e) => shown.some((s) => s.broken.has(e)),
       );
     });
-    const tell = ({ at, unit, damage, killed, burnt }: Blow) => {
-      cue("hit");
+    const tell = ({ at, unit, damage, killed, color, burnt }: Blow) => {
+      if (damage) cue("hit");
       if (killed) cue("destroy");
       flash(unitOn(unit), "fx-hit", 520);
       if (!at) return;
       // Never off the top of the screen.
       const y = Math.max(at.y, 92);
-      rise([{ id: ++fxSeq, x: at.x, y, lit: true, text: `−${damage}`, tone: "damage" }, ...(killed ? [{ id: ++fxSeq, x: at.x, y: y - 56, lit: true, text: "摧毁", tone: "destroy" as const }] : [])]);
-      if (killed && !burnt) burst([{ id: ++fxSeq, x: at.x, y, tone: "destroy", bits: sparks(16, 78) }]);
+      rise([...(damage ? [{ id: ++fxSeq, x: at.x, y, over: color, text: `−${damage}`, tone: "damage" as const }] : []), ...(killed ? [{ id: ++fxSeq, x: at.x, y: damage ? y - 56 : y, over: color, text: "摧毁", tone: "destroy" as const }] : [])]);
+      if (killed && !burnt) burst([{ id: ++fxSeq, x: at.x, y, over: color, tone: "destroy", bits: sparks(16, 78) }]);
     };
     const wipe = () => {
       setItems((cur) => (cur.length ? [] : cur));
@@ -246,7 +248,7 @@ export function EventFx({ meId }: { meId: string }) {
       const done = new Set(booms.map((b) => b.id));
       setTimeout(() => setBursts((cur) => cur.filter((b) => !done.has(b.id))), 1100);
     };
-    const show = (events: GameEvent[], casts: Cast[]) => {
+    const show = (events: GameEvent[], casts: Cast[], breaks: (e: GameEvent) => boolean) => {
       const at = (...ids: unknown[]) => {
         for (const id of ids) {
           if (typeof id !== "string") continue;
@@ -266,7 +268,7 @@ export function EventFx({ meId }: { meId: string }) {
         if (!pos) return;
         const n = stacked.get(key) ?? 0;
         stacked.set(key, n + 1);
-        next.push({ id: ++fxSeq, x: pos.x, y: pos.y - n * 30, lit: false, text, tone });
+        next.push({ id: ++fxSeq, x: pos.x, y: pos.y - n * 30, text, tone });
       };
       for (const e of events) {
         const p = e.payload ?? {};
@@ -282,12 +284,12 @@ export function EventFx({ meId }: { meId: string }) {
         if (e.kind === "DAMAGE_APPLIED" && Number(p.damage) > 0) {
           const pos = at(p.targetObjectId, p.battlefieldId);
           push(String(p.targetObjectId), pos, `−${p.damage}`, "damage");
-          boom(pos, "hit", 8, 42);
+          if (!breaks(e)) boom(pos, "hit", 8, 42);
           flash(node(p.targetObjectId), "fx-hit", 520);
         } else if (e.kind === "UNIT_DESTROYED") {
           const pos = at(p.targetObjectId);
           push(String(p.targetObjectId), pos, "摧毁", "destroy");
-          boom(pos, "destroy", 16, 78);
+          if (!breaks(e)) boom(pos, "destroy", 16, 78);
         } else if (e.kind === "SCORE_GAINED" && Number(p.amount) > 0) {
           const tone = p.playerId === meId ? "score-me" : "score-opp";
           const pos = at(p.battlefieldObjectId, p.sourceObjectId, `score:${p.playerId}`);
@@ -313,7 +315,7 @@ export function EventFx({ meId }: { meId: string }) {
   return (
     <div className="fx" aria-hidden>
       {bursts.map((b) => (
-        <span key={b.id} className={`fx__burst fx__burst--${b.tone}`} style={{ left: b.x, top: b.y }}>
+        <span key={b.id} className={`fx__burst fx__burst--${b.tone}`} data-over={b.over} style={{ left: b.x, top: b.y }}>
           <i className="fx__ring" />
           {b.bits.map((s, i) => (
             <i
@@ -325,7 +327,7 @@ export function EventFx({ meId }: { meId: string }) {
         </span>
       ))}
       {items.map((f) => (
-        <span key={f.id} className={`fx__item fx__item--${f.tone}${f.lit ? " is-lit" : ""}`} style={{ left: f.x, top: f.y }}>
+        <span key={f.id} className={`fx__item fx__item--${f.tone}`} data-over={f.over} style={{ left: f.x, top: f.y }}>
           {f.text}
         </span>
       ))}

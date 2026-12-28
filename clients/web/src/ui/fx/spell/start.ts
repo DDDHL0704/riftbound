@@ -1,43 +1,53 @@
 import type { Snapshot } from "../../../game/types";
 import { boxOf, byOid, unitOn } from "../../Stage";
 import { chainBox, handBox, lies, still } from "../board";
-import { Burn, makeGround } from "../burn";
+import { makeGround } from "../burn";
 import { tellBlow } from "../gpu";
 import type { Kind } from "../kind";
 import type { Box, Scene } from "../kit";
-import { Neighbours, type Held, type Rows } from "../neighbours";
-import type { Cast, Moments } from "../plan";
+import type { Held, Neighbours, Rows } from "../neighbours";
+import type { Moments } from "../plan";
 import { remains, Stand, type Remains } from "../remains";
-import { Blast, Fireball, FLIGHT } from "./fire";
-import type { Hit } from "./plan";
+import { FIRE } from "./fire";
+import { HOLY } from "./holy";
+import { LIGHTNING } from "./lightning";
+import type { Dying, Magic } from "./magic";
+import { named, type Color, type Hit, type SpellMoments } from "./plan";
+import { ROCK } from "./rock";
+import { SHADOW } from "./shadow";
+import type { Thrown } from "./thrown";
+import { WIND } from "./wind";
 
-/** Damage that is dealt already, but told only when the fire gets there. */
+const MAGIC: Record<Color, Magic> = { red: FIRE, blue: LIGHTNING, green: WIND, orange: ROCK, purple: SHADOW, yellow: HOLY };
+
+/** What a spell did already, but is seen and told only when it gets there. */
 type Due = {
   /** Where the unit was seen last, if it was: that is where it is told, wherever the unit goes. */
   at: Box | null;
   /** Where it lay once it was hit. Not there any more, or killed: `left`. */
   lies: string;
   left: boolean;
-  ball?: Fireball;
+  ball?: Thrown;
 };
 /** What the old board had where something happens. */
-type Before = { cast: Cast[]; hits: Hit[]; from: Map<string, Box>; kept: Map<string, Remains>; rows: Rows };
+type Before = { cast: SpellMoments["cast"]; hits: Hit[]; from: Map<string, Box>; kept: Map<string, Remains>; rows: Rows };
 
-/** So many cards burn at a time; more of them only break apart. */
-const BURNING = { full: 4, spare: 2 };
+/** So many cards are seen to go at a time; more of them only vanish in a burst. */
+const DYING = { full: 4, spare: 2 };
 
 /** Whether it is gone from where it was hit once that is over: destroyed, or brought back to its base instead. */
 const leaves = ({ target, killed }: Hit, was: Snapshot, now: Snapshot) => killed || lies(was, target) !== lies(now, target);
 
-/** Spells that deal damage: a ball gathers as one is cast and flies as it resolves. */
+/** Spells that do something to units: it gathers as one is cast, and goes there as it resolves. */
 export class Spells implements Kind {
   private scene: Scene | null = null;
   /** Balls not yet thrown. */
-  private balls = new Map<string, { from: Box; ball: Fireball }>();
+  private balls = new Map<string, { from: Box; ball: Thrown }>();
   /** What is on its way to a unit. */
   private flying = new Map<Hit, Due>();
-  private neighbours = new Neighbours();
-  private burning = 0;
+  private dying = 0;
+
+  constructor(private neighbours: Neighbours) {}
 
   ready() {
     makeGround();
@@ -47,7 +57,7 @@ export class Spells implements Kind {
     this.scene = scene;
     this.neighbours.before(scene);
     const cast = plans.flatMap((p) => p.cast);
-    const hits = plans.flatMap((p) => p.hits);
+    const hits = named(plans.flatMap((p) => p.hits), was, now);
     const before: Before = { cast, hits, from: new Map(cast.map((c) => [c.id, handBox(scene, c)])), kept: new Map(), rows: new Map() };
     for (const { id } of cast) {
       const left = remains(scene, byOid(id));
@@ -61,7 +71,7 @@ export class Spells implements Kind {
       const left = leaves(hit, was, now);
       this.flying.set(hit, { at: at && still(scene, at), lies: lies(now, target), left });
       if (!at || !left) continue;
-      const card = hit.killed && remains(scene, el);
+      const card = (hit.killed || hit.banished) && remains(scene, el);
       if (card) before.kept.set(target, card);
       this.neighbours.note(before.rows, el);
     }
@@ -103,7 +113,8 @@ export class Spells implements Kind {
     const due = this.flying.get(hit);
     if (!due) return;
     this.flying.delete(hit);
-    tellBlow({ at: due.at && this.edge(due.at), unit: due.left ? null : hit.target, damage: hit.damage, killed: hit.killed, burnt });
+    if (!hit.damage && !hit.killed) return;
+    tellBlow({ at: due.at && this.edge(due.at), unit: due.left ? null : hit.target, damage: hit.damage, killed: hit.killed, color: hit.color, burnt });
   }
 
   private show(scene: Scene, { cast, hits, from, kept, rows }: Before) {
@@ -111,55 +122,67 @@ export class Spells implements Kind {
     for (const c of cast) {
       const at = from.get(c.id)!;
       const left = kept.get(c.id);
-      if (left) layer.play(new Burn(scene, left, { wait: 0, lasts: 0.5, lit: [0.5, 0], lift: left.box.w * 0.5 }));
-      this.balls.set(c.id, { from: at, ball: this.ball(scene, at) });
+      if (left) layer.play(MAGIC[c.color].spend(scene, left));
+      this.balls.set(c.id, { from: at, ball: this.gather(scene, c.color, at) });
     }
     const held: Held = { cards: new Set(), rows: new Map(), going: 0 };
     let shaken = false;
-    const starts = new Map<string, { from: Box; ball: Fireball | null }>();
+    const starts = new Map<string, { from: Box; ball: Thrown | null }>();
     for (const hit of hits) {
       const due = this.flying.get(hit)!;
       if (!due.at) {
         this.tell(hit);
         continue;
       }
+      const magic = MAGIC[hit.color];
       const waiting = this.balls.get(hit.source);
       if (!starts.has(hit.source)) starts.set(hit.source, waiting?.ball.waits() ? waiting : { from: from.get(hit.source)!, ball: null });
       const start = starts.get(hit.source)!;
+      // Without a ball that waits for it there is nothing to see of it: it had its effect before (曼舞手雷 as it is played again).
+      if (hit.deed === "touch" && !start.ball) {
+        this.flying.delete(hit);
+        continue;
+      }
+      const share = hits.filter((h) => h.source === hit.source).length ** -0.5;
+      const struck = (at: Box, dx: number, dy: number, gone?: Dying | null) => {
+        layer.play(magic.strike[hit.deed](scene, { at, from: start.ball?.home ?? start.from, dx, dy, deed: hit.deed, gone: due.left, share }));
+        // Once for all that is hit together.
+        if (hit.deed === "harm" && !shaken) camera.jolt(at.x, at.y, magic.jolt);
+        if (hit.deed === "harm") shaken = true;
+        gone?.hit(dx, dy);
+        this.tell(hit, gone !== undefined && !(gone instanceof Stand));
+      };
+      // It is on its way already: that begins as the spell takes hold of it.
+      if (hit.deed === "move" || hit.deed === "banish") {
+        start.ball?.leave();
+        struck(due.at, 0, 0, hit.banished ? this.goes(scene, magic, kept.get(hit.target), start.from, held, 0) : undefined);
+        continue;
+      }
       // It may be moved along by others while the ball is in the air.
       const where = () => {
         const el = due.left ? null : unitOn(hit.target);
         const now = el && boxOf(el);
         return (due.at = now ? camera.still(now) : due.at!);
       };
-      const gone = due.left ? this.goes(scene, kept.get(hit.target), start.from, held) : null;
-      const struck = (box: Box, dx: number, dy: number) => {
-        layer.play(new Blast(scene, box, dx, dy));
-        // Once for all that is hit together.
-        if (!shaken) camera.jolt(box.x, box.y, 7);
-        shaken = true;
-        gone?.hit(dx, dy);
-        this.tell(hit, gone instanceof Burn);
-      };
+      const gone = due.left ? this.goes(scene, magic, kept.get(hit.target), start.ball?.home ?? start.from, held) : undefined;
       // The one that waited flies at the first of them.
-      const ball = start.ball?.waits() ? start.ball : this.ball(scene, start.from);
-      due.ball = ball.loose(where, struck);
+      const ball = start.ball?.waits() ? start.ball : this.gather(scene, hit.color, start.from);
+      due.ball = ball.loose(where, (at, dx, dy) => struck(at, dx, dy, gone));
     }
     if (held.going) this.neighbours.hold(held, rows);
   }
 
-  /** How a card that is gone from there goes: it burns, or stands until it is hit and breaks. Without a picture, and of a unit that lives on elsewhere, only its place stays until then. */
-  private goes(scene: Scene, left: Remains | undefined, from: Box, held: Held) {
+  /** How a card that is gone from there goes: as the color of the spell has it, or it stands until it is hit and vanishes. Without a picture, and of a unit that lives on elsewhere, only its place stays until then. */
+  private goes(scene: Scene, { slay, flight }: Magic, left: Remains | undefined, from: { x: number; y: number }, held: Held, wait = flight): Dying {
     held.going++;
     const over = () => {
       if (!--held.going) this.neighbours.release(held);
     };
-    if (left && this.burning < BURNING[scene.layer.spare ? "spare" : "full"]) {
-      // Lit where the ball comes in, which is from the caster's side.
-      const burn = new Burn(scene, left, { wait: FLIGHT, lasts: 1.7, lit: lit(left.box, from), over: () => (this.burning--, over()) });
-      this.burning++;
-      scene.layer.play(burn);
-      return burn;
+    if (left && this.dying < DYING[scene.layer.spare ? "spare" : "full"]) {
+      const card = slay(scene, left, { from, wait, over: () => (this.dying--, over()) });
+      this.dying++;
+      scene.layer.play(card);
+      return card;
     }
     const stand = new Stand(scene, left ?? null, over);
     scene.layer.play(stand);
@@ -172,15 +195,9 @@ export class Spells implements Kind {
     return { x, y: y - h * 0.28 + (this.scene?.layer.scrolled ?? 0) };
   }
 
-  private ball(scene: Scene, from: Box) {
-    const ball = new Fireball(scene, from);
+  private gather(scene: Scene, color: Color, from: Box) {
+    const ball = MAGIC[color].gather(scene, from);
     scene.layer.play(ball);
     return ball;
   }
-}
-
-/** Where on a card the fire starts: the edge that faces where the ball came from, in shares of its width and height. */
-function lit({ x, y, turn }: Box, from: Box): [number, number] {
-  const a = Math.atan2(from.y - y, from.x - x) - (turn * Math.PI) / 180;
-  return [0.5 + Math.cos(a) * 0.32, 0.5 + Math.sin(a) * 0.3];
 }

@@ -32,3 +32,17 @@ export const radians = (degrees: number) => (degrees * Math.PI) / 180;
 export function place(el: HTMLElement, { x, y, turn }: Box, scale = 1) {
   el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(${turn}deg) scale(${scale})`;
 }
+
+/** Draws a card's picture over all of a canvas, as object-fit: cover does. */
+export function drawCard(c: CanvasRenderingContext2D, image: HTMLImageElement, width: number, height: number, round: number) {
+  c.save();
+  c.beginPath();
+  c.roundRect(0, 0, width, height, round);
+  c.clip();
+  const { naturalWidth: iw, naturalHeight: ih } = image;
+  if (iw) {
+    const k = Math.max(width / iw, height / ih);
+    c.drawImage(image, (width - iw * k) / 2, (height - ih * k) / 2, iw * k, ih * k);
+  }
+  c.restore();
+}

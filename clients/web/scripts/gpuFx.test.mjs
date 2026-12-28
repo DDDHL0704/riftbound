@@ -5,7 +5,9 @@ import { test } from "node:test";
 import { runnerImport } from "vite";
 
 const { module: plan } = await runnerImport("./src/ui/fx/plan.ts", { configFile: false });
+const { module: spells } = await runnerImport("./src/ui/fx/spell/plan.ts", { configFile: false });
 const { module: burn } = await runnerImport("./src/ui/fx/burn.ts", { configFile: false });
+const { module: shatter } = await runnerImport("./src/ui/fx/shatter.ts", { configFile: false });
 const { module: pace } = await runnerImport("./src/ui/fx/pace.ts", { configFile: false });
 
 const CARDS = {
@@ -14,6 +16,7 @@ const CARDS = {
   ANVIL: { name: "", category: "装备", colors: ["red"], cost: 7 },
   FIRE: { name: "", category: "法术", colors: ["red"], cost: 2, effect: "对战场上的一名单位造成2点伤害。" },
   RAGE: { name: "", category: "法术", colors: ["red"], cost: 1, effect: "本回合内让一名单位+2战力。" },
+  MUSE: { name: "", category: "法术", colors: ["yellow"], cost: 1, effect: "抽一张牌。" },
   FROST: { name: "", category: "法术", colors: ["blue"], cost: 3, effect: "对一名单位造成3点伤害。" },
 };
 const asEvents = (list) => list.map(([kind, payload]) => ({ kind, description: "", payload }));
@@ -25,10 +28,11 @@ const enters = (id, cardNo, who = "me", standby = false) => [
   ["PERMANENT_CONFIRMED", { sourceObjectId: id, cardNo, controllerId: who }],
   [cardNo === "ANVIL" ? "EQUIPMENT_PLAYED_TO_BASE" : "UNIT_PLAYED_TO_BASE", { sourceObjectId: id, unitObjectId: id, playerId: who }],
 ];
-const chain = (sourceObjectId, cardNo, controllerId = "me") => ["STACK_ITEM_ADDED", { sourceObjectId, cardNo, controllerId }];
-const resolved = (sourceObjectId, cardNo, controllerId = "me") => ["STACK_ITEM_RESOLVED", { sourceObjectId, cardNo, controllerId }];
+const chain = (sourceObjectId, cardNo, controllerId = "me", targetObjectIds = []) => ["STACK_ITEM_ADDED", { stackItemId: `STACK-${sourceObjectId}`, sourceObjectId, cardNo, controllerId, targetObjectIds }];
+const resolved = (sourceObjectId, cardNo, targetObjectIds = []) => ["STACK_ITEM_RESOLVED", { stackItemId: `STACK-${sourceObjectId}`, sourceObjectId, cardNo, controllerId: "me", targetObjectIds }];
 const damage = (sourceObjectId, targetObjectId, n = 2) => ["DAMAGE_APPLIED", { sourceObjectId, targetObjectId, damage: n }];
-const destroyed = (targetObjectId, by, dealt = by) => ["UNIT_DESTROYED", { targetObjectId, sourceObjectId: by, destructionAttribution: { source: { objectId: dealt } } }];
+const destroyed = (targetObjectId, by, dealt = by, instanceId = `STACK-${dealt}`) => ["UNIT_DESTROYED", { targetObjectId, sourceObjectId: by, destructionAttribution: { source: { objectId: dealt }, instanceId } }];
+const hit = (source, target, color, deed, damage = 0, end = {}) => ({ source, target, color, deed, damage, killed: false, banished: false, ...end });
 
 /** Plays on a local server, batch by batch as a player's page got them; only the names of the players are changed. */
 const { cards, plays } = JSON.parse(readFileSync(new URL("./gpuFxEvents.json", import.meta.url), "utf8"));
@@ -37,6 +41,61 @@ const played = (name) => {
   const all = (key) => plans.flatMap((p) => p[key]);
   return { entered: all("entered").map((c) => c.cardNo), cast: all("cast").map((c) => c.id), hits: all("hits").map(({ target, damage, killed }) => [target, damage, killed]) };
 };
+
+/** What the preview plays was recorded from a local server, too: every batch of events as it came. */
+const previewed = (name) => {
+  const [, ...steps] = JSON.parse(readFileSync(new URL(`../src/dev/recorded/${name}.json`, import.meta.url), "utf8"));
+  const plans = steps.map(({ events }) => ({ events, ...plan.planMoments(events, "你", (no) => cards[no]) }));
+  return {
+    cast: plans.flatMap((p) => p.cast).map((c) => c.color),
+    hits: plans.flatMap((p) => p.hits).map((h) => [h.target, h.deed, h.damage, ...(h.killed ? ["killed"] : []), ...(h.banished ? ["banished"] : [])]),
+    fallen: plans.flatMap((p) => p.fallen),
+    // Told at once by the page itself: all but what the spells bring.
+    plain: plans.flatMap((p) => p.events.filter((e) => ["DAMAGE_APPLIED", "UNIT_DESTROYED"].includes(e.kind) && !p.hitBy.has(e)).map((e) => [e.kind, e.payload.targetObjectId, p.broken.has(e)])),
+  };
+};
+
+test("as the server sends it: what spells of each color do to units, from bad to good", () => {
+  assert.deepEqual(previewed("blue"), {
+    cast: ["blue", "blue", "blue"],
+    hits: [["B-HOME-1", "weaken", 0], ["B-HOME-2", "harm", 8, "killed"], ["B-HOME-1", "harm", 1], ["B-HOME-3", "harm", 4]],
+    fallen: [],
+    plain: [],
+  });
+  assert.deepEqual(previewed("green").hits, [["A-HOME-1", "help", 0], ["B-HOME-1", "weaken", 0], ["B-HOME-2", "harm", 0, "killed"], ["A-HOME-2", "move", 0]]);
+  assert.deepEqual(previewed("yellow").hits, [["A-HOME-1", "help", 0], ["B-HOME-2", "harm", 0, "killed"], ["B-HOME-1", "harm", 0, "killed"]]);
+  assert.deepEqual(previewed("purple").hits, [["B-HOME-2", "move", 0], ["A-HOME-2", "move", 0], ["HIDDEN", "move", 0], ["B-HOME-3", "banish", 0, "banished"]]);
+});
+
+test("a unit that goes back to the opponent's hand, which the server hides, is the one that the board has lost", () => {
+  const board = (mine, theirs) => ({ players: { me: { objects: Object.fromEntries(mine.map((id) => [id, {}])) }, opp: { objects: Object.fromEntries(theirs.map((id) => [id, {}])) } } });
+  const { hits } = moments(resolved("f", "FIRE"), ["UNIT_RETURNED_TO_HAND", { sourceObjectId: "f", targetObjectId: "x" }], ["UNIT_RETURNED_TO_HAND", { sourceObjectId: "f", targetObjectId: "HIDDEN" }]);
+  assert.deepEqual(spells.named(hits, board(["x"], ["y", "z", "w"]), board(["x"], ["w"])).map((h) => h.target), ["x", "y", "z"]);
+  assert.deepEqual(spells.named(hits, board(["x"], ["w"]), board(["x"], ["w"])).map((h) => h.target), ["x"]);
+});
+
+test("as the server sends it: units that a spell makes hit each other are hit and destroyed by the spell", () => {
+  assert.deepEqual(previewed("orange"), {
+    cast: ["orange", "orange", "orange"],
+    hits: [["A-HOME-2", "help", 0], ["B-HOME-2", "harm", 11, "killed"], ["A-HOME-2", "harm", 7], ["A-HOME-1", "harm", 7], ["B-HOME-3", "harm", 9, "killed"]],
+    fallen: [],
+    plain: [],
+  });
+});
+
+test("as the server sends it: units fall in battle, and all of that is told at once", () => {
+  const { cast, hits, fallen, plain } = previewed("battle");
+  assert.deepEqual([cast, hits, fallen], [[], [], ["A-BASE-1", "B-HOME-1", "B-HOME-2"]]);
+  assert.deepEqual(plain, [
+    ["DAMAGE_APPLIED", "B-HOME-1", true],
+    ["DAMAGE_APPLIED", "B-HOME-2", true],
+    ["DAMAGE_APPLIED", "A-BASE-1", true],
+    ["DAMAGE_APPLIED", "A-BASE-1", true],
+    ["UNIT_DESTROYED", "A-BASE-1", true],
+    ["UNIT_DESTROYED", "B-HOME-1", true],
+    ["UNIT_DESTROYED", "B-HOME-2", true],
+  ]);
+});
 
 test("as the server sends it: a big unit enters", () => {
   assert.deepEqual(played("超能机甲"), { entered: ["OGN·088/298"], cast: [], hits: [] });
@@ -54,9 +113,10 @@ test("as the server sends it: 罪恶快感 hits after the choice of the card tha
   assert.deepEqual(played("罪恶快感"), { entered: [], cast: ["A-HAND-1"], hits: [["B-HOME-1", 4, false]] });
 });
 
-test("as the server sends it: 完美谢幕 is fire only when damage is what was chosen", () => {
+test("as the server sends it: 完美谢幕 goes at a unit, or not, as was chosen", () => {
   assert.deepEqual(played("完美谢幕：伤害"), { entered: [], cast: ["A-HAND-1"], hits: [["B-HOME-1", 2, false]] });
-  for (const name of ["完美谢幕：抽牌", "完美谢幕：减战力"]) assert.deepEqual(played(name), { entered: [], cast: [], hits: [] });
+  assert.deepEqual(played("完美谢幕：减战力"), { entered: [], cast: ["A-HAND-1"], hits: [["B-HOME-1", 0, false]] });
+  assert.deepEqual(played("完美谢幕：抽牌"), { entered: [], cast: [], hits: [] });
 });
 
 test("as the server sends it: all that are hit at once, and one that is hit six times", () => {
@@ -68,29 +128,39 @@ test("a big unit enters with the big entrance; small units, gear and a standby c
   assert.deepEqual(moments(...enters("g", "GIANT", "opp"), ...enters("s", "SCOUT"), ...enters("a", "ANVIL"), ...enters("t", "GIANT", "me", true)).entered, [{ id: "g", cardNo: "GIANT", mine: false }]);
 });
 
-test("only a red spell that deals damage is a fire spell", () => {
-  assert.deepEqual(moments(chain("f", "FIRE", "opp"), chain("r", "RAGE"), chain("b", "FROST")).cast, [{ id: "f", cardNo: "FIRE", mine: false }]);
-});
-
-test("a fire spell hits each unit once, with all its damage, and burns the ones it destroys", () => {
-  assert.deepEqual(moments(resolved("f", "FIRE"), damage("f", "x"), damage("f", "y"), damage("f", "x", 3), destroyed("y", "f")).hits, [
-    { source: "f", target: "x", damage: 5, killed: false },
-    { source: "f", target: "y", damage: 2, killed: true },
+test("a spell gathers in its first color when it has targets or is about to deal damage", () => {
+  const { cast } = moments(chain("f", "FIRE", "opp"), chain("r", "RAGE", "me", ["x"]), chain("b", "FROST"), chain("m", "MUSE"));
+  assert.deepEqual(cast, [
+    { id: "f", cardNo: "FIRE", mine: false, color: "red" },
+    { id: "r", cardNo: "RAGE", mine: true, color: "red" },
+    { id: "b", cardNo: "FROST", mine: true, color: "blue" },
   ]);
 });
 
-test("damage from elsewhere to a unit the fire hits keeps its own number, and the death it causes", () => {
+test("a spell hits each unit once, with all its damage, and slays the ones it destroys", () => {
+  assert.deepEqual(moments(resolved("f", "FIRE"), damage("f", "x"), damage("f", "y"), damage("f", "x", 3), destroyed("y", "f")).hits, [hit("f", "x", "red", "harm", 5), hit("f", "y", "red", "harm", 2, { killed: true })]);
+});
+
+test("of all that a spell does to a unit the worst is what shows", () => {
+  const power = (target, powerDelta) => ["POWER_MODIFIED_UNTIL_END_OF_TURN", { sourceObjectId: "f", targetObjectId: target, powerDelta }];
+  const { hits } = moments(resolved("f", "FIRE"), power("x", 2), damage("f", "x"), power("y", -1), ["UNIT_READIED", { sourceObjectId: "f", targetObjectId: "y" }], ["UNIT_BANISHED", { sourceObjectId: "f", targetObjectId: "x" }]);
+  assert.deepEqual(hits, [hit("f", "x", "red", "harm", 2, { banished: true }), hit("f", "y", "red", "weaken")]);
+});
+
+test("a spell that does nothing the layer knows still gets to its targets", () => {
+  assert.deepEqual(moments(resolved("r", "RAGE", ["x", "y"])).hits, [hit("r", "x", "red", "touch"), hit("r", "y", "red", "touch")]);
+  assert.deepEqual(moments(resolved("f", "FIRE", ["x", "y"]), damage("f", "x")).hits, [hit("f", "x", "red", "harm", 2)]);
+});
+
+test("damage from elsewhere to a unit a spell hits keeps its own number, and the death it causes", () => {
   const events = asEvents([resolved("f", "FIRE"), damage("f", "x"), damage("w", "x", 1), destroyed("x", "f", "w")]);
   const { hits, hitBy } = plan.planMoments(events, "me", (no) => CARDS[no]);
-  assert.deepEqual(hits, [{ source: "f", target: "x", damage: 2, killed: false }]);
+  assert.deepEqual(hits, [hit("f", "x", "red", "harm", 2)]);
   assert.deepEqual(events.filter((e) => !hitBy.has(e)).map((e) => e.kind), ["STACK_ITEM_RESOLVED", "DAMAGE_APPLIED", "UNIT_DESTROYED"]);
 });
 
-test("two fires that hit the same unit each have their number; the one that destroys it is the last", () => {
-  assert.deepEqual(moments(resolved("f", "FIRE"), damage("f", "x"), resolved("g", "FIRE"), damage("g", "x", 3), destroyed("x", "g")).hits, [
-    { source: "f", target: "x", damage: 2, killed: false },
-    { source: "g", target: "x", damage: 3, killed: true },
-  ]);
+test("two spells that hit the same unit each have their number; the one that destroys it is the last", () => {
+  assert.deepEqual(moments(resolved("f", "FIRE"), damage("f", "x"), resolved("g", "FROST"), damage("g", "x", 3), destroyed("x", "g")).hits, [hit("f", "x", "red", "harm", 2), hit("g", "x", "blue", "harm", 3, { killed: true })]);
 });
 
 test("letting something pass is not a next step", () => {
@@ -99,7 +169,7 @@ test("letting something pass is not a next step", () => {
 });
 
 test("other damage and other deaths keep the effects they have", () => {
-  assert.deepEqual(moments(resolved("b", "FROST"), damage("b", "x"), destroyed("x", "b"), resolved("f", "FIRE"), damage("f", "z", 0), damage("w", "v"), destroyed("v", "w")).hits, []);
+  assert.deepEqual(moments(resolved("f", "FIRE"), damage("f", "z", 0), damage("w", "v"), destroyed("v", "w")).hits, []);
 });
 
 test("a card burns from where it was hit to its far end, and all of it burns", () => {
@@ -109,6 +179,14 @@ test("a card burns from where it was hit to its far end, and all of it burns", (
   assert.ok(Math.abs(Math.min(...map)) < 1e-6 && Math.abs(Math.max(...map) - 1) < 1e-6);
   assert.ok(at(0.5, 0.95) < 0.35 && at(0.5, 0.95) < at(0.5, 0.5) && at(0.5, 0.5) < at(0.5, 0.02));
   assert.deepEqual(burn.burnMap(0.5, 1, 0.7), map);
+});
+
+test("the pieces a card breaks into are the whole of it", () => {
+  const area = (shape) => Math.abs(shape.reduce((sum, p, i) => sum + p.x * shape[(i + 1) % shape.length].y - shape[(i + 1) % shape.length].x * p.y, 0)) / 2;
+  for (const many of [10, 20]) {
+    const pieces = shatter.cutUp(100, 140, { x: 0, y: 36 }, many);
+    assert.ok(pieces.length <= many && Math.abs(pieces.reduce((sum, p) => sum + area(p), 0) - 14000) < 1);
+  }
 });
 
 /** Tells a new Pace of a frame, `idle` milliseconds after the last thing that played. */
