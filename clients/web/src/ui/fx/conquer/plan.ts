@@ -12,6 +12,9 @@ export type ConquestMoments = {
   told: Set<GameEvent>;
 };
 
+/** What brought a point: a battlefield or a card. One the first turn brings is named in a list. */
+export const pointSource = (p: Record<string, any>): string => text(p.battlefieldObjectId) || text(p.sourceObjectId) || text(p.sourceObjectIds?.[0]);
+
 export function planConquests(events: GameEvent[], meId: string): ConquestMoments {
   const plan: ConquestMoments = { taken: [], points: [], told: new Set() };
   for (const event of events) {
@@ -21,7 +24,7 @@ export function planConquests(events: GameEvent[], meId: string): ConquestMoment
     const field = text(p.battlefieldObjectId ?? p.battlefieldId);
     // Conquering or holding may bring a card in place of the point, or nothing at all: then no SCORE_GAINED follows.
     if (kind === "BATTLEFIELD_CONQUERED" || kind === "BATTLEFIELD_HELD") plan.taken.push({ event, field, mine, held: kind === "BATTLEFIELD_HELD" });
-    else if (kind === "SCORE_GAINED" && Number(p.amount) > 0) plan.points.push({ event, player, mine, amount: Number(p.amount), from: field || text(p.sourceObjectId) });
+    else if (kind === "SCORE_GAINED" && Number(p.amount) > 0) plan.points.push({ event, player, mine, amount: Number(p.amount), from: pointSource(p) });
     else continue;
     plan.told.add(event);
   }

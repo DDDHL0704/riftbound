@@ -6,7 +6,7 @@ import { beforeEach, test } from "node:test";
 import { runnerImport } from "vite";
 
 /** What stands on the page: the battlefields with their cards, and the score of each player. */
-const element = (x, y, w, h, card = null) => Object.assign(new HTMLElement(), { getBoundingClientRect: () => ({ left: x, top: y, width: w, height: h }), offsetWidth: w, offsetHeight: h, querySelector: () => card });
+const element = (x, y, w, h, card = null) => Object.assign(new HTMLElement(), { getBoundingClientRect: () => ({ left: x, top: y, width: w, height: h }), offsetWidth: w, offsetHeight: h, querySelector: () => card, matches: (s) => s === ".field" && !!card, dataset: {} });
 Object.assign(globalThis, {
   window: globalThis,
   HTMLElement: class {},
@@ -14,20 +14,27 @@ Object.assign(globalThis, {
   addEventListener() {},
   matchMedia: () => ({ matches: false, addEventListener() {} }),
   location: new URL("http://127.0.0.1/"),
+  innerWidth: 1440,
+  innerHeight: 900,
 });
 const page = {
+  ".board": element(75, 193, 886, 446),
   "score:me": element(20, 850, 20, 36),
   "score:opp": element(20, 12, 20, 36),
   "A-FIELD": element(75, 193, 436, 446, element(229, 370, 127, 91)),
   "B-FIELD": element(525, 193, 436, 446, element(679, 370, 127, 91)),
   "A-HOME-1": element(200, 480, 105, 146),
+  "A-BASE-1": element(300, 660, 105, 146),
+  BF: element(75, 193, 436, 446, element(229, 370, 127, 91)),
+  "P1-BATTLEFIELD-GLORY-ARENA": element(75, 193, 436, 446, element(229, 370, 127, 91)),
 };
-globalThis.document = { hidden: false, documentElement: { dataset: {} }, addEventListener() {}, querySelector: (s) => page[/data-oid="([^"]*)"/.exec(s)?.[1]] ?? null, querySelectorAll: () => [] };
+for (const [id, el] of Object.entries(page)) el.dataset.oid = id;
+globalThis.document = { hidden: false, documentElement: { dataset: {} }, addEventListener() {}, querySelector: (s) => page[/data-oid="([^"]*)"/.exec(s)?.[1] ?? s] ?? null, querySelectorAll: () => [] };
 
 // All of them in one go: each import has a state of its own.
-const files = ["plan", "gpu", "conquer/score", "conquer/start"].map((name) => `export * from "/src/ui/fx/${name}.ts";`).join("");
+const files = ["fx/plan.ts", "fx/gpu.ts", "fx/conquer/score.ts", "fx/conquer/start.ts", "scoring.ts", "Stage.tsx"].map((name) => `export * from "/src/ui/${name}";`).join("");
 const together = { name: "together", resolveId: (id) => (id === "together" ? id : null), load: (id) => (id === "together" ? files : null) };
-const { planMoments, Conquests, pointsComing, LANDS, onTold } = (await runnerImport("together", { configFile: false, plugins: [together] })).module;
+const { planMoments, Conquests, pointsComing, LANDS, onTold, onWipe, wipeBlows, pointIn, pointAt, TOP, markOf, lastMarks } = (await runnerImport("together", { configFile: false, plugins: [together] })).module;
 
 /** Plays on a local server, the batches that matter as a player's page got them; only the names of the players are changed. */
 const plays = JSON.parse(readFileSync(new URL("./conquestEvents.json", import.meta.url), "utf8"));
@@ -36,9 +43,16 @@ const plansOf = (name) => plays[name].map((batch) => planMoments(batch, "me", ()
 /** What is told, in the order it is, with the time by the layer's clock. */
 let told = [];
 let layer;
-onTold(({ kind }, lit) => told.push([kind, Math.round(layer.now * 100) / 100, lit]));
+/** And where it says so, for the points among that. */
+let said = [];
+onTold((event, lit, from) => {
+  told.push([event.kind, Math.round(layer.now * 100) / 100, lit]);
+  const point = pointIn(event);
+  if (point) said.push(pointAt(event, point.player, point.player === "me", lit, from).says);
+});
 beforeEach(() => {
   told = [];
+  said = [];
   document.hidden = false;
   layer = { now: 0, scrolled: 0, effects: [], play: (e) => layer.effects.push(e), draw() {}, speck() {} };
 });
@@ -65,6 +79,8 @@ test("as the server sends it: who takes or holds what, and what the points come 
   assert.deepEqual(read("两处据守"), { taken: [["A-FIELD", true, true], ["B-FIELD", true, true]], points: [["A-FIELD", "me", 1], ["B-FIELD", "me", 1]] });
   assert.deepEqual(read("得分改为抽牌"), { taken: [["B-FIELD", true, false]], points: [] });
   assert.deepEqual(read("单位技能得分"), { taken: [], points: [["A-HOME-1", "me", 1]] });
+  assert.deepEqual(read("临界零点"), { taken: [], points: [["A-BASE-1", "opp", 1]] });
+  assert.deepEqual(read("荣耀竞技场"), { taken: [], points: [["P1-BATTLEFIELD-GLORY-ARENA", "opp", 1]] }, "the battlefield is named in a list");
 });
 
 test("the stamp comes as the pillar is at the card, the point as its light is at the score", () => {
@@ -136,4 +152,59 @@ test("the game went back: nothing more is told, and the score is right; in a hid
   document.hidden = true;
   conquests.finish(true);
   assert.deepEqual(told.map(([kind]) => kind), ["BATTLEFIELD_CONQUERED", "SCORE_GAINED"]);
+});
+
+test("a card that is gone when its point gets there: the point is told where the card was, not at the edge of the screen", () => {
+  const card = page["A-BASE-1"];
+  start("临界零点");
+  page["A-BASE-1"] = null;
+  run(2);
+  page["A-BASE-1"] = card;
+  assert.deepEqual(told.map(([kind, , lit]) => [kind, lit]), [["SCORE_GAINED", true]]);
+  assert.deepEqual(said, [{ x: 352.5, y: 733 - 88 }]);
+  // Without a layer it is told as it happens, while the card is still there; without either, beside the score.
+  const [event] = plays["临界零点"][0].filter((e) => e.kind === "SCORE_GAINED");
+  assert.deepEqual(pointAt(event, "opp", false, false, null).says, { x: 352.5, y: 733 });
+  page["A-BASE-1"] = null;
+  assert.deepEqual(pointAt(event, "opp", false, true, null).says, { x: 92, y: TOP });
+  assert.deepEqual(pointAt(event, "opp", false, true, { x: 5, y: 20 }).says, { x: 48, y: TOP }, "wherever it comes from");
+  page["A-BASE-1"] = card;
+});
+
+test("the first turn's point comes from its battlefield, above the banner", () => {
+  start("荣耀竞技场");
+  run(2);
+  assert.deepEqual(told.map(([kind, , lit]) => [kind, lit]), [["SCORE_GAINED", true]]);
+  assert.deepEqual(said, [{ x: 293, y: 416 - 88 }]);
+});
+
+test("a burnout brings the other player a point, unless that was prevented", () => {
+  const points = (name) => plays[name].flatMap((batch) => batch.map((e, i) => pointIn(e, batch[i + 1])).filter(Boolean));
+  assert.deepEqual(points("抽牌燃尽"), [{ player: "opp", amount: 1 }]);
+  assert.deepEqual(points("征服改抽牌燃尽，对手获胜"), [{ player: "opp", amount: 1 }]);
+  assert.deepEqual(points("抽牌燃尽，得分被挡"), []);
+  // The layer leaves it to be told as it comes in, with it and without it alike.
+  for (const name of ["抽牌燃尽", "征服改抽牌燃尽，对手获胜"]) assert.ok(plansOf(name).every(({ told }) => ![...told].some((e) => e.kind === "BURNOUT_APPLIED")));
+  const burnout = plays["抽牌燃尽"][0].find((e) => e.kind === "BURNOUT_APPLIED");
+  assert.deepEqual(pointAt(burnout, "opp", false, false, null).says, { x: 92, y: TOP });
+});
+
+test("a battle won and its battlefield conquered in one go: one stamp, and the point clear of it", () => {
+  const events = plays["对手打赢后征服"][0];
+  const stamps = lastMarks(events.map((e) => markOf(e, "me")).filter(Boolean));
+  assert.deepEqual(stamps.map((m) => [m.text, m.mine]), [["征服", false]]);
+  const score = events.find((e) => e.kind === "SCORE_GAINED");
+  for (const lit of [false, true]) assert.deepEqual(pointAt(score, "opp", false, lit, null).says, { x: stamps[0].at.x + 112, y: stamps[0].at.y });
+  // Two battlefields, each with its own.
+  assert.equal(lastMarks(plays["两处据守"][0].map((e) => markOf(e, "me")).filter(Boolean)).length, 2);
+});
+
+test("what is up already is cleared with the numbers, by all who have something up", () => {
+  let wiped = 0;
+  const off = onWipe(() => wiped++);
+  wipeBlows();
+  assert.equal(wiped, 1);
+  off();
+  wipeBlows();
+  assert.equal(wiped, 1);
 });

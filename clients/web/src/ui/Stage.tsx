@@ -12,7 +12,7 @@ import { cue, dropPointCue } from "../game/sound";
 import type { GameEvent, Snapshot } from "../game/types";
 import { Art } from "./Art";
 import { LANDS, pointsComing } from "./fx/conquer/score";
-import { claim, onTold } from "./fx/gpu";
+import { claim, onTold, onWipe } from "./fx/gpu";
 import type { HoverHandler } from "./Card";
 import { SHORTCUTS } from "./table/shortcuts";
 
@@ -25,7 +25,7 @@ import { SHORTCUTS } from "./table/shortcuts";
 
 type Pos = { x: number; y: number };
 type Bolt = { id: number; from: Pos; to: Pos; mine: boolean; delay: number };
-type Mark = { id: number; at: Pos; kind: "clash" | "conquer" | "hold"; mine: boolean; text: string };
+type Mark = { id: number; field: string; at: Pos; kind: "clash" | "conquer" | "hold"; mine: boolean; text: string };
 
 let seq = 0;
 const vars = (v: Record<string, string | number>) => v as CSSProperties;
@@ -44,6 +44,19 @@ export function heldAt(field: unknown, mine: boolean): Pos | null {
   const table = centre(document.querySelector(".board"));
   return at && table && { x: at.x, y: table.y + (mine ? -102 : 102) };
 }
+/** The stamp a battlefield gets as a battle for it begins, or as it changes hands or is held. */
+export function markOf({ kind, payload: p = {} }: GameEvent, meId: string): Mark | null {
+  const field = byOid(p.battlefieldObjectId ?? p.battlefieldId);
+  const id = field?.dataset.oid ?? "";
+  const mine = p.playerId === meId;
+  const mark = (kind: Mark["kind"], text: string, at: Pos | null) => at && { id: ++seq, field: id, at, kind, mine, text };
+  if (kind === "BATTLE_DECLARED") return mark("clash", "交战", centre(field));
+  if (kind === "BATTLEFIELD_CONQUERED") return mark("conquer", "征服", centre(field));
+  if (kind === "BATTLEFIELD_HELD") return mark("hold", "据守", heldAt(id, mine));
+  return null;
+}
+/** The last one on each battlefield: on top of each other, as that of a battle and that of its outcome, they could not be read. */
+export const lastMarks = (marks: Mark[]) => marks.filter((m) => !marks.some((later) => later.id > m.id && later.field === m.field));
 /** A unit where it stands on the table, and not the same card in a hand or on a pile. */
 export const unitOn = (id: unknown) => {
   const el = byOid(id);
@@ -71,26 +84,20 @@ export function Stage({ meId }: { meId: string }) {
     let lastSeq = client.state.eventBatches.at(-1)?.seq ?? 0;
     const stamp = (next: Mark[]) => {
       if (!next.length) return;
-      setMarks((cur) => [...cur, ...next]);
+      setMarks((cur) => lastMarks([...cur, ...next]));
       const ids = new Set(next.map((m) => m.id));
       setTimeout(() => setMarks((cur) => cur.filter((m) => !ids.has(m.id))), 1600);
     };
-    /** A battlefield changed hands or was held: its card turns over or lights up, and gets the stamp that comes back. */
-    const taken = ({ kind, payload: p = {} }: GameEvent): Mark[] => {
-      if (kind !== "BATTLEFIELD_CONQUERED" && kind !== "BATTLEFIELD_HELD") return [];
-      const field = byOid(p.battlefieldObjectId ?? p.battlefieldId);
-      const mine = p.playerId === meId;
-      const conquer = kind === "BATTLEFIELD_CONQUERED";
-      const at = conquer ? centre(field) : heldAt(field?.dataset.oid, mine);
-      flash(field?.querySelector(".field__card") ?? null, conquer ? "stage-flip" : "stage-hold", 1000, { "--side": mine ? "var(--brass)" : "var(--glacier)" });
-      return at ? [{ id: ++seq, at, kind: conquer ? "conquer" : "hold", mine, text: conquer ? "征服" : "据守" }] : [];
+    /** A battlefield changed hands or was held: its card turns over or lights up, too. */
+    const taken = (event: GameEvent): Mark[] => {
+      const mark = markOf(event, meId);
+      if (!mark) return [];
+      const card = byOid(mark.field)?.querySelector(".field__card") ?? null;
+      if (mark.kind !== "clash") flash(card, mark.kind === "conquer" ? "stage-flip" : "stage-hold", 1000, { "--side": mark.mine ? "var(--brass)" : "var(--glacier)" });
+      return [mark];
     };
-    const unhear = onTold((event) => {
-      const next = taken(event);
-      // The battle that decided it is over: two stamps on top of each other could not be read.
-      if (next.length) setMarks((cur) => cur.filter((m) => m.kind !== "clash" || next.every(({ at }) => at.x !== m.at.x || at.y !== m.at.y)));
-      stamp(next);
-    });
+    const unhear = onTold((event) => stamp(taken(event)));
+    const unwipe = onWipe(() => setMarks((cur) => (cur.length ? [] : cur)));
     // Measured in the store listener, before React renders the snapshot that moves the cards.
     const unsubscribe = client.subscribe(() => {
       const fresh = client.state.eventBatches.filter((b) => b.seq > lastSeq);
@@ -114,11 +121,9 @@ export function Stage({ meId }: { meId: string }) {
             if (to && Math.hypot(to.x - from.x, to.y - from.y) > 30) nextBolts.push({ id: ++seq, from, to, mine, delay: i * 0.08 });
           });
         } else if (e.kind === "BATTLE_DECLARED") {
-          const field = byOid(p.battlefieldId);
-          const at = centre(field);
           const mine = p.playerId === meId;
-          if (at) nextMarks.push({ id: ++seq, at, kind: "clash", mine, text: "交战" });
-          flash(field, "stage-clash", 900);
+          nextMarks.push(...taken(e));
+          flash(byOid(p.battlefieldId), "stage-clash", 900);
           // Attackers lunge toward the rift: the player's from below, the opponent's from above.
           for (const id of (p.attackerObjectIds as string[] | undefined) ?? []) flash(byOid(id), "stage-lunge", 650, { "--lunge": mine ? "-16px" : "16px" });
           for (const id of (p.defenderObjectIds as string[] | undefined) ?? []) flash(byOid(id), "stage-brace", 650);
@@ -134,6 +139,7 @@ export function Stage({ meId }: { meId: string }) {
     return () => {
       unsubscribe();
       unhear();
+      unwipe();
     };
   }, [meId]);
 

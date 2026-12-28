@@ -13,13 +13,14 @@ type Point = { x: number; y: number };
 
 /** Battlefields that are conquered or held, and points on their way to the score. */
 export class Conquests implements Kind {
-  /** What has happened and is not told yet, in the order it happened. */
-  private due = new Set<GameEvent>();
+  /** What has happened and is not told yet, in the order it happened; for a point, where on the screen it came from. */
+  private due = new Map<GameEvent, Point | null>();
 
   before(plans: Moments[], _was: Snapshot, _now: Snapshot, old: Scene | null) {
     const taken = plans.flatMap((p) => p.taken);
     const points = plans.flatMap((p) => p.points);
-    for (const { told } of plans) for (const event of told) this.due.add(event);
+    for (const { told } of plans) for (const event of told) this.due.set(event, null);
+    for (const p of points) this.due.set(p.event, centre(byOid(p.from)));
     // A battlefield can give way to another the moment it is held, and a card that brought a point may be gone.
     const fields = new Map(taken.map(({ field }) => [field, fieldBox(old, field)]));
     const from = new Map(points.map((p) => [p, spot(old, byOid(p.from))]));
@@ -46,7 +47,7 @@ export class Conquests implements Kind {
     noPointsComing();
     // A page nobody sees is still heard.
     if (past && !document.hidden) this.due.clear();
-    for (const event of this.due) this.tell(event, false);
+    for (const event of this.due.keys()) this.tell(event, false);
   }
 
   private send(p: Points) {
@@ -63,7 +64,8 @@ export class Conquests implements Kind {
 
   /** Its stamp, number and sound: once, now. */
   private tell(event: GameEvent, lit = true) {
-    if (this.due.delete(event)) tellEvent(event, lit);
+    const from = this.due.get(event) ?? null;
+    if (this.due.delete(event)) tellEvent(event, lit, from);
   }
 }
 

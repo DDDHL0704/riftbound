@@ -12,7 +12,9 @@ import { rewoundTo } from "./Rewind";
 import { chainTargets } from "../game/chainTargets";
 import { Coach, useFirstTip } from "./Guide";
 import { setStopAtEveryWindow, useStopAtEveryWindow } from "./table/hooks";
-import { flash, heldAt, unitOn } from "./Stage";
+import { pointAt, pointIn, TOP } from "./scoring";
+import { flash, unitOn } from "./Stage";
+import { pointSource } from "./fx/conquer/plan";
 import { claim, onTold, setTeller, type Blow } from "./fx/gpu";
 import type { Cast } from "./fx/plan";
 
@@ -246,8 +248,8 @@ export function EventFx({ meId }: { meId: string }) {
       const done = new Set(booms.map((b) => b.id));
       setTimeout(() => setBursts((cur) => cur.filter((b) => !done.has(b.id))), 1100);
     };
-    /** `lit`: the layer has its own light there. */
-    const show = (events: GameEvent[], casts: Cast[], lit = false) => {
+    /** `lit`: the layer has its own light there. `from`: see tellEvent. */
+    const show = (events: GameEvent[], casts: Cast[], lit = false, from: { x: number; y: number } | null = null) => {
       const at = (...ids: unknown[]) => {
         for (const id of ids) {
           if (typeof id !== "string") continue;
@@ -267,14 +269,17 @@ export function EventFx({ meId }: { meId: string }) {
         if (!pos) return;
         const n = stacked.get(key) ?? 0;
         stacked.set(key, n + 1);
-        next.push({ id: ++fxSeq, x: pos.x, y: pos.y - n * 30, lit, text, tone });
+        // The next one goes above the last, or below it where there is no room.
+        const up = pos.y - n * 30 < TOP ? -1 : 1;
+        next.push({ id: ++fxSeq, x: pos.x, y: pos.y - up * n * 30, lit, text, tone });
       };
-      for (const e of events) {
+      for (const [i, e] of events.entries()) {
         const p = e.payload ?? {};
+        const point = pointIn(e, events[i + 1]);
+        if (point) cue(point.player === meId ? "score-me" : "score-opp");
         if (e.kind === "CARD_PLAYED") cue(p.playerId === meId ? "play" : "play-opp");
         else if (e.kind === "DAMAGE_APPLIED" && Number(p.damage) > 0) cue("hit");
         else if (e.kind === "UNIT_DESTROYED") cue("destroy");
-        else if (e.kind === "SCORE_GAINED" && Number(p.amount) > 0) cue(p.playerId === meId ? "score-me" : "score-opp");
         else if (e.kind === "STACK_ITEM_ADDED" && (Array.isArray(p.targetObjectIds) ? p.targetObjectIds.length : p.targetObjectId))
           cue(p.controllerId === meId ? "cast" : "cast-opp");
         else if (e.kind === "BATTLE_DECLARED") cue("clash");
@@ -289,17 +294,14 @@ export function EventFx({ meId }: { meId: string }) {
           const pos = at(p.targetObjectId);
           push(String(p.targetObjectId), pos, "摧毁", "destroy");
           boom(pos, "destroy", 16, 78);
-        } else if (e.kind === "SCORE_GAINED" && Number(p.amount) > 0) {
-          const mine = p.playerId === meId;
+        } else if (point) {
+          const mine = point.player === meId;
           const tone = mine ? "score-me" : "score-opp";
-          const held = p.reason === "BATTLEFIELD_HELD_SCORE" ? heldAt(p.battlefieldObjectId, mine) : null;
-          const pos = held ?? at(p.battlefieldObjectId, p.sourceObjectId, `score:${p.playerId}`);
-          // Clear of the stamp: beside it, or above it when that is up already.
-          const beside = pos && (held ? { x: pos.x + 112, y: pos.y } : { x: pos.x, y: pos.y - (lit ? 88 : 0) });
-          push(String(p.battlefieldObjectId ?? p.playerId), beside, `+${p.amount} 分`, tone);
-          boom(pos, tone, 14, 70);
-          boom(at(`score:${p.playerId}`), tone, 10, 40);
-          flash(node(`score:${p.playerId}`), "fx-pop", 700);
+          const place = pointAt(e, point.player, mine, lit, from);
+          push(pointSource(p) || point.player, place && place.says, `+${point.amount} 分`, tone);
+          boom(place && place.at, tone, 14, 70);
+          boom(at(`score:${point.player}`), tone, 10, 40);
+          flash(node(`score:${point.player}`), "fx-pop", 700);
         } else if (e.kind === "CARD_PLAYED" && p.playerId === meId && !p.playedFromStandby && !casts.some((c) => c.id === p.sourceObjectId)) {
           // A standby card turns over where it lay instead (Stage.tsx).
           boom(at(p.sourceObjectId), "play", 10, 54);
@@ -308,7 +310,7 @@ export function EventFx({ meId }: { meId: string }) {
       burst(booms);
       rise(next);
     };
-    const unhear = onTold((event, lit) => show([event], [], lit));
+    const unhear = onTold((event, lit, from) => show([event], [], lit, from));
     return () => {
       unsubscribe();
       unhear();
