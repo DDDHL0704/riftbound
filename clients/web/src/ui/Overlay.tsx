@@ -6,12 +6,15 @@ import { SHORTCUTS } from "./table/shortcuts";
 import { revealedCards } from "../game/reveal";
 import { client } from "../net/client";
 import { enabledCandidate } from "../game/actions";
-import type { Prompt, Snapshot } from "../game/types";
+import type { GameEvent, Prompt, Snapshot } from "../game/types";
 import { cue } from "../game/sound";
 import { rewoundTo } from "./Rewind";
 import { chainTargets } from "../game/chainTargets";
 import { Coach, useFirstTip } from "./Guide";
 import { setStopAtEveryWindow, useStopAtEveryWindow } from "./table/hooks";
+import { flash, unitOn } from "./Stage";
+import { claim, setTeller, type Blow } from "./fx/gpu";
+import type { Cast } from "./fx/plan";
 
 const TEMPO: { action: string; label: string }[] = [
   { action: "PASS_PRIORITY", label: "让过" },
@@ -179,7 +182,7 @@ export function ChainArrows({ snapshot, meId }: { snapshot: Snapshot; meId: stri
   );
 }
 
-type Fx = { id: number; x: number; y: number; text: string; tone: "damage" | "destroy" | "score-me" | "score-opp" };
+type Fx = { id: number; x: number; y: number; /** Over fire: it stands out from that. */ lit: boolean; text: string; tone: "damage" | "destroy" | "score-me" | "score-opp" };
 type Burst = { id: number; x: number; y: number; tone: "hit" | "destroy" | "score-me" | "score-opp" | "play"; bits: { dx: number; dy: number; s: number; d: number }[] };
 
 /** Scatter of sparks for a burst; directions are spread evenly with a little jitter. */
@@ -189,15 +192,6 @@ function sparks(count: number, reach: number) {
     const r = reach * (0.55 + Math.random() * 0.45);
     return { dx: Math.cos(a) * r, dy: Math.sin(a) * r, s: 0.6 + Math.random() * 0.8, d: Math.random() * 0.08 };
   });
-}
-
-/** Restarts a one-shot CSS animation class on an element (used for hit shakes and score pops). */
-function flash(el: Element | null, cls: string, ms: number) {
-  if (!el) return;
-  el.classList.remove(cls);
-  void (el as HTMLElement).offsetWidth;
-  el.classList.add(cls);
-  setTimeout(() => el.classList.remove(cls), ms);
 }
 
 let fxSeq = 0;
@@ -216,6 +210,43 @@ export function EventFx({ meId }: { meId: string }) {
       const fresh = client.state.eventBatches.filter((b) => b.seq > lastSeq);
       if (!fresh.length) return;
       lastSeq = fresh[fresh.length - 1].seq;
+      // What the layer draws brings its own feedback, when it gets there.
+      const shown = fresh.map((b) => claim(b, meId));
+      show(
+        fresh.flatMap((b, i) => b.events.filter((e) => !shown[i].hitBy.has(e))),
+        shown.flatMap((s) => [...s.entered, ...s.cast]),
+      );
+    });
+    const tell = ({ at, unit, damage, killed, burnt }: Blow) => {
+      cue("hit");
+      if (killed) cue("destroy");
+      flash(unitOn(unit), "fx-hit", 520);
+      if (!at) return;
+      // Never off the top of the screen.
+      const y = Math.max(at.y, 92);
+      rise([{ id: ++fxSeq, x: at.x, y, lit: true, text: `−${damage}`, tone: "damage" }, ...(killed ? [{ id: ++fxSeq, x: at.x, y: y - 56, lit: true, text: "摧毁", tone: "destroy" as const }] : [])]);
+      if (killed && !burnt) burst([{ id: ++fxSeq, x: at.x, y, tone: "destroy", bits: sparks(16, 78) }]);
+    };
+    const wipe = () => {
+      setItems((cur) => (cur.length ? [] : cur));
+      setBursts((cur) => (cur.length ? [] : cur));
+      for (const el of document.querySelectorAll(".fx-hit")) el.classList.remove("fx-hit");
+    };
+    setTeller({ tell, wipe });
+    const rise = (next: Fx[]) => {
+      if (!next.length) return;
+      setItems((cur) => [...cur, ...next]);
+      // Each batch removes only its own marks, so a quick follow-up batch can't cancel the cleanup.
+      const ids = new Set(next.map((f) => f.id));
+      setTimeout(() => setItems((cur) => cur.filter((f) => !ids.has(f.id))), 1500);
+    };
+    const burst = (booms: Burst[]) => {
+      if (!booms.length) return;
+      setBursts((cur) => [...cur, ...booms]);
+      const done = new Set(booms.map((b) => b.id));
+      setTimeout(() => setBursts((cur) => cur.filter((b) => !done.has(b.id))), 1100);
+    };
+    const show = (events: GameEvent[], casts: Cast[]) => {
       const at = (...ids: unknown[]) => {
         for (const id of ids) {
           if (typeof id !== "string") continue;
@@ -235,9 +266,9 @@ export function EventFx({ meId }: { meId: string }) {
         if (!pos) return;
         const n = stacked.get(key) ?? 0;
         stacked.set(key, n + 1);
-        next.push({ id: ++fxSeq, x: pos.x, y: pos.y - n * 30, text, tone });
+        next.push({ id: ++fxSeq, x: pos.x, y: pos.y - n * 30, lit: false, text, tone });
       };
-      for (const e of fresh.flatMap((b) => b.events)) {
+      for (const e of events) {
         const p = e.payload ?? {};
         if (e.kind === "CARD_PLAYED") cue(p.playerId === meId ? "play" : "play-opp");
         else if (e.kind === "DAMAGE_APPLIED" && Number(p.damage) > 0) cue("hit");
@@ -264,24 +295,17 @@ export function EventFx({ meId }: { meId: string }) {
           boom(pos, tone, 14, 70);
           boom(at(`score:${p.playerId}`), tone, 10, 40);
           flash(node(`score:${p.playerId}`), "fx-pop", 700);
-        } else if (e.kind === "CARD_PLAYED" && p.playerId === meId && !p.playedFromStandby) {
+        } else if (e.kind === "CARD_PLAYED" && p.playerId === meId && !p.playedFromStandby && !casts.some((c) => c.id === p.sourceObjectId)) {
           // A standby card turns over where it lay instead (Stage.tsx).
           boom(at(p.sourceObjectId), "play", 10, 54);
         }
       }
-      if (booms.length) {
-        setBursts((cur) => [...cur, ...booms]);
-        const done = new Set(booms.map((b) => b.id));
-        setTimeout(() => setBursts((cur) => cur.filter((b) => !done.has(b.id))), 1100);
-      }
-      if (!next.length) return;
-      setItems((cur) => [...cur, ...next]);
-      // Each batch removes only its own marks, so a quick follow-up batch can't cancel the cleanup.
-      const ids = new Set(next.map((f) => f.id));
-      setTimeout(() => setItems((cur) => cur.filter((f) => !ids.has(f.id))), 1500);
-    });
+      burst(booms);
+      rise(next);
+    };
     return () => {
       unsubscribe();
+      setTeller(null);
     };
   }, [meId]);
 
@@ -301,7 +325,7 @@ export function EventFx({ meId }: { meId: string }) {
         </span>
       ))}
       {items.map((f) => (
-        <span key={f.id} className={`fx__item fx__item--${f.tone}`} style={{ left: f.x, top: f.y }}>
+        <span key={f.id} className={`fx__item fx__item--${f.tone}${f.lit ? " is-lit" : ""}`} style={{ left: f.x, top: f.y }}>
           {f.text}
         </span>
       ))}
@@ -398,10 +422,12 @@ export function Spotlight({ meId }: { meId: string }) {
       const fresh = client.state.eventBatches.filter((b) => b.seq > lastSeq);
       if (!fresh.length) return;
       lastSeq = fresh[fresh.length - 1].seq;
+      // A big unit is shown in the middle of the table as it enters (fx/GpuFx.tsx).
+      const entered = fresh.flatMap((b) => claim(b, meId).entered);
       for (const e of fresh.flatMap((b) => b.events)) {
         const p = e.payload ?? {};
         const cardNo = typeof p.cardNo === "string" ? p.cardNo : undefined;
-        if (e.kind !== "CARD_PLAYED" || !cardNo || p.playerId === meId || !cardInfo(cardNo)) continue;
+        if (e.kind !== "CARD_PLAYED" || !cardNo || p.playerId === meId || !cardInfo(cardNo) || entered.some((c) => c.id === p.sourceObjectId)) continue;
         setShown({ id: ++spotSeq, cardNo, verb: "对手打出" });
         clearTimeout(timer);
         timer = setTimeout(() => setShown(null), 1700);

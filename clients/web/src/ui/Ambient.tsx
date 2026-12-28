@@ -1,4 +1,4 @@
-import type { CSSProperties, PointerEvent } from "react";
+import type { CSSProperties } from "react";
 
 /** A small deterministic generator, so the motes sit in the same places on every render and reload. */
 function seeded(seed: number) {
@@ -68,26 +68,4 @@ export function Confetti() {
       ))}
     </div>
   );
-}
-
-/** Tilts a hand card toward the pointer and moves its glare; values live in CSS variables on the element. */
-export function tiltHandlers() {
-  return {
-    onPointerMove: (e: PointerEvent<HTMLElement>) => {
-      if (e.pointerType !== "mouse") return;
-      const el = e.currentTarget;
-      // Measure the card face, which lifts out of its fan slot on hover.
-      const r = (el.querySelector(".card") ?? el).getBoundingClientRect();
-      const px = (e.clientX - r.left) / r.width;
-      const py = (e.clientY - r.top) / r.height;
-      el.style.setProperty("--rx", `${((0.5 - py) * 14).toFixed(2)}deg`);
-      el.style.setProperty("--ry", `${((px - 0.5) * 16).toFixed(2)}deg`);
-      el.style.setProperty("--gx", `${(px * 100).toFixed(1)}%`);
-      el.style.setProperty("--gy", `${(py * 100).toFixed(1)}%`);
-    },
-    onPointerLeave: (e: PointerEvent<HTMLElement>) => {
-      const el = e.currentTarget;
-      for (const k of ["--rx", "--ry", "--gx", "--gy"]) el.style.removeProperty(k);
-    },
-  };
 }

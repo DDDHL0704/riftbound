@@ -373,7 +373,7 @@ export function DeckBuilder({ initial, onClose, onUse }: { initial: CustomDeck; 
           />
         </aside>
       </div>
-      {peek && <PeekImage cardNo={peek} className="db__peek" />}
+      {peek && <PeekImage cardNo={peek} className="db__peek" follow="pointed" />}
     </main>
   );
 }

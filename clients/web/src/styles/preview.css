@@ -88,6 +88,10 @@
 .hoverpreview__face {
   position: relative;
 }
+/* No line of text under the picture: the foil covers exactly the card. */
+.hoverpreview__face > img {
+  display: block;
+}
 /* Battlefields lie down: the portrait scan is turned so its text reads upright. */
 .hoverpreview__face--landscape {
   aspect-ratio: 1.398 / 1;

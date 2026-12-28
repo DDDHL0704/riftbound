@@ -25,8 +25,10 @@
 @import "./styles/ping.css";
 @import "./styles/art.css";
 @import "./styles/polish.css";
+@import "./styles/foil.css";
 @import "./styles/clock.css";
 @import "./styles/stage.css";
+@import "./styles/gpufx.css";
 @import "./styles/danmaku.css";
 @import "./styles/cheatsheet.css";
 @import "./styles/table-look.css";

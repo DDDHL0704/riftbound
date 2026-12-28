@@ -25,10 +25,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .packs__card.is-foil::after {
-    animation: none;
-  }
-  *,
+  *:not(.fx__item),
   *::before,
   *::after {
     animation-duration: 0.01ms !important;

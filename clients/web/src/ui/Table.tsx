@@ -28,11 +28,13 @@ import { damagePoolAt } from "../game/fieldMight";
 import { preloadArt } from "../game/art";
 import { cue } from "../game/sound";
 import type { Choice, GameObject, PlayCostQuote, Prompt, Snapshot, TableBattlefield } from "../game/types";
-import { Ambient, tiltHandlers } from "./Ambient";
+import { Ambient } from "./Ambient";
 import { Card, CardZoom, HoverPreview, onScreen, previewAnchor, type CardMark, type HoverHandler } from "./Card";
+import { handTilt } from "./Foil";
 import { GearTag } from "./GearTag";
 import { ChainArrows, Dock, EventFx, RevealShow, RewindFx, Spotlight } from "./Overlay";
 import { Flights, LastPlayed, Stage } from "./Stage";
+import { GpuFx } from "./fx/GpuFx";
 import { Danmaku } from "./Danmaku";
 import { useDisplayName } from "./Name";
 import { Rail } from "./Rail";
@@ -903,7 +905,6 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   useEffect(() => {
     if (over) setHistoryOf(null);
   }, [over]);
-  const tilt = tiltHandlers();
   const handRef = useRef<HTMLDivElement>(null);
   const handStep = useHandFit(handRef, me.zones.hand.length);
   // During the mulligan the server already holds the first turn's player as the turn player.
@@ -1089,7 +1090,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
                   className="hand__card"
                   key={id}
                   style={{ transform: `rotate(${angle}deg) translateY(${Math.abs(angle) * 1.6}px)`, ["--fan" as string]: `${angle}deg`, ["--i" as string]: i }}
-                  {...tilt}
+                  {...handTilt}
                 >
                   {renderObject(id, "hand")}
                 </div>
@@ -1213,6 +1214,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         />
 
         <ChainArrows snapshot={snapshot} meId={meId} />
+        <GpuFx snapshot={snapshot} meId={meId} batches={state.eventBatches} quiet={showMulligan || opening.active || Boolean(state.connectionNote)} game={`${state.roomId}:${gameNumber ?? 1}`} />
         <EventFx meId={meId} />
         <RewindFx meId={meId} />
         <Stage meId={meId} />

@@ -9,7 +9,7 @@ const load = async (file) => (await runnerImport(file, { configFile: false })).m
 const { answersOnTable, askedOnTable, namedCards, needsLayout, plainDecline, rescuedUnits, ruleChoiceParts, ruleChoiceTitle } = await load("./src/game/ruleChoice.ts");
 const { aimQuantity, answerRound, followedQuantity, forgetQuantity, halfFor, quantityChoice, quantityWords } = await load("./src/game/quantity.ts");
 // The decision box's cards are drawn without a browser: loading them only asks for the page's address and script tag.
-Object.assign(globalThis, { document: { querySelector: () => null }, location: new URL("http://127.0.0.1/") });
+Object.assign(globalThis, { document: { documentElement: { dataset: {} }, querySelector: () => null, addEventListener() {} }, location: new URL("http://127.0.0.1/") });
 const { duplicateBadges } = await load("./src/ui/table/cardChoice.ts");
 const { RuleChoiceBody } = await load("./src/ui/table/RuleChoice.tsx");
 const { PayPanel } = await load("./src/ui/table/PayPanel.tsx");

@@ -1,9 +1,12 @@
-import type { CSSProperties, MouseEvent, PointerEvent } from "react";
+import { useEffect, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
 import { motion } from "motion/react";
 import { cardInfo, COLOR_HEX, keywordReminder, liesDown, tokenizeEffect } from "../game/cards";
 import { boonCountOf, isStunned } from "../game/fieldMight";
+import { foilOf } from "../game/foil";
 import type { CardInfo, GameObject } from "../game/types";
 import { Art, LargeArt } from "./Art";
+import { Foil, useFoil, useShine, type Follow } from "./Foil";
+import { atRest } from "./fx/camera";
 
 /** paytap / payrecycle: a rune the play being looked at will exhaust or recycle (a preview, nothing sent yet). */
 /** linked: the same card is under the pointer in the decision box or on the board, so the two can be matched. */
@@ -18,7 +21,7 @@ export type HoverHandler = (cardNo: string | null, object?: GameObject, from?: E
  * edge, so its other cards and buttons stay in sight. There the room is on the left, the log is right behind the box.
  */
 export function previewAnchor(el: Element): DOMRect {
-  const at = el.getBoundingClientRect();
+  const at = atRest(el);
   const box = el.closest(".decide.is-side");
   return box ? new DOMRect(box.getBoundingClientRect().x, at.y, window.innerWidth, at.height) : at;
 }
@@ -30,9 +33,28 @@ export function previewAnchor(el: Element): DOMRect {
  */
 export type CardZoomTarget = { cardNo: string; object?: GameObject; from: Element };
 let zoomTo: ((z: CardZoomTarget) => void) | null = null;
+/** The finger that holds a card open. It turns the card then (Foil.tsx) and must not scroll the page: a scroll would take it away. */
+let holding = false;
+/** Cards open large. With none left the page scrolls again, though the finger may still be down: its card can leave play under it. */
+let zooms = 0;
 export function listenCardZoom(fn: (z: CardZoomTarget) => void) {
   zoomTo = fn;
+  const keep = (e: TouchEvent) => {
+    if (holding && zooms > 0 && e.cancelable) e.preventDefault();
+  };
+  // No finger is left on the screen, whatever the browser said or did not say of the one that held the card.
+  const free = (e: TouchEvent) => {
+    if (!e.touches.length) holding = false;
+  };
+  // There all along, not only once a card is open: Safari asks nobody who was not listening as the finger came down.
+  window.addEventListener("touchmove", keep, { passive: false });
+  window.addEventListener("touchend", free);
+  window.addEventListener("touchcancel", free);
   return () => {
+    window.removeEventListener("touchmove", keep);
+    window.removeEventListener("touchend", free);
+    window.removeEventListener("touchcancel", free);
+    holding = false;
     if (zoomTo === fn) zoomTo = null;
   };
 }
@@ -62,6 +84,7 @@ function holdToZoom(e: PointerEvent | globalThis.PointerEvent, target: CardZoomT
   const { pointerId, clientX: x0, clientY: y0 } = e;
   let open = false;
   const stop = () => {
+    if (open) holding = false;
     window.clearTimeout(timer);
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", end);
@@ -77,7 +100,7 @@ function holdToZoom(e: PointerEvent | globalThis.PointerEvent, target: CardZoomT
     if (open && u.type === "pointerup") swallowClick();
   };
   const timer = window.setTimeout(() => {
-    open = true;
+    open = holding = true;
     zoomTo?.(target);
   }, HOLD_MS);
   window.addEventListener("pointermove", move);
@@ -177,6 +200,8 @@ export function Card({ cardNo, object, size = "board", faceDown, peek, marks = [
         ) : (
           <CardFallback name={info?.name ?? no} cost={info?.cost} />
         )}
+        {/* Seen on the hand card under the mouse; a card on the table never shines, or the whole table would. */}
+        {size === "hand" && !hidden && info?.image && <Foil level={foilOf(info.rarity)} />}
         {peek && <span className="card__ribbon">待命</span>}
       </button>
       {/* Outside the card face: an exhausted card turns sideways, its numbers stay upright at the slot's corners. */}
@@ -209,12 +234,14 @@ export function Card({ cardNo, object, size = "board", faceDown, peek, marks = [
  * preview). A battlefield lies down so its text reads upright.
  */
 /** `info` stands in for the catalog's entry, for a card that is not in it (the gallery's preview cards). */
-export function PeekImage({ cardNo, className, info = cardInfo(cardNo) }: { cardNo: string | null; className: string; info?: CardInfo }) {
+export function PeekImage({ cardNo, className, info = cardInfo(cardNo), follow = "itself" }: { cardNo: string | null; className: string; info?: CardInfo; follow?: Follow }) {
+  const level = useShine(foilOf(info?.rarity));
+  const ref = useFoil(Boolean(level && info?.image), follow);
   if (!info?.image) return null;
-  if (!liesDown(info)) return <LargeArt className={className} src={info.image} alt={info.name} />;
   return (
-    <div className={`${className} peek--landscape`}>
-      <LargeArt src={info.image} alt={info.name} />
+    <div ref={ref} className={`${className} peek${liesDown(info) ? " peek--landscape" : ""}${level ? " foiled" : ""}`}>
+      <LargeArt src={info.image} alt={info.name} draggable={false} />
+      <Foil level={level} />
     </div>
   );
 }
@@ -303,7 +330,7 @@ export function HoverPreview({ cardNo, object, rect, docked, note }: { cardNo: s
       transition={{ duration: 0.14, ease: "easeOut" }}
       aria-hidden
     >
-      <PreviewFace cardNo={cardNo} />
+      <PreviewFace cardNo={cardNo} follow="pointed" />
       <PreviewState object={object} />
       {note && <p className="hoverpreview__note">{note}</p>}
       {keywords.length > 0 && glossSide && <Gloss keywords={keywords} className={`gloss--${glossSide}`} style={{ width: glossW }} />}
@@ -314,6 +341,10 @@ export function HoverPreview({ cardNo, object, rect, docked, note }: { cardNo: s
 /** A card opened large by a long press on touch; any tap closes it. */
 export function CardZoom({ cardNo, object, onClose }: { cardNo: string; object?: GameObject; onClose: () => void }) {
   const info = cardInfo(cardNo);
+  useEffect(() => {
+    zooms++;
+    return () => void zooms--;
+  }, []);
   if (!info) return null;
   const keywords = keywordsOf(info.effect);
   return (
@@ -328,7 +359,7 @@ export function CardZoom({ cardNo, object, onClose }: { cardNo: string; object?:
       transition={{ duration: 0.14 }}
     >
       <motion.div className="cardzoom__card" initial={{ scale: 0.92 }} animate={{ scale: 1 }} transition={{ duration: 0.16, ease: "easeOut" }}>
-        <PreviewFace cardNo={cardNo} />
+        <PreviewFace cardNo={cardNo} follow="held" />
         <PreviewState object={object} />
       </motion.div>
       {keywords.length > 0 && <Gloss keywords={keywords} className="gloss--zoom" />}
@@ -358,16 +389,19 @@ function Gloss({ keywords, className, style }: { keywords: { k: string; text: st
 }
 
 // Battlefield scans are portrait with the text turned clockwise; they lie down so they read upright.
-function PreviewFace({ cardNo }: { cardNo: string }) {
+function PreviewFace({ cardNo, follow }: { cardNo: string; follow: Follow }) {
   const info = cardInfo(cardNo);
+  const level = useShine(info?.image ? foilOf(info.rarity) : null);
+  const ref = useFoil(Boolean(level), follow);
   if (!info) return null;
   return (
-    <div className={`hoverpreview__face${liesDown(info) ? " hoverpreview__face--landscape" : ""}`}>
+    <div ref={ref} className={`hoverpreview__face${liesDown(info) ? " hoverpreview__face--landscape" : ""}${level ? " foiled" : ""}`}>
       {info.image ? (
         <Art src={info.image} large fallback={<div className="hoverpreview__fallback">{info.name}</div>} />
       ) : (
         <div className="hoverpreview__fallback">{info.name}</div>
       )}
+      <Foil level={level} />
       {info.errata && info.effect && (
         <p className="hoverpreview__errata">
           <b>中国区勘误</b>
