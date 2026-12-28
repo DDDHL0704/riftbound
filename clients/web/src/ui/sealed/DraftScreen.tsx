@@ -6,11 +6,13 @@ import { MIDSIZE_LARGE, preloadArt, smallArt } from "../../game/art";
 import { cardInfo, cardName, COLOR_HEX, isNeutralColor, useCards } from "../../game/cards";
 import { MAIN_CATEGORIES } from "../../game/decks";
 import { costBins, DRAFT_ROUNDS, draftSetsText, fanSpots, fitPack, gridSpots, packCards, packHeight, passedOn, passSide, type PackCard } from "../../game/draft";
+import { foilOf } from "../../game/foil";
 import { SEALED_MAIN_MIN } from "../../game/sealed";
 import { cue } from "../../game/sound";
 import type { DraftHand, DraftPick, Prompt, Snapshot } from "../../game/types";
 import { Art } from "../Art";
 import { CardZoom, EffectText, holdToRead, HoverPreview, listenCardZoom } from "../Card";
+import { Foil } from "../Foil";
 import { Name } from "../Name";
 import { packFace, useSetNames } from "../PackOpening";
 import { byCost, cardKey, DOMAIN_NAME, DOMAIN_ORDER, domainOf } from "./model";
@@ -287,7 +289,7 @@ function Pack({
           return (
             <motion.button
               key={c.key}
-              className={`draft__card${selected === c.copyId ? " is-picked" : ""}${c.foil ? " is-foil" : ""}`}
+              className={`draft__card${selected === c.copyId ? " is-picked" : ""}`}
               initial={false}
               animate={{ x, y, width, rotate, opacity: 1, scale: 1 }}
               exit={{ y: y + 40, scale: 0.5, opacity: 0 }}
@@ -303,7 +305,7 @@ function Pack({
               onBlur={() => onPeek(null)}
               {...holdToRead(c.cardNo)}
             >
-              <CardFace cardNo={c.cardNo} large={MIDSIZE_LARGE} />
+              <CardFace cardNo={c.cardNo} large={MIDSIZE_LARGE} foil={c.foil} />
             </motion.button>
           );
         })}
@@ -312,13 +314,14 @@ function Pack({
   );
 }
 
-function CardFace({ cardNo, large }: { cardNo: string; large?: boolean }) {
+function CardFace({ cardNo, large, foil }: { cardNo: string; large?: boolean; foil?: boolean }) {
   const info = cardInfo(cardNo);
   // The name shows until the picture has loaded over it.
   return (
     <span className="draft__face">
       <span className="draft__fallback">{cardName(cardNo)}</span>
       {info?.image && <Art src={info.image} large={large} fallback={null} />}
+      {foil && <Foil level={foilOf(info?.rarity, true)} />}
     </span>
   );
 }

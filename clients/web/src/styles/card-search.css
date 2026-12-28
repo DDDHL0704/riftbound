@@ -137,6 +137,7 @@
 }
 .cardsearch__art.peek--landscape {
   width: min(340px, 100%);
+  aspect-ratio: 1.398 / 1;
 }
 .cardsearch__peek .cardtext,
 .cardsearch__peek .cardtext__gloss {
