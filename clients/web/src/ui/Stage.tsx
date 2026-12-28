@@ -11,6 +11,7 @@ import type { PlayRecord } from "../game/plays";
 import { cue, dropPointCue } from "../game/sound";
 import type { Snapshot } from "../game/types";
 import { Art } from "./Art";
+import { claim } from "./fx/gpu";
 import type { HoverHandler } from "./Card";
 import { SHORTCUTS } from "./table/shortcuts";
 
@@ -28,15 +29,20 @@ type Mark = { id: number; at: Pos; kind: "clash" | "conquer" | "hold"; mine: boo
 let seq = 0;
 const vars = (v: Record<string, string | number>) => v as CSSProperties;
 
-function centre(el: Element | null | undefined): Pos | null {
+export function centre(el: Element | null | undefined): Pos | null {
   const r = el?.getBoundingClientRect();
   return r && r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
 }
-const byOid = (id: unknown) => (typeof id === "string" ? document.querySelector(`[data-oid="${CSS.escape(id)}"]`) : null);
+export const byOid = (id: unknown) => (typeof id === "string" ? document.querySelector<HTMLElement>(`[data-oid="${CSS.escape(id)}"]`) : null);
+/** A unit where it stands on the table, and not the same card in a hand or on a pile. */
+export const unitOn = (id: unknown) => {
+  const el = byOid(id);
+  return el?.matches(".obj") ? el : null;
+};
 
 const flashes = new WeakMap<Element, Map<string, number>>();
 /** Restarts a one-shot CSS animation class on an element, for `ms` or for good; the same one again, before the first has ended, plays in full. */
-function flash(el: Element | null, cls: string, ms?: number, style?: Record<string, string>) {
+export function flash(el: Element | null, cls: string, ms?: number, style?: Record<string, string>) {
   if (!(el instanceof HTMLElement)) return;
   const ends = flashes.get(el) ?? new Map<string, number>();
   clearTimeout(ends.get(cls));
@@ -60,11 +66,13 @@ export function Stage({ meId }: { meId: string }) {
       lastSeq = fresh[fresh.length - 1].seq;
       const nextBolts: Bolt[] = [];
       const nextMarks: Mark[] = [];
+      // A fire spell gathers where it was cast and flies when it resolves (fx/GpuFx.tsx).
+      const fires = fresh.flatMap((b) => claim(b, meId).cast);
       for (const e of fresh.flatMap((b) => b.events)) {
         const p = e.payload ?? {};
         if (e.kind === "STACK_ITEM_ADDED") {
           const targets = (Array.isArray(p.targetObjectIds) ? p.targetObjectIds : p.targetObjectId ? [p.targetObjectId] : []) as string[];
-          if (!targets.length) continue;
+          if (!targets.length || fires.some((c) => c.id === p.sourceObjectId)) continue;
           const mine = p.controllerId === meId;
           // A spell from the opponent's hidden hand starts from their side of the table.
           const from = centre(byOid(p.sourceObjectId)) ?? centre(document.querySelector(mine ? ".hand" : ".opp-hand"));
@@ -154,7 +162,7 @@ function standing(spot: Spot) {
   const el = (selector: string) => document.querySelector<HTMLElement>(selector);
   switch (spot.at) {
     case "card":
-      return byOid(spot.id) as HTMLElement | null;
+      return byOid(spot.id);
     case "back":
       return document.querySelectorAll<HTMLElement>(`[data-hand="${CSS.escape(spot.player)}"] > .opp-hand__card`)[spot.index];
     case "slot":
@@ -170,13 +178,14 @@ const turnOf = (el: Element | null | undefined) => {
   return (Math.atan2(m.b, m.a) * 180) / Math.PI;
 };
 
-function boxOf(place: HTMLElement): Box | null {
+export function boxOf(place: HTMLElement): Box | null {
   // The card as it shows: raised under the pointer, or lying on its side in a place that is wider.
   const el = place.querySelector<HTMLElement>(":scope > .card-slot > .card") ?? place;
   const at = centre(el);
   if (!at) return null;
-  // A replay's board is scaled down on a narrow screen. A gear tag or a pile's link is no card: its height is the width.
-  const board = el.closest<HTMLElement>(".board");
+  // A replay's board is scaled down on a narrow screen, and the camera of the effects moves the parts of the table closer
+  // (fx/camera.ts). A gear tag or a pile's link is no card: its height is the width.
+  const board = el.closest<HTMLElement>(".board > .side, .field, .board");
   const zoom = board ? board.getBoundingClientRect().width / board.offsetWidth : 1;
   return {
     ...at,
