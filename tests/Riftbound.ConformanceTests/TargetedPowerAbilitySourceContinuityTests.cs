@@ -64,7 +64,7 @@ public sealed class TargetedPowerAbilitySourceContinuityTests
         var captured = await FlockBeforeResponse(startsAsCopy);
         var power = captured.CardObjects["ALLY"].Power;
         var changed = OfficialInsightAndSpellLockTests.Restore(ChangeUnitFace(captured));
-        Assert.Equal(startsAsCopy ? 1L : 0L, Assert.Single(changed.StackItems).TargetedPowerAbility!.SourceFaceRevision);
+        Assert.Equal(startsAsCopy ? 1L : 0L, Assert.Single(changed.StackItems).SimpleActivation!.SourceFaceRevision);
         var done = await OfficialInsightAndSpellLockTests.ResolveTop(changed);
         Assert.Equal(power + 1, done.State.CardObjects["ALLY"].Power);
         Assert.Contains(CardObjectTags.Boon, done.State.CardObjects["ALLY"].Tags);
@@ -89,23 +89,23 @@ public sealed class TargetedPowerAbilitySourceContinuityTests
         await game.Act("P1", new PlayCardCommand("RESPONSE", response, ["UNIT"]));
         await game.Top();
         var item = Assert.Single(game.State.StackItems);
-        var context = Assert.IsType<TargetedPowerAbilityContext>(item.TargetedPowerAbility);
+        var context = Assert.IsType<SimpleActivationContext>(item.SimpleActivation);
         if (startsAsCopy)
         {
             Assert.False(game.State.CardObjects.ContainsKey("UNIT"));
-            var ceased = Assert.IsType<CeasedTargetedPowerSource>(context.CeasedSource);
+            var ceased = Assert.IsType<CeasedSimpleActivationSource>(context.CeasedSource);
             foreach (var forged in new[] {
                 context with { CeasedSource = null },
                 context with { SourceTokenFactoryCardNo = null },
                 context with { SourceTokenFactoryCardNo = P6TokenFactoryCatalog.BombTokenCardNo },
-                context with { SourceGeneration = context.SourceGeneration + 1 },
+                context with { Source = new("UNIT", context.Source.Generation + 1) },
                 context with { SourceFaceRevision = context.SourceFaceRevision + 1 },
-                context with { CeasedSource = ceased with { CardNo = "OGN·001/298" } },
-                context with { CeasedSource = ceased with { DepartedTick = context.AcquiredTick } },
+                context with { CeasedSource = ceased with { TokenFactoryCardNo = P6TokenFactoryCatalog.BombTokenCardNo } },
+                context with { CeasedSource = ceased with { DepartedTick = context.AcquiredTick - 1 } },
                 context with { CeasedSource = ceased with { DepartedTick = game.State.Tick + 1 } } })
                 Assert.Contains(MatchRecoveryValidator.ValidateComponentStateAndViews(game.State with {
-                    StackItems = [item with { TargetedPowerAbility = forged }] }),
-                    error => error.Contains("targeted power ability", StringComparison.Ordinal));
+                    StackItems = [item with { SimpleActivation = forged }] }),
+                    error => error.Contains("printed activation", StringComparison.Ordinal));
         }
         else
         {
@@ -116,7 +116,7 @@ public sealed class TargetedPowerAbilitySourceContinuityTests
             Assert.Equal("HIDDEN", publicSkill["sourceVisibility"]);
             Assert.Equal(item.CardNo, publicSkill["cardNo"]);
             Assert.Equal(item.EffectKind, publicSkill["effectKind"]);
-            Assert.DoesNotContain("targetedPowerAbility", publicSkill.Keys);
+            Assert.DoesNotContain("simpleActivation", publicSkill.Keys);
             Assert.DoesNotContain("ceasedSource", publicSkill.Keys);
         }
         await game.Top();
@@ -135,9 +135,9 @@ public sealed class TargetedPowerAbilitySourceContinuityTests
         var state = ChangeUnitFace(await FlockBeforeResponse(startsAsCopy: true));
         var item = Assert.Single(state.StackItems);
         var forged = state with { StackItems = [item with {
-            TargetedPowerAbility = item.TargetedPowerAbility! with { SourceFaceRevision = revision } }] };
+            SimpleActivation = item.SimpleActivation! with { SourceFaceRevision = revision } }] };
         Assert.Contains(MatchRecoveryValidator.ValidateComponentStateAndViews(forged),
-            error => error.Contains("targeted power ability", StringComparison.Ordinal));
+            error => error.Contains("printed activation", StringComparison.Ordinal));
     }
 
     [Theory]

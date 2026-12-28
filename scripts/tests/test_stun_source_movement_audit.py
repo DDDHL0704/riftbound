@@ -24,11 +24,14 @@ class StunSourceMovementAuditTests(unittest.TestCase):
         card = card or self.card()
         return audit.audit_clause(card, audit.card_clauses(card)[0], sources or self.sources)['status']
 
-    def remove_actual_consumer(self, filename, token):
+    def remove_actual_consumer(self, filename, token, occurrence=None):
         sources = copy.copy(self.sources); sources.files = dict(self.sources.files)
         path = 'src/Riftbound.Engine/' + filename
         self.assertIn(token, sources.files[path])
-        sources.files[path] = sources.files[path].replace(token, 'REMOVED_ACTUAL_STUN_MOVEMENT_CONSUMER')
+        parts = sources.files[path].split(token)
+        sources.files[path] = parts[0] + ''.join(
+            ('REMOVED_ACTUAL_STUN_MOVEMENT_CONSUMER' if occurrence is None or i == occurrence else token) + part
+            for i, part in enumerate(parts[1:]))
         sources.files[path] += '\n    private static void UnusedStunMovementDecoy() { ' + token + '; }\n'
         return sources
 
@@ -84,9 +87,10 @@ class StunSourceMovementAuditTests(unittest.TestCase):
                 self.assertEqual('missing', self.status(sources=self.remove_actual_consumer(filename, token)))
 
     def test_every_actual_stun_producer_must_call_the_observer_in_its_resolver(self):
-        for filename in ['CoreRuleEngine.BorrowedExhaust.cs', 'CoreRuleEngine.MovedEnemyStun.cs',
-                         'CoreRuleEngine.PaidUnitStun.cs', 'CoreRuleEngine.SimpleActivatedAbilities.cs',
-                         'CoreRuleEngine.TargetedPowerAbility.cs', 'CoreRuleEngine.UnitEntryTriggers.cs',
-                         'CoreRuleEngine.UnitEventBoonInstructions.cs', 'CoreRuleEngine.cs']:
-            with self.subTest(filename=filename):
-                self.assertEqual('missing', self.status(sources=self.remove_actual_consumer(filename, 'CaptureStunObservers(')))
+        for path, text in self.sources.files.items():
+            if not path.startswith('src/Riftbound.Engine/CoreRuleEngine') or path.endswith('.StunObservers.cs'):
+                continue
+            for i in range(text.count('CaptureStunObservers(')):
+                with self.subTest(path=path, occurrence=i):
+                    changed = self.remove_actual_consumer(Path(path).name, 'CaptureStunObservers(', i)
+                    self.assertEqual('missing', self.status(sources=changed))
