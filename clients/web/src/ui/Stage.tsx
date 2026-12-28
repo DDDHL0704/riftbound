@@ -66,7 +66,7 @@ export function Stage({ meId }: { meId: string }) {
       lastSeq = fresh[fresh.length - 1].seq;
       const nextBolts: Bolt[] = [];
       const nextMarks: Mark[] = [];
-      // A fire spell gathers where it was cast and flies when it resolves (fx/GpuFx.tsx).
+      // A fire spell gathers where it was cast and flies when it resolves (fx/spell).
       const fires = fresh.flatMap((b) => claim(b, meId).cast);
       for (const e of fresh.flatMap((b) => b.events)) {
         const p = e.payload ?? {};

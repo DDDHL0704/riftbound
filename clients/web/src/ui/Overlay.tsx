@@ -422,7 +422,7 @@ export function Spotlight({ meId }: { meId: string }) {
       const fresh = client.state.eventBatches.filter((b) => b.seq > lastSeq);
       if (!fresh.length) return;
       lastSeq = fresh[fresh.length - 1].seq;
-      // A big unit is shown in the middle of the table as it enters (fx/GpuFx.tsx).
+      // A big unit is shown in the middle of the table as it enters (fx/entrance).
       const entered = fresh.flatMap((b) => claim(b, meId).entered);
       for (const e of fresh.flatMap((b) => b.events)) {
         const p = e.payload ?? {};

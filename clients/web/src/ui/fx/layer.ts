@@ -1,12 +1,12 @@
 import { motionSpeed } from "../../game/motion";
-import { BALL, BOOM, BURN, FINISH, LARGER, LIGHT, NOISE, QUAD, RAYS, RING, SHADE, SHINE, SMALLER, SPECK, SPECK_LOOK } from "./shaders";
+import { LOOKS } from "./looks";
+import { FINISH, LARGER, NOISE, QUAD, SMALLER, SPECK, SPECK_LOOK } from "./shaders";
 
 /*
  * The effects layer: one canvas over the whole page, drawn by the graphics card. It knows nothing about cards or rules;
- * effects.ts says what is to be seen. While nothing plays it is taken off the page and no frame runs.
+ * the effects say what is to be seen. While nothing plays it is taken off the page and no frame runs.
  */
 
-const LOOKS = { shade: SHADE, light: LIGHT, ring: RING, rays: RAYS, shine: SHINE, ball: BALL, boom: BOOM, burn: BURN };
 export type Look = keyof typeof LOOKS;
 export type Values = Record<string, number | readonly number[] | WebGLTexture>;
 export type Rgb = readonly [number, number, number];

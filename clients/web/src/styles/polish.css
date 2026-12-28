@@ -264,7 +264,7 @@
 
 /* ---------- impacts ---------- */
 
-/* Its card, not all of it: the unit itself may be held where it was (ui/fx/GpuFx.tsx). The arrival stays listed, or it
+/* Its card, not all of it: the unit itself may be held where it was (ui/fx/neighbours.ts). The arrival stays listed, or it
    would play again afterwards. */
 .obj.fx-hit > .card-slot {
   animation:
