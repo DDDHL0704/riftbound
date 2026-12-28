@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
@@ -15,12 +16,12 @@ public sealed class TargetedPowerAbilitySourceContinuityTests
                 Hand = state.PlayerZones["P1"].Hand.Where(id => id != "UNIT").ToArray() } } };
     }
 
-    private static MatchState AsCopy(MatchState state)
+    internal static MatchState AsCopy(MatchState state, string id = "UNIT")
         => state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
-            ["UNIT"] = state.CardObjects["UNIT"] with {
+            [id] = state.CardObjects[id] with {
                 TokenFactoryCardNo = P6TokenFactoryCatalog.ImageTokenCardNo,
-                CopyFaceTransitions = [new(0, state.CardObjects["UNIT"].ObjectGeneration,
-                    P6TokenFactoryCatalog.ImageTokenCardNo, state.CardObjects["UNIT"].CardNo!)] } } };
+                CopyFaceTransitions = [new(0, state.CardObjects[id].ObjectGeneration,
+                    P6TokenFactoryCatalog.ImageTokenCardNo, state.CardObjects[id].CardNo!)] } } };
 
     private static MatchState ChangeUnitFace(MatchState state)
     {
@@ -230,5 +231,57 @@ public sealed class TargetedPowerAbilitySourceContinuityTests
         var forged = state with { StackItems = [item with { TargetedPowerAbility = forgedContext }] };
         Assert.Contains(MatchRecoveryValidator.ValidateComponentStateAndViews(forged),
             error => error.Contains("targeted power ability", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("UNL-001/219", 3, true)]
+    [InlineData("UNL-001/219", 3, false)]
+    [InlineData("RAD·027/167", 2, true)]
+    [InlineData("RAD·027/167", 2, false)]
+    public async Task CopiedUnitLeavesBeforeOrAfterItsPowerSkillResolves(string cardNo, int bonus, bool beforeResolution)
+    {
+        const string response = "OGN·104/298";
+        var initial = EquipChainTests.Response(AsCopy(PutUnitInBase(VenUnitEntryBasicTests.Position(cardNo))), response);
+        if (cardNo == "RAD·027/167")
+        {
+            var ally = initial.CardObjects["ALLY"];
+            initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
+                ["ALLY"] = ally with { Tags = [..ally.Tags, CardObjectTags.Boon] } } };
+        }
+        var game = new Driver(initial);
+        var power = initial.CardObjects["ALLY"].Power;
+        var ability = Assert.Single(P4ActivatedAbilityCatalog.GetAll(), a => a.SourceCardNo == cardNo);
+        await game.Act("P1", new ActivateAbilityCommand("UNIT", ability.AbilityId, ["ALLY"]));
+        if (!beforeResolution) await game.Top();
+        await game.Act("P1", new PlayCardCommand("RESPONSE", response, ["UNIT"]));
+        await game.Top();
+        Assert.False(game.State.CardObjects.ContainsKey("UNIT"));
+        if (beforeResolution) await game.Top();
+        AssertResolvedModifier(game, "UNIT", power + bonus);
+        await game.ColdCheckpoint();
+        await game.Act("P1", new EndTurnCommand());
+        Assert.Equal(power, game.State.CardObjects["ALLY"].Power);
+        await game.Replay();
+    }
+
+    internal static void AssertResolvedModifier(Driver game, string sourceId, int power)
+    {
+        var ally = game.State.CardObjects["ALLY"];
+        Assert.Equal(power, ally.Power);
+        var modifier = Assert.Single(ally.UntilEndOfTurnPowerModifiers);
+        Assert.Equal(sourceId, modifier.CeasedSource?.Source.ObjectId);
+        Assert.False(game.State.CardObjects.ContainsKey(sourceId));
+        foreach (var view in new[] { game.SnapshotFor("P2"), ResolutionResult.BuildSpectatorSnapshot(game.State) })
+        {
+            var snapshot = JsonSerializer.SerializeToElement(view, JsonSerializerOptions.Web);
+            var objects = snapshot.GetProperty("players").GetProperty("P1").GetProperty("objects");
+            Assert.False(objects.TryGetProperty(sourceId, out _));
+            Assert.Equal(power, objects.GetProperty("ALLY").GetProperty("effectivePower").GetInt32());
+            Assert.DoesNotContain("ceasedSource", snapshot.GetRawText());
+        }
+        var missing = game.State with { CardObjects = new Dictionary<string, CardObjectState>(game.State.CardObjects) {
+            ["ALLY"] = ally with { UntilEndOfTurnPowerModifiers = [modifier with { CeasedSource = null }] } } };
+        Assert.Contains(MatchRecoveryValidator.ValidateComponentStateAndViews(missing),
+            error => error.Contains("power modifier") && error.Contains("source object"));
     }
 }

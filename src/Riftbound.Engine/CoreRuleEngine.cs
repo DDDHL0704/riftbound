@@ -26714,7 +26714,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     resultingPower,
                     appliedOrder,
                     snapshotMight) { ChosenNegativeMight = replacement,
-                        CeasedSource = stackItem.BorrowedExhaust?.Borrower.CeasedSource })
+                        CeasedSource = SelfAbilitySourceRules.ModifierSource(stackItem) })
                 .ToArray();
         var nextTargetState = targetState with
         {
@@ -26755,7 +26755,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         string sourcePath,
         int requestedPowerDelta,
         int resultingPower,
-        int minimumPower = 0)
+        int minimumPower = 0,
+        CeasedSelfAbilitySource? ceasedSource = null)
     {
         var appliedPowerDelta = resultingPower - targetState.Power;
         var appliedOrder = appliedPowerDelta == 0 ? 0 : NextPowerModifierAppliedOrder(targetState);
@@ -26782,7 +26783,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     requestedPowerDelta,
                     minimumPower,
                     resultingPower,
-                    appliedOrder))
+                    appliedOrder) { CeasedSource = ceasedSource })
                 .ToArray();
 
         return targetState with

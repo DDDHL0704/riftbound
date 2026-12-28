@@ -87,18 +87,45 @@ public sealed partial class CoreRuleEngine
                 : context is { Kind: "ENEMY_ATTACK_MIGHT", AffectedUnit: { } affected }
                 && departed.Contains(affected.ObjectId) && before.CardObjects[affected.ObjectId].ObjectGeneration == affected.Generation
                 ? context with { AffectedUnitCeasedToExist = true } : context;
+        // CN 186.1, 355.9.c: the token disappears. Capture its last identity at departure
+        // for both pending movement skills and modifiers that have already resolved.
+        CeasedSelfAbilitySource? DepartingSource(string id, string cardNo)
+        {
+            var source = before.CardObjects[id];
+            var factory = source.TokenFactoryCardNo ?? source.CardNo;
+            return P6TokenFactoryCatalog.IsUnitTokenFactory(factory)
+                ? new(new(id, source.ObjectGeneration), cardNo, source.CopyFaceTransitions?.Count ?? 0,
+                    result.State.Tick, factory!, result.State.Tick) : null;
+        }
+        MovementObserverContext? BindMovement(string id, MovementObserverContext? movement)
+            => movement is { Kind: TriggerKinds.UnitMovedOtherFriendlyPowerModifier }
+                && departed.Contains(id) && before.CardObjects[id].ObjectGeneration == movement.SourceGeneration
+                ? movement with { CeasedSource = DepartingSource(id, movement.CardNo) } : movement;
         var state = result.State with { ObjectLocations = result.State.ObjectLocations
             .Where(e => !departed.Contains(e.Key)).ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal),
             StackItems = result.State.StackItems.Select(i => BindSimpleSource(i with {
                 StandbyObserver = MarkCeasedStandbyUnit(before, result.State, departed, i.StandbyObserver),
+                MovementObserver = BindMovement(i.SourceObjectId, i.MovementObserver),
                 FieldContext = Invalidate(i.SourceObjectId, i.FieldContext),
                 HeldContext = MarkCeasedUnitHeld(before, departed, i.SourceObjectId, i.HeldContext) })).ToArray(),
             PendingEffectPlay = result.State.PendingEffectPlay is { } pending
                 ? pending with { Parent = BindSimpleSource(pending.Parent) } : null,
             TriggerQueue = result.State.TriggerQueue.Select(t => t with {
                 StandbyObserver = MarkCeasedStandbyUnit(before, result.State, departed, t.StandbyObserver),
+                MovementObserver = BindMovement(t.SourceObjectId, t.MovementObserver),
                 FieldContext = Invalidate(t.SourceObjectId, t.FieldContext),
                 HeldContext = MarkCeasedUnitHeld(before, departed, t.SourceObjectId, t.HeldContext) }).ToArray() };
+        Dictionary<string, CardObjectState>? updated = null;
+        foreach (var (target, card) in state.CardObjects)
+        {
+            var modifiers = card.UntilEndOfTurnPowerModifiers;
+            if (modifiers.Count == 0 || !modifiers.Any(m => m.SourceObjectId is { } id && departed.Contains(id))) continue;
+            updated ??= state.CardObjects.ToDictionary();
+            updated[target] = card with { UntilEndOfTurnPowerModifiers = modifiers.Select(m =>
+                m.SourceObjectId is { } id && departed.Contains(id) && m.SourceCardNo is { } face
+                    ? m with { CeasedSource = DepartingSource(id, face) } : m).ToArray() };
+        }
+        if (updated is not null) state = state with { CardObjects = updated };
         // Preserve the originally declared participant identities. The current
         // resolution's before-state proves these missing objects were tokens;
         // recovery never invents a live unit to replace a ceased participant.

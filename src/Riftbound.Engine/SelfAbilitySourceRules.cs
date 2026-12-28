@@ -8,6 +8,18 @@ public sealed record CeasedSelfAbilitySource(ObjectBinding Source, string CardNo
 
 internal static class SelfAbilitySourceRules
 {
+    // A modifier can outlive both its skill on the chain and the token that produced it.
+    internal static CeasedSelfAbilitySource? ModifierSource(StackItemState item)
+    {
+        if (item.TargetedPowerAbility?.CeasedSource is { } power)
+            return new(power.Source, power.CardNo, power.FaceRevision, power.AcquiredTick,
+                power.TokenFactoryCardNo, power.DepartedTick);
+        if (item.SimpleActivation is { CeasedSource: { } ceased } simple)
+            return new(simple.Source, item.CardNo, simple.SourceFaceRevision, simple.AcquiredTick,
+                ceased.TokenFactoryCardNo, ceased.DepartedTick);
+        return item.BorrowedExhaust?.Borrower.CeasedSource ?? item.MovementObserver?.CeasedSource;
+    }
+
     internal static bool ValidResolvedModifier(MatchState state, PowerModifierLedgerEntry modifier)
         => modifier.CeasedSource is { } source && modifier.Duration == "UNTIL_END_OF_TURN"
             && modifier.SourceObjectId == source.Source.ObjectId && modifier.SourceCardNo == source.CardNo

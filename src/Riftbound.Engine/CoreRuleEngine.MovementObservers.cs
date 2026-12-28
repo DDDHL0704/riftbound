@@ -29,6 +29,8 @@ public sealed record MovementObserverContext(string CardNo, string Kind, long So
     public long? SourceFaceRevision { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? CapturedTick { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CeasedSelfAbilitySource? CeasedSource { get; init; }
 }
 public sealed record MovementDiscardInlineContext(ObjectBinding DiscardedCard, string CardNo, int Types,
     int BranchType, long CreatedAtTick);
@@ -101,6 +103,12 @@ public sealed partial class CoreRuleEngine
     internal static bool ValidMovementObserver(MatchState state, MovementObserverContext c, string effect,
         string controller, string source, string? cardNo = null)
         => ValidMovementObserver(c, effect, controller, source, cardNo)
+            && (c.CeasedSource is not { } ceased
+                ? c.Kind != TriggerKinds.UnitMovedOtherFriendlyPowerModifier || state.CardObjects.ContainsKey(source)
+                : c.Kind == TriggerKinds.UnitMovedOtherFriendlyPowerModifier
+                    && SelfAbilitySourceRules.Valid(state, new(source, c.SourceGeneration), c.CardNo,
+                        ceased.FaceRevision, ceased.AcquiredTick, ceased.TokenFactoryCardNo, ceased,
+                        usesPrintedFace: true, ceasedAsCost: true))
             && (c.SelectedPlayerId is null || state.Seats.ContainsKey(c.SelectedPlayerId))
             && (c.Kind != MovedEnemyStunKind || ValidMovedEnemyStunSource(state, c, source))
             && (c.Kind != TriggerKinds.FriendlyUnitMovedFromHereMayFollow || ValidFriendlyMovementFollowSource(state, c, source))
@@ -111,7 +119,8 @@ public sealed partial class CoreRuleEngine
             && (c.RuleTextInstanceId is null || id.EndsWith(":" + c.RuleTextInstanceId, StringComparison.Ordinal));
 
     internal static MovementObserverContext? PublicMovementObserver(MovementObserverContext? c)
-        => c is null || c.Origin is null ? c : c with { RuleTextInstanceId = null, Origin = null };
+        => c is null || c.Origin is null && c.CeasedSource is null ? c
+            : c with { RuleTextInstanceId = null, Origin = null, CeasedSource = null };
 
     internal static bool ValidMovementDiscardChoice(MatchState state)
     {
