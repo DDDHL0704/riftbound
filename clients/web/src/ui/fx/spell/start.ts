@@ -19,7 +19,7 @@ import { SHADOW } from "./shadow";
 import type { Thrown } from "./thrown";
 import { WIND } from "./wind";
 
-export const MAGIC: Record<Color, Magic> = { red: FIRE, blue: LIGHTNING, green: WIND, orange: ROCK, purple: SHADOW, yellow: HOLY };
+const MAGIC: Record<Color, Magic> = { red: FIRE, blue: LIGHTNING, green: WIND, orange: ROCK, purple: SHADOW, yellow: HOLY };
 
 /** What a spell did already, but is seen and told only when it gets there. */
 type Due = {
@@ -111,6 +111,12 @@ export class Spells implements Kind {
       if (ball.waits()) ball.leave();
       this.balls.delete(id);
     }
+  }
+
+  /** Seconds until a spell gets to a card, from when it is shown; 0 with nothing on its way there: its ball had gone out by then. */
+  arrives(target: string) {
+    for (const [hit, { ball }] of this.flying) if (ball && hit.target === target) return MAGIC[hit.color].flight;
+    return 0;
   }
 
   /** Numbers, sounds and all: once for each hit, now. */

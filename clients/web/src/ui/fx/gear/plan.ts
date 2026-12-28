@@ -6,8 +6,8 @@ export type GearMoments = {
   forged: { id: string; turned: boolean }[];
   /** Gear that was put on a unit, whatever did that; one after the other, only the last counts. */
   worn: { gear: string; unit: string }[];
-  /** Gear that was destroyed. `by`: the card that did it. */
-  scrapped: { gear: string; by: string }[];
+  /** Gear that was destroyed. */
+  scrapped: string[];
 };
 
 const ENTERS = ["EQUIPMENT_PLAYED_TO_BASE", "EQUIPMENT_PLAYED_TO_BATTLEFIELD", "EQUIPMENT_TOKEN_CREATED"];
@@ -22,7 +22,7 @@ export function planGear(events: GameEvent[]): GearMoments {
     if (kind === "CARD_PLAYED" && p.playedFromStandby) turned.add(text(p.sourceObjectId));
     else if (ENTERS.includes(kind)) forged.push({ id: gear, turned: turned.has(gear) });
     else if (kind === "EQUIPMENT_ATTACHED") worn.set(gear, text(p.unitObjectId));
-    else if (kind === "EQUIPMENT_DESTROYED") scrapped.push({ gear: text(p.targetObjectId), by: text(p.sourceObjectId) });
+    else if (kind === "EQUIPMENT_DESTROYED") scrapped.push(text(p.targetObjectId));
   }
   return { forged, worn: [...worn].map(([gear, unit]) => ({ gear, unit })), scrapped };
 }

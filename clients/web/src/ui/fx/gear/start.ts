@@ -2,8 +2,8 @@ import { cardInfo } from "../../../game/cards";
 import { flightTime } from "../../../game/flights";
 import { motionSpeed } from "../../../game/motion";
 import type { Snapshot } from "../../../game/types";
-import { boxOf, byOid, unitOn } from "../../Stage";
-import { still } from "../board";
+import { boxOf, byOid } from "../../Stage";
+import { inPlay, still } from "../board";
 import type { Kind } from "../kind";
 import type { Box, Scene } from "../kit";
 import type { Rgb } from "../layer";
@@ -12,7 +12,7 @@ import type { Held, Neighbours, Rows } from "../neighbours";
 import type { Moments } from "../plan";
 import { remains, type Remains } from "../remains";
 import { Shatter } from "../shatter";
-import { MAGIC } from "../spell/start";
+import type { Spells } from "../spell/start";
 import { Clasp, Glint } from "./look";
 import { wornBox } from "./worn";
 
@@ -27,30 +27,30 @@ export class Gear implements Kind {
   private coming = new Set<number>();
   private breaking: Shatter[] = [];
 
-  constructor(private neighbours: Neighbours) {}
+  constructor(
+    private neighbours: Neighbours,
+    /** They start before this. */
+    private spells: Pick<Spells, "arrives">,
+  ) {}
 
   before(plans: Moments[], was: Snapshot, now: Snapshot, old: Scene | null) {
     this.neighbours.before(old);
     const forged = plans.flatMap((p) => p.forged).map((gear) => ({ ...gear, seen: Boolean(byOid(gear.id)) }));
     const worn = plans.flatMap((p) => p.worn).map((w) => ({ ...w, from: boxAt(old, byOid(w.gear)) }));
-    const hits = plans.flatMap((p) => p.hits);
     const rows: Rows = new Map();
     const scrapped = plans
       .flatMap((p) => p.scrapped)
-      .flatMap(({ gear, by }) => {
-        const lay = unitOn(gear);
+      .flatMap((gear) => {
+        const lay = inPlay(gear);
         const card = lay ? remains(old, lay) : pinned(old, gear);
         if (!card) return [];
         if (lay) this.neighbours.note(rows, lay);
-        // A spell that was aimed at it is on its way there first.
-        const spell = hits.find((h) => h.target === gear && h.source === by);
-        return [{ card, lay, wait: spell ? MAGIC[spell.color].flight : 0, colors: colorsOf(was, gear) }];
+        return [{ gear, card, lay, colors: colorsOf(was, gear) }];
       });
     return (scene: Scene) => {
       const { layer } = scene;
-      const at = (id: string) => () => boxAt(scene, unitOn(id));
       for (const { id, turned, seen } of forged) {
-        const place = unitOn(id);
+        const place = inPlay(id);
         // Put on a unit at once, it lights up that.
         if (!place) continue;
         // In the stead of the frame that spreads from every card that is new on the board (gpufx.css).
@@ -58,21 +58,25 @@ export class Gear implements Kind {
         const wait = seen && !turned ? GLIDE : (turned ? flightTime({ revealed: true }) : 0) / (motionSpeed() === "fast" ? 2 : 1);
         const timer = window.setTimeout(() => {
           this.coming.delete(timer);
-          layer.play(new Glint(layer.now, at(id), colorsOf(now, id)));
+          const slot = kept(() => inPlay(id));
+          layer.play(new Glint(layer.now, () => boxAt(scene, slot()), colorsOf(now, id)));
         }, wait * 1000);
         this.coming.add(timer);
       }
-      for (const { gear, unit, from } of worn) layer.play(new Clasp(layer.now, from, () => boxAt(scene, byOid(gear)), at(unit), colorsOf(now, gear), () => leaves(byOid(gear))));
+      for (const { gear, unit, from } of worn) {
+        const tag = kept(() => tagOn(unit, gear));
+        layer.play(new Clasp(layer.now, from, () => boxAt(scene, tag()), () => boxAt(scene, tag()?.closest<HTMLElement>(".obj") ?? null), colorsOf(now, gear), () => leaves(tag())));
+      }
 
       const held: Held = { cards: new Set(), rows: new Map(), going: 0 };
-      for (const { card, lay, wait, colors } of scrapped) {
+      for (const { gear, card, lay, colors } of scrapped) {
         this.breaking = layer.playing(this.breaking);
         if (this.breaking.length >= BREAKING[layer.spare ? "spare" : "full"]) break;
         if (lay) held.going++;
         const over = () => {
           if (lay && !--held.going) this.neighbours.release(held);
         };
-        const pieces = new Shatter(scene, card, { wait, edge: colors[0], pieces: 11, speed: 0.75, lasts: 0.42, crack: 0.04, over });
+        const pieces = new Shatter(scene, card, { wait: this.spells.arrives(gear), edge: colors[0], pieces: 11, speed: 0.75, lasts: 0.42, crack: 0.04, over });
         layer.play(pieces);
         this.breaking.push(pieces);
       }
@@ -91,6 +95,18 @@ const boxAt = (scene: Scene | null, el: HTMLElement | null): Box | null => {
   const at = el && boxOf(el);
   return at && still(scene, at);
 };
+
+/** An element that is asked for every frame, and looked for again only once it has left the page. */
+function kept(find: () => HTMLElement | null) {
+  let el: HTMLElement | null = null;
+  return () => (el = el?.isConnected ? el : find());
+}
+
+/** The tag of gear on the unit that wears it; null once another one does, or none. */
+function tagOn(unit: string, gear: string) {
+  const tag = byOid(gear);
+  return inPlay(unit)?.contains(tag) ? tag : null;
+}
 
 const colorsOf = (board: Snapshot, id: string): [Rgb, Rgb] => lightOf(cardInfo(Object.values(board.players).map((p) => p.objects[id]).find(Boolean)?.cardNo)?.colors ?? []);
 

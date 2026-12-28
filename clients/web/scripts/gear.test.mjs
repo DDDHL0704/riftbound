@@ -6,7 +6,10 @@ import { runnerImport } from "vite";
 
 Object.assign(globalThis, {
   window: globalThis,
+  innerWidth: 1440,
   innerHeight: 900,
+  DOMMatrix: class { a = 1; b = 0; },
+  getComputedStyle: () => ({}),
   HTMLElement: class {},
   CSS: { escape: (s) => s },
   addEventListener() {},
@@ -15,12 +18,31 @@ Object.assign(globalThis, {
 });
 /** What lies on the page, by id. */
 let page = {};
-globalThis.document = { hidden: false, documentElement: { dataset: {} }, addEventListener() {}, querySelector: (s) => page[/data-oid="(.+)"/.exec(s)?.[1]] ?? null, querySelectorAll: () => [] };
+/** A place on the page that has one class, inside another. */
+const node = (name, parentElement = null) => ({
+  parentElement,
+  dataset: {},
+  isConnected: true,
+  offsetWidth: 74,
+  offsetHeight: 104,
+  matches: (selector) => selector.split(", ").includes(`.${name}`),
+  closest(selector) {
+    return this.matches(selector) ? this : (parentElement?.closest(selector) ?? null);
+  },
+  contains(other) {
+    return Boolean(other) && (other === this || this.contains(other.parentElement));
+  },
+  querySelector: () => null,
+  getBoundingClientRect: () => ({ left: 100, top: 600, width: 74, height: 104 }),
+});
+const atBase = () => node("obj", node("base"));
+const inHand = () => node("obj", node("hand__card"));
+globalThis.document = { hidden: false, createElement: () => ({ style: {}, remove() {} }), documentElement: { dataset: {} }, addEventListener() {}, querySelector: (s) => page[/data-oid="(.+)"/.exec(s)?.[1]] ?? null, querySelectorAll: () => [] };
 
 // All of them in one go: each import has a state of its own.
-const files = ["ui/fx/plan", "ui/fx/gear/start", "ui/fx/gear/look", "dev/scene"].map((name) => `export * from "/src/${name}.ts";`).join("");
+const files = ["ui/fx/plan", "ui/fx/gear/start", "ui/fx/gear/look", "ui/fx/spell/start", "dev/scene"].map((name) => `export * from "/src/${name}.ts";`).join("");
 const together = { name: "together", resolveId: (id) => (id === "together" ? id : null), load: (id) => (id === "together" ? files : null) };
-const { planMoments, Gear, Glint, Clasp, PLAYS } = (await runnerImport("together", { configFile: false, plugins: [together] })).module;
+const { planMoments, Gear, Glint, Clasp, Spells, PLAYS } = (await runnerImport("together", { configFile: false, plugins: [together] })).module;
 
 /** What a local server sent in a match where gear was played, put on units and destroyed: the preview's round. */
 const round = PLAYS.gear.steps;
@@ -35,10 +57,7 @@ test("each moment is told once", () => {
     { gear: "A-HAND-1", unit: "A-HAND-3" },
     { gear: "A-HAND-2", unit: "A-BASE-1" },
   ]);
-  assert.deepEqual(all("scrapped"), [
-    { gear: "A-HAND-2", by: "B-HAND-2" },
-    { gear: "B-HAND-1", by: "A-HAND-4" },
-  ]);
+  assert.deepEqual(all("scrapped"), ["A-HAND-2", "B-HAND-1"]);
 });
 
 test("tokens count, face down gear is known to turn over, and only the last unit counts", () => {
@@ -53,42 +72,82 @@ test("tokens count, face down gear is known to turn over, and only the last unit
   assert.deepEqual(worn, [{ gear: "G", unit: "V" }]);
 });
 
-test("gear that a spell destroys waits for that spell, at the base and on a unit", () => {
-  const red = () => ({ category: "法术", colors: ["red"], effect: "" });
-  for (const { events } of round) {
-    const { scrapped, hits } = planMoments(events ?? [], "你", red);
-    for (const { gear, by } of scrapped) assert.ok(hits.some((h) => h.target === gear && h.source === by && h.deed === "touch"));
-  }
-});
-
 const neighbours = { before() {}, note() {}, hold() {}, release() {}, check() {} };
+const nothing = { arrives: () => 0 };
 const board = { players: {} };
 const after = (ms) => new Promise((done) => setTimeout(done, ms));
-/** Puts one card on the board and tells how many effects it starts, after `ms`. */
-async function plays(gear, events, ms) {
-  let played = 0;
-  const scene = { layer: { now: 0, play: () => played++ }, camera: { still: (at) => at } };
+/** Puts cards on the board and gives the effects that starts, after `ms`. */
+async function plays(gear, events, cards, ms = 30) {
+  const played = [];
+  const scene = { layer: { now: 0, play: (effect) => played.push(effect) }, camera: { still: (at) => at } };
   page = {};
   const start = gear.before([plan(events)], board, board, scene);
-  const slot = { matches: () => true, dataset: {} };
-  page = { G: slot };
+  page = cards;
   start(scene);
-  return { slot, count: async () => (await after(ms), played) };
+  gear.started?.();
+  await after(ms);
+  return played;
 }
+const still = { draw() {}, speck() {} };
 const came = [{ kind: "EQUIPMENT_PLAYED_TO_BASE", payload: { equipmentObjectId: "G" } }];
+const attached = [{ kind: "EQUIPMENT_ATTACHED", payload: { equipmentObjectId: "G", unitObjectId: "U" } }];
 
 test("gear that comes into play lights up once, in the stead of the frame of a new card", async () => {
-  const { slot, count } = await plays(new Gear(neighbours), came, 30);
-  assert.equal(slot.dataset.lit, "");
-  assert.equal(await count(), 1);
+  const G = atBase();
+  assert.equal((await plays(new Gear(neighbours, nothing), came, { G })).length, 1);
+  assert.equal(G.dataset.lit, "");
 });
 
 test("none for what the layer does not show, and none after the table was put right at once", async () => {
-  assert.equal(await (await plays(new Gear(neighbours), [], 30)).count(), 0);
-  const gear = new Gear(neighbours);
-  const { count } = await plays(gear, came, 30);
-  gear.finish();
-  assert.equal(await count(), 0);
+  assert.equal((await plays(new Gear(neighbours, nothing), [], { G: atBase() })).length, 0);
+  const gear = new Gear(neighbours, nothing);
+  gear.started = () => gear.finish();
+  assert.equal((await plays(gear, came, { G: atBase() })).length, 0);
+});
+
+test("its light does not follow it to a hand", async () => {
+  const G = atBase();
+  const [glint] = await plays(new Gear(neighbours, nothing), came, { G });
+  assert.equal(glint.frame(0, still), true);
+  G.isConnected = false;
+  page = { G: inHand() };
+  assert.equal(glint.frame(0.05, still), false);
+  assert.equal((await plays(new Gear(neighbours, nothing), came, { G: inHand() })).length, 0);
+});
+
+test("a unit lights up only as long as it wears the gear", async () => {
+  const wears = async () => {
+    const U = atBase();
+    const G = node("obj__gear-item", U);
+    const [clasp] = await plays(new Gear(neighbours, nothing), attached, { U, G });
+    assert.equal(clasp.frame(0, still), true);
+    G.isConnected = false;
+    return { U, clasp };
+  };
+  for (const now of [node("obj__gear-item", atBase()), atBase(), inHand()]) {
+    const { U, clasp } = await wears();
+    page = { U, G: now };
+    assert.equal(clasp.frame(0.05, still), false);
+  }
+});
+
+test("gear waits for the spell that breaks it, and not for one whose ball went out before", () => {
+  const red = () => ({ category: "法术", colors: ["red"], effect: "" });
+  const cast = round.findIndex(({ events }) => (events ?? []).some((e) => e.kind === "CARD_PLAYED" && e.payload.sourceObjectId === "A-HAND-4"));
+  const breaks = round.findIndex(({ events }) => plan(events ?? []).scrapped.includes("B-HAND-1"));
+  const waits = (seconds) => {
+    const layer = { now: 0, spare: true, speck() {}, draw() {}, play() {}, playing: (effects) => effects };
+    const scene = { layer, camera: { still: (at) => at, jolt() {} }, cards: { append() {}, querySelector: () => ({}) } };
+    const spells = new Spells(neighbours);
+    page = { "B-HAND-1": atBase() };
+    for (const i of [cast, breaks]) {
+      spells.before([planMoments(round[i].events, "你", red)], round[i - 1].snapshot, round[i].snapshot, scene)(scene);
+      if (i === cast) layer.now += seconds;
+    }
+    return spells.arrives("B-HAND-1");
+  };
+  assert.ok(waits(0.6) > 0.3);
+  assert.equal(waits(3), 0);
 });
 
 /** How long an effect draws, in frames of a sixtieth of a second. */
