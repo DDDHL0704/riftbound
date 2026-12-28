@@ -137,12 +137,16 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource, Tim
         await using var command = new NpgsqlCommand("update player_identity set key_hash=@key where handle=@handle", connection);
         command.Parameters.AddWithValue("handle", handle);
         command.Parameters.AddWithValue("key", keyHash);
-        return await command.ExecuteNonQueryAsync(cancellationToken) == 1 ? PlayerIdentityStatus.Verified : PlayerIdentityStatus.UnknownHandle;
+        cancellationToken.ThrowIfCancellationRequested();
+        return await command.ExecuteNonQueryAsync(CancellationToken.None) == 1 ? PlayerIdentityStatus.Verified : PlayerIdentityStatus.UnknownHandle;
     }
 
     public async ValueTask<PlayerIdentityStatus> ChangeKeyAsync(string handle, string oldHash, string newHash, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        // The hub must revoke the other sessions after a password change.
+        cancellationToken.ThrowIfCancellationRequested();
+        cancellationToken = CancellationToken.None;
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         string hash;
         bool banned;
@@ -177,6 +181,9 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource, Tim
                 ? PlayerIdentityStatus.UnknownHandle : PlayerIdentityStatus.Verified;
 
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        // The hub also renames live seats and revokes connections under the old handle.
+        cancellationToken.ThrowIfCancellationRequested();
+        cancellationToken = CancellationToken.None;
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         try
         {
@@ -276,7 +283,8 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource, Tim
         command.Parameters.AddWithValue("reason", NpgsqlDbType.Text, (object?)reason ?? DBNull.Value);
         command.Parameters.AddWithValue("until", NpgsqlDbType.TimestampTz, (object?)untilUtc?.ToUniversalTime() ?? DBNull.Value);
         command.Parameters.AddWithValue("actor", NpgsqlDbType.Text, (object?)actor ?? DBNull.Value);
-        return await command.ExecuteNonQueryAsync(cancellationToken) == 1 ? PlayerIdentityStatus.Verified : PlayerIdentityStatus.UnknownHandle;
+        cancellationToken.ThrowIfCancellationRequested();
+        return await command.ExecuteNonQueryAsync(CancellationToken.None) == 1 ? PlayerIdentityStatus.Verified : PlayerIdentityStatus.UnknownHandle;
     }
 
     public async ValueTask<IReadOnlyList<PlayerIdentityRecord>> ListAsync(string[] onlineHandles, CancellationToken cancellationToken)

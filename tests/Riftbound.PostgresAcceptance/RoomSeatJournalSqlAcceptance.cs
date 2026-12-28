@@ -20,6 +20,7 @@ internal static class RoomSeatJournalSqlAcceptance
         foreach (var atomicFirst in new[] { true, false }) await RunAtomicity(atomicFirst);
         await RejectNonAtomicDurableJournal();
         await RejectMetadataOnlyCurrentRoom();
+        await DisconnectDuringRoomWrites(source);
 
         async Task RunAtomicity(bool atomicFirst)
         {
@@ -233,7 +234,7 @@ internal static class RoomSeatJournalSqlAcceptance
                 Check(current!.AuthoritativeState!.Phase == MatchPhases.Mulligan, "Original legal opening must reach mulligan.");
                 var openingFirst = current.AuthoritativeState.ActivePlayerId;
                 var openingSecond = current.AuthoritativeState.OpeningSecondActionPlayerId!;
-                await Submit(openingFirst, "keep-first", new MulliganCommand([]));
+                await Submit(openingFirst, "keep-first", new MulliganCommand([]), disconnect: true);
                 await Submit(openingSecond, "keep-second", new MulliganCommand([]));
                 var before = current!.AuthoritativeState!;
                 await File.WriteAllTextAsync(Path.Combine(folder, "input-client-forgery-after-start.json"), JsonSerializer.Serialize(new { actor = first, intent = "client-forged-seat", raw = forgedRaw }, json));
@@ -275,15 +276,56 @@ internal static class RoomSeatJournalSqlAcceptance
                 await Capture("server-seat-" + actor);
             }
             async Task Deck(string actor) => await Submit(actor, "deck", new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo, deck.MainDeck, deck.RuneDeck, deck.Battlefields));
-            async Task Submit(string actor, string intent, GameCommand command)
+            async Task Submit(string actor, string intent, GameCommand command, bool disconnect = false)
             {
                 var raw = JsonSerializer.SerializeToElement(command, command.GetType(), json);
                 await File.WriteAllTextAsync(Path.Combine(folder, $"input-{commands + 1:D2}-client.json"), JsonSerializer.Serialize(new { actor, intent, raw }, json));
                 var result = command switch {
                     SubmitDeckCommand submit => await session.SubmitDeckAsync(actor, intent, submit, raw, default),
                     ReadyCommand => await session.ReadyAsync(actor, intent, raw, default),
+                    _ when disconnect => await SubmitAcrossDisconnect(actor, intent, command, raw),
                     _ => await session.SubmitAsync(actor, intent, command, raw, default) };
-                Check(result.Accepted, result.ErrorMessage ?? "Original command rejected."); await Capture(intent + "-" + actor);
+                Check(result.Accepted, result.ErrorMessage ?? "Original command rejected.");
+                var live = session.SnapshotFor(actor);
+                await Capture(intent + "-" + actor);
+                if (disconnect)
+                {
+                    Check(MatchStateHasher.Hash(result.State) == MatchStateHasher.Hash(current!.AuthoritativeState!)
+                        && MatchStateHasher.HashValue(live) == MatchStateHasher.HashValue(current.PlayerViews[actor].Snapshot),
+                        "Disconnected command and stored checkpoint differ.");
+                    // Capture has replaced the live session with a cold recovery.
+                    var retry = await session.SubmitAsync(actor, intent, command, raw, default);
+                    Check(retry.Accepted && retry.ServerTick == result.ServerTick && journal.Entries.Count == commands,
+                        "Recovered session did not recognize the disconnected command.");
+                }
+            }
+            async Task<ResolutionResult> SubmitAcrossDisconnect(string actor, string intent, GameCommand command, JsonElement raw)
+            {
+                // Hold only this room's row until PostgreSQL sees the journal write waiting, before COMMIT.
+                await using var connection = await source.OpenConnectionAsync();
+                await using var transaction = await connection.BeginTransactionAsync();
+                await using var hold = new NpgsqlCommand("select 1 from matches where match_id = @room for update", connection, transaction);
+                hold.Parameters.AddWithValue("room", room);
+                Check(await hold.ExecuteScalarAsync() is 1, "Missing room to lock.");
+                using var disconnect = new CancellationTokenSource();
+                var pending = session.SubmitAsync(actor, intent, command, raw, disconnect.Token);
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                await using var waiting = new NpgsqlCommand("""
+                    select exists (select from pg_locks where not granted and pg_backend_pid() = any(pg_blocking_pids(pid)))
+                    """, connection, transaction);
+                while (await waiting.ExecuteScalarAsync(timeout.Token) is not true)
+                    await Task.Delay(10, timeout.Token);
+                disconnect.Cancel();
+                await transaction.RollbackAsync();
+
+                var result = await pending;
+                var reconnected = await session.ReconnectPlayerAsync(actor, tokens[actor], default);
+                tokens[actor] = reconnected.ReconnectToken;
+                var retry = await session.SubmitAsync(actor, intent, command, raw, default);
+                Check(result.Accepted && retry.Accepted && retry.ServerTick == result.ServerTick
+                    && MatchStateHasher.Hash(retry.State) == MatchStateHasher.Hash(result.State)
+                    && journal.Entries.Count == commands + 1, "Reconnect changed or repeated the disconnected command.");
+                return result;
             }
             async Task Capture(string label)
             {
@@ -332,6 +374,72 @@ internal static class RoomSeatJournalSqlAcceptance
                 await using var gzip = new GZipStream(stream, CompressionLevel.SmallestSize);
                 await JsonSerializer.SerializeAsync(gzip, frame, json);
             }
+        }
+    }
+
+    private static async Task DisconnectDuringRoomWrites(NpgsqlDataSource source)
+    {
+        var room = RoomIdentifiers.Canonicalize("room-disconnect-" + Guid.NewGuid().ToString("N"));
+        const string actor = "seat-a";
+        var players = new PostgresMatchPlayerStore(source);
+        var recovery = new PostgresMatchRecoveryStore(source);
+        var storage = new PostgresDevelopmentMatchStore(source);
+        InMemoryMatchSessionRegistry Registry() => new(new CoreRuleEngine(), new PostgresMatchJournal(source), recovery, players);
+        var registry = Registry();
+        var session = await registry.GetOrCreateAsync(room, default);
+        var original = await session.EnsurePlayerAsync(actor, default);
+        var rotated = await DisconnectDuring(token => session.ReconnectPlayerAsync(actor, original.ReconnectToken, token));
+        Check(await players.HasReconnectTokenHashAsync(room, actor, ReconnectTokenHasher.Hash(rotated.ReconnectToken), default)
+            && !await players.HasReconnectTokenHashAsync(room, actor, ReconnectTokenHasher.Hash(original.ReconnectToken), default),
+            "Disconnected rotation did not replace the stored token.");
+        await RejectOldToken(session);
+        registry = Registry();
+        (session, _) = await registry.ReconnectAsync(room, actor, rotated.ReconnectToken, default);
+        await RejectOldToken(session);
+
+        var closed = await DisconnectDuring(token => registry.CloseUnfinishedRoomAsync(room,
+            write => storage.DeleteUnfinishedAsync(room, null, write), token));
+        Check(closed == DevelopmentMatchRemoval.Removed && await registry.FindAsync(room, default) is null
+            && await Registry().IsClosedRoomAsync(room, default), "Disconnected closure left the room available.");
+        try
+        {
+            await session.ReadyAsync(actor, "after-close", null, default);
+            throw new Exception("A stale session still accepted commands after closure.");
+        }
+        catch (MatchSessionException error) when (error.Code == ErrorCodes.MatchNotFound) { }
+        await using var exists = source.CreateCommand("select 1 from matches where match_id = @room");
+        exists.Parameters.AddWithValue("room", room);
+        Check(await exists.ExecuteScalarAsync() is null, "A stale session recreated the removed room.");
+
+        async Task RejectOldToken(IMatchSession live)
+        {
+            try
+            {
+                await live.ReconnectPlayerAsync(actor, original.ReconnectToken, default);
+                throw new Exception("The live session still recognized the replaced token.");
+            }
+            catch (MatchSessionException error) when (error.Code == ErrorCodes.InvalidReconnectToken) { }
+        }
+
+        async Task<T> DisconnectDuring<T>(Func<CancellationToken, ValueTask<T>> write)
+        {
+            // Both writes lock this match. Cancel only once PostgreSQL confirms the transaction is waiting.
+            await using var connection = await source.OpenConnectionAsync();
+            await using var transaction = await connection.BeginTransactionAsync();
+            await using var hold = new NpgsqlCommand("select 1 from matches where match_id = @room for update", connection, transaction);
+            hold.Parameters.AddWithValue("room", room);
+            Check(await hold.ExecuteScalarAsync() is 1, "Missing room to lock.");
+            using var disconnect = new CancellationTokenSource();
+            var pending = write(disconnect.Token);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await using var waiting = new NpgsqlCommand("""
+                select exists (select from pg_locks where not granted and pg_backend_pid() = any(pg_blocking_pids(pid)))
+                """, connection, transaction);
+            while (await waiting.ExecuteScalarAsync(timeout.Token) is not true)
+                await Task.Delay(10, timeout.Token);
+            disconnect.Cancel();
+            await transaction.RollbackAsync();
+            return await pending;
         }
     }
 

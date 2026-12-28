@@ -51,7 +51,8 @@ public sealed class PostgresTournamentStore(NpgsqlDataSource dataSource) : ITour
         command.Parameters.Add("settings", NpgsqlDbType.Jsonb).Value = JsonSerializer.Serialize(state.Settings, Json);
         try
         {
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            await command.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
             if (state.Status == TournamentStatus.Registration) Interlocked.Increment(ref registeringCount);
             return state;
         }
@@ -129,9 +130,13 @@ public sealed class PostgresTournamentStore(NpgsqlDataSource dataSource) : ITour
         AddResultWrites(batch, original, next);
         try
         {
+            // The lobby keeps a live count of tournaments open for registration.
+            var closesRegistration = original.Status == TournamentStatus.Registration && next.Status != TournamentStatus.Registration;
+            cancellationToken.ThrowIfCancellationRequested();
+            if (closesRegistration) cancellationToken = CancellationToken.None;
             await batch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-            if (original.Status == TournamentStatus.Registration && next.Status != TournamentStatus.Registration)
+            if (closesRegistration)
                 Interlocked.Decrement(ref registeringCount);
             return next;
         }

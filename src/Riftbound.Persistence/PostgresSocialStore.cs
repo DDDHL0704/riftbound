@@ -63,6 +63,9 @@ public sealed class PostgresSocialStore(NpgsqlDataSource dataSource) : ISocialSt
     {
         owner = Normalize(owner); other = Normalize(other);
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        // After removal the hub must drop live friend subscriptions and recheck spectators.
+        cancellationToken.ThrowIfCancellationRequested();
+        cancellationToken = CancellationToken.None;
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         if (!await LockRegisteredAccountsAsync(connection, transaction, cancellationToken, owner, other).ConfigureAwait(false))
             return false;

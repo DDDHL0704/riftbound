@@ -227,7 +227,8 @@ test("阿兹尔: a unit without any is asked for nothing more", () => {
 });
 
 test("阿兹尔: the computer names 武装 of the unit it takes, and none for one without", () => {
-  const board = { players: { 甲: { objects: Object.fromEntries([["BARE", 1], ["ONE", 2], ["TWO", 3]].map(([objectId, effectivePower]) => [objectId, { objectId, controllerId: "甲", effectivePower }])), runePool: { mana: 0, power: 0 } } }, timing: { turnPlayerId: "甲" } };
+  // He is at a battlefield, they are at home.
+  const board = { players: { 甲: { objects: Object.fromEntries([["SPELL", 6, "BATTLEFIELD"], ["BARE", 1, "BASE"], ["ONE", 2, "BASE"], ["TWO", 3, "BASE"]].map(([objectId, effectivePower, zone]) => [objectId, { objectId, controllerId: "甲", effectivePower, location: { zone } }])), runePool: { mana: 0, power: 0 } } }, timing: { turnPlayerId: "甲" } };
   const seen = new Set(["easy", "normal"].flatMap((level) => Array.from({ length: 100 }, () => decide(swapPrompt(swap), board, "甲", level)[0].cmd.targetObjectIds.join())));
   const legal = ["BARE", "ONE,SWORD", "TWO,AXE", "TWO,SHIELD"];
   assert.ok([...seen].every((x) => legal.includes(x)) && seen.size === legal.length, [...seen].join(" | "));
