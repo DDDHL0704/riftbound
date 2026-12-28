@@ -66,7 +66,7 @@ export function Stage({ meId }: { meId: string }) {
       lastSeq = fresh[fresh.length - 1].seq;
       const nextBolts: Bolt[] = [];
       const nextMarks: Mark[] = [];
-      // A fire spell gathers where it was cast and flies when it resolves (fx/spell).
+      // A spell gathers where it was cast and flies when it resolves (fx/spell).
       const fires = fresh.flatMap((b) => claim(b, meId).cast);
       for (const e of fresh.flatMap((b) => b.events)) {
         const p = e.payload ?? {};
@@ -158,7 +158,7 @@ type Leaving = Flight & { start: Box };
 type Flying = Leaving & { id: number; slot: HTMLElement | null; end: Box; wait: number; ends: number };
 
 /** What stands at a spot now: a card or a gear's tag, one back of a face-down hand, a standby card or a pile. */
-function standing(spot: Spot) {
+export function standing(spot: Spot) {
   const el = (selector: string) => document.querySelector<HTMLElement>(selector);
   switch (spot.at) {
     case "card":

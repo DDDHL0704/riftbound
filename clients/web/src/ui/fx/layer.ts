@@ -11,8 +11,10 @@ export type Look = keyof typeof LOOKS;
 export type Values = Record<string, number | readonly number[] | WebGLTexture>;
 export type Rgb = readonly [number, number, number];
 
-/** What a speck is (shaders.ts, SPECK_LOOK). Smoke and ash cover what is below them, the others only add light. */
-export const KIND = { spark: 0, ember: 1, smoke: 2, ash: 3, fire: 4, glint: 5 } as const;
+/** What a speck is (shaders.ts, SPECK_LOOK). */
+export const KIND = { spark: 0, ember: 1, smoke: 2, ash: 3, fire: 4, glint: 5, leaf: 6, stone: 7 } as const;
+/** These cover what is below them, the others only add light. */
+const COVERS: readonly string[] = ["smoke", "ash", "leaf", "stone"];
 export type Speck = {
   kind: keyof typeof KIND;
   x: number;
@@ -141,7 +143,7 @@ export class Layer {
       if (!program.at.has(key)) program.at.set(key, gl.getUniformLocation(program.id, key));
       const at = program.at.get(key)!;
       if (typeof value === "number") gl.uniform1f(at, value);
-      else if (Array.isArray(value)) value.length === 2 ? gl.uniform2fv(at, value) : gl.uniform3fv(at, value);
+      else if (Array.isArray(value)) value.length === 2 ? gl.uniform2fv(at, value) : value.length === 3 ? gl.uniform3fv(at, value) : gl.uniform4fv(at, value);
       else {
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(gl.TEXTURE_2D, value as WebGLTexture);
@@ -224,6 +226,11 @@ export class Layer {
     this.frameId = requestAnimationFrame(this.tick);
   }
 
+  /** Those of them that still play. */
+  playing<E extends Effect>(effects: E[]) {
+    return effects.filter((e) => this.effects.includes(e));
+  }
+
   /** Ends everything at once: the layer is empty. */
   stop() {
     cancelAnimationFrame(this.frameId);
@@ -268,7 +275,7 @@ export class Layer {
     this.specks.set([x, y, vx, vy, born, life, drag, fall, size, grown, Math.random(), KIND[kind], ...tint, stray], at * FIELDS);
     this.out = Math.max(this.out, at + 1);
     this.aliveUntil = Math.max(this.aliveUntil, born + life);
-    if (kind === "smoke" || kind === "ash") this.coverUntil = Math.max(this.coverUntil, born + life);
+    if (COVERS.includes(kind)) this.coverUntil = Math.max(this.coverUntil, born + life);
     this.fresh = true;
   }
 
@@ -319,7 +326,11 @@ export class Layer {
     // What covers goes below what shines, but its specks are only known once the effects have run: they show a frame later.
     if (this.now < this.coverUntil) this.drawSpecks(1);
     gl.bindVertexArray(this.quads);
-    const over = [...this.effects].filter((e) => !e.frame(this.now, this));
+    const run = (effects: Effect[]) => effects.filter((e) => !e.frame(this.now, this));
+    const before = [...this.effects];
+    const over = run(before);
+    // What begins as another ends is there at once: a ball and its blow leave no dark frame between them.
+    over.push(...run(this.effects.filter((e) => !before.includes(e))));
     this.drawSpecks(0);
     this.finish();
     for (const e of over) {

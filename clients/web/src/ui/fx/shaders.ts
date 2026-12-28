@@ -127,7 +127,7 @@ void main() {
   o = vec4(uColor * (rim * uRim + inside * (gleam * .8 * step(.001, uGleam) * step(uGleam, .999) + flash * uFlash)), 0.);
 }`;
 
-/** Sparks, embers, flames, smoke, ash and glints. Where each one is follows from its start alone, so nothing is worked out per frame. */
+/** Sparks, embers, flames, smoke, ash, glints, leaves and stones. Where each one is follows from its start alone, so nothing is worked out per frame. */
 export const SPECK = `#version 300 es
 in vec2 aCorner;
 in vec4 aFrom, aLife, aLook, aTint;
@@ -140,7 +140,7 @@ flat out float vKind, vSeed;
 out float vAge;
 void main() {
   float t = uTime - aLife.x, age = t / aLife.y;
-  bool covers = aLook.w > 1.5 && aLook.w < 3.5;
+  bool covers = aLook.w > 1.5 && aLook.w < 3.5 || aLook.w > 5.5;
   if (t < 0. || age >= 1. || covers != (uCover > .5)) { gl_Position = vec4(2., 2., 0., 1.); return; }
   float drag = aLife.z, seed = aLook.z;
   vec2 at = aFrom.xy + aFrom.zw * (1. - exp(-drag * t)) / drag + vec2(0., aLife.w * t * t * .5);
@@ -159,6 +159,12 @@ void main() {
     float a = seed * 6.28 + t * (seed - .5) * (aLook.w > 2.5 && aLook.w < 3.5 ? 9. : 2.4);
     along = vec2(cos(a), sin(a));
     if (aLook.w > 4.5) along = vec2(1., 0.);
+    if (aLook.w > 5.5) {
+      a = seed * 6.28 + t * (seed - .5) * (aLook.w > 6.5 ? 14. : 9.);
+      along = vec2(cos(a), sin(a));
+      // A leaf turns over and over as it flies.
+      if (aLook.w < 6.5) half_.y *= .4 + .6 * abs(cos(t * (4. + seed * 6.) + seed * 9.));
+    }
   }
   vP = aCorner;
   if (aLook.w < .5) vP.x *= half_.x / half_.y;
@@ -204,6 +210,23 @@ void main() {
     float body = 1. - d - (n - .3) * (.55 + vAge * 1.5);
     float heat = smoothstep(0., .75, body) * mix(1.15, .5, vAge);
     o = vec4(flame(heat) * smoothstep(0., .25, left) * vTint.rgb, 0.);
+  } else if (vKind > 5.5 && vKind < 6.5) {
+    // A leaf: pointed at both ends, a light rib, one half in the shade.
+    float wide = .46 * (1. - vP.x * vP.x) * (1. + .25 * vP.x);
+    float a = smoothstep(.1, -.04, abs(vP.y) - wide) * smoothstep(0., .3, left);
+    float rib = exp(-pow(vP.y / .05, 2.)) * .5;
+    o = vec4(vTint.rgb * (vP.y < 0. ? 1. : .58) * (.75 + rib + .4 * vSeed) * a, a);
+  } else if (vKind > 6.5) {
+    // A stone: cut off by a few planes, each with its own light.
+    float d = -9., lit = 0.;
+    for (int i = 0; i < 7; i++) {
+      float n = fract(sin(float(i) * 12.9898 + vSeed * 78.233) * 43758.5453);
+      float way = float(i) * .8976 + vSeed * 6.28 + (n - .5) * .7;
+      float e = dot(vP, vec2(cos(way), sin(way))) - .48 - .36 * n;
+      if (e > d) { d = e; lit = n; }
+    }
+    float a = smoothstep(.05, -.05, d) * smoothstep(0., .25, left);
+    o = vec4(vTint.rgb * (.4 + lit * 1.1) * (1. + .5 * smoothstep(-.14, 0., d)) * a, a);
   } else {
     // A glint: a four-pointed star.
     vec2 q = abs(vP);
