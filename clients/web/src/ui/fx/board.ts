@@ -1,6 +1,6 @@
 import { standbySpot } from "../../game/flights";
 import type { GameEvent, Snapshot } from "../../game/types";
-import { boxOf, byOid, centre, standing, unitOn } from "../Stage";
+import { boxOf, byOid, centre, standing } from "../Stage";
 import type { Box, Scene } from "./kit";
 import type { Cast } from "./plan";
 
@@ -14,11 +14,10 @@ export function lies({ players }: Snapshot, id: string) {
   return "";
 }
 
-/** A card that lies at a base or a battlefield; null for one in a hand, which is on the page in the same way. */
-export function inPlay(id: string) {
-  const el = unitOn(id);
-  return el?.closest(".base, .field") ? el : null;
-}
+export const inPlay = (id: string) => {
+  const el = byOid(id);
+  return el?.matches(".base__units > .obj, .field__row > .obj") ? el : null;
+};
 
 /** Where a point that shows on the screen now lies on the table at rest. */
 export const still = <P extends { x: number; y: number; w?: number }>(scene: Scene | null, at: P) => scene?.camera.still(at) ?? at;

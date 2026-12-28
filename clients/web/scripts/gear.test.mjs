@@ -25,7 +25,11 @@ const node = (name, parentElement = null) => ({
   isConnected: true,
   offsetWidth: 74,
   offsetHeight: 104,
-  matches: (selector) => selector.split(", ").includes(`.${name}`),
+  matches: (selector) =>
+    selector.split(", ").some((one) => {
+      const [own, inside] = one.split(" > ").reverse();
+      return own === `.${name}` && (!inside || parentElement?.matches(inside));
+    }),
   closest(selector) {
     return this.matches(selector) ? this : (parentElement?.closest(selector) ?? null);
   },
@@ -35,7 +39,7 @@ const node = (name, parentElement = null) => ({
   querySelector: () => null,
   getBoundingClientRect: () => ({ left: 100, top: 600, width: 74, height: 104 }),
 });
-const atBase = () => node("obj", node("base"));
+const atBase = () => node("obj", node("base__units"));
 const inHand = () => node("obj", node("hand__card"));
 globalThis.document = { hidden: false, createElement: () => ({ style: {}, remove() {} }), documentElement: { dataset: {} }, addEventListener() {}, querySelector: (s) => page[/data-oid="(.+)"/.exec(s)?.[1]] ?? null, querySelectorAll: () => [] };
 
