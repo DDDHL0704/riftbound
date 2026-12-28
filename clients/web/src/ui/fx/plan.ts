@@ -1,5 +1,6 @@
 import { cardInfo } from "../../game/cards";
 import type { GameEvent } from "../../game/types";
+import { planConquests, type ConquestMoments } from "./conquer/plan";
 import { planEntrances, type EntranceMoments } from "./entrance/plan";
 import { planSpells, type SpellMoments } from "./spell/plan";
 
@@ -11,7 +12,8 @@ import { planSpells, type SpellMoments } from "./spell/plan";
 /** A card that was played. */
 export type Cast = { id: string; cardNo: string; mine: boolean };
 export type Moments = EntranceMoments &
-  SpellMoments & {
+  SpellMoments &
+  ConquestMoments & {
     /** More happened than a player letting something pass: what is still in the air makes way. */
     any: boolean;
   };
@@ -19,5 +21,6 @@ export type Moments = EntranceMoments &
 export const planMoments = (events: GameEvent[], meId: string, infoOf = cardInfo): Moments => ({
   ...planEntrances(events, meId, infoOf),
   ...planSpells(events, meId, infoOf),
+  ...planConquests(events, meId),
   any: events.some((e) => !e.kind.endsWith("_PASSED")),
 });

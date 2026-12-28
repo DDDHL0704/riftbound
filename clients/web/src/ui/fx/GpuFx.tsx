@@ -4,6 +4,7 @@ import { onEffectsChange } from "../../game/motion";
 import type { Snapshot } from "../../game/types";
 import type { EventBatch } from "../../net/client";
 import { Camera } from "./camera";
+import { Conquests } from "./conquer/start";
 import { Entrances } from "./entrance/start";
 import { claim, gpuFx, gpuWanted, setGpuReady, wipeBlows } from "./gpu";
 import { Haze } from "./haze";
@@ -42,7 +43,7 @@ export class GpuFx extends Component<Props> {
   private unsubscribe = () => {};
   private seen = this.props.batches.at(-1)?.seq ?? 0;
   /** In this order they start, and are drawn. */
-  private kinds: Kind[] = [new Entrances(), new Spells()];
+  private kinds: Kind[] = [new Entrances(), new Spells(), new Conquests()];
 
   componentDidMount() {
     document.addEventListener("visibilitychange", this.hidden);

@@ -1,4 +1,5 @@
 import { battleFx, motionSpeed } from "../../game/motion";
+import type { GameEvent } from "../../game/types";
 import type { EventBatch } from "../../net/client";
 import { planMoments, type Moments } from "./plan";
 
@@ -32,3 +33,12 @@ let teller: Teller | null = null;
 export const setTeller = (next: Teller | null) => void (teller = next);
 export const tellBlow = (blow: Blow) => teller?.tell(blow);
 export const wipeBlows = () => teller?.wipe();
+
+/**
+ * Events with a stamp, a number or a sound that the layer gets to only later (`told` in its plan): Stage and EventFx, who
+ * show those, hear of each once, when the light is there. Without `lit` there is none, and they show their own.
+ */
+type Hear = (event: GameEvent, lit: boolean) => void;
+const hearers = new Set<Hear>();
+export const onTold = (hear: Hear) => (hearers.add(hear), () => void hearers.delete(hear));
+export const tellEvent: Hear = (event, lit) => hearers.forEach((hear) => hear(event, lit));

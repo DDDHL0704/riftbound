@@ -9,9 +9,10 @@ import { flightDelay, flightTime, planFlights, type Flight, type Spot } from "..
 import { motionSpeed } from "../game/motion";
 import type { PlayRecord } from "../game/plays";
 import { cue, dropPointCue } from "../game/sound";
-import type { Snapshot } from "../game/types";
+import type { GameEvent, Snapshot } from "../game/types";
 import { Art } from "./Art";
-import { claim } from "./fx/gpu";
+import { LANDS, pointsComing } from "./fx/conquer/score";
+import { claim, onTold } from "./fx/gpu";
 import type { HoverHandler } from "./Card";
 import { SHORTCUTS } from "./table/shortcuts";
 
@@ -59,6 +60,28 @@ export function Stage({ meId }: { meId: string }) {
 
   useEffect(() => {
     let lastSeq = client.state.eventBatches.at(-1)?.seq ?? 0;
+    const stamp = (next: Mark[]) => {
+      if (!next.length) return;
+      setMarks((cur) => [...cur, ...next]);
+      const ids = new Set(next.map((m) => m.id));
+      setTimeout(() => setMarks((cur) => cur.filter((m) => !ids.has(m.id))), 1600);
+    };
+    /** A battlefield changed hands or was held: its card turns over or lights up, and gets the stamp that comes back. */
+    const taken = ({ kind, payload: p = {} }: GameEvent): Mark[] => {
+      if (kind !== "BATTLEFIELD_CONQUERED" && kind !== "BATTLEFIELD_HELD") return [];
+      const field = byOid(p.battlefieldObjectId ?? p.battlefieldId);
+      const at = centre(field);
+      const mine = p.playerId === meId;
+      const conquer = kind === "BATTLEFIELD_CONQUERED";
+      flash(field?.querySelector(".field__card") ?? null, conquer ? "stage-flip" : "stage-hold", 1000, { "--side": mine ? "var(--brass)" : "var(--glacier)" });
+      return at ? [{ id: ++seq, at, kind: conquer ? "conquer" : "hold", mine, text: conquer ? "征服" : "据守" }] : [];
+    };
+    const unhear = onTold((event) => {
+      const next = taken(event);
+      // The battle that decided it is over: two stamps on top of each other could not be read.
+      if (next.length) setMarks((cur) => cur.filter((m) => m.kind !== "clash" || next.every(({ at }) => at.x !== m.at.x || at.y !== m.at.y)));
+      stamp(next);
+    });
     // Measured in the store listener, before React renders the snapshot that moves the cards.
     const unsubscribe = client.subscribe(() => {
       const fresh = client.state.eventBatches.filter((b) => b.seq > lastSeq);
@@ -68,7 +91,7 @@ export function Stage({ meId }: { meId: string }) {
       const nextMarks: Mark[] = [];
       // A fire spell gathers where it was cast and flies when it resolves (fx/spell).
       const fires = fresh.flatMap((b) => claim(b, meId).cast);
-      for (const e of fresh.flatMap((b) => b.events)) {
+      for (const e of fresh.flatMap((b) => b.events.filter((e) => !claim(b, meId).told.has(e)))) {
         const p = e.payload ?? {};
         if (e.kind === "STACK_ITEM_ADDED") {
           const targets = (Array.isArray(p.targetObjectIds) ? p.targetObjectIds : p.targetObjectId ? [p.targetObjectId] : []) as string[];
@@ -90,28 +113,18 @@ export function Stage({ meId }: { meId: string }) {
           // Attackers lunge toward the rift: the player's from below, the opponent's from above.
           for (const id of (p.attackerObjectIds as string[] | undefined) ?? []) flash(byOid(id), "stage-lunge", 650, { "--lunge": mine ? "-16px" : "16px" });
           for (const id of (p.defenderObjectIds as string[] | undefined) ?? []) flash(byOid(id), "stage-brace", 650);
-        } else if (e.kind === "BATTLEFIELD_CONQUERED" || e.kind === "BATTLEFIELD_HELD") {
-          const field = byOid(p.battlefieldObjectId ?? p.battlefieldId);
-          const at = centre(field);
-          const mine = p.playerId === meId;
-          const conquer = e.kind === "BATTLEFIELD_CONQUERED";
-          if (at) nextMarks.push({ id: ++seq, at, kind: conquer ? "conquer" : "hold", mine, text: conquer ? "征服" : "据守" });
-          flash(field?.querySelector(".field__card") ?? null, conquer ? "stage-flip" : "stage-hold", 1000, { "--side": mine ? "var(--brass)" : "var(--glacier)" });
-        }
+        } else nextMarks.push(...taken(e));
       }
       if (nextBolts.length) {
         setBolts((cur) => [...cur, ...nextBolts]);
         const ids = new Set(nextBolts.map((b) => b.id));
         setTimeout(() => setBolts((cur) => cur.filter((b) => !ids.has(b.id))), 1300);
       }
-      if (nextMarks.length) {
-        setMarks((cur) => [...cur, ...nextMarks]);
-        const ids = new Set(nextMarks.map((m) => m.id));
-        setTimeout(() => setMarks((cur) => cur.filter((m) => !ids.has(m.id))), 1600);
-      }
+      stamp(nextMarks);
     });
     return () => {
       unsubscribe();
+      unhear();
     };
   }, [meId]);
 
@@ -298,7 +311,8 @@ export class Flights extends Component<FlightsProps, { flying: Flying[]; broken:
   private showTable({ table: { countered, legends, point }, chain }: Step) {
     if (!this.props.frames) {
       if (countered.length) cue("counter");
-      if (point.length) cue(point.includes(this.props.meId) ? "point" : "point-opp");
+      // It follows the point's own chime, which may still have to wait for its light.
+      if (point.length) cue(point.includes(this.props.meId) ? "point" : "point-opp", point.some(pointsComing) ? LANDS / (motionSpeed() === "fast" ? 2 : 1) : 0);
     }
     if (motionSpeed() === "off" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     legends.forEach((id, i) => flash(byOid(id), "fx-legend", 1000, { "--after": `${flightDelay(i, legends.length)}s` }));

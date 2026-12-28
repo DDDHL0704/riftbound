@@ -13,7 +13,7 @@ import { chainTargets } from "../game/chainTargets";
 import { Coach, useFirstTip } from "./Guide";
 import { setStopAtEveryWindow, useStopAtEveryWindow } from "./table/hooks";
 import { flash, unitOn } from "./Stage";
-import { claim, setTeller, type Blow } from "./fx/gpu";
+import { claim, onTold, setTeller, type Blow } from "./fx/gpu";
 import type { Cast } from "./fx/plan";
 
 const TEMPO: { action: string; label: string }[] = [
@@ -213,7 +213,7 @@ export function EventFx({ meId }: { meId: string }) {
       // What the layer draws brings its own feedback, when it gets there.
       const shown = fresh.map((b) => claim(b, meId));
       show(
-        fresh.flatMap((b, i) => b.events.filter((e) => !shown[i].hitBy.has(e))),
+        fresh.flatMap((b, i) => b.events.filter((e) => !shown[i].hitBy.has(e) && !shown[i].told.has(e))),
         shown.flatMap((s) => [...s.entered, ...s.cast]),
       );
     });
@@ -246,7 +246,8 @@ export function EventFx({ meId }: { meId: string }) {
       const done = new Set(booms.map((b) => b.id));
       setTimeout(() => setBursts((cur) => cur.filter((b) => !done.has(b.id))), 1100);
     };
-    const show = (events: GameEvent[], casts: Cast[]) => {
+    /** `lit`: the layer has its own light there, and a stamp is up already. */
+    const show = (events: GameEvent[], casts: Cast[], lit = false) => {
       const at = (...ids: unknown[]) => {
         for (const id of ids) {
           if (typeof id !== "string") continue;
@@ -258,7 +259,7 @@ export function EventFx({ meId }: { meId: string }) {
       const next: Fx[] = [];
       const booms: Burst[] = [];
       const boom = (pos: { x: number; y: number } | null, tone: Burst["tone"], count: number, reach: number) => {
-        if (pos) booms.push({ id: ++fxSeq, x: pos.x, y: pos.y, tone, bits: sparks(count, reach) });
+        if (pos && !lit) booms.push({ id: ++fxSeq, x: pos.x, y: pos.y, tone, bits: sparks(count, reach) });
       };
       const node = (id: unknown) => (typeof id === "string" ? document.querySelector(`[data-oid="${CSS.escape(id)}"]`) : null);
       const stacked = new Map<string, number>();
@@ -266,7 +267,7 @@ export function EventFx({ meId }: { meId: string }) {
         if (!pos) return;
         const n = stacked.get(key) ?? 0;
         stacked.set(key, n + 1);
-        next.push({ id: ++fxSeq, x: pos.x, y: pos.y - n * 30, lit: false, text, tone });
+        next.push({ id: ++fxSeq, x: pos.x, y: pos.y - n * 30 - (lit ? 88 : 0), lit, text, tone });
       };
       for (const e of events) {
         const p = e.payload ?? {};
@@ -303,8 +304,10 @@ export function EventFx({ meId }: { meId: string }) {
       burst(booms);
       rise(next);
     };
+    const unhear = onTold((event, lit) => show([event], [], lit));
     return () => {
       unsubscribe();
+      unhear();
       setTeller(null);
     };
   }, [meId]);
