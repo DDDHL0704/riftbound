@@ -2,6 +2,7 @@ import { buildCommand, enabledCandidate, initialSelection, objectActions, type O
 import { nextStep } from "../game/cardSteps";
 import { cardInfo } from "../game/cards";
 import { fillByIndex, suggestCombat, suggestEffect } from "../game/decisions";
+import { boonCountOf, isStunned } from "../game/fieldMight";
 import { onlyGains, wayOut } from "../game/ruleChoice";
 import type { Candidate, CardInfo, Choice, GameObject, PlayCostQuote, Prompt, SelectionStep, Snapshot } from "../game/types";
 import { duePayment, payCommand } from "../ui/table/payment";
@@ -152,14 +153,54 @@ function worthTaking(ctx: Ctx, action: ObjectAction, text: string, id: string) {
   return mine !== harms(text);
 }
 
-/**
- * Whether an ability that puts 武装 on a unit (武器大师, 魄罗熔炉) still does something with this target: back on the unit it is
- * on already, the legend is exhausted for nothing. So a unit is only taken when there is other 武装 for it.
- */
-function movesGear(ctx: Ctx, action: ObjectAction, taken: string[], id: string) {
-  if (!/贴附/.test(action.requirement?.abilityLabel ?? "")) return true;
+/** What an ability is aimed at, or its own card where it takes no target: `id` is a player's for 发光石. */
+type Aim = { ctx: Ctx; action: ObjectAction; taken: string[]; id: string; o?: GameObject; mine: boolean };
+
+const placeOf = (o?: GameObject) => o?.location?.battlefieldObjectId ?? o?.location?.zone;
+const isUnit = (o?: GameObject) => Boolean(o?.tags?.includes("CARD_TYPE:UNIT"));
+
+/** 武装 goes on another unit (武器大师, 魄罗熔炉), so a unit is only taken when there is other 武装 for it. */
+function movesGear({ ctx, action, taken, id }: Aim) {
   const moves = (gear: string, unit: string) => gear !== unit && ctx.objects[gear]?.attachedToObjectId !== unit;
   return taken.length ? moves(id, taken[0]) : ((action.requirement?.targetChoicesByIndex?.[1] ?? []) as Choice[]).some((c) => moves(c.id, id));
+}
+
+/** 提灯亚龙 calls a unit of the other player to the battlefield it is at. */
+function callsUnit({ ctx, action, id }: Aim) {
+  const here = ctx.objects[action.sourceObjectId]?.location?.battlefieldObjectId;
+  return Boolean(here) && Object.values(ctx.objects).some((o) => controllerOf(o) === id && isUnit(o) && ["BASE", "BATTLEFIELD"].includes(o.location?.zone) && placeOf(o) !== here);
+}
+
+/** What abilities do, in the words of their buttons or cards, and when that still changes anything. */
+const CHANGES: [does: RegExp, still: (aim: Aim) => boolean][] = [
+  [/贴附/, movesGear],
+  // 阿兹尔 trades places with a unit; the target after it is 武装 on that unit.
+  [/交换位置/, ({ ctx, action, taken, o }) => taken.length > 0 || placeOf(o) !== placeOf(ctx.objects[action.sourceObjectId])],
+  [/(装备|单位)活跃|变为活跃状态(?!，)|活跃自身/, ({ o, mine }) => mine && Boolean(o?.isExhausted)],
+  // 幻彩飞禽 gives might to those that have one. 李青 takes any number.
+  [/给予[^；，。：]*增益(?!；已有)/, ({ o, mine }) => mine && (!boonCountOf(o) || /不限数量的增益/.test(cardInfo(o?.cardNo)?.effect ?? ""))],
+  [/强化另一件装备/, ({ o, mine }) => mine && !o?.isEmpowered],
+  [/眩晕/, ({ o, mine }) => !mine && !isStunned(o)],
+  [/战力-\d+，最低1/, ({ o, mine }) => !mine && (o?.effectivePower ?? 0) > 1],
+  [/选择一名对手.*移动/, callsUnit],
+  [/控制权/, ({ ctx, id }) => id !== ctx.me],
+  // 受诅咒的石棺, Z型驱动: the table does not say which units are theirs, only that there is none.
+  [/放逐的单位/, ({ ctx }) => Object.values(ctx.snapshot.players).some((p) => p.zones?.banished.some((id) => isUnit(ctx.objects[id])))],
+];
+
+/**
+ * Whether an ability still changes anything with this target: the server offers it all the same, and takes its cost for
+ * nothing (阿兹尔 with a unit where it is, 猩红玫瑰 with a ready one). Without those, what does good would next go to the other
+ * player, so whose the target is counts too, as for a spell (see `worthTaking`).
+ */
+function changes(ctx: Ctx, action: ObjectAction, taken: string[], id: string) {
+  const { abilityLabel: label = "", cardNo } = action.requirement ?? {};
+  // A button with nothing but the name on it (海克斯方程式, 锐雯 · 弃暗投明) leaves it to the card.
+  const info = cardInfo(cardNo);
+  const does = info?.effect && label.startsWith(info.name) && !label.includes("：") ? info.effect.replace(/（[^）]*）/g, "") : label;
+  const still = CHANGES.find(([words]) => words.test(does))?.[1];
+  const o = ctx.objects[id];
+  return !still || still({ ctx, action, taken, id, o, mine: controllerOf(o) === ctx.me });
 }
 
 /** Whether a target may be taken, by one of the effects chosen or by the play as a whole. */
@@ -170,7 +211,7 @@ type Open = (target: string, mode?: string) => boolean;
  * without any target: unless it is to be played `bare`, that takes all those worth taking. Each step chooses among what
  * goes with the targets already taken, as on the table: chosen on their own they make a pair the server refuses (取放自如
  * takes a unit and a 武装 of that unit's controller), and the card is wasted. Targets that are not `open` are passed over.
- * Returns null when a step that must be filled has no choice.
+ * Returns null when a step that must be filled has no choice, or an ability would change nothing.
  */
 function select(ctx: Ctx, action: ObjectAction, bare: boolean, open: Open): Selection | null {
   const sel: Selection = initialSelection(action);
@@ -198,7 +239,7 @@ function select(ctx: Ctx, action: ObjectAction, bare: boolean, open: Open): Sele
       const text = textOf(ctx, action, step.mode);
       const taken = targetsOf(sel, step.mode);
       const again = !step.mode && Boolean(action.requirement?.allowsRepeatedTargets);
-      const good = choices.filter((x) => open(x.id, step.mode) && (!optional || worthTaking(ctx, action, text, x.id)) && movesGear(ctx, action, taken, x.id));
+      const good = choices.filter((x) => open(x.id, step.mode) && (!optional || worthTaking(ctx, action, text, x.id)) && changes(ctx, action, taken, x.id));
       const c = preferChoice(ctx, good, text, taken, again);
       if (!c && optional) continue;
       if (!c) return null;
@@ -206,7 +247,8 @@ function select(ctx: Ctx, action: ObjectAction, bare: boolean, open: Open): Sele
       else sel.targets.push(c.id);
     }
   }
-  return sel;
+  // An ability without targets is for its own card (竞技场人气王).
+  return action.steps.some((step) => step.role === "target") || changes(ctx, action, [], action.sourceObjectId) ? sel : null;
 }
 
 /** Whether a spell goes on to draw (废物利用) or to give something to all (公开行动), so that it is not thrown away at nothing. */

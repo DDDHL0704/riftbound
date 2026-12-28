@@ -40,6 +40,12 @@ const CARDS = {
   虚空索敌: spell(3, "{{迅捷}}（可在你的回合或法术对决中打出。）\n对战场上的一名单位造成4点伤害，然后抽一张牌。"),
   "“敲”诈": spell(1, "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n让一名单位在本回合内{{S}}-1，不得低于1{{S}}。抽一张牌。"),
   愁云使者: { category: "传奇", effect: "当你或一名盟友据守一处战场时，你可以选择让我变为休眠状态，以此抽一张牌。" },
+  李青: unit(6, 6, "{{坚守}}（如果我是防守方，则{{S}}+1。）\n{{横置}}：给予我增益。（我获得一个{{S}}+1增益。）\n我可以拥有不限数量的增益。"),
+  海克斯方程式: { category: "装备", cost: 2, effect: "此牌以休眠状态进场。\n{{横置}}：强化另一件装备。（如果其未被强化，则变为已强化状态。）" },
+  锐雯: unit(5, 5, "当另一名友方单位变为休眠状态时，给予我在本回合内{{S}}+1。\n让一名友方单位变为休眠状态：让一名单位变为活跃状态。此技能每回合仅能使用一次。"),
+  冰原饿狼: unit(4, 4, "支付{{黄色}}：让我变为活跃状态，给予我在本回合内{{S}}+1。仅可在你本回合内已选择过敌方单位后使用，且每回合仅限使用一次。"),
+  Z型驱动: { category: "装备", cost: 3, effect: "{{装配1蓝色}}（支付{{1}}和{{蓝色}}：将此牌贴附到你控制的一名单位上。）\n支付{{3}}和{{蓝色}}，放逐此牌：打出所有因此牌效果被放逐的单位，无视费用。（只有在未贴附时才能使用。）" },
+  发光石: { category: "装备", cost: 2, effect: "解除此牌的强化，{{横置}}：选择一名玩家。该玩家获得此牌的控制权，并将其召回。（将其送到该玩家的基地。）\n在你回合结束时，摧毁此牌，并对你控制的所有单位各造成5点伤害。" },
   炼金男爵: { category: "传奇", effect: "当你或一名友方玩家据守一处战场时，你可以选择让我变为休眠状态，以此打出一个休眠的“金币”装备指示物。" },
   魔法鲜豆: { category: "装备", cost: 2, effect: "当你在法术对决期间打出单位时，你可以选择让此装备变为休眠状态，以此抽一张牌。" },
   灵魂之轮: { category: "装备", cost: 2, effect: "当你将一名友方单位选为目标时，你可以选择支付{{1}}并让此牌变为休眠状态，以此抽一张牌。" },
@@ -212,6 +218,80 @@ test("武装 is moved to another unit by the legend, never put back on its own",
   // A unit that borrowed the ability; and 武装 that is a unit for now goes on another one.
   assert.deepEqual(aims(board(worn("G1", "U1")), ["U1", "U2"], ["G1"], "ACTIVATE_ABILITY"), [["U2,G1"], ["U2,G1"]]);
   assert.deepEqual(aims(board(worn("G1"), worn("G2", "G1")), ["G1", "U1"], ["G1", "G2"]), [["U1,G1"], ["U1,G1", "U1,G2"]]);
+});
+
+test("no cost is paid for an ability that would change nothing, by either level", () => {
+  /** What the two levels aim an ability of `source` at, over many tries: "" for a use without target, and nothing at all where it is left. */
+  const uses = (abilityLabel, position, ids, { source = "SELF", ...more } = {}) => {
+    const targets = ids.length ? { minTargetCount: 1, maxTargetCount: 1, targetChoicesByIndex: { 0: list(...ids) } } : { minTargetCount: 0, maxTargetCount: 0 };
+    const bindings = [["targetObjectIds", "selectedTargets"]].map(([field, from]) => ({ field, source: from }));
+    const ability = { action: "ACTIVATE_ABILITY", enabled: true, label: "技能", commandTemplate: { cmdType: "ACTIVATE_ABILITY", bindings }, metadata: { sourceRequirements: [{ sourceObjectId: source, abilityLabel, ...targets, ...more }] } };
+    const prompt = { promptId: "p", actionable: true, view: { type: "MAIN_ACTION" }, candidates: [ability] };
+    const seen = ["normal", "easy"].map((level) => [...new Set(Array.from({ length: 60 }, () => decide(prompt, position, "甲", level).map((o) => o.cmd.targetObjectIds.join())).flat())].sort());
+    assert.deepEqual(...seen);
+    return seen[0];
+  };
+  const at = (objectId, controllerId, field, more = {}) => ({ ...thing(objectId, controllerId, 3), tags: ["CARD_TYPE:UNIT"], location: field ? { zone: "BATTLEFIELD", battlefieldObjectId: field } : { zone: "BASE" }, ...more });
+
+  // 阿兹尔 trades places with a unit somewhere else, at another battlefield too.
+  const swap = "阿兹尔：迅捷，支付 1 绿色符能，与受控单位交换位置";
+  assert.deepEqual(uses(swap, table(at("SELF", "甲"), at("U1", "甲"), at("U2", "甲", "F1")), ["SELF", "U1", "U2"]), ["U2"]);
+  assert.deepEqual(uses(swap, table(at("SELF", "甲", "F2"), at("U1", "甲", "F2"), at("U2", "甲", "F1")), ["SELF", "U1", "U2"]), ["U2"]);
+  assert.deepEqual(uses(swap, table(at("SELF", "甲"), at("U1", "甲")), ["SELF", "U1"]), []);
+  // 武装 on the unit is named after it, wherever the table has it.
+  const armed = { maxTargetCount: 2, targetChoicesByFirstTarget: { U1: list("G1"), U2: list("G2") } };
+  const bearers = table(at("SELF", "甲"), at("U1", "甲"), at("U2", "甲", "F1"), { ...thing("G1", "甲", 0), attachedToObjectId: "U1" }, { ...thing("G2", "甲", 0), attachedToObjectId: "U2" });
+  assert.deepEqual(uses(swap, bearers, ["U1", "U2"], armed), ["U2,G2"]);
+  assert.deepEqual(uses(swap, bearers, ["U1"], armed), []);
+
+  // What gets ready has to be exhausted, and is not the other player's.
+  const tired = { isExhausted: true };
+  const rose = table(at("SELF", "甲"), at("U1", "甲"), at("U2", "甲", "F1", tired), at("V", "乙", "F1", tired));
+  for (const label of ["猩红玫瑰：消耗 3 经验并横置，让一名单位变为活跃状态", "解除强化、支付 1 符能并横置：使一名单位活跃", "横置：让一名单位活跃"]) {
+    assert.deepEqual(uses(label, rose, ["U1", "U2", "V"]), ["U2"]);
+    assert.deepEqual(uses(label, rose, ["U1", "V"]), []);
+  }
+  assert.deepEqual(uses("锐雯 · 弃暗投明", rose, ["U1", "U2", "V"], { cardNo: "锐雯" }), ["U2"]);
+  for (const label of ["乌迪尔：活跃自身", "1任意符能：让我变为活跃状态"]) {
+    assert.deepEqual(uses(label, table(at("SELF", "甲")), []), []);
+    assert.deepEqual(uses(label, table(at("SELF", "甲", null, tired)), []), [""]);
+  }
+  // 冰原饿狼 gets might besides.
+  assert.deepEqual(uses("冰原饿狼", table(at("SELF", "甲")), [], { cardNo: "冰原饿狼" }), [""]);
+
+  // One 增益 is all a unit takes, except 李青. 幻彩飞禽 gives might to those that have it.
+  const boon = { boonCount: 1 };
+  const monk = table(at("SELF", "甲", null, boon), at("U1", "甲", null, boon), at("U2", "甲"), at("V", "乙"));
+  assert.deepEqual(uses("支付 1 并横置：给予友方单位增益", monk, ["SELF", "U1", "U2", "V"]), ["U2"]);
+  assert.deepEqual(uses("支付 1 并横置：给予友方单位增益", monk, ["SELF", "U1"]), []);
+  assert.deepEqual(uses("竞技场人气王：横置，给予我增益", monk, []), []);
+  assert.deepEqual(uses("竞技场人气王：横置，给予我增益", table(at("SELF", "甲")), []), [""]);
+  assert.deepEqual(uses("李青：横置，给予我增益", table(at("SELF", "甲", null, { ...boon, cardNo: "李青" })), []), [""]);
+  assert.deepEqual(uses("幻彩飞禽：横置，给予单位增益；已有增益则本回合战力+2", monk, ["U1"]), ["U1"]);
+
+  // Stunned once is stunned; and 懊悔法球 leaves one might.
+  const stunned = { untilEndOfTurnEffects: ["STUNNED"] };
+  assert.deepEqual(uses("无情潜伏者：横置，眩晕一名敌方单位", table(at("V", "乙", null, stunned), at("W", "乙")), ["V", "W"]), ["W"]);
+  assert.deepEqual(uses("乌迪尔：眩晕单位", table(at("SELF", "甲", "F1"), at("V", "乙", "F1", stunned)), ["SELF", "V"]), []);
+  const orb = "懊悔法球：横置，让一名单位本回合战力-1，最低1";
+  assert.deepEqual(uses(orb, table(at("U1", "甲"), at("V", "乙", null, { effectivePower: 1 }), at("W", "乙")), ["U1", "V", "W"]), ["W"]);
+  assert.deepEqual(uses(orb, table(at("U1", "甲"), at("V", "乙", null, { effectivePower: 1 })), ["U1", "V"]), []);
+
+  // Gear: 强化 only what is not, and 发光石 goes to the other player.
+  assert.deepEqual(uses("海克斯方程式", table(at("G1", "甲", null, { isEmpowered: true }), at("G2", "甲")), ["G1", "G2"], { cardNo: "海克斯方程式" }), ["G2"]);
+  assert.deepEqual(uses("强化（2法力）", table(at("SELF", "甲")), [], { cardNo: "海克斯方程式" }), [""]);
+  assert.deepEqual(uses("发光石", table(at("SELF", "甲")), ["甲", "乙"], { cardNo: "发光石" }), ["乙"]);
+
+  // 提灯亚龙 has to be at a battlefield, and the other player to have a unit somewhere else.
+  const call = "提灯亚龙：横置，选择一名对手移动其单位";
+  assert.deepEqual(uses(call, table(at("SELF", "甲", "F1"), at("V", "乙")), ["乙"]), ["乙"]);
+  assert.deepEqual(uses(call, table(at("SELF", "甲", "F1"), at("V", "乙", "F1"), at("U1", "甲")), ["乙"]), []);
+  assert.deepEqual(uses(call, table(at("SELF", "甲"), at("V", "乙", "F1")), ["乙"]), []);
+
+  // Z型驱动 plays what lies in exile.
+  const exile = (...ids) => { const board = table(at("SELF", "甲"), at("U1", "甲", null, { location: { zone: "BANISHED" } })); board.players.甲.zones = { banished: ids }; return board; };
+  assert.deepEqual(uses("Z型驱动", exile(), [], { cardNo: "Z型驱动" }), []);
+  assert.deepEqual(uses("Z型驱动", exile("U1"), [], { cardNo: "Z型驱动" }), [""]);
 });
 
 /** The plays the computer would make of a card, best first; the board is `full` unless another is given. */
