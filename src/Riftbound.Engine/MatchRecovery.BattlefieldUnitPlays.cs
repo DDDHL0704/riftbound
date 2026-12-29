@@ -93,7 +93,7 @@ public static partial class MatchRecoveryValidator
             foreach (var entry in events.Where(entry => entry.Sequence > frameBoundary && entry.Tick <= frame.Tick)
                 .OrderBy(entry => entry.Sequence))
             {
-                if (entry.Event.Kind == "TURN_END_CLEANUP_STARTED") { uses.Clear(); continue; }
+                if (entry.Event.Kind == "TURN_PLAYER_ADVANCED") { uses.Clear(); continue; }
                 if (entry.Event.Payload?.ContainsKey(CoreRuleEngine.BattlefieldFirstEntryUseKey) != true) continue;
                 if (!Accepted(entry) || entry.Event.Kind != "TRIGGER_QUEUED"
                     || entry.Event.Payload?.ContainsKey(CoreRuleEngine.BattlefieldUnitPlayCaptureHashKey) != true

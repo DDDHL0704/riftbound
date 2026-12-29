@@ -17,7 +17,7 @@ public static partial class MatchRecoveryValidator
                 || frame.TriggerQueue.Any(item => item.UnitBattleWinDraw?.TurnReward is not null))
             && !events.Any(entry => entry.Event.Kind == "TURN_BATTLE_WIN_REWARD_CREATED")) return;
         var boundary = CurrentGameAcceptedEventBoundary(state, commands, events);
-        var original = new Dictionary<string, (string Hash, int Turn, string Player, long Tick)>(StringComparer.Ordinal);
+        var original = new Dictionary<string, (string Hash, int Turn, string Player, long Tick, long Sequence)>(StringComparer.Ordinal);
         foreach (var entry in events.Where(entry => entry.Sequence > boundary && entry.Event.Kind == "TURN_BATTLE_WIN_REWARD_CREATED"))
         {
             if (!TryReadObjectString(entry.Event.Payload, "rewardId", out var id) || string.IsNullOrWhiteSpace(id)
@@ -26,13 +26,18 @@ public static partial class MatchRecoveryValidator
                 || !TryReadObjectString(entry.Event.Payload, "turnPlayerId", out var player) || player is null
                 || commands.Count(command => command.Accepted && command.CompletedTick == entry.Tick
                     && command.StartedEventSequence < entry.Sequence && command.CompletedEventSequence >= entry.Sequence) != 1
-                || !original.TryAdd(id, (hash, (int)turn, player, entry.Tick)))
+                || !original.TryAdd(id, (hash, (int)turn, player, entry.Tick, entry.Sequence)))
                 errors.Add("turn battle-win reward lacks its unique original accepted creation");
         }
         foreach (var frame in frames)
         {
+            // CN 317.2.c/f: each expiry ends the preceding rewards, even before the next player takes the turn.
+            var expiry = events.Where(e => e.Tick <= frame.Tick && e.Sequence > boundary && e.Event.Kind == "TURN_END_CLEANUP_STARTED"
+                && commands.Any(c => c.Accepted && c.CompletedTick == e.Tick
+                    && c.StartedEventSequence < e.Sequence && c.CompletedEventSequence >= e.Sequence))
+                .Select(e => e.Sequence).DefaultIfEmpty(boundary).Max();
             var rewards = frame.UntilEndOfTurnEffects.Select(CoreRuleEngine.ReadTurnBattleWinReward).OfType<TurnBattleWinReward>().ToArray();
-            var expected = original.Where(entry => entry.Value.Turn == frame.TurnNumber
+            var expected = original.Where(entry => entry.Value.Sequence > expiry && entry.Value.Turn == frame.TurnNumber
                 && entry.Value.Player == frame.TurnPlayerId && entry.Value.Tick <= frame.Tick).Select(entry => entry.Key).ToHashSet(StringComparer.Ordinal);
             if (rewards.Any(reward => !original.TryGetValue(reward.InstanceId, out var birth)
                     || birth.Hash != MatchStateHasher.HashValue(reward) || birth.Tick != reward.CreatedAtTick)
@@ -48,7 +53,7 @@ public static partial class MatchRecoveryValidator
                     || commands.Count(command => command.Accepted && command.CompletedTick == entry.Tick
                         && command.StartedEventSequence < entry.Sequence && command.CompletedEventSequence >= entry.Sequence) != 1)
                 { errors.Add("inactive battle-win reward lacks its original accepted token departure"); continue; }
-                if (birth.Turn != frame.TurnNumber || birth.Player != frame.TurnPlayerId) continue;
+                if (birth.Turn != frame.TurnNumber || birth.Player != frame.TurnPlayerId || entry.Sequence <= expiry) continue;
                 var reward = rewards.FirstOrDefault(reward => reward.InstanceId == id);
                 if (!retired.Add(id) || reward?.UnitTokenFactoryCardNo is null
                     || !events.Any(witness => witness.Tick == entry.Tick && witness.Sequence > boundary

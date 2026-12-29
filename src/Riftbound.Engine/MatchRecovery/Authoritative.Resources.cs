@@ -244,7 +244,7 @@ public static partial class MatchRecoveryValidator
                 || suspended.PassedFocusPlayerIds.Count >= authoritativeState.Seats.Count
                 || suspended.PassedFocusPlayerIds.Distinct(StringComparer.Ordinal).Count() != suspended.PassedFocusPlayerIds.Count
                 || suspended.PassedFocusPlayerIds.Any(id => id == suspended.FocusPlayerId || !authoritativeState.Seats.ContainsKey(id))
-                || authoritativeState.Status != MatchStatuses.InProgress || authoritativeState.Phase != MatchPhases.Main
+                || authoritativeState.Status != MatchStatuses.InProgress || !CoreRuleEngine.IsBattlefieldTaskPhase(authoritativeState)
                 || authoritativeState.TimingState != TimingStates.SpellDuelClosed || authoritativeState.FocusPlayerId is not null
                 || authoritativeState.StackItems.Count == 0 && authoritativeState.TriggerQueue.Count == 0
                     && authoritativeState.PendingHandChoice is null && authoritativeState.PendingCardChoice is null

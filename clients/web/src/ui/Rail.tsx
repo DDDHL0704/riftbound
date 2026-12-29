@@ -4,8 +4,9 @@ import { motion } from "motion/react";
 import { OPENING_HINT, openingTag, type OpeningRule } from "../game/opening";
 import { client, type ClientState } from "../net/client";
 import { smallArt } from "../game/art";
-import { cardName, choiceCardNo } from "../game/cards";
+import { abilityText, cardInfo, cardName, choiceCardNo } from "../game/cards";
 import { enabledCandidate } from "../game/actions";
+import { chainOrder } from "../game/chainOrder";
 import { damageProblem } from "../game/combatDamage";
 import { fillByIndex, suggestCombat, suggestEffect, type Assignment, type Required } from "../game/decisions";
 import type { Choice, GameObject, Prompt, Snapshot } from "../game/types";
@@ -15,7 +16,6 @@ import { aimQuantity, answerRound, followedQuantity, forgetQuantity, halfFor, qu
 import { Card, EffectText, holdToRead, type HoverHandler } from "./Card";
 import { TEMPO_ACTIONS } from "./Overlay";
 import { MatchTime } from "./table/Clock";
-import { cardInfo } from "../game/cards";
 import { guideSeen, SettingsPanel, TableGuide } from "./Guide";
 import { ReportPanel } from "./Account";
 import { Cheatsheet } from "./Cheatsheet";
@@ -717,10 +717,12 @@ function ChoicePanel({ choice, objects, onHover, badges, link }: ChoicePanelProp
   const cards = [...choices, ...seenOnly].some((c) => objects[c.id] || choiceCardNo(c.label, c.id));
   // Insight recycles the cards picked: they sink and say so, the kept ones stay up.
   const insight = md.choiceWindow === "INSIGHT";
+  // What an effect will play once it is done: the box has said what it asks.
+  const effectPlay = md.choiceWindow === "EFFECT_PLAY";
 
   return (
     <div className="panel">
-      {md.reason && typeof md.reason === "string" && !/^[A-Z_]+$/.test(md.reason) && <p className="small">{md.reason}</p>}
+      {!effectPlay && md.reason && typeof md.reason === "string" && !/^[A-Z_]+$/.test(md.reason) && <p className="small">{md.reason}</p>}
       {choice.stepLabel && <p className="small">{choice.stepLabel}</p>}
       {/* Options that are not cards (an ability's effects) read as whole rows, so a long effect is not a squeezed chip. */}
       <div className={`choices${cards ? " choices--cards" : " choices--options"}${insight ? " choices--insight" : ""}`}>
@@ -790,7 +792,7 @@ function choiceButtonText(window: string, picked: number, min: number, max: numb
   if (window === "INSIGHT") return picked === 0 ? "都留在牌堆顶" : `回收 ${picked} 张`;
   if (window === "S5_OPENING_INSIGHT") return picked === 0 ? "保留并抽牌" : "回收并抽牌";
   if (window === "INSIGHT_ORDER") return picked < min ? `依次点选放回顺序（${picked}/${min}）` : "按此顺序放回";
-  if (picked === 0 && min === 0) return confirmation ? "放弃" : "不选";
+  if (picked === 0 && min === 0) return confirmation ? "放弃" : window === "EFFECT_PLAY" ? "不打出，继续" : "不选";
   // Until enough are picked the disabled button says how many more; then what confirming sends.
   if (picked < min) return `还需选择 ${min - picked} ${unit}`;
   return max > 1 ? `确认（${picked}）` : "确认";
@@ -938,7 +940,7 @@ function GenericPanel({ prompt }: { prompt: Prompt | null }) {
  */
 function Chain({ snapshot, objects, meId, onHover }: { snapshot: Snapshot; objects: Record<string, GameObject>; meId: string; onHover: RailProps["onHover"] }) {
   if (!snapshot.stack?.length) return null;
-  const items = [...snapshot.stack].reverse();
+  const items = chainOrder(snapshot.stack);
   return (
     <section className="chain" aria-label="结算链">
       <h3 className="rail__sub">结算链</h3>
@@ -954,7 +956,7 @@ function Chain({ snapshot, objects, meId, onHover }: { snapshot: Snapshot; objec
           const ability = typeof item.abilityLabel === "string" && item.abilityLabel ? item.abilityLabel : undefined;
           const name = hidden ? "未公开的效果" : info?.name ?? ability ?? String(item.effectKind ?? "效果");
           // The server's label often repeats the card's name ("学徒铁匠：移动后…"); the row already shows it.
-          const abilityText = ability && info?.name && ability.startsWith(`${info.name}：`) ? ability.slice(info.name.length + 1) : ability;
+          const text = abilityText(ability, no);
           const next = i === 0;
           return (
             <li
@@ -968,7 +970,7 @@ function Chain({ snapshot, objects, meId, onHover }: { snapshot: Snapshot; objec
               {info?.image ? <img className="chain__art" src={smallArt(info.image)} alt="" /> : <span className="chain__art card__back" />}
               <div className="chain__body">
                 <p className="chain__name">{name}</p>
-                {!hidden && abilityText && info && <p className="chain__ability">{abilityText}</p>}
+                {!hidden && text && info && <p className="chain__ability">{text}</p>}
                 {next && !hidden && !ability && info?.effect && (
                   <p className="chain__text">
                     <EffectText text={info.effect} />

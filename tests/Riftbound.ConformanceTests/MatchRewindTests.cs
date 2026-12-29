@@ -656,8 +656,55 @@ public sealed class MatchRewindTests
         return await match.SubmitAsync(actor, id, command, raw, default);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AssemblyCancellationSurvivesAWithdrawnOrRejectedRewind(bool opponentAnswers)
+    {
+        var initial = RadGearTestPosition.Put(RadGearTestPosition.Create(), "BLADE", "SFD·178/221", "P1", "BASE");
+        initial = RadGearTestPosition.Put(initial, "RUNE", "UNL-R01", "P1", "BASE");
+        initial = RadGearTestPosition.Put(initial, "MORDE", "RAD·020/167", "P1", "BASE") with { SessionOptions = Room };
+        var journal = new SealedSubmittedOpeningTests.Journal();
+        var engine = new CoreRuleEngine();
+        var players = new PlayerStore();
+        IMatchSession room = new MatchSession(initial, engine, journal, players);
+        async Task<ResolutionResult> Step(string player, string id, GameCommand command)
+        {
+            var result = Accepted(await Send(room, player, id, command, room.PromptFor(player)));
+            room = await Recover(journal, players, engine, initial);
+            var count = journal.Entries.Count;
+            var duplicate = Accepted(await room.SubmitAsync(player, id, command, journal.Entries.Last().RawCommand, default));
+            Assert.Equal(count, journal.Entries.Count);
+            Assert.Equal(MatchStateHasher.Hash(result.State), MatchStateHasher.Hash(duplicate.State));
+            return result;
+        }
+
+        async Task RewindTap(string phase)
+        {
+            await Step("P1", phase + "-tap", new TapRuneCommand("RUNE"));
+            await Step("P1", phase + "-request", new RequestRewindCommand(room.SnapshotFor("P1").RewindTargets!.Last().Step));
+            var accepted = await Step("P2", phase + "-accept",
+                new AcceptRewindCommand(room.SnapshotFor("P2").RewindRequest!.RequestStep));
+            Assert.Equal(MatchStateHasher.Hash(initial with { Tick = accepted.State.Tick }), MatchStateHasher.Hash(accepted.State));
+        }
+
+        if (opponentAnswers) await RewindTap("before");
+        var waiting = await Step("P1", "assemble", new AssembleEquipmentCommand("BLADE", "ALLY",
+            ["ASSEMBLE_YELLOW", "DESTROY_FRIENDLY_UNIT:MORDE"]));
+        var choice = Assert.IsType<RuleChoiceContinuation>(waiting.State.PendingRuleChoice).Request;
+        await Step("P1", "request", new RequestRewindCommand(room.SnapshotFor("P1").RewindTargets!.Last().Step));
+        var request = room.SnapshotFor("P1").RewindRequest!.RequestStep;
+        if (opponentAnswers) await Step("P2", "reject", new RejectRewindCommand(request));
+        else await Step("P1", "cancel", new CancelRewindCommand(request));
+        var done = await Step("P1", "sacrifice", new PayCostCommand(choice.Id, "RULE_REPLACEMENT", ["SACRIFICE_RECALL:MORDE:ALLY"]));
+        Assert.Equal("ASSEMBLY_CANCELLED", Assert.Single(done.Events).Kind);
+        Assert.Null(done.State.PendingRuleChoice);
+        Assert.Equal(MatchStateHasher.Hash(initial with { Tick = done.State.Tick }), MatchStateHasher.Hash(done.State));
+        if (opponentAnswers) await RewindTap("after");
+    }
+
     private static async Task<IMatchSession> Recover(SealedSubmittedOpeningTests.Journal journal,
-        PlayerStore players, IRuleEngine engine)
+        PlayerStore players, IRuleEngine engine, MatchState? position = null)
     {
         var last = journal.Entries.Last(entry => entry.CommandType != CommandTypes.SetStopAtEveryWindow);
         var entries = journal.Entries;
@@ -670,7 +717,7 @@ public sealed class MatchRewindTests
         var views = last.Snapshots.ToDictionary(pair => pair.Key, pair => new RecoveredPlayerView(pair.Key,
             last.CompletedTick, last.CompletedEventSequence, pair.Value, last.CompletedTick, last.CompletedEventSequence,
             last.Prompts[pair.Key]));
-        var initial = MatchState.Create(last.RoomId) with { Seed = last.OpeningSeed, SessionOptions = Room };
+        var initial = position ?? (MatchState.Create(last.RoomId) with { Seed = last.OpeningSeed, SessionOptions = Room });
         var payload = JsonSerializer.Serialize(new MatchRecoveryFrame(last.RoomId, last.CompletedTick,
             last.CompletedEventSequence, commands, events, views, [], last.AuthoritativeState, initial,
             MatchReplayRedactor.BuildSpectatorFrame(last.RoomId, last.CompletedTick, last.CompletedEventSequence,
@@ -679,6 +726,12 @@ public sealed class MatchRewindTests
         var replay = await MatchActionLogReplayer.VerifyFinalStateAsync(frame.ReplayInitialState!, frame.Commands,
             frame.AuthoritativeState!, engine, default, frame.Events);
         Assert.True(replay.IsMatch, string.Join("\n", replay.Errors));
+        if (position is not null)
+        {
+            Assert.Empty(MatchRecoveryValidator.Validate(frame.RoomId, frame.LastEventSequence, frame.Commands, frame.Events,
+                frame.PlayerViews, frame.AuthoritativeState, frame.CurrentTick));
+            return MatchSession.Restore(frame, engine, journal, players);
+        }
         return await new InMemoryMatchSessionRegistry(engine, journal, new RecoveryStore(frame), players)
             .GetOrCreateAsync(last.RoomId, default);
     }

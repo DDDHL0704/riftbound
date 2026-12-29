@@ -112,7 +112,8 @@ public static class CardPermissionKeywordRules
             && CanPlayReactionInPriorityWindow(state, playerId, behavior))
             return new(true, CardPermissionKeywordNames.Reaction, "Reaction during an authoritative priority window.");
 
-        if (!string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal))
+        if (state.Phase != MatchPhases.Main
+            && !(CoreRuleEngine.IsBattlefieldTaskPhase(state) && state.TimingState == TimingStates.SpellDuelOpen))
         {
             return Rejected("PLAY_CARD is not allowed outside MAIN phase.");
         }
