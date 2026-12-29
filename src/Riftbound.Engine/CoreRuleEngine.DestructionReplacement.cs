@@ -97,7 +97,7 @@ public sealed partial class CoreRuleEngine
                         .Concat(graveyardGroups.Values.SelectMany(group => group).Where(c => remaining.Contains(c.Option.Target)))
                         .Where(c => !startedLocalSources.Contains(c.Option.EffectKey) || graveyardGroups.ContainsKey(c.Option.EffectKey)).ToArray();
                     var options = new List<DestructionOption>();
-                    var hasOptionalPayment = false;
+                    var paymentTargets = new List<string>();
                     var hasOptionalPowerRecall = false;
                     var hasPaidRecall = false;
                     foreach (var target in remaining.Order(StringComparer.Ordinal)) {
@@ -107,7 +107,7 @@ public sealed partial class CoreRuleEngine
                             candidatesForTarget = DestructionOptions(state, zones, cards, pools, target, player,
                                 causesByTarget?.GetValueOrDefault(target) ?? cause, battlefieldId, locations ?? state.ObjectLocations, declinedOptional,
                                 out var optionalAvailable, out var optionalPowerRecall);
-                            hasOptionalPayment |= optionalAvailable;
+                            if (optionalAvailable) paymentTargets.Add(target);
                             hasOptionalPowerRecall |= optionalPowerRecall.Generic;
                             hasPaidRecall |= optionalPowerRecall.Red;
                         }
@@ -116,6 +116,7 @@ public sealed partial class CoreRuleEngine
                             if (!frame.AppliedDestructionReplacements.Contains(candidate.EffectKey)
                                 && !declinedPaidRecalls.Contains(candidate.EffectKey)) options.Add(candidate);
                     }
+                    var hasOptionalPayment = paymentTargets.Count != 0;
                     var resourceContext = hasOptionalPayment ? ReplacementResourceContext(state, zones, cards, pools, player) : state;
                     var resources = hasOptionalPayment ? ReplacementResourceActions(resourceContext, player) : [];
                     var pool = pools.GetValueOrDefault(player, RunePool.Empty);
@@ -132,7 +133,13 @@ public sealed partial class CoreRuleEngine
                         var choices = options.Select(o => o.Choice).Concat(resources.Select(r => r.Choice)).Concat(recycleChoices).ToList();
                         // Mana alone cannot pay these costs. Tapping must not open a prompt by itself.
                         if (optional && hasOptionalPayment) choices.AddRange(TapRuneChoices(resourceContext, player));
-                        if (optional) choices.Add(new("DECLINE", "放弃由你决定的可选替换"));
+                        if (optional)
+                        {
+                            var visible = paymentTargets.Where(id => ResolutionResult.VisibleObjectIdForViewer(resourceContext, id, player) == id).ToArray();
+                            const string decline = "放弃由你决定的可选替换";
+                            choices.Add(visible.Length == 0 ? new("DECLINE", decline) : new("DECLINE",
+                                decline + "：" + string.Join("、", visible.Select(id => $"{OfficialCardSourceIdentityGroups.KnownDisplayName(cards[id].CardNo) ?? "单位"}（{id}）")), visible));
+                        }
                         selected = frame.Choose(player,
                             $"当前可用 {pools.GetValueOrDefault(player, RunePool.Empty).Mana} 法力、{pools.GetValueOrDefault(player, RunePool.Empty).TotalPower} 符能。选择先执行的摧毁替换及对象；可选支付可先发动资源技能。", choices,
                             powerCost: options.Any(o => o.Kind == "SETT" || o.PaidRecall?.ControllerId == player) ? 1

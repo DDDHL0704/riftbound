@@ -45,7 +45,7 @@ public sealed partial class CoreRuleEngine
             var payer = grant.ControllerId;
             // The affected unit's controller orders the replacements, but can only decline their own.
             if (declinedOptional && payer == player) continue;
-            if (!CanFundRecall(state, zones, cards, pools, payer, 1, RuneTrait.Red)) continue;
+            if (!CanFundRecall(state, zones, cards, pools, payer, 1, red: true)) continue;
             var source = grant.Borrowed?.Borrower.Object.ObjectId ?? grant.Printed!.Source.ObjectId;
             var identity = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(grant.StackItemId)));
             var choiceId = $"PAID_RECALL:{target}:{identity}";
@@ -88,20 +88,19 @@ public sealed partial class CoreRuleEngine
     // An unfinished payment from the previous release must still match the entire original question.
     private static RuleChoiceRequest? PreviousRecallQuestion(RuleChoiceRequest request, RuleChoiceFrame frame)
     {
-        if (request.Kind != "DESTRUCTION_REPLACEMENT" || request.Preview is not { } preview
-            || !preview.UntilEndOfTurnEffects.Any(e => e.StartsWith(ActivatedPaidRecallGrantPrefix, StringComparison.Ordinal))) return null;
+        if (request.Kind != "DESTRUCTION_REPLACEMENT") return null;
         var payer = request.Reason == RecallQuestion;
         return request with { Options = request.Options
             .Where(o => !frame.WeaponRecycles.Contains(o, ReferenceEqualityComparer.Instance))
-            .Select(o => payer && o.Id == "DECLINE" ? new RuleChoiceOption("DECLINE", "不支付召回费用") : o).ToArray() };
+            .Select(o => o.Id != "DECLINE" ? o : new RuleChoiceOption("DECLINE",
+                payer ? "不支付召回费用" : "放弃由你决定的可选替换")).ToArray() };
     }
 
     private static RuleChoiceOption[] RecallRecycleChoices(MatchState state, string player,
         IReadOnlyList<ReplacementResourceAction> resources, bool anyTrait = false)
     {
         // CN 164.2 / 430.3: non-red power can become mana and then unrestricted power before payment.
-        if (!anyTrait && !resources.Any(a => a.ConvertsPower
-            && resources.Any(b => b.ConvertsMana && b.SourceId != a.SourceId))) return [];
+        if (!anyTrait && !resources.Any(a => a.ConvertsMana)) return [];
         var choices = RecycleRunePaymentResourceActionIds(state, player)
             .Select(id => (Id: id, Rune: id[RecycleRunePaymentOptionalCostPrefix.Length..]))
             .Where(choice => anyTrait || TryGetRuneTrait(state.CardObjects[choice.Rune], out var trait) && trait != RuneTrait.Red)

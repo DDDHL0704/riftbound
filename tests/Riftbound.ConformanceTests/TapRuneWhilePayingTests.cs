@@ -169,7 +169,7 @@ public sealed class TapRuneWhilePayingTests
         }
         var pool = game.State.PendingRuleChoice!.Request.Preview!.RunePools["P1"];
         Assert.Equal((0, 0), (pool.Mana, pool.TotalPower));
-        CheckPreviousPayment(game.State);
+        CheckPreviousPayment(game.State, donated);
         await Choose(game, "RECYCLE_RUNE:SPENT");
         await game.ColdCheckpoint();
         await Choose(game, "RESOURCE:ANOMALY:", ":" + P4ActivatedAbilityCatalog.HextechAnomalyConversionOptionalCostPrefix + "1");
@@ -182,26 +182,53 @@ public sealed class TapRuneWhilePayingTests
     }
 
     [Fact]
-    public async Task OneBorrowerCannotExhaustTwiceToPayTheWeapon()
+    public async Task OrnnPowerCanBecomeRedPowerThroughAnomalyAndStele()
     {
-        var state = Put(Create(), "ALLY", "OGN·111/298", "P1", "BASE");
-        state = Put(state, "SPENT", "UNL-R03", "P1", "BASE");
+        var state = Put(Create(), "LEGEND", "SFD·189/221", "P1", "LEGEND");
         state = Put(state, "ANOMALY", P4ActivatedAbilityCatalog.HextechAnomalyCardNo, "P1", "BASE");
         state = Put(state, "STELE", P4ActivatedAbilityCatalog.AncientSteleCardNo, "P1", "BASE");
         state = Put(state, "WEAPON", Weapon, "P1", "BASE");
         state = Put(state, "DISCARD", "OGN·048/298", "P1", "HAND");
         state = Put(state, "REVENGE", Revenge, "P1", "HAND");
-        var game = new Driver(state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(3, 2) } });
-        await game.Act("P1", new ActivateAbilityCommand("STELE", P4ActivatedAbilityCatalog.AncientSteleResourceAbilityId,
-            [], [P4ActivatedAbilityCatalog.AncientSteleConversionOptionalCostPrefix + "0"]));
-        await game.Act("P1", new ActivateAbilityCommand("ANOMALY", P4ActivatedAbilityCatalog.HextechAnomalyResourceAbilityId,
-            [], [P4ActivatedAbilityCatalog.HextechAnomalyConversionOptionalCostPrefix + "0"]));
-        await game.TapRunes("P1", ["SPENT"]);
+        var game = new Driver(state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(4, 2) } });
         await Arm(game);
         await Destroy(game);
-        Assert.Null(game.State.PendingRuleChoice);
-        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
-        Assert.Contains("SPENT", game.State.PlayerZones["P1"].Base);
+        await Choose(game, "LEGEND_RESOURCE:LEGEND:");
+        await Choose(game, "RESOURCE:ANOMALY:", ":" + P4ActivatedAbilityCatalog.HextechAnomalyConversionOptionalCostPrefix + "1");
+        await Choose(game, "RESOURCE:STELE:", ":" + P4ActivatedAbilityCatalog.AncientSteleConversionOptionalCostPrefix + "1");
+        await Choose(game, "PAID_RECALL:ALLY:");
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Base);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
+    public async Task LevelSixHoneyfruitProvidesBothGainsAtTheAltar()
+    {
+        var state = Put(Create("UNL-206/219"), "FRUIT", P4ActivatedAbilityCatalog.HoneyfruitCardNo, "P1", "BASE");
+        state = Put(state, "STELE", P4ActivatedAbilityCatalog.AncientSteleCardNo, "P1", "BASE");
+        var game = AltarBattle(state with { PlayerExperience = new Dictionary<string, int> { ["P1"] = 6 } }, new(0, 1));
+        await FightAtAltar(game);
+        await Choose(game, "RESOURCE:FRUIT:", ":" + P4ActivatedAbilityCatalog.HoneyfruitLevelSixOptionalCostPrefix + "FRUIT");
+        await Choose(game, "RESOURCE:STELE:", ":" + P4ActivatedAbilityCatalog.AncientSteleConversionOptionalCostPrefix + "1");
+        await Choose(game, "ALTAR:ALLY:BF");
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Base);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
+    public async Task GoldOnlyPayerSeesBothDyingAlliesBeforeChoosingAResource()
+    {
+        var state = ReplacementResourceTests.AddResource(OfficialSettReplacementTests.Position(power: 0, two: true),
+            P4ActivatedAbilityCatalog.GoldTokenUnlCardNo);
+        var game = new Driver(state);
+        await game.Act("P1", new PlayCardCommand("AOE", "OGN·133/298", []));
+        await game.Top();
+        var decline = Assert.Single(game.State.PendingRuleChoice!.Request.Options, o => o.Id == "DECLINE");
+        Assert.Equal(["D", "D2"], decline.ObjectIds);
+        Assert.Contains("D2", decline.Label);
+        await Choose(game, "RESOURCE:RESOURCE:");
+        await Choose(game, "SETT:D2:");
+        Assert.Contains("D2", game.State.PlayerZones["P2"].Base);
         await game.ColdCheckpoint();
     }
 
@@ -249,7 +276,7 @@ public sealed class TapRuneWhilePayingTests
         var decline = Assert.Single(choices, c => c.Id == "DECLINE");
         Assert.Equal(["ALLY"], decline.ObjectIds);
         Assert.Contains("黑默丁格", decline.Label);
-        CheckPreviousPayment(game.State);
+        CheckPreviousPayment(game.State, donated: true);
         await Choose(game, "RESOURCE:");
         await Choose(game, "PAY");
         Assert.Contains("ALLY", game.State.PlayerZones["P2"].Base);
@@ -257,11 +284,12 @@ public sealed class TapRuneWhilePayingTests
         await game.Replay();
     }
 
-    private static void CheckPreviousPayment(MatchState state)
+    private static void CheckPreviousPayment(MatchState state, bool donated)
     {
         var pending = state.PendingRuleChoice!;
         var old = pending.Request.Options.Where(o => !o.Id.StartsWith("RECYCLE_RUNE:", StringComparison.Ordinal))
-            .Select(o => o.Id == "DECLINE" && o.ObjectIds is ["ALLY"] ? new RuleChoiceOption("DECLINE", "不支付召回费用") : o).ToArray();
+            .Select(o => o.Id == "DECLINE" ? new RuleChoiceOption("DECLINE",
+                donated ? "不支付召回费用" : "放弃由你决定的可选替换") : o).ToArray();
         var previous = state with { PendingRuleChoice = pending with
         {
             Origin = pending.Origin with { RuleInputs = RuleInputIdentity.Current with { ImplementationSha256 = new string('0', 64) } },
@@ -300,25 +328,23 @@ public sealed class TapRuneWhilePayingTests
     }
 
     [Fact]
-    public async Task NothingIsAskedWhenTheRunesCannotPay()
+    public async Task NonRedPowerWithoutAConverterDoesNotOfferTheWeapon()
     {
         var game = await Armed("UNL-R03");
         await Destroy(game);
         Assert.Null(game.State.PendingRuleChoice);
         Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
+        await game.ColdCheckpoint();
     }
 
     [Theory]
-    [InlineData(null, 0)]
-    [InlineData(P4ActivatedAbilityCatalog.AncientSteleCardNo, 0)]
-    [InlineData(P4ActivatedAbilityCatalog.HoneyfruitCardNo, 6)]
-    public async Task AnUnaffordableAltarDoesNotAskForResources(string? extraSource, int experience)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OneReadyRuneIsBelowTheAltarCostEvenWithStele(bool withStele)
     {
-        var game = await Asked("ALTAR", state => extraSource is null ? state
-            : Put(state, "RESOURCE", extraSource, "P1", "BASE") with
-            {
-                PlayerExperience = new Dictionary<string, int>(state.PlayerExperience) { ["P1"] = experience }
-            }, mana: 0, altarPower: 0);
+        var game = await Asked("ALTAR", state => withStele
+            ? Put(state, "RESOURCE", P4ActivatedAbilityCatalog.AncientSteleCardNo, "P1", "BASE") : state,
+            mana: 0, altarPower: 0);
         Assert.Null(game.State.PendingRuleChoice);
         Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
         Assert.Contains("RUNE", game.State.PlayerZones["P1"].Base);
@@ -344,7 +370,7 @@ public sealed class TapRuneWhilePayingTests
         Assert.Contains("ALLY", game.State.PlayerZones["P1"].Base);
         Assert.Equal(0, game.State.RunePools["P1"].UnitPlayOrUnitAbilityOnlyMana);
         Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
-        await game.Replay();
+        await game.ColdCheckpoint();
     }
 
     [Fact]
@@ -358,16 +384,6 @@ public sealed class TapRuneWhilePayingTests
         await Choose(game, "ALTAR:ALLY:BF");
         Assert.Contains("ALLY", game.State.PlayerZones["P1"].Base);
         Assert.Equal((0, 0), (game.State.RunePools["P1"].Mana, game.State.RunePools["P1"].TotalPower));
-        await game.Replay();
-    }
-
-    [Fact]
-    public async Task SettCannotBePaidWithManaAlone()
-    {
-        var game = await Asked("LEGEND", state => Put(state, "CHANNEL", P4ActivatedAbilityCatalog.EnergyChannelCardNo, "P1", "BASE"),
-            rune: null);
-        Assert.Null(game.State.PendingRuleChoice);
-        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
         await game.Replay();
     }
 

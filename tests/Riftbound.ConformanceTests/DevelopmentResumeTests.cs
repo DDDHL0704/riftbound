@@ -141,6 +141,20 @@ public sealed class DevelopmentResumeTests
         Assert.Null(ResumedMatchState.In("NEW-ROOM", saved with { Tick = saved.Tick - 1 }));
     }
 
+    [Fact]
+    public async Task SweepCanResumeAfterAnAnswerWhoseHashIncludedTheOriginalPreview()
+    {
+        var first = SavedByTheLastRelease(await Sweep(false)).PendingRuleChoice!.Request;
+        var saved = SavedByTheLastRelease(await Sweep(true));
+        var pending = saved.PendingRuleChoice!;
+        var answer = Assert.Single(pending.Answers) with { RequestHash = MatchStateHasher.HashValue(first) };
+        var resumed = Resume(saved with { PendingRuleChoice = pending with { Answers = [answer] } });
+        var game = new VenBasicFlowSpellTests.Driver(resumed);
+        await game.Act("P1", Answer(game.State, "ENEMY"));
+        Assert.Contains("ENEMY", game.State.PlayerZones["P2"].Hand);
+        await game.ColdCheckpoint();
+    }
+
     private static async Task<MatchState> Sweep(bool opponentHasChosen)
     {
         const string sweep = "OGN·187/298";

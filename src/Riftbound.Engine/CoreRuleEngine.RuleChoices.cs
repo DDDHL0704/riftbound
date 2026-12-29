@@ -307,11 +307,17 @@ public sealed partial class CoreRuleEngine
             if (answer.RequestHash != hash)
             {
                 if (!older) return null;
+                // Old hashes included the preview in the original room, before renewing the rule inputs.
+                var original = ReplayRuleChoice(pending with { Origin = saved.Origin })?.Request;
                 // Before private looks, each answer had a public step. Later the private suffix counted all keeps.
                 var old = IsPrivateLook(asked)
                     ? asked with { Id = PreviousLookId(pending, answer) } : PreviousRecallQuestion(asked, step.Frame);
-                if (old is null || answer.RequestHash != RuleChoiceHash(old)
-                    || !old.Options.Any(option => option.Id == answer.OptionId)) return null;
+                if (!Matches(asked) && (old is null || !Matches(old))) return null;
+
+                bool Matches(RuleChoiceRequest request)
+                    => request.Options.Any(option => option.Id == answer.OptionId)
+                        && (answer.RequestHash == RuleChoiceHash(request) || original is not null
+                            && answer.RequestHash == MatchStateHasher.HashValue(request with { Preview = original.Preview }));
             }
             pending = pending with { Answers = [.. pending.Answers, answer with { RequestHash = hash }] };
         }
