@@ -44,6 +44,29 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         => card.TokenFactoryCardNo is { } no && P6TokenFactoryCatalog.TryGetByCardNo(no, out var factory)
             && factory.TokenFamilyName == "金币";
 
+    // DOC-14: the donor's separate restriction on all her skills stays on the donor.
+    [Theory]
+    [InlineData("SFD·088/221")]
+    [InlineData("SFD·088a/221")]
+    public async Task BorrowedScoreCanBeActivatedWithBothUnitsInBase(string donor)
+    {
+        var initial = LocalDestructionRecallTests.At(BorrowedConditionPosition(donor), "HOST", "P1", "BASE");
+        initial = initial with { RunePools = new Dictionary<string, RunePool>(initial.RunePools) {
+            ["P1"] = new(4, 0, new Dictionary<string, int> { ["blue"] = 4 }) } };
+        var game = new VenBasicFlowSpellTests.Driver(initial);
+        Assert.Contains("DONOR", game.State.PlayerZones["P1"].Base);
+        var id = TemplateId(game.State, "获得 1 分");
+        await game.Act("P1", new ActivateAbilityCommand("HOST", id, []));
+        Assert.True(game.State.CardObjects["HOST"].IsExhausted);
+        Assert.False(Assert.Single(game.State.StackItems).BorrowedExhaust!.BorrowerWasOnBattlefield);
+        Assert.Equal(0, game.State.RunePools["P1"].Mana);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        Assert.Equal(0, game.State.PlayerScores.GetValueOrDefault("P1"));
+        await game.Top();
+        Assert.Equal(1, game.State.PlayerScores["P1"]);
+        await game.Replay();
+    }
+
     [Theory]
     [InlineData("SFD·088/221", 0, false)]
     [InlineData("SFD·088a/221", 0, false)]
@@ -53,7 +76,7 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
     [InlineData("SFD·088a/221", 0, true)]
     [InlineData("SFD·088/221", 7, true)]
     [InlineData("SFD·088a/221", 7, true)]
-    public async Task BorrowedScoreChecksTheBorrowersBattlefieldAndKeepsDirectVictoryAfterRecall(string donor, int score, bool returns)
+    public async Task BorrowedScoreFromTheBattlefieldKeepsDirectVictoryAfterRecall(string donor, int score, bool returns)
     {
         var initial = LocalDestructionRecallTests.At(BorrowedConditionPosition(donor), "HOST", "P1", "BATTLEFIELD", "F");
         initial = initial with {
@@ -63,7 +86,6 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         var game = new VenBasicFlowSpellTests.Driver(initial);
         var id = TemplateId(initial, "获得 1 分");
         await RejectBorrowedResource(initial, "HOST", id, ["ALLY"]);
-        await RejectBorrowedResource(LocalDestructionRecallTests.At(initial, "HOST", "P1", "BASE"), "HOST", id, []);
         foreach (var pool in new[] { new RunePool(3, 0, new Dictionary<string, int> { ["blue"] = 4 }),
             new RunePool(12, 0, new Dictionary<string, int> { ["blue"] = 3, ["red"] = 1 }) })
             await RejectBorrowedResource(initial with { RunePools = new Dictionary<string, RunePool>(initial.RunePools) { ["P1"] = pool } }, "HOST", id, []);

@@ -104,18 +104,42 @@ public sealed partial class CoreRuleEngine
                 : context.Kind is "COMBAT_MIGHT" or CombatMightDamageKind or CombatKeywordDoubleKind ? CombatMightSpec(context.CardNo, context.Kind) is not null && context.SourceLocation is not null
                 : context.Kind == AttackAreaDamageKind ? AttackAreaDamageSpec(context.CardNo) is not null && context.SourceLocation is not null && !string.IsNullOrWhiteSpace(context.BattlefieldId)
                 : context.Kind is "SECOND_DRAW" or "DEFEND" && HasFieldTrigger(context.CardNo, context.Kind)
-                    && context.SourceLocation is null && context.Origin is null
+                    && context.SourceLocation is null
                     && (context.Kind == "SECOND_DRAW" ? context.BattlefieldId is null : !string.IsNullOrWhiteSpace(context.BattlefieldId)))));
 
     }
 
-    private static CapturedDrawSource[] CaptureDrawTriggerSources(MatchState state, string player) => CaptureDrawTriggerSources(state.PlayerZones, state.CardObjects, player);
+    // 479.3.c、718.5.g：贴附授予的每一份文字都属于穿戴者，保留原技能的触发编号。
+    private static IEnumerable<FieldTriggerContext> FieldTriggerInstances(MatchState state, CardObjectState source, string kind)
+    {
+        if (HasFieldTrigger(source.CardNo, kind))
+            yield return new(source.CardNo!, kind, source.ObjectGeneration);
+        foreach (var copy in AttachedRuleTextRules.Copies(state, source))
+            if (HasFieldTrigger(copy.CardNo, kind))
+                yield return new(copy.CardNo, kind, source.ObjectGeneration) { Origin = copy.Origin };
+    }
 
-    private static CapturedDrawSource[] CaptureDrawTriggerSources(IReadOnlyDictionary<string, PlayerZones> zones, IReadOnlyDictionary<string, CardObjectState> cards, string player) => cards.Values
-        .Where(c => c.ControllerId == player && !c.IsFaceDown
-            && IsObjectOnField(zones, c.ObjectId) && HasFieldTrigger(c.CardNo, "SECOND_DRAW"))
+    private static string FieldInstanceId(string kind, long tick, object occurrence, FieldTriggerContext context)
+        => StackObjectRules.TriggerId(kind, tick, context.Origin is null ? occurrence : new { occurrence, context.Origin });
+
+    private static IEnumerable<TriggerQueueItemState> CaptureDefenseTriggers(MatchState state, IEnumerable<string> defenders,
+        string battlefield, long tick, string reason, string timing, string? focus = null, string? controller = null)
+    {
+        foreach (var id in defenders)
+        {
+            if (!state.CardObjects.TryGetValue(id, out var card) || card.IsFaceDown) continue;
+            foreach (var context in FieldTriggerInstances(state, card, "DEFEND"))
+                yield return new(FieldInstanceId("defend", tick, id, context), controller ?? card.ControllerId!, id,
+                    FieldTriggerEffect, reason, timing) {
+                    FieldContext = context with { BattlefieldId = battlefield, ReturnFocusPlayerId = focus } };
+        }
+    }
+
+    private static CapturedDrawSource[] CaptureDrawTriggerSources(MatchState state, string player) => state.CardObjects.Values
+        .Where(c => c.ControllerId == player && !c.IsFaceDown && IsObjectOnField(state.PlayerZones, c.ObjectId))
         .OrderBy(c => c.ObjectId, StringComparer.Ordinal)
-        .Select(c => new CapturedDrawSource(c.ObjectId, player, new(c.CardNo!, "SECOND_DRAW", c.ObjectGeneration))).ToArray();
+        .SelectMany(c => FieldTriggerInstances(state, c, "SECOND_DRAW")
+            .Select(context => new CapturedDrawSource(c.ObjectId, player, context))).ToArray();
 
     private static ResolutionResult RecordDrawTriggers(MatchState before, ResolutionResult result)
     {
@@ -155,7 +179,7 @@ public sealed partial class CoreRuleEngine
             var sources = instruction?.Sources ?? CaptureDrawTriggerSources(before, player);
             foreach (var source in sources)
             {
-                var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("draw", state.Tick, new { state.TurnNumber, index, source.SourceId }), source.ControllerId,
+                var trigger = new TriggerQueueItemState(FieldInstanceId("draw", state.Tick, new { state.TurnNumber, index, source.SourceId }, source.Context), source.ControllerId,
                     source.SourceId, FieldTriggerEffect, "SECOND_CARD_DRAWN",
                     before.SpellDuelState.IsActive ? TimingStates.SpellDuelOpen : before.BattleState.IsActive ? TimingStates.NeutralClosed : null)
                     { FieldContext = source.Context with { ReturnFocusPlayerId = state.FocusPlayerId } };

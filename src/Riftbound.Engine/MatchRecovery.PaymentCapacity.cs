@@ -25,6 +25,17 @@ public static partial class MatchRecoveryValidator
                 wanted = Nodes(JsonSerializer.SerializeToElement(new[] { new { sourceRequirements = prior } }, PaymentCapacityJson));
             }
             var label = $"prompt for {view.PlayerId} {action} payment resource projection";
+            // 旧提示可能多列了武装，也可能没列出先横置再回收。只接受完整的旧资源报价。
+            if (action == "ASSEMBLE_EQUIPMENT" && expectedCandidates.Length > 0 && (found.Count > wanted.Count
+                || wanted.Any(pair => found.TryGetValue(pair.Key, out var old)
+                    && pair.Value.TryGetProperty("paymentResourceChoices", out var choices)
+                    && old.TryGetProperty("paymentResourceChoices", out var prior)
+                    && choices.ValueKind == JsonValueKind.Array && prior.ValueKind == JsonValueKind.Array
+                    && choices.GetArrayLength() > prior.GetArrayLength())))
+            {
+                var rows = ActionPromptBuilder.AssemblyResourceViews(state, view.PlayerId);
+                wanted = Nodes(JsonSerializer.SerializeToElement(new[] { new { sourceRequirements = rows } }, PaymentCapacityJson));
+            }
             if (!wanted.Keys.Order(StringComparer.Ordinal).SequenceEqual(found.Keys.Order(StringComparer.Ordinal)))
             { errors.Add(label + " has missing or extra resource requirements"); continue; }
             foreach (var (path, required) in wanted)

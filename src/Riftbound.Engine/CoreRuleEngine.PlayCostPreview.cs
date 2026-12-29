@@ -28,6 +28,9 @@ public sealed partial class CoreRuleEngine
             return PlayCostQuoteDto.Rejected(request, state.Tick, ErrorCodes.PhaseNotAllowed,
                 CardPermissionKeywordRules.PlayProhibitionMessage(state, playerId, behavior));
 
+        if (MustReturnAnotherUnit(state, playerId, request.Command))
+            return PlayCostQuoteDto.Rejected(request, state.Tick, ErrorCodes.InvalidTarget, ReturnAnotherUnitMessage);
+
         var previewWithoutTargets = NormalizeTargetObjectIds(request.Command.TargetObjectIds).Count == 0
             && (request.Command.RepeatChoices?.Count ?? 0) == 0;
         var affordable = TryBuildPlayCardPlan(state, new("COST_PREVIEW", playerId, CommandTypes.PlayCard),

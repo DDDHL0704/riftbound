@@ -5718,6 +5718,9 @@ internal static partial class ActionPromptBuilder
             requirement["requiredAdditionalCostChoiceCount"] = requiredAdditionalCosts;
             if (targets.TargetObjectIdsByAdditionalCost is { } byCost)
                 requirement["targetObjectIdsByAdditionalCost"] = byCost;
+            // 357.3、820.2：先选完各次执行的目标，才能知道是否还有目标以外的友军可付。
+            if (behavior.RequiresReturnFriendlyUnitAdditionalCost && maxTargetCount > 0)
+                requirement["returnCostExcludesTargets"] = true;
         }
         var spellPowerReductionChoices = CoreRuleEngine.SpellPowerReductionChoices(state, playerId, behavior);
         if (spellPowerReductionChoices.Count > 0) requirement["spellPowerReductionChoices"] = spellPowerReductionChoices;
@@ -7163,8 +7166,9 @@ public sealed partial class MatchSession : IMatchSession
                 var intent = new PlayerIntent(normalizedIntentId, normalizedPlayerId, command.CmdType);
                 if (command is DeclareBattleCommand && !stopSeats.IsEmpty)
                     intent = intent with { StopAtEveryWindowSeats = stopSeats.Order(StringComparer.Ordinal).ToArray() };
-                result = await ruleEngine.ResolveAsync(state, intent, command, cancellationToken)
-                    .ConfigureAwait(false);
+                result = replayAcceptedCommand && command is PlayCardCommand && ruleEngine is CoreRuleEngine core
+                    ? await core.ResolveAsync(state, intent, command, cancellationToken, replayAcceptedCommand).ConfigureAwait(false)
+                    : await ruleEngine.ResolveAsync(state, intent, command, cancellationToken).ConfigureAwait(false);
                 result = CompleteSeriesGame(result);
             }
             var startedTick = ServerTick;

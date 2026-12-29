@@ -47,9 +47,12 @@ export const chatFocused = () => {
   chatOpening = 0;
 };
 
+/** What a click leaves the focus on though nothing is typed there: the boxes that say how a play is paid. */
+const NO_TEXT = '[type="checkbox"], [type="radio"], [type="range"]';
+
 /** A key typed into a text field belongs to the field, not to the table; so do keys while the chat line opens. */
 export const typing = (e: { target: EventTarget | null }) =>
-  Boolean((e.target as HTMLElement | null)?.closest?.("input, textarea, [contenteditable]")) ||
+  Boolean((e.target as HTMLElement | null)?.closest?.(`input:not(${NO_TEXT}), textarea, [contenteditable]`)) ||
   (chatOpening > 0 && performance.now() - chatOpening < 1000);
 
 // Whether focus last moved with Tab. Chrome leaves focus on a card or button after a mouse click, and turns
@@ -66,11 +69,15 @@ addEventListener(
 );
 addEventListener("keydown", (e) => e.key === "Tab" && (tabbing = true), true);
 
-/** Space and Enter belong to a control reached with Tab; after a mouse click they still pass and confirm. */
-export const activating = (e: KeyboardEvent) =>
-  tabbing &&
-  (pressed(e, SHORTCUTS.pass) || pressed(e, SHORTCUTS.confirm)) &&
-  e.target instanceof Element && Boolean(e.target.closest("button, a, select, [role=button]"));
+/**
+ * Space and Enter belong to a control reached with Tab; after a mouse click they still pass and confirm. Space ticks the box
+ * it is on either way.
+ */
+export const activating = (e: KeyboardEvent) => {
+  const on = (controls: string) => e.target instanceof Element && Boolean(e.target.closest(controls));
+  if (pressed(e, SHORTCUTS.pass) && on("input")) return true;
+  return tabbing && (pressed(e, SHORTCUTS.pass) || pressed(e, SHORTCUTS.confirm)) && on("button, a, select, [role=button]");
+};
 
 /**
  * Space or Enter on the card a mouse click left focus on: pressed again, a target just chosen would be taken back. So it is

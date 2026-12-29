@@ -122,6 +122,63 @@ public sealed class RadDestructionObserverUnitTests
         Assert.Empty(game.State.StackItems); await game.Replay();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OrderCountsOnlyDeathsRemainingAfterSettRecallsASentinel(bool anotherDies)
+    {
+        var state = DeathObserverAuditTests.Source(OfficialSettReplacementTests.Position(two: anotherDies), Order);
+        if (anotherDies)
+            state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+                ["D2"] = state.CardObjects["D2"] with { CardNo = "UNL-008/219" } } };
+        var game = new Driver(state);
+        await SaveSentinel(game);
+        Assert.Equal(anotherDies ? 1 : 0, game.State.DeathLedger.Counts.GetValueOrDefault("P2"));
+        if (anotherDies)
+        {
+            var observer = Assert.Single(game.State.StackItems);
+            Assert.Equal(("P2", "OBSERVER", "D2"),
+                (observer.ControllerId, observer.SourceObjectId, observer.DeathObserver!.Destroyed.ObjectId));
+            var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            Assert.Contains("D", choice.LegalObjectIds);
+            await game.Act("P2", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["D"]));
+            await game.Top();
+            Assert.Contains(CardObjectTags.Boon, game.State.CardObjects["D"].Tags);
+        }
+        Assert.Empty(game.State.StackItems);
+        Assert.Empty(game.State.TriggerQueue);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task SettConsumesOneBoonForTheDragonEvenWhenNobodyDies()
+    {
+        var game = new Driver(DeathObserverAuditTests.Source(OfficialSettReplacementTests.Position(), "SFD·101/221"));
+        await SaveSentinel(game);
+        var trigger = Assert.Single(game.State.StackItems);
+        Assert.Equal("P2", trigger.ControllerId);
+        Assert.Equal("SFD·101/221", trigger.UnitEvent!.CardNo);
+        await game.Top();
+        var gold = Assert.Single(game.State.PlayerZones["P2"].Base.Select(id => game.State.CardObjects[id]),
+            c => c.TokenFactoryCardNo is { } no && P6TokenFactoryCatalog.TryGetByCardNo(no, out var token)
+                && token.TokenFamilyName == "金币");
+        Assert.True(gold.IsExhausted);
+        Assert.Empty(game.State.StackItems);
+        await game.Replay();
+    }
+
+    private static async Task SaveSentinel(Driver game)
+    {
+        await game.Act("P1", new PlayCardCommand("AOE", "OGN·133/298", []));
+        await game.Top();
+        var request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+        await game.Act("P2", new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["SETT:D:LEGEND:ANY"]));
+        Assert.Contains("D", game.State.PlayerZones["P2"].Base);
+        Assert.DoesNotContain(CardObjectTags.Boon, game.State.CardObjects["D"].Tags);
+        Assert.DoesNotContain(game.State.StackItems, item => item.SourceObjectId == "D");
+        Assert.Single(game.Events(), e => e.Event.Kind == "BOON_CONSUMED");
+    }
+
     [Fact]
     public async Task AnOrderDestroyedInTheSameActionDoesNotObserveTheOtherDeaths()
     {
