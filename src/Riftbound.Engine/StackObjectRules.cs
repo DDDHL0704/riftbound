@@ -12,6 +12,15 @@ internal static class StackObjectRules
     internal static string TriggerId(string kind, long tick, object occurrence)
         => $"{kind}-{tick}-{MatchStateHasher.HashValue(occurrence)}";
 
+    internal static long? ActivationTick(StackItemState item)
+    {
+        const string prefix = "STACK-";
+        if (!item.StackItemId.StartsWith(prefix, StringComparison.Ordinal)) return null;
+        var split = item.StackItemId.IndexOf('-', prefix.Length);
+        return split > prefix.Length && long.TryParse(item.StackItemId.AsSpan(prefix.Length, split - prefix.Length), out var tick)
+            ? tick : null;
+    }
+
     // 355.9.a.2：待打出的卡牌只是占位，即使已知牌面，也还不是可指定的法术或技能。
     private static bool IsPendingInstruction(StackItemState item)
         => item.ObservedDeckPlay is not null || item.ObservedPlayPermission is not null || item.DeckPlayPendingCard is not null;

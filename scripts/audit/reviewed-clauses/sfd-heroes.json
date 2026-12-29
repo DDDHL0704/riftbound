@@ -2093,7 +2093,10 @@
             "targets.SequenceEqual(item.TargetObjectIds)",
             "command.CompletedTick == confirmations[0].Tick",
             "unit event targets differ from original accepted confirmation",
-            "if (item.TargetGenerations is null)",
+            "if (item.TargetGenerations is null || item.PermanentPlayTargetsPending && !paying)",
+            "payment.ResolvingStackItemId == item.StackItemId",
+            "payment.PaymentWindow is CoreRuleEngine.TriggerTargetCostWindow or CoreRuleEngine.TriggerCostWindow",
+            "var kind = paying ? \"PAYMENT_WINDOW_OPENED\" : \"TRIGGER_CONFIRMED\"",
             "record.Tick <= frame.Tick",
             "command.CompletedTick == record.Tick"
           ]

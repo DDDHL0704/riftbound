@@ -239,9 +239,10 @@ public sealed class TypeHistoryTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task GrantedReadyUsesTheSameSourceButCountsEquipmentAtActivation(bool animatedEquipment)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task GrantedReadyUsesTheSameSourceButCountsEquipmentAtActivation(bool animatedEquipment, bool copyBeforeActivation)
     {
         var initial = await OriannaBoundLegendIntegrationTests.Initial("UNL-183/219");
         initial = Put(initial, "PROGRESS", "SFD·075/221", "P1", "HAND");
@@ -261,25 +262,53 @@ public sealed class TypeHistoryTests
         await game.Top();
         var grantedAt = game.State.Tick;
         var ability = Assert.Single(game.Events(), e => e.Event.Kind == "TEMPORARY_ACTIVATED_ABILITY_GRANTED").Event.Payload["abilityId"];
-        await game.Act("P1", new ActivateAbilityCommand(id, (string)ability!, [], OptionalCosts: ["RECYCLE_RUNE:POWER-RUNE"]));
-        Assert.Equal(grantedAt, Assert.Single(game.State.StackItems).TemporaryActivation!.Grant.GrantedTick);
-        if (!animatedEquipment)
+        async Task CopyGold()
         {
             await Attach(game, "ATTACH", id, gold);
             Assert.DoesNotContain(CardObjectTags.UnitCard, game.State.CardObjects[id].Tags);
             Assert.Contains(CardObjectTags.EquipmentCard, game.State.CardObjects[id].Tags);
+            await game.ColdCheckpoint();
         }
+        if (copyBeforeActivation) await CopyGold();
+        var skill = AnimatedTokenTypeTests.AbilityRequirement(game, id, (string)ability!);
+        await game.Act("P1", new ActivateAbilityCommand(id, (string)skill["abilityId"]!, [], OptionalCosts: ["RECYCLE_RUNE:POWER-RUNE"]));
+        Assert.Equal(grantedAt, Assert.Single(game.State.StackItems).TemporaryActivation!.Grant.GrantedTick);
+        if (!animatedEquipment && !copyBeforeActivation) await CopyGold();
         Assert.True(game.State.CardObjects[id].IsExhausted);
         await game.ColdCheckpoint();
         await game.Top();
         Assert.False(game.State.CardObjects[id].IsExhausted);
-        if (animatedEquipment)
+        var countsAsEquipment = animatedEquipment || copyBeforeActivation;
+        if (countsAsEquipment)
         {
             Assert.Equal("PROGRESS", Assert.Single(game.State.StackItems).SourceObjectId);
             await game.Top();
         }
         Assert.Empty(game.State.StackItems);
-        Assert.Equal(power + (animatedEquipment ? 1 : 0), game.State.CardObjects["PROGRESS"].Power);
+        Assert.Equal(power + (countsAsEquipment ? 1 : 0), game.State.CardObjects["PROGRESS"].Power);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
+    public async Task GrantedActivationResolvesEvenIfTheRobotSpendsItselfAsGoldInResponse()
+    {
+        var initial = await OriannaBoundLegendIntegrationTests.Initial("UNL-183/219");
+        var game = await AnimatedEquipmentResponseTests.Position("GOLD", initial: Put(initial, "DOMINUS", "VEN·142", "P1", "HAND"));
+        var robot = Robot(game);
+        await game.Act("P1", new PlayCardCommand("DOMINUS", "VEN·142", [robot]));
+        await game.Top();
+        var grant = Assert.Single(game.Events(), e => e.Event.Kind == "TEMPORARY_ACTIVATED_ABILITY_GRANTED").Event.Payload["abilityId"];
+        await Attach(game, "ATTACH", robot, Gold(game));
+        await game.Act("P1", new ActivateAbilityCommand(robot, (string)grant!, [], OptionalCosts: ["RECYCLE_RUNE:POWER-RUNE"]));
+        var gold = Assert.Single(P4ActivatedAbilityCatalog.GetAll(), a => P4ActivatedAbilityCatalog.IsGoldTokenResourceAbility(a.AbilityId)
+            && P4ActivatedAbilityCatalog.IsSourceCardNoForAbility(a, game.State.CardObjects[robot].CardNo));
+        await game.Act("P1", new ActivateAbilityCommand(robot, gold.AbilityId, []) {
+            AbilityInstanceId = AnimatedTokenTypeTests.AbilityInstance(game, robot, gold.AbilityId) });
+        Assert.False(game.State.CardObjects.ContainsKey(robot));
+        Assert.NotNull(Assert.Single(game.State.StackItems).TemporaryActivation!.CeasedSource);
+        await game.ColdCheckpoint();
+        await game.Top();
+        Assert.Empty(game.State.StackItems);
         await game.ColdCheckpoint();
     }
 

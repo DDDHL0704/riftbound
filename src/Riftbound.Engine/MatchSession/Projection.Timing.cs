@@ -60,7 +60,7 @@ public sealed partial record ResolutionResult
         BattleState battle,
         string viewerPlayerId)
     {
-        if (!HasOpenBattleDamageAssignmentWindow(state))
+        if (!HasPendingBattleDamageAssignment(state))
         {
             return new Dictionary<string, object?>
             {

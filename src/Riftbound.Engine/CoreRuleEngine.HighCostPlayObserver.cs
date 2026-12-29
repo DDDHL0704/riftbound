@@ -93,13 +93,11 @@ public sealed partial class CoreRuleEngine
     private static CapturedHighCostSkill[] CaptureHighCostSkillResolution(MatchState before, StackItemState item,
         IReadOnlyDictionary<string, PlayerZones> zones, IReadOnlyDictionary<string, CardObjectState> cards, long tick)
     {
-        if (!item.StackItemId.StartsWith("STACK-", StringComparison.Ordinal) || !StackObjectRules.IsAbility(item)
+        if (StackObjectRules.ActivationTick(item) is not { } activationTick || !StackObjectRules.IsAbility(item)
             || item.SourceConfirmed || string.IsNullOrWhiteSpace(item.CardNo)) return [];
         var observers = CaptureHighCostPlayObservers(zones, cards, item.ControllerId)
             .Where(observer => HighCostObservesSkills(observer.CardNo)).ToArray();
         if (observers.Length == 0) return [];
-        var split = item.StackItemId.IndexOf('-', 6);
-        if (split < 0 || !long.TryParse(item.StackItemId.AsSpan(6, split - 6), out var activationTick)) return [];
         before.CardObjects.TryGetValue(item.SourceObjectId, out var source);
         var empower = item.EmpowerActivation;
         var generation = empower?.Source.Generation ?? item.Equip?.SourceGeneration
