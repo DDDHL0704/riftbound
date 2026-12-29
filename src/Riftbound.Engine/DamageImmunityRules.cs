@@ -6,7 +6,7 @@ internal static class DamageImmunityRules
 {
     internal static string? Effect(MatchState state, CardObjectState unit)
     {
-        if (UnitMovementRules.CannotTakeDamage(unit)) return "MOVEMENT_DAMAGE_IMMUNITY";
+        if (UnitMovementRules.CannotTakeDamage(state, unit)) return "MOVEMENT_DAMAGE_IMMUNITY";
         // Combat setup can pass a pre-role snapshot while the current state
         // already contains the same object's attacker/defender role.
         if (state.CardObjects.TryGetValue(unit.ObjectId, out var current)

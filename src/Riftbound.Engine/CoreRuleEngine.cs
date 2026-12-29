@@ -17342,13 +17342,15 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 && string.Equals(entry.Value.BattlefieldObjectId, battlefieldObjectId, StringComparison.Ordinal)
                 && IsObjectOnField(playerZones, entry.Key)
                 && cardObjects.TryGetValue(entry.Key, out var candidate)
-                && SuppressesSameBattlefieldEphemeralTurnStart(candidate.CardNo)
                 && candidate.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
                 && !candidate.IsFaceDown
                 && string.Equals(
                     EffectiveFieldControllerId(playerZones, entry.Key, candidate),
                     turnPlayerId,
-                    StringComparison.Ordinal))
+                    StringComparison.Ordinal)
+                // 719.1：宿主换面后，仍贴附的武装继续提供它取得的文字。
+                && AttachedRuleTextRules.Instances(playerZones, cardObjects, candidate)
+                    .Any(text => SuppressesSameBattlefieldEphemeralTurnStart(text.CardNo)))
             .Select(entry => entry.Key)
             .Any();
     }
