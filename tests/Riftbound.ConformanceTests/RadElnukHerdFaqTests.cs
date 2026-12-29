@@ -45,15 +45,17 @@ public sealed class RadElnukHerdFaqTests
         await game.Act("P1", new PlayCardCommand("FISSURE", Fissure, ["SHADOW"]));
         Assert.NotNull(Assert.Single(game.State.StackItems, item => item.SourceObjectId == "FISSURE").PlayedFromStandby);
         await game.Top();
-        Assert.Contains("SHADOW", game.State.PlayerZones["P1"].Banished);
-        Assert.Equal(oldGeneration + 1, game.State.CardObjects["SHADOW"].ObjectGeneration);
+        Assert.Equal("STACK", game.State.ObjectLocations["SHADOW"].Zone);
+        Assert.Equal("BANISHED", Assert.Single(game.State.PendingEffectPlay!.Parent.DeckPlaySequence!.Queue,
+                q => q.Card.ObjectId == "SHADOW").OriginZone);
+        Assert.Equal(oldGeneration + 2, game.State.CardObjects["SHADOW"].ObjectGeneration);
         Assert.NotNull(game.State.PendingEffectPlay);
         await game.ColdCheckpoint();
         var replay = new PlayCardCommand("SHADOW", Herd, [], Destination: "BATTLEFIELD:F");
         await Reject(game.State, "P2", replay);
         await Reject(game.State, "P1", replay with { Destination = "BASE" });
         await game.Act("P1", replay);
-        Assert.Equal(oldGeneration + 2, game.State.CardObjects["SHADOW"].ObjectGeneration);
+        Assert.Equal(oldGeneration + 3, game.State.CardObjects["SHADOW"].ObjectGeneration);
         choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
         var targetPower = game.State.CardObjects[newTarget].Power;
         await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [newTarget]));
@@ -71,7 +73,7 @@ public sealed class RadElnukHerdFaqTests
         // DOC-17: the older skill does nothing for the unit it chose either. The herd that chose it
         // has left the field, so that target is illegal (CN 811.1.d.3.a).
         Assert.Equal(hostPower, game.State.CardObjects["HOST"].Power);
-        Assert.Equal(oldGeneration + 2, game.State.CardObjects["SHADOW"].ObjectGeneration);
+        Assert.Equal(oldGeneration + 3, game.State.CardObjects["SHADOW"].ObjectGeneration);
         Assert.Equal("BATTLEFIELD", game.State.ObjectLocations["SHADOW"].Zone);
         Assert.Equal("F", game.State.ObjectLocations["SHADOW"].BattlefieldObjectId);
         Assert.Contains("SHADOW", game.State.PlayerZones["P1"].Battlefields);

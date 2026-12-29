@@ -182,7 +182,7 @@ public sealed partial class MatchSession
         var (clock, rankedPlayerElapsedTicks) = result.Accepted
             ? CompleteClockCommand(result, completedAt, recordedAt)
             : (matchClock?.Checkpoint, null);
-        var stored = ProjectRewindResult(result, next, includeTargets: false);
+        var stored = ProjectRewindResult(result, next, includeSummary: false);
         var eventMessages = BuildEventMessages(commandType, stored, startedSequence + 1);
         stored = stored with { Snapshots = WithClock(stored.Snapshots, clock) };
         await journal.RecordAsync(new MatchJournalEntry(RoomId, playerId, intentId, commandType, raw,
@@ -211,7 +211,8 @@ public sealed partial class MatchSession
                 if (state.Status != MatchStatuses.InProgress && result.State.Status == MatchStatuses.InProgress)
                     gameStartedAt = recordedAt;
                 state = result.State;
-                NoteOwnStep(commandType, playerId, stored.ServerTick);
+                if (CountsAsOwnStep(commandType, startedSequence, completedSequence))
+                    NoteOwnStep(commandType, playerId, stored.ServerTick);
                 Volatile.Write(ref rewindFrame, next);
                 PublishSpectatorCommit(stored, commandType, clock);
                 // The next player can act after the journal commits. Capture that clock
@@ -230,14 +231,14 @@ public sealed partial class MatchSession
         return next is null ? stored : stored with
         {
             Snapshots = stored.Snapshots.ToDictionary(pair => pair.Key,
-                pair => ProjectRewindSnapshot(pair.Value, pair.Key, next, includeTargets: true), StringComparer.Ordinal)
+                pair => ProjectRewindSnapshot(pair.Value, next, includeSummary: true), StringComparer.Ordinal)
         };
     }
 
     private ResolutionResult Rejected(MatchState frame, string error, string errorCode)
-        => ProjectRewindResult(ResolutionResult.Rejected(frame, error, errorCode), rewindFrame, includeTargets: true);
+        => ProjectRewindResult(ResolutionResult.Rejected(frame, error, errorCode), rewindFrame, includeSummary: true);
 
-    private static ResolutionResult ProjectRewindResult(ResolutionResult result, RewindFrame? frame, bool includeTargets)
+    private static ResolutionResult ProjectRewindResult(ResolutionResult result, RewindFrame? frame, bool includeSummary)
     {
         if (frame is null) return result;
         var tick = result.State.Tick + frame.TickOffset;
@@ -245,7 +246,7 @@ public sealed partial class MatchSession
         {
             TimelineTick = tick,
             Snapshots = result.Snapshots.ToDictionary(pair => pair.Key,
-                pair => ProjectRewindSnapshot(pair.Value, pair.Key, frame, includeTargets), StringComparer.Ordinal),
+                pair => ProjectRewindSnapshot(pair.Value, frame, includeSummary), StringComparer.Ordinal),
             Prompts = result.Prompts.ToDictionary(pair => pair.Key,
                 pair => ProjectRewindPrompt(pair.Value, frame), StringComparer.Ordinal)
         };
@@ -268,17 +269,15 @@ public sealed partial class MatchSession
             point.Target.PlayerId == viewerPlayerId && point.ActorDescription is { } description
                 ? point.Target with { Description = description } : point.Target);
 
-    private static SnapshotDto ProjectRewindSnapshot(SnapshotDto snapshot, string viewerPlayerId,
-        RewindFrame? frame, bool includeTargets)
+    private static SnapshotDto ProjectRewindSnapshot(SnapshotDto snapshot, RewindFrame? frame, bool includeSummary)
     {
         if (frame is null) return snapshot;
-        var visible = includeTargets && CanRewind(frame.State);
+        var visible = includeSummary && CanRewind(frame.State);
         return snapshot with
         {
             Tick = frame.Tick,
             RewindRequest = frame.Request,
-            RewindTargets = visible ? ProjectRewindTargets(frame, viewerPlayerId) : null,
-            RewindTargetCount = includeTargets ? (visible ? frame.TargetCount : 0) : null,
+            RewindTargetCount = includeSummary ? (visible ? frame.TargetCount : 0) : null,
             LastRewindTargetStep = visible ? frame.LastTargetStep : null
         };
     }

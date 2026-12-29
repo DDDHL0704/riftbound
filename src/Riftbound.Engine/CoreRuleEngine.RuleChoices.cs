@@ -36,6 +36,8 @@ public sealed record RuleChoiceContinuation(MatchState Origin, PlayerIntent Inte
     // Only beside a private look: the choice at which the command stops for everyone once the card is kept.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public RuleChoiceContinuation? IfKept { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<DeckPlayPendingCardContext>? DiscardQueue { get; init; }
 }
 
 public sealed partial class CoreRuleEngine
@@ -65,7 +67,7 @@ public sealed partial class CoreRuleEngine
     private static long StepAfter(MatchState origin, IEnumerable<RuleChoiceAnswer> answers)
         => origin.Tick + Steps(answers) + 1;
 
-    private sealed class RuleChoiceFrame(MatchState origin, IReadOnlyList<RuleChoiceAnswer> answers)
+    private sealed class RuleChoiceFrame(MatchState origin, IReadOnlyList<RuleChoiceAnswer> answers, RuleChoiceContinuation? saved)
     {
         public MatchState Origin { get; } = origin;
         public string? CommandType { get; set; }
@@ -113,8 +115,9 @@ public sealed partial class CoreRuleEngine
         public List<TriggerQueueItemState> NestedTriggers { get; } = [];
         public List<ObservedDeckPlayContext> ObservedPlays {get;}=[];
         public HashSet<string> ConsumedUnitPlayGrants { get; } = new(StringComparer.Ordinal);
-        // Where cards played in place of their discard entered. Any action can discard, and each rebuilds
-        // locations from its zone lists, which only say "a battlefield".
+        // Save an empty queue from the first question, even when the discard is a later instruction.
+        public List<StackItemState>? DiscardSlots { get; } = saved is { DiscardQueue: null } ? null : [];
+        public DeckPlayPendingCardContext[]? DiscardQueue => DiscardSlots?.Select(s => s.DeckPlayPendingCard!).ToArray();
         public Dictionary<string, string> DiscardPlayBattlefields { get; } = new(StringComparer.Ordinal);
         public HashSet<string> NestedDestroyedOwners { get; } = [];
         public HashSet<(int TurnNumber, string ControllerId)> DestroyedPermanentControllers { get; } = [];
@@ -123,6 +126,9 @@ public sealed partial class CoreRuleEngine
         private readonly Dictionary<string, int> keptInPrivate = new(StringComparer.Ordinal);
         public string Choose(string player, string reason, IReadOnlyList<RuleChoiceOption> options, int powerCost = 0, string kind = "DESTRUCTION_REPLACEMENT", MatchState? preview = null, string? privateReason = null, int manaCost = 0)
         {
+            // A resource can remove a stack target before its outer instruction is confirmed.
+            if (cursor == answers.Count && preview is not null && LeavingPlay is not null)
+                preview = RecordDepartedTokenTargets(Origin, preview);
             var request = new RuleChoiceRequest("", player, reason, options, powerCost, kind, preview, privateReason, manaCost);
             request = request with { Id = RuleChoiceId(Origin, answers.Take(cursor), request, keptInPrivate.GetValueOrDefault(player)) };
             if (cursor == answers.Count) throw new RuleChoiceRequired(request);
@@ -184,7 +190,7 @@ public sealed partial class CoreRuleEngine
 
         while (true)
         {
-            var frame = new RuleChoiceFrame(origin, answers) { CommandType = command.CmdType, SharedKeepScope = sharedKeepScope }; RuleChoices.Value = frame;
+            var frame = new RuleChoiceFrame(origin, answers, pending) { CommandType = command.CmdType, SharedKeepScope = sharedKeepScope }; RuleChoices.Value = frame;
             var tick = frame.CompletionTick;
             try {
                 var result = await ResolveCoreAsync(frame.BeforeCompletion, originalIntent, command, cancellationToken);
@@ -212,7 +218,7 @@ public sealed partial class CoreRuleEngine
                 // Only the player who looked may know that there is something to decide. For everyone else the command goes on as
                 // it does when any other card is seen, and the question waits beside the position that leads to.
                 look ??= new(origin, originalIntent, pending?.Command ?? CaptureRuleChoiceCommand(command), answers, required.Request)
-                    { SharedKeepScope = sharedKeepScope };
+                    { SharedKeepScope = sharedKeepScope, DiscardQueue = frame.DiscardQueue };
                 answers = [.. answers, AnswerTo(required.Request, KeepObservedCard)];
             }
             catch (RuleChoiceRequired required) {
@@ -220,7 +226,7 @@ public sealed partial class CoreRuleEngine
                 var resources = GetCompletedRuleChoiceResources(frame);
                 var next = PausedForRuleChoice(origin, resources) with {
                     Tick = tick, PendingRuleChoice = new(origin, originalIntent, raw, answers, required.Request)
-                        { SharedKeepScope = sharedKeepScope } };
+                        { SharedKeepScope = sharedKeepScope, DiscardQueue = frame.DiscardQueue } };
                 events.AddRange(UncommittedRuleChoiceEvents(resources.SelectMany(step => step.Events).ToArray(), published.Resources));
                 events.Add(new GameEvent("RULE_CHOICE_REQUESTED", required.Request.Reason,
                     new Dictionary<string,object?> { ["playerId"] = required.Request.PlayerId, ["choiceId"] = required.Request.Id }));
@@ -269,13 +275,21 @@ public sealed partial class CoreRuleEngine
         var pending = state.PendingRuleChoice!;
         var projection = VisibleRuleChoiceState(state, pending.Request.PlayerId) with { PendingPayment = RuleChoicePayment(pending) };
         var others = PrivateLooker(state) is null ? null : ResolutionResult.BuildPrompts(WithoutPrivateLook(state));
-        return state.Seats.Keys.ToDictionary(id => id, id => others is not null && id != pending.Request.PlayerId ? others[id] : ActionPromptBuilder.Build(
-            id == pending.Request.PlayerId ? projection : projection with {
+        return state.Seats.Keys.ToDictionary(id => id, id =>
+        {
+            var choosing = id == pending.Request.PlayerId;
+            if (!choosing && others is not null) return others[id];
+            var visible = choosing ? projection : projection with
+            {
                 PendingRuleChoice = pending with { Request = pending.Request with { Options = [], PrivateReason = null } },
                 PendingPayment = projection.PendingPayment! with { LegalPaymentChoiceIds = [], PaymentResourceActionIds = [] }
-            }, id,
-            id == pending.Request.PlayerId, id == pending.Request.PlayerId ? pending.Request.PrivateReason ?? pending.Request.Reason : "等待对手完成结算选择",
-            id == pending.Request.PlayerId ? [CommandTypes.PayCost, CommandTypes.Surrender] : ["WAIT", CommandTypes.Surrender]));
+            };
+            // Each viewer gets a different state, so the outer prompt cache cannot reuse its cleanup tasks.
+            using var scope = new ActionPromptBuilder.PromptBuildCacheScope(visible);
+            return ActionPromptBuilder.Build(visible, id, choosing,
+                choosing ? pending.Request.PrivateReason ?? pending.Request.Reason : "等待对手完成结算选择",
+                choosing ? [CommandTypes.PayCost, CommandTypes.Surrender] : ["WAIT", CommandTypes.Surrender]);
+        });
     }
 
     internal static bool HasRuleChoiceCheckpoint(MatchState state, RuleChoiceContinuation p)
@@ -341,7 +355,7 @@ public sealed partial class CoreRuleEngine
     {
         // Rebuilding a choice consumes its question or result, never the intermediate player views.
         using var views = DeferredResolutionViews.DuringResolution();
-        var frame = new RuleChoiceFrame(pending.Origin.InCommandOrder(), pending.Answers) { SharedKeepScope = pending.SharedKeepScope };
+        var frame = new RuleChoiceFrame(pending.Origin.InCommandOrder(), pending.Answers, pending) { SharedKeepScope = pending.SharedKeepScope };
         var previous = RuleChoices.Value; RuleChoices.Value = frame;
         try {
             var command = GameCommandJsonMapper.Map(pending.Command);

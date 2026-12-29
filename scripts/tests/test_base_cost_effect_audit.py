@@ -81,7 +81,8 @@ class BaseCostEffectAuditTests(unittest.TestCase):
             ("RAD·115/167", "CoreRuleEngine.ReturnUnitPlay.cs", "DestinationPolicy: \"\", Optional: true,"),
             ("RAD·135/167", "CoreRuleEngine.EffectPlay.cs", "pending.IgnoreBasePower == behavior.EffectPlayIgnoreBasePower"),
             ("RAD·136/167", "CoreRuleEngine.LinkedUnitExile.cs", "&& !pending.IgnoreAllCosts &&"),
-            ("RAD·140/167", "CoreRuleEngine.DeckPlaySequence.cs", "IgnoreAllCosts: definition.EffectPlayIgnoreAllCosts)"),
+            ("RAD·140/167", "CoreRuleEngine.DeckPlaySequence.cs", "IgnoreAllCosts: revealed is not null || definition.EffectPlayIgnoreAllCosts,"),
+            ("RAD·140/167", "CoreRuleEngine.DeckPlaySequence.cs", 'var revealed = definition.EffectPlaySourceZone == "OPPONENT_HAND"'),
         )
         for no, filename, fragment in mutations:
             with self.subTest(no=no, fragment=fragment):
@@ -105,8 +106,8 @@ class BaseCostEffectAuditTests(unittest.TestCase):
     def test_the_original_all_costs_constructor_defects_are_reported_as_missing(self):
         mutations = (
             ("RAD·018/167", "CoreRuleEngine.DeckPlaySequence.cs",
-             'IgnoreAllCosts: definition.EffectPlayIgnoreAllCosts)',
-             'IgnoreAllCosts: c.Kind == "OPPONENT_REVEAL_PLAY" || definition.EffectPlayIgnoreAllCosts)'),
+             'IgnoreAllCosts: revealed is not null || definition.EffectPlayIgnoreAllCosts,',
+             'IgnoreAllCosts: c.Kind == "OPPONENT_REVEAL_PLAY" || definition.EffectPlayIgnoreAllCosts,'),
             ("RAD·115/167", "CoreRuleEngine.ReturnUnitPlay.cs",
              'DestinationPolicy: "", Optional: true,', 'DestinationPolicy: "", Optional: true, IgnoreAllCosts: true,'),
             ("RAD·136/167", "CoreRuleEngine.LinkedUnitExile.cs",

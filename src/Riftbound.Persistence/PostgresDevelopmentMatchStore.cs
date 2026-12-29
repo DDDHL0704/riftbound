@@ -30,8 +30,12 @@ public interface IDevelopmentMatchStore
     ValueTask<bool> CloseUnstartedRankedAsync(string roomId, string reasonCode, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
     ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken);
-    ValueTask CreateResumeBaselineAsync(string sourceRoomId, MatchState state,
-        CancellationToken cancellationToken) => CreateResumeBaselineAsync(state, cancellationToken);
+    async ValueTask<MatchClockDto?> CreateResumeBaselineAsync(string sourceRoomId, MatchState state,
+        CancellationToken cancellationToken)
+    {
+        await CreateResumeBaselineAsync(state, cancellationToken).ConfigureAwait(false);
+        return null;
+    }
 }
 
 public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) : IDevelopmentMatchStore
@@ -324,18 +328,19 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         return true;
     }
 
-    public ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken) =>
-        CreateResumeBaselineCoreAsync(null, state, cancellationToken);
+    public async ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken) =>
+        await CreateResumeBaselineAsync(null, state, cancellationToken).ConfigureAwait(false);
 
-    public ValueTask CreateResumeBaselineAsync(string sourceRoomId, MatchState state,
-        CancellationToken cancellationToken) => CreateResumeBaselineCoreAsync(sourceRoomId, state, cancellationToken);
-
-    private async ValueTask CreateResumeBaselineCoreAsync(string? sourceRoomId, MatchState state,
+    public async ValueTask<MatchClockDto?> CreateResumeBaselineAsync(string? sourceRoomId, MatchState state,
         CancellationToken cancellationToken)
     {
         var identity = RuleInputIdentity.Current;
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var clocks = sourceRoomId is not null && state.Status == MatchStatuses.InProgress
+            ? await ReadResumeClocksAsync(connection, transaction, sourceRoomId, state, cancellationToken).ConfigureAwait(false)
+            : new Dictionary<long, MatchClockDto>();
+        var clock = clocks.GetValueOrDefault(state.Tick);
         const string matchSql = """
             insert into matches (match_id, status, current_tick, last_event_sequence, rule_inputs,
                 ruleset_version, faq_version, seed, development_resume_state, updated_at)
@@ -401,7 +406,8 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
                 command.Parameters.AddWithValue("ruleset_version", identity.IdentitySha256);
                 command.Parameters.AddWithValue("faq_version", identity.AuthoritySha256);
                 command.Parameters.AddWithValue("rule_inputs", NpgsqlDbType.Jsonb, JsonSerializer.Serialize(identity, JsonOptions));
-                command.Parameters.AddWithValue("payload", NpgsqlDbType.Jsonb, JsonSerializer.Serialize(playerSnapshots[player], JsonOptions));
+                command.Parameters.AddWithValue("payload", NpgsqlDbType.Jsonb,
+                    JsonSerializer.Serialize(playerSnapshots[player] with { Clock = clock }, JsonOptions));
                 await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
 
@@ -434,14 +440,61 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
             if (await inherit.ExecuteNonQueryAsync(cancellationToken) != 1)
                 throw new MatchSessionException(ErrorCodes.MatchNotFound, "原房间不存在，无法续开。");
             await using var link = new NpgsqlCommand("""
-                insert into development_resume_links (source_room_id, resumed_room_id)
-                values (@source_room_id, @resumed_room_id);
+                insert into development_resume_links (source_room_id, resumed_room_id, clocks)
+                values (@source_room_id, @resumed_room_id, @clocks);
                 """, connection, transaction);
             link.Parameters.AddWithValue("source_room_id", RoomIdentifiers.Canonicalize(sourceRoomId));
             link.Parameters.AddWithValue("resumed_room_id", RoomIdentifiers.Canonicalize(state.RoomId));
+            link.Parameters.AddWithValue("clocks", NpgsqlDbType.Jsonb, JsonSerializer.Serialize(clocks, JsonOptions));
             await link.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return clock;
+    }
+
+    internal static MatchClockDto? ReadResumeClock(MatchState state, string json)
+    {
+        // A clock belongs to both seats. Drop an unreadable or mismatched checkpoint as a whole.
+        try
+        {
+            var clock = JsonSerializer.Deserialize<MatchClockDto>(json, JsonOptions);
+            return clock?.PlayerElapsedMs is { } elapsed && state.Seats.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(elapsed.Keys)
+                ? clock with { MatchRunning = false, RunningPlayerIds = [] } : null;
+        }
+        catch (JsonException) { return null; }
+    }
+
+    private static async Task<Dictionary<long, MatchClockDto>> ReadResumeClocksAsync(NpgsqlConnection connection,
+        NpgsqlTransaction transaction, string sourceRoomId, MatchState state, CancellationToken cancellationToken)
+    {
+        // Another release may have to restart a choice that still matches today. Keep its origin too.
+        long[] ticks = state.PendingRuleChoice is { } choice ? [state.Tick, choice.Origin.Tick] : [state.Tick];
+        // Rewinds advance the journal independently of the rules tick. Find the last visit to each position.
+        await using var command = new NpgsqlCommand("""
+            select requested.tick, coalesce((
+                select c.payload->>'clock' from command_log c
+                where c.match_id = @source and c.accepted and c.command_type <> @setting
+                    and c.completed_tick = (
+                        select s.state_tick from state_snapshots s
+                        where s.match_id = @source and s.payload->>'tick' = requested.tick::text
+                        order by s.state_tick desc, s.last_event_sequence desc limit 1
+                    )
+                order by c.id desc limit 1
+            ), previous.clocks->>(requested.tick::text))
+            from unnest(@ticks) as requested(tick)
+            left join development_resume_links previous on previous.resumed_room_id = @source;
+            """, connection, transaction);
+        command.Parameters.AddWithValue("source", RoomIdentifiers.Canonicalize(sourceRoomId));
+        command.Parameters.AddWithValue("ticks", ticks);
+        command.Parameters.AddWithValue("setting", CommandTypes.SetStopAtEveryWindow);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var clocks = new Dictionary<long, MatchClockDto>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (!reader.IsDBNull(1) && ReadResumeClock(state, reader.GetString(1)) is { } clock)
+                clocks[reader.GetInt64(0)] = clock;
+        }
+        return clocks;
     }
 }
 

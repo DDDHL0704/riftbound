@@ -974,7 +974,7 @@ public interface IMatchSessionRegistry
         throw new NotSupportedException("This registry does not support development match resumes.");
 
     ValueTask<IMatchSession> CreateDevelopmentResumeAsync(string roomId, MatchState state,
-        Func<CancellationToken, ValueTask>? beforeCreate, CancellationToken cancellationToken) =>
+        Func<CancellationToken, ValueTask<MatchClockDto?>>? beforeCreate, CancellationToken cancellationToken) =>
         CreateDevelopmentResumeAsync(roomId, state, cancellationToken);
 }
 
@@ -1777,7 +1777,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         CreateDevelopmentResumeAsync(roomId, state, null, cancellationToken);
 
     public async ValueTask<IMatchSession> CreateDevelopmentResumeAsync(string roomId, MatchState state,
-        Func<CancellationToken, ValueTask>? beforeCreate, CancellationToken cancellationToken)
+        Func<CancellationToken, ValueTask<MatchClockDto?>>? beforeCreate, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(state);
         roomId = RoomIdentifiers.Canonicalize(roomId);
@@ -1789,9 +1789,8 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         ReserveRoomCapacity();
         try
         {
-            var session = MatchSession.CreateDevelopmentResume(state, ruleEngine, journal, playerStore, timeProvider);
-            if (beforeCreate is not null)
-                await beforeCreate(cancellationToken).ConfigureAwait(false);
+            var clock = beforeCreate is null ? null : await beforeCreate(cancellationToken).ConfigureAwait(false);
+            var session = MatchSession.CreateDevelopmentResume(state, ruleEngine, journal, playerStore, timeProvider, clock);
             await session.RestoreRoomMetadataAsync(cancellationToken).ConfigureAwait(false);
             lock (capacityGate)
             {

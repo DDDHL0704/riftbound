@@ -70,6 +70,10 @@ public sealed record MatchRecoveryFrame(
     public IReadOnlyDictionary<string, string>? RecoverySeats { get; init; }
     public bool IsDevelopmentResume { get; init; }
 
+    // Until a gameplay command is recorded, only the imported player snapshots carry the clock.
+    internal MatchClockDto? ImportedClock() =>
+        IsDevelopmentResume ? PlayerViews.Values.FirstOrDefault()?.Snapshot.Clock : null;
+
     // Account handles are transport names. Replay continues to use its original seat IDs.
     public IReadOnlyDictionary<string, string>? CurrentPlayerHandles { get; init; }
 
@@ -1282,7 +1286,8 @@ public static partial class MatchRecoveryValidator
             saved.AuthoritativeState, saved.CurrentTick, null, initial is null, initial?.Tick ?? 0, initial?.Seats, initial?.PendingRuleChoice,
             state => spectator = MatchReplayRedactor.BuildProjectedSpectatorFrame(saved.RoomId, saved.CurrentTick,
                 saved.LastEventSequence, spectatorEvents, state,
-                saved.Commands.LastOrDefault(c => c.Accepted && c.CommandType != CommandTypes.SetStopAtEveryWindow)?.Clock));
+                saved.Commands.LastOrDefault(c => c.Accepted && c.CommandType != CommandTypes.SetStopAtEveryWindow)?.Clock
+                    ?? saved.ImportedClock()));
         return saved with { SpectatorReplayFrame = spectator, ValidationErrors = errors.Concat(saved.ValidationErrors).ToArray() };
     }
 
@@ -4768,7 +4773,7 @@ public static partial class MatchRecoveryValidator
             && !CoreRuleEngine.ValidLinkedExileEffectPlay(state, foreignPlay)
             && !CoreRuleEngine.ValidSelfBanishReplayEffectPlay(state, foreignPlay))
             errors.Add("invalid foreign graveyard effect-play continuation");
-        if (effectPlay is { } graveyard && graveyard.Parent.RecastContext is null
+        if (effectPlay is { Parent.DeckPlaySequence: null } graveyard && graveyard.Parent.RecastContext is null
             && graveyard.DestinationPolicy != "STACK"
             && (graveyard.SourceZone == "GRAVEYARD"
                 || CardBehaviorRegistry.TryGetByEffectKind(graveyard.Parent.EffectKind, out var graveyardBehavior)
@@ -4776,7 +4781,7 @@ public static partial class MatchRecoveryValidator
             && !CoreRuleEngine.ValidGraveyardUnitEffectPlay(state, graveyard))
             errors.Add("invalid graveyard unit effect-play continuation");
 
-        if (effectPlay is { } banished && BanishPlayRecoveryRules.Applies(banished)
+        if (effectPlay is { Parent.DeckPlaySequence: null } banished && BanishPlayRecoveryRules.Applies(banished)
             && !BanishPlayRecoveryRules.Valid(state, banished))
             errors.Add("invalid banished unit effect-play continuation");
 
@@ -5010,7 +5015,9 @@ public static partial class MatchRecoveryValidator
         if (state.PendingCardChoice is { ChoiceWindow: CoreRuleEngine.MovementDiscardRuneChoiceWindow } movementRuneChoice
             && !CoreRuleEngine.ValidMovementDiscardRuneChoice(state, movementRuneChoice)) errors.Add("invalid movement discard rune choice");
         if (state.PendingEffectPlay is { Parent.DeckPlaySequence: not null } deckPending
-            && !CoreRuleEngine.ValidDeckPlayPending(state, deckPending)) errors.Add("invalid selected banished deck play continuation");
+            && !CoreRuleEngine.ValidDeckPlayPending(state, deckPending))
+            errors.Add(deckPending.Parent.DeckPlaySequence.Kind == CoreRuleEngine.EffectPermanentQueue ? "invalid effect play queue continuation"
+                : "invalid selected banished deck play continuation");
         if (state.PendingCardChoice is { ChoiceWindow: CoreRuleEngine.DeckPlayChoiceWindow } deckChoice)
         {
             if (!CoreRuleEngine.ValidDeckPlayChoice(state, deckChoice)) errors.Add("invalid deck play selection");

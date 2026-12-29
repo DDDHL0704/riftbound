@@ -10,17 +10,19 @@ const REVEAL_KINDS = new Set(["CARDS_REVEALED", "MAIN_DECK_CARDS_REVEALED", "HAN
 /**
  * The card numbers an event reveals, in the order shown; empty for other events.
  * The server names them in `objectRefs` with role 展示 (#735); older events carry `payload.cards`
- * (a hand or several cards) or a single `payload.cardNo`. A standby card flipped face up is not
+ * (a hand or several cards) or a single `payload.cardNo`. Watching and in a replay they come as bare
+ * numbers (`revealedCardNos`), in no order that says anything. A standby card flipped face up is not
  * listed here: it stays on the table where both players already see it.
  */
 export function revealedCards(e: GameEvent): string[] {
   if (!REVEAL_KINDS.has(e.kind)) return [];
   const p = e.payload ?? {};
-  // A standby card played face up is a CARD_REVEALED that names only its source and battlefield, and the server
-  // marks that source 展示 as well; a card shown from the deck is named as objectId or cardObjectId.
-  if (e.kind === "CARD_REVEALED" && !("objectId" in p) && !("cardObjectId" in p)) return [];
+  // A standby card played face up is a CARD_REVEALED too, the only one that names a battlefield, and the server marks
+  // that card 展示 as well.
+  if (e.kind === "CARD_REVEALED" && "battlefieldObjectId" in p) return [];
   const refs = (e.objectRefs ?? []).filter((r) => r.role === "展示" && r.cardNo).map((r) => r.cardNo!);
   if (refs.length) return refs;
+  if (Array.isArray(p.revealedCardNos)) return p.revealedCardNos.filter((n): n is string => typeof n === "string");
   if (Array.isArray(p.cards))
     return p.cards.map((c) => (c && typeof c === "object" ? (c as { cardNo?: unknown }).cardNo : undefined)).filter((n): n is string => typeof n === "string");
   return typeof p.cardNo === "string" ? [p.cardNo] : [];

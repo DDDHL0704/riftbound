@@ -57,7 +57,8 @@ public sealed partial class CoreRuleEngine
         var next = committed.Deserialize<MatchState>(ResourceStepJson)!;
         if (next.RunePools.Values.Any(pool => !pool.HasSupportedAmounts))
             throw new InvalidOperationException("Completed resource steps produced an unsupported pool.");
-        return RecomputeRuleDerivedKeywords(next);
+        // Bind targets on the committed stack, not the preview of the instruction still waiting for an answer.
+        return RecomputeRuleDerivedKeywords(RecordDepartedTokenTargets(origin, next));
     }
 
     private static JsonNode? ApplyRuleChoiceResourceDifference(JsonNode? current, JsonNode? before, JsonNode? after, string path)
@@ -110,6 +111,12 @@ public sealed partial class CoreRuleEngine
             }
             foreach (var index in added)
             {
+                // A rune called by the unfinished parent is still in the saved deck. Recycling moves it to the bottom once.
+                if (path.StartsWith("playerZones.", StringComparison.Ordinal) && path.EndsWith(".runeDeck", StringComparison.Ordinal))
+                {
+                    var existing = result.ToList().FindIndex(value => JsonNode.DeepEquals(value, nextList[index]));
+                    if (existing >= 0) result.RemoveAt(existing);
+                }
                 // Keep the child's insertion order without replacing unrelated
                 // members which belong to the still-uncommitted outer action.
                 var insertion = result.Count;

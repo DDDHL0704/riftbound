@@ -102,6 +102,9 @@ function reviewedErrata() {
 }
 
 const errata = reviewedErrata();
+// 圣裁之刻, UNL errata 260403 p. 6: from everybody's units, gear and runes, as the server has it played (#1472). Its text
+// is not in the server's chain.
+errata.set("31485|OGN·244/298", { replace: ["分别选择自己的两名单位", "分别选择两名单位"] });
 let errataApplied = 0;
 function effectiveText(card) {
   const rule = errata.get(`${card.id}|${card.cardNo}`);

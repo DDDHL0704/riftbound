@@ -19,6 +19,9 @@ public static partial class MatchRecoveryValidator
             .OfType<string>().ToHashSet(StringComparer.Ordinal);
         static IEnumerable<StackItemState> Scope(MatchState? frame)
             => frame is null ? [] : frame.StackItems.Concat(frame.PendingEffectPlay is { } pending ? [pending.Parent] : []);
+        // A completed ability remains the provenance of its pending cards, but has already left the chain.
+        var completed = new[] { state.PendingEffectPlay, state.PendingRuleChoice?.Origin.PendingEffectPlay }
+            .Where(CoreRuleEngine.IsQueuedEffectPlay).Select(p => p!.Parent.StackItemId).ToHashSet(StringComparer.Ordinal);
         var items = Scope(state).Concat(Scope(state.PendingRuleChoice?.Origin)).ToArray();
         foreach (var scope in new MatchState?[] { state, state.PendingRuleChoice?.Origin })
             if (Scope(scope).Where(item => item.SimpleActivation?.BanishCost is not null || captured.Contains(item.StackItemId))
@@ -26,7 +29,8 @@ public static partial class MatchRecoveryValidator
                 errors.Add("a source banish activation is duplicated across pending locations");
         if (state.Status == MatchStatuses.InProgress
             && !captured.Except(retired).ToHashSet(StringComparer.Ordinal).SetEquals(
-                items.Where(item => item.SimpleActivation?.BanishCost is not null || captured.Contains(item.StackItemId))
+                items.Where(item => !completed.Contains(item.StackItemId)
+                    && (item.SimpleActivation?.BanishCost is not null || captured.Contains(item.StackItemId)))
                     .Select(item => item.StackItemId)))
             errors.Add("pending source banish activations differ from original accepted completion history");
         foreach (var item in items)
@@ -35,7 +39,7 @@ public static partial class MatchRecoveryValidator
                 && TryReadObjectString(entry.Event.Payload, "stackItemId", out var id) && id == item.StackItemId).ToArray();
             if (item.SimpleActivation?.BanishCost is null
                 && !added.Any(entry => TryReadObjectString(entry.Event.Payload, "activationBanishCostHash", out _))) continue;
-            if (retired.Contains(item.StackItemId) || item.SimpleActivation is not { } context || added.Length != 1
+            if (retired.Contains(item.StackItemId) != completed.Contains(item.StackItemId) || item.SimpleActivation is not { } context || added.Length != 1
                 || !TryReadObjectString(added[0].Event.Payload, "activationBanishCostHash", out var hash)
                 || hash != CoreRuleEngine.ActivationBanishCaptureHash(context, item.ControllerId)
                 || !commands.Any(command => command.Accepted && command.PlayerId == item.ControllerId

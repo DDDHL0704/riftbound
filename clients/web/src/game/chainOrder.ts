@@ -1,4 +1,4 @@
-import type { StackItem } from "./types";
+import type { Snapshot, StackItem } from "./types";
 
 /**
  * The chain with what comes next in front. The cards an effect has had chosen are played first, in the order they were put
@@ -8,4 +8,13 @@ import type { StackItem } from "./types";
 export function chainOrder(stack: StackItem[]): StackItem[] {
   const toPlay = (item: StackItem) => Boolean(item.deckPlayPendingCard);
   return [...stack.filter(toPlay), ...stack.filter((item) => !toPlay(item)).reverse()];
+}
+
+/**
+ * What the chain is shown as: a spell still in the middle of resolving goes first. It has left the chain while a card it
+ * plays is played (传送门大营救), so it is only read: nothing can be aimed at it, and it has no place in the order.
+ */
+export function chainRows({ stack, timing }: Snapshot): { item: StackItem; resolving: boolean }[] {
+  const items = chainOrder(stack ?? []).map((item) => ({ item, resolving: false }));
+  return timing.resolvingSpell ? [{ item: timing.resolvingSpell, resolving: true }, ...items] : items;
 }

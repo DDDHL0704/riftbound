@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using Riftbound.Contracts;
 
 namespace Riftbound.Engine;
@@ -12,7 +13,16 @@ internal sealed record RuleChoiceResourceStep(string PlayerId, string ChoiceId,
 
 public sealed partial class CoreRuleEngine
 {
-    private static readonly JsonSerializerOptions ResourceStepJson = new(JsonSerializerDefaults.Web);
+    // Resource deltas can only change stored state. The getters rebuild battle tasks and auras from that state.
+    private static readonly JsonSerializerOptions ResourceStepJson = new(JsonSerializerDefaults.Web)
+    {
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver().WithAddedModifier(info =>
+        {
+            if (info.Type != typeof(MatchState)) return;
+            foreach (var property in info.Properties.Where(p => p.Set is null).ToArray())
+                info.Properties.Remove(property);
+        })
+    };
     private static readonly ConditionalWeakTable<RuleChoiceFrame, List<RuleChoiceResourceStep>> ResourceSteps = new();
     private sealed record ResourceStepCapture(RuleChoiceFrame Frame, string PlayerId, string ChoiceId,
         long Tick, JsonElement Before, int ExhaustEventStart);
@@ -47,7 +57,8 @@ public sealed partial class CoreRuleEngine
         if (pending.Origin is null || pending.Intent is null || pending.Answers is null || pending.Request is null
             || pending.Command.ValueKind != JsonValueKind.Object) return false;
         if (ReplayRuleChoice(pending) is not { Request: { } request } replay
-            || MatchStateHasher.HashValue(request) != MatchStateHasher.HashValue(pending.Request)) return false;
+            || MatchStateHasher.HashValue(request) != MatchStateHasher.HashValue(pending.Request)
+            || !(replay.Frame.DiscardQueue ?? []).SequenceEqual(pending.DiscardQueue ?? [])) return false;
         steps = GetCompletedRuleChoiceResources(replay.Frame);
         return true;
     }

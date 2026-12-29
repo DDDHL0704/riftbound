@@ -321,7 +321,7 @@ public sealed class OriannaLegendEquipmentUnitTests
         await game.Replay();
     }
 
-    private static IReadOnlyList<string> HistoryErrors(Driver game, MatchState state)
+    internal static IReadOnlyList<string> HistoryErrors(Driver game, MatchState state)
     {
         var sequence = game.Events()[^1].Sequence;
         var snapshots = ResolutionResult.BuildSnapshots(state);
@@ -650,9 +650,9 @@ public sealed class OriannaLegendEquipmentUnitTests
         await game.Act("P1", new RecycleRuneCommand("RUNE-3"));
         await game.Act("P1", new PlayCardCommand("FISSURE", "VEN·066", ["GEAR"]));
         await game.Top();
-        Assert.Contains("GEAR", game.State.PlayerZones["P1"].Banished);
+        Assert.Equal(deployedAtBase ? "BANISHED" : "STACK", game.State.ObjectLocations["GEAR"].Zone);
         Assert.DoesNotContain(CardObjectTags.UnitCard, game.State.CardObjects["GEAR"].Tags);
-        Assert.Equal(generation + 1, game.State.CardObjects["GEAR"].ObjectGeneration);
+        Assert.Equal(generation + (deployedAtBase ? 1 : 2), game.State.CardObjects["GEAR"].ObjectGeneration);
         if (deployedAtBase) {
             await Reject(game.State, "P1", new PlayCardCommand("GEAR", no, [], Destination: "BASE"));
             Assert.DoesNotContain(game.PromptFor("P1").Candidates ?? [], candidate => candidate.Action == CommandTypes.PlayCard
@@ -673,7 +673,7 @@ public sealed class OriannaLegendEquipmentUnitTests
             await game.ColdCheckpoint();
             await game.Act("P1", play);
             Assert.DoesNotContain("GEAR", game.State.PlayerZones["P1"].Banished);
-            Assert.Equal(generation + 2, game.State.CardObjects["GEAR"].ObjectGeneration);
+            Assert.Equal(generation + 3, game.State.CardObjects["GEAR"].ObjectGeneration);
             // Core 323.6 and 459.1 recall unattached non-unit equipment in
             // the next cleanup after it was played at the original location.
             Assert.Equal("BASE", game.State.ObjectLocations["GEAR"].Zone);

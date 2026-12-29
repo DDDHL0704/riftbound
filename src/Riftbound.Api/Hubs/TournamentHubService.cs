@@ -15,7 +15,9 @@ public sealed class TournamentHubService(
     IHubContext<GameHub, IGameClient> clients,
     TimeProvider clock,
     ILogger<TournamentHubService> logger,
-    SocialLobby? lobby = null)
+    SocialLobby? lobby = null,
+    IMatchmakingQueue? quick = null,
+    RankedMatchmakingQueue? ranked = null)
 {
     private static readonly TimeSpan ArrivalLimit = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan ConstructedPreparationLimit = TimeSpan.FromMinutes(10);
@@ -32,6 +34,8 @@ public sealed class TournamentHubService(
                 throw new TournamentException(TournamentError.InvalidInput, "现开赛事尚未开放。");
             state = await tournaments.StartAsync(id, handle, cancellationToken);
         }
+        await using var sends = new ClientSends(logger);
+        await ReleaseWaitingPlayersAsync(state, sends);
         await PublishUpdatedAsync(state);
         await UpdateTablesAsync(id, cancellationToken);
         return await FindAsync(id, cancellationToken);
@@ -93,6 +97,8 @@ public sealed class TournamentHubService(
             break;
         }
 
+        await using var sends = new ClientSends(logger);
+        await ReleaseWaitingPlayersAsync(updated, sends);
         if (verdict is not null) await PublishVerdictAsync(verdict);
         await PublishUpdatedAsync(updated);
         await UpdateTablesAsync(id, cancellationToken);
@@ -365,10 +371,48 @@ public sealed class TournamentHubService(
             }
         }
 
+        await using var sends = new ClientSends(logger);
+        if (changed is not null && changed.CurrentRound != initial.CurrentRound)
+            await ReleaseWaitingPlayersAsync(changed, sends);
         // The result is committed. A slow seat must not delay the detail page's refresh.
         await Task.WhenAll(verdict is null ? Task.CompletedTask : PublishVerdictAsync(verdict),
             changed is null ? Task.CompletedTask : PublishUpdatedAsync(changed));
         if (opened is not null && changed is not null) await PublishReadyAsync(changed, pairing.Id, opened);
+    }
+
+    // Wait for in-flight admissions only after releasing the pairing and table locks.
+    internal async Task ReleaseWaitingPlayersAsync(TournamentState state, ClientSends sends)
+    {
+        if (state.Status != TournamentStatus.Running) return;
+        foreach (var pairing in state.Pairings.Where(pair => IsPending(state, pair)))
+        foreach (var handle in PlayersFor(state, pairing))
+        {
+            try
+            {
+                await ReleaseAsync(quick, handle, false);
+                await ReleaseAsync(ranked, handle, true);
+            }
+            catch (Exception exception)
+            {
+                logger.LogWarning(exception, "Could not remove {PlayerId} from matchmaking for tournament {TournamentId}",
+                    handle, state.Id);
+            }
+        }
+
+        async Task ReleaseAsync(IMatchmakingQueue? queue, string handle, bool isRanked)
+        {
+            if (queue is null || !queue.IsWaitingOrEnqueuing(handle)) return;
+            var idle = new MatchmakingQueueResult(MatchmakingStates.Idle, handle);
+            using (await sessions.AccountOperations.BeginAsync(CancellationToken.None, handle))
+            {
+                // Another table may have settled while cleanup was waiting on a previous account.
+                if (!queue.IsWaiting(handle)
+                    || !await TournamentQueueRules.HasPendingMatchAsync(store, handle, CancellationToken.None)) return;
+                queue.ForgetWaiting(handle);
+                if (lobby is not null) await lobby.ApplyMatchmakingAsync(idle, isRanked, null);
+            }
+            GameHub.PublishIdle(idle, isRanked, lobby, clients.Clients, sends);
+        }
     }
 
     private (string Loser, TournamentResultReason Reason, bool Both)? DeadlineDecision(TournamentRoom room, TournamentRoomProgress progress)

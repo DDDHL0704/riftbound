@@ -43,6 +43,9 @@ public sealed partial class MatchSession
         replayRankedPlayerElapsedTicks = command.RankedPlayerElapsedTicks;
     }
 
+    private static MatchClockDto EmptyClock(MatchState state, DateTimeOffset now) =>
+        new(state.Seats.Keys.ToDictionary(id => id, _ => 0L, StringComparer.Ordinal), [], 0, false, now);
+
     private void RestoreClock(MatchClockDto? checkpoint, IReadOnlyDictionary<string, long>? rankedPlayerElapsedTicks)
     {
         if (checkpoint is null) return;
@@ -102,11 +105,16 @@ public sealed partial class MatchSession
         var previous = matchClock;
         if (previous?.Checkpoint.MatchRunning != true)
         {
-            if (!running || result.State.Phase != MatchPhases.Mulligan)
+            // Keep a private look private: only a public action starts a paused room for both players.
+            if (!running || result.OnlyFor is not null)
                 return (previous?.Checkpoint, previous?.RankedPlayerElapsedTicks);
-            // Each game in a series starts a new clock when its mulligan opens.
-            return (new(result.State.Seats.Keys.ToDictionary(id => id, _ => 0L, StringComparer.Ordinal),
-                ClockPlayers(result.Prompts), 0, true, recordedAt), null);
+            var start = previous?.Checkpoint;
+            if (state.Status != MatchStatuses.InProgress || start is null)
+            {
+                if (result.State.Phase != MatchPhases.Mulligan) return default;
+                start = EmptyClock(result.State, recordedAt);
+            }
+            return (start with { RunningPlayerIds = ClockPlayers(result.Prompts), MatchRunning = true, AsOfUtc = recordedAt }, null);
         }
 
         var playersAt = result.OnlyFor is null ? clockCommandStartedAt ?? completedAt : completedAt;

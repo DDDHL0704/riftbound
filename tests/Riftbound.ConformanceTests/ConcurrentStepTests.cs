@@ -134,7 +134,7 @@ public sealed class ConcurrentStepTests
         if (rewind)
         {
             // A refused request moves the public position of the room away from its own step count.
-            await Act(run, "alice", new RequestRewindCommand(run.Live.SnapshotFor("alice").RewindTargets!.Last().Step));
+            await Act(run, "alice", new RequestRewindCommand(run.Live.SnapshotFor("alice").LastRewindTargetStep!.Value));
             await Act(run, "bob", new RejectRewindCommand(run.Live.SnapshotFor("bob").RewindRequest!.RequestStep));
         }
         await Act(run, "alice", new SurrenderCommand());
@@ -213,6 +213,32 @@ public sealed class ConcurrentStepTests
         await Refused(run, "alice", deck, Answer(deck, replace));
         await Refused(run, "alice", new ReadyCommand(), Answer(new ReadyCommand(), replace));
         Assert.Equal(other.Battlefields, run.State.PlayerDecklists["alice"].Battlefields);
+        await run.Cold();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReadyWithoutEventsKeepsTheOriginalUnreadyPrompt(bool restart)
+    {
+        var run = new Run(options: MatchSessionOptions.ForOpeningRule(OpeningRules.Standard));
+        foreach (var player in Players) await run.Join(player);
+        var deck = (await Decks()).First with { Sideboard = null };
+        await Act(run, "alice", deck);
+        await Act(run, "alice", new ReadyCommand());
+        var withdraw = run.Live.PromptFor("alice");
+
+        await Act(run, "bob", deck);
+        var again = await run.Act("alice", new ReadyCommand());
+        Assert.Empty(again.Events);
+        Assert.Equal(withdraw.SnapshotTick + 1, again.ServerTick);
+        if (restart) await run.Cold();
+
+        var cancelled = await Act(run, "alice", new UnreadyCommand(), withdraw);
+        Assert.Equal("PLAYER_UNREADY", Assert.Single(cancelled.Events).Kind);
+        var waiting = await Act(run, "bob", new ReadyCommand());
+        Assert.Equal(MatchStatuses.Seating, waiting.State.Status);
+        Assert.Equal(["bob"], waiting.State.ReadyPlayerIds);
         await run.Cold();
     }
 
