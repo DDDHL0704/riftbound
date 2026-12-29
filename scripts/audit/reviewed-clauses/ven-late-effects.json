@@ -1144,8 +1144,8 @@
       "text": "当你打出我时，宣告一个法术。",
       "scope": "当你打出我时，宣告一个法术。",
       "status": "route",
-      "reason": "单位先入场，独立技能响应后可宣告任何官方法术名称；只有来源公开在场战场时禁止对手打出同名法术，返回基地解除禁止、离场清除宣告，新代际不沿用",
-      "rules": "核心383.4.a.2／383.3、364–365、359.3.e.4；VEN·132 官方中文牌面",
+      "reason": "单位先入场，独立技能响应后可宣告当前赛制合法的法术名称。只有来源公开在场战场时禁止对手打出同名法术，返回基地解除禁止、离场清除宣告，新代际不沿用",
+      "rules": "核心383.4.a.2／383.3、364–365、359.3.e.4、762 与中国区标准禁卡表。VEN·132 官方中文牌面",
       "runtime": {
         "behaviors": [
           {
@@ -1170,7 +1170,8 @@
           "methods": [
             "CatDeclaresAfterResponsesAndOnlyLocksEnemySpellsWhileOnABattlefield",
             "MovingTheCatBackToBaseRestoresEnemySpellPermissionAndLeavingClearsItsDeclaration",
-            "DeclarationCanNameAnOfficialSpellOutsideBothDecksAndRejectsUnitsOrInventedNames"
+            "DeclarationCanNameAnOfficialSpellOutsideBothDecksAndRejectsUnitsOrInventedNames",
+            "StandardDeclarationExcludesBannedSpellsButStillAllowsCardsOutsideBothDecks"
           ]
         }
       ]
@@ -1182,8 +1183,8 @@
       "text": "如果我位于战场上，则对手无法打出与其同名的法术。",
       "scope": "如果我位于战场上，则对手无法打出与其同名的法术。",
       "status": "route",
-      "reason": "单位先入场，独立技能响应后可宣告任何官方法术名称；只有来源公开在场战场时禁止对手打出同名法术，返回基地解除禁止、离场清除宣告，新代际不沿用",
-      "rules": "核心383.4.a.2／383.3、364–365、359.3.e.4；VEN·132 官方中文牌面",
+      "reason": "单位先入场，独立技能响应后可宣告当前赛制合法的法术名称。只有来源公开在场战场时禁止对手打出同名法术，返回基地解除禁止、离场清除宣告，新代际不沿用",
+      "rules": "核心383.4.a.2／383.3、364–365、359.3.e.4、762 与中国区标准禁卡表。VEN·132 官方中文牌面",
       "runtime": {
         "behaviors": [
           {
@@ -1208,7 +1209,8 @@
           "methods": [
             "CatDeclaresAfterResponsesAndOnlyLocksEnemySpellsWhileOnABattlefield",
             "MovingTheCatBackToBaseRestoresEnemySpellPermissionAndLeavingClearsItsDeclaration",
-            "DeclarationCanNameAnOfficialSpellOutsideBothDecksAndRejectsUnitsOrInventedNames"
+            "DeclarationCanNameAnOfficialSpellOutsideBothDecksAndRejectsUnitsOrInventedNames",
+            "StandardDeclarationExcludesBannedSpellsButStillAllowsCardsOutsideBothDecks"
           ]
         }
       ]
