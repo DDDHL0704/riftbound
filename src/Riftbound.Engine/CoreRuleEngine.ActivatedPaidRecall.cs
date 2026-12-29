@@ -34,7 +34,7 @@ public sealed partial class CoreRuleEngine
 
     private static void AddPaidRecallOptions(MatchState state, Dictionary<string, PlayerZones> zones,
         Dictionary<string, CardObjectState> cards, Dictionary<string, RunePool> pools, string target, string player,
-        bool declinedOptional, List<DestructionOption> options, ref bool optionalAvailable)
+        bool declinedOptional, List<DestructionOption> options, ref (bool CanOpen, bool CanPay) optional)
     {
         foreach (var marker in state.UntilEndOfTurnEffects)
         {
@@ -45,7 +45,8 @@ public sealed partial class CoreRuleEngine
             var payer = grant.ControllerId;
             // The affected unit's controller orders the replacements, but can only decline their own.
             if (declinedOptional && payer == player) continue;
-            if (!CanFundRecall(state, zones, cards, pools, payer, 1, red: true)) continue;
+            var funding = CanFundRecall(state, zones, cards, pools, payer, 1, red: true);
+            if (!funding.CanOpen) continue;
             var source = grant.Borrowed?.Borrower.Object.ObjectId ?? grant.Printed!.Source.ObjectId;
             var identity = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(grant.StackItemId)));
             var choiceId = $"PAID_RECALL:{target}:{identity}";
@@ -55,7 +56,7 @@ public sealed partial class CoreRuleEngine
                 Add("", "选择来路不明的武器的召回效果，由技能控制者决定是否支付");
                 continue;
             }
-            optionalAvailable = true;
+            optional = funding;
             foreach (var payment in PaidRecallPayments(zones, cards, pools, payer, target))
                 Add(payment.Id == "PAY" ? "" : payment.Id["PAY:".Length..], payment.Label);
 

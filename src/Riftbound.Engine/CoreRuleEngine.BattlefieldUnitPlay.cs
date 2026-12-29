@@ -38,7 +38,8 @@ public sealed partial class CoreRuleEngine
         => BattlefieldUnitPlayGrants(state, player, behavior)
             // CN 445.2.a/c：效果打出可以声明后拒付，也可以在确认窗口内产费。
             .Where(grant => state.PendingEffectPlay is not null || promptSource is null
-                || ActionPromptBuilder.CanCoverMinimumPlayCost(state, player, behavior, promptSource, power: grant.Ability.Amount))
+                || ActionPromptBuilder.CanCoverMinimumPlayCost(state, player, behavior, promptSource,
+                    power: grant.Ability.Amount, destination: "BATTLEFIELD:" + grant.Field.ObjectId))
             .Select(grant => new ActionPromptChoiceDto(
                 BattlefieldUnitPlayCostPrefix + grant.Field.ObjectId, $"支付 {grant.Ability.Amount} 任意符能：打出到 {grant.Field.ObjectId}",
                 "可选额外费用；不能绕过出牌位置限制")).ToArray();

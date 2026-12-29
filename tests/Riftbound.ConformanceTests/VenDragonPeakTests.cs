@@ -268,11 +268,12 @@ public sealed class VenDragonPeakTests
         var prompt = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.PlayCard);
         Assert.Contains(prompt.Destinations!, d => d.Id == "BATTLEFIELD:OTHER");
         Assert.DoesNotContain(prompt.Destinations!, d => d.Id == "BATTLEFIELD:BF");
-        Assert.Contains(prompt.OptionalCosts!, choice => choice.Id == Fee);
+        Assert.DoesNotContain(prompt.OptionalCosts ?? [], choice => choice.Id == Fee);
         var peak = new PlayCardCommand("UNIT", Dragon, [], Destination: "BATTLEFIELD:BF", OptionalCosts: [Fee]);
         Assert.False(Quote(game.State, peak).CanPay);
         await Reject(game.State, "P1", peak);
         await game.PlayQuoted("P1", new PlayCardCommand("UNIT", Dragon, [], Destination: "BATTLEFIELD:OTHER"));
+        Assert.Equal("OTHER", game.State.ObjectLocations["UNIT"].BattlefieldObjectId);
         Assert.Equal(0, game.State.RunePools["P1"].Mana);
         Assert.Equal(2, game.State.RunePools["P1"].TotalPower);
         await game.ColdCheckpoint();
