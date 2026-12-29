@@ -383,9 +383,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     return client.submit({ cmdType, sourceObjectId: ids[0], sourceObjectIds: ids.slice(0, 12) });
   };
 
-  const tapFirst = (action: ObjectAction, sel: Selection) => tapBeforeRecycle(action, sel, (id) => tapIds.has(id) && !objects[id]?.isExhausted);
   /** The payment as it goes to the server: with the runes the quote added, those recycled while ready tapped first. */
-  const asPaid = ({ action, sel, addedTaps = [] }: Pick) => tapFirst(action, { ...sel, optionalCosts: [...addedTaps, ...sel.optionalCosts] });
+  const asPaid = ({ action, sel, addedTaps = [] }: Pick) => tapBeforeRecycle(action, { ...sel, optionalCosts: [...addedTaps, ...sel.optionalCosts] });
 
   // ---------- picking ----------
   const currentStep: ActionStep | undefined = pick ? pick.action.steps[pick.step] : undefined;
@@ -516,7 +515,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       return;
     }
     if (p.action.cmdType !== "PLAY_CARD") {
-      void client.submit(buildCommand(p.action, tapFirst(p.action, withOptionPayment(p))), p.action.promptId);
+      void client.submit(buildCommand(p.action, tapBeforeRecycle(p.action, withOptionPayment(p))), p.action.promptId);
       return;
     }
     setSending(true);
@@ -549,7 +548,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     const cost = action.requirement?.costsByChoice?.[option ?? ""];
     if (!cost) return sel;
     const taps = action.taps.slice(0, Math.max(0, Number(cost.mana ?? 0) - (me.runePool.mana ?? 0)));
-    const recycles = recyclesByLoss(action.recycles.map((c) => c.id), action.taps).slice(0, Math.max(0, Number(cost.power ?? 0) - (me.runePool.power ?? 0)));
+    const recycles = recyclesByLoss(action).slice(0, Math.max(0, Number(cost.power ?? 0) - (me.runePool.power ?? 0)));
     return { ...sel, optionalCosts: [...sel.optionalCosts, ...taps, ...recycles] };
   };
 
