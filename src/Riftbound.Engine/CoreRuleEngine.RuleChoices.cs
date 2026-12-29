@@ -43,6 +43,8 @@ public sealed partial class CoreRuleEngine
     internal const string RuleChoiceWindow = "RULE_REPLACEMENT";
     private static readonly AsyncLocal<RuleChoiceFrame?> RuleChoices = new();
     internal static bool IsRuleChoiceResolutionActive => RuleChoices.Value is not null;
+    internal const string AssemblyCancelled = "ASSEMBLY_CANCELLED";
+    private sealed class InvalidAssemblyTarget(string reason) : InvalidOperationException(reason) { }
     private sealed class RuleChoiceRequired(RuleChoiceRequest request) : Exception { public RuleChoiceRequest Request { get; } = request; }
     // 赛事规则 502.4.f。只公开选场上明牌的决定，回收顺序、手牌等即使能定位到物件也不能公开。
     private static PublicRuleChoice? PublicSelection(RuleChoiceRequest request, string selected)
@@ -63,6 +65,7 @@ public sealed partial class CoreRuleEngine
         public bool SharedKeepScope { get; init; }
         // Every question and every answer is a step of the match, so the command ends one step later with each of them.
         // A card kept in private is no step: the others would count it.
+        public IReadOnlyList<RuleChoiceOption> WeaponRecycles { get; set; } = [];
         public long CompletionTick { get; set; } = origin.Tick + Steps(answers) + 1;
         public long AnswerTick => Origin.Tick + Steps(answers.Take(cursor)) + 1;
         public TurnDeathLedger? ResourceDeathLedger { get; set; }
@@ -177,6 +180,15 @@ public sealed partial class CoreRuleEngine
                 return Publish(RecordPowerPayments(state, GameSummaryRules.Record(state,
                     result with { State = next, Events = events, Snapshots = ResolutionResult.BuildSnapshots(next), Prompts = BuildCorePrompts(next) })));
             }
+            catch (InvalidAssemblyTarget invalid) when (command is AssembleEquipmentCommand assembly && frame.Complete)
+            {
+                // CN 358.5: only the confirmation step survives. Even previously confirmed resource actions are undone.
+                var restored = origin with { Tick = tick };
+                var cancelled = new GameEvent(AssemblyCancelled, invalid.Message, new Dictionary<string, object?> {
+                    ["playerId"] = originalIntent.PlayerId, ["sourceObjectId"] = assembly.SourceObjectId,
+                    ["targetObjectId"] = assembly.TargetObjectId });
+                return Publish(new(true, null, restored, [cancelled], ResolutionResult.BuildSnapshots(restored), BuildCorePrompts(restored)));
+            }
             catch (Exception unsupported) when (unsupported is DamageNumericLimitException or ResourceNumericLimitException) {
                 return Publish(RejectWithCorePrompts(state, $"当前服务端数值范围尚未支持本次结算的{unsupported.Message}。", ErrorCodes.UnsupportedCardBehavior));
             }
@@ -262,7 +274,7 @@ public sealed partial class CoreRuleEngine
             || state.UntilEndOfTurnEffects is null || state.UntilEndOfTurnEffects.Any(effect => effect is null)
             || p.Origin.UntilEndOfTurnEffects is null || p.Origin.UntilEndOfTurnEffects.Any(effect => effect is null)
             || p.Command.ValueKind != JsonValueKind.Object
-            || state.Tick <= p.Origin.Tick || !state.Seats.ContainsKey(p.Intent.PlayerId)) return false;
+            || state.Tick != p.Origin.Tick + Steps(p.Answers) + 1 || !state.Seats.ContainsKey(p.Intent.PlayerId)) return false;
         if (ReplayRuleChoice(p) is not { Request: { } request } current
             || MatchStateHasher.HashValue(request) != MatchStateHasher.HashValue(p.Request)) return false;
         var resources = GetCompletedRuleChoiceResources(current.Frame);
@@ -292,21 +304,39 @@ public sealed partial class CoreRuleEngine
             Tick = expected.Tick, PendingRuleChoice = null, CurrentGameStats = expected.CurrentGameStats
         }) == MatchStateHasher.Hash(expected with { PendingRuleChoice = null });
 
-    // A choice under way in a match that is taken up again. What was chosen so far stays; the questions are asked anew,
-    // because the check of an answer covers the whole position shown with its question, room and rule version included.
-    // Null unless that leads to the very question that is open: otherwise the earlier answers may mean something else now.
-    internal static RuleChoiceContinuation? AskRuleChoiceAgain(RuleChoiceContinuation saved, Func<MatchState, MatchState> renew)
+    // Rebuild the questions in order. A saved answer is valid only for the question it was given to.
+    internal static RuleChoiceContinuation? AskRuleChoiceAgain(RuleChoiceContinuation saved, long tick, Func<MatchState, MatchState> renew)
     {
         if (saved is not { Origin: not null, Intent: not null, Request: not null, Answers: not null }
-            || saved.Answers.Any(answer => answer is null)) return null;
+            || saved.Answers.Any(answer => answer is null) || tick != saved.Origin.Tick + Steps(saved.Answers) + 1) return null;
+        var older = !RuleInputIdentity.IsCurrent(saved.Origin.RuleInputs);
         var pending = saved with { Origin = renew(saved.Origin), Answers = [] };
         foreach (var answer in saved.Answers)
         {
-            if (ReplayRuleChoice(pending) is not { Request: { } asked }) return null;
-            pending = pending with { Answers = [.. pending.Answers, answer with { RequestHash = RuleChoiceHash(asked) }] };
+            if (ReplayRuleChoice(pending) is not { Request: { } asked } step) return null;
+            var hash = RuleChoiceHash(asked);
+            if (answer.RequestHash != hash)
+            {
+                if (!older) return null;
+                // Old hashes included the preview in the original room, before renewing the rule inputs.
+                var original = ReplayRuleChoice(pending with { Origin = saved.Origin })?.Request;
+                // Before private looks, each answer had a public step. Later the private suffix counted all keeps.
+                var old = IsPrivateLook(asked)
+                    ? asked with { Id = PreviousLookId(pending, answer) } : PreviousRecallQuestion(asked, step.Frame);
+                if (!Matches(asked) && (old is null || !Matches(old))) return null;
+
+                bool Matches(RuleChoiceRequest request)
+                    => request.Options.Any(option => option.Id == answer.OptionId)
+                        && (answer.RequestHash == RuleChoiceHash(request) || original is not null
+                            && answer.RequestHash == MatchStateHasher.HashValue(request with { Preview = original.Preview }));
+            }
+            pending = pending with { Answers = [.. pending.Answers, answer with { RequestHash = hash }] };
         }
-        return ReplayRuleChoice(pending) is { Request: { } next } && Question(next) == Question(saved.Request)
-            ? pending with { Request = next } : null;
+        if (ReplayRuleChoice(pending) is not { Request: { } next } current) return null;
+        var savedQuestion = Question(saved.Request);
+        if (Question(next) != savedQuestion && (!older
+            || PreviousRecallQuestion(next, current.Frame) is not { } previous || Question(previous) != savedQuestion)) return null;
+        return pending with { Request = next };
 
         // What was done since the command began can have ended a battle, whose record the question shows as well. Other versions
         // number the questions in another way.

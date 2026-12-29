@@ -508,7 +508,7 @@ public static class P4ActivatedAbilityCatalog
             AppliesSpellshieldTargetTax: false,
             "CN 357.2 and 429: destroy a friendly permanent and exhaust; gain two wildcard power immediately.",
             IsResourceSkill: true,
-            GeneratedPower: MalzaharResourceGeneratedPower,
+            SwiftSpeed: true, GeneratedPower: MalzaharResourceGeneratedPower,
             UsesTargetAsCost: true),
         new(
             DragonSoulSageResourceAbilityId,
@@ -593,7 +593,8 @@ public static class P4ActivatedAbilityCatalog
             PaymentOnlyResource: false,
             ReactionSpeed: true,
             GeneratedMana: LuxGeneratedMana,
-            ResourceRestriction: LuxSpellOnlyResourceRestriction),
+            ResourceRestriction: LuxSpellOnlyResourceRestriction,
+            SupportsCopiedRuleText: true),
         new(
             RenataGlascDrawAbilityId,
             RenataGlascCardNo,

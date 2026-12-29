@@ -4,6 +4,9 @@ namespace Riftbound.Engine;
 
 public sealed partial class CoreRuleEngine
 {
+    private static bool IsMovementBurnCost(TriggerSpec? spec)
+        => spec is { Kind: TriggerKinds.UnitMovedPowerModifier, MillCount: > 0, Optional: true, PowerDelta: > 0 };
+
     private static bool ValidMovementInstructionShape(MovementObserverContext context)
     {
         var spec = UnitMovedTriggerSpecRules.MovementTriggers(context.CardNo).FirstOrDefault(t => t.Kind == context.Kind);
@@ -14,17 +17,42 @@ public sealed partial class CoreRuleEngine
             return context.MovementOrdinal == 1 && context.Mode is null
                 && (context.SelectedPlayerId is null || !string.IsNullOrWhiteSpace(context.SelectedPlayerId));
         if (context.SelectedPlayerId is not null) return false;
+        if (IsMovementBurnCost(spec)) return context.Mode is null or "BURN_DUE" or "BURN";
         return context.Kind == TriggerKinds.UnitMovedAllPlayersDrawOrDiscard
             ? context.Mode is null or "DRAW" or "DISCARD" : context.Mode is null;
     }
 
-    internal static bool NeedsMovementInstructionConfirmation(StackItemState item)
+    // CN 337.1.b 按入链顺序确认，前一项还在等目标或付款时，后面的技能尚未轮到。
+    internal static bool InvalidUnconfirmedMovement(MatchState state, StackItemState item)
+    {
+        if (!NeedsMovementInstructionConfirmation(item)) return false;
+        var current = state.PendingCardChoice?.ResolvingStackItemId ?? state.PendingPayment?.ResolvingStackItemId;
+        return current is null || !state.StackItems.TakeWhile(i => i.StackItemId != item.StackItemId)
+            .Any(i => i.StackItemId == current);
+    }
+
+    private static bool NeedsMovementInstructionConfirmation(StackItemState item)
         => item.MovementObserver is { Kind: TriggerKinds.UnitFirstMovementMillPlayer, SelectedPlayerId: null }
-            or { Kind: TriggerKinds.UnitMovedAllPlayersDrawOrDiscard, Mode: null };
+            or { Kind: TriggerKinds.UnitMovedAllPlayersDrawOrDiscard, Mode: null }
+            or { Kind: TriggerKinds.UnitMovedPowerModifier, Mode: "BURN_DUE" };
 
     private static ResolutionResult PrepareMovementInstruction(ResolutionResult result, StackItemState item)
     {
         var state = result.State; var context = item.MovementObserver!;
+        if (context.Mode == "BURN_DUE")
+        {
+            // CN 204.1.c, 404.1.b.1: pay before priority, but wait for resolution to modify might.
+            var spec = UnitMovedTriggerSpecRules.MovementTriggers(context.CardNo).Single(IsMovementBurnCost);
+            var zones = NormalizeZonesForSeats(state);
+            var events = result.Events.ToList();
+            if (!TryPayMovementBurn(state, item, spec.MillCount!.Value, zones, events))
+                return PrepareTriggerConfirmation(DiscardUnconfirmedTrigger(result, item));
+            var paid = item with { MovementObserver = context with { Mode = "BURN" } };
+            var after = state with { PlayerZones = zones, ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, zones),
+                StackItems = state.StackItems.Select(i => i.StackItemId == item.StackItemId ? paid : i).ToArray() };
+            return PrepareTriggerConfirmation(result with { State = after, Events = events,
+                Snapshots = ResolutionResult.BuildSnapshots(after), Prompts = BuildCorePrompts(after) });
+        }
         var choosePlayer = context.Kind == TriggerKinds.UnitFirstMovementMillPlayer;
         RuleChoiceOption[] options = choosePlayer
             ? state.Seats.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => new RuleChoiceOption(p.Key, p.Value)).ToArray()
@@ -95,24 +123,31 @@ public sealed partial class CoreRuleEngine
             }
             else throw new InvalidOperationException("Unconfirmed movement mode.");
         }
-        else
+        // Only pre-change saves can have an already confirmed burn trigger with no mode.
+        else if ((context.Mode == "BURN" || context.Mode is null
+                && TryPayMovementBurn(state, item, spec.MillCount!.Value, zones, events))
+            && cards.TryGetValue(context.Unit.ObjectId, out var unit) && unit.ObjectGeneration == context.Unit.Generation
+            && FieldObjectTypeRules.IsVisibleUnit(unit) && IsObjectOnField(zones, unit.ObjectId))
         {
-            var top = TakeControlledMainDeckPrefix(cards, item.ControllerId, zones[item.ControllerId].MainDeck, spec.MillCount!.Value);
-            if (top.Length == spec.MillCount && RuleChoices.Value!.Choose(item.ControllerId, "是否燃烧牌堆，以此提升移动单位本回合的战力？",
-                    [new("BURN", "燃烧并提升战力"), new("DECLINE", "放弃")], kind: "MOVEMENT_OPTIONAL_BURN", preview: state) == "BURN")
-            {
-                MillMovementCards(zones, cards, item.ControllerId, item.SourceObjectId, spec.MillCount.Value, events);
-                if (cards.TryGetValue(context.Unit.ObjectId, out var unit) && unit.ObjectGeneration == context.Unit.Generation
-                    && FieldObjectTypeRules.IsVisibleUnit(unit) && IsObjectOnField(zones, unit.ObjectId)) {
-                    using var instruction = new MightInstructionScope(state, zones, cards, events);
-                    var behavior = new CardBehaviorDefinition(context.CardNo, OfficialCardSourceIdentityGroups.DisplayName(context.CardNo), 0, spec.Kind, 0, 0);
-                    cards[unit.ObjectId] = ApplyPowerModifier(state, unit, behavior, item, unit.ObjectId, spec.PowerDelta!.Value, out var modified);
-                    events.Add(modified);
-                }
-            }
+            using var instruction = new MightInstructionScope(state, zones, cards, events);
+            var behavior = new CardBehaviorDefinition(context.CardNo, OfficialCardSourceIdentityGroups.DisplayName(context.CardNo), 0, spec.Kind, 0, 0);
+            cards[unit.ObjectId] = ApplyPowerModifier(state, unit, behavior, item, unit.ObjectId, spec.PowerDelta!.Value, out var modified);
+            events.Add(modified);
         }
         return result with { PlayerZones = zones, CardObjects = cards, Events = events,
             ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, zones) };
+    }
+
+    private static bool TryPayMovementBurn(MatchState state, StackItemState item, int count,
+        Dictionary<string, PlayerZones> zones, List<GameEvent> events)
+    {
+        var player = item.ControllerId;
+        if (TakeControlledMainDeckPrefix(state.CardObjects, player, zones[player].MainDeck, count).Length != count
+            || RuleChoices.Value!.Choose(player, "是否燃烧牌堆，以此提升移动单位本回合的战力？",
+                [new("BURN", "燃烧并提升战力"), new("DECLINE", "放弃")], kind: "MOVEMENT_OPTIONAL_BURN", preview: state) != "BURN")
+            return false;
+        MillMovementCards(zones, state.CardObjects, player, item.SourceObjectId, count, events);
+        return true;
     }
 
     private static void MillMovementCards(Dictionary<string, PlayerZones> zones, IReadOnlyDictionary<string, CardObjectState> cards,

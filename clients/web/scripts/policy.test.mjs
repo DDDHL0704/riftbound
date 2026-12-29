@@ -643,6 +643,31 @@ test("targets asked for one after the other are each taken from their own step",
   for (const level of LEVELS) assert.deepEqual(over(40, () => stranger(level, ["V", "W"], [...sites, ...crowd("F2").slice(1)])), ["F2,W"]);
 });
 
+test("an effect that has the cards chosen before it plays them gets the dearest that can still be paid for", () => {
+  // 前来相助 with its echo: 3 mana less each, chosen one at a time and paid for once the spell is done.
+  const HELP = "《前来相助》要求再次打出 · 费用减少 3，仍需支付符能";
+  const hand = Object.entries({ A: "先见机甲", B: "李青", C: "狂热粉丝", D: "咂魂者", E: "锐雯" }).map(([id, name]) => card(id, name, "甲", "HAND"));
+  const choose = (level, { mana, runes = 0, chosen = [], reason = HELP, count = 0, ids = hand.map((o) => o.objectId) }) => {
+    const board = table(...hand);
+    Object.assign(board.players.甲, { runePool: { mana, power: 0 }, zones: { baseRunes: Array.from({ length: runes }, (_, i) => `R${i}`) } });
+    board.stack = chosen.map((cardNo) => ({ cardNo, controllerId: "甲", deckPlayPendingCard: { parentStackItemId: "S" } }));
+    board.timing = { ...board.timing, pendingEffectPlay: { playerId: "甲", step: "CHOOSE_CARDS", reason } };
+    const asks = { action: "CHOOSE_CARDS", enabled: true, metadata: { choiceId: "C", choiceWindow: "EFFECT_PLAY", requiredCount: count, maxCount: 1 }, selectionSteps: [{ role: "target", required: count > 0, choices: list(...ids) }] };
+    const [first, ...rest] = decide({ promptId: "p", actionable: true, view: { type: "CARD_CHOICE" }, candidates: [asks] }, board, "甲", level);
+    assert.deepEqual([first.cmd.cmdType, first.cmd.choiceId, first.cmd.choiceWindow, rest], ["CHOOSE_CARDS", "C", "EFFECT_PLAY", []]);
+    return first.cmd.chosenObjectIds;
+  };
+  // 李青 comes to 3; 咂魂者 takes power as well and is left alone.
+  assert.deepEqual(choose("normal", { mana: 1, runes: 2 }), ["B"]);
+  assert.deepEqual(choose("normal", { mana: 2 }), ["E"]);
+  // What was chosen before is paid for first.
+  assert.deepEqual(choose("normal", { mana: 5, chosen: ["李青"], ids: ["A", "C", "E"] }), ["E"]);
+  assert.deepEqual(choose("normal", { mana: 3, chosen: ["李青"], ids: ["E"] }), []);
+  assert.deepEqual(over(60, () => choose("easy", { mana: 2 })), ["A", "C", "E"]);
+  // Z型驱动 plays all of its units for nothing: one has to be chosen, whatever it costs.
+  for (const level of LEVELS) assert.deepEqual(choose(level, { mana: 0, reason: "《Z型驱动》要求再次打出 · 忽略一切费用，按正常步骤选择并打出", count: 1, ids: ["D"] }), ["D"]);
+});
+
 test("a skill that plays a spell of the graveyard takes the dearest that does some good", () => {
   const spells = Object.entries({ T: "卡牌骗术", H: "虚空索敌", M: "月神恩赐", R: "择日再战", C: "强买强卖" }).map(([id, name]) => card(id, name));
   const fizz = (ids, ...units) => LEVELS.map((level) => takes("菲兹", [ids], [0, 1], [...spells, ...units], { level }).join());

@@ -20,7 +20,7 @@ import {
   type ObjectAction,
   type Selection,
 } from "../game/actions";
-import { effectPlayFor, effectPlayNote, playSkip, withoutPlay } from "../game/effectPlay";
+import { effectChoiceNote, effectPlayFor, effectPlayNote, playSkip, withoutPlay } from "../game/effectPlay";
 import { choiceCardNo } from "../game/cards";
 import { matchPoint } from "../game/changes";
 import { conquestOutcome } from "../game/conquest";
@@ -334,6 +334,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   // pass after a short beat. Any playable card or ability stops it.
   // An effect that waits for a play is theirs to answer, also where nothing can be played.
   const effectPlay = effectPlayFor(snapshot, meId);
+  const effectAsks = effectPlay ?? effectPlayFor(snapshot, meId, "CHOOSE_CARDS");
   const respondable = Boolean(effectPlay) || [...actions.values()].flat().some((a) => a.cmdType !== "TAP_RUNE" && a.cmdType !== "RECYCLE_RUNE");
   const passRefused = useAutoPass(autoPass, snapshot, prompt, respondable, Boolean(pick || menuFor || busy));
   const autoAnswered = (promptType === "STACK_PRIORITY" || promptType === "SPELL_DUEL_FOCUS") && autoPass && !respondable && !passRefused;
@@ -1209,9 +1210,9 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           objects={objects}
           onHover={hoverCard}
           effectPlay={
-            effectPlay && {
-              source: { objectId: effectPlay.sourceObjectId ?? "", cardNo: effectPlay.sourceCardNo } as GameObject,
-              note: effectPlayNote(effectPlay.reason, askedPlays.flatMap(([, list]) => list.filter((a) => a.cmdType === "PLAY_CARD"))),
+            effectAsks && {
+              source: { objectId: effectAsks.sourceObjectId ?? "", cardNo: effectAsks.sourceCardNo } as GameObject,
+              note: effectPlay ? effectPlayNote(effectPlay.reason, askedPlays.flatMap(([, list]) => list.filter((a) => a.cmdType === "PLAY_CARD"))) : effectChoiceNote(effectAsks.reason),
             }
           }
           // While a play is being put together its bar is the one place to answer; the offer comes back on 取消.

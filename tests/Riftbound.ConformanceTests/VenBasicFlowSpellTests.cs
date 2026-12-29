@@ -290,6 +290,10 @@ public sealed class VenBasicFlowSpellTests
         }
         internal Task Act(string player, GameCommand command) => ActAndReadBack(player, command);
 
+        private ValueTask<ResolutionResult> Submit(string player, string id, GameCommand command, JsonElement raw)
+            => command is ReadyCommand ? session.ReadyAsync(player, id, raw, default)
+                : session.SubmitAsync(player, id, command, raw, default);
+
         internal async Task<MatchState> ActAndReadBack(string player, GameCommand command)
         {
             var raw = JsonSerializer.SerializeToNode(command, command.GetType(), json)!.AsObject();
@@ -302,14 +306,14 @@ public sealed class VenBasicFlowSpellTests
             var wire = JsonSerializer.SerializeToElement(raw, json); command = GameCommandJsonMapper.Map(wire);
             var id = "basic-flow-" + entries.Count;
             last = (player, id, command, wire);
-            var result = await session.SubmitAsync(player, id, command, wire, default);
+            var result = await Submit(player, id, command, wire);
             Assert.True(result.Accepted, result.ErrorMessage); State = result.State;
             FullGameEndToEndTests.AssertNoHiddenZoneLeak(result);
             var frame = Frame(result);
             Assert.True(frame.ValidationErrors.Count == 0, string.Join(Environment.NewLine, frame.ValidationErrors));
             if (RecoverAfterEveryCommand) session = MatchSession.Restore(frame, new CoreRuleEngine(), this);
             var count = entries.Count; var hash = MatchStateHasher.Hash(State);
-            var duplicate = await session.SubmitAsync(player, id, command, wire, default);
+            var duplicate = await Submit(player, id, command, wire);
             Assert.True(duplicate.Accepted);
             Assert.Equal(count, entries.Count); Assert.Equal(hash, MatchStateHasher.Hash(duplicate.State));
             Assert.Equal(hash, MatchStateHasher.Hash(State));
@@ -335,11 +339,25 @@ public sealed class VenBasicFlowSpellTests
             session = MatchSession.Restore(frame, new CoreRuleEngine(), this);
             if (last is { } previous)
             {
-                var duplicate = await session.SubmitAsync(previous.Player, previous.Intent, previous.Command, previous.Raw, default);
+                var duplicate = await Submit(previous.Player, previous.Intent, previous.Command, previous.Raw);
                 Assert.True(duplicate.Accepted); Assert.Equal(count, entries.Count);
                 Assert.Equal(hash, MatchStateHasher.Hash(duplicate.State));
             }
             await Replay();
+        }
+
+        internal void AssertInvalidStoredStack(StackItemState item, string expected)
+        {
+            var saved = Frame();
+            var spectatorEvents = entries.SelectMany(entry => MatchReplayRedactor.BuildSpectatorFrame(entry).Events).ToArray();
+            var input = saved with { SpectatorReplayFrame = null };
+            var restored = MatchRecoveryValidator.ValidateStored(input, spectatorEvents);
+            Assert.Empty(restored.ValidationErrors);
+            Assert.Equal(saved.SpectatorReplayFrame!.AuthoritativeStateHash, restored.SpectatorReplayFrame!.AuthoritativeStateHash);
+            var broken = input with { AuthoritativeState = Saved(State with { StackItems = [item] }) };
+            var rejected = MatchRecoveryValidator.ValidateStored(broken, spectatorEvents);
+            Assert.Contains(expected, rejected.ValidationErrors);
+            Assert.Null(rejected.SpectatorReplayFrame);
         }
 
         private MatchRecoveryFrame Frame(ResolutionResult? result = null)

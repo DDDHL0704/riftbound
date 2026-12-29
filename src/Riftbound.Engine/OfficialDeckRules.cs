@@ -72,7 +72,7 @@ public static partial class OfficialDeckValidator
         {
             if (cardsByNo.TryGetValue(cardNo, out var card) && !ChinaStandardBanList.IsAllowed(card, format))
             {
-                var name = string.IsNullOrWhiteSpace(card.SubTitle) ? card.CardName : $"{card.CardName}·{card.SubTitle}";
+                var name = OfficialCardSourceIdentityGroups.DisplayName(card);
                 errors.Add($"《{name}》为中国区标准赛制禁卡（2026-07-24 生效）。");
             }
         }
@@ -154,8 +154,9 @@ public static partial class OfficialDeckValidator
             var card = RequireCard(cardsByNo, no, "additionalLegendCardNos", errors);
             if (card is null) continue;
             if (card.CardCategoryName != "传奇") errors.Add($"额外传奇中的{DeckCardLabel(card)}必须是一张传奇牌。");
-            if (!selectedNames.Add(card.CardName)) errors.Add("额外选择的传奇必须具有不同的卡牌名称。");
-            if (card.CardName == startingLegend?.CardName) errors.Add("额外传奇不能与起始传奇具有相同的卡牌名称。");
+            var name = OfficialCardSourceIdentityGroups.DisplayName(card);
+            if (!selectedNames.Add(name)) errors.Add("额外选择的传奇必须具有不同的卡牌名称。");
+            if (startingLegend is not null && name == OfficialCardSourceIdentityGroups.DisplayName(startingLegend)) errors.Add("额外传奇不能与起始传奇具有相同的卡牌名称。");
         }
     }
 
@@ -259,7 +260,7 @@ public static partial class OfficialDeckValidator
         if (allowDuplicates) return;
 
         var duplicateBattlefields = battlefieldCards
-            .GroupBy(card => card.CardName, StringComparer.Ordinal)
+            .GroupBy(OfficialCardSourceIdentityGroups.DisplayName, StringComparer.Ordinal)
             .Where(group => group.Count() > 1)
             .Select(group => group.Key)
             .ToArray();
@@ -271,10 +272,10 @@ public static partial class OfficialDeckValidator
 
     private static void ValidateCopyLimits(IReadOnlyList<OfficialCard> cards, List<string> errors)
     {
-        foreach (var group in cards.GroupBy(card => card.CardName, StringComparer.Ordinal))
+        foreach (var group in cards.GroupBy(OfficialCardSourceIdentityGroups.DisplayName, StringComparer.Ordinal))
         {
             if (group.Any(card => card.CardEffect.Contains(
-                $"你的卡组中可以包含任意数量名为“{card.CardName}”的卡牌", StringComparison.Ordinal))) continue;
+                $"你的卡组中可以包含任意数量名为“{group.Key}”的卡牌", StringComparison.Ordinal))) continue;
             var maxCopies = group.Any(IsUniqueCard) ? 1 : DefaultMaxCopiesByName;
             if (group.Count() > maxCopies)
             {

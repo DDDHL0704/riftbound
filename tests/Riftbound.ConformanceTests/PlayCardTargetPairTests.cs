@@ -169,7 +169,7 @@ public sealed class PlayCardTargetPairTests
     }
 
     [Fact]
-    public async Task BackToBackOffersFullPricePairsOnlyWhenARuneCanCoverTheDifference()
+    public async Task BackToBackOffersFullPricePairsAndQuotesTheMissingManaBeforePayment()
     {
         const string card = "OGN·206/298";
         var state = Put(Create(), "SPELL", card, "P1", "HAND");
@@ -177,19 +177,27 @@ public sealed class PlayCardTargetPairTests
         state = Put(state, "SECOND", "OGN·219/298", "P1", "BASE");
         state = state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(2, 0) } };
 
-        var discounted = Selections(Requirement(state, "P1", "SPELL"));
-        Assert.Equal(4, discounted.Length);
-        Assert.All(discounted, pair => Assert.Contains("IRELIA", pair));
+        var pairs = Selections(Requirement(state, "P1", "SPELL"));
+        Assert.Equal(4, pairs.Count(pair => pair.Contains("IRELIA")));
         string[] fullPrice = ["ALLY", "SECOND"];
-        await Reject(state, "P1", new PlayCardCommand("SPELL", card, fullPrice));
+        Assert.Contains(pairs, pair => pair.SequenceEqual(fullPrice));
+        var command = new PlayCardCommand("SPELL", card, fullPrice);
+        var before = MatchStateHasher.Hash(state);
+        var quote = new CoreRuleEngine().PreviewPlayCard(state, "P1", PlayCostPreviewTests.Request(state, command));
+        Assert.True(quote.IsValid, quote.Message);
+        Assert.False(quote.CanPay);
+        Assert.Equal(3, quote.Cost!.Mana);
+        Assert.Equal(1, quote.Cost.MissingMana);
+        Assert.Equal(0, quote.Cost.MissingPower);
+        Assert.Equal(before, MatchStateHasher.Hash(state));
+        await Reject(state, "P1", command);
 
         var game = new Driver(Put(state, "RUNE", "OGN·089/298", "P1", "BASE"));
         var row = Requirement(game.State, "P1", "SPELL");
         Assert.Contains(Selections(row), pair => pair.SequenceEqual(fullPrice));
         var tap = Assert.Single(row.GetProperty("paymentResourceChoices").EnumerateArray(),
             choice => choice.GetProperty("id").GetString() == "TAP_RUNE:RUNE");
-        await game.PlayQuoted("P1", new PlayCardCommand("SPELL", card, fullPrice,
-            OptionalCosts: [tap.GetProperty("id").GetString()!]));
+        await game.PlayQuoted("P1", command with { OptionalCosts = [tap.GetProperty("id").GetString()!] });
         Assert.True(game.State.CardObjects["RUNE"].IsExhausted);
         Assert.Equal(0, game.State.RunePools["P1"].Mana);
     }

@@ -996,7 +996,8 @@ public static partial class MatchRecoveryValidator
     private static void ValidateSpectatorContinuousEffectPayloads(
         IReadOnlyDictionary<string, object?> timing,
         MatchState authoritativeState,
-        List<string> errors)
+        List<string> errors,
+        IReadOnlySet<string> departedTokens)
     {
         var authoritativeEffects = CoreRuleEngine.PublicContinuousEffects(authoritativeState, ProjectionViewers.Spectator);
         if (!timing.TryGetValue("continuousEffects", out var continuousEffectsPayload)
@@ -1072,8 +1073,7 @@ public static partial class MatchRecoveryValidator
                 && expected.Scope == "OBJECT" && expected.Duration == "UNTIL_END_OF_TURN"
                 && expected.Layer == ContinuousEffectLayers.PowerModifier
                 && expected.SourceObjectId is { } source
-                && (CoreRuleEngine.IsDepartedBoundLegendSource(authoritativeState, source, expected.SourceCardNo)
-                    || authoritativeState.WasUnitToken(source, expected.SourceCardNo))
+                && HistoricalModifierSource(authoritativeState, source, expected.SourceCardNo, departedTokens)
                 && OptionalStringSnapshotValueMatches(spectatorEffect, "sourceObjectId", source)
                 && OptionalStringSnapshotValueMatches(spectatorEffect, "sourceCardNo", expected.SourceCardNo)
                 && OptionalStringSnapshotValueMatches(spectatorEffect, "sourcePath", expected.SourcePath)

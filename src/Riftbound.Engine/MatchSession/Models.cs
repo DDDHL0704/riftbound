@@ -69,8 +69,9 @@ public static class BattlefieldTaskMarkers
 
     public static string? ActiveSpellDuelBattlefieldId(MatchState state)
     {
-        var marker = state.UntilEndOfTurnEffects.FirstOrDefault(effectId =>
-            effectId.StartsWith(ActiveSpellDuelPrefix, StringComparison.Ordinal));
+        // Recovery also builds the board while reporting invalid effect lists.
+        var marker = state.UntilEndOfTurnEffects?.FirstOrDefault(effectId =>
+            effectId?.StartsWith(ActiveSpellDuelPrefix, StringComparison.Ordinal) == true);
         return marker is null ? null : marker[ActiveSpellDuelPrefix.Length..];
     }
 
@@ -798,6 +799,8 @@ public interface IMatchSession
         CancellationToken cancellationToken);
 
     SnapshotDto SnapshotFor(string playerId);
+
+    RewindTargetListDto ReadRewindTargets(string playerId);
 
     long? TickForSeatedPlayer(string playerId);
     ValueTask RenamePlayerAsync(string oldPlayerId, string newPlayerId, CancellationToken cancellationToken) =>
@@ -1887,6 +1890,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
                 $"match recovery returned room {recovery.RoomId} for requested room {canonicalRoomId}");
         }
 
+        var initial = recovery.IsDevelopmentResume ? recovery.ReplayInitialState : null;
         var validationErrors = MatchRecoveryValidator.Validate(
             recovery.RoomId,
             recovery.LastEventSequence,
@@ -1896,8 +1900,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
             recovery.AuthoritativeState,
             recovery.CurrentTick,
             recovery.SpectatorReplayFrame,
-            recovery.IsDevelopmentResume ? recovery.ReplayInitialState?.Tick ?? 0 : 0,
-            recovery.IsDevelopmentResume ? recovery.ReplayInitialState?.Seats : null);
+            initial?.Tick ?? 0, initial?.Seats, initial?.PendingRuleChoice);
         if (validationErrors.Count > 0)
         {
             logRecoveryFailure?.Invoke(roomId, recovery.LastEventSequence,
