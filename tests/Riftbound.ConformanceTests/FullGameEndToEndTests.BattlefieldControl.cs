@@ -211,10 +211,13 @@ public sealed partial class FullGameEndToEndTests
             var frame = new MatchRecoveryFrame(session.RoomId, last.CompletedTick, last.CompletedEventSequence,
                 commands, events, views,
                 [], saved, initial) { OpeningSeed = last.OpeningSeed };
-            // Recheck history periodically and at the end. Every step still restores its own save and compares both prompts.
+            // A mulligan can repair missing READY keywords, so only the journal check may skip a step.
             if (commands.Count % 5 == 0 || commands.Count == journal.Entries.Count)
                 Assert.Empty(MatchRecoveryValidator.Validate(frame.RoomId, frame.LastEventSequence, frame.Commands,
                     frame.Events, views, frame.AuthoritativeState, frame.CurrentTick));
+            else
+                Assert.Empty(MatchRecoveryValidator.ValidateComponentStateAndViews(saved,
+                    views.ToDictionary(p => p.Key, p => p.Value with { SnapshotEventSequence = 0, PromptEventSequence = 0 })));
             return frame;
         }
 
