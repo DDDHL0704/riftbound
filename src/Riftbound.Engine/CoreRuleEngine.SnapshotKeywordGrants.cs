@@ -72,7 +72,10 @@ public sealed partial class CoreRuleEngine
                 : keyword == "狩猎" ? CurrentHuntAmount(source)
                 : keyword == "缴械" ? CardCombatKeywordRules.KeywordAmount(source.Tags, keyword)
                 : ResolveCurrentCountedCombatKeyword(state, source, keyword);
-            if (amount > 0) raw.Add(keyword + (amount == 1 ? "" : amount));
+            // 807.1.b.3、807.2：快照和临时效果中的显式零都要保留，叠加时只传合计。
+            var explicitZero = raw.Remove(keyword + "0");
+            if (amount > 0 || explicitZero || TemporaryCombatKeywordRules.Has(source, keyword + "0"))
+                raw.Add(keyword + (amount == 1 ? "" : amount));
         }
         return raw.Order(StringComparer.Ordinal).ToArray();
     }
