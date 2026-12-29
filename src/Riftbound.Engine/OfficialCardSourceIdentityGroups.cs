@@ -12,6 +12,7 @@ internal static class OfficialCardSourceIdentityGroups
 
     public static string DisplayName(string cardNo) => Names.Value.GetValueOrDefault(NormalizeCardNo(cardNo), cardNo);
 
+    // CN 132.4 uses the full name for both deck construction and card effects.
     internal static string DisplayName(OfficialCard card)
         => string.IsNullOrWhiteSpace(card.SubTitle) ? card.CardName : $"{card.CardName} - {card.SubTitle}";
 

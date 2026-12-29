@@ -34,7 +34,7 @@ internal static class NamedUnitSwapRules
         => target != source && state.CardObjects.TryGetValue(target, out var unit) && IsSource(state, actor, unit)
             && Name(unit) == spec.TargetUnitName && TargetProtectionRules.IsLegalActivatedSkillTarget(state, actor, target);
     private static string? Name(CardObjectState unit)
-        => unit.CardNo is { } no && Cards.Value.TryGetValue(no, out var card) ? card.CardName
+        => unit.CardNo is { } no && Cards.Value.TryGetValue(no, out var card) ? OfficialCardSourceIdentityGroups.DisplayName(card)
             : P6TokenFactoryCatalog.TryGetByCardNo(unit.CardNo ?? "", out var token) ? token.TokenFamilyName : null;
 
     internal static bool Valid(MatchState state, StackItemState item)
