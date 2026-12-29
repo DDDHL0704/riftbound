@@ -358,13 +358,15 @@ public sealed partial class MatchSession
             : [currentPrompt, implementedPrompt];
     }
 
-    private static bool IsOrdinaryMainOpenPromptState(MatchState state, string playerId)
+    internal static bool IsOrdinaryMainOpenPromptState(MatchState state, string playerId)
     {
         return string.Equals(state.Status, MatchStatuses.InProgress, StringComparison.Ordinal)
             && string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
             && string.Equals(state.TimingState, TimingStates.NeutralOpen, StringComparison.Ordinal)
             && string.Equals(state.ActivePlayerId, playerId, StringComparison.Ordinal)
             && string.Equals(state.TurnPlayerId, playerId, StringComparison.Ordinal)
+            // A suspended action keeps the original phase, but only its pending question can be answered.
+            && state.PendingRuleChoice is null
             && state.PendingPayment is null
             && state.PendingHandChoice is null
             && state.PendingCardChoice is null
