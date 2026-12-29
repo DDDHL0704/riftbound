@@ -103,6 +103,10 @@ public sealed partial class CoreRuleEngine
             || targets.Distinct(StringComparer.Ordinal).Count() != targets.Count
             || targets.Where((id, index) => !IsBorrowedExhaustTarget(state, intent.PlayerId, id, ability.Spec, source.ObjectId, index)).Any())
             return RejectWithCorePrompts(state, "请选择技能要求的不同合法目标。", ErrorCodes.InvalidTarget);
+        var objectTargets = BorrowedExhaustRules.TargetsPlayer(ability.Spec) ? [] : targets;
+        var targetGenerations = CaptureTargetGenerations(state, objectTargets);
+        var factories = objectTargets.Where(id => TokenObjectRules.IsToken(state.CardObjects[id]))
+            .ToDictionary(id => id, id => state.CardObjects[id].TokenFactoryCardNo ?? state.CardObjects[id].CardNo!, StringComparer.Ordinal);
         var requested = NormalizeOptionalCosts(command.OptionalCosts);
         var discardsHandCard = ability.Spec.DiscardsEquipmentAsCost || ability.Spec.DiscardsHandCardAsCost;
         if (!TryExtractRenektonPlayPayment(requested, out var withoutRenekton, out var renekton)
@@ -183,11 +187,6 @@ public sealed partial class CoreRuleEngine
         var destroyedOwners = new List<string>();
         var rngCursor = state.RngCursor;
         var borrowerDestroyedAsCost = false;
-        // All targets bind before nonstandard costs can change their zones.
-        var objectTargets = BorrowedExhaustRules.TargetsPlayer(ability.Spec) ? [] : targets;
-        var targetGenerations = objectTargets.ToDictionary(id => id, id => cards[id].ObjectGeneration, StringComparer.Ordinal);
-        var factories = objectTargets.Where(id => TokenObjectRules.IsToken(cards[id]))
-            .ToDictionary(id => id, id => cards[id].TokenFactoryCardNo ?? cards[id].CardNo!, StringComparer.Ordinal);
         var borrowerWasOnBattlefield = zones.Values.Any(z => z.Battlefields.Contains(source.ObjectId, StringComparer.Ordinal));
         var context = new BorrowedExhaustContext(BorrowedExhaustRules.Capture(source, ability.BorrowerText),
             BorrowedExhaustRules.Capture(cards[ability.Donor.ObjectId], ability.DonorText), ability.Spec.Index,

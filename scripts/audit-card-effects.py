@@ -2861,7 +2861,8 @@ def boon_mode_activation_route(card: dict, clause: dict, sources: Sources) -> di
     dispatch = "src/Riftbound.Engine/CoreRuleEngine.cs"
     recovery = "src/Riftbound.Engine/MatchRecovery.PerPlayerActivationUses.cs"
     tokens = "src/Riftbound.Engine/CoreRuleEngine.Tokens.cs"
-    paths = [core, dispatch, recovery, tokens]
+    continuity = "src/Riftbound.Engine/CoreRuleEngine.ObjectContinuity.cs"
+    paths = [core, dispatch, recovery, tokens, continuity]
 
     def method_has(path, name, *markers):
         body = re.search(r"(?ms)^    (?:private|internal|public|protected) static [^\n]*\b"
@@ -2921,9 +2922,11 @@ def boon_mode_activation_route(card: dict, clause: dict, sources: Sources) -> di
             and method_has(core, "ResolveSimpleActivation",
                            "var tokenTargets = targets.Where(id => state.CardObjects.TryGetValue(id, out var target)",
                            "state.CardObjects[id].TokenFactoryCardNo ?? state.CardObjects[id].CardNo!",
-                           ".Where(id => state.CardObjects.ContainsKey(id))",
-                           ".ToDictionary(id => id, id => state.CardObjects[id].ObjectGeneration, StringComparer.Ordinal);",
+                           "var targetGenerations = CaptureTargetGenerations(state, targets);",
                            "TargetGenerations = targetGenerations.Count == 0 ? null : targetGenerations")
+            and method_has(continuity, "CaptureTargetGenerations",
+                           "targets.Distinct(StringComparer.Ordinal).Where(state.CardObjects.ContainsKey)",
+                           ".ToDictionary(id => id, id => state.CardObjects[id].ObjectGeneration, StringComparer.Ordinal);")
         ):
             return False
         consumer = {
