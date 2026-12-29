@@ -12,7 +12,7 @@ const TEXTS = {
   "SFD·009/221": { name: "锯齿短匕", category: "装备", colors: ["red"], cost: 1 },
   "UNL-083/219": { name: "镜中幻影", category: "法术", colors: ["blue"], cost: 2 },
 };
-const both = { name: "both", resolveId: (id) => (id === "virtual:both" ? id : null), load: (id) => (id === "virtual:both" ? 'export * from "/src/game/actions.ts"; export * from "/src/game/effectPlay.ts"; export { catalogReady, loadCards } from "/src/game/cards.ts";' : null) };
+const both = { name: "both", resolveId: (id) => (id === "virtual:both" ? id : null), load: (id) => (id === "virtual:both" ? 'export * from "/src/game/actions.ts"; export * from "/src/game/effectPlay.ts"; export { chainOrder } from "/src/game/chainOrder.ts"; export { recordLine } from "/src/game/endReason.ts"; export { catalogReady, loadCards } from "/src/game/cards.ts";' : null) };
 globalThis.fetch = async () => Response.json(TEXTS);
 const { module: actions } = await runnerImport("virtual:both", { configFile: false, plugins: [both] });
 actions.loadCards();
@@ -99,7 +99,32 @@ test("going on without the play is told apart from a choice of cards, and sends 
   // The server does not always allow it (every unit in the hand is free), and other cards are chosen in other windows.
   assert.equal(actions.playSkip(prompt(asked())), undefined);
   assert.equal(actions.playSkip({ candidates: [candidate("CHOOSE_CARDS", { choiceId: "CHOICE", choiceWindow: "REVEALED_HAND_PLAY" })] }), undefined);
+  // 前来相助 with its echo has a card of the hand chosen, or none, and Z型驱动 one of its units: that is what is asked, not whether to go on.
+  const steps = { selectionSteps: [{ role: "target", required: false, choices: [{ id: "H1", label: "H1" }] }] };
+  for (const requiredCount of [0, 1]) assert.equal(actions.playSkip({ candidates: [candidate("CHOOSE_CARDS", { choiceId: "CHOICE", choiceWindow: "EFFECT_PLAY", requiredCount, maxCount: 1 }, steps)] }), undefined);
   assert.equal(actions.playSkip(null), undefined);
+});
+
+test("the cards an effect plays one after the other stand on the chain in that order, on top of the rest", () => {
+  const item = (id, parentStackItemId) => ({ stackItemId: id, sourceObjectId: id, ...(parentStackItemId ? { deckPlayPendingCard: { parentStackItemId } } : {}) });
+  const read = (...stack) => actions.chainOrder(stack).map((x) => x.stackItemId).join(" ");
+  assert.equal(read(item("A"), item("B")), "B A");
+  assert.equal(read(item("A"), item("B"), item("P0", "S"), item("P1", "S"), item("P2", "S")), "P0 P1 P2 B A");
+  // What is put on them since waits until they are all played.
+  assert.equal(read(item("A"), item("P1", "S"), item("C")), "P1 C A");
+  // 狂野钩爪 with its echo: a card, the skill that empowers it, and the same again. Both are played before the second is empowered.
+  assert.equal(read(item("P0", "S"), item("E0"), item("P1", "S"), item("E1")), "P0 P1 E1 E0");
+});
+
+test("the record names a card an effect plays, and where it goes back to when it is not played", () => {
+  const line = (kind, payload) => actions.recordLine({ kind, payload, description: "服务端原话" });
+  assert.equal(line("STACK_ITEM_PENDING", { controllerId: "甲", cardNo: "SFD·024/221", orderIndex: 0 }), "甲 将打出「芮尔」");
+  // The skill 狂野钩爪 makes is on the chain with the number of 狂野钩爪, which is not played again.
+  assert.equal(line("STACK_ITEM_PENDING", { controllerId: "甲", cardNo: "VEN·089", executionIndex: 0 }), "服务端原话");
+  const back = (destinationZone, cardNo = "SFD·024/221") => line("EFFECT_PLAY_RETURNED", { playerId: "甲", cardNo, destinationZone });
+  assert.deepEqual(["HAND", "GRAVEYARD", "BANISHED"].map((zone) => back(zone)), ["「芮尔」没有打出，回到手牌", "「芮尔」没有打出，回到废牌堆", "「芮尔」没有打出，回到放逐区"]);
+  // The other player's hand is hidden again.
+  assert.equal(back("HAND", null), "一张牌没有打出，回到手牌");
 });
 
 test("where the play can be left out, its refusal is not offered as well", () => {
@@ -111,7 +136,10 @@ test("the effect that waits is this player's own, once it asks for the play itse
   const waiting = (id, step = "PLAY_CARD") => { const s = board({ waiting: id }); s.timing.pendingEffectPlay.step = step; return actions.effectPlayFor(s, ME); };
   assert.equal(waiting(ME).playerId, ME);
   // 透骨尖钉 first has a unit chosen of the opponent's hand.
-  assert.deepEqual([waiting(YOU), waiting(ME, "REVEALED_HAND_CHOICE"), actions.effectPlayFor(board({ waiting: null }), ME)], [null, null, null]);
+  assert.deepEqual([waiting(YOU), waiting(ME, "REVEALED_HAND_CHOICE"), waiting(ME, "CHOOSE_CARDS"), actions.effectPlayFor(board({ waiting: null }), ME)], [null, null, null, null]);
+  const choosing = board();
+  choosing.timing.pendingEffectPlay.step = "CHOOSE_CARDS";
+  assert.deepEqual([ME, YOU].map((id) => actions.effectPlayFor(choosing, id, "CHOOSE_CARDS")?.playerId), [ME, undefined]);
 });
 
 test("the box says in a sentence what to play, where it goes and what it costs", () => {
@@ -125,6 +153,9 @@ test("the box says in a sentence what to play, where it goes and what it costs",
   assert.equal(note("《从手牌打出武装，随后触发贴附》要求再次打出 · 忽略基础法力与符能，额外费用仍需支付", [ARMAMENT]), "从手牌打出一件武装，不用付牌面费用。");
   const AVA = "《进攻后从手牌打出待命牌》要求再次打出 · 从手牌正面朝上打出待命牌，忽略基础法力与符能，额外费用仍需支付；单位须打到技能来源当前所在的位置";
   assert.equal(note(AVA, [SPELL, UNIT], { destinationChoices: AT }), "从手牌打出一张待命牌，不用付牌面费用。");
+  // Its cards chosen first: they are played, and paid for, once it is done.
+  assert.equal(actions.effectChoiceNote("《前来相助》要求再次打出 · 费用减少 3，仍需支付符能"), "选下一张要打出的牌，结算完再依次打出，法力费用减少 3，符能照付。");
+  assert.equal(actions.effectChoiceNote("《Z型驱动》要求再次打出 · 忽略一切费用，按正常步骤选择并打出"), "选下一张要打出的牌，结算完再依次打出，不用付费用。");
   // Nothing in the hand fits: it says so, rather than nothing.
   assert.equal(note(HERALD, []), "现在没有能打出的牌。");
   // A card from elsewhere is there to be seen: only its price is said (蚀魂夜, 传送门大营救, 曼舞手雷, 增援). 法盾 or a dearer

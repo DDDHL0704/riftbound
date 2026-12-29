@@ -104,7 +104,11 @@ public sealed class VenMovementUnitTests
     {
         var game = new Driver(Position("VEN·095")); await Move(game);
         Assert.Equal("MOVEMENT_OPTIONAL_BURN", game.State.PendingRuleChoice!.Request.Kind);
+        Assert.Contains("PAY_COST", game.PromptFor("P1").EnabledActions());
         await Choose(game, burn ? "BURN" : "DECLINE");
+        Assert.Null(game.State.PendingRuleChoice);
+        foreach (var player in game.State.Seats.Keys)
+            Assert.DoesNotContain("PAY_COST", game.PromptFor(player).EnabledActions());
         Assert.Equal(2, game.State.CardObjects["UNIT"].Power);
         if (burn)
         {

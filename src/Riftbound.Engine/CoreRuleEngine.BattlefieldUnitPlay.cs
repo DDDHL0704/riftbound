@@ -16,7 +16,7 @@ public sealed partial class CoreRuleEngine
     internal static bool IsBattlefieldUnitPlayCost(string cost)
         => cost.StartsWith(BattlefieldUnitPlayCostPrefix, StringComparison.Ordinal);
 
-    private static IEnumerable<(CardObjectState Field, StaticAbilitySpec Ability)> BattlefieldUnitPlayGrants(
+    internal static IEnumerable<(CardObjectState Field, StaticAbilitySpec Ability)> BattlefieldUnitPlayGrants(
         MatchState state, string player, CardBehaviorDefinition behavior)
     {
         if (!behavior.PlaysSourceToBaseAsUnit) yield break;
