@@ -215,8 +215,10 @@ public sealed class InMemoryMatchmakingQueue : IMatchmakingQueue
 
             if (tournaments is not null)
             {
-                playerUnavailable |= await TournamentQueueRules.HasPendingMatchAsync(tournaments, player.PlayerId, cancellationToken).ConfigureAwait(false);
-                opponentUnavailable |= await TournamentQueueRules.HasPendingMatchAsync(tournaments, opponent.PlayerId, cancellationToken).ConfigureAwait(false);
+                var pending = await tournaments.FindPendingPlayersAsync([player.PlayerId, opponent.PlayerId],
+                    cancellationToken).ConfigureAwait(false);
+                playerUnavailable |= pending.Contains(player.PlayerId);
+                opponentUnavailable |= pending.Contains(opponent.PlayerId);
             }
             if (playerUnavailable || opponentUnavailable)
             {

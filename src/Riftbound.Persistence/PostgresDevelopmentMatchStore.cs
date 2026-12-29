@@ -63,7 +63,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
 
     public async ValueTask<IReadOnlyList<AdminMatchState>> ListActiveRoomsAsync(CancellationToken cancellationToken)
     {
-        const string sql = """
+        var sql = $"""
             select m.match_id, m.status, m.created_at, m.last_event_sequence,
                 coalesce((select array_agg(p.player_id order by p.seat)
                     from match_players p where p.match_id = m.match_id), array[]::text[]),
@@ -75,7 +75,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
                 where match_id = m.match_id
                 order by last_event_sequence desc, state_tick desc limit 1
             ) s on true
-            where m.status <> 'FINISHED'
+            where m.status <> 'FINISHED' and {PostgresTournamentStore.NotInterrupted}
             order by m.created_at desc;
             """;
         await using var command = dataSource.CreateCommand(sql);
@@ -122,7 +122,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         string? playerId, string? roomId, bool unfinishedOnly, CancellationToken cancellationToken,
         bool loadSnapshot = true, DateTimeOffset? emptyBefore = null, DateTimeOffset? staleBefore = null)
     {
-        const string sql = """
+        var sql = $"""
             select m.match_id, m.status, m.updated_at, case when @load_snapshot then s.payload::text end,
                 seats.players::text, build.is_current, s.payload->'sessionOptions'->>'mode'
             from matches m
@@ -139,6 +139,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
                 order by state_tick desc, last_event_sequence desc, id desc limit 1
             ) s on true
             where (not @unfinished_only or (m.status <> 'FINISHED'
+                   and {PostgresTournamentStore.NotInterrupted}
                    and not exists (select 1 from match_results r where r.match_id = m.match_id)))
               and (@player_id::text is null or exists (
                    select 1 from match_players mine where mine.match_id = m.match_id and mine.player_id = @player_id))
