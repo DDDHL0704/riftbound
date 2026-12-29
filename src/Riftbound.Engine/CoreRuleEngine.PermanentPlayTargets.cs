@@ -107,6 +107,8 @@ public sealed partial class CoreRuleEngine
             && item.TriggerCost is null && TriggerCostChoices(result.State, item).Length == 0)
             return PrepareTriggerConfirmation(DiscardUnconfirmedTrigger(result, item));
         var choice = PermanentPlayTargetChoice(result.State, item);
+        // A new selection cannot inherit the departed tokens of the old one (CN 186.1).
+        var unbound = item with { TargetObjectIds = [], TargetGenerations = null, DepartedTokenTargets = null };
         bool HasSelection(List<string> selected)
             => selected.Count == choice.RequiredCount
                 ? ValidPermanentPlayTargetSelection(result.State, item, selected)
@@ -115,17 +117,22 @@ public sealed partial class CoreRuleEngine
             && PermanentPlayCanConfirmWithoutTargets(item))
         {
             // CN 055 and 355.13: an empty target set leaves the other instructions in play.
-            var confirmation = CompleteTriggerTargetConfirmation(result.State, item with { TargetObjectIds = [] }, []);
+            var confirmation = CompleteTriggerTargetConfirmation(result.State, unbound, []);
             return PrepareTriggerConfirmation(confirmation with { Events = result.Events.Concat(confirmation.Events).ToArray() });
         }
         if (choice.MaxCount == 0 || choice.LegalObjectIds.Count == 0 || choice.LegalObjectIds.Count < choice.RequiredCount
             || !HasSelection([]))
             return PrepareTriggerConfirmation(DiscardUnconfirmedTrigger(result, item));
         var state = result.State with { PendingCardChoice = choice, PriorityPlayerId = null, ActivePlayerId = item.ControllerId };
-        var pending = result with { State = state, Snapshots = ResolutionResult.BuildSnapshots(state), Prompts = BuildCorePrompts(state) };
-        // A command may carry a checked selection intent. Confirm it again
-        // against the post-entry field, then bind its current generations.
-        if (item.TargetObjectIds.Count == 0 || !ValidPermanentPlayTargetSelection(state, item, item.TargetObjectIds)) return pending;
+        // Only the entire original selection may be auto-confirmed. A new choice starts with no bindings.
+        if (item.TargetObjectIds.Count > 0)
+            state = state with { StackItems = state.StackItems.Select(i => i.StackItemId == item.StackItemId
+                ? unbound : i).ToArray() };
+        if (item.TargetObjectIds.Count == 0 || item.TargetGenerations is null
+            || item.TargetObjectIds.Any(id => !item.TargetGenerations.TryGetValue(id, out var generation)
+                || state.CardObjects.GetValueOrDefault(id)?.ObjectGeneration != generation)
+            || !ValidPermanentPlayTargetSelection(state, item, item.TargetObjectIds))
+            return result with { State = state, Snapshots = ResolutionResult.BuildSnapshots(state), Prompts = BuildCorePrompts(state) };
         var confirmed = ResolveTriggerTargetConfirmation(state, choice, item.TargetObjectIds, advanceTick: false);
         return confirmed with { Events = result.Events.Concat(confirmed.Events).ToArray() };
     }
@@ -158,7 +165,12 @@ public sealed partial class CoreRuleEngine
             // that whole effect completes; they cannot confirm between plays.
             && (state.PendingCardChoice is not null || state.PendingPayment is not null
                 || state.PendingEffectPlay is not null || state.TriggerQueue.Count > 0)
-            && (item.TargetGenerations is null || state.PendingPayment is { PaymentWindow: TriggerTargetCostWindow } payment
-                && payment.ResolvingStackItemId == item.StackItemId && item.TargetGenerations.Count == item.TargetObjectIds.Count
-                && item.TargetObjectIds.All(id => item.TargetGenerations.TryGetValue(id, out var generation) && generation >= 0));
+            && (item.TargetGenerations is null || item.TargetObjectIds.Count > 0
+                && state.PendingCardChoice?.ResolvingStackItemId != item.StackItemId
+                && (state.PendingPayment?.ResolvingStackItemId != item.StackItemId
+                    || state.PendingPayment.PaymentWindow == TriggerTargetCostWindow)
+                && item.TargetGenerations.Count == item.TargetObjectIds.Count
+                && item.TargetObjectIds.All(id => item.TargetGenerations.TryGetValue(id, out var generation) && generation >= 0
+                    && (state.CardObjects.TryGetValue(id, out var card) ? generation <= card.ObjectGeneration
+                        : item.DepartedTokenTargets?.Any(t => t?.Target == new ObjectBinding(id, generation)) == true)));
 }

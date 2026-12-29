@@ -726,7 +726,7 @@ public static partial class MatchRecoveryValidator
             damageAssignmentPayload,
             errors);
 
-        var shouldValidatePendingFields = ResolutionResult.HasOpenBattleDamageAssignmentWindow(authoritativeState)
+        var shouldValidatePendingFields = ResolutionResult.HasPendingBattleDamageAssignment(authoritativeState)
             || (TryReadObjectBool(damageAssignmentPayload, "isPending", out var isPending) && isPending);
         ValidateBattleDamageAssignmentPendingPayloadValues(
             damageAssignmentPayload,
@@ -775,7 +775,7 @@ public static partial class MatchRecoveryValidator
         MatchState authoritativeState,
         List<string> errors)
     {
-        if (!ResolutionResult.HasOpenBattleDamageAssignmentWindow(authoritativeState))
+        if (!ResolutionResult.HasPendingBattleDamageAssignment(authoritativeState))
         {
             return;
         }
@@ -827,7 +827,7 @@ public static partial class MatchRecoveryValidator
         MatchState authoritativeState,
         List<string> errors)
     {
-        if (!ResolutionResult.HasOpenBattleDamageAssignmentWindow(authoritativeState))
+        if (!ResolutionResult.HasPendingBattleDamageAssignment(authoritativeState))
         {
             return;
         }
@@ -897,7 +897,7 @@ public static partial class MatchRecoveryValidator
         MatchState authoritativeState,
         List<string> errors)
     {
-        if (!ResolutionResult.HasOpenBattleDamageAssignmentWindow(authoritativeState))
+        if (!ResolutionResult.HasPendingBattleDamageAssignment(authoritativeState))
         {
             return;
         }
@@ -969,7 +969,7 @@ public static partial class MatchRecoveryValidator
         MatchState authoritativeState,
         List<string> errors)
     {
-        var expectedPending = ResolutionResult.HasOpenBattleDamageAssignmentWindow(authoritativeState);
+        var expectedPending = ResolutionResult.HasPendingBattleDamageAssignment(authoritativeState);
         ValidateSpectatorBattleDamageAssignmentBoolAuthoritativeValue(
             damageAssignmentPayload,
             "isPending",

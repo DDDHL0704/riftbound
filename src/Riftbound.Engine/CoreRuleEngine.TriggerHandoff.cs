@@ -121,7 +121,7 @@ public sealed partial class CoreRuleEngine
             Snapshots = ResolutionResult.BuildSnapshots(state), Prompts = BuildCorePrompts(state) };
     }
 
-    private static bool IsChainUnfinished(MatchState state)
+    internal static bool IsChainUnfinished(MatchState state)
         => state.StackItems.Count > 0 || state.TriggerQueue.Any(IsImmediateTrigger)
             || state.PendingHandChoice is not null || state.PendingCardChoice is not null
             || state.PendingPayment is not null || state.PendingEffectPlay is not null

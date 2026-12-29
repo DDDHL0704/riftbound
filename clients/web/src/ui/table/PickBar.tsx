@@ -280,6 +280,7 @@ export function PickBar({ pick, cardNo, step, choices, otherActions, onOtherActi
         ) : (
           step && !moving && <p className="pickbar__hint">{step.label}</p>
         )}
+        {pick.action.staysOff && <p className="pickbar__hint">它现在是单位，付了费用也不会贴附</p>}
         {step ? (
           <>
             {moving && pick.group.length > 0 && <p className="pickbar__hint pickbar__hint--group">{pick.group.length + 1} 个单位一起移动</p>}

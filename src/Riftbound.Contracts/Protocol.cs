@@ -1067,7 +1067,12 @@ public sealed record ActionPromptSelectionStepDto(
     string Role,
     string Label,
     bool Required,
-    IReadOnlyList<ActionPromptSelectionChoiceDto> Choices);
+    IReadOnlyList<ActionPromptSelectionChoiceDto> Choices)
+{
+    // When present, only the IDs under the immediately preceding selection are available.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, string[]>? ChoiceIdsByPreviousChoiceId { get; init; }
+}
 
 public sealed record ActionPromptCommandTemplateDto(
     string CmdType,

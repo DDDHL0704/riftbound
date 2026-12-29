@@ -619,7 +619,7 @@ public static partial class MatchRecoveryValidator
 
     private static bool BattleDamageAssignmentMatches(object? value, MatchState state)
     {
-        var expectedPending = ResolutionResult.HasOpenBattleDamageAssignmentWindow(state);
+        var expectedPending = ResolutionResult.HasPendingBattleDamageAssignment(state);
         if (!TryReadObjectBool(value, "isPending", out var isPending)
             || isPending != expectedPending)
         {
