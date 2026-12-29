@@ -620,6 +620,7 @@ public sealed class MatchRewindTests
     public async Task AssemblyCancellationSurvivesAWithdrawnOrRejectedRewind(bool opponentAnswers)
     {
         var initial = RadGearTestPosition.Put(RadGearTestPosition.Create(), "BLADE", "SFD·178/221", "P1", "BASE");
+        initial = RadGearTestPosition.Put(initial, "RUNE", "UNL-R01", "P1", "BASE");
         initial = RadGearTestPosition.Put(initial, "MORDE", "RAD·020/167", "P1", "BASE") with { SessionOptions = Room };
         var journal = new SealedSubmittedOpeningTests.Journal();
         var engine = new CoreRuleEngine();
@@ -636,6 +637,16 @@ public sealed class MatchRewindTests
             return result;
         }
 
+        async Task RewindTap(string phase)
+        {
+            await Step("P1", phase + "-tap", new TapRuneCommand("RUNE"));
+            await Step("P1", phase + "-request", new RequestRewindCommand(room.SnapshotFor("P1").RewindTargets!.Last().Step));
+            var accepted = await Step("P2", phase + "-accept",
+                new AcceptRewindCommand(room.SnapshotFor("P2").RewindRequest!.RequestStep));
+            Assert.Equal(MatchStateHasher.Hash(initial with { Tick = accepted.State.Tick }), MatchStateHasher.Hash(accepted.State));
+        }
+
+        if (opponentAnswers) await RewindTap("before");
         var waiting = await Step("P1", "assemble", new AssembleEquipmentCommand("BLADE", "ALLY",
             ["ASSEMBLE_YELLOW", "DESTROY_FRIENDLY_UNIT:MORDE"]));
         var choice = Assert.IsType<RuleChoiceContinuation>(waiting.State.PendingRuleChoice).Request;
@@ -647,6 +658,7 @@ public sealed class MatchRewindTests
         Assert.Equal("ASSEMBLY_CANCELLED", Assert.Single(done.Events).Kind);
         Assert.Null(done.State.PendingRuleChoice);
         Assert.Equal(MatchStateHasher.Hash(initial with { Tick = done.State.Tick }), MatchStateHasher.Hash(done.State));
+        if (opponentAnswers) await RewindTap("after");
     }
 
     private static async Task<IMatchSession> Recover(SealedSubmittedOpeningTests.Journal journal,

@@ -86,13 +86,60 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         Assert.Equal(1, game.State.RunePools["P1"].PaidPowerThisTurn);
     }
 
-    [Fact]
-    public async Task CancellingAnAssemblyDoesNotResetTheRankedIdleDeadline()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task StolenGoldRemainsActiveAfterTheEntirePaymentIsUndone(bool spendGold)
+    {
+        var state = AttachedEquipmentControlTests.WithAkshan(OriannaLegendEquipmentUnitTests.Position())
+            with { TurnPlayerId = "P1", ActivePlayerId = "P1" };
+        state = Put(state, "GYRO", "RAD·022/167", "P1", "BASE");
+        state = Put(state, "SETT", "OGN·269/298", "P2", "LEGEND");
+        state = Put(state, "SHEARS", "SFD·172/221", "P2", "BASE");
+        state = Put(state, "BLADE", "SFD·178/221", "P2", "BASE");
+        for (var i = 0; i < 3; i++) state = Put(state, "Y" + i, "UNL-R06", "P2", "BASE");
+        var game = new Driver(Boon(state, "ENEMY"));
+        await game.Act("P1", new ActivateAbilityCommand("GYRO", "RAD_022_EXHAUST_CREATE_GOLD", []));
+        await game.Top();
+        var gold = Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo is { } no
+            && P6TokenFactoryCatalog.TryGetByCardNo(no, out var token) && token.TokenFamilyName == "金币").ObjectId;
+        await game.Act("P1", new EndTurnCommand());
+        await OriannaLegendEquipmentUnitTests.BeginMain(game);
+        await OriannaLegendEquipmentUnitTests.Select(game, gold);
+        await OriannaLegendEquipmentUnitTests.Pay(game);
+        await game.Top();
+        await game.Act("P1", new EndTurnCommand());
+        await AttachedEquipmentControlTests.Steal(game, gold);
+        await game.Act("P2", new AssembleEquipmentCommand("SHEARS", gold, ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:Y0"]));
+        await game.Top();
+        var before = game.State;
+        Assert.False(before.CardObjects[gold].IsExhausted);
+        Assert.Equal(gold, before.CardObjects["SHEARS"].AttachedToObjectId);
+        await game.Act("P2", new AssembleEquipmentCommand("BLADE", gold, ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:Y1",
+            "DESTROY_FRIENDLY_UNIT:" + (spendGold ? "ENEMY" : "AKSHAN")]));
+        if (spendGold)
+        {
+            var resource = Assert.Single(game.State.PendingRuleChoice!.Request.Options,
+                o => o.Id.StartsWith("RESOURCE:" + gold + ":", StringComparison.Ordinal));
+            await Choose(game, resource.Id);
+            await Choose(game, "SETT:ENEMY:SETT:ANY");
+        }
+        Assert.Equal("ASSEMBLY_CANCELLED", game.Events()[^1].Event.Kind);
+        Assert.Equal(MatchStateHasher.Hash(before with { Tick = game.State.Tick }), MatchStateHasher.Hash(game.State));
+        await game.ColdCheckpoint();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RankedIdleOnlyResetsWhenAssemblySucceeds(bool cancel)
     {
         var time = new MatchClockTests.TestClock();
         var journal = new MatchClockTests.Journal();
         var options = MatchSessionOptions.ForRanked("P1", "P2");
         var state = Put(Blade(), "MORDE", "RAD·020/167", "P1", "BASE");
+        state = Put(Boon(state, "MORDE"), "SETT", "OGN·269/298", "P1", "LEGEND");
+        state = Put(Put(state, "R1", "UNL-R01", "P1", "BASE"), "R2", "UNL-R01", "P1", "BASE");
         var initial = Put(state, "YELLOW", "UNL-R06", "P1", "BASE") with {
             Phase = MatchPhases.Mulligan, OpeningSecondActionPlayerId = "P2", SessionOptions = options };
         var engine = new CoreRuleEngine();
@@ -113,13 +160,46 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
 
         await Step("P1", "first", new MulliganCommand([]));
         await Step("P2", "second", new MulliganCommand([]));
+        time.Advance(3000);
         var waiting = await Step("P1", "assemble", new AssembleEquipmentCommand("BLADE", "ALLY",
             ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:YELLOW", "DESTROY_FRIENDLY_UNIT:MORDE"]));
+        foreach (var rune in new[] { "R1", "R2" })
+        {
+            var question = Assert.IsType<RuleChoiceContinuation>(waiting.State.PendingRuleChoice).Request;
+            time.Advance(2000);
+            waiting = await Step("P1", rune, new PayCostCommand(question.Id, "RULE_REPLACEMENT", ["TAP_RUNE:" + rune]));
+        }
+        Assert.Equal(TimeSpan.FromSeconds(7).Ticks, room.ReadRankedClock()!.IdleElapsedTicks["P1"]);
+        time.Advance(5000);
         var request = Assert.IsType<RuleChoiceContinuation>(waiting.State.PendingRuleChoice).Request;
-        time.Advance(12000);
-        var done = await Step("P1", "sacrifice", new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["SACRIFICE_RECALL:MORDE:ALLY"]));
-        Assert.Equal("ASSEMBLY_CANCELLED", Assert.Single(done.Events).Kind);
-        Assert.Equal(TimeSpan.FromSeconds(12).Ticks, room.ReadRankedClock()!.IdleElapsedTicks["P1"]);
+        var done = await Step("P1", "finish", new PayCostCommand(request.Id, "RULE_REPLACEMENT",
+            [cancel ? "SACRIFICE_RECALL:MORDE:ALLY" : "DECLINE"]));
+        Assert.Equal(cancel, done.Events.Any(e => e.Kind == "ASSEMBLY_CANCELLED"));
+        Assert.Equal(TimeSpan.FromSeconds(cancel ? 12 : 0).Ticks, room.ReadRankedClock()!.IdleElapsedTicks["P1"]);
+        Assert.Equal(TimeSpan.FromSeconds(12).Ticks, room.ReadRankedClock()!.PlayerElapsedTicks["P1"]);
+    }
+
+    [Fact]
+    public async Task TwoCancellationsInOneTurnLeaveOnlyTheSubsequentSuccessfulAssembly()
+    {
+        var game = new Driver(Put(Blade(), "MORDE", "RAD·020/167", "P1", "BASE"));
+        var assemble = new AssembleEquipmentCommand("BLADE", "ALLY", ["ASSEMBLE_YELLOW", "DESTROY_FRIENDLY_UNIT:MORDE"]);
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var before = game.State;
+            await game.Act("P1", assemble);
+            await Choose(game, "SACRIFICE_RECALL:MORDE:ALLY");
+            Cancelled(game, before);
+        }
+        await game.Act("P1", assemble);
+        await Choose(game, "DECLINE");
+        var errors = new List<string>();
+        var branch = RewindRecoveryHistory.RetainedBranch(game.Commands(), game.Events(), errors);
+        Assert.Empty(errors);
+        Assert.Equal(game.Commands().TakeLast(2), branch.Commands);
+        Assert.Equal(game.Events().Where(e => e.Tick > 4), branch.Events);
+        await game.Top();
+        Assert.Equal("ALLY", game.State.CardObjects["BLADE"].AttachedToObjectId);
     }
 
     private static void Cancelled(Driver game, MatchState before)

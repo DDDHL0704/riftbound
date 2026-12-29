@@ -3571,6 +3571,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             assembleRemovalEvents.AddRange(removal.Events);
             destroyedAdditionalCostOwnerIds.AddRange(removal.DestroyedUnitOwnerIds);
             costTriggers.AddRange(removal.TriggerQueue);
+            // 406.1：用控制来源付费后，先结束控制，再检查装配目标是否仍是友方单位。
+            ReturnSourceStolenEquipmentForMissingSources(playerZones, cardObjects, assembleRemovalEvents);
             runePools = removal.RunePools.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
             objectLocations = ReconcileObjectLocations(objectLocations, playerZones);
         }
@@ -3593,7 +3595,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         if (!IsObjectOnField(playerZones, command.TargetObjectId)
             || !cardObjects.TryGetValue(command.TargetObjectId, out var survivor)
-            || survivor.ObjectGeneration != targetState.ObjectGeneration || !FieldObjectTypeRules.IsVisibleUnit(survivor))
+            || survivor.ObjectGeneration != targetState.ObjectGeneration || !FieldObjectTypeRules.IsVisibleUnit(survivor)
+            || !SourceObjectControlledByPlayerOrLegacyOwned(survivor, intent.PlayerId))
             throw new AssemblyTargetLeft();
 
         var nextState = state with
