@@ -176,12 +176,16 @@ internal static partial class ActionPromptBuilder
             || !behavior.DamageDistributionUsesFirstTargetMight && behavior.DamageDistributionAmount == 0) return null;
 
         var sourceCount = behavior.DamageDistributionUsesFirstTargetMight ? 1 : 0;
-        var fields = behavior.TargetsShareBattlefield
-            ? choices[0].ToLookup(c => state.ObjectLocations[c.Id].BattlefieldObjectId) : null;
+        // 缺少位置时无法证明与其他目标同场，只允许单选。
+        (string? Field, string? Single) Group(ActionPromptChoiceDto choice)
+            => state.ObjectLocations.TryGetValue(choice.Id, out var location) && location.Zone == "BATTLEFIELD"
+                && !string.IsNullOrWhiteSpace(location.BattlefieldObjectId)
+                    ? (location.BattlefieldObjectId, null) : (null, choice.Id);
+        var fields = behavior.TargetsShareBattlefield ? choices[0].ToLookup(Group) : null;
         return choices[0].ToDictionary(c => c.Id, c =>
         {
             var available = fields is null ? choices.Length - sourceCount
-                : fields[state.ObjectLocations[c.Id].BattlefieldObjectId].Count();
+                : fields[Group(c)].Count();
             return sourceCount + Math.Min(available, CoreRuleEngine.DistributedSpellDamage(state, player, behavior, [c.Id]));
         }, StringComparer.Ordinal);
     }

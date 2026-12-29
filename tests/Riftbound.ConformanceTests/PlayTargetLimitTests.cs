@@ -53,6 +53,25 @@ public sealed class PlayTargetLimitTests
         Assert.Equal(best, row.GetProperty("targetChoicesByIndex").EnumerateObject().Count());
     }
 
+    [Fact]
+    public async Task BattlefieldUnitsWithoutLocationEntriesAreSeparateSingleTargets()
+    {
+        const string card = "RAD·006/167";
+        var state = Put(Create(), "SPELL", card, "P1", "HAND");
+        var locations = state.ObjectLocations;
+        foreach (var id in new[] { "A", "B" })
+            state = Put(state, id, "OGN·219/298", "P2", "BATTLEFIELD", "OTHER");
+        // Zone membership supplies the two candidates, but neither has a known battlefield.
+        var game = new Driver(state with { ObjectLocations = locations });
+        var limits = Row(game).GetProperty("maxTargetCountByFirstTargetObjectId");
+        Assert.Equal(1, limits.GetProperty("A").GetInt32());
+        Assert.Equal(1, limits.GetProperty("B").GetInt32());
+        await Reject(game.State, "P1", new PlayCardCommand("SPELL", card, ["A", "B"]));
+        await game.PlayQuoted("P1", new("SPELL", card, ["A"]));
+        await game.Top();
+        await game.Replay();
+    }
+
     [Theory]
     [InlineData("OGN·275/298", 5)]
     [InlineData("OGN·296/298", 6)]
