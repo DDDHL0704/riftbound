@@ -30,7 +30,7 @@ public sealed partial class CoreRuleEngine
 
     internal static bool HasControllerCardOnField(MatchState state, string player, string cardNo)
         => string.IsNullOrWhiteSpace(cardNo)
-            || AttachedRuleTextRules.LegendGrants(state, player, cardNo).Any();
+            || AttachedRuleTextRules.LegendGrantSources(state, player, cardNo).Any();
 
     internal static bool ValidTargetedPowerAbilitySource(MatchState state, StackItemState item,
         P4ActivatedAbilityDefinition ability)
