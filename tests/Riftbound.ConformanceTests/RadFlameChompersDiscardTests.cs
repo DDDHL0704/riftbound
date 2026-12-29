@@ -28,6 +28,7 @@ public sealed class RadFlameChompersDiscardTests
     public async Task MonasteryCallsItsRuneBeforeDiscardedChompersCanPayForHaste()
     {
         var state = MonasteryWithoutRedInBase(new(1, 0, new Dictionary<string, int> { [RuneTrait.Red] = 1 }));
+        state = Put(state, "NEXT-RUNE", "OGN·089/298", "P1", "RUNE_DECK");
         state = Put(state, "WILDFIRE", "RAD·162/167", "P1", "BATTLEFIELD", "WILDFIRE");
         state = CommonTriggerTimingTests.Change(state, "WILDFIRE", field => field with { ControllerId = null });
         state = Put(state, "SCOUT", "OGN·219/298", "P1", "BASE");
@@ -49,10 +50,12 @@ public sealed class RadFlameChompersDiscardTests
         Assert.Contains(rune, haste.Preview!.PlayerZones["P1"].Base);
         Assert.True(haste.Preview.CardObjects[rune].IsExhausted);
         await game.Act("P1", Payment(game, "P1", "RECYCLE_RUNE:" + rune));
+        Assert.Equal(["NEXT-RUNE", rune], game.State.PlayerZones["P1"].RuneDeck);
+        await game.ColdCheckpoint();
         await game.Act("P1", Payment(game, "P1", "PAY:TRAIT:" + RuneTrait.Red));
         AssertEntered(game, "BASE");
         Assert.False(game.State.CardObjects[Chompers].IsExhausted);
-        Assert.Contains(rune, game.State.PlayerZones["P1"].RuneDeck);
+        Assert.Equal(["NEXT-RUNE", rune], game.State.PlayerZones["P1"].RuneDeck);
         Assert.Equal((0, 0), (game.State.RunePools["P1"].Mana, game.State.RunePools["P1"].TotalPower));
         await game.Replay();
     }

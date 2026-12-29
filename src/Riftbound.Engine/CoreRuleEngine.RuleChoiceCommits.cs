@@ -117,6 +117,12 @@ public sealed partial class CoreRuleEngine
             }
             foreach (var index in added)
             {
+                // A rune called by the unfinished parent is still in the saved deck. Recycling moves it to the bottom once.
+                if (path.StartsWith("playerZones.", StringComparison.Ordinal) && path.EndsWith(".runeDeck", StringComparison.Ordinal))
+                {
+                    var existing = result.ToList().FindIndex(value => JsonNode.DeepEquals(value, nextList[index]));
+                    if (existing >= 0) result.RemoveAt(existing);
+                }
                 // Keep the child's insertion order without replacing unrelated
                 // members which belong to the still-uncommitted outer action.
                 var insertion = result.Count;
