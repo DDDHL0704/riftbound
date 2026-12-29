@@ -22,7 +22,16 @@ public sealed partial class CoreRuleEngine
             ? context.Mode is null or "DRAW" or "DISCARD" : context.Mode is null;
     }
 
-    internal static bool NeedsMovementInstructionConfirmation(StackItemState item)
+    // CN 337.1.b 按入链顺序确认，前一项还在等目标或付款时，后面的技能尚未轮到。
+    internal static bool InvalidUnconfirmedMovement(MatchState state, StackItemState item)
+    {
+        if (!NeedsMovementInstructionConfirmation(item)) return false;
+        var current = state.PendingCardChoice?.ResolvingStackItemId ?? state.PendingPayment?.ResolvingStackItemId;
+        return current is null || !state.StackItems.TakeWhile(i => i.StackItemId != item.StackItemId)
+            .Any(i => i.StackItemId == current && NeedsTriggerConfirmation(i));
+    }
+
+    private static bool NeedsMovementInstructionConfirmation(StackItemState item)
         => item.MovementObserver is { Kind: TriggerKinds.UnitFirstMovementMillPlayer, SelectedPlayerId: null }
             or { Kind: TriggerKinds.UnitMovedAllPlayersDrawOrDiscard, Mode: null }
             or { Kind: TriggerKinds.UnitMovedPowerModifier, Mode: "BURN_DUE" };

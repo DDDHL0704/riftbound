@@ -120,6 +120,29 @@ public sealed class VenMovementUnitTests
     }
 
     [Fact]
+    public async Task ShadowDiscipleWaitsForLulusTargetBeforePayingBurn()
+    {
+        var game = new Driver(RadGearTestPosition.Put(Position("VEN·095"), "LULU", "RAD·110/167", "P1", "BASE"));
+        await game.Act("P1", new MoveUnitCommand("LULU", "BASE", "BATTLEFIELD:BF", [], ["LULU", "UNIT"]));
+        var ordered = game.State.TriggerQueue.OrderBy(t => t.SourceObjectId == "LULU" ? 1 : 0)
+            .Select(t => t.TriggerId).ToArray();
+        Assert.Equal(2, ordered.Length);
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: ordered));
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal(game.State.StackItems[0].StackItemId, choice.ResolvingStackItemId);
+        Assert.Equal("BURN_DUE", game.State.StackItems[1].MovementObserver!.Mode);
+        Assert.Equal(3, game.State.PlayerZones["P1"].MainDeck.Count);
+        await game.ColdCheckpoint();
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, "TRIGGER_CONFIRMATION", ["UNIT"]));
+        await Choose(game, "BURN");
+        Assert.Contains("P1-DRAW-1", game.State.PlayerZones["P1"].Graveyard);
+        Assert.NotNull(game.State.PriorityPlayerId);
+        await game.Top();
+        await game.Top();
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task ShadowDiscipleCannotPayOptionalBurnFromAnEmptyDeck()
     {
         var initial = Position("VEN·095"); var old = initial.PlayerZones["P1"].MainDeck;
