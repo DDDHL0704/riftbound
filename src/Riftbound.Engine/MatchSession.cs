@@ -1712,6 +1712,9 @@ public sealed partial record ResolutionResult(
     string? ErrorCode = null)
 {
     internal long? TimelineTick { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ReceiptSummary? RestoredReceipt { get; init; }
+    public sealed record ReceiptSummary(int SnapshotCount, int PromptCount, long? Step, string[] EventKinds);
     public long ServerTick => TimelineTick ?? State.Tick;
     public bool IsDuplicate { get; init; }
     public bool SuppressDuplicateReplay { get; init; }
@@ -6210,7 +6213,8 @@ public sealed partial class MatchSession : IMatchSession
         TimeProvider? timeProvider = null,
         MatchClockDto? restoredClock = null,
         IReadOnlyList<string>? enteredMatchmakingSeats = null,
-        IReadOnlyDictionary<string, long>? restoredRankedPlayerElapsedTicks = null)
+        IReadOnlyDictionary<string, long>? restoredRankedPlayerElapsedTicks = null,
+        MatchSession? replayed = null)
     {
         this.timeProvider = timeProvider ?? (restoredClock is null ? null : TimeProvider.System);
         RuleInputIdentity.RequireCurrentState(restoredState);
@@ -6286,6 +6290,20 @@ public sealed partial class MatchSession : IMatchSession
             var restoredCache = command.CommandType == TournamentGameLossDecision.CommandType ? tournamentDecisions : intentCache;
             var restoredKey = command.CommandType == TournamentGameLossDecision.CommandType
                 ? command.ClientIntentId : $"{command.PlayerId}:{command.ClientIntentId}";
+            // Copy only the caller's receipt from the verified replay, never the old board or event payloads.
+            if (command.CommandType != TournamentGameLossDecision.CommandType
+                && replayed is not null && replayed.intentCache.TryGetValue(restoredKey, out var cached))
+            {
+                var original = cached.Result;
+                var batch = original.EventMessages.FirstOrDefault(m => m.PlayerId == command.PlayerId);
+                var kinds = batch?.Payload is IReadOnlyList<GameEvent> visible ? visible.Select(e => e.Kind).ToArray() : [];
+                result = result with
+                {
+                    IsDuplicate = true,
+                    TimelineTick = command.CompletedTick,
+                    RestoredReceipt = new(original.Snapshots.Count, original.Prompts.Count, batch?.EventPosition?.Step, kinds)
+                };
+            }
             restoredCache[restoredKey] = new CachedResolution(
                 command.CommandType,
                 InputFingerprint(command.RawCommand, command.TypedCommand ?? TypedCommandInput.Parameterless(command.CommandType)),
@@ -6426,7 +6444,8 @@ public sealed partial class MatchSession : IMatchSession
             timeProvider,
             lastAccepted?.Clock,
             recovery.MatchmakingSeatsEntered,
-            lastAccepted?.RankedPlayerElapsedTicks);
+            lastAccepted?.RankedPlayerElapsedTicks,
+            replayed);
         // A new game in a series starts a fresh clock. Skip rejected commands with no checkpoint.
         if (state.Status == MatchStatuses.InProgress)
         {
@@ -6972,6 +6991,9 @@ public sealed partial class MatchSession : IMatchSession
                     state,
                     "正式卡组房间需要先提交合法卡组才能准备。",
                     ErrorCodes.InvalidDeck);
+                // A later deck submission must not turn this same intent into an accepted READY after restart.
+                rejected = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, "READY", rawCommand,
+                    typedInput, rejected, cancellationToken).ConfigureAwait(false);
                 intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
                 return rejected;
             }

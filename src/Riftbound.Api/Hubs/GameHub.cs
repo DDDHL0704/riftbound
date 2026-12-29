@@ -2175,6 +2175,8 @@ public sealed partial class GameHub(
         var receiptBatch = suppressDuplicateViews ? null
             : result.EventMessages.FirstOrDefault(message => message.PlayerId == normalizedPlayerId);
         var receiptEvents = receiptBatch?.Payload as IReadOnlyList<GameEvent> ?? Array.Empty<GameEvent>();
+        var restored = result.RestoredReceipt;
+        var kinds = restored?.EventKinds ?? receiptEvents.Select(e => e.Kind).ToArray();
         MatchResultRecord? rankedResult = null;
         // A restored duplicate can carry the room's current (even finished) state.
         // A pregame pick must never retry settlement of that later result.
@@ -2213,8 +2215,8 @@ public sealed partial class GameHub(
         // Serialize with group entry and the next command only until SignalR owns the writes.
         using (await sessions.RoomOperations.BeginAsync(CancellationToken.None, roomId))
         {
-            // A repeated READY keeps its original receipt counts, but neither seat should receive those old views.
-            if (!suppressDuplicateViews && (!result.IsDuplicate || command is not (ReadyCommand or RewindCommand or UnreadyCommand)))
+            // A restored receipt or a repeated READY must not broadcast a different step's views.
+            if (restored is null && !suppressDuplicateViews && (!result.IsDuplicate || command is not (ReadyCommand or RewindCommand or UnreadyCommand)))
                 sends.Start(() => PublishResolutionAsync(Clients, result, clockView, session, result.OnlyFor, logger));
             if (rankedResult is not null) sends.Start(() => PublishRankedResultAsync(Clients, logger, rankedResult));
         }
@@ -2251,12 +2253,12 @@ public sealed partial class GameHub(
             followup: CommandReceiptFollowups.Create(
                 accepted: true,
                 serverTick: result.ServerTick,
-                eventCount: receiptEvents.Count,
-                snapshotCount: suppressDuplicateViews ? 0 : result.Snapshots.Count,
-                promptCount: suppressDuplicateViews ? 0 : result.Prompts.Count,
+                eventCount: kinds.Length,
+                snapshotCount: restored?.SnapshotCount ?? (suppressDuplicateViews ? 0 : result.Snapshots.Count),
+                promptCount: restored?.PromptCount ?? (suppressDuplicateViews ? 0 : result.Prompts.Count),
                 receiptState: "ACCEPTED",
-                eventKinds: receiptEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
-                eventRefs: CommandReceiptFollowups.EventRefs(receiptEvents, result.ServerTick, receiptBatch?.EventPosition?.Step)));
+                eventKinds: kinds,
+                eventRefs: CommandReceiptFollowups.EventRefs(kinds, result.ServerTick, restored?.Step ?? receiptBatch?.EventPosition?.Step)));
     }
 
     private async Task SendEvents(ResolutionResult result)

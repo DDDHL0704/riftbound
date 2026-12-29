@@ -57,6 +57,42 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
+    public async Task RestoredNonRewindReceiptKeepsTheOriginalBatchWithoutPublishingAnotherView()
+    {
+        var engine = new CoreRuleEngine();
+        var clock = new MatchClockTests.TestClock();
+        var (session, started, journal) = await MatchClockTests.OpenAsync(engine, clock);
+        Assert.False(session.RewindAllowed);
+        var player = started.State.ActivePlayerId!;
+        var room = session.RoomId;
+        var raw = CityRaw(new MulliganCommand([]));
+        var hub = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "first",
+            new FixedMatchSessionRegistry(session), authenticatedHandle: player);
+        var receipt = await hub.SubmitIntent(room, player, "keep", raw);
+        Assert.True(receipt.Accepted, receipt.Message);
+        Assert.NotEmpty(receipt.Followup!.EventRefs!);
+        var other = player == "alice" ? "bob" : "alice";
+        var later = await session.SubmitAsync(other, "keep", new MulliganCommand([]), null, default);
+        Assert.True(later.Accepted, later.ErrorMessage);
+        Assert.True(later.ServerTick > receipt.ServerTick);
+
+        var frame = MatchClockTests.Frame(journal, later.State);
+        var cold = new InMemoryMatchSessionRegistry(engine, journal, new MatchClockTests.RecoveryStore(frame),
+            NoopMatchPlayerStore.Instance, MatchSessionOptions.Default, timeProvider: clock);
+        var restored = await cold.GetOrCreateAsync(room, default);
+        var count = journal.Entries.Count;
+        var clients = new RecordingHubClients();
+        var retry = await CreateHub(clients, new RecordingGroupManager(), "retry", cold, authenticatedHandle: player)
+            .SubmitIntent(room, player, "keep", raw);
+        Assert.Equal(JsonSerializer.Serialize(receipt), JsonSerializer.Serialize(retry));
+        Assert.Empty(clients.GroupClient.AllEventMessages);
+        Assert.Empty(clients.GroupClient.Snapshots);
+        Assert.Empty(clients.GroupClient.Prompts);
+        Assert.Equal(later.ServerTick, restored.SnapshotFor(player).Tick);
+        Assert.Equal(count, journal.Entries.Count);
+    }
+
+    [Fact]
     public async Task EventHistoryMatchesLiveBatchesAndPaginatesAcrossMatchingTicks()
     {
         const string room = "event-history-live";

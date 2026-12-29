@@ -12,6 +12,38 @@ public sealed class MatchRewindTests
     private static readonly MatchSessionOptions Room = MatchSessionOptions.Default with { RewindAllowed = true };
     private static readonly string[] Players = ["alice", "bob"];
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReadyRejectedBeforeDeckSubmissionStaysRejectedAfterRecovery(bool rewind)
+    {
+        var engine = new CoreRuleEngine();
+        var journal = new MatchClockTests.Journal();
+        var options = Room with { RewindAllowed = rewind, AllowLegacyReadyWithoutDeck = false };
+        var live = new MatchSession("EARLY-READY", engine, journal, NoopMatchPlayerStore.Instance, options);
+        foreach (var player in Players) await live.EnsurePlayerAsync(player, default);
+        var first = await live.ReadyAsync("alice", "early", null, default);
+        Assert.False(first.Accepted);
+        Assert.Equal(ErrorCodes.InvalidDeck, first.ErrorCode);
+
+        var deck = PreconstructedDeckCatalog.Build(await OfficialCardCatalog.LoadDefaultAsync()).First().Decklist;
+        var submit = new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo, deck.MainDeck, deck.RuneDeck, deck.Battlefields);
+        foreach (var player in Players) Accepted(await live.SubmitDeckAsync(player, "deck", submit, null, default));
+        var count = journal.Entries.Count;
+        var frame = MatchClockTests.Frame(journal, journal.Entries[^1].AuthoritativeState);
+        var cold = await new InMemoryMatchSessionRegistry(engine, journal, new MatchClockTests.RecoveryStore(frame))
+            .GetOrCreateAsync(live.RoomId, default);
+        var retry = await cold.ReadyAsync("alice", "early", null, default);
+        Assert.False(retry.Accepted);
+        Assert.True(retry.IsDuplicate);
+        Assert.Equal(first.ServerTick, retry.ServerTick);
+        Assert.Equal((first.ErrorCode, first.ErrorMessage), (retry.ErrorCode, retry.ErrorMessage));
+        Assert.Equal(count, journal.Entries.Count);
+        Accepted(await cold.ReadyAsync("alice", "fresh", null, default));
+        Accepted(await cold.ReadyAsync("bob", "fresh", null, default));
+        Assert.Equal(MatchStatuses.InProgress, cold.Status);
+    }
+
     [Fact]
     public async Task StopAtEveryWindowDoesNotAnswerOrRewindAnOutstandingRequest()
     {
