@@ -137,8 +137,14 @@ public sealed partial class CoreRuleEngine
     private static string[] RunesInBase(MatchState state)
         => state.PlayerZones.Keys.SelectMany(player => EndRuneTargets(state, player)).Order(StringComparer.Ordinal).ToArray();
 
+    // Delayed targets come from the conquest trigger that created the end ability.
+    private static TriggerSpec? EndAbilitySpec(EndAbilityContext c)
+        => c.Kind == "DELAYED_READY_RUNES" && BattlefieldTriggerSpecRules.TryGetTrigger(c.CardNo,
+            BattlefieldTriggerSpecRules.IsBattlefieldConquerReadyRunesAtEndTrigger, out var delayed) ? delayed : EndSpec(c.CardNo);
+
     private static string[] EndRuneTargets(MatchState state, StackItemState item)
-        => item.EndAbility is { Kind: TriggerKinds.TurnEndReadyRunes } c && EndSpec(c.CardNo)?.TargetScope == TriggerTargetScopes.RuneInBase
+        => item.EndAbility is { Kind: TriggerKinds.TurnEndReadyRunes or "DELAYED_READY_RUNES" } c
+            && EndAbilitySpec(c)?.TargetScope == TriggerTargetScopes.RuneInBase
             ? RunesInBase(state) : EndRuneTargets(state, item.ControllerId);
 
     private static ResolutionResult PrepareEndRuneTargets(ResolutionResult result, StackItemState item)
@@ -299,8 +305,7 @@ public sealed partial class CoreRuleEngine
         }
         if (c.CapturedTick is not null || c.CeasedSource is not null
             || c.ConquestOccurrence < 0 || (c.ConquestOccurrence != 0 && c.Kind != "DELAYED_READY_RUNES")) return false;
-        var spec = c.Kind == "DELAYED_READY_RUNES" && BattlefieldTriggerSpecRules.TryGetTrigger(c.CardNo,
-            BattlefieldTriggerSpecRules.IsBattlefieldConquerReadyRunesAtEndTrigger, out var delayed) ? delayed : EndSpec(c.CardNo);
+        var spec = EndAbilitySpec(c);
         var creation = item.EffectKind == CreateEndAbilityEffect;
         return (creation ? c.Kind == "DELAYED_READY_RUNES"
             : state.EndStep is { } step && state.Phase == MatchPhases.TurnEnd && step.PlayerId == state.TurnPlayerId

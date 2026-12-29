@@ -207,15 +207,23 @@ public sealed partial class PrivateLookPrivacyTests
     public async Task AGameThatAnOlderVersionLeftAtTheQuestionGoesOn(string look, string answer)
     {
         var found = await Open(look, Nocturne);
-        var origin = found.Driver.State.PendingRuleChoice!.Origin;
-        for (var kept = 0; look == "THREE" && kept < 2; kept++) await Decide(found.Driver, "KEEP");
+        var origin = found.Driver.State.PendingRuleChoice!.Origin with {
+            RuleInputs = RuleInputIdentity.Current with { ImplementationSha256 = new string('0', 64) } };
+        var answers = new List<RuleChoiceAnswer>();
+        for (var kept = 0; look == "THREE" && kept < 2; kept++)
+        {
+            var question = found.Driver.State.PendingRuleChoice!.Request;
+            var old = question with { Id = $"REPLACEMENT:{origin.Tick}:{kept}", Preview = null };
+            answers.Add(new(MatchStateHasher.HashValue(old), "KEEP"));
+            await Decide(found.Driver, "KEEP");
+        }
         var pending = found.Driver.State.PendingRuleChoice!;
         await AssertGoesOn(origin with
         {
             Tick = origin.Tick + pending.Answers.Count + 1, PriorityPlayerId = null, PassedPriorityPlayerIds = [],
             PendingRuleChoice = pending with
             {
-                IfKept = null, Answers = pending.Answers.Select(known => known with { PrivateLook = false }).ToArray(),
+                Origin = origin, IfKept = null, Answers = answers,
                 Request = pending.Request with { Id = $"REPLACEMENT:{origin.Tick}:{pending.Answers.Count}" }
             }
         }, answer);

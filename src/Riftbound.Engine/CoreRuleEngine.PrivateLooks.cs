@@ -45,6 +45,13 @@ public sealed partial class CoreRuleEngine
     private static string RuleChoiceId(MatchState origin, IEnumerable<RuleChoiceAnswer> before, RuleChoiceRequest request, int keptByPlayer)
         => $"REPLACEMENT:{origin.Tick}:{before.Count(answer => !KeptInPrivate(answer))}" + (IsPrivateLook(request) ? $":{keptByPlayer}" : "");
 
+    private static string PreviousLookId(RuleChoiceContinuation pending, RuleChoiceAnswer answer)
+    {
+        var kept = pending.Answers.Count(KeptInPrivate);
+        var id = $"REPLACEMENT:{pending.Origin.Tick}:{pending.Answers.Count - kept}";
+        return answer.PrivateLook || kept > 0 ? $"{id}:{kept}" : id;
+    }
+
     private static KeptLook? KeepPrivateLook(RuleChoiceContinuation asked)
     {
         int? before = null;
