@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { runnerImport } from "vite";
 
 const load = async (file) => (await runnerImport(file, { configFile: false })).module;
-const { initialSelection, objectActions } = await load("./src/game/actions.ts");
+const { conversionTaps, initialSelection, objectActions } = await load("./src/game/actions.ts");
 const { applyChoice, chooseLegend, legendReady, neededPower, payingRecycles, paymentLine, pickDetail, priced, rewind, toggleCost } = await load("./src/ui/table/pick.ts");
 
 const [UNIT, PLAIN, WARDED] = ["U", "V1", "V2"];
@@ -138,4 +138,24 @@ test("a legend short of runes takes those the player added, and holds the abilit
   assert.deepEqual([paid.sel.legend, recycled(paid)], [[recycle("R1"), recycle("R2"), RENEKTON], [recycle("R3")]]);
   assert.deepEqual([legendReady(paid), paymentLine(paid)], [true, { text: "需回收符文支付 1 红色符能 · 已选 1", short: false }]);
   assert.equal(legendReady(chooseLegend(demon({ R1: "red", P1: "purple" }), RENEKTON)), false);
+});
+
+test("mana turned into power beyond what the pool has is made up from runes, and each amount says how many", () => {
+  // 黑默丁格 with 远古簇碑's skill. The server lists the runes among the choices too, once they can add to the amount.
+  const amount = (n) => `BORROWED_CONVERSION:${n}`;
+  const convert = (most, availableMana, ready, more) => ability({
+    availableMana, ready, requiredOptionalCostChoiceCount: 1, ...more,
+    optionalCostChoices: [...Array.from({ length: most + 1 }, (_, n) => ({ id: amount(n), label: `选择资源转换数量：${n}` })), ...ready.map((id) => ({ id: tap(id), label: "横置符文支付" }))],
+  });
+  const stele = convert(3, 1, ["A", "B"]);
+  const [step] = stele.action.steps;
+  assert.deepEqual([stele.action.steps.length, step.label], [1, "选择资源转换数量"]);
+  assert.deepEqual(step.choices.map((c) => [c.id, conversionTaps(stele.action, c.id)]), [[amount(0), []], [amount(1), []], [amount(2), [tap("A")]], [amount(3), [tap("A"), tap("B")]]]);
+  const sent = (pick, n) => aim(pick, amount(n)).sel.optionalCosts;
+  assert.deepEqual([1, 2, 3].map((n) => sent(stele, n)), [[amount(1)], [tap("A"), amount(2)], [tap("A"), tap("B"), amount(3)]]);
+  // Priced once more, or taken back and chosen again, it takes no rune more or less.
+  assert.deepEqual(priced(aim(stele, amount(3))).sel.optionalCosts, sent(stele, 3));
+  assert.deepEqual(sent(rewind(aim(stele, amount(3)), 0), 1), [amount(1)]);
+  // Power into mana (海克斯异常体) costs no mana, and no rune is listed for it.
+  assert.deepEqual(sent(convert(3, 0, [], { availablePower: 3 }), 3), [amount(3)]);
 });
