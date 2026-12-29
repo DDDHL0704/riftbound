@@ -53,6 +53,32 @@ public sealed class LinkedArmamentReplayTests
         Assert.NotNull(game.State.PendingEffectPlay);
     }
 
+    [Fact]
+    public async Task DriveSelectsTheLinkedUnitsBeforeEitherEnters()
+    {
+        var game = new Driver(Position(second: true));
+        await Link(game); await Link(game, "SECOND", "KILL-SECOND"); await BeginPlay(game);
+        foreach (var id in new[] { "SECOND", "ALLY" })
+        {
+            Assert.DoesNotContain("SECOND", game.State.PlayerZones["P1"].Base);
+            var pending = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
+            Assert.Contains(CommandTypes.ChooseCards, game.PromptFor("P1").EnabledActions());
+            await game.Act("P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", [id]));
+            Assert.Equal("STACK", game.State.ObjectLocations[id].Zone);
+        }
+        Assert.Equal(new[] { "SECOND", "ALLY" },
+            game.State.StackItems.Where(item => item.DeckPlayPendingCard is not null).Select(item => item.SourceObjectId));
+        foreach (var id in new[] { "SECOND", "ALLY" })
+        {
+            Assert.Equal(id, Assert.Single(game.State.PendingEffectPlay!.Sources).Key);
+            await game.PlayQuoted("P1", new(id, Unit, [], Destination: "BASE"));
+            Assert.Contains(id, game.State.PlayerZones["P1"].Base);
+        }
+        Assert.Equal("P2", game.State.CardObjects["SECOND"].OwnerId);
+        Assert.Null(game.State.PendingEffectPlay);
+        await game.Replay();
+    }
+
     [Theory]
     [InlineData("P1")] [InlineData("P2")]
     public async Task BanishmentAndTheTypedFeeArePaidBeforeResponsesEvenWithNoLinkedUnits(string owner)

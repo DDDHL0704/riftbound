@@ -286,6 +286,7 @@ public sealed class RadNextUnitHasteBattlefieldTests
     public async Task DiscardReplacementOffersTheNextUnitsHasteBeforeEntry(bool pay)
     {
         var state = Put(Put(Position(), "REWIND", "OGN·201/298"), "CHOMPERS", "OGN·006/298");
+        state = RadGearTestPosition.Put(state, "DRAW4", "OGN·219/298", "P1", "MAIN_DECK");
         state = TriggerPowerRecyclePaymentTests.Pool(state, new(12, 2, new Dictionary<string, int> { [RuneTrait.Red] = 2 }));
         var game = new Driver(state);
         await Conquer(game);
@@ -293,12 +294,23 @@ public sealed class RadNextUnitHasteBattlefieldTests
         await game.PlayQuoted("P1", new("REWIND", "OGN·201/298", []));
         await game.Top();
         await Choose("PAY_RED");
+        var position = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice);
+        Assert.Contains(position.Request.Options, option => option.Id == "BASE");
+        var afterDraw = Assert.IsType<MatchState>(position.Request.Preview);
+        Assert.Equal(4, afterDraw.PlayerZones["P1"].Hand.Count);
+        Assert.Contains("REWIND", afterDraw.PlayerZones["P1"].Graveyard);
+        var slot = Assert.Single(afterDraw.StackItems, item => item.SourceObjectId == "CHOMPERS");
+        Assert.NotNull(slot.DeckPlayPendingCard);
+        Assert.Equal("STACK", afterDraw.ObjectLocations["CHOMPERS"].Zone);
+        Assert.Contains(CommandTypes.PayCost, game.PromptFor("P1").EnabledActions());
+        await game.ColdCheckpoint();
         await game.PlaceTokensInBase();
         await game.ColdCheckpoint();
         var haste = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice);
         Assert.Contains(haste.Request.Options, option => option.Id == "PAY:TRAIT:" + RuneTrait.Red);
         Assert.DoesNotContain("嚼火者", CanonicalJson.Serialize(game.PromptFor("P2")));
-        Assert.DoesNotContain("CHOMPERS", CanonicalJson.Serialize(game.SnapshotFor("P2")));
+        Assert.Contains("CHOMPERS", CanonicalJson.Serialize(game.SnapshotFor("P2").Stack));
+        Assert.DoesNotContain("DRAW4", CanonicalJson.Serialize(game.SnapshotFor("P2")));
         await Choose(pay ? "PAY:TRAIT:" + RuneTrait.Red : "DECLINE");
         Assert.Contains("CHOMPERS", game.State.PlayerZones["P1"].Base);
         Assert.Equal(!pay, game.State.CardObjects["CHOMPERS"].IsExhausted);
