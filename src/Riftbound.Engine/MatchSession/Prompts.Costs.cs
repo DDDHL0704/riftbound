@@ -82,13 +82,14 @@ internal static partial class ActionPromptBuilder
     private static bool PromptHasRequiredDestinationChoices(
         MatchState state,
         string playerId,
-        CardBehaviorDefinition behavior)
+        CardBehaviorDefinition behavior,
+        string sourceObjectId)
     {
         if (!CoreRuleEngine.OpenBattlefieldModeAllowed(state, playerId, behavior)) return false;
         var requiresDestination = behavior.PlaysSourceToBaseAsUnit || CoreRuleEngine.IsDeployedEquipment(behavior)
             || state.PendingEffectPlay is not null && behavior.PlaysSourceToBaseAsEquipment;
         return !requiresDestination
-            || (PlayCardDestinationChoicesForBehavior(state, playerId, behavior)?.Count ?? 0) > 0;
+            || (PlayCardDestinationChoicesForBehavior(state, playerId, behavior, sourceObjectId)?.Count ?? 0) > 0;
     }
 
     private static bool PromptHasRequiredTargetChoices(
@@ -1158,7 +1159,8 @@ internal static partial class ActionPromptBuilder
 
     // 下界只排除必然付不起的选择。横置后仍可回收，两个资源维度各自取最大可用量。
     internal static bool CanCoverMinimumPlayCost(MatchState state, string playerId, CardBehaviorDefinition behavior,
-        string? source, int mana = 0, int power = 0, string trait = "", EchoCostRules.Cost? echo = null, int ward = 0)
+        string? source, int mana = 0, int power = 0, string trait = "", EchoCostRules.Cost? echo = null, int ward = 0,
+        string? destination = null)
     {
         if (CoreRuleEngine.EffectPlayIgnoresAllCosts(state, playerId)) return true;
         var reduction = mana > 0 || power > 0 || echo is not null
@@ -1168,21 +1170,22 @@ internal static partial class ActionPromptBuilder
         {
             var reducePower = reduction - reduceMana;
             if (CanCoverPlayCostSplit(state, playerId, behavior, source, mana - reduceMana,
-                Math.Max(0, power - reducePower), trait, echo, reducePower, ward)) return true;
+                Math.Max(0, power - reducePower), trait, echo, reducePower, ward, destination)) return true;
             if (power == 0 && echo is null) break;
         }
         return false;
     }
 
     private static bool CanCoverPlayCostSplit(MatchState state, string playerId, CardBehaviorDefinition behavior,
-        string? source, int extraMana, int extraPower, string trait, EchoCostRules.Cost? echo, int reducePower, int ward)
+        string? source, int extraMana, int extraPower, string trait, EchoCostRules.Cost? echo, int reducePower, int ward,
+        string? destination)
     {
         if (!CoreRuleEngine.IsSpellPlayBehavior(behavior) && CoreRuleEngine.HasOptionalUnitPaymentSelection(behavior))
             return AffordableOptionalSacrificePlayCosts(state, playerId, behavior, source,
-                extraMana, extraPower + ward, trait).Count > 0;
+                extraMana, extraPower + ward, trait, destination).Count > 0;
 
         var mana = CoreRuleEngine.MinimumPlayManaCost(state, playerId, behavior, source, extraMana,
-            PromptPlayManaDestination(state, playerId, behavior));
+            destination ?? PromptPlayManaDestination(state, playerId, behavior));
         var legends = PlayLegendPayments(state, playerId, behavior, source);
         var reserved = 0;
         if (state.PendingEffectPlay is null || legends.Count > 0 || CoreRuleEngine.IsQueuedEffectPlay(state.PendingEffectPlay))
