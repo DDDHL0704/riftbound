@@ -20,8 +20,7 @@ function ability({ runes = {}, ready = [], pool = {}, rainbow = 0, command = "AC
     minTargetCount: 0, maxTargetCount: 0, targetChoicesByIndex: {}, optionalCostChoices: [], requiredOptionalCosts: [],
     ...requirement,
     paymentResourceChoices: [...ids.map((id) => ({ id: recycle(id), label: "回收符文支付" })), ...ready.map((id) => ({ id: tap(id), label: "横置符文支付" })), ...(requirement.paymentResourceChoices ?? [])],
-    // An ability's taps carry a power of no color too, though all they bring is mana.
-    paymentResourcePowerByChoice: { ...Object.fromEntries([...ids.map((id) => [recycle(id), { trait: runes[id], power: 1 }]), ...ready.map((id) => [tap(id), { trait: "", power: 1 }])]), ...requirement.paymentResourcePowerByChoice },
+    paymentResourcePowerByChoice: { ...Object.fromEntries([...ids.map((id) => [recycle(id), { trait: runes[id], power: 1 }]), ...ready.map((id) => [tap(id), { mana: 1 }])]), ...requirement.paymentResourcePowerByChoice },
   };
   const prompt = { promptId: "p", candidates: [{ action: command, label: "技能", enabled: true, metadata: { sourceRequirements: [req] }, commandTemplate: { cmdType: command, bindings: [] } }] };
   const action = objectActions(prompt).get(UNIT)[0];

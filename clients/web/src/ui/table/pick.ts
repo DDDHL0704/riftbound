@@ -531,14 +531,15 @@ export const nothingToTake = ({ action }: Pick) =>
   takesTargets(action) && !action.steps.some((s) => s.role === "target") && (cardInfo(action.requirement?.cardNo)?.category.includes("法术") ?? true);
 
 /**
- * Whether a play with every step answered still waits for the player: for a cost to choose, or for something to see
+ * Whether a play with every step answered still waits for the player: for a cost to choose, or for something to read
  * before it is sent. A legend it cannot do without is shown once, with what it takes and gives. After 亮出 it always
  * waits: 不亮出 pays in full for less, and a slip can be taken back there.
  */
 export function needsConfirm(pick: Pick): boolean {
-  const { steps, powerShortfall, variablePower, legendNeeded } = pick.action;
+  const { steps, powerShortfall, variablePower, legendNeeded, staysOff } = pick.action;
   return (
     nothingToTake(pick) ||
+    Boolean(staysOff) ||
     steps.some((s) => s.role === "show") ||
     offeredCosts(pick).length > 0 ||
     boonSteppers(pick.action).length > 0 ||

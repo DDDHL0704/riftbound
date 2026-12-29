@@ -4738,6 +4738,16 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             });
     }
 
+    private static StackItemState LegacyActivationStackItem(MatchState state, string playerId,
+        CardObjectState source, P4ActivatedAbilityDefinition ability, string suffix,
+        IReadOnlyList<string> targets, string? timingContext = null)
+        => new(StackObjectRules.ActivationId(state.Tick + 1, source.ObjectId, suffix), playerId, source.ObjectId,
+            ability.EffectKind, source.CardNo ?? ability.SourceCardNo, targets, timingContext: timingContext)
+        {
+            // CN 124, 377.2: reuse the saved move generation to distinguish the source from the card after it leaves play.
+            SelfMoveSourceGeneration = ability.BindsUnitSource ? null : source.ObjectGeneration
+        };
+
     private static ResolutionResult ResolveActivateAbility(
         MatchState state,
         PlayerIntent intent,
@@ -4750,7 +4760,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         command = command with { OptionalCosts = costsWithoutManaSelection, ServerManaSourceSelection = selectedMana };
         if (command.AbilityId.StartsWith("BORROWED:", StringComparison.Ordinal))
             return ResolveBorrowedExhaust(state, intent, command);
-        if (command.AbilityId.StartsWith("GRANTED:", StringComparison.Ordinal))
+        if (command.AbilityId.StartsWith(TemporaryActivationIdPrefix, StringComparison.Ordinal))
             return ResolveTemporaryActivation(state, intent, command);
         if (command.AbilityId.StartsWith("SOURCE-BOON-MIGHT:", StringComparison.Ordinal))
             return ResolveSourceBoonMightActivation(state, intent, command);
@@ -4989,16 +4999,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var playerExperience = paymentCommit.PlayerExperience;
         if (ability.ExhaustsSourceAsCost)
             cardObjects[command.SourceObjectId] = ExhaustForInstruction(state.PlayerZones, cardObjects, cardObjects[command.SourceObjectId]);
-        var stackItem = new StackItemState(
-            StackObjectRules.ActivationId(state.Tick + 1, command.SourceObjectId, "ABILITY"),
-            intent.PlayerId,
-            command.SourceObjectId,
-            ability.EffectKind,
-            sourceState.CardNo ?? ability.SourceCardNo,
-            [],
-            0,
-            1,
-            []);
+        var stackItem = LegacyActivationStackItem(state, intent.PlayerId, sourceState, ability, "ABILITY", []);
         var destructionEvents = new List<GameEvent>();
         var destructionTriggers = new List<TriggerQueueItemState>();
         if (ability.AbilityId == P4ActivatedAbilityCatalog.ScryingBlossomAbilityId)
@@ -5512,16 +5513,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         runePools = paymentCommit.RunePools.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         var playerExperience = paymentCommit.PlayerExperience;
-        var stackItem = new StackItemState(
-            StackObjectRules.ActivationId(state.Tick + 1, command.SourceObjectId, "RENATA-DRAW"),
-            intent.PlayerId,
-            command.SourceObjectId,
-            ability.EffectKind,
-            sourceState.CardNo,
-            [],
-            0,
-            1,
-            []);
+        var stackItem = LegacyActivationStackItem(state, intent.PlayerId, sourceState, ability, "RENATA-DRAW", []);
         var nextState = state with
         {
             Tick = state.Tick + 1,
@@ -5755,16 +5747,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             OwnerId = string.IsNullOrWhiteSpace(sourceState.OwnerId) ? intent.PlayerId : sourceState.OwnerId,
             ControllerId = string.IsNullOrWhiteSpace(sourceState.ControllerId) ? intent.PlayerId : sourceState.ControllerId
         };
-        var stackItem = new StackItemState(
-            StackObjectRules.ActivationId(state.Tick + 1, command.SourceObjectId, "RENATA-SCORE"),
-            intent.PlayerId,
-            command.SourceObjectId,
-            ability.EffectKind,
-            sourceState.CardNo,
-            [],
-            0,
-            1,
-            []);
+        var stackItem = LegacyActivationStackItem(state, intent.PlayerId, sourceState, ability, "RENATA-SCORE", []);
         var nextState = state with
         {
             Tick = state.Tick + 1,
@@ -6496,16 +6479,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         runePools = paymentCommit.RunePools.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         var playerExperience = paymentCommit.PlayerExperience;
-        var stackItem = new StackItemState(
-            StackObjectRules.ActivationId(state.Tick + 1, command.SourceObjectId, "MADULI-MOVE"),
-            intent.PlayerId,
-            command.SourceObjectId,
-            ability.EffectKind,
-            sourceState.CardNo,
-            [targetObjectId],
-            0,
-            1,
-            []) { SelfMoveSourceGeneration = sourceState.ObjectGeneration };
+        var stackItem = LegacyActivationStackItem(state, intent.PlayerId, sourceState, ability, "MADULI-MOVE", [targetObjectId]);
         var nextState = state with
         {
             Tick = state.Tick + 1,
@@ -8360,16 +8334,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             OwnerId = string.IsNullOrWhiteSpace(sourceState.OwnerId) ? intent.PlayerId : sourceState.OwnerId,
             ControllerId = string.IsNullOrWhiteSpace(sourceState.ControllerId) ? intent.PlayerId : sourceState.ControllerId
         };
-        var stackItem = new StackItemState(
-            StackObjectRules.ActivationId(state.Tick + 1, command.SourceObjectId, "CRIMSON-READY"),
-            intent.PlayerId,
-            command.SourceObjectId,
-            ability.EffectKind,
-            sourceState.CardNo,
-            normalizedTargets,
-            0,
-            1,
-            []);
+        var stackItem = LegacyActivationStackItem(state, intent.PlayerId, sourceState, ability, "CRIMSON-READY", normalizedTargets);
         var nextState = state with
         {
             Tick = state.Tick + 1,
@@ -8597,16 +8562,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             ControllerId = string.IsNullOrWhiteSpace(sourceState.ControllerId) ? intent.PlayerId : sourceState.ControllerId
         };
         var objectLocations = ReconcileObjectLocations(state.ObjectLocations, playerZones);
-        var stackItem = new StackItemState(
-            StackObjectRules.ActivationId(state.Tick + 1, command.SourceObjectId, "FLUFT-WARHAWK"),
-            intent.PlayerId,
-            command.SourceObjectId,
-            ability.EffectKind,
-            sourceState.CardNo,
-            [],
-            0,
-            1,
-            []);
+        var stackItem = LegacyActivationStackItem(state, intent.PlayerId, sourceState, ability, "FLUFT-WARHAWK", []);
         var nextState = state with
         {
             Tick = state.Tick + 1,
@@ -8870,17 +8826,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             OwnerId = string.IsNullOrWhiteSpace(sourceState.OwnerId) ? intent.PlayerId : sourceState.OwnerId,
             ControllerId = string.IsNullOrWhiteSpace(sourceState.ControllerId) ? intent.PlayerId : sourceState.ControllerId
         };
-        var stackItem = new StackItemState(
-            StackObjectRules.ActivationId(state.Tick + 1, command.SourceObjectId, "SHADOW-STUN"),
-            intent.PlayerId,
-            command.SourceObjectId,
-            ability.EffectKind,
-            sourceState.CardNo,
-            normalizedTargets,
-            0,
-            1,
-            [],
-            timingContext: StackTimingContextForNewStackItem(state));
+        var stackItem = LegacyActivationStackItem(state, intent.PlayerId, sourceState, ability, "SHADOW-STUN", normalizedTargets,
+            StackTimingContextForNewStackItem(state));
         var untilEndOfTurnEffects = AddEzrealEnemyTargetChoices(
             state,
             state.UntilEndOfTurnEffects,

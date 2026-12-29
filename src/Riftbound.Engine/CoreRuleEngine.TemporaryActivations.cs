@@ -25,6 +25,7 @@ public sealed record TemporaryActivationContext(TemporaryActivatedAbilityGrant G
 
 public sealed partial class CoreRuleEngine
 {
+    internal const string TemporaryActivationIdPrefix = "GRANTED:";
     internal const string TemporaryActivationPrefix = "GRANTED_ACTIVATION|";
     internal const string TemporaryActivationEffect = "GRANTED_UNIT_ACTIVATION";
     internal const string GrantedReadySelfKind = "READY_SELF";
@@ -45,7 +46,7 @@ public sealed partial class CoreRuleEngine
     }
 
     internal static string TemporaryActivationId(TemporaryActivatedAbilityGrant grant)
-        => "GRANTED:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(TemporaryActivationMarker(grant))));
+        => TemporaryActivationIdPrefix + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(TemporaryActivationMarker(grant))));
 
     private static readonly string[] EffectRecordPrefixes = [GrantedConquestReturnPrefix, DamageDestructionPrefix, DelayedDestructionPrefix,
         DelayedEndReadyPrefix, BombRebuildPrefix, NextUnitPlayGrantPrefix, TurnUnitPlayGrantPrefix, BoonAmplifierPrefix];
@@ -167,7 +168,7 @@ public sealed partial class CoreRuleEngine
         var plan = new PaymentCostRules.PaymentPlan(paymentId, "ACTIVATE_ABILITY", intent.PlayerId,
             0, 0, definition.GenericPowerCost, definition.GenericPowerCost,
             paymentResourceActionIds: orderedResources, sourceObjectId: source.ObjectId, abilityId: command.AbilityId,
-            reason: TemporaryActivationEffect, powerPurpose: PowerPaymentPurpose.Other,
+            reason: TemporaryActivationEffect, powerPurpose: PowerPurposeForActivatedAbility(source),
             manaPurpose: ManaPurposeForActivatedAbility(state, source.ObjectId));
         var zones = state.PlayerZones.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
         var cards = state.CardObjects.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
