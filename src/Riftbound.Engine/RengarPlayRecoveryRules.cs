@@ -38,7 +38,8 @@ internal static class RengarPlayRecoveryRules
                 && (context.PlayedCardNo == factory || PrintedUnits.Value.Contains(context.PlayedCardNo))
                 && (played is null || played.ObjectGeneration != binding.Generation
                     || TokenObjectRules.IsToken(played) && (played.TokenFactoryCardNo ?? played.CardNo) == factory
-                        && played.CardNo == context.PlayedCardNo);
+                        && (played.CopyFaceTransitions?.FirstOrDefault(change => change.Tick > context.CapturedTick)?.FromCardNo
+                            ?? played.CardNo) == context.PlayedCardNo);
         return state.CardPlays.Resolved.Any(p => p.Source == binding && p.CardNo == context.PlayedCardNo
             && p.PlayerId == controller && p.Tick == context.CapturedTick && (p.Types & 1) != 0);
     }
@@ -51,20 +52,11 @@ internal static class RengarPlayRecoveryRules
                         && (state.PendingCardChoice is not null || state.PendingPayment is not null || state.TriggerQueue.Count > 0)
                     : item.TargetObjectIds.Count == 1 && item.TargetGenerations.Count == 1
                         && item.TargetGenerations.TryGetValue(item.TargetObjectIds[0], out var generation) && generation >= 0
-                        && ValidTargetWitness(state, item)));
+                        && state.MatchesUnitTarget(item.TargetObjectIds[0], generation, item.UnitPlayMight.TargetTokenFactoryCardNo)));
 
     internal static bool ValidQueued(MatchState state, TriggerQueueItemState trigger)
         => Valid(state, trigger.UnitPlayMight, trigger.EffectKind, trigger.SourceObjectId, trigger.ControllerId, trigger.SourceCardNo)
             && (trigger.UnitPlayMight is null || trigger.SourceCardNo == trigger.UnitPlayMight.CardNo
                 && trigger.EnqueuedAtTick == trigger.UnitPlayMight.CapturedTick
                 && trigger.TriggeredByEventKind is "UNIT_PLAYED_TO_BASE" or "UNIT_PLAYED_TO_BATTLEFIELD" or "UNIT_TOKEN_CREATED");
-
-    private static bool ValidTargetWitness(MatchState state, StackItemState item)
-    {
-        var factory = item.UnitPlayMight!.TargetTokenFactoryCardNo;
-        if (factory is not null && !P6TokenFactoryCatalog.IsUnitTokenFactory(factory)) return false;
-        if (!state.CardObjects.TryGetValue(item.TargetObjectIds[0], out var target)) return factory is not null;
-        return target.ObjectGeneration != item.TargetGenerations![target.ObjectId]
-            || factory == (TokenObjectRules.IsToken(target) ? target.TokenFactoryCardNo ?? target.CardNo : null);
-    }
 }

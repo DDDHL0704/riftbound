@@ -85,8 +85,7 @@ public sealed partial class CoreRuleEngine
             && c.SourceLocation is null && c.AffectedUnit is null && !c.AffectedUnitCeasedToExist && c.AttackConditionFrame is null
             && (c.SourceTokenFactoryCardNo is null ? !c.SourceCeasedToExist && birth.CeasedSource is null
                 : P6TokenFactoryCatalog.IsTokenFactory(c.SourceTokenFactoryCardNo) && c.SourceCeasedToExist == (birth.CeasedSource is not null))
-            && (birth.EquipmentTokenFactoryCardNo is null || P6TokenFactoryCatalog.TryGetByCardNo(birth.EquipmentTokenFactoryCardNo, out var token)
-                && token.Tags.Contains(CardObjectTags.EquipmentCard));
+            && (birth.EquipmentTokenFactoryCardNo is null || P6TokenFactoryCatalog.IsTokenFactory(birth.EquipmentTokenFactoryCardNo));
 
     private static bool ValidEquipmentDeathSource(MatchState state, FieldTriggerContext c, string sourceId, string controller)
     {
@@ -94,6 +93,8 @@ public sealed partial class CoreRuleEngine
         if (birth.Source.ObjectId != sourceId || birth.ControllerId != controller || !state.Seats.ContainsKey(controller)
             || !state.Seats.ContainsKey(birth.OwnerId) || birth.CapturedTick > state.Tick
             || BattlefieldLocalRules.Battlefield(state, birth.BattlefieldId) is null
+            || birth.EquipmentTokenFactoryCardNo is { } factory
+                && !state.TokenHadType(birth.Equipment.ObjectId, birth.Equipment.Generation, factory, CardObjectTags.EquipmentCard)
             || !PredictBindingMatches(state, birth.Equipment, birth.EquipmentCardNo, birth.EquipmentFaceRevision,
                 birth.CapturedTick, birth.EquipmentTokenFactoryCardNo)) return false;
         if (c.SourceCeasedToExist && (state.CardObjects.ContainsKey(sourceId) || birth.CeasedSource is not { } ceased

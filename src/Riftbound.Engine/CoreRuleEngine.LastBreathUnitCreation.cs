@@ -80,9 +80,8 @@ public sealed partial class CoreRuleEngine
             return current.ObjectGeneration > context.Source.Generation
                 && current.TokenFactoryCardNo == context.SourceTokenFactoryCardNo
                 && (context.Origin is not null || current.ObjectGeneration != context.Source.Generation + 1 || current.CardNo == context.CardNo);
-        return context.SourceTokenFactoryCardNo is not null
-            && P6TokenFactoryCatalog.TryGetByCardNo(context.SourceTokenFactoryCardNo, out var token)
-            && token.Tags.Contains(CardObjectTags.UnitCard);
+        return context.SourceTokenFactoryCardNo is { } factory
+            && state.TokenHadType(context.Source.ObjectId, context.Source.Generation, factory);
     }
 
     internal static bool ValidLastBreathUnitCreationStack(MatchState state, StackItemState item)

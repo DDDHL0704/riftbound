@@ -131,12 +131,9 @@ internal static partial class EmpowerRules
         if (receipt.TokenFactoryCardNo is null)
             return receipt.TokenCeasedAtTick is null && state.CardObjects.TryGetValue(unit.ObjectId, out var card)
                 && unit.Generation <= card.ObjectGeneration;
-        if (!P6TokenFactoryCatalog.TryGetByCardNo(receipt.TokenFactoryCardNo, out var factory)
-            || !factory.Tags.Contains(CardObjectTags.UnitCard)) return false;
-        if (state.CardObjects.TryGetValue(unit.ObjectId, out var token))
-            return receipt.TokenCeasedAtTick is null && TokenObjectRules.IsToken(token)
-                && (token.TokenFactoryCardNo ?? token.CardNo) == receipt.TokenFactoryCardNo && unit.Generation <= token.ObjectGeneration;
-        return receipt.TokenCeasedAtTick == acquiredTick;
+        return state.TokenHadType(unit.ObjectId, unit.Generation, receipt.TokenFactoryCardNo)
+            && (state.CardObjects.ContainsKey(unit.ObjectId) ? receipt.TokenCeasedAtTick is null
+                : receipt.TokenCeasedAtTick == acquiredTick);
     }
 }
 

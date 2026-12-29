@@ -12,7 +12,7 @@ public sealed class TokenRecoveryWalkTests
 {
     [Fact]
     public async Task PromptChoicesSurviveRestartAfterEveryCommand()
-        => await Walk(1446, 12);
+        => await Walk(1452, 16);
 
     // Start in a main phase with enough resources on both sides to respond to copied skills.
     private static async Task<MatchState> Position(Random random)
@@ -53,6 +53,8 @@ public sealed class TokenRecoveryWalkTests
     {
         var random = new Random(seed);
         var game = new Driver(await Position(random));
+        var copies = new Dictionary<string, (long Generation, long Tick)>();
+        var recoveredDeparture = false;
         for (var step = 0; step < steps && game.State.Status == MatchStatuses.InProgress; ++step)
         {
             var prompt = new[] { game.PromptFor("P1"), game.PromptFor("P2") }.Single(p => p.Actionable);
@@ -64,7 +66,15 @@ public sealed class TokenRecoveryWalkTests
                 Assert.Equal(MatchStateHasher.HashValue(view), MatchStateHasher.HashValue(game.SnapshotFor(player)));
             Assert.Equal(MatchStateHasher.HashValue(ResolutionResult.BuildSpectatorSnapshot(game.State)),
                 MatchStateHasher.HashValue(ResolutionResult.BuildSpectatorSnapshot(cold)));
+            // Both observations must come from restored frames of the same incarnation, in order.
+            recoveredDeparture |= cold.DepartedTokensThisTurn?.Any(pair =>
+                copies.TryGetValue(pair.Key, out var copy) && copy.Generation == pair.Value.Generation
+                && copy.Tick < pair.Value.DepartedTick && !cold.CardObjects.ContainsKey(pair.Key)) == true;
+            foreach (var token in cold.CardObjects.Values.Where(c => c.TokenFactoryCardNo is not null
+                && c.CopyFaceTransitions is { Count: > 0 } && c.TokenFactoryCardNo != c.CardNo))
+                copies.TryAdd(token.ObjectId, (token.ObjectGeneration, cold.Tick));
         }
+        Assert.True(recoveredDeparture);
     }
 
     private static GameCommand Choose(ActionPromptDto prompt, Random random)

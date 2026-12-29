@@ -118,6 +118,8 @@ public sealed partial class CoreRuleEngine
             return ValidBattlefieldUnitPlayState(state, context, sourceId, controller, effect, cardNo);
         if (context.Kind == BombDestructionKind) return ValidBombDestructionSource(state, context, sourceId, controller);
         if (context.Kind == EquipmentDeathReturnKind) return ValidEquipmentDeathSource(state, context, sourceId, controller);
+        if (context.SourceTokenFactoryCardNo is { } factory
+            && !state.TokenHadType(sourceId, context.SourceGeneration, factory)) return false;
         if (context.Kind == DisarmKind) return ValidDisarmSource(state, context, sourceId, controller);
         if (context.Kind == SelfActionPowerKind) return ValidSelfActionSource(state, context, sourceId, controller);
         if (context.Kind == AttackMightDamageKind) return ValidAttackMightDamageSource(state, context, sourceId, controller);

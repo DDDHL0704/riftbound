@@ -70,8 +70,7 @@ public sealed partial class CoreRuleEngine
         {
             if (!state.CardObjects.TryGetValue(id, out var unit) || !IsFaceUpNonStandbyUnit(unit)
                 || EffectiveFieldControllerId(state.PlayerZones, id, unit) is not { } controller
-                || AttachedRuleTextRules.Face(unit) is not { } face
-                || !IsDisarmUnitFace(face)) continue;
+                || AttachedRuleTextRules.Face(unit) is not { } face) continue;
             var contributions = DisarmContributions(state, unit, controller);
             if (contributions.Count == 0) continue;
             var origin = new DisarmOrigin(state.Tick, unit.CopyFaceTransitions?.Count ?? 0, contributions);
@@ -88,7 +87,7 @@ public sealed partial class CoreRuleEngine
 
     private static bool ValidDisarmShape(FieldTriggerContext c, string effect, string? cardNo)
         => effect == FieldTriggerEffect && c.Kind == DisarmKind && c.SourceGeneration >= 0
-            && (cardNo is null || cardNo == c.CardNo) && IsDisarmUnitFace(c.CardNo)
+            && (cardNo is null || cardNo == c.CardNo)
             && c.Disarm is { CapturedTick: >= 0, FaceRevision: >= 0, Contributions.Count: > 0 } d
             && d.Contributions.All(g => g is { Source.Generation: >= 0, FaceRevision: >= 0, Value: > 0 }
                 && !string.IsNullOrWhiteSpace(g.Source.ObjectId)
@@ -121,6 +120,9 @@ public sealed partial class CoreRuleEngine
             || c.SourceLocation is not { } location || !state.Seats.ContainsKey(location.PlayerId)
             || !(location.Zone == "BASE" && location.BattlefieldObjectId is null
                 || location.Zone == "BATTLEFIELD" && BattlefieldLocalRules.Battlefield(state, location.BattlefieldObjectId) is not null)
+            // The attacking host can be animated equipment carrying another unit's text.
+            || state.CardObjects.TryGetValue(source, out var host) && host.ObjectGeneration == c.SourceGeneration
+                && !CopyCharacteristics.HadType(host, CardObjectTags.UnitCard, d.CapturedTick)
             || !PredictBindingMatches(state, new(source, c.SourceGeneration), c.CardNo, d.FaceRevision, d.CapturedTick, c.SourceTokenFactoryCardNo))
             return false;
         foreach (var g in d.Contributions)
@@ -142,7 +144,8 @@ public sealed partial class CoreRuleEngine
                     contribution.CardNo, contribution.FaceRevision, capturedTick, contribution.TokenFactoryCardNo));
         // CN 186.1 / 355.9.c: departure preserves a captured contribution, but
         // a token factory alone cannot prove that the granting source existed.
-        return P6TokenFactoryCatalog.IsUnitTokenFactory(contribution.TokenFactoryCardNo)
+        return contribution.TokenFactoryCardNo is { } factory
+            && state.TokenHadType(contribution.Source.ObjectId, contribution.Source.Generation, factory)
             && contribution.CeasedSource is { } receipt && receipt.Source == contribution.Source
             && receipt.CardNo == contribution.CardNo && receipt.FaceRevision == contribution.FaceRevision
             && receipt.AcquiredTick == capturedTick && receipt.TokenFactoryCardNo == contribution.TokenFactoryCardNo
@@ -166,11 +169,6 @@ public sealed partial class CoreRuleEngine
             TriggerQueue = state.TriggerQueue.Select(trigger => trigger with { FieldContext = Capture(trigger.FieldContext) }).ToArray()
         };
     }
-
-    private static bool IsDisarmUnitFace(string face)
-        => CardBehaviorRegistry.TryGetByCardNo(face, out var behavior) && behavior.PlaysSourceToBaseAsUnit
-            || P6TokenFactoryCatalog.TryGetByCardNo(face, out var token)
-                && token.CreateObject("", "", "").Tags.Contains(CardObjectTags.UnitCard);
 
     internal static bool ValidDisarmTrigger(TriggerQueueItemState t)
         => t.FieldContext?.Kind != DisarmKind || t.SourceCardNo == t.FieldContext.CardNo

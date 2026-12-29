@@ -49,8 +49,7 @@ public sealed partial class CoreRuleEngine
             && c.RecycledBoon is null && c.EmpoweredTransition is null && c.AffectedUnit is null
             && !c.AffectedUnitCeasedToExist && c.AttackConditionFrame is null
             && (c.SourceTokenFactoryCardNo is null ? !c.SourceCeasedToExist && birth.CeasedSource is null
-                : P6TokenFactoryCatalog.TryGetByCardNo(c.SourceTokenFactoryCardNo, out var factory)
-                    && factory.Tags.Contains(CardObjectTags.UnitCard) && c.SourceCeasedToExist == (birth.CeasedSource is not null));
+                : P6TokenFactoryCatalog.IsTokenFactory(c.SourceTokenFactoryCardNo) && c.SourceCeasedToExist == (birth.CeasedSource is not null));
 
     private static bool ValidAttackMightDamageSource(MatchState state, FieldTriggerContext c, string sourceId, string controller)
     {
