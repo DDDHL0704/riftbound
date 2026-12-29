@@ -39,6 +39,16 @@ public sealed partial class CoreRuleEngine
     {
         if (steps.Count == 0) return origin;
         var committed = JsonSerializer.SerializeToNode(origin, ResourceStepJson)!.AsObject();
+        ApplyResourceSteps(committed, steps);
+        var next = committed.Deserialize<MatchState>(ResourceStepJson)!;
+        if (next.RunePools.Values.Any(pool => !pool.HasSupportedAmounts))
+            throw new InvalidOperationException("Completed resource steps produced an unsupported pool.");
+        // Bind targets on the committed stack, not the preview of the instruction still waiting for an answer.
+        return RecomputeRuleDerivedKeywords(RecordDepartedTokenTargets(origin, next));
+    }
+
+    private static void ApplyResourceSteps(JsonObject committed, IEnumerable<RuleChoiceResourceStep> steps)
+    {
         foreach (var step in steps)
         {
             var before = JsonObject.Create(step.Before)!;
@@ -54,11 +64,6 @@ public sealed partial class CoreRuleEngine
                 committed[key] = ApplyRuleChoiceResourceDifference(committed[key], before[key], after[key], key);
             }
         }
-        var next = committed.Deserialize<MatchState>(ResourceStepJson)!;
-        if (next.RunePools.Values.Any(pool => !pool.HasSupportedAmounts))
-            throw new InvalidOperationException("Completed resource steps produced an unsupported pool.");
-        // Bind targets on the committed stack, not the preview of the instruction still waiting for an answer.
-        return RecomputeRuleDerivedKeywords(RecordDepartedTokenTargets(origin, next));
     }
 
     private static JsonNode? ApplyRuleChoiceResourceDifference(JsonNode? current, JsonNode? before, JsonNode? after, string path)
@@ -136,12 +141,17 @@ public sealed partial class CoreRuleEngine
         IReadOnlyList<RuleChoiceResourceStep> committed)
     {
         var remaining = events.ToList(); var cursor = 0;
-        foreach (var value in committed.SelectMany(step => step.Events))
+        foreach (var step in committed)
         {
-            var expected = MatchStateHasher.HashValue(value);
-            var index = remaining.FindIndex(cursor, candidate => MatchStateHasher.HashValue(candidate) == expected);
-            if (index < 0) throw new InvalidOperationException("Completed resource event prefix no longer matches its command.");
-            remaining.RemoveAt(index); cursor = index;
+            // A parent starts before its children but finishes after them. Its activation can precede their events.
+            if (step.HasChildren) cursor = 0;
+            foreach (var value in step.Events)
+            {
+                var expected = MatchStateHasher.HashValue(value);
+                var index = remaining.FindIndex(cursor, candidate => MatchStateHasher.HashValue(candidate) == expected);
+                if (index < 0) throw new InvalidOperationException("Completed resource event prefix no longer matches its command.");
+                remaining.RemoveAt(index); cursor = index;
+            }
         }
         return remaining;
     }

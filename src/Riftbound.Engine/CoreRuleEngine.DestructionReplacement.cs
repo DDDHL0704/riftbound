@@ -221,7 +221,8 @@ public sealed partial class CoreRuleEngine
     {
         needsTap = false;
         var host = state.CardObjects[target];
-        if (target != cost && host.AttachedToObjectId != cost
+        var releasesHost = host.EquipmentControl?.Grants.Any(g => g.Source.ObjectId == cost) == true;
+        if (!releasesHost && target != cost && host.AttachedToObjectId != cost
             && !CardReplacementSpecRules.TryGetReplacement(host.CardNo,
                 CardReplacementSpecRules.IsFriendlyUnitDestroyedDestroySourceRecallExhaustedReplacement, out _)) return true;
         var amounts = EquipmentCosts(state, profile, state.CardObjects[target]);
@@ -280,6 +281,14 @@ public sealed partial class CoreRuleEngine
             {
                 // 只有强制替换必然摧毁穿戴者时，才需继续检查它能否被另一次替换救下。
                 var replacements = Options(cost, out var canPay);
+                if (releasesHost && !canPay && replacements.Count == 0
+                    && CaptureLocalDestructionRecalls(after, zones, cards, locations, [cost], recalls).Count == 0)
+                {
+                    // 406.1：控制来源必然离场时，试付也要先归还装备再检查友方目标。
+                    cards.Remove(cost);
+                    ReturnSourceStolenEquipmentForMissingSources(zones, cards, []);
+                    return cards[target].ControllerId == player;
+                }
                 var forced = replacements.FirstOrDefault(o => !o.Optional && o.DestroyedObjectId == target);
                 if (forced is null || canPay || replacements.Any(o => o.DestroyedObjectId != target)
                     || CaptureLocalDestructionRecalls(after, zones, cards, locations, [cost], recalls).Count > 0

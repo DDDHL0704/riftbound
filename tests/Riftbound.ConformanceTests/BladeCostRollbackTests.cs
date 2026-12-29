@@ -23,9 +23,9 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         Assert.Equal("ALLY", game.State.CardObjects["BLADE"].AttachedToObjectId);
     }
 
-    private static IReadOnlyDictionary<string, object?> BladeRequirement(Driver game)
+    private static IReadOnlyDictionary<string, object?> BladeRequirement(Driver game, string player = "P1")
     {
-        var candidate = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Enabled && c.Action == CommandTypes.AssembleEquipment);
+        var candidate = Assert.Single(game.PromptFor(player).Candidates!, c => c.Enabled && c.Action == CommandTypes.AssembleEquipment);
         var requirements = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(candidate.Metadata!["sourceRequirements"]);
         return Assert.Single(requirements, r => Equals(r["sourceObjectId"], "BLADE"));
     }
@@ -118,10 +118,7 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         Assert.Equal(1, game.State.RunePools["P1"].PaidPowerThisTurn);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task StolenGoldRemainsActiveAfterTheEntirePaymentIsUndone(bool spendGold)
+    private static async Task<(Driver Game, string Gold)> StealAnimatedGold(bool grantBoon)
     {
         var state = AttachedEquipmentControlTests.WithAkshan(OriannaLegendEquipmentUnitTests.Position())
             with { TurnPlayerId = "P1", ActivePlayerId = "P1" };
@@ -130,6 +127,7 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         state = Put(state, "SHEARS", "SFD·172/221", "P2", "BASE");
         state = Put(state, "BLADE", "SFD·178/221", "P2", "BASE");
         for (var i = 0; i < 3; i++) state = Put(state, "Y" + i, "UNL-R06", "P2", "BASE");
+        if (grantBoon) state = Put(state, "COMBO", "RAD·121/167", "P1", "HAND");
         var game = new Driver(Boon(state, "ENEMY"));
         await game.Act("P1", new ActivateAbilityCommand("GYRO", "RAD_022_EXHAUST_CREATE_GOLD", []));
         await game.Top();
@@ -140,8 +138,56 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         await OriannaLegendEquipmentUnitTests.Select(game, gold);
         await OriannaLegendEquipmentUnitTests.Pay(game);
         await game.Top();
+        if (grantBoon)
+        {
+            await game.TapRunes("P1", ["RUNE-1", "RUNE-2", "RUNE-3"]);
+            await game.Act("P1", new PlayCardCommand("COMBO", "RAD·121/167", [gold, "ENEMY"]));
+            await game.Top();
+            Assert.Contains(CardObjectTags.Boon, game.State.CardObjects[gold].Tags);
+        }
         await game.Act("P1", new EndTurnCommand());
         await AttachedEquipmentControlTests.Steal(game, gold);
+        return (game, gold);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NestedTapBelongsOnlyToTheInnerRecallWhileGoldFundsTheOuterOne(bool rescue)
+    {
+        var (game, gold) = await StealAnimatedGold(true);
+        var first = game.Events().Length;
+        var mana = game.State.RunePools["P2"].Mana;
+        await game.Act("P2", new AssembleEquipmentCommand("BLADE", "AKSHAN",
+            ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:Y1", "DESTROY_FRIENDLY_UNIT:ENEMY"]));
+        await Choose(game, Assert.Single(game.State.PendingRuleChoice!.Request.Options,
+            o => o.Id.StartsWith("RESOURCE:" + gold + ":", StringComparison.Ordinal)).Id);
+        Assert.Contains(game.State.PendingRuleChoice!.Request.Options, o => o.Id.StartsWith("SETT:" + gold + ":", StringComparison.Ordinal));
+        await Choose(game, "TAP_RUNE:Y2");
+        Assert.Equal(mana + 1, game.State.RunePools["P2"].Mana);
+        await Choose(game, "DECLINE");
+        Assert.Equal(mana + 1, game.State.RunePools["P2"].Mana);
+        Assert.True(game.State.CardObjects["Y2"].IsExhausted);
+        Assert.DoesNotContain(gold, game.State.CardObjects.Keys);
+        await Choose(game, rescue ? "SETT:ENEMY:SETT:ANY" : "DECLINE");
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Equal(mana + 1, game.State.RunePools["P2"].Mana);
+        Assert.Equal(rescue ? 0 : 1, game.State.RunePools["P2"].TotalPower);
+        Assert.Equal(rescue, game.State.PlayerZones["P2"].Base.Contains("ENEMY"));
+        Assert.Single(game.Events().Skip(first), e => e.Event.Kind == "RUNE_TAPPED");
+        Assert.Single(game.Events().Skip(first), e => e.Event.Kind == "POWER_GAINED"
+            && Equals(e.Event.Payload.GetValueOrDefault("sourceObjectId"), gold));
+        await game.Top();
+        Assert.Equal("AKSHAN", game.State.CardObjects["BLADE"].AttachedToObjectId);
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task StolenGoldRemainsActiveAfterTheEntirePaymentIsUndone(bool spendGold)
+    {
+        var (game, gold) = await StealAnimatedGold(false);
         await game.Act("P2", new AssembleEquipmentCommand("SHEARS", gold, ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:Y0"]));
         await game.Top();
         var before = game.State;
@@ -151,6 +197,10 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
             "DESTROY_FRIENDLY_UNIT:" + (spendGold ? "ENEMY" : "AKSHAN")]);
         if (!spendGold)
         {
+            var pairs = Assert.IsAssignableFrom<IReadOnlyDictionary<string, string[]>>(
+                BladeRequirement(game, "P2")["additionalCostChoiceIdsByTargetObjectId"]);
+            Assert.DoesNotContain("DESTROY_FRIENDLY_UNIT:AKSHAN", pairs[gold]);
+            Assert.Contains("DESTROY_FRIENDLY_UNIT:ENEMY", pairs[gold]);
             await Reject(before, "P2", assemble);
             await game.ColdCheckpoint();
             return;
@@ -488,18 +538,29 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         await game.Replay();
     }
 
-    [Fact]
-    public async Task RedRecallNeedsTheYellowRunesManaWhenOnlyOrangePowerRemains()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RedRecallNeedsTheYellowRunesManaWhenOnlyOrangePowerRemains(bool ready)
     {
         var state = Put(Blade(), "WEAPON", "OGN·023/298", "P1", "BASE");
         state = Put(state, "DISCARD", "OGN·048/298", "P1", "HAND");
         state = Put(state, "YELLOW", "UNL-R06", "P1", "BASE");
         state = Put(state, "STELE", P4ActivatedAbilityCatalog.AncientSteleCardNo, "P1", "BASE");
+        state = Put(state, "SPARE", "OGN·219/298", "P1", "BASE");
+        if (!ready) state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["YELLOW"] = state.CardObjects["YELLOW"] with { IsExhausted = true } } };
         var game = new Driver(state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) {
             ["P1"] = new(0, 0, new Dictionary<string, int> { [RuneTrait.Orange] = 1 }) } });
         await game.Act("P1", new ActivateAbilityCommand("WEAPON", P4ActivatedAbilityCatalog.MysteriousWeaponRecallAbilityId,
             ["ALLY"], ["DISCARD_HAND_CARD:DISCARD"]));
         await game.Top();
+        if (!ready)
+        {
+            Assert.DoesNotContain("DESTROY_FRIENDLY_UNIT:ALLY", BladePairs(game)["ALLY"]);
+            await game.Replay();
+            return;
+        }
         Assert.Contains(Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(BladeRequirement(game)["paymentResourceChoices"]),
             choice => choice.Id == "TAP_RUNE:YELLOW");
         await game.Act("P1", new AssembleEquipmentCommand("BLADE", "ALLY",
