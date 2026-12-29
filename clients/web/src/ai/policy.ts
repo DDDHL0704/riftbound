@@ -167,9 +167,9 @@ type Aim = { ctx: Ctx; action: ObjectAction; taken: string[]; id: string; o?: Ga
 const placeOf = (o?: GameObject) => o?.location?.battlefieldObjectId ?? o?.location?.zone;
 const isUnit = (o?: GameObject) => Boolean(o?.tags?.includes("CARD_TYPE:UNIT"));
 
-/** 武装 goes on another unit (武器大师, 魄罗熔炉), so a unit is only taken when there is other 武装 for it. */
+/** 武装 goes on another unit (武器大师, 魄罗熔炉), so a unit is only taken when there is other 武装 for it. 武装 that is a unit goes on none. */
 function movesGear({ ctx, action, taken, id }: Aim) {
-  const moves = (gear: string, unit: string) => gear !== unit && ctx.objects[gear]?.attachedToObjectId !== unit;
+  const moves = (gear: string, unit: string) => !isUnit(ctx.objects[gear]) && ctx.objects[gear]?.attachedToObjectId !== unit;
   return taken.length ? moves(id, taken[0]) : ((action.requirement?.targetChoicesByIndex?.[1] ?? []) as Choice[]).some((c) => moves(c.id, id));
 }
 
@@ -323,7 +323,7 @@ function ranked(ctx: Ctx, wanted: (cmdType: string) => boolean, bare = false): R
   const out: Ranked[] = [];
   for (const list of objectActions(ctx.prompt, ctx.objects).values()) {
     for (const action of list) {
-      if (!wanted(action.cmdType)) continue;
+      if (!wanted(action.cmdType) || action.staysOff) continue;
       const fill = (open: Open) => {
         const sel = select(ctx, action, bare, open);
         const pick = sel && priced({ action, sel, step: action.steps.length, group: [] });

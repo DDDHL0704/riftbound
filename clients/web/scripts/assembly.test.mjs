@@ -5,7 +5,7 @@ import { runnerImport } from "vite";
 
 const load = async (file) => (await runnerImport(file, { configFile: false })).module;
 const { buildCommand, initialSelection, objectActions } = await load("./src/game/actions.ts");
-const { applyChoice, neededPower, offeredCosts, payingRecycles, paymentLine, pickDetail, priced, rewind, targetOptions, toggleCost } = await load("./src/ui/table/pick.ts");
+const { applyChoice, neededPower, needsConfirm, offeredCosts, payingRecycles, paymentLine, pickDetail, priced, rewind, targetOptions, toggleCost } = await load("./src/ui/table/pick.ts");
 
 const recycle = (rune) => `RECYCLE_RUNE:${rune}`;
 const tap = (rune) => `TAP_RUNE:${rune}`;
@@ -17,7 +17,7 @@ const bindings = [["sourceObjectId", "selectedSource"], ["targetObjectId", "sele
  * An assembly as the server offers it: `cost` is its own, `extra` what it takes `count` of besides. `runes` are those on
  * the table by color, `ready` the ones not exhausted, `pool` and `rainbow` the power already gained.
  */
-function assembly({ cost, units = ["U1", "U2"], extra = [], count = 0, runes = {}, ready = [], pool = {}, rainbow = 0, ...requirement }) {
+function assembly({ cost, units = ["U1", "U2"], extra = [], count = 0, runes = {}, ready = [], pool = {}, rainbow = 0, objects, ...requirement }) {
   const req = {
     sourceObjectId: "E", composable: true, targetChoices: units.map((id) => ({ id, label: id })),
     optionalCostChoices: [{ id: cost, label: "装配" }], requiredOptionalCosts: [cost], additionalCostChoices: extra, requiredAdditionalCostChoiceCount: count,
@@ -28,7 +28,7 @@ function assembly({ cost, units = ["U1", "U2"], extra = [], count = 0, runes = {
     ...requirement,
   };
   const prompt = { promptId: "p", candidates: [{ action: "ASSEMBLE_EQUIPMENT", label: "装配", enabled: true, metadata: { sourceRequirements: [req] }, commandTemplate: { cmdType: "ASSEMBLE_EQUIPMENT", bindings } }] };
-  const action = objectActions(prompt).get("E")[0];
+  const action = objectActions(prompt, objects).get("E")[0];
   return { action, sel: initialSelection(action), step: 0, group: [] };
 }
 const now = (pick) => pick.action.steps[pick.step];
@@ -128,4 +128,13 @@ test("runes picked for an assembly stay, and others join them only for what they
   assert.deepEqual([runes(paid()), runes(swapped)], [[recycle("R1")], [recycle("R2")]]);
   // Two picked for a cost of one: both are the player's wish, as with a play.
   assert.deepEqual(runes(toggleCost(swapped, recycle("R1"))), [recycle("R2"), recycle("R1")]);
+});
+
+test("武装 that 发条魔灵 made a unit is offered itself, and waits for the player as it goes on nothing", () => {
+  const sword = (...tags) => assembly({ cost: "ASSEMBLE_RED", powerCostByTrait: { red: 1 }, pool: { red: 1 }, units: ["E", "U1"], objects: { E: { objectId: "E", tags } } });
+  const alive = sword("CARD_TYPE:UNIT", "CARD_TYPE:EQUIPMENT");
+  assert.deepEqual(offered(alive), ["E", "U1"]);
+  assert.deepEqual(["E", "U1"].map((id) => needsConfirm(answer(alive, id))), [true, true]);
+  assert.deepEqual(command(answer(alive, "E")), { cmdType: "ASSEMBLE_EQUIPMENT", sourceObjectId: "E", targetObjectId: "E", optionalCosts: ["ASSEMBLE_RED"] });
+  assert.equal(needsConfirm(answer(sword("CARD_TYPE:EQUIPMENT"), "U1")), false);
 });

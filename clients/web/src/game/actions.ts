@@ -62,6 +62,11 @@ export type ObjectAction = {
   repeatPlays?: ObjectAction[];
   /** For targets that must go together (`targetGroupConstraint`): each one's might and whose it is, as the table shows them. */
   targetUnits?: Record<string, { might: number; player?: string }>;
+  /**
+   * For an assembly of 武装 that 发条魔灵 made a unit: paid for as ever, it goes on nothing, neither on another unit nor on
+   * itself, which the server lists too (CN 818.1.c.2, 435.1.h.1).
+   */
+  staysOff?: boolean;
   /** For a unit with several ways to move (`joinMoves`): what going to each place is sent with. */
   ways?: Record<string, Pick<ObjectAction, "requirement" | "requiredCosts">>;
   /** Prefix of a declared extra power amount the player may add (e.g. "ADDITIONAL_POWER:"). */
@@ -113,13 +118,10 @@ export function powerFrom(req: Record<string, any> | undefined, chosen: string[]
 /** The color power must have, e.g. "红色" or "红/紫色"; empty when any will do. */
 export const powerTraitLabel = (traits: string[]) => (traits.length ? `${traits.map((t) => TRAIT_LABEL[t] ?? t).join("/")}色` : "");
 
-/**
- * Power from recycle choices regardless of trait, for generic costs such as targeting taxes. A rune tapped for mana brings
- * none, though the server puts 1 beside those an ability offers.
- */
+/** Power from recycle choices regardless of trait, for generic costs such as targeting taxes. A rune tapped for mana brings none. */
 export function anyPowerFrom(req: Record<string, any> | undefined, chosen: string[]) {
   const byChoice: PowerByChoice = req?.paymentResourcePowerByChoice ?? {};
-  return chosen.reduce((n, id) => n + (isTap(id) ? 0 : byChoice[id]?.power ?? 0), 0);
+  return chosen.reduce((n, id) => n + (byChoice[id]?.power ?? 0), 0);
 }
 
 /** A rune with no tap choice is already tapped, so recycling it first throws no mana away. */
@@ -663,7 +665,12 @@ export function objectActions(prompt: Prompt | null, objects: Record<string, Gam
   const map = new Map<string, ObjectAction[]>();
   const add = (a: ObjectAction) => {
     const list = map.get(a.sourceObjectId) ?? [];
-    list.push({ ...a, promptId: prompt?.promptId, targetUnits: a.requirement?.targetGroupConstraint && unitsToTarget(a.steps, objects) });
+    list.push({
+      ...a,
+      promptId: prompt?.promptId,
+      targetUnits: a.requirement?.targetGroupConstraint && unitsToTarget(a.steps, objects),
+      staysOff: isAssembly(a) && objects[a.sourceObjectId]?.tags?.includes("CARD_TYPE:UNIT"),
+    });
     map.set(a.sourceObjectId, list);
   };
   for (const candidate of prompt?.candidates ?? []) {
