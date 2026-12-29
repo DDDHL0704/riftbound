@@ -55,7 +55,7 @@ public sealed partial class CoreRuleEngine
         var cards = state.CardObjects.ToDictionary();
         var zones = NormalizeZonesForSeats(state);
         var locations = state.ObjectLocations.ToDictionary();
-        var removal = ResolveFieldDestructions(state, zones, cards, item, new HashSet<string>(),
+        var removal = ResolveFieldDestructions(state, zones, cards, item,
             state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(), state.RunePools,
             objectLocations: locations, explicitDestroyObjectIds: damaged);
         return NoopStackResolutionResult(state) with { CardObjects = cards, PlayerZones = zones,
@@ -70,18 +70,18 @@ public sealed partial class CoreRuleEngine
         // not acquire a location restriction from the area-damage consumer.
         var targets = onlyPrimary ? primary is null ? [] : new[] { primary } : UnitEventEnemiesHere(state, item);
         var cards = state.CardObjects.ToDictionary(); var zones = NormalizeZonesForSeats(state);
-        var locations = state.ObjectLocations.ToDictionary(); var destroyed = new HashSet<string>(StringComparer.Ordinal);
+        var locations = state.ObjectLocations.ToDictionary();
         var events = new List<GameEvent>();
         foreach (var target in targets)
         {
             if (onlyPrimary && target != primary) continue;
             var damage = ApplyDamageToCardObject(state, cards, item.ControllerId, target,
-                ApplySpellSkillDamageBonuses(state, item.ControllerId, target, target == primary ? primaryAmount!.Value : amount, item), destroyed,
+                ApplySpellSkillDamageBonuses(state, item.ControllerId, target, target == primary ? primaryAmount!.Value : amount, item),
                 state.UntilEndOfTurnEffects.Contains(PreventSpellAndSkillDamageThisTurnEffectId), PreventSpellAndSkillDamageThisTurnEffectId);
             events.Add(new("DAMAGE_APPLIED", "技能对敌方单位造成伤害", BuildDamagePayload(item.SourceObjectId, target, damage)));
         }
         var cleanup = RunStateBasedCleanupLoop(state, zones, cards, item, state.RunePools,
-            damageTriggeredDestroyTargetObjectIds: destroyed, objectLocations: locations,
+            objectLocations: locations,
             destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn);
         events.AddRange(cleanup.Events);
         return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards, Events = events,

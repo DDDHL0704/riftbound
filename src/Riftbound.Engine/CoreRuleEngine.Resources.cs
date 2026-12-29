@@ -73,7 +73,7 @@ public sealed partial class CoreRuleEngine
         cards[command.SourceObjectId] = ExhaustForInstruction(state.PlayerZones, cards, source);
         var cost = new StackItemState($"cost-{state.Tick + 1}-{command.SourceObjectId}", intent.PlayerId,
             command.SourceObjectId, ability.EffectKind, source.CardNo, [costId]);
-        var destroyed = ResolveFieldDestructions(state, zones, cards, cost, new HashSet<string>(),
+        var destroyed = ResolveFieldDestructions(state, zones, cards, cost,
             state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), state.RunePools,
             objectLocations: state.ObjectLocations, explicitDestroyObjectIds: new HashSet<string> { costId });
         if (destroyed.Events.Count == 0)
@@ -282,7 +282,7 @@ public sealed partial class CoreRuleEngine
         cards[command.SourceObjectId] = ExhaustForInstruction(state.PlayerZones, cards, source);
         var cost = new StackItemState($"gold-cost-{state.Tick + 1}-{command.SourceObjectId}", intent.PlayerId,
             command.SourceObjectId, ability.EffectKind, source.CardNo, []);
-        var destroyed = ResolveFieldDestructions(state, zones, cards, cost, new HashSet<string>(),
+        var destroyed = ResolveFieldDestructions(state, zones, cards, cost,
             state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), state.RunePools,
             objectLocations: state.ObjectLocations, explicitDestroyObjectIds: new HashSet<string> { command.SourceObjectId });
         if (destroyed.Events.Count == 0)

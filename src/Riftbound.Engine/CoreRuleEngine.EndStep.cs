@@ -205,19 +205,19 @@ public sealed partial class CoreRuleEngine
         var destroy = cards.TryGetValue(item.SourceObjectId, out var source)
             && source.ObjectGeneration == item.EndAbility!.Source.ObjectGeneration && IsObjectOnField(zones, source.ObjectId)
                 ? new HashSet<string> { source.ObjectId } : [];
-        var removal = ResolveFieldDestructions(state, zones, cards, item, new HashSet<string>(), state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(),
+        var removal = ResolveFieldDestructions(state, zones, cards, item, state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(),
             state.RunePools, objectLocations: locations, explicitDestroyObjectIds: destroy);
-        var events = removal.Events.ToList(); var lethal = new HashSet<string>();
+        var events = removal.Events.ToList();
         var damageState = state with { PlayerZones = zones, CardObjects = cards, RunePools = removal.RunePools };
         foreach (var id in zones[item.ControllerId].Base.Concat(zones[item.ControllerId].Battlefields)
             .Where(id => cards.TryGetValue(id, out var card) && IsFaceUpNonStandbyUnit(card)).ToArray()) {
             var amount = ApplySpellSkillDamageBonuses(damageState, item.ControllerId, id, EndSpec(item.CardNo)!.DamageAmount!.Value, item);
-            var damage = ApplyDamageToCardObject(state, cards, item.ControllerId, id, amount, lethal,
+            var damage = ApplyDamageToCardObject(state, cards, item.ControllerId, id, amount,
                 state.UntilEndOfTurnEffects.Contains(PreventSpellAndSkillDamageThisTurnEffectId), PreventSpellAndSkillDamageThisTurnEffectId);
             events.Add(new("DAMAGE_APPLIED", "结束技能对控制者的单位造成伤害", BuildDamagePayload(item.SourceObjectId, id, damage)));
         }
         var cleanup = RunStateBasedCleanupLoop(damageState, zones, cards, item, removal.RunePools,
-            damageTriggeredDestroyTargetObjectIds: lethal, objectLocations: locations,
+            objectLocations: locations,
             destroyedUnitOwnerIdsAlreadyThisTurn: removal.DestroyedUnitOwnerIds);
         return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards,
             ObjectLocations = ReconcileObjectLocations(locations, zones), RunePools = cleanup.RunePools,
@@ -235,7 +235,7 @@ public sealed partial class CoreRuleEngine
         var zones = NormalizeZonesForSeats(state);
         var cards = state.CardObjects.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         var locations = ReconcileObjectLocations(state.ObjectLocations, zones);
-        var removal = ResolveFieldDestructions(state, zones, cards, item, new HashSet<string>(),
+        var removal = ResolveFieldDestructions(state, zones, cards, item,
             state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(), state.RunePools,
             objectLocations: locations, explicitDestroyObjectIds: new HashSet<string> { target.ObjectId });
         var cleanupState = state with { PlayerZones = zones, CardObjects = cards, RunePools = removal.RunePools };

@@ -132,7 +132,7 @@ public sealed partial class CoreRuleEngine
     // One side allocates one pool (467.2.a-c). Apply replacements once to the
     // recipient's pooled event, retaining each submitted source's ledger row.
     private static IReadOnlyList<DamageApplicationResult> ApplyPooledCombatDamage(MatchState state,
-        Dictionary<string, CardObjectState> cards, IReadOnlyList<CombatDamageAssignmentDto> assignments, ISet<string> lethal)
+        Dictionary<string, CardObjectState> cards, IReadOnlyList<CombatDamageAssignmentDto> assignments)
     {
         var results = new DamageApplicationResult[assignments.Count];
         foreach (var group in assignments.Select((a, index) => (Assignment: a, Index: index)).GroupBy(e => e.Assignment.TargetObjectId))
@@ -142,7 +142,7 @@ public sealed partial class CoreRuleEngine
             if (total > int.MaxValue) throw new DamageNumericLimitException("战斗伤害原始分配量");
             var controller = EffectiveFieldControllerId(state.PlayerZones, entries[0].Assignment.SourceObjectId,
                 state.CardObjects[entries[0].Assignment.SourceObjectId])!;
-            var applied = ApplyDamageToCardObject(state, cards, controller, group.Key, (int)total, lethal,
+            var applied = ApplyDamageToCardObject(state, cards, controller, group.Key, (int)total,
                 fromUnit: true, replacementOrder: CombatDamageOrderFor(state, target));
             if (entries.Length == 1) { results[entries[0].Index] = applied; continue; }
             var raw = 0; var previousDamage = 0; var previousPrevented = 0;

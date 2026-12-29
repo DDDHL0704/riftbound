@@ -393,39 +393,9 @@ internal static partial class ActionPromptBuilder
             && cardObject.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal);
     }
 
-    private static IEnumerable<string> ControlledBattlefieldExtraStandbyObjects(MatchState state, string playerId)
-    {
-        return state.PlayerZones.TryGetValue(playerId, out var zones)
-            ? zones.Battlefields.Where(objectId =>
-                state.CardObjects.TryGetValue(objectId, out var cardObject)
-                && BattlefieldStaticAbilitySpecRules.TryGetAbility(
-                    cardObject.CardNo,
-                    BattlefieldStaticAbilitySpecRules.IsBattlefieldExtraStandbyDestinationAbility,
-                    out _)
-                && SourceObjectControlledByPlayerOrLegacyOwned(cardObject, playerId))
-            : [];
-    }
-
-    private static bool IsImplementedStandbyHideSource(MatchState state, string playerId, string objectId)
-    {
-        return state.CardObjects.TryGetValue(objectId, out var cardObject)
-            && !string.IsNullOrWhiteSpace(cardObject.CardNo)
-            && SourceObjectControlledByPlayerOrLegacyOwned(cardObject, playerId)
-            && CardBehaviorRegistry.TryGetByCardNo(cardObject.CardNo, out var behavior)
-            && HasDelimitedTag(behavior.SourceUnitTags, CardObjectTags.Standby);
-    }
-
     private static bool SourceObjectControlledByPlayerOrLegacyOwned(CardObjectState cardObject, string playerId)
     {
         return CardControlRules.IsControlledByPlayerOrLegacyOwned(cardObject, playerId);
-    }
-
-    private static bool HasDelimitedTag(string values, string tag)
-    {
-        return !string.IsNullOrWhiteSpace(values)
-            && values
-                .Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Contains(tag, StringComparer.Ordinal);
     }
 
     private static IEnumerable<string> ControlledBoardObjects(MatchState state, string playerId)

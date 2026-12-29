@@ -315,7 +315,7 @@ public sealed partial class CoreRuleEngine
                 : extras.Single()[DestroyFriendlyPermanentAdditionalCostPrefix.Length..];
             var cause = new StackItemState($"cost-{state.Tick + 1}-{source.ObjectId}", intent.PlayerId,
                 source.ObjectId, ability.EffectKind, source.CardNo, []);
-            var removal = ResolveFieldDestructions(afterResources, zones, cards, cause, new HashSet<string>(),
+            var removal = ResolveFieldDestructions(afterResources, zones, cards, cause,
                 state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), committedPools,
                 objectLocations: locations, explicitDestroyObjectIds: new HashSet<string> { destroyedId });
             // A replacement still pays the cost (CN357.2.a); it need not leave
@@ -657,12 +657,11 @@ public sealed partial class CoreRuleEngine
             var target = item.TargetObjectIds.Single();
             if (IsSimpleAbilityTarget(state, item.ControllerId, item.SourceObjectId, target, ability)
                 && item.TargetGenerations![target] == cards[target].ObjectGeneration) {
-                var destroyed = new HashSet<string>(StringComparer.Ordinal);
                 var amount = ApplySpellSkillDamageBonuses(state, item.ControllerId, target, spec.BattlefieldUnitDamage, item);
-                var damage = ApplyDamageToCardObject(state, cards, item.ControllerId, target, amount, destroyed,
+                var damage = ApplyDamageToCardObject(state, cards, item.ControllerId, target, amount,
                     state.UntilEndOfTurnEffects.Contains(PreventSpellAndSkillDamageThisTurnEffectId), PreventSpellAndSkillDamageThisTurnEffectId);
                 events.Add(new("DAMAGE_APPLIED", "主动技能造成伤害", BuildDamagePayload(item.SourceObjectId, target, damage)));
-                var cleanup = RunStateBasedCleanupLoop(state, zones, cards, item, pools, damageTriggeredDestroyTargetObjectIds: destroyed,
+                var cleanup = RunStateBasedCleanupLoop(state, zones, cards, item, pools,
                     objectLocations: locations, destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn);
                 events.AddRange(cleanup.Events); pools = cleanup.RunePools.ToDictionary(p => p.Key, p => p.Value);
                 result = result with { TriggerQueue = cleanup.TriggerQueue, DestroyedUnitOwnerIds = cleanup.DestroyedUnitOwnerIds };
@@ -671,7 +670,7 @@ public sealed partial class CoreRuleEngine
         if (spec.DestroysSourceOnResolution && cards.TryGetValue(item.SourceObjectId, out var destroying)
             && destroying.ObjectGeneration == item.SimpleActivation!.Source.Generation && IsObjectOnField(zones, destroying.ObjectId))
         {
-            var removal = ResolveFieldDestructions(state, zones, cards, item, new HashSet<string>(),
+            var removal = ResolveFieldDestructions(state, zones, cards, item,
                 state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(), pools, objectLocations: locations,
                 explicitDestroyObjectIds: new HashSet<string> { item.SourceObjectId }, explicitDestroyReason: "SKILL_EFFECT");
             events.AddRange(removal.Events); pools = removal.RunePools.ToDictionary(p => p.Key, p => p.Value);
