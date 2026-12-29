@@ -7,6 +7,9 @@
  */
 export type DamageProblem = { first: string } | "last" | null;
 
+/** What the server calls lethal for a unit that takes none of this damage (反击风暴): the largest number it has. No plan gets there. */
+export const NEVER_LETHAL = 2 ** 31 - 1;
+
 export function damageProblem(
   targets: string[],
   onTarget: (t: string) => number,

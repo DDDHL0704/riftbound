@@ -799,7 +799,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       ? me.zones.hand.includes(id)
       : pick
         ? legal.has(id)
-        : legal.has(id) || actions.has(id) || blocked(id) || (isRune(id) && (tapIds.has(id) || recycleIds.has(id)));
+        : // Kept in `legal` all the same: the cards on offer keep their numbers, and the box its place, whatever is picked.
+          (legal.has(id) && !cardChoice?.closed.has(id)) || actions.has(id) || blocked(id) || (isRune(id) && (tapIds.has(id) || recycleIds.has(id)));
 
   const renderObject: RenderObject = (id, size = "board", opts) => {
     const o = objects[id];

@@ -3,18 +3,24 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { createElement } from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { runnerImport } from "vite";
 
 const deaf = { addEventListener() {}, removeEventListener() {} };
 Object.assign(globalThis, deaf, {
   window: globalThis,
-  document: { ...deaf, querySelector: () => null, documentElement: { dataset: {} } },
+  document: { ...deaf, querySelector: () => null, querySelectorAll: () => [], documentElement: { dataset: {} }, body: { nodeType: 1 } },
   location: new URL("http://127.0.0.1/"),
   matchMedia: () => ({ ...deaf, matches: false }),
+  requestAnimationFrame: () => 0,
+  cancelAnimationFrame() {},
+  HTMLIFrameElement: class {},
 });
 const { useCardChoice } = (await runnerImport("./src/ui/table/cardChoice.ts", { configFile: false })).module;
 const { Rail } = (await runnerImport("./src/ui/Rail.tsx", { configFile: false })).module;
+const { Table } = (await runnerImport("./src/ui/Table.tsx", { configFile: false })).module;
 
 /* 远古巨龙 is played: A and B stand at one battlefield, C at the other, D and E in the base. */
 const IDS = ["A", "B", "C", "D", "E"];
@@ -79,4 +85,52 @@ test("in the decision box the card that does not go with those picked cannot be 
 test("where the server names none that exclude each other, any may be picked up to the most it takes", () => {
   assert.deepEqual(after(asks(3), "A", "B", "D", "E"), ["ABD", ""]);
   assert.deepEqual(after(asks(1), "A", "B"), ["B", ""]);
+});
+
+const within = (x) => (Array.isArray(x) ? x.flatMap(within) : x?.props ? [x, ...within(x.props.children)] : []);
+/** The same units on the table. A click there: which can be clicked next, which are lit and which picked, how those that look alike are numbered, and whether the box stands aside. */
+const onTable = (max, exclusiveChoiceGroups) => {
+  const at = (id) => (id < "C" ? { zone: "BATTLEFIELD", battlefieldObjectId: "F" } : id === "C" ? { zone: "BATTLEFIELD", battlefieldObjectId: "G" } : { zone: "BASE" });
+  const units = Object.fromEntries(IDS.map((id) => [id, { ...objects[id], ownerId: "乙", damage: 0, power: 3, basePower: 3, effectivePower: 3, location: at(id) }]));
+  const zones = Object.fromEntries(["hand", "base", "baseCards", "baseRunes", "battlefields", "graveyard", "banished", "legendZone", "championZone"].map((zone) => [zone, []]));
+  const player = (id, more) => ({ id, name: id, score: 0, runePool: {}, zones, objects: {}, ...more });
+  const field = (battlefieldObjectId, ...theirs) => ({ battlefieldObjectId, unitsBySide: { 乙: theirs }, standbySlots: [] });
+  const snapshot = {
+    turnNumber: 3, activePlayerId: "甲", stack: [], timing: { roomStatus: "IN_PROGRESS" },
+    players: { 甲: player("甲"), 乙: player("乙", { objects: units, zones: { ...zones, base: ["D", "E"], baseCards: ["D", "E"] } }) },
+    table: { battlefields: [field("F", "A", "B"), field("G", "C")] },
+  };
+  const props = { state: { handle: "甲", roomId: "RB-1", log: [], eventBatches: [], plays: null }, snapshot, prompt: asks(max, exclusiveChoiceGroups) };
+  let drawn;
+  flushSync(() => createRoot({ nodeType: 1, tagName: "DIV", ownerDocument: deaf, ...deaf }).render(createElement(() => ((drawn = Table(props)), null))));
+  const part = (name) => within(drawn).find((x) => x.type.name === name).props;
+  const cards = () => IDS.map((id) => [id, within(part("Battlefield").render(id)).find((x) => x.type.name === "Card").props]);
+  return (id) => {
+    if (id) flushSync(() => Object.fromEntries(cards())[id].onClick?.({ stopPropagation() {} }));
+    const now = cards(), of = (test) => now.filter(([, card]) => test(card)).map(([id]) => id).join("");
+    return {
+      open: of((card) => card.onClick),
+      lit: of((card) => card.marks.includes("legal")),
+      picked: of((card) => card.marks.includes("selected")),
+      numbers: now.map(([, card]) => card.badge).join(""),
+      aside: part("Rail").choiceOnTable,
+    };
+  };
+};
+
+test("on the table the card that does not go with those picked cannot be clicked either", () => {
+  const click = onTable(3, GROUPS), same = { numbers: "12345", aside: true };
+  assert.deepEqual(click(), { open: "ABCDE", lit: "ABCDE", picked: "", ...same });
+  assert.deepEqual(click("A"), { open: "ACDE", lit: "CDE", picked: "A", ...same });
+  assert.deepEqual(click("B"), { open: "ACDE", lit: "CDE", picked: "A", ...same });
+  assert.deepEqual(click("A"), { open: "ABCDE", lit: "ABCDE", picked: "", ...same });
+});
+
+test("where one is asked for another takes its place, on the table as in the box", () => {
+  const single = asks(1, GROUPS);
+  assert.equal(open(single, clicked(single, "A")), "ABCDE");
+  assert.deepEqual(after(single, "A", "B"), ["B", ""]);
+  const click = onTable(1, GROUPS);
+  click("A");
+  assert.deepEqual(click("B"), { open: "ABCDE", lit: "ACDE", picked: "B", numbers: "12345", aside: true });
 });

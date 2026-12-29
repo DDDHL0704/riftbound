@@ -766,11 +766,14 @@ test("targets asked for one after the other are each taken from their own step",
 test("of the units a skill may hit one at each place, the strongest there is taken, and no two of one place", () => {
   const units = [thing("A", "乙", 2, "BATTLEFIELD"), thing("B", "乙", 5, "BATTLEFIELD"), thing("C", "乙", 1, "BATTLEFIELD"), thing("D", "乙", 3, "BASE"), { ...thing("E", "乙", 9, "BASE"), tags: ["法盾"] }];
   const ids = units.map((o) => o.objectId);
-  const dragon = (level, exclusiveChoiceGroups) => takes("远古巨龙", ids.slice(0, 3).map(() => ids), [0, 3], units, { level, exclusiveChoiceGroups });
+  const dragon = (level, exclusiveChoiceGroups, max = 3) => takes("远古巨龙", ids.slice(0, max).map(() => ids), [0, max], units, { level, exclusiveChoiceGroups });
   const groups = [["A", "B"], ["D", "E"]];
   assert.deepEqual(dragon("normal", groups), ["B", "D", "C"]);
   const easy = over(80, () => dragon("easy", groups).sort());
   assert.deepEqual(easy, ["A,C,D", "B,C,D"]);
+  // No more than the server takes, though there are more places.
+  assert.deepEqual(dragon("normal", groups, 2), ["B", "D"]);
+  assert.deepEqual(dragon("normal", groups, 1), ["B"]);
   // Any other choice of several is answered as ever.
   for (const level of LEVELS) assert.deepEqual(dragon(level), []);
 });

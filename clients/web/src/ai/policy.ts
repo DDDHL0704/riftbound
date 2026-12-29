@@ -585,11 +585,11 @@ function chosenCards(ctx: Ctx, choose: Candidate): string[] {
   // 让最多两枚符文变为活跃状态 (黑暗之女 at the end of the turn, 彗): it costs nothing, and the other player's runes may be on offer too.
   if (/_RUNE_TARGETS$/.test(choiceWindow)) return ids.filter((id) => controllerOf(objects[id]) === ctx.me && objects[id].isExhausted).slice(0, Number(maxCount));
   // 远古巨龙 hits a unit of the other player's at each place, and any damage of its own destroys one: the strongest there
-  // that 法盾 does not make cost power. The server names those at one place.
+  // that 法盾 does not make cost power. The server names those at one place, and how many it takes in all.
   if (groups) {
     const open = shuffle(ids).filter((id) => !shielded(objects[id]));
     if (level === "normal") open.sort((a, b) => (objects[b]?.effectivePower ?? 0) - (objects[a]?.effectivePower ?? 0));
-    return open.reduce<string[]>((taken, id) => (goesWith(id, taken, groups) ? [...taken, id] : taken), []);
+    return open.reduce<string[]>((taken, id) => (goesWith(id, taken, groups) ? [...taken, id] : taken), []).slice(0, Number(maxCount));
   }
   // Another optional pick is worth taking when it gains a card or a rune; anything else is left alone. An optional
   // trigger's confirmation says what it does only in its reason (破败修道院: 弃置一张手牌并召出休眠符文).
