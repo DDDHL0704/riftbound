@@ -1297,20 +1297,6 @@ internal static partial class ActionPromptBuilder
             paymentResourcePowerByTrait,
             availableManaWithPaymentResources);
         var additionalCostChoices = AssembleEquipmentAdditionalCostChoices(state, playerId, objectId, assembleProfile);
-        Dictionary<string, string[]>? costPairs = null;
-        if (assembleProfile.RequiresDestroyFriendlyUnitCost)
-        {
-            costPairs = new(StringComparer.Ordinal);
-            foreach (var target in targetChoices)
-            {
-                var legal = additionalCostChoices.Where(cost => CoreRuleEngine.CanPayAssemblyDestruction(
-                    state, playerId, objectId, target.Id, cost.Id[DestroyFriendlyUnitAdditionalCostPrefix.Length..]))
-                    .Select(cost => cost.Id).ToArray();
-                if (legal.Length > 0) costPairs.Add(target.Id, legal);
-            }
-            targetChoices = targetChoices.Where(c => costPairs.ContainsKey(c.Id)).ToArray();
-            additionalCostChoices = additionalCostChoices.Where(c => costPairs.Values.Any(ids => ids.Contains(c.Id))).ToArray();
-        }
         var manaCostByTargetObjectId = AssembleEquipmentManaCostByTargetObjectId(state, targetChoices, assembleProfile);
         var targetPowerManaReductionByTargetObjectId = AssembleEquipmentTargetPowerManaReductionByTargetObjectId(
             state,
@@ -1359,7 +1345,6 @@ internal static partial class ActionPromptBuilder
             assembleProfile.ExperienceCost,
             true,
             null) { PowerReachability = new RunePaymentReachability(runePool, paymentResourcePowerByTrait),
-                AdditionalCostChoiceIdsByTargetObjectId = costPairs,
                 HasAlternativeCost = assembleProfile.HasExhaustUnitAlternative,
                 AvailableMana = availableMana,
                 AvailableManaWithPaymentResources = availableManaWithPaymentResources,
@@ -1524,6 +1509,19 @@ internal static partial class ActionPromptBuilder
         if (targetChoices.Count == 0)
         {
             return false;
+        }
+
+        if (assembleProfile.RequiresDestroyFriendlyUnitCost)
+        {
+            var destroyCostTargetObjectIds = AssembleEquipmentDestroyFriendlyUnitTargetObjectIds(
+                state,
+                playerId,
+                objectId);
+            if (!targetChoices.Any(targetChoice => destroyCostTargetObjectIds.Any(
+                    destroyObjectId => !string.Equals(destroyObjectId, targetChoice.Id, StringComparison.Ordinal))))
+            {
+                return false;
+            }
         }
 
         if (assembleProfile.RequiredGraveyardRecycleCardCount > 0

@@ -3553,8 +3553,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 equipItem, new HashSet<string>(), state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), runePools,
                 objectLocations: objectLocations, explicitDestroyObjectIds: destroyedAdditionalCostTargetObjectIds.ToHashSet(StringComparer.Ordinal),
                 explicitDestroyReason: "ADDITIONAL_COST");
-            if (!AssemblyTargetRemains(state, playerZones, cardObjects, command.TargetObjectId))
-                return RejectWithCorePrompts(state, "支付费用后装配目标已不在场。", ErrorCodes.InvalidTarget);
             if (removal.Events.Count == 0)
                 return RejectWithCorePrompts(state, "无法支付装配所需的摧毁费用。", ErrorCodes.InvalidTarget);
             assembleRemovalEvents.AddRange(removal.Events);
@@ -3717,7 +3715,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         if (!TryBuildAssembleEquipmentBehaviorCosts(
                 state,
                 intent.PlayerId,
-                command.SourceObjectId,
                 command.TargetObjectId,
                 knownAssembleProfile,
                 behaviorOptionalCosts,
@@ -3790,7 +3787,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private static bool TryBuildAssembleEquipmentBehaviorCosts(
         MatchState state,
         string playerId,
-        string sourceObjectId,
         string targetObjectId,
         AssembleEquipmentProfile assembleProfile,
         IReadOnlyList<string> behaviorOptionalCosts,
@@ -3831,7 +3827,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 || !TryParseDestroyFriendlyUnitAdditionalCost(
                     destroyFriendlyUnitCosts[0],
                     out var destroyedFriendlyUnitTargetObjectId)
-                || !CanPayAssemblyDestruction(state, playerId, sourceObjectId, targetObjectId, destroyedFriendlyUnitTargetObjectId))
+                || string.Equals(destroyedFriendlyUnitTargetObjectId, targetObjectId, StringComparison.Ordinal)
+                || !CanDestroyFriendlyUnitAsAdditionalCost(state, playerId, destroyedFriendlyUnitTargetObjectId))
             {
                 return false;
             }

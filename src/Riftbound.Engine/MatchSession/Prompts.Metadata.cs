@@ -265,8 +265,6 @@ internal static partial class ActionPromptBuilder
             ["composable"] = requirement.Composable,
             ["unsupportedReason"] = requirement.UnsupportedReason
         };
-        if (requirement.AdditionalCostChoiceIdsByTargetObjectId is { } pairs)
-            view["additionalCostChoiceIdsByTargetObjectId"] = pairs;
         if (requirement.HasAlternativeCost)
         {
             view["requiredOptionalCostChoiceCount"] = 1;
