@@ -134,6 +134,30 @@ test("runes picked for an assembly stay, and others join them only for what they
   assert.deepEqual(runes(toggleCost(swapped, recycle("R1"))), [recycle("R2"), recycle("R1")]);
 });
 
+test("an assembly taken back and put on the same unit is paid with the runes picked before", () => {
+  const axe = (more) => answer(assembly({ cost: "ASSEMBLE_RED", powerCostByTrait: { red: 1 }, runes: { R1: "red", R2: "red", R3: "red" }, ...more }), "U1");
+  const runes = (pick) => [costs(pick).slice(1), pick.sel.legend ?? []];
+  const swap = (pick, from, to) => [recycle(from), recycle(to)].reduce(toggleCost, pick);
+  const swapped = swap(axe(), "R1", "R3");
+  const again = answer(rewind(swapped, 0), "U1");
+  assert.deepEqual(runes(again), [[recycle("R3")], []]);
+  // It can be changed from there as before.
+  assert.deepEqual(runes(swap(again, "R3", "R2")), [[recycle("R2")], []]);
+  // Another unit starts over, and so does the first one after it.
+  const other = answer(rewind(swapped, 0), "U2");
+  assert.deepEqual([runes(other), runes(answer(rewind(other, 0), "U1"))], [[[recycle("R1")], []], [[recycle("R1")], []]]);
+  // So does the same unit with another cost of its own.
+  const one = { extra: ["A", "B"].map(grave), count: 1 };
+  const buried = swap(answer(axe(one), grave("A").id), "R1", "R3");
+  const back = (k, ...ids) => costs(answer(rewind(buried, k), ...ids)).slice(1);
+  assert.deepEqual([back(1, grave("A").id), back(0, "U1", grave("A").id), back(1, grave("B").id)], [[grave("A").id, recycle("R3")], [grave("A").id, recycle("R3")], [grave("B").id, recycle("R1")]]);
+  // The legend chosen to pay comes along.
+  const legend = { [RENEKTON]: { requiredRecycleRunePowerByTrait: { red: 2 } } };
+  const paid = chooseLegend(swap(axe({ manaCost: 1, ready: ["R1"], legends: legend, ...mana(0, 0) }), "R2", "R3"), RENEKTON);
+  assert.deepEqual(runes(answer(rewind(paid, 0), "U1")), runes(paid));
+  assert.deepEqual(runes(paid)[1].at(-1), RENEKTON);
+});
+
 test("武装 that 发条魔灵 made a unit is offered itself, and waits for the player as it goes on nothing", () => {
   const sword = (...tags) => assembly({ cost: "ASSEMBLE_RED", powerCostByTrait: { red: 1 }, pool: { red: 1 }, units: ["E", "U1"], objects: { E: { objectId: "E", tags } } });
   const alive = sword("CARD_TYPE:UNIT", "CARD_TYPE:EQUIPMENT");

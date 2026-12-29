@@ -190,6 +190,35 @@ test("an ability is used with the runes of its color and for the target it takes
   assert.deepEqual(uses(["red"], { ...warded, spellshieldTaxPowerByTargetObjectId: { V: 2 } }), []);
 });
 
+test("a ready rune is tapped before it is recycled, for an assembly, an ability and a play alike", async () => {
+  const bindings = [["targetObjectId", "selectedTarget"], ["optionalCosts", "selectedOptionalCosts"]].map(([field, source]) => ({ field, source }));
+  const sends = (action, ready, requirement) => {
+    const req = {
+      sourceObjectId: "U1", manaCost: 0, availableMana: 0, powerCost: 1, powerCostByTrait: { red: 1 }, availablePower: 0, availablePowerByTrait: {}, targetChoices: list("U1"),
+      paymentResourceChoices: list("RECYCLE_RUNE:R1"), paymentResourcePowerByChoice: { "RECYCLE_RUNE:R1": { trait: "red", power: 1 } }, ...requirement,
+    };
+    const candidates = [
+      { action, enabled: true, label: action, commandTemplate: { cmdType: action, bindings }, metadata: { sourceRequirements: [req] } },
+      { action: "TAP_RUNE", enabled: true, label: "横置符文", sources: list(...ready) },
+    ];
+    return decide({ promptId: "p", actionable: true, view: { type: "MAIN_ACTION" }, candidates }, snapshot, "甲", "normal").filter((o) => o.cmd.cmdType === action);
+  };
+  const costs = (...given) => sends(...given).map((o) => o.cmd.optionalCosts);
+  const both = [["TAP_RUNE:R1", "RECYCLE_RUNE:R1"]];
+  // 锯齿短匕 takes 1 red and no mana, so the server lists no rune to tap for it.
+  assert.deepEqual([costs("ASSEMBLE_EQUIPMENT", ["R1"]), costs("ASSEMBLE_EQUIPMENT", [])], [both, [["RECYCLE_RUNE:R1"]]]);
+  assert.deepEqual(costs("ACTIVATE_ABILITY", ["R1"], { powerCost: 0 }), both);
+  assert.deepEqual(costs("ACTIVATE_ABILITY", ["R1"], { powerCost: 0, abilityId: "CRIMSON_ROSE_EXPERIENCE3_EXHAUST_READY_UNIT" }), [["RECYCLE_RUNE:R1"]]);
+  // The play is priced by what it recycles, and the tap the server adds gives way to that of the rune that goes.
+  const [card] = sends("PLAY_CARD", ["R1", "R2"], { manaCost: 1, minimumManaCost: 1, powerCost: 0, minimumPrintedPowerShortfall: 1, printedPowerCost: 1, printedPowerTraits: ["red"] });
+  const asked = [];
+  const cmd = await paid(card, async ({ optionalCosts }) => {
+    asked.push(optionalCosts);
+    return { quote: { isValid: true, canPay: true, message: "", cost: { mana: 1, missingMana: 0, missingPower: 0, missingExperience: 0 } }, added: ["TAP_RUNE:R2"] };
+  });
+  assert.deepEqual([asked, cmd.optionalCosts], [[["RECYCLE_RUNE:R1"]], both[0]]);
+});
+
 /* 甲 has U1 and the stronger U2 in its base, both exhausted, U3 at a battlefield and D1 in its graveyard; 乙 has V and the stronger W, and D2 in its. */
 const thing = (objectId, controllerId, effectivePower, zone = "BASE", isExhausted = false) => ({ objectId, controllerId, effectivePower, isExhausted, location: { zone } });
 const table = (...things) => ({ ...snapshot, players: Object.fromEntries(["甲", "乙"].map((id) => [id, { ...seat(id), objects: Object.fromEntries(things.filter((o) => o.controllerId === id).map((o) => [o.objectId, o])) }])) });

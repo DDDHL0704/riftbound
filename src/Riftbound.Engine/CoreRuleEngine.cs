@@ -3468,13 +3468,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var purpose = ManaPurposeForActivatedAbility(state, command.SourceObjectId);
         if (!TryExtractRenektonPlayPayment(optionalCosts, out var withoutLegend, out var legend)
             || !TryExtractAbilityRunePaymentResourceActions(state, intent.PlayerId, withoutLegend,
-                out var behaviorOptionalCosts, out var resources, out var recycledRunes)
+                out var behaviorOptionalCosts, out var resources, out _)
             || !TryBuildMinimalAssembleEquipmentPlan(
                 state,
                 intent,
                 command,
                 behaviorOptionalCosts,
-                recycledRunes,
                 out var equipmentState,
                 out var targetState,
                 out var assembleProfile,
@@ -3680,7 +3679,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         PlayerIntent intent,
         AssembleEquipmentCommand command,
         IReadOnlyList<string> behaviorOptionalCosts,
-        IReadOnlyList<string> recycledRunes,
         out CardObjectState equipmentState,
         out CardObjectState targetState,
         out AssembleEquipmentProfile assembleProfile,
@@ -3745,7 +3743,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 command.TargetObjectId,
                 knownAssembleProfile,
                 behaviorOptionalCosts,
-                recycledRunes,
                 out destroyedAdditionalCostTargetObjectIds,
                 out recycledAdditionalCostTargetObjectIds))
         {
@@ -3818,7 +3815,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         string targetObjectId,
         AssembleEquipmentProfile assembleProfile,
         IReadOnlyList<string> behaviorOptionalCosts,
-        IReadOnlyList<string> recycledRunes,
         out IReadOnlyList<string> destroyedAdditionalCostTargetObjectIds,
         out IReadOnlyList<string> recycledAdditionalCostTargetObjectIds)
     {
@@ -3856,7 +3852,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 || !TryParseDestroyFriendlyUnitAdditionalCost(
                     destroyFriendlyUnitCosts[0],
                     out var destroyedFriendlyUnitTargetObjectId)
-                || !CanChooseAssemblyDestruction(state, playerId, targetObjectId, destroyedFriendlyUnitTargetObjectId, recycledRunes))
+                || !CanChooseAssemblyDestruction(state, playerId, targetObjectId, destroyedFriendlyUnitTargetObjectId))
             {
                 return false;
             }

@@ -44,7 +44,7 @@ export type ObjectAction = {
   ready: string[];
   /** Runes the command itself may recycle for power. */
   recycles: Choice[];
-  /** Mana the pool can't cover yet; the command taps runes for it. */
+  /** Mana the pool can't cover yet, nor a legend that has to pay; the command taps runes for it. */
   manaShortfall: number;
   /** Power the pool can't cover yet; the player picks runes to recycle for it. */
   powerShortfall: number;
@@ -108,6 +108,9 @@ export type LegendPay = {
   sourceObjectId?: string;
 };
 
+/** Mana a legend's payment gives. */
+const LEGEND_MANA = 2;
+
 /** The traits a play's printed power may have; none when any will do. */
 export const printedTraits = (req: Record<string, any> | undefined): string[] => req?.printedPowerTraits ?? Object.keys(req?.powerCostByTrait ?? {});
 
@@ -133,12 +136,16 @@ const runeOf = (id: string) => id.split(":").pop() ?? id;
 export const recyclesByLoss = ({ recycles, ready }: Pick<ObjectAction, "recycles" | "ready">) =>
   recycles.map((c) => c.id).sort((a, b) => Number(ready.includes(runeOf(a))) - Number(ready.includes(runeOf(b))));
 
+/** The one skill the server turns down with a rune tapped for it, though it has it recycled all the same (猩红玫瑰, for a target's 法盾). */
+const NO_TAPS = "CRIMSON_ROSE_EXPERIENCE3_EXHAUST_READY_UNIT";
+
 /**
  * A rune can be exhausted for mana and still be recycled for power. When a payment recycles a rune that is still
  * ready, the same command exhausts it first (taps are sent before recycles), so its mana is not lost with the rune;
  * the play's other taps shrink by the mana this adds. One command, no separate TAP_RUNE round trip.
  */
 export function tapBeforeRecycle(action: ObjectAction, sel: Selection): Selection {
+  if (action.requirement?.abilityId === NO_TAPS) return sel;
   const recycled = new Set([...(sel.legend ?? []), ...sel.optionalCosts].filter(isRecycle).map(runeOf));
   const taps = sel.optionalCosts.filter(isTap);
   const own = [...recycled].filter((id) => action.ready.includes(id) && !taps.some((t) => runeOf(t) === id));
@@ -361,7 +368,7 @@ export function withLegend(action: ObjectAction, sel: Selection, legend: string[
   const others = sel.optionalCosts.filter((c) => !isTap(c) && !legend?.includes(c));
   const preset = action.presetCosts.filter(isTap);
   if (!legend) return { ...sel, optionalCosts: [...others, ...preset], legend: undefined };
-  const base = action.legendNeeded ? preset : preset.slice(0, Math.max(0, preset.length - 2));
+  const base = action.legendNeeded ? preset : preset.slice(0, Math.max(0, preset.length - LEGEND_MANA));
   const own = legend.filter(isRecycle).flatMap((r) => action.taps.filter((t) => runeOf(t) === runeOf(r)));
   const rest = base.filter((t) => !own.includes(t)).slice(0, Math.max(0, base.length - own.length));
   return { ...sel, optionalCosts: [...others, ...rest, ...own], legend };
@@ -626,11 +633,13 @@ function fromRequirement(candidate: Candidate, req: Record<string, any>, index: 
   // With a cost per option the shortfall is only known once the option is chosen. A refusal pays nothing.
   const perOption = Boolean(req.costsByChoice) || action === "REFUSE_PLAY_PAYMENT";
   const manaCost = Number(req.minimumManaCost ?? req.manaCost ?? 0);
-  const manaShortfall = !perOption && !manaByUnit(req) && typeof req.availableMana === "number" ? Math.min(taps.length, Math.max(0, manaCost - req.availableMana)) : 0;
   // The runes for an ability or an assembly are chosen once its targets are, with what those add (see `ownPayment`).
   const shortfall = perOption || namesCost({ cmdType: action }) ? 0 : Math.max(0, Number(req.minimumPrintedPowerShortfall ?? (typeof req.availablePower === "number" && req.powerCost ? req.powerCost - req.availablePower : 0)));
-  if (manaShortfall > 0) detail = `${detail ? `${detail} · ` : ""}自动横置 ${manaShortfall} 枚符文`;
   const legendNeeded = legends.length > 0 && (Boolean(presetLegend) || (!perOption && Number(req.availableMana ?? 0) + taps.length < manaCost));
+  // Where the legend has to pay, only what his mana leaves open is tapped for.
+  const missingMana = manaCost - req.availableMana - (legendNeeded ? LEGEND_MANA : 0);
+  const manaShortfall = !perOption && !manaByUnit(req) && typeof req.availableMana === "number" ? Math.min(taps.length, Math.max(0, missingMana)) : 0;
+  if (manaShortfall > 0) detail = `${detail ? `${detail} · ` : ""}自动横置 ${manaShortfall} 枚符文`;
   if (action === "REFUSE_PLAY_PAYMENT") detail = undefined;
   return {
     key: `${action}:${sourceObjectId}:${index}`,
