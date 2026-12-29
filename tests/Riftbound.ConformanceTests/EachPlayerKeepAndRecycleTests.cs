@@ -58,13 +58,15 @@ public sealed class EachPlayerKeepAndRecycleTests
     {
         const string player = "rune-player";
         var game = await FullGameEndToEndTests.BattlefieldOpening.Start("rune-name", "OGN·297/298", "OGN·294/298", p2Id: player);
-        var field = game.Battlefield(player, "OGN·294/298");
+        var field = Assert.Single(game.State.PlayerZones[player].Battlefields);
+        Assert.Null(game.State.BattlefieldStates[field].ControllerId);
         Assert.Contains(player, field, StringComparison.OrdinalIgnoreCase);
         Assert.False(CoreRuleEngine.IsFieldRuneObject(game.State, field));
         await game.Act("P1", new EndTurnCommand());
-        var unit = await game.PlayUnitToBase(player);
-        Assert.False(CoreRuleEngine.IsFieldRuneObject(game.State, unit));
         Assert.Equal(3, game.State.PlayerZones[player].Base.Count(id => CoreRuleEngine.IsFieldRuneObject(game.State, id)));
+        var unit = await game.PlayUnitToBase(player);
+        Assert.Contains(player, unit, StringComparison.OrdinalIgnoreCase);
+        Assert.False(CoreRuleEngine.IsFieldRuneObject(game.State, unit));
         await game.RestoreFromJournal();
         await game.Replay();
     }
