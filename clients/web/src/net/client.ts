@@ -174,6 +174,8 @@ const NO_LOBBY = { online: null, lobbyChat: [], invites: [], outgoing: null, adm
 // The tournament each account last joined on this device, by account and server, so the lobby can find the room
 // it has to enter after a reload: the server sends TournamentMatchReady only once (GetTournament has it again).
 const TOURNAMENT_KEY = "riftbound.web.tournament";
+// The room each account last sat down in on this device, in whichever tab, until it leaves there or searches for a match.
+const SEATED_KEY = "riftbound.web.seated";
 // The tournament rooms this tab entered, room id → tournament id, so the result screen can lead back to the page.
 const TOURNAMENT_ROOMS_KEY = "riftbound.web.tournamentRooms";
 
@@ -264,6 +266,14 @@ function writeJson(storage: () => Storage, key: string, value: unknown) {
   } catch {
     /* storage unavailable: the session simply won't survive a reload */
   }
+}
+
+/** What this device keeps for each account on each server, one thing under each key. */
+const ownedBy = (key: string, owner: string) => readJson<Record<string, string>>(() => localStorage, key)?.[owner] ?? null;
+function keepFor(key: string, owner: string, value: string | null) {
+  if (!owner) return;
+  const { [owner]: _old, ...others } = readJson<Record<string, string>>(() => localStorage, key) ?? {};
+  writeJson(() => localStorage, key, value ? { ...others, [owner]: value } : others);
 }
 
 // The account this device stays signed in to (the player's own client only), until they sign out.
@@ -481,7 +491,7 @@ type SeatRefusal = { code: string; text: string; dropped: boolean };
  * reads the unfinished games as it opens.
  */
 const ROOM_LOST: Record<string, string> = {
-  // The seat is still there: another page of this account took it over, or the answer with the new token got lost.
+  // The seat is still there, but asking for it anew failed as well (takeSeatBack).
   INVALID_RECONNECT_TOKEN: "没能自动接回这局，可以在大厅的未完成对局里回去。",
   PLAYER_NOT_IN_ROOM: "你已经不在这个房间里了。",
   // An admin ended the match, or the other player went on with it in a new room (续开 deletes the old one, ADR 0008).
@@ -847,19 +857,7 @@ export class GameClient {
     const connection = (binary ? builder.withHubProtocol(new MessagePackHubProtocol()) : builder).build();
     this.connection = connection;
 
-    connection.on("Joined", (m: ServerMessage<PlayerSession>) => {
-      const session = m.payload;
-      // It counts whatever was put down to the ask before: the refusal of another action can come in between.
-      const seat = this.askedFor(m.roomId) ?? this.asked.find((s) => !s.given && sameRoom(s.roomId, m.roomId));
-      if (seat) seat.given = true;
-      // The player left while it was on its way, and the server has the leaving right behind it.
-      if (seat?.withdrawn) return;
-      // Taking a seat (an accepted invitation) ends a watch.
-      if (this.state.watching) this.endWatch(false);
-      // The rewind targets read before the connection dropped may be out of date; whoever shows them reads them again.
-      this.set({ ...enterRoom(m.roomId, this.state), session, rewindList: null, phase: "room", queue: null, queued: false });
-      save(this.ns, { server, handle: this.state.handle, key: this.key, roomId: m.roomId, reconnectToken: session.reconnectToken });
-    });
+    connection.on("Joined", (m: ServerMessage<PlayerSession>) => this.sitDown(m));
     connection.on("SpectatorFrame", (m: WatchMessage<ReplayFrame>) => this.takeWatch(m));
     connection.on("SpectatorEnded", (m: { roomId: string; watchId: string; reason: string }) => {
       const now = this.state.watching;
@@ -1053,6 +1051,23 @@ export class GameClient {
     return "in";
   }
 
+  /** The server has given this page a seat. */
+  private sitDown(m: ServerMessage<PlayerSession>) {
+    const session = m.payload;
+    // It counts whatever was put down to the ask before: the refusal of another action can come in between.
+    const seat = this.askedFor(m.roomId) ?? this.asked.find((s) => !s.given && sameRoom(s.roomId, m.roomId));
+    if (seat) seat.given = true;
+    // The player left while it was on its way, and the server has the leaving right behind it.
+    if (seat?.withdrawn) return;
+    // Taking a seat (an accepted invitation) ends a watch.
+    if (this.state.watching) this.endWatch(false);
+    // The rewind targets read before the connection dropped may be out of date; whoever shows them reads them again.
+    this.set({ ...enterRoom(m.roomId, this.state), session, rewindList: null, phase: "room", queue: null, queued: false });
+    const { server, handle } = this.state;
+    save(this.ns, { server, handle, key: this.key, roomId: m.roomId, reconnectToken: session.reconnectToken });
+    keepFor(SEATED_KEY, this.owner(), m.roomId);
+  }
+
   private async authenticate(method: SignInMethod, reconnecting = false): Promise<Entry> {
     const connection = this.connection!;
     let status: string;
@@ -1203,20 +1218,31 @@ export class GameClient {
     // taken back only where that comes to nothing.
     await this.seatAsked;
     if (!here()) return;
-    const refusal = await this.askSeat(roomId, "Reconnect", roomId, this.state.handle, token);
+    let refusal = await this.askSeat(roomId, "Reconnect", roomId, this.state.handle, token);
     // A player who left meanwhile knows.
     if (!here()) return;
+    const stale = refusal?.code === "INVALID_RECONNECT_TOKEN";
+    const cup = stale ? this.tournamentOf(roomId) : null;
+    let dropped = false;
+    const detail = cup ? await this.connection?.invoke<TournamentDetail | null>("GetTournament", cup).catch((error) => ((dropped = cutOff(error)), null)) : null;
+    // With the connection gone meanwhile, the page stays as well: all this is asked again once it is back.
+    if (!here() || dropped) return;
+    // Lost for being away too long, a tournament's table cannot be entered any more.
+    const table = detail?.myMatch?.roomId === roomId ? detail.myMatch : null;
+    if (stale && (table || !cup) && ownedBy(SEATED_KEY, this.owner()) === roomId) {
+      // Another page of this account was back first and has the new token, or the answer with it got lost. The seat is
+      // still the account's, so it is asked for once without one: this page then gets the token the other one has. Not
+      // if the account has gone elsewhere since: a seat here ends its search, and closes a room where it waits for someone.
+      refusal = await (table ? this.askTable(table) : this.askSeat(roomId, "JoinRoom", roomId, this.state.handle, null));
+      if (!here()) return;
+    }
     if (!refusal) return void this.fillHistory();
     // Dropped once more, it is asked for again as soon as the connection is back.
     if (refusal.dropped) return;
     // The unfinished games leave out a tournament's: the way back into one is on its own page, which opens now.
-    const cup = refusal.code === "INVALID_RECONNECT_TOKEN" ? this.tournamentOf(roomId) : null;
-    const detail = cup && (await this.getTournament(cup));
-    if (!here()) return;
     this.backToTournament();
-    // Lost for being away too long, it cannot be entered any more.
-    const cupText = detail && detail.myMatch?.roomId !== roomId ? "这一桌已经判完了，结果看比赛页。" : "没能自动接回这局，点「进入对局」就能回去。";
-    this.toast(cup ? cupText : ROOM_LOST[refusal.code] ?? refusal.text, "info");
+    const cupText = detail && !table ? "这一桌已经判完了，结果看比赛页。" : "没能自动接回这局，点「进入对局」就能回去。";
+    this.toast(cup ? cupText : ROOM_LOST[refusal.code] ?? (stale ? ROOM_LOST.INVALID_RECONNECT_TOKEN : refusal.text), "info");
   }
 
   /**
@@ -1476,8 +1502,8 @@ export class GameClient {
    * Without a seat, the code that says why comes back.
    */
   async joinTournamentMatch(target: TournamentMatchTarget) {
-    const { tournamentId, round, table, attempt, roomId } = target;
-    const refusal = await this.askSeat(roomId, "JoinTournamentMatch", { tournamentId, round, table, attempt, roomId });
+    const { tournamentId, roomId } = target;
+    const refusal = await this.askTable(target);
     if (refusal) {
       this.toast(refusal.text);
       // The table may have been settled since it was called: then the way in goes.
@@ -1487,6 +1513,10 @@ export class GameClient {
     const rooms = readJson<Record<string, string>>(() => sessionStorage, TOURNAMENT_ROOMS_KEY) ?? {};
     writeJson(() => sessionStorage, TOURNAMENT_ROOMS_KEY, { ...rooms, [roomId]: tournamentId });
     return null;
+  }
+
+  private askTable({ tournamentId, round, table, attempt, roomId }: TournamentMatchTarget) {
+    return this.askSeat(roomId, "JoinTournamentMatch", { tournamentId, round, table, attempt, roomId });
   }
 
   /** The tournament a room of this tab belongs to, when it was entered as a tournament table. */
@@ -1515,20 +1545,17 @@ export class GameClient {
     return () => void this.tournamentListeners.delete(fn);
   }
 
-  private tournamentOwner() {
+  private owner() {
     return this.state.handle ? `${this.state.handle}@${this.state.server.replace(/\/$/, "")}` : "";
   }
 
   /** The tournament this account last registered for or was paired in, on this device. */
   myTournament(): string | null {
-    return readJson<Record<string, string>>(() => localStorage, TOURNAMENT_KEY)?.[this.tournamentOwner()] ?? null;
+    return ownedBy(TOURNAMENT_KEY, this.owner());
   }
 
   private rememberTournament(id: string | null) {
-    const owner = this.tournamentOwner();
-    if (!owner) return;
-    const { [owner]: _old, ...others } = readJson<Record<string, string>>(() => localStorage, TOURNAMENT_KEY) ?? {};
-    writeJson(() => localStorage, TOURNAMENT_KEY, id ? { ...others, [owner]: id } : others);
+    keepFor(TOURNAMENT_KEY, this.owner(), id);
   }
 
   /** Reads this account's tournament again: the room to enter now, if any; a finished or left tournament is forgotten. */
@@ -1563,6 +1590,7 @@ export class GameClient {
    * it, so the room only asks to ready. A refusal arrives as an Error event, which already says why.
    */
   private async enqueue(queue: "quick" | "ranked", deck: PreconstructedDeck) {
+    keepFor(SEATED_KEY, this.owner(), null);
     this.set({ phase: "matchmaking", queue, queued: false });
     let refused: number | null = null;
     const status = await this.connection!
@@ -2157,6 +2185,7 @@ export class GameClient {
     // Leaving the result screen ends a rematch either way asked; the player knows why, so it closes quietly.
     const old = this.state.roomId;
     this.left = old;
+    if (ownedBy(SEATED_KEY, this.owner()) === old) keepFor(SEATED_KEY, this.owner(), null);
     for (const seat of this.asked) seat.withdrawn = true;
     this.set({
       phase: "lobby",
