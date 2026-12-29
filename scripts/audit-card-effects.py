@@ -864,7 +864,9 @@ def armament_trait_aura_route(card: dict, clause: dict, sources: Sources) -> dic
         ('CoreRuleEngine.RuleDerivedKeywords.cs', 'RefreshRuleDerivedKeywordLayers', [
             'if (!result.Accepted) return result', 'RecomputeRuleDerivedKeywords(result.State)',
             'ResolutionResult.BuildSnapshots(state)', 'BuildCorePrompts(state)']),
-        ('PrintedCardFactory.cs', 'PrintedTags', ['Cards.Value.TryGetValue(cardNo, out var card)', 'OfficialCardTags(card)']),
+        ('PrintedCardFactory.cs', 'PrintedTags', ['FindFace(cardNo) is { } card ? OfficialCardTags(card) : []']),
+        ('PrintedCardFactory.cs', 'FindFace', [
+            'Cards.Value.GetValueOrDefault(cardNo) ?? PreviewCardScope.ForCard(cardNo)?.Print']),
         ('PrintedCardFactory.cs', 'OfficialCardTags', ['card.Tag.Split']),
         ('CoreRuleEngine.cs', 'IsFaceUpNonStandbyUnit', ['CardObjectTags.UnitCard', '!sourceState.IsFaceDown']),
     ]
@@ -2060,7 +2062,8 @@ def paid_power_unit_passive_route(card: dict, clause: dict, sources: Sources) ->
         ("CoreRuleEngine.cs", "ResolveFieldPowerStaticAuraBonus", ["ConditionalSourceUnitContributions(state, card).Sum(contribution => contribution.PowerDelta)"]),
         ("CoreRuleEngine.RuleDerivedKeywords.cs", "RecomputeConditionalRuleDerivedKeywords", [
             "ConditionalSourceUnitContributions(current, card).SelectMany(s => s.Keywords)"]),
-        ("CoreRuleEngine.cs", "CompleteTurnEnd", ["TurnNumber = state.TurnNumber + 1", "RunePools = ClearRunePools(state, resetPaidPower: true)"]),
+        ("CoreRuleEngine.cs", "ExpireTurnEffects", ["RunePools = ClearRunePools(state),"]),
+        ("CoreRuleEngine.cs", "PassTurn", ["TurnNumber = state.TurnNumber + 1", "RunePools = ClearRunePools(state, resetPaidPower: true)"]),
         ("CoreRuleEngine.cs", "ClearRunePools", ["bool resetPaidPower = false",
             "PaidPowerThisTurn = resetPaidPower ? 0", "state.RunePools.GetValueOrDefault(playerId, RunePool.Empty).PaidPowerThisTurn"]),
         ("CoreRuleEngine.TurnSequence.cs", "AdvanceTurnStartSequence", [
@@ -3464,7 +3467,9 @@ def held_next_unit_ready_boon_route(card: dict, clause: dict, sources: Sources) 
             '"UNIT_EVENT_TURN_PLAY_GRANT_CREATED"', '"UNIT_EVENT_TURN_PLAY_GRANT_USED"',
             '"UNIT_EVENT_TURN_PLAY_SKILL_CAPTURED"', '"UNIT_EVENT_TURN_PLAY_SKILL_RETIRED"',
             'UnitEventTurnPlaySkills(before)', 'UnitEventTurnPlaySkills(result.State)']),
-        ('CoreRuleEngine.cs', 'ResolveCoreAsync', ['RecordUnitEventTurnPlayHistory(state,']),
+        ('CoreRuleEngine.cs', 'ResolveCoreAsync', ['CollectResolutionEffects(state, RecordContests(state, result, intent.PlayerId))']),
+        ('CoreRuleEngine.BattleResultContinuation.cs', 'CollectResolutionEffects', [
+            'collected = RecordUnitEventTurnPlayHistory(state, collected)', 'AdvanceEndStep(']),
         ('MatchRecovery.UnitEventTurnPlayGrants.cs', 'ValidateUnitEventTurnPlayHistory', [
             'CurrentGameAcceptedEventBoundary(state, commands, events)', 'state.PendingRuleChoice?.Origin',
             'command.Accepted', 'expectedGrants.SetEquals(', 'expectedUses.SetEquals(', 'expectedSkills.SetEquals(',
@@ -3486,8 +3491,9 @@ def held_next_unit_ready_boon_route(card: dict, clause: dict, sources: Sources) 
     collection = member('CoreRuleEngine.BattleResultContinuation.cs', 'CollectResolutionEffects')
     ready_grants = 'QueueTurnUnitPlayBoons(state, collected)'
     legacy_ordering = 'DeferCompanionPermanentPlayOrdering(state, collected)'
+    history = 'collected = RecordUnitEventTurnPlayHistory(state, collected)'
     exact = exact and ready_grants in collection and legacy_ordering in collection \
-        and collection.index(ready_grants) < collection.index(legacy_ordering)
+        and collection.index(ready_grants) < collection.index(legacy_ordering) < collection.index(history) < collection.index('AdvanceEndStep(')
     factory = member('CoreRuleEngine.UnitEventTurnPlayGrants.cs', 'ResolveUnitEventTurnPlayGrant')
     exact = exact and all(token not in factory for token in ['state.CardObjects[item.SourceObjectId]',
         'IsObjectOnField(', 'CombatMightSourceLocation('])
@@ -4200,11 +4206,13 @@ def armament_conditional_might_route(card: dict, clause: dict, sources: Sources)
                 'IsObjectOnField(result.State.PlayerZones, binding.ObjectId)', 'checked(prior.ObjectGeneration + 1)',
                 'payload.Remove(PrivateArmamentAttachmentTurn)',
                 'payload[ArmamentAttachmentTurnObjectKey] = MatchStateHasher.HashValue(binding with { Generation = generation })']),
-            ('CoreRuleEngine.cs', 'ApplyTurnEndCleanup', ['UntilEndOfTurnEffects = []']),
+            ('CoreRuleEngine.cs', 'ApplyTurnEndCleanup', ['UntilEndOfTurnEffects = objectState.UntilEndOfTurnEffects.Where(IsCardTurnHistory).ToArray()']),
+            ('CoreRuleEngine.cs', 'IsCardTurnHistory', ['marker is ArmamentAttachedThisTurn']),
+            ('CoreRuleEngine.cs', 'PassTurn', ['MovementCountThisTurn = 0, UntilEndOfTurnEffects = []']),
             ('MatchRecovery.cs', 'ValidateFrame', ['ValidateArmamentAttachmentTurnHistory(authoritativeState, ruleCommands, ruleEvents, errors)']),
             ('MatchRecovery.ArmamentConditionalMight.cs', 'ValidateArmamentAttachmentTurnHistory', [
                 'state.PendingRuleChoice?.Origin', 'CurrentGameAcceptedEventBoundary(frame, commands, events)',
-                'entry.Sequence > boundary && entry.Tick <= frame.Tick', '"TURN_END_CLEANUP_STARTED"',
+                'entry.Sequence > boundary && entry.Tick <= frame.Tick', '"TURN_PLAYER_ADVANCED"',
                 'attached.Clear()', 'entry.Event.Kind != "EQUIPMENT_ATTACHED"',
                 'command.Accepted && command.CompletedTick == entry.Tick',
                 'command.StartedEventSequence < entry.Sequence && command.CompletedEventSequence >= entry.Sequence',
@@ -4495,7 +4503,9 @@ def base_cost_effect_play_route(card: dict, clause: dict, sources: Sources) -> d
         "CoreRuleEngine.cs": ["EffectPlayBehavior(state, intent.PlayerId, behavior)"],
         "CoreRuleEngine.PlayManaCost.cs": ["effect?.IgnoreBaseMana == true"],
         "CoreRuleEngine.EffectPlay.cs": [
-            "} : behavior with { IgnorePrintedPowerCost = pending.IgnoreBasePower } : behavior;",
+            "} : pending.Parent.HighCostPlayObserver is { PlayConfirmed: true } observer\n"
+            "                ? behavior with { AppliedSelfGraveyardPlay = GraveyardAlternativeCost(observer.CardNo) }\n"
+            "                : behavior with { IgnorePrintedPowerCost = pending.IgnoreBasePower } : behavior;",
             "if (pending.IgnoreAllCosts) return RejectWithCorePrompts(",
             "if (command is TapRuneCommand tap) return ResolveTapRune(state, intent, tap);",
             "if (command is RecycleRuneCommand recycle) return ResolveRecycleRune(state, intent, recycle);"]}

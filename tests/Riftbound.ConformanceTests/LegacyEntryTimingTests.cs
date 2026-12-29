@@ -7,10 +7,10 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class LegacyEntryTimingTests
 {
-    // All accepted events, including payloads and order, on unmodified 5784a8651.
+    // All accepted events, including payloads and order, on main d7874e990.
     [Theory]
     [InlineData("UNL-097/219", "BASE", "CARD_DRAWN", "3fcc9d75d1ba297b64b1d9d5afdebb67fef0e3a47d28bb7aa9b4cd30a79ba1ce")]
-    [InlineData("UNL-033/219", "BATTLEFIELD:BF", "UNIT_TOKEN_CREATED", "29b71d7397aef5a5a6adb4bef57654128b3f0e66ec453a121430a5138c80b32e")]
+    [InlineData("UNL-033/219", "BATTLEFIELD:BF", "UNIT_TOKEN_CREATED", "5b7bf70856ba01e179494ff469a56b9c6f6642dadce2e53a2361bb329618c20d")]
     public async Task UnmarkedPlayAbilitiesKeepTheFullEventStream(string card, string destination, string effect, string expected)
     {
         using var scope = new EntryTimingScope(new EntryDefinition(card, Trigger: new("PLAY", "DRAW", 1)));

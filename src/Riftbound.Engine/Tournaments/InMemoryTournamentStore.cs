@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Riftbound.Contracts;
 
 namespace Riftbound.Engine;
 
@@ -39,6 +40,41 @@ public sealed class InMemoryTournamentStore : ITournamentStore
             return ValueTask.FromResult<IReadOnlyList<TournamentState>>(tournaments.Values
                 .Where(state => state.Status == status).OrderByDescending(state => state.CreatedAt).ThenBy(state => state.Id).ToArray());
         }
+    }
+
+    public ValueTask<IReadOnlyList<TournamentSummaryDto>> ListSummariesAsync(TournamentStatus[] statuses,
+        Guid? cursor, int limit, CancellationToken cancellationToken)
+    {
+        lock (gate)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return ValueTask.FromResult<IReadOnlyList<TournamentSummaryDto>>(tournaments.Values
+                .Where(state => statuses.Contains(state.Status)).OrderByDescending(state => state.CreatedAt).ThenBy(state => state.Id)
+                .SkipWhile(state => cursor is not null && state.Id != cursor).Take(limit).Select(state => state.Summary()).ToArray());
+        }
+    }
+
+    public ValueTask<IReadOnlySet<string>> FindPendingPlayersAsync(string[] handles, CancellationToken cancellationToken)
+    {
+        var requested = handles.Select(PlayerIdentityService.NormalizeHandle).ToHashSet(StringComparer.Ordinal);
+        var pending = new HashSet<string>(StringComparer.Ordinal);
+        lock (gate)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (var state in tournaments.Values)
+            {
+                if (state.Status != TournamentStatus.Running) continue;
+                foreach (var entry in state.Entries)
+                {
+                    if (entry.WithdrawnAt is not null || !requested.Contains(entry.Handle)) continue;
+                    if (state.Pairings.Any(pair => pair.Id.Round == state.CurrentRound && pair.Contains(entry.Id)
+                        && pair.FirstEntryId is not null && pair.SecondEntryId is not null
+                        && state.Results.All(result => result.PairingId != pair.Id)))
+                        pending.Add(entry.Handle);
+                }
+            }
+        }
+        return ValueTask.FromResult<IReadOnlySet<string>>(pending);
     }
 
     public ValueTask<Guid?> FindActiveTournamentAsync(string handle, CancellationToken cancellationToken)

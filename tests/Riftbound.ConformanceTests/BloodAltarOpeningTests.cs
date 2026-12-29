@@ -96,7 +96,7 @@ public sealed class BloodAltarOpeningTests
             Assert.Equal(3, game.State.RunePools["P1"].TotalPower);
         }
 
-        await game.Replay();
+        await game.ReplayWithColdRestarts();
 
         string? FindSentinel() => game.State.PlayerZones["P1"].Hand.FirstOrDefault(id =>
             game.State.CardObjects[id].CardNo == sentinel);

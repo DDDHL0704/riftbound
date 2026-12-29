@@ -37,7 +37,7 @@ public sealed class BattlefieldMovementOpeningTests
         Assert.Null(MoveFromPrompt(game, unit, $"BATTLEFIELD:{hill}"));
         await game.Act("P1", Assert.IsType<MoveUnitCommand>(MoveFromPrompt(game, unit, "BASE")));
         Assert.DoesNotContain(game.State.ContinuousEffects, e => e.TargetObjectId == unit && e.SourceObjectId == barracks);
-        await game.Replay();
+        await game.ReplayWithColdRestarts();
     }
 
     [Theory]
@@ -74,7 +74,7 @@ public sealed class BattlefieldMovementOpeningTests
         {
             Assert.Equal(field, game.State.ObjectLocations[unit].BattlefieldObjectId);
         }
-        await game.Replay();
+        await game.ReplayWithColdRestarts();
     }
 
     [Fact]
@@ -94,7 +94,7 @@ public sealed class BattlefieldMovementOpeningTests
         Assert.True((await game.Quote("P1", play)).IsValid);
         Assert.False((await game.Quote("P1", play with { Destination = $"BATTLEFIELD:{rocks}" })).IsValid);
         await game.PlayUnitToBase();
-        await game.Replay();
+        await game.ReplayWithColdRestarts();
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public sealed class BattlefieldMovementOpeningTests
         await game.Act("P1", Assert.IsType<MoveUnitCommand>(MoveFromPrompt(game, unit, "BASE")));
         await game.Round();
         Assert.DoesNotContain(ability, JsonSerializer.Serialize(game.PromptFor("P1")), StringComparison.Ordinal);
-        await game.Replay();
+        await game.ReplayWithColdRestarts();
     }
 
     private static MoveUnitCommand? MoveFromPrompt(BattlefieldOpening game, string unit, string destination)

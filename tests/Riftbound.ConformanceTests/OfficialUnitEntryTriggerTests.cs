@@ -54,8 +54,9 @@ public sealed class OfficialUnitEntryTriggerTests
     public async Task SourceLeavingAfterTriggerDoesNotCancelStun(bool copiedSource)
     {
         var s=Position();
-        if(copiedSource)s=s with {CardObjects=new Dictionary<string,CardObjectState>(s.CardObjects) {
-            ["VEX"]=s.CardObjects["VEX"] with {TokenFactoryCardNo=P6TokenFactoryCatalog.ImageTokenCardNo} } };s=s with {CardObjects=new Dictionary<string,CardObjectState>(s.CardObjects){["SPELL"]=s.CardObjects["SPELL"] with {CardNo="OGN·104/298"}}};
+        if (copiedSource) s = TargetedPowerAbilitySourceContinuityTests.AsCopy(s, "VEX");
+        s = s with { CardObjects = new Dictionary<string, CardObjectState>(s.CardObjects) {
+            ["SPELL"] = s.CardObjects["SPELL"] with { CardNo = "OGN·104/298" } } };
         var entered=await Act(s,"P1",new PlayCardCommand("C","OGN·219/298",[]));
         var bounced=await Act(entered.State,"P2",new PlayCardCommand("SPELL","OGN·104/298",["VEX"]));
         var sourceGone=await Top(bounced.State);Assert.Equal(!copiedSource,sourceGone.State.PlayerZones["P2"].Hand.Contains("VEX"));
@@ -68,9 +69,9 @@ public sealed class OfficialUnitEntryTriggerTests
     {
         var s=Position();s=s with {CardObjects=new Dictionary<string,CardObjectState>(s.CardObjects){["C"]=new("C",cardNo:"UNL-200/219",ownerId:"P1",controllerId:"P1",tags:[CardObjectTags.SpellCard])}};
         var cast=await Act(s,"P1",new PlayCardCommand("C","UNL-200/219",["VEX"]));
-        var created=await Top(cast.State);Assert.Equal(2,created.State.TriggerQueue.Count);Restore(created.State);
-        var ordered=await Act(created.State,"P1",new OrderTriggersCommand(OrderedTriggerIds:created.State.TriggerQueue.Select(t=>t.TriggerId).Reverse().ToArray()));
-        var first=await Top(ordered.State);var done=await Top(first.State);
+        var created=await Top(cast.State);Assert.Equal(2,created.State.StackItems.Count);Restore(created.State);
+        Assert.Equal(new[] { "P1", "P2" }, created.State.StackItems.Select(i => i.ControllerId));
+        var first=await Top(created.State);var done=await Top(first.State);
         var image=done.State.CardObjects["C-TOKEN-001"];
         Assert.Equal("UNL-150/219",image.CardNo);Assert.Equal(4,image.Power);
         Assert.Contains("STUNNED",image.UntilEndOfTurnEffects);Assert.False(MovementRestrictionRules.CanMove(image,"P1"));Restore(done.State);
@@ -128,8 +129,9 @@ public sealed class OfficialUnitEntryTriggerTests
         }
         var result=await Submit("P1",new PlayCardCommand("C","UNL-200/219",["VEX"]));
         for(var i=0;i<2;i++)result=await Submit(result.State.PriorityPlayerId!,new PassPriorityCommand());
-        Assert.Equal(2,result.State.TriggerQueue.Count);
-        result=await Submit("P1",new OrderTriggersCommand(OrderedTriggerIds:result.State.TriggerQueue.Select(t=>t.TriggerId).Reverse().ToArray()));
+        Assert.Equal(2,result.State.StackItems.Count);
+        Assert.Empty(result.State.TriggerQueue);
+        Assert.Equal(new[] { "P1", "P2" }, result.State.StackItems.Select(i => i.ControllerId));
         for(var i=0;i<4;i++)result=await Submit(result.State.PriorityPlayerId!,new PassPriorityCommand());
         Assert.Empty(result.State.StackItems);
         Assert.Equal("UNL-150/219",result.State.CardObjects["C-TOKEN-001"].CardNo);

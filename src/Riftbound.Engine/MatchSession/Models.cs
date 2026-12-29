@@ -69,8 +69,9 @@ public static class BattlefieldTaskMarkers
 
     public static string? ActiveSpellDuelBattlefieldId(MatchState state)
     {
-        var marker = state.UntilEndOfTurnEffects.FirstOrDefault(effectId =>
-            effectId.StartsWith(ActiveSpellDuelPrefix, StringComparison.Ordinal));
+        // Recovery also builds the board while reporting invalid effect lists.
+        var marker = state.UntilEndOfTurnEffects?.FirstOrDefault(effectId =>
+            effectId?.StartsWith(ActiveSpellDuelPrefix, StringComparison.Ordinal) == true);
         return marker is null ? null : marker[ActiveSpellDuelPrefix.Length..];
     }
 
@@ -585,9 +586,6 @@ public sealed record PowerModifierLedgerEntry
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ChosenNegativeMightContext? ChosenNegativeMight { get; init; }
 
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public CeasedSelfAbilitySource? CeasedSource { get; init; }
-
     private static string NormalizeText(string? value)
     {
         return string.IsNullOrWhiteSpace(value) ? string.Empty : value.Trim();
@@ -801,6 +799,8 @@ public interface IMatchSession
         CancellationToken cancellationToken);
 
     SnapshotDto SnapshotFor(string playerId);
+
+    RewindTargetListDto ReadRewindTargets(string playerId);
 
     long? TickForSeatedPlayer(string playerId);
     ValueTask RenamePlayerAsync(string oldPlayerId, string newPlayerId, CancellationToken cancellationToken) =>
@@ -1175,6 +1175,9 @@ public sealed record MatchSessionOptions(
 
 public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
 {
+    // A test registry can reproduce a deal without putting the seed in client options or changing recovery.
+    internal Func<long>? PairOpeningSeed { private get; init; }
+
     private readonly RoomPasswordChecks passwordChecks;
     private readonly IRuleEngine ruleEngine;
     private readonly IMatchJournal journal;
@@ -1712,7 +1715,8 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         MatchSession? committed = null;
         try
         {
-            var session = new MatchSession(roomId, ruleEngine, journal, playerStore, options, timeProvider);
+            var session = new MatchSession(roomId, ruleEngine, journal, playerStore, options, timeProvider,
+                PairOpeningSeed?.Invoke());
             var (first, second) = await session.SeatNewPairAsync(firstPlayer, secondPlayer, cancellationToken).ConfigureAwait(false);
             committed = session;
             return new(session, first, second);
@@ -1890,6 +1894,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
                 $"match recovery returned room {recovery.RoomId} for requested room {canonicalRoomId}");
         }
 
+        var initial = recovery.IsDevelopmentResume ? recovery.ReplayInitialState : null;
         var validationErrors = MatchRecoveryValidator.Validate(
             recovery.RoomId,
             recovery.LastEventSequence,
@@ -1899,8 +1904,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
             recovery.AuthoritativeState,
             recovery.CurrentTick,
             recovery.SpectatorReplayFrame,
-            recovery.IsDevelopmentResume ? recovery.ReplayInitialState?.Tick ?? 0 : 0,
-            recovery.IsDevelopmentResume ? recovery.ReplayInitialState?.Seats : null);
+            initial?.Tick ?? 0, initial?.Seats, initial?.PendingRuleChoice);
         if (validationErrors.Count > 0)
         {
             logRecoveryFailure?.Invoke(roomId, recovery.LastEventSequence,

@@ -89,8 +89,7 @@ public sealed partial class CoreRuleEngine
             && (context.Kind is "COMBAT_MIGHT" or CombatMightDamageKind or CombatKeywordDoubleKind or "STANDBY_DEFEND" or "ATTACK_DECK_PLAY" or AttackGraveyardBanishKind or "RECYCLE_BOON" or AttackAreaDamageKind
                 ? (!context.SourceCeasedToExist || context.SourceTokenFactoryCardNo is not null)
                     && (context.SourceTokenFactoryCardNo is null
-                        || P6TokenFactoryCatalog.TryGetByCardNo(context.SourceTokenFactoryCardNo, out var token)
-                            && token.Tags.Contains(CardObjectTags.UnitCard))
+                        || P6TokenFactoryCatalog.IsTokenFactory(context.SourceTokenFactoryCardNo))
                 : context.SourceTokenFactoryCardNo is null && !context.SourceCeasedToExist)
             && (cardNo is null || cardNo == context.CardNo)
             && (context.Kind == "RECYCLE_BOON" ? HasRecycledCardBoon(context.CardNo) && context.RecycledBoon is { CardCount: > 0, CapturedTick: >= 0, FaceRevision: >= 0 }
@@ -404,23 +403,14 @@ public sealed partial class CoreRuleEngine
         var mana = item.FieldContext?.Kind == PaidUnitStunKind ? PaidUnitStunSpec(item.FieldContext.CardNo)!.ManaCost!.Value : 0;
         var experience = item.FieldContext?.Kind == AttackMightDamageKind
             ? AttackMightDamageSpec(item.FieldContext.CardNo)!.ExperienceCost!.Value : 0;
-        var highCostPowerByTrait = item.HighCostPlayObserver is { } highCostPayment
-            && HighCostPlaysSourceFromGraveyard(highCostPayment.CardNo)
-            && HighCostPlaySpec(highCostPayment.CardNo) is { PowerCost: > 0, PowerCostTrait: { } trait }
-            ? new Dictionary<string, int>(StringComparer.Ordinal) { [trait] = HighCostPlaySpec(highCostPayment.CardNo)!.PowerCost!.Value }
-            : new Dictionary<string, int>(StringComparer.Ordinal);
-        var highCostMana = item.HighCostPlayObserver is { } highCostManaPayment
-            && HighCostPlaysSourceFromGraveyard(highCostManaPayment.CardNo)
-            ? HighCostPlaySpec(highCostManaPayment.CardNo)?.ManaCost ?? 0
-            : 0;
-        if (tax > 0 || mana > 0 || highCostMana > 0 || experience > 0 || item.HighCostPlayObserver is not null)
+        if (tax > 0 || mana > 0 || experience > 0 || item.HighCostPlayObserver is not null)
         {
             // CN 355.10.c.1 / 405.2: choose targets before paying all costs;
             // a player may decline a triggered skill that has any cost.
             var payment = new PendingPaymentState("TRIGGER-WARD:" + item.StackItemId, TriggerTargetCostWindow, item.ControllerId,
-                manaCost: checked(mana + highCostMana), powerCost: tax, powerCostByTrait: highCostPowerByTrait, legalPaymentChoiceIds: ["PAY", "DECLINE"], reason: item.HighCostPlayObserver is not null
+                manaCost: mana, powerCost: tax, legalPaymentChoiceIds: ["PAY", "DECLINE"], reason: item.HighCostPlayObserver is not null
                     ? HighCostPlaysSourceFromGraveyard(item.HighCostPlayObserver.CardNo)
-                        ? $"支付 {highCostMana} 法力和 {string.Join("、", highCostPowerByTrait.Select(entry => $"{entry.Value} {RuneTraitLabel(entry.Key)}符能"))}，或放弃从废牌堆打出此牌。"
+                        ? GraveyardPlayConfirmation(item.HighCostPlayObserver.CardNo)
                         : HighCostSetsSourceBasePower(item.HighCostPlayObserver.CardNo)
                             ? "确认让来源本回合基础战力变为所打出卡牌的法力费用，或放弃。"
                             : $"横置来源并支付 {tax} 任意符能，或放弃此触发技能。"
@@ -432,7 +422,7 @@ public sealed partial class CoreRuleEngine
                 ["playerId"] = item.ControllerId, ["sourceObjectId"] = item.StandbyObserver?.Unit is not null || item.UnitEvent is not null || item.ReadyObjectTrigger is not null || NeedsLastBreathHereTarget(item) || HasTargetedMovementSkill(item) || item.HighCostPlayObserver is not null || item.FieldContext?.Kind is PaidUnitStunKind or PaidUnitDestroyKind or EmpoweredAttackDestroyKind or AttackWeaponDamageKind or AttackRallyKind or DisarmKind
                     ? ResolutionResult.VisibleObjectIdForViewer(state, item.SourceObjectId, ProjectionViewers.Spectator) : item.SourceObjectId,
                 ["stackItemId"] = item.StackItemId, ["paymentId"] = payment.PaymentId,
-                ["paymentWindow"] = payment.PaymentWindow, ["manaCost"] = checked(mana + highCostMana), ["powerCost"] = tax,
+                ["paymentWindow"] = payment.PaymentWindow, ["manaCost"] = mana, ["powerCost"] = tax,
                 ["targetObjectIds"] = selected.ToArray() });
             if (experience > 0) opened = opened with { Payload = new Dictionary<string, object?>(opened.Payload) {
                 ["experienceCost"] = experience } };
@@ -473,12 +463,12 @@ public sealed partial class CoreRuleEngine
         {
             if (!CanPayHighCostExhaustion(state, item))
                 return RejectWithCorePrompts(state, HighCostPlaysSourceFromGraveyard(highCost.CardNo)
-                    ? "废牌堆来源已无法支付触发费用。" : "来源已无法支付横置费用。", ErrorCodes.InvalidTarget);
+                    ? "此牌已不在废牌堆中。" : "来源已无法支付横置费用。", ErrorCodes.InvalidTarget);
             var source = state.CardObjects[item.SourceObjectId];
             if (!HighCostSetsSourceBasePower(highCost.CardNo) && !HighCostPlaysSourceFromGraveyard(highCost.CardNo))
                 next = next with { CardObjects = new Dictionary<string, CardObjectState>(next.CardObjects) {
                     [source.ObjectId] = ExhaustForInstruction(next.PlayerZones, next.CardObjects, source) } };
-            item = item with { HighCostPlayObserver = highCost with { Paid = true } };
+            if (!highCost.PlayConfirmed) item = item with { HighCostPlayObserver = highCost with { Paid = true } };
             if (!HighCostSetsSourceBasePower(highCost.CardNo) && !HighCostPlaysSourceFromGraveyard(highCost.CardNo))
                 events.Add(new("SOURCE_EXHAUSTED", "支付触发技能横置费用", new Dictionary<string, object?> {
                     ["playerId"] = item.ControllerId,

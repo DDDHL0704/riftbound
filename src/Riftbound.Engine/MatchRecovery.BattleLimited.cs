@@ -105,8 +105,8 @@ public static partial class MatchRecoveryValidator
                         && role.Role != "PLAYER_DEFENDER" && (!CopyFaceTimeline.Valid(state, source)
                             || CopyFaceTimeline.FaceAt(source, role.FaceRevision, role.AcquiredAtTick) != role.SourceFace)))
                 errors.Add("invalid private battle first-role binding");
-            if (role.TokenFactoryCardNo is { } factory && (!P6TokenFactoryCatalog.TryGetByCardNo(factory, out var token)
-                || !token.Tags.Contains(CardObjectTags.UnitCard))) errors.Add("invalid battle first-role token factory");
+            if (role.TokenFactoryCardNo is { } factory && !state.TokenHadType(role.SourceObjectId ?? "", role.SourceGeneration, factory))
+                errors.Add("invalid battle first-role token factory");
             if (!state.CardObjects.ContainsKey(role.SourceObjectId ?? "") && role.TokenFactoryCardNo is null)
                 errors.Add("missing ordinary battle first-role source");
         }

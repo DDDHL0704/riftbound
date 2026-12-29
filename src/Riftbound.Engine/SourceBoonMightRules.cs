@@ -75,8 +75,9 @@ public sealed partial class CoreRuleEngine
             if (c.CeasedSource is not null || current.ObjectGeneration < c.Source.Generation
                 || current.TokenFactoryCardNo != c.TokenFactoryCardNo) return false;
         }
-        else if (!P6TokenFactoryCatalog.IsUnitTokenFactory(c.TokenFactoryCardNo)
-            || c.CeasedSource is not { } ceased || ceased.Source != c.Source || ceased.CardNo != c.CardNo
+        else if (c.TokenFactoryCardNo is null || c.CeasedSource is not { } ceased
+            || !state.WasUnitToken(c.Source.ObjectId, c.CardNo, c.Source.Generation, c.TokenFactoryCardNo, ceased.DepartedTick)
+            || ceased.Source != c.Source || ceased.CardNo != c.CardNo
             || ceased.FaceRevision != c.FaceRevision || ceased.AcquiredTick != c.AcquiredTick
             || ceased.TokenFactoryCardNo != c.TokenFactoryCardNo || ceased.DepartedTick > state.Tick
             || ceased.DepartedTick < c.AcquiredTick
@@ -95,7 +96,7 @@ public sealed partial class CoreRuleEngine
         var stack = state.StackItems.Select(item => {
             if (item.SourceBoonMight is not { CeasedSource: null } context
                 || !departed.Contains(context.Source.ObjectId)
-                || !P6TokenFactoryCatalog.IsUnitTokenFactory(context.TokenFactoryCardNo)
+                || context.TokenFactoryCardNo is null
                 || !before.CardObjects.TryGetValue(context.Source.ObjectId, out var source)
                 || source.ObjectGeneration != context.Source.Generation
                 || source.TokenFactoryCardNo != context.TokenFactoryCardNo
@@ -146,7 +147,7 @@ public sealed partial class CoreRuleEngine
         var cleanup = RunStateBasedCleanupLoop(state, zones, cards, item, state.RunePools,
             objectLocations: locations, destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn);
         events.AddRange(cleanup.Events);
-        if (P6TokenFactoryCatalog.IsUnitTokenFactory(source.TokenFactoryCardNo) && !cards.ContainsKey(source.ObjectId))
+        if (source.TokenFactoryCardNo is not null && !cards.ContainsKey(source.ObjectId))
         {
             context = context with {
                 BoonCost = context.BoonCost! with { TokenCeasedAtTick = state.Tick + 1 },

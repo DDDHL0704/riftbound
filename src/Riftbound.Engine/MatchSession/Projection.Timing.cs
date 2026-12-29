@@ -607,7 +607,7 @@ public sealed partial record ResolutionResult
     // A public captured skill must not disclose a source's later deck object,
     // including to its owner. An active observation/reveal retains its normal
     // viewer-specific permission; no deck position is inferred from the skill.
-    private static string VisiblePublicSkillSourceObjectIdForViewer(MatchState state, string objectId, string viewer)
+    internal static string VisiblePublicSkillSourceObjectIdForViewer(MatchState state, string objectId, string viewer)
         => state.PlayerZones.Values.Any(zones => zones.MainDeck.Contains(objectId, StringComparer.Ordinal)
                 || zones.RuneDeck.Contains(objectId, StringComparer.Ordinal))
             && !CoreRuleEngine.CanViewObservedDeckCard(state, objectId, viewer)
@@ -798,11 +798,12 @@ public sealed partial record ResolutionResult
         IReadOnlyList<string> visibleObjectIds,
         string viewerPlayerId)
     {
+        var battle = state.BattleState;
         return visibleObjectIds
             .Where(objectId => state.CardObjects.ContainsKey(objectId))
             .ToDictionary(
                 objectId => objectId,
-                objectId => (object?)BuildCardObjectSnapshotView(state, objectId, viewerPlayerId),
+                objectId => (object?)BuildCardObjectSnapshotView(state, battle, objectId, viewerPlayerId),
                 StringComparer.Ordinal);
     }
 
@@ -819,6 +820,19 @@ public sealed partial record ResolutionResult
             || location?.Zone is not ("BASE" or "BATTLEFIELD")) return card.Power;
         return CoreRuleEngine.ResolveCurrentFieldUnitPower(state, card);
     }
+
+    private static int? SnapshotCombatDamage(MatchState state, BattleState battle, CardObjectState card)
+    {
+        if (!battle.IsActive || card.IsFaceDown
+            || !battle.AttackerObjectIds.Contains(card.ObjectId) && !battle.DefenderObjectIds.Contains(card.ObjectId))
+            return null;
+
+        return BattleDamageContribution(state, battle, card.ObjectId);
+    }
+
+    // CN 467.2: a participant can contribute zero damage while keeping its full Might.
+    private static int BattleDamageContribution(MatchState state, BattleState battle, string objectId)
+        => Math.Max(0, CoreRuleEngine.ResolveAssignmentBattleCombatPower(state, battle, objectId, out _, out _));
 
     private static Dictionary<string, object?> BuildObjectLocationSnapshotView(
         ObjectLocationState location,
@@ -965,6 +979,8 @@ public sealed partial record ResolutionResult
 
         if (state.PendingPayment is not null)
         {
+            var payment = CoreRuleEngine.CurrentTriggerPayment(state, state.PendingPayment);
+            if (payment != state.PendingPayment) state = state with { PendingPayment = payment };
             return state.Seats.Keys.ToDictionary(playerId => playerId, playerId => ActionPromptBuilder.Build(
                 state,
                 playerId,
@@ -1142,7 +1158,7 @@ public sealed partial record ResolutionResult
             && state.PendingPayment is null
             && state.PendingHandChoice is null
             && state.PendingCardChoice is null
-            && string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
+            && CoreRuleEngine.IsBattlefieldTaskPhase(state)
             && string.Equals(state.TimingState, TimingStates.NeutralClosed, StringComparison.Ordinal)
             && !string.IsNullOrWhiteSpace(state.PriorityPlayerId)
             && state.BattleState.IsActive

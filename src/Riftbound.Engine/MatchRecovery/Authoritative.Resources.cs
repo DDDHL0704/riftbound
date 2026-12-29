@@ -253,7 +253,7 @@ public static partial class MatchRecoveryValidator
                 || suspended.PassedFocusPlayerIds.Count >= authoritativeState.Seats.Count
                 || suspended.PassedFocusPlayerIds.Distinct(StringComparer.Ordinal).Count() != suspended.PassedFocusPlayerIds.Count
                 || suspended.PassedFocusPlayerIds.Any(id => id == suspended.FocusPlayerId || !authoritativeState.Seats.ContainsKey(id))
-                || authoritativeState.Status != MatchStatuses.InProgress || authoritativeState.Phase != MatchPhases.Main
+                || authoritativeState.Status != MatchStatuses.InProgress || !CoreRuleEngine.IsBattlefieldTaskPhase(authoritativeState)
                 || authoritativeState.TimingState != TimingStates.SpellDuelClosed || authoritativeState.FocusPlayerId is not null
                 || authoritativeState.StackItems.Count == 0 && authoritativeState.TriggerQueue.Count == 0
                     && authoritativeState.PendingHandChoice is null && authoritativeState.PendingCardChoice is null
@@ -1429,6 +1429,14 @@ public static partial class MatchRecoveryValidator
             authoritativeState.ExtraTurnPlayerId,
             seatPlayerIds,
             errors);
+        ValidateAuthoritativeStateOptionalPlayerPointer("resume turn player", authoritativeState.ResumeTurnPlayerId, seatPlayerIds, errors);
+        if (authoritativeState.PlayerTurnsStarted is { } turns && (!seatPlayerIds.SetEquals(turns.Keys)
+            || turns.Values.Any(count => count < 0) || turns.Values.Sum(count => (long)count) != authoritativeState.TurnNumber
+            || turns.GetValueOrDefault(authoritativeState.TurnPlayerId) < 1))
+            errors.Add("player turn counts must cover the seats and include the current turn");
+        if (authoritativeState.ExtraTurnTail is { } tail && (authoritativeState.ExtraTurnPlayerId is null
+            || tail.Count == 0 || tail.Any(id => !seatPlayerIds.Contains(id))))
+            errors.Add("extra turn tail requires a head and seated players");
         ValidateAuthoritativeStatePlayerList(
             "ready player",
             authoritativeState.ReadyPlayerIds,
@@ -1499,14 +1507,14 @@ public static partial class MatchRecoveryValidator
         ValidateAuthoritativeStateCardObjectValues(authoritativeState.CardObjects, errors);
         foreach (var (id, card) in authoritativeState.CardObjects)
             if (card is not null && card.MovementCountThisTurn > 0
-                && (!card.Tags.Contains(CardObjectTags.UnitCard)
+                && (!CopyCharacteristics.HadType(card, CardObjectTags.UnitCard)
                     || !authoritativeState.PlayerZones.Values.Any(z => z.Base.Contains(id) || z.Battlefields.Contains(id))))
                 errors.Add($"authoritative state card object {id} movement count requires a unit on the field");
         foreach (var (id, card) in authoritativeState.CardObjects)
             if (card?.DamageMarkedByPlayerIds is { } players && (players.Count == 0 || card.Damage <= 0
                 || players.Count > card.Damage || players.Any(player => player is null || !seatPlayerIds.Contains(player))
                 || !players.SequenceEqual(players.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
-                || !card.Tags.Contains(CardObjectTags.UnitCard)
+                || !CopyCharacteristics.HadType(card, CardObjectTags.UnitCard)
                 || !authoritativeState.PlayerZones.Values.Any(z => z.Base.Contains(id) || z.Battlefields.Contains(id))))
                 errors.Add($"authoritative state card object {id} has invalid damage marking players");
         foreach (var (id, card) in authoritativeState.CardObjects)

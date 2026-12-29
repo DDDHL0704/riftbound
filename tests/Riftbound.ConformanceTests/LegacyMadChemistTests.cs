@@ -8,7 +8,7 @@ internal static class MadChemistPreview
 {
     internal const string Original = "LGC·205/239", Alternate = "LGC·252/239";
 
-    // fest-13.jpg shows both prints. Keep the physical number on the source
+    // LGC 205 / 252. Keep the physical number on the source
     // while sharing the same end-step condition, target and counter instruction.
     internal static readonly UnitEventAbilitySpec Skill = new(TurnDeathScope.FriendlyTokenEnd,
         MightCounterRules.PutOnFriendly, 1, SourceInLegendZone: true);
@@ -18,7 +18,7 @@ internal static class MadChemistPreview
     internal static async Task<OfficialCard> Print(string no)
     {
         var preview = await OfficialCardCatalogLoader.LoadFromFileAsync(
-            Path.Combine(AppContext.BaseDirectory, "Fixtures", "lgc.en-US.json"));
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "lgc.json"));
         return Assert.Single(preview.Cards, c => c.CardNo == no);
     }
 }
@@ -31,7 +31,7 @@ public sealed class LegacyMadChemistTests
         var original = await MadChemistPreview.Print(MadChemistPreview.Original);
         var alternate = await MadChemistPreview.Print(MadChemistPreview.Alternate);
         var unit = Assert.Single(FunctionalUnitBuilder.Build([original, alternate]));
-        Assert.Equal("Mad Chemist", unit.Name);
+        Assert.Equal("炼金术士", unit.Name);
         Assert.Equal("传奇", unit.Category);
         Assert.NotEqual(original.FrontImage, alternate.FrontImage);
         Assert.Null(TurnDeathScope.Current);
@@ -39,8 +39,8 @@ public sealed class LegacyMadChemistTests
         {
             Assert.All(unit.Cards, card =>
             {
-                Assert.Equal("Singed", card.Hero);
-                Assert.Equal("At the end of each turn, if a friendly token died this turn → Put a +1 [Might] counter on a friendly unit.", card.CardEffect);
+                Assert.Equal("辛吉德", card.Hero);
+                Assert.Equal("在每个回合结束时，如果在本回合内有友方指示物被摧毁→在一名友方单位上放置一个+1{{S}}计数标。", card.CardEffect);
                 Assert.Same(MadChemistPreview.Skill, preview.Find(card.CardNo));
             });
         }

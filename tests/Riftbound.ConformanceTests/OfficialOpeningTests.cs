@@ -166,7 +166,8 @@ public sealed class OfficialOpeningTests
             SessionOptions = new MatchSessionOptions(false, format),
             PlayerDecklists = new Dictionary<string, OfficialDecklist> { ["P1"] = deck, ["P2"] = invalid }
         };
-        var session = new MatchSession(initial, new CoreRuleEngine(), NoopMatchJournal.Instance);
+        var journal = new RecordingMatchJournal();
+        var session = new MatchSession(initial, new CoreRuleEngine(), journal);
 
         var opponent = await session.ReadyAsync("P1", "ready-opponent", null, default);
         Assert.False(opponent.Accepted);
@@ -179,6 +180,8 @@ public sealed class OfficialOpeningTests
         Assert.Contains($"《{OfficialCardSourceIdentityGroups.DisplayName(misplacedCard)}》必须是符文牌", owner.ErrorMessage);
         Assert.Empty(owner.Events);
         Assert.Empty(opponent.Events);
+        Assert.Equal([opponent.ErrorMessage, owner.ErrorMessage], journal.Entries.Select(e => e.ErrorMessage));
+        Assert.All(journal.Entries, e => Assert.False(e.Accepted));
         Assert.Equal(MatchStateHasher.Hash(initial), MatchStateHasher.Hash(owner.State));
         Assert.Equal(MatchStateHasher.Hash(initial), MatchStateHasher.Hash(opponent.State));
     }

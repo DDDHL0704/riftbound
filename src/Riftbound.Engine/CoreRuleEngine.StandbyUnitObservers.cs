@@ -108,7 +108,7 @@ public sealed partial class CoreRuleEngine
         if (birth.CeasedSource is { } ceased)
         {
             if (birth.SourceTokenFactoryCardNo is not { } factory || state.CardObjects.ContainsKey(sourceId)
-                || !P6TokenFactoryCatalog.TryGetByCardNo(factory, out var token) || !token.Tags.Contains(CardObjectTags.UnitCard)
+                || !state.TokenHadType(sourceId, context.Source.Generation, factory)
                 || ceased.CardNo != context.CardNo || ceased.Tick < birth.CapturedTick || ceased.Tick > state.Tick) return false;
         }
         else if (!state.CardObjects.TryGetValue(sourceId, out var current)

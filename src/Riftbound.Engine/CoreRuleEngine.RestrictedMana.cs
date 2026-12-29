@@ -38,7 +38,6 @@ public sealed partial class CoreRuleEngine
         if (!CanActivateReactionResourceSkill(state, intent.PlayerId))
             return RejectWithCorePrompts(state, "当前没有使用反应资源技能的行动权。", ErrorCodes.PhaseNotAllowed);
         if (command.TargetObjectIds.Count != 0 || command.OptionalCosts is { Count: > 0 }
-            || !string.IsNullOrWhiteSpace(command.AbilityInstanceId)
             || !CanUseLuxSpellOnlyResourceSource(state, intent.PlayerId, command.SourceObjectId))
             return RejectWithCorePrompts(state, "请选择具有此技能的己方活跃场上拉克丝。", ErrorCodes.InvalidTarget);
         if (!CanGainSpellOnlyMana(state.RunePools.GetValueOrDefault(intent.PlayerId, RunePool.Empty), P4ActivatedAbilityCatalog.LuxGeneratedMana))

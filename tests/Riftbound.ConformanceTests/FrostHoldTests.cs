@@ -171,7 +171,7 @@ public sealed class FrostHoldTests
     {
         var state = Position();
         state = state with { CardObjects = new Dictionary<string,CardObjectState>(state.CardObjects) {
-            ["OTHER"] = state.CardObjects["OTHER"] with { CardNo = "UNL-212/219" } } };
+            ["OTHER"] = state.CardObjects["OTHER"] with { CardNo = "UNL-212/219", ControllerId = "P1" } } };
         var opened = await Start(state); state = opened.State;
         Assert.Equal(2,state.TriggerQueue.Count); Restore(state);
         var queue = state.TriggerQueue.ToArray();

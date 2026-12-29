@@ -15,11 +15,11 @@ public sealed class LegacyUpgradeTests
     private static async Task<OfficialCard> Print()
     {
         var preview = await OfficialCardCatalogLoader.LoadFromFileAsync(
-            Path.Combine(AppContext.BaseDirectory, "Fixtures", "lgc.en-US.json"));
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "lgc.json"));
         return Assert.Single(preview.Cards, c => c.CardNo == Upgrade);
     }
 
-    // fest-05.jpg: the spell itself has no targets. "Then do this" opens a new skill.
+    // LGC 214: the spell itself has no targets. "Then do this" opens a new skill.
     private static PreviewSpellScope Open(OfficialCard card, string scrap = Scrap) => new(card,
         new(Upgrade, card.CardName, card.Energy!.Value, Effect, 0, 0,
             CreatedBaseEquipmentTokenCount: 2, CreatedBaseEquipmentTokenName: "Scrap",
@@ -40,7 +40,7 @@ public sealed class LegacyUpgradeTests
                 ["SPELL"] = new("P1", "HAND") } };
     }
 
-    // Full accepted event stream, including the second selection. The cost is asked for once the target is locked.
+    // Full event stream on main d7874e990, including the second selection. The cost is asked for once the target is locked.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -58,7 +58,7 @@ public sealed class LegacyUpgradeTests
             Assert.NotNull(game.State.CardObjects[id].LegendEquipmentUnit);
         }
         Assert.Null(game.State.CardObjects["GEAR"].LegendEquipmentUnit);
-        Assert.Equal("af5e65acfd4c71f36e78143f7d57cd8d90575d1207fedd9cbb642c7c3328b41f",
+        Assert.Equal("ce737be315acd86e38eae61dff88c5bdd8347c3b36674f18911f70800d2e44bb",
             MatchStateHasher.HashValue(game.Events()));
         await game.Replay();
     }
@@ -171,9 +171,12 @@ public sealed class LegacyUpgradeTests
     public async Task PreviewCannotBePlayedOutsideScopeOrTargetGearBeforeCreation()
     {
         var print = await Print();
-        Assert.Equal("Upgrade!!!", print.CardName);
-        Assert.Equal("Heimerdinger", print.Hero);
-        Assert.StartsWith("Create two Scrap gear tokens (ready), then do this → Choose any number of gear you control. They become 3 [Might] gear units this turn.", print.CardEffect);
+        Assert.Equal("升级！！！", print.CardName);
+        Assert.Equal(["专属法术"], print.CardCategoryNameList);
+        Assert.Equal("黑默丁格", print.Hero);
+        Assert.Equal("创建两个（活跃的）“零件”装备指示物。\n"
+            + "然后进行一次→选择任意数量你控制的装备。它们在本回合内变为3{{S}}的装备单位。\n"
+            + "（“零件”具有“{{反应}}{{横置}}，摧毁此牌：{{获得}}{{1}}。”）", print.CardEffect);
         var initial = Position(print);
         await Reject(initial, "P1", new PlayCardCommand("SPELL", Upgrade, []));
         using (Open(print))

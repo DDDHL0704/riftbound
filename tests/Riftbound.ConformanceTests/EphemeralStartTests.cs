@@ -150,7 +150,8 @@ public sealed class EphemeralStartTests
     public async Task CopiedLeblancTokenCeasesButCapturedLastBreathKeepsTwoDraws()
     {
         var s=Position();s=s with {CardObjects=new Dictionary<string,CardObjectState>(s.CardObjects) {
-            ["E"]=s.CardObjects["E"] with {CardNo="UNL-172/219",TokenFactoryCardNo=P6TokenFactoryCatalog.ImageTokenCardNo} }};
+            ["E"]=s.CardObjects["E"] with {CardNo="UNL-172/219"} }};
+        s = TargetedPowerAbilitySourceContinuityTests.AsCopy(s, "E");
         var death=await Top((await Start(s)).State);Assert.False(death.State.CardObjects.ContainsKey("E"));
         Assert.Equal("UNL-172/219",Assert.Single(death.State.StackItems).CardNo);Restore(death.State);
         var done=await TurnSequenceTestDriver.Complete(death);Assert.Equal(3,done.State.PlayerZones["P1"].Hand.Count);Restore(done.State);

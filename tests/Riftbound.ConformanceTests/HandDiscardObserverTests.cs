@@ -158,13 +158,10 @@ public sealed class HandDiscardObserverTests
             ["SECOND"] = s.CardObjects["SECOND"] with { IsExhausted = true } } };
         var game = new Driver(s); await game.Act("P1", new PlayCardCommand("REWIND", "OGN·201/298", []));
         await game.Top();
-        var queued = game.State.TriggerQueue;
-        Assert.Equal(2, queued.Count); Assert.All(queued, t => Assert.NotNull(t.HandDiscardObserver));
-        var ordering = ResolutionResult.BuildPrompts(game.State).Single(p => p.Value.Actionable && p.Value.Actions.Contains(CommandTypes.OrderTriggers));
-        var metadata = JsonSerializer.SerializeToElement(ordering.Value, new JsonSerializerOptions(JsonSerializerDefaults.Web))
-            .GetProperty("candidates").EnumerateArray().Single(c => c.GetProperty("action").GetString() == CommandTypes.OrderTriggers && c.GetProperty("enabled").GetBoolean())
-            .GetProperty("metadata");
-        await game.Act(ordering.Key, new OrderTriggersCommand(OrderedTriggerIds: metadata.GetProperty("orderedTriggerIds").EnumerateArray().Select(v => v.GetString()!).ToArray()));
+        Assert.Empty(game.State.TriggerQueue);
+        Assert.Equal(2, game.State.StackItems.Count);
+        Assert.All(game.State.StackItems, t => Assert.NotNull(t.HandDiscardObserver));
+        Assert.Equal(new[] { "P1", "P2" }, game.State.StackItems.Select(i => i.ControllerId));
         var triggers = game.State.StackItems.Where(i => i.HandDiscardObserver is not null).ToArray();
         Assert.Equal(2, triggers.Length);
         Assert.True(game.State.CardObjects["JINX"].IsExhausted); Assert.True(game.State.CardObjects["SECOND"].IsExhausted);

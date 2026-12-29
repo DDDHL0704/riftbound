@@ -74,10 +74,10 @@ public sealed class LilliaTokenPlayTriggerTests
         await game.Replay();
     }
 
-    // All accepted events, including order and payloads, on 5af63d0ed.
+    // All accepted events, including order and payloads, on main d7874e990.
     [Theory]
-    [InlineData("UNL-058/219", "1a3b4555b7f28dcecfbc1a405065b4cd1483253c8d15a6b4e1853e5a444b2e63")]
-    [InlineData("UNL-058a/219", "206301b745cbe92f70863188e97b21d41108f1fe5723bbcdaedc60271681953c")]
+    [InlineData("UNL-058/219", "b94911c5f446df332d5443ee99c8e6be3e55e4fb5cc0f7961d9b595409df6011")]
+    [InlineData("UNL-058a/219", "b815daff42bc95e5a54052f0bb49aaeee6570ea915d1728ebe9d2b722d6b5c7b")]
     public async Task EveryUnitTokenInOneInstructionEarnsItsOwnAdditiveSkill(string no, string expected)
     {
         var initial = VenConditionalPlayCostTests.Place(Position(no), "BURST", "UNL-069/219", "P1", "HAND");

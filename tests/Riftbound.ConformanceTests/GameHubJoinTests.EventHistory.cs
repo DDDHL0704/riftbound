@@ -57,6 +57,118 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
+    public async Task CityReadyBeforeRegistrationStaysRejectedAfterColdReplay()
+    {
+        var run = await CityRun.Create(OpeningRules.S5CityMode1, practice: false);
+        var (deck, reserve) = await CityDeck();
+        await CheckColdRetry(run, "alice", new ReadyCommand(), async () =>
+        {
+            await run.Act("alice", CityCommand(deck, reserve));
+            await run.Act(run.Other, CityCommand(deck, reserve));
+            Assert.Contains("READY", run.Live.PromptFor("alice").EnabledActions());
+        }, ErrorCodes.PhaseNotAllowed);
+        await run.Act("alice", new ReadyCommand());
+    }
+
+    [Fact]
+    public async Task RetryingLastDeckAtSameTickDoesNotSendPreparationOverMulligan()
+    {
+        var run = await CityRun.Create(OpeningRules.Standard, practice: false);
+        var (deck, _) = await CityDeck();
+        var submit = new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo, deck.MainDeck, deck.RuneDeck, deck.Battlefields);
+        await run.Act("alice", submit);
+        await CheckColdRetry(run, run.Other, submit, async () =>
+        {
+            var tick = run.State.Tick;
+            await run.Act("alice", new ReadyCommand());
+            await run.Act(run.Other, new ReadyCommand());
+            Assert.Equal(tick, run.State.Tick);
+            Assert.Equal(MatchPhases.Mulligan, run.State.Phase);
+        });
+    }
+
+    [Fact]
+    public async Task RetryingFirstGameMulliganInGameTwoKeepsOriginalSummary()
+    {
+        var run = await CityRun.Create(OpeningRules.Standard, practice: false, bestOf: 3);
+        var (deck, reserve) = await CityDeck();
+        await ChooseCitySeriesOrder(run, "alice");
+        foreach (var player in new[] { "alice", run.Other })
+        {
+            await run.Act(player, CityCommand(deck, reserve));
+            await run.Act(player, new ChooseSeriesBattlefieldCommand(deck.Battlefields[0]));
+        }
+        await run.Act("alice", new ReadyCommand());
+        await run.Act(run.Other, new ReadyCommand());
+        await CheckColdRetry(run, "alice", new MulliganCommand([]), async () =>
+        {
+            await run.Act(run.Other, new MulliganCommand([]));
+            await run.Act(run.Other, new SurrenderCommand());
+            Assert.Equal(2, run.Live.SnapshotFor("alice").Series!.GameNumber);
+        });
+    }
+
+    private static async Task CheckColdRetry(CityRun run, string player, GameCommand command, Func<Task> advance,
+        string? rejection = null)
+    {
+        Assert.True(run.Live.RewindAllowed);
+        var room = run.State.RoomId;
+        var raw = CityRaw(command);
+        var hub = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "original", run.Registry, authenticatedHandle: player);
+        var first = await hub.SubmitIntent(room, player, "original", raw);
+        Assert.Equal(rejection is null, first.Accepted);
+        Assert.Equal(rejection, first.ErrorCode);
+        if (command is MulliganCommand)
+        {
+            Assert.NotEmpty(first.Followup!.EventRefs!);
+            Assert.True(first.Followup.PromptCount > 0);
+        }
+        await advance();
+        await run.Cold();
+        var count = run.Journal.Entries.Count;
+        var clients = new RecordingHubClients();
+        var retry = await CreateHub(clients, new RecordingGroupManager(), "retry", run.Registry, authenticatedHandle: player)
+            .SubmitIntent(room, player, "original", raw);
+        Assert.Equal(JsonSerializer.Serialize(first), JsonSerializer.Serialize(retry));
+        AssertNoCommandPush(clients);
+        Assert.Equal(count, run.Journal.Entries.Count);
+    }
+
+    [Fact]
+    public async Task RestoredNonRewindReceiptKeepsTheOriginalBatchWithoutPublishingAnotherView()
+    {
+        var engine = new CoreRuleEngine();
+        var clock = new MatchClockTests.TestClock();
+        var (session, started, journal) = await MatchClockTests.OpenAsync(engine, clock);
+        Assert.False(session.RewindAllowed);
+        var player = started.State.ActivePlayerId!;
+        var room = session.RoomId;
+        var raw = CityRaw(new MulliganCommand([]));
+        var hub = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "first",
+            new FixedMatchSessionRegistry(session), authenticatedHandle: player);
+        var receipt = await hub.SubmitIntent(room, player, "keep", raw);
+        Assert.True(receipt.Accepted, receipt.Message);
+        Assert.NotEmpty(receipt.Followup!.EventRefs!);
+        var other = player == "alice" ? "bob" : "alice";
+        var later = await session.SubmitAsync(other, "keep", new MulliganCommand([]), null, default);
+        Assert.True(later.Accepted, later.ErrorMessage);
+        Assert.True(later.ServerTick > receipt.ServerTick);
+
+        var frame = MatchClockTests.Frame(journal, later.State);
+        var cold = new InMemoryMatchSessionRegistry(engine, journal, new MatchClockTests.RecoveryStore(frame),
+            NoopMatchPlayerStore.Instance, MatchSessionOptions.Default, timeProvider: clock);
+        var restored = await cold.GetOrCreateAsync(room, default);
+        var count = journal.Entries.Count;
+        var clients = new RecordingHubClients();
+        var retry = await CreateHub(clients, new RecordingGroupManager(), "retry", cold, authenticatedHandle: player)
+            .SubmitIntent(room, player, "keep", raw);
+        Assert.Equal(JsonSerializer.Serialize(receipt), JsonSerializer.Serialize(retry));
+        AssertNoCommandPush(clients);
+        Assert.Equal(later.ServerTick, restored.SnapshotFor(player).Tick);
+        Assert.Equal(count, journal.Entries.Count);
+    }
+
+    [Fact]
     public async Task EventHistoryMatchesLiveBatchesAndPaginatesAcrossMatchingTicks()
     {
         const string room = "event-history-live";
@@ -81,6 +193,15 @@ public sealed partial class GameHubJoinTests
         await reconnected.Reconnect(room, "alice", token);
         Assert.Single(reconnectClients.CallerClient.JoinedMessages);
         Assert.Empty(reconnectClients.CallerClient.EventMessages);
+
+        var targets = await reconnected.RequestRewindTargets(room);
+        Assert.Null(targets.Error);
+        Assert.NotEmpty(targets.Targets);
+        var view = Assert.IsType<SnapshotDto>(Assert.Single(reconnectClients.CallerClient.Snapshots).Payload);
+        Assert.Equal(view.Tick, targets.Tick);
+        Assert.Equal(view.RewindTargets!, targets.Targets);
+        Assert.Equal(targets.Targets.Count, view.RewindTargetCount);
+        Assert.Equal(targets.Targets[^1].Step, view.LastRewindTargetStep);
 
         var first = await reconnected.RequestEventHistory(room, 0, 1);
         Assert.Null(first.Error);
@@ -200,6 +321,11 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(ErrorCodes.PlayerNotInRoom, (await alice.RequestEventHistory("unknown", 0, 100)).Error?.Code);
         Assert.Equal(ErrorCodes.InvalidPayload, (await alice.RequestEventHistory(room, -1, 100)).Error?.Code);
         Assert.Equal(ErrorCodes.InvalidPayload, (await alice.RequestEventHistory(room, 0, 101)).Error?.Code);
+        Assert.Equal(ErrorCodes.AuthenticationRequired, (await anonymous.RequestRewindTargets(room)).Error?.Code);
+        Assert.Equal(ErrorCodes.PlayerNotInRoom, (await outsider.RequestRewindTargets(room)).Error?.Code);
+        Assert.Equal(ErrorCodes.PlayerNotInRoom, (await otherConnection.RequestRewindTargets(room)).Error?.Code);
+        Assert.Equal(ErrorCodes.PlayerNotInRoom, (await alice.RequestRewindTargets("unknown")).Error?.Code);
+        Assert.Empty((await alice.RequestRewindTargets(room)).Targets);
         Assert.Null(await registry.FindAsync("unknown", default));
         Assert.Equal(before, MatchStateHasher.HashValue(session.SnapshotFor("alice")));
         Assert.Equal(rowCount, journal.Entries.Count);
@@ -207,6 +333,7 @@ public sealed partial class GameHubJoinTests
         Assert.Empty(clients.CallerClient.Errors);
         Assert.Empty(clients.GroupClient.AllEventMessages);
         await alice.LeaveRoom();
+        Assert.Equal(ErrorCodes.PlayerNotInRoom, (await alice.RequestRewindTargets(room)).Error?.Code);
         Assert.Equal(ErrorCodes.PlayerNotInRoom, (await alice.RequestEventHistory(room, 0, 100)).Error?.Code);
     }
 }

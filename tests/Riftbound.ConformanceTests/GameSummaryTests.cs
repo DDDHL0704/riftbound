@@ -23,7 +23,7 @@ public sealed class GameSummaryTests
         journal.FailNext = true;
         await Assert.ThrowsAsync<IOException>(() => live.SubmitAsync("P1", "play", play, null, default).AsTask());
         var played = await Submit("P1", "play", play);
-        Assert.Same(played, await Submit("P1", "play", play));
+        Assert.Equal(played with { IsDuplicate = true }, await Submit("P1", "play", play));
         Assert.Single(journal.Entries);
         Assert.All(played.Snapshots.Values, snapshot => Assert.Null(snapshot.GameSummaries));
         await Submit("P1", "pass-1", new PassPriorityCommand());

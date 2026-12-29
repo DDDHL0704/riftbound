@@ -9,7 +9,7 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class LegacyTryndamereTests
 {
-    // Accepted VEN·067 events on 6b22eab88 before adding the preview.
+    // Accepted VEN·067 events on main d7874e990 without the preview.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -28,7 +28,7 @@ public sealed class LegacyTryndamereTests
         await game.Top();
         Assert.Single(game.Events(), e => e.Event.Kind == "SCORE_GAINED");
         Assert.Null(game.State.CardPlays.AbilityPlays);
-        Assert.Equal("617e815f0d8eba10af0fc8709727f206a2806aeabe15ce9f9259621af9b9cfc0",
+        Assert.Equal("dc5292a91bb7eb30800286fe0fd399d7b731cec6b1957c189bde5a42298179ca",
             MatchStateHasher.HashValue(game.Events()));
         await game.Replay();
     }
@@ -39,11 +39,11 @@ public sealed class LegacyTryndamereTests
     private static async Task<OfficialCard> Print()
     {
         var preview = await OfficialCardCatalogLoader.LoadFromFileAsync(
-            Path.Combine(AppContext.BaseDirectory, "Fixtures", "lgc.en-US.json"));
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "lgc.json"));
         return Assert.Single(preview.Cards, c => c.CardNo == No);
     }
 
-    // fest-10.jpg. Count this survival ability only, not other cards or skills.
+    // LGC 029. Count this survival ability only, not other cards or skills.
     private static PreviewCardScope Open(OfficialCard print) => new(print,
         new(No, print.CardName, print.Energy!.Value, "PLAY_GANKING_UNIT", 0, 0,
             PlaysSourceToBaseAsUnit: true, SourceUnitPower: print.Power!.Value, SourceUnitTags: "游走"));
@@ -67,11 +67,10 @@ public sealed class LegacyTryndamereTests
     public async Task OnlyTheReviewedScopeCanPlayThePreview()
     {
         var print = await Print();
-        Assert.Equal("Tryndamere", print.CardName);
-        Assert.Equal("Wrathful", print.SubTitle);
-        Assert.Equal("[Ganking] (I can move from battlefield to battlefield.)\n"
-            + "When I’m dealt damage and survive, if I’m at a battlefield → Put a +1 [Might] counter on me. "
-            + "Then, if this is the third time you’ve played this ability this turn, you gain 1 point.", print.CardEffect);
+        Assert.Equal("泰达米尔", print.CardName);
+        Assert.Equal("怒贯苍穹", print.SubTitle);
+        Assert.Equal("{{游走}}（我可以从战场移动到其他战场。）\n"
+            + "当我受到伤害并存活时，如果我位于战场上→在我身上放置一个+1{{S}}计数标。然后，如果这是你在本回合内第三次打出此技能，则你获得1分。", print.CardEffect);
         var initial = Position(print);
         var play = new PlayCardCommand("UNIT", No, [], Destination: Field);
         await Reject(initial, "P1", play);
@@ -90,6 +89,30 @@ public sealed class LegacyTryndamereTests
         }
         Assert.False(CardBehaviorRegistry.TryGetByCardNo(No, out _));
         await Reject(initial, "P1", play);
+    }
+
+    [Fact]
+    public async Task APreviewUnitKeepsItsPrintedIdentityWhenLeavingAsACopy()
+    {
+        var print = await Print();
+        Assert.False(CopyCharacteristics.IsUnitFace(No));
+        using (Open(print))
+        {
+            var state = Position(print);
+            state = Put(state, "GLASSES", "VEN·137", "P1", "BASE");
+            state = Put(state, "RETURN", "OGN·104/298", "P1", "HAND");
+            var game = new Driver(state);
+            Assert.True(CopyCharacteristics.IsUnitFace(No));
+            await game.PlayQuoted("P1", new PlayCardCommand("UNIT", No, [], Destination: "BASE"));
+            await TokenDepartureTests.CopyWithGlasses(game, "UNIT", "ALLY");
+            await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["UNIT"]));
+            await game.Top();
+            Assert.Contains("UNIT", game.State.PlayerZones["P1"].Hand);
+            Assert.Equal(No, game.State.CardObjects["UNIT"].CardNo);
+            await game.ColdCheckpoint();
+            await game.Replay();
+        }
+        Assert.False(CopyCharacteristics.IsUnitFace(No));
     }
 
     private static async Task Hit(Driver game, int n, string target = "UNIT")

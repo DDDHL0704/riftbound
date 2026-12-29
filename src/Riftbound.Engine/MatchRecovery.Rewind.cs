@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Riftbound.Contracts;
+using static Riftbound.Engine.MatchRecoveryValidator;
 
 namespace Riftbound.Engine;
 
@@ -11,12 +12,14 @@ internal static class RewindRecoveryHistory
     private sealed record Point(long RuleTick, ActionNode? Previous);
 
     internal static (long TickOffset, IReadOnlyList<RecoveredCommand> Commands, IReadOnlyList<RecoveredEvent> Events)
-        RetainedBranch(IReadOnlyList<RecoveredCommand> commands, IReadOnlyList<RecoveredEvent> events, List<string> errors)
+        RetainedBranch(IReadOnlyList<RecoveredCommand> commands, IReadOnlyList<RecoveredEvent> events, List<string> errors,
+            RuleChoiceContinuation? initialChoice = null)
     {
         // Preferences belong to the seat across branches. Only the full command replay needs them.
         if (commands.Any(c => c.CommandType == CommandTypes.SetStopAtEveryWindow))
             commands = commands.Where(c => c.CommandType != CommandTypes.SetStopAtEveryWindow).ToArray();
-        if (!commands.Any(command => command.Accepted && MatchSession.IsRewindCommandType(command.CommandType)))
+        if (!commands.Any(command => command.Accepted && MatchSession.IsRewindCommandType(command.CommandType))
+            && !events.Any(e => e.Event.Kind == CoreRuleEngine.AssemblyCancelled))
             return (0, commands, events);
 
         var points = new Dictionary<long, Point>();
@@ -55,6 +58,14 @@ internal static class RewindRecoveryHistory
 
             var translated = command with { StartedTick = before, CompletedTick = command.CompletedTick - offset };
             tail = new ActionNode(translated, tail);
+            if (eventsBySequence[step].FirstOrDefault()?.Event is { Kind: CoreRuleEngine.AssemblyCancelled } cancelled)
+            {
+                // 358.5 restores the position but advances the rule tick. Only player rewinds change the transport offset.
+                if (command.CompletedEventSequence == step && BeforeAssembly(tail, cancelled, eventsBySequence, initialChoice, out var prior))
+                    tail = prior;
+                else
+                    errors.Add("cancelled assembly lacks its original command and replacement answers");
+            }
         }
 
         var retainedCommands = new List<RecoveredCommand>();
@@ -75,6 +86,44 @@ internal static class RewindRecoveryHistory
                 retainedEvents.Add(record with { Tick = command.CompletedTick });
         }
         return (offset, retainedCommands, retainedEvents);
+    }
+
+    private static bool BeforeAssembly(ActionNode tail, GameEvent cancelled, ILookup<long, RecoveredEvent> events,
+        RuleChoiceContinuation? initialChoice, out ActionNode? prior)
+    {
+        prior = null;
+        // Walk the retained choices, since rewind votes can leave gaps in event numbers.
+        while (tail.Command.CommandType == CommandTypes.PayCost)
+        {
+            var answer = tail.Command;
+            if ((answer.RawCommand ?? answer.TypedCommand?.Value) is not { } input
+                || !TryReadObjectString(input, "paymentWindow", out var window) || window != CoreRuleEngine.RuleChoiceWindow
+                || !TryReadObjectString(input, "paymentId", out var id) || string.IsNullOrWhiteSpace(id))
+                return false;
+            // A resumed journal can start with the answer. Its opening checkpoint holds the original activation.
+            if (tail.Previous is not { } previous)
+                return initialChoice is { Intent.CommandType: CommandTypes.AssembleEquipment, Request: not null }
+                    && initialChoice.Request.Id == id && initialChoice.Request.PlayerId == answer.PlayerId
+                    && TryReadObjectString(initialChoice.Command, "cmdType", out var type) && type == CommandTypes.AssembleEquipment
+                    && Matches(initialChoice.Intent.PlayerId, initialChoice.Command);
+            if (events[previous.Command.CompletedEventSequence].FirstOrDefault()?.Event is not { Kind: "RULE_CHOICE_REQUESTED" } request
+                || !TryReadObjectString(request.Payload, "playerId", out var player) || player != answer.PlayerId
+                || !TryReadObjectString(request.Payload, "choiceId", out var choice) || choice != id)
+                return false;
+            tail = previous;
+        }
+        var command = tail.Command;
+        prior = tail.Previous;
+        return command.CommandType == CommandTypes.AssembleEquipment
+            && (command.RawCommand ?? command.TypedCommand?.Value) is { } assembly
+            && Matches(command.PlayerId, assembly);
+
+        bool Matches(string player, JsonElement input) =>
+            TryReadObjectString(cancelled.Payload, "playerId", out var actor) && actor == player
+            && TryReadObjectString(cancelled.Payload, "sourceObjectId", out var source)
+            && TryReadObjectString(input, "sourceObjectId", out var equipment) && source == equipment
+            && TryReadObjectString(cancelled.Payload, "targetObjectId", out var target)
+            && TryReadObjectString(input, "targetObjectId", out var host) && target == host;
     }
 
     private static bool TryReadStep(object? value, out long step)

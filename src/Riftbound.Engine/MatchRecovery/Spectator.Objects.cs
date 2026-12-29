@@ -1106,6 +1106,8 @@ public static partial class MatchRecoveryValidator
                 payloadLabel,
                 "effective power",
                 errors);
+            ValidateSnapshotPayloadOptionalNonNegativeIntValue(
+                objectPayload, "combatDamage", payloadLabel, "combat damage", errors);
             ValidateSnapshotPayloadOptionalIntValue(
                 objectPayload,
                 "untilEndOfTurnPowerModifier",
@@ -1364,6 +1366,7 @@ public static partial class MatchRecoveryValidator
             || TryReadObjectValue(objectPayload, "power", out _)
             || TryReadObjectValue(objectPayload, "basePower", out _)
             || TryReadObjectValue(objectPayload, "effectivePower", out _)
+            || TryReadObjectValue(objectPayload, "combatDamage", out _)
             || TryReadObjectValue(objectPayload, "untilEndOfTurnPowerModifier", out _)
             || TryReadObjectValue(objectPayload, "isExhausted", out _)
             || TryReadObjectValue(objectPayload, "isAttacking", out _)

@@ -92,8 +92,8 @@ public sealed partial class CoreRuleEngine
         if (state.CardObjects.TryGetValue(c.Source.ObjectId, out var current))
             return current.ObjectGeneration > c.Source.Generation && current.TokenFactoryCardNo == c.SourceTokenFactoryCardNo
                 && (current.ObjectGeneration != c.Source.Generation + 1 || current.CardNo == c.SourceCardNo);
-        return c.SourceTokenFactoryCardNo is not null && P6TokenFactoryCatalog.TryGetByCardNo(c.SourceTokenFactoryCardNo, out var token)
-            && token.Tags.Contains(CardObjectTags.UnitCard);
+        return c.SourceTokenFactoryCardNo is { } factory
+            && state.TokenHadType(c.Source.ObjectId, c.Source.Generation, factory);
     }
 
     private static bool LastBreathRepetitionLocationMatches(LastBreathBattlefieldDamageContext context)

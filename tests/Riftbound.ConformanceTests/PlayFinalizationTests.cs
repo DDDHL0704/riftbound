@@ -36,9 +36,9 @@ public sealed class PlayFinalizationTests
         Assert.Empty(game.State.TriggerQueue);
     }
 
-    // Complete accepted event streams, including payloads and order, on 94d7b85d1.
+    // Complete accepted event streams, including payloads and order, on main d7874e990.
     [Theory]
-    [InlineData(false, "81f4a7df254dcb342b783d1d54fca2ac669c930b7d212559738b6805ac9a5956")]
+    [InlineData(false, "052acfd49981f1ba1a746c663b183ec0afa37ec79dcbb1883b91926ae64c7360")]
     [InlineData(true, "4810543cc8050acc133f6799a92698ad30ca3fe688759e48ed538e3ca72130e1")]
     public async Task UnmarkedDianaKeepsHerOriginalEventStream(bool counter, string expected)
     {

@@ -1470,11 +1470,6 @@ internal static partial class ActionPromptBuilder
     {
         foreach (var trigger in state.TriggerQueue)
         {
-            if (IsHiddenRelatedTriggerSourceForViewer(state, trigger, playerId))
-            {
-                continue;
-            }
-
             AddRelatedObjectRef(state, playerId, relatedObjects, trigger.SourceObjectId, "触发来源");
         }
     }
@@ -1544,51 +1539,9 @@ internal static partial class ActionPromptBuilder
         relatedObjects.Add(new ActionPromptServerFlowObjectRefDto(normalizedObjectId, normalizedRole));
     }
 
-    private static bool CanExposeRelatedObjectIdForViewer(
-        MatchState state,
-        string objectId,
-        string viewerPlayerId)
-    {
-        if (!state.CardObjects.ContainsKey(objectId)
-            || !state.ObjectLocations.TryGetValue(objectId, out var location)
-            || IsHiddenRelatedBattlefieldStandbyForViewer(state, objectId, viewerPlayerId))
-        {
-            return false;
-        }
-
-        if (!string.Equals(location.Zone, "HAND", StringComparison.Ordinal))
-        {
-            return true;
-        }
-
-        return string.Equals(location.PlayerId, viewerPlayerId, StringComparison.Ordinal);
-    }
-
-    private static bool IsHiddenRelatedTriggerSourceForViewer(
-        MatchState state,
-        TriggerQueueItemState trigger,
-        string viewerPlayerId)
-    {
-        return !string.IsNullOrWhiteSpace(trigger.SourceObjectId)
-            && IsHiddenRelatedBattlefieldStandbyForViewer(state, trigger.SourceObjectId, viewerPlayerId);
-    }
-
-    private static bool IsHiddenRelatedBattlefieldStandbyForViewer(
-        MatchState state,
-        string objectId,
-        string viewerPlayerId)
-    {
-        if (!state.CardObjects.TryGetValue(objectId, out var cardObject)
-            || !cardObject.IsFaceDown
-            || !state.ObjectLocations.TryGetValue(objectId, out var location)
-            || !string.Equals(location.Zone, "BATTLEFIELD", StringComparison.Ordinal)
-            || string.IsNullOrWhiteSpace(location.BattlefieldObjectId))
-        {
-            return false;
-        }
-
-        return !CoreRuleEngine.CanInspectFaceDown(state, objectId, viewerPlayerId);
-    }
+    private static bool CanExposeRelatedObjectIdForViewer(MatchState state, string objectId, string viewerPlayerId)
+        => state.CardObjects.ContainsKey(objectId) && state.ObjectLocations.ContainsKey(objectId)
+            && ResolutionResult.VisiblePublicSkillSourceObjectIdForViewer(state, objectId, viewerPlayerId) != "HIDDEN";
 
     private static string? EmptyAsNull(string? value)
     {

@@ -10,12 +10,29 @@ public sealed record RuleChoiceRequest(string Id, string PlayerId, string Reason
 // RequestHash covers the question itself, without the position it was shown on (RuleChoiceHash).
 // PrivateLook: the question came from a private look, and answering it was no step of the match.
 public sealed record RuleChoiceAnswer(string RequestHash, string OptionId,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool PrivateLook = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool PrivateLook = false)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PublicRuleChoice? Selection { get; init; }
+}
+
+public sealed record PublicRuleChoice(string PlayerId, string Kind, string ObjectId, string CardName)
+{
+    internal Dictionary<string, object?> Payload() => new()
+    {
+        ["playerId"] = PlayerId, ["kind"] = Kind, ["objectId"] = ObjectId, ["cardName"] = CardName
+    };
+}
+
 // Deterministic command checkpoint for synchronous decisions.
 // The outer action is uncommitted; completed resource children settle independently.
 public sealed record RuleChoiceContinuation(MatchState Origin, PlayerIntent Intent, JsonElement Command,
     IReadOnlyList<RuleChoiceAnswer> Answers, RuleChoiceRequest Request)
 {
+    // 旧版「圣裁之刻」只选自己场上的牌，首问相同也不能中途切换范围。
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SharedKeepScope { get; init; }
+
     // Only beside a private look: the choice at which the command stops for everyone once the card is kept.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public RuleChoiceContinuation? IfKept { get; init; }
@@ -26,11 +43,26 @@ public sealed partial class CoreRuleEngine
     internal const string RuleChoiceWindow = "RULE_REPLACEMENT";
     private static readonly AsyncLocal<RuleChoiceFrame?> RuleChoices = new();
     internal static bool IsRuleChoiceResolutionActive => RuleChoices.Value is not null;
+    internal const string AssemblyCancelled = "ASSEMBLY_CANCELLED";
+    private sealed class InvalidAssemblyTarget(string reason) : InvalidOperationException(reason) { }
     private sealed class RuleChoiceRequired(RuleChoiceRequest request) : Exception { public RuleChoiceRequest Request { get; } = request; }
+    // 赛事规则 502.4.f。只公开选场上明牌的决定，回收顺序、手牌等即使能定位到物件也不能公开。
+    private static PublicRuleChoice? PublicSelection(RuleChoiceRequest request, string selected)
+    {
+        if (request.Kind is not ("KEEP_TWO_UNIT" or "KEEP_TWO_EQUIPMENT" or "KEEP_TWO_RUNE"
+                or "KINGS_EDICT_CHOOSE_UNIT" or "MASS_DESTRUCTION_SURVIVOR")
+            || request.PrivateReason is not null || request.Preview is not { } state
+            || !request.Options.All(o => o.ObjectIds is [var id] && o.Id == id
+                && state.CardObjects.TryGetValue(id, out var card) && !card.IsFaceDown
+                && IsObjectOnField(state.PlayerZones, id))) return null;
+        return new(request.PlayerId, request.Kind, selected, DeckChoiceLabel(state, selected));
+    }
+
     private sealed class RuleChoiceFrame(MatchState origin, IReadOnlyList<RuleChoiceAnswer> answers)
     {
         public MatchState Origin { get; } = origin;
         public string? CommandType { get; set; }
+        public bool SharedKeepScope { get; init; }
         // Every question and every answer is a step of the match, so the command ends one step later with each of them.
         // A card kept in private is no step: the others would count it.
         public long CompletionTick { get; set; } = origin.Tick + Steps(answers) + 1;
@@ -41,6 +73,7 @@ public sealed partial class CoreRuleEngine
         public HashSet<string> ConsumedNextUnitPlayGrants { get; } = new(StringComparer.Ordinal);
         public HashSet<string> KingsEdictChosenUnits { get; } = new(StringComparer.Ordinal);
         public HashSet<string> AppliedDestructionReplacements { get; set; } = new(StringComparer.Ordinal);
+        public Dictionary<string, int>? LastTokenNumbers { get; set; }
         public int DeathSequence { get; set; }
         public List<(int Turn, PermanentDeath Death)>? TurnDeaths { get; } =
             TurnDeathScope.Current is not null || EntryTimingScope.Current?.TracksEquipmentDeaths == true ? [] : null;
@@ -79,7 +112,8 @@ public sealed partial class CoreRuleEngine
             if (cursor == answers.Count) throw new RuleChoiceRequired(request);
             var answer = answers[cursor++];
             if (answer.RequestHash != RuleChoiceHash(request) || !options.Any(o => o.Id == answer.OptionId)
-                || answer.PrivateLook && !IsPrivateLook(request))
+                || answer.PrivateLook && !IsPrivateLook(request)
+                || answer.Selection is not null && answer.Selection != PublicSelection(request, answer.OptionId))
                 throw new InvalidOperationException("Replacement decision transcript no longer matches its command.");
             if (KeptInPrivate(answer)) keptInPrivate[player] = keptInPrivate.GetValueOrDefault(player) + 1;
             return answer.OptionId;
@@ -101,12 +135,17 @@ public sealed partial class CoreRuleEngine
                 await ResolveCoreAsync(state with { PendingRuleChoice = null }, intent, command, cancellationToken));
         var origin = pending?.Origin.InCommandOrder() ?? state; var originalIntent = pending?.Intent ?? intent;
         var answers = pending?.Answers ?? [];
+        var sharedKeepScope = pending?.SharedKeepScope ?? true;
+        var events = new List<GameEvent>();
         if (pending is not null) {
             if (intent.PlayerId != pending.Request.PlayerId || command is not PayCostCommand choice
                 || choice.PaymentId != pending.Request.Id || choice.PaymentWindow != RuleChoiceWindow
                 || choice.PaymentChoiceIds is not { Count: 1 } selected || !pending.Request.Options.Any(o => o.Id == selected[0]))
                 return RejectWithCorePrompts(state, "请由当前结算选择的玩家确认。", ErrorCodes.InvalidTarget);
             answers = [.. answers, AnswerTo(pending.Request, selected[0], ended: published.Kept is not null)];
+            // 结算可能立即开战，计算攻防事件在本批的位置时必须已经包含这次选择。
+            if (answers[^1].Selection is { } selection)
+                events.Add(new GameEvent("RULE_CHOICE_SELECTED", $"选择了{selection.CardName}", selection.Payload()));
             if (IsPrivateLook(pending.Request) && selected[0] == KeepObservedCard) return KeepLookedAtCard(state, pending, answers);
             command = GameCommandJsonMapper.Map(pending.Command);
         }
@@ -130,17 +169,26 @@ public sealed partial class CoreRuleEngine
 
         while (true)
         {
-            var frame = new RuleChoiceFrame(origin, answers) { CommandType = command.CmdType }; RuleChoices.Value = frame;
+            var frame = new RuleChoiceFrame(origin, answers) { CommandType = command.CmdType, SharedKeepScope = sharedKeepScope }; RuleChoices.Value = frame;
             try {
                 var result = await ResolveCoreAsync(origin, originalIntent, command, cancellationToken);
                 if (!frame.Complete) return Publish(RejectWithCorePrompts(state, "替换选择记录未完整消费。", ErrorCodes.InvalidTarget));
                 if (pending is null) return Publish(RecordPowerPayments(state, GameSummaryRules.Record(state, result)));
                 if (!result.Accepted) return Publish(RejectWithCorePrompts(state, result.ErrorMessage!, result.ErrorCode!));
-                var events = UnpublishedRuleChoiceEvents(result.Events, published);
+                events.AddRange(UnpublishedRuleChoiceEvents(result.Events, published));
                 var next = FinalizeRuleChoiceBattleRoleCoordinates(state, result, events, tick)
                     with { Tick = tick, PendingRuleChoice = null };
                 return Publish(RecordPowerPayments(state, GameSummaryRules.Record(state,
                     result with { State = next, Events = events, Snapshots = ResolutionResult.BuildSnapshots(next), Prompts = BuildCorePrompts(next) })));
+            }
+            catch (InvalidAssemblyTarget invalid) when (command is AssembleEquipmentCommand assembly && frame.Complete)
+            {
+                // CN 358.5: only the confirmation step survives. Even previously confirmed resource actions are undone.
+                var restored = origin with { Tick = tick };
+                var cancelled = new GameEvent(AssemblyCancelled, invalid.Message, new Dictionary<string, object?> {
+                    ["playerId"] = originalIntent.PlayerId, ["sourceObjectId"] = assembly.SourceObjectId,
+                    ["targetObjectId"] = assembly.TargetObjectId });
+                return Publish(new(true, null, restored, [cancelled], ResolutionResult.BuildSnapshots(restored), BuildCorePrompts(restored)));
             }
             catch (Exception unsupported) when (unsupported is DamageNumericLimitException or ResourceNumericLimitException) {
                 return Publish(RejectWithCorePrompts(state, $"当前服务端数值范围尚未支持本次结算的{unsupported.Message}。", ErrorCodes.UnsupportedCardBehavior));
@@ -148,17 +196,19 @@ public sealed partial class CoreRuleEngine
             catch (RuleChoiceRequired required) when (IsPrivateLook(required.Request)) {
                 // Only the player who looked may know that there is something to decide. For everyone else the command goes on as
                 // it does when any other card is seen, and the question waits beside the position that leads to.
-                look ??= new(origin, originalIntent, pending?.Command ?? CaptureRuleChoiceCommand(command), answers, required.Request);
+                look ??= new(origin, originalIntent, pending?.Command ?? CaptureRuleChoiceCommand(command), answers, required.Request)
+                    { SharedKeepScope = sharedKeepScope };
                 answers = [.. answers, AnswerTo(required.Request, KeepObservedCard)];
             }
             catch (RuleChoiceRequired required) {
                 var raw = pending?.Command ?? CaptureRuleChoiceCommand(command);
                 var resources = GetCompletedRuleChoiceResources(frame);
                 var next = PausedForRuleChoice(origin, resources) with {
-                    Tick = tick, PendingRuleChoice = new(origin, originalIntent, raw, answers, required.Request) };
-                var events = UncommittedRuleChoiceEvents(resources.SelectMany(step => step.Events).ToArray(), published.Resources)
-                    .Append(new GameEvent("RULE_CHOICE_REQUESTED", required.Request.Reason,
-                        new Dictionary<string,object?> { ["playerId"] = required.Request.PlayerId, ["choiceId"] = required.Request.Id })).ToArray();
+                    Tick = tick, PendingRuleChoice = new(origin, originalIntent, raw, answers, required.Request)
+                        { SharedKeepScope = sharedKeepScope } };
+                events.AddRange(UncommittedRuleChoiceEvents(resources.SelectMany(step => step.Events).ToArray(), published.Resources));
+                events.Add(new GameEvent("RULE_CHOICE_REQUESTED", required.Request.Reason,
+                    new Dictionary<string,object?> { ["playerId"] = required.Request.PlayerId, ["choiceId"] = required.Request.Id }));
                 return Publish(RecordPowerPayments(state, GameSummaryRules.Record(state,
                     new(true, null, next, events, ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next)))));
             }
@@ -192,7 +242,8 @@ public sealed partial class CoreRuleEngine
     }
 
     internal static PendingPaymentState? VisiblePendingPayment(MatchState state)
-        => state.PendingRuleChoice is { } pending ? RuleChoicePayment(pending) : state.PendingPayment;
+        => state.PendingRuleChoice is { } pending ? RuleChoicePayment(pending)
+            : state.PendingPayment is { } payment ? CurrentTriggerPayment(state, payment) : null;
 
     internal static PendingPaymentState RuleChoicePayment(RuleChoiceContinuation pending)
         => new(pending.Request.Id, RuleChoiceWindow, pending.Request.PlayerId, manaCost: pending.Request.ManaCost, powerCost: pending.Request.PowerCost,
@@ -212,6 +263,14 @@ public sealed partial class CoreRuleEngine
             id == pending.Request.PlayerId ? [CommandTypes.PayCost, CommandTypes.Surrender] : ["WAIT", CommandTypes.Surrender]));
     }
 
+    internal static bool HasRuleChoiceCheckpoint(MatchState state, RuleChoiceContinuation p)
+        => p is { Origin.PendingRuleChoice: null, Intent: not null, Answers: not null, Request.Options: not null }
+            && !p.Request.Options.Any(o => o is null) && !p.Answers.Any(a => a is null)
+            && state.UntilEndOfTurnEffects is not null && !state.UntilEndOfTurnEffects.Any(effect => effect is null)
+            && p.Origin.UntilEndOfTurnEffects is not null && !p.Origin.UntilEndOfTurnEffects.Any(effect => effect is null)
+            && p.Command.ValueKind == JsonValueKind.Object
+            && state.Tick == p.Origin.Tick + Steps(p.Answers) + 1 && state.Seats.ContainsKey(p.Intent.PlayerId);
+
     internal static bool ValidRuleChoice(MatchState state)
         => TryGetPublishedRuleChoice(state, out _);
 
@@ -219,12 +278,7 @@ public sealed partial class CoreRuleEngine
     {
         published = new([]);
         if (state.PendingRuleChoice is not { } p) return true;
-        if (p.Origin is null || p.Origin.PendingRuleChoice is not null || p.Answers is null || p.Request is null
-            || p.Intent is null || p.Request.Options is null || p.Request.Options.Any(o => o is null) || p.Answers.Any(a => a is null)
-            || state.UntilEndOfTurnEffects is null || state.UntilEndOfTurnEffects.Any(effect => effect is null)
-            || p.Origin.UntilEndOfTurnEffects is null || p.Origin.UntilEndOfTurnEffects.Any(effect => effect is null)
-            || p.Command.ValueKind != JsonValueKind.Object
-            || state.Tick <= p.Origin.Tick || !state.Seats.ContainsKey(p.Intent.PlayerId)) return false;
+        if (!HasRuleChoiceCheckpoint(state, p)) return false;
         if (ReplayRuleChoice(p) is not { Request: { } request } current
             || MatchStateHasher.HashValue(request) != MatchStateHasher.HashValue(p.Request)) return false;
         var resources = GetCompletedRuleChoiceResources(current.Frame);
@@ -254,24 +308,15 @@ public sealed partial class CoreRuleEngine
             Tick = expected.Tick, PendingRuleChoice = null, CurrentGameStats = expected.CurrentGameStats
         }) == MatchStateHasher.Hash(expected with { PendingRuleChoice = null });
 
-    // A choice under way in a match that is taken up again. What was chosen so far stays; the questions are asked anew,
-    // because the check of an answer covers the whole position shown with its question, room and rule version included.
-    // Null unless that leads to the very question that is open: otherwise the earlier answers may mean something else now.
-    internal static RuleChoiceContinuation? AskRuleChoiceAgain(RuleChoiceContinuation saved, Func<MatchState, MatchState> renew)
+    // Choose checks each stored answer as the command runs. The open question also has to match its full preview.
+    internal static RuleChoiceContinuation? AskRuleChoiceAgain(RuleChoiceContinuation saved, MatchState origin,
+        Func<MatchState, MatchState> renew)
     {
-        if (saved is not { Origin: not null, Intent: not null, Request: not null, Answers: not null }
-            || saved.Answers.Any(answer => answer is null)) return null;
-        var pending = saved with { Origin = renew(saved.Origin), Answers = [] };
-        foreach (var answer in saved.Answers)
-        {
-            if (ReplayRuleChoice(pending) is not { Request: { } asked }) return null;
-            pending = pending with { Answers = [.. pending.Answers, answer with { RequestHash = RuleChoiceHash(asked) }] };
-        }
-        return ReplayRuleChoice(pending) is { Request: { } next } && Question(next) == Question(saved.Request)
-            ? pending with { Request = next } : null;
+        var pending = saved with { Origin = origin };
+        if (ReplayRuleChoice(pending) is not { Request: { } next }) return null;
+        return Question(next) == Question(saved.Request) ? pending with { Request = next } : null;
 
-        // What was done since the command began can have ended a battle, whose record the question shows as well. Other versions
-        // number the questions in another way.
+        // An unanswered question can be renumbered. A recorded answer still has to match its full question id.
         string Question(RuleChoiceRequest request) => MatchStateHasher.HashValue(
             request with { Id = "", Preview = request.Preview is { } shown ? renew(shown) : null });
     }
@@ -279,7 +324,9 @@ public sealed partial class CoreRuleEngine
     // One run of the command with the answers given so far: it stops at the next question or it completes.
     private static (RuleChoiceFrame Frame, RuleChoiceRequest? Request, ResolutionResult? Result)? ReplayRuleChoice(RuleChoiceContinuation pending)
     {
-        var frame = new RuleChoiceFrame(pending.Origin.InCommandOrder(), pending.Answers);
+        // Rebuilding a choice consumes its question or result, never the intermediate player views.
+        using var views = DeferredResolutionViews.DuringResolution();
+        var frame = new RuleChoiceFrame(pending.Origin.InCommandOrder(), pending.Answers) { SharedKeepScope = pending.SharedKeepScope };
         var previous = RuleChoices.Value; RuleChoices.Value = frame;
         try {
             var command = GameCommandJsonMapper.Map(pending.Command);

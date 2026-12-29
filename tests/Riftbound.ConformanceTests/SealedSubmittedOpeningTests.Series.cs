@@ -41,7 +41,7 @@ public sealed partial class SealedSubmittedOpeningTests
         Assert.Equal(cursor, chosen.State.RngCursor);
         Assert.Equal(MatchSeriesPhases.SubmittingDecks, chosen.Snapshots[chooser].Series!.Phase);
         var repeated = await run.Live.SubmitAsync(chooser, "choose-first-game", new ChoosePlayOrderCommand(goFirst), raw, default);
-        Assert.Same(chosen, repeated);
+        Assert.Equal(chosen with { IsDuplicate = true }, repeated);
         await run.Cold();
         var restoredRepeat = await run.Live.SubmitAsync(chooser, "choose-first-game", new ChoosePlayOrderCommand(goFirst), raw, default);
         Assert.True(restoredRepeat.Accepted);

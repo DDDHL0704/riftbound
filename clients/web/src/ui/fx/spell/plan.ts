@@ -73,6 +73,8 @@ export function planSpells(events: GameEvent[], meId: string, infoOf: InfoOf): S
   /** The spell of each item of the chain. */
   const spells = new Map<string, string>();
   const touched: Hit[] = [];
+  /** Gear that a spell destroyed: how that goes is not up to the spell (ui/fx/gear), which only gets there. */
+  const scrapped: Hit[] = [];
   const revealed = new Map<string, GameEvent>();
   for (const event of events) {
     const { kind, payload: p = {} } = event;
@@ -91,6 +93,8 @@ export function planSpells(events: GameEvent[], meId: string, infoOf: InfoOf): S
     }
     const deed = deedOf(event);
     const target = text(p.targetObjectId);
+    // What an echo chose is told by nothing else (火箭轰击).
+    if (kind === "EQUIPMENT_DESTROYED" && done.has(card.id)) scrapped.push(blank(card.id, target, done.get(card.id)!, "touch"));
     if (!deed || !target) continue;
     const killed = kind === "UNIT_DESTROYED";
     // Whose damage was the last of it, where damage destroyed it; else what did. In a duel (决斗) that is the other unit, for the spell.
@@ -109,7 +113,8 @@ export function planSpells(events: GameEvent[], meId: string, infoOf: InfoOf): S
     if (killed || kind === "DAMAGE_APPLIED") plan.hitBy.add(event);
   }
   const did = new Set(plan.hits.map((h) => h.source));
-  plan.hits.push(...touched.filter((h) => !did.has(h.source)));
+  // After the units, to which the ball that waited goes first.
+  plan.hits.push(...touched.filter((h) => !did.has(h.source) && !scrapped.some((s) => s.source === h.source && s.target === h.target)), ...scrapped);
   return plan;
 }
 

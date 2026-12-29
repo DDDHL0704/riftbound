@@ -2841,6 +2841,8 @@
           "path": "src/Riftbound.Engine/CoreRuleEngine.cs",
           "contains": [
             "ScheduleTurnBattleWinReward(state, stackItem, behavior, targetState, repeatIndex,",
+            "numbers[prefix] = number;",
+            "LastTokenNumbers = numbers",
             "cleanupResult.ExpiredEffectIds.Select(PublicTurnBattleWinEffectId)"
           ]
         },
@@ -2896,7 +2898,8 @@
           "contains": [
             "InactiveTurnBattleWinRewardPrefix",
             "TURN_BATTLE_WIN_REWARD_RETIRED",
-            "!events.Any(entry => entry.Kind == \"UNIT_TOKEN_CREATED\""
+            "old.ObjectGeneration != reward.Unit.Generation",
+            "result.State.CardObjects.ContainsKey(reward.Unit.ObjectId)"
           ]
         },
         {
@@ -2926,7 +2929,7 @@
             "ATargetRestrictedCounterCannotChooseTheUntargetedDelayedReward",
             "ARealAnnieReturnMakesTheOriginalSpellPrivateWithoutChangingTheDelayedReward",
             "AnEarnedRewardSurvivesItsWinningTokenCeasingButItsFutureListeningIsRetired",
-            "ANewTokenReusingTheSamePublicIdAndGenerationCannotInheritTheCeasedTokensReward"
+            "ReplayingTheSameSpellCreatesADistinctTokenWithoutTheCeasedTokensReward"
           ]
         }
       ]

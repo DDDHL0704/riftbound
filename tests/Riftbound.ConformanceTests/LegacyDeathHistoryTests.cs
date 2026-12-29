@@ -39,7 +39,7 @@ public sealed class LegacyDeathHistoryTests
         }
     }
 
-    // All accepted events through the turn change, recorded without a scope on cb658c63e.
+    // All accepted events through the turn change, recorded without a scope on main d7874e990.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -53,7 +53,7 @@ public sealed class LegacyDeathHistoryTests
         await game.Act("P1", new EndTurnCommand());
         Assert.Equal("P2", game.State.TurnPlayerId);
         Assert.Null(game.State.PendingCardChoice);
-        Assert.Equal("0e3abc42037ad78c86204a3b21678bf99060a08c47c4c9a62641be6ca8d79311",
+        Assert.Equal("1a7f234a0e514b72e94c064291eb86c65d4a38833b0b696713e953a33937e72e",
             MatchStateHasher.HashValue(game.Events()));
         await game.Replay();
     }

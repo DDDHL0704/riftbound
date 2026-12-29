@@ -131,12 +131,18 @@ internal static partial class EmpowerRules
         if (receipt.TokenFactoryCardNo is null)
             return receipt.TokenCeasedAtTick is null && state.CardObjects.TryGetValue(unit.ObjectId, out var card)
                 && unit.Generation <= card.ObjectGeneration;
-        if (!P6TokenFactoryCatalog.TryGetByCardNo(receipt.TokenFactoryCardNo, out var factory)
-            || !factory.Tags.Contains(CardObjectTags.UnitCard)) return false;
-        if (state.CardObjects.TryGetValue(unit.ObjectId, out var token))
-            return receipt.TokenCeasedAtTick is null && TokenObjectRules.IsToken(token)
-                && (token.TokenFactoryCardNo ?? token.CardNo) == receipt.TokenFactoryCardNo && unit.Generation <= token.ObjectGeneration;
-        return receipt.TokenCeasedAtTick == acquiredTick;
+        return ValidPaidToken(state, unit, receipt.TokenFactoryCardNo, CardObjectTags.UnitCard, acquiredTick, receipt.TokenCeasedAtTick);
+    }
+
+    internal static bool ValidPaidToken(MatchState state, ObjectBinding binding, string factory, string type,
+        long acquiredTick, long? ceasedAtPayment = null)
+    {
+        if (!state.TokenHadType(binding.ObjectId, binding.Generation, factory, type, acquiredTick)) return false;
+        // CN 203.2: replacement can keep the token alive at payment and a later response can remove it.
+        var departure = state.DepartedTokensThisTurn?.GetValueOrDefault(binding.ObjectId);
+        return ceasedAtPayment is null
+            ? departure is null || departure.DepartedTick > acquiredTick
+            : ceasedAtPayment == acquiredTick && departure?.DepartedTick == acquiredTick;
     }
 }
 
