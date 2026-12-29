@@ -107,6 +107,8 @@ public sealed partial class CoreRuleEngine
             && item.TriggerCost is null && TriggerCostChoices(result.State, item).Length == 0)
             return PrepareTriggerConfirmation(DiscardUnconfirmedTrigger(result, item));
         var choice = PermanentPlayTargetChoice(result.State, item);
+        // A new selection cannot inherit the departed tokens of the old one (CN 186.1).
+        var unbound = item with { TargetObjectIds = [], TargetGenerations = null, DepartedTokenTargets = null };
         bool HasSelection(List<string> selected)
             => selected.Count == choice.RequiredCount
                 ? ValidPermanentPlayTargetSelection(result.State, item, selected)
@@ -115,7 +117,7 @@ public sealed partial class CoreRuleEngine
             && PermanentPlayCanConfirmWithoutTargets(item))
         {
             // CN 055 and 355.13: an empty target set leaves the other instructions in play.
-            var confirmation = CompleteTriggerTargetConfirmation(result.State, item with { TargetObjectIds = [] }, []);
+            var confirmation = CompleteTriggerTargetConfirmation(result.State, unbound, []);
             return PrepareTriggerConfirmation(confirmation with { Events = result.Events.Concat(confirmation.Events).ToArray() });
         }
         if (choice.MaxCount == 0 || choice.LegalObjectIds.Count == 0 || choice.LegalObjectIds.Count < choice.RequiredCount
@@ -125,9 +127,10 @@ public sealed partial class CoreRuleEngine
         // Only the entire original selection may be auto-confirmed. A new choice starts with no bindings.
         if (item.TargetObjectIds.Count > 0)
             state = state with { StackItems = state.StackItems.Select(i => i.StackItemId == item.StackItemId
-                ? i with { TargetObjectIds = [], TargetGenerations = null } : i).ToArray() };
-        if (item.TargetObjectIds.Count == 0 || item.TargetGenerations?.Any(pair =>
-                state.CardObjects.GetValueOrDefault(pair.Key)?.ObjectGeneration != pair.Value) == true
+                ? unbound : i).ToArray() };
+        if (item.TargetObjectIds.Count == 0 || item.TargetGenerations is null
+            || item.TargetObjectIds.Any(id => !item.TargetGenerations.TryGetValue(id, out var generation)
+                || state.CardObjects.GetValueOrDefault(id)?.ObjectGeneration != generation)
             || !ValidPermanentPlayTargetSelection(state, item, item.TargetObjectIds))
             return result with { State = state, Snapshots = ResolutionResult.BuildSnapshots(state), Prompts = BuildCorePrompts(state) };
         var confirmed = ResolveTriggerTargetConfirmation(state, choice, item.TargetObjectIds, advanceTick: false);
@@ -168,5 +171,6 @@ public sealed partial class CoreRuleEngine
                     || state.PendingPayment.PaymentWindow == TriggerTargetCostWindow)
                 && item.TargetGenerations.Count == item.TargetObjectIds.Count
                 && item.TargetObjectIds.All(id => item.TargetGenerations.TryGetValue(id, out var generation) && generation >= 0
-                    && state.CardObjects.TryGetValue(id, out var card) && generation <= card.ObjectGeneration));
+                    && (state.CardObjects.TryGetValue(id, out var card) ? generation <= card.ObjectGeneration
+                        : item.DepartedTokenTargets?.Any(t => t?.Target == new ObjectBinding(id, generation)) == true)));
 }

@@ -98,6 +98,101 @@ public sealed class EchoedEffectPlayTests
         await Finished(game);
     }
 
+    [Theory]
+    [InlineData("RAD·003/167", "ALLY", true)]
+    [InlineData("RAD·003/167", "GUARD", true)]
+    [InlineData("RAD·107/167", "GUARD", false)]
+    public async Task AResumedPreselectionNeedsTheOriginalGenerations(string card, string second, bool legacy)
+    {
+        const string fissure = "VEN·066";
+        var game = await Open(fissure, s => Put(s, "FIRST", card, "P1", "BASE"));
+        await Cast(game, fissure, ["FIRST"], [second]);
+        string[] targets = card == "RAD·107/167" ? ["OTHER", "THEIRS"] : ["ALLY", "THEIRS"];
+        await Play(game, "P1", "FIRST", "BASE", targets);
+        Waiting(game, "P1", second);
+        await game.ColdCheckpoint();
+        var first = Assert.Single(game.State.StackItems, i => i.SourceObjectId == "FIRST");
+        Assert.Equal(targets, first.TargetObjectIds);
+        Assert.NotNull(first.TargetGenerations);
+        if (legacy)
+        {
+            // The old room kept the selected IDs but not their generations.
+            game = new Driver(game.State with { RoomId = "OLD-ROOM-RESUMED",
+                StackItems = game.State.StackItems.Select(i => i == first ? i with { TargetGenerations = null } : i).ToArray() });
+            await game.ColdCheckpoint();
+        }
+        await Play(game, "P1", second, second == "ALLY" ? "BASE" : "BATTLEFIELD:BF");
+        if (legacy)
+        {
+            var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            Assert.Empty(Assert.Single(game.State.StackItems, i => i.SourceObjectId == "FIRST").TargetObjectIds);
+            await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["THEIRS"]));
+        }
+        else
+        {
+            Assert.Null(game.State.PendingCardChoice);
+            Assert.Equal(targets, Assert.Single(game.State.StackItems, i => i.SourceObjectId == "FIRST").TargetObjectIds);
+        }
+        await game.Top();
+        Assert.Equal(0, game.State.CardObjects["ALLY"].Damage);
+        await Finished(game);
+    }
+
+    [Fact]
+    public async Task ABanishedMinionIsForgottenWhenTheHunterChoosesAgain()
+    {
+        const string fissure = "VEN·066";
+        var game = await Open(fissure, s => Put(RadUnitEffectTestFixture.Place(s with {
+            CardObjects = new Dictionary<string, CardObjectState>(s.CardObjects) {
+                ["TOKEN"] = P6TokenFactoryCatalog.GetAll().First(t => t.Tags.Contains(CardObjectTags.MinionTokenFamily))
+                    .CreateObject("TOKEN", "P1", "P1") } }, "TOKEN", "P1", "BASE"), "HUNTER", "RAD·003/167", "P1", "BASE"));
+        await Cast(game, fissure, ["HUNTER"], ["TOKEN"]);
+        Waiting(game, "P1", "HUNTER");
+        await game.ColdCheckpoint();
+        await Play(game, "P1", "HUNTER", "BASE", "TOKEN", "THEIRS");
+        Assert.DoesNotContain("TOKEN", game.State.CardObjects.Keys);
+        await Reselect(game, "HUNTER", "THEIRS");
+        Assert.True(game.State.CardObjects["THEIRS"].Damage > 0);
+        await Finished(game);
+    }
+
+    [Fact]
+    public async Task GoldSpentBetweenPlaysIsAValidDepartureUntilJayceChoosesAgain()
+    {
+        const string fissure = "VEN·066";
+        Assert.True(P6TokenFactoryCatalog.TryGetByCardNo(P4ActivatedAbilityCatalog.GoldTokenUnlCardNo, out var gold));
+        var game = await Open(fissure, s => Put(RadUnitEffectTestFixture.Place(s with {
+            CardObjects = new Dictionary<string, CardObjectState>(s.CardObjects) {
+                ["GOLD"] = gold.CreateObject("GOLD", "P1", "P1") with { IsExhausted = false } } }, "GOLD", "P1", "BASE"),
+            "JAYCE", "VEN·175", "P1", "BASE"));
+        await Cast(game, fissure, ["JAYCE"], ["ALLY"]);
+        await Play(game, "P1", "JAYCE", "BASE", "GOLD");
+        Waiting(game, "P1", "ALLY");
+        await game.Act("P1", new ActivateAbilityCommand("GOLD", P4ActivatedAbilityCatalog.GoldTokenUnlResourceAbilityId, []));
+        var skill = Assert.Single(game.State.StackItems, i => i.SourceObjectId == "JAYCE");
+        var departure = Assert.Single(skill.DepartedTokenTargets!);
+        Assert.Equal("GOLD", departure.Target.ObjectId);
+        Assert.Equal(skill.TargetGenerations!["GOLD"], departure.Target.Generation);
+        await game.ColdCheckpoint();
+        await Play(game, "P1", "ALLY");
+        await Reselect(game, "JAYCE", "GATE");
+        Assert.Contains("GATE", game.State.PlayerZones["P1"].Graveyard);
+        await Finished(game);
+    }
+
+    private static async Task Reselect(Driver game, string source, string target)
+    {
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal("TRIGGER_CONFIRMATION", choice.ChoiceWindow);
+        var skill = Assert.Single(game.State.StackItems, i => i.SourceObjectId == source);
+        Assert.Empty(skill.TargetObjectIds);
+        Assert.Null(skill.TargetGenerations);
+        Assert.Null(skill.DepartedTokenTargets);
+        await game.ColdCheckpoint();
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [target]));
+        await game.Top();
+    }
+
     [Fact]
     public async Task CruelRevivalDestroysOneUnitAndPlaysOneForEachExecution()
     {
