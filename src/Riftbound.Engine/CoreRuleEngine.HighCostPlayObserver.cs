@@ -13,7 +13,12 @@ public sealed record HighCostSkillWitness(ObjectBinding Source, string CardNo, s
 public sealed record HighCostPlayObserverContext(ObjectBinding Source, string CardNo, string ControllerId,
     long CapturedTick, long FaceRevision, string RuleTextInstanceId, CardPlayHistoryEntry? CardPlay,
     HighCostSkillWitness? SkillPlay, string? SourceTokenFactoryCardNo = null,
-    RuleTextInstanceBinding? Origin = null, bool Paid = false);
+    RuleTextInstanceBinding? Origin = null, bool Paid = false)
+{
+    // Old saves with Paid already spent the alternative cost. A new confirmation only accepts the play.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool PlayConfirmed { get; init; }
+}
 
 public sealed partial class CoreRuleEngine
 {
@@ -230,7 +235,8 @@ public sealed partial class CoreRuleEngine
         string effect, string sourceId, string controller, string? cardNo)
     {
         if (context is null) return effect is not (HighCostPlayEffect or HighCostReadySourceEffect or CardPlayBasePowerEffect or HighCostGraveyardPlayEffect);
-        if (string.IsNullOrWhiteSpace(context.CardNo)) return false;
+        if (string.IsNullOrWhiteSpace(context.CardNo)
+            || context.PlayConfirmed && (context.Paid || !HighCostPlaysSourceFromGraveyard(context.CardNo))) return false;
         var spec = HighCostPlaySpec(context.CardNo);
         if (spec?.MinimumCardMana is not { } minimum || effect != HighCostEffectFor(context.CardNo) || context.CardNo != cardNo
             || context.Source is not { Generation: >= 0 } || context.Source.ObjectId != sourceId
@@ -255,7 +261,7 @@ public sealed partial class CoreRuleEngine
 
     internal static bool ValidHighCostTrigger(MatchState state, TriggerQueueItemState item)
         => ValidHighCostObserver(state, item.HighCostPlayObserver, item.EffectKind, item.SourceObjectId, item.ControllerId, item.SourceCardNo)
-            && (item.HighCostPlayObserver is null || !item.HighCostPlayObserver.Paid
+            && (item.HighCostPlayObserver is null || !item.HighCostPlayObserver.Paid && !item.HighCostPlayObserver.PlayConfirmed
                 && item.TriggeredByEventKind == (item.HighCostPlayObserver.CardPlay is null ? "ABILITY_RESOLVED" : "CARD_PLAY_COMPLETED")
                 && item.TriggerId.StartsWith($"high-cost-play-{item.HighCostPlayObserver.CapturedTick}-", StringComparison.Ordinal));
 
@@ -270,9 +276,9 @@ public sealed partial class CoreRuleEngine
                 && item.OptionalCosts.Count == 0 && item.DamageAmount == 0 && item.EffectRepeatCount == 1 && !item.SourceConfirmed;
         if (HighCostSetsSourceBasePower(context.CardNo) || HighCostPlaysSourceFromGraveyard(context.CardNo))
             return item.StackItemId.StartsWith($"ordered-high-cost-play-{context.CapturedTick}-", StringComparison.Ordinal)
-                && (!context.Paid && item.TargetObjectIds.Count == 0
+                && (!context.Paid && !context.PlayConfirmed && item.TargetObjectIds.Count == 0
                     && (item.TargetGenerations is null || item.TargetGenerations.Count == 0)
-                    || context.Paid && item.TargetObjectIds.Count <= 1
+                    || (context.Paid || context.PlayConfirmed) && item.TargetObjectIds.Count <= 1
                         && (item.TargetGenerations is null || item.TargetGenerations.Count == item.TargetObjectIds.Count))
                 && item.OptionalCosts.Count == 0 && item.DamageAmount == 0 && item.EffectRepeatCount == 1 && !item.SourceConfirmed;
         var max = HighCostPlaySpec(context.CardNo)!.RuneReadyCount ?? 0;
@@ -305,13 +311,24 @@ public sealed partial class CoreRuleEngine
                 && TargetProtectionRules.IsLegalActivatedSkillTarget(state, item.ControllerId, id))
             .Order(StringComparer.Ordinal).ToArray();
 
+    private static SelfGraveyardPlaySpec GraveyardAlternativeCost(string cardNo)
+    {
+        var spec = HighCostPlaySpec(cardNo)!;
+        return new(spec.ManaCost ?? 0, spec.PowerCost!.Value, [spec.PowerCostTrait!]);
+    }
+
+    private static string GraveyardPlayConfirmation(string cardNo)
+    {
+        var cost = GraveyardAlternativeCost(cardNo);
+        return $"确认从废牌堆打出此牌，或放弃。结算打出时以 {cost.Mana} 法力和 {cost.Power} 点{RuneTraitLabel(cost.Traits[0])}符能为基础费用。";
+    }
+
     private static PendingCardChoiceState HighCostRuneChoice(MatchState state, StackItemState item)
     {
         if (HighCostSetsSourceBasePower(item.CardNo) || HighCostPlaysSourceFromGraveyard(item.CardNo))
         {
-            var spec = HighCostPlaySpec(item.CardNo!);
             var payment = HighCostPlaysSourceFromGraveyard(item.CardNo)
-                ? $"支付 {spec?.ManaCost ?? 0} 法力和 {spec?.PowerCost ?? 0} {RuneTraitLabel(spec?.PowerCostTrait ?? RuneTrait.Yellow)}符能，或放弃从废牌堆打出此牌。"
+                ? GraveyardPlayConfirmation(item.CardNo!)
                 : "选择是否让来源本回合基础战力变为所打出卡牌的法力费用。";
             return new("HIGH-COST-RUNES:" + item.StackItemId, "TRIGGER_CONFIRMATION", item.ControllerId, 0, 0, [], [],
                 payment,
@@ -376,14 +393,14 @@ public sealed partial class CoreRuleEngine
         if (HighCostPlaysSourceFromGraveyard(item.CardNo))
         {
             if (item.EffectPlayCompleted
-                || item.HighCostPlayObserver is not { Paid: true } context
+                || item.HighCostPlayObserver is not { } context || !context.PlayConfirmed && !context.Paid
                 || !state.PlayerZones.TryGetValue(item.ControllerId, out var zones)
                 || !zones.Graveyard.Contains(item.SourceObjectId)
                 || !state.CardObjects.TryGetValue(item.SourceObjectId, out var source)
                 || source.ObjectGeneration != context.Source.Generation)
                 return NoopStackResolutionResult(state);
             var parent = item with { TargetObjectIds = new[] { item.SourceObjectId }, TargetGenerations = null };
-            var pending = BeginEffectPlay(state, parent, HighCostGraveyardPlayBehavior(context.CardNo));
+            var pending = BeginEffectPlay(state, parent, HighCostGraveyardPlayBehavior(context.CardNo, context.Paid));
             return pending with { Events = new[] { BuildTriggerResolvedEvent(new(item.StackItemId, item.ControllerId,
                 item.SourceObjectId, item.EffectKind, context.CardPlay is null ? "ABILITY_RESOLVED" : "CARD_PLAY_COMPLETED") { HighCostPlayObserver = context }) }
                 .Concat(pending.Events).ToArray() };
@@ -418,13 +435,13 @@ public sealed partial class CoreRuleEngine
         return NoopStackResolutionResult(state) with { CardObjects = cards, Events = events };
     }
 
-    internal static CardBehaviorDefinition HighCostGraveyardPlayBehavior(string cardNo)
+    internal static CardBehaviorDefinition HighCostGraveyardPlayBehavior(string cardNo, bool prepaid = false)
     {
         var registered = CardBehaviorRegistry.TryGetByCardNo(cardNo, out var behavior)
             ? behavior : null;
         return new(cardNo, "高费用触发从废牌堆打出", 0, HighCostGraveyardPlayEffect, 0, 0,
-            EffectPlaySourceZone: "GRAVEYARD", EffectPlayIgnoreBaseMana: true,
-            EffectPlayIgnoreBasePower: true, EffectPlayDestination: "ANY", EffectPlayAllowsAnyCard: true,
+            EffectPlaySourceZone: "GRAVEYARD", EffectPlayIgnoreBaseMana: prepaid,
+            EffectPlayIgnoreBasePower: prepaid, EffectPlayDestination: "ANY", EffectPlayAllowsAnyCard: true,
             HighCostGraveyardPlayPowerTraits: registered?.HighCostGraveyardPlayPowerTraits ?? string.Empty,
             HighCostGraveyardPlayManaCost: registered?.HighCostGraveyardPlayManaCost ?? 0,
             HighCostGraveyardPlayPowerCost: registered?.HighCostGraveyardPlayPowerCost ?? 0,

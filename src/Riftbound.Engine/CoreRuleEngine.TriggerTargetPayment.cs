@@ -9,6 +9,9 @@ public sealed partial class CoreRuleEngine
     internal static bool ValidTriggerTargetPayment(MatchState state, PendingPaymentState payment)
     {
         var item = state.StackItems.FirstOrDefault(i => i.StackItemId == payment.ResolvingStackItemId);
+        // A window saved before the timing change must still match the full original fee.
+        var legacyCost = payment.PowerCostByTrait.Count > 0 && item?.HighCostPlayObserver is { } observer
+            && HighCostPlaysSourceFromGraveyard(observer.CardNo) ? GraveyardAlternativeCost(observer.CardNo) : null;
         var result = item is not null
             && (NeedsLastBreathHereTarget(item) && ValidLastBreathBattlefieldDamageStack(state, item)
                 || item.EffectKind == StandbyPlayedEnemyDamageEffect && ValidStandbyUnitObserverStack(state, item)
@@ -17,7 +20,7 @@ public sealed partial class CoreRuleEngine
                     && ValidEmpowerInteraction(state, interaction, item.EffectKind, item.SourceObjectId, item.ControllerId, item.CardNo)
                     && (EmpowerInteractionDefinition(interaction.CardNo)!.Effect != "TRANSFER_EMPOWER" || interaction.RemovedEmpower is not null)
                 || item.ReadyObjectTrigger is not null && ValidReadyOtherObjectStack(state, item)
-                || item.HighCostPlayObserver is { Paid: false } && ValidHighCostStack(state, item)
+                || item.HighCostPlayObserver is { Paid: false, PlayConfirmed: false } && ValidHighCostStack(state, item)
                 || item.UnitPlayMight is not null && RengarPlayRecoveryRules.ValidStack(state, item)
                 || item.CreatedTokenReady is not null && !CreatedTokenReadyHasPayment(item) && ValidCreatedTokenReadyStack(state, item)
                 || item.DamageDistribution is not null && ValidDistributionStack(state, item)
@@ -48,16 +51,12 @@ public sealed partial class CoreRuleEngine
                 : item.FieldContext is { Kind: PaidUnitDestroyKind, PaidUnitTrigger: { CostPaid: false, DiscardCost: not null } }
                     ? payment.ManaCost == 0 && payment.PowerCost > 0
                         && payment.PowerCost == ResolveSpellshieldTargetTaxPower(state, item.ControllerId, item.TargetObjectIds, out _)
-                    : item.HighCostPlayObserver is { } highCostPayment
-                        ? payment.ManaCost == (HighCostPlaysSourceFromGraveyard(highCostPayment.CardNo)
-                            ? HighCostPlaySpec(highCostPayment.CardNo)?.ManaCost ?? 0 : 0) && payment.PowerCost >= 0
+                    : item.HighCostPlayObserver is not null
+                        ? payment.ManaCost == (legacyCost?.Mana ?? 0) && payment.PowerCost >= 0
                         : payment.ManaCost == 0 && (payment.PowerCost > 0 || payment.ExperienceCost > 0))
             && (item.EmpowerInteraction is null && item.EffectKind != StandbyPlayedEnemyDamageEffect && item.HighCostPlayObserver is null && item.CreatedTokenReady is null && item.LocationDamage is null && item.DamageDistribution is null && !item.PermanentPlayTargetsPending && item.UnitPlayMight is null && item.ReadyObjectTrigger is null && item.UnitEvent is null && !HasTargetedMovementSkill(item) && !NeedsLastBreathHereTarget(item) && item.FieldContext?.Kind is not (EmpoweredBanishKind or AttackMightDamageKind or CombatMightDamageKind or CombatKeywordDoubleKind or EmpoweredAttackDestroyKind or AttackWeaponDamageKind or AttackRallyKind or DisarmKind) || payment.PowerCost == ResolveSpellshieldTargetTaxPower(state, item.ControllerId, item.TargetObjectIds, out _))
-            && payment.PowerCostByTrait.SequenceEqual(item.HighCostPlayObserver is { } highCost
-                && HighCostPlaysSourceFromGraveyard(highCost.CardNo)
-                && HighCostPlaySpec(highCost.CardNo) is { PowerCost: > 0, PowerCostTrait: { } trait } spec
-                ? new Dictionary<string, int>(StringComparer.Ordinal) { [trait] = spec.PowerCost.Value }
-                : new Dictionary<string, int>(StringComparer.Ordinal))
+            && (legacyCost is null ? payment.PowerCostByTrait.Count == 0
+                : payment.PowerCostByTrait.Count == 1 && payment.PowerCostByTrait.GetValueOrDefault(legacyCost.Traits[0]) == legacyCost.Power)
             && payment.PaymentResourceActionIds.Count == 0
             && payment.LegalPaymentChoiceIds.SequenceEqual(["PAY", "DECLINE"])
             && state.PriorityPlayerId is null && state.PendingCardChoice is null;
@@ -107,6 +106,13 @@ public sealed partial class CoreRuleEngine
         if (choices[0] == "DECLINE" || item.TargetObjectIds.Any(id => !legal.Contains(id)
             || item.TargetGenerations![id] != state.CardObjects.GetValueOrDefault(id)?.ObjectGeneration))
             return DiscardUnconfirmedTrigger(new(true, null, next, [], ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next)), item);
+        // CN 383.3.a / 356.1.a: accepting the trigger is not paying the card's alternative cost.
+        if (item.HighCostPlayObserver is { } observer && HighCostPlaysSourceFromGraveyard(observer.CardNo)
+            && pending.PowerCostByTrait.Count == 0)
+        {
+            var accepted = CompleteTriggerTargetConfirmation(next, item with { HighCostPlayObserver = observer with { PlayConfirmed = true } }, []);
+            return accepted.Accepted ? accepted : RejectWithCorePrompts(state, accepted.ErrorMessage!, ErrorCodes.InvalidTarget);
+        }
         var plan = TriggerTargetPaymentPlan(pending, item);
         var committed = PaymentCostRules.TryCommitPayment(plan, state.RunePools, state.PlayerExperience, state: state);
         if (!committed.Accepted) return RejectWithCorePrompts(state, "资源不足；可先使用资源技能或放弃此触发技能。", ErrorCodes.InsufficientCost);

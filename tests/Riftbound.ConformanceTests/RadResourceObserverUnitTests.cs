@@ -464,7 +464,7 @@ public sealed class RadResourceObserverUnitTests
         var item = Assert.Single(game.State.StackItems, item => item.HighCostPlayObserver?.CardNo == Repairer);
         var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
         Assert.Equal(0, payment.ManaCost); Assert.Equal(0, payment.PowerCost);
-        Assert.Equal(1, payment.PowerCostByTrait[RuneTrait.Yellow]);
+        Assert.Empty(payment.PowerCostByTrait);
         await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
         for (var i = 0; i < 2 && game.State.PendingEffectPlay is null && game.State.StackItems.Count > 0; i++)
         {
@@ -472,6 +472,7 @@ public sealed class RadResourceObserverUnitTests
             await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
         }
         Assert.NotNull(game.State.PendingEffectPlay);
+        Assert.Equal(20, game.State.RunePools["P1"].TotalPower);
         Assert.Contains("UNIT", game.State.PlayerZones["P1"].Graveyard);
         if (destination != "BASE") Assert.Contains(destination, JsonSerializer.Serialize(game.PromptFor("P1")));
         await game.Act("P1", new PlayCardCommand("UNIT", Repairer, [], Destination: destination));
@@ -561,13 +562,15 @@ public sealed class RadResourceObserverUnitTests
         await game.Act("P1", new PlayCardCommand("HIGH", "OGN·088/298", [], Destination: "BASE"));
         var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
         await Reject(game.State, "P2", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
-        await Reject(game.State, "P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
         var item = Assert.Single(game.State.StackItems);
         var forged = item with { HighCostPlayObserver = item.HighCostPlayObserver! with {
             Source = item.HighCostPlayObserver.Source with { Generation = item.HighCostPlayObserver.Source.Generation + 1 }
         } };
         Assert.NotEmpty(OfficialInsightAndSpellLockTests.Errors(game.State with { StackItems = [forged] }));
-        await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["DECLINE"]));
+        await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
+        await game.Top();
+        await Reject(game.State, "P1", new PlayCardCommand("UNIT", Repairer, []));
+        await game.Act("P1", new ChooseCardsCommand(game.State.PendingEffectPlay!.ChoiceId, "EFFECT_PLAY", []));
         Assert.Contains("UNIT", game.State.PlayerZones["P1"].Graveyard);
         Assert.Empty(game.State.StackItems); await game.Replay();
     }
