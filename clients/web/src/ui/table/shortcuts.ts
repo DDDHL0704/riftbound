@@ -55,7 +55,15 @@ export const typing = (e: { target: EventTarget | null }) =>
 // Whether focus last moved with Tab. Chrome leaves focus on a card or button after a mouse click, and turns
 // :focus-visible on for it as soon as any key is pressed, so that cannot tell the two apart.
 let tabbing = false;
-addEventListener("pointerdown", () => (tabbing = false), true);
+let clicked: Element | null | undefined;
+addEventListener(
+  "pointerdown",
+  (e) => {
+    tabbing = false;
+    clicked = (e.target as HTMLElement | null)?.closest?.("button, [role=button]");
+  },
+  true,
+);
 addEventListener("keydown", (e) => e.key === "Tab" && (tabbing = true), true);
 
 /** Space and Enter belong to a control reached with Tab; after a mouse click they still pass and confirm. */
@@ -63,6 +71,9 @@ export const activating = (e: KeyboardEvent) =>
   tabbing &&
   (pressed(e, SHORTCUTS.pass) || pressed(e, SHORTCUTS.confirm)) &&
   e.target instanceof Element && Boolean(e.target.closest("button, a, select, [role=button]"));
+
+/** Space or Enter on the card or button a mouse click left focus on: pressed again, a target just chosen would be taken back. */
+export const pressingAgain = (e: KeyboardEvent) => !tabbing && e.target === clicked && (pressed(e, SHORTCUTS.pass) || pressed(e, SHORTCUTS.confirm));
 
 const layers: (() => void)[] = [];
 export const hasShortcutLayer = () => layers.length > 0;

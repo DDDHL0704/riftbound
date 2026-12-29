@@ -285,7 +285,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, effectPlay, pl
         <GenericPanel prompt={prompt} />
       </DecisionBox>
 
-      <Chain snapshot={snapshot} objects={objects} meId={meId} onHover={onHover} />
+      <Chain snapshot={snapshot} objects={objects} meId={meId} onHover={onHover} badges={badges} />
       <Records state={state} snapshot={snapshot} objects={objects} />
 
       <footer className="rail__foot">
@@ -943,7 +943,7 @@ function GenericPanel({ prompt }: { prompt: Prompt | null }) {
  * compact rows. The side's colour runs down each row's edge. Arrows to targets are drawn for the leading entry
  * and for a row under the pointer (ChainArrows).
  */
-function Chain({ snapshot, objects, meId, onHover }: { snapshot: Snapshot; objects: Record<string, GameObject>; meId: string; onHover: RailProps["onHover"] }) {
+function Chain({ snapshot, objects, meId, onHover, badges }: Pick<RailProps, "snapshot" | "objects" | "onHover" | "badges"> & { meId: string }) {
   if (!snapshot.stack?.length) return null;
   const items = chainOrder(snapshot.stack);
   return (
@@ -974,7 +974,10 @@ function Chain({ snapshot, objects, meId, onHover }: { snapshot: Snapshot; objec
             >
               {info?.image ? <img className="chain__art" src={smallArt(info.image)} alt="" /> : <span className="chain__art card__back" />}
               <div className="chain__body">
-                <p className="chain__name">{name}</p>
+                <p className="chain__name">
+                  {name}
+                  {badges?.has(item.stackItemId ?? "") && <span className="chip__badge">{badges.get(item.stackItemId!)}</span>}
+                </p>
                 {!hidden && text && info && <p className="chain__ability">{text}</p>}
                 {next && !hidden && !ability && info?.effect && (
                   <p className="chain__text">

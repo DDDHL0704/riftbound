@@ -115,6 +115,7 @@ import { loadMatchDeck } from "../game/matchDeck";
 import { usePractice } from "../ai/practice";
 import { useAwayAlert } from "./table/awayAlert";
 import { quantityChoice } from "../game/quantity";
+import { chainOrder } from "../game/chainOrder";
 import { answersOnTable, askedOnTable, namedCards } from "../game/ruleChoice";
 
 /** Zones whose cards lie face up on the board (piles such as the trash open in a viewer instead). */
@@ -191,13 +192,13 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     const md = cand?.metadata;
     const first = cand?.selectionSteps?.[0];
     if (!cand || !md || md.paymentWindow !== "RULE_REPLACEMENT" || !first || md.cost?.mana || md.cost?.power || quantity) return null;
-    return { md, choices: first.choices, map: remake?.part.answers ?? answersOnTable(first.choices, objects) };
+    return { md, choices: first.choices, map: remake ? new Map([...remake.ways.keys()].map((id) => [id, id])) : answersOnTable(first.choices, objects) };
   }, [prompt, quantity, objects, remake]);
   // A card choice (the decision box's cards) is answered on the board too: its cards light up and toggle on click.
   const cardChoice = useCardChoice(prompt, objects);
   const link = usePointedLink();
   const answerRule = (choiceId: string) =>
-    remake ? remake.answer(choiceId) : void client.submit({ cmdType: "PAY_COST", paymentId: ruleChoice!.md.paymentId, paymentWindow: ruleChoice!.md.paymentWindow, paymentChoiceIds: [choiceId] });
+    remake ? remake.click(choiceId) : void client.submit({ cmdType: "PAY_COST", paymentId: ruleChoice!.md.paymentId, paymentWindow: ruleChoice!.md.paymentWindow, paymentChoiceIds: [choiceId] });
   // What the last submitted action chose stays marked while the server asks the rest of it.
   const [committed, setCommitted] = useState<string[]>([]);
 
@@ -468,7 +469,12 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   // Offered cards that look alike get a number, shown on the board and in the decision box or pick bar alike. A rule
   // choice numbers every card it is about, also where a click on the table would not say which answer is meant.
   const badges = useMemo(() => {
-    if (remake) return duplicateBadges([...remake.part.targets.flatMap((t) => t.id ?? []), ...remake.part.open], objects);
+    if (remake) {
+      // In one order throughout, so that a card keeps its number as the targets change; spells in the order the chain lists them.
+      const ids = [...remake.part.targets.flatMap((t) => t.id ?? []), ...remake.part.offers.map((o) => o.id)].sort();
+      const spells = chainOrder(snapshot.stack).filter((s) => ids.includes(s.stackItemId ?? ""));
+      return new Map([...duplicateBadges(ids, objects), ...duplicateBadges(spells.map((s) => s.stackItemId!), Object.fromEntries(spells.map((s) => [s.stackItemId, s as unknown as GameObject])))]);
+    }
     const pay = enabledCandidate(prompt, "PAY_COST");
     const asked = pay?.metadata?.paymentWindow === "RULE_REPLACEMENT" ? pay.selectionSteps?.[0]?.choices : undefined;
     return duplicateBadges(asked ? namedCards(asked, objects) : [...legal.keys()], objects);
@@ -745,7 +751,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     if (chosenCard) marks.push("selected");
     if ((pick || ruleChoice || cardChoice) && legal.has(id) && !inGroup && !chosenCard) marks.push("legal");
     // The same card is under the pointer in the decision box or pick bar.
-    if (link?.from === "box" && link.id === id) marks.push("linked");
+    if ((link?.from === "box" && link.id === id) || remake?.unsure === id) marks.push("linked");
     // Units a play's costs use (chosen, or the only legal one taken automatically) show as picked.
     if (pick && [...pick.action.requiredCosts, ...pick.sel.optionalCosts].some((c) => !isTap(c) && !isRecycle(c) && c.split(":").pop() === id))
       marks.push("selected");
@@ -1010,7 +1016,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
                 passFocus={!over && duelAt === bf.battlefieldObjectId ? passFocus : null}
                 pending={busy}
                 mark={
-                  !pick && cardChoice?.picked.includes(bf.battlefieldObjectId)
+                  !pick && (cardChoice?.picked.includes(bf.battlefieldObjectId) || remake?.chosen.has(bf.battlefieldObjectId))
                     ? "picked"
                     : link?.from === "box" && link.id === bf.battlefieldObjectId
                       ? "linked"

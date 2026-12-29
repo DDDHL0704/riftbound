@@ -3,8 +3,8 @@ import type { Choice, Snapshot, StackItem } from "./types";
 /**
  * A spell taken over while it waits on the chain may be chosen for again (倒转神通, 灵魂折镜). The server asks with one flat
  * list of single changes ("第 2 次：重选目标 1 为 盖伦（id）") and asks again after each, until the new choices are confirmed or
- * the old ones kept. Sorted by what each changes, the list is a pick like any other: a click on a card makes it a target,
- * a second one takes it back.
+ * the old ones kept. Sorted by what each changes, the list is a pick like any other: a click on a card makes it the target
+ * in hand, a second one takes it back. Every change on the list has a place to be clicked, and no click stands for two of them.
  */
 export type Remake = {
   /** The spell taken over. */
@@ -13,27 +13,31 @@ export type Remake = {
   parts: RemakePart[];
   /** The choices as they stand are all legal. */
   canConfirm: boolean;
+  /** Changes this page has no place for: offered in the server's words. */
+  rest: Choice[];
 };
 
 export type RemakePart = {
   /** Which part it is, when there are several. */
   label?: string;
   targets: RemakeTarget[];
-  /** What a click on the table does, by card, battlefield or base: the id of the server's option. */
-  answers: Map<string, string>;
-  /** What may become a target. A target that no longer counts where it stands may be among them. */
-  open: string[];
+  /** What may become which target, by its place in the list. The place after the last one is a further target. */
+  offers: { id: string; slot: number; choice: Choice }[];
+  /** The places to take in hand, when it makes a difference which one a click is for. */
+  slots: number[];
+  /** The place in hand until the player takes another. */
+  next: number;
   /** The effects of a card that has several, when another one may be taken. */
   modes: RemakeOption[];
   /** Where it moves what it moves: one row, or one for each target (by its place in the list) that goes its own way. */
   places: { slot?: number; options: RemakeOption[] }[];
 };
 
-/** A target as it stands: `id` is missing for one this player cannot see, `valid` false for one that no longer counts, `remove` takes it back. */
-export type RemakeTarget = { id?: string; valid: boolean; remove?: string };
+/** A target as it stands: `id` is missing for one this player cannot see, `valid` false for one that no longer counts. */
+export type RemakeTarget = { id?: string; valid: boolean; remove?: Choice };
 
 /** One of several that exclude each other: an effect by name, or a place by id. The one in force has nothing to answer. */
-export type RemakeOption = { id: string; answer?: string };
+export type RemakeOption = { id: string; answer?: Choice };
 
 /** The effects of each spell of several that can be taken over and changed (灵魂折镜 takes one of cost 4 at most), in its play menu's words. */
 const MODES: Record<string, Record<string, string>> = {
@@ -50,8 +54,6 @@ const MODES: Record<string, Record<string, string>> = {
 };
 /** 炫音返场 takes two of its effects each time. */
 const EFFECTS_AT_ONCE = 2;
-/** 星落 and 艾卡西亚暴雨 may take the same unit more than once. The server lists a unit taken already for any spell. */
-const SAME_AGAIN = new Set(["STARFALL_DAMAGE_3_TWICE", "ICATHIAN_RAIN_DAMAGE_2_SIX_TIMES"]);
 
 const OPTION = /^第 (\d+) 次：(?:(模式) (\S+?)（.*）|(?:添加|重选)目标 (\d+) 为 (.+)|(移除)目标 (\d+)|(?:目标 (\d+) 的)?目的地 (.+))$/;
 /** "第 1 次 效果代号：目标、目标 目的地", one for each time, at the end of the server's sentence. */
@@ -59,10 +61,22 @@ const CURRENT = /第 \d+ 次 ([A-Z0-9_]+)：(.*?)(?: ((?:BASE|BATTLEFIELD):\S+))
 /** Everything is named with its id after it, a spell on the chain by the id alone. */
 const idIn = (label: string) => /（([^（）]+)）$/.exec(label)?.[1] ?? label;
 
-type Execution = { effectKind?: string; targetObjectIds?: string[]; targetValidity?: (boolean | null)[] };
+type Execution = { mode?: string; effectKind?: string; targetObjectIds?: string[]; targetValidity?: (boolean | null)[] };
+type Offer = { targets: Map<string, { id: string; slot: number; choice: Choice }>; removals: Map<number, Choice>; modes: Map<string, Choice>; places: Map<number, Map<string, Choice>> };
 
-/** The question sorted, or null when it holds anything this page does not know: it is then listed as it comes. */
-export function readRemake(choices: Choice[], reason: string | null | undefined, { stack, players, table }: Pick<Snapshot, "stack" | "players" | "table">, me: string): Remake | null {
+/** Puts it there unless something is there already. */
+function fill<K, V>(map: Map<K, V>, key: K, value: V) {
+  if (map.has(key)) return false;
+  map.set(key, value);
+  return true;
+}
+
+/**
+ * The question sorted, or null when the choices as they stand cannot be read: the list is then shown as it comes.
+ * `fits` remembers from one asking to the next what the server let into which place: a target that moves up into the place
+ * of one taken back may not count there, and the server does not say so.
+ */
+export function readRemake(choices: Choice[], reason: string | null | undefined, { stack, players, table }: Pick<Snapshot, "stack" | "players" | "table">, me: string, fits = new Set<string>()): Remake | null {
   const now = [...(reason?.split("当前选择：")[1] ?? "").matchAll(CURRENT)].map(([, effectKind, targets, place]) => ({
     effectKind,
     targets: targets ? targets.split("、").map(idIn) : [],
@@ -74,77 +88,107 @@ export function readRemake(choices: Choice[], reason: string | null | undefined,
   const modal = spell?.modeExecutions as Execution[] | undefined;
   const before = modal ?? (spell?.repeatExecutions as Execution[] | undefined) ?? [(spell ?? {}) as Execution];
   const modeNames = MODES[spell?.cardNo?.replace(/[a-z]?(\/.*)?$/, "") ?? ""] ?? {};
-  const base = (seat: string) => `BASE:${Object.values(players).find((p) => p.seat === seat)?.id ?? seat}`;
   const fields = (table?.battlefields ?? []).map((f) => f.battlefieldObjectId);
+  /** A base by its owner's seat, a battlefield by its id; nothing for any other place. */
+  const placeIn = (label: string) => {
+    const seat = /^(\S+) 的基地$/.exec(label)?.[1];
+    const owner = seat && Object.values(players).find((p) => p.seat === seat)?.id;
+    return owner ? `BASE:${owner}` : fields.find((id) => id === idIn(label));
+  };
 
-  const offers = now.map(() => ({ targets: [] as { id: string; slot: number; answer: string }[], removals: new Map<number, string>(), modes: new Map<string, string>(), places: new Map<number, Map<string, string>>() }));
-  for (const { id: answer, label } of choices) {
-    if (answer === "KEEP_ALL" || answer === "CONFIRM") continue;
-    const m = OPTION.exec(label);
+  const offers = now.map((): Offer => ({ targets: new Map(), removals: new Map(), modes: new Map(), places: new Map() }));
+  const sorted = (choice: Choice) => {
+    const m = OPTION.exec(choice.label);
     const offer = m && offers[Number(m[1]) - 1];
-    if (!offer) return null;
+    if (!offer) return false;
     const [, , mode, code, slot, target, removal, removed, moved, place] = m;
-    if (mode) offer.modes.set(code, answer);
-    else if (target) offer.targets.push({ id: idIn(target), slot: Number(slot) - 1, answer });
-    else if (removal) offer.removals.set(Number(removed) - 1, answer);
-    else {
-      const row = moved ? Number(moved) - 1 : -1;
-      const seat = /^(\S+) 的基地$/.exec(place)?.[1];
-      offer.places.set(row, (offer.places.get(row) ?? new Map<string, string>()).set(seat ? base(seat) : idIn(place), answer));
-    }
-  }
+    if (mode) return Boolean(modeNames[code]) && fill(offer.modes, code, choice);
+    if (target) return fill(offer.targets, `${slot}:${idIn(target)}`, { id: idIn(target), slot: Number(slot) - 1, choice });
+    if (removal) return fill(offer.removals, Number(removed) - 1, choice);
+    const to = placeIn(place);
+    const row = moved ? Number(moved) - 1 : -1;
+    if (!to) return false;
+    fill(offer.places, row, new Map());
+    return fill(offer.places.get(row)!, to, choice);
+  };
+  const rest = choices.filter((c) => c.id !== "KEEP_ALL" && c.id !== "CONFIRM" && !sorted(c));
 
   const canConfirm = choices.some((c) => c.id === "CONFIRM");
-  const parts = now.map(({ effectKind, targets, place }, i): RemakePart => {
+  const asked = fits.size > 0;
+  const parts = now.map(({ effectKind, targets: ids, place }, i): RemakePart => {
     const offer = offers[i];
     const old = before[i] ?? {};
     const were = old.targetObjectIds ?? [];
-    // Which of the targets the spell was played with this one is, or -1 for a new one. Those after one taken back move up.
-    const origin = (slot: number) => (slot >= targets.length ? -1 : targets[slot] === were[slot] ? slot : targets.length < were.length ? were.indexOf(targets[slot], slot) : -1);
-    const untouched = (slot: number) => origin(slot) >= 0;
-    // The server says which of them count for the effect it was played with. For another effect it is known once all of it is legal.
-    const valid = (slot: number) => canConfirm || !untouched(slot) || (effectKind === old.effectKind && old.targetValidity?.[origin(slot)] !== false);
-    const answers = new Map<string, string>();
-    const open: string[] = [];
-    for (const id of new Set([...targets, ...offer.targets.map((t) => t.id)])) {
-      const slots = targets.flatMap((t, slot) => (t === id ? [slot] : []));
-      const ways = offer.targets.filter((t) => t.id === id);
-      // It left and came back: a new object, chosen anew in its own place.
-      const anew = ways.find((w) => slots.includes(w.slot));
-      const elsewhere = ways.filter((w) => !slots.includes(w.slot));
-      const counts = slots.some(valid);
-      const again = SAME_AGAIN.has(effectKind) && !slots.some(untouched) ? elsewhere.find((w) => untouched(w.slot) || w.slot === targets.length) : undefined;
-      const way = anew ?? (counts ? again : firstOf(elsewhere, targets.length, untouched, valid));
-      const answer = way?.answer ?? (counts ? offer.removals.get(slots.at(-1)!) : undefined);
-      if (answer) answers.set(id, answer);
-      if (way && way !== again) open.push(id);
-    }
+    const offered = [...offer.targets.values()];
+    const key = (slot: number, id: string) => `${i}:${effectKind}:${slot}:${id}`;
+    const untouched = (slot: number) => slot < ids.length && ids[slot] === were[slot];
+    const valid = (id: string, slot: number) => {
+      if (canConfirm) return true;
+      // On offer for the place it is in: it left and came back, a new object.
+      if (offer.targets.has(`${slot + 1}:${id}`)) return false;
+      if (asked) return fits.has(key(slot, id));
+      return !untouched(slot) || (effectKind === old.effectKind && old.targetValidity?.[slot] !== false);
+    };
+    const targets = ids.map((id, slot): RemakeTarget => {
+      // Of several alike next to each other the server lists only the first one's removal: the outcome is the same.
+      let removal = slot;
+      while (!offer.removals.has(removal) && removal > 0 && ids[removal - 1] === id) removal--;
+      return { id: id === "隐藏卡牌" ? undefined : id, valid: valid(id, slot), remove: offer.removals.get(removal) };
+    });
+    for (const { id, slot } of offered) fits.add(key(slot, id));
+    targets.forEach((t, slot) => t.valid && fits.add(key(slot, ids[slot])));
+
+    // First what no longer counts is made good, then a free place is filled, then the old targets are replaced in turn.
+    const open = [...new Set(offered.map((o) => o.slot))].sort((a, b) => a - b);
+    const next = open.find((slot) => targets[slot]?.valid === false) ?? open.find((slot) => slot === ids.length) ?? open.find(untouched) ?? 0;
+
     const rows = [...offer.places].map(([row, options]) => {
       const possible = row < 0 ? [] : [...Object.keys(players).filter((id) => (id === me) === (row === 0)).map((id) => `BASE:${id}`), ...fields];
       // Which place each of several targets goes to is not said: it is the one not on offer.
       const missing = possible.filter((id) => !options.has(id));
       const current = row < 0 ? place?.replace("BATTLEFIELD:", "") : missing.length === 1 ? missing[0] : undefined;
-      const ids = [...new Set([...options.keys(), ...(current ? [current] : [])])].sort((a, b) => Number(fields.includes(a)) - Number(fields.includes(b)) || a.localeCompare(b));
-      return { slot: row < 0 ? undefined : row, options: ids.map((id) => ({ id, answer: options.get(id) })) };
+      const all = [...new Set([...options.keys(), ...(current ? [current] : [])])].sort((a, b) => Number(fields.includes(a)) - Number(fields.includes(b)) || a.localeCompare(b));
+      return { slot: row < 0 ? undefined : row, options: all.map((id) => ({ id, answer: options.get(id) })) };
     });
-    // One place for the whole spell is clicked on the table too, unless battlefields are among its targets.
-    if (rows.length === 1 && rows[0].slot === undefined && !open.some((id) => fields.includes(id))) for (const { id, answer } of rows[0].options) if (answer) answers.set(id, answer);
-    const modes = Object.entries(modeNames).map(([code, name]) => ({ id: name, answer: offer.modes.get(code) }));
-    return {
-      label: label(i, now.length, modal?.length ? modes.find((m) => !m.answer)?.id : undefined),
-      targets: targets.map((id, slot) => ({ id: id === "隐藏卡牌" ? undefined : id, valid: valid(slot), remove: offer.removals.get(slot) })),
-      answers,
-      open,
-      modes: !offer.modes.size ? [] : modes.length ? modes : [...offer.modes].map(([id, answer]) => ({ id, answer })),
-      places: rows,
-    };
+    const modes = offer.modes.size ? Object.entries(modeNames).map(([code, name]) => ({ id: name, answer: offer.modes.get(code) })) : [];
+    // Where the effect may be changed, the one in force is the one not on offer; else it is the one the spell was played with.
+    const effect = modal?.length ? modes.find((m) => !m.answer)?.id ?? modeNames[old.mode ?? ""] : undefined;
+    const part = { label: label(i, now.length, effect), targets, offers: offered, next, modes, places: rows, slots: [] };
+    const slots = [...new Set([...ids.keys(), ...open])];
+    const meant = slots.map((slot) => JSON.stringify([...clicks(part, slot)]));
+    return { ...part, slots: new Set(meant).size > 1 ? slots : [] };
   });
-  return { spell, parts, canConfirm };
+  return { spell, parts, canConfirm, rest };
 }
 
-/** A new target goes into a free place, else in for the first that no longer counts, the first not yet changed, or the first. */
-function firstOf(ways: { slot: number; answer: string }[], free: number, untouched: (slot: number) => boolean, valid: (slot: number) => boolean) {
-  return ways.find((w) => !valid(w.slot)) ?? ways.find((w) => w.slot === free) ?? ways.find((w) => untouched(w.slot)) ?? ways[0];
+/**
+ * What a click on each card, battlefield or base changes while the target at place `hand` is being chosen. Where it could
+ * mean more than one thing (the same unit once more, or no longer), all of them are given, to choose from.
+ */
+export function clicks({ targets, offers, places }: RemakePart, hand: number): Map<string, Choice[]> {
+  const ways = new Map<string, Choice[]>();
+  for (const id of new Set([...targets.flatMap((t) => (t.id && t.valid ? [t.id] : [])), ...offers.map((o) => o.id)])) {
+    const anywhere = offers.filter((o) => o.id === id);
+    const here = anywhere.filter((o) => o.slot === hand);
+    const held = targets[hand]?.id === id && targets[hand].valid ? targets[hand].remove : undefined;
+    const back = targets.flatMap((t) => (t.id === id && t.valid && t.remove ? [t.remove] : []));
+    const all = held && !here.length ? [held] : [...(here.length ? here : anywhere).map((o) => o.choice), ...new Set(back)];
+    if (all.length) ways.set(id, all);
+  }
+  // One place for the whole spell is clicked on the table too, unless places are among its targets.
+  const [row, other] = places;
+  if (row && !other && row.slot === undefined && !row.options.some((o) => ways.has(o.id))) for (const { id, answer } of row.options) if (answer) ways.set(id, [answer]);
+  return ways;
+}
+
+/** What the box shows of the targets, given what can be clicked on the table: the targets as they stand, and what else may become one. */
+export function boxed(part: RemakePart, several: boolean, onTable: (id: string) => boolean): { targets: boolean; apart: string[] } {
+  // A single target that counts is marked on the table, which says enough.
+  const { targets, slots, offers } = part;
+  return {
+    targets: several || targets.length > 1 || slots.length > 1 || targets.some((t) => !t.valid || !t.id || !onTable(t.id)),
+    apart: [...new Set(offers.map((o) => o.id))].filter((id) => !onTable(id)),
+  };
 }
 
 /** An echo's times are counted; the two effects of 炫音返场 are told apart by name. */
