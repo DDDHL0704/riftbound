@@ -6712,7 +6712,7 @@ public sealed partial class MatchSession : IMatchSession
                 if (!MatchesPresentInput(rawCommand, commandType, typedInput))
                     return Rejected(state, "行动请求输入不一致或格式无效。", ErrorCodes.InvalidPayload);
 
-                return RewindAllowed ? cached.Result with { IsDuplicate = true } : cached.Result;
+                return cached.Result with { IsDuplicate = true };
             }
 
             if (!HasCanonicalPresentRawEnvelope(rawCommand, "DEV_SEED_SCENARIO"))
@@ -6799,7 +6799,7 @@ public sealed partial class MatchSession : IMatchSession
                 if (!MatchesPresentInput(rawCommand, "SUBMIT_DECK", typedInput))
                     return Rejected(state, "行动请求输入不一致或格式无效。", ErrorCodes.InvalidPayload);
 
-                return RewindAllowed ? cached.Result with { IsDuplicate = true } : cached.Result;
+                return cached.Result with { IsDuplicate = true };
             }
 
             if (!HasCanonicalPresentRawEnvelope(rawCommand, "SUBMIT_DECK"))
@@ -6954,13 +6954,17 @@ public sealed partial class MatchSession : IMatchSession
                 throw new MatchSessionException(ErrorCodes.MatchFinished, "对局已经结束，不能准备。");
             }
 
-            if (TryRejectStalePrompt(state, normalizedPlayerId, rawCommand, out var promptRejection))
+            // Registration can change before restart. Keep the rejection tied to the original intent.
+            async ValueTask<ResolutionResult> RecordReadyRejectionAsync(ResolutionResult rejected)
             {
-                promptRejection = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, "READY", rawCommand,
-                    typedInput, promptRejection, cancellationToken).ConfigureAwait(false);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, promptRejection);
-                return promptRejection;
+                rejected = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, "READY", rawCommand,
+                    typedInput, rejected, cancellationToken).ConfigureAwait(false);
+                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
+                return rejected;
             }
+
+            if (TryRejectStalePrompt(state, normalizedPlayerId, rawCommand, out var promptRejection))
+                return await RecordReadyRejectionAsync(promptRejection).ConfigureAwait(false);
 
             if (state.Status == MatchStatuses.InProgress)
             {
@@ -6980,8 +6984,7 @@ public sealed partial class MatchSession : IMatchSession
                 && state.CityOpening?.FirstPlayerId is null)
             {
                 var rejected = Rejected(state, "请等待双方登记卡组，确定先后手与随机战场后再完成备牌。", ErrorCodes.PhaseNotAllowed);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
-                return rejected;
+                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
             }
 
             if (!state.PlayerDecklists.ContainsKey(normalizedPlayerId)
@@ -6991,11 +6994,7 @@ public sealed partial class MatchSession : IMatchSession
                     state,
                     "正式卡组房间需要先提交合法卡组才能准备。",
                     ErrorCodes.InvalidDeck);
-                // A later deck submission must not turn this same intent into an accepted READY after restart.
-                rejected = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, "READY", rawCommand,
-                    typedInput, rejected, cancellationToken).ConfigureAwait(false);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
-                return rejected;
+                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
             }
 
             if (RoomMatchSeries.Enabled(options) && RoomMatchSeries.Current(state)?.Phase != MatchSeriesPhase.SubmittingDecks)
@@ -7162,14 +7161,11 @@ public sealed partial class MatchSession : IMatchSession
                 if (!MatchesPresentInput(rawCommand, command.CmdType, typedInput))
                     return Rejected(state, "行动请求输入不一致或格式无效。", ErrorCodes.InvalidPayload);
 
-                var renamed = CacheContainsRenamedPlayer(cached.Result);
-                return RewindAllowed || MatchMode is MatchModes.Ranked or MatchModes.Tournament || command is UnreadyCommand or SetStopAtEveryWindowCommand or DraftPickCommand || renamed
-                    ? cached.Result with
-                    {
-                        IsDuplicate = true,
-                        SuppressDuplicateReplay = renamed
-                    }
-                    : cached.Result;
+                return cached.Result with
+                {
+                    IsDuplicate = true,
+                    SuppressDuplicateReplay = CacheContainsRenamedPlayer(cached.Result)
+                };
             }
 
             if (!HasCanonicalPresentRawEnvelope(rawCommand, command.CmdType))

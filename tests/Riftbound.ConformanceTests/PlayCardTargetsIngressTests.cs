@@ -55,7 +55,7 @@ public sealed class PlayCardTargetsIngressTests
         Assert.Equal(9, setup.Journal.Entries.Count);
         Assert.Equal(legal.GetRawText(), setup.Journal.Entries[^1].RawCommand!.Value.GetRawText());
         var after = Observe(setup);
-        Assert.Same(setup.Current, await setup.Session.SubmitAsync(setup.Actor, intentId,
+        Assert.Equal(setup.Current with { IsDuplicate = true }, await setup.Session.SubmitAsync(setup.Actor, intentId,
             GameCommandJsonMapper.Map(legal), legal, default));
         Assert.Equal(after, Observe(setup));
         await AssertColdOriginalReplay(setup, intentId, legal);
@@ -102,7 +102,7 @@ public sealed class PlayCardTargetsIngressTests
         Assert.Equal(ErrorCodes.ClientIntentConflict, conflict.ErrorCode);
         Assert.Empty(conflict.Events);
         Assert.Equal(before, Observe(setup));
-        Assert.Same(setup.Current, await setup.Session.SubmitAsync(setup.Actor, "existing-target-intent",
+        Assert.Equal(setup.Current with { IsDuplicate = true }, await setup.Session.SubmitAsync(setup.Actor, "existing-target-intent",
             GameCommandJsonMapper.Map(original), original, default));
         Assert.Equal(before, Observe(setup));
         await AssertColdOriginalReplay(setup, "existing-target-intent", original);
