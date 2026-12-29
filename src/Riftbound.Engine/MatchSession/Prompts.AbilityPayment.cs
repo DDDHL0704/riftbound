@@ -68,7 +68,9 @@ internal static partial class ActionPromptBuilder
         var pool = state.RunePools.GetValueOrDefault(playerId, RunePool.Empty);
         var purpose = CoreRuleEngine.ManaPurposeForActivatedAbility(state, requirement.SourceObjectId);
         var availableMana = PaymentCostRules.AvailableMana(pool, purpose, state);
-        var taps = requirement.ManaCost > availableMana ? AbilityTapRunePaymentChoices(state, playerId) : [];
+        var taps = requirement.ManaCost > availableMana
+            || requirement.Conversion is { ManaToPower: true } conversion && conversion.WithPaymentResources > conversion.Maximum
+                ? AbilityTapRunePaymentChoices(state, playerId) : [];
         var taxed = requirement.SpellshieldTaxPowerByTargetObjectId?.Values.Any(amount => amount > 0) == true;
         var recycles = taxed ? RecycleRunePaymentResourceChoices(state, playerId, "支付目标的法盾费用") : [];
         var powerPurpose = AbilityPowerPurpose(state, requirement);

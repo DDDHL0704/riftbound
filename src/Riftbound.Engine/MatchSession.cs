@@ -2657,7 +2657,7 @@ internal static partial class ActionPromptBuilder
         IReadOnlyList<ActionPromptChoiceDto>? AdditionalCostChoices = null, int RequiredAdditionalCostChoiceCount = 0,
         int AvailableMana = 0, int AvailableManaWithPaymentResources = 0,
         bool MovesToExhaustedCostUnit = false,
-        (bool ManaToPower, int Maximum)? Conversion = null);
+        (bool ManaToPower, int Maximum, int WithPaymentResources)? Conversion = null);
 
     private sealed record LegendActionPromptRequirement(
         string SourceObjectId,
@@ -3309,13 +3309,13 @@ internal static partial class ActionPromptBuilder
             var paymentResourcePowerByChoice = ActivateAbilityPaymentResourcePowerByChoice(state, paymentResourceChoices);
             var isResourceConversionAbility = P4ActivatedAbilityCatalog.IsResourceConversionEquipmentAbility(ability.AbilityId);
             var honeyfruitLevelSixChoices = ActivateAbilityHoneyfruitLevelSixChoices(state, playerId, sourceObjectId, ability);
-            (bool ManaToPower, int Maximum)? conversion = null;
+            (bool ManaToPower, int Maximum, int WithPaymentResources)? conversion = null;
             IReadOnlyList<ActionPromptChoiceDto> conversionOptionalCostChoices = [];
             if (ResourceQuantityRules.ConversionPrefix(ability.AbilityId) is { } prefix)
             {
                 if (!ResourceQuantityRules.TryConversionMaximum(runePool, ability.AbilityId, out var maximum, state)) continue;
                 var manaToPower = ability.AbilityId == P4ActivatedAbilityCatalog.AncientSteleResourceAbilityId;
-                conversion = (manaToPower, maximum);
+                conversion = (manaToPower, maximum, maximum);
                 conversionOptionalCostChoices = ResourceConversionChoices(prefix, maximum,
                     manaToPower ? "转换法力为费用符能" : "转换任意特性符能为法力");
             }
@@ -5258,7 +5258,8 @@ internal static partial class ActionPromptBuilder
         {
             view["requiredOptionalCostChoiceCount"] = 1;
             var key = conversion.ManaToPower ? "availableMana" : "availablePower";
-            view[key] = view[key + "WithPaymentResources"] = conversion.Maximum;
+            view[key] = conversion.Maximum;
+            view[key + "WithPaymentResources"] = conversion.WithPaymentResources;
         }
         if (requirement.RequiredAdditionalCostChoiceCount > 0)
         {

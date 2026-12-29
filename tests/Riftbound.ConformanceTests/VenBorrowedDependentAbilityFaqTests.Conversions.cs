@@ -178,6 +178,48 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
     }
 
     [Fact]
+    public async Task BorrowedSteleCanTapARuneAndConvertItsManaInOneCommand()
+    {
+        var game = await WithTemplate("SFD·117/221", "EQUIPMENT", pool: new(2, 1, unitPlayOrUnitAbilityOnlyMana: 6),
+            adjust: state => HandDiscardObserverTests.Put(state, "RUNE", "OGN·007/298", "P1", "BASE"));
+        var row = Assert.Single(ResourceRows(game.State));
+        var id = (string)row["abilityId"]!;
+        Assert.Equal(0, row["availableMana"]);
+        Assert.Equal(1, row["availableManaWithPaymentResources"]);
+        var amounts = ((IReadOnlyList<ActionPromptChoiceDto>)row["optionalCostChoices"]!)
+            .Where(c => c.Id.StartsWith(ConversionPrefix, StringComparison.Ordinal));
+        Assert.Equal([ConversionPrefix + "0", ConversionPrefix + "1"], amounts.Select(c => c.Id));
+        var tap = Assert.Single((IReadOnlyList<ActionPromptChoiceDto>)row["paymentResourceChoices"]!, c => c.Id == "TAP_RUNE:RUNE");
+        var before = game.State.RunePools["P1"];
+        var hash = MatchStateHasher.Hash(game.State);
+        var rejected = await new CoreRuleEngine().ResolveAsync(game.State, new("untapped", "P1", CommandTypes.ActivateAbility),
+            new ActivateAbilityCommand("HOST", id, [], [ConversionPrefix + "1"]), default);
+        Assert.False(rejected.Accepted);
+        Assert.Equal(hash, MatchStateHasher.Hash(rejected.State));
+        await game.Act("P1", new ActivateAbilityCommand("HOST", id, [], [tap.Id, ConversionPrefix + "1"]));
+        Assert.True(game.State.CardObjects["RUNE"].IsExhausted);
+        Assert.Equal(before with { Power = before.Power + 1 }, game.State.RunePools["P1"]);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
+    public async Task BorrowedSteleKeepsDirectAmountsIfTappingWouldOpenTheQuantityWindow()
+    {
+        var game = await WithTemplate("SFD·117/221", "EQUIPMENT", pool: new(68, 1),
+            adjust: state => HandDiscardObserverTests.Put(state, "RUNE", "OGN·007/298", "P1", "BASE"));
+        var row = Assert.Single(ResourceRows(game.State));
+        Assert.Equal(63, row["availableMana"]);
+        Assert.Equal(64, row["availableManaWithPaymentResources"]);
+        var choices = (IReadOnlyList<ActionPromptChoiceDto>)row["optionalCostChoices"]!;
+        Assert.Contains(choices, c => c.Id == ConversionPrefix + "CHOOSE_AMOUNT");
+        var direct = Assert.Single(choices, c => c.Id == ConversionPrefix + "63");
+        await game.Act("P1", new ActivateAbilityCommand("HOST", (string)row["abilityId"]!, [], [direct.Id]));
+        Assert.False(game.State.CardObjects["RUNE"].IsExhausted);
+        Assert.Equal(63, game.State.RunePools["P1"].Power);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
     public async Task BorrowedSteleSpendsOrdinaryManaAndLeavesUnitManaIntact()
     {
         var game = await WithTemplate("SFD·117/221", "EQUIPMENT", pool: new(4, 1, unitPlayOrUnitAbilityOnlyMana: 6));
