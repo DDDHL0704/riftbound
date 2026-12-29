@@ -45,7 +45,8 @@ public sealed class DuelContestSnapshotTests
         await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:OTHER", []));
         await game.Act("P1", new PlayCardCommand("BLINK", "OGS·011/024", ["ALLY"]));
         await DuelBecomesBattleTests.Settle(game);
-        if (game.State.FocusPlayerId == "P2") await game.Act("P2", new PassFocusCommand());
+        Assert.Equal("P2", game.State.FocusPlayerId);
+        await game.Act("P2", new PassFocusCommand());
         Assert.Equal("P1", game.State.FocusPlayerId);
         Assert.True(game.State.BattlefieldStates["OTHER"].Contested);
         if (!defended)
@@ -63,7 +64,11 @@ public sealed class DuelContestSnapshotTests
         Assert.Equal(power + 2, game.State.RunePools["P1"].TotalPower);
         Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
         Assert.True(game.State.BattlefieldStates["OTHER"].Contested);
-        await DuelBecomesBattleTests.PassTheFocus(game);
+        // 获得资源不传递焦点，对手在发动前已经让过。
+        Assert.Equal("P1", game.State.FocusPlayerId);
+        Assert.Equal("P2", Assert.Single(game.State.PassedFocusPlayerIds));
+        await game.Act("P1", new PassFocusCommand());
+        Assert.Null(game.State.FocusPlayerId);
         Assert.False(game.State.BattlefieldStates["OTHER"].Contested);
     }
 }
