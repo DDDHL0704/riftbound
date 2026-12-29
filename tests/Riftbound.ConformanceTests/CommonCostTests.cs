@@ -190,6 +190,40 @@ public sealed class CommonCostTests
     }
 
     [Fact]
+    public async Task OrnnPowerPaysTheSameSpellshieldForCrimsonRoseButNotForAUnitSkill()
+    {
+        var state = Put(Create(), "LEGEND", "SFD·189/221", "P1", "LEGEND");
+        state = Put(state, "ROSE", P4ActivatedAbilityCatalog.CrimsonRoseCardNo, "P1", "BASE");
+        state = Put(state, "STALKER", "RAD·104/167", "P1", "BASE");
+        var enemy = Printed("ENEMY", "OGN·013/298", "P2");
+        var game = new Driver(state with {
+            CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+                ["ENEMY"] = enemy with { IsExhausted = true, Tags = [..enemy.Tags, CardObjectTags.Spellshield] } },
+            PlayerExperience = new Dictionary<string, int>(state.PlayerExperience) { ["P1"] = 3 },
+            RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = RunePool.Empty } });
+        await game.Act("P1", new LegendActCommand("LEGEND", LegendActionAbilityCatalog.OrnnLegendAbilityId, [], []));
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        Assert.Equal(1, game.State.RunePools["P1"].EquipmentOnlyPower);
+
+        const string stun = P4ActivatedAbilityCatalog.RelentlessStalkerAbilityId;
+        Assert.DoesNotContain(Requirements(game), r => Equals(r["abilityId"], stun));
+        await Reject(game.State, "P1", new ActivateAbilityCommand("STALKER", stun, ["ENEMY"]));
+
+        const string ready = P4ActivatedAbilityCatalog.CrimsonRoseReadyAbilityId;
+        var row = Assert.Single(Requirements(game), r => Equals(r["abilityId"], ready));
+        var target = Assert.Single(Targets(row), choice => choice.Id == "ENEMY");
+        Assert.Equal(1, Assert.IsAssignableFrom<IReadOnlyDictionary<string, int>>(row["spellshieldTaxPowerByTargetObjectId"])[target.Id]);
+        await game.Act("P1", new ActivateAbilityCommand("ROSE", ready, [target.Id]));
+        Assert.Equal(0, game.State.RunePools["P1"].EquipmentOnlyPower);
+        Assert.Equal(0, game.State.PlayerExperience["P1"]);
+        Assert.True(game.State.CardObjects["ROSE"].IsExhausted);
+        await game.ColdCheckpoint();
+        await game.Top();
+        Assert.False(game.State.CardObjects[target.Id].IsExhausted);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
     public async Task SignpostNeedsADifferentUnitToMove()
     {
         var game = new Driver(VenUnitEntryBasicTests.Position("UNL-045/219"));
