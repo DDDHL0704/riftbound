@@ -61,9 +61,13 @@ public sealed partial class CoreRuleEngine
         if (CardBehaviorRegistry.TryGetByEffectKind(item.EffectKind, out var targeted)
             && HasIndependentPermanentTargets(StandbyDefinition(
                 PermanentPlayDefinition(targeted, IsStackItemBattlefieldDestination(item)), item.PlayedFromStandby)))
-            // CN 355.5.b: an invalidated preselection is not a target of the new trigger. Ask again after entry.
-            ability = ability with { PermanentPlayTargetsPending = true, TargetGenerations = null,
-                TargetObjectIds = item.TargetObjectIds.Any(string.IsNullOrEmpty) ? [] : item.TargetObjectIds };
+        {
+            // 124、355.5.b：外层效果可能还会放逐并重打预选单位，入场时先记下原对象。
+            var targets = item.TargetObjectIds.Any(string.IsNullOrEmpty) ? [] : item.TargetObjectIds;
+            ability = ability with { PermanentPlayTargetsPending = true, TargetObjectIds = targets,
+                TargetGenerations = targets.Count == 0 ? null : item.TargetGenerations
+                    ?? targets.ToDictionary(id => id, id => state.CardObjects[id].ObjectGeneration) };
+        }
         if (targeted?.TargetScope == CardTargetScopes.EnemyUnitAtSourceLocation && IsStackItemBattlefieldDestination(item))
             ability = ability with { PermanentPlaySource = new(item.SourceObjectId, cards[item.SourceObjectId].ObjectGeneration) };
         if (CardBehaviorRegistry.TryGetByCardNo(item.CardNo, out var behavior) && behavior.PlayDamagePerLocation > 0)

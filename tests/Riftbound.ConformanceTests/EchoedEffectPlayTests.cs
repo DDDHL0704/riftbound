@@ -62,6 +62,42 @@ public sealed class EchoedEffectPlayTests
         await game.Replay();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task APreselectedGroupOnlyConfirmsIfEveryTargetIsStillTheSameObject(bool replayTarget)
+    {
+        const string fissure = "VEN·066";
+        var game = await Open(fissure, state => Put(state, "HUNTER", "RAD·003/167", "P1", "BASE"));
+        await Cast(game, fissure, ["HUNTER"], [replayTarget ? "ALLY" : "GUARD"]);
+        var generation = game.State.CardObjects["ALLY"].ObjectGeneration;
+        await Play(game, "P1", "HUNTER", "BASE", "ALLY", "THEIRS");
+        var second = replayTarget ? "ALLY" : "GUARD";
+        Waiting(game, "P1", second);
+        var hunter = Assert.Single(game.State.StackItems, i => i.SourceObjectId == "HUNTER");
+        Assert.Equal(generation, hunter.TargetGenerations!["ALLY"]);
+        await game.ColdCheckpoint();
+        await Play(game, "P1", second, replayTarget ? "BASE" : "BATTLEFIELD:BF");
+        if (replayTarget)
+        {
+            Assert.NotEqual(generation, game.State.CardObjects["ALLY"].ObjectGeneration);
+            var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            Assert.Equal("TRIGGER_CONFIRMATION", choice.ChoiceWindow);
+            Assert.Contains("ALLY", choice.LegalObjectIds);
+            Assert.Empty(Assert.Single(game.State.StackItems, i => i.SourceObjectId == "HUNTER").TargetObjectIds);
+            await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["THEIRS"]));
+        }
+        else
+        {
+            Assert.Null(game.State.PendingCardChoice);
+            Assert.Equal(new[] { "ALLY", "THEIRS" }, Assert.Single(game.State.StackItems, i => i.SourceObjectId == "HUNTER").TargetObjectIds);
+        }
+        await game.Top();
+        Assert.Equal(replayTarget ? 0 : 1, game.State.CardObjects["ALLY"].Damage);
+        Assert.True(game.State.CardObjects["THEIRS"].Damage > 0);
+        await Finished(game);
+    }
+
     [Fact]
     public async Task CruelRevivalDestroysOneUnitAndPlaysOneForEachExecution()
     {
