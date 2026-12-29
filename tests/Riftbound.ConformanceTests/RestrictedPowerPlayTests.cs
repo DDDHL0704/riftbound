@@ -3,11 +3,61 @@ using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
 using Driver = Riftbound.ConformanceTests.VenBasicFlowSpellTests.Driver;
+using static Riftbound.ConformanceTests.RadGearTestPosition;
 
 namespace Riftbound.ConformanceTests;
 
 public sealed class RestrictedPowerPlayTests
 {
+    [Theory]
+    [InlineData("VEN·058", true)]
+    [InlineData("OGN·219/298", false)]
+    public async Task OrnnPowerPaysForTheStolenDominusGrantOnlyOnEquipment(string card, bool equipment)
+    {
+        var state = Put(Create(), "LEGEND", "SFD·189/221", "P1", "LEGEND");
+        state = Put(state, "TARGET", card, "P1", "HAND");
+        state = Put(state, "STEAL", "OGN·080/298", "P1", "HAND");
+        state = Put(state, "DOMINUS", "VEN·142", "P2", "HAND");
+        var game = new Driver(state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(10, 4) } });
+        await game.Act("P1", new PlayCardCommand("TARGET", card, [], Destination: "BASE"));
+        await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:OTHER", []));
+        await game.Act("P1", new PassFocusCommand());
+        await game.Act("P2", new PlayCardCommand("DOMINUS", "VEN·142", ["ENEMY"]));
+        var spell = Assert.Single(game.State.StackItems).StackItemId;
+        await game.Act("P2", new PassPriorityCommand());
+        await game.Act("P1", new PlayCardCommand("STEAL", "OGN·080/298", [spell]));
+        await game.Top();
+        var request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+        var target = Assert.Single(request.Options, o => o.ObjectIds?.Contains("TARGET") == true);
+        await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", [target.Id]));
+        await game.Act("P1", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", ["CONFIRM"]));
+        await HostileTakeoverDelayedControlTests.ToMain(game);
+        var grant = Assert.Single(game.Events(), e => e.Event.Kind == "TEMPORARY_ACTIVATED_ABILITY_GRANTED").Event.Payload["abilityId"];
+        await game.Act("P1", new LegendActCommand("LEGEND", LegendActionAbilityCatalog.OrnnLegendAbilityId, [], []));
+        Assert.Equal(1, game.State.RunePools["P1"].Power);
+        Assert.Equal(1, game.State.RunePools["P1"].EquipmentOnlyPower);
+        Assert.True(game.State.CardObjects["TARGET"].IsExhausted);
+        await game.ColdCheckpoint();
+
+        var command = new ActivateAbilityCommand("TARGET", (string)grant!, []);
+        if (!equipment)
+        {
+            Assert.DoesNotContain(CommandTypes.ActivateAbility, game.PromptFor("P1").EnabledActions());
+            await Reject(game.State, "P1", command);
+            return;
+        }
+        var requirement = AnimatedTokenTypeTests.AbilityRequirement(game, "TARGET", command.AbilityId);
+        Assert.Equal(2, requirement["availablePower"]);
+        Assert.Equal(2, requirement["availablePowerWithPaymentResources"]);
+        await game.Act("P1", command);
+        Assert.Equal(0, game.State.RunePools["P1"].Power);
+        Assert.Equal(0, game.State.RunePools["P1"].EquipmentOnlyPower);
+        await game.ColdCheckpoint();
+        await game.Top();
+        Assert.False(game.State.CardObjects["TARGET"].IsExhausted);
+        await game.ColdCheckpoint();
+    }
+
     public static IEnumerable<object[]> Plays()
         => from kind in new[] { "spell", "equipment", "unit" }
            from spellResource in new[] { false, true }
