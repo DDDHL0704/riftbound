@@ -37,6 +37,33 @@ public sealed class RadJarvanLegendTests
     private static async Task Enter(Driver game, string field = "BF")
         => await game.Act("P1", new PlayCardCommand("UNIT", Standard, [], Destination: "BATTLEFIELD:" + field));
 
+    // CN 355.4.a, 358.3.a: an immovable unit is still a target. A unit already there has no such destination.
+    [Fact]
+    public async Task DeploymentCanTargetAnImmovableAllyButDoesNotMoveIt()
+    {
+        var state = RadGearTestPosition.Put(Position(), "FOCUS", "RAD·034/167", "P1", "HAND");
+        state = RadGearTestPosition.Put(state, "HERE", "OGN·219/298", "P1", "BATTLEFIELD", "BF");
+        var game = new Driver(state);
+        await game.PlayQuoted("P1", new PlayCardCommand("FOCUS", "RAD·034/167", ["ALLY"]));
+        await game.Top();
+        Assert.False(MovementRestrictionRules.CanMove(game.State.CardObjects["ALLY"], "P1"));
+        await Enter(game);
+
+        var question = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        var prompt = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Enabled && c.Action == CommandTypes.ChooseCards);
+        Assert.Equal("ALLY", Assert.Single(Assert.Single(prompt.SelectionSteps!).Choices).Id);
+        await RadGearTestPosition.Reject(game.State, "P1", new ChooseCardsCommand(question.ChoiceId, question.ChoiceWindow, ["HERE"]));
+        await Choose(game, "ALLY");
+        var power = game.State.RunePools["P1"].TotalPower;
+        await Pay(game);
+        await game.Top();
+        Assert.Equal(power - 1, game.State.RunePools["P1"].TotalPower);
+        Assert.True(game.State.CardObjects["LEGEND"].IsExhausted);
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Base);
+        Assert.Empty(game.State.StackItems);
+        await game.Replay();
+    }
+
     [Theory]
     [InlineData("RAD·155/167", 39663L, "BF")]
     [InlineData("RAD·155/167", 39663L, "OTHER")]
