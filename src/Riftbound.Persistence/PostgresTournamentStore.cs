@@ -18,6 +18,9 @@ public sealed class PostgresTournamentStore(NpgsqlDataSource dataSource) : ITour
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    private long pendingMatchRevision;
+    public long PendingMatchRevision => Volatile.Read(ref pendingMatchRevision);
+
     private int registeringCount;
     public int RegisteringCount => Volatile.Read(ref registeringCount);
 
@@ -169,6 +172,8 @@ public sealed class PostgresTournamentStore(NpgsqlDataSource dataSource) : ITour
             if (closesRegistration) cancellationToken = CancellationToken.None;
             await batch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            if (original.Status != next.Status || original.Results.Length != next.Results.Length)
+                Interlocked.Increment(ref pendingMatchRevision);
             if (closesRegistration)
                 Interlocked.Decrement(ref registeringCount);
             return next;

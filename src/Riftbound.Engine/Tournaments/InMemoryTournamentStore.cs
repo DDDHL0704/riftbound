@@ -7,6 +7,9 @@ public sealed class InMemoryTournamentStore : ITournamentStore
     private readonly object gate = new();
     private readonly Dictionary<Guid, TournamentState> tournaments = [];
 
+    private long pendingMatchRevision;
+    public long PendingMatchRevision => Volatile.Read(ref pendingMatchRevision);
+
     public int RegisteringCount
     {
         get { lock (gate) return tournaments.Values.Count(t => t.Status == TournamentStatus.Registration); }
@@ -18,6 +21,7 @@ public sealed class InMemoryTournamentStore : ITournamentStore
         {
             cancellationToken.ThrowIfCancellationRequested();
             tournaments.Add(state.Id, state);
+            if (state.Status == TournamentStatus.Running) Interlocked.Increment(ref pendingMatchRevision);
             return ValueTask.FromResult(state);
         }
     }
@@ -93,6 +97,8 @@ public sealed class InMemoryTournamentStore : ITournamentStore
 
             next = next with { Version = original.Version + 1 };
             tournaments[id] = next;
+            if (original.Status != next.Status || original.Results.Length != next.Results.Length)
+                Interlocked.Increment(ref pendingMatchRevision);
             return ValueTask.FromResult(next);
         }
     }
@@ -110,6 +116,7 @@ public sealed class InMemoryTournamentStore : ITournamentStore
                     Entries = state.Entries.Select(entry => entry.Handle == oldHandle
                         ? entry with { Handle = newHandle } : entry).ToImmutableArray()
                 };
+                if (state.Status == TournamentStatus.Running) Interlocked.Increment(ref pendingMatchRevision);
             }
         }
     }

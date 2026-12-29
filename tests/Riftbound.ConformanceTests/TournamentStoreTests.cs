@@ -33,6 +33,83 @@ public sealed class TournamentStoreTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TournamentStartingDuringTheRoomWaitInvalidatesThePendingSet(bool ranked)
+    {
+        var fixture = await Fixture.Create(4);
+        var sessions = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        IMatchmakingQueue queue = ranked
+            ? new RankedMatchmakingQueue(sessions, new InMemoryMatchResultStore(), TimeProvider.System, () => "HELD", tournaments: fixture.Store)
+            : new InMemoryMatchmakingQueue(sessions, () => "HELD", tournaments: fixture.Store);
+        var entrant = fixture.Handles[0];
+        var free = await fixture.RegisterAccount();
+        await queue.EnqueueAsync(entrant, "one", default);
+        Task<MatchmakingQueueResult> pairing;
+        using (await sessions.RoomOperations.BeginAsync(default, "HELD"))
+        {
+            pairing = queue.EnqueueAsync(free, "two", default).AsTask();
+            Assert.False(pairing.IsCompleted);
+            await fixture.Start();
+        }
+        Assert.Equal(MatchmakingStates.Queued, (await pairing).State);
+        Assert.Null(await sessions.FindAsync("HELD", default));
+        Assert.Null(await queue.MatchWaitingAsync(default));
+        Assert.False(queue.IsWaiting(entrant));
+        Assert.True(queue.IsWaiting(free));
+    }
+
+    [Fact]
+    public async Task OneCandidateBatchReusesTheSamePendingSetUntilPairingsChange()
+    {
+        var fixture = await Fixture.Create(5);
+        var entries = fixture.Handles.Append(fixture.Organizer).Select(handle => new MatchmakingQueueEntry(handle, null)).ToArray();
+        var batch = new MatchmakingBatch<MatchmakingQueueEntry>(entries, fixture.Store);
+        var registration = await batch.PendingAsync(default);
+        Assert.Empty(registration!);
+        Assert.Same(registration, await batch.PendingAsync(default));
+        var started = await fixture.Start();
+        var pending = await batch.PendingAsync(default);
+        Assert.Same(pending, await batch.PendingAsync(default));
+        var tables = started.Pairings.Where(p => p.SecondEntryId is not null).ToArray();
+        var players = started.Entries.Where(e => tables.Any(p => p.Contains(e.Id))).Select(e => e.Handle);
+        Assert.True(pending!.SetEquals(players));
+        await fixture.Service.RecordResultAsync(started.Id, tables[0].Id,
+            new(TournamentOutcome.Win, tables[0].FirstEntryId, FirstGameWins: 1), default);
+        var remaining = await batch.PendingAsync(default);
+        Assert.True(remaining!.SetEquals(started.Entries.Where(e => tables[1].Contains(e.Id)).Select(e => e.Handle)));
+        var cold = new InMemoryTournamentStore();
+        await cold.CreateAsync((await fixture.Store.FindAsync(started.Id, default))!, default);
+        Assert.True(remaining.SetEquals(await cold.FindPendingPlayersAsync(fixture.Handles.ToArray(), default)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WaitingScanSkipsAllPendingTablesAndMatchesTheTwoFreeAccounts(bool ranked)
+    {
+        var fixture = await Fixture.Create(4);
+        var sessions = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        IMatchmakingQueue queue = ranked
+            ? new RankedMatchmakingQueue(sessions, new InMemoryMatchResultStore(), TimeProvider.System, tournaments: fixture.Store)
+            : new InMemoryMatchmakingQueue(sessions, RoomCodeGenerator.NewRoomId, tournaments: fixture.Store);
+        var free = await fixture.RegisterAccount();
+        var handles = fixture.Handles.Append(fixture.Organizer).Append(free).ToArray();
+        for (var i = 0; i < handles.Length; i++)
+        {
+            // Keep earlier seats busy until all six players are waiting in the same scan.
+            using var held = await sessions.AccountOperations.BeginAsync(default, handles[..i]);
+            Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync(handles[i], handles[i], default)).State);
+        }
+        await fixture.Start();
+        var match = await queue.MatchWaitingAsync(default);
+        Assert.NotNull(match);
+        Assert.Equal(MatchmakingStates.Matched, match.State);
+        Assert.True(new HashSet<string> { fixture.Organizer, free }.SetEquals([match.PlayerId, match.OpponentPlayerId!]));
+        Assert.Equal(0, queue.QueuedCount);
+    }
+
+    [Theory]
     [InlineData(4, 2)]
     [InlineData(5, 3)]
     [InlineData(8, 3)]

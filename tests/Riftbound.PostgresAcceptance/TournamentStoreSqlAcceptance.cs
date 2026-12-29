@@ -134,6 +134,12 @@ internal static class TournamentStoreSqlAcceptance
             var released = committed.Entries.Single(entry => entry.Id == withdrawnPair.SecondEntryId).Handle;
             Require((await new PostgresTournamentStore(dataSource).FindPendingPlayersAsync([released, waiting], default))
                 .SetEquals([waiting]), "A completed table blocked the released opponent or released a pending player.");
+            var candidates = committed.Entries.Select(entry => entry.Handle).Append(renamedOrganizer).Append(waiting).ToArray();
+            var pending = await new PostgresTournamentStore(dataSource).FindPendingPlayersAsync(candidates, default);
+            var memoryBatch = new InMemoryTournamentStore();
+            await memoryBatch.CreateAsync(committed, default);
+            Require(pending.Count == 2 && pending.SetEquals(await memoryBatch.FindPendingPlayersAsync(candidates, default)),
+                "A multi-table scan disagreed on the pending seats after withdrawal and restart.");
             var forfeit = committed.Results.Single();
             Require(committed.Version == started.Version + 1 && forfeit.PairingId == withdrawnPair.Id
                 && forfeit.Decision == new TournamentDecision(TournamentOutcome.Win, withdrawnPair.SecondEntryId,

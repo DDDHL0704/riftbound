@@ -64,6 +64,32 @@ internal class MatchmakingQueueEntry
     }
 }
 
+// One scan uses one set of handles. A newly queued page gets its own scan.
+internal sealed class MatchmakingBatch<T>(T[] players, ITournamentStore? tournaments) where T : MatchmakingQueueEntry
+{
+    public T[] Players => players;
+    private IReadOnlySet<string>? pending;
+    private long revision;
+
+    public bool IsCurrent => tournaments is null || revision == tournaments.PendingMatchRevision;
+
+    public T[] OpponentsOf(T player) =>
+        players.Where(item => item.PlayerId != player.PlayerId && item.Current.State == MatchmakingStates.Queued).ToArray();
+
+    public async ValueTask<IReadOnlySet<string>?> PendingAsync(CancellationToken cancellationToken)
+    {
+        if (tournaments is null) return null;
+        // Read lazily after the first eligible pair takes its account locks. A round can change between pairs.
+        while (pending is null || !IsCurrent)
+        {
+            revision = tournaments.PendingMatchRevision;
+            pending = await tournaments.FindPendingPlayersAsync(players.Select(entry => entry.PlayerId).ToArray(),
+                cancellationToken).ConfigureAwait(false);
+        }
+        return pending;
+    }
+}
+
 public interface IMatchmakingQueue
 {
     // Apply runs inside the affected accounts' operation. It updates local state only.
@@ -161,7 +187,7 @@ public sealed class InMemoryMatchmakingQueue : IMatchmakingQueue
                 if (apply is not null) await apply(entry.Current, null).ConfigureAwait(false);
             }
 
-            return await TryMatchAsync(entry, cancellationToken, apply, rollbackOnFailure: true,
+            return await TryMatchAsync(entry, Candidates(), cancellationToken, apply, rollbackOnFailure: true,
                 rollbackConnectionId: connectionId).ConfigureAwait(false)
                 ?? entry.Current;
         }
@@ -182,23 +208,28 @@ public sealed class InMemoryMatchmakingQueue : IMatchmakingQueue
         }
     }
 
+    private MatchmakingBatch<MatchmakingQueueEntry> Candidates()
+    {
+        lock (gate) return new(waiting.ToArray(), tournaments);
+    }
+
     public async ValueTask<MatchmakingQueueResult?> MatchWaitingAsync(CancellationToken cancellationToken,
         Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply = null)
     {
-        MatchmakingQueueEntry[] candidates;
-        lock (gate) candidates = waiting.Skip(1).ToArray();
-        foreach (var candidate in candidates)
-            if (await TryMatchAsync(candidate, cancellationToken, apply).ConfigureAwait(false) is { } match) return match;
+        var batch = Candidates();
+        foreach (var candidate in batch.Players.Skip(1))
+            if (await TryMatchAsync(candidate, batch, cancellationToken, apply).ConfigureAwait(false) is { } match) return match;
         return null;
     }
 
-    private async ValueTask<MatchmakingQueueResult?> TryMatchAsync(MatchmakingQueueEntry player, CancellationToken cancellationToken,
+    private async ValueTask<MatchmakingQueueResult?> TryMatchAsync(MatchmakingQueueEntry player,
+        MatchmakingBatch<MatchmakingQueueEntry> batch, CancellationToken cancellationToken,
         Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply, bool rollbackOnFailure = false,
         string? rollbackConnectionId = null)
     {
         if (canCreateSession?.Invoke() == false) return null;
-        MatchmakingQueueEntry[] opponents;
-        lock (gate) opponents = waiting.Where(item => item.PlayerId != player.PlayerId).ToArray();
+        if (player.Current.State != MatchmakingStates.Queued) return null;
+        var opponents = batch.OpponentsOf(player);
         foreach (var opponent in opponents)
         {
             using var accounts = sessions.AccountOperations.TryBegin(player.PlayerId, opponent.PlayerId);
@@ -213,10 +244,8 @@ public sealed class InMemoryMatchmakingQueue : IMatchmakingQueue
                 opponentUnavailable = !opponent.HasLiveWaitingConnections || playerConnections?.IsConnected(opponent.PlayerId) == false;
             }
 
-            if (tournaments is not null)
+            if (await batch.PendingAsync(cancellationToken).ConfigureAwait(false) is { } pending)
             {
-                var pending = await tournaments.FindPendingPlayersAsync([player.PlayerId, opponent.PlayerId],
-                    cancellationToken).ConfigureAwait(false);
                 playerUnavailable |= pending.Contains(player.PlayerId);
                 opponentUnavailable |= pending.Contains(opponent.PlayerId);
             }
@@ -250,6 +279,8 @@ public sealed class InMemoryMatchmakingQueue : IMatchmakingQueue
                 PairedRoom room;
                 try
                 {
+                    // A tournament may start while the room is busy. Leave both entries for the next scan.
+                    if (!batch.IsCurrent) return null;
                     room = await sessions.CreateQuickPairAsync(roomId, opponent.PlayerId, player.PlayerId,
                         player.DecksWith(opponent), cancellationToken).ConfigureAwait(false);
                 }
