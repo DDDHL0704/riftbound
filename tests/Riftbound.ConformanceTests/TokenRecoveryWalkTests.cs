@@ -16,6 +16,11 @@ public sealed class TokenRecoveryWalkTests
     public async Task PromptChoicesSurviveRestartAfterEveryCommand()
         => await Walk(1452);
 
+    // The second game reaches a pending battlefield ability across a cold checkpoint.
+    [Fact]
+    public Task TwoGameChangesKeepBothPlayersViewsAndChoices()
+        => new SeriesWalk(612298).Play();
+
     // Start in a main phase with enough resources on both sides to respond to copied skills.
     private static async Task<MatchState> Position(Random random)
     {

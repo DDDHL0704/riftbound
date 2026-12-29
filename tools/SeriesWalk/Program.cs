@@ -1,9 +1,11 @@
 using Riftbound.ConformanceTests;
 
-var start = args.Length > 0 ? int.Parse(args[0]) : 612291;
-var count = args.Length > 1 ? int.Parse(args[1]) : 60;
+// Supply a range, or --seeds followed by just the series to reproduce.
+var seeds = args.FirstOrDefault() == "--seeds"
+    ? args.Skip(1).Select(int.Parse)
+    : Enumerable.Range(args.Length > 0 ? int.Parse(args[0]) : 612438, args.Length > 1 ? int.Parse(args[1]) : 60);
 var failed = 0;
-await Parallel.ForEachAsync(Enumerable.Range(start, count), new ParallelOptions { MaxDegreeOfParallelism = 2 }, async (seed, _) =>
+await Parallel.ForEachAsync(seeds, new ParallelOptions { MaxDegreeOfParallelism = 2 }, async (seed, _) =>
 {
     var walk = new SeriesWalk(seed);
     try

@@ -76,7 +76,16 @@ public sealed class SeriesWalk(int seed)
     {
         last = $"{game}/{step} {player} {command.CmdType}";
         commands[command.CmdType] = commands.GetValueOrDefault(command.CmdType) + 1;
-        await run.Act(player, command);
+        var result = await run.Act(player, command);
+        // A public battle record can name an older incarnation. The shared check proves its generation before scanning private IDs.
+        FullGameEndToEndTests.AssertNoHiddenZoneLeak(result);
+        if (command is SurrenderCommand && State.Status != MatchStatuses.Finished)
+            foreach (var viewer in Players)
+            {
+                var history = await run.Live.ReadEventHistoryAsync(viewer, 0, 100, default);
+                Assert.Null(history.Error);
+                Assert.Empty(history.Batches);
+            }
         if (cold) await Check();
     }
 
@@ -91,6 +100,7 @@ public sealed class SeriesWalk(int seed)
             Assert.Equal(before[viewer], View(viewer));
             var other = viewer == "alice" ? "bob" : "alice";
             var snapshot = run.Live.SnapshotFor(viewer);
+            var prompt = JsonSerializer.Serialize(run.Live.PromptFor(viewer));
             Assert.Contains(other, snapshot.Players.Keys);
             var visible = JsonSerializer.SerializeToElement(snapshot.Players[other], JsonSerializerOptions.Web);
             var zones = visible.GetProperty("zones");
@@ -106,13 +116,20 @@ public sealed class SeriesWalk(int seed)
                 foreach (var id in hidden.Concat(cards.MainDeck.Where(id => !CoreRuleEngine.IsPubliclyRevealedDeckCard(State, id)))
                     .Concat(cards.RuneDeck))
                     if (!CoreRuleEngine.CanViewObservedDeckCard(State, id, viewer))
+                    {
                         Assert.False(objects.TryGetProperty(id, out _), id);
+                        Assert.DoesNotContain(JsonSerializer.Serialize(id), prompt);
+                    }
             }
             if (previousPrivate.TryGetValue(other, out var ids))
             {
-                var json = JsonSerializer.Serialize(new { snapshot, prompt = run.Live.PromptFor(viewer) });
+                // A new game may reuse an ID. Current private IDs were checked above even if they were reused.
+                var view = JsonSerializer.Serialize(snapshot);
                 foreach (var id in ids.Where(id => !State.CardObjects.ContainsKey(id)))
-                    Assert.DoesNotContain(JsonSerializer.Serialize(id), json);
+                {
+                    Assert.DoesNotContain(JsonSerializer.Serialize(id), view);
+                    Assert.DoesNotContain(JsonSerializer.Serialize(id), prompt);
+                }
             }
         }
         checks++;
@@ -150,6 +167,9 @@ public sealed class SeriesWalk(int seed)
             var index = random.Next(1, main.Length);
             var board = sideboards[player] = sideboards[player].ToArray();
             var incoming = random.Next(board.Length);
+            // A card swapped out earlier may still have copies in the main deck.
+            if (main[index] == board[incoming])
+                index = Array.FindIndex(main, 1, no => no != board[incoming]);
             (main[index], board[incoming]) = (board[incoming], main[index]);
         }
         else
@@ -158,16 +178,21 @@ public sealed class SeriesWalk(int seed)
             var context = SealedRoomPools.DeckContext(State.SessionOptions!, pool);
             var spare = pool.Pool.Where(pair => pair.Value > main.Count(no => no == pair.Key))
                 .Select(pair => pair.Key).Order(StringComparer.Ordinal).OrderBy(_ => random.Next());
-            var index = random.Next(main.Length);
-            var old = main[index];
-            foreach (var no in spare.Where(no => no != old))
+            var start = random.Next(main.Length);
+            var incoming = spare.ToArray();
+            bool TryReplace(int index)
             {
-                main[index] = no;
-                if (OfficialDeckValidator.Validate(deck with { MainDeck = main }, catalog, OfficialDeckFormat.Sealed, context).IsValid)
-                    break;
+                var old = main[index];
+                foreach (var no in incoming.Where(no => no != old))
+                {
+                    main[index] = no;
+                    if (OfficialDeckValidator.Validate(deck with { MainDeck = main }, catalog, OfficialDeckFormat.Sealed, context).IsValid)
+                        return true;
+                }
                 main[index] = old;
+                return false;
             }
-            if (main[index] == old) return;
+            if (!Enumerable.Range(0, main.Length).Any(i => TryReplace((start + i) % main.Length))) return;
         }
         decks[player] = deck with { MainDeck = main };
         swaps++;
@@ -183,6 +208,7 @@ public sealed class SeriesWalk(int seed)
         var after = run.Live.SnapshotFor(viewer);
         Assert.Equal(before.OpeningSetup?.Sideboard, after.OpeningSetup?.Sideboard);
         Assert.Equal(before.OpeningSetup?.OwnDeck?.MainDeck, after.OpeningSetup?.OwnDeck?.MainDeck);
+        Assert.Equal(before.OpeningSetup?.OwnDeck?.Sideboard, after.OpeningSetup?.OwnDeck?.Sideboard);
         Assert.Equal(before.SealedPool?.Pool, after.SealedPool?.Pool);
         var exposed = JsonSerializer.Serialize(new { snapshot = after with { OpeningSetup = null, SealedPool = null },
             prompt = run.Live.PromptFor(viewer), events = run.Journal.Entries[^1].Events });
@@ -228,8 +254,7 @@ public sealed class SeriesWalk(int seed)
         Assert.Empty(State.MulliganCompletedPlayerIds);
         Assert.Empty(State.CardPlays.Finalized);
         Assert.Empty(State.CardPlays.Resolved);
-        Assert.False(State.RuleTextModeUses is { Uses.Count: > 0 });
-        Assert.DoesNotContain(State.UntilEndOfTurnEffects, marker => marker.StartsWith("NEXT_UNIT_PLAY_GRANT:", StringComparison.Ordinal));
+        Assert.Empty(ExpiringRecords());
         foreach (var player in new[] { first, Players.Single(p => p != first) })
         {
             var hand = State.PlayerZones[player].Hand;
@@ -239,6 +264,21 @@ public sealed class SeriesWalk(int seed)
         }
         Assert.Equal(Players, State.MulliganCompletedPlayerIds);
     }
+
+    // Force a game boundary before an unused grant or a once-per-turn receipt is cleared normally.
+    private IEnumerable<string> ExpiringRecords()
+    {
+        if (State.RuleTextModeUses is { Uses.Count: > 0 }) yield return "mode";
+        if (State.CardObjects.Values.Any(c => c.UntilEndOfTurnEffects.Any(m =>
+            m.StartsWith(TemporaryUnitEffectRules.DamagePreventionPrefix, StringComparison.Ordinal))))
+            yield return "prevention";
+        foreach (var marker in State.UntilEndOfTurnEffects)
+            if (marker.StartsWith(CoreRuleEngine.NextUnitPlayGrantPrefix, StringComparison.Ordinal)
+                || marker.StartsWith(CoreRuleEngine.FirstConquestUsePrefix, StringComparison.Ordinal))
+                yield return MarkerName(marker);
+    }
+
+    private static string MarkerName(string marker) => marker.Split([':', '|'], 2)[0];
 
     private void Observe()
     {
@@ -251,9 +291,7 @@ public sealed class SeriesWalk(int seed)
         if (State.DrawLedger.Counts.Count != 0) records.Add("draw");
         if (State.RunePools.Values.Any(pool => pool.PaidPowerThisTurn > 0)) records.Add("power");
         if (State.BattlefieldConquests is { Entries.Count: > 0 }) records.Add("conquest");
-        if (State.RuleTextModeUses is { Uses.Count: > 0 }) records.Add("mode");
-        foreach (var marker in State.UntilEndOfTurnEffects)
-            records.Add(marker.Split(':')[0]);
+        records.UnionWith(State.UntilEndOfTurnEffects.Select(MarkerName));
     }
 
     private async Task PlayGame()
@@ -272,10 +310,13 @@ public sealed class SeriesWalk(int seed)
             if (State.SpellDuelState.IsActive) windows.Add("duel");
             if (State.EndStep != null) windows.Add("end");
             if (State.TurnPlayerId != loser) windows.Add("opponent");
-            if (step >= minimum && (windows.Contains(target) || step >= (target == "battle" ? 48 : 32)))
+            var expiring = ExpiringRecords().ToArray();
+            records.UnionWith(expiring);
+            if (game < 3 && expiring.Length > 0
+                || step >= minimum && (windows.Contains(target) || step >= (target == "battle" ? 48 : 32)))
             {
                 stops.Add(windows.Count == 0 ? "main" : string.Join("+", windows));
-                stopRecords.Add(string.Join("+", State.UntilEndOfTurnEffects.Select(m => m.Split(':')[0]).Distinct().Order()));
+                stopRecords.Add(string.Join("+", State.UntilEndOfTurnEffects.Select(MarkerName).Union(expiring).Order()));
                 foreach (var p in Players)
                     previousPrivate[p] = State.PlayerZones[p].Hand.Concat(State.PlayerZones[p].MainDeck).ToArray();
                 await Act(loser, new SurrenderCommand());
@@ -324,6 +365,28 @@ public sealed class SeriesWalk(int seed)
                 }
             }
         }
-        return TokenRecoveryWalkTests.Finish(State, prompt, moves, random);
+        var choice = TokenRecoveryWalkTests.Finish(State, prompt, moves, random);
+        // A list of eligible objects is not a legal combination. Try each prompt step in order.
+        if (choice is ChooseCardsCommand or PayCostCommand)
+        {
+            var engine = new CoreRuleEngine();
+            async Task<bool> Legal(GameCommand option) => (await engine.ResolveAsync(State,
+                new("walk", prompt.PlayerId, option.CmdType), option, default)).Accepted;
+            if (await Legal(choice)) return choice;
+            var candidate = prompt.Candidates!.First(c => c.Enabled && c.Action == choice.CmdType);
+            if (choice is ChooseCardsCommand pick && candidate.SelectionSteps is { } steps)
+            {
+                var ids = steps.Where(s => s.Required).Select(s => s.Choices[random.Next(s.Choices.Count)].Id).ToArray();
+                var required = pick with { ChosenObjectIds = ids };
+                if (await Legal(required)) return required;
+            }
+            if (choice is PayCostCommand pay)
+                foreach (var option in (IEnumerable<ActionPromptChoiceDto>)candidate.Metadata!["paymentChoices"]!)
+                {
+                    var other = pay with { PaymentChoiceIds = [option.Id] };
+                    if (await Legal(other)) return other;
+                }
+        }
+        return choice;
     }
 }
