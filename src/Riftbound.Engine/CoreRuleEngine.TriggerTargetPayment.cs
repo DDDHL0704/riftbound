@@ -107,8 +107,7 @@ public sealed partial class CoreRuleEngine
             || item.TargetGenerations![id] != state.CardObjects.GetValueOrDefault(id)?.ObjectGeneration))
             return DiscardUnconfirmedTrigger(new(true, null, next, [], ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next)), item);
         // CN 383.3.a / 356.1.a: accepting the trigger is not paying the card's alternative cost.
-        if (item.HighCostPlayObserver is { } observer && HighCostPlaysSourceFromGraveyard(observer.CardNo)
-            && pending.PowerCostByTrait.Count == 0)
+        if (item.HighCostPlayObserver is { } observer && HighCostPlaysSourceFromGraveyard(observer.CardNo))
         {
             var accepted = CompleteTriggerTargetConfirmation(next, item with { HighCostPlayObserver = observer with { PlayConfirmed = true } }, []);
             return accepted.Accepted ? accepted : RejectWithCorePrompts(state, accepted.ErrorMessage!, ErrorCodes.InvalidTarget);

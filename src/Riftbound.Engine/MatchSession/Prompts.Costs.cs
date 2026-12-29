@@ -1647,6 +1647,8 @@ internal static partial class ActionPromptBuilder
 
     private static IReadOnlyList<ActionPromptChoiceDto> PendingPaymentChoiceDtos(MatchState state, PendingPaymentState payment)
     {
+        if (CoreRuleEngine.GraveyardPlayConfirmationCard(state, payment) is not null)
+            return [new("PAY", "确认打出", payment.Reason), new("DECLINE", "放弃此效果")];
         return PendingPaymentSpendChoiceIds(payment)
             .Select(choiceId => choiceId.StartsWith(CoreRuleEngine.ReturnLocalUnitPaymentPrefix, StringComparison.Ordinal)
                 ? ReturnLocalUnitPaymentChoiceDto(state, payment, choiceId)

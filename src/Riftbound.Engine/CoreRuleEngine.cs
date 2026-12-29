@@ -207,8 +207,16 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return Complete(ResolveSurrender(state, intent));
         }
 
-        if (state.PendingEffectPlay is not null)
-            return Complete(ResolveEffectPlayCommand(state, intent, command));
+        if (state.PendingEffectPlay is { } pendingPlay)
+        {
+            var playResult = ResolveEffectPlayCommand(state, intent, command);
+            // CN 124 / 420.3.c: a resource action can remove the very card the effect was about to play.
+            if (playResult.Accepted && playResult.State.PendingEffectPlay == pendingPlay
+                && pendingPlay.Parent.HighCostPlayObserver is { } observer && HighCostPlaysSourceFromGraveyard(observer.CardNo)
+                && !CanPayHighCostExhaustion(playResult.State, pendingPlay.Parent))
+                playResult = FinishEffectPlay(playResult.State, intent, pendingPlay, playResult.Events);
+            return Complete(playResult);
+        }
         if (command is RefusePlayPaymentCommand)
             return Complete(RejectWithCorePrompts(state, "当前没有效果要求的再次打出。", ErrorCodes.PhaseNotAllowed));
 

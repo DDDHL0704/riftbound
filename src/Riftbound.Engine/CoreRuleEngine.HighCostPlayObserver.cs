@@ -317,6 +317,17 @@ public sealed partial class CoreRuleEngine
         return new(spec.ManaCost ?? 0, spec.PowerCost!.Value, [spec.PowerCostTrait!]);
     }
 
+    internal static string? GraveyardPlayConfirmationCard(MatchState state, PendingPaymentState payment)
+        => payment.PaymentWindow == TriggerTargetCostWindow
+            && state.StackItems.FirstOrDefault(i => i.StackItemId == payment.ResolvingStackItemId)?.HighCostPlayObserver is { } observer
+            && HighCostPlaysSourceFromGraveyard(observer.CardNo) ? observer.CardNo : null;
+
+    // Keep an unpaid legacy window's identity and history, but quote it as a confirmation.
+    internal static PendingPaymentState CurrentTriggerPayment(MatchState state, PendingPaymentState payment)
+        => payment.PowerCostByTrait.Count > 0 && GraveyardPlayConfirmationCard(state, payment) is { } cardNo
+            ? payment with { ManaCost = 0, PowerCostByTrait = new Dictionary<string, int>(), Reason = GraveyardPlayConfirmation(cardNo) }
+            : payment;
+
     private static string GraveyardPlayConfirmation(string cardNo)
     {
         var cost = GraveyardAlternativeCost(cardNo);

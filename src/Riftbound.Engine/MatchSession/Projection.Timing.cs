@@ -965,6 +965,8 @@ public sealed partial record ResolutionResult
 
         if (state.PendingPayment is not null)
         {
+            var payment = CoreRuleEngine.CurrentTriggerPayment(state, state.PendingPayment);
+            if (payment != state.PendingPayment) state = state with { PendingPayment = payment };
             return state.Seats.Keys.ToDictionary(playerId => playerId, playerId => ActionPromptBuilder.Build(
                 state,
                 playerId,
