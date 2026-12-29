@@ -174,6 +174,7 @@ public static class ErrorCodes
     public const string InvalidDeck = "INVALID_DECK";
     public const string MatchmakingFailed = "MATCHMAKING_FAILED";
     public const string UnsupportedCardBehavior = "UNSUPPORTED_CARD_BEHAVIOR";
+    public const string TournamentRecoveryInconsistent = "TOURNAMENT_RECOVERY_INCONSISTENT";
     public const string RecoveryInconsistent = "RECOVERY_INCONSISTENT";
     public const string PromptExpired = "PROMPT_EXPIRED";
     public const string SealedPoolSourceInvalid = "SEALED_POOL_SOURCE_INVALID";

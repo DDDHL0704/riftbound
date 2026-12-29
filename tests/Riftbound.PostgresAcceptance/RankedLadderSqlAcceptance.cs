@@ -312,7 +312,6 @@ internal static class RankedLadderSqlAcceptance
             Check(!(await results.GetLadderAsync(LadderRules.SeasonAt(DateTimeOffset.Parse("2026-12-13T12:00:00Z")),
                     100, voidAlice, default)).Entries.Any(entry => entry.PlayerId == voidAlice),
                 "PostgreSQL kept players with only voided ranked games on the ladder");
-            await audit.RecordAsync("void-match", "admin-" + suffix, voidRoom, "verified report", default);
             Check((await audit.ListAsync(10, default)).Any(entry => entry.Action == "void-match"
                     && entry.Target == voidRoom && entry.Reason == "verified report"),
                 "PostgreSQL admin audit did not survive a fresh store read");
@@ -465,7 +464,7 @@ internal static class RankedLadderSqlAcceptance
                     @boost_alice, @boost_bob, @timeout_winner, @timeout_loser);
                 delete from player_avatars where player_id in (@alice, @renamed);
                 delete from player_identity where handle in (@alice, @renamed, @rename_loser, @rename_loser_after, @rename_winner);
-                delete from anti_cheat_admin_audit where target in (@void, @rename_race);
+                delete from anti_cheat_admin_audit where target in (@void, @rename_race, @draw_void, @draw_keep) or target=any(@boost_rooms);
                 """);
             cleanup.Parameters.AddWithValue("room", room);
             cleanup.Parameters.AddWithValue("rewind", rewindRoom);

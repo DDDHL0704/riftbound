@@ -57,6 +57,8 @@ public static class EchoCostRules
     // no-selection behavior through a paid repeat.
     public static bool SupportsRepeatResolution(CardBehaviorDefinition behavior)
         => behavior.DeckPlayKind.Length > 0 || CoreRuleEngine.SupportsSeparateExecution(behavior)
+            // 355.10.a：手牌在每次展示后再选，沿用 CompletedHandExecutions 续结算。
+            || behavior.HandChoice is not null && CoreRuleEngine.IsSpellPlayBehavior(behavior)
             || CoreRuleEngine.IsDeferredDeckChoice(behavior) || CoreRuleEngine.SupportsInsightRepeat(behavior);
 
     public static IReadOnlyList<Cost> PrintedCostsFor(string cardNo) => Printed.Value.GetValueOrDefault(cardNo) ?? [];
