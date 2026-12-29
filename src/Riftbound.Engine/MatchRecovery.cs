@@ -4686,9 +4686,11 @@ public static partial class MatchRecoveryValidator
             if (!RengarPlayRecoveryRules.ValidStack(state, item)) errors.Add("invalid unit play might stack");
         foreach (var trigger in state.TriggerQueue)
             if (trigger.UnitEntryContext is { } entry ? !CoreRuleEngine.ValidUnitEntryTrigger(entry, trigger.EffectKind, trigger.ControllerId)
+                || !AttachedRuleTextRules.ValidCaptured(state, entry.Origin, trigger.SourceObjectId, entry.SourceGeneration, entry.CardNo)
                 || !state.Seats.ContainsKey(entry.EnteringPlayerId) : trigger.EffectKind == CoreRuleEngine.EnemyUnitEntryEffect) errors.Add("invalid unit entry trigger");
         foreach (var item in state.StackItems)
             if (item.UnitEntryContext is { } entry ? !CoreRuleEngine.ValidUnitEntryTrigger(entry, item.EffectKind, item.ControllerId, item.CardNo)
+                || !AttachedRuleTextRules.ValidCaptured(state, entry.Origin, item.SourceObjectId, entry.SourceGeneration, entry.CardNo)
                 || !state.Seats.ContainsKey(entry.EnteringPlayerId) : item.EffectKind == CoreRuleEngine.EnemyUnitEntryEffect) errors.Add("invalid unit entry stack");
         foreach (var trigger in state.TriggerQueue)
             if (trigger.ReflexiveCopy is { } copy ? !CoreRuleEngine.ValidReflexiveCopy(copy, trigger.EffectKind, sourceObjectId: trigger.SourceObjectId) || !CoreRuleEngine.ValidCopyRecipients(state, copy)

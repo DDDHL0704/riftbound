@@ -65,6 +65,39 @@ public sealed class OfficialUnitEntryTriggerTests
     }
 
     [Fact]
+    public async Task TwoVexTextsObserveOneEnemyPlayButOnlyStunOnce()
+    {
+        var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "VEX", "UNL-150/219", "P1", "BATTLEFIELD", "BF");
+        state = RadGearTestPosition.Put(state, "SONG", "SFD·059/221", "P1", "BASE");
+        state = RadGearTestPosition.Put(state, "SERGEANT", "OGN·219/298", "P2", "HAND");
+        string[] runes = ["P2-RED-1", "P2-RED-2", "P2-RED-3", "P2-RED-4"];
+        foreach (var id in runes) state = RadGearTestPosition.Put(state, id, "OGN·007/298", "P2", "BASE");
+        var game = new VenBasicFlowSpellTests.Driver(state);
+        await game.Act("P1", new AssembleEquipmentCommand("SONG", "VEX", ["ASSEMBLE_GREEN"]));
+        await game.Top();
+        await game.Act("P1", new EndTurnCommand());
+        await game.TapRunes("P2", runes);
+        await game.Act("P2", new PlayCardCommand("SERGEANT", "OGN·219/298", [], Destination: "BASE"));
+
+        var triggers = game.State.TriggerQueue.ToArray();
+        Assert.Equal(2, triggers.Length);
+        Assert.All(triggers, t => Assert.Equal(("P1", "VEX", "SERGEANT"),
+            (t.ControllerId, t.SourceObjectId, t.UnitEntryContext!.Entered.ObjectId)));
+        var printed = Assert.Single(triggers, t => t.UnitEntryContext!.Origin is null);
+        var copy = Assert.Single(triggers, t => t.UnitEntryContext!.Origin?.Equipment.ObjectId == "SONG");
+        Assert.NotEqual(printed.TriggerId, copy.TriggerId);
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: [copy.TriggerId, printed.TriggerId]));
+        Assert.Equal(2, game.State.StackItems.Count);
+        await game.Top();
+        await game.Top();
+        Assert.Single(game.Events(), e => e.Event.Kind == "STATUS_EFFECT_APPLIED"
+            && e.Event.Payload.GetValueOrDefault("targetObjectId") as string == "SERGEANT");
+        Assert.False(MovementRestrictionRules.CanMove(game.State.CardObjects["SERGEANT"], "P2"));
+        Assert.Empty(game.State.StackItems);
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task CopyingEnemyVexDoesNotRemoveTheStunFromZeroImage()
     {
         var s=Position();s=s with {CardObjects=new Dictionary<string,CardObjectState>(s.CardObjects){["C"]=new("C",cardNo:"UNL-200/219",ownerId:"P1",controllerId:"P1",tags:[CardObjectTags.SpellCard])}};

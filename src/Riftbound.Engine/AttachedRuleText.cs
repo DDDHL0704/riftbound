@@ -37,7 +37,7 @@ internal static class AttachedRuleTextRules
     internal static IEnumerable<RuleTextInstance> Copies(MatchState state, CardObjectState unit)
         => Copies(state.PlayerZones, state.CardObjects, unit);
 
-    private static IEnumerable<RuleTextInstance> Copies(IReadOnlyDictionary<string, PlayerZones> zones,
+    internal static IEnumerable<RuleTextInstance> Copies(IReadOnlyDictionary<string, PlayerZones> zones,
         IReadOnlyDictionary<string, CardObjectState> cards, CardObjectState unit)
     {
         if (unit.IsFaceDown
