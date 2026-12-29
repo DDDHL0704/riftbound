@@ -157,7 +157,7 @@ public sealed partial record ResolutionResult
         {
             var battle = state.BattleState;
             var duel = state.SpellDuelState;
-            return new()
+            return WithPublicChoices(state, new()
             {
                 ["phase"] = state.Phase, ["turnStartStep"] = state.TurnStartStep, ["timingState"] = state.TimingState,
                 ["turnPlayerId"] = state.TurnPlayerId, ["winnerPlayerId"] = state.WinnerPlayerId,
@@ -173,7 +173,7 @@ public sealed partial record ResolutionResult
                     AttackerObjectIds = battle.AttackerObjectIds.Where(visible.Contains).ToArray(),
                     DefenderObjectIds = battle.DefenderObjectIds.Where(visible.Contains).ToArray()
                 }
-            };
+            });
         }
     }
 }

@@ -17369,10 +17369,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return new TurnStartReadyResult([readyEvent]);
     }
 
-    private static bool IsRuneObject(string objectId, CardObjectState cardObject)
+    private static bool IsRuneObject(CardObjectState cardObject)
     {
-        return cardObject.Tags.Contains(CardObjectTags.RuneCard, StringComparer.Ordinal)
-            || objectId.Contains("RUNE", StringComparison.OrdinalIgnoreCase);
+        return cardObject.Tags.Contains(CardObjectTags.RuneCard, StringComparer.Ordinal);
     }
 
     private static IReadOnlyList<GameEvent> ResolveRengarUnitPlayedPowerTrigger(

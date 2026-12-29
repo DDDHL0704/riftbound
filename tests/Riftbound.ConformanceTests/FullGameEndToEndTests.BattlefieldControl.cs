@@ -103,12 +103,14 @@ public sealed partial class FullGameEndToEndTests
         public static async Task<BattlefieldOpening> Start(string room, string p1Field, string p2Field,
             string firstPlayer = "P1", (string Legend, string Champion)? p1Roles = null,
             IReadOnlyList<string>? p1MainCards = null, IReadOnlyList<string>? p2MainCards = null,
-            OfficialCardCatalog? catalog = null, (string Legend, string Champion)? p2Roles = null)
+            OfficialCardCatalog? catalog = null, (string Legend, string Champion)? p2Roles = null,
+            string p2Id = "P2")
         {
             catalog ??= await OfficialCardCatalog.LoadDefaultAsync();
             var deck = BuildLowCurveOfficialDeck(catalog);
             // These seeds assign opposite first players and select the same deck slots.
-            var game = new BattlefieldOpening(BuildSeatedInitialState(room, firstPlayer == "P1" ? 7 : 20));
+            var game = new BattlefieldOpening(MatchReplayInitialStateBuilder.FromSeats(room,
+                new Dictionary<string, string> { ["P1"] = "P1", [p2Id] = "P2" }) with { Seed = firstPlayer == "P1" ? 7 : 20 });
             string[] reserves = ["OGN·296/298", "OGN·297/298", "OGN·276/298"];
             var (legend, champion) = p1Roles ?? (JhinLegendCardNo, JhinChampionCardNo);
             var p1Deck = (p1Roles is not null || p1MainCards is not null
@@ -118,12 +120,12 @@ public sealed partial class FullGameEndToEndTests
             var p2Deck = (p2Roles is not null || p2MainCards is not null
                 ? BuildLowCurveOfficialDeck(catalog, p2Legend, p2Champion, p2MainCards ?? []) : deck)
                 with { Battlefields = [..reserves.Where(card => card != p2Field).Take(2), p2Field] };
-            foreach (var (player, submittedDeck) in new[] { ("P1", p1Deck), ("P2", p2Deck) })
+            foreach (var (player, submittedDeck) in new[] { ("P1", p1Deck), (p2Id, p2Deck) })
             {
                 Assert.Contains(CommandTypes.SubmitDeck, game.session.PromptFor(player).EnabledActions());
                 AssertAccepted(await SubmitDeckAsync(game.session, player, submittedDeck, $"deck-{player}"));
             }
-            foreach (var player in new[] { "P1", "P2" })
+            foreach (var player in new[] { "P1", p2Id })
             {
                 Assert.Contains(CommandTypes.Ready, game.session.PromptFor(player).EnabledActions());
                 game.current = await game.session.ReadyAsync(player, $"ready-{player}", RawCommand(CommandTypes.Ready), default);
@@ -131,7 +133,7 @@ public sealed partial class FullGameEndToEndTests
             }
             Assert.Equal(firstPlayer, game.State.ActivePlayerId);
             await game.Act(firstPlayer, new MulliganCommand([]));
-            await game.Act(firstPlayer == "P1" ? "P2" : "P1", new MulliganCommand([]));
+            await game.Act(firstPlayer == "P1" ? p2Id : "P1", new MulliganCommand([]));
             Assert.All(game.State.BattlefieldStates.Values, field => Assert.Null(field.ControllerId));
             return game;
         }
