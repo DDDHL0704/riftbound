@@ -35,6 +35,6 @@ public sealed partial class CoreRuleEngine
             IsPlayerControlledFieldUnitObject(state, player, id)
             && state.ObjectLocations.TryGetValue(id, out var location) && location.Zone is "BASE" or "BATTLEFIELD"
             && state.CardObjects.TryGetValue(id, out var unit) && unit.ControllerId == player
-            && CardBehaviorRegistry.TryGetByCardNo(unit.CardNo ?? "", out var grant)
-            && grant.GrantsHasteToFriendlyUnitsPlayedOutsideHand);
+            && AttachedRuleTextRules.HasPassive(state.PlayerZones, state.CardObjects, unit,
+                grant => grant.GrantsHasteToFriendlyUnitsPlayedOutsideHand));
 }

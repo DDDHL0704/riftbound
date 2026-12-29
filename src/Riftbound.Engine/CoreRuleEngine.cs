@@ -7856,7 +7856,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             tokenState,
             out var entersReadyFromStaticAbility,
             out var entryStaticAbilitySourceObjectId,
-            out var entryStaticAbilitySourceState,
+            out var entryStaticAbilitySourceCardNo,
             out var entryStaticAbility);
         cardObjects[tokenObjectId] = tokenState;
         playerZones[playerId] = zones with
@@ -7883,7 +7883,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             payload,
             entersReadyFromStaticAbility ? entryStaticAbility : null,
             entryStaticAbilitySourceObjectId,
-            entryStaticAbilitySourceState.CardNo);
+            entryStaticAbilitySourceCardNo);
         events.Add(CaptureEquipmentPlayed(new GameEvent(
             "EQUIPMENT_TOKEN_CREATED",
             $"{GameEventText.ObjectName(playerZones, cardObjects, publicSourceObjectId ?? sourceObjectId, "技能")}打出{tokenName}",
@@ -13732,7 +13732,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 tokenState,
                 out var entersReadyFromStaticAbility,
                 out var entryStaticAbilitySourceObjectId,
-                out var entryStaticAbilitySourceState,
+                out var entryStaticAbilitySourceCardNo,
                 out var entryStaticAbility);
             cardObjects[tokenObjectId] = tokenState;
             // Each play observes the units already created by this instruction.
@@ -13757,7 +13757,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 payload,
                 entersReadyFromStaticAbility ? entryStaticAbility : null,
                 entryStaticAbilitySourceObjectId,
-                entryStaticAbilitySourceState.CardNo);
+                entryStaticAbilitySourceCardNo);
             events.Add(CaptureUnitEntry(new GameEvent(
                 "UNIT_TOKEN_CREATED",
                 $"{GameEventText.ObjectName(playerZones, cardObjects, battlefieldObjectId, "技能")}打出{entryDefinition.TokenFamilyName}",
@@ -17156,8 +17156,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var suppressesUnitWake = cardObjects.Values.Any(card =>
             !card.IsFaceDown
             && IsObjectOnField(playerZones, card.ObjectId)
-            && CardBehaviorRegistry.TryGetByCardNo(card.CardNo ?? string.Empty, out var behavior)
-            && behavior.SuppressesAllUnitWake);
+            && AttachedRuleTextRules.HasPassive(playerZones, cardObjects, card, behavior => behavior.SuppressesAllUnitWake));
 
         var readiedObjectIds = zones.Base
             .Concat(zones.Battlefields)
@@ -23806,7 +23805,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             var entryHasDefinition = hasTokenDefinition || replacedFactory;
             var entersReadyFromStaticAbility = false;
             var entryStaticAbilitySourceObjectId = string.Empty;
-            var entryStaticAbilitySourceState = new CardObjectState();
+            string? entryStaticAbilitySourceCardNo = null;
             StaticAbilitySpec entryStaticAbility = default!;
             if (entryHasDefinition)
             {
@@ -23819,7 +23818,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     tokenState,
                     out entersReadyFromStaticAbility,
                     out entryStaticAbilitySourceObjectId,
-                    out entryStaticAbilitySourceState,
+                    out entryStaticAbilitySourceCardNo,
                     out entryStaticAbility);
             }
             cardObjects[tokenObjectId] = tokenState;
@@ -23846,7 +23845,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     payload,
                     entersReadyFromStaticAbility ? entryStaticAbility : null,
                     entryStaticAbilitySourceObjectId,
-                    entryStaticAbilitySourceState.CardNo);
+                    entryStaticAbilitySourceCardNo);
             }
 
             events.Add(CaptureUnitEntry(new GameEvent(
@@ -25146,7 +25145,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             var entryHasDefinition = hasTokenDefinition || replacedFactory;
             var entersReadyFromStaticAbility = false;
             var entryStaticAbilitySourceObjectId = string.Empty;
-            var entryStaticAbilitySourceState = new CardObjectState();
+            string? entryStaticAbilitySourceCardNo = null;
             StaticAbilitySpec entryStaticAbility = default!;
             var hastePaid = ChooseTokenHaste(state, stackItem.ControllerId, stackItem.SourceObjectId, tokenState,
                 playerZones, cardObjects, runePools, events);
@@ -25167,7 +25166,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     tokenState,
                     out entersReadyFromStaticAbility,
                     out entryStaticAbilitySourceObjectId,
-                    out entryStaticAbilitySourceState,
+                    out entryStaticAbilitySourceCardNo,
                     out entryStaticAbility, entryBattlefieldId: entryField);
             }
             cardObjects[tokenObjectId] = tokenState;
@@ -25207,7 +25206,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     payload,
                     entersReadyFromStaticAbility ? entryStaticAbility : null,
                     entryStaticAbilitySourceObjectId,
-                    entryStaticAbilitySourceState.CardNo);
+                    entryStaticAbilitySourceCardNo);
             }
 
             if (tokenState.Tags.Count > 0)
@@ -25293,7 +25292,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 tokenState,
                 out var entersReadyFromStaticAbility,
                 out var entryStaticAbilitySourceObjectId,
-                out var entryStaticAbilitySourceState,
+                out var entryStaticAbilitySourceCardNo,
                 out var entryStaticAbility);
             cardObjects[tokenObjectId] = tokenState;
             var payload = new Dictionary<string, object?>
@@ -25319,7 +25318,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 payload,
                 entersReadyFromStaticAbility ? entryStaticAbility : null,
                 entryStaticAbilitySourceObjectId,
-                entryStaticAbilitySourceState.CardNo);
+                entryStaticAbilitySourceCardNo);
             events.Add(CaptureEquipmentPlayed(new GameEvent(
                 "EQUIPMENT_TOKEN_CREATED",
                 $"{behavior.DisplayName}打出装备指示物到基地",
@@ -25396,7 +25395,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 tokenState,
                 out var entersReadyFromStaticAbility,
                 out var entryStaticAbilitySourceObjectId,
-                out var entryStaticAbilitySourceState,
+                out var entryStaticAbilitySourceCardNo,
                 out var entryStaticAbility);
             cardObjects[tokenObjectId] = tokenState;
             var payload = new Dictionary<string, object?>
@@ -25418,7 +25417,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 payload,
                 entersReadyFromStaticAbility ? entryStaticAbility : null,
                 entryStaticAbilitySourceObjectId,
-                entryStaticAbilitySourceState.CardNo);
+                entryStaticAbilitySourceCardNo);
             events.Add(CaptureEquipmentPlayed(new GameEvent(
                 "EQUIPMENT_TOKEN_CREATED",
                 $"{tokenName}装备指示物进入基地",
@@ -25657,7 +25656,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         string? entryBattlefieldId,
         bool countsAsPlay,
         out string sourceObjectId,
-        out CardObjectState sourceState,
+        out string? sourceCardNo,
         out StaticAbilitySpec ability)
     {
         return TryGetFriendlyEnterReadyStaticAbilitySource(
@@ -25671,7 +25670,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             entryBattlefieldId,
             countsAsPlay,
             out sourceObjectId,
-            out sourceState,
+            out sourceCardNo,
             out ability);
     }
 
@@ -25686,11 +25685,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         string? entryBattlefieldId,
         bool countsAsPlay,
         out string sourceObjectId,
-        out CardObjectState sourceState,
+        out string? sourceCardNo,
         out StaticAbilitySpec ability)
     {
         sourceObjectId = string.Empty;
-        sourceState = new CardObjectState();
+        sourceCardNo = null;
         ability = default!;
 
         var fieldObjectIds = playerZones
@@ -25716,24 +25715,18 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 continue;
             }
 
-            if (!TryGetEntryReadyStaticAbility(
-                    candidateState.CardNo,
-                    enteringCardNo,
-                    enteringIsUnit: enteringIsUnit,
-                    sourceIsUnit: true,
-                    playerExperience: playerExperience,
-                    controllerId: controllerId,
-                    out var candidateAbility)
-                || !EntryReadyDestinationRequirementsSatisfied(candidateAbility, playerZones, cardObjects,
-                    controllerId, entryBattlefieldId, countsAsPlay))
+            foreach (var text in AttachedRuleTextRules.PassiveTexts(playerZones, cardObjects, candidateState))
             {
-                continue;
-            }
+                if (!TryGetEntryReadyStaticAbility(text.CardNo, enteringCardNo, enteringIsUnit, sourceIsUnit: true,
+                        playerExperience, controllerId, out var candidateAbility)
+                    || !EntryReadyDestinationRequirementsSatisfied(candidateAbility, playerZones, cardObjects,
+                        controllerId, entryBattlefieldId, countsAsPlay)) continue;
 
-            sourceObjectId = candidateObjectId;
-            sourceState = candidateState;
-            ability = candidateAbility;
-            return true;
+                sourceObjectId = candidateObjectId;
+                sourceCardNo = text.CardNo;
+                ability = candidateAbility;
+                return true;
+            }
         }
 
         if (enteringIsUnit
@@ -25772,7 +25765,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 }
 
                 sourceObjectId = legendObjectId;
-                sourceState = legendState;
+                sourceCardNo = legendState.CardNo;
                 ability = legendAbility;
                 return true;
             }
@@ -26215,7 +26208,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         CardObjectState tokenState,
         out bool entersReadyFromStaticAbility,
         out string entryStaticAbilitySourceObjectId,
-        out CardObjectState entryStaticAbilitySourceState,
+        out string? entryStaticAbilitySourceCardNo,
         out StaticAbilitySpec entryStaticAbility,
         string? entryBattlefieldId = null)
     {
@@ -26231,7 +26224,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             tokenState,
             out entersReadyFromStaticAbility,
             out entryStaticAbilitySourceObjectId,
-            out entryStaticAbilitySourceState,
+            out entryStaticAbilitySourceCardNo,
             out entryStaticAbility,
             entryBattlefieldId, playerExperience);
     }
@@ -26244,7 +26237,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         CardObjectState tokenState,
         out bool entersReadyFromStaticAbility,
         out string entryStaticAbilitySourceObjectId,
-        out CardObjectState entryStaticAbilitySourceState,
+        out string? entryStaticAbilitySourceCardNo,
         out StaticAbilitySpec entryStaticAbility,
         string? entryBattlefieldId = null,
         IReadOnlyDictionary<string, int>? playerExperience = null)
@@ -26261,7 +26254,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             entryBattlefieldId,
             countsAsPlay: true,
             out entryStaticAbilitySourceObjectId,
-            out entryStaticAbilitySourceState,
+            out entryStaticAbilitySourceCardNo,
             out entryStaticAbility);
         return entersReadyFromStaticAbility
                 || enteringIsUnit && EntersReadyFromAnotherUnit(playerZones, cardObjects, tokenObjectId)
