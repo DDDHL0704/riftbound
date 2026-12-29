@@ -220,7 +220,7 @@ public sealed partial class CoreRuleEngine
                     effects.Add(TurnUnitPlayGrantUseMarker(new(context.Grant, context.Unit, context.UnitCardNo,
                         context.CapturedTick, context.FaceRevision, context.TokenFactoryCardNo)));
                 }
-                var trigger = new TriggerQueueItemState($"turn-unit-boon-{result.State.Tick}-{index}-{context.Grant.ExecutionIndex}-{context.Grant.StackItemId}-{context.Unit.ObjectId}",
+                var trigger = new TriggerQueueItemState($"turn-unit-boon-{result.State.Tick}-{index}-{queue.Count}",
                     context.Grant.ControllerId, context.Grant.Source.ObjectId, TurnUnitPlayBoonEffect, ev.Kind) {
                         SourceCardNo = context.Grant.CardNo,
                         TurnUnitPlayBoon = context.Grant.Kind is "PLAY_BOON" or UnitEventReadyBoonGrantKind ? context : null,

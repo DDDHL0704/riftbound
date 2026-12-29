@@ -349,6 +349,24 @@ public sealed class VenBasicFlowSpellTests
             await Replay();
         }
 
+        internal ValueTask<EventHistoryPageDto> History(string viewer)
+            => session.ReadEventHistoryAsync(viewer, 0, 100, default);
+
+        internal async Task RestoreWithHistory()
+        {
+            var frame = Frame();
+            Assert.Empty(frame.ValidationErrors);
+            // The history cache belongs to the session rebuilt by command replay.
+            MatchSession? replayed = null;
+            var engine = new CoreRuleEngine();
+            var result = await MatchActionLogReplayer.VerifyFinalStateAsync(initial, frame.Commands,
+                frame.AuthoritativeState!, engine, default, frame.Events, live => replayed = live);
+            Assert.True(result.IsMatch, string.Join("; ", result.Errors));
+            Assert.NotNull(replayed);
+            session = MatchSession.Restore(frame, engine, this, NoopMatchPlayerStore.Instance,
+                MatchSessionOptions.Default, replayed, null);
+        }
+
         internal async Task ColdCheckpoint()
         {
             var frame = Frame(); Assert.Empty(frame.ValidationErrors);
@@ -377,7 +395,7 @@ public sealed class VenBasicFlowSpellTests
             Assert.Null(rejected.SpectatorReplayFrame);
         }
 
-        private MatchRecoveryFrame Frame(ResolutionResult? result = null)
+        internal MatchRecoveryFrame Frame(ResolutionResult? result = null)
         {
             var sequence = entries.Count == 0 ? 0 : entries[^1].CompletedEventSequence;
             // The command result already projects this state for both players.

@@ -33,6 +33,7 @@ export function GearTag({ object, marks = [], badge, onClick, onHover }: Props) 
       type="button"
       className={cls}
       onClick={onClick}
+      data-picks
       // Not `disabled`, so the gear can still be previewed on hover.
       aria-disabled={onClick ? undefined : true}
       tabIndex={onClick ? undefined : -1}

@@ -118,8 +118,10 @@ public sealed class CanonicalDelayedAuraDeathOpeningTests
             var hand = game.State.PlayerZones["P1"].Hand.ToArray(); var deckAtDeath = game.State.PlayerZones["P1"].MainDeck.ToArray(); Assert.NotEmpty(deckAtDeath);
             var top = game.State.StackItems[^1]; var birth = Assert.IsType<DelayedEmpowerContext>(top.DelayedEmpower);
             Assert.Equal(order[0], birth.Unit.ObjectId); Assert.True(birth.CreatedAtTick > 1);
+            var backdated = birth with { CreatedAtTick = birth.CreatedAtTick - 1 };
             await game.RejectCoordinatedForgery("legal-delayed-aura-backdated-inverse", game.State with { StackItems = game.State.StackItems
-                .Select(i => i == top ? i with { DelayedEmpower = birth with { CreatedAtTick = birth.CreatedAtTick - 1 } } : i).ToArray() });
+                .Select(i => i == top ? i with { DelayedEmpower = backdated,
+                    StackItemId = "ordered-" + CoreRuleEngine.DelayedEmpowerTriggerId(backdated) } : i).ToArray() });
             var endStart = game.Events().Length; await game.Top();
             Assert.Contains(victim, game.State.PlayerZones["P1"].Graveyard); Assert.Equal(victimGeneration + 1, game.State.CardObjects[victim].ObjectGeneration);
             var first = game.Events().Skip(endStart).ToArray(); var death = Assert.Single(first, e => e.Event.Kind == "UNIT_DESTROYED" && Target(e.Event) == victim);

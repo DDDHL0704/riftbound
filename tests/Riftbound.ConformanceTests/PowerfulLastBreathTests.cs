@@ -139,7 +139,9 @@ public sealed class PowerfulLastBreathTests
                     ["HOST"] = captured.Frame.CardObjects["HOST"] with { ObjectId = "FORGED" } } } },
             _ => captured
         };
-        var forged = state with { StackItems = [item with { LastBreathMight = captured }] };
+        var prefix = item.StackItemId[..^CoreRuleEngine.LastBreathMightTriggerSuffix(item.LastBreathMight!).Length];
+        var forged = state with { StackItems = [item with { LastBreathMight = captured,
+            StackItemId = prefix + CoreRuleEngine.LastBreathMightTriggerSuffix(captured) }] };
         Assert.Contains(OfficialInsightAndSpellLockTests.Errors(forged), e => e.Contains("captured last-breath Might", StringComparison.Ordinal));
     }
 
@@ -154,8 +156,8 @@ public sealed class PowerfulLastBreathTests
         var spectator = MatchReplayRedactor.BuildSpectatorFrame(state.RoomId, state.Tick, 0, [], state);
         var target = viewer == "spectator" ? spectator.SpectatorSnapshot : snapshots[viewer];
         var item = Assert.IsType<Dictionary<string, object?>>(Assert.Single(target.Stack));
-        var context = Assert.IsType<LastBreathMightContext>(item["lastBreathMight"]);
-        item["lastBreathMight"] = context with { Might = 99 };
+        Assert.Equal(5, Assert.IsType<int>(item["lastBreathMight"]));
+        item["lastBreathMight"] = 99;
         Assert.Contains(MatchRecoveryValidator.Validate(state.RoomId, 0, [], [], views, state, state.Tick, spectator),
             e => e.Contains("captured last-breath Might", StringComparison.Ordinal));
     }

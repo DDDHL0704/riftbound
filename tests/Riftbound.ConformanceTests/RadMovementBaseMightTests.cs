@@ -191,12 +191,17 @@ public sealed class RadMovementBaseMightTests
         var game = new Driver(AttackDamageDistributionTests.Spell(Board(), "RETURN", "OGN·104/298", "P1"));
         await Move(game); await Choose(game, "ALLY");
         await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["HOST"])); await game.Top();
-        Assert.DoesNotContain("\"HOST\"", JsonSerializer.Serialize(ResolutionResult.BuildSnapshots(game.State)["P2"].Stack));
-        var spectator = MatchReplayRedactor.BuildSpectatorFrame(game.State.RoomId, game.State.Tick, 0, [], game.State);
-        Assert.DoesNotContain("\"HOST\"", JsonSerializer.Serialize(spectator.SpectatorSnapshot.Stack));
+        var history = game.Events().Select(e => e.Event).ToArray();
+        var spectator = MatchReplayRedactor.BuildSpectatorFrame(game.State.RoomId, game.State.Tick, history.Length, history, game.State);
+        Assert.DoesNotContain("HOST", JsonSerializer.Serialize(game.SnapshotFor("P2").Stack));
+        Assert.DoesNotContain("HOST", JsonSerializer.Serialize(game.PromptFor("P2")));
+        Assert.DoesNotContain("HOST", JsonSerializer.Serialize(spectator.SpectatorSnapshot.Stack));
+        Assert.DoesNotContain("HOST", JsonSerializer.Serialize(GameEventObjectRefProjector.ProjectEvents(history, game.State, "P2")));
+        await game.ColdCheckpoint();
         await game.Top(); Assert.Equal(4, Unit(game.State, "ALLY").GetProperty("basePower").GetInt32());
         Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "BASE_MIGHT_SET_UNTIL_END_OF_TURN"
             && Equals(e.Event.Payload.GetValueOrDefault("sourceObjectId"), "HOST"));
+        await game.Replay();
     }
 
     [Fact]

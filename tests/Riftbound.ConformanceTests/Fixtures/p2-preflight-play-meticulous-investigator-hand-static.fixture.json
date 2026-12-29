@@ -132,7 +132,7 @@
       "clientIntentId": "revealed-hand-choice",
       "cmd": {
         "cmdType": "CHOOSE_CARDS",
-        "choiceId": "HAND-STACK-1-P1-UNIT-METICULOUS-INVESTIGATOR-0",
+        "choiceId": "HAND-STACK-1-c250127f0771830fde99112084d0915b654a5bda13b3fea6e3511c3fd493db61-PLAY-0",
         "choiceWindow": "REVEALED_HAND_EFFECT",
         "chosenObjectIds": []
       }

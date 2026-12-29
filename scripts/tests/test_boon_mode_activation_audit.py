@@ -113,13 +113,19 @@ class BoonModeActivationAuditTests(unittest.TestCase):
         self.assertEqual(["missing"] * 5, self.statuses(sources=sources))
 
     def test_missing_pre_cost_target_witness_reopens_only_the_targeted_options(self):
-        for token in [
-            "var tokenTargets = targets.Where(id => state.CardObjects.TryGetValue(id, out var target)",
-            ".Where(id => state.CardObjects.ContainsKey(id))",
-            "TargetGenerations = targetGenerations.Count == 0 ? null : targetGenerations",
+        core = "CoreRuleEngine.SimpleActivatedAbilities.cs"
+        continuity = "CoreRuleEngine.ObjectContinuity.cs"
+        for file, token in [
+            (core, "var allTargets = targets;"),
+            (core, "allTargets = targets.Union(other).ToArray();"),
+            (core, "var tokenTargets = allTargets.Where(id => state.CardObjects.TryGetValue(id, out var target) && TokenObjectRules.IsToken(target))"),
+            (core, "var targetGenerations = CaptureTargetGenerations(state, targets);"),
+            (core, "TargetGenerations = targetGenerations.Count == 0 ? null : targetGenerations"),
+            (continuity, ".Where(state.CardObjects.ContainsKey)"),
+            (continuity, "id => state.CardObjects[id].ObjectGeneration"),
         ]:
             with self.subTest(token=token):
-                sources = self.changed("CoreRuleEngine.SimpleActivatedAbilities.cs", token)
+                sources = self.changed(file, token)
                 self.assertEqual(["missing", "missing", "missing", "route", "route"],
                                  self.statuses(sources=sources))
 

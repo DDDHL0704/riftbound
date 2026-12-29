@@ -63,9 +63,9 @@ const CARDS = {
 };
 for (const [name, effect] of Object.entries(SPELLS)) CARDS[name] = { category: "法术", effect };
 globalThis.fetch = async () => Response.json(Object.fromEntries(Object.entries(CARDS).map(([name, card]) => [name, { name, colors: [], ...card }])));
-const both = { name: "both", resolveId: (id) => (id === "virtual:both" ? id : null), load: (id) => (id === "virtual:both" ? 'export { asking, assembliesUndone, decide, paid } from "/src/ai/policy.ts"; export { catalogReady, loadCards } from "/src/game/cards.ts";' : null) };
+const both = { name: "both", resolveId: (id) => (id === "virtual:both" ? id : null), load: (id) => (id === "virtual:both" ? 'export { asking, decide, keepUndone, paid, takenBack } from "/src/ai/policy.ts"; export { catalogReady, loadCards } from "/src/game/cards.ts";' : null) };
 const { module } = await runnerImport("virtual:both", { configFile: false, plugins: [both] });
-const { asking, assembliesUndone, decide, paid } = module;
+const { asking, decide, keepUndone, paid, takenBack } = module;
 module.loadCards();
 while (!module.catalogReady()) await new Promise((r) => setTimeout(r, 5));
 
@@ -75,10 +75,10 @@ const snapshot = { players: { 甲: seat("甲", "U1", "U2", "U3", "W1"), 乙: sea
 const list = (...ids) => ids.map((id) => ({ id, label: id }));
 
 /** How the computer plays a card with this requirement: its targets, then the place chosen. */
-function plays(requirement, level = "normal") {
+function plays(requirement, level = "normal", undone) {
   const bindings = [["sourceObjectId", "selectedSource"], ["targetObjectIds", "selectedTargets"], ["destination", "selectedDestination"]].map(([field, source]) => ({ field, source }));
   const card = { action: "PLAY_CARD", enabled: true, label: "打出", commandTemplate: { cmdType: "PLAY_CARD", bindings }, metadata: { sourceRequirements: [{ sourceObjectId: "SPELL", ...requirement }] } };
-  const options = decide({ promptId: "p", actionable: true, view: { type: "MAIN_ACTION" }, candidates: [card] }, snapshot, "甲", level);
+  const options = decide({ promptId: "p", actionable: true, view: { type: "MAIN_ACTION" }, candidates: [card] }, snapshot, "甲", level, undone);
   return options.map(({ cmd }) => [...cmd.targetObjectIds, ...(cmd.destination ? [cmd.destination] : [])]);
 }
 
@@ -215,31 +215,57 @@ test("武装 is moved to another unit by the legend, never put back on its own",
   assert.deepEqual(aims(board(worn("G1", "U1"), worn("G2")), ["U1"], ["G1", "G2"]), [["U1,G2"], ["U1,G2"]]);
   // Nothing to move: the legend stays ready.
   assert.deepEqual(aims(board(worn("G1", "U1"), worn("G2", "U1")), ["U1"], ["G1", "G2"]), [[""], [""]]);
-  // A unit that borrowed the ability; and 武装 that is a unit for now goes on another one.
+  // A unit that borrowed the ability; and 武装 that is a unit for now goes on none, itself or another.
   assert.deepEqual(aims(board(worn("G1", "U1")), ["U1", "U2"], ["G1"], "ACTIVATE_ABILITY"), [["U2,G1"], ["U2,G1"]]);
-  assert.deepEqual(aims(board(worn("G1"), worn("G2", "G1")), ["G1", "U1"], ["G1", "G2"]), [["U1,G1"], ["U1,G1", "U1,G2"]]);
+  const alive = { ...worn("G1"), tags: ["CARD_TYPE:UNIT", "CARD_TYPE:EQUIPMENT"] };
+  assert.deepEqual(aims(board(alive, worn("G2")), ["G1", "U1"], ["G1", "G2"]), [["G1,G2"], ["G1,G2", "U1,G2"]]);
+  assert.deepEqual(aims(board(alive), ["G1", "U1"], ["G1"]), [[""], [""]]);
 });
 
 test("破败王者之刃 never goes on the unit destroyed for it, by either level", () => {
   const cost = (id) => `DESTROY_FRIENDLY_UNIT:${id}`;
   const bindings = [["sourceObjectId", "selectedSource"], ["targetObjectId", "selectedTarget"], ["optionalCosts", "selectedOptionalCosts"]].map(([field, source]) => ({ field, source }));
-  const assembles = (byTarget, undone) => {
+  const assembles = (byTarget, undone, board = snapshot) => {
     const units = Object.keys(byTarget);
     const req = {
       sourceObjectId: "BLADE", targetChoices: list(...units), additionalCostChoices: list(...units.map(cost)), requiredAdditionalCostChoiceCount: 1,
       additionalCostChoiceIdsByTargetObjectId: Object.fromEntries(units.map((id) => [id, byTarget[id].map(cost)])),
     };
     const prompt = { promptId: "p", actionable: true, view: { type: "MAIN_ACTION" }, candidates: [{ action: "ASSEMBLE_EQUIPMENT", enabled: true, label: "装配", commandTemplate: { cmdType: "ASSEMBLE_EQUIPMENT", bindings }, metadata: { sourceRequirements: [req] } }] };
-    return ["normal", "easy"].map((level) => new Set(Array.from({ length: 60 }, () => decide(prompt, snapshot, "甲", level, undone).filter((o) => o.cmd.cmdType === "ASSEMBLE_EQUIPMENT").map((o) => `${o.cmd.targetObjectId} for ${o.cmd.optionalCosts}`)).flat()));
+    return ["normal", "easy"].map((level) => new Set(Array.from({ length: 60 }, () => decide(prompt, board, "甲", level, undone).filter((o) => o.cmd.cmdType === "ASSEMBLE_EQUIPMENT").map((o) => `${o.cmd.targetObjectId} for ${o.cmd.optionalCosts}`)).flat()));
   };
   assert.deepEqual(assembles({ U1: ["U1"] }).map((s) => s.size), [0, 0]);
   const [normal, easy] = assembles({ U1: ["U1", "U2"], U2: ["U1", "U2"] });
   assert.deepEqual([normal.size, easy.has(`U1 for ${cost("U1")}`), easy.has(`U2 for ${cost("U2")}`)], [0, false, false]);
+  // A blade that is a unit itself would go on nothing.
+  const alive = { ...snapshot, players: { ...snapshot.players, 甲: { ...snapshot.players.甲, objects: { ...snapshot.players.甲.objects, BLADE: { objectId: "BLADE", controllerId: "甲", tags: ["CARD_TYPE:UNIT", "CARD_TYPE:EQUIPMENT"] } } } } };
+  assert.deepEqual([alive, snapshot].map((board) => assembles({ U1: ["U2"], U2: ["U1"] }, undefined, board).map((s) => s.size)), [[0, 0], [0, 2]]);
   // Taken back once, as the unit left while it was paid for, it is not tried again; on another unit it still is.
   const cancelled = (playerId) => ({ kind: "ASSEMBLY_CANCELLED", description: "", payload: { playerId, sourceObjectId: "BLADE", targetObjectId: "U1" } });
-  const undone = (...events) => new Set(assembliesUndone(events, "甲"));
+  const undone = (...events) => new Set(takenBack(events, "甲"));
   assert.deepEqual(assembles({ U1: ["U2"], U2: ["U1"] }, undone(cancelled("甲")))[1], new Set([`U2 for ${cost("U1")}`]));
   assert.equal(undone(cancelled("乙"), { ...cancelled("甲"), kind: "COST_PAID" }).size, 0);
+});
+
+test("a play the server took back is not tried again at the same place, by either level", () => {
+  const cancelled = (playerId) => ({ kind: "AMBUSH_CANCELLED", description: "", payload: { playerId, destination: "BATTLEFIELD:F1" } });
+  const undone = new Set(takenBack([cancelled("甲")], "甲", { cmdType: "PLAY_CARD", sourceObjectId: "SPELL", destination: "BATTLEFIELD:F1" }));
+  const places = (...ids) => ["normal", "easy"].map((level) => plays({ destinationChoices: list(...ids) }, level, undone).flat());
+  assert.deepEqual(places("BATTLEFIELD:F1"), [[], []]);
+  assert.deepEqual(places("BATTLEFIELD:F1", "BATTLEFIELD:F2"), [["BATTLEFIELD:F2"], ["BATTLEFIELD:F2"]]);
+  // The other player's says nothing of its own, and without a card played there is none to leave out.
+  assert.deepEqual([takenBack([cancelled("乙")], "甲", { cmdType: "PLAY_CARD", sourceObjectId: "SPELL" }), takenBack([cancelled("甲")], "甲")], [[], []]);
+});
+
+test("what was taken back is left alone for the turn, and may be tried again in the next", () => {
+  const first = keepUndone({ turn: 0, attempts: new Set() }, 5, []);
+  const once = keepUndone(first, 5, ["PLAY_CARD SPELL BATTLEFIELD:F1"]);
+  const twice = keepUndone(once, 5, ["ASSEMBLE_EQUIPMENT GEAR U1"]);
+  assert.deepEqual([first, once, twice, keepUndone(twice, 5, [])].map((u) => u.attempts.size), [0, 1, 2, 2]);
+  const places = (undone) => ["normal", "easy"].map((level) => plays({ destinationChoices: list("BATTLEFIELD:F1") }, level, undone.attempts).flat());
+  assert.deepEqual([places(twice), places(keepUndone(twice, 6, []))], [[[], []], [["BATTLEFIELD:F1"], ["BATTLEFIELD:F1"]]]);
+  // Heard of only once the turn was over, it is of the turn before.
+  assert.equal(keepUndone(once, 6, ["PLAY_CARD SPELL BATTLEFIELD:F1"]).attempts.size, 0);
 });
 
 test("no cost is paid for an ability that would change nothing, by either level", () => {
@@ -309,6 +335,12 @@ test("no cost is paid for an ability that would change nothing, by either level"
   assert.deepEqual(uses(call, table(at("SELF", "甲", "F1"), at("V", "乙")), ["乙"]), ["乙"]);
   assert.deepEqual(uses(call, table(at("SELF", "甲", "F1"), at("V", "乙", "F1"), at("U1", "甲")), ["乙"]), []);
   assert.deepEqual(uses(call, table(at("SELF", "甲"), at("V", "乙", "F1")), ["乙"]), []);
+
+  // 守门者马杜里 stays where it is unless it is stronger than all of them there together.
+  const maduli = (might, ...fields) => uses("守门者马杜里：支付 1 紫色符能，结算时战力超过该处敌方总战力才移动", table({ ...at("SELF", "甲"), effectivePower: might }, at("V1", "乙", "F1"), at("V2", "乙", "F1"), at("W", "乙", "F2"), at("U1", "甲", "F2")), fields);
+  assert.deepEqual(maduli(6, "F1", "F2"), ["F2"]);
+  assert.deepEqual(maduli(7, "F1"), ["F1"]);
+  assert.deepEqual(maduli(3, "F1", "F2"), []);
 
   // Z型驱动 plays what lies in exile.
   const exile = (...ids) => { const board = table(at("SELF", "甲"), at("U1", "甲", null, { location: { zone: "BANISHED" } })); board.players.甲.zones = { banished: ids }; return board; };
@@ -744,6 +776,16 @@ test("a card for no more than its source exhausted is drawn", () => {
   assert.deepEqual([asked("愁云使者"), asked("魔法鲜豆")], [["S", "S"], ["S", "S"]]);
   // One costs mana as well, the other makes a 金币.
   assert.deepEqual([asked("灵魂之轮"), asked("炼金男爵")], [["", ""], ["", ""]]);
+});
+
+test("runes made ready for nothing are its own exhausted ones, as many as it may", () => {
+  const runes = [["R1", "甲", false], ["R2", "甲", true], ["V1", "乙", true], ["R3", "甲", true], ["R4", "甲", true]].map(([id, whose, exhausted]) => thing(id, whose, 0, "BASE", exhausted));
+  const readied = (most, offered, choiceWindow = "END_STEP_RUNE_TARGETS") =>
+    LEVELS.map((level) => takes("李青", Array(most).fill(offered.map((o) => o.objectId)), [0, most], offered, { level, choiceWindow, reason: "选择至多指定数量的符文变为活跃状态" }).join(" "));
+  assert.deepEqual(readied(2, runes), ["R2 R3", "R2 R3"]);
+  assert.deepEqual(readied(4, runes), ["R2 R3 R4", "R2 R3 R4"]);
+  assert.deepEqual(readied(2, runes, "MOVEMENT_DISCARD_RUNE_TARGETS"), ["R2 R3", "R2 R3"], "彗 asks the same after equipment is discarded");
+  assert.deepEqual(readied(2, runes.slice(0, 1).concat(runes[2])), ["", ""], "nothing of its own is exhausted");
 });
 
 test("other optional skills are still passed up", () => {

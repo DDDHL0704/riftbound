@@ -31,6 +31,31 @@ public sealed partial class NamiHeldNextUnitTests
             Assert.Equal("HIDDEN", skill.GetProperty("sourceVisibility").GetString());
             Assert.Equal(CoreRuleEngine.TurnUnitPlayBoonEffect, skill.GetProperty("effectKind").GetString());
         }
+        var frame = game.Frame();
+        var spectator = frame.SpectatorReplayFrame!;
+        foreach (var view in new[] { frame.PlayerViews["P2"].Snapshot, spectator.SpectatorSnapshot })
+        {
+            var timing = Assert.IsType<Dictionary<string, object?>>(view.Timing);
+            var rows = Assert.IsAssignableFrom<IEnumerable<object?>>(timing["triggerQueue"]);
+            var row = rows.Cast<Dictionary<string, object?>>().Single(item => Equals(item["triggerId"], returned.TriggerId));
+            Assert.Empty(Validate());
+            row["sourceObjectId"] = "OTHER";
+            row["sourceVisibility"] = "VISIBLE";
+            Assert.NotEmpty(Validate());
+            row["sourceObjectId"] = row["sourceVisibility"] = "HIDDEN";
+            row["turnUnitPlayDraw"] = returned.TurnUnitPlayBoon;
+            Assert.NotEmpty(Validate());
+            row.Remove("turnUnitPlayDraw");
+            row["extraSourceObjectId"] = "HOST";
+            Assert.NotEmpty(Validate());
+            row.Remove("extraSourceObjectId");
+            Assert.Empty(Validate());
+        }
+
+        IReadOnlyList<string> Validate() => MatchRecoveryValidator.Validate(frame.RoomId, frame.LastEventSequence,
+            frame.Commands, frame.Events, frame.PlayerViews, frame.AuthoritativeState!, frame.CurrentTick,
+            spectator, initial.Tick, frame.IsDevelopmentResume ? initial.Seats : null);
+
         await game.ColdCheckpoint();
         await OrderBoth();
         Assert.False(game.State.CardObjects["FIRST"].IsExhausted);

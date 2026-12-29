@@ -6,7 +6,7 @@ import { rewindPending } from "../../game/rewind";
 import { cue, wantAmbience } from "../../game/sound";
 import type { GameObject, Prompt, Snapshot } from "../../game/types";
 import { holdToRead, listenCardZoom, type CardZoomTarget, type HoverHandler } from "../Card";
-import { activating, openChat, pressed, SHORTCUTS, typing } from "./shortcuts";
+import { activating, openChat, pressed, pressingAgain, SHORTCUTS, typing } from "./shortcuts";
 
 export const TABLE_MIN_WIDTH = 1100;
 
@@ -39,7 +39,9 @@ export function useTableHotkeys(onEscape: () => void) {
   escape.current = onEscape;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || e.repeat || typing(e) || activating(e)) return;
+      if (e.defaultPrevented) return;
+      if (pressingAgain(e)) e.preventDefault();
+      if (e.isComposing || e.repeat || typing(e) || activating(e)) return;
       if (pressed(e, SHORTCUTS.cancel)) return escape.current();
       // Enter confirms a half-built selection once it is complete; otherwise it starts a bullet comment.
       if (pressed(e, SHORTCUTS.confirm)) {

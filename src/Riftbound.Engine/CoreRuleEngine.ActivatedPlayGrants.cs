@@ -56,7 +56,8 @@ public sealed partial class CoreRuleEngine
                 : grant.Kind == "PAID_RECALL" ? ability.SimpleEffect?.GrantsPaidRecall == true
                 : grant.Kind == "NEXT_SPELL_DAMAGE" && ability.SimpleEffect?.GrantsNextSpellDamage == true))
         {
-            var item = SimpleActivationStackItem(printed, grant.ControllerId, grant.CardNo, ability, targets)
+            // 保留授予时的原编号，由 ValidSimpleActivation 统一核对新旧格式。
+            var item = SimpleActivationStackItem(grant.StackItemId, printed, grant.ControllerId, grant.CardNo, ability, targets)
                 with { TargetGenerations = bindings };
             return item.StackItemId == grant.StackItemId ? item : null;
         }
@@ -75,7 +76,7 @@ public sealed partial class CoreRuleEngine
             || string.IsNullOrWhiteSpace(grant.CardNo) || !state.Seats.ContainsKey(grant.ControllerId)
             || ActivatedPlayGrantItem(grant) is not { } item) return false;
         if (item.BorrowedExhaust is { } borrowed)
-            return item.StackItemId == $"STACK-{borrowed.AcquiredTick}-{item.SourceObjectId}-BORROWED"
+            return StackObjectRules.MatchesActivationId(item.StackItemId, borrowed.AcquiredTick, item.SourceObjectId, "BORROWED")
                 && BorrowedExhaustRules.Spec(state, borrowed)?.Kind == (grant.Kind == "PAID_RECALL" ? "GRANT_PAID_RECALL"
                     : grant.Kind == "NEXT_UNIT_READY" ? "GRANT_NEXT_UNIT_READY"
                     : grant.Kind == "NEXT_UNIT_EPHEMERAL_DISCOUNT" ? "GRANT_NEXT_UNIT_EPHEMERAL_DISCOUNT" : "GRANT_NEXT_SPELL_DAMAGE")

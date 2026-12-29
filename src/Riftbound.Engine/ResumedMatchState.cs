@@ -21,6 +21,10 @@ public static class ResumedMatchState
         {
             RoomId = roomId,
             RuleInputs = RuleInputIdentity.Current,
+            // CN 124: a preselection without generations cannot bind a target, even before a token leaves.
+            StackItems = old.StackItems.Select(item => item is
+                { PermanentPlayTargetsPending: true, TargetGenerations: null, TargetObjectIds.Count: > 0 }
+                ? item with { TargetObjectIds = [], DepartedTokenTargets = null } : item).ToArray(),
             // A finished battle is checked against the events it came from, and this room starts a record of its own.
             BattleResolutions = [],
             LastCompletedSeriesGame = old.LastCompletedSeriesGame is { State: { } finished } completed

@@ -35,12 +35,29 @@ public sealed partial class CoreRuleEngine
         catch (Exception e) when (e is JsonException or FormatException or ArgumentException) { return null; }
     }
 
+    private static string DelayedEmpowerId(string stack, int execution, string target)
+        => "END-EMPOWER:" + MatchStateHasher.HashValue(new { stack, execution, target });
+
+    internal static string DelayedEmpowerTriggerId(DelayedEmpowerContext context)
+        => StackObjectRules.TriggerId("end-empower", context.CreatedAtTick, context.InstanceId);
+
+    private static bool MatchesDelayedEmpowerId(DelayedEmpowerContext context, string id, bool stacked)
+    {
+        var prefix = stacked ? "ordered-" : "";
+        return id == prefix + DelayedEmpowerTriggerId(context)
+            || context.InstanceId == LegacyDelayedEmpowerId(context) && id == prefix + context.InstanceId + ":END";
+    }
+
+    private static string LegacyDelayedEmpowerId(DelayedEmpowerContext context)
+        => $"{context.CreatingStackItemId}:END-EMPOWER:{context.ExecutionIndex}:{context.Unit.ObjectId}";
+
     internal static bool ValidDelayedEmpower(MatchState state, DelayedEmpowerContext context)
         => context.Source is { Generation: >= 0 } && context.Unit is { Generation: >= 0 }
             && !string.IsNullOrWhiteSpace(context.Source.ObjectId) && !string.IsNullOrWhiteSpace(context.Unit.ObjectId)
             && !string.IsNullOrWhiteSpace(context.ControllerId)
             && !string.IsNullOrWhiteSpace(context.CreatingStackItemId) && context.ExecutionIndex >= 0
-            && context.InstanceId == $"{context.CreatingStackItemId}:END-EMPOWER:{context.ExecutionIndex}:{context.Unit.ObjectId}"
+            && (context.InstanceId == DelayedEmpowerId(context.CreatingStackItemId, context.ExecutionIndex, context.Unit.ObjectId)
+                || context.InstanceId == LegacyDelayedEmpowerId(context))
             && context.CreatedAtTick > 0 && context.CreatedAtTick <= state.Tick
             && context.TurnNumber == state.TurnNumber && context.TurnPlayerId == state.TurnPlayerId
             && state.Seats.ContainsKey(context.ControllerId)
@@ -70,14 +87,14 @@ public sealed partial class CoreRuleEngine
     internal static bool ValidDelayedEmpowerStack(MatchState state, StackItemState item)
         => item.DelayedEmpower is { } context && item.EffectKind == DelayedEmpowerEffect
             && ValidDelayedEmpower(state, context) && ValidDelayedEmpowerEndWindow(state)
-            && item.StackItemId == "ordered-" + context.InstanceId + ":END"
+            && MatchesDelayedEmpowerId(context, item.StackItemId, stacked: true)
             && item.SourceObjectId == context.Source.ObjectId && item.ControllerId == context.ControllerId && item.CardNo == context.CardNo
             && item.TargetObjectIds.Count == 0 && item.TargetGenerations is null;
 
     internal static bool ValidDelayedEmpowerTrigger(MatchState state, TriggerQueueItemState item)
         => item.DelayedEmpower is { } context && item.EffectKind == DelayedEmpowerEffect
             && ValidDelayedEmpower(state, context) && ValidDelayedEmpowerEndWindow(state)
-            && item.TriggerId == context.InstanceId + ":END" && item.TriggeredByEventKind == DelayedEmpowerTriggerKind
+            && MatchesDelayedEmpowerId(context, item.TriggerId, stacked: false) && item.TriggeredByEventKind == DelayedEmpowerTriggerKind
             && item.SourceObjectId == context.Source.ObjectId && item.ControllerId == context.ControllerId && item.SourceCardNo == context.CardNo;
 
     private static bool ValidDelayedEmpowerEndWindow(MatchState state)
@@ -107,7 +124,7 @@ public sealed partial class CoreRuleEngine
         // CN 359.3.e.16: a window already passed does not create a delayed ability.
         // A no-op immediate action, however, does not suppress the independent instruction.
         if (state.EndStep is not null || state.Phase == MatchPhases.TurnEnd) return;
-        var context = new DelayedEmpowerContext($"{item.StackItemId}:END-EMPOWER:{item.CompletedRepeatExecutions}:{target}",
+        var context = new DelayedEmpowerContext(DelayedEmpowerId(item.StackItemId, item.CompletedRepeatExecutions, target),
             item.StackItemId, item.CardNo!, item.EffectKind, item.ControllerId,
             item.EmpowerInteraction?.Source ?? new(item.SourceObjectId, state.CardObjects[item.SourceObjectId].ObjectGeneration), new(target, unit.ObjectGeneration),
             state.TurnNumber, state.TurnPlayerId, item.CompletedRepeatExecutions, RuleChoices.Value!.CompletionTick, unit.TokenFactoryCardNo);
@@ -123,7 +140,7 @@ public sealed partial class CoreRuleEngine
         {
             var context = ReadDelayedEmpower(marker) ?? throw new InvalidOperationException("Invalid delayed empower instruction.");
             if (!ValidDelayedEmpower(state, context)) throw new InvalidOperationException("Invalid delayed empower birth context.");
-            yield return new(context.InstanceId + ":END", context.ControllerId, context.Source.ObjectId,
+            yield return new(DelayedEmpowerTriggerId(context), context.ControllerId, context.Source.ObjectId,
                 DelayedEmpowerEffect, DelayedEmpowerTriggerKind, TimingStates.NeutralClosed) {
                     SourceCardNo = context.CardNo, DelayedEmpower = context };
         }

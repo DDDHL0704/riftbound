@@ -77,8 +77,10 @@ public sealed class LegacyLuxRepeatTests
             entry => entry.GetProperty("Id").GetString() == Echo);
         Assert.Contains("2 法力 + 1 任意符能", choice.GetProperty("Label").GetString());
         var before = game.Events().Length;
+        var cards = game.State.CardObjects;
         await game.Act("P1", Move(pay ? "B" : null));
         var item = Assert.Single(game.State.StackItems);
+        Assert.Equal(StackObjectRules.ActivationId(item.SimpleActivation!.AcquiredTick, "SIGN", "PRINTED"), item.StackItemId);
         var events = game.Events().Skip(before).Select(row => row.Event).ToArray();
         Assert.Single(events, e => e.Kind == "ABILITY_ACTIVATED");
         Assert.Single(events, e => e.Kind == "STACK_ITEM_ADDED");
@@ -103,6 +105,10 @@ public sealed class LegacyLuxRepeatTests
             Assert.Equal(1, payment.Payload["repeatPower"]);
             var plan = Assert.Single(OfficialInsightAndSpellLockTests.Restore(game.State).StackItems).RepeatExecutions!;
             Assert.Equal(["A", "B"], plan.Select(e => Assert.Single(e.TargetObjectIds)));
+            Assert.All(plan, execution => {
+                var id = Assert.Single(execution.TargetObjectIds);
+                Assert.Equal(cards[id].ObjectGeneration, execution.TargetGenerations[id]);
+            });
             var forged = item with { RepeatExecutions = [plan[0], plan[0]] };
             Assert.Contains("skill repeat differs from accepted payment",
                 ArmamentGrantedCombatTriggerTests.Errors(game, game.State with { StackItems = [forged] }));
@@ -131,6 +137,15 @@ public sealed class LegacyLuxRepeatTests
         await game.Top();
         Assert.Contains(returned, game.State.PlayerZones["P1"].Hand);
         await game.ColdCheckpoint();
+        foreach (var snapshot in new[] { game.SnapshotFor("P2"), ResolutionResult.BuildSpectatorSnapshot(game.State) })
+        {
+            var skill = JsonSerializer.SerializeToElement(Assert.Single(snapshot.Stack));
+            var rows = skill.GetProperty("repeatExecutions");
+            var hidden = rows[returned == "A" ? 0 : 1];
+            Assert.Equal("HIDDEN", hidden.GetProperty("targetObjectIds")[0].GetString());
+            Assert.Equal(JsonValueKind.Null, hidden.GetProperty("targetValidity")[0].ValueKind);
+            Assert.Equal(other, rows[other == "A" ? 0 : 1].GetProperty("targetObjectIds")[0].GetString());
+        }
         await game.Top();
         Assert.Contains(returned, game.State.PlayerZones["P1"].Hand);
         Assert.Equal("BF", game.State.ObjectLocations[other].BattlefieldObjectId);

@@ -53,6 +53,42 @@ public sealed class LinkedArmamentReplayTests
         Assert.NotNull(game.State.PendingEffectPlay);
     }
 
+    [Fact]
+    public async Task DriveSelectsTheLinkedUnitsBeforeEitherEnters()
+    {
+        var game = new Driver(Position(second: true));
+        await Link(game); await Link(game, "SECOND", "KILL-SECOND"); await BeginPlay(game);
+        foreach (var id in new[] { "SECOND", "ALLY" })
+        {
+            Assert.DoesNotContain("SECOND", game.State.PlayerZones["P1"].Base);
+            var pending = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
+            var choose = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Enabled && c.Action == CommandTypes.ChooseCards);
+            Assert.Equal(1, choose.Metadata!["requiredCount"]);
+            Assert.Equal(1, choose.Metadata["maxCount"]);
+            Assert.Equal(pending.ChoiceId, choose.Metadata["choiceId"]);
+            Assert.Contains(choose.SelectionSteps!.SelectMany(step => step.Choices), c => c.Id == id);
+            await game.Act("P1", new ChooseCardsCommand(pending.ChoiceId, Assert.IsType<string>(choose.Metadata["choiceWindow"]), [id]));
+            Assert.Equal("STACK", game.State.ObjectLocations[id].Zone);
+        }
+        Assert.Equal(new[] { "SECOND", "ALLY" },
+            game.State.StackItems.Where(item => item.DeckPlayPendingCard is not null).Select(item => item.SourceObjectId));
+        foreach (var id in new[] { "SECOND", "ALLY" })
+        {
+            Assert.Equal(id, Assert.Single(game.State.PendingEffectPlay!.Sources).Key);
+            await game.PlayQuoted("P1", new(id, Unit, [], Destination: "BASE"));
+            Assert.Contains(id, game.State.PlayerZones["P1"].Base);
+        }
+        Assert.Equal("P2", game.State.CardObjects["SECOND"].OwnerId);
+        Assert.Null(game.State.PendingEffectPlay);
+        await game.Replay();
+    }
+
+    private static async Task ChooseOrder(Driver game, params string[] ids)
+    {
+        foreach (var id in ids)
+            await game.Act("P1", new ChooseCardsCommand(game.State.PendingEffectPlay!.ChoiceId, "EFFECT_PLAY", [id]));
+    }
+
     [Theory]
     [InlineData("P1")] [InlineData("P2")]
     public async Task BanishmentAndTheTypedFeeArePaidBeforeResponsesEvenWithNoLinkedUnits(string owner)
@@ -67,7 +103,10 @@ public sealed class LinkedArmamentReplayTests
         Assert.Equal(owner, game.State.CardObjects["GEAR"].OwnerId);
         Assert.Equal(before.Mana - 3, game.State.RunePools["P1"].Mana);
         Assert.Equal(before.TotalPower - 1, game.State.RunePools["P1"].TotalPower);
-        Assert.NotNull(Assert.Single(game.State.StackItems).SimpleActivation!.BanishCost);
+        var item = Assert.Single(game.State.StackItems);
+        Assert.NotNull(item.SimpleActivation!.BanishCost);
+        Assert.Empty(item.TargetObjectIds);
+        Assert.Null(item.TargetGenerations);
         await game.Top(); Assert.Null(game.State.PendingEffectPlay); Assert.Empty(game.State.StackItems);
         await game.Replay();
     }
@@ -79,7 +118,7 @@ public sealed class LinkedArmamentReplayTests
         var game = new Driver(Position(owner)); await Link(game);
         await BeginPlay(game);
         var pending = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
-        Assert.Equal("P1", pending.PlayerId); Assert.Equal(owner, pending.SourceOwners!["ALLY"]);
+        Assert.Equal("P1", pending.PlayerId); Assert.Equal(owner, Assert.Single(pending.Parent.DeckPlaySequence!.Queue).OwnerId);
         var pool = game.State.RunePools["P1"];
         await RadGearTestPosition.Reject(game.State, "P2", new PlayCardCommand("ALLY", Unit, []));
         await game.Act("P1", new PlayCardCommand("ALLY", Unit, []));
@@ -100,6 +139,7 @@ public sealed class LinkedArmamentReplayTests
         Assert.Equal(2, game.State.PendingEffectPlay!.Sources.Count);
         var pool = game.State.RunePools["P1"];
         var first = opponentOwnedFirst ? "SECOND" : "ALLY"; var last = opponentOwnedFirst ? "ALLY" : "SECOND";
+        await ChooseOrder(game, first, last);
         await game.Act("P1", new PlayCardCommand(first, Unit, []));
         Assert.Equal([last], game.State.PendingEffectPlay!.Sources.Keys);
         await game.Act("P1", new PlayCardCommand(last, Unit, []));
@@ -166,7 +206,12 @@ public sealed class LinkedArmamentReplayTests
         await Link(game); await Link(game, "SECOND", "KILL-SECOND"); await BeginPlay(game);
         var pending = game.State.PendingEffectPlay!; var pool = game.State.RunePools["P1"];
         await RadGearTestPosition.Reject(game.State, "P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
+        var banished = game.State.CardObjects["SECOND"];
+        await ChooseOrder(game, "SECOND", "ALLY");
         await game.Act("P1", new RefusePlayPaymentCommand("SECOND", Haste, [], OptionalCosts: ["HASTE_READY"]));
+        Assert.Contains("SECOND", game.State.PlayerZones["P2"].Banished);
+        Assert.Equal(banished.ControllerId, game.State.CardObjects["SECOND"].ControllerId);
+        Assert.Equal(banished.ObjectGeneration, game.State.CardObjects["SECOND"].ObjectGeneration);
         Assert.Equal(["ALLY"], game.State.PendingEffectPlay!.Sources.Keys);
         Assert.Equal(pool, game.State.RunePools["P1"]);
         var current = game.State.PendingEffectPlay!;
@@ -177,7 +222,7 @@ public sealed class LinkedArmamentReplayTests
             Parent = current.Parent with { SimpleActivation = current.Parent.SimpleActivation! with { RefusedEffectPlays = null } }
         } };
         Assert.Contains(ArmamentGrantedCombatTriggerTests.Errors(game, rewound),
-            error => error.Contains("original accepted refusals", StringComparison.Ordinal));
+            error => error.Contains("invalid effect play queue continuation", StringComparison.Ordinal));
         await RadGearTestPosition.Reject(game.State, "P1", new ChooseCardsCommand(current.ChoiceId, "EFFECT_PLAY", []));
         await RadGearTestPosition.Reject(game.State, "P1", new RefusePlayPaymentCommand("ALLY", Unit, []));
         await game.Act("P1", new PlayCardCommand("ALLY", Unit, []));
@@ -260,15 +305,20 @@ public sealed class LinkedArmamentReplayTests
     }
 
     [Fact]
-    public async Task TheEquipmentAbilityCompletesOnceAfterAllOfItsLinkedUnitsHaveBeenPlayed()
+    public async Task TheEquipmentAbilityCompletesOnceBeforeItsLinkedUnitsAreConfirmed()
     {
         var state = RadGearTestPosition.Put(Position(second: true), "PROGRESS", "SFD·075/221", "P1", "HAND");
         var game = new Driver(state); await Link(game); await Link(game, "SECOND", "KILL-SECOND");
         await game.Act("P1", new PlayCardCommand("PROGRESS", "SFD·075/221", []));
         var might = game.State.CardObjects["PROGRESS"].Power;
         await BeginPlay(game); Assert.Empty(game.State.StackItems);
+        await ChooseOrder(game, "ALLY", "SECOND");
+        Assert.Single(game.Events(), e => e.Event.Kind == "STACK_ITEM_RESOLVED"
+            && Equals(e.Event.Payload.GetValueOrDefault("sourceObjectId"), "GEAR")
+            && Equals(e.Event.Payload.GetValueOrDefault("effectKind"), game.State.PendingEffectPlay!.Parent.EffectKind));
         await game.Act("P1", new PlayCardCommand("ALLY", Unit, []));
-        Assert.Empty(game.State.StackItems); Assert.Equal(might, game.State.CardObjects["PROGRESS"].Power);
+        Assert.Equal("SECOND", Assert.Single(game.State.StackItems).SourceObjectId);
+        Assert.Equal(might, game.State.CardObjects["PROGRESS"].Power);
         await game.Act("P1", new PlayCardCommand("SECOND", Unit, []));
         var observer = Assert.Single(game.State.StackItems);
         Assert.Equal("PROGRESS", observer.SourceObjectId); Assert.Equal("SFD·075/221", observer.UnitEvent!.CardNo);

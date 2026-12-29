@@ -47,6 +47,28 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         Assert.Equal("{{横置}}：本回合内你打出的下一个法术造成的伤害+1（每段伤害都+1）。", card.CardEffect);
     }
 
+    [Fact]
+    public async Task AResumedTomeKeepsItsLegacyActivationIdUntilTheNextSpell()
+    {
+        var game = new Driver(NextSpellDamagePosition());
+        await game.Act("P1", new ActivateAbilityCommand("UNIT", TomeAbility, []));
+        var item = Assert.Single(game.State.StackItems);
+        var legacyId = $"STACK-{item.SimpleActivation!.AcquiredTick}-UNIT-PRINTED";
+        var saved = game.State with { StackItems = [item with { StackItemId = legacyId }] };
+        var resumed = new Driver(Assert.IsType<MatchState>(ResumedMatchState.In("RESUMED-TOME", saved)));
+        await resumed.ColdCheckpoint();
+        await resumed.Top();
+        var grant = Assert.Single(SpellDamageGrants(resumed.State));
+        Assert.Equal(legacyId, grant.StackItemId);
+        Assert.Null(grant.SpellPlayId);
+        await resumed.ColdCheckpoint();
+        await CloseTomeSpellDuel(resumed);
+        await resumed.Act("P1", new PlayCardCommand("FIRE", "SFD·080/221", ["ENEMY"]));
+        await resumed.Top();
+        Assert.Equal(2, resumed.State.CardObjects["ENEMY"].Damage);
+        await resumed.Replay();
+    }
+
     // CN 392, 393, 715.1/2: each damage action of the confirmed next spell,
     // including each Echo, benefits. Responses before the grant do not consume it.
     [Theory]
@@ -102,6 +124,7 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         Assert.DoesNotContain(marker, JsonSerializer.Serialize(ResolutionResult.BuildSnapshots(game.State)["P2"]));
         var grant = Assert.Single(SpellDamageGrants(game.State));
         foreach (var forged in new[] { grant with { SpellPlayId = "FORGED" }, grant with { GrantedTick = game.State.Tick + 1 },
+            grant with { StackItemId = $"STACK-{grant.Printed?.AcquiredTick ?? grant.Borrowed!.AcquiredTick}-OTHER-PRINTED" },
             grant with { CardNo = "FORGED" }, grant with { Kind = "NEXT_UNIT_READY" }, grant with { Borrowed = null, Printed = null } })
         {
             var bad = SpellDamagePrefix + Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(forged));

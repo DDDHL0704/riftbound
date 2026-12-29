@@ -349,7 +349,7 @@ public sealed partial class CoreRuleEngine
             id = "armament-unit-event-" + MatchStateHasher.HashValue(new {
                 tick, ordinal, observation.Source, captured.CardNo, captured.Origin });
         if (captured.FinalizedPlay is { } play)
-            id = "unit-event-" + MatchStateHasher.HashValue(new {
+            id = StackObjectRules.TriggerId("unit-event", tick, new {
                 play.PlayId, play.AbilityId, observation.Source, captured.SourceGeneration, captured.Origin });
         if (observation.InCleanup) RuleChoices.Value!.CleanupTriggers.Add(id);
         if (captured.Timing == EquipmentSkillCompletedTiming)
@@ -793,7 +793,7 @@ public sealed partial class CoreRuleEngine
         if (spec.Effect == "DESTROY_SELF") {
             if (!cards.TryGetValue(item.SourceObjectId, out var self) || self.ObjectGeneration != context.SourceGeneration
                 || !IsObjectOnField(zones, self.ObjectId)) return NoopStackResolutionResult(state) with { Events = events };
-            var removal = ResolveFieldDestructions(state, zones, cards, item, new HashSet<string>(),
+            var removal = ResolveFieldDestructions(state, zones, cards, item,
                 state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(), state.RunePools, objectLocations: state.ObjectLocations,
                 explicitDestroyObjectIds: new HashSet<string> { self.ObjectId }, explicitDestroyReason: "SKILL_EFFECT");
             return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards, RunePools = removal.RunePools,
@@ -841,7 +841,7 @@ public sealed partial class CoreRuleEngine
         }
         if (spec.Effect is "DESTROY_CHEAPER_EQUIPMENT" or "DESTROY_EQUIPMENT" && item.TargetObjectIds.SingleOrDefault() is { } gear
             && StackObjectRules.ReferencesCurrentObject(state, item, gear) && UnitEventTargets(state, item).Contains(gear)) {
-            var removal = ResolveFieldDestructions(state, zones, cards, item, new HashSet<string>(), state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(),
+            var removal = ResolveFieldDestructions(state, zones, cards, item, state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(),
                 state.RunePools, objectLocations: state.ObjectLocations, explicitDestroyObjectIds: new HashSet<string> { gear });
             return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards, RunePools = removal.RunePools,
                 TriggerQueue = removal.TriggerQueue, Events = events.Concat(removal.Events).ToArray(), DestroyedUnitOwnerIds = removal.DestroyedUnitOwnerIds,

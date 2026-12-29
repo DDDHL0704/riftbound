@@ -35,11 +35,11 @@ test("a new room starts from low ticks, and what the old one still sends never c
 });
 
 test("a seat in another room starts empty, so its low ticks show although the last board stood at a high one", () => {
-  const old = { ...shown("RB-1", 200), log: ["a line"], plays: {}, chat: ["a word"], eventBatches: ["a batch"] };
+  const old = { ...shown("RB-1", 200), log: ["a line"], plays: {}, chat: ["a word"], eventBatches: ["a batch"], rewindList: { targets: [] } };
   // Its own number again is a reconnect: everything stays.
   assert.deepEqual({ ...old, ...views.enterRoom("RB-1", old) }, old);
   const entered = { ...old, ...views.enterRoom("RB-2", old) };
   assert.equal(views.isCurrent("RB-2", 2, entered), true);
   assert.equal(views.isCurrent("RB-1", 201, entered), false);
-  assert.deepEqual(entered, { roomId: "RB-2", snapshot: null, prompt: null, log: [], plays: null, chat: [], eventBatches: [] });
+  assert.deepEqual(entered, { roomId: "RB-2", snapshot: null, prompt: null, log: [], plays: null, chat: [], eventBatches: [], rewindList: null });
 });

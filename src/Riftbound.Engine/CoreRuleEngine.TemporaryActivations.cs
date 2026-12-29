@@ -8,7 +8,12 @@ namespace Riftbound.Engine;
 
 public sealed record GrantedActivatedAbilitySpec(string Kind, int GenericPowerCost);
 public sealed record TemporaryActivatedAbilityGrant(ObjectBinding Spell, string CardNo, ObjectBinding Unit,
-    string CreatingStackItemId, int TurnNumber, int ExecutionIndex);
+    string CreatingStackItemId, int TurnNumber, int ExecutionIndex)
+{
+    // A spell grants the ability on resolution, which can be several steps after it was played.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? GrantedTick { get; init; }
+}
 public sealed record TemporaryActivationContext(TemporaryActivatedAbilityGrant Grant, string CardNo,
     long ActivatedTick, long FaceRevision)
 {
@@ -20,6 +25,7 @@ public sealed record TemporaryActivationContext(TemporaryActivatedAbilityGrant G
 
 public sealed partial class CoreRuleEngine
 {
+    internal const string TemporaryActivationIdPrefix = "GRANTED:";
     internal const string TemporaryActivationPrefix = "GRANTED_ACTIVATION|";
     internal const string TemporaryActivationEffect = "GRANTED_UNIT_ACTIVATION";
     internal const string GrantedReadySelfKind = "READY_SELF";
@@ -40,10 +46,10 @@ public sealed partial class CoreRuleEngine
     }
 
     internal static string TemporaryActivationId(TemporaryActivatedAbilityGrant grant)
-        => "GRANTED:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(TemporaryActivationMarker(grant))));
+        => TemporaryActivationIdPrefix + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(TemporaryActivationMarker(grant))));
 
     private static readonly string[] EffectRecordPrefixes = [GrantedConquestReturnPrefix, DamageDestructionPrefix, DelayedDestructionPrefix,
-        DelayedEndReadyPrefix, BombRebuildPrefix, NextUnitPlayGrantPrefix];
+        DelayedEndReadyPrefix, BombRebuildPrefix, NextUnitPlayGrantPrefix, TurnUnitPlayGrantPrefix, BoonAmplifierPrefix];
 
     // These effects are stored as whole records, with the source's id in base64 or JSON where no mask can find it.
     // Views and events show the kind and a hash instead.
@@ -64,7 +70,7 @@ public sealed partial class CoreRuleEngine
         => CardBehaviorRegistry.TryGetByCardNo(grant.CardNo, out var behavior)
             ? behavior.GrantsActivatedAbilityUntilEndOfTurn : null;
 
-    private static bool ValidTemporaryActivationGrant(MatchState state, TemporaryActivatedAbilityGrant grant)
+    private static bool ValidTemporaryActivationGrant(MatchState state, TemporaryActivatedAbilityGrant grant, string? factory)
     {
         if (grant.Spell is not { Generation: >= 0 } || grant.Unit is not { Generation: >= 0 }
             || string.IsNullOrWhiteSpace(grant.Spell.ObjectId) || string.IsNullOrWhiteSpace(grant.Unit.ObjectId)
@@ -80,11 +86,16 @@ public sealed partial class CoreRuleEngine
             || grant.CreatingStackItemId.Length <= grant.Spell.ObjectId.Length + 7
             || !long.TryParse(grant.CreatingStackItemId[6..^(grant.Spell.ObjectId.Length + 1)],
                 NumberStyles.None, CultureInfo.InvariantCulture, out var tick)
-            || tick <= 0 || tick > state.Tick
+            || tick <= 0 || tick > state.Tick || grant.GrantedTick < tick || grant.GrantedTick > state.Tick
             || grant.CreatingStackItemId != $"STACK-{tick.ToString(CultureInfo.InvariantCulture)}-{grant.Spell.ObjectId}") return false;
-        return !state.CardObjects.TryGetValue(grant.Unit.ObjectId, out var unit)
-            || unit.ObjectGeneration >= grant.Unit.Generation;
+        // 《化神争锋》FAQ「可疑的眼镜」：复制保留已有的临时调整，只在授予时要求是单位。
+        return state.HadType(grant.Unit.ObjectId, grant.Unit.Generation, factory, atTick: grant.GrantedTick);
     }
+
+    private static bool HasTemporaryActivation(MatchState state, CardObjectState source, TemporaryActivatedAbilityGrant grant)
+        => grant.Unit == new ObjectBinding(source.ObjectId, source.ObjectGeneration)
+            && !source.IsFaceDown && IsObjectOnField(state.PlayerZones, source.ObjectId)
+            && ValidTemporaryActivationGrant(state, grant, source.TokenFactoryCardNo);
 
     internal static bool ValidCurrentTemporaryActivations(MatchState state)
     {
@@ -94,26 +105,24 @@ public sealed partial class CoreRuleEngine
             var markers = unit.UntilEndOfTurnEffects.Where(e => e?.StartsWith(TemporaryActivationPrefix, StringComparison.Ordinal) == true).ToArray();
             if (markers.Distinct(StringComparer.Ordinal).Count() != markers.Length) return false;
             foreach (var marker in markers)
-                if (ReadTemporaryActivation(marker) is not { } grant || !ValidTemporaryActivationGrant(state, grant)
-                    || grant.Unit != new ObjectBinding(unit.ObjectId, unit.ObjectGeneration)
-                    || !IsFaceUpNonStandbyUnit(unit) || !IsObjectOnField(state.PlayerZones, unit.ObjectId)) return false;
+                if (ReadTemporaryActivation(marker) is not { } grant || !HasTemporaryActivation(state, unit, grant)) return false;
         }
         return true;
     }
 
-    internal static IEnumerable<TemporaryActivatedAbilityGrant> TemporaryActivations(MatchState state, string player, CardObjectState unit)
-        => unit.ControllerId != player || !IsFaceUpNonStandbyUnit(unit) || !IsObjectOnField(state.PlayerZones, unit.ObjectId)
-            ? [] : unit.UntilEndOfTurnEffects.Where(e => e.StartsWith(TemporaryActivationPrefix, StringComparison.Ordinal))
+    internal static IEnumerable<TemporaryActivatedAbilityGrant> TemporaryActivations(MatchState state, string player, CardObjectState source)
+        => source.ControllerId != player ? []
+            : source.UntilEndOfTurnEffects.Where(e => e.StartsWith(TemporaryActivationPrefix, StringComparison.Ordinal))
                 .Select(ReadTemporaryActivation).OfType<TemporaryActivatedAbilityGrant>()
-                .Where(grant => grant.Unit == new ObjectBinding(unit.ObjectId, unit.ObjectGeneration)
-                    && ValidTemporaryActivationGrant(state, grant));
+                .Where(grant => HasTemporaryActivation(state, source, grant));
 
     private static CardObjectState GrantTemporaryActivation(MatchState state, StackItemState item,
         CardObjectState unit, List<GameEvent> events)
     {
         var source = state.CardObjects[item.SourceObjectId];
         var grant = new TemporaryActivatedAbilityGrant(new(source.ObjectId, source.ObjectGeneration), item.CardNo!,
-            new(unit.ObjectId, unit.ObjectGeneration), item.StackItemId, state.TurnNumber, item.CompletedRepeatExecutions);
+            new(unit.ObjectId, unit.ObjectGeneration), item.StackItemId, state.TurnNumber, item.CompletedRepeatExecutions)
+            { GrantedTick = RuleChoices.Value?.CompletionTick ?? state.Tick + 1 };
         var marker = TemporaryActivationMarker(grant);
         events.Add(new("TEMPORARY_ACTIVATED_ABILITY_GRANTED", "单位在本回合内获得启动技能", new Dictionary<string, object?> {
             ["sourceObjectId"] = item.SourceObjectId, ["targetObjectId"] = unit.ObjectId,
@@ -125,15 +134,18 @@ public sealed partial class CoreRuleEngine
     {
         if (item.TemporaryActivation is not { } context) return item.EffectKind != TemporaryActivationEffect;
         var grant = context.Grant;
-        if (grant is null || !ValidTemporaryActivationGrant(state, grant) || item.EffectKind != TemporaryActivationEffect
+        if (grant is null || !ValidTemporaryActivationGrant(state, grant, context.SourceTokenFactoryCardNo)
+            || item.EffectKind != TemporaryActivationEffect
             || grant.Unit.ObjectId != item.SourceObjectId || context.CardNo != item.CardNo
-            || context.ActivatedTick <= 0 || context.ActivatedTick > state.Tick || context.FaceRevision < 0
-            || item.StackItemId != $"STACK-{context.ActivatedTick.ToString(CultureInfo.InvariantCulture)}-{item.SourceObjectId}-GRANTED"
+            || context.ActivatedTick <= 0 || context.ActivatedTick <= grant.GrantedTick
+            || context.ActivatedTick > state.Tick || context.FaceRevision < 0
+            || !StackObjectRules.MatchesActivationId(item.StackItemId, context.ActivatedTick, item.SourceObjectId, "GRANTED")
             || item.SourceConfirmed || item.TargetObjectIds.Count != 0 || item.DamageAmount != 0
             || item.EffectRepeatCount != 1 || item.OptionalCosts.Count != 0 || item.RepeatExecutions is not null
             || !state.Seats.ContainsKey(item.ControllerId)) return false;
         return SelfAbilitySourceRules.Valid(state, grant.Unit, context.CardNo, context.FaceRevision, context.ActivatedTick,
-            context.SourceTokenFactoryCardNo, context.CeasedSource, usesPrintedFace: true);
+            context.SourceTokenFactoryCardNo, context.CeasedSource, usesPrintedFace: true,
+            additionalSourceType: CardObjectTags.EquipmentCard);
     }
 
     private static ResolutionResult ResolveTemporaryActivation(MatchState state, PlayerIntent intent, ActivateAbilityCommand command)
@@ -156,7 +168,7 @@ public sealed partial class CoreRuleEngine
         var plan = new PaymentCostRules.PaymentPlan(paymentId, "ACTIVATE_ABILITY", intent.PlayerId,
             0, 0, definition.GenericPowerCost, definition.GenericPowerCost,
             paymentResourceActionIds: orderedResources, sourceObjectId: source.ObjectId, abilityId: command.AbilityId,
-            reason: TemporaryActivationEffect, powerPurpose: PowerPaymentPurpose.Other,
+            reason: TemporaryActivationEffect, powerPurpose: PowerPurposeForActivatedAbility(source),
             manaPurpose: ManaPurposeForActivatedAbility(state, source.ObjectId));
         var zones = state.PlayerZones.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
         var cards = state.CardObjects.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
@@ -171,7 +183,7 @@ public sealed partial class CoreRuleEngine
         var cardNo = AttachedRuleTextRules.Face(source)!;
         var context = new TemporaryActivationContext(grant, cardNo, state.Tick + 1, source.CopyFaceTransitions?.Count ?? 0) {
             SourceTokenFactoryCardNo = source.TokenFactoryCardNo };
-        var item = new StackItemState($"STACK-{state.Tick + 1}-{source.ObjectId}-GRANTED", intent.PlayerId,
+        var item = new StackItemState(StackObjectRules.ActivationId(state.Tick + 1, source.ObjectId, "GRANTED"), intent.PlayerId,
             source.ObjectId, TemporaryActivationEffect, cardNo, [], 0, 0, []) { TemporaryActivation = context };
         var payload = new Dictionary<string, object?> { ["playerId"] = intent.PlayerId,
             ["controllerId"] = intent.PlayerId, ["sourceObjectId"] = source.ObjectId,
@@ -195,8 +207,9 @@ public sealed partial class CoreRuleEngine
         var events = new List<GameEvent> { new("ABILITY_RESOLVED", "本回合获得的启动技能结算", new Dictionary<string, object?> {
             ["sourceObjectId"] = item.SourceObjectId, ["stackItemId"] = item.StackItemId,
             ["abilityId"] = TemporaryActivationId(context.Grant) }) };
+        // CN 053, 416.3.b: “ready me” still refers to this object after its type changes.
         if (cards.TryGetValue(item.SourceObjectId, out var source) && source.ObjectGeneration == context.Grant.Unit.Generation
-            && IsFaceUpNonStandbyUnit(source) && IsObjectOnField(state.PlayerZones, source.ObjectId))
+            && !source.IsFaceDown && IsObjectOnField(state.PlayerZones, source.ObjectId))
         {
             var behavior = new CardBehaviorDefinition(context.CardNo, "本回合获得的技能", 0, TemporaryActivationEffect, 0, 0);
             cards[source.ObjectId] = ApplyReadyState(source, behavior, item, source.ObjectId, out var readied, state.PlayerZones, cards);

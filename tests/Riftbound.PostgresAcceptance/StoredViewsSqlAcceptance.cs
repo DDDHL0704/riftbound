@@ -64,7 +64,7 @@ internal static class StoredViewsSqlAcceptance
 
             // The step count drops for the players after a rewind, never in the store.
             var beforeRewind = await Load();
-            var target = live.SnapshotFor(alice).RewindTargets!.ToArray()[^4].Step;
+            var target = live.ReadRewindTargets(alice).Targets[^4].Step;
             var asked = await Act(alice, new RequestRewindCommand(target));
             await Cold("with a rewind being asked for");
             var rewound = await Act(bob, new AcceptRewindCommand(asked.Snapshots[bob].RewindRequest!.RequestStep));
@@ -173,15 +173,15 @@ internal static class StoredViewsSqlAcceptance
                 Check(!errors.Any(), $"{moment}: {string.Join("; ", errors)}");
                 var cold = await Registry().GetOrCreateAsync(room, default);
                 Check(frame.PlayerViews.Values.All(view => view.Snapshot is
-                    { RewindTargets: null, RewindTargetCount: null, LastRewindTargetStep: null }),
-                    $"{moment}: the rewind list or its summary leaked into stored views.");
+                    { RewindTargetCount: null, LastRewindTargetStep: null }),
+                    $"{moment}: the rewind summary leaked into stored views.");
                 foreach (var player in new[] { alice, bob })
                 {
                     var read = cold.ReadRewindTargets(player);
                     var snapshot = live.SnapshotFor(player);
                     Check(read.Error is null && read.Tick == snapshot.Tick && read.Targets.Count == snapshot.RewindTargetCount
                         && read.Targets.LastOrDefault()?.Step == snapshot.LastRewindTargetStep
-                        && read.Targets.SequenceEqual(snapshot.RewindTargets ?? []),
+                        && read.Targets.SequenceEqual(live.ReadRewindTargets(player).Targets),
                         $"{moment}: the restored rewind list differs for {player}.");
                     Check(JsonSerializer.Serialize(cold.SnapshotFor(player)) == JsonSerializer.Serialize(snapshot)
                         && JsonSerializer.Serialize(cold.PromptFor(player)) == JsonSerializer.Serialize(live.PromptFor(player)),

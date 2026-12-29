@@ -139,14 +139,13 @@ public sealed partial class CoreRuleEngine
         var zones = NormalizeZonesForSeats(state);
         var cards = state.CardObjects.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
         var locations = state.ObjectLocations.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
-        var destroyed = new HashSet<string>(StringComparer.Ordinal);
-        var damage = ApplyDamageToCardObject(state, cards, item.ControllerId, target, amount, destroyed,
+        var damage = ApplyDamageToCardObject(state, cards, item.ControllerId, target, amount,
             state.UntilEndOfTurnEffects.Contains(PreventSpellAndSkillDamageThisTurnEffectId), PreventSpellAndSkillDamageThisTurnEffectId);
         var payload = BuildDamagePayload(item.SourceObjectId, target, damage);
         payload["sourceObjectId"] = ResolutionResult.VisibleObjectIdForViewer(state, item.SourceObjectId, ProjectionViewers.Spectator);
         events.Add(new("DAMAGE_APPLIED", "移动技能对目标造成伤害", payload));
         var cleanup = RunStateBasedCleanupLoop(state, zones, cards, item, state.RunePools,
-            damageTriggeredDestroyTargetObjectIds: destroyed, objectLocations: locations,
+            objectLocations: locations,
             destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn);
         events.AddRange(cleanup.Events);
         return result with { PlayerZones = zones, CardObjects = cards, RunePools = cleanup.RunePools,

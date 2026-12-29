@@ -23,7 +23,7 @@ public sealed class SelectedRecastFeeIntentTests
     [InlineData("unknown-cost", ErrorCodes.UnsupportedCardBehavior)]
     [InlineData("stale-prompt", ErrorCodes.PromptExpired)] [InlineData("stale-tick", ErrorCodes.PromptExpired)]
     [InlineData("malformed-cost", ErrorCodes.InvalidPayload)] [InlineData("malformed-targets", ErrorCodes.InvalidPayload)]
-    [InlineData("empty-source", ErrorCodes.InvalidPayload)] [InlineData("empty-card", ErrorCodes.InvalidPayload)]
+    [InlineData("empty-source", ErrorCodes.InvalidTarget)] [InlineData("empty-card", ErrorCodes.InvalidPayload)]
     [InlineData("malformed-repeat", ErrorCodes.InvalidPayload)] [InlineData("malformed-movement", ErrorCodes.InvalidPayload)]
     [InlineData("typed-wire-mismatch", ErrorCodes.InvalidPayload)]
     [InlineData("outside-window", ErrorCodes.PhaseNotAllowed)]
@@ -108,7 +108,7 @@ public sealed class SelectedRecastFeeIntentTests
                 Assert.Contains("PARENT", native.State.PlayerZones["P1"].Graveyard);
                 Assert.Equal(pool, native.State.RunePools["P1"]);
             }
-            Assert.Equal(error == ErrorCodes.InvalidPayload ? 0 : 1, journal.Entries.Count);
+            Assert.Equal(error == ErrorCodes.InvalidPayload || kind == "empty-source" ? 0 : 1, journal.Entries.Count);
             if (error != ErrorCodes.InvalidPayload)
             {
                 var count = journal.Entries.Count;

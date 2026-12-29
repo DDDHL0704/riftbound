@@ -14,7 +14,8 @@ public static partial class MatchRecoveryValidator
         string? sourceVisibility,
         string? effectKind,
         string? triggeredEventKind,
-        List<string> errors)
+        List<string> errors,
+        bool hasValidatedCapturedSource)
     {
         ValidateTriggerQueueStandardLastBreathContext(
             payloadLabel,
@@ -24,7 +25,8 @@ public static partial class MatchRecoveryValidator
             triggeredEventKind,
             UnsungHeroLastBreathPowerfulDrawEffectKindForRecovery,
             "unsung hero last-breath powerful draw",
-            errors);
+            errors,
+            hasValidatedCapturedSource);
     }
 
     private static void ValidateTriggerQueueScoutingWarhawkLastBreathCallRuneContext(

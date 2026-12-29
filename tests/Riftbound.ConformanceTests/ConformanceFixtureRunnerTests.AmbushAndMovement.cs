@@ -299,7 +299,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.Equal("P2", probeStackItem.ControllerId);
         Assert.Equal("PENDING_TEST_SPELL", probeStackItem.EffectKind);
         var ambushStackItem = result.State.StackItems[1];
-        Assert.Equal("STACK-1-P1-HAND-UNL-GLOOMY-APOTHECARY", ambushStackItem.StackItemId);
+        Assert.Equal(StackObjectRules.PermanentPlayId(1, "P1-HAND-UNL-GLOOMY-APOTHECARY"), ambushStackItem.StackItemId);
         Assert.Equal("P1", ambushStackItem.ControllerId);
         Assert.Equal("GLOOMY_APOTHECARY_PLAY_UNIT_OPTIONAL_RETURN_FRIENDLY_BATTLEFIELD", ambushStackItem.EffectKind);
         Assert.Equal("BATTLEFIELD:P1-MAIN", ambushStackItem.Destination);

@@ -158,18 +158,22 @@ public sealed partial class CoreRuleEngine
         if (!red ? pool.TotalPower >= cost : PaymentCostRules.CanPayPowerCost(pool, 0, PaidRecallPower))
             return true;
 
-        // Bound the resources, not the paths through conversions. Only the final payment checks restrictions.
         var context = ReplacementResourceContext(state, zones, cards, pools, player);
         var actions = ReplacementResourceActions(context, player);
-        var possible = (long)pool.TotalStoredMana + pool.TotalStoredPower + TapRuneChoices(context, player).Count()
-            + RecycleRunePaymentResourceActionIds(context, player).Count();
-        var colorAvailable = !red || PaidRecallRunes(zones, cards, player).Any() || actions.Any(a => a.ConvertsMana);
+        // CN 164.2、203.3：没有法力转符能的来源时，横置符文和专用资源都不能凑召回费用。
+        var convertsMana = actions.Any(a => a.ConvertsMana);
+        long possible = convertsMana
+            ? (long)pool.TotalStoredMana + pool.TotalStoredPower + TapRuneChoices(context, player).Count()
+            : pool.TotalPower;
+        possible += RecycleRunePaymentResourceActionIds(context, player).Count();
+        var colorAvailable = !red || PaidRecallRunes(zones, cards, player).Any() || convertsMana;
         foreach (var source in actions.GroupBy(action => action.SourceId))
             possible += source.Max(Maximum);
         return possible >= cost && colorAvailable;
 
         long Maximum(ReplacementResourceAction action)
         {
+            if (!convertsMana && action.Restricted) return 0;
             var source = cards[action.SourceId];
             if (action.Borrowed is { } borrowed)
             {
@@ -185,12 +189,12 @@ public sealed partial class CoreRuleEngine
                 return Gain(mana, ability.GeneratedPower, P4ActivatedAbilityCatalog.GeneratedPowerByTraitForAbility(ability));
             }
             return action.Command is LegendActCommand legend && TryGetLegendAbility(legend.AbilityId, out var gain)
-                ? (long)gain.ManaGainAmount + gain.PowerGainAmount : 0;
+                ? (convertsMana ? (long)gain.ManaGainAmount : 0) + gain.PowerGainAmount : 0;
 
             long Gain(int mana, int power, IReadOnlyDictionary<string, int> colors)
             {
                 if (!action.Restricted && (power > 0 || colors.GetValueOrDefault(RuneTrait.Red) > 0)) colorAvailable = true;
-                return (long)mana + power + colors.Values.Sum(v => (long)v);
+                return (convertsMana ? (long)mana : 0) + power + colors.Values.Sum(v => (long)v);
             }
         }
     }
@@ -258,39 +262,47 @@ public sealed partial class CoreRuleEngine
         Dictionary<string, CardObjectState> cards, Dictionary<string, RunePool> pools, string player,
         ReplacementResourceAction action, List<GameEvent> events)
     {
-        context = RuleChoiceResourceContext(context);
         var frame = RuleChoices.Value!;
-        var firstDeath = frame.TurnDeaths?.Count ?? 0;
-        var beforeMight = CapturePublicMightFrame(context, context.PlayerZones, context.CardObjects);
-        var capture = BeginRuleChoiceResourceStep(context, player, action.Choice.Id);
-        var intent = new PlayerIntent("replacement-resource", player, action.Command.CmdType);
-        var result = action.Command switch
+        var completion = frame.CompletionTick;
+        try
         {
-            LegendActCommand legend => ResolveLegendAct(context, intent, legend),
-            ActivateAbilityCommand activated when activated.AbilityId.StartsWith("BORROWED:", StringComparison.Ordinal)
-                => ResolveActivateAbility(context, intent, activated),
-            ActivateAbilityCommand activated when action.Ability is { } ability
-                => P4ActivatedAbilityCatalog.IsLuxResourceAbility(ability.AbilityId)
-                    ? ResolveLuxRestrictedMana(context, intent, activated)
-                    : P4ActivatedAbilityCatalog.IsSelfDestroyingTokenResource(ability.AbilityId)
-                        ? ResolveTokenResourceSkill(context, intent, activated, ability)
-                        : ResolveImmediateResourceSkill(context, intent, activated, ability),
-            _ => throw new InvalidOperationException("Invalid generated resource command.")
-        };
-        if (!result.Accepted) throw new InvalidOperationException("Invalid generated resource choice: " + result.ErrorMessage);
-        result = FinalizeTokenDepartures(context, result);
-        result = CompleteRuleChoiceResourceEffects(context, result, capture?.ExhaustEventStart ?? 0, beforeMight);
-        if (frame.TurnDeaths is { } deaths && deaths.Count > firstDeath)
-        {
-            result = CommitTurnDeaths(context, result, deaths, firstDeath);
-            frame.ResourceDeathLedger = result.State.DeathLedger;
+            // A resource is committed on its own answer, even if the outer action later asks another question.
+            frame.CompletionTick = frame.AnswerTick;
+            context = context with { Tick = frame.StartTick, DeathLedger = frame.ResourceDeathLedger ?? context.DeathLedger };
+            var firstDeath = frame.TurnDeaths?.Count ?? 0;
+            var beforeMight = CapturePublicMightFrame(context, context.PlayerZones, context.CardObjects);
+            var capture = BeginRuleChoiceResourceStep(context, player, action.Choice.Id);
+            var intent = new PlayerIntent("replacement-resource", player, action.Command.CmdType);
+            var result = action.Command switch
+            {
+                LegendActCommand legend => ResolveLegendAct(context, intent, legend),
+                ActivateAbilityCommand activated when activated.AbilityId.StartsWith("BORROWED:", StringComparison.Ordinal)
+                    => ResolveActivateAbility(context, intent, activated),
+                ActivateAbilityCommand activated when action.Ability is { } ability
+                    => P4ActivatedAbilityCatalog.IsLuxResourceAbility(ability.AbilityId)
+                        ? ResolveLuxRestrictedMana(context, intent, activated)
+                        : P4ActivatedAbilityCatalog.IsSelfDestroyingTokenResource(ability.AbilityId)
+                            ? ResolveTokenResourceSkill(context, intent, activated, ability)
+                            : ResolveImmediateResourceSkill(context, intent, activated, ability),
+                _ => throw new InvalidOperationException("Invalid generated resource command.")
+            };
+            if (!result.Accepted) throw new InvalidOperationException("Invalid generated resource choice: " + result.ErrorMessage);
+            result = FinalizeTokenDepartures(context, result);
+            result = CompleteRuleChoiceResourceEffects(context, result, capture?.ExhaustEventStart ?? 0, beforeMight);
+            if (frame.TurnDeaths is { } deaths && deaths.Count > firstDeath)
+            {
+                result = CommitTurnDeaths(context, result, deaths, firstDeath);
+                frame.ResourceDeathLedger = result.State.DeathLedger;
+            }
+            Replace(zones, result.State.PlayerZones); Replace(cards, result.State.CardObjects); Replace(pools, result.State.RunePools);
+            events.AddRange(result.Events);
+            frame.NestedTriggers.AddRange(result.State.TriggerQueue.Where(t => !context.TriggerQueue.Any(old => old.TriggerId == t.TriggerId)));
+            frame.NestedDestroyedOwners.UnionWith(result.State.DestroyedUnitOwnerIdsThisTurn.Except(context.DestroyedUnitOwnerIdsThisTurn));
+            CompleteRuleChoiceResourceStep(capture, result.State, result.Events);
+            return result;
         }
-        Replace(zones, result.State.PlayerZones); Replace(cards, result.State.CardObjects); Replace(pools, result.State.RunePools);
-        events.AddRange(result.Events);
-        frame.NestedTriggers.AddRange(result.State.TriggerQueue.Where(t => !context.TriggerQueue.Any(old => old.TriggerId == t.TriggerId)));
-        frame.NestedDestroyedOwners.UnionWith(result.State.DestroyedUnitOwnerIdsThisTurn.Except(context.DestroyedUnitOwnerIdsThisTurn));
-        CompleteRuleChoiceResourceStep(capture, result.State, result.Events);
-        return result;
+        finally { frame.CompletionTick = completion; }
+
         static void Replace<T>(Dictionary<string,T> target, IReadOnlyDictionary<string,T> source)
         {
             if (ReferenceEquals(target, source)) return;

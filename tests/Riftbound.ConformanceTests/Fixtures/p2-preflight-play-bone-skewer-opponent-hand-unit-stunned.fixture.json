@@ -231,11 +231,13 @@
       "EFFECT_PLAY_REQUESTED",
       "HAND_REVEALED",
       "EFFECT_PLAY_SELECTED",
+      "STACK_ITEM_PENDING",
+      "STACK_ITEM_RESOLVED",
+      "EFFECT_PLAY_REQUESTED",
       "CARD_PLAYED",
       "COST_PAID",
       "PERMANENT_CONFIRMED",
       "UNIT_PLAYED_TO_BATTLEFIELD",
-      "STACK_ITEM_RESOLVED",
       "BATTLEFIELD_CONTROL_LOST",
       "BATTLEFIELD_CONTESTED",
       "SPELL_DUEL_STARTED",
@@ -286,6 +288,15 @@
         "kind": "EFFECT_PLAY_SELECTED"
       },
       {
+        "kind": "STACK_ITEM_PENDING"
+      },
+      {
+        "kind": "STACK_ITEM_RESOLVED"
+      },
+      {
+        "kind": "EFFECT_PLAY_REQUESTED"
+      },
+      {
         "kind": "CARD_PLAYED",
         "payload": {
           "sourceObjectId": "P2-BONE-SKEWER-HAND-UNIT"
@@ -307,9 +318,6 @@
           "unitObjectId": "P2-BONE-SKEWER-HAND-UNIT",
           "destinationZone": "BATTLEFIELD"
         }
-      },
-      {
-        "kind": "STACK_ITEM_RESOLVED"
       },
       {
         "kind": "BATTLEFIELD_CONTROL_LOST",

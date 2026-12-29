@@ -132,7 +132,10 @@ public sealed partial class CoreRuleEngine
     }
 
     internal static string DamageDestructionTriggerId(DamageDestructionContext c)
-        => $"damage-destroy:{c.InstanceId}:{c.DamagedAtTick}:{c.DamageOrdinal}";
+        => $"damage-destroy:{MatchStateHasher.HashValue(c.InstanceId)}:{c.DamagedAtTick}:{c.DamageOrdinal}";
+
+    internal static bool MatchesDamageDestructionId(DamageDestructionContext c, string id, string prefix = "")
+        => id == prefix + DamageDestructionTriggerId(c) || id == $"{prefix}damage-destroy:{c.InstanceId}:{c.DamagedAtTick}:{c.DamageOrdinal}";
 
     private static StackResolutionResult ResolveDamageDestruction(MatchState state, StackItemState item)
     {
@@ -146,7 +149,7 @@ public sealed partial class CoreRuleEngine
             || target.ObjectGeneration != c.DamagedUnit.Generation || !IsObjectOnField(state.PlayerZones, target.ObjectId))
             return NoopStackResolutionResult(state) with { Events = events };
         var zones = NormalizeZonesForSeats(state); var cards = state.CardObjects.ToDictionary(p => p.Key, p => p.Value);
-        var removal = ResolveFieldDestructions(state, zones, cards, item, new HashSet<string>(),
+        var removal = ResolveFieldDestructions(state, zones, cards, item,
             state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(), state.RunePools, objectLocations: state.ObjectLocations,
             explicitDestroyObjectIds: new HashSet<string> { target.ObjectId }, explicitDestroyReason: "DELAYED_DAMAGE_DESTRUCTION");
         return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards, RunePools = removal.RunePools,

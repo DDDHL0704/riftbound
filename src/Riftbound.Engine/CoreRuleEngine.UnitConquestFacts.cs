@@ -75,7 +75,7 @@ public sealed partial class CoreRuleEngine
     {
         var zones = NormalizeZonesForSeats(state); var cards = state.CardObjects.ToDictionary();
         var locations = state.ObjectLocations.ToDictionary(); var events = new List<GameEvent>();
-        var destroyed = new HashSet<string>(StringComparer.Ordinal); var context = item.UnitEvent!;
+        var context = item.UnitEvent!;
         if (context.Origin?.Equipment is { } binding
             && cards.TryGetValue(binding.ObjectId, out var equipment)
             && equipment.ObjectGeneration == binding.Generation && !equipment.IsFaceDown
@@ -86,14 +86,13 @@ public sealed partial class CoreRuleEngine
         if (CombatMightSourceLocation(current, item.SourceObjectId, context.SourceGeneration) is not null)
         {
             var damage = ApplyDamageToCardObject(current, cards, item.ControllerId, item.SourceObjectId,
-                ApplySpellSkillDamageBonuses(current, item.ControllerId, item.SourceObjectId, spec.Amount, item),
-                destroyed, current.UntilEndOfTurnEffects.Contains(PreventSpellAndSkillDamageThisTurnEffectId),
+                ApplySpellSkillDamageBonuses(current, item.ControllerId, item.SourceObjectId, spec.Amount, item), current.UntilEndOfTurnEffects.Contains(PreventSpellAndSkillDamageThisTurnEffectId),
                 PreventSpellAndSkillDamageThisTurnEffectId);
             events.Add(new("DAMAGE_APPLIED", "卸除指定武装后对原宿主造成伤害",
                 BuildDamagePayload(item.SourceObjectId, item.SourceObjectId, damage)));
         }
         var cleanup = RunStateBasedCleanupLoop(current, zones, cards, item, state.RunePools,
-            damageTriggeredDestroyTargetObjectIds: destroyed, objectLocations: locations,
+            objectLocations: locations,
             destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn);
         events.AddRange(cleanup.Events);
         return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards,

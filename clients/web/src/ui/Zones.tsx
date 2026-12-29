@@ -313,12 +313,10 @@ type BattlefieldProps = {
   legal: Map<string, string>;
   hover: HoverHandler;
   related: boolean;
-  /** Picked in a card choice, or the same battlefield is under the pointer in the decision box. */
+  /** Picked in a card choice (or, on a replay, where the spell duel is on), or the same battlefield is under the pointer in the decision box. */
   mark?: "picked" | "linked" | null;
   /** Something waits on the chain, so a battle here may still change before damage. */
   chainPending?: boolean;
-  /** What each unit deals in the battle here, while that is being assigned. */
-  damagePool?: Record<string, number>;
   /** The viewer is about to conquer this battlefield, and what that brings. */
   conquest?: Conquest | null;
   /** A spell duel is on here: who holds focus. */
@@ -413,12 +411,12 @@ function MightTotals({ might }: { might: FieldMight }) {
 }
 
 export function Battlefield(props: BattlefieldProps) {
-  const { bf, meId, oppId, objects, render, onZone, legal, hover, related, mark, chainPending, damagePool } = props;
+  const { bf, meId, oppId, objects, render, onZone, legal, hover, related, mark, chainPending } = props;
   const info = cardInfo(bf.cardNo);
   const mine = bf.unitsBySide[meId] ?? [];
   const theirs = oppId ? bf.unitsBySide[oppId] ?? [] : [];
   const owner = bf.controllerId === meId ? "me" : bf.controllerId ? "opp" : "none";
-  const isLegal = legal.has(bf.battlefieldObjectId) || legal.has(`BATTLEFIELD:${bf.battlefieldObjectId}`);
+  const isLegal = mark !== "picked" && (legal.has(bf.battlefieldObjectId) || legal.has(`BATTLEFIELD:${bf.battlefieldObjectId}`));
   const status = bf.contested ? "争夺中" : owner === "me" ? "你控制" : owner === "opp" ? "对手控制" : "无人控制";
   const scoredBy = scoredByOf(bf);
   // Standby slots: the owner sees which card is there, everyone else only a face-down card.
@@ -438,7 +436,7 @@ export function Battlefield(props: BattlefieldProps) {
       !o.isFaceDown &&
       !placed.has(o.objectId),
   );
-  const might = fieldMight(bf, objects, meId, oppId, chainPending, damagePool);
+  const might = fieldMight(bf, objects, meId, oppId, chainPending);
   // The battlefield itself can be the source (a delay on scoring it): name it by its card.
   const conquestSource =
     [

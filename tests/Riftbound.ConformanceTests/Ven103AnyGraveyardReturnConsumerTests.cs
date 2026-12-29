@@ -143,7 +143,7 @@ public sealed class Ven103AnyGraveyardReturnConsumerTests
             Directory.CreateDirectory(output); File.WriteAllText(Path.Combine(output, (sourceNo == No ? "blank-n15-" : "blank-old-warfare-") + stale + ".json"),
                 JsonSerializer.Serialize(new { initial, final = result.State, submitted = wire, commands = journal.Commands(), events = journal.Events(), accepted = result.Accepted, runtime = RuntimeEvidence() }, Json));
         }
-        Assert.False(result.Accepted); Assert.Equal(ErrorCodes.InvalidPayload, result.ErrorCode);
+        Assert.False(result.Accepted); Assert.Equal(ErrorCodes.InvalidTarget, result.ErrorCode);
         Assert.Empty(result.Events); Assert.Equal(MatchStateHasher.Hash(initial), MatchStateHasher.Hash(result.State));
         FullGameEndToEndTests.AssertNoHiddenZoneLeak(result); Assert.Empty(journal.Commands()); Assert.Empty(journal.Events());
         Assert.Equal(MatchStateHasher.HashValue(ResolutionResult.BuildSnapshots(initial)), MatchStateHasher.HashValue(result.Snapshots));

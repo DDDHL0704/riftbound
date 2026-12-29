@@ -2,6 +2,11 @@ namespace Riftbound.Engine;
 
 public sealed partial class CoreRuleEngine
 {
+    // CN 355.8, 357.2: a chosen object can leave while paying for the very spell or skill targeting it.
+    private static Dictionary<string, long> CaptureTargetGenerations(MatchState state, IEnumerable<string> targets)
+        => targets.Distinct(StringComparer.Ordinal).Where(state.CardObjects.ContainsKey)
+            .ToDictionary(id => id, id => state.CardObjects[id].ObjectGeneration, StringComparer.Ordinal);
+
     // Record each crossing at the shared discard/draw step. Comparing only the
     // command's initial and final zones misses discard -> burnout -> redraw.
     private static void AdvanceNonFieldObjectIdentity(Dictionary<string, CardObjectState> cards, string objectId)
@@ -24,6 +29,9 @@ public sealed partial class CoreRuleEngine
         foreach (var (id, card) in after.CardObjects)
         {
             if (!before.CardObjects.TryGetValue(id, out var previous)) continue;
+            // CN 358.5: withdrawal already restored the original object, so the temporary move to the chain never happened.
+            if (card.ObjectGeneration < previous.ObjectGeneration && before.StackItems.Any(item =>
+                item.SourceObjectId == id && item.DeckPlayPendingCard?.Kind == EffectPermanentQueue)) continue;
             var crossedZone = previousLocations.TryGetValue(id, out var oldLocation)
                 && nextLocations.TryGetValue(id, out var newLocation)
                 && oldLocation != newLocation
@@ -91,6 +99,8 @@ public sealed partial class CoreRuleEngine
             if (item.PermanentPlayTargetsPending || item.UnitPlayMight is not null) return item;
             if (previousItems.TryGetValue(item.StackItemId, out var previousItem)
                 && previousItem.TargetObjectIds.SequenceEqual(item.TargetObjectIds, StringComparer.Ordinal)) return item;
+            // Preserve pre-payment bindings, including a missing token alongside surviving targets.
+            if (previousItem is null && item.TargetGenerations is not null) return item;
             var bindings = item.TargetObjectIds.Distinct(StringComparer.Ordinal)
                 .Where(id => cards.ContainsKey(id))
                 .ToDictionary(id => id, id => before.CardObjects.TryGetValue(id, out var previous)

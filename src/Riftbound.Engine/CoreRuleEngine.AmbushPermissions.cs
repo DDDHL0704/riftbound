@@ -78,15 +78,26 @@ public sealed partial class CoreRuleEngine
                 .SelectMany(opponent => BattlefieldLocalRules.ControlledBy(state, opponent))
                 .Any(field => field.ObjectId == destination[12..]);
 
-    private static bool OrdinaryUnitBattlefieldPlayAllowed(MatchState state, string player,
-        CardBehaviorDefinition behavior, string destination)
+    private static bool NonAmbushUnitLocationAllowed(MatchState state, string player, CardBehaviorDefinition behavior, string destination)
         => IsPlayCardUnitBattlefieldDestinationAllowed(state, player, destination)
             || GrantedUnitPlayBattlefieldAllowed(state, player, behavior, destination)
             || OpenBattlefieldPlayAllowed(state, player, behavior, destination)
             || EnemyControlledBattlefieldPlayAllowed(state, player, behavior, destination)
             || AloneEnemyBattlefieldPlayAllowed(state, player, behavior, destination)
+            || RengarAttackingBattlefieldPlayAllowed(state, player, behavior, destination);
+
+    private static bool OtherBattlefieldPermission(MatchState state, string player, CardBehaviorDefinition behavior,
+        string destination, IReadOnlyList<string> costs)
+        => NonAmbushUnitLocationAllowed(state, player, behavior, destination)
+            || DeployedEquipmentDestinationAllowed(state, behavior, destination)
+            || PaidBattlefieldUnitPlayDestination(costs, destination)
+            || IsForcedEffectPlayDestination(state, player, destination)
+            || IsAttackDeckPlayDestination(state, player, destination) || behavior.StandbyPlayFrom is not null;
+
+    private static bool OrdinaryUnitBattlefieldPlayAllowed(MatchState state, string player,
+        CardBehaviorDefinition behavior, string destination)
+        => NonAmbushUnitLocationAllowed(state, player, behavior, destination)
             || AmbushLocationAllowed(state, player, behavior, destination)
-            || RengarAttackingBattlefieldPlayAllowed(state, player, behavior, destination)
             || behavior.AllowsPlayAtDestroyedAdditionalCostLocation && state.CardObjects.Values.Any(unit =>
                 CanDestroyFriendlyTraitUnitAsAdditionalCost(state, player, unit.ObjectId)
                 && state.ObjectLocations.TryGetValue(unit.ObjectId, out var at) && at.Zone == "BATTLEFIELD"

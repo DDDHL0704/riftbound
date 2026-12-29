@@ -169,7 +169,13 @@ public sealed class RadEncoreTests
         await Choose("PAY:ANY");
         await Choose(RebuttalRulesTests.Option(game.State, "第 1 次", "模式 MIGHT"));
         Assert.DoesNotContain(game.State.PendingRuleChoice!.Request.Options, o => o.Id == "CONFIRM");
-        await Choose(RebuttalRulesTests.Option(game.State, "第 1 次", "模式 LOOK"));
+        var edit = RebuttalRulesTests.Option(game.State, "第 1 次", "模式 LOOK");
+        Assert.Equal(0, game.PromptFor("P2").SpellChoiceRemake!.OptionsById[edit].ExecutionIndex);
+        await Choose(edit);
+        await game.ColdCheckpoint();
+        var draft = game.PromptFor("P2").SpellChoiceRemake!.Executions;
+        Assert.Equal(["ENCORE_LOOK", "ENCORE_MIGHT"], draft.Select(e => e.EffectKind));
+        Assert.Equal([1, 0], draft.Select(e => e.ResolutionOrder));
         await Choose("CONFIRM");
         var spell = Assert.Single(game.State.StackItems); Assert.Equal("P2", spell.ControllerId);
         Assert.Equal(new[] { "MIGHT", "LOOK" }, spell.ModeExecutions!.Select(m => m.Mode));
@@ -178,6 +184,9 @@ public sealed class RadEncoreTests
         await game.Act("P2", new ChooseCardsCommand(look.ChoiceId, look.ChoiceWindow, [look.LegalObjectIds[0]]));
         Assert.Contains("R-SPELL", game.State.PlayerZones["P1"].Graveyard);
         Assert.Empty(game.State.StackItems);
+        Assert.Equal(draft.OrderBy(e => e.ResolutionOrder).Select(e => e.EffectKind),
+            game.Events().Where(e => e.Event.Kind == "SPELL_MODE_COMPLETED").Select(e => "ENCORE_" + e.Event.Payload["mode"]));
+        await game.ColdCheckpoint();
     }
 
     [Fact]

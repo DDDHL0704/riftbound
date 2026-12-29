@@ -17,19 +17,31 @@ public sealed partial class CoreRuleEngine
     private static bool IsStagedCombat(BattlefieldState battlefield)
         => battlefield.OccupantControllerIds.Count == 2;
 
-    private static (MatchState State, IReadOnlyList<GameEvent> Events) RequestBattlefieldCombatChoice(
-        MatchState state, IReadOnlyList<BattlefieldState> stagedCombats)
+    // CN 323.11–12, 463.1: the turn player orders combats first, then the remaining non-combat duels.
+    private static BattlefieldState[] NextBattlefieldDuels(MatchState state)
     {
-        var battlefieldIds = stagedCombats.Select(battlefield => battlefield.BattlefieldObjectId).ToArray();
+        var pending = state.BattlefieldStates.Values
+            .Where(field => IsPendingBattlefieldDuel(state, field))
+            .OrderBy(field => field.BattlefieldObjectId, StringComparer.Ordinal)
+            .ToArray();
+        var combats = pending.Where(IsStagedCombat).ToArray();
+        return combats.Length > 0 ? combats : pending;
+    }
+
+    private static (MatchState State, IReadOnlyList<GameEvent> Events) RequestBattlefieldCombatChoice(
+        MatchState state, IReadOnlyList<BattlefieldState> duels)
+    {
+        var battlefieldIds = duels.Select(battlefield => battlefield.BattlefieldObjectId).ToArray();
+        var message = IsStagedCombat(duels[0]) ? BattlefieldCombatChoiceMessage : "选择先在哪一处战场开始法术对决";
         var playerId = state.TurnPlayerId;
         var choiceId = $"{BattlefieldCombatChoiceWindow}:{state.Tick}:{playerId}";
         var next = state with
         {
             ActivePlayerId = playerId,
             PendingCardChoice = new(choiceId, BattlefieldCombatChoiceWindow, playerId, 1, 1,
-                battlefieldIds, battlefieldIds, BattlefieldCombatChoiceMessage)
+                battlefieldIds, battlefieldIds, message)
         };
-        return (next, [new("CARD_CHOICE_REQUESTED", BattlefieldCombatChoiceMessage, new Dictionary<string, object?>
+        return (next, [new("CARD_CHOICE_REQUESTED", message, new Dictionary<string, object?>
         {
             ["choiceId"] = choiceId,
             ["choiceWindow"] = BattlefieldCombatChoiceWindow,
@@ -43,17 +55,17 @@ public sealed partial class CoreRuleEngine
         MatchState state, string playerId, PendingCardChoiceState choice, IReadOnlyList<string> selectedObjectIds)
     {
         var battlefieldId = selectedObjectIds.Single();
-        if (!state.BattlefieldStates.TryGetValue(battlefieldId, out var battlefield)
-            || !IsPendingBattlefieldDuel(state, battlefield) || !IsStagedCombat(battlefield))
+        var battlefield = NextBattlefieldDuels(state).FirstOrDefault(field => field.BattlefieldObjectId == battlefieldId);
+        if (battlefield is null)
         {
-            return RejectWithCorePrompts(state, "所选战场没有待发生的战斗。", ErrorCodes.InvalidTarget);
+            return RejectWithCorePrompts(state, "所选战场当前不能开始对决。", ErrorCodes.InvalidTarget);
         }
 
         var (next, startEvents) = OpenBattlefieldSpellDuel(
             state with { Tick = state.Tick + 1, PendingCardChoice = null }, battlefield);
         var events = new List<GameEvent>
         {
-            new("CARD_CHOICE_RESOLVED", "已选择先开始的战斗", new Dictionary<string, object?>
+            new("CARD_CHOICE_RESOLVED", IsStagedCombat(battlefield) ? "已选择先开始的战斗" : "已选择先开始的法术对决", new Dictionary<string, object?>
             {
                 ["choiceId"] = choice.ChoiceId,
                 ["choiceWindow"] = choice.ChoiceWindow,

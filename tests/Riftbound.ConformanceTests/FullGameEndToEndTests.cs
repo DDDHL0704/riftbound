@@ -25474,11 +25474,11 @@ public sealed partial class FullGameEndToEndTests
             Assert.Equal(CityOpeningRules.Rule(result.State), openingRule);
             snapshot["openingRule"] = null;
             CheckHistoricalMovementDiscardSources(snapshot, result.State);
-            CheckHistoricalBattlefieldReferences(snapshot, result.State);
+            CheckHistoricalBattlefieldReferences(snapshot, result.State, viewerId);
             CheckHistoricalBattleReferences(snapshot, result.State);
             BattleLimitedPrivacyAssertions.Check(snapshot, result.State, viewerId);
             CheckHistoricalTurnUnitPlayBoons(snapshot, result.State);
-            DestructionFamilyPrivacyAssertions.Check(snapshot, result.State);
+            DestructionFamilyPrivacyAssertions.Check(snapshot, result.State, viewerId);
             if (snapshot["stack"] is JsonArray stack)
                 foreach (var row in stack.OfType<JsonObject>())
                 {
@@ -25526,7 +25526,8 @@ public sealed partial class FullGameEndToEndTests
                         Assert.Equal(item.SourceObjectId, delayed.Source.ObjectId);
                         Assert.Equal(result.State.TurnNumber, delayed.TurnNumber);
                         Assert.InRange(delayed.CreatedTick, 1, result.State.Tick);
-                        Assert.Equal($"STACK-{delayed.CreatedTick}-{delayed.Source.ObjectId}:DESTRUCTION:{delayed.ExecutionIndex}:{delayed.Unit.ObjectId}", delayed.InstanceId);
+                        Assert.Equal("DESTRUCTION:" + MatchStateHasher.HashValue(new { tick = delayed.CreatedTick,
+                            execution = delayed.ExecutionIndex, source = delayed.Source.ObjectId, unit = delayed.Unit.ObjectId }), delayed.InstanceId);
                         Assert.Empty(item.TargetObjectIds);
                         Assert.NotNull(delayed.Destroyed);
                         Assert.Equal(delayed.Unit.ObjectId, delayed.Destroyed.ObjectId);
@@ -25534,9 +25535,12 @@ public sealed partial class FullGameEndToEndTests
                         Assert.Contains(delayed.Destroyed.OwnerId, result.State.Seats.Keys);
                         Assert.Contains(delayed.Destroyed.ControllerId, result.State.Seats.Keys);
                         var projected = row["delayedDestruction"]!.AsObject();
-                        Assert.Equal(delayed.Unit.ObjectId, projected["unit"]?["objectId"]?.GetValue<string>());
+                        var visible = ResolutionResult.PublicDelayedDestruction(result.State, delayed, viewerId);
+                        Assert.Equal(visible.Unit.ObjectId, projected["unit"]?["objectId"]?.GetValue<string>());
+                        Assert.Equal(visible.Unit.ObjectId, projected["destroyed"]?["objectId"]?.GetValue<string>());
+                        Assert.Equal(visible.CardNo, projected["cardNo"]?.GetValue<string>());
                         Assert.Equal(delayed.Unit.Generation, projected["unit"]?["generation"]?.GetValue<long>());
-                        Assert.Equal(delayed.Source.ObjectId, projected["source"]?["objectId"]?.GetValue<string>());
+                        Assert.Equal(visible.Source.ObjectId, projected["source"]?["objectId"]?.GetValue<string>());
                         Assert.Equal(delayed.Source.Generation, projected["source"]?["generation"]?.GetValue<long>());
                         foreach (var binding in new[] { delayed.Unit, delayed.Source })
                         {
@@ -25562,7 +25566,7 @@ public sealed partial class FullGameEndToEndTests
                         || source.ObjectGeneration == generation) continue;
                     Assert.True(generation >= 0 && generation < source.ObjectGeneration);
                     if (item.SimpleActivation is not null || item.UnitEvent is not null || item.TimingAlias is not null
-                        || CoreRuleEngine.IsEquipmentTheftPlaySkill(item))
+                        || item.PermanentPlaySource is not null)
                     {
                         var expectedSource = ResolutionResult.VisibleObjectIdForViewer(result.State, item.SourceObjectId, viewerId);
                         Assert.Equal(expectedSource, row["sourceObjectId"]?.GetValue<string>());
@@ -25880,9 +25884,6 @@ public sealed partial class FullGameEndToEndTests
                     }
                     else if (item.PermanentPlaySource is { } permanent)
                     {
-                        // Only this independently checked public historical
-                        // incarnation is exempted. The current hand incarnation
-                        // and every other hidden identity remain checked below.
                         Assert.Equal("MERFOLK_RABBLE_ROUSER_STANDBY_BATTLEFIELD_DAMAGE_STATIC", item.EffectKind);
                         Assert.True(item.SourceConfirmed);
                         Assert.Equal(item.SourceObjectId, permanent.ObjectId);
@@ -26101,27 +26102,24 @@ public sealed partial class FullGameEndToEndTests
         }
     }
 
-    private static void CheckHistoricalBattlefieldReferences(JsonNode snapshot, MatchState state)
+    private static void CheckHistoricalBattlefieldReferences(JsonNode snapshot, MatchState state, string viewer)
     {
         if (snapshot["timing"]?["battlefieldResolutions"] is not JsonArray history) return;
-        foreach (var row in history)
+        foreach (var record in history.OfType<JsonObject>())
         {
-            if (row is not JsonObject record) continue;
             var id = record["resolutionId"]?.GetValue<string>();
             var captured = state.BattlefieldResolutions.SingleOrDefault(r => r.ResolutionId == id);
-            if (captured?.PublicObjectBindings is not { } bindings) continue;
-            void ExcludeCheckedReference(JsonNode? value, string expected, Action replace)
-                => ExcludeCheckedHistoricalReference(state, bindings, value, expected, replace);
-            if (captured.SourceObjectId is { } source)
-                ExcludeCheckedReference(record["sourceObjectId"], source, () => record["sourceObjectId"] = "CHECKED_PUBLIC_HISTORY");
-            if (record["participantObjectIds"] is not JsonArray participants) continue;
-            Assert.Equal(captured.ParticipantObjectIds.Count, participants.Count);
-            for (var index = 0; index < participants.Count; index++)
+            if (captured is null) continue;
+            string Visible(string objectId)
             {
-                var position = index;
-                ExcludeCheckedReference(participants[index], captured.ParticipantObjectIds[index],
-                    () => participants[position] = "CHECKED_PUBLIC_HISTORY");
+                if (captured.PublicObjectBindings?.SingleOrDefault(b => b.ObjectId == objectId) is { } binding)
+                    CheckHistoricalBinding(state, binding);
+                return ResolutionResult.VisiblePublicSkillSourceObjectIdForViewer(state, objectId, viewer);
             }
+            if (captured.SourceObjectId is { } source)
+                Assert.Equal(Visible(source), record["sourceObjectId"]?.GetValue<string>());
+            var participants = Assert.IsType<JsonArray>(record["participantObjectIds"]);
+            Assert.Equal(captured.ParticipantObjectIds.Select(Visible), participants.Select(p => p!.GetValue<string>()));
         }
     }
 
@@ -26155,6 +26153,14 @@ public sealed partial class FullGameEndToEndTests
         var binding = bindings.SingleOrDefault(b => b.ObjectId == expected);
         if (binding is null) return;
         Assert.Equal(expected, value?.GetValue<string>());
+        CheckHistoricalBinding(state, binding);
+        // Only battle history is exempt from the scan after verifying its public binding.
+        replace();
+    }
+
+    private static void CheckHistoricalBinding(MatchState state, ObjectBinding binding)
+    {
+        var expected = binding.ObjectId;
         Assert.True(binding.Generation >= 0);
         if (state.CardObjects.TryGetValue(expected, out var current))
         {
@@ -26162,9 +26168,6 @@ public sealed partial class FullGameEndToEndTests
             if (state.PlayerZones.Values.Any(z => z.Hand.Contains(expected) || z.MainDeck.Contains(expected) || z.RuneDeck.Contains(expected)))
                 Assert.True(binding.Generation < current.ObjectGeneration);
         }
-        // Exclude only the independently verified public historical value;
-        // every other field/string still undergoes the current-private scan.
-        replace();
     }
 
     private static void CollectJsonStringValues(JsonElement element, HashSet<string> values)

@@ -9,7 +9,7 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class LegacyTryndamereTests
 {
-    // Accepted VEN·067 events on main d7874e990 without the preview.
+    // Accepted VEN·067 events on main e78a00e17 without the preview.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -28,7 +28,7 @@ public sealed class LegacyTryndamereTests
         await game.Top();
         Assert.Single(game.Events(), e => e.Event.Kind == "SCORE_GAINED");
         Assert.Null(game.State.CardPlays.AbilityPlays);
-        Assert.Equal("dc5292a91bb7eb30800286fe0fd399d7b731cec6b1957c189bde5a42298179ca",
+        Assert.Equal("939ddcb8c46e7a1dfb4504e2d1bb08f98e7dbc471f10c516fe5342f24883a9e1",
             MatchStateHasher.HashValue(game.Events()));
         await game.Replay();
     }

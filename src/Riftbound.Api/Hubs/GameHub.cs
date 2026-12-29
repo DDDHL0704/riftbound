@@ -1304,11 +1304,13 @@ public sealed partial class GameHub(
             MatchmakingPlayerGroup(normalizedPlayerId, ranked),
             Context.ConnectionAborted);
 
+        await using var sends = new ClientSends(logger);
+        var removed = new List<MatchmakingQueueResult>();
         MatchmakingQueueResult queueResult;
         try
         {
             queueResult = await queue.EnqueueAsync(normalizedPlayerId, Context.ConnectionId, Context.ConnectionAborted,
-                (result, room) => ApplyQueueChangeAsync(result, room, ranked, matchmakingQueue, rankedQueue, socialLobby),
+                (result, room) => ApplyQueueChangeAsync(result, room, ranked, matchmakingQueue, rankedQueue, socialLobby, removed),
                 () => IsCurrentConnectionAuthenticated(out var handle) && handle == normalizedPlayerId,
                 snapshot);
         }
@@ -1316,6 +1318,12 @@ public sealed partial class GameHub(
         {
             queueResult = new(MatchmakingStates.Rejected, normalizedPlayerId, ErrorCode: ErrorCodeFor(ex),
                 Message: ex is System.Data.Common.DbException ? "服务端暂时无法处理匹配。" : ex.Message);
+        }
+        finally
+        {
+            // A later candidate can cancel the admission after an earlier opponent has already left the queue.
+            foreach (var idle in removed)
+                if (idle.PlayerId != normalizedPlayerId) PublishIdle(idle, ranked, socialLobby, Clients, sends);
         }
 
         // Both seats are committed. Notify the opponent even if this caller has disconnected.
@@ -1351,16 +1359,20 @@ public sealed partial class GameHub(
             if (!IsCurrentConnectionAuthenticated(out _))
                 return RejectedMatchmakingStatus(normalizedPlayerId, ErrorCodes.AuthenticationRequired, "匹配需要先完成身份认证。");
             var current = queueResult.ReadCurrent();
-            // The pairing that took this entry already owns its group notification.
-            // Keep the RPC receipt current without sending a second MATCHED event.
-            callerPush = current.State == MatchmakingStates.Matched && !queueResult.CreatedMatch
+            // An overtaking match already notified the group. Send IDLE with the final receipt below.
+            callerPush = current.State == MatchmakingStates.Idle
+                || current.State == MatchmakingStates.Matched && !queueResult.CreatedMatch
                 ? Task.CompletedTask
                 : Clients.Caller.Matchmaking(MatchmakingMessage(current, normalizedPlayerId));
         }
         await callerPush;
         if (!IsCurrentConnectionAuthenticated(out _))
             return RejectedMatchmakingStatus(normalizedPlayerId, ErrorCodes.AuthenticationRequired, "匹配需要先完成身份认证。");
-        return MatchmakingStatusFor(queueResult.ReadCurrent(), normalizedPlayerId);
+        // Another page can enter a room during either push and clear the queue without notifying this page.
+        var receipt = queueResult.ReadCurrent();
+        if (receipt.State == MatchmakingStates.Idle)
+            await Clients.Caller.Matchmaking(MatchmakingMessage(receipt, normalizedPlayerId));
+        return MatchmakingStatusFor(receipt, normalizedPlayerId);
     }
 
     public Task<MatchmakingStatusDto> CancelMatchmaking(string playerId) =>

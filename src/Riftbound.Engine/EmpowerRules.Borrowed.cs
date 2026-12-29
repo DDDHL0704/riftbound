@@ -31,7 +31,8 @@ internal static partial class EmpowerRules
                 context.SourceTokenFactoryCardNo, context.CeasedSource, context.Origin is null,
                 context.DestructionCost is { } destruction && destruction.Unit == context.Source
                     && destruction.TokenFactoryCardNo == context.SourceTokenFactoryCardNo
-                    && destruction.TokenCeasedAtTick == context.AcquiredTick)
+                    && destruction.TokenCeasedAtTick == context.AcquiredTick,
+                additionalSourceType: CardObjectTags.EquipmentCard)
                 && AttachedRuleTextRules.ValidCaptured(state, context.Origin, item.SourceObjectId, context.Source.Generation, context.CardNo);
         return borrowed.Borrower is { Object: not null } borrower && borrowed.Donor is { Object: not null } donor
             && borrower.Object == context.Source && borrower.Object.ObjectId != donor.Object.ObjectId

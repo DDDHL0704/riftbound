@@ -777,24 +777,22 @@ public static partial class MatchRecoveryValidator
                     resolutionLabel,
                     errors);
                 var recorded = authoritativeState?.BattlefieldResolutions.FirstOrDefault(r => r.ResolutionId == resolutionId);
-                var historicalIds = recorded?.PublicObjectBindings?.Select(b => b.ObjectId).ToArray() ?? [];
-                var historicalKnown = knownObjectIds is null ? null : knownObjectIds.Concat(historicalIds).ToHashSet(StringComparer.Ordinal);
+                var expected = recorded is null ? null
+                    : ResolutionResult.VisibleBattlefieldResolution(authoritativeState!, recorded, view.PlayerId);
                 ValidateBattlefieldResolutionObjectReferences(
                     resolutionPayload,
                     resolutionLabel,
-                    historicalKnown,
+                    knownObjectIds,
                     "objects",
+                    expected,
                     errors);
-                if (recorded is not null && recorded.PublicObjectBindings is not null)
+                if (expected is not null)
                 {
                     if (!TryReadObjectString(resolutionPayload, "sourceObjectId", out var sourceId)) sourceId = "";
-                    var expectedSource = recorded.SourceObjectId ?? "";
-                    if (recorded.PublicObjectBindings.Any(b => b.ObjectId == expectedSource) && sourceId != expectedSource)
+                    if (sourceId != (expected.SourceObjectId ?? ""))
                         errors.Add($"{resolutionLabel} public historical source differs from authoritative captured reference");
                     if (!TryReadObjectStringList(resolutionPayload, "participantObjectIds", out var participants)
-                        || participants.Count != recorded.ParticipantObjectIds.Count
-                        || participants.Where((id, index) => recorded.PublicObjectBindings.Any(b => b.ObjectId == recorded.ParticipantObjectIds[index])
-                            && id != recorded.ParticipantObjectIds[index]).Any())
+                        || !participants.SequenceEqual(expected.ParticipantObjectIds, StringComparer.Ordinal))
                         errors.Add($"{resolutionLabel} public historical participants differ from authoritative captured references");
                 }
                 ValidateBattlefieldResolutionPlayerReferences(
@@ -903,7 +901,7 @@ public static partial class MatchRecoveryValidator
                     "participantObjectIds",
                     $"snapshot for {view.PlayerId} timing {payloadLabel}",
                     "participant object id",
-                    errors);
+                    errors, allowRepeatedHiddenTargets: true);
                 ValidateBattlefieldResolutionCombatParticipantAvailability(
                     ReadNormalizedPayloadString(resolutionPayload, "kind"),
                     ReadNormalizedPayloadString(resolutionPayload, "sourceObjectId"),

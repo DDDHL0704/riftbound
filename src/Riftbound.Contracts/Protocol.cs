@@ -585,7 +585,7 @@ public sealed record DeclareBattleCommand(
     IReadOnlyList<string>? OptionalCosts = null) : GameCommand("DECLARE_BATTLE");
 
 public sealed record PayCostCommand(
-    string PaymentId = "",
+    string? PaymentId = null,
     string PaymentWindow = "",
     IReadOnlyList<string>? PaymentChoiceIds = null) : GameCommand(CommandTypes.PayCost);
 
@@ -796,9 +796,6 @@ public sealed record SnapshotDto(
     public MatchmakingDeckDto? QueuedDeck { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public IEnumerable<RewindTargetDto>? RewindTargets { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? RewindTargetCount { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -984,12 +981,27 @@ public sealed record ActionPromptDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ActionPromptInspectionDto? Inspection = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ActionPromptServerFlowDto? ServerFlow = null)
 {
+    // Only the live chooser's hub prompt opts in. Saved prompts and exports omit the draft.
+    [JsonIgnore]
+    public SpellChoiceRemakeDto? SpellChoiceRemake { get; init; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<RewindCandidateDto>? RewindCandidates { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool StopAtEveryWindow { get; init; }
 }
+
+public sealed record SpellChoiceRemakeDto(string StackItemId, IReadOnlyList<SpellChoiceExecutionDto> Executions,
+    IReadOnlyDictionary<string, SpellChoiceRemakeOptionDto> OptionsById);
+
+public sealed record SpellChoiceExecutionDto(string EffectKind, int ResolutionOrder, IReadOnlyList<string?> TargetObjectIds,
+    IReadOnlyList<bool> TargetLegal, string Destination, bool DestinationLegal,
+    IReadOnlyList<string> MovementDestinations, IReadOnlyList<bool> MovementDestinationLegal);
+
+// All indices are zero-based. A destination position identifies a sequential move.
+public sealed record SpellChoiceRemakeOptionDto(string Kind, int? ExecutionIndex = null,
+    int? Position = null, string? ValueId = null);
 
 public sealed record ActionPromptInspectionDto(
     string Source,
@@ -1073,7 +1085,12 @@ public sealed record ActionPromptSelectionStepDto(
     string Role,
     string Label,
     bool Required,
-    IReadOnlyList<ActionPromptSelectionChoiceDto> Choices);
+    IReadOnlyList<ActionPromptSelectionChoiceDto> Choices)
+{
+    // When present, only the IDs under the immediately preceding selection are available.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, string[]>? ChoiceIdsByPreviousChoiceId { get; init; }
+}
 
 public sealed record ActionPromptCommandTemplateDto(
     string CmdType,

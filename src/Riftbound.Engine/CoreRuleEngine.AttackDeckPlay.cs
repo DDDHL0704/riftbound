@@ -20,7 +20,7 @@ public sealed partial class CoreRuleEngine
             foreach (var instance in AttachedRuleTextRules.Instances(state, source))
             {
                 if (AttackDeckPlaySpec(instance.CardNo) is null) continue;
-                queue.Add(new($"attack-deck-{state.Tick + 1}-{id}-{instance.Id}", source.ControllerId!, id,
+                queue.Add(new(StackObjectRules.TriggerId("attack-deck", state.Tick + 1, new { source = id, abilityInstance = instance.Id }), source.ControllerId!, id,
                     FieldTriggerEffect, "BATTLE_ROLES_ESTABLISHED", timing) {
                     FieldContext = new(instance.CardNo, "ATTACK_DECK_PLAY", source.ObjectGeneration, battlefield, returnFocusPlayer) {
                         SourceLocation = new(source.ControllerId!, "BATTLEFIELD", battlefield), Origin = instance.Origin,
@@ -42,10 +42,11 @@ public sealed partial class CoreRuleEngine
     }
 
     private static string? AttackDeckPlayHere(MatchState state, PendingEffectPlayState pending)
-        => pending.Parent.FieldContext is { Kind: "ATTACK_DECK_PLAY", SourceCeasedToExist: false } field
+        => pending.Parent.FieldContext is { Kind: "ATTACK_DECK_PLAY" } field
             && pending.Sources.Keys.SingleOrDefault() is { } chosen && state.CardObjects.TryGetValue(chosen, out var card)
             && card.Tags.Contains(CardObjectTags.UnitCard)
-            && CombatMightSourceLocation(state, pending.Parent.SourceObjectId, field.SourceGeneration) is { Zone: "BATTLEFIELD" } location
+            && (pending.OriginalLocation ?? (field.SourceCeasedToExist ? null
+                : CombatMightSourceLocation(state, pending.Parent.SourceObjectId, field.SourceGeneration))) is { Zone: "BATTLEFIELD" } location
             ? "BATTLEFIELD:" + location.BattlefieldObjectId : null;
 
     private static bool IsAttackDeckPlayDestination(MatchState state, string player, string destination)

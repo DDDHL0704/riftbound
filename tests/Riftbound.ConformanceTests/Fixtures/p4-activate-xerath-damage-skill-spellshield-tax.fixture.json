@@ -182,7 +182,7 @@
       {
         "kind": "STACK_ITEM_ADDED",
         "payload": {
-          "stackItemId": "STACK-1-P1-UNIT-XERATH-ABILITY",
+          "stackItemId": "STACK-1-e381c564cb6a6e7a13bdb7fae2035e55e981ab697c21b08e7fbbcde1a742b84d-ABILITY",
           "controllerId": "P1",
           "sourceObjectId": "P1-UNIT-XERATH",
           "cardNo": "UNL-026/219",

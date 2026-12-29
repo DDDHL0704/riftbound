@@ -94,19 +94,19 @@ public sealed partial class CoreRuleEngine
         var firstPower = ResolveCurrentFieldUnitPower(state, firstCard);
         var secondPower = ResolveCurrentFieldUnitPower(state, state.CardObjects[second]);
         var cards = state.CardObjects.ToDictionary(e => e.Key, e => e.Value); var zones = NormalizeZonesForSeats(state);
-        var events = new List<GameEvent>(); var destroyed = new HashSet<string>(StringComparer.Ordinal);
+        var events = new List<GameEvent>();
         var causes = new Dictionary<string, StackItemState>(StringComparer.Ordinal);
         foreach (var (source, target, amount) in new[] { (first, second, firstPower), (second, first, secondPower) })
         {
             if (amount <= 0) continue;
-            var damage = ApplyDamageToCardObject(state, cards, EffectiveFieldControllerId(state.PlayerZones, source, state.CardObjects[source])!, target, amount, destroyed, fromUnit: true);
+            var damage = ApplyDamageToCardObject(state, cards, EffectiveFieldControllerId(state.PlayerZones, source, state.CardObjects[source])!, target, amount, fromUnit: true);
             if (damage.DamageAmount > 0) causes[target] = item with { SourceObjectId = source,
                 ControllerId = EffectiveFieldControllerId(state.PlayerZones, source, state.CardObjects[source]) ?? item.ControllerId,
                 CardNo = state.CardObjects[source].CardNo ?? string.Empty, EffectKind = "UNIT_DAMAGE", ReflexiveDuel = null };
             events.Add(new("DAMAGE_APPLIED", "单位按当前战力互相造成伤害", BuildDamagePayload(item.SourceObjectId, target, damage, source)));
         }
         var locations = state.ObjectLocations.ToDictionary(e => e.Key, e => e.Value);
-        var cleanup = RunStateBasedCleanupLoop(state, zones, cards, item, state.RunePools, damageTriggeredDestroyTargetObjectIds: destroyed,
+        var cleanup = RunStateBasedCleanupLoop(state, zones, cards, item, state.RunePools,
             objectLocations: locations, destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn, destructionSources: causes);
         events.AddRange(cleanup.Events);
         return result with { PlayerZones = zones, CardObjects = cards, Events = events, RunePools = cleanup.RunePools,

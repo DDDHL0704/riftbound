@@ -9443,7 +9443,7 @@ public sealed class MatchRecoveryTests
                 ["sourceVisibility"] = "VISIBLE",
                 ["effectKind"] = "UNSUNG_HERO_LAST_BREATH_POWERFUL_DRAW_2",
                 ["triggeredByEventKind"] = "UNIT_DESTROYED",
-                ["lastBreathMight"] = PowerfulLastBreathTests.BelowThresholdContext("source-1", "alice")
+                ["lastBreathMight"] = PowerfulLastBreathTests.BelowThresholdContext("source-1", "alice").Might
             }
         };
         var playerViews = new Dictionary<string, RecoveredPlayerView>(StringComparer.Ordinal)

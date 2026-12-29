@@ -211,24 +211,124 @@ public sealed class TurnUnitPlayGrantsTests
     [Fact]
     public async Task ReturningTheRallySpellToPrivateHandKeepsItsIndependentQueuedAndStackedBoonTriggers()
     {
-        var initial = AttackDamageDistributionTests.Spell(Position(Rally), "ANNIE", "OGS·010/024", "P1");
+        var initial = AttackDamageDistributionTests.Spell(Position(Rally, "PRIVATE-RALLY"), "ANNIE", "OGS·010/024", "P1");
         var driver = Driver(initial, "rally-source-private-hand");
-        await driver.Act("P1", new PlayCardCommand("GRANT", Rally, [])); await driver.Top();
+        await driver.Act("P1", new PlayCardCommand("PRIVATE-RALLY", Rally, [])); await driver.Top();
+        await RecoverSpell(driver, "PRIVATE-RALLY");
+        await driver.Act("P1", new PlayCardCommand("UNIT", "OGN·001/298", [], Destination: "BASE"));
+        AssertPrivateSource(driver, "PRIVATE-RALLY");
+        await driver.Top();
+        AssertPrivateSource(driver, "PRIVATE-RALLY");
+        Assert.Contains(CardObjectTags.Boon, driver.State.CardObjects["UNIT"].Tags);
+        await RideTheWindCurrentMovementTests.Replay(initial, driver);
+    }
+
+    [Fact]
+    public async Task ReturnedFlourishRewardsCanBeOrderedAndResolvedWithoutExposingTheFirstSpell()
+    {
+        const string card = DeadlyFlourishTests.Card;
+        var initial = AttackDamageDistributionTests.Spell(DeadlyFlourishTests.Position(), "PRIVATE-FLOURISH", card, "P1");
+        initial = AttackDamageDistributionTests.Spell(initial, "ANNIE", "OGS·010/024", "P1");
+        var driver = Driver(initial, "flourish-source-private-hand");
+        await driver.Act("P1", new PlayCardCommand("PRIVATE-FLOURISH", card, ["VICTIM"]));
+        await driver.Top();
+        await RecoverSpell(driver, "PRIVATE-FLOURISH");
+        await driver.Act("P1", new PlayCardCommand("FLOURISH", card, ["VICTIM"]));
+        await driver.Top();
+        var ids = driver.State.TriggerQueue.Select(t => t.TriggerId).ToArray();
+        Assert.Equal(2, ids.Length);
+        AssertPrivateSource(driver, "PRIVATE-FLOURISH");
+        await driver.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: ids));
+        AssertPrivateSource(driver, "PRIVATE-FLOURISH");
+        await driver.Top();
+        await driver.Top();
+        Assert.Equal(2, DeadlyFlourishTests.Gold(driver.State, "P1").Length);
+        AssertPrivateSource(driver, "PRIVATE-FLOURISH");
+        await RideTheWindCurrentMovementTests.Replay(initial, driver);
+    }
+
+    [Theory]
+    [InlineData(DestructionGraveyardFamilyTests.Decree)]
+    [InlineData(DestructionGraveyardFamilyTests.Guillotine)]
+    public async Task AReturnedDamageSpellRemainsPrivateThroughThePhoenixTrigger(string card)
+    {
+        const string source = "PRIVATE-DAMAGE";
+        var initial = AttackDamageDistributionTests.Spell(DestructionGraveyardFamilyTests.Position(), source, card, "P1");
+        initial = AttackDamageDistributionTests.Spell(initial, "ANNIE", "OGS·010/024", "P1");
+        initial = initial with { RunePools = new Dictionary<string, RunePool>(initial.RunePools)
+        {
+            ["P1"] = new(30, 30, new Dictionary<string, int> { ["red"] = 19, ["yellow"] = 10, ["purple"] = 1 })
+        } };
+        var driver = Driver(initial, "damage-source-private-hand");
+        await driver.Act("P1", new PlayCardCommand(source, card, card == DestructionGraveyardFamilyTests.Decree ? [] : ["TARGET"]));
+        await driver.Top();
+        await RecoverSpell(driver, source);
+        await driver.Act("P1", new PlayCardCommand("RAY", DestructionGraveyardFamilyTests.Ray, ["TARGET"]));
+        await driver.Top();
+        Assert.NotNull(Assert.Single(driver.State.StackItems).DamageDestruction);
+        AssertPrivateSource(driver, source);
+        await driver.Top();
+        Assert.NotNull(driver.State.PendingPayment);
+        AssertPrivateSource(driver, source);
+        await DestructionGraveyardFamilyTests.PayPhoenix(driver, false);
+        AssertPrivateSource(driver, source);
+        await RideTheWindCurrentMovementTests.Replay(initial, driver);
+    }
+
+    [Fact]
+    public async Task AReturnedSpellCanBeHiddenAgainWithoutRestoringItsOldPublicIdentity()
+    {
+        const string source = "PRIVATE-STANDBY";
+        const string card = SecretArtMercyCurrentTests.Card;
+        var initial = AttackDamageDistributionTests.Spell(SecretArtMercyCurrentTests.Position(), source, card, "P1");
+        initial = AttackDamageDistributionTests.Spell(initial, "ANNIE", "OGS·010/024", "P1");
+        initial = LocalDestructionRecallTests.At(initial, "HOST", "P1", "BATTLEFIELD", "F");
+        var driver = Driver(initial, "returned-spell-standby");
+        await driver.Act("P1", new PlayCardCommand(source, card, ["HOST"]));
+        await driver.Top();
+        await RecoverSpell(driver, source);
+        await driver.Act("P1", new HideCardCommand(source, card, "BATTLEFIELD:F", ["STANDBY_A"]));
+        Assert.True(driver.State.CardObjects[source].IsFaceDown);
+        AssertPrivateSource(driver, source);
+        await RideTheWindCurrentMovementTests.Replay(initial, driver);
+    }
+
+    private static async Task RecoverSpell(StandbyDefendObserverTests.Driver driver, string source)
+    {
         await driver.Act("P1", new PlayCardCommand("ANNIE", "OGS·010/024", [], Destination: "BASE"));
-        for (var step = 0; step < 12 && driver.State.ObjectLocations["GRANT"].Zone != "HAND"; step++)
+        for (var step = 0; step < 12 && driver.State.ObjectLocations[source].Zone != "HAND"; step++)
         {
             if (driver.State.TriggerQueue.Count > 0)
                 await driver.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: driver.State.TriggerQueue.Select(t => t.TriggerId).ToArray()));
             else if (driver.State.PendingCardChoice is { } choice)
-                await driver.Act(choice.PlayerId, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["GRANT"]));
+                await driver.Act(choice.PlayerId, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [source]));
             else if (driver.State.PriorityPlayerId is { } priority) await driver.Act(priority, new PassPriorityCommand());
             else Assert.Fail("Annie must expose its graveyard return choice or response window.");
         }
-        Assert.Equal("HAND", driver.State.ObjectLocations["GRANT"].Zone);
+        Assert.Equal("HAND", driver.State.ObjectLocations[source].Zone);
         while (driver.State.StackItems.Count > 0) await driver.Top();
-        await driver.Act("P1", new PlayCardCommand("UNIT", "OGN·001/298", [], Destination: "BASE")); await driver.Top();
-        Assert.Contains(CardObjectTags.Boon, driver.State.CardObjects["UNIT"].Tags);
-        await RideTheWindCurrentMovementTests.Replay(initial, driver);
+    }
+
+    private static void AssertPrivateSource(StandbyDefendObserverTests.Driver driver, string source)
+    {
+        var state = driver.State;
+        var journal = driver.Events();
+        var events = journal.Select(entry => entry.Event).ToArray();
+        var batch = journal.Where(entry => entry.Tick == state.Tick).Select(entry => entry.Event).ToArray();
+        var encoded = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(source));
+        Check(ResolutionResult.BuildSnapshots(state)["P2"]);
+        Check(driver.PromptFor("P2"));
+        Check(GameEventObjectRefProjector.ProjectEvents(events, state, "P2"));
+        Check(MatchReplayRedactor.BuildSpectatorFrame(state.RoomId, state.Tick, journal[^1].Sequence, events, state));
+        Check(ResolutionResult.BuildViewingFrame(state, batch, 1, state.Tick, selfPlayerId: "P2"));
+        Check(ResolutionResult.BuildViewingFrame(state, batch, 1, state.Tick));
+
+        void Check(object projection)
+        {
+            var json = JsonSerializer.Serialize(projection, JsonSerializerOptions.Web);
+            Assert.DoesNotContain(source, json);
+            Assert.DoesNotContain(encoded, json);
+        }
     }
 
     [Theory]
@@ -388,9 +488,9 @@ public sealed class TurnUnitPlayGrantsTests
         Assert.Contains(OfficialInsightAndSpellLockTests.Errors(corrupted), e => e.Contains("temporary unit play grant"));
     }
 
-    internal static MatchState Position(string card)
+    internal static MatchState Position(string card, string source = "GRANT")
     {
-        var s = AttackDamageDistributionTests.Spell(SacredProtectorTests.Position(), "GRANT", card, "P1");
+        var s = AttackDamageDistributionTests.Spell(SacredProtectorTests.Position(), source, card, "P1");
         s = AttackDamageDistributionTests.Spell(s, "UNIT", "OGN·001/298", "P1");
         return s with { CardObjects = new Dictionary<string, CardObjectState>(s.CardObjects) {
             ["UNIT"] = s.CardObjects["UNIT"] with { Tags = [CardObjectTags.UnitCard], Power = 5 } },

@@ -31,7 +31,7 @@ public sealed partial class CoreRuleEngine
     private static void ResolveSelectedBattlefieldEffect(MatchState state,
         Dictionary<string, PlayerZones> zones, Dictionary<string, CardObjectState> cards,
         Dictionary<string, ObjectLocationState> locations, Dictionary<string, RunePool> pools, CardBehaviorDefinition behavior,
-        StackItemState item, List<GameEvent> events, ISet<string> damageTriggeredDestroyTargets,
+        StackItemState item, List<GameEvent> events,
         bool preventDamage)
     {
         if (behavior.SelectedBattlefieldEffect is not { } spec || item.TargetObjectIds.Count <= spec.BattlefieldTargetIndex
@@ -107,7 +107,7 @@ public sealed partial class CoreRuleEngine
                             ? ApplySpellSkillDamageBonuses(instructionState, item.ControllerId, id, behavior.OtherEnemyBattlefieldUnitsDamageAmount, item)
                             : ResolveDamageAmount(instructionState, instructionItem, behavior, id);
                     var damage = ApplyDamageToCardObject(current, cards, item.ControllerId, id,
-                        amount, damageTriggeredDestroyTargets,
+                        amount,
                         preventDamage, PreventSpellAndSkillDamageThisTurnEffectId);
                     events.Add(new("DAMAGE_APPLIED", $"{behavior.DisplayName}造成 {damage.DamageAmount} 点伤害",
                         BuildDamagePayload(item.SourceObjectId, id, damage)));

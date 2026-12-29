@@ -1866,14 +1866,17 @@ public sealed partial record ResolutionResult(
         TriggerQueueItemState trigger,
         string viewerPlayerId)
     {
-        if (trigger.ReflexiveCopy is not null || trigger.CreatedTokenReady is not null
+        if (trigger.DamageDestruction is not null || trigger.GraveyardPlay is not null
+            || trigger.DelayedDestruction is not null || trigger.TurnUnitPlayBoon is not null || trigger.TurnUnitPlayDraw is not null
+            || trigger.ReflexiveCopy is not null || trigger.CreatedTokenReady is not null
+            || trigger.UnitEntryContext is not null || trigger.LastBreathMight is not null || trigger.PermanentPlayStackItemId is not null
             || trigger.UnitConquestReturn is not null || trigger.FieldContext?.Kind == "RECYCLE_BOON")
             return VisiblePublicSkillSourceObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);
         if (trigger.TimingAlias is not null || trigger.UnitEvent is not null || trigger.HeldContext?.Kind == CoreRuleEngine.LinkedExileHeldKind
             || trigger.StandbyObserver is not null || CoreRuleEngine.IsParsedUnitHeldContext(trigger.HeldContext)
             || trigger.HeldContext?.Kind == CoreRuleEngine.DeploymentHeldKind)
             return VisibleObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);
-        if (trigger.BombRebuild is not null || trigger.EndAbility is not null || trigger.InsightContext is { Kind: "EXHAUSTED" } || trigger.UnitConquestReturn is not null || trigger.ConquestToken is not null || trigger.SourceUnitTokens is not null || trigger.ReadyObjectTrigger is not null || trigger.SourceReadied is not null || trigger.BeginningRune is not null || trigger.LastBreathUnitCreation is not null || trigger.LastBreathRuneCall is not null || trigger.LastBreathDraw is not null || trigger.LastBreathBattlefieldDamage is not null || trigger.DelayedControlLoss is not null || trigger.DelayedEmpower is not null || trigger.EmpowerOtherObserver is not null || trigger.OutsideHandPlayObserver is not null || trigger.HighCostPlayObserver is not null || trigger.ConquestSource is not null || trigger.DeathObserver is not null || trigger.MovementObserver is not null || trigger.TurnUnitPlayBoon is not null || trigger.TurnUnitPlayDraw is not null || trigger.Tempered is not null || trigger.FieldContext?.Kind is CoreRuleEngine.BombDestructionKind or CoreRuleEngine.EmpoweredBanishKind or CoreRuleEngine.AttackAreaDamageKind or CoreRuleEngine.AttackMightDamageKind or CoreRuleEngine.CombatMightDamageKind or CoreRuleEngine.CombatKeywordDoubleKind or CoreRuleEngine.SelfActionPowerKind or CoreRuleEngine.EmpoweredAttackDestroyKind or CoreRuleEngine.AttackWeaponDamageKind or CoreRuleEngine.AttackRallyKind or CoreRuleEngine.DisarmKind or CoreRuleEngine.PaidUnitStunKind or CoreRuleEngine.PaidUnitDestroyKind or CoreRuleEngine.StunReadyPowerKind or CoreRuleEngine.StunMoveSourceKind or CoreRuleEngine.StunBoonKind or CoreRuleEngine.EquipmentDeathReturnKind or "RECYCLE_BOON" || trigger.HandDiscardObserver is not null || trigger.UnitBattleWinDraw is not null || trigger.LegendBattleWinDraw is not null || trigger.KhazixBattleWin is not null || trigger.DravenBattleWinScore is not null || trigger.DravenBattleDeathScore is not null || trigger.DrawHandThreshold is not null)
+        if (trigger.BombRebuild is not null || trigger.EndAbility is not null || trigger.InsightContext is { Kind: "EXHAUSTED" } || trigger.UnitConquestReturn is not null || trigger.ConquestToken is not null || trigger.SourceUnitTokens is not null || trigger.ReadyObjectTrigger is not null || trigger.SourceReadied is not null || trigger.BeginningRune is not null || trigger.LastBreathUnitCreation is not null || trigger.LastBreathRuneCall is not null || trigger.LastBreathDraw is not null || trigger.LastBreathBattlefieldDamage is not null || trigger.DelayedControlLoss is not null || trigger.DelayedEmpower is not null || trigger.EmpowerOtherObserver is not null || trigger.OutsideHandPlayObserver is not null || trigger.HighCostPlayObserver is not null || trigger.ConquestSource is not null || trigger.DeathObserver is not null || trigger.MovementObserver is not null || trigger.Tempered is not null || trigger.FieldContext?.Kind is CoreRuleEngine.BombDestructionKind or CoreRuleEngine.EmpoweredBanishKind or CoreRuleEngine.AttackAreaDamageKind or CoreRuleEngine.AttackMightDamageKind or CoreRuleEngine.CombatMightDamageKind or CoreRuleEngine.CombatKeywordDoubleKind or CoreRuleEngine.SelfActionPowerKind or CoreRuleEngine.EmpoweredAttackDestroyKind or CoreRuleEngine.AttackWeaponDamageKind or CoreRuleEngine.AttackRallyKind or CoreRuleEngine.DisarmKind or CoreRuleEngine.PaidUnitStunKind or CoreRuleEngine.PaidUnitDestroyKind or CoreRuleEngine.StunReadyPowerKind or CoreRuleEngine.StunMoveSourceKind or CoreRuleEngine.StunBoonKind or CoreRuleEngine.EquipmentDeathReturnKind or "RECYCLE_BOON" || trigger.HandDiscardObserver is not null || trigger.UnitBattleWinDraw is not null || trigger.LegendBattleWinDraw is not null || trigger.KhazixBattleWin is not null || trigger.DravenBattleWinScore is not null || trigger.DravenBattleDeathScore is not null || trigger.DrawHandThreshold is not null)
             return VisibleObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);
         return IsHiddenTriggerSourceForViewer(state, trigger, viewerPlayerId)
             ? "HIDDEN"
@@ -1896,12 +1899,20 @@ public sealed partial record ResolutionResult(
         string viewerPlayerId)
     {
         if (trigger.TimingAlias is not null || trigger.StandbyObserver is not null) return false;
+        if (trigger.TurnUnitPlayBoon is not null || trigger.TurnUnitPlayDraw is not null) return false;
+        if (trigger.UnitEntryContext is not null || trigger.LastBreathMight is not null || trigger.PermanentPlayStackItemId is not null) return false;
         if (trigger.HeldContext?.Kind == CoreRuleEngine.DeploymentHeldKind) return false;
         return !CoreRuleEngine.IsParsedUnitHeldContext(trigger.HeldContext) && trigger.EndAbility is null && trigger.BombRebuild is null && trigger.UnitEvent is null && trigger.UnitConquestReturn is null && trigger.ConquestToken is null && trigger.EmpowerInteraction is null && trigger.DamageDestruction is null && trigger.GraveyardPlay is null && trigger.LastBreathUnitCreation is null && trigger.LastBreathRuneCall is null && trigger.LastBreathDraw is null && trigger.LastBreathBattlefieldDamage is null && trigger.DelayedControlLoss is null && trigger.DelayedEmpower is null && trigger.EmpowerOtherObserver is null && trigger.OutsideHandPlayObserver is null && trigger.HighCostPlayObserver is null && trigger.ConquestSource is null && trigger.DelayedDestruction is null && trigger.ReflexiveDuel is null && trigger.UnitConquest is null && trigger.HandDiscardObserver is null && trigger.MovementObserver is null && trigger.DeathObserver is null && !string.IsNullOrWhiteSpace(trigger.SourceObjectId)
             && IsHiddenBattlefieldStandbyForViewer(state, trigger.SourceObjectId, viewerPlayerId);
     }
 
     internal static bool HasOpenBattleDamageAssignmentWindow(MatchState state)
+        => HasPendingBattleDamageAssignment(state)
+            && !CoreRuleEngine.IsChainUnfinished(state)
+            && !HasOpenOrderTriggersWindow(state);
+
+    // Saved snapshots retain the allocation details while a higher-priority question owns the prompt.
+    internal static bool HasPendingBattleDamageAssignment(MatchState state)
     {
         var battle = state.BattleState;
         return string.Equals(state.Status, MatchStatuses.InProgress, StringComparison.Ordinal)
@@ -1944,7 +1955,7 @@ public sealed partial record ResolutionResult(
         return CardControlRules.IsControlledByPlayerOrLegacyOwned(cardObject, playerId);
     }
 
-    private static Dictionary<string, object?> BuildStackItemSnapshotView(
+    internal static Dictionary<string, object?> BuildStackItemSnapshotView(
         MatchState state,
         StackItemState item,
         string viewerPlayerId)
@@ -1952,12 +1963,15 @@ public sealed partial record ResolutionResult(
         var hiddenSource = IsHiddenStackSourceForViewer(state, item, viewerPlayerId);
         // The public skill keeps its printing and effect, but never identifies
         // a source's new private-zone incarnation in the public source field.
-        var sourceId = item.ReflexiveCopy is not null || item.CreatedTokenReady is not null
+        var sourceId = item.AzirMovement is not null || item.DamageDestruction is not null || item.GraveyardPlay is not null
+            || item.DelayedDestruction is not null || item.TurnUnitPlayBoon is not null || item.TurnUnitPlayDraw is not null
+            || item.ReflexiveCopy is not null || item.CreatedTokenReady is not null
+            || item.UnitEntryContext is not null || item.LastBreathMight is not null
             || item.UnitConquestReturn is not null || item.FieldContext?.Kind == "RECYCLE_BOON"
             ? VisiblePublicSkillSourceObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId)
-            : hiddenSource ? "HIDDEN" : item.SimpleActivation is not null || item.TimingAlias is not null || item.UnitEvent is not null || item.StandbyObserver is not null || CoreRuleEngine.IsParsedUnitHeldContext(item.HeldContext) || item.TargetedPowerAbility is not null || item.NativeUnitActivation is not null || item.BombRebuild is not null || item.EndAbility is not null || item.InsightContext is { Kind: "EXHAUSTED" } || item.UnitConquestReturn is not null || item.UnitBattleWinDraw is not null || item.LegendBattleWinDraw is not null || item.KhazixBattleWin is not null || item.DravenBattleWinScore is not null || item.DravenBattleDeathScore is not null || item.DrawHandThreshold is not null || item.TurnUnitPlayBoon is not null || item.TurnUnitPlayDraw is not null || item.Tempered is not null
+            : hiddenSource ? "HIDDEN" : item.SimpleActivation is not null || item.TimingAlias is not null || item.UnitEvent is not null || item.StandbyObserver is not null || CoreRuleEngine.IsParsedUnitHeldContext(item.HeldContext) || item.TargetedPowerAbility is not null || item.NativeUnitActivation is not null || item.BombRebuild is not null || item.EndAbility is not null || item.InsightContext is { Kind: "EXHAUSTED" } || item.UnitConquestReturn is not null || item.UnitBattleWinDraw is not null || item.LegendBattleWinDraw is not null || item.KhazixBattleWin is not null || item.DravenBattleWinScore is not null || item.DravenBattleDeathScore is not null || item.DrawHandThreshold is not null || item.Tempered is not null
             || item.ConquestToken is not null || item.RecastContext is not null || item.SourceUnitTokens is not null || item.NamedUnitSwap is not null || item.ReadyObjectTrigger is not null || item.SourceReadied is not null || item.BeginningRune is not null || item.LastBreathUnitCreation is not null || item.LastBreathRuneCall is not null || item.LastBreathDraw is not null || item.LastBreathBattlefieldDamage is not null || item.DelayedControlLoss is not null || item.DelayedEmpower is not null || item.EmpowerOtherObserver is not null || item.OutsideHandPlayObserver is not null || item.HighCostPlayObserver is not null || item.SourceBoonMight is not null || item.ConquestSource is not null || item.TemporaryActivation is not null || item.BorrowedExhaust is not null || item.SelfMovement is not null || item.EmpowerActivation is not null || item.SelfMightActivation is not null || item.RecycleMightActivation is not null || item.MightySkill is not null || item.HandDiscardObserver is not null || item.DeathObserver is not null || item.MovementObserver is not null || item.FieldContext?.Kind is CoreRuleEngine.BombDestructionKind or CoreRuleEngine.EmpoweredBanishKind or CoreRuleEngine.AttackAreaDamageKind or CoreRuleEngine.AttackMightDamageKind or CoreRuleEngine.CombatMightDamageKind or CoreRuleEngine.CombatKeywordDoubleKind or CoreRuleEngine.SelfActionPowerKind or CoreRuleEngine.EmpoweredAttackDestroyKind or CoreRuleEngine.AttackWeaponDamageKind or CoreRuleEngine.AttackRallyKind or CoreRuleEngine.DisarmKind or CoreRuleEngine.PaidUnitStunKind or CoreRuleEngine.PaidUnitDestroyKind or CoreRuleEngine.StunReadyPowerKind or CoreRuleEngine.StunMoveSourceKind or CoreRuleEngine.StunBoonKind or CoreRuleEngine.EquipmentDeathReturnKind or "RECYCLE_BOON"
-            || item.SourceConfirmed && (item.PermanentPlaySource is null || CoreRuleEngine.IsEquipmentTheftPlaySkill(item)) && !CoreRuleEngine.HasHistoricalPublicDamageSource(state, item)
+            || item.SourceConfirmed && !CoreRuleEngine.HasHistoricalPublicDamageSource(state, item)
             ? VisibleObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId) : item.SourceObjectId;
         var view = new Dictionary<string, object?>
         {
@@ -2023,7 +2037,7 @@ public sealed partial record ResolutionResult(
             view["handDiscardObserver"] = CoreRuleEngine.PublicHandDiscardObserver(discard);
             view["abilityLabel"] = CoreRuleEngine.HandDiscardObserverLabel(discard);
         }
-        if (!hiddenSource && item.LastBreathMight is not null) view["lastBreathMight"] = CoreRuleEngine.PublicLastBreathMight(item.LastBreathMight);
+        if (item.LastBreathMight is not null) view["lastBreathMight"] = item.LastBreathMight.Might;
         if (!hiddenSource && item.InsightContext is { Kind: "LAST_BREATH" } lastBreathInsight) view["lastBreathInsight"] = CoreRuleEngine.PublicInsightContext(lastBreathInsight);
         if (!hiddenSource && item.InsightContext is { Kind: "DUEL" } duelInsight) view["duelInsight"] = duelInsight;
         if (!hiddenSource && item.InsightContext is { Kind: "EMPOWERED" } empoweredInsight) view["empoweredInsight"] = empoweredInsight;
@@ -2038,9 +2052,9 @@ public sealed partial record ResolutionResult(
             view["grantedAbilityId"] = CoreRuleEngine.TemporaryActivationId(temporary.Grant);
             view["abilityLabel"] = "本回合获得的活跃技能";
         }
-        if (!hiddenSource && item.DelayedDestruction is not null) view["delayedDestruction"] = item.DelayedDestruction;
-        if (!hiddenSource && item.DamageDestruction is not null) view["damageDestruction"] = item.DamageDestruction;
-        if (!hiddenSource && item.GraveyardPlay is not null) view["graveyardPlay"] = item.GraveyardPlay;
+        if (!hiddenSource && item.DelayedDestruction is not null) view["delayedDestruction"] = PublicDelayedDestruction(state, item.DelayedDestruction, viewerPlayerId);
+        if (!hiddenSource && item.DamageDestruction is not null) view["damageDestruction"] = PublicDamageDestruction(state, item.DamageDestruction, viewerPlayerId);
+        if (!hiddenSource && item.GraveyardPlay is not null) view["graveyardPlay"] = PublicGraveyardPlay(state, item.GraveyardPlay, viewerPlayerId);
         if (!hiddenSource && item.SourceReplay is not null) view["sourceReplay"] = item.SourceReplay;
         if (!hiddenSource && item.ResolutionDamageChoice is not null) view["resolutionDamageChoice"] = item.ResolutionDamageChoice;
         if (!hiddenSource && item.NextUnitPlayGrant is not null) view["nextUnitPlayGrant"] = item.NextUnitPlayGrant;
@@ -2203,7 +2217,9 @@ public sealed partial record ResolutionResult(
         StackItemState item,
         string viewerPlayerId)
     {
-        if (item.SimpleActivation is not null || item.TimingAlias is not null || item.StandbyObserver is not null) return false;
+        if (item.AzirMovement is not null || item.SimpleActivation is not null || item.TimingAlias is not null || item.StandbyObserver is not null) return false;
+        if (item.TurnUnitPlayBoon is not null || item.TurnUnitPlayDraw is not null) return false;
+        if (item.UnitEntryContext is not null || item.LastBreathMight is not null || item.SourceConfirmed && item.DamageDistribution is null) return false;
         if (item.HeldContext?.Kind == CoreRuleEngine.DeploymentHeldKind) return false;
         return !CoreRuleEngine.IsParsedUnitHeldContext(item.HeldContext) && item.TargetedPowerAbility is null && item.NativeUnitActivation is null && item.EndAbility is null && item.BombRebuild is null && item.UnitEvent is null && item.UnitConquestReturn is null && item.ConquestToken is null && item.NamedUnitSwap is null && item.EmpowerInteraction is null && item.DamageDestruction is null && item.GraveyardPlay is null && item.LastBreathUnitCreation is null && item.LastBreathRuneCall is null && item.LastBreathDraw is null && item.LastBreathBattlefieldDamage is null && item.DelayedControlLoss is null && item.DelayedEmpower is null && item.EmpowerOtherObserver is null && item.OutsideHandPlayObserver is null && item.HighCostPlayObserver is null && item.ConquestSource is null && item.DelayedDestruction is null && item.DamageDistribution is null && item.LocationDamage is null && item.ReflexiveDuel is null && item.UnitConquest is null && item.HandDiscardObserver is null && item.MovementObserver is null && item.DeathObserver is null && !string.IsNullOrWhiteSpace(item.SourceObjectId)
             && IsHiddenBattlefieldStandbyForViewer(state, item.SourceObjectId, viewerPlayerId);
@@ -2254,18 +2270,19 @@ public sealed partial record ResolutionResult(
         ];
     }
 
-    private static Dictionary<string, object?> BuildTriggerQueueItemSnapshotView(
+    internal static Dictionary<string, object?> BuildTriggerQueueItemSnapshotView(
         MatchState state,
         TriggerQueueItemState item,
         string viewerPlayerId)
     {
         var hiddenSource = IsHiddenTriggerSourceForViewer(state, item, viewerPlayerId);
+        var sourceId = OrderTriggerSourceObjectIdForViewer(state, item, viewerPlayerId);
         var view = new Dictionary<string, object?>
         {
             ["triggerId"] = item.TriggerId,
             ["controllerId"] = item.ControllerId,
-            ["sourceObjectId"] = OrderTriggerSourceObjectIdForViewer(state, item, viewerPlayerId),
-            ["sourceVisibility"] = OrderTriggerSourceObjectIdForViewer(state, item, viewerPlayerId) == "HIDDEN" ? "HIDDEN" : "VISIBLE",
+            ["sourceObjectId"] = sourceId,
+            ["sourceVisibility"] = sourceId == "HIDDEN" ? "HIDDEN" : "VISIBLE",
             ["effectKind"] = hiddenSource ? "HIDDEN" : item.EffectKind,
             ["deathObserver"] = CoreRuleEngine.PublicDeathObserver(item.DeathObserver),
             ["movementObserver"] = CoreRuleEngine.PublicMovementObserver(item.MovementObserver),
@@ -2292,15 +2309,15 @@ public sealed partial record ResolutionResult(
             view["handDiscardObserver"] = CoreRuleEngine.PublicHandDiscardObserver(discard);
             view["abilityLabel"] = CoreRuleEngine.HandDiscardObserverLabel(discard);
         }
-        if (!hiddenSource && item.LastBreathMight is not null) view["lastBreathMight"] = CoreRuleEngine.PublicLastBreathMight(item.LastBreathMight);
+        if (item.LastBreathMight is not null) view["lastBreathMight"] = item.LastBreathMight.Might;
         if (!hiddenSource && item.InsightContext is { Kind: "LAST_BREATH" } lastBreathInsight) view["lastBreathInsight"] = CoreRuleEngine.PublicInsightContext(lastBreathInsight);
         if (!hiddenSource && item.InsightContext is { Kind: "DUEL" } duelInsight) view["duelInsight"] = duelInsight;
         if (!hiddenSource && item.InsightContext is { Kind: "EMPOWERED" } empoweredInsight) view["empoweredInsight"] = empoweredInsight;
         if (!hiddenSource && item.InsightContext is { Kind: "HELD" } heldInsight) view["heldInsight"] = heldInsight;
         if (!hiddenSource && item.InsightContext is { Kind: "EXHAUSTED" } exhaustedInsight) view["exhaustedInsight"] = exhaustedInsight;
-        if (!hiddenSource && item.DelayedDestruction is not null) view["delayedDestruction"] = item.DelayedDestruction;
-        if (!hiddenSource && item.DamageDestruction is not null) view["damageDestruction"] = item.DamageDestruction;
-        if (!hiddenSource && item.GraveyardPlay is not null) view["graveyardPlay"] = item.GraveyardPlay;
+        if (!hiddenSource && item.DelayedDestruction is not null) view["delayedDestruction"] = PublicDelayedDestruction(state, item.DelayedDestruction, viewerPlayerId);
+        if (!hiddenSource && item.DamageDestruction is not null) view["damageDestruction"] = PublicDamageDestruction(state, item.DamageDestruction, viewerPlayerId);
+        if (!hiddenSource && item.GraveyardPlay is not null) view["graveyardPlay"] = PublicGraveyardPlay(state, item.GraveyardPlay, viewerPlayerId);
         if (!hiddenSource && item.BattlefieldConquestMight is not null) view["battlefieldConquestMight"] = item.BattlefieldConquestMight;
         if (!hiddenSource && item.BattlefieldConquest is not null)
             view["abilityLabel"] = item.EffectKind switch
@@ -2881,6 +2898,11 @@ internal static partial class ActionPromptBuilder
                 foreach (var (label, legal) in targetSteps)
                     AddSelectionStep(steps, "target", label, steps.Count < cardChoice.RequiredCount,
                         cards?.Where(card => legal.Contains(card.Id)).ToArray());
+                // The two picks arrive in one command, so publish each battlefield's legal continuation up front.
+                if (steps.Count == 2 && targetBehavior?.SelectedBattlefieldEffect is { BattlefieldTargetIndex: 0, PrimaryEnemyTargetIndex: 1 })
+                    steps[1] = steps[1] with { ChoiceIdsByPreviousChoiceId = steps[0].Choices.ToDictionary(field => field.Id,
+                        field => steps[1].Choices.Where(unit => CoreRuleEngine.IsSelectedBattlefieldTargetRelationAllowed(
+                            state, targetBehavior, [field.Id, unit.Id], 1)).Select(unit => unit.Id).ToArray()) };
             }
             else for (var index = 0; index < cardChoice.MaxCount; index++)
             {
@@ -3079,44 +3101,6 @@ internal static partial class ActionPromptBuilder
         return result;
     }
 
-    private static bool TryResolveStandbyReactionBattlefieldContext(
-        MatchState state,
-        string playerId,
-        string sourceObjectId,
-        out string battlefieldObjectId)
-    {
-        if (TryResolveBattlefieldStandbyRevealDestination(state, playerId, sourceObjectId, out battlefieldObjectId))
-        {
-            return true;
-        }
-
-        if (!state.PlayerZones.TryGetValue(playerId, out var zones)
-            || !zones.Base.Contains(sourceObjectId, StringComparer.Ordinal)
-            || !CanRevealStandbyReactionToStack(state, playerId))
-        {
-            battlefieldObjectId = string.Empty;
-            return false;
-        }
-
-        if (string.Equals(state.TimingState, TimingStates.SpellDuelClosed, StringComparison.Ordinal)
-            && state.StackItems.Any(item => string.Equals(item.TimingContext, TimingStates.SpellDuelOpen, StringComparison.Ordinal))
-            && !string.IsNullOrWhiteSpace(state.SpellDuelState.BattlefieldObjectId))
-        {
-            battlefieldObjectId = state.SpellDuelState.BattlefieldObjectId;
-            return true;
-        }
-
-        if (HasOpenBattleResponsePriority(state)
-            && !string.IsNullOrWhiteSpace(state.BattleState.BattlefieldObjectId))
-        {
-            battlefieldObjectId = state.BattleState.BattlefieldObjectId;
-            return true;
-        }
-
-        battlefieldObjectId = string.Empty;
-        return false;
-    }
-
     private static ActionPromptChoiceDto[] HideCardOptionalCostChoicesForState(
         MatchState state, string playerId, bool canPayPower, bool canPayTeemoMana)
     {
@@ -3227,7 +3211,8 @@ internal static partial class ActionPromptBuilder
         }
         if (CoreRuleEngine.CanActivateOrdinaryPowerAbility(state, playerId))
         {
-            var pool = PaymentCostRules.PowerPoolForPurpose(state.RunePools.GetValueOrDefault(playerId, RunePool.Empty), PowerPaymentPurpose.Other);
+            var pool = PaymentCostRules.PowerPoolForPurpose(state.RunePools.GetValueOrDefault(playerId, RunePool.Empty),
+                CoreRuleEngine.PowerPurposeForActivatedAbility(cardObject));
             foreach (var grant in CoreRuleEngine.TemporaryActivations(state, playerId, cardObject))
             {
                 var definition = CoreRuleEngine.TemporaryActivationDefinition(grant)!;
@@ -5270,6 +5255,9 @@ internal static partial class ActionPromptBuilder
             ["unsupportedReason"] = requirement.UnsupportedReason
         };
 
+        // 204.3.a：转换零点也要选定数量，不能省略这次选择。
+        if (ResourceQuantityRules.ConversionPrefix(requirement.AbilityId) is not null)
+            view["requiredOptionalCostChoiceCount"] = 1;
         if (requirement.RequiredAdditionalCostChoiceCount > 0)
         {
             view["additionalCostChoices"] = requirement.AdditionalCostChoices;
@@ -6107,13 +6095,13 @@ public sealed partial class MatchSession : IMatchSession
     }
 
     internal static MatchSession CreateDevelopmentResume(MatchState initialState, IRuleEngine ruleEngine,
-        IMatchJournal journal, IMatchPlayerStore playerStore, TimeProvider? timeProvider = null)
+        IMatchJournal journal, IMatchPlayerStore playerStore, TimeProvider? timeProvider = null, MatchClockDto? clock = null)
     {
         // Imported seats have no credentials from the source room. Issue fresh credentials
         // the first time each original participant joins the new room.
         return new MatchSession(initialState, 0, initialState.Seats, [], initialState.Seed,
             ruleEngine, journal, playerStore, initialState.SessionOptions ?? MatchSessionOptions.Default,
-            allowFreshReconnectTokens: true, timeProvider: timeProvider);
+            allowFreshReconnectTokens: true, timeProvider: timeProvider, restoredClock: clock);
     }
 
     private MatchSession(
@@ -6143,6 +6131,9 @@ public sealed partial class MatchSession : IMatchSession
         this.playerStore = playerStore;
         this.allowFreshReconnectTokens = allowFreshReconnectTokens;
         this.options = restoredState.SessionOptions ?? options ?? MatchSessionOptions.Default;
+        if (allowFreshReconnectTokens && restoredClock is null && timeProvider is not null
+            && restoredState.Status == MatchStatuses.InProgress)
+            restoredClock = EmptyClock(restoredState, timeProvider.GetUtcNow());
         RestoreClock(restoredClock, restoredRankedPlayerElapsedTicks);
         if (!Enum.IsDefined(this.options.DeckFormat))
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "match recovery room deck format is invalid");
@@ -6181,7 +6172,8 @@ public sealed partial class MatchSession : IMatchSession
                     throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "invalid stop-at-every-window setting");
                 SetWindowPreference(command.PlayerId, stop.Enabled);
             }
-            else if (command.Accepted)
+            else if (command.Accepted && CountsAsOwnStep(command.CommandType,
+                command.StartedEventSequence, command.CompletedEventSequence))
                 NoteOwnStep(command.CommandType, command.PlayerId, command.CompletedTick);
             GameEvent[] events = [];
             if (command.Accepted && restoredState.SessionOptions?.Mode is MatchModes.Ranked or MatchModes.Tournament
@@ -6196,6 +6188,7 @@ public sealed partial class MatchSession : IMatchSession
             }
             restoredSnapshots ??= WithClock(ResolutionResult.BuildSnapshots(restoredState), restoredClock);
             restoredPrompts ??= ResolutionResult.BuildPrompts(restoredState);
+            // The board is current, but even a rejected request keeps the tick of its original receipt.
             var result = new ResolutionResult(
                 command.Accepted,
                 command.ErrorMessage,
@@ -6203,7 +6196,7 @@ public sealed partial class MatchSession : IMatchSession
                 events,
                 restoredSnapshots,
                 restoredPrompts,
-                command.ErrorCode);
+                command.ErrorCode) { TimelineTick = command.CompletedTick };
             var restoredCache = command.CommandType == TournamentGameLossDecision.CommandType ? tournamentDecisions : intentCache;
             var restoredKey = command.CommandType == TournamentGameLossDecision.CommandType
                 ? command.ClientIntentId : $"{command.PlayerId}:{command.ClientIntentId}";
@@ -6217,7 +6210,6 @@ public sealed partial class MatchSession : IMatchSession
                 result = result with
                 {
                     IsDuplicate = true,
-                    TimelineTick = command.CompletedTick,
                     RestoredReceipt = new(original.Snapshots.Count, original.Prompts.Count, batch?.EventPosition?.Step, kinds)
                 };
             }
@@ -6346,6 +6338,8 @@ public sealed partial class MatchSession : IMatchSession
                 throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, string.Join("; ", verification.Errors));
         }
 
+        if (state.TypeChangesThisTurn is null && replayed?.state.TypeChangesThisTurn is { } rebuilt)
+            state = state with { TypeChangesThisTurn = rebuilt };
         var lastAccepted = recovery.Commands.LastOrDefault(command => command.Accepted && command.CommandType != CommandTypes.SetStopAtEveryWindow);
         var restored = new MatchSession(
             state,
@@ -6359,7 +6353,7 @@ public sealed partial class MatchSession : IMatchSession
             state.SessionOptions ?? MatchSessionOptions.Default,
             recovery.IsDevelopmentResume,
             timeProvider,
-            lastAccepted?.Clock,
+            lastAccepted?.Clock ?? recovery.ImportedClock(),
             recovery.MatchmakingSeatsEntered,
             lastAccepted?.RankedPlayerElapsedTicks,
             replayed);
@@ -6492,20 +6486,20 @@ public sealed partial class MatchSession : IMatchSession
     {
         var normalizedPlayerId = NormalizePlayerId(playerId);
         RequirePlayer(normalizedPlayerId);
-        RewindFrame? frame;
-        MatchState current;
-        MatchClockDto? clock;
-        RankedClockSample? rankedClock;
+        var (current, frame, clock, rankedClock) = ReadSnapshotState();
+        var snapshot = ProjectRewindSnapshot(ResolutionResult.BuildSnapshots(current)[normalizedPlayerId] with { Clock = clock },
+            frame, includeSummary: true);
+        return (snapshot, rankedClock);
+    }
+
+    private (MatchState State, RewindFrame? Frame, MatchClockDto? Clock, RankedClockSample? RankedClock) ReadSnapshotState()
+    {
         lock (seatGate)
         {
-            frame = rewindFrame;
-            current = frame?.State ?? state;
-            clock = ReadMatchClock(out rankedClock);
+            var frame = rewindFrame;
+            var clock = ReadMatchClock(out var rankedClock);
+            return (frame?.State ?? state, frame, clock, rankedClock);
         }
-
-        var snapshot = ProjectRewindSnapshot(ResolutionResult.BuildSnapshots(current)[normalizedPlayerId] with { Clock = clock },
-            normalizedPlayerId, frame, includeTargets: true);
-        return (snapshot, rankedClock);
     }
 
     public bool IsUnfinished => !Volatile.Read(ref removed) && Volatile.Read(ref state).Status != MatchStatuses.Finished;
@@ -6553,7 +6547,7 @@ public sealed partial class MatchSession : IMatchSession
                 return (lastEventSequence, new ActionPromptDto(playerId, choosing,
                     $"轮抽第 {draft.Number} 手", [choosing ? CommandTypes.DraftPick : "WAIT"]));
             }
-            return (lastEventSequence, PromptFor(playerId) with { StopAtEveryWindow = false });
+            return (lastEventSequence, PromptFor(playerId) with { StopAtEveryWindow = false, SpellChoiceRemake = null });
         }
         finally { serialGate.Release(); }
     }
@@ -6844,7 +6838,6 @@ public sealed partial class MatchSession : IMatchSession
         await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            BeginClockCommand();
             if (intentCache.TryGetValue(cacheKey, out var cached))
             {
                 if (IntentConflicts(cached, "READY", rawCommandHash))
@@ -6871,37 +6864,38 @@ public sealed partial class MatchSession : IMatchSession
                 throw new MatchSessionException(ErrorCodes.MatchFinished, "对局已经结束，不能准备。");
             }
 
-            // Registration can change before restart. Keep the rejection tied to the original intent.
-            async ValueTask<ResolutionResult> RecordReadyRejectionAsync(ResolutionResult rejected)
+            // Deck registration and readiness can change before retry, even when this READY produced no events.
+            async ValueTask<ResolutionResult> RecordReadyAsync(ResolutionResult outcome)
             {
-                rejected = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, "READY", rawCommand,
-                    typedInput, rejected, cancellationToken).ConfigureAwait(false);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
-                return rejected;
+                outcome = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, "READY", rawCommand,
+                    typedInput, outcome, cancellationToken).ConfigureAwait(false);
+                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, outcome);
+                return outcome;
             }
 
             if (TryRejectStalePrompt(state, normalizedPlayerId, rawCommand, out var promptRejection))
-                return await RecordReadyRejectionAsync(promptRejection).ConfigureAwait(false);
+                return await RecordReadyAsync(promptRejection).ConfigureAwait(false);
 
             if (state.Status == MatchStatuses.InProgress)
             {
-                var current = new ResolutionResult(
-                    true,
-                    null,
-                    state,
-                    [],
-                    ResolutionResult.BuildSnapshots(state),
-                    ResolutionResult.BuildPrompts(state));
-                current = ProjectRewindResult(current, rewindFrame, includeTargets: true);
+                // An in-game READY only republishes the live view. Do not pause the running clocks.
+                var (live, frame, clock, rankedClock) = ReadSnapshotState();
+                var current = new ResolutionResult(true, null, live, [],
+                    WithClock(ResolutionResult.BuildSnapshots(live), clock), ResolutionResult.BuildPrompts(live))
+                {
+                    CommittedRankedClock = rankedClock
+                };
+                current = ProjectRewindResult(current, frame, includeSummary: true);
                 intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, current);
                 return current;
             }
 
+            BeginClockCommand();
             if (CityOpeningRules.Enabled(state) && !ConstructedSeriesDecks.Enabled(state)
                 && state.CityOpening?.FirstPlayerId is null)
             {
                 var rejected = Rejected(state, "请等待双方登记卡组，确定先后手与随机战场后再完成备牌。", ErrorCodes.PhaseNotAllowed);
-                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
+                return await RecordReadyAsync(rejected).ConfigureAwait(false);
             }
 
             if (!state.PlayerDecklists.ContainsKey(normalizedPlayerId)
@@ -6911,26 +6905,26 @@ public sealed partial class MatchSession : IMatchSession
                     state,
                     "正式卡组房间需要先提交合法卡组才能准备。",
                     ErrorCodes.InvalidDeck);
-                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
+                return await RecordReadyAsync(rejected).ConfigureAwait(false);
             }
 
             if (RoomMatchSeries.Enabled(options) && RoomMatchSeries.Current(state)?.Phase != MatchSeriesPhase.SubmittingDecks)
             {
                 var rejected = Rejected(state, "请先完成先后手选择。", ErrorCodes.PhaseNotAllowed);
-                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
+                return await RecordReadyAsync(rejected).ConfigureAwait(false);
             }
 
             if (ConstructedSeriesDecks.Enabled(state) && ConstructedSeriesDecks.Selected(state, normalizedPlayerId) is null)
             {
                 var rejected = Rejected(state, "请先选择本局战场。", ErrorCodes.PhaseNotAllowed);
-                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
+                return await RecordReadyAsync(rejected).ConfigureAwait(false);
             }
 
             if (ConstructedSeriesDecks.Enabled(state)
                 && CityOpeningRules.MaySideboardInSeries(state) && !ConstructedSeriesDecks.BothSelected(state))
             {
                 var rejected = Rejected(state, "请等待双方选定战场后再准备。", ErrorCodes.PhaseNotAllowed);
-                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
+                return await RecordReadyAsync(rejected).ConfigureAwait(false);
             }
 
             if (options.DeckFormat != OfficialDeckFormat.CoreRules)
@@ -6947,7 +6941,7 @@ public sealed partial class MatchSession : IMatchSession
                             owner != normalizedPlayerId
                                 ? "对手的卡组需要更新。"
                                 : $"卡组需要更新：{string.Join("；", errors)}", ErrorCodes.InvalidDeck);
-                        return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
+                        return await RecordReadyAsync(rejected).ConfigureAwait(false);
                     }
                 }
             }
@@ -7016,14 +7010,7 @@ public sealed partial class MatchSession : IMatchSession
                 ResolutionResult.BuildSnapshots(nextState),
                 ResolutionResult.BuildPrompts(nextState));
 
-            if (events.Count > 0)
-                result = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, "READY", rawCommand, typedInput,
-                    result, cancellationToken).ConfigureAwait(false);
-            else
-                // A second ready click still publishes live views even though it adds no journal entry.
-                result = ProjectRewindResult(result, rewindFrame, includeTargets: true);
-            intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, result);
-            return result;
+            return await RecordReadyAsync(result).ConfigureAwait(false);
         }
         finally
         {
@@ -7086,6 +7073,14 @@ public sealed partial class MatchSession : IMatchSession
 
             if (!HasCanonicalPresentRawEnvelope(rawCommand, command.CmdType))
                 return Rejected(state, "行动请求格式无效，请按最新提示重试。", ErrorCodes.InvalidPayload);
+
+            if (CommandObjectIds.HasBlank(rawCommand ?? typedInput.Value))
+                return Rejected(state, CommandObjectIds.Message, ErrorCodes.InvalidTarget);
+
+            // 旧映射器会把缺失或非字符串的付款编号也读成空串，先保留格式错误的语义。
+            if (command is PayCostCommand && rawCommand is { } payRaw
+                && (!payRaw.TryGetProperty("paymentId", out var paymentId) || paymentId.ValueKind != JsonValueKind.String))
+                return Rejected(state, "支付费用的信息不完整，请重新选择。", ErrorCodes.InvalidPayload);
 
             // Both accepted and rejected journal rows undergo independent raw
             // recovery validation. Reject malformed arrays before any path can

@@ -210,19 +210,29 @@ public sealed partial class CoreRuleEngine
                 .Select(rule => new CapturedLocalRecallSource(new(source.ObjectId, source.ObjectGeneration), rule)))
             .ToArray();
 
-    internal static bool CanChooseAssemblyDestruction(MatchState state, string player, string target, string cost)
+    internal static bool CanChooseAssemblyDestruction(MatchState state, string player, string target, string cost,
+        IReadOnlyList<string>? recycledRunes = null)
     {
         if (!CanDestroyFriendlyUnitAsAdditionalCost(state, player, cost)) return false;
         if (target != cost) return true;
 
-        // CN 357.2.a, 358.5: paying can change power. Check for a replacement source now and the actual survivor after payment.
+        // CN 357.3：若替换只能再次牺牲穿戴者自身，它仍无法留场。
         var zones = NormalizeZonesForSeats(state);
         var options = DestructionOptions(state, zones, new(state.CardObjects), new(state.RunePools),
             cost, player, null, null, state.ObjectLocations, false, out var optional, out _, new HashSet<string>());
-        return optional || options.Any(o => o.Kind != "BANISH")
-            || LocalRecallSources(zones, state.CardObjects).Any(c => c.Source.ObjectId != cost
-                && EffectiveFieldControllerId(zones, c.Source.ObjectId, state.CardObjects[c.Source.ObjectId]) == player
-                && IsSameFieldLocation(zones, state.ObjectLocations, cost, c.Source.ObjectId));
+        if (optional || options.Any(o => o.Kind != "BANISH" && o.SacrificeCost?.Unit.ObjectId != cost)) return true;
+
+        var sources = LocalRecallSources(zones, state.CardObjects);
+        if (sources.Length == 0) return false;
+        bool CanRecall() => CaptureLocalDestructionRecalls(state, zones, state.CardObjects,
+            state.ObjectLocations, [cost], sources).Count != 0;
+        // 回收符文会改变战力门槛。提示兼顾不回收和可回收的情况，提交只看实际选定的符文。
+        if (recycledRunes is null && CanRecall()) return true;
+        recycledRunes ??= RecycleRunePaymentResourceActionIds(state, player)
+            .Select(id => id[RecycleRunePaymentOptionalCostPrefix.Length..]).ToArray();
+        if (recycledRunes.Count > 0)
+            zones[player] = zones[player] with { Base = zones[player].Base.Except(recycledRunes).ToArray() };
+        return CanRecall();
     }
 
     // CN 370.3–370.4/373.2: sources present before the event may apply while
@@ -390,7 +400,7 @@ public sealed partial class CoreRuleEngine
             ApplySourceSacrificeRecallCost(state, zones, cards, pools, player, option, stack, events);
         if (option.Kind is "GEAR" or "ATTACHED_GEAR") {
             // A replacement-generated destruction is a new event in the same replacement chain (CN 370.2).
-            var nested = ResolveFieldDestructions(state, zones, cards, stack, new HashSet<string>(),
+            var nested = ResolveFieldDestructions(state, zones, cards, stack,
                 state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(), pools, objectLocations: ReconcileObjectLocations(state.ObjectLocations, zones),
                 explicitDestroyObjectIds: new HashSet<string> { option.Source });
             events.AddRange(nested.Events.Select(e => e.Kind is "UNIT_DESTROYED" or "EQUIPMENT_DESTROYED"

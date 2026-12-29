@@ -64,6 +64,8 @@ export type GameObject = {
   power: number;
   basePower: number;
   effectivePower: number;
+  /** What it deals in the battle it fights in: 0 where it can deal nothing, none outside a battle. */
+  combatDamage?: number | null;
   isExhausted: boolean;
   isFaceDown: boolean;
   isAttacking: boolean;
@@ -214,12 +216,15 @@ export type Snapshot = {
       battlefieldObjectId?: string | null;
       attackerObjectIds: string[];
       defenderObjectIds: string[];
-      /** While damage is being assigned: what each unit in the battle deals. Watchers and replays are not sent it. */
-      damageAssignment?: { isPending: boolean; damagePool?: Record<string, number> };
+      damageAssignment?: { isPending: boolean };
     };
     spellDuel?: { isActive: boolean; isClosed?: boolean; battlefieldObjectId?: string | null; focusPlayerId?: string | null };
     /** A resolving effect waits for its player to play a card (幽灵主母 plays a unit from the graveyard); the source is the card it is of. */
     pendingEffectPlay?: { playerId: string; optional: boolean; step: string; reason: string; sourceObjectId?: string; sourceCardNo?: string } | null;
+    /** The spell in the middle of resolving, off the chain already, while a card it has played is. Its id is no chain item's. */
+    resolvingSpell?: { stackItemId: string; controllerId: string; sourceObjectId: string; cardNo: string } | null;
+    /** What players have picked so far in a choice both see, one after the other (圣裁之刻, 国王诏令, 终局对决). */
+    publicRuleChoices?: { playerId: string; kind: string; objectId: string; cardName: string }[];
     /** The payment or rule choice being answered; choiceKind names which question a rule choice is. */
     pendingPayment?: { playerId: string; paymentWindow: string; choiceKind?: string | null } | null;
   };
@@ -252,8 +257,10 @@ export type Snapshot = {
   queuedDeck?: (OpeningDeck & { sideboard?: string[] | null }) | null;
   /** The room lets its players rewind the current game by mutual consent (player-made rooms only). */
   rewindAllowed?: boolean;
-  /** Steps of the current game a rewind can go back before, oldest first; public descriptions only. */
-  rewindTargets?: RewindTarget[];
+  /** How many steps of the current game a rewind can go back before; the steps are read when they are to be shown. */
+  rewindTargetCount?: number;
+  /** The latest of those steps: the last command that counts as one, an agreed rewind included. */
+  lastRewindTargetStep?: number;
   /** A rewind waiting for the other player's answer. */
   rewindRequest?: RewindRequest | null;
   /** Thinking time and game time, for display only; absent until the opening mulligan starts the game's clock. */
@@ -297,6 +304,8 @@ export type RewindTarget = {
   /** ACTION, or UNDO_REWIND for taking back the last accepted rewind (see game/rewind.ts). */
   kind?: string;
 };
+/** Mirrors RewindTargetListDto: the current game's targets, oldest first, as this seat may read them. */
+export type RewindTargetList = { gameNumber?: number | null; targets: RewindTarget[]; error?: { code: string; message: string } | null };
 /** Mirrors RewindRequestDto. */
 export type RewindRequest = { requestStep: number; requesterPlayerId: string; targetStep: number };
 /** Mirrors RewindCandidateDto: REQUEST_REWIND, or ACCEPT/REJECT/CANCEL_REWIND for a pending request. */
@@ -380,6 +389,30 @@ export type Prompt = {
   rewindCandidates?: RewindCandidate[];
   /** 手动让过 (#1237): every window stops for this player, even with only a pass to make. Only the player's own. */
   stopAtEveryWindow?: boolean;
+  /** Choosing again for a spell taken over (#1574). Only the player asked has it. */
+  spellChoiceRemake?: SpellChoiceRemake;
+};
+
+/** The spell being chosen for again as it stands, and what each choice of the question changes. Everything counts from 0. */
+export type SpellChoiceRemake = {
+  stackItemId: string;
+  /** One for each time the spell takes effect. A target this player cannot see is null; a place is "BASE:<player>" or "BATTLEFIELD:<id>", "" for none. */
+  executions: {
+    effectKind: string;
+    targetObjectIds: (string | null)[];
+    targetLegal: boolean[];
+    destination: string;
+    destinationLegal: boolean;
+    movementDestinations: string[];
+    movementDestinationLegal: boolean[];
+    /** When it takes effect: 炫音返场 goes by the order of its text, whichever effect was chosen first. */
+    resolutionOrder?: number;
+  }[];
+  /** `position` is the target's place in the list, for a DESTINATION the one that goes there (none where all go together). */
+  optionsById: Record<
+    string,
+    { kind: "TARGET" | "REMOVE" | "MODE" | "DESTINATION" | "KEEP_ALL" | "CONFIRM"; executionIndex?: number | null; position?: number | null; valueId?: string | null }
+  >;
 };
 
 export type GameEvent = {
@@ -440,7 +473,6 @@ export type RoomPage = { matches: RoomRow[]; updatedAt: string; nextCursor: stri
 /** GET /lobby/stats: how many search, play and wait in each way to play, numbers only. Older servers answer 404. */
 export type LobbyStats = {
   modes?: Partial<Record<"ranked" | "quick" | "friend" | "sealed" | "practice", { queued?: number; playing?: number; waiting?: number }>>;
-  tournament?: { registering?: number };
   updatedAt?: string;
 };
 
@@ -661,7 +693,8 @@ export type TournamentSummary = {
   /** Its tables may be watched (#1278). */
   allowSpectators?: boolean;
 };
-export type TournamentList = { tournaments: TournamentSummary[]; nextCursor?: string | null };
+/** A page of 20 at most; `nextCursor` goes back as it is for the next one. */
+export type TournamentList = { tournaments: TournamentSummary[]; hasMore?: boolean; nextCursor?: string | null };
 /** One table of one round. A bye has no second player; `outcome` is empty until the result is in. */
 export type TournamentPairing = {
   round: number;

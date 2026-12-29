@@ -62,6 +62,11 @@ export type ObjectAction = {
   repeatPlays?: ObjectAction[];
   /** For targets that must go together (`targetGroupConstraint`): each one's might and whose it is, as the table shows them. */
   targetUnits?: Record<string, { might: number; player?: string }>;
+  /**
+   * For an assembly of 武装 that 发条魔灵 made a unit: paid for as ever, it goes on nothing, neither on another unit nor on
+   * itself, which the server lists too (CN 818.1.c.2, 435.1.h.1).
+   */
+  staysOff?: boolean;
   /** For a unit with several ways to move (`joinMoves`): what going to each place is sent with. */
   ways?: Record<string, Pick<ObjectAction, "requirement" | "requiredCosts">>;
   /** Prefix of a declared extra power amount the player may add (e.g. "ADDITIONAL_POWER:"). */
@@ -113,13 +118,10 @@ export function powerFrom(req: Record<string, any> | undefined, chosen: string[]
 /** The color power must have, e.g. "红色" or "红/紫色"; empty when any will do. */
 export const powerTraitLabel = (traits: string[]) => (traits.length ? `${traits.map((t) => TRAIT_LABEL[t] ?? t).join("/")}色` : "");
 
-/**
- * Power from recycle choices regardless of trait, for generic costs such as targeting taxes. A rune tapped for mana brings
- * none, though the server puts 1 beside those an ability offers.
- */
+/** Power from recycle choices regardless of trait, for generic costs such as targeting taxes. A rune tapped for mana brings none. */
 export function anyPowerFrom(req: Record<string, any> | undefined, chosen: string[]) {
   const byChoice: PowerByChoice = req?.paymentResourcePowerByChoice ?? {};
-  return chosen.reduce((n, id) => n + (isTap(id) ? 0 : byChoice[id]?.power ?? 0), 0);
+  return chosen.reduce((n, id) => n + (byChoice[id]?.power ?? 0), 0);
 }
 
 /** A rune with no tap choice is already tapped, so recycling it first throws no mana away. */
@@ -400,17 +402,13 @@ function destinationStep(choices: Choice[] | undefined, label: string): ActionSt
   return [{ key: "destination", role: "destination", label, required: true, choices }];
 }
 
-/** The power of any colour an effect takes in place of the card's own cost (曼舞手雷 again, 魔腾 out of banishment): the server only says it in words. */
-const replacedCost = (req: Record<string, any>) => Number(/ · 以 (\d+) 通用符能替换基础费用/.exec(req.effectPlayReason ?? "")?.[1] ?? 0);
-
 function costLabel(req: Record<string, any>) {
   const parts: string[] = [];
   const mana = req.minimumManaCost ?? req.manaCost;
   if (typeof mana === "number" && mana > 0) parts.push(`${mana} 法力`);
   for (const [trait, n] of Object.entries(req.powerCostByTrait ?? {})) parts.push(`${n} ${traitColor(trait)}符能`);
-  const way = wayCost(req);
-  const power = way ? way.power : replacedCost(req) || (req.printedPowerCost ?? req.powerCost);
-  if (typeof power === "number" && power > 0) parts.push(`${power} ${powerTraitLabel(way?.traits ?? [])}符能`);
+  const power = req.minimumPowerCost ?? req.powerCost;
+  if (typeof power === "number" && power > 0) parts.push(`${power} ${powerTraitLabel(wayCost(req)?.traits ?? [])}符能`);
   if (typeof req.experienceCost === "number" && req.experienceCost > 0) parts.push(`${req.experienceCost} 经验`);
   return parts.join(" + ");
 }
@@ -455,7 +453,7 @@ function alternativeCostLabel(req: Record<string, any>) {
  */
 const wayOf = (req: Record<string, any> = {}): string[] => [req.flowCostChoiceId, req.normalGraveyardPlayChoiceId, req.spellManaAlternativeCostChoiceId].filter(Boolean);
 
-/** The price of a way other than the printed cost, whose power the printed fields do not give: 流转, or a card's own out of the graveyard (不死军团). */
+/** The price of a way other than the printed cost, whose colors the printed fields do not give: 流转, or a card's own out of the graveyard (不死军团). */
 const wayCost = (req: Record<string, any>): { power: number; traits: string[] } | undefined =>
   req.graveyardPlayCost ?? [...(req.flowCostChoices ?? []), ...(req.spellManaAlternativeCostChoices ?? [])].find((c) => wayOf(req).includes(c.id));
 
@@ -667,7 +665,12 @@ export function objectActions(prompt: Prompt | null, objects: Record<string, Gam
   const map = new Map<string, ObjectAction[]>();
   const add = (a: ObjectAction) => {
     const list = map.get(a.sourceObjectId) ?? [];
-    list.push({ ...a, promptId: prompt?.promptId, targetUnits: a.requirement?.targetGroupConstraint && unitsToTarget(a.steps, objects) });
+    list.push({
+      ...a,
+      promptId: prompt?.promptId,
+      targetUnits: a.requirement?.targetGroupConstraint && unitsToTarget(a.steps, objects),
+      staysOff: isAssembly(a) && objects[a.sourceObjectId]?.tags?.includes("CARD_TYPE:UNIT"),
+    });
     map.set(a.sourceObjectId, list);
   };
   for (const candidate of prompt?.candidates ?? []) {
@@ -732,23 +735,22 @@ const NO_FEE = /^(ENTER_READY_CANNOT_MOVE|EXHAUST_LEGEND|EXHAUST_FRIENDLY_UNIT|D
 
 /**
  * Whether a card can be played in a way that takes mana or power: by its price at one of its places, by an extra cost the
- * player may choose or do without, by any amount of power on top (时空断裂), or by a target with 法盾. That last one goes by
- * the card's text too, as the table does not show it on every unit that has it (踏苔蜥 from its level).
+ * player may choose or do without, by any amount of power on top (时空断裂), or by a target with 法盾. The server gives the
+ * price of every 法盾, also of a unit there is not the power for, which cannot be chosen.
  */
-function mayCost({ requirement: req = {}, optionalCosts, variablePower, steps }: ObjectAction, objects: Record<string, GameObject>, me: string) {
-  const prices = [req.minimumManaCost ?? req.manaCost, ...Object.values(req.manaCostByDestination ?? {}), req.printedPowerCost, req.minimumPrintedPowerShortfall, wayCost(req)?.power, replacedCost(req)];
-  if (variablePower || prices.some((n) => Number(n) > 0) || optionalCosts.some((c) => !NO_FEE.test(c.id))) return true;
-  const theirs = (o?: GameObject) => o && (o.controllerId ?? o.ownerId) !== me && ["BASE", "BATTLEFIELD"].includes(o.location?.zone);
-  const aimed = steps.some((s) => s.role === "target" && s.choices.some((c) => theirs(objects[c.id])));
-  return aimed && Object.values(objects).some((o) => theirs(o) && (o.tags?.some((t) => t.startsWith("法盾")) || cardInfo(o.cardNo)?.effect?.includes("法盾")));
+function mayCost({ requirement: req = {}, steps, optionalCosts, variablePower }: ObjectAction) {
+  const wards: Record<string, number> = req.targetPayment?.spellshieldTaxPowerByTargetObjectId ?? {};
+  const targets = steps.flatMap((s) => (s.role === "target" ? s.choices : []));
+  const prices = [req.minimumManaCost, ...Object.values(req.manaCostByDestination ?? {}), req.minimumPowerCost, ...targets.map(({ id }) => wards[id])];
+  return variablePower || prices.some((n) => Number(n) > 0) || optionalCosts.some((c) => !NO_FEE.test(c.id));
 }
 
 /**
  * The actions without the refusals that say nothing of their own: those the server would turn down, as a fee of nothing
  * cannot be refused (CN 445.1.b), and all of them where the play can be left out as it is (`skippable`), which ends the same.
  */
-export function onOffer(actions: Map<string, ObjectAction[]>, objects: Record<string, GameObject>, me: string, skippable = false) {
-  return new Map([...actions].map(([id, list]) => [id, list.filter((a) => a.cmdType !== "REFUSE_PLAY_PAYMENT" || (!skippable && mayCost(a, objects, me)))]));
+export function onOffer(actions: Map<string, ObjectAction[]>, skippable = false) {
+  return new Map([...actions].map(([id, list]) => [id, list.filter((a) => a.cmdType !== "REFUSE_PLAY_PAYMENT" || (!skippable && mayCost(a)))]));
 }
 
 /**

@@ -969,7 +969,19 @@
             "if (hasSource)",
             "EquipmentControl = new(original, underlying,",
             "TryAttachEquipment(",
-            "active.LastOrDefault()?.ControllerId ?? lease.UnderlyingControllerId"
+            "EquipmentControl = active.Length == 0 ? null : lease with { Grants = active }",
+            "LayeredControlController(remaining, lease.UnderlyingControllerId)"
+          ]
+        },
+        {
+          "path": "src/Riftbound.Engine/CoreRuleEngine.UnitControl.cs",
+          "member": "LayeredControlController",
+          "contains": [
+            "card.UnitControl?.Grants?.LastOrDefault()",
+            "card.EquipmentControl?.Grants?.LastOrDefault()",
+            "unit.CreatedAtTick >= equipment.CreatedAtTick",
+            "equipment?.ControllerId ?? card.UnitControl?.UnderlyingControllerId",
+            "?? card.EquipmentControl?.UnderlyingControllerId ?? fallback"
           ]
         },
         {
@@ -1012,10 +1024,39 @@
           ]
         },
         {
-          "path": "src/Riftbound.Engine/MatchSession.cs",
+          "path": "src/Riftbound.Engine/CoreRuleEngine.Tempered.cs",
+          "member": "QueueTempered",
           "contains": [
-            "item.TurnUnitPlayDraw is not null || item.Tempered is not null",
-            "trigger.TurnUnitPlayDraw is not null || trigger.Tempered is not null"
+            "new TriggerQueueItemState(StackObjectRules.TriggerId(\"tempered\", result.State.Tick, new { index, context.Unit }),",
+            "observed.Controller, context.Unit.ObjectId, TemperedEffect, ev.Kind)",
+            "queue.Add(trigger)"
+          ]
+        },
+        {
+          "path": "src/Riftbound.Engine/StackObjectRules.cs",
+          "member": "TriggerId",
+          "contains": [
+            "=> $\"{kind}-{tick}-{MatchStateHasher.HashValue(occurrence)}\";"
+          ]
+        },
+        {
+          "path": "src/Riftbound.Engine/MatchSession.cs",
+          "member": "BuildStackItemSnapshotView",
+          "contains": [
+            "|| item.TurnUnitPlayDraw is not null",
+            "? VisiblePublicSkillSourceObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId)",
+            "|| item.Tempered is not null",
+            "? VisibleObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId) : item.SourceObjectId;"
+          ]
+        },
+        {
+          "path": "src/Riftbound.Engine/MatchSession.cs",
+          "member": "OrderTriggerSourceObjectIdForViewer",
+          "contains": [
+            "|| trigger.TurnUnitPlayDraw is not null",
+            "return VisiblePublicSkillSourceObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);",
+            "|| trigger.Tempered is not null ||",
+            "return VisibleObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);"
           ]
         }
       ],
@@ -1088,7 +1129,19 @@
             "if (hasSource)",
             "EquipmentControl = new(original, underlying,",
             "TryAttachEquipment(",
-            "active.LastOrDefault()?.ControllerId ?? lease.UnderlyingControllerId"
+            "EquipmentControl = active.Length == 0 ? null : lease with { Grants = active }",
+            "LayeredControlController(remaining, lease.UnderlyingControllerId)"
+          ]
+        },
+        {
+          "path": "src/Riftbound.Engine/CoreRuleEngine.UnitControl.cs",
+          "member": "LayeredControlController",
+          "contains": [
+            "card.UnitControl?.Grants?.LastOrDefault()",
+            "card.EquipmentControl?.Grants?.LastOrDefault()",
+            "unit.CreatedAtTick >= equipment.CreatedAtTick",
+            "equipment?.ControllerId ?? card.UnitControl?.UnderlyingControllerId",
+            "?? card.EquipmentControl?.UnderlyingControllerId ?? fallback"
           ]
         },
         {
@@ -1131,10 +1184,39 @@
           ]
         },
         {
-          "path": "src/Riftbound.Engine/MatchSession.cs",
+          "path": "src/Riftbound.Engine/CoreRuleEngine.Tempered.cs",
+          "member": "QueueTempered",
           "contains": [
-            "item.TurnUnitPlayDraw is not null || item.Tempered is not null",
-            "trigger.TurnUnitPlayDraw is not null || trigger.Tempered is not null"
+            "new TriggerQueueItemState(StackObjectRules.TriggerId(\"tempered\", result.State.Tick, new { index, context.Unit }),",
+            "observed.Controller, context.Unit.ObjectId, TemperedEffect, ev.Kind)",
+            "queue.Add(trigger)"
+          ]
+        },
+        {
+          "path": "src/Riftbound.Engine/StackObjectRules.cs",
+          "member": "TriggerId",
+          "contains": [
+            "=> $\"{kind}-{tick}-{MatchStateHasher.HashValue(occurrence)}\";"
+          ]
+        },
+        {
+          "path": "src/Riftbound.Engine/MatchSession.cs",
+          "member": "BuildStackItemSnapshotView",
+          "contains": [
+            "|| item.TurnUnitPlayDraw is not null",
+            "? VisiblePublicSkillSourceObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId)",
+            "|| item.Tempered is not null",
+            "? VisibleObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId) : item.SourceObjectId;"
+          ]
+        },
+        {
+          "path": "src/Riftbound.Engine/MatchSession.cs",
+          "member": "OrderTriggerSourceObjectIdForViewer",
+          "contains": [
+            "|| trigger.TurnUnitPlayDraw is not null",
+            "return VisiblePublicSkillSourceObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);",
+            "|| trigger.Tempered is not null ||",
+            "return VisibleObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);"
           ]
         }
       ],
@@ -1207,7 +1289,19 @@
             "if (hasSource)",
             "EquipmentControl = new(original, underlying,",
             "TryAttachEquipment(",
-            "active.LastOrDefault()?.ControllerId ?? lease.UnderlyingControllerId"
+            "EquipmentControl = active.Length == 0 ? null : lease with { Grants = active }",
+            "LayeredControlController(remaining, lease.UnderlyingControllerId)"
+          ]
+        },
+        {
+          "path": "src/Riftbound.Engine/CoreRuleEngine.UnitControl.cs",
+          "member": "LayeredControlController",
+          "contains": [
+            "card.UnitControl?.Grants?.LastOrDefault()",
+            "card.EquipmentControl?.Grants?.LastOrDefault()",
+            "unit.CreatedAtTick >= equipment.CreatedAtTick",
+            "equipment?.ControllerId ?? card.UnitControl?.UnderlyingControllerId",
+            "?? card.EquipmentControl?.UnderlyingControllerId ?? fallback"
           ]
         },
         {
@@ -1250,10 +1344,39 @@
           ]
         },
         {
-          "path": "src/Riftbound.Engine/MatchSession.cs",
+          "path": "src/Riftbound.Engine/CoreRuleEngine.Tempered.cs",
+          "member": "QueueTempered",
           "contains": [
-            "item.TurnUnitPlayDraw is not null || item.Tempered is not null",
-            "trigger.TurnUnitPlayDraw is not null || trigger.Tempered is not null"
+            "new TriggerQueueItemState(StackObjectRules.TriggerId(\"tempered\", result.State.Tick, new { index, context.Unit }),",
+            "observed.Controller, context.Unit.ObjectId, TemperedEffect, ev.Kind)",
+            "queue.Add(trigger)"
+          ]
+        },
+        {
+          "path": "src/Riftbound.Engine/StackObjectRules.cs",
+          "member": "TriggerId",
+          "contains": [
+            "=> $\"{kind}-{tick}-{MatchStateHasher.HashValue(occurrence)}\";"
+          ]
+        },
+        {
+          "path": "src/Riftbound.Engine/MatchSession.cs",
+          "member": "BuildStackItemSnapshotView",
+          "contains": [
+            "|| item.TurnUnitPlayDraw is not null",
+            "? VisiblePublicSkillSourceObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId)",
+            "|| item.Tempered is not null",
+            "? VisibleObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId) : item.SourceObjectId;"
+          ]
+        },
+        {
+          "path": "src/Riftbound.Engine/MatchSession.cs",
+          "member": "OrderTriggerSourceObjectIdForViewer",
+          "contains": [
+            "|| trigger.TurnUnitPlayDraw is not null",
+            "return VisiblePublicSkillSourceObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);",
+            "|| trigger.Tempered is not null ||",
+            "return VisibleObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);"
           ]
         }
       ],
@@ -1326,7 +1449,19 @@
             "if (hasSource)",
             "EquipmentControl = new(original, underlying,",
             "TryAttachEquipment(",
-            "active.LastOrDefault()?.ControllerId ?? lease.UnderlyingControllerId"
+            "EquipmentControl = active.Length == 0 ? null : lease with { Grants = active }",
+            "LayeredControlController(remaining, lease.UnderlyingControllerId)"
+          ]
+        },
+        {
+          "path": "src/Riftbound.Engine/CoreRuleEngine.UnitControl.cs",
+          "member": "LayeredControlController",
+          "contains": [
+            "card.UnitControl?.Grants?.LastOrDefault()",
+            "card.EquipmentControl?.Grants?.LastOrDefault()",
+            "unit.CreatedAtTick >= equipment.CreatedAtTick",
+            "equipment?.ControllerId ?? card.UnitControl?.UnderlyingControllerId",
+            "?? card.EquipmentControl?.UnderlyingControllerId ?? fallback"
           ]
         },
         {
@@ -1369,10 +1504,39 @@
           ]
         },
         {
-          "path": "src/Riftbound.Engine/MatchSession.cs",
+          "path": "src/Riftbound.Engine/CoreRuleEngine.Tempered.cs",
+          "member": "QueueTempered",
           "contains": [
-            "item.TurnUnitPlayDraw is not null || item.Tempered is not null",
-            "trigger.TurnUnitPlayDraw is not null || trigger.Tempered is not null"
+            "new TriggerQueueItemState(StackObjectRules.TriggerId(\"tempered\", result.State.Tick, new { index, context.Unit }),",
+            "observed.Controller, context.Unit.ObjectId, TemperedEffect, ev.Kind)",
+            "queue.Add(trigger)"
+          ]
+        },
+        {
+          "path": "src/Riftbound.Engine/StackObjectRules.cs",
+          "member": "TriggerId",
+          "contains": [
+            "=> $\"{kind}-{tick}-{MatchStateHasher.HashValue(occurrence)}\";"
+          ]
+        },
+        {
+          "path": "src/Riftbound.Engine/MatchSession.cs",
+          "member": "BuildStackItemSnapshotView",
+          "contains": [
+            "|| item.TurnUnitPlayDraw is not null",
+            "? VisiblePublicSkillSourceObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId)",
+            "|| item.Tempered is not null",
+            "? VisibleObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId) : item.SourceObjectId;"
+          ]
+        },
+        {
+          "path": "src/Riftbound.Engine/MatchSession.cs",
+          "member": "OrderTriggerSourceObjectIdForViewer",
+          "contains": [
+            "|| trigger.TurnUnitPlayDraw is not null",
+            "return VisiblePublicSkillSourceObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);",
+            "|| trigger.Tempered is not null ||",
+            "return VisibleObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);"
           ]
         }
       ],
@@ -1929,7 +2093,10 @@
             "targets.SequenceEqual(item.TargetObjectIds)",
             "command.CompletedTick == confirmations[0].Tick",
             "unit event targets differ from original accepted confirmation",
-            "if (item.TargetGenerations is null)",
+            "if (item.TargetGenerations is null || item.PermanentPlayTargetsPending && !paying)",
+            "payment.ResolvingStackItemId == item.StackItemId",
+            "payment.PaymentWindow is CoreRuleEngine.TriggerTargetCostWindow or CoreRuleEngine.TriggerCostWindow",
+            "var kind = paying ? \"PAYMENT_WINDOW_OPENED\" : \"TRIGGER_CONFIRMED\"",
             "record.Tick <= frame.Tick",
             "command.CompletedTick == record.Tick"
           ]

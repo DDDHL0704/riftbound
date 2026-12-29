@@ -281,6 +281,7 @@ public sealed class UdyrBoonModeActivationTests
         Assert.Equal(new ObjectBinding(image, generation), item.SimpleActivation.ConsumedSourceBoon);
         if (selfTarget) {
             Assert.Equal(generation, item.TargetGenerations![image]);
+            Assert.Equal(new ObjectBinding(image, generation), Assert.Single(item.DepartedTokenTargets!).Target);
             Assert.Equal(P6TokenFactoryCatalog.ImageTokenCardNo, item.SimpleActivation.TargetTokenFactories![image]);
         }
         await game.ColdCheckpoint(); await game.Top();

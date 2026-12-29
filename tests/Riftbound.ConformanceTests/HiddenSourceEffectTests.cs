@@ -13,6 +13,52 @@ namespace Riftbound.ConformanceTests;
 // the ids inside longer texts taken apart.
 public sealed class HiddenSourceEffectTests
 {
+    [Theory]
+    [InlineData("R", "OTHER")]
+    [InlineData("FIELD-1", "FIELD-10")]
+    public async Task HiddenRuneDoesNotRenameTheContestedBattlefield(string rune, string field)
+    {
+        var state = Put(Create(), rune, "OGN·089/298", "P1", "RUNE_DECK");
+        if (field != "OTHER") state = Put(state, field, "OGN·278/298", "P2", "BATTLEFIELD", field);
+        state = LocalDestructionRecallTests.At(state, "ENEMY", "P2", "BATTLEFIELD", field);
+        var game = new Driver(state);
+        await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:" + field, []));
+        Assert.Equal(field, game.State.SpellDuelState.BattlefieldObjectId);
+        await game.ColdCheckpoint();
+        foreach (var viewer in new[] { "P2", ProjectionViewers.Spectator })
+        {
+            var tasks = Snapshot(game.State, viewer)["timing"]!["battlefieldTasks"]!.AsArray();
+            Assert.Equal(["task:start-spell-duel:" + field, "task:start-battle:" + field],
+                tasks.Select(task => task!["taskId"]!.GetValue<string>()).ToArray());
+        }
+    }
+
+    [Fact]
+    public async Task ReturningMaskedAttendantBeforeItsCopyResolvesKeepsBothPublicImageIds()
+    {
+        const string source = "P1-MAIN-UNL-081-219-01";
+        var state = Put(Create(), source, MaskedAttendantTests.Card, "P1", "HAND");
+        var game = new Driver(Put(state, "BOUNCE", "OGN·104/298", "P1", "HAND"));
+        await game.Act("P1", new PlayCardCommand(source, MaskedAttendantTests.Card, [], Destination: "BASE"));
+        await game.Top();
+        var images = MaskedAttendantTests.Images(game.State).Select(card => card.ObjectId).ToArray();
+        Assert.Equal([source + "-TOKEN-001", source + "-TOKEN-002"], images);
+        await game.Act("P1", new PlayCardCommand("BOUNCE", "OGN·104/298", [source]));
+        await game.Top();
+        Assert.Contains(source, game.State.PlayerZones["P1"].Hand);
+        await game.ColdCheckpoint();
+        await game.Top();
+
+        var events = game.Events().Where(row => row.Event.Kind == "UNIT_COPY_RESOLVED").Select(row => row.Event).ToArray();
+        foreach (var viewer in new[] { "P1", "P2", ProjectionViewers.Spectator })
+        {
+            var seen = GameEventObjectRefProjector.ProjectEvents(events, game.State, viewer);
+            Assert.All(seen, e => Assert.Equal(viewer == "P1" ? source : "HIDDEN", e.Payload["sourceObjectId"]));
+            Assert.Equal(images, seen.Select(e => Assert.IsType<string>(e.Payload["targetObjectId"])).Order());
+        }
+        await game.Replay();
+    }
+
     // OGN·031 狂暴龙怪：当你打出我时，你在本回合内打出的下一个法术费用减少5。
     // RAD·061 艾克：让一名友方单位返回其所属的手牌，作为打出我的额外费用。
     [Fact]

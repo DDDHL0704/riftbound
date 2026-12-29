@@ -5,6 +5,18 @@ public static partial class MatchRecoveryValidator
     private static void ValidateInstructionCostHistory(MatchState state, IReadOnlyList<RecoveredCommand> commands,
         IReadOnlyList<RecoveredEvent> events, List<string> errors)
     {
+        foreach (var item in state.StackItems)
+        {
+            if (item.EmpowerActivation is not { DestructionCost: { TokenFactoryCardNo: not null } cost } paid) continue;
+            // A replacement choice can publish payment later than activation. Its ID still names the original payment.
+            var paymentId = PaymentCostRules.BuildPaymentId(paid.AcquiredTick, "ACTIVATE_ABILITY", item.ControllerId, item.SourceObjectId);
+            if (!events.Any(e => e.Event.Kind == "COST_PAID"
+                && TryReadObjectString(e.Event.Payload, "paymentId", out var payment) && payment == paymentId
+                && TryReadObjectString(e.Event.Payload, "sourceObjectId", out var source) && source == item.SourceObjectId
+                && TryReadStringList(e.Event.Payload, "destroyedAdditionalCostTargetObjectIds", out var ids)
+                && ids is [var id] && id == cost.Unit.ObjectId))
+                errors.Add("empower destruction cost differs from original payment");
+        }
         var captured = state.StackItems.Select(i => (Id: i.StackItemId, Source: i.SourceObjectId,
                 Controller: i.ControllerId, Context: i.UnitEvent, IsStack: true))
             .Concat(state.TriggerQueue.Select(i => (Id: i.TriggerId, Source: i.SourceObjectId,

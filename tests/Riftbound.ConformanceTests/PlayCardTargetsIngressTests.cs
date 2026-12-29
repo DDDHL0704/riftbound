@@ -37,7 +37,8 @@ public sealed class PlayCardTargetsIngressTests
         var before = Observe(setup);
         var result = await setup.Session.SubmitAsync(setup.Actor, intentId,
             GameCommandJsonMapper.Map(raw), raw, default);
-        AssertRejectedAtIngress(setup, result, before);
+        AssertRejectedAtIngress(setup, result, before, shape is "empty-element" or "blank-element" or "original-frontier" or "mixed-blank"
+            ? ErrorCodes.InvalidTarget : ErrorCodes.InvalidPayload);
 
         // Recovery audits rejected rows too. Do not replace that independent
         // check with a successful replay of a cleaned or rewritten command.
@@ -82,7 +83,7 @@ public sealed class PlayCardTargetsIngressTests
         var before = Observe(setup);
         var result = await setup.Session.SubmitAsync(setup.Actor, "stale-invalid-targets",
             GameCommandJsonMapper.Map(raw), raw, default);
-        AssertRejectedAtIngress(setup, result, before);
+        AssertRejectedAtIngress(setup, result, before, ErrorCodes.InvalidTarget);
         await AssertColdOriginalReplay(setup);
     }
 
@@ -152,7 +153,7 @@ public sealed class PlayCardTargetsIngressTests
         WriteEvidence("blank-" + (cardNo.StartsWith("OGN", StringComparison.Ordinal) ? "old-warfare" : "n15"),
             new { initial, raw, result.Accepted, result.ErrorCode, result.State, result.Events, journal.Entries, engine.Calls });
         Assert.False(result.Accepted);
-        Assert.Equal(ErrorCodes.InvalidPayload, result.ErrorCode);
+        Assert.Equal(ErrorCodes.InvalidTarget, result.ErrorCode);
         Assert.Empty(result.Events);
         Assert.Same(committed, result.State);
         Assert.Same(committed, session.CommittedState());
@@ -194,10 +195,10 @@ public sealed class PlayCardTargetsIngressTests
                 ["TARGET-SPELL"] = new("TARGET-SPELL", cardNo: cardNo, ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.SpellCard]) } };
     }
 
-    private static void AssertRejectedAtIngress(Setup setup, ResolutionResult result, Observation before)
+    private static void AssertRejectedAtIngress(Setup setup, ResolutionResult result, Observation before, string expectedCode)
     {
         Assert.False(result.Accepted);
-        Assert.Equal(ErrorCodes.InvalidPayload, result.ErrorCode);
+        Assert.Equal(expectedCode, result.ErrorCode);
         Assert.Same(setup.Current.State, result.State);
         Assert.Empty(result.Events);
         Assert.Equal(before, Observe(setup));

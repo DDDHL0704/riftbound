@@ -103,6 +103,10 @@ public sealed partial class CoreRuleEngine
             || targets.Distinct(StringComparer.Ordinal).Count() != targets.Count
             || targets.Where((id, index) => !IsBorrowedExhaustTarget(state, intent.PlayerId, id, ability.Spec, source.ObjectId, index)).Any())
             return RejectWithCorePrompts(state, "请选择技能要求的不同合法目标。", ErrorCodes.InvalidTarget);
+        var objectTargets = BorrowedExhaustRules.TargetsPlayer(ability.Spec) ? [] : targets;
+        var targetGenerations = CaptureTargetGenerations(state, objectTargets);
+        var factories = objectTargets.Where(id => TokenObjectRules.IsToken(state.CardObjects[id]))
+            .ToDictionary(id => id, id => state.CardObjects[id].TokenFactoryCardNo ?? state.CardObjects[id].CardNo!, StringComparer.Ordinal);
         var requested = NormalizeOptionalCosts(command.OptionalCosts);
         var discardsHandCard = ability.Spec.DiscardsEquipmentAsCost || ability.Spec.DiscardsHandCardAsCost;
         if (!TryExtractRenektonPlayPayment(requested, out var withoutRenekton, out var renekton)
@@ -183,11 +187,6 @@ public sealed partial class CoreRuleEngine
         var destroyedOwners = new List<string>();
         var rngCursor = state.RngCursor;
         var borrowerDestroyedAsCost = false;
-        // All targets bind before nonstandard costs can change their zones.
-        var objectTargets = BorrowedExhaustRules.TargetsPlayer(ability.Spec) ? [] : targets;
-        var targetGenerations = objectTargets.ToDictionary(id => id, id => cards[id].ObjectGeneration, StringComparer.Ordinal);
-        var factories = objectTargets.Where(id => TokenObjectRules.IsToken(cards[id]))
-            .ToDictionary(id => id, id => cards[id].TokenFactoryCardNo ?? cards[id].CardNo!, StringComparer.Ordinal);
         var borrowerWasOnBattlefield = zones.Values.Any(z => z.Battlefields.Contains(source.ObjectId, StringComparer.Ordinal));
         var context = new BorrowedExhaustContext(BorrowedExhaustRules.Capture(source, ability.BorrowerText),
             BorrowedExhaustRules.Capture(cards[ability.Donor.ObjectId], ability.DonorText), ability.Spec.Index,
@@ -229,7 +228,7 @@ public sealed partial class CoreRuleEngine
             var costItem = new StackItemState($"cost-{state.Tick + 1}-{source.ObjectId}-BORROWED",
                 intent.PlayerId, source.ObjectId, BorrowedExhaustRules.Effect,
                 source.CardNo ?? context.Borrower.PhysicalCardNo, []);
-            var removal = ResolveFieldDestructions(state, zones, cards, costItem, new HashSet<string>(),
+            var removal = ResolveFieldDestructions(state, zones, cards, costItem,
                 state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), payment.RunePools,
                 objectLocations: locations, explicitDestroyObjectIds: new HashSet<string> { source.ObjectId });
             if (removal.Events.Count == 0)
@@ -249,7 +248,7 @@ public sealed partial class CoreRuleEngine
             borrowerDestroyedAsCost = id == source.ObjectId;
             var costItem = new StackItemState($"cost-{state.Tick + 1}-{source.ObjectId}-BORROWED-FRIEND",
                 intent.PlayerId, source.ObjectId, BorrowedExhaustRules.Effect, context.Borrower.PhysicalCardNo, []);
-            var removal = ResolveFieldDestructions(state, zones, cards, costItem, new HashSet<string>(),
+            var removal = ResolveFieldDestructions(state, zones, cards, costItem,
                 state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), payment.RunePools,
                 objectLocations: locations, explicitDestroyObjectIds: new HashSet<string> { id });
             if (removal.Events.Count == 0)
@@ -292,7 +291,7 @@ public sealed partial class CoreRuleEngine
                 source, destructionTriggers, destroyedOwners, borrowerDestroyedAsCost);
         if (!ability.Spec.DestroysSourceAsCost && !borrowerDestroyedAsCost && cards.ContainsKey(source.ObjectId))
             cards[source.ObjectId] = ExhaustForInstruction(zones, cards, source);
-        var item = new StackItemState($"STACK-{state.Tick + 1}-{source.ObjectId}-BORROWED", intent.PlayerId,
+        var item = new StackItemState(StackObjectRules.ActivationId(state.Tick + 1, source.ObjectId, "BORROWED"), intent.PlayerId,
             source.ObjectId, BorrowedExhaustRules.Effect, context.Borrower.PhysicalCardNo, targets,
             timingContext: StackTimingContextForNewStackItem(state)) {
             BorrowedExhaust = context,
@@ -380,7 +379,6 @@ public sealed partial class CoreRuleEngine
             return ResolveSkillScoreStack(state, item, spec.ScoreAmount, BorrowedExhaustRules.Effect, "获得的得分技能结算");
         var cards = state.CardObjects.ToDictionary();
         var zones = NormalizeZonesForSeats(state);
-        var destroyed = new HashSet<string>(StringComparer.Ordinal);
         var events = new List<GameEvent> { new("ABILITY_RESOLVED", c.Native ? "横置技能结算" : "获得的技能结算", new Dictionary<string, object?> {
             ["sourceObjectId"] = item.SourceObjectId, ["stackItemId"] = item.StackItemId }) };
         if (spec.Kind == "CREATE_GOLD")
@@ -397,7 +395,7 @@ public sealed partial class CoreRuleEngine
             if (!cards.TryGetValue(c.Borrower.Object.ObjectId, out var self)
                 || self.ObjectGeneration != c.Borrower.Object.Generation || !IsObjectOnField(zones, self.ObjectId))
                 return NoopStackResolutionResult(state) with { Events = events };
-            var removal = ResolveFieldDestructions(state, zones, cards, item, new HashSet<string>(),
+            var removal = ResolveFieldDestructions(state, zones, cards, item,
                 state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), state.RunePools,
                 objectLocations: state.ObjectLocations, explicitDestroyObjectIds: new HashSet<string> { self.ObjectId },
                 explicitDestroyReason: "SKILL_EFFECT");
@@ -484,7 +482,7 @@ public sealed partial class CoreRuleEngine
                     if (baseDamage == 0) continue;
                 }
                 var amount = ApplySpellSkillDamageBonuses(current, item.ControllerId, id, baseDamage, item);
-                var damage = ApplyDamageToCardObject(current, cards, item.ControllerId, id, amount, destroyed,
+                var damage = ApplyDamageToCardObject(current, cards, item.ControllerId, id, amount,
                     state.UntilEndOfTurnEffects.Contains(PreventSpellAndSkillDamageThisTurnEffectId), PreventSpellAndSkillDamageThisTurnEffectId);
                 events.Add(new("DAMAGE_APPLIED", "获得的技能造成伤害", BuildDamagePayload(item.SourceObjectId, id, damage)));
             }
@@ -523,7 +521,7 @@ public sealed partial class CoreRuleEngine
             return NoopStackResolutionResult(state) with { CardObjects = cards, PlayerZones = zones, Events = events };
         var locations = ReconcileObjectLocations(state.ObjectLocations, zones);
         var cleanup = RunStateBasedCleanupLoop(state, zones, cards, item, state.RunePools,
-            damageTriggeredDestroyTargetObjectIds: destroyed, objectLocations: locations,
+            objectLocations: locations,
             destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn);
         events.AddRange(cleanup.Events);
         return NoopStackResolutionResult(state) with { CardObjects = cards, PlayerZones = zones, Events = events,
