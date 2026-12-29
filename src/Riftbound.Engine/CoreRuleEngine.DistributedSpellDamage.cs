@@ -16,7 +16,7 @@ public sealed partial class CoreRuleEngine
             && (item is null || StackObjectRules.ReferencesCurrentObject(state, item, id))
                 ? Math.Max(0, ResolveCurrentFieldUnitPower(state, source)) : null;
 
-    private static int DistributedSpellDamage(MatchState state, string player,
+    internal static int DistributedSpellDamage(MatchState state, string player,
         CardBehaviorDefinition behavior, IReadOnlyList<string> targets, StackItemState? item = null)
         => behavior.DamageDistributionUsesFirstTargetMight ? DistributedUnitDamageMight(state, player, targets, item) ?? 0
             : checked(behavior.DamageDistributionAmount
