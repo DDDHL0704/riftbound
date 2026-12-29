@@ -42,6 +42,26 @@ public sealed class TapRuneWhilePayingTests
     }
 
     [Fact]
+    public async Task DecliningTheAltarAfterRecyclingKeepsSivirsSingleTrigger()
+    {
+        var game = await Asked("ALTAR", state => Put(state, "SIVIR", "SFD·203/221", "P1", "LEGEND"));
+        await Choose(game, "RECYCLE_RUNE:RUNE");
+        Assert.Contains(game.State.PendingRuleChoice!.Request.Options, o => o.Id == "ALTAR:ALLY:BF");
+        await game.ColdCheckpoint();
+        await Choose(game, "DECLINE");
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Contains("RUNE", game.State.PlayerZones["P1"].RuneDeck);
+        Assert.Single(game.Events(), e => e.Event.Kind == "RUNE_RECYCLED");
+        Assert.Single(game.Events(), e => e.Event.Kind == "TRIGGER_QUEUED"
+            && Equals(e.Event.Payload.GetValueOrDefault("effectKind"), "SIVIR_RUNE_RECYCLE_GOLD"));
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["SIVIR"]));
+        await game.Top();
+        Assert.Single(game.Events(), e => e.Event.Kind == "EQUIPMENT_TOKEN_CREATED");
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task TheManaOfATappedRunePaysThroughAncientStele()
     {
         var game = await Asked("LEGEND", state => Put(state, "STELE", P4ActivatedAbilityCatalog.AncientSteleCardNo, "P1", "BASE"), mana: 4);

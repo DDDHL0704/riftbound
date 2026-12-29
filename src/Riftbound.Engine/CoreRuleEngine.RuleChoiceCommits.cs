@@ -140,6 +140,15 @@ public sealed partial class CoreRuleEngine
     private static IReadOnlyList<GameEvent> UncommittedRuleChoiceEvents(IReadOnlyList<GameEvent> events,
         IReadOnlyList<RuleChoiceResourceStep> committed)
     {
+        // 回收观察只用于生成触发。暂停时尚未消费，完成外层命令时已被移除。
+        static string EventHash(GameEvent item)
+        {
+            if (item.Payload.ContainsKey("sivirRuneObservation") || item.Payload.ContainsKey("recycledCardBoonSources"))
+                item = item with { Payload = item.Payload.Where(p => p.Key is not ("sivirRuneObservation" or "recycledCardBoonSources"))
+                    .ToDictionary(p => p.Key, p => p.Value) };
+            return MatchStateHasher.HashValue(item);
+        }
+
         var remaining = events.ToList(); var cursor = 0;
         foreach (var step in committed)
         {
@@ -147,8 +156,8 @@ public sealed partial class CoreRuleEngine
             if (step.HasChildren) cursor = 0;
             foreach (var value in step.Events)
             {
-                var expected = MatchStateHasher.HashValue(value);
-                var index = remaining.FindIndex(cursor, candidate => MatchStateHasher.HashValue(candidate) == expected);
+                var expected = EventHash(value);
+                var index = remaining.FindIndex(cursor, candidate => EventHash(candidate) == expected);
                 if (index < 0) throw new InvalidOperationException("Completed resource event prefix no longer matches its command.");
                 remaining.RemoveAt(index); cursor = index;
             }

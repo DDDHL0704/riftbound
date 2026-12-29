@@ -118,7 +118,7 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         Assert.Equal(1, game.State.RunePools["P1"].PaidPowerThisTurn);
     }
 
-    private static async Task<(Driver Game, string Gold)> StealAnimatedGold(bool grantBoon)
+    private static MatchState AnimatedGoldSetup(bool grantBoon)
     {
         var state = AttachedEquipmentControlTests.WithAkshan(OriannaLegendEquipmentUnitTests.Position())
             with { TurnPlayerId = "P1", ActivePlayerId = "P1" };
@@ -128,7 +128,12 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         state = Put(state, "BLADE", "SFD·178/221", "P2", "BASE");
         for (var i = 0; i < 3; i++) state = Put(state, "Y" + i, "UNL-R06", "P2", "BASE");
         if (grantBoon) state = Put(state, "COMBO", "RAD·121/167", "P1", "HAND");
-        var game = new Driver(Boon(state, "ENEMY"));
+        return Boon(state, "ENEMY");
+    }
+
+    private static async Task<(Driver Game, string Gold)> StealAnimatedGold(bool grantBoon)
+    {
+        var game = new Driver(AnimatedGoldSetup(grantBoon));
         await game.Act("P1", new ActivateAbilityCommand("GYRO", "RAD_022_EXHAUST_CREATE_GOLD", []));
         await game.Top();
         var gold = Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo is { } no
@@ -148,6 +153,58 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         await game.Act("P1", new EndTurnCommand());
         await AttachedEquipmentControlTests.Steal(game, gold);
         return (game, gold);
+    }
+
+    [Fact]
+    public async Task NestedGoldKeepsTheShearsTriggerWhileTheOuterReplacementWaits()
+    {
+        var state = Put(AnimatedGoldSetup(true), "OTHER-LEGEND", "RAD·145/167", "P2", "LEGEND");
+        var game = new Driver(Put(state, "OTHER-GYRO", "RAD·022/167", "P2", "BASE"));
+        async Task<string> MakeGold(string player, string gyro)
+        {
+            await game.Act(player, new ActivateAbilityCommand(gyro, "RAD_022_EXHAUST_CREATE_GOLD", []));
+            await game.Top();
+            return Assert.Single(game.State.CardObjects.Values, c => c.OwnerId == player && c.TokenFactoryCardNo is { } no
+                && P6TokenFactoryCatalog.TryGetByCardNo(no, out var token) && token.TokenFamilyName == "金币").ObjectId;
+        }
+
+        var outer = await MakeGold("P1", "GYRO");
+        await game.Act("P1", new EndTurnCommand());
+        var skip = game.State.PendingCardChoice!;
+        await game.Act("P2", new ChooseCardsCommand(skip.ChoiceId, skip.ChoiceWindow, []));
+        var inner = await MakeGold("P2", "OTHER-GYRO");
+        await OriannaLegendEquipmentUnitTests.BeginMain(game);
+        await OriannaLegendEquipmentUnitTests.Select(game, outer);
+        await OriannaLegendEquipmentUnitTests.Pay(game);
+        await game.Top();
+        await game.TapRunes("P1", ["RUNE-1", "RUNE-2", "RUNE-3"]);
+        await game.Act("P1", new PlayCardCommand("COMBO", "RAD·121/167", [outer, "ENEMY"]));
+        await game.Top();
+        await game.Act("P1", new EndTurnCommand());
+        var animate = game.State.PendingCardChoice!;
+        await game.Act("P2", new ChooseCardsCommand(animate.ChoiceId, animate.ChoiceWindow, [inner]));
+        await game.TapRunes("P2", ["Y2"]);
+        var payment = game.State.PendingPayment!;
+        await game.Act("P2", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
+        await game.Top();
+        await AttachedEquipmentControlTests.Steal(game, outer);
+        await game.Act("P2", new AssembleEquipmentCommand("SHEARS", inner, ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:Y0"]));
+        await game.Top();
+        await game.Act("P2", new AssembleEquipmentCommand("BLADE", "AKSHAN",
+            ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:Y1", "DESTROY_FRIENDLY_UNIT:ENEMY"]));
+        foreach (var id in new[] { outer, inner })
+            await Choose(game, Assert.Single(game.State.PendingRuleChoice!.Request.Options,
+                o => o.Id.StartsWith("RESOURCE:" + id + ":", StringComparison.Ordinal)).Id);
+        await Choose(game, "DECLINE");
+        Assert.NotNull(game.State.PendingRuleChoice);
+        var trigger = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == inner);
+        Assert.Equal("SFD·172/221", trigger.UnitEvent!.CardNo);
+        await game.ColdCheckpoint();
+        await Choose(game, "DECLINE");
+        Assert.Single(game.Events(), e => e.Event.Kind == "TRIGGER_QUEUED"
+            && Equals(e.Event.Payload.GetValueOrDefault("triggerId"), trigger.TriggerId));
+        Assert.Equal(2, game.State.RunePools["P2"].TotalPower);
+        await game.Replay();
     }
 
     [Theory]

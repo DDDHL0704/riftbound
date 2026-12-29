@@ -26,7 +26,7 @@ public sealed partial class CoreRuleEngine
     };
     private static readonly ConditionalWeakTable<RuleChoiceFrame, List<RuleChoiceResourceStep>> ResourceSteps = new();
     private sealed record ResourceStepCapture(RuleChoiceFrame Frame, string PlayerId, string ChoiceId,
-        long Tick, JsonElement Before, int ExhaustEventStart, int FirstChild);
+        long Tick, JsonElement Before, int ExhaustEventStart, int FirstChild, int FirstNestedTrigger);
 
     private static ResourceStepCapture? BeginRuleChoiceResourceStep(MatchState before, string player, string choice)
     {
@@ -34,7 +34,7 @@ public sealed partial class CoreRuleEngine
         // Later answers move the outer completion, never the prefix of resources already committed.
         var tick = frame.AnswerTick;
         return new(frame, player, choice, tick, JsonSerializer.SerializeToElement(before with { Tick = tick - 1 }, ResourceStepJson),
-            frame.InstructionUnitEvents.Count, ResourceSteps.GetOrCreateValue(frame).Count);
+            frame.InstructionUnitEvents.Count, ResourceSteps.GetOrCreateValue(frame).Count, frame.NestedTriggers.Count);
     }
 
     private static void CompleteRuleChoiceResourceStep(ResourceStepCapture? capture, MatchState after,
@@ -50,6 +50,9 @@ public sealed partial class CoreRuleEngine
             var children = steps.GetRange(capture.FirstChild, steps.Count - capture.FirstChild);
             var baseline = JsonObject.Create(before)!;
             ApplyResourceSteps(baseline, children);
+            // 父步骤只拿到了子步骤的场面和池。入队的绝念仍在嵌套队列中，不能记成父步骤删除。
+            after = after with { TriggerQueue = after.TriggerQueue.Concat(capture.Frame.NestedTriggers.Skip(capture.FirstNestedTrigger))
+                .DistinctBy(trigger => trigger.TriggerId).ToArray() };
             before = JsonSerializer.SerializeToElement(baseline, ResourceStepJson);
             events = UncommittedRuleChoiceEvents(events, children);
         }
