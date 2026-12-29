@@ -34,7 +34,8 @@ public sealed partial class CoreRuleEngine
         IReadOnlyList<string> destroyedUnitOwnerIdsThisTurn,
         IReadOnlyList<string> untilEndOfTurnEffects,
         bool countsAsPlay = true,
-        IReadOnlyDictionary<string, int>? playerScores = null)
+        IReadOnlyDictionary<string, int>? playerScores = null,
+        string? declaredDestination = null)
     {
         var zones = playerZones[stackItem.ControllerId];
         var existingState = cardObjects.TryGetValue(stackItem.SourceObjectId, out var sourceState)
@@ -80,7 +81,7 @@ public sealed partial class CoreRuleEngine
                 stackItem.SourceObjectId,
                 behavior.CardNo,
                 playerExperience,
-                TryParseBattlefieldDestination(stackItem.Destination, out var entryBattlefieldId) ? entryBattlefieldId : null,
+                TryParseBattlefieldDestination(declaredDestination ?? stackItem.Destination, out var playBattlefieldId) ? playBattlefieldId : null,
                 countsAsPlay,
                 out var entryStaticAbilitySourceObjectId,
                 out var entryStaticAbilitySourceState,

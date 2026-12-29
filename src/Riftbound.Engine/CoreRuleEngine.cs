@@ -20805,6 +20805,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         if (behavior.PlaysSourceToBaseAsUnit)
         {
+            // CN 355.2 / DOC-18: play conditions see the declared battlefield even when entry is redirected.
+            var declaredDestination = stackItem.Destination;
             stackItem = ApplyEntryBattlefieldReplacement(state, behavior, stackItem,
                 playerZones, cardObjects, ref resolvedObjectLocations, events);
             if (!stackItem.SourceConfirmed && IsStackItemBattlefieldDestination(stackItem))
@@ -20818,7 +20820,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     state.PlayerExperience,
                     state.DestroyedUnitOwnerIdsThisTurn,
                     untilEndOfTurnEffects,
-                    events, state.PlayerScores);
+                    events, state.PlayerScores, declaredDestination);
             }
             else if (!stackItem.SourceConfirmed)
             {
@@ -26153,7 +26155,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         IReadOnlyDictionary<string, int> playerExperience,
         IReadOnlyList<string> destroyedUnitOwnerIdsThisTurn,
         IReadOnlyList<string> untilEndOfTurnEffects,
-        List<GameEvent> events, IReadOnlyDictionary<string, int> playerScores)
+        List<GameEvent> events, IReadOnlyDictionary<string, int> playerScores,
+        string? declaredDestination = null)
     {
         if (!playerZones.TryGetValue(stackItem.ControllerId, out var zones))
         {
@@ -26164,7 +26167,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             friendlyEquipmentPowerBonus, appliedEntryStaticAbility,
             appliedEntryStaticAbilitySourceObjectId, appliedEntryStaticAbilitySourceCardNo) =
             PrepareUnitEntry(playerZones, cardObjects, behavior, stackItem, turnNumber, playerExperience,
-                destroyedUnitOwnerIdsThisTurn, untilEndOfTurnEffects, playerScores: playerScores);
+                destroyedUnitOwnerIdsThisTurn, untilEndOfTurnEffects, playerScores: playerScores, declaredDestination: declaredDestination);
         cardObjects[stackItem.SourceObjectId] = unitState;
 
         playerZones[stackItem.ControllerId] = zones with
