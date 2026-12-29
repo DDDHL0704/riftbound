@@ -44,7 +44,7 @@ public static class P6BattlefieldEffectCatalog
             "BATTLEFIELD_DEFERRED_FIRST_FRIENDLY_SPELL_DRAW",
             "OGN·292/298",
             "Dream Tree first friendly-unit spell draw trigger",
-            "每回合首次：当你对此处的友方单位使用法术时，抽一张牌。",
+            "每回合首次，当玩家将此处的一名友方单位选为法术目标时，该玩家抽一张牌。",
             TriggerSurfaceKind,
             IsActivatedCommandSurface: false,
             TargetCount: 0,
