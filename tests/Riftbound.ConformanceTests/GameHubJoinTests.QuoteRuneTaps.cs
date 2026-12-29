@@ -32,7 +32,13 @@ public sealed partial class GameHubJoinTests
         var taps = runes.Select(id => "TAP_RUNE:" + id).ToArray();
         Assert.Equal(ErrorCodes.AuthenticationRequired,
             (await hub.PreviewPlayCardWithRuneTaps(state.RoomId, request, taps)).Quote.ErrorCode);
-        hub.Context.Items["riftbound:authenticatedHandle"] = "P1";
+        hub.Context.Items["riftbound:authenticatedHandle"] = "p1";
+        Assert.Equal(ErrorCodes.PlayerNotInRoom,
+            (await hub.PreviewPlayCardWithRuneTaps(state.RoomId, request, taps)).Quote.ErrorCode);
+        await hub.JoinRoom(state.RoomId, "P1");
+        // Joining refreshes the other seat. Measure only the broadcasts caused by the quote.
+        clients.GroupClient.Snapshots.Clear();
+        clients.GroupClient.Prompts.Clear();
 
         var snapshotBefore = JsonSerializer.Serialize(session.SnapshotFor("P1"));
         var initial = await hub.PreviewPlayCard(state.RoomId, request);
