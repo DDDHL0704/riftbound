@@ -148,8 +148,7 @@ public sealed class RealTriggerQueueTests
 
         Assert.True(p1Pass.Accepted, p1Pass.ErrorMessage);
         Assert.True(p2Pass.Accepted, p2Pass.ErrorMessage);
-        Assert.Empty(p2Pass.State.StackItems);
-        Assert.Equal(2, p2Pass.State.TriggerQueue.Count);
+        AssertAutomaticDeathTriggers(p2Pass);
         Assert.Equal(2, p2Pass.Events.Count(gameEvent => string.Equals(gameEvent.Kind, "DAMAGE_APPLIED", StringComparison.Ordinal)));
         Assert.Equal(2, p2Pass.Events.Count(gameEvent =>
             string.Equals(gameEvent.Kind, "UNIT_DESTROYED", StringComparison.Ordinal)
@@ -166,61 +165,20 @@ public sealed class RealTriggerQueueTests
         Assert.DoesNotContain(p2Pass.Events, gameEvent => string.Equals(gameEvent.Kind, "TRIGGER_RESOLVED", StringComparison.Ordinal));
         Assert.DoesNotContain(p2Pass.Events, gameEvent => string.Equals(gameEvent.Kind, "CARD_DRAWN", StringComparison.Ordinal));
 
-        var p1Trigger = Assert.Single(p2Pass.State.TriggerQueue, trigger =>
+        var p1Trigger = Assert.Single(p2Pass.State.StackItems, trigger =>
             string.Equals(trigger.ControllerId, "P1", StringComparison.Ordinal));
-        var p2Trigger = Assert.Single(p2Pass.State.TriggerQueue, trigger =>
+        var p2Trigger = Assert.Single(p2Pass.State.StackItems, trigger =>
             string.Equals(trigger.ControllerId, "P2", StringComparison.Ordinal));
         Assert.Equal("P1-CLEANUP-WATCHFUL-SENTINEL", p1Trigger.SourceObjectId);
         Assert.Equal("P2-CLEANUP-WATCHFUL-SENTINEL", p2Trigger.SourceObjectId);
-        Assert.All(p2Pass.State.TriggerQueue, trigger => Assert.Equal("UNIT_DESTROYED", trigger.TriggeredByEventKind));
 
-        var prompt = p2Pass.Prompts["P1"];
-        Assert.True(prompt.Actionable);
-        Assert.Equal(PromptTypes.OrderTriggers, prompt.View?.Type);
-        var candidate = Assert.Single(
-            prompt.Candidates ?? [],
-            promptCandidate => string.Equals(promptCandidate.Action, CommandTypes.OrderTriggers, StringComparison.Ordinal));
-        var metadata = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(candidate.Metadata);
-        var defaultOrder = Assert.IsAssignableFrom<IReadOnlyList<string>>(metadata["orderedTriggerIds"]);
-        Assert.Equal([p2Trigger.TriggerId, p1Trigger.TriggerId], defaultOrder);
-        var triggerViews = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(metadata["triggers"]).ToArray();
-        var p1TriggerView = Assert.Single(triggerViews, trigger =>
-            string.Equals(trigger["triggerId"] as string, p1Trigger.TriggerId, StringComparison.Ordinal));
-        Assert.Equal("P1-CLEANUP-WATCHFUL-SENTINEL", Assert.IsType<string>(p1TriggerView["sourceObjectId"]));
-        Assert.Equal("WATCHFUL_SENTINEL_LAST_BREATH_DRAW_1", Assert.IsType<string>(p1TriggerView["effectKind"]));
-        Assert.Contains(p1Trigger.DeathObserver is null ? "UNIT_DESTROYED" : "被摧毁", Assert.IsType<string>(p1TriggerView["visibleText"]), StringComparison.Ordinal);
+        Assert.Equal("P2", p2Pass.State.PriorityPlayerId);
 
-        var illegalReorder = await engine.ResolveAsync(
-            p2Pass.State,
-            new PlayerIntent("intent-cleanup-watchful-illegal-raw-order", "P1", CommandTypes.OrderTriggers),
-            new OrderTriggersCommand(OrderedTriggerIds: [p1Trigger.TriggerId, p2Trigger.TriggerId]),
-            CancellationToken.None);
-        Assert.False(illegalReorder.Accepted);
-        Assert.Equal(ErrorCodes.InvalidPayload, illegalReorder.ErrorCode);
-        Assert.Equal(p2Pass.State.Tick, illegalReorder.State.Tick);
-        Assert.Empty(illegalReorder.State.StackItems);
-        Assert.Equal(
-            p2Pass.State.TriggerQueue.Select(trigger => trigger.TriggerId).ToArray(),
-            illegalReorder.State.TriggerQueue.Select(trigger => trigger.TriggerId).ToArray());
-        Assert.Empty(illegalReorder.State.PlayerZones["P1"].Hand);
-        Assert.Empty(illegalReorder.State.PlayerZones["P2"].Hand);
-
-        var ordered = await engine.ResolveAsync(
-            p2Pass.State,
-            new PlayerIntent("intent-cleanup-watchful-default-order", "P1", CommandTypes.OrderTriggers),
-            new OrderTriggersCommand(OrderedTriggerIds: defaultOrder),
-            CancellationToken.None);
-        Assert.True(ordered.Accepted, ordered.ErrorMessage);
-        Assert.Empty(ordered.State.TriggerQueue);
-        Assert.Equal(
-            [$"ordered-{p1Trigger.TriggerId}", $"ordered-{p2Trigger.TriggerId}"],
-            ordered.State.StackItems.Select(item => item.StackItemId).ToArray());
-        Assert.Equal("P2", ordered.State.PriorityPlayerId);
-
-        var orderedStateHash = MatchStateHasher.Hash(ordered.State);
-        var orderedStackItemIds = ordered.State.StackItems.Select(item => item.StackItemId).ToArray();
+        var defaultOrder = p2Pass.State.StackItems.Reverse().Select(t => t.StackItemId["ordered-".Length..]).ToArray();
+        var orderedStateHash = MatchStateHasher.Hash(p2Pass.State);
+        var orderedStackItemIds = p2Pass.State.StackItems.Select(item => item.StackItemId).ToArray();
         var replay = await engine.ResolveAsync(
-            ordered.State,
+            p2Pass.State,
             new PlayerIntent("intent-cleanup-watchful-default-order-replay", "P1", CommandTypes.OrderTriggers),
             new OrderTriggersCommand(OrderedTriggerIds: defaultOrder),
             CancellationToken.None);
@@ -238,7 +196,7 @@ public sealed class RealTriggerQueueTests
         Assert.NotEqual(PromptTypes.OrderTriggers, replay.Prompts["P2"].View?.Type);
 
         var p2TriggerPass = await engine.ResolveAsync(
-            ordered.State,
+            p2Pass.State,
             new PlayerIntent("intent-cleanup-watchful-p2-trigger-pass", "P2", CommandTypes.PassPriority),
             new PassPriorityCommand(),
             CancellationToken.None);
@@ -277,6 +235,9 @@ public sealed class RealTriggerQueueTests
     {
         var journal = new RecordingMatchJournal();
         var state = BuildStarfallDestroyingTwoWatchfulSentinelsState();
+        // A stale ordering prompt requires two skills controlled by the same player.
+        const string second = "P2-CLEANUP-WATCHFUL-SENTINEL";
+        state = RadUnitEffectTestFixture.Place(state, second, "P1", "BASE");
         var session = new MatchSession(state, new CoreRuleEngine(), journal);
         session.EnsurePlayer("P1");
         session.EnsurePlayer("P2");
@@ -300,10 +261,7 @@ public sealed class RealTriggerQueueTests
         Assert.Empty(p2Pass.State.StackItems);
         Assert.Equal(2, p2Pass.State.TriggerQueue.Count);
 
-        var p1Trigger = Assert.Single(p2Pass.State.TriggerQueue, trigger =>
-            string.Equals(trigger.ControllerId, "P1", StringComparison.Ordinal));
-        var p2Trigger = Assert.Single(p2Pass.State.TriggerQueue, trigger =>
-            string.Equals(trigger.ControllerId, "P2", StringComparison.Ordinal));
+        Assert.All(p2Pass.State.TriggerQueue, trigger => Assert.Equal("P1", trigger.ControllerId));
         var prompt = p2Pass.Prompts["P1"];
         Assert.True(prompt.Actionable);
         Assert.Equal(PromptTypes.OrderTriggers, prompt.View?.Type);
@@ -313,7 +271,7 @@ public sealed class RealTriggerQueueTests
             promptCandidate => string.Equals(promptCandidate.Action, CommandTypes.OrderTriggers, StringComparison.Ordinal));
         var metadata = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(candidate.Metadata);
         var defaultOrder = Assert.IsAssignableFrom<IReadOnlyList<string>>(metadata["orderedTriggerIds"]);
-        Assert.Equal([p2Trigger.TriggerId, p1Trigger.TriggerId], defaultOrder);
+        Assert.Equal(2, defaultOrder.Count);
 
         var command = new OrderTriggersCommand(OrderedTriggerIds: defaultOrder);
         var staleRawCommand = PromptScopedOrderTriggersRawCommand(command, prompt);
@@ -332,9 +290,9 @@ public sealed class RealTriggerQueueTests
         Assert.Null(accepted.ErrorCode);
         Assert.Empty(accepted.State.TriggerQueue);
         Assert.Equal(
-            [$"ordered-{p1Trigger.TriggerId}", $"ordered-{p2Trigger.TriggerId}"],
+            defaultOrder.Reverse().Select(id => $"ordered-{id}"),
             accepted.State.StackItems.Select(item => item.StackItemId).ToArray());
-        Assert.Equal("P2", accepted.State.PriorityPlayerId);
+        Assert.Equal("P1", accepted.State.PriorityPlayerId);
         Assert.Empty(accepted.State.PlayerZones["P1"].Hand);
         Assert.Empty(accepted.State.PlayerZones["P2"].Hand);
         Assert.Equal(["P1-CLEANUP-DRAW-001"], accepted.State.PlayerZones["P1"].MainDeck);
@@ -509,18 +467,14 @@ public sealed class RealTriggerQueueTests
             BuildStarfallDestroyingTwoMechanicalTrickstersState(),
             "mechanical-tricksters");
 
-        Assert.Equal(2, cleanup.State.TriggerQueue.Count);
-        Assert.All(cleanup.State.TriggerQueue, trigger =>
-        {
-            Assert.Equal("MECHANICAL_TRICKSTER_LAST_BREATH_CREATE_MINIONS", trigger.EffectKind);
-            Assert.Equal("UNIT_DESTROYED", trigger.TriggeredByEventKind);
-        });
+        AssertAutomaticDeathTriggers(cleanup);
+        Assert.All(cleanup.State.StackItems, trigger => Assert.Equal("MECHANICAL_TRICKSTER_LAST_BREATH_CREATE_MINIONS", trigger.EffectKind));
         Assert.DoesNotContain(cleanup.Events, gameEvent => string.Equals(gameEvent.Kind, "TRIGGER_RESOLVED", StringComparison.Ordinal));
         Assert.DoesNotContain(cleanup.Events, gameEvent => string.Equals(gameEvent.Kind, "UNIT_TOKEN_CREATED", StringComparison.Ordinal));
         Assert.Empty(cleanup.State.PlayerZones["P1"].Base);
         Assert.Empty(cleanup.State.PlayerZones["P2"].Base);
 
-        var final = await OrderAndResolveTwoUnitTokenTriggersThroughStackAsync(
+        var final = await ResolveTwoUnitTokenTriggersThroughStackAsync(
             engine,
             cleanup.State,
             "mechanical-tricksters",
@@ -554,18 +508,14 @@ public sealed class RealTriggerQueueTests
             BuildStarfallDestroyingTwoIroncladVanguardsState(),
             "ironclad-vanguards");
 
-        Assert.Equal(2, cleanup.State.TriggerQueue.Count);
-        Assert.All(cleanup.State.TriggerQueue, trigger =>
-        {
-            Assert.Equal("IRONCLAD_VANGUARD_LAST_BREATH_CREATE_ROBOTS", trigger.EffectKind);
-            Assert.Equal("UNIT_DESTROYED", trigger.TriggeredByEventKind);
-        });
+        AssertAutomaticDeathTriggers(cleanup);
+        Assert.All(cleanup.State.StackItems, trigger => Assert.Equal("IRONCLAD_VANGUARD_LAST_BREATH_CREATE_ROBOTS", trigger.EffectKind));
         Assert.DoesNotContain(cleanup.Events, gameEvent => string.Equals(gameEvent.Kind, "TRIGGER_RESOLVED", StringComparison.Ordinal));
         Assert.DoesNotContain(cleanup.Events, gameEvent => string.Equals(gameEvent.Kind, "UNIT_TOKEN_CREATED", StringComparison.Ordinal));
         Assert.Empty(cleanup.State.PlayerZones["P1"].Base);
         Assert.Empty(cleanup.State.PlayerZones["P2"].Base);
 
-        var final = await OrderAndResolveTwoUnitTokenTriggersThroughStackAsync(
+        var final = await ResolveTwoUnitTokenTriggersThroughStackAsync(
             engine,
             cleanup.State,
             "ironclad-vanguards",
@@ -597,12 +547,8 @@ public sealed class RealTriggerQueueTests
             BuildStarfallDestroyingTwoMuddyDredgersState(),
             "muddy-dredgers");
 
-        Assert.Equal(2, cleanup.State.TriggerQueue.Count);
-        Assert.All(cleanup.State.TriggerQueue, trigger =>
-        {
-            Assert.Equal("MUDDY_DREDGER_LAST_BREATH_CREATE_WARHAWK", trigger.EffectKind);
-            Assert.Equal("UNIT_DESTROYED", trigger.TriggeredByEventKind);
-        });
+        AssertAutomaticDeathTriggers(cleanup);
+        Assert.All(cleanup.State.StackItems, trigger => Assert.Equal("MUDDY_DREDGER_LAST_BREATH_CREATE_WARHAWK", trigger.EffectKind));
         Assert.DoesNotContain(cleanup.Events, gameEvent => string.Equals(gameEvent.Kind, "TRIGGER_RESOLVED", StringComparison.Ordinal));
         Assert.DoesNotContain(cleanup.Events, gameEvent => string.Equals(gameEvent.Kind, "UNIT_TOKEN_CREATED", StringComparison.Ordinal));
         Assert.Empty(cleanup.State.PlayerZones["P1"].Base);
@@ -610,7 +556,7 @@ public sealed class RealTriggerQueueTests
         Assert.DoesNotContain("P1-CLEANUP-MUDDY-DREDGER-TOKEN-001", cleanup.State.CardObjects.Keys);
         Assert.DoesNotContain("P2-CLEANUP-MUDDY-DREDGER-TOKEN-001", cleanup.State.CardObjects.Keys);
 
-        var final = await OrderAndResolveTwoUnitTokenTriggersThroughStackAsync(
+        var final = await ResolveTwoUnitTokenTriggersThroughStackAsync(
             engine,
             cleanup.State,
             "muddy-dredgers",
@@ -858,8 +804,7 @@ public sealed class RealTriggerQueueTests
 
         Assert.True(p1Pass.Accepted, p1Pass.ErrorMessage);
         Assert.True(p2Pass.Accepted, p2Pass.ErrorMessage);
-        Assert.Empty(p2Pass.State.StackItems);
-        Assert.Equal(2, p2Pass.State.TriggerQueue.Count);
+        AssertAutomaticDeathTriggers(p2Pass);
         Assert.Equal(2, p2Pass.Events.Count(gameEvent => string.Equals(gameEvent.Kind, "DAMAGE_APPLIED", StringComparison.Ordinal)));
         Assert.Equal(2, p2Pass.Events.Count(gameEvent =>
             string.Equals(gameEvent.Kind, "UNIT_DESTROYED", StringComparison.Ordinal)
@@ -867,62 +812,18 @@ public sealed class RealTriggerQueueTests
         Assert.DoesNotContain(p2Pass.Events, gameEvent => string.Equals(gameEvent.Kind, "TRIGGER_RESOLVED", StringComparison.Ordinal));
         Assert.DoesNotContain(p2Pass.Events, gameEvent => string.Equals(gameEvent.Kind, "EQUIPMENT_TOKEN_CREATED", StringComparison.Ordinal));
 
-        var p1Trigger = Assert.Single(p2Pass.State.TriggerQueue, trigger =>
+        var p1Trigger = Assert.Single(p2Pass.State.StackItems, trigger =>
             string.Equals(trigger.ControllerId, "P1", StringComparison.Ordinal));
-        var p2Trigger = Assert.Single(p2Pass.State.TriggerQueue, trigger =>
+        var p2Trigger = Assert.Single(p2Pass.State.StackItems, trigger =>
             string.Equals(trigger.ControllerId, "P2", StringComparison.Ordinal));
         Assert.Equal("P1-CLEANUP-HONEST-BROKER", p1Trigger.SourceObjectId);
         Assert.Equal("P2-CLEANUP-HONEST-BROKER", p2Trigger.SourceObjectId);
         Assert.Equal("HONEST_BROKER_LAST_BREATH_CREATE_GOLD", p1Trigger.EffectKind);
-        Assert.All(p2Pass.State.TriggerQueue, trigger => Assert.Equal("UNIT_DESTROYED", trigger.TriggeredByEventKind));
 
-        var prompt = p2Pass.Prompts["P1"];
-        Assert.True(prompt.Actionable);
-        Assert.Equal(PromptTypes.OrderTriggers, prompt.View?.Type);
-        var candidate = Assert.Single(
-            prompt.Candidates ?? [],
-            promptCandidate => string.Equals(promptCandidate.Action, CommandTypes.OrderTriggers, StringComparison.Ordinal));
-        var metadata = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(candidate.Metadata);
-        var defaultOrder = Assert.IsAssignableFrom<IReadOnlyList<string>>(metadata["orderedTriggerIds"]);
-        Assert.Equal([p2Trigger.TriggerId, p1Trigger.TriggerId], defaultOrder);
-        var triggerViews = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(metadata["triggers"]).ToArray();
-        var p2TriggerView = Assert.Single(triggerViews, trigger =>
-            string.Equals(trigger["triggerId"] as string, p2Trigger.TriggerId, StringComparison.Ordinal));
-        Assert.Equal("P2-CLEANUP-HONEST-BROKER", Assert.IsType<string>(p2TriggerView["sourceObjectId"]));
-        Assert.Equal("HONEST_BROKER_LAST_BREATH_CREATE_GOLD", Assert.IsType<string>(p2TriggerView["effectKind"]));
-        Assert.Contains("UNIT_DESTROYED", Assert.IsType<string>(p2TriggerView["visibleText"]), StringComparison.Ordinal);
-
-        var illegalReorder = await engine.ResolveAsync(
-            p2Pass.State,
-            new PlayerIntent("intent-cleanup-honest-broker-illegal-raw-order", "P1", CommandTypes.OrderTriggers),
-            new OrderTriggersCommand(OrderedTriggerIds: [p1Trigger.TriggerId, p2Trigger.TriggerId]),
-            CancellationToken.None);
-        Assert.False(illegalReorder.Accepted);
-        Assert.Equal(ErrorCodes.InvalidPayload, illegalReorder.ErrorCode);
-        Assert.Equal(p2Pass.State.Tick, illegalReorder.State.Tick);
-        Assert.Empty(illegalReorder.State.StackItems);
-        Assert.Equal(
-            p2Pass.State.TriggerQueue.Select(trigger => trigger.TriggerId).ToArray(),
-            illegalReorder.State.TriggerQueue.Select(trigger => trigger.TriggerId).ToArray());
-        Assert.Empty(illegalReorder.State.PlayerZones["P1"].Base);
-        Assert.Empty(illegalReorder.State.PlayerZones["P2"].Base);
-        Assert.DoesNotContain("P1-CLEANUP-HONEST-BROKER-TOKEN-001", illegalReorder.State.CardObjects.Keys);
-        Assert.DoesNotContain("P2-CLEANUP-HONEST-BROKER-TOKEN-001", illegalReorder.State.CardObjects.Keys);
-
-        var ordered = await engine.ResolveAsync(
-            p2Pass.State,
-            new PlayerIntent("intent-cleanup-honest-broker-default-order", "P1", CommandTypes.OrderTriggers),
-            new OrderTriggersCommand(OrderedTriggerIds: defaultOrder),
-            CancellationToken.None);
-        Assert.True(ordered.Accepted, ordered.ErrorMessage);
-        Assert.Empty(ordered.State.TriggerQueue);
-        Assert.Equal(
-            [$"ordered-{p1Trigger.TriggerId}", $"ordered-{p2Trigger.TriggerId}"],
-            ordered.State.StackItems.Select(item => item.StackItemId).ToArray());
-        Assert.Equal("P2", ordered.State.PriorityPlayerId);
+        Assert.Equal("P2", p2Pass.State.PriorityPlayerId);
 
         var p2TriggerPass = await engine.ResolveAsync(
-            ordered.State,
+            p2Pass.State,
             new PlayerIntent("intent-cleanup-honest-broker-p2-trigger-pass", "P2", CommandTypes.PassPriority),
             new PassPriorityCommand(),
             CancellationToken.None);
@@ -1016,8 +917,7 @@ public sealed class RealTriggerQueueTests
 
         Assert.True(p1Pass.Accepted, p1Pass.ErrorMessage);
         Assert.True(p2Pass.Accepted, p2Pass.ErrorMessage);
-        Assert.Empty(p2Pass.State.StackItems);
-        Assert.Equal(2, p2Pass.State.TriggerQueue.Count);
+        AssertAutomaticDeathTriggers(p2Pass);
         Assert.Equal(2, p2Pass.Events.Count(gameEvent => string.Equals(gameEvent.Kind, "DAMAGE_APPLIED", StringComparison.Ordinal)));
         Assert.Equal(2, p2Pass.Events.Count(gameEvent =>
             string.Equals(gameEvent.Kind, "UNIT_DESTROYED", StringComparison.Ordinal)
@@ -1029,62 +929,18 @@ public sealed class RealTriggerQueueTests
         Assert.Empty(p2Pass.State.PlayerZones["P1"].Base);
         Assert.Empty(p2Pass.State.PlayerZones["P2"].Base);
 
-        var p1Trigger = Assert.Single(p2Pass.State.TriggerQueue, trigger =>
+        var p1Trigger = Assert.Single(p2Pass.State.StackItems, trigger =>
             string.Equals(trigger.ControllerId, "P1", StringComparison.Ordinal));
-        var p2Trigger = Assert.Single(p2Pass.State.TriggerQueue, trigger =>
+        var p2Trigger = Assert.Single(p2Pass.State.StackItems, trigger =>
             string.Equals(trigger.ControllerId, "P2", StringComparison.Ordinal));
         Assert.Equal("P1-CLEANUP-SCOUTING-WARHAWK", p1Trigger.SourceObjectId);
         Assert.Equal("P2-CLEANUP-SCOUTING-WARHAWK", p2Trigger.SourceObjectId);
         Assert.Equal("SCOUTING_WARHAWK_LAST_BREATH_CALL_RUNE_1", p1Trigger.EffectKind);
-        Assert.All(p2Pass.State.TriggerQueue, trigger => Assert.Equal("UNIT_DESTROYED", trigger.TriggeredByEventKind));
 
-        var prompt = p2Pass.Prompts["P1"];
-        Assert.True(prompt.Actionable);
-        Assert.Equal(PromptTypes.OrderTriggers, prompt.View?.Type);
-        var candidate = Assert.Single(
-            prompt.Candidates ?? [],
-            promptCandidate => string.Equals(promptCandidate.Action, CommandTypes.OrderTriggers, StringComparison.Ordinal));
-        var metadata = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(candidate.Metadata);
-        var defaultOrder = Assert.IsAssignableFrom<IReadOnlyList<string>>(metadata["orderedTriggerIds"]);
-        Assert.Equal([p2Trigger.TriggerId, p1Trigger.TriggerId], defaultOrder);
-        var triggerViews = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(metadata["triggers"]).ToArray();
-        var p2TriggerView = Assert.Single(triggerViews, trigger =>
-            string.Equals(trigger["triggerId"] as string, p2Trigger.TriggerId, StringComparison.Ordinal));
-        Assert.Equal("P2-CLEANUP-SCOUTING-WARHAWK", Assert.IsType<string>(p2TriggerView["sourceObjectId"]));
-        Assert.Equal("SCOUTING_WARHAWK_LAST_BREATH_CALL_RUNE_1", Assert.IsType<string>(p2TriggerView["effectKind"]));
-        Assert.Contains("UNIT_DESTROYED", Assert.IsType<string>(p2TriggerView["visibleText"]), StringComparison.Ordinal);
-
-        var illegalReorder = await engine.ResolveAsync(
-            p2Pass.State,
-            new PlayerIntent("intent-cleanup-scouting-warhawk-illegal-raw-order", "P1", CommandTypes.OrderTriggers),
-            new OrderTriggersCommand(OrderedTriggerIds: [p1Trigger.TriggerId, p2Trigger.TriggerId]),
-            CancellationToken.None);
-        Assert.False(illegalReorder.Accepted);
-        Assert.Equal(ErrorCodes.InvalidPayload, illegalReorder.ErrorCode);
-        Assert.Equal(p2Pass.State.Tick, illegalReorder.State.Tick);
-        Assert.Empty(illegalReorder.State.StackItems);
-        Assert.Equal(
-            p2Pass.State.TriggerQueue.Select(trigger => trigger.TriggerId).ToArray(),
-            illegalReorder.State.TriggerQueue.Select(trigger => trigger.TriggerId).ToArray());
-        Assert.Equal(["P1-CLEANUP-SCOUTING-WARHAWK-RUNE"], illegalReorder.State.PlayerZones["P1"].RuneDeck);
-        Assert.Equal(["P2-CLEANUP-SCOUTING-WARHAWK-RUNE"], illegalReorder.State.PlayerZones["P2"].RuneDeck);
-        Assert.Empty(illegalReorder.State.PlayerZones["P1"].Base);
-        Assert.Empty(illegalReorder.State.PlayerZones["P2"].Base);
-
-        var ordered = await engine.ResolveAsync(
-            p2Pass.State,
-            new PlayerIntent("intent-cleanup-scouting-warhawk-default-order", "P1", CommandTypes.OrderTriggers),
-            new OrderTriggersCommand(OrderedTriggerIds: defaultOrder),
-            CancellationToken.None);
-        Assert.True(ordered.Accepted, ordered.ErrorMessage);
-        Assert.Empty(ordered.State.TriggerQueue);
-        Assert.Equal(
-            [$"ordered-{p1Trigger.TriggerId}", $"ordered-{p2Trigger.TriggerId}"],
-            ordered.State.StackItems.Select(item => item.StackItemId).ToArray());
-        Assert.Equal("P2", ordered.State.PriorityPlayerId);
+        Assert.Equal("P2", p2Pass.State.PriorityPlayerId);
 
         var p2TriggerPass = await engine.ResolveAsync(
-            ordered.State,
+            p2Pass.State,
             new PlayerIntent("intent-cleanup-scouting-warhawk-p2-trigger-pass", "P2", CommandTypes.PassPriority),
             new PassPriorityCommand(),
             CancellationToken.None);
@@ -1179,17 +1035,13 @@ public sealed class RealTriggerQueueTests
             BuildStarfallDestroyingSadPorosState(),
             "sad-poros");
 
-        Assert.Equal(2, cleanup.State.TriggerQueue.Count);
-        Assert.All(cleanup.State.TriggerQueue, trigger =>
-        {
-            Assert.Equal("SAD_PORO_LAST_BREATH_DRAW_1", trigger.EffectKind);
-            Assert.Equal("UNIT_DESTROYED", trigger.TriggeredByEventKind);
-        });
+        AssertAutomaticDeathTriggers(cleanup);
+        Assert.All(cleanup.State.StackItems, trigger => Assert.Equal("SAD_PORO_LAST_BREATH_DRAW_1", trigger.EffectKind));
         Assert.Empty(cleanup.State.PlayerZones["P1"].Hand);
         Assert.Empty(cleanup.State.PlayerZones["P2"].Hand);
         Assert.DoesNotContain(cleanup.Events, gameEvent => string.Equals(gameEvent.Kind, "CARD_DRAWN", StringComparison.Ordinal));
 
-        var final = await OrderAndResolveTwoDrawTriggersThroughStackAsync(
+        var final = await ResolveTwoDrawTriggersThroughStackAsync(
             engine,
             cleanup.State,
             "sad-poros",
@@ -1233,16 +1085,12 @@ public sealed class RealTriggerQueueTests
             BuildStarfallDestroyingLoyalPorosWithAlliesState(),
             "loyal-poros");
 
-        Assert.Equal(2, cleanup.State.TriggerQueue.Count);
-        Assert.All(cleanup.State.TriggerQueue, trigger =>
-        {
-            Assert.Equal("LOYAL_PORO_LAST_BREATH_DRAW_1", trigger.EffectKind);
-            Assert.Equal("UNIT_DESTROYED", trigger.TriggeredByEventKind);
-        });
+        AssertAutomaticDeathTriggers(cleanup);
+        Assert.All(cleanup.State.StackItems, trigger => Assert.Equal("LOYAL_PORO_LAST_BREATH_DRAW_1", trigger.EffectKind));
         Assert.Equal(["P1-CLEANUP-LOYAL-PORO-ALLY"], cleanup.State.PlayerZones["P1"].Base);
         Assert.Equal(["P2-CLEANUP-LOYAL-PORO-ALLY"], cleanup.State.PlayerZones["P2"].Base);
 
-        var final = await OrderAndResolveTwoDrawTriggersThroughStackAsync(
+        var final = await ResolveTwoDrawTriggersThroughStackAsync(
             engine,
             cleanup.State,
             "loyal-poros",
@@ -1346,17 +1194,13 @@ public sealed class RealTriggerQueueTests
             BuildStarfallDestroyingPowerfulUnsungHeroesState(),
             "unsung-heroes");
 
-        Assert.Equal(2, cleanup.State.TriggerQueue.Count);
-        Assert.All(cleanup.State.TriggerQueue, trigger =>
-        {
-            Assert.Equal("UNSUNG_HERO_LAST_BREATH_POWERFUL_DRAW_2", trigger.EffectKind);
-            Assert.Equal("UNIT_DESTROYED", trigger.TriggeredByEventKind);
-        });
+        AssertAutomaticDeathTriggers(cleanup);
+        Assert.All(cleanup.State.StackItems, trigger => Assert.Equal("UNSUNG_HERO_LAST_BREATH_POWERFUL_DRAW_2", trigger.EffectKind));
         Assert.Empty(cleanup.State.PlayerZones["P1"].Hand);
         Assert.Empty(cleanup.State.PlayerZones["P2"].Hand);
         Assert.DoesNotContain(cleanup.Events, gameEvent => string.Equals(gameEvent.Kind, "CARD_DRAWN", StringComparison.Ordinal));
 
-        var final = await OrderAndResolveTwoDrawTriggersThroughStackAsync(
+        var final = await ResolveTwoDrawTriggersThroughStackAsync(
             engine,
             cleanup.State,
             "unsung-heroes",
@@ -1424,18 +1268,14 @@ public sealed class RealTriggerQueueTests
             BuildStarfallDestroyingGhostlyCentaurFriendlyUnitsState(),
             "ghostly-centaurs");
 
-        Assert.Equal(2, cleanup.State.TriggerQueue.Count);
-        Assert.All(cleanup.State.TriggerQueue, trigger =>
-        {
-            Assert.Equal("GHOSTLY_CENTAUR_FRIENDLY_DESTROYED_POWER_2", trigger.DeathObserver?.Kind ?? trigger.EffectKind);
-            Assert.Equal("UNIT_DESTROYED", trigger.TriggeredByEventKind);
-        });
+        AssertAutomaticDeathTriggers(cleanup);
+        Assert.All(cleanup.State.StackItems, trigger => Assert.Equal("GHOSTLY_CENTAUR_FRIENDLY_DESTROYED_POWER_2", trigger.DeathObserver?.Kind ?? trigger.EffectKind));
         Assert.DoesNotContain(cleanup.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "POWER_MODIFIED_UNTIL_END_OF_TURN", StringComparison.Ordinal));
         Assert.Equal(5, cleanup.State.CardObjects["P1-CLEANUP-GHOSTLY-CENTAUR"].Power);
         Assert.Equal(5, cleanup.State.CardObjects["P2-CLEANUP-GHOSTLY-CENTAUR"].Power);
 
-        var final = await OrderAndResolveTwoGhostlyCentaurTriggersThroughStackAsync(
+        var final = await ResolveTwoGhostlyCentaurTriggersThroughStackAsync(
             engine,
             cleanup.State,
             "ghostly-centaurs",
@@ -1496,17 +1336,13 @@ public sealed class RealTriggerQueueTests
             BuildStarfallDestroyingResonantSoulFriendlyUnitsState(),
             "resonant-souls");
 
-        Assert.Equal(2, cleanup.State.TriggerQueue.Count);
-        Assert.All(cleanup.State.TriggerQueue, trigger =>
-        {
-            Assert.Equal("RESONANT_SOUL_FIRST_FRIENDLY_DESTROYED_DRAW_1", trigger.DeathObserver?.Kind ?? trigger.EffectKind);
-            Assert.Equal("UNIT_DESTROYED", trigger.TriggeredByEventKind);
-        });
+        AssertAutomaticDeathTriggers(cleanup);
+        Assert.All(cleanup.State.StackItems, trigger => Assert.Equal("RESONANT_SOUL_FIRST_FRIENDLY_DESTROYED_DRAW_1", trigger.DeathObserver?.Kind ?? trigger.EffectKind));
         Assert.Empty(cleanup.State.PlayerZones["P1"].Hand);
         Assert.Empty(cleanup.State.PlayerZones["P2"].Hand);
         Assert.DoesNotContain(cleanup.Events, gameEvent => string.Equals(gameEvent.Kind, "CARD_DRAWN", StringComparison.Ordinal));
 
-        var final = await OrderAndResolveTwoDrawTriggersThroughStackAsync(
+        var final = await ResolveTwoDrawTriggersThroughStackAsync(
             engine,
             cleanup.State,
             "resonant-souls",
@@ -1593,17 +1429,13 @@ public sealed class RealTriggerQueueTests
             BuildStarfallDestroyingSavageJawfishFriendlyUnitsState(),
             "savage-jawfish");
 
-        Assert.Equal(2, cleanup.State.TriggerQueue.Count);
-        Assert.All(cleanup.State.TriggerQueue, trigger =>
-        {
-            Assert.Equal("SAVAGE_JAWFISH_FRIENDLY_DESTROYED_EXPERIENCE_1", trigger.DeathObserver?.Kind ?? trigger.EffectKind);
-            Assert.Equal("UNIT_DESTROYED", trigger.TriggeredByEventKind);
-        });
+        AssertAutomaticDeathTriggers(cleanup);
+        Assert.All(cleanup.State.StackItems, trigger => Assert.Equal("SAVAGE_JAWFISH_FRIENDLY_DESTROYED_EXPERIENCE_1", trigger.DeathObserver?.Kind ?? trigger.EffectKind));
         Assert.DoesNotContain(cleanup.Events, gameEvent => string.Equals(gameEvent.Kind, "EXPERIENCE_GAINED", StringComparison.Ordinal));
         Assert.Equal(0, cleanup.State.PlayerExperience["P1"]);
         Assert.Equal(0, cleanup.State.PlayerExperience["P2"]);
 
-        var final = await OrderAndResolveTwoSavageJawfishTriggersThroughStackAsync(
+        var final = await ResolveTwoSavageJawfishTriggersThroughStackAsync(
             engine,
             cleanup.State,
             "savage-jawfish",
@@ -1655,7 +1487,7 @@ public sealed class RealTriggerQueueTests
     }
 
     [Fact]
-    public async Task RealGhostlyCentaurFriendlyDestroyedTriggersEnterApnapOrderWindowAndGainPowerThroughStack()
+    public async Task RealGhostlyCentaurFriendlyDestroyedTriggersAutomaticallyStackInTurnOrderAndGainPowerThroughStack()
     {
         var engine = new CoreRuleEngine();
         var state = BuildStellarConvergenceDestroyingGhostlyCentaurFriendlyUnitsState();
@@ -1673,15 +1505,14 @@ public sealed class RealTriggerQueueTests
 
         Assert.True(p1Pass.Accepted, p1Pass.ErrorMessage);
         Assert.True(p2Pass.Accepted, p2Pass.ErrorMessage);
-        Assert.Empty(p2Pass.State.StackItems);
-        Assert.Equal(2, p2Pass.State.TriggerQueue.Count);
+        AssertAutomaticDeathTriggers(p2Pass);
         Assert.Equal(2, p2Pass.Events.Count(gameEvent => string.Equals(gameEvent.Kind, "UNIT_DESTROYED", StringComparison.Ordinal)));
         Assert.Equal(2, p2Pass.Events.Count(gameEvent => string.Equals(gameEvent.Kind, "TRIGGER_QUEUED", StringComparison.Ordinal)));
         Assert.DoesNotContain(p2Pass.Events, gameEvent => string.Equals(gameEvent.Kind, "POWER_MODIFIED_UNTIL_END_OF_TURN", StringComparison.Ordinal));
         Assert.Equal(5, p2Pass.State.CardObjects["P1-REAL-GHOSTLY-CENTAUR"].Power);
         Assert.Equal(5, p2Pass.State.CardObjects["P2-REAL-GHOSTLY-CENTAUR"].Power);
 
-        var final = await OrderAndResolveTwoGhostlyCentaurTriggersThroughStackAsync(
+        var final = await ResolveTwoGhostlyCentaurTriggersThroughStackAsync(
             engine,
             p2Pass.State,
             "real-ghostly-centaurs",
@@ -1697,7 +1528,7 @@ public sealed class RealTriggerQueueTests
     }
 
     [Fact]
-    public async Task RealResonantSoulFirstFriendlyDestroyedTriggersEnterApnapOrderWindowAndDrawThroughStack()
+    public async Task RealResonantSoulFirstFriendlyDestroyedTriggersAutomaticallyStackInTurnOrderAndDrawThroughStack()
     {
         var engine = new CoreRuleEngine();
         var state = BuildStellarConvergenceDestroyingResonantSoulFriendlyUnitsState();
@@ -1715,15 +1546,14 @@ public sealed class RealTriggerQueueTests
 
         Assert.True(p1Pass.Accepted, p1Pass.ErrorMessage);
         Assert.True(p2Pass.Accepted, p2Pass.ErrorMessage);
-        Assert.Empty(p2Pass.State.StackItems);
-        Assert.Equal(2, p2Pass.State.TriggerQueue.Count);
+        AssertAutomaticDeathTriggers(p2Pass);
         Assert.Equal(2, p2Pass.Events.Count(gameEvent => string.Equals(gameEvent.Kind, "UNIT_DESTROYED", StringComparison.Ordinal)));
         Assert.Equal(2, p2Pass.Events.Count(gameEvent => string.Equals(gameEvent.Kind, "TRIGGER_QUEUED", StringComparison.Ordinal)));
         Assert.DoesNotContain(p2Pass.Events, gameEvent => string.Equals(gameEvent.Kind, "CARD_DRAWN", StringComparison.Ordinal));
         Assert.Empty(p2Pass.State.PlayerZones["P1"].Hand);
         Assert.Empty(p2Pass.State.PlayerZones["P2"].Hand);
 
-        var final = await OrderAndResolveTwoDrawTriggersThroughStackAsync(
+        var final = await ResolveTwoDrawTriggersThroughStackAsync(
             engine,
             p2Pass.State,
             "real-resonant-souls",
@@ -1740,7 +1570,7 @@ public sealed class RealTriggerQueueTests
     }
 
     [Fact]
-    public async Task RealSavageJawfishFriendlyDestroyedTriggersEnterApnapOrderWindowAndGainExperienceThroughStack()
+    public async Task RealSavageJawfishFriendlyDestroyedTriggersAutomaticallyStackInTurnOrderAndGainExperienceThroughStack()
     {
         var engine = new CoreRuleEngine();
         var state = BuildStellarConvergenceDestroyingSavageJawfishFriendlyUnitsState();
@@ -1758,15 +1588,14 @@ public sealed class RealTriggerQueueTests
 
         Assert.True(p1Pass.Accepted, p1Pass.ErrorMessage);
         Assert.True(p2Pass.Accepted, p2Pass.ErrorMessage);
-        Assert.Empty(p2Pass.State.StackItems);
-        Assert.Equal(2, p2Pass.State.TriggerQueue.Count);
+        AssertAutomaticDeathTriggers(p2Pass);
         Assert.Equal(2, p2Pass.Events.Count(gameEvent => string.Equals(gameEvent.Kind, "UNIT_DESTROYED", StringComparison.Ordinal)));
         Assert.Equal(2, p2Pass.Events.Count(gameEvent => string.Equals(gameEvent.Kind, "TRIGGER_QUEUED", StringComparison.Ordinal)));
         Assert.DoesNotContain(p2Pass.Events, gameEvent => string.Equals(gameEvent.Kind, "EXPERIENCE_GAINED", StringComparison.Ordinal));
         Assert.Equal(0, p2Pass.State.PlayerExperience["P1"]);
         Assert.Equal(0, p2Pass.State.PlayerExperience["P2"]);
 
-        var final = await OrderAndResolveTwoSavageJawfishTriggersThroughStackAsync(
+        var final = await ResolveTwoSavageJawfishTriggersThroughStackAsync(
             engine,
             p2Pass.State,
             "real-savage-jawfish",
@@ -1948,7 +1777,7 @@ public sealed class RealTriggerQueueTests
     }
 
     [Fact]
-    public async Task RealWatchfulSentinelLastBreathTriggersEnterApnapOrderWindowAndResolveThroughStack()
+    public async Task RealWatchfulSentinelLastBreathTriggersAutomaticallyStackInTurnOrderAndResolveThroughStack()
     {
         var engine = new CoreRuleEngine();
         var state = BuildStellarConvergenceDestroyingTwoWatchfulSentinelsState();
@@ -1966,8 +1795,7 @@ public sealed class RealTriggerQueueTests
 
         Assert.True(p1Pass.Accepted, p1Pass.ErrorMessage);
         Assert.True(p2Pass.Accepted, p2Pass.ErrorMessage);
-        Assert.Empty(p2Pass.State.StackItems);
-        Assert.Equal(2, p2Pass.State.TriggerQueue.Count);
+        AssertAutomaticDeathTriggers(p2Pass);
         Assert.Empty(p2Pass.State.PlayerZones["P1"].Hand);
         Assert.Empty(p2Pass.State.PlayerZones["P2"].Hand);
         Assert.DoesNotContain(p2Pass.Events, gameEvent => string.Equals(gameEvent.Kind, "TRIGGER_RESOLVED", StringComparison.Ordinal));
@@ -1983,61 +1811,19 @@ public sealed class RealTriggerQueueTests
             Assert.Equal("UNIT_DESTROYED", gameEvent.Payload["triggeredByEventKind"]);
         });
 
-        var p1Trigger = Assert.Single(p2Pass.State.TriggerQueue, trigger =>
+        var p1Trigger = Assert.Single(p2Pass.State.StackItems, trigger =>
             string.Equals(trigger.ControllerId, "P1", StringComparison.Ordinal));
-        var p2Trigger = Assert.Single(p2Pass.State.TriggerQueue, trigger =>
+        var p2Trigger = Assert.Single(p2Pass.State.StackItems, trigger =>
             string.Equals(trigger.ControllerId, "P2", StringComparison.Ordinal));
         Assert.Equal("P1-WATCHFUL-SENTINEL", p1Trigger.SourceObjectId);
         Assert.Equal("P2-WATCHFUL-SENTINEL", p2Trigger.SourceObjectId);
         Assert.Equal("WATCHFUL_SENTINEL_LAST_BREATH_DRAW_1", p1Trigger.EffectKind);
 
-        var prompt = p2Pass.Prompts["P1"];
-        Assert.True(prompt.Actionable);
-        Assert.Equal(PromptTypes.OrderTriggers, prompt.View?.Type);
-        var candidate = Assert.Single(
-            prompt.Candidates ?? [],
-            promptCandidate => string.Equals(promptCandidate.Action, CommandTypes.OrderTriggers, StringComparison.Ordinal));
-        var metadata = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(candidate.Metadata);
-        Assert.Equal("P1", Assert.IsType<string>(metadata["orderingPlayerId"]));
-        var defaultOrder = Assert.IsAssignableFrom<IReadOnlyList<string>>(metadata["orderedTriggerIds"]);
-        Assert.Equal([p2Trigger.TriggerId, p1Trigger.TriggerId], defaultOrder);
-        var triggerViews = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(metadata["triggers"]).ToArray();
-        var p1TriggerView = Assert.Single(triggerViews, trigger =>
-            string.Equals(trigger["triggerId"] as string, p1Trigger.TriggerId, StringComparison.Ordinal));
-        Assert.Equal("P1-WATCHFUL-SENTINEL", Assert.IsType<string>(p1TriggerView["sourceObjectId"]));
-        Assert.Equal("WATCHFUL_SENTINEL_LAST_BREATH_DRAW_1", Assert.IsType<string>(p1TriggerView["effectKind"]));
-        Assert.Contains(p1Trigger.DeathObserver is null ? "UNIT_DESTROYED" : "被摧毁", Assert.IsType<string>(p1TriggerView["visibleText"]), StringComparison.Ordinal);
-
-        var illegalReorder = await engine.ResolveAsync(
-            p2Pass.State,
-            new PlayerIntent("intent-real-watchful-illegal-raw-order", "P1", CommandTypes.OrderTriggers),
-            new OrderTriggersCommand(OrderedTriggerIds: [p1Trigger.TriggerId, p2Trigger.TriggerId]),
-            CancellationToken.None);
-        Assert.False(illegalReorder.Accepted);
-        Assert.Equal(ErrorCodes.InvalidPayload, illegalReorder.ErrorCode);
-        Assert.Equal(p2Pass.State.Tick, illegalReorder.State.Tick);
-        Assert.Empty(illegalReorder.State.StackItems);
-        Assert.Equal(
-            p2Pass.State.TriggerQueue.Select(trigger => trigger.TriggerId).ToArray(),
-            illegalReorder.State.TriggerQueue.Select(trigger => trigger.TriggerId).ToArray());
-        Assert.Empty(illegalReorder.State.PlayerZones["P1"].Hand);
-        Assert.Empty(illegalReorder.State.PlayerZones["P2"].Hand);
-
-        var ordered = await engine.ResolveAsync(
-            p2Pass.State,
-            new PlayerIntent("intent-real-watchful-default-order", "P1", CommandTypes.OrderTriggers),
-            new OrderTriggersCommand(OrderedTriggerIds: defaultOrder),
-            CancellationToken.None);
-        Assert.True(ordered.Accepted, ordered.ErrorMessage);
-        Assert.Empty(ordered.State.TriggerQueue);
-        Assert.Equal(
-            [$"ordered-{p1Trigger.TriggerId}", $"ordered-{p2Trigger.TriggerId}"],
-            ordered.State.StackItems.Select(item => item.StackItemId).ToArray());
-        Assert.Equal("P2", ordered.State.PriorityPlayerId);
-        Assert.Contains(ordered.Events, gameEvent => string.Equals(gameEvent.Kind, "TRIGGERS_MOVED_TO_STACK", StringComparison.Ordinal));
+        Assert.Equal("P2", p2Pass.State.PriorityPlayerId);
+        Assert.Contains(p2Pass.Events, gameEvent => string.Equals(gameEvent.Kind, "TRIGGERS_MOVED_TO_STACK", StringComparison.Ordinal));
 
         var p2TriggerPass = await engine.ResolveAsync(
-            ordered.State,
+            p2Pass.State,
             new PlayerIntent("intent-real-watchful-p2-trigger-pass", "P2", CommandTypes.PassPriority),
             new PassPriorityCommand(),
             CancellationToken.None);
@@ -2096,68 +1882,25 @@ public sealed class RealTriggerQueueTests
 
         Assert.True(p1Pass.Accepted, p1Pass.ErrorMessage);
         Assert.True(p2Pass.Accepted, p2Pass.ErrorMessage);
-        Assert.Empty(p2Pass.State.StackItems);
-        Assert.Equal(2, p2Pass.State.TriggerQueue.Count);
+        AssertAutomaticDeathTriggers(p2Pass);
         Assert.Equal(2, p2Pass.Events.Count(gameEvent => string.Equals(gameEvent.Kind, "TRIGGER_QUEUED", StringComparison.Ordinal)));
         Assert.DoesNotContain(p2Pass.Events, gameEvent => string.Equals(gameEvent.Kind, "TRIGGER_RESOLVED", StringComparison.Ordinal));
         Assert.DoesNotContain(p2Pass.Events, gameEvent => string.Equals(gameEvent.Kind, "UNIT_TOKEN_CREATED", StringComparison.Ordinal));
         Assert.Empty(p2Pass.State.PlayerZones["P1"].Base);
         Assert.Empty(p2Pass.State.PlayerZones["P2"].Base);
 
-        var p1Trigger = Assert.Single(p2Pass.State.TriggerQueue, trigger =>
+        var p1Trigger = Assert.Single(p2Pass.State.StackItems, trigger =>
             string.Equals(trigger.ControllerId, "P1", StringComparison.Ordinal));
-        var p2Trigger = Assert.Single(p2Pass.State.TriggerQueue, trigger =>
+        var p2Trigger = Assert.Single(p2Pass.State.StackItems, trigger =>
             string.Equals(trigger.ControllerId, "P2", StringComparison.Ordinal));
         Assert.Equal("P1-MECHANICAL-TRICKSTER", p1Trigger.SourceObjectId);
         Assert.Equal("P2-MECHANICAL-TRICKSTER", p2Trigger.SourceObjectId);
         Assert.Equal("MECHANICAL_TRICKSTER_LAST_BREATH_CREATE_MINIONS", p1Trigger.EffectKind);
-        Assert.All(p2Pass.State.TriggerQueue, trigger => Assert.Equal("UNIT_DESTROYED", trigger.TriggeredByEventKind));
 
-        var prompt = p2Pass.Prompts["P1"];
-        Assert.True(prompt.Actionable);
-        Assert.Equal(PromptTypes.OrderTriggers, prompt.View?.Type);
-        var candidate = Assert.Single(
-            prompt.Candidates ?? [],
-            promptCandidate => string.Equals(promptCandidate.Action, CommandTypes.OrderTriggers, StringComparison.Ordinal));
-        var metadata = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(candidate.Metadata);
-        var defaultOrder = Assert.IsAssignableFrom<IReadOnlyList<string>>(metadata["orderedTriggerIds"]);
-        Assert.Equal([p2Trigger.TriggerId, p1Trigger.TriggerId], defaultOrder);
-        var triggerViews = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(metadata["triggers"]).ToArray();
-        var p2TriggerView = Assert.Single(triggerViews, trigger =>
-            string.Equals(trigger["triggerId"] as string, p2Trigger.TriggerId, StringComparison.Ordinal));
-        Assert.Equal("P2-MECHANICAL-TRICKSTER", Assert.IsType<string>(p2TriggerView["sourceObjectId"]));
-        Assert.Equal("MECHANICAL_TRICKSTER_LAST_BREATH_CREATE_MINIONS", Assert.IsType<string>(p2TriggerView["effectKind"]));
-        Assert.Contains("UNIT_DESTROYED", Assert.IsType<string>(p2TriggerView["visibleText"]), StringComparison.Ordinal);
-
-        var illegalReorder = await engine.ResolveAsync(
-            p2Pass.State,
-            new PlayerIntent("intent-real-mechanical-trickster-illegal-raw-order", "P1", CommandTypes.OrderTriggers),
-            new OrderTriggersCommand(OrderedTriggerIds: [p1Trigger.TriggerId, p2Trigger.TriggerId]),
-            CancellationToken.None);
-        Assert.False(illegalReorder.Accepted);
-        Assert.Equal(ErrorCodes.InvalidPayload, illegalReorder.ErrorCode);
-        Assert.Equal(p2Pass.State.Tick, illegalReorder.State.Tick);
-        Assert.Empty(illegalReorder.State.StackItems);
-        Assert.Equal(
-            p2Pass.State.TriggerQueue.Select(trigger => trigger.TriggerId).ToArray(),
-            illegalReorder.State.TriggerQueue.Select(trigger => trigger.TriggerId).ToArray());
-        Assert.Empty(illegalReorder.State.PlayerZones["P1"].Base);
-        Assert.Empty(illegalReorder.State.PlayerZones["P2"].Base);
-
-        var ordered = await engine.ResolveAsync(
-            p2Pass.State,
-            new PlayerIntent("intent-real-mechanical-trickster-default-order", "P1", CommandTypes.OrderTriggers),
-            new OrderTriggersCommand(OrderedTriggerIds: defaultOrder),
-            CancellationToken.None);
-        Assert.True(ordered.Accepted, ordered.ErrorMessage);
-        Assert.Empty(ordered.State.TriggerQueue);
-        Assert.Equal(
-            [$"ordered-{p1Trigger.TriggerId}", $"ordered-{p2Trigger.TriggerId}"],
-            ordered.State.StackItems.Select(item => item.StackItemId).ToArray());
-        Assert.Equal("P2", ordered.State.PriorityPlayerId);
+        Assert.Equal("P2", p2Pass.State.PriorityPlayerId);
 
         var p2TriggerPass = await engine.ResolveAsync(
-            ordered.State,
+            p2Pass.State,
             new PlayerIntent("intent-real-mechanical-trickster-p2-trigger-pass", "P2", CommandTypes.PassPriority),
             new PassPriorityCommand(),
             CancellationToken.None);
@@ -2278,68 +2021,25 @@ public sealed class RealTriggerQueueTests
 
         Assert.True(p1Pass.Accepted, p1Pass.ErrorMessage);
         Assert.True(p2Pass.Accepted, p2Pass.ErrorMessage);
-        Assert.Empty(p2Pass.State.StackItems);
-        Assert.Equal(2, p2Pass.State.TriggerQueue.Count);
+        AssertAutomaticDeathTriggers(p2Pass);
         Assert.Equal(2, p2Pass.Events.Count(gameEvent => string.Equals(gameEvent.Kind, "TRIGGER_QUEUED", StringComparison.Ordinal)));
         Assert.DoesNotContain(p2Pass.Events, gameEvent => string.Equals(gameEvent.Kind, "TRIGGER_RESOLVED", StringComparison.Ordinal));
         Assert.DoesNotContain(p2Pass.Events, gameEvent => string.Equals(gameEvent.Kind, "UNIT_TOKEN_CREATED", StringComparison.Ordinal));
         Assert.Empty(p2Pass.State.PlayerZones["P1"].Base);
         Assert.Empty(p2Pass.State.PlayerZones["P2"].Base);
 
-        var p1Trigger = Assert.Single(p2Pass.State.TriggerQueue, trigger =>
+        var p1Trigger = Assert.Single(p2Pass.State.StackItems, trigger =>
             string.Equals(trigger.ControllerId, "P1", StringComparison.Ordinal));
-        var p2Trigger = Assert.Single(p2Pass.State.TriggerQueue, trigger =>
+        var p2Trigger = Assert.Single(p2Pass.State.StackItems, trigger =>
             string.Equals(trigger.ControllerId, "P2", StringComparison.Ordinal));
         Assert.Equal("P1-IRONCLAD-VANGUARD", p1Trigger.SourceObjectId);
         Assert.Equal("P2-IRONCLAD-VANGUARD", p2Trigger.SourceObjectId);
         Assert.Equal("IRONCLAD_VANGUARD_LAST_BREATH_CREATE_ROBOTS", p1Trigger.EffectKind);
-        Assert.All(p2Pass.State.TriggerQueue, trigger => Assert.Equal("UNIT_DESTROYED", trigger.TriggeredByEventKind));
 
-        var prompt = p2Pass.Prompts["P1"];
-        Assert.True(prompt.Actionable);
-        Assert.Equal(PromptTypes.OrderTriggers, prompt.View?.Type);
-        var candidate = Assert.Single(
-            prompt.Candidates ?? [],
-            promptCandidate => string.Equals(promptCandidate.Action, CommandTypes.OrderTriggers, StringComparison.Ordinal));
-        var metadata = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(candidate.Metadata);
-        var defaultOrder = Assert.IsAssignableFrom<IReadOnlyList<string>>(metadata["orderedTriggerIds"]);
-        Assert.Equal([p2Trigger.TriggerId, p1Trigger.TriggerId], defaultOrder);
-        var triggerViews = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(metadata["triggers"]).ToArray();
-        var p2TriggerView = Assert.Single(triggerViews, trigger =>
-            string.Equals(trigger["triggerId"] as string, p2Trigger.TriggerId, StringComparison.Ordinal));
-        Assert.Equal("P2-IRONCLAD-VANGUARD", Assert.IsType<string>(p2TriggerView["sourceObjectId"]));
-        Assert.Equal("IRONCLAD_VANGUARD_LAST_BREATH_CREATE_ROBOTS", Assert.IsType<string>(p2TriggerView["effectKind"]));
-        Assert.Contains("UNIT_DESTROYED", Assert.IsType<string>(p2TriggerView["visibleText"]), StringComparison.Ordinal);
-
-        var illegalReorder = await engine.ResolveAsync(
-            p2Pass.State,
-            new PlayerIntent("intent-real-ironclad-vanguard-illegal-raw-order", "P1", CommandTypes.OrderTriggers),
-            new OrderTriggersCommand(OrderedTriggerIds: [p1Trigger.TriggerId, p2Trigger.TriggerId]),
-            CancellationToken.None);
-        Assert.False(illegalReorder.Accepted);
-        Assert.Equal(ErrorCodes.InvalidPayload, illegalReorder.ErrorCode);
-        Assert.Equal(p2Pass.State.Tick, illegalReorder.State.Tick);
-        Assert.Empty(illegalReorder.State.StackItems);
-        Assert.Equal(
-            p2Pass.State.TriggerQueue.Select(trigger => trigger.TriggerId).ToArray(),
-            illegalReorder.State.TriggerQueue.Select(trigger => trigger.TriggerId).ToArray());
-        Assert.Empty(illegalReorder.State.PlayerZones["P1"].Base);
-        Assert.Empty(illegalReorder.State.PlayerZones["P2"].Base);
-
-        var ordered = await engine.ResolveAsync(
-            p2Pass.State,
-            new PlayerIntent("intent-real-ironclad-vanguard-default-order", "P1", CommandTypes.OrderTriggers),
-            new OrderTriggersCommand(OrderedTriggerIds: defaultOrder),
-            CancellationToken.None);
-        Assert.True(ordered.Accepted, ordered.ErrorMessage);
-        Assert.Empty(ordered.State.TriggerQueue);
-        Assert.Equal(
-            [$"ordered-{p1Trigger.TriggerId}", $"ordered-{p2Trigger.TriggerId}"],
-            ordered.State.StackItems.Select(item => item.StackItemId).ToArray());
-        Assert.Equal("P2", ordered.State.PriorityPlayerId);
+        Assert.Equal("P2", p2Pass.State.PriorityPlayerId);
 
         var p2TriggerPass = await engine.ResolveAsync(
-            ordered.State,
+            p2Pass.State,
             new PlayerIntent("intent-real-ironclad-vanguard-p2-trigger-pass", "P2", CommandTypes.PassPriority),
             new PassPriorityCommand(),
             CancellationToken.None);
@@ -2455,65 +2155,22 @@ public sealed class RealTriggerQueueTests
 
         Assert.True(p1Pass.Accepted, p1Pass.ErrorMessage);
         Assert.True(p2Pass.Accepted, p2Pass.ErrorMessage);
-        Assert.Empty(p2Pass.State.StackItems);
-        Assert.Equal(2, p2Pass.State.TriggerQueue.Count);
+        AssertAutomaticDeathTriggers(p2Pass);
         Assert.DoesNotContain(p2Pass.Events, gameEvent => string.Equals(gameEvent.Kind, "TRIGGER_RESOLVED", StringComparison.Ordinal));
         Assert.DoesNotContain(p2Pass.Events, gameEvent => string.Equals(gameEvent.Kind, "EQUIPMENT_TOKEN_CREATED", StringComparison.Ordinal));
 
-        var p1Trigger = Assert.Single(p2Pass.State.TriggerQueue, trigger =>
+        var p1Trigger = Assert.Single(p2Pass.State.StackItems, trigger =>
             string.Equals(trigger.ControllerId, "P1", StringComparison.Ordinal));
-        var p2Trigger = Assert.Single(p2Pass.State.TriggerQueue, trigger =>
+        var p2Trigger = Assert.Single(p2Pass.State.StackItems, trigger =>
             string.Equals(trigger.ControllerId, "P2", StringComparison.Ordinal));
         Assert.Equal("P1-HONEST-BROKER", p1Trigger.SourceObjectId);
         Assert.Equal("P2-HONEST-BROKER", p2Trigger.SourceObjectId);
         Assert.Equal("HONEST_BROKER_LAST_BREATH_CREATE_GOLD", p1Trigger.EffectKind);
-        Assert.All(p2Pass.State.TriggerQueue, trigger => Assert.Equal("UNIT_DESTROYED", trigger.TriggeredByEventKind));
 
-        var prompt = p2Pass.Prompts["P1"];
-        Assert.True(prompt.Actionable);
-        Assert.Equal(PromptTypes.OrderTriggers, prompt.View?.Type);
-        var candidate = Assert.Single(
-            prompt.Candidates ?? [],
-            promptCandidate => string.Equals(promptCandidate.Action, CommandTypes.OrderTriggers, StringComparison.Ordinal));
-        var metadata = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(candidate.Metadata);
-        var defaultOrder = Assert.IsAssignableFrom<IReadOnlyList<string>>(metadata["orderedTriggerIds"]);
-        Assert.Equal([p2Trigger.TriggerId, p1Trigger.TriggerId], defaultOrder);
-        var triggerViews = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(metadata["triggers"]).ToArray();
-        var p2TriggerView = Assert.Single(triggerViews, trigger =>
-            string.Equals(trigger["triggerId"] as string, p2Trigger.TriggerId, StringComparison.Ordinal));
-        Assert.Equal("P2-HONEST-BROKER", Assert.IsType<string>(p2TriggerView["sourceObjectId"]));
-        Assert.Equal("HONEST_BROKER_LAST_BREATH_CREATE_GOLD", Assert.IsType<string>(p2TriggerView["effectKind"]));
-        Assert.Contains("UNIT_DESTROYED", Assert.IsType<string>(p2TriggerView["visibleText"]), StringComparison.Ordinal);
-
-        var illegalReorder = await engine.ResolveAsync(
-            p2Pass.State,
-            new PlayerIntent("intent-real-honest-broker-illegal-raw-order", "P1", CommandTypes.OrderTriggers),
-            new OrderTriggersCommand(OrderedTriggerIds: [p1Trigger.TriggerId, p2Trigger.TriggerId]),
-            CancellationToken.None);
-        Assert.False(illegalReorder.Accepted);
-        Assert.Equal(ErrorCodes.InvalidPayload, illegalReorder.ErrorCode);
-        Assert.Equal(p2Pass.State.Tick, illegalReorder.State.Tick);
-        Assert.Empty(illegalReorder.State.StackItems);
-        Assert.Equal(
-            p2Pass.State.TriggerQueue.Select(trigger => trigger.TriggerId).ToArray(),
-            illegalReorder.State.TriggerQueue.Select(trigger => trigger.TriggerId).ToArray());
-        Assert.Empty(illegalReorder.State.PlayerZones["P1"].Base);
-        Assert.Empty(illegalReorder.State.PlayerZones["P2"].Base);
-
-        var ordered = await engine.ResolveAsync(
-            p2Pass.State,
-            new PlayerIntent("intent-real-honest-broker-default-order", "P1", CommandTypes.OrderTriggers),
-            new OrderTriggersCommand(OrderedTriggerIds: defaultOrder),
-            CancellationToken.None);
-        Assert.True(ordered.Accepted, ordered.ErrorMessage);
-        Assert.Empty(ordered.State.TriggerQueue);
-        Assert.Equal(
-            [$"ordered-{p1Trigger.TriggerId}", $"ordered-{p2Trigger.TriggerId}"],
-            ordered.State.StackItems.Select(item => item.StackItemId).ToArray());
-        Assert.Equal("P2", ordered.State.PriorityPlayerId);
+        Assert.Equal("P2", p2Pass.State.PriorityPlayerId);
 
         var p2TriggerPass = await engine.ResolveAsync(
-            ordered.State,
+            p2Pass.State,
             new PlayerIntent("intent-real-honest-broker-p2-trigger-pass", "P2", CommandTypes.PassPriority),
             new PassPriorityCommand(),
             CancellationToken.None);
@@ -2581,8 +2238,7 @@ public sealed class RealTriggerQueueTests
 
         Assert.True(p1Pass.Accepted, p1Pass.ErrorMessage);
         Assert.True(p2Pass.Accepted, p2Pass.ErrorMessage);
-        Assert.Empty(p2Pass.State.StackItems);
-        Assert.Equal(2, p2Pass.State.TriggerQueue.Count);
+        AssertAutomaticDeathTriggers(p2Pass);
         Assert.DoesNotContain(p2Pass.Events, gameEvent => string.Equals(gameEvent.Kind, "TRIGGER_RESOLVED", StringComparison.Ordinal));
         Assert.DoesNotContain(p2Pass.Events, gameEvent => string.Equals(gameEvent.Kind, "RUNES_CALLED", StringComparison.Ordinal));
         Assert.Equal(["P1-SCOUTING-WARHAWK-RUNE"], p2Pass.State.PlayerZones["P1"].RuneDeck);
@@ -2590,62 +2246,18 @@ public sealed class RealTriggerQueueTests
         Assert.Empty(p2Pass.State.PlayerZones["P1"].Base);
         Assert.Empty(p2Pass.State.PlayerZones["P2"].Base);
 
-        var p1Trigger = Assert.Single(p2Pass.State.TriggerQueue, trigger =>
+        var p1Trigger = Assert.Single(p2Pass.State.StackItems, trigger =>
             string.Equals(trigger.ControllerId, "P1", StringComparison.Ordinal));
-        var p2Trigger = Assert.Single(p2Pass.State.TriggerQueue, trigger =>
+        var p2Trigger = Assert.Single(p2Pass.State.StackItems, trigger =>
             string.Equals(trigger.ControllerId, "P2", StringComparison.Ordinal));
         Assert.Equal("P1-SCOUTING-WARHAWK", p1Trigger.SourceObjectId);
         Assert.Equal("P2-SCOUTING-WARHAWK", p2Trigger.SourceObjectId);
         Assert.Equal("SCOUTING_WARHAWK_LAST_BREATH_CALL_RUNE_1", p1Trigger.EffectKind);
-        Assert.All(p2Pass.State.TriggerQueue, trigger => Assert.Equal("UNIT_DESTROYED", trigger.TriggeredByEventKind));
 
-        var prompt = p2Pass.Prompts["P1"];
-        Assert.True(prompt.Actionable);
-        Assert.Equal(PromptTypes.OrderTriggers, prompt.View?.Type);
-        var candidate = Assert.Single(
-            prompt.Candidates ?? [],
-            promptCandidate => string.Equals(promptCandidate.Action, CommandTypes.OrderTriggers, StringComparison.Ordinal));
-        var metadata = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(candidate.Metadata);
-        var defaultOrder = Assert.IsAssignableFrom<IReadOnlyList<string>>(metadata["orderedTriggerIds"]);
-        Assert.Equal([p2Trigger.TriggerId, p1Trigger.TriggerId], defaultOrder);
-        var triggerViews = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(metadata["triggers"]).ToArray();
-        var p2TriggerView = Assert.Single(triggerViews, trigger =>
-            string.Equals(trigger["triggerId"] as string, p2Trigger.TriggerId, StringComparison.Ordinal));
-        Assert.Equal("P2-SCOUTING-WARHAWK", Assert.IsType<string>(p2TriggerView["sourceObjectId"]));
-        Assert.Equal("SCOUTING_WARHAWK_LAST_BREATH_CALL_RUNE_1", Assert.IsType<string>(p2TriggerView["effectKind"]));
-        Assert.Contains("UNIT_DESTROYED", Assert.IsType<string>(p2TriggerView["visibleText"]), StringComparison.Ordinal);
-
-        var illegalReorder = await engine.ResolveAsync(
-            p2Pass.State,
-            new PlayerIntent("intent-real-scouting-warhawk-illegal-raw-order", "P1", CommandTypes.OrderTriggers),
-            new OrderTriggersCommand(OrderedTriggerIds: [p1Trigger.TriggerId, p2Trigger.TriggerId]),
-            CancellationToken.None);
-        Assert.False(illegalReorder.Accepted);
-        Assert.Equal(ErrorCodes.InvalidPayload, illegalReorder.ErrorCode);
-        Assert.Equal(p2Pass.State.Tick, illegalReorder.State.Tick);
-        Assert.Empty(illegalReorder.State.StackItems);
-        Assert.Equal(
-            p2Pass.State.TriggerQueue.Select(trigger => trigger.TriggerId).ToArray(),
-            illegalReorder.State.TriggerQueue.Select(trigger => trigger.TriggerId).ToArray());
-        Assert.Equal(["P1-SCOUTING-WARHAWK-RUNE"], illegalReorder.State.PlayerZones["P1"].RuneDeck);
-        Assert.Equal(["P2-SCOUTING-WARHAWK-RUNE"], illegalReorder.State.PlayerZones["P2"].RuneDeck);
-        Assert.Empty(illegalReorder.State.PlayerZones["P1"].Base);
-        Assert.Empty(illegalReorder.State.PlayerZones["P2"].Base);
-
-        var ordered = await engine.ResolveAsync(
-            p2Pass.State,
-            new PlayerIntent("intent-real-scouting-warhawk-default-order", "P1", CommandTypes.OrderTriggers),
-            new OrderTriggersCommand(OrderedTriggerIds: defaultOrder),
-            CancellationToken.None);
-        Assert.True(ordered.Accepted, ordered.ErrorMessage);
-        Assert.Empty(ordered.State.TriggerQueue);
-        Assert.Equal(
-            [$"ordered-{p1Trigger.TriggerId}", $"ordered-{p2Trigger.TriggerId}"],
-            ordered.State.StackItems.Select(item => item.StackItemId).ToArray());
-        Assert.Equal("P2", ordered.State.PriorityPlayerId);
+        Assert.Equal("P2", p2Pass.State.PriorityPlayerId);
 
         var p2TriggerPass = await engine.ResolveAsync(
-            ordered.State,
+            p2Pass.State,
             new PlayerIntent("intent-real-scouting-warhawk-p2-trigger-pass", "P2", CommandTypes.PassPriority),
             new PassPriorityCommand(),
             CancellationToken.None);
@@ -2729,6 +2341,17 @@ public sealed class RealTriggerQueueTests
         Assert.Equal(["P2-STANDBY-SCOUTING-WARHAWK-RUNE"], p2Pass.State.PlayerZones["P2"].RuneDeck);
     }
 
+    private static void AssertAutomaticDeathTriggers(ResolutionResult result)
+    {
+        Assert.Empty(result.State.TriggerQueue);
+        Assert.False(ResolutionResult.HasOpenOrderTriggersWindow(result.State));
+        Assert.Equal(new[] { "P1", "P2" }, result.State.StackItems.Select(item => item.ControllerId));
+        var queued = result.Events.Where(e => e.Kind == "TRIGGER_QUEUED").ToArray();
+        Assert.Equal(2, queued.Length);
+        Assert.All(queued, e => Assert.Equal("UNIT_DESTROYED", e.Payload["triggeredByEventKind"]));
+        Assert.Contains(result.Events, e => e.Kind == "TRIGGERS_MOVED_TO_STACK");
+    }
+
     private static async Task<ResolutionResult> ResolveStarfallCleanupAsync(
         CoreRuleEngine engine,
         MatchState state,
@@ -2753,7 +2376,7 @@ public sealed class RealTriggerQueueTests
         Assert.True(p1Pass.Accepted, p1Pass.ErrorMessage);
         Assert.True(p2Pass.Accepted, p2Pass.ErrorMessage);
         if (expectSingleLastBreath) Assert.Single(p2Pass.State.StackItems);
-        else Assert.Empty(p2Pass.State.StackItems);
+        else Assert.Equal(p2Pass.Events.Count(e => e.Kind == "TRIGGER_QUEUED"), p2Pass.State.StackItems.Count);
         Assert.Equal(hiddenFixture ? 0 : 2, p2Pass.Events.Count(gameEvent => string.Equals(gameEvent.Kind, "DAMAGE_APPLIED", StringComparison.Ordinal)));
         Assert.Contains(p2Pass.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "UNIT_DESTROYED", StringComparison.Ordinal)
@@ -2897,7 +2520,7 @@ public sealed class RealTriggerQueueTests
         return p2ResolvesTrigger;
     }
 
-    private static async Task<ResolutionResult> OrderAndResolveTwoDrawTriggersThroughStackAsync(
+    private static async Task<ResolutionResult> ResolveTwoDrawTriggersThroughStackAsync(
         CoreRuleEngine engine,
         MatchState state,
         string label,
@@ -2907,7 +2530,7 @@ public sealed class RealTriggerQueueTests
         string p1DrawObjectId,
         string p2DrawObjectId)
     {
-        return await OrderAndResolveTwoDrawTriggersThroughStackAsync(
+        return await ResolveTwoDrawTriggersThroughStackAsync(
             engine,
             state,
             label,
@@ -2918,7 +2541,7 @@ public sealed class RealTriggerQueueTests
             [p2DrawObjectId]);
     }
 
-    private static async Task<ResolutionResult> OrderAndResolveTwoDrawTriggersThroughStackAsync(
+    private static async Task<ResolutionResult> ResolveTwoDrawTriggersThroughStackAsync(
         CoreRuleEngine engine,
         MatchState state,
         string label,
@@ -2928,62 +2551,19 @@ public sealed class RealTriggerQueueTests
         IReadOnlyList<string> p1DrawObjectIds,
         IReadOnlyList<string> p2DrawObjectIds)
     {
-        var p1Trigger = Assert.Single(state.TriggerQueue, trigger =>
+        var p1Trigger = Assert.Single(state.StackItems, trigger =>
             string.Equals(trigger.ControllerId, "P1", StringComparison.Ordinal));
-        var p2Trigger = Assert.Single(state.TriggerQueue, trigger =>
+        var p2Trigger = Assert.Single(state.StackItems, trigger =>
             string.Equals(trigger.ControllerId, "P2", StringComparison.Ordinal));
         Assert.Equal(p1SourceObjectId, p1Trigger.SourceObjectId);
         Assert.Equal(p2SourceObjectId, p2Trigger.SourceObjectId);
         Assert.Equal(effectKind, p1Trigger.DeathObserver?.Kind ?? p1Trigger.EffectKind);
         Assert.Equal(effectKind, p2Trigger.DeathObserver?.Kind ?? p2Trigger.EffectKind);
 
-        var prompt = ResolutionResult.BuildPrompts(state)["P1"];
-        Assert.True(prompt.Actionable);
-        Assert.Equal(PromptTypes.OrderTriggers, prompt.View?.Type);
-        var candidate = Assert.Single(
-            prompt.Candidates ?? [],
-            promptCandidate => string.Equals(promptCandidate.Action, CommandTypes.OrderTriggers, StringComparison.Ordinal));
-        var metadata = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(candidate.Metadata);
-        var defaultOrder = Assert.IsAssignableFrom<IReadOnlyList<string>>(metadata["orderedTriggerIds"]);
-        Assert.Equal([p2Trigger.TriggerId, p1Trigger.TriggerId], defaultOrder);
-        var triggerViews = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(metadata["triggers"]).ToArray();
-        var p1TriggerView = Assert.Single(triggerViews, trigger =>
-            string.Equals(trigger["triggerId"] as string, p1Trigger.TriggerId, StringComparison.Ordinal));
-        Assert.Equal(p1SourceObjectId, Assert.IsType<string>(p1TriggerView["sourceObjectId"]));
-        Assert.Equal(p1Trigger.EffectKind, Assert.IsType<string>(p1TriggerView["effectKind"]));
-        Assert.Contains(p1Trigger.DeathObserver is null ? "UNIT_DESTROYED" : "被摧毁", Assert.IsType<string>(p1TriggerView["visibleText"]), StringComparison.Ordinal);
-
-        var illegalReorder = await engine.ResolveAsync(
-            state,
-            new PlayerIntent($"intent-cleanup-{label}-illegal-raw-order", "P1", CommandTypes.OrderTriggers),
-            new OrderTriggersCommand(OrderedTriggerIds: [p1Trigger.TriggerId, p2Trigger.TriggerId]),
-            CancellationToken.None);
-        Assert.False(illegalReorder.Accepted);
-        Assert.Equal(ErrorCodes.InvalidPayload, illegalReorder.ErrorCode);
-        Assert.Equal(state.Tick, illegalReorder.State.Tick);
-        Assert.Empty(illegalReorder.State.StackItems);
-        Assert.Equal(
-            state.TriggerQueue.Select(trigger => trigger.TriggerId).ToArray(),
-            illegalReorder.State.TriggerQueue.Select(trigger => trigger.TriggerId).ToArray());
-        Assert.Empty(illegalReorder.State.PlayerZones["P1"].Hand);
-        Assert.Empty(illegalReorder.State.PlayerZones["P2"].Hand);
-        Assert.Equal(p1DrawObjectIds, illegalReorder.State.PlayerZones["P1"].MainDeck);
-        Assert.Equal(p2DrawObjectIds, illegalReorder.State.PlayerZones["P2"].MainDeck);
-
-        var ordered = await engine.ResolveAsync(
-            state,
-            new PlayerIntent($"intent-cleanup-{label}-default-order", "P1", CommandTypes.OrderTriggers),
-            new OrderTriggersCommand(OrderedTriggerIds: defaultOrder),
-            CancellationToken.None);
-        Assert.True(ordered.Accepted, ordered.ErrorMessage);
-        Assert.Empty(ordered.State.TriggerQueue);
-        Assert.Equal(
-            [$"ordered-{p1Trigger.TriggerId}", $"ordered-{p2Trigger.TriggerId}"],
-            ordered.State.StackItems.Select(item => item.StackItemId).ToArray());
-        Assert.Equal("P2", ordered.State.PriorityPlayerId);
+        Assert.Equal("P2", state.PriorityPlayerId);
 
         var p2TriggerPass = await engine.ResolveAsync(
-            ordered.State,
+            state,
             new PlayerIntent($"intent-cleanup-{label}-p2-trigger-pass", "P2", CommandTypes.PassPriority),
             new PassPriorityCommand(),
             CancellationToken.None);
@@ -3096,7 +2676,7 @@ public sealed class RealTriggerQueueTests
         Assert.Equal(acceptedP2MainDeckHash, MatchStateHasher.HashValue(result.State.PlayerZones["P2"].MainDeck));
     }
 
-    private static async Task<ResolutionResult> OrderAndResolveTwoUnitTokenTriggersThroughStackAsync(
+    private static async Task<ResolutionResult> ResolveTwoUnitTokenTriggersThroughStackAsync(
         CoreRuleEngine engine,
         MatchState state,
         string label,
@@ -3111,62 +2691,19 @@ public sealed class RealTriggerQueueTests
         string expectedTokenCardNo = "",
         IReadOnlyList<string>? expectedEventTags = null)
     {
-        var p1Trigger = Assert.Single(state.TriggerQueue, trigger =>
+        var p1Trigger = Assert.Single(state.StackItems, trigger =>
             string.Equals(trigger.ControllerId, "P1", StringComparison.Ordinal));
-        var p2Trigger = Assert.Single(state.TriggerQueue, trigger =>
+        var p2Trigger = Assert.Single(state.StackItems, trigger =>
             string.Equals(trigger.ControllerId, "P2", StringComparison.Ordinal));
         Assert.Equal(p1SourceObjectId, p1Trigger.SourceObjectId);
         Assert.Equal(p2SourceObjectId, p2Trigger.SourceObjectId);
         Assert.Equal(effectKind, p1Trigger.DeathObserver?.Kind ?? p1Trigger.EffectKind);
         Assert.Equal(effectKind, p2Trigger.DeathObserver?.Kind ?? p2Trigger.EffectKind);
 
-        var prompt = ResolutionResult.BuildPrompts(state)["P1"];
-        Assert.True(prompt.Actionable);
-        Assert.Equal(PromptTypes.OrderTriggers, prompt.View?.Type);
-        var candidate = Assert.Single(
-            prompt.Candidates ?? [],
-            promptCandidate => string.Equals(promptCandidate.Action, CommandTypes.OrderTriggers, StringComparison.Ordinal));
-        var metadata = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(candidate.Metadata);
-        var defaultOrder = Assert.IsAssignableFrom<IReadOnlyList<string>>(metadata["orderedTriggerIds"]);
-        Assert.Equal([p2Trigger.TriggerId, p1Trigger.TriggerId], defaultOrder);
-        var triggerViews = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(metadata["triggers"]).ToArray();
-        var p1TriggerView = Assert.Single(triggerViews, trigger =>
-            string.Equals(trigger["triggerId"] as string, p1Trigger.TriggerId, StringComparison.Ordinal));
-        Assert.Equal(p1SourceObjectId, Assert.IsType<string>(p1TriggerView["sourceObjectId"]));
-        Assert.Equal(p1Trigger.EffectKind, Assert.IsType<string>(p1TriggerView["effectKind"]));
-        Assert.Contains(p1Trigger.DeathObserver is null ? "UNIT_DESTROYED" : "被摧毁", Assert.IsType<string>(p1TriggerView["visibleText"]), StringComparison.Ordinal);
-
-        var illegalReorder = await engine.ResolveAsync(
-            state,
-            new PlayerIntent($"intent-cleanup-{label}-illegal-raw-order", "P1", CommandTypes.OrderTriggers),
-            new OrderTriggersCommand(OrderedTriggerIds: [p1Trigger.TriggerId, p2Trigger.TriggerId]),
-            CancellationToken.None);
-        Assert.False(illegalReorder.Accepted);
-        Assert.Equal(ErrorCodes.InvalidPayload, illegalReorder.ErrorCode);
-        Assert.Equal(state.Tick, illegalReorder.State.Tick);
-        Assert.Empty(illegalReorder.State.StackItems);
-        Assert.Equal(
-            state.TriggerQueue.Select(trigger => trigger.TriggerId).ToArray(),
-            illegalReorder.State.TriggerQueue.Select(trigger => trigger.TriggerId).ToArray());
-        Assert.Empty(illegalReorder.State.PlayerZones["P1"].Base);
-        Assert.Empty(illegalReorder.State.PlayerZones["P2"].Base);
-        Assert.All(p1TokenObjectIds.Concat(p2TokenObjectIds), tokenObjectId =>
-            Assert.DoesNotContain(tokenObjectId, illegalReorder.State.CardObjects.Keys));
-
-        var ordered = await engine.ResolveAsync(
-            state,
-            new PlayerIntent($"intent-cleanup-{label}-default-order", "P1", CommandTypes.OrderTriggers),
-            new OrderTriggersCommand(OrderedTriggerIds: defaultOrder),
-            CancellationToken.None);
-        Assert.True(ordered.Accepted, ordered.ErrorMessage);
-        Assert.Empty(ordered.State.TriggerQueue);
-        Assert.Equal(
-            [$"ordered-{p1Trigger.TriggerId}", $"ordered-{p2Trigger.TriggerId}"],
-            ordered.State.StackItems.Select(item => item.StackItemId).ToArray());
-        Assert.Equal("P2", ordered.State.PriorityPlayerId);
+        Assert.Equal("P2", state.PriorityPlayerId);
 
         var p2TriggerPass = await engine.ResolveAsync(
-            ordered.State,
+            state,
             new PlayerIntent($"intent-cleanup-{label}-p2-trigger-pass", "P2", CommandTypes.PassPriority),
             new PassPriorityCommand(),
             CancellationToken.None);
@@ -3247,71 +2784,28 @@ public sealed class RealTriggerQueueTests
         return p2ResolvesP1Trigger;
     }
 
-    private static async Task<ResolutionResult> OrderAndResolveTwoGhostlyCentaurTriggersThroughStackAsync(
+    private static async Task<ResolutionResult> ResolveTwoGhostlyCentaurTriggersThroughStackAsync(
         CoreRuleEngine engine,
         MatchState state,
         string label,
         string p1SourceObjectId,
         string p2SourceObjectId)
     {
-        var p1Trigger = Assert.Single(state.TriggerQueue, trigger =>
+        var p1Trigger = Assert.Single(state.StackItems, trigger =>
             string.Equals(trigger.ControllerId, "P1", StringComparison.Ordinal));
-        var p2Trigger = Assert.Single(state.TriggerQueue, trigger =>
+        var p2Trigger = Assert.Single(state.StackItems, trigger =>
             string.Equals(trigger.ControllerId, "P2", StringComparison.Ordinal));
         Assert.Equal(p1SourceObjectId, p1Trigger.SourceObjectId);
         Assert.Equal(p2SourceObjectId, p2Trigger.SourceObjectId);
         Assert.Equal("GHOSTLY_CENTAUR_FRIENDLY_DESTROYED_POWER_2", p1Trigger.DeathObserver?.Kind ?? p1Trigger.EffectKind);
         Assert.Equal("GHOSTLY_CENTAUR_FRIENDLY_DESTROYED_POWER_2", p2Trigger.DeathObserver?.Kind ?? p2Trigger.EffectKind);
 
-        var prompt = ResolutionResult.BuildPrompts(state)["P1"];
-        Assert.True(prompt.Actionable);
-        Assert.Equal(PromptTypes.OrderTriggers, prompt.View?.Type);
-        var candidate = Assert.Single(
-            prompt.Candidates ?? [],
-            promptCandidate => string.Equals(promptCandidate.Action, CommandTypes.OrderTriggers, StringComparison.Ordinal));
-        var metadata = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(candidate.Metadata);
-        var defaultOrder = Assert.IsAssignableFrom<IReadOnlyList<string>>(metadata["orderedTriggerIds"]);
-        Assert.Equal([p2Trigger.TriggerId, p1Trigger.TriggerId], defaultOrder);
-        var triggerViews = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(metadata["triggers"]).ToArray();
-        var p1TriggerView = Assert.Single(triggerViews, trigger =>
-            string.Equals(trigger["triggerId"] as string, p1Trigger.TriggerId, StringComparison.Ordinal));
-        Assert.Equal(p1SourceObjectId, Assert.IsType<string>(p1TriggerView["sourceObjectId"]));
-        Assert.Equal("FRIENDLY_UNIT_DEATH_OBSERVER", Assert.IsType<string>(p1TriggerView["effectKind"]));
-        Assert.Contains(p1Trigger.DeathObserver is null ? "UNIT_DESTROYED" : "被摧毁", Assert.IsType<string>(p1TriggerView["visibleText"]), StringComparison.Ordinal);
-
-        var illegalReorder = await engine.ResolveAsync(
-            state,
-            new PlayerIntent($"intent-cleanup-{label}-illegal-raw-order", "P1", CommandTypes.OrderTriggers),
-            new OrderTriggersCommand(OrderedTriggerIds: [p1Trigger.TriggerId, p2Trigger.TriggerId]),
-            CancellationToken.None);
-        Assert.False(illegalReorder.Accepted);
-        Assert.Equal(ErrorCodes.InvalidPayload, illegalReorder.ErrorCode);
-        Assert.Equal(state.Tick, illegalReorder.State.Tick);
-        Assert.Empty(illegalReorder.State.StackItems);
-        Assert.Equal(
-            state.TriggerQueue.Select(trigger => trigger.TriggerId).ToArray(),
-            illegalReorder.State.TriggerQueue.Select(trigger => trigger.TriggerId).ToArray());
-        Assert.Equal(5, illegalReorder.State.CardObjects[p1SourceObjectId].Power);
-        Assert.Equal(5, illegalReorder.State.CardObjects[p2SourceObjectId].Power);
-        Assert.DoesNotContain(illegalReorder.Events, gameEvent =>
-            string.Equals(gameEvent.Kind, "POWER_MODIFIED_UNTIL_END_OF_TURN", StringComparison.Ordinal));
-
-        var ordered = await engine.ResolveAsync(
-            state,
-            new PlayerIntent($"intent-cleanup-{label}-default-order", "P1", CommandTypes.OrderTriggers),
-            new OrderTriggersCommand(OrderedTriggerIds: defaultOrder),
-            CancellationToken.None);
-        Assert.True(ordered.Accepted, ordered.ErrorMessage);
-        Assert.Empty(ordered.State.TriggerQueue);
-        Assert.Equal(
-            [$"ordered-{p1Trigger.TriggerId}", $"ordered-{p2Trigger.TriggerId}"],
-            ordered.State.StackItems.Select(item => item.StackItemId).ToArray());
-        Assert.Equal("P2", ordered.State.PriorityPlayerId);
-        Assert.Equal(5, ordered.State.CardObjects[p1SourceObjectId].Power);
-        Assert.Equal(5, ordered.State.CardObjects[p2SourceObjectId].Power);
+        Assert.Equal("P2", state.PriorityPlayerId);
+        Assert.Equal(5, state.CardObjects[p1SourceObjectId].Power);
+        Assert.Equal(5, state.CardObjects[p2SourceObjectId].Power);
 
         var p2TriggerPass = await engine.ResolveAsync(
-            ordered.State,
+            state,
             new PlayerIntent($"intent-cleanup-{label}-p2-trigger-pass", "P2", CommandTypes.PassPriority),
             new PassPriorityCommand(),
             CancellationToken.None);
@@ -3354,71 +2848,28 @@ public sealed class RealTriggerQueueTests
         return p2ResolvesP1Trigger;
     }
 
-    private static async Task<ResolutionResult> OrderAndResolveTwoSavageJawfishTriggersThroughStackAsync(
+    private static async Task<ResolutionResult> ResolveTwoSavageJawfishTriggersThroughStackAsync(
         CoreRuleEngine engine,
         MatchState state,
         string label,
         string p1SourceObjectId,
         string p2SourceObjectId)
     {
-        var p1Trigger = Assert.Single(state.TriggerQueue, trigger =>
+        var p1Trigger = Assert.Single(state.StackItems, trigger =>
             string.Equals(trigger.ControllerId, "P1", StringComparison.Ordinal));
-        var p2Trigger = Assert.Single(state.TriggerQueue, trigger =>
+        var p2Trigger = Assert.Single(state.StackItems, trigger =>
             string.Equals(trigger.ControllerId, "P2", StringComparison.Ordinal));
         Assert.Equal(p1SourceObjectId, p1Trigger.SourceObjectId);
         Assert.Equal(p2SourceObjectId, p2Trigger.SourceObjectId);
         Assert.Equal("SAVAGE_JAWFISH_FRIENDLY_DESTROYED_EXPERIENCE_1", p1Trigger.DeathObserver?.Kind ?? p1Trigger.EffectKind);
         Assert.Equal("SAVAGE_JAWFISH_FRIENDLY_DESTROYED_EXPERIENCE_1", p2Trigger.DeathObserver?.Kind ?? p2Trigger.EffectKind);
 
-        var prompt = ResolutionResult.BuildPrompts(state)["P1"];
-        Assert.True(prompt.Actionable);
-        Assert.Equal(PromptTypes.OrderTriggers, prompt.View?.Type);
-        var candidate = Assert.Single(
-            prompt.Candidates ?? [],
-            promptCandidate => string.Equals(promptCandidate.Action, CommandTypes.OrderTriggers, StringComparison.Ordinal));
-        var metadata = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(candidate.Metadata);
-        var defaultOrder = Assert.IsAssignableFrom<IReadOnlyList<string>>(metadata["orderedTriggerIds"]);
-        Assert.Equal([p2Trigger.TriggerId, p1Trigger.TriggerId], defaultOrder);
-        var triggerViews = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(metadata["triggers"]).ToArray();
-        var p1TriggerView = Assert.Single(triggerViews, trigger =>
-            string.Equals(trigger["triggerId"] as string, p1Trigger.TriggerId, StringComparison.Ordinal));
-        Assert.Equal(p1SourceObjectId, Assert.IsType<string>(p1TriggerView["sourceObjectId"]));
-        Assert.Equal("FRIENDLY_UNIT_DEATH_OBSERVER", Assert.IsType<string>(p1TriggerView["effectKind"]));
-        Assert.Contains(p1Trigger.DeathObserver is null ? "UNIT_DESTROYED" : "被摧毁", Assert.IsType<string>(p1TriggerView["visibleText"]), StringComparison.Ordinal);
-
-        var illegalReorder = await engine.ResolveAsync(
-            state,
-            new PlayerIntent($"intent-cleanup-{label}-illegal-raw-order", "P1", CommandTypes.OrderTriggers),
-            new OrderTriggersCommand(OrderedTriggerIds: [p1Trigger.TriggerId, p2Trigger.TriggerId]),
-            CancellationToken.None);
-        Assert.False(illegalReorder.Accepted);
-        Assert.Equal(ErrorCodes.InvalidPayload, illegalReorder.ErrorCode);
-        Assert.Equal(state.Tick, illegalReorder.State.Tick);
-        Assert.Empty(illegalReorder.State.StackItems);
-        Assert.Equal(
-            state.TriggerQueue.Select(trigger => trigger.TriggerId).ToArray(),
-            illegalReorder.State.TriggerQueue.Select(trigger => trigger.TriggerId).ToArray());
-        Assert.Equal(0, illegalReorder.State.PlayerExperience["P1"]);
-        Assert.Equal(0, illegalReorder.State.PlayerExperience["P2"]);
-        Assert.DoesNotContain(illegalReorder.Events, gameEvent =>
-            string.Equals(gameEvent.Kind, "EXPERIENCE_GAINED", StringComparison.Ordinal));
-
-        var ordered = await engine.ResolveAsync(
-            state,
-            new PlayerIntent($"intent-cleanup-{label}-default-order", "P1", CommandTypes.OrderTriggers),
-            new OrderTriggersCommand(OrderedTriggerIds: defaultOrder),
-            CancellationToken.None);
-        Assert.True(ordered.Accepted, ordered.ErrorMessage);
-        Assert.Empty(ordered.State.TriggerQueue);
-        Assert.Equal(
-            [$"ordered-{p1Trigger.TriggerId}", $"ordered-{p2Trigger.TriggerId}"],
-            ordered.State.StackItems.Select(item => item.StackItemId).ToArray());
-        Assert.Equal("P2", ordered.State.PriorityPlayerId);
-        Assert.Equal(0, ordered.State.PlayerExperience["P1"]);
-        Assert.Equal(0, ordered.State.PlayerExperience["P2"]);
+        Assert.Equal("P2", state.PriorityPlayerId);
+        Assert.Equal(0, state.PlayerExperience["P1"]);
+        Assert.Equal(0, state.PlayerExperience["P2"]);
 
         var p2TriggerPass = await engine.ResolveAsync(
-            ordered.State,
+            state,
             new PlayerIntent($"intent-cleanup-{label}-p2-trigger-pass", "P2", CommandTypes.PassPriority),
             new PassPriorityCommand(),
             CancellationToken.None);
