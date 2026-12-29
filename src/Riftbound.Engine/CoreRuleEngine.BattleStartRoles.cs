@@ -120,10 +120,8 @@ public sealed partial class CoreRuleEngine
             TimingStates.SpellDuelOpen, focus).Select(t => t with { TriggeredByEventKind = roleKind }));
         queue.AddRange(CaptureStandbyDefendTriggers(state, firstDefenders, context.BattlefieldId,
             TimingStates.SpellDuelOpen, focus).Select(t => t with { TriggeredByEventKind = roleKind }));
-        foreach (var id in firstDefenders.Where(id => HasFieldTrigger(cards[id].CardNo, "DEFEND")))
-            queue.Add(new TriggerQueueItemState(StackObjectRules.TriggerId("defend", state.Tick, id), cards[id].ControllerId!, id,
-                FieldTriggerEffect, roleKind, TimingStates.SpellDuelOpen) {
-                    FieldContext = new(cards[id].CardNo!, "DEFEND", cards[id].ObjectGeneration, context.BattlefieldId, focus) });
+        queue.AddRange(CaptureDefenseTriggers(state, firstDefenders, context.BattlefieldId, state.Tick,
+            roleKind, TimingStates.SpellDuelOpen, focus));
         queue.AddRange(CaptureBattleLimitedRoleSkills(state, context.BattlefieldId, firstAttackers, firstDefenders, newScope, focus, roleKind));
         if (newScope) queue.AddRange(CapturePlayerDefenseUnitEvents(state, context.BattlefieldId, roleKind));
         var marker = BuildBattleResponseDeclarationContextMarker(context.BattlefieldId,
