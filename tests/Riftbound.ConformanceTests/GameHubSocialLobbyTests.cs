@@ -1296,8 +1296,9 @@ public sealed partial class GameHubJoinTests
             case "cancel": await alice.CancelInvite(inviteId); break;
             case "expiry":
                 fixture.Clock.Advance(TimeSpan.FromSeconds(30));
+                await using (var pushes = new PushBatch(fixture.Lobby))
                 using (await fixture.Lobby.EnterAsync(default))
-                    await fixture.Lobby.ExpireInvitesAsync(fixture.Connect("timer").Clients);
+                    fixture.Lobby.ExpireInvites(fixture.Connect("timer").Clients, pushes);
                 break;
             case "disconnect":
                 var secondTab = fixture.Connect("bob-second").Hub;

@@ -39,9 +39,10 @@ public sealed partial class GameHub
     public async Task<ChatReceiptDto> SendLobbyChat(string clientMessageId, string text)
     {
         if (AccountHandle is not { } handle) return new(false, null, ErrorCodes.AccountRequired, "需要注册账号。");
+        await using var pushes = new PushBatch(socialLobby!);
         using var entry = await EnterSocialLobbyAsync();
         var (receipt, message) = lobbyChat!.Prepare(handle, clientMessageId, text);
-        if (message is not null) await Clients.Group(SocialLobby.AllAccounts).LobbyChat(message);
+        if (message is not null) pushes.Add("chat", () => Clients.Group(SocialLobby.AllAccounts).LobbyChat(message));
         return receipt;
     }
 
@@ -57,6 +58,7 @@ public sealed partial class GameHub
         try { options = PublicMatchCreation.InvitedRoom(options).InviteSettings; }
         catch (ArgumentException refused) { return new(false, null, null, ErrorCodes.InvalidPayload, refused.Message); }
 
+        await using var pushes = new PushBatch(socialLobby!);
         // Keep the recipient's policy stable without holding the lobby lock during a friendship lookup.
         using var operation = await PlayerOperations.BeginAsync(Context.ConnectionAborted, from, target);
         if (AccountHandle != from) return InviteRejected(ErrorCodes.AccountRequired);
@@ -68,8 +70,8 @@ public sealed partial class GameHub
 
         using var entry = await EnterSocialLobbyAsync();
         operation.Dispose();
-        if (await CheckInviteAsync(from, target) is { } error) return InviteRejected(error);
-        return await SendInviteAsync(from, target, options);
+        if (CheckInvite(from, target, pushes) is { } error) return InviteRejected(error);
+        return QueueInvite(pushes, from, target, options);
     }
 
     public async Task<InviteReceiptDto> InviteRematch(string roomId)
@@ -77,6 +79,7 @@ public sealed partial class GameHub
         if (AccountHandle is not { } from) return InviteRejected(ErrorCodes.AccountRequired);
         roomId = RoomIdentifiers.Canonicalize(roomId);
         InviteDto incoming;
+        await using (var pushes = new PushBatch(socialLobby!))
         using (await EnterSocialLobbyAsync())
         {
             // A history entry or a guessed room number is not a seat at the result screen.
@@ -88,14 +91,14 @@ public sealed partial class GameHub
                 || players.Count != 2 || !players.Contains(from))
                 return InviteRejected(ErrorCodes.RematchUnavailable);
             var target = players.Single(player => player != from);
-            if (await CheckInviteAsync(from, target) is { } error) return InviteRejected(error);
+            if (CheckInvite(from, target, pushes) is { } error) return InviteRejected(error);
             if (!AtResultScreen(target, roomId)) return InviteRejected(ErrorCodes.RematchUnavailable);
 
             if (socialLobby.IncomingRematch(target, from, roomId) is not { } reverse)
             {
                 var rules = room.RematchOptions();
                 var allowSpectators = socialLobby.RematchAllowsSpectators(room, from, target);
-                return await SendInviteAsync(from, target, room.InviteSettings with { AllowSpectators = allowSpectators },
+                return QueueInvite(pushes, from, target, room.InviteSettings with { AllowSpectators = allowSpectators },
                     new(roomId, rules.Format, rules.SetCode, rules.Packs, rules.TwoPlayerDraft, rules.DraftSets));
             }
             incoming = reverse;
@@ -111,21 +114,21 @@ public sealed partial class GameHub
     private bool AtResultScreen(string handle, string roomId) =>
         socialLobby!.AtFinishedRoom(handle, roomId) && playerConnections?.IsInRoom(handle, roomId) != false;
 
-    private async Task<string?> CheckInviteAsync(string from, string target)
+    private string? CheckInvite(string from, string target, PushBatch pushes)
     {
         var status = socialLobby!.Status(target);
         if (status == "OFFLINE") return ErrorCodes.PlayerOffline;
         if (status != SocialLobby.Lobby || socialLobby.Status(from) != SocialLobby.Lobby)
             return ErrorCodes.PlayerBusy;
-        await socialLobby.ExpireInvitesAsync(Clients);
+        socialLobby.ExpireInvites(Clients, pushes);
         return socialLobby.HasOutgoingInvite(from) ? ErrorCodes.InvitePending : null;
     }
 
-    private async Task<InviteReceiptDto> SendInviteAsync(string from, string target, InviteOptionsDto options,
+    private InviteReceiptDto QueueInvite(PushBatch pushes, string from, string target, InviteOptionsDto options,
         RematchDto? rematch = null)
     {
         var invite = socialLobby!.AddInvite(from, target, options, rematch).Message;
-        await Clients.Group(SocialLobby.AccountGroup(target)).Invite(invite);
+        pushes.Add(SocialLobby.AccountGroup(target), () => Clients.Group(SocialLobby.AccountGroup(target)).Invite(invite));
         return new(true, invite.InviteId, invite.ExpiresAtUtc, null, null);
     }
 
@@ -144,6 +147,7 @@ public sealed partial class GameHub
     {
         if (AccountHandle is null) return new(inviteId, null, ErrorCode: ErrorCodes.AccountRequired);
         var lobby = socialLobby!;
+        await using var pushes = new PushBatch(lobby);
         SocialLobby.PendingInvite invite;
         IDisposable? operation;
         bool allowSpectators;
@@ -152,13 +156,13 @@ public sealed partial class GameHub
         {
             if (!IsCurrentConnectionAuthenticated(out handle))
                 return new(inviteId, null, ErrorCode: ErrorCodes.AccountRequired);
-            await lobby.ExpireInvitesAsync(Clients);
+            lobby.ExpireInvites(Clients, pushes);
             if (lobby.FindInvite(inviteId) is not { Accepting: false } pending
                 || handle != (respond ? pending.To : pending.Message.From))
                 return new(inviteId, null, ErrorCode: ErrorCodes.InviteNotFound);
 
             if (!accept)
-                return await lobby.FinishInviteAsync(pending, respond ? "DECLINED" : "CANCELLED", Clients);
+                return lobby.FinishInvite(pending, respond ? "DECLINED" : "CANCELLED", Clients, pushes);
 
             // Reserve the invite while the seats are persisted outside the lobby lock.
             operation = PlayerOperations.TryBegin(pending.Message.From, pending.To);
@@ -220,14 +224,14 @@ public sealed partial class GameHub
                 using var entry = await EnterSocialLobbyAsync(CancellationToken.None);
                 invite.Accepting = false;
                 if (!CanAcceptInvite(invite))
-                    await lobby.FinishInviteAsync(invite, "CANCELLED", Clients);
+                    lobby.FinishInvite(invite, "CANCELLED", Clients, pushes);
             }
         }
 
         using var acceptedEntry = await EnterSocialLobbyAsync(CancellationToken.None);
-        var result = await lobby.FinishInviteAsync(invite, "ACCEPTED", Clients, roomId);
+        var result = lobby.FinishInvite(invite, "ACCEPTED", Clients, pushes, roomId);
         foreach (var participant in participants)
-            await lobby.RefreshAsync(participant, Clients);
+            lobby.Refresh(participant, Clients, pushes);
         return result;
     }
 

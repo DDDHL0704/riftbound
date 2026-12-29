@@ -31,7 +31,7 @@ public sealed class PlayerPrivacyEndpoints(PlayerIdentityService identity, Accou
             return AccountRequired();
 
         PlayerPrivacyDto? saved;
-        using (await operations.BeginAsync(cancellationToken, handle))
+        using (var operation = await operations.BeginAsync(cancellationToken, handle))
         {
             try
             {
@@ -58,8 +58,14 @@ public sealed class PlayerPrivacyEndpoints(PlayerIdentityService identity, Accou
 
             try
             {
-                await lobby.ApplyPrivacyAsync(handle, saved, hub.Clients);
-                await hub.Clients.Group(SocialLobby.AccountGroup(handle)).PrivacyChanged(saved);
+                await using var pushes = new PushBatch(lobby);
+                try
+                {
+                    await lobby.ApplyPrivacyAsync(handle, saved, hub.Clients, pushes);
+                    var group = SocialLobby.AccountGroup(handle);
+                    pushes.Add(group, () => hub.Clients.Group(group).PrivacyChanged(saved));
+                }
+                finally { operation.Dispose(); }
             }
             catch (Exception exception)
             {
