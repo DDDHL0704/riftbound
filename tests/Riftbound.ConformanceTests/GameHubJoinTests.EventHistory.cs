@@ -187,6 +187,8 @@ public sealed partial class GameHubJoinTests
         var live = clients.GroupClient.AllEventMessages.Where(message => message.PlayerId == "alice").ToArray();
         Assert.Equal(new[] { MessageType.READY, MessageType.START, MessageType.EVENTS }, live.Select(message => message.Type));
         Assert.Equal(live[0].ServerTick, live[1].ServerTick);
+        var beforeReconnect = await alice.RequestRewindTargets(room);
+        Assert.Null(beforeReconnect.Error);
 
         var reconnectClients = new RecordingHubClients();
         var reconnected = CreateHub(reconnectClients, new RecordingGroupManager(), "alice-reconnected", registry, authenticatedHandle: "alice");
@@ -199,7 +201,8 @@ public sealed partial class GameHubJoinTests
         Assert.NotEmpty(targets.Targets);
         var view = Assert.IsType<SnapshotDto>(Assert.Single(reconnectClients.CallerClient.Snapshots).Payload);
         Assert.Equal(view.Tick, targets.Tick);
-        Assert.Equal(view.RewindTargets!, targets.Targets);
+        Assert.Equal(beforeReconnect.Targets, targets.Targets);
+        Assert.False(JsonSerializer.SerializeToElement(view, CityJson).TryGetProperty("rewindTargets", out _));
         Assert.Equal(targets.Targets.Count, view.RewindTargetCount);
         Assert.Equal(targets.Targets[^1].Step, view.LastRewindTargetStep);
 

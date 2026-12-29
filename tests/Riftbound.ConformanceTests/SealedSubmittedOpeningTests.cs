@@ -402,7 +402,7 @@ public sealed partial class SealedSubmittedOpeningTests
             {
                 tokens[player] = (await Live.ReconnectPlayerAsync(player, tokens[player], default)).ReconnectToken;
                 // Stack contains object values. Compare both on the wire so a saved JsonElement and a typed live item use the same field names.
-                var restored = Live.SnapshotFor(player) with { RewindTargets = null, RewindTargetCount = null, LastRewindTargetStep = null };
+                var restored = Live.SnapshotFor(player) with { RewindTargetCount = null, LastRewindTargetStep = null };
                 Assert.Equal(MatchStateHasher.HashValue(JsonSerializer.SerializeToElement(frame.PlayerViews[player].Snapshot, Json)),
                     MatchStateHasher.HashValue(JsonSerializer.SerializeToElement(restored, Json)));
                 if (reorderRecoveryObjects)
