@@ -28,13 +28,22 @@ public sealed class DeckRevealResourceTests
     {
         var game = new Driver(LegendPosition(legend, Beast, "SFD·042/221")); await RevealLegend(game);
         Assert.Equal(6, game.State.RunePools["P1"].Mana); Assert.Single(Gains(game));
+        foreach (var snapshot in ResolutionResult.BuildSnapshots(game.State).Values)
+        {
+            var json = JsonSerializer.Serialize(snapshot);
+            Assert.Contains("DECK0", json);
+            Assert.Contains("DECK1", json);
+            Assert.DoesNotContain("TAIL", json);
+        }
         await Select(game, "DECK0");
         var play = new PlayCardCommand("DECK0", Beast, []);
         var quote = new CoreRuleEngine().PreviewPlayCard(game.State, "P1", PlayCostPreviewTests.Request(game.State, play));
         Assert.True(quote.CanPay, quote.Message); Assert.Equal(6, quote.Cost!.Mana);
         await game.Act("P1", play); Assert.Equal(0, game.State.RunePools["P1"].Mana);
         Assert.Contains("DECK0", game.State.PlayerZones["P1"].Base);
-        await game.Top(); Assert.Single(Gains(game)); await game.Replay();
+        await game.Top(); Assert.Single(Gains(game));
+        Assert.False(CoreRuleEngine.IsPubliclyRevealedDeckCard(game.State, "DECK1"));
+        await game.Replay();
     }
 
     [Fact]
