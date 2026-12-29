@@ -119,6 +119,49 @@ public sealed class SunkenTempleMightTests
         Assert.Contains(OfficialInsightAndSpellLockTests.Errors(forged), e => e.Contains("captured conquest Might", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("SFD·218/221")]
+    [InlineData("VEN·162")]
+    public async Task RepeatedConquestCanBeCheckedAloneButRequiresItsTriggerWhenRestoring(string field)
+    {
+        var state = CommonTriggerTimingTests.Change(Position(), "BF", card => card with { CardNo = field });
+        var initial = RadGearTestPosition.Put(state, "TREE", "UNL-029/219", "P1", "BASE");
+        var game = new VenBasicFlowSpellTests.Driver(initial);
+        await game.Act("P1", new MoveUnitCommand("UNIT", Destination: "BATTLEFIELD:BF", SourceObjectIds: ["UNIT", "TREE"]));
+        await game.Act("P1", new PassFocusCommand());
+        await game.Act("P2", new PassFocusCommand());
+        Assert.Equal(2, game.State.TriggerQueue.Count(trigger => trigger.BattlefieldConquestMight is not null));
+        await game.ColdCheckpoint();
+
+        var saved = game.Frame();
+        var queue = Assert.IsAssignableFrom<IEnumerable<Dictionary<string, object?>>>(saved.PlayerViews["P2"].Snapshot.Timing["triggerQueue"]);
+        var row = queue.First(trigger => trigger.ContainsKey("battlefieldConquestMight"));
+        var summary = Assert.IsType<BattlefieldConquestMightView>(row["battlefieldConquestMight"]);
+        IReadOnlyList<string> CheckViews() => MatchRecoveryValidator.Validate(saved.RoomId, saved.LastEventSequence,
+            saved.Commands, saved.Events, saved.PlayerViews);
+        Assert.Empty(CheckViews());
+        row["battlefieldConquestMight"] = summary with { PowerfulUnitMights = null! };
+        Assert.Contains("invalid public captured conquest Might", CheckViews());
+        row["battlefieldConquestMight"] = JsonSerializer.SerializeToElement(summary, JsonSerializerOptions.Web);
+        Assert.Empty(CheckViews());
+        row["triggerId"] = "missing-trigger";
+        Assert.Contains("invalid public captured conquest Might", MatchRecoveryValidator.ValidateStored(saved, []).ValidationErrors);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CorruptPowerfulUnitsAreRejectedBeforeBuildingTheConquestView(bool nullEntry)
+    {
+        var game = new VenBasicFlowSpellTests.Driver(Position());
+        await game.Act("P1", new MoveUnitCommand("UNIT", "BASE", "BATTLEFIELD:BF", []));
+        await game.Act("P1", new PassFocusCommand());
+        await game.Act("P2", new PassFocusCommand());
+        var item = Assert.Single(game.State.StackItems);
+        var corrupt = item.BattlefieldConquestMight! with { PowerfulUnits = nullEntry ? [null!] : null! };
+        game.AssertInvalidStoredStack(item with { BattlefieldConquestMight = corrupt }, "invalid captured conquest Might stack");
+    }
+
     [Fact]
     public async Task RecoveryAcceptsTheExactOldConquestFrameButOnlyReturnsThePublicResult()
     {

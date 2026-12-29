@@ -86,7 +86,7 @@ public sealed partial class CoreRuleEngine
                 || frame.ObjectLocations.Keys.Any(id => !frame.CardObjects.ContainsKey(id))) return false;
             var expected = spec.RequiredPowerThreshold is { } threshold ? QualifyingConquestUnits(frame, source.ObjectId, threshold) : [];
             if (spec.MaximumControlledRunes is { } maximum ? ControlledFrameRunes(frame, context.ControllerId) > maximum : expected.Length == 0) return false;
-            return context.PowerfulUnits.SequenceEqual(expected);
+            return context.PowerfulUnits is not null && context.PowerfulUnits.SequenceEqual(expected);
         } catch (Exception e) when (e is ArgumentException or InvalidOperationException or KeyNotFoundException
             or NullReferenceException or OverflowException) { return false; }
     }
