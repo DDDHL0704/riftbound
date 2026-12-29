@@ -1,4 +1,5 @@
 import { cardInfo, cardName, isNeutralColor } from "./cards";
+import { versionOf } from "./decks";
 
 /** The parts of a deck that can ask for power; custom and sealed decks both have them. */
 export type PowerDeck = { legendCardNo: string; mainDeck: string[]; runeDeck: string[]; battlefields: string[]; additionalLegendCardNos?: string[] | null };
@@ -46,7 +47,7 @@ export function powerDemand(deck: PowerDeck): PowerDemandRow[] {
     row.variable ||= Boolean(source.variable);
     row.most = Math.max(row.most, source.amount);
     // Alternate printings are listed as one card; two such costs of one card stay apart (完美谢幕's two 回响).
-    const same = row.sources.find((s) => s.name === source.name && s.use === source.use && s.amount === source.amount && s.cardNo !== source.cardNo);
+    const same = row.sources.find((s) => versionOf(s.cardNo) === versionOf(source.cardNo) && s.use === source.use && s.amount === source.amount && s.cardNo !== source.cardNo);
     if (same) same.copies += source.copies;
     else row.sources.push(source);
     rows.set(key, row);

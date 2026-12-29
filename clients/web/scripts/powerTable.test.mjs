@@ -14,6 +14,9 @@ const CARDS = Object.fromEntries([
   card("OGN·044/298", "小小守护者", ["green"], "你可以选择支付{{绿色}}，作为打出我的额外费用。\n当你打出我时，如果你支付了该额外费用，则抽一张牌。"),
   card("UNL-024/219", "雷恩加尔", ["red"], "{{急速}}（你可以选择额外支付{{1}}和{{红色}}，让我以活跃状态进场。）", { powerCost: 1 }),
   card("UNL-024a/219", "雷恩加尔", ["red"], "{{急速}}", { powerCost: 1 }),
+  card("UNL-028a/219", "派克", ["red"], "{{待命}}\n{{游走}}", { sub: "码头屠夫" }),
+  card("UNL-145/219", "派克", ["purple"], "{{待命}}\n{{后排}}（我在战斗中最后承担伤害。）", { sub: "深渊再临" }),
+  card("UNL-145a/219", "派克", ["purple"], "{{待命}}", { sub: "深渊再临" }),
   card("UNL-182/219", "完美谢幕", ["purple"], "{{回响}} — 支付{{1}}/支付{{A}}/支付{{1}}和{{A}}"),
 ]);
 globalThis.fetch = async () => Response.json(CARDS);
@@ -45,4 +48,10 @@ test("a cost in a card's text shows that text as it reads now, errata included",
 test("printings of one card are one row, two costs of the same kind on one card are two", () => {
   assert.deepEqual(rows("UNL-024/219", "UNL-024a/219").map(([row, title]) => [row, Boolean(title)]), [["|雷恩加尔| ×2|1|", false], ["|雷恩加尔| ×2| · 急速|1|", true]]);
   assert.deepEqual(rows("UNL-182/219", "UNL-182/219").map(([row]) => row), ["|完美谢幕| ×2| · 回响|1|", "|完美谢幕| ×2| · 回响|1|"]);
+});
+
+test("two cards of one name are two rows, told apart by the subtitle", () => {
+  const standby = rows("UNL-028a/219", "UNL-145/219", "UNL-145a/219").filter(([row]) => row.includes("待命"));
+  assert.deepEqual(standby.map(([row]) => row), ["|派克| ×2| · 待命|1|", "|派克| · 待命|1|"]);
+  assert.notEqual(standby[0][1], standby[1][1]);
 });
