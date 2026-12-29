@@ -66,12 +66,21 @@ public sealed class RadHeldInsightDeckPlayUnitTests
     }
 
     [Fact]
-    public async Task AnEmptyDeckHasNoCardToBanishAndDoesNotDrawOrBurn()
+    public async Task LastBreathRecyclesBeforeBanishingAndOffersTheNewTopCard()
     {
         var game = new Driver(DeathPosition(empty: true));
         await game.Act("P1", new PlayCardCommand("KILL", "OGN·229/298", ["UNIT"])); await game.Top(); await game.Top();
-        Assert.Null(game.State.PendingEffectPlay); Assert.Empty(game.State.StackItems);
-        Assert.DoesNotContain(game.Events(), e => e.Event.Kind is "CARD_BANISHED" or "CARD_DRAWN" or "PLAYER_BURNED"); await game.Replay();
+        Assert.Single(game.Events(), e => e.Event.Kind == "BURNOUT_APPLIED");
+        Assert.Equal(1, game.State.PlayerScores["P2"]);
+        var offer = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
+        var source = Assert.Single(offer.Sources);
+        Assert.Contains(source.Key, game.State.PlayerZones["P1"].Banished);
+        Assert.Equal(game.State.CardObjects[source.Key].ObjectGeneration, source.Value);
+        Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "CARD_DRAWN");
+        await game.ColdCheckpoint();
+        await game.Act("P1", new ChooseCardsCommand(offer.ChoiceId, "EFFECT_PLAY", []));
+        Assert.Contains(source.Key, game.State.PlayerZones["P1"].Banished);
+        await game.Replay();
     }
 
     [Fact]
