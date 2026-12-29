@@ -34,8 +34,8 @@ public sealed class ExtraTurnQueueTests
     public async Task SecondPlayerStartsTheirThirdTurnAfterBrightFuturePlaysTimeWarp(string field, bool otter)
     {
         const string future = DeckPlaySequenceTests.BrightFuture, warp = "OGN·122/298";
-        // 旧存档在全局第四回合，P1 是后手，双方各开始过两个回合。
-        var state = Create(field) with { TurnNumber = 4, OpeningSecondActionPlayerId = "P1", CardPlays = new(4, [], []) };
+        var state = Create(field) with { TurnNumber = 4, OpeningSecondActionPlayerId = "P1", CardPlays = new(4, [], []),
+            PlayerTurnsStarted = new Dictionary<string, int> { ["P1"] = 2, ["P2"] = 2 } };
         state = RadUnitEffectTestFixture.Place(state, "ALLY", "P1", "BATTLEFIELD", "BF");
         state = Put(Put(state, "FUTURE", future, "P1", "HAND"), "PORO", "VEN·029", "P1", "HAND");
         state = Put(Put(state, "R1", "UNL-R01", "P1", "BASE"), "R2", "UNL-R01", "P1", "BASE");
@@ -104,7 +104,8 @@ public sealed class ExtraTurnQueueTests
     [Fact]
     public async Task SecondPlayerStillChannelsThreeRunesAfterTheFirstPlayersExtraTurn()
     {
-        var state = Create() with { TurnNumber = 1, CardPlays = new(1, [], []), OpeningSecondActionPlayerId = "P2" };
+        var state = Create() with { TurnNumber = 1, CardPlays = new(1, [], []), OpeningSecondActionPlayerId = "P2",
+            PlayerTurnsStarted = new Dictionary<string, int> { ["P1"] = 1, ["P2"] = 0 } };
         state = Put(state, "WARP", "OGN·122/298", "P1", "HAND");
         foreach (var rune in new[] { "A", "B", "C" }) state = Put(state, rune, "UNL-R01", "P2", "RUNE_DECK");
         var game = new Driver(state);
@@ -117,6 +118,29 @@ public sealed class ExtraTurnQueueTests
         Assert.Equal(3, game.State.TurnNumber);
         Assert.Equal(1, game.State.PlayerTurnsStarted!["P2"]);
         Assert.Empty(game.State.PlayerZones["P2"].RuneDeck);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task LegacyExtraTurnKeepsTheOldPoroLimitAcrossResume()
+    {
+        var state = Create() with { TurnNumber = 4, OpeningSecondActionPlayerId = "P1", CardPlays = new(4, [], []) };
+        state = Put(Put(state, "WARP", "OGN·122/298", "P1", "HAND"), "PORO", "VEN·029", "P1", "HAND");
+        state = Put(Put(state, "R1", "UNL-R01", "P1", "BASE"), "R2", "UNL-R01", "P1", "BASE");
+        var game = new Driver(state);
+        await game.Act("P1", new PlayCardCommand("WARP", "OGN·122/298", []));
+        await game.Top();
+        await game.Act("P1", new EndTurnCommand());
+        Assert.Equal("P1", game.State.TurnPlayerId);
+        Assert.Null(game.State.PlayerTurnsStarted);
+        await game.ColdCheckpoint();
+        game = new Driver(Assert.IsType<MatchState>(ResumedMatchState.In("old-extra", game.State)));
+        await game.Act("P1", new EndTurnCommand());
+        await game.Act("P2", new EndTurnCommand());
+        Assert.Null(game.State.PlayerTurnsStarted);
+        Assert.Equal(7, game.State.TurnNumber);
+        await game.TapRunes("P1", ["R1", "R2"]);
+        await Reject(game.State, "P1", new PlayCardCommand("PORO", "VEN·029", []));
         await game.Replay();
     }
 

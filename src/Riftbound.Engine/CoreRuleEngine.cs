@@ -17047,8 +17047,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var nextTurnState = cleanupState with
         {
             TurnNumber = state.TurnNumber + 1,
-            PlayerTurnsStarted = state.Seats.Keys.ToDictionary(player => player,
-                player => PlayerTurnOrdinal(state, player) + (player == nextPlayerId ? 1 : 0), StringComparer.Ordinal),
+            // 旧局无法还原过去的额外回合，整局沿用旧算法，连同选择预览都保留原存档形状。
+            PlayerTurnsStarted = state.PlayerTurnsStarted is { } counts
+                ? new Dictionary<string, int>(counts, StringComparer.Ordinal) { [nextPlayerId] = counts[nextPlayerId] + 1 }
+                : null,
             DepartedTokensThisTurn = null,
             EquipmentPlayGrants = null,
             TimedBanishPlayGrants = TimedBanishPlayRules.BeginNextTurn(state, nextPlayerId),
@@ -29738,7 +29740,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     {
         if (state.PlayerTurnsStarted is { } turns) return turns.GetValueOrDefault(playerId, -1);
 
-        // 旧存档没有个人计数，沿用原推算补齐此前的回合。额外回合只增加实际行动者的次数（737、738）。
+        // 只有旧局按全局回合和先后手推算。
         var players = SeatPlayerIds(state);
         var playerIndex = OpeningTurnPlayerIndex(state, players, playerId);
         if (playerIndex < 0)
@@ -29798,7 +29800,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     }
 
     private static bool IsTurnPlayersFirstTurn(MatchState state)
-        => PlayerTurnOrdinal(state, state.TurnPlayerId) == 1;
+        => state.PlayerTurnsStarted is not null
+            ? PlayerTurnOrdinal(state, state.TurnPlayerId) == 1
+            : state.TurnNumber == OpeningTurnPlayerIndex(state, SeatPlayerIds(state), state.TurnPlayerId) + 1;
 
     private static int OpeningTurnPlayerIndex(MatchState state, string[] seatPlayers, string playerId)
     {
