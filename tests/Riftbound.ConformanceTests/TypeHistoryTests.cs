@@ -238,6 +238,51 @@ public sealed class TypeHistoryTests
         Assert.Equal(1, game.State.CardObjects["GEAR"].Damage);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GrantedReadyUsesTheSameSourceButCountsEquipmentAtActivation(bool animatedEquipment)
+    {
+        var initial = await OriannaBoundLegendIntegrationTests.Initial("UNL-183/219");
+        initial = Put(initial, "PROGRESS", "SFD·075/221", "P1", "HAND");
+        initial = Put(initial, "DOMINUS", "VEN·142", "P1", "HAND");
+        initial = Put(initial, "MEDITATE", "OGN·048/298", "P1", "HAND");
+        initial = Put(initial, "EXTRA", "UNL-R03", "P1", "BASE");
+        var game = await AnimatedEquipmentResponseTests.Position("GOLD", initial: initial);
+        var gold = Gold(game);
+        var id = animatedEquipment ? gold : Robot(game);
+        await game.Act("P1", new TapRuneCommand("EXTRA"));
+        await game.Act("P1", new RecycleRuneCommand("EXTRA"));
+        await game.Act("P1", new PlayCardCommand("PROGRESS", "SFD·075/221", [], Destination: "BASE"));
+        var power = game.State.CardObjects["PROGRESS"].Power;
+        await game.Act("P1", new PlayCardCommand("MEDITATE", "OGN·048/298", [], OptionalCosts: ["EXHAUST_FRIENDLY_UNIT:" + id]));
+        await game.Top();
+        await game.Act("P1", new PlayCardCommand("DOMINUS", "VEN·142", [id]));
+        await game.Top();
+        var grantedAt = game.State.Tick;
+        var ability = Assert.Single(game.Events(), e => e.Event.Kind == "TEMPORARY_ACTIVATED_ABILITY_GRANTED").Event.Payload["abilityId"];
+        await game.Act("P1", new ActivateAbilityCommand(id, (string)ability!, [], OptionalCosts: ["RECYCLE_RUNE:POWER-RUNE"]));
+        Assert.Equal(grantedAt, Assert.Single(game.State.StackItems).TemporaryActivation!.Grant.GrantedTick);
+        if (!animatedEquipment)
+        {
+            await Attach(game, "ATTACH", id, gold);
+            Assert.DoesNotContain(CardObjectTags.UnitCard, game.State.CardObjects[id].Tags);
+            Assert.Contains(CardObjectTags.EquipmentCard, game.State.CardObjects[id].Tags);
+        }
+        Assert.True(game.State.CardObjects[id].IsExhausted);
+        await game.ColdCheckpoint();
+        await game.Top();
+        Assert.False(game.State.CardObjects[id].IsExhausted);
+        if (animatedEquipment)
+        {
+            Assert.Equal("PROGRESS", Assert.Single(game.State.StackItems).SourceObjectId);
+            await game.Top();
+        }
+        Assert.Empty(game.State.StackItems);
+        Assert.Equal(power + (animatedEquipment ? 1 : 0), game.State.CardObjects["PROGRESS"].Power);
+        await game.ColdCheckpoint();
+    }
+
     private static string Gold(Driver game) => Assert.Single(game.State.CardObjects.Values, c => c.LegendEquipmentUnit is not null).ObjectId;
     private static string Robot(Driver game) => Assert.Single(game.State.CardObjects.Values,
         c => c.TokenFactoryCardNo is not null && c.LegendEquipmentUnit is null).ObjectId;

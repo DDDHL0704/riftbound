@@ -44,15 +44,17 @@ public sealed partial class CoreRuleEngine
     {
         // The skill is used at activation, even if its source changes type or leaves before completion.
         var binding = item.EmpowerActivation?.Source ?? item.SimpleActivation?.Source
-            ?? item.NativeUnitActivation?.Source ?? item.BorrowedExhaust?.Borrower.Object;
+            ?? item.NativeUnitActivation?.Source ?? item.BorrowedExhaust?.Borrower.Object ?? item.TemporaryActivation?.Grant.Unit;
         if (binding is null)
             return state.CardObjects.TryGetValue(item.SourceObjectId, out var source)
                 && source.Tags.Contains(CardObjectTags.EquipmentCard);
         var factory = item.EmpowerActivation?.SourceTokenFactoryCardNo ?? item.SimpleActivation?.SourceTokenFactoryCardNo
-            ?? item.NativeUnitActivation?.TokenFactoryCardNo ?? item.BorrowedExhaust?.Borrower.TokenFactoryCardNo;
+            ?? item.NativeUnitActivation?.TokenFactoryCardNo ?? item.BorrowedExhaust?.Borrower.TokenFactoryCardNo
+            ?? item.TemporaryActivation?.SourceTokenFactoryCardNo;
         return state.HadType(binding.ObjectId, binding.Generation, factory, CardObjectTags.EquipmentCard,
             item.EmpowerActivation?.AcquiredTick ?? item.SimpleActivation?.AcquiredTick
-                ?? item.NativeUnitActivation?.AcquiredTick ?? item.BorrowedExhaust?.AcquiredTick);
+                ?? item.NativeUnitActivation?.AcquiredTick ?? item.BorrowedExhaust?.AcquiredTick
+                ?? item.TemporaryActivation?.ActivatedTick);
     }
 
     private static UnitEventObservation[] CaptureEquipmentSkillObservers(
