@@ -1079,6 +1079,10 @@ internal static partial class ActionPromptBuilder
             choice => choice.Id,
             choice =>
             {
+                // 164.2：同一枚符文可以先横置再回收，两步分别提供法力和符能。
+                if (TryParseTapRunePaymentActionId(choice.Id, out _))
+                    return new Dictionary<string, object?>(StringComparer.Ordinal) { ["mana"] = BasicRuneTapManaGain };
+
                 var trait = string.Empty;
                 if (choice.Id.StartsWith(RecycleRunePaymentOptionalCostPrefix, StringComparison.Ordinal))
                 {

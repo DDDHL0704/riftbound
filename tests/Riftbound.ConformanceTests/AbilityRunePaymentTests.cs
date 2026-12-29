@@ -21,6 +21,9 @@ public sealed class AbilityRunePaymentTests
         Assert.Equal(0, requirement["availableMana"]);
         Assert.Equal(2, requirement["availableManaWithPaymentResources"]);
         Assert.Contains(Resources(requirement), choice => choice.Id == "TAP_RUNE:" + First);
+        var tap = Gain(requirement, "TAP_RUNE:" + First);
+        Assert.Equal(1, tap["mana"]);
+        Assert.DoesNotContain("power", tap.Keys);
 
         var game = new Driver(initial);
         await game.Act("P1", new LegendActCommand("LEGEND", LegendActionAbilityCatalog.JayceLegendReadyOneAbilityId,
@@ -73,6 +76,13 @@ public sealed class AbilityRunePaymentTests
         Assert.All(new[] { First, Second }, id => {
             Assert.Contains(Resources(requirement), c => c.Id == "TAP_RUNE:" + id);
             Assert.Contains(Resources(requirement), c => c.Id == "RECYCLE_RUNE:" + id);
+            var tap = Gain(requirement, "TAP_RUNE:" + id);
+            Assert.Equal(1, tap["mana"]);
+            Assert.DoesNotContain("power", tap.Keys);
+            var recycle = Gain(requirement, "RECYCLE_RUNE:" + id);
+            Assert.Equal(1, recycle["power"]);
+            Assert.Equal(RuneTrait.Purple, recycle["trait"]);
+            Assert.DoesNotContain("mana", recycle.Keys);
         });
         var game = new Driver(initial);
         await game.Act("P1", new ActivateAbilityCommand("LEGEND", "EMPOWER:0:0", [], [
@@ -206,6 +216,10 @@ public sealed class AbilityRunePaymentTests
         return Assert.Single(Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(candidate.Metadata!["sourceRequirements"]),
             row => Equals(row["abilityId"], ability));
     }
+
+    private static IReadOnlyDictionary<string, object?> Gain(IReadOnlyDictionary<string, object?> requirement, string action)
+        => Assert.IsAssignableFrom<IReadOnlyDictionary<string, IReadOnlyDictionary<string, object?>>>(
+            requirement["paymentResourcePowerByChoice"])[action];
 
     private static IEnumerable<ActionPromptChoiceDto> Resources(IReadOnlyDictionary<string, object?> requirement)
         => Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(requirement["paymentResourceChoices"]);
