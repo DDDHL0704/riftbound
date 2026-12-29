@@ -636,6 +636,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             .Where(choiceId => !string.IsNullOrWhiteSpace(choiceId))
             .Select(choiceId => choiceId.Trim())
             .ToArray();
+        if (pendingPayment.PaymentWindow == TriggerTargetCostWindow
+            && submittedChoices.Any(id => id.StartsWith(OrdinaryWardPrefix, StringComparison.Ordinal)))
+            return ResolveOrdinaryWardPayment(state, intent, pendingPayment, submittedChoices, paymentChoiceIds.Count);
         if (pendingPayment.PaymentWindow != RuleChoiceWindow && submittedChoices.Any(IsTapRunePaymentResourceActionId)
             || RecyclesRunesBeforePaying(pendingPayment) && submittedChoices.Any(IsRecycleRunePaymentResourceActionId))
             return ResolvePendingPayCostWithRuneResources(state, intent, pendingPayment, submittedChoices, paymentChoiceIds.Count);

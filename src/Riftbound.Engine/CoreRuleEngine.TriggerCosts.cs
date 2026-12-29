@@ -211,7 +211,25 @@ public sealed partial class CoreRuleEngine
                 : "选择横置此传奇以确认触发技能；不选则放弃。费用支付后双方可以响应，效果随后结算。",
             item.SourceObjectId, item.EffectKind) { ResolvingStackItemId = item.StackItemId };
 
-    private static long TriggerCostSourceGeneration(StackItemState item) => HasLastBreathSourceRecycleCost(item) ? item.LastBreathRuneCall!.Source.Generation + 1 : item.BattlefieldConquest?.Source.Generation ?? item.BattlefieldConquestDiscardDraw?.Source.Generation ?? item.BattlefieldConquestConsumeBoon?.Source.Generation ?? item.UnitConquestReturn?.Source.Generation ?? item.FieldContext?.SourceGeneration ?? item.RecastContext?.SourceGeneration ?? item.MovementObserver?.SourceGeneration ?? item.DeathObserver?.SourceGeneration ?? item.UnitEvent?.SourceGeneration ?? item.PermanentPlaySource?.Generation ?? item.GraveyardPlay?.Source.Generation ?? item.CreatedTokenReady?.Source.Generation ?? item.SivirRuneRecycle?.SourceGeneration ?? item.BattlefieldConquestMight?.Source.Generation ?? item.AttachmentObserver?.SourceGeneration ?? item.BattlefieldStart?.SourceGeneration ?? item.LegendConquest?.SourceGeneration ?? item.HeldContext!.SourceGeneration;
+    private static long TriggerCostSourceGeneration(StackItemState item)
+        => HasLastBreathSourceRecycleCost(item) ? item.LastBreathRuneCall!.Source.Generation + 1
+            : TriggerSourceGeneration(item)!.Value;
+
+    private static long? TriggerSourceGeneration(StackItemState item)
+        => item.BattlefieldConquest?.Source.Generation ?? item.BattlefieldConquestDiscardDraw?.Source.Generation
+            ?? item.BattlefieldConquestConsumeBoon?.Source.Generation ?? item.UnitConquestReturn?.Source.Generation
+            ?? item.FieldContext?.SourceGeneration ?? item.RecastContext?.SourceGeneration
+            ?? item.MovementObserver?.SourceGeneration ?? item.DeathObserver?.SourceGeneration
+            ?? item.UnitEvent?.SourceGeneration ?? item.PermanentPlaySource?.Generation
+            ?? item.GraveyardPlay?.Source.Generation ?? item.CreatedTokenReady?.Source.Generation
+            ?? item.SivirRuneRecycle?.SourceGeneration ?? item.BattlefieldConquestMight?.Source.Generation
+            ?? item.AttachmentObserver?.SourceGeneration ?? item.BattlefieldStart?.SourceGeneration
+            ?? item.LegendConquest?.SourceGeneration ?? item.HeldContext?.SourceGeneration
+            ?? item.LastBreathBattlefieldDamage?.Source.Generation ?? item.StandbyObserver?.Source.Generation
+            ?? item.EmpowerInteraction?.Source.Generation ?? item.ReadyObjectTrigger?.Source.Generation
+            ?? item.HighCostPlayObserver?.Source.Generation ?? item.UnitPlayMight?.SourceGeneration
+            ?? item.DamageDistribution?.Source.Generation ?? item.UnitConquest?.SourceGeneration
+            ?? item.SpellContext?.SourceGeneration;
 
     internal static bool IsConquestTriggerCostPayment(MatchState state, PendingPaymentState payment)
         => payment.PaymentWindow == TriggerPaymentWindow && payment.ResolvingStackItemId is { } id
@@ -646,9 +664,26 @@ public sealed partial class CoreRuleEngine
             && item.CardNo is { } cardNo && CardBehaviorRegistry.TryGetByCardNo(cardNo, out var behavior) ? behavior : null;
 
     private static PowerPaymentPurpose TriggerCostPowerPurpose(MatchState state, StackItemState item)
-        => PlayedForSkillCost(item) is { } played ? PowerPurposeForPlay(played)
-            : state.CardObjects.TryGetValue(item.SourceObjectId, out var source)
-                && source.Tags.Contains(CardObjectTags.EquipmentCard) ? PowerPaymentPurpose.Equipment : PowerPaymentPurpose.Other;
+    {
+        if (PlayedForSkillCost(item) is { } played) return PowerPurposeForPlay(played);
+        // CN 359.3.f.3、383.3.a、809.1.d：法盾由触发技能支付，来源离场后仍按触发时那一代的类型判断。
+        var id = item.SourceObjectId;
+        var departure = state.Departure(id, null);
+        var generation = TriggerSourceGeneration(item) ?? departure?.Generation
+            ?? state.CardObjects.GetValueOrDefault(id)?.ObjectGeneration;
+        if (generation is not { } source) return PowerPaymentPurpose.Other;
+
+        var field = item.FieldContext;
+        var tick = item.UnitEvent?.CapturedTick ?? item.LastBreathBattlefieldDamage?.CreatedAtTick
+            ?? item.StandbyObserver?.Unit?.CapturedTick ?? item.EmpowerInteraction?.CapturedTick
+            ?? item.ReadyObjectTrigger?.CapturedTick ?? item.HighCostPlayObserver?.CapturedTick
+            ?? item.UnitPlayMight?.CapturedTick ?? item.MovementObserver?.CapturedTick
+            ?? field?.Disarm?.CapturedTick ?? field?.StunObserver?.CapturedTick ?? field?.PaidUnitTrigger?.CapturedTick
+            ?? field?.AttackMightDamage?.CapturedTick ?? field?.EmpoweredTransition?.CapturedTick
+            ?? departure?.DepartedTick ?? state.PhysicalDeparture(new(id, source))?.Tick ?? state.Tick;
+        return state.HadType(id, source, type: CardObjectTags.EquipmentCard, atTick: tick)
+            ? PowerPaymentPurpose.Equipment : PowerPaymentPurpose.Other;
+    }
 
     private static ManaPaymentPurpose SkillCostManaPurpose(StackItemState item)
         => PlayedForSkillCost(item) is { } played ? ManaPurposeForPlay(played) : ManaPaymentPurpose.Other;

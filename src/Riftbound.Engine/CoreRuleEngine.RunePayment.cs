@@ -16,8 +16,7 @@ public sealed partial class CoreRuleEngine
         {
             TriggerCostWindow or TriggerPaymentWindow when item is not null => TriggerCostPaymentPlan(state, payment, item),
             // CN 809.1.d：单独确认的法盾费也属于该技能。
-            TriggerTargetCostWindow when item is not null => TriggerTargetPaymentPlan(CurrentTriggerPayment(state, payment),
-                item, TriggerCostPowerPurpose(state, item)),
+            TriggerTargetCostWindow when item is not null => TriggerTargetPaymentPlan(state, CurrentTriggerPayment(state, payment), item),
             TemperedPaymentWindow when item is not null && TemperedGear(state, item, out _, out var profile)
                 => TemperedPaymentPlan(state, item, profile, payment.PaymentId),
             _ => BuildPendingPaymentPlan(payment, payment.PlayerId)
@@ -91,7 +90,65 @@ public sealed partial class CoreRuleEngine
             pool = With(action);
             together.Add(action);
         }
+        // 回收数量只能补齐实际缺口，或补齐不用装备符能时的缺口。
+        if (payment.PaymentWindow == TriggerTargetCostWindow && plan.PowerPurpose == PowerPaymentPurpose.Equipment
+            && PowerShortfall(plan, pool) > 0)
+        {
+            var missing = PowerShortfall(plan, UsablePool(state, payment, plan));
+            if (missing == 0 || together.Count < missing) return [];
+        }
         return together.Concat(useful.Except(together)).ToArray();
+    }
+
+    // The panel supplies the minimum recycles with PAY. Offer the full ordinary payment as a separate answer.
+    private const string OrdinaryWardPrefix = "PAY:WARD:";
+    internal static IEnumerable<ActionPromptChoiceDto> OrdinaryWardChoices(MatchState state, PendingPaymentState payment)
+    {
+        if (payment.PaymentWindow != TriggerTargetCostWindow) yield break;
+        var plan = PendingPaymentPlan(state, payment);
+        if (plan.PowerPurpose != PowerPaymentPurpose.Equipment) yield break;
+        var ordinary = PowerShortfall(plan, RecyclingPool(state, payment, plan));
+        var required = PowerShortfall(plan, UsablePool(state, payment, plan));
+        if (ordinary <= required) yield break;
+        var runes = PendingPowerRecycles(state, payment)
+            .Select(a => a[RecycleRunePaymentOptionalCostPrefix.Length..]).ToArray();
+        if (runes.Length < ordinary) yield break;
+
+        if (required > 0)
+        {
+            // The payer can change which runes cover the minimum. Never recycle those a second time.
+            yield return new(OrdinaryWardPrefix + "REST", $"再回收 {ordinary - required} 枚未选符文，保留装备专用符能（顺序：{string.Join("、", runes)}）",
+                ObjectIds: runes);
+            yield break;
+        }
+        foreach (var ids in Groups(0, ordinary))
+            yield return new(OrdinaryWardPrefix + "RUNES:" + string.Join(",", ids.Select(Uri.EscapeDataString)),
+                $"回收 {string.Join("、", ids)} 支付，保留装备专用符能", ObjectIds: ids);
+
+        IEnumerable<string[]> Groups(int start, int count)
+        {
+            if (count == 0) { yield return []; yield break; }
+            for (var i = start; i <= runes.Length - count; i++)
+                foreach (var tail in Groups(i + 1, count - 1))
+                    yield return [runes[i], ..tail];
+        }
+    }
+
+    private static ResolutionResult ResolveOrdinaryWardPayment(MatchState state, PlayerIntent intent,
+        PendingPaymentState payment, string[] choices, int rawCount)
+    {
+        var option = OrdinaryWardChoices(state, payment).FirstOrDefault(c => choices.Contains(c.Id));
+        var selected = choices.Where(IsRecycleRunePaymentResourceActionId).ToArray();
+        var taps = choices.Where(IsTapRunePaymentResourceActionId).ToArray();
+        if (option is null || selected.Length + taps.Length + 1 != rawCount
+            || selected.Length != PendingPaymentShortfall(state, payment).Power)
+            return RejectWithCorePrompts(state, "请选择本次可用的法盾付款方式。", ErrorCodes.InvalidTarget);
+        var plan = PendingPaymentPlan(state, payment);
+        var count = PowerShortfall(plan, RecyclingPool(state, payment, plan));
+        var extra = option.ObjectIds!.Select(id => RecycleRunePaymentOptionalCostPrefix + id)
+            .Except(selected).Take(count - selected.Length);
+        string[] actions = [..taps, "PAY", ..selected, ..extra];
+        return ResolvePendingPayCostWithRuneResources(state, intent, payment, actions, actions.Length);
     }
 
     // Every view of a pending payment offers these resource actions: prompts, snapshots and the spectator check.

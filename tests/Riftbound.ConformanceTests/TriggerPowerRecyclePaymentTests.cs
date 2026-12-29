@@ -53,24 +53,33 @@ public sealed class TriggerPowerRecyclePaymentTests
     private static void AssertOffered(Driver game, int missing, params string[] actions)
         => AssertOffered(game.PromptFor("P1"), [game.SnapshotFor("P1"), game.SnapshotFor("P2")], missing, actions);
 
-    private static async Task<Driver> HideAtWardPayment(bool equipmentPower, int green = 2, bool rune = false)
+    private static async Task<Driver> HideAtWardPayment(bool equipmentPower, int green = 2, bool rune = false,
+        bool borrow = false, bool twoRunes = false)
     {
         const string hide = "RAD·044/167";
-        var state = Put(Put(Create(), "CARD", hide, "P1", "HAND"), "WARD", "OGN·161/298", "P2", "BASE");
+        var target = borrow || twoRunes ? "SFD·085/221" : "OGN·161/298";
+        var state = Put(Put(Create(), "CARD", hide, "P1", "HAND"), "WARD", target, "P2", "BASE");
+        if (borrow) state = Put(state, "HOST", "OGN·111/298", "P1", "BASE");
         state = CommonTriggerTimingTests.Change(state, "CARD", card => card with { Tags = [..card.Tags, CardEquipmentKeywordNames.Deploy] });
-        Assert.True(CardBehaviorRegistry.TryGetByCardNo("OGN·161/298", out var ward));
+        Assert.True(CardBehaviorRegistry.TryGetByCardNo(target, out var ward));
         state = CommonTriggerTimingTests.Change(state, "WARD", unit => unit with { Tags = [..unit.Tags, ..ward.SourceUnitTags.Split('|')] });
         state = OfficialHoldSequenceTests.AddLegend(state, equipmentPower ? "SFD·189/221" : "OGN·247/298");
         if (rune) state = Runes(state, ("SPENT", RuneTrait.Blue, false));
+        if (twoRunes) state = Runes(state, ("SECOND", RuneTrait.Green, false));
         var game = new Driver(Pool(state, new(4, 0, new Dictionary<string, int> { [RuneTrait.Green] = green })));
         await game.Act("P1", new LegendActCommand("LEGEND",
             equipmentPower ? LegendActionAbilityCatalog.OrnnLegendAbilityId : LegendActionAbilityCatalog.KaisaLegendAbilityId, [], []));
+        if (borrow)
+        {
+            var id = VenBorrowedDependentAbilityFaqTests.TemplateId(game.State, "费用资源");
+            await game.Act("P1", new ActivateAbilityCommand("HOST", id, []));
+        }
         await game.PlayQuoted("P1", new("CARD", hide, [], Destination: "BATTLEFIELD:BF"));
-        Assert.Equal(green - 1, game.State.RunePools["P1"].TotalStoredPower);
+        Assert.Equal(borrow ? 2 : green - 1, game.State.RunePools["P1"].TotalStoredPower);
         var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
         Assert.Contains("WARD", choice.LegalObjectIds);
         await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["WARD"]));
-        Assert.Equal(1, Payment(game, "TRIGGER_TARGET_COST").PowerCost);
+        Assert.Equal(borrow || twoRunes ? 2 : 1, Payment(game, "TRIGGER_TARGET_COST").PowerCost);
         await game.ColdCheckpoint();
         return game;
     }
@@ -112,6 +121,55 @@ public sealed class TriggerPowerRecyclePaymentTests
         Assert.False(paid.Payload.ContainsKey("powerPurpose"));
         Assert.Equal(1, game.State.RunePools["P1"].EquipmentOnlyPower);
         Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        await game.Top();
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task WardPanelOffersTheRuneInsteadOfSpendingEquipmentPower()
+    {
+        var game = await HideAtWardPayment(true, rune: true);
+        AssertOffered(game, 0, "RECYCLE_RUNE:SPENT");
+        var panel = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.PayCost);
+        var buttons = panel.SelectionSteps![0].Choices;
+        Assert.Contains(buttons, b => b.Id == "PAY");
+        var keep = Assert.Single(buttons, b => b.ObjectIds?.Contains("SPENT") == true);
+        await game.Act("P1", Pay(game.State, keep.Id));
+        Assert.Equal(1, game.State.RunePools["P1"].EquipmentOnlyPower);
+        Assert.Contains("SPENT", game.State.PlayerZones["P1"].RuneDeck);
+        await game.Top();
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task OneRuneCannotReplaceBothEquipmentPowerForWardTwo()
+    {
+        var game = await HideAtWardPayment(true, rune: true, borrow: true);
+        AssertOffered(game, 0);
+        var panel = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.PayCost);
+        Assert.Equal(["PAY", "DECLINE"], panel.SelectionSteps![0].Choices.Select(c => c.Id));
+        await Reject(game.State, "P1", Pay(game.State, "PAY", "RECYCLE_RUNE:SPENT"));
+        await game.Act("P1", PendingPaymentShortfallTests.Shortfall(game.State, 0, 0, true, (0, 2)));
+        Assert.Equal(0, game.State.RunePools["P1"].EquipmentOnlyPower);
+        Assert.Contains("SPENT", game.State.PlayerZones["P1"].Base);
+        await game.Top();
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FullOrdinaryWardPaymentCountsAnyRequiredRecyclesOnce(bool borrow)
+    {
+        var game = await HideAtWardPayment(true, rune: true, borrow: borrow, twoRunes: true);
+        var panel = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.PayCost);
+        var keep = Assert.Single(panel.SelectionSteps![0].Choices, c => c.ObjectIds?.Count == 2);
+        var required = panel.SelectionSteps!.Skip(1).Select(step => step.Choices.First().Id).ToArray();
+        Assert.Equal(borrow ? 0 : 1, required.Length);
+        await game.Act("P1", Pay(game.State, [keep.Id, ..required]));
+        Assert.Equal(borrow ? 2 : 1, game.State.RunePools["P1"].EquipmentOnlyPower);
+        Assert.Contains("SPENT", game.State.PlayerZones["P1"].RuneDeck);
+        Assert.Contains("SECOND", game.State.PlayerZones["P1"].RuneDeck);
         await game.Top();
         await game.Replay();
     }

@@ -87,13 +87,21 @@ public sealed partial class CoreRuleEngine
             : item.FieldContext is not null ? FieldTriggerTargets(state, item) : null;
 
     // This window names the colored power apart from PowerCost.
-    private static PaymentCostRules.PaymentPlan TriggerTargetPaymentPlan(PendingPaymentState pending, StackItemState item,
-        PowerPaymentPurpose purpose)
-        => new(pending.PaymentId, pending.PaymentWindow, item.ControllerId,
+    private static PaymentCostRules.PaymentPlan TriggerTargetPaymentPlan(
+        MatchState state, PendingPaymentState pending, StackItemState item)
+    {
+        var purpose = TriggerCostPowerPurpose(state, item);
+        // 普通符能能付清时沿用原扣款和事件，避免回放已接受的命令时改花装备专用符能。
+        if (purpose == PowerPaymentPurpose.Equipment && PaymentCostRules.CanPayPowerCost(
+                state.RunePools.GetValueOrDefault(item.ControllerId, RunePool.Empty), pending.PowerCost,
+                pending.PowerCostByTrait, PowerPaymentPurpose.Other))
+            purpose = PowerPaymentPurpose.Other;
+        return new(pending.PaymentId, pending.PaymentWindow, item.ControllerId,
             baseManaCost: pending.ManaCost, totalManaCost: pending.ManaCost, genericPowerCost: pending.PowerCost,
             totalPowerCost: pending.PowerCost + pending.PowerCostByTrait.Values.Sum(),
             powerCostByTrait: pending.PowerCostByTrait, experienceCost: pending.ExperienceCost, sourceObjectId: item.SourceObjectId,
             manaPurpose: SkillCostManaPurpose(item), powerPurpose: purpose);
+    }
 
     private static ResolutionResult ResolveTriggerTargetPayment(MatchState state, PlayerIntent intent, PendingPaymentState pending,
         IReadOnlyList<string> choices, int rawCount)
@@ -112,13 +120,7 @@ public sealed partial class CoreRuleEngine
             var accepted = CompleteTriggerTargetConfirmation(next, item with { HighCostPlayObserver = observer with { PlayConfirmed = true } }, []);
             return accepted.Accepted ? accepted : RejectWithCorePrompts(state, accepted.ErrorMessage!, ErrorCodes.InvalidTarget);
         }
-        var purpose = TriggerCostPowerPurpose(state, item);
-        // 普通符能能付清时沿用原扣款和事件，避免回放已接受的命令时改花装备专用符能。
-        if (purpose == PowerPaymentPurpose.Equipment && PaymentCostRules.CanPayPowerCost(
-                state.RunePools.GetValueOrDefault(item.ControllerId, RunePool.Empty), pending.PowerCost,
-                pending.PowerCostByTrait, PowerPaymentPurpose.Other))
-            purpose = PowerPaymentPurpose.Other;
-        var plan = TriggerTargetPaymentPlan(pending, item, purpose);
+        var plan = TriggerTargetPaymentPlan(state, pending, item);
         var committed = PaymentCostRules.TryCommitPayment(plan, state.RunePools, state.PlayerExperience, state: state);
         if (!committed.Accepted) return RejectWithCorePrompts(state, "资源不足；可先使用资源技能或放弃此触发技能。", ErrorCodes.InsufficientCost);
         next = next with { RunePools = committed.RunePools, PlayerExperience = committed.PlayerExperience };
