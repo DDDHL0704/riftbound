@@ -4937,13 +4937,13 @@ public static partial class MatchRecoveryValidator
         foreach (var trigger in state.TriggerQueue)
             if (trigger.SivirRuneRecycle is { } sivir
                 ? !CoreRuleEngine.ValidSivirRuneContext(sivir, trigger.EffectKind)
-                    || !CoreRuleEngine.ValidSivirRuneSource(state, sivir, trigger.SourceObjectId)
+                    || !CoreRuleEngine.ValidCapturedLegendSource(state, trigger.SourceObjectId, sivir.SourceGeneration, sivir.CardNo, trigger.ControllerId)
                 : trigger.EffectKind == CoreRuleEngine.SivirRuneRecycleEffect)
                 errors.Add("invalid captured Sivir rune recycle trigger");
         foreach (var item in state.StackItems)
             if (item.SivirRuneRecycle is { } sivir
                 ? !CoreRuleEngine.ValidSivirRuneContext(sivir, item.EffectKind, item.CardNo)
-                    || !CoreRuleEngine.ValidSivirRuneSource(state, sivir, item.SourceObjectId)
+                    || !CoreRuleEngine.ValidCapturedLegendSource(state, item.SourceObjectId, sivir.SourceGeneration, sivir.CardNo, item.ControllerId)
                     || item.TargetObjectIds.Count != 0 || item.OptionalCosts.Count != 0 || item.EffectRepeatCount != 1
                 : item.EffectKind == CoreRuleEngine.SivirRuneRecycleEffect)
                 errors.Add("invalid captured Sivir rune recycle stack item");

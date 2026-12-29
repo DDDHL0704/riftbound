@@ -250,6 +250,103 @@ public sealed class RadNeekoLegendTests
         await game.ColdCheckpoint(); await game.Replay();
     }
 
+    [Theory]
+    [InlineData("SFD·203/221")]
+    [InlineData("RAD·141/167")]
+    public async Task PaidTokenCreationUsesTheDepartedLegendAndItsOriginalController(string no)
+    {
+        var game = new Driver((await Position(no)).State);
+        await Play(game, "NEEKO"); await game.Top();
+        var legend = Assert.Single(game.State.PlayerZones["P1"].LegendZone);
+        var gold = no == "SFD·203/221";
+        if (gold)
+        {
+            await game.Act("P1", new RecycleRuneCommand("RUNE"));
+            var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [legend]));
+        }
+        else
+            await game.Act("P1", new LegendActCommand(legend, LegendActionAbilityCatalog.ZiggsLegendAbilityId,
+                ["BF"], ["SPEND_MANA:1"]));
+        Assert.True(game.State.CardObjects[legend].IsExhausted);
+        await ReturnBeforeLegendResolves(game, legend);
+        var item = Assert.Single(game.State.StackItems);
+        var changed = item.SivirRuneRecycle is { } paid
+            ? item with { SivirRuneRecycle = paid with { SourceGeneration = 1 } }
+            : item with { LegendUnitEffect = item.LegendUnitEffect! with { SourceGeneration = 1 } };
+        Assert.NotEmpty(MatchRecoveryValidator.ValidateComponentStateAndViews(game.State with { StackItems = [changed] }));
+        await game.Top();
+        var token = Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo == (gold ? "SFD·T03" : "RAD·T02"));
+        Assert.Equal("P1", token.ControllerId);
+        Assert.Equal(gold, token.IsExhausted);
+        Assert.Equal(gold ? new ObjectLocationState("P1", "BASE") : new ObjectLocationState("P1", "BATTLEFIELD", "BF"),
+            game.State.ObjectLocations[token.ObjectId]);
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DepartedLegendCannotEmpowerItselfButItsPaidNextUnitGrantSurvives(bool duringEmpower)
+    {
+        var state = RadGearTestPosition.Put((await Position("RAD·139/167")).State, "ATTENDANT", "SFD·039/221", "P1", "HAND");
+        var game = new Driver(RadGearTestPosition.Put(state, "FOLLOW", "SFD·143/221", "P1", "HAND"));
+        await Play(game, "NEEKO"); await game.Top();
+        var legend = Assert.Single(game.State.PlayerZones["P1"].LegendZone);
+        await game.Act("P1", new ActivateAbilityCommand(legend, "EMPOWER:0:0", []));
+        if (!duringEmpower)
+        {
+            await game.Top();
+            await game.Act("P1", new PlayCardCommand("ATTENDANT", "SFD·039/221", [legend], Mode: "READY_LEGEND", Destination: "BASE"));
+            while (game.State.StackItems.Count > 0) await game.Top();
+            await game.Act("P1", new LegendActCommand(legend, LegendActionAbilityCatalog.TimeAssassinLegendAbilityId, [], []));
+        }
+        await ReturnBeforeLegendResolves(game, legend);
+        await game.Top();
+        Assert.Empty(game.State.PlayerZones["P1"].LegendZone);
+        if (!duringEmpower)
+        {
+            Assert.Equal(legend, Assert.Single(CoreRuleEngine.TimeAssassinNextUnitReductions(game.State, "P1")).Source.ObjectId);
+            await game.PlayQuoted("P1", new PlayCardCommand("FOLLOW", "SFD·143/221", [], Destination: "BASE"));
+            Assert.Contains(game.State.CardObjects["FOLLOW"].UntilEndOfTurnEffects,
+                e => e.StartsWith(CoreRuleEngine.TimeAssassinDestructionPrefix, StringComparison.Ordinal));
+        }
+        Assert.Empty(CoreRuleEngine.TimeAssassinNextUnitReductions(game.State, "P1"));
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task ADefendersDepartedLegendStillWeakensTheOriginalAttacker()
+    {
+        var state = RadGearTestPosition.Put((await Position("OGN·255/298")).State, "DEFENDER", "OGN·219/298", "P1", "BATTLEFIELD", "BF");
+        state = RadGearTestPosition.Put(state, "ATTACKER", "OGN·219/298", "P2", "BASE");
+        state = RadGearTestPosition.Put(state, "FUND", "OGN·007/298", "P1", "BASE");
+        state = RadGearTestPosition.Put(state, "OPPONENT-DRAW", "OGN·219/298", "P2", "MAIN_DECK");
+        var game = new Driver(state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["BF"] = state.CardObjects["BF"] with { ControllerId = "P1" } } });
+        await Play(game, "NEEKO"); await game.Top();
+        var legend = Assert.Single(game.State.PlayerZones["P1"].LegendZone);
+        await game.Act("P1", new EndTurnCommand());
+        await game.Act("P2", new MoveUnitCommand("ATTACKER", "BASE", "BATTLEFIELD:BF", []));
+        if (game.State.PriorityPlayerId == "P2") await game.Act("P2", new PassPriorityCommand());
+        await ReturnBeforeLegendResolves(game, legend, ["TAP_RUNE:FUND"]);
+        await game.Top();
+        Assert.Equal(3, game.State.CardObjects["ATTACKER"].Power);
+        await game.Replay();
+    }
+
+    private static async Task ReturnBeforeLegendResolves(Driver game, string legend, string[]? costs = null)
+    {
+        await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["NEEKO"], OptionalCosts: costs));
+        await game.Top();
+        Assert.False(game.State.CardObjects.ContainsKey(legend));
+        var skill = Assert.Single(game.State.StackItems);
+        Assert.Equal(legend, skill.SourceObjectId);
+        Assert.Equal("P1", skill.ControllerId);
+        Assert.Contains(HistoryErrors(game, game.State with { StackItems = [skill with { StackItemId = skill.StackItemId + "-invented" }] }),
+            error => error.Contains("accepted activation receipt", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task CounterKeepsRengarAsItsSourceAfterNeekoReturns()
     {
