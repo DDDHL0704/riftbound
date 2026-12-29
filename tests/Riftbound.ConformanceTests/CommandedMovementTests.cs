@@ -25,6 +25,40 @@ public sealed class CommandedMovementTests
     internal static async Task<ResolutionResult> Open(MatchState? s=null)
         =>await Top((await Act(s??Position(),"P1",Command())).State);
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EachUnitIsOfferedOnlyOtherControlledBattlefields(bool secondField)
+    {
+        var s = RadGearTestPosition.Put(RadGearTestPosition.Create(), "AOE", Spell, "P1", "HAND");
+        s = RadUnitEffectTestFixture.Place(s, "ALLY", "P1", "BATTLEFIELD", "BF");
+        s = RadGearTestPosition.Put(s, "READY", "OGN·219/298", "P1", "BASE");
+        if (secondField)
+        {
+            s = RadGearTestPosition.Put(s, "BF2", "OGN·297/298", "P1", "BATTLEFIELD", "BF2");
+            s = RadGearTestPosition.Put(s, "SECOND", "OGN·219/298", "P1", "BATTLEFIELD", "BF2");
+        }
+        var game = new VenBasicFlowSpellTests.Driver(s);
+        var action = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.PlayCard);
+        var row = JsonSerializer.SerializeToElement(action.Metadata, JsonSerializerOptions.Web)
+            .GetProperty("sourceRequirements").EnumerateArray().Single(r => r.GetProperty("sourceObjectId").GetString() == "AOE");
+        var ids = row.GetProperty("targetChoicesByIndex").GetProperty("0").EnumerateArray()
+            .Select(o => o.GetProperty("id").GetString()).ToArray();
+        Assert.Equal(secondField, ids.Contains("ALLY"));
+        Assert.Contains("READY", ids);
+        var pairs = row.GetProperty("destinationChoicesByTargetObjectId");
+        if (secondField)
+            Assert.Equal("BATTLEFIELD:BF2", Assert.Single(pairs.GetProperty("ALLY").EnumerateArray()).GetProperty("id").GetString());
+        Assert.Equal(secondField ? 2 : 1, pairs.GetProperty("READY").GetArrayLength());
+        await RadGearTestPosition.Reject(game.State, "P1", Command("BATTLEFIELD:BF", "ALLY"));
+        await game.Act("P1", Command(secondField ? "BATTLEFIELD:BF2" : "BATTLEFIELD:BF", secondField ? "ALLY" : "READY"));
+        await game.Top();
+        if (game.State.PendingRuleChoice?.Request is { } choice)
+            await game.Act("P2", new PayCostCommand(choice.Id, "RULE_REPLACEMENT", ["MOVE:ENEMY"]));
+        Assert.Equal(secondField ? "BF2" : "BF", game.State.ObjectLocations[secondField ? "ALLY" : "READY"].BattlefieldObjectId);
+        await game.ColdCheckpoint();
+    }
+
     [Fact]
     public async Task OpponentChoosesTheirUnitAfterSeeingTheFirstMovement()
     {
