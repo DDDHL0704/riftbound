@@ -16865,22 +16865,13 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 battleSkip.Events.Concat(taskAdvance.Events).ToArray());
         }
 
-        var pendingDuels = state.BattlefieldStates.Values
-            .Where(candidate => IsPendingBattlefieldDuel(state, candidate))
-            .OrderBy(candidate => candidate.BattlefieldObjectId, StringComparer.Ordinal)
-            .ToArray();
-        var stagedCombats = pendingDuels.Where(IsStagedCombat).ToArray();
-        // CN 323.11–12 and 463.1: staged combats take precedence over
-        // non-combat duels. A choice is needed only with multiple combats.
-        if (stagedCombats.Length > 1)
-        {
-            return RequestBattlefieldCombatChoice(state, stagedCombats);
-        }
+        var duels = NextBattlefieldDuels(state);
+        if (duels.Length > 1)
+            return RequestBattlefieldCombatChoice(state, duels);
 
-        var battlefield = stagedCombats.FirstOrDefault() ?? pendingDuels.FirstOrDefault();
-        return battlefield is null
+        return duels.Length == 0
             ? (RestoreTurnPlayerAsActiveIfOrdinaryMainOpen(state), [])
-            : OpenBattlefieldSpellDuel(state, battlefield);
+            : OpenBattlefieldSpellDuel(state, duels[0]);
     }
 
     private static (MatchState State, IReadOnlyList<GameEvent> Events) OpenBattlefieldSpellDuel(

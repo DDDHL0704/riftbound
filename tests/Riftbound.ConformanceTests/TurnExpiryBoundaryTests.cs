@@ -9,7 +9,7 @@ namespace Riftbound.ConformanceTests;
 public sealed class TurnExpiryBoundaryTests
 {
     private const string Smoke = "OGN·093/298";
-    private static MatchState WithExpiry(MatchState state, string responder = "P1")
+    internal static MatchState WithExpiry(MatchState state, string responder = "P1")
     {
         state = Put(Put(state, "F", "SFD·205/221", "P1", "LEGEND"), "Z", "UNL-086/219", "P1", "BASE");
         state = Put(state, "SMOKE", Smoke, "P1", "HAND");
@@ -24,7 +24,7 @@ public sealed class TurnExpiryBoundaryTests
         await game.Act(c.PlayerId, new ChooseCardsCommand(c.ChoiceId, c.ChoiceWindow, ids));
     }
 
-    private static async Task Expire(Driver game)
+    internal static async Task Expire(Driver game)
     {
         await game.Act("P1", new PlayCardCommand("SMOKE", Smoke, ["Z"]));
         await game.Top();
