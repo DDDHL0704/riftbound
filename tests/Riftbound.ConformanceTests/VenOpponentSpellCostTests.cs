@@ -94,6 +94,39 @@ public sealed class VenOpponentSpellCostTests
         var game = new Driver(state); await game.Act("P1", command); await game.Top(); await game.Replay();
     }
 
+    [Theory]
+    [InlineData("VEN·081", true)]
+    [InlineData("SFD·034/221", false)]
+    public async Task TheNextSpellDiscountCoversTheHelmAndFlowOrEchoExactlyOnce(string spell, bool flow)
+    {
+        const string drake = "OGN·031/298";
+        var state = Place(Position(1, false), "DRAKE", drake, "P1", "HAND");
+        state = Place(state, "SPELL", spell, "P1", flow ? "GRAVEYARD" : "HAND");
+        state = Place(state, "NEXT", "SFD·034/221", "P1", "HAND");
+        var game = new Driver(TriggerPowerRecyclePaymentTests.Pool(state, new(6, 1)));
+        await game.PlayQuoted("P1", new("DRAKE", drake, [], Destination: "BASE"));
+        await game.Top();
+        await game.ColdCheckpoint();
+
+        // Both prices reach five before the discount, including the opponent's increase.
+        var command = new PlayCardCommand("SPELL", spell, ["ALLY"], OptionalCosts: flow ? [] : ["ECHO"]);
+        var engine = new CoreRuleEngine();
+        var quote = engine.PreviewPlayCard(game.State, "P1", PlayCostPreviewTests.Request(game.State, command));
+        Assert.True(quote.CanPay, quote.Message);
+        Assert.Equal(0, quote.Cost!.Mana);
+        Assert.Contains(quote.Cost.Adjustments, a => a.Label == "对手法术增费" && a.Mana == 1);
+        await game.PlayQuoted("P1", command);
+        Assert.Equal(flow ? 1 : 2, Assert.Single(game.State.StackItems).EffectRepeatCount);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalStoredMana);
+        await game.Top();
+        Assert.Equal(state.CardObjects["ALLY"].Power + (flow ? 6 : 4), game.State.CardObjects["ALLY"].Power);
+        var next = new PlayCardCommand("NEXT", "SFD·034/221", ["ALLY"]);
+        var full = engine.PreviewPlayCard(game.State, "P1", PlayCostPreviewTests.Request(game.State, next));
+        Assert.False(full.CanPay);
+        Assert.Equal(3, full.Cost!.Mana);
+        await game.ColdCheckpoint();
+    }
+
     private static MatchState Position(int count, bool empowered)
     {
         var state = Place(VenUnitEntryBasicTests.Position("VEN·045"), "UNIT", "VEN·045", "P1", "BANISHED");
