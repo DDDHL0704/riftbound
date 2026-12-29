@@ -45,7 +45,7 @@ public sealed partial class CoreRuleEngine
     internal static bool IsRuleChoiceResolutionActive => RuleChoices.Value is not null;
     internal const string AssemblyCancelled = "ASSEMBLY_CANCELLED";
     internal const string AmbushCancelled = "AMBUSH_CANCELLED";
-    private sealed class InvalidAfterPayment(GameEvent cancellation) : InvalidOperationException(cancellation.Description)
+    private sealed class InvalidAfterPayment(GameEvent cancellation, string? rejection = null) : InvalidOperationException(rejection ?? cancellation.Description)
     {
         public GameEvent Cancellation => cancellation;
     }
@@ -185,7 +185,9 @@ public sealed partial class CoreRuleEngine
             }
             catch (InvalidAfterPayment invalid) when (frame.Complete)
             {
-                // CN 358.5: only the confirmation step survives. Even previously confirmed resource actions are undone.
+                // 358.5：没有回答时还没有提交过中间步骤，拒绝原命令即可。
+                if (answers.Count == 0)
+                    return Publish(RejectWithCorePrompts(state, invalid.Message, ErrorCodes.InvalidTarget));
                 var restored = origin with { Tick = tick };
                 return Publish(new(true, null, restored, [invalid.Cancellation], ResolutionResult.BuildSnapshots(restored), BuildCorePrompts(restored)));
             }
