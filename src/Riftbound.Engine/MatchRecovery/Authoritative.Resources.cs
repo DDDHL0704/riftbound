@@ -1420,6 +1420,10 @@ public static partial class MatchRecoveryValidator
             authoritativeState.ExtraTurnPlayerId,
             seatPlayerIds,
             errors);
+        ValidateAuthoritativeStateOptionalPlayerPointer("resume turn player", authoritativeState.ResumeTurnPlayerId, seatPlayerIds, errors);
+        if (authoritativeState.ExtraTurnTail is { } tail && (authoritativeState.ExtraTurnPlayerId is null
+            || tail.Count == 0 || tail.Any(id => !seatPlayerIds.Contains(id))))
+            errors.Add("extra turn tail requires a head and seated players");
         ValidateAuthoritativeStatePlayerList(
             "ready player",
             authoritativeState.ReadyPlayerIds,

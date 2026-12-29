@@ -820,6 +820,20 @@ public sealed partial record ResolutionResult
         return CoreRuleEngine.ResolveCurrentFieldUnitPower(state, card);
     }
 
+    private static int? SnapshotCombatDamage(MatchState state, CardObjectState card)
+    {
+        var battle = state.BattleState;
+        if (!battle.IsActive || card.IsFaceDown
+            || !battle.AttackerObjectIds.Contains(card.ObjectId) && !battle.DefenderObjectIds.Contains(card.ObjectId))
+            return null;
+
+        return BattleDamageContribution(state, battle, card.ObjectId);
+    }
+
+    // CN 467.2: a participant can contribute zero damage while keeping its full Might.
+    private static int BattleDamageContribution(MatchState state, BattleState battle, string objectId)
+        => Math.Max(0, CoreRuleEngine.ResolveAssignmentBattleCombatPower(state, battle, objectId, out _, out _));
+
     private static Dictionary<string, object?> BuildObjectLocationSnapshotView(
         ObjectLocationState location,
         CardObjectState cardObject,
