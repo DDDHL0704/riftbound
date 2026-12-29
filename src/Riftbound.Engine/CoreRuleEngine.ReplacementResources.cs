@@ -161,14 +161,17 @@ public sealed partial class CoreRuleEngine
         var actions = ReplacementResourceActions(context, player);
         // CN 164.2、203.3：没有法力转符能的来源时，横置符文和专用资源都不能凑召回费用。
         var convertsMana = actions.Any(a => a.ConvertsMana);
-        long possible = pool.TotalPower;
-        if (convertsMana)
-            possible += (long)PaymentCostRules.AvailableMana(pool, ManaPaymentPurpose.Other, context) + TapRuneChoices(context, player).Count();
-        possible += RecycleRunePaymentResourceActionIds(context, player).Count();
-        var colorAvailable = !red || PaidRecallRunes(zones, cards, player).Any() || convertsMana;
+        var manaToConvert = convertsMana
+            ? (long)PaymentCostRules.AvailableMana(pool, ManaPaymentPurpose.Other, context) + TapRuneChoices(context, player).Count() : 0;
+        var availablePower = (long)pool.TotalPower + RecycleRunePaymentResourceActionIds(context, player).Count();
+        var possible = availablePower + manaToConvert;
+        // 能选转换零点不代表能转出红色。也要保留先将其他符能转成法力的付法。
+        var colorAvailable = !red || PaidRecallRunes(zones, cards, player).Any() || manaToConvert > 0;
         foreach (var source in actions.GroupBy(action => action.SourceId))
             possible += source.Max(Maximum);
-        return possible >= cost && colorAvailable;
+        return possible >= cost && (colorAvailable || convertsMana && actions.Any(a =>
+            a.Ability?.AbilityId == P4ActivatedAbilityCatalog.HextechAnomalyResourceAbilityId
+            || a.Borrowed?.Conversion == "POWER_TO_MANA"));
 
         long Maximum(ReplacementResourceAction action)
         {
@@ -188,12 +191,13 @@ public sealed partial class CoreRuleEngine
                 if (P4ActivatedAbilityCatalog.IsHoneyfruitResourceAbility(ability.AbilityId) && context.PlayerExperience.GetValueOrDefault(player) >= 6) mana++;
                 return Gain(mana, ability.GeneratedPower, P4ActivatedAbilityCatalog.GeneratedPowerByTraitForAbility(ability));
             }
-            return action.Command is LegendActCommand legend && TryGetLegendAbility(legend.AbilityId, out var gain)
-                ? (convertsMana ? (long)gain.ManaGainAmount : 0) + gain.PowerGainAmount : 0;
+            if (action.Command is not LegendActCommand legend || !TryGetLegendAbility(legend.AbilityId, out var gain)) return 0;
+            if (convertsMana && gain.ManaGainAmount > 0) colorAvailable = true;
+            return (convertsMana ? (long)gain.ManaGainAmount : 0) + gain.PowerGainAmount;
 
             long Gain(int mana, int power, IReadOnlyDictionary<string, int> colors)
             {
-                if (power > 0 || colors.GetValueOrDefault(RuneTrait.Red) > 0) colorAvailable = true;
+                if (power > 0 || colors.GetValueOrDefault(RuneTrait.Red) > 0 || convertsMana && mana > 0) colorAvailable = true;
                 return (convertsMana ? (long)mana : 0) + power + colors.Values.Sum(v => (long)v);
             }
         }

@@ -2069,8 +2069,10 @@ def paid_power_unit_passive_route(card: dict, clause: dict, sources: Sources) ->
             "PaidPowerThisTurn = resetPaidPower ? 0", "state.RunePools.GetValueOrDefault(playerId, RunePool.Empty).PaidPowerThisTurn"]),
         ("CoreRuleEngine.TurnSequence.cs", "AdvanceTurnStartSequence", [
             "var pools = ClearRunePools(state).ToDictionary", "RunePools = pools"]),
-        ("CoreRuleEngine.RuleChoiceCommits.cs", "CommitRuleChoiceResources", ["ApplyRuleChoiceResourceDifference(",
+        ("CoreRuleEngine.RuleChoiceCommits.cs", "CommitRuleChoiceResources", ["ApplyResourceSteps(committed, steps)",
             "return RecomputeRuleDerivedKeywords(RecordDepartedTokenTargets(origin, next))"]),
+        ("CoreRuleEngine.RuleChoiceCommits.cs", "ApplyResourceSteps", [
+            "committed[key] = ApplyRuleChoiceResourceDifference(committed[key], before[key], after[key], key)"]),
         ("CoreRuleEngine.RuleChoiceCommits.cs", "ApplyRuleChoiceResourceDifference", [
             'path.EndsWith(".paidPowerThisTurn", StringComparison.Ordinal)', 'current?.GetValue<long>()',
             'return JsonValue.Create(count + delta)']),

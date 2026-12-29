@@ -10,7 +10,7 @@ namespace Riftbound.Engine;
 // payments, not authorization to install an outer-action preview. Consumers
 // apply only their differences, including the debit before a later resource gain.
 internal sealed record RuleChoiceResourceStep(string PlayerId, string ChoiceId,
-    JsonElement Before, JsonElement After, IReadOnlyList<GameEvent> Events);
+    JsonElement Before, JsonElement After, IReadOnlyList<GameEvent> Events, bool HasChildren);
 
 public sealed partial class CoreRuleEngine
 {
@@ -26,7 +26,7 @@ public sealed partial class CoreRuleEngine
     };
     private static readonly ConditionalWeakTable<RuleChoiceFrame, List<RuleChoiceResourceStep>> ResourceSteps = new();
     private sealed record ResourceStepCapture(RuleChoiceFrame Frame, string PlayerId, string ChoiceId,
-        long Tick, JsonElement Before, int ExhaustEventStart);
+        long Tick, JsonElement Before, int ExhaustEventStart, int FirstChild, int FirstNestedTrigger);
 
     private static ResourceStepCapture? BeginRuleChoiceResourceStep(MatchState before, string player, string choice)
     {
@@ -34,16 +34,31 @@ public sealed partial class CoreRuleEngine
         // Later answers move the outer completion, never the prefix of resources already committed.
         var tick = frame.AnswerTick;
         return new(frame, player, choice, tick, JsonSerializer.SerializeToElement(before with { Tick = tick - 1 }, ResourceStepJson),
-            frame.InstructionUnitEvents.Count);
+            frame.InstructionUnitEvents.Count, ResourceSteps.GetOrCreateValue(frame).Count, frame.NestedTriggers.Count);
     }
 
     private static void CompleteRuleChoiceResourceStep(ResourceStepCapture? capture, MatchState after,
         IReadOnlyList<GameEvent> events)
     {
         if (capture is null) return;
-        ResourceSteps.GetOrCreateValue(capture.Frame).Add(new(capture.PlayerId, capture.ChoiceId, capture.Before,
+        var steps = ResourceSteps.GetOrCreateValue(capture.Frame);
+        var before = capture.Before;
+        var hasChildren = steps.Count > capture.FirstChild;
+        if (hasChildren)
+        {
+            // 子步骤已经独立记账。从扣除子步骤影响后的差额中只提交父步骤自己的变化。
+            var children = steps.GetRange(capture.FirstChild, steps.Count - capture.FirstChild);
+            var baseline = JsonObject.Create(before)!;
+            ApplyResourceSteps(baseline, children);
+            // 父步骤只拿到了子步骤的场面和池。入队的绝念仍在嵌套队列中，不能记成父步骤删除。
+            after = after with { TriggerQueue = after.TriggerQueue.Concat(capture.Frame.NestedTriggers.Skip(capture.FirstNestedTrigger))
+                .DistinctBy(trigger => trigger.TriggerId).ToArray() };
+            before = JsonSerializer.SerializeToElement(baseline, ResourceStepJson);
+            events = UncommittedRuleChoiceEvents(events, children);
+        }
+        steps.Add(new(capture.PlayerId, capture.ChoiceId, before,
             JsonSerializer.SerializeToElement(after with { Tick = capture.Tick }, ResourceStepJson),
-            events.Where(item => item.Kind != CapturedMightInstruction).ToArray()));
+            events.Where(item => item.Kind != CapturedMightInstruction).ToArray(), hasChildren));
     }
 
     private static IReadOnlyList<RuleChoiceResourceStep> GetCompletedRuleChoiceResources(RuleChoiceFrame frame)
