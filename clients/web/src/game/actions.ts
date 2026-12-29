@@ -488,7 +488,9 @@ function fromRequirement(candidate: Candidate, req: Record<string, any>, index: 
       break;
     case "ACTIVATE_ABILITY":
     case "LEGEND_ACT":
-      steps = targetSteps(req, req.targetScopeLabel && req.targetScopeLabel !== "无目标" ? `选择${req.targetScopeLabel}` : "选择目标");
+      steps = targetSteps(req, req.targetScopeLabel && !["无目标", "服务端目标"].includes(req.targetScopeLabel) ? `选择${req.targetScopeLabel}` : "选择目标");
+      // 被遗忘的路标 moves one unit and exhausts another: what happens to the first is said of each unit.
+      if (req.additionalCostChoiceIdsByTargetObjectId && steps[0]?.choices[0]?.reason) steps[0].label = steps[0].choices[0].reason;
       label = abilityText(req.abilityLabel, req.cardNo) || label;
       detail = saysCost(label, costLabel(req)) ? undefined : costLabel(req);
       break;
@@ -534,6 +536,7 @@ function fromRequirement(candidate: Candidate, req: Record<string, any>, index: 
   const mandatoryCount = Number(req.requiredAdditionalCostChoiceCount ?? 0);
   // A cost picked from units reads as what happens to them ("横置友方单位"), not as a generic "选择费用".
   const costLabelOf = (choices: Choice[]) => {
+    if (choices.every((c) => c.id.startsWith("EXHAUST_FRIENDLY_UNIT:"))) return "让友方单位变为休眠状态";
     const kinds = new Set(choices.map((c) => c.label.split(/[：:]/)[0]));
     return kinds.size === 1 && choices[0]?.label.includes("：") ? [...kinds][0] : action === "HIDE_CARD" ? "选择待命费用" : "选择费用";
   };

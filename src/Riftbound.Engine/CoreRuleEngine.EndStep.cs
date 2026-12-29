@@ -5,7 +5,11 @@ using Riftbound.Contracts;
 namespace Riftbound.Engine;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record EndStepContinuation(string PlayerId, int TurnNumber);
+public sealed record EndStepContinuation(string PlayerId, int TurnNumber)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Expiring { get; init; }
+}
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record EndAbilityContext(string CardNo, string Kind, CardObjectState Source, ObjectLocationState Location,
     int TurnNumber, int RuneCount = 0, RuleTextInstanceBinding? Origin = null,
@@ -110,13 +114,23 @@ public sealed partial class CoreRuleEngine
 
     private static ResolutionResult AdvanceEndStep(ResolutionResult result)
     {
-        if (!result.Accepted || result.State.EndStep is not { } end || result.State.Status != MatchStatuses.InProgress
+        if (!result.Accepted || result.State.EndStep is null || result.State.Status != MatchStatuses.InProgress
             || result.State.PendingRuleChoice is not null || result.State.BattleState.IsActive
+            || result.State.PendingBattleResult is not null || result.State.SpellDuelState.IsActive
             || TurnSequenceBlocked(result.State)) return result;
-        var finished = CompleteTurnEnd(result.State with { EndStep = null }, new("end-step-complete", end.PlayerId, CommandTypes.EndTurn), false);
-        // Effects of the turn wear off here, after the command itself was looked at, and a unit can reach 5 might by that.
-        finished = RecordMightyTransitions(result.State, finished);
-        return finished with { Events = result.Events.Concat(finished.Events).ToArray() };
+        // StartDuelAfterChain also handles the last trigger being withdrawn instead of resolving.
+        if (result.State.TimingState == TimingStates.NeutralOpen
+            && result.State.BattlefieldStates.Values.Any(field => IsPendingBattlefieldDuel(result.State, field))) return result;
+        // CN 317.2.f: after a chain, repeat expiry (not the end-step triggers) before passing the turn.
+        if (!result.Events.Any(e => e.Kind == "TURN_END_CLEANUP_STARTED"))
+        {
+            var expired = RecordMightyTransitions(result.State, ExpireTurnEffects(result.State, advanceTick: false));
+            // An unpayable trigger may disappear at confirmation without another command to resume the turn.
+            expired = PrepareTriggerConfirmation(PublishPendingTriggers(StampNewTriggerQueueTimes(result.State, expired)));
+            result = expired with { Events = result.Events.Concat(expired.Events).ToArray() };
+            if (TurnSequenceBlocked(result.State)) return result;
+        }
+        return PassTurn(result);
     }
 
     private static string[] EndRuneTargets(MatchState state, string player)

@@ -22,7 +22,7 @@ public static partial class MatchRecoveryValidator
             foreach (var entry in events.Where(entry => entry.Sequence > boundary && entry.Tick <= frame.Tick)
                 .OrderBy(entry => entry.Sequence))
             {
-                if (entry.Event.Kind == "TURN_END_CLEANUP_STARTED") { attached.Clear(); continue; }
+                if (entry.Event.Kind == "TURN_PLAYER_ADVANCED") { attached.Clear(); continue; }
                 if (!entry.Event.Payload.ContainsKey(CoreRuleEngine.ArmamentAttachmentTurnObjectKey)) continue;
                 if (entry.Event.Kind != "EQUIPMENT_ATTACHED"
                     || !TryReadObjectString(entry.Event.Payload, CoreRuleEngine.ArmamentAttachmentTurnObjectKey, out var key)

@@ -38,16 +38,25 @@ const answer = (pick, ...ids) => priced(ids.reduce((p, id) => applyChoice(p, now
 const command = (pick) => buildCommand(pick.action, pick.sel);
 const costs = (pick) => command(pick).optionalCosts;
 
-test("a unit destroyed for an assembly comes on top of its own cost, and is never the one that gets it", () => {
-  // 破败王者之刃: 1 yellow and a friendly unit.
-  const sword = (more) => assembly({ cost: "ASSEMBLE_YELLOW", powerCostByTrait: { yellow: 1 }, runes: { Y1: "yellow" }, extra: ["U1", "U2", "U3"].map(destroy), count: 1, units: ["U1", "U2", "U3"], ...more });
-  const pick = sword();
+test("a unit destroyed for an assembly comes on top of its own cost, and may be the one that gets it", () => {
+  // 破败王者之刃: 1 yellow and a friendly unit. The server lists which may go for each that gets it.
+  const sword = (byTarget) => {
+    const units = Object.keys(byTarget);
+    const additionalCostChoiceIdsByTargetObjectId = Object.fromEntries(units.map((id) => [id, byTarget[id].map((x) => destroy(x).id)]));
+    return assembly({ cost: "ASSEMBLE_YELLOW", powerCostByTrait: { yellow: 1 }, runes: { Y1: "yellow" }, extra: units.map(destroy), count: 1, units, additionalCostChoiceIdsByTargetObjectId });
+  };
+  const pick = sword({ U1: ["U2", "U3"], U2: ["U1", "U2", "U3"], U3: ["U1", "U2"] });
   assert.deepEqual([pick.action.steps.map((s) => s.label), offered(pick), offeredCosts(pick)], [["选择装配单位", "摧毁友方单位"], ["U1", "U2", "U3"], []]);
   const aimed = answer(pick, "U1");
   assert.deepEqual(offered(aimed), [destroy("U2").id, destroy("U3").id]);
   assert.deepEqual(command(answer(aimed, destroy("U3").id)), { cmdType: "ASSEMBLE_EQUIPMENT", sourceObjectId: "E", targetObjectId: "U1", optionalCosts: ["ASSEMBLE_YELLOW", destroy("U3").id, recycle("Y1")] });
-  // The only unit that can be destroyed cannot get it.
-  assert.deepEqual(offered(sword({ units: ["U1", "U2"], extra: [destroy("U1")] })), ["U2"]);
+  // Another unit to get it leaves those that go with that one.
+  assert.deepEqual(offered(answer(rewind(aimed, 0), "U2")), [destroy("U1").id, destroy("U2").id, destroy("U3").id]);
+  // The only unit there is pays with itself, which is named.
+  const alone = sword({ U1: ["U1"] });
+  assert.deepEqual([alone.action.steps.length, offered(alone)], [1, ["U1"]]);
+  const itself = answer(alone, "U1");
+  assert.deepEqual([costs(itself), pickDetail(itself)], [["ASSEMBLE_YELLOW", destroy("U1").id, recycle("Y1")], "1 黄色符能 · 需摧毁友方单位：U1"]);
 });
 
 test("cards recycled from the graveyard for an assembly come on top of its own cost", () => {

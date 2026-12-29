@@ -408,13 +408,13 @@ public sealed class AttachedEquipmentControlTests
         return game;
     }
 
-    private static MatchState WithAkshan(MatchState state)
+    internal static MatchState WithAkshan(MatchState state)
     {
         for (var i = 0; i < 6; i++) state = Put(state, "P2-ORANGE-" + i, "UNL-R04", "P2", "BASE");
         return Put(state, "AKSHAN", "SFD·109/221", "P2", "HAND");
     }
 
-    private static async Task Steal(Driver game, string equipment)
+    internal static async Task Steal(Driver game, string equipment)
     {
         await game.TapRunes("P2", Enumerable.Range(0, 4).Select(i => "P2-ORANGE-" + i));
         await game.Act("P2", new RecycleRuneCommand("P2-ORANGE-4", ["P2-ORANGE-4", "P2-ORANGE-5"]));
