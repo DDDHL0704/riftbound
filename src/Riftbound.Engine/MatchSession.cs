@@ -1007,7 +1007,14 @@ public sealed partial record MatchState
     // In the order a save is read back in, like the lists of a card.
     public IReadOnlyList<string> UntilEndOfTurnEffects { get; init => field = TextLists.Sorted(value); }
 
+    // Keep the first slot and omit unused fields so single-turn saves retain their original hash.
     public string? ExtraTurnPlayerId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? ExtraTurnTail { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ResumeTurnPlayerId { get; init; }
 
     private static IReadOnlyList<ContinuousEffectState> BuildContinuousEffectStates(MatchState state)
     {
@@ -2450,6 +2457,7 @@ public sealed partial record ResolutionResult(
             ["ownerId"] = cardObject.OwnerId,
             ["controllerId"] = cardObject.ControllerId
         };
+        if (SnapshotCombatDamage(state, cardObject) is int damage) view["combatDamage"] = damage;
         if (cardObject.GrantedTags is { Count: > 0 } grantedTags) view["grantedTags"] = grantedTags.ToArray();
         if (FieldObjectTypeRules.HasUnitType(cardObject)) view["boonCount"] = BoonRules.Count(cardObject);
         if (cardObject.IsEmpowered) {
@@ -5348,6 +5356,16 @@ internal static partial class ActionPromptBuilder
             view["additionalCostChoices"] = requirement.AdditionalCostChoices;
             view["requiredAdditionalCostChoiceCount"] = requirement.RequiredAdditionalCostChoiceCount;
 
+            if (P4ActivatedAbilityCatalog.TryGetByAbilityId(requirement.AbilityId, out var costAbility)
+                && costAbility.SimpleEffect?.MovesToExhaustedCostUnit == true)
+            {
+                // 355.16：选定移动对象后，只能休眠另一名单位来支付费用。
+                view["additionalCostChoiceIdsByTargetObjectId"] = requirement.TargetChoicesByIndex["0"].ToDictionary(
+                    target => target.Id, target => (requirement.AdditionalCostChoices ?? [])
+                        .Where(cost => CoreRuleEngine.CanMoveWithExhaustCost(target.Id, cost.Id))
+                        .Select(cost => cost.Id).ToArray(), StringComparer.Ordinal);
+            }
+
             // Recycle-Might's graveyard card is presented in optionalCostChoices,
             // but the skill requires exactly one of those choices. Keep the
             // dedicated count in the prompt so clients can enforce that
@@ -5466,7 +5484,7 @@ internal static partial class ActionPromptBuilder
 
         if (string.Equals(requirement.AbilityId, P4ActivatedAbilityCatalog.GatekeeperMaduliMoveAbilityId, StringComparison.Ordinal))
         {
-            view["targetScope"] = "enemy-controlled-battlefield-with-lower-enemy-unit-power";
+            view["targetScope"] = "enemy-controlled-battlefield";
             view["movePolicy"] = "move-source-to-target-battlefield";
             view["timingPolicy"] = "open-main-representative";
             view["stackPolicy"] = "ordinary-stack-item-before-move";
