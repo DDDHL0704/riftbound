@@ -9,9 +9,11 @@ public sealed record CommandedMovementSpec(int FirstTargetIndex = 0, bool Destin
 public sealed partial class CoreRuleEngine
 {
     internal static IReadOnlyList<ActionPromptChoiceDto> CommandedMovementDestinations(
-        MatchState state, string player, CommandedMovementSpec spec)
+        MatchState state, string player, CommandedMovementSpec spec, string? target = null)
         => state.BattlefieldStates.Values.Where(b => !spec.DestinationControlledByCaster || b.ControllerId == player)
             .Where(b => BattlefieldLocalRules.Battlefield(state, b.BattlefieldObjectId) is not null)
+            // CN 448.1: the declared unit must actually change locations.
+            .Where(b => target is null || IsUnitMovementDestination(state, target, "BATTLEFIELD:" + b.BattlefieldObjectId))
             .OrderBy(b => b.BattlefieldObjectId, StringComparer.Ordinal)
             .Select(b => new ActionPromptChoiceDto("BATTLEFIELD:" + b.BattlefieldObjectId,
                 OfficialCardSourceIdentityGroups.DisplayName(b.CardNo ?? "") + "（" + b.BattlefieldObjectId + "）")).ToArray();
@@ -19,8 +21,7 @@ public sealed partial class CoreRuleEngine
     private static bool IsCommandedMovementDestinationAllowed(MatchState state, string player,
         string destination, IReadOnlyList<string> targets, CommandedMovementSpec spec)
         => targets.Count > spec.FirstTargetIndex
-            && CommandedMovementDestinations(state, player, spec).Any(d => d.Id == destination)
-            && IsUnitMovementDestination(state, targets[spec.FirstTargetIndex], destination);
+            && CommandedMovementDestinations(state, player, spec, targets[spec.FirstTargetIndex]).Any(d => d.Id == destination);
 
     private static void ResolveCommandedMovement(MatchState state, Dictionary<string, PlayerZones> zones,
         Dictionary<string, CardObjectState> cards, Dictionary<string, ObjectLocationState> locations,
