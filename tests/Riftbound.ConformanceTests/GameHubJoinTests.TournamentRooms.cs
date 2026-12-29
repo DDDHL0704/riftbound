@@ -348,10 +348,17 @@ public sealed partial class GameHubJoinTests
         var first = (await bob.ListTournaments(null, null))!;
         Assert.Equal(20, first.Tournaments.Count);
         Assert.NotNull(first.NextCursor);
+        Assert.True(JsonSerializer.SerializeToElement(first, CityJson).GetProperty("hasMore").GetBoolean());
         var second = (await bob.ListTournaments(null, first.NextCursor))!;
         Assert.Single(second.Tournaments);
         Assert.Null(second.NextCursor);
-        Assert.True(expected.SetEquals(first.Tournaments.Concat(second.Tournaments).Select(item => item.Id)));
+        Assert.False(JsonSerializer.SerializeToElement(second, CityJson).GetProperty("hasMore").GetBoolean());
+        var ordered = first.Tournaments.Concat(second.Tournaments).Select(item => item.Id);
+        Assert.Equal(expected.Order(), ordered);
+        Assert.Null(await bob.ListTournaments("Running", first.NextCursor));
+        var end = (await bob.ListTournaments(null, second.Tournaments[0].Id))!;
+        Assert.Empty(end.Tournaments);
+        Assert.Null(end.NextCursor);
     }
 
     private static async Task<(InMemoryTournamentStore Store, GameHub Alice, GameHub Bob, TournamentSummaryDto Created)>
@@ -594,7 +601,32 @@ public sealed partial class GameHubJoinTests
         var tab = tournament.Hub(player, "-new");
         Assert.NotNull(await tab.JoinTournamentMatch(await Target(tab, run.TournamentId)));
         Assert.Null((await tournament.Hub(other, "-late").GetTournament(run.TournamentId))!.MyMatch);
-        await tournament.Service.SweepAsync(default);
+        var blocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        tournament.Seat = new RecordingGameClient(forwardSnapshot: _ => blocked.Task);
+        var updated = new TaskCompletionSource<TournamentSummaryDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        tournament.Accounts.OnTournamentUpdated = message => updated.TrySetResult(message.Tournament);
+        var sweep = tournament.Service.SweepAsync(default);
+        try
+        {
+            var summary = await updated.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.NotEmpty(tournament.Seat.Snapshots);
+            Assert.False(sweep.IsCompleted);
+            foreach (var page in new[] { tab, tournament.Hub(other, "-return") })
+            {
+                var detail = (await page.GetTournament(run.TournamentId))!;
+                Assert.Null(detail.MyMatch);
+                var table = Assert.Single(detail.Pairings, p => p.RoomId == run.Session.RoomId);
+                Assert.Equal("Win", table.Outcome);
+                Assert.Equal("Disconnect", table.Reason);
+                Assert.Equal(player, table.Winner);
+                Assert.Equal(summary, detail.Tournament);
+            }
+        }
+        finally
+        {
+            blocked.TrySetResult();
+            await sweep;
+        }
         var state = (await run.Store.FindAsync(run.TournamentId, default))!;
         var result = Assert.Single(state.Results, item => item.PairingId == run.PairingId);
         Assert.Equal(TournamentResultReason.Disconnect, result.Decision.Reason);
@@ -797,8 +829,9 @@ public sealed partial class GameHubJoinTests
             this.results = results;
             Connections = new PlayerConnections(Clock);
             tournaments = new TournamentService(store, accounts, decks, Clock);
-            var clients = new RecordingHubClients(routeClient: id => new RecordingGameClient(
-                forwardSpectator: message => Audience.Writer.TryWrite((id, message))));
+            var clients = new RecordingHubClients(routeGroup: group => group == SocialLobby.AllAccounts ? Accounts : Seat,
+                routeClient: id => new RecordingGameClient(
+                    forwardSpectator: message => Audience.Writer.TryWrite((id, message))));
             var context = new LobbyHubContext(clients, new RecordingGroupManager());
             Spectators = new(registry, Connections, accounts, new InMemorySocialStore(),
                 context, NullLogger<SpectatorSubscriptions>.Instance, store);
@@ -807,6 +840,8 @@ public sealed partial class GameHubJoinTests
                 context, Clock, NullLogger<TournamentHubService>.Instance);
         }
 
+        public RecordingGameClient Seat { get; set; } = new();
+        public RecordingGameClient Accounts { get; } = new();
         public TournamentTestClock Clock { get; }
         public PlayerConnections Connections { get; }
         public TournamentHubService Service { get; }
