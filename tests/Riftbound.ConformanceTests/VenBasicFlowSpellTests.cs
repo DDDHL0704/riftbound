@@ -288,7 +288,9 @@ public sealed class VenBasicFlowSpellTests
                     .Select(e => (string)e.Event.Payload["sourceObjectId"]!));
             }
         }
-        internal async Task Act(string player, GameCommand command)
+        internal Task Act(string player, GameCommand command) => ActAndReadBack(player, command);
+
+        internal async Task<MatchState> ActAndReadBack(string player, GameCommand command)
         {
             var raw = JsonSerializer.SerializeToNode(command, command.GetType(), json)!.AsObject();
             var prompt = session.PromptFor(player);
@@ -312,6 +314,7 @@ public sealed class VenBasicFlowSpellTests
             Assert.Equal(count, entries.Count); Assert.Equal(hash, MatchStateHasher.Hash(duplicate.State));
             Assert.Equal(hash, MatchStateHasher.Hash(State));
             if (RecoverAfterEveryCommand) await Replay();
+            return duplicate.State;
         }
 
         // The server's own ruling is recorded, restored and replayed like any command.

@@ -457,8 +457,10 @@ public sealed partial class CoreRuleEngine
             && ceased.DepartedTick <= state.Tick
             && ceased.TokenFactoryCardNo == context.SourceTokenFactoryCardNo
             && ceased.SourceFaceRevision == context.SourceFaceRevision
-            && P6TokenFactoryCatalog.TryGetByCardNo(ceased.TokenFactoryCardNo, out var factory)
-            && factory.Tags.Contains(ability.SourceRequiredTag);
+            && (ability.SourceRequiredTag == CardObjectTags.UnitCard
+                ? state.WasUnitToken(context.Source.ObjectId, cardNo, context.Source.Generation, ceased.TokenFactoryCardNo, ceased.DepartedTick)
+                : P6TokenFactoryCatalog.TryGetByCardNo(ceased.TokenFactoryCardNo, out var factory)
+                    && factory.Tags.Contains(ability.SourceRequiredTag));
     }
 
     internal static bool ValidTranspositionMageEffectPlay(MatchState state, PendingEffectPlayState pending)

@@ -69,10 +69,10 @@ public sealed partial class CoreRuleEngine
     private static bool TargetedPowerBindingMatches(MatchState state, ObjectBinding binding, string face,
         long revision, long acquiredTick, string? tokenFactory, CeasedTargetedPowerSource? ceased)
         => !string.IsNullOrWhiteSpace(binding.ObjectId) && binding.Generation >= 0 && revision >= 0
-            && (state.CardObjects.ContainsKey(binding.ObjectId)
+            && (tokenFactory is null || state.CardObjects.ContainsKey(binding.ObjectId)
                 ? ceased is null && PredictBindingMatches(state, binding, face, revision, acquiredTick, tokenFactory)
-                : P6TokenFactoryCatalog.IsUnitTokenFactory(tokenFactory)
-                    && ceased is not null && ceased.CardNo == face
+                : ceased is not null && ceased.CardNo == face
+                    && state.WasUnitToken(binding.ObjectId, face, binding.Generation, tokenFactory, ceased.DepartedTick)
                     && ceased.Source == binding && ceased.FaceRevision == revision
                     && ceased.AcquiredTick == acquiredTick && ceased.TokenFactoryCardNo == tokenFactory
                     && ceased.DepartedTick > acquiredTick && ceased.DepartedTick <= state.Tick);

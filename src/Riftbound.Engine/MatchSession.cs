@@ -1836,9 +1836,8 @@ public sealed partial record ResolutionResult(
         if (trigger.DeathObserver is { } death) return CoreRuleEngine.DeathObserverLabel(death) + "；记录死亡时的控制者，双方响应后结算。";
         if (trigger.SourceUnitTokens is not null) return "打出单位指示物，双方响应后结算。";
         if (trigger.UnitEvent is not null) return "已捕获的单位事件技能；双方响应后结算。";
-        var source = string.IsNullOrWhiteSpace(trigger.SourceObjectId)
-            ? "未知来源"
-            : trigger.SourceObjectId;
+        var source = OrderTriggerSourceObjectIdForViewer(state, trigger, viewerPlayerId);
+        if (source == "HIDDEN" || string.IsNullOrWhiteSpace(source)) source = "未知来源";
         var eventKind = string.IsNullOrWhiteSpace(trigger.TriggeredByEventKind)
             ? "触发事件"
             : trigger.TriggeredByEventKind;
@@ -1850,7 +1849,8 @@ public sealed partial record ResolutionResult(
         TriggerQueueItemState trigger,
         string viewerPlayerId)
     {
-        if (trigger.UnitConquestReturn is not null || trigger.FieldContext?.Kind == "RECYCLE_BOON")
+        if (trigger.ReflexiveCopy is not null || trigger.CreatedTokenReady is not null
+            || trigger.UnitConquestReturn is not null || trigger.FieldContext?.Kind == "RECYCLE_BOON")
             return VisiblePublicSkillSourceObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);
         if (trigger.TimingAlias is not null || trigger.UnitEvent is not null || trigger.HeldContext?.Kind == CoreRuleEngine.LinkedExileHeldKind
             || trigger.StandbyObserver is not null || CoreRuleEngine.IsParsedUnitHeldContext(trigger.HeldContext)
@@ -1935,7 +1935,8 @@ public sealed partial record ResolutionResult(
         var hiddenSource = IsHiddenStackSourceForViewer(state, item, viewerPlayerId);
         // The public skill keeps its printing and effect, but never identifies
         // a source's new private-zone incarnation in the public source field.
-        var sourceId = item.UnitConquestReturn is not null || item.FieldContext?.Kind == "RECYCLE_BOON"
+        var sourceId = item.ReflexiveCopy is not null || item.CreatedTokenReady is not null
+            || item.UnitConquestReturn is not null || item.FieldContext?.Kind == "RECYCLE_BOON"
             ? VisiblePublicSkillSourceObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId)
             : hiddenSource ? "HIDDEN" : item.SimpleActivation is not null || item.TimingAlias is not null || item.UnitEvent is not null || item.StandbyObserver is not null || CoreRuleEngine.IsParsedUnitHeldContext(item.HeldContext) || item.TargetedPowerAbility is not null || item.NativeUnitActivation is not null || item.BombRebuild is not null || item.EndAbility is not null || item.InsightContext is { Kind: "EXHAUSTED" } || item.UnitConquestReturn is not null || item.UnitBattleWinDraw is not null || item.LegendBattleWinDraw is not null || item.KhazixBattleWin is not null || item.DravenBattleWinScore is not null || item.DravenBattleDeathScore is not null || item.DrawHandThreshold is not null || item.TurnUnitPlayBoon is not null || item.TurnUnitPlayDraw is not null || item.Tempered is not null
             || item.ConquestToken is not null || item.RecastContext is not null || item.SourceUnitTokens is not null || item.NamedUnitSwap is not null || item.ReadyObjectTrigger is not null || item.SourceReadied is not null || item.BeginningRune is not null || item.LastBreathUnitCreation is not null || item.LastBreathRuneCall is not null || item.LastBreathDraw is not null || item.LastBreathBattlefieldDamage is not null || item.DelayedControlLoss is not null || item.DelayedEmpower is not null || item.EmpowerOtherObserver is not null || item.OutsideHandPlayObserver is not null || item.HighCostPlayObserver is not null || item.SourceBoonMight is not null || item.ConquestSource is not null || item.TemporaryActivation is not null || item.BorrowedExhaust is not null || item.SelfMovement is not null || item.EmpowerActivation is not null || item.SelfMightActivation is not null || item.RecycleMightActivation is not null || item.MightySkill is not null || item.HandDiscardObserver is not null || item.DeathObserver is not null || item.MovementObserver is not null || item.FieldContext?.Kind is CoreRuleEngine.BombDestructionKind or CoreRuleEngine.EmpoweredBanishKind or CoreRuleEngine.AttackAreaDamageKind or CoreRuleEngine.AttackMightDamageKind or CoreRuleEngine.CombatMightDamageKind or CoreRuleEngine.CombatKeywordDoubleKind or CoreRuleEngine.SelfActionPowerKind or CoreRuleEngine.EmpoweredAttackDestroyKind or CoreRuleEngine.AttackWeaponDamageKind or CoreRuleEngine.AttackRallyKind or CoreRuleEngine.DisarmKind or CoreRuleEngine.PaidUnitStunKind or CoreRuleEngine.PaidUnitDestroyKind or CoreRuleEngine.StunReadyPowerKind or CoreRuleEngine.StunMoveSourceKind or CoreRuleEngine.StunBoonKind or CoreRuleEngine.EquipmentDeathReturnKind or "RECYCLE_BOON"

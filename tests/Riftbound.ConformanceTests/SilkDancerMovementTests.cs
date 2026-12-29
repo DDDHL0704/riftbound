@@ -161,4 +161,27 @@ public sealed class SilkDancerMovementTests
             Assert.NotEmpty(OfficialInsightAndSpellLockTests.Errors(game.State with { StackItems = [forged] }));
         await game.Top(); await game.Replay();
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ImageLeavesBeforeOrAfterTheMovementTriggerResolves(bool beforeResolution)
+    {
+        var initial = TargetedPowerAbilitySourceContinuityTests.AsCopy(Board(), "HOST");
+        var game = new Driver(AttackDamageDistributionTests.Spell(initial, "RETURN", "OGN·104/298", "P1"));
+        var power = game.State.CardObjects["ALLY"].Power;
+        await Move(game);
+        await Choose(game, "ALLY");
+        if (!beforeResolution) await game.Top();
+        await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["HOST"]));
+        await game.Top();
+        if (beforeResolution)
+        {
+            Assert.Contains(MatchRecoveryValidator.ValidateComponentStateAndViews(game.State with { DepartedTokensThisTurn = null }),
+                error => error.Contains("movement observer stack"));
+            await game.Top();
+        }
+        TargetedPowerAbilitySourceContinuityTests.AssertResolvedModifier(game, "HOST", power + 1);
+        await game.Replay();
+    }
 }
