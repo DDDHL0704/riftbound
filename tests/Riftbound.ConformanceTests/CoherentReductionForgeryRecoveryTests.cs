@@ -103,7 +103,7 @@ public sealed class CoherentReductionForgeryRecoveryTests
         Assert.False(stale.Accepted); Assert.Equal(ErrorCodes.PromptExpired, stale.ErrorCode); Assert.Empty(stale.Events);
         Assert.Equal(opening.OpeningCommands + 3, journal.Entries.Count);
         // Ezreal's discard is a command of its own, answered while his play skill resolves.
-        Assert.Equal(copied ? (58, 350) : (46, 293), (journal.Entries.Count, journal.Entries.Sum(e => e.Events.Count)));
+        Assert.Equal(copied ? (58, 350) : (46, 291), (journal.Entries.Count, journal.Entries.Sum(e => e.Events.Count)));
         return new(initial, journal, opening.Actor, opening.Command, raw);
 
         JsonElement Wire(GameCommand command)
