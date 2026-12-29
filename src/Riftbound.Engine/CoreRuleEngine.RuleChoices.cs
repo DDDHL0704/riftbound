@@ -123,6 +123,9 @@ public sealed partial class CoreRuleEngine
         private readonly Dictionary<string, int> keptInPrivate = new(StringComparer.Ordinal);
         public string Choose(string player, string reason, IReadOnlyList<RuleChoiceOption> options, int powerCost = 0, string kind = "DESTRUCTION_REPLACEMENT", MatchState? preview = null, string? privateReason = null, int manaCost = 0)
         {
+            // A resource can remove a stack target before its outer instruction is confirmed.
+            if (cursor == answers.Count && preview is not null && LeavingPlay is not null)
+                preview = RecordDepartedTokenTargets(Origin, preview);
             var request = new RuleChoiceRequest("", player, reason, options, powerCost, kind, preview, privateReason, manaCost);
             request = request with { Id = RuleChoiceId(Origin, answers.Take(cursor), request, keptInPrivate.GetValueOrDefault(player)) };
             if (cursor == answers.Count) throw new RuleChoiceRequired(request);
