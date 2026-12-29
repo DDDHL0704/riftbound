@@ -324,6 +324,9 @@ public sealed class MatchRewindTests
             JsonSerializer.Serialize(await restored.ReadEventHistoryAsync(actor, 0, 100, default), Json));
         live = restored;
         Assert.Equal(visibleTargets, live.SnapshotFor(actor).RewindTargets!.ToArray());
+        Assert.Equal(visibleTargets, live.ReadRewindTargets(actor).Targets);
+        Assert.Equal(visibleTargets.Length, live.SnapshotFor(actor).RewindTargetCount);
+        Assert.Equal(undo.Step, live.SnapshotFor(actor).LastRewindTargetStep);
         Assert.Equal(rewound.Snapshots[opponent].RewindTargets!.ToArray(),
             live.SnapshotFor(opponent).RewindTargets!.ToArray());
         var retry = Accepted(await Send(live, actor, "agree", agreement));
@@ -467,6 +470,8 @@ public sealed class MatchRewindTests
         Assert.NotNull(hiddenName);
         Assert.Equal($"设置待命牌「{hiddenName}」", hide.Snapshots["P1"].RewindTargets!.Last().Description);
         Assert.Equal("设置待命牌", standby.SnapshotFor("P2").RewindTargets!.Last().Description);
+        Assert.Equal(hide.Snapshots["P1"].RewindTargets!, standby.ReadRewindTargets("P1").Targets);
+        Assert.Equal("设置待命牌", standby.ReadRewindTargets("P2").Targets[^1].Description);
     }
 
     [Fact]
@@ -518,6 +523,11 @@ public sealed class MatchRewindTests
         await SealedSubmittedOpeningTests.OpenCurrentGame(run, 3);
         var current = Assert.Single(run.Live.SnapshotFor("alice").RewindTargets!);
         Assert.Equal(2, current.GameNumber);
+        var read = run.Live.ReadRewindTargets("alice");
+        Assert.Equal(2, read.GameNumber);
+        Assert.Equal(current, Assert.Single(read.Targets));
+        Assert.Equal(1, run.Live.SnapshotFor("alice").RewindTargetCount);
+        Assert.Equal(current.Step, run.Live.SnapshotFor("alice").LastRewindTargetStep);
         var before = run.Journal.Entries[^2].AuthoritativeState;
         Assert.Equal(ErrorCodes.InvalidTarget,
             (await Send(run.Live, "alice", "cross-game", new RequestRewindCommand(old.Step))).ErrorCode);

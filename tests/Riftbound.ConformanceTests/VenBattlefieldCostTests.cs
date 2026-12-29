@@ -203,4 +203,50 @@ public sealed class VenBattlefieldCostTests
         var result = await new CoreRuleEngine().ResolveAsync(state, new("bad-battlefield-cost", player, command.CmdType), command, default);
         Assert.False(result.Accepted); Assert.Empty(result.Events); Assert.Equal(MatchStateHasher.Hash(state), MatchStateHasher.Hash(result.State));
     }
+
+    [Fact]
+    public async Task VortexCannotTaxOrAllowRefusingABaseOnlyRescue()
+    {
+        const string rescue = "OGN·102/298", yvna = "UNL-002/219";
+        var game = new Driver(Put(EnemyField(Field("VEN·160", rescue)), "SAVED", yvna, "P1"));
+        await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:BF", []));
+        Assert.True(game.State.SpellDuelState.IsActive);
+        await game.PlayQuoted("P1", new("UNIT", rescue, ["SAVED"]));
+        await game.Top();
+        await game.ColdCheckpoint();
+        var pending = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
+        var play = new PlayCardCommand("SAVED", yvna, [], Destination: "BASE");
+        var quote = Quote(game.State, play);
+        Assert.True(quote.CanPay, quote.Message);
+        Assert.Equal(0, quote.Cost!.GenericPower);
+        Assert.DoesNotContain(CommandTypes.ChooseCards, game.PromptFor("P1").EnabledActions());
+        await Reject(game.State, "P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
+        await Reject(game.State, "P1", new RefusePlayPaymentCommand("SAVED", yvna, [], Destination: "BASE"));
+        await Reject(game.State, "P1", play with { Destination = "BATTLEFIELD:BF" });
+        var power = game.State.RunePools["P1"].TotalPower;
+        await game.Act("P1", play);
+        Assert.Contains("SAVED", game.State.PlayerZones["P1"].Base);
+        Assert.Equal(power, game.State.RunePools["P1"].TotalPower);
+        await game.Replay();
+    }
+    [Fact]
+    public async Task VortexShowsFreeBaseEvenWhenAmbushingWouldBeTooExpensive()
+    {
+        const string spell = "UNL-142/219", yvna = "UNL-002/219";
+        var initial = Put(EnemyField(Field("VEN·160", spell)), "FUEL", "OGN·192/298", "P1");
+        initial = RadGearTestPosition.Put(initial, "SAVED", yvna, "P1", "GRAVEYARD");
+        var game = new Driver(TriggerPowerRecyclePaymentTests.Pool(initial, new(20, 2)));
+        await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:BF", []));
+        await game.PlayQuoted("P1", new("UNIT", spell, ["SAVED"], OptionalCosts: ["DESTROY_FRIENDLY_UNIT:FUEL"]));
+        await game.Top();
+        await game.ColdCheckpoint();
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        Assert.Contains(CommandTypes.PlayCard, game.PromptFor("P1").EnabledActions());
+        var play = new PlayCardCommand("SAVED", yvna, [], Destination: "BASE");
+        Assert.True(Quote(game.State, play).CanPay);
+        Assert.False(Quote(game.State, play with { Destination = "BATTLEFIELD:BF" }).CanPay);
+        await game.Act("P1", play);
+        Assert.Contains("SAVED", game.State.PlayerZones["P1"].Base);
+        await game.Replay();
+    }
 }

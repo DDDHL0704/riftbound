@@ -169,19 +169,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
 
     private static DevelopmentMatchCandidate ReadCandidate(NpgsqlDataReader reader, bool validateForResume, bool forCleanup)
     {
-        MatchState? state = null;
-        string? error = null;
-        if (reader.IsDBNull(3)) error = "SNAPSHOT_MISSING";
-        else
-        {
-            try
-            {
-                state = JsonSerializer.Deserialize<MatchState>(reader.GetString(3), JsonOptions);
-                if (validateForResume && state is not null && !CanImportState(state)) error = "SNAPSHOT_INCOMPATIBLE";
-            }
-            catch (JsonException) { error = "SNAPSHOT_INCOMPATIBLE"; }
-            if (state is null) error ??= "SNAPSHOT_INCOMPATIBLE";
-        }
+        var (state, error) = ReadSnapshot(reader.IsDBNull(3) ? null : reader.GetString(3), validateForResume);
         var seats = JsonSerializer.Deserialize<IReadOnlyList<DevelopmentMatchPlayer>>(reader.GetString(4), JsonOptions) ?? [];
         return new DevelopmentMatchCandidate(reader.GetString(0), reader.GetString(1),
             reader.GetFieldValue<DateTimeOffset>(2), state, seats, error)
@@ -189,6 +177,17 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
             StoredMode = reader.IsDBNull(6) ? null : reader.GetString(6),
             UsesCurrentRuleInputs = reader.GetBoolean(5) && (forCleanup || state is not null && RuleInputIdentity.IsCurrentState(state))
         };
+    }
+
+    internal static (MatchState? State, string? Error) ReadSnapshot(string? payload, bool validateForResume)
+    {
+        if (payload is null) return (null, "SNAPSHOT_MISSING");
+        try
+        {
+            var state = JsonSerializer.Deserialize<MatchState>(payload, JsonOptions);
+            return (state, state is null || validateForResume && !CanImportState(state) ? "SNAPSHOT_INCOMPATIBLE" : null);
+        }
+        catch (JsonException) { return (null, "SNAPSHOT_INCOMPATIBLE"); }
     }
 
     private static bool CanImportState(MatchState state)

@@ -1883,14 +1883,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return selected;
     }
 
-    private static IReadOnlyDictionary<string, int> BuildCombatDamagePool(MatchState state, BattleState battle)
+    internal static IReadOnlyDictionary<string, int> BuildCombatDamagePool(MatchState state, BattleState battle)
         => ActionPromptBuilder.OncePerPrompt(state, battle, CombatDamagePool);
 
     private static IReadOnlyDictionary<string, int> CombatDamagePool(MatchState state, BattleState battle)
     {
-        return battle.AttackerObjectIds
-            .Concat(battle.DefenderObjectIds)
-            .Distinct(StringComparer.Ordinal)
+        return ResolutionResult.BattleParticipantObjectIds(battle)
             .ToDictionary(
                 objectId => objectId,
                 objectId => Math.Max(0, ResolveAssignmentBattleCombatPower(state, battle, objectId)),
@@ -6492,7 +6490,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             [targetObjectId],
             0,
             1,
-            []);
+            []) { SelfMoveSourceGeneration = sourceState.ObjectGeneration };
         var nextState = state with
         {
             Tick = state.Tick + 1,
@@ -6564,33 +6562,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             BuildCorePrompts(nextState));
     }
 
-    private static string? MalzaharResourceSkillTimingContext(MatchState state, string playerId)
-    {
-        if (state.PendingPayment is not null
-            || state.PendingHandChoice is not null
-            || state.PendingTaskQueue.IsBlocking)
-        {
-            return null;
-        }
-
-        if (string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
-            && string.Equals(state.TimingState, TimingStates.NeutralOpen, StringComparison.Ordinal)
-            && string.Equals(state.ActivePlayerId, playerId, StringComparison.Ordinal)
-            && state.StackItems.Count == 0)
-        {
-            return TimingStates.NeutralOpen;
-        }
-
-        if (string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
-            && string.Equals(state.TimingState, TimingStates.SpellDuelOpen, StringComparison.Ordinal)
-            && string.Equals(state.FocusPlayerId, playerId, StringComparison.Ordinal)
-            && string.IsNullOrWhiteSpace(state.PriorityPlayerId))
-        {
-            return TimingStates.SpellDuelOpen;
-        }
-
-        return null;
-    }
 
     internal static bool CanActivateReactionResourceSkill(MatchState state, string playerId)
     {
@@ -17348,10 +17319,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return new TurnStartReadyResult([readyEvent]);
     }
 
-    private static bool IsRuneObject(string objectId, CardObjectState cardObject)
+    private static bool IsRuneObject(CardObjectState cardObject)
     {
-        return cardObject.Tags.Contains(CardObjectTags.RuneCard, StringComparer.Ordinal)
-            || objectId.Contains("RUNE", StringComparison.OrdinalIgnoreCase);
+        return cardObject.Tags.Contains(CardObjectTags.RuneCard, StringComparer.Ordinal);
     }
 
     private static IReadOnlyList<GameEvent> ResolveRengarUnitPlayedPowerTrigger(
@@ -23235,6 +23205,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             state.RngCursor);
     }
 
+    // CN 124: an old move cannot follow a unit through a non-field zone.
+    private static bool IsSameMoveSource(MatchState state, StackItemState item)
+        => item.SelfMoveSourceGeneration is not { } generation
+            || state.CardObjects.TryGetValue(item.SourceObjectId, out var source) && source.ObjectGeneration == generation;
+
     private static StackResolutionResult ResolveGatekeeperMaduliMoveAbilityStackItem(
         MatchState state,
         StackItemState stackItem)
@@ -23269,7 +23244,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var insufficientPower = false;
         bool CurrentMoveAllowed(MatchState current)
         {
-            if (!IsLegalGatekeeperMaduliMoveTarget(current, stackItem.ControllerId, stackItem.SourceObjectId,
+            if (!IsSameMoveSource(current, stackItem)
+                || !IsLegalGatekeeperMaduliMoveTarget(current, stackItem.ControllerId, stackItem.SourceObjectId,
                 targetBattlefieldObjectId, out sourcePower, out enemyUnitPowerSum)) return false;
             insufficientPower = sourcePower <= enemyUnitPowerSum;
             return !insufficientPower;

@@ -102,13 +102,64 @@ public sealed class VenMovementUnitTests
     [InlineData(true)] [InlineData(false)]
     public async Task ShadowDiscipleBurnIsOptionalAndItsBuffExpires(bool burn)
     {
-        var game = new Driver(Position("VEN·095")); await Move(game); await game.Top();
+        var game = new Driver(Position("VEN·095")); await Move(game);
         Assert.Equal("MOVEMENT_OPTIONAL_BURN", game.State.PendingRuleChoice!.Request.Kind);
         await Choose(game, burn ? "BURN" : "DECLINE");
+        Assert.Equal(2, game.State.CardObjects["UNIT"].Power);
+        if (burn)
+        {
+            Assert.Contains("P1-DRAW-1", game.State.PlayerZones["P1"].Graveyard);
+            Assert.NotNull(game.State.PriorityPlayerId);
+            await game.Top();
+        }
+        else Assert.Empty(game.State.StackItems);
         Assert.Equal(burn ? 3 : 2, game.State.CardObjects["UNIT"].Power);
         Assert.Equal(burn ? 2 : 3, game.State.PlayerZones["P1"].MainDeck.Count);
         Assert.Equal(burn, game.State.PlayerZones["P1"].Graveyard.Contains("P1-DRAW-1"));
         await game.Act("P1", new EndTurnCommand()); Assert.Equal(2, game.State.CardObjects["UNIT"].Power); await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ShadowDiscipleWaitsForLulusTargetBeforePayingBurn(bool ward)
+    {
+        var state = RadGearTestPosition.Put(Position("VEN·095"), "LULU", "RAD·110/167", "P1", "BASE");
+        if (ward)
+        {
+            var hawk = Assert.Single(P6TokenFactoryCatalog.GetAll(), t => t.CardNo == P6TokenFactoryCatalog.WarhawkTokenCardNo)
+                .CreateObject("ENEMY", "P2", "P2");
+            state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) { ["ENEMY"] = hawk } };
+        }
+        var game = new Driver(state);
+        await game.Act("P1", new MoveUnitCommand("LULU", "BASE", "BATTLEFIELD:BF", [], ["LULU", "UNIT"]));
+        var ordered = game.State.TriggerQueue.OrderBy(t => t.SourceObjectId == "LULU" ? 1 : 0)
+            .Select(t => t.TriggerId).ToArray();
+        Assert.Equal(2, ordered.Length);
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: ordered));
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal(game.State.StackItems[0].StackItemId, choice.ResolvingStackItemId);
+        Assert.Equal("BURN_DUE", game.State.StackItems[1].MovementObserver!.Mode);
+        Assert.Equal(3, game.State.PlayerZones["P1"].MainDeck.Count);
+        await game.ColdCheckpoint();
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, "TRIGGER_CONFIRMATION", [ward ? "ENEMY" : "UNIT"]));
+        var power = game.State.RunePools["P1"].TotalPower;
+        if (ward)
+        {
+            var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
+            Assert.Equal(game.State.StackItems[0].StackItemId, payment.ResolvingStackItemId);
+            Assert.Equal("BURN_DUE", game.State.StackItems[1].MovementObserver!.Mode);
+            await game.ColdCheckpoint();
+            await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
+        }
+        Assert.Equal("MOVEMENT_OPTIONAL_BURN", game.State.PendingRuleChoice!.Request.Kind);
+        await Choose(game, "BURN");
+        Assert.Equal(ward ? power - 1 : power, game.State.RunePools["P1"].TotalPower);
+        Assert.Contains("P1-DRAW-1", game.State.PlayerZones["P1"].Graveyard);
+        Assert.NotNull(game.State.PriorityPlayerId);
+        await game.Top();
+        await game.Top();
+        await game.Replay();
     }
 
     [Fact]
@@ -118,19 +169,22 @@ public sealed class VenMovementUnitTests
         initial = initial with { PlayerZones = initial.PlayerZones.ToDictionary(p => p.Key, p => p.Key == "P1" ? p.Value with {
                 MainDeck = [], Banished = old } : p.Value),
             ObjectLocations = initial.ObjectLocations.ToDictionary(p => p.Key, p => old.Contains(p.Key) ? new ObjectLocationState("P1", "BANISHED") : p.Value) };
-        var game = new Driver(initial); await Move(game); await game.Top();
+        var game = new Driver(initial); await Move(game);
+        Assert.Empty(game.State.StackItems);
         Assert.Null(game.State.PendingRuleChoice); Assert.Equal(2, game.State.CardObjects["UNIT"].Power);
         Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "CARDS_MILLED"); await game.Replay();
     }
 
     [Fact]
-    public async Task TheOptionalBurnCanHappenAfterTheSourceLeavesButItsBuffCannotAffectTheNewObject()
+    public async Task BurnPrecedesTheResponseAndIsNotRefundedWhenTheSourceLeaves()
     {
         var initial = AttackDamageDistributionTests.Spell(Position("VEN·095"), "RETURN", "OGN·104/298", "P1");
         var game = new Driver(initial); await Move(game);
+        await Choose(game, "BURN");
+        Assert.Contains("P1-DRAW-1", game.State.PlayerZones["P1"].Graveyard);
         await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["UNIT"])); await game.Top();
         Assert.Equal("HAND", game.State.ObjectLocations["UNIT"].Zone);
-        await game.Top(); await Choose(game, "BURN");
+        await game.Top();
         Assert.Equal(2, game.State.CardObjects["UNIT"].Power); Assert.Equal(1, game.State.CardObjects["UNIT"].ObjectGeneration);
         Assert.Contains("P1-DRAW-1", game.State.PlayerZones["P1"].Graveyard); await game.Replay();
     }
@@ -202,6 +256,7 @@ public sealed class VenMovementUnitTests
         var game = new Driver(Position(card)); await Move(game);
         if (card == "VEN·002") await Choose(game, "P2");
         if (card == "VEN·111") await Choose(game, "DRAW");
+        if (card == "VEN·095") await Choose(game, "BURN");
         var item = Assert.Single(game.State.StackItems); var context = item.MovementObserver!;
         var invalid = card switch {
             "VEN·002" => new[] { context with { SelectedPlayerId = "FORGED" }, context with { SelectedPlayerId = null }, context with { MovementOrdinal = 2 } },

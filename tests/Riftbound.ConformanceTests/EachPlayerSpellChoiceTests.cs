@@ -46,6 +46,7 @@ public sealed class EachPlayerSpellChoiceTests
         Assert.Equal(["ENEMY", "OTHER-UNIT"], request.Options.Select(o => o.Id).Order());
         await game.ColdCheckpoint();
         await Choose(game, "P2", Edict, "OTHER-UNIT");
+        Assert.Equal("OTHER-UNIT", Assert.Single(game.Events(), e => e.Event.Kind == "RULE_CHOICE_SELECTED").Event.Payload["objectId"]);
         Assert.Contains("ENEMY", game.State.PlayerZones["P2"].Base);
         Assert.Contains("OTHER-UNIT", game.State.PlayerZones["P2"].Graveyard);
         var destroyed = Assert.Single(game.Events(), e => e.Event.Kind == "UNIT_DESTROYED").Event;

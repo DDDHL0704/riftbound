@@ -131,7 +131,15 @@ public sealed partial class CoreRuleEngine
 
     private static string[] EndRuneTargets(MatchState state, string player)
         => state.PlayerZones[player].Base.Where(id => state.CardObjects.TryGetValue(id, out var card)
-            && !card.IsFaceDown && IsRuneObject(id, card) && SourceObjectControlledByPlayerOrLegacyOwned(card, player)).ToArray();
+            && !card.IsFaceDown && IsRuneObject(card) && SourceObjectControlledByPlayerOrLegacyOwned(card, player)).ToArray();
+
+    // CN 355.9.b: “符文” includes both players' runes unless the text says “友方”.
+    private static string[] RunesInBase(MatchState state)
+        => state.PlayerZones.Keys.SelectMany(player => EndRuneTargets(state, player)).Order(StringComparer.Ordinal).ToArray();
+
+    private static string[] EndRuneTargets(MatchState state, StackItemState item)
+        => item.EndAbility is { Kind: TriggerKinds.TurnEndReadyRunes } c && EndSpec(c.CardNo)?.TargetScope == TriggerTargetScopes.RuneInBase
+            ? RunesInBase(state) : EndRuneTargets(state, item.ControllerId);
 
     private static ResolutionResult PrepareEndRuneTargets(ResolutionResult result, StackItemState item)
         => PrepareRuneTargets(result, item, item.EndAbility!.RuneCount, EndRuneChoiceWindow, "END-RUNES:" + item.StackItemId);
@@ -139,7 +147,7 @@ public sealed partial class CoreRuleEngine
     private static ResolutionResult PrepareRuneTargets(ResolutionResult result, StackItemState item, int count,
         string window, string choiceId)
     {
-        var state = result.State; var ids = EndRuneTargets(state, item.ControllerId);
+        var state = result.State; var ids = EndRuneTargets(state, item);
         var choice = new PendingCardChoiceState(choiceId, window, item.ControllerId,
             0, Math.Min(ids.Length, count), ids, ids, "选择至多指定数量的符文变为活跃状态", item.SourceObjectId, item.EffectKind) {
             ResolvingStackItemId = item.StackItemId };
@@ -157,7 +165,7 @@ public sealed partial class CoreRuleEngine
     {
         var item = state.StackItems.LastOrDefault(s => s.StackItemId == choice.ResolvingStackItemId);
         if (item?.EndAbility is not { Kind: TriggerKinds.TurnEndReadyRunes or "DELAYED_READY_RUNES" } context || item.TargetGenerations is not null
-            || selected.Count > context.RuneCount || selected.Any(id => !EndRuneTargets(state, item.ControllerId).Contains(id)))
+            || selected.Count > context.RuneCount || selected.Any(id => !EndRuneTargets(state, item).Contains(id)))
             return RejectWithCorePrompts(state, "结束步骤符文选择已失效。", ErrorCodes.InvalidTarget);
         return ConfirmRuneTargets(state, item, selected, "END_RUNE_TARGETS_CONFIRMED", "结束步骤符文目标已确认，双方可以响应");
     }
@@ -198,7 +206,7 @@ public sealed partial class CoreRuleEngine
         }
         var cards = state.CardObjects.ToDictionary(p => p.Key, p => p.Value); var events = new List<GameEvent>();
         foreach (var id in item.TargetObjectIds)
-            if (EndRuneTargets(state, item.ControllerId).Contains(id) && cards[id].ObjectGeneration == item.TargetGenerations!.GetValueOrDefault(id, -1)
+            if (EndRuneTargets(state, item).Contains(id) && cards[id].IsExhausted && cards[id].ObjectGeneration == item.TargetGenerations!.GetValueOrDefault(id, -1)
                 && ReadyByEffectPermittedByFieldRules(state.PlayerZones, cards, cards[id]))
             {
                 cards[id] = cards[id] with { IsExhausted = false };
@@ -321,7 +329,7 @@ public sealed partial class CoreRuleEngine
                 : item.TargetObjectIds.Count <= c.RuneCount && (item.TargetGenerations is null ? item.TargetObjectIds.Count == 0
                     : item.TargetGenerations.Keys.ToHashSet().SetEquals(item.TargetObjectIds)
                         && item.TargetGenerations.All(p => p.Value >= 0 && state.CardObjects.TryGetValue(p.Key,out var rune)
-                            && IsRuneObject(p.Key,rune) && rune.ObjectGeneration >= p.Value)));
+                            && IsRuneObject(rune) && rune.ObjectGeneration >= p.Value)));
     }
 
     internal static bool ValidEndTrigger(MatchState state, TriggerQueueItemState trigger)
@@ -334,7 +342,9 @@ public sealed partial class CoreRuleEngine
         var item = state.StackItems.LastOrDefault(s => s.StackItemId == choice.ResolvingStackItemId);
         if (item?.EndAbility is not { Kind: TriggerKinds.TurnEndReadyRunes or "DELAYED_READY_RUNES" } c
             || !ValidEndAbility(state, item) || item.TargetGenerations is not null) return false;
-        var ids = EndRuneTargets(state, item.ControllerId);
+        var ids = EndRuneTargets(state, item);
+        // A confirmation already open in an older save listed only friendly runes.
+        if (!ids.SequenceEqual(choice.LegalObjectIds)) ids = EndRuneTargets(state, item.ControllerId);
         return choice.ChoiceId == "END-RUNES:" + item.StackItemId && choice.PlayerId == item.ControllerId
             && choice.SourceObjectId == item.SourceObjectId && choice.EffectKind == item.EffectKind
             && choice.RequiredCount == 0 && choice.MaxCount == Math.Min(ids.Length, c.RuneCount)

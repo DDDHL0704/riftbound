@@ -410,8 +410,13 @@ public sealed partial class CoreRuleEngine
         // presence of a free candidate cannot force that candidate to be played.
         // Optional discard, experience or sacrifice reductions are not assumed:
         // the player can decline those choices and refuse the default fee.
-        return choices.Any(choice => {
-            var behavior = choice.Behavior;
+        return choices.Any(choice => choice.Behavior.PlaysSourceToBaseAsUnit && AmbushInteractionSpecRules.HasAmbush(choice.Behavior.CardNo)
+            ? EffectPlayDestinations(state, p.PlayerId, choice.Behavior).Any(destination =>
+                HasFee(AmbushTimingBehavior(state, p.PlayerId, choice.Behavior, destination), choice.SourceObjectId))
+            : HasFee(choice.Behavior, choice.SourceObjectId));
+
+        bool HasFee(CardBehaviorDefinition behavior, string source)
+        {
             var pool = PaymentCostRules.PowerPoolForPurpose(state.RunePools.GetValueOrDefault(p.PlayerId) ?? RunePool.Empty,
                 PowerPurposeForPlay(behavior));
             // Compulsory total-power reductions also apply to a waived-base
@@ -419,9 +424,9 @@ public sealed partial class CoreRuleEngine
             var hasPowerPrice = TrySelectPlayPowerCost(state, p.PlayerId, behavior, null, pool,
                 SourceReplayPowerCost(state, p.PlayerId), new Dictionary<string, int>(), out var generic, out var typed);
             return !EffectPlayIgnoresAllCosts(state, p.PlayerId) && BattlefieldUnitPlayCostChoices(state, p.PlayerId, behavior).Count > 0
-                || CalculatePlayManaCost(state, p.PlayerId, behavior, sourceObjectId: choice.SourceObjectId).Total > 0
+                || CalculatePlayManaCost(state, p.PlayerId, behavior, sourceObjectId: source).Total > 0
                 || hasPowerPrice && (generic > 0 || typed.Values.Any(amount => amount > 0));
-        });
+        }
     }
 
     private static StackResolutionResult BeginEffectPlay(MatchState state, StackItemState parent, CardBehaviorDefinition behavior,
