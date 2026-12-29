@@ -27,7 +27,10 @@ public sealed partial class CoreRuleEngine
     private sealed record DestructionOption(RuleChoiceOption Choice, string Target, string Source, string Kind,
         string EffectKey, string SourceCardNo, bool Optional = false, string Payment = "", int GenericPowerCost = 0,
         string? ResponsiblePlayerId = null, SacrificeRecallCost? SacrificeCost = null,
-        ActivatedPlayGrant? PaidRecall = null);
+        ActivatedPlayGrant? PaidRecall = null)
+    {
+        public string? DestroyedObjectId => Kind is "GEAR" or "ATTACHED_GEAR" ? Source : SacrificeCost?.Unit.ObjectId;
+    }
 
     // Replacement instructions happen before the unreplaced simultaneous deaths (CN 373).
     private sealed class DestructionReplacementScope(RuleChoiceFrame frame) : IDisposable
@@ -209,6 +212,46 @@ public sealed partial class CoreRuleEngine
                     CardReplacementSpecRules.IsOtherFriendlyLowerPowerUnitHereDestroyedRecallExhaustedReplacement, out _))
                 .Select(rule => new CapturedLocalRecallSource(new(source.ObjectId, source.ObjectGeneration), rule)))
             .ToArray();
+
+    // 357.1–2：在副本中先付资源，再判断摧毁替换。只看能否留下目标，不展开玩家的选择树。
+    internal static bool CanKeepAssemblyTarget(MatchState state, string player, string source,
+        AssembleEquipmentProfile profile, string target)
+    {
+        var amounts = EquipmentCosts(state, profile, state.CardObjects[target]);
+        var pool = state.RunePools.GetValueOrDefault(player, RunePool.Empty);
+        var missing = PaymentCostRules.PowerDeficit(PaymentCostRules.PowerPoolForPurpose(pool, PowerPaymentPurpose.Equipment),
+            amounts.GenericPower, amounts.PowerByTrait);
+        var runes = RecycleRunePaymentResourceActionIds(state, player)
+            .Select(id => id[RecycleRunePaymentOptionalCostPrefix.Length..])
+            .OrderByDescending(id => TryGetRuneTrait(state.CardObjects[id], out var trait) && trait == profile.PowerTrait)
+            .Take(int.MaxValue - pool.TotalStoredPower).ToArray();
+        var recalls = LocalRecallSources(state.PlayerZones, state.CardObjects);
+        // 先试最少回收。只有比较战力时，额外回收才可能让本来救不了的单位变得可救。
+        if (Survives(runes.Take(missing).ToArray())) return true;
+        return recalls.Length > 0 && runes.Length > missing && Survives(runes);
+
+        bool Survives(string[] recycled)
+        {
+            var zones = NormalizeZonesForSeats(state);
+            var cards = state.CardObjects.ToDictionary();
+            var locations = state.ObjectLocations.ToDictionary();
+            const string window = "ASSEMBLE_EQUIPMENT";
+            var id = PaymentCostRules.BuildPaymentId(state.Tick + 1, window, player, source);
+            var pools = ApplyRecycleRunePaymentResourceActions(state.RunePools, zones, cards, locations,
+                player, recycled, [], window, id);
+            var plan = EquipmentPaymentPlan(amounts, profile, id, window, player, source, [profile.OptionalCost],
+                recycled.Select(r => RecycleRunePaymentOptionalCostPrefix + r).ToArray(), ManaPurposeForActivatedAbility(state, source));
+            var paid = PaymentCostRules.TryCommitPayment(plan, pools, state.PlayerExperience, state);
+            if (!paid.Accepted) return false;
+            var after = state with { PlayerZones = zones, CardObjects = cards, ObjectLocations = locations,
+                RunePools = paid.RunePools, PlayerExperience = paid.PlayerExperience };
+            var options = DestructionOptions(after, zones, cards, paid.RunePools.ToDictionary(), target, player,
+                null, null, locations, false, out var optional, out _, new HashSet<string>());
+            // 370.2：替换若又要摧毁同一目标，不能靠同一个替换再次救它。
+            return optional || options.Any(o => o.Kind != "BANISH" && o.DestroyedObjectId != target)
+                || CaptureLocalDestructionRecalls(after, zones, cards, locations, [target], recalls).Count > 0;
+        }
+    }
 
     internal static bool CanChooseAssemblyDestruction(MatchState state, string player, string target, string cost,
         IReadOnlyList<string>? recycledRunes = null)

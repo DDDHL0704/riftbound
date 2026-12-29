@@ -19,6 +19,12 @@ public static partial class MatchRecoveryValidator
             var wanted = Nodes(JsonSerializer.SerializeToElement(expectedCandidates.Select(c => c.Metadata), PaymentCapacityJson));
             var found = Nodes(JsonSerializer.SerializeToElement(actualCandidates.Select(c => c.Metadata), PaymentCapacityJson));
             var label = $"prompt for {view.PlayerId} {action} payment resource projection";
+            // 旧提示可能还列着只剩自付的一件武装。仍按服务端重建的全部资源逐项校验。
+            if (action == "ASSEMBLE_EQUIPMENT" && expectedCandidates.Length > 0 && found.Count > wanted.Count)
+            {
+                var rows = ActionPromptBuilder.AssemblyResourceViews(state, view.PlayerId);
+                wanted = Nodes(JsonSerializer.SerializeToElement(new[] { new { sourceRequirements = rows } }, PaymentCapacityJson));
+            }
             if (!wanted.Keys.Order(StringComparer.Ordinal).SequenceEqual(found.Keys.Order(StringComparer.Ordinal)))
             { errors.Add(label + " has missing or extra resource requirements"); continue; }
             foreach (var (path, required) in wanted)

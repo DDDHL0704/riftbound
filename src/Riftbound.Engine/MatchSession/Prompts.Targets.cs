@@ -1249,6 +1249,34 @@ internal static partial class ActionPromptBuilder
     private static IReadOnlyList<AssembleEquipmentPromptRequirement> AssembleEquipmentSourceRequirements(
         MatchState state,
         string playerId)
+        => AssemblyResourceRequirements(state, playerId)
+            .Select(row => WithSurvivingAssemblyTargets(state, playerId, row))
+            .Where(row => row.TargetChoices.Count > 0).ToArray();
+
+    private static AssembleEquipmentPromptRequirement WithSurvivingAssemblyTargets(MatchState state, string player,
+        AssembleEquipmentPromptRequirement row)
+    {
+        if (row.AdditionalCostChoiceIdsByTargetObjectId is not { } costs) return row;
+        var profile = AssembleEquipmentProfileForObject(state, row.SourceObjectId)!;
+        var legal = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        foreach (var (target, choices) in costs)
+        {
+            var self = DestroyFriendlyUnitAdditionalCostPrefix + target;
+            var kept = choices.Contains(self) && !CoreRuleEngine.CanKeepAssemblyTarget(state, player, row.SourceObjectId, profile, target)
+                ? choices.Where(c => c != self).ToArray() : choices;
+            if (kept.Length > 0) legal.Add(target, kept);
+        }
+        return row with {
+            TargetChoices = row.TargetChoices.Where(c => legal.ContainsKey(c.Id)).ToArray(),
+            AdditionalCostChoices = row.AdditionalCostChoices.Where(c => legal.Values.Any(ids => ids.Contains(c.Id))).ToArray(),
+            AdditionalCostChoiceIdsByTargetObjectId = legal };
+    }
+
+    internal static IReadOnlyDictionary<string, object?>[] AssemblyResourceViews(MatchState state, string player)
+        => AssemblyResourceRequirements(state, player).Select(AssembleEquipmentSourceRequirementView).ToArray();
+
+    private static IReadOnlyList<AssembleEquipmentPromptRequirement> AssemblyResourceRequirements(
+        MatchState state, string playerId)
     {
         if (!state.PlayerZones.TryGetValue(playerId, out var zones))
         {

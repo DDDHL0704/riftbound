@@ -45,6 +45,7 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         await OriannaLegendEquipmentUnitTests.Select(game, "GLASS");
         await OriannaLegendEquipmentUnitTests.Pay(game);
         await game.Top();
+        Assert.DoesNotContain("DESTROY_FRIENDLY_UNIT:GLASS", BladePairs(game)["GLASS"]);
         if (replacement is not null)
         {
             await game.Act("P1", new MoveUnitCommand("GLASS", "BASE", "BATTLEFIELD:BF"));
@@ -59,7 +60,8 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         }
         var before = game.State;
         var fee = replacement is null ? "ALLY" : "GLASS";
-        Assert.Contains("DESTROY_FRIENDLY_UNIT:" + fee, BladePairs(game)["GLASS"]);
+        Assert.DoesNotContain("DESTROY_FRIENDLY_UNIT:GLASS", BladePairs(game)["GLASS"]);
+        // 旧客户端仍可提交原先列出的组合，已打开的替换窗口也必须能继续结算和撤回。
         var assemble = new AssembleEquipmentCommand("BLADE", "GLASS",
             ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:YELLOW", "DESTROY_FRIENDLY_UNIT:" + fee]);
         if (replacement is null)
@@ -264,6 +266,66 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         var request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
         Assert.Contains(request.Options, o => o.Id == id);
         return game.Act(request.PlayerId, new PayCostCommand(request.Id, "RULE_REPLACEMENT", [id]));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task TheRuneUsedToEquipCannotAlsoPayForTheRecall(int spare)
+    {
+        var state = Put(Put(Boon(Blade(), "ALLY"), "SETT", "OGN·269/298", "P1", "LEGEND"),
+            "YELLOW", "UNL-R06", "P1", "BASE");
+        state = state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(0, spare) } };
+        var game = new Driver(state);
+        await game.Act("P1", new TapRuneCommand("YELLOW"));
+        var assemble = new AssembleEquipmentCommand("BLADE", "ALLY",
+            ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:YELLOW", "DESTROY_FRIENDLY_UNIT:ALLY"]);
+        if (spare == 0)
+        {
+            Assert.DoesNotContain(CommandTypes.AssembleEquipment, game.PromptFor("P1").EnabledActions());
+            await Reject(game.State, "P1", assemble);
+            await game.ColdCheckpoint();
+            return;
+        }
+        Assert.Contains("DESTROY_FRIENDLY_UNIT:ALLY", BladePairs(game)["ALLY"]);
+        await game.Act("P1", assemble);
+        await Choose(game, "SETT:ALLY:SETT:ANY");
+        await game.Top();
+        Assert.Equal("ALLY", game.State.CardObjects["BLADE"].AttachedToObjectId);
+        Assert.Equal(2, game.State.RunePools["P1"].PaidPowerThisTurn);
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(8)]
+    [InlineData(9)]
+    public async Task TheCopiedRecallUsesTheWearersMightAfterPayingForAssembly(int count)
+    {
+        var state = Put(Put(Blade(), "HOST", "SFD·173/221", "P1", "BASE"), "YI", "OGS·004/024", "P1", "BASE");
+        state = Put(Put(state, "SONG", "SFD·059/221", "P1", "BASE"), "GLASSES", "VEN·137", "P1", "BASE");
+        for (var i = 1; i <= count; i++) state = Put(state, "RUNE-" + i, "UNL-R06", "P1", "BASE");
+        var game = new Driver(state with {
+            RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(2, 2) } });
+        await game.Act("P1", new AssembleEquipmentCommand("SONG", "HOST", ["ASSEMBLE_GREEN"]));
+        await game.Top();
+        await game.Act("P1", new AssembleEquipmentCommand("GLASSES", "HOST", ["ASSEMBLE_YELLOW"]));
+        await game.Top();
+        await Choose(game, "COPY:YI");
+        Assert.Equal(8, ArmamentMightTests.Might(game.State));
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        const string self = "DESTROY_FRIENDLY_UNIT:ALLY";
+        var assemble = new AssembleEquipmentCommand("BLADE", "ALLY", ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:RUNE-8", self]);
+        Assert.Equal(count == 9, BladePairs(game)["ALLY"].Contains(self));
+        if (count == 8)
+        {
+            await Reject(game.State, "P1", assemble);
+            await game.ColdCheckpoint();
+            return;
+        }
+        await game.Act("P1", assemble);
+        await game.Top();
+        Assert.Equal("ALLY", game.State.CardObjects["BLADE"].AttachedToObjectId);
+        await game.Replay();
     }
 
     [Fact]
