@@ -19,7 +19,7 @@ internal static class RewindRecoveryHistory
         if (commands.Any(c => c.CommandType == CommandTypes.SetStopAtEveryWindow))
             commands = commands.Where(c => c.CommandType != CommandTypes.SetStopAtEveryWindow).ToArray();
         if (!commands.Any(command => command.Accepted && MatchSession.IsRewindCommandType(command.CommandType))
-            && !events.Any(e => e.Event.Kind == CoreRuleEngine.AssemblyCancelled))
+            && !events.Any(e => e.Event.Kind is CoreRuleEngine.AssemblyCancelled or CoreRuleEngine.AmbushCancelled))
             return (0, commands, events);
 
         var points = new Dictionary<long, Point>();
@@ -58,13 +58,15 @@ internal static class RewindRecoveryHistory
 
             var translated = command with { StartedTick = before, CompletedTick = command.CompletedTick - offset };
             tail = new ActionNode(translated, tail);
-            if (eventsBySequence[step].FirstOrDefault()?.Event is { Kind: CoreRuleEngine.AssemblyCancelled } cancelled)
+            if (eventsBySequence[step].FirstOrDefault()?.Event is { Kind: CoreRuleEngine.AssemblyCancelled or CoreRuleEngine.AmbushCancelled } cancelled)
             {
                 // 358.5 restores the position but advances the rule tick. Only player rewinds change the transport offset.
-                if (command.CompletedEventSequence == step && BeforeAssembly(tail, cancelled, eventsBySequence, initialChoice, out var prior))
+                if (command.CompletedEventSequence == step && BeforePayment(tail, cancelled, eventsBySequence, initialChoice, out var prior))
                     tail = prior;
                 else
-                    errors.Add("cancelled assembly lacks its original command and replacement answers");
+                    errors.Add(cancelled.Kind == CoreRuleEngine.AssemblyCancelled
+                        ? "cancelled assembly lacks its original command and replacement answers"
+                        : "cancelled ambush lacks its original command and replacement answers");
             }
         }
 
@@ -88,10 +90,12 @@ internal static class RewindRecoveryHistory
         return (offset, retainedCommands, retainedEvents);
     }
 
-    private static bool BeforeAssembly(ActionNode tail, GameEvent cancelled, ILookup<long, RecoveredEvent> events,
+    private static bool BeforePayment(ActionNode tail, GameEvent cancelled, ILookup<long, RecoveredEvent> events,
         RuleChoiceContinuation? initialChoice, out ActionNode? prior)
     {
         prior = null;
+        var ambush = cancelled.Kind == CoreRuleEngine.AmbushCancelled;
+        var expected = ambush ? CommandTypes.PlayCard : CommandTypes.AssembleEquipment;
         // Walk the retained choices, since rewind votes can leave gaps in event numbers.
         while (tail.Command.CommandType == CommandTypes.PayCost)
         {
@@ -102,9 +106,9 @@ internal static class RewindRecoveryHistory
                 return false;
             // A resumed journal can start with the answer. Its opening checkpoint holds the original activation.
             if (tail.Previous is not { } previous)
-                return initialChoice is { Intent.CommandType: CommandTypes.AssembleEquipment }
+                return initialChoice is not null && initialChoice.Intent.CommandType == expected
                     && initialChoice.Request.Id == id && initialChoice.Request.PlayerId == answer.PlayerId
-                    && TryReadObjectString(initialChoice.Command, "cmdType", out var type) && type == CommandTypes.AssembleEquipment
+                    && TryReadObjectString(initialChoice.Command, "cmdType", out var type) && type == expected
                     && Matches(initialChoice.Intent.PlayerId, initialChoice.Command);
             if (events[previous.Command.CompletedEventSequence].FirstOrDefault()?.Event is not { Kind: "RULE_CHOICE_REQUESTED" } request
                 || !TryReadObjectString(request.Payload, "playerId", out var player) || player != answer.PlayerId
@@ -114,16 +118,22 @@ internal static class RewindRecoveryHistory
         }
         var command = tail.Command;
         prior = tail.Previous;
-        return command.CommandType == CommandTypes.AssembleEquipment
-            && (command.RawCommand ?? command.TypedCommand?.Value) is { } assembly
-            && Matches(command.PlayerId, assembly);
+        return command.CommandType == expected
+            && (command.RawCommand ?? command.TypedCommand?.Value) is { } original
+            && Matches(command.PlayerId, original);
 
-        bool Matches(string player, JsonElement input) =>
-            TryReadObjectString(cancelled.Payload, "playerId", out var actor) && actor == player
-            && TryReadObjectString(cancelled.Payload, "sourceObjectId", out var source)
-            && TryReadObjectString(input, "sourceObjectId", out var equipment) && source == equipment
-            && TryReadObjectString(cancelled.Payload, "targetObjectId", out var target)
-            && TryReadObjectString(input, "targetObjectId", out var host) && target == host;
+        bool Matches(string player, JsonElement input)
+        {
+            if (!TryReadObjectString(cancelled.Payload, "playerId", out var actor) || actor != player) return false;
+            // A cancelled play returns to hand, so its public event identifies only the declared battlefield.
+            if (ambush)
+                return TryReadObjectString(cancelled.Payload, "destination", out var field)
+                    && TryReadObjectString(input, "destination", out var destination) && field == destination;
+            return TryReadObjectString(cancelled.Payload, "sourceObjectId", out var source)
+                && TryReadObjectString(input, "sourceObjectId", out var equipment) && source == equipment
+                && TryReadObjectString(cancelled.Payload, "targetObjectId", out var target)
+                && TryReadObjectString(input, "targetObjectId", out var host) && target == host;
+        }
     }
 
     private static bool TryReadStep(object? value, out long step)

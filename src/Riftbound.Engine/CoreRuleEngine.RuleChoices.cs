@@ -44,7 +44,11 @@ public sealed partial class CoreRuleEngine
     private static readonly AsyncLocal<RuleChoiceFrame?> RuleChoices = new();
     internal static bool IsRuleChoiceResolutionActive => RuleChoices.Value is not null;
     internal const string AssemblyCancelled = "ASSEMBLY_CANCELLED";
-    private sealed class InvalidAssemblyTarget(string reason) : InvalidOperationException(reason) { }
+    internal const string AmbushCancelled = "AMBUSH_CANCELLED";
+    private sealed class InvalidAfterPayment(GameEvent cancellation) : InvalidOperationException(cancellation.Description)
+    {
+        public GameEvent Cancellation => cancellation;
+    }
     private sealed class RuleChoiceRequired(RuleChoiceRequest request) : Exception { public RuleChoiceRequest Request { get; } = request; }
     // 赛事规则 502.4.f。只公开选场上明牌的决定，回收顺序、手牌等即使能定位到物件也不能公开。
     private static PublicRuleChoice? PublicSelection(RuleChoiceRequest request, string selected)
@@ -180,14 +184,11 @@ public sealed partial class CoreRuleEngine
                 return Publish(RecordPowerPayments(state, GameSummaryRules.Record(state,
                     result with { State = next, Events = events, Snapshots = ResolutionResult.BuildSnapshots(next), Prompts = BuildCorePrompts(next) })));
             }
-            catch (InvalidAssemblyTarget invalid) when (command is AssembleEquipmentCommand assembly && frame.Complete)
+            catch (InvalidAfterPayment invalid) when (frame.Complete)
             {
                 // CN 358.5: only the confirmation step survives. Even previously confirmed resource actions are undone.
                 var restored = origin with { Tick = tick };
-                var cancelled = new GameEvent(AssemblyCancelled, invalid.Message, new Dictionary<string, object?> {
-                    ["playerId"] = originalIntent.PlayerId, ["sourceObjectId"] = assembly.SourceObjectId,
-                    ["targetObjectId"] = assembly.TargetObjectId });
-                return Publish(new(true, null, restored, [cancelled], ResolutionResult.BuildSnapshots(restored), BuildCorePrompts(restored)));
+                return Publish(new(true, null, restored, [invalid.Cancellation], ResolutionResult.BuildSnapshots(restored), BuildCorePrompts(restored)));
             }
             catch (Exception unsupported) when (unsupported is DamageNumericLimitException or ResourceNumericLimitException) {
                 return Publish(RejectWithCorePrompts(state, $"当前服务端数值范围尚未支持本次结算的{unsupported.Message}。", ErrorCodes.UnsupportedCardBehavior));

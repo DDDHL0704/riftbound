@@ -3408,7 +3408,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             if (IsAmbushPlayMode(command.Mode) && !AmbushLocationAllowed(afterCosts, intent.PlayerId, behavior, destination)
                 || !CardPermissionKeywordRules.EvaluatePlayTiming(afterCosts, intent.PlayerId,
                     AmbushTimingBehavior(afterCosts, intent.PlayerId, behavior, destination)).IsAllowed)
-                return RejectWithCorePrompts(state, "费用支付后伏击的入场位置或反应权限已不合法。", ErrorCodes.InvalidTarget);
+                throw new InvalidAfterPayment(new GameEvent(AmbushCancelled, "伏击取消：费用支付后入场位置或反应权限已失效",
+                    new Dictionary<string, object?> { ["playerId"] = intent.PlayerId, ["destination"] = command.Destination }));
         }
 
         ReturnSourceStolenEquipmentForMissingSources(playerZones, cardObjects, events);
@@ -3591,12 +3592,16 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             objectLocations = ReconcileObjectLocations(objectLocations, playerZones);
         }
 
+        InvalidAfterPayment CancelAssembly(string reason) => new(new GameEvent(AssemblyCancelled, reason,
+            new Dictionary<string, object?> { ["playerId"] = intent.PlayerId, ["sourceObjectId"] = command.SourceObjectId,
+                ["targetObjectId"] = command.TargetObjectId }));
+
         if (!IsObjectOnField(playerZones, command.TargetObjectId)
             || !cardObjects.TryGetValue(command.TargetObjectId, out var survivor)
             || survivor.ObjectGeneration != targetState.ObjectGeneration || !FieldObjectTypeRules.IsVisibleUnit(survivor))
-            throw new InvalidAssemblyTarget("装配取消：目标已离场");
+            throw CancelAssembly("装配取消：目标已离场");
         if (!SourceObjectControlledByPlayerOrLegacyOwned(survivor, intent.PlayerId))
-            throw new InvalidAssemblyTarget("装配取消：目标不再是友方单位");
+            throw CancelAssembly("装配取消：目标不再是友方单位");
 
         var nextState = state with
         {
