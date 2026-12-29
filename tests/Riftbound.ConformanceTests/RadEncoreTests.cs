@@ -260,8 +260,11 @@ public sealed class RadEncoreTests
     {
         var game = new Driver(Position());
         await game.Act("P1", Cast(new("DAMAGE", ["ALLY"]), new("MINIONS", [])));
+        await game.ColdCheckpoint();
         var item = Assert.Single(game.State.StackItems); var modes = item.ModeExecutions!;
         var future = modes[0] with { Execution = modes[0].Execution with { TargetGenerations = new Dictionary<string, long> { ["ALLY"] = 99 } } };
+        game.AssertInvalidStoredStack(item with { ModeExecutions = [modes[0] with { Execution = null! }, modes[1]] },
+            "invalid spell mode execution plan");
         foreach (var bad in new[] { item with { ModeExecutions = [modes[0], modes[0]] },
             item with { ModeExecutions = [future, modes[1]] }, item with { CompletedModeExecutions = 1 } })
             Assert.Contains(OfficialInsightAndSpellLockTests.Errors(game.State with { StackItems = [bad] }), e => e.Contains("spell mode"));

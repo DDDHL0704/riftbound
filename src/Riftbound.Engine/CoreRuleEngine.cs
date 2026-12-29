@@ -1871,14 +1871,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return selected;
     }
 
-    private static IReadOnlyDictionary<string, int> BuildCombatDamagePool(MatchState state, BattleState battle)
+    internal static IReadOnlyDictionary<string, int> BuildCombatDamagePool(MatchState state, BattleState battle)
         => ActionPromptBuilder.OncePerPrompt(state, battle, CombatDamagePool);
 
     private static IReadOnlyDictionary<string, int> CombatDamagePool(MatchState state, BattleState battle)
     {
-        return battle.AttackerObjectIds
-            .Concat(battle.DefenderObjectIds)
-            .Distinct(StringComparer.Ordinal)
+        return ResolutionResult.BattleParticipantObjectIds(battle)
             .ToDictionary(
                 objectId => objectId,
                 objectId => Math.Max(0, ResolveAssignmentBattleCombatPower(state, battle, objectId)),

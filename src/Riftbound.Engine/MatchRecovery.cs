@@ -1264,6 +1264,19 @@ public static partial class MatchRecoveryValidator
             authoritativeState, currentTick, spectatorReplayFrame, requireAcceptedBattleHistory: initialSeats is null, initialTick, initialSeats);
     }
 
+    // Stored spectator events are already redacted. Only project the board once the saved state is valid.
+    public static MatchRecoveryFrame ValidateStored(MatchRecoveryFrame saved, IReadOnlyList<GameEvent> spectatorEvents)
+    {
+        var initial = saved.IsDevelopmentResume ? saved.ReplayInitialState : null;
+        MatchReplayFrame? spectator = null;
+        var errors = ValidateFrame(saved.RoomId, saved.LastEventSequence, saved.Commands, saved.Events, saved.PlayerViews,
+            saved.AuthoritativeState, saved.CurrentTick, null, initial is null, initial?.Tick ?? 0, initial?.Seats,
+            state => spectator = MatchReplayRedactor.BuildProjectedSpectatorFrame(saved.RoomId, saved.CurrentTick,
+                saved.LastEventSequence, spectatorEvents, state,
+                saved.Commands.LastOrDefault(c => c.Accepted && c.CommandType != CommandTypes.SetStopAtEveryWindow)?.Clock));
+        return saved with { SpectatorReplayFrame = spectator, ValidationErrors = errors.Concat(saved.ValidationErrors).ToArray() };
+    }
+
     // A component fixture has no journal. This checks its state and views, but
     // cannot certify accepted birth or restore a persisted match. Recovery uses
     // Validate above and retains the mandatory accepted-history check.
@@ -1289,11 +1302,23 @@ public static partial class MatchRecoveryValidator
         MatchReplayFrame? spectatorReplayFrame,
         bool requireAcceptedBattleHistory,
         long initialTick = 0,
-        IReadOnlyDictionary<string, string>? initialSeats = null)
+        IReadOnlyDictionary<string, string>? initialSeats = null,
+        Func<MatchState, MatchReplayFrame>? projectSpectator = null)
     {
         var errors = new List<string>();
         if (authoritativeState is { } inputState && !RuleInputIdentity.IsCurrentState(inputState))
             errors.Add("authoritative rule input identity is missing or differs from running inputs");
+        // Object references, prompts and snapshots all consume the captured executions and their source bindings.
+        if (authoritativeState is { } stateToCheck)
+        {
+            var beforeStack = errors.Count;
+            foreach (var item in stateToCheck.StackItems)
+            {
+                if (!CoreRuleEngine.ValidSpellModeExecutions(stateToCheck, item)) errors.Add("invalid spell mode execution plan");
+                if (!CoreRuleEngine.ValidAzirMovement(stateToCheck, item)) errors.Add("invalid captured Azir movement");
+            }
+            if (errors.Count != beforeStack) return errors;
+        }
         // The journal led to the position that everyone sees. A question beside it, from a private look, is checked with the state.
         var wholeState = authoritativeState;
         var privateLooker = wholeState is null ? null : CoreRuleEngine.PrivateLooker(wholeState);
@@ -1416,6 +1441,8 @@ public static partial class MatchRecoveryValidator
             ValidateStandbyHandPlayPaymentHistory(authoritativeState, ruleCommands, ruleEvents, errors);
             errors.AddRange(BattleResultRecoveryRules.ValidateClosedCleanupRecalls(authoritativeState, ruleCommands, ruleEvents));
         }
+        if (errors.Count == 0 && wholeState is not null && projectSpectator is not null)
+            spectatorReplayFrame = projectSpectator(wholeState);
         ValidateSpectatorReplayFrame(
             roomId,
             lastEventSequence,
@@ -4538,8 +4565,6 @@ public static partial class MatchRecoveryValidator
         if (!BattleResultRecoveryRules.ValidContinuation(state)) errors.Add("invalid captured battle result continuation");
         if (!TurnEquipmentPlayRules.ValidAll(state)) errors.Add("invalid turn equipment play permission");
         foreach (var item in state.StackItems)
-            if (!CoreRuleEngine.ValidSpellModeExecutions(state, item)) errors.Add("invalid spell mode execution plan");
-        foreach (var item in state.StackItems)
             if (!CoreRuleEngine.ValidDepartedTokenTargets(state, item)) errors.Add("invalid departed token target");
         foreach (var item in state.StackItems)
             if (!DravenBattleDeathRecoveryRules.Valid(state, item)) errors.Add("invalid stacked Draven battle-death skill");
@@ -5181,7 +5206,6 @@ public static partial class MatchRecoveryValidator
             if (!CoreRuleEngine.ValidTemperedStack(state, item))
                 errors.Add("invalid captured weaponmaster ability");
             if (!NamedUnitSwapRules.Valid(state, item)) errors.Add("invalid captured named unit swap");
-            if (!CoreRuleEngine.ValidAzirMovement(state, item)) errors.Add("invalid captured Azir movement");
             if (!SourceBoonMightRules.Valid(state, item)) errors.Add("invalid source boon ability");
             if (!EmpowerRules.Valid(state, item)) errors.Add("invalid captured empower activation");
             if (!SelfMightRules.Valid(state, item)) errors.Add("invalid captured self Might activation");

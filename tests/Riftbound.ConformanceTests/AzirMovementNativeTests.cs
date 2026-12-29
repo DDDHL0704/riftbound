@@ -9,6 +9,26 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class AzirMovementNativeTests
 {
+    [Fact]
+    public async Task RecoveryRejectsCopiedMovementWithoutItsArmamentIdentity()
+    {
+        var game = new VenBasicFlowSpellTests.Driver(await Initial("copied-attach"));
+        await game.Act("P1", AzirMovementAuditTests.Command() with
+        {
+            AbilityInstanceId = CopiedActivatedAbilityTests.Copy(game.State).AbilityInstanceId
+        });
+        await game.ColdCheckpoint();
+        var item = Assert.Single(game.State.StackItems);
+        var movement = item.AzirMovement!;
+        var origin = movement.Origin!;
+        foreach (var gear in new[] { null, origin.Equipment with { ObjectId = null! } })
+        {
+            var bad = item with { AzirMovement = movement with { Origin = origin with { Equipment = gear! } } };
+            game.AssertInvalidStoredStack(bad, "invalid captured Azir movement");
+        }
+        await game.Replay();
+    }
+
     [Theory]
     [InlineData("same-location")]
     [InlineData("move-attach")]
