@@ -239,7 +239,8 @@ public static class MatchActionLogReplayer
             inputErrors.Add("action-log command rule input identity is missing or differs from running inputs");
         if (inputErrors.Count > 0) return inputErrors;
 
-        var branch = RewindRecoveryHistory.RetainedBranch(recovery.Commands, recovery.Events, inputErrors);
+        var branch = RewindRecoveryHistory.RetainedBranch(recovery.Commands, recovery.Events, inputErrors,
+            recovery.IsDevelopmentResume ? recovery.ReplayInitialState?.PendingRuleChoice : null);
         if (inputErrors.Count > 0) return inputErrors;
         // As in MatchRecoveryValidator.Validate: a match that was taken up again has no record of how it got there.
         if (!recovery.IsDevelopmentResume)
@@ -1260,12 +1261,14 @@ public static partial class MatchRecoveryValidator
         long? currentTick = null,
         MatchReplayFrame? spectatorReplayFrame = null,
         long initialTick = 0,
-        IReadOnlyDictionary<string, string>? initialSeats = null)
+        IReadOnlyDictionary<string, string>? initialSeats = null,
+        RuleChoiceContinuation? initialChoice = null)
     {
         // The record of a match that was taken up again begins at the position it was left in. How that position came about is not
         // in it, so nothing there can be looked up. The replay from that position still has to lead to the saved one.
         return ValidateFrame(roomId, lastEventSequence, commands, events, playerViews,
-            authoritativeState, currentTick, spectatorReplayFrame, requireAcceptedBattleHistory: initialSeats is null, initialTick, initialSeats);
+            authoritativeState, currentTick, spectatorReplayFrame, requireAcceptedBattleHistory: initialSeats is null,
+            initialTick, initialSeats, initialChoice);
     }
 
     // Stored spectator events are already redacted. Only project the board once the saved state is valid.
@@ -1274,7 +1277,7 @@ public static partial class MatchRecoveryValidator
         var initial = saved.IsDevelopmentResume ? saved.ReplayInitialState : null;
         MatchReplayFrame? spectator = null;
         var errors = ValidateFrame(saved.RoomId, saved.LastEventSequence, saved.Commands, saved.Events, saved.PlayerViews,
-            saved.AuthoritativeState, saved.CurrentTick, null, initial is null, initial?.Tick ?? 0, initial?.Seats,
+            saved.AuthoritativeState, saved.CurrentTick, null, initial is null, initial?.Tick ?? 0, initial?.Seats, initial?.PendingRuleChoice,
             state => spectator = MatchReplayRedactor.BuildProjectedSpectatorFrame(saved.RoomId, saved.CurrentTick,
                 saved.LastEventSequence, spectatorEvents, state,
                 saved.Commands.LastOrDefault(c => c.Accepted && c.CommandType != CommandTypes.SetStopAtEveryWindow)?.Clock));
@@ -1317,6 +1320,7 @@ public static partial class MatchRecoveryValidator
         bool requireAcceptedBattleHistory,
         long initialTick = 0,
         IReadOnlyDictionary<string, string>? initialSeats = null,
+        RuleChoiceContinuation? initialChoice = null,
         Func<MatchState, MatchReplayFrame>? projectSpectator = null)
     {
         var errors = new List<string>();
@@ -1338,7 +1342,7 @@ public static partial class MatchRecoveryValidator
         RoomSeatRecoveryValidator.Validate(commands, events, errors,
             authoritativeState is null ? OpeningRules.Standard : CityOpeningRules.Rule(authoritativeState),
             initialSeats, authoritativeState?.Seats);
-        var (tickOffset, ruleCommands, ruleEvents) = RewindRecoveryHistory.RetainedBranch(commands, events, errors);
+        var (tickOffset, ruleCommands, ruleEvents) = RewindRecoveryHistory.RetainedBranch(commands, events, errors, initialChoice);
         if (tickOffset != 0 && authoritativeState?.SessionOptions?.RewindAllowed != true)
             errors.Add("rewind commands require an enabled room");
         if (authoritativeState is not null)

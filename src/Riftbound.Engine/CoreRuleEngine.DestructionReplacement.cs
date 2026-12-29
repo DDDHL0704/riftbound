@@ -62,13 +62,7 @@ public sealed partial class CoreRuleEngine
         var frame = RuleChoices.Value ?? throw new InvalidOperationException("Destruction requires a rule command context.");
         var scope = new DestructionReplacementScope(frame);
         var remaining = candidates.Where(id => IsObjectOnField(zones, id)).ToHashSet(StringComparer.Ordinal);
-        var localRecallSources = cards.Values.Where(source => source.Tags.Contains(CardObjectTags.UnitCard)
-            && FieldObjectTypeRules.IsVisibleUnit(source) && IsObjectOnField(zones, source.ObjectId)).OrderBy(source => source.ObjectId, StringComparer.Ordinal)
-            .SelectMany(source => AttachedRuleTextRules.Instances(zones, cards, source)
-                .Where(rule => CardReplacementSpecRules.TryGetReplacement(rule.CardNo,
-                    CardReplacementSpecRules.IsOtherFriendlyLowerPowerUnitHereDestroyedRecallExhaustedReplacement, out _))
-                .Select(rule => new CapturedLocalRecallSource(new(source.ObjectId, source.ObjectGeneration), rule)))
-            .ToArray();
+        var localRecallSources = LocalRecallSources(zones, cards);
         var startedLocalSources = new HashSet<string>(StringComparer.Ordinal);
         var declinedPaidRecalls = new HashSet<string>(StringComparer.Ordinal);
         var graveyardGroups = new Dictionary<string, IReadOnlyList<CapturedDestructionOption>>(StringComparer.Ordinal);
@@ -205,6 +199,31 @@ public sealed partial class CoreRuleEngine
 
     private sealed record CapturedDestructionOption(DestructionOption Option, long TargetGeneration);
     private sealed record CapturedLocalRecallSource(ObjectBinding Source, RuleTextInstance Rule);
+
+    private static CapturedLocalRecallSource[] LocalRecallSources(IReadOnlyDictionary<string, PlayerZones> zones,
+        IReadOnlyDictionary<string, CardObjectState> cards)
+        => cards.Values.Where(source => source.Tags.Contains(CardObjectTags.UnitCard)
+            && FieldObjectTypeRules.IsVisibleUnit(source) && IsObjectOnField(zones, source.ObjectId)).OrderBy(source => source.ObjectId, StringComparer.Ordinal)
+            .SelectMany(source => AttachedRuleTextRules.Instances(zones, cards, source)
+                .Where(rule => CardReplacementSpecRules.TryGetReplacement(rule.CardNo,
+                    CardReplacementSpecRules.IsOtherFriendlyLowerPowerUnitHereDestroyedRecallExhaustedReplacement, out _))
+                .Select(rule => new CapturedLocalRecallSource(new(source.ObjectId, source.ObjectGeneration), rule)))
+            .ToArray();
+
+    internal static bool CanChooseAssemblyDestruction(MatchState state, string player, string target, string cost)
+    {
+        if (!CanDestroyFriendlyUnitAsAdditionalCost(state, player, cost)) return false;
+        if (target != cost) return true;
+
+        // CN 357.2.a, 358.5: paying can change power. Check for a replacement source now and the actual survivor after payment.
+        var zones = NormalizeZonesForSeats(state);
+        var options = DestructionOptions(state, zones, new(state.CardObjects), new(state.RunePools),
+            cost, player, null, null, state.ObjectLocations, false, out var optional, out _, new HashSet<string>());
+        return optional || options.Any(o => o.Kind != "BANISH")
+            || LocalRecallSources(zones, state.CardObjects).Any(c => c.Source.ObjectId != cost
+                && EffectiveFieldControllerId(zones, c.Source.ObjectId, state.CardObjects[c.Source.ObjectId]) == player
+                && IsSameFieldLocation(zones, state.ObjectLocations, cost, c.Source.ObjectId));
+    }
 
     // CN 370.3–370.4/373.2: sources present before the event may apply while
     // awaiting their simultaneous deaths. A prior replacement can relocate a
