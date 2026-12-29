@@ -68,10 +68,11 @@ internal static partial class ActionPromptBuilder
         var pool = state.RunePools.GetValueOrDefault(playerId, RunePool.Empty);
         var purpose = CoreRuleEngine.ManaPurposeForActivatedAbility(state, requirement.SourceObjectId);
         var availableMana = PaymentCostRules.AvailableMana(pool, purpose, state);
-        var taps = requirement.ManaCost > availableMana
+        // 164.2、430.3：支付法盾符能时也可先横置再回收同一枚符文，法力留在池中。
+        var taxed = requirement.SpellshieldTaxPowerByTargetObjectId?.Values.Any(amount => amount > 0) == true;
+        var taps = taxed || requirement.ManaCost > availableMana
             || requirement.Conversion is { ManaToPower: true } conversion && conversion.WithPaymentResources > conversion.Maximum
                 ? AbilityTapRunePaymentChoices(state, playerId) : [];
-        var taxed = requirement.SpellshieldTaxPowerByTargetObjectId?.Values.Any(amount => amount > 0) == true;
         var recycles = taxed ? RecycleRunePaymentResourceChoices(state, playerId, "支付目标的法盾费用") : [];
         var powerPurpose = AbilityPowerPurpose(state, requirement);
         var mana = AbilityAvailableManaWithRuneTaps(state, playerId, pool, purpose);
@@ -127,9 +128,9 @@ internal static partial class ActionPromptBuilder
     {
         var pool = state.RunePools.GetValueOrDefault(playerId, RunePool.Empty);
         var availableMana = PaymentCostRules.AvailableMana(pool, ManaPaymentPurpose.Other, state);
-        var taps = requirement.ManaCost > availableMana ? AbilityTapRunePaymentChoices(state, playerId) : [];
-        var recycles = requirement.PowerCost > 0
-            || requirement.SpellshieldTaxPowerByTargetObjectId?.Values.Any(amount => amount > 0) == true
+        var taxed = requirement.SpellshieldTaxPowerByTargetObjectId?.Values.Any(amount => amount > 0) == true;
+        var taps = taxed || requirement.ManaCost > availableMana ? AbilityTapRunePaymentChoices(state, playerId) : [];
+        var recycles = requirement.PowerCost > 0 || taxed
                 ? RecycleRunePaymentResourceChoices(state, playerId, "支付传奇技能费用") : [];
         var choices = taps.Concat(recycles).ToArray();
         var powerPool = PaymentCostRules.PowerPoolForPurpose(pool, PowerPaymentPurpose.Other);

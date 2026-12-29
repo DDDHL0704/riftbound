@@ -971,7 +971,7 @@ internal static partial class ActionPromptBuilder
         P4ActivatedAbilityDefinition ability)
     {
         var powerCostByTrait = P4ActivatedAbilityCatalog.PowerCostByTraitForAbility(ability);
-        return ability.PowerCost > 0 || powerCostByTrait.Count > 0 || ability.AppliesSpellshieldTargetTax
+        return ability.PowerCost > 0 || powerCostByTrait.Count > 0
             || P4ActivatedAbilityCatalog.IsOrdinaryTargetedExhaustAbility(ability)
                 ? RecycleRunePaymentResourceChoices(state, playerId, "回收符文支付技能费用") : [];
     }
@@ -997,7 +997,10 @@ internal static partial class ActionPromptBuilder
         string playerId,
         P4ActivatedAbilityDefinition ability)
     {
-        var choices = ActivateAbilityPaymentResourceChoices(state, playerId, ability);
+        // 筛目标时先计入能回收的符文，提示在有合法法盾目标后才补上这组动作。
+        var choices = ability.AppliesSpellshieldTargetTax
+            ? RecycleRunePaymentResourceChoices(state, playerId, "支付目标的法盾费用")
+            : ActivateAbilityPaymentResourceChoices(state, playerId, ability);
         return ActivateAbilityPaymentResourcePowerByTrait(state, playerId, choices);
     }
 
