@@ -193,7 +193,7 @@ public static partial class MatchRecoveryValidator
     }
 
     private static IReadOnlyDictionary<string, IReadOnlySet<string>>? BuildSnapshotRequiredBattlefieldTaskKindsByBattlefield(
-        SnapshotDto snapshot)
+        SnapshotDto snapshot, MatchState? authoritativeState)
     {
         if (snapshot.Lanes is null
             || !TryReadObjectList(snapshot.Lanes, "battlefields", out var battlefieldPayloads))
@@ -221,14 +221,18 @@ public static partial class MatchRecoveryValidator
             }
 
             taskKinds.Add("START_SPELL_DUEL");
-            // CN 190.3.b: the last unit can leave during the duel. Missing lists still require independent evidence.
-            var noOpposition = TryReadObjectStringList(battlefieldPayload, "occupantControllerIds", out var occupants)
+            // CN 190.3.b: only the server can establish that the last unit left an ongoing duel.
+            var field = authoritativeState?.BattlefieldStates.GetValueOrDefault(normalizedBattlefieldObjectId);
+            var noOpposition = field?.OccupantControllerIds.Count is not > 1
+                && TryReadObjectStringList(battlefieldPayload, "occupantControllerIds", out var occupants)
                 && occupants.All(id => !string.IsNullOrWhiteSpace(id))
                 && (occupants.Count > 0 ? occupants.Select(id => id.Trim()).Distinct(StringComparer.Ordinal).Count() == 1
                     : TryReadObjectStringList(battlefieldPayload, "occupantObjectIds", out var units) && units.Count == 0
                         && TryReadObjectValue(snapshot.Timing, "spellDuel", out var duel)
                         && TryReadObjectBool(duel, "isActive", out var active) && active
-                        && TryReadObjectString(duel, "battlefieldObjectId", out var field) && field == normalizedBattlefieldObjectId);
+                        && TryReadObjectString(duel, "battlefieldObjectId", out var id) && id == normalizedBattlefieldObjectId
+                        && field is { OccupantObjectIds.Count: 0 } && authoritativeState is not null
+                        && BattlefieldTaskMarkers.ActiveSpellDuelBattlefieldId(authoritativeState) == normalizedBattlefieldObjectId);
             if (!noOpposition) taskKinds.Add("START_BATTLE");
         }
 

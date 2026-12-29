@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
@@ -31,6 +33,32 @@ public sealed class DuelContestSnapshotTests
                 Assert.Equal(contested ? "CONTESTED" : "CONTROLLED", field.Status);
             }
         }
+    }
+
+    [Fact]
+    public async Task AnEmptySnapshotCannotHideTheBattleBetweenTwoPresentUnits()
+    {
+        var game = new Driver(Put(DuelBecomesBattleTests.Position(), "GUARD", "OGN·219/298", "P2", "BATTLEFIELD", "OTHER"));
+        await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:OTHER", []));
+        var state = game.State;
+        Assert.Equal("OTHER", state.SpellDuelState.BattlefieldObjectId);
+        Assert.Equal(2, state.BattlefieldStates["OTHER"].OccupantControllerIds.Count);
+        var sequence = game.Events().Last().Sequence;
+        var views = state.Seats.Keys.ToDictionary(p => p, p => new RecoveredPlayerView(p, state.Tick, sequence,
+            game.SnapshotFor(p), state.Tick, sequence, game.PromptFor(p)));
+        var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var snapshot = JsonSerializer.SerializeToNode(views["P1"].Snapshot, json)!;
+        var field = snapshot["lanes"]!["battlefields"]!.AsArray().Single(f => (string?)f!["battlefieldObjectId"] == "OTHER")!;
+        field["occupantObjectIds"] = new JsonArray();
+        field["occupantControllerIds"] = new JsonArray();
+        var tasks = snapshot["timing"]!["battlefieldTasks"]!.AsArray();
+        tasks.Remove(tasks.Single(item => (string?)item!["kind"] == "START_BATTLE"));
+        var duel = tasks.Single(item => (string?)item!["kind"] == "START_SPELL_DUEL")!;
+        duel["participantObjectIds"] = new JsonArray();
+        duel["participantControllerIds"] = new JsonArray();
+        views["P1"] = views["P1"] with { Snapshot = snapshot.Deserialize<SnapshotDto>(json)! };
+        var errors = MatchRecoveryValidator.Validate(state.RoomId, sequence, game.Commands(), game.Events(), views, state, state.Tick);
+        Assert.Contains(errors, error => error.Contains("kind START_BATTLE is required", StringComparison.Ordinal));
     }
 
     [Theory]
