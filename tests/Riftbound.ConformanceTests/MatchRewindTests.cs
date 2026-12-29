@@ -13,6 +13,68 @@ public sealed class MatchRewindTests
     private static readonly string[] Players = ["alice", "bob"];
 
     [Fact]
+    public async Task InFlightSurrenderCrossesAnOpponentsRewindRequestAndReplays()
+    {
+        var engine = new CoreRuleEngine();
+        var journal = new SealedSubmittedOpeningTests.Journal();
+        var store = new PlayerStore();
+        IMatchSession live = new MatchSession("crossed-concession", engine, journal, store, Room);
+        var actor = (await OpenConstructed(live)).State.ActivePlayerId;
+        var other = Other(actor);
+        Accepted(await Send(live, actor, "first", new MulliganCommand([])));
+        var prompt = live.PromptFor(actor);
+        await Request(live, other, "ask", live.SnapshotFor(other).RewindTargets!.Last().Step);
+        live = await Recover(journal, store, engine);
+        var finish = Accepted(await Send(live, actor, "give-up", new SurrenderCommand(), prompt));
+        Assert.Equal(other, finish.State.WinnerPlayerId);
+        live = await Recover(journal, store, engine);
+        var retry = Accepted(await Send(live, actor, "give-up", new SurrenderCommand(), prompt));
+        Assert.True(retry.IsDuplicate);
+        Assert.Equal(finish.ServerTick, retry.ServerTick);
+        Assert.Equal(other, retry.State.WinnerPlayerId);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReadyReceiptsKeepTheirOriginalStepAndViewsAcrossRestart(bool rewind)
+    {
+        var engine = new CoreRuleEngine();
+        var journal = new SealedSubmittedOpeningTests.Journal();
+        var store = new PlayerStore();
+        var options = Room with { RewindAllowed = rewind, AllowLegacyReadyWithoutDeck = false };
+        IMatchSession live = new MatchSession("ready-receipts", engine, journal, store, options);
+        await live.EnsurePlayerAsync("alice", default);
+        var rejected = await live.ReadyAsync("alice", "missing", null, default);
+        Assert.Equal(ErrorCodes.InvalidDeck, rejected.ErrorCode);
+        var deck = PreconstructedDeckCatalog.Build(await OfficialCardCatalog.LoadDefaultAsync()).First().Decklist;
+        var submit = new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo, deck.MainDeck, deck.RuneDeck, deck.Battlefields);
+        var submitted = Accepted(await live.SubmitDeckAsync("alice", "deck", submit, null, default));
+        var ready = Accepted(await live.ReadyAsync("alice", "ready", null, default));
+        await live.EnsurePlayerAsync("bob", default);
+        Accepted(await live.SubmitDeckAsync("bob", "deck", submit, null, default));
+        Accepted(await live.ReadyAsync("bob", "ready", null, default));
+        var count = journal.Entries.Count;
+        live = await Recover(journal, store, engine);
+        var retry = await live.ReadyAsync("alice", "missing", null, default);
+        Assert.False(retry.Accepted);
+        Assert.Equal((rejected.ErrorCode, rejected.ErrorMessage, rejected.ServerTick),
+            (retry.ErrorCode, retry.ErrorMessage, retry.ServerTick));
+        SameStep(submitted, await live.SubmitDeckAsync("alice", "deck", submit, null, default));
+        SameStep(ready, await live.ReadyAsync("alice", "ready", null, default));
+        Assert.Equal(count, journal.Entries.Count);
+        Assert.Equal(MatchStatuses.InProgress, live.Status);
+
+        static void SameStep(ResolutionResult expected, ResolutionResult actual)
+        {
+            Assert.Equal(expected.ServerTick, actual.ServerTick);
+            Assert.Equal(MatchStateHasher.Hash(expected.State), MatchStateHasher.Hash(actual.State));
+            Assert.Equal(MatchStateHasher.HashValue(expected.Snapshots), MatchStateHasher.HashValue(actual.Snapshots));
+            Assert.Equal(MatchStateHasher.HashValue(expected.Prompts), MatchStateHasher.HashValue(actual.Prompts));
+        }
+    }
+
+    [Fact]
     public async Task StopAtEveryWindowDoesNotAnswerOrRewindAnOutstandingRequest()
     {
         var engine = new CoreRuleEngine();
@@ -622,13 +684,13 @@ public sealed class MatchRewindTests
         var commands = entries.Select(entry => new RecoveredCommand(entry.PlayerId, entry.ClientIntentId,
             entry.CommandType, entry.RawCommand, entry.StartedTick, entry.CompletedTick, entry.StartedEventSequence,
             entry.CompletedEventSequence, entry.Accepted, entry.ErrorMessage)
-            { TypedCommand = entry.TypedCommand, ErrorCode = entry.ErrorCode }).ToArray();
+            { TypedCommand = entry.TypedCommand, ErrorCode = entry.ErrorCode, Clock = entry.Clock }).ToArray();
         var events = entries.SelectMany(entry => entry.Events.Select((item, index) => new RecoveredEvent(
             entry.StartedEventSequence + index + 1, entry.CompletedTick, index, item))).ToArray();
         var views = last.Snapshots.ToDictionary(pair => pair.Key, pair => new RecoveredPlayerView(pair.Key,
             last.CompletedTick, last.CompletedEventSequence, pair.Value, last.CompletedTick, last.CompletedEventSequence,
             last.Prompts[pair.Key]));
-        var initial = MatchState.Create(last.RoomId) with { Seed = last.OpeningSeed, SessionOptions = Room };
+        var initial = MatchState.Create(last.RoomId) with { Seed = last.OpeningSeed, SessionOptions = last.AuthoritativeState.SessionOptions };
         var payload = JsonSerializer.Serialize(new MatchRecoveryFrame(last.RoomId, last.CompletedTick,
             last.CompletedEventSequence, commands, events, views, [], last.AuthoritativeState, initial,
             MatchReplayRedactor.BuildSpectatorFrame(last.RoomId, last.CompletedTick, last.CompletedEventSequence,

@@ -8,7 +8,7 @@ public sealed partial class MatchSession
 {
     public bool RewindAllowed => options.RewindAllowed;
 
-    private sealed record RewindPoint(RewindTargetDto Target, MatchState Before,
+    private sealed record RewindPoint(RewindTargetDto Target, MatchState Before, long BeforeTick,
         bool Selectable, string? ActorDescription);
     private sealed record RewindFrame(MatchState State, long TickOffset, RewindRequestDto? Request,
         ImmutableSortedDictionary<long, RewindPoint> Points)
@@ -28,18 +28,12 @@ public sealed partial class MatchSession
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "rewind replay position differs from stored room position");
         if (replayed.rewindFrame is { } frame)
             rewindFrame = frame with { State = state };
-        stopSeats = replayed.stopSeats;
-        lastActedTicks = replayed.lastActedTicks;
         foreach (var view in recovery.PlayerViews.Values)
         {
             if (!view.Snapshot.RewindAllowed || view.Snapshot.RewindRequest != rewindFrame?.Request
                 || view.Prompt?.PromptId != replayed.PromptFor(view.PlayerId).PromptId)
                 throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "stored rewind projection differs from command replay");
         }
-        foreach (var (intent, result) in replayed.intentCache)
-            intentCache.Add(intent, result);
-        foreach (var (intent, result) in replayed.tournamentDecisions)
-            tournamentDecisions.Add(intent, result);
     }
 
     private static bool CanRewind(MatchState frame)
@@ -151,7 +145,7 @@ public sealed partial class MatchSession
                         ? RewindTargetKinds.UndoRewind
                         : RewindTargetKinds.Action
                 };
-                points = points.Add(step, new RewindPoint(target, state,
+                points = points.Add(step, new RewindPoint(target, state, startedTick,
                     !isControl || commandType == CommandTypes.AcceptRewind, actorDescription));
             }
             reuseOrdinaryPromptCache = !isControl

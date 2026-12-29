@@ -2180,14 +2180,16 @@ public sealed partial class GameHub(
         // The original command receipt remains valid. Broadcasting its old views could
         // move a client back to an earlier game or undo a later readiness update.
         var suppressDuplicateViews = result.IsDuplicate && (result.SuppressDuplicateReplay
-            || command is DraftPickCommand
+            || command is ReadyCommand or DraftPickCommand
             || rankedClock is not null && session.Mode == MatchModes.Ranked
             || session.Mode == MatchModes.Tournament
             || result.State.SessionOptions?.ConstructedBestOf == 3
             || command is SubmitDeckCommand && result.State.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed);
         // Counts, kinds and indices must describe this caller's batch, including when
         // their pass resolves an ability with a private explanation for the other seat.
-        var receiptBatch = suppressDuplicateViews ? null
+        // READY retries return the original receipt but never move either client back to that view.
+        var omitReceiptViews = suppressDuplicateViews && command is not ReadyCommand;
+        var receiptBatch = omitReceiptViews ? null
             : result.EventMessages.FirstOrDefault(message => message.PlayerId == normalizedPlayerId);
         var receiptEvents = receiptBatch?.Payload as IReadOnlyList<GameEvent> ?? Array.Empty<GameEvent>();
         MatchResultRecord? rankedResult = null;
@@ -2260,8 +2262,8 @@ public sealed partial class GameHub(
                 accepted: true,
                 serverTick: result.ServerTick,
                 eventCount: receiptEvents.Count,
-                snapshotCount: suppressDuplicateViews ? 0 : result.Snapshots.Count,
-                promptCount: suppressDuplicateViews ? 0 : result.Prompts.Count,
+                snapshotCount: omitReceiptViews ? 0 : result.Snapshots.Count,
+                promptCount: omitReceiptViews ? 0 : result.Prompts.Count,
                 receiptState: "ACCEPTED",
                 eventKinds: receiptEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
                 eventRefs: CommandReceiptFollowups.EventRefs(receiptEvents, result.ServerTick, receiptBatch?.EventPosition?.Step)));
