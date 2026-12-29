@@ -123,8 +123,8 @@ public sealed partial class CoreRuleEngine
             || birth.Event == "ATTACK" && string.IsNullOrWhiteSpace(context.BattlefieldId)
             || birth.StandbyBattlefieldId is { } entered && (birth.Event != "PLAY" || string.IsNullOrWhiteSpace(entered))
             || context.SourceTokenFactoryCardNo is null && (context.SourceCeasedToExist || birth.CeasedSource is not null)
-            || context.SourceTokenFactoryCardNo is not null && (!P6TokenFactoryCatalog.TryGetByCardNo(context.SourceTokenFactoryCardNo, out var token)
-                || !token.Tags.Contains(CardObjectTags.UnitCard) || context.SourceCeasedToExist != (birth.CeasedSource is not null))) return false;
+            || context.SourceTokenFactoryCardNo is not null && (!P6TokenFactoryCatalog.IsTokenFactory(context.SourceTokenFactoryCardNo)
+                || context.SourceCeasedToExist != (birth.CeasedSource is not null))) return false;
         return true;
     }
 

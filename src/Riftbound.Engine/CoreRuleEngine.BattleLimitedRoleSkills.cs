@@ -80,8 +80,7 @@ public sealed partial class CoreRuleEngine
             && !string.IsNullOrWhiteSpace(location.PlayerId) && context.ReturnFocusPlayerId is not null
             && context.RecycledBoon is null && context.AffectedUnit is null && !context.AffectedUnitCeasedToExist
             && (context.SourceTokenFactoryCardNo is null
-                || P6TokenFactoryCatalog.TryGetByCardNo(context.SourceTokenFactoryCardNo, out var token)
-                    && token.Tags.Contains(CardObjectTags.UnitCard))
+                || P6TokenFactoryCatalog.IsTokenFactory(context.SourceTokenFactoryCardNo))
             && (BattleLimitedMarkers.IsBattlefieldDefense(context.Kind)
                 ? context.Origin is null && context.SourceTokenFactoryCardNo is null && !context.SourceCeasedToExist
                 : !context.SourceCeasedToExist || context.SourceTokenFactoryCardNo is not null);

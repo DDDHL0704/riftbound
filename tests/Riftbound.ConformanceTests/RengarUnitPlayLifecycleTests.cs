@@ -224,6 +224,11 @@ public sealed class RengarUnitPlayLifecycleTests
         var departed = Assert.Single(item.DepartedTokenTargets!);
         forged = forged with { StackItems = [Assert.Single(forged.StackItems) with {
             DepartedTokenTargets = [departed with { Target = new("invented-ceased-token", 0) }] }] };
+        Assert.NotEmpty(OfficialInsightAndSpellLockTests.Errors(forged));
+        var history = forged.DepartedTokensThisTurn!.ToDictionary();
+        history["invented-ceased-token"] = history[token];
+        history.Remove(token);
+        forged = forged with { DepartedTokensThisTurn = history };
         // A historical token witness can be structurally valid. It cannot
         // replace the target chosen in the unchanged accepted action log.
         Assert.Empty(OfficialInsightAndSpellLockTests.Errors(forged));

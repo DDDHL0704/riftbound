@@ -5,7 +5,7 @@ namespace Riftbound.Engine;
 
 // CN 186.1, 355.9.c. Only the last known identity survives, never a targetable object.
 public sealed record TurnTokenDeparture(long Generation, string TokenFactoryCardNo, string CardNo,
-    int TurnNumber, long DepartedTick, IReadOnlyList<CopyFaceTransition>? FaceTransitions)
+    int TurnNumber, long DepartedTick, IReadOnlyList<CopyFaceTransition>? FaceTransitions, bool WasUnit, bool WasEquipment)
 {
     internal bool Valid(MatchState state, string id)
         => !string.IsNullOrWhiteSpace(id) && !state.CardObjects.ContainsKey(id)
@@ -22,18 +22,44 @@ public sealed partial record MatchState
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, TurnTokenDeparture>? DepartedTokensThisTurn { get; init; }
 
-    internal TurnTokenDeparture? FindTokenDeparture(string id, string? face, long? generation, string? factory)
+    private TurnTokenDeparture? Departure(string id, long? generation, string? factory)
         => DepartedTokensThisTurn?.GetValueOrDefault(id) is { } token && token.Valid(this, id)
             && (factory is null || factory == token.TokenFactoryCardNo)
-            && (generation is null || generation == token.Generation)
-            // A skill can have been acquired before the same Image changed face again.
+            && (generation is null || generation == token.Generation) ? token : null;
+
+    internal TurnTokenDeparture? FindTokenDeparture(string id, string? face, long? generation, string? factory)
+        => Departure(id, generation, factory) is { } token
             && (token.CardNo == face || token.FaceTransitions?.Any(change => change.FromCardNo == face) == true)
             ? token : null;
 
+    // CN 178.2–3, 479.1–2. The factory identifies the token. Its effective types include later transformations.
+    internal bool TokenHadType(string id, long generation, string factory, string type = CardObjectTags.UnitCard)
+    {
+        // Only validate an existing binding here. A response can replace the unit face after selection;
+        // target legality at resolution still requires the current type (CN 359.3.e.12).
+        static bool EarlierUnitFace(IReadOnlyList<CopyFaceTransition>? changes)
+            => changes?.Any(change => change is not null && CopyCharacteristics.IsUnitFace(change.FromCardNo)) == true;
+
+        if (CardObjects.TryGetValue(id, out var card))
+            return card.ObjectGeneration == generation && TokenObjectRules.IsToken(card)
+                && (card.TokenFactoryCardNo ?? card.CardNo) == factory
+                && (card.Tags.Contains(type) || type == CardObjectTags.UnitCard && EarlierUnitFace(card.CopyFaceTransitions));
+        return Departure(id, generation, factory) is { } token && type switch {
+            CardObjectTags.UnitCard => token.WasUnit || EarlierUnitFace(token.FaceTransitions),
+            CardObjectTags.EquipmentCard => token.WasEquipment,
+            _ => P6TokenFactoryCatalog.TryGetByCardNo(factory, out var definition) && definition.Tags.Contains(type)
+        };
+    }
+
+    internal bool MatchesUnitTarget(string id, long generation, string? factory)
+        => factory is not null ? TokenHadType(id, generation, factory)
+            : CardObjects.TryGetValue(id, out var target) && generation <= target.ObjectGeneration
+                && (generation != target.ObjectGeneration || !TokenObjectRules.IsToken(target));
+
     internal bool WasUnitToken(string id, string? face, long? generation = null, string? factory = null, long? departedTick = null)
         => FindTokenDeparture(id, face, generation, factory) is { } token
-            // The earned skill uses the unit face at capture. An animated equipment token can have that face.
-            && CopyCharacteristics.IsUnitFace(face)
+            // A copied unit skill can outlive a subsequent change of face.
+            && (token.WasUnit || token.CardNo != face && CopyCharacteristics.IsUnitFace(face))
             && (departedTick is null || token.DepartedTick == departedTick);
 }
 
@@ -128,7 +154,8 @@ public sealed partial class CoreRuleEngine
             {
                 var token = before.CardObjects[id];
                 history.TryAdd(id, new(token.ObjectGeneration, CopyFaceTimeline.OriginalFace(token)!,
-                    AttachedRuleTextRules.Face(token)!, before.TurnNumber, result.State.Tick, token.CopyFaceTransitions));
+                    AttachedRuleTextRules.Face(token)!, before.TurnNumber, result.State.Tick, token.CopyFaceTransitions,
+                    token.Tags.Contains(CardObjectTags.UnitCard), token.Tags.Contains(CardObjectTags.EquipmentCard)));
             }
         var state = result.State with {
             DepartedTokensThisTurn = history.Count == 0 ? null : history,

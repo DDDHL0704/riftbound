@@ -12260,8 +12260,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 || parsed.CeasedTokens is not null && (parsed.CeasedTokens.Count == 0 || parsed.CeasedTokens.Any(e =>
                     string.IsNullOrWhiteSpace(e.Key) || e.Value is null || e.Value.Generation < 0
                     || !parsed.AttackerObjectIds.Concat(parsed.DefenderObjectIds).Contains(e.Key, StringComparer.Ordinal)
-                    || state.CardObjects.ContainsKey(e.Key) || !P6TokenFactoryCatalog.TryGetByCardNo(e.Value.FactoryCardNo, out var token)
-                    || !token.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)))
+                    || state.CardObjects.ContainsKey(e.Key) || !state.TokenHadType(e.Key, e.Value.Generation, e.Value.FactoryCardNo)))
                 || parsed.PublicObjectBindings is { } publicRefs && (publicRefs.Any(b => b is null || b.Generation < 0
                     || !parsed.AttackerObjectIds.Concat(parsed.DefenderObjectIds).Contains(b.ObjectId, StringComparer.Ordinal)
                     || (state.CardObjects.TryGetValue(b.ObjectId, out var current) ? b.Generation > current.ObjectGeneration

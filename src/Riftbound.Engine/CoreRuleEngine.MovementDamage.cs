@@ -96,11 +96,7 @@ public sealed partial class CoreRuleEngine
         if ((context.Kind is TriggerKinds.UnitMovedSetOtherUnitBaseMight or TriggerKinds.UnitMovedOtherFriendlyPowerModifier or TriggerKinds.UnitMovedGrantSourceKeywordsAndPower)
             && item.TargetObjectIds[0] == item.SourceObjectId
             && generation == context.SourceGeneration) return false;
-        var factory = context.TargetTokenFactoryCardNo;
-        if (factory is not null && !P6TokenFactoryCatalog.IsUnitTokenFactory(factory)) return false;
-        if (!state.CardObjects.TryGetValue(item.TargetObjectIds[0], out var target)) return factory is not null;
-        return generation <= target.ObjectGeneration && (generation != target.ObjectGeneration
-            || factory == (TokenObjectRules.IsToken(target) ? target.TokenFactoryCardNo ?? target.CardNo : null));
+        return state.MatchesUnitTarget(item.TargetObjectIds[0], generation, context.TargetTokenFactoryCardNo);
     }
 
     private static StackResolutionResult ResolveMovementOtherPower(MatchState state, StackItemState item, List<GameEvent> events)

@@ -415,8 +415,8 @@ public sealed partial class CoreRuleEngine
             || item.TargetObjectIds.Distinct().Count() != item.TargetObjectIds.Count
             || (item.TargetGenerations?.Count ?? 0) != (SimpleActivationTargetsPlayer(ability) ? 0 : item.TargetObjectIds.Count)
             || context.TargetTokenFactories is not null && context.TargetTokenFactories.Any(p => !item.TargetObjectIds.Contains(p.Key)
-                || !P6TokenFactoryCatalog.TryGetByCardNo(p.Value, out var factory)
-                || !factory.Tags.Contains(ability.SimpleEffect!.EmpowersOtherEquipment ? CardObjectTags.EquipmentCard : CardObjectTags.UnitCard))
+                || !state.TokenHadType(p.Key, item.TargetGenerations!.GetValueOrDefault(p.Key, -1), p.Value,
+                    ability.SimpleEffect!.EmpowersOtherEquipment ? CardObjectTags.EquipmentCard : CardObjectTags.UnitCard))
             || (SimpleActivationTargetsPlayer(ability)
                 ? item.TargetObjectIds.Any(id => !state.Seats.ContainsKey(id)
                     || SimpleActivationTargetsOpponent(ability) && id == item.ControllerId)
@@ -459,8 +459,7 @@ public sealed partial class CoreRuleEngine
             && ceased.SourceFaceRevision == context.SourceFaceRevision
             && (ability.SourceRequiredTag == CardObjectTags.UnitCard
                 ? state.WasUnitToken(context.Source.ObjectId, cardNo, context.Source.Generation, ceased.TokenFactoryCardNo, ceased.DepartedTick)
-                : P6TokenFactoryCatalog.TryGetByCardNo(ceased.TokenFactoryCardNo, out var factory)
-                    && factory.Tags.Contains(ability.SourceRequiredTag));
+                : state.TokenHadType(context.Source.ObjectId, context.Source.Generation, ceased.TokenFactoryCardNo, ability.SourceRequiredTag));
     }
 
     internal static bool ValidTranspositionMageEffectPlay(MatchState state, PendingEffectPlayState pending)
