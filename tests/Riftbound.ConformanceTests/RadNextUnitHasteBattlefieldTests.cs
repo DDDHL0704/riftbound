@@ -311,7 +311,12 @@ public sealed class RadNextUnitHasteBattlefieldTests
         Assert.DoesNotContain("嚼火者", CanonicalJson.Serialize(game.PromptFor("P2")));
         Assert.Contains("CHOMPERS", CanonicalJson.Serialize(game.SnapshotFor("P2").Stack));
         Assert.DoesNotContain("DRAW4", CanonicalJson.Serialize(game.SnapshotFor("P2")));
-        await Choose(pay ? "PAY:TRAIT:" + RuneTrait.Red : "DECLINE");
+        var option = pay ? "PAY:TRAIT:" + RuneTrait.Red : "DECLINE";
+        var resumed = new Driver(Assert.IsType<MatchState>(ResumedMatchState.In("RESUME-HASTE", game.State)));
+        await resumed.Act("P1", new PayCostCommand(resumed.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", [option]));
+        Assert.Equal(!pay, resumed.State.CardObjects["CHOMPERS"].IsExhausted);
+        await resumed.ColdCheckpoint();
+        await Choose(option);
         Assert.Contains("CHOMPERS", game.State.PlayerZones["P1"].Base);
         Assert.Equal(!pay, game.State.CardObjects["CHOMPERS"].IsExhausted);
         Assert.DoesNotContain(game.State.UntilEndOfTurnEffects, marker => marker.StartsWith(GrantPrefix));

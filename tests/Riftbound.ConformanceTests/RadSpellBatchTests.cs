@@ -593,7 +593,9 @@ public sealed class RadSpellBatchTests
         await game.Act("P1", new PlayCardCommand("SPELL", "RAD·135/167", ["U1", "E1", "U3"]));
         await game.Top();
         var pending = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
-        Assert.Equal(new[] { "E1", "U1", "U3" }, pending.Sources.Keys.Order().ToArray());
+        Assert.Equal("U1", Assert.Single(pending.Sources).Key);
+        Assert.Equal(["U1", "E1", "U3"], game.State.StackItems.Select(item => item.SourceObjectId));
+        await Reject(game.State, "P1", new PlayCardCommand("E1", "SFD·033/221", [], Destination: "BASE"));
         await Reject(game.State, "P1", new PlayCardCommand("U2", "OGN·041/298", [], Destination: "BASE"));
         await Reject(game.State, "P1", new PlayCardCommand("U4", "VEN·004", [], Destination: "BASE"));
         await Reject(game.State, "P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));

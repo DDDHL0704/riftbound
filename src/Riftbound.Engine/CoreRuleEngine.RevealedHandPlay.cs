@@ -18,11 +18,11 @@ public sealed partial class CoreRuleEngine
             && owned.PlayerId == playerId && destination == "BATTLEFIELD:" + replayField.ObjectId
             && BattlefieldLocalRules.Battlefield(state, replayField.ObjectId) is { } replayBattlefield
             && replayBattlefield.ObjectGeneration == replayField.Generation
-            || state.PendingEffectPlay is { SourceZone: "BANISHED", DestinationPolicy: "ORIGINAL_LOCATION", OriginalBattlefield: { } original } same
+            || state.PendingEffectPlay is { SourceZone: "BANISHED" or "STACK", DestinationPolicy: "ORIGINAL_LOCATION", OriginalBattlefield: { } original } same
             && same.PlayerId == playerId && destination == "BATTLEFIELD:" + original.ObjectId
             && BattlefieldLocalRules.Battlefield(state, original.ObjectId) is { } originalField
             && originalField.ObjectGeneration == original.Generation
-            || state.PendingEffectPlay is { SourceZone: "BANISHED", DestinationPolicy: "ANY_BATTLEFIELD" } banished
+            || state.PendingEffectPlay is { SourceZone: "BANISHED" or "STACK", DestinationPolicy: "ANY_BATTLEFIELD" } banished
             && banished.PlayerId == playerId && destination.StartsWith("BATTLEFIELD:", StringComparison.Ordinal)
             && BattlefieldLocalRules.Battlefield(state, destination["BATTLEFIELD:".Length..]) is not null
             || state.PendingEffectPlay is { RevealedHand: { Choosing: false } hand } p && p.PlayerId == playerId

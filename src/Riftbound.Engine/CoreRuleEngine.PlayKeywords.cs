@@ -13,7 +13,7 @@ public sealed partial class CoreRuleEngine
             || !state.CardObjects.TryGetValue(source, out var card) || card.CardNo != behavior.CardNo
             || !state.PlayerZones.TryGetValue(player, out var zones)
             || !HasNextUnitHasteGrant(state, player)
-                && (zones.Hand.Contains(source, StringComparer.Ordinal) || !HasOutsideHandHasteGrant(state, player))) return behavior;
+                && (zones.Hand.Contains(source, StringComparer.Ordinal) || FromQueuedHand(state, source) || !HasOutsideHandHasteGrant(state, player))) return behavior;
 
         return WithGrantedHasteCost(behavior);
     }

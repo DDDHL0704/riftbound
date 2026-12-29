@@ -122,7 +122,12 @@ public sealed class EchoedEffectPlayTests
         Assert.Equal((0, 0), (game.State.RunePools["P1"].Mana, game.State.RunePools["P1"].TotalPower));
         await AssertQueued(game, "SECOND");
         await Reject(game.State, "P1", WithHaste("SECOND", Rearguard));
+        var resumed = new Driver(Assert.IsType<MatchState>(ResumedMatchState.In("RESUME-QUEUE", game.State)));
+        await Play(resumed, "P1", "SECOND");
+        await resumed.ColdCheckpoint();
         await Play(game, "P1", "SECOND");
+        Assert.Equal(game.State.PlayerZones["P1"].Base.ToArray(), resumed.State.PlayerZones["P1"].Base.ToArray());
+        Assert.True(resumed.State.CardObjects["SECOND"].IsExhausted);
         Assert.True(game.State.CardObjects["SECOND"].IsExhausted);
         await Finished(game);
         await game.Act("P1", new EndTurnCommand());
@@ -182,7 +187,15 @@ public sealed class EchoedEffectPlayTests
         await Play(game, "P1", "SECOND", "BATTLEFIELD:BF");
         await Finished(game);
 
-        Task Select(string id) => game.Act("P1", new ChooseCardsCommand(game.State.PendingEffectPlay!.ChoiceId, "EFFECT_PLAY", [id]));
+        Task Select(string id)
+        {
+            var choose = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Enabled && c.Action == CommandTypes.ChooseCards);
+            Assert.Equal(0, choose.Metadata!["requiredCount"]);
+            Assert.Equal(1, choose.Metadata["maxCount"]);
+            Assert.Contains(choose.SelectionSteps!.SelectMany(step => step.Choices), c => c.Id == id);
+            return game.Act("P1", new ChooseCardsCommand(Assert.IsType<string>(choose.Metadata["choiceId"]),
+                Assert.IsType<string>(choose.Metadata["choiceWindow"]), [id]));
+        }
     }
 
     [Fact]
@@ -242,7 +255,9 @@ public sealed class EchoedEffectPlayTests
         var pending = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
         Assert.Equal(player, pending.PlayerId);
         Assert.Equal(sources.Order(), pending.Sources.Keys.Order());
-        Assert.All(game.State.PlayerZones.Values, zones => Assert.DoesNotContain("SPELL", zones.Graveyard.Concat(zones.Banished)));
+        if (pending.Parent.EffectPlayCompleted)
+            Assert.Contains("SPELL", game.State.PlayerZones["P1"].Graveyard.Concat(game.State.PlayerZones["P1"].Banished));
+        else Assert.All(game.State.PlayerZones.Values, zones => Assert.DoesNotContain("SPELL", zones.Graveyard.Concat(zones.Banished)));
         return pending;
     }
 
@@ -372,7 +387,7 @@ public sealed class EchoedEffectPlayTests
         foreach (var named in new[] { first, second })
             for (var i = 0; i < named.Length; i++)
             {
-                var pending = Waiting(game, "P1", named[i..]);
+                var pending = Waiting(game, "P1", named[i]);
                 await Reject(game.State, "P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
                 await Play(game, "P1", named[i]);
             }
@@ -398,8 +413,8 @@ public sealed class EchoedEffectPlayTests
         await Refuse("FAST1"); await Refuse("FAST2");
         Waiting(game, "P1", "FREE");
         await Play(game, "P1", "FREE");
-        // The other execution named only the two units, and both are refused again.
-        if (echoed) { await Refuse("FAST1"); await Refuse("FAST2"); }
+        // Both cards were already on the chain when Echo executed. Refusal cannot replay the spell.
+        Assert.Equal(3, game.Events().Count(e => e.Event.Kind == "STACK_ITEM_PENDING"));
         Assert.Contains("FREE", game.State.PlayerZones["P1"].Base);
         Assert.Subset(game.State.PlayerZones["P1"].Graveyard.ToHashSet(), new HashSet<string> { "FAST1", "FAST2" });
         await Finished(game);
@@ -414,7 +429,7 @@ public sealed class EchoedEffectPlayTests
     {
         var game = await Open(Immortal, state => new[] { "G0", "G1", "FAST" }.Aggregate(state, (current, id) => Put(current, id, Rearguard, "P1", "GRAVEYARD")));
         await Cast(game, Immortal, ["FAST", "G0"], ["G1", "FAST"]);
-        Waiting(game, "P1", "FAST", "G0");
+        Waiting(game, "P1", "FAST");
         await Reject(game.State, "P1", new RefusePlayPaymentCommand("FAST", Rearguard, [], Destination: "BASE"));
         var pool = game.State.RunePools["P1"];
         await game.Act("P1", new RefusePlayPaymentCommand("FAST", Rearguard, [], Destination: "BASE", OptionalCosts: [HasteOptionalCostNames.HasteReady]));
@@ -422,12 +437,10 @@ public sealed class EchoedEffectPlayTests
         var pending = Waiting(game, "P1", "G0");
         await Reject(game.State, "P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
         await Play(game, "P1", "G0");
-        // The other execution named FAST as well, and there nothing was refused.
-        Waiting(game, "P1", "G1", "FAST");
+        Waiting(game, "P1", "G1");
         await Play(game, "P1", "G1");
-        Waiting(game, "P1", "FAST");
-        await Play(game, "P1", "FAST");
-        Assert.Subset(game.State.PlayerZones["P1"].Base.ToHashSet(), new HashSet<string> { "G0", "G1", "FAST" });
+        Assert.Contains("FAST", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Subset(game.State.PlayerZones["P1"].Base.ToHashSet(), new HashSet<string> { "G0", "G1" });
         await Finished(game);
     }
 
@@ -440,15 +453,14 @@ public sealed class EchoedEffectPlayTests
         var game = await Open(card);
         await Cast(game, card, ["ALLY"], ["GUARD"]);
         Waiting(game, "P1", "ALLY");
-        // The second unit is untouched until its own execution.
-        Assert.Contains("GUARD", game.State.PlayerZones["P1"].Battlefields);
+        Assert.Equal("STACK", game.State.ObjectLocations["GUARD"].Zone);
         await Play(game, "P1", "ALLY", first);
         Waiting(game, "P1", "GUARD");
         await Play(game, "P1", "GUARD", second);
         foreach (var (id, place) in new[] { ("ALLY", first), ("GUARD", second) })
         {
             Assert.Equal(place == "BASE" ? null : "BF", game.State.ObjectLocations[id].BattlefieldObjectId);
-            Assert.Equal(2, game.State.CardObjects[id].ObjectGeneration);
+            Assert.Equal(3, game.State.CardObjects[id].ObjectGeneration);
         }
         await Finished(game);
     }
@@ -525,9 +537,10 @@ public sealed class EchoedEffectPlayTests
         await Cast(game, help, [], []);
         var pool = game.State.RunePools["P1"];
         var pending = Waiting(game, "P1", "FIRST", "SECOND");
-        if (declineFirst) await game.Act("P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
-        else await Play(game, "P1", "FIRST", "BATTLEFIELD:BF");
-        Waiting(game, "P1", declineFirst ? ["FIRST", "SECOND"] : ["SECOND"]);
+        await game.Act("P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", declineFirst ? [] : ["FIRST"]));
+        var second = Waiting(game, "P1", declineFirst ? ["FIRST", "SECOND"] : ["SECOND"]);
+        await game.Act("P1", new ChooseCardsCommand(second.ChoiceId, "EFFECT_PLAY", ["SECOND"]));
+        if (!declineFirst) await Play(game, "P1", "FIRST", "BATTLEFIELD:BF");
         await Play(game, "P1", "SECOND", "BATTLEFIELD:BF");
         // The reduction of 3 applies in both executions.
         Assert.Equal(pool.Mana - (declineFirst ? 1 : 2), game.State.RunePools["P1"].Mana);

@@ -36,6 +36,8 @@ public sealed record RuleChoiceContinuation(MatchState Origin, PlayerIntent Inte
     // Only beside a private look: the choice at which the command stops for everyone once the card is kept.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public RuleChoiceContinuation? IfKept { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<DeckPlayPendingCardContext>? DiscardQueue { get; init; }
 }
 
 public sealed partial class CoreRuleEngine
@@ -95,6 +97,9 @@ public sealed partial class CoreRuleEngine
         public HashSet<string> ConsumedUnitPlayGrants { get; } = new(StringComparer.Ordinal);
         // Where cards played in place of their discard entered. Any action can discard, and each rebuilds
         // locations from its zone lists, which only say "a battlefield".
+        public RuleChoiceContinuation? Saved { get; init; }
+        public List<StackItemState>? DiscardSlots { get; set; }
+        public DeckPlayPendingCardContext[]? DiscardQueue => DiscardSlots?.Select(s => s.DeckPlayPendingCard!).ToArray();
         public Dictionary<string, string> DiscardPlayBattlefields { get; } = new(StringComparer.Ordinal);
         public HashSet<string> NestedDestroyedOwners { get; } = [];
         public HashSet<(int TurnNumber, string ControllerId)> DestroyedPermanentControllers { get; } = [];
@@ -165,7 +170,7 @@ public sealed partial class CoreRuleEngine
 
         while (true)
         {
-            var frame = new RuleChoiceFrame(origin, answers) { CommandType = command.CmdType, SharedKeepScope = sharedKeepScope }; RuleChoices.Value = frame;
+            var frame = new RuleChoiceFrame(origin, answers) { Saved = pending, CommandType = command.CmdType, SharedKeepScope = sharedKeepScope }; RuleChoices.Value = frame;
             try {
                 var result = await ResolveCoreAsync(origin, originalIntent, command, cancellationToken);
                 if (!frame.Complete) return Publish(RejectWithCorePrompts(state, "替换选择记录未完整消费。", ErrorCodes.InvalidTarget));
@@ -192,7 +197,7 @@ public sealed partial class CoreRuleEngine
                 var resources = GetCompletedRuleChoiceResources(frame);
                 var next = PausedForRuleChoice(origin, resources) with {
                     Tick = tick, PendingRuleChoice = new(origin, originalIntent, raw, answers, required.Request)
-                        { SharedKeepScope = sharedKeepScope } };
+                        { SharedKeepScope = sharedKeepScope, DiscardQueue = frame.DiscardQueue } };
                 events.AddRange(UncommittedRuleChoiceEvents(resources.SelectMany(step => step.Events).ToArray(), published.Resources));
                 events.Add(new GameEvent("RULE_CHOICE_REQUESTED", required.Request.Reason,
                     new Dictionary<string,object?> { ["playerId"] = required.Request.PlayerId, ["choiceId"] = required.Request.Id }));
@@ -317,7 +322,7 @@ public sealed partial class CoreRuleEngine
     // One run of the command with the answers given so far: it stops at the next question or it completes.
     private static (RuleChoiceFrame Frame, RuleChoiceRequest? Request, ResolutionResult? Result)? ReplayRuleChoice(RuleChoiceContinuation pending)
     {
-        var frame = new RuleChoiceFrame(pending.Origin.InCommandOrder(), pending.Answers) { SharedKeepScope = pending.SharedKeepScope };
+        var frame = new RuleChoiceFrame(pending.Origin.InCommandOrder(), pending.Answers) { Saved = pending, SharedKeepScope = pending.SharedKeepScope };
         var previous = RuleChoices.Value; RuleChoices.Value = frame;
         try {
             var command = GameCommandJsonMapper.Map(pending.Command);

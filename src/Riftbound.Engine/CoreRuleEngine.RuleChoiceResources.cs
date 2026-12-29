@@ -40,7 +40,7 @@ public sealed partial class CoreRuleEngine
         steps = [];
         if (pending.Origin is null || pending.Intent is null || pending.Answers is null || pending.Request is null
             || pending.Command.ValueKind != JsonValueKind.Object) return false;
-        var frame = new RuleChoiceFrame(pending.Origin.InCommandOrder(), pending.Answers) { SharedKeepScope = pending.SharedKeepScope };
+        var frame = new RuleChoiceFrame(pending.Origin.InCommandOrder(), pending.Answers) { Saved = pending, SharedKeepScope = pending.SharedKeepScope };
         var previous = RuleChoices.Value; RuleChoices.Value = frame;
         try
         {
@@ -52,7 +52,8 @@ public sealed partial class CoreRuleEngine
         }
         catch (RuleChoiceRequired required)
         {
-            if (MatchStateHasher.HashValue(required.Request) != MatchStateHasher.HashValue(pending.Request)) return false;
+            if (MatchStateHasher.HashValue(required.Request) != MatchStateHasher.HashValue(pending.Request)
+                || !(frame.DiscardQueue ?? []).SequenceEqual(pending.DiscardQueue ?? [])) return false;
             steps = GetCompletedRuleChoiceResources(frame); return true;
         }
         catch (Exception failure) when (failure is InvalidOperationException or ArgumentException or JsonException or KeyNotFoundException or ResourceNumericLimitException)

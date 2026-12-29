@@ -29,7 +29,10 @@ public sealed class RadFlameChompersDiscardTests
     {
         var state = MonasteryWithoutRedInBase(new(1, 0, new Dictionary<string, int> { [RuneTrait.Red] = 1 }));
         state = Put(state, "WILDFIRE", "RAD·162/167", "P1", "BATTLEFIELD", "WILDFIRE");
+        state = CommonTriggerTimingTests.Change(state, "WILDFIRE", field => field with { ControllerId = null });
         state = Put(state, "SCOUT", "OGN·219/298", "P1", "BASE");
+        state = CommonTriggerTimingTests.Change(state, "UNIT", _ =>
+            OfficialGarenConquestBattlefieldCountTests.Printed("UNIT", "OGN·219/298", "P1"));
         var game = new Driver(state);
         await game.Act("P1", new MoveUnitCommand("SCOUT", "BASE", "BATTLEFIELD:WILDFIRE", []));
         await game.Act("P1", new PassFocusCommand());

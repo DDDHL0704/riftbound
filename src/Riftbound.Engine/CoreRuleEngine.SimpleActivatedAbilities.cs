@@ -428,6 +428,8 @@ public sealed partial class CoreRuleEngine
         var expected = SimpleActivationStackItem(context, item.ControllerId, item.CardNo!, ability, item.TargetObjectIds)
             with { TargetGenerations = item.TargetGenerations, TokenEntryPlan = item.TokenEntryPlan,
                 DepartedTokenTargets = item.DepartedTokenTargets,
+                DeckPlaySequence = ability.SimpleEffect!.PlaysAllLinkedArmamentUnits && item.DeckPlaySequence?.Kind == EffectPermanentQueue
+                    ? item.DeckPlaySequence : null,
                 EffectPlayCompleted = allowMissingReturnTarget || ability.SimpleEffect!.BanishesSourceThenReplaysToBase
                     || ability.SimpleEffect.PlaysLinkedGraveyardExile || ability.SimpleEffect.PlaysAllLinkedArmamentUnits ? item.EffectPlayCompleted : false };
         return MatchStateHasher.HashValue(item) == MatchStateHasher.HashValue(expected)

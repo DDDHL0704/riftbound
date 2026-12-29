@@ -313,7 +313,7 @@ public sealed partial class CoreRuleEngine
         => state.PendingEffectPlay is not { } p ? null : new Dictionary<string, object?> {
             ["choiceId"] = p.ChoiceId, ["playerId"] = p.PlayerId,
             ["sourceObjectId"] = visibleSourceObjectId, ["sourceCardNo"] = p.Parent.CardNo,
-            ["optional"] = p.Optional, ["step"] = p.RevealedHand is { Choosing: true } ? "REVEALED_HAND_CHOICE" : "PLAY_CARD",
+            ["optional"] = p.Optional, ["step"] = p.RevealedHand is { Choosing: true } ? "REVEALED_HAND_CHOICE" : SelectingEffectCard(p) ? "CHOOSE_CARDS" : "PLAY_CARD",
             ["reason"] = EffectPlayReason(p),
             ["revealedCards"] = p.ViewedCardIds?.Where(id => IsPubliclyRevealedDeckCard(state, id))
                 .Select(id => new { objectId = id, cardNo = state.CardObjects[id].CardNo }).ToArray() };
@@ -322,6 +322,7 @@ public sealed partial class CoreRuleEngine
     {
         var p = state.PendingEffectPlay!;
         if (p.RevealedHand is { Choosing: true }) return BuildRevealedHandPlayPrompts(state, p);
+        if (SelectingEffectCard(p)) return EffectSelectionPrompts(state, p);
         var own = ActionPromptBuilder.Build(state, p.PlayerId, true,
             EffectPlayReason(p), p.IgnoreAllCosts ? [CommandTypes.PlayCard, CommandTypes.Surrender]
                 : [CommandTypes.PlayCard, CommandTypes.LegendAct, CommandTypes.ActivateAbility, CommandTypes.TapRune, CommandTypes.RecycleRune, CommandTypes.Surrender]);
@@ -495,6 +496,7 @@ public sealed partial class CoreRuleEngine
             }
         }
         sources = sources.Where(id => cards.TryGetValue(id, out var card) && EffectPlaySourceMatches(card, behavior)).ToArray();
+        if (sourceZone == "GRAVEYARD") sources = sources.Where(zones[actor].Graveyard.Contains).ToArray();
         if (sources.Count == 0 && sourceZone == "BANISHED")
         {
             var resumed = state with { PlayerZones = zones, CardObjects = cards,
@@ -539,6 +541,7 @@ public sealed partial class CoreRuleEngine
         if (intent.PlayerId != pending.PlayerId)
             return RejectWithCorePrompts(state, "等待再次打出的执行者完成选择。", ErrorCodes.PhaseNotAllowed);
         if (pending.RevealedHand is { Choosing: true }) return ResolveRevealedHandSelection(state, intent, command, pending);
+        if (SelectingEffectCard(pending)) return SelectEffectCard(state, intent, command, pending);
         if (command is ChooseCardsCommand decline)
         {
             if (decline.ChoiceId != pending.ChoiceId || decline.ChoiceWindow != "EFFECT_PLAY" || (decline.ChosenObjectIds?.Count ?? 0) != 0

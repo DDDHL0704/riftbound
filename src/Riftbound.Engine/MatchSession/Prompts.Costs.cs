@@ -1192,7 +1192,7 @@ internal static partial class ActionPromptBuilder
             return AffordableOptionalSacrificePlayCosts(state, playerId, behavior, sourceObjectId).Count > 0;
 
         var minimumMana = PromptMinimumManaCost(state, playerId, behavior, sourceObjectId);
-        if (state.PendingEffectPlay is null
+        if ((state.PendingEffectPlay is null || CoreRuleEngine.IsQueuedEffectPlay(state.PendingEffectPlay))
             && PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId, requiredMana: minimumMana) < minimumMana)
             return false;
 
