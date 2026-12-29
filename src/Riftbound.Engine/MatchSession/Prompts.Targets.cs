@@ -1288,7 +1288,7 @@ internal static partial class ActionPromptBuilder
         var typed = CoreRuleEngine.AssembleEquipmentPowerCostByTrait(assembleProfile);
         var legendMana = (int)Math.Min(availableManaWithPaymentResources + 2L,
             (long)availableMana + int.MaxValue - runePool.TotalStoredMana);
-        // 178.2、429.3：只有单位的装配能花传奇法力，且传奇支付后必须还付得起武装本身的符能。
+        // 178.2、430.3：只有单位的装配能花传奇法力，且传奇支付后必须还付得起武装本身的符能。
         var funded = manaPurpose == ManaPaymentPurpose.UnitAbility && assembleProfile.ManaCost > 0
             && state.PlayerExperience.GetValueOrDefault(playerId) >= assembleProfile.ExperienceCost
             ? (legendPayments ?? PromptRenektonPaymentChoices(state, playerId))
@@ -1327,11 +1327,16 @@ internal static partial class ActionPromptBuilder
             ? LegendPaymentOptions(funded, PowerPaymentPurpose.Equipment, generic, typed) : [];
         if (legends.Count > 0)
             recycleChoices = RecycleRunePaymentResourceChoices(state, playerId, assembleProfile.PaymentResourceReason, afterLegend: true);
-        var taps = availableMana < maximumManaCost
+        // 横置能让玩家保留单位专用法力，即使现有法力总额已经足够。
+        var taps = runePool.Mana < maximumManaCost
             ? AbilityTapRunePaymentChoices(state, playerId, "横置符文获得法力并支付装配费用") : [];
         var paymentResourceChoices = recycleChoices.Concat(taps).Concat(legends).ToArray();
         var canPayResourceCost = !assembleProfile.HasExhaustUnitAlternative || manaCostByTargetObjectId.Values.Any(CanPay);
         var maximumMana = legends.Count > 0 ? legendMana : availableManaWithPaymentResources;
+        var reachability = new RunePaymentReachability(runePool, paymentResourcePowerByTrait);
+        var powerAfterResources = legends.Count > 0 && manaCost > availableManaWithPaymentResources
+            ? MaximumPowerByTrait(funded.Select(c => RemainingPower(c, PowerPaymentPurpose.Equipment)))
+            : reachability.TraitUpperBounds();
         var unitMana = manaPurpose == ManaPaymentPurpose.UnitAbility ? runePool.UnitPlayOrUnitAbilityOnlyMana : 0;
         // 只在同一笔费用能留下不同余额时提供分配，零费和必须花光的情况无需选择。
         var canSplitMana = (unitMana > 0 || legends.Count > 0) && (runePool.Mana > 0 || taps.Count > 0)
@@ -1355,7 +1360,7 @@ internal static partial class ActionPromptBuilder
             paymentResourceChoices,
             legends.Count > 0 ? ActivateAbilityPaymentResourcePowerByChoice(state, playerId, paymentResourceChoices) : powerByChoice,
             PlayCardAvailablePowerByTrait(runePool, new Dictionary<string, int>(StringComparer.Ordinal)),
-            PlayCardAvailablePowerByTrait(runePool, paymentResourcePowerByTrait),
+            powerAfterResources,
             assembleProfile.HasExhaustUnitAlternative ? [] : [assembleProfile.OptionalCost],
             manaCost,
             assembleProfile.ManaCost,
@@ -1364,7 +1369,7 @@ internal static partial class ActionPromptBuilder
             assembleProfile.PowerCost,
             assembleProfile.ExperienceCost,
             true,
-            null) { PowerReachability = new RunePaymentReachability(runePool, paymentResourcePowerByTrait),
+            null) { PowerReachability = reachability,
                 AdditionalCostChoiceIdsByTargetObjectId = costPairs,
                 HasAlternativeCost = assembleProfile.HasExhaustUnitAlternative,
                 AvailableMana = availableMana,

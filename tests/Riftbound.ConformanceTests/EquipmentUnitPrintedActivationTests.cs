@@ -183,19 +183,24 @@ public sealed class EquipmentUnitPrintedActivationTests
         await game.Replay();
     }
 
-    private static async Task<Driver> PossessAnimatedArmament(int spareMana = 0, int recycle = 5)
+    private static async Task<Driver> PossessAnimatedArmament(int spareMana = 0, int recycle = 5,
+        string axe = "RAD·071/167", bool leaveReady = false, int channels = 0)
     {
         // The two legends belong to different players. Possession brings the animated axe to Renekton.
-        const string axe = "RAD·071/167";
         var state = RadGearTestPosition.Put(Position(axe), "REN", "VEN·141", "P2", "LEGEND");
         state = RadGearTestPosition.Put(state, "ORDINARY", axe, "P2", "BASE");
         state = RadGearTestPosition.Put(state, "TAKE", "OGN·203/298", "P2", "HAND");
-        var runes = Enumerable.Range(0, 8 + spareMana).Select(i => "RUNE-" + i).ToArray();
-        foreach (var rune in runes)
-            state = RadGearTestPosition.Put(state, rune, "UNL-R05", "P2", "BASE");
+        for (var i = 0; i < channels; i++)
+            state = RadGearTestPosition.Put(state, "CHANNEL-" + i, P4ActivatedAbilityCatalog.EnergyChannelCardNo, "P2", "BASE");
+        var runes = Enumerable.Range(0, 8 + spareMana - channels).Select(i => "RUNE-" + i).ToArray();
+        for (var i = 0; i < runes.Length; i++)
+            state = RadGearTestPosition.Put(state, runes[i], i >= recycle ? "UNL-R01" : "UNL-R05", "P2", "BASE");
+        if (leaveReady) state = RadGearTestPosition.Put(state, "READY-RUNE", "UNL-R01", "P2", "BASE");
         var game = await OnTheBattlefield(state);
         await game.Act("P1", new EndTurnCommand());
         await game.TapRunes("P2", runes);
+        for (var i = 0; i < channels; i++)
+            await game.Act("P2", new ActivateAbilityCommand("CHANNEL-" + i, P4ActivatedAbilityCatalog.EnergyChannelResourceAbilityId, []));
         await game.Act("P2", new RecycleRuneCommand(runes[0], runes[..recycle]));
         await game.PlayQuoted("P2", new PlayCardCommand("TAKE", "OGN·203/298", ["GEAR"]));
         await game.Top();
@@ -261,6 +266,56 @@ public sealed class EquipmentUnitPrintedActivationTests
         Assert.Equal(source is not null, receipt.ContainsKey("selectedManaSources"));
         Assert.Equal(1 - ordinary, receipt["ordinaryManaSpent"]);
         Assert.Equal(2 - unit, receipt["unitPlayOrUnitAbilityOnlyManaSpent"]);
+        await game.Top();
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task TappingInsteadOfSpendingStoredUnitManaIsAnAssemblyChoice()
+    {
+        var game = await PossessAnimatedArmament(leaveReady: true);
+        await game.Act("P2", new LegendActCommand("REN", LegendActionAbilityCatalog.RenektonLegendAbilityId, []));
+        var row = Assembly(game, "GEAR");
+        Assert.Equal(2, row["availableMana"]);
+        Assert.True(row.ContainsKey("manaSpendSelection"));
+        Assert.Contains(Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(row["paymentResourceChoices"]),
+            c => c.Id == "TAP_RUNE:READY-RUNE");
+        await game.Act("P2", new AssembleEquipmentCommand("GEAR", "ENEMY",
+            ["ASSEMBLE_1_MANA", "TAP_RUNE:READY-RUNE", "MANA_SOURCE:UNRESTRICTED:1"]));
+        Assert.True(game.State.CardObjects["READY-RUNE"].IsExhausted);
+        Assert.Equal(2, game.State.RunePools["P2"].UnitPlayOrUnitAbilityOnlyMana);
+        Assert.Equal(0, game.State.RunePools["P2"].Mana);
+        await game.Top();
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task PayingByExhaustionDoesNotOpenAResourceWindow()
+    {
+        var game = await PossessAnimatedArmament(axe: "RAD·150/167");
+        const string legend = "LEGEND_RESOURCE:REN:" + LegendActionAbilityCatalog.RenektonLegendAbilityId + ":POWER_SPEND:purple:2";
+        const string exhaust = "EXHAUST_FRIENDLY_UNIT:ENEMY";
+        await RadGearTestPosition.Reject(game.State, "P2", new AssembleEquipmentCommand("GEAR", "ENEMY", [exhaust, legend]));
+        await game.Act("P2", new AssembleEquipmentCommand("GEAR", "ENEMY", [exhaust]));
+        Assert.False(game.State.CardObjects["REN"].IsExhausted);
+        Assert.True(game.State.CardObjects["ENEMY"].IsExhausted);
+        await game.Top();
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task OnlyTheRedPowerLeftAfterTheMandatoryLegendPaymentFundsTheAxe()
+    {
+        var game = await PossessAnimatedArmament(axe: "UNL-019/219", recycle: 3, channels: 2);
+        var row = Assembly(game, "GEAR");
+        var power = Assert.IsAssignableFrom<IReadOnlyDictionary<string, int>>(row["availablePowerByTraitWithPaymentResources"]);
+        Assert.Equal(1, power[RuneTrait.Red]);
+        var choices = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(row["paymentResourceChoices"]);
+        var legend = Assert.Single(choices, c => c.Id.StartsWith("LEGEND_RESOURCE:REN:", StringComparison.Ordinal)).Id;
+        await game.Act("P2", new AssembleEquipmentCommand("GEAR", "ENEMY",
+            ["ASSEMBLE_RED", "RECYCLE_RUNE:RUNE-3", "RECYCLE_RUNE:RUNE-4", legend, "RECYCLE_RUNE:RUNE-5"]));
+        Assert.Equal(0, game.State.RunePools["P2"].TotalPower);
+        Assert.Equal(1, game.State.RunePools["P2"].UnitPlayOrUnitAbilityOnlyMana);
         await game.Top();
         await game.Replay();
     }

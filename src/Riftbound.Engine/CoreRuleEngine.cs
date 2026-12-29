@@ -3490,7 +3490,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var assembleManaCost = amounts.Mana;
         var assembleAnyPowerCost = amounts.GenericPower;
         var assemblePowerCostByTrait = amounts.PowerByTrait;
-        if (legend is not null && assembleManaCost == 0 && assembleProfile.PowerCost == 0)
+        if (legend is not null && assembleManaCost == 0 && assembleAnyPowerCost == 0 && assemblePowerCostByTrait.Count == 0)
             return RejectWithCorePrompts(state, AssembleEquipmentUnsupportedMessage, ErrorCodes.UnsupportedCommand);
         var paymentResourceActions = OrderedRenektonPaymentResources(optionalCosts, resources, legend);
         const string paymentWindow = "ASSEMBLE_EQUIPMENT";
