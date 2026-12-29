@@ -361,7 +361,7 @@ function turnLine(frame: ReplayFrame, meId: string) {
   if (frame.phase === "betweenGames") return `第 ${frame.gameNumber} 局结束`;
   if (frame.phase === "gameEnded" || frame.phase === "matchEnded") return !winner ? "双方都被判负" : winner === meId ? "你赢下了这局" : "对手赢下了这局";
   if (!s) return "";
-  return `第 ${s.turnNumber} 回合 · ${s.activePlayerId === meId ? "你的回合" : "对手的回合"}`;
+  return `第 ${s.turnNumber} 回合 · ${(s.timing.turnPlayerId || s.activePlayerId) === meId ? "你的回合" : "对手的回合"}`;
 }
 
 /** Between two games of a series there is no board: the score so far stands in for it. */
@@ -390,8 +390,10 @@ export function ReplayBoard({ frame, meId, oppId, loading, hoverCard }: { frame:
   // The cards this frame's events name light up, as the live table marks what just moved.
   const touched = useMemo(() => new Set(frame.events.flatMap((e) => (e.objectRefs ?? []).map((r) => r.objectId))), [frame]);
   const [zoneView, setZoneView] = useState<ZoneView>(null);
+  const picked = new Set(snapshot.timing.publicRuleChoices?.map((c) => c.objectId));
   const marks = (o: GameObject | undefined): CardMark[] => {
     const out: CardMark[] = [];
+    if (o && picked.has(o.objectId)) out.push("selected");
     if (o?.isAttacking) out.push("attacking");
     if (o?.isDefending) out.push("defending");
     if (o && touched.has(o.objectId)) out.push("recent");

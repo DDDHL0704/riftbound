@@ -179,8 +179,16 @@ function callsUnit({ ctx, action, id }: Aim) {
   return Boolean(here) && Object.values(ctx.objects).some((o) => controllerOf(o) === id && isUnit(o) && ["BASE", "BATTLEFIELD"].includes(o.location?.zone) && placeOf(o) !== here);
 }
 
+/** 守门者马杜里 goes only to a battlefield where its might is above that of all enemy units there together. */
+function outweighs({ ctx, action, id }: Aim) {
+  const theirs = Object.values(ctx.objects).filter((o) => isUnit(o) && !o.isFaceDown && placeOf(o) === id && controllerOf(o) !== ctx.me);
+  return (ctx.objects[action.sourceObjectId]?.effectivePower ?? 0) > theirs.reduce((n, o) => n + (o.effectivePower ?? 0), 0);
+}
+
 /** What abilities do, in the words of their buttons or cards, and when that still changes anything. */
 const CHANGES: [does: RegExp, still: (aim: Aim) => boolean][] = [
+  // Pays also where it is not moved.
+  [/战力超过该处敌方总战力/, outweighs],
   [/贴附/, movesGear],
   // 阿兹尔 trades places with a unit; the target after it is 武装 on that unit.
   [/交换位置/, ({ ctx, action, taken, o }) => taken.length > 0 || placeOf(o) !== placeOf(ctx.objects[action.sourceObjectId])],

@@ -29,7 +29,7 @@ public sealed class RadFaceDownPlayLegendTests
         };
     }
 
-    private static async Task<Driver> Ready(string no, bool ownTurn = false, bool second = false,
+    internal static async Task<Driver> Ready(string no, bool ownTurn = false, bool second = false,
         Func<MatchState, MatchState>? prepare = null, string standbyCard = "OGN·057/298")
     {
         var state = Board(no, standbyCard);

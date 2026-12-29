@@ -320,6 +320,12 @@ test("no cost is paid for an ability that would change nothing, by either level"
   assert.deepEqual(uses(call, table(at("SELF", "甲", "F1"), at("V", "乙", "F1"), at("U1", "甲")), ["乙"]), []);
   assert.deepEqual(uses(call, table(at("SELF", "甲"), at("V", "乙", "F1")), ["乙"]), []);
 
+  // 守门者马杜里 stays where it is unless it is stronger than all of them there together.
+  const maduli = (might, ...fields) => uses("守门者马杜里：支付 1 紫色符能，结算时战力超过该处敌方总战力才移动", table({ ...at("SELF", "甲"), effectivePower: might }, at("V1", "乙", "F1"), at("V2", "乙", "F1"), at("W", "乙", "F2"), at("U1", "甲", "F2")), fields);
+  assert.deepEqual(maduli(6, "F1", "F2"), ["F2"]);
+  assert.deepEqual(maduli(7, "F1"), ["F1"]);
+  assert.deepEqual(maduli(3, "F1", "F2"), []);
+
   // Z型驱动 plays what lies in exile.
   const exile = (...ids) => { const board = table(at("SELF", "甲"), at("U1", "甲", null, { location: { zone: "BANISHED" } })); board.players.甲.zones = { banished: ids }; return board; };
   assert.deepEqual(uses("Z型驱动", exile(), [], { cardNo: "Z型驱动" }), []);
