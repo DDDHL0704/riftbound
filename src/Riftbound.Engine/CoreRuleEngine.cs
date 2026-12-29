@@ -18747,7 +18747,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 && CardObjectHasTag(state.CardObjects, targetObjectId, CardObjectTags.UnitCard));
     }
 
-    private static bool IsStackItemTargetIndex(string targetScope, int targetIndex)
+    internal static bool IsStackItemTargetIndex(string targetScope, int targetIndex)
     {
         return string.Equals(targetScope, CardTargetScopes.StackSpell, StringComparison.Ordinal)
             ? targetIndex == 0
