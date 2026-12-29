@@ -54,7 +54,7 @@ public sealed class AscensionAltarOpeningTests
         await game.PassResponses();
         Assert.True(game.State.CardObjects[unit].IsEmpowered);
         Assert.Contains("强攻3", game.State.CardObjects[unit].Tags);
-        await game.Replay();
+        await game.ReplayWithColdRestarts();
 
         string? InHand() => game.State.PlayerZones["P1"].Hand.FirstOrDefault(id => game.State.CardObjects[id].CardNo == unitCard);
 
