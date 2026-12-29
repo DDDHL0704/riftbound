@@ -217,16 +217,11 @@ public sealed partial class CoreRuleEngine
         else
         {
             var options = TokenReplacementOptions(state, TokenEntryPlayer(parent), plan).Options;
-            var matches = options.Select(o => o.ChoiceId).SequenceEqual(choice.LegalObjectIds)
-                ? options.Where(o => o.ChoiceId == selected[0]).ToArray()
-                : options.Where(o => o.UnitId == selected[0]).ToArray();
-            if (matches.Length > 1)
-            {
-                // A legacy host-only answer cannot identify which once-per-turn skill to consume.
-                var expanded = state with { Tick = state.Tick + 1, PendingCardChoice = TokenReplacementChoice(state, parent, plan) };
-                return new(true, null, expanded, [], ResolutionResult.BuildSnapshots(expanded), BuildCorePrompts(expanded));
-            }
-            var option = matches.Single();
+            // An old host-only answer spent the last available copy in attachment order, before sorting prompt ids.
+            var option = options.Select(o => o.ChoiceId).SequenceEqual(choice.LegalObjectIds)
+                ? options.Single(o => o.ChoiceId == selected[0])
+                : TokenCopySkills(state, cards[selected[0]]).LastOrDefault(o => options.Contains(o))
+                    ?? options.Single(o => o.UnitId == selected[0]);
             var source = cards[option.UnitId];
             var copySkill = option.Marker;
             var factory = copySkill is null ? TokenReplacementFactory(state, source) : null;

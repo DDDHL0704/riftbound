@@ -39,4 +39,32 @@ public sealed class TokenSkillOrderTests
             await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [source]));
         }
     }
+
+    [Fact]
+    public async Task OldHostOnlyAnswerSpendsTheCopyAndRestoresAtTheNextDecision()
+    {
+        var state = Put(Create(), "Z", "UNL-086/219", "P1", "BATTLEFIELD", "BF");
+        state = Put(state, "SONG", "SFD·059/221", "P1", "BASE");
+        var game = new Driver(Put(state, "CREATE", "UNL-069/219", "P1", "HAND"));
+        await game.Act("P1", new AssembleEquipmentCommand("SONG", "Z", ["ASSEMBLE_GREEN"]));
+        await game.Top();
+        await game.Act("P1", new PlayCardCommand("CREATE", "UNL-069/219", []));
+        await game.Top();
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal(new[] { "SONG", "Z" }, choice.LegalObjectIds);
+        // Pre-instance snapshots kept just the host id in both lists.
+        var old = choice with { LegalObjectIds = ["Z"], ContextObjectIds = ["Z"] };
+        var resumed = new Driver(game.State with { PendingCardChoice = old });
+        await resumed.ColdCheckpoint();
+        await resumed.Act("P1", new ChooseCardsCommand(old.ChoiceId, old.ChoiceWindow, ["Z"]));
+        Assert.Single(resumed.Events(), e => e.Event.Kind == "TOKEN_REPLACEMENT_CHOSEN");
+        Assert.Contains(resumed.State.CardObjects["Z"].UntilEndOfTurnEffects,
+            marker => marker.StartsWith("TOKEN_ENTRY_REPLACEMENT_USED:", StringComparison.Ordinal));
+        await resumed.ColdCheckpoint();
+        var next = Assert.IsType<PendingCardChoiceState>(resumed.State.PendingCardChoice);
+        Assert.Equal("Z", Assert.Single(next.LegalObjectIds));
+        await resumed.Act("P1", new ChooseCardsCommand(next.ChoiceId, next.ChoiceWindow, ["Z"]));
+        await resumed.PlaceTokensInBase();
+        Assert.Equal(4, OfficialTokenReplacementTests.Tokens(resumed.State).Length);
+    }
 }
