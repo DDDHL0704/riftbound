@@ -95,7 +95,7 @@ public sealed partial record MatchState
 
 public sealed partial class CoreRuleEngine
 {
-    private static (CardObjectState Card, long Tick) AtDeparture(CardObjectState card, long tick)
+    internal static (CardObjectState Card, long Tick) AtDeparture(CardObjectState card, long tick)
         => RuleChoices.Value?.LeavingPlay?.GetValueOrDefault(new(card.ObjectId, card.ObjectGeneration), (card, tick)) ?? (card, tick);
 
     private static ResolutionResult CollectDeparturesAndTypeChanges(MatchState before, ResolutionResult result, long tick,

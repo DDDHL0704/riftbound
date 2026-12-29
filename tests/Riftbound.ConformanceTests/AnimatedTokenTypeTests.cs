@@ -9,7 +9,7 @@ namespace Riftbound.ConformanceTests;
 public sealed class AnimatedTokenTypeTests
 {
     private static async Task<(Driver Game, string Gold)> Animate(string face, bool copy = false, string? observer = null,
-        MatchState? initial = null, bool physical = false)
+        MatchState? initial = null, bool physical = false, int tapCount = 12)
     {
         var state = initial ?? await OriannaBoundLegendIntegrationTests.Initial("UNL-183/219");
         state = Put(state, "LEGEND", "RAD·145/167", "P1", "LEGEND");
@@ -46,7 +46,7 @@ public sealed class AnimatedTokenTypeTests
         }
         await game.Act("P1", new EndTurnCommand());
         await game.Act("P2", new EndTurnCommand());
-        await OriannaBoundLegendIntegrationTests.Confirm(game, gold);
+        await OriannaBoundLegendIntegrationTests.Confirm(game, gold, tapCount);
         await game.Top();
         Assert.NotNull(game.State.CardObjects[gold].LegendEquipmentUnit);
         await game.Act("P1", new RecycleRuneCommand("YELLOW"));
@@ -169,15 +169,37 @@ public sealed class AnimatedTokenTypeTests
         await game.ColdCheckpoint();
     }
 
-    [Fact]
-    public async Task GrantedActivationResolvesWithoutItsSource()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GrantedActivationResolvesWithoutItsSource(bool spendGold)
     {
-        var (game, gold) = await Animate("OGN·219/298");
+        var initial = Put(await OriannaBoundLegendIntegrationTests.Initial("UNL-183/219"), "COUNTER", "SFD·136/221", "P2", "HAND");
+        var (game, gold) = await Animate("OGN·219/298", initial: initial, tapCount: 8);
         await game.Act("P1", new PlayCardCommand("SPELL", "VEN·142", [gold]));
         await game.Top();
         var id = Assert.Single(game.Events(), e => e.Event.Kind == "TEMPORARY_ACTIVATED_ABILITY_GRANTED").Event.Payload["abilityId"];
         await game.Act("P1", new ActivateAbilityCommand(gold, (string)id!, [], OptionalCosts: ["RECYCLE_RUNE:POWER-RUNE"]));
-        await Recall(game, gold);
+        if (spendGold)
+        {
+            await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["ALLY"]));
+            Assert.Equal(2, game.State.RunePools["P1"].Mana);
+            await game.Act("P1", new PassPriorityCommand());
+            await game.TapRunes("P2", ["P2R0", "P2R1"]);
+            await game.Act("P2", new PlayCardCommand("COUNTER", "SFD·136/221", [game.State.StackItems[^1].StackItemId]));
+            await game.Top();
+            var request = game.State.PendingRuleChoice!.Request;
+            var resource = Assert.Single(request.Options, o => o.Id.StartsWith($"RESOURCE:{gold}:", StringComparison.Ordinal));
+            await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", [resource.Id]));
+            var paidAt = game.State.Tick;
+            Assert.Equal(paidAt, game.State.DepartedTokensThisTurn![gold].DepartedTick);
+            await game.ColdCheckpoint();
+            await game.Act("P1", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", ["DECLINE"]));
+            Assert.Equal(paidAt, game.State.DepartedTokensThisTurn![gold].DepartedTick);
+            Assert.Equal(paidAt, Assert.Single(game.State.StackItems).TemporaryActivation!.CeasedSource!.DepartedTick);
+            await game.ColdCheckpoint();
+        }
+        else await Recall(game, gold);
         await game.Top();
         Assert.Empty(game.State.StackItems);
         await game.ColdCheckpoint();

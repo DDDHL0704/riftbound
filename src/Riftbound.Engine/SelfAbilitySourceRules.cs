@@ -39,7 +39,8 @@ internal static class SelfAbilitySourceRules
         => tokenFactory is not null
             && before.CardObjects.TryGetValue(source.ObjectId, out var previous)
             && previous.ObjectGeneration == source.Generation && previous.TokenFactoryCardNo == tokenFactory
-            ? new(source, cardNo, revision, acquiredTick, tokenFactory!, departedTick) : null;
+            // A resource may have left on an earlier answer, before the enclosing command finished.
+            ? new(source, cardNo, revision, acquiredTick, tokenFactory!, CoreRuleEngine.AtDeparture(previous, departedTick).Tick) : null;
 }
 
 public sealed partial class CoreRuleEngine
