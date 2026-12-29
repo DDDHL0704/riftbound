@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 using Riftbound.Contracts;
 
@@ -48,16 +49,23 @@ public sealed partial class CoreRuleEngine
     private static IReadOnlyList<RuleChoiceResourceStep> GetCompletedRuleChoiceResources(RuleChoiceFrame frame)
     {
         if (!ResourceSteps.TryGetValue(frame, out var steps)) return [];
-        // 转换若花了尚可撤回的横置收入，从这一步起随外层付款一起提交，不能先从原池扣成负数。
-        var mana = frame.Origin.RunePools.ToDictionary(p => p.Key, p => (long)p.Value.Mana);
+        // 先在原池上按正式提交的算法试扣。花到外层尚可撤回的资源时，从该步起等外层付款一起提交。
+        var pools = JsonSerializer.SerializeToNode(frame.Origin.RunePools, ResourceStepJson);
         for (var i = 0; i < steps.Count; i++)
         {
-            var step = steps[i];
-            var player = step.PlayerId;
-            int Mana(JsonElement state) => state.GetProperty("runePools").TryGetProperty(player, out var pool)
-                ? pool.GetProperty("mana").GetInt32() : 0;
-            mana[player] = mana.GetValueOrDefault(player) + Mana(step.After) - Mana(step.Before);
-            if (mana[player] < 0) return steps.Take(i).ToArray();
+            var before = steps[i].Before.GetProperty("runePools");
+            var after = steps[i].After.GetProperty("runePools");
+            if (JsonElement.DeepEquals(before, after)) continue;
+            try
+            {
+                pools = ApplyRuleChoiceResourceDifference(pools, JsonObject.Create(before), JsonObject.Create(after), "runePools");
+                if (pools!.Deserialize<Dictionary<string, RunePool>>(ResourceStepJson)!.Values.Any(p => !p.HasSupportedAmounts))
+                    return steps.Take(i).ToArray();
+            }
+            catch (Exception ex) when (ex is OverflowException or ResourceNumericLimitException)
+            {
+                return steps.Take(i).ToArray();
+            }
         }
         return steps.ToArray();
     }
