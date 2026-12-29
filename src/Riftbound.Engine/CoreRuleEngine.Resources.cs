@@ -52,7 +52,7 @@ public sealed partial class CoreRuleEngine
     private static ResolutionResult ResolveMalzaharResourceSkill(MatchState state, PlayerIntent intent,
         ActivateAbilityCommand command, P4ActivatedAbilityDefinition ability)
     {
-        if (MalzaharResourceSkillTimingContext(state, intent.PlayerId) is null)
+        if (!CanActivateSwiftAbility(state, intent.PlayerId))
             return RejectWithCorePrompts(state, "该迅捷资源技能需要开放主阶段或法术对决焦点。", ErrorCodes.PhaseNotAllowed);
         if (command.TargetObjectIds.Count != 1 || (command.OptionalCosts?.Count ?? 0) != 0)
             return RejectWithCorePrompts(state, "请选择一个友方单位或装备作为摧毁费用。", ErrorCodes.InvalidTarget);

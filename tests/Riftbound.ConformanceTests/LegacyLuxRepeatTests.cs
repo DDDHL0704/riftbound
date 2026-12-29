@@ -15,7 +15,7 @@ public sealed class LegacyLuxRepeatTests
     private const string Exhaust = CoreRuleEngine.ExhaustFriendlyUnitOptionalCostPrefix + "ANCHOR";
     private const string Return = "OGN·104/298";
 
-    // fest-11.jpg confirms an optional additional cost. These arbitrary test
+    // LGC 223 confirms an optional additional cost. These arbitrary test
     // prices exercise payment independently of the printed symbols [2][A].
     private static UnitedRepeatScope Preview(int testMana = 3)
         => new(Lux, testMana, Signpost, "RECONSIDER_RETURN_FRIENDLY_CALL_RUNE");
@@ -23,11 +23,12 @@ public sealed class LegacyLuxRepeatTests
     private static async Task<MatchState> Position(int mana = 20)
     {
         var catalog = await OfficialCardCatalogLoader.LoadFromFileAsync(
-            Path.Combine(AppContext.BaseDirectory, "Fixtures", "lgc.en-US.json"));
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "lgc.json"));
         var lux = Assert.Single(catalog.Cards, c => c.CardNo == Lux);
-        Assert.Equal("Light of Demacia", lux.CardName);
-        Assert.Equal("Lux", lux.Hero);
-        Assert.StartsWith("During a showdown where you or an ally [United], each spell and ability you play has [Repeat] [2][A].", lux.CardEffect);
+        Assert.Equal("德玛西亚之光", lux.CardName);
+        Assert.Equal("拉克丝", lux.Hero);
+        Assert.Equal("在一场你或一名盟友{{结阵}}过的法术对决期间，你打出的每个法术和技能都具有{{回响}}{{2}}{{A}}。\n"
+            + "（如果该法术对决以不少于两名友方单位开始，则你可以选择支付此额外费用，以重复其效果。）", lux.CardEffect);
         var state = Put(LegacyUnitedTests.Position(), "SIGN", "UNL-045/219", "P1", "BASE");
         state = Put(state, "RETURN", Return, "P1", "HAND");
         state = Put(state, "ANCHOR", "OGN·219/298", "P1", "BATTLEFIELD", "BF");

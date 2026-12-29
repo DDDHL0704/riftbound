@@ -191,12 +191,16 @@ public sealed partial class PostgresMatchRecoveryStoreSmokeTests
                 new PassCommand(),
                 acceptedRawCommand,
                 CancellationToken.None);
+            await using var updatedAt = dataSource.CreateCommand("select updated_at from matches where match_id = @room");
+            updatedAt.Parameters.AddWithValue("room", roomId);
+            var lastActivity = Assert.IsType<DateTime>(await updatedAt.ExecuteScalarAsync());
             await liveSession.SubmitAsync(
                 "alice",
                 "intent-unsupported-with-client-note",
                 new UnsupportedCommand("UNKNOWN_RECOVERY_TEST", rejectedRawCommand),
                 rejectedRawCommand,
                 CancellationToken.None);
+            Assert.Equal(lastActivity, Assert.IsType<DateTime>(await updatedAt.ExecuteScalarAsync()));
 
             var recoveryStore = new PostgresMatchRecoveryStore(dataSource);
             var recovery = await recoveryStore.LoadAsync(roomId, CancellationToken.None);

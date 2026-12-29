@@ -73,10 +73,13 @@ export function cardName(cardNo: string | null | undefined) {
   return cardInfo(cardNo)?.name ?? cardNo ?? "未知卡牌";
 }
 
-/** An ability's text without the name the server puts in front ("学徒铁匠：移动后…"), for where the card itself is shown. */
+/**
+ * An ability's text without the name the server puts in front ("学徒铁匠：移动后…"), for where the card itself is shown. One
+ * lent by gear says so by that card's number ("…（SFD·059/221复制技能）").
+ */
 export function abilityText(label: string | undefined, cardNo: string | null | undefined) {
   const name = cardInfo(cardNo)?.name;
-  return name && label?.startsWith(`${name}：`) ? label.slice(name.length + 1) : label;
+  return label && nameCardNumbers(name && label.startsWith(`${name}：`) ? label.slice(name.length + 1) : label);
 }
 
 // Server labels name cards by number ("横置友方单位：UNL-053/219", "OGN·042b/298"); read them as names.

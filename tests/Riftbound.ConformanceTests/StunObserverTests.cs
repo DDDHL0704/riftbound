@@ -27,10 +27,13 @@ public sealed class StunObserverTests
         await game.Top();
     }
 
-    [Fact]
-    public async Task LeonaChoosesTheBoonTargetAfterAnActualEnemyStunAndAllowsResponses()
+    [Theory]
+    [InlineData("OGN·261/298")]
+    [InlineData("OGN·306/298")]
+    [InlineData("OGN·306*/298")]
+    public async Task LeonaChoosesTheBoonTargetAfterAnActualEnemyStunAndAllowsResponses(string legend)
     {
-        var game = new VenBasicFlowSpellTests.Driver(Position(legend: true));
+        var game = new VenBasicFlowSpellTests.Driver(RadGearTestPosition.Put(Position(), "LEGEND", legend, "P1", "LEGEND"));
         await ResolveStun(game);
         Assert.Contains("STUNNED", game.State.CardObjects["ENEMY"].UntilEndOfTurnEffects);
         Assert.DoesNotContain(CardObjectTags.Boon, game.State.CardObjects["ALLY"].Tags);

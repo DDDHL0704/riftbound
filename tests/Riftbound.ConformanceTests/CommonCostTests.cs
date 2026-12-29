@@ -108,8 +108,10 @@ public sealed class CommonCostTests
         else Assert.Contains("UNIT", game.State.PlayerZones["P1"].Graveyard);
     }
 
-    [Fact]
-    public async Task ExplorerCountsEnemyGearAttachedToAUnitTakenByItsController()
+    [Theory]
+    [InlineData("SFD·199/221")]
+    [InlineData("SFD·248/221")]
+    public async Task ExplorerCountsEnemyGearAttachedToAUnitTakenByItsController(string legend)
     {
         var state = RadUnitEffectTestFixture.Place(Create(), "ENEMY", "P2", "BATTLEFIELD", "OTHER");
         state = Put(state, "GEAR", "SFD·022/221", "P2", "BATTLEFIELD", "OTHER");
@@ -117,7 +119,7 @@ public sealed class CommonCostTests
         state = state with {
             CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
                 ["GEAR"] = state.CardObjects["GEAR"] with { AttachedToObjectId = "ENEMY" },
-                ["LEGEND"] = Printed("LEGEND", "SFD·199/221", "P1") },
+                ["LEGEND"] = Printed("LEGEND", legend, "P1") },
             PlayerZones = new Dictionary<string, PlayerZones>(state.PlayerZones) {
                 ["P1"] = state.PlayerZones["P1"] with { LegendZone = ["LEGEND"] } },
             ObjectLocations = new Dictionary<string, ObjectLocationState>(state.ObjectLocations) {
@@ -132,6 +134,9 @@ public sealed class CommonCostTests
         await game.Act("P1", new LegendActCommand("LEGEND", LegendActionAbilityCatalog.EzrealLegendAbilityId, [], []));
         await game.Top();
         Assert.Equal(hand + 1, game.State.PlayerZones["P1"].Hand.Count);
+        await game.Top();
+        Assert.Contains("GEAR", game.State.PlayerZones["P2"].Graveyard);
+        await game.Replay();
     }
 
     [Theory]

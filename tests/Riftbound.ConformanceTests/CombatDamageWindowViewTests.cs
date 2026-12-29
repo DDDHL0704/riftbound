@@ -29,6 +29,7 @@ public sealed class CombatDamageWindowViewTests
         var battle = game.State.BattleState;
         await game.Act("P1", new DeclareBattleCommand("BF", battle.AttackerObjectIds, battle.DefenderObjectIds, ["COMBAT_ASSIGNMENT"]));
 
+        await game.ColdCheckpoint();
         var totals = new Dictionary<string, int>();
         while (ResolutionResult.HasOpenBattleDamageAssignmentWindow(game.State))
         {
@@ -52,11 +53,17 @@ public sealed class CombatDamageWindowViewTests
 
     private static JsonElement CompareEveryView(MatchState state, string assigning)
     {
+        using (new ActionPromptBuilder.PromptBuildCacheScope(state))
+            Assert.Same(CoreRuleEngine.BuildCombatDamagePool(state, state.BattleState),
+                ResolutionResult.BattleDamagePoolFor(state, state.BattleState));
+
         var alone = JsonSerializer.Deserialize<MatchState>(JsonSerializer.Serialize(state, Web), Web)!;
         var battle = alone.BattleState;
         var expected = new Dictionary<string, object?>
         {
-            ["damagePool"] = ResolutionResult.BattleDamagePoolFor(alone, battle),
+            ["damagePool"] = ResolutionResult.BattleParticipantObjectIds(battle).ToDictionary(id => id,
+                id => Math.Max(0, CoreRuleEngine.ResolveAssignmentBattleCombatPower(alone, battle, id, out _, out _)),
+                StringComparer.Ordinal),
             ["lethalDamageThreshold"] = ResolutionResult.BattleLethalDamageThresholdFor(alone, battle),
             ["allLegalTargets"] = ResolutionResult.BattleDamageLegalTargetsFor(alone, battle),
             ["suggestedDamageByTarget"] = CoreRuleEngine.SuggestCombatDamageByTarget(alone, battle,

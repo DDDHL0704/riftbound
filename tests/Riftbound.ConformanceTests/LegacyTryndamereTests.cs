@@ -39,11 +39,11 @@ public sealed class LegacyTryndamereTests
     private static async Task<OfficialCard> Print()
     {
         var preview = await OfficialCardCatalogLoader.LoadFromFileAsync(
-            Path.Combine(AppContext.BaseDirectory, "Fixtures", "lgc.en-US.json"));
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "lgc.json"));
         return Assert.Single(preview.Cards, c => c.CardNo == No);
     }
 
-    // fest-10.jpg. Count this survival ability only, not other cards or skills.
+    // LGC 029. Count this survival ability only, not other cards or skills.
     private static PreviewCardScope Open(OfficialCard print) => new(print,
         new(No, print.CardName, print.Energy!.Value, "PLAY_GANKING_UNIT", 0, 0,
             PlaysSourceToBaseAsUnit: true, SourceUnitPower: print.Power!.Value, SourceUnitTags: "游走"));
@@ -67,11 +67,10 @@ public sealed class LegacyTryndamereTests
     public async Task OnlyTheReviewedScopeCanPlayThePreview()
     {
         var print = await Print();
-        Assert.Equal("Tryndamere", print.CardName);
-        Assert.Equal("Wrathful", print.SubTitle);
-        Assert.Equal("[Ganking] (I can move from battlefield to battlefield.)\n"
-            + "When I’m dealt damage and survive, if I’m at a battlefield → Put a +1 [Might] counter on me. "
-            + "Then, if this is the third time you’ve played this ability this turn, you gain 1 point.", print.CardEffect);
+        Assert.Equal("泰达米尔", print.CardName);
+        Assert.Equal("怒贯苍穹", print.SubTitle);
+        Assert.Equal("{{游走}}（我可以从战场移动到其他战场。）\n"
+            + "当我受到伤害并存活时，如果我位于战场上→在我身上放置一个+1{{S}}计数标。然后，如果这是你在本回合内第三次打出此技能，则你获得1分。", print.CardEffect);
         var initial = Position(print);
         var play = new PlayCardCommand("UNIT", No, [], Destination: Field);
         await Reject(initial, "P1", play);

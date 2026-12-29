@@ -153,7 +153,7 @@ public sealed partial class FullGameEndToEndTests
         Assert.Single(run.Journal.Entries.SelectMany(entry => entry.Events), item => item.Kind == "MATCH_WON");
     }
 
-    private static OfficialDecklist ConstructedSeriesDeck(OfficialCardCatalog catalog, string legend, string champion)
+    internal static OfficialDecklist ConstructedSeriesDeck(OfficialCardCatalog catalog, string legend, string champion)
     {
         var deck = BuildLowCurveOfficialDeck(catalog, legend, champion) with
         {

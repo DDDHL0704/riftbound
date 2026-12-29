@@ -295,6 +295,8 @@ public sealed partial record StackItemState
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public NativeUnitActivationContext? NativeUnitActivation { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? SelfMoveSourceGeneration { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SourceBoonMightContext? SourceBoonMight { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public EmpowerActivationContext? EmpowerActivation { get; init; }
@@ -1009,7 +1011,17 @@ public sealed partial record MatchState
     // In the order a save is read back in, like the lists of a card.
     public IReadOnlyList<string> UntilEndOfTurnEffects { get; init => field = TextLists.Sorted(value); }
 
+    // Keep the first slot and omit unused fields so single-turn saves retain their original hash.
     public string? ExtraTurnPlayerId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, int>? PlayerTurnsStarted { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? ExtraTurnTail { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ResumeTurnPlayerId { get; init; }
 
     private static IReadOnlyList<ContinuousEffectState> BuildContinuousEffectStates(MatchState state)
     {
@@ -1575,7 +1587,7 @@ public sealed partial record MatchState
                 item.TimingContext,
                 item.TargetGenerations,
                 item.SourceConfirmed,
-                item.EffectPlayCompleted) { EffectPlayCount = item.EffectPlayCount, Showcase=item.Showcase, ReturnedEquipmentManaCost=item.ReturnedEquipmentManaCost, DestroyedUnitCosts=item.DestroyedUnitCosts, FlowPlay=item.FlowPlay, ObservedDeckPlay=item.ObservedDeckPlay, ObservedPlayPermission=item.ObservedPlayPermission, EndAbility = item.EndAbility, BombRebuild = item.BombRebuild, DestroyDeckPlay = item.DestroyDeckPlay, DeckPlayPendingCard = item.DeckPlayPendingCard, DeckPlayReflexive = item.DeckPlayReflexive, DeckPlaySequence = item.DeckPlaySequence, NextUnitPlayGrant = item.NextUnitPlayGrant, TurnUnitPlayBoon = item.TurnUnitPlayBoon, TurnUnitPlayDraw = item.TurnUnitPlayDraw, ResolutionDamageChoice = item.ResolutionDamageChoice, StandbyObserver = item.StandbyObserver, PlayedFromStandby = item.PlayedFromStandby, PlayedFromHand = item.PlayedFromHand, MovementFollowUp = item.MovementFollowUp, SourceReplay = item.SourceReplay, SourceReplayDecisionCompleted = item.SourceReplayDecisionCompleted, PermanentPlayTargetsPending = item.PermanentPlayTargetsPending, EmpowerActivation = item.EmpowerActivation, TemporaryActivation = item.TemporaryActivation, BorrowedExhaust = item.BorrowedExhaust, SelfMovement = item.SelfMovement, TargetedPowerAbility = item.TargetedPowerAbility, DamageDistribution = item.DamageDistribution, AttachmentObserver = item.AttachmentObserver, Tempered = item.Tempered, LegendAttachment = item.LegendAttachment, LegendDuelMovement = item.LegendDuelMovement, LegendFieldEffect = item.LegendFieldEffect, LegendUnitKeyword = item.LegendUnitKeyword, LegendUnitEffect = item.LegendUnitEffect, LegendEquipmentReady = item.LegendEquipmentReady, LegendDiscardDraw = item.LegendDiscardDraw, AzirMovement = item.AzirMovement, NamedUnitSwap = item.NamedUnitSwap, Equip = item.Equip, TriggerCost = item.TriggerCost, TokenEntryPlan = item.TokenEntryPlan, CompletedRepeatExecutions = item.CompletedRepeatExecutions, ReflexiveCopy = item.ReflexiveCopy, CreatedTokenReady = item.CreatedTokenReady, SelfCopySource = item.SelfCopySource, PermanentPlaySource = item.PermanentPlaySource, UnitEntryContext = item.UnitEntryContext, UnitPlayMight = item.UnitPlayMight, SourcePlayDraw = item.SourcePlayDraw, SourceUnitTokens = item.SourceUnitTokens, ReadyObjectTrigger = item.ReadyObjectTrigger, SourceReadied = item.SourceReadied, UnitBattleWinDraw = item.UnitBattleWinDraw, LegendBattleWinDraw = item.LegendBattleWinDraw, KhazixBattleWin = item.KhazixBattleWin, DravenBattleWinScore = item.DravenBattleWinScore, DravenBattleDeathScore = item.DravenBattleDeathScore, DrawHandThreshold = item.DrawHandThreshold, ModeExecutions = item.ModeExecutions, CompletedModeExecutions = item.CompletedModeExecutions, HeldContext = item.HeldContext, RepeatExecutions = item.RepeatExecutions, MovementDestinations = item.MovementDestinations, TargetStackSources = item.TargetStackSources, CompletedHandExecutions = item.CompletedHandExecutions, CompletedDeckExecutions = item.CompletedDeckExecutions, DeckChoiceCompleted = item.DeckChoiceCompleted, InsightCompleted = item.InsightCompleted, InsightContext = item.InsightContext, SivirRuneRecycle = item.SivirRuneRecycle, ConquestToken = item.ConquestToken, ConquestFlow = item.ConquestFlow, ConquestSource = item.ConquestSource, SourceBoonMight = item.SourceBoonMight, DeathRevealContext = item.DeathRevealContext, HandDiscardObserver = item.HandDiscardObserver, DeathObserver = item.DeathObserver, MovementObserver = item.MovementObserver, FieldContext = item.FieldContext, LastBreathMight = item.LastBreathMight, LastBreathUnitCreation = item.LastBreathUnitCreation, LastBreathRuneCall = item.LastBreathRuneCall, LastBreathDraw = item.LastBreathDraw, LastBreathBattlefieldDamage = item.LastBreathBattlefieldDamage, DelayedEmpower = item.DelayedEmpower, DelayedControlLoss = item.DelayedControlLoss, EmpowerOtherObserver = item.EmpowerOtherObserver, OutsideHandPlayObserver = item.OutsideHandPlayObserver, HighCostPlayObserver = item.HighCostPlayObserver, DelayedDestruction = item.DelayedDestruction, DamageDestruction = item.DamageDestruction, GraveyardPlay = item.GraveyardPlay, MightySkill = item.MightySkill, BattlefieldConquestMight = item.BattlefieldConquestMight, BattlefieldConquestMill = item.BattlefieldConquestMill, BattlefieldConquest = item.BattlefieldConquest, UnitConquestReturn = item.UnitConquestReturn, BattlefieldConquestConsumeBoon = item.BattlefieldConquestConsumeBoon, BattlefieldConquestDiscardDraw = item.BattlefieldConquestDiscardDraw, BattlefieldConquestReadyEquipment = item.BattlefieldConquestReadyEquipment, LegendConquest = item.LegendConquest, UnitConquest = item.UnitConquest, ReflexiveDuel = item.ReflexiveDuel, BeginningRecycle = item.BeginningRecycle, BeginningRune = item.BeginningRune, BeginningDraw = item.BeginningDraw, EphemeralStart = item.EphemeralStart, BattlefieldStart = item.BattlefieldStart, LocationDamage = item.LocationDamage, SpellContext = item.SpellContext, RecastContext = item.RecastContext, AfterPlayRecycle = item.AfterPlayRecycle, RecycledUnit = item.RecycledUnit, PlayCost = item.PlayCost, DepartedTokenTargets = item.DepartedTokenTargets, EmpowerInteraction = item.EmpowerInteraction, RecycleMightActivation = item.RecycleMightActivation, SelfMightActivation = item.SelfMightActivation, LegendPlayCost = item.LegendPlayCost, UnitEventMovementBattlefield = item.UnitEventMovementBattlefield, TimingAlias = item.TimingAlias, UnitEvent = item.UnitEvent, SimpleActivation = item.SimpleActivation, NativeUnitActivation = item.NativeUnitActivation })
+                item.EffectPlayCompleted) { EffectPlayCount = item.EffectPlayCount, Showcase=item.Showcase, ReturnedEquipmentManaCost=item.ReturnedEquipmentManaCost, DestroyedUnitCosts=item.DestroyedUnitCosts, FlowPlay=item.FlowPlay, ObservedDeckPlay=item.ObservedDeckPlay, ObservedPlayPermission=item.ObservedPlayPermission, EndAbility = item.EndAbility, BombRebuild = item.BombRebuild, DestroyDeckPlay = item.DestroyDeckPlay, DeckPlayPendingCard = item.DeckPlayPendingCard, DeckPlayReflexive = item.DeckPlayReflexive, DeckPlaySequence = item.DeckPlaySequence, NextUnitPlayGrant = item.NextUnitPlayGrant, TurnUnitPlayBoon = item.TurnUnitPlayBoon, TurnUnitPlayDraw = item.TurnUnitPlayDraw, ResolutionDamageChoice = item.ResolutionDamageChoice, StandbyObserver = item.StandbyObserver, PlayedFromStandby = item.PlayedFromStandby, PlayedFromHand = item.PlayedFromHand, MovementFollowUp = item.MovementFollowUp, SourceReplay = item.SourceReplay, SourceReplayDecisionCompleted = item.SourceReplayDecisionCompleted, PermanentPlayTargetsPending = item.PermanentPlayTargetsPending, EmpowerActivation = item.EmpowerActivation, TemporaryActivation = item.TemporaryActivation, BorrowedExhaust = item.BorrowedExhaust, SelfMovement = item.SelfMovement, TargetedPowerAbility = item.TargetedPowerAbility, DamageDistribution = item.DamageDistribution, AttachmentObserver = item.AttachmentObserver, Tempered = item.Tempered, LegendAttachment = item.LegendAttachment, LegendDuelMovement = item.LegendDuelMovement, LegendFieldEffect = item.LegendFieldEffect, LegendUnitKeyword = item.LegendUnitKeyword, LegendUnitEffect = item.LegendUnitEffect, LegendEquipmentReady = item.LegendEquipmentReady, LegendDiscardDraw = item.LegendDiscardDraw, AzirMovement = item.AzirMovement, NamedUnitSwap = item.NamedUnitSwap, Equip = item.Equip, TriggerCost = item.TriggerCost, TokenEntryPlan = item.TokenEntryPlan, CompletedRepeatExecutions = item.CompletedRepeatExecutions, ReflexiveCopy = item.ReflexiveCopy, CreatedTokenReady = item.CreatedTokenReady, SelfCopySource = item.SelfCopySource, PermanentPlaySource = item.PermanentPlaySource, UnitEntryContext = item.UnitEntryContext, UnitPlayMight = item.UnitPlayMight, SourcePlayDraw = item.SourcePlayDraw, SourceUnitTokens = item.SourceUnitTokens, ReadyObjectTrigger = item.ReadyObjectTrigger, SourceReadied = item.SourceReadied, UnitBattleWinDraw = item.UnitBattleWinDraw, LegendBattleWinDraw = item.LegendBattleWinDraw, KhazixBattleWin = item.KhazixBattleWin, DravenBattleWinScore = item.DravenBattleWinScore, DravenBattleDeathScore = item.DravenBattleDeathScore, DrawHandThreshold = item.DrawHandThreshold, ModeExecutions = item.ModeExecutions, CompletedModeExecutions = item.CompletedModeExecutions, HeldContext = item.HeldContext, RepeatExecutions = item.RepeatExecutions, MovementDestinations = item.MovementDestinations, TargetStackSources = item.TargetStackSources, CompletedHandExecutions = item.CompletedHandExecutions, CompletedDeckExecutions = item.CompletedDeckExecutions, DeckChoiceCompleted = item.DeckChoiceCompleted, InsightCompleted = item.InsightCompleted, InsightContext = item.InsightContext, SivirRuneRecycle = item.SivirRuneRecycle, ConquestToken = item.ConquestToken, ConquestFlow = item.ConquestFlow, ConquestSource = item.ConquestSource, SourceBoonMight = item.SourceBoonMight, DeathRevealContext = item.DeathRevealContext, HandDiscardObserver = item.HandDiscardObserver, DeathObserver = item.DeathObserver, MovementObserver = item.MovementObserver, FieldContext = item.FieldContext, LastBreathMight = item.LastBreathMight, LastBreathUnitCreation = item.LastBreathUnitCreation, LastBreathRuneCall = item.LastBreathRuneCall, LastBreathDraw = item.LastBreathDraw, LastBreathBattlefieldDamage = item.LastBreathBattlefieldDamage, DelayedEmpower = item.DelayedEmpower, DelayedControlLoss = item.DelayedControlLoss, EmpowerOtherObserver = item.EmpowerOtherObserver, OutsideHandPlayObserver = item.OutsideHandPlayObserver, HighCostPlayObserver = item.HighCostPlayObserver, DelayedDestruction = item.DelayedDestruction, DamageDestruction = item.DamageDestruction, GraveyardPlay = item.GraveyardPlay, MightySkill = item.MightySkill, BattlefieldConquestMight = item.BattlefieldConquestMight, BattlefieldConquestMill = item.BattlefieldConquestMill, BattlefieldConquest = item.BattlefieldConquest, UnitConquestReturn = item.UnitConquestReturn, BattlefieldConquestConsumeBoon = item.BattlefieldConquestConsumeBoon, BattlefieldConquestDiscardDraw = item.BattlefieldConquestDiscardDraw, BattlefieldConquestReadyEquipment = item.BattlefieldConquestReadyEquipment, LegendConquest = item.LegendConquest, UnitConquest = item.UnitConquest, ReflexiveDuel = item.ReflexiveDuel, BeginningRecycle = item.BeginningRecycle, BeginningRune = item.BeginningRune, BeginningDraw = item.BeginningDraw, EphemeralStart = item.EphemeralStart, BattlefieldStart = item.BattlefieldStart, LocationDamage = item.LocationDamage, SpellContext = item.SpellContext, RecastContext = item.RecastContext, AfterPlayRecycle = item.AfterPlayRecycle, RecycledUnit = item.RecycledUnit, PlayCost = item.PlayCost, DepartedTokenTargets = item.DepartedTokenTargets, EmpowerInteraction = item.EmpowerInteraction, RecycleMightActivation = item.RecycleMightActivation, SelfMightActivation = item.SelfMightActivation, LegendPlayCost = item.LegendPlayCost, UnitEventMovementBattlefield = item.UnitEventMovementBattlefield, TimingAlias = item.TimingAlias, UnitEvent = item.UnitEvent, SimpleActivation = item.SimpleActivation, NativeUnitActivation = item.NativeUnitActivation, SelfMoveSourceGeneration = item.SelfMoveSourceGeneration })
 
             .ToArray();
     }
@@ -1702,6 +1714,9 @@ public sealed partial record ResolutionResult(
     string? ErrorCode = null)
 {
     internal long? TimelineTick { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ReceiptSummary? RestoredReceipt { get; init; }
+    public sealed record ReceiptSummary(int SnapshotCount, int PromptCount, long? Step, string[] EventKinds);
     public long ServerTick => TimelineTick ?? State.Tick;
     public bool IsDuplicate { get; init; }
     public bool SuppressDuplicateReplay { get; init; }
@@ -1892,7 +1907,7 @@ public sealed partial record ResolutionResult(
         return string.Equals(state.Status, MatchStatuses.InProgress, StringComparison.Ordinal)
             && state.PendingBattleResult is null
             && !CoreRuleEngine.IsBattleAwaitingCombatStart(state)
-            && string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
+            && CoreRuleEngine.IsBattlefieldTaskPhase(state)
             && string.Equals(state.TimingState, TimingStates.NeutralOpen, StringComparison.Ordinal)
             && state.PendingPayment is null
             && state.PendingHandChoice is null
@@ -2411,6 +2426,7 @@ public sealed partial record ResolutionResult(
 
     private static Dictionary<string, object?> BuildCardObjectSnapshotView(
         MatchState state,
+        BattleState battle,
         string objectId,
         string viewerPlayerId)
     {
@@ -2452,6 +2468,7 @@ public sealed partial record ResolutionResult(
             ["ownerId"] = cardObject.OwnerId,
             ["controllerId"] = cardObject.ControllerId
         };
+        if (SnapshotCombatDamage(state, battle, cardObject) is int damage) view["combatDamage"] = damage;
         if (cardObject.GrantedTags is { Count: > 0 } grantedTags) view["grantedTags"] = grantedTags.ToArray();
         if (FieldObjectTypeRules.HasUnitType(cardObject)) view["boonCount"] = BoonRules.Count(cardObject);
         if (cardObject.MightCounterCount > 0 && MightCounterRules.PublicUnit(cardObject, location))
@@ -2583,6 +2600,7 @@ internal static partial class ActionPromptBuilder
         string? UnsupportedReason)
     {
         internal RunePaymentReachability? PowerReachability { get; init; }
+        internal IReadOnlyDictionary<string, string[]>? AdditionalCostChoiceIdsByTargetObjectId { get; init; }
         internal bool HasAlternativeCost { get; init; }
         internal int AvailableMana { get; init; }
         internal int AvailableManaWithPaymentResources { get; init; }
@@ -2623,7 +2641,8 @@ internal static partial class ActionPromptBuilder
         IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>>? AzirArmamentReattachChoicesByTargetObjectId = null,
         string? AbilityInstanceId = null, string? CopyEquipmentObjectId = null,
         IReadOnlyList<ActionPromptChoiceDto>? AdditionalCostChoices = null, int RequiredAdditionalCostChoiceCount = 0,
-        int AvailableMana = 0, int AvailableManaWithPaymentResources = 0);
+        int AvailableMana = 0, int AvailableManaWithPaymentResources = 0,
+        bool MovesToExhaustedCostUnit = false);
 
     private sealed record LegendActionPromptRequirement(
         string SourceObjectId,
@@ -2641,7 +2660,6 @@ internal static partial class ActionPromptBuilder
         IReadOnlyList<string> RequiredOptionalCosts,
         string TimingLabel,
         bool ExhaustsSource,
-        bool ResolvesImmediately,
         bool Composable,
         string? UnsupportedReason,
         int PowerCost = 0,
@@ -2743,6 +2761,11 @@ internal static partial class ActionPromptBuilder
         public const string FriendlyEphemeralFieldObjects = "FRIENDLY_EPHEMERAL_FIELD_OBJECTS";
     }
 
+    // CN 403–405: choosing targets precedes payment. Keep the action names in the window ID for saved commands.
+    internal static bool IsPrematureTriggerResource(MatchState state, string action) =>
+        state.PendingCardChoice?.ChoiceWindow == "TRIGGER_CONFIRMATION"
+        && action is CommandTypes.TapRune or CommandTypes.RecycleRune or CommandTypes.ActivateAbility or CommandTypes.LegendAct;
+
     private static ActionPromptCandidateDto BuildCandidate(
         MatchState state,
         string playerId,
@@ -2815,6 +2838,7 @@ internal static partial class ActionPromptBuilder
                     && string.Equals(state.Status, MatchStatuses.InProgress, StringComparison.Ordinal)
                     && state.Seats.ContainsKey(playerId)))
             && !string.Equals(action, "WAIT", StringComparison.Ordinal)
+            && !IsPrematureTriggerResource(state, action)
             && hasRequiredChoices;
         var commandTemplate = CommandTemplateFor(action);
         if (action == CommandTypes.ActivateAbility && commandTemplate is not null
@@ -2870,7 +2894,8 @@ internal static partial class ActionPromptBuilder
             var steps = new List<ActionPromptSelectionStepDto>();
             var returnUnit = payment.LegalPaymentChoiceIds.Any(id => id.StartsWith(CoreRuleEngine.ReturnLocalUnitPaymentPrefix, StringComparison.Ordinal));
             AddSelectionStep(steps, "target", returnUnit ? "选择返手单位并支付，或放弃技能" : payment.PaymentWindow == CoreRuleEngine.RuleChoiceWindow ? state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.RuneRecycleSelectionKind ? "选择一枚符文回收" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.HandToDeckCardChoiceKind ? "选择一张手牌放入主牌堆" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.HandToDeckPositionChoiceKind ? "选择主牌堆顶部或底部" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.RegisteredLegendChoiceKind ? "选择加入传奇区域的传奇" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.ControlledLegendChoiceKind ? "选择你控制的一名传奇，使其变为活跃状态" : state.PendingRuleChoice?.Request.Kind == "TOKEN_HASTE_PAYMENT" ? "为即将打出的单位支付急速费用，或不支付" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.ResourceConversionAmountKind ? "选择本次资源转换的数量，确认前不横置或支付" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.ImposedMovementPaymentKind ? "支付此次移动的施加费用；可先获得资源或放弃此次移动" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.ModeInstructionPaymentKind ? payment.Reason : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.InstructionPowerPaymentKind ? "结算时选择符能数量；可先获得资源或支付 0" : state.PendingRuleChoice?.Request.Kind == "OPTIONAL_SPELL_CONTROL_PAYMENT" ? "结算中支付符能或尝试无效化" : state.PendingRuleChoice?.Request.Kind == "COUNTER_TARGET_MANA_PAYMENT" ? "支付法力保留法术，或不支付" : state.PendingRuleChoice?.Request.Kind == "SPELL_CHOICE_REMAKE" ? "修改目标或模式，再确认全部合法；可保留全部原选择" : state.PendingRuleChoice?.Request.Kind == "DECK_OBSERVATION_BANISH" ? state.DeckObservationView?.Public == true ? "选择是否放逐当前展示的牌" : "选择是否放逐当前查看的牌" : state.PendingRuleChoice?.Request.Kind == "MOVEMENT_SELECTION" ? "选择要移动的单位" : state.PendingRuleChoice?.Request.Kind == "MOVEMENT_DESTINATION" ? "选择要移动到的战场" : state.PendingRuleChoice?.Request.Kind == "DECK_REFLEXIVE_CREATE" ? "创建强化技能，或跳过": state.PendingRuleChoice?.Request.Kind == "ATTACHMENT_COPY_SELECTION" ? "选择复制单位" : state.PendingRuleChoice?.Request.Kind == "PRIVATE_HAND_DISCARD" ? "选择弃置的手牌" : state.PendingRuleChoice?.Request.Kind is "DESTRUCTION_REPLACEMENT" or "DESTRUCTION_REPLACEMENT_POWER_PAYMENT" ? "选择替换对象与支付方式，或不替换" : "做出选择" : payment.PaymentWindow == CoreRuleEngine.TemperedPaymentWindow ? "支付装配费用，或确认无法支付" : "支付或放弃此效果", true,
-                returnUnit || payment.PaymentWindow is CoreRuleEngine.RuleChoiceWindow or CoreRuleEngine.TemperedPaymentWindow or CoreRuleEngine.MightyCostWindow or "TRIGGER_PAYMENT" ? PendingPaymentChoiceDtos(state, payment) : [new("PAY", payment is { ManaCost: > 0, PowerCost: > 0 } ? $"支付 {payment.ManaCost} 法力 + {payment.PowerCost} 符能"
+                returnUnit || CoreRuleEngine.GraveyardPlayConfirmationCard(state, payment) is not null
+                    || payment.PaymentWindow is CoreRuleEngine.RuleChoiceWindow or CoreRuleEngine.TemperedPaymentWindow or CoreRuleEngine.MightyCostWindow or "TRIGGER_PAYMENT" ? PendingPaymentChoiceDtos(state, payment) : [new("PAY", payment is { ManaCost: > 0, PowerCost: > 0 } ? $"支付 {payment.ManaCost} 法力 + {payment.PowerCost} 符能"
                     : payment.ManaCost > 0 ? $"支付 {payment.ManaCost} 法力" : $"支付 {payment.PowerCost} 符能"), new("DECLINE", "放弃此效果")]);
             if (payment.PaymentWindow == CoreRuleEngine.MightyCostWindow) {
                 var resources = PendingPaymentResourceChoiceDtos(state, payment);
@@ -3025,12 +3050,12 @@ internal static partial class ActionPromptBuilder
         foreach (var behavior in PlayCardPromptBehaviorsForSource(state, playerId, source))
         {
             var condition = PromptTargetCountConditionApplies(state, playerId, behavior, source);
-            var count = PromptMaxTargetCount(state, playerId, behavior, condition);
+            var count = PromptMaxTargetCount(state, playerId, behavior, condition, source);
             var destination = behavior.PlaysSourceToBaseAsUnit || behavior.PlaysSourceToBaseAsEquipment
                 ? "BATTLEFIELD:" + behavior.StandbyPlayFrom!.Battlefield.ObjectId : StandbyReactionDestination;
             var mode = string.IsNullOrEmpty(behavior.Mode) ? StandbyReactionMode : behavior.Mode;
-            var targets = BuildPlayCardTargets(state, playerId, behavior, source,
-                (chosen, ward) => CoreRuleEngine.CostsNothingToPlay(state, playerId, behavior, source, chosen, ward), firstOnly: false);
+            var targets = BuildPlayCardTargets(state, playerId, behavior, source, null, firstOnly: false,
+                freeReveal: (chosen, ward) => CoreRuleEngine.CostsNothingToPlay(state, playerId, behavior, source, chosen, ward));
             // Without a list of combinations no target changes the price, so one look at it is enough.
             if (!targets.HasSelection || targets.Selections.Count == 0
                 && !CoreRuleEngine.CostsNothingToPlay(state, playerId, behavior, source, [], 0)) continue;
@@ -3374,7 +3399,8 @@ internal static partial class ActionPromptBuilder
                                 "让友方单位变为休眠状态以支付技能费用", [id[CoreRuleEngine.ExhaustFriendlyUnitOptionalCostPrefix.Length..]])
                             : new ActionPromptChoiceDto(id, "摧毁" + ObjectChoice(state, id[CoreRuleEngine.DestroyFriendlyPermanentAdditionalCostPrefix.Length..], "费用").Label,
                                 "摧毁友方物体以支付技能费用", [id[CoreRuleEngine.DestroyFriendlyPermanentAdditionalCostPrefix.Length..]])).ToArray() : null,
-                RequiredAdditionalCostChoiceCount: CoreRuleEngine.SimpleActivationHasAdditionalCost(ability) ? 1 : 0);
+                RequiredAdditionalCostChoiceCount: CoreRuleEngine.SimpleActivationHasAdditionalCost(ability) ? 1 : 0,
+                MovesToExhaustedCostUnit: ability.SimpleEffect?.MovesToExhaustedCostUnit == true);
             foreach (var instance in AttachedRuleTextRules.ActivatedInstances(state, cardObject, ability))
             {
                 var copyId = instance.Origin is null ? null : instance.Id;
@@ -3474,9 +3500,6 @@ internal static partial class ActionPromptBuilder
                 requiredCosts,
                 LegendActionTimingLabel(ability.TimingKind),
                 true,
-                !CoreRuleEngine.IsLegendAttachmentEffect(ability.EffectKind) && !CoreRuleEngine.IsLegendDuelMovementEffect(ability.EffectKind)
-                    && !CoreRuleEngine.IsLegendUnitKeywordEffect(ability.EffectKind) && !CoreRuleEngine.IsLegendUnitEffect(ability.EffectKind)
-                    && !CoreRuleEngine.IsLegendEquipmentReadyEffect(ability.EffectKind) && !CoreRuleEngine.IsLegendDiscardDrawEffect(ability.EffectKind),
                 true,
                 null,
                 ability.PowerCost,
@@ -4082,6 +4105,8 @@ internal static partial class ActionPromptBuilder
                 && CoreRuleEngine.EffectPlayPermanentTargetAllowed(state, objectId, behavior)
                 && CoreRuleEngine.StandbyTargetAllowed(state, behavior, objectId, targetIndex)
                 && CoreRuleEngine.IsMovementEquipmentCandidate(state, playerId, behavior, objectId, targetIndex)
+                && (behavior.CommandedMovement is not { } commanded || commanded.FirstTargetIndex != targetIndex
+                    || CoreRuleEngine.CommandedMovementDestinations(state, playerId, commanded, objectId).Count > 0)
                 && (!behavior.RequiresMovementThisTurn
                     || state.CardObjects.TryGetValue(objectId, out var moved) && moved.MovementCountThisTurn > 0)
                 && (!behavior.MovesTargetsToChosenLocation || !CoreRuleEngine.IsChosenMovementTargetIndex(behavior, targetIndex)
@@ -4338,13 +4363,8 @@ internal static partial class ActionPromptBuilder
         IReadOnlyList<ActionPromptChoiceDto>? paymentResourceChoices = null)
     {
         var ignoresAllCosts = CoreRuleEngine.EffectPlayIgnoresAllCosts(state, playerId);
-        var runePool = state.RunePools.TryGetValue(playerId, out var currentPool)
-            ? currentPool
-            : RunePool.Empty;
         paymentResourceChoices ??= PlayCardPaymentResourceChoicesForBehavior(state, playerId, behavior, sourceObjectId,
-            PlayCardTargets(state, playerId, behavior, sourceObjectId).MaximumMana);
-        var paymentResourcePowerByTrait = PlayCardPaymentResourcePowerByTrait(state, paymentResourceChoices);
-        var effectivePowerWithRecycle = new RunePaymentReachability(runePool, paymentResourcePowerByTrait).MaximumTotal;
+            MaximumPlayCost(state, playerId, behavior, sourceObjectId, PlayCardTargets(state, playerId, behavior, sourceObjectId)));
         var experience = state.PlayerExperience.TryGetValue(playerId, out var currentExperience)
             ? currentExperience
             : 0;
@@ -4399,18 +4419,18 @@ internal static partial class ActionPromptBuilder
                 $"本回合已确认打出实际支付至少{alternative.MinimumPaidMana}法力的法术；额外费用和增减费照常处理"));
 
         var reductionChoiceIds = new HashSet<string>(StringComparer.Ordinal);
-        void AddReductionChoices(IReadOnlyList<ActionPromptChoiceDto> reductions)
+        void AddReductions(IReadOnlyList<string> ids)
         {
-            foreach (var reduction in reductions)
+            foreach (var reduction in CoreRuleEngine.PromptOptionalCostReductions(state, playerId, behavior, sourceObjectId, ids, reductionGroups))
                 if (reductionChoiceIds.Add(reduction.Id)) choices.Add(reduction);
         }
-        var echoReachability = new RunePaymentReachability(runePool, paymentResourcePowerByTrait);
+
+        bool Offered(int mana = 0, int power = 0, string trait = "", EchoCostRules.Cost? echo = null)
+            => CanCoverMinimumPlayCost(state, playerId, behavior, sourceObjectId, mana, power, trait, echo);
         foreach (var battlefieldCost in CoreRuleEngine.BattlefieldUnitPlayCostChoices(state, playerId, behavior))
         {
             choices.Add(battlefieldCost);
-            CoreRuleEngine.CanOfferOptionalCostWithReductions(state, playerId, behavior, sourceObjectId,
-                [battlefieldCost.Id], runePool, out var reductionChoices, reductionGroups, echoReachability);
-            AddReductionChoices(reductionChoices);
+            AddReductions([battlefieldCost.Id]);
         }
         if (!ignoresAllCosts)
         {
@@ -4447,14 +4467,7 @@ internal static partial class ActionPromptBuilder
         foreach (var echo in EchoCostRules.SupportsRepeatResolution(behavior) ? EchoCostRules.Available(state, playerId, behavior) : [])
         {
             var mana = Math.Max(0, echo.Mana - echoReduction);
-            var echoGeneric = (long)echo.GenericPower + CoreRuleEngine.SourceReplayPowerCost(state, playerId);
-            var canPayEcho = echoGeneric <= int.MaxValue
-                && CoreRuleEngine.CanReachPlayPowerCost(state, playerId, behavior, echoReachability,
-                    (int)echoGeneric, echo.TypedPower, EchoCostRules.PrintedCosts([echo]));
-            var reduced = CoreRuleEngine.CanOfferOptionalCostWithReductions(state, playerId, behavior,
-                sourceObjectId, [echo.Id], runePool, out var reductionChoices, reductionGroups, echoReachability);
-            if (!ignoresAllCosts && !reduced && (PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId, mana) < PromptMinimumManaCost(state, playerId, behavior, sourceObjectId, mana)
-                || !canPayEcho)) continue;
+            if (!Offered(mana, echo: echo)) continue;
             var parts = new List<string>();
             if (mana > 0) parts.Add($"{mana} 法力");
             if (echo.GenericPower > 0) parts.Add($"{echo.GenericPower} 任意符能");
@@ -4468,40 +4481,32 @@ internal static partial class ActionPromptBuilder
             var reason = echo.PrintedCardNo is null ? "卡牌回响；每项可支付一次" : "授予回响；支付完整基础费用";
             if (echoReduction > 0 && echo.Mana > 0) reason += $"；已减免 {Math.Min(echoReduction, echo.Mana)} 法力";
             choices.Add(new ActionPromptChoiceDto(echo.Id, $"{origin}：{(parts.Count > 0 ? string.Join(" + ", parts) : "免费")}", reason));
-            AddReductionChoices(reductionChoices);
+            AddReductions([echo.Id]);
         }
 
         foreach (var haste in CardPermissionKeywordRules.HasteReadyCostChoices(behavior))
         {
             var hasteReadyPowerTrait = haste.Value;
-            var reduced = CoreRuleEngine.CanOfferOptionalCostWithReductions(state, playerId, behavior,
-                sourceObjectId, [haste.Key], runePool, out var reductionChoices, reductionGroups, echoReachability);
-            if (!ignoresAllCosts && !reduced && (CoreRuleEngine.HasOptionalUnitPaymentSelection(behavior)
-                ? AffordableOptionalSacrificePlayCosts(state, playerId, behavior, sourceObjectId,
-                    behavior.HasteReadyManaCost, behavior.HasteReadyPowerCost, hasteReadyPowerTrait).Count == 0
-                : !CanPayHasteReadyCost(state, playerId, runePool, paymentResourcePowerByTrait,
-                    behavior, sourceObjectId, hasteReadyPowerTrait))) continue;
+            if (!Offered(behavior.HasteReadyManaCost, behavior.HasteReadyPowerCost, hasteReadyPowerTrait)) continue;
             var powerLabel = string.IsNullOrWhiteSpace(hasteReadyPowerTrait)
                 ? $"{behavior.HasteReadyPowerCost} 符能"
                 : $"{behavior.HasteReadyPowerCost} {RuneTraitLabel(hasteReadyPowerTrait)}符能";
             choices.Add(new ActionPromptChoiceDto(
                 haste.Key,
                 $"急速活跃：额外支付 {behavior.HasteReadyManaCost} 法力 / {powerLabel}"));
-            AddReductionChoices(reductionChoices);
+            AddReductions([haste.Key]);
         }
 
         if (CanPromptSourceReadyOptionalCost(state, playerId, behavior))
         {
             var sourceReadyTrait = RuneTrait.Normalize(behavior.SourceReadyAdditionalPowerTrait);
             var id = $"SPEND_POWER:{sourceReadyTrait}:{behavior.SourceReadyAdditionalPowerCost}";
-            var reduced = CoreRuleEngine.CanOfferOptionalCostWithReductions(state, playerId, behavior,
-                sourceObjectId, [id], runePool, out var reductionChoices, reductionGroups, echoReachability);
-            if (ignoresAllCosts || CanPaySourceReadyOptionalCost(state, playerId, runePool, paymentResourcePowerByTrait, behavior) || reduced)
+            if (Offered(0, behavior.SourceReadyAdditionalPowerCost, sourceReadyTrait))
             {
                 choices.Add(new ActionPromptChoiceDto(id,
                     $"{behavior.DisplayName}活跃：支付 {behavior.SourceReadyAdditionalPowerCost} {RuneTraitLabel(sourceReadyTrait)}符能",
                     SourceReadyOptionalCostReason(behavior.SourceReadyConditionKind)));
-                AddReductionChoices(reductionChoices);
+                AddReductions([id]);
             }
         }
 
@@ -4518,26 +4523,22 @@ internal static partial class ActionPromptBuilder
         if (behavior.SourceBoonAdditionalManaCost > 0)
         {
             var id = $"SPEND_MANA:{behavior.SourceBoonAdditionalManaCost}";
-            var reduced = CoreRuleEngine.CanOfferOptionalCostWithReductions(state, playerId, behavior,
-                sourceObjectId, [id], runePool, out var reductionChoices, reductionGroups, echoReachability);
-            if (ignoresAllCosts || PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId, behavior.SourceBoonAdditionalManaCost) >= PromptMinimumManaCost(state, playerId, behavior, sourceObjectId, behavior.SourceBoonAdditionalManaCost) || reduced)
+            if (Offered(behavior.SourceBoonAdditionalManaCost))
             {
                 choices.Add(new ActionPromptChoiceDto(id, $"额外支付 {behavior.SourceBoonAdditionalManaCost} 法力：给予我增益",
                     $"{behavior.DisplayName}的可选额外费用"));
-                AddReductionChoices(reductionChoices);
+                AddReductions([id]);
             }
         }
 
         if (behavior.OptionalPowerModifier is { } modifier)
         {
             var id = CoreRuleEngine.OptionalPowerModifierCostId(modifier);
-            var reduced = CoreRuleEngine.CanOfferOptionalCostWithReductions(state, playerId, behavior,
-                sourceObjectId, [id], runePool, out var reductionChoices, reductionGroups, echoReachability);
-            if (CanPayPlayPowerCosts(state, playerId, runePool, paymentResourcePowerByTrait, behavior, modifier.PowerCost, modifier.Trait) || reduced)
+            if (Offered(0, modifier.PowerCost, modifier.Trait))
             {
                 choices.Add(new ActionPromptChoiceDto(id, $"额外支付 {modifier.PowerCost} {RuneTraitLabel(modifier.Trait)}符能：第一目标本回合战力 +{modifier.Amount}",
                     $"{behavior.DisplayName}的可选额外费用"));
-                AddReductionChoices(reductionChoices);
+                AddReductions([id]);
             }
         }
 
@@ -4545,14 +4546,12 @@ internal static partial class ActionPromptBuilder
         {
             var sourceDrawPowerTrait = RuneTrait.Normalize(behavior.SourceDrawAdditionalPowerTrait);
             var id = $"SPEND_POWER:{sourceDrawPowerTrait}:{behavior.SourceDrawAdditionalPowerCost}";
-            var reduced = CoreRuleEngine.CanOfferOptionalCostWithReductions(state, playerId, behavior,
-                sourceObjectId, [id], runePool, out var reductionChoices, reductionGroups, echoReachability);
-            if (ignoresAllCosts || CanPaySourceDrawOptionalPowerCost(state, playerId, runePool, paymentResourcePowerByTrait, behavior) || reduced)
+            if (Offered(0, behavior.SourceDrawAdditionalPowerCost, sourceDrawPowerTrait))
             {
                 choices.Add(new ActionPromptChoiceDto(id,
                     $"额外支付 {behavior.SourceDrawAdditionalPowerCost} {RuneTraitLabel(sourceDrawPowerTrait)}符能：抽 {behavior.SourceDrawCountIfOptionalPowerCostPaid} 张牌",
                     $"{behavior.DisplayName}的可选额外费用"));
-                AddReductionChoices(reductionChoices);
+                AddReductions([id]);
             }
         }
 
@@ -4560,22 +4559,18 @@ internal static partial class ActionPromptBuilder
         {
             var sourceReadyPowerTrait = RuneTrait.Normalize(behavior.SourceReadyPowerModifierAdditionalPowerTrait);
             var id = $"SPEND_POWER:{sourceReadyPowerTrait}:{behavior.SourceReadyPowerModifierAdditionalPowerCost}";
-            var reduced = CoreRuleEngine.CanOfferOptionalCostWithReductions(state, playerId, behavior,
-                sourceObjectId, [id], runePool, out var reductionChoices, reductionGroups, echoReachability);
-            if (ignoresAllCosts || CanPaySourceReadyPowerModifierOptionalCost(state, playerId, runePool, paymentResourcePowerByTrait, behavior) || reduced)
+            if (Offered(0, behavior.SourceReadyPowerModifierAdditionalPowerCost, sourceReadyPowerTrait))
             {
                 choices.Add(new ActionPromptChoiceDto(id,
                     $"额外支付 {behavior.SourceReadyPowerModifierAdditionalPowerCost} {RuneTraitLabel(sourceReadyPowerTrait)}符能：活跃并本回合战力 +{behavior.SourceReadyPowerModifierAmount}",
                     $"{behavior.DisplayName}的可选额外费用"));
-                AddReductionChoices(reductionChoices);
+                AddReductions([id]);
             }
         }
 
-        if (CanPromptTargetEffectAdditionalCost(state, playerId, runePool, paymentResourcePowerByTrait, behavior, sourceObjectId))
+        if (CanPromptTargetEffectAdditionalCost(state, playerId, behavior, sourceObjectId))
         {
-            CoreRuleEngine.CanOfferOptionalCostWithReductions(state, playerId, behavior, sourceObjectId,
-                TargetEffectAdditionalCostIds(behavior), runePool, out var reductionChoices, reductionGroups, echoReachability);
-            AddReductionChoices(reductionChoices);
+            AddReductions(TargetEffectAdditionalCostIds(behavior));
             var targetEffectPowerTrait = RuneTrait.Normalize(behavior.TargetEffectAdditionalPowerTrait);
             if (behavior.TargetEffectAdditionalManaCost > 0)
             {
@@ -4644,7 +4639,7 @@ internal static partial class ActionPromptBuilder
     {
         var pool = state.RunePools.GetValueOrDefault(playerId, RunePool.Empty);
         var mana = PromptMinimumManaCost(state, playerId, behavior, sourceObjectId);
-        if (mana == 0 && !OptionalManaCostsThatMayBePaid(state, playerId, behavior, sourceObjectId).Any()
+        if (MaximumPlayCost(state, playerId, behavior, sourceObjectId).Mana == 0
             && pool.TotalStoredPower < int.MaxValue) return [];
         var maximumMana = AvailablePlayMana(state, pool, behavior)
             + Math.Min(2L + CoreRuleEngine.TapRunePaymentResourceActionIds(state, playerId).Count,
@@ -4657,8 +4652,9 @@ internal static partial class ActionPromptBuilder
             return legends.Where(choice => prices.Any(cost => maximumMana >= cost.Mana.Total
                 && RemainingPower(choice, PowerPaymentPurpose.PlayUnit).CanPay(cost.GenericPower, cost.TypedPower))).ToArray();
         }
-        return legends.Where(choice => CanPayPlayPowerCosts(state, playerId, choice.RemainingPool,
-            choice.RemainingRunePower, behavior, 0, "", choice.RemainingRuneCapacity)).ToArray();
+        return legends.Where(choice => CoreRuleEngine.CanReachPlayPowerCost(state, playerId, behavior,
+            RemainingPower(choice, PowerPaymentPurpose.PlayUnit), CoreRuleEngine.SourceReplayPowerCost(state, playerId),
+            new Dictionary<string, int>())).ToArray();
     }
 
     private static int PromptAvailableManaWithLuxSpellOnlyResource(
@@ -4676,7 +4672,7 @@ internal static partial class ActionPromptBuilder
         var available = PromptAvailableManaBeforeTap(state, playerId, behavior, sourceObjectId, manaToPay);
         // CN 164.2.a, 445.2.c: a voluntary legend activation must not
         // suppress the ordinary tap route, even if both cover the whole price.
-        if (available < manaToPay)
+        if (AvailablePlayMana(state, runePool, behavior) < manaToPay)
             available += CoreRuleEngine.TapRunePaymentResourceActionIds(state, playerId).Count;
         if (PlayLegendPayments(state, playerId, behavior, sourceObjectId).Count > 0)
             available += 2;
@@ -4698,64 +4694,33 @@ internal static partial class ActionPromptBuilder
             + PromptLuxSpellOnlyGeneratedMana(state, playerId, behavior, sourceObjectId, requiredMana);
     }
 
-    private static bool ShouldOfferTapRunePaymentResource(
-        MatchState state,
-        string playerId,
-        CardBehaviorDefinition behavior,
-        string? sourceObjectId,
-        int targetMana)
+    // 上界只决定是否提供产费动作。按最贵落点和全部可叠加费用计算，不代选目标或可选减费。
+    private static (int Mana, long Power) MaximumPlayCost(MatchState state, string playerId,
+        CardBehaviorDefinition behavior, string? sourceObjectId, PlayTargetOptions? targets = null)
     {
-        if (CoreRuleEngine.TapRunePaymentResourceActionIds(state, playerId).Count == 0)
-            return false;
-
-        // A full-price destination or target group can still need a tap.
-        var baseMana = Math.Max(targetMana, PromptManaWithoutOptionalUnitPayment(state, playerId, behavior, sourceObjectId));
-        if (PromptAvailableManaBeforeTap(state, playerId, behavior, sourceObjectId, baseMana) < baseMana)
-            return true;
-
-        // Optional branches can add a mana component after the base cost has
-        // already been covered.  Keep the inline rune action available for
-        // those branches as well (for example, a haste-ready unit).
-        foreach (var extraMana in OptionalManaCostsThatMayBePaid(state, playerId, behavior, sourceObjectId))
-        {
-            if (extraMana <= 0)
-                continue;
-            var required = PromptManaWithoutOptionalUnitPayment(state, playerId, behavior, sourceObjectId, extraMana);
-            if (PromptAvailableManaBeforeTap(state, playerId, behavior, sourceObjectId, required) < required)
-                return true;
-        }
-
-        return false;
-    }
-
-    private static int PromptManaWithoutOptionalUnitPayment(
-        MatchState state, string playerId, CardBehaviorDefinition behavior, string? sourceObjectId, int extraMana = 0)
-        => CoreRuleEngine.HasOptionalUnitPaymentSelection(behavior)
-            ? CoreRuleEngine.CalculatePlayManaCost(state, playerId, behavior, extraMana, sourceObjectId: sourceObjectId,
-                destination: PromptPlayManaDestination(state, playerId, behavior, mostExpensiveDestination: true)).Total
-            : PromptMinimumManaCost(state, playerId, behavior, sourceObjectId, extraMana, mostExpensiveDestination: true);
-
-    private static IEnumerable<int> OptionalManaCostsThatMayBePaid(
-        MatchState state,
-        string playerId,
-        CardBehaviorDefinition behavior,
-        string? sourceObjectId)
-    {
-        if (behavior.HasteReadyManaCost > 0)
-            yield return behavior.HasteReadyManaCost;
-        if (behavior.SourceBoonAdditionalManaCost > 0)
-            yield return behavior.SourceBoonAdditionalManaCost;
-        if (behavior.TargetEffectAdditionalManaCost > 0)
-            yield return behavior.TargetEffectAdditionalManaCost;
-
-        if (EchoCostRules.SupportsRepeatResolution(behavior))
-        {
-            foreach (var echo in EchoCostRules.Available(state, playerId, behavior))
-            {
-                if (echo.Mana > 0)
-                    yield return echo.Mana;
-            }
-        }
+        if (CoreRuleEngine.EffectPlayIgnoresAllCosts(state, playerId)) return (0, 0);
+        var extra = behavior.HasteReadyManaCost + behavior.SourceBoonAdditionalManaCost + behavior.TargetEffectAdditionalManaCost;
+        var echoes = EchoCostRules.SupportsRepeatResolution(behavior) ? EchoCostRules.Available(state, playerId, behavior) : [];
+        var reduction = echoes.Count == 0 ? 0 : EchoCostRules.Reduction(state, playerId);
+        extra += echoes.Sum(cost => Math.Max(0, cost.Mana - reduction));
+        var mana = CoreRuleEngine.CalculatePlayManaCost(state, playerId, behavior, extra, sourceObjectId: sourceObjectId,
+            destination: PromptPlayManaDestination(state, playerId, behavior, mostExpensiveDestination: true)).Total;
+        // 822.1.b：同一张单位回基地免费，伏击到战场却可能需要支付反应牌增费。
+        var reaction = CoreRuleEngine.BattlefieldReactionPowerIncrease(state, playerId, behavior);
+        if (state.PendingEffectPlay is not null && behavior.PlaysSourceToBaseAsUnit && AmbushInteractionSpecRules.HasAmbush(behavior.CardNo))
+            foreach (var destination in CoreRuleEngine.EffectPlayDestinations(state, playerId, behavior))
+                reaction = Math.Max(reaction, CoreRuleEngine.BattlefieldReactionPowerIncrease(state, playerId,
+                    CoreRuleEngine.AmbushTimingBehavior(state, playerId, behavior, destination)));
+        var power = (long)PrintedPowerCostRules.ForPlay(behavior).Amount + CoreRuleEngine.SourceReplayPowerCost(state, playerId)
+            + reaction
+            + CoreRuleEngine.OpponentSpellCostIncreases(state, playerId, behavior).Power
+            + CoreRuleEngine.BattlefieldUnitPlayGrants(state, playerId, behavior).Sum(grant => grant.Ability.Amount)
+            + behavior.HasteReadyPowerCost + behavior.SourceDrawAdditionalPowerCost + behavior.SourceReadyAdditionalPowerCost
+            + behavior.SourceReadyPowerModifierAdditionalPowerCost + (behavior.OptionalPowerModifier?.PowerCost ?? 0)
+            + behavior.TargetEffectAdditionalPowerCost + (targets?.MaximumWard ?? 0) * (1L + echoes.Count)
+            + echoes.Sum(cost => cost.GenericPower + cost.TypedPower.Values.Sum()
+                + (cost.PrintedCardNo is { } card ? PrintedPowerCostRules.ForCard(card).Amount : 0));
+        return (mana, behavior.DamageAmountFromOptionalPowerCost || behavior.MayPayAnyAdditionalPower ? int.MaxValue : power);
     }
 
     private static int PromptLuxSpellOnlyGeneratedMana(
@@ -4808,12 +4773,12 @@ internal static partial class ActionPromptBuilder
         MatchState state,
         string playerId,
         CardBehaviorDefinition behavior,
-        string? sourceObjectId = null,
-        int targetMana = 0)
+        string? sourceObjectId,
+        (int Mana, long Power) maximum)
     {
-        if (CoreRuleEngine.EffectPlayIgnoresAllCosts(state, playerId)
-            || targetMana == 0 && !PlayCardBehaviorMayNeedPaymentResource(state, playerId, behavior, sourceObjectId)) return [];
-        IReadOnlyList<ActionPromptChoiceDto> tapChoices = ShouldOfferTapRunePaymentResource(state, playerId, behavior, sourceObjectId, targetMana)
+        if (maximum == (0, 0L)) return [];
+        var current = state.RunePools.GetValueOrDefault(playerId, RunePool.Empty);
+        IReadOnlyList<ActionPromptChoiceDto> tapChoices = maximum.Mana > AvailablePlayMana(state, current, behavior)
             ? CoreRuleEngine.TapRunePaymentResourceActionIds(state, playerId)
             .Select(id =>
             {
@@ -4842,19 +4807,9 @@ internal static partial class ActionPromptBuilder
     }
 
     private static IReadOnlyDictionary<string, int> PlayCardPaymentResourcePowerByTraitForBehavior(
-        MatchState state,
-        string playerId,
-        CardBehaviorDefinition behavior,
-        string? sourceObjectId = null)
-    {
-        if (!PlayCardBehaviorMayNeedPaymentResource(state, playerId, behavior, sourceObjectId))
-        {
-            return new Dictionary<string, int>(StringComparer.Ordinal);
-        }
-
-        return PlayCardPaymentResourcePowerByTrait(
-            state, PlayCardPaymentResourceChoicesForBehavior(state, playerId, behavior, sourceObjectId));
-    }
+        MatchState state, string playerId, CardBehaviorDefinition behavior, string? sourceObjectId)
+        => PlayCardPaymentResourcePowerByTrait(state, RecycleRunePaymentResourceChoices(state, playerId,
+            "回收符文获得符能", afterLegend: PlayLegendPayments(state, playerId, behavior, sourceObjectId).Count > 0));
 
     private static IReadOnlyDictionary<string, int> PlayCardPaymentResourcePowerByTrait(
         MatchState state,
@@ -4881,48 +4836,13 @@ internal static partial class ActionPromptBuilder
         return powerByTrait;
     }
 
-    private static bool CanPaySourceReadyPowerModifierOptionalCost(
-        MatchState state,
-        string playerId,
-        RunePool runePool,
-        IReadOnlyDictionary<string, int> paymentResourcePowerByTrait,
-        CardBehaviorDefinition behavior)
-    {
-        if (behavior.SourceReadyPowerModifierAdditionalPowerCost <= 0
-            || behavior.SourceReadyPowerModifierAmount == 0)
-        {
-            return false;
-        }
-
-        var sourceReadyPowerTrait = RuneTrait.Normalize(behavior.SourceReadyPowerModifierAdditionalPowerTrait);
-        if (string.IsNullOrWhiteSpace(sourceReadyPowerTrait))
-        {
-            return false;
-        }
-
-        return CanPayPlayPowerCosts(state, playerId, runePool, paymentResourcePowerByTrait, behavior,
-            behavior.SourceReadyPowerModifierAdditionalPowerCost, sourceReadyPowerTrait);
-    }
-
-    private static bool CanPromptTargetEffectAdditionalCost(
-        MatchState state,
-        string playerId,
-        RunePool runePool,
-        IReadOnlyDictionary<string, int> paymentResourcePowerByTrait,
-        CardBehaviorDefinition behavior,
-        string? sourceObjectId)
-    {
-        return (behavior.TargetEffectAdditionalManaCost > 0 || behavior.TargetEffectAdditionalPowerCost > 0)
-            && (CoreRuleEngine.EffectPlayIgnoresAllCosts(state, playerId)
-                || PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId, behavior.TargetEffectAdditionalManaCost)
-                    >= PromptMinimumManaCost(state, playerId, behavior, sourceObjectId, behavior.TargetEffectAdditionalManaCost)
-                && CanPayTargetEffectAdditionalPowerCost(state, playerId, runePool, paymentResourcePowerByTrait, behavior)
-                || CoreRuleEngine.CanOfferOptionalCostWithReductions(state, playerId, behavior, sourceObjectId,
-                    TargetEffectAdditionalCostIds(behavior), runePool, out _,
-                    powerReachability: new RunePaymentReachability(runePool, paymentResourcePowerByTrait)))
+    private static bool CanPromptTargetEffectAdditionalCost(MatchState state, string playerId,
+        CardBehaviorDefinition behavior, string? sourceObjectId)
+        => (behavior.TargetEffectAdditionalManaCost > 0 || behavior.TargetEffectAdditionalPowerCost > 0)
+            && CanCoverMinimumPlayCost(state, playerId, behavior, sourceObjectId, behavior.TargetEffectAdditionalManaCost,
+                behavior.TargetEffectAdditionalPowerCost, RuneTrait.Normalize(behavior.TargetEffectAdditionalPowerTrait))
             && (CoreRuleEngine.HasIndependentPermanentTargets(behavior)
                 || PromptTargetChoicesForIndex(state, playerId, behavior, 0, sourceObjectId).Count > 0);
-    }
 
     private static IReadOnlyList<string> TargetEffectAdditionalCostIds(CardBehaviorDefinition behavior)
     {
@@ -5286,7 +5206,6 @@ internal static partial class ActionPromptBuilder
             ["requiredOptionalCosts"] = requirement.RequiredOptionalCosts,
             ["timingLabel"] = requirement.TimingLabel,
             ["exhaustsSource"] = requirement.ExhaustsSource,
-            ["resolvesImmediately"] = requirement.ResolvesImmediately,
             ["composable"] = requirement.Composable,
             ["unsupportedReason"] = requirement.UnsupportedReason
         };
@@ -5356,6 +5275,15 @@ internal static partial class ActionPromptBuilder
             view["additionalCostChoices"] = requirement.AdditionalCostChoices;
             view["requiredAdditionalCostChoiceCount"] = requirement.RequiredAdditionalCostChoiceCount;
 
+            if (requirement.MovesToExhaustedCostUnit)
+            {
+                // 355.16：选定移动对象后，只能休眠另一名单位来支付费用。
+                view["additionalCostChoiceIdsByTargetObjectId"] = requirement.TargetChoicesByIndex["0"].ToDictionary(
+                    target => target.Id, target => (requirement.AdditionalCostChoices ?? [])
+                        .Where(cost => CoreRuleEngine.CanMoveWithExhaustCost(target.Id, cost.Id))
+                        .Select(cost => cost.Id).ToArray(), StringComparer.Ordinal);
+            }
+
             // Recycle-Might's graveyard card is presented in optionalCostChoices,
             // but the skill requires exactly one of those choices. Keep the
             // dedicated count in the prompt so clients can enforce that
@@ -5381,9 +5309,11 @@ internal static partial class ActionPromptBuilder
         if (requirement.AbilityInstanceId is not null)
         {
             view["abilityInstanceId"] = requirement.AbilityInstanceId;
-            view["abilityChoiceId"] = requirement.AbilityInstanceId;
-            view["copyEquipmentObjectId"] = requirement.CopyEquipmentObjectId;
+            view["abilityChoiceId"] = ActivationChoiceId(requirement);
         }
+        // Borrowed exhaust skills already encode the instance in abilityId.
+        if (requirement.CopyEquipmentObjectId is not null)
+            view["copyEquipmentObjectId"] = requirement.CopyEquipmentObjectId;
         if (P4ActivatedAbilityCatalog.TryGetByAbilityId(requirement.AbilityId, out var powerAbility)
             && powerAbility.Kind == ActivatedAbilityKinds.UnitPowerModifierUntilEndOfTurn)
         {
@@ -5474,7 +5404,7 @@ internal static partial class ActionPromptBuilder
 
         if (string.Equals(requirement.AbilityId, P4ActivatedAbilityCatalog.GatekeeperMaduliMoveAbilityId, StringComparison.Ordinal))
         {
-            view["targetScope"] = "enemy-controlled-battlefield-with-lower-enemy-unit-power";
+            view["targetScope"] = "enemy-controlled-battlefield";
             view["movePolicy"] = "move-source-to-target-battlefield";
             view["timingPolicy"] = "open-main-representative";
             view["stackPolicy"] = "ordinary-stack-item-before-move";
@@ -5548,11 +5478,13 @@ internal static partial class ActionPromptBuilder
     {
         var targetCountConditionApplies = PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
         var minTargetCount = PromptMinTargetCount(state, playerId, behavior, targetCountConditionApplies);
-        var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, targetCountConditionApplies);
+        var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, targetCountConditionApplies, sourceObjectId);
         var targetScope = PromptTargetScopeForBehavior(behavior);
         var targets = PlayCardTargets(state, playerId, behavior, sourceObjectId);
         var targetChoices = targets.Choices;
         var legalSelections = targets.Selections;
+        var limits = DistributionTargetLimits(state, playerId, behavior, targetChoices);
+        if (limits is not null) maxTargetCount = limits.Values.DefaultIfEmpty().Max();
         var targetChoicesByIndex = Enumerable.Range(0, maxTargetCount)
             .ToDictionary(
                 targetIndex => targetIndex.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -5584,7 +5516,8 @@ internal static partial class ActionPromptBuilder
         var sourceBalances = PaymentCostRules.AvailablePowerSources(runePool, powerPurpose);
         var showPowerSources = runePool.UnitOrEquipmentPlayOnlyPower > 0 || sourceBalances.Count > 1;
         runePool = PaymentCostRules.PowerPoolForPurpose(runePool, powerPurpose);
-        var paymentResourceChoices = PlayCardPaymentResourceChoicesForBehavior(state, playerId, behavior, sourceObjectId, targets.MaximumMana);
+        var maximumCost = MaximumPlayCost(state, playerId, behavior, sourceObjectId, targets);
+        var paymentResourceChoices = PlayCardPaymentResourceChoicesForBehavior(state, playerId, behavior, sourceObjectId, maximumCost);
         var paymentResourcePowerByTrait = PlayCardPaymentResourcePowerByTrait(state, paymentResourceChoices);
         var paymentResourcePowerByChoice = PlayCardPaymentResourcePowerByChoice(state, playerId, paymentResourceChoices);
         var availablePowerByTrait = PlayCardAvailablePowerByTrait(
@@ -5594,6 +5527,9 @@ internal static partial class ActionPromptBuilder
             runePool,
             paymentResourcePowerByTrait);
         var destinationChoices = PlayCardDestinationChoicesForBehavior(state, playerId, behavior, sourceObjectId);
+        if (behavior.CommandedMovement is { } commanded)
+            destinationChoicesByTargetObjectId = targetChoices[commanded.FirstTargetIndex].ToDictionary(choice => choice.Id,
+                choice => CoreRuleEngine.CommandedMovementDestinations(state, playerId, commanded, choice.Id), StringComparer.Ordinal);
         if (behavior.MovesFriendlyEquipmentToChosenBattlefield && destinationChoices is not null)
         {
             // The second target is also the declared destination.
@@ -5655,11 +5591,8 @@ internal static partial class ActionPromptBuilder
 
         // A base-power waiver removes both the amount shown to the client and its traits.
         var printedPower = PrintedPowerCostRules.ForCard(behavior.IgnorePrintedPowerCost ? "" : behavior.CardNo);
-        var availableManaWithResources = hasOptionalUnitPayment
-            ? PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId,
-                requiredMana: PromptManaWithoutOptionalUnitPayment(state, playerId, behavior, sourceObjectId))
-            : PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId,
-                requiredMana: Math.Max(minimumManaCost, targets.MaximumMana));
+        var availableManaWithResources = PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId,
+            requiredMana: maximumCost.Mana);
         // A timed permission offers a normal play directly from banishment without a pending effect.
         var sourceZone = state.PendingEffectPlay?.SourceZone ?? (state.ObjectLocations.GetValueOrDefault(sourceObjectId)?.Zone == "BANISHED"
             ? "BANISHED"
@@ -5690,6 +5623,8 @@ internal static partial class ActionPromptBuilder
             ["modeLabel"] = PlayCardModeLabel(behavior.Mode),
             ["manaCost"] = behavior.ManaCost,
             ["minimumManaCost"] = minimumManaCost,
+            ["minimumPowerCost"] = printedGenericCost + printedTypedCost.Values.Sum(),
+            ["minimumPowerCostByTrait"] = printedTypedCost,
             ["minimumPrintedPowerShortfall"] = printedPowerShortfall,
             ["printedPowerCost"] = printedPower.Amount,
             ["effectPlayReason"] = behavior.AppliedSelfGraveyardPlay is not null ? "从废牌堆支付卡牌指定的替代费用打出" : behavior.AppliedFlowCost is not null ? "流转：从废牌堆支付替代基础费用打出；离开结算链时改为放逐" : behavior.StandbyPlayFrom is not null ? "从待命打出：免基础费用，额外费用另计；遵守原战场限制" : state.PendingEffectPlay is { } effectPlay ? CoreRuleEngine.EffectPlayReason(effectPlay) : null,
@@ -5717,7 +5652,7 @@ internal static partial class ActionPromptBuilder
             {
                 // These are the choices needed if the player includes this mode.
                 var conditionApplies = PromptTargetCountConditionApplies(state, playerId, mode, sourceObjectId);
-                var maximum = PromptMaxTargetCount(state, playerId, mode, conditionApplies);
+                var maximum = PromptMaxTargetCount(state, playerId, mode, conditionApplies, sourceObjectId);
                 var deferred = CoreRuleEngine.IsDeferredDeckChoice(mode);
                 return new Dictionary<string, object?>
                 {
@@ -5755,12 +5690,14 @@ internal static partial class ActionPromptBuilder
             ["composable"] = true,
             ["unsupportedReason"] = string.Empty
         };
+        if (targets.TargetPayment is not null) requirement["targetPayment"] = targets.TargetPayment;
         if (manaCostByDestination is not null)
             requirement["manaCostByDestination"] = manaCostByDestination;
         // 820.2.a：额外执行的那次可以另选，网页按选中的费用逐次再问。
         var repeatCosts = CoreRuleEngine.SeparateRepeatCosts(behavior, optionalCostChoices.Select(choice => choice.Id));
         if (repeatCosts.Count > 0) requirement["repeatCostChoiceIds"] = repeatCosts;
         if (behavior.RequiresDistinctRepeatModes) requirement["requiresDistinctRepeatModes"] = true;
+        if (limits is not null) requirement["maxTargetCountByFirstTargetObjectId"] = limits;
         if (behavior.AnyNumberOfTargets && CoreRuleEngine.HasTargetGroupConstraint(behavior))
         {
             // The client can filter a prefix without enumerating all valid target sets.
@@ -5942,7 +5879,10 @@ internal static partial class ActionPromptBuilder
                 .Where(choice => fields.Any(field => choice.Id == "BATTLEFIELD:" + field.Id)).ToArray();
         }
         if (state.PendingEffectPlay is not null && (behavior.PlaysSourceToBaseAsUnit || behavior.PlaysSourceToBaseAsEquipment))
-            return CoreRuleEngine.EffectPlayDestinations(state, playerId, behavior).Select(id => new ActionPromptChoiceDto(id, id == "BASE" ? "基地" : state.PendingEffectPlay.RevealedHand is not null ? "效果指定战场" : BattlefieldLocationLabel(state, id["BATTLEFIELD:".Length..]))).ToArray();
+            return CoreRuleEngine.EffectPlayDestinations(state, playerId, behavior)
+                .Where(id => sourceObjectId is null || !behavior.PlaysSourceToBaseAsUnit || !AmbushInteractionSpecRules.HasAmbush(behavior.CardNo)
+                    || EvaluatePromptPlayCosts(state, playerId, CoreRuleEngine.AmbushTimingBehavior(state, playerId, behavior, id), sourceObjectId))
+                .Select(id => new ActionPromptChoiceDto(id, id == "BASE" ? "基地" : state.PendingEffectPlay.RevealedHand is not null ? "效果指定战场" : BattlefieldLocationLabel(state, id["BATTLEFIELD:".Length..]))).ToArray();
 
         if (!behavior.PlaysSourceToBaseAsUnit && !CoreRuleEngine.IsDeployedEquipment(behavior))
         {
@@ -6104,6 +6044,12 @@ public sealed partial class MatchSession : IMatchSession
         IMatchPlayerStore playerStore,
         MatchSessionOptions options,
         TimeProvider? timeProvider = null)
+        : this(roomId, ruleEngine, journal, playerStore, options, timeProvider, null)
+    {
+    }
+
+    internal MatchSession(string roomId, IRuleEngine ruleEngine, IMatchJournal journal, IMatchPlayerStore playerStore,
+        MatchSessionOptions options, TimeProvider? timeProvider, long? initialSeed)
     {
         this.timeProvider = timeProvider;
         RoomId = roomId;
@@ -6118,7 +6064,7 @@ public sealed partial class MatchSession : IMatchSession
         ConstructedSeriesDecks.RequireOptions(this.options);
         state = MatchState.Create(roomId) with
         {
-            Seed = CreatePrivateOpeningSeed(),
+            Seed = initialSeed ?? CreatePrivateOpeningSeed(),
             SessionOptions = this.options == MatchSessionOptions.Default ? null : this.options
         };
         openingSeed = state.Seed;
@@ -6184,7 +6130,8 @@ public sealed partial class MatchSession : IMatchSession
         TimeProvider? timeProvider = null,
         MatchClockDto? restoredClock = null,
         IReadOnlyList<string>? enteredMatchmakingSeats = null,
-        IReadOnlyDictionary<string, long>? restoredRankedPlayerElapsedTicks = null)
+        IReadOnlyDictionary<string, long>? restoredRankedPlayerElapsedTicks = null,
+        MatchSession? replayed = null)
     {
         this.timeProvider = timeProvider ?? (restoredClock is null ? null : TimeProvider.System);
         RuleInputIdentity.RequireCurrentState(restoredState);
@@ -6260,6 +6207,20 @@ public sealed partial class MatchSession : IMatchSession
             var restoredCache = command.CommandType == TournamentGameLossDecision.CommandType ? tournamentDecisions : intentCache;
             var restoredKey = command.CommandType == TournamentGameLossDecision.CommandType
                 ? command.ClientIntentId : $"{command.PlayerId}:{command.ClientIntentId}";
+            // Copy only the caller's receipt from the verified replay, never the old board or event payloads.
+            if (command.CommandType != TournamentGameLossDecision.CommandType
+                && replayed is not null && replayed.intentCache.TryGetValue(restoredKey, out var cached))
+            {
+                var original = cached.Result;
+                var batch = original.EventMessages.FirstOrDefault(m => m.PlayerId == command.PlayerId);
+                var kinds = batch?.Payload is IReadOnlyList<GameEvent> visible ? visible.Select(e => e.Kind).ToArray() : [];
+                result = result with
+                {
+                    IsDuplicate = true,
+                    TimelineTick = command.CompletedTick,
+                    RestoredReceipt = new(original.Snapshots.Count, original.Prompts.Count, batch?.EventPosition?.Step, kinds)
+                };
+            }
             restoredCache[restoredKey] = new CachedResolution(
                 command.CommandType,
                 InputFingerprint(command.RawCommand, command.TypedCommand ?? TypedCommandInput.Parameterless(command.CommandType)),
@@ -6400,7 +6361,8 @@ public sealed partial class MatchSession : IMatchSession
             timeProvider,
             lastAccepted?.Clock,
             recovery.MatchmakingSeatsEntered,
-            lastAccepted?.RankedPlayerElapsedTicks);
+            lastAccepted?.RankedPlayerElapsedTicks,
+            replayed);
         // A new game in a series starts a fresh clock. Skip rejected commands with no checkpoint.
         if (state.Status == MatchStatuses.InProgress)
         {
@@ -6667,7 +6629,7 @@ public sealed partial class MatchSession : IMatchSession
                 if (!MatchesPresentInput(rawCommand, commandType, typedInput))
                     return Rejected(state, "行动请求输入不一致或格式无效。", ErrorCodes.InvalidPayload);
 
-                return RewindAllowed ? cached.Result with { IsDuplicate = true } : cached.Result;
+                return cached.Result with { IsDuplicate = true };
             }
 
             if (!HasCanonicalPresentRawEnvelope(rawCommand, "DEV_SEED_SCENARIO"))
@@ -6754,7 +6716,7 @@ public sealed partial class MatchSession : IMatchSession
                 if (!MatchesPresentInput(rawCommand, "SUBMIT_DECK", typedInput))
                     return Rejected(state, "行动请求输入不一致或格式无效。", ErrorCodes.InvalidPayload);
 
-                return RewindAllowed ? cached.Result with { IsDuplicate = true } : cached.Result;
+                return cached.Result with { IsDuplicate = true };
             }
 
             if (!HasCanonicalPresentRawEnvelope(rawCommand, "SUBMIT_DECK"))
@@ -6895,7 +6857,7 @@ public sealed partial class MatchSession : IMatchSession
                 if (!MatchesPresentInput(rawCommand, "READY", typedInput))
                     return Rejected(state, "行动请求输入不一致或格式无效。", ErrorCodes.InvalidPayload);
 
-                return RewindAllowed ? cached.Result with { IsDuplicate = true } : cached.Result;
+                return cached.Result with { IsDuplicate = true };
             }
 
             if (!HasCanonicalPresentRawEnvelope(rawCommand, "READY"))
@@ -6909,13 +6871,17 @@ public sealed partial class MatchSession : IMatchSession
                 throw new MatchSessionException(ErrorCodes.MatchFinished, "对局已经结束，不能准备。");
             }
 
-            if (TryRejectStalePrompt(state, normalizedPlayerId, rawCommand, out var promptRejection))
+            // Registration can change before restart. Keep the rejection tied to the original intent.
+            async ValueTask<ResolutionResult> RecordReadyRejectionAsync(ResolutionResult rejected)
             {
-                promptRejection = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, "READY", rawCommand,
-                    typedInput, promptRejection, cancellationToken).ConfigureAwait(false);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, promptRejection);
-                return promptRejection;
+                rejected = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, "READY", rawCommand,
+                    typedInput, rejected, cancellationToken).ConfigureAwait(false);
+                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
+                return rejected;
             }
+
+            if (TryRejectStalePrompt(state, normalizedPlayerId, rawCommand, out var promptRejection))
+                return await RecordReadyRejectionAsync(promptRejection).ConfigureAwait(false);
 
             if (state.Status == MatchStatuses.InProgress)
             {
@@ -6935,8 +6901,7 @@ public sealed partial class MatchSession : IMatchSession
                 && state.CityOpening?.FirstPlayerId is null)
             {
                 var rejected = Rejected(state, "请等待双方登记卡组，确定先后手与随机战场后再完成备牌。", ErrorCodes.PhaseNotAllowed);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
-                return rejected;
+                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
             }
 
             if (!state.PlayerDecklists.ContainsKey(normalizedPlayerId)
@@ -6946,30 +6911,26 @@ public sealed partial class MatchSession : IMatchSession
                     state,
                     "正式卡组房间需要先提交合法卡组才能准备。",
                     ErrorCodes.InvalidDeck);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
-                return rejected;
+                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
             }
 
             if (RoomMatchSeries.Enabled(options) && RoomMatchSeries.Current(state)?.Phase != MatchSeriesPhase.SubmittingDecks)
             {
                 var rejected = Rejected(state, "请先完成先后手选择。", ErrorCodes.PhaseNotAllowed);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
-                return rejected;
+                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
             }
 
             if (ConstructedSeriesDecks.Enabled(state) && ConstructedSeriesDecks.Selected(state, normalizedPlayerId) is null)
             {
                 var rejected = Rejected(state, "请先选择本局战场。", ErrorCodes.PhaseNotAllowed);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
-                return rejected;
+                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
             }
 
             if (ConstructedSeriesDecks.Enabled(state)
                 && CityOpeningRules.MaySideboardInSeries(state) && !ConstructedSeriesDecks.BothSelected(state))
             {
                 var rejected = Rejected(state, "请等待双方选定战场后再准备。", ErrorCodes.PhaseNotAllowed);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
-                return rejected;
+                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
             }
 
             if (options.DeckFormat != OfficialDeckFormat.CoreRules)
@@ -6986,8 +6947,7 @@ public sealed partial class MatchSession : IMatchSession
                             owner != normalizedPlayerId
                                 ? "对手的卡组需要更新。"
                                 : $"卡组需要更新：{string.Join("；", errors)}", ErrorCodes.InvalidDeck);
-                        intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
-                        return rejected;
+                        return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
                     }
                 }
             }
@@ -7059,6 +7019,9 @@ public sealed partial class MatchSession : IMatchSession
             if (events.Count > 0)
                 result = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, "READY", rawCommand, typedInput,
                     result, cancellationToken).ConfigureAwait(false);
+            else
+                // A second ready click still publishes live views even though it adds no journal entry.
+                result = ProjectRewindResult(result, rewindFrame, includeTargets: true);
             intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, result);
             return result;
         }
@@ -7114,14 +7077,11 @@ public sealed partial class MatchSession : IMatchSession
                 if (!MatchesPresentInput(rawCommand, command.CmdType, typedInput))
                     return Rejected(state, "行动请求输入不一致或格式无效。", ErrorCodes.InvalidPayload);
 
-                var renamed = CacheContainsRenamedPlayer(cached.Result);
-                return RewindAllowed || MatchMode is MatchModes.Ranked or MatchModes.Tournament || command is UnreadyCommand or SetStopAtEveryWindowCommand or DraftPickCommand || renamed
-                    ? cached.Result with
-                    {
-                        IsDuplicate = true,
-                        SuppressDuplicateReplay = renamed
-                    }
-                    : cached.Result;
+                return cached.Result with
+                {
+                    IsDuplicate = true,
+                    SuppressDuplicateReplay = CacheContainsRenamedPlayer(cached.Result)
+                };
             }
 
             if (!HasCanonicalPresentRawEnvelope(rawCommand, command.CmdType))
@@ -7204,7 +7164,7 @@ public sealed partial class MatchSession : IMatchSession
             {
                 result = promptRejection;
             }
-            else if (TryRejectUnavailablePromptAction(state, normalizedPlayerId, command, rawCommand, out var unavailablePromptRejection))
+            else if (TryRejectUnavailablePromptAction(state, normalizedPlayerId, command, rawCommand, out var unavailablePromptRejection, replayAcceptedCommand))
             {
                 result = unavailablePromptRejection;
             }

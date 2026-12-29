@@ -217,7 +217,7 @@ public static class PreconstructedDeckCatalog
         var mainDeck = new List<string> { championCardNo };
         var nameCounts = new Dictionary<string, int>(StringComparer.Ordinal)
         {
-            [champion.CardName] = 1
+            [OfficialCardSourceIdentityGroups.DisplayName(champion)] = 1
         };
         foreach (var cardNo in requiredMainDeckCardNos)
         {
@@ -233,19 +233,18 @@ public static class PreconstructedDeckCatalog
             }
 
             mainDeck.Add(cardNo);
-            nameCounts[requiredCard.CardName] = nameCounts.TryGetValue(requiredCard.CardName, out var current)
-                ? current + 1
-                : 1;
+            var name = OfficialCardSourceIdentityGroups.DisplayName(requiredCard);
+            nameCounts[name] = nameCounts.GetValueOrDefault(name) + 1;
         }
 
         foreach (var card in implementedLowCurveUnits)
         {
+            var name = OfficialCardSourceIdentityGroups.DisplayName(card);
             while (mainDeck.Count < OfficialDeckValidator.MinimumMainDeckCount
-                && (!nameCounts.TryGetValue(card.CardName, out var count)
-                    || count < OfficialDeckValidator.DefaultMaxCopiesByName))
+                && nameCounts.GetValueOrDefault(name) < OfficialDeckValidator.DefaultMaxCopiesByName)
             {
                 mainDeck.Add(card.CardNo);
-                nameCounts[card.CardName] = nameCounts.TryGetValue(card.CardName, out var current) ? current + 1 : 1;
+                nameCounts[name] = nameCounts.GetValueOrDefault(name) + 1;
             }
 
             if (mainDeck.Count >= OfficialDeckValidator.MinimumMainDeckCount)
@@ -292,10 +291,11 @@ public static class PreconstructedDeckCatalog
                 throw new InvalidOperationException($"Required preconstructed battlefield '{cardNo}' is not a battlefield.");
             }
 
-            if (!selectedNames.Add(requiredCard.CardName))
+            var name = OfficialCardSourceIdentityGroups.DisplayName(requiredCard);
+            if (!selectedNames.Add(name))
             {
                 throw new InvalidOperationException(
-                    $"Required preconstructed battlefield '{cardNo}' duplicates battlefield name '{requiredCard.CardName}'.");
+                    $"Required preconstructed battlefield '{cardNo}' duplicates battlefield name '{name}'.");
             }
 
             selected.Add(requiredCard);
@@ -303,7 +303,7 @@ public static class PreconstructedDeckCatalog
 
         foreach (var card in catalog.Cards
             .Where(card => string.Equals(card.CardCategoryName, "战场", StringComparison.Ordinal))
-            .GroupBy(card => card.CardName, StringComparer.Ordinal)
+            .GroupBy(OfficialCardSourceIdentityGroups.DisplayName, StringComparer.Ordinal)
             .Select(group => group.OrderBy(card => card.CardNo, StringComparer.Ordinal).First())
             .OrderBy(card => card.CardNo, StringComparer.Ordinal))
         {
@@ -312,7 +312,7 @@ public static class PreconstructedDeckCatalog
                 break;
             }
 
-            if (!selectedNames.Add(card.CardName))
+            if (!selectedNames.Add(OfficialCardSourceIdentityGroups.DisplayName(card)))
             {
                 continue;
             }

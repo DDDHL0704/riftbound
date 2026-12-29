@@ -102,6 +102,41 @@ public sealed class EndDeckPlayTests
         Assert.Contains(OfficialInsightAndSpellLockTests.Errors(state),e=>e.Contains("delayed end-step"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MountTargonOffersOpposingRunesUnlessResumingAnOldChoice(bool legacy)
+    {
+        var initial = RadGearTestPosition.Put(PeakPosition(), "RIVAL", "VEN·R01", "P2", "BASE");
+        initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
+            ["RIVAL"] = initial.CardObjects["RIVAL"] with { IsExhausted = true } } };
+        var game = new VenBasicFlowSpellTests.Driver(initial);
+        await game.Act("P1", new MoveUnitCommand("HOST", "BASE", "BATTLEFIELD:F", []));
+        while (game.State.FocusPlayerId is { } focus) await game.Act(focus, new PassFocusCommand());
+        await game.Top();
+        while (game.State.FocusPlayerId is { } after) await game.Act(after, new PassFocusCommand());
+        await game.Act("P1", new EndTurnCommand());
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Contains("RIVAL", choice.LegalObjectIds);
+        if (legacy)
+        {
+            // Older windows kept friendly runes in base order.
+            var saved = game.State with { PendingCardChoice = choice with { LegalObjectIds = RuneIds, ContextObjectIds = RuneIds } };
+            game = new VenBasicFlowSpellTests.Driver(Assert.IsType<MatchState>(ResumedMatchState.In("peak-resumed", saved)));
+        }
+        await game.ColdCheckpoint();
+        if (legacy)
+            await RadGearTestPosition.Reject(game.State, "P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["RIVAL"]));
+        var id = legacy ? RuneIds[0] : "RIVAL";
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [id]));
+        Assert.True(game.State.CardObjects[id].IsExhausted);
+        await game.Top();
+        Assert.Contains(game.Events(), e => e.Event.Kind == "RUNE_READIED"
+            && Equals(e.Event.Payload.GetValueOrDefault("sourceObjectId"), "F")
+            && ((IEnumerable<string>)e.Event.Payload["objectIds"]!).Contains(id));
+        await game.Replay();
+    }
+
     [Fact]
     public async Task ActualUnopposedConquestCreatesTheDelayOnlyAfterItsRespondableAbilityResolves()
     {

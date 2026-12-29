@@ -16,11 +16,11 @@ public sealed class LegacyPiltovanDemolisherTests
     private static async Task<OfficialCard> Print()
     {
         var preview = await OfficialCardCatalogLoader.LoadFromFileAsync(
-            Path.Combine(AppContext.BaseDirectory, "Fixtures", "lgc.en-US.json"));
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "lgc.json"));
         return Assert.Single(preview.Cards, c => c.CardNo == No);
     }
 
-    // fest-12.jpg. One placement, both printed types. As I enter does not queue a skill.
+    // LGC 095. One placement, both printed types. As I enter does not queue a skill.
     private static PreviewCardScope Open(OfficialCard print) => new(print,
         new(No, print.CardName, print.Energy!.Value, Effect, 0, 0,
             PlaysSourceToBaseAsUnit: true, SourceUnitPower: print.Power!.Value, SourceUnitTags: "法盾3")
@@ -44,12 +44,14 @@ public sealed class LegacyPiltovanDemolisherTests
     public async Task ReviewedPrintIsUnavailableOutsideItsScope()
     {
         var print = await Print();
-        Assert.Equal("Piltovan Demolisher", print.CardName);
+        Assert.Equal("皮城爆破机", print.CardName);
         Assert.Equal(["单位", "装备"], print.CardCategoryNameList);
         Assert.Equal(13, print.Power);
         Assert.Equal(13, print.Energy);
-        Assert.Equal("You may play me to any battlefield.\nAs I enter, put two +1 [Might] counters on me for each friendly gear that died this turn.\n"
-            + "[Deflect 3] (Opponents must pay [A] [A] [A] to choose me with a spell or ability.)\nI can’t move from battlefields.", print.CardEffect);
+        Assert.Equal("你可以选择将我打出到任意战场。\n"
+            + "我进场时，在本回合内每有一件友方装备被摧毁，便在我身上放置两个+1{{S}}计数标。\n"
+            + "{{法盾3}}（对手必须支付{{A}}{{A}}{{A}}，才能将我选为法术或技能的目标。）\n"
+            + "我无法从战场移动。", print.CardEffect);
         var initial = Position(print);
         var command = new PlayCardCommand("UNIT", No, []);
         await Reject(initial, "P1", command);

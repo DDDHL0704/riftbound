@@ -185,7 +185,7 @@ public sealed partial class SealedSubmittedOpeningTests
         Assert.Empty(result.Events);
         Assert.Equal(before, MatchStateHasher.Hash(result.State));
         var repeat = await run.Live.SubmitDeckAsync("alice", "forged-pool", forged, raw, default);
-        Assert.Same(result, repeat);
+        Assert.Equal(result with { IsDuplicate = true }, repeat);
         await run.Cold();
         var coldRepeat = await run.Live.SubmitDeckAsync("alice", "forged-pool", forged, raw, default);
         Assert.False(coldRepeat.Accepted);
@@ -401,7 +401,7 @@ public sealed partial class SealedSubmittedOpeningTests
             {
                 tokens[player] = (await Live.ReconnectPlayerAsync(player, tokens[player], default)).ReconnectToken;
                 Assert.Equal(MatchStateHasher.HashValue(frame.PlayerViews[player].Snapshot),
-                    MatchStateHasher.HashValue(Live.SnapshotFor(player) with { RewindTargets = null }));
+                    MatchStateHasher.HashValue(Live.SnapshotFor(player) with { RewindTargets = null, RewindTargetCount = null, LastRewindTargetStep = null }));
                 if (reorderRecoveryObjects)
                 {
                     Assert.Equal(JsonSerializer.Serialize(original.PlayerViews[player].Snapshot, Json),

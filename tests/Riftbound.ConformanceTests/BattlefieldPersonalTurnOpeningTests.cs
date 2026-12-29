@@ -37,7 +37,7 @@ public sealed class BattlefieldPersonalTurnOpeningTests
         await game.PassResponses();
         Assert.Equal(1, game.State.PlayerScores[second]);
         Assert.Equal(6, game.State.PlayerZones[second].Base.Count);
-        await game.Replay();
+        await game.ReplayWithColdRestarts();
     }
 
     private static void AssertGloryArenaWaitingForResponses(BattlefieldOpening game, string turnPlayer, string priority)
@@ -76,6 +76,6 @@ public sealed class BattlefieldPersonalTurnOpeningTests
         Assert.Equal(1, game.State.PlayerScores[first]);
         Assert.Contains(game.LatestEvents, e => e.Kind == "BATTLEFIELD_HELD"
             && Equals(e.Payload.GetValueOrDefault("battlefieldObjectId"), field));
-        await game.Replay();
+        await game.ReplayWithColdRestarts();
     }
 }

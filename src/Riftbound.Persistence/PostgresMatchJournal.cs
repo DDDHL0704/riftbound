@@ -129,7 +129,7 @@ public sealed class PostgresMatchJournal(NpgsqlDataSource dataSource) : IMatchRo
                 last_event_sequence = greatest(matches.last_event_sequence, excluded.last_event_sequence),
                 rules_audit_status = excluded.rules_audit_status,
                 rules_evidence = excluded.rules_evidence,
-                updated_at = now()
+                updated_at = case when @accepted then excluded.updated_at else matches.updated_at end
             where matches.rule_inputs = excluded.rule_inputs
               and matches.ruleset_version = excluded.ruleset_version
               and matches.faq_version = excluded.faq_version
@@ -138,6 +138,7 @@ public sealed class PostgresMatchJournal(NpgsqlDataSource dataSource) : IMatchRo
         await using var command = new NpgsqlCommand(sql, connection, transaction);
         command.Parameters.AddWithValue("match_id", entry.RoomId);
         command.Parameters.AddWithValue("seed", entry.OpeningSeed.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("accepted", entry.Accepted);
         command.Parameters.AddWithValue("status", entry.AuthoritativeState.Status);
         command.Parameters.AddWithValue("current_tick", entry.CompletedTick);
         command.Parameters.AddWithValue("last_event_sequence", entry.CompletedEventSequence);

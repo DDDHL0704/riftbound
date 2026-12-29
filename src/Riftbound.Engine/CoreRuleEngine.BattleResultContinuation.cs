@@ -54,8 +54,6 @@ public sealed partial class CoreRuleEngine
             result = QueueUnitPlayMight(state, result);
             result = QueueSivirRuneRecycles(result);
             result = QueueRecycledCardBoons(result);
-            if (result.State.RuleTextModeUses is { } uses && uses.TurnNumber != result.State.TurnNumber)
-                result = result with { State = result.State with { RuleTextModeUses = null } };
             result = QueueReflexiveDuels(RecordDeathObservers(state, RecordDelayedDestruction(state, RecordDamageDestruction(state, RecordAttachmentObservers(state, RecordMovementObservers(ApplyNestedDestructionContinuations(result)))))));
             var collected = QueueTempered(state, RecordDrawTriggers(state, ResolveImmediateResourceTriggers(state, ApplyFriendlyEquipmentStaticPowerRecompute(
                 QueueUnitEntryTriggers(state, QueueCreatedTokenReady(QueueReflexiveCopies(QueueBattlefieldReturnTriggers(QueueDeathRevealTriggers(QueueInsightEventTriggers(FinalizeTokenDepartures(state, result)))))))))));
@@ -81,6 +79,8 @@ public sealed partial class CoreRuleEngine
             // including a checked target intent supplied in the same command.
             collected = RecordCardPlayHistory(state, collected);
             collected = StampNewTriggerQueueTimes(state, collected);
+            // CN 317.2.f: retire the resolved skill before expiry clears its grant and consumption.
+            collected = RecordUnitEventTurnPlayHistory(state, collected);
             var completed = RecordCardPlayHistory(state, RefreshRuleDerivedKeywordLayers(ApplyObjectContinuity(state,
                 PrepareTriggerConfirmation(AdvanceTurnStartSequence(AdvanceEndStep(AdvanceObservedDeckPlays(PrepareTriggerConfirmation(PublishPendingTriggers(CaptureDeathTriggerSources(state,
                     RecordCombatMightSourceLocations(state, RecordDistributionSourceLocations(state, collected))))))))))));
@@ -325,9 +325,8 @@ public sealed partial class CoreRuleEngine
             state = state with { UntilEndOfTurnEffects = state.UntilEndOfTurnEffects
                 .Where(effect => effect != BattlefieldTaskMarkers.BattleSkipped(continuation.BattlefieldId)
                     && effect != BattlefieldTaskMarkers.SpellDuelCompleted(continuation.BattlefieldId)).ToArray() };
-        var advance = AdvancePendingBattlefieldTasksAfterStateChange(state, continuation.AttackingPlayerId, result.State);
-        events.AddRange(advance.Events);
-        return Rebuild(advance.State, events);
+        // CN 468.7.c, 323.4/9: collect expiry deaths and their triggers before StartDuelAfterChain checks the next battle.
+        return Rebuild(state, events);
 
         ResolutionResult Rebuild(MatchState next, IReadOnlyList<GameEvent> allEvents)
             => result with { State = next, Events = allEvents, Snapshots = ResolutionResult.BuildSnapshots(next), Prompts = BuildCorePrompts(next) };

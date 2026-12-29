@@ -72,12 +72,13 @@ public sealed partial class CoreRuleEngine
             ? Math.Max(0, p.Value - reduction) : p.Value, StringComparer.Ordinal);
     }
 
-    // The spell must have Flow and come from the graveyard, whichever of its prices is paid.
+    // CN 829.2: a spell keeps Flow even when the effect supplies a different price.
     private static IEnumerable<CardBehaviorDefinition> FlowSpellCostReducers(MatchState state, string player,
         CardBehaviorDefinition behavior, string? sourceObjectId)
     {
         if (!IsSpellPlayBehavior(behavior) || behavior.AppliedFlowCost is null && (sourceObjectId is null
-                || FlowPlayBehaviors(state, player, sourceObjectId, behavior).All(b => b.AppliedFlowCost is null))) yield break;
+                || !IsGraveyardSpell(state, player, sourceObjectId, behavior)
+                || behavior.FlowCost is null && !CurrentFlowGrants(state, player, sourceObjectId).Any())) yield break;
         foreach (var id in PublicStaticAuraSourceObjectIds(state.PlayerZones))
         {
             if (!state.CardObjects.TryGetValue(id, out var card) || card.IsFaceDown

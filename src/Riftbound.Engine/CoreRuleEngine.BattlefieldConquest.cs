@@ -196,7 +196,7 @@ public sealed partial class CoreRuleEngine
 
         var own = state.PlayerZones[player];
         var runes = own.Base.Where(id => state.CardObjects.TryGetValue(id, out var rune)
-            && !rune.IsFaceDown && IsRuneObject(id, rune)
+            && !rune.IsFaceDown && IsRuneObject(rune)
             && SourceObjectControlledByPlayerOrLegacyOwned(rune, player)).ToArray();
         if (runes.Length == 0) return result;
 

@@ -128,12 +128,23 @@ class HeldNextUnitReadyBoonAuditTests(unittest.TestCase):
                 try: self.assertEqual('missing', self.status())
                 finally: self.sources.files[path] = original
 
+    def test_skill_retirement_must_precede_end_step_expiry(self):
+        path = 'src/Riftbound.Engine/CoreRuleEngine.BattleResultContinuation.cs'
+        original = self.sources.files[path]
+        record = 'collected = RecordUnitEventTurnPlayHistory(state, collected);'
+        later = 'completed = QueueSelfActionObservers(collected.State, completed);'
+        self.assertIn(later, original)
+        self.sources.files[path] = original.replace(record, '').replace(later, record + '\n' + later)
+        try: self.assertEqual('missing', self.status())
+        finally: self.sources.files[path] = original
+
     def test_original_receipts_and_private_origin_projection_are_required(self):
         for filename,token in [('CoreRuleEngine.UnitEventTurnPlayGrants.cs','"UNIT_EVENT_TURN_PLAY_GRANT_CREATED"'),
                 ('CoreRuleEngine.UnitEventTurnPlayGrants.cs','"UNIT_EVENT_TURN_PLAY_GRANT_USED"'),
                 ('CoreRuleEngine.UnitEventTurnPlayGrants.cs','"UNIT_EVENT_TURN_PLAY_SKILL_CAPTURED"'),
                 ('CoreRuleEngine.UnitEventTurnPlayGrants.cs','"UNIT_EVENT_TURN_PLAY_SKILL_RETIRED"'),
-                ('CoreRuleEngine.cs','RecordUnitEventTurnPlayHistory(state,'),
+                ('CoreRuleEngine.cs','CollectResolutionEffects(state, RecordContests(state, result, intent.PlayerId))'),
+                ('CoreRuleEngine.BattleResultContinuation.cs','RecordUnitEventTurnPlayHistory(state, collected)'),
                 ('MatchRecovery.UnitEventTurnPlayGrants.cs','CurrentGameAcceptedEventBoundary(state, commands, events)'),
                 ('MatchRecovery.UnitEventTurnPlayGrants.cs','expectedSkills.SetEquals('),
                 ('MatchRecovery.UnitEventTurnPlayGrants.cs','CoreRuleEngine.TimingCaptureHash(context, origin.TimingAlias)'),

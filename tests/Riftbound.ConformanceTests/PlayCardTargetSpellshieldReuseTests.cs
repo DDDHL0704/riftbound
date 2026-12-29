@@ -82,7 +82,7 @@ public sealed class PlayCardTargetSpellshieldReuseTests
         var state = WithWard(Put(Create(), "SPELL", Rain, "P1", "HAND"));
         state = RadUnitEffectTestFixture.Place(state, "ALLY", "P1", "GRAVEYARD");
         var command = new PlayCardCommand("SPELL", Rain, Enumerable.Repeat("ENEMY", 6).ToArray());
-        AssertUnavailable(Budget(state, 7, 14));
+        Assert.Equal(["ENEMY"], Ids(Row(Budget(state, 7, 14)), 0));
         await Reject(Budget(state, 7, 14), "P1", command);
         var game = new Driver(Budget(state, 7, 15));
         Assert.Equal(["ENEMY"], Ids(Row(game.State), 0));
@@ -116,7 +116,7 @@ public sealed class PlayCardTargetSpellshieldReuseTests
         var row = Row(game.State);
         var pairs = row.GetProperty("legalTargetSelections").Deserialize<string[][]>()!;
         Assert.Contains(pairs, pair => pair.SequenceEqual(mixed));
-        Assert.DoesNotContain(pairs, pair => pair.SequenceEqual(twice));
+        Assert.Contains(pairs, pair => pair.SequenceEqual(twice));
         Assert.Equal(["ALLY", "ENEMY", "PORO"], Ids(row, 0));
         Assert.Equal(["ALLY", "ENEMY", "PORO"], Ids(row, 1));
         await Reject(game.State, "P1", new PlayCardCommand("SPELL", Starfall, twice));
@@ -134,9 +134,37 @@ public sealed class PlayCardTargetSpellshieldReuseTests
     }
 
     [Fact]
-    public async Task BellowsFiltersUnaffordableWardAndStillPlaysOnTwoUnitsAtTheSameBase()
+    public async Task StarfallPricesBothDifferentWardedUnitsTogether()
     {
-        // An object on Haisu cannot waive Ward for a group in the opponent's base.
+        var state = Put(Create(), "SPELL", Starfall, "P1", "HAND");
+        state = Put(state, "SECOND", "OGN·219/298", "P2", "BASE");
+        state = Put(state, "MONUMENT", "SFD·104/221", "P2", "BASE");
+        var cast = new PlayCardCommand("SPELL", Starfall, ["ENEMY", "SECOND"]);
+        var shortByOne = Budget(state, 2, 3);
+        var choices = Row(shortByOne).GetProperty("legalTargetSelections").Deserialize<string[][]>()!;
+        Assert.Contains(choices, pair => pair.SequenceEqual(["ENEMY", "ALLY"]));
+        Assert.Contains(choices, pair => pair.SequenceEqual(["ALLY", "SECOND"]));
+        Assert.Contains(choices, pair => pair.SequenceEqual(cast.TargetObjectIds));
+        var quote = new CoreRuleEngine().PreviewPlayCard(shortByOne, "P1", new("starfall", "prompt", shortByOne.Tick, cast));
+        Assert.True(quote.IsValid, quote.Message);
+        Assert.False(quote.CanPay);
+        Assert.Equal(2, quote.Cost!.GenericPower);
+        Assert.Equal(1, quote.Cost.MissingPower);
+        await Reject(shortByOne, "P1", cast);
+
+        var game = new Driver(Budget(state, 2, 4));
+        await game.PlayQuoted("P1", cast);
+        Assert.Equal(2, Assert.Single(game.Events(), e => e.Event.Kind == "COST_PAID").Event.Payload["spellshieldTaxPower"]);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        await game.ColdCheckpoint();
+        await game.Top();
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task BellowsKeepsPotentialWardExemptionButStillChecksLocations()
+    {
+        // The picker may assume an exemption. Only the actual targets decide whether it applies.
         var state = WithWard(Put(Create("VEN·158"), "SPELL", Bellows, "P1", "HAND"));
         state = Put(state, "ON-HAISU", "OGN·219/298", "P1", "BATTLEFIELD", "BF");
         state = Put(state, "LEFT", "OGN·219/298", "P2", "BASE");
@@ -146,12 +174,12 @@ public sealed class PlayCardTargetSpellshieldReuseTests
         var row = Row(prompt);
         Assert.Empty(row.GetProperty("legalTargetSelections").EnumerateArray());
         var play = Assert.Single(prompt.Candidates!, c => c.Enabled && c.Action == CommandTypes.PlayCard);
-        Assert.DoesNotContain(play.Targets!, choice => choice.Id == "ENEMY");
-        Assert.Equal(["ALLY", "LEFT", "ON-HAISU", "RIGHT"], Ids(row, 0));
-        Assert.Equal(["LEFT", "RIGHT"], Ids(row, 1));
-        Assert.Empty(Ids(row, 2));
+        Assert.Contains(play.Targets!, choice => choice.Id == "ENEMY");
+        Assert.Equal(["ALLY", "ENEMY", "LEFT", "ON-HAISU", "RIGHT"], Ids(row, 0));
+        Assert.Equal(["ENEMY", "LEFT", "RIGHT"], Ids(row, 1));
+        Assert.Equal(["ENEMY", "LEFT", "RIGHT"], Ids(row, 2));
         var places = row.GetProperty("destinationChoicesByTargetObjectId");
-        Assert.False(places.TryGetProperty("ENEMY", out _));
+        Assert.Equal("BASE:P2", places.GetProperty("ENEMY")[0].GetProperty("id").GetString());
         Assert.Equal("BASE:P2", places.GetProperty("LEFT")[0].GetProperty("id").GetString());
         Assert.Equal("BASE:P2", places.GetProperty("RIGHT")[0].GetProperty("id").GetString());
 
