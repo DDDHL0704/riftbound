@@ -17,7 +17,7 @@ public sealed partial class CoreRuleEngine
         => cost.StartsWith(BattlefieldUnitPlayCostPrefix, StringComparison.Ordinal);
 
     internal static IEnumerable<(CardObjectState Field, StaticAbilitySpec Ability)> BattlefieldUnitPlayGrants(
-        MatchState state, string player, CardBehaviorDefinition behavior)
+        MatchState state, string player, CardBehaviorDefinition behavior, string? promptSource = null)
     {
         if (!behavior.PlaysSourceToBaseAsUnit) yield break;
         foreach (var field in state.CardObjects.Values.OrderBy(c => c.ObjectId, StringComparer.Ordinal))
@@ -29,13 +29,16 @@ public sealed partial class CoreRuleEngine
                         && a.Amount > 0 && a.TargetFilter is not null
                         && a.TargetFilter.StartsWith(StaticAuraTargetFilters.TagPrefix, StringComparison.Ordinal)
                         && PrintedCardFactory.PrintedTags(behavior.CardNo).Contains(a.TargetFilter[StaticAuraTargetFilters.TagPrefix.Length..], StringComparer.Ordinal),
-                    out var ability))
+                    out var ability)
+                // CN 356.2.b：只过滤提示里的付费路线。普通落点和提交时的费用核算独立保留。
+                && (promptSource is null || ActionPromptBuilder.CanCoverMinimumPlayCost(state, player, behavior,
+                    promptSource, power: ability.Amount)))
                 yield return (field, ability);
     }
 
     internal static IReadOnlyList<ActionPromptChoiceDto> BattlefieldUnitPlayCostChoices(
-        MatchState state, string player, CardBehaviorDefinition behavior)
-        => BattlefieldUnitPlayGrants(state, player, behavior).Select(grant => new ActionPromptChoiceDto(
+        MatchState state, string player, CardBehaviorDefinition behavior, string? promptSource = null)
+        => BattlefieldUnitPlayGrants(state, player, behavior, promptSource).Select(grant => new ActionPromptChoiceDto(
             BattlefieldUnitPlayCostPrefix + grant.Field.ObjectId, $"支付 {grant.Ability.Amount} 任意符能：打出到 {grant.Field.ObjectId}",
             "可选额外费用；不能绕过出牌位置限制")).ToArray();
 

@@ -117,6 +117,46 @@ public sealed class VenDragonPeakTests
         await RideTheWindCurrentMovementTests.Replay(initial, game);
     }
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("P1", false)]
+    [InlineData("P2", true)]
+    public async Task OnePowerOpensOnlyTheRoutesThatCanActuallyBePaid(string? controller, bool discount)
+    {
+        var initial = TriggerPowerRecyclePaymentTests.Pool(Position(Dragon, controller), new(5, 1));
+        if (discount) initial = HandDiscardObserverTests.Put(initial, "SUPPORT", "SFD·149/221", "P1", "BASE");
+        var game = new Driver(initial);
+        var prompt = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.PlayCard);
+        var field = "BATTLEFIELD:BF";
+        Assert.Contains(prompt.Destinations!, choice => choice.Id == "BASE");
+        Assert.Equal(discount || controller == "P1", prompt.Destinations!.Any(choice => choice.Id == field));
+        Assert.Equal(discount, JsonSerializer.Serialize(prompt).Contains(Fee, StringComparison.Ordinal));
+
+        var play = new PlayCardCommand("UNIT", Dragon, [], Destination: field, OptionalCosts: [Fee]);
+        if (discount)
+        {
+            var reduction = "OPTIONAL_COST_REDUCTION:SUPPORT:0:" + Uri.EscapeDataString(Fee) + ":POWER-any";
+            Assert.Contains(reduction, JsonSerializer.Serialize(prompt));
+            play = play with { OptionalCosts = [Fee, reduction] };
+        }
+        else
+        {
+            Assert.False(Quote(game.State, play).CanPay);
+            await Reject(game.State, "P1", play);
+            play = play with { Destination = controller == "P1" ? field : "BASE", OptionalCosts = [] };
+        }
+
+        var quote = Quote(game.State, play);
+        Assert.True(quote.CanPay, quote.Message);
+        Assert.Equal(discount ? 1 : 0, quote.Cost!.GenericPower);
+        await game.Act("P1", play);
+        Assert.Equal(0, game.State.RunePools["P1"].Mana);
+        Assert.Equal(discount ? 0 : 1, game.State.RunePools["P1"].TotalPower);
+        Assert.Equal(play.Destination == field ? "BF" : null, game.State.ObjectLocations["UNIT"].BattlefieldObjectId);
+        await game.ColdCheckpoint();
+        await game.Replay();
+    }
+
     [Fact]
     public async Task OptionalAdditionalCostReducersApplyToThePeakFeeThroughTheSharedPaymentPlan()
     {

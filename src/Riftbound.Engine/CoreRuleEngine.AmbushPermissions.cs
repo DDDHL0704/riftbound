@@ -104,7 +104,7 @@ public sealed partial class CoreRuleEngine
                 && at.BattlefieldObjectId == destination["BATTLEFIELD:".Length..]);
 
     internal static IReadOnlyList<ActionPromptChoiceDto> UnitPlayDestinationChoices(MatchState state, string player,
-        CardBehaviorDefinition behavior)
+        CardBehaviorDefinition behavior, string? promptSource = null)
     {
         // Recheck Ambush at each unit destination. Equipment timing grants apply at every legal destination.
         if (behavior.PlaysSourceToBaseAsUnit
@@ -118,7 +118,7 @@ public sealed partial class CoreRuleEngine
             var destination = "BATTLEFIELD:" + field.ObjectId;
             if ((DeployedEquipmentDestinationAllowed(state, behavior, destination)
                     || OrdinaryUnitBattlefieldPlayAllowed(state, player, behavior, destination)
-                    || BattlefieldUnitPlayGrants(state, player, behavior).Any(g => g.Field.ObjectId == field.ObjectId))
+                    || BattlefieldUnitPlayGrants(state, player, behavior, promptSource).Any(g => g.Field.ObjectId == field.ObjectId))
                 && CardPermissionKeywordRules.EvaluatePlayTiming(state, player,
                     AmbushTimingBehavior(state, player, behavior, destination)).IsAllowed
                 && UnitPlayLocationRestrictionAllows(state, player, behavior, destination)

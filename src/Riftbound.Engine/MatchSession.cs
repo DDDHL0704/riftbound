@@ -4409,7 +4409,7 @@ internal static partial class ActionPromptBuilder
 
         bool Offered(int mana = 0, int power = 0, string trait = "", EchoCostRules.Cost? echo = null)
             => CanCoverMinimumPlayCost(state, playerId, behavior, sourceObjectId, mana, power, trait, echo);
-        foreach (var battlefieldCost in CoreRuleEngine.BattlefieldUnitPlayCostChoices(state, playerId, behavior))
+        foreach (var battlefieldCost in CoreRuleEngine.BattlefieldUnitPlayCostChoices(state, playerId, behavior, sourceObjectId))
         {
             choices.Add(battlefieldCost);
             AddReductions([battlefieldCost.Id]);
@@ -5860,7 +5860,7 @@ internal static partial class ActionPromptBuilder
                 .Where(choice => fields.Any(field => choice.Id == "BATTLEFIELD:" + field.Id)).ToArray();
         }
         if (state.PendingEffectPlay is not null && (behavior.PlaysSourceToBaseAsUnit || behavior.PlaysSourceToBaseAsEquipment))
-            return CoreRuleEngine.EffectPlayDestinations(state, playerId, behavior)
+            return CoreRuleEngine.EffectPlayDestinations(state, playerId, behavior, sourceObjectId)
                 .Where(id => sourceObjectId is null || !behavior.PlaysSourceToBaseAsUnit || !AmbushInteractionSpecRules.HasAmbush(behavior.CardNo)
                     || EvaluatePromptPlayCosts(state, playerId, CoreRuleEngine.AmbushTimingBehavior(state, playerId, behavior, id), sourceObjectId))
                 .Select(id => new ActionPromptChoiceDto(id, id == "BASE" ? "基地" : state.PendingEffectPlay.RevealedHand is not null ? "效果指定战场" : BattlefieldLocationLabel(state, id["BATTLEFIELD:".Length..]))).ToArray();
@@ -5870,7 +5870,7 @@ internal static partial class ActionPromptBuilder
             return null;
         }
 
-        var choices = CoreRuleEngine.UnitPlayDestinationChoices(state, playerId, behavior)
+        var choices = CoreRuleEngine.UnitPlayDestinationChoices(state, playerId, behavior, sourceObjectId)
             .Select(choice => choice.Id.StartsWith("BATTLEFIELD:", StringComparison.Ordinal)
                 ? choice with { Label = BattlefieldLocationLabel(state, choice.Id["BATTLEFIELD:".Length..]) } : choice).ToArray();
         return choices.Length == 0 ? null : choices;

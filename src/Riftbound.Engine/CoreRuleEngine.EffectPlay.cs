@@ -229,7 +229,8 @@ public sealed partial class CoreRuleEngine
                 ? behavior with { AppliedSelfGraveyardPlay = GraveyardAlternativeCost(observer.CardNo) }
                 : behavior with { IgnorePrintedPowerCost = pending.IgnoreBasePower } : behavior;
 
-    internal static IReadOnlyList<string> EffectPlayDestinations(MatchState state, string playerId, CardBehaviorDefinition? behavior = null)
+    internal static IReadOnlyList<string> EffectPlayDestinations(MatchState state, string playerId,
+        CardBehaviorDefinition? behavior = null, string? promptSource = null)
     {
         CardBehaviorDefinition[] behaviors = behavior is not null ? [behavior] : EffectPlaySources(state, playerId)
             .Select(id => state.CardObjects.GetValueOrDefault(id)?.CardNo)
@@ -240,7 +241,7 @@ public sealed partial class CoreRuleEngine
         var deployed = EffectPlayAllowsDeployment(state, playerId) && behaviors.Any(IsDeployedEquipment)
                 ? state.CardObjects.Keys.Where(id => BattlefieldLocalRules.Battlefield(state, id) is not null)
                     .Select(id => "BATTLEFIELD:" + id) : [];
-        return ordinary.Concat(deployed).Concat(behaviors.SelectMany(b => BattlefieldUnitPlayGrants(state, playerId, b))
+        return ordinary.Concat(deployed).Concat(behaviors.SelectMany(b => BattlefieldUnitPlayGrants(state, playerId, b, promptSource))
                 .Select(g => "BATTLEFIELD:" + g.Field.ObjectId))
             .Where(destination => behavior is null || UnitPlayLocationRestrictionAllows(state, playerId, behavior, destination))
             .Where(destination => state.PendingEffectPlay is not { } current || !IsStandbyHandPlayHere(current.Parent)
