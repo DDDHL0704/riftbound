@@ -22,7 +22,7 @@ public sealed partial class CoreRuleEngine
                 if (!state.CardObjects.TryGetValue(id, out var attacker) || !IsFaceUpNonStandbyUnit(attacker)
                     || attacker.ControllerId == controller
                     || !IsObjectLocatedAtBattlefield(state.PlayerZones, state.ObjectLocations, id, battlefieldId)) continue;
-                queue.Add(new(StackObjectRules.TriggerId("enemy-attack-might", state.Tick + 1, new { sourceId, id }), controller, sourceId,
+                queue.Add(new(StackObjectRules.TriggerId("enemy-attack-might", state.Tick + 1, new { sourceId, attacker = id }), controller, sourceId,
                     FieldTriggerEffect, "BATTLE_ROLES_ESTABLISHED", timing) {
                     FieldContext = new(source.CardNo!, "ENEMY_ATTACK_MIGHT", source.ObjectGeneration, battlefieldId, returnFocusPlayer) {
                         AffectedUnit = new(id, attacker.ObjectGeneration) } });

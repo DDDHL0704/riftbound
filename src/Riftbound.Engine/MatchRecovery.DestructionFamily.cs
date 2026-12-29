@@ -73,26 +73,26 @@ public static partial class MatchRecoveryValidator
         {
             if (item.DamageDestruction is { } d ? item.EffectKind != CoreRuleEngine.DamageDestructionEffect
                     || d.DamagedUnit is null || item.TriggeredByEventKind != "DAMAGE_APPLIED"
-                    || item.TriggerId != CoreRuleEngine.DamageDestructionTriggerId(d)
+                    || !CoreRuleEngine.MatchesDamageDestructionId(d, item.TriggerId)
                     || d.DamagedAtTick != item.EnqueuedAtTick
                     || !CoreRuleEngine.ValidDamageDestruction(state, d, item.SourceObjectId, item.ControllerId, item.SourceCardNo)
                 : item.EffectKind == CoreRuleEngine.DamageDestructionEffect) errors.Add("invalid captured damage destruction trigger");
             if (item.GraveyardPlay is { } g ? item.EffectKind != CoreRuleEngine.GraveyardPlayEffect
-                    || item.TriggeredByEventKind != "UNIT_DESTROYED" || item.TriggerId != CoreRuleEngine.GraveyardPlayTriggerId(g)
-                    || g.CreatedAtTick != item.EnqueuedAtTick
+                    || item.TriggeredByEventKind != "UNIT_DESTROYED" || g.CreatedAtTick != item.EnqueuedAtTick
                     || !CoreRuleEngine.ValidGraveyardPlay(state, g, item.SourceObjectId, item.ControllerId, item.SourceCardNo)
+                    || !CoreRuleEngine.MatchesGraveyardPlayId(g, item.TriggerId)
                 : item.EffectKind == CoreRuleEngine.GraveyardPlayEffect) errors.Add("invalid captured graveyard play trigger");
         }
         foreach (var item in state.StackItems)
         {
             if (item.DamageDestruction is { } d ? item.EffectKind != CoreRuleEngine.DamageDestructionEffect
-                    || d.DamagedUnit is null || item.StackItemId != "ordered-" + CoreRuleEngine.DamageDestructionTriggerId(d)
+                    || d.DamagedUnit is null || !CoreRuleEngine.MatchesDamageDestructionId(d, item.StackItemId, "ordered-")
                     || !CoreRuleEngine.ValidDamageDestruction(state, d, item.SourceObjectId, item.ControllerId, item.CardNo)
                 : item.EffectKind == CoreRuleEngine.DamageDestructionEffect) errors.Add("invalid captured damage destruction stack");
             if (item.GraveyardPlay is { } g ? item.EffectKind != CoreRuleEngine.GraveyardPlayEffect
                     || item.EffectPlayCompleted
-                    || item.StackItemId != "ordered-" + CoreRuleEngine.GraveyardPlayTriggerId(g)
                     || !CoreRuleEngine.ValidGraveyardPlay(state, g, item.SourceObjectId, item.ControllerId, item.CardNo)
+                    || !CoreRuleEngine.MatchesGraveyardPlayId(g, item.StackItemId, "ordered-")
                 : item.EffectKind == CoreRuleEngine.GraveyardPlayEffect) errors.Add("invalid captured graveyard play stack");
         }
     }

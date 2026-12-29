@@ -107,7 +107,7 @@ internal static partial class EmpowerRules
             || c.Alternative < 0 || c.Alternative >= specs[c.Keyword].Alternatives.Count
             || c.Source is null || c.Source.ObjectId != item.SourceObjectId || c.Source.Generation < 0
             || c.ControlledRunes < 0 || c.AcquiredTick < 0 || c.AcquiredTick > state.Tick || c.FaceRevision < 0
-            || item.StackItemId != StackObjectRules.ActivationId(c.AcquiredTick, c.Source.ObjectId, "EMPOWER")
+            || !StackObjectRules.MatchesActivationId(item.StackItemId, c.AcquiredTick, c.Source.ObjectId, "EMPOWER")
             || item.SourceConfirmed || item.EffectRepeatCount != 1 || item.TargetObjectIds.Count != 0 || item.OptionalCosts.Count != 0
             || !state.Seats.ContainsKey(item.ControllerId)
             || !ValidSource(state, item, c)) return false;

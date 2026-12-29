@@ -70,7 +70,7 @@ public sealed partial class CoreRuleEngine
             foreach (var captured in batch.Observers)
             {
                 var c = captured with { CapturedTick = RuleChoices.Value?.CompletionTick ?? result.State.Tick };
-                var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("discard", c.CapturedTick, new { batch.Id, c.InstanceId }), c.ControllerId,
+                var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("discard", c.CapturedTick, new { batchId = batch.Id, c.InstanceId }), c.ControllerId,
                     c.Source.ObjectId, HandDiscardObserverEffect, c.TriggeredByEventKind)
                     { HandDiscardObserver = c, SourceCardNo = c.CardNo };
                 queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));

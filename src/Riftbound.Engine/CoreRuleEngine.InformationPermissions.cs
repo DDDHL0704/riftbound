@@ -30,13 +30,18 @@ public sealed partial class CoreRuleEngine
 
     internal static bool ValidDeathRevealOccurrence(MatchState state, DeathRevealContext context, string source, string id)
         => AttachedRuleTextRules.ValidCaptured(state, context.Origin, source, context.SourceGeneration, context.CardNo)
-            && id.EndsWith(DeathRevealSuffix(context, source), StringComparison.Ordinal)
+            && (id.EndsWith(DeathRevealSuffix(context, source), StringComparison.Ordinal)
+                || id.EndsWith(LegacyDeathRevealSuffix(context, source), StringComparison.Ordinal))
             && ValidLastBreathRepetition(state, context.Repetition, new(source, context.SourceGeneration),
                 context.ControllerId, context.CardNo, DeathRevealInstanceId(context, source));
 
     private static string DeathRevealInstanceId(DeathRevealContext context, string source)
         => context.Origin is { } origin ? $"ATTACHED:{origin.Equipment.ObjectId}:{origin.Equipment.Generation}:{origin.Revision}"
             : $"PRINTED:{source}:{context.SourceGeneration}";
+
+    private static string LegacyDeathRevealSuffix(DeathRevealContext context, string source)
+        => "-" + source + (context.Origin is null ? "" : ":" + DeathRevealInstanceId(context, source))
+            + LastBreathOccurrenceSuffix(context.Repetition);
 
     private static string DeathRevealSuffix(DeathRevealContext context, string source)
         => "-" + MatchStateHasher.HashValue(new { source, instance = DeathRevealInstanceId(context, source) })

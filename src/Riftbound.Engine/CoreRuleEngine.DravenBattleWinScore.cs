@@ -43,7 +43,7 @@ public sealed partial class CoreRuleEngine
                 winnerPlayerId, battlefieldId, resultTick, role, resultState.TurnNumber);
             var marker = DravenBattleWinScoreUsedMarker(context);
             if (resultState.UntilEndOfTurnEffects.Contains(marker, StringComparer.Ordinal)) continue;
-            var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("draven-first-win", resultTick, new { battlefieldId, id }),
+            var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("draven-first-win", resultTick, new { battlefieldId, source = id }),
                 winnerPlayerId, id, DravenBattleWinScoreEffect, "BATTLE_RESULT_DETERMINED")
             {
                 SourceCardNo = card.CardNo, EnqueuedAtTick = resultTick

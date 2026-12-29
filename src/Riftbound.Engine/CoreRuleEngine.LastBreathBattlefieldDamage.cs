@@ -19,9 +19,8 @@ public sealed record LastBreathBattlefieldDamageContext(string DeathId, string C
 
 public sealed partial class CoreRuleEngine
 {
-    private static string LastBreathBattlefieldDamageTriggerId(LastBreathBattlefieldDamageContext c)
-        => LastBreathTriggerId(c.DeathId, c.Source, c.InstanceId, c.TriggerIndex, c.Repetition, c.Kind)
-            + (c.BattlefieldObjectId is { } field ? SourceBattlefieldTriggerContextMarker + field : "");
+    private static LastBreathIdentity LastBreathBattlefieldDamageTriggerId(LastBreathBattlefieldDamageContext c)
+        => new(c.DeathId, c.Source, c.InstanceId, c.TriggerIndex, c.Repetition, c.Kind, c.BattlefieldObjectId);
 
     private static LastBreathBattlefieldDamageContext[] CaptureLastBreathBattlefieldDamage(MatchState state,
         IReadOnlyDictionary<string, PlayerZones> zones, IReadOnlyDictionary<string, CardObjectState> cards,
@@ -103,7 +102,7 @@ public sealed partial class CoreRuleEngine
 
     internal static bool ValidLastBreathBattlefieldDamageStack(MatchState state, StackItemState item)
         => item.LastBreathBattlefieldDamage is { } c && ValidLastBreathBattlefieldDamage(state, c)
-            && item.StackItemId == "ordered-" + LastBreathBattlefieldDamageTriggerId(c)
+            && LastBreathBattlefieldDamageTriggerId(c).Matches(item.StackItemId, "ordered-")
             && item.ControllerId == c.ControllerId && item.SourceObjectId == c.Source.ObjectId && item.CardNo == c.CardNo
             && item.EffectKind == c.Kind && (NeedsLastBreathHereTarget(item)
                 ? item.TargetGenerations is null ? item.TargetObjectIds.Count == 0
@@ -113,12 +112,12 @@ public sealed partial class CoreRuleEngine
 
     internal static bool ValidLastBreathBattlefieldDamageTrigger(MatchState state, TriggerQueueItemState item)
         => item.LastBreathBattlefieldDamage is { } c && ValidLastBreathBattlefieldDamage(state, c)
-            && c.BanishedDeckTop is null && item.TriggerId == LastBreathBattlefieldDamageTriggerId(c)
+            && c.BanishedDeckTop is null && LastBreathBattlefieldDamageTriggerId(c).Matches(item.TriggerId)
             && item.ControllerId == c.ControllerId && item.SourceObjectId == c.Source.ObjectId && item.SourceCardNo == c.CardNo
             && item.EffectKind == c.Kind && item.TriggeredByEventKind == TriggerTimings.UnitDestroyed;
 
     private static TriggerQueueItemState LastBreathBattlefieldDamageTrigger(LastBreathBattlefieldDamageContext c)
-        => new(LastBreathBattlefieldDamageTriggerId(c), c.ControllerId, c.Source.ObjectId, c.Kind, TriggerTimings.UnitDestroyed)
+        => new(LastBreathBattlefieldDamageTriggerId(c).Current, c.ControllerId, c.Source.ObjectId, c.Kind, TriggerTimings.UnitDestroyed)
             { SourceCardNo = c.CardNo, LastBreathBattlefieldDamage = c };
 
     private static StackResolutionResult ResolveCapturedLastBreathBattlefieldDamage(MatchState state, StackItemState item)

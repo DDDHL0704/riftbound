@@ -294,7 +294,7 @@ public static class GameEventObjectRefProjector
         changed = false;
         foreach (var (key, value) in record)
         {
-            if (hiddenBinding && NormalizePayloadKey(key) is "instanceId" or "creationStackId" or "cardNo")
+            if (hiddenBinding && NormalizePayloadKey(key) is "instanceId" or "creationStackId" or "playId" or "cardNo")
             {
                 result[key] = "HIDDEN";
                 changed = true;

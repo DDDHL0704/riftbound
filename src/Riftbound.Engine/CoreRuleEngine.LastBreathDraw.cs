@@ -16,8 +16,8 @@ public sealed record LastBreathDrawContext(string DeathId, string CardNo, string
 
 public sealed partial class CoreRuleEngine
 {
-    private static string LastBreathDrawTriggerId(LastBreathDrawContext context)
-        => LastBreathTriggerId(context.DeathId, context.Source, context.InstanceId, context.TriggerIndex, context.Repetition, context.Kind);
+    private static LastBreathIdentity LastBreathDrawTriggerId(LastBreathDrawContext context)
+        => new(context.DeathId, context.Source, context.InstanceId, context.TriggerIndex, context.Repetition, context.Kind);
 
     private static LastBreathDrawContext[] CaptureLastBreathDraws(MatchState state,
         IReadOnlyDictionary<string, PlayerZones> zones, IReadOnlyDictionary<string, CardObjectState> cards,
@@ -87,20 +87,20 @@ public sealed partial class CoreRuleEngine
 
     internal static bool ValidLastBreathDrawStack(MatchState state, StackItemState item)
         => item.LastBreathDraw is { } context && ValidLastBreathDraw(state, context)
-            && item.StackItemId == "ordered-" + LastBreathDrawTriggerId(context)
+            && LastBreathDrawTriggerId(context).Matches(item.StackItemId, "ordered-")
             && item.ControllerId == context.ControllerId && item.SourceObjectId == context.Source.ObjectId
             && item.CardNo == context.CardNo && item.EffectKind == context.Kind
             && item.TargetObjectIds is { Count: 0 } && item.TargetGenerations is null;
 
     internal static bool ValidLastBreathDrawTrigger(MatchState state, TriggerQueueItemState item)
         => item.LastBreathDraw is { } context && ValidLastBreathDraw(state, context)
-            && item.TriggerId == LastBreathDrawTriggerId(context)
+            && LastBreathDrawTriggerId(context).Matches(item.TriggerId)
             && item.ControllerId == context.ControllerId && item.SourceObjectId == context.Source.ObjectId
             && item.SourceCardNo == context.CardNo && item.EffectKind == context.Kind
             && item.TriggeredByEventKind == TriggerTimings.UnitDestroyed;
 
     private static TriggerQueueItemState LastBreathDrawTrigger(LastBreathDrawContext context)
-        => new(LastBreathDrawTriggerId(context), context.ControllerId, context.Source.ObjectId,
+        => new(LastBreathDrawTriggerId(context).Current, context.ControllerId, context.Source.ObjectId,
             context.Kind, TriggerTimings.UnitDestroyed) { SourceCardNo = context.CardNo, LastBreathDraw = context };
 
     internal static bool NeedsCapturedLastBreathDiscardChoice(PendingHandChoiceState choice)
@@ -112,7 +112,7 @@ public sealed partial class CoreRuleEngine
         if (state.PendingHandChoice is not { LastBreathDraw: { } context } choice
             || !ValidLastBreathDraw(state, context) || !TryGetLastBreathDrawSpec(context, out var spec)
             || !UnitDestroyedTriggerSpecRules.IsLastBreathDiscardDrawTrigger(spec)) return false;
-        return choice.ChoiceId == "CHOICE-ordered-" + LastBreathDrawTriggerId(context)
+        return LastBreathDrawTriggerId(context).Matches(choice.ChoiceId, "CHOICE-ordered-")
             && choice.ChoiceWindow == UndercoverAgentHandChoiceWindow
             && choice.PlayerId == context.ControllerId && choice.SourceObjectId == context.Source.ObjectId
             && choice.EffectKind == context.Kind && choice.Reason == context.Kind

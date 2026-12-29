@@ -138,7 +138,7 @@ public sealed partial class CoreRuleEngine
             || grant.Unit.ObjectId != item.SourceObjectId || context.CardNo != item.CardNo
             || context.ActivatedTick <= 0 || context.ActivatedTick <= grant.GrantedTick
             || context.ActivatedTick > state.Tick || context.FaceRevision < 0
-            || item.StackItemId != StackObjectRules.ActivationId(context.ActivatedTick, item.SourceObjectId, "GRANTED")
+            || !StackObjectRules.MatchesActivationId(item.StackItemId, context.ActivatedTick, item.SourceObjectId, "GRANTED")
             || item.SourceConfirmed || item.TargetObjectIds.Count != 0 || item.DamageAmount != 0
             || item.EffectRepeatCount != 1 || item.OptionalCosts.Count != 0 || item.RepeatExecutions is not null
             || !state.Seats.ContainsKey(item.ControllerId)) return false;

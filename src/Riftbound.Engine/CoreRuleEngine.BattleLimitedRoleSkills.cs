@@ -56,7 +56,7 @@ public sealed partial class CoreRuleEngine
                     var context = new FieldTriggerContext(instance.CardNo, kind, source.ObjectGeneration, battlefield, focus) {
                         Origin = instance.Origin, SourceLocation = new(source.ControllerId!, "BATTLEFIELD", battlefield),
                         SourceTokenFactoryCardNo = IsTokenObject(source) ? source.TokenFactoryCardNo ?? source.CardNo : null };
-                    queue.Add(new(StackObjectRules.TriggerId("battle-limited", scope.StartedAtTick, new { scope.RoleEventOrder, state.Tick, source = id, instance.Id, kind }),
+                    queue.Add(new(StackObjectRules.TriggerId("battle-limited", scope.StartedAtTick, new { scope.RoleEventOrder, captureTick = state.Tick, source = id, abilityInstance = instance.Id, kind }),
                         source.ControllerId!, id, FieldTriggerEffect, eventKind, TimingStates.SpellDuelOpen) { FieldContext = context });
                 }
             }

@@ -21,7 +21,7 @@ public sealed partial class CoreRuleEngine
         if (item.SelfMovement is not { } c) return !movesSelf;
         return movesSelf && c.Source is not null && c.Source.ObjectId == item.SourceObjectId
             && c.CapturedTick > 0 && c.CapturedTick <= state.Tick && c.FaceRevision >= 0
-            && item.StackItemId == StackObjectRules.ActivationId(c.CapturedTick, item.SourceObjectId, "SELF-MOVE-BASE")
+            && StackObjectRules.MatchesActivationId(item.StackItemId, c.CapturedTick, item.SourceObjectId, "SELF-MOVE-BASE")
             && state.Seats.ContainsKey(item.ControllerId) && !item.SourceConfirmed
             && item.CardNo is not null && P4ActivatedAbilityCatalog.IsSourceCardNoForAbility(ability, item.CardNo)
             && SelfAbilitySourceRules.Valid(state, c.Source, item.CardNo, c.FaceRevision, c.CapturedTick,

@@ -44,7 +44,7 @@ internal static class NamedUnitSwapRules
         if (item.EffectKind != Effect || item.CardNo != c.CardNo || c.AbilityIndex < 0 || c.AbilityIndex >= specs.Count
             || c.Source is not { Generation: >= 0 } || c.Source.ObjectId != item.SourceObjectId
             || c.AcquiredTick <= 0 || c.AcquiredTick > state.Tick || c.FaceRevision < 0
-            || item.StackItemId != StackObjectRules.ActivationId(c.AcquiredTick, c.Source.ObjectId, "NAMED-UNIT-SWAP")
+            || !StackObjectRules.MatchesActivationId(item.StackItemId, c.AcquiredTick, c.Source.ObjectId, "NAMED-UNIT-SWAP")
             || item.TargetObjectIds.Count != 1 || item.TargetObjectIds[0] == item.SourceObjectId
             || item.TargetGenerations is not { Count: 1 } generations
             || !generations.TryGetValue(item.TargetObjectIds[0], out var generation) || generation < 0

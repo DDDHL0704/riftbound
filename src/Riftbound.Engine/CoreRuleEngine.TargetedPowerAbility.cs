@@ -41,7 +41,7 @@ public sealed partial class CoreRuleEngine
             || string.IsNullOrWhiteSpace(context.SourceObjectId)
             || context.SourceObjectId != item.SourceObjectId || context.SourceGeneration < 0
             || context.AcquiredTick <= 0 || context.AcquiredTick > state.Tick || context.SourceFaceRevision < 0
-            || item.StackItemId != StackObjectRules.ActivationId(context.AcquiredTick, context.SourceObjectId, "POWER")
+            || !StackObjectRules.MatchesActivationId(item.StackItemId, context.AcquiredTick, context.SourceObjectId, "POWER")
             || !TargetedPowerBindingMatches(state, new(context.SourceObjectId, context.SourceGeneration), item.CardNo!,
                 context.SourceFaceRevision, context.AcquiredTick, context.SourceTokenFactoryCardNo, context.CeasedSource))
             return false;

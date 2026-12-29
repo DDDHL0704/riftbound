@@ -44,9 +44,16 @@ public sealed partial class CoreRuleEngine
     }
 
     // 亡语可在尸体已回手时继续结算，编号不能包含来源或可解码的附加装备实例。
-    private static string LastBreathTriggerId(string death, ObjectBinding source, string instance, int index,
-        LastBreathRepetitionContext? repetition, string kind)
-        => $"TRIGGER-{death}:{MatchStateHasher.HashValue(new { source, instance })}:{index}{LastBreathOccurrenceSuffix(repetition)}-{kind}";
+    private readonly record struct LastBreathIdentity(string Death, ObjectBinding Source, string Instance, int Index,
+        LastBreathRepetitionContext? Repetition, string Kind, string? Battlefield = null)
+    {
+        private string Tail => Battlefield is null ? "" : SourceBattlefieldTriggerContextMarker + Battlefield;
+        public string Current => $"TRIGGER-{Death}:{MatchStateHasher.HashValue(new { source = Source, instance = Instance })}:{Index}{LastBreathOccurrenceSuffix(Repetition)}-{Kind}{Tail}";
+
+        public bool Matches(string id, string prefix = "")
+            => id == prefix + Current
+                || id == $"{prefix}TRIGGER-{Death}:{Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(Instance))}:{Index}{LastBreathOccurrenceSuffix(Repetition)}-{Source.ObjectId}-{Kind}{Tail}";
+    }
 
     private static string LastBreathOccurrenceSuffix(LastBreathRepetitionContext? repetition)
         => repetition is null ? "" : $":occurrence-{repetition.Occurrence}";

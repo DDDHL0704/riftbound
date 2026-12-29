@@ -425,8 +425,9 @@ public sealed partial class CoreRuleEngine
                     ? item.TargetGenerations![id] > target.ObjectGeneration
                         || context.TargetTokenFactories?.GetValueOrDefault(id) != target.TokenFactoryCardNo
                     : !allowMissingReturnTarget && context.TargetTokenFactories?.ContainsKey(id) != true)))) return false;
+        if (!StackObjectRules.MatchesActivationId(item.StackItemId, context.AcquiredTick, context.Source.ObjectId, "PRINTED")) return false;
         var expected = SimpleActivationStackItem(context, item.ControllerId, item.CardNo!, ability, item.TargetObjectIds)
-            with { TargetGenerations = item.TargetGenerations, TokenEntryPlan = item.TokenEntryPlan,
+            with { StackItemId = item.StackItemId, TargetGenerations = item.TargetGenerations, TokenEntryPlan = item.TokenEntryPlan,
                 DepartedTokenTargets = item.DepartedTokenTargets,
                 DeckPlaySequence = ability.SimpleEffect!.PlaysAllLinkedArmamentUnits && item.DeckPlaySequence?.Kind == EffectPermanentQueue
                     ? item.DeckPlaySequence : null,

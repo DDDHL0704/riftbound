@@ -42,7 +42,7 @@ internal static class SelfMightRules
         if (item.EffectKind != Effect || item.CardNo != c.CardNo || c.AbilityIndex < 0 || c.AbilityIndex >= specs.Count
             || c.Source is not { Generation: >= 0 } || c.Source.ObjectId != item.SourceObjectId
             || c.AcquiredTick <= 0 || c.AcquiredTick > state.Tick || c.FaceRevision < 0
-            || item.StackItemId != StackObjectRules.ActivationId(c.AcquiredTick, c.Source.ObjectId, "SELF-MIGHT")
+            || !StackObjectRules.MatchesActivationId(item.StackItemId, c.AcquiredTick, c.Source.ObjectId, "SELF-MIGHT")
             || item.TargetObjectIds.Count != 0 || item.TargetGenerations is not null || item.OptionalCosts.Count != 0
             || item.EffectRepeatCount != 1 || item.SourceConfirmed || item.DamageAmount != 0
             || !state.Seats.ContainsKey(item.ControllerId)

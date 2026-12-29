@@ -43,7 +43,7 @@ public sealed partial class CoreRuleEngine
                     || spec.RequiresUncontrolledBattlefield && battlefield.ControllerId is not null) continue;
                 var repeats = ResolveUnitConquestEffectRepeatCount(after.PlayerZones, after.CardObjects, after.ObjectLocations, player, field, eventKind);
                 for (var i = 0; i < repeats; i++) yield return new TriggerQueueItemState(StackObjectRules.TriggerId(
-                    "conquest-damage", tick, new { field, source = id, i, instance.Id }), player, id, ConquestDamageEffect, eventKind) {
+                    "conquest-damage", tick, new { field, source = id, repeat = i, instance = instance.Id }), player, id, ConquestDamageEffect, eventKind) {
                     UnitConquest = new(instance.CardNo, source.ObjectGeneration, field, battlefield.ControllerId) {
                         Activation = activation, Origin = instance.Origin } };
             }

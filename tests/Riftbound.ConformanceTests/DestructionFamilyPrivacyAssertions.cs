@@ -30,6 +30,8 @@ internal static class DestructionFamilyPrivacyAssertions
     {
         if (damage is not null)
         {
+            // 隐藏了对象编号也必须核对受伤时的代次，不能把旧伤害重新绑定到手牌。
+            Assert.True(CoreRuleEngine.ValidDamageDestruction(state, damage, sourceId, actor));
             Assert.Equal("CAPTURED_DAMAGE_DESTRUCTION", effect);
             Assert.Contains(damage.CardNo, new[] { "OGN·221/298", "OGN·254/298" });
             Assert.Equal(actor, damage.ControllerId); Assert.Equal(sourceId, damage.Source.ObjectId);

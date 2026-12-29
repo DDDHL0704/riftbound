@@ -108,9 +108,13 @@ public sealed partial class CoreRuleEngine
             && (c.Kind != TriggerKinds.FriendlyUnitMovedFromHereMayFollow || ValidFriendlyMovementFollowSource(state, c, source))
             && AttachedRuleTextRules.ValidCaptured(state, c.Origin, source, c.SourceGeneration, c.CardNo);
 
+    private static string MovementInstanceSuffix(MovementObserverContext context)
+        => context.RuleTextInstanceId is { } instance ? ":" + MatchStateHasher.HashValue(instance) : "";
+
     internal static bool ValidMovementInstanceId(MovementObserverContext c, string? id, bool stack = false)
         => id is not null && id.StartsWith(stack ? "ordered-copied-movement-" : "copied-movement-", StringComparison.Ordinal) == (c.Origin is not null)
-            && (c.RuleTextInstanceId is null || id.EndsWith(":" + MatchStateHasher.HashValue(c.RuleTextInstanceId), StringComparison.Ordinal));
+            && (c.RuleTextInstanceId is null || id.EndsWith(MovementInstanceSuffix(c), StringComparison.Ordinal)
+                || id.EndsWith(":" + c.RuleTextInstanceId, StringComparison.Ordinal));
 
     internal static MovementObserverContext? PublicMovementObserver(MovementObserverContext? c)
         => c is null || c.Origin is null ? c
@@ -268,7 +272,7 @@ public sealed partial class CoreRuleEngine
             foreach (var observer in (CapturedMovementObserver[])ev.Payload["observers"]!)
             {
                 var resource = observer.Context.Kind == MovementResourceKind;
-                var suffix = observer.Context.RuleTextInstanceId is { } instance ? ":" + MatchStateHasher.HashValue(instance) : "";
+                var suffix = MovementInstanceSuffix(observer.Context);
                 var trigger = new TriggerQueueItemState($"{(suffix.Length == 0 ? "" : "copied-")}movement-{result.State.Tick}-{index}-{MatchStateHasher.HashValue(observer)}{suffix}",
                     observer.ControllerId, observer.SourceId,
                     resource ? P4ActivatedAbilityCatalog.JhinMoveResourceAbilityEffectKind : MovementObserverEffect,

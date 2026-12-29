@@ -51,7 +51,7 @@ public sealed partial class CoreRuleEngine
                 {
                     var location = new ObjectLocationState(source.ControllerId!, "BATTLEFIELD", field);
                     var bonuses = DistributionBonuses(state, source.ControllerId!, location);
-                    queue.Add(new TriggerQueueItemState(StackObjectRules.TriggerId("attack-damage", state.Tick + 1, new { source = id, instance.Id }),
+                    queue.Add(new TriggerQueueItemState(StackObjectRules.TriggerId("attack-damage", state.Tick + 1, new { source = id, abilityInstance = instance.Id }),
                         source.ControllerId!, id, DistributedDamageEffect, "BATTLE_DECLARED", timing) {
                         DamageDistribution = new(instance.CardNo, new(id, source.ObjectGeneration), location,
                             checked(spec.DamageAmount!.Value + bonuses.Sum(b => b.Amount)), bonuses, instance.Origin,

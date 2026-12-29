@@ -166,6 +166,15 @@ public sealed class NativeUnitActivationContinuityTests
         await game.Act("P1", Activate(no));
         var item = Assert.Single(game.State.StackItems);
         var context = Assert.IsType<NativeUnitActivationContext>(item.NativeUnitActivation);
+        Assert.DoesNotContain(item.SourceObjectId, item.StackItemId);
+        var legacy = item with { StackItemId = $"STACK-{context.AcquiredTick}-{item.SourceObjectId}-ABILITY" };
+        var saved = game.State with { StackItems = [legacy] };
+        OfficialInsightAndSpellLockTests.Restore(saved);
+        ArmamentMightTests.PublicRecovery(saved);
+        Assert.NotNull(ResumedMatchState.In("RESUMED", saved));
+        Assert.False(CoreRuleEngine.ValidNativeUnitActivation(saved, legacy with {
+            StackItemId = $"STACK-{context.AcquiredTick}-OTHER-ABILITY" }));
+        await game.ColdCheckpoint();
         foreach (var forged in new NativeUnitActivationContext?[] {
             null, context with { AbilityId = "OTHER" }, context with { Source = new("OTHER", 0) },
             context with { Source = context.Source with { Generation = context.Source.Generation + 1 } },

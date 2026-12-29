@@ -23,7 +23,7 @@ public sealed partial class CoreRuleEngine
             foreach (var instance in AttachedRuleTextRules.Instances(state, source))
             {
                 if (AttackBanishAssaultAmount(instance.CardNo) <= 0) continue;
-                queue.Add(new(StackObjectRules.TriggerId("attack-graveyard", state.Tick + 1, new { source = id, instance.Id }), source.ControllerId!, id,
+                queue.Add(new(StackObjectRules.TriggerId("attack-graveyard", state.Tick + 1, new { source = id, abilityInstance = instance.Id }), source.ControllerId!, id,
                     FieldTriggerEffect, "BATTLE_ROLES_ESTABLISHED", timing) {
                     FieldContext = new(instance.CardNo, AttackGraveyardBanishKind, source.ObjectGeneration,
                         battlefield, returnFocusPlayer) {

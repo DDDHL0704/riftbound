@@ -62,6 +62,24 @@ public sealed class CopiedUnitSkillTests
     }
 
     [Fact]
+    public async Task AMirrorImageOfAzirCompletesItsPaidSwapAfterColdRecovery()
+    {
+        var state = Put(Create(), "AZIR", "SFD·050/221", "P1", "BASE");
+        state = Put(state, "TARGET", "OGN·219/298", "P1", "BATTLEFIELD", "BF");
+        var game = new Driver(Put(state, "MIRROR", "UNL-200/219", "P1", "HAND"));
+        await game.Act("P1", new PlayCardCommand("MIRROR", "UNL-200/219", ["AZIR"]));
+        await game.Top();
+        var image = Assert.Single(OfficialTokenReplacementTests.Tokens(game.State)).ObjectId;
+        await game.Act("P1", new ActivateAbilityCommand(image, P4ActivatedAbilityCatalog.AzirSwiftSwapAbilityId, ["TARGET"], []));
+        Assert.Equal(image, Assert.Single(game.State.StackItems).AzirMovement!.Source.ObjectId);
+        await game.ColdCheckpoint();
+        await game.Top();
+        Assert.Equal("BF", game.State.ObjectLocations[image].BattlefieldObjectId);
+        Assert.Contains("TARGET", game.State.PlayerZones["P1"].Base);
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task AConfirmedSwapKeepsItsOriginalFaceWhenGlassesAreAttachedInResponse()
     {
         var state = Put(Put(Create(), "HOST", "SFD·050/221", "P1", "BASE"), "GLASSES", "VEN·137", "P1", "BASE");

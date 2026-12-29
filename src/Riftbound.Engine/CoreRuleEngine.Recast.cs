@@ -70,7 +70,7 @@ public sealed partial class CoreRuleEngine
                 if (spec is null) continue;
                 var repeats = ResolveUnitConquestEffectRepeatCount(state.PlayerZones, state.CardObjects, state.ObjectLocations, player, battlefield, eventKind);
                 for (var i = 0; i < repeats; i++) queue.Add(new(StackObjectRules.TriggerId(
-                    "recast", tick, new { battlefield, id, i, instance.Id }), player, id,
+                    "recast", tick, new { battlefield, source = id, repeat = i, instance = instance.Id }), player, id,
                     RecastTriggerEffect, eventKind, TimingStates.NeutralOpen) {
                     RecastContext = new(instance.CardNo, spec.Kind, source.ObjectGeneration, battlefield) {
                         Activation = activation, Origin = instance.Origin } });

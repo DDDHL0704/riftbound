@@ -75,7 +75,7 @@ public sealed partial class CoreRuleEngine
             || string.IsNullOrWhiteSpace(grant.CardNo) || !state.Seats.ContainsKey(grant.ControllerId)
             || ActivatedPlayGrantItem(grant) is not { } item) return false;
         if (item.BorrowedExhaust is { } borrowed)
-            return item.StackItemId == StackObjectRules.ActivationId(borrowed.AcquiredTick, item.SourceObjectId, "BORROWED")
+            return StackObjectRules.MatchesActivationId(item.StackItemId, borrowed.AcquiredTick, item.SourceObjectId, "BORROWED")
                 && BorrowedExhaustRules.Spec(state, borrowed)?.Kind == (grant.Kind == "PAID_RECALL" ? "GRANT_PAID_RECALL"
                     : grant.Kind == "NEXT_UNIT_READY" ? "GRANT_NEXT_UNIT_READY"
                     : grant.Kind == "NEXT_UNIT_EPHEMERAL_DISCOUNT" ? "GRANT_NEXT_UNIT_EPHEMERAL_DISCOUNT" : "GRANT_NEXT_SPELL_DAMAGE")

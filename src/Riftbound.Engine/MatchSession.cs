@@ -1959,7 +1959,7 @@ public sealed partial record ResolutionResult(
         var hiddenSource = IsHiddenStackSourceForViewer(state, item, viewerPlayerId);
         // The public skill keeps its printing and effect, but never identifies
         // a source's new private-zone incarnation in the public source field.
-        var sourceId = item.DamageDestruction is not null || item.GraveyardPlay is not null
+        var sourceId = item.AzirMovement is not null || item.DamageDestruction is not null || item.GraveyardPlay is not null
             || item.DelayedDestruction is not null || item.TurnUnitPlayBoon is not null || item.TurnUnitPlayDraw is not null
             || item.ReflexiveCopy is not null || item.CreatedTokenReady is not null
             || item.UnitConquestReturn is not null || item.FieldContext?.Kind == "RECYCLE_BOON"
@@ -2212,7 +2212,7 @@ public sealed partial record ResolutionResult(
         StackItemState item,
         string viewerPlayerId)
     {
-        if (item.SimpleActivation is not null || item.TimingAlias is not null || item.StandbyObserver is not null) return false;
+        if (item.AzirMovement is not null || item.SimpleActivation is not null || item.TimingAlias is not null || item.StandbyObserver is not null) return false;
         if (item.TurnUnitPlayBoon is not null || item.TurnUnitPlayDraw is not null) return false;
         if (item.HeldContext?.Kind == CoreRuleEngine.DeploymentHeldKind) return false;
         return !CoreRuleEngine.IsParsedUnitHeldContext(item.HeldContext) && item.TargetedPowerAbility is null && item.NativeUnitActivation is null && item.EndAbility is null && item.BombRebuild is null && item.UnitEvent is null && item.UnitConquestReturn is null && item.ConquestToken is null && item.NamedUnitSwap is null && item.EmpowerInteraction is null && item.DamageDestruction is null && item.GraveyardPlay is null && item.LastBreathUnitCreation is null && item.LastBreathRuneCall is null && item.LastBreathDraw is null && item.LastBreathBattlefieldDamage is null && item.DelayedControlLoss is null && item.DelayedEmpower is null && item.EmpowerOtherObserver is null && item.OutsideHandPlayObserver is null && item.HighCostPlayObserver is null && item.ConquestSource is null && item.DelayedDestruction is null && item.DamageDistribution is null && item.LocationDamage is null && item.ReflexiveDuel is null && item.UnitConquest is null && item.HandDiscardObserver is null && item.MovementObserver is null && item.DeathObserver is null && !string.IsNullOrWhiteSpace(item.SourceObjectId)

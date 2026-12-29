@@ -187,7 +187,7 @@ public sealed partial class CoreRuleEngine
             state.ObjectLocations, player, battlefield, conquest);
         foreach (var (card, amount) in hunters)
             for (var copy = 0; copy < copies; copy++)
-                yield return new(StackObjectRules.TriggerId("conquest-hunt", tick, new { battlefield, card.ObjectId, copy }), player, card.ObjectId,
+                yield return new(StackObjectRules.TriggerId("conquest-hunt", tick, new { battlefield, source = card.ObjectId, copy }), player, card.ObjectId,
                     "HOLD_EXPERIENCE", conquest) {
                     SourceCardNo = card.CardNo, EnqueuedAtTick = tick,
                     HeldContext = new(card.CardNo ?? "", battlefield, "EXPERIENCE", amount, card.ObjectGeneration)

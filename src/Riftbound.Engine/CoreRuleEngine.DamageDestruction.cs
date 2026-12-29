@@ -134,6 +134,9 @@ public sealed partial class CoreRuleEngine
     internal static string DamageDestructionTriggerId(DamageDestructionContext c)
         => $"damage-destroy:{MatchStateHasher.HashValue(c.InstanceId)}:{c.DamagedAtTick}:{c.DamageOrdinal}";
 
+    internal static bool MatchesDamageDestructionId(DamageDestructionContext c, string id, string prefix = "")
+        => id == prefix + DamageDestructionTriggerId(c) || id == $"{prefix}damage-destroy:{c.InstanceId}:{c.DamagedAtTick}:{c.DamageOrdinal}";
+
     private static StackResolutionResult ResolveDamageDestruction(MatchState state, StackItemState item)
     {
         var c = item.DamageDestruction!;

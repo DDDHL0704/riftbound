@@ -64,7 +64,8 @@ public sealed partial class CoreRuleEngine
         => c.Source is { Generation: >= 0 } && c.Unit is { Generation: >= 0 }
             && c.TurnNumber == state.TurnNumber && c.CreatedTick > 0 && c.CreatedTick <= state.Tick
             && c.ExecutionIndex >= 0 && c.Source.ObjectId != c.Unit.ObjectId
-            && c.InstanceId == DestructionId(c.CreatedTick, c.ExecutionIndex, c.Source.ObjectId, c.Unit.ObjectId)
+            && (c.InstanceId == DestructionId(c.CreatedTick, c.ExecutionIndex, c.Source.ObjectId, c.Unit.ObjectId)
+                || c.InstanceId == $"STACK-{c.CreatedTick}-{c.Source.ObjectId}:DESTRUCTION:{c.ExecutionIndex}:{c.Unit.ObjectId}")
             && (source is null || source == c.Source.ObjectId) && (controller is null || controller == c.ControllerId)
             && (cardNo is null || cardNo == c.CardNo) && state.Seats.ContainsKey(c.ControllerId)
             && CardBehaviorRegistry.TryGetByCardNo(c.CardNo, out var behavior) && behavior.DelayedDestructionReward is not null
@@ -123,7 +124,7 @@ public sealed partial class CoreRuleEngine
             {
                 effects.Remove(DelayedDestructionMarker(context));
                 if (state.Status != MatchStatuses.InProgress) continue;
-                var trigger = new TriggerQueueItemState($"{death.Id}:{context.InstanceId}", context.ControllerId,
+                var trigger = new TriggerQueueItemState($"{death.Id}:{DestructionId(context.CreatedTick, context.ExecutionIndex, context.Source.ObjectId, context.Unit.ObjectId)}", context.ControllerId,
                     context.Source.ObjectId, DelayedDestructionEffect, TriggerTimings.UnitDestroyed) {
                     SourceCardNo = context.CardNo, DelayedDestruction = context with { Destroyed = death.Unit } };
                 queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));

@@ -169,7 +169,7 @@ public sealed partial class CoreRuleEngine
                     BattlefieldTriggerSpecRules.IsBattlefieldHighCostSpellInsightRecycleTrigger, out var trigger)
                 && paidMana >= trigger.MinimumPaidMana.GetValueOrDefault())
             .OrderBy(card => card.ObjectId, StringComparer.Ordinal)
-            .Select(card => new TriggerQueueItemState(StackObjectRules.TriggerId("insight-play", state.Tick, new { played.StackItemId, card.ObjectId }), player,
+            .Select(card => new TriggerQueueItemState(StackObjectRules.TriggerId("insight-play", state.Tick, new { played.StackItemId, source = card.ObjectId }), player,
                 card.ObjectId, InsightTriggerEffect, "CARD_PLAYED", played.TimingContext)
                 { InsightContext = new(card.CardNo!, player, 1, card.ObjectGeneration, "SPELL_PLAYED") }).ToArray();
     }
@@ -194,7 +194,7 @@ public sealed partial class CoreRuleEngine
                     var instances = AttachedRuleTextRules.Instances(result.State, card).Where(i => IsInsightSource(i.CardNo, "DUEL"));
                     foreach (var (instance, ordinal) in instances.Select((value, ordinal) => (value, ordinal)))
                     {
-                        var duelTrigger = new TriggerQueueItemState(StackObjectRules.TriggerId("insight-duel", result.State.Tick, new { index, id, ordinal }), controller,
+                        var duelTrigger = new TriggerQueueItemState(StackObjectRules.TriggerId("insight-duel", result.State.Tick, new { index, source = id, ordinal }), controller,
                             id, InsightTriggerEffect, "SPELL_DUEL_STARTED", TimingStates.SpellDuelOpen) {
                             InsightContext = new(instance.CardNo, controller, 1, card.ObjectGeneration, "DUEL", field, focus,
                                 Origin: instance.Origin, SourceTokenFactoryCardNo: card.TokenFactoryCardNo), SourceCardNo = instance.CardNo };
