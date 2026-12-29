@@ -24,6 +24,9 @@ public sealed class GlobalMoveToBaseProhibitionTests
             c.Action == CommandTypes.MoveUnit && c.Enabled && c.Sources?.Any(s => s.Id == "ALLY") == true);
         await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["UNIT"])); await game.Top();
         Assert.Equal("HAND", game.State.ObjectLocations["UNIT"].Zone);
+        var move = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Enabled && c.Action == CommandTypes.MoveUnit);
+        Assert.Contains(move.Sources!, c => c.Id == "ALLY");
+        Assert.Contains(move.Destinations!, c => c.Id == "BASE");
         await game.Act("P1", new MoveUnitCommand("ALLY", "BATTLEFIELD", "BASE", []));
         Assert.Equal("BASE", game.State.ObjectLocations["ALLY"].Zone); await game.Replay();
     }
@@ -64,7 +67,9 @@ public sealed class GlobalMoveToBaseProhibitionTests
         state = AttackDamageDistributionTests.Spell(state, "MOVE", "OGN·168/298", "P1");
         if (removeSource) state = AttackDamageDistributionTests.Spell(state, "RETURN", "OGN·104/298", "P1");
         var game = new Driver(state);
-        await game.Act("P1", new PlayCardCommand("MOVE", "OGN·168/298", ["ALLY"]));
+        Assert.Equal(["ALLY", "ENEMY"], Targets(game, "MOVE"));
+        await RadGearTestPosition.Reject(game.State, "P1", new PlayCardCommand("MOVE", "OGN·168/298", ["UNIT"]));
+        await game.PlayQuoted("P1", new("MOVE", "OGN·168/298", ["ALLY"]));
         if (removeSource) {
             await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["UNIT"])); await game.Top();
         }
@@ -80,12 +85,23 @@ public sealed class GlobalMoveToBaseProhibitionTests
     {
         var state = RadUnitEffectTestFixture.Place(Position(), "UNIT", "P1", "BASE");
         var game = new Driver(AttackDamageDistributionTests.Spell(state, "RECALL", "OGN·203/298", "P1"));
-        await game.Act("P1", new PlayCardCommand("RECALL", "OGN·203/298", ["ENEMY"])); await game.Top();
+        Assert.Equal(["ENEMY"], Targets(game, "RECALL"));
+        await RadGearTestPosition.Reject(game.State, "P1", new PlayCardCommand("RECALL", "OGN·203/298", ["ALLY"]));
+        await game.PlayQuoted("P1", new("RECALL", "OGN·203/298", ["ENEMY"])); await game.Top();
         Assert.Equal("BASE", game.State.ObjectLocations["ENEMY"].Zone);
         Assert.Equal("P1", game.State.CardObjects["ENEMY"].ControllerId);
         Assert.Contains("ENEMY", game.State.PlayerZones["P1"].Base);
         Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "UNIT_MOVED_TO_BASE");
         await game.Replay();
+    }
+
+    private static string[] Targets(Driver game, string spell)
+    {
+        var play = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Enabled && c.Action == CommandTypes.PlayCard);
+        var rows = JsonSerializer.SerializeToElement(play.Metadata!["sourceRequirements"], JsonSerializerOptions.Web);
+        var source = Assert.Single(rows.EnumerateArray(), row => row.GetProperty("sourceObjectId").GetString() == spell);
+        return source.GetProperty("targetChoicesByIndex").GetProperty("0").EnumerateArray()
+            .Select(choice => choice.GetProperty("id").GetString()!).Order().ToArray();
     }
 
     private static MatchState Position()
