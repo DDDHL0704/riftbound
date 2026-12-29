@@ -148,12 +148,15 @@ internal static class PlayerAccountsSqlAcceptance
         var engine = new CoreRuleEngine();
         InMemoryMatchSessionRegistry Registry() => new(engine, new PostgresMatchJournal(source), recovery,
             new PostgresMatchPlayerStore(source));
+        var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
+        var deck = PreconstructedDeckCatalog.Build(catalog, OfficialDeckFormat.ChinaStandard20260724)
+            .Single(item => item.Id == "lillia-lowcurve").Decklist;
+        var fingerprint = DeckPlazaRules.Fingerprint(new(deck.LegendCardNo, deck.ChampionCardNo,
+            deck.MainDeck, deck.RuneDeck, deck.Battlefields, deck.AdditionalLegendCardNos), catalog);
         try
         {
             var match = await Registry().GetOrCreateAsync(room, MatchSessionOptions.ForRanked(alice, bob), default);
             foreach (var player in new[] { alice, bob }) await match.EnsurePlayerAsync(player, default);
-            var deck = PreconstructedDeckCatalog.Build(await OfficialCardCatalog.LoadRuntimeAsync(),
-                OfficialDeckFormat.ChinaStandard20260724).Single(item => item.Id == "lillia-lowcurve").Decklist;
             var submit = new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo, deck.MainDeck, deck.RuneDeck, deck.Battlefields);
             foreach (var player in new[] { alice, bob })
                 Check((await match.SubmitDeckAsync(player, "deck", submit, null, default)).Accepted, "Ranked deck rejected.");
@@ -177,10 +180,12 @@ internal static class PlayerAccountsSqlAcceptance
         finally
         {
             await using var cleanup = source.CreateCommand("""
+                delete from deck_usage where fingerprint=@fingerprint;
                 delete from anti_cheat_admin_audit where target=@room;
                 delete from matches where match_id=@room;
                 delete from ladder_standings where player_id in (@alice, @bob);
                 """);
+            cleanup.Parameters.AddWithValue("fingerprint", fingerprint);
             cleanup.Parameters.AddWithValue("room", room);
             cleanup.Parameters.AddWithValue("alice", alice);
             cleanup.Parameters.AddWithValue("bob", bob);

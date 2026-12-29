@@ -66,7 +66,7 @@ public sealed class RankedMatchmakingQueue(
                 if (cancellationToken.IsCancellationRequested) return new(MatchmakingStates.Idle, playerId);
                 var now = clock.GetUtcNow();
                 var season = LadderRules.SeasonAt(now).Id;
-                var data = await ReadPairingDataAsync(playerId, season, ladder.VoidRevision, cancellationToken).ConfigureAwait(false);
+                var data = await ReadPairingDataAsync(playerId, season, ladder.PairingRevision, cancellationToken).ConfigureAwait(false);
                 if (cancellationToken.IsCancellationRequested) return new(MatchmakingStates.Idle, playerId);
                 entry = new Entry(playerId, now, data, deck);
                 lock (gate)
@@ -211,7 +211,8 @@ public sealed class RankedMatchmakingQueue(
 
         var now = clock.GetUtcNow();
         var season = LadderRules.SeasonAt(now).Id;
-        var revision = ladder.VoidRevision;
+        var revision = ladder.PairingRevision;
+        bool StillCurrent() => revision == ladder.PairingRevision && season == LadderRules.SeasonAt(clock.GetUtcNow()).Id;
         var current = await DataAsync(player).ConfigureAwait(false);
         var candidates = new List<(Entry Entry, long Difference, bool Rematch)>();
         foreach (var opponent in opponents)
@@ -229,7 +230,7 @@ public sealed class RankedMatchmakingQueue(
         {
             using var accounts = sessions.AccountOperations.TryBegin(player.PlayerId, opponent.PlayerId);
             if (accounts is null) continue;
-            if (revision != ladder.VoidRevision || season != LadderRules.SeasonAt(clock.GetUtcNow()).Id) return null;
+            if (!StillCurrent()) return null;
             bool playerUnavailable;
             bool opponentUnavailable;
             lock (gate)
@@ -279,6 +280,9 @@ public sealed class RankedMatchmakingQueue(
                 PairedRoom paired;
                 try
                 {
+                    // A void, rename or season change can occur during tournament checks or the room wait.
+                    // Entries stay queued until CreatePairAsync succeeds. Both reservations unwind on return.
+                    if (!StillCurrent()) return null;
                     paired = await sessions.CreatePairAsync(roomId, options, opponent.PlayerId, player.PlayerId,
                         cancellationToken).ConfigureAwait(false);
                 }

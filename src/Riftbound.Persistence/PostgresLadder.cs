@@ -10,8 +10,15 @@ public sealed partial class PostgresMatchResultStore
     // Keep this order aligned with LadderRules.OrderStandings.
     private const string StandingOrder = "rating desc, reached_order, player_id collate \"C\"";
 
-    private long voidRevision;
-    public long VoidRevision => Volatile.Read(ref voidRevision);
+    private long pairingRevision;
+    public long PairingRevision => Volatile.Read(ref pairingRevision);
+
+    public ValueTask RenamePlayerAsync(string oldPlayerId, string newPlayerId, CancellationToken cancellationToken)
+    {
+        // The identity transaction has already renamed the historical opponents in PostgreSQL.
+        Interlocked.Increment(ref pairingRevision);
+        return ValueTask.CompletedTask;
+    }
 
     public async ValueTask<bool> VoidMatchAsync(string roomId, string reason, string actor, CancellationToken cancellationToken)
     {
@@ -80,7 +87,7 @@ public sealed partial class PostgresMatchResultStore
             await mark.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        Interlocked.Increment(ref voidRevision);
+        Interlocked.Increment(ref pairingRevision);
         return true;
     }
 
