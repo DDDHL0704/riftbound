@@ -12461,7 +12461,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             defendingUnitCount);
         staticPowerBonus += ResolveFieldPowerStaticAuraBonus(state, playerZones, objectId, cardObject, battlefieldId);
         staticPowerBonus += ResolveSourceBattleStatePowerStaticAuraBonus(
-            cardObject, isAttacking, attackingUnitCount, defendingUnitCount);
+            state, playerZones, cardObject, isAttacking, attackingUnitCount, defendingUnitCount);
 
         var power = cardObject.Power + keywordBonus + staticPowerBonus;
         if (conditionalPowerAuras)
@@ -12511,6 +12511,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     }
 
     private static int ResolveSourceBattleStatePowerStaticAuraBonus(
+        MatchState state,
+        IReadOnlyDictionary<string, PlayerZones> playerZones,
         CardObjectState cardObject,
         bool isAttacking,
         int attackingUnitCount,
@@ -12523,7 +12525,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         var bonus = 0;
-        foreach (var aura in StaticAuraSpecRules.GetStaticAuras(cardObject.CardNo)
+        // 479.3.c、719.1：每份仍在授予的战斗条件都要按当前攻防人数分别计算。
+        foreach (var aura in AttachedRuleTextRules.StaticAuras(state, playerZones, cardObject)
             .Where(StaticAuraSpecRules.IsSourceBattleStatePowerStaticAura))
         {
             if (!SourceBattleStatePowerStaticAuraApplies(

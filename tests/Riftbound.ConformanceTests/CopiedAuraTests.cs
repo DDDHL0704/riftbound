@@ -37,6 +37,45 @@ public sealed class CopiedAuraTests
     }
 
     [Theory]
+    [InlineData("OGN·055/298", false, 6, 4)]
+    [InlineData("OGN·055/298", true, 2, 2)]
+    [InlineData("UNL-154/219", true, 7, 5)]
+    [InlineData("UNL-154/219", false, 3, 3)]
+    public async Task EachBattleConditionUsesTheLiveFormationAndLosesOnlyTheDetachedText(
+        string unit, bool together, int attached, int detached)
+    {
+        var game = await Sung(unit, s => RadUnitEffectTestFixture.Place(
+            Put(s, "RECALL", "SFD·135/221", "P1", "HAND"), "ENEMY", "P2", "BATTLEFIELD", "OTHER"));
+        await game.Act("P1", new MoveUnitCommand("HOST", "BASE", "BATTLEFIELD:OTHER", [],
+            SourceObjectIds: together ? ["HOST", "ALLY"] : ["HOST"]));
+        Check(attached);
+        await game.PlayQuoted("P1", new("RECALL", "SFD·135/221", ["SONG"]));
+        await game.Top();
+        Assert.Contains("SONG", game.State.PlayerZones["P1"].Hand);
+        Check(detached);
+        await game.Replay();
+
+        void Check(int expected)
+        {
+            var battle = game.State.BattleState;
+            Assert.Equal(expected, Might(game, "HOST"));
+            Assert.Equal(expected, ResolutionResult.BattleDamagePoolFor(game.State, battle)["HOST"]);
+            Assert.Equal(expected, ResolutionResult.BattleLethalDamageThresholdFor(game.State, battle)["HOST"]);
+        }
+    }
+
+    [Fact]
+    public async Task BothCopiesOfTheLoneDefenderBonusCountBeforeCombatDamage()
+    {
+        var game = await Sung("OGN·055/298", field: "BF");
+        await game.Act("P1", new EndTurnCommand());
+        await game.Act("P2", new MoveUnitCommand("ENEMY", "BASE", "BATTLEFIELD:BF", []));
+        Assert.Equal(6, Might(game, "HOST"));
+        Assert.Equal(6, ResolutionResult.BattleDamagePoolFor(game.State, game.State.BattleState)["HOST"]);
+        await game.Replay();
+    }
+
+    [Theory]
     [InlineData("OGN·131/298", 1)] // costs 5
     [InlineData("OGN·192/298", 3)] // costs 7
     public async Task BothCopiesOfTheDragonCallerReduceADragon(string dragon, int mana)
