@@ -2495,9 +2495,20 @@ public sealed partial class GameHub(
     private async Task SendError(string roomId, string playerId, long serverTick, Exception ex)
     {
         var code = ErrorCodeFor(ex);
-        if (code == ErrorCodes.RecoveryInconsistent && developmentMatchStore is not null
-            && await developmentMatchStore.FindRoomAsync(NormalizeRoomId(roomId), Context.ConnectionAborted) is { IsTournament: true })
-            code = ErrorCodes.TournamentRecoveryInconsistent;
+        if (code == ErrorCodes.RecoveryInconsistent && developmentMatchStore is not null)
+        {
+            try
+            {
+                if (await developmentMatchStore.FindRoomAsync(NormalizeRoomId(roomId), Context.ConnectionAborted) is { IsTournament: true })
+                    code = ErrorCodes.TournamentRecoveryInconsistent;
+            }
+            catch (Exception lookup) when (lookup is System.Data.Common.DbException or TimeoutException
+                or OperationCanceledException or InvalidOperationException)
+            {
+                // The optional room-type lookup must not hide the original recovery error.
+                logger?.LogDebug("Could not identify the room type for {RoomId} during recovery", roomId);
+            }
+        }
         if (code == ErrorCodes.ServerBusy)
             logger?.LogWarning("Rejected new room {RoomId} for {PlayerId} with {ErrorCode}", roomId, playerId, code);
         var message = ex switch

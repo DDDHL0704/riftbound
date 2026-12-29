@@ -186,7 +186,9 @@ public sealed class TournamentHubService(
 
     private bool CanClaim(bool first, TournamentRoom room, string handle)
     {
-        if (!MayEnter(first, room)) return false;
+        // Rolling back an uncommitted first arrival may leave a presence watch but no actual visit.
+        if ((first ? room.FirstEnteredAt : room.SecondEnteredAt) is null)
+            return room.ArrivalDeadline > clock.GetUtcNow();
         // Reading the list must not start a new grace period or wait for the next sweep.
         var saved = first ? room.FirstDisconnectDeadline : room.SecondDisconnectDeadline;
         var observed = connections.DisconnectedSince(room.RoomId, handle)?.SinceUtc + DisconnectGrace;
@@ -234,9 +236,9 @@ public sealed class TournamentHubService(
 
     private void RequireEntryBeforeDeadline(TournamentRoom room, TournamentRoomProgress progress, string handle)
     {
-        var observed = WithDisconnectDeadlines(room, progress);
-        var ownDeadline = handle == progress.Players[0] ? observed.FirstDisconnectDeadline : observed.SecondDisconnectDeadline;
-        if (ownDeadline <= clock.GetUtcNow() || DeadlineDecision(observed, progress) is not null)
+        // A disconnected opponent stops play, but only the worker settles their loss.
+        if (!CanClaim(handle == progress.Players[0], room, handle)
+            || DeadlineDecision(WithDisconnectDeadlines(room, progress), progress) is { Reason: not TournamentResultReason.Disconnect })
             throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "赛事期限已过，等待服务端结算。");
     }
 
