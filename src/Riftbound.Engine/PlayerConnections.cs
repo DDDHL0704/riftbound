@@ -45,6 +45,12 @@ public sealed class PlayerConnections(TimeProvider? timeProvider = null)
         }
     }
 
+    public Disconnection? DisconnectedSince(string roomId, string playerId)
+    {
+        lock (gate)
+            return watchedRooms.GetValueOrDefault(roomId.Trim().ToUpperInvariant())?.Players.GetValueOrDefault(playerId);
+    }
+
     private RoomWatch GetOrAddRoomWatch(string roomId, TimeSpan grace)
     {
         if (!watchedRooms.TryGetValue(roomId, out var watch))
