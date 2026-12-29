@@ -53,6 +53,41 @@ public sealed class IreliaTargetedSpellCostTests
     }
 
     [Fact]
+    public async Task EchoCanReduceTheTotalWithATargetFromTheSecondMode()
+    {
+        const string rocket = "SFD·077/221";
+        var initial = Position(spell: rocket, pool: new(7, 0, Colors(("blue", 1))));
+        initial = RadGearTestPosition.Put(initial, "EZREAL", "SFD·149/221", "P1", "BASE");
+        initial = RadGearTestPosition.Put(initial, "GEAR", "SFD·022/221", "P2", "BASE");
+        var gear = Assert.Single(Requirements(initial), r => Equals(r["mode"], "DESTROY_EQUIPMENT"));
+        var choices = (IEnumerable<ActionPromptChoiceDto>)gear["optionalCostChoices"]!;
+        Assert.Contains(choices, c => c.Id == "ECHO");
+        Assert.Single(choices, c => c.Id.StartsWith(Prefix, StringComparison.Ordinal) && c.Id.EndsWith(":POWER", StringComparison.Ordinal));
+        var command = new PlayCardCommand("SPELL", rocket, ["GEAR"], "DESTROY_EQUIPMENT",
+            ["ECHO", "OPTIONAL_COST_REDUCTION:EZREAL:0:ECHO:MANA"], RepeatChoices: [new("BASE_UNIT_DAMAGE_4", ["HOST"])]);
+        var quote = Quote(initial, command);
+        Assert.True(quote.CanPay, quote.Message);
+        var game = new Driver(initial);
+        await game.Act("P1", command);
+        AssertPrice(game, quote);
+        Assert.Equal(0, game.State.RunePools["P1"].Mana);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        await game.ColdCheckpoint();
+        await game.Top();
+        Assert.Contains("GEAR", game.State.PlayerZones["P2"].Graveyard);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task SingleTargetCannotCombineReductionsFromTwoDifferentUnits()
+    {
+        var initial = RadGearTestPosition.Put(Position(pool: new(2, 0)), "HOST2", Alternate, "P1", "BASE");
+        Assert.Empty(Requirements(initial));
+        foreach (var target in new[] { "HOST", "HOST2" })
+            await Reject(initial, new PlayCardCommand("SPELL", TypedSpell, [target]));
+    }
+
+    [Fact]
     public async Task OneSourceCannotCoverBothMissingResourceDimensions()
     {
         var initial = Position(pool: new(2, 0));
@@ -70,6 +105,10 @@ public sealed class IreliaTargetedSpellCostTests
     public async Task EitherPayableSplitKeepsTheTargetedSpellAvailable(int mana, int power)
     {
         var initial = Position(pool: new(mana, power));
+        var price = Assert.Single(Requirements(initial));
+        Assert.Equal(mana, price["minimumManaCost"]);
+        Assert.Equal(power, price["minimumPowerCost"]);
+        Assert.Equal(0, price["minimumPrintedPowerShortfall"]);
         Assert.NotEmpty(Choices(initial));
         var game = new Driver(initial);
         await game.PlayQuoted("P1", new("SPELL", TypedSpell, ["HOST"]));
@@ -314,15 +353,17 @@ public sealed class IreliaTargetedSpellCostTests
 
     private static Dictionary<string, int> Colors(params (string Trait, int Amount)[] values)
         => values.Where(v => v.Amount > 0).ToDictionary(v => v.Trait, v => v.Amount, StringComparer.Ordinal);
-    private static ActionPromptChoiceDto[] Choices(MatchState state)
+    private static IEnumerable<IReadOnlyDictionary<string, object?>> Requirements(MatchState state)
     {
         var prompt = ResolutionResult.BuildPrompts(state)["P1"];
         return (prompt.Candidates ?? []).Where(c => c.Action == CommandTypes.PlayCard)
             .SelectMany(c => (IEnumerable<IReadOnlyDictionary<string, object?>>)c.Metadata!["sourceRequirements"]!)
-            .Where(r => Equals(r["sourceObjectId"], "SPELL"))
+            .Where(r => Equals(r["sourceObjectId"], "SPELL"));
+    }
+    private static ActionPromptChoiceDto[] Choices(MatchState state)
+        => Requirements(state)
             .SelectMany(r => (IEnumerable<ActionPromptChoiceDto>)r["optionalCostChoices"]!)
             .Where(c => c.Id.StartsWith(Prefix, StringComparison.Ordinal)).ToArray();
-    }
     private static string Choice(MatchState state, string id, string mode)
         => Assert.Single(Choices(state), c => c.Id.EndsWith(":" + mode, StringComparison.Ordinal)
             && c.ObjectIds!.Contains(id)).Id;
