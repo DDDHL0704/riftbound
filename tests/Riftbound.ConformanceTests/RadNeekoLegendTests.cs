@@ -850,6 +850,46 @@ public sealed class RadNeekoLegendTests
     }
 
     [Fact]
+    public async Task SunkenTempleKeepsThePowerButHidesTheReturnedNeekoAndHerDepartedLegend()
+    {
+        var initial = (await Position(Viktor)).State;
+        var game = new Driver(initial with {
+            CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
+                ["BF"] = OfficialGarenConquestBattlefieldCountTests.Printed("BF", "SFD·218/221", "P2"),
+                ["UNIT"] = OfficialGarenConquestBattlefieldCountTests.Printed("UNIT", "OGN·049/298", "P1") with { ControllerId = "P1" } },
+            ObjectLocations = new Dictionary<string, ObjectLocationState>(initial.ObjectLocations) {
+                ["BF"] = new("P2", "BATTLEFIELD", "BF"), ["UNIT"] = new("P1", "BASE") } });
+        await Play(game, "NEEKO"); await game.Top();
+        var legend = Assert.Single(game.State.PlayerZones["P1"].LegendZone);
+        await game.Act("P1", new MoveUnitCommand("UNIT", "BASE", "BATTLEFIELD:BF", []));
+        await game.Act("P1", new PassFocusCommand()); await game.Act("P2", new PassFocusCommand());
+        var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
+        await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
+        await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["NEEKO"])); await game.Top();
+
+        Assert.Contains("NEEKO", game.State.PlayerZones["P1"].Hand);
+        Assert.False(game.State.CardObjects.ContainsKey(legend));
+        var captured = Assert.Single(game.State.StackItems).BattlefieldConquestMight!;
+        Assert.Contains("NEEKO", captured.Frame.CardObjects.Keys);
+        Assert.Contains(legend, captured.Frame.CardObjects.Keys);
+        var opponent = JsonSerializer.Serialize(game.SnapshotFor("P2"), JsonSerializerOptions.Web);
+        Assert.DoesNotContain(JsonSerializer.Serialize("NEEKO"), opponent, StringComparison.Ordinal);
+        Assert.DoesNotContain(JsonSerializer.Serialize(legend), opponent, StringComparison.Ordinal);
+        foreach (var viewer in new[] { "P1", "P2" })
+        {
+            var row = Assert.IsType<Dictionary<string, object?>>(Assert.Single(game.SnapshotFor(viewer).Stack));
+            var summary = Assert.IsType<BattlefieldConquestMightView>(row["battlefieldConquestMight"]);
+            Assert.Equal(5, summary.RequiredPowerThreshold);
+            Assert.Equal(5, Assert.Single(summary.PowerfulUnitMights));
+        }
+        await game.ColdCheckpoint();
+        var draw = game.State.PlayerZones["P1"].MainDeck.First();
+        await game.Top();
+        Assert.Contains(draw, game.State.PlayerZones["P1"].Hand);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
     public async Task AnActualConquestDrawSurvivesTheDepartureOfItsNeekoBoundLegend()
     {
         var initial = (await Position("OGS·023/024")).State;

@@ -119,6 +119,33 @@ public sealed class SunkenTempleMightTests
         Assert.Contains(OfficialInsightAndSpellLockTests.Errors(forged), e => e.Contains("captured conquest Might", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task RecoveryAcceptsTheExactOldConquestFrameButOnlyReturnsThePublicResult()
+    {
+        var game = new VenBasicFlowSpellTests.Driver(Position());
+        await game.Act("P1", new MoveUnitCommand("UNIT", "BASE", "BATTLEFIELD:BF", []));
+        await game.Act("P1", new PassFocusCommand());
+        await game.Act("P2", new PassFocusCommand());
+        var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
+        await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
+
+        var saved = game.Frame();
+        var capture = Assert.Single(game.State.StackItems).BattlefieldConquestMight!;
+        var payload = Assert.IsType<Dictionary<string, object?>>(Assert.Single(saved.PlayerViews["P2"].Snapshot.Stack));
+        payload["battlefieldConquestMight"] = JsonSerializer.SerializeToElement(capture, JsonSerializerOptions.Web);
+        var restored = MatchRecoveryValidator.ValidateStored(saved, []);
+        Assert.Empty(restored.ValidationErrors);
+        var session = MatchSession.Restore(restored, new CoreRuleEngine(), new SealedSubmittedOpeningTests.Journal());
+        var row = JsonSerializer.SerializeToElement(Assert.Single(session.SnapshotFor("P2").Stack), JsonSerializerOptions.Web);
+        Assert.False(row.GetProperty("battlefieldConquestMight").TryGetProperty("frame", out _));
+        Assert.Equal(5, Assert.Single(row.GetProperty("battlefieldConquestMight").GetProperty("powerfulUnitMights").EnumerateArray()).GetInt32());
+
+        payload["battlefieldConquestMight"] = capture with { ConquestTick = capture.ConquestTick - 1 };
+        Assert.Contains(MatchRecoveryValidator.ValidateStored(saved, []).ValidationErrors, e => e.Contains("captured conquest Might"));
+        await game.Top();
+        await game.ColdCheckpoint();
+    }
+
     [Theory]
     [InlineData("P1")] [InlineData("P2")] [InlineData("spectator")]
     public async Task PublicRecoveryRejectsAChangedHistoricalQualification(string viewer)
@@ -130,8 +157,11 @@ public sealed class SunkenTempleMightTests
         var spectator = MatchReplayRedactor.BuildSpectatorFrame(state.RoomId, state.Tick, 0, [], state);
         var target = viewer == "spectator" ? spectator.SpectatorSnapshot : snapshots[viewer];
         var payload = Assert.IsType<Dictionary<string, object?>>(Assert.Single(target.Stack));
-        var context = Assert.IsType<BattlefieldConquestMightContext>(payload["battlefieldConquestMight"]);
-        payload["battlefieldConquestMight"] = context with { PowerfulUnits = [context.PowerfulUnits[0] with { Might = 99 }] };
+        var summary = Assert.IsType<BattlefieldConquestMightView>(payload["battlefieldConquestMight"]);
+        Assert.Equal(5, summary.RequiredPowerThreshold);
+        Assert.Null(summary.MaximumControlledRunes);
+        Assert.Equal(5, Assert.Single(summary.PowerfulUnitMights));
+        payload["battlefieldConquestMight"] = summary with { PowerfulUnitMights = [99] };
         Assert.Contains(MatchRecoveryValidator.Validate(state.RoomId, 0, [], [], views, state, state.Tick, spectator),
             e => e.Contains("captured conquest Might", StringComparison.Ordinal));
     }
