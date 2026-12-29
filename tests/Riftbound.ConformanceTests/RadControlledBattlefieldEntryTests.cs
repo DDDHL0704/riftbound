@@ -43,6 +43,25 @@ public sealed class RadControlledBattlefieldEntryTests
         return LocalDestructionRecallTests.At(state, "ANCHOR", controller, "BATTLEFIELD", battlefield);
     }
 
+    // DOC-18 / 355.2: replacing the place of entry does not change the declared play.
+    [Theory]
+    [InlineData("BATTLEFIELD:BF", true)]
+    [InlineData("BASE", false)]
+    public async Task ControlledPlayChecksTheChosenLocationBeforeTheNestReplacesEntry(string destination, bool ready)
+    {
+        const string baron = "UNL-147/219";
+        var game = new Driver(WithLegend(VenUnitEntryBasicTests.Position(baron), "RAD·149/167"));
+        await game.Act("P1", new PlayCardCommand("UNIT", baron, [], Destination: destination));
+        var nest = Assert.Single(game.State.CardObjects.Values, card =>
+            card.TokenFactoryCardNo == P6TokenFactoryCatalog.BaronNestTokenCardNo);
+        Assert.Equal(nest.ObjectId, game.State.ObjectLocations["UNIT"].BattlefieldObjectId);
+        Assert.Equal(!ready, game.State.CardObjects["UNIT"].IsExhausted);
+        var entry = Assert.Single(game.Events(), e => e.Event.Kind == "UNIT_PLAYED_TO_BATTLEFIELD").Event;
+        Assert.Equal("BATTLEFIELD:" + nest.ObjectId, entry.Payload["destination"]);
+        Assert.Equal(ready, entry.Payload.ContainsKey("entryStaticAbilityKind"));
+        await game.ColdCheckpoint();
+    }
+
     [Theory]
     [MemberData(nameof(Printings))]
     public async Task EveryOfficialPrintingParsesTheControlledBattlefieldPlayRequirement(string no, long id)

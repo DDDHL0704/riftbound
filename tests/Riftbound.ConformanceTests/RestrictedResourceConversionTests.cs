@@ -35,7 +35,7 @@ public sealed class RestrictedResourceConversionTests
     [Theory]
     [InlineData(false, false)] [InlineData(false, true)]
     [InlineData(true, false)] [InlineData(true, true)]
-    public async Task EquipmentPowerCanPayTheActualEquipmentConversionButSpellPowerCannot(bool spellResource, bool during)
+    public async Task RestrictedPowerCannotPayAConversionInstruction(bool spellResource, bool during)
     {
         var initial = Position(spellResource, P4ActivatedAbilityCatalog.HextechAnomalyCardNo);
         if (!during) initial = WithPool(initial, RunePool.Empty);
@@ -53,26 +53,32 @@ public sealed class RestrictedResourceConversionTests
                 : JsonSerializer.Serialize(ResolutionResult.BuildPrompts(game.State)["P1"], Web).Contains('"' + choice + '"', StringComparison.Ordinal);
             var before = MatchStateHasher.Hash(game.State);
             core = await new CoreRuleEngine().ResolveAsync(game.State, new("restricted-conversion-core", "P1", command.CmdType), command, default);
-            await Retained(game, command, !spellResource);
-            Assert.Equal(!spellResource, core.Accepted); Assert.Equal(!spellResource, offered);
-            if (!spellResource)
-            {
-                Assert.Equal(new RunePool(1, 0), game.State.RunePools["P1"]);
-                Assert.True(game.State.CardObjects["GEAR"].IsExhausted);
-                Assert.Single(game.Events(), e => e.Event.Kind == "MANA_GAINED"
-                    && Equals(e.Event.Payload.GetValueOrDefault("sourceObjectId"), "GEAR"));
-            }
-            else
-            {
-                Assert.Equal(before, MatchStateHasher.Hash(game.State));
-                Assert.Equal(1, game.State.RunePools["P1"].SpellOnlyPower);
-                Assert.False(game.State.CardObjects["GEAR"].IsExhausted);
-            }
+            await Retained(game, command, false);
+            Assert.False(core.Accepted);
+            Assert.False(offered);
+            Assert.Equal(before, MatchStateHasher.Hash(game.State));
+            var pool = game.State.RunePools["P1"];
+            Assert.Equal(1, spellResource ? pool.SpellOnlyPower : pool.EquipmentOnlyPower);
+            Assert.False(game.State.CardObjects["GEAR"].IsExhausted);
             if (during) await Decide(game, "SPEND_POWER:0");
             Assert.Equal(0, game.State.CardObjects["TARGET"].Damage);
-            await game.Replay();
+            await game.ColdCheckpoint();
         }
         finally { await Export("conversion-" + spellResource + "-" + during, initial, game, core, offered); }
+    }
+
+    [Fact]
+    public async Task ConversionSpendsOnlyTheUnrestrictedPartOfAMixedPool()
+    {
+        var game = new Driver(WithPool(Position(false, P4ActivatedAbilityCatalog.HextechAnomalyCardNo), new RunePool(0, 1)));
+        await game.Act("P1", new LegendActCommand("LEGEND", LegendActionAbilityCatalog.OrnnLegendAbilityId, [], []));
+        ActivateAbilityCommand Convert(int amount) => new("GEAR", P4ActivatedAbilityCatalog.HextechAnomalyResourceAbilityId,
+            [], [P4ActivatedAbilityCatalog.HextechAnomalyConversionOptionalCostPrefix + amount]);
+        await Retained(game, Convert(2), false);
+        await game.Act("P1", Convert(1));
+        var pool = game.State.RunePools["P1"];
+        Assert.Equal((1, 0, 1), (pool.Mana, pool.TotalPower, pool.EquipmentOnlyPower));
+        await game.ColdCheckpoint();
     }
 
     [Theory]

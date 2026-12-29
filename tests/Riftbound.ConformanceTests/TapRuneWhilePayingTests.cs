@@ -181,8 +181,10 @@ public sealed class TapRuneWhilePayingTests
         await game.Replay();
     }
 
-    [Fact]
-    public async Task OrnnPowerCanBecomeRedPowerThroughAnomalyAndStele()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OrnnAloneCannotFundRecallThroughTwoConverters(bool activateFirst)
     {
         var state = Put(Create(), "LEGEND", "SFD·189/221", "P1", "LEGEND");
         state = Put(state, "ANOMALY", P4ActivatedAbilityCatalog.HextechAnomalyCardNo, "P1", "BASE");
@@ -192,12 +194,11 @@ public sealed class TapRuneWhilePayingTests
         state = Put(state, "REVENGE", Revenge, "P1", "HAND");
         var game = new Driver(state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(4, 2) } });
         await Arm(game);
+        if (activateFirst)
+            await game.Act("P1", new LegendActCommand("LEGEND", LegendActionAbilityCatalog.OrnnLegendAbilityId, [], []));
         await Destroy(game);
-        await Choose(game, "LEGEND_RESOURCE:LEGEND:");
-        await Choose(game, "RESOURCE:ANOMALY:", ":" + P4ActivatedAbilityCatalog.HextechAnomalyConversionOptionalCostPrefix + "1");
-        await Choose(game, "RESOURCE:STELE:", ":" + P4ActivatedAbilityCatalog.AncientSteleConversionOptionalCostPrefix + "1");
-        await Choose(game, "PAID_RECALL:ALLY:");
-        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Base);
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
         await game.ColdCheckpoint();
     }
 

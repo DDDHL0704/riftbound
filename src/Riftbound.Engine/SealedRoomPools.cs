@@ -21,18 +21,21 @@ public static class SealedRoomPools
 
     public static string? OptionError(MatchSessionOptions options)
     {
-        if (options.TwoPlayerDraftVersion is not null) return DraftRoom.OptionError(options);
-        if (options.DraftSets is not null) return "仅轮抽支持按顺序指定四包。";
         const int minPacks = 6, maxPacks = 12;
         if (options.DeckFormat != OfficialDeckFormat.Sealed)
             return options.SealedSetCode is not null || options.SealedPacks is not null
+                || options.SealedConfigurationVersion is not null || options.TwoPlayerDraftVersion is not null || options.DraftSets is not null
                 || options.SealedPoolOverridesByPlayer is not null || options.SealedBestOf != 0
                 ? "非现开房间不能设置现开系列或多局配置。" : null;
+        if (options.SealedConfiguration is not { } configuration) return "不支持该卡包配置版本。";
+        if (options.TwoPlayerDraftVersion is not null) return DraftRoom.OptionError(options, configuration);
+        if (options.DraftSets is not null) return "仅轮抽支持按顺序指定四包。";
         if (options.AllowLegacyReadyWithoutDeck || !options.HideSubmittedDeckIdentities)
             return "现开房间必须校验卡组并隐藏提交内容。";
         if (options.SealedBestOf is not (1 or 3)) return "现开比赛只支持单局制或三局两胜。";
         if (options.SealedPoolOverridesByPlayer is { } overrides
-            && overrides.Any(entry => string.IsNullOrWhiteSpace(entry.Key) || entry.Value is null))
+            && overrides.Any(entry => string.IsNullOrWhiteSpace(entry.Key) || entry.Value is null
+                || entry.Value.ConfigurationVersion != configuration.Version || entry.Value.ConfigurationSha256 != configuration.Sha256))
             return "复用的现开卡池不完整。";
         if (options.SealedPoolOverridesByPlayer?.Values.Any(pool => pool.GeneratorVersion is PassDraft.Version or "two-player-draft-v1") == true)
             return "两人轮抽的选牌结果不能复用为普通现开卡池。";
@@ -46,7 +49,7 @@ public static class SealedRoomPools
             foreach (var choice in choices)
             {
                 if (choice.Count < 1) return "每个系列的卡包数量必须至少为 1。";
-                if (!SealedSetCatalog.TryGet(choice.SetCode, out var set) || !set.Enabled
+                if (!configuration.TryGet(choice.SetCode, out var set) || !set.Enabled
                     || choice.SetCode != set.SetCode)
                     return "卡包组合中有尚未开放现开赛的系列。";
                 if (!seen.Add(set.SetCode)) return "自定义卡包组合中的系列不能重复。";
@@ -56,7 +59,7 @@ public static class SealedRoomPools
                 return $"自定义卡包组合的总包数必须为 {minPacks} 至 {maxPacks} 包。";
             return null;
         }
-        if (!SealedSetCatalog.TryGet(options.SealedSetCode, out var singleSet) || !singleSet.Enabled
+        if (!configuration.TryGet(options.SealedSetCode, out var singleSet) || !singleSet.Enabled
             || options.SealedSetCode != singleSet.SetCode)
             return "该系列尚未开放现开赛。";
         return null;
@@ -79,11 +82,11 @@ public static class SealedRoomPools
         var seed = options.SealedPacks is null
             ? PoolSeed(state.Seed, options.SealedSetCode!, state.Seats[playerId])
             : MixedPoolSeed(state.Seed, options.SealedPacks, state.Seats[playerId]);
+        var configuration = options.SealedConfiguration!;
         var generated = options.SealedPacks is null
-            ? SealedPackGenerator.Generate(catalog, options.SealedSetCode!, seed)
-            : GenerateMixed(catalog, options.SealedPacks, seed);
-        return state with { PlayerSealedPools = pools.Add(playerId,
-            generated) };
+            ? SealedPackGenerator.Generate(catalog, options.SealedSetCode!, seed, configuration: configuration)
+            : GenerateMixed(catalog, options.SealedPacks, seed, configuration);
+        return state with { PlayerSealedPools = pools.Add(playerId, generated) };
     }
 
     private static string PoolSeed(long openingSeed, string setCode, string seat)
@@ -104,7 +107,7 @@ public static class SealedRoomPools
     }
 
     internal static SealedPoolGeneration GenerateMixed(OfficialCardCatalog catalog,
-        IReadOnlyList<SealedPackChoiceDto> choices, string poolSeed)
+        IReadOnlyList<SealedPackChoiceDto> choices, string poolSeed, SealedSetConfiguration configuration)
     {
         var packs = new List<SealedPack>();
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -115,14 +118,14 @@ public static class SealedRoomPools
                 var packNumber = packs.Count + 1;
                 var packSeed = Convert.ToHexStringLower(HMACSHA256.HashData(Convert.FromHexString(poolSeed),
                     Encoding.UTF8.GetBytes($"sealed-pack-v1\0{packNumber}\0{choice.SetCode}")));
-                var generated = SealedPackGenerator.Generate(catalog, choice.SetCode, packSeed, 1).Packs[0];
+                var generated = SealedPackGenerator.Generate(catalog, choice.SetCode, packSeed, 1, configuration).Packs[0];
                 var pack = generated with { PackNumber = packNumber, SetCode = choice.SetCode };
                 packs.Add(pack);
                 foreach (var cardNo in pack.PoolCardNos)
                     counts[cardNo] = counts.GetValueOrDefault(cardNo) + 1;
             }
         }
-        return new(string.Empty, poolSeed, SealedSetCatalog.Version, SealedSetCatalog.Sha256,
+        return new(string.Empty, poolSeed, configuration.Version, configuration.Sha256,
             MixedGeneratorVersion, packs.ToImmutableArray(),
             counts.ToImmutableSortedDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal));
     }
@@ -235,6 +238,7 @@ public static class SealedRoomPools
         if (state.Draft is not null || state.CompletedDraft is not null) return ["unexpected draft in a non-draft room"];
         if (options.DeckFormat != OfficialDeckFormat.Sealed)
             return state.PlayerSealedPools is null ? [] : ["non-sealed room contains sealed pools"];
+        var configuration = options.SealedConfiguration!;
         var pools = state.PlayerSealedPools;
         if (state.Seats.Count == 0)
             return pools is null ? [] : ["empty sealed room contains player pools"];
@@ -250,7 +254,7 @@ public static class SealedRoomPools
             var reusedPool = options.SealedPoolOverridesByPlayer?.GetValueOrDefault(playerId);
             if (pool is null || pool.SetCode != (options.SealedSetCode ?? string.Empty)
                 || !(reusedPool is null
-                    ? HasGeneratedMetadata(state, options, playerId, pool)
+                    ? HasGeneratedMetadata(state, options, playerId, pool, configuration)
                     : MatchStateHasher.HashValue(pool) == MatchStateHasher.HashValue(reusedPool))
                 || pool.Packs is null || pool.Packs.Count != packSetCodes.Length
                 || pool.Pool is null || pool.Pool.Any(entry => entry.Value <= 0))
@@ -260,7 +264,7 @@ public static class SealedRoomPools
             for (var index = 0; index < pool.Packs.Count; index++)
             {
                 var pack = pool.Packs[index];
-                if (pack is null || !SealedSetCatalog.TryGet(packSetCodes[index], out var set))
+                if (pack is null || !configuration.TryGet(packSetCodes[index], out var set))
                     return ["sealed pack series is invalid"];
                 var slots = new Dictionary<string, int>(StringComparer.Ordinal)
                 {
@@ -287,14 +291,14 @@ public static class SealedRoomPools
     }
 
     private static bool HasGeneratedMetadata(MatchState state, MatchSessionOptions options, string playerId,
-        SealedPoolGeneration pool)
+        SealedPoolGeneration pool, SealedSetConfiguration configuration)
     {
         var expectedSeed = options.SealedPacks is null
             ? PoolSeed(state.Seed, options.SealedSetCode!, state.Seats[playerId])
             : MixedPoolSeed(state.Seed, options.SealedPacks, state.Seats[playerId]);
         return pool.Seed == expectedSeed
-            && pool.ConfigurationVersion == SealedSetCatalog.Version
-            && pool.ConfigurationSha256 == SealedSetCatalog.Sha256
+            && pool.ConfigurationVersion == configuration.Version
+            && pool.ConfigurationSha256 == configuration.Sha256
             && pool.GeneratorVersion == (options.SealedPacks is null ? SealedPackGenerator.Version : MixedGeneratorVersion);
     }
 

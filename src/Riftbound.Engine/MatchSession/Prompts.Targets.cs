@@ -1267,7 +1267,8 @@ internal static partial class ActionPromptBuilder
     private static AssembleEquipmentPromptRequirement AssembleEquipmentSourceRequirement(
         MatchState state,
         string playerId,
-        string objectId)
+        string objectId,
+        IReadOnlyList<CoreRuleEngine.RenektonPaymentChoice>? legendPayments = null)
     {
         var assembleProfile = AssembleEquipmentProfileForObject(state, objectId)
             ?? AssembleEquipmentProfileCatalog.FallbackRepresentative;
@@ -1283,12 +1284,19 @@ internal static partial class ActionPromptBuilder
         var powerByChoice = ActivateAbilityPaymentResourcePowerByChoice(state, recycleChoices);
         // Recycling always produces the rune's own trait, even during an assembly of another color.
         var paymentResourcePowerByTrait = CandidatePowerByTrait(powerByChoice);
-        var targetChoices = AssembleEquipmentTargetChoicesForSource(
-            state,
-            playerId,
-            assembleProfile,
-            paymentResourcePowerByTrait,
-            availableManaWithPaymentResources);
+        var generic = AssembleEquipmentUsesAnyPower(assembleProfile) ? assembleProfile.PowerCost : 0;
+        var typed = CoreRuleEngine.AssembleEquipmentPowerCostByTrait(assembleProfile);
+        var legendMana = (int)Math.Min(availableManaWithPaymentResources + 2L,
+            (long)availableMana + int.MaxValue - runePool.TotalStoredMana);
+        // 178.2、430.3：只有单位的装配能花传奇法力，且传奇支付后必须还付得起武装本身的符能。
+        var funded = manaPurpose == ManaPaymentPurpose.UnitAbility && assembleProfile.ManaCost > 0
+            && state.PlayerExperience.GetValueOrDefault(playerId) >= assembleProfile.ExperienceCost
+            ? (legendPayments ?? PromptRenektonPaymentChoices(state, playerId))
+                .Where(c => RemainingPower(c, PowerPaymentPurpose.Equipment).CanPay(generic, typed)).ToArray() : [];
+        bool CanPay(int cost) => CanPayAssembleEquipmentCost(state, playerId, runePool, assembleProfile,
+                paymentResourcePowerByTrait, availableManaWithPaymentResources, cost)
+            || funded.Length > 0 && cost > 0 && cost <= legendMana;
+        var targetChoices = AssembleEquipmentTargetChoicesForSource(state, playerId, assembleProfile, CanPay);
         var additionalCostChoices = AssembleEquipmentAdditionalCostChoices(state, playerId, assembleProfile);
         Dictionary<string, string[]>? costPairs = null;
         if (assembleProfile.RequiresDestroyFriendlyUnitCost)
@@ -1315,14 +1323,24 @@ internal static partial class ActionPromptBuilder
         var maximumManaCost = manaCostByTargetObjectId.Count > 0
             ? manaCostByTargetObjectId.Values.Max()
             : assembleProfile.ManaCost;
-        var paymentResourceChoices = recycleChoices
-            .Concat(availableMana < maximumManaCost
-                ? AbilityTapRunePaymentChoices(state, playerId, "横置符文获得法力并支付装配费用") : [])
-            .ToArray();
-        var canPayResourceCost = !assembleProfile.HasExhaustUnitAlternative
-            || targetChoices.Any(target => CanPayAssembleEquipmentCost(state, playerId, runePool,
-                assembleProfile, paymentResourcePowerByTrait, availableManaWithPaymentResources,
-                manaCostByTargetObjectId[target.Id]));
+        var legends = manaCostByTargetObjectId.Values.Any(cost => cost > 0 && cost <= legendMana)
+            ? LegendPaymentOptions(funded, PowerPaymentPurpose.Equipment, generic, typed) : [];
+        if (legends.Count > 0)
+            recycleChoices = RecycleRunePaymentResourceChoices(state, playerId, assembleProfile.PaymentResourceReason, afterLegend: true);
+        // 横置能让玩家保留单位专用法力，即使现有法力总额已经足够。
+        var taps = runePool.Mana < maximumManaCost
+            ? AbilityTapRunePaymentChoices(state, playerId, "横置符文获得法力并支付装配费用") : [];
+        var paymentResourceChoices = recycleChoices.Concat(taps).Concat(legends).ToArray();
+        var canPayResourceCost = !assembleProfile.HasExhaustUnitAlternative || manaCostByTargetObjectId.Values.Any(CanPay);
+        var maximumMana = legends.Count > 0 ? legendMana : availableManaWithPaymentResources;
+        var reachability = new RunePaymentReachability(runePool, paymentResourcePowerByTrait);
+        var powerAfterResources = legends.Count > 0 && manaCost > availableManaWithPaymentResources
+            ? MaximumPowerByTrait(funded.Select(c => RemainingPower(c, PowerPaymentPurpose.Equipment)))
+            : reachability.TraitUpperBounds();
+        var unitMana = manaPurpose == ManaPaymentPurpose.UnitAbility ? runePool.UnitPlayOrUnitAbilityOnlyMana : 0;
+        // 只在同一笔费用能留下不同余额时提供分配，零费和必须花光的情况无需选择。
+        var canSplitMana = (unitMana > 0 || legends.Count > 0) && (runePool.Mana > 0 || taps.Count > 0)
+            && manaCostByTargetObjectId.Values.Any(cost => cost > 0 && cost < maximumMana);
         ActionPromptChoiceDto[] resourceCostChoices = canPayResourceCost
             ? [new(assembleProfile.OptionalCost, assembleProfile.OptionalCostLabel)] : [];
         var costChoices = resourceCostChoices
@@ -1340,9 +1358,9 @@ internal static partial class ActionPromptBuilder
             additionalCostChoices,
             AssembleEquipmentRequiredAdditionalCostChoiceCount(assembleProfile),
             paymentResourceChoices,
-            powerByChoice,
+            legends.Count > 0 ? ActivateAbilityPaymentResourcePowerByChoice(state, playerId, paymentResourceChoices) : powerByChoice,
             PlayCardAvailablePowerByTrait(runePool, new Dictionary<string, int>(StringComparer.Ordinal)),
-            PlayCardAvailablePowerByTrait(runePool, paymentResourcePowerByTrait),
+            powerAfterResources,
             assembleProfile.HasExhaustUnitAlternative ? [] : [assembleProfile.OptionalCost],
             manaCost,
             assembleProfile.ManaCost,
@@ -1351,40 +1369,30 @@ internal static partial class ActionPromptBuilder
             assembleProfile.PowerCost,
             assembleProfile.ExperienceCost,
             true,
-            null) { PowerReachability = new RunePaymentReachability(runePool, paymentResourcePowerByTrait),
+            null) { PowerReachability = reachability,
                 AdditionalCostChoiceIdsByTargetObjectId = costPairs,
                 HasAlternativeCost = assembleProfile.HasExhaustUnitAlternative,
                 AvailableMana = availableMana,
-                AvailableManaWithPaymentResources = availableManaWithPaymentResources,
+                AvailableManaWithPaymentResources = maximumMana,
+                AvailableManaBySource = canSplitMana ? new Dictionary<string, int> {
+                    ["UNRESTRICTED"] = runePool.Mana, ["UNIT_PLAY_OR_UNIT_ABILITY_ONLY"] = unitMana } : null,
                 AvailablePower = runePool.TotalPower,
                 AvailableRainbowPower = runePool.Power,
-                PowerCostByTrait = CoreRuleEngine.AssembleEquipmentPowerCostByTrait(assembleProfile) };
+                PowerCostByTrait = typed };
     }
 
     private static IReadOnlyList<ActionPromptChoiceDto> AssembleEquipmentTargetChoicesForSource(
         MatchState state,
         string playerId,
         AssembleEquipmentProfile assembleProfile,
-        IReadOnlyDictionary<string, int> paymentResourcePowerByTrait,
-        int availableManaWithPaymentResources)
+        Func<int, bool> canPay)
     {
-        var runePool = state.RunePools.TryGetValue(playerId, out var currentPool)
-            ? currentPool
-            : RunePool.Empty;
-
         var canPayByExhaustingUnit = assembleProfile.HasExhaustUnitAlternative
             && CoreRuleEngine.EquipmentExhaustCostChoices(state, playerId).Length > 0;
         return ControlledBoardObjects(state, playerId)
             .Where(objectId => IsImplementedAssembleEquipmentTarget(state, playerId, objectId))
             .Where(objectId => state.CardObjects.TryGetValue(objectId, out var targetState)
-                && (canPayByExhaustingUnit || CanPayAssembleEquipmentCost(
-                    state,
-                    playerId,
-                    runePool,
-                    assembleProfile,
-                    paymentResourcePowerByTrait,
-                    availableManaWithPaymentResources,
-                    AssembleEquipmentManaCost(state, assembleProfile, targetState))))
+                && (canPayByExhaustingUnit || canPay(AssembleEquipmentManaCost(state, assembleProfile, targetState))))
             .Select(objectId => ObjectChoice(state, objectId, "implemented controlled unit host"))
             .ToArray();
     }

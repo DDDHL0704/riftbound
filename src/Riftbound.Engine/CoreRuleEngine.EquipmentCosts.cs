@@ -35,14 +35,15 @@ public sealed partial class CoreRuleEngine
     private static PaymentCostRules.PaymentPlan EquipmentPaymentPlan(EquipmentCostAmounts amounts,
         AssembleEquipmentProfile profile, string paymentId, string paymentWindow, string player,
         string sourceId, IReadOnlyList<string> costIds, IReadOnlyList<string> resourceActions,
-        ManaPaymentPurpose manaPurpose)
+        ManaPaymentPurpose manaPurpose, IReadOnlyDictionary<string, int>? selectedMana = null)
         => new(paymentId, paymentWindow, player,
             baseManaCost: profile.ManaCost, totalManaCost: amounts.Mana,
             genericPowerCost: amounts.GenericPower,
             totalPowerCost: amounts.GenericPower + amounts.PowerByTrait.Values.Sum(),
             powerCostByTrait: amounts.PowerByTrait, experienceCost: amounts.Experience,
             optionalCostIds: costIds, paymentResourceActionIds: resourceActions,
-            reason: paymentWindow, sourceObjectId: sourceId, manaPurpose: manaPurpose, powerPurpose: PowerPaymentPurpose.Equipment);
+            reason: paymentWindow, sourceObjectId: sourceId, manaPurpose: manaPurpose,
+            powerPurpose: PowerPaymentPurpose.Equipment, manaSourceSelection: selectedMana);
 
     internal static bool CanExhaustUnitForEquipmentCost(MatchState state, string player, string id)
         => IsPlayerControlledFieldUnitObject(state, player, id)

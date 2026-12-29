@@ -3459,32 +3459,24 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         PlayerIntent intent,
         AssembleEquipmentCommand command)
     {
-        if (!TryBuildMinimalAssembleEquipmentPlan(
+        if (!ManaSpendSelectionRules.TryExtract(command.OptionalCosts ?? [], out var costs, out var selectedMana))
+            return RejectWithCorePrompts(state, AssembleEquipmentUnsupportedMessage, ErrorCodes.UnsupportedCommand);
+        var optionalCosts = NormalizeOptionalCosts(costs);
+        var purpose = ManaPurposeForActivatedAbility(state, command.SourceObjectId);
+        if (!TryExtractRenektonPlayPayment(optionalCosts, out var withoutLegend, out var legend)
+            || !TryExtractAbilityRunePaymentResourceActions(state, intent.PlayerId, withoutLegend,
+                out var behaviorOptionalCosts, out var resources, out var recycledRunes)
+            || !TryBuildMinimalAssembleEquipmentPlan(
                 state,
                 intent,
                 command,
+                behaviorOptionalCosts,
+                recycledRunes,
                 out var equipmentState,
                 out var targetState,
                 out var assembleProfile,
                 out var destroyedAdditionalCostTargetObjectIds,
                 out var recycledAdditionalCostTargetObjectIds))
-        {
-            return RejectWithCorePrompts(
-                state,
-                AssembleEquipmentUnsupportedMessage,
-                ErrorCodes.UnsupportedCommand);
-        }
-
-        var optionalCosts = NormalizeOptionalCosts(command.OptionalCosts);
-        if (!TryExtractTapRunePaymentResourceActions(state, intent.PlayerId, optionalCosts,
-                out var withoutTappedRunes, out _, out _)
-            || !TryExtractRecycleRunePaymentResourceActions(
-                state,
-                intent.PlayerId,
-                withoutTappedRunes,
-                out var behaviorOptionalCosts,
-                out _,
-                out _))
         {
             return RejectWithCorePrompts(
                 state,
@@ -3498,9 +3490,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var assembleManaCost = amounts.Mana;
         var assembleAnyPowerCost = amounts.GenericPower;
         var assemblePowerCostByTrait = amounts.PowerByTrait;
-        var paymentResourceActions = optionalCosts
-            .Where(cost => IsTapRunePaymentResourceActionId(cost) || IsRecycleRunePaymentResourceActionId(cost))
-            .ToArray();
+        if (legend is not null && assembleManaCost == 0 && assembleAnyPowerCost == 0 && assemblePowerCostByTrait.Count == 0)
+            return RejectWithCorePrompts(state, AssembleEquipmentUnsupportedMessage, ErrorCodes.UnsupportedCommand);
+        var paymentResourceActions = OrderedRenektonPaymentResources(optionalCosts, resources, legend);
         const string paymentWindow = "ASSEMBLE_EQUIPMENT";
         var paymentId = PaymentCostRules.BuildPaymentId(
             state.Tick + 1,
@@ -3509,7 +3501,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             command.SourceObjectId);
         var paymentPlan = EquipmentPaymentPlan(amounts, assembleProfile, paymentId, paymentWindow,
             intent.PlayerId, command.SourceObjectId, behaviorOptionalCosts, paymentResourceActions,
-            ManaPurposeForActivatedAbility(state, command.SourceObjectId));
+            purpose, selectedMana);
         var paymentEvents = new List<GameEvent>();
         var playerZones = state.PlayerZones.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         var cardObjects = state.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
@@ -3633,29 +3625,34 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             TriggerQueue = state.TriggerQueue.Concat(costTriggers).ToArray()
         };
         var events = new List<GameEvent>(paymentEvents);
-        events.Add(
-            new(
-                "COST_PAID",
-                $"{intent.PlayerId} 支付{assembleProfile.DisplayName}装配费用",
-                PaymentCostRules.BuildCostPaidPayload(
-                    paymentPlan,
-                    runePools,
-                    playerExperience,
-                    new Dictionary<string, object?>
-                {
-                    ["playerId"] = intent.PlayerId,
-                    ["mana"] = assembleManaCost,
-                    ["baseManaCost"] = assembleProfile.ManaCost,
-                    ["targetPowerManaReduction"] = AssembleEquipmentTargetPowerManaReduction(state, assembleProfile, targetState),
-                    ["power"] = assembleAnyPowerCost + assemblePowerCostByTrait.Values.Sum(),
-                    ["experience"] = assembleProfile.ExperienceCost,
-                    ["sourceObjectId"] = command.SourceObjectId,
-                    ["targetObjectId"] = command.TargetObjectId,
-                    ["optionalCosts"] = behaviorOptionalCosts.ToArray(),
-                    ["paymentResourceActions"] = paymentResourceActions.ToArray(),
-                    ["destroyedAdditionalCostTargetObjectIds"] = destroyedAdditionalCostTargetObjectIds.ToArray(),
-                    ["recycledAdditionalCostTargetObjectIds"] = recycledAdditionalCostTargetObjectIds.ToArray()
-                })));
+        var paidPayload = PaymentCostRules.BuildCostPaidPayload(
+            paymentPlan,
+            runePools,
+            playerExperience,
+            new Dictionary<string, object?>
+        {
+            ["playerId"] = intent.PlayerId,
+            ["mana"] = assembleManaCost,
+            ["baseManaCost"] = assembleProfile.ManaCost,
+            ["targetPowerManaReduction"] = AssembleEquipmentTargetPowerManaReduction(state, assembleProfile, targetState),
+            ["power"] = assembleAnyPowerCost + assemblePowerCostByTrait.Values.Sum(),
+            ["experience"] = assembleProfile.ExperienceCost,
+            ["sourceObjectId"] = command.SourceObjectId,
+            ["targetObjectId"] = command.TargetObjectId,
+            ["optionalCosts"] = behaviorOptionalCosts.ToArray(),
+            ["paymentResourceActions"] = paymentResourceActions.ToArray(),
+            ["destroyedAdditionalCostTargetObjectIds"] = destroyedAdditionalCostTargetObjectIds.ToArray(),
+            ["recycledAdditionalCostTargetObjectIds"] = recycledAdditionalCostTargetObjectIds.ToArray()
+        });
+        // 保留旧命令的收据和事件哈希，新增的两种付款意图才记录分项。
+        if (legend is not null || selectedMana is not null)
+        {
+            var paid = paymentCommit.RunePools[intent.PlayerId];
+            paidPayload["ordinaryManaSpent"] = paymentAdjustedPool.Mana - paid.Mana;
+            paidPayload["unitPlayOrUnitAbilityOnlyManaSpent"] =
+                paymentAdjustedPool.UnitPlayOrUnitAbilityOnlyMana - paid.UnitPlayOrUnitAbilityOnlyMana;
+        }
+        events.Add(new("COST_PAID", $"{intent.PlayerId} 支付{assembleProfile.DisplayName}装配费用", paidPayload));
         events.AddRange(assembleRemovalEvents);
         events.AddRange(assembleRecycleEvents);
         events.Add(new("ABILITY_ACTIVATED", "激活装配技能", new Dictionary<string, object?> {
@@ -3679,6 +3676,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         MatchState state,
         PlayerIntent intent,
         AssembleEquipmentCommand command,
+        IReadOnlyList<string> behaviorOptionalCosts,
+        IReadOnlyList<string> recycledRunes,
         out CardObjectState equipmentState,
         out CardObjectState targetState,
         out AssembleEquipmentProfile assembleProfile,
@@ -3699,17 +3698,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return false;
         }
 
-        var optionalCosts = NormalizeOptionalCosts(command.OptionalCosts);
-        if (!TryExtractTapRunePaymentResourceActions(state, intent.PlayerId, optionalCosts,
-                out var withoutTappedRunes, out _, out _)
-            || !TryExtractRecycleRunePaymentResourceActions(
-                state,
-                intent.PlayerId,
-                withoutTappedRunes,
-                out var behaviorOptionalCosts,
-                out _,
-                out var recycledRunes)
-            || string.IsNullOrWhiteSpace(command.SourceObjectId)
+        if (string.IsNullOrWhiteSpace(command.SourceObjectId)
             || string.IsNullOrWhiteSpace(command.TargetObjectId))
         {
             return false;
@@ -15813,11 +15802,13 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return ResolvePassFocus(state, intent);
         }
 
+        // CN 383.3.d: an empty chain can still be waiting for trigger order. Priority and focus pass above.
         if (!string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
             || !string.Equals(state.TimingState, TimingStates.NeutralOpen, StringComparison.Ordinal)
             || !string.Equals(state.ActivePlayerId, intent.PlayerId, StringComparison.Ordinal)
             || !string.Equals(state.TurnPlayerId, intent.PlayerId, StringComparison.Ordinal)
             || !string.IsNullOrWhiteSpace(state.PriorityPlayerId)
+            || ResolutionResult.HasOpenOrderTriggersWindow(state)
             || state.StackItems.Count > 0)
         {
             return RejectWithCorePrompts(
@@ -20805,6 +20796,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         if (behavior.PlaysSourceToBaseAsUnit)
         {
+            // CN 355.2 / DOC-18: play conditions see the declared battlefield even when entry is redirected.
+            var declaredDestination = stackItem.Destination;
             stackItem = ApplyEntryBattlefieldReplacement(state, behavior, stackItem,
                 playerZones, cardObjects, ref resolvedObjectLocations, events);
             if (!stackItem.SourceConfirmed && IsStackItemBattlefieldDestination(stackItem))
@@ -20818,7 +20811,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     state.PlayerExperience,
                     state.DestroyedUnitOwnerIdsThisTurn,
                     untilEndOfTurnEffects,
-                    events, state.PlayerScores);
+                    events, state.PlayerScores, declaredDestination);
             }
             else if (!stackItem.SourceConfirmed)
             {
@@ -26153,7 +26146,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         IReadOnlyDictionary<string, int> playerExperience,
         IReadOnlyList<string> destroyedUnitOwnerIdsThisTurn,
         IReadOnlyList<string> untilEndOfTurnEffects,
-        List<GameEvent> events, IReadOnlyDictionary<string, int> playerScores)
+        List<GameEvent> events, IReadOnlyDictionary<string, int> playerScores,
+        string? declaredDestination = null)
     {
         if (!playerZones.TryGetValue(stackItem.ControllerId, out var zones))
         {
@@ -26164,7 +26158,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             friendlyEquipmentPowerBonus, appliedEntryStaticAbility,
             appliedEntryStaticAbilitySourceObjectId, appliedEntryStaticAbilitySourceCardNo) =
             PrepareUnitEntry(playerZones, cardObjects, behavior, stackItem, turnNumber, playerExperience,
-                destroyedUnitOwnerIdsThisTurn, untilEndOfTurnEffects, playerScores: playerScores);
+                destroyedUnitOwnerIdsThisTurn, untilEndOfTurnEffects, playerScores: playerScores, declaredDestination: declaredDestination);
         cardObjects[stackItem.SourceObjectId] = unitState;
 
         playerZones[stackItem.ControllerId] = zones with

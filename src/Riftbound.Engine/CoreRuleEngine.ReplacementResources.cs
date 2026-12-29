@@ -160,7 +160,7 @@ public sealed partial class CoreRuleEngine
         // CN 164.2、203.3：没有法力转符能的来源时，横置符文和专用资源都不能凑召回费用。
         var convertsMana = actions.Any(a => a.ConvertsMana);
         long possible = convertsMana
-            ? (long)pool.TotalStoredMana + pool.TotalStoredPower + TapRuneChoices(context, player).Count()
+            ? (long)pool.TotalStoredMana + pool.TotalPower + TapRuneChoices(context, player).Count()
             : pool.TotalPower;
         possible += RecycleRunePaymentResourceActionIds(context, player).Count();
         var colorAvailable = !red || PaidRecallRunes(zones, cards, player).Any() || convertsMana;
@@ -170,6 +170,7 @@ public sealed partial class CoreRuleEngine
 
         long Maximum(ReplacementResourceAction action)
         {
+            // 专用符能不能通过转换变成召回费用，尚未横置的传奇也一样。
             if (!convertsMana && action.Restricted) return 0;
             var source = cards[action.SourceId];
             if (action.Borrowed is { } borrowed)
@@ -186,7 +187,7 @@ public sealed partial class CoreRuleEngine
                 return Gain(mana, ability.GeneratedPower, P4ActivatedAbilityCatalog.GeneratedPowerByTraitForAbility(ability));
             }
             return action.Command is LegendActCommand legend && TryGetLegendAbility(legend.AbilityId, out var gain)
-                ? (convertsMana ? (long)gain.ManaGainAmount : 0) + gain.PowerGainAmount : 0;
+                ? (convertsMana ? (long)gain.ManaGainAmount : 0) + (action.Restricted ? 0 : gain.PowerGainAmount) : 0;
 
             long Gain(int mana, int power, IReadOnlyDictionary<string, int> colors)
             {
@@ -233,7 +234,7 @@ public sealed partial class CoreRuleEngine
             }
             else
             {
-                if (amount > PaymentCostRules.PowerPoolForPurpose(pool, PowerPaymentPurpose.Equipment).TotalPower) return false;
+                if (amount > pool.TotalPower) return false;
                 power -= amount; mana += amount;
             }
         }

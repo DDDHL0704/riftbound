@@ -21,7 +21,7 @@ internal sealed record CompletedDraft(ImmutableArray<ImmutableArray<int>> Picks)
 
 internal static class DraftRoom
 {
-    internal static string? OptionError(MatchSessionOptions options)
+    internal static string? OptionError(MatchSessionOptions options, SealedSetConfiguration configuration)
     {
         if (options.TwoPlayerDraftVersion != PassDraft.Version) return "不支持该轮抽版本。";
         if (options.DeckFormat != OfficialDeckFormat.Sealed || options.SealedBestOf != 3
@@ -30,7 +30,7 @@ internal static class DraftRoom
             || options.AllowLegacyReadyWithoutDeck || !options.HideSubmittedDeckIdentities)
             return "轮抽只支持标准开局、全新卡池的三局两胜现开房。";
         if (options.SealedPacks is not null || options.DraftSets is not { Count: PassDraft.Rounds } sets
-            || sets.Any(code => !SealedSetCatalog.TryGet(code, out var set) || !set.Enabled || code != set.SetCode
+            || sets.Any(code => !configuration.TryGet(code, out var set) || !set.Enabled || code != set.SetCode
                 || options.SealedSetCode is not null && code != options.SealedSetCode))
             return "请选一个已开放系列，或按顺序指定四包。";
         return null;
@@ -40,7 +40,8 @@ internal static class DraftRoom
     {
         if (state.Seats.Count == 2)
             return state with { Draft = state.Draft! with { HandStartTick = state.Tick } };
-        var draft = PassDraft.Deal(catalog, state.Seed, state.SessionOptions!.DraftSets!, state.Tick);
+        var options = state.SessionOptions!;
+        var draft = PassDraft.Deal(catalog, state.Seed, options.DraftSets!, state.Tick, options.SealedConfiguration!);
         if (!draft.Playable(PassDeck.Current.StandaloneMain))
             throw new MatchSessionException(ErrorCodes.DraftPoolUnplayable, "本桌无法保证组出合法主牌，请重新建房。");
         return state with { Draft = draft };
@@ -109,18 +110,19 @@ internal static class DraftRoom
             {
                 Draft = null, CompletedDraft = new(picked.Picks),
                 PlayerSealedPools = state.Seats.ToImmutableSortedDictionary(entry => entry.Key,
-                    entry => Pool(picked, entry.Value, state.SessionOptions!.SealedSetCode), StringComparer.Ordinal)
+                    entry => Pool(picked, entry.Value, state.SessionOptions!), StringComparer.Ordinal)
             };
             events.Add(new("DRAFT_COMPLETED", "轮抽结束，双方卡池已确定", new Dictionary<string, object?>()));
         }
         return new(true, null, next, events, ResolutionResult.BuildSnapshots(next), ResolutionResult.BuildPrompts(next));
     }
 
-    private static SealedPoolGeneration Pool(PassDraft draft, string seat, string? setCode)
+    private static SealedPoolGeneration Pool(PassDraft draft, string seat, MatchSessionOptions options)
     {
         var counts = draft.Picks[Index(seat)].Select(slot => draft.Cards[slot].CardNo)
             .CountBy(no => no, StringComparer.Ordinal).ToImmutableSortedDictionary(StringComparer.Ordinal);
-        return new(setCode ?? string.Empty, string.Empty, SealedSetCatalog.Version, SealedSetCatalog.Sha256,
+        var configuration = options.SealedConfiguration!;
+        return new(options.SealedSetCode ?? string.Empty, string.Empty, configuration.Version, configuration.Sha256,
             PassDraft.Version, [], counts);
     }
 
@@ -131,7 +133,7 @@ internal static class DraftRoom
                 ? [] : ["empty draft room contains cards"];
         var options = state.SessionOptions!;
         var catalog = OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult();
-        var opening = PassDraft.Deal(catalog, state.Seed, options.DraftSets!, 0);
+        var opening = PassDraft.Deal(catalog, state.Seed, options.DraftSets!, 0, options.SealedConfiguration!);
         if (state.Draft is { } draft)
         {
             if (state.CompletedDraft is not null || state.PlayerSealedPools is not null
@@ -152,7 +154,7 @@ internal static class DraftRoom
         var final = opening with { Picks = done.Picks };
         foreach (var (player, seat) in state.Seats)
         {
-            var expected = Pool(final, seat, options.SealedSetCode);
+            var expected = Pool(final, seat, options);
             if (!pools.TryGetValue(player, out var pool)
                 || MatchStateHasher.HashValue(pool) != MatchStateHasher.HashValue(expected))
                 return ["draft pool disagrees with selected copies"];

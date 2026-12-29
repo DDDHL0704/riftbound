@@ -2,6 +2,7 @@ using System.Text.Json;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
+using Riftbound.Persistence;
 using Xunit;
 
 namespace Riftbound.ConformanceTests;
@@ -9,6 +10,97 @@ namespace Riftbound.ConformanceTests;
 public sealed class SealedRoomPoolRecoveryTests
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    [Theory]
+    [InlineData("single")]
+    [InlineData("mixed")]
+    [InlineData("draft")]
+    public async Task VersionlessOpeningKeepsTheOriginalDealAcrossSeatsReplayAndNewRooms(string kind)
+    {
+        // Only the authoritative checkpoint after both seats from eb3e11e51, seed 424242.
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", $"sealed-v1-{kind}.json");
+        var (state, error) = PostgresDevelopmentMatchStore.ReadSnapshot(await File.ReadAllTextAsync(path), validateForResume: true);
+        Assert.Null(error);
+        var saved = Assert.IsType<MatchState>(state);
+        var source = new DevelopmentMatchCandidate(saved.RoomId, saved.Status, DateTimeOffset.UnixEpoch, saved,
+            saved.Seats.Select(seat => new DevelopmentMatchPlayer(seat.Key, seat.Value)).ToArray(), error);
+        var options = saved.SessionOptions!;
+        Assert.Null(options.SealedConfigurationVersion);
+        Assert.False(JsonSerializer.SerializeToElement(options, Json).TryGetProperty("sealedConfigurationVersion", out _));
+        var requested = MatchSessionOptions.ForSealed(options.SealedSetCode, options.SealedPacks,
+            options.SealedBestOf, saved.Draft is not null, options.DraftSets);
+        Assert.Equal(2, requested.SealedConfigurationVersion);
+
+        var engine = new CoreRuleEngine();
+        var journal = new Journal();
+        var players = new PlayerStore();
+        var opening = MatchState.Create(saved.RoomId) with { Seed = saved.Seed, SessionOptions = options };
+        var first = new MatchSession(opening, engine, journal, players);
+        await first.EnsurePlayerAsync("alice", default);
+        var cold = MatchSession.Restore(RoundTrip(Frame(journal.Entries)), engine, journal, players);
+        Assert.True(cold.MatchesDraftRules(requested));
+        await cold.EnsurePlayerAsync("bob", default);
+        var frame = RoundTrip(Frame(journal.Entries));
+        Assert.Empty(Validate(frame));
+        Assert.Empty(await MatchActionLogReplayer.ValidateRecoveryFrameAsync(frame, engine, default));
+        // The resume path renews the assembly identity. All other fields, including each foil and slot, must agree.
+        var expected = Assert.IsType<MatchState>(ResumedMatchState.In(saved.RoomId, saved));
+        Assert.Equal(MatchStateHasher.Hash(expected), MatchStateHasher.Hash(frame.AuthoritativeState!));
+        cold = MatchSession.Restore(frame, engine, journal, players);
+
+        var baseline = Assert.IsType<MatchState>(ResumedMatchState.In("RESUMED-V1", saved));
+        var registry = new InMemoryMatchSessionRegistry(engine, NoopMatchJournal.Instance);
+        var resumed = await registry.CreateDevelopmentResumeAsync(baseline.RoomId, baseline, default);
+        foreach (var player in new[] { "alice", "bob" })
+        {
+            await resumed.EnsurePlayerAsync(player, default);
+            Assert.Equal(MatchStateHasher.HashValue(cold.SnapshotFor(player)), MatchStateHasher.HashValue(resumed.SnapshotFor(player)));
+        }
+
+        if (saved.Draft is not null)
+        {
+            // A draft resumes with its original hands. Picks cannot be reused as ordinary sealed pools.
+            Assert.False(source.HasReusableSealedPools());
+            for (var i = 0; i < 104; i++)
+            {
+                var (player, raw) = TwoPlayerDraftSessionTests.NextPick(cold);
+                var result = await cold.SubmitAsync(player, $"pick-{i}", GameCommandJsonMapper.Map(raw), raw, default);
+                Assert.True(result.Accepted, result.ErrorMessage);
+            }
+            var completed = RoundTrip(Frame(journal.Entries));
+            Assert.All(completed.AuthoritativeState!.PlayerSealedPools!.Values, pool => Assert.Equal(1, pool.ConfigurationVersion));
+            Assert.Empty(Validate(completed));
+            Assert.Empty(await MatchActionLogReplayer.ValidateRecoveryFrameAsync(completed, engine, default));
+            return;
+        }
+
+        var reuse = MatchSessionOptions.ForSealed(options.SealedSetCode, options.SealedPacks,
+            options.SealedBestOf, false, poolOverrides: source.ReusableSealedPools());
+        Assert.Equal(1, reuse.SealedConfigurationVersion);
+        var other = new Journal();
+        var newRoom = new MatchSession("SAME-POOLS", engine, other, players, reuse);
+        await newRoom.EnsurePlayerAsync("bob", default);
+        await newRoom.EnsurePlayerAsync("alice", default);
+        var reused = RoundTrip(Frame(other.Entries));
+        Assert.Equal(MatchStateHasher.HashValue(saved.PlayerSealedPools),
+            MatchStateHasher.HashValue(reused.AuthoritativeState!.PlayerSealedPools));
+        Assert.Empty(Validate(reused));
+        Assert.Empty(await MatchActionLogReplayer.ValidateRecoveryFrameAsync(reused, engine, default));
+    }
+
+    [Fact]
+    public async Task UnsupportedOrMismatchedVersionsDoNotFallBackToTheCurrentDeal()
+    {
+        var journal = new Journal();
+        await Session(journal).EnsurePlayerAsync("alice", default);
+        var state = Assert.Single(journal.Entries).AuthoritativeState;
+        var options = state.SessionOptions!;
+        Assert.NotNull(SealedRoomPools.OptionError(options with { SealedConfigurationVersion = 99 }));
+        Assert.NotEmpty(SealedRoomPools.Validate(state with
+        {
+            SessionOptions = options with { SealedConfigurationVersion = null }
+        }));
+    }
 
     [Theory]
     [InlineData(null, 1, false)]
@@ -82,6 +174,7 @@ public sealed class SealedRoomPoolRecoveryTests
         {
             Assert.Equal(6, pool.Packs.Count);
             Assert.Equal(78, pool.Pool.Values.Sum());
+            Assert.Equal(2, pool.ConfigurationVersion);
             Assert.Equal(SealedSetCatalog.Sha256, pool.ConfigurationSha256);
         });
         var cold = MatchSession.Restore(frame, new CoreRuleEngine(), NoopMatchJournal.Instance, players);
