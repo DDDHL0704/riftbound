@@ -140,18 +140,54 @@ public sealed partial class FullGameEndToEndTests
 
         public ValueTask Replay() => AssertActionLogReplaysToFinalStateHashOnlyAsync(initial, journal, current);
 
-        public async Task RestoreFromJournal()
+        public async Task ReplayWithColdRestarts()
         {
-            var last = journal.Entries[^1];
+            await Replay();
+            var engine = new CoreRuleEngine();
+            var cold = new MatchSession(initial, engine, NoopMatchJournal.Instance);
+            var prefix = new List<MatchJournalEntry>();
+            // Continue from the previous save instead of replaying the entire opening for every checkpoint.
+            foreach (var entry in journal.Entries)
+            {
+                var raw = entry.RawCommand!.Value;
+                var intent = entry.ClientIntentId;
+                var player = entry.PlayerId;
+                var result = GameCommandJsonMapper.Map(raw) switch
+                {
+                    SubmitDeckCommand deck => await cold.SubmitDeckAsync(player, intent, deck, raw, default),
+                    ReadyCommand => await cold.ReadyAsync(player, intent, raw, default),
+                    var command => await cold.SubmitAsync(player, intent, command, raw, default)
+                };
+                AssertAccepted(result);
+                var expected = MatchStateHasher.Hash(entry.AuthoritativeState);
+                Assert.Equal(expected, MatchStateHasher.Hash(result.State));
+                prefix.Add(entry);
+                var saved = JsonbObjectOrder.Stored(result.State, JsonSerializerOptions.Web);
+                Assert.Equal(expected, MatchStateHasher.Hash(saved));
+                cold = MatchSession.Restore(CheckedFrame(prefix, saved), engine, NoopMatchJournal.Instance);
+                foreach (var seat in entry.Prompts.Keys)
+                    Assert.Equal(MatchStateHasher.HashValue(entry.Prompts[seat]), MatchStateHasher.HashValue(cold.PromptFor(seat)));
+            }
+        }
+
+        private MatchRecoveryFrame CheckedFrame(IReadOnlyList<MatchJournalEntry> entries, MatchState saved)
+        {
+            var last = entries[^1];
             var views = last.Snapshots.ToDictionary(p => p.Key, p => new RecoveredPlayerView(
                 p.Key, last.CompletedTick, last.CompletedEventSequence, p.Value,
                 last.CompletedTick, last.CompletedEventSequence, last.Prompts[p.Key]));
             var frame = new MatchRecoveryFrame(session.RoomId, last.CompletedTick, last.CompletedEventSequence,
-                journal.Entries.Select(ToRecoveredCommand).ToArray(), ToRecoveredEvents(journal.Entries), views,
-                [], last.AuthoritativeState, initial) { OpeningSeed = last.OpeningSeed };
-            var engine = new CoreRuleEngine();
+                entries.Select(ToRecoveredCommand).ToArray(), ToRecoveredEvents(entries), views,
+                [], saved, initial) { OpeningSeed = last.OpeningSeed };
             Assert.Empty(MatchRecoveryValidator.Validate(frame.RoomId, frame.LastEventSequence, frame.Commands,
                 frame.Events, views, frame.AuthoritativeState, frame.CurrentTick));
+            return frame;
+        }
+
+        public async Task RestoreFromJournal()
+        {
+            var frame = CheckedFrame(journal.Entries, journal.Entries[^1].AuthoritativeState);
+            var engine = new CoreRuleEngine();
             Assert.Empty(await MatchActionLogReplayer.ValidateRecoveryFrameAsync(frame, engine, default));
             var restored = await new InMemoryMatchSessionRegistry(engine, journal,
                 new SingleFrameRecoveryStore(frame)).GetOrCreateAsync(session.RoomId, default);

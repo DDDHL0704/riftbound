@@ -76,7 +76,7 @@ public sealed class BattlefieldDefenderAuraOpeningTests
 
         Assert.Equal(damage, game.Events.Where(e => e.Kind == "DAMAGE_APPLIED" && e.Payload.ContainsKey("combatRole")
             && Equals(e.Payload.GetValueOrDefault("sourceObjectId"), defender)).Sum(e => Assert.IsType<int>(e.Payload["damage"])));
-        await game.Replay();
+        await game.ReplayWithColdRestarts();
 
         string[] Hand(string cardNo) => game.State.PlayerZones["P1"].Hand.Where(id =>
             game.State.CardObjects[id].CardNo == cardNo).ToArray();

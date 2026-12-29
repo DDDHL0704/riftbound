@@ -118,10 +118,11 @@ public sealed class BattlefieldTurnStartOpeningTests
         await game.Replay();
     }
 
-    [Fact]
-    public async Task AscendantSpireRaisesTheWinningScoreWhileUncontrolled()
+    [Theory]
+    [InlineData("OGN·276/298")]
+    [InlineData("OGN·276a/298")]
+    public async Task AscendantSpireRaisesTheWinningScoreWhileUncontrolled(string cardNo)
     {
-        const string cardNo = "OGN·276/298";
         var game = await BattlefieldOpening.Start("ascendant-spire-win-from-opening", OtherField, cardNo);
         var spire = game.Battlefield("P2", cardNo);
         var other = game.Battlefield("P1", OtherField);
@@ -141,6 +142,6 @@ public sealed class BattlefieldTurnStartOpeningTests
         Assert.Equal(9, game.State.PlayerScores["P1"]);
         Assert.Equal("P1", game.State.WinnerPlayerId);
         Assert.Equal(MatchStatuses.Finished, game.State.Status);
-        await game.Replay();
+        await game.ReplayWithColdRestarts();
     }
 }
