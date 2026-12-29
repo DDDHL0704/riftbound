@@ -91,12 +91,14 @@ public sealed class HiddenSourceEffectTests
                 Assert.Equal(source, Assert.Single(row["sourceDependencyObjectIds"]!.AsArray())!.GetValue<string>());
             });
         }
+        var beforeEnd = game.Events().Length;
         await game.Act("P1", new EndTurnCommand());
-        // The engine's own bookkeeping, this bonus included, was never part of a view and is not listed when it ends.
-        var expired = Assert.Single(game.Events(), entry => entry.Event.Kind == "UNTIL_END_OF_TURN_EXPIRED").Event;
-        var ids = Assert.IsType<string[]>(expired.Payload["effectIds"]);
-        Assert.Equal(ids.Length, expired.Payload["count"]);
-        Assert.DoesNotContain(ids, id => id.StartsWith("FRIENDLY_BOON_MIGHT|", StringComparison.Ordinal));
+        // Usage records are cleared at handoff. No public effect expires here.
+        var ending = game.Events().Skip(beforeEnd).Select(entry => entry.Event).ToArray();
+        Assert.DoesNotContain(ending, e => e.Kind == "UNTIL_END_OF_TURN_EXPIRED");
+        var text = JsonSerializer.Serialize(ending);
+        Assert.DoesNotContain("FRIENDLY_BOON_MIGHT|", text);
+        Assert.DoesNotContain("MERCY", text);
         await RideTheWindCurrentMovementTests.Replay(initial, game);
     }
 

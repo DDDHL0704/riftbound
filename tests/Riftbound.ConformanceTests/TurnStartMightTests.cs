@@ -100,7 +100,9 @@ public sealed class TurnStartMightTests
         await game.Act("P2", new EndTurnCommand());
         if (endStepSkill) await game.Top();
 
-        BecamePowerful(game, "P1", before: 1);
+        Assert.Equal((MatchPhases.TurnEnd, "P2"), (game.State.Phase, game.State.TurnPlayerId));
+        var mighty = Assert.Single(game.State.StackItems).MightySkill!;
+        Assert.Equal(("DRAVEN", 1, 5), (mighty.Unit.ObjectId, mighty.BeforeMight, mighty.AfterMight));
         await game.Act("P1", new PayCostCommand(game.State.PendingPayment!.PaymentId, "MIGHTY_SKILL_COST", ["DECLINE"]));
         Assert.Equal(MatchPhases.Main, game.State.Phase);
         await game.Replay();

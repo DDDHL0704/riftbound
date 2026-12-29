@@ -58,23 +58,22 @@ public sealed class PlayCardTargetPaymentReuseTests
     }
 
     [Fact]
-    public void TargetDependentManaPricesAreNotShared()
+    public void TargetDiscountsShareOneLowerBoundForTheSameWardCost()
     {
         var state = GroupedTargetTests.Group(8) with { TurnNumber = 14, Tick = 500 };
         Assert.True(CardBehaviorRegistry.TryGetByCardNo(Switcheroo, out var spell));
         spell = spell with { TargetTraitsManaReductionTags = CardObjectTags.UnitCard };
-        var seen = new List<IReadOnlyList<string>>();
-
+        var calls = 0;
         var selections = ActionPromptBuilder.PlayCardLegalTargetSelections(state, "P1", spell, null,
-            (targets, _) =>
+            (_, ward) =>
             {
-                seen.Add(targets);
-                return targets.Contains("D");
+                Assert.Equal(0, ward);
+                calls++;
+                return true;
             });
 
-        Assert.Contains(seen, targets => targets.Contains("D"));
-        Assert.Contains(seen, targets => !targets.Contains("D"));
-        Assert.Equal(seen.Count(targets => targets.Contains("D")), selections.Count);
-        Assert.All(selections, targets => Assert.Contains("D", targets));
+        Assert.Equal(1, calls);
+        Assert.Contains(selections, pair => pair.SequenceEqual(["D", "D2"]));
+        Assert.Contains(selections, pair => pair.SequenceEqual(["D2", "D3"]));
     }
 }

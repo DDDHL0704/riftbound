@@ -189,7 +189,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             completed = RecordEquipmentControlHistory(state, completed);
             completed = RecordUnitControlHistory(state, completed);
             completed = RecordLevelTargetHistory(state, completed);
-            completed = RecordUnitEventTurnPlayHistory(state, completed);
             completed = RecordUnfinishedDamage(completed);
             // A paused choice replays from its origin. Only the completed command commits its allocations.
             if (completed.Accepted && RuleChoices.Value?.LastTokenNumbers is { } numbers)
@@ -3573,6 +3572,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             assembleRemovalEvents.AddRange(removal.Events);
             destroyedAdditionalCostOwnerIds.AddRange(removal.DestroyedUnitOwnerIds);
             costTriggers.AddRange(removal.TriggerQueue);
+            // 406.1：用控制来源付费后，先结束控制，再检查装配目标是否仍是友方单位。
+            ReturnSourceStolenEquipmentForMissingSources(playerZones, cardObjects, assembleRemovalEvents);
             runePools = removal.RunePools.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
             objectLocations = ReconcileObjectLocations(objectLocations, playerZones);
         }
@@ -3592,6 +3593,13 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             assembleRecycleEvents.AddRange(recycleResult.Events);
             objectLocations = ReconcileObjectLocations(objectLocations, playerZones);
         }
+
+        if (!IsObjectOnField(playerZones, command.TargetObjectId)
+            || !cardObjects.TryGetValue(command.TargetObjectId, out var survivor)
+            || survivor.ObjectGeneration != targetState.ObjectGeneration || !FieldObjectTypeRules.IsVisibleUnit(survivor))
+            throw new InvalidAssemblyTarget("装配取消：目标已离场");
+        if (!SourceObjectControlledByPlayerOrLegacyOwned(survivor, intent.PlayerId))
+            throw new InvalidAssemblyTarget("装配取消：目标不再是友方单位");
 
         var nextState = state with
         {
@@ -3842,8 +3850,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 || !TryParseDestroyFriendlyUnitAdditionalCost(
                     destroyFriendlyUnitCosts[0],
                     out var destroyedFriendlyUnitTargetObjectId)
-                || string.Equals(destroyedFriendlyUnitTargetObjectId, targetObjectId, StringComparison.Ordinal)
-                || !CanDestroyFriendlyUnitAsAdditionalCost(state, playerId, destroyedFriendlyUnitTargetObjectId))
+                || !CanChooseAssemblyDestruction(state, playerId, targetObjectId, destroyedFriendlyUnitTargetObjectId))
             {
                 return false;
             }
@@ -16991,28 +16998,24 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         state = TimedBanishPlayRules.ExpireAtEndStep(state);
         var endTriggers = CaptureEndAbilities(state);
         if (endTriggers.Length > 0) return BeginEndStep(state, intent, endTriggers);
-        return CompleteTurnEnd(state, intent, true);
+        return ExpireTurnEffects(state, advanceTick: true);
     }
 
-    private static ResolutionResult CompleteTurnEnd(MatchState state, PlayerIntent intent, bool advanceTick)
+    private static ResolutionResult ExpireTurnEffects(MatchState state, bool advanceTick)
     {
-        // CN 737 preserves the original successor even if another player takes the extra turn.
-        var regular = state.ResumeTurnPlayerId ?? NextPlayerId(state);
-        var nextPlayerId = state.ExtraTurnPlayerId ?? regular;
-        var turnEndCardObjectsBeforeCleanup = state.CardObjects.ToDictionary(
-            entry => entry.Key,
-            entry => entry.Value,
-            StringComparer.Ordinal);
-        var cleanupState = state with
-        {
-            PlayerZones = state.PlayerZones,
-            CardObjects = turnEndCardObjectsBeforeCleanup
-        };
-        var cleanupResult = ApplyTurnEndCleanup(cleanupState);
+        var cleanupResult = ApplyTurnEndCleanup(state);
         var turnEndPlayerZones = state.PlayerZones.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         var turnEndCardObjects = cleanupResult.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         var objectLocations = ReconcileObjectLocations(state.ObjectLocations, turnEndPlayerZones);
-        var stateBasedCleanup = RunStateBasedCleanupLoop(cleanupState,
+        var expiring = state with
+        {
+            RunePools = ClearRunePools(state),
+            EquipmentPlayGrants = null,
+            FaceDownLookPermissions = [],
+            UntilEndOfTurnEffects = cleanupResult.UntilEndOfTurnEffects,
+            CardObjects = turnEndCardObjects
+        };
+        var stateBasedCleanup = RunStateBasedCleanupLoop(expiring,
             turnEndPlayerZones,
             turnEndCardObjects,
             new StackItemState(
@@ -17020,62 +17023,66 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 state.TurnPlayerId,
                 "TURN_END_CLEANUP",
                 "TURN_END_CLEANUP"),
-            cleanupState.RunePools,
+            expiring.RunePools,
             objectLocations: objectLocations,
-            destroyedUnitOwnerIdsAlreadyThisTurn: cleanupState.DestroyedUnitOwnerIdsThisTurn);
+            destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn);
         objectLocations = ReconcileObjectLocations(objectLocations, turnEndPlayerZones);
         var expiredJhinMovementResourceTriggers = state.TriggerQueue
             .Where(IsJhinMovementResourceTrigger)
             .ToArray();
-        var nextTurnState = cleanupState with
+        var expired = expiring with
         {
+            Tick = state.Tick + (advanceTick ? 1 : 0),
+            EndStep = new(state.TurnPlayerId, state.TurnNumber) { Expiring = true },
+            Phase = MatchPhases.TurnEnd, TimingState = TimingStates.NeutralClosed,
+            PlayerZones = turnEndPlayerZones, ObjectLocations = objectLocations,
+            TriggerQueue = state.TriggerQueue.Where(trigger => !IsJhinMovementResourceTrigger(trigger))
+                .Concat(stateBasedCleanup.TriggerQueue).ToArray()
+        };
+        var events = BuildTurnEndEvents(state, cleanupResult)
+            .Concat(stateBasedCleanup.Events)
+            .Concat(expiredJhinMovementResourceTriggers.Select(BuildJhinMovementResourceTriggerExpiredEvent))
+            .ToArray();
+        return new(true, null, expired, events, ResolutionResult.BuildSnapshots(expired), BuildCorePrompts(expired));
+    }
+
+    private static ResolutionResult PassTurn(ResolutionResult result)
+    {
+        var state = result.State;
+        // CN 737 preserves the original successor even if another player takes the extra turn.
+        var regular = state.ResumeTurnPlayerId ?? NextPlayerId(state);
+        var nextPlayerId = state.ExtraTurnPlayerId ?? regular;
+        var next = state with
+        {
+            EndStep = null,
             TurnNumber = state.TurnNumber + 1,
             // 旧局无法还原过去的额外回合，整局沿用旧算法，连同选择预览都保留原存档形状。
             PlayerTurnsStarted = state.PlayerTurnsStarted is { } counts
                 ? new Dictionary<string, int>(counts, StringComparer.Ordinal) { [nextPlayerId] = counts[nextPlayerId] + 1 }
                 : null,
             DepartedTokensThisTurn = null,
-            EquipmentPlayGrants = null,
+            RuleTextModeUses = null,
+            UntilEndOfTurnEffects = [],
+            CardObjects = state.CardObjects.ToDictionary(pair => pair.Key, pair =>
+                pair.Value.MovementCountThisTurn == 0 && pair.Value.UntilEndOfTurnEffects.Count == 0
+                    ? pair.Value : pair.Value with { MovementCountThisTurn = 0, UntilEndOfTurnEffects = [] },
+                StringComparer.Ordinal),
             TimedBanishPlayGrants = TimedBanishPlayRules.BeginNextTurn(state, nextPlayerId),
-            FaceDownLookPermissions = [],
-            ActivePlayerId = nextPlayerId,
-            TurnPlayerId = nextPlayerId,
-            Phase = MatchPhases.TurnStart,
-            TimingState = TimingStates.NeutralClosed,
+            ActivePlayerId = nextPlayerId, TurnPlayerId = nextPlayerId,
+            Phase = MatchPhases.TurnStart, TimingState = TimingStates.NeutralClosed,
             RunePools = ClearRunePools(state, resetPaidPower: true),
-            PlayerZones = turnEndPlayerZones,
-            CardObjects = turnEndCardObjects,
-            ObjectLocations = objectLocations,
-            UntilEndOfTurnEffects = cleanupResult.UntilEndOfTurnEffects,
             DestroyedUnitOwnerIdsThisTurn = [],
             PlayerCardsPlayedThisTurn = new Dictionary<string, int>(StringComparer.Ordinal),
             ExtraTurnPlayerId = state.ExtraTurnTail?.FirstOrDefault(),
             ExtraTurnTail = state.ExtraTurnTail is { Count: > 1 } tail ? tail.Skip(1).ToArray() : null,
             ResumeTurnPlayerId = state.ExtraTurnPlayerId is not null && (state.ResumeTurnPlayerId is not null
-                || nextPlayerId != state.TurnPlayerId) ? regular : null,
-            TriggerQueue = state.TriggerQueue
-                .Where(trigger => !IsJhinMovementResourceTrigger(trigger))
-                .Concat(stateBasedCleanup.TriggerQueue)
-                .ToArray()
+                || nextPlayerId != state.TurnPlayerId) ? regular : null
         };
-        var turnStartResult = ResolveTurnStart(nextTurnState, advanceTick);
-        var turnEndEvents = BuildTurnEndEvents(
-                state,
-                intent.PlayerId,
-                nextPlayerId,
-                cleanupResult,
-                [])
-            .ToList();
-        InsertTurnEndStateBasedCleanupEvents(turnEndEvents, stateBasedCleanup.Events);
-        var events = turnEndEvents
-            .Concat(expiredJhinMovementResourceTriggers.Select(BuildJhinMovementResourceTriggerExpiredEvent))
-            .Concat(turnStartResult.Events)
-            .ToArray();
-
-        return turnStartResult with
-        {
-            Events = events
-        };
+        var advanced = new GameEvent("TURN_PLAYER_ADVANCED", $"回合推进至 {nextPlayerId}",
+            new Dictionary<string, object?> { ["previousTurnPlayerId"] = state.TurnPlayerId,
+                ["turnPlayerId"] = nextPlayerId, ["turnNumber"] = next.TurnNumber });
+        var started = ResolveTurnStart(next, advanceTick: false);
+        return started with { Events = result.Events.Append(advanced).Concat(started.Events).ToArray() };
     }
 
     private static bool IsJhinMovementResourceTrigger(TriggerQueueItemState trigger)
@@ -17100,26 +17107,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 ["movementTriggered"] = true,
                 ["reason"] = "TURN_END"
             });
-    }
-
-    private static void InsertTurnEndStateBasedCleanupEvents(
-        List<GameEvent> turnEndEvents,
-        IReadOnlyList<GameEvent> stateBasedCleanupEvents)
-    {
-        if (stateBasedCleanupEvents.Count == 0)
-        {
-            return;
-        }
-
-        var turnPlayerAdvancedIndex = turnEndEvents.FindIndex(gameEvent =>
-            string.Equals(gameEvent.Kind, "TURN_PLAYER_ADVANCED", StringComparison.Ordinal));
-        if (turnPlayerAdvancedIndex < 0)
-        {
-            turnEndEvents.AddRange(stateBasedCleanupEvents);
-            return;
-        }
-
-        turnEndEvents.InsertRange(turnPlayerAdvancedIndex, stateBasedCleanupEvents);
     }
 
     private static string? BattleAttackingPlayerIdForObjectIds(
@@ -29386,13 +29373,34 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return currentPlayerId;
     }
 
+    // CN 317.2.c expires effects, but responses still belong to this turn until 317.3.
+    private static readonly string[] TurnHistoryPrefixes =
+    [
+        SimpleActivationUsePrefix, OptionalPlayCostReductionUsePrefix, StandbyDrawUsePrefix,
+        EzrealEnemyTargetsThisTurnPrefix, PlayedArmamentThisTurnEffectPrefix, PlayedEquipmentThisTurnEffectPrefix,
+        PlayedFourPlusCostSpellThisTurnEffectPrefix, PlayedSpellThisTurnEffectPrefix, PlayedPermanentToBattlefieldPrefix,
+        DiscardedHandCardThisTurnEffectPrefix, GainedExperienceThisTurnEffectPrefix,
+        BattlefieldFriendlySpellDrawUsedEffectPrefix, BattlefieldFirstEntryUsePrefix, BattlefieldPermanentPlayUsePrefix,
+        FirstConquestUsePrefix, BattlefieldTaskMarkers.ScoreGainedThisTurnPrefix,
+        P4ActivatedAbilityCatalog.AzirSwiftSwapUsedThisTurnEffectPrefix, "TARGETED_ENEMY_UNIT_THIS_TURN:",
+        "EQUIPMENT_ABILITY_PLAYED:", "DRAVEN_FIRST_BATTLE_WIN:", "UNIT_EVENT_ONCE:", "DEATH_OBSERVER_ONCE:"
+    ];
+
+    private static bool IsTurnHistory(string marker)
+        => TurnHistoryPrefixes.Any(prefix => marker.StartsWith(prefix, StringComparison.Ordinal));
+
+    private static bool IsCardTurnHistory(string marker)
+        => marker is ArmamentAttachedThisTurn or TookDamageThisTurn or TokenReplacementUsed
+            || marker.StartsWith(TokenReplacementUsed + ":", StringComparison.Ordinal)
+            || marker.StartsWith("REPLACEMENT_ONCE:", StringComparison.Ordinal);
+
     private static CleanupResult ApplyTurnEndCleanup(MatchState state)
     {
         var damagedObjectIds = new List<string>();
         var expiredEffectIds = new List<string>();
         var expiredPowerModifierObjectIds = new List<string>();
         var expiredGlobalEffectIds = state.UntilEndOfTurnEffects
-            .Where(effectId => !string.IsNullOrWhiteSpace(effectId))
+            .Where(effectId => !IsTurnHistory(effectId))
             .ToArray();
         var cardObjects = state.CardObjects.ToDictionary(
             entry => entry.Key,
@@ -29400,13 +29408,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             {
                 var objectState = entry.Value;
                 var untilEndEffects = objectState.UntilEndOfTurnEffects
-                    .Where(effectId => !string.IsNullOrWhiteSpace(effectId))
+                    .Where(effectId => !IsCardTurnHistory(effectId))
                     .ToArray();
                 if (objectState.Damage <= 0
                     && untilEndEffects.Length == 0
                     && objectState.UntilEndOfTurnPowerModifier == 0
-                    && objectState.UntilEndOfTurnPowerModifiers.Count == 0
-                    && objectState.MovementCountThisTurn == 0)
+                    && objectState.UntilEndOfTurnPowerModifiers.Count == 0)
                 {
                     return objectState;
                 }
@@ -29424,8 +29431,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 return objectState with
                 {
                     Damage = 0, DamageMarkedByPlayerIds = null,
-                    MovementCountThisTurn = 0,
-                    UntilEndOfTurnEffects = [], BanishReplacementOrigins = null,
+                    UntilEndOfTurnEffects = objectState.UntilEndOfTurnEffects.Where(IsCardTurnHistory).ToArray(),
+                    BanishReplacementOrigins = null,
                     Power = objectState.Power - objectState.UntilEndOfTurnPowerModifier,
                     UntilEndOfTurnPowerModifier = 0,
                     UntilEndOfTurnPowerModifiers = []
@@ -29435,7 +29442,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         return new CleanupResult(
             cardObjects,
-            [],
+            state.UntilEndOfTurnEffects.Where(IsTurnHistory).ToArray(),
             damagedObjectIds.OrderBy(objectId => objectId, StringComparer.Ordinal).ToArray(),
             expiredEffectIds
                 .Concat(expiredGlobalEffectIds)
@@ -29992,34 +29999,14 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             : actions.Concat(["SURRENDER"]).ToArray();
     }
 
-    private static IReadOnlyList<GameEvent> BuildTurnEndEvents(
-        MatchState state,
-        string playerId,
-        string nextTurnPlayerId,
-        CleanupResult cleanupResult,
-        IReadOnlyList<GameEvent> cleanupEvents)
+    private static IReadOnlyList<GameEvent> BuildTurnEndEvents(MatchState state, CleanupResult cleanupResult)
     {
-        List<GameEvent> events =
-        [
-            new GameEvent(
-                "TURN_END_DECLARED",
-                $"{playerId} 声明结束回合",
-                new Dictionary<string, object?>
-                {
-                    ["playerId"] = playerId,
-                    ["turnPlayerId"] = state.TurnPlayerId
-                }),
-            new GameEvent(
-                "TURN_END_CLEANUP_STARTED",
-                $"{state.TurnPlayerId} 回合结束特殊清理开始",
-                new Dictionary<string, object?>
-                {
-                    ["turnPlayerId"] = state.TurnPlayerId,
-                    ["phase"] = state.Phase
-                })
-        ];
-
-        events.AddRange(cleanupEvents);
+        var events = new List<GameEvent>();
+        if (state.EndStep?.Expiring != true)
+            events.Add(new("TURN_END_DECLARED", $"{state.TurnPlayerId} 声明结束回合",
+                new Dictionary<string, object?> { ["playerId"] = state.TurnPlayerId, ["turnPlayerId"] = state.TurnPlayerId }));
+        events.Add(new("TURN_END_CLEANUP_STARTED", $"{state.TurnPlayerId} 回合结束特殊清理开始",
+            new Dictionary<string, object?> { ["turnPlayerId"] = state.TurnPlayerId, ["phase"] = state.Phase }));
 
         if (cleanupResult.DamagedObjectIds.Count > 0)
         {
@@ -30080,16 +30067,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     ["previousCleanupKind"] = "TURN_END_SPECIAL"
                 }));
         }
-
-        events.Add(new GameEvent(
-                "TURN_PLAYER_ADVANCED",
-                $"回合推进至 {nextTurnPlayerId}",
-                new Dictionary<string, object?>
-                {
-                    ["previousTurnPlayerId"] = state.TurnPlayerId,
-                    ["turnPlayerId"] = nextTurnPlayerId,
-                    ["turnNumber"] = state.TurnNumber + 1
-                }));
 
         return events;
     }

@@ -24,10 +24,18 @@ public static partial class MatchRecoveryValidator
             var usedGrants = new HashSet<string>(StringComparer.Ordinal);
             var expectedSkills = new HashSet<string>(StringComparer.Ordinal);
             foreach (var record in accepted.Where(e => e.Tick <= frame.Tick
-                && TryReadObjectInt(e.Event.Payload, "turnNumber", out var turn) && turn == frame.TurnNumber))
+                && (e.Event.Kind == "TURN_END_CLEANUP_STARTED"
+                    || TryReadObjectInt(e.Event.Payload, "turnNumber", out var turn) && turn == frame.TurnNumber)))
             {
                 var ev = record.Event;
-                if (ev.Kind == "UNIT_EVENT_TURN_PLAY_GRANT_CREATED")
+                if (ev.Kind == "TURN_END_CLEANUP_STARTED")
+                {
+                    expectedGrants.Clear();
+                    expectedUses.Clear();
+                    usedGrants.Clear();
+                    expectedSkills.Clear();
+                }
+                else if (ev.Kind == "UNIT_EVENT_TURN_PLAY_GRANT_CREATED")
                 {
                     if (!TryReadObjectString(ev.Payload, "grantHash", out var hash) || hash is null || !expectedGrants.Add(hash))
                         errors.Add("unit event turn play grant has an invalid original creation");
