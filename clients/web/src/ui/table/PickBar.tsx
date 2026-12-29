@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { motion, useIsPresent } from "motion/react";
-import { choiceObjectIds, isAbility, manaCostAt, manaCostOn, needsLegend, type ActionStep, type ObjectAction } from "../../game/actions";
+import { choiceObjectIds, conversionTaps, isAbility, manaCostAt, manaCostOn, needsLegend, type ActionStep, type ObjectAction } from "../../game/actions";
 import { smallArt } from "../../game/art";
 import { cardInfo, cardName, paymentChoiceLabel } from "../../game/cards";
 import { namePlayers } from "../../game/players";
@@ -294,6 +294,7 @@ export function PickBar({ pick, cardNo, step, choices, otherActions, onOtherActi
                   // A chip for a card on the table marks that card while pointed at (data-link-id), and the other way round.
                   const oid = choiceObjectIds(c).find((id) => objects[id]);
                   const mana = step.role === "destination" ? manaCostAt(pick.action, c.id) : manaCostOn(pick.action, c.id);
+                  const taps = conversionTaps(pick.action, c.id).length;
                   return (
                     <button
                       key={c.id}
@@ -306,6 +307,7 @@ export function PickBar({ pick, cardNo, step, choices, otherActions, onOtherActi
                       {oid && badges.has(oid) && <span className="chip__badge">{badges.get(oid)}</span>}
                       {moving && moveFee(c.id) && <span className="chip__cost">{moveFee(c.id)}</span>}
                       {mana != null && <span className="chip__cost">{mana} 法力</span>}
+                      {taps > 0 && <span className="chip__cost">横置 {taps} 枚符文</span>}
                       {/* 守门者马杜里: whether it would be moved there as things stand. Other reasons are not written for players. */}
                       {pick.action.requirement?.targetScope === "enemy-controlled-battlefield" && c.reason && <span className="muted small">{c.reason}</span>}
                     </button>

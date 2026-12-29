@@ -298,6 +298,14 @@ public static class GameEventObjectRefProjector
         changed = false;
         foreach (var (key, value) in record)
         {
+            // 事件中的触发观察快照只供引擎和回放使用，不公开其中的来源和版本。
+            if (key.EndsWith("Observation", StringComparison.Ordinal) || key.EndsWith("Observations", StringComparison.Ordinal)
+                || key.EndsWith("Observers", StringComparison.Ordinal)
+                || key is "drawInstructionCapture" or "stunObserverSources" or "paidUnitPlayStunSources" or "empoweredBanishSources")
+            {
+                changed = true;
+                continue;
+            }
             if (hiddenBinding && NormalizePayloadKey(key) is "instanceId" or "creationStackId" or "playId" or "cardNo")
             {
                 result[key] = "HIDDEN";
