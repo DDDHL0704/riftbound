@@ -197,7 +197,7 @@ public sealed partial class CoreRuleEngine
                 cards[state.SpellDuelState.BattlefieldObjectId!].ObjectGeneration) : null,
             BattlefieldSource: ability.BattlefieldSource,
             BattlefieldCardNo: ability.BattlefieldCardNo,
-            BattlefieldAbilityKind: ability.BattlefieldAbilityKind, Native: ability.Native);
+            BattlefieldAbilityKind: ability.BattlefieldAbilityKind, Native: ability.Native, GrantOrigin: ability.GrantOrigin);
         foreach (var cost in unitExhaustCosts)
         {
             var id = cost[ExhaustFriendlyUnitOptionalCostPrefix.Length..];

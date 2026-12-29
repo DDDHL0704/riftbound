@@ -257,9 +257,9 @@ class Sources:
         self.files = {}
         # Registry declarations are inspected explicitly, never searched as execution routes.
         self.registration_files = {}
-        registry = root / 'src/Riftbound.Engine/P4ActivatedAbilityCatalog.cs'
-        if registry.exists():
-            self.registration_files[str(registry.relative_to(root))] = registry.read_text()
+        for path in ('src/Riftbound.Engine/P4ActivatedAbilityCatalog.cs', 'src/Riftbound.CardCatalog/BehaviorSpecCatalog.cs'):
+            if (root / path).exists():
+                self.registration_files[path] = (root / path).read_text()
         for path in sorted((root / "src/Riftbound.Engine").rglob("*.cs")):
             if {"obj", "bin"} & set(path.parts) or path.name in ("CardBehaviorRegistry.cs", "P4ActivatedAbilityCatalog.cs", "KeywordCoverageReporter.cs"):
                 continue
@@ -4148,7 +4148,7 @@ def executable_member(sources: Sources, filename: str, name: str, *, field=False
                       parameters="") -> str:
     """Bound evidence to one actual declaration; ambiguous overloads stay open."""
     files = getattr(sources, 'registration_files', {}) if registration else sources.files
-    code = files.get('src/Riftbound.Engine/' + filename, '')
+    code = files.get(filename if filename.startswith('src/') else 'src/Riftbound.Engine/' + filename, '')
     code = re.sub(r'/\*.*?\*/|//[^\n]*', '', code, flags=re.S)
     declaration_type = r'[^\n=;{}]+' if field else r'[^()\n=;{}]+?'
     declarations = list(re.finditer(
@@ -4317,15 +4317,20 @@ def source_play_here_unit_token_route(card: dict, clause: dict, sources: Sources
             'context.Timing == "PLAY"', 'PredictBindingMatches(', 'AttachedRuleTextRules.ValidCaptured(']),
     ]
     selector = executable_member(sources, filename, 'SourceUnitTokenSpecs', field=True)
-    catalog = 'CoreRuleEngine.RuntimePlayTriggers.cs'
+    catalog = 'RuntimeCardBehaviorSpecs.cs'
+    builder = 'src/Riftbound.CardCatalog/BehaviorSpecCatalog.cs'
     entries = executable_member(sources, catalog, 'Entries', field=True)
-    exact = exact and all(token in selector for token in ['RuntimePlayTriggerCatalog.Entries.Value',
+    build = executable_member(sources, catalog, 'Build')
+    parsed = executable_member(sources, builder, 'Build', registration=True, parameters=r'\s*OfficialCard card,')
+    exact = exact and all(token in selector for token in ['RuntimeCardBehaviorSpecs.Entries',
         'c.Triggers.FirstOrDefault(',
         'TriggerKinds.SourceUnitPlayedOrScoredCreateUnit or TriggerKinds.UnitBattlefieldHeldCreateUnitHere']) \
-        and 'RuleTextParser.Parse(card).Triggers' in entries
+        and 'EnsureInitialized(ref specs, ref gate, Build)' in entries \
+        and 'OfficialCardCatalog.LoadRuntimeAsync(' in build and 'BehaviorSpecCatalogBuilder.Build(catalog.Cards,' in build \
+        and 'RuleTextParser.Parse(card)' in parsed and 'ApplyTriggerEffectKinds(parsed.Triggers,' in parsed
     exact = exact and all(all(token in executable_member(sources, path, name) for token in tokens)
                           for path, name, tokens in checks)
-    evidence = sorted({'src/Riftbound.Engine/' + path for path, _, _ in checks} | {'src/Riftbound.Engine/' + catalog})
+    evidence = sorted({'src/Riftbound.Engine/' + path for path, _, _ in checks} | {'src/Riftbound.Engine/' + catalog, builder})
     return result('route', '打出后独立结算真实单位指示物，按原来源当前区域判定此处，检查来源代际且不重复执行旧基地生成字段', evidence) if exact else result(
         'missing', '缺少精确打出／此处指示物规格、来源代际与位置、独立结算或防止旧基地路径重复执行的消费者')
 

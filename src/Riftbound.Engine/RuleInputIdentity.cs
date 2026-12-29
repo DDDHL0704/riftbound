@@ -20,8 +20,9 @@ public sealed record RuleInputIdentity(
     public string IdentitySha256 { get; init; } = MatchStateHasher.HashValue(new {
         SchemaVersion,Region,Language,AuthoritySha256,CatalogSha256,ImplementationSha256 });
 
-    private static readonly Lazy<RuleInputIdentity> Snapshot = new(Capture);
-    public static RuleInputIdentity Current => Snapshot.Value;
+    private static RuleInputIdentity? snapshot;
+    private static object? gate;
+    public static RuleInputIdentity Current => LazyInitializer.EnsureInitialized(ref snapshot, ref gate, Capture);
     public static bool IsCurrent(RuleInputIdentity? value) => value is not null && value == Current;
     public static bool IsCurrentState(MatchState state) => IsCurrent(state.RuleInputs)
         && (state.PendingRuleChoice is not { } pending

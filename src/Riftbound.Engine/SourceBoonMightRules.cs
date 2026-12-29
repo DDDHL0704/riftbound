@@ -32,8 +32,8 @@ internal static class SourceBoonMightRules
 {
     internal const string Effect = "CONSUME_SOURCE_BOON_GRANT_SELF_MIGHT";
     private static readonly Lazy<IReadOnlyDictionary<string, ActivatedAbilitySpec[]>> SpecsByCard = new(() =>
-        OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult().Cards.ToDictionary(card => card.CardNo,
-            card => ActivatedAbilityParser.Parse(card.CardEffect)
+        RuntimeCardBehaviorSpecs.Entries.ToDictionary(card => card.CardNo,
+            card => card.ActivatedAbilities
                 .Where(a => a.Kind == ActivatedAbilityKinds.ConsumeSourceBoonGrantSelfMight).ToArray(), StringComparer.Ordinal));
     internal static IReadOnlyList<ActivatedAbilitySpec> Specs(string cardNo) => SpecsByCard.Value.GetValueOrDefault(cardNo) ?? [];
     internal static IEnumerable<SourceBoonMightAbility> Abilities(MatchState state, CardObjectState source)

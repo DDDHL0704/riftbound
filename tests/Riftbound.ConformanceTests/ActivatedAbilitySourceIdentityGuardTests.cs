@@ -91,7 +91,11 @@ public sealed class ActivatedAbilitySourceIdentityGuardTests
             catalogSource,
             StringComparison.Ordinal);
         Assert.Contains("BuildSigilTypedResourceProfiles", catalogSource, StringComparison.Ordinal);
-        Assert.Contains("BehaviorSpecCatalogBuilder.Build", catalogSource, StringComparison.Ordinal);
+        Assert.Contains("return RuntimeCardBehaviorSpecs.DefaultEntries", catalogSource, StringComparison.Ordinal);
+        Assert.DoesNotContain("BehaviorSpecCatalogBuilder.Build", catalogSource, StringComparison.Ordinal);
+        var shared = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Riftbound.Engine", "RuntimeCardBehaviorSpecs.cs"));
+        Assert.Contains("DefaultEntries => Entries.Where", shared, StringComparison.Ordinal);
+        Assert.Contains("BehaviorSpecCatalogBuilder.Build", shared, StringComparison.Ordinal);
         Assert.Contains("ActivatedAbilityKinds.TypedResourceSkill", catalogSource, StringComparison.Ordinal);
     }
 

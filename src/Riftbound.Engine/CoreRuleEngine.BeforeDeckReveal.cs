@@ -16,8 +16,8 @@ public sealed partial class CoreRuleEngine
     internal const string BeforeDeckRevealOrderKind = "BEFORE_DECK_REVEAL_ORDER";
     internal const string BeforeDeckRevealLookEvent = "BEFORE_DECK_REVEAL_LOOK_APPLIED";
     private static readonly Lazy<HashSet<string>> BeforeRevealSources = new(() =>
-        OfficialCardCatalog.LoadDefaultAsync().GetAwaiter().GetResult().Cards
-            .Where(card => StaticAbilityParser.Parse(card.CardEffect ?? "", [])
+        RuntimeCardBehaviorSpecs.DefaultEntries
+            .Where(card => card.StaticAbilities
                 .Any(spec => spec.Kind == StaticAbilityKinds.BeforeDeckRevealLookRecycle && spec.Amount == 1))
             .Select(card => card.CardNo).ToHashSet(StringComparer.Ordinal));
 
