@@ -25,7 +25,9 @@ public sealed partial class CoreRuleEngine
             foreach (var player in players)
                 foreach (var category in KeepAndRecycleCategories(current, player))
                 {
-                    foreach (var id in category.Objects) candidates.TryAdd(id, player);
+                    // The chooser can keep an opponent's permanent. Its controller still performs the recycle.
+                    foreach (var id in category.Objects)
+                        candidates.TryAdd(id, category.Private ? player : EffectiveFieldControllerId(zones, id, cards[id]));
                     if (category.Objects.Count <= 2) { kept.UnionWith(category.Objects); continue; }
                     var remaining = category.Objects.ToList();
                     for (var pick = 0; pick < 2; pick++)
@@ -49,7 +51,7 @@ public sealed partial class CoreRuleEngine
     {
         var field = state.PlayerZones.Values.SelectMany(zone => zone.Base.Concat(zone.Battlefields))
             .Distinct(StringComparer.Ordinal).Where(id => state.CardObjects.TryGetValue(id, out var card)
-                && !card.IsFaceDown && EffectiveFieldControllerId(state.PlayerZones, id, card) == player)
+                && !card.IsFaceDown)
             .Order(StringComparer.Ordinal).ToArray();
         return [
             new("UNIT", "单位", field.Where(id => IsFaceUpNonStandbyUnit(state.CardObjects[id])).ToArray()),
