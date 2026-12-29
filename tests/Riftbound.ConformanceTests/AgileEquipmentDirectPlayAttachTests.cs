@@ -16,6 +16,11 @@ public sealed class AgileEquipmentDirectPlayAttachTests
         const string sand = "SFD·031/221", sword = "SFD·022/221";
         var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "ENEMY", "UNL-150/219", "P2", "BATTLEFIELD", "OTHER");
         state = RadGearTestPosition.Put(state, "MAKE", sand, "P1", "HAND");
+        if (assemble)
+        {
+            state = RadGearTestPosition.Put(state, "RETURN", "OGN·104/298", "P1", "HAND");
+            state = RadGearTestPosition.Put(state, "RUNE", "UNL-R03", "P1", "RUNE_DECK");
+        }
         var game = new VenBasicFlowSpellTests.Driver(RadGearTestPosition.Put(state, "SWORD", sword, "P1", "HAND"));
         await game.Act("P1", new PlayCardCommand("MAKE", sand, []));
         await game.Top();
@@ -39,6 +44,12 @@ public sealed class AgileEquipmentDirectPlayAttachTests
         if (assemble)
         {
             Assert.Equal("ALLY", game.State.CardObjects["SWORD"].AttachedToObjectId);
+            // CN 435.1.e, 436.1.c: the sword's printed assembly is inactive until it detaches.
+            Assert.DoesNotContain(CommandTypes.AssembleEquipment, game.PromptFor("P1").EnabledActions());
+            await game.PlayQuoted("P1", new("RETURN", "OGN·104/298", ["ALLY"]));
+            await game.Top();
+            Assert.Contains("ALLY", game.State.PlayerZones["P1"].Hand);
+            Assert.Null(game.State.CardObjects["SWORD"].AttachedToObjectId);
             var prompt = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Enabled && c.Action == CommandTypes.AssembleEquipment);
             var rows = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(prompt.Metadata!["sourceRequirements"]);
             var row = Assert.Single(rows, r => Equals(r["sourceObjectId"], "SWORD"));

@@ -35,6 +35,15 @@ internal static class RadGearTestPosition
         return RadUnitEffectTestFixture.Place(state, id, owner, zone, field);
     }
 
+    internal static MatchState PutUnitInBase(MatchState state, string id, string no, string owner)
+    {
+        // Units already in play have the entry keywords in addition to the printed card tags.
+        state = Put(state, id, no, owner, "BASE");
+        Assert.True(CardBehaviorRegistry.TryGetByCardNo(no, out var unit));
+        return CommonTriggerTimingTests.Change(state, id, card => card with {
+            Tags = card.Tags.Concat(unit.SourceUnitTags.Split('|', StringSplitOptions.RemoveEmptyEntries)).Distinct().ToArray() });
+    }
+
     internal static async Task Reject(MatchState state, string player, GameCommand command)
     {
         var hash = MatchStateHasher.Hash(state);

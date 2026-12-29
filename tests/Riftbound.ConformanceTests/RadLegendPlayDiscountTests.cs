@@ -96,7 +96,7 @@ public sealed class RadLegendPlayDiscountTests
         const string block = "OGN·057/298";
         var state = AddLegend(VenUnitEntryBasicTests.Position(block), "SINGER", Legend);
         state = LocalDestructionRecallTests.At(state, "ALLY", "P1", "BATTLEFIELD", "BF");
-        state = VenConditionalPlayCostTests.Place(state, "ENEMY", "OGN·161/298", "P2", "BASE");
+        state = RadGearTestPosition.PutUnitInBase(state, "ENEMY", "OGN·161/298", "P2");
         state = RadGearTestPosition.Put(state, "HELM", "VEN·045", "P2", "BASE");
         state = RadGearTestPosition.Put(state, "RUNE", "UNL-R01", "P1", "BASE");
         string[] units = ["U1", "U2", "U3"];

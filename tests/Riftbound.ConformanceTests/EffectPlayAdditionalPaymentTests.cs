@@ -52,7 +52,7 @@ public sealed class EffectPlayAdditionalPaymentTests
         state = RadGearTestPosition.Put(state, "PARENT", parent, "P1", "HAND");
         state = RadGearTestPosition.Put(state, "EZREAL", "SFD·149/221", "P1", "BASE");
         state = RadGearTestPosition.Put(state, "IRELIA", "SFD·141/221", "P1", "BASE");
-        state = RadGearTestPosition.Put(state, "WARD", "OGN·161/298", "P2", "BASE");
+        state = RadGearTestPosition.PutUnitInBase(state, "WARD", "OGN·161/298", "P2");
         var game = new Driver(TriggerPowerRecyclePaymentTests.Pool(state, targetOpponent ? new(5, 4) : new(4, 2)));
         await game.PlayQuoted("P1", new("PARENT", parent, []));
         await game.Top();
