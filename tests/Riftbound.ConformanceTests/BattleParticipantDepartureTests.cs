@@ -137,8 +137,11 @@ public sealed class BattleParticipantDepartureTests
         foreach (var view in new[] { run.Session.SnapshotFor("P2"), ResolutionResult.BuildSpectatorSnapshot(run.State) })
         {
             var row = System.Text.Json.JsonSerializer.SerializeToElement(view.Timing["battleResolutions"])[0];
-            Assert.Equal(history.ResolutionId.Replace(attacker, "HIDDEN"), row.GetProperty("resolutionId").GetString());
+            Assert.Equal($"battle-result:{history.Tick}:CLOSED:OTHER:HIDDEN", row.GetProperty("resolutionId").GetString());
+            Assert.Equal(history.Kind, row.GetProperty("kind").GetString());
+            Assert.Equal(history.RelatedEventKinds, row.GetProperty("relatedEventKinds").EnumerateArray().Select(kind => kind.GetString()!));
             Assert.Equal("HIDDEN", row.GetProperty("attackerObjectIds")[0].GetString());
+            Assert.Equal("HIDDEN", row.GetProperty("survivingAttackerObjectIds")[0].GetString());
             Assert.Contains("VICTIM", row.GetRawText());
             Assert.DoesNotContain(attacker, System.Text.Json.JsonSerializer.Serialize(view));
         }

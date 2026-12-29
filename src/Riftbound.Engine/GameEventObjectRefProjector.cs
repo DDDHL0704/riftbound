@@ -58,6 +58,7 @@ public static class GameEventObjectRefProjector
         var view = new EventView(eventState, viewerPlayerId ?? ProjectionViewers.Spectator);
         foreach (var item in events)
             view.RecordPublicRuneRecycle(item);
+        view.RecordHiddenTimingAliases(events);
 
         var projected = new List<GameEvent>(events.Count);
         string? resolvingController = null;
@@ -86,8 +87,41 @@ public static class GameEventObjectRefProjector
 
     private sealed class EventView(MatchState state, string viewer, IReadOnlySet<string>? viewingObjects = null)
     {
-        private readonly ProjectedObjectIds projection = new(state, viewer, viewingObjects);
+        private readonly Dictionary<string, bool> hidden = new(StringComparer.Ordinal);
         private readonly HashSet<string> publicRecycledRunes = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, string> timingAliases = new(StringComparer.Ordinal);
+
+        public void RecordHiddenTimingAliases(IReadOnlyList<GameEvent> events)
+        {
+            foreach (var item in state.StackItems)
+                RecordAlias(item.StackItemId, item.SourceObjectId);
+            foreach (var trigger in state.TriggerQueue)
+                RecordAlias(trigger.TriggerId, trigger.SourceObjectId);
+
+            // 自动上链事件只有编号列表，重连时原触发和链项可能都已结算。
+            foreach (var item in events)
+            {
+                // 符文事件的来源是符文。即使单独投影，也要按付款编号中的技能来源遮挡。
+                if (ReadText(item.Payload.GetValueOrDefault("paymentId")) is { } payment
+                    && payment.Split(':', 4) is [_, _, _, var payer])
+                    RecordAlias(payment, payer);
+                if (ReadText(item.Payload.GetValueOrDefault("sourceObjectId")) is not { } source) continue;
+                if (ReadText(item.Payload.GetValueOrDefault("triggerId")) is { } trigger)
+                {
+                    RecordAlias(trigger, source);
+                    RecordAlias("ordered-" + trigger, source);
+                }
+                if (ReadText(item.Payload.GetValueOrDefault("stackItemId")) is { } stack)
+                    RecordAlias(stack, source);
+            }
+        }
+
+        private void RecordAlias(string alias, string objectId)
+        {
+            if (!IsHidden(objectId)) return;
+            var safe = ResolutionResult.ReplaceObjectId(state, alias, objectId, "HIDDEN");
+            if (safe != alias) timingAliases[alias] = safe;
+        }
 
         public void RecordPublicRuneRecycle(GameEvent gameEvent)
         {
@@ -101,19 +135,41 @@ public static class GameEventObjectRefProjector
                 publicRecycledRunes.UnionWith(ReadStringList(payload.GetValueOrDefault("cardIds")));
         }
 
+        private bool IsHidden(string id)
+        {
+            if (id == "HIDDEN") return true;
+            if (!hidden.TryGetValue(id, out var value))
+            {
+                if (!state.CardObjects.TryGetValue(id, out var card)) return false;
+                // The payload walker also visits handles and other plain strings. Only known
+                // card instances are subject to the read-only board's visibility set.
+                if (viewingObjects is not null) return !viewingObjects.Contains(id);
+                var location = ResolutionResult.ResolveObjectLocation(state, id);
+                value = card.IsFaceDown
+                    ? !CoreRuleEngine.CanInspectFaceDown(state, id, viewer)
+                    : location?.Zone switch
+                    {
+                        "HAND" => location.PlayerId != viewer && !CoreRuleEngine.IsPubliclyRevealedHandCard(state, id),
+                        "RUNE_DECK" when publicRecycledRunes.Contains(id) => false,
+                        "MAIN_DECK" or "RUNE_DECK" => !CoreRuleEngine.CanViewObservedDeckCard(state, id, viewer)
+                            && !CoreRuleEngine.IsPubliclyRevealedDeckCard(state, id),
+                        _ => false
+                    };
+                hidden[id] = value;
+            }
+            return value;
+        }
+
         public GameEvent Project(GameEvent gameEvent)
         {
             // A reveal can finish in the same command that moves its cards to
             // a hidden zone. Only the reveal itself carries that disclosure.
             var reveals = PublicReveals(gameEvent);
-            HashSet<string> disclosed = viewingObjects is null ? reveals : [];
-            if (publicRecycledRunes.Count > 0)
-                disclosed = new HashSet<string>(disclosed.Concat(publicRecycledRunes), StringComparer.Ordinal);
             var hiddenReferences = new HashSet<string>(StringComparer.Ordinal);
             bool Hide(string id)
             {
                 // A read-only reveal exposes faces separately, never the hidden instance or its position.
-                if (disclosed.Contains(id) || id != "HIDDEN" && !projection.Hidden(id)) return false;
+                if ((viewingObjects is null && reveals.Contains(id)) || !IsHidden(id)) return false;
                 hiddenReferences.Add(id);
                 return true;
             }
@@ -158,18 +214,23 @@ public static class GameEventObjectRefProjector
                 foreach (var id in state.CardObjects.Keys)
                     if (effects.Any(effect => ResolutionResult.IndexOfObjectId(state, effect, id) >= 0)) Hide(id);
 
+            // IDs also appear inside payment, stack and choice IDs. Redact
+            // those aliases together with the object they identify.
             var ids = hiddenReferences.Where(id => id != "HIDDEN").OrderByDescending(id => id.Length).ToArray();
-            var description = projection.Text(gameEvent.Description, disclosed, "一张牌");
+            var description = gameEvent.Description;
             foreach (var id in ids)
             {
+                description = ResolutionResult.ReplaceObjectId(state, description, id, "一张牌");
                 var cardNo = state.CardObjects.GetValueOrDefault(id)?.CardNo;
                 var name = OfficialCardSourceIdentityGroups.KnownDisplayName(cardNo);
                 if (cardNo is not null) description = description.Replace(cardNo, "一张牌", StringComparison.Ordinal);
                 if (name is not null) description = description.Replace(name, "一张牌", StringComparison.Ordinal);
             }
+            if (ids.Length > 0 || timingAliases.Count > 0)
+                payload = RedactAliases(state, payload, ids, timingAliases);
+
             var projected = gameEvent with { Description = description, Payload = payload, ObjectRefs = refs };
-            projected = MatchReplayRedactor.RedactStandbyEvent(projected, hideSource: viewer != ReadText(gameEvent.Payload.GetValueOrDefault("playerId")));
-            return viewingObjects is null ? projection.Project(projected, disclosed) : projected;
+            return MatchReplayRedactor.RedactStandbyEvent(projected, hideSource: viewer != ReadText(gameEvent.Payload.GetValueOrDefault("playerId")));
         }
     }
 
@@ -196,6 +257,36 @@ public static class GameEventObjectRefProjector
     }
 
     private static string? ReadText(object? value) => TryReadString(value, out var text) ? text : null;
+
+    private static IReadOnlyDictionary<string, object?> RedactAliases(
+        MatchState state, IReadOnlyDictionary<string, object?> payload, IReadOnlyList<string> ids,
+        IReadOnlyDictionary<string, string> timingAliases)
+    {
+        string Redact(string text)
+        {
+            var safe = timingAliases.GetValueOrDefault(text, text);
+            foreach (var id in ids)
+                safe = ResolutionResult.ReplaceObjectId(state, safe, id, "HIDDEN");
+            return safe;
+        }
+
+        Dictionary<string, object?>? projected = null;
+        foreach (var (key, value) in payload)
+        {
+            if (key.EndsWith("Id", StringComparison.Ordinal) && TryReadString(value, out var text))
+            {
+                var safe = Redact(text);
+                if (safe != text) (projected ??= new(payload))[key] = safe;
+            }
+            else if (key.EndsWith("Ids", StringComparison.Ordinal))
+            {
+                var originals = ReadStringList(value).ToArray();
+                var sanitized = originals.Select(Redact).ToArray();
+                if (!sanitized.SequenceEqual(originals)) (projected ??= new(payload))[key] = sanitized;
+            }
+        }
+        return projected ?? payload;
+    }
 
     private static IReadOnlyDictionary<string, object?> RedactHiddenPayloadRecord(
         IReadOnlyDictionary<string, object?> record,

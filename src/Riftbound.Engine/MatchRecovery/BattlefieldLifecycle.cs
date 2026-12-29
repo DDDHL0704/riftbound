@@ -746,7 +746,6 @@ public static partial class MatchRecoveryValidator
             return;
         }
 
-        var ids = authoritativeState is null ? null : new ProjectedObjectIds(authoritativeState, view.PlayerId);
         var knownPlayerIds = view.Snapshot.Players is null
             ? null
             : BuildNormalizedPlayerIdSet(view.Snapshot.Players.Keys);
@@ -777,8 +776,9 @@ public static partial class MatchRecoveryValidator
                     resolutionPayload,
                     resolutionLabel,
                     errors);
-                var recorded = authoritativeState?.BattlefieldResolutions.FirstOrDefault(r => ids!.Text(r.ResolutionId) == resolutionId);
-                var expected = recorded is null ? null : ids!.Project(recorded);
+                var recorded = authoritativeState?.BattlefieldResolutions.FirstOrDefault(r => r.ResolutionId == resolutionId);
+                var expected = recorded is null ? null
+                    : ResolutionResult.VisibleBattlefieldResolution(authoritativeState!, recorded, view.PlayerId);
                 ValidateBattlefieldResolutionObjectReferences(
                     resolutionPayload,
                     resolutionLabel,
@@ -822,6 +822,8 @@ public static partial class MatchRecoveryValidator
             $"snapshot for {view.PlayerId} timing battle resolutions",
             $"snapshot for {view.PlayerId} timing battle resolution item",
             errors);
+        var visibleBattles = authoritativeState?.BattleResolutions.Select(r =>
+            ResolutionResult.VisibleBattleResolution(authoritativeState, r, view.PlayerId)).ToArray();
         var seenBattleResolutionIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var resolutionPayload in battleResolutionPayloads)
         {
@@ -835,8 +837,7 @@ public static partial class MatchRecoveryValidator
                 resolutionPayload,
                 resolutionLabel,
                 errors);
-            var source = authoritativeState?.BattleResolutions.FirstOrDefault(r => ids!.Text(r.ResolutionId) == resolutionId);
-            var recorded = source is null ? null : ids!.Project(source);
+            var recorded = visibleBattles?.FirstOrDefault(r => r.ResolutionId == resolutionId);
             var historicalKnown = knownObjectIds is null ? null : knownObjectIds.Concat(recorded?.PublicObjectBindings?.Select(b => b.ObjectId) ?? [])
                 .ToHashSet(StringComparer.Ordinal);
             ValidateBattleResolutionObjectReferences(

@@ -32,7 +32,7 @@ public sealed partial record ResolutionResult
         var phase = room.Status == MatchStatuses.Finished ? "matchEnded" : useCompletedSeriesGame ? "gameEnded" : "playing";
         var view = new ViewingBoard(CoreRuleEngine.VisibleRuleChoiceState(board, selfPlayerId), selfPlayerId ?? ProjectionViewers.Spectator);
         var snapshot = view.Snapshot(room, tick, clock);
-        return view.Project(new(gameNumber, phase, wins, snapshot, view.Events(events)));
+        return new(gameNumber, phase, wins, snapshot, view.Events(events));
     }
 
     // Use the same set for object keys, zone lists, lanes, stack, combat and events.
@@ -41,8 +41,6 @@ public sealed partial record ResolutionResult
     {
         private readonly HashSet<string> visible = new(StringComparer.Ordinal);
         private readonly BattleState battle = state.BattleState;
-
-        public ViewingFrameDto Project(ViewingFrameDto frame) => new ProjectedObjectIds(state, viewer, visible).Project(frame);
 
         public ViewingSnapshotDto Snapshot(MatchState room, long tick, MatchClockDto? clock)
         {

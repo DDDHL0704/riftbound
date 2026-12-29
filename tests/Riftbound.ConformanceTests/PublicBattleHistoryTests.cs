@@ -85,7 +85,7 @@ public sealed class PublicBattleHistoryTests
         Assert.Equal(attackerEmptyDeck ? "HIDDEN" : "HOST", opponentHistory.GetProperty("attackerObjectIds")[0].GetString());
         Assert.Equal("ENEMY1", opponentHistory.GetProperty("defenderObjectIds")[0].GetString());
         var spectator = JsonSerializer.SerializeToElement(ResolutionResult.BuildSpectatorSnapshot(driver.State).Timing["battleResolutions"])[0];
-        Assert.Equal(attackerEmptyDeck ? history.ResolutionId.Replace("HOST", "HIDDEN") : history.ResolutionId,
+        Assert.Equal(attackerEmptyDeck ? $"battle-result:{history.Tick}:NO_RESULT:F:HIDDEN" : history.ResolutionId,
             spectator.GetProperty("resolutionId").GetString());
         Assert.Equal(attackerEmptyDeck ? "HIDDEN" : "HOST", spectator.GetProperty("attackerObjectIds")[0].GetString());
         Assert.Equal(emptyDeck ? "HIDDEN" : "ENEMY1", spectator.GetProperty("defenderObjectIds")[0].GetString());

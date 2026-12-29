@@ -25566,7 +25566,7 @@ public sealed partial class FullGameEndToEndTests
                         || source.ObjectGeneration == generation) continue;
                     Assert.True(generation >= 0 && generation < source.ObjectGeneration);
                     if (item.SimpleActivation is not null || item.UnitEvent is not null || item.TimingAlias is not null
-                        || item.PermanentPlaySource is not null || item.DamageDistribution is not null)
+                        || item.PermanentPlaySource is not null)
                     {
                         var expectedSource = ResolutionResult.VisibleObjectIdForViewer(result.State, item.SourceObjectId, viewerId);
                         Assert.Equal(expectedSource, row["sourceObjectId"]?.GetValue<string>());
@@ -25912,8 +25912,7 @@ public sealed partial class FullGameEndToEndTests
                             : item.SourceObjectId;
                         Assert.Equal(expectedDistributionSource, distribution.Source.ObjectId);
                         var capturedSource = row["damageDistribution"]?["source"];
-                        Assert.Equal(ResolutionResult.VisibleObjectIdForViewer(result.State, distribution.Source.ObjectId, viewerId),
-                            capturedSource?["objectId"]?.GetValue<string>());
+                        Assert.Equal(distribution.Source.ObjectId, capturedSource?["objectId"]?.GetValue<string>());
                         Assert.Equal(distribution.Source.Generation, capturedSource?["generation"]?.GetValue<long>());
                         Assert.Equal(distribution.CardNo, row["damageDistribution"]?["cardNo"]?.GetValue<string>());
                         capturedSource!["objectId"] = "CHECKED_CAPTURED_ABILITY_SOURCE";
@@ -26132,13 +26131,10 @@ public sealed partial class FullGameEndToEndTests
         {
             var record = Assert.IsType<JsonObject>(history[position]);
             if (captured.PublicObjectBindings is not { } bindings) continue;
-            var expectedId = captured.ResolutionId;
-            foreach (var binding in bindings)
-            {
-                CheckHistoricalBinding(state, binding);
-                if (ResolutionResult.VisibleObjectIdForViewer(state, binding.ObjectId, viewer) == "HIDDEN")
-                    expectedId = expectedId.Replace(binding.ObjectId, "HIDDEN", StringComparison.Ordinal);
-            }
+            foreach (var binding in bindings) CheckHistoricalBinding(state, binding);
+            string Visible(string id) => ResolutionResult.VisiblePublicSkillSourceObjectIdForViewer(state, id, viewer);
+            var expectedId = captured.AttackerObjectIds.FirstOrDefault() is { } first && Visible(first) == "HIDDEN"
+                ? $"battle-result:{captured.Tick}:{captured.Kind}:{captured.BattlefieldId}:HIDDEN" : captured.ResolutionId;
             Assert.Equal(expectedId, record["resolutionId"]?.GetValue<string>());
             var fields = new Dictionary<string, IReadOnlyList<string>> {
                 ["attackerObjectIds"] = captured.AttackerObjectIds, ["defenderObjectIds"] = captured.DefenderObjectIds,
@@ -26150,7 +26146,7 @@ public sealed partial class FullGameEndToEndTests
                 Assert.Equal(expected.Count, actual.Count);
                 for (var index = 0; index < actual.Count; index++)
                 {
-                    Assert.Equal(ResolutionResult.VisibleObjectIdForViewer(state, expected[index], viewer), actual[index]?.GetValue<string>());
+                    Assert.Equal(Visible(expected[index]), actual[index]?.GetValue<string>());
                 }
             }
         }

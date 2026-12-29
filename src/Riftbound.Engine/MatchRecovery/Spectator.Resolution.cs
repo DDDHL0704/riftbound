@@ -529,7 +529,6 @@ public static partial class MatchRecoveryValidator
 
         var spectatorKnownPlayerIds = BuildNormalizedPlayerIdSet(authoritativeState.Seats.Keys);
         var spectatorKnownObjectIds = BuildAuthoritativeStateKnownObjectIds(authoritativeState);
-        var ids = new ProjectedObjectIds(authoritativeState, ProjectionViewers.Spectator);
         var authoritativeBattlefieldResolutionCount = authoritativeState.BattlefieldResolutions.Count;
         if (!spectatorReplayFrame.SpectatorSnapshot.Timing.TryGetValue(
                 "battlefieldResolutions",
@@ -566,7 +565,8 @@ public static partial class MatchRecoveryValidator
                     $"spectator replay frame timing battlefield resolution count {spectatorBattlefieldResolutions.Count} does not match authoritative state battlefield resolution count {authoritativeBattlefieldResolutionCount}");
             }
 
-            var visibleResolutions = authoritativeState.BattlefieldResolutions.Select(r => ids.Project(r)).ToArray();
+            var visibleResolutions = authoritativeState.BattlefieldResolutions.Select(r =>
+                ResolutionResult.VisibleBattlefieldResolution(authoritativeState, r, ProjectionViewers.Spectator)).ToArray();
             var authoritativeBattlefieldResolutionsById =
                 BuildAuthoritativeBattlefieldResolutionsById(visibleResolutions);
             var seenSpectatorBattlefieldResolutionIds = new HashSet<string>(StringComparer.Ordinal);
@@ -742,7 +742,8 @@ public static partial class MatchRecoveryValidator
             }
         }
 
-        var visibleBattles = authoritativeState.BattleResolutions.Select(r => ids.Project(r)).ToArray();
+        var visibleBattles = authoritativeState.BattleResolutions.Select(r =>
+            ResolutionResult.VisibleBattleResolution(authoritativeState, r, ProjectionViewers.Spectator)).ToArray();
         var authoritativeBattleResolutionCount = visibleBattles.Length;
         if (!spectatorReplayFrame.SpectatorSnapshot.Timing.TryGetValue(
                 "battleResolutions",
