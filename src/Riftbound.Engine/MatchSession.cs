@@ -2593,6 +2593,7 @@ internal static partial class ActionPromptBuilder
         string? UnsupportedReason)
     {
         internal RunePaymentReachability? PowerReachability { get; init; }
+        internal IReadOnlyDictionary<string, string[]>? AdditionalCostChoiceIdsByTargetObjectId { get; init; }
         internal bool HasAlternativeCost { get; init; }
         internal int AvailableMana { get; init; }
         internal int AvailableManaWithPaymentResources { get; init; }
@@ -5399,7 +5400,7 @@ internal static partial class ActionPromptBuilder
         if (requirement.AbilityInstanceId is not null)
         {
             view["abilityInstanceId"] = requirement.AbilityInstanceId;
-            view["abilityChoiceId"] = requirement.AbilityInstanceId;
+            view["abilityChoiceId"] = ActivationChoiceId(requirement);
             view["copyEquipmentObjectId"] = requirement.CopyEquipmentObjectId;
         }
         if (P4ActivatedAbilityCatalog.TryGetByAbilityId(requirement.AbilityId, out var powerAbility)

@@ -56,6 +56,11 @@ class PaidPowerUnitPassiveAuditTests(unittest.TestCase):
         self.replace('CoreRuleEngine.cs', 'bool resetPaidPower = false', 'bool resetPaidPower = true')
         self.assertEqual('missing', self.outcome())
 
+    def test_expiry_keeps_payments_until_the_turn_changes(self):
+        self.replace('CoreRuleEngine.cs', 'RunePools = ClearRunePools(state),',
+                     'RunePools = ClearRunePools(state, resetPaidPower: true),')
+        self.assertEqual('missing', self.outcome())
+
     def test_the_genuine_turn_switch_must_still_reset_the_counter(self):
         self.replace('CoreRuleEngine.cs', 'RunePools = ClearRunePools(state, resetPaidPower: true)',
                      'RunePools = ClearRunePools(state, resetPaidPower: false)')

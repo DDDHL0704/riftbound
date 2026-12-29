@@ -196,34 +196,89 @@ public sealed class DevelopmentResumeTests
 
         // The replay from where the match was left still has to lead to the saved position.
         var last = journal.Entries[^1].AuthoritativeState!;
-        await Assert.ThrowsAsync<MatchSessionException>(() => Restart(last with { PlayerScores =
+        await Assert.ThrowsAsync<MatchSessionException>(() => Restart(start, journal, last with { PlayerScores =
             last.PlayerScores.ToDictionary(score => score.Key, score => score.Value + 1) }));
 
         async Task AssertRestarts(MatchState state)
         {
-            var restored = await Restart(state);
+            var restored = await Restart(start, journal, state);
             foreach (var player in state.Seats.Keys)
                 Assert.Equal(JsonSerializer.Serialize(room.SnapshotFor(player)), JsonSerializer.Serialize(restored.SnapshotFor(player)));
         }
+    }
 
-        async Task<IMatchSession> Restart(MatchState state)
+    [Fact]
+    public async Task ResumedAssemblyCanCancelItsFirstAnswerAndThenAssembleNormally()
+    {
+        var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "BLADE", "SFD·178/221", "P1", "BASE");
+        state = RadGearTestPosition.Put(state, "PORO", "OGN·210/298", "P1", "BASE");
+        state = RadGearTestPosition.Put(state, "MORDE", "RAD·020/167", "P1", "BASE");
+        var source = new VenBasicFlowSpellTests.Driver(state);
+        var assemble = new AssembleEquipmentCommand("BLADE", "PORO", ["ASSEMBLE_YELLOW", "DESTROY_FRIENDLY_UNIT:MORDE"]);
+        await source.Act("P1", assemble);
+        var start = Resume(source.State);
+        var pending = Assert.IsType<RuleChoiceContinuation>(start.PendingRuleChoice);
+        var journal = new TestJournal();
+        var room = await new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal)
+            .CreateDevelopmentResumeAsync("NEW-ROOM", start, default);
+
+        async Task<MatchState> Step(string player, GameCommand command)
         {
-            var sequence = journal.Entries.LastOrDefault()?.CompletedEventSequence ?? 0;
-            var snapshots = ResolutionResult.BuildSnapshots(state);
-            var prompts = ResolutionResult.BuildPrompts(state);
-            var frame = new MatchRecoveryFrame("NEW-ROOM", state.Tick, sequence,
-                journal.Entries.Select(entry => new RecoveredCommand(entry.PlayerId, entry.ClientIntentId, entry.CommandType, entry.RawCommand,
-                    entry.StartedTick, entry.CompletedTick, entry.StartedEventSequence, entry.CompletedEventSequence, entry.Accepted,
-                    entry.ErrorMessage) { TypedCommand = entry.TypedCommand, ErrorCode = entry.ErrorCode, RuleInputs = entry.RuleInputs }).ToArray(),
-                journal.Entries.SelectMany(entry => entry.Events.Select((item, index) =>
-                    new RecoveredEvent(entry.StartedEventSequence + index + 1, entry.CompletedTick, index, item))).ToArray(),
-                state.Seats.Keys.ToDictionary(player => player, player => new RecoveredPlayerView(player, state.Tick, sequence,
-                    snapshots[player], state.Tick, sequence, prompts[player])),
-                [], state, start, MatchReplayRedactor.BuildSpectatorFrame("NEW-ROOM", state.Tick, sequence, [], state))
-                { IsDevelopmentResume = true, OpeningSeed = start.Seed };
-            return await new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance, new TestRecoveryStore(frame))
-                .GetOrCreateAsync("NEW-ROOM", default);
+            var id = "assembly-" + journal.Entries.Count;
+            var raw = JsonSerializer.SerializeToElement(command, command.GetType(), JsonSerializerOptions.Web);
+            var result = await room.SubmitAsync(player, id, command, raw, default);
+            Assert.True(result.Accepted, result.ErrorMessage);
+            room = await Restart(start, journal, result.State);
+            var count = journal.Entries.Count;
+            var retry = await room.SubmitAsync(player, id, command, raw, default);
+            Assert.True(retry.Accepted, retry.ErrorMessage);
+            Assert.Equal(count, journal.Entries.Count);
+            Assert.Equal(MatchStateHasher.Hash(result.State), MatchStateHasher.Hash(retry.State));
+            return result.State;
         }
+
+        var cancelled = await Step("P1", Answer(start, "SACRIFICE_RECALL:MORDE:PORO"));
+        Assert.Equal("ASSEMBLY_CANCELLED", Assert.Single(Assert.Single(journal.Entries).Events).Kind);
+        Assert.Equal(MatchStateHasher.Hash(pending.Origin with { Tick = start.Tick + 1 }), MatchStateHasher.Hash(cancelled));
+        foreach (var invalid in new RuleChoiceContinuation?[]
+        {
+            null,
+            pending with { Request = pending.Request with { Id = "another-question" } },
+            pending with { Request = pending.Request with { PlayerId = "P2" } },
+            pending with { Intent = pending.Intent with { PlayerId = "P2" } },
+            pending with { Command = JsonSerializer.SerializeToElement(assemble with { SourceObjectId = "OTHER" }, JsonSerializerOptions.Web) },
+            pending with { Command = JsonSerializer.SerializeToElement(assemble with { TargetObjectId = "ALLY" }, JsonSerializerOptions.Web) }
+        })
+        {
+            var error = await Assert.ThrowsAsync<MatchSessionException>(() =>
+                Restart(start with { PendingRuleChoice = invalid }, journal, cancelled));
+            Assert.Contains("cancelled assembly lacks its original command", error.Message);
+        }
+        var waiting = await Step("P1", assemble);
+        var resolving = await Step("P1", Answer(waiting, "DECLINE"));
+        resolving = await Step(resolving.PriorityPlayerId!, new PassPriorityCommand());
+        var done = await Step(resolving.PriorityPlayerId!, new PassPriorityCommand());
+        Assert.Equal("PORO", done.CardObjects["BLADE"].AttachedToObjectId);
+    }
+
+    private static async Task<IMatchSession> Restart(MatchState start, TestJournal journal, MatchState state)
+    {
+        var sequence = journal.Entries.LastOrDefault()?.CompletedEventSequence ?? 0;
+        var snapshots = ResolutionResult.BuildSnapshots(state);
+        var prompts = ResolutionResult.BuildPrompts(state);
+        var frame = new MatchRecoveryFrame("NEW-ROOM", state.Tick, sequence,
+            journal.Entries.Select(entry => new RecoveredCommand(entry.PlayerId, entry.ClientIntentId, entry.CommandType, entry.RawCommand,
+                entry.StartedTick, entry.CompletedTick, entry.StartedEventSequence, entry.CompletedEventSequence, entry.Accepted,
+                entry.ErrorMessage) { TypedCommand = entry.TypedCommand, ErrorCode = entry.ErrorCode, RuleInputs = entry.RuleInputs }).ToArray(),
+            journal.Entries.SelectMany(entry => entry.Events.Select((item, index) =>
+                new RecoveredEvent(entry.StartedEventSequence + index + 1, entry.CompletedTick, index, item))).ToArray(),
+            state.Seats.Keys.ToDictionary(player => player, player => new RecoveredPlayerView(player, state.Tick, sequence,
+                snapshots[player], state.Tick, sequence, prompts[player])),
+            [], state, start, MatchReplayRedactor.BuildSpectatorFrame("NEW-ROOM", state.Tick, sequence, [], state))
+            { IsDevelopmentResume = true, OpeningSeed = start.Seed };
+        frame = MatchRecoveryValidator.ValidateStored(frame, []);
+        return await new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal, new TestRecoveryStore(frame))
+            .GetOrCreateAsync("NEW-ROOM", default);
     }
 
     private static async Task<MatchState> LeftWith(string what)
