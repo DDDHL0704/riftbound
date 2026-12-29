@@ -125,7 +125,9 @@ internal static partial class ActionPromptBuilder
                 powerPool.TotalPower, PlayCardAvailablePowerByTrait(powerPool, new Dictionary<string, int>()),
                 new RunePaymentReachability(powerPool, byTrait).MaximumTotal, PlayCardAvailablePowerByTrait(powerPool, byTrait),
                 [], true, ability.Spec.Kind == "RESOURCE", true, null, SpellshieldTaxPowerByTargetObjectId: taxes,
-                CopyEquipmentObjectId: ability.DonorText.Origin?.Equipment.ObjectId,
+                CopyEquipmentObjectId: ability.BattlefieldAbilityKind is StaticAbilityKinds.BattlefieldGrantUnitExperienceAbility
+                    or StaticAbilityKinds.BattlefieldGrantLegendAttachArmament
+                    ? null : ability.BorrowerText.Origin?.Equipment.ObjectId ?? ability.DonorText.Origin?.Equipment.ObjectId,
                 MovesToExhaustedCostUnit: ability.Spec.MovesToExhaustedCostUnit,
                 AdditionalCostChoices: discardChoices.Concat(banishChoices).Concat(recycleChoices).Concat(unitExhaustChoices).Concat(destructionChoices).ToArray(),
                 RequiredAdditionalCostChoiceCount: (discardsHandCard ? 1 : 0) + ability.Spec.RecycledCardCostCount

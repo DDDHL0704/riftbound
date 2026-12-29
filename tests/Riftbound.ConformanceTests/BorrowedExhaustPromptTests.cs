@@ -8,6 +8,51 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class BorrowedExhaustPromptTests
 {
+    [Fact]
+    public async Task MutationGardenSkillHasNoGlassesOriginOnEitherTheCopyOrItsBorrower()
+    {
+        var state = Put(Create("UNL-213/219"), "HOST", "OGN·001/298", "P1", "BATTLEFIELD", "BF");
+        state = Put(state, "HEIMER", "OGN·111/298", "P1", "BASE");
+        var game = new Driver(Put(state, "GLASSES", "VEN·137", "P1", "BASE"));
+        await game.Act("P1", new AssembleEquipmentCommand("GLASSES", "HOST", ["ASSEMBLE_YELLOW"]));
+        await game.Top();
+        await game.Act("P1", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", ["COPY:ALLY"]));
+        Assert.Equal("OGN·219/298", game.State.CardObjects["HOST"].CardNo);
+
+        var rows = CommonCostTests.Requirements(game)
+            .Where(r => ((string)r["abilityLabel"]!).Contains("获得 1 经验", StringComparison.Ordinal)).ToArray();
+        foreach (var source in new[] { "HOST", "HEIMER" })
+        {
+            var row = Assert.Single(rows, r => Equals(r["sourceObjectId"], source));
+            Assert.False(row.ContainsKey("copyEquipmentObjectId"));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BorrowedSkillsPreferTheSongThatCopiedHeimerdingersAbility(bool donorHasSong)
+    {
+        var state = Put(Create(), "HEIMER", "OGN·111/298", "P1", "BATTLEFIELD", "BF");
+        state = Put(state, "DONOR", donorHasSong ? "OGN·068/298" : "UNL-045/219", "P1", "BASE");
+        if (donorHasSong) state = Put(state, "MECH", "OGN·088/298", "P2", "BATTLEFIELD", "OTHER");
+        string[] songs = donorHasSong ? ["SONG-A", "SONG-B", "DONOR-SONG"] : ["SONG-A", "SONG-B"];
+        foreach (var id in songs) state = Put(state, id, "SFD·059/221", "P1", "BASE");
+        var game = new Driver(state);
+        foreach (var id in songs)
+        {
+            await game.Act("P1", new AssembleEquipmentCommand(id, id == "DONOR-SONG" ? "DONOR" : "HEIMER", ["ASSEMBLE_GREEN"]));
+            await game.Top();
+        }
+
+        var rows = CommonCostTests.Requirements(game).Where(r => Equals(r["sourceObjectId"], "HEIMER")).ToArray();
+        string?[] expected = donorHasSong
+            ? [null, "DONOR-SONG", "SONG-A", "SONG-A", "SONG-B", "SONG-B"]
+            : [null, "SONG-A", "SONG-B"];
+        Assert.Equal(expected, rows.Select(r => (string?)r.GetValueOrDefault("copyEquipmentObjectId")).Order(StringComparer.Ordinal));
+        Assert.Equal(expected.Length, rows.Select(r => r["abilityId"]).Distinct().Count());
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
