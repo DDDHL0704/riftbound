@@ -26,7 +26,7 @@ public sealed record RuleInputIdentity(
     public static bool IsCurrentState(MatchState state) => IsCurrent(state.RuleInputs)
         && (state.PendingRuleChoice is not { } pending
             || pending.Origin is { } origin && IsCurrent(origin.RuleInputs)
-                && (pending.Request.Preview is null || IsCurrent(pending.Request.Preview.RuleInputs)));
+                && pending.Request is { } request && (request.Preview is null || IsCurrent(request.Preview.RuleInputs)));
 
     public static void RequireCurrentState(MatchState state)
     {

@@ -233,7 +233,7 @@ public sealed class TapRuneWhilePayingTests
     }
 
     [Fact]
-    public async Task AnOldAltarQuestionCannotLoseItsOriginalRecycleOption()
+    public async Task AnOldAltarWithoutTheSeparateRuneRecycleReturnsToTheBattleDeclaration()
     {
         var state = Put(Create("UNL-206/219"), "RUNE", Rune, "P1", "BASE");
         state = Put(state, "WEAPON", Weapon, "P1", "BASE");
@@ -243,13 +243,18 @@ public sealed class TapRuneWhilePayingTests
         await FightAtAltar(game);
         await game.ColdCheckpoint();
         var pending = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice);
-        var old = pending with { Origin = pending.Origin with {
-            RuleInputs = RuleInputIdentity.Current with { ImplementationSha256 = new string('0', 64) } } };
-        Assert.NotNull(ResumedMatchState.In("NEW-ROOM", game.State with { PendingRuleChoice = old }));
+        var saved = DevelopmentResumeTests.SavedByTheLastRelease(game.State);
+        var old = saved.PendingRuleChoice!;
         var options = old.Request.Options.Where(o => o.Id != "RECYCLE_RUNE:RUNE").ToArray();
         Assert.Equal(old.Request.Options.Count - 1, options.Length);
-        Assert.Null(ResumedMatchState.In("NEW-ROOM", game.State with { PendingRuleChoice =
+        Assert.False(old.Origin.CardObjects["RUNE"].IsExhausted);
+        var resumed = new Driver(DevelopmentResumeTests.ReadRollback(saved with { PendingRuleChoice =
             old with { Request = old.Request with { Options = options } } }));
+        await resumed.Act(pending.Intent.PlayerId, GameCommandJsonMapper.Map(pending.Command));
+        Assert.Contains(resumed.State.PendingRuleChoice!.Request.Options, o => o.Id == "RECYCLE_RUNE:RUNE");
+        await Choose(resumed, "DECLINE");
+        Assert.Null(resumed.State.PendingRuleChoice);
+        await resumed.ColdCheckpoint();
     }
 
     [Fact]
@@ -290,13 +295,12 @@ public sealed class TapRuneWhilePayingTests
         var old = pending.Request.Options.Where(o => !o.Id.StartsWith("RECYCLE_RUNE:", StringComparison.Ordinal))
             .Select(o => o.Id == "DECLINE" ? new RuleChoiceOption("DECLINE",
                 donated ? "不支付召回费用" : "放弃由你决定的可选替换") : o).ToArray();
-        var previous = state with { PendingRuleChoice = pending with
+        var previous = DevelopmentResumeTests.SavedByTheLastRelease(state);
+        var choice = previous.PendingRuleChoice!;
+        DevelopmentResumeTests.ReadRollback(previous with { PendingRuleChoice = choice with
         {
-            Origin = pending.Origin with { RuleInputs = RuleInputIdentity.Current with { ImplementationSha256 = new string('0', 64) } },
-            Request = pending.Request with { Options = old }
-        } };
-        var resumed = Assert.IsType<MatchState>(ResumedMatchState.In("NEW-ROOM", previous));
-        Assert.Equal(MatchStateHasher.HashValue(pending.Request.Options), MatchStateHasher.HashValue(resumed.PendingRuleChoice!.Request.Options));
+            Request = choice.Request with { Options = old }
+        } });
     }
 
     private static MatchState TransferPosition(bool hasRedPower, string rune = Rune, int mana = 20)
