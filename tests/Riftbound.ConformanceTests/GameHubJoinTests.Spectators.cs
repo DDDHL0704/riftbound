@@ -64,14 +64,25 @@ public sealed partial class GameHubJoinTests
         }
 
         await Play(actor, "mulligan", mulligan);
-        var target = session.SnapshotFor(other).RewindTargets!.Last();
+        var own = await (actor == "alice" ? alice : bob).RequestRewindTargets(id);
+        var otherHub = other == "alice" ? alice : bob;
+        var opponent = await otherHub.RequestRewindTargets(id);
+        Assert.Null(own.Error);
+        Assert.Null(opponent.Error);
+        var target = opponent.Targets[^1];
+        var chosenName = OfficialCardSourceIdentityGroups.KnownDisplayName(initial.CardObjects[mulligan.HandObjectIds[0]].CardNo);
+        Assert.NotNull(chosenName);
+        Assert.Contains($"「{chosenName}」", own.Targets[^1].Description);
+        Assert.Equal("调整起手牌", target.Description);
+        Assert.Equal(own.Targets[^1] with { Description = "调整起手牌" }, target);
+        Assert.Equal(ErrorCodes.SpectatorReadOnly, (await viewer.RequestRewindTargets(id)).Error?.Code);
         await Play(other, "request", new RequestRewindCommand(target.Step));
         await Read(2, false);
         var request = session.SnapshotFor(actor).RewindRequest!;
         await Play(actor, "accept", new AcceptRewindCommand(request.RequestStep));
         var restored = await Read(3, true);
         Assert.True(restored.Frame.Snapshot!.Tick > played.Frame.Snapshot!.Tick);
-        var undo = session.SnapshotFor(other).RewindTargets!.Last();
+        var undo = (await otherHub.RequestRewindTargets(id)).Targets[^1];
         Assert.Equal(RewindTargetKinds.UndoRewind, undo.Kind);
         await Play(other, "undo", new RequestRewindCommand(undo.Step));
         await Read(4, false);

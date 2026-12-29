@@ -6498,7 +6498,7 @@ public sealed partial class MatchSession : IMatchSession
         }
 
         var snapshot = ProjectRewindSnapshot(ResolutionResult.BuildSnapshots(current)[normalizedPlayerId] with { Clock = clock },
-            normalizedPlayerId, frame, includeTargets: true);
+            frame, includeSummary: true);
         return (snapshot, rankedClock);
     }
 
@@ -6886,7 +6886,7 @@ public sealed partial class MatchSession : IMatchSession
                     [],
                     ResolutionResult.BuildSnapshots(state),
                     ResolutionResult.BuildPrompts(state));
-                current = ProjectRewindResult(current, rewindFrame, includeTargets: true);
+                current = ProjectRewindResult(current, rewindFrame, includeSummary: true);
                 intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, current);
                 return current;
             }
@@ -7015,7 +7015,7 @@ public sealed partial class MatchSession : IMatchSession
                     result, cancellationToken).ConfigureAwait(false);
             else
                 // A second ready click still publishes live views even though it adds no journal entry.
-                result = ProjectRewindResult(result, rewindFrame, includeTargets: true);
+                result = ProjectRewindResult(result, rewindFrame, includeSummary: true);
             intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, result);
             return result;
         }

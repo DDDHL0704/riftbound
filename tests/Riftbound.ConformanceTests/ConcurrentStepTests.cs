@@ -134,7 +134,7 @@ public sealed class ConcurrentStepTests
         if (rewind)
         {
             // A refused request moves the public position of the room away from its own step count.
-            await Act(run, "alice", new RequestRewindCommand(run.Live.SnapshotFor("alice").RewindTargets!.Last().Step));
+            await Act(run, "alice", new RequestRewindCommand(run.Live.SnapshotFor("alice").LastRewindTargetStep!.Value));
             await Act(run, "bob", new RejectRewindCommand(run.Live.SnapshotFor("bob").RewindRequest!.RequestStep));
         }
         await Act(run, "alice", new SurrenderCommand());
