@@ -693,6 +693,7 @@ type ChoicePanelProps = {
 /**
  * The cards on offer, picked here or on the board (the same selection). A card that is on the table carries its
  * object id (data-link-id): under the pointer it marks its twin on the board, and the other way round.
+ * scripts/ui-soak.mjs knows the panel by its class (panel--choice), whatever the choice is called.
  */
 function ChoicePanel({ choice, objects, onHover, badges, link }: ChoicePanelProps) {
   const { cand, choices, min, max, picked, toggle, submit: submitIds } = choice;
@@ -705,7 +706,7 @@ function ChoicePanel({ choice, objects, onHover, badges, link }: ChoicePanelProp
   const confirmation = min === 0 && /CONFIRMATION|OPTIONAL/.test(String(md.choiceWindow ?? ""));
   if (choice.confirmOne)
     return (
-      <div className="panel">
+      <div className="panel panel--choice">
         {md.reason && typeof md.reason === "string" && !/^[A-Z_]+$/.test(md.reason) && <p className="small">{md.reason}</p>}
         <div className="choices choices--cards">
           <span className="choices__slot">
@@ -733,7 +734,7 @@ function ChoicePanel({ choice, objects, onHover, badges, link }: ChoicePanelProp
   const effectPlay = md.choiceWindow === "EFFECT_PLAY";
 
   return (
-    <div className="panel">
+    <div className="panel panel--choice">
       {!effectPlay && md.reason && typeof md.reason === "string" && !/^[A-Z_]+$/.test(md.reason) && <p className="small">{md.reason}</p>}
       {choice.stepLabel && <p className="small">{choice.stepLabel}</p>}
       {/* Options that are not cards (an ability's effects) read as whole rows, so a long effect is not a squeezed chip. */}
