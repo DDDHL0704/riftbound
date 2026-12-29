@@ -216,6 +216,31 @@ public sealed class TapRuneWhilePayingTests
         await game.ColdCheckpoint();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SettWithOneRuneCanSaveTheSecondAllyOrKeepOnlyTheMana(bool save)
+    {
+        var state = OfficialSettReplacementTests.WithRune(OfficialSettReplacementTests.Position(power: 0, mana: 0, two: true));
+        var game = new Driver(state);
+        await game.PlayQuoted("P1", new("AOE", "OGN·133/298", []));
+        await game.Top();
+        await Choose(game, "TAP_RUNE:RUNE");
+        await game.ColdCheckpoint();
+        foreach (var id in new[] { "D", "D2" })
+            Assert.Contains(game.State.PendingRuleChoice!.Request.Options, o => o.Id == $"SETT:{id}:LEGEND:RUNE:RUNE");
+        await Choose(game, save ? "SETT:D2:LEGEND:RUNE:RUNE" : "DECLINE");
+
+        var zones = game.State.PlayerZones["P2"];
+        Assert.Contains("D", zones.Graveyard);
+        Assert.Contains("D2", save ? zones.Base : zones.Graveyard);
+        Assert.Contains("RUNE", save ? zones.RuneDeck : zones.Base);
+        Assert.Equal(save, game.State.CardObjects["LEGEND"].IsExhausted);
+        Assert.Equal(1, game.State.RunePools["P2"].Mana);
+        Assert.Equal(0, game.State.RunePools["P2"].TotalStoredPower);
+        await game.ColdCheckpoint();
+    }
+
     [Fact]
     public async Task GoldOnlyPayerSeesBothDyingAlliesBeforeChoosingAResource()
     {

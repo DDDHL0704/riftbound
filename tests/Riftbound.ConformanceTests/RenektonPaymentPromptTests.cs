@@ -162,6 +162,41 @@ public sealed class RenektonPaymentPromptTests
         Assert.False(Quote(state, Play(Eagle, costs)).CanPay);
     }
 
+    [Theory]
+    [InlineData(true, "P1_TOP", "OGN·142/298", "BASE", 4)]
+    [InlineData(false, "UNIT", "OGN·131/298", "BATTLEFIELD:BF", 2)]
+    public async Task EffectPlayUsesLegendOnlyForTheRemainingUnitFee(
+        bool fromDeck, string unit, string card, string destination, int mana)
+    {
+        var parent = fromDeck ? SingleDeckPlaySequenceTests.Reinforce : "SFD·111/221";
+        var state = fromDeck
+            ? DeckPlaySequenceTests.TopCard(SingleDeckPlaySequenceTests.Position(parent), unit, card)
+            : RadGearTestPosition.Put(LocalDestructionRecallTests.At(
+                VenUnitEntryBasicTests.Position(card), "ALLY", "P1", "BATTLEFIELD", "BF"), "PARENT", parent, "P1", "HAND");
+        var game = new Driver(WithLegend(state, fromDeck ? new(7, 2) : new(2, 3), "VEN·141"));
+        await game.PlayQuoted("P1", new("PARENT", parent, []));
+        await game.Top();
+        if (fromDeck)
+        {
+            var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            Assert.Contains(unit, choice.LegalObjectIds);
+            await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [unit]));
+        }
+
+        Assert.Equal(2, game.State.RunePools["P1"].TotalStoredPower);
+        var requirement = Assert.Single(Requirements(game.State), r => r.GetProperty("sourceObjectId").GetString() == unit);
+        var costs = requirement.GetProperty("requiredOptionalCosts").Deserialize<string[]>()!;
+        Assert.Contains(costs, c => c.StartsWith(Legend, StringComparison.Ordinal));
+        var play = new PlayCardCommand(unit, card, [], OptionalCosts: costs, Destination: destination);
+        Assert.Equal(mana, Quote(game.State, play).Cost!.Mana);
+        await game.PlayQuoted("P1", play);
+        Assert.True(game.State.CardObjects["LEGEND"].IsExhausted);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalStoredPower);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalStoredMana);
+        Assert.Equal(fromDeck ? "BASE" : "BATTLEFIELD", game.State.ObjectLocations[unit].Zone);
+        await game.ColdCheckpoint();
+    }
+
     private static MatchState Position(string card, RunePool pool)
         => WithLegend(RestrictedPowerPlayTests.Position(card, false), pool, "VEN·141");
 

@@ -41,6 +41,55 @@ public sealed class RadLegendPlayDiscountTests
             ["P1"] = new(mana, 30), ["P2"] = new(30, 30) } };
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SeraphineCanCoverTheTaxAfterFlowOrWaivedDeckMana(bool fromDeck)
+    {
+        const string parent = DeckPlaySequenceTests.BrightFuture;
+        var state = AddLegend(RadGearTestPosition.Create(), "SINGER", Legend);
+        string[] units = ["ALLY", "U1", "U2"];
+        foreach (var id in units.Skip(1)) state = RadGearTestPosition.Put(state, id, "OGN·219/298", "P1", "BASE");
+        state = RadGearTestPosition.Put(state, "HELM", "VEN·045", "P2", "BASE");
+        var spell = fromDeck ? state.PlayerZones["P1"].MainDeck[0] : "SPELL";
+        if (fromDeck)
+        {
+            state = DeckPlaySequenceTests.TopCard(state, spell, Spell);
+            state = RadGearTestPosition.Put(state, "PARENT", parent, "P1", "HAND");
+        }
+        else
+        {
+            state = VenConditionalPlayCostTests.Place(state, spell, Spell, "P1", "GRAVEYARD");
+            state = RadGearTestPosition.Put(state, "GAZER", "VEN·098", "P1", "BASE");
+        }
+        var game = new Driver(TriggerPowerRecyclePaymentTests.Pool(state, fromDeck ? new(6, 1) : RunePool.Empty));
+        if (fromDeck)
+        {
+            await game.PlayQuoted("P1", new("PARENT", parent, []));
+            await game.Top();
+            var own = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            Assert.Contains(spell, own.LegalObjectIds);
+            await game.Act("P1", new ChooseCardsCommand(own.ChoiceId, own.ChoiceWindow, [spell]));
+            var other = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            var unit = other.LegalObjectIds[0];
+            await game.Act("P2", new ChooseCardsCommand(other.ChoiceId, other.ChoiceWindow, [unit]));
+            await game.PlayQuoted("P2", new(unit, "OGN·219/298", [], Destination: "BASE"));
+        }
+
+        // The Helm adds one even to a waived play. Stargazer's floor applies only to its own reduction.
+        var engine = new CoreRuleEngine();
+        var unpaid = Play([], id: spell);
+        Assert.Equal(1, engine.PreviewPlayCard(game.State, "P1", PlayCostPreviewTests.Request(game.State, unpaid)).Cost!.Mana);
+        var command = Play(Payment(game.State, spell, "SINGER", units), id: spell);
+        Assert.Equal(0, engine.PreviewPlayCard(game.State, "P1", PlayCostPreviewTests.Request(game.State, command)).Cost!.Mana);
+        await game.PlayQuoted("P1", command);
+        Assert.All(units.Append("SINGER"), id => Assert.True(game.State.CardObjects[id].IsExhausted));
+        Assert.Equal(0, game.State.RunePools["P1"].Mana);
+        await game.Top();
+        Assert.Contains(spell, fromDeck ? game.State.PlayerZones["P1"].Graveyard : game.State.PlayerZones["P1"].Banished);
+        await game.ColdCheckpoint();
+    }
+
     private static JsonElement? Requirement(MatchState state, string id = "SPELL")
     {
         var prompt = JsonSerializer.SerializeToElement(ResolutionResult.BuildPrompts(state)["P1"], new JsonSerializerOptions(JsonSerializerDefaults.Web));
