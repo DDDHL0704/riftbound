@@ -81,6 +81,24 @@ internal static class OpeningRandomnessSqlAcceptance
             finally { await ChangeSeed(seed.ToString(CultureInfo.InvariantCulture)); }
         }
         await Cold("after-tamper-restored");
+
+        var resumes = new PostgresDevelopmentMatchStore(source);
+        var paused = lastClock! with { MatchRunning = false, RunningPlayerIds = [] };
+        var from = current;
+        // The second room has a baseline but no commands of its own when it is resumed again.
+        for (var i = 0; i < 2; i++)
+        {
+            var nextRoom = RoomIdentifiers.Canonicalize("resume-clock-" + Guid.NewGuid().ToString("N"));
+            var baseline = ResumedMatchState.In(nextRoom, from)!;
+            var imported = await Registry().CreateDevelopmentResumeAsync(nextRoom, baseline,
+                token => resumes.CreateResumeBaselineAsync(from.RoomId, baseline, token), default);
+            clock.Advance(TimeSpan.FromMinutes(10));
+            var restored = await Registry().GetOrCreateAsync(nextRoom, default);
+            Check(SameClock(paused, imported.SnapshotFor("alice").Clock) && SameClock(paused, restored.SnapshotFor("bob").Clock),
+                "Resuming or reopening before the first command changed the recorded totals.");
+            from = baseline;
+        }
+
         var final = await Load();
         await File.WriteAllTextAsync(Path.Combine(output, "receipt.json"), JsonSerializer.Serialize(new {
             status = "REAL_POSTGRES_PRIVATE_OPENING_SEED_COLD_FULL_ORIGINAL_REPLAY_TAMPER_AND_PROJECTION_PASS",

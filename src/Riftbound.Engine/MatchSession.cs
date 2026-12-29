@@ -6099,13 +6099,13 @@ public sealed partial class MatchSession : IMatchSession
     }
 
     internal static MatchSession CreateDevelopmentResume(MatchState initialState, IRuleEngine ruleEngine,
-        IMatchJournal journal, IMatchPlayerStore playerStore, TimeProvider? timeProvider = null)
+        IMatchJournal journal, IMatchPlayerStore playerStore, TimeProvider? timeProvider = null, MatchClockDto? clock = null)
     {
         // Imported seats have no credentials from the source room. Issue fresh credentials
         // the first time each original participant joins the new room.
         return new MatchSession(initialState, 0, initialState.Seats, [], initialState.Seed,
             ruleEngine, journal, playerStore, initialState.SessionOptions ?? MatchSessionOptions.Default,
-            allowFreshReconnectTokens: true, timeProvider: timeProvider);
+            allowFreshReconnectTokens: true, timeProvider: timeProvider, restoredClock: clock);
     }
 
     private MatchSession(
@@ -6135,6 +6135,9 @@ public sealed partial class MatchSession : IMatchSession
         this.playerStore = playerStore;
         this.allowFreshReconnectTokens = allowFreshReconnectTokens;
         this.options = restoredState.SessionOptions ?? options ?? MatchSessionOptions.Default;
+        if (allowFreshReconnectTokens && restoredClock is null && timeProvider is not null
+            && restoredState.Status == MatchStatuses.InProgress)
+            restoredClock = EmptyClock(restoredState, timeProvider.GetUtcNow());
         RestoreClock(restoredClock, restoredRankedPlayerElapsedTicks);
         if (!Enum.IsDefined(this.options.DeckFormat))
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "match recovery room deck format is invalid");
@@ -6353,7 +6356,7 @@ public sealed partial class MatchSession : IMatchSession
             state.SessionOptions ?? MatchSessionOptions.Default,
             recovery.IsDevelopmentResume,
             timeProvider,
-            lastAccepted?.Clock,
+            lastAccepted?.Clock ?? recovery.ImportedClock(),
             recovery.MatchmakingSeatsEntered,
             lastAccepted?.RankedPlayerElapsedTicks,
             replayed);
