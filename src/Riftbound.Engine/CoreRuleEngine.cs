@@ -1364,7 +1364,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return string.Equals(state.Status, MatchStatuses.InProgress, StringComparison.Ordinal)
             && state.PendingBattleResult is null
             && !IsBattleAwaitingCombatStart(state)
-            && string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
+            && IsBattlefieldTaskPhase(state)
             && string.Equals(state.TimingState, TimingStates.NeutralOpen, StringComparison.Ordinal)
             && state.PendingPayment is null
             && state.StackItems.Count == 0
@@ -12293,7 +12293,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         defenderObjectIds = [];
         optionalCosts = NormalizeOptionalCosts(command.OptionalCosts);
 
-        if (!string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
+        if (!IsBattlefieldTaskPhase(state)
             || !string.Equals(state.TimingState, TimingStates.NeutralOpen, StringComparison.Ordinal)
             || !string.Equals(state.ActivePlayerId, intent.PlayerId, StringComparison.Ordinal)
             || state.StackItems.Count > 0)
@@ -15913,7 +15913,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return state.StackItems.Count == 0
             && state.PendingPayment is null
             && state.PendingHandChoice is null
-            && string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
+            && IsBattlefieldTaskPhase(state)
             && string.Equals(state.TimingState, TimingStates.NeutralClosed, StringComparison.Ordinal)
             && !string.IsNullOrWhiteSpace(state.PriorityPlayerId)
             && state.BattleState.IsActive
@@ -16795,7 +16795,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     {
         var state = result.State;
         if (!result.Accepted || state.TimingState != TimingStates.NeutralOpen || IsChainUnfinished(state)
-            || !IsChainUnfinished(before) && result.Events.All(e => e.Kind is not ("TRIGGER_NOT_CONFIRMED" or "BATTLE_CLOSED"))) return null;
+            || state.EndStep is null && !IsChainUnfinished(before)
+                && result.Events.All(e => e.Kind is not ("TRIGGER_NOT_CONFIRMED" or "BATTLE_CLOSED"))) return null;
         var advance = AdvancePendingBattlefieldTasksAfterStateChange(state, playerId, before);
         return advance.State == state ? null : result with
         {
@@ -16803,6 +16804,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             Snapshots = ResolutionResult.BuildSnapshots(advance.State), Prompts = BuildCorePrompts(advance.State)
         };
     }
+
+    // CN 323.11–12: an end-step chain can also leave a contest to settle before the turn passes.
+    internal static bool IsBattlefieldTaskPhase(MatchState state)
+        => state.Phase == MatchPhases.Main || state.Phase == MatchPhases.TurnEnd && state.EndStep is not null;
 
     private static (MatchState State, IReadOnlyList<GameEvent> Events) AdvancePendingBattlefieldTasksAfterStateChange(
         MatchState state, string? causingPlayerId, MatchState? previousState = null)
@@ -16820,7 +16825,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     {
         if (string.IsNullOrWhiteSpace(causingPlayerId)
             || !string.Equals(state.Status, MatchStatuses.InProgress, StringComparison.Ordinal)
-            || !string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
+            || !IsBattlefieldTaskPhase(state)
             || !string.Equals(state.TimingState, TimingStates.NeutralOpen, StringComparison.Ordinal)
             || state.StackItems.Count > 0
             || state.SpellDuelState.IsActive

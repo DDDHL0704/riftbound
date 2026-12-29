@@ -28,9 +28,13 @@ public sealed partial class CoreRuleEngine
             var context = ReplacementResourceContext(state, zones, cards, pools, player);
             var pool = pools.GetValueOrDefault(player) ?? RunePool.Empty;
             var options = new List<RuleChoiceOption> { new("DECLINE", "不支付急速费用，按原状态进场") };
-            // CN 356.4.c / 805: the same optional-cost reductions and restricted pools apply to every unit.
-            var reducers = OptionalCostReducers(context, player, unit.ObjectId);
-            var prices = OptionalCostPriceVariants(new(HasteOptionalCostNames.HasteReady, 1, 1, new Dictionary<string, int>()), reducers.Count, 0);
+            // 805.1.b、356.4.f：急速固定各付 1 点，两次减费可分开减至免费，也可都减同一项。
+            (int Mana, int GenericPower)[] prices = AvailableComponentReduction(context, player, unit.ObjectId) switch
+            {
+                0 => [(1, 1)],
+                1 => [(0, 1), (1, 0)],
+                _ => [(0, 1), (0, 0), (1, 0)]
+            };
             var available = PaymentCostRules.PowerPoolForPurpose(pool, PowerPaymentPurpose.PlayUnit);
             var mana = PaymentCostRules.AvailableMana(pool, ManaPaymentPurpose.PlayUnit, context);
             foreach (var price in prices.Where(price => price.Mana <= mana))

@@ -41,13 +41,16 @@ public sealed partial class CoreRuleEngine
         var committed = JsonSerializer.SerializeToNode(origin, ResourceStepJson)!.AsObject();
         foreach (var step in steps)
         {
-            var before = JsonNode.Parse(step.Before.GetRawText())!.AsObject();
-            var after = JsonNode.Parse(step.After.GetRawText())!.AsObject();
+            var before = JsonObject.Create(step.Before)!;
+            var after = JsonObject.Create(step.After)!;
             foreach (var key in before.Select(p => p.Key).Union(after.Select(p => p.Key)))
             {
                 // Tick belongs to the accepted outer command. The child payment
                 // window exists only to authorize its immediate resource action.
                 if (key is "tick" or "pendingPayment" or "pendingRuleChoice") continue;
+                // These snapshots already own their JSON. Leave unchanged branches in the committed state untouched.
+                if (step.Before.TryGetProperty(key, out var oldValue) && step.After.TryGetProperty(key, out var newValue)
+                    && JsonElement.DeepEquals(oldValue, newValue)) continue;
                 committed[key] = ApplyRuleChoiceResourceDifference(committed[key], before[key], after[key], key);
             }
         }

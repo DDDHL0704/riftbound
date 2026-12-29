@@ -2,17 +2,23 @@ import { enabledCandidate, type ObjectAction } from "./actions";
 import { cardInfo } from "./cards";
 import type { Candidate, Prompt, Snapshot } from "./types";
 
-/** The effect that waits for this player to play a card (峡谷先锋 one from the hand, 增援 one from the deck), if any. */
-export function effectPlayFor(snapshot: Snapshot, me: string) {
+/**
+ * The effect that waits for this player to play a card (峡谷先锋 one from the hand, 增援 one from the deck), if any; or, by its
+ * step, the one that waits to be told which card it will play (CHOOSE_CARDS: 前来相助 with its echo, Z型驱动).
+ */
+export function effectPlayFor(snapshot: Snapshot, me: string, step = "PLAY_CARD") {
   const pending = snapshot.timing.pendingEffectPlay;
   // 透骨尖钉 first asks for a unit of the opponent's hand: that is an ordinary card choice.
-  return pending?.playerId === me && pending.step === "PLAY_CARD" ? pending : null;
+  return pending?.playerId === me && pending.step === step ? pending : null;
 }
 
-/** Going on without that play, while the server allows it: it comes as a choice of no cards. */
+/**
+ * Going on without that play, while the server allows it: it comes as a choice of no cards. One that offers cards is asked
+ * before the play itself, by an effect that first has them all chosen (前来相助 with its echo, Z型驱动).
+ */
 export function playSkip(prompt: Prompt | null) {
   const choose = enabledCandidate(prompt, "CHOOSE_CARDS");
-  return choose?.metadata?.choiceWindow === "EFFECT_PLAY" ? choose : undefined;
+  return choose?.metadata?.choiceWindow === "EFFECT_PLAY" && !choose.metadata.maxCount ? choose : undefined;
 }
 
 /** The command that goes on without the play. */
@@ -37,6 +43,12 @@ function whatToPlay(effect: string, plays: ObjectAction[]) {
   if (/待命/.test(effect)) return "一张待命牌";
   const kinds = plays.map((a) => cardInfo(a.requirement?.cardNo)?.category ?? "");
   return kinds.every((k) => k.endsWith("单位")) ? "一名单位" : kinds.every((k) => k === "装备") ? "一件装备" : "一张牌";
+}
+
+/** The same for an effect that has its cards chosen first, and plays them once it is done. */
+export function effectChoiceNote(reason: string) {
+  const price = priceWords(reason.split(" · ")[1] ?? "");
+  return `选下一张要打出的牌，结算完再依次打出${price && `，${price}`}。`;
 }
 
 /**
