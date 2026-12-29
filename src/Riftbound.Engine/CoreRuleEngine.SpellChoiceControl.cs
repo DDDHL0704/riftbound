@@ -31,7 +31,7 @@ public sealed partial class CoreRuleEngine
                     StackItems = state.StackItems.Select(s => s.StackItemId == target.StackItemId ? controlled : s).ToArray() };
                 var remade = false;
                 if (behavior.MayPayPowerToGainControlAndRemakeSpellChoices || behavior.MayChooseNewTargetsForControlledSpell)
-                    controlled = RemakeSpellChoices(context, controlled, item.StackItemId,
+                    controlled = RemakeSpellChoices(context, controlled,
                         behavior.MayChooseNewTargetsForControlledSpell, out remade);
                 // CN 359.3.d: this spell leaves the chain with its last execution. An echoed one still has another to go.
                 stack = transferred.Where(s => deferCompletion || s.StackItemId != item.StackItemId)
@@ -119,7 +119,7 @@ public sealed partial class CoreRuleEngine
         }
     }
 
-    private static StackItemState RemakeSpellChoices(MatchState state, StackItemState spell, string resolvingItemId,
+    private static StackItemState RemakeSpellChoices(MatchState state, StackItemState spell,
         bool targetsOnly, out bool remade)
     {
         // Editing one choice at a time represents partial remakes and arbitrary target counts
@@ -128,7 +128,7 @@ public sealed partial class CoreRuleEngine
             spell.TargetGenerations ?? new Dictionary<string, long>(), spell.MovementDestinations, spell.Destination)]).ToArray();
         remade = false;
         if (!executions.Any(e => HasRemakableSpellDeclaration(spell, e, targetsOnly))) return spell;
-        if (HasNoLegalSingleTargetRemake(state, spell, resolvingItemId, executions, targetsOnly)) return spell;
+        if (HasNoLegalSingleTargetRemake(state, spell, executions, targetsOnly)) return spell;
         while (true)
         {
             var options = new List<RuleChoiceOption> { new("KEEP_ALL", "不做新的选择：保留所有原选择（包括已不合法的选择）") };
@@ -144,8 +144,7 @@ public sealed partial class CoreRuleEngine
                 if (!targetsOnly)
                     foreach (var mode in CardBehaviorRegistry.GetAll().Where(d => d.CardNo == spell.CardNo && d.EffectKind != execution.EffectKind && d.SpellModes is null))
                         Add(execution with { EffectKind = mode.EffectKind }, $"第 {i + 1} 次：模式 {mode.Mode}（{mode.DisplayName}）");
-                var candidates = state.CardObjects.Keys.Concat(state.StackItems.Where(s => s.StackItemId != spell.StackItemId
-                    && s.StackItemId != resolvingItemId).Select(s => s.StackItemId))
+                var candidates = RemakeTargetCandidates(state, spell)
                     .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
                 for (var j = 0; j <= execution.TargetObjectIds.Count; j++)
                 {
@@ -231,7 +230,11 @@ public sealed partial class CoreRuleEngine
                 || CardBehaviorRegistry.GetAll().Any(other => other.CardNo == spell.CardNo && other.EffectKind != execution.EffectKind));
     }
 
-    private static bool HasNoLegalSingleTargetRemake(MatchState state, StackItemState spell, string resolvingItemId,
+    // 355.9.c、359.3.d：只排除正在重新选目标的法术本身，要求重选的法术仍在链上。
+    private static IEnumerable<string> RemakeTargetCandidates(MatchState state, StackItemState spell)
+        => state.CardObjects.Keys.Concat(state.StackItems.Where(s => s.StackItemId != spell.StackItemId).Select(s => s.StackItemId));
+
+    private static bool HasNoLegalSingleTargetRemake(MatchState state, StackItemState spell,
         IReadOnlyList<SpellExecutionState> executions, bool targetsOnly)
     {
         // With one target slot and the other declarations fixed, no target and each object or chain item in turn
@@ -250,8 +253,7 @@ public sealed partial class CoreRuleEngine
         if (HasLegalRemadeExecution(state, spell, execution)
             || HasLegalRemadeExecution(state, spell, execution with { TargetObjectIds = [], TargetGenerations = new Dictionary<string, long>() }))
             return false;
-        foreach (var id in state.CardObjects.Keys.Concat(state.StackItems
-            .Where(s => s.StackItemId != spell.StackItemId && s.StackItemId != resolvingItemId).Select(s => s.StackItemId)))
+        foreach (var id in RemakeTargetCandidates(state, spell))
         {
             var generations = new Dictionary<string, long>();
             if (state.CardObjects.TryGetValue(id, out var card)) generations[id] = card.ObjectGeneration;
