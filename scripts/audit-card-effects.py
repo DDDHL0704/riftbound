@@ -2072,7 +2072,7 @@ def paid_power_unit_passive_route(card: dict, clause: dict, sources: Sources) ->
             'path.EndsWith(".paidPowerThisTurn", StringComparison.Ordinal)', 'current?.GetValue<long>()',
             'return JsonValue.Create(count + delta)']),
         ("CoreRuleEngine.RuleChoiceCommits.cs", "CompleteRuleChoiceResourceEffects", [
-            "RecordMightyTransitions(context, completed, beforeMight);\n                completed = StampNewTriggerQueueTimes(context, completed)",
+            "RecordMightyTransitions(context, completed, beforeMight);\n            completed = StampNewTriggerQueueTimes(context, completed)",
             "new MightInstructionFrames(beforeMight!, after, AlreadyCaptured: true)"]),
         ("CoreRuleEngine.MightyTransitions.cs", "RecordMightyTransitions", [
             "if (step.AlreadyCaptured) previous = step.After", "Events = events"]),
@@ -2272,8 +2272,10 @@ def confirmed_spell_mana_alternative_route(card: dict, clause: dict, sources: So
             "receipt.Source != play.Source", "receipt.Mana != play.PaidMana",
             "receipt.TurnNumber != state.TurnNumber", 'Number(payment.Event, "mana") != play.PaidMana']),
         ("SpellManaPaymentHistoryRules.cs", "ValidConfirmationOrigin", [
-            "if (birth.Tick != play.Tick) return false", "IsOriginalPlay(completed, play, birth)",
+            'if (birth.Tick != play.Tick || play.PlayId != $"STACK-{play.Tick}-{play.Source.ObjectId}") return false',
+            "IsOriginalPlay(completed, play, birth)", "ReadCommand(completed) is not PayCostCommand { PaymentId: { } lastId }",
             "command.Accepted && command.CompletedTick < completed.CompletedTick",
+            'lastId.StartsWith($"REPLACEMENT:{command.StartedTick}:", StringComparison.Ordinal)', "origins.Length != 1",
             "IsOriginalPlay(command, play, birth)", "next.StartedTick != previous.CompletedTick",
             "next.StartedEventSequence != previous.CompletedEventSequence",
             "next.CommandType != CommandTypes.PayCost",
@@ -2284,7 +2286,6 @@ def confirmed_spell_mana_alternative_route(card: dict, clause: dict, sources: So
             "IsScenarioPreparation(completed, events)", "play.Tick > completed.StartedTick"]),
         ("SpellManaPaymentHistoryRules.cs", "IsOriginalPlay", [
             "command.PlayerId == play.PlayerId", "command.CompletedTick == command.StartedTick + 1",
-            'play.PlayId == $"STACK-{command.CompletedTick}-{play.Source.ObjectId}"',
             "command.CommandType == CommandTypes.PlayCard", "command.CommandType == CommandTypes.RevealCard",
             'Flag(birth.Event, "playedFromStandby")', "original.SourceObjectId == play.Source.ObjectId",
             "original.CardNo == play.CardNo"]),

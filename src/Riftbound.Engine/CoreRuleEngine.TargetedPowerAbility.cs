@@ -72,7 +72,7 @@ public sealed partial class CoreRuleEngine
             && (tokenFactory is null || state.CardObjects.ContainsKey(binding.ObjectId)
                 ? ceased is null && PredictBindingMatches(state, binding, face, revision, acquiredTick, tokenFactory)
                 : ceased is not null && ceased.CardNo == face
-                    && state.WasUnitToken(binding.ObjectId, face, binding.Generation, tokenFactory, ceased.DepartedTick)
+                    && state.WasUnitToken(binding.ObjectId, face, binding.Generation, tokenFactory, ceased.DepartedTick, acquiredTick)
                     && ceased.Source == binding && ceased.FaceRevision == revision
                     && ceased.AcquiredTick == acquiredTick && ceased.TokenFactoryCardNo == tokenFactory
                     && ceased.DepartedTick > acquiredTick && ceased.DepartedTick <= state.Tick);

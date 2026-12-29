@@ -122,7 +122,7 @@ public sealed partial class CoreRuleEngine
                 || location.Zone == "BATTLEFIELD" && BattlefieldLocalRules.Battlefield(state, location.BattlefieldObjectId) is not null)
             // The attacking host can be animated equipment carrying another unit's text.
             || state.CardObjects.TryGetValue(source, out var host) && host.ObjectGeneration == c.SourceGeneration
-                && !CopyCharacteristics.HadType(host, CardObjectTags.UnitCard, d.CapturedTick)
+                && !state.HadType(source, c.SourceGeneration, atTick: d.CapturedTick)
             || !PredictBindingMatches(state, new(source, c.SourceGeneration), c.CardNo, d.FaceRevision, d.CapturedTick, c.SourceTokenFactoryCardNo))
             return false;
         foreach (var g in d.Contributions)
@@ -145,7 +145,7 @@ public sealed partial class CoreRuleEngine
         // CN 186.1 / 355.9.c: departure preserves a captured contribution, but
         // a token factory alone cannot prove that the granting source existed.
         return contribution.TokenFactoryCardNo is { } factory
-            && state.TokenHadType(contribution.Source.ObjectId, contribution.Source.Generation, factory)
+            && state.HadType(contribution.Source.ObjectId, contribution.Source.Generation, factory, atTick: capturedTick)
             && contribution.CeasedSource is { } receipt && receipt.Source == contribution.Source
             && receipt.CardNo == contribution.CardNo && receipt.FaceRevision == contribution.FaceRevision
             && receipt.AcquiredTick == capturedTick && receipt.TokenFactoryCardNo == contribution.TokenFactoryCardNo

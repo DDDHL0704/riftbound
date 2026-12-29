@@ -377,7 +377,7 @@ public sealed class VenBasicFlowSpellTests
             Assert.Null(rejected.SpectatorReplayFrame);
         }
 
-        private MatchRecoveryFrame Frame(ResolutionResult? result = null)
+        internal MatchRecoveryFrame Frame(ResolutionResult? result = null)
         {
             var sequence = entries.Count == 0 ? 0 : entries[^1].CompletedEventSequence;
             // The command result already projects this state for both players.

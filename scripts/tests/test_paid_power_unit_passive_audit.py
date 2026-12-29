@@ -110,7 +110,7 @@ class PaidPowerUnitPassiveAuditTests(unittest.TestCase):
 
     def test_paid_resource_mighty_capture_requires_its_own_chronology(self):
         self.replace('CoreRuleEngine.RuleChoiceCommits.cs',
-                     'RecordMightyTransitions(context, completed, beforeMight);\n                completed = StampNewTriggerQueueTimes(context, completed)',
+                     'RecordMightyTransitions(context, completed, beforeMight);\n            completed = StampNewTriggerQueueTimes(context, completed)',
                      'RecordMightyTransitions(context, completed, beforeMight)')
         self.assertEqual('missing', self.outcome())
 
