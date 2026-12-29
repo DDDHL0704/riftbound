@@ -397,6 +397,124 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         await game.Replay();
     }
 
+    private static Task ConvertOne(Driver game, string source, string prefix) =>
+        Choose(game, Assert.Single(game.State.PendingRuleChoice!.Request.Options,
+            o => o.Id.StartsWith($"RESOURCE:{source}:", StringComparison.Ordinal)
+                && o.Id.EndsWith(prefix + "1", StringComparison.Ordinal)).Id);
+
+    [Fact]
+    public async Task ConversionUsingUncommittedYellowWaitsForTheNextSettAnswer()
+    {
+        var state = Put(Boon(Blade(), "ALLY"), "SETT", "OGN·269/298", "P1", "LEGEND");
+        state = Put(state, "ANOMALY", P4ActivatedAbilityCatalog.HextechAnomalyCardNo, "P1", "BASE");
+        for (var i = 1; i <= 3; i++) state = Put(state, "YELLOW-" + i, "UNL-R06", "P1", "BASE");
+        var game = new Driver(state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = RunePool.Empty } });
+        var before = game.State;
+        await game.Act("P1", new AssembleEquipmentCommand("BLADE", "ALLY",
+            ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:YELLOW-1", "RECYCLE_RUNE:YELLOW-2", "DESTROY_FRIENDLY_UNIT:ALLY"]));
+        await ConvertOne(game, "ANOMALY", P4ActivatedAbilityCatalog.HextechAnomalyConversionOptionalCostPrefix);
+        Assert.Equal(RunePool.Empty, game.State.RunePools["P1"]);
+        Assert.Equal(0, game.State.RunePools["P1"].PaidPowerThisTurn);
+        var preview = game.State.PendingRuleChoice!.Request.Preview!.RunePools["P1"];
+        Assert.Equal((1, 0, 2L), (preview.Mana, preview.TotalPower, preview.PaidPowerThisTurn));
+        await game.ColdCheckpoint();
+        var cancel = game.Fork();
+        await Choose(cancel, "DECLINE");
+        Cancelled(cancel, before);
+        await cancel.ColdCheckpoint();
+        await Choose(game, "SETT:ALLY:SETT:RUNE:YELLOW-3");
+        Assert.Equal(3, game.State.RunePools["P1"].PaidPowerThisTurn);
+        Assert.Equal(1, game.State.RunePools["P1"].Mana);
+        Assert.True(game.State.CardObjects["ANOMALY"].IsExhausted);
+        await game.Top();
+        Assert.Equal("ALLY", game.State.CardObjects["BLADE"].AttachedToObjectId);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task PayingInsideTheReplacementWindowMakesSivirTooStrongForSoraka()
+    {
+        var state = Put(Blade(), "SORAKA", "SFD·173/221", "P1", "BASE");
+        state = Put(state, "SWORD", "SFD·022/221", "P1", "BASE");
+        state = Put(state, "SETT", "OGN·269/298", "P1", "LEGEND");
+        state = Put(state, "ANOMALY", P4ActivatedAbilityCatalog.HextechAnomalyCardNo, "P1", "BASE");
+        state = Boon(Put(state, "HOST", "SFD·143/221", "P1", "BASE"), "HOST");
+        var game = new Driver(CoreRuleEngine.RecomputeRuleDerivedKeywords(state with {
+            CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+                ["SWORD"] = state.CardObjects["SWORD"] with { AttachedToObjectId = "SORAKA" } } }));
+        var before = game.State;
+        await game.Act("P1", new AssembleEquipmentCommand("BLADE", "HOST", ["ASSEMBLE_YELLOW", "DESTROY_FRIENDLY_UNIT:HOST"]));
+        const string recall = "LOCAL_RECALL:HOST:SORAKA";
+        Assert.Contains(game.State.PendingRuleChoice!.Request.Options, o => o.Id == recall);
+        await ConvertOne(game, "ANOMALY", P4ActivatedAbilityCatalog.HextechAnomalyConversionOptionalCostPrefix);
+        var next = game.State.PendingRuleChoice!.Request;
+        Assert.Equal(2, next.Preview!.RunePools["P1"].PaidPowerThisTurn);
+        Assert.Equal(7, ArmamentMightTests.Might(next.Preview));
+        Assert.DoesNotContain(next.Options, o => o.Id == recall);
+        await Choose(game, "DECLINE");
+        Cancelled(game, before);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task CopiedSivirCanUseTheCapturedSorakaTextAfterTheBladePaysTheSecondPower()
+    {
+        var state = Put(Boon(Blade(), "ALLY"), "HOST", "SFD·173/221", "P1", "BASE");
+        state = Put(state, "SIVIR", "SFD·143/221", "P1", "BASE");
+        state = Put(state, "SONG", "SFD·059/221", "P1", "BASE");
+        state = Put(state, "GLASSES", "VEN·137", "P1", "BASE");
+        state = Put(state, "ANOMALY", P4ActivatedAbilityCatalog.HextechAnomalyCardNo, "P1", "BASE");
+        for (var i = 1; i <= 2; i++) state = Put(state, "YELLOW-" + i, "UNL-R06", "P1", "BASE");
+        var game = new Driver(state);
+        await game.Act("P1", new AssembleEquipmentCommand("SONG", "HOST", ["ASSEMBLE_GREEN"]));
+        await game.Top();
+        await game.Act("P1", new AssembleEquipmentCommand("GLASSES", "HOST", ["ASSEMBLE_YELLOW"]));
+        await game.Top();
+        await Choose(game, "COPY:SIVIR");
+        await game.Act("P1", new EndTurnCommand());
+        await game.Act("P2", new EndTurnCommand());
+        await game.Act("P1", new RecycleRuneCommand("YELLOW-1"));
+        await game.Act("P1", new ActivateAbilityCommand("ANOMALY", P4ActivatedAbilityCatalog.HextechAnomalyResourceAbilityId,
+            [], [P4ActivatedAbilityCatalog.HextechAnomalyConversionOptionalCostPrefix + "1"]));
+        Assert.Equal(1, game.State.RunePools["P1"].PaidPowerThisTurn);
+        Assert.Equal(4, ArmamentMightTests.Might(game.State));
+        const string self = "DESTROY_FRIENDLY_UNIT:ALLY";
+        Assert.Contains(self, BladePairs(game)["ALLY"]);
+        await game.Act("P1", new AssembleEquipmentCommand("BLADE", "ALLY", ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:YELLOW-2", self]));
+        Assert.Equal(6, ArmamentMightTests.Might(game.State));
+        Assert.True(game.State.CardObjects["ALLY"].IsExhausted);
+        await game.Top();
+        Assert.Equal("ALLY", game.State.CardObjects["BLADE"].AttachedToObjectId);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task RedRecallNeedsTheYellowRunesManaWhenOnlyOrangePowerRemains()
+    {
+        var state = Put(Blade(), "WEAPON", "OGN·023/298", "P1", "BASE");
+        state = Put(state, "DISCARD", "OGN·048/298", "P1", "HAND");
+        state = Put(state, "YELLOW", "UNL-R06", "P1", "BASE");
+        state = Put(state, "STELE", P4ActivatedAbilityCatalog.AncientSteleCardNo, "P1", "BASE");
+        var game = new Driver(state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) {
+            ["P1"] = new(0, 0, new Dictionary<string, int> { [RuneTrait.Orange] = 1 }) } });
+        await game.Act("P1", new ActivateAbilityCommand("WEAPON", P4ActivatedAbilityCatalog.MysteriousWeaponRecallAbilityId,
+            ["ALLY"], ["DISCARD_HAND_CARD:DISCARD"]));
+        await game.Top();
+        Assert.Contains(Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(BladeRequirement(game)["paymentResourceChoices"]),
+            choice => choice.Id == "TAP_RUNE:YELLOW");
+        await game.Act("P1", new AssembleEquipmentCommand("BLADE", "ALLY",
+            ["ASSEMBLE_YELLOW", "TAP_RUNE:YELLOW", "RECYCLE_RUNE:YELLOW", "DESTROY_FRIENDLY_UNIT:ALLY"]));
+        await ConvertOne(game, "STELE", P4ActivatedAbilityCatalog.AncientSteleConversionOptionalCostPrefix);
+        await Choose(game, Assert.Single(game.State.PendingRuleChoice!.Request.Options,
+            o => o.Id.StartsWith("PAID_RECALL:ALLY:", StringComparison.Ordinal)).Id);
+        var pool = game.State.RunePools["P1"];
+        Assert.Equal((0, 1, 2L), (pool.Mana, pool.TotalPower, pool.PaidPowerThisTurn));
+        Assert.Equal(1, pool.PowerByTrait[RuneTrait.Orange]);
+        await game.Top();
+        Assert.Equal("ALLY", game.State.CardObjects["BLADE"].AttachedToObjectId);
+        await game.Replay();
+    }
+
     [Theory]
     [InlineData(8)]
     [InlineData(9)]
