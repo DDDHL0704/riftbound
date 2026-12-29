@@ -1271,9 +1271,10 @@ internal static partial class ActionPromptBuilder
             ? currentPool
             : RunePool.Empty;
         runePool = PaymentCostRules.PowerPoolForPurpose(runePool, PowerPaymentPurpose.Equipment);
-        var availableMana = PaymentCostRules.AvailableMana(runePool, ManaPaymentPurpose.Other, state);
+        var manaPurpose = CoreRuleEngine.ManaPurposeForActivatedAbility(state, objectId);
+        var availableMana = PaymentCostRules.AvailableMana(runePool, manaPurpose, state);
         // A host can reduce the assembly mana price. Count ready runes before filtering payable hosts.
-        var availableManaWithPaymentResources = AbilityAvailableManaWithRuneTaps(state, playerId, runePool, ManaPaymentPurpose.Other);
+        var availableManaWithPaymentResources = AbilityAvailableManaWithRuneTaps(state, playerId, runePool, manaPurpose);
         var recycleChoices = RecycleRunePaymentResourceChoices(state, playerId, assembleProfile.PaymentResourceReason);
         var powerByChoice = ActivateAbilityPaymentResourcePowerByChoice(state, recycleChoices);
         // Recycling always produces the rune's own trait, even during an assembly of another color.
@@ -1490,24 +1491,6 @@ internal static partial class ActionPromptBuilder
 
         var assembleProfile = AssembleEquipmentProfileForObject(state, objectId);
         if (assembleProfile is null)
-        {
-            return false;
-        }
-
-        var runePool = state.RunePools.TryGetValue(playerId, out var currentPool)
-            ? currentPool
-            : RunePool.Empty;
-        var availableManaWithPaymentResources = AbilityAvailableManaWithRuneTaps(state, playerId, runePool, ManaPaymentPurpose.Other);
-        var recycleChoices = RecycleRunePaymentResourceChoices(state, playerId, assembleProfile.PaymentResourceReason);
-        var paymentResourcePowerByTrait = ActivateAbilityPaymentResourcePowerByTrait(state, playerId, recycleChoices);
-        var targetChoices = AssembleEquipmentTargetChoicesForSource(
-            state,
-            playerId,
-            objectId,
-            assembleProfile,
-            paymentResourcePowerByTrait,
-            availableManaWithPaymentResources);
-        if (targetChoices.Count == 0)
         {
             return false;
         }

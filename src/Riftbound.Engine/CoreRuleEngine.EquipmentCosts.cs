@@ -5,7 +5,9 @@ namespace Riftbound.Engine;
 public sealed partial class CoreRuleEngine
 {
     internal static ManaPaymentPurpose ManaPurposeForActivatedAbility(MatchState state, string sourceId)
-        => state.CardObjects.TryGetValue(sourceId, out var source) && IsFaceUpNonStandbyUnit(source)
+        // CN 178.2: use the type at activation, not a type the object had earlier this turn.
+        => state.CardObjects.TryGetValue(sourceId, out var source) && !source.IsFaceDown
+            && state.HadType(sourceId, source.ObjectGeneration, atTick: state.Tick)
             && IsObjectOnField(state.PlayerZones, sourceId) ? ManaPaymentPurpose.UnitAbility : ManaPaymentPurpose.Other;
 
     internal static PowerPaymentPurpose PowerPurposeForActivatedAbility(P4ActivatedAbilityDefinition ability)
@@ -32,14 +34,15 @@ public sealed partial class CoreRuleEngine
 
     private static PaymentCostRules.PaymentPlan EquipmentPaymentPlan(EquipmentCostAmounts amounts,
         AssembleEquipmentProfile profile, string paymentId, string paymentWindow, string player,
-        string sourceId, IReadOnlyList<string> costIds, IReadOnlyList<string> resourceActions)
+        string sourceId, IReadOnlyList<string> costIds, IReadOnlyList<string> resourceActions,
+        ManaPaymentPurpose manaPurpose)
         => new(paymentId, paymentWindow, player,
             baseManaCost: profile.ManaCost, totalManaCost: amounts.Mana,
             genericPowerCost: amounts.GenericPower,
             totalPowerCost: amounts.GenericPower + amounts.PowerByTrait.Values.Sum(),
             powerCostByTrait: amounts.PowerByTrait, experienceCost: amounts.Experience,
             optionalCostIds: costIds, paymentResourceActionIds: resourceActions,
-            reason: paymentWindow, sourceObjectId: sourceId, powerPurpose: PowerPaymentPurpose.Equipment);
+            reason: paymentWindow, sourceObjectId: sourceId, manaPurpose: manaPurpose, powerPurpose: PowerPaymentPurpose.Equipment);
 
     internal static bool CanExhaustUnitForEquipmentCost(MatchState state, string player, string id)
         => IsPlayerControlledFieldUnitObject(state, player, id)
