@@ -11116,6 +11116,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             // CN 467.2.c, 468.1: with nothing to assign, continue straight to combat resolution.
             if (ResolutionResult.BattleDamageAssigningPlayerId(assignmentState) is { } assigningPlayerId)
             {
+                // Only the defender may have damage, and the window and battle task both read ActivePlayerId.
+                assignmentState = assignmentState with { ActivePlayerId = assigningPlayerId };
                 var assignmentEvents = new List<GameEvent>
                 {
                     new(

@@ -41,6 +41,7 @@ public sealed class ZeroCombatDamageTests
         await Declare(game);
         var opened = Assert.Single(game.Events(), e => e.Event.Kind == "BATTLE_DAMAGE_ASSIGNMENT_OPENED");
         Assert.Equal("P2", opened.Event.Payload["assigningPlayerId"]);
+        AssertAssigningPlayer(game, "P2");
         await Assign(game, "P2");
         await ContinueAfterBattle(game);
     }
@@ -50,7 +51,9 @@ public sealed class ZeroCombatDamageTests
     {
         var game = new Driver(Put(Table(Soldier, 2), "SPELL", "UNL-063/219", "P2", "HAND"));
         await Declare(game);
+        AssertAssigningPlayer(game, "P1");
         await Assign(game, "P1");
+        AssertAssigningPlayer(game, "P2");
         Assert.DoesNotContain(CommandTypes.PlayCard, game.PromptFor("P2").EnabledActions());
         await Reject(game.State, "P2", new PlayCardCommand("SPELL", "UNL-063/219", ["A"]));
         await Assign(game, "P2");
@@ -72,6 +75,20 @@ public sealed class ZeroCombatDamageTests
             await game.Act(player, new PassFocusCommand());
         var battle = game.State.BattleState;
         await game.Act("P1", new DeclareBattleCommand("OTHER", battle.AttackerObjectIds, battle.DefenderObjectIds, ["COMBAT_ASSIGNMENT"]));
+    }
+
+    private static void AssertAssigningPlayer(Driver game, string player)
+    {
+        Assert.Equal(player, Assert.Single(game.State.Seats.Keys, p => game.PromptFor(p).Actionable));
+        foreach (var view in new[] { game.SnapshotFor("P1"), game.SnapshotFor("P2"), ResolutionResult.BuildSpectatorSnapshot(game.State) })
+        {
+            Assert.Equal(player, view.ActivePlayerId);
+            var window = Assert.IsType<Dictionary<string, object?>>(view.Timing["turnWindow"]);
+            Assert.Equal(player, window["actingPlayerId"]);
+            var tasks = Assert.IsAssignableFrom<IReadOnlyList<Dictionary<string, object?>>>(view.Timing["battlefieldTasks"]);
+            var battle = Assert.Single(tasks, task => Equals("START_BATTLE", task["kind"]) && Equals("OTHER", task["battlefieldObjectId"]));
+            Assert.Equal(player, battle["actingPlayerId"]);
+        }
     }
 
     private static Task Assign(Driver game, string player)
