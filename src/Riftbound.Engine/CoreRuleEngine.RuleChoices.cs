@@ -26,6 +26,8 @@ public sealed partial class CoreRuleEngine
     internal const string RuleChoiceWindow = "RULE_REPLACEMENT";
     private static readonly AsyncLocal<RuleChoiceFrame?> RuleChoices = new();
     internal static bool IsRuleChoiceResolutionActive => RuleChoices.Value is not null;
+    internal const string AssemblyCancelled = "ASSEMBLY_CANCELLED";
+    private sealed class AssemblyTargetLeft : InvalidOperationException { }
     private sealed class RuleChoiceRequired(RuleChoiceRequest request) : Exception { public RuleChoiceRequest Request { get; } = request; }
     private sealed class RuleChoiceFrame(MatchState origin, IReadOnlyList<RuleChoiceAnswer> answers)
     {
@@ -140,6 +142,15 @@ public sealed partial class CoreRuleEngine
                     with { Tick = tick, PendingRuleChoice = null };
                 return Publish(RecordPowerPayments(state, GameSummaryRules.Record(state,
                     result with { State = next, Events = events, Snapshots = ResolutionResult.BuildSnapshots(next), Prompts = BuildCorePrompts(next) })));
+            }
+            catch (AssemblyTargetLeft) when (command is AssembleEquipmentCommand assembly && frame.Complete)
+            {
+                // CN 358.5: only the confirmation step survives. Even previously confirmed resource actions are undone.
+                var restored = origin with { Tick = tick };
+                var cancelled = new GameEvent(AssemblyCancelled, "装配取消：目标已离场", new Dictionary<string, object?> {
+                    ["playerId"] = originalIntent.PlayerId, ["sourceObjectId"] = assembly.SourceObjectId,
+                    ["targetObjectId"] = assembly.TargetObjectId });
+                return Publish(new(true, null, restored, [cancelled], ResolutionResult.BuildSnapshots(restored), BuildCorePrompts(restored)));
             }
             catch (Exception unsupported) when (unsupported is DamageNumericLimitException or ResourceNumericLimitException) {
                 return Publish(RejectWithCorePrompts(state, $"当前服务端数值范围尚未支持本次结算的{unsupported.Message}。", ErrorCodes.UnsupportedCardBehavior));

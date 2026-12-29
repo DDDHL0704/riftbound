@@ -3578,6 +3578,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             objectLocations = ReconcileObjectLocations(objectLocations, playerZones);
         }
 
+        if (!IsObjectOnField(playerZones, command.TargetObjectId)
+            || !cardObjects.TryGetValue(command.TargetObjectId, out var survivor)
+            || survivor.ObjectGeneration != targetState.ObjectGeneration || !FieldObjectTypeRules.IsVisibleUnit(survivor))
+            throw new AssemblyTargetLeft();
+
         var nextState = state with
         {
             Tick = state.Tick + 1,
@@ -3715,6 +3720,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         if (!TryBuildAssembleEquipmentBehaviorCosts(
                 state,
                 intent.PlayerId,
+                command.SourceObjectId,
                 command.TargetObjectId,
                 knownAssembleProfile,
                 behaviorOptionalCosts,
@@ -3787,6 +3793,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private static bool TryBuildAssembleEquipmentBehaviorCosts(
         MatchState state,
         string playerId,
+        string sourceObjectId,
         string targetObjectId,
         AssembleEquipmentProfile assembleProfile,
         IReadOnlyList<string> behaviorOptionalCosts,
@@ -3827,8 +3834,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 || !TryParseDestroyFriendlyUnitAdditionalCost(
                     destroyFriendlyUnitCosts[0],
                     out var destroyedFriendlyUnitTargetObjectId)
-                || string.Equals(destroyedFriendlyUnitTargetObjectId, targetObjectId, StringComparison.Ordinal)
-                || !CanDestroyFriendlyUnitAsAdditionalCost(state, playerId, destroyedFriendlyUnitTargetObjectId))
+                || !CanChooseAssemblyDestruction(state, playerId, sourceObjectId, targetObjectId, destroyedFriendlyUnitTargetObjectId))
             {
                 return false;
             }
