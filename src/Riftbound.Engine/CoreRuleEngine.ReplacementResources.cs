@@ -148,7 +148,7 @@ public sealed partial class CoreRuleEngine
 
     private static bool CanFundRecall(MatchState state, Dictionary<string, PlayerZones> zones,
         Dictionary<string, CardObjectState> cards, Dictionary<string, RunePool> pools, string player,
-        int cost, bool red = false, bool reconstructingRecall = false)
+        int cost, bool red = false)
     {
         var pool = pools.GetValueOrDefault(player, RunePool.Empty);
         if (!pool.HasSupportedAmounts || pool.PaidPowerThisTurn > long.MaxValue - cost) return false;
@@ -159,8 +159,7 @@ public sealed partial class CoreRuleEngine
         var actions = ReplacementResourceActions(context, player);
         // CN 164.2、203.3：没有法力转符能的来源时，横置符文和专用资源都不能凑召回费用。
         var convertsMana = actions.Any(a => a.ConvertsMana);
-        var includeMana = convertsMana || reconstructingRecall;
-        long possible = includeMana
+        long possible = convertsMana
             ? (long)pool.TotalStoredMana + pool.TotalStoredPower + TapRuneChoices(context, player).Count()
             : pool.TotalPower;
         possible += RecycleRunePaymentResourceActionIds(context, player).Count();
@@ -171,7 +170,7 @@ public sealed partial class CoreRuleEngine
 
         long Maximum(ReplacementResourceAction action)
         {
-            if (!includeMana && action.Restricted) return 0;
+            if (!convertsMana && action.Restricted) return 0;
             var source = cards[action.SourceId];
             if (action.Borrowed is { } borrowed)
             {
@@ -187,12 +186,12 @@ public sealed partial class CoreRuleEngine
                 return Gain(mana, ability.GeneratedPower, P4ActivatedAbilityCatalog.GeneratedPowerByTraitForAbility(ability));
             }
             return action.Command is LegendActCommand legend && TryGetLegendAbility(legend.AbilityId, out var gain)
-                ? (includeMana ? (long)gain.ManaGainAmount : 0) + gain.PowerGainAmount : 0;
+                ? (convertsMana ? (long)gain.ManaGainAmount : 0) + gain.PowerGainAmount : 0;
 
             long Gain(int mana, int power, IReadOnlyDictionary<string, int> colors)
             {
                 if (!action.Restricted && (power > 0 || colors.GetValueOrDefault(RuneTrait.Red) > 0)) colorAvailable = true;
-                return (includeMana ? (long)mana : 0) + power + colors.Values.Sum(v => (long)v);
+                return (convertsMana ? (long)mana : 0) + power + colors.Values.Sum(v => (long)v);
             }
         }
     }

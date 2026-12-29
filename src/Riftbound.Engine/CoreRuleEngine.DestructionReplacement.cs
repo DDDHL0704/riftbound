@@ -78,8 +78,6 @@ public sealed partial class CoreRuleEngine
         try {
             foreach (var player in zones.Keys.OrderBy(p => p == state.TurnPlayerId ? 0 : 1).ThenBy(p => p, StringComparer.Ordinal)) {
                 var declinedOptional = false;
-                // 旧档可能已按法力也能付款的上界提问。只有完整问题匹配才沿用这一步。
-                var recorded = frame.RecordedQuestionHash;
                 IReadOnlyList<CapturedDestructionOption>? activeLocalGroup = null;
                 while (true) {
                     remaining.RemoveWhere(id => !IsObjectOnField(zones, id));
@@ -102,7 +100,7 @@ public sealed partial class CoreRuleEngine
                         if (activeLocalGroup is null) {
                             candidatesForTarget = DestructionOptions(state, zones, cards, pools, target, player,
                                 causesByTarget?.GetValueOrDefault(target) ?? cause, battlefieldId, locations ?? state.ObjectLocations, declinedOptional,
-                                out var optionalAvailable, out var optionalPowerRecall, reconstructingRecall: recorded is not null);
+                                out var optionalAvailable, out var optionalPowerRecall);
                             if (optionalAvailable) paymentTargets.Add(target);
                             hasOptionalPowerRecall |= optionalPowerRecall.Generic;
                             hasPaidRecall |= optionalPowerRecall.Red;
@@ -136,20 +134,13 @@ public sealed partial class CoreRuleEngine
                             choices.Add(visible.Length == 0 ? new("DECLINE", decline) : new("DECLINE",
                                 decline + "：" + string.Join("、", visible.Select(id => $"{OfficialCardSourceIdentityGroups.KnownDisplayName(cards[id].CardNo) ?? "单位"}（{id}）")), visible));
                         }
-                        var question = new RuleChoiceRequest("", player,
+                        selected = frame.Choose(player,
                             $"当前可用 {pools.GetValueOrDefault(player, RunePool.Empty).Mana} 法力、{pools.GetValueOrDefault(player, RunePool.Empty).TotalPower} 符能。选择先执行的摧毁替换及对象；可选支付可先发动资源技能。", choices,
-                            PowerCost: options.Any(o => o.Kind == "SETT" || o.PaidRecall?.ControllerId == player) ? 1
+                            powerCost: options.Any(o => o.Kind == "SETT" || o.PaidRecall?.ControllerId == player) ? 1
                                 : options.Where(o => o.GenericPowerCost > 0).Select(o => o.GenericPowerCost).DefaultIfEmpty().Min(),
                             // Earlier instructions of this action, and earlier executions of an echoed spell, have already happened.
-                            Preview: (shownState ?? state) with { PlayerZones = zones, CardObjects = cards, RunePools = pools, PendingPayment = null,
+                            preview: (shownState ?? state) with { PlayerZones = zones, CardObjects = cards, RunePools = pools, PendingPayment = null,
                                 ObjectLocations = ReconcileObjectLocations(locations ?? state.ObjectLocations, zones) });
-                        if (recorded is not null && recorded != frame.QuestionHash(question))
-                        {
-                            recorded = null;
-                            continue;
-                        }
-                        selected = frame.Choose(question);
-                        recorded = frame.RecordedQuestionHash;
                     }
                     if (selected == "DECLINE") { declinedOptional = true; continue; }
                     if (resources.FirstOrDefault(r => r.Choice.Id == selected) is { } resource) {
@@ -306,8 +297,7 @@ public sealed partial class CoreRuleEngine
         Dictionary<string, PlayerZones> zones, Dictionary<string, CardObjectState> cards, Dictionary<string, RunePool> pools,
         string target, string player, StackItemState? cause, string? battlefieldId,
         IReadOnlyDictionary<string, ObjectLocationState> locations, bool declinedOptional, out bool optionalAvailable,
-        out (bool Generic, bool Red) optionalPowerRecall, ISet<string>? appliedReplacements = null,
-        bool reconstructingRecall = false)
+        out (bool Generic, bool Red) optionalPowerRecall, ISet<string>? appliedReplacements = null)
     {
         var unit = cards[target]; var pool = pools.GetValueOrDefault(player, RunePool.Empty);
         var options = new List<DestructionOption>();
@@ -358,7 +348,7 @@ public sealed partial class CoreRuleEngine
             && BattlefieldStaticAbilitySpecRules.TryGetAbility(fieldState.CardNo,
                 BattlefieldStaticAbilitySpecRules.IsBattlefieldDestroyedInBattlePayRecallReplacementAbility, out var ability) && ability.Amount > 0
             && !(appliedReplacements ?? RuleChoices.Value!.AppliedDestructionReplacements).Contains(Key("ALTAR", fieldId))
-            && CanFundRecall(state, zones, cards, pools, player, ability.Amount, reconstructingRecall: reconstructingRecall)) {
+            && CanFundRecall(state, zones, cards, pools, player, ability.Amount)) {
             optionalAvailable = true;
             optionalPowerRecall.Generic = true;
             if (CanPayPowerCost(pool, ability.Amount, new Dictionary<string, int>()))
@@ -370,7 +360,7 @@ public sealed partial class CoreRuleEngine
             if (!cards.TryGetValue(source, out var legend) || legend.IsFaceDown || legend.IsExhausted
                 || !LegendCardHasIdentity(legend.CardNo, SettLegendIdentityId)
                 || !SourceObjectControlledByPlayerOrLegacyOwned(legend, player)
-                || !CanFundRecall(state, zones, cards, pools, player, 1, reconstructingRecall: reconstructingRecall)) continue;
+                || !CanFundRecall(state, zones, cards, pools, player, 1)) continue;
             optionalAvailable = true;
             if (pool.Power > 0) Add("SETT", source, "支付 1 通用符能，休眠腕豪并消耗增益召回", true, "ANY");
             foreach (var trait in pool.PowerByTrait.Where(e => e.Value > 0).OrderBy(e => e.Key, StringComparer.Ordinal))
