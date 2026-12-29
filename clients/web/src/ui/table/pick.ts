@@ -1,6 +1,6 @@
 import { anyPowerFrom, choiceObjectIds, detailAt, initialSelection, isAbility, isAssembly, isRecycle, isTap, legendRunes, MANA_SOURCE, manaWays, namesCost, needsLegend, ownCost, ownPayment, powerFrom, powerTraitLabel, printedTraits, recyclesByLoss, saysCost, tapBeforeRecycle, traitColor, withLegend, type ActionStep, type ObjectAction, type PowerByChoice, type Selection } from "../../game/actions";
 import { cardInfo } from "../../game/cards";
-import type { Choice, PlayCostQuote } from "../../game/types";
+import type { Choice, PlayCostQuote, RunePool } from "../../game/types";
 
 /** `group` holds extra units moving together with the source (one destination, CN 144.3). */
 export type Pick = {
@@ -927,6 +927,18 @@ export function priced(pick: Pick): Pick {
   };
   cost.missingPower = Math.max(0, powerLack(cost, asSplit(cost)).all);
   return withQuote({ ...pick, sel }, { isValid: true, canPay: !cost.missingPower, message: "", cost });
+}
+
+/** The pick with its chosen option paid for from runes where the pool is short (待命). An ability or an assembly has its runes by now. */
+export function withOptionPayment(pick: Pick, pool: RunePool): Pick {
+  const { action, sel } = pick;
+  if (namesCost(action)) return pick;
+  const option = [...action.requiredCosts, ...sel.optionalCosts].find((c) => !isTap(c) && !isRecycle(c));
+  const cost = action.requirement?.costsByChoice?.[option ?? ""];
+  if (!cost) return pick;
+  const taps = action.taps.slice(0, Math.max(0, Number(cost.mana ?? 0) - (pool.mana ?? 0)));
+  const recycles = recyclesByLoss(action).slice(0, Math.max(0, Number(cost.power ?? 0) - (pool.power ?? 0)));
+  return withCosts(pick, [...sel.optionalCosts, ...taps, ...recycles]);
 }
 
 /** The payment as it goes to the server: with the runes the quote added, those recycled while ready tapped first. */

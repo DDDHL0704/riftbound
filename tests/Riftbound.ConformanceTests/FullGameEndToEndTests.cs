@@ -25461,6 +25461,13 @@ public sealed partial class FullGameEndToEndTests
         var pending = published.State.PendingRuleChoice;
         // The others never see the position of a question that comes from a private look.
         var askedPrivately = pending?.Request is { Kind: "DECK_OBSERVATION_BANISH", Preview.DeckObservationView: { Public: false, BeforeReveal: null } };
+        var spectator = CoreRuleEngine.VisibleRuleChoiceState(published.State, null);
+        if (spectator.StackItems.Any(i => i.FieldContext is not null && spectator.PlayerZones.Values.Any(z => z.Hand.Contains(i.SourceObjectId))))
+        {
+            var view = ResolutionResult.BuildSpectatorSnapshot(published.State);
+            BattleLimitedPrivacyAssertions.Check(JsonSerializer.SerializeToNode(view, new JsonSerializerOptions(JsonSerializerDefaults.Web))!,
+                spectator, ProjectionViewers.Spectator);
+        }
         foreach (var viewerId in published.State.Seats.Keys)
         {
             var result = pending?.Request.Preview is { } preview && (!askedPrivately || viewerId == pending.Request.PlayerId)
@@ -25572,7 +25579,8 @@ public sealed partial class FullGameEndToEndTests
                         Assert.Equal(expectedSource, row["sourceObjectId"]?.GetValue<string>());
                         Assert.Equal(expectedSource == "HIDDEN" ? "HIDDEN" : "VISIBLE", row["sourceVisibility"]?.GetValue<string>());
                     }
-                    else Assert.Equal(item.SourceObjectId, row["sourceObjectId"]?.GetValue<string>());
+                    else if (item.FieldContext is null) // Field sources were checked for this viewer above.
+                        Assert.Equal(item.SourceObjectId, row["sourceObjectId"]?.GetValue<string>());
                     Assert.Equal(item.ControllerId, row["controllerId"]?.GetValue<string>());
                     Assert.Equal(item.CardNo, row["cardNo"]?.GetValue<string>());
                     Assert.Equal((item.SimpleActivation is not null ? item.CardNo : null) ?? item.UnitEvent?.CardNo ?? item.EmpowerInteraction?.CardNo ?? item.FieldContext?.CardNo ?? item.DamageDistribution?.CardNo ?? held?.CardNo
@@ -25917,7 +25925,7 @@ public sealed partial class FullGameEndToEndTests
                         Assert.Equal(distribution.CardNo, row["damageDistribution"]?["cardNo"]?.GetValue<string>());
                         capturedSource!["objectId"] = "CHECKED_CAPTURED_ABILITY_SOURCE";
                     }
-                    row["sourceObjectId"] = "CHECKED_CAPTURED_ABILITY_SOURCE";
+                    if (item.FieldContext is null) row["sourceObjectId"] = "CHECKED_CAPTURED_ABILITY_SOURCE";
                 }
             var snapshotJson = snapshot.ToJsonString();
             using var snapshotDocument = JsonDocument.Parse(snapshotJson);

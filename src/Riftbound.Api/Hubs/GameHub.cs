@@ -1745,6 +1745,14 @@ public sealed partial class GameHub(
         await JoinDestinationAsync(session, playerSession, MessageType.RECONNECT);
     }
 
+    // 离座只解绑当前连接，对局中的玩家席位仍然保留。
+    private RoomMembership? CurrentSeat(string roomId, string handle) =>
+        Context.Items.TryGetValue(JoinedRoomItemKey, out var joined)
+        && joined is RoomMembership room && room.RoomId == roomId
+        && PlayerIdentityService.NormalizeHandle(room.PlayerId) == handle
+        && playerConnections?.IsConnectionInRoom(Context.ConnectionId, roomId) != false
+            ? room : null;
+
     public async Task RequestSnapshot(string roomId, string playerId)
     {
         roomId = NormalizeRoomId(roomId);
@@ -1758,10 +1766,7 @@ public sealed partial class GameHub(
         try
         {
             var session = await sessions.RequirePlayerRoomAsync(roomId, normalizedPlayerId, Context.ConnectionAborted);
-            // 离座只解绑当前连接，对局中的玩家席位仍然保留。
-            if (!Context.Items.TryGetValue(JoinedRoomItemKey, out var joined)
-                || joined is not RoomMembership room || room.RoomId != roomId || room.PlayerId != normalizedPlayerId
-                || playerConnections?.IsConnectionInRoom(Context.ConnectionId, roomId) == false)
+            if (CurrentSeat(roomId, PlayerIdentityService.NormalizeHandle(normalizedPlayerId))?.PlayerId != normalizedPlayerId)
             {
                 await SendClientError(roomId, normalizedPlayerId, ErrorCodes.PlayerNotInRoom, "请先入座再读取对局画面。");
                 return;
@@ -1783,9 +1788,7 @@ public sealed partial class GameHub(
         if (IsSpectating)
             return new(null, 0, null, [], new ErrorDto(ErrorCodes.SpectatorReadOnly, "请先退出观战。"));
 
-        if (!Context.Items.TryGetValue(JoinedRoomItemKey, out var joined)
-            || joined is not RoomMembership room || room.RoomId != roomId
-            || PlayerIdentityService.NormalizeHandle(room.PlayerId) != playerId
+        if (CurrentSeat(roomId, playerId) is not { } room
             || await sessions.FindAsync(roomId, Context.ConnectionAborted) is not { } session)
             return new(null, 0, null, [], new ErrorDto(ErrorCodes.PlayerNotInRoom, "请先入座再读取对局记录。"));
 
@@ -1801,11 +1804,8 @@ public sealed partial class GameHub(
             return new(null, 0, [], new(ErrorCodes.SpectatorReadOnly, "请先退出观战。"));
 
         // Only the connection receiving this seat's snapshots may request its private descriptions.
-        if (!Context.Items.TryGetValue(JoinedRoomItemKey, out var joined)
-            || joined is not RoomMembership room || room.RoomId != roomId
-            || PlayerIdentityService.NormalizeHandle(room.PlayerId) != playerId
-            || await sessions.FindAsync(roomId, Context.ConnectionAborted) is not { } session
-            || playerConnections?.IsConnectionInRoom(Context.ConnectionId, roomId) == false)
+        if (CurrentSeat(roomId, playerId) is not { } room
+            || await sessions.FindAsync(roomId, Context.ConnectionAborted) is not { } session)
             return new(null, 0, [], new(ErrorCodes.PlayerNotInRoom, "请先入座再读取回退列表。"));
 
         return session.ReadRewindTargets(room.PlayerId);
@@ -1818,12 +1818,12 @@ public sealed partial class GameHub(
             return null;
 
         var session = await sessions.FindAsync(roomId, Context.ConnectionAborted);
-        if (session is null)
+        if (session is null || CurrentSeat(roomId, playerId) is not { } room)
             return null;
 
         try
         {
-            var prompt = session.PromptFor(playerId);
+            var prompt = session.PromptFor(room.PlayerId);
             return new(prompt.PromptId, prompt.SnapshotTick, prompt.Inspection, prompt.ObjectContexts, prompt.ServerFlow);
         }
         catch (MatchSessionException ex) when (ex.Code == ErrorCodes.PlayerNotInRoom)
@@ -1920,9 +1920,9 @@ public sealed partial class GameHub(
         if (IsSpectating)
             return PlayCostQuoteDto.Rejected(request, -1, ErrorCodes.SpectatorReadOnly, "请先退出观战。");
         var session = await sessions.FindAsync(roomId, Context.ConnectionAborted);
-        if (session is null)
+        if (session is null || CurrentSeat(roomId, playerId) is not { } room)
             return PlayCostQuoteDto.Rejected(request, -1, ErrorCodes.PlayerNotInRoom, "请先进入对局。");
-        try { return await session.PreviewPlayCardAsync(playerId, request, Context.ConnectionAborted); }
+        try { return await session.PreviewPlayCardAsync(room.PlayerId, request, Context.ConnectionAborted); }
         catch (MatchSessionException ex)
         {
             return PlayCostQuoteDto.Rejected(request, -1, ex.Code, ex.Message);

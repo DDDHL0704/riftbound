@@ -36,6 +36,7 @@ const CARDS = {
   铁甲先锋: unit(6, 6, "{{绝念}}—打出两名3{{S}}的“机器人”到你的基地。（当我被摧毁后，发动此效果。）", 1),
   狂热粉丝: unit(2, 2, "当我防守时，你可以选择摧毁我，以此将一名进攻方单位移动到其基地。"),
   海洋亚龙: unit(8, 7, "你可以选择将我打出到一处开放的战场。\n当你打出我时，你可以选择让一名非“龙”属性的单位返回其所属的手牌。", 2),
+  远古巨龙: unit(12, 10, "你造成的任意数量伤害，都足以将敌方单位摧毁。\n当你打出我时，在每个位置选择最多一名敌方单位。对其造成1点伤害。", 4),
   影分身: unit(0, 0, "当我进攻时，你可以选择从你的废牌堆中放逐一名单位。若如此做，则给予我在本回合内{{强攻4}}。（如果我是进攻方，则{{S}}+4。）"),
   虚空索敌: spell(3, "{{迅捷}}（可在你的回合或法术对决中打出。）\n对战场上的一名单位造成4点伤害，然后抽一张牌。"),
   "“敲”诈": spell(1, "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n让一名单位在本回合内{{S}}-1，不得低于1{{S}}。抽一张牌。"),
@@ -218,6 +219,30 @@ test("a ready rune is tapped before it is recycled, for an assembly, an ability 
     return { quote: { isValid: true, canPay: true, message: "", cost: { mana: 1, missingMana: 0, missingPower: 0, missingExperience: 0 } }, added: ["TAP_RUNE:R2"] };
   });
   assert.deepEqual([asked, cmd.optionalCosts], [[["RECYCLE_RUNE:R1"]], both[0]]);
+});
+
+test("a card is put on standby with the rune recycled that its cost is short of", () => {
+  const bindings = [["sourceObjectId", "selectedSource"], ["destination", "selectedDestination"], ["optionalCosts", "selectedOptionalCosts"]].map(([field, source]) => ({ field, source }));
+  const costs = (power, ready, option = "STANDBY_A") => {
+    const req = {
+      sourceObjectId: "U1", manaCost: 0, powerCost: 1, destinationChoices: list("BATTLEFIELD:F"), optionalCostChoices: list(option), requiredOptionalCostChoiceCount: 1,
+      costsByChoice: { [option]: { mana: 0, power: option === "STANDBY_A" ? 1 : 0 } },
+      paymentResourceChoices: list("RECYCLE_RUNE:R1", "RECYCLE_RUNE:R2"), paymentResourcePowerByChoice: { "RECYCLE_RUNE:R1": { trait: "red", power: 1 }, "RECYCLE_RUNE:R2": { trait: "red", power: 1 } },
+    };
+    const candidates = [
+      { action: "HIDE_CARD", enabled: true, label: "布置待命", commandTemplate: { cmdType: "HIDE_CARD", bindings }, metadata: { sourceRequirements: [req] } },
+      { action: "TAP_RUNE", enabled: true, label: "横置符文", sources: list(...ready) },
+    ];
+    const board = { ...snapshot, players: { ...snapshot.players, 甲: { ...snapshot.players.甲, runePool: { mana: 0, power } } } };
+    const options = decide({ promptId: "p", actionable: true, view: { type: "MAIN_ACTION" }, candidates }, board, "甲", "normal");
+    return options.filter((o) => o.cmd.cmdType === "HIDE_CARD").map((o) => o.cmd.optionalCosts);
+  };
+  assert.deepEqual(costs(0, []), [["STANDBY_A", "RECYCLE_RUNE:R1"]]);
+  // An exhausted rune goes before a ready one, and a ready one gives its mana first.
+  assert.deepEqual(costs(0, ["R1"]), [["STANDBY_A", "RECYCLE_RUNE:R2"]]);
+  assert.deepEqual(costs(0, ["R1", "R2"]), [["STANDBY_A", "TAP_RUNE:R1", "RECYCLE_RUNE:R1"]]);
+  // Power at hand pays for it, and one that is free takes none.
+  assert.deepEqual([costs(1, []), costs(0, [], "STANDBY_FREE")], [[["STANDBY_A"]], [["STANDBY_FREE"]]]);
 });
 
 /* 甲 has U1 and the stronger U2 in its base, both exhausted, U3 at a battlefield and D1 in its graveyard; 乙 has V and the stronger W, and D2 in its. */
@@ -736,6 +761,18 @@ test("targets asked for one after the other are each taken from their own step",
   const sites = [site("F0"), site("F1"), site("F2"), ...units, ...crowd("F0")];
   assert.deepEqual(stranger("normal", ["V", "W"], sites), ["F1", "V"]);
   for (const level of LEVELS) assert.deepEqual(over(40, () => stranger(level, ["V", "W"], [...sites, ...crowd("F2").slice(1)])), ["F2,W"]);
+});
+
+test("of the units a skill may hit one at each place, the strongest there is taken, and no two of one place", () => {
+  const units = [thing("A", "乙", 2, "BATTLEFIELD"), thing("B", "乙", 5, "BATTLEFIELD"), thing("C", "乙", 1, "BATTLEFIELD"), thing("D", "乙", 3, "BASE"), { ...thing("E", "乙", 9, "BASE"), tags: ["法盾"] }];
+  const ids = units.map((o) => o.objectId);
+  const dragon = (level, exclusiveChoiceGroups) => takes("远古巨龙", ids.slice(0, 3).map(() => ids), [0, 3], units, { level, exclusiveChoiceGroups });
+  const groups = [["A", "B"], ["D", "E"]];
+  assert.deepEqual(dragon("normal", groups), ["B", "D", "C"]);
+  const easy = over(80, () => dragon("easy", groups).sort());
+  assert.deepEqual(easy, ["A,C,D", "B,C,D"]);
+  // Any other choice of several is answered as ever.
+  for (const level of LEVELS) assert.deepEqual(dragon(level), []);
 });
 
 test("an effect that has the cards chosen before it plays them gets the dearest that can still be paid for", () => {

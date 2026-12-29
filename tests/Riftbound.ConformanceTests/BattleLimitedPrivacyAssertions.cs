@@ -5,8 +5,7 @@ using Xunit;
 
 namespace Riftbound.ConformanceTests;
 
-// Bounded proof for the public source of an already-earned self skill. Only
-// this one old-generation reference is normalized on the guard's local clone.
+// CN 128.2.a: the earned skill stays public, but the source now belongs to its current zone.
 internal static class BattleLimitedPrivacyAssertions
 {
     internal static void Check(JsonNode snapshot, MatchState state, string viewerId)
@@ -15,7 +14,17 @@ internal static class BattleLimitedPrivacyAssertions
         foreach (var row in rows.OfType<JsonObject>()) {
             var stackId = row["stackItemId"]?.GetValue<string>();
             var item = state.StackItems.SingleOrDefault(i => i.StackItemId == stackId);
-            if (item?.FieldContext is not { Kind: "BATTLE_DOUBLE_SELF_ATTACK" or "BATTLE_DOUBLE_SELF_DEFEND" } context
+            if (item?.FieldContext is null) continue;
+            var source = ResolutionResult.VisiblePublicSkillSourceObjectIdForViewer(state, item.SourceObjectId, viewerId);
+            foreach (var (owner, zones) in state.PlayerZones)
+                if (zones.Hand.Contains(item.SourceObjectId))
+                    Assert.Equal(owner == viewerId ? item.SourceObjectId : "HIDDEN", source);
+            Assert.Equal(source, row["sourceObjectId"]!.GetValue<string>());
+            Assert.Equal(source == "HIDDEN" ? "HIDDEN" : "VISIBLE", row["sourceVisibility"]!.GetValue<string>());
+            Assert.Equal(item.ControllerId, row["controllerId"]!.GetValue<string>());
+            Assert.Equal(item.EffectKind, row["effectKind"]!.GetValue<string>());
+            Assert.Equal(item.CardNo, row["cardNo"]!.GetValue<string>());
+            if (item.FieldContext is not { Kind: "BATTLE_DOUBLE_SELF_ATTACK" or "BATTLE_DOUBLE_SELF_DEFEND" } context
                 || !state.CardObjects.TryGetValue(item.SourceObjectId, out var current)
                 || current.ObjectGeneration <= context.SourceGeneration) continue;
             var privateOwners = state.PlayerZones.Where(p => p.Value.Hand.Concat(p.Value.MainDeck).Concat(p.Value.RuneDeck)
@@ -65,13 +74,10 @@ internal static class BattleLimitedPrivacyAssertions
             // Exact existing public row. No current private object, source stat,
             // extra context or unknown field inherits the historical allowance.
             Keys(row, "stackItemId", "controllerId", "sourceObjectId", "sourceVisibility", "effectKind", "cardNo", "targetObjectIds", "targetValidity", "damageAmount");
-            Assert.Equal(item.StackItemId, row["stackItemId"]!.GetValue<string>()); Assert.Equal(item.ControllerId, row["controllerId"]!.GetValue<string>());
-            Assert.Equal(item.SourceObjectId, row["sourceObjectId"]!.GetValue<string>()); Assert.Equal("VISIBLE", row["sourceVisibility"]!.GetValue<string>());
-            Assert.Equal(item.EffectKind, row["effectKind"]!.GetValue<string>()); Assert.Equal(item.CardNo, row["cardNo"]!.GetValue<string>());
+            Assert.Equal(item.StackItemId, row["stackItemId"]!.GetValue<string>());
             Assert.Empty(row["targetObjectIds"]!.AsArray()); Assert.Empty(row["targetValidity"]!.AsArray());
             Assert.Equal(0, row["damageAmount"]!.GetValue<int>());
             Assert.False(snapshot["players"]![privateOwner]!["objects"]!.AsObject().ContainsKey(item.SourceObjectId));
-            row["sourceObjectId"] = "CHECKED_CAPTURED_ABILITY_SOURCE";
         }
     }
     private static void Keys(JsonObject value, params string[] expected)

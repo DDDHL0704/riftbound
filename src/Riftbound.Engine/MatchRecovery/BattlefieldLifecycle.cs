@@ -810,6 +810,8 @@ public static partial class MatchRecoveryValidator
 
         if (!TryReadObjectList(view.Snapshot.Timing, "battleResolutions", out var battleResolutionPayloads))
         {
+            if (authoritativeState?.BattleResolutions.Count > 0)
+                errors.Add($"snapshot for {view.PlayerId} timing battle resolutions are required");
             return;
         }
 
@@ -824,9 +826,12 @@ public static partial class MatchRecoveryValidator
             errors);
         var visibleBattles = authoritativeState?.BattleResolutions.Select(r =>
             ResolutionResult.VisibleBattleResolution(authoritativeState, r, view.PlayerId)).ToArray();
+        if (visibleBattles is not null && visibleBattles.Length != battleResolutionPayloads.Count)
+            errors.Add($"snapshot for {view.PlayerId} timing battle resolution count differs from authoritative state");
         var seenBattleResolutionIds = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var resolutionPayload in battleResolutionPayloads)
+        for (var i = 0; i < battleResolutionPayloads.Count; i++)
         {
+            var resolutionPayload = battleResolutionPayloads[i];
             if (!IsSnapshotPlayerPayloadObject(resolutionPayload))
             {
                 continue;
@@ -837,7 +842,10 @@ public static partial class MatchRecoveryValidator
                 resolutionPayload,
                 resolutionLabel,
                 errors);
-            var recorded = visibleBattles?.FirstOrDefault(r => r.ResolutionId == resolutionId);
+            // 顺序由权威历史决定，不能让快照里的旧编号跳过本条参战名单的核对。
+            var recorded = visibleBattles?.ElementAtOrDefault(i);
+            if (recorded is not null && recorded.ResolutionId != resolutionId)
+                errors.Add($"{resolutionLabel} at index {i} resolution id differs from authoritative state");
             var historicalKnown = knownObjectIds is null ? null : knownObjectIds.Concat(recorded?.PublicObjectBindings?.Select(b => b.ObjectId) ?? [])
                 .ToHashSet(StringComparer.Ordinal);
             ValidateBattleResolutionObjectReferences(
