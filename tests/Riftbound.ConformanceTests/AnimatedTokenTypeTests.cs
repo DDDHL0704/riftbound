@@ -102,6 +102,99 @@ public sealed class AnimatedTokenTypeTests
     }
 
     [Fact]
+    public async Task HourglassChoiceDefersTheMinionPaymentUntilAfterEmpowerStarts()
+    {
+        var state = Put(Create(), "GREYBACK", "VEN·124", "P1", "BASE");
+        state = Put(state, "FIRST", "OGN·077/298", "P1", "BASE");
+        state = Put(state, "SECOND", "OGN·077/298", "P1", "BASE");
+        var game = new Driver(Put(state, "FORGE", "OGN·212/298", "P1", "HAND"));
+        await game.Act("P1", new PlayCardCommand("FORGE", "OGN·212/298", [], Destination: "BASE"));
+        await game.Top();
+        var minion = Assert.Single(game.State.CardObjects.Values, c => c.Tags.Contains(CardObjectTags.MinionTokenFamily));
+        await game.Act("P1", new ActivateAbilityCommand("GREYBACK", "EMPOWER:0:0", [],
+            OptionalCosts: ["DESTROY_FRIENDLY_UNIT:" + minion.ObjectId]));
+        var question = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice);
+        var questionTick = game.State.Tick;
+        await game.Act("P1", new PayCostCommand(question.Request.Id, "RULE_REPLACEMENT", ["GEAR:" + minion.ObjectId + ":FIRST"]));
+        var paid = Assert.Single(game.State.StackItems).EmpowerActivation!;
+        Assert.Equal(minion.ObjectId, paid.DestructionCost!.Unit.ObjectId);
+        var payment = Assert.Single(game.Events(), e => e.Event.Kind == "COST_PAID"
+            && e.Event.Payload.GetValueOrDefault("sourceObjectId")?.ToString() == "GREYBACK");
+        Assert.Equal(questionTick + 1, payment.Tick);
+        Assert.Contains("FIRST", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Contains("SECOND", game.State.PlayerZones["P1"].Base);
+        Assert.True(game.State.CardObjects[minion.ObjectId].IsExhausted);
+        await game.ColdCheckpoint();
+        Assert.Empty(OriannaLegendEquipmentUnitTests.HistoryErrors(game, game.State));
+        await game.Top();
+        Assert.True(game.State.CardObjects["GREYBACK"].IsEmpowered);
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProgressChecksTheAnimatedGoldAtEmpowerActivation(bool borrowed)
+    {
+        var initial = await OriannaBoundLegendIntegrationTests.Initial("UNL-183/219");
+        if (borrowed) initial = Put(initial, "BOOK", "VEN·054", "P1", "BASE");
+        var (game, gold) = await Animate(borrowed ? "OGN·111/298" : "VEN·128", copy: true,
+            observer: "SFD·075/221", initial: initial);
+        await game.Act("P1", new EndTurnCommand());
+        await game.Act("P2", new EndTurnCommand());
+        if (borrowed)
+        {
+            var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, []));
+            await game.TapRunes("P1", ["RUNE-0", "RUNE-1", "RUNE-2", "RUNE-3", "RUNE-4", "RUNE-5"]);
+        }
+        else
+        {
+            // Switching Orianna's target leaves the Envoy copy a unit until its glasses come off.
+            await OriannaBoundLegendIntegrationTests.Confirm(game, "GEAR");
+            await game.Top();
+        }
+        await game.Act("P1", new RecycleRuneCommand("RUNE-6"));
+        await game.Act("P1", new PlayCardCommand("OBSERVER", "SFD·075/221", [], Destination: "BASE"));
+        if (!borrowed) await game.Act("P1", new RecycleRuneCommand("Y1"));
+        var source = game.State.CardObjects[gold];
+        Assert.Equal(borrowed, source.Tags.Contains(CardObjectTags.EquipmentCard));
+        var skill = Assert.Single(EmpowerRules.Abilities(game.State, source));
+        await game.Act("P1", new ActivateAbilityCommand(gold, skill.Id, []) { AbilityInstanceId = skill.InstanceId });
+        var paid = Assert.Single(game.State.StackItems).EmpowerActivation!;
+        if (borrowed) Assert.Equal("BOOK", paid.Borrowed!.Donor.Object.ObjectId);
+        await game.ColdCheckpoint();
+        if (borrowed)
+        {
+            await game.Act("P1", new PlayCardCommand("KILL", "SFD·163/221", [gold, "ALLY"]));
+            await game.Top();
+        }
+        else
+        {
+            await game.Act("P1", new PlayCardCommand("ATTACH", "SFD·011/221", [gold, "GLASSES"]));
+            await game.Top();
+            var ability = game.State.CardObjects[gold].CardNo == P4ActivatedAbilityCatalog.GoldTokenUnlCardNo
+                ? P4ActivatedAbilityCatalog.GoldTokenUnlResourceAbilityId : P4ActivatedAbilityCatalog.GoldTokenSfdResourceAbilityId;
+            await game.Act("P1", new ActivateAbilityCommand(gold, ability, []));
+            if (game.State.StackItems.Count > 1) await game.Top();
+        }
+        Assert.False(game.State.CardObjects.ContainsKey(gold));
+        Assert.True(game.State.DepartedTokensThisTurn![gold].WasEquipment);
+        Assert.Equal(paid.Source, Assert.Single(game.State.StackItems).EmpowerActivation!.Source);
+        await game.ColdCheckpoint();
+        var before = game.State.CardObjects["OBSERVER"].Power;
+        await game.Top();
+        if (borrowed)
+        {
+            Assert.Equal("OBSERVER", Assert.Single(game.State.StackItems).SourceObjectId);
+            await game.Top();
+        }
+        Assert.Empty(game.State.StackItems);
+        Assert.Equal(before + (borrowed ? 1 : 0), game.State.CardObjects["OBSERVER"].Power);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
     public async Task ForgeDiscountSurvivesDestructionOfTheAnimatedGoldCopyingAnEnvoy()
     {
         var state = Put(await OriannaBoundLegendIntegrationTests.Initial("UNL-183/219"), "BF", "VEN·161", "P1", "BATTLEFIELD", "BF");
