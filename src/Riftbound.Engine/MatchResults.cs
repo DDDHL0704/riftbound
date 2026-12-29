@@ -457,6 +457,9 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
         return ValueTask.CompletedTask;
     }
 
+    private long voidRevision;
+    public long VoidRevision => Volatile.Read(ref voidRevision);
+
     public ValueTask<bool> VoidMatchAsync(string roomId, string reason, string actor, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -487,6 +490,7 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
                 VoidedAtUtc = DateTimeOffset.UtcNow,
                 RatingSuppressedReason = "MATCH_VOIDED",
             };
+            Interlocked.Increment(ref voidRevision);
             return ValueTask.FromResult(true);
         }
     }

@@ -315,6 +315,12 @@ public sealed partial class GameHub(
         var actor = (string)Context.Items[AuthenticatedHandleItemKey]!;
         var status = await playerIdentityStore.SetBannedAsync(
             normalizedHandle, banned, banned ? reason : null, Context.ConnectionAborted, banned ? untilUtc : null, actor);
+        if (status == PlayerIdentityStatus.Verified && adminAudit is not null && playerIdentityStore is not PostgresPlayerIdentityStore)
+        {
+            await adminAudit.RecordAsync(action, actor, normalizedHandle,
+                banned ? $"{reason ?? string.Empty}; untilUtc={untilUtc?.ToUniversalTime():O}" : "管理员解除封禁",
+                CancellationToken.None).ConfigureAwait(false);
+        }
         if (status == PlayerIdentityStatus.Verified && banned)
         {
             var disconnected = await ClearQueuesAndRevokeAsync(normalizedHandle);
@@ -337,12 +343,6 @@ public sealed partial class GameHub(
                 await PublishRoomClosedAsync(Clients, playerConnections, publicMatches, socialLobby, players, closure);
                 if (others.Length > 0) await Clients.Clients(others).RoomClosed(closure);
             }
-        }
-        if (status == PlayerIdentityStatus.Verified && adminAudit is not null)
-        {
-            await adminAudit.RecordAsync(action, actor, normalizedHandle,
-                banned ? $"{reason ?? string.Empty}; untilUtc={untilUtc?.ToUniversalTime():O}" : "管理员解除封禁",
-                CancellationToken.None).ConfigureAwait(false);
         }
         LogAdmin(action, normalizedHandle, $"{status}; reason={reason ?? string.Empty}; untilUtc={untilUtc?.ToUniversalTime():O}");
         return new(status == PlayerIdentityStatus.Verified, status.ToString());
@@ -406,7 +406,7 @@ public sealed partial class GameHub(
             LogAdmin("void-match", normalizedRoom, ErrorCodes.MatchNotFound);
             return new(false, null, ErrorCodes.MatchNotFound);
         }
-        if (adminAudit is not null)
+        if (adminAudit is not null && matchResultStore is not PostgresMatchResultStore)
             await adminAudit.RecordAsync("void-match", actor, normalizedRoom, normalizedReason, CancellationToken.None)
                 .ConfigureAwait(false);
         var record = await matchResultStore.GetMatchResultAsync(normalizedRoom, CancellationToken.None).ConfigureAwait(false);

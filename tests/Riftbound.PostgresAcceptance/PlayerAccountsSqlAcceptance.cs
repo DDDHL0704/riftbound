@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Npgsql;
+using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Riftbound.Persistence;
@@ -22,6 +23,7 @@ internal static class PlayerAccountsSqlAcceptance
             await CheckSignInAsync(dataSource, signInHandle);
             await CheckDisplayNamesAsync(dataSource);
             await CheckTemporaryBanAsync(dataSource, banHandle);
+            await CheckVoidedGameAsync(dataSource);
             await CheckSocialEligibilityAsync(dataSource, signInHandle, practiceHandle, preMigrationHandle);
             await CheckRenameTransactionAsync(dataSource);
             // A finished sealed room stays under the names it was played with, and its pools still go to the same people.
@@ -137,6 +139,55 @@ internal static class PlayerAccountsSqlAcceptance
             "PostgreSQL sign-in did not reject the wrong key.");
     }
 
+    private static async Task CheckVoidedGameAsync(NpgsqlDataSource source)
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..10];
+        string alice = "a-" + suffix, bob = "b-" + suffix, room = "VOID-" + suffix.ToUpperInvariant();
+        var results = new PostgresMatchResultStore(source);
+        var recovery = new PostgresMatchRecoveryStore(source);
+        var engine = new CoreRuleEngine();
+        InMemoryMatchSessionRegistry Registry() => new(engine, new PostgresMatchJournal(source), recovery,
+            new PostgresMatchPlayerStore(source));
+        try
+        {
+            var match = await Registry().GetOrCreateAsync(room, MatchSessionOptions.ForRanked(alice, bob), default);
+            foreach (var player in new[] { alice, bob }) await match.EnsurePlayerAsync(player, default);
+            var deck = PreconstructedDeckCatalog.Build(await OfficialCardCatalog.LoadRuntimeAsync(),
+                OfficialDeckFormat.ChinaStandard20260724).Single(item => item.Id == "lillia-lowcurve").Decklist;
+            var submit = new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo, deck.MainDeck, deck.RuneDeck, deck.Battlefields);
+            foreach (var player in new[] { alice, bob })
+                Check((await match.SubmitDeckAsync(player, "deck", submit, null, default)).Accepted, "Ranked deck rejected.");
+            foreach (var player in new[] { alice, bob })
+                Check((await match.ReadyAsync(player, "ready", null, default)).Accepted, "Ranked ready rejected.");
+            Check((await match.SubmitAsync(bob, "finish", new SurrenderCommand(), null, default)).Accepted, "Surrender rejected.");
+            Check(await results.GetLatestRankedOpponentAsync(alice, default) == bob, "Missing latest opponent.");
+            Check(await results.VoidMatchAsync(room, "review", "admin", default), "Ranked void failed.");
+            Check(await results.VoidMatchAsync(room, "retry", "admin", default), "Void retry failed.");
+            var fresh = new PostgresMatchResultStore(source);
+            Check((await fresh.GetMatchResultAsync(room, default)) is { Voided: true, VoidReason: "review" }
+                && await fresh.GetLatestRankedOpponentAsync(alice, default) is null, "Void did not survive restart.");
+            var rows = await new PostgresAdminAuditStore(source).ListAsync(10, default);
+            Check(rows.Where(row => row.Target == room && row.Action == "void-match" && row.Actor == "admin")
+                .Select(row => row.Reason).SequenceEqual(["retry", "review"]), "Missing audit of a void or retry.");
+            var frame = (await recovery.LoadAsync(room, default))!;
+            Check((await MatchActionLogReplayer.ValidateRecoveryFrameAsync(frame, engine, default)).Count == 0
+                && (await Registry().GetOrCreateAsync(room, default)).Status == MatchStatuses.Finished,
+                "Voiding changed the game log.");
+        }
+        finally
+        {
+            await using var cleanup = source.CreateCommand("""
+                delete from anti_cheat_admin_audit where target=@room;
+                delete from matches where match_id=@room;
+                delete from ladder_standings where player_id in (@alice, @bob);
+                """);
+            cleanup.Parameters.AddWithValue("room", room);
+            cleanup.Parameters.AddWithValue("alice", alice);
+            cleanup.Parameters.AddWithValue("bob", bob);
+            await cleanup.ExecuteNonQueryAsync();
+        }
+    }
+
     private static async Task CheckTemporaryBanAsync(NpgsqlDataSource dataSource, string handle)
     {
         var clock = new TestClock(DateTimeOffset.Parse("2026-12-13T00:00:00Z"));
@@ -168,12 +219,10 @@ internal static class PlayerAccountsSqlAcceptance
             "PostgreSQL kept an expired ban active for account changes");
         Check(await store.SetBannedAsync(handle, false, null, default, actor: "admin") == PlayerIdentityStatus.Verified,
             "PostgreSQL could not persist the expired-ban removal operation");
-        var audit = new PostgresAdminAuditStore(dataSource);
-        await audit.RecordAsync("ban", "admin", handle, "review", default);
-        await audit.RecordAsync("unban", "admin", handle, "解除封禁", default);
         var operations = await new PostgresAdminAuditStore(dataSource).ListAsync(10, default);
-        Check(operations.Count(entry => entry.Target == handle && entry.Actor == "admin") == 2,
-            "PostgreSQL did not retain ban and unban audit records");
+        Check(operations.Where(entry => entry.Target == handle && entry.Actor == "admin")
+            .Select(entry => entry.Action).SequenceEqual(["unban", "ban"]),
+            "The account writes did not produce exactly one audit row each");
     }
 
     private static async Task CheckSocialEligibilityAsync(NpgsqlDataSource dataSource, string registered, string practice, string preMigration)

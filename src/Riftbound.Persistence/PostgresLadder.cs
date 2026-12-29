@@ -10,6 +10,9 @@ public sealed partial class PostgresMatchResultStore
     // Keep this order aligned with LadderRules.OrderStandings.
     private const string StandingOrder = "rating desc, reached_order, player_id collate \"C\"";
 
+    private long voidRevision;
+    public long VoidRevision => Volatile.Read(ref voidRevision);
+
     public async ValueTask<bool> VoidMatchAsync(string roomId, string reason, string actor, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -20,7 +23,7 @@ public sealed partial class PostgresMatchResultStore
         }
     }
 
-    private static async Task<bool?> TryVoidMatchAsync(NpgsqlConnection connection, string roomId, string reason,
+    private async Task<bool?> TryVoidMatchAsync(NpgsqlConnection connection, string roomId, string reason,
         string actor, CancellationToken cancellationToken)
     {
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
@@ -34,7 +37,14 @@ public sealed partial class PostgresMatchResultStore
         }
         var result = await LoadResultAsync(connection, roomId, cancellationToken, transaction).ConfigureAwait(false);
         if (result is null || result.Mode != MatchModes.Ranked) return false;
-        if (result.Voided) return true;
+        // Every accepted admin request is audited, including retries. Only the first reverses ratings.
+        await PostgresAdminAuditStore.RecordAsync(connection, transaction, "void-match", actor, roomId, reason,
+            cancellationToken).ConfigureAwait(false);
+        if (result.Voided)
+        {
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return true;
+        }
         await using (var ladderGate = new NpgsqlCommand("select pg_advisory_xact_lock(146800651, 1)", connection, transaction))
             await ladderGate.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         result = result with
@@ -70,6 +80,7 @@ public sealed partial class PostgresMatchResultStore
             await mark.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        Interlocked.Increment(ref voidRevision);
         return true;
     }
 

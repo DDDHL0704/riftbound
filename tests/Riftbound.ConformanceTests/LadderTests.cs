@@ -119,6 +119,46 @@ public sealed class LadderTests
     }
 
     [Fact]
+    public async Task RankedQueueRefreshesVoidedRatingBeforePairing()
+    {
+        var store = new InMemoryMatchResultStore();
+        var clock = new TestClock(DateTimeOffset.Parse("2026-12-10T00:00:00Z"));
+        for (var i = 0; i < 8; i++) await Win(store, clock, "win-" + i, "alice", "other-" + i);
+        var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        var queue = new RankedMatchmakingQueue(registry, store, clock);
+        Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync("alice", "a", default)).State);
+        Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync("bob", "b", default)).State);
+        Assert.True(await store.VoidMatchAsync("win-7", "review", "admin", default));
+        Assert.True(await store.VoidMatchAsync("win-6", "review", "admin", default));
+        var paired = await queue.MatchWaitingAsync(default);
+        Assert.Equal(MatchmakingStates.Matched, paired?.State);
+        Assert.Equal("bob", paired?.OpponentPlayerId);
+    }
+
+    [Fact]
+    public async Task RankedQueueRefreshesLatestOpponentAfterVoid()
+    {
+        var store = new InMemoryMatchResultStore();
+        var clock = new TestClock(DateTimeOffset.Parse("2026-12-10T00:00:00Z"));
+        await Win(store, clock, "previous", "alice", "bob");
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await Win(store, clock, "later", "bob", "someone");
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await Win(store, clock, "voided", "alice", "carol");
+        var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        var queue = new RankedMatchmakingQueue(registry, store, clock);
+        Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync("alice", "a", default)).State);
+        using (await registry.AccountOperations.BeginAsync(default, "alice"))
+        {
+            Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync("bob", "b", default)).State);
+            using (await registry.AccountOperations.BeginAsync(default, "bob"))
+                Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync("carol", "c", default)).State);
+        }
+        Assert.True(await store.VoidMatchAsync("voided", "review", "admin", default));
+        Assert.Equal("carol", (await queue.MatchWaitingAsync(default))?.OpponentPlayerId);
+    }
+
+    [Fact]
     public async Task RankedQueueCachesNewSeasonRatingsWhilePlayersRemainQueued()
     {
         var clock = new TestClock(DateTimeOffset.Parse("2026-12-31T15:59:59Z"));
