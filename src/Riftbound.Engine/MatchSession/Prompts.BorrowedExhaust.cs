@@ -53,6 +53,8 @@ internal static partial class ActionPromptBuilder
                 i => (IReadOnlyList<ActionPromptChoiceDto>)(BorrowedExhaustRules.TargetsPlayer(ability.Spec)
                     ? state.Seats.Keys : state.CardObjects.Keys).Order(StringComparer.Ordinal)
                     .Where(id => CoreRuleEngine.IsBorrowedExhaustTarget(state, player, id, ability.Spec, source.ObjectId, i))
+                    .Where(id => !ability.Spec.MovesToExhaustedCostUnit || unitExhaustChoices.Any(cost =>
+                        CoreRuleEngine.CanMoveWithExhaustCost(id, cost.Id)))
                     .Select(id => BorrowedExhaustRules.TargetsPlayer(ability.Spec)
                         ? new ActionPromptChoiceDto(id, id, "所选玩家") : ObjectChoice(state, id,
                             attaches ? i == 0 ? "单位" : "武装" : "技能目标")).ToArray());
@@ -123,6 +125,10 @@ internal static partial class ActionPromptBuilder
                 powerPool.TotalPower, PlayCardAvailablePowerByTrait(powerPool, new Dictionary<string, int>()),
                 new RunePaymentReachability(powerPool, byTrait).MaximumTotal, PlayCardAvailablePowerByTrait(powerPool, byTrait),
                 [], true, ability.Spec.Kind == "RESOURCE", true, null, SpellshieldTaxPowerByTargetObjectId: taxes,
+                CopyEquipmentObjectId: ability.BattlefieldAbilityKind is StaticAbilityKinds.BattlefieldGrantUnitExperienceAbility
+                    or StaticAbilityKinds.BattlefieldGrantLegendAttachArmament
+                    ? null : ability.BorrowerText.Origin?.Equipment.ObjectId ?? ability.DonorText.Origin?.Equipment.ObjectId,
+                MovesToExhaustedCostUnit: ability.Spec.MovesToExhaustedCostUnit,
                 AdditionalCostChoices: discardChoices.Concat(banishChoices).Concat(recycleChoices).Concat(unitExhaustChoices).Concat(destructionChoices).ToArray(),
                 RequiredAdditionalCostChoiceCount: (discardsHandCard ? 1 : 0) + ability.Spec.RecycledCardCostCount
                     + (ability.Spec.ExhaustedUnitMinimumMightAsCost.HasValue ? 1 : 0)

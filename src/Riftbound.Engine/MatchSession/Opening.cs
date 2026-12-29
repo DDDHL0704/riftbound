@@ -292,7 +292,9 @@ public sealed partial class MatchSession
         };
 
         nextState = ConstructedSeriesDecks.RecordOpening(nextState, selectedBattlefields);
-        return new OfficialOpeningBuildResult(SealedSeriesDecks.RecordOpening(nextState, selectedBattlefields).InCommandOrder(), events);
+        nextState = SealedSeriesDecks.RecordOpening(nextState, selectedBattlefields).InCommandOrder();
+        // READY can be saved before either mulligan. Printed keywords must already agree with recovery (CN 831.3).
+        return new OfficialOpeningBuildResult(CoreRuleEngine.RecomputeRuleDerivedKeywords(nextState), events);
     }
 
     private static OfficialPlayerOpeningBuildResult BuildOfficialPlayerOpening(

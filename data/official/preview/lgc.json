@@ -1,0 +1,596 @@
+{
+  "setCode": "LGC",
+  "setNumber": 6,
+  "locale": "zh-CN",
+  "preview": true,
+  "playable": false,
+  "total": 20,
+  "cards": [
+    {
+      "cardNo": "LGC·029/239",
+      "cardName": "泰达米尔",
+      "subTitle": "怒贯苍穹",
+      "cardCategoryList": [
+        "hero_unit"
+      ],
+      "cardCategoryNameList": [
+        "英雄单位"
+      ],
+      "cardColorList": [
+        "red"
+      ],
+      "hero": "泰达米尔",
+      "region": "弗雷尔卓德",
+      "tag": "",
+      "artist": "Envar Studio",
+      "energy": 7,
+      "returnEnergy": 1,
+      "power": 8,
+      "cardEffect": "{{游走}}（我可以从战场移动到其他战场。）\n当我受到伤害并存活时，如果我位于战场上→在我身上放置一个+1{{S}}计数标。然后，如果这是你在本回合内第三次打出此技能，则你获得1分。",
+      "flavorText": "“现在你们可以死了！”",
+      "rarity": "rune_shard",
+      "rarityName": "稀有",
+      "frontImage": "data/official/preview/lgc/images/zh-029.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-29/zh-CN-legacy/poster.jpg#sha256=13ad33bae6a9465f85238236174b69a1f51ff15c4cee103c6c434d7915f3b43f",
+      "locale": "zh-CN"
+    },
+    {
+      "cardNo": "LGC·041/239",
+      "cardName": "鳞甲噬怪",
+      "subTitle": "",
+      "cardCategoryList": [
+        "unit"
+      ],
+      "cardCategoryNameList": [
+        "单位"
+      ],
+      "cardColorList": [
+        "green"
+      ],
+      "hero": "",
+      "region": "艾欧尼亚",
+      "tag": "",
+      "artist": "Six More Vodka",
+      "energy": 5,
+      "returnEnergy": 1,
+      "power": 4,
+      "cardEffect": "当我进场时，你可以选择→摧毁一件装备。",
+      "flavorText": "警告：鳞甲噬怪会对任何东西下嘴！包括但不限于它够得着的一切。",
+      "rarity": "rune_dust",
+      "rarityName": "普通",
+      "frontImage": "data/official/preview/lgc/images/zh-041.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-29/zh-CN-legacy/snapper.png#sha256=8996bc016dffcc54eb1fbecae349d6e3938d6d0e27d5a94afb71a05233864a0f",
+      "locale": "zh-CN"
+    },
+    {
+      "cardNo": "LGC·056/239",
+      "cardName": "荒林苦修者",
+      "subTitle": "",
+      "cardCategoryList": [
+        "unit"
+      ],
+      "cardCategoryNameList": [
+        "单位"
+      ],
+      "cardColorList": [
+        "green"
+      ],
+      "hero": "",
+      "region": "艾欧尼亚",
+      "tag": "",
+      "artist": "Yeon Art Studio",
+      "energy": 4,
+      "returnEnergy": 1,
+      "power": 3,
+      "cardEffect": "当我进场时→将一张混沌（{{紫色}}）或序理（{{黄色}}）卡牌从你的废牌堆中返回手牌。",
+      "flavorText": "一念顿悟，还是一念成魔？",
+      "rarity": "rune_shard",
+      "rarityName": "稀有",
+      "frontImage": "data/official/preview/lgc/images/zh-056.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-29/zh-CN-legacy/poster.jpg#sha256=13ad33bae6a9465f85238236174b69a1f51ff15c4cee103c6c434d7915f3b43f",
+      "locale": "zh-CN"
+    },
+    {
+      "cardNo": "LGC·095/239",
+      "cardName": "皮城爆破机",
+      "subTitle": "",
+      "cardCategoryList": [
+        "unit",
+        "equipment"
+      ],
+      "cardCategoryNameList": [
+        "单位",
+        "装备"
+      ],
+      "cardColorList": [
+        "blue"
+      ],
+      "hero": "",
+      "region": "皮尔特沃夫",
+      "tag": "",
+      "artist": "Lemon Art Studio",
+      "energy": 13,
+      "returnEnergy": null,
+      "power": 13,
+      "cardEffect": "你可以选择将我打出到任意战场。\n我进场时，在本回合内每有一件友方装备被摧毁，便在我身上放置两个+1{{S}}计数标。\n{{法盾3}}（对手必须支付{{A}}{{A}}{{A}}，才能将我选为法术或技能的目标。）\n我无法从战场移动。",
+      "flavorText": "",
+      "rarity": "rune_shard",
+      "rarityName": "稀有",
+      "frontImage": "data/official/preview/lgc/images/zh-095.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-29/zh-CN-legacy/poster.jpg#sha256=13ad33bae6a9465f85238236174b69a1f51ff15c4cee103c6c434d7915f3b43f",
+      "locale": "zh-CN"
+    },
+    {
+      "cardNo": "LGC·135/239",
+      "cardName": "弗雷尔卓德之旅",
+      "subTitle": "",
+      "cardCategoryList": [
+        "spell"
+      ],
+      "cardCategoryNameList": [
+        "法术"
+      ],
+      "cardColorList": [
+        "orange"
+      ],
+      "hero": "",
+      "region": "",
+      "tag": "",
+      "artist": "Lemon Art Studio",
+      "energy": 2,
+      "returnEnergy": 1,
+      "power": null,
+      "cardEffect": "从你的收藏中展示一名符合你符文特性的{{强力}}单位，将其置入你的手牌。（只要战力达到5或以上，即为强力单位。）",
+      "flavorText": "“这片土地严酷又美丽，正如此地的人！希望有一天我能再次看到极光。”——旅人日志",
+      "rarity": "rune_core",
+      "rarityName": "史诗",
+      "frontImage": "data/official/preview/lgc/images/zh-135.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-29/zh-CN-legacy/poster.jpg#sha256=13ad33bae6a9465f85238236174b69a1f51ff15c4cee103c6c434d7915f3b43f",
+      "locale": "zh-CN"
+    },
+    {
+      "cardNo": "LGC·171/239",
+      "cardName": "迷茫的征召兵",
+      "subTitle": "",
+      "cardCategoryList": [
+        "unit"
+      ],
+      "cardCategoryNameList": [
+        "单位"
+      ],
+      "cardColorList": [
+        "yellow"
+      ],
+      "hero": "",
+      "region": "诺克萨斯",
+      "tag": "",
+      "artist": "Envar Studio",
+      "energy": 3,
+      "returnEnergy": null,
+      "power": 2,
+      "cardEffect": "当我进场时→挑选一个效果 —\n• 在我身上放置一个+1{{S}}计数标。\n• 创建一个1{{S}}的“艾欧尼亚士兵”单位指示物到此处。",
+      "flavorText": "她怔在原地，良知与命令在心中激烈交锋。",
+      "rarity": "rune_dust",
+      "rarityName": "普通",
+      "frontImage": "data/official/preview/lgc/images/zh-171.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-29/zh-CN-legacy/poster.jpg#sha256=13ad33bae6a9465f85238236174b69a1f51ff15c4cee103c6c434d7915f3b43f",
+      "locale": "zh-CN"
+    },
+    {
+      "cardNo": "LGC·205/239",
+      "cardName": "炼金术士",
+      "subTitle": "",
+      "cardCategoryList": [
+        "legendary"
+      ],
+      "cardCategoryNameList": [
+        "传奇"
+      ],
+      "cardColorList": [
+        "red",
+        "blue"
+      ],
+      "hero": "辛吉德",
+      "region": "",
+      "tag": "",
+      "artist": "West Studio",
+      "energy": null,
+      "returnEnergy": null,
+      "power": null,
+      "cardEffect": "在每个回合结束时，如果在本回合内有友方指示物被摧毁→在一名友方单位上放置一个+1{{S}}计数标。",
+      "flavorText": "",
+      "rarity": "rune_shard",
+      "rarityName": "稀有",
+      "frontImage": "data/official/preview/lgc/images/zh-205.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-29/zh-CN-legacy/poster.jpg#sha256=13ad33bae6a9465f85238236174b69a1f51ff15c4cee103c6c434d7915f3b43f",
+      "locale": "zh-CN"
+    },
+    {
+      "cardNo": "LGC·214/239",
+      "cardName": "升级！！！",
+      "subTitle": "",
+      "cardCategoryList": [
+        "exclusive_spell"
+      ],
+      "cardCategoryNameList": [
+        "专属法术"
+      ],
+      "cardColorList": [
+        "green",
+        "blue"
+      ],
+      "hero": "黑默丁格",
+      "region": "",
+      "tag": "",
+      "artist": "Wild Blue Studios",
+      "energy": 6,
+      "returnEnergy": 1,
+      "power": null,
+      "cardEffect": "创建两个（活跃的）“零件”装备指示物。\n然后进行一次→选择任意数量你控制的装备。它们在本回合内变为3{{S}}的装备单位。\n（“零件”具有“{{反应}}{{横置}}，摧毁此牌：{{获得}}{{1}}。”）",
+      "flavorText": "",
+      "rarity": "rune_core",
+      "rarityName": "史诗",
+      "frontImage": "data/official/preview/lgc/images/zh-214.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-29/zh-CN-legacy/poster.jpg#sha256=13ad33bae6a9465f85238236174b69a1f51ff15c4cee103c6c434d7915f3b43f",
+      "locale": "zh-CN"
+    },
+    {
+      "cardNo": "LGC·223/239",
+      "cardName": "德玛西亚之光",
+      "subTitle": "",
+      "cardCategoryList": [
+        "legendary"
+      ],
+      "cardCategoryNameList": [
+        "传奇"
+      ],
+      "cardColorList": [
+        "blue",
+        "yellow"
+      ],
+      "hero": "拉克丝",
+      "region": "",
+      "tag": "",
+      "artist": "West Studio",
+      "energy": null,
+      "returnEnergy": null,
+      "power": null,
+      "cardEffect": "在一场你或一名盟友{{结阵}}过的法术对决期间，你打出的每个法术和技能都具有{{回响}}{{2}}{{A}}。\n（如果该法术对决以不少于两名友方单位开始，则你可以选择支付此额外费用，以重复其效果。）",
+      "flavorText": "",
+      "rarity": "rune_shard",
+      "rarityName": "稀有",
+      "frontImage": "data/official/preview/lgc/images/zh-223.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-29/zh-CN-legacy/poster.jpg#sha256=13ad33bae6a9465f85238236174b69a1f51ff15c4cee103c6c434d7915f3b43f",
+      "locale": "zh-CN"
+    },
+    {
+      "cardNo": "LGC·239/239",
+      "cardName": "漫游者之印",
+      "subTitle": "",
+      "cardCategoryList": [
+        "equipment"
+      ],
+      "cardCategoryNameList": [
+        "装备"
+      ],
+      "cardColorList": [
+        "colorless"
+      ],
+      "hero": "",
+      "region": "",
+      "tag": "",
+      "artist": "Lemon Art Studio",
+      "energy": 1,
+      "returnEnergy": 1,
+      "power": null,
+      "cardEffect": "{{反应}}{{横置}}：{{获得}}{{A}}。（获得资源的技能无法被反应。）",
+      "flavorText": "",
+      "rarity": "rune_core",
+      "rarityName": "史诗",
+      "frontImage": "data/official/preview/lgc/images/zh-239.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-29/zh-CN-legacy/poster.jpg#sha256=13ad33bae6a9465f85238236174b69a1f51ff15c4cee103c6c434d7915f3b43f",
+      "locale": "zh-CN"
+    },
+    {
+      "cardNo": "LGC·252/239",
+      "cardName": "炼金术士",
+      "subTitle": "",
+      "cardCategoryList": [
+        "legendary"
+      ],
+      "cardCategoryNameList": [
+        "传奇"
+      ],
+      "cardColorList": [
+        "red",
+        "blue"
+      ],
+      "hero": "辛吉德",
+      "region": "",
+      "tag": "",
+      "artist": "Brice Cox",
+      "energy": null,
+      "returnEnergy": null,
+      "power": null,
+      "cardEffect": "在每个回合结束时，如果在本回合内有友方指示物被摧毁→在一名友方单位上放置一个+1{{S}}计数标。",
+      "flavorText": "",
+      "rarity": "rune_legend",
+      "rarityName": "异画",
+      "frontImage": "data/official/preview/lgc/images/zh-252.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-29/zh-CN-legacy/poster.jpg#sha256=13ad33bae6a9465f85238236174b69a1f51ff15c4cee103c6c434d7915f3b43f",
+      "locale": "zh-CN"
+    },
+    {
+      "cardNo": "LGC·R01a",
+      "cardName": "炽烈符文",
+      "subTitle": "",
+      "cardCategoryList": [
+        "rune"
+      ],
+      "cardCategoryNameList": [
+        "符文"
+      ],
+      "cardColorList": [
+        "red"
+      ],
+      "hero": "",
+      "region": "",
+      "tag": "",
+      "artist": "Devoted Studios",
+      "energy": null,
+      "returnEnergy": null,
+      "power": null,
+      "cardEffect": "",
+      "flavorText": "",
+      "rarity": "rune_legend",
+      "rarityName": "异画",
+      "frontImage": "data/official/preview/lgc/images/zh-R01a.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-29/zh-CN-legacy/poster.jpg#sha256=13ad33bae6a9465f85238236174b69a1f51ff15c4cee103c6c434d7915f3b43f",
+      "locale": "zh-CN"
+    },
+    {
+      "cardNo": "LGC·R02a",
+      "cardName": "翠意符文",
+      "subTitle": "",
+      "cardCategoryList": [
+        "rune"
+      ],
+      "cardCategoryNameList": [
+        "符文"
+      ],
+      "cardColorList": [
+        "green"
+      ],
+      "hero": "",
+      "region": "",
+      "tag": "",
+      "artist": "Devoted Studios",
+      "energy": null,
+      "returnEnergy": null,
+      "power": null,
+      "cardEffect": "",
+      "flavorText": "",
+      "rarity": "rune_legend",
+      "rarityName": "异画",
+      "frontImage": "data/official/preview/lgc/images/zh-R02a.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-29/zh-CN-legacy/poster.jpg#sha256=13ad33bae6a9465f85238236174b69a1f51ff15c4cee103c6c434d7915f3b43f",
+      "locale": "zh-CN"
+    },
+    {
+      "cardNo": "LGC·R03a",
+      "cardName": "灵光符文",
+      "subTitle": "",
+      "cardCategoryList": [
+        "rune"
+      ],
+      "cardCategoryNameList": [
+        "符文"
+      ],
+      "cardColorList": [
+        "blue"
+      ],
+      "hero": "",
+      "region": "",
+      "tag": "",
+      "artist": "Devoted Studios",
+      "energy": null,
+      "returnEnergy": null,
+      "power": null,
+      "cardEffect": "",
+      "flavorText": "",
+      "rarity": "rune_legend",
+      "rarityName": "异画",
+      "frontImage": "data/official/preview/lgc/images/zh-R03a.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-29/zh-CN-legacy/poster.jpg#sha256=13ad33bae6a9465f85238236174b69a1f51ff15c4cee103c6c434d7915f3b43f",
+      "locale": "zh-CN"
+    },
+    {
+      "cardNo": "LGC·R04a",
+      "cardName": "摧破符文",
+      "subTitle": "",
+      "cardCategoryList": [
+        "rune"
+      ],
+      "cardCategoryNameList": [
+        "符文"
+      ],
+      "cardColorList": [
+        "orange"
+      ],
+      "hero": "",
+      "region": "",
+      "tag": "",
+      "artist": "Devoted Studios",
+      "energy": null,
+      "returnEnergy": null,
+      "power": null,
+      "cardEffect": "",
+      "flavorText": "",
+      "rarity": "rune_legend",
+      "rarityName": "异画",
+      "frontImage": "data/official/preview/lgc/images/zh-R04a.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-29/zh-CN-legacy/poster.jpg#sha256=13ad33bae6a9465f85238236174b69a1f51ff15c4cee103c6c434d7915f3b43f",
+      "locale": "zh-CN"
+    },
+    {
+      "cardNo": "LGC·R05a",
+      "cardName": "混沌符文",
+      "subTitle": "",
+      "cardCategoryList": [
+        "rune"
+      ],
+      "cardCategoryNameList": [
+        "符文"
+      ],
+      "cardColorList": [
+        "purple"
+      ],
+      "hero": "",
+      "region": "",
+      "tag": "",
+      "artist": "Devoted Studios",
+      "energy": null,
+      "returnEnergy": null,
+      "power": null,
+      "cardEffect": "",
+      "flavorText": "",
+      "rarity": "rune_legend",
+      "rarityName": "异画",
+      "frontImage": "data/official/preview/lgc/images/zh-R05a.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-29/zh-CN-legacy/poster.jpg#sha256=13ad33bae6a9465f85238236174b69a1f51ff15c4cee103c6c434d7915f3b43f",
+      "locale": "zh-CN"
+    },
+    {
+      "cardNo": "LGC·R06a",
+      "cardName": "序理符文",
+      "subTitle": "",
+      "cardCategoryList": [
+        "rune"
+      ],
+      "cardCategoryNameList": [
+        "符文"
+      ],
+      "cardColorList": [
+        "yellow"
+      ],
+      "hero": "",
+      "region": "",
+      "tag": "",
+      "artist": "Devoted Studios",
+      "energy": null,
+      "returnEnergy": null,
+      "power": null,
+      "cardEffect": "",
+      "flavorText": "",
+      "rarity": "rune_legend",
+      "rarityName": "异画",
+      "frontImage": "data/official/preview/lgc/images/zh-R06a.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-29/zh-CN-legacy/poster.jpg#sha256=13ad33bae6a9465f85238236174b69a1f51ff15c4cee103c6c434d7915f3b43f",
+      "locale": "zh-CN"
+    },
+    {
+      "cardNo": "LGC·T06",
+      "cardName": "零件",
+      "subTitle": "",
+      "cardCategoryList": [
+        "indicator_equipment"
+      ],
+      "cardCategoryNameList": [
+        "指示物装备"
+      ],
+      "cardColorList": [
+        "colorless"
+      ],
+      "hero": "",
+      "region": "",
+      "tag": "",
+      "artist": "Devoted Studios",
+      "energy": null,
+      "returnEnergy": null,
+      "power": null,
+      "cardEffect": "{{反应}}{{横置}}，摧毁此牌：{{获得}}{{1}}。（获得资源的技能无法被反应。）",
+      "flavorText": "",
+      "rarity": "rune_dust",
+      "rarityName": "普通",
+      "frontImage": "data/official/preview/lgc/images/zh-T06.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-29/zh-CN-legacy/poster.jpg#sha256=13ad33bae6a9465f85238236174b69a1f51ff15c4cee103c6c434d7915f3b43f",
+      "locale": "zh-CN"
+    },
+    {
+      "cardNo": "LGC·T07",
+      "cardName": "零件",
+      "subTitle": "",
+      "cardCategoryList": [
+        "indicator_equipment"
+      ],
+      "cardCategoryNameList": [
+        "指示物装备"
+      ],
+      "cardColorList": [
+        "colorless"
+      ],
+      "hero": "",
+      "region": "",
+      "tag": "",
+      "artist": "Devoted Studios",
+      "energy": null,
+      "returnEnergy": null,
+      "power": null,
+      "cardEffect": "{{反应}}{{横置}}，摧毁此牌：{{获得}}{{1}}。（获得资源的技能无法被反应。）",
+      "flavorText": "",
+      "rarity": "rune_dust",
+      "rarityName": "普通",
+      "frontImage": "data/official/preview/lgc/images/zh-T07.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-29/zh-CN-legacy/poster.jpg#sha256=13ad33bae6a9465f85238236174b69a1f51ff15c4cee103c6c434d7915f3b43f",
+      "locale": "zh-CN"
+    },
+    {
+      "cardNo": "RFB·001",
+      "cardCategoryList": [
+        "unit"
+      ],
+      "cardCategoryNameList": [
+        "单位"
+      ],
+      "cardColorList": [
+        "colorless"
+      ],
+      "tag": "",
+      "artist": "Kudos Productions",
+      "energy": 3,
+      "returnEnergy": null,
+      "power": 1,
+      "rarity": "rune_dust",
+      "rarityName": "普通",
+      "preview": true,
+      "locale": "zh-CN",
+      "cardName": "小兵",
+      "subTitle": "",
+      "cardEffect": "（限制赛卡组可添加小兵牌，以满足主卡组的最小卡牌数量要求。）",
+      "flavorText": "",
+      "hero": "",
+      "region": "",
+      "frontImage": "data/official/preview/lgc/images/zh-RFB-001.jpg",
+      "source": "data/official/upstream/2026-12-29/zh-CN-legacy/minion.png#sha256=951e666e1136dd57dc8127dd78bdfb7faaa898973fa77d74fa74418db7250e1f"
+    }
+  ]
+}

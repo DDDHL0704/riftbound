@@ -67,7 +67,17 @@ internal static class AttachedRuleTextRules
     // CN 479.1.b: a copied skill works beside the unit's own, so each of them gives its aura.
     internal static IEnumerable<StaticAuraSpec> StaticAuras(MatchState state,
         IReadOnlyDictionary<string, PlayerZones> zones, CardObjectState source)
-        => Instances(zones, state.CardObjects, source).SelectMany(text => StaticAuraSpecRules.GetStaticAuras(text.CardNo));
+        => ListedStaticAuras(state, zones, source).Select(item => item.Aura);
+
+    // Keep the armament's identity so a grant that fills a missing keyword appears exactly once.
+    internal static IEnumerable<(StaticAuraSpec Aura, string CardNo, string CopyId)> ListedStaticAuras(
+        MatchState state, IReadOnlyDictionary<string, PlayerZones> zones, CardObjectState source)
+    {
+        if ((AttachmentUnitCopyRules.CurrentText(source)?.CardNo ?? Face(source)) is { } face)
+            foreach (var aura in StaticAuraSpecRules.GetStaticAuras(face)) yield return (aura, face, "");
+        foreach (var copy in Copies(zones, state.CardObjects, source))
+            foreach (var aura in StaticAuraSpecRules.GetStaticAuras(copy.CardNo)) yield return (aura, copy.CardNo, ":" + copy.Id);
+    }
 
     internal static IEnumerable<RuleTextInstance> ActivatedInstances(MatchState state, CardObjectState source,
         P4ActivatedAbilityDefinition ability)
@@ -85,8 +95,9 @@ internal static class AttachedRuleTextRules
             yield return new($"GRANTED:{ability.AbilityId}:{source.ObjectId}:{source.ObjectGeneration}", ability.SourceCardNo);
         }
 
-        foreach (var instance in Instances(state, source).Where(i => (i.Origin is null || ability.SupportsCopiedRuleText || ability.SimpleEffect is not null)
-            && P4ActivatedAbilityCatalog.IsActivationSourceCardNoForAbility(ability, i.CardNo)))
+        // CN 479.1.b, 718.3: each copy of the current face offers its own activation.
+        foreach (var instance in Instances(state, source).Where(i => P4ActivatedAbilityCatalog.IsActivationSourceCardNoForAbility(ability, i.CardNo)
+            && (i.Origin is null || i.CardNo == source.CardNo || ability.SupportsCopiedRuleText || ability.SimpleEffect is not null)))
         {
             yield return instance;
         }

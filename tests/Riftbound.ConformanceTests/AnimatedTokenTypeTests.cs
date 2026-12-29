@@ -9,7 +9,7 @@ namespace Riftbound.ConformanceTests;
 public sealed class AnimatedTokenTypeTests
 {
     private static async Task<(Driver Game, string Gold)> Animate(string face, bool copy = false, string? observer = null,
-        MatchState? initial = null)
+        MatchState? initial = null, bool physical = false, int tapCount = 12)
     {
         var state = initial ?? await OriannaBoundLegendIntegrationTests.Initial("UNL-183/219");
         state = Put(state, "LEGEND", "RAD·145/167", "P1", "LEGEND");
@@ -36,13 +36,17 @@ public sealed class AnimatedTokenTypeTests
         state = Put(state, "P2RETURN", "OGN·104/298", "P2", "HAND");
         for (var i = 0; i < 8; i++) state = Put(state, "P2R" + i, "UNL-R03", "P2", "BASE");
         var game = new Driver(state) { RecoverAfterEveryCommand = false };
-        await game.Act("P1", new ActivateAbilityCommand("GYRO", "RAD_022_EXHAUST_CREATE_GOLD", []));
-        await game.Top();
-        var gold = Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo is { } no
-            && P6TokenFactoryCatalog.TryGetByCardNo(no, out var factory) && factory.TokenFamilyName == "金币").ObjectId;
+        var gold = "GEAR";
+        if (!physical)
+        {
+            await game.Act("P1", new ActivateAbilityCommand("GYRO", "RAD_022_EXHAUST_CREATE_GOLD", []));
+            await game.Top();
+            gold = Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo is { } no
+                && P6TokenFactoryCatalog.TryGetByCardNo(no, out var factory) && factory.TokenFamilyName == "金币").ObjectId;
+        }
         await game.Act("P1", new EndTurnCommand());
         await game.Act("P2", new EndTurnCommand());
-        await OriannaBoundLegendIntegrationTests.Confirm(game, gold);
+        await OriannaBoundLegendIntegrationTests.Confirm(game, gold, tapCount);
         await game.Top();
         Assert.NotNull(game.State.CardObjects[gold].LegendEquipmentUnit);
         await game.Act("P1", new RecycleRuneCommand("YELLOW"));
@@ -190,15 +194,37 @@ public sealed class AnimatedTokenTypeTests
         await game.ColdCheckpoint();
     }
 
-    [Fact]
-    public async Task GrantedActivationResolvesWithoutItsSource()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GrantedActivationResolvesWithoutItsSource(bool spendGold)
     {
-        var (game, gold) = await Animate("OGN·219/298");
+        var initial = Put(await OriannaBoundLegendIntegrationTests.Initial("UNL-183/219"), "COUNTER", "SFD·136/221", "P2", "HAND");
+        var (game, gold) = await Animate("OGN·219/298", initial: initial, tapCount: 8);
         await game.Act("P1", new PlayCardCommand("SPELL", "VEN·142", [gold]));
         await game.Top();
         var id = Assert.Single(game.Events(), e => e.Event.Kind == "TEMPORARY_ACTIVATED_ABILITY_GRANTED").Event.Payload["abilityId"];
         await game.Act("P1", new ActivateAbilityCommand(gold, (string)id!, [], OptionalCosts: ["RECYCLE_RUNE:POWER-RUNE"]));
-        await Recall(game, gold);
+        if (spendGold)
+        {
+            await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["ALLY"]));
+            Assert.Equal(2, game.State.RunePools["P1"].Mana);
+            await game.Act("P1", new PassPriorityCommand());
+            await game.TapRunes("P2", ["P2R0", "P2R1"]);
+            await game.Act("P2", new PlayCardCommand("COUNTER", "SFD·136/221", [game.State.StackItems[^1].StackItemId]));
+            await game.Top();
+            var request = game.State.PendingRuleChoice!.Request;
+            var resource = Assert.Single(request.Options, o => o.Id.StartsWith($"RESOURCE:{gold}:", StringComparison.Ordinal));
+            await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", [resource.Id]));
+            var paidAt = game.State.Tick;
+            Assert.Equal(paidAt, game.State.DepartedTokensThisTurn![gold].DepartedTick);
+            await game.ColdCheckpoint();
+            await game.Act("P1", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", ["DECLINE"]));
+            Assert.Equal(paidAt, game.State.DepartedTokensThisTurn![gold].DepartedTick);
+            Assert.Equal(paidAt, Assert.Single(game.State.StackItems).TemporaryActivation!.CeasedSource!.DepartedTick);
+            await game.ColdCheckpoint();
+        }
+        else await Recall(game, gold);
         await game.Top();
         Assert.Empty(game.State.StackItems);
         await game.ColdCheckpoint();
@@ -262,17 +288,30 @@ public sealed class AnimatedTokenTypeTests
     }
 
     [Theory]
-    [InlineData("OGN·216/298")]
-    [InlineData("OGN·239/298")]
-    [InlineData("OGN·190/298")]
-    [InlineData("UNL-172/219")]
-    public async Task CopiedLastBreathUsesTheUnitBeforeDestruction(string face)
+    [InlineData("OGN·216/298", false)]
+    [InlineData("OGN·239/298", false)]
+    [InlineData("OGN·190/298", false)]
+    [InlineData("UNL-172/219", false)]
+    [InlineData("OGN·216/298", true)]
+    [InlineData("OGN·239/298", true)]
+    [InlineData("OGN·190/298", true)]
+    [InlineData("UNL-172/219", true)]
+    public async Task CopiedLastBreathUsesTheUnitBeforeDestruction(string face, bool physical)
     {
-        var (game, gold) = await Animate(face, true);
+        var (game, gold) = await Animate(face, true, physical: physical);
         if (face == "OGN·190/298") await game.Act("P1", new MoveUnitCommand(gold, "BASE", "BATTLEFIELD:OTHER", []));
         await game.Act("P1", new PlayCardCommand("KILL", "SFD·163/221", [gold, "ALLY"]));
         await game.Top();
-        Assert.False(game.State.CardObjects.ContainsKey(gold));
+        if (physical)
+        {
+            Assert.Contains(gold, game.State.PlayerZones["P1"].Graveyard);
+            Assert.Equal("SFD·022/221", game.State.CardObjects[gold].CardNo);
+            var departure = Assert.Single(game.State.TypeChangesThisTurn!, c => c.DepartedFace is not null);
+            Assert.Equal(gold, departure.ObjectId);
+            Assert.Equal(face, departure.DepartedFace);
+            Assert.True(departure.WasUnit && departure.WasEquipment);
+        }
+        else Assert.False(game.State.CardObjects.ContainsKey(gold));
         Assert.Equal(gold, Assert.Single(game.State.StackItems).SourceObjectId);
         var before = game.State.PlayerZones["P1"];
         await game.ColdCheckpoint();
@@ -306,11 +345,11 @@ public sealed class AnimatedTokenTypeTests
         await game.Top();
     }
 
-    private static string AbilityInstance(Driver game, string gold, string ability)
+    internal static string AbilityInstance(Driver game, string source, string ability)
     {
         var prompt = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.ActivateAbility);
         var skills = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(prompt.Metadata!["sourceRequirements"]);
-        var skill = Assert.Single(skills, s => s["sourceObjectId"] as string == gold && s["abilityId"] as string == ability);
+        var skill = Assert.Single(skills, s => s["sourceObjectId"] as string == source && s["abilityId"] as string == ability);
         return (string)skill["abilityInstanceId"]!;
     }
 
@@ -497,6 +536,20 @@ public sealed class AnimatedTokenTypeTests
         var choice = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice);
         await game.Act("P1", new PayCostCommand(choice.Request.Id, "RULE_REPLACEMENT", ["COPY:" + gold]));
         Assert.DoesNotContain(CardObjectTags.EquipmentCard, game.State.CardObjects[host].Tags);
+        await game.ColdCheckpoint();
+        var hand = game.State.PlayerZones["P1"].Hand.Count;
+        await game.Top();
+        Assert.Equal(hand + 1, game.State.PlayerZones["P1"].Hand.Count);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
+    public async Task PoroCountsAnimatedGearCopyingAnOrdinaryUnit()
+    {
+        var (game, gear) = await Animate("OGN·219/298", true, physical: true);
+        Assert.Contains(CardObjectTags.EquipmentCard, game.State.CardObjects[gear].Tags);
+        await game.Act("P1", new PlayCardCommand("PORO", "VEN·058", [], Destination: "BASE"));
+        Assert.Contains(Assert.Single(game.State.StackItems).SourcePlayDraw!.OtherEquipment, w => w.Source.ObjectId == gear);
         await game.ColdCheckpoint();
         var hand = game.State.PlayerZones["P1"].Hand.Count;
         await game.Top();

@@ -1158,7 +1158,7 @@ public sealed partial record ResolutionResult
             && state.PendingPayment is null
             && state.PendingHandChoice is null
             && state.PendingCardChoice is null
-            && string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
+            && CoreRuleEngine.IsBattlefieldTaskPhase(state)
             && string.Equals(state.TimingState, TimingStates.NeutralClosed, StringComparison.Ordinal)
             && !string.IsNullOrWhiteSpace(state.PriorityPlayerId)
             && state.BattleState.IsActive

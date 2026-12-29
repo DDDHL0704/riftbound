@@ -199,11 +199,11 @@ public sealed class OriannaBoundLegendIntegrationTests
         Assert.NotNull(game.State.PendingCardChoice);
     }
 
-    internal static async Task Confirm(Driver game, string target)
+    internal static async Task Confirm(Driver game, string target, int tapCount = 12)
     {
         var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
         await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [target]));
-        await game.TapRunes("P1", Enumerable.Range(0, 12).Select(i => "RUNE-" + i));
+        await game.TapRunes("P1", Enumerable.Range(0, tapCount).Select(i => "RUNE-" + i));
         var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
         await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
     }

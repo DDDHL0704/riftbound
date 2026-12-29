@@ -90,9 +90,12 @@ public sealed partial class CoreRuleEngine
             var reduction = SelectedSacrificeCostReduction(state, player, priced, costs);
             var mana = CalculatePlayManaCost(state, player, priced, additionalMana,
                 optionalCosts: costs, targets: targets, sourceObjectId: source, destination: destination);
+            // 356.4：消耗增益是可选费用，未选目标时仍要给目标减费留出余地。
+            if (targets is null) mana = MinimumManaAfterPlayReductions(state, player, priced, mana);
             TrySelectPlayPowerCost(state, player, priced, null, pool,
                 SourceReplayPowerCost(state, player) + (additionalTrait.Length == 0 ? additionalPower : 0), extraTyped,
-                out var generic, out var typed, targets: targets);
+                out var generic, out var typed, targets: targets,
+                optionalPlayReduction: targets is null ? AvailablePlayPowerReduction(state, player, priced) : 0);
             return new OptionalSacrificePlayCost(costs, mana, generic, ApplySacrificePowerReduction(typed, reduction.Power), ManaPurposeForPlay(priced));
         }).OfType<OptionalSacrificePlayCost>().ToArray();
     }

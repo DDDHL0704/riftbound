@@ -39,7 +39,7 @@ public sealed partial class CoreRuleEngine
             && receipt.Amount == Math.Min(mana, receipt.Sources.Count)
             && (context.SourceTokenFactoryCardNo is { } factory
                 ? EmpowerRules.ValidPaidToken(state, context.Source, factory, CardObjectTags.EquipmentCard, context.AcquiredTick)
-                : state.CardObjects.TryGetValue(context.Source.ObjectId, out var unit) && unit.Tags.Contains(CardObjectTags.EquipmentCard))
+                : state.HadType(context.Source.ObjectId, context.Source.Generation, type: CardObjectTags.EquipmentCard, atTick: context.AcquiredTick))
             && receipt.Sources.All(b => b.Generation >= 0 && state.CardObjects.TryGetValue(b.ObjectId, out var source)
                 && source.ObjectGeneration >= b.Generation && BattlefieldLocalRules.HasAbilityKind(source,
                     StaticAbilityKinds.BattlefieldFirstEquipmentAbilityManaReduction));

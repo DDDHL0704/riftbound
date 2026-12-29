@@ -30,7 +30,6 @@
       "flavorText": "“Now they die!”",
       "rarity": "rune_shard",
       "rarityName": "稀有",
-      "frontImage": "data/official/preview/lgc/images/029.jpg",
       "preview": true,
       "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-10.jpg#sha256=352fa4095e6eb09b706fec13fec2fd3430379009ff98a85fddb22832656af00e"
     },
@@ -58,7 +57,6 @@
       "flavorText": "WARNING! Snappers will snack on anything! Including, but not limited to, every single thing they can reach.",
       "rarity": "rune_dust",
       "rarityName": "普通",
-      "frontImage": "data/official/preview/lgc/images/041.jpg",
       "preview": true,
       "source": "data/official/upstream/2026-12-18/en-US-legacy/unit-preview.jpg#sha256=5f48680d2db3190a531486bab5d4347ea45bbd4997238e88425d512893f37cbf"
     },
@@ -86,7 +84,6 @@
       "flavorText": "A path to darkness or enlightenment.",
       "rarity": "rune_shard",
       "rarityName": "稀有",
-      "frontImage": "data/official/preview/lgc/images/056.jpg",
       "preview": true,
       "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-04.jpg#sha256=8bda6e9023a087df7c3cefbf200aaa23255091c9051a00b3a0b3974f5abf51d4"
     },
@@ -116,7 +113,6 @@
       "flavorText": "",
       "rarity": "rune_shard",
       "rarityName": "稀有",
-      "frontImage": "data/official/preview/lgc/images/095.jpg",
       "preview": true,
       "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-12.jpg#sha256=cbffac903422d9127b09abec348b841fa90377032155e63de8f79255c6134575"
     },
@@ -144,7 +140,6 @@
       "flavorText": "“A harsh, beautiful land filled with people to match! One day I hope to see the auroras again.” —Traveler’s Log",
       "rarity": "rune_core",
       "rarityName": "史诗",
-      "frontImage": "data/official/preview/lgc/images/135.jpg",
       "preview": true,
       "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-07.jpg#sha256=1c5e73af93d988df67db47de4128690847f4a40bf5da24a86ba513b2d322ee8c"
     },
@@ -172,7 +167,6 @@
       "flavorText": "The soldier froze, compassion and duty warring in her heart.",
       "rarity": "rune_dust",
       "rarityName": "普通",
-      "frontImage": "data/official/preview/lgc/images/171.jpg",
       "preview": true,
       "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-03.jpg#sha256=f5d49a76472b2c9800a1715a7614a32e96017cef4548cc91fb91cf02e742dd4f"
     },
@@ -201,7 +195,6 @@
       "flavorText": "",
       "rarity": "rune_shard",
       "rarityName": "稀有",
-      "frontImage": "data/official/preview/lgc/images/205.jpg",
       "preview": true,
       "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-13.jpg#sha256=98739348772dbee0a8ef90804ebb48de924df844e8a796a3b5670e359c7eb9e3"
     },
@@ -230,7 +223,6 @@
       "flavorText": "“A-ha!” —Heimerdinger",
       "rarity": "rune_core",
       "rarityName": "史诗",
-      "frontImage": "data/official/preview/lgc/images/214.jpg",
       "preview": true,
       "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-05.jpg#sha256=98fd313d6f2c27b633ff32c5060d2ed5700bdb12163acf3fb134763f0bad08d4"
     },
@@ -259,7 +251,6 @@
       "flavorText": "",
       "rarity": "rune_shard",
       "rarityName": "稀有",
-      "frontImage": "data/official/preview/lgc/images/223.jpg",
       "preview": true,
       "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-11.jpg#sha256=4f188830f3bdadcb5d1fcb08b0c58a147b9432892bc3e66f4d8f6ac23bdeb94b"
     },
@@ -287,7 +278,6 @@
       "flavorText": "",
       "rarity": "rune_core",
       "rarityName": "史诗",
-      "frontImage": "data/official/preview/lgc/images/239.jpg",
       "preview": true,
       "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-02.jpg#sha256=04a092c0b672e7bc44b0c47b7ea06b066a9409b10ad93937dc70fe7614f57002"
     },
@@ -316,7 +306,6 @@
       "flavorText": "",
       "rarity": "rune_legend",
       "rarityName": "异画",
-      "frontImage": "data/official/preview/lgc/images/252.jpg",
       "preview": true,
       "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-13.jpg#sha256=98739348772dbee0a8ef90804ebb48de924df844e8a796a3b5670e359c7eb9e3"
     },
@@ -344,7 +333,6 @@
       "flavorText": "",
       "rarity": "rune_legend",
       "rarityName": "异画",
-      "frontImage": "data/official/preview/lgc/images/R01a.jpg",
       "preview": true,
       "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-09.jpg#sha256=0e5f933747a00f3f03ed1eba812f481f774f75d651c95048b541dc2ee2f09097"
     },
@@ -372,7 +360,6 @@
       "flavorText": "",
       "rarity": "rune_legend",
       "rarityName": "异画",
-      "frontImage": "data/official/preview/lgc/images/R02a.jpg",
       "preview": true,
       "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-09.jpg#sha256=0e5f933747a00f3f03ed1eba812f481f774f75d651c95048b541dc2ee2f09097"
     },
@@ -400,7 +387,6 @@
       "flavorText": "",
       "rarity": "rune_legend",
       "rarityName": "异画",
-      "frontImage": "data/official/preview/lgc/images/R03a.jpg",
       "preview": true,
       "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-09.jpg#sha256=0e5f933747a00f3f03ed1eba812f481f774f75d651c95048b541dc2ee2f09097"
     },
@@ -428,7 +414,6 @@
       "flavorText": "",
       "rarity": "rune_legend",
       "rarityName": "异画",
-      "frontImage": "data/official/preview/lgc/images/R04a.jpg",
       "preview": true,
       "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-09.jpg#sha256=0e5f933747a00f3f03ed1eba812f481f774f75d651c95048b541dc2ee2f09097"
     },
@@ -456,7 +441,6 @@
       "flavorText": "",
       "rarity": "rune_legend",
       "rarityName": "异画",
-      "frontImage": "data/official/preview/lgc/images/R05a.jpg",
       "preview": true,
       "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-09.jpg#sha256=0e5f933747a00f3f03ed1eba812f481f774f75d651c95048b541dc2ee2f09097"
     },
@@ -484,7 +468,6 @@
       "flavorText": "",
       "rarity": "rune_legend",
       "rarityName": "异画",
-      "frontImage": "data/official/preview/lgc/images/R06a.jpg",
       "preview": true,
       "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-09.jpg#sha256=0e5f933747a00f3f03ed1eba812f481f774f75d651c95048b541dc2ee2f09097"
     },
@@ -513,7 +496,6 @@
       "flavorText": "",
       "rarity": "rune_dust",
       "rarityName": "普通",
-      "frontImage": "data/official/preview/lgc/images/T06.jpg",
       "preview": true,
       "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-06.jpg#sha256=2ed19b4652a3ddeffb2d0e266d3406adacf1ad5e4471974064f28e5c95d3fa3b"
     },
@@ -542,7 +524,6 @@
       "flavorText": "",
       "rarity": "rune_dust",
       "rarityName": "普通",
-      "frontImage": "data/official/preview/lgc/images/T07.jpg",
       "preview": true,
       "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-06.jpg#sha256=2ed19b4652a3ddeffb2d0e266d3406adacf1ad5e4471974064f28e5c95d3fa3b"
     }

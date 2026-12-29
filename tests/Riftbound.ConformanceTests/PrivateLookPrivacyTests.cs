@@ -207,18 +207,44 @@ public sealed partial class PrivateLookPrivacyTests
     public async Task AGameThatAnOlderVersionLeftAtTheQuestionGoesOn(string look, string answer)
     {
         var found = await Open(look, Nocturne);
-        var origin = found.Driver.State.PendingRuleChoice!.Origin;
-        for (var kept = 0; look == "THREE" && kept < 2; kept++) await Decide(found.Driver, "KEEP");
+        var origin = found.Driver.State.PendingRuleChoice!.Origin with {
+            RuleInputs = RuleInputIdentity.Current with { ImplementationSha256 = new string('0', 64) } };
+        var answers = new List<RuleChoiceAnswer>();
+        for (var kept = 0; look == "THREE" && kept < 2; kept++)
+        {
+            var question = found.Driver.State.PendingRuleChoice!.Request;
+            var old = question with { Id = $"REPLACEMENT:{origin.Tick}:{kept}", Preview = null };
+            answers.Add(new(MatchStateHasher.HashValue(old), "KEEP"));
+            await Decide(found.Driver, "KEEP");
+        }
         var pending = found.Driver.State.PendingRuleChoice!;
-        await AssertGoesOn(origin with
+        var left = origin with
         {
             Tick = origin.Tick + pending.Answers.Count + 1, PriorityPlayerId = null, PassedPriorityPlayerIds = [],
             PendingRuleChoice = pending with
             {
-                IfKept = null, Answers = pending.Answers.Select(known => known with { PrivateLook = false }).ToArray(),
+                Origin = origin, IfKept = null, Answers = answers,
                 Request = pending.Request with { Id = $"REPLACEMENT:{origin.Tick}:{pending.Answers.Count}" }
             }
-        }, answer);
+        };
+        if (answers.Count == 0)
+        {
+            // Only the open question was renumbered. There is no incompatible answer to discard.
+            await AssertGoesOn(left, answer);
+            return;
+        }
+        var game = new VenBasicFlowSpellTests.Driver(DevelopmentResumeTests.ReadRollback(left));
+        Assert.Null(game.State.DeckObservationView);
+        Assert.Null(game.State.PendingCardChoice);
+        await game.Act(pending.Intent.PlayerId, new PassPriorityCommand());
+        Assert.Empty(game.State.PendingRuleChoice!.Answers);
+        foreach (var _ in answers)
+        {
+            var request = game.State.PendingRuleChoice!.Request;
+            await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["KEEP"]));
+        }
+        await game.ColdCheckpoint();
+        await AssertGoesOn(game.State, answer);
     }
 
     private static async Task AssertGoesOn(MatchState left, string answer)

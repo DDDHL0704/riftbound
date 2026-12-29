@@ -185,7 +185,7 @@ public sealed partial class SealedSubmittedOpeningTests
         Assert.Empty(result.Events);
         Assert.Equal(before, MatchStateHasher.Hash(result.State));
         var repeat = await run.Live.SubmitDeckAsync("alice", "forged-pool", forged, raw, default);
-        Assert.Same(result, repeat);
+        Assert.Equal(result with { IsDuplicate = true }, repeat);
         await run.Cold();
         var coldRepeat = await run.Live.SubmitDeckAsync("alice", "forged-pool", forged, raw, default);
         Assert.False(coldRepeat.Accepted);

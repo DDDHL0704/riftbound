@@ -1,0 +1,36 @@
+《符文战场》2027简体中文前瞻  2026-12-23（国服资讯列表，未标时分）
+https://mp.weixin.qq.com/s/Iy9frjZsPXkJxuyhtHjl6Q
+front.txt  2026-12-29  初次公开读取的相关段落，未留秒级时间。复核正文时页面要求验证。
+仅供图鉴预览。poster.jpg 是首批单卡海报，041 和 RFB·001 另有单卡原图。
+
+sha256 0da12d3a05472ab97a2af7ff75c58e7b9e3f791726338735bf9b982e69bc5ecf  front.txt
+
+poster.jpg  2026-12-29T10:13:23Z  https://mmecoa.qpic.cn/mmecoa_jpg/QD913GwJEgBINF0mwZ7vrxqOo5V4loYKFjf1KgZKfSj1iaYNdserQFIpkfpq2S6tIQHpDSSYZc5ubF8JC3ib3icwbibn0n8AJ6nBKsPGvmia9E2U/640?wx_fmt=jpeg&from=appmsg
+sha256 13ad33bae6a9465f85238236174b69a1f51ff15c4cee103c6c434d7915f3b43f  poster.jpg
+
+snapper.png  2026-12-29T10:13:23Z  https://mmecoa.qpic.cn/mmecoa_png/QD913GwJEgDjtuDDrO8JZtY98cVSGfwUZic65FBDmhnJIJTPGibJib8mX7G6tK4xYUnd5mxW3GlRjOvsvLRKkxoB2mHSIuMXIBzws6s4L6FSyE/640?wx_fmt=png&from=appmsg
+sha256 8996bc016dffcc54eb1fbecae349d6e3938d6d0e27d5a94afb71a05233864a0f  snapper.png
+
+minion.png  2026-12-29T10:13:24Z  https://mmecoa.qpic.cn/mmecoa_png/QD913GwJEgBHFwdmL8p5QZeSS1Xt6BH1rW4tIdDQ74CgMwwhrYoicypWypPrteF449DXASljYYqeW3OmVhoc6YWVsCxB5Sjp0Vciaibu5RmckI/640?wx_fmt=png&from=appmsg
+sha256 951e666e1136dd57dc8127dd78bdfb7faaa898973fa77d74fa74418db7250e1f  minion.png
+
+预览图从原图按以下像素区域逐张导出。x 和 y 从左上角 0 起算。041 采用单卡图。
+poster.jpg  cardNo  x  y  width  height
+  223  382  482  310  434
+  029  711  482  310  434
+  214  62  942  304  424
+  095  383  940  307  430
+  171  712  940  308  430
+  205  59  1393  310  435
+  252  388  1393  301  433
+  056  710  1395  310  433
+  135  59  1854  310  434
+  T06  383  1854  313  433
+  T07  708  1854  313  433
+  R01a  60  2316  310  434
+  R05a  385  2316  310  434
+  R03a  712  2316  310  434
+  R06a  59  2777  310  434
+  R04a  387  2777  310  434
+  R02a  714  2777  310  434
+  239  388  3248  310  434

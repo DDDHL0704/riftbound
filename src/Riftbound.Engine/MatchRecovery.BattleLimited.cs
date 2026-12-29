@@ -38,7 +38,9 @@ public static partial class MatchRecoveryValidator
                     && TryReadObjectString(e.Event.Payload, "duration", out var duration) && duration == "UNTIL_END_OF_BATTLE"
                     && TryReadObjectString(e.Event.Payload, "targetObjectId", out var target) && target == grant.TargetObjectId
                     && TryReadObjectString(e.Event.Payload, self ? "sourceObjectId" : "battlefieldObjectId", out var source) && source == grant.SourceObjectId).ToArray();
-                if (births.Length != 1 || !Accepted(births[0]) || self && (!TryReadObjectInt(births[0].Event.Payload, "snapshotMight", out var snapshot)
+                if (births.Length != 1 || !Accepted(births[0])
+                    || !state.HadType(card.ObjectId, grant.TargetGeneration, atTick: births[0].Tick)
+                    || self && (!TryReadObjectInt(births[0].Event.Payload, "snapshotMight", out var snapshot)
                     || snapshot != grant.SnapshotMight || !TryReadObjectInt(births[0].Event.Payload, "powerDelta", out var delta) || delta != grant.SnapshotMight)
                     || !self && (!TryReadObjectString(births[0].Event.Payload, "battlefieldCardNo", out var no)
                         || !TryReadObjectString(births[0].Event.Payload, "keyword", out var keyword)
@@ -105,7 +107,7 @@ public static partial class MatchRecoveryValidator
                         && role.Role != "PLAYER_DEFENDER" && (!CopyFaceTimeline.Valid(state, source)
                             || CopyFaceTimeline.FaceAt(source, role.FaceRevision, role.AcquiredAtTick) != role.SourceFace)))
                 errors.Add("invalid private battle first-role binding");
-            if (role.TokenFactoryCardNo is { } factory && !state.TokenHadType(role.SourceObjectId ?? "", role.SourceGeneration, factory))
+            if (role.TokenFactoryCardNo is { } factory && !state.HadType(role.SourceObjectId ?? "", role.SourceGeneration, factory, atTick: role.AcquiredAtTick))
                 errors.Add("invalid battle first-role token factory");
             if (!state.CardObjects.ContainsKey(role.SourceObjectId ?? "") && role.TokenFactoryCardNo is null)
                 errors.Add("missing ordinary battle first-role source");
@@ -139,7 +141,7 @@ public static partial class MatchRecoveryValidator
                     || self && !first[0].OneOnOne
                     || !correctDefinition || grant.TargetObjectId != id || grant.TargetGeneration != card.ObjectGeneration
                     || grant.SourceGeneration != c.SourceGeneration || grant.Scope.BattlefieldId != c.BattlefieldId
-                    || !onField || card.IsFaceDown || !card.Tags.Contains(CardObjectTags.UnitCard)
+                    || !onField || card.IsFaceDown
                     || !CoreRuleEngine.ValidFieldContextState(state, c, grant.SourceObjectId, grant.ControllerId,
                         CoreRuleEngine.FieldTriggerEffect, c.CardNo)) errors.Add("invalid battle grant source, target or definition");
                 if (self) {

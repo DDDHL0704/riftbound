@@ -2250,7 +2250,7 @@ public static class TriggerParser
                 TriggerTimings.BattlefieldConquered,
                 segment,
                 "Battlefield conquered ready-runes-at-end trigger parsed for B4 routing; execution is available when engine support reads BehaviorSpec.Triggers.",
-                TargetScope: TriggerTargetScopes.OwnedRuneInBase,
+                TargetScope: TriggerTargetScopes.RuneInBase,
                 RuneReadyCount: ParseChineseNumber(battlefieldConquerReadyRunesAtEndMatch.Groups[1].Value),
                 ReadyTiming: TriggerReadyTimings.EndOfTurn);
         }

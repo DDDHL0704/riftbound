@@ -558,8 +558,7 @@ public sealed partial class MatchClockTests
             await snapshotPushStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
             fixture.Time.Advance(20_000);
-            await service.CheckAsync(default, awaitNotifications: false);
-            var result = await WaitForResultAsync(fixture.Results, fixture.Session.RoomId);
+            var result = await WaitForResultAsync(fixture.Results, fixture.Session.RoomId, service);
 
             Assert.Equal(RankedFinishReasons.Idle, result.FinishReason);
             Assert.Single(fixture.Journal.Entries, entry =>
@@ -769,11 +768,14 @@ public sealed partial class MatchClockTests
             ValueTask.CompletedTask;
     }
 
-    private static async Task<MatchResultRecord> WaitForResultAsync(InMemoryMatchResultStore results, string roomId)
+    private static async Task<MatchResultRecord> WaitForResultAsync(InMemoryMatchResultStore results, string roomId,
+        RankedMatchClock? clock = null)
     {
         for (var attempt = 0; attempt < 500; attempt++)
         {
             if (await results.GetMatchResultAsync(roomId, default) is { } result) return result;
+            // A push can start before the check slot is free. Keep ticking like the hosted service.
+            if (clock is not null) await clock.CheckAsync(default, awaitNotifications: false);
             await Task.Delay(TimeSpan.FromMilliseconds(10));
         }
         throw new TimeoutException($"Ranked result for {roomId} was not recorded.");

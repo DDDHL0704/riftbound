@@ -4,7 +4,7 @@ import { cardInfo } from "../game/cards";
 import { fillByIndex, suggestCombat, suggestEffect } from "../game/decisions";
 import { boonCountOf, isStunned } from "../game/fieldMight";
 import { onlyGains, wayOut } from "../game/ruleChoice";
-import type { Candidate, CardInfo, Choice, GameObject, PlayCostQuote, Prompt, SelectionStep, Snapshot } from "../game/types";
+import type { Candidate, CardInfo, Choice, GameEvent, GameObject, PlayCostQuote, Prompt, SelectionStep, Snapshot } from "../game/types";
 import { duePayment, payCommand } from "../ui/table/payment";
 import { chosenTargets, lacksPower, placeFiltered, priced, targetOptions, withOwnPower, type Pick } from "../ui/table/pick";
 
@@ -258,6 +258,9 @@ const doesMore = (ctx: Ctx, action: ObjectAction, mode?: string) => /然后，?(
 function actionValue(ctx: Ctx, action: ObjectAction, sel: Selection) {
   const o = ctx.objects[action.sourceObjectId];
   const info = sourceCard(ctx, action);
+  // The unit that gets 破败王者之刃 may be the one destroyed for it: unless something keeps it there, the server takes it all back.
+  const destroyed = [...action.requiredCosts, ...sel.optionalCosts].filter((c) => c.startsWith("DESTROY_FRIENDLY_UNIT:")).map((c) => c.split(":")[1]);
+  if (action.cmdType === "ASSEMBLE_EQUIPMENT" && destroyed.includes(sel.targets[0])) return 0;
   const free = partsOf(action).filter((mode) => mayAimAtNothing(ctx, action, mode));
   if (free.some((mode) => !targetsOf(sel, mode).length && !doesMore(ctx, action, mode))) return 0;
   if (ctx.level === "easy") return action.cmdType === "HIDE_CARD" ? 0.2 : Math.random() + 0.5;
@@ -287,7 +290,7 @@ function actionValue(ctx: Ctx, action: ObjectAction, sel: Selection) {
       return 3;
     case "ASSEMBLE_EQUIPMENT":
       // It keeps its units rather than destroy one for 破败王者之刃.
-      return sel.optionalCosts.some((c) => c.startsWith("DESTROY_FRIENDLY_UNIT:")) ? 0 : 3;
+      return destroyed.length ? 0 : 3;
     case "HIDE_CARD":
       return 1;
     default:
@@ -521,6 +524,23 @@ function worthUnit(ctx: Ctx, card: CardInfo, spare: GameObject | undefined) {
   return (card.cost ?? 0) - spare.effectivePower <= runePool.mana + zones.baseRunes.filter((id) => !ctx.objects[id]?.isExhausted).length;
 }
 
+/**
+ * What an effect plays once it is done (前来相助 with its echo, Z型驱动), one card at a time: the dearest that can still be paid
+ * for after those already chosen, as one that cannot goes back to the hand. One that costs power is left alone, unless it is free.
+ */
+function forEffect({ snapshot, objects, me, level }: Ctx, ids: string[], min: number) {
+  const reason = snapshot.timing.pendingEffectPlay?.reason ?? "";
+  const less = Number(/费用减少 (\d+)/.exec(reason)?.[1] ?? 0);
+  const price = (cardNo?: string | null) => Math.max(0, (cardInfo(cardNo)?.cost ?? 0) - less);
+  const { runePool, zones } = snapshot.players[me];
+  const chosen = snapshot.stack.filter((item) => item.deckPlayPendingCard && item.controllerId === me);
+  const mana = runePool.mana + zones.baseRunes.filter((id) => !objects[id]?.isExhausted).length - chosen.reduce((sum, item) => sum + price(item.cardNo), 0);
+  const fits = (cardNo?: string | null) => price(cardNo) <= mana && !cardInfo(cardNo)?.powerCost;
+  const good = shuffle(ids).filter((id) => min > 0 || fits(objects[id]?.cardNo));
+  if (level === "normal") good.sort((a, b) => price(objects[b]?.cardNo) - price(objects[a]?.cardNo));
+  return good.slice(0, 1);
+}
+
 /** The cards it takes where the server offers some. */
 function chosenCards(ctx: Ctx, choose: Candidate): string[] {
   const { prompt, objects, level } = ctx;
@@ -530,6 +550,7 @@ function chosenCards(ctx: Ctx, choose: Candidate): string[] {
   const min = Number(requiredCount ?? 0);
   const skill = cardInfo(objects[sourceObjectId]?.cardNo)?.effect ?? "";
   if (nextStep(steps, [], objects)) return stepByStep(ctx, steps, skill);
+  if (choiceWindow === "EFFECT_PLAY" && ids.length) return forEffect(ctx, ids, min);
   // 兰博's skill asks for a unit of the graveyard, then for the one to recycle for it.
   const spare = /回收另一名友方单位/.test(skill) ? spareUnit(ctx, sourceObjectId) : null;
   if (spare !== null && choiceWindow === "TRIGGER_COST_CONFIRMATION") return ids.filter((id) => id === spare?.objectId);
@@ -602,15 +623,24 @@ function promptOptions(ctx: Ctx): Option[] {
   return out;
 }
 
-/** Everything worth trying for this prompt, best first, ending with passing or ending the turn. */
-export function decide(prompt: Prompt, snapshot: Snapshot, me: string, level: Level): Option[] {
+const assemblyOf = (x: Record<string, unknown>) => `${x.sourceObjectId} ${x.targetObjectId}`;
+
+/**
+ * The assemblies of `me` that the server took back: paying for them had made the unit leave, as 莫德凯撒 does that lives on
+ * by another unit when 破败王者之刃 destroys him. All is as it was before, so the same one would end the same way again.
+ */
+export const assembliesUndone = (events: GameEvent[], me: string) =>
+  events.filter((e) => e.kind === "ASSEMBLY_CANCELLED" && e.payload.playerId === me).map((e) => assemblyOf(e.payload));
+
+/** Everything worth trying for this prompt, best first, ending with passing or ending the turn, but no assembly in `undone`. */
+export function decide(prompt: Prompt, snapshot: Snapshot, me: string, level: Level, undone: ReadonlySet<string> = new Set()): Option[] {
   const ctx: Ctx = { prompt, snapshot, me, level, objects: allObjects(snapshot) };
   const effectWaits = snapshot.timing.pendingEffectPlay?.playerId === me;
   const out = effectWaits ? effectOptions(ctx, promptOptions(ctx)) : promptOptions(ctx);
   // Board actions only on our own main phase; in reaction windows the opponent simply passes.
   const type = prompt.view?.type ?? "";
   const myTurn = (snapshot.timing.turnPlayerId || snapshot.activePlayerId) === me;
-  if (!effectWaits && type === "MAIN_ACTION" && myTurn) out.push(...boardOptions(ctx));
+  if (!effectWaits && type === "MAIN_ACTION" && myTurn) out.push(...boardOptions(ctx).filter(({ cmd }) => cmd.cmdType !== "ASSEMBLE_EQUIPMENT" || !undone.has(assemblyOf(cmd))));
   for (const action of TEMPO) if (enabledCandidate(prompt, action)) out.push({ key: action, cmd: { cmdType: action }, pause: action === "END_TURN" ? 900 : 450 });
   return out;
 }
