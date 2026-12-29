@@ -40,6 +40,7 @@ public sealed partial record ResolutionResult
     private sealed partial class ViewingBoard(MatchState state, string viewer)
     {
         private readonly HashSet<string> visible = new(StringComparer.Ordinal);
+        private readonly BattleState battle = state.BattleState;
 
         public ViewingSnapshotDto Snapshot(MatchState room, long tick, MatchClockDto? clock)
         {
@@ -125,7 +126,7 @@ public sealed partial record ResolutionResult
                 ObjectId = id, card.CardNo, card.OwnerId, card.ControllerId, card.IsExhausted, card.IsFaceDown,
                 card.IsAttacking, card.IsDefending, card.Damage, card.Power, card.ManaCost,
                 BasePower = ResolveBasePower(card), EffectivePower = SnapshotEffectivePower(state, card, location),
-                CombatDamage = SnapshotCombatDamage(state, card),
+                CombatDamage = SnapshotCombatDamage(state, battle, card),
                 card.IsEmpowered, card.EmpowermentCount, BoonCount = BoonRules.Count(card),
                 CannotTakeDamage = DamageImmunityRules.CannotTakeDamage(state, card),
                 Tags = card.Tags.Where(tag => tag is CardObjectTags.UnitCard or CardObjectTags.LegendCard
@@ -155,7 +156,6 @@ public sealed partial record ResolutionResult
 
         private Dictionary<string, object?> Timing(int winningScore)
         {
-            var battle = state.BattleState;
             var duel = state.SpellDuelState;
             return new()
             {

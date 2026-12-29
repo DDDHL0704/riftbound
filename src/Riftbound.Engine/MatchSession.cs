@@ -2416,6 +2416,7 @@ public sealed partial record ResolutionResult(
 
     private static Dictionary<string, object?> BuildCardObjectSnapshotView(
         MatchState state,
+        BattleState battle,
         string objectId,
         string viewerPlayerId)
     {
@@ -2457,7 +2458,7 @@ public sealed partial record ResolutionResult(
             ["ownerId"] = cardObject.OwnerId,
             ["controllerId"] = cardObject.ControllerId
         };
-        if (SnapshotCombatDamage(state, cardObject) is int damage) view["combatDamage"] = damage;
+        if (SnapshotCombatDamage(state, battle, cardObject) is int damage) view["combatDamage"] = damage;
         if (cardObject.GrantedTags is { Count: > 0 } grantedTags) view["grantedTags"] = grantedTags.ToArray();
         if (FieldObjectTypeRules.HasUnitType(cardObject)) view["boonCount"] = BoonRules.Count(cardObject);
         if (cardObject.IsEmpowered) {

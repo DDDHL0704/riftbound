@@ -798,11 +798,12 @@ public sealed partial record ResolutionResult
         IReadOnlyList<string> visibleObjectIds,
         string viewerPlayerId)
     {
+        var battle = state.BattleState;
         return visibleObjectIds
             .Where(objectId => state.CardObjects.ContainsKey(objectId))
             .ToDictionary(
                 objectId => objectId,
-                objectId => (object?)BuildCardObjectSnapshotView(state, objectId, viewerPlayerId),
+                objectId => (object?)BuildCardObjectSnapshotView(state, battle, objectId, viewerPlayerId),
                 StringComparer.Ordinal);
     }
 
@@ -820,9 +821,8 @@ public sealed partial record ResolutionResult
         return CoreRuleEngine.ResolveCurrentFieldUnitPower(state, card);
     }
 
-    private static int? SnapshotCombatDamage(MatchState state, CardObjectState card)
+    private static int? SnapshotCombatDamage(MatchState state, BattleState battle, CardObjectState card)
     {
-        var battle = state.BattleState;
         if (!battle.IsActive || card.IsFaceDown
             || !battle.AttackerObjectIds.Contains(card.ObjectId) && !battle.DefenderObjectIds.Contains(card.ObjectId))
             return null;

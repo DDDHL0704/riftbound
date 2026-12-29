@@ -302,6 +302,7 @@ public sealed partial record MatchState
     private static IReadOnlyDictionary<string, BattlefieldState> BuildBattlefieldStates(MatchState state)
     {
         var result = new Dictionary<string, BattlefieldState>(StringComparer.Ordinal);
+        var activeDuel = BattlefieldTaskMarkers.ActiveSpellDuelBattlefieldId(state);
         foreach (var (zonePlayerId, zones) in state.PlayerZones
             .OrderBy(entry => state.Seats.TryGetValue(entry.Key, out var seat) ? seat : entry.Key, StringComparer.Ordinal))
         {
@@ -343,7 +344,7 @@ public sealed partial record MatchState
                     ? null
                     : effectiveBattlefieldControllerId;
                 // CN 190.3.b: losing the last attacker does not end an open duel.
-                var contested = BattlefieldTaskMarkers.ActiveSpellDuelBattlefieldId(state) == battlefieldObjectId
+                var contested = activeDuel == battlefieldObjectId
                     || occupantControllerIds.Length > 1
                     || (occupantControllerIds.Length == 1
                         && (controllerId is null

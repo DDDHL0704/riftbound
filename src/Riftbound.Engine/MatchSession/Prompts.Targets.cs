@@ -1126,23 +1126,7 @@ internal static partial class ActionPromptBuilder
 
         var isOpenMain = state.Phase == MatchPhases.Main && state.TimingState == TimingStates.NeutralOpen
             && state.ActivePlayerId == playerId && state.StackItems.Count == 0;
-        if (isOpenMain) return !ability.ReactionSpeed;
-
-        if (string.Equals(ability.AbilityId, P4ActivatedAbilityCatalog.ShadowStunAbilityId, StringComparison.Ordinal))
-        {
-            return string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
-                && string.Equals(state.TimingState, TimingStates.NeutralClosed, StringComparison.Ordinal)
-                && !string.IsNullOrWhiteSpace(state.PriorityPlayerId)
-                && string.Equals(state.PriorityPlayerId, playerId, StringComparison.Ordinal)
-                && state.BattleState.IsActive
-                && !string.IsNullOrWhiteSpace(state.BattleState.BattlefieldObjectId);
-        }
-
-        return string.Equals(ability.AbilityId, P4ActivatedAbilityCatalog.MalzaharResourceAbilityId, StringComparison.Ordinal)
-            && string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
-            && string.Equals(state.TimingState, TimingStates.SpellDuelOpen, StringComparison.Ordinal)
-            && string.Equals(state.FocusPlayerId, playerId, StringComparison.Ordinal)
-            && string.IsNullOrWhiteSpace(state.PriorityPlayerId);
+        return isOpenMain && !ability.ReactionSpeed;
     }
 
     private static bool CanPayManaAndAnyPower(MatchState state, RunePool runePool, int manaCost, int powerCost)
