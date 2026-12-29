@@ -208,7 +208,7 @@ public sealed class TriggerPowerRecyclePaymentTests
         await game.Replay();
     }
 
-    // 禁忌秘术: one mana and two red power from the graveyard, in the window that names colored power apart.
+    // 禁忌秘术: one mana and two red power at play time, after the skill resolves.
     [Fact]
     public async Task AGraveyardPlayTakesTappedAndRecycledRunesTogether()
     {
@@ -220,13 +220,14 @@ public sealed class TriggerPowerRecyclePaymentTests
         await game.Act("P1", new PlayCardCommand("MECH", mech, [], Destination: "BASE"));
         await game.Top();
         var payment = Payment(game, "TRIGGER_TARGET_COST");
-        Assert.Equal((1, 0, 2), (payment.ManaCost, payment.PowerCost, payment.PowerCostByTrait[RuneTrait.Red]));
-        AssertOffered(game, 2, "TAP_RUNE:A-READY", "RECYCLE_RUNE:B-SPENT", "RECYCLE_RUNE:A-READY");
-        await Reject(game.State, "P1", Pay(game.State, "TAP_RUNE:A-READY", "PAY", "RECYCLE_RUNE:B-SPENT", "RECYCLE_RUNE:C-BLUE"));
-        await game.Act("P1", Pay(game.State, "TAP_RUNE:A-READY", "PAY", "RECYCLE_RUNE:B-SPENT", "RECYCLE_RUNE:A-READY"));
-        Assert.Equal((0, 0), (game.State.RunePools["P1"].Mana, game.State.RunePools["P1"].TotalPower));
+        Assert.Empty(payment.PowerCostByTrait);
+        await game.Act("P1", Pay(game.State, "PAY"));
         await game.Top();
-        await game.Act("P1", new PlayCardCommand("ARCANA", arcana, ["ALLY"]));
+        var play = new PlayCardCommand("ARCANA", arcana, ["ALLY"],
+            OptionalCosts: ["TAP_RUNE:A-READY", "RECYCLE_RUNE:B-SPENT", "RECYCLE_RUNE:A-READY"]);
+        await Reject(game.State, "P1", play with { OptionalCosts = ["TAP_RUNE:A-READY", "RECYCLE_RUNE:B-SPENT", "RECYCLE_RUNE:C-BLUE"] });
+        await game.Act("P1", play);
+        Assert.Equal((0, 0), (game.State.RunePools["P1"].Mana, game.State.RunePools["P1"].TotalPower));
         await game.Top();
         Assert.False(game.State.CardObjects["ALLY"].IsExhausted);
         Assert.Contains("ARCANA", game.State.PlayerZones["P1"].Banished);
