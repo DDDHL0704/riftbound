@@ -3029,7 +3029,7 @@ internal static partial class ActionPromptBuilder
         foreach (var behavior in PlayCardPromptBehaviorsForSource(state, playerId, source))
         {
             var condition = PromptTargetCountConditionApplies(state, playerId, behavior, source);
-            var count = PromptMaxTargetCount(state, playerId, behavior, condition);
+            var count = PromptMaxTargetCount(state, playerId, behavior, condition, source);
             var destination = behavior.PlaysSourceToBaseAsUnit || behavior.PlaysSourceToBaseAsEquipment
                 ? "BATTLEFIELD:" + behavior.StandbyPlayFrom!.Battlefield.ObjectId : StandbyReactionDestination;
             var mode = string.IsNullOrEmpty(behavior.Mode) ? StandbyReactionMode : behavior.Mode;
@@ -5558,11 +5558,13 @@ internal static partial class ActionPromptBuilder
     {
         var targetCountConditionApplies = PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
         var minTargetCount = PromptMinTargetCount(state, playerId, behavior, targetCountConditionApplies);
-        var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, targetCountConditionApplies);
+        var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, targetCountConditionApplies, sourceObjectId);
         var targetScope = PromptTargetScopeForBehavior(behavior);
         var targets = PlayCardTargets(state, playerId, behavior, sourceObjectId);
         var targetChoices = targets.Choices;
         var legalSelections = targets.Selections;
+        var limits = DistributionTargetLimits(state, playerId, behavior, targetChoices);
+        if (limits is not null) maxTargetCount = limits.Values.DefaultIfEmpty().Max();
         var targetChoicesByIndex = Enumerable.Range(0, maxTargetCount)
             .ToDictionary(
                 targetIndex => targetIndex.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -5727,7 +5729,7 @@ internal static partial class ActionPromptBuilder
             {
                 // These are the choices needed if the player includes this mode.
                 var conditionApplies = PromptTargetCountConditionApplies(state, playerId, mode, sourceObjectId);
-                var maximum = PromptMaxTargetCount(state, playerId, mode, conditionApplies);
+                var maximum = PromptMaxTargetCount(state, playerId, mode, conditionApplies, sourceObjectId);
                 var deferred = CoreRuleEngine.IsDeferredDeckChoice(mode);
                 return new Dictionary<string, object?>
                 {
@@ -5771,6 +5773,7 @@ internal static partial class ActionPromptBuilder
         var repeatCosts = CoreRuleEngine.SeparateRepeatCosts(behavior, optionalCostChoices.Select(choice => choice.Id));
         if (repeatCosts.Count > 0) requirement["repeatCostChoiceIds"] = repeatCosts;
         if (behavior.RequiresDistinctRepeatModes) requirement["requiresDistinctRepeatModes"] = true;
+        if (limits is not null) requirement["maxTargetCountByFirstTargetObjectId"] = limits;
         if (behavior.AnyNumberOfTargets && CoreRuleEngine.HasTargetGroupConstraint(behavior))
         {
             // The client can filter a prefix without enumerating all valid target sets.

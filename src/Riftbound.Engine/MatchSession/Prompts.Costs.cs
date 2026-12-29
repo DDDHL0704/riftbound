@@ -132,6 +132,7 @@ internal static partial class ActionPromptBuilder
         string playerId,
         CardBehaviorDefinition behavior,
         bool targetCountConditionApplies,
+        string? sourceObjectId,
         bool checkPayment = true)
     {
         if (CoreRuleEngine.IsDeferredDeckChoice(behavior) || CoreRuleEngine.HasIndependentPermanentTargets(behavior)) return 0;
@@ -151,6 +152,10 @@ internal static partial class ActionPromptBuilder
             return 1;
         }
 
+        if (behavior.RuneReadyCountIfShowcase > 0)
+            return CoreRuleEngine.ShowcaseTargetDefinition(behavior,
+                CoreRuleEngine.ShowcaseChoices(state, playerId, sourceObjectId, behavior).Count > 0).RequiredTargetCount;
+
         if (behavior.AnyNumberOfTargets) return CoreRuleEngine.AnyNumberTargetCount(state, playerId, behavior);
 
         if (!behavior.UsesFriendlyBattlefieldUnitCountAsMaxTargetCount)
@@ -161,6 +166,28 @@ internal static partial class ActionPromptBuilder
         return state.PlayerZones.TryGetValue(playerId, out var zones)
             ? zones.Battlefields.Count(objectId => state.CardObjects.ContainsKey(objectId))
             : 0;
+    }
+
+    // 355.14.c：按打出时的伤害量限制分摊人数。提供战力的友方单位另占一位。
+    private static Dictionary<string, int>? DistributionTargetLimits(MatchState state, string player,
+        CardBehaviorDefinition behavior, IReadOnlyList<ActionPromptChoiceDto>[] choices)
+    {
+        if (choices.Length == 0 || !behavior.AnyNumberOfTargets
+            || !behavior.DamageDistributionUsesFirstTargetMight && behavior.DamageDistributionAmount == 0) return null;
+
+        var sourceCount = behavior.DamageDistributionUsesFirstTargetMight ? 1 : 0;
+        // 缺少位置时无法证明与其他目标同场，只允许单选。
+        (string? Field, string? Single) Group(ActionPromptChoiceDto choice)
+            => state.ObjectLocations.TryGetValue(choice.Id, out var location) && location.Zone == "BATTLEFIELD"
+                && !string.IsNullOrWhiteSpace(location.BattlefieldObjectId)
+                    ? (location.BattlefieldObjectId, null) : (null, choice.Id);
+        var fields = behavior.TargetsShareBattlefield ? choices[0].ToLookup(Group) : null;
+        return choices[0].ToDictionary(c => c.Id, c =>
+        {
+            var available = fields is null ? choices.Length - sourceCount
+                : fields[Group(c)].Count();
+            return sourceCount + Math.Min(available, CoreRuleEngine.DistributedSpellDamage(state, player, behavior, [c.Id]));
+        }, StringComparer.Ordinal);
     }
 
     private static IReadOnlyList<ActionPromptChoiceDto> PromptFriendlyMainDeckLookTargetChoices(
@@ -282,7 +309,7 @@ internal static partial class ActionPromptBuilder
     {
         var condition = PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
         var minTargetCount = PromptMinTargetCount(state, playerId, behavior, condition);
-        var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, condition, checkPayment: quote is not null);
+        var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, condition, sourceObjectId, checkPayment: quote is not null);
         var count = firstOnly && behavior.AnyNumberOfTargets ? minTargetCount : maxTargetCount;
         var choices = PromptTargetChoicesByIndex(state, playerId, behavior, count, sourceObjectId);
         if (maxTargetCount < minTargetCount || choices.Take(minTargetCount).Any(row => row.Count == 0)
