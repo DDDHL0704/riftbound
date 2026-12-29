@@ -11122,41 +11122,45 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 PassedFocusPlayerIds = []
             };
             assignmentState = PrepareCombatDamageOrders(assignmentState, battlefieldId, attackerObjectIds, defenderObjectIds);
-            var assignmentEvents = new List<GameEvent>
+            // CN 467.2.c, 468.1: with nothing to assign, continue straight to combat resolution.
+            if (ResolutionResult.BattleDamageAssigningPlayerId(assignmentState) is { } assigningPlayerId)
             {
-                new(
-                    "BATTLE_DECLARED",
-                    $"{intent.PlayerId} 声明战斗",
-                    new Dictionary<string, object?>
-                    {
-                        ["playerId"] = intent.PlayerId,
-                        ["battlefieldId"] = battlefieldId,
-                        ["attackerObjectIds"] = attackerObjectIds.ToArray(),
-                        ["defenderObjectIds"] = defenderObjectIds.ToArray(),
-                        ["optionalCosts"] = optionalCosts.ToArray()
-                    }),
-                new(
-                    "BATTLE_DAMAGE_ASSIGNMENT_OPENED",
-                    "战斗伤害分配窗口开启",
-                    new Dictionary<string, object?>
-                    {
-                        ["battlefieldObjectId"] = battlefieldId,
-                        ["battleId"] = BattleLifecycleIds.BattleIdForBattlefield(battlefieldId),
-                        ["attackingPlayerId"] = intent.PlayerId,
-                        ["defendingPlayerId"] = defendingPlayerId ?? string.Empty,
-                        ["assigningPlayerId"] = intent.PlayerId,
-                        ["attackerObjectIds"] = attackerObjectIds.ToArray(),
-                        ["defenderObjectIds"] = defenderObjectIds.ToArray()
-                    })
-            };
+                var assignmentEvents = new List<GameEvent>
+                {
+                    new(
+                        "BATTLE_DECLARED",
+                        $"{intent.PlayerId} 声明战斗",
+                        new Dictionary<string, object?>
+                        {
+                            ["playerId"] = intent.PlayerId,
+                            ["battlefieldId"] = battlefieldId,
+                            ["attackerObjectIds"] = attackerObjectIds.ToArray(),
+                            ["defenderObjectIds"] = defenderObjectIds.ToArray(),
+                            ["optionalCosts"] = optionalCosts.ToArray()
+                        }),
+                    new(
+                        "BATTLE_DAMAGE_ASSIGNMENT_OPENED",
+                        "战斗伤害分配窗口开启",
+                        new Dictionary<string, object?>
+                        {
+                            ["battlefieldObjectId"] = battlefieldId,
+                            ["battleId"] = BattleLifecycleIds.BattleIdForBattlefield(battlefieldId),
+                            ["attackingPlayerId"] = intent.PlayerId,
+                            ["defendingPlayerId"] = defendingPlayerId ?? string.Empty,
+                            ["assigningPlayerId"] = assigningPlayerId,
+                            ["attackerObjectIds"] = attackerObjectIds.ToArray(),
+                            ["defenderObjectIds"] = defenderObjectIds.ToArray()
+                        })
+                };
 
-            return new ResolutionResult(
-                true,
-                null,
-                assignmentState,
-                assignmentEvents,
-                ResolutionResult.BuildSnapshots(assignmentState),
-                BuildCorePrompts(assignmentState));
+                return new ResolutionResult(
+                    true,
+                    null,
+                    assignmentState,
+                    assignmentEvents,
+                    ResolutionResult.BuildSnapshots(assignmentState),
+                    BuildCorePrompts(assignmentState));
+            }
         }
 
         var combatEvents = new List<GameEvent>();
