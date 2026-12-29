@@ -279,16 +279,6 @@ public sealed partial record MatchState
             "RECOMPUTED_FROM_CURRENT_BATTLE_STATE");
     }
 
-    // A copied skill's aura is listed beside the unit's own (CN 479.1.b); its id also names the armament.
-    // A grant that only fills a missing keyword still counts once.
-    private static IEnumerable<(StaticAuraSpec Aura, string CardNo, string CopyId)> ListedStaticAuras(
-        MatchState state, CardObjectState source)
-        => StaticAuraSpecRules.GetStaticAuras(source.CardNo).Select(aura => (aura, source.CardNo!, ""))
-            .Concat(AttachedRuleTextRules.Copies(state, source)
-                .SelectMany(copy => StaticAuraSpecRules.GetStaticAuras(copy.CardNo)
-                    .Where(aura => aura.OnlyIfMissingKeyword != true)
-                    .Select(aura => (aura, copy.CardNo, ":" + copy.Id))));
-
     private static IReadOnlyList<ContinuousEffectState> BuildSameBattlefieldOtherFriendlyUnitsKeywordAuraEffects(MatchState state)
     {
         var effects = new List<ContinuousEffectState>();
@@ -314,7 +304,7 @@ public sealed partial record MatchState
             var battlefieldObjectId = state.ObjectLocations.GetValueOrDefault(sourceObjectId)?.BattlefieldObjectId;
             var atBase = sourceLocation.Zone == "BASE";
             IReadOnlyList<string>? participantObjectIds = null;
-            foreach (var (aura, _, copyId) in ListedStaticAuras(state, source)
+            foreach (var (aura, _, copyId) in AttachedRuleTextRules.ListedStaticAuras(state, state.PlayerZones, source)
                 .Where(listed => StaticAuraSpecRules.IsSameBattlefieldOtherFriendlyKeywordStaticAura(listed.Aura)))
             {
                 if (atBase && aura.Duration != "WHILE_SOURCE_AND_TARGET_ON_PUBLIC_FIELD")
@@ -381,7 +371,7 @@ public sealed partial record MatchState
 
             var battlefieldObjectId = state.ObjectLocations.GetValueOrDefault(sourceObjectId)?.BattlefieldObjectId;
             var atBase = sourceLocation.Zone == "BASE";
-            foreach (var (aura, sourceCardNo, copyId) in ListedStaticAuras(state, source)
+            foreach (var (aura, sourceCardNo, copyId) in AttachedRuleTextRules.ListedStaticAuras(state, state.PlayerZones, source)
                 .Where(listed => StaticAuraSpecRules.IsSameBattlefieldOtherFriendlyPowerStaticAura(listed.Aura)))
             {
                 // Bare "here" includes the source's base (CN 198). Text that
@@ -507,7 +497,7 @@ public sealed partial record MatchState
                 continue;
             }
 
-            foreach (var (aura, sourceCardNo, copyId) in ListedStaticAuras(state, source)
+            foreach (var (aura, sourceCardNo, copyId) in AttachedRuleTextRules.ListedStaticAuras(state, state.PlayerZones, source)
                 .Where(listed => StaticAuraSpecRules.IsPublicFieldFriendlyPowerStaticAura(listed.Aura)))
             {
                 if (!TryGetPublicFieldFriendlyPowerStaticAuraSourceControllerId(
@@ -689,7 +679,7 @@ public sealed partial record MatchState
                 continue;
             }
 
-            foreach (var (aura, _, copyId) in ListedStaticAuras(state, source)
+            foreach (var (aura, _, copyId) in AttachedRuleTextRules.ListedStaticAuras(state, state.PlayerZones, source)
                 .Where(listed => StaticAuraSpecRules.IsPublicFieldFriendlyKeywordStaticAura(listed.Aura))
                 .Where(listed => string.Equals(
                     listed.Aura.TargetScope,
@@ -739,7 +729,7 @@ public sealed partial record MatchState
                 continue;
             }
 
-            foreach (var (aura, _, copyId) in ListedStaticAuras(state, source)
+            foreach (var (aura, _, copyId) in AttachedRuleTextRules.ListedStaticAuras(state, state.PlayerZones, source)
                 .Where(listed => StaticAuraSpecRules.IsPublicFieldFriendlyKeywordStaticAura(listed.Aura))
                 .Where(listed => string.Equals(
                     listed.Aura.TargetScope,
@@ -757,7 +747,7 @@ public sealed partial record MatchState
                     aura);
                 foreach (var participantObjectId in participantObjectIds)
                 {
-                    if (!CoreRuleEngine.MissingResourceKeywordAuraApplies(state, sourceObjectId, participantObjectId, aura)) continue;
+                    if (!CoreRuleEngine.MissingResourceKeywordAuraApplies(state, sourceObjectId, participantObjectId, aura, copyId)) continue;
                     effects.Add(new ContinuousEffectState(
                         $"RULE_TEXT:FRIENDLY_FILTERED_UNITS_KEYWORD:{sourceObjectId}:{participantObjectId}:{aura.GrantedKeyword}{copyId}",
                         "OBJECT",
