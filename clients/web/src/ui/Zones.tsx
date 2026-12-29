@@ -317,8 +317,6 @@ type BattlefieldProps = {
   mark?: "picked" | "linked" | null;
   /** Something waits on the chain, so a battle here may still change before damage. */
   chainPending?: boolean;
-  /** What each unit deals in the battle here, while that is being assigned. */
-  damagePool?: Record<string, number>;
   /** The viewer is about to conquer this battlefield, and what that brings. */
   conquest?: Conquest | null;
   /** A spell duel is on here: who holds focus. */
@@ -413,7 +411,7 @@ function MightTotals({ might }: { might: FieldMight }) {
 }
 
 export function Battlefield(props: BattlefieldProps) {
-  const { bf, meId, oppId, objects, render, onZone, legal, hover, related, mark, chainPending, damagePool } = props;
+  const { bf, meId, oppId, objects, render, onZone, legal, hover, related, mark, chainPending } = props;
   const info = cardInfo(bf.cardNo);
   const mine = bf.unitsBySide[meId] ?? [];
   const theirs = oppId ? bf.unitsBySide[oppId] ?? [] : [];
@@ -438,7 +436,7 @@ export function Battlefield(props: BattlefieldProps) {
       !o.isFaceDown &&
       !placed.has(o.objectId),
   );
-  const might = fieldMight(bf, objects, meId, oppId, chainPending, damagePool);
+  const might = fieldMight(bf, objects, meId, oppId, chainPending);
   // The battlefield itself can be the source (a delay on scoring it): name it by its card.
   const conquestSource =
     [

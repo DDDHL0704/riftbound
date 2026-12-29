@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { smallArt } from "../../game/art";
 import { abilityText, cardInfo, cardName } from "../../game/cards";
-import { chainOrder } from "../../game/chainOrder";
+import { chainRows } from "../../game/chainOrder";
 import { chainTargets } from "../../game/chainTargets";
 import type { GameObject, Snapshot, StackItem } from "../../game/types";
 import { EffectText, holdToRead, type HoverHandler } from "../Card";
@@ -10,6 +10,8 @@ import { pressed, SHORTCUTS, typing, useShortcutLayer } from "./shortcuts";
 
 type Entry = {
   key: string;
+  /** Its place in the order; none for a spell in the middle of resolving. */
+  place?: number;
   mine: boolean;
   hidden: boolean;
   cardNo?: string;
@@ -38,19 +40,25 @@ function entries(snapshot: Snapshot, objects: Record<string, GameObject>, meId: 
   const named = (id: string) => {
     if (id === meId) return { id, name: "你" };
     if (snapshot.players[id]) return { id, name: oppName };
-    const o = objects[id];
+    // A spell or skill on the chain; one that has left it since is known by its card.
+    const item = snapshot.stack?.find((s) => s.stackItemId === id);
+    if (item) return masked(item) ? { id, name: "未公开的效果" } : { id, name: cardName(item.cardNo), cardNo: item.cardNo };
+    const o = objects[id.replace(/^STACK-\d+-/, "")];
     if (!o) return null;
     // A face-down card is named by nothing but its back.
     return o.cardNo ? { id, name: cardName(o.cardNo), cardNo: o.cardNo } : { id, name: "背面牌" };
   };
-  return chainOrder(snapshot.stack ?? []).map((item) => {
+  let place = 0;
+  return chainRows(snapshot).map(({ item, resolving }) => {
+    if (!resolving) place++;
     const base = String(item.stackItemId ?? "item");
     // React keys must be unique; the server's ids are, but a repeat must not merge two entries.
     const n = seen.get(base) ?? 0;
     seen.set(base, n + 1);
     const key = n ? `${base}#${n}` : base;
     const mine = item.controllerId === meId;
-    if (masked(item)) return { key, mine, hidden: true, name: "未公开的效果", targets: [] };
+    const at = resolving ? undefined : place;
+    if (masked(item)) return { key, place: at, mine, hidden: true, name: "未公开的效果", targets: [] };
     // A source that can no longer be followed is not looked up; the entry's own card number names it.
     const src = item.sourceVisibility === "HIDDEN" ? "" : String(item.sourceObjectId ?? "");
     const cardNo = (item.cardNo as string | undefined) ?? objects[src]?.cardNo ?? undefined;
@@ -63,14 +71,15 @@ function entries(snapshot: Snapshot, objects: Record<string, GameObject>, meId: 
       const t = named(id);
       return t ? [{ ...t, valid }] : [];
     });
-    return { key, mine, hidden: false, cardNo, name: info?.name ?? label ?? "效果", ability: info ? abilityText(label, cardNo) : undefined, text: info?.effect, targets };
+    return { key, place: at, mine, hidden: false, cardNo, name: info?.name ?? label ?? "效果", ability: resolving ? "结算中" : info ? abilityText(label, cardNo) : undefined, text: info?.effect, targets };
   });
 }
 
 /** The way into the chain viewer, in the right-hand gutter while anything waits on the chain. */
 export function ChainChip({ snapshot, meId, open, onToggle }: { snapshot: Snapshot; meId: string; open: boolean; onToggle: () => void }) {
-  const stack = snapshot.stack ?? [];
-  const any = stack.length > 0;
+  const rows = chainRows(snapshot);
+  const waiting = snapshot.stack?.length ?? 0;
+  const any = rows.length > 0;
   // C opens and closes the viewer, outside text fields.
   useEffect(() => {
     if (!any) return;
@@ -83,8 +92,8 @@ export function ChainChip({ snapshot, meId, open, onToggle }: { snapshot: Snapsh
   }, [any, onToggle]);
   if (!any) return null;
   // The three entries on top, the next to resolve in front.
-  const pile = chainOrder(stack).slice(0, 3);
-  const next = pile[0];
+  const pile = rows.slice(0, 3);
+  const next = pile[0].item;
   return (
     <button
       className={`chainchip chainchip--${next.controllerId === meId ? "me" : "opp"}${open ? " is-open" : ""}`}
@@ -97,7 +106,7 @@ export function ChainChip({ snapshot, meId, open, onToggle }: { snapshot: Snapsh
     >
       <span className="chainchip__pile" aria-hidden>
         {pile
-          .map((item, i) => {
+          .map(({ item }, i) => {
             const art = masked(item) ? undefined : cardInfo(item.cardNo as string | undefined)?.image;
             return art ? <img key={i} src={smallArt(art)} alt="" style={{ zIndex: 3 - i }} /> : <span key={i} className="card__back" style={{ zIndex: 3 - i }} />;
           })
@@ -105,10 +114,12 @@ export function ChainChip({ snapshot, meId, open, onToggle }: { snapshot: Snapsh
       </span>
       <span className="chainchip__label">
         {/* Keyed by the count, so it pops each time the chain grows or shrinks. */}
-        <motion.b key={stack.length} initial={{ scale: 1.6 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 500, damping: 18 }}>
-          {stack.length}
-        </motion.b>
-        结算链
+        {waiting > 0 && (
+          <motion.b key={waiting} initial={{ scale: 1.6 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 500, damping: 18 }}>
+            {waiting}
+          </motion.b>
+        )}
+        {waiting ? "结算链" : "结算中"}
       </span>
     </button>
   );
@@ -182,17 +193,17 @@ export function ChainViewer({
             </header>
             <ol className="chainview__list">
               <AnimatePresence initial={false} mode="popLayout">
-                {list.map((e, i) => (
+                {list.map((e) => (
                   <motion.li
                     key={e.key}
                     layout
-                    className={`chainview__item chainview__item--${e.mine ? "me" : "opp"}${i === 0 ? " is-next" : ""}`}
+                    className={`chainview__item chainview__item--${e.mine ? "me" : "opp"}${e.place === 1 ? " is-next" : ""}`}
                     initial={{ opacity: 0, y: -18, scale: 0.96 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, x: 60, transition: { duration: 0.22 } }}
                     transition={{ type: "spring", stiffness: 420, damping: 34 }}
                   >
-                    <span className="chainview__ord">{i + 1}</span>
+                    <span className="chainview__ord">{e.place ?? "…"}</span>
                     {e.cardNo && cardInfo(e.cardNo)?.image ? (
                       <img
                         className="chainview__art"

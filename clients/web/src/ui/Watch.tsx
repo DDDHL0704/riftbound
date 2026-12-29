@@ -25,7 +25,7 @@ function seatsOf(frame: ReplayFrame | null, last: string[]) {
 function TurnLine({ frame }: { frame: ReplayFrame }) {
   const winner = winnerOf(frame);
   const winnerName = useDisplayName(winner);
-  const active = useDisplayName(frame.snapshot?.activePlayerId);
+  const active = useDisplayName(frame.snapshot?.timing.turnPlayerId || frame.snapshot?.activePlayerId);
   if (frame.phase === "betweenGames") return <>第 {frame.gameNumber} 局准备中</>;
   if (frame.phase === "matchEnded") return <>{winner ? `${winnerName} 获胜` : "对局结束"}</>;
   if (frame.phase === "gameEnded") return <>{winner ? `${winnerName} 赢下第 ${frame.gameNumber} 局` : `第 ${frame.gameNumber} 局结束`}</>;
