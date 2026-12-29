@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.Features;
@@ -16926,7 +16927,8 @@ public sealed partial class GameHubJoinTests
 
         public List<WsServerMessage> Errors { get; } = [];
 
-        public List<WsServerMessage> MatchmakingMessages { get; } = [];
+        // Tournament cleanup and queue admission can publish to this recorder concurrently.
+        public ConcurrentQueue<WsServerMessage> MatchmakingMessages { get; } = new();
         public Action<TournamentUpdatedDto>? OnTournamentUpdated { get; set; }
         public Task TournamentUpdated(TournamentUpdatedDto message) { OnTournamentUpdated?.Invoke(message); return Task.CompletedTask; }
         public List<KickedDto> KickedMessages { get; } = [];
@@ -16959,13 +16961,13 @@ public sealed partial class GameHubJoinTests
             return forwardRating?.Invoke(message) ?? Task.CompletedTask;
         }
 
-        public List<PresenceDto> PresenceMessages { get; } = [];
+        public ConcurrentQueue<PresenceDto> PresenceMessages { get; } = new();
         public List<PlayerPrivacyDto> PrivacyChanges { get; } = [];
         public List<LobbyChatMessageDto> LobbyMessages { get; } = [];
         public List<InviteDto> Invites { get; } = [];
         public List<InviteResultDto> InviteResults { get; } = [];
 
-        public Task Presence(PresenceDto message) { PresenceMessages.Add(message); return BeforeFlush?.Invoke() ?? Task.CompletedTask; }
+        public Task Presence(PresenceDto message) { PresenceMessages.Enqueue(message); return BeforeFlush?.Invoke() ?? Task.CompletedTask; }
         public Task PrivacyChanged(PlayerPrivacyDto settings) { PrivacyChanges.Add(settings); return BeforeFlush?.Invoke() ?? Task.CompletedTask; }
         public Task LobbyChat(LobbyChatMessageDto message) { LobbyMessages.Add(message); return BeforeFlush?.Invoke() ?? Task.CompletedTask; }
         public Task Invite(InviteDto message) { Invites.Add(message); return Task.CompletedTask; }
@@ -17040,7 +17042,7 @@ public sealed partial class GameHubJoinTests
 
         public Task Matchmaking(WsServerMessage message)
         {
-            MatchmakingMessages.Add(message);
+            MatchmakingMessages.Enqueue(message);
             return forwardMatchmaking?.Invoke(message) ?? Task.CompletedTask;
         }
     }
