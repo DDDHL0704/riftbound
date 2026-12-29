@@ -19,8 +19,7 @@ public sealed partial class CoreRuleEngine
         => cards.Values.Any(candidate => candidate.ObjectId != enteringObjectId && !candidate.IsFaceDown
             && candidate.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
             && IsObjectOnField(zones, candidate.ObjectId)
-            && CardBehaviorRegistry.TryGetByCardNo(candidate.CardNo ?? string.Empty, out var behavior)
-            && behavior.OtherUnitsEnterReady);
+            && AttachedRuleTextRules.HasPassive(zones, cards, candidate, b => b.OtherUnitsEnterReady));
 
     // Normal plays and effect-driven plays share printed keywords, current
     // level/aura conditions, power and the CN 143.4 exhausted-entry default.
@@ -84,7 +83,7 @@ public sealed partial class CoreRuleEngine
                 TryParseBattlefieldDestination(declaredDestination ?? stackItem.Destination, out var playBattlefieldId) ? playBattlefieldId : null,
                 countsAsPlay,
                 out var entryStaticAbilitySourceObjectId,
-                out var entryStaticAbilitySourceState,
+                out var entryStaticAbilitySourceCardNo,
                 out var entryStaticAbility);
         var entersReadyFromGlobalUnitAbility = EntersReadyFromAnotherUnit(playerZones, cardObjects, stackItem.SourceObjectId);
         var appliedEntryStaticAbility = entersReadyFromSourceUnitStaticAbility
@@ -97,7 +96,7 @@ public sealed partial class CoreRuleEngine
             : entryStaticAbilitySourceObjectId;
         var appliedEntryStaticAbilitySourceCardNo = entersReadyFromSourceUnitStaticAbility
             ? behavior.CardNo
-            : entryStaticAbilitySourceState.CardNo;
+            : entryStaticAbilitySourceCardNo;
         var readyWithMovementProhibition = behavior.MayEnterReadyWithMovementProhibition
             && (stackItem.OptionalCosts.Contains(ReadyRestrictedEntryChoice)
                 || !countsAsPlay && RuleChoices.Value!.Choose(stackItem.ControllerId, "选择单位的进场状态",
