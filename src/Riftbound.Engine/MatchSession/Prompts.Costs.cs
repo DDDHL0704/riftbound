@@ -189,7 +189,8 @@ internal static partial class ActionPromptBuilder
         IReadOnlyList<IReadOnlyList<string>> Selections,
         bool HasSelection,
         int MaximumMana = 0,
-        IReadOnlyDictionary<string, string[]>? TargetObjectIdsByAdditionalCost = null);
+        IReadOnlyDictionary<string, string[]>? TargetObjectIdsByAdditionalCost = null,
+        IReadOnlyDictionary<string, object?>? TargetPayment = null);
 
     private static PlayTargetOptions PlayCardTargets(MatchState state, string playerId,
         CardBehaviorDefinition behavior, string? sourceObjectId, bool firstOnly = false, bool checkPayment = true)
@@ -345,7 +346,7 @@ internal static partial class ActionPromptBuilder
         {
             if (quote is null) return new(choices, [], true);
             return AffordableTargetChoices(state, playerId, behavior, choices, choicesByIndex, minTargetCount,
-                spellshieldByTarget, targetDiscounts, CanPay, firstOnly);
+                spellshieldByTarget, targetDiscounts, CanPay, firstOnly, sourceObjectId, quote);
         }
 
         var legalSelections = new List<IReadOnlyList<string>>();
