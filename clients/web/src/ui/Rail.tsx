@@ -260,7 +260,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, effectPlay, pl
         source={actionable ? (quantity ? objects[quantity.source] ?? ruleSource : choiceSource ?? ruleSource ?? effectPlay?.source) : undefined}
         message={quantityText ? quantityText.note : !actionable ? undefined : rule ? rule.note : effectPlay ? effectPlay.note : ownWords(view?.message || prompt?.reason)}
       >
-        <RewindRequestBar snapshot={snapshot} prompt={prompt} meId={meId} />
+        {snapshot.rewindRequest && <RewindRequestBar req={snapshot.rewindRequest} state={state} prompt={prompt} meId={meId} />}
         {plays}
         {/* Battles usually come from the start-battle prompt, but the server may also offer one as a main action. */}
         {enabledCandidate(prompt, "DECLARE_BATTLE") && <BattlePanel prompt={prompt} objects={objects} />}
@@ -302,7 +302,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, effectPlay, pl
         )}
         {settingsOpen && <SettingsPanel onClose={() => setPanel(null)} onGuide={() => setPanel("settings-guide")} />}
         {panel === "report" && <ReportPanel onClose={() => setPanel(null)} />}
-        {panel === "rewind" && canRewind && <RewindPicker snapshot={snapshot} meId={meId} onClose={() => setPanel(null)} />}
+        {panel === "rewind" && canRewind && <RewindPicker state={state} meId={meId} onClose={() => setPanel(null)} />}
         {(panel === "guide" || panel === "settings-guide") && (
           <TableGuide onClose={() => setPanel(panel === "settings-guide" ? "settings" : null)} />
         )}

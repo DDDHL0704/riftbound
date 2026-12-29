@@ -1,3 +1,4 @@
+import type { Plays } from "./plays";
 import type { Prompt, RewindTarget, Snapshot } from "./types";
 
 /**
@@ -13,6 +14,9 @@ export const rewindPending = (snapshot: Snapshot, prompt: Prompt | null) =>
  * means ACTION.
  */
 export const isUndoRewind = (t: RewindTarget | undefined) => t?.kind === "UNDO_REWIND";
+
+/** Whether the rewind an event tells of took back an earlier one: the step it went back before was a rewind itself. */
+export const undidRewind = (targetStep: unknown, rewinds: Plays["rewinds"]) => rewinds.some((r) => r.at !== undefined && r.at === targetStep);
 
 /** What asking for the undo restores. */
 export const undoText = (turn: number) => `撤销上次回退，恢复到第 ${turn} 回合`;

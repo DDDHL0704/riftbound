@@ -1,6 +1,8 @@
-import { client } from "../net/client";
+import { useEffect } from "react";
+import { client, type ClientState } from "../net/client";
+import { gameOf } from "../game/plays";
 import { isUndoRewind, restoredText, undoText } from "../game/rewind";
-import type { Prompt, RewindTarget, Snapshot } from "../game/types";
+import type { Prompt, RewindRequest, RewindTarget, Snapshot } from "../game/types";
 
 /*
  * Rewinding the current game by mutual consent (ADR 0007). Either player picks a step to go back before;
@@ -27,17 +29,38 @@ export function rewoundTo(t: RewindTarget, meId: string) {
   return isUndoRewind(t) ? restoredText(t.turnNumber) : `回到${where(t, meId)}之前`;
 }
 
+/**
+ * The current game's steps, read when what needs them opens and again when their number or the last one changes, or
+ * once this seat is back after a drop; null until they are here. An older list is not shown: a click on it would ask
+ * for a step that is gone, and a request for a new one could not be read.
+ */
+function useTargets({ session, snapshot, rewindList }: ClientState) {
+  const game = gameOf(snapshot);
+  useEffect(() => void client.readRewindTargets(), [session, game, snapshot?.rewindTargetCount, snapshot?.lastRewindTargetStep]);
+  if (rewindList === "failed") return rewindList;
+  const targets = rewindList?.gameNumber === game ? rewindList.targets : undefined;
+  return targets && targets.length === snapshot?.rewindTargetCount && targets.at(-1)?.step === snapshot.lastRewindTargetStep ? targets : null;
+}
+
+const Unread = () => (
+  <p className="rewind__unread">
+    没读到可以回退的步骤。
+    <button className="btn btn--ghost btn--small" onClick={() => void client.readRewindTargets()}>
+      再读一次
+    </button>
+  </p>
+);
+
 /** The pending request: the asker can take it back, the other player answers it. */
-export function RewindRequestBar({ snapshot, prompt, meId }: { snapshot: Snapshot; prompt: Prompt | null; meId: string }) {
-  const req = snapshot.rewindRequest;
-  if (!req) return null;
-  const target = snapshot.rewindTargets?.find((t) => t.step === req.targetStep);
+export function RewindRequestBar({ req, state, prompt, meId }: { req: RewindRequest; state: ClientState; prompt: Prompt | null; meId: string }) {
+  const targets = useTargets(state);
+  const target = targets === "failed" ? undefined : targets?.find((t) => t.step === req.targetStep);
   const mine = req.requesterPlayerId === meId;
   const send = (cmdType: string) => void client.submit({ cmdType, requestStep: req.requestStep });
   return (
     <div className="panel rewind-bar">
       <p className="panel__title">{mine ? "等待对手同意回退" : "对手请求回退"}</p>
-      <p className="rewind-bar__to">{asked(target, meId)}</p>
+      {targets === "failed" ? <Unread /> : <p className="rewind-bar__to">{asked(target, meId)}</p>}
       <div className="tempo">
         {mine
           ? offered(prompt, "CANCEL_REWIND") && (
@@ -47,8 +70,9 @@ export function RewindRequestBar({ snapshot, prompt, meId }: { snapshot: Snapsho
             )
           : (
               <>
+                {/* Agreed to only once it can be read what is asked. */}
                 {offered(prompt, "ACCEPT_REWIND") && (
-                  <button className="btn btn--primary btn--small" onClick={() => send("ACCEPT_REWIND")}>
+                  <button className="btn btn--primary btn--small" disabled={!target} onClick={() => send("ACCEPT_REWIND")}>
                     同意
                   </button>
                 )}
@@ -66,12 +90,12 @@ export function RewindRequestBar({ snapshot, prompt, meId }: { snapshot: Snapsho
 
 /** Whether the footer should offer to pick a step to rewind to. */
 export function canRequestRewind(snapshot: Snapshot, prompt: Prompt | null) {
-  return Boolean(snapshot.rewindAllowed && !snapshot.rewindRequest && snapshot.rewindTargets?.length && offered(prompt, "REQUEST_REWIND"));
+  return Boolean(snapshot.rewindAllowed && !snapshot.rewindRequest && snapshot.rewindTargetCount && offered(prompt, "REQUEST_REWIND"));
 }
 
 /** The steps of this game, newest first; choosing one asks the other player to go back before it. */
-export function RewindPicker({ snapshot, meId, onClose }: { snapshot: Snapshot; meId: string; onClose: () => void }) {
-  const targets = [...(snapshot.rewindTargets ?? [])].reverse();
+export function RewindPicker({ state, meId, onClose }: { state: ClientState; meId: string; onClose: () => void }) {
+  const targets = useTargets(state);
   const ask = (step: number) => {
     void client.submit({ cmdType: "REQUEST_REWIND", targetStep: step });
     onClose();
@@ -79,28 +103,32 @@ export function RewindPicker({ snapshot, meId, onClose }: { snapshot: Snapshot; 
   return (
     <div className="settings rewind" role="dialog" aria-label="回退到">
       <h3>回到哪一步之前</h3>
-      <ol className="rewind__list">
-        {targets.map((t) =>
-          isUndoRewind(t) ? (
-            <li key={t.step}>
-              <button className="rewind__step is-undo" onClick={() => ask(t.step)}>
-                <span className="rewind__turn">第 {t.turnNumber} 回合</span>
-                <span>撤销上次回退</span>
-              </button>
-            </li>
-          ) : (
-            <li key={t.step}>
-              <button className={`rewind__step${t.playerId === meId ? " is-mine" : ""}`} onClick={() => ask(t.step)}>
-                <span className="rewind__turn">第 {t.turnNumber} 回合</span>
-                <span>
-                  {t.playerId === meId ? "你" : "对手"}
-                  {t.description}
-                </span>
-              </button>
-            </li>
-          ),
-        )}
-      </ol>
+      {targets === "failed" ? (
+        <Unread />
+      ) : (
+        <ol className="rewind__list">
+          {[...(targets ?? [])].reverse().map((t) =>
+            isUndoRewind(t) ? (
+              <li key={t.step}>
+                <button className="rewind__step is-undo" onClick={() => ask(t.step)}>
+                  <span className="rewind__turn">第 {t.turnNumber} 回合</span>
+                  <span>撤销上次回退</span>
+                </button>
+              </li>
+            ) : (
+              <li key={t.step}>
+                <button className={`rewind__step${t.playerId === meId ? " is-mine" : ""}`} onClick={() => ask(t.step)}>
+                  <span className="rewind__turn">第 {t.turnNumber} 回合</span>
+                  <span>
+                    {t.playerId === meId ? "你" : "对手"}
+                    {t.description}
+                  </span>
+                </button>
+              </li>
+            ),
+          )}
+        </ol>
+      )}
       <div className="guide__actions">
         <button className="btn btn--ghost btn--small" onClick={onClose}>
           关闭
