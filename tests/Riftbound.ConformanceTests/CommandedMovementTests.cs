@@ -126,9 +126,8 @@ public sealed class CommandedMovementTests
             s=At(s,"D","P2","BASE") with {TurnPlayerId="P2",ActivePlayerId="P2",PriorityPlayerId="P2"};
             moved=await Act(s,"P2",new MoveUnitCommand("D","BASE","BATTLEFIELD:BF2",[]));
         } else moved=await DestructionOrderTests.Select((await Open(s)).State,"MOVE:D");
-        Assert.Equal(2,moved.State.TriggerQueue.Count);
-        var resolutionOrder=moved.State.TriggerQueue.OrderBy(t=>t.ControllerId==moved.State.TurnPlayerId?1:0).Select(t=>t.TriggerId).ToArray();
-        moved=await Act(moved.State,moved.State.TurnPlayerId,new OrderTriggersCommand(OrderedTriggerIds:resolutionOrder));
+        Assert.Equal(2,moved.State.StackItems.Count);
+        Assert.Empty(moved.State.TriggerQueue);
         Assert.Equal(merchantTurn?new[]{"D","V"}:new[]{"V","D"},moved.State.StackItems.Select(i=>i.SourceObjectId));Restore(moved.State);
         var top=await Top(moved.State);
         if(merchantTurn) {
