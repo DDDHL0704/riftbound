@@ -270,6 +270,64 @@ public sealed class MatchViewingTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SpectatorAndReplayKeepOnlyPublicDamageEffectsForTheForecast(bool replay)
+    {
+        var state = LocalDestructionRecallTests.At(VenUnitEntryBasicTests.Position("VEN·126"), "ALLY", "P1", "BATTLEFIELD", "BF");
+        foreach (var (id, no) in new[] { ("WARD1", "SFD·194/221"), ("WARD2", "SFD·194/221"),
+            ("TRAP1", "UNL-013/219"), ("TRAP2", "UNL-013/219"), ("STUN", "OGN·050/298") })
+            state = AttackDamageDistributionTests.Spell(state, id, no, "P1");
+        var game = new VenBasicFlowSpellTests.Driver(state);
+        foreach (var id in new[] { "UNIT", "WARD1", "WARD2", "TRAP1", "TRAP2", "STUN" })
+        {
+            await game.Act("P1", new PlayCardCommand(id, state.CardObjects[id].CardNo!, ["ALLY"]));
+            await game.Top();
+        }
+        await game.ColdCheckpoint();
+
+        ViewingFrameDto frame;
+        if (replay)
+        {
+            var events = game.Events();
+            var batch = events.Where(e => e.Tick == game.State.Tick).Select(e => e.Event).ToArray();
+            var index = new ReplayGameIndex(1, ReplayStartKind.Opening, null,
+                [new(game.State.Tick, events.Length - batch.Length, events.Length)]);
+            frame = Assert.IsType<ViewingFrameDto>(ReplayRead.Frame(game.State.RoomId, NullLogger.Instance, index, 0,
+                new(game.State.Tick, events.Length, game.State), batch).Value);
+        }
+        else
+        {
+            var session = new MatchSession(game.State, new CoreRuleEngine(), new SealedSubmittedOpeningTests.Journal());
+            using var feed = session.CreateSpectatorFeed();
+            frame = feed.Capture().Frame.Value;
+        }
+
+        JsonElement Ally(IReadOnlyDictionary<string, object?> players) =>
+            JsonSerializer.SerializeToElement(players["P1"], Json).GetProperty("objects").GetProperty("ALLY");
+        var actual = Ally(frame.Snapshot!.Players);
+        var effects = actual.GetProperty("untilEndOfTurnEffects").Deserialize<string[]>()!;
+        Assert.Equal(5, effects.Length);
+        Assert.Contains("PREVENT_NEXT_DAMAGE_THIS_TURN", effects);
+        Assert.Contains("PREVENT_NEXT_DAMAGE_THIS_TURN:2", effects);
+        Assert.Contains("DAMAGE_RECEIVED_DOUBLED_THIS_TURN", effects);
+        Assert.Contains("DAMAGE_RECEIVED_DOUBLED_THIS_TURN:2", effects);
+        Assert.Contains(effects, e => e.StartsWith("DAMAGE_PREVENTION_THIS_TURN:") && e.EndsWith(":7"));
+        Assert.Contains("眩晕", actual.GetProperty("tags").Deserialize<string[]>()!);
+        foreach (var player in game.State.Seats.Keys)
+        {
+            var expected = Ally(game.SnapshotFor(player).Players);
+            var markers = expected.GetProperty("untilEndOfTurnEffects").Deserialize<string[]>()!;
+            Assert.Contains("STUNNED", markers);
+            Assert.Equal(markers.Where(e => e != "STUNNED"), effects);
+            foreach (var field in new[] { "cardNo", "isFaceDown", "isAttacking", "isDefending", "damage", "effectivePower", "boonCount" })
+                Assert.True(JsonElement.DeepEquals(expected.GetProperty(field), actual.GetProperty(field)), field);
+            Assert.Equal(expected.TryGetProperty("cannotTakeDamage", out var immune) && immune.GetBoolean(),
+                actual.GetProperty("cannotTakeDamage").GetBoolean());
+        }
+    }
+
     // The page works out from these who is left after a battle. The engine keeps a stun as a turn effect of the unit,
     // which viewers are not sent: they get the mark.
     [Fact]
@@ -306,6 +364,11 @@ public sealed class MatchViewingTests
             var slot = Assert.Single(frame.Snapshot!.Table.Battlefields.SelectMany(field => field.StandbySlots));
             Assert.Equal(viewer == "P1", slot.Visible);
             Assert.Equal(viewer == "P1" ? "SHADOW" : null, slot.ObjectId);
+            var objects = JsonSerializer.SerializeToElement(frame.Snapshot.Players["P1"], Json).GetProperty("objects");
+            if (viewer == "P1")
+                Assert.Empty(objects.GetProperty("SHADOW").GetProperty("untilEndOfTurnEffects").EnumerateArray());
+            else
+                Assert.False(objects.TryGetProperty("SHADOW", out _));
             var fields = WireStrings(JsonSerializer.SerializeToElement(frame, Json)).ToArray();
             Assert.Equal(viewer == "P1", fields.Contains(face));
             Assert.DoesNotContain(fields, s => s.EndsWith(":SHADOW", StringComparison.Ordinal));
