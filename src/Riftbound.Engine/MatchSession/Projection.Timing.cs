@@ -40,25 +40,23 @@ public sealed partial record ResolutionResult
 
     private static Dictionary<string, object?> BuildBattleSnapshotView(
         MatchState state,
-        BattleState battle,
-        string viewerPlayerId)
+        BattleState battle)
     {
         return new Dictionary<string, object?>
         {
             ["isActive"] = battle.IsActive,
             ["battleId"] = battle.BattleId,
             ["battlefieldObjectId"] = battle.BattlefieldObjectId,
-            ["attackerObjectIds"] = VisibleObjectIdsForViewer(state, battle.AttackerObjectIds, viewerPlayerId),
-            ["defenderObjectIds"] = VisibleObjectIdsForViewer(state, battle.DefenderObjectIds, viewerPlayerId),
+            ["attackerObjectIds"] = battle.AttackerObjectIds,
+            ["defenderObjectIds"] = battle.DefenderObjectIds,
             ["participantControllerIds"] = battle.ParticipantControllerIds,
-            ["damageAssignment"] = BuildBattleDamageAssignmentSnapshotView(state, battle, viewerPlayerId)
+            ["damageAssignment"] = BuildBattleDamageAssignmentSnapshotView(state, battle)
         };
     }
 
     private static Dictionary<string, object?> BuildBattleDamageAssignmentSnapshotView(
         MatchState state,
-        BattleState battle,
-        string viewerPlayerId)
+        BattleState battle)
     {
         if (!HasPendingBattleDamageAssignment(state))
         {
@@ -75,92 +73,25 @@ public sealed partial record ResolutionResult
             ["battleId"] = battle.BattleId,
             ["battlefieldId"] = battle.BattlefieldObjectId,
             ["assigningPlayerId"] = BattleDamageAssigningPlayerId(state),
-            ["damagePool"] = BuildVisibleObjectIntMapSnapshotView(state, BattleDamagePoolFor(state, battle), viewerPlayerId),
-            ["legalTargets"] = BuildVisibleBattleDamageLegalTargetsSnapshotView(state, battle, viewerPlayerId),
-            ["existingDamage"] = BuildVisibleObjectIntMapSnapshotView(state, BattleExistingDamageFor(state, battle), viewerPlayerId),
-            ["lethalDamageThreshold"] = BuildVisibleObjectIntMapSnapshotView(state, BattleLethalDamageThresholdFor(state, battle), viewerPlayerId),
-            ["requiredAssignments"] = BuildVisibleBattleRequiredAssignmentsSnapshotView(state, battle, viewerPlayerId)
+            ["damagePool"] = BattleDamagePoolFor(state, battle),
+            ["legalTargets"] = BattleDamageLegalTargetsFor(state, battle),
+            ["existingDamage"] = BattleExistingDamageFor(state, battle),
+            ["lethalDamageThreshold"] = BattleLethalDamageThresholdFor(state, battle),
+            ["requiredAssignments"] = BattleRequiredAssignmentsFor(state, battle)
         };
     }
 
-    private static IReadOnlyDictionary<string, int> BuildVisibleObjectIntMapSnapshotView(
-        MatchState state,
-        IReadOnlyDictionary<string, int> valuesByObjectId,
-        string viewerPlayerId)
-    {
-        var view = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var (objectId, value) in valuesByObjectId)
-        {
-            view[VisibleObjectIdForViewer(state, objectId, viewerPlayerId)] = value;
-        }
-
-        return view;
-    }
-
-    private static IReadOnlyDictionary<string, IReadOnlyList<string>> BuildVisibleBattleDamageLegalTargetsSnapshotView(
-        MatchState state,
-        BattleState battle,
-        string viewerPlayerId)
-    {
-        var view = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        foreach (var (sourceObjectId, targetObjectIds) in BattleDamageLegalTargetsFor(state, battle))
-        {
-            var visibleSourceObjectId = VisibleObjectIdForViewer(state, sourceObjectId, viewerPlayerId);
-            if (!view.TryGetValue(visibleSourceObjectId, out var visibleTargetObjectIds))
-            {
-                visibleTargetObjectIds = [];
-                view[visibleSourceObjectId] = visibleTargetObjectIds;
-            }
-
-            visibleTargetObjectIds.AddRange(VisibleObjectIdsForViewer(state, targetObjectIds, viewerPlayerId));
-        }
-
-        return view.ToDictionary(
-            entry => entry.Key,
-            entry => (IReadOnlyList<string>)entry.Value.Distinct(StringComparer.Ordinal).ToArray(),
-            StringComparer.Ordinal);
-    }
-
-    private static IReadOnlyList<IReadOnlyDictionary<string, object?>> BuildVisibleBattleRequiredAssignmentsSnapshotView(
-        MatchState state,
-        BattleState battle,
-        string viewerPlayerId)
-    {
-        return BattleRequiredAssignmentsFor(state, battle)
-            .Select(assignment =>
-            {
-                var view = new Dictionary<string, object?>(assignment, StringComparer.Ordinal);
-                if (view.TryGetValue("sourceObjectId", out var sourceObjectId)
-                    && sourceObjectId is string sourceObjectIdValue)
-                {
-                    view["sourceObjectId"] = VisibleObjectIdForViewer(state, sourceObjectIdValue, viewerPlayerId);
-                }
-
-                if (view.TryGetValue("legalTargetObjectIds", out var legalTargetObjectIds)
-                    && legalTargetObjectIds is IReadOnlyList<string> targetObjectIds)
-                {
-                    view["legalTargetObjectIds"] = VisibleObjectIdsForViewer(state, targetObjectIds, viewerPlayerId);
-                }
-
-                return (IReadOnlyDictionary<string, object?>)view;
-            })
-            .ToArray();
-    }
-
-    private static Dictionary<string, object?> BuildBattlefieldTaskSnapshotView(
-        MatchState state,
-        BattlefieldTaskState task,
-        string viewerPlayerId)
+    private static Dictionary<string, object?> BuildBattlefieldTaskSnapshotView(BattlefieldTaskState task)
     {
         var view = new Dictionary<string, object?>
         {
-            ["taskId"] = VisibleMetadataIdForViewer(state, task.TaskId, viewerPlayerId),
+            ["taskId"] = task.TaskId,
             ["kind"] = task.Kind,
             ["status"] = task.Status,
             ["reason"] = task.Reason,
             ["battlefieldObjectId"] = task.BattlefieldObjectId,
             ["participantControllerIds"] = task.ParticipantControllerIds,
-            ["participantObjectIds"] = VisibleObjectIdsForViewer(state, task.ParticipantObjectIds, viewerPlayerId),
+            ["participantObjectIds"] = task.ParticipantObjectIds,
             ["actingPlayerId"] = task.ActingPlayerId,
             ["stackItemIds"] = task.StackItemIds
         };
@@ -176,25 +107,11 @@ public sealed partial record ResolutionResult
         return view;
     }
 
-    // 历史绑定只证明当时参与过征服，不能授权查看同一张牌现在的手牌或牌库编号。
-    internal static BattlefieldResolutionState VisibleBattlefieldResolution(
-        MatchState state, BattlefieldResolutionState resolution, string viewer)
-        => resolution with {
-            SourceObjectId = resolution.SourceObjectId is { } source
-                ? VisiblePublicSkillSourceObjectIdForViewer(state, source, viewer) : null,
-            ParticipantObjectIds = resolution.ParticipantObjectIds.Select(id =>
-                VisiblePublicSkillSourceObjectIdForViewer(state, id, viewer)).ToArray()
-        };
-
-    private static Dictionary<string, object?> BuildBattlefieldResolutionSnapshotView(
-        MatchState state,
-        BattlefieldResolutionState resolution,
-        string viewerPlayerId)
+    private static Dictionary<string, object?> BuildBattlefieldResolutionSnapshotView(BattlefieldResolutionState resolution)
     {
-        resolution = VisibleBattlefieldResolution(state, resolution, viewerPlayerId);
         return new Dictionary<string, object?>
         {
-            ["resolutionId"] = VisibleMetadataIdForViewer(state, resolution.ResolutionId, viewerPlayerId),
+            ["resolutionId"] = resolution.ResolutionId,
             ["tick"] = resolution.Tick,
             ["kind"] = resolution.Kind,
             ["reason"] = resolution.Reason,
@@ -208,17 +125,11 @@ public sealed partial record ResolutionResult
         };
     }
 
-    private static Dictionary<string, object?> BuildBattleResolutionSnapshotView(
-        MatchState state,
-        BattleResolutionState resolution,
-        string viewerPlayerId)
+    private static Dictionary<string, object?> BuildBattleResolutionSnapshotView(BattleResolutionState resolution)
     {
-        string[] References(IReadOnlyList<string> ids) => ids.Select(id => resolution.PublicObjectBindings?.Any(b => b.ObjectId == id) == true
-            ? id : VisibleObjectIdForViewer(state, id, viewerPlayerId)!).ToArray();
         return new Dictionary<string, object?>
         {
-            ["resolutionId"] = resolution.PublicObjectBindings?.Any(b => b.ObjectId == resolution.AttackerObjectIds.FirstOrDefault()) == true
-                ? resolution.ResolutionId : VisibleMetadataIdForViewer(state, resolution.ResolutionId, viewerPlayerId),
+            ["resolutionId"] = resolution.ResolutionId,
             ["tick"] = resolution.Tick,
             ["kind"] = resolution.Kind,
             ["reason"] = resolution.Reason,
@@ -226,11 +137,11 @@ public sealed partial record ResolutionResult
             ["attackingPlayerId"] = resolution.AttackingPlayerId,
             ["defendingPlayerId"] = resolution.DefendingPlayerId,
             ["winnerPlayerId"] = resolution.WinnerPlayerId,
-            ["attackerObjectIds"] = References(resolution.AttackerObjectIds),
-            ["defenderObjectIds"] = References(resolution.DefenderObjectIds),
-            ["survivingAttackerObjectIds"] = References(resolution.SurvivingAttackerObjectIds),
-            ["survivingDefenderObjectIds"] = References(resolution.SurvivingDefenderObjectIds),
-            ["destroyedObjectIds"] = References(resolution.DestroyedObjectIds),
+            ["attackerObjectIds"] = resolution.AttackerObjectIds,
+            ["defenderObjectIds"] = resolution.DefenderObjectIds,
+            ["survivingAttackerObjectIds"] = resolution.SurvivingAttackerObjectIds,
+            ["survivingDefenderObjectIds"] = resolution.SurvivingDefenderObjectIds,
+            ["destroyedObjectIds"] = resolution.DestroyedObjectIds,
             ["relatedEventKinds"] = resolution.RelatedEventKinds
         };
     }
@@ -247,7 +158,7 @@ public sealed partial record ResolutionResult
             ["isBlocking"] = queue.IsBlocking,
             ["phase"] = queue.Phase,
             ["activeTaskId"] = activeTask is null
-                ? VisibleMetadataIdForViewer(state, queue.ActiveTaskId, viewerPlayerId)
+                ? queue.ActiveTaskId
                 : VisibleCleanupTaskId(state, activeTask, viewerPlayerId),
             ["tasks"] = queue.Tasks.Select(task => BuildCleanupTaskSnapshotView(state, task, viewerPlayerId)).ToArray(),
             ["metadata"] = new Dictionary<string, object?>
@@ -288,7 +199,7 @@ public sealed partial record ResolutionResult
     {
         if (!ShouldHideCleanupTaskObjectId(state, task, viewerPlayerId))
         {
-            return VisibleMetadataIdForViewer(state, task.TaskId, viewerPlayerId);
+            return task.TaskId;
         }
 
         var ordinal = HiddenStandbyOrdinal(state, task.ObjectId!, task.BattlefieldObjectId, viewerPlayerId);
@@ -486,10 +397,7 @@ public sealed partial record ResolutionResult
             .OrderBy(group => group.Key, StringComparer.Ordinal)
             .ToDictionary(
                 group => group.Key,
-                group => (IReadOnlyList<string>)VisibleObjectIdsForViewer(
-                    state,
-                    group.OrderBy(objectId => objectId, StringComparer.Ordinal),
-                    viewerPlayerId),
+                group => (IReadOnlyList<string>)group.OrderBy(objectId => objectId, StringComparer.Ordinal).ToArray(),
                 StringComparer.Ordinal);
         var scoredByPlayerIds = BattlefieldScoredThisTurnByPlayers(state, battlefield.BattlefieldObjectId);
 
@@ -501,7 +409,7 @@ public sealed partial record ResolutionResult
             ["controllerId"] = battlefield.ControllerId,
             ["status"] = battlefield.Status,
             ["contested"] = battlefield.Contested,
-            ["occupantObjectIds"] = VisibleObjectIdsForViewer(state, battlefield.OccupantObjectIds, viewerPlayerId),
+            ["occupantObjectIds"] = battlefield.OccupantObjectIds,
             ["occupantControllerIds"] = battlefield.OccupantControllerIds,
             ["unitsBySide"] = unitsBySide,
             ["standbyObjectIds"] = visibleStandbyObjectIds,
@@ -613,15 +521,8 @@ public sealed partial record ResolutionResult
         return true;
     }
 
-    // A public captured skill must not disclose a source's later deck object,
-    // including to its owner. An active observation/reveal retains its normal
-    // viewer-specific permission; no deck position is inferred from the skill.
     internal static string VisiblePublicSkillSourceObjectIdForViewer(MatchState state, string objectId, string viewer)
-        => state.PlayerZones.Values.Any(zones => zones.MainDeck.Contains(objectId, StringComparer.Ordinal)
-                || zones.RuneDeck.Contains(objectId, StringComparer.Ordinal))
-            && !CoreRuleEngine.CanViewObservedDeckCard(state, objectId, viewer)
-            && !CoreRuleEngine.IsPubliclyRevealedDeckCard(state, objectId)
-            ? "HIDDEN" : VisibleObjectIdForViewer(state, objectId, viewer);
+        => VisibleObjectIdForViewer(state, objectId, viewer);
 
     internal static string VisibleObjectIdForViewer(
         MatchState state,
@@ -700,7 +601,7 @@ public sealed partial record ResolutionResult
         {
             Source = context.Grant.Source with { ObjectId = sourceObjectId },
             CardNo = sourceIsHidden ? "HIDDEN" : context.Grant.CardNo,
-            StackItemId = sourceIsHidden ? "HIDDEN" : VisibleMetadataIdForViewer(state, context.Grant.StackItemId, viewerPlayerId) ?? context.Grant.StackItemId,
+            StackItemId = sourceIsHidden ? "HIDDEN" : context.Grant.StackItemId,
             Marker = context.Grant.UnitEventOrigin is not null ? "TURN_UNIT_PLAY_GRANT_HASH:" + MatchStateHasher.HashValue(context.Grant)
                 : sourceIsHidden ? "HIDDEN" : context.Grant.Marker,
             UnitEventOrigin = null
@@ -711,51 +612,6 @@ public sealed partial record ResolutionResult
             Unit = context.Unit with { ObjectId = unitObjectId, Generation = unitObjectId == "HIDDEN" ? -1 : context.Unit.Generation },
             UnitCardNo = unitObjectId == "HIDDEN" ? "HIDDEN" : context.UnitCardNo
         };
-    }
-
-    private static IReadOnlyList<string> VisibleObjectIdsForViewer(
-        MatchState state,
-        IEnumerable<string> objectIds,
-        string viewerPlayerId)
-    {
-        return objectIds
-            .Select(objectId => VisibleObjectIdForViewer(state, objectId, viewerPlayerId))
-            .ToArray();
-    }
-
-    internal static string? VisibleMetadataIdForViewer(
-        MatchState state,
-        string? metadataId,
-        string viewerPlayerId)
-    {
-        if (string.IsNullOrWhiteSpace(metadataId))
-        {
-            return metadataId;
-        }
-
-        var visibleId = metadataId;
-        foreach (var hiddenObjectId in HiddenObjectIdsForViewer(state, viewerPlayerId)
-            .OrderByDescending(objectId => objectId.Length)
-            .ThenBy(objectId => objectId, StringComparer.Ordinal))
-        {
-            visibleId = ReplaceObjectId(state, visibleId, hiddenObjectId, "HIDDEN");
-        }
-
-        return visibleId;
-    }
-
-    internal static string ReplaceObjectId(MatchState state, string text, string id, string replacement)
-    {
-        if (text == id) return replacement;
-        var cursor = 0;
-        while (cursor < text.Length)
-        {
-            var start = IndexOfObjectId(state, text, id, cursor);
-            if (start < 0) break;
-            text = string.Concat(text.AsSpan(0, start), replacement.AsSpan(), text.AsSpan(start + id.Length));
-            cursor = start + replacement.Length;
-        }
-        return text;
     }
 
     internal static int IndexOfObjectId(MatchState state, string text, string id, int cursor = 0)
@@ -804,63 +660,8 @@ public sealed partial record ResolutionResult
         return false;
     }
 
-    private static IReadOnlyList<string> HiddenObjectIdsForViewer(
-        MatchState state,
-        string viewerPlayerId)
-    {
-        var hiddenObjectIds = new List<string>();
-        foreach (var (playerId, zones) in state.PlayerZones)
-        {
-            if (!string.Equals(playerId, viewerPlayerId, StringComparison.Ordinal))
-            {
-                hiddenObjectIds.AddRange(zones.Hand);
-                hiddenObjectIds.AddRange(zones.MainDeck);
-                hiddenObjectIds.AddRange(zones.RuneDeck);
-            }
-
-            hiddenObjectIds.AddRange(zones.Battlefields.Where(objectId =>
-                IsHiddenBattlefieldStandbyForViewer(state, objectId, viewerPlayerId)));
-        }
-
-        return hiddenObjectIds
-            .Where(objectId => !string.IsNullOrWhiteSpace(objectId))
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-    }
-
-    private static bool IsHiddenObjectIdForViewer(
-        MatchState state,
-        string objectId,
-        string viewerPlayerId)
-    {
-        if (string.IsNullOrWhiteSpace(objectId))
-        {
-            return false;
-        }
-
-        if (CoreRuleEngine.CanViewObservedDeckCard(state,objectId,viewerPlayerId) || CoreRuleEngine.IsPubliclyRevealedHandCard(state, objectId) || CoreRuleEngine.IsPubliclyRevealedDeckCard(state, objectId)) return false;
-        if (IsHiddenBattlefieldStandbyForViewer(state, objectId, viewerPlayerId))
-        {
-            return true;
-        }
-
-        foreach (var (playerId, zones) in state.PlayerZones)
-        {
-            if (string.Equals(playerId, viewerPlayerId, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (zones.Hand.Contains(objectId, StringComparer.Ordinal)
-                || zones.MainDeck.Contains(objectId, StringComparer.Ordinal)
-                || zones.RuneDeck.Contains(objectId, StringComparer.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    private static bool IsHiddenObjectIdForViewer(MatchState state, string objectId, string viewer)
+        => state.CardObjects.TryGetValue(objectId, out var card) && ProjectedObjectIds.IsPrivate(state, viewer, objectId, card);
 
     private static string EffectiveFieldControllerId(
         MatchState state,
@@ -1023,7 +824,10 @@ public sealed partial record ResolutionResult
     }
 
     public static IReadOnlyDictionary<string, ActionPromptDto> BuildPrompts(MatchState state)
-        => DeferredResolutionViews.Build(state, BuildPromptsCore);
+        => DeferredResolutionViews.Build(state, current => BuildPromptsCore(current).ToDictionary(
+            pair => pair.Key,
+            pair => new ProjectedObjectIds(CoreRuleEngine.VisibleRuleChoiceState(current, pair.Key), pair.Key).Project(pair.Value),
+            StringComparer.Ordinal));
 
     private static IReadOnlyDictionary<string, ActionPromptDto> BuildPromptsCore(MatchState state)
     {

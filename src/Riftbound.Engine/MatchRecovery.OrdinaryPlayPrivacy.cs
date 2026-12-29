@@ -7,21 +7,13 @@ public static partial class MatchRecoveryValidator
     {
         if (view.SnapshotTick != state.Tick) return;
         foreach (var skill in state.StackItems.Where(i => i.TimingAlias is not null || i.UnitEvent?.Origin?.ArmamentGranted == true || i.StandbyObserver is not null
-            || i.SourceConfirmed
-                && !CoreRuleEngine.HasHistoricalPublicDamageSource(state, i)))
+            || i.SourceConfirmed))
         {
-            // This expectation comes from authoritative zones and disclosure
-            // permissions, never from the production snapshot being validated.
-            var privateOwners = state.PlayerZones.Where(p => p.Value.Hand.Contains(skill.SourceObjectId)
-                || p.Value.MainDeck.Contains(skill.SourceObjectId) || p.Value.RuneDeck.Contains(skill.SourceObjectId))
-                .Select(p => p.Key).ToArray();
-            if (privateOwners.Length == 0) continue;
-            var hidden = privateOwners.Any(p => p != view.PlayerId)
-                && !CoreRuleEngine.CanViewObservedDeckCard(state, skill.SourceObjectId, view.PlayerId)
-                && !CoreRuleEngine.IsPubliclyRevealedHandCard(state, skill.SourceObjectId)
-                && !CoreRuleEngine.IsPubliclyRevealedDeckCard(state, skill.SourceObjectId);
+            if (ResolutionResult.ResolveObjectLocation(state, skill.SourceObjectId)?.Zone is not ("HAND" or "MAIN_DECK" or "RUNE_DECK")) continue;
+            var ids = new ProjectedObjectIds(state, view.PlayerId);
+            var hidden = ids.Hidden(skill.SourceObjectId);
             var rows = (view.Snapshot.Stack ?? []).Where(row => TryReadObjectString(row, "stackItemId", out var id)
-                && id == skill.StackItemId).ToArray();
+                && id == ids.Text(skill.StackItemId)).ToArray();
             if (rows.Length != 1) {
                 errors.Add($"snapshot for {view.PlayerId} ordinary play skill {skill.StackItemId} requires one exact stack row");
                 continue;

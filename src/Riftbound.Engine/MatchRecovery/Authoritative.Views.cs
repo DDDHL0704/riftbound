@@ -8,30 +8,32 @@ namespace Riftbound.Engine;
 public static partial class MatchRecoveryValidator
 {
 
-    private static void ValidateLocationDamageViews(IReadOnlyList<object?> items, MatchState state, List<string> errors, string label)
+    private static void ValidateLocationDamageViews(IReadOnlyList<object?> items, MatchState state, string viewer, List<string> errors, string label)
     {
+        if (state.StackItems.Count == 0) return;
+        var ids = new ProjectedObjectIds(state, viewer);
         foreach (var item in state.StackItems)
         {
-            var projected = items.FirstOrDefault(payload => TryReadObjectString(payload, "stackItemId", out var id) && id == item.StackItemId);
+            var projected = items.FirstOrDefault(payload => TryReadObjectString(payload, "stackItemId", out var id) && id == ids.Text(item.StackItemId));
             try
             {
                 var json = JsonSerializer.SerializeToElement(projected);
                 var context = json.ValueKind == JsonValueKind.Object && json.TryGetProperty("damageDistribution", out var value)
                     ? value.Deserialize<DamageDistributionContext>(new JsonSerializerOptions(JsonSerializerDefaults.Web)) : null;
-                if (MatchStateHasher.HashValue(context) != MatchStateHasher.HashValue(item.DamageDistribution))
+                if (MatchStateHasher.HashValue(context) != MatchStateHasher.HashValue(item.DamageDistribution is { } damage ? ids.Project(damage) : null))
                     errors.Add($"{label} distributed damage context differs from authoritative state");
             }
             catch (JsonException) { errors.Add($"{label} invalid distributed damage context"); }
         }
         foreach (var item in state.StackItems.Where(item => item?.LocationDamage is not null))
         {
-            var projected = items.FirstOrDefault(payload => TryReadObjectString(payload, "stackItemId", out var id) && id == item.StackItemId);
+            var projected = items.FirstOrDefault(payload => TryReadObjectString(payload, "stackItemId", out var id) && id == ids.Text(item.StackItemId));
             try
             {
                 var json = JsonSerializer.SerializeToElement(projected);
                 var context = json.ValueKind == JsonValueKind.Object && json.TryGetProperty("locationDamage", out var value)
                     ? value.Deserialize<LocationDamageContext>(new JsonSerializerOptions(JsonSerializerDefaults.Web)) : null;
-                if (MatchStateHasher.HashValue(context) != MatchStateHasher.HashValue(item.LocationDamage))
+                if (MatchStateHasher.HashValue(context) != MatchStateHasher.HashValue(ids.Project(item.LocationDamage!)))
                     errors.Add($"{label} per-location damage context differs from authoritative state");
             }
             catch (JsonException) { errors.Add($"{label} invalid per-location damage context"); }
@@ -457,6 +459,7 @@ public static partial class MatchRecoveryValidator
     private static void ValidateDelayedSkillViews(SnapshotDto snapshot, MatchState state, List<string> errors,
         string viewerPlayerId)
     {
+        ProjectedObjectIds? ids = null;
         void Check(IReadOnlyList<object?> payloads, bool queue)
         {
             var count = queue ? state.TriggerQueue.Count : state.StackItems.Count;
@@ -489,8 +492,9 @@ public static partial class MatchRecoveryValidator
                 var expected = trigger is not null
                     ? ResolutionResult.BuildTriggerQueueItemSnapshotView(state, trigger, viewerPlayerId)
                     : ResolutionResult.BuildStackItemSnapshotView(state, item!, viewerPlayerId);
+                ids ??= new ProjectedObjectIds(state, viewerPlayerId);
                 var actual = JsonSerializer.SerializeToElement(payload, JsonSerializerOptions.Web);
-                if (!JsonElement.DeepEquals(actual, JsonSerializer.SerializeToElement(expected, JsonSerializerOptions.Web)))
+                if (!JsonElement.DeepEquals(actual, JsonSerializer.SerializeToElement(ids.Project(expected), JsonSerializerOptions.Web)))
                     errors.Add($"public captured delayed skill at index {i} differs from authoritative state");
             }
         }

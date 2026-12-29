@@ -1969,7 +1969,7 @@ public sealed partial record ResolutionResult(
             ? VisiblePublicSkillSourceObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId)
             : hiddenSource ? "HIDDEN" : item.SimpleActivation is not null || item.TimingAlias is not null || item.UnitEvent is not null || item.StandbyObserver is not null || CoreRuleEngine.IsParsedUnitHeldContext(item.HeldContext) || item.TargetedPowerAbility is not null || item.NativeUnitActivation is not null || item.BombRebuild is not null || item.EndAbility is not null || item.InsightContext is { Kind: "EXHAUSTED" } || item.UnitConquestReturn is not null || item.UnitBattleWinDraw is not null || item.LegendBattleWinDraw is not null || item.KhazixBattleWin is not null || item.DravenBattleWinScore is not null || item.DravenBattleDeathScore is not null || item.DrawHandThreshold is not null || item.Tempered is not null
             || item.ConquestToken is not null || item.RecastContext is not null || item.SourceUnitTokens is not null || item.NamedUnitSwap is not null || item.ReadyObjectTrigger is not null || item.SourceReadied is not null || item.BeginningRune is not null || item.LastBreathUnitCreation is not null || item.LastBreathRuneCall is not null || item.LastBreathDraw is not null || item.LastBreathBattlefieldDamage is not null || item.DelayedControlLoss is not null || item.DelayedEmpower is not null || item.EmpowerOtherObserver is not null || item.OutsideHandPlayObserver is not null || item.HighCostPlayObserver is not null || item.SourceBoonMight is not null || item.ConquestSource is not null || item.TemporaryActivation is not null || item.BorrowedExhaust is not null || item.SelfMovement is not null || item.EmpowerActivation is not null || item.SelfMightActivation is not null || item.RecycleMightActivation is not null || item.MightySkill is not null || item.HandDiscardObserver is not null || item.DeathObserver is not null || item.MovementObserver is not null || item.FieldContext?.Kind is CoreRuleEngine.BombDestructionKind or CoreRuleEngine.EmpoweredBanishKind or CoreRuleEngine.AttackAreaDamageKind or CoreRuleEngine.AttackMightDamageKind or CoreRuleEngine.CombatMightDamageKind or CoreRuleEngine.CombatKeywordDoubleKind or CoreRuleEngine.SelfActionPowerKind or CoreRuleEngine.EmpoweredAttackDestroyKind or CoreRuleEngine.AttackWeaponDamageKind or CoreRuleEngine.AttackRallyKind or CoreRuleEngine.DisarmKind or CoreRuleEngine.PaidUnitStunKind or CoreRuleEngine.PaidUnitDestroyKind or CoreRuleEngine.StunReadyPowerKind or CoreRuleEngine.StunMoveSourceKind or CoreRuleEngine.StunBoonKind or CoreRuleEngine.EquipmentDeathReturnKind or "RECYCLE_BOON"
-            || item.SourceConfirmed && !CoreRuleEngine.HasHistoricalPublicDamageSource(state, item)
+            || item.SourceConfirmed
             ? VisibleObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId) : item.SourceObjectId;
         var view = new Dictionary<string, object?>
         {
@@ -1979,7 +1979,7 @@ public sealed partial record ResolutionResult(
             ["sourceVisibility"] = sourceId == "HIDDEN" ? "HIDDEN" : "VISIBLE",
             ["effectKind"] = hiddenSource ? "HIDDEN" : item.EffectKind,
             ["cardNo"] = hiddenSource ? "HIDDEN" : item.CardNo,
-            ["targetObjectIds"] = VisibleObjectIdsForViewer(state, item.TargetObjectIds, viewerPlayerId),
+            ["targetObjectIds"] = item.TargetObjectIds,
             ["targetValidity"] = CurrentTargetValidityForViewer(state, item, viewerPlayerId),
             ["damageAmount"] = item.DamageAmount
         };
@@ -1999,7 +1999,7 @@ public sealed partial record ResolutionResult(
             view["completedModeExecutions"] = item.CompletedModeExecutions;
             view["modeExecutions"] = modes.Select((mode, index) => new Dictionary<string, object?> {
                 ["index"] = index, ["mode"] = mode.Mode, ["effectKind"] = mode.Execution.EffectKind,
-                ["targetObjectIds"] = VisibleObjectIdsForViewer(state, mode.Execution.TargetObjectIds, viewerPlayerId),
+                ["targetObjectIds"] = mode.Execution.TargetObjectIds,
                 ["targetValidity"] = CurrentTargetValidityForViewer(state, item with
                 {
                     EffectKind = mode.Execution.EffectKind,
@@ -2015,7 +2015,7 @@ public sealed partial record ResolutionResult(
             {
                 var row = new Dictionary<string, object?> {
                     ["index"] = index, ["effectKind"] = execution.EffectKind,
-                    ["targetObjectIds"] = VisibleObjectIdsForViewer(state, execution.TargetObjectIds, viewerPlayerId),
+                    ["targetObjectIds"] = execution.TargetObjectIds,
                     ["targetValidity"] = CurrentTargetValidityForViewer(state, item with
                     {
                         EffectKind = execution.EffectKind,
@@ -2462,13 +2462,20 @@ public sealed partial record ResolutionResult(
             return redacted;
         }
 
+        // Both seats see the same derived stats. Share only those numbers within this snapshot build.
+        var stats = ActionPromptBuilder.OncePerPrompt(state,
+            static _ => new Dictionary<string, (int Power, bool Immune)>(StringComparer.Ordinal));
+        if (!stats.TryGetValue(objectId, out var current))
+            stats[objectId] = current = (SnapshotEffectivePower(state, cardObject, location),
+                DamageImmunityRules.CannotTakeDamage(state, cardObject));
+
         var view = new Dictionary<string, object?>
         {
             ["objectId"] = cardObject.ObjectId,
             ["damage"] = cardObject.Damage,
             ["power"] = cardObject.Power,
             ["basePower"] = ResolveBasePower(cardObject),
-            ["effectivePower"] = SnapshotEffectivePower(state, cardObject, location),
+            ["effectivePower"] = current.Power,
             ["untilEndOfTurnPowerModifier"] = cardObject.UntilEndOfTurnPowerModifier,
             ["isExhausted"] = cardObject.IsExhausted,
             ["isFaceDown"] = cardObject.IsFaceDown,
@@ -2496,9 +2503,8 @@ public sealed partial record ResolutionResult(
             view["damageMarkedByPlayerIds"] = damageMarkers.ToArray();
         if (cardObject.MovementCountThisTurn > 0)
             view["movementCountThisTurn"] = cardObject.MovementCountThisTurn;
-        var cannotTakeDamage = DamageImmunityRules.CannotTakeDamage(state, cardObject);
-        if (cardObject.MovementCountThisTurn > 0 || cannotTakeDamage)
-            view["cannotTakeDamage"] = cannotTakeDamage;
+        if (cardObject.MovementCountThisTurn > 0 || current.Immune)
+            view["cannotTakeDamage"] = current.Immune;
         if (cardObject.IsFaceDown && CoreRuleEngine.CanInspectFaceDown(state, objectId, viewerPlayerId))
         {
             view["canInspectFaceDown"] = true;

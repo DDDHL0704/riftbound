@@ -541,7 +541,7 @@ public sealed partial record ResolutionResult
             entry => (object?)BuildPlayerSnapshotView(state, readyPlayers, viewerPlayerId, entry.Key),
             StringComparer.Ordinal);
 
-        return new SnapshotDto(
+        var snapshot = new SnapshotDto(
             state.Tick,
             state.TurnNumber,
             state.ActivePlayerId,
@@ -562,15 +562,15 @@ public sealed partial record ResolutionResult
                 ["destroyedUnitOwnerIdsThisTurn"] = state.DestroyedUnitOwnerIdsThisTurn,
                 ["turnWindow"] = BuildTurnWindowSnapshotView(state.TurnWindow),
                 ["spellDuel"] = BuildSpellDuelSnapshotView(state.SpellDuelState),
-                ["battle"] = BuildBattleSnapshotView(state, state.BattleState, viewerPlayerId),
+                ["battle"] = BuildBattleSnapshotView(state, state.BattleState),
                 ["battleResolutions"] = state.BattleResolutions
-                    .Select(resolution => BuildBattleResolutionSnapshotView(state, resolution, viewerPlayerId))
+                    .Select(BuildBattleResolutionSnapshotView)
                     .ToArray(),
                 ["battlefieldTasks"] = state.BattlefieldTasks
-                    .Select(task => BuildBattlefieldTaskSnapshotView(state, task, viewerPlayerId))
+                    .Select(BuildBattlefieldTaskSnapshotView)
                     .ToArray(),
                 ["battlefieldResolutions"] = state.BattlefieldResolutions
-                    .Select(resolution => BuildBattlefieldResolutionSnapshotView(state, resolution, viewerPlayerId))
+                    .Select(BuildBattlefieldResolutionSnapshotView)
                     .ToArray(),
                 ["pendingTaskQueue"] = BuildPendingTaskQueueSnapshotView(state, state.PendingTaskQueue, viewerPlayerId),
                 ["pendingPayment"] = BuildPendingPaymentSnapshotView(state, CoreRuleEngine.VisiblePendingPayment(state), viewerPlayerId),
@@ -608,6 +608,7 @@ public sealed partial record ResolutionResult
             QueuedDeck = includePrivatePool ? state.SessionOptions?.MatchmakingDecks?.GetValueOrDefault(viewerPlayerId) : null,
             RewindAllowed = state.SessionOptions?.RewindAllowed == true
         };
+        return new ProjectedObjectIds(state, viewerPlayerId).Project(snapshot);
     }
 
     private static Dictionary<string, object?> WithPublicChoices(MatchState state, Dictionary<string, object?> timing)
@@ -700,7 +701,7 @@ public sealed partial record ResolutionResult
         bool VisibleStandby(string id) => viewingObjects?.Contains(id)
             ?? !IsHiddenBattlefieldStandbyForViewer(state, id, viewerPlayerId);
         IReadOnlyList<string> Occupants(IEnumerable<string> ids) => viewingObjects is null
-            ? VisibleObjectIdsForViewer(state, ids, viewerPlayerId) : ids.Where(viewingObjects.Contains).ToArray();
+            ? ids.ToArray() : ids.Where(viewingObjects.Contains).ToArray();
 
         var pendingTaskKinds = state.PendingCleanupTasks
             .Where(task => string.Equals(task.BattlefieldObjectId, battlefield.BattlefieldObjectId, StringComparison.Ordinal))

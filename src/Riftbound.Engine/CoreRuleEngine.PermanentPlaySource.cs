@@ -34,7 +34,7 @@ public sealed partial class CoreRuleEngine
                     SourceDependencyObjectIds = effect.SourceDependencyObjectIds?.Select(id => id == source ? "HIDDEN" : id).ToArray() };
             if (effect.Scope != "GLOBAL") return effect;
             // A turn-wide row has no source field. Its text can still name one.
-            var text = ResolutionResult.VisibleMetadataIdForViewer(state, effect.EffectId, viewer)!;
+            var text = new ProjectedObjectIds(state, viewer).Text(effect.EffectId);
             return text == effect.EffectId ? effect : effect with { EffectId = $"{text}:{effect.Sequence}" };
         }).ToArray();
 

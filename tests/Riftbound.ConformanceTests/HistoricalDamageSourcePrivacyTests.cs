@@ -15,7 +15,7 @@ public sealed class HistoricalDamageSourcePrivacyTests
     [InlineData("different-printing")]
     [InlineData("initial-amount")]
     [InlineData("missing-context")]
-    public async Task OnlyAValidatedOldGenerationDamageSourceKeepsItsPublicIdentity(string mutation)
+    public async Task ValidatedDamageKeepsItsOriginalGenerationWithoutNamingTheReturnedCard(string mutation)
     {
         var initial = AttackDamageDistributionTests.Position();
         foreach (var id in new[] { "ENEMY2", "ENEMY3" })
@@ -47,9 +47,9 @@ public sealed class HistoricalDamageSourcePrivacyTests
         Assert.True(context.Source.Generation < currentGeneration);
         var hash = MatchStateHasher.Hash(driver.State);
         foreach (var viewer in new[] { "P1", "P2" })
-            Assert.Equal("HOST", Assert.IsType<Dictionary<string, object?>>(
+            Assert.Equal(viewer == "P1" ? "HOST" : "HIDDEN", Assert.IsType<Dictionary<string, object?>>(
                 Assert.Single(ResolutionResult.BuildSnapshots(driver.State)[viewer].Stack))["sourceObjectId"]);
-        Assert.Equal("HOST", Assert.IsType<Dictionary<string, object?>>(
+        Assert.Equal("HIDDEN", Assert.IsType<Dictionary<string, object?>>(
             Assert.Single(ResolutionResult.BuildSpectatorSnapshot(driver.State).Stack))["sourceObjectId"]);
         var opponent = JsonSerializer.SerializeToElement(ResolutionResult.BuildSnapshots(driver.State)["P2"],
             new JsonSerializerOptions(JsonSerializerDefaults.Web));

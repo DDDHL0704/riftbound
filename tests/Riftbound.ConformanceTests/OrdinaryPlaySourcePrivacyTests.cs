@@ -126,7 +126,7 @@ public sealed class OrdinaryPlaySourcePrivacyTests
         var state = Relocate(run.State, player, zone);
         var hash = MatchStateHasher.Hash(state);
         foreach (var viewer in new[] { "P1", "P2" })
-            AssertFace(ResolutionResult.BuildSnapshots(state)[viewer], zone is "HAND" or "MAIN_DECK" && viewer != player ? "HIDDEN" : "SOURCE", player);
+            AssertFace(ResolutionResult.BuildSnapshots(state)[viewer], zone == "MAIN_DECK" || zone == "HAND" && viewer != player ? "HIDDEN" : "SOURCE", player);
         AssertFace(ResolutionResult.BuildSpectatorSnapshot(state), zone is "HAND" or "MAIN_DECK" ? "HIDDEN" : "SOURCE", player);
         Assert.Equal(hash, MatchStateHasher.Hash(state));
     }
