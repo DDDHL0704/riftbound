@@ -110,7 +110,7 @@ public sealed class OfficialEffectReplayTests
                 Power = 6, UntilEndOfTurnPowerModifier = 2, UntilEndOfTurnEffects = ["OLD"], IsExhausted = true } } };
         var opened = await ResolveParent(setup, ["UNIT"]);
         Assert.Equal("P2", opened.State.PendingEffectPlay!.PlayerId);
-        Assert.Contains("UNIT", opened.State.PlayerZones["P2"].Banished);
+        Assert.Equal("STACK", opened.State.ObjectLocations["UNIT"].Zone);
         Assert.Equal(0, opened.State.CardObjects["UNIT"].Damage);
         var state = opened.State with { RunePools = new Dictionary<string, RunePool>(opened.State.RunePools) { ["P2"] = new(1, 1) } };
         var command = new PlayCardCommand("UNIT", "SFD·143/221", [], OptionalCosts: [HasteOptionalCostNames.HasteReady]);
@@ -128,7 +128,7 @@ public sealed class OfficialEffectReplayTests
         Assert.False(result.State.CardObjects["UNIT"].IsExhausted);
         Assert.Equal(0, result.State.RunePools["P2"].Mana);
         Assert.Equal(0, result.State.RunePools["P2"].TotalPower);
-        Assert.Equal(setup.CardObjects["UNIT"].ObjectGeneration + 2, result.State.CardObjects["UNIT"].ObjectGeneration);
+        Assert.Equal(setup.CardObjects["UNIT"].ObjectGeneration + 3, result.State.CardObjects["UNIT"].ObjectGeneration);
     }
 
     [Fact]

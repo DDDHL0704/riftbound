@@ -21,7 +21,7 @@ public sealed class VenTimeFissureTests
         var pending = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
         Assert.Equal(player, pending.PlayerId); Assert.Equal("ORIGINAL_LOCATION", pending.DestinationPolicy);
         Assert.True(pending.IgnoreBaseMana); Assert.True(pending.IgnoreBasePower); Assert.False(pending.IgnoreAllCosts);
-        Assert.Contains(target, game.State.PlayerZones[player].Banished); Assert.Equal(1, game.State.CardObjects[target].ObjectGeneration);
+        Assert.Equal("STACK", game.State.ObjectLocations[target].Zone); Assert.Equal(2, game.State.CardObjects[target].ObjectGeneration);
         var destination = battlefield ? "BATTLEFIELD:" + field : "BASE";
         var choices = Assert.Single(game.PromptFor(player).Candidates!, c => c.Action == CommandTypes.PlayCard);
         Assert.Equal([destination], choices.Destinations!.Select(d => d.Id));
@@ -35,7 +35,7 @@ public sealed class VenTimeFissureTests
         Assert.Equal(0, quote.Cost.GenericPower + quote.Cost.PowerByTrait.Values.Sum());
         await game.Act(player, play);
         Assert.Null(game.State.PendingEffectPlay); Assert.Equal(pool, game.State.RunePools[player]);
-        Assert.Equal(2, game.State.CardObjects[target].ObjectGeneration);
+        Assert.Equal(3, game.State.CardObjects[target].ObjectGeneration);
         Assert.Equal(player, game.State.CardObjects[target].ControllerId);
         Assert.Equal(battlefield ? field : null, game.State.ObjectLocations[target].BattlefieldObjectId);
         Assert.Contains("UNIT", game.State.PlayerZones["P1"].Graveyard); await game.Replay();
@@ -72,13 +72,13 @@ public sealed class VenTimeFissureTests
         await game.Act("P1", new PlayCardCommand("FLASH", "OGS·011/024", ["ENEMY"])); await game.Top();
         Assert.Contains("ENEMY", game.State.PlayerZones["P1"].Base);
         await game.Act("P1", new PlayCardCommand("UNIT", Spell, ["ENEMY"])); await game.Top();
-        var pending = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
-        Assert.Equal("P2", pending.PlayerId);
+        Assert.Null(game.State.PendingEffectPlay);
+        Assert.Contains(game.Events(), e => e.Event.Kind == "EFFECT_PLAY_RETURNED"
+            && Equals(e.Event.Payload.GetValueOrDefault("playerId"), "P2"));
         Assert.DoesNotContain(game.PromptFor("P2").Candidates ?? [], candidate => candidate.Action == CommandTypes.PlayCard && candidate.Enabled);
         await Reject(game.State, "P2", new PlayCardCommand("ENEMY", "OGN·219/298", [], Destination: "BASE"));
         await Reject(game.State, "P2", new PlayCardCommand("ENEMY", "OGN·219/298", [], Destination: "BASE:P1"));
         await Reject(game.State, "P2", new PlayCardCommand("ENEMY", "OGN·219/298", [], Destination: "BATTLEFIELD:OTHER"));
-        await game.Act("P2", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
         Assert.Contains("ENEMY", game.State.PlayerZones["P2"].Banished);
         Assert.DoesNotContain("ENEMY", game.State.PlayerZones["P1"].Base);
         Assert.DoesNotContain("ENEMY", game.State.PlayerZones["P2"].Base);
