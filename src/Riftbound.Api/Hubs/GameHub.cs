@@ -1359,16 +1359,20 @@ public sealed partial class GameHub(
             if (!IsCurrentConnectionAuthenticated(out _))
                 return RejectedMatchmakingStatus(normalizedPlayerId, ErrorCodes.AuthenticationRequired, "匹配需要先完成身份认证。");
             var current = queueResult.ReadCurrent();
-            // A pairing or tournament removal that overtook the queued push owns the group notification.
-            callerPush = current.State == MatchmakingStates.Matched && !queueResult.CreatedMatch
-                || current.State == MatchmakingStates.Idle && queueResult.State == MatchmakingStates.Queued
+            // An overtaking match already notified the group. Send IDLE with the final receipt below.
+            callerPush = current.State == MatchmakingStates.Idle
+                || current.State == MatchmakingStates.Matched && !queueResult.CreatedMatch
                 ? Task.CompletedTask
                 : Clients.Caller.Matchmaking(MatchmakingMessage(current, normalizedPlayerId));
         }
         await callerPush;
         if (!IsCurrentConnectionAuthenticated(out _))
             return RejectedMatchmakingStatus(normalizedPlayerId, ErrorCodes.AuthenticationRequired, "匹配需要先完成身份认证。");
-        return MatchmakingStatusFor(queueResult.ReadCurrent(), normalizedPlayerId);
+        // Another page can enter a room during either push and clear the queue without notifying this page.
+        var receipt = queueResult.ReadCurrent();
+        if (receipt.State == MatchmakingStates.Idle)
+            await Clients.Caller.Matchmaking(MatchmakingMessage(receipt, normalizedPlayerId));
+        return MatchmakingStatusFor(receipt, normalizedPlayerId);
     }
 
     public Task<MatchmakingStatusDto> CancelMatchmaking(string playerId) =>

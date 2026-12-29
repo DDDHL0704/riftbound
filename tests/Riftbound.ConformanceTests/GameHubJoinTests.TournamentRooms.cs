@@ -1,10 +1,13 @@
 using System.Text.Json;
 using System.Threading.Channels;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
 using Riftbound.Api.Hubs;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
+using Riftbound.Persistence;
 using Xunit;
 
 namespace Riftbound.ConformanceTests;
@@ -1094,7 +1097,7 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
-    public async Task TournamentCleanupOwnsThePushWhileEnqueueIsPublishingPresence()
+    public async Task TournamentCleanupAndIdleReceiptBothNotifyTheEnqueuingPage()
     {
         var fixture = new SocialLobbyFixture();
         var (host, id, _) = await RegisterQueueTournament(fixture);
@@ -1114,7 +1117,77 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(MatchmakingStates.Idle, receipt.State);
         var message = Assert.Single(fixture.Events.MatchmakingMessages, m => m.PlayerId == "alice");
         Assert.Equal(MatchmakingStates.Idle, Assert.IsType<MatchmakingStatusDto>(message.Payload).State);
-        Assert.Empty(tab.Clients.CallerClient.MatchmakingMessages);
+        Assert.Equal(receipt, Assert.Single(tab.Clients.CallerClient.MatchmakingMessages).Payload);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task MatchmakingIdleReceiptPushesIdleAfterAnotherPageEntersARoom(bool ranked, bool sendingQueued)
+    {
+        var fixture = new SocialLobbyFixture();
+        var (alice, _) = await fixture.Register("alice");
+        if (ranked) await fixture.CompleteRecordedMatchesAsync("alice");
+        await fixture.Sessions.GetOrCreatePlayerRoomAsync("RB-OTHER-TAB", default);
+        var pause = new PausedStoreOperation();
+        var tab = fixture.Connect("queue", sendingQueued ? _ => pause.WaitAsync(default).AsTask() : null);
+        Assert.True((await tab.Hub.SignIn("alice", SocialLobbyFixture.Key)).Authenticated);
+        if (!sendingQueued) fixture.Events.BeforeFlush = () => pause.WaitAsync(default).AsTask();
+        var deck = await QueueDeckAsync();
+        var enqueue = ranked ? tab.Hub.EnqueueRankedMatchmaking("alice", deck) : tab.Hub.EnqueueMatchmaking("alice", deck);
+        try
+        {
+            await pause.Started.Task.WaitAsync(HangLimit);
+            fixture.Events.BeforeFlush = null;
+            await alice.JoinRoom("RB-OTHER-TAB", "alice").WaitAsync(HangLimit);
+        }
+        finally { pause.Continue.TrySetResult(); }
+        var receipt = await enqueue.WaitAsync(HangLimit);
+        Assert.Equal(MatchmakingStates.Idle, receipt.State);
+        Assert.Equal(receipt, tab.Clients.CallerClient.MatchmakingMessages.LastOrDefault()?.Payload);
+    }
+
+    [Fact]
+    public async Task TournamentCleanupChecksTheNextPlayerEvenWhenTheStoreIsUnavailable()
+    {
+        var run = await CreateTournamentRoom(false, new TournamentRoomJournal());
+        var state = Assert.IsType<TournamentState>(await run.Store.FindAsync(run.TournamentId, default));
+        var sessions = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        var queue = new InMemoryMatchmakingQueue(sessions);
+        Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync("alice", "a", default)).State);
+        using (await sessions.AccountOperations.BeginAsync(default, "alice"))
+            Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync("bob", "b", default)).State);
+
+        // A closed data source fails every recheck before opening a connection, regardless of pairing order.
+        var source = NpgsqlDataSource.Create("Host=localhost");
+        await source.DisposeAsync();
+        var store = new PostgresTournamentStore(source);
+        var results = new InMemoryMatchResultStore();
+        var log = new CleanupLog();
+        var service = new TournamentHubService(store, new TournamentService(store, run.Accounts, run.Decks, TimeProvider.System),
+            new TournamentRoomService(store, sessions), sessions, results, new MatchTournamentAdjudicationService(results, TimeProvider.System),
+            new PlayerConnections(), new LobbyHubContext(new RecordingHubClients(), new RecordingGroupManager()),
+            TimeProvider.System, log, quick: queue);
+        await using var sends = new ClientSends(log);
+        await service.ReleaseWaitingPlayersAsync(state, sends);
+        foreach (var player in new[] { "alice", "bob" })
+        {
+            Assert.True(queue.IsWaiting(player));
+            Assert.Single(log.Warnings, line => line.Contains(player) && line.Contains(state.Id.ToString()));
+        }
+    }
+
+    private sealed class CleanupLog : ILogger<TournamentHubService>
+    {
+        internal List<string> Warnings { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel level) => true;
+        public void Log<TState>(LogLevel level, EventId id, TState state, Exception? exception, Func<TState, Exception?, string> format)
+        {
+            if (level == LogLevel.Warning && exception is ObjectDisposedException) Warnings.Add(format(state, exception));
+        }
     }
 
     private static async Task<Dictionary<string, GameHub>> JoinTournamentPlayers(TournamentRoomRun run, TournamentHubRun tournament)

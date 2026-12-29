@@ -381,14 +381,22 @@ public sealed class TournamentHubService(
     }
 
     // Wait for in-flight admissions only after releasing the pairing and table locks.
-    private async Task ReleaseWaitingPlayersAsync(TournamentState state, ClientSends sends)
+    internal async Task ReleaseWaitingPlayersAsync(TournamentState state, ClientSends sends)
     {
         if (state.Status != TournamentStatus.Running) return;
         foreach (var pairing in state.Pairings.Where(pair => IsPending(state, pair)))
         foreach (var handle in PlayersFor(state, pairing))
         {
-            await ReleaseAsync(quick, handle, false);
-            await ReleaseAsync(ranked, handle, true);
+            try
+            {
+                await ReleaseAsync(quick, handle, false);
+                await ReleaseAsync(ranked, handle, true);
+            }
+            catch (Exception exception)
+            {
+                logger.LogWarning(exception, "Could not remove {PlayerId} from matchmaking for tournament {TournamentId}",
+                    handle, state.Id);
+            }
         }
 
         async Task ReleaseAsync(IMatchmakingQueue? queue, string handle, bool isRanked)
