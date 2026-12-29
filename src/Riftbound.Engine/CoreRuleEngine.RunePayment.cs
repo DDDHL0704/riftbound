@@ -15,7 +15,8 @@ public sealed partial class CoreRuleEngine
         return payment.PaymentWindow switch
         {
             TriggerCostWindow or TriggerPaymentWindow when item is not null => TriggerCostPaymentPlan(state, payment, item),
-            TriggerTargetCostWindow when item is not null => TriggerTargetPaymentPlan(CurrentTriggerPayment(state, payment), item),
+            // CN 809.1.d：单独确认的法盾费也属于该技能。
+            TriggerTargetCostWindow when item is not null => TriggerTargetPaymentPlan(state, CurrentTriggerPayment(state, payment), item),
             TemperedPaymentWindow when item is not null && TemperedGear(state, item, out _, out var profile)
                 => TemperedPaymentPlan(state, item, profile, payment.PaymentId),
             _ => BuildPendingPaymentPlan(payment, payment.PlayerId)
@@ -57,6 +58,15 @@ public sealed partial class CoreRuleEngine
                 state.PlayerExperience.GetValueOrDefault(payment.PlayerId), state).Accepted;
     }
 
+    private static bool CanRecycleForPayment(MatchState state, PendingPaymentState payment, int count)
+    {
+        var plan = PendingPaymentPlan(state, payment);
+        return count <= PowerShortfall(plan, UsablePool(state, payment, plan))
+            // 保留旧命令回收符文付清整笔法盾的路径，面板只列默认付法所缺的符文。
+            || payment.PaymentWindow == TriggerTargetCostWindow && plan.PowerPurpose == PowerPaymentPurpose.Equipment
+                && count == PowerShortfall(plan, state.RunePools.GetValueOrDefault(payment.PlayerId, RunePool.Empty));
+    }
+
     // CN 445.2.c, 430.3: the runes that bring such a payment closer when recycled, so none of another color for a colored
     // cost and none once the pool covers it. Runes that pay it together come first, exhausted ones before those that can
     // still make mana.
@@ -76,6 +86,8 @@ public sealed partial class CoreRuleEngine
             pool = With(action);
             together.Add(action);
         }
+        if (payment.PaymentWindow == TriggerTargetCostWindow && plan.PowerPurpose == PowerPaymentPurpose.Equipment
+            && PowerShortfall(plan, pool) > 0) return [];
         return together.Concat(useful.Except(together)).ToArray();
     }
 
@@ -105,7 +117,7 @@ public sealed partial class CoreRuleEngine
             // A payment recycles no more runes than it needs. Taking more is a separate action.
             || RecyclesRunesBeforePaying(payment) && (!TryExtractRecycleRunePaymentResourceActions(state, intent.PlayerId,
                     otherChoices, out otherChoices, out _, out recycledRunes)
-                || recycledRunes.Count > PendingPaymentShortfall(state, payment).Power)
+                || !CanRecycleForPayment(state, payment, recycledRunes.Count))
             || !TryPreviewOrderedPaymentResources(state, intent.PlayerId,
                 state.RunePools.GetValueOrDefault(intent.PlayerId, RunePool.Empty),
                 choices.Where(IsRunePaymentResourceActionId).ToArray(), out _))
