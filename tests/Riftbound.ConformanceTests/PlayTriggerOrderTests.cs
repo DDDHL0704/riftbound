@@ -80,6 +80,16 @@ public sealed class PlayTriggerOrderTests
             .ToDictionary(row => row.GetProperty("triggerId").GetString()!, row => row.GetProperty("orderGroup").GetInt32());
         Assert.Equal([0, 0, 1], ids.Select(id => groups[id]));
         Assert.Equal(ids[..2].Order(), metadata.GetProperty("reorderableTriggerIds").Deserialize<string[]>()!.Order());
+        // PASS is not an offered action, so TryAct sends the legacy command without promptId.
+        var before = MatchStateHasher.Hash(game.State);
+        var prompt = game.PromptFor("P1");
+        Assert.DoesNotContain(CommandTypes.Pass, prompt.EnabledActions());
+        var rejected = await game.TryAct("P1", new PassCommand());
+        Assert.False(rejected.Accepted);
+        Assert.Equal(ErrorCodes.PhaseNotAllowed, rejected.ErrorCode);
+        Assert.Empty(rejected.Events);
+        Assert.Equal(before, MatchStateHasher.Hash(rejected.State));
+        Assert.Equal(prompt.PromptId, game.PromptFor("P1").PromptId);
         foreach (var order in new[] { new[] { ids[2], ids[0], ids[1] }, [ids[0], ids[2], ids[1]] })
             await Reject(game.State, "P1", new OrderTriggersCommand(OrderedTriggerIds: order));
         var forged = game.State with { TriggerQueue = game.State.TriggerQueue.Select(trigger => trigger with { InstructionOrder = 3 }).ToArray() };

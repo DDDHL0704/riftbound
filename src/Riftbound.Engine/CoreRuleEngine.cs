@@ -15813,11 +15813,13 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return ResolvePassFocus(state, intent);
         }
 
+        // CN 383.3.d: an empty chain can still be waiting for trigger order. Priority and focus pass above.
         if (!string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
             || !string.Equals(state.TimingState, TimingStates.NeutralOpen, StringComparison.Ordinal)
             || !string.Equals(state.ActivePlayerId, intent.PlayerId, StringComparison.Ordinal)
             || !string.Equals(state.TurnPlayerId, intent.PlayerId, StringComparison.Ordinal)
             || !string.IsNullOrWhiteSpace(state.PriorityPlayerId)
+            || ResolutionResult.HasOpenOrderTriggersWindow(state)
             || state.StackItems.Count > 0)
         {
             return RejectWithCorePrompts(
