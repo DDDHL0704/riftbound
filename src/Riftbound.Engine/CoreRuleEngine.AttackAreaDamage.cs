@@ -87,7 +87,6 @@ public sealed partial class CoreRuleEngine
         var events = new List<GameEvent> { new("TRIGGER_RESOLVED", "进攻范围伤害技能结算", new Dictionary<string, object?> {
             ["sourceObjectId"] = sourceIsPrivate ? "HIDDEN" : item.SourceObjectId,
             ["controllerId"] = item.ControllerId, ["effectKind"] = item.EffectKind }) };
-        var destroyed = new HashSet<string>(StringComparer.Ordinal);
         if (here is not null)
         {
             var targets = state.CardObjects.Values.Where(card => IsFaceUpNonStandbyUnit(card)
@@ -101,13 +100,13 @@ public sealed partial class CoreRuleEngine
             foreach (var id in targets.Where(_ => amount > 0))
             {
                 var targetDamage = ApplyBattlefieldTargetSpellSkillDamageBonus(state, id, amount);
-                var damage = ApplyDamageToCardObject(state, cards, item.ControllerId, id, targetDamage, destroyed,
+                var damage = ApplyDamageToCardObject(state, cards, item.ControllerId, id, targetDamage,
                     state.UntilEndOfTurnEffects.Contains(PreventSpellAndSkillDamageThisTurnEffectId), PreventSpellAndSkillDamageThisTurnEffectId);
                 events.Add(new("DAMAGE_APPLIED", "进攻技能对同处敌方单位造成伤害", BuildDamagePayload(item.SourceObjectId, id, damage)));
             }
         }
         var cleanup = RunStateBasedCleanupLoop(state, zones, cards, item, state.RunePools,
-            damageTriggeredDestroyTargetObjectIds: destroyed, objectLocations: locations,
+            objectLocations: locations,
             destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn);
         events.AddRange(cleanup.Events);
         return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards, Events = events,

@@ -3086,44 +3086,6 @@ internal static partial class ActionPromptBuilder
         return result;
     }
 
-    private static bool TryResolveStandbyReactionBattlefieldContext(
-        MatchState state,
-        string playerId,
-        string sourceObjectId,
-        out string battlefieldObjectId)
-    {
-        if (TryResolveBattlefieldStandbyRevealDestination(state, playerId, sourceObjectId, out battlefieldObjectId))
-        {
-            return true;
-        }
-
-        if (!state.PlayerZones.TryGetValue(playerId, out var zones)
-            || !zones.Base.Contains(sourceObjectId, StringComparer.Ordinal)
-            || !CanRevealStandbyReactionToStack(state, playerId))
-        {
-            battlefieldObjectId = string.Empty;
-            return false;
-        }
-
-        if (string.Equals(state.TimingState, TimingStates.SpellDuelClosed, StringComparison.Ordinal)
-            && state.StackItems.Any(item => string.Equals(item.TimingContext, TimingStates.SpellDuelOpen, StringComparison.Ordinal))
-            && !string.IsNullOrWhiteSpace(state.SpellDuelState.BattlefieldObjectId))
-        {
-            battlefieldObjectId = state.SpellDuelState.BattlefieldObjectId;
-            return true;
-        }
-
-        if (HasOpenBattleResponsePriority(state)
-            && !string.IsNullOrWhiteSpace(state.BattleState.BattlefieldObjectId))
-        {
-            battlefieldObjectId = state.BattleState.BattlefieldObjectId;
-            return true;
-        }
-
-        battlefieldObjectId = string.Empty;
-        return false;
-    }
-
     private static ActionPromptChoiceDto[] HideCardOptionalCostChoicesForState(
         MatchState state, string playerId, bool canPayPower, bool canPayTeemoMana)
     {
