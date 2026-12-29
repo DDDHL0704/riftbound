@@ -3702,8 +3702,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 out _,
                 out _)
             || string.IsNullOrWhiteSpace(command.SourceObjectId)
-            || string.IsNullOrWhiteSpace(command.TargetObjectId)
-            || string.Equals(command.SourceObjectId, command.TargetObjectId, StringComparison.Ordinal))
+            || string.IsNullOrWhiteSpace(command.TargetObjectId))
         {
             return false;
         }
@@ -3727,6 +3726,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return false;
         }
 
+        // CN 355.9.c and 818.1.c.2: the ability can target its own source if it is a controlled unit.
         var targetLocation = FindFieldObjectLocation(state.PlayerZones, command.TargetObjectId);
         if (targetLocation is null
             || !string.Equals(targetLocation.Value.PlayerId, intent.PlayerId, StringComparison.Ordinal)
