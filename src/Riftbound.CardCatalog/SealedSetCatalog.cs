@@ -138,9 +138,12 @@ public static class SealedPackGenerator
         var candidates = EligibleCards(catalog, definition);
         var baseCards = candidates.Where(card => card.ExtendRarity == "base_inscript").ToArray();
         var ordinary = baseCards.Where(card => !IsRuneOrToken(card)).ToArray();
-        var units = FunctionalUnitBuilder.Build(candidates);
-        var identity = units.SelectMany(unit => unit.Cards.Select(card => (card.CardNo, unit.Id)))
-            .ToDictionary(entry => entry.CardNo, entry => entry.Id, StringComparer.Ordinal);
+        // Reminder text can differ between printings. Keep the old grouping only for v1 deals.
+        var identity = configuration.Version == 1
+            ? FunctionalUnitBuilder.Build(candidates).SelectMany(unit => unit.Cards.Select(card => (card.CardNo, unit.Id)))
+                .ToDictionary(entry => entry.CardNo, entry => entry.Id, StringComparer.Ordinal)
+            : candidates.ToDictionary(card => card.CardNo,
+                card => $"{card.CardCategory}\0{card.CardName}\0{card.SubTitle}", StringComparer.Ordinal);
         var rates = definition.Rates;
         var random = new SeedRandom(seed);
         var packs = new List<SealedPack>();
@@ -149,16 +152,33 @@ public static class SealedPackGenerator
         {
             var cards = new List<SealedPackCard>();
             var used = new HashSet<string>(StringComparer.Ordinal);
-            OfficialCard Pick(IEnumerable<OfficialCard> source)
+            OfficialCard? TryPick(IEnumerable<OfficialCard> source)
             {
                 var eligible = source.Where(card => definition.Booster.NoSameRarityDuplicates.Value == 0
                     || !used.Contains(identity[card.CardNo])).ToArray();
-                if (eligible.Length == 0)
-                    throw new InvalidDataException($"Sealed {definition.SetCode} has an empty or exhausted slot.");
+                if (eligible.Length == 0) return null;
                 var card = eligible[random.NextIndex(eligible.Length)];
                 used.Add(identity[card.CardNo]);
                 return card;
             }
+            OfficialCard Pick(IEnumerable<OfficialCard> source) => TryPick(source)
+                ?? throw new InvalidDataException($"Sealed {definition.SetCode} has an empty or exhausted slot.");
+
+            OfficialCard? PickOvernumbered()
+            {
+                bool Eligible(OfficialCard card) => !definition.UltimateCardNos.Contains(card.CardNo, StringComparer.Ordinal)
+                    && !IsRuneOrToken(card);
+                // v1 consumed a signature roll for every candidate, even those later excluded.
+                if (configuration.Version == 1)
+                    return Pick(candidates.Where(card => card.ExtendRarity == (random.Chance(rates.SignedFraction.Value)
+                        ? "runemaster_mark" : "exalted_script") && Eligible(card)));
+
+                OfficialCard? TryPrinting(bool signed) => TryPick(candidates.Where(card =>
+                    card.ExtendRarity == (signed ? "runemaster_mark" : "exalted_script") && Eligible(card)));
+                var signature = random.Chance(rates.SignedFraction.Value);
+                return TryPrinting(signature) ?? TryPrinting(!signature);
+            }
+
             void Add(OfficialCard card, string slot, bool foil) => cards.Add(new(card.CardNo, slot, foil));
             // Reserve the ultimate before its ordinary printing can exhaust the slot.
             // Sets without ultimates keep the original order of random draws.
@@ -191,16 +211,21 @@ public static class SealedPackGenerator
             {
                 var slotIndex = definition.Booster.CommonSlots + definition.Booster.UncommonSlots
                     + (definition.VariantOnlyInSecondRareSlot ? 1 : random.NextIndex(definition.Booster.RareSlots));
-                used.Remove(identity[cards[slotIndex].CardNo]);
-                var replacements = roll < overnumbered
-                    ? candidates.Where(card => card.ExtendRarity == (random.Chance(rates.SignedFraction.Value)
-                        ? "runemaster_mark" : "exalted_script") && !definition.UltimateCardNos.Contains(card.CardNo, StringComparer.Ordinal))
-                    : roll < specialAlt
+                var original = identity[cards[slotIndex].CardNo];
+                used.Remove(original);
+                OfficialCard? replacement;
+                if (roll < overnumbered)
+                    replacement = reserved ?? PickOvernumbered();
+                else
+                {
+                    var prints = roll < specialAlt
                         ? candidates.Where(card => definition.SpecialAltArtCardNos.Contains(card.CardNo, StringComparer.Ordinal))
                         : candidates.Where(card => card.ExtendRarity == "legacy_etching"
                             && !definition.SpecialAltArtCardNos.Contains(card.CardNo, StringComparer.Ordinal));
-                var replacement = reserved ?? Pick(replacements.Where(card => !IsRuneOrToken(card)));
-                cards[slotIndex] = new(replacement.CardNo, "rare_or_better", true);
+                    replacement = Pick(prints.Where(card => !IsRuneOrToken(card)));
+                }
+                if (replacement is null) used.Add(original);
+                else cards[slotIndex] = new(replacement.CardNo, "rare_or_better", true);
             }
             for (var i = 0; i < definition.Booster.FoilSlots; i++)
             {
