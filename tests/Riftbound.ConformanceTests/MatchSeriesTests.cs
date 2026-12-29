@@ -33,6 +33,48 @@ public sealed class MatchSeriesTests
         Assert.Equal(2, next.Wins["alice"]);
     }
 
+    [Theory]
+    [InlineData(Riftbound.Contracts.OpeningRules.S5CityMode1, false)]
+    [InlineData(Riftbound.Contracts.OpeningRules.S5CityMode2, false)]
+    [InlineData(Riftbound.Contracts.OpeningRules.S5CityMode3, false)]
+    [InlineData(Riftbound.Contracts.OpeningRules.Standard, true)]
+    public void SideboardingAfterThreeGamesIsLimitedOnlyForCityTrials(string rule, bool fourth)
+    {
+        var series = MatchSeries.Create(3, Players, Seed);
+        var history = new List<Operation>();
+        var room = new MatchState("series", 0, 0, "alice", new Dictionary<string, string> {
+            ["alice"] = "P1", ["bob"] = "P2" }) {
+            SessionOptions = MatchSessionOptions.ForConstructedSeries(rule) };
+        void Step(Operation operation)
+        {
+            history.Add(operation);
+            series = Apply(series, operation);
+            AssertRecoveredAndReplayed(series, history);
+        }
+        bool CanSwap() => CityOpeningRules.MaySideboardInSeries(room with { SeriesState = Cold(series).State });
+        Step(ChooseFirst(series, "alice"));
+        Assert.False(CanSwap());
+        Step(new("start"));
+        Step(new("complete", GameNumber: 1));
+        Assert.False(CanSwap());
+        Step(new("start"));
+        Step(new("complete", GameNumber: 2, Winner: "alice"));
+        Step(new("choose", "bob", PlayFirst: true));
+        Assert.True(CanSwap());
+        Step(new("start"));
+        Step(new("complete", GameNumber: 3, Winner: "bob"));
+        Step(new("choose", "alice", PlayFirst: true));
+        Assert.Equal(fourth, CanSwap());
+
+        series = MatchSeries.Create(3, Players, Seed);
+        history.Clear();
+        Step(ChooseFirst(series, "alice"));
+        Step(new("start"));
+        Step(new("complete", GameNumber: 1, Winner: "bob"));
+        Step(new("choose", "alice", PlayFirst: false));
+        Assert.True(CanSwap());
+    }
+
     [Fact]
     public void SplitWinsAndDrawReachTwoWinsOnlyAfterTheFourthActualGame()
     {

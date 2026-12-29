@@ -342,7 +342,7 @@ public sealed partial record ResolutionResult
         return BattleParticipantObjectIds(battle)
             .ToDictionary(
                 objectId => objectId,
-                objectId => Math.Max(0, CoreRuleEngine.ResolveAssignmentBattleCombatPower(state, battle, objectId, out _, out _)),
+                objectId => BattleDamageContribution(state, battle, objectId),
                 StringComparer.Ordinal);
     }
 
@@ -514,6 +514,27 @@ public sealed partial record ResolutionResult
             includePrivatePool: false);
     }
 
+    // CN 158.3 / 354.3: display the paused spell without offering it as another stack target.
+    private static Dictionary<string, object?>? ResolvingSpellView(MatchState state, bool viewingFrame = false)
+    {
+        var pending = state.PendingEffectPlay;
+        if (pending?.Parent.ObservedPlayPermission is { } observation) pending = observation.Suspended;
+        // CN 354.3–4: the previous play and its cleanup are complete before a source replay is offered.
+        if (pending?.SourceReplay is not null) return null;
+        if (pending?.Parent is not { EffectPlayCompleted: false } spell || !StackObjectRules.IsSpell(spell)
+            || state.StackItems.Any(item => item.StackItemId == spell.StackItemId)
+            || state.ObjectLocations.GetValueOrDefault(spell.SourceObjectId)?.Zone != "STACK"
+            || state.CardObjects.GetValueOrDefault(spell.SourceObjectId) is not { IsFaceDown: false }) return null;
+
+        return new()
+        {
+            ["stackItemId"] = viewingFrame ? "slot-resolving" : spell.StackItemId,
+            ["controllerId"] = spell.ControllerId,
+            ["sourceObjectId"] = spell.SourceObjectId,
+            ["cardNo"] = spell.CardNo
+        };
+    }
+
     private static SnapshotDto BuildSnapshotForViewer(
         MatchState state,
         string viewerPlayerId,
@@ -565,6 +586,7 @@ public sealed partial record ResolutionResult
                 ["pendingHandChoice"] = BuildPendingHandChoiceSnapshotView(state, state.PendingHandChoice, viewerPlayerId),
                 ["pendingCardChoice"] = BuildPendingCardChoiceSnapshotView(state, viewerPlayerId),
                 ["pendingEffectPlay"] = CoreRuleEngine.EffectPlayView(state, VisibleObjectIdForViewer(state, state.PendingEffectPlay?.Parent.SourceObjectId, viewerPlayerId)),
+                ["resolvingSpell"] = ResolvingSpellView(state),
                 ["continuousEffects"] = CoreRuleEngine.PublicContinuousEffects(state, viewerPlayerId).Select(BuildContinuousEffectSnapshotView).ToArray(),
                 ["triggerQueue"] = state.TriggerQueue
                     .Select(trigger => BuildTriggerQueueItemSnapshotView(state, trigger, viewerPlayerId))

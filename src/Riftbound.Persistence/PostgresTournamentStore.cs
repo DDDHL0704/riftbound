@@ -7,6 +7,15 @@ namespace Riftbound.Persistence;
 
 public sealed class PostgresTournamentStore(NpgsqlDataSource dataSource) : ITournamentStore
 {
+    // A version interruption settles the pairing without appending an artificial game command.
+    internal static readonly string NotInterrupted = $"""
+        not exists (
+            select 1 from tournament_pairing_rooms tr
+            join tournament_results r using (tournament_id, round, table_number)
+            where tr.room_id = m.match_id and r.data->'decision'->>'outcome' = '{(int)TournamentOutcome.Interrupted}'
+        )
+        """;
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private int registeringCount;
@@ -78,6 +87,30 @@ public sealed class PostgresTournamentStore(NpgsqlDataSource dataSource) : ITour
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             states.Add(Deserialize(reader.GetString(0)));
         return states;
+    }
+
+    public async ValueTask<IReadOnlySet<string>> FindPendingPlayersAsync(string[] handles, CancellationToken cancellationToken)
+    {
+        // Read both candidates and their current tables in one statement snapshot.
+        await using var command = dataSource.CreateCommand("""
+            select e.account_handle
+            from tournament_entries e
+            join tournaments t on t.id = e.tournament_id
+            join tournament_pairings p on p.tournament_id = t.id
+              and p.round = (select max(number) from tournament_rounds where tournament_id = t.id)
+              and e.id in (p.first_entry_id, p.second_entry_id)
+            where e.active and e.account_handle = any(@handles) and t.status = @running
+              and p.first_entry_id is not null and p.second_entry_id is not null
+              and not exists (select 1 from tournament_results r where r.tournament_id = p.tournament_id
+                              and r.round = p.round and r.table_number = p.table_number)
+            """);
+        command.Parameters.AddWithValue("handles", handles.Select(PlayerIdentityService.NormalizeHandle).ToArray());
+        command.Parameters.AddWithValue("running", (int)TournamentStatus.Running);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var pending = new HashSet<string>(StringComparer.Ordinal);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            pending.Add(reader.GetString(0));
+        return pending;
     }
 
     public async ValueTask<Guid?> FindActiveTournamentAsync(string handle, CancellationToken cancellationToken)

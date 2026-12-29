@@ -152,6 +152,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             // new record even though no action was accepted.
             if (!result.Accepted)
                 return ValueTask.FromResult(result);
+            // CN 124 / 420.3.c: a resource action can also remove the source before the trigger is confirmed.
+            if (state.PendingPayment is { PaymentWindow: TriggerTargetCostWindow } confirmation
+                && result.State.PendingPayment?.PaymentId == confirmation.PaymentId
+                && result.State.StackItems.FirstOrDefault(i => i.StackItemId == confirmation.ResolvingStackItemId) is { } item
+                && LostGraveyardPlaySource(result.State, item))
+                result = DiscardUnconfirmedTrigger(result with { State = result.State with { PendingPayment = null } }, item);
             if (result.Accepted && result.State.RunePools.Values.Any(pool => !pool.HasSupportedAmounts))
                 return ValueTask.FromResult(RejectWithCorePrompts(state, "资源数量超出服务端支持范围，未执行此行动。", ErrorCodes.UnsupportedCardBehavior));
             var completed = CollectStandbyCapacityCleanup(CollectResolutionEffects(state, RecordContests(state, result, intent.PlayerId)));
@@ -207,8 +213,15 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return Complete(ResolveSurrender(state, intent));
         }
 
-        if (state.PendingEffectPlay is not null)
-            return Complete(ResolveEffectPlayCommand(state, intent, command));
+        if (state.PendingEffectPlay is { } pendingPlay)
+        {
+            var playResult = ResolveEffectPlayCommand(state, intent, command);
+            // CN 124 / 420.3.c: a resource action can remove the very card the effect was about to play.
+            if (playResult.Accepted && playResult.State.PendingEffectPlay == pendingPlay
+                && LostGraveyardPlaySource(playResult.State, pendingPlay.Parent))
+                playResult = FinishEffectPlay(playResult.State, intent, pendingPlay, playResult.Events);
+            return Complete(playResult);
+        }
         if (command is RefusePlayPaymentCommand)
             return Complete(RejectWithCorePrompts(state, "当前没有效果要求的再次打出。", ErrorCodes.PhaseNotAllowed));
 
@@ -6381,7 +6394,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         {
             return RejectWithCorePrompts(
                 state,
-                "守门者马杜里的移动技能目标必须是敌方控制且敌方单位战力总和低于马杜里战力的战场。",
+                "请选择守门者马杜里尚未到达的敌方控制战场。",
                 ErrorCodes.InvalidTarget);
         }
 
@@ -16201,7 +16214,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     resolvedDestroyedUnitOwnerIds),
                 Status = stackResolution.WinnerPlayerId is null ? state.Status : MatchStatuses.Finished,
                 WinnerPlayerId = stackResolution.WinnerPlayerId ?? state.WinnerPlayerId,
+                // CN 738 inserts each newly generated turn immediately after the current one.
                 ExtraTurnPlayerId = stackResolution.ExtraTurnPlayerId ?? state.ExtraTurnPlayerId,
+                ExtraTurnTail = stackResolution.ExtraTurnPlayerId is not null && state.ExtraTurnPlayerId is { } head
+                    ? [head, .. state.ExtraTurnTail ?? []] : state.ExtraTurnTail,
                 FocusPlayerId = nextFocusPlayerId,
                 PassedFocusPlayerIds = returnsToSpellDuel ? [] : state.PassedFocusPlayerIds
             };
@@ -17002,10 +17018,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
     private static ResolutionResult CompleteTurnEnd(MatchState state, PlayerIntent intent, bool advanceTick)
     {
-        var nextPlayerId = !string.IsNullOrWhiteSpace(state.ExtraTurnPlayerId)
-            && state.Seats.ContainsKey(state.ExtraTurnPlayerId)
-            ? state.ExtraTurnPlayerId
-            : NextPlayerId(state);
+        // CN 737 preserves the original successor even if another player takes the extra turn.
+        var regular = state.ResumeTurnPlayerId ?? NextPlayerId(state);
+        var nextPlayerId = state.ExtraTurnPlayerId ?? regular;
         var turnEndCardObjectsBeforeCleanup = state.CardObjects.ToDictionary(
             entry => entry.Key,
             entry => entry.Value,
@@ -17052,7 +17067,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             UntilEndOfTurnEffects = cleanupResult.UntilEndOfTurnEffects,
             DestroyedUnitOwnerIdsThisTurn = [],
             PlayerCardsPlayedThisTurn = new Dictionary<string, int>(StringComparer.Ordinal),
-            ExtraTurnPlayerId = null,
+            ExtraTurnPlayerId = state.ExtraTurnTail?.FirstOrDefault(),
+            ExtraTurnTail = state.ExtraTurnTail is { Count: > 1 } tail ? tail.Skip(1).ToArray() : null,
+            ResumeTurnPlayerId = state.ExtraTurnPlayerId is not null && (state.ResumeTurnPlayerId is not null
+                || nextPlayerId != state.TurnPlayerId) ? regular : null,
             TriggerQueue = state.TriggerQueue
                 .Where(trigger => !IsJhinMovementResourceTrigger(trigger))
                 .Concat(stateBasedCleanup.TriggerQueue)
@@ -18215,7 +18233,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         string targetBattlefieldObjectId)
         => IsLegalGatekeeperMaduliMoveTarget(state, playerId, sourceObjectId, targetBattlefieldObjectId, out _, out _);
 
-    private static bool IsLegalGatekeeperMaduliMoveTarget(
+    internal static bool IsLegalGatekeeperMaduliMoveTarget(
         MatchState state,
         string playerId,
         string sourceObjectId,
@@ -18252,7 +18270,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             state,
             targetBattlefieldObjectId,
             targetControllerId);
-        return sourcePower > enemyPowerSum;
+        return true;
     }
 
     private static bool IsLegalEzrealBlueSwiftMoveSource(
@@ -18742,7 +18760,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 && CardObjectHasTag(state.CardObjects, targetObjectId, CardObjectTags.UnitCard));
     }
 
-    private static bool IsStackItemTargetIndex(string targetScope, int targetIndex)
+    internal static bool IsStackItemTargetIndex(string targetScope, int targetIndex)
     {
         return string.Equals(targetScope, CardTargetScopes.StackSpell, StringComparison.Ordinal)
             ? targetIndex == 0
@@ -23262,9 +23280,15 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         var sourcePower = 0;
         var enemyUnitPowerSum = 0;
-        bool CurrentMoveAllowed(MatchState current) =>
-            IsLegalGatekeeperMaduliMoveTarget(current, stackItem.ControllerId, stackItem.SourceObjectId,
-                targetBattlefieldObjectId, out sourcePower, out enemyUnitPowerSum);
+        // CN 135.2.b.3 / 377.2.b: the comparison qualifies the move, not the activation or target.
+        var insufficientPower = false;
+        bool CurrentMoveAllowed(MatchState current)
+        {
+            if (!IsLegalGatekeeperMaduliMoveTarget(current, stackItem.ControllerId, stackItem.SourceObjectId,
+                targetBattlefieldObjectId, out sourcePower, out enemyUnitPowerSum)) return false;
+            insufficientPower = sourcePower <= enemyUnitPowerSum;
+            return !insufficientPower;
+        }
         var movementEventStart = events.Count;
         if (!CurrentMoveAllowed(state)
             || !TryMoveFieldUnitByEffect(state, playerZones, cardObjects, objectLocations, runePools,
@@ -23274,7 +23298,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             var paymentDeclined = events.Any(e => e.Kind == "MOVEMENT_COST_DECLINED");
             events.Add(new GameEvent(
                 "ABILITY_NO_EFFECT",
-                paymentDeclined ? "未支付施加费用，守门者马杜里的移动不执行" : "守门者马杜里的移动技能目标不再合法",
+                paymentDeclined ? "未支付施加费用，守门者马杜里的移动不执行"
+                    : insufficientPower ? "守门者马杜里的战力未超过敌方单位战力总和，不移动" : "守门者马杜里的移动技能目标不再合法",
                 new Dictionary<string, object?>
                 {
                     ["playerId"] = stackItem.ControllerId,
@@ -23283,7 +23308,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     ["abilityId"] = P4ActivatedAbilityCatalog.GatekeeperMaduliMoveAbilityId,
                     ["effectKind"] = stackItem.EffectKind,
                     ["stackItemId"] = stackItem.StackItemId,
-                    ["reason"] = paymentDeclined ? "MOVEMENT_COST_DECLINED" : "TARGET_NO_LONGER_LEGAL"
+                    ["reason"] = paymentDeclined ? "MOVEMENT_COST_DECLINED" : insufficientPower ? "INSUFFICIENT_POWER" : "TARGET_NO_LONGER_LEGAL"
                 }));
         }
         else
@@ -29112,24 +29137,22 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             drawResult.RngCursor);
     }
 
+    private static void AddBurnoutEvents(List<GameEvent> events, MatchState state, string player,
+        BurnoutResult burnout, int index, string? message = null)
+    {
+        events.Add(new("BURNOUT_APPLIED", message ?? $"{player} 执行燃尽", new Dictionary<string, object?> {
+            ["playerId"] = player, ["scoredPlayerId"] = burnout.ScoredPlayerId,
+            ["scoredPlayerScore"] = burnout.ScoredPlayerScore, ["burnoutIndex"] = index }));
+        // CN 432.3.b: use the prevention recorded for this attempt, not the current field.
+        if (burnout.PreventingPointSources.Count > 0)
+            events.Add(PointGainPreventedEvent(state, burnout.ScoredPlayerId, 1, "BURNOUT", null, burnout.PreventingPointSources));
+    }
+
     private static IReadOnlyList<GameEvent> BuildCardDrawEvents(string playerId, DrawResult drawResult, MatchState state)
     {
         var events = new List<GameEvent>();
         foreach (var (burnout, index) in drawResult.Burnouts.Select((burnout, index) => (burnout, index)))
-        {
-            events.Add(new GameEvent(
-                "BURNOUT_APPLIED",
-                $"{playerId} 执行燃尽",
-                new Dictionary<string, object?>
-                {
-                    ["playerId"] = playerId,
-                    ["scoredPlayerId"] = burnout.ScoredPlayerId,
-                    ["scoredPlayerScore"] = burnout.ScoredPlayerScore,
-                    ["burnoutIndex"] = index + 1
-                }));
-            if (burnout.PreventingPointSources.Count > 0)
-                events.Add(PointGainPreventedEvent(state, burnout.ScoredPlayerId, 1, "BURNOUT", null, burnout.PreventingPointSources));
-        }
+            AddBurnoutEvents(events, state, playerId, burnout, index + 1);
 
         if (drawResult.DrawnCards.Count > 0 || drawResult.WinnerPlayerId is null)
         {
@@ -30118,20 +30141,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 }));
 
         foreach (var (burnout, index) in drawResult.Burnouts.Select((burnout, index) => (burnout, index)))
-        {
-            events.Add(new GameEvent(
-                "BURNOUT_APPLIED",
-                $"{state.TurnPlayerId} 执行燃尽",
-                new Dictionary<string, object?>
-                {
-                    ["playerId"] = state.TurnPlayerId,
-                    ["scoredPlayerId"] = burnout.ScoredPlayerId,
-                    ["scoredPlayerScore"] = burnout.ScoredPlayerScore,
-                    ["burnoutIndex"] = index + 1
-                }));
-            if (burnout.PreventingPointSources.Count > 0)
-                events.Add(PointGainPreventedEvent(state, burnout.ScoredPlayerId, 1, "BURNOUT", null, burnout.PreventingPointSources));
-        }
+            AddBurnoutEvents(events, state, state.TurnPlayerId, burnout, index + 1);
 
         if (drawResult.DrawnCards.Count > 0 || drawResult.WinnerPlayerId is null)
         {

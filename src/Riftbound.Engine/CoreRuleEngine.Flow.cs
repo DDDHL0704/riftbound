@@ -28,14 +28,16 @@ public sealed partial class CoreRuleEngine
         => FlowCostChoicePrefix + cost.Mana + ":" + cost.Power + ":"
             + (cost.Power == 0 ? "" : string.Join(',', cost.Traits.Order(StringComparer.Ordinal)));
 
+    private static bool IsGraveyardSpell(MatchState state, string player, string source, CardBehaviorDefinition behavior)
+        => state.PlayerZones.TryGetValue(player, out var zones) && zones.Graveyard.Contains(source)
+            && state.CardObjects.TryGetValue(source, out var card) && card.OwnerId == player
+            && card.ControllerId == player && !card.IsFaceDown && card.CardNo == behavior.CardNo
+            && card.Tags.Contains(CardObjectTags.SpellCard) && IsSpellPlayBehavior(behavior);
+
     internal static IReadOnlyList<CardBehaviorDefinition> FlowPlayBehaviors(MatchState state, string player,
         string source, CardBehaviorDefinition behavior)
     {
-        if (state.PendingEffectPlay is not null || !state.PlayerZones.TryGetValue(player, out var zones)
-            || !zones.Graveyard.Contains(source) || !state.CardObjects.TryGetValue(source, out var card)
-            || card.OwnerId != player || card.ControllerId != player || card.IsFaceDown
-            || !card.Tags.Contains(CardObjectTags.SpellCard) || card.CardNo != behavior.CardNo
-            || !IsSpellPlayBehavior(behavior)) return [behavior];
+        if (state.PendingEffectPlay is not null || !IsGraveyardSpell(state, player, source, behavior)) return [behavior];
         var choices = new List<CardBehaviorDefinition>();
         if (behavior.FlowCost is { } printed) choices.Add(behavior with { AppliedFlowCost = printed });
         foreach (var grant in CurrentFlowGrants(state, player, source))

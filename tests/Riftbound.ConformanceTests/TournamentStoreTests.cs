@@ -9,6 +9,30 @@ namespace Riftbound.ConformanceTests;
 public sealed class TournamentStoreTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task QueuedPairIsRecheckedTogetherWhenTournamentStarts(bool ranked)
+    {
+        var fixture = await Fixture.Create(4);
+        var sessions = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        IMatchmakingQueue queue = ranked
+            ? new RankedMatchmakingQueue(sessions, new InMemoryMatchResultStore(), TimeProvider.System, tournaments: fixture.Store)
+            : new InMemoryMatchmakingQueue(sessions, RoomCodeGenerator.NewRoomId, tournaments: fixture.Store);
+        var entrant = fixture.Handles[0];
+        var free = fixture.Organizer;
+        Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync(entrant, "one", default)).State);
+        await fixture.Start();
+        Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync(free, "two", default)).State);
+        Assert.False(queue.IsWaiting(entrant));
+        Assert.True(queue.IsWaiting(free));
+        Assert.Equal(ErrorCodes.PlayerBusy, (await queue.EnqueueAsync(entrant, "again", default)).ErrorCode);
+        var cold = new InMemoryTournamentStore();
+        await cold.CreateAsync((await fixture.Store.FindAsync(fixture.Id, default))!, default);
+        Assert.Equal(entrant, Assert.Single(await cold.FindPendingPlayersAsync([free, entrant], default)));
+        Assert.Equal(MatchmakingStates.Matched, (await queue.EnqueueAsync(await fixture.RegisterAccount(), "three", default)).State);
+    }
+
+    [Theory]
     [InlineData(4, 2)]
     [InlineData(5, 3)]
     [InlineData(8, 3)]
