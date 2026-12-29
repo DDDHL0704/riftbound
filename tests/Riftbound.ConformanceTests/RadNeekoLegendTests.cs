@@ -255,10 +255,14 @@ public sealed class RadNeekoLegendTests
     [InlineData("RAD·141/167")]
     public async Task PaidTokenCreationUsesTheDepartedLegendAndItsOriginalController(string no)
     {
-        var game = new Driver((await Position(no)).State);
+        var gold = no == "SFD·203/221";
+        var state = (await Position(no)).State;
+        // 回收需要印刷特性，征服局面只给了符文类型。休眠符文仍可回收（164.2.b）。
+        if (gold) state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["RUNE"] = OfficialGarenConquestBattlefieldCountTests.Printed("RUNE", "OGN·007/298", "P1") with { IsExhausted = true } } };
+        var game = new Driver(state);
         await Play(game, "NEEKO"); await game.Top();
         var legend = Assert.Single(game.State.PlayerZones["P1"].LegendZone);
-        var gold = no == "SFD·203/221";
         if (gold)
         {
             await game.Act("P1", new RecycleRuneCommand("RUNE"));
