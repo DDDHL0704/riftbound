@@ -5,6 +5,16 @@ public static partial class MatchRecoveryValidator
     private static void ValidateInstructionCostHistory(MatchState state, IReadOnlyList<RecoveredCommand> commands,
         IReadOnlyList<RecoveredEvent> events, List<string> errors)
     {
+        foreach (var item in state.StackItems)
+        {
+            if (item.EmpowerActivation is not { DestructionCost: { TokenFactoryCardNo: not null } cost } paid) continue;
+            // A second token of the same family may have departed later. Only the payment identifies the chosen one.
+            if (!events.Any(e => e.Tick == paid.AcquiredTick && e.Event.Kind == "COST_PAID"
+                && TryReadObjectString(e.Event.Payload, "sourceObjectId", out var source) && source == item.SourceObjectId
+                && TryReadStringList(e.Event.Payload, "destroyedAdditionalCostTargetObjectIds", out var ids)
+                && ids is [var id] && id == cost.Unit.ObjectId))
+                errors.Add("empower destruction cost differs from original payment");
+        }
         var captured = state.StackItems.Select(i => (Id: i.StackItemId, Source: i.SourceObjectId,
                 Controller: i.ControllerId, Context: i.UnitEvent, IsStack: true))
             .Concat(state.TriggerQueue.Select(i => (Id: i.TriggerId, Source: i.SourceObjectId,

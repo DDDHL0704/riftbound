@@ -44,14 +44,16 @@ public sealed partial class CoreRuleEngine
     {
         if (state.CardObjects.TryGetValue(item.SourceObjectId, out var source))
             return source.Tags.Contains(CardObjectTags.EquipmentCard);
-        // A token that ceased when paying its own instruction cost still has
-        // the typed original source receipt; do not fabricate a live card.
+        // A source can also disappear in response to empower, after the cost was paid.
         var no = item.SimpleActivation?.CeasedSource?.TokenFactoryCardNo
             ?? item.NativeUnitActivation?.CeasedSource?.TokenFactoryCardNo
-            ?? item.BorrowedExhaust?.Borrower.CeasedSource?.TokenFactoryCardNo;
-        var binding = item.SimpleActivation?.Source ?? item.NativeUnitActivation?.Source ?? item.BorrowedExhaust?.Borrower.Object;
+            ?? item.BorrowedExhaust?.Borrower.CeasedSource?.TokenFactoryCardNo
+            ?? item.EmpowerActivation?.CeasedSource?.TokenFactoryCardNo;
+        var binding = item.SimpleActivation?.Source ?? item.NativeUnitActivation?.Source
+            ?? item.BorrowedExhaust?.Borrower.Object ?? item.EmpowerActivation?.Source;
         return no is not null && binding is not null
-            && state.TokenHadType(binding.ObjectId, binding.Generation, no, CardObjectTags.EquipmentCard);
+            && state.TokenHadType(binding.ObjectId, binding.Generation, no, CardObjectTags.EquipmentCard,
+                item.EmpowerActivation?.AcquiredTick);
     }
 
     private static UnitEventObservation[] CaptureEquipmentSkillObservers(

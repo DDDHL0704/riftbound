@@ -51,16 +51,23 @@ public sealed class AnimatedTokenTypeTests
         return (game, gold);
     }
 
-    [Fact]
-    public async Task RecalledMinionCanLeaveInResponseAfterPayingForEmpower()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RecalledMinionCanLeaveInResponseAfterPayingForEmpower(bool destroyPayer)
     {
         var state = Put(Create(), "GREYBACK", "VEN·124", "P1", "BASE");
         state = Put(state, "FORGE", "OGN·212/298", "P1", "HAND");
+        state = Put(state, "SECOND-FORGE", "OGN·212/298", "P1", "HAND");
         state = Put(state, "SAVE", "UNL-175/219", "P1", "HAND");
         var game = new Driver(Put(state, "KILL", "SFD·163/221", "P1", "HAND"));
         await game.Act("P1", new PlayCardCommand("FORGE", "OGN·212/298", [], Destination: "BASE"));
         await game.Top();
         var minion = Assert.Single(game.State.CardObjects.Values, c => c.Tags.Contains(CardObjectTags.MinionTokenFamily));
+        await game.Act("P1", new PlayCardCommand("SECOND-FORGE", "OGN·212/298", [], Destination: "BASE"));
+        await game.Top();
+        var other = Assert.Single(game.State.CardObjects.Values, c => c.ObjectId != minion.ObjectId
+            && c.Tags.Contains(CardObjectTags.MinionTokenFamily));
         await game.Act("P1", new PlayCardCommand("SAVE", "UNL-175/219", [minion.ObjectId]));
         await game.Top();
         await game.Act("P1", new ActivateAbilityCommand("GREYBACK", "EMPOWER:0:0", [],
@@ -71,12 +78,20 @@ public sealed class AnimatedTokenTypeTests
         Assert.Contains(minion.ObjectId, game.State.PlayerZones["P1"].Base);
         await game.ColdCheckpoint();
 
-        await game.Act("P1", new PlayCardCommand("KILL", "SFD·163/221", [minion.ObjectId, "ALLY"]));
+        var victim = destroyPayer ? minion : other;
+        await game.Act("P1", new PlayCardCommand("KILL", "SFD·163/221", [victim.ObjectId, "ALLY"]));
         await game.Top();
-        Assert.False(game.State.CardObjects.ContainsKey(minion.ObjectId));
-        Assert.True(game.State.DepartedTokensThisTurn![minion.ObjectId].DepartedTick > paid.AcquiredTick);
+        Assert.False(game.State.CardObjects.ContainsKey(victim.ObjectId));
+        Assert.True(game.State.DepartedTokensThisTurn![victim.ObjectId].DepartedTick > paid.AcquiredTick);
         Assert.False(game.State.CardObjects["GREYBACK"].IsEmpowered);
         await game.ColdCheckpoint();
+        if (!destroyPayer)
+        {
+            var wrongUnit = new ObjectBinding(other.ObjectId, other.ObjectGeneration);
+            var forged = paid with { DestructionCost = paid.DestructionCost with { Unit = wrongUnit } };
+            var invalid = game.State with { StackItems = [Assert.Single(game.State.StackItems) with { EmpowerActivation = forged }] };
+            Assert.Contains("empower destruction cost differs from original payment", OriannaLegendEquipmentUnitTests.HistoryErrors(game, invalid));
+        }
         await game.Top();
         Assert.True(game.State.CardObjects["GREYBACK"].IsEmpowered);
         await game.Replay();
@@ -87,12 +102,15 @@ public sealed class AnimatedTokenTypeTests
     {
         var state = Put(await OriannaBoundLegendIntegrationTests.Initial("UNL-183/219"), "BF", "VEN·161", "P1", "BATTLEFIELD", "BF");
         state = Put(state, "HOLDER", "OGN·219/298", "P1", "BATTLEFIELD", "BF");
-        var (game, gold) = await Animate("VEN·128", copy: true, initial: state);
+        var (game, gold) = await Animate("VEN·128", copy: true, observer: "SFD·075/221", initial: state);
         // Assembling the glasses used the first equipment activation of that turn.
         await game.Act("P1", new EndTurnCommand());
         await game.Act("P2", new EndTurnCommand());
         var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
         await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, []));
+        await game.TapRunes("P1", ["RUNE-2", "RUNE-3", "RUNE-4", "RUNE-5"]);
+        await game.Act("P1", new RecycleRuneCommand("RUNE-6"));
+        await game.Act("P1", new PlayCardCommand("OBSERVER", "SFD·075/221", [], Destination: "BASE"));
         await game.TapRunes("P1", ["RUNE-0", "RUNE-1"]);
         await game.Act("P1", new RecycleRuneCommand("Y1"));
         await game.Act("P1", new ActivateAbilityCommand(gold, "EMPOWER:0:0", []) {
@@ -108,7 +126,14 @@ public sealed class AnimatedTokenTypeTests
         Assert.False(game.State.CardObjects.ContainsKey(gold));
         Assert.Equal(paid.Source, Assert.Single(game.State.StackItems).EmpowerActivation!.CeasedSource!.Source);
         await game.ColdCheckpoint();
+        var before = game.State.CardObjects["OBSERVER"].Power;
         await game.Top();
+        var bonus = Assert.Single(game.State.StackItems);
+        Assert.Equal("OBSERVER", bonus.SourceObjectId);
+        Assert.Equal("FRIENDLY_EQUIPMENT_SKILL_RESOLVED", bonus.UnitEvent!.Timing);
+        await game.ColdCheckpoint();
+        await game.Top();
+        Assert.Equal(before + 1, game.State.CardObjects["OBSERVER"].Power);
         Assert.Empty(game.State.StackItems);
         Assert.False(game.State.CardObjects["MODEL"].IsEmpowered);
         await game.Replay();
