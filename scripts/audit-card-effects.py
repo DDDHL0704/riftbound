@@ -2060,7 +2060,8 @@ def paid_power_unit_passive_route(card: dict, clause: dict, sources: Sources) ->
         ("CoreRuleEngine.cs", "ResolveFieldPowerStaticAuraBonus", ["ConditionalSourceUnitContributions(state, card).Sum(contribution => contribution.PowerDelta)"]),
         ("CoreRuleEngine.RuleDerivedKeywords.cs", "RecomputeConditionalRuleDerivedKeywords", [
             "ConditionalSourceUnitContributions(current, card).SelectMany(s => s.Keywords)"]),
-        ("CoreRuleEngine.cs", "CompleteTurnEnd", ["TurnNumber = state.TurnNumber + 1", "RunePools = ClearRunePools(state, resetPaidPower: true)"]),
+        ("CoreRuleEngine.cs", "ExpireTurnEffects", ["RunePools = ClearRunePools(state),"]),
+        ("CoreRuleEngine.cs", "PassTurn", ["TurnNumber = state.TurnNumber + 1", "RunePools = ClearRunePools(state, resetPaidPower: true)"]),
         ("CoreRuleEngine.cs", "ClearRunePools", ["bool resetPaidPower = false",
             "PaidPowerThisTurn = resetPaidPower ? 0", "state.RunePools.GetValueOrDefault(playerId, RunePool.Empty).PaidPowerThisTurn"]),
         ("CoreRuleEngine.TurnSequence.cs", "AdvanceTurnStartSequence", [
@@ -4200,11 +4201,13 @@ def armament_conditional_might_route(card: dict, clause: dict, sources: Sources)
                 'IsObjectOnField(result.State.PlayerZones, binding.ObjectId)', 'checked(prior.ObjectGeneration + 1)',
                 'payload.Remove(PrivateArmamentAttachmentTurn)',
                 'payload[ArmamentAttachmentTurnObjectKey] = MatchStateHasher.HashValue(binding with { Generation = generation })']),
-            ('CoreRuleEngine.cs', 'ApplyTurnEndCleanup', ['UntilEndOfTurnEffects = []']),
+            ('CoreRuleEngine.cs', 'ApplyTurnEndCleanup', ['UntilEndOfTurnEffects = objectState.UntilEndOfTurnEffects.Where(IsCardTurnHistory).ToArray()']),
+            ('CoreRuleEngine.cs', 'IsCardTurnHistory', ['marker is ArmamentAttachedThisTurn']),
+            ('CoreRuleEngine.cs', 'PassTurn', ['MovementCountThisTurn = 0, UntilEndOfTurnEffects = []']),
             ('MatchRecovery.cs', 'ValidateFrame', ['ValidateArmamentAttachmentTurnHistory(authoritativeState, ruleCommands, ruleEvents, errors)']),
             ('MatchRecovery.ArmamentConditionalMight.cs', 'ValidateArmamentAttachmentTurnHistory', [
                 'state.PendingRuleChoice?.Origin', 'CurrentGameAcceptedEventBoundary(frame, commands, events)',
-                'entry.Sequence > boundary && entry.Tick <= frame.Tick', '"TURN_END_CLEANUP_STARTED"',
+                'entry.Sequence > boundary && entry.Tick <= frame.Tick', '"TURN_PLAYER_ADVANCED"',
                 'attached.Clear()', 'entry.Event.Kind != "EQUIPMENT_ATTACHED"',
                 'command.Accepted && command.CompletedTick == entry.Tick',
                 'command.StartedEventSequence < entry.Sequence && command.CompletedEventSequence >= entry.Sequence',

@@ -121,6 +121,8 @@ public sealed partial class CoreRuleEngine
         if (!result.Events.Any(e => e.Kind == "TURN_END_CLEANUP_STARTED"))
         {
             var expired = RecordMightyTransitions(result.State, ExpireTurnEffects(result.State, advanceTick: false));
+            // An unpayable trigger may disappear at confirmation without another command to resume the turn.
+            expired = PrepareTriggerConfirmation(PublishPendingTriggers(StampNewTriggerQueueTimes(result.State, expired)));
             result = expired with { Events = result.Events.Concat(expired.Events).ToArray() };
             if (TurnSequenceBlocked(result.State)) return result;
         }
