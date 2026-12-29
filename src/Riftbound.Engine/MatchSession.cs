@@ -6179,7 +6179,8 @@ public sealed partial class MatchSession : IMatchSession
                     throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "invalid stop-at-every-window setting");
                 SetWindowPreference(command.PlayerId, stop.Enabled);
             }
-            else if (command.Accepted)
+            else if (command.Accepted && CountsAsOwnStep(command.CommandType,
+                command.StartedEventSequence, command.CompletedEventSequence))
                 NoteOwnStep(command.CommandType, command.PlayerId, command.CompletedTick);
             GameEvent[] events = [];
             if (command.Accepted && restoredState.SessionOptions?.Mode is MatchModes.Ranked or MatchModes.Tournament
@@ -6492,20 +6493,20 @@ public sealed partial class MatchSession : IMatchSession
     {
         var normalizedPlayerId = NormalizePlayerId(playerId);
         RequirePlayer(normalizedPlayerId);
-        RewindFrame? frame;
-        MatchState current;
-        MatchClockDto? clock;
-        RankedClockSample? rankedClock;
-        lock (seatGate)
-        {
-            frame = rewindFrame;
-            current = frame?.State ?? state;
-            clock = ReadMatchClock(out rankedClock);
-        }
-
+        var (current, frame, clock, rankedClock) = ReadSnapshotState();
         var snapshot = ProjectRewindSnapshot(ResolutionResult.BuildSnapshots(current)[normalizedPlayerId] with { Clock = clock },
             frame, includeSummary: true);
         return (snapshot, rankedClock);
+    }
+
+    private (MatchState State, RewindFrame? Frame, MatchClockDto? Clock, RankedClockSample? RankedClock) ReadSnapshotState()
+    {
+        lock (seatGate)
+        {
+            var frame = rewindFrame;
+            var clock = ReadMatchClock(out var rankedClock);
+            return (frame?.State ?? state, frame, clock, rankedClock);
+        }
     }
 
     public bool IsUnfinished => !Volatile.Read(ref removed) && Volatile.Read(ref state).Status != MatchStatuses.Finished;
@@ -6844,7 +6845,6 @@ public sealed partial class MatchSession : IMatchSession
         await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            BeginClockCommand();
             if (intentCache.TryGetValue(cacheKey, out var cached))
             {
                 if (IntentConflicts(cached, "READY", rawCommandHash))
@@ -6871,37 +6871,38 @@ public sealed partial class MatchSession : IMatchSession
                 throw new MatchSessionException(ErrorCodes.MatchFinished, "对局已经结束，不能准备。");
             }
 
-            // Registration can change before restart. Keep the rejection tied to the original intent.
-            async ValueTask<ResolutionResult> RecordReadyRejectionAsync(ResolutionResult rejected)
+            // Deck registration and readiness can change before retry, even when this READY produced no events.
+            async ValueTask<ResolutionResult> RecordReadyAsync(ResolutionResult outcome)
             {
-                rejected = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, "READY", rawCommand,
-                    typedInput, rejected, cancellationToken).ConfigureAwait(false);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
-                return rejected;
+                outcome = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, "READY", rawCommand,
+                    typedInput, outcome, cancellationToken).ConfigureAwait(false);
+                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, outcome);
+                return outcome;
             }
 
             if (TryRejectStalePrompt(state, normalizedPlayerId, rawCommand, out var promptRejection))
-                return await RecordReadyRejectionAsync(promptRejection).ConfigureAwait(false);
+                return await RecordReadyAsync(promptRejection).ConfigureAwait(false);
 
             if (state.Status == MatchStatuses.InProgress)
             {
-                var current = new ResolutionResult(
-                    true,
-                    null,
-                    state,
-                    [],
-                    ResolutionResult.BuildSnapshots(state),
-                    ResolutionResult.BuildPrompts(state));
-                current = ProjectRewindResult(current, rewindFrame, includeSummary: true);
+                // An in-game READY only republishes the live view. Do not pause the running clocks.
+                var (live, frame, clock, rankedClock) = ReadSnapshotState();
+                var current = new ResolutionResult(true, null, live, [],
+                    WithClock(ResolutionResult.BuildSnapshots(live), clock), ResolutionResult.BuildPrompts(live))
+                {
+                    CommittedRankedClock = rankedClock
+                };
+                current = ProjectRewindResult(current, frame, includeSummary: true);
                 intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, current);
                 return current;
             }
 
+            BeginClockCommand();
             if (CityOpeningRules.Enabled(state) && !ConstructedSeriesDecks.Enabled(state)
                 && state.CityOpening?.FirstPlayerId is null)
             {
                 var rejected = Rejected(state, "请等待双方登记卡组，确定先后手与随机战场后再完成备牌。", ErrorCodes.PhaseNotAllowed);
-                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
+                return await RecordReadyAsync(rejected).ConfigureAwait(false);
             }
 
             if (!state.PlayerDecklists.ContainsKey(normalizedPlayerId)
@@ -6911,26 +6912,26 @@ public sealed partial class MatchSession : IMatchSession
                     state,
                     "正式卡组房间需要先提交合法卡组才能准备。",
                     ErrorCodes.InvalidDeck);
-                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
+                return await RecordReadyAsync(rejected).ConfigureAwait(false);
             }
 
             if (RoomMatchSeries.Enabled(options) && RoomMatchSeries.Current(state)?.Phase != MatchSeriesPhase.SubmittingDecks)
             {
                 var rejected = Rejected(state, "请先完成先后手选择。", ErrorCodes.PhaseNotAllowed);
-                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
+                return await RecordReadyAsync(rejected).ConfigureAwait(false);
             }
 
             if (ConstructedSeriesDecks.Enabled(state) && ConstructedSeriesDecks.Selected(state, normalizedPlayerId) is null)
             {
                 var rejected = Rejected(state, "请先选择本局战场。", ErrorCodes.PhaseNotAllowed);
-                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
+                return await RecordReadyAsync(rejected).ConfigureAwait(false);
             }
 
             if (ConstructedSeriesDecks.Enabled(state)
                 && CityOpeningRules.MaySideboardInSeries(state) && !ConstructedSeriesDecks.BothSelected(state))
             {
                 var rejected = Rejected(state, "请等待双方选定战场后再准备。", ErrorCodes.PhaseNotAllowed);
-                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
+                return await RecordReadyAsync(rejected).ConfigureAwait(false);
             }
 
             if (options.DeckFormat != OfficialDeckFormat.CoreRules)
@@ -6947,7 +6948,7 @@ public sealed partial class MatchSession : IMatchSession
                             owner != normalizedPlayerId
                                 ? "对手的卡组需要更新。"
                                 : $"卡组需要更新：{string.Join("；", errors)}", ErrorCodes.InvalidDeck);
-                        return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
+                        return await RecordReadyAsync(rejected).ConfigureAwait(false);
                     }
                 }
             }
@@ -7016,14 +7017,7 @@ public sealed partial class MatchSession : IMatchSession
                 ResolutionResult.BuildSnapshots(nextState),
                 ResolutionResult.BuildPrompts(nextState));
 
-            if (events.Count > 0)
-                result = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, "READY", rawCommand, typedInput,
-                    result, cancellationToken).ConfigureAwait(false);
-            else
-                // A second ready click still publishes live views even though it adds no journal entry.
-                result = ProjectRewindResult(result, rewindFrame, includeSummary: true);
-            intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, result);
-            return result;
+            return await RecordReadyAsync(result).ConfigureAwait(false);
         }
         finally
         {
