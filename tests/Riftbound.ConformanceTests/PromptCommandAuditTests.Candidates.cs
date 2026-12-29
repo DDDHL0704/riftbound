@@ -267,11 +267,13 @@ public sealed partial class PromptCommandAuditTests
                 var id = m.GetProperty("choiceId").ToString();
                 var window = m.GetProperty("choiceWindow").ToString();
                 var choices = Ids(Value(m,"legalObjectIds"));
+                var exclusive = Items(Value(m, "exclusiveChoiceGroups")).Select(Ids).ToArray();
                 var steps = (a.SelectionSteps ?? []).Where(s => s.Role == "target").ToArray();
                 string[] Options(int i) => steps.Length == 0 ? choices
                     : i < steps.Length ? steps[i].Choices.Select(c => c.Id).ToArray() : [];
                 foreach (var picked in Tuples(Options, Number(m,"requiredCount"), Number(m,"maxCount")))
                 {
+                    if (exclusive.Any(group => picked.Count(group.Contains) > 1)) continue;
                     if (picked.Length > 1 && steps.Length > 1 && steps[1].ChoiceIdsByPreviousChoiceId is { } byFirst
                         && !byFirst[picked[0]].Contains(picked[1])) continue;
                     yield return a.Action == CommandTypes.ChooseCards
