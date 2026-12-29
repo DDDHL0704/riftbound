@@ -417,6 +417,7 @@ public static class MatchActionLogReplayer
                 "extra turn player",
                 replayInitialState.ExtraTurnPlayerId,
                 errors);
+            if (replayInitialState.PlayerTurnsStarted is not null) errors.Add("replay baseline already counts player turns");
             ValidateEmptyListBaseline("extra turn tail", replayInitialState.ExtraTurnTail ?? [], errors);
             ValidateEmptyOptionalBaseline("resume turn player", replayInitialState.ResumeTurnPlayerId, errors);
 
@@ -5242,7 +5243,7 @@ public static partial class MatchRecoveryValidator
         if (state.TurnStartStep is { } step && (step is not ("READY" or "START" or "SCORE" or "CHANNEL" or "DRAW" or "S5_DRAW" or "MAIN")
             || state.Phase != MatchPhases.TurnStart)) errors.Add("invalid turn-start continuation");
         if (state.TurnStartStep == "S5_DRAW" && (CityOpeningRules.Rule(state) != OpeningRules.S5CityMode2
-            || state.TurnNumber != 2 || state.TurnPlayerId != state.OpeningSecondActionPlayerId))
+            || !CoreRuleEngine.IsSecondActionPlayersFirstTurn(state)))
             errors.Add("invalid city opening draw continuation");
         if (state.EndStep is { } ending && (state.Phase != MatchPhases.TurnEnd || ending.PlayerId != state.TurnPlayerId
             || ending.TurnNumber != state.TurnNumber || !state.Seats.ContainsKey(ending.PlayerId))) errors.Add("invalid end-step continuation");

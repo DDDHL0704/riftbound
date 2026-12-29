@@ -28,6 +28,48 @@ public sealed class ExtraTurnQueueTests
         await game.Replay();
     }
 
+    [Theory]
+    [InlineData("SFD·209/221", false)]
+    [InlineData("OGN·296/298", true)]
+    public async Task SecondPlayerStartsTheirThirdTurnAfterBrightFuturePlaysTimeWarp(string field, bool otter)
+    {
+        const string future = DeckPlaySequenceTests.BrightFuture, warp = "OGN·122/298";
+        // 旧存档在全局第四回合，P1 是后手，双方各开始过两个回合。
+        var state = Create(field) with { TurnNumber = 4, OpeningSecondActionPlayerId = "P1", CardPlays = new(4, [], []) };
+        state = RadUnitEffectTestFixture.Place(state, "ALLY", "P1", "BATTLEFIELD", "BF");
+        state = Put(Put(state, "FUTURE", future, "P1", "HAND"), "PORO", "VEN·029", "P1", "HAND");
+        state = Put(Put(state, "R1", "UNL-R01", "P1", "BASE"), "R2", "UNL-R01", "P1", "BASE");
+        if (otter) state = Put(state, "OTTER", "VEN·053", "P2", "BASE");
+        state = DeckPlaySequenceTests.TopCard(state, "P1-D0", warp);
+        var game = new Driver(state);
+        await game.Act("P1", new PlayCardCommand("FUTURE", future, []));
+        await game.Top();
+        foreach (var id in new[] { "P1-D0", "P2-D0" })
+        {
+            var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            await game.Act(choice.PlayerId, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [id]));
+        }
+        await game.Act("P2", new PlayCardCommand("P2-D0", "OGN·219/298", []));
+        await game.Act("P1", new PlayCardCommand("P1-D0", warp, []));
+        await game.Top();
+        Assert.Equal("P1", game.State.ExtraTurnPlayerId);
+        await game.Act("P1", new EndTurnCommand());
+        Assert.Equal(5, game.State.TurnNumber);
+        Assert.Equal("P1", game.State.TurnPlayerId);
+        Assert.Equal(1, game.State.PlayerScores.GetValueOrDefault("P1"));
+        Assert.Equal(3, game.State.PlayerTurnsStarted!["P1"]);
+        Assert.Equal(2, game.State.PlayerTurnsStarted["P2"]);
+        await game.ColdCheckpoint();
+        await game.Act("P1", new EndTurnCommand());
+        await game.Act("P2", new EndTurnCommand());
+        Assert.Equal(7, game.State.TurnNumber);
+        Assert.Equal(4, game.State.PlayerTurnsStarted!["P1"]);
+        await game.TapRunes("P1", ["R1", "R2"]);
+        await game.Act("P1", new PlayCardCommand("PORO", "VEN·029", []));
+        Assert.Contains("PORO", game.State.PlayerZones["P1"].Base);
+        await game.Replay();
+    }
+
     [Fact]
     public async Task OtherPlayersExtraTurnDoesNotReplaceTheirRegularTurn()
     {
@@ -41,10 +83,30 @@ public sealed class ExtraTurnQueueTests
     }
 
     [Fact]
+    public async Task SecondPlayerStillChannelsThreeRunesAfterTheFirstPlayersExtraTurn()
+    {
+        var state = Create() with { TurnNumber = 1, CardPlays = new(1, [], []), OpeningSecondActionPlayerId = "P2" };
+        state = Put(state, "WARP", "OGN·122/298", "P1", "HAND");
+        foreach (var rune in new[] { "A", "B", "C" }) state = Put(state, rune, "UNL-R01", "P2", "RUNE_DECK");
+        var game = new Driver(state);
+        await game.Act("P1", new PlayCardCommand("WARP", "OGN·122/298", []));
+        await game.Top();
+        await game.Act("P1", new EndTurnCommand());
+        Assert.Equal(0, game.State.PlayerTurnsStarted!["P2"]);
+        await game.ColdCheckpoint();
+        await game.Act("P1", new EndTurnCommand());
+        Assert.Equal(3, game.State.TurnNumber);
+        Assert.Equal(1, game.State.PlayerTurnsStarted!["P2"]);
+        Assert.Empty(game.State.PlayerZones["P2"].RuneDeck);
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task LegacySingleTurnUsesTheOldWireShapeAndIsConsumedOnce()
     {
         var legacy = Create() with { ExtraTurnPlayerId = "P1" };
         Assert.DoesNotContain("ExtraTurnTail", System.Text.Json.JsonSerializer.Serialize(legacy));
+        Assert.DoesNotContain("PlayerTurnsStarted", System.Text.Json.JsonSerializer.Serialize(legacy));
         var game = new Driver(legacy);
         await game.Act("P1", new EndTurnCommand());
         Assert.Equal("P1", game.State.TurnPlayerId);

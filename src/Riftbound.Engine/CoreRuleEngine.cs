@@ -17039,6 +17039,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var nextTurnState = cleanupState with
         {
             TurnNumber = state.TurnNumber + 1,
+            PlayerTurnsStarted = state.Seats.Keys.ToDictionary(player => player,
+                player => PlayerTurnOrdinal(state, player) + (player == nextPlayerId ? 1 : 0), StringComparer.Ordinal),
             DepartedTokensThisTurn = null,
             EquipmentPlayGrants = null,
             TimedBanishPlayGrants = TimedBanishPlayRules.BeginNextTurn(state, nextPlayerId),
@@ -17294,6 +17296,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             }));
         var turnStartState = nextState with
         {
+            PlayerTurnsStarted = nextState.Seats.Keys.ToDictionary(player => player,
+                player => player == nextState.TurnPlayerId ? 1 : 0, StringComparer.Ordinal),
             Phase = MatchPhases.TurnStart,
             TimingState = TimingStates.NeutralClosed
         };
@@ -29717,6 +29721,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
     private static int PlayerTurnOrdinal(MatchState state, string playerId)
     {
+        if (state.PlayerTurnsStarted is { } turns) return turns.GetValueOrDefault(playerId, -1);
+
+        // 旧存档没有个人计数，沿用原推算补齐此前的回合。额外回合只增加实际行动者的次数（737、738）。
         var players = SeatPlayerIds(state);
         var playerIndex = OpeningTurnPlayerIndex(state, players, playerId);
         if (playerIndex < 0)
@@ -29732,9 +29739,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return ((state.TurnNumber - (playerIndex + 1)) / players.Length) + 1;
     }
 
-    private static bool IsSecondActionPlayersFirstTurn(MatchState state)
+    internal static bool IsSecondActionPlayersFirstTurn(MatchState state)
     {
-        if (state.TurnNumber != 2)
+        if (!IsTurnPlayersFirstTurn(state))
         {
             return false;
         }
@@ -29776,11 +29783,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     }
 
     private static bool IsTurnPlayersFirstTurn(MatchState state)
-    {
-        var turnPlayerIndex = OpeningTurnPlayerIndex(state, SeatPlayerIds(state), state.TurnPlayerId);
-        return turnPlayerIndex >= 0
-            && state.TurnNumber == turnPlayerIndex + 1;
-    }
+        => PlayerTurnOrdinal(state, state.TurnPlayerId) == 1;
 
     private static int OpeningTurnPlayerIndex(MatchState state, string[] seatPlayers, string playerId)
     {
