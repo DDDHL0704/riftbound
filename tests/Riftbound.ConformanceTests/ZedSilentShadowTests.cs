@@ -49,8 +49,10 @@ public sealed class ZedSilentShadowTests
     public async Task NaturalConquestCreatesADormantZeroMightCloneOnlyAfterBothPlayersRespond(string no)
     {
         var state = ConquestTokenTriggerTests.Position(no);
-        state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
-            ["UNIT"] = OfficialGarenConquestBattlefieldCountTests.Printed("UNIT", no, "P1") } };
+        state = state with {
+            RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(1, 0, new Dictionary<string, int> { [RuneTrait.Purple] = 1 }) },
+            CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+                ["UNIT"] = OfficialGarenConquestBattlefieldCountTests.Printed("UNIT", no, "P1") } };
         var driver = new VenBasicFlowSpellTests.Driver(state);
         await driver.Act("P1", new MoveUnitCommand("UNIT", "BASE", "BATTLEFIELD:BF", []));
         await driver.Act("P1", new PassFocusCommand()); await driver.Act("P2", new PassFocusCommand());
@@ -64,6 +66,12 @@ public sealed class ZedSilentShadowTests
         Assert.Equal(0, clone.Power); Assert.True(clone.IsExhausted);
         Assert.Equal("P1", clone.OwnerId); Assert.Equal("P1", clone.ControllerId);
         Assert.Contains(clone.ObjectId, driver.State.PlayerZones["P1"].Base);
+        await driver.ColdCheckpoint();
+        await driver.Act("P1", new ActivateAbilityCommand("UNIT", Ability, [clone.ObjectId]));
+        await driver.Top();
+        Assert.Contains("UNIT", driver.State.PlayerZones["P1"].Base);
+        Assert.Equal("BF", driver.State.ObjectLocations[clone.ObjectId].BattlefieldObjectId);
+        await driver.ColdCheckpoint();
     }
 
     [Theory]

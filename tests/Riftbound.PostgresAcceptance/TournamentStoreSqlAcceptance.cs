@@ -120,6 +120,11 @@ internal static class TournamentStoreSqlAcceptance
                 && (await reopened.ListAsync(TournamentStatus.Finished, default)).Any(state => state.Id == first),
                 "Finishing did not release membership or list the tournament.");
 
+            var page = await reopened.ListSummariesAsync([TournamentStatus.Finished], first, 1, default);
+            Require(page.Count == 1 && page[0] == finished.Summary() && !page[0].AllowSpectators
+                && page[0].Entrants == 4 && page[0].CurrentRound == 2,
+                "The cursor must include the exact finished summary, including renamed and withdrawn entrants.");
+
             var withdrawal = (await recoveredService.CreateAsync(renamedOrganizer, settings, default)).Id;
             tournamentIds.Add(withdrawal);
             foreach (var handle in new[] { renamed, handles[2], handles[3], handles[4] })
@@ -153,6 +158,10 @@ internal static class TournamentStoreSqlAcceptance
             var completed = await recoveredService.RecordResultAsync(withdrawal, finalPair.Id,
                 new(TournamentOutcome.Draw, null, DrawnGames: 1), default);
             Require(completed.Status == TournamentStatus.Finished, "Withdrawal fixture did not release its entrants.");
+
+            var newest = await reopened.ListSummariesAsync([TournamentStatus.Finished], withdrawal, 2, default);
+            Require(newest.Count == 2 && newest[0].Id == withdrawal && newest[1].Id == first,
+                "The second page lost a finished tournament or included the cancelled registration.");
 
             await VerifyConstructedRoomsAsync(dataSource, reopened, recoveredService, renamedOrganizer,
                 [renamed, .. handles.Skip(2).Take(3)], suffix, tournamentIds, matchIds);
