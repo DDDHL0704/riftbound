@@ -18,6 +18,12 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
     private readonly int limit = int.Parse(Environment.GetEnvironmentVariable("RIFT_AUDIT_LIMIT") ?? "12");
     private int offered, tried, probes, probed, verified, failures, misses, errors, windows;
     private static string Wire(GameCommand c) => JsonSerializer.Serialize(c, c.GetType(), JsonSerializerOptions.Web);
+    private static string Key(GameCommand c) => c switch
+    {
+        PlayCardCommand {Destination:"BASE"} play => Wire(play with { Destination = "" }),
+        MoveUnitCommand {Origin: "BATTLEFIELD:BF", Destination:"BASE"} move => Wire(move with { Origin = "BATTLEFIELD" }),
+        _ => Wire(c)
+    };
 
     [Fact]
     public async Task CheckEachOfferedCommandAndSearchForMissingChoices()
@@ -27,38 +33,75 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
         var cards = (await OfficialCardCatalog.LoadRuntimeAsync()).Cards
             .Where(c => !OfficialRuleDomainBehaviorCatalog.IsTokenCard(c)).ToArray();
         var units = FunctionalUnitBuilder.Build(cards);
-        var count = 0;
-        foreach (var unit in units.Where(u => filter == "all" || u.Cards.Any(c => selected.Contains(c.CardNo))))
+        var work = units.Where(u => filter == "all" || u.Cards.Any(c => selected.Contains(c.CardNo)))
+            .Where(u => u.Name != "来路不明的武器").ToArray(); // #1488
+        var count = work.Length;
+        var jobs = int.Parse(Environment.GetEnvironmentVariable("RIFT_AUDIT_JOBS") ?? "1");
+        await Parallel.ForEachAsync(work, new ParallelOptions { MaxDegreeOfParallelism = jobs }, async (unit, _) =>
         {
-            if (unit.Name == "来路不明的武器") continue; // #1488
-            var card = unit.Cards[0];
-            count++;
-            var before = (tried, probed, verified, windows);
-            foreach (var scene in new[] { "rich", "short", "alternative", "shield" })
+            var audit = new PromptCommandAuditTests(output);
+            await audit.CheckCard(unit.Cards[0]);
+            lock (work)
             {
-                try
-                {
-                    var g = new Driver(Board(card, scene));
-                    await Check(g, card, scene);
-                }
-                catch (Exception e)
-                {
-                    errors++;
-                    output.WriteLine($"ERROR {card.CardNo} {scene} {e}");
-                }
+                offered += audit.offered; tried += audit.tried; probes += audit.probes; probed += audit.probed;
+                verified += audit.verified; windows += audit.windows; failures += audit.failures;
+                errors += audit.errors; misses += audit.misses;
+                output.WriteLine($"CARD {unit.RepresentativeNo} {unit.Size} {audit.tried} {audit.probed} {audit.verified} {audit.windows}");
             }
-            output.WriteLine($"CARD {card.CardNo} {unit.Size} {tried-before.tried} {probed-before.probed} {verified-before.verified} {windows-before.windows}");
-        }
+        });
         output.WriteLine($"TOTAL prints={cards.Length} groups={units.Count} audited={count} seed={Seed} limit={limit} offered={tried}/{offered} reverse={probed}/{probes} verified={verified} windows={windows} rejected={failures} review={misses} errors={errors}");
         Assert.True(count > 0 && verified > 0 && limit > 0);
         Assert.Equal(0, errors);
         Assert.Equal(0, failures);
     }
 
+    private async Task CheckCard(OfficialCard card)
+    {
+        foreach (var scene in new[] { "rich", "short", "alternative", "shield", "copy" })
+        {
+            try
+            {
+                if (scene == "copy" && card.CardCategoryName.EndsWith("装备", StringComparison.Ordinal))
+                {
+                    var animated = new Driver(Put(OriannaLegendEquipmentUnitTests.Position(), Field, card.CardNo, "P1", "BASE"));
+                    await OriannaLegendEquipmentUnitTests.BeginMain(animated);
+                    if (animated.State.PendingCardChoice?.LegalObjectIds.Contains(Field) != true) continue;
+                    await OriannaLegendEquipmentUnitTests.Select(animated, Field);
+                    await OriannaLegendEquipmentUnitTests.Pay(animated);
+                    await animated.Top();
+                    await Check(animated, card, scene);
+                    continue;
+                }
+                if (scene == "copy" && !card.CardCategoryName.Contains("单位")) continue;
+                var g = new Driver(Board(card, scene));
+                if (scene == "copy")
+                {
+                    await g.Act("P1", new AssembleEquipmentCommand("GLASSES", Field, ["ASSEMBLE_YELLOW"]));
+                    await g.Top();
+                    if (g.State.PendingRuleChoice?.Request is not { } choice
+                        || !choice.Options.Any(c => c.Id == "COPY:DONOR")) continue;
+                    await g.Act("P1", new PayCostCommand(choice.Id, "RULE_REPLACEMENT", ["COPY:DONOR"]));
+                }
+                await Check(g, card, scene);
+            }
+            catch (Exception e)
+            {
+                errors++;
+                output.WriteLine($"ERROR {card.CardNo} {scene} {e}");
+            }
+        }
+    }
+
     private static MatchState Board(OfficialCard card, string scene)
     {
         var zone = card.CardCategoryName;
         var s = Create(zone == "战场" ? card.CardNo : "OGN·296/298");
+        if (scene == "copy")
+        {
+            s = Put(s, "GLASSES", "VEN·137", "P1", "BASE");
+            s = Put(s, "DONOR", card.CardNo, "P1", "BASE");
+            return Put(s, Field, "OGN·219/298", "P1", "BASE");
+        }
         if (scene == "short")
             s = s with { RunePools = new Dictionary<string,RunePool>(s.RunePools) {
                 ["P1"] = new(Math.Max(0, (card.Energy ?? 1)-1), card.ReturnEnergy ?? 0) } };
@@ -72,7 +115,8 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
         }
         if (scene == "shield")
         {
-            s = Put(s, "VEX", "UNL-150/219", "P2", "BASE");
+            s = Put(s, "VEX", "UNL-150/219", "P2", "BATTLEFIELD", "OTHER");
+            s = RadUnitEffectTestFixture.Place(s, "ALLY", "P1", "BATTLEFIELD", "BF");
             s = Put(s, "OPP-RUNE", "UNL-R02", "P2", "BASE");
         }
         if (zone == "战场") return s;
@@ -94,7 +138,11 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
         {
             n++;
             if (n <= limit) sample.Add(c);
-            else if (random.Next(n) is var i && i < limit) sample[i] = c;
+            else
+            {
+                var i = random.Next(n);
+                if (i < limit) sample[i] = c;
+            }
         }
         if (reverse) probes += n;
         else offered += n;
@@ -136,9 +184,15 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
     private async Task Check(Driver game, OfficialCard card, string scene)
     {
         var label = card.CardNo + " " + scene;
+        if (card.CardCategoryName is "战场" or "传奇" && scene is "rich" or "alternative")
+        {
+            var turn = game.Fork();
+            var command = scene == "rich" ? (GameCommand)new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:BF") : new EndTurnCommand();
+            if ((await turn.TryAct("P1", command)).Accepted) await Choices(turn, label + " " + command.CmdType);
+        }
         var prompt = game.PromptFor("P1");
-        var actions = Listed(prompt).DistinctBy(Wire).ToArray();
-        var listed = actions.Select(Wire).ToHashSet();
+        var actions = Listed(prompt, game.State).DistinctBy(Key).ToArray();
+        var listed = actions.Select(Key).ToHashSet();
         foreach (var group in actions.GroupBy(c => c.CmdType))
         {
             Driver? follow = null;
@@ -149,7 +203,7 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
             }
             if (follow != null && scene == "rich") await Choices(follow, label + " " + group.Key);
         }
-        foreach (var group in Reverse(game.State, card).DistinctBy(Wire).Where(c => !listed.Contains(Wire(c))).GroupBy(c => c.CmdType))
+        foreach (var group in Reverse(game.State, card).DistinctBy(Key).Where(c => !listed.Contains(Key(c))).GroupBy(c => c.CmdType))
             foreach (var c in Sample(group, label + group.Key, true))
                 await Submit(game, "P1", c, label, true);
     }
@@ -162,6 +216,9 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
             foreach (var player in new[] { "P1", "P2" })
             {
                 var choices = Answers(g.PromptFor(player), g.State).ToArray();
+                var candidates = choices.Select(Key).ToHashSet();
+                foreach (var cmd in Sample(ReverseAnswers(g.State, player).Where(c => !candidates.Contains(Key(c))), label + step, true))
+                    await Submit(g, player, cmd, label + " step" + step, true);
                 if (choices.Length == 0) continue;
                 windows++;
                 foreach (var cmd in Sample(choices, label + step, false))
@@ -175,6 +232,8 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
             else if (g.State.StackItems.Count > 0 && g.State.PriorityPlayerId is { } p
                 && g.PromptFor(p).EnabledActions().Contains(CommandTypes.PassPriority))
                 await g.Act(p, new PassPriorityCommand());
+            else if (g.State.FocusPlayerId is { } focus && g.PromptFor(focus).EnabledActions().Contains(CommandTypes.PassFocus))
+                await g.Act(focus, new PassFocusCommand());
             else return;
         }
     }
