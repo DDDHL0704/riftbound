@@ -261,6 +261,8 @@ public static class P4ActivatedAbilityCatalog
     public const string GoldTokenUnlResourceAbilityEffectKind = "GOLD_TOKEN_UNL_REACTION_RESOURCE_DESTROY_GAIN_GENERIC_POWER";
     public const string GoldTokenSfdResourceAbilityEffectKind = "GOLD_TOKEN_SFD_REACTION_RESOURCE_DESTROY_GAIN_GENERIC_POWER";
     public const int GoldTokenGeneratedPower = 1;
+    internal const string WandererSigilCardNo = "LGC·239/239";
+    internal const string WandererSigilAbilityId = "WANDERER_SIGIL_REACTION_EXHAUST_GAIN_POWER";
     internal const string ScrapResourceAbilityId = "SCRAP_REACTION_EXHAUST_KILL_GAIN_MANA";
     public const string GoldTokenRenataBonusTag = "RENATA_GOLD_EXTRA_1_MANA";
     public const int GoldTokenRenataBonusMana = 1;
@@ -843,7 +845,13 @@ public static class P4ActivatedAbilityCatalog
     internal static IEnumerable<P4ActivatedAbilityDefinition> AvailableAbilities()
     {
         var prints = TokenCreationScope.ScrapPrints;
-        var abilities = GetAll();
+        IEnumerable<P4ActivatedAbilityDefinition> abilities = GetAll();
+        if (PreviewCardScope.ForCard(WandererSigilCardNo) is { } sigil)
+            abilities = abilities.Append(new P4ActivatedAbilityDefinition(
+                WandererSigilAbilityId, WandererSigilCardNo, "WANDERER_SIGIL_GAIN_POWER", sigil.Print.CardName, 0, 0, 0,
+                RequiresBattlefieldSource: false, ExhaustsSourceAsCost: true, DamageAmount: 0,
+                AppliesSpellshieldTargetTax: false, Reason: sigil.Print.CardEffect,
+                IsResourceSkill: true, ReactionSpeed: true, GeneratedPower: 1, RequiresBaseEquipmentSource: true));
         if (prints.Count == 0) return abilities;
         return abilities.Append(new P4ActivatedAbilityDefinition(
             ScrapResourceAbilityId, prints[0], "SCRAP_GAIN_MANA", "废料", 0, 0, 0,
