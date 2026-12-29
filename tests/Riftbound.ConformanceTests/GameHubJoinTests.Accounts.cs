@@ -12,6 +12,40 @@ namespace Riftbound.ConformanceTests;
 public sealed partial class GameHubJoinTests
 {
     [Fact]
+    public async Task ColdTerminalRetryChecksTheResultEvenWhenTheSeatWasReadBeforeRename()
+    {
+        var fixture = new SocialLobbyFixture(recoveryEnabled: true);
+        var (admin, _) = await fixture.Register("admin");
+        var (alice, _) = await fixture.Register("alice");
+        var (bob, _) = await fixture.Register("bob");
+        var room = Assert.IsType<CreatePublicMatchResultDto>(await alice.CreatePublicMatch("alice")).Match.RoomId;
+        await bob.JoinRoom(room, "bob");
+        var deck = SubmitDeckJson(BuildValidDeck(await OfficialCardCatalog.LoadDefaultAsync(default)));
+        Assert.True((await alice.SubmitIntent(room, "alice", "deck", deck)).Accepted);
+        Assert.True((await bob.SubmitIntent(room, "bob", "deck", deck)).Accepted);
+        Assert.True((await alice.Ready(room, "alice", "ready")).Accepted);
+        Assert.True((await bob.Ready(room, "bob", "ready")).Accepted);
+        var resign = JsonSerializer.SerializeToElement(new { cmdType = CommandTypes.Surrender });
+        var original = await alice.SubmitIntent(room, "alice", "finish", resign);
+        Assert.True(original.Accepted);
+        await alice.OnDisconnectedAsync(null);
+        await bob.OnDisconnectedAsync(null);
+
+        // The restart reads the journal before the old instance commits the rename.
+        await fixture.RestartFromRecovery(room);
+        Assert.True((await admin.AdminRename("bob", "robert")).Accepted);
+        var retry = fixture.Connect("retry").Hub;
+        Assert.True((await retry.SignIn("alice", SocialLobbyFixture.Key)).Authenticated);
+        var before = (fixture.Events.AllEventMessages.Count, fixture.Events.Snapshots.Count, fixture.Events.Prompts.Count);
+        var receipt = await retry.SubmitIntent(room, "alice", "finish", resign);
+        Assert.True(receipt.Accepted);
+        Assert.Equal(original.ServerTick, receipt.ServerTick);
+        Assert.Equal(before, (fixture.Events.AllEventMessages.Count, fixture.Events.Snapshots.Count, fixture.Events.Prompts.Count));
+        Assert.Equal("robert", (await fixture.Ladder.GetMatchResultAsync(room, default))!.WinnerPlayerId);
+        Assert.Equal(1, (await fixture.Ladder.GetPlayerMatchStatsAsync("robert", default)).Wins);
+    }
+
+    [Fact]
     public async Task RenamedFinishedMatchRetryKeepsCanonicalResultAndDoesNotRepublishOldNames()
     {
         const string roomId = "RENAMED-FINAL-ROOM";

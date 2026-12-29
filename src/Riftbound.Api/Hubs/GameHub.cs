@@ -2092,6 +2092,7 @@ public sealed partial class GameHub(
             return FailureReceipt(currentIdentityError.Message, currentIdentityError.Code, "REJECTED");
         }
 
+        var alreadyFinished = session.Status == MatchStatuses.Finished;
         ResolutionResult result;
         RankedClockDto? clockView = null;
         RankedMatchCheck? rankedClockCheck = null;
@@ -2204,8 +2205,16 @@ public sealed partial class GameHub(
                 // reserved until the write completes, then publish outside it.
                 if (session.Mode == MatchModes.Tournament)
                     await MatchResultRecords.RecordTournamentFinishAsync(matchResultStore, result, time);
-                else if (MatchResultRecords.IsFinishedResultRetry(result))
-                    await MatchResultRecords.RecordFinishedRetryAsync(matchResultStore, result, time, CancellationToken.None);
+                else if (alreadyFinished || MatchResultRecords.IsFinishedResultRetry(result))
+                {
+                    // A rename can commit between loading the cold seats and reserving both accounts.
+                    if (await MatchResultRecords.RecordFinishedRetryAsync(matchResultStore, result, time, CancellationToken.None))
+                    {
+                        suppressDuplicateViews = true;
+                        receiptBatch = null;
+                        receiptEvents = [];
+                    }
+                }
                 else if (MatchResultRecords.IsRankedFinish(state, result.Events))
                     rankedResult = await MatchResultRecords.RecordRankedFinishAsync(matchResultStore, result, time);
                 else if (state.SeriesState is not null)
