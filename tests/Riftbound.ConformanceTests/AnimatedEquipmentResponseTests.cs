@@ -8,9 +8,9 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class AnimatedEquipmentResponseTests
 {
-    internal static async Task<Driver> Position(string equipment, string? field = null, bool extraGlasses = false)
+    internal static async Task<Driver> Position(string equipment, string? field = null, bool extraGlasses = false, MatchState? initial = null)
     {
-        var state = await OriannaBoundLegendIntegrationTests.Initial("UNL-183/219");
+        var state = initial ?? await OriannaBoundLegendIntegrationTests.Initial("UNL-183/219");
         state = Put(state, "LEGEND", "RAD·145/167", "P1", "LEGEND");
         state = Put(state, "GLASSES", "VEN·137", "P1", "BASE");
         state = Put(state, "YELLOW", "UNL-R06", "P1", "BASE");

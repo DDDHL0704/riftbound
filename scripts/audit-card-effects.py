@@ -2071,7 +2071,7 @@ def paid_power_unit_passive_route(card: dict, clause: dict, sources: Sources) ->
             'path.EndsWith(".paidPowerThisTurn", StringComparison.Ordinal)', 'current?.GetValue<long>()',
             'return JsonValue.Create(count + delta)']),
         ("CoreRuleEngine.RuleChoiceCommits.cs", "CompleteRuleChoiceResourceEffects", [
-            "RecordMightyTransitions(context, completed, beforeMight);\n                completed = StampNewTriggerQueueTimes(context, completed)",
+            "RecordMightyTransitions(context, completed, beforeMight);\n            completed = StampNewTriggerQueueTimes(context, completed)",
             "new MightInstructionFrames(beforeMight!, after, AlreadyCaptured: true)"]),
         ("CoreRuleEngine.MightyTransitions.cs", "RecordMightyTransitions", [
             "if (step.AlreadyCaptured) previous = step.After", "Events = events"]),

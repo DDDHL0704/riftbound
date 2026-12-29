@@ -9140,7 +9140,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
         if (observers.Count > 0)
             events.Add(new(CapturedHandDiscardEvent, "捕获弃牌时的技能来源", new Dictionary<string, object?> {
-                ["batch"] = new CapturedHandDiscardBatch($"discard-{frame.Origin.Tick}-{frame.DiscardSequence++}", observers) }));
+                ["batch"] = new CapturedHandDiscardBatch($"discard-{frame.StartTick}-{frame.DiscardSequence++}", observers) }));
     }
 
     private static ResolutionResult ResolveTapRune(
@@ -27698,8 +27698,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         string objectId, CardObjectState previous, string owner)
     {
         // Removing an attachment can restore a face and make it lethal in the same command.
-        if (RuleChoices.Value is { } frame && !ReferenceEquals(previous, frame.Origin.CardObjects.GetValueOrDefault(objectId)))
-            (frame.LeavingPlay ??= []).TryAdd(new(objectId, previous.ObjectGeneration), previous);
+        if (RuleChoices.Value is { } frame)
+            (frame.LeavingPlay ??= []).TryAdd(new(objectId, previous.ObjectGeneration), (previous, frame.CompletionTick));
         RemoveLegendsBoundToDepartingSource(playerZones, cardObjects, previous);
         if (IsTokenObject(previous))
         {

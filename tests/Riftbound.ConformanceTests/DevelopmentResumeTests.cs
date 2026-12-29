@@ -148,7 +148,9 @@ public sealed class DevelopmentResumeTests
         var saved = SavedByTheLastRelease(await Sweep(true));
         var pending = saved.PendingRuleChoice!;
         var answer = Assert.Single(pending.Answers) with { RequestHash = MatchStateHasher.HashValue(first) };
-        var resumed = Resume(saved with { PendingRuleChoice = pending with { Answers = [answer] } });
+        // The previous release ran both questions from the original step, including the second preview.
+        var question = pending.Request with { Preview = pending.Request.Preview! with { Tick = first.Preview!.Tick } };
+        var resumed = Resume(saved with { PendingRuleChoice = pending with { Answers = [answer], Request = question } });
         var game = new VenBasicFlowSpellTests.Driver(resumed);
         await game.Act("P1", Answer(game.State, "ENEMY"));
         Assert.Contains("ENEMY", game.State.PlayerZones["P2"].Hand);

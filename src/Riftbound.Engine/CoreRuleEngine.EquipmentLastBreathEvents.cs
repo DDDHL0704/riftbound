@@ -13,7 +13,7 @@ public sealed partial class CoreRuleEngine
             || source.Tags.Contains(CardObjectTags.UnitCard) || !IsObjectOnField(zones, source.ObjectId)
             || CaptureUnitEvents(zones, cards, [source.ObjectId], ArmamentLastBreathRules.Timing).Length == 0) return [];
         var frame = RuleChoices.Value!;
-        var deathId = $"death-{frame.Origin.Tick}-{frame.DeathSequence++}";
+        var deathId = frame.NextDeath().Id;
         var fact = new DestroyedUnitFact(source.ObjectId, source.CardNo!, source.OwnerId ?? controller,
             controller, source.ObjectGeneration, false, false, TokenObjectRules.IsToken(source));
         return CaptureLastBreathUnitEvents(state, zones, cards, source, deathId, fact)

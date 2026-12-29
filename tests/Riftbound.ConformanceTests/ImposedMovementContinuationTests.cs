@@ -105,10 +105,13 @@ public sealed class ImposedMovementContinuationTests
         Assert.DoesNotContain("GOLD", preview.PlayerZones["P1"].Base);
         // CN186.1: a destroyed token ceases to exist rather than remaining banished.
         Assert.False(preview.CardObjects.ContainsKey("GOLD"));
+        var departure = driver.State.DepartedTokensThisTurn!["GOLD"];
+        Assert.Equal(driver.State.Tick, departure.DepartedTick);
         Assert.Equal(1, preview.RunePools["P1"].TotalPower);
         await Decide(driver, pay ? "PAY" : "DECLINE");
         Assert.DoesNotContain("GOLD", driver.State.PlayerZones["P1"].Base);
         Assert.False(driver.State.CardObjects.ContainsKey("GOLD"));
+        Assert.Equal(departure.DepartedTick, driver.State.DepartedTokensThisTurn!["GOLD"].DepartedTick);
         Assert.Equal(pay ? 0 : 1, driver.State.RunePools["P1"].TotalPower);
         Assert.Single(driver.Events(), e => e.Event.Kind == "ABILITY_ACTIVATED");
         await RideTheWindCurrentMovementTests.Replay(initial, driver);

@@ -30,7 +30,7 @@ public sealed record DeathObserverContext(string CardNo, string Kind, long Sourc
     public DestructionAttribution? Attribution { get; init; }
 }
 internal sealed record CapturedDeathObserver(string ObjectId, string ControllerId, DeathObserverContext Context);
-internal sealed record CapturedUnitDeath(string Id, int Batch, int TurnNumber, DestroyedUnitFact Unit, IReadOnlyList<CapturedDeathObserver> Observers)
+internal sealed record CapturedUnitDeath(string Id, string ChoiceId, int Batch, int TurnNumber, DestroyedUnitFact Unit, IReadOnlyList<CapturedDeathObserver> Observers)
 {
     public IReadOnlyList<LastBreathUnitCreationContext> UnitCreations { get; init; } = [];
     public IReadOnlyList<LastBreathRuneCallContext> RuneCalls { get; init; } = [];
@@ -219,8 +219,8 @@ public sealed partial class CoreRuleEngine
             observers.Add(new(battlefieldId, controller,
                 new(battlefield.CardNo!, TriggerKinds.BattlefieldFirstNonTokenDestroyedCreateMinion, battlefield.ObjectGeneration, fact) {
                     SourceLocation = sourceLocation, DestroyedLocation = battlefieldDeathLocation }));
-        var deathId = $"death-{frame.Origin.Tick}-{frame.DeathSequence++}";
-        return new(deathId,frame.CurrentDestructionBatch ?? frame.DestructionBatchSequence++,state.TurnNumber,fact,observers) {
+        var (deathId, choiceId) = frame.NextDeath();
+        return new(deathId, choiceId, frame.CurrentDestructionBatch ?? frame.DestructionBatchSequence++, state.TurnNumber, fact, observers) {
             StartPhaseUnitEvents = CaptureStartPhaseDeathUnitEvents(state, zones, cards, fact, deathId),
             StartPhaseTurnPlayerId = state.Phase == MatchPhases.TurnStart && controller == state.TurnPlayerId
                 ? state.TurnPlayerId : null,
@@ -285,7 +285,7 @@ public sealed partial class CoreRuleEngine
                     if (observer.Context.Kind == TriggerKinds.BattlefieldFirstNonTokenDestroyedCreateMinion
                         ? effects.Contains(OncePerTurnDeathObserverMarker(observer), StringComparer.Ordinal)
                         : counts.GetValueOrDefault(observer.ControllerId) > 0) continue;
-                    var options = group.Select(x => new RuleChoiceOption(x.Death.Id,
+                    var options = group.Select(x => new RuleChoiceOption(x.Death.ChoiceId,
                         DeathObserverLabel(x.Observer.Context), [x.Death.Unit.ObjectId, observer.ObjectId])).ToArray();
                     firstChoices[(death.Batch, group.Key.ObjectId, group.Key.RuleTextInstanceId, group.Key.ControllerId)] = options.Length == 1 ? options[0].Id
                         : RuleChoices.Value!.Choose(observer.ControllerId, "选择本次同时死亡中的一次，触发每回合首次死亡技能。", options, kind: "FIRST_DEATH_OCCURRENCE");
@@ -354,7 +354,7 @@ public sealed partial class CoreRuleEngine
                 if (observer.Context.Kind is TriggerKinds.UnitFriendlyBatchDestroyedBoon or TriggerKinds.SourceEnemyBatchDestroyedReady
                     && !observedBatches.Add((death.Batch, observer.ObjectId, observer.Context.RuleTextInstanceId))) continue;
                 if (observer.Context.Kind is TriggerKinds.UnitFirstFriendlyDestroyedDrawOne or TriggerKinds.BattlefieldFirstNonTokenDestroyedCreateMinion
-                    && firstChoices.GetValueOrDefault((death.Batch, observer.ObjectId, observer.Context.RuleTextInstanceId, observer.ControllerId)) != death.Id) continue;
+                    && firstChoices.GetValueOrDefault((death.Batch, observer.ObjectId, observer.Context.RuleTextInstanceId, observer.ControllerId)) != death.ChoiceId) continue;
                 if (observer.Context.Kind is TriggerKinds.UnitEnemyDestroyedHereOncePerTurnCallRune or TriggerKinds.BattlefieldFirstNonTokenDestroyedCreateMinion
                     or TriggerKinds.SourceBattlefieldEnemyDestroyedOnceGold)
                 {

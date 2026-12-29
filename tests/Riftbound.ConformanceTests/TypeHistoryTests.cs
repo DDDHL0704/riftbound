@@ -17,6 +17,96 @@ public sealed class TypeHistoryTests
     }
 
     [Fact]
+    public async Task ATokenPayingForItsOwnEmpowerDepartsWhenSettIsDeclined()
+    {
+        var state = Put(Create(), "SETT", "OGN·269/298", "P1", "LEGEND");
+        state = Put(state, "ROBOT", "VEN·051", "P1", "HAND");
+        state = Put(state, "BOON", "OGN·053/298", "P1", "HAND");
+        state = Put(state, "GLASSES", "VEN·137", "P1", "BASE");
+        state = Put(state, "MODEL", "VEN·124", "P1", "BASE");
+        var game = new Driver(state);
+        await game.Act("P1", new PlayCardCommand("ROBOT", "VEN·051", []));
+        await game.Top();
+        await game.PlaceTokensInBase();
+        var id = Robot(game);
+        await TokenDepartureTests.CopyWithGlasses(game, id, "MODEL");
+        await game.Act("P1", new PlayCardCommand("BOON", "OGN·053/298", [id]));
+        await game.Top();
+        await game.Act("P1", new ActivateAbilityCommand(id, "EMPOWER:0:0", [], ["DESTROY_FRIENDLY_UNIT:" + id])
+            { AbilityInstanceId = AnimatedTokenTypeTests.AbilityInstance(game, id, "EMPOWER:0:0") });
+        var ask = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice);
+        await game.Act("P1", new PayCostCommand(ask.Request.Id, CoreRuleEngine.RuleChoiceWindow, ["DECLINE"]));
+        var item = Assert.Single(game.State.StackItems);
+        Assert.Equal(game.State.Tick, item.EmpowerActivation!.AcquiredTick);
+        Assert.Equal(game.State.Tick, item.EmpowerActivation.DestructionCost!.TokenCeasedAtTick);
+        Assert.Equal(game.State.Tick, game.State.DepartedTokensThisTurn![id].DepartedTick);
+        await game.ColdCheckpoint();
+        await game.Top();
+        Assert.Empty(game.State.StackItems);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
+    public async Task EquationKeepsItsOriginalTargetTypeAcrossAResumeAndANewCopy()
+    {
+        var game = await AnimatedEquipmentResponseTests.Position("GOLD");
+        var id = Robot(game);
+        var gold = Gold(game);
+        await TokenDepartureTests.CopyWithGlasses(game, id, gold);
+        await game.Act("P1", new ActivateAbilityCommand("EQUATION", "HEXTECH_EQUATION_EMPOWER_EQUIPMENT", [id]));
+        await Attach(game, "ATTACH", "ALLY", gold);
+        Assert.DoesNotContain(CardObjectTags.EquipmentCard, game.State.CardObjects[id].Tags);
+        await game.ColdCheckpoint();
+        var old = game.State with { TypeChangesThisTurn = null };
+        var resumed = new Driver(Assert.IsType<MatchState>(ResumedMatchState.In("NEW-ROOM", old)));
+        await Attach(resumed, "REATTACH", id, gold);
+        await resumed.ColdCheckpoint();
+        await resumed.Top();
+        Assert.True(resumed.State.CardObjects[id].IsEmpowered);
+        await resumed.ColdCheckpoint();
+    }
+
+    [Fact]
+    public async Task ForgeDiscountUsesTheEquipmentFaceAtActivation()
+    {
+        var initial = await OriannaBoundLegendIntegrationTests.Initial("UNL-183/219");
+        initial = Put(initial, "EGG", "VEN·075", "P1", "BASE");
+        initial = Put(initial, "HOLDER", "OGN·219/298", "P1", "BATTLEFIELD", "BF");
+        var game = await AnimatedEquipmentResponseTests.Position("EGG", "VEN·161", initial: initial);
+        const string id = "ALLY";
+        await Attach(game, "ATTACH", id, "EGG");
+        await game.Act("P1", new ActivateAbilityCommand(id, "EMPOWER:0:0", [])
+            { AbilityInstanceId = AnimatedTokenTypeTests.AbilityInstance(game, id, "EMPOWER:0:0") });
+        Assert.Equal(1, Assert.Single(game.State.StackItems).EmpowerActivation!.EquipmentManaReduction!.Amount);
+        await Attach(game, "REATTACH", Robot(game), "EGG");
+        Assert.DoesNotContain(CardObjectTags.EquipmentCard, game.State.CardObjects[id].Tags);
+        await game.ColdCheckpoint();
+        await game.Top();
+        Assert.True(game.State.CardObjects[id].IsEmpowered);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
+    public async Task ZiggsCanSacrificeAUnitThatCopiedEquipment()
+    {
+        var initial = await OriannaBoundLegendIntegrationTests.Initial("UNL-183/219");
+        initial = Put(initial, "ZIGGS", "RAD·112/167", "P1", "BATTLEFIELD", "BF");
+        var game = await AnimatedEquipmentResponseTests.Position("GOLD", initial: initial);
+        await TokenDepartureTests.CopyWithGlasses(game, "ALLY", Gold(game));
+        Assert.Contains(CardObjectTags.EquipmentCard, game.State.CardObjects["ALLY"].Tags);
+        await game.Act("P1", new EndTurnCommand());
+        await game.Act("P2", new MoveUnitCommand("ENEMY", "BASE", "BATTLEFIELD:BF", []));
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        var power = game.State.CardObjects["ZIGGS"].Power;
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["ALLY"]));
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
+        await game.ColdCheckpoint();
+        await game.Top();
+        Assert.Equal(power + 2, game.State.CardObjects["ZIGGS"].Power);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
     public async Task APreLedgerSaveRebuildsTheHistoryBeforeTheNextCommand()
     {
         var game = await AnimatedEquipmentResponseTests.Position("EQUATION");
@@ -224,7 +314,10 @@ public sealed class TypeHistoryTests
         await game.ColdCheckpoint();
         await HousecleaningChoiceTests.Choose(game, "P2", "ENEMY");
         Assert.Equal(game.State.Tick, game.State.DepartedTokensThisTurn![image].DepartedTick);
-        Assert.Equal(image, Assert.Single(game.State.StackItems).SourceObjectId);
+        var skill = Assert.Single(game.State.StackItems);
+        Assert.Equal(image, skill.SourceObjectId);
+        Assert.Equal(game.State.Tick, skill.LastBreathDraw!.CreatedAtTick);
+        Assert.StartsWith($"ordered-TRIGGER-death-{game.State.Tick - 1}-", skill.StackItemId);
         await game.ColdCheckpoint();
         var hand = game.State.PlayerZones["P1"].Hand.Count;
         await game.Top();

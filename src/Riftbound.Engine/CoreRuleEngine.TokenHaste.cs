@@ -84,7 +84,8 @@ public sealed partial class CoreRuleEngine
             var paymentEventStart = events.Count;
             var power = PaymentCostRules.PayPowerCost(pool, selected == "PAY:ANY" ? 1 : 0, spentTraits, PowerPaymentPurpose.PlayUnit);
             pools[player] = PaymentCostRules.SpendMana(power, manaPaid, ManaPaymentPurpose.PlayUnit, context);
-            var paymentId = PaymentCostRules.BuildPaymentId(context.Tick + 1, RuleChoiceWindow, player, unit.ObjectId, reason: kind);
+            var paymentId = PaymentCostRules.BuildPaymentId(paymentCapture?.Tick ?? RuleChoices.Value!.CompletionTick,
+                RuleChoiceWindow, player, unit.ObjectId, reason: kind);
             events.Add(new("COST_PAID", fromHand ? "支付单位急速费用" : "支付指示物急速费用",
                 PaymentCostRules.BuildCostPaidPayload(paymentId, RuleChoiceWindow, player, pools, context.PlayerExperience,
                 new Dictionary<string, object?> {

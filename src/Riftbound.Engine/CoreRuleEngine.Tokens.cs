@@ -48,15 +48,13 @@ public sealed partial class CoreRuleEngine
     private static bool IsTokenObject(CardObjectState card) =>
         TokenObjectRules.IsToken(card);
 
-    private static ResolutionResult FinalizeTokenDepartures(MatchState before, ResolutionResult result, long? settledAt)
+    private static ResolutionResult FinalizeTokenDepartures(MatchState before, ResolutionResult result)
     {
         if (!result.Accepted) return result;
-        // An outer instruction settles on its final answer. A resource action commits on its own answer.
-        var tick = settledAt ?? result.State.Tick;
-        result = RecordTypeChanges(before, result, tick);
+        var tick = RuleChoices.Value?.CompletionTick ?? result.State.Tick;
+        var departed = new HashSet<string>(StringComparer.Ordinal);
+        result = CollectDeparturesAndTypeChanges(before, result, tick, departed);
         result = RetireTurnBattleWinRewardsForTokenDeparture(before, result);
-        var departed = before.CardObjects.Where(e => IsTokenObject(e.Value)
-            && !result.State.CardObjects.ContainsKey(e.Key)).Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
         if (departed.Count == 0) return result;
         if (tick != result.State.Tick) result = result with { State = result.State with { Tick = tick } };
         StackItemState BindSimpleSource(StackItemState item)
@@ -136,9 +134,9 @@ public sealed partial class CoreRuleEngine
         if (before.TurnNumber == result.State.TurnNumber)
             foreach (var id in departed)
             {
-                var token = AtDeparture(before.CardObjects[id]);
+                var (token, departedAt) = AtDeparture(before.CardObjects[id], tick);
                 history.TryAdd(id, new(token.ObjectGeneration, CopyFaceTimeline.OriginalFace(token)!,
-                    AttachedRuleTextRules.Face(token)!, before.TurnNumber, result.State.Tick, token.CopyFaceTransitions,
+                    AttachedRuleTextRules.Face(token)!, before.TurnNumber, departedAt, token.CopyFaceTransitions,
                     token.Tags.Contains(CardObjectTags.UnitCard), token.Tags.Contains(CardObjectTags.EquipmentCard)));
             }
         var state = result.State with {
