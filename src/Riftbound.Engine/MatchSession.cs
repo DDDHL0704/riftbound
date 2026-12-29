@@ -1902,7 +1902,7 @@ public sealed partial record ResolutionResult(
         return string.Equals(state.Status, MatchStatuses.InProgress, StringComparison.Ordinal)
             && state.PendingBattleResult is null
             && !CoreRuleEngine.IsBattleAwaitingCombatStart(state)
-            && string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
+            && CoreRuleEngine.IsBattlefieldTaskPhase(state)
             && string.Equals(state.TimingState, TimingStates.NeutralOpen, StringComparison.Ordinal)
             && state.PendingPayment is null
             && state.PendingHandChoice is null
