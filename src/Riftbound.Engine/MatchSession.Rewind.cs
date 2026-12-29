@@ -211,7 +211,8 @@ public sealed partial class MatchSession
                 if (state.Status != MatchStatuses.InProgress && result.State.Status == MatchStatuses.InProgress)
                     gameStartedAt = recordedAt;
                 state = result.State;
-                NoteOwnStep(commandType, playerId, stored.ServerTick);
+                if (CountsAsOwnStep(commandType, startedSequence, completedSequence))
+                    NoteOwnStep(commandType, playerId, stored.ServerTick);
                 Volatile.Write(ref rewindFrame, next);
                 PublishSpectatorCommit(stored, commandType, clock);
                 // The next player can act after the journal commits. Capture that clock

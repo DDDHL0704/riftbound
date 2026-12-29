@@ -24,6 +24,9 @@ public sealed partial class CoreRuleEngine
         foreach (var (id, card) in after.CardObjects)
         {
             if (!before.CardObjects.TryGetValue(id, out var previous)) continue;
+            // CN 358.5: withdrawal already restored the original object, so the temporary move to the chain never happened.
+            if (card.ObjectGeneration < previous.ObjectGeneration && before.StackItems.Any(item =>
+                item.SourceObjectId == id && item.DeckPlayPendingCard?.Kind == EffectPermanentQueue)) continue;
             var crossedZone = previousLocations.TryGetValue(id, out var oldLocation)
                 && nextLocations.TryGetValue(id, out var newLocation)
                 && oldLocation != newLocation

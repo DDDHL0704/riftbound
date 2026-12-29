@@ -146,6 +146,19 @@ public sealed partial class CoreRuleEngine
                         Add(execution with { EffectKind = mode.EffectKind }, $"第 {i + 1} 次：模式 {mode.Mode}（{mode.DisplayName}）");
                 var candidates = RemakeTargetCandidates(state, spell)
                     .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+                // CN 753.1–2: the new controller needs a complete unit/destination pair, even when editing one choice at a time.
+                IReadOnlyList<ActionPromptChoiceDto> movementChoices = [];
+                if (definition.CommandedMovement is { } move)
+                {
+                    var pairs = candidates.Where(id => HasLegalDeclaredTargets(state, spell.ControllerId, spell.SourceObjectId,
+                            definition, [id], PlayCardTargetScopeForBehavior(definition), spell))
+                        .ToDictionary(id => id, id => CommandedMovementDestinations(state, spell.ControllerId, move, id));
+                    candidates = pairs.Where(p => targetsOnly ? p.Value.Any(d => d.Id == execution.Destination) : p.Value.Count > 0)
+                        .Select(p => p.Key).ToArray();
+                    if (candidates.Length == 0) return spell;
+                    if (execution.TargetObjectIds.ElementAtOrDefault(move.FirstTargetIndex) is { } unit)
+                        movementChoices = pairs.GetValueOrDefault(unit) ?? [];
+                }
                 for (var j = 0; j <= execution.TargetObjectIds.Count; j++)
                 {
                     var index = j;
@@ -168,14 +181,14 @@ public sealed partial class CoreRuleEngine
                         Add(execution with { TargetObjectIds = targets.ToArray(), TargetGenerations = generations },
                             $"第 {i + 1} 次：{(index == execution.TargetObjectIds.Count ? "添加" : "重选")}目标 {index + 1} 为 {label}", [id]);
                     }
-                    if (index < execution.TargetObjectIds.Count)
+                    if (index < execution.TargetObjectIds.Count && definition.CommandedMovement is null)
                     {
                         var targets = execution.TargetObjectIds.Where((_, k) => k != index).ToArray();
                         Add(execution with { TargetObjectIds = targets, TargetGenerations = execution.TargetGenerations.Where(p => targets.Contains(p.Key)).ToDictionary(p => p.Key, p => p.Value) },
                             $"第 {i + 1} 次：移除目标 {index + 1}");
                     }
                 }
-                var destinations = targetsOnly ? [] : definition.CommandedMovement is { } move ? CommandedMovementDestinations(state, spell.ControllerId, move)
+                var destinations = targetsOnly ? [] : definition.CommandedMovement is not null ? movementChoices
                     : definition.MovesTargetsToChosenLocation ? ChosenMovementDestinations(state, spell.ControllerId, definition,
                         ChosenMovementTargets(definition, execution.TargetObjectIds)) : [];
                 foreach (var destination in destinations.Where(d => d.Id != execution.Destination))

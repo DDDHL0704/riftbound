@@ -182,12 +182,13 @@
       "STACK_ITEM_ADDED",
       "PRIORITY_PASSED",
       "PRIORITY_PASSED",
+      "STACK_ITEM_PENDING",
+      "STACK_ITEM_RESOLVED",
       "EFFECT_PLAY_REQUESTED",
       "CARD_PLAYED",
       "COST_PAID",
       "PERMANENT_CONFIRMED",
-      "UNIT_PLAYED_TO_BASE",
-      "STACK_ITEM_RESOLVED"
+      "UNIT_PLAYED_TO_BASE"
     ],
     "events": [
       {
@@ -221,6 +222,12 @@
         "kind": "PRIORITY_PASSED"
       },
       {
+        "kind": "STACK_ITEM_PENDING"
+      },
+      {
+        "kind": "STACK_ITEM_RESOLVED"
+      },
+      {
         "kind": "EFFECT_PLAY_REQUESTED"
       },
       {
@@ -249,9 +256,6 @@
         "payload": {
           "sourceObjectId": "P1-HARROWING-GRAVE-UNIT-001"
         }
-      },
-      {
-        "kind": "STACK_ITEM_RESOLVED"
       }
     ],
     "promptActions": {

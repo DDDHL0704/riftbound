@@ -57,7 +57,8 @@ public sealed partial class CoreRuleEngine
         if (pending.Origin is null || pending.Intent is null || pending.Answers is null || pending.Request is null
             || pending.Command.ValueKind != JsonValueKind.Object) return false;
         if (ReplayRuleChoice(pending) is not { Request: { } request } replay
-            || MatchStateHasher.HashValue(request) != MatchStateHasher.HashValue(pending.Request)) return false;
+            || MatchStateHasher.HashValue(request) != MatchStateHasher.HashValue(pending.Request)
+            || !(replay.Frame.DiscardQueue ?? []).SequenceEqual(pending.DiscardQueue ?? [])) return false;
         steps = GetCompletedRuleChoiceResources(replay.Frame);
         return true;
     }

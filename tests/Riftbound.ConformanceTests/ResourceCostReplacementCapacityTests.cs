@@ -74,7 +74,7 @@ public sealed class ResourceCostReplacementCapacityTests
         var value = slot.GetType().GetProperty("Value")!; var previous = value.GetValue(slot);
         var frameType = engineType.GetNestedType("RuleChoiceFrame", BindingFlags.NonPublic)!;
         var frame = frameType.GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
-            .Single(c => c.GetParameters().Length == 2).Invoke([initial, Array.Empty<RuleChoiceAnswer>()]);
+            .Single(c => c.GetParameters().Length == 3).Invoke([initial, Array.Empty<RuleChoiceAnswer>(), null]);
         frameType.GetProperty("CompletionTick")!.SetValue(frame, initial.Tick + 500);
         frameType.GetProperty("AppliedDestructionReplacements")!.SetValue(frame, new HashSet<string> { "UNCHANGED" });
         var cursor = frameType.GetField("cursor", BindingFlags.Instance | BindingFlags.NonPublic)!; cursor.SetValue(frame, 7);

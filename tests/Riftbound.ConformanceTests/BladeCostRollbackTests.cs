@@ -65,7 +65,28 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         if (replacement is null)
         {
             await Reject(before, "P1", assemble);
+            var rejected = await game.TryAct("P1", assemble);
+            Assert.False(rejected.Accepted);
+            Assert.Empty(rejected.Events);
+            Assert.Equal(ErrorCodes.InvalidTarget, rejected.ErrorCode);
+            Assert.Equal(MatchStateHasher.Hash(before), MatchStateHasher.Hash(rejected.State));
+            Assert.False(game.SnapshotFor("P1").RewindAllowed);
+            var original = game.Commands()[^1];
+            Assert.False(original.Accepted);
+            game = game.Fork();
             await game.ColdCheckpoint();
+            await game.Act("P1", new TapRuneCommand("RUNE-1"));
+            Assert.True(game.State.Tick > rejected.ServerTick);
+            var count = game.Commands().Length;
+            var restored = MatchSession.Restore(game.Frame(), new CoreRuleEngine(), game);
+            var retry = await restored.SubmitAsync("P1", original.ClientIntentId, assemble, original.RawCommand, default);
+            Assert.True(retry.IsDuplicate);
+            Assert.False(retry.Accepted);
+            Assert.Equal((rejected.ServerTick, rejected.ErrorCode, rejected.ErrorMessage),
+                (retry.ServerTick, retry.ErrorCode, retry.ErrorMessage));
+            Assert.Equal(MatchStateHasher.Hash(game.State), MatchStateHasher.Hash(retry.State));
+            Assert.Equal(count, game.Commands().Length);
+            await game.Replay();
             return;
         }
         await game.Act("P1", assemble);

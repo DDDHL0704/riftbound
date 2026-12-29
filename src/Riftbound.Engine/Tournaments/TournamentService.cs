@@ -91,7 +91,7 @@ public sealed class TournamentService(
     public ValueTask<TournamentState> WithdrawAsync(Guid id, string handle, CancellationToken cancellationToken)
     {
         handle = PlayerIdentityService.NormalizeHandle(handle);
-        return store.UpdateAsync(id, state =>
+        return UpdatePairingsAsync(id, state =>
         {
             if (state.Status == TournamentStatus.Finished)
                 throw new TournamentException(TournamentError.InvalidRound, "比赛已结束。");
@@ -141,7 +141,7 @@ public sealed class TournamentService(
     {
         organizer = PlayerIdentityService.NormalizeHandle(organizer);
         var seed = BinaryPrimitives.ReadInt64LittleEndian(RandomNumberGenerator.GetBytes(sizeof(long)));
-        return store.UpdateAsync(id, state =>
+        return UpdatePairingsAsync(id, state =>
         {
             if (state.Organizer != organizer)
                 throw new TournamentException(TournamentError.NotOrganizer, "只有发起人可以开始比赛。");
@@ -151,7 +151,15 @@ public sealed class TournamentService(
 
     public ValueTask<TournamentState> RecordResultAsync(
         Guid id, TournamentPairingId pairingId, TournamentDecision decision, CancellationToken cancellationToken)
-        => store.UpdateAsync(id, state => TournamentRounds.Record(state, pairingId, decision, clock.GetUtcNow()), cancellationToken);
+        => UpdatePairingsAsync(id, state => TournamentRounds.Record(state, pairingId, decision, clock.GetUtcNow()), cancellationToken);
+
+    // Withdrawal and the last result of a round can both create new pairings in the same commit.
+    private async ValueTask<TournamentState> UpdatePairingsAsync(Guid id, Func<TournamentState, TournamentState> edit,
+        CancellationToken cancellationToken)
+    {
+        using var pairing = await TournamentQueueRules.BeginPairingAsync(cancellationToken).ConfigureAwait(false);
+        return await store.UpdateAsync(id, edit, cancellationToken).ConfigureAwait(false);
+    }
 
     public ValueTask<TournamentState> SaveRoomAsync(Guid id, TournamentRoom room, CancellationToken cancellationToken,
         TournamentRoom? expected = null)

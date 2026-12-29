@@ -160,6 +160,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 result = DiscardUnconfirmedTrigger(result with { State = result.State with { PendingPayment = null } }, item);
             if (result.Accepted && result.State.RunePools.Values.Any(pool => !pool.HasSupportedAmounts))
                 return ValueTask.FromResult(RejectWithCorePrompts(state, "资源数量超出服务端支持范围，未执行此行动。", ErrorCodes.UnsupportedCardBehavior));
+            if (RuleChoices.Value?.DiscardSlots is { Count: > 0 } slots)
+                result = ConfirmDiscardQueue(result, slots);
             var completed = CollectStandbyCapacityCleanup(CollectResolutionEffects(state, RecordContests(state, result, intent.PlayerId)));
             // Each stage's newly produced events are collected once before the
             // next stage can run. A resulting chain/choice suspends settlement.
@@ -219,7 +221,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             if (playResult.Accepted && playResult.State.PendingEffectPlay == pendingPlay
                 && LostGraveyardPlaySource(playResult.State, pendingPlay.Parent))
                 playResult = FinishEffectPlay(playResult.State, intent, pendingPlay, playResult.Events);
-            return Complete(playResult);
+            return Complete(SkipUnplayableQueueHeads(playResult, intent));
         }
         if (command is RefusePlayPaymentCommand)
             return Complete(RejectWithCorePrompts(state, "当前没有效果要求的再次打出。", ErrorCodes.PhaseNotAllowed));
@@ -394,7 +396,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         if (command is PassPriorityCommand && CanPassPriority(state, intent.PlayerId))
         {
-            return Complete(ResolvePassPriority(state, intent));
+            return Complete(SkipUnplayableQueueHeads(ResolvePassPriority(state, intent), intent));
         }
 
         if (command is PassFocusCommand && CanPassFocus(state, intent.PlayerId))
@@ -2989,7 +2991,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 LastStandbyPlay = behavior.StandbyPlayFrom, ObjectGeneration = hidden.ObjectGeneration + 1,
                 Tags = hidden.Tags.Where(tag => tag != CardObjectTags.Standby).ToArray() };
         }
-        if ((state.PendingEffectPlay is { SourceZone: not ("HAND" or "STACK") } || behavior.AppliedFlowCost is not null
+        if ((state.PendingEffectPlay is { SourceZone: not ("HAND" or "STACK") }
+                || IsQueuedEffectPlay(state.PendingEffectPlay) && PlayHandOwner(state, command.SourceObjectId) is null
+                || behavior.AppliedFlowCost is not null
                 || NormalGraveyardPlaySources(state, intent.PlayerId).Contains(command.SourceObjectId)
                 || SelfGraveyardPlaySources(state, intent.PlayerId).Contains(command.SourceObjectId))
             && cardObjects.TryGetValue(command.SourceObjectId, out var replayed)
@@ -3038,7 +3042,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             plan.OptionalCosts,
             playedAfterAnotherCardThisTurn: ControllerPlayedAnotherCardThisTurn(state, intent.PlayerId, command.SourceObjectId),
             destination: destination,
-            timingContext: StackTimingContextForNewStackItem(state)) { PlayedFromHand = state.PlayerZones.Values.Any(z => z.Hand.Contains(command.SourceObjectId, StringComparer.Ordinal)),
+            timingContext: StackTimingContextForNewStackItem(state)) { PlayedFromHand = PlayHandOwner(state, command.SourceObjectId) is not null,
                 Showcase = plan.Showcase,
                 ReturnedEquipmentManaCost = ReturnedEquipmentManaCost(state, plan), DestroyedUnitCosts = DestroyedUnitCosts(state, plan),
                 PlayedFromStandby = behavior.StandbyPlayFrom, RepeatExecutions = plan.RepeatExecutions, ModeExecutions = plan.ModeExecutions, MovementDestinations = command.MovementDestinations,
@@ -16049,6 +16053,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             pendingBattlefieldTaskCausePlayerId = resolvedItem.ControllerId;
             var remainingStack = state.StackItems.Where(s => s.StackItemId != resolvedItem.StackItemId).ToArray();
             var stackResolution = ResolveStackItemEffect(state, resolvedItem, confirmPermanent);
+            // A saved pre-354.3 window has no sequence. Let its original continuation finish as declared.
+            if (!confirmPermanent && (!forceResolve || resolvedItem.DeckPlaySequence?.Kind == EffectPermanentQueue))
+                stackResolution = QueueEffectPermanents(state, resolvedItem, stackResolution);
             var stackResolutionEvents = stackResolution.Events.ToList();
             var resolvedStack = stackResolution.StackItems ?? remainingStack;
             var nextStack = RemoveCounteredStackItems(resolvedStack, stackResolution.CounteredStackItemIds);
@@ -16063,10 +16070,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 : ReconcileObjectLocations(state.ObjectLocations, resolvedPlayerZones);
             var postStackCleanupEvents = new List<GameEvent>();
             var resolvedDestroyedUnitOwnerIds = stackResolution.DestroyedUnitOwnerIds;
+            var queued = IsQueuedEffectPlay(stackResolution.PendingEffectPlay);
             var canRunPostStackCleanup = stackResolution.PendingHandChoice is null
-                && stackResolution.PendingCardChoice is null && stackResolution.PendingEffectPlay is null
+                && stackResolution.PendingCardChoice is null && (stackResolution.PendingEffectPlay is null || queued)
                 && stackResolution.PendingPayment?.ResolvingStackItemId is null
-                && !(confirmPermanent && state.PendingEffectPlay is not null);
+                && !(confirmPermanent && state.PendingEffectPlay is not null && !IsQueuedEffectPlay(state.PendingEffectPlay));
             var highCostSkillObservers = !confirmPermanent && canRunPostStackCleanup
                 && !nextStack.Any(item => item.StackItemId == resolvedItem.StackItemId)
                 ? CaptureHighCostSkillResolution(state, resolvedItem, resolvedPlayerZones, resolvedCardObjects, state.Tick + 1)
@@ -16227,6 +16235,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 };
             if (highCostSkillObservers.Length > 0) resolvedPayload[HighCostSkillCaptureKey] = highCostSkillObservers;
             var completionKind = confirmPermanent ? "PERMANENT_CONFIRMED"
+                : queued ? "STACK_ITEM_RESOLVED"
                 : stackResolution.PendingCardChoice is not null || stackResolution.PendingPayment?.ResolvingStackItemId is not null
                     ? "STACK_ITEM_SUSPENDED"
                     : stackResolution.PendingEffectPlay is not null ? "EFFECT_PLAY_REQUESTED" : "STACK_ITEM_RESOLVED";
@@ -16238,11 +16247,13 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 _ => $"{GameEventText.StackAction(state, resolvedItem)}结算"
             };
             var completionEvent = new GameEvent(completionKind, completionText, resolvedPayload);
+            if (queued) events.AddRange(stackResolutionEvents);
             events.Add(equipmentSkillCompletionCaptured
                 ? WithEquipmentSkillCompletion(completionEvent, nextState.Status == MatchStatuses.InProgress
                     ? equipmentSkillObservers : []) : completionEvent);
-            events.AddRange(stackResolutionEvents);
+            if (!queued) events.AddRange(stackResolutionEvents);
             events.AddRange(postStackCleanupEvents);
+            if (queued) events.Add(new("EFFECT_PLAY_REQUESTED", "来源结算完成，等待打出卡牌", resolvedPayload));
         }
         else
         {
@@ -19933,8 +19944,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     ? behavior.CostReductionMana : 0,
             CardCostReductionConditionKinds.PlayedOutsideOwnHand
                 => sourceObjectId is not null && state.CardObjects.TryGetValue(sourceObjectId, out var source)
-                    && source.CardNo == behavior.CardNo && state.PlayerZones.TryGetValue(playerId, out var own)
-                    && !own.Hand.Contains(sourceObjectId, StringComparer.Ordinal) ? behavior.CostReductionMana : 0,
+                    && source.CardNo == behavior.CardNo && PlayHandOwner(state, sourceObjectId) != playerId ? behavior.CostReductionMana : 0,
             _ => behavior.CostReductionMana * ConditionalPlayCostCount(state, playerId, behavior, sourceObjectId)
         });
     }

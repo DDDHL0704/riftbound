@@ -36,6 +36,8 @@ public sealed record RuleChoiceContinuation(MatchState Origin, PlayerIntent Inte
     // Only beside a private look: the choice at which the command stops for everyone once the card is kept.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public RuleChoiceContinuation? IfKept { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<DeckPlayPendingCardContext>? DiscardQueue { get; init; }
 }
 
 public sealed partial class CoreRuleEngine
@@ -65,7 +67,7 @@ public sealed partial class CoreRuleEngine
     private static long StepAfter(MatchState origin, IEnumerable<RuleChoiceAnswer> answers)
         => origin.Tick + Steps(answers) + 1;
 
-    private sealed class RuleChoiceFrame(MatchState origin, IReadOnlyList<RuleChoiceAnswer> answers)
+    private sealed class RuleChoiceFrame(MatchState origin, IReadOnlyList<RuleChoiceAnswer> answers, RuleChoiceContinuation? saved)
     {
         public MatchState Origin { get; } = origin;
         public string? CommandType { get; set; }
@@ -113,8 +115,9 @@ public sealed partial class CoreRuleEngine
         public List<TriggerQueueItemState> NestedTriggers { get; } = [];
         public List<ObservedDeckPlayContext> ObservedPlays {get;}=[];
         public HashSet<string> ConsumedUnitPlayGrants { get; } = new(StringComparer.Ordinal);
-        // Where cards played in place of their discard entered. Any action can discard, and each rebuilds
-        // locations from its zone lists, which only say "a battlefield".
+        // Save an empty queue from the first question, even when the discard is a later instruction.
+        public List<StackItemState>? DiscardSlots { get; } = saved is { DiscardQueue: null } ? null : [];
+        public DeckPlayPendingCardContext[]? DiscardQueue => DiscardSlots?.Select(s => s.DeckPlayPendingCard!).ToArray();
         public Dictionary<string, string> DiscardPlayBattlefields { get; } = new(StringComparer.Ordinal);
         public HashSet<string> NestedDestroyedOwners { get; } = [];
         public HashSet<(int TurnNumber, string ControllerId)> DestroyedPermanentControllers { get; } = [];
@@ -184,7 +187,7 @@ public sealed partial class CoreRuleEngine
 
         while (true)
         {
-            var frame = new RuleChoiceFrame(origin, answers) { CommandType = command.CmdType, SharedKeepScope = sharedKeepScope }; RuleChoices.Value = frame;
+            var frame = new RuleChoiceFrame(origin, answers, pending) { CommandType = command.CmdType, SharedKeepScope = sharedKeepScope }; RuleChoices.Value = frame;
             var tick = frame.CompletionTick;
             try {
                 var result = await ResolveCoreAsync(frame.BeforeCompletion, originalIntent, command, cancellationToken);
@@ -212,7 +215,7 @@ public sealed partial class CoreRuleEngine
                 // Only the player who looked may know that there is something to decide. For everyone else the command goes on as
                 // it does when any other card is seen, and the question waits beside the position that leads to.
                 look ??= new(origin, originalIntent, pending?.Command ?? CaptureRuleChoiceCommand(command), answers, required.Request)
-                    { SharedKeepScope = sharedKeepScope };
+                    { SharedKeepScope = sharedKeepScope, DiscardQueue = frame.DiscardQueue };
                 answers = [.. answers, AnswerTo(required.Request, KeepObservedCard)];
             }
             catch (RuleChoiceRequired required) {
@@ -220,7 +223,7 @@ public sealed partial class CoreRuleEngine
                 var resources = GetCompletedRuleChoiceResources(frame);
                 var next = PausedForRuleChoice(origin, resources) with {
                     Tick = tick, PendingRuleChoice = new(origin, originalIntent, raw, answers, required.Request)
-                        { SharedKeepScope = sharedKeepScope } };
+                        { SharedKeepScope = sharedKeepScope, DiscardQueue = frame.DiscardQueue } };
                 events.AddRange(UncommittedRuleChoiceEvents(resources.SelectMany(step => step.Events).ToArray(), published.Resources));
                 events.Add(new GameEvent("RULE_CHOICE_REQUESTED", required.Request.Reason,
                     new Dictionary<string,object?> { ["playerId"] = required.Request.PlayerId, ["choiceId"] = required.Request.Id }));
@@ -349,7 +352,7 @@ public sealed partial class CoreRuleEngine
     {
         // Rebuilding a choice consumes its question or result, never the intermediate player views.
         using var views = DeferredResolutionViews.DuringResolution();
-        var frame = new RuleChoiceFrame(pending.Origin.InCommandOrder(), pending.Answers) { SharedKeepScope = pending.SharedKeepScope };
+        var frame = new RuleChoiceFrame(pending.Origin.InCommandOrder(), pending.Answers, pending) { SharedKeepScope = pending.SharedKeepScope };
         var previous = RuleChoices.Value; RuleChoices.Value = frame;
         try {
             var command = GameCommandJsonMapper.Map(pending.Command);
