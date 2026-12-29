@@ -191,10 +191,11 @@ public sealed partial class CoreRuleEngine
             && new[] { context.Before, context.After }.All(frame => frame.PlayerZones.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(state.Seats.Keys)
                 && frame.CardObjects.All(p => state.CardObjects.TryGetValue(p.Key, out var current)
                     ? ValidHistoricalFace(state, current, p.Value)
-                    : ValidCeasedMightyToken(state, p.Value)));
+                    : ValidDepartedMightObject(state, frame, p.Value)));
 
-    private static bool ValidCeasedMightyToken(MatchState state, CardObjectState captured)
-        => ReturnedToBattlefield(state, captured) || IsTokenObject(captured)
+    private static bool ValidDepartedMightObject(MatchState state, LastKnownMightFrame frame, CardObjectState captured)
+        => DepartedFrameLegendMatches(state, frame, captured) || ReturnedToBattlefield(state, captured)
+            || IsTokenObject(captured)
             && P6TokenFactoryCatalog.IsTokenFactory(captured.TokenFactoryCardNo ?? captured.CardNo)
             && CopyFaceTimeline.Valid(state, captured);
 

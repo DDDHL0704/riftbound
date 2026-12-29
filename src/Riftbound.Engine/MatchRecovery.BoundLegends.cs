@@ -78,6 +78,14 @@ public static partial class MatchRecoveryValidator
                 && ReadNormalizedPayloadString(recovered.Event.Payload, "sourceObjectId") == item.SourceObjectId
                 && ReadNormalizedPayloadString(recovered.Event.Payload, "controllerId") == item.ControllerId
                 && ReadNormalizedPayloadString(recovered.Event.Payload, "effectKind") == item.EffectKind);
+            // BeginEndStep captures these skills in TURN_END_STEP_STARTED without a separate TRIGGER_QUEUED.
+            if (trigger is null && item.EndAbility is { Location.Zone: "LEGEND", Origin: null, Source: not null } end
+                && item.EffectKind == CoreRuleEngine.EndAbilityEffect && binding.PlayerId == item.ControllerId)
+                trigger = lifetime.FirstOrDefault(e => e.Event.Kind == "TURN_END_STEP_STARTED"
+                    && ReadNormalizedPayloadString(e.Event.Payload, "playerId") == item.ControllerId
+                    && TryReadObjectInt(e.Event.Payload, "turnNumber", out var turn) && turn == end.TurnNumber
+                    && item.StackItemId == "ordered-" + CoreRuleEngine.EndTriggerId(e.Tick, item.SourceObjectId,
+                        $"PRINTED:{item.SourceObjectId}:{end.Source.ObjectGeneration}"));
             var published = trigger is not null && lifetime.Any(recovered => recovered.Sequence > trigger.Sequence
                 && recovered.Event.Kind == "TRIGGERS_MOVED_TO_STACK"
                 && TryReadObjectStringList(recovered.Event.Payload, "stackItemIds", out var ids)

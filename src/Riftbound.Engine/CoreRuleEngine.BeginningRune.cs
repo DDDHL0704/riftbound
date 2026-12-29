@@ -99,7 +99,8 @@ public sealed partial class CoreRuleEngine
                 .Concat(z.Banished).Concat(z.LegendZone).Concat(z.ChampionZone)).ToHashSet(StringComparer.Ordinal);
             if (frame.CardObjects.Any(p => p.Value is null || p.Key != p.Value.ObjectId || p.Value.IsFaceDown
                     || !publicIds.Contains(p.Key) || (state.CardObjects.TryGetValue(p.Key, out var current)
-                        ? current.ObjectGeneration < p.Value.ObjectGeneration : !HasKnownHistoricalTokenFactory(p.Value)))
+                        ? current.ObjectGeneration < p.Value.ObjectGeneration
+                        : !HasKnownHistoricalTokenFactory(p.Value) && !DepartedFrameLegendMatches(state, frame, p.Value)))
                 || frame.ObjectLocations.Keys.Any(id => !frame.CardObjects.ContainsKey(id))) return false;
             return HasFewerControlledRunes(MightFrameState(frame), controller);
         } catch (Exception error) when (error is ArgumentException or InvalidOperationException or KeyNotFoundException

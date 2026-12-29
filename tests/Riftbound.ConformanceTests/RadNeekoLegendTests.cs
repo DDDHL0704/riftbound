@@ -339,6 +339,146 @@ public sealed class RadNeekoLegendTests
         await game.Replay();
     }
 
+    [Theory]
+    [InlineData("SFD·205/221")]
+    [InlineData("OGN·249/298")]
+    public async Task APaidRuneCallSurvivesTheDepartureOfTheLegendInItsMightFrame(string no)
+    {
+        var state = RadGearTestPosition.Put((await Position(no)).State, "CALLED", "UNL-R06", "P1", "RUNE_DECK");
+        var transition = no == "SFD·205/221";
+        var game = new Driver(transition ? AttackDamageDistributionTests.Spell(state, "BOOST", "SFD·034/221", "P1")
+            : RadGearTestPosition.Put(state, "BIG", "OGN·049/298", "P1", "HAND"));
+        await Play(game, "NEEKO"); await game.Top();
+        var legend = Assert.Single(game.State.PlayerZones["P1"].LegendZone);
+        if (transition)
+        {
+            await game.Act("P1", new PlayCardCommand("BOOST", "SFD·034/221", ["UNIT"]));
+            await game.Top();
+        }
+        else await game.Act("P1", new PlayCardCommand("BIG", "OGN·049/298", [], Destination: "BASE"));
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [legend]));
+        Assert.True(game.State.CardObjects[legend].IsExhausted);
+        await ReturnBeforeLegendResolves(game, legend);
+        Assert.Contains("CALLED", game.State.PlayerZones["P1"].RuneDeck);
+        await game.Top();
+        Assert.Contains("CALLED", game.State.PlayerZones["P1"].Base);
+        Assert.True(game.State.CardObjects["CALLED"].IsExhausted);
+        Assert.Single(game.Events(), e => e.Event.Kind == "RUNES_CALLED");
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData("BOMB")]
+    [InlineData("EMPOWER")]
+    [InlineData("DISCOUNT")]
+    public async Task AConfirmedBorrowedAbilityKeepsItsDepartedLegendDonor(string action)
+    {
+        var state = RadGearTestPosition.Put((await Position(action == "BOMB" ? "RAD·141/167" : "RAD·139/167")).State,
+            "HOST", "OGN·111/298", "P1", "BASE");
+        if (action == "DISCOUNT")
+            state = RadGearTestPosition.Put(state, "FOLLOW", "SFD·143/221", "P1", "HAND");
+        var game = new Driver(state);
+        await Play(game, "NEEKO"); await game.Top();
+        var legend = Assert.Single(game.State.PlayerZones["P1"].LegendZone);
+        if (action != "BOMB")
+        {
+            var row = Assert.Single(CommonCostTests.Requirements(game), r => Equals(r["sourceObjectId"], "HOST")
+                && r["abilityId"] is string id && id.StartsWith("EMPOWER:", StringComparison.Ordinal));
+            await game.Act("P1", new ActivateAbilityCommand("HOST", (string)row["abilityId"]!, []));
+            if (action == "DISCOUNT")
+            {
+                await game.Top();
+                await game.Act("P1", new PlayCardCommand("READY", "UNL-009/219", ["HOST"]));
+                await game.Top();
+            }
+        }
+        if (action != "EMPOWER")
+        {
+            var id = VenBorrowedDependentAbilityFaqTests.TemplateId(game.State, action == "BOMB" ? "炸弹装备指示物" : "下一名单位费用减少");
+            await game.Act("P1", new ActivateAbilityCommand("HOST", id, action == "BOMB" ? ["BF"] : []));
+        }
+        Assert.True(game.State.CardObjects["HOST"].IsExhausted);
+        await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["NEEKO"]));
+        await game.Top();
+        Assert.False(game.State.CardObjects.ContainsKey(legend));
+        var skill = Assert.Single(game.State.StackItems);
+        Assert.Equal("HOST", skill.SourceObjectId);
+        if (skill.BorrowedExhaust is { } borrowed)
+        {
+            var wrongDonor = borrowed.Donor with { Object = new(legend, 1) };
+            var invalid = skill with { BorrowedExhaust = borrowed with { Donor = wrongDonor } };
+            Assert.Contains("invalid captured borrowed skill",
+                MatchRecoveryValidator.ValidateComponentStateAndViews(game.State with { StackItems = [invalid] }));
+        }
+        await game.Top();
+        if (action == "BOMB")
+        {
+            var bomb = Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo == P6TokenFactoryCatalog.BombTokenCardNo);
+            Assert.Equal(new ObjectLocationState("P1", "BATTLEFIELD", "BF"), game.State.ObjectLocations[bomb.ObjectId]);
+        }
+        else if (action == "EMPOWER") Assert.True(game.State.CardObjects["HOST"].IsEmpowered);
+        else
+        {
+            Assert.Equal("HOST", Assert.Single(CoreRuleEngine.TimeAssassinNextUnitReductions(game.State, "P1")).Source.ObjectId);
+            await game.PlayQuoted("P1", new("FOLLOW", "SFD·143/221", [], Destination: "BASE"));
+            Assert.Contains(game.State.CardObjects["FOLLOW"].UntilEndOfTurnEffects,
+                e => e.StartsWith(CoreRuleEngine.TimeAssassinDestructionPrefix, StringComparison.Ordinal));
+        }
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task EmpoweringABoundLegendKeepsTheObserversTriggerAfterTheObservedLegendLeaves()
+    {
+        var game = new Driver((await Position("RAD·139/167", "VEN·151")).State);
+        await Play(game, "NEEKO"); await game.Top();
+        var request = game.State.PendingRuleChoice!.Request;
+        await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["RAD·139/167"]));
+        var legend = Assert.Single(game.State.PlayerZones["P1"].LegendZone);
+        await Play(game, "SECOND"); await game.Top();
+        var mirror = Assert.Single(game.State.PlayerZones["P1"].LegendZone, id => id != legend);
+        await game.Act("P1", new ActivateAbilityCommand(legend, "EMPOWER:0:0", []));
+        await game.Top();
+        Assert.True(game.State.CardObjects[legend].IsEmpowered);
+        Assert.Equal(legend, Assert.Single(game.State.StackItems).EmpowerOtherObserver!.Observed.ObjectId);
+        await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["NEEKO"]));
+        await game.Top();
+        Assert.False(game.State.CardObjects.ContainsKey(legend));
+        Assert.False(game.State.CardObjects[mirror].IsEmpowered);
+        var observer = Assert.Single(game.State.StackItems);
+        var wrongGeneration = observer with {
+            EmpowerOtherObserver = observer.EmpowerOtherObserver! with { Observed = new(legend, 1) } };
+        Assert.Contains("invalid empower observer stack",
+            MatchRecoveryValidator.ValidateComponentStateAndViews(game.State with { StackItems = [wrongGeneration] }));
+        await game.Top();
+        Assert.True(game.State.CardObjects[mirror].IsEmpowered);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task EndOfTurnRuneTargetsSurviveTheDepartureOfTheirBoundLegend()
+    {
+        var state = RadGearTestPosition.Put((await Position("OGS·017/024")).State, "OPPONENT-DRAW", "OGN·219/298", "P2", "MAIN_DECK");
+        var cards = state.CardObjects.ToDictionary();
+        foreach (var id in new[] { "RUNE", "RUNE2" })
+            cards[id] = OfficialGarenConquestBattlefieldCountTests.Printed(id, "OGN·007/298", "P1") with { IsExhausted = true };
+        var game = new Driver(state with { CardObjects = cards });
+        await Play(game, "NEEKO"); await game.Top();
+        var legend = Assert.Single(game.State.PlayerZones["P1"].LegendZone);
+        await game.Act("P1", new EndTurnCommand());
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["RUNE"]));
+        await ReturnBeforeLegendResolves(game, legend);
+        await game.Top();
+        Assert.False(game.State.CardObjects["RUNE"].IsExhausted);
+        Assert.True(game.State.CardObjects["RUNE2"].IsExhausted);
+        Assert.Single(game.Events(), e => e.Event.Kind == "RUNE_READIED"
+            && Equals(e.Event.Payload.GetValueOrDefault("sourceObjectId"), legend));
+        await game.Replay();
+    }
+
+
     private static async Task ReturnBeforeLegendResolves(Driver game, string legend, string[]? costs = null)
     {
         await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["NEEKO"], OptionalCosts: costs));
