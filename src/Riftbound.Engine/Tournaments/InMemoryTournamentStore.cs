@@ -41,6 +41,29 @@ public sealed class InMemoryTournamentStore : ITournamentStore
         }
     }
 
+    public ValueTask<IReadOnlySet<string>> FindPendingPlayersAsync(string[] handles, CancellationToken cancellationToken)
+    {
+        var requested = handles.Select(PlayerIdentityService.NormalizeHandle).ToHashSet(StringComparer.Ordinal);
+        var pending = new HashSet<string>(StringComparer.Ordinal);
+        lock (gate)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (var state in tournaments.Values)
+            {
+                if (state.Status != TournamentStatus.Running) continue;
+                foreach (var entry in state.Entries)
+                {
+                    if (entry.WithdrawnAt is not null || !requested.Contains(entry.Handle)) continue;
+                    if (state.Pairings.Any(pair => pair.Id.Round == state.CurrentRound && pair.Contains(entry.Id)
+                        && pair.FirstEntryId is not null && pair.SecondEntryId is not null
+                        && state.Results.All(result => result.PairingId != pair.Id)))
+                        pending.Add(entry.Handle);
+                }
+            }
+        }
+        return ValueTask.FromResult<IReadOnlySet<string>>(pending);
+    }
+
     public ValueTask<Guid?> FindActiveTournamentAsync(string handle, CancellationToken cancellationToken)
     {
         handle = PlayerIdentityService.NormalizeHandle(handle);

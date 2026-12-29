@@ -83,13 +83,8 @@ public sealed partial class CoreRuleEngine
     internal static bool SupportsSeparateExecution(CardBehaviorDefinition behavior)
         => !behavior.PlaysSourceToBaseAsUnit && !behavior.PlaysSourceToBaseAsEquipment
             && behavior.HandChoice is null && (behavior.MainDeckLookCount == 0 || IsDeckLookAmongModes(behavior))
-            && !behavior.GainsControlOfTargetStackSpell && (!behavior.PerformsInsight || SupportsTargetedInsightRepeat(behavior))
-            // Pure counters and Nightfall's controller restriction have completed the repeat audit.
-            // Other counters still need their follow-up choices, restrictions,
-            // ability targets or optional payments checked before charging Echo.
-            && (!behavior.CountersTargetStackSpell || SupportsTargetedInsightRepeat(behavior)
-                || behavior.CounterUnlessControllerPaysMana > 0
-                || behavior.EffectKind is "WIND_WALL_COUNTER_SPELL" or "NIGHTFALL_LULLABY_COUNTER_SPELL_AND_SPELL_LOCK");
+            // 820.2：反制和转移控制权也逐次指定链上目标，结算时各自检查是否仍可用。
+            && (!behavior.PerformsInsight || SupportsTargetedInsightRepeat(behavior));
 
     // 牌上还有别的效果可选时，查看牌堆的那次也要单独记；只会查看牌堆的牌没有可另选的，仍按次数重复。
     private static bool IsDeckLookAmongModes(CardBehaviorDefinition behavior)
