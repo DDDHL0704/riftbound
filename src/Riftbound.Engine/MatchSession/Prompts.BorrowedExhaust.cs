@@ -42,10 +42,13 @@ internal static partial class ActionPromptBuilder
                     "摧毁" + ObjectChoice(state, id[CoreRuleEngine.DestroyFriendlyPermanentAdditionalCostPrefix.Length..], "费用").Label,
                     "摧毁友方物体以支付技能费用")).ToArray();
             if (ability.Spec.DestroyedFriendlyCardTypeAsCost.Length > 0 && destructionChoices.Length == 0) continue;
+            (bool ManaToPower, int Maximum)? conversion = null;
             IReadOnlyList<ActionPromptChoiceDto> optional = [];
             if (ability.Spec.Conversion.Length > 0)
             {
-                if (!CoreRuleEngine.TryBorrowedConversionMaximum(state, player, source, ability.Spec, out var maximum)) continue;
+                var manaToPower = ability.Spec.Conversion == "MANA_TO_POWER";
+                if (!ResourceQuantityRules.TryConversionMaximum(pool, manaToPower, out var maximum, state)) continue;
+                conversion = (manaToPower, maximum);
                 optional = ResourceConversionChoices(BorrowedExhaustRules.ConversionChoicePrefix, maximum, "选择资源转换数量");
             }
             var attaches = ability.Spec.Kind is "ATTACH_ARMAMENT" or "REATTACH_ARMAMENT" or BorrowedExhaustRules.AttachAnyArmament;
@@ -129,6 +132,7 @@ internal static partial class ActionPromptBuilder
                     or StaticAbilityKinds.BattlefieldGrantLegendAttachArmament
                     ? null : ability.BorrowerText.Origin?.Equipment.ObjectId ?? ability.DonorText.Origin?.Equipment.ObjectId,
                 MovesToExhaustedCostUnit: ability.Spec.MovesToExhaustedCostUnit,
+                Conversion: conversion,
                 AdditionalCostChoices: discardChoices.Concat(banishChoices).Concat(recycleChoices).Concat(unitExhaustChoices).Concat(destructionChoices).ToArray(),
                 RequiredAdditionalCostChoiceCount: (discardsHandCard ? 1 : 0) + ability.Spec.RecycledCardCostCount
                     + (ability.Spec.ExhaustedUnitMinimumMightAsCost.HasValue ? 1 : 0)

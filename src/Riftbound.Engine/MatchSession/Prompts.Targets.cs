@@ -344,34 +344,6 @@ internal static partial class ActionPromptBuilder
             && !cardObject.IsFaceDown;
     }
 
-    private static IReadOnlyList<ActionPromptChoiceDto> ActivateAbilityConversionOptionalCostChoices(
-        MatchState state,
-        string playerId,
-        P4ActivatedAbilityDefinition ability)
-    {
-        var runePool = state.RunePools.TryGetValue(playerId, out var currentPool)
-            ? currentPool
-            : RunePool.Empty;
-        if (!ResourceQuantityRules.TryConversionMaximum(runePool, ability.AbilityId, out var conversionMaximum, state)) return [];
-        if (string.Equals(ability.AbilityId, P4ActivatedAbilityCatalog.AncientSteleResourceAbilityId, StringComparison.Ordinal))
-        {
-            return ResourceConversionChoices(
-                P4ActivatedAbilityCatalog.AncientSteleConversionOptionalCostPrefix,
-                conversionMaximum,
-                "转换法力为费用符能");
-        }
-
-        if (string.Equals(ability.AbilityId, P4ActivatedAbilityCatalog.HextechAnomalyResourceAbilityId, StringComparison.Ordinal))
-        {
-            return ResourceConversionChoices(
-                P4ActivatedAbilityCatalog.HextechAnomalyConversionOptionalCostPrefix,
-                conversionMaximum,
-                "转换任意特性符能为法力");
-        }
-
-        return [];
-    }
-
     private static IReadOnlyList<ActionPromptChoiceDto> ResourceConversionChoices(
         string prefix,
         int maxAmount,

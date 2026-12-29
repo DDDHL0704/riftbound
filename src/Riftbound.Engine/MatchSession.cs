@@ -2656,7 +2656,8 @@ internal static partial class ActionPromptBuilder
         string? AbilityInstanceId = null, string? CopyEquipmentObjectId = null,
         IReadOnlyList<ActionPromptChoiceDto>? AdditionalCostChoices = null, int RequiredAdditionalCostChoiceCount = 0,
         int AvailableMana = 0, int AvailableManaWithPaymentResources = 0,
-        bool MovesToExhaustedCostUnit = false);
+        bool MovesToExhaustedCostUnit = false,
+        (bool ManaToPower, int Maximum)? Conversion = null);
 
     private sealed record LegendActionPromptRequirement(
         string SourceObjectId,
@@ -3306,15 +3307,17 @@ internal static partial class ActionPromptBuilder
             var paymentResourceChoices = ActivateAbilityPaymentResourceChoices(state, playerId, ability);
             var paymentResourcePowerByTrait = ActivateAbilityPaymentResourcePowerByTrait(state, playerId, paymentResourceChoices);
             var paymentResourcePowerByChoice = ActivateAbilityPaymentResourcePowerByChoice(state, paymentResourceChoices);
-            var conversionOptionalCostChoices = ActivateAbilityConversionOptionalCostChoices(state, playerId, ability);
             var isResourceConversionAbility = P4ActivatedAbilityCatalog.IsResourceConversionEquipmentAbility(ability.AbilityId);
-
             var honeyfruitLevelSixChoices = ActivateAbilityHoneyfruitLevelSixChoices(state, playerId, sourceObjectId, ability);
-            if (isResourceConversionAbility
-                && !string.Equals(ability.AbilityId, P4ActivatedAbilityCatalog.EnergyChannelResourceAbilityId, StringComparison.Ordinal)
-                && conversionOptionalCostChoices.Count == 0)
+            (bool ManaToPower, int Maximum)? conversion = null;
+            IReadOnlyList<ActionPromptChoiceDto> conversionOptionalCostChoices = [];
+            if (ResourceQuantityRules.ConversionPrefix(ability.AbilityId) is { } prefix)
             {
-                continue;
+                if (!ResourceQuantityRules.TryConversionMaximum(runePool, ability.AbilityId, out var maximum, state)) continue;
+                var manaToPower = ability.AbilityId == P4ActivatedAbilityCatalog.AncientSteleResourceAbilityId;
+                conversion = (manaToPower, maximum);
+                conversionOptionalCostChoices = ResourceConversionChoices(prefix, maximum,
+                    manaToPower ? "转换法力为费用符能" : "转换任意特性符能为法力");
             }
 
             var powerCostByTrait = P4ActivatedAbilityCatalog.PowerCostByTraitForAbility(ability);
@@ -3327,7 +3330,8 @@ internal static partial class ActionPromptBuilder
                     StringComparison.Ordinal)
                 ? AzirArmamentReattachChoicesByTargetObjectId(state, playerId, targetChoicesByIndex)
                 : new Dictionary<string, IReadOnlyList<ActionPromptChoiceDto>>(StringComparer.Ordinal);
-            var powerPool = PaymentCostRules.PowerPoolForPurpose(runePool, CoreRuleEngine.PowerPurposeForActivatedAbility(ability));
+            var powerPool = conversion is not null ? runePool
+                : PaymentCostRules.PowerPoolForPurpose(runePool, CoreRuleEngine.PowerPurposeForActivatedAbility(ability));
             var availablePowerByTrait = PlayCardAvailablePowerByTrait(
                 powerPool,
                 new Dictionary<string, int>(StringComparer.Ordinal));
@@ -3382,7 +3386,8 @@ internal static partial class ActionPromptBuilder
                             : new ActionPromptChoiceDto(id, "摧毁" + ObjectChoice(state, id[CoreRuleEngine.DestroyFriendlyPermanentAdditionalCostPrefix.Length..], "费用").Label,
                                 "摧毁友方物体以支付技能费用", [id[CoreRuleEngine.DestroyFriendlyPermanentAdditionalCostPrefix.Length..]])).ToArray() : null,
                 RequiredAdditionalCostChoiceCount: CoreRuleEngine.SimpleActivationHasAdditionalCost(ability) ? 1 : 0,
-                MovesToExhaustedCostUnit: ability.SimpleEffect?.MovesToExhaustedCostUnit == true);
+                MovesToExhaustedCostUnit: ability.SimpleEffect?.MovesToExhaustedCostUnit == true,
+                Conversion: conversion);
             foreach (var instance in AttachedRuleTextRules.ActivatedInstances(state, cardObject, ability))
             {
                 var copyId = instance.Origin is null ? null : instance.Id;
@@ -5249,8 +5254,12 @@ internal static partial class ActionPromptBuilder
         };
 
         // 204.3.a：转换零点也要选定数量，不能省略这次选择。
-        if (ResourceQuantityRules.ConversionPrefix(requirement.AbilityId) is not null)
+        if (requirement.Conversion is { } conversion)
+        {
             view["requiredOptionalCostChoiceCount"] = 1;
+            var key = conversion.ManaToPower ? "availableMana" : "availablePower";
+            view[key] = view[key + "WithPaymentResources"] = conversion.Maximum;
+        }
         if (requirement.RequiredAdditionalCostChoiceCount > 0)
         {
             view["additionalCostChoices"] = requirement.AdditionalCostChoices;
