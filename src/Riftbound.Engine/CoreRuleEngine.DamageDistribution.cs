@@ -138,7 +138,7 @@ public sealed partial class CoreRuleEngine
             => b is { Generation: >= 0 } && !string.IsNullOrWhiteSpace(b.ObjectId)
                 && (state.CardObjects.TryGetValue(b.ObjectId, out var card)
                     ? b.Generation < card.ObjectGeneration || b.Generation == card.ObjectGeneration
-                        && (origin is not null || (card.AttachmentUnitCopies?.Basis.CardNo ?? card.CardNo) == face)
+                        && (origin is not null || CopyFaceTimeline.HadFace(state, card, face))
                     : state.WasUnitToken(b.ObjectId, face, b.Generation))
                 && AttachedRuleTextRules.ValidCaptured(state, origin, b.ObjectId, b.Generation, face);
         bool Location(ObjectLocationState? l) => l is not null && state.Seats.ContainsKey(l.PlayerId)
