@@ -6901,23 +6901,20 @@ public sealed partial class MatchSession : IMatchSession
             if (RoomMatchSeries.Enabled(options) && RoomMatchSeries.Current(state)?.Phase != MatchSeriesPhase.SubmittingDecks)
             {
                 var rejected = Rejected(state, "请先完成先后手选择。", ErrorCodes.PhaseNotAllowed);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
-                return rejected;
+                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
             }
 
             if (ConstructedSeriesDecks.Enabled(state) && ConstructedSeriesDecks.Selected(state, normalizedPlayerId) is null)
             {
                 var rejected = Rejected(state, "请先选择本局战场。", ErrorCodes.PhaseNotAllowed);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
-                return rejected;
+                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
             }
 
             if (ConstructedSeriesDecks.Enabled(state)
                 && CityOpeningRules.MaySideboardInSeries(state) && !ConstructedSeriesDecks.BothSelected(state))
             {
                 var rejected = Rejected(state, "请等待双方选定战场后再准备。", ErrorCodes.PhaseNotAllowed);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
-                return rejected;
+                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
             }
 
             if (options.DeckFormat != OfficialDeckFormat.CoreRules)
@@ -6934,8 +6931,7 @@ public sealed partial class MatchSession : IMatchSession
                             owner != normalizedPlayerId
                                 ? "对手的卡组需要更新。"
                                 : $"卡组需要更新：{string.Join("；", errors)}", ErrorCodes.InvalidDeck);
-                        intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
-                        return rejected;
+                        return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
                     }
                 }
             }
