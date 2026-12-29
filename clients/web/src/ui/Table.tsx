@@ -102,6 +102,7 @@ import { usePlayBlock } from "./table/playBlock";
 import { ResultPanel } from "./table/ResultPanel";
 import { endReason, gameOver } from "../game/endReason";
 import { RuneBar } from "./table/RuneBar";
+import { RemakePanel, useRemake } from "./table/Remake";
 import { SendingNote } from "./table/SendingNote";
 import { TurnBanner } from "./table/TurnBanner";
 import { ZoneViewer } from "./table/ZoneViewer";
@@ -183,18 +184,20 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const quantity = useMemo(() => quantityChoice(prompt), [prompt]);
   // A choice the server asks midway through an action (where Yasuo's unit goes, which unit moves) names
   // things on the table: they light up and answer it when clicked, like a pick, unless several answers name the same one.
+  // Choosing again for a spell taken over is such a pick too, one change after another.
+  const remake = useRemake(prompt, snapshot, meId);
   const ruleChoice = useMemo(() => {
     const cand = enabledCandidate(prompt, "PAY_COST");
     const md = cand?.metadata;
     const first = cand?.selectionSteps?.[0];
     if (!cand || !md || md.paymentWindow !== "RULE_REPLACEMENT" || !first || md.cost?.mana || md.cost?.power || quantity) return null;
-    return { md, choices: first.choices, map: answersOnTable(first.choices, objects) };
-  }, [prompt, quantity, objects]);
+    return { md, choices: first.choices, map: remake?.part.answers ?? answersOnTable(first.choices, objects) };
+  }, [prompt, quantity, objects, remake]);
   // A card choice (the decision box's cards) is answered on the board too: its cards light up and toggle on click.
   const cardChoice = useCardChoice(prompt, objects);
   const link = usePointedLink();
   const answerRule = (choiceId: string) =>
-    void client.submit({ cmdType: "PAY_COST", paymentId: ruleChoice!.md.paymentId, paymentWindow: ruleChoice!.md.paymentWindow, paymentChoiceIds: [choiceId] });
+    remake ? remake.answer(choiceId) : void client.submit({ cmdType: "PAY_COST", paymentId: ruleChoice!.md.paymentId, paymentWindow: ruleChoice!.md.paymentWindow, paymentChoiceIds: [choiceId] });
   // What the last submitted action chose stays marked while the server asks the rest of it.
   const [committed, setCommitted] = useState<string[]>([]);
 
@@ -465,10 +468,11 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   // Offered cards that look alike get a number, shown on the board and in the decision box or pick bar alike. A rule
   // choice numbers every card it is about, also where a click on the table would not say which answer is meant.
   const badges = useMemo(() => {
+    if (remake) return duplicateBadges([...remake.part.targets.flatMap((t) => t.id ?? []), ...remake.part.open], objects);
     const pay = enabledCandidate(prompt, "PAY_COST");
     const asked = pay?.metadata?.paymentWindow === "RULE_REPLACEMENT" ? pay.selectionSteps?.[0]?.choices : undefined;
     return duplicateBadges(asked ? namedCards(asked, objects) : [...legal.keys()], objects);
-  }, [prompt, legal, objects]);
+  }, [prompt, legal, objects, remake]);
 
   // With two steps open at once each numbers its own cards: a unit that is alone of its kind on the table is not a
   // second one because the list of what it can bring back shows another. The gear that lends a unit skills is numbered along with them.
@@ -737,7 +741,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     const inGroup = Boolean(pick?.group.includes(id));
     if (menuFor === id || pick?.action.sourceObjectId === id || mulligan.includes(id) || aimedAt?.has(id) || inGroup || runeSel.includes(id))
       marks.push("selected");
-    const chosenCard = !pick && Boolean(cardChoice?.picked.includes(id));
+    const chosenCard = !pick && Boolean(cardChoice?.picked.includes(id) || remake?.chosen.has(id));
     if (chosenCard) marks.push("selected");
     if ((pick || ruleChoice || cardChoice) && legal.has(id) && !inGroup && !chosenCard) marks.push("legal");
     // The same card is under the pointer in the decision box or pick bar.
@@ -1221,6 +1225,13 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           }
           // While a play is being put together its bar is the one place to answer; the offer comes back on 取消.
           plays={pick || !(askedPlays.length || skip) ? null : effectPlayPanel}
+          remake={
+            remake && {
+              title: remake.parts.some((p) => p.modes.length || p.places.length) ? "重新选择" : "重选目标",
+              source: { objectId: remake.spell?.sourceObjectId ?? "", cardNo: remake.spell?.cardNo } as GameObject,
+              panel: <RemakePanel remake={remake} snapshot={snapshot} objects={objects} meId={meId} onTable={onTable} badges={badges} link={link} />,
+            }
+          }
           cardChoice={cardChoice}
           choiceOnTable={choiceOnTable || ruleOnTable}
           badges={badges}
