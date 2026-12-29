@@ -10,6 +10,74 @@ namespace Riftbound.ConformanceTests;
 public sealed class RadGravityFieldSingleEffectMovementTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SpendingAStackTargetDuringMovementKeepsItsDepartureInThePreview(bool pay)
+    {
+        var state = Tax(RadGearTestPosition.Create(), "TAX", "P2", "OTHER");
+        state = RadUnitEffectTestFixture.Place(state, "ENEMY", "P2", "BATTLEFIELD", "OTHER");
+        state = RadGearTestPosition.Put(state, "GYRO", "RAD·022/167", "P1", "BASE");
+        state = RadGearTestPosition.Put(state, "SWORD", "SFD·022/221", "P2", "BASE");
+        state = RadGearTestPosition.Put(state, "CHARM", "OGN·043/298", "P1", "HAND");
+        state = RadGearTestPosition.Put(state, "REMATCH", "OGN·179/298", "P1", "HAND");
+        state = RadGearTestPosition.Put(state, "SONG", "RAD·098/167", "P1", "HAND");
+        string[] runes = ["R1", "R2", "R3", "R4", "R5", "R6"];
+        foreach (var rune in runes) state = RadGearTestPosition.Put(state, rune, "UNL-R02", "P1", "BASE");
+        var game = new Driver(state);
+        await game.Act("P1", new ActivateAbilityCommand("GYRO", "RAD_022_EXHAUST_CREATE_GOLD", []));
+        await game.Top();
+        var gold = Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo is not null);
+        await game.Act("P1", new EndTurnCommand());
+        await game.Act("P2", new EndTurnCommand());
+        await game.TapRunes("P1", runes[..5]);
+        await game.Act("P1", new RecycleRuneCommand("R1"));
+        await game.Act("P1", new PlayCardCommand("CHARM", "OGN·043/298", ["ENEMY"], Destination: "BASE"));
+        await game.Top();
+        Assert.Equal("BASE", game.State.ObjectLocations["ENEMY"].Zone);
+        await game.Act("P1", new PlayCardCommand("REMATCH", "OGN·179/298", [gold.ObjectId, "SWORD"]));
+        await game.Act("P1", new PlayCardCommand("SONG", "RAD·098/167", ["ENEMY"], Destination: "BATTLEFIELD:OTHER"));
+        await game.Top();
+        Fee(game, "P1");
+        var resource = Assert.Single(game.State.PendingRuleChoice!.Request.Options,
+            option => option.Id.StartsWith($"RESOURCE:{gold.ObjectId}:", StringComparison.Ordinal));
+        await Decide(game, resource.Id);
+        var spentAt = game.State.Tick;
+        Fee(game, "P1");
+        await Checkpoint();
+        var resumed = Assert.IsType<MatchState>(ResumedMatchState.In("RESUMED", game.State));
+        Assert.NotNull(resumed.PendingRuleChoice);
+        Assert.Empty(MatchRecoveryValidator.ValidateComponentStateAndViews(resumed));
+
+        if (pay)
+        {
+            await Decide(game, "TAP_RUNE:R6");
+            await Checkpoint();
+        }
+        await Decide(game, pay ? "PAY" : "DECLINE");
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Equal(pay ? "BATTLEFIELD" : "BASE", game.State.ObjectLocations["ENEMY"].Zone);
+        Assert.Equal(pay ? 0 : 1, game.State.RunePools["P1"].TotalPower);
+        await Checkpoint();
+        await game.Top();
+        Assert.Empty(game.State.StackItems);
+        Assert.Contains("SWORD", game.State.PlayerZones["P2"].Graveyard);
+        await game.ColdCheckpoint();
+
+        async Task Checkpoint()
+        {
+            var visible = CoreRuleEngine.VisibleRuleChoiceState(game.State, null);
+            Assert.False(visible.CardObjects.ContainsKey(gold.ObjectId));
+            var item = Assert.Single(visible.StackItems, i => i.SourceObjectId == "REMATCH");
+            var receipt = Assert.Single(item.DepartedTokenTargets!);
+            Assert.Equal(new ObjectBinding(gold.ObjectId, gold.ObjectGeneration), receipt.Target);
+            Assert.Equal(spentAt, receipt.DepartedTick);
+            var spectator = game.Frame().SpectatorReplayFrame!.SpectatorSnapshot;
+            Assert.Equal(visible.StackItems.Count, spectator.Stack.Count);
+            await game.ColdCheckpoint();
+        }
+    }
+
+    [Theory]
     [InlineData(false, false, false)] [InlineData(false, false, true)]
     [InlineData(false, true, false)] [InlineData(false, true, true)]
     [InlineData(true, false, false)] [InlineData(true, false, true)]
