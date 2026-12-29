@@ -582,7 +582,7 @@ public sealed record DeclareBattleCommand(
     IReadOnlyList<string>? OptionalCosts = null) : GameCommand("DECLARE_BATTLE");
 
 public sealed record PayCostCommand(
-    string PaymentId = "",
+    string? PaymentId = null,
     string PaymentWindow = "",
     IReadOnlyList<string>? PaymentChoiceIds = null) : GameCommand(CommandTypes.PayCost);
 
