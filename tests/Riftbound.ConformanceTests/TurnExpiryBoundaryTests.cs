@@ -42,6 +42,61 @@ public sealed class TurnExpiryBoundaryTests
         Assert.Equal(0L, game.State.RunePools["P1"].PaidPowerThisTurn);
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task AContestDuringExpiryIsSettledBeforeTheNextHold(bool ambush, bool swift)
+    {
+        var start = RadUnitEffectTestFixture.Place(WithExpiry(Create()), "ENEMY", "P2", "BATTLEFIELD", "OTHER");
+        start = Put(start, "RENGAR", "UNL-120/219", "P1", "HAND");
+        start = Put(start, "CLEAVE", "OGN·004/298", "P1", "HAND");
+        string[] runes = ["O1", "O2", "O3", "O4", "O5"];
+        foreach (var id in runes) start = Put(start, id, "UNL-R04", "P1", "BASE");
+        var game = new Driver(start with { PlayerScores = new Dictionary<string, int> { ["P1"] = 0, ["P2"] = 7 } });
+        await Expire(game);
+        if (ambush)
+        {
+            await game.TapRunes("P1", runes);
+            await game.Act("P1", new RecycleRuneCommand("O1"));
+            await game.Act("P1", new PlayCardCommand("RENGAR", "UNL-120/219", [], Mode: "AMBUSH", Destination: "BATTLEFIELD:OTHER"));
+            Assert.Equal("OTHER", game.State.ObjectLocations["RENGAR"].BattlefieldObjectId);
+        }
+        await game.Top();
+
+        if (ambush)
+        {
+            Assert.Equal(("P1", MatchPhases.TurnEnd), (game.State.TurnPlayerId, game.State.Phase));
+            Assert.Equal("P1", game.State.FocusPlayerId);
+            Assert.Equal("OTHER", game.State.BattleState.BattlefieldObjectId);
+            Assert.Equal(7, game.State.PlayerScores["P2"]);
+            Assert.Null(game.State.WinnerPlayerId);
+            if (swift)
+            {
+                await game.TapRunes("P1", ["B1"]);
+                await game.Act("P1", new PlayCardCommand("CLEAVE", "OGN·004/298", ["RENGAR"]));
+                await game.Top();
+                Assert.True(game.State.SpellDuelState.IsActive);
+            }
+            await Ven014And030EmpoweredCombatConsumerTests.FinishCombat(game);
+            Assert.Contains("ENEMY", game.State.PlayerZones["P2"].Graveyard);
+            Assert.Equal(7, game.State.PlayerScores["P2"]);
+            Assert.Null(game.State.WinnerPlayerId);
+            var kinds = game.Events().Select(e => e.Event.Kind).ToArray();
+            Assert.True(Array.IndexOf(kinds, "BATTLE_CLOSED") < Array.LastIndexOf(kinds, "TURN_END_CLEANUP_STARTED"));
+            Assert.True(Array.LastIndexOf(kinds, "TURN_END_CLEANUP_STARTED") < Array.IndexOf(kinds, "TURN_PLAYER_ADVANCED"));
+        }
+        else
+        {
+            Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "BATTLE_ROLES_ESTABLISHED");
+            Assert.Equal(8, game.State.PlayerScores["P2"]);
+            Assert.Equal("P2", game.State.WinnerPlayerId);
+        }
+        Assert.Single(game.Events(), e => e.Event.Kind == "TURN_PLAYER_ADVANCED");
+        Assert.Equal("P2", game.State.TurnPlayerId);
+        await game.ColdCheckpoint();
+    }
+
     [Fact]
     public async Task PaidPowerSurvivesExpiryUntilTheTurnActuallyPasses()
     {

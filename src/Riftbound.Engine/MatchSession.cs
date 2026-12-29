@@ -1902,7 +1902,7 @@ public sealed partial record ResolutionResult(
         return string.Equals(state.Status, MatchStatuses.InProgress, StringComparison.Ordinal)
             && state.PendingBattleResult is null
             && !CoreRuleEngine.IsBattleAwaitingCombatStart(state)
-            && string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
+            && CoreRuleEngine.IsBattlefieldTaskPhase(state)
             && string.Equals(state.TimingState, TimingStates.NeutralOpen, StringComparison.Ordinal)
             && state.PendingPayment is null
             && state.PendingHandChoice is null
@@ -4096,6 +4096,8 @@ internal static partial class ActionPromptBuilder
                 && CoreRuleEngine.EffectPlayPermanentTargetAllowed(state, objectId, behavior)
                 && CoreRuleEngine.StandbyTargetAllowed(state, behavior, objectId, targetIndex)
                 && CoreRuleEngine.IsMovementEquipmentCandidate(state, playerId, behavior, objectId, targetIndex)
+                && (behavior.CommandedMovement is not { } commanded || commanded.FirstTargetIndex != targetIndex
+                    || CoreRuleEngine.CommandedMovementDestinations(state, playerId, commanded, objectId).Count > 0)
                 && (!behavior.RequiresMovementThisTurn
                     || state.CardObjects.TryGetValue(objectId, out var moved) && moved.MovementCountThisTurn > 0)
                 && (!behavior.MovesTargetsToChosenLocation || !CoreRuleEngine.IsChosenMovementTargetIndex(behavior, targetIndex)
@@ -5511,6 +5513,9 @@ internal static partial class ActionPromptBuilder
             runePool,
             paymentResourcePowerByTrait);
         var destinationChoices = PlayCardDestinationChoicesForBehavior(state, playerId, behavior, sourceObjectId);
+        if (behavior.CommandedMovement is { } commanded)
+            destinationChoicesByTargetObjectId = targetChoices[commanded.FirstTargetIndex].ToDictionary(choice => choice.Id,
+                choice => CoreRuleEngine.CommandedMovementDestinations(state, playerId, commanded, choice.Id), StringComparer.Ordinal);
         if (behavior.MovesFriendlyEquipmentToChosenBattlefield && destinationChoices is not null)
         {
             // The second target is also the declared destination.
@@ -6025,6 +6030,12 @@ public sealed partial class MatchSession : IMatchSession
         IMatchPlayerStore playerStore,
         MatchSessionOptions options,
         TimeProvider? timeProvider = null)
+        : this(roomId, ruleEngine, journal, playerStore, options, timeProvider, null)
+    {
+    }
+
+    internal MatchSession(string roomId, IRuleEngine ruleEngine, IMatchJournal journal, IMatchPlayerStore playerStore,
+        MatchSessionOptions options, TimeProvider? timeProvider, long? initialSeed)
     {
         this.timeProvider = timeProvider;
         RoomId = roomId;
@@ -6039,7 +6050,7 @@ public sealed partial class MatchSession : IMatchSession
         ConstructedSeriesDecks.RequireOptions(this.options);
         state = MatchState.Create(roomId) with
         {
-            Seed = CreatePrivateOpeningSeed(),
+            Seed = initialSeed ?? CreatePrivateOpeningSeed(),
             SessionOptions = this.options == MatchSessionOptions.Default ? null : this.options
         };
         openingSeed = state.Seed;
@@ -6980,6 +6991,9 @@ public sealed partial class MatchSession : IMatchSession
             if (events.Count > 0)
                 result = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, "READY", rawCommand, typedInput,
                     result, cancellationToken).ConfigureAwait(false);
+            else
+                // A second ready click still publishes live views even though it adds no journal entry.
+                result = ProjectRewindResult(result, rewindFrame, includeTargets: true);
             intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, result);
             return result;
         }

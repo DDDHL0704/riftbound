@@ -19,11 +19,11 @@ public sealed partial class CoreRuleEngine
             && CanActivateReactionResourceSkill(state, player);
 
     internal static bool CanActivateSwiftAbility(MatchState state, string player)
-        => state.Status == MatchStatuses.InProgress && state.Phase == MatchPhases.Main
+        => state.Status == MatchStatuses.InProgress && IsBattlefieldTaskPhase(state)
             && state.PendingPayment is null && state.PendingHandChoice is null && state.PendingCardChoice is null
             && state.PendingEffectPlay is null && !ResolutionResult.HasBlockingPendingTaskQueue(state)
             && !ResolutionResult.HasOpenBattleDamageAssignmentWindow(state)
-            && (state.TimingState == TimingStates.NeutralOpen && state.ActivePlayerId == player && state.StackItems.Count == 0
+            && (state.Phase == MatchPhases.Main && state.TimingState == TimingStates.NeutralOpen && state.ActivePlayerId == player && state.StackItems.Count == 0
                 || state.TimingState == TimingStates.SpellDuelOpen && state.FocusPlayerId == player
                     && string.IsNullOrWhiteSpace(state.PriorityPlayerId));
 
