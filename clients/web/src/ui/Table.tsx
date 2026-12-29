@@ -68,6 +68,7 @@ import { OpeningReveal, useOpening } from "./table/OpeningReveal";
 import {
   aheadStep,
   applyChoice,
+  asPaid,
   carryPick,
   chooseLegend,
   chosenFor,
@@ -382,9 +383,6 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     if (!ids.length) return null;
     return client.submit({ cmdType, sourceObjectId: ids[0], sourceObjectIds: ids.slice(0, 12) });
   };
-
-  /** The payment as it goes to the server: with the runes the quote added, those recycled while ready tapped first. */
-  const asPaid = ({ action, sel, addedTaps = [] }: Pick) => tapBeforeRecycle(action, { ...sel, optionalCosts: [...addedTaps, ...sel.optionalCosts] });
 
   // ---------- picking ----------
   const currentStep: ActionStep | undefined = pick ? pick.action.steps[pick.step] : undefined;

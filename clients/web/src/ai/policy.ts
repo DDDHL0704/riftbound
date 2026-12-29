@@ -6,7 +6,7 @@ import { boonCountOf, isStunned } from "../game/fieldMight";
 import { onlyGains, wayOut } from "../game/ruleChoice";
 import type { Candidate, CardInfo, Choice, GameEvent, GameObject, PlayCostQuote, Prompt, SelectionStep, Snapshot } from "../game/types";
 import { duePayment, payCommand } from "../ui/table/payment";
-import { chosenTargets, lacksPower, placeFiltered, priced, targetOptions, withOwnPower, type Pick } from "../ui/table/pick";
+import { asPaid, chosenTargets, lacksPower, placeFiltered, priced, targetOptions, withOwnPower, type Pick } from "../ui/table/pick";
 
 /*
  * The practice opponent's choices. It only ever answers the prompt the server sent it, with
@@ -333,7 +333,7 @@ function ranked(ctx: Ctx, wanted: (cmdType: string) => boolean, bare = false): R
       const pick = fill(() => true);
       if (!pick) continue;
       const { sel } = pick;
-      const cmd = buildCommand(action, sel);
+      const cmd = buildCommand(action, asPaid(pick));
       if (ctx.undone.has(attemptOf(cmd))) continue;
       out.push({
         value: actionValue(ctx, action, sel),
@@ -355,6 +355,7 @@ function ranked(ctx: Ctx, wanted: (cmdType: string) => boolean, bare = false): R
                   plain:
                     chosenTargets(sel).size === 0 &&
                     !sel.destination &&
+                    !sel.legend &&
                     sel.optionalCosts.length === action.presetCosts.length &&
                     sel.optionalCosts.every((c) => action.presetCosts.includes(c)) &&
                     action.powerShortfall === 0 &&
@@ -398,11 +399,10 @@ export async function paid(option: Option, ask: Ask): Promise<Record<string, unk
   if (!play || play.plain) return option.cmd;
   type Priced = { pick: Pick; cmd: Record<string, unknown>; quote: PlayCostQuote | null; ok: boolean };
   const price = async (pick: Pick): Promise<Priced> => {
-    const cmd = buildCommand(pick.action, pick.sel);
-    const { quote, added } = await ask(cmd, play.taps);
+    const { quote, added } = await ask(buildCommand(pick.action, pick.sel), play.taps);
     const ok = Boolean(quote?.isValid && quote.canPay);
     const more = ok ? null : withOwnPower(pick, quote);
-    return more ? price(more) : { pick, cmd: added.length ? { ...cmd, optionalCosts: [...added, ...((cmd.optionalCosts as string[]) ?? [])] } : cmd, quote, ok };
+    return more ? price(more) : { pick, cmd: buildCommand(pick.action, asPaid({ ...pick, addedTaps: added })), quote, ok };
   };
   const tax = (x: Priced) => (x.quote?.isValid && x.quote.cost?.genericPower) || 0;
   let best = await price(play.pick);

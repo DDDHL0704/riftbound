@@ -5,7 +5,7 @@ import { runnerImport } from "vite";
 
 const load = async (file) => (await runnerImport(file, { configFile: false })).module;
 const { initialSelection, objectActions, tapBeforeRecycle } = await load("./src/game/actions.ts");
-const { applyChoice, chooseLegend, legendReady, neededPower, offeredCosts, payingRecycles, paymentLine, pickDetail, plainPlay, quoteStale, rewind, toggleCost, withoutDoubtful, withPowerCut, withQuote } = await load("./src/ui/table/pick.ts");
+const { applyChoice, asPaid, chooseLegend, legendReady, neededPower, offeredCosts, payingRecycles, paymentLine, pickDetail, plainPlay, quoteStale, rewind, toggleCost, withoutDoubtful, withPowerCut, withQuote } = await load("./src/ui/table/pick.ts");
 
 /* 背水一战 (3 mana, 1 green power, a friendly unit) as the server offered it, with 艾瑞莉娅 and a 强强魄罗 on the table. */
 const [IRELIA, PORO, SPELL] = ["甲-CHAMPION-SFD-141-221-01", "甲-MAIN-OGN-052-298-20", "甲-MAIN-OGN-069-298-05"];
@@ -234,6 +234,26 @@ test("a rune the legend takes from the play is made up for, and comes back with 
   assert.deepEqual([recycled(hasty).length, recycled(short).length, paymentLine(short).text], [2, 1, "还差 1 点红色符能，可回收的红色符文不够"]);
   const back = chooseLegend(short, null);
   assert.deepEqual([recycled(back).length, back.sel.legend], [2, undefined]);
+});
+
+test("where the legend has to pay, no more runes are tapped than his mana leaves open", () => {
+  // 雷克顿 takes two red runes for 2 mana, with nothing in the pool.
+  const RENEKTON = "LEGEND_RESOURCE:L:POWER_SPEND";
+  const unit = (manaCost, runes, ready) => {
+    const byChoice = { ...Object.fromEntries(runes.map((id) => [recycle(id), { trait: "red", power: 1 }])), [RENEKTON]: { mana: 2, powerSpend: "POWER_SPEND:red:2", requiredRecycleRunePowerByTrait: { red: 2 } } };
+    const paymentResourceChoices = [...ready.map((id) => ({ id: `TAP_RUNE:${id}`, label: "横置符文支付" })), ...Object.keys(byChoice).map((id) => ({ id, label: id }))];
+    const noTarget = { targetDependentCosts: undefined, minTargetCount: 0, maxTargetCount: 0, targetChoicesByIndex: {}, optionalCostChoices: [], minimumPrintedPowerShortfall: 0, printedPowerCost: 0, printedPowerTraits: ["red"] };
+    const { action, sel } = play({ runes: {}, requirement: { ...noTarget, manaCost, minimumManaCost: manaCost, paymentResourceChoices, paymentResourcePowerByChoice: byChoice } });
+    const paid = asPaid({ action, sel });
+    return [paid.legend, paid.optionalCosts, action.detail];
+  };
+  const by = (...runes) => [...runes.map(recycle), RENEKTON];
+  // 呸呸魄罗 costs 2: he pays it all with the two exhausted runes, and the ready one stays as it is.
+  assert.deepEqual(unit(2, ["R1", "R2", "R3"], ["R3"]), [by("R1", "R2"), [], "2 法力"]);
+  assert.deepEqual(unit(3, ["R1", "R2", "R3"], ["R3"]), [by("R1", "R2"), ["TAP_RUNE:R3"], "3 法力 · 自动横置 1 枚符文"]);
+  // A ready one he takes is tapped before it goes, as ever.
+  assert.deepEqual(unit(2, ["R1", "R2"], ["R2"]), [by("R1", "R2"), ["TAP_RUNE:R2"], "2 法力"]);
+  assert.deepEqual(unit(4, ["R1", "R2", "R3"], ["R2", "R3"]), [by("R1", "R2"), ["TAP_RUNE:R3", "TAP_RUNE:R2"], "4 法力 · 自动横置 2 枚符文"]);
 });
 
 test("a play declared only to refuse its cost pays nothing, so no price holds it back but none at all", () => {
