@@ -5,7 +5,7 @@ import { runnerImport } from "vite";
 
 const load = async (file) => (await runnerImport(file, { configFile: false })).module;
 const { conversionTaps, initialSelection, objectActions } = await load("./src/game/actions.ts");
-const { applyChoice, chooseLegend, legendReady, neededPower, payingRecycles, paymentLine, pickDetail, priced, rewind, toggleCost } = await load("./src/ui/table/pick.ts");
+const { applyChoice, asPaid, chooseLegend, legendReady, neededPower, payingRecycles, paymentLine, pickDetail, priced, rewind, toggleCost } = await load("./src/ui/table/pick.ts");
 
 const [UNIT, PLAIN, WARDED] = ["U", "V1", "V2"];
 const recycle = (rune) => `RECYCLE_RUNE:${rune}`;
@@ -108,6 +108,17 @@ test("a card or unit an ability takes by itself is named next to its price", () 
     minTargetCount: 1, maxTargetCount: 1, targetChoicesByIndex: { 0: [PLAIN, WARDED].map((id) => ({ id, label: id })) }, spellshieldTaxPowerByTargetObjectId: { [WARDED]: 1 },
   });
   assert.deepEqual([riven, aim(riven, PLAIN), aim(riven, WARDED)].map(pickDetail), ["需让我变为休眠状态", "需让我变为休眠状态", "1 符能 · 需让我变为休眠状态"]);
+});
+
+test("a ready rune recycled for 法盾 is tapped first, but for 猩红玫瑰, whose skill the server takes no taps for", () => {
+  const warded = (abilityId, more) => aim(ability({
+    abilityId, minTargetCount: 1, maxTargetCount: 1, targetChoicesByIndex: { 0: [{ id: WARDED, label: WARDED }] }, spellshieldTaxPowerByTargetObjectId: { [WARDED]: 1 }, runes: { R1: "red" }, ready: ["R1"], ...more,
+  }), WARDED);
+  const rose = "CRIMSON_ROSE_EXPERIENCE3_EXHAUST_READY_UNIT";
+  const sent = (pick) => asPaid(pick).optionalCosts;
+  assert.deepEqual([sent(warded("OTHER")), sent(warded(rose))], [[recycle("R1"), tap("R1")], [recycle("R1")]]);
+  // The exhausted one still goes before the ready one.
+  assert.deepEqual(sent(warded(rose, { runes: { R1: "red", R2: "red" } })), [recycle("R2")]);
 });
 
 test("a legend paying the mana takes its power first, and its runes before the ability's", () => {

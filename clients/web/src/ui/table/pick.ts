@@ -1,4 +1,4 @@
-import { anyPowerFrom, choiceObjectIds, detailAt, initialSelection, isAbility, isAssembly, isRecycle, isTap, legendRunes, MANA_SOURCE, manaWays, namesCost, needsLegend, ownCost, ownPayment, powerFrom, powerTraitLabel, printedTraits, recyclesByLoss, saysCost, traitColor, withLegend, type ActionStep, type ObjectAction, type PowerByChoice, type Selection } from "../../game/actions";
+import { anyPowerFrom, choiceObjectIds, detailAt, initialSelection, isAbility, isAssembly, isRecycle, isTap, legendRunes, MANA_SOURCE, manaWays, namesCost, needsLegend, ownCost, ownPayment, powerFrom, powerTraitLabel, printedTraits, recyclesByLoss, saysCost, tapBeforeRecycle, traitColor, withLegend, type ActionStep, type ObjectAction, type PowerByChoice, type Selection } from "../../game/actions";
 import { cardInfo } from "../../game/cards";
 import type { Choice, PlayCostQuote } from "../../game/types";
 
@@ -38,6 +38,8 @@ export type Pick = {
    * left empty, false for one left empty by itself (see `skipDeadTargets`), which has nothing to take back.
    */
   trail?: (string | null | false)[];
+  /** An ability or an assembly as it stood, paid for, before a step was taken back (see `priced`). */
+  before?: Pick;
 };
 
 /** An action and what is chosen for it so far: all that narrowing the next step needs, for the table and the practice opponent. */
@@ -649,7 +651,8 @@ export function rewind(pick: Pick, k: number): Pick {
   const fresh = { ...action, steps: [...own.slice(0, k), ...inTurn(own.slice(k))] };
   let p: Pick = action.steps.slice(0, k + 1).some((s) => s.repeat) ? echoBegun(pick, k) : { action: fresh, sel: initialSelection(fresh), step: 0, group: pick.group, trail: [] };
   for (const id of trail.slice(p.step, k)) p = typeof id === "string" ? applyChoice(p, p.action.steps[p.step], id) : skipped(p, id === false);
-  return withoutLostCuts(p);
+  const paid = namesCost(action) && pick.step >= action.steps.length;
+  return { ...withoutLostCuts(p), before: paid ? { ...pick, before: undefined } : pick.before };
 }
 
 /** The player declares the play only to turn its cost down (REFUSE_PLAY_PAYMENT): nothing is paid. */
@@ -891,11 +894,13 @@ export function withOwnPower(pick: Pick, quote: PlayCostQuote | null): Pick | nu
 
 /**
  * An ability or an assembly with its price for the targets and payment chosen, its missing power recycled from runes unless
- * the player is picking those. Anything else is left as it is: the price of a play is the server's to say.
+ * the player is picking those. With a step taken back and the same chosen again, it is paid for as it was before, the
+ * runes picked included. Anything else is left as it is: the price of a play is the server's to say.
  */
 export function priced(pick: Pick): Pick {
-  const { action } = pick;
+  const { action, before, trail = [] } = pick;
   if (!namesCost(action) || pick.step < action.steps.length) return pick;
+  if (before && trail.join() === before.trail?.join()) return priced({ ...pick, sel: before.sel, handPicked: before.handPicked, ownRunes: before.ownRunes, before: undefined });
   const sel = pick.handPicked ? pick.sel : ownPayment(action, pick.sel);
   const { mana, experience, power, pool } = ownCost(action, sel);
   const cost: QuotedCost = {
@@ -913,6 +918,9 @@ export function priced(pick: Pick): Pick {
   cost.missingPower = Math.max(0, powerLack(cost, asSplit(cost)).all);
   return withQuote({ ...pick, sel }, { isValid: true, canPay: !cost.missingPower, message: "", cost });
 }
+
+/** The payment as it goes to the server: with the runes the quote added, those recycled while ready tapped first. */
+export const asPaid = ({ action, sel, addedTaps = [] }: Pick) => tapBeforeRecycle(action, { ...sel, optionalCosts: [...addedTaps, ...sel.optionalCosts] });
 
 /** The power is not all there: the pool and the runes chosen do not cover it, as far as known. */
 export const lacksPower = (pick: Pick) => providedPower(pick, pick.sel.optionalCosts) < neededPower(pick);
