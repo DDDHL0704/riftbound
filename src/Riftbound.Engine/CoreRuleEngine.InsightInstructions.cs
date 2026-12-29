@@ -57,8 +57,8 @@ public sealed partial class CoreRuleEngine
     }
 
     internal static bool ValidCityInsightChoice(MatchState state, PendingCardChoiceState choice)
-        => CityOpeningRules.Rule(state) == OpeningRules.S5CityMode2 && state.TurnNumber == 2
-            && state.TurnPlayerId == state.OpeningSecondActionPlayerId && state.TurnStartStep == "S5_DRAW"
+        => CityOpeningRules.Rule(state) == OpeningRules.S5CityMode2 && IsSecondActionPlayersFirstTurn(state)
+            && state.TurnStartStep == "S5_DRAW"
             && choice.PlayerId == state.TurnPlayerId && choice.ChoiceWindow == OpeningInsightWindow
             && choice.ChoiceId.StartsWith("S5-INSIGHT:", StringComparison.Ordinal)
             && long.TryParse(choice.ChoiceId.AsSpan("S5-INSIGHT:".Length), NumberStyles.None, CultureInfo.InvariantCulture, out var captured)
@@ -86,8 +86,8 @@ public sealed partial class CoreRuleEngine
     }
 
     internal static bool ValidCityObservationParent(MatchState state, StackItemState parent)
-        => CityOpeningRules.Rule(state) == OpeningRules.S5CityMode2 && state.TurnNumber >= 2
-            && parent.ControllerId == state.OpeningSecondActionPlayerId
+        => CityOpeningRules.Rule(state) == OpeningRules.S5CityMode2 && parent.ControllerId == state.OpeningSecondActionPlayerId
+            && PlayerTurnOrdinal(state, parent.ControllerId) >= 1
             && parent.StackItemId.StartsWith("S5-INSIGHT:", StringComparison.Ordinal)
             && long.TryParse(parent.StackItemId.AsSpan("S5-INSIGHT:".Length), NumberStyles.None, CultureInfo.InvariantCulture, out var tick)
             && tick >= 0 && tick <= state.Tick

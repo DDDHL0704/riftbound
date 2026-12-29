@@ -17,11 +17,11 @@ public sealed class MissedTriggerTests
     private static MatchState HeldBy(MatchState state, string field, string player)
         => Change(state, field, c => c with { ControllerId = player });
 
-    private static async Task Replace(Driver game)
+    private static async Task Replace(Driver game, string skill = "REPLACER")
     {
         var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
         Assert.Equal("TOKEN_ENTRY_REPLACEMENT", choice.ChoiceWindow);
-        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["REPLACER"]));
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [skill]));
     }
 
     [Fact]
@@ -181,7 +181,7 @@ public sealed class MissedTriggerTests
     public async Task ZileanAndTheSongOnHimEachCopyOneTokenATurn()
     {
         var game = await SungZilean();
-        await PlayWithMinion(game, "FIRST"); await Replace(game); await Replace(game); Assert.Equal(3, Minions(game));
+        await PlayWithMinion(game, "FIRST"); await Replace(game); await Replace(game, "SONG"); Assert.Equal(3, Minions(game));
         await PlayWithMinion(game, "SECOND"); Assert.Equal(4, Minions(game)); await game.Replay();
     }
 
@@ -189,7 +189,7 @@ public sealed class MissedTriggerTests
     public async Task ZileansOwnCopyIsStillUnusedWhenTheSongThatCopiedOneBreaks()
     {
         var game = await SungZilean();
-        await PlayWithMinion(game, "FIRST"); await Replace(game); await Keep(game); Assert.Equal(2, Minions(game));
+        await PlayWithMinion(game, "FIRST"); await Replace(game, "SONG"); await Keep(game); Assert.Equal(2, Minions(game));
         await game.Act("P1", new PlayCardCommand("BREAK", "VEN·003", ["SONG"])); await game.Top();
         await PlayWithMinion(game, "SECOND"); await Replace(game); Assert.Equal(4, Minions(game));
         await PlayWithMinion(game, "THIRD"); Assert.Equal(5, Minions(game)); await game.Replay();
@@ -212,7 +212,7 @@ public sealed class MissedTriggerTests
         await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: game.State.TriggerQueue.Select(t => t.TriggerId).ToArray()));
         for (var copies = 1; copies <= 2; copies++)
         {
-            await game.Top(); await Replace(game); await Keep(game); Assert.Equal(2 * copies, Minions(game));
+            await game.Top(); await Replace(game, copies == 1 ? "SONG2" : "REPLACER"); await Keep(game); Assert.Equal(2 * copies, Minions(game));
         }
         await game.Replay();
     }
