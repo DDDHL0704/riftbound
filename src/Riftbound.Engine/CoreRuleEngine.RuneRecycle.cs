@@ -11,7 +11,7 @@ public sealed partial class CoreRuleEngine
         Dictionary<string, PlayerZones> zones, Dictionary<string, CardObjectState> cards, List<GameEvent> events)
     {
         var runes = PublicStaticAuraSourceObjectIds(zones).Where(id => cards.TryGetValue(id, out var card)
-            && !card.IsFaceDown && IsRuneObject(id, card) && SourceObjectControlledByPlayerOrLegacyOwned(card, player)).ToArray();
+            && !card.IsFaceDown && IsRuneObject(card) && SourceObjectControlledByPlayerOrLegacyOwned(card, player)).ToArray();
         foreach (var group in runes.GroupBy(id => cards[id].OwnerId ?? player).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
             var remaining = group.Order(StringComparer.Ordinal).ToList(); var ordered = new List<string>();

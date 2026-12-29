@@ -132,6 +132,7 @@
       "STACK_ITEM_ADDED",
       "PRIORITY_PASSED",
       "RULE_CHOICE_REQUESTED",
+      "RULE_CHOICE_SELECTED",
       "PRIORITY_PASSED",
       "STACK_ITEM_RESOLVED",
       "UNIT_DESTROYED"
@@ -162,12 +163,22 @@
       },
       { "kind": "PRIORITY_PASSED" },
       { "kind": "RULE_CHOICE_REQUESTED", "payload": { "playerId": "P2", "choiceId": "REPLACEMENT:2:0" } },
+      {
+        "kind": "RULE_CHOICE_SELECTED",
+        "tick": 4,
+        "sequence": 6,
+        "payload": {
+          "playerId": "P2",
+          "kind": "KINGS_EDICT_CHOOSE_UNIT",
+          "objectId": "P2-KINGS-EDICT-CHOSEN-001"
+        }
+      },
       { "kind": "PRIORITY_PASSED" },
       { "kind": "STACK_ITEM_RESOLVED" },
       {
         "kind": "UNIT_DESTROYED",
         "tick": 4,
-        "sequence": 8,
+        "sequence": 9,
         "payload": {
           "sourceObjectId": "P1-SPELL-KINGS-EDICT",
           "targetObjectId": "P2-KINGS-EDICT-CHOSEN-001",

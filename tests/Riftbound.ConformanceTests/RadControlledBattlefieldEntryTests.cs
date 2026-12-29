@@ -64,6 +64,22 @@ public sealed class RadControlledBattlefieldEntryTests
     }
 
     [Theory]
+    [MemberData(nameof(CardNumbers))]
+    public async Task ShieldbearerStaysReadyWhileItsEntryStunResolves(string no)
+    {
+        var state = LocalDestructionRecallTests.At(VenUnitEntryBasicTests.Position("OGN·051/298"),
+            "ALLY", "P1", "BATTLEFIELD", "BF");
+        var game = new Driver(WithLegend(state, no));
+        await game.Act("P1", new PlayCardCommand("UNIT", "OGN·051/298", ["ENEMY"], Destination: "BATTLEFIELD:BF"));
+        Assert.False(game.State.CardObjects["UNIT"].IsExhausted);
+        Assert.DoesNotContain("STUNNED", game.State.CardObjects["ENEMY"].UntilEndOfTurnEffects);
+        await game.Top();
+        Assert.Contains("STUNNED", game.State.CardObjects["ENEMY"].UntilEndOfTurnEffects);
+        Assert.False(game.State.CardObjects["UNIT"].IsExhausted);
+        await game.Replay();
+    }
+
+    [Theory]
     [MemberData(nameof(Destinations))]
     public async Task PaidUnitEntryUsesCurrentControlIncludingAnOpponentsOwnedBattlefield(string no, string destination)
     {

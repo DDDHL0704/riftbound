@@ -55,7 +55,7 @@ public sealed class VenDragonPeakOpeningTests
             await game.Act(focus, new PassFocusCommand());
         await game.PassResponses();
         Assert.Equal("P1", game.State.BattlefieldStates[field].ControllerId);
-        await game.Replay();
+        await game.ReplayWithColdRestarts();
 
         string? Dragon() => game.State.PlayerZones["P1"].Hand.FirstOrDefault(id => game.State.CardObjects[id].CardNo == dragon);
         string[] Runes() => game.State.PlayerZones["P1"].Base.Where(id => !game.State.CardObjects[id].IsExhausted
