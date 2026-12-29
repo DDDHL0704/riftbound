@@ -4347,8 +4347,7 @@ internal static partial class ActionPromptBuilder
         CardBehaviorDefinition behavior,
         string? sourceObjectId = null,
         ICollection<CoreRuleEngine.OptionalCostReductionGroup>? reductionGroups = null,
-        IReadOnlyList<ActionPromptChoiceDto>? paymentResourceChoices = null,
-        bool refusingPayment = false)
+        IReadOnlyList<ActionPromptChoiceDto>? paymentResourceChoices = null)
     {
         var ignoresAllCosts = CoreRuleEngine.EffectPlayIgnoresAllCosts(state, playerId);
         paymentResourceChoices ??= PlayCardPaymentResourceChoicesForBehavior(state, playerId, behavior, sourceObjectId,
@@ -4415,8 +4414,7 @@ internal static partial class ActionPromptBuilder
 
         bool Offered(int mana = 0, int power = 0, string trait = "", EchoCostRules.Cost? echo = null)
             => CanCoverMinimumPlayCost(state, playerId, behavior, sourceObjectId, mana, power, trait, echo);
-        foreach (var battlefieldCost in CoreRuleEngine.BattlefieldUnitPlayCostChoices(state, playerId, behavior,
-            refusingPayment ? null : sourceObjectId))
+        foreach (var battlefieldCost in CoreRuleEngine.BattlefieldUnitPlayCostChoices(state, playerId, behavior, sourceObjectId))
         {
             choices.Add(battlefieldCost);
             AddReductions([battlefieldCost.Id]);
@@ -5467,8 +5465,7 @@ internal static partial class ActionPromptBuilder
         MatchState state,
         string playerId,
         string sourceObjectId,
-        CardBehaviorDefinition behavior,
-        bool refusingPayment = false)
+        CardBehaviorDefinition behavior)
     {
         var targetCountConditionApplies = PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
         var minTargetCount = PromptMinTargetCount(state, playerId, behavior, targetCountConditionApplies);
@@ -5520,8 +5517,7 @@ internal static partial class ActionPromptBuilder
         var availablePowerByTraitWithPaymentResources = PlayCardAvailablePowerByTrait(
             runePool,
             paymentResourcePowerByTrait);
-        var destinationChoices = PlayCardDestinationChoicesForBehavior(state, playerId, behavior,
-            refusingPayment ? null : sourceObjectId);
+        var destinationChoices = PlayCardDestinationChoicesForBehavior(state, playerId, behavior, sourceObjectId);
         if (behavior.CommandedMovement is { } commanded)
             destinationChoicesByTargetObjectId = targetChoices[commanded.FirstTargetIndex].ToDictionary(choice => choice.Id,
                 choice => CoreRuleEngine.CommandedMovementDestinations(state, playerId, commanded, choice.Id), StringComparer.Ordinal);
@@ -5582,7 +5578,7 @@ internal static partial class ActionPromptBuilder
         var printedPowerShortfall = PaymentCostRules.PowerDeficit(runePool, printedGenericCost, printedTypedCost);
         var reductionGroups = new List<CoreRuleEngine.OptionalCostReductionGroup>();
         var optionalCostChoices = PlayCardOptionalCostChoicesForBehavior(
-            state, playerId, behavior, sourceObjectId, reductionGroups, paymentResourceChoices, refusingPayment);
+            state, playerId, behavior, sourceObjectId, reductionGroups, paymentResourceChoices);
 
         // A base-power waiver removes both the amount shown to the client and its traits.
         var printedPower = PrintedPowerCostRules.ForCard(behavior.IgnorePrintedPowerCost ? "" : behavior.CardNo);
@@ -5877,9 +5873,7 @@ internal static partial class ActionPromptBuilder
                 .Where(choice => fields.Any(field => choice.Id == "BATTLEFIELD:" + field.Id)).ToArray();
         }
         if (state.PendingEffectPlay is not null && (behavior.PlaysSourceToBaseAsUnit || behavior.PlaysSourceToBaseAsEquipment))
-            return CoreRuleEngine.EffectPlayDestinations(state, playerId, behavior, sourceObjectId)
-                .Where(id => sourceObjectId is null || !behavior.PlaysSourceToBaseAsUnit || !AmbushInteractionSpecRules.HasAmbush(behavior.CardNo)
-                    || EvaluatePromptPlayCosts(state, playerId, CoreRuleEngine.AmbushTimingBehavior(state, playerId, behavior, id), sourceObjectId))
+            return CoreRuleEngine.EffectPlayDestinations(state, playerId, behavior)
                 .Select(id => new ActionPromptChoiceDto(id, id == "BASE" ? "基地" : state.PendingEffectPlay.RevealedHand is not null ? "效果指定战场" : BattlefieldLocationLabel(state, id["BATTLEFIELD:".Length..]))).ToArray();
 
         if (!behavior.PlaysSourceToBaseAsUnit && !CoreRuleEngine.IsDeployedEquipment(behavior))

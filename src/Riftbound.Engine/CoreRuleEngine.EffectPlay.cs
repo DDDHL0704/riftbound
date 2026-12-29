@@ -229,8 +229,7 @@ public sealed partial class CoreRuleEngine
                 ? behavior with { AppliedSelfGraveyardPlay = GraveyardAlternativeCost(observer.CardNo) }
                 : behavior with { IgnorePrintedPowerCost = pending.IgnoreBasePower } : behavior;
 
-    internal static IReadOnlyList<string> EffectPlayDestinations(MatchState state, string playerId,
-        CardBehaviorDefinition? behavior = null, string? promptSource = null)
+    internal static IReadOnlyList<string> EffectPlayDestinations(MatchState state, string playerId, CardBehaviorDefinition? behavior = null)
     {
         CardBehaviorDefinition[] behaviors = behavior is not null ? [behavior] : EffectPlaySources(state, playerId)
             .Select(id => state.CardObjects.GetValueOrDefault(id)?.CardNo)
@@ -241,7 +240,7 @@ public sealed partial class CoreRuleEngine
         var deployed = EffectPlayAllowsDeployment(state, playerId) && behaviors.Any(IsDeployedEquipment)
                 ? state.CardObjects.Keys.Where(id => BattlefieldLocalRules.Battlefield(state, id) is not null)
                     .Select(id => "BATTLEFIELD:" + id) : [];
-        return ordinary.Concat(deployed).Concat(behaviors.SelectMany(b => BattlefieldUnitPlayGrants(state, playerId, b, promptSource))
+        return ordinary.Concat(deployed).Concat(behaviors.SelectMany(b => BattlefieldUnitPlayGrants(state, playerId, b))
                 .Select(g => "BATTLEFIELD:" + g.Field.ObjectId))
             .Where(destination => behavior is null || UnitPlayLocationRestrictionAllows(state, playerId, behavior, destination))
             .Where(destination => state.PendingEffectPlay is not { } current || !IsStandbyHandPlayHere(current.Parent)
@@ -340,7 +339,6 @@ public sealed partial class CoreRuleEngine
         // ordinary play composer; the server validates the completed declaration.
         if (!p.IgnoreAllCosts && own.Candidates!.Single(c => c.Action == CommandTypes.PlayCard) is { Enabled: true } play)
         {
-            play = ActionPromptBuilder.PlayDeclarationForRefusal(state, p.PlayerId, play);
             var paymentMetadata = new Dictionary<string, object?>(play.Metadata!);
             paymentMetadata.Remove(ActionPromptBuilder.UnplayableSourcesKey);
             var refuse = play with { Action = CommandTypes.RefusePlayPayment, Label = "拒绝所选打出的资源费用",

@@ -158,6 +158,60 @@ public sealed class VenDragonPeakTests
     }
 
     [Fact]
+    public async Task HarrowingKeepsDianasBaseUntilDiscordSigilCanSupplyPurpleAtConfirmation()
+    {
+        const string parent = "OGN·198/298", diana = "UNL-149/219";
+        var initial = VenConditionalPlayCostTests.Place(Position(parent, null), "DIANA", diana, "P1", "GRAVEYARD");
+        initial = HandDiscardObserverTests.Put(initial, "SIGIL", "OGN·204/298", "P1", "BASE");
+        var game = new Driver(TriggerPowerRecyclePaymentTests.Pool(initial, new(6, 2)));
+        await game.Act("P1", new PlayCardCommand("UNIT", parent, ["DIANA"]));
+        await game.Top();
+
+        var choices = game.PromptFor("P1").Candidates!;
+        var play = Assert.Single(choices, c => c.Action == CommandTypes.PlayCard && c.Enabled);
+        Assert.Contains(play.Destinations!, d => d.Id == "BASE");
+        Assert.Contains(choices, c => c.Action == CommandTypes.ActivateAbility && c.Enabled);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        await game.ColdCheckpoint();
+        await game.Act("P1", new ActivateAbilityCommand("SIGIL", P4ActivatedAbilityCatalog.OgnDiscordSigilResourceAbilityId, []));
+        Assert.Equal(1, game.State.RunePools["P1"].PowerByTrait[RuneTrait.Purple]);
+        await game.PlayQuoted("P1", new PlayCardCommand("DIANA", diana, [], Destination: "BASE"));
+        Assert.Contains("DIANA", game.State.PlayerZones["P1"].Base);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task HeraldCanDeclareAndRefuseTheDrakeEvenWithAFreeSergeantInHand()
+    {
+        const string drake = "SFD·015/221";
+        var initial = HandDiscardObserverTests.Put(Position(drake, null), "HERALD", RiftHeraldMovementLookTests.Herald, "P1", "BASE");
+        initial = HandDiscardObserverTests.Put(initial, "SERGEANT", "OGN·219/298", "P1", "HAND");
+        initial = HandDiscardObserverTests.Put(initial, "KILL", "OGN·229/298", "P1", "HAND");
+        var game = new Driver(TriggerPowerRecyclePaymentTests.Pool(initial, new(4, 2)));
+        await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:BF", []));
+        await game.Act("P1", new PassFocusCommand());
+        await game.Act("P2", new PassFocusCommand());
+        await game.Act("P1", new PlayCardCommand("KILL", "OGN·229/298", ["HERALD"]));
+        await game.Top();
+        await game.Top();
+
+        var choices = game.PromptFor("P1").Candidates!;
+        var refuse = Assert.Single(choices, c => c.Action == CommandTypes.RefusePlayPayment && c.Enabled);
+        Assert.Contains(refuse.Sources!, s => s.Id == "SERGEANT");
+        Assert.Contains(refuse.Sources!, s => s.Id == "UNIT");
+        Assert.Contains(refuse.Destinations!, d => d.Id == "BATTLEFIELD:BF");
+        Assert.Contains(refuse.OptionalCosts!, c => c.Id == Fee);
+        Assert.Contains(choices, c => c.Action == CommandTypes.ChooseCards && c.Enabled);
+        await game.ColdCheckpoint();
+        await game.Act("P1", new RefusePlayPaymentCommand("UNIT", drake, [], OptionalCosts: [Fee], Destination: "BATTLEFIELD:BF"));
+        Assert.Null(game.State.PendingEffectPlay);
+        Assert.Contains("UNIT", game.State.PlayerZones["P1"].Hand);
+        Assert.Contains("SERGEANT", game.State.PlayerZones["P1"].Hand);
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task UnfundedPeakRemainsADeclarationForRefusingOneMandatoryPlay()
     {
         const string memory = "RAD·135/167", hound = "SFD·006/221";
@@ -168,7 +222,7 @@ public sealed class VenDragonPeakTests
         var candidates = game.PromptFor("P1").Candidates!;
         Assert.DoesNotContain(candidates, candidate => candidate.Action == CommandTypes.ChooseCards);
         var play = Assert.Single(candidates, c => c.Action == CommandTypes.PlayCard);
-        Assert.DoesNotContain(Fee, JsonSerializer.Serialize(play));
+        Assert.Contains(play.OptionalCosts!, choice => choice.Id == Fee);
         var refuse = Assert.Single(candidates, c => c.Action == CommandTypes.RefusePlayPayment);
         var fee = Assert.Single(refuse.OptionalCosts!, choice => choice.Id == Fee);
         var field = Assert.Single(refuse.Destinations!, choice => choice.Id == "BATTLEFIELD:BF");
@@ -214,7 +268,7 @@ public sealed class VenDragonPeakTests
         var prompt = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.PlayCard);
         Assert.Contains(prompt.Destinations!, d => d.Id == "BATTLEFIELD:OTHER");
         Assert.DoesNotContain(prompt.Destinations!, d => d.Id == "BATTLEFIELD:BF");
-        Assert.DoesNotContain(Fee, JsonSerializer.Serialize(prompt));
+        Assert.Contains(prompt.OptionalCosts!, choice => choice.Id == Fee);
         var peak = new PlayCardCommand("UNIT", Dragon, [], Destination: "BATTLEFIELD:BF", OptionalCosts: [Fee]);
         Assert.False(Quote(game.State, peak).CanPay);
         await Reject(game.State, "P1", peak);
@@ -222,6 +276,32 @@ public sealed class VenDragonPeakTests
         Assert.Equal(0, game.State.RunePools["P1"].Mana);
         Assert.Equal(2, game.State.RunePools["P1"].TotalPower);
         await game.ColdCheckpoint();
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task HelpArrivesCanPayThePeakFeeAndTakeThePlazaDiscountWithoutTappingRenekton()
+    {
+        const string help = "SFD·111/221";
+        var initial = OfficialHoldSequenceTests.AddLegend(Position(Dragon, null), "VEN·141");
+        initial = HandDiscardObserverTests.Put(initial, "HELP", help, "P1", "HAND");
+        initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
+            ["LEGEND"] = OfficialGarenConquestBattlefieldCountTests.Printed("LEGEND", "VEN·141", "P1"),
+            ["OTHER"] = OfficialGarenConquestBattlefieldCountTests.Printed("OTHER", "RAD·163/167", "P2") with { ControllerId = "P1" } } };
+        initial = LocalDestructionRecallTests.At(initial, "ALLY", "P1", "BATTLEFIELD", "OTHER");
+        var game = new Driver(TriggerPowerRecyclePaymentTests.Pool(initial, new(3, 3)));
+        await game.Act("P1", new PlayCardCommand("HELP", help, []));
+        await game.Top();
+
+        var play = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.PlayCard);
+        Assert.Contains(play.OptionalCosts!, c => c.Id == Fee);
+        Assert.Contains(play.Destinations!, d => d.Id == "BATTLEFIELD:OTHER");
+        await game.ColdCheckpoint();
+        await game.PlayQuoted("P1", new PlayCardCommand("UNIT", Dragon, [], Destination: "BATTLEFIELD:OTHER", OptionalCosts: [Fee]));
+        Assert.Equal("OTHER", game.State.ObjectLocations["UNIT"].BattlefieldObjectId);
+        Assert.False(game.State.CardObjects["LEGEND"].IsExhausted);
+        Assert.Equal(0, game.State.RunePools["P1"].Mana);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
         await game.Replay();
     }
 

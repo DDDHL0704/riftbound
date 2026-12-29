@@ -118,7 +118,9 @@ public sealed partial class CoreRuleEngine
             var destination = "BATTLEFIELD:" + field.ObjectId;
             if ((DeployedEquipmentDestinationAllowed(state, behavior, destination)
                     || OrdinaryUnitBattlefieldPlayAllowed(state, player, behavior, destination)
-                    || BattlefieldUnitPlayGrants(state, player, behavior, promptSource).Any(g => g.Field.ObjectId == field.ObjectId))
+                    || BattlefieldUnitPlayGrants(state, player, behavior).Any(g => g.Field.ObjectId == field.ObjectId
+                        && (promptSource is null || ActionPromptBuilder.CanCoverMinimumPlayCost(state, player, behavior,
+                            promptSource, power: g.Ability.Amount, destination: destination))))
                 && CardPermissionKeywordRules.EvaluatePlayTiming(state, player,
                     AmbushTimingBehavior(state, player, behavior, destination)).IsAllowed
                 && UnitPlayLocationRestrictionAllows(state, player, behavior, destination)
