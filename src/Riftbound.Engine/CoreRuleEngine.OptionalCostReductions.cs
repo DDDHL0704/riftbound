@@ -26,12 +26,6 @@ public sealed partial class CoreRuleEngine
         int EchoManaReduction, int ManaReduction, int PowerReduction,
         IReadOnlyList<string> ChoiceIds, IReadOnlyList<IReadOnlyDictionary<string, object?>> Receipts);
 
-    private sealed record OptionalCostAmounts(int Mana, int GenericPower, IReadOnlyDictionary<string, int> TypedPower)
-    {
-        public string Key => Mana.ToString(CultureInfo.InvariantCulture) + ":"
-            + GenericPower.ToString(CultureInfo.InvariantCulture) + ":" + PrintedPowerCostRules.ChoiceId(TypedPower);
-    }
-
     private static bool IsOptionalCostReductionChoice(string choice)
         => choice.StartsWith(OptionalCostReductionPrefix, StringComparison.Ordinal);
 
@@ -160,50 +154,16 @@ public sealed partial class CoreRuleEngine
         return choices.DistinctBy(choice => choice.Id).ToArray();
     }
 
-    // Affordability explores possible prices, never selects a reducer for the
-    // submitted command. Identical source assignments share a resource vector.
-    private static IReadOnlyList<OptionalCostAmounts> OptionalCostPriceVariants(
-        OptionalCostComponent component, int sources, int echoReduction)
-    {
-        var allocations = component.PrintedCardNo is { } card
-            ? PrintedPowerCostRules.Allocations(card) : [new Dictionary<string, int>()];
-        var prices = allocations.Select(allocation => new OptionalCostAmounts(
-            component.IsEcho ? Math.Max(0, component.Mana - echoReduction) : component.Mana,
-            component.GenericPower, PrintedPowerCostRules.Combine(component.TypedPower, allocation)))
-            .DistinctBy(price => price.Key).ToDictionary(price => price.Key, StringComparer.Ordinal);
-        var steps = Math.Min(component.CanReduce ? sources : 0,
-            prices.Values.Max(price => price.Mana + price.GenericPower + price.TypedPower.Values.Sum()));
-        for (var step = 0; step < steps; step++)
-        {
-            var next = new Dictionary<string, OptionalCostAmounts>(StringComparer.Ordinal);
-            foreach (var price in prices.Values)
-            {
-                Add(price with { Mana = Math.Max(0, price.Mana - 1) });
-                if (price.GenericPower > 0) Add(price with { GenericPower = price.GenericPower - 1 });
-                if (price.GenericPower == 0 && !price.TypedPower.Any(p => p.Value > 0)) Add(price);
-                foreach (var trait in price.TypedPower.Where(p => p.Value > 0).Select(p => p.Key))
-                {
-                    var typed = price.TypedPower.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
-                    if (--typed[trait] == 0) typed.Remove(trait);
-                    Add(price with { TypedPower = typed });
-                }
-            }
-            prices = next;
-            void Add(OptionalCostAmounts price) => next.TryAdd(price.Key, price);
-        }
-        return prices.Values.ToArray();
-    }
+    internal static int AvailableComponentReduction(MatchState state, string player, string? source)
+        => OptionalCostReducers(state, player, source).Count;
 
-    internal static bool CanOfferOptionalCostWithReductions(
+    // 只生成可选择的减费方式。分配给哪次回响、减哪种资源，由预览和正式计费按声明处理。
+    internal static IReadOnlyList<ActionPromptChoiceDto> PromptOptionalCostReductions(
         MatchState state, string player, CardBehaviorDefinition behavior, string? source,
-        IReadOnlyList<string> declaredCosts, RunePool availablePool,
-        out IReadOnlyList<ActionPromptChoiceDto> reductionChoices,
-        ICollection<OptionalCostReductionGroup>? reductionGroups = null, RunePaymentReachability? powerReachability = null)
+        IReadOnlyList<string> declaredCosts, ICollection<OptionalCostReductionGroup>? reductionGroups)
     {
-        reductionChoices = [];
-        var ignoresAllCosts = EffectPlayIgnoresAllCosts(state, player);
         var reducers = OptionalCostReducers(state, player, source);
-        if (reducers.Count == 0) return false;
+        if (reducers.Count == 0) return [];
         // Mandatory nonresource objects are selected elsewhere in the prompt.
         // They are not a monetary component eligible for this reduction.
         var monetaryBehavior = behavior with { RequiresDestroyFriendlyUnitAdditionalCost = false,
@@ -212,56 +172,28 @@ public sealed partial class CoreRuleEngine
             RequiresExhaustFriendlyUnitAdditionalCost = false,
             MaySacrificeUnitForPrintedCostReduction = false };
         if (!TryBuildOptionalCostPlan(state, player, declaredCosts, monetaryBehavior, out var normalized,
-                out var mana, out var generic, out var typed, out var experience, out var optionalReduction,
-                out _, out _, out _, out _, out _)) return false;
-        if (!ignoresAllCosts && state.PlayerExperience.GetValueOrDefault(player) < experience) return false;
+                out var mana, out var generic, out var typed, out _, out _,
+                out _, out _, out _, out _, out _)) return [];
         var components = OptionalCostComponents(state, player, behavior, normalized, mana, generic, typed);
-        if (components.Count == 0) return false;
+        if (components.Count == 0) return [];
         var choices = OptionalCostReductionChoices(reducers, components);
-        if (choices.Count == 0) return false;
-        var automaticEchoReduction = EchoCostRules.Reduction(state, player);
-        IReadOnlyList<OptionalCostAmounts> prices = [new(0, 0, new Dictionary<string, int>())];
-        foreach (var component in components)
-        {
-            var variants = OptionalCostPriceVariants(component, reducers.Count, automaticEchoReduction);
-            prices = prices.SelectMany(first => variants.Select(second => new OptionalCostAmounts(
-                    first.Mana + second.Mana, first.GenericPower + second.GenericPower,
-                    PrintedPowerCostRules.Combine(first.TypedPower, second.TypedPower))))
-                .DistinctBy(price => price.Key).ToArray();
-        }
-        var echoReduction = components.Where(c => c.IsEcho).Sum(c => Math.Min(c.Mana, automaticEchoReduction));
-        var sacrifices = OptionalSacrificeSelections(state, player, behavior);
-        foreach (var sacrifice in sacrifices)
-        foreach (var price in prices)
-        {
-            IReadOnlyList<string> costs = normalized.Concat(sacrifice).ToArray();
-            var total = CalculatePlayManaCost(state, player, behavior, price.Mana, optionalReduction,
-                costs, sourceObjectId: source, componentEchoReduction: echoReduction);
-            if (PaymentCostRules.AvailableMana(availablePool, ManaPurposeForPlay(behavior), state: state) < total.Total) continue;
-            var extraGeneric = (long)price.GenericPower + SourceReplayPowerCost(state, player);
-            if (extraGeneric > int.MaxValue) continue;
-            var reachable = powerReachability ?? new RunePaymentReachability(availablePool, new Dictionary<string, int>());
-            var reduction = SelectedSacrificeCostReduction(state, player, behavior, costs).Power;
-            if (!ignoresAllCosts && !CanReachPlayPowerCost(state, player, behavior, reachable, (int)extraGeneric,
-                    price.TypedPower, sacrificeReduction: reduction)) continue;
-            reductionChoices = choices.Select(choice => new ActionPromptChoiceDto(choice.Id,
-                choice.Source.Name + "：" + (choice.ComponentId.StartsWith("ECHO", StringComparison.Ordinal) ? "回响"
-                    : choice.ComponentId == HasteOptionalCostNames.HasteReady ? "急速" : "可选额外费用")
-                    + (choice.Mode == "MANA" ? "减少 1 法力" : "减少 1 "
-                        + (choice.Trait.Length == 0 ? "任意" : RuneTraitLabel(choice.Trait)) + "符能")
-                    + (choice.PrintedAllocation is null ? "" : "（回响原符能："
-                        + string.Join("＋", choice.PrintedAllocation.OrderBy(p => p.Key, StringComparer.Ordinal)
-                            .Select(p => p.Value + RuneTraitLabel(p.Key))) + "）"),
-                "选择支付该项额外费用时，每个技能实例必须选择一种减免；仅减免该项费用，最低为零。",
-                choice.Source.Origin is null ? [choice.Source.ObjectId]
-                    : [choice.Source.ObjectId, choice.Source.Origin.Equipment.ObjectId])).ToArray();
-            if (reductionGroups is not null)
-                foreach (var group in choices.GroupBy(choice => (choice.Source.ObjectId, choice.Source.Generation, choice.Source.InstanceId, choice.ComponentId)))
-                    reductionGroups.Add(new(group.Key.ObjectId, group.Key.Generation, group.Key.InstanceId, group.Key.ComponentId,
-                        group.Select(choice => choice.Id).ToArray(), declaredCosts.ToArray(), group.First().Source.Origin));
-            return true;
-        }
-        return false;
+        if (choices.Count == 0) return [];
+        var reductionChoices = choices.Select(choice => new ActionPromptChoiceDto(choice.Id,
+            choice.Source.Name + "：" + (choice.ComponentId.StartsWith("ECHO", StringComparison.Ordinal) ? "回响"
+                : choice.ComponentId == HasteOptionalCostNames.HasteReady ? "急速" : "可选额外费用")
+                + (choice.Mode == "MANA" ? "减少 1 法力" : "减少 1 "
+                    + (choice.Trait.Length == 0 ? "任意" : RuneTraitLabel(choice.Trait)) + "符能")
+                + (choice.PrintedAllocation is null ? "" : "（回响原符能："
+                    + string.Join("＋", choice.PrintedAllocation.OrderBy(p => p.Key, StringComparer.Ordinal)
+                        .Select(p => p.Value + RuneTraitLabel(p.Key))) + "）"),
+            "选择支付该项额外费用时，每个技能实例必须选择一种减免；仅减免该项费用，最低为零。",
+            choice.Source.Origin is null ? [choice.Source.ObjectId]
+                : [choice.Source.ObjectId, choice.Source.Origin.Equipment.ObjectId])).ToArray();
+        if (reductionGroups is not null)
+            foreach (var group in choices.GroupBy(choice => (choice.Source.ObjectId, choice.Source.Generation, choice.Source.InstanceId, choice.ComponentId)))
+                reductionGroups.Add(new(group.Key.ObjectId, group.Key.Generation, group.Key.InstanceId, group.Key.ComponentId,
+                    group.Select(choice => choice.Id).ToArray(), declaredCosts.ToArray(), group.First().Source.Origin));
+        return reductionChoices;
     }
 
     private static bool TryApplyOptionalCostReductions(

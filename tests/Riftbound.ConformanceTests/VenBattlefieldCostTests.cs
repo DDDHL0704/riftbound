@@ -229,12 +229,15 @@ public sealed class VenBattlefieldCostTests
         Assert.Equal(power, game.State.RunePools["P1"].TotalPower);
         await game.Replay();
     }
-    [Fact]
-    public async Task VortexShowsFreeBaseEvenWhenAmbushingWouldBeTooExpensive()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task VortexPricesFreeBaseAndOffersRecyclingForAmbush(bool withRune)
     {
         const string spell = "UNL-142/219", yvna = "UNL-002/219";
         var initial = Put(EnemyField(Field("VEN·160", spell)), "FUEL", "OGN·192/298", "P1");
         initial = RadGearTestPosition.Put(initial, "SAVED", yvna, "P1", "GRAVEYARD");
+        if (withRune) initial = Put(initial, "R", "OGN·089/298", "P1");
         var game = new Driver(TriggerPowerRecyclePaymentTests.Pool(initial, new(20, 2)));
         await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:BF", []));
         await game.PlayQuoted("P1", new("UNIT", spell, ["SAVED"], OptionalCosts: ["DESTROY_FRIENDLY_UNIT:FUEL"]));
@@ -244,7 +247,20 @@ public sealed class VenBattlefieldCostTests
         Assert.Contains(CommandTypes.PlayCard, game.PromptFor("P1").EnabledActions());
         var play = new PlayCardCommand("SAVED", yvna, [], Destination: "BASE");
         Assert.True(Quote(game.State, play).CanPay);
-        Assert.False(Quote(game.State, play with { Destination = "BATTLEFIELD:BF" }).CanPay);
+        var ambush = play with { Destination = "BATTLEFIELD:BF" };
+        Assert.False(Quote(game.State, ambush).CanPay);
+        if (withRune)
+        {
+            var row = Assert.Single(CommonCostTests.Requirements(game, CommandTypes.PlayCard));
+            var choices = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(row["paymentResourceChoices"]);
+            Assert.Contains(choices, c => c.Id == "RECYCLE_RUNE:R");
+            await game.PlayQuoted("P1", ambush with { OptionalCosts = ["RECYCLE_RUNE:R"] });
+            Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+            Assert.Contains("R", game.State.PlayerZones["P1"].RuneDeck);
+            Assert.Equal("BF", game.State.ObjectLocations["SAVED"].BattlefieldObjectId);
+            await game.Replay();
+            return;
+        }
         await game.Act("P1", play);
         Assert.Contains("SAVED", game.State.PlayerZones["P1"].Base);
         await game.Replay();

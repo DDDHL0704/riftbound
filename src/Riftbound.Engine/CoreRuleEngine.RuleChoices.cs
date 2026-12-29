@@ -347,6 +347,8 @@ public sealed partial class CoreRuleEngine
     // One run of the command with the answers given so far: it stops at the next question or it completes.
     private static (RuleChoiceFrame Frame, RuleChoiceRequest? Request, ResolutionResult? Result)? ReplayRuleChoice(RuleChoiceContinuation pending)
     {
+        // Rebuilding a choice consumes its question or result, never the intermediate player views.
+        using var views = DeferredResolutionViews.DuringResolution();
         var frame = new RuleChoiceFrame(pending.Origin.InCommandOrder(), pending.Answers) { SharedKeepScope = pending.SharedKeepScope };
         var previous = RuleChoices.Value; RuleChoices.Value = frame;
         try {
