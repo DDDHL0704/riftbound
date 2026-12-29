@@ -5878,14 +5878,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 ErrorCodes.InvalidTarget);
         }
 
-        if (!P4ActivatedAbilityCatalog.IsSourceCardNoForAbility(ability, sourceState.CardNo))
-        {
-            return RejectWithCorePrompts(
-                state,
-                "该来源没有服务端支持的阿兹尔迅捷交换技能。",
-                ErrorCodes.UnsupportedCardBehavior);
-        }
-
         if (!AttachedRuleTextRules.SelectActivatedInstance(state, sourceState, ability, command.AbilityInstanceId, out var instance))
             return RejectWithCorePrompts(state, "所选技能实例已失效。", ErrorCodes.InvalidTarget);
         var oncePerTurnEffectId = P4ActivatedAbilityCatalog.AzirSwiftSwapUsedThisTurnEffectId(
@@ -5951,7 +5943,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             {
                 ["recycledRuneObjectIds"] = recycledRuneObjectIds.ToArray(),
                 ["targetObjectId"] = targetObjectId,
-                ["sourceCardNo"] = sourceState.CardNo,
+                ["sourceCardNo"] = instance.CardNo,
                 ["selectedArmamentObjectId"] = string.IsNullOrWhiteSpace(selectedArmamentObjectId) ? null : selectedArmamentObjectId,
                 ["armamentReattachPolicy"] = P4ActivatedAbilityCatalog.AzirArmamentReattachPolicy,
                 ["swift"] = true,
@@ -6003,7 +5995,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             intent.PlayerId,
             command.SourceObjectId,
             ability.EffectKind,
-            sourceState.CardNo,
+            instance.CardNo,
             normalizedTargets,
             0,
             1,
@@ -6038,7 +6030,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 {
                     ["playerId"] = intent.PlayerId,
                     ["sourceObjectId"] = command.SourceObjectId,
-                    ["cardNo"] = sourceState.CardNo,
+                    ["cardNo"] = instance.CardNo,
                     ["abilityId"] = command.AbilityId,
                     ["effectKind"] = ability.EffectKind,
                     ["targetObjectIds"] = new[] { targetObjectId },
@@ -6483,7 +6475,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             [targetObjectId],
             0,
             1,
-            []);
+            []) { SelfMoveSourceGeneration = sourceState.ObjectGeneration };
         var nextState = state with
         {
             Tick = state.Tick + 1,
@@ -18232,17 +18224,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         out int enemyPowerSum)
     {
         sourcePower = enemyPowerSum = 0;
-        if (!P4ActivatedAbilityCatalog.TryGetByAbilityId(
-            P4ActivatedAbilityCatalog.GatekeeperMaduliMoveAbilityId,
-            out var ability))
-        {
-            return false;
-        }
-
+        // CN 377.3, 359.3.e.12.a: activation checked the printed skill. The same unit may now have a different face.
         if (!state.CardObjects.TryGetValue(sourceObjectId, out var sourceState)
             || !sourceState.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
             || sourceState.IsFaceDown
-            || !P4ActivatedAbilityCatalog.IsSourceCardNoForAbility(ability, sourceState.CardNo)
             || !SourceObjectControlledByPlayerOrLegacyOwned(sourceState, playerId)
             || !IsControlledFieldObject(state, playerId, sourceObjectId)
             || !TryGetEnemyControlledBattlefieldTarget(
@@ -23240,6 +23225,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             state.RngCursor);
     }
 
+    // CN 124: an old move cannot follow a unit through a non-field zone.
+    private static bool IsSameMoveSource(MatchState state, StackItemState item)
+        => item.SelfMoveSourceGeneration is not { } generation
+            || state.CardObjects.TryGetValue(item.SourceObjectId, out var source) && source.ObjectGeneration == generation;
+
     private static StackResolutionResult ResolveGatekeeperMaduliMoveAbilityStackItem(
         MatchState state,
         StackItemState stackItem)
@@ -23274,7 +23264,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var insufficientPower = false;
         bool CurrentMoveAllowed(MatchState current)
         {
-            if (!IsLegalGatekeeperMaduliMoveTarget(current, stackItem.ControllerId, stackItem.SourceObjectId,
+            if (!IsSameMoveSource(current, stackItem)
+                || !IsLegalGatekeeperMaduliMoveTarget(current, stackItem.ControllerId, stackItem.SourceObjectId,
                 targetBattlefieldObjectId, out sourcePower, out enemyUnitPowerSum)) return false;
             insufficientPower = sourcePower <= enemyUnitPowerSum;
             return !insufficientPower;
