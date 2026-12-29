@@ -12,9 +12,10 @@ public sealed partial class CoreRuleEngine
             : item.EffectKind == EquipEffect && item.Equip.CardNo == item.CardNo
                 && AssembleEquipmentProfileCatalog.TryGet(item.CardNo, out _)
                 && item.Equip.SourceGeneration >= 0 && !item.SourceConfirmed
-                && item.TargetObjectIds.Count == 1 && item.TargetObjectIds[0] != item.SourceObjectId
+                && item.TargetObjectIds.Count == 1
                 && item.TargetGenerations is { Count: 1 }
-                && item.TargetGenerations.TryGetValue(item.TargetObjectIds[0], out var generation) && generation >= 0;
+                && item.TargetGenerations.TryGetValue(item.TargetObjectIds[0], out var generation) && generation >= 0
+                && (item.TargetObjectIds[0] != item.SourceObjectId || generation == item.Equip.SourceGeneration);
 
     private static StackResolutionResult ResolveEquip(MatchState state, StackItemState item)
     {
