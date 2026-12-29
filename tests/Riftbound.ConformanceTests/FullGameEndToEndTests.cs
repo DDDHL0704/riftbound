@@ -18213,7 +18213,7 @@ public sealed partial class FullGameEndToEndTests
             CancellationToken.None);
         AssertAccepted(result);
         AssertNoHiddenZoneLeak(result);
-        Assert.False(Assert.IsType<bool>(sourceRequirement["resolvesImmediately"]));
+        Assert.DoesNotContain("resolvesImmediately", sourceRequirement.Keys);
         Assert.Null(result.State.CardObjects[equipmentObjectId].AttachedToObjectId);
         return await LegendAttachmentTestDriver.FinishAsync(result, session);
     }
@@ -25484,6 +25484,8 @@ public sealed partial class FullGameEndToEndTests
                 {
                     var id = row["stackItemId"]?.GetValue<string>();
                     var item = result.State.StackItems.SingleOrDefault(i => i.StackItemId == id);
+                    if (item?.BattlefieldConquestMight is { } conquest)
+                        CheckRecycledConquestRunes(row["battlefieldConquestMight"]!["frame"]!, conquest.Frame, result.State);
                     if (item?.SourceReplay is { } replayProgress)
                     {
                         Assert.Equal("DANCING_GRENADE_DAMAGE_2_SOURCE_REPLAY", item.EffectKind);
@@ -26074,6 +26076,29 @@ public sealed partial class FullGameEndToEndTests
             }
         }
         Check(snapshot["stack"], false); Check(snapshot["timing"]?["triggerQueue"], true);
+    }
+
+    private static void CheckRecycledConquestRunes(JsonNode view, LastKnownMightFrame frame, MatchState state)
+    {
+        // CN 124: only the old, face-up rune at conquest was public. Keep scanning every other occurrence.
+        foreach (var (player, zones) in frame.PlayerZones)
+        {
+            var deck = state.PlayerZones[player].RuneDeck;
+            foreach (var (index, id) in zones.Base.Index())
+            {
+                if (!deck.Contains(id)) continue;
+                var rune = frame.CardObjects[id];
+                Assert.False(rune.IsFaceDown);
+                Assert.Contains(CardObjectTags.RuneCard, rune.Tags);
+                Assert.Equal("BASE", frame.ObjectLocations[id].Zone);
+                ObjectBinding[] binding = [new(id, rune.ObjectGeneration)];
+                var cards = view["playerZones"]![player]!["base"]!;
+                var card = view["cardObjects"]![id]!;
+                Assert.Equal(rune.ObjectGeneration, card["objectGeneration"]?.GetValue<long>() ?? 0);
+                ExcludeCheckedHistoricalReference(state, binding, cards[index], id, () => cards[index] = "CHECKED_PUBLIC_HISTORY");
+                ExcludeCheckedHistoricalReference(state, binding, card["objectId"], id, () => card["objectId"] = "CHECKED_PUBLIC_HISTORY");
+            }
+        }
     }
 
     private static void CheckHistoricalBattlefieldReferences(JsonNode snapshot, MatchState state)
