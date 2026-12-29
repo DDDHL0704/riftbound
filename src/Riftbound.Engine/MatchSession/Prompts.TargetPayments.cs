@@ -10,8 +10,8 @@ internal static partial class ActionPromptBuilder
         MatchState state, string player, CardBehaviorDefinition behavior,
         IReadOnlyList<ActionPromptChoiceDto>[] choices, string[][] ids, int minimum,
         IReadOnlyDictionary<string, (bool IgnoresTax, int Tax)>? ward, bool targetDiscounts,
-        Func<IReadOnlyList<string>, bool> canPay, bool firstOnly, string? source,
-        Func<IReadOnlyList<string>, int, bool> quote)
+        Func<IReadOnlyList<string>, bool> canPay, bool firstOnly,
+        Func<IReadOnlyList<string>, EchoCostRules.Cost, bool>? quoteEcho)
     {
         var payable = minimum == 0 && canPay([]);
         if (firstOnly && payable) return new(choices, [], true);
@@ -22,13 +22,24 @@ internal static partial class ActionPromptBuilder
             : null;
         var exemptIds = ward?.Where(pair => pair.Value.IgnoresTax).Select(pair => pair.Key).ToArray() ?? [];
         var hasExemption = exemptIds.Length > 0;
-        // 820.2.a、亥宿 FAQ：各次可选不同位置，但任一次的免法盾适用于整次打出。
-        var echoExemption = hasExemption && behavior.TargetsShareLocation && ward!.Values.Any(cost => cost.Tax > 0)
-            && PlayCardOptionalCostChoicesForBehavior(state, player, behavior, source,
-                paymentResourceChoices: PlayCardPaymentResourceChoicesForBehavior(state, player, behavior, source))
-                .Any(choice => EchoCostRules.IsEcho(choice.Id));
         var cheapest = ids.Select(row => row.OrderByDescending(id => ward?[id].IgnoresTax)
             .ThenBy(id => ward?[id].Tax).ToArray()).ToArray();
+
+        // 820.2.a、亥宿 FAQ：各次分别满足位置限制，合并已选目标后再算整次打出的减免。
+        var echoes = behavior.TargetsShareLocation && quoteEcho is not null && (hasExemption || targetDiscounts)
+            && EchoCostRules.SupportsRepeatResolution(behavior) ? EchoCostRules.Available(state, player, behavior) : [];
+        var repeats = new List<IReadOnlyList<string>>();
+        if (echoes.Count > 0)
+        {
+            if (minimum == 0) repeats.Add([]);
+            foreach (var id in ids[0])
+                if ((ward?[id].IgnoresTax == true || discounts is not null && discounts[id] != default)
+                    && Group(0, id, preferExemption: true) is { } group)
+                    repeats.Add(group);
+        }
+
+        bool CanRepeat(IReadOnlyList<string> selected, EchoCostRules.Cost echo)
+            => repeats.Any(other => quoteEcho!([..selected, ..other], echo));
 
         for (var index = 0; index < ids.Length; index++)
         {
@@ -44,27 +55,27 @@ internal static partial class ActionPromptBuilder
             }
             choices[index] = choices[index].Where(choice => allowed.Contains(choice.Id)).ToArray();
         }
-        if (firstOnly || ward is null || !ward.Values.Any(cost => cost.Tax > 0)) return new(choices, [], payable);
-
-        // 809.1.c：每次选择都收法盾。用同一报价函数求上限，避免展开六个目标的排列。
-        var taxes = ward.Where(pair => pair.Value.Tax > 0).ToDictionary(pair => pair.Key, pair => pair.Value.Tax);
-        var upper = (int)Math.Min(int.MaxValue, (long)taxes.Values.Max() * ids.Length);
-        var lower = 0;
-        var sources = discounts?.Where(p => p.Value != default).Select(p => p.Key).ToArray() ?? [];
-        while (lower < upper)
+        if (firstOnly) return new(choices, [], payable);
+        var payableEchoes = echoes.Count == 0 ? null : echoes
+            .Where(echo => repeats.Any(first => CanRepeat(first, echo))).Select(echo => echo.Id).ToHashSet(StringComparer.Ordinal);
+        var taxes = ward?.Where(pair => pair.Value.Tax > 0).ToDictionary(pair => pair.Key, pair => pair.Value.Tax) ?? [];
+        if (taxes.Count == 0 && !hasExemption && discounts is null) return new(choices, [], payable);
+        var payment = new Dictionary<string, object?>
         {
-            var mid = lower + (upper - lower) / 2 + 1;
-            if (quote(sources, mid)) lower = mid;
-            else upper = mid - 1;
-        }
-        return new(choices, [], payable, TargetPayment: new Dictionary<string, object?>
-        {
-            ["maxSpellshieldPower"] = lower,
             ["spellshieldTaxPowerByTargetObjectId"] = taxes,
             ["ignoresSpellshieldTargetObjectIds"] = exemptIds
-        });
+        };
+        if (discounts is not null)
+            payment["discountByTargetObjectId"] = discounts.Where(pair => pair.Value != default)
+                .ToDictionary(pair => pair.Key, pair => new { manaOrPower = pair.Value.Flexible,
+                    powerField = pair.Value.PowerField, power = pair.Value.PowerField is null ? 0 : 1 });
+        return new(choices, [], payable, TargetPayment: payment, PayableEchoIds: payableEchoes);
 
         bool CanInclude(int index, string id, bool preferExemption)
+            => Group(index, id, preferExemption) is { } group
+                && (canPay(group) || echoes.Any(echo => CanRepeat(group, echo)));
+
+        IReadOnlyList<string>? Group(int index, string id, bool preferExemption)
         {
             var selected = new List<string>(ids.Length) { id };
             var required = Math.Max(minimum, index + 1);
@@ -87,14 +98,14 @@ internal static partial class ActionPromptBuilder
                 });
                 if (next is null)
                 {
-                    if (slot < required) return false;
+                    if (slot < required) return null;
                     break;
                 }
                 if (slot >= required && ward?[next].Tax > 0) break;
                 selected.Add(next);
                 exempt |= ward?[next].IgnoresTax == true;
             }
-            return canPay(selected) || echoExemption && canPay([..selected, exemptIds[0]]);
+            return selected;
         }
     }
 }

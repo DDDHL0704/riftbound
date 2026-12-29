@@ -27,6 +27,57 @@ public sealed class PlayQuoteBoundaryTests
         Assert.Equal(total, row.GetProperty("availableManaWithPaymentResources").GetInt32());
     }
 
+    private static async Task PayWithLastTap(Driver game, PlayCardCommand play, int mana)
+    {
+        var row = Row(game);
+        await Reject(game.State, "P1", play);
+        HasTap(row, mana);
+        var paid = play with { OptionalCosts = [..play.OptionalCosts!, "TAP_RUNE:R"] };
+        var quote = new CoreRuleEngine().PreviewPlayCard(game.State, "P1", PlayCostPreviewTests.Request(game.State, paid));
+        Assert.True(quote.CanPay, quote.Message);
+        Assert.Equal(mana, quote.Cost!.Mana);
+        await game.PlayQuoted("P1", paid);
+        Assert.True(game.State.CardObjects["R"].IsExhausted);
+        Assert.Equal(0, game.State.RunePools["P1"].Mana);
+        await game.Top();
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task SpireReducesOnlyTheEchoWhenNeitherExecutionChoseIrelia()
+    {
+        const string card = "SFD·034/221";
+        var state = Put(Create("SFD·211/221"), "I", "SFD·141/221", "P1", "BASE");
+        var game = Open(Put(state, "R", "OGN·089/298", "P1", "BASE"), card, 2, 0);
+        var play = new PlayCardCommand("SPELL", card, ["ALLY"], OptionalCosts: ["ECHO"],
+            RepeatChoices: [new("", ["ENEMY"])]);
+        var discounted = play with { RepeatChoices = [new("", ["I"])] };
+        var quote = new CoreRuleEngine().PreviewPlayCard(game.State, "P1", PlayCostPreviewTests.Request(game.State, discounted));
+        Assert.True(quote.CanPay, quote.Message);
+        Assert.Equal(2, quote.Cost!.Mana);
+        await PayWithLastTap(game, play, 3);
+        foreach (var id in new[] { "ALLY", "ENEMY" })
+            Assert.Equal(state.CardObjects[id].Power + 2, game.State.CardObjects[id].Power);
+    }
+
+    [Fact]
+    public async Task ShipMonkeyCanPayBothConquestHasteAndBoon()
+    {
+        const string card = "SFD·098/221";
+        var state = ConquestLifecycleRegressionTests.State("RAD·162/167", 0);
+        state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["UNIT"] = OfficialGarenConquestBattlefieldCountTests.Printed("UNIT", "OGN·219/298", "P1") } };
+        var game = Open(Put(state, "R", "OGN·089/298", "P1", "BASE"), card, 3, 2);
+        await game.Act("P1", new MoveUnitCommand("UNIT", "BASE", "BATTLEFIELD:BF", []));
+        await game.Act("P1", new PassFocusCommand());
+        await game.Act("P2", new PassFocusCommand());
+        await game.Top();
+        await PayWithLastTap(game, new("SPELL", card, [],
+            OptionalCosts: [HasteOptionalCostNames.HasteReady, "SPEND_MANA:1"]), 4);
+        Assert.False(game.State.CardObjects["SPELL"].IsExhausted);
+        Assert.Contains(CardObjectTags.Boon, game.State.CardObjects["SPELL"].Tags);
+    }
+
     [Fact]
     public async Task PairNeedsOneTargetThatActuallyReducesItsPrice()
     {

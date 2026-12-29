@@ -198,7 +198,8 @@ public sealed partial class CoreRuleEngine
         MatchState state, string player, CardBehaviorDefinition behavior, string? source,
         IReadOnlyList<string> declaredCosts, RunePool availablePool,
         out IReadOnlyList<ActionPromptChoiceDto> reductionChoices,
-        ICollection<OptionalCostReductionGroup>? reductionGroups = null, RunePaymentReachability? powerReachability = null)
+        ICollection<OptionalCostReductionGroup>? reductionGroups = null, RunePaymentReachability? powerReachability = null,
+        IReadOnlyList<string>? targets = null, int ward = 0)
     {
         reductionChoices = [];
         var ignoresAllCosts = EffectPlayIgnoresAllCosts(state, player);
@@ -236,14 +237,14 @@ public sealed partial class CoreRuleEngine
         {
             IReadOnlyList<string> costs = normalized.Concat(sacrifice).ToArray();
             var total = CalculatePlayManaCost(state, player, behavior, price.Mana, optionalReduction,
-                costs, sourceObjectId: source, componentEchoReduction: echoReduction);
+                costs, targets, sourceObjectId: source, componentEchoReduction: echoReduction);
             if (PaymentCostRules.AvailableMana(availablePool, ManaPurposeForPlay(behavior), state: state) < total.Total) continue;
-            var extraGeneric = (long)price.GenericPower + SourceReplayPowerCost(state, player);
+            var extraGeneric = (long)price.GenericPower + ward + SourceReplayPowerCost(state, player);
             if (extraGeneric > int.MaxValue) continue;
             var reachable = powerReachability ?? new RunePaymentReachability(availablePool, new Dictionary<string, int>());
             var reduction = SelectedSacrificeCostReduction(state, player, behavior, costs).Power;
             if (!ignoresAllCosts && !CanReachPlayPowerCost(state, player, behavior, reachable, (int)extraGeneric,
-                    price.TypedPower, sacrificeReduction: reduction)) continue;
+                    price.TypedPower, sacrificeReduction: reduction, targets: targets)) continue;
             reductionChoices = choices.Select(choice => new ActionPromptChoiceDto(choice.Id,
                 choice.Source.Name + "：" + (choice.ComponentId.StartsWith("ECHO", StringComparison.Ordinal) ? "回响"
                     : choice.ComponentId == HasteOptionalCostNames.HasteReady ? "急速" : "可选额外费用")

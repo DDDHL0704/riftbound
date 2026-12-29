@@ -4440,17 +4440,17 @@ internal static partial class ActionPromptBuilder
         choices.AddRange(CoreRuleEngine.BoonPlayCostChoices(state, playerId, behavior));
 
         var echoReduction = EchoCostRules.Reduction(state, playerId);
+        var pricedEchoes = behavior.TargetsShareLocation
+            ? PlayCardTargets(state, playerId, behavior, sourceObjectId).PayableEchoIds : null;
         foreach (var echo in EchoCostRules.SupportsRepeatResolution(behavior) ? EchoCostRules.Available(state, playerId, behavior) : [])
         {
             var mana = Math.Max(0, echo.Mana - echoReduction);
-            var echoGeneric = (long)echo.GenericPower + CoreRuleEngine.SourceReplayPowerCost(state, playerId);
-            var canPayEcho = echoGeneric <= int.MaxValue
-                && CoreRuleEngine.CanReachPlayPowerCost(state, playerId, behavior, echoReachability,
-                    (int)echoGeneric, echo.TypedPower, EchoCostRules.PrintedCosts([echo]));
+            if (!ignoresAllCosts && pricedEchoes is not null && !pricedEchoes.Contains(echo.Id)) continue;
             var reduced = CoreRuleEngine.CanOfferOptionalCostWithReductions(state, playerId, behavior,
                 sourceObjectId, [echo.Id], runePool, out var reductionChoices, reductionGroups, echoReachability);
-            if (!ignoresAllCosts && !reduced && (PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId, mana) < PromptMinimumManaCost(state, playerId, behavior, sourceObjectId, mana)
-                || !canPayEcho)) continue;
+            if (!ignoresAllCosts && !reduced && pricedEchoes is null
+                && (PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId, mana) < PromptMinimumManaCost(state, playerId, behavior, sourceObjectId, mana)
+                    || !CanPayPlayPowerCosts(state, playerId, runePool, paymentResourcePowerByTrait, behavior, 0, "", echo: echo))) continue;
             var parts = new List<string>();
             if (mana > 0) parts.Add($"{mana} 法力");
             if (echo.GenericPower > 0) parts.Add($"{echo.GenericPower} 任意符能");
@@ -4640,7 +4640,7 @@ internal static partial class ActionPromptBuilder
     {
         var pool = state.RunePools.GetValueOrDefault(playerId, RunePool.Empty);
         var mana = PromptMinimumManaCost(state, playerId, behavior, sourceObjectId);
-        if (mana == 0 && !OptionalManaCostsThatMayBePaid(state, playerId, behavior, sourceObjectId).Any()
+        if (mana == 0 && MaximumOptionalMana(state, playerId, behavior) == 0
             && pool.TotalStoredPower < int.MaxValue) return [];
         var maximumMana = AvailablePlayMana(state, pool, behavior)
             + Math.Min(2L + CoreRuleEngine.TapRunePaymentResourceActionIds(state, playerId).Count,
@@ -4712,7 +4712,7 @@ internal static partial class ActionPromptBuilder
     private static int PromptManaForInlinePayment(MatchState state, string playerId, CardBehaviorDefinition behavior,
         string? sourceObjectId, int targetMana)
     {
-        var extra = OptionalManaCostsThatMayBePaid(state, playerId, behavior, sourceObjectId).DefaultIfEmpty().Max();
+        var extra = MaximumOptionalMana(state, playerId, behavior);
         return Math.Max(targetMana, PromptManaWithoutOptionalUnitPayment(state, playerId, behavior, sourceObjectId, extra));
     }
 
@@ -4723,28 +4723,15 @@ internal static partial class ActionPromptBuilder
                 destination: PromptPlayManaDestination(state, playerId, behavior, mostExpensiveDestination: true)).Total
             : PromptMinimumManaCost(state, playerId, behavior, sourceObjectId, extraMana, mostExpensiveDestination: true);
 
-    private static IEnumerable<int> OptionalManaCostsThatMayBePaid(
-        MatchState state,
-        string playerId,
-        CardBehaviorDefinition behavior,
-        string? sourceObjectId)
+    private static int MaximumOptionalMana(MatchState state, string playerId, CardBehaviorDefinition behavior)
     {
-        if (behavior.HasteReadyManaCost > 0)
-            yield return behavior.HasteReadyManaCost;
-        if (behavior.SourceBoonAdditionalManaCost > 0)
-            yield return behavior.SourceBoonAdditionalManaCost;
-        if (behavior.TargetEffectAdditionalManaCost > 0)
-            yield return behavior.TargetEffectAdditionalManaCost;
-
-        if (EchoCostRules.SupportsRepeatResolution(behavior))
-        {
-            // 820.1.c.2：多个回响可以一起支付，每项先减去各自的回响减费。
-            var echoes = EchoCostRules.Available(state, playerId, behavior);
-            if (echoes.Count == 0) yield break;
-            var reduction = EchoCostRules.Reduction(state, playerId);
-            var mana = echoes.Sum(cost => Math.Max(0, cost.Mana - reduction));
-            if (mana > 0) yield return mana;
-        }
+        // 356.2、820.1.c.2：可同时支付的加费相加，回响减费只减对应的那一项。
+        var extra = behavior.HasteReadyManaCost + behavior.SourceBoonAdditionalManaCost + behavior.TargetEffectAdditionalManaCost;
+        if (!EchoCostRules.SupportsRepeatResolution(behavior)) return extra;
+        var echoes = EchoCostRules.Available(state, playerId, behavior);
+        if (echoes.Count == 0) return extra;
+        var reduction = EchoCostRules.Reduction(state, playerId);
+        return extra + echoes.Sum(cost => Math.Max(0, cost.Mana - reduction));
     }
 
     private static int PromptLuxSpellOnlyGeneratedMana(
