@@ -292,13 +292,16 @@ public static partial class MatchRecoveryValidator
     }
 
     private static void ValidateLastBreathMightStackViews(IReadOnlyList<object?> payloads,
-        MatchState authority, List<string> errors, string label)
+        MatchState authority, string viewer, List<string> errors, string label)
     {
         foreach (var payload in payloads)
         {
             TryReadObjectString(payload, "stackItemId", out var id);
             var expected = authority.StackItems.FirstOrDefault(i => i.StackItemId == id);
-            if (MatchStateHasher.HashValue(ReadLastBreathMightView(payload)) != MatchStateHasher.HashValue(CoreRuleEngine.PublicLastBreathMight(expected?.LastBreathMight)))
+            var birth = expected?.LastBreathMight;
+            if (birth is not null && ResolutionResult.VisiblePublicSkillSourceObjectIdForViewer(authority, birth.SourceObjectId, viewer) == "HIDDEN")
+                birth = null;
+            if (MatchStateHasher.HashValue(ReadLastBreathMightView(payload)) != MatchStateHasher.HashValue(CoreRuleEngine.PublicLastBreathMight(birth)))
                 errors.Add($"{label} captured last-breath Might differs from authoritative state");
         }
     }
@@ -471,6 +474,8 @@ public static partial class MatchRecoveryValidator
                 var item = !queue && i < count ? state.StackItems[i] : null;
                 var captured = trigger?.TurnUnitPlayBoon is not null || item?.TurnUnitPlayBoon is not null
                     || trigger?.TurnUnitPlayDraw is not null || item?.TurnUnitPlayDraw is not null
+                    || trigger?.LastBreathMight is not null || item?.LastBreathMight is not null
+                    || trigger?.UnitEntryContext is not null || item?.UnitEntryContext is not null
                     || trigger?.NextUnitPlayGrant is not null || item?.NextUnitPlayGrant is not null
                     || trigger?.DelayedDestruction is not null || item?.DelayedDestruction is not null
                     || trigger?.DamageDestruction is not null || item?.DamageDestruction is not null

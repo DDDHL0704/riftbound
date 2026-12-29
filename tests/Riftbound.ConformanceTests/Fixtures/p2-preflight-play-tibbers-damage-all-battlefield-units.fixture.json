@@ -145,7 +145,7 @@
       {
         "kind": "PERMANENT_CONFIRMED",
         "payload": {
-          "stackItemId": "STACK-1-P1-UNIT-TIBBERS",
+          "stackItemId": "STACK-1-d7f63544d0c249b65b17b8546846d90e978e0bf47ecafe429766c6d1b429c706-PLAY",
           "controllerId": "P1",
           "sourceObjectId": "P1-UNIT-TIBBERS",
           "effectKind": "TIBBERS_PLAY_UNIT_DAMAGE_ALL_BATTLEFIELD_UNITS_3"

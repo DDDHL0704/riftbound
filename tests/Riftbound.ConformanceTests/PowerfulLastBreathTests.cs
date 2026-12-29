@@ -139,7 +139,9 @@ public sealed class PowerfulLastBreathTests
                     ["HOST"] = captured.Frame.CardObjects["HOST"] with { ObjectId = "FORGED" } } } },
             _ => captured
         };
-        var forged = state with { StackItems = [item with { LastBreathMight = captured }] };
+        var prefix = item.StackItemId[..^CoreRuleEngine.LastBreathMightTriggerSuffix(item.LastBreathMight!).Length];
+        var forged = state with { StackItems = [item with { LastBreathMight = captured,
+            StackItemId = prefix + CoreRuleEngine.LastBreathMightTriggerSuffix(captured) }] };
         Assert.Contains(OfficialInsightAndSpellLockTests.Errors(forged), e => e.Contains("captured last-breath Might", StringComparison.Ordinal));
     }
 

@@ -366,7 +366,7 @@
       "rawCommand": {
         "orderedTriggerIds": [
           "unit-play-might-22-3-P2-LEGEND-UNL-183-219-01",
-          "permanent-play-order-STACK-22-P2-MAIN-UNL-092-219-11"
+          "permanent-play-order-STACK-22-e4bb504b6909442b3f82c5e11e097244b1443d864214049747613a41b543efff-PLAY"
         ],
         "cmdType": "ORDER_TRIGGERS"
       }

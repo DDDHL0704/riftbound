@@ -3008,7 +3008,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         objectLocations[command.SourceObjectId] = new ObjectLocationState(intent.PlayerId, "STACK");
 
         var stackItem = new StackItemState(
-            $"STACK-{state.Tick + 1}-{command.SourceObjectId}",
+            behavior.PlaysSourceToBaseAsUnit || behavior.PlaysSourceToBaseAsEquipment
+                ? StackObjectRules.PermanentPlayId(state.Tick + 1, command.SourceObjectId)
+                : $"STACK-{state.Tick + 1}-{command.SourceObjectId}",
             intent.PlayerId,
             command.SourceObjectId,
             behavior.EffectKind,
@@ -19448,6 +19450,20 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 PlayerPlayedSpellThisTurn(untilEndOfTurnEffects, playerId),
             _ => false
         };
+    }
+
+    // 费用中的数额、属性和模式也含冒号，只有指定对象的费用才按实例编号投影。
+    internal static string? PaymentChoiceObjectId(string cost)
+    {
+        var start = cost.IndexOf(':') + 1;
+        return cost[..start] is ExhaustFriendlyUnitOptionalCostPrefix or DestroyFriendlyUnitAdditionalCostPrefix
+            or DestroyFriendlyPowerfulUnitAdditionalCostPrefix or DestroyFriendlyTraitUnitAdditionalCostPrefix
+            or DestroyFriendlyPermanentAdditionalCostPrefix or RecycleGraveyardCardAdditionalCostPrefix
+            or ReturnFriendlyEquipmentAdditionalCostPrefix or ReturnFriendlyUnitAdditionalCostPrefix
+            or DiscardHandCardOptionalCostPrefix or TapRunePaymentOptionalCostPrefix or RecycleRunePaymentOptionalCostPrefix
+            or ReturnLocalUnitPaymentPrefix or ExhaustLegendPlayCostPrefix or BattlefieldUnitPlayCostPrefix
+            or P4ActivatedAbilityCatalog.AzirArmamentReattachOptionalCostPrefix or P4ActivatedAbilityCatalog.LuxSpellOnlyResourceActionPrefix
+            ? cost[start..].Trim() : null;
     }
 
     private static bool TryParseExhaustFriendlyUnitOptionalCost(string optionalCost, out string targetObjectId)

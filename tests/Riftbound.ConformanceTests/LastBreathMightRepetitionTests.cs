@@ -94,8 +94,13 @@ public sealed class LastBreathMightRepetitionTests
     {
         var game = await Prepare(1); await Destroy(game);
         var item = game.State.TriggerQueue[0]; var capture = item.LastBreathMight!; var repetition = capture.Repetition!;
+        var prefix = item.TriggerId[..^CoreRuleEngine.LastBreathMightTriggerSuffix(capture).Length];
+        // 保留编号中的 occurrence，单独检查凭据被删掉的坏档。
+        Assert.Contains(OfficialInsightAndSpellLockTests.Errors(game.State with { TriggerQueue = game.State.TriggerQueue.Select(t =>
+            t.TriggerId == item.TriggerId ? t with { LastBreathMight = capture with { Repetition = null } } : t).ToArray() }),
+            e => e.Contains("invalid captured last-breath Might identity", StringComparison.Ordinal));
         foreach (var invalid in new[] {
-            capture with { Repetition = null }, capture with { Might = 99 },
+            capture with { Might = 99 },
             capture with { Repetition = repetition with { Occurrence = 2 } },
             capture with { Repetition = repetition with { Frame = repetition.Frame with {
                 CardObjects = repetition.Frame.CardObjects.Where(p => p.Key != "AMP-0").ToDictionary(p => p.Key, p => p.Value) } } },
@@ -103,7 +108,8 @@ public sealed class LastBreathMightRepetitionTests
                 PlayerZones = new Dictionary<string, PlayerZones>(repetition.Frame.PlayerZones) {
                     ["P2"] = repetition.Frame.PlayerZones["P2"] with { Hand = ["P2-D0"] } } } } } })
             Assert.Contains(OfficialInsightAndSpellLockTests.Errors(game.State with { TriggerQueue = game.State.TriggerQueue.Select(t =>
-                t.TriggerId == item.TriggerId ? t with { LastBreathMight = invalid } : t).ToArray() }),
+                t.TriggerId == item.TriggerId ? t with { LastBreathMight = invalid,
+                    TriggerId = prefix + CoreRuleEngine.LastBreathMightTriggerSuffix(invalid) } : t).ToArray() }),
                 e => e.Contains("captured last-breath Might", StringComparison.Ordinal));
         Assert.Contains(OfficialInsightAndSpellLockTests.Errors(game.State with { TriggerQueue = [..game.State.TriggerQueue, item] }),
             e => e.Contains("duplicate captured last-breath Might", StringComparison.Ordinal));

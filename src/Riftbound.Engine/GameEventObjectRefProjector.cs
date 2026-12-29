@@ -101,6 +101,10 @@ public static class GameEventObjectRefProjector
             // 自动上链事件只有编号列表，重连时原触发和链项可能都已结算。
             foreach (var item in events)
             {
+                // 符文事件的来源是符文。即使单独投影，也要按付款编号中的技能来源遮挡。
+                if (ReadText(item.Payload.GetValueOrDefault("paymentId")) is { } payment
+                    && payment.Split(':', 4) is [_, _, _, var payer])
+                    RecordAlias(payment, payer);
                 if (ReadText(item.Payload.GetValueOrDefault("sourceObjectId")) is not { } source) continue;
                 if (ReadText(item.Payload.GetValueOrDefault("triggerId")) is { } trigger)
                 {
@@ -344,6 +348,22 @@ public static class GameEventObjectRefProjector
         out bool changed)
     {
         var key = NormalizePayloadKey(rawKey);
+        if (key is "optionalCosts" or "extraCosts" or "paymentResourceActions" or "luxSpellOnlyResourceActions"
+            or "paymentChoiceIds" or "legalPaymentChoiceIds")
+        {
+            var costs = ReadStringList(value).ToArray();
+            changed = false;
+            for (var i = 0; i < costs.Length; i++)
+            {
+                var cost = costs[i];
+                if (CoreRuleEngine.PaymentChoiceObjectId(cost) is { } id && hide(id))
+                    costs[i] = cost[..(cost.IndexOf(':') + 1)] + "HIDDEN";
+                else if (hide(cost))
+                    costs[i] = "HIDDEN";
+                changed |= costs[i] != cost;
+            }
+            return changed ? costs : value;
+        }
         if (TryGetObjectIdPrefix(key, out _))
         {
             return RedactHiddenObjectIdValue(value, hide, out changed);

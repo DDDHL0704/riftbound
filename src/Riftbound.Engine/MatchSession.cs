@@ -1867,6 +1867,7 @@ public sealed partial record ResolutionResult(
         if (trigger.DamageDestruction is not null || trigger.GraveyardPlay is not null
             || trigger.DelayedDestruction is not null || trigger.TurnUnitPlayBoon is not null || trigger.TurnUnitPlayDraw is not null
             || trigger.ReflexiveCopy is not null || trigger.CreatedTokenReady is not null
+            || trigger.UnitEntryContext is not null || trigger.LastBreathMight is not null || trigger.PermanentPlayStackItemId is not null
             || trigger.UnitConquestReturn is not null || trigger.FieldContext?.Kind == "RECYCLE_BOON")
             return VisiblePublicSkillSourceObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);
         if (trigger.TimingAlias is not null || trigger.UnitEvent is not null || trigger.HeldContext?.Kind == CoreRuleEngine.LinkedExileHeldKind
@@ -1897,6 +1898,7 @@ public sealed partial record ResolutionResult(
     {
         if (trigger.TimingAlias is not null || trigger.StandbyObserver is not null) return false;
         if (trigger.TurnUnitPlayBoon is not null || trigger.TurnUnitPlayDraw is not null) return false;
+        if (trigger.UnitEntryContext is not null || trigger.LastBreathMight is not null || trigger.PermanentPlayStackItemId is not null) return false;
         if (trigger.HeldContext?.Kind == CoreRuleEngine.DeploymentHeldKind) return false;
         return !CoreRuleEngine.IsParsedUnitHeldContext(trigger.HeldContext) && trigger.EndAbility is null && trigger.BombRebuild is null && trigger.UnitEvent is null && trigger.UnitConquestReturn is null && trigger.ConquestToken is null && trigger.EmpowerInteraction is null && trigger.DamageDestruction is null && trigger.GraveyardPlay is null && trigger.LastBreathUnitCreation is null && trigger.LastBreathRuneCall is null && trigger.LastBreathDraw is null && trigger.LastBreathBattlefieldDamage is null && trigger.DelayedControlLoss is null && trigger.DelayedEmpower is null && trigger.EmpowerOtherObserver is null && trigger.OutsideHandPlayObserver is null && trigger.HighCostPlayObserver is null && trigger.ConquestSource is null && trigger.DelayedDestruction is null && trigger.ReflexiveDuel is null && trigger.UnitConquest is null && trigger.HandDiscardObserver is null && trigger.MovementObserver is null && trigger.DeathObserver is null && !string.IsNullOrWhiteSpace(trigger.SourceObjectId)
             && IsHiddenBattlefieldStandbyForViewer(state, trigger.SourceObjectId, viewerPlayerId);
@@ -1962,6 +1964,7 @@ public sealed partial record ResolutionResult(
         var sourceId = item.AzirMovement is not null || item.DamageDestruction is not null || item.GraveyardPlay is not null
             || item.DelayedDestruction is not null || item.TurnUnitPlayBoon is not null || item.TurnUnitPlayDraw is not null
             || item.ReflexiveCopy is not null || item.CreatedTokenReady is not null
+            || item.UnitEntryContext is not null || item.LastBreathMight is not null
             || item.UnitConquestReturn is not null || item.FieldContext?.Kind == "RECYCLE_BOON"
             ? VisiblePublicSkillSourceObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId)
             : hiddenSource ? "HIDDEN" : item.SimpleActivation is not null || item.TimingAlias is not null || item.UnitEvent is not null || item.StandbyObserver is not null || CoreRuleEngine.IsParsedUnitHeldContext(item.HeldContext) || item.TargetedPowerAbility is not null || item.NativeUnitActivation is not null || item.BombRebuild is not null || item.EndAbility is not null || item.InsightContext is { Kind: "EXHAUSTED" } || item.UnitConquestReturn is not null || item.UnitBattleWinDraw is not null || item.LegendBattleWinDraw is not null || item.KhazixBattleWin is not null || item.DravenBattleWinScore is not null || item.DravenBattleDeathScore is not null || item.DrawHandThreshold is not null || item.Tempered is not null
@@ -2032,7 +2035,7 @@ public sealed partial record ResolutionResult(
             view["handDiscardObserver"] = CoreRuleEngine.PublicHandDiscardObserver(discard);
             view["abilityLabel"] = CoreRuleEngine.HandDiscardObserverLabel(discard);
         }
-        if (!hiddenSource && item.LastBreathMight is not null) view["lastBreathMight"] = CoreRuleEngine.PublicLastBreathMight(item.LastBreathMight);
+        if (sourceId != "HIDDEN" && item.LastBreathMight is not null) view["lastBreathMight"] = CoreRuleEngine.PublicLastBreathMight(item.LastBreathMight);
         if (!hiddenSource && item.InsightContext is { Kind: "LAST_BREATH" } lastBreathInsight) view["lastBreathInsight"] = CoreRuleEngine.PublicInsightContext(lastBreathInsight);
         if (!hiddenSource && item.InsightContext is { Kind: "DUEL" } duelInsight) view["duelInsight"] = duelInsight;
         if (!hiddenSource && item.InsightContext is { Kind: "EMPOWERED" } empoweredInsight) view["empoweredInsight"] = empoweredInsight;
@@ -2214,6 +2217,7 @@ public sealed partial record ResolutionResult(
     {
         if (item.AzirMovement is not null || item.SimpleActivation is not null || item.TimingAlias is not null || item.StandbyObserver is not null) return false;
         if (item.TurnUnitPlayBoon is not null || item.TurnUnitPlayDraw is not null) return false;
+        if (item.UnitEntryContext is not null || item.LastBreathMight is not null) return false;
         if (item.HeldContext?.Kind == CoreRuleEngine.DeploymentHeldKind) return false;
         return !CoreRuleEngine.IsParsedUnitHeldContext(item.HeldContext) && item.TargetedPowerAbility is null && item.NativeUnitActivation is null && item.EndAbility is null && item.BombRebuild is null && item.UnitEvent is null && item.UnitConquestReturn is null && item.ConquestToken is null && item.NamedUnitSwap is null && item.EmpowerInteraction is null && item.DamageDestruction is null && item.GraveyardPlay is null && item.LastBreathUnitCreation is null && item.LastBreathRuneCall is null && item.LastBreathDraw is null && item.LastBreathBattlefieldDamage is null && item.DelayedControlLoss is null && item.DelayedEmpower is null && item.EmpowerOtherObserver is null && item.OutsideHandPlayObserver is null && item.HighCostPlayObserver is null && item.ConquestSource is null && item.DelayedDestruction is null && item.DamageDistribution is null && item.LocationDamage is null && item.ReflexiveDuel is null && item.UnitConquest is null && item.HandDiscardObserver is null && item.MovementObserver is null && item.DeathObserver is null && !string.IsNullOrWhiteSpace(item.SourceObjectId)
             && IsHiddenBattlefieldStandbyForViewer(state, item.SourceObjectId, viewerPlayerId);
@@ -2270,12 +2274,13 @@ public sealed partial record ResolutionResult(
         string viewerPlayerId)
     {
         var hiddenSource = IsHiddenTriggerSourceForViewer(state, item, viewerPlayerId);
+        var sourceId = OrderTriggerSourceObjectIdForViewer(state, item, viewerPlayerId);
         var view = new Dictionary<string, object?>
         {
             ["triggerId"] = item.TriggerId,
             ["controllerId"] = item.ControllerId,
-            ["sourceObjectId"] = OrderTriggerSourceObjectIdForViewer(state, item, viewerPlayerId),
-            ["sourceVisibility"] = OrderTriggerSourceObjectIdForViewer(state, item, viewerPlayerId) == "HIDDEN" ? "HIDDEN" : "VISIBLE",
+            ["sourceObjectId"] = sourceId,
+            ["sourceVisibility"] = sourceId == "HIDDEN" ? "HIDDEN" : "VISIBLE",
             ["effectKind"] = hiddenSource ? "HIDDEN" : item.EffectKind,
             ["deathObserver"] = CoreRuleEngine.PublicDeathObserver(item.DeathObserver),
             ["movementObserver"] = CoreRuleEngine.PublicMovementObserver(item.MovementObserver),
@@ -2302,7 +2307,7 @@ public sealed partial record ResolutionResult(
             view["handDiscardObserver"] = CoreRuleEngine.PublicHandDiscardObserver(discard);
             view["abilityLabel"] = CoreRuleEngine.HandDiscardObserverLabel(discard);
         }
-        if (!hiddenSource && item.LastBreathMight is not null) view["lastBreathMight"] = CoreRuleEngine.PublicLastBreathMight(item.LastBreathMight);
+        if (sourceId != "HIDDEN" && item.LastBreathMight is not null) view["lastBreathMight"] = CoreRuleEngine.PublicLastBreathMight(item.LastBreathMight);
         if (!hiddenSource && item.InsightContext is { Kind: "LAST_BREATH" } lastBreathInsight) view["lastBreathInsight"] = CoreRuleEngine.PublicInsightContext(lastBreathInsight);
         if (!hiddenSource && item.InsightContext is { Kind: "DUEL" } duelInsight) view["duelInsight"] = duelInsight;
         if (!hiddenSource && item.InsightContext is { Kind: "EMPOWERED" } empoweredInsight) view["empoweredInsight"] = empoweredInsight;

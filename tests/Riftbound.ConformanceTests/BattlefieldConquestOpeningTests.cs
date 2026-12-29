@@ -317,6 +317,10 @@ public sealed class BattlefieldConquestOpeningTests
         else
         {
             Assert.Contains(selected, game.State.PlayerZones["P1"].Hand);
+            var events = GameEventObjectRefProjector.ProjectEvents(game.LatestEvents, game.State, "P2");
+            var paid = Assert.Single(events, e => e.Kind == "COST_PAID");
+            Assert.Contains("RETURN_UNIT:HIDDEN", JsonSerializer.Serialize(paid.Payload["paymentChoiceIds"]));
+            Assert.DoesNotContain(selected, JsonSerializer.Serialize(paid.Payload["legalPaymentChoiceIds"]));
             Assert.Equal(mana - 1, game.State.RunePools["P1"].Mana);
             await game.RestoreFromJournal();
             await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());

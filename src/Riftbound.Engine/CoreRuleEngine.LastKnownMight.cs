@@ -102,20 +102,24 @@ public sealed partial class CoreRuleEngine
     internal static LastBreathMightContext? PublicLastBreathMight(LastBreathMightContext? context)
         => context is null ? null : context with { Repetition = null };
 
-    private static string LastBreathMightTriggerSuffix(LastBreathMightContext context)
-        => $"{(context.Origin is null ? "" : ":" + context.InstanceId)}{LastBreathOccurrenceSuffix(context.Repetition)}-{context.SourceObjectId}-{TriggerKinds.UnitLastBreathPowerfulDraw}";
+    internal static string LastBreathMightTriggerSuffix(LastBreathMightContext context)
+        => $":{MatchStateHasher.HashValue(new { context.SourceObjectId, context.SourceGeneration, context.InstanceId })}{LastBreathOccurrenceSuffix(context.Repetition)}-{TriggerKinds.UnitLastBreathPowerfulDraw}";
+
+    private static bool MatchesLastBreathMightTriggerSuffix(string id, LastBreathMightContext context)
+        => id.EndsWith(LastBreathMightTriggerSuffix(context), StringComparison.Ordinal)
+            || id.EndsWith($"{(context.Origin is null ? "" : ":" + context.InstanceId)}{LastBreathOccurrenceSuffix(context.Repetition)}-{context.SourceObjectId}-{TriggerKinds.UnitLastBreathPowerfulDraw}", StringComparison.Ordinal);
 
     internal static bool ValidLastBreathMightTriggerIdentity(TriggerQueueItemState item)
         => item.LastBreathMight is not { } context || item.SourceCardNo == context.CardNo
             && item.TriggeredByEventKind == "UNIT_DESTROYED"
             && item.TriggerId.StartsWith("TRIGGER-death-", StringComparison.Ordinal)
-            && item.TriggerId.EndsWith(LastBreathMightTriggerSuffix(context), StringComparison.Ordinal)
+            && MatchesLastBreathMightTriggerSuffix(item.TriggerId, context)
             && (context.Repetition is not null || !item.TriggerId.Contains(":occurrence-", StringComparison.Ordinal));
 
     internal static bool ValidLastBreathMightStackIdentity(StackItemState item)
         => item.LastBreathMight is not { } context || item.CardNo == context.CardNo
             && item.StackItemId.StartsWith("ordered-TRIGGER-death-", StringComparison.Ordinal)
-            && item.StackItemId.EndsWith(LastBreathMightTriggerSuffix(context), StringComparison.Ordinal)
+            && MatchesLastBreathMightTriggerSuffix(item.StackItemId, context)
             && (context.Repetition is not null || !item.StackItemId.Contains(":occurrence-", StringComparison.Ordinal))
             && item.TargetObjectIds.Count == 0 && item.TargetGenerations is null;
 
