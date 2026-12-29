@@ -8,9 +8,9 @@ public sealed class HookDeckPlayTests
 {
     internal const string Hook="OGN·242/298";
 
-    private static MatchState HelmetPosition(string host = "OGN·219/298")
+    private static MatchState HelmetPosition(string hostCardNo = "OGN·219/298")
     {
-        var initial = RadGearTestPosition.Put(Position(host), "HELMET", "OGN·228/298", "P1", "BASE");
+        var initial = RadGearTestPosition.Put(Position(hostCardNo), "HELMET", "OGN·228/298", "P1", "BASE");
         Assert.True(BoonRules.TryGrant(initial.CardObjects["HOST"], initial.PlayerZones, initial.CardObjects, out var host));
         return initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) { ["HOST"] = host } };
     }
