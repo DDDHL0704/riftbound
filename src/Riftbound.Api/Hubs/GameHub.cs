@@ -315,6 +315,12 @@ public sealed partial class GameHub(
         var actor = (string)Context.Items[AuthenticatedHandleItemKey]!;
         var status = await playerIdentityStore.SetBannedAsync(
             normalizedHandle, banned, banned ? reason : null, Context.ConnectionAborted, banned ? untilUtc : null, actor);
+        if (status == PlayerIdentityStatus.Verified && adminAudit is not null && playerIdentityStore is not PostgresPlayerIdentityStore)
+        {
+            await adminAudit.RecordAsync(action, actor, normalizedHandle,
+                banned ? $"{reason ?? string.Empty}; untilUtc={untilUtc?.ToUniversalTime():O}" : "管理员解除封禁",
+                CancellationToken.None).ConfigureAwait(false);
+        }
         if (status == PlayerIdentityStatus.Verified && banned)
         {
             var disconnected = await ClearQueuesAndRevokeAsync(normalizedHandle);
@@ -337,12 +343,6 @@ public sealed partial class GameHub(
                 await PublishRoomClosedAsync(Clients, playerConnections, publicMatches, socialLobby, players, closure);
                 if (others.Length > 0) await Clients.Clients(others).RoomClosed(closure);
             }
-        }
-        if (status == PlayerIdentityStatus.Verified && adminAudit is not null)
-        {
-            await adminAudit.RecordAsync(action, actor, normalizedHandle,
-                banned ? $"{reason ?? string.Empty}; untilUtc={untilUtc?.ToUniversalTime():O}" : "管理员解除封禁",
-                CancellationToken.None).ConfigureAwait(false);
         }
         LogAdmin(action, normalizedHandle, $"{status}; reason={reason ?? string.Empty}; untilUtc={untilUtc?.ToUniversalTime():O}");
         return new(status == PlayerIdentityStatus.Verified, status.ToString());
@@ -406,7 +406,7 @@ public sealed partial class GameHub(
             LogAdmin("void-match", normalizedRoom, ErrorCodes.MatchNotFound);
             return new(false, null, ErrorCodes.MatchNotFound);
         }
-        if (adminAudit is not null)
+        if (adminAudit is not null && matchResultStore is not PostgresMatchResultStore)
             await adminAudit.RecordAsync("void-match", actor, normalizedRoom, normalizedReason, CancellationToken.None)
                 .ConfigureAwait(false);
         var record = await matchResultStore.GetMatchResultAsync(normalizedRoom, CancellationToken.None).ConfigureAwait(false);
@@ -2092,6 +2092,7 @@ public sealed partial class GameHub(
             return FailureReceipt(currentIdentityError.Message, currentIdentityError.Code, "REJECTED");
         }
 
+        var alreadyFinished = session.Status == MatchStatuses.Finished;
         ResolutionResult result;
         RankedClockDto? clockView = null;
         RankedMatchCheck? rankedClockCheck = null;
@@ -2198,14 +2199,23 @@ public sealed partial class GameHub(
             var time = clock ?? TimeProvider.System;
             var state = result.State;
             if (state.Status == MatchStatuses.Finished
-                && (state.SeriesState is not null || result.Events.Any(gameEvent => gameEvent.Kind is "MATCH_WON" or "MATCH_DRAWN")))
+                && (alreadyFinished || state.SeriesState is not null
+                    || result.Events.Any(gameEvent => gameEvent.Kind is "MATCH_WON" or "MATCH_DRAWN")))
             {
                 // Settlement may outlive the rule command. Keep the same players
                 // reserved until the write completes, then publish outside it.
                 if (session.Mode == MatchModes.Tournament)
                     await MatchResultRecords.RecordTournamentFinishAsync(matchResultStore, result, time);
-                else if (MatchResultRecords.IsFinishedResultRetry(result))
-                    await MatchResultRecords.RecordFinishedRetryAsync(matchResultStore, result, time, CancellationToken.None);
+                else if (alreadyFinished || MatchResultRecords.IsFinishedResultRetry(result))
+                {
+                    // A rename can commit between loading the cold seats and reserving both accounts.
+                    if (await MatchResultRecords.RecordFinishedRetryAsync(matchResultStore, result, time, CancellationToken.None))
+                    {
+                        suppressDuplicateViews = true;
+                        receiptBatch = null;
+                        receiptEvents = [];
+                    }
+                }
                 else if (MatchResultRecords.IsRankedFinish(state, result.Events))
                     rankedResult = await MatchResultRecords.RecordRankedFinishAsync(matchResultStore, result, time);
                 else if (state.SeriesState is not null)
@@ -2492,19 +2502,34 @@ public sealed partial class GameHub(
             Message: result.Message);
     }
 
-    private Task SendError(string roomId, string playerId, long serverTick, Exception ex)
+    private async Task SendError(string roomId, string playerId, long serverTick, Exception ex)
     {
         var code = ErrorCodeFor(ex);
+        if (code == ErrorCodes.RecoveryInconsistent && developmentMatchStore is not null)
+        {
+            try
+            {
+                if (await developmentMatchStore.FindRoomAsync(NormalizeRoomId(roomId), Context.ConnectionAborted) is { IsTournament: true })
+                    code = ErrorCodes.TournamentRecoveryInconsistent;
+            }
+            catch (Exception lookup) when (lookup is System.Data.Common.DbException or TimeoutException
+                or OperationCanceledException or InvalidOperationException)
+            {
+                // The optional room-type lookup must not hide the original recovery error.
+                logger?.LogDebug("Could not identify the room type for {RoomId} during recovery", roomId);
+            }
+        }
         if (code == ErrorCodes.ServerBusy)
             logger?.LogWarning("Rejected new room {RoomId} for {PlayerId} with {ErrorCode}", roomId, playerId, code);
         var message = ex switch
         {
+            MatchSessionException when code == ErrorCodes.TournamentRecoveryInconsistent => TournamentRecoveryMessage,
             MatchSessionException when code == ErrorCodes.RecoveryInconsistent => "这场对局暂时无法恢复。",
             MatchSessionException => ex.Message,
             ArgumentException => "请求参数无效。",
             _ => "服务端暂时无法处理这项请求。"
         };
-        return Clients.Caller.Error(new WsServerMessage(
+        await Clients.Caller.Error(new WsServerMessage(
             MessageType.ERROR,
             NormalizeRoomId(roomId),
             playerId,

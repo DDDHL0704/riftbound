@@ -8,6 +8,15 @@ public sealed class DancingGrenadeTests
 {
     internal const string Card = "UNL-020/219";
 
+    private static void AssertReplayHasNoResolvingSpell(MatchState state)
+    {
+        Assert.NotNull(state.PendingEffectPlay?.SourceReplay);
+        foreach (var snapshot in ResolutionResult.BuildSnapshots(state).Values.Append(ResolutionResult.BuildSpectatorSnapshot(state)))
+            Assert.Null(snapshot.Timing.GetValueOrDefault("resolvingSpell"));
+        var viewing = ResolutionResult.BuildViewingFrame(state, [], 1, state.Tick).Snapshot!;
+        Assert.Null(viewing.Timing.GetValueOrDefault("resolvingSpell"));
+    }
+
     [Fact]
     public async Task ActualDamageOffersOnlyTheAffectedUnitsControllerTheSourceReplay()
     {
@@ -19,6 +28,7 @@ public sealed class DancingGrenadeTests
         var pending = Assert.IsType<PendingEffectPlayState>(driver.State.PendingEffectPlay);
         Assert.Equal("P2", pending.PlayerId);
         Assert.Equal("STACK", pending.SourceZone);
+        AssertReplayHasNoResolvingSpell(driver.State);
         Assert.Single(pending.Sources, s => s.Key == "GRENADE");
         Assert.DoesNotContain("GRENADE", driver.State.PlayerZones["P1"].Graveyard);
         Assert.Contains(CommandTypes.PlayCard, resolved.Prompts["P2"].Actions);
@@ -173,6 +183,7 @@ public sealed class DancingGrenadeTests
         await driver.Act("P1", new PlayCardCommand("GRENADE", Card, ["VICTIM"], OptionalCosts: ["ECHO"], RepeatChoices: [new("", ["VICTIM"])]));
         await driver.Top();
         Assert.Equal(4, driver.State.CardObjects["VICTIM"].Damage);
+        AssertReplayHasNoResolvingSpell(driver.State);
         if (replayFirst)
         {
             // The card is on the chain again, so the second instruction has nothing left to play.
@@ -185,7 +196,7 @@ public sealed class DancingGrenadeTests
         else
         {
             await Decline(driver);
-            Assert.NotNull(driver.State.PendingEffectPlay);
+            AssertReplayHasNoResolvingSpell(driver.State);
             await Decline(driver);
         }
         Assert.Contains("GRENADE", driver.State.PlayerZones["P1"].Graveyard);

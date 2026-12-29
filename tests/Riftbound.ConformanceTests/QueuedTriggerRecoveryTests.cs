@@ -231,7 +231,8 @@ public sealed class QueuedTriggerRecoveryTests
             }
             case "EQUIPMENT_MOVED_TO_BASE":
             {
-                // The equipment taken also makes Ornn a powerful unit.
+                // Taking the equipment makes Ornn powerful, so both friendly Fioras need an order.
+                state = Put(state, "FIORA2", "SFD·180/221", "P1", "BASE");
                 state = Put(Put(state, "ORNN", "SFD·085/221", "P1", "BASE"), "FIORA", "SFD·180/221", "P1", "BASE");
                 state = Deployed(Put(state, "BALL", Ball, "P2", "BATTLEFIELD", "OTHER"), "BALL");
                 var game = new Driver(Put(state, "AKSHAN", "SFD·109/221", "P1", "HAND"));

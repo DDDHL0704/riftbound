@@ -67,7 +67,7 @@ public sealed class GatekeeperMaduliActivatedAbilityTests
         Assert.Equal(1, requirement["minTargetCount"]);
         Assert.Equal(1, requirement["maxTargetCount"]);
         Assert.False(Assert.IsType<bool>(requirement["exhaustsSource"]));
-        Assert.Equal("enemy-controlled-battlefield-with-lower-enemy-unit-power", requirement["targetScope"]);
+        Assert.Equal("enemy-controlled-battlefield", requirement["targetScope"]);
         Assert.Equal("move-source-to-target-battlefield", requirement["movePolicy"]);
         Assert.Equal("ordinary-stack-item-before-move", requirement["stackPolicy"]);
         Assert.Equal("payment-plan-typed-purple", requirement["paymentPolicy"]);
@@ -75,7 +75,8 @@ public sealed class GatekeeperMaduliActivatedAbilityTests
 
         var targetChoicesByIndex = Assert.IsAssignableFrom<IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>>>(
             requirement["targetChoicesByIndex"]);
-        Assert.Equal([LegalBattlefieldObjectId], targetChoicesByIndex["0"].Select(choice => choice.Id).ToArray());
+        Assert.Equal([LegalBattlefieldObjectId, StrongBattlefieldObjectId], targetChoicesByIndex["0"].Select(choice => choice.Id).ToArray());
+        Assert.Contains("不会移动", targetChoicesByIndex["0"][1].Reason);
 
         var paymentResourceChoices = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(
             requirement["paymentResourceChoices"]).ToArray();
@@ -188,8 +189,14 @@ public sealed class GatekeeperMaduliActivatedAbilityTests
     public async Task MaduliCannotMoveToCapturedBattlefieldWithEqualOrGreaterEnemyPower(int secondEnemyPower)
     {
         var state = BuildCapturedBattlefieldState(secondEnemyPower);
-        Assert.Empty(MaduliPromptTargets(state));
-        await AssertRejectedNoMutationAsync(state, MaduliCommand([CapturedBattlefieldObjectId]));
+        Assert.Equal([CapturedBattlefieldObjectId], MaduliPromptTargets(state));
+        var game = new VenBasicFlowSpellTests.Driver(state);
+        await game.Act("P1", MaduliCommand([CapturedBattlefieldObjectId]));
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        await game.Top();
+        Assert.Contains(MaduliObjectId, game.State.PlayerZones["P1"].Base);
+        Assert.Contains(game.Events(), e => e.Event.Kind == "ABILITY_NO_EFFECT");
+        await game.Replay();
     }
 
     [Fact]
@@ -211,7 +218,7 @@ public sealed class GatekeeperMaduliActivatedAbilityTests
         Assert.Contains(MaduliObjectId, resolved.State.PlayerZones["P1"].Base);
         Assert.Equal("BASE", resolved.State.ObjectLocations[MaduliObjectId].Zone);
         Assert.Contains(resolved.Events, e => e.Kind == "ABILITY_NO_EFFECT"
-            && Equals(e.Payload["reason"], "TARGET_NO_LONGER_LEGAL"));
+            && Equals(e.Payload["reason"], "INSUFFICIENT_POWER"));
         Assert.DoesNotContain(resolved.Events, e => e.Kind == "UNIT_MOVED_TO_BATTLEFIELD");
     }
 
@@ -446,7 +453,7 @@ public sealed class GatekeeperMaduliActivatedAbilityTests
         Assert.Equal("BASE", p2Pass.State.ObjectLocations[MaduliObjectId].Zone);
         Assert.Contains(p2Pass.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "ABILITY_NO_EFFECT", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["reason"] as string, "TARGET_NO_LONGER_LEGAL", StringComparison.Ordinal));
+            && string.Equals(gameEvent.Payload["reason"] as string, "INSUFFICIENT_POWER", StringComparison.Ordinal));
         Assert.DoesNotContain(p2Pass.Events, gameEvent => string.Equals(gameEvent.Kind, "UNIT_MOVED_TO_BATTLEFIELD", StringComparison.Ordinal));
     }
 
@@ -461,7 +468,6 @@ public sealed class GatekeeperMaduliActivatedAbilityTests
     [InlineData("friendly-battlefield")]
     [InlineData("uncontrolled-battlefield")]
     [InlineData("non-battlefield-target")]
-    [InlineData("insufficient-power-gap")]
     [InlineData("dirty-target")]
     [InlineData("stale-target")]
     [InlineData("wrong-trait-recycle")]
@@ -479,7 +485,6 @@ public sealed class GatekeeperMaduliActivatedAbilityTests
             "friendly-battlefield" => MaduliCommand(targetObjectIds: [FriendlyBattlefieldObjectId]),
             "uncontrolled-battlefield" => MaduliCommand(targetObjectIds: ["P2-BF-UNCONTROLLED"]),
             "non-battlefield-target" => MaduliCommand(targetObjectIds: [LegalEnemyUnitObjectId]),
-            "insufficient-power-gap" => MaduliCommand(targetObjectIds: [StrongBattlefieldObjectId]),
             "dirty-target" => MaduliCommand(targetObjectIds: ["P2-BF-DIRTY"]),
             "stale-target" => MaduliCommand(targetObjectIds: ["P2-BF-STALE"]),
             "wrong-trait-recycle" => MaduliCommand(optionalCosts: [$"RECYCLE_RUNE:{GreenRuneObjectId}"]),
@@ -506,7 +511,7 @@ public sealed class GatekeeperMaduliActivatedAbilityTests
 
         if (scenario is "friendly-battlefield" or "dirty-target" or "uncontrolled-battlefield" or "stale-target")
         {
-            Assert.Equal([LegalBattlefieldObjectId], MaduliPromptTargets(state));
+            Assert.Equal([LegalBattlefieldObjectId, StrongBattlefieldObjectId], MaduliPromptTargets(state));
         }
 
         await AssertRejectedNoMutationAsync(state, command);
@@ -823,8 +828,8 @@ public sealed class GatekeeperMaduliActivatedAbilityTests
             "P1",
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["P1"] = "Alice",
-                ["P2"] = "Bob"
+                ["P1"] = "P1",
+                ["P2"] = "P2"
             },
             status: MatchStatuses.InProgress,
             turnPlayerId: "P1",

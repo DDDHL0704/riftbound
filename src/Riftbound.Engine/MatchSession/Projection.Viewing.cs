@@ -125,6 +125,7 @@ public sealed partial record ResolutionResult
                 ObjectId = id, card.CardNo, card.OwnerId, card.ControllerId, card.IsExhausted, card.IsFaceDown,
                 card.IsAttacking, card.IsDefending, card.Damage, card.Power, card.ManaCost,
                 BasePower = ResolveBasePower(card), EffectivePower = SnapshotEffectivePower(state, card, location),
+                CombatDamage = SnapshotCombatDamage(state, card),
                 card.IsEmpowered, card.EmpowermentCount, BoonCount = BoonRules.Count(card),
                 CannotTakeDamage = DamageImmunityRules.CannotTakeDamage(state, card),
                 Tags = card.Tags.Where(tag => tag is CardObjectTags.UnitCard or CardObjectTags.LegendCard
@@ -164,6 +165,7 @@ public sealed partial record ResolutionResult
                 ["focusPlayerId"] = state.PendingRuleChoice is null ? state.FocusPlayerId : null,
                 ["winningScore"] = winningScore, ["roomStatus"] = state.Status,
                 ["turnWindow"] = BuildTurnWindowSnapshotView(state.TurnWindow),
+                ["resolvingSpell"] = ResolvingSpellView(state, viewingFrame: true),
                 ["spellDuel"] = new { duel.IsActive, duel.IsClosed, BattlefieldObjectId = VisibleId(duel.BattlefieldObjectId) },
                 ["battle"] = new
                 {

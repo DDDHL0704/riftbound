@@ -85,7 +85,7 @@ public sealed partial class CoreRuleEngine
             && parent.EffectKind == HighCostGraveyardPlayEffect
             && HighCostPlaysSourceFromGraveyard(highCost.CardNo))
         {
-            definition = HighCostGraveyardPlayBehavior(highCost.CardNo);
+            definition = HighCostGraveyardPlayBehavior(highCost.CardNo, highCost.Paid);
             return true;
         }
         if(parent.ObservedPlayPermission is { } observed)
@@ -208,7 +208,8 @@ public sealed partial class CoreRuleEngine
                 : pending.Parent.HighCostPlayObserver is { } highCost
                     && HighCostPlaysSourceFromGraveyard(highCost.CardNo)
                     ? ValidHighCostStack(state, pending.Parent)
-                        && pending.Sources.Count > 0
+                        && pending.Sources.Count == 1
+                        && pending.Sources.GetValueOrDefault(highCost.Source.ObjectId, -1) == highCost.Source.Generation
                         && pending.Sources.All(s => pending.Parent.TargetObjectIds.Contains(s.Key, StringComparer.Ordinal)
                             && zones.Graveyard.Contains(s.Key)
                             && state.CardObjects.TryGetValue(s.Key, out var card)
@@ -233,7 +234,9 @@ public sealed partial class CoreRuleEngine
                 RequiresReturnFriendlyUnitAdditionalCost = false,
                 MayReturnFriendlyEquipmentAdditionalCost = false,
                 RequiresExhaustFriendlyUnitAdditionalCost = false
-            } : behavior with { IgnorePrintedPowerCost = pending.IgnoreBasePower } : behavior;
+            } : pending.Parent.HighCostPlayObserver is { PlayConfirmed: true } observer
+                ? behavior with { AppliedSelfGraveyardPlay = GraveyardAlternativeCost(observer.CardNo) }
+                : behavior with { IgnorePrintedPowerCost = pending.IgnoreBasePower } : behavior;
 
     internal static IReadOnlyList<string> EffectPlayDestinations(MatchState state, string playerId, CardBehaviorDefinition? behavior = null)
     {
@@ -374,7 +377,8 @@ public sealed partial class CoreRuleEngine
     internal static string EffectPlayReason(PendingEffectPlayState pending)
     {
         var name = TryGetEffectPlayDefinition(pending.Parent, out var card) || CardBehaviorRegistry.TryGetByCardNo(pending.Parent.CardNo, out card) ? card.DisplayName : "卡牌效果";
-        var cost = pending.SourceReplay is not null || pending.Parent.ObservedPlayPermission is not null ? "以 1 通用符能替换基础费用，额外费用仍需支付" : pending.IgnoreAllCosts ? pending.Parent.DeckPlaySequence is not null
+        var cost = pending.Parent.HighCostPlayObserver is { PlayConfirmed: true } ? "按指定的替代基础费用打出，照常计算额外费用和加减费"
+            : pending.SourceReplay is not null || pending.Parent.ObservedPlayPermission is not null ? "以 1 通用符能替换基础费用，额外费用仍需支付" : pending.IgnoreAllCosts ? pending.Parent.DeckPlaySequence is not null
             ? "忽略一切费用，按正常步骤选择并打出"
                 : pending.DestinationPolicy == "ANY" ? "忽略一切费用；按正常步骤选择合法位置打出" : "忽略一切费用；不能支付额外费用；必须打到指定战场"
             : pending.DestinationPolicy == "SOURCE_HERE_IF_UNIT" && pending.IgnoreBasePower
