@@ -39,7 +39,15 @@ const HELPFUL = /\+\d|增益|强化|治疗|活跃|获得|抽|抵挡/;
 /** Whether a text does harm. Damage it wards off (反击风暴, 忍法！气合盾) is none, nor is what the reminder adds to that. */
 const harms = (text: string) => HARMFUL.test(text.replace(/抵挡[^。]*伤害。(（[^）]*）)?/g, ""));
 
-type Ctx = { prompt: Prompt; snapshot: Snapshot; me: string; level: Level; objects: Record<string, GameObject> };
+type Ctx = {
+  prompt: Prompt;
+  snapshot: Snapshot;
+  me: string;
+  level: Level;
+  objects: Record<string, GameObject>;
+  /** What the server took back (see `takenBack`). */
+  undone: ReadonlySet<string>;
+};
 
 function allObjects(snapshot: Snapshot) {
   const out: Record<string, GameObject> = {};
@@ -224,7 +232,9 @@ function select(ctx: Ctx, action: ObjectAction, bare: boolean, open: Open): Sele
     if (step.role === "destination") {
       const ranked = action.cmdType === "MOVE_UNIT"
         ? [...choices].sort((a, b) => moveValue(ctx, b.id, might) - moveValue(ctx, a.id, might))
-        : [...choices].sort((a, b) => Number(b.id.startsWith("BASE:")) - Number(a.id.startsWith("BASE:")));
+        : choices
+            .filter((c) => !ctx.undone.has(attemptOf({ cmdType: action.cmdType, sourceObjectId: action.sourceObjectId, destination: c.id })))
+            .sort((a, b) => Number(b.id.startsWith("BASE:")) - Number(a.id.startsWith("BASE:")));
       if (!ranked[0]) return null;
       sel.destination = ranked[0].id;
     } else if (step.role === "move") {
@@ -300,7 +310,7 @@ function actionValue(ctx: Ctx, action: ObjectAction, sel: Selection) {
 
 type Ranked = { value: number; option: Option };
 
-/** The given actions with their choices filled in (see `select`), best first; those that cannot be made are left out. */
+/** The given actions with their choices filled in (see `select`), best first; those that cannot be made, or were taken back, are left out. */
 function ranked(ctx: Ctx, wanted: (cmdType: string) => boolean, bare = false): Ranked[] {
   const out: Ranked[] = [];
   for (const list of objectActions(ctx.prompt, ctx.objects).values()) {
@@ -316,6 +326,7 @@ function ranked(ctx: Ctx, wanted: (cmdType: string) => boolean, bare = false): R
       if (!pick) continue;
       const { sel } = pick;
       const cmd = buildCommand(action, sel);
+      if (ctx.undone.has(attemptOf(cmd))) continue;
       out.push({
         value: actionValue(ctx, action, sel),
         option: {
@@ -623,24 +634,31 @@ function promptOptions(ctx: Ctx): Option[] {
   return out;
 }
 
-const assemblyOf = (x: Record<string, unknown>) => `${x.sourceObjectId} ${x.targetObjectId}`;
+/** A play by its card and place, an assembly by its gear and unit. */
+const attemptOf = (x: Record<string, unknown>) => [x.cmdType, x.sourceObjectId, x.destination ?? x.targetObjectId].join(" ");
 
 /**
- * The assemblies of `me` that the server took back: paying for them had made the unit leave, as 莫德凯撒 does that lives on
- * by another unit when 破败王者之刃 destroys him. All is as it was before, so the same one would end the same way again.
+ * What `me` did and the server took back, as paying for it had made it impossible: 莫德凯撒 lives on by another unit when
+ * 破败王者之刃 destroys him, or a 中娅沙漏 that is a unit for now goes in the place of the one 追猎雪狼 costs, and was the
+ * only one where it was to ambush. All is as it was before, so the same would end the same way again. The server does not
+ * tell which card it was, as the other player hears of it too: it is the one `played` last.
  */
-export const assembliesUndone = (events: GameEvent[], me: string) =>
-  events.filter((e) => e.kind === "ASSEMBLY_CANCELLED" && e.payload.playerId === me).map((e) => assemblyOf(e.payload));
+export const takenBack = (events: GameEvent[], me: string, played?: Record<string, unknown>) =>
+  events.flatMap(({ kind, payload }) => {
+    if (payload.playerId !== me) return [];
+    if (kind === "ASSEMBLY_CANCELLED") return attemptOf({ cmdType: "ASSEMBLE_EQUIPMENT", ...payload });
+    return kind === "AMBUSH_CANCELLED" && played ? attemptOf(played) : [];
+  });
 
-/** Everything worth trying for this prompt, best first, ending with passing or ending the turn, but no assembly in `undone`. */
+/** Everything worth trying for this prompt, best first, ending with passing or ending the turn, but nothing in `undone`. */
 export function decide(prompt: Prompt, snapshot: Snapshot, me: string, level: Level, undone: ReadonlySet<string> = new Set()): Option[] {
-  const ctx: Ctx = { prompt, snapshot, me, level, objects: allObjects(snapshot) };
+  const ctx: Ctx = { prompt, snapshot, me, level, objects: allObjects(snapshot), undone };
   const effectWaits = snapshot.timing.pendingEffectPlay?.playerId === me;
   const out = effectWaits ? effectOptions(ctx, promptOptions(ctx)) : promptOptions(ctx);
   // Board actions only on our own main phase; in reaction windows the opponent simply passes.
   const type = prompt.view?.type ?? "";
   const myTurn = (snapshot.timing.turnPlayerId || snapshot.activePlayerId) === me;
-  if (!effectWaits && type === "MAIN_ACTION" && myTurn) out.push(...boardOptions(ctx).filter(({ cmd }) => cmd.cmdType !== "ASSEMBLE_EQUIPMENT" || !undone.has(assemblyOf(cmd))));
+  if (!effectWaits && type === "MAIN_ACTION" && myTurn) out.push(...boardOptions(ctx));
   for (const action of TEMPO) if (enabledCandidate(prompt, action)) out.push({ key: action, cmd: { cmdType: action }, pause: action === "END_TURN" ? 900 : 450 });
   return out;
 }

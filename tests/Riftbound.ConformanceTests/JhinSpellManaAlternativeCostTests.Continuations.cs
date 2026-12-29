@@ -17,8 +17,10 @@ public sealed partial class JhinSpellManaAlternativeCostTests
         var game = await ConfirmReplacement(initial);
         var play = Assert.Single(game.State.CardPlays.Finalized);
         Assert.Equal(4, play.PaidMana); Assert.Equal(game.State.Tick, play.Tick);
-        Assert.Equal($"STACK-{game.Commands()[0].CompletedTick}-SACRIFICE", play.PlayId);
-        Assert.NotEqual($"STACK-{play.Tick}-SACRIFICE", play.PlayId);
+        // The replacement must be answered before the spell joins the stack.
+        Assert.True(game.Commands()[0].CompletedTick < play.Tick);
+        Assert.Equal($"STACK-{play.Tick}-SACRIFICE", play.PlayId);
+        Assert.Equal(play.PlayId, Assert.Single(game.State.StackItems).StackItemId);
         Assert.Equal(CommandTypes.PayCost, game.Commands()[^1].CommandType);
         Assert.True(CoreRuleEngine.ControllerConfirmedSpellWithPaidMana(game.State, "P1", 4));
         Assert.DoesNotContain("MINION", game.State.CardObjects.Keys);

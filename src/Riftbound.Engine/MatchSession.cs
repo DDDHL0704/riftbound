@@ -5262,6 +5262,9 @@ internal static partial class ActionPromptBuilder
             ["unsupportedReason"] = requirement.UnsupportedReason
         };
 
+        // 204.3.a：转换零点也要选定数量，不能省略这次选择。
+        if (ResourceQuantityRules.ConversionPrefix(requirement.AbilityId) is not null)
+            view["requiredOptionalCostChoiceCount"] = 1;
         if (requirement.RequiredAdditionalCostChoiceCount > 0)
         {
             view["additionalCostChoices"] = requirement.AdditionalCostChoices;
@@ -6099,13 +6102,13 @@ public sealed partial class MatchSession : IMatchSession
     }
 
     internal static MatchSession CreateDevelopmentResume(MatchState initialState, IRuleEngine ruleEngine,
-        IMatchJournal journal, IMatchPlayerStore playerStore, TimeProvider? timeProvider = null)
+        IMatchJournal journal, IMatchPlayerStore playerStore, TimeProvider? timeProvider = null, MatchClockDto? clock = null)
     {
         // Imported seats have no credentials from the source room. Issue fresh credentials
         // the first time each original participant joins the new room.
         return new MatchSession(initialState, 0, initialState.Seats, [], initialState.Seed,
             ruleEngine, journal, playerStore, initialState.SessionOptions ?? MatchSessionOptions.Default,
-            allowFreshReconnectTokens: true, timeProvider: timeProvider);
+            allowFreshReconnectTokens: true, timeProvider: timeProvider, restoredClock: clock);
     }
 
     private MatchSession(
@@ -6135,6 +6138,9 @@ public sealed partial class MatchSession : IMatchSession
         this.playerStore = playerStore;
         this.allowFreshReconnectTokens = allowFreshReconnectTokens;
         this.options = restoredState.SessionOptions ?? options ?? MatchSessionOptions.Default;
+        if (allowFreshReconnectTokens && restoredClock is null && timeProvider is not null
+            && restoredState.Status == MatchStatuses.InProgress)
+            restoredClock = EmptyClock(restoredState, timeProvider.GetUtcNow());
         RestoreClock(restoredClock, restoredRankedPlayerElapsedTicks);
         if (!Enum.IsDefined(this.options.DeckFormat))
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "match recovery room deck format is invalid");
@@ -6338,6 +6344,8 @@ public sealed partial class MatchSession : IMatchSession
                 throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, string.Join("; ", verification.Errors));
         }
 
+        if (state.TypeChangesThisTurn is null && replayed?.state.TypeChangesThisTurn is { } rebuilt)
+            state = state with { TypeChangesThisTurn = rebuilt };
         var lastAccepted = recovery.Commands.LastOrDefault(command => command.Accepted && command.CommandType != CommandTypes.SetStopAtEveryWindow);
         var restored = new MatchSession(
             state,
@@ -6351,7 +6359,7 @@ public sealed partial class MatchSession : IMatchSession
             state.SessionOptions ?? MatchSessionOptions.Default,
             recovery.IsDevelopmentResume,
             timeProvider,
-            lastAccepted?.Clock,
+            lastAccepted?.Clock ?? recovery.ImportedClock(),
             recovery.MatchmakingSeatsEntered,
             lastAccepted?.RankedPlayerElapsedTicks,
             replayed);
@@ -6486,7 +6494,7 @@ public sealed partial class MatchSession : IMatchSession
         RequirePlayer(normalizedPlayerId);
         var (current, frame, clock, rankedClock) = ReadSnapshotState();
         var snapshot = ProjectRewindSnapshot(ResolutionResult.BuildSnapshots(current)[normalizedPlayerId] with { Clock = clock },
-            normalizedPlayerId, frame, includeTargets: true);
+            frame, includeSummary: true);
         return (snapshot, rankedClock);
     }
 
@@ -6883,7 +6891,7 @@ public sealed partial class MatchSession : IMatchSession
                 {
                     CommittedRankedClock = rankedClock
                 };
-                current = ProjectRewindResult(current, frame, includeTargets: true);
+                current = ProjectRewindResult(current, frame, includeSummary: true);
                 intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, current);
                 return current;
             }

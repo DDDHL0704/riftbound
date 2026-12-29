@@ -137,7 +137,7 @@ internal static partial class EmpowerRules
     internal static bool ValidPaidToken(MatchState state, ObjectBinding binding, string factory, string type,
         long acquiredTick, long? ceasedAtPayment = null)
     {
-        if (!state.TokenHadType(binding.ObjectId, binding.Generation, factory, type, acquiredTick)) return false;
+        if (!state.HadType(binding.ObjectId, binding.Generation, factory, type, acquiredTick)) return false;
         // CN 203.2: replacement can keep the token alive at payment and a later response can remove it.
         var departure = state.DepartedTokensThisTurn?.GetValueOrDefault(binding.ObjectId);
         return ceasedAtPayment is null

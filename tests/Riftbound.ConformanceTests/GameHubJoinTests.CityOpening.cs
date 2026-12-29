@@ -465,7 +465,7 @@ public sealed partial class GameHubJoinTests
         public async Task Cold()
         {
             var frame = Frame();
-            var liveTargets = tokens.Keys.ToDictionary(player => player, player => Live.SnapshotFor(player).RewindTargets?.ToArray());
+            var liveTargets = tokens.Keys.ToDictionary(player => player, player => Live.ReadRewindTargets(player).Targets);
             Registry = new(RuleEngine, Journal, new CityRecovery(frame), players);
             Live = await Registry.GetOrCreateAsync(frame.RoomId, default);
             foreach (var player in tokens.Keys.ToArray())
@@ -473,8 +473,8 @@ public sealed partial class GameHubJoinTests
                 tokens[player] = (await Live.ReconnectPlayerAsync(player, tokens[player], default)).ReconnectToken;
                 var snapshot = Live.SnapshotFor(player);
                 Assert.Equal(MatchStateHasher.HashValue(frame.PlayerViews[player].Snapshot),
-                    MatchStateHasher.HashValue(snapshot with { RewindTargets = null, RewindTargetCount = null, LastRewindTargetStep = null }));
-                Assert.Equal(liveTargets[player], snapshot.RewindTargets?.ToArray());
+                    MatchStateHasher.HashValue(snapshot with { RewindTargetCount = null, LastRewindTargetStep = null }));
+                Assert.Equal(liveTargets[player], Live.ReadRewindTargets(player).Targets);
                 var expected = JsonSerializer.SerializeToElement(frame.PlayerViews[player].Prompt, CityJson);
                 var actual = JsonSerializer.SerializeToElement(Live.PromptFor(player), CityJson);
                 Assert.True(MatchStateHasher.HashValue(expected) == MatchStateHasher.HashValue(actual),

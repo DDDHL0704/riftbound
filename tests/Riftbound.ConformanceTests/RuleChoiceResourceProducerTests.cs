@@ -44,6 +44,8 @@ public sealed class RuleChoiceResourceProducerTests
             Assert.Equal("RECYCLE_RUNE:" + rune, step.GetProperty("choiceId").GetString());
             var before = step.GetProperty("before").Deserialize<MatchState>(Json)!;
             var after = step.GetProperty("after").Deserialize<MatchState>(Json)!;
+            Assert.Equal(pending.Origin.Tick + index + 1, before.Tick);
+            Assert.Equal(before.Tick + 1, after.Tick);
             Assert.Equal(1 + index, before.RunePools["P1"].TotalPower);
             Assert.Equal(2 + index, after.RunePools["P1"].TotalPower);
             Assert.Contains(rune, before.PlayerZones["P1"].Base);

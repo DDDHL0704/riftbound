@@ -6,7 +6,7 @@ import { runnerImport } from "vite";
 
 const { playsFromHistory, recordPlays, settlePlays } = (await runnerImport("./src/game/plays.ts", { configFile: false })).module;
 
-const board = (step, turnNumber = 3) => ({ turnNumber, timing: { roomStatus: "IN_PROGRESS", phase: "MAIN", turnPlayerId: "甲" }, rewindTargets: Array.from({ length: step }, (_, i) => ({ step: i + 1 })) });
+const board = (step, turnNumber = 3) => ({ turnNumber, timing: { roomStatus: "IN_PROGRESS", phase: "MAIN", turnPlayerId: "甲" }, lastRewindTargetStep: step });
 const played = (cardNo) => ({ kind: "CARD_PLAYED", payload: { playerId: "甲", cardNo } });
 const batch = (step, ...events) => ({ position: { gameNumber: 1, step, previousStep: step - 1, turnNumber: 3, turnPlayerId: "甲", nextTurnNumber: 3, nextTurnPlayerId: "甲" }, events });
 const list = (plays) => plays.records.map((r) => [r.cards[0], r.step]);

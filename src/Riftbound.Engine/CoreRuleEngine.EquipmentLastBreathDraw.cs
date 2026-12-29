@@ -15,7 +15,7 @@ public sealed partial class CoreRuleEngine
             || source.IsFaceDown || !IsObjectOnField(zones, source.ObjectId)) return [];
         var frame = RuleChoices.Value!;
         return CaptureLastBreathDraws(state, zones, cards, source,
-            $"death-{frame.Origin.Tick}-{frame.DeathSequence++}");
+            frame.NextDeath().Id);
     }
 
     private static ResolutionResult QueueEquipmentLastBreathDraws(ResolutionResult result)
