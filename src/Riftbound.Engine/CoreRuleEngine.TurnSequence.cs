@@ -105,7 +105,7 @@ public sealed partial class CoreRuleEngine
                         events.Add(new("DRAW_PHASE_SKIPPED", "卡牌效果跳过抽牌阶段", new Dictionary<string, object?> { ["playerId"] = player }));
                         state = state with { TurnStartStep = "MAIN" }; break;
                     }
-                    var secondOpeningDraw = state.TurnNumber == 2 && player == state.OpeningSecondActionPlayerId;
+                    var secondOpeningDraw = IsSecondActionPlayersFirstTurn(state);
                     if (state.TurnStartStep == "DRAW" && secondOpeningDraw
                         && CityOpeningRules.Rule(state) == OpeningRules.S5CityMode2)
                     {

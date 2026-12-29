@@ -259,6 +259,7 @@ public sealed partial class MatchSession
             ActivePlayerId = activePlayerId,
             TurnPlayerId = activePlayerId,
             TurnNumber = 1,
+            PlayerTurnsStarted = null,
             Status = MatchStatuses.InProgress,
             Phase = MatchPhases.Mulligan,
             TimingState = TimingStates.Mulligan,

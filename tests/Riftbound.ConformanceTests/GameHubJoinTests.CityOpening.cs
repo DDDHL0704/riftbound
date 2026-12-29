@@ -224,10 +224,7 @@ public sealed partial class GameHubJoinTests
         await run.Cold();
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task CityOpeningInsightUsesSharedObservedCardPermissionInsteadOfBypassingIt(bool banish)
+    private static async Task<MatchState> CityOpeningWithNocturneOnTop()
     {
         var run = await CityRun.Create(OpeningRules.S5CityMode2, false);
         var (deck, reserve) = await CityDeck(nightmare: true);
@@ -249,7 +246,46 @@ public sealed partial class GameHubJoinTests
             locations[top] = new(second, "MAIN_DECK"); locations[exchanged] = new(second, "HAND");
         }
         zones[second] = zones[second] with { MainDeck = new[] { top }.Concat(zones[second].MainDeck.Where(id => id != top)).ToArray() };
-        var session = new MatchSession(run.State with { PlayerZones = zones, ObjectLocations = locations }, new CoreRuleEngine(), NoopMatchJournal.Instance);
+        return run.State with { PlayerZones = zones, ObjectLocations = locations };
+    }
+
+    [Fact]
+    public async Task CityOpeningInsightFromLegacySaveCanResumeWithoutPlayerCounts()
+    {
+        var initial = await CityOpeningWithNocturneOnTop();
+        var first = initial.TurnPlayerId;
+        var second = initial.OpeningSecondActionPlayerId!;
+        Assert.Equal(1, initial.PlayerTurnsStarted![first]);
+        var session = new MatchSession(initial with { PlayerTurnsStarted = null }, new CoreRuleEngine(), NoopMatchJournal.Instance);
+        var end = new EndTurnCommand();
+        var result = await session.SubmitAsync(first, "old-end", end, CityRaw(end), default);
+        Assert.True(result.Accepted, result.ErrorMessage);
+        var pending = Assert.IsType<RuleChoiceContinuation>(result.State.PendingRuleChoice);
+        Assert.Equal("DECK_OBSERVATION_BANISH", pending.Request.Kind);
+        // 旧档的预览也没有个人计数，续开时必须重新问出同一个问题。
+        var saved = result.State with { PlayerTurnsStarted = null, PendingRuleChoice = pending with {
+            Request = pending.Request with { Preview = pending.Request.Preview! with { PlayerTurnsStarted = null } } } };
+        var resumed = Assert.IsType<MatchState>(ResumedMatchState.In("old-city-insight", saved));
+        var game = new VenBasicFlowSpellTests.Driver(resumed);
+        await game.Act(second, new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", ["KEEP"]));
+        Assert.Equal("S5_OPENING_INSIGHT", game.State.PendingCardChoice!.ChoiceWindow);
+        await game.ColdCheckpoint();
+        var choice = game.State.PendingCardChoice!;
+        await game.Act(second, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, []));
+        Assert.Null(game.State.PlayerTurnsStarted);
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CityOpeningInsightUsesSharedObservedCardPermissionInsteadOfBypassingIt(bool banish)
+    {
+        var initial = await CityOpeningWithNocturneOnTop();
+        var first = initial.TurnPlayerId;
+        var second = initial.OpeningSecondActionPlayerId!;
+        var top = initial.PlayerZones[second].MainDeck[0];
+        var session = new MatchSession(initial, new CoreRuleEngine(), NoopMatchJournal.Instance);
         var end = new EndTurnCommand();
         var result = await session.SubmitAsync(first, "city-observation-end", end, CityRaw(end), default);
         Assert.True(result.Accepted, result.ErrorMessage);
