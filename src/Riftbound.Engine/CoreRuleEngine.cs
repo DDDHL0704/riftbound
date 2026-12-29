@@ -3404,10 +3404,14 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             && !AdditionalCostPlayLocationAllowed(state, behavior, destination, plan.DestroyedAdditionalCostTargetObjectIds)) {
             var afterCosts = state with { PlayerZones = playerZones, CardObjects = cardObjects,
                 ObjectLocations = ReconcileObjectLocations(objectLocations, playerZones), PlayerExperience = playerExperience };
-            if (IsAmbushPlayMode(command.Mode) && !AmbushLocationAllowed(afterCosts, intent.PlayerId, behavior, destination)
+            // 822.3.a：效果打出也要复核落点，失去伏击权限后仍可用其他落点许可。
+            if (!AmbushLocationAllowed(afterCosts, intent.PlayerId, behavior, destination)
+                    && (IsAmbushPlayMode(command.Mode) || !OtherBattlefieldPermission(afterCosts, intent.PlayerId, behavior, destination, plan.OptionalCosts))
                 || !CardPermissionKeywordRules.EvaluatePlayTiming(afterCosts, intent.PlayerId,
                     AmbushTimingBehavior(afterCosts, intent.PlayerId, behavior, destination)).IsAllowed)
-                return RejectWithCorePrompts(state, "费用支付后伏击的入场位置或反应权限已不合法。", ErrorCodes.InvalidTarget);
+                throw new InvalidAfterPayment(new GameEvent(AmbushCancelled, "伏击取消：费用支付后入场位置或反应权限已失效",
+                    new Dictionary<string, object?> { ["playerId"] = intent.PlayerId, ["destination"] = command.Destination }),
+                    "费用支付后伏击的入场位置或反应权限已不合法。");
         }
 
         ReturnSourceStolenEquipmentForMissingSources(playerZones, cardObjects, events);
@@ -3590,12 +3594,16 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             objectLocations = ReconcileObjectLocations(objectLocations, playerZones);
         }
 
+        InvalidAfterPayment CancelAssembly(string reason) => new(new GameEvent(AssemblyCancelled, reason,
+            new Dictionary<string, object?> { ["playerId"] = intent.PlayerId, ["sourceObjectId"] = command.SourceObjectId,
+                ["targetObjectId"] = command.TargetObjectId }));
+
         if (!IsObjectOnField(playerZones, command.TargetObjectId)
             || !cardObjects.TryGetValue(command.TargetObjectId, out var survivor)
             || survivor.ObjectGeneration != targetState.ObjectGeneration || !FieldObjectTypeRules.IsVisibleUnit(survivor))
-            throw new InvalidAssemblyTarget("装配取消：目标已离场");
+            throw CancelAssembly("装配取消：目标已离场");
         if (!SourceObjectControlledByPlayerOrLegacyOwned(survivor, intent.PlayerId))
-            throw new InvalidAssemblyTarget("装配取消：目标不再是友方单位");
+            throw CancelAssembly("装配取消：目标不再是友方单位");
 
         var nextState = state with
         {
@@ -15478,17 +15486,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         if (!UsesDeclaredMovementDestination(behavior) && !string.IsNullOrWhiteSpace(destination)
             && (behavior.StandbyPlayFrom is null && !behavior.PlaysSourceToBaseAsUnit && !IsDeployedEquipment(behavior)
                     && !(behavior.PlaysSourceToBaseAsEquipment && IsForcedEffectPlayDestination(state, intent.PlayerId, destination))
-                || !IsPlayCardUnitBattlefieldDestinationAllowed(state, intent.PlayerId, destination)
-                && !DeployedEquipmentDestinationAllowed(state, behavior, destination)
-                && !ambush && !AdditionalCostPlayLocationAllowed(state, behavior, destination, destroyedAdditionalCostTargetObjectIds)
-                && !OpenBattlefieldPlayAllowed(state, intent.PlayerId, behavior, destination)
-                && !EnemyControlledBattlefieldPlayAllowed(state, intent.PlayerId, behavior, destination)
-                && !AloneEnemyBattlefieldPlayAllowed(state, intent.PlayerId, behavior, destination)
-                    && !GrantedUnitPlayBattlefieldAllowed(state, intent.PlayerId, behavior, destination)
-                && !PaidBattlefieldUnitPlayDestination(optionalCosts, destination)
-                && !RengarAttackingBattlefieldPlayAllowed(state, intent.PlayerId, behavior, destination)
-                && !IsForcedEffectPlayDestination(state, intent.PlayerId, destination)
-                && !IsAttackDeckPlayDestination(state, intent.PlayerId, destination) && behavior.StandbyPlayFrom is null)) {
+                || !ambush && !AdditionalCostPlayLocationAllowed(state, behavior, destination, destroyedAdditionalCostTargetObjectIds)
+                    && !OtherBattlefieldPermission(state, intent.PlayerId, behavior, destination, optionalCosts))) {
             rejection = Reject(state, "所选入场位置没有当前有效的出牌权限。", ErrorCodes.InvalidTarget);
             return false;
         }
