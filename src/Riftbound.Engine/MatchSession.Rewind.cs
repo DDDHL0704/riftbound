@@ -8,7 +8,7 @@ public sealed partial class MatchSession
 {
     public bool RewindAllowed => options.RewindAllowed;
 
-    private sealed record RewindPoint(RewindTargetDto Target, MatchState Before, long BeforeTick,
+    private sealed record RewindPoint(RewindTargetDto Target, MatchState Before,
         bool Selectable, string? ActorDescription);
     private sealed record RewindFrame(MatchState State, long TickOffset, RewindRequestDto? Request,
         ImmutableSortedDictionary<long, RewindPoint> Points)
@@ -151,7 +151,7 @@ public sealed partial class MatchSession
                         ? RewindTargetKinds.UndoRewind
                         : RewindTargetKinds.Action
                 };
-                points = points.Add(step, new RewindPoint(target, state, startedTick,
+                points = points.Add(step, new RewindPoint(target, state,
                     !isControl || commandType == CommandTypes.AcceptRewind, actorDescription));
             }
             reuseOrdinaryPromptCache = !isControl

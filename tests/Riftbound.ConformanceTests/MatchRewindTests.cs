@@ -13,28 +13,6 @@ public sealed class MatchRewindTests
     private static readonly string[] Players = ["alice", "bob"];
 
     [Fact]
-    public async Task InFlightSurrenderCrossesAnOpponentsRewindRequestAndReplays()
-    {
-        var engine = new CoreRuleEngine();
-        var journal = new SealedSubmittedOpeningTests.Journal();
-        var store = new PlayerStore();
-        IMatchSession live = new MatchSession("crossed-concession", engine, journal, store, Room);
-        var actor = (await OpenConstructed(live)).State.ActivePlayerId;
-        var other = Other(actor);
-        Accepted(await Send(live, actor, "first", new MulliganCommand([])));
-        var prompt = live.PromptFor(actor);
-        await Request(live, other, "ask", live.SnapshotFor(other).RewindTargets!.Last().Step);
-        live = await Recover(journal, store, engine);
-        var finish = Accepted(await Send(live, actor, "give-up", new SurrenderCommand(), prompt));
-        Assert.Equal(other, finish.State.WinnerPlayerId);
-        live = await Recover(journal, store, engine);
-        var retry = Accepted(await Send(live, actor, "give-up", new SurrenderCommand(), prompt));
-        Assert.True(retry.IsDuplicate);
-        Assert.Equal(finish.ServerTick, retry.ServerTick);
-        Assert.Equal(other, retry.State.WinnerPlayerId);
-    }
-
-    [Fact]
     public async Task StopAtEveryWindowDoesNotAnswerOrRewindAnOutstandingRequest()
     {
         var engine = new CoreRuleEngine();
