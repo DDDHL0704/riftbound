@@ -1408,31 +1408,32 @@ export class GameClient {
   }
 
   /** Tournaments newest first, 20 at a time; `status` is Registration, Running or Finished, or every one when absent. */
-  listTournaments(status?: string, cursor?: string) {
+  listTournaments(status?: string, cursor?: string | null) {
     return this.tournamentCall<TournamentList>("ListTournaments", status ?? null, cursor ?? null);
   }
 
   /**
    * What the lobby shows: every tournament taking entries or under way, newest first, then the `finished` latest that
    * are over. The next page is asked for at once, as the server knows a cursor only while its tournament keeps its
-   * status. Null when nothing could be read.
+   * status. Null when any of it could not be read: the lobby then keeps the list it has until the next notice.
    */
   async lobbyTournaments(finished: number): Promise<TournamentSummary[] | null> {
     const every = async (status: string) => {
       const all: TournamentSummary[] = [];
-      let page = await this.listTournaments(status);
-      if (!page) return null;
-      for (;;) {
+      for (let cursor: string | null | undefined; ; ) {
+        const page = await this.listTournaments(status, cursor);
+        if (!page) return null;
         all.push(...page.tournaments);
-        page = page.hasMore && page.nextCursor ? await this.listTournaments(status, page.nextCursor) : null;
-        if (!page) return all;
+        if (!page.hasMore || !page.nextCursor) return all;
+        cursor = page.nextCursor;
       }
     };
     const [open, running, over] = await Promise.all([every("Registration"), every("Running"), this.listTournaments("Finished")]);
-    if (!open || !running) return null;
-    // One that starts between the two reads is in both.
-    const live = [...new Map([...open, ...running].map((t) => [t.id, t])).values()];
-    return [...live.sort((a, b) => b.createdAt.localeCompare(a.createdAt)), ...(over?.tournaments.slice(0, finished) ?? [])];
+    if (!open || !running || !over) return null;
+    // One that starts or ends between two of the reads is in both; the later status counts.
+    const live = new Map([...open, ...running].map((t) => [t.id, t]));
+    for (const { id } of over.tournaments) live.delete(id);
+    return [...[...live.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), ...over.tournaments.slice(0, finished)];
   }
 
   getTournament(id: string) {

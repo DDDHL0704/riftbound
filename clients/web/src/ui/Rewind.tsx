@@ -31,13 +31,15 @@ export function rewoundTo(t: RewindTarget, meId: string) {
 
 /**
  * The current game's steps, read when what needs them opens and again when their number or the last one changes, or
- * once this seat is back after a drop; null until they are here.
+ * once this seat is back after a drop; null until they are here. An older list is not shown: a click on it would ask
+ * for a step that is gone, and a request for a new one could not be read.
  */
 function useTargets({ session, snapshot, rewindList }: ClientState) {
   const game = gameOf(snapshot);
   useEffect(() => void client.readRewindTargets(), [session, game, snapshot?.rewindTargetCount, snapshot?.lastRewindTargetStep]);
   if (rewindList === "failed") return rewindList;
-  return rewindList?.gameNumber === game ? rewindList.targets : null;
+  const targets = rewindList?.gameNumber === game ? rewindList.targets : undefined;
+  return targets && targets.length === snapshot?.rewindTargetCount && targets.at(-1)?.step === snapshot.lastRewindTargetStep ? targets : null;
 }
 
 const Unread = () => (
@@ -52,12 +54,13 @@ const Unread = () => (
 /** The pending request: the asker can take it back, the other player answers it. */
 export function RewindRequestBar({ req, state, prompt, meId }: { req: RewindRequest; state: ClientState; prompt: Prompt | null; meId: string }) {
   const targets = useTargets(state);
+  const target = targets === "failed" ? undefined : targets?.find((t) => t.step === req.targetStep);
   const mine = req.requesterPlayerId === meId;
   const send = (cmdType: string) => void client.submit({ cmdType, requestStep: req.requestStep });
   return (
     <div className="panel rewind-bar">
       <p className="panel__title">{mine ? "等待对手同意回退" : "对手请求回退"}</p>
-      {targets === "failed" ? <Unread /> : <p className="rewind-bar__to">{asked(targets?.find((t) => t.step === req.targetStep), meId)}</p>}
+      {targets === "failed" ? <Unread /> : <p className="rewind-bar__to">{asked(target, meId)}</p>}
       <div className="tempo">
         {mine
           ? offered(prompt, "CANCEL_REWIND") && (
@@ -67,8 +70,9 @@ export function RewindRequestBar({ req, state, prompt, meId }: { req: RewindRequ
             )
           : (
               <>
+                {/* Agreed to only once it can be read what is asked. */}
                 {offered(prompt, "ACCEPT_REWIND") && (
-                  <button className="btn btn--primary btn--small" onClick={() => send("ACCEPT_REWIND")}>
+                  <button className="btn btn--primary btn--small" disabled={!target} onClick={() => send("ACCEPT_REWIND")}>
                     同意
                   </button>
                 )}

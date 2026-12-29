@@ -35,9 +35,20 @@ test("every open and running tournament is listed, however many pages, then the 
   assert.equal(asked.filter(([status]) => status === "Finished").length, 1);
 });
 
-test("a tournament that starts between the two reads is listed once, and nothing is shown for a list that could not be read", async () => {
+test("a page that cannot be read calls the whole reading off", async () => {
+  const { client } = on({ Registration: many("Registration", 24), Running: [], Finished: [] });
+  const call = client.tournamentCall;
+  // The 20th is called off meanwhile: the server no longer knows the cursor.
+  client.tournamentCall = (method, status, cursor) => (cursor ? Promise.resolve(null) : call(method, status, cursor));
+  assert.equal(await client.lobbyTournaments(3), null);
+  assert.equal(await on({ Registration: [], Running: [] }).client.lobbyTournaments(3), null);
+});
+
+test("a tournament that starts or ends between two reads is listed once, and nothing is shown for a list that could not be read", async () => {
   const started = cup("Registration", 9);
   const { client } = on({ Registration: [started], Running: [{ ...started, status: "Running" }], Finished: [] });
   assert.deepEqual((await client.lobbyTournaments(3)).map((t) => t.status), ["Running"]);
+  const over = { ...started, status: "Finished" };
+  assert.deepEqual((await on({ Registration: [], Running: [{ ...started, status: "Running" }], Finished: [over] }).client.lobbyTournaments(3)).map((t) => t.status), ["Finished"], "one that ends between them as well");
   assert.equal(await on({ Running: [], Finished: [] }).client.lobbyTournaments(3), null);
 });
