@@ -7,9 +7,15 @@ public static class ResumedMatchState
     public static MatchState? In(string roomId, MatchState saved)
     {
         if (MatchRecoveryValidator.ValidateStackForProjection(saved).Any()) return null;
-        var state = Renew(saved);
-        if (saved.PendingRuleChoice is not { } pending) return state;
-        return CoreRuleEngine.AskRuleChoiceAgain(pending, saved.Tick, Renew) is { } choice ? CoreRuleEngine.ResumeBeside(state, choice) : null;
+        if (saved.PendingRuleChoice is not { } pending) return Renew(saved);
+        if (!CoreRuleEngine.HasRuleChoiceCheckpoint(saved, pending)) return null;
+        var origin = Renew(pending.Origin);
+        if (MatchRecoveryValidator.ValidateComponentStateAndViews(origin).Count != 0) return null;
+        if (CoreRuleEngine.AskRuleChoiceAgain(pending, origin, Renew) is { } choice
+            && CoreRuleEngine.ResumeBeside(Renew(saved), choice) is { } continued) return continued;
+
+        // Only a change of rules can invalidate a legitimate answer. Restart the whole instruction, including its payments.
+        return pending.Origin.RuleInputs is { } previous && !RuleInputIdentity.IsCurrent(previous) ? origin : null;
 
         MatchState Renew(MatchState old) => old with
         {
