@@ -270,13 +270,25 @@ public sealed class BattlefieldCardScopeTests
     private static bool OffersMaduli(MatchState state) => ResolutionResult.BuildPrompts(state)["P1"].Candidates!
         .Any(c => c.Action == CommandTypes.ActivateAbility && c.Enabled && c.Sources!.Any(s => s.Id == "MADULI"));
 
+    private static async Task AssertPaidWithoutMoving(MatchState state)
+    {
+        Assert.True(OffersMaduli(state));
+        var game = new VenBasicFlowSpellTests.Driver(state);
+        await game.Act("P1", new ActivateAbilityCommand("MADULI", Maduli, ["BF"]));
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        await game.Top();
+        Assert.Contains("MADULI", game.State.PlayerZones["P1"].Base);
+        Assert.Contains(game.Events(), e => e.Event.Kind == "ABILITY_NO_EFFECT"
+            && Equals(e.Event.Payload["reason"], "INSUFFICIENT_POWER"));
+        await game.Replay();
+    }
+
     [Fact]
     public async Task MaduliUsesArmamentForPromptPaymentAndMovement()
     {
         var state = await MaduliPosition("OGN·297/298", 6);
         var command = new ActivateAbilityCommand("MADULI", Maduli, ["BF"]);
-        Assert.False(OffersMaduli(state));
-        await Reject(state, "P1", command);
+        await AssertPaidWithoutMoving(state);
         state = Arm(state, "MADULI");
         Assert.True(OffersMaduli(state));
         var activated = await Act(state, "P1", command);
@@ -292,9 +304,8 @@ public sealed class BattlefieldCardScopeTests
     {
         var state = await MaduliPosition("OGN·294/298", 5);
         Assert.Equal(6, CoreRuleEngine.ResolveCurrentFieldUnitPower(state, state.CardObjects["ENEMY"]));
-        Assert.False(OffersMaduli(state));
+        await AssertPaidWithoutMoving(state);
         var command = new ActivateAbilityCommand("MADULI", Maduli, ["BF"]);
-        await Reject(state, "P1", command);
         var activated = await Act(Arm(state, "MADULI"), "P1", command);
         var resolved = await Top(activated.State);
         var move = Assert.Single(resolved.Events, e => e.Kind == "UNIT_MOVED_TO_BATTLEFIELD");
