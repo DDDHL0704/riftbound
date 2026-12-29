@@ -416,7 +416,7 @@ export function Battlefield(props: BattlefieldProps) {
   const mine = bf.unitsBySide[meId] ?? [];
   const theirs = oppId ? bf.unitsBySide[oppId] ?? [] : [];
   const owner = bf.controllerId === meId ? "me" : bf.controllerId ? "opp" : "none";
-  const isLegal = legal.has(bf.battlefieldObjectId) || legal.has(`BATTLEFIELD:${bf.battlefieldObjectId}`);
+  const isLegal = mark !== "picked" && (legal.has(bf.battlefieldObjectId) || legal.has(`BATTLEFIELD:${bf.battlefieldObjectId}`));
   const status = bf.contested ? "争夺中" : owner === "me" ? "你控制" : owner === "opp" ? "对手控制" : "无人控制";
   const scoredBy = scoredByOf(bf);
   // Standby slots: the owner sees which card is there, everyone else only a face-down card.
