@@ -3234,7 +3234,8 @@ internal static partial class ActionPromptBuilder
         }
         if (CoreRuleEngine.CanActivateOrdinaryPowerAbility(state, playerId))
         {
-            var pool = PaymentCostRules.PowerPoolForPurpose(state.RunePools.GetValueOrDefault(playerId, RunePool.Empty), PowerPaymentPurpose.Other);
+            var pool = PaymentCostRules.PowerPoolForPurpose(state.RunePools.GetValueOrDefault(playerId, RunePool.Empty),
+                CoreRuleEngine.PowerPurposeForActivatedAbility(cardObject));
             foreach (var grant in CoreRuleEngine.TemporaryActivations(state, playerId, cardObject))
             {
                 var definition = CoreRuleEngine.TemporaryActivationDefinition(grant)!;
