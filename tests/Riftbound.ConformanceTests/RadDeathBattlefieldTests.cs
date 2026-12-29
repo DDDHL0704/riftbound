@@ -139,17 +139,10 @@ public sealed class RadDeathBattlefieldTests
         var game = new Driver(state);
         await Destroy(game);
         Assert.Null(game.State.PendingRuleChoice);
-        Assert.Equal(2, game.State.TriggerQueue.Count);
-        Assert.Equal(new[] { "P1", "P2" }, game.State.TriggerQueue.Select(t => t.ControllerId).Order(StringComparer.Ordinal));
-        for (var i = 0; i < 8 && (game.State.TriggerQueue.Count > 0 || game.State.StackItems.Count > 0); i++)
-        {
-            if (game.State.TriggerQueue.Count > 0)
-            {
-                var player = game.State.ActivePlayerId!;
-                await game.Act(player, new OrderTriggersCommand(OrderedTriggerIds: game.State.TriggerQueue.Select(t => t.TriggerId).ToArray()));
-            }
-            else await game.Top();
-        }
+        Assert.Empty(game.State.TriggerQueue);
+        Assert.Equal(new[] { "P1", "P2" }, game.State.StackItems.Select(t => t.ControllerId));
+        await game.Top();
+        await game.Top();
         Assert.Single(game.State.PlayerZones["P1"].Base, id => game.State.CardObjects[id].Tags.Contains(CardObjectTags.MinionTokenFamily));
         Assert.Single(game.State.PlayerZones["P2"].Base, id => game.State.CardObjects[id].Tags.Contains(CardObjectTags.MinionTokenFamily));
         await game.Replay();

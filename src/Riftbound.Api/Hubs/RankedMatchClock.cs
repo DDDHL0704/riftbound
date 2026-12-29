@@ -185,7 +185,7 @@ public sealed class RankedMatchClock : BackgroundService
 
     private async Task CheckRoomAndPublishAsync(MatchSession session, CancellationToken cancellationToken)
     {
-        RankedMatchCheck? check = null;
+        Task? publishing = null;
         try
         {
             using (var accounts = sessions.AccountOperations.TryBegin(session.Players.ToArray()))
@@ -193,8 +193,8 @@ public sealed class RankedMatchClock : BackgroundService
                 if (accounts is null) return;
                 using var room = sessions.RoomOperations.TryBegin(session.RoomId);
                 if (room is null) return;
-                // Locks cover only the deadline decision and its durable state transition.
-                check = await CheckRoomAsync(session, cancellationToken, publishPresence: true).ConfigureAwait(false);
+                var check = await CheckRoomAsync(session, cancellationToken, publishPresence: true).ConfigureAwait(false);
+                if (check is not null) publishing = PublishSafelyAsync(check);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -210,7 +210,7 @@ public sealed class RankedMatchClock : BackgroundService
         }
 
         // A persisted verdict owns the room state. Slow client or lobby pushes must not hold its check slot.
-        if (check is not null) await PublishSafelyAsync(check).ConfigureAwait(false);
+        if (publishing is not null) await publishing.ConfigureAwait(false);
     }
 
     internal RankedClockDto? ViewFor(IMatchSession session) =>
@@ -230,7 +230,7 @@ public sealed class RankedMatchClock : BackgroundService
 
     internal void ForgetRoom(string roomId) => connections.StopWatchingRoom(roomId);
 
-    // The caller holds the affected accounts and room locks. Returned messages are sent only after releasing them.
+    // The caller starts the writes in decision order and releases both locks before awaiting delivery.
     internal async Task<RankedMatchCheck?> CheckRoomAsync(MatchSession session, CancellationToken cancellationToken,
         bool publishPresence = false)
     {
@@ -322,18 +322,20 @@ public sealed class RankedMatchClock : BackgroundService
         try
         {
             if (check.Closure is { } closure)
-                await GameHub.PublishRoomClosedAsync(clients, connections, publicMatches, lobby, check.Players, closure)
+                await GameHub.PublishRoomClosedAsync(clients, connections, publicMatches, lobby, check.Players, closure, logger)
                     .ConfigureAwait(false);
             else if (check.Resolution is { } resolution)
             {
-                await GameHub.PublishResolutionAsync(clients, resolution).ConfigureAwait(false);
-                await adjudication.PublishRankedResultAsync(check.RoomId).ConfigureAwait(false);
-                await GameHub.RefreshRoomPresenceAsync(lobby, clients, check.Players).ConfigureAwait(false);
+                await Task.WhenAll(
+                    GameHub.PublishResolutionAsync(clients, resolution, logger: logger),
+                    adjudication.PublishRankedResultAsync(check.RoomId),
+                    GameHub.RefreshRoomPresenceAsync(lobby, clients, check.Players, logger)).ConfigureAwait(false);
             }
             else if (check.Snapshots is { } snapshots)
             {
+                await using var sends = new ClientSends(logger);
                 foreach (var (player, snapshot) in snapshots)
-                    await GameHub.PublishSnapshotAsync(clients, check.RoomId, player, snapshot).ConfigureAwait(false);
+                    sends.Start(() => GameHub.PublishSnapshotAsync(clients, check.RoomId, player, snapshot));
             }
         }
         catch (Exception exception)
