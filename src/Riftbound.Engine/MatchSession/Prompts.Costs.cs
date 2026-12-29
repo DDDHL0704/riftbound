@@ -1488,8 +1488,8 @@ internal static partial class ActionPromptBuilder
             ["drawCount"] = choice.DrawCount,
             ["maxCount"] = choice.MaxCount,
             ["reason"] = choice.Reason,
-            ["sourceObjectId"] = choice.LastBreathDraw is null && choice.StandbyObserver is null ? choice.SourceObjectId
-                : ResolutionResult.VisibleObjectIdForViewer(state, choice.SourceObjectId, playerId),
+            // 等待方也会收到这份提示，来源可能已在响应中回手（128.2）。
+            ["sourceObjectId"] = ResolutionResult.VisiblePublicSkillSourceObjectIdForViewer(state, choice.SourceObjectId, playerId),
             ["effectKind"] = choice.EffectKind,
             ["serverHandChoiceState"] = ownChoice ? "PENDING" : "WAITING"
         };

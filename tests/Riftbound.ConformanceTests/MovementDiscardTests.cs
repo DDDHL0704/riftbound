@@ -169,6 +169,38 @@ public sealed class MovementDiscardTests
     }
 
     [Fact]
+    public async Task WaitingForDiscardDoesNotIdentifyTheMerchantReturnedInResponse()
+    {
+        const string merchant = "RETURNED-MERCHANT-47";
+        var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), merchant, Merchant, "P1", "BATTLEFIELD", "BF");
+        state = RadGearTestPosition.Put(state, "RETURN", "OGN·104/298", "P1", "HAND");
+        state = RadGearTestPosition.Put(state, "DISCARD", "OGN·004/298", "P1", "HAND");
+        var game = new VenBasicFlowSpellTests.Driver(state);
+        await game.Act("P1", new MoveUnitCommand(merchant, "BATTLEFIELD", "BASE", []));
+        Assert.Equal(merchant, Assert.Single(game.State.StackItems).SourceObjectId);
+        await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", [merchant]));
+        await game.Top();
+        Assert.Contains(merchant, game.State.PlayerZones["P1"].Hand);
+        await game.Top();
+
+        var choice = Assert.IsType<PendingHandChoiceState>(game.State.PendingHandChoice);
+        Assert.Equal(merchant, game.PromptFor("P1").View!.Metadata!["sourceObjectId"]);
+        Assert.Contains(merchant, choice.LegalObjectIds);
+        var waiting = game.PromptFor("P2");
+        Assert.False(waiting.Actionable);
+        Assert.Equal("HIDDEN", waiting.View!.Metadata!["sourceObjectId"]);
+        Assert.DoesNotContain(merchant, JsonSerializer.Serialize(waiting));
+        foreach (var snapshot in new[] { game.SnapshotFor("P2"), ResolutionResult.BuildSpectatorSnapshot(game.State) })
+            Assert.Equal("HIDDEN", JsonSerializer.SerializeToElement(snapshot.Timing["pendingHandChoice"])
+                .GetProperty("sourceObjectId").GetString());
+
+        await game.Act("P1", new ChooseHandCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["DISCARD"]));
+        Assert.Contains(merchant, game.State.PlayerZones["P1"].Hand);
+        Assert.Contains("DISCARD", game.State.PlayerZones["P1"].Graveyard);
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task PendingDiscardDoesNotAllowOtherActionsOrExposePrivateCards()
     {
         var opened = await Top((await MovementObserverAuditTests.Move(Position(),"BASE:P2")).State);

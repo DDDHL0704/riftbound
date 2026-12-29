@@ -2387,8 +2387,7 @@ public sealed partial record ResolutionResult(
             ["requiredCount"] = choice.RequiredCount,
             ["maxCount"] = choice.MaxCount,
             ["reason"] = choice.Reason,
-            ["sourceObjectId"] = choice.MovementObserver is null && choice.LastBreathDraw is null && choice.LegendDiscardDraw is null && choice.StandbyObserver is null ? choice.SourceObjectId
-                : VisibleObjectIdForViewer(state, choice.SourceObjectId, viewerPlayerId),
+            ["sourceObjectId"] = VisiblePublicSkillSourceObjectIdForViewer(state, choice.SourceObjectId, viewerPlayerId),
             ["effectKind"] = choice.EffectKind,
             ["choiceState"] = ownChoice ? "PENDING_CHOICE" : "WAITING_FOR_CHOICE"
         };
