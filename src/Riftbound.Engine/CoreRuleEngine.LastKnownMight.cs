@@ -99,46 +99,26 @@ public sealed partial class CoreRuleEngine
             might, frame, i.Id, i.Origin) { Repetition = repetition })).ToArray();
     }
 
-    internal static LastBreathMightContext? PublicLastBreathMight(LastBreathMightContext? context)
-        => context is null ? null : context with { Repetition = null };
+    internal static string LastBreathMightTriggerSuffix(LastBreathMightContext context)
+        => $":{MatchStateHasher.HashValue(new { context.SourceObjectId, context.SourceGeneration, context.InstanceId })}{LastBreathOccurrenceSuffix(context.Repetition)}-{TriggerKinds.UnitLastBreathPowerfulDraw}";
 
-    private static string LastBreathMightTriggerSuffix(LastBreathMightContext context)
-        => $"{(context.Origin is null ? "" : ":" + context.InstanceId)}{LastBreathOccurrenceSuffix(context.Repetition)}-{context.SourceObjectId}-{TriggerKinds.UnitLastBreathPowerfulDraw}";
+    private static bool MatchesLastBreathMightTriggerSuffix(string id, LastBreathMightContext context)
+        => id.EndsWith(LastBreathMightTriggerSuffix(context), StringComparison.Ordinal)
+            || id.EndsWith($"{(context.Origin is null ? "" : ":" + context.InstanceId)}{LastBreathOccurrenceSuffix(context.Repetition)}-{context.SourceObjectId}-{TriggerKinds.UnitLastBreathPowerfulDraw}", StringComparison.Ordinal);
 
     internal static bool ValidLastBreathMightTriggerIdentity(TriggerQueueItemState item)
         => item.LastBreathMight is not { } context || item.SourceCardNo == context.CardNo
             && item.TriggeredByEventKind == "UNIT_DESTROYED"
             && item.TriggerId.StartsWith("TRIGGER-death-", StringComparison.Ordinal)
-            && item.TriggerId.EndsWith(LastBreathMightTriggerSuffix(context), StringComparison.Ordinal)
+            && MatchesLastBreathMightTriggerSuffix(item.TriggerId, context)
             && (context.Repetition is not null || !item.TriggerId.Contains(":occurrence-", StringComparison.Ordinal));
 
     internal static bool ValidLastBreathMightStackIdentity(StackItemState item)
         => item.LastBreathMight is not { } context || item.CardNo == context.CardNo
             && item.StackItemId.StartsWith("ordered-TRIGGER-death-", StringComparison.Ordinal)
-            && item.StackItemId.EndsWith(LastBreathMightTriggerSuffix(context), StringComparison.Ordinal)
+            && MatchesLastBreathMightTriggerSuffix(item.StackItemId, context)
             && (context.Repetition is not null || !item.StackItemId.Contains(":occurrence-", StringComparison.Ordinal))
             && item.TargetObjectIds.Count == 0 && item.TargetGenerations is null;
-
-    internal static bool ValidLastBreathMightFrame(LastBreathMightContext context)
-    {
-        try {
-            if (context.Repetition is not null) return false;
-            // The standalone public frame has no match clock. The latest tick it names stands in for one, because a copy
-            // receipt and the face history of a card are checked against the clock.
-            var state = MightFrameState(context.Frame) with { Tick = context.Frame.CardObjects.Values
-                .SelectMany(card => card.CopyFaceTransitions ?? []).Select(change => change.Tick)
-                .Append(context.Origin?.CapturedTick ?? 0).Max() };
-            if (!state.CardObjects.TryGetValue(context.SourceObjectId, out var before)) return false;
-            var cards = new Dictionary<string, CardObjectState>(state.CardObjects, StringComparer.Ordinal);
-            if (IsTokenObject(before)) cards.Remove(before.ObjectId);
-            else if (PrintedCardFactory.TryRestoreOutsidePlay(before, before.OwnerId ?? context.ControllerId, out var departed))
-                cards[before.ObjectId] = departed with { ObjectGeneration = before.ObjectGeneration + 1 };
-            else return false;
-            return ValidLastBreathMightContext(state with { CardObjects = cards }, context,
-                TriggerKinds.UnitLastBreathPowerfulDraw, context.SourceObjectId, context.ControllerId);
-        } catch (Exception error) when (error is ArgumentException or InvalidOperationException or KeyNotFoundException
-            or NullReferenceException or OverflowException) { return false; }
-    }
 
     internal static bool ValidLastBreathMightContext(MatchState state, LastBreathMightContext context,
         string effect, string source, string controller)

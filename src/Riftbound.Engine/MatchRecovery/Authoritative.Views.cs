@@ -275,21 +275,16 @@ public static partial class MatchRecoveryValidator
 
     private static void ValidateLastBreathMightPayload(object? payload, string? effect, List<string> errors)
     {
-        var context = ReadLastBreathMightView(payload);
-        if (effect == TriggerKinds.UnitLastBreathPowerfulDraw || context is not null)
-            if (context is null || effect != TriggerKinds.UnitLastBreathPowerfulDraw || !CoreRuleEngine.ValidLastBreathMightFrame(context))
-                errors.Add("invalid public captured last-breath Might");
+        if (effect == TriggerKinds.UnitLastBreathPowerfulDraw
+            ? !TryReadObjectInt(payload, "lastBreathMight", out var might) || might < CoreRuleEngine.PowerfulUnitPowerThreshold
+            : TryReadObjectValue(payload, "lastBreathMight", out _))
+            errors.Add("invalid public captured last-breath Might");
     }
 
-    private static LastBreathMightContext? ReadLastBreathMightView(object? payload)
-    {
-        try {
-            var json = JsonSerializer.SerializeToElement(payload);
-            return json.ValueKind == JsonValueKind.Object && json.TryGetProperty("lastBreathMight", out var raw)
-                && raw.ValueKind != JsonValueKind.Null
-                ? raw.Deserialize<LastBreathMightContext>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) : null;
-        } catch (JsonException) { return null; }
-    }
+    // The authoritative frame contains other cards. Only the historical Might is public.
+    private static bool MatchesLastBreathMightView(object? payload, LastBreathMightContext? expected)
+        => expected is null ? !TryReadObjectValue(payload, "lastBreathMight", out _)
+            : TryReadObjectInt(payload, "lastBreathMight", out var might) && might == expected.Might;
 
     private static void ValidateLastBreathMightStackViews(IReadOnlyList<object?> payloads,
         MatchState authority, List<string> errors, string label)
@@ -298,7 +293,7 @@ public static partial class MatchRecoveryValidator
         {
             TryReadObjectString(payload, "stackItemId", out var id);
             var expected = authority.StackItems.FirstOrDefault(i => i.StackItemId == id);
-            if (MatchStateHasher.HashValue(ReadLastBreathMightView(payload)) != MatchStateHasher.HashValue(CoreRuleEngine.PublicLastBreathMight(expected?.LastBreathMight)))
+            if (!MatchesLastBreathMightView(payload, expected?.LastBreathMight))
                 errors.Add($"{label} captured last-breath Might differs from authoritative state");
         }
     }
@@ -471,6 +466,8 @@ public static partial class MatchRecoveryValidator
                 var item = !queue && i < count ? state.StackItems[i] : null;
                 var captured = trigger?.TurnUnitPlayBoon is not null || item?.TurnUnitPlayBoon is not null
                     || trigger?.TurnUnitPlayDraw is not null || item?.TurnUnitPlayDraw is not null
+                    || trigger?.LastBreathMight is not null || item?.LastBreathMight is not null
+                    || trigger?.UnitEntryContext is not null || item?.UnitEntryContext is not null
                     || trigger?.NextUnitPlayGrant is not null || item?.NextUnitPlayGrant is not null
                     || trigger?.DelayedDestruction is not null || item?.DelayedDestruction is not null
                     || trigger?.DamageDestruction is not null || item?.DamageDestruction is not null

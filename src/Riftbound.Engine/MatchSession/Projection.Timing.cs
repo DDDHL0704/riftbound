@@ -176,11 +176,22 @@ public sealed partial record ResolutionResult
         return view;
     }
 
+    // 历史绑定只证明当时参与过征服，不能授权查看同一张牌现在的手牌或牌库编号。
+    internal static BattlefieldResolutionState VisibleBattlefieldResolution(
+        MatchState state, BattlefieldResolutionState resolution, string viewer)
+        => resolution with {
+            SourceObjectId = resolution.SourceObjectId is { } source
+                ? VisiblePublicSkillSourceObjectIdForViewer(state, source, viewer) : null,
+            ParticipantObjectIds = resolution.ParticipantObjectIds.Select(id =>
+                VisiblePublicSkillSourceObjectIdForViewer(state, id, viewer)).ToArray()
+        };
+
     private static Dictionary<string, object?> BuildBattlefieldResolutionSnapshotView(
         MatchState state,
         BattlefieldResolutionState resolution,
         string viewerPlayerId)
     {
+        resolution = VisibleBattlefieldResolution(state, resolution, viewerPlayerId);
         return new Dictionary<string, object?>
         {
             ["resolutionId"] = VisibleMetadataIdForViewer(state, resolution.ResolutionId, viewerPlayerId),
@@ -191,10 +202,8 @@ public sealed partial record ResolutionResult
             ["playerId"] = resolution.PlayerId,
             ["previousControllerId"] = resolution.PreviousControllerId,
             ["controllerId"] = resolution.ControllerId,
-            ["sourceObjectId"] = resolution.PublicObjectBindings?.Any(b => b.ObjectId == resolution.SourceObjectId) == true
-                ? resolution.SourceObjectId : VisibleObjectIdForViewer(state, resolution.SourceObjectId, viewerPlayerId),
-            ["participantObjectIds"] = resolution.ParticipantObjectIds.Select(id => resolution.PublicObjectBindings?.Any(b => b.ObjectId == id) == true
-                ? id : VisibleObjectIdForViewer(state, id, viewerPlayerId)).ToArray(),
+            ["sourceObjectId"] = resolution.SourceObjectId ?? string.Empty,
+            ["participantObjectIds"] = resolution.ParticipantObjectIds,
             ["relatedEventKinds"] = resolution.RelatedEventKinds
         };
     }
@@ -759,11 +768,25 @@ public sealed partial record ResolutionResult
             if ((start == 0 || !char.IsAsciiLetterOrDigit(text[start - 1]))
                 && (end == text.Length || !char.IsAsciiLetterOrDigit(text[end]))
                 && !InsideLongerObjectId(state.CardObjects.Keys, text, start, id)
+                && !IsIssuedTokenPrefix(state, text, end, id)
                 && (state.DepartedTokensThisTurn is null || !InsideLongerObjectId(state.DepartedTokensThisTurn.Keys, text, start, id)))
                 return start;
             cursor = end;
         }
         return -1;
+    }
+
+    // 换回合清空离场记录后，已发出的指示物序号仍能区分公开指示物与同前缀的手牌。
+    private static bool IsIssuedTokenPrefix(MatchState state, string text, int end, string id)
+    {
+        const string marker = "-TOKEN-";
+        if (!text.AsSpan(end).StartsWith(marker, StringComparison.Ordinal)
+            || state.LastTokenNumbers is null || !state.LastTokenNumbers.TryGetValue(id, out var last)) return false;
+        var digits = end + marker.Length;
+        var next = digits;
+        while (next < text.Length && char.IsAsciiDigit(text[next])) next++;
+        return next - digits >= 3 && int.TryParse(text.AsSpan(digits, next - digits), out var number)
+            && number > 0 && number <= last;
     }
 
     // 连字符既分隔 STACK 等复合编号，也连接公开指示物的来源编号和 TOKEN 序号。

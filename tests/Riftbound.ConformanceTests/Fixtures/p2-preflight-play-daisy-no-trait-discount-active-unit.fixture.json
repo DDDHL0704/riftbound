@@ -112,7 +112,7 @@
       {
         "kind": "PERMANENT_CONFIRMED",
         "payload": {
-          "stackItemId": "STACK-1-P1-UNIT-DAISY",
+          "stackItemId": "STACK-1-a03c8bb3865effe3c5a6b803084fb4a81a5400e1ea03157e6cd1215fd6adcb1c-PLAY",
           "controllerId": "P1",
           "sourceObjectId": "P1-UNIT-DAISY",
           "effectKind": "DAISY_READY_UNIT_WITH_DISTINCT_TRAIT_DISCOUNT"

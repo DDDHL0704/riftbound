@@ -158,7 +158,7 @@
       "clientIntentId": "heartsplit-revealed-hand-choice",
       "cmd": {
         "cmdType": "CHOOSE_CARDS",
-        "choiceId": "HAND-STACK-1-P1-UNIT-HEARTSPLIT-DRAGON-0",
+        "choiceId": "HAND-STACK-1-f1978fd7f6eafec0c416179f4dce4b98881603009b96910b24f494f6ae0f0610-PLAY-0",
         "choiceWindow": "REVEALED_HAND_EFFECT",
         "chosenObjectIds": [
           "P2-HEARTSPLIT-DISCARD-001"

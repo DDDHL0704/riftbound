@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
@@ -88,7 +89,18 @@ public sealed class VenSpellNameDeclarationTests
         var initial = AttackDamageDistributionTests.Spell(Position(), "BOUNCE", "OGN·104/298", "P1");
         var game = new Driver(initial); await game.Act("P1", new PlayCardCommand("UNIT", "VEN·132", []));
         await game.Act("P1", new PlayCardCommand("BOUNCE", "OGN·104/298", ["UNIT"])); await game.Top();
-        Assert.Contains("UNIT", game.State.PlayerZones["P1"].Hand); await Name(game, "风箱炎息");
+        Assert.Contains("UNIT", game.State.PlayerZones["P1"].Hand);
+        var spectator = MatchReplayRedactor.BuildSpectatorFrame(game.State.RoomId, game.State.Tick, 0, [], game.State);
+        foreach (var view in new[] { game.SnapshotFor("P2"), spectator.SpectatorSnapshot })
+        {
+            var row = JsonSerializer.SerializeToElement(Assert.Single(view.Stack));
+            Assert.Equal("HIDDEN", row.GetProperty("sourceObjectId").GetString());
+            Assert.Equal("HIDDEN", row.GetProperty("sourceVisibility").GetString());
+            Assert.Equal("FALLING_CAT_DECLARE_SPELL_NAME", row.GetProperty("effectKind").GetString());
+            Assert.DoesNotContain("UNIT", row.GetProperty("stackItemId").GetString()!);
+        }
+        await game.ColdCheckpoint();
+        await Name(game, "风箱炎息");
         Assert.Null(game.State.CardObjects["UNIT"].DeclaredSpellName);
         Assert.False(CardPermissionKeywordRules.IsSpellPlayProhibited(game.State, "P2", Spell())); await game.Replay();
     }

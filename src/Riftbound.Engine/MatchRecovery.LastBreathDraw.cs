@@ -4,6 +4,12 @@ namespace Riftbound.Engine;
 
 public static partial class MatchRecoveryValidator
 {
+    private static bool HasValidatedPublicLastBreathMightEffect(MatchState? state, string? triggerId, string? effectKind)
+        => effectKind == Riftbound.Contracts.TriggerKinds.UnitLastBreathPowerfulDraw && state is not null
+            && state.TriggerQueue.Any(item => item.TriggerId == triggerId && item.EffectKind == effectKind
+                && item.LastBreathMight is { } birth && CoreRuleEngine.ValidLastBreathMightTriggerIdentity(item)
+                && CoreRuleEngine.ValidLastBreathMightContext(state, birth, item.EffectKind, item.SourceObjectId, item.ControllerId));
+
     private static bool HasValidatedPublicLastBreathDrawEffect(MatchState? state, string? triggerId, string? effectKind)
         => state is not null && state.TriggerQueue.Any(item => item.TriggerId == triggerId
             && item.EffectKind == effectKind && item.LastBreathDraw is not null

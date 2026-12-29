@@ -107,7 +107,7 @@
 
 ## 赶工（2026-12-28 至 12-29）
 
-从官方规则核对、随机对局和重启恢复三头查，合入一百多个 PR（[#1450](https://github.com/DDDHL0704/riftbound/pull/1450) 到 [#1578](https://github.com/DDDHL0704/riftbound/pull/1578)）。下面是记下但没修的，都少见。
+从官方规则核对、随机对局和重启恢复三头查，合入一百多个 PR（[#1450](https://github.com/DDDHL0704/riftbound/pull/1450) 到 [#1579](https://github.com/DDDHL0704/riftbound/pull/1579)）。下面是记下但没修的，都少见。
 
 - [ ] **可以修的**：
   - 被变成单位的武装装配时，付款窗口里不能当场发动荒漠屠夫产费，要先单独发动；普通法力和限定法力都有时，总是先扣限定的，不能自己选（`Prompts.Targets.cs`、`PaymentCostRules.cs`）。
@@ -117,7 +117,7 @@
   - 主动离座后，旧连接用 `RequestSnapshot` 仍能取回自己那一方的画面（`GameHub.cs`）。
   - 独立战斗记录里，参战单位回手后对手仍收得到它的原编号（`Projection.Timing.cs`）。编号外露已逐处补过几轮，再修时改为在快照投影最后一步统一扫一遍，不再逐个字段补。
   - 冷恢复后重建改目标的问题要重放一次命令（`ReplayRuleChoice`），耗时没有单独测过。
-- [ ] **网页**：
+- [x] **网页**（已修，[#1579](https://github.com/DDDHL0704/riftbound/pull/1579)）：
   - 几处法术对决等着开时，观战和回放没标出先开的是哪一处；选择窗口的标题还是「选择卡牌」（`Replay.tsx`，可读 `spellDuel.battlefieldObjectId`）。
   - 练习电脑被撤回过的「同一张牌打到同一处」不再试；回合末可选的符文窗口从不选。
 - [ ] **待确认**：牌堆空时能否支付燃烧（[#1473](https://github.com/DDDHL0704/riftbound/pull/1473)）；同一代物体变成装备再变回来，伤害和移动次数要不要清零，现在保留。

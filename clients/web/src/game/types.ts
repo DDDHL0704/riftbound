@@ -389,6 +389,30 @@ export type Prompt = {
   rewindCandidates?: RewindCandidate[];
   /** 手动让过 (#1237): every window stops for this player, even with only a pass to make. Only the player's own. */
   stopAtEveryWindow?: boolean;
+  /** Choosing again for a spell taken over (#1574). Only the player asked has it. */
+  spellChoiceRemake?: SpellChoiceRemake;
+};
+
+/** The spell being chosen for again as it stands, and what each choice of the question changes. Everything counts from 0. */
+export type SpellChoiceRemake = {
+  stackItemId: string;
+  /** One for each time the spell takes effect. A target this player cannot see is null; a place is "BASE:<player>" or "BATTLEFIELD:<id>", "" for none. */
+  executions: {
+    effectKind: string;
+    targetObjectIds: (string | null)[];
+    targetLegal: boolean[];
+    destination: string;
+    destinationLegal: boolean;
+    movementDestinations: string[];
+    movementDestinationLegal: boolean[];
+    /** When it takes effect: 炫音返场 goes by the order of its text, whichever effect was chosen first. */
+    resolutionOrder?: number;
+  }[];
+  /** `position` is the target's place in the list, for a DESTINATION the one that goes there (none where all go together). */
+  optionsById: Record<
+    string,
+    { kind: "TARGET" | "REMOVE" | "MODE" | "DESTINATION" | "KEEP_ALL" | "CONFIRM"; executionIndex?: number | null; position?: number | null; valueId?: string | null }
+  >;
 };
 
 export type GameEvent = {
