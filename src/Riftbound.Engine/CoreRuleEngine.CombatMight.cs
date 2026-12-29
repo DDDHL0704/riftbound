@@ -155,9 +155,9 @@ public sealed partial class CoreRuleEngine
                 && battle.CeasedTokens?.TryGetValue(sourceId, out var token) == true
                 && token.Generation == context.SourceGeneration && token.FactoryCardNo == context.SourceTokenFactoryCardNo;
         return state.CardObjects.TryGetValue(sourceId, out var source) && source.ObjectGeneration >= context.SourceGeneration
-            // A printed trigger keeps its own text if the same unit becomes a copy in response (355.9.c, 479.1.b).
+            // Use the face before the attachment, which for an Image can itself be a copy (355.9.c, 479.1.b).
             && (context.Origin is not null || source.ObjectGeneration != context.SourceGeneration
-                || CopyFaceTimeline.Valid(state, source) && CopyFaceTimeline.OriginalFace(source) == context.CardNo)
+                || (source.AttachmentUnitCopies?.Basis.CardNo ?? AttachedRuleTextRules.Face(source)) == context.CardNo)
             && (context.SourceTokenFactoryCardNo is null ? !IsTokenObject(source)
                 : IsTokenObject(source) && (source.TokenFactoryCardNo ?? source.CardNo) == context.SourceTokenFactoryCardNo);
     }
