@@ -141,6 +141,29 @@ public sealed class CopiedAuraTests
 
     // Ornn's might grows with every friendly equipment. That is his own skill, so another unit's face does not have it.
     [Fact]
+    public async Task TheArmamentBonusStaysDoubleUntilTheLastCopyOfTheTextLeaves()
+    {
+        var game = await Sung("SFD·068/221", s => Put(Put(Put(s, "SHIELD", "SFD·033/221", "P1", "BASE"),
+            "GLASSES", "VEN·137", "P1", "BASE"), "RECALL", "SFD·135/221", "P1", "HAND"));
+        await game.Act("P1", new AssembleEquipmentCommand("SHIELD", "HOST", ["ASSEMBLE_GREEN"]));
+        await game.Top();
+        Assert.Equal(5, Might(game, "HOST")); // 两份文字都指向盾印刷的 +1。
+        await game.Act("P1", new AssembleEquipmentCommand("GLASSES", "HOST", ["ASSEMBLE_YELLOW"]));
+        await game.Top();
+        await game.Act("P1", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", ["COPY:ALLY"]));
+        Assert.Equal("OGN·219/298", game.State.CardObjects["HOST"].CardNo);
+        Assert.Equal(Might(game, "ALLY") + 2, Might(game, "HOST"));
+        const string shield = "ARMAMENT_MIGHT:SHIELD:HOST";
+        Assert.Equal(1, Assert.Single(game.State.ContinuousEffects, e => e.EffectId == shield).PowerDelta);
+        Assert.Equal(2, Assert.Single(CoreRuleEngine.PublicContinuousEffects(game.State, "P2"), e => e.EffectId == shield).PowerDelta);
+        await game.PlayQuoted("P1", new("RECALL", "SFD·135/221", ["SONG"]));
+        await game.Top();
+        Assert.Equal("HOST", game.State.CardObjects["SHIELD"].AttachedToObjectId);
+        Assert.Equal(Might(game, "ALLY") + 1, Might(game, "HOST"));
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task OrnnLeavesHisEquipmentBonusBehindWhileHeIsAnotherUnit()
     {
         var state = Put(Put(Put(Put(Create("OGN·278/298"), "ORNN", "SFD·085/221", "P1", "BASE"), "GLASSES", "VEN·137", "P1", "BASE"),

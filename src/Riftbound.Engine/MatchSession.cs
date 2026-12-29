@@ -954,7 +954,12 @@ public sealed partial record MatchState
     public PendingTaskQueueState PendingTaskQueue
         => ActionPromptBuilder.OncePerPrompt(this, BuildPendingTaskQueue);
 
-    public IReadOnlyList<ContinuousEffectState> ContinuousEffects => BuildContinuousEffectStates(this);
+    // ContinuousEffects 参与旧存档哈希，保留印刷牌面的明细。当前视图与结算按仍有效的文字计算。
+    public IReadOnlyList<ContinuousEffectState> ContinuousEffects
+        => BuildContinuousEffectStates(this, card => CoreRuleEngine.ArmamentMultiplier(card.CardNo));
+
+    internal IReadOnlyList<ContinuousEffectState> CurrentContinuousEffects()
+        => BuildContinuousEffectStates(this, card => CoreRuleEngine.CurrentArmamentMultiplier(this, PlayerZones, card));
 
     public PendingPaymentState? PendingPayment { get; init; }
 
@@ -1021,7 +1026,8 @@ public sealed partial record MatchState
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ResumeTurnPlayerId { get; init; }
 
-    private static IReadOnlyList<ContinuousEffectState> BuildContinuousEffectStates(MatchState state)
+    private static IReadOnlyList<ContinuousEffectState> BuildContinuousEffectStates(MatchState state,
+        Func<CardObjectState, int> armamentMultiplier)
     {
         var effects = new List<ContinuousEffectState>();
         foreach (var effectId in state.UntilEndOfTurnEffects
@@ -1070,7 +1076,7 @@ public sealed partial record MatchState
                 effects.Add(sourceObjectKeywordEffect);
             }
 
-            foreach (var bonus in CoreRuleEngine.ArmamentMightContributions(state, state.PlayerZones, cardObject))
+            foreach (var bonus in CoreRuleEngine.ArmamentMightContributions(state, state.PlayerZones, cardObject, armamentMultiplier(cardObject)))
             {
                 effects.Add(new ContinuousEffectState($"ARMAMENT_MIGHT:{bonus.SourceId}:{objectId}", "OBJECT",
                     ContinuousEffectLayers.StaticAura, "WHILE_ARMAMENT_ATTACHED", objectId, bonus.SourceId,
