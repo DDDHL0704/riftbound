@@ -481,7 +481,7 @@ type SeatRefusal = { code: string; text: string; dropped: boolean };
  * reads the unfinished games as it opens.
  */
 const ROOM_LOST: Record<string, string> = {
-  // The seat is still there: another page of this account took it over, or the answer with the new token got lost.
+  // The seat is still there, but asking for it anew failed as well (takeSeatBack).
   INVALID_RECONNECT_TOKEN: "没能自动接回这局，可以在大厅的未完成对局里回去。",
   PLAYER_NOT_IN_ROOM: "你已经不在这个房间里了。",
   // An admin ended the match, or the other player went on with it in a new room (续开 deletes the old one, ADR 0008).
@@ -1203,20 +1203,28 @@ export class GameClient {
     // taken back only where that comes to nothing.
     await this.seatAsked;
     if (!here()) return;
-    const refusal = await this.askSeat(roomId, "Reconnect", roomId, this.state.handle, token);
+    let refusal = await this.askSeat(roomId, "Reconnect", roomId, this.state.handle, token);
     // A player who left meanwhile knows.
     if (!here()) return;
+    const stale = refusal?.code === "INVALID_RECONNECT_TOKEN";
+    const cup = stale ? this.tournamentOf(roomId) : null;
+    const detail = cup ? await this.getTournament(cup) : null;
+    if (!here()) return;
+    // Lost for being away too long, a tournament's table cannot be entered any more.
+    const table = detail?.myMatch?.roomId === roomId ? detail.myMatch : null;
+    if (stale && (table || !cup)) {
+      // Another page of this account was back first and has the new token, or the answer with it got lost. The seat is
+      // still the account's, so it is asked for once without one: this page then gets the token the other one has.
+      refusal = await (table ? this.askTable(table) : this.askSeat(roomId, "JoinRoom", roomId, this.state.handle, null));
+      if (!here()) return;
+    }
     if (!refusal) return void this.fillHistory();
     // Dropped once more, it is asked for again as soon as the connection is back.
     if (refusal.dropped) return;
     // The unfinished games leave out a tournament's: the way back into one is on its own page, which opens now.
-    const cup = refusal.code === "INVALID_RECONNECT_TOKEN" ? this.tournamentOf(roomId) : null;
-    const detail = cup && (await this.getTournament(cup));
-    if (!here()) return;
     this.backToTournament();
-    // Lost for being away too long, it cannot be entered any more.
-    const cupText = detail && detail.myMatch?.roomId !== roomId ? "这一桌已经判完了，结果看比赛页。" : "没能自动接回这局，点「进入对局」就能回去。";
-    this.toast(cup ? cupText : ROOM_LOST[refusal.code] ?? refusal.text, "info");
+    const cupText = detail && !table ? "这一桌已经判完了，结果看比赛页。" : "没能自动接回这局，点「进入对局」就能回去。";
+    this.toast(cup ? cupText : ROOM_LOST[refusal.code] ?? (stale ? ROOM_LOST.INVALID_RECONNECT_TOKEN : refusal.text), "info");
   }
 
   /**
@@ -1476,8 +1484,8 @@ export class GameClient {
    * Without a seat, the code that says why comes back.
    */
   async joinTournamentMatch(target: TournamentMatchTarget) {
-    const { tournamentId, round, table, attempt, roomId } = target;
-    const refusal = await this.askSeat(roomId, "JoinTournamentMatch", { tournamentId, round, table, attempt, roomId });
+    const { tournamentId, roomId } = target;
+    const refusal = await this.askTable(target);
     if (refusal) {
       this.toast(refusal.text);
       // The table may have been settled since it was called: then the way in goes.
@@ -1487,6 +1495,10 @@ export class GameClient {
     const rooms = readJson<Record<string, string>>(() => sessionStorage, TOURNAMENT_ROOMS_KEY) ?? {};
     writeJson(() => sessionStorage, TOURNAMENT_ROOMS_KEY, { ...rooms, [roomId]: tournamentId });
     return null;
+  }
+
+  private askTable({ tournamentId, round, table, attempt, roomId }: TournamentMatchTarget) {
+    return this.askSeat(roomId, "JoinTournamentMatch", { tournamentId, round, table, attempt, roomId });
   }
 
   /** The tournament a room of this tab belongs to, when it was entered as a tournament table. */
