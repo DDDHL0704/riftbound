@@ -80,6 +80,30 @@ public sealed class PostgresTournamentStore(NpgsqlDataSource dataSource) : ITour
         return states;
     }
 
+    public async ValueTask<IReadOnlySet<string>> FindPendingPlayersAsync(string[] handles, CancellationToken cancellationToken)
+    {
+        // Read both candidates and their current tables in one statement snapshot.
+        await using var command = dataSource.CreateCommand("""
+            select e.account_handle
+            from tournament_entries e
+            join tournaments t on t.id = e.tournament_id
+            join tournament_pairings p on p.tournament_id = t.id
+              and p.round = (select max(number) from tournament_rounds where tournament_id = t.id)
+              and e.id in (p.first_entry_id, p.second_entry_id)
+            where e.active and e.account_handle = any(@handles) and t.status = @running
+              and p.first_entry_id is not null and p.second_entry_id is not null
+              and not exists (select 1 from tournament_results r where r.tournament_id = p.tournament_id
+                              and r.round = p.round and r.table_number = p.table_number)
+            """);
+        command.Parameters.AddWithValue("handles", handles.Select(PlayerIdentityService.NormalizeHandle).ToArray());
+        command.Parameters.AddWithValue("running", (int)TournamentStatus.Running);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var pending = new HashSet<string>(StringComparer.Ordinal);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            pending.Add(reader.GetString(0));
+        return pending;
+    }
+
     public async ValueTask<Guid?> FindActiveTournamentAsync(string handle, CancellationToken cancellationToken)
     {
         await using var command = dataSource.CreateCommand(
