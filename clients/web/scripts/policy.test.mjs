@@ -215,26 +215,31 @@ test("武装 is moved to another unit by the legend, never put back on its own",
   assert.deepEqual(aims(board(worn("G1", "U1"), worn("G2")), ["U1"], ["G1", "G2"]), [["U1,G2"], ["U1,G2"]]);
   // Nothing to move: the legend stays ready.
   assert.deepEqual(aims(board(worn("G1", "U1"), worn("G2", "U1")), ["U1"], ["G1", "G2"]), [[""], [""]]);
-  // A unit that borrowed the ability; and 武装 that is a unit for now goes on another one.
+  // A unit that borrowed the ability; and 武装 that is a unit for now goes on none, itself or another.
   assert.deepEqual(aims(board(worn("G1", "U1")), ["U1", "U2"], ["G1"], "ACTIVATE_ABILITY"), [["U2,G1"], ["U2,G1"]]);
-  assert.deepEqual(aims(board(worn("G1"), worn("G2", "G1")), ["G1", "U1"], ["G1", "G2"]), [["U1,G1"], ["U1,G1", "U1,G2"]]);
+  const alive = { ...worn("G1"), tags: ["CARD_TYPE:UNIT", "CARD_TYPE:EQUIPMENT"] };
+  assert.deepEqual(aims(board(alive, worn("G2")), ["G1", "U1"], ["G1", "G2"]), [["G1,G2"], ["G1,G2", "U1,G2"]]);
+  assert.deepEqual(aims(board(alive), ["G1", "U1"], ["G1"]), [[""], [""]]);
 });
 
 test("破败王者之刃 never goes on the unit destroyed for it, by either level", () => {
   const cost = (id) => `DESTROY_FRIENDLY_UNIT:${id}`;
   const bindings = [["sourceObjectId", "selectedSource"], ["targetObjectId", "selectedTarget"], ["optionalCosts", "selectedOptionalCosts"]].map(([field, source]) => ({ field, source }));
-  const assembles = (byTarget, undone) => {
+  const assembles = (byTarget, undone, board = snapshot) => {
     const units = Object.keys(byTarget);
     const req = {
       sourceObjectId: "BLADE", targetChoices: list(...units), additionalCostChoices: list(...units.map(cost)), requiredAdditionalCostChoiceCount: 1,
       additionalCostChoiceIdsByTargetObjectId: Object.fromEntries(units.map((id) => [id, byTarget[id].map(cost)])),
     };
     const prompt = { promptId: "p", actionable: true, view: { type: "MAIN_ACTION" }, candidates: [{ action: "ASSEMBLE_EQUIPMENT", enabled: true, label: "装配", commandTemplate: { cmdType: "ASSEMBLE_EQUIPMENT", bindings }, metadata: { sourceRequirements: [req] } }] };
-    return ["normal", "easy"].map((level) => new Set(Array.from({ length: 60 }, () => decide(prompt, snapshot, "甲", level, undone).filter((o) => o.cmd.cmdType === "ASSEMBLE_EQUIPMENT").map((o) => `${o.cmd.targetObjectId} for ${o.cmd.optionalCosts}`)).flat()));
+    return ["normal", "easy"].map((level) => new Set(Array.from({ length: 60 }, () => decide(prompt, board, "甲", level, undone).filter((o) => o.cmd.cmdType === "ASSEMBLE_EQUIPMENT").map((o) => `${o.cmd.targetObjectId} for ${o.cmd.optionalCosts}`)).flat()));
   };
   assert.deepEqual(assembles({ U1: ["U1"] }).map((s) => s.size), [0, 0]);
   const [normal, easy] = assembles({ U1: ["U1", "U2"], U2: ["U1", "U2"] });
   assert.deepEqual([normal.size, easy.has(`U1 for ${cost("U1")}`), easy.has(`U2 for ${cost("U2")}`)], [0, false, false]);
+  // A blade that is a unit itself would go on nothing.
+  const alive = { ...snapshot, players: { ...snapshot.players, 甲: { ...snapshot.players.甲, objects: { ...snapshot.players.甲.objects, BLADE: { objectId: "BLADE", controllerId: "甲", tags: ["CARD_TYPE:UNIT", "CARD_TYPE:EQUIPMENT"] } } } } };
+  assert.deepEqual([alive, snapshot].map((board) => assembles({ U1: ["U2"], U2: ["U1"] }, undefined, board).map((s) => s.size)), [[0, 0], [0, 2]]);
   // Taken back once, as the unit left while it was paid for, it is not tried again; on another unit it still is.
   const cancelled = (playerId) => ({ kind: "ASSEMBLY_CANCELLED", description: "", payload: { playerId, sourceObjectId: "BLADE", targetObjectId: "U1" } });
   const undone = (...events) => new Set(takenBack(events, "甲"));
