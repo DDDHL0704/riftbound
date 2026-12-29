@@ -1571,7 +1571,7 @@ M 已核对旧远端分支、Windows 本地提交与脏树、主目录半途 che
   - [x] 传奇发动技能，征服和据守战场，得分时光飞向记分条。[#1431](https://github.com/DDDHL0704/riftbound/pull/1431)
   - [x] 5 费及以下单位和指示物登场的轻特效。[#1435](https://github.com/DDDHL0704/riftbound/pull/1435)
   - [x] 法术特效的三处落点：月之降临拉走再打死、两张待命牌、不再占着旧画面。[#1437](https://github.com/DDDHL0704/riftbound/pull/1437)
-  - [ ] 打出装备、装配、装备被摧毁。[#1436](https://github.com/DDDHL0704/riftbound/pull/1436) 做完也审过了，录像给用户看过、点头后再合入。
+  - [x] 打出装备、装配、装备被摧毁。[#1436](https://github.com/DDDHL0704/riftbound/pull/1436)
   - [ ] 审查留下的小问题，都不丢信息，也都少见：
     - 同一批里交战后又征服，先闪一下「交战」再盖「征服」；切到「简单」的那一刻可能漏掉传奇光环。
     - 单位被拉到已经站满的战场后碎裂，碎片会和最右边的单位重叠（`fx/board.ts` 的 `besideBox`）。
