@@ -107,21 +107,21 @@
 
 ## 赶工（2026-12-28 至 12-29）
 
-从官方规则核对、随机对局和重启恢复三头查，合入约一百个 PR（[#1450](https://github.com/DDDHL0704/riftbound/pull/1450) 到 [#1568](https://github.com/DDDHL0704/riftbound/pull/1568)）。下面是记下但没修的，都少见。
+从官方规则核对、随机对局和重启恢复三头查，合入一百多个 PR（[#1450](https://github.com/DDDHL0704/riftbound/pull/1450) 到 [#1578](https://github.com/DDDHL0704/riftbound/pull/1578)）。下面是记下但没修的，都少见。
 
 - [ ] **可以修的**：
   - 被变成单位的武装装配时，付款窗口里不能当场发动荒漠屠夫产费，要先单独发动；普通法力和限定法力都有时，总是先扣限定的，不能自己选（`Prompts.Targets.cs`、`PaymentCostRules.cs`）。
-  - 收回单位当费用时（时光交错、艾克等），返手事件遮住了编号，付款事件 `COST_PAID.optionalCosts` 里仍带着原编号，对手的客户端收得到（`CoreRuleEngine.cs`、`GameEventObjectRefProjector.cs`）。按费用类型拆出编号再遮。
-  - 雷恩加尔预选的映像离场，换回合后过期事件里它的编号会变成 `HIDDEN-TOKEN-001`（`Projection.Timing.cs`）。
   - 时光交错把目标自己当费用收回：还有别的友军可付时能不能这样选（357.3），现在没有区分。
   - 对局等人排触发顺序时，不带提示编号的「让过」仍会被接受。正常对局没见过能走到这里。
-  - 破败王者之刃让单位拿自己付费用又给自己装配：和索拉卡同处且战力相同，或只有莫德凯撒能救它时，仍提示能付，提交后必定整次撤回（`DestructionReplacement.cs`，357.3）。
-  - 黑默丁格自己装两件斯弗尔尚歌再借路标，会出现三个同名技能，分不清是哪一件给的（`BorrowedExhaustRules.cs`）。
+  - 破败王者之刃让单位拿自己付费用又给自己装配：常见的已修（[#1576](https://github.com/DDDHL0704/riftbound/pull/1576)）。还剩三种凑巧的组合仍提示能付、提交必定撤回：活跃腕豪重复算符能；复制来的索拉卡回收第八枚符文后战力掉下来；变成单位的中娅沙漏自己救自己（`CoreRuleEngine.DestructionReplacement.cs`）。
   - 主动离座后，旧连接用 `RequestSnapshot` 仍能取回自己那一方的画面（`GameHub.cs`）。
+  - 独立战斗记录里，参战单位回手后对手仍收得到它的原编号（`Projection.Timing.cs`）。编号外露已逐处补过几轮，再修时改为在快照投影最后一步统一扫一遍，不再逐个字段补。
+  - 冷恢复后重建改目标的问题要重放一次命令（`ReplayRuleChoice`），耗时没有单独测过。
 - [ ] **网页**：
   - 几处法术对决等着开时，观战和回放没标出先开的是哪一处；选择窗口的标题还是「选择卡牌」（`Replay.tsx`，可读 `spellDuel.battlefieldObjectId`）。
   - 练习电脑被撤回过的「同一张牌打到同一处」不再试；回合末可选的符文窗口从不选。
 - [ ] **待确认**：牌堆空时能否支付燃烧（[#1473](https://github.com/DDDHL0704/riftbound/pull/1473)）；同一代物体变成装备再变回来，伤害和移动次数要不要清零，现在保留。
+- [x] **最后一批（12-29 早上）**：改目标的界面按服务端字段显示（[#1538](https://github.com/DDDHL0704/riftbound/pull/1538)、[#1574](https://github.com/DDDHL0704/riftbound/pull/1574)）；隐藏编号外露（[#1566](https://github.com/DDDHL0704/riftbound/pull/1566)、[#1568](https://github.com/DDDHL0704/riftbound/pull/1568)、[#1578](https://github.com/DDDHL0704/riftbound/pull/1578)）；先绑定目标再付费用（[#1570](https://github.com/DDDHL0704/riftbound/pull/1570)）；战斗号令第二段（[#1569](https://github.com/DDDHL0704/riftbound/pull/1569)）；进步荣光、山隐之焰（[#1573](https://github.com/DDDHL0704/riftbound/pull/1573)）；猩红玫瑰付法盾费用（[#1575](https://github.com/DDDHL0704/riftbound/pull/1575)）；变成单位的武装装配前先提示（[#1572](https://github.com/DDDHL0704/riftbound/pull/1572)）；空的对象编号一律拒绝（[#1577](https://github.com/DDDHL0704/riftbound/pull/1577)）。旧存档没记来源代数的，进步荣光仍可能多触发一次，不迁移。
 - [x] **定了不做的**：
   - 旧存档的几种少见停点不能续开或仍留着旧窗口（[#1455](https://github.com/DDDHL0704/riftbound/pull/1455)、[#1496](https://github.com/DDDHL0704/riftbound/pull/1496)、[#1518](https://github.com/DDDHL0704/riftbound/pull/1518)、[#1541](https://github.com/DDDHL0704/riftbound/pull/1541)、[#1546](https://github.com/DDDHL0704/riftbound/pull/1546)、[#1554](https://github.com/DDDHL0704/riftbound/pull/1554)）。对局版本更新后双方可以重开，不值得单独迁移。
   - 有人改动数据库存档才会遇到的校验缺口（[#1508](https://github.com/DDDHL0704/riftbound/pull/1508)、[#1539](https://github.com/DDDHL0704/riftbound/pull/1539)）。
@@ -235,7 +235,7 @@
   - [x] 两名玩家同一时刻各有一个技能触发时，仍会弹出排序窗口，其实没有可排的。已修（[#1456](https://github.com/DDDHL0704/riftbound/pull/1456)）。
   - [x] 场上有临界零点 RAD·069，本回合已打出九张别的牌，再打一张抽牌法术：门槛多算一次，对手得 2 分。不是问题：牌面数的是手里另外九张牌；法术抽一张、技能再抽两张是两次抽牌，各触发一次。
   - [x] 一张牌能不能同时在结算链上算两次打出，规则没有写明，现在按不能处理。待确认。不是问题：打出后已离开原区域，回响也只算一次打出（328.1、354、420.3、820.3.a）。
-  - [ ] 约二十个文件里还留着早已不起作用的「受伤就摧毁」集合，可以删掉。在做（[#1481](https://github.com/DDDHL0704/riftbound/pull/1481)）。
+  - [x] 约二十个文件里还留着早已不起作用的「受伤就摧毁」集合，已删（[#1481](https://github.com/DDDHL0704/riftbound/pull/1481)）。
   - [ ] 网页：观战者在再来一局的房间里，新一局的牌桌会提前重画一次。
   - [x] 一个单位有两份「每回合限一次多打出一个复制体」的技能（基兰 UNL-086 贴两张斯弗尔尚歌 SFD·059）时，不能自己选先用哪一份，固定先用后贴的。已修（[#1465](https://github.com/DDDHL0704/riftbound/pull/1465)）。
   - [x] 结算链上的失效标记（只影响显示）：妖异狐火选了两个目标，其中一个单独就超过战力上限时，它必定被跳过，链上仍显示有效；巨腕加藤把关键词传给友方单位时，乱殴 RAD·004 给的「强攻 0」不会记进事件。人为改坏的存档（多模式法术缺执行记录、阿兹尔复制来源缺装备编号）在报错之前，画局面时会先抛异常。已修（[#1485](https://github.com/DDDHL0704/riftbound/pull/1485)、[#1493](https://github.com/DDDHL0704/riftbound/pull/1493)）。
