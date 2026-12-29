@@ -27,8 +27,9 @@ public sealed partial class CoreRuleEngine
         var selected = RuleChoices.Value!.Choose(player, "选择一张手牌放入主牌堆。", options,
             kind: HandToDeckCardChoiceKind, preview: preview);
         var id = options.Single(option => option.Id == selected).ObjectIds![0];
+        // Bind the private position question to the card actually chosen, even when the board looks the same.
         var position = RuleChoices.Value.Choose(player, "选择放到主牌堆的顶部或底部。",
-            [new("TOP", "主牌堆顶部"), new("BOTTOM", "主牌堆底部")],
+            [new("TOP", "主牌堆顶部", [id]), new("BOTTOM", "主牌堆底部", [id])],
             kind: HandToDeckPositionChoiceKind, preview: preview);
         var own = zones[player];
         zones[player] = own with { Hand = RemoveFromZone(own.Hand, id),

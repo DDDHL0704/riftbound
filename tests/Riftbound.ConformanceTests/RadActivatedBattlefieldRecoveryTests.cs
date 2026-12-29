@@ -114,6 +114,7 @@ public sealed class RadActivatedBattlefieldRecoveryTests
         var secondGameState = game.State with
         {
             Status = status,
+            SeriesState = status == MatchStatuses.Seating ? AfterFirstSeriesGame(game.State) : game.State.SeriesState,
             Tick = boundary.CompletedTick,
             UntilEndOfTurnEffects = []
         };
@@ -124,6 +125,13 @@ public sealed class RadActivatedBattlefieldRecoveryTests
 
         Assert.DoesNotContain(errors, error => error.Contains("per-player activation use history", StringComparison.Ordinal));
         await game.Replay();
+    }
+
+    internal static MatchSeriesState AfterFirstSeriesGame(MatchState state)
+    {
+        var series = MatchSeries.Create(3, ["P1", "P2"], state.Seed);
+        return series.ChoosePlayOrder(series.PlayOrderChooserPlayerId!, playFirst: series.PlayOrderChooserPlayerId == "P1")
+            .StartGame().CompleteGame(1, "P1").State;
     }
 
     private static IReadOnlyList<string> Errors(Driver game, MatchState state)

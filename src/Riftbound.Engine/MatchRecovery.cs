@@ -832,10 +832,12 @@ public static class MatchActionLogReplayer
             replayedState = result.State;
         }
 
-        // 旧日志两端都没有个人计数，仅按当时的存档形状比对；新存档仍校验每名玩家的次数。
-        var replayedHash = MatchStateHasher.Hash(initialState.PlayerTurnsStarted is null
-            && expectedFinalState.PlayerTurnsStarted is null && replayedState.PlayerTurnsStarted is not null
-                ? replayedState with { PlayerTurnsStarted = null } : replayedState);
+        // Compare the fields the old checkpoint could store. Keep the reconstructed history on the live session.
+        if (initialState.PlayerTurnsStarted is null && expectedFinalState.PlayerTurnsStarted is null && replayedState.PlayerTurnsStarted is not null)
+            replayedState = replayedState with { PlayerTurnsStarted = null };
+        if (expectedFinalState.TypeChangesThisTurn is null && replayedState.TypeChangesThisTurn is not null)
+            replayedState = replayedState with { TypeChangesThisTurn = null };
+        var replayedHash = MatchStateHasher.Hash(replayedState);
         var expectedHash = MatchStateHasher.Hash(expectedFinalState);
         if (!string.Equals(replayedHash, expectedHash, StringComparison.Ordinal))
         {
@@ -1347,6 +1349,12 @@ public static partial class MatchRecoveryValidator
             errors.Add("rewind commands require an enabled room");
         if (authoritativeState is not null)
         {
+            // A series reuses turn numbers and physical ids. Scope rule evidence only, keeping the room journal intact.
+            if (authoritativeState.LastCompletedSeriesGame is not null)
+            {
+                var boundary = CurrentGameAcceptedEventBoundary(authoritativeState, ruleCommands, ruleEvents);
+                ruleEvents = ruleEvents.Where(e => e.Sequence >= boundary).ToArray();
+            }
             ValidateTemporaryNumericUnitEffects(authoritativeState, ruleEvents, requireAcceptedBattleHistory, errors);
             if (!CoreRuleEngine.ValidCombatDamageOrder(authoritativeState)) errors.Add("invalid combat damage replacement order");
             ValidateOriginalEffectPlayLocation(authoritativeState, ruleEvents, requireAcceptedBattleHistory, errors);
@@ -1595,6 +1603,7 @@ public static partial class MatchRecoveryValidator
                 effectKind,
                 errors,
                 HasValidatedPublicUnitEventEffect(authoritativeState, triggerId, effectKind)
+                    || HasValidatedPublicTurnUnitPlayEffect(authoritativeState, triggerId, effectKind)
                     || HasPublicTokenSkill(authoritativeState, triggerId, effectKind)
                     || HasValidatedPublicDelayedEmpowerEffect(authoritativeState, triggerId, effectKind)
                     || HasValidatedPublicControlLossEffect(authoritativeState, triggerId, effectKind)
@@ -3656,6 +3665,7 @@ public static partial class MatchRecoveryValidator
             effectKind,
             errors,
             HasValidatedPublicUnitEventEffect(authoritativeState, triggerId, effectKind)
+                    || HasValidatedPublicTurnUnitPlayEffect(authoritativeState, triggerId, effectKind)
                     || HasPublicTokenSkill(authoritativeState, triggerId, effectKind)
                     || HasValidatedPublicDelayedEmpowerEffect(authoritativeState, triggerId, effectKind)
                     || HasValidatedPublicControlLossEffect(authoritativeState, triggerId, effectKind)
@@ -4000,6 +4010,7 @@ public static partial class MatchRecoveryValidator
         if (authoritativeState.DepartedTokensThisTurn?.Any(pair => pair.Value is null
             || !pair.Value.Valid(authoritativeState, pair.Key)) == true)
             errors.Add("invalid current-turn token departure");
+        if (!authoritativeState.ValidTypeHistory()) errors.Add("invalid current-turn type history");
         if (!CoreRuleEngine.ValidBoundLegends(authoritativeState)) errors.Add("invalid bound legend provenance");
         ValidateOpeningRoleDraw(authoritativeState, errors);
         if (!completedSeriesGame) errors.AddRange(CityOpeningRules.Validate(authoritativeState));

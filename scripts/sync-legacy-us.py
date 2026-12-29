@@ -18,7 +18,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 UPSTREAM = ROOT / "data/official/upstream"
-PREVIEW = ROOT / "data/official/preview/lgc.en-US.json"
+PREVIEW = ROOT / "data/official/preview/lgc.json"
 GALLERY = "https://playriftbound.com/en-us/card-gallery/"
 API = ("https://content.publishing.riotgames.com/publishing-content/v2.0/public/channel/"
        "riftbound_website/list/riftbound_gallery_cards?locale=en_US&from={}&limit=200")
@@ -121,7 +121,7 @@ def gallery_card(card, source):
     if ("legend" in types or "signature" in supers) and len(tags) == 1:
         hero = tags[0]
     rarity, rarity_name = RARITIES[value("rarity")]
-    return dict(cardNo=card["publicCode"].replace("-", "·", 1), cardName=card["name"],
+    return dict(locale="en-US", cardNo=card["publicCode"].replace("-", "·", 1), cardName=card["name"],
                 subTitle=card.get("subtitle", ""), cardCategoryList=categories, cardCategoryNameList=labels,
                 cardColorList=[COLORS[d["id"]] for d in card["domain"]["values"]],
                 hero=hero, tag="|".join(t for t in tags if t != hero),
@@ -135,6 +135,8 @@ def merge_cards(current, incoming):
     by_no = {card["cardNo"]: card for card in current}
     for card in incoming:
         no = card["cardNo"]
+        if by_no.get(no, {}).get("locale") == "zh-CN":
+            continue
         by_no[no] = {**by_no.get(no, {}), **card}
     return [by_no[no] for no in sorted(by_no)]
 
@@ -144,14 +146,18 @@ def update_preview(snapshot):
     rows = select_set(json.loads(raw)["cards"], "LGC")
     if not rows:
         return
-    source = f"{snapshot.relative_to(ROOT)}#sha256={hashlib.sha256(raw).hexdigest()}"
+    source = f"{snapshot.relative_to(ROOT).as_posix()}#sha256={hashlib.sha256(raw).hexdigest()}"
     preview = json.loads(PREVIEW.read_bytes())
-    incoming = []
+    # Merge by full print code before downloading. Only accepted US rows may update images.
+    rows_by_no = {row["publicCode"].replace("-", "·", 1): row for row in rows}
+    preview["cards"] = merge_cards(preview["cards"], (gallery_card(row, source) for row in rows))
     # Finish all downloads before replacing the images referenced by the current catalog.
     images = PREVIEW.parent / "lgc/images"
     with tempfile.TemporaryDirectory(dir=PREVIEW.parent) as tmp:
-        for row in rows:
-            card = gallery_card(row, source)
+        for card in preview["cards"]:
+            if card["source"] != source:
+                continue
+            row = rows_by_no[card["cardNo"]]
             number = row["publicCode"].removeprefix("LGC-").split("/")[0]
             url = row["cardImage"]["url"]
             if not re.fullmatch(r"[A-Za-z0-9*]+", number) or not url.startswith("https://cmsassets.rgpub.io/"):
@@ -162,8 +168,6 @@ def update_preview(snapshot):
             subprocess.run(["magick", "-", "-strip", "-quality", "95", "-define", "jpeg:extent=150KB",
                             str(Path(tmp) / path.name)], input=image, check=True)
             card["frontImage"] = path.relative_to(ROOT).as_posix()
-            incoming.append(card)
-        preview["cards"] = merge_cards(preview["cards"], incoming)
         preview["total"] = len(preview["cards"])
         for image in Path(tmp).glob("*.jpg"):
             image.replace(images / image.name)

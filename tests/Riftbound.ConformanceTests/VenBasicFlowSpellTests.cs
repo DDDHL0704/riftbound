@@ -290,7 +290,27 @@ public sealed class VenBasicFlowSpellTests
         }
         internal Task Act(string player, GameCommand command) => ActAndReadBack(player, command);
 
+        private ValueTask<ResolutionResult> Submit(string player, string id, GameCommand command, JsonElement raw)
+            => command is ReadyCommand ? session.ReadyAsync(player, id, raw, default)
+                : session.SubmitAsync(player, id, command, raw, default);
+
         internal async Task<MatchState> ActAndReadBack(string player, GameCommand command)
+        {
+            var result = await TryAct(player, command);
+            Assert.True(result.Accepted, result.ErrorMessage);
+            return result.State;
+        }
+
+        // Sibling intents must start with the same journal, including the question that opened a choice.
+        internal Driver Fork()
+        {
+            var copy = new Driver(initial) { State = State };
+            copy.entries.AddRange(entries);
+            if (entries.Count > 0) copy.session = MatchSession.Restore(Frame(), new CoreRuleEngine(), copy);
+            return copy;
+        }
+
+        internal async Task<ResolutionResult> TryAct(string player, GameCommand command)
         {
             var raw = JsonSerializer.SerializeToNode(command, command.GetType(), json)!.AsObject();
             var prompt = session.PromptFor(player);
@@ -302,19 +322,20 @@ public sealed class VenBasicFlowSpellTests
             var wire = JsonSerializer.SerializeToElement(raw, json); command = GameCommandJsonMapper.Map(wire);
             var id = "basic-flow-" + entries.Count;
             last = (player, id, command, wire);
-            var result = await session.SubmitAsync(player, id, command, wire, default);
-            Assert.True(result.Accepted, result.ErrorMessage); State = result.State;
+            var result = await Submit(player, id, command, wire);
+            if (!result.Accepted) return result;
+            State = result.State;
             FullGameEndToEndTests.AssertNoHiddenZoneLeak(result);
             var frame = Frame(result);
             Assert.True(frame.ValidationErrors.Count == 0, string.Join(Environment.NewLine, frame.ValidationErrors));
             if (RecoverAfterEveryCommand) session = MatchSession.Restore(frame, new CoreRuleEngine(), this);
             var count = entries.Count; var hash = MatchStateHasher.Hash(State);
-            var duplicate = await session.SubmitAsync(player, id, command, wire, default);
+            var duplicate = await Submit(player, id, command, wire);
             Assert.True(duplicate.Accepted);
             Assert.Equal(count, entries.Count); Assert.Equal(hash, MatchStateHasher.Hash(duplicate.State));
             Assert.Equal(hash, MatchStateHasher.Hash(State));
             if (RecoverAfterEveryCommand) await Replay();
-            return duplicate.State;
+            return result with { State = duplicate.State };
         }
 
         // The server's own ruling is recorded, restored and replayed like any command.
@@ -335,7 +356,7 @@ public sealed class VenBasicFlowSpellTests
             session = MatchSession.Restore(frame, new CoreRuleEngine(), this);
             if (last is { } previous)
             {
-                var duplicate = await session.SubmitAsync(previous.Player, previous.Intent, previous.Command, previous.Raw, default);
+                var duplicate = await Submit(previous.Player, previous.Intent, previous.Command, previous.Raw);
                 Assert.True(duplicate.Accepted); Assert.Equal(count, entries.Count);
                 Assert.Equal(hash, MatchStateHasher.Hash(duplicate.State));
             }
@@ -356,7 +377,7 @@ public sealed class VenBasicFlowSpellTests
             Assert.Null(rejected.SpectatorReplayFrame);
         }
 
-        private MatchRecoveryFrame Frame(ResolutionResult? result = null)
+        internal MatchRecoveryFrame Frame(ResolutionResult? result = null)
         {
             var sequence = entries.Count == 0 ? 0 : entries[^1].CompletedEventSequence;
             // The command result already projects this state for both players.

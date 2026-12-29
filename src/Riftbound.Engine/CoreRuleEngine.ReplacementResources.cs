@@ -255,33 +255,41 @@ public sealed partial class CoreRuleEngine
         Dictionary<string, CardObjectState> cards, Dictionary<string, RunePool> pools, string player,
         ReplacementResourceAction action, List<GameEvent> events)
     {
-        context = RuleChoiceResourceContext(context);
-        var beforeMight = CapturePublicMightFrame(context, context.PlayerZones, context.CardObjects);
-        var capture = BeginRuleChoiceResourceStep(context, player, action.Choice.Id);
-        var intent = new PlayerIntent("replacement-resource", player, action.Command.CmdType);
-        var result = action.Command switch
-        {
-            LegendActCommand legend => ResolveLegendAct(context, intent, legend),
-            ActivateAbilityCommand activated when activated.AbilityId.StartsWith("BORROWED:", StringComparison.Ordinal)
-                => ResolveActivateAbility(context, intent, activated),
-            ActivateAbilityCommand activated when action.Ability is { } ability
-                => P4ActivatedAbilityCatalog.IsLuxResourceAbility(ability.AbilityId)
-                    ? ResolveLuxRestrictedMana(context, intent, activated)
-                    : P4ActivatedAbilityCatalog.IsGoldTokenResourceAbility(ability.AbilityId)
-                        ? ResolveGoldTokenResourceSkill(context, intent, activated, ability)
-                        : ResolveImmediateResourceSkill(context, intent, activated, ability),
-            _ => throw new InvalidOperationException("Invalid generated resource command.")
-        };
-        if (!result.Accepted) throw new InvalidOperationException("Invalid generated resource choice: " + result.ErrorMessage);
-        result = FinalizeTokenDepartures(context, result);
-        result = CompleteRuleChoiceResourceEffects(context, result, capture?.ExhaustEventStart ?? 0, beforeMight);
-        Replace(zones, result.State.PlayerZones); Replace(cards, result.State.CardObjects); Replace(pools, result.State.RunePools);
-        events.AddRange(result.Events);
         var frame = RuleChoices.Value!;
-        frame.NestedTriggers.AddRange(result.State.TriggerQueue.Where(t => !context.TriggerQueue.Any(old => old.TriggerId == t.TriggerId)));
-        frame.NestedDestroyedOwners.UnionWith(result.State.DestroyedUnitOwnerIdsThisTurn.Except(context.DestroyedUnitOwnerIdsThisTurn));
-        CompleteRuleChoiceResourceStep(capture, result.State, result.Events);
-        return result;
+        var completion = frame.CompletionTick;
+        try
+        {
+            // A resource is committed on its own answer, even if the outer action later asks another question.
+            frame.CompletionTick = frame.AnswerTick;
+            context = context with { Tick = frame.StartTick, DeathLedger = frame.ResourceDeathLedger ?? context.DeathLedger };
+            var beforeMight = CapturePublicMightFrame(context, context.PlayerZones, context.CardObjects);
+            var capture = BeginRuleChoiceResourceStep(context, player, action.Choice.Id);
+            var intent = new PlayerIntent("replacement-resource", player, action.Command.CmdType);
+            var result = action.Command switch
+            {
+                LegendActCommand legend => ResolveLegendAct(context, intent, legend),
+                ActivateAbilityCommand activated when activated.AbilityId.StartsWith("BORROWED:", StringComparison.Ordinal)
+                    => ResolveActivateAbility(context, intent, activated),
+                ActivateAbilityCommand activated when action.Ability is { } ability
+                    => P4ActivatedAbilityCatalog.IsLuxResourceAbility(ability.AbilityId)
+                        ? ResolveLuxRestrictedMana(context, intent, activated)
+                        : P4ActivatedAbilityCatalog.IsGoldTokenResourceAbility(ability.AbilityId)
+                            ? ResolveGoldTokenResourceSkill(context, intent, activated, ability)
+                            : ResolveImmediateResourceSkill(context, intent, activated, ability),
+                _ => throw new InvalidOperationException("Invalid generated resource command.")
+            };
+            if (!result.Accepted) throw new InvalidOperationException("Invalid generated resource choice: " + result.ErrorMessage);
+            result = FinalizeTokenDepartures(context, result);
+            result = CompleteRuleChoiceResourceEffects(context, result, capture?.ExhaustEventStart ?? 0, beforeMight);
+            Replace(zones, result.State.PlayerZones); Replace(cards, result.State.CardObjects); Replace(pools, result.State.RunePools);
+            events.AddRange(result.Events);
+            frame.NestedTriggers.AddRange(result.State.TriggerQueue.Where(t => !context.TriggerQueue.Any(old => old.TriggerId == t.TriggerId)));
+            frame.NestedDestroyedOwners.UnionWith(result.State.DestroyedUnitOwnerIdsThisTurn.Except(context.DestroyedUnitOwnerIdsThisTurn));
+            CompleteRuleChoiceResourceStep(capture, result.State, result.Events);
+            return result;
+        }
+        finally { frame.CompletionTick = completion; }
+
         static void Replace<T>(Dictionary<string,T> target, IReadOnlyDictionary<string,T> source)
         {
             if (ReferenceEquals(target, source)) return;

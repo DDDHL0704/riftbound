@@ -8,6 +8,45 @@ namespace Riftbound.ConformanceTests;
 
 public sealed partial class NamiHeldNextUnitTests
 {
+    [Fact]
+    public async Task AReturnedNamiKeepsHerPublicDelayedSkillWhileBothGrantsWaitForOrdering()
+    {
+        var initial = RadGearTestPosition.Put(Position(), "OTHER", Nami, "P1", "BATTLEFIELD", "F");
+        initial = RadGearTestPosition.Put(initial, "RETURN", "OGN·104/298", "P1", "HAND");
+        var game = new Driver(initial);
+        await game.Act("P2", new EndTurnCommand());
+        await OrderBoth();
+        await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["HOST"],
+            OptionalCosts: ["TAP_RUNE:FUNDS-0"]));
+        await game.Top();
+        Assert.Contains("HOST", game.State.PlayerZones["P1"].Hand);
+        await game.Act("P1", new PlayCardCommand("FIRST", Unit, [],
+            OptionalCosts: ["TAP_RUNE:FUNDS-1", "TAP_RUNE:FUNDS-2"]));
+        var returned = Assert.Single(game.State.TriggerQueue, item => item.SourceObjectId == "HOST");
+        foreach (var view in new[] { game.SnapshotFor("P2"), ResolutionResult.BuildSpectatorSnapshot(game.State) })
+        {
+            var queue = JsonSerializer.SerializeToElement(view.Timing).GetProperty("triggerQueue");
+            var skill = Assert.Single(queue.EnumerateArray(), item => item.GetProperty("triggerId").GetString() == returned.TriggerId);
+            Assert.Equal("HIDDEN", skill.GetProperty("sourceObjectId").GetString());
+            Assert.Equal("HIDDEN", skill.GetProperty("sourceVisibility").GetString());
+            Assert.Equal(CoreRuleEngine.TurnUnitPlayBoonEffect, skill.GetProperty("effectKind").GetString());
+        }
+        await game.ColdCheckpoint();
+        await OrderBoth();
+        Assert.False(game.State.CardObjects["FIRST"].IsExhausted);
+        Assert.Equal(1, BoonRules.Count(game.State.CardObjects["FIRST"]));
+        await game.ColdCheckpoint();
+
+        async Task OrderBoth()
+        {
+            var ids = game.State.TriggerQueue.Select(item => item.TriggerId).ToArray();
+            Assert.Equal(2, ids.Length);
+            await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: ids));
+            await game.Top();
+            await game.Top();
+        }
+    }
+
     [Theory, InlineData(false), InlineData(true)]
     public async Task ARealReturnOfNamiBeforeOrAfterCreatingTheGrantKeepsTheEarnedDelayedSkill(bool beforeCreation)
     {

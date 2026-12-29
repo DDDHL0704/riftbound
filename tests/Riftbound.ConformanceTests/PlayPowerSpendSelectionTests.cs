@@ -180,9 +180,7 @@ public sealed partial class PlayPowerSpendSelectionTests
             var last = Entries[^1]; var count = Entries.Count; var hash = MatchStateHasher.Hash(State);
             var duplicate = await Dispatch(last.PlayerId, last.ClientIntentId, GameCommandJsonMapper.Map(last.RawCommand!.Value), last.RawCommand.Value);
             Save(label + "-warm-duplicate", new { originalAccepted = last.Accepted, duplicate });
-            // A warm READY retry marks the cached result so the hub can skip broadcasting it.
-            if (last.CommandType == CommandTypes.Ready)
-                expected = expected with { IsDuplicate = true };
+            expected = expected with { IsDuplicate = true };
             Assert.Equal(Hash(expected), Hash(duplicate)); Assert.Equal(count, Entries.Count);
             Assert.Equal(last.Accepted, duplicate.Accepted); Assert.Equal(last.ErrorCode, duplicate.ErrorCode);
             Assert.Equal(hash, MatchStateHasher.Hash(duplicate.State)); Assert.Equal(hash, MatchStateHasher.Hash(State));

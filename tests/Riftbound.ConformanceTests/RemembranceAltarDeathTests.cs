@@ -147,6 +147,30 @@ public sealed class RemembranceAltarDeathTests
     }
 
     [Fact]
+    public async Task ASubtitleAddedToTheHandChoiceRestartsThePassWithoutKeepingTheDraw()
+    {
+        var initial = RadGearTestPosition.Put(Position(), "CAPTAIN", "OGN·162/298", "P1", "HAND");
+        var game = new Driver(initial);
+        await Destroy(game); await Pay(game, true); await game.Top();
+        var first = game.State.PendingRuleChoice!.Request;
+        var captain = Assert.Single(first.Options, o => o.ObjectIds!.Contains("CAPTAIN"));
+        Assert.Contains("船长", captain.Label);
+        await Choose(game, captain.Id);
+        var saved = DevelopmentResumeTests.SavedByTheLastRelease(game.State);
+        var pending = saved.PendingRuleChoice!;
+        var old = first with { Preview = null, Options = first.Options.Select(o =>
+            o == captain ? o with { Label = "厄运小姐" } : o).ToArray() };
+        var answer = Assert.Single(pending.Answers) with { RequestHash = MatchStateHasher.HashValue(old) };
+        var replay = new Driver(DevelopmentResumeTests.ReadRollback(saved with { PendingRuleChoice = pending with { Answers = [answer] } }));
+        Assert.Equal(initial.PlayerZones["P1"].MainDeck, replay.State.PlayerZones["P1"].MainDeck);
+        await replay.Act(pending.Intent.PlayerId, new PassPriorityCommand());
+        await Put(replay, "CAPTAIN", "BOTTOM");
+        Assert.Equal("CAPTAIN", replay.State.PlayerZones["P1"].MainDeck.Last());
+        Assert.Single(replay.Events(), e => e.Event.Kind == "CARD_DRAWN");
+        await replay.ColdCheckpoint();
+    }
+
+    [Fact]
     public async Task WrongActorCardAndPositionAreAtomicRejectionsAndForgedDecisionHistoryCannotRecover()
     {
         var game = new Driver(Position()); await Destroy(game); await Pay(game, true); await game.Top();
@@ -159,6 +183,16 @@ public sealed class RemembranceAltarDeathTests
         await Choose(game, request.Options.Single(option => option.ObjectIds!.Contains("KEEP")).Id);
         request = game.State.PendingRuleChoice!.Request;
         await RadGearTestPosition.Reject(game.State, "P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["KEEP"]));
+        var second = game.State.PendingRuleChoice!;
+        var answer = Assert.Single(second.Answers);
+        var other = Assert.Single(pending.Request.Options, option => option.Id != answer.OptionId);
+        var switched = game.State with { PendingRuleChoice = second with { Answers = [answer with { OptionId = other.Id }] } };
+        Assert.Null(ResumedMatchState.In("NEW-ROOM", switched));
+        Assert.NotEmpty(ArmamentGrantedCombatTriggerTests.Errors(game, switched));
+        Assert.DoesNotContain("KEEP", JsonSerializer.Serialize(game.PromptFor("P2")));
+        Assert.DoesNotContain("KEEP", JsonSerializer.Serialize(MatchReplayRedactor.BuildSpectatorFrame(game.State.RoomId,
+            game.State.Tick, 0, [], game.State)));
+        await game.ColdCheckpoint();
         await Choose(game, "TOP"); await game.Replay();
     }
 

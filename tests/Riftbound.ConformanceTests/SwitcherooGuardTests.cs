@@ -222,7 +222,8 @@ public sealed class SwitcherooGuardTests
         Assert.False(rejectedJournalEntry.RawCommand.Value.TryGetProperty("clientNote", out _));
         Assert.Single(journal.Entries, entry => !entry.Accepted);
         var journalHashAfterReplay = MatchStateHasher.HashValue(journal.Entries);
-        var replayResultHash = MatchStateHasher.HashValue(replay);
+        Assert.False(replay.IsDuplicate);
+        var replayResultHash = MatchStateHasher.HashValue(replay with { IsDuplicate = true });
 
         var duplicateReplay = await session.SubmitAsync(
             "P1",

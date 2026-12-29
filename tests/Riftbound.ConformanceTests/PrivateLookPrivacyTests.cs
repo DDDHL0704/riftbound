@@ -218,7 +218,7 @@ public sealed partial class PrivateLookPrivacyTests
             await Decide(found.Driver, "KEEP");
         }
         var pending = found.Driver.State.PendingRuleChoice!;
-        await AssertGoesOn(origin with
+        var left = origin with
         {
             Tick = origin.Tick + pending.Answers.Count + 1, PriorityPlayerId = null, PassedPriorityPlayerIds = [],
             PendingRuleChoice = pending with
@@ -226,7 +226,25 @@ public sealed partial class PrivateLookPrivacyTests
                 Origin = origin, IfKept = null, Answers = answers,
                 Request = pending.Request with { Id = $"REPLACEMENT:{origin.Tick}:{pending.Answers.Count}" }
             }
-        }, answer);
+        };
+        if (answers.Count == 0)
+        {
+            // Only the open question was renumbered. There is no incompatible answer to discard.
+            await AssertGoesOn(left, answer);
+            return;
+        }
+        var game = new VenBasicFlowSpellTests.Driver(DevelopmentResumeTests.ReadRollback(left));
+        Assert.Null(game.State.DeckObservationView);
+        Assert.Null(game.State.PendingCardChoice);
+        await game.Act(pending.Intent.PlayerId, new PassPriorityCommand());
+        Assert.Empty(game.State.PendingRuleChoice!.Answers);
+        foreach (var _ in answers)
+        {
+            var request = game.State.PendingRuleChoice!.Request;
+            await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["KEEP"]));
+        }
+        await game.ColdCheckpoint();
+        await AssertGoesOn(game.State, answer);
     }
 
     private static async Task AssertGoesOn(MatchState left, string answer)

@@ -35,7 +35,7 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
     [InlineData(null)]
     [InlineData("BANISH:GLASS:0")]
     [InlineData("GEAR:GLASS:GLASS")]
-    public async Task LosingTheAnimatedHourglassCancelsTheWholeAssembly(string? replacement)
+    public async Task LosingTheAnimatedHourglassLeavesTheBladeUnassembled(string? replacement)
     {
         var state = Put(OriannaLegendEquipmentUnitTests.Position(), "GLASS", "OGN·077/298", "P1", "BASE");
         state = Put(Put(state, "BLADE", "SFD·178/221", "P1", "BASE"), "YELLOW", "UNL-R06", "P1", "BASE");
@@ -60,9 +60,16 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         var before = game.State;
         var fee = replacement is null ? "ALLY" : "GLASS";
         Assert.Contains("DESTROY_FRIENDLY_UNIT:" + fee, BladePairs(game)["GLASS"]);
-        await game.Act("P1", new AssembleEquipmentCommand("BLADE", "GLASS",
-            ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:YELLOW", "DESTROY_FRIENDLY_UNIT:" + fee]));
-        if (replacement is not null) await Choose(game, replacement);
+        var assemble = new AssembleEquipmentCommand("BLADE", "GLASS",
+            ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:YELLOW", "DESTROY_FRIENDLY_UNIT:" + fee]);
+        if (replacement is null)
+        {
+            await Reject(before, "P1", assemble);
+            await game.ColdCheckpoint();
+            return;
+        }
+        await game.Act("P1", assemble);
+        await Choose(game, replacement);
         Cancelled(game, before);
     }
 
@@ -115,18 +122,22 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         var before = game.State;
         Assert.False(before.CardObjects[gold].IsExhausted);
         Assert.Equal(gold, before.CardObjects["SHEARS"].AttachedToObjectId);
-        await game.Act("P2", new AssembleEquipmentCommand("BLADE", gold, ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:Y1",
-            "DESTROY_FRIENDLY_UNIT:" + (spendGold ? "ENEMY" : "AKSHAN")]));
-        if (spendGold)
+        var assemble = new AssembleEquipmentCommand("BLADE", gold, ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:Y1",
+            "DESTROY_FRIENDLY_UNIT:" + (spendGold ? "ENEMY" : "AKSHAN")]);
+        if (!spendGold)
         {
-            var resource = Assert.Single(game.State.PendingRuleChoice!.Request.Options,
-                o => o.Id.StartsWith("RESOURCE:" + gold + ":", StringComparison.Ordinal));
-            await Choose(game, resource.Id);
-            await Choose(game, "SETT:ENEMY:SETT:ANY");
+            await Reject(before, "P2", assemble);
+            await game.ColdCheckpoint();
+            return;
         }
+        await game.Act("P2", assemble);
+        var resource = Assert.Single(game.State.PendingRuleChoice!.Request.Options,
+                o => o.Id.StartsWith("RESOURCE:" + gold + ":", StringComparison.Ordinal));
+        await Choose(game, resource.Id);
+        await Choose(game, "SETT:ENEMY:SETT:ANY");
         var cancelled = game.Events()[^1].Event;
         Assert.Equal("ASSEMBLY_CANCELLED", cancelled.Kind);
-        Assert.Equal(spendGold ? "装配取消：目标已离场" : "装配取消：目标不再是友方单位", cancelled.Description);
+        Assert.Equal("装配取消：目标已离场", cancelled.Description);
         Assert.Equal(MatchStateHasher.Hash(before with { Tick = game.State.Tick }), MatchStateHasher.Hash(game.State));
         await game.ColdCheckpoint();
     }
