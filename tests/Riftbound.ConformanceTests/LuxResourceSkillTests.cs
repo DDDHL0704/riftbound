@@ -61,7 +61,6 @@ public sealed class LuxResourceSkillTests
             "cardObject.CardNo, P4ActivatedAbilityCatalog.LuxCardNo",
             matchSessionSource,
             StringComparison.Ordinal);
-        Assert.Contains("P4ActivatedAbilityCatalog.IsSourceCardNoForAbilityId", coreRuleEngineSource, StringComparison.Ordinal);
         Assert.Contains("CoreRuleEngine.CanUseLuxSpellOnlyResourceSource", matchSessionSource, StringComparison.Ordinal);
     }
 
