@@ -26,6 +26,10 @@ public sealed partial class GameHubJoinTests
         Assert.True((await hubs[players[1]].Ready(id, players[1], "ready")).Accepted);
         var before = await run.Store.FindAsync(run.TournamentId, default);
         var count = journal.Entries.Count;
+        var targets = await hubs[players[0]].RequestRewindTargets(id);
+        Assert.Null(targets.Error);
+        Assert.Empty(targets.Targets);
+        Assert.False(run.Session.RewindAllowed);
         var otherTab = tournament.Hub(players[0], "-other");
         Assert.False((await Table(otherTab)).CanSpectate);
         await ExpectSpectatorError(ErrorCodes.PlayerInMatch, () => otherTab.JoinSpectator(id, new()));
@@ -33,6 +37,9 @@ public sealed partial class GameHubJoinTests
         if (allowed)
         {
             var first = FrameData(await viewer.JoinSpectator(id, new()));
+            var denied = await viewer.RequestRewindTargets(id);
+            Assert.Equal(ErrorCodes.SpectatorReadOnly, denied.Error?.Code);
+            Assert.Empty(denied.Targets);
             Assert.All(first.Frame.Snapshot!.Table.Players, seat =>
             {
                 Assert.Equal("spectator", seat.Perspective);

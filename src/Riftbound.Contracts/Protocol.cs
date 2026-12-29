@@ -796,6 +796,12 @@ public sealed record SnapshotDto(
     public IEnumerable<RewindTargetDto>? RewindTargets { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? RewindTargetCount { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? LastRewindTargetStep { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public RewindRequestDto? RewindRequest { get; init; }
 }
 

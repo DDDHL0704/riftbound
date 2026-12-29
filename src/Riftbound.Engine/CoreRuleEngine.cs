@@ -1884,14 +1884,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return selected;
     }
 
-    private static IReadOnlyDictionary<string, int> BuildCombatDamagePool(MatchState state, BattleState battle)
+    internal static IReadOnlyDictionary<string, int> BuildCombatDamagePool(MatchState state, BattleState battle)
         => ActionPromptBuilder.OncePerPrompt(state, battle, CombatDamagePool);
 
     private static IReadOnlyDictionary<string, int> CombatDamagePool(MatchState state, BattleState battle)
     {
-        return battle.AttackerObjectIds
-            .Concat(battle.DefenderObjectIds)
-            .Distinct(StringComparer.Ordinal)
+        return ResolutionResult.BattleParticipantObjectIds(battle)
             .ToDictionary(
                 objectId => objectId,
                 objectId => Math.Max(0, ResolveAssignmentBattleCombatPower(state, battle, objectId)),
@@ -6572,33 +6570,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             BuildCorePrompts(nextState));
     }
 
-    private static string? MalzaharResourceSkillTimingContext(MatchState state, string playerId)
-    {
-        if (state.PendingPayment is not null
-            || state.PendingHandChoice is not null
-            || state.PendingTaskQueue.IsBlocking)
-        {
-            return null;
-        }
-
-        if (string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
-            && string.Equals(state.TimingState, TimingStates.NeutralOpen, StringComparison.Ordinal)
-            && string.Equals(state.ActivePlayerId, playerId, StringComparison.Ordinal)
-            && state.StackItems.Count == 0)
-        {
-            return TimingStates.NeutralOpen;
-        }
-
-        if (string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
-            && string.Equals(state.TimingState, TimingStates.SpellDuelOpen, StringComparison.Ordinal)
-            && string.Equals(state.FocusPlayerId, playerId, StringComparison.Ordinal)
-            && string.IsNullOrWhiteSpace(state.PriorityPlayerId))
-        {
-            return TimingStates.SpellDuelOpen;
-        }
-
-        return null;
-    }
 
     internal static bool CanActivateReactionResourceSkill(MatchState state, string playerId)
     {

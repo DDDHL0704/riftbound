@@ -191,6 +191,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(second.WatchId, FrameData(await carol.SyncSpectator(second.WatchId)).WatchId);
         Assert.Equal(ErrorCodes.SpectatorReadOnly, (await carol.Pass(locked, "carol", "pass")).ErrorCode);
         Assert.Equal(ErrorCodes.SpectatorReadOnly, (await carol.RequestEventHistory(locked, 0, 10)).Error?.Code);
+        Assert.Equal(ErrorCodes.SpectatorReadOnly, (await carol.RequestRewindTargets(locked)).Error?.Code);
         await carol.RequestSnapshot(locked, "carol");
         Assert.Null(await carol.RequestPromptDiagnostics(locked));
         Assert.Empty(clients.CallerClient.Snapshots);
