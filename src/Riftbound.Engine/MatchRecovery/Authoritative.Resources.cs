@@ -1421,6 +1421,10 @@ public static partial class MatchRecoveryValidator
             seatPlayerIds,
             errors);
         ValidateAuthoritativeStateOptionalPlayerPointer("resume turn player", authoritativeState.ResumeTurnPlayerId, seatPlayerIds, errors);
+        if (authoritativeState.PlayerTurnsStarted is { } turns && (!seatPlayerIds.SetEquals(turns.Keys)
+            || turns.Values.Any(count => count < 0) || turns.Values.Sum(count => (long)count) != authoritativeState.TurnNumber
+            || turns.GetValueOrDefault(authoritativeState.TurnPlayerId) < 1))
+            errors.Add("player turn counts must cover the seats and include the current turn");
         if (authoritativeState.ExtraTurnTail is { } tail && (authoritativeState.ExtraTurnPlayerId is null
             || tail.Count == 0 || tail.Any(id => !seatPlayerIds.Contains(id))))
             errors.Add("extra turn tail requires a head and seated players");
