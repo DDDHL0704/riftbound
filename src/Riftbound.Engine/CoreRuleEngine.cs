@@ -2948,6 +2948,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         var behavior = plan.Behavior;
         var targetObjectIds = plan.TargetObjectIds;
+        var targetGenerations = IsSpellPlayBehavior(behavior) && targetObjectIds.Count > 0
+            ? CaptureTargetGenerations(state, targetObjectIds) : null;
         var destination = DeclaredPlayDestination(state, behavior, command);
         const string paymentWindow = "PLAY_CARD";
         var paymentId = PaymentCostRules.BuildPaymentId(
@@ -3019,6 +3021,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             plan.OptionalCosts,
             playedAfterAnotherCardThisTurn: ControllerPlayedAnotherCardThisTurn(state, intent.PlayerId, command.SourceObjectId),
             destination: destination,
+            targetGenerations: targetGenerations is { Count: > 0 } ? targetGenerations : null,
             timingContext: StackTimingContextForNewStackItem(state)) { PlayedFromHand = PlayHandOwner(state, command.SourceObjectId) is not null,
                 Showcase = plan.Showcase,
                 ReturnedEquipmentManaCost = ReturnedEquipmentManaCost(state, plan), DestroyedUnitCosts = DestroyedUnitCosts(state, plan),

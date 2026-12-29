@@ -204,6 +204,7 @@ public sealed partial class CoreRuleEngine
             || extras.Count != (SimpleActivationHasAdditionalCost(ability) ? 1 : 0)
             || extras.Any(cost => !SimpleActivationAdditionalCostChoices(state, intent.PlayerId, command.SourceObjectId, ability).Contains(cost)))
             return RejectWithCorePrompts(state, "技能支付选择不合法。", ErrorCodes.InvalidTarget);
+        var targetGenerations = CaptureTargetGenerations(state, targets);
         var tax = ability.AppliesSpellshieldTargetTax ? ResolveSpellshieldTargetTaxPower(state, intent.PlayerId, targets, out _) : 0;
         var typed = P4ActivatedAbilityCatalog.PowerCostByTraitForAbility(ability);
         const string window = "ACTIVATE_ABILITY";
@@ -342,12 +343,6 @@ public sealed partial class CoreRuleEngine
                 ReplayCardNo = spec.BanishesSourceThenReplaysToBase
                     ? source.AttachmentUnitCopies?.Basis.CardNo ?? source.CardNo : null,
                 ReturnTiming = ability.SwiftSpeed && state.SpellDuelState.IsActive ? TimingStates.SpellDuelOpen : "" };
-        var targetGenerations = targets
-            .Where(id => state.CardObjects.ContainsKey(id))
-            // Targets were chosen before costs. A resource action or destruction
-            // replacement cannot erase a departed token's witness or bind this
-            // ability to a newly created object.
-            .ToDictionary(id => id, id => state.CardObjects[id].ObjectGeneration, StringComparer.Ordinal);
         var item = SimpleActivationStackItem(context, intent.PlayerId, instance.CardNo, ability, targets)
             with { TargetGenerations = targetGenerations.Count == 0 ? null : targetGenerations };
         var payload = new Dictionary<string, object?> { ["playerId"] = intent.PlayerId, ["sourceObjectId"] = source.ObjectId,
