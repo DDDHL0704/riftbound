@@ -1255,7 +1255,8 @@ public sealed class CardCatalogBaselineTests
                 BehaviorImplementationStatuses.Implemented,
                 StringComparison.Ordinal))));
         Assert.Equal(58, battlefieldSpecs.Count(spec => !string.IsNullOrWhiteSpace(spec.OfficialText)));
-        AssertRuleDomainSurface(battlefieldSpecs, unitGroups, spec => spec.ActivatedAbilities.Count > 0, entries: 3, functionalUnits: 3);
+        // DOC-16 第 10 页把幻梦之树的“每回合首次：”改成了触发条件，旧冒号曾被当成主动费用。
+        AssertRuleDomainSurface(battlefieldSpecs, unitGroups, spec => spec.ActivatedAbilities.Count > 0, entries: 2, functionalUnits: 2);
         AssertRuleDomainSurface(battlefieldSpecs, unitGroups, spec => spec.Triggers.Count > 0, entries: 42, functionalUnits: 41);
         AssertRuleDomainSurface(battlefieldSpecs, unitGroups, spec => spec.Replacements.Count > 0, entries: 1, functionalUnits: 1);
         AssertRuleDomainSurface(battlefieldSpecs, unitGroups, spec => spec.StaticAbilities.Count > 0, entries: 22, functionalUnits: 20);
@@ -2104,13 +2105,14 @@ public sealed class CardCatalogBaselineTests
         var specs = BehaviorSpecCatalogBuilder.Build(catalog.Cards, units, ImplementedBehaviors(catalog.Cards));
 
         var dreamTree = Assert.Single(specs, spec => string.Equals(spec.CardNo, "OGN·292/298", StringComparison.Ordinal));
+        Assert.Empty(dreamTree.ActivatedAbilities);
         var trigger = Assert.Single(dreamTree.Triggers);
         Assert.Equal(TriggerKinds.BattlefieldFriendlySpellDraw, trigger.Kind);
         Assert.Equal(TriggerTimings.BattlefieldFriendlySpellTargeted, trigger.Timing);
         Assert.Equal(TriggerTargetScopes.FriendlyUnitAtThisBattlefield, trigger.TargetScope);
         Assert.Equal(1, trigger.DrawCount);
         Assert.Contains("每回合首次", trigger.Text, StringComparison.Ordinal);
-        Assert.Contains("对此处的友方单位使用法术时，抽一张牌", trigger.Text, StringComparison.Ordinal);
+        Assert.Contains("当玩家将此处的一名友方单位选为法术目标时，该玩家抽一张牌", trigger.Text, StringComparison.Ordinal);
         Assert.Equal(
             "Battlefield first friendly spell targeting trigger parsed for B4 routing; execution remains gated until engine support reads BehaviorSpec.Triggers.",
             trigger.Reason);

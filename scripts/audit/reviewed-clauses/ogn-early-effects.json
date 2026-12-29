@@ -99,25 +99,38 @@
       "cardNos": [
         "OGN·005/298"
       ],
-      "text": "如果该单位被此法术摧毁，则抽一张牌。",
-      "scope": "如果该单位被此法术摧毁，则抽一张牌。",
+      "text": "如果该单位被此法术摧毁，则进行一次：抽一张牌。",
+      "scope": "如果该单位被此法术摧毁，则进行一次：抽一张牌。",
       "status": "route",
-      "reason": "记录本法术结算实际摧毁的目标，只有摧毁成功才抽1张；目标存活时不抽",
-      "rules": "核心383.2 条件、摧毁限定行动；OGN·005 官方中文牌面",
+      "reason": "本法术的这一次伤害摧毁同代目标才入队独立抽牌技能，目标存活不抽。",
+      "rules": "国服 DOC-16 第 4 页，核心 383.2、388.1.a、389。",
       "runtime": {
         "behaviors": [
           {
-            "drawCount": 1,
-            "drawConditionKind": "TARGET_DESTROYED_BY_THIS_EFFECT",
             "damageAmount": 3
           }
-        ]
+        ],
+        "unitEventAbility": {
+          "timing": "SPELL_INSTRUCTION_REFLEXIVE",
+          "effect": "DRAW",
+          "amount": 1
+        }
       },
       "evidence": [
         {
-          "path": "src/Riftbound.Engine/CoreRuleEngine.cs",
+          "path": "src/Riftbound.Engine/CoreRuleEngine.DeathObservers.cs",
           "contains": [
-            "CardDrawConditionKinds.TargetDestroyedByThisEffect => destroyedObjectIds.Count > 0"
+            "QueueDamageInstructionReflexives(state, death, queue, events);"
+          ]
+        },
+        {
+          "path": "src/Riftbound.Engine/CoreRuleEngine.SpellInstructionReflexives.cs",
+          "contains": [
+            "frame.AppliedDamages.LastOrDefault(d => d.Target.ObjectId == death.Unit.ObjectId",
+            "d.Target.Generation == death.Unit.Generation",
+            "damage?.ReflexiveSource is not { } source",
+            "var context = SpellInstructionContext(source, death.Id);",
+            "queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));"
           ]
         }
       ],
@@ -127,6 +140,12 @@
           "methods": [
             "CoreRuleEngineDrawsWhenShatteredFireDestroysTarget",
             "CoreRuleEngineDoesNotDrawWhenShatteredFireTargetSurvives"
+          ]
+        },
+        {
+          "path": "tests/Riftbound.ConformanceTests/SpellResolutionRegressionTests.cs",
+          "methods": [
+            "EchoShatteredFireQueuesOneDrawForEachLethalExecution"
           ]
         }
       ]
@@ -415,8 +434,8 @@
       "cardNos": [
         "OGN·023/298"
       ],
-      "text": "弃置一张手牌，{{横置}}： 选择一名友方单位。",
-      "scope": "弃置一张手牌，{{横置}}： 选择一名友方单位。",
+      "text": "弃置一张手牌，{{横置}}：选择一名友方单位。",
+      "scope": "弃置一张手牌，{{横置}}：选择一名友方单位。",
       "status": "route",
       "reason": "共享简单主动来源检查覆盖基地与战场的正面朝上友方装备，保留实际弃手牌和横置费用；定向测试真实使用奥莉安娜转换并移动装备到战场，支付费用后按同一来源代际结算召回替换，包含拒绝、冷恢复与完整回放",
       "rules": "核心178.1–178.2 多类型保有各自权限、381 主动技能、当前奥莉安娜官方中文牌面",
@@ -427,7 +446,7 @@
             "sourceRequiredTag": "CARD_TYPE:EQUIPMENT",
             "simpleEffect": {
               "discardsHandCardAsCost": true,
-              "grantsMysteriousWeaponRecall": true
+              "grantsPaidRecall": true
             }
           }
         ]
@@ -439,8 +458,17 @@
             "FindFieldObjectLocation(state.PlayerZones, id)",
             "precise.Zone == at.Zone",
             "SimpleActivationDiscardChoices(state, actor, discard.DiscardsHandCardAsCost)",
-            "spec.GrantsMysteriousWeaponRecall",
-            "MysteriousWeaponRecallMarker("
+            "if (spec.GrantsPaidRecall) return ResolveActivatedPaidRecall(state, item);"
+          ]
+        },
+        {
+          "path": "src/Riftbound.Engine/CoreRuleEngine.ActivatedPaidRecall.cs",
+          "contains": [
+            "Kind = PaidRecallKind",
+            "Target = new(id, state.CardObjects[id].ObjectGeneration)",
+            "ActivatedPlayGrantMarker(grant)",
+            "binding.Generation != cards[target].ObjectGeneration",
+            "CanFundRecall(state, zones, cards, pools, payer, 1, red: true)"
           ]
         }
       ],
@@ -464,8 +492,8 @@
       "cardNos": [
         "OGN·023/298"
       ],
-      "text": "在本回合内，当它下次被摧毁时，你可以选择支付{{红色}}，改为以休眠状态将其召回。（把该单位送回基地，此行动不算作移动。）",
-      "scope": "在本回合内，当它下次被摧毁时，你可以选择支付{{红色}}，改为以休眠状态将其召回。（把该单位送回基地，此行动不算作移动。）",
+      "text": "本回合内，当它下次被摧毁时，你可以选择支付{{红色}}，以此改为移除其所受伤害、让其进入休眠状态、并将其召回。（把该单位送回基地，此行动不算作移动。）",
+      "scope": "弃置一张手牌，{{横置}}：选择一名友方单位。",
       "status": "route",
       "reason": "结算后给目标同一代际添加本回合下一次摧毁的替换凭据；事发时可支付1红符能改为休眠召回，费用／凭据清理与原始动作回放一致",
       "rules": "核心373 替换、牌面指定持续时间、召回；OGN·023 官方中文牌面",
@@ -473,7 +501,7 @@
         "activations": [
           {
             "simpleEffect": {
-              "grantsMysteriousWeaponRecall": true
+              "grantsPaidRecall": true
             }
           }
         ]
@@ -482,14 +510,23 @@
         {
           "path": "src/Riftbound.Engine/CoreRuleEngine.SimpleActivatedAbilities.cs",
           "contains": [
-            "spec.GrantsMysteriousWeaponRecall",
-            "MysteriousWeaponRecallMarker("
+            "if (spec.GrantsPaidRecall) return ResolveActivatedPaidRecall(state, item);"
           ]
         },
         {
-          "path": "src/Riftbound.Engine/CoreRuleEngine.MysteriousWeaponRecall.cs",
+          "path": "src/Riftbound.Engine/CoreRuleEngine.ActivatedPaidRecall.cs",
           "contains": [
-            "MysteriousWeaponRecallPrefix"
+            "Kind = PaidRecallKind",
+            "Target = new(id, state.CardObjects[id].ObjectGeneration)",
+            "ActivatedPlayGrantMarker(grant)",
+            "binding.Generation != cards[target].ObjectGeneration",
+            "CanFundRecall(state, zones, cards, pools, payer, 1, red: true)"
+          ]
+        },
+        {
+          "path": "src/Riftbound.Engine/CoreRuleEngine.BorrowedExhaust.cs",
+          "contains": [
+            "if (spec.Kind == \"GRANT_PAID_RECALL\") return ResolveActivatedPaidRecall(state, item);"
           ]
         }
       ],
@@ -499,6 +536,12 @@
           "methods": [
             "APlayedWeaponCanDiscardAndExhaustToGrantItsFriendlyUnitReplacement",
             "EkkoEndTurnDestructionCanBeReplacedAndDoesNotRepeatOnLaterTurns"
+          ]
+        },
+        {
+          "path": "tests/Riftbound.ConformanceTests/VenBorrowedDependentAbilityFaqTests.PaidRecall.cs",
+          "methods": [
+            "SmuggledWeaponPaysAnIndependentOptionalRedCostAndClearsDamage"
           ]
         }
       ]
@@ -1093,8 +1136,46 @@
       "cardNos": [
         "OGN·044/298"
       ],
-      "text": "打出我时，你可以选择额外支付{{绿色}}来抽一张牌。",
-      "scope": "打出我时，你可以选择额外支付{{绿色}}来抽一张牌。",
+      "text": "你可以选择支付{{绿色}}，作为打出我的额外费用。",
+      "scope": "你可以选择支付{{绿色}}，作为打出我的额外费用。",
+      "status": "route",
+      "reason": "打出付款可选额外1绿色符能；独立入场技能依据实际已支付凭据抽1张，未支付不抽",
+      "rules": "核心204.2、356–357、383.4.a.2；OGN·044 官方中文牌面",
+      "runtime": {
+        "behaviors": [
+          {
+            "sourceDrawAdditionalPowerCost": 1,
+            "sourceDrawAdditionalPowerTrait": "green",
+            "sourceDrawCountIfOptionalPowerCostPaid": 1
+          }
+        ]
+      },
+      "evidence": [
+        {
+          "path": "src/Riftbound.Engine/CoreRuleEngine.cs",
+          "contains": [
+            "behavior.SourceDrawAdditionalPowerCost",
+            "behavior.SourceDrawAdditionalPowerTrait",
+            "TryResolveSourceUnitOptionalPowerDraw("
+          ]
+        }
+      ],
+      "tests": [
+        {
+          "path": "tests/Riftbound.ConformanceTests/ConformanceFixtureRunnerTests.UnitKeywords.cs",
+          "methods": [
+            "CoreRuleEnginePlaysTinyGuardianOptionalDraw",
+            "CoreRuleEngineTinyGuardianPromptExposesOptionalGreenDrawCost"
+          ]
+        }
+      ]
+    },
+    {
+      "cardNos": [
+        "OGN·044/298"
+      ],
+      "text": "当你打出我时，如果你支付了该额外费用，则抽一张牌。",
+      "scope": "当你打出我时，如果你支付了该额外费用，则抽一张牌。",
       "status": "route",
       "reason": "打出付款可选额外1绿色符能；独立入场技能依据实际已支付凭据抽1张，未支付不抽",
       "rules": "核心204.2、356–357、383.4.a.2；OGN·044 官方中文牌面",

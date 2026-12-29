@@ -31,7 +31,7 @@ internal static class OfficialPrintedTimingRules
     private static readonly Lazy<IReadOnlySet<string>> OtherPlayTargets = new(() =>
         OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult().Cards
             .Where(card => Regex.IsMatch(card.CardEffect,
-                @"(?:当你打出我|当你打出此牌|当你打出此装备|当此牌被打出|当你将我打出)[^。\n]*(?:另一名|其他[一二两三四五六七八九十0-9]+名)",
+                @"(?:当你打出我|当你打出此牌|当你打出此装备|当此牌被打出|当你将我打出)[^。\n]*(?:另一名|其他[一二两三四五六七八九十0-9]+名|[一二两三四五六七八九十0-9]+名其他友方单位)",
                 RegexOptions.CultureInvariant)).Select(card => card.CardNo).ToHashSet(StringComparer.Ordinal));
     internal static bool PlayTargetsExcludeSource(string cardNo) => OtherPlayTargets.Value.Contains(cardNo);
     private static readonly Lazy<IReadOnlyDictionary<string, (bool Swift, bool Reaction)>> Permissions = new(() =>

@@ -2419,6 +2419,9 @@ def paid_target_play_stun_route(card: dict, clause: dict, sources: Sources) -> d
     if text not in {fee, stun}:
         return None
     effect = normalize(unparenthesize(card.get('cardEffect', '')))
+    # 同一笔绿色加费也可对应打出后抽牌。仅完整的抽牌组合转交逐句证据，孤立费用仍须报缺失。
+    if text == fee and effect == fee + normalize('当你打出我时，如果你支付了该额外费用，则抽一张牌。'):
+        return None
     profiles = card.get('behaviors', [])
     exact = clause['kind'] == ('rule' if text == fee else 'trigger') \
         and normalize(unparenthesize(clause['scope'])) == text \
