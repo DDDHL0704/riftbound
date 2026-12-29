@@ -3699,7 +3699,11 @@ def source_play_condition_movement_route(card: dict, clause: dict, sources: Sour
             '.Optional ? 0 : 1', '.AnyNumberOfTargets ? legal.Length : 1']),
         ('CoreRuleEngine.UnitEvents.cs', 'UnitEventTargets', [
             '"MOVE_ENEMY_HERE"', 'EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) != item.ControllerId',
-            'IsUnitMovementDestination(state, c.ObjectId, destination)', 'MovementRestrictionRules.CanMove(c, item.ControllerId)']),
+            'IsUnitMovementDestination(state, c.ObjectId, destination)']),
+        ('CoreRuleEngine.ChosenMovement.cs', 'MoveFieldUnitsToChosenLocation', [
+            'CanMoveUnitByEffect(current, effectControllerId, item.ControllerId, unit.ObjectId)']),
+        ('CoreRuleEngine.ArmamentMovementProtection.cs', 'CanMoveUnitByEffect', [
+            'MovementRestrictionRules.CanMove(unit, movingPlayer)']),
         ('CoreRuleEngine.PermanentUnitEvents.cs', 'UnitEventHereDestination', [
             'CombatMightSourceLocation(state, item.SourceObjectId, item.UnitEvent!.SourceGeneration)', '"BATTLEFIELD"']),
         ('CoreRuleEngine.PermanentUnitEvents.cs', 'ResolvePermanentUnitEventInstruction', [
