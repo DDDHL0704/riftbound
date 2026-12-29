@@ -837,10 +837,13 @@ internal static partial class ActionPromptBuilder
         return choices.Length == 0 ? null : choices;
     }
 
+    private static string ActivationChoiceId(ActivateAbilityPromptRequirement requirement)
+        => requirement.AbilityInstanceId is { } instance ? $"{requirement.AbilityId}:{instance}" : requirement.AbilityId;
+
     private static IReadOnlyList<ActionPromptChoiceDto>? ActivateAbilityModeChoices(MatchState state, string playerId)
     {
         var choices = ActivateAbilitySourceRequirements(state, playerId)
-            .GroupBy(requirement => requirement.AbilityInstanceId ?? requirement.AbilityId, StringComparer.Ordinal)
+            .GroupBy(ActivationChoiceId, StringComparer.Ordinal)
             .Select(group => new ActionPromptChoiceDto(
                 group.Key,
                 group.First().AbilityLabel,

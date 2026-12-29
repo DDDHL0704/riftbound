@@ -5288,7 +5288,7 @@ internal static partial class ActionPromptBuilder
         if (requirement.AbilityInstanceId is not null)
         {
             view["abilityInstanceId"] = requirement.AbilityInstanceId;
-            view["abilityChoiceId"] = requirement.AbilityInstanceId;
+            view["abilityChoiceId"] = ActivationChoiceId(requirement);
             view["copyEquipmentObjectId"] = requirement.CopyEquipmentObjectId;
         }
         if (P4ActivatedAbilityCatalog.TryGetByAbilityId(requirement.AbilityId, out var powerAbility)
