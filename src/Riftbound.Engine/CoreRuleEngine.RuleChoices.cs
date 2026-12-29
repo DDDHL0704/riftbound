@@ -266,8 +266,11 @@ public sealed partial class CoreRuleEngine
             if (ReplayRuleChoice(pending) is not { Request: { } asked }) return null;
             pending = pending with { Answers = [.. pending.Answers, answer with { RequestHash = RuleChoiceHash(asked) }] };
         }
-        return ReplayRuleChoice(pending) is { Request: { } next } && Question(next) == Question(saved.Request)
-            ? pending with { Request = next } : null;
+        if (ReplayRuleChoice(pending) is not { Request: { } next }) return null;
+        var savedQuestion = Question(saved.Request);
+        if (Question(next) != savedQuestion && (RuleInputIdentity.IsCurrent(saved.Origin.RuleInputs)
+            || PreviousRecallQuestion(next) is not { } previous || Question(previous) != savedQuestion)) return null;
+        return pending with { Request = next };
 
         // What was done since the command began can have ended a battle, whose record the question shows as well. Other versions
         // number the questions in another way.

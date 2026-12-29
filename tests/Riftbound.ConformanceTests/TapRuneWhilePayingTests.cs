@@ -153,10 +153,84 @@ public sealed class TapRuneWhilePayingTests
         await game.Replay();
     }
 
-    private static MatchState TransferPosition(bool hasRedPower)
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NonRedRuneCanFundTheWeaponThroughBothConverters(bool donated)
+    {
+        var state = Put(TransferPosition(false, "UNL-R03", 3), "ANOMALY", P4ActivatedAbilityCatalog.HextechAnomalyCardNo, "P1", "BASE");
+        var game = new Driver(Put(state, "STELE", P4ActivatedAbilityCatalog.AncientSteleCardNo, "P1", "BASE"));
+        if (donated) await TransferAndDestroy(game);
+        else
+        {
+            await game.TapRunes("P1", ["SPENT"]);
+            await Arm(game);
+            await Destroy(game);
+        }
+        var pool = game.State.PendingRuleChoice!.Request.Preview!.RunePools["P1"];
+        Assert.Equal((0, 0), (pool.Mana, pool.TotalPower));
+        CheckPreviousPayment(game.State);
+        await Choose(game, "RECYCLE_RUNE:SPENT");
+        await game.ColdCheckpoint();
+        await Choose(game, "RESOURCE:ANOMALY:", ":" + P4ActivatedAbilityCatalog.HextechAnomalyConversionOptionalCostPrefix + "1");
+        await Choose(game, "RESOURCE:STELE:", ":" + P4ActivatedAbilityCatalog.AncientSteleConversionOptionalCostPrefix + "1");
+        await Choose(game, donated ? "PAY" : "PAID_RECALL:ALLY:");
+        Assert.Contains("ALLY", game.State.PlayerZones[donated ? "P2" : "P1"].Base);
+        Assert.Contains("SPENT", game.State.PlayerZones["P1"].RuneDeck);
+        await game.ColdCheckpoint();
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task GoldOnlyPayerSeesTheProtectedUnitBeforeSpendingAnything()
+    {
+        var state = Put(TransferPosition(false, "UNL-R03"), "GYRO", "RAD·022/167", "P1", "BASE");
+        state = Put(state, "DONATION", "VEN·133", "P1", "HAND");
+        foreach (var rune in new[] { "Y1", "Y2", "Y3", "Y4", "Y5" })
+            state = Put(state, rune, "UNL-R06", "P1", "BASE");
+        var game = new Driver(state);
+        await game.Act("P1", new ActivateAbilityCommand("GYRO", "RAD_022_EXHAUST_CREATE_GOLD", []));
+        await game.Top();
+        await game.Act("P1", new EndTurnCommand());
+        await game.Act("P2", new EndTurnCommand());
+        await game.TapRunes("P1", ["Y1", "Y2", "Y3", "Y4", "Y5"]);
+        await game.Act("P1", new PlayCardCommand("DONATION", "VEN·133", []));
+        await game.Act("P1", new RecycleRuneCommand("Y4"));
+        await game.Act("P1", new RecycleRuneCommand("Y5"));
+        await TransferAndDestroy(game);
+        await game.ColdCheckpoint();
+        var payment = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.PayCost);
+        var choices = Assert.Single(payment.SelectionSteps!).Choices;
+        Assert.DoesNotContain(choices, c => c.Id.StartsWith("PAY", StringComparison.Ordinal));
+        var decline = Assert.Single(choices, c => c.Id == "DECLINE");
+        Assert.Equal(["ALLY"], decline.ObjectIds);
+        Assert.Contains("黑默丁格", decline.Label);
+        CheckPreviousPayment(game.State);
+        await Choose(game, "RESOURCE:");
+        await Choose(game, "PAY");
+        Assert.Contains("ALLY", game.State.PlayerZones["P2"].Base);
+        await game.ColdCheckpoint();
+        await game.Replay();
+    }
+
+    private static void CheckPreviousPayment(MatchState state)
+    {
+        var pending = state.PendingRuleChoice!;
+        var old = pending.Request.Options.Where(o => !o.Id.StartsWith("RECYCLE_RUNE:", StringComparison.Ordinal))
+            .Select(o => o.Id == "DECLINE" && o.ObjectIds is ["ALLY"] ? new RuleChoiceOption("DECLINE", "不支付召回费用") : o).ToArray();
+        var previous = state with { PendingRuleChoice = pending with
+        {
+            Origin = pending.Origin with { RuleInputs = RuleInputIdentity.Current with { ImplementationSha256 = new string('0', 64) } },
+            Request = pending.Request with { Options = old }
+        } };
+        var resumed = Assert.IsType<MatchState>(ResumedMatchState.In("NEW-ROOM", previous));
+        Assert.Equal(MatchStateHasher.HashValue(pending.Request.Options), MatchStateHasher.HashValue(resumed.PendingRuleChoice!.Request.Options));
+    }
+
+    private static MatchState TransferPosition(bool hasRedPower, string rune = Rune, int mana = 20)
     {
         var state = Put(Put(Create(), "ALLY", "OGN·111/298", "P1", "BASE"), "DONATION", "VEN·133", "P1", "BASE");
-        state = Put(Put(state, "READY", Rune, "P1", "BASE"), "SPENT", Rune, "P1", "BASE");
+        state = Put(Put(state, "READY", rune, "P1", "BASE"), "SPENT", rune, "P1", "BASE");
         state = Put(Put(state, "WEAPON", Weapon, "P1", "BASE"), "DISCARD", "OGN·048/298", "P1", "HAND");
         state = Put(state, "REVENGE", Revenge, "P1", "HAND");
         var traits = new Dictionary<string, int> { [RuneTrait.Yellow] = 2 };
@@ -166,7 +240,7 @@ public sealed class TapRuneWhilePayingTests
             CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
                 ["ALLY"] = state.CardObjects["ALLY"] with { IsEmpowered = true },
                 ["DONATION"] = state.CardObjects["DONATION"] with { IsExhausted = true } },
-            RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(20, 0, traits) }
+            RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(mana, 0, traits) }
         };
     }
 
