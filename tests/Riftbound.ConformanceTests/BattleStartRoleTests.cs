@@ -22,17 +22,17 @@ public sealed class BattleStartRoleTests
         Assert.Equal("P1", contested.State.TurnPlayerId);
         Assert.True(contested.State.CardObjects["D"].IsAttacking);
         Assert.True(contested.State.CardObjects["A"].IsDefending);
-        Assert.Equal(2, contested.State.TriggerQueue.Count);
-        Assert.Contains(CommandTypes.OrderTriggers, contested.Prompts["P2"].EnabledActions());
+        Assert.Equal(2, contested.State.StackItems.Count);
+        Assert.Equal(new[] { "P2", "P1" }, contested.State.StackItems.Select(i => i.ControllerId));
+        Assert.DoesNotContain(CommandTypes.OrderTriggers, contested.Prompts["P2"].EnabledActions());
         Assert.DoesNotContain(CommandTypes.OrderTriggers, contested.Prompts["P1"].EnabledActions());
-        var attacker = Assert.Single(contested.State.TriggerQueue, q => q.ControllerId == "P2");
-        var defender = Assert.Single(contested.State.TriggerQueue, q => q.ControllerId == "P1");
-        var wrongOrder = new OrderTriggersCommand(OrderedTriggerIds: [attacker.TriggerId, defender.TriggerId]);
+        var attacker = Assert.Single(contested.State.StackItems, q => q.ControllerId == "P2");
+        var defender = Assert.Single(contested.State.StackItems, q => q.ControllerId == "P1");
+        var wrongOrder = new OrderTriggersCommand(OrderedTriggerIds: [attacker.StackItemId["ordered-".Length..], defender.StackItemId["ordered-".Length..]]);
         var rejected = await new CoreRuleEngine().ResolveAsync(contested.State, new("wrong-battle-order", "P2", wrongOrder.CmdType), wrongOrder, default);
         Assert.False(rejected.Accepted); Assert.Equal(MatchStateHasher.Hash(contested.State), MatchStateHasher.Hash(rejected.State));
-        var ordered = await Act(contested.State, "P2", new OrderTriggersCommand(OrderedTriggerIds: [defender.TriggerId, attacker.TriggerId]));
-        Assert.Equal("P2", ordered.State.PendingCardChoice!.PlayerId);
-        var confirmedAttack = await AttackDamageDistributionTests.Confirm(ordered.State, "ANCHOR");
+        Assert.Equal("P2", contested.State.PendingCardChoice!.PlayerId);
+        var confirmedAttack = await AttackDamageDistributionTests.Confirm(contested.State, "ANCHOR");
         Assert.Equal("P1", confirmedAttack.State.PendingCardChoice!.PlayerId);
         var confirmedDefense = await Act(confirmedAttack.State, "P1", new ChooseCardsCommand(
             confirmedAttack.State.PendingCardChoice.ChoiceId, "TRIGGER_CONFIRMATION", ["D"]));

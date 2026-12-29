@@ -548,14 +548,20 @@ public sealed partial class GameHubJoinTests
             Assert.Equal(1, await results.CountCompletedMatchesAsync(player, default));
     }
 
-    [Fact]
-    public async Task TournamentFirstVisitWithoutCommittedArrivalStillHasTheFullArrivalWindow()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TournamentFirstVisitWithoutCommittedArrivalStillHasTheFullArrivalWindow(bool first)
     {
         var journal = new TournamentRoomJournal();
         var run = await CreateTournamentRoom(false, journal);
         var tournament = new TournamentHubRun(run, run.Registry, new InMemoryMatchResultStore());
         await tournament.Service.SweepAsync(default);
-        var player = run.Session.Players[0];
+        // Session.Players sorts handles, but arrival times belong to the pairing's seats.
+        var before = (await run.Store.FindAsync(run.TournamentId, default))!;
+        var pairing = Assert.Single(before.Pairings, item => item.Id == run.PairingId);
+        var entryId = first ? pairing.FirstEntryId : pairing.SecondEntryId;
+        var player = before.Entries.Single(entry => entry.Id == entryId).Handle;
         var hub = tournament.Hub(player);
         var target = await Target(hub, run.TournamentId);
         // Entry and rollback are real presence operations. No arrival has committed yet.
@@ -566,9 +572,11 @@ public sealed partial class GameHubJoinTests
         Assert.NotNull(await hub.JoinTournamentMatch(target));
         await tournament.Service.SweepAsync(default);
         var table = (await run.Store.FindAsync(run.TournamentId, default))!.Rooms.Single(r => r.RoomId == target.RoomId);
-        Assert.NotNull(table.FirstEnteredAt);
-        Assert.Null(table.FirstDisconnectDeadline);
-        await RecoverTournamentRoom(run, journal);
+        Assert.Equal(tournament.Clock.GetUtcNow(), first ? table.FirstEnteredAt : table.SecondEnteredAt);
+        Assert.Null(first ? table.SecondEnteredAt : table.FirstEnteredAt);
+        Assert.Null(first ? table.FirstDisconnectDeadline : table.SecondDisconnectDeadline);
+        var cold = await RecoverTournamentRoom(run, journal);
+        Assert.Equal(player, cold.TournamentProgress().Players[first ? 0 : 1]);
     }
 
     [Fact]
