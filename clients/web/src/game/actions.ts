@@ -198,7 +198,7 @@ function powerWith(req: Record<string, any>, chosen: string[]) {
 /** An ability of a card or of the legend. */
 export const isAbility = ({ cmdType }: { cmdType: string }) => cmdType === "ACTIVATE_ABILITY" || cmdType === "LEGEND_ACT";
 
-const isAssembly = ({ cmdType }: { cmdType: string }) => cmdType === "ASSEMBLE_EQUIPMENT";
+export const isAssembly = ({ cmdType }: { cmdType: string }) => cmdType === "ASSEMBLE_EQUIPMENT";
 
 /** No price is asked for an ability or an assembly: its requirement names the whole cost. */
 export const namesCost = (action: { cmdType: string }) => isAbility(action) || isAssembly(action);
@@ -249,14 +249,56 @@ export function ownCost(action: ObjectAction, sel: Selection): { mana: number; e
   return { mana: Number(req.manaCost ?? 0), experience: Number(req.experienceCost ?? 0), power: { byTrait: req.powerCostByTrait ?? {}, generic }, pool };
 }
 
+/** Prefix of the choice of which mana pays: "MANA_SOURCE:UNRESTRICTED:1". */
+export const MANA_SOURCE = "MANA_SOURCE:";
+
+/** Mana the chosen legend payment brings. */
+const legendMana = ({ requirement }: ObjectAction, { legend = [] }: Selection) =>
+  legend.reduce((n, id) => n + ((requirement?.paymentResourcePowerByChoice as PowerByChoice | undefined)?.[id]?.mana ?? 0), 0);
+
 /**
- * The selection with the runes recycled that an ability or an assembly still needs for its power. The runes an assembly
- * exhausts are counted anew, as its mana may go by the unit.
+ * The ways to pay an assembly's mana out of what is for units only (雷克顿's) and what pays for anything, where the server
+ * lets the player say which: the way it takes by itself first, with as much as there is for units only. Each comes with
+ * the runes to exhaust for it.
  */
-export function ownPayment(action: ObjectAction, sel: Selection): Selection {
+export function manaWays(action: ObjectAction, sel: Selection): { choice: Choice; taps: number }[] {
+  const pool: Record<string, number> | undefined = action.requirement?.availableManaBySource;
+  if (!isAssembly(action) || !pool) return [];
+  const { mana } = ownCost(action, sel);
+  const most = Math.min(mana, pool.UNIT_PLAY_OR_UNIT_ABILITY_ONLY + legendMana(action, sel));
+  const least = Math.max(0, mana - pool.UNRESTRICTED - action.taps.length);
+  return Array.from({ length: Math.max(0, most - least + 1) }, (_, i) => {
+    const [unit, any] = [most - i, mana - most + i];
+    const taps = Math.max(0, any - pool.UNRESTRICTED);
+    // The server wants the kinds in this order, and none of nothing.
+    const parts = [unit && `UNIT_PLAY_OR_UNIT_ABILITY_ONLY:${unit}`, any && `UNRESTRICTED:${any}`].filter(Boolean);
+    const words = [unit && `${unit} 点单位专用法力`, any && `${any} 点普通法力`].filter(Boolean).join("和 ");
+    return { choice: { id: MANA_SOURCE + parts.join(","), label: `花 ${words}${taps ? `，横置 ${taps} 枚符文` : ""}` }, taps };
+  });
+}
+
+/** Whether it cannot be paid for without a legend. What an assembly costs is known once its unit and its way are. */
+export const needsLegend = (action: ObjectAction, sel: Selection) =>
+  isAssembly(action)
+    ? action.legends.length > 0 && ownCost(action, sel).mana > Number(action.requirement?.availableMana ?? 0) + action.taps.length
+    : action.legendNeeded;
+
+/**
+ * The selection with the runes recycled that an ability or an assembly still needs for its power. The mana of an assembly
+ * is counted anew, as it may go by the unit: the legend it cannot do without if there is one only, which mana pays where
+ * there is a choice, and the runes to exhaust.
+ */
+export function ownPayment(action: ObjectAction, chosen: Selection): Selection {
+  const sel = isAssembly(action) && !chosen.legend && action.legends.length === 1 && needsLegend(action, chosen)
+    ? { ...chosen, legend: legendRunes(action, chosen, action.legends[0]) }
+    : chosen;
   const { mana, power, pool } = ownCost(action, sel);
-  const taps = action.taps.slice(0, Math.max(0, mana - Number(action.requirement?.availableMana ?? 0)));
-  const kept = isAssembly(action) ? [...sel.optionalCosts.filter((c) => !isTap(c)), ...taps] : sel.optionalCosts;
+  const ways = manaWays(action, sel);
+  const way = ways.find((w) => sel.optionalCosts.includes(w.choice.id)) ?? ways[0];
+  const taps = action.taps.slice(0, way?.taps ?? Math.max(0, mana - Number(action.requirement?.availableMana ?? 0) - legendMana(action, sel)));
+  const kept = isAssembly(action)
+    ? [...sel.optionalCosts.filter((c) => !isTap(c) && !c.startsWith(MANA_SOURCE)), ...(ways.length > 1 ? [way.choice.id] : []), ...taps]
+    : sel.optionalCosts;
   return { ...sel, optionalCosts: [...kept, ...runesFor(action, power, pool, [...kept, ...(sel.legend ?? [])])] };
 }
 
