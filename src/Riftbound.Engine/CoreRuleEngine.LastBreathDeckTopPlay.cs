@@ -19,6 +19,9 @@ public sealed partial class CoreRuleEngine
             ["sourceObjectId"] = ResolutionResult.VisibleObjectIdForViewer(state, item.SourceObjectId, ProjectionViewers.Spectator),
             ["targetObjectId"] = id, ["cardNo"] = cards[id].CardNo, ["playerId"] = player, ["destinationZone"] = "BANISHED" }),
             result.PlayerZones, cards, player, [id]));
+        // CN 354.3–4 / 323.1: finish the banishment, then let cleanup award victory before another play.
+        if (WinningPlayerId(result.PlayerScores, EffectiveWinningScore(result.PlayerZones, cards)) is not null)
+            return result;
         TryGetEffectPlayDefinition(parent, out var definition);
         var pending = EffectPlaySourceMatches(cards[id], definition)
             ? new PendingEffectPlayState($"EFFECT-PLAY:{state.Tick + 1}:{item.StackItemId}", player, parent, "BANISHED",

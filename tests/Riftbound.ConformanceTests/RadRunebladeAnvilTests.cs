@@ -225,6 +225,24 @@ public sealed class RadRunebladeAnvilTests
     }
 
     [Fact]
+    public async Task BurnoutObservesTheRecycledAnvilEvenWhenItIsImmediatelyBanished()
+    {
+        var game = new Driver(RecycledCardBoonTests.AddKarma(WithoutMainDeck(Position()), "OGN·235/298"));
+        await game.Act("P1", new ActivateAbilityCommand("ANVIL", Skill, []));
+        await game.Top();
+        await game.Top();
+        AssertGrant(game.State, "P1", "ANVIL");
+        Assert.Empty(game.State.PlayerZones["P1"].MainDeck);
+        Assert.Equal(1, Assert.Single(game.State.StackItems).FieldContext!.RecycledBoon!.CardCount);
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal("KARMA", choice.SourceObjectId);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["ALLY"]));
+        await game.Top();
+        Assert.Equal(1, game.State.CardObjects["ALLY"].BoonCount);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
     public async Task DirectBanishRecyclesTheDestroyedAnvilAndGrantsItsNewObject()
     {
         var game = new Driver(WithoutMainDeck(Position()));
