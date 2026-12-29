@@ -11,12 +11,23 @@ public sealed record CapturedMightyUnit(ObjectBinding Source, int Might);
 public sealed record BattlefieldConquestMightContext(ObjectBinding Source, string CardNo, string ControllerId,
     long ConquestTick, IReadOnlyList<CapturedMightyUnit> PowerfulUnits, LastKnownMightFrame Frame);
 
+public sealed record BattlefieldConquestMightView(int? RequiredPowerThreshold, int? MaximumControlledRunes,
+    IReadOnlyList<int> PowerfulUnitMights);
+
 public sealed partial class CoreRuleEngine
 {
     private static TriggerSpec? BattlefieldConquestMightDefinition(string cardNo)
         => BattlefieldTriggerSpecRules.TryGetTrigger(cardNo,
             trigger => BattlefieldTriggerSpecRules.IsBattlefieldConquerPowerfulPayDrawTrigger(trigger)
                 || BattlefieldTriggerSpecRules.IsBattlefieldConquerLowRunesPayDrawTrigger(trigger), out var spec) ? spec : null;
+
+    internal static BattlefieldConquestMightView PublicBattlefieldConquestMight(BattlefieldConquestMightContext context)
+    {
+        // The captured board can outlive public visibility of its cards. Keep only the condition and anonymous values.
+        var spec = BattlefieldConquestMightDefinition(context.CardNo);
+        return new(spec?.RequiredPowerThreshold, spec?.MaximumControlledRunes,
+            context.PowerfulUnits.Select(unit => unit.Might).Order().ToArray());
+    }
 
     internal static bool IsCapturedConquestDrawKind(string? effect)
         => effect is TriggerKinds.BattlefieldConquerPowerfulPayDraw or TriggerKinds.BattlefieldConquerLowRunesPayDraw;
@@ -75,7 +86,7 @@ public sealed partial class CoreRuleEngine
                 || frame.ObjectLocations.Keys.Any(id => !frame.CardObjects.ContainsKey(id))) return false;
             var expected = spec.RequiredPowerThreshold is { } threshold ? QualifyingConquestUnits(frame, source.ObjectId, threshold) : [];
             if (spec.MaximumControlledRunes is { } maximum ? ControlledFrameRunes(frame, context.ControllerId) > maximum : expected.Length == 0) return false;
-            return context.PowerfulUnits.SequenceEqual(expected);
+            return context.PowerfulUnits is not null && context.PowerfulUnits.SequenceEqual(expected);
         } catch (Exception e) when (e is ArgumentException or InvalidOperationException or KeyNotFoundException
             or NullReferenceException or OverflowException) { return false; }
     }

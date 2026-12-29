@@ -239,6 +239,7 @@ public static partial class MatchRecoveryValidator
             ValidateSnapshotStackItemPayloadShapes(view, errors);
             ValidateSnapshotStackItemPayloadPropertyNames(view, errors);
             ValidateSnapshotStackItemPayloadValues(view, errors);
+            ValidateBattlefieldConquestMightStackViews(view.Snapshot.Stack, authoritativeState, errors, $"snapshot for {view.PlayerId}");
         }
 
         if (view.Snapshot.Timing is null)
