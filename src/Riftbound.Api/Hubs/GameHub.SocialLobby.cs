@@ -43,7 +43,7 @@ public sealed partial class GameHub
         var (receipt, message) = lobbyChat!.Prepare(handle, clientMessageId, text);
         // The receipt acknowledges history insertion. Observe delivery independently of the sender.
         if (message is not null)
-            _ = lobbyChat.DeliverAsync(() => Clients.Group(SocialLobby.AllAccounts).LobbyChat(message), logger);
+            _ = ClientSends.ObserveAsync(() => Clients.Group(SocialLobby.AllAccounts).LobbyChat(message), logger);
         return receipt;
     }
 

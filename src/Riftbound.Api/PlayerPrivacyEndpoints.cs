@@ -31,7 +31,8 @@ public sealed class PlayerPrivacyEndpoints(PlayerIdentityService identity, Accou
             return AccountRequired();
 
         PlayerPrivacyDto? saved;
-        await using (var sends = new ClientSends(logger))
+        // Revoke live access after releasing the account, before waiting on any slow notification.
+        await using var sends = new ClientSends(logger);
         using (await operations.BeginAsync(cancellationToken, handle))
         {
             try

@@ -68,7 +68,6 @@ public sealed partial class GameHubJoinTests
         var slow = new RecordingGameClient { BeforeFlush = () => pause.WaitAsync(default).AsTask() };
         var alice = fixture.Connect("alice", routeGroup: _ => slow).Hub;
         var registering = alice.Register("alice", SocialLobbyFixture.Key);
-        Task shutdown;
         try
         {
             await pause.Started.Task.WaitAsync(HangLimit);
@@ -78,12 +77,9 @@ public sealed partial class GameHubJoinTests
             Assert.Equal(["alice", "bob"], bob.GetLobbyChat().Messages.Select(m => m.PlayerId));
             Assert.Single(slow.LobbyMessages);
             Assert.Equal("bob", Assert.Single(fixture.Events.LobbyMessages).PlayerId);
-            shutdown = fixture.Chat.DisposeAsync().AsTask();
-            Assert.False(shutdown.IsCompleted);
         }
         finally { pause.Continue.TrySetResult(); }
         Assert.True((await registering).Authenticated);
-        await shutdown.WaitAsync(TimeSpan.FromSeconds(2));
     }
 
     [Fact]
@@ -176,9 +172,10 @@ public sealed partial class GameHubJoinTests
             }
             Assert.Single(fast.KickedMessages);
             Assert.True(Assert.IsType<TestHubCallerContext>(other.Context).Aborted);
+            Assert.True((await reset.WaitAsync(TimeSpan.FromSeconds(5))).Accepted);
+            Assert.True(Assert.IsType<TestHubCallerContext>(alice.Context).Aborted);
         }
         finally { pause.Continue.TrySetResult(); }
-        Assert.True((await reset).Accepted);
         await fixture.RestartFromRecovery(room);
         Assert.Equal(["alice"], (await fixture.Sessions.GetOrCreateAsync(room, default)).Players);
     }

@@ -694,7 +694,7 @@ public sealed partial class GameHub(
         {
             try
             {
-                await Clients.Client(connectionId).Kicked(new KickedDto(reason));
+                await Clients.Client(connectionId).Kicked(new KickedDto(reason)).WaitAsync(TimeSpan.FromSeconds(2));
             }
             catch (Exception exception)
             {
@@ -972,15 +972,20 @@ public sealed partial class GameHub(
     public async Task LeaveRoom()
     {
         if (!Context.Items.TryGetValue(JoinedRoomItemKey, out var joined) || joined is not RoomMembership room
-            || !IsCurrentConnectionAuthenticated(out var playerId) || playerId != room.PlayerId
-            || playerConnections?.IsConnectionInRoom(Context.ConnectionId, room.RoomId) == false)
+            || !IsCurrentConnectionAuthenticated(out var playerId) || playerId != room.PlayerId)
             return;
 
         try
         {
             await using var sends = new ClientSends(logger);
-            using var roomOperation = await sessions.RoomOperations.BeginAsync(Context.ConnectionAborted, room.RoomId);
-            if (playerConnections?.IsConnectionInRoom(Context.ConnectionId, room.RoomId) == false) return;
+            using var roomOperation = playerConnections?.IsConnectionInRoom(Context.ConnectionId, room.RoomId) == false
+                ? null : await sessions.RoomOperations.BeginAsync(Context.ConnectionAborted, room.RoomId);
+            // Closing a room clears the registry, but only this connection can clear its local seat and groups.
+            if (roomOperation is null || playerConnections?.IsConnectionInRoom(Context.ConnectionId, room.RoomId) == false)
+            {
+                await RemoveRoomGroups();
+                return;
+            }
             await LeavePreviousRoomAsync(room.RoomId, playerId, sends, leaving: true);
         }
         catch (Exception exception) when (exception is MatchSessionException or ArgumentException

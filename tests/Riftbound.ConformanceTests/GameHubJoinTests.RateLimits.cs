@@ -196,9 +196,11 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(MatchmakingStates.Idle, (await hub.CancelMatchmaking("alice").WaitAsync(TimeSpan.FromSeconds(5))).State);
         Assert.Equal(MatchmakingStates.Idle, (await hub.CancelRankedMatchmaking("alice").WaitAsync(TimeSpan.FromSeconds(5))).State);
         await hub.LeaveRoom().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(groupRemovals + 2, groups.Removed.Count);
+        await hub.LeaveRoom().WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.Equal(sent, clients.CallerClient.MatchmakingMessages.Count);
-        Assert.Equal(groupRemovals, groups.Removed.Count);
+        Assert.Equal(groupRemovals + 2, groups.Removed.Count);
         Assert.Empty(clients.GroupClient.RoomClosedMessages);
     }
 

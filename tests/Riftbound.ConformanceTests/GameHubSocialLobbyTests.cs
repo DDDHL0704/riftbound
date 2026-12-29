@@ -1402,7 +1402,6 @@ public sealed partial class GameHubJoinTests
         private InMemoryPublicMatchDirectory publicMatches;
         private LobbyActivity activity;
         private readonly LobbyChat chat;
-        public LobbyChat Chat => chat;
         private InMemoryMatchmakingQueue quick;
         private RankedMatchmakingQueue ranked;
         private readonly InMemoryAccountDeckStore accountDecks = new();

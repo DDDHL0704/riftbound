@@ -18195,7 +18195,7 @@ public sealed partial class GameHubJoinTests
         public List<InviteResultDto> InviteResults { get; } = [];
 
         public Task Presence(PresenceDto message) { PresenceMessages.Add(message); return BeforeFlush?.Invoke() ?? Task.CompletedTask; }
-        public Task PrivacyChanged(PlayerPrivacyDto settings) { PrivacyChanges.Add(settings); return Task.CompletedTask; }
+        public Task PrivacyChanged(PlayerPrivacyDto settings) { PrivacyChanges.Add(settings); return BeforeFlush?.Invoke() ?? Task.CompletedTask; }
         public Task LobbyChat(LobbyChatMessageDto message) { LobbyMessages.Add(message); return BeforeFlush?.Invoke() ?? Task.CompletedTask; }
         public Task Invite(InviteDto message) { Invites.Add(message); return Task.CompletedTask; }
         public Task InviteResult(InviteResultDto message) { InviteResults.Add(message); return Task.CompletedTask; }
