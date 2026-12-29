@@ -14811,32 +14811,17 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         CardBehaviorDefinition behavior,
         string sourceObjectId,
         string sourceBattlefieldObjectId,
-        IReadOnlyList<string> targetObjectIds)
+        IReadOnlyList<string> targetObjectIds,
+        int? position = null)
     {
         var maxTargetCount = Math.Max(0, behavior.StandbyReactionMaxTargetCount);
-        if (maxTargetCount == 0)
-        {
-            return targetObjectIds.Count == 0;
-        }
+        if (maxTargetCount == 0) return targetObjectIds.Count == 0;
+        if (!ValidDeclaredTargetSlots(targetObjectIds, behavior.StandbyReactionMinTargetCount, maxTargetCount,
+            false, position)) return false;
+        return position is { } index ? Allowed(targetObjectIds[index]) : targetObjectIds.All(Allowed);
 
-        if (targetObjectIds.Count < behavior.StandbyReactionMinTargetCount || targetObjectIds.Count > maxTargetCount
-            || targetObjectIds.Distinct(StringComparer.Ordinal).Count() != targetObjectIds.Count)
-        {
-            return false;
-        }
-
-        if (targetObjectIds.Count == 0)
-        {
-            return true;
-        }
-
-        return targetObjectIds.All(targetObjectId => IsStandbyReactionTargetObjectInScope(
-            state,
-            playerId,
-            behavior,
-            sourceObjectId,
-            sourceBattlefieldObjectId,
-            targetObjectId));
+        bool Allowed(string id) => IsStandbyReactionTargetObjectInScope(state, playerId, behavior, sourceObjectId,
+            sourceBattlefieldObjectId, id);
     }
 
     private static bool IsStandbyReactionTargetObjectInScope(
@@ -19025,15 +19010,23 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         string playerId,
         CardBehaviorDefinition behavior,
         IReadOnlyList<string> targetObjectIds,
-        string? sourceObjectId = null)
+        string? sourceObjectId = null,
+        int? position = null)
     {
         var targetCountConditionApplies = TargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
         var minTargetCount = MinPlayTargetCount(state, playerId, behavior, targetCountConditionApplies);
         var maxTargetCount = MaxTargetCount(state, playerId, behavior, targetCountConditionApplies);
-        return targetObjectIds.Count >= minTargetCount
-            && targetObjectIds.Count <= maxTargetCount
-            && (behavior.AllowsRepeatedTargets
-                || targetObjectIds.Distinct(StringComparer.Ordinal).Count() == targetObjectIds.Count);
+        return ValidDeclaredTargetSlots(targetObjectIds, minTargetCount, maxTargetCount, behavior.AllowsRepeatedTargets, position);
+    }
+
+    private static bool ValidDeclaredTargetSlots(IReadOnlyList<string> targets, int minimum, int maximum,
+        bool allowRepeats, int? position)
+    {
+        // A missing slot blocks confirmation without invalidating the targets already chosen.
+        if (position is { } index)
+            return index < maximum && (allowRepeats || !targets.Take(index).Contains(targets[index], StringComparer.Ordinal));
+        return targets.Count >= minimum && targets.Count <= maximum
+            && (allowRepeats || targets.Distinct(StringComparer.Ordinal).Count() == targets.Count);
     }
 
     private static bool HasValidResolvedTargetCount(
@@ -20221,16 +20214,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private static bool HasValidTargetEffectAdditionalCostTargets(
         CardBehaviorDefinition behavior,
         IReadOnlyList<string> targetObjectIds,
-        IReadOnlyList<string> optionalCosts)
+        IReadOnlyList<string> optionalCosts,
+        int? position = null)
     {
-        if (!HasTargetEffectAdditionalCost(behavior))
-        {
-            return true;
-        }
-
-        return TargetEffectAdditionalCostPaid(behavior, optionalCosts)
-            ? targetObjectIds.Count == behavior.RequiredTargetCount
-            : targetObjectIds.Count == 0;
+        if (!HasTargetEffectAdditionalCost(behavior)) return true;
+        var count = TargetEffectAdditionalCostPaid(behavior, optionalCosts) ? behavior.RequiredTargetCount : 0;
+        return position is { } index ? index < count : targetObjectIds.Count == count;
     }
 
     private static bool TargetEffectAdditionalCostPaid(

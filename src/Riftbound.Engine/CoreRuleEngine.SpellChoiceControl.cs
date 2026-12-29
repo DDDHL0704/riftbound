@@ -133,8 +133,14 @@ public sealed partial class CoreRuleEngine
         {
             var options = new List<RuleChoiceOption> { new("KEEP_ALL", "不做新的选择：保留所有原选择（包括已不合法的选择）") };
             var edits = new Dictionary<string, (int Index, SpellExecutionState Execution)>();
+            // Earlier answers are being replayed. Only the unanswered question needs a private prompt.
+            var details = RuleChoices.Value!.Complete ? new Dictionary<string, SpellChoiceRemakeOptionDto>() : null;
+            details?.Add("KEEP_ALL", new("KEEP_ALL"));
             if (executions.All(e => HasLegalRemadeExecution(state, spell, e)) && HasDistinctRemadeModes(spell, executions))
+            {
                 options.Add(new("CONFIRM", "确认新的选择；所有目标与保留选择均合法"));
+                details?.Add("CONFIRM", new("CONFIRM"));
+            }
             for (var i = 0; i < executions.Length; i++)
             {
                 var execution = executions[i];
@@ -143,7 +149,8 @@ public sealed partial class CoreRuleEngine
                     with { StandbyPlayFrom = spell.PlayedFromStandby };
                 if (!targetsOnly)
                     foreach (var mode in CardBehaviorRegistry.GetAll().Where(d => d.CardNo == spell.CardNo && d.EffectKind != execution.EffectKind && d.SpellModes is null))
-                        Add(execution with { EffectKind = mode.EffectKind }, $"第 {i + 1} 次：模式 {mode.Mode}（{mode.DisplayName}）");
+                        Add(execution with { EffectKind = mode.EffectKind }, $"第 {i + 1} 次：模式 {mode.Mode}（{mode.DisplayName}）",
+                            "MODE", valueId: mode.Mode);
                 var candidates = RemakeTargetCandidates(state, spell)
                     .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
                 // CN 753.1–2: the new controller needs a complete unit/destination pair, even when editing one choice at a time.
@@ -179,20 +186,21 @@ public sealed partial class CoreRuleEngine
                         var generations = execution.TargetGenerations.Where(p => targets.Contains(p.Key)).ToDictionary(p => p.Key, p => p.Value);
                         if (state.CardObjects.TryGetValue(id, out var card)) generations[id] = card.ObjectGeneration;
                         Add(execution with { TargetObjectIds = targets.ToArray(), TargetGenerations = generations },
-                            $"第 {i + 1} 次：{(index == execution.TargetObjectIds.Count ? "添加" : "重选")}目标 {index + 1} 为 {label}", [id]);
+                            $"第 {i + 1} 次：{(index == execution.TargetObjectIds.Count ? "添加" : "重选")}目标 {index + 1} 为 {label}", "TARGET", index, id, [id]);
                     }
                     if (index < execution.TargetObjectIds.Count && definition.CommandedMovement is null)
                     {
                         var targets = execution.TargetObjectIds.Where((_, k) => k != index).ToArray();
                         Add(execution with { TargetObjectIds = targets, TargetGenerations = execution.TargetGenerations.Where(p => targets.Contains(p.Key)).ToDictionary(p => p.Key, p => p.Value) },
-                            $"第 {i + 1} 次：移除目标 {index + 1}");
+                            $"第 {i + 1} 次：移除目标 {index + 1}", "REMOVE", index);
                     }
                 }
                 var destinations = targetsOnly ? [] : definition.CommandedMovement is not null ? movementChoices
                     : definition.MovesTargetsToChosenLocation ? ChosenMovementDestinations(state, spell.ControllerId, definition,
                         ChosenMovementTargets(definition, execution.TargetObjectIds)) : [];
                 foreach (var destination in destinations.Where(d => d.Id != execution.Destination))
-                    Add(execution with { Destination = destination.Id }, $"第 {i + 1} 次：目的地 {destination.Label}");
+                    Add(execution with { Destination = destination.Id }, $"第 {i + 1} 次：目的地 {destination.Label}",
+                        "DESTINATION", valueId: destination.Id);
                 if (!targetsOnly && definition.MovesTargetsSequentially)
                     for (var j = 0; j < execution.TargetObjectIds.Count; j++)
                         foreach (var destination in SequentialMovementDestinations(state, spell.ControllerId, j))
@@ -200,9 +208,11 @@ public sealed partial class CoreRuleEngine
                             var locations = (execution.MovementDestinations ?? Enumerable.Repeat("", execution.TargetObjectIds.Count).ToArray()).ToArray();
                             if (locations.Length != execution.TargetObjectIds.Count || locations[j] == destination.Id) continue;
                             locations[j] = destination.Id;
-                            Add(execution with { MovementDestinations = locations }, $"第 {i + 1} 次：目标 {j + 1} 的目的地 {destination.Label}");
+                            Add(execution with { MovementDestinations = locations }, $"第 {i + 1} 次：目标 {j + 1} 的目的地 {destination.Label}",
+                                "DESTINATION", j, destination.Id);
                         }
-                void Add(SpellExecutionState draft, string label, IReadOnlyList<string>? ids = null)
+                void Add(SpellExecutionState draft, string label, string kind, int? position = null,
+                    string? valueId = null, IReadOnlyList<string>? ids = null)
                 {
                     var movement = CardBehaviorRegistry.TryGetByEffectKind(draft.EffectKind, out var chosen) ? chosen : definition;
                     // 目的地跟着这次选的效果走：不移动的没有目的地，移动装备的就是所选的那处战场。
@@ -211,7 +221,9 @@ public sealed partial class CoreRuleEngine
                             : !movement.MovesFriendlyEquipmentToChosenBattlefield ? draft.Destination
                             : draft.TargetObjectIds is [_, var field] ? "BATTLEFIELD:" + field : string.Empty };
                     var key = "EDIT:" + i + ":" + MatchStateHasher.HashValue(draft);
-                    if (edits.TryAdd(key, (i, draft))) options.Add(new(key, label, ids));
+                    if (!edits.TryAdd(key, (i, draft))) return;
+                    options.Add(new(key, label, ids));
+                    details?.Add(key, new(kind, i, position, valueId));
                 }
             }
             // Reason is public in RULE_CHOICE_REQUESTED. Even the chooser cannot see the former controller's hand.
@@ -223,11 +235,36 @@ public sealed partial class CoreRuleEngine
                 return $"第 {i + 1} 次 {e.EffectKind}：{string.Join("、", labels)} {e.Destination}";
             });
             var selected = RuleChoices.Value!.Choose(spell.ControllerId, reason, options, kind: "SPELL_CHOICE_REMAKE",
-                preview: state, privateReason: reason + "当前选择：" + string.Join("；", current));
+                preview: state, privateReason: reason + "当前选择：" + string.Join("；", current),
+                spellChoiceRemake: details is null ? null : new(spell.StackItemId,
+                    executions.Select(e => RemadeExecutionPrompt(state, spell, e)).ToArray(), details));
             if (selected == "KEEP_ALL") return spell;
             if (selected == "CONFIRM") { remade = true; return ApplyRemadeExecutions(state, spell, executions); }
             var edit = edits[selected]; executions[edit.Index] = edit.Execution;
         }
+    }
+
+    private static SpellChoiceExecutionDto RemadeExecutionPrompt(MatchState state, StackItemState spell,
+        SpellExecutionState execution)
+    {
+        var behavior = RemadeDefinition(spell, execution);
+        var targets = execution.TargetObjectIds;
+        var visible = targets.Select(id => ResolutionResult.VisiblePublicSkillSourceObjectIdForViewer(state, id, spell.ControllerId)
+            is "HIDDEN" or "" ? null : id).ToArray();
+        // 关联目标看完整草稿。组合限制按顺序检查，冲突只标后一个，跳过它再检查后续位置。
+        var legal = new bool[targets.Count];
+        var group = new List<string>();
+        for (var index = 0; index < targets.Count; index++)
+        {
+            group.Add(targets[index]);
+            legal[index] = behavior is not null && HasLegalRemadeTargets(state, spell, execution, behavior, index, group);
+            if (!legal[index]) group.RemoveAt(group.Count - 1);
+        }
+        var moves = execution.MovementDestinations ?? [];
+        return new(execution.EffectKind, visible, legal, execution.Destination,
+            behavior is not null && RemadeDestinationAllowed(state, spell, execution, behavior), moves,
+            moves.Select((destination, index) => behavior?.MovesTargetsSequentially == true
+                && IsSequentialMovementDestinationAllowed(state, spell.ControllerId, targets, index, destination)).ToArray());
     }
 
     private static bool HasRemakableSpellDeclaration(StackItemState spell, SpellExecutionState execution, bool targetsOnly)

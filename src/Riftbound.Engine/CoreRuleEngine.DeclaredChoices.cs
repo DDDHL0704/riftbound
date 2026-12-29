@@ -9,53 +9,83 @@ public sealed partial class CoreRuleEngine
     // Shared by initial declaration and effects that explicitly remake choices.
     // It does not grant play permission or move a finalized spell into a hand.
     private static bool HasLegalDeclaredTargets(MatchState state, string player, string source,
-        CardBehaviorDefinition behavior, IReadOnlyList<string> targets, string scope, StackItemState? item = null)
-        => HasIndependentPermanentTargets(behavior) && targets.Count == 0
-            || HasValidTargetCount(state, player, behavior, targets, source)
-                && PlayCardTargetsExposeKnownCardNumbers(state, targets)
-                && CreatedBaseUnitCopyTargetAllowed(state, behavior, targets)
-                && HasValidTargetGroup(state, behavior, targets)
-                && HasValidDistributedSpellTargets(state, player, behavior, targets, item)
-                && HasRequiredAnyTargetTag(state, behavior, targets)
-                && HasValidSwapTargetLocations(state, behavior, targets)
-                && AreAttachDetachTargetsAllowed(state, behavior, targets)
-                && IsMainDeckLookWindowControlledByPlayer(state, player, behavior)
-                && targets.Select((id, index) => IsLegalChosenCardTarget(state, player, id, index, targets, scope, behavior)).All(valid => valid);
+        CardBehaviorDefinition behavior, IReadOnlyList<string> targets, string scope, StackItemState? item = null,
+        int? position = null, IReadOnlyList<string>? group = null)
+    {
+        if (HasIndependentPermanentTargets(behavior) && targets.Count == 0) return true;
+        group ??= targets;
+        return HasValidTargetCount(state, player, behavior, targets, source, position)
+            && (position is { } i ? PlayCardTargetExposesKnownCardNumber(state, targets[i])
+                : PlayCardTargetsExposeKnownCardNumbers(state, targets))
+            && (!Check(0) || CreatedBaseUnitCopyTargetAllowed(state, behavior, targets))
+            && HasValidTargetGroup(state, behavior, group)
+            && HasValidDistributedSpellTargets(state, player, behavior, group, item)
+            && (!Check(targets.Count - 1) || HasRequiredAnyTargetTag(state, behavior, targets))
+            && (!Check(1) || HasValidSwapTargetLocations(state, behavior, targets)
+                && AreAttachDetachTargetsAllowed(state, behavior, targets))
+            && IsMainDeckLookWindowControlledByPlayer(state, player, behavior)
+            && (position is { } at ? Legal(targets[at], at) : targets.Select(Legal).All(valid => valid));
+
+        bool Check(int index) => position is null || position == index;
+        bool Legal(string id, int index) => IsLegalChosenCardTarget(state, player, id, index, targets, scope, behavior);
+    }
+
+    private static CardBehaviorDefinition? RemadeDefinition(StackItemState spell, SpellExecutionState execution)
+    {
+        if (!CardBehaviorRegistry.TryGetByEffectKind(execution.EffectKind, out var behavior) || behavior.CardNo != spell.CardNo)
+            return null;
+        return OptionalExperienceTargetDefinition(ShowcaseDefinition(PermanentPlayDefinition(behavior,
+            IsStackItemBattlefieldDestination(spell)), spell), spell.OptionalCosts) with { StandbyPlayFrom = spell.PlayedFromStandby };
+    }
 
     private static bool HasLegalRemadeExecution(MatchState state, StackItemState spell, SpellExecutionState execution)
     {
-        if (!CardBehaviorRegistry.TryGetByEffectKind(execution.EffectKind, out var behavior) || behavior.CardNo != spell.CardNo
-            || execution.TargetObjectIds.Any(id => !CurrentChosenIncarnation(state, execution, id))) return false;
-        behavior = OptionalExperienceTargetDefinition(ShowcaseDefinition(PermanentPlayDefinition(behavior, IsStackItemBattlefieldDestination(spell)), spell), spell.OptionalCosts)
-            with { StandbyPlayFrom = spell.PlayedFromStandby };
+        if (RemadeDefinition(spell, execution) is not { } behavior
+            || !HasLegalRemadeTargets(state, spell, execution, behavior)) return false;
+        if (IsStandbyReactionStackItem(behavior, spell)) return RemadeDestinationAllowed(state, spell, execution, behavior);
+        if (spell.ModeExecutions is not null && IsDeferredDeckChoice(behavior)) return true;
+        var command = new PlayCardCommand(spell.SourceObjectId, spell.CardNo, execution.TargetObjectIds, behavior.Mode,
+            spell.OptionalCosts, execution.Destination, MovementDestinations: execution.MovementDestinations);
+        return IsSequentialMovementPlanAllowed(state, spell.ControllerId, behavior, command)
+            && RemadeDestinationAllowed(state, spell, execution, behavior);
+    }
+
+    private static bool HasLegalRemadeTargets(MatchState state, StackItemState spell, SpellExecutionState execution,
+        CardBehaviorDefinition behavior, int? position = null, IReadOnlyList<string>? group = null)
+    {
         var targets = execution.TargetObjectIds;
-        if (!HasValidTargetEffectAdditionalCostTargets(behavior, targets, spell.OptionalCosts)
-            || !WithinDestroyedUnitCosts(state, behavior, targets, spell)) return false;
+        IReadOnlyList<string> selected = position is { } slot ? [targets[slot]] : targets;
+        if (selected.Any(id => !CurrentChosenIncarnation(state, execution, id))
+            || !HasValidTargetEffectAdditionalCostTargets(behavior, targets, spell.OptionalCosts, position)
+            || !WithinDestroyedUnitCosts(state, behavior, selected, spell)) return false;
         if (IsStandbyReactionStackItem(behavior, spell))
         {
-            var field = spell.PlayedFromStandby!.Battlefield.ObjectId;
-            if (!HasValidStandbyReactionTargets(state, spell.ControllerId, behavior, spell.SourceObjectId, field, targets)
-                || !targets.Select((id, index) => IsLegalChosenCardTarget(state, spell.ControllerId, id, index, targets,
-                    behavior.StandbyReactionTargetScope, behavior)).All(valid => valid)) return false;
             // A face-down play retains its original battlefield restriction after control changes.
-            return targets.All(id => RemadeStandbyLocationAllowed(state, behavior, field, id))
-                && OpenBattlefieldModeAllowed(state, spell.ControllerId, behavior, execution.Destination)
-                && (!behavior.MovesTargetsToChosenLocation || IsChosenMovementDestinationAllowed(state,
-                    spell.ControllerId, behavior, execution.Destination, ChosenMovementTargets(behavior, targets)));
+            var field = spell.PlayedFromStandby!.Battlefield.ObjectId;
+            return HasValidStandbyReactionTargets(state, spell.ControllerId, behavior, spell.SourceObjectId, field, targets, position)
+                && selected.Select((id, index) => IsLegalChosenCardTarget(state, spell.ControllerId, id, position ?? index, targets,
+                    behavior.StandbyReactionTargetScope, behavior)).All(valid => valid)
+                && selected.All(id => RemadeStandbyLocationAllowed(state, behavior, field, id));
         }
         if (spell.ModeExecutions is not null && IsDeferredDeckChoice(behavior))
             return targets.Count == 0 && execution.TargetGenerations.Count == 0;
-        if (!HasLegalDeclaredTargets(state, spell.ControllerId, spell.SourceObjectId, behavior, targets, PlayCardTargetScopeForBehavior(behavior), spell)
-            || targets.Any(id => !PermanentPlayHereTargetAllowed(state, spell, behavior, id))) return false;
-        var command = new PlayCardCommand(spell.SourceObjectId, spell.CardNo, targets, behavior.Mode,
-            spell.OptionalCosts, execution.Destination, MovementDestinations: execution.MovementDestinations);
-        return IsSequentialMovementPlanAllowed(state, spell.ControllerId, behavior, command)
-            && OpenBattlefieldModeAllowed(state, spell.ControllerId, behavior, execution.Destination)
-            && (behavior.CommandedMovement is not { } movement || IsCommandedMovementDestinationAllowed(state, spell.ControllerId,
-                execution.Destination, targets, movement))
-            && (!behavior.MovesTargetsToChosenLocation || IsChosenMovementDestinationAllowed(state, spell.ControllerId, behavior, execution.Destination, ChosenMovementTargets(behavior, targets)))
-            && (!behavior.MovesFriendlyEquipmentToChosenBattlefield
-                || IsEquipmentMovementDestinationAllowed(state, spell.ControllerId, execution.Destination, targets));
+        return HasLegalDeclaredTargets(state, spell.ControllerId, spell.SourceObjectId, behavior, targets,
+                PlayCardTargetScopeForBehavior(behavior), spell, position, group)
+            && selected.All(id => PermanentPlayHereTargetAllowed(state, spell, behavior, id));
+    }
+
+    private static bool RemadeDestinationAllowed(MatchState state, StackItemState spell, SpellExecutionState execution,
+        CardBehaviorDefinition behavior)
+    {
+        var targets = execution.TargetObjectIds;
+        return OpenBattlefieldModeAllowed(state, spell.ControllerId, behavior, execution.Destination)
+            && (!behavior.MovesTargetsToChosenLocation || IsChosenMovementDestinationAllowed(state,
+                spell.ControllerId, behavior, execution.Destination, ChosenMovementTargets(behavior, targets)))
+            && (IsStandbyReactionStackItem(behavior, spell)
+                || (behavior.CommandedMovement is not { } movement || IsCommandedMovementDestinationAllowed(state,
+                    spell.ControllerId, execution.Destination, targets, movement))
+                && (!behavior.MovesFriendlyEquipmentToChosenBattlefield
+                    || IsEquipmentMovementDestinationAllowed(state, spell.ControllerId, execution.Destination, targets)));
     }
 
     // CN 753.3: what the original play destroyed keeps limiting the choices a new controller makes.

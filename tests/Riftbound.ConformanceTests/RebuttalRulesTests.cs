@@ -114,7 +114,10 @@ public sealed class RebuttalRulesTests
     public async Task ModeCanChangeAndNeedsACompleteLegalTargetSet()
     {
         var s=await Open(spell:"UNL-182/219",targets:[],mode:"DRAW_1");s=await Choose(s,"PAY:ANY");
-        s=await Choose(s,Option(s,"模式 BASE_UNIT_DAMAGE_3"));
+        var options = ResolutionResult.BuildPrompts(s)["P2"].SpellChoiceRemake!.OptionsById;
+        var mode = Assert.Single(options, p => p.Value == new SpellChoiceRemakeOptionDto("MODE", 0, ValueId: "BASE_UNIT_DAMAGE_3"));
+        Assert.Equal(Option(s,"模式 BASE_UNIT_DAMAGE_3"), mode.Key);
+        s=await Choose(s,mode.Key);
         Assert.DoesNotContain(s.PendingRuleChoice!.Request.Options,o=>o.Id=="CONFIRM");
         s=await Choose(s,Option(s,"添加目标 1 为","（R-OTHER）"));
         s=await Choose(s,"CONFIRM");Assert.Equal("PERFECT_FINALE_BASE_DAMAGE_3",Assert.Single(s.StackItems).EffectKind);
@@ -231,7 +234,11 @@ public sealed class RebuttalRulesTests
         const string spell="SFD·080/221";
         var initial=Position(spell);var s=await Open(initial,spell,targets:["R-TARGET"],costs:["ECHO"]);
         s=await Choose(s,"PAY:ANY");
-        s=await Choose(s,Option(s,"第 2 次","重选目标 1 为","（R-OTHER）"));
+        var draft = ResolutionResult.BuildPrompts(s)["P2"].SpellChoiceRemake!;
+        Assert.Equal(2, draft.Executions.Count);
+        var edit = Assert.Single(draft.OptionsById, p => p.Value == new SpellChoiceRemakeOptionDto("TARGET", 1, 0, "R-OTHER"));
+        Assert.Equal(Option(s,"第 2 次","重选目标 1 为","（R-OTHER）"), edit.Key);
+        s=await Choose(s,edit.Key);
         s=await Choose(s,"CONFIRM");var item=Assert.Single(s.StackItems);Assert.Equal(2,item.RepeatExecutions!.Count);
         Assert.Equal(new[]{"R-TARGET"},item.RepeatExecutions[0].TargetObjectIds);Assert.Equal(new[]{"R-OTHER"},item.RepeatExecutions[1].TargetObjectIds);
         Assert.Equal(new[]{"ECHO"},item.OptionalCosts);Assert.Equal(2,item.EffectRepeatCount);Restore(s);
