@@ -3501,7 +3501,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             intent.PlayerId,
             command.SourceObjectId);
         var paymentPlan = EquipmentPaymentPlan(amounts, assembleProfile, paymentId, paymentWindow,
-            intent.PlayerId, command.SourceObjectId, behaviorOptionalCosts, paymentResourceActions);
+            intent.PlayerId, command.SourceObjectId, behaviorOptionalCosts, paymentResourceActions,
+            ManaPurposeForActivatedAbility(state, command.SourceObjectId));
         var paymentEvents = new List<GameEvent>();
         var playerZones = state.PlayerZones.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         var cardObjects = state.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
