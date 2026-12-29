@@ -130,41 +130,21 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
                     RecycleShuffleVersion = roomRules.RecycleShuffleVersion
                 };
         }
-        var spectatorReplayFrame = authoritativeState is null
-            ? null
-            : MatchReplayRedactor.BuildProjectedSpectatorFrame(
-                metadata.RoomId,
-                metadata.CurrentTick,
-                metadata.LastEventSequence,
-                inputErrors.Count == 0
-                    ? await LoadSpectatorEventsAsync(connection, roomId, metadata.LastEventSequence, events,
-                        inputErrors, cancellationToken).ConfigureAwait(false)
-                    : [],
-                authoritativeState,
-                commands.LastOrDefault(command => command.Accepted && command.CommandType != CommandTypes.SetStopAtEveryWindow)?.Clock);
-        var validationErrors = MatchRecoveryValidator.Validate(
-            metadata.RoomId,
-            metadata.LastEventSequence,
-            commands,
-            events,
-            playerViews,
-            authoritativeState,
-            metadata.CurrentTick,
-            spectatorReplayFrame, metadata.DevelopmentResumeState?.Tick ?? 0,
-            metadata.DevelopmentResumeState?.Seats).Concat(inputErrors).ToArray();
-
+        var spectatorEvents = authoritativeState is not null && inputErrors.Count == 0
+            ? await LoadSpectatorEventsAsync(connection, roomId, metadata.LastEventSequence, events,
+                inputErrors, cancellationToken).ConfigureAwait(false)
+            : [];
         var enteredSeats = await LoadEnteredMatchmakingSeatsAsync(connection, roomId, cancellationToken).ConfigureAwait(false);
-        return new MatchRecoveryFrame(
+        var saved = new MatchRecoveryFrame(
             metadata.RoomId,
             metadata.CurrentTick,
             metadata.LastEventSequence,
             commands,
             events,
             playerViews,
-            validationErrors,
+            inputErrors,
             authoritativeState,
-            replayInitialState,
-            spectatorReplayFrame)
+            replayInitialState)
         {
             OpeningSeed = openingSeed ?? 0,
             IsDevelopmentResume = metadata.DevelopmentResumeState is not null,
@@ -172,6 +152,7 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
             CurrentPlayerHandles = authoritativeState?.Status == MatchStatuses.Finished
                 ? await LoadCurrentPlayerHandlesAsync(connection, roomId, cancellationToken).ConfigureAwait(false) : null
         };
+        return MatchRecoveryValidator.ValidateStored(saved, spectatorEvents);
     }
 
     private static string? RuleInputIdentityError(MatchRecoveryMetadata metadata) =>

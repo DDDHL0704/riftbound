@@ -214,6 +214,7 @@ public sealed partial class CoreRuleEngine
                         && (t.MaximumControlledRunes is not { } max || EmpowerRules.ControlledRunes(before, fact.ControllerId) <= max)))
                     Add(unit.ObjectId, fact.ControllerId, instance, new(instance.CardNo, spec.Kind, unit.ObjectGeneration, fact,
                         MovementOrdinal: spec.Kind == TriggerKinds.UnitFirstMovementMillPlayer || spec.MovementOrdinal is not null ? ordinal : null) {
+                        Mode = IsMovementBurnCost(spec) ? "BURN_DUE" : null,
                         SourceWasEmpowered = spec.RequiresSourceEmpowered == true ? true : null,
                         ControlledRunesAtTrigger = spec.MaximumControlledRunes is not null ? EmpowerRules.ControlledRunes(before, fact.ControllerId) : null });
                 if (P4ActivatedAbilityCatalog.IsSourceCardNoForAbilityId(P4ActivatedAbilityCatalog.JhinMoveResourceAbilityId, instance.CardNo))
@@ -313,7 +314,7 @@ public sealed partial class CoreRuleEngine
                     ? ResolveMovementOtherPower(state, item, events) : ResolveMovementDamage(state, item, events);
         }
         if (context.Kind is TriggerKinds.UnitFirstMovementMillPlayer or TriggerKinds.UnitMovedAllPlayersDrawOrDiscard
-            || unitSpec is { MillCount: > 0, Optional: true, PowerDelta: > 0 })
+            || IsMovementBurnCost(unitSpec))
             return ResolveMovementInstruction(state, item, unitSpec!, events);
         if (context.Kind == TriggerKinds.UnitMovedDrawDiscardTypes)
             return ResolveMovementDrawDiscardTypes(state, item, events[0]);

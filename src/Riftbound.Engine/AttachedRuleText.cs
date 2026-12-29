@@ -122,7 +122,8 @@ internal static class AttachedRuleTextRules
         if (origin is null) return true;
         if (origin.ArmamentGranted) return ArmamentUnitEventRules.ValidCaptured(state, origin, unitId, generation, cardNo);
         if (origin.ArmamentHostCardNo is not null || origin.ArmamentEquipmentFactory is not null) return false;
-        if (origin.Unit is null || origin.Equipment is null || origin.CardNo != cardNo || origin.Unit.ObjectId != unitId || origin.Unit.Generation != generation
+        if (origin.Unit is null || origin.Equipment is not { ObjectId.Length: > 0 } || origin.CardNo != cardNo
+            || origin.Unit.ObjectId != unitId || origin.Unit.Generation != generation
             || generation < 0 || origin.Revision <= 0 || origin.Equipment.Generation < 0
             || origin.CapturedTick is not >= 0 || origin.CapturedTick > state.Tick || origin.FaceRevision is not >= 0
             || origin.Equipment.ObjectId == unitId || !CopyCharacteristics.HasFace(cardNo)

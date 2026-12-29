@@ -151,7 +151,8 @@ public static partial class MatchRecoveryValidator
 {
     internal static IReadOnlyList<string> ValidateCompletedCoreGame(MatchState state, string openingRule)
     {
-        var errors = new List<string>();
+        var errors = ValidateStackForProjection(state).ToList();
+        if (errors.Count != 0) return errors;
         // A terminal frame can still be suspended in the City's first-turn
         // Insight if the player surrendered there. Validate with its room rule.
         if (openingRule != OpeningRules.Standard)

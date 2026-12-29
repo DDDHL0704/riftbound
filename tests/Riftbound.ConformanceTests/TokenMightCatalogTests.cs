@@ -177,6 +177,15 @@ public sealed class TokenMightCatalogTests
         if (game.State.PendingPayment is { } payment)
             await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow,
                 [payment.LegalPaymentChoiceIds.Contains("PAY") ? "PAY" : "SPEND_MANA:1"]));
+        if (no == "VEN·095")
+        {
+            // 先确认并支付燃烧，才有让映像在结算前离场的响应窗口。
+            var burn = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice);
+            Assert.Equal("MOVEMENT_OPTIONAL_BURN", burn.Request.Kind);
+            await game.ColdCheckpoint();
+            await game.Act("P1", new PayCostCommand(burn.Request.Id, "RULE_REPLACEMENT", ["BURN"]));
+            Assert.Contains("P1-D0", game.State.PlayerZones["P1"].Graveyard);
+        }
         Assert.Equal(Image, game.State.StackItems[^1].SourceObjectId);
     }
 
@@ -186,13 +195,6 @@ public sealed class TokenMightCatalogTests
         await game.Act(choice.PlayerId, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [id]));
     }
 
-    private static async Task Resolve(Driver game)
-    {
-        await game.Top();
-        if (game.State.PendingRuleChoice is { } burn)
-            await game.Act("P1", new PayCostCommand(burn.Request.Id, "RULE_REPLACEMENT", ["BURN"]));
-    }
-
     [Theory, MemberData(nameof(Departures))]
     public async Task ImageLeavesBeforeOrAfterResolution(string scenario, string no, bool before)
     {
@@ -200,7 +202,7 @@ public sealed class TokenMightCatalogTests
         await Open(game, scenario, no);
         if (!before)
         {
-            await Resolve(game);
+            await game.Top();
             if (no == "RAD·110/167") Assert.Contains("BASE_MIGHT_THIS_TURN:4", game.State.CardObjects["ALLY"].UntilEndOfTurnEffects);
             else if (scenario == "robot") Assert.Contains("BASE_MIGHT_THIS_TURN:2", game.State.CardObjects[Image].UntilEndOfTurnEffects);
             else Assert.Contains(game.State.CardObjects.Values.SelectMany(c => c.UntilEndOfTurnPowerModifiers),
@@ -214,7 +216,7 @@ public sealed class TokenMightCatalogTests
         await game.Top();
         Assert.False(game.State.CardObjects.ContainsKey(Image));
         Assert.Equal(no, game.State.DepartedTokensThisTurn![Image].CardNo);
-        if (before) await Resolve(game);
+        if (before) await game.Top();
         await game.ColdCheckpoint();
     }
 

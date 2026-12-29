@@ -134,6 +134,34 @@ public sealed class PlayCardTargetSpellshieldReuseTests
     }
 
     [Fact]
+    public async Task StarfallPricesBothDifferentWardedUnitsTogether()
+    {
+        var state = Put(Create(), "SPELL", Starfall, "P1", "HAND");
+        state = Put(state, "SECOND", "OGN·219/298", "P2", "BASE");
+        state = Put(state, "MONUMENT", "SFD·104/221", "P2", "BASE");
+        var cast = new PlayCardCommand("SPELL", Starfall, ["ENEMY", "SECOND"]);
+        var shortByOne = Budget(state, 2, 3);
+        var choices = Row(shortByOne).GetProperty("legalTargetSelections").Deserialize<string[][]>()!;
+        Assert.Contains(choices, pair => pair.SequenceEqual(["ENEMY", "ALLY"]));
+        Assert.Contains(choices, pair => pair.SequenceEqual(["ALLY", "SECOND"]));
+        Assert.Contains(choices, pair => pair.SequenceEqual(cast.TargetObjectIds));
+        var quote = new CoreRuleEngine().PreviewPlayCard(shortByOne, "P1", new("starfall", "prompt", shortByOne.Tick, cast));
+        Assert.True(quote.IsValid, quote.Message);
+        Assert.False(quote.CanPay);
+        Assert.Equal(2, quote.Cost!.GenericPower);
+        Assert.Equal(1, quote.Cost.MissingPower);
+        await Reject(shortByOne, "P1", cast);
+
+        var game = new Driver(Budget(state, 2, 4));
+        await game.PlayQuoted("P1", cast);
+        Assert.Equal(2, Assert.Single(game.Events(), e => e.Event.Kind == "COST_PAID").Event.Payload["spellshieldTaxPower"]);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        await game.ColdCheckpoint();
+        await game.Top();
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task BellowsKeepsPotentialWardExemptionButStillChecksLocations()
     {
         // The picker may assume an exemption. Only the actual targets decide whether it applies.
