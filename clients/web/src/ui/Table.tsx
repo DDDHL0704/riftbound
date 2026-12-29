@@ -204,7 +204,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const cardChoice = useCardChoice(prompt, objects);
   const link = usePointedLink();
   const answerRule = (choiceId: string) =>
-    remake ? remake.click(choiceId) : void client.submit({ cmdType: "PAY_COST", paymentId: ruleChoice!.md.paymentId, paymentWindow: ruleChoice!.md.paymentWindow, paymentChoiceIds: [choiceId] });
+    void client.submit({ cmdType: "PAY_COST", paymentId: ruleChoice!.md.paymentId, paymentWindow: ruleChoice!.md.paymentWindow, paymentChoiceIds: [choiceId] });
   // What the last submitted action chose stays marked while the server asks the rest of it.
   const [committed, setCommitted] = useState<string[]>([]);
 
@@ -990,7 +990,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         <ScoreSpine me={me} opp={opp} goal={goal} point={matchPoint(snapshot)} clock={snapshot.clock} ranked={snapshot.rankedClock} />
         <RankedWarning clock={snapshot.clock} ranked={snapshot.rankedClock} me={me.id} opp={opp?.id} />
 
-        <div className="board">
+        <div className="board" onClickCapture={remake?.onBoard}>
           <Ambient variant="table" />
           <div className="board__rift" aria-hidden />
           {opp && <OpponentHand player={opp} />}

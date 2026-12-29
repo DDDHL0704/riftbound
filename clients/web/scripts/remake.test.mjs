@@ -31,10 +31,10 @@ const options = (list) => list.map((o) => [o.id, o.answer?.id ?? o.valid]);
 /** The box in the page, with what the browser would have told `shortcuts` of the clicks. */
 const heard = {}, load = async (file) => (await runnerImport(file, { configFile: false })).module;
 Object.assign(globalThis, { addEventListener: (type, on) => (heard[type] ??= []).push(on), document: { documentElement: { dataset: {} }, querySelector: () => null, addEventListener() {} }, location: new URL("http://127.0.0.1/"), Element: class {} });
-const { RemakePanel } = await load("./src/ui/table/Remake.tsx"), { pressingAgain } = await load("./src/ui/table/shortcuts.ts");
-const drawn = (r, objects = {}) => {
+const { RemakePanel, clickedOn } = await load("./src/ui/table/Remake.tsx"), { pressingAgain } = await load("./src/ui/table/shortcuts.ts"), { GearTag } = await load("./src/ui/GearTag.tsx");
+const drawn = (r, objects = {}, onTable = () => true) => {
   const [part] = r.parts, remake = { ...r, part, hand: part.next, ways: clicks(part, part.next), chosen: new Set(), sent: false, show() {}, take() {}, click() {}, answer() {} };
-  return renderToStaticMarkup(createElement(RemakePanel, { remake, snapshot: { stack: [] }, objects, meId: "乙", onTable: () => true }));
+  return renderToStaticMarkup(createElement(RemakePanel, { remake, snapshot: { stack: [] }, objects, meId: "乙", onTable }));
 };
 
 test("one target: another unit takes its place, and a click on it takes it back", () => {
@@ -165,6 +165,12 @@ test("a target is said to be missing of the one part that has none, and only whe
   assert.deepEqual(missing([...but("LOOK"), ...second], [now(["B1"], { not: [0] }), now(["A1"])]), [false, false]);
   assert.deepEqual(missing([...but("MIGHT"), ...second], [now(["B1"]), now(["A1"])]), [false, false], "the same effect twice");
   assert.deepEqual(missing([CONFIRM, ...but("DAMAGE"), ...second], [now(["B1"]), now(["A1"])]), [false, false]);
+  // 星落 with an echo: the first time has one target of its two, and the second time is in hand.
+  const falls = chain("OGN·029/298", { repeatExecutions: [{ targetObjectIds: ["B1", "B2"] }, { targetObjectIds: ["B1", "B1"] }] });
+  const once = read([pick("B2"), drop(), add("B1", 2), ...[1, 2].flatMap((place) => [pick("B2", place, 2), drop(place, 2)])], [now(["B1"]), now(["B1", "B1"])], falls);
+  assert.deepEqual(once.parts.map((p) => p.missing), [true, false]);
+  // One taken from each: it may be either, or both.
+  assert.deepEqual(read([drop(), add("B1", 2), drop(1, 2), add("B1", 2, 2)], [now(["B1"]), now(["B1"])], falls).parts.map((p) => p.missing), [false, false]);
   // Both have none, and 战力 may do without: nothing tells whether it is one of them that is missing, or both.
   assert.deepEqual(missing([...but("DAMAGE"), add("B1"), add("B1", 1, 2)], [now([]), now([])]), [false, false]);
 });
@@ -176,6 +182,23 @@ test("a click never takes the place of a target that is not in hand (透体圣�
   assert.deepEqual([part.next, answers(part)], [0, { A1: "1:1=A1", B1: "1:-1" }]);
   assert.deepEqual(answers(part, 1), { A1: "1:2=A1", A2: "1:2=A2", B2: "1:-2" });
   assert.ok(boxed(part, false, () => true).targets, "each has its chip, to be taken in hand by");
+});
+
+test("a click on a card is for that card alone, not for the battlefield it is at or the unit it is attached to", () => {
+  const node = (name, dataset, inside) => ({ dataset, closest(list) { return list.split(", ").includes(`.${name}`) ? this : inside?.closest(list) ?? null; } });
+  const at = (part, hand, target) => clicks(part, hand).get(clickedOn(target)?.id)?.id;
+  // 新月打击 with both its targets, the battlefield in hand: a click on it takes it back, one on the unit chosen there does nothing.
+  const [crescent] = read([CONFIRM, pick("甲场", 1), drop(1), pick("B2", 2), drop(2)], [now(["乙场", "B1"])], chain("UNL-072/219", { targetObjectIds: ["乙场", "B1"] })).parts;
+  const field = node("field", { oid: "乙场" }), chosen = node("obj", { oid: "B1" }, field), hidden = node("standby-hidden", { slot: "x" }, field), art = node("field__art", {}, field);
+  assert.deepEqual([field, art, chosen, hidden].map((on) => at(crescent, 0, on)), ["1:-1", "1:-1", undefined, undefined]);
+  assert.equal(at(crescent, 1, chosen), "1:-2");
+  // 取放自如, the unit in hand: the gear B2 wears is of use for the other place only, and is not B2.
+  const [hands] = read([CONFIRM, pick("B2", 1), drop(1), pick("甲", 2), drop(2)], [now(["B1", "乙"])], chain("SFD·011/221", { targetObjectIds: ["B1", "乙"] })).parts;
+  const base = node("base", { dropOwner: "甲" }), unit = node("obj", { oid: "B2" }, base), gear = node("obj__gear-item", { oid: "甲" }, unit), tag = node("gear-tag", {}, gear);
+  assert.deepEqual([unit, tag].map((on) => at(hands, 0, on)), ["1:1=B2", undefined]);
+  assert.equal(at(hands, 1, tag), "1:2=甲");
+  // Beside the cards it is the base, and off the table nothing.
+  assert.deepEqual([clickedOn(base), clickedOn(node("piles", {}))], [{ id: "BASE:甲" }, null]);
 });
 
 test("an account that does not fit the choices is not used at all", () => {
@@ -207,14 +230,23 @@ test("a fixed place is shown, struck out, once it does not count for its target 
   assert.deepEqual([places(none), none.parts[0].missing], [[], true]);
 });
 
+test("the target in hand is not among the cards on offer below, where a click would take it back (往日阴影)", () => {
+  // The two in the graveyards are chosen. Each is on offer for the other's place too.
+  const shade = read([CONFIRM, pick("A2", 1), pick("A3", 1), drop(1), pick("A1", 2), pick("A3", 2), drop(2)], [now(["A1", "A2"])], chain("VEN·103", { targetObjectIds: ["A1", "A2"] }));
+  const chips = [...drawn(shade, {}, () => false).matchAll(/data-link-id="(\w+)"[^>]*>(.*?)<\/button>/g)].map(([, id, inside]) => [id, inside.includes("移除")]);
+  assert.deepEqual(chips, [["A1", true], ["A2", false], ["A2", false], ["A3", false]]);
+});
+
 test("a target this player cannot see has a chip like the others, which a key pressed after the click leaves alone", () => {
-  const html = drawn( read([pick("B1", 1), drop(1), add("B1", 2)], [now([null], { not: [0] })], chain("OGN·029/298", { targetObjectIds: ["A1"] })));
+  const html = drawn(read([pick("B1", 1), drop(1), add("B1", 2)], [now([null], { not: [0] })], chain("OGN·029/298", { targetObjectIds: ["A1"] })));
   const [hidden, plus] = [...html.matchAll(/<button class="chip[^>]*>/g)].map((m) => m[0]);
   assert.match(html, /背面牌/);
   // Of a selector list, the attributes are enough to tell the two apart.
   const button = (tag) => ({ closest(list) { return list.split(",").some((one) => one.trim().startsWith("[") && tag.includes(one.trim().slice(1, -1))) ? this : null; } });
   const again = (tag) => { const target = button(tag); heard.pointerdown.forEach((on) => on({ target })); return ["Enter", " "].map((key) => pressingAgain({ target, key })); };
-  assert.deepEqual([again(hidden), again(plus)], [[true, true], [false, false]]);
+  // The tag of a gear on the table keeps the focus too (紧急召回).
+  const gear = renderToStaticMarkup(createElement(GearTag, { object: { objectId: "甲", cardNo: "SFD·011/221" }, onClick() {} }));
+  assert.deepEqual([again(hidden), again(plus), again(gear)], [[true, true], [false, false], [true, true]]);
 });
 
 test("the times stand in the order they take effect, and each keeps its place in the server's list", () => {
@@ -266,7 +298,7 @@ test("every option the server gives has a place to click", () => {
           for (const [id, way] of clicks(part, hand)) {
             const { kind, executionIndex, position } = q.spellChoiceRemake.optionsById[way.id];
             assert.ok(executionIndex === part.index && (kind === "DESTINATION" || position === hand || position === part.targets.length || part.targets[position].id === part.targets[hand]?.id), `${at}：点 ${id} 动了别的目标`);
-            if (onTable(id) || apart.includes(id)) click(way);
+            if (onTable(id) || (apart.includes(id) && way !== part.targets[hand]?.remove)) click(way);
           }
           part.targets.forEach((t, slot) => (listed || own(slot)) && (!part.slots.length || slot === hand) && click(t.remove));
         }

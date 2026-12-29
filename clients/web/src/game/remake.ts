@@ -32,7 +32,7 @@ export type RemakePart = {
   next: number;
   /** A further target may be added, or is still missing. */
   more: boolean;
-  /** It has no target, and that alone keeps the choices from being confirmed. */
+  /** A target it lacks is all that keeps the choices from being confirmed. */
   missing: boolean;
   /** The effects of a card that has several, when another one may be taken. */
   modes: RemakeOption[];
@@ -137,9 +137,9 @@ export function readRemake(choices: Choice[], account: SpellChoiceRemake, stack:
   const canConfirm = choices.some((c) => optionsById[c.id].kind === "CONFIRM");
   // Two effects at once have to be different ones, which their labels tell.
   const wrong = new Set(parts.map((p) => p.label)).size < parts.length || parts.some((p) => p.targets.some((t) => !t.valid) || p.places.some((row) => row.options.some((o) => o.valid === false)));
-  // Which target is missing can only be told where a single part has none and could have one.
-  const empty = parts.filter((p) => !p.targets.length && p.more);
-  const lacking = !canConfirm && !wrong && empty.length === 1 ? empty[0] : undefined;
+  // Which part lacks a target can only be told where a single one that could have another has none, or fewer than it was played with.
+  const short = parts.filter((p) => p.more && p.targets.length < Math.max(1, before[p.index]?.targetObjectIds?.length ?? 0));
+  const lacking = !canConfirm && !wrong && short.length === 1 ? short[0] : undefined;
   return {
     spell,
     parts: parts.map((p) => ({ ...p, missing: p === lacking })).sort((a, b) => orderOf(a.index) - orderOf(b.index)),

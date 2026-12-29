@@ -559,6 +559,7 @@ function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null
                 <button
                   className="dmgmark__hit"
                   onClick={() => !full && add(t)}
+                  data-picks
                   onContextMenu={(e) => {
                     e.preventDefault();
                     // A long press on touch reads the card instead; − takes a point back there.
@@ -753,12 +754,12 @@ function ChoicePanel({ choice, objects, onHover, badges, link }: ChoicePanelProp
               />
             </span>
           ) : cards ? (
-            <button key={c.id} className={`chip${on ? " chip--on" : ""}`} onClick={() => toggle(c.id)} title={c.reason ?? undefined}>
+            <button key={c.id} className={`chip${on ? " chip--on" : ""}`} onClick={() => toggle(c.id)} data-picks title={c.reason ?? undefined}>
               {order ? `${order}. ` : ""}
               {c.label}
             </button>
           ) : (
-            <button key={c.id} className={`option${on ? " is-on" : ""}`} onClick={() => toggle(c.id)} aria-pressed={on}>
+            <button key={c.id} className={`option${on ? " is-on" : ""}`} onClick={() => toggle(c.id)} data-picks aria-pressed={on}>
               {order ? `${order}. ` : ""}
               {c.label}
             </button>

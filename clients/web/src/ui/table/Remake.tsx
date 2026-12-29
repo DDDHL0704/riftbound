@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState, type MouseEvent } from "react";
 import { cardName, nameObjectIds } from "../../game/cards";
 import { chainOrder } from "../../game/chainOrder";
 import { boxed, clicks, readRemake, type Remake, type RemakeOption, type RemakePart, type RemakeTarget } from "../../game/remake";
@@ -19,11 +19,23 @@ export type RemakeChoice = Remake & {
   /** What a click on each card, battlefield or base changes. */
   ways: Map<string, Choice>;
   click: (id: string) => void;
+  /** Takes every click on the table's cards, battlefields and bases. */
+  onBoard: (e: MouseEvent) => void;
   /** Its targets that count, marked on the table. */
   chosen: Set<string>;
   sent: boolean;
   answer: (choiceId: string) => void;
 };
+
+/**
+ * What a click on the table is on: the card under the pointer, or a battlefield or base where no card lies. A card stands
+ * for itself alone, so one of no use is not taken for the unit it is attached to or the battlefield it is at. One face
+ * down to this player has no id.
+ */
+export function clickedOn(target: Element): { id?: string } | null {
+  const thing = target.closest<HTMLElement>(".obj__gear-item, .obj, .standby-hidden, .field, .base");
+  return thing && { id: thing.dataset.oid ?? (thing.dataset.dropOwner && `BASE:${thing.dataset.dropOwner}`) };
+}
 
 export function useRemake(prompt: Prompt | null, snapshot: Snapshot): RemakeChoice | null {
   const remake = useMemo(() => {
@@ -52,6 +64,10 @@ export function useRemake(prompt: Prompt | null, snapshot: Snapshot): RemakeChoi
         if (!receipt?.accepted) setSent(false);
       });
     };
+    const click = (id: string) => {
+      const way = ways.get(id);
+      if (way) answer(way.id);
+    };
     return {
       ...remake,
       part,
@@ -62,9 +78,12 @@ export function useRemake(prompt: Prompt | null, snapshot: Snapshot): RemakeChoi
       hand,
       take: (slot) => setHeld({ prompt: prompt?.promptId, slot }),
       ways,
-      click: (id) => {
-        const way = ways.get(id);
-        if (way) answer(way.id);
+      click,
+      onBoard: (e) => {
+        const on = clickedOn(e.target as Element);
+        if (!on) return;
+        e.stopPropagation();
+        if (on.id) click(on.id);
       },
       chosen: new Set(part.targets.flatMap((t) => (t.id && t.valid ? [t.id] : []))),
       sent,
@@ -110,7 +129,7 @@ export function RemakePanel({ remake, snapshot, objects, meId, onTable, badges, 
       className={`chip${state}${id && link?.from === "board" && link.id === id ? " chip--linked" : ""}`}
       disabled={sent || !does}
       onClick={does}
-      data-remake-chip
+      data-picks
       data-link-id={id}
       {...(id && cardNoOf(id) ? { "data-card-no": cardNoOf(id), "data-object-id": id } : {})}
     >
@@ -132,9 +151,9 @@ export function RemakePanel({ remake, snapshot, objects, meId, onTable, badges, 
   // Where targets go their own ways, each has a line, with its place below it.
   const [whole, own] = [part.places.filter((row) => row.slot === undefined), part.places.filter((row) => row.slot !== undefined)];
   const box = boxed(part, several, onTable);
-  // Those of use for the target in hand, spells in the order the chain lists them.
+  // Those of use for the target in hand, spells in the order the chain lists them. It is taken back by its own chip alone.
   const chain = chainOrder(snapshot.stack).map((s) => s.stackItemId);
-  const apart = box.apart.filter((id) => ways.has(id)).sort((a, b) => chain.indexOf(a) - chain.indexOf(b));
+  const apart = box.apart.filter((id) => ways.has(id) && ways.get(id) !== part.targets[hand]?.remove).sort((a, b) => chain.indexOf(a) - chain.indexOf(b));
   // A battlefield is only outlined on the table, as the other one on offer is, so the one chosen is named here.
   const listed = box.targets || part.targets.some((t) => snapshot.table?.battlefields.some((f) => f.battlefieldObjectId === t.id));
   return (

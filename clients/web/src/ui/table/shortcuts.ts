@@ -60,7 +60,7 @@ addEventListener(
   "pointerdown",
   (e) => {
     tabbing = false;
-    clicked = (e.target as HTMLElement | null)?.closest?.(".card, [data-remake-chip]");
+    clicked = (e.target as HTMLElement | null)?.closest?.(".card, [data-picks]");
   },
   true,
 );
@@ -72,7 +72,10 @@ export const activating = (e: KeyboardEvent) =>
   (pressed(e, SHORTCUTS.pass) || pressed(e, SHORTCUTS.confirm)) &&
   e.target instanceof Element && Boolean(e.target.closest("button, a, select, [role=button]"));
 
-/** Space or Enter on the card a mouse click left focus on: pressed again, a target just chosen would be taken back. Other buttons (＋) take the key as usual. */
+/**
+ * Space or Enter on the card a mouse click left focus on: pressed again, a target just chosen would be taken back. So it is
+ * with every button that stands for a thing to pick (`data-picks`); others (＋) take the key as usual.
+ */
 export const pressingAgain = (e: KeyboardEvent) => !tabbing && e.target === clicked && (pressed(e, SHORTCUTS.pass) || pressed(e, SHORTCUTS.confirm));
 
 const layers: (() => void)[] = [];
