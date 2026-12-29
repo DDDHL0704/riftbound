@@ -1319,9 +1319,12 @@ public sealed partial class GameHub(
             queueResult = new(MatchmakingStates.Rejected, normalizedPlayerId, ErrorCode: ErrorCodeFor(ex),
                 Message: ex is System.Data.Common.DbException ? "服务端暂时无法处理匹配。" : ex.Message);
         }
-
-        foreach (var idle in removed)
-            if (idle.PlayerId != normalizedPlayerId) PublishIdle(idle, ranked, socialLobby, Clients, sends);
+        finally
+        {
+            // A later candidate can cancel the admission after an earlier opponent has already left the queue.
+            foreach (var idle in removed)
+                if (idle.PlayerId != normalizedPlayerId) PublishIdle(idle, ranked, socialLobby, Clients, sends);
+        }
 
         // Both seats are committed. Notify the opponent even if this caller has disconnected.
         if (queueResult is { CreatedMatch: true, OpponentPlayerId: { } matchedOpponent })
@@ -1356,9 +1359,9 @@ public sealed partial class GameHub(
             if (!IsCurrentConnectionAuthenticated(out _))
                 return RejectedMatchmakingStatus(normalizedPlayerId, ErrorCodes.AuthenticationRequired, "匹配需要先完成身份认证。");
             var current = queueResult.ReadCurrent();
-            // The pairing that took this entry already owns its group notification.
-            // Keep the RPC receipt current without sending a second MATCHED event.
+            // A pairing or tournament removal that overtook the queued push owns the group notification.
             callerPush = current.State == MatchmakingStates.Matched && !queueResult.CreatedMatch
+                || current.State == MatchmakingStates.Idle && queueResult.State == MatchmakingStates.Queued
                 ? Task.CompletedTask
                 : Clients.Caller.Matchmaking(MatchmakingMessage(current, normalizedPlayerId));
         }

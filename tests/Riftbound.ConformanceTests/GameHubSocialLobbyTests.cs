@@ -1447,10 +1447,10 @@ public sealed partial class GameHubJoinTests
                 new LobbyHubContext(clients, new RecordingGroupManager()), NullLogger<SpectatorSubscriptions>.Instance, tournaments);
         }
 
-        public void EnableTournaments()
+        public void EnableTournaments(Func<string>? roomIdFactory = null)
         {
             tournamentService = new(tournaments, Identities, accountDecks, Clock);
-            ResetQueues();
+            ResetQueues(roomIdFactory);
             tournamentHub = new(tournaments, tournamentService, new TournamentRoomService(tournaments, Sessions),
                 Sessions, Ladder, new MatchTournamentAdjudicationService(Ladder, Clock), connections,
                 new LobbyHubContext(new RecordingHubClients(_ => Events), new RecordingGroupManager()), Clock,
@@ -1498,10 +1498,10 @@ public sealed partial class GameHubJoinTests
             return Task.CompletedTask;
         }
 
-        private void ResetQueues()
+        private void ResetQueues(Func<string>? roomIdFactory = null)
         {
-            quick = new(Sessions, () => "RB-QUICK", canCreateSession, connections, tournaments);
-            ranked = new(Sessions, Ladder, Clock, canCreateSession: canCreateSession,
+            quick = new(Sessions, roomIdFactory ?? (() => "RB-QUICK"), canCreateSession, connections, tournaments);
+            ranked = new(Sessions, Ladder, Clock, roomIdFactory, canCreateSession,
                 playerConnections: connections, tournaments: tournaments);
             publicMatches = new(Clock.GetUtcNow, connections);
             activity = new(Sessions, publicMatches, quick, ranked, tournaments, Clock);

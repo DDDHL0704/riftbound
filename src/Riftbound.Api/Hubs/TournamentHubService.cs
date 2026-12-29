@@ -380,7 +380,7 @@ public sealed class TournamentHubService(
         if (opened is not null && changed is not null) await PublishReadyAsync(changed, pairing.Id, opened);
     }
 
-    // CancelAsync also waits for an enqueue in progress. Never wait for accounts inside the pairing or table locks.
+    // Wait for in-flight admissions only after releasing the pairing and table locks.
     private async Task ReleaseWaitingPlayersAsync(TournamentState state, ClientSends sends)
     {
         if (state.Status != TournamentStatus.Running) return;
@@ -393,11 +393,17 @@ public sealed class TournamentHubService(
 
         async Task ReleaseAsync(IMatchmakingQueue? queue, string handle, bool isRanked)
         {
-            if (queue is null) return;
-            var result = await queue.CancelAsync(handle, CancellationToken.None,
-                lobby is null ? null : (change, room) => lobby.ApplyMatchmakingAsync(change, isRanked, room));
-            if (result.State == MatchmakingStates.Cancelled)
-                GameHub.PublishIdle(new(MatchmakingStates.Idle, handle), isRanked, lobby, clients.Clients, sends);
+            if (queue is null || !queue.IsWaitingOrEnqueuing(handle)) return;
+            var idle = new MatchmakingQueueResult(MatchmakingStates.Idle, handle);
+            using (await sessions.AccountOperations.BeginAsync(CancellationToken.None, handle))
+            {
+                // Another table may have settled while cleanup was waiting on a previous account.
+                if (!queue.IsWaiting(handle)
+                    || !await TournamentQueueRules.HasPendingMatchAsync(store, handle, CancellationToken.None)) return;
+                queue.ForgetWaiting(handle);
+                if (lobby is not null) await lobby.ApplyMatchmakingAsync(idle, isRanked, null);
+            }
+            GameHub.PublishIdle(idle, isRanked, lobby, clients.Clients, sends);
         }
     }
 

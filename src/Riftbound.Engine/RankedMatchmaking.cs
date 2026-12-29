@@ -165,7 +165,7 @@ public sealed class RankedMatchmakingQueue(
         lock (gate) return waiting.Any(entry => entry.PlayerId == playerId);
     }
 
-    private bool IsWaitingOrEnqueuing(string playerId)
+    public bool IsWaitingOrEnqueuing(string playerId)
     {
         lock (gate) return enqueuing.ContainsKey(playerId) || waiting.Any(entry => entry.PlayerId == playerId);
     }

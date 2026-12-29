@@ -76,6 +76,7 @@ public interface IMatchmakingQueue
     void ForgetWaiting(string playerId);
     int QueuedCount => 0;
     bool IsWaiting(string playerId);
+    bool IsWaitingOrEnqueuing(string playerId) => IsWaiting(playerId);
     // The caller owns the account while removing a connection and updating its queue status.
     bool LeaveWaitingConnection(string playerId, string connectionId);
     ValueTask<MatchmakingQueueResult?> MatchWaitingAsync(CancellationToken cancellationToken,
@@ -351,7 +352,7 @@ public sealed class InMemoryMatchmakingQueue : IMatchmakingQueue
         lock (gate) return waiting.Any(entry => entry.PlayerId == playerId);
     }
 
-    private bool IsWaitingOrEnqueuing(string playerId)
+    public bool IsWaitingOrEnqueuing(string playerId)
     {
         lock (gate) return enqueuing.ContainsKey(playerId) || waiting.Any(entry => entry.PlayerId == playerId);
     }
