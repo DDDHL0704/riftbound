@@ -2492,19 +2492,23 @@ public sealed partial class GameHub(
             Message: result.Message);
     }
 
-    private Task SendError(string roomId, string playerId, long serverTick, Exception ex)
+    private async Task SendError(string roomId, string playerId, long serverTick, Exception ex)
     {
         var code = ErrorCodeFor(ex);
+        if (code == ErrorCodes.RecoveryInconsistent && developmentMatchStore is not null
+            && await developmentMatchStore.FindRoomAsync(NormalizeRoomId(roomId), Context.ConnectionAborted) is { IsTournament: true })
+            code = ErrorCodes.TournamentRecoveryInconsistent;
         if (code == ErrorCodes.ServerBusy)
             logger?.LogWarning("Rejected new room {RoomId} for {PlayerId} with {ErrorCode}", roomId, playerId, code);
         var message = ex switch
         {
+            MatchSessionException when code == ErrorCodes.TournamentRecoveryInconsistent => TournamentRecoveryMessage,
             MatchSessionException when code == ErrorCodes.RecoveryInconsistent => "这场对局暂时无法恢复。",
             MatchSessionException => ex.Message,
             ArgumentException => "请求参数无效。",
             _ => "服务端暂时无法处理这项请求。"
         };
-        return Clients.Caller.Error(new WsServerMessage(
+        await Clients.Caller.Error(new WsServerMessage(
             MessageType.ERROR,
             NormalizeRoomId(roomId),
             playerId,

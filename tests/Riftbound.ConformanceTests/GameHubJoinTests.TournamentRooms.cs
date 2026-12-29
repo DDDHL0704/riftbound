@@ -337,6 +337,23 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(before.Tournament, (await organizer.GetTournament(run.TournamentId))!.Tournament);
     }
 
+    [Fact]
+    public async Task TournamentListCursorIncludesAllRegistrationsAcrossPages()
+    {
+        var (_, alice, bob, created) = await CreateRegistrationAsync();
+        var expected = new HashSet<Guid> { created.Id };
+        for (var i = 0; i < 20; ++i)
+            expected.Add((await alice.CreateTournament(new($"比赛 {i}", "Swiss", "Constructed", 4)))!.Id);
+
+        var first = (await bob.ListTournaments(null, null))!;
+        Assert.Equal(20, first.Tournaments.Count);
+        Assert.NotNull(first.NextCursor);
+        var second = (await bob.ListTournaments(null, first.NextCursor))!;
+        Assert.Single(second.Tournaments);
+        Assert.Null(second.NextCursor);
+        Assert.True(expected.SetEquals(first.Tournaments.Concat(second.Tournaments).Select(item => item.Id)));
+    }
+
     private static async Task<(InMemoryTournamentStore Store, GameHub Alice, GameHub Bob, TournamentSummaryDto Created)>
         CreateRegistrationAsync(bool allowSpectators = true)
     {
@@ -553,6 +570,8 @@ public sealed partial class GameHubJoinTests
         var deadline = tournament.Clock.GetUtcNow() + TimeSpan.FromMinutes(2);
         tournament.Clock.Advance(TimeSpan.FromMinutes(3));
         // The worker has not looked at this table since either seat arrived.
+        Assert.Null((await tournament.Hub(earlyPlayer, "-again").GetTournament(run.TournamentId))!.MyMatch);
+        Assert.NotNull((await late.GetTournament(run.TournamentId))!.MyMatch);
         Assert.NotNull(await late.JoinTournamentMatch(target));
         await tournament.Service.SweepAsync(default);
 
@@ -601,6 +620,7 @@ public sealed partial class GameHubJoinTests
         var before = (await run.Store.FindAsync(run.TournamentId, default))!;
         Assert.DoesNotContain(before.Results, result => result.PairingId == run.PairingId);
         var reconnecting = tournament.Hub(player, "-reconnect");
+        Assert.Null((await reconnecting.GetTournament(run.TournamentId))!.MyMatch);
         var caller = Assert.IsType<RecordingHubClients>(reconnecting.Clients).CallerClient;
         const string previousRoomId = "RB-PRIOR-ROOM";
         if (!coldStart)

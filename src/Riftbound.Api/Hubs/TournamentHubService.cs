@@ -147,7 +147,7 @@ public sealed class TournamentHubService(
                 && candidate.Contains(entry.Id) && state.Results.All(result => result.PairingId != candidate.Id));
             var room = pairing is null ? null : state.Rooms.LastOrDefault(candidate => candidate.PairingId == pairing.Id);
             if (pairing is not null && room is { OpenedAt: not null }
-                && MayEnter(pairing.FirstEntryId == entry.Id, room))
+                && CanClaim(pairing.FirstEntryId == entry.Id, room, handle))
             {
                 var opponentId = pairing.FirstEntryId == entry.Id ? pairing.SecondEntryId : pairing.FirstEntryId;
                 var opponent = opponentId is { } value ? state.Entries.Single(candidate => candidate.Id == value).Handle : null;
@@ -179,9 +179,19 @@ public sealed class TournamentHubService(
             || room.RoomId != RoomIdentifiers.Normalize(request.RoomId))
             throw new MatchSessionException(ErrorCodes.MatchNotFound, "该赛事房间不可加入。");
 
-        if (!MayEnter(pairing.FirstEntryId == entry!.Id, room))
-            throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "赛事到场期限已过。");
+        if (!CanClaim(pairing.FirstEntryId == entry!.Id, room, handle))
+            throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "赛事到场或重连期限已过。");
         return room;
+    }
+
+    private bool CanClaim(bool first, TournamentRoom room, string handle)
+    {
+        if (!MayEnter(first, room)) return false;
+        // Reading the list must not start a new grace period or wait for the next sweep.
+        var saved = first ? room.FirstDisconnectDeadline : room.SecondDisconnectDeadline;
+        var observed = connections.DisconnectedSince(room.RoomId, handle)?.SinceUtc + DisconnectGrace;
+        var now = clock.GetUtcNow();
+        return !(saved <= now || observed <= now);
     }
 
     private bool MayEnter(bool first, TournamentRoom room) =>
