@@ -32,14 +32,41 @@ public sealed class SivirOptionalRecycleTests
         Assert.Single(done.Events, e => e.Kind == "LEGEND_TRIGGER_RESOLVED"); Assert.Empty(done.State.StackItems); Restore(done.State);
     }
 
-    [Fact]
-    public async Task BatchedRuneResourceRecycleCapturesOneIndependentTriggerPerRune()
+    private static MatchState TwoRunes()
     {
         var initial = ResourcePosition();
-        initial = initial with {
+        return initial with {
             PlayerZones = new Dictionary<string, PlayerZones>(initial.PlayerZones) { ["P1"] = initial.PlayerZones["P1"] with { Base = ["RUNE", "RUNE2"] } },
             CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) { ["RUNE2"] = initial.CardObjects["RUNE"] with { ObjectId = "RUNE2" } },
             ObjectLocations = new Dictionary<string, ObjectLocationState>(initial.ObjectLocations) { ["RUNE2"] = new("P1", "BASE") } };
+    }
+
+    [Fact]
+    public async Task SimultaneousRuneRecyclesRequireOrderingBeforeAnUnpromptedPass()
+    {
+        var game = new VenBasicFlowSpellTests.Driver(TwoRunes());
+        await game.Act("P1", new RecycleRuneCommand("RUNE", ["RUNE", "RUNE2"]));
+        var state = game.State;
+        // A closed window alone would reject PASS too. The ordering question must explain what to do next.
+        Assert.Empty(state.StackItems);
+        Assert.False(ResolutionResult.HasBlockingPendingTaskQueue(state));
+        Assert.True(ResolutionResult.HasOpenOrderTriggersWindow(state));
+        Assert.DoesNotContain(CommandTypes.Pass, game.PromptFor("P1").EnabledActions());
+
+        var before = MatchStateHasher.Hash(state);
+        var result = await game.TryAct("P1", new PassCommand());
+        Assert.False(result.Accepted);
+        Assert.Equal(ErrorCodes.PhaseNotAllowed, result.ErrorCode);
+        Assert.Equal("请先确定同时触发的技能顺序。", result.ErrorMessage);
+        Assert.Empty(result.Events);
+        Assert.Equal(before, MatchStateHasher.Hash(result.State));
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: state.TriggerQueue.Select(t => t.TriggerId).ToArray()));
+    }
+
+    [Fact]
+    public async Task BatchedRuneResourceRecycleCapturesOneIndependentTriggerPerRune()
+    {
+        var initial = TwoRunes();
         var recycled = await Act(initial, "P1", new RecycleRuneCommand("RUNE", ["RUNE", "RUNE2"]));
         Assert.Equal(2, recycled.State.TriggerQueue.Count); Assert.False(recycled.State.CardObjects["SIVIR"].IsExhausted); Restore(recycled.State);
         var ordered = await Act(recycled.State, "P1", new OrderTriggersCommand(OrderedTriggerIds: recycled.State.TriggerQueue.Select(t => t.TriggerId).Reverse().ToArray()));

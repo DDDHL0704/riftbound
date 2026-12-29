@@ -28,7 +28,12 @@ public sealed partial class GameHubJoinTests
         var hub = CreateHub(clients, new RecordingGroupManager(), "preview", new FixedMatchSessionRegistry(session));
         var request = PlayCostPreviewTests.Request(state, PlayCostPreviewTests.Command([]));
         Assert.Equal(ErrorCodes.AuthenticationRequired, (await hub.PreviewPlayCard(state.RoomId, request)).ErrorCode);
-        hub.Context.Items["riftbound:authenticatedHandle"] = "P1";
+        hub.Context.Items["riftbound:authenticatedHandle"] = "p1";
+        Assert.Equal(ErrorCodes.PlayerNotInRoom, (await hub.PreviewPlayCard(state.RoomId, request)).ErrorCode);
+        await hub.JoinRoom(state.RoomId, "P1");
+        // Joining refreshes the other seat. Measure only the broadcasts caused by the quote.
+        clients.GroupClient.Snapshots.Clear();
+        clients.GroupClient.Prompts.Clear();
         Assert.True((await hub.PreviewPlayCard(state.RoomId, request)).CanPay);
         var foreign = await hub.PreviewPlayCard(state.RoomId,
             request with { Command = request.Command with { SourceObjectId = "P2-CARD" } });
@@ -745,7 +750,10 @@ public sealed partial class GameHubJoinTests
         await second.JoinRoom(session.RoomId, "alice");
         var before = MatchStateHasher.HashValue(session.SnapshotFor("alice"));
         var rows = journal.Entries.Count;
+        Assert.NotNull(await first.RequestPromptDiagnostics(session.RoomId));
         await first.LeaveRoom();
+        Assert.Null(await first.RequestPromptDiagnostics(session.RoomId));
+        Assert.NotNull(await second.RequestPromptDiagnostics(session.RoomId));
         var snapshots = former.Snapshots.Count;
         var prompts = former.Prompts.Count;
         await first.RequestSnapshot(session.RoomId, "alice");
@@ -759,6 +767,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(before, MatchStateHasher.HashValue(session.SnapshotFor("alice")));
         Assert.Equal(rows, journal.Entries.Count);
         await first.JoinRoom(session.RoomId, "alice");
+        Assert.NotNull(await first.RequestPromptDiagnostics(session.RoomId));
         snapshots = former.Snapshots.Count;
         await first.RequestSnapshot(session.RoomId, "alice");
         Assert.Equal(snapshots + 1, former.Snapshots.Count);
