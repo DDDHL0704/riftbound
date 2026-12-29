@@ -61,6 +61,8 @@ public static class P6TokenFactoryCatalog
     public const string BombTokenCardNo = "RAD·T02";
     public const string SandSoldierTokenCardNo = "SFD·T02";
     public const string ZaunMinionTokenCardNo = "OGN·273/298";
+    // LGC 171 names the token but supplies no collector number. Use a factory key only.
+    internal const string IonianSoldier = "TOKEN:IONIAN_SOLDIER";
     internal const string ScrapT06 = "LGC·T06", ScrapT07 = "LGC·T07";
     internal static bool IsScrapPrint(string? no) => no is ScrapT06 or ScrapT07;
     public const string BattlefieldCardTag = "CARD_TYPE:BATTLEFIELD";
@@ -146,6 +148,11 @@ public static class P6TokenFactoryCatalog
         string cardNo,
         out P6TokenFactoryDefinition definition)
     {
+        if (cardNo == IonianSoldier && TokenCreationScope.UsesFactory(cardNo))
+        {
+            definition = Unit(cardNo, "艾欧尼亚士兵", "艾欧尼亚士兵", 1);
+            return true;
+        }
         // T06 and T07 share their text, but keep the exact print on the object.
         if (IsScrapPrint(cardNo) && TokenCreationScope.ScrapPrints.Contains(cardNo))
         {

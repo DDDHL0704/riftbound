@@ -25,6 +25,9 @@ internal sealed class TokenCreationScope : IDisposable
 
     public void Dispose() => Active.Value = previous;
 
+    internal static bool UsesFactory(string key)
+        => Active.Value?.instructions.Any(i => i.FactoryCardNo == key) == true;
+
     internal static bool Creates(StackItemState item, string factoryCardNo)
         => Active.Value?.instructions.Contains(new(item.UnitEvent?.CardNo ?? item.CardNo,
             item.EffectKind, factoryCardNo, item.UnitEvent?.Timing,
