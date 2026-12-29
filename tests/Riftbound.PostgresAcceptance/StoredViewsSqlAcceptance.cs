@@ -42,6 +42,13 @@ internal static class StoredViewsSqlAcceptance
             var repeated = await recovered.ReadyAsync(alice, "without-deck", null, default);
             Check(!repeated.Accepted && repeated.ErrorCode == premature.ErrorCode && repeated.ServerTick == premature.ServerTick,
                 "A rejected ready changed after the deck arrived.");
+            Check((await live.ReadyAsync(alice, "first", null, default)).Accepted
+                && (await live.ReadyAsync(alice, "unchanged", null, default)).Accepted
+                && (await live.SubmitAsync(alice, "undo", new UnreadyCommand(), null, default)).Accepted,
+                "Could not prepare and undo readiness.");
+            live = await Registry().GetOrCreateAsync(room, default);
+            Check((await live.ReadyAsync(alice, "unchanged", null, default)) is { Accepted: true, IsDuplicate: true }
+                && live.PromptFor(alice).Actions.Contains(CommandTypes.Ready), "Ready retry undid a cancellation.");
             foreach (var player in new[] { alice, bob })
                 Check((await live.ReadyAsync(player, "ready", null, default)).Accepted, "Readiness was rejected.");
             var first = live.SnapshotFor(alice).ActivePlayerId!;

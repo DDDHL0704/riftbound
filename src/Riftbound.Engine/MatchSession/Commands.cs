@@ -275,18 +275,25 @@ public sealed partial class MatchSession
             || tick >= ServerTick || tick < lastActedTicks.GetValueOrDefault(state.Seats[playerId]))
             return prompts;
 
-        // The id that this step had then. Conceding is part of every window, so its id may name any of them.
-        // A rewind request advances the visible step without advancing the engine tick.
-        var before = conceding && rewindFrame is { TickOffset: not 0 } history
-            ? history.Points.Values.LastOrDefault(point => point.BeforeTick == tick)?.Before : null;
-        var asked = before ?? state with { Tick = state.Tick - (ServerTick - tick) };
+        if (conceding)
+        {
+            // READY and the opening can share a tick. Only a window that offered surrender can authorize it.
+            foreach (var cached in intentCache.Values)
+                if (cached.Result.Accepted && cached.Result.State.Status == MatchStatuses.InProgress
+                    && cached.Result.Prompts.TryGetValue(playerId, out var prior)
+                    && prior.SnapshotTick == tick && prior.PromptId == promptId
+                    && prior.Candidates?.Any(c => c.Action == CommandTypes.Surrender && c.Enabled) == true)
+                    return [prior];
+            return prompts;
+        }
+
+        var asked = state with { Tick = state.Tick - (ServerTick - tick) };
         var earlier = ProjectRewindPrompt(prompts[0] with
         {
-            PromptId = ActionPromptBuilder.PromptIdFor(asked, playerId, conceding ? [] : prompts[0].Actions),
+            PromptId = ActionPromptBuilder.PromptIdFor(asked, playerId, prompts[0].Actions),
             SnapshotTick = asked.Tick
-        }, rewindFrame is { } frame ? frame with { State = asked, TickOffset = tick - asked.Tick } : null);
-        return promptId == earlier.PromptId || conceding && promptId!.StartsWith(earlier.PromptId!, StringComparison.Ordinal)
-            ? [earlier with { PromptId = promptId }] : prompts;
+        }, rewindFrame is { } frame ? frame with { State = asked } : null);
+        return promptId == earlier.PromptId ? [earlier] : prompts;
     }
 
     private IReadOnlyList<ActionPromptDto> BuildPromptFreshnessCandidates(MatchState state, string playerId)

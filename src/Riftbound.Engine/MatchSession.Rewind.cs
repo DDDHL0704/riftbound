@@ -8,7 +8,7 @@ public sealed partial class MatchSession
 {
     public bool RewindAllowed => options.RewindAllowed;
 
-    private sealed record RewindPoint(RewindTargetDto Target, MatchState Before, long BeforeTick,
+    private sealed record RewindPoint(RewindTargetDto Target, MatchState Before,
         bool Selectable, string? ActorDescription);
     private sealed record RewindFrame(MatchState State, long TickOffset, RewindRequestDto? Request,
         ImmutableSortedDictionary<long, RewindPoint> Points)
@@ -28,12 +28,18 @@ public sealed partial class MatchSession
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "rewind replay position differs from stored room position");
         if (replayed.rewindFrame is { } frame)
             rewindFrame = frame with { State = state };
+        stopSeats = replayed.stopSeats;
+        lastActedTicks = replayed.lastActedTicks;
         foreach (var view in recovery.PlayerViews.Values)
         {
             if (!view.Snapshot.RewindAllowed || view.Snapshot.RewindRequest != rewindFrame?.Request
                 || view.Prompt?.PromptId != replayed.PromptFor(view.PlayerId).PromptId)
                 throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "stored rewind projection differs from command replay");
         }
+        foreach (var (intent, result) in replayed.intentCache)
+            intentCache.Add(intent, result);
+        foreach (var (intent, result) in replayed.tournamentDecisions)
+            tournamentDecisions.Add(intent, result);
     }
 
     private static bool CanRewind(MatchState frame)
@@ -122,7 +128,9 @@ public sealed partial class MatchSession
             result = result.InCommandOrder();
         var next = rewindFrame;
         var reuseOrdinaryPromptCache = false;
-        if (next is not null && result.Accepted)
+        // A second READY with a new intent needs a durable receipt, but must not reset clocks or cancel a rewind.
+        var commit = result.Accepted && (commandType != CommandTypes.Ready || result.Events.Count != 0);
+        if (next is not null && commit)
         {
             var isControl = IsRewindCommandType(commandType);
             var tickOffset = next.TickOffset + (isControl ? state.Tick + 1 - result.State.Tick : 0);
@@ -145,7 +153,7 @@ public sealed partial class MatchSession
                         ? RewindTargetKinds.UndoRewind
                         : RewindTargetKinds.Action
                 };
-                points = points.Add(step, new RewindPoint(target, state, startedTick,
+                points = points.Add(step, new RewindPoint(target, state,
                     !isControl || commandType == CommandTypes.AcceptRewind, actorDescription));
             }
             reuseOrdinaryPromptCache = !isControl
@@ -160,9 +168,9 @@ public sealed partial class MatchSession
 
         var completedAt = JournalTime.GetTimestamp();
         var recordedAt = JournalTime.GetUtcNow();
-        var (clock, rankedPlayerElapsedTicks) = result.Accepted
+        var (clock, rankedPlayerElapsedTicks) = commit
             ? CompleteClockCommand(result, completedAt, recordedAt)
-            : (matchClock?.Checkpoint, null);
+            : (matchClock?.Checkpoint, result.Accepted ? matchClock?.RankedPlayerElapsedTicks : null);
         var stored = ProjectRewindResult(result, next, includeTargets: false);
         var eventMessages = BuildEventMessages(commandType, stored, startedSequence + 1);
         stored = stored with { Snapshots = WithClock(stored.Snapshots, clock) };
@@ -178,7 +186,7 @@ public sealed partial class MatchSession
             },
             cancellationToken).ConfigureAwait(false);
 
-        if (result.Accepted)
+        if (commit)
         {
             // Commit the history alongside the in-memory state, after the journal write succeeds.
             RecordEventMessages(eventMessages, result.State);
