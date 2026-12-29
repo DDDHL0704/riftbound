@@ -45,6 +45,31 @@ public sealed class RadEntryCostUnitTests
     }
 
     [Theory]
+    [InlineData("ALLY")]
+    [InlineData("ENEMY")]
+    public async Task APreselectedPlayTargetIsRecheckedAfterTheSacrifice(string selected)
+    {
+        const string no = "RAD·014/167";
+        var game = new Driver(VenUnitEntryBasicTests.Position(no));
+        await game.Act("P1", new PlayCardCommand("UNIT", no, [selected],
+            OptionalCosts: ["DESTROY_FRIENDLY_PERMANENT:ALLY"]));
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
+        if (selected == "ALLY")
+        {
+            Assert.Empty(Assert.Single(game.State.StackItems).TargetObjectIds);
+            var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            Assert.DoesNotContain("ALLY", choice.LegalObjectIds);
+            Assert.Contains("ENEMY", choice.LegalObjectIds);
+            await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["ENEMY"]));
+        }
+        Assert.Null(game.State.PendingCardChoice);
+        Assert.Equal("ENEMY", Assert.Single(Assert.Single(game.State.StackItems).TargetObjectIds));
+        await game.Top();
+        Assert.Equal(2, game.State.CardObjects["ENEMY"].Damage);
+        await game.ColdCheckpoint();
+    }
+
+    [Theory]
     [InlineData("GEAR", "UNIT")] [InlineData("GEAR", "ALLY")] [InlineData("GEAR", "ENEMY")]
     [InlineData("ALLY", "UNIT")] [InlineData("ALLY", "ENEMY")]
     public async Task OptionalPermanentDestructionIsPaidBeforeEntryAndDamageWaitsForResponses(string cost, string target)
