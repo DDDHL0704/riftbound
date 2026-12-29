@@ -22,7 +22,8 @@ internal static class SelfAbilitySourceRules
         // CN 186.1: the token ceases. CN 355.9.c treats the skill and its
         // source as distinct objects. Only a receipt captured before departure
         // can authorize the missing source during recovery.
-        return P6TokenFactoryCatalog.IsUnitTokenFactory(tokenFactory) && ceased is not null
+        return tokenFactory is not null && ceased is not null
+            && state.WasUnitToken(source.ObjectId, cardNo, source.Generation, tokenFactory, ceased.DepartedTick)
             && ceased.Source == source && ceased.CardNo == cardNo && ceased.FaceRevision == revision
             && ceased.AcquiredTick == acquiredTick && ceased.TokenFactoryCardNo == tokenFactory
             && (ceased.DepartedTick > acquiredTick || ceasedAsCost && ceased.DepartedTick == acquiredTick)
@@ -31,7 +32,7 @@ internal static class SelfAbilitySourceRules
 
     internal static CeasedSelfAbilitySource? Capture(MatchState before, long departedTick,
         ObjectBinding source, string cardNo, long revision, long acquiredTick, string? tokenFactory)
-        => P6TokenFactoryCatalog.IsUnitTokenFactory(tokenFactory)
+        => tokenFactory is not null
             && before.CardObjects.TryGetValue(source.ObjectId, out var previous)
             && previous.ObjectGeneration == source.Generation && previous.TokenFactoryCardNo == tokenFactory
             ? new(source, cardNo, revision, acquiredTick, tokenFactory!, departedTick) : null;

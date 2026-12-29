@@ -32,7 +32,8 @@ public sealed partial record MatchState
 
     internal bool WasUnitToken(string id, string? face, long? generation = null, string? factory = null, long? departedTick = null)
         => FindTokenDeparture(id, face, generation, factory) is { } token
-            && P6TokenFactoryCatalog.IsUnitTokenFactory(token.TokenFactoryCardNo)
+            // The earned skill uses the unit face at capture. An animated equipment token can have that face.
+            && CopyCharacteristics.IsUnitFace(face)
             && (departedTick is null || token.DepartedTick == departedTick);
 }
 
@@ -126,7 +127,7 @@ public sealed partial class CoreRuleEngine
             foreach (var id in departed)
             {
                 var token = before.CardObjects[id];
-                history.TryAdd(id, new(token.ObjectGeneration, token.TokenFactoryCardNo ?? token.CardNo!,
+                history.TryAdd(id, new(token.ObjectGeneration, CopyFaceTimeline.OriginalFace(token)!,
                     AttachedRuleTextRules.Face(token)!, before.TurnNumber, result.State.Tick, token.CopyFaceTransitions));
             }
         var state = result.State with {

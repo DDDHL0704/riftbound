@@ -24,8 +24,9 @@ internal static class PrintedCardFactory
     internal static bool TryRestoreOutsidePlay(CardObjectState previous, string owner, out CardObjectState restored)
     {
         restored = previous;
-        if (string.IsNullOrWhiteSpace(previous.CardNo) || TokenObjectRules.IsToken(previous)
-            || !Cards.Value.TryGetValue(previous.CardNo, out var card)) return false;
+        var face = CopyFaceTimeline.OriginalFace(previous);
+        if (string.IsNullOrWhiteSpace(face) || TokenObjectRules.IsToken(previous)
+            || !Cards.Value.TryGetValue(face, out var card)) return false;
         restored = Create(previous.ObjectId, owner, card);
         return true;
     }

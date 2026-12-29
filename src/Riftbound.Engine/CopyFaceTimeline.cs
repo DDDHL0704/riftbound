@@ -6,6 +6,11 @@ public sealed record CopyFaceTransition(long Tick, long Generation, string FromC
 // so an earlier text acquisition can be checked without consulting today's face.
 internal static class CopyFaceTimeline
 {
+    // Leaving play restores the original printing, even when the current face is a token.
+    internal static string? OriginalFace(CardObjectState card)
+        => card.TokenFactoryCardNo ?? card.CopyFaceTransitions?.FirstOrDefault()?.FromCardNo
+            ?? card.AttachmentUnitCopies?.Basis.CardNo ?? card.CardNo;
+
     internal static CardObjectState ChangeFace(CardObjectState card, string face, long tick)
     {
         var previous = AttachedRuleTextRules.Face(card)!;

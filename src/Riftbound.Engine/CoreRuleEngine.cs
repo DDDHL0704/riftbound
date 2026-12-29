@@ -26750,6 +26750,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             ["minimumPower"] = minimumPower,
             ["resultingPower"] = nextTargetState.Power
         };
+        // A bound legend can disappear before or after resolution. Recovery matches the effect to this event.
+        if (powerState?.BoundLegends?.Any(binding => binding.LegendObjectId == stackItem.SourceObjectId) == true)
+            payload["reason"] = behavior.EffectKind;
         if (snapshotMight.HasValue) payload["snapshotMight"] = snapshotMight.Value;
         if (replacement is not null) {
             payload["originalPowerDelta"] = replacement.OriginalDelta;
@@ -27701,9 +27704,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             }
             return;
         }
-        var physical = previous.AttachmentUnitCopies is { } copied
-            ? previous with { CardNo = copied.Basis.CardNo } : previous;
-        if (PrintedCardFactory.TryRestoreOutsidePlay(physical with { ObjectId = objectId }, owner, out var printed))
+        if (PrintedCardFactory.TryRestoreOutsidePlay(previous with { ObjectId = objectId }, owner, out var printed))
             cardObjects[objectId] = printed with { ObjectGeneration = checked(previous.ObjectGeneration + 1) };
         else
             cardObjects.Remove(objectId); // Legacy identity-less fixtures and token lifecycle.
