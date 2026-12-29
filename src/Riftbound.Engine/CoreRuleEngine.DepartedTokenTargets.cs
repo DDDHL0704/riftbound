@@ -30,8 +30,9 @@ public sealed partial class CoreRuleEngine
                     && TokenObjectRules.IsToken(token) && token.TokenFactoryCardNo is { } factory
                     && token.ObjectGeneration == target.Generation
                     && !departed.Any(t => t.Target == target))
-                    // A payment can remove the target several answers before the command finishes.
-                    departed.Add(new(target, factory, after.DepartedTokensThisTurn?.GetValueOrDefault(target.ObjectId)?.DepartedTick ?? after.Tick));
+                    // The preview can precede the turn ledger. Both use the step that actually removed the token.
+                    departed.Add(new(target, factory, after.DepartedTokensThisTurn?.GetValueOrDefault(target.ObjectId)?.DepartedTick
+                        ?? AtDeparture(token, after.Tick).Tick));
             if (departed.SequenceEqual(item.DepartedTokenTargets ?? [])) return item;
             changed = true;
             return item with { DepartedTokenTargets = departed.Count == 0 ? null : departed.ToArray() };

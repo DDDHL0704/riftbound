@@ -6201,6 +6201,7 @@ public sealed partial class MatchSession : IMatchSession
             }
             restoredSnapshots ??= WithClock(ResolutionResult.BuildSnapshots(restoredState), restoredClock);
             restoredPrompts ??= ResolutionResult.BuildPrompts(restoredState);
+            // The board is current, but even a rejected request keeps the tick of its original receipt.
             var result = new ResolutionResult(
                 command.Accepted,
                 command.ErrorMessage,
@@ -6208,7 +6209,7 @@ public sealed partial class MatchSession : IMatchSession
                 events,
                 restoredSnapshots,
                 restoredPrompts,
-                command.ErrorCode);
+                command.ErrorCode) { TimelineTick = command.CompletedTick };
             var restoredCache = command.CommandType == TournamentGameLossDecision.CommandType ? tournamentDecisions : intentCache;
             var restoredKey = command.CommandType == TournamentGameLossDecision.CommandType
                 ? command.ClientIntentId : $"{command.PlayerId}:{command.ClientIntentId}";
@@ -6222,7 +6223,6 @@ public sealed partial class MatchSession : IMatchSession
                 result = result with
                 {
                     IsDuplicate = true,
-                    TimelineTick = command.CompletedTick,
                     RestoredReceipt = new(original.Snapshots.Count, original.Prompts.Count, batch?.EventPosition?.Step, kinds)
                 };
             }
