@@ -9,15 +9,17 @@ import type { Choice, SpellChoiceRemake, StackItem } from "./types";
 export type Remake = {
   /** The spell taken over. */
   spell?: StackItem;
-  /** One for each time the spell takes effect: twice with an echo. A spell of two effects has one for each of them. */
+  /** One for each time the spell takes effect, in that order: twice with an echo. A spell of two effects has one for each of them. */
   parts: RemakePart[];
-  /** The choices as they stand are all legal. */
+  /** The choices as they stand are all legal, and none is missing. */
   canConfirm: boolean;
   /** Effects this page has no name for: offered in the server's words. */
   rest: Choice[];
 };
 
 export type RemakePart = {
+  /** Its place in the server's list, which stays the same when an effect is changed. */
+  index: number;
   /** Which part it is, when there are several. */
   label?: string;
   targets: RemakeTarget[];
@@ -27,6 +29,8 @@ export type RemakePart = {
   slots: number[];
   /** The place in hand until the player takes another. */
   next: number;
+  /** A further target may be added, or is still missing. */
+  more: boolean;
   /** The effects of a card that has several, when another one may be taken. */
   modes: RemakeOption[];
   /** Where it moves what it moves: one row, or one for each target (by its place in the list) that goes its own way. */
@@ -72,6 +76,7 @@ export function readRemake(choices: Choice[], { stackItemId, executions, options
     return executionIndex == null ? [] : [{ choice, kind, at: executionIndex, slot: position ?? undefined, value: valueId ?? "" }];
   });
 
+  const orderOf = (i: number) => executions[i].resolutionOrder ?? i;
   const parts = executions.map((now, i): RemakePart => {
     const mine = (kind: string) => changes.filter((c) => c.at === i && c.kind === kind);
     const ids = now.targetObjectIds;
@@ -101,14 +106,14 @@ export function readRemake(choices: Choice[], { stackItemId, executions, options
     const modes = effects.size ? Object.entries(modeNames).map(([code, name]) => ({ id: name, answer: effects.get(code) })) : [];
     // Where the effect may be changed, the one in force is the one not on offer; else it is the one the spell was played with.
     const effect = modal?.length ? modes.find((m) => !m.answer)?.id ?? modeNames[before[i]?.mode ?? ""] : undefined;
-    const part = { label: label(i, executions.length, effect), targets, offers: offered, next, modes, places: rows, slots: [] };
+    const part = { index: i, label: label(orderOf(i), executions.length, effect), targets, offers: offered, next, more: open.includes(ids.length), modes, places: rows, slots: [] };
     const slots = [...new Set([...ids.keys(), ...open])];
     const meant = slots.map((slot) => JSON.stringify([...clicks(part, slot)]));
     return { ...part, slots: new Set(meant).size > 1 ? slots : [] };
   });
   return {
     spell,
-    parts,
+    parts: parts.sort((a, b) => orderOf(a.index) - orderOf(b.index)),
     canConfirm: choices.some((c) => optionsById[c.id].kind === "CONFIRM"),
     rest: changes.filter((c) => c.kind === "MODE" && !modeNames[c.value]).map((c) => c.choice),
   };
@@ -137,9 +142,9 @@ export function clicks({ targets, offers, places }: RemakePart, hand: number): M
 /** What the box shows of the targets, given what can be clicked on the table: the targets as they stand, and what else may become one. */
 export function boxed(part: RemakePart, several: boolean, onTable: (id: string) => boolean): { targets: boolean; apart: string[] } {
   // A single target that counts is marked on the table, which says enough.
-  const { targets, slots, offers } = part;
+  const { targets, slots, offers, more } = part;
   return {
-    targets: several || targets.length > 1 || slots.length > 1 || targets.some((t) => !t.valid || !t.id || !onTable(t.id)),
+    targets: several || more || targets.length > 1 || slots.length > 1 || targets.some((t) => !t.valid || !t.id || !onTable(t.id)),
     apart: [...new Set(offers.map((o) => o.id))].filter((id) => !onTable(id)),
   };
 }

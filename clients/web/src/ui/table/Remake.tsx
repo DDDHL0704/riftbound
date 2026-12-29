@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { cardName, nameObjectIds } from "../../game/cards";
 import { chainOrder } from "../../game/chainOrder";
 import { boxed, clicks, readRemake, type Remake, type RemakePart, type RemakeTarget } from "../../game/remake";
@@ -32,15 +32,15 @@ export function useRemake(prompt: Prompt | null, snapshot: Snapshot): RemakeChoi
     const choices = enabledCandidate(prompt, "PAY_COST")?.selectionSteps?.[0]?.choices;
     return prompt?.spellChoiceRemake && choices ? readRemake(choices, prompt.spellChoiceRemake, snapshot.stack) : null;
   }, [prompt, snapshot.stack]);
-  const [at, setAt] = useState(0);
+  const [at, setAt] = useState<number>();
   const [held, setHeld] = useState<{ prompt?: string; slot?: number; unsure?: string }>({});
   const [sent, setSent] = useState(false);
   useEffect(() => setSent(false), [prompt?.promptId]);
   // An echo of 倒转神通 takes two spells and asks about one after the other.
-  useEffect(() => setAt(0), [prompt?.spellChoiceRemake?.stackItemId]);
+  useEffect(() => setAt(undefined), [prompt?.spellChoiceRemake?.stackItemId]);
   return useMemo(() => {
     if (!remake) return null;
-    const part = remake.parts[at] ?? remake.parts[0];
+    const part = remake.parts.find((p) => p.index === at) ?? remake.parts[0];
     // Both hold until the server has asked again.
     const { slot, unsure } = held.prompt === prompt?.promptId ? held : {};
     const hand = slot ?? part.next;
@@ -49,6 +49,8 @@ export function useRemake(prompt: Prompt | null, snapshot: Snapshot): RemakeChoi
       const command = ruleAnswer(client.state.prompt, id);
       if (sent || !command) return;
       setSent(true);
+      // Another effect may put it before or after the others: it stays in hand.
+      setAt(part.index);
       void client.submit(command).then((receipt) => {
         if (!receipt?.accepted) setSent(false);
       });
@@ -57,7 +59,7 @@ export function useRemake(prompt: Prompt | null, snapshot: Snapshot): RemakeChoi
       ...remake,
       part,
       show: (p) => {
-        setAt(remake.parts.indexOf(p));
+        setAt(p.index);
         setHeld({});
       },
       hand,
@@ -139,16 +141,25 @@ export function RemakePanel({ remake, snapshot, objects, meId, onTable, badges, 
   // A battlefield is only outlined on the table, as the other one on offer is, so the one chosen is named here.
   const listed = box.targets || part.targets.some((t) => snapshot.table?.battlefields.some((f) => f.battlefieldObjectId === t.id));
   const unplaced = [...part.targets.keys()].filter((slot) => !placed(slot));
-  const more = part.slots.includes(part.targets.length);
   return (
     <div className="panel remake">
-      {parts.map((p, i) => (
-        <div key={i} className={`panel${several ? " remake__part" : ""}${p === part ? "" : " remake__part--other"}`}>
+      {parts.map((p) => (
+        <div key={p.index} className={`panel${several ? " remake__part" : ""}${p === part ? "" : " remake__part--other"}`}>
           {/* The effect marked below it already names the part of 炫音返场 in hand. */}
           {several && !(p === part && p.modes.some((m) => !m.answer && m.id === p.label)) && (
             <button className="remake__label" aria-pressed={p === part} onClick={() => show(p)}>
               {p.label}
-              {p !== part && <span>{p.targets.map((t) => nameOf(t.id)).join("、")}</span>}
+              {p !== part && (
+                <span>
+                  {p.targets.map((t, slot) => (
+                    <Fragment key={slot}>
+                      {slot > 0 && "、"}
+                      {t.valid ? nameOf(t.id) : <s>{nameOf(t.id)}</s>}
+                    </Fragment>
+                  ))}
+                  {p.more && !remake.canConfirm && " ＋"}
+                </span>
+              )}
             </button>
           )}
           {p === part && (
@@ -162,10 +173,10 @@ export function RemakePanel({ remake, snapshot, objects, meId, onTable, badges, 
                   ))}
                 </div>
               )}
-              {listed && (unplaced.length > 0 || more) && (
+              {listed && (unplaced.length > 0 || part.more) && (
                 <div className="choices">
                   {unplaced.map((slot) => target(part.targets[slot], slot))}
-                  {more && (
+                  {part.more && (
                     <button className={`chip chip--free${hand === part.targets.length ? " chip--hand" : ""}`} disabled={sent} aria-label="再加一个目标" onClick={() => take(part.targets.length)}>
                       ＋
                     </button>

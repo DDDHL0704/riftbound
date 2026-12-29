@@ -405,6 +405,8 @@ export type SpellChoiceRemake = {
     destinationLegal: boolean;
     movementDestinations: string[];
     movementDestinationLegal: boolean[];
+    /** When it takes effect: 炫音返场 goes by the order of its text, whichever effect was chosen first. */
+    resolutionOrder?: number;
   }[];
   /** `position` is the target's place in the list, for a DESTINATION the one that goes there (none where all go together). */
   optionsById: Record<

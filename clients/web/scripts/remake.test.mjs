@@ -129,6 +129,25 @@ test("an echo's times are told apart, each with its own answers", () => {
   assert.deepEqual([answers(one), answers(two)], [{ A1: "1:-1", B1: "1:1=B1" }, { B1: "2:1=B1" }]);
 });
 
+test("a target that is missing has a place in the box, whether or not it matters which one a click is for", () => {
+  const onTable = () => true;
+  const alone = read([add("A1"), add("B1")], [now([])], chain("SFD·034/221", { targetObjectIds: ["A1"] })).parts[0];
+  assert.deepEqual([alone.more, alone.slots, boxed(alone, false, onTable).targets], [true, [], true]);
+  // 新月打击 without its unit: the battlefield counts, and a click on a unit can only mean the one that is missing.
+  const crescent = read([pick("甲场", 1), drop(1), add("B1", 2)], [now(["乙场"])], chain("UNL-072/219", { targetObjectIds: ["乙场", "A1"] }));
+  assert.deepEqual([crescent.canConfirm, crescent.parts[0].more, crescent.parts[0].slots], [false, true, []]);
+  const whole = read([CONFIRM, pick("B1"), drop()], [now(["A1"])], chain("SFD·034/221", { targetObjectIds: ["A1"] })).parts[0];
+  assert.deepEqual([whole.more, boxed(whole, false, onTable).targets], [false, false]);
+});
+
+test("the times stand in the order they take effect, and each keeps its place in the server's list", () => {
+  const stack = chain("RAD·152/167", { modeExecutions: [{ mode: "LOOK", targetObjectIds: [] }, { mode: "MIGHT", targetObjectIds: ["A1"] }] });
+  const others = ["DAMAGE", "MINIONS"].flatMap((m) => [mode(m, "炫音返场", 1), mode(m, "炫音返场", 2)]);
+  const { parts } = read([CONFIRM, ...others, mode("MIGHT", "炫音返场", 1), mode("LOOK", "炫音返场", 2), pick("B1", 1, 2)], [now([], { resolutionOrder: 1 }), now(["A1"], { resolutionOrder: 0 })], stack);
+  assert.deepEqual(parts.map((p) => [p.index, p.label]), [[1, "战力"], [0, "查看"]]);
+  assert.equal(answers(parts[0]).B1, "2:1=B1");
+});
+
 test("the effects of a spell that has several read as its play menu does, the one in force first known by what is not on offer", () => {
   const twist = chain("VEN·052", { targetObjectIds: ["A1"] });
   const [part] = read([mode("REDUCE_ENEMY", "惑心转意"), pick("B1"), drop()], [now(["A1"], { not: [0] })], twist).parts;
