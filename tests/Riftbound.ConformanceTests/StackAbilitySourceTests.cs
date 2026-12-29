@@ -42,7 +42,7 @@ public sealed class StackAbilitySourceTests
             "SourceObjectId", "EffectKind", "CardNo", "TargetObjectIds", "DamageAmount",
             "EffectRepeatCount", "OptionalCosts", "PlayedAfterAnotherCardThisTurn", "Destination", "TimingContext",
             "TargetGenerations", "DepartedTokenTargets", "SourceConfirmed", "PermanentPlayTargetsPending", "EffectPlayCompleted",
-            "EffectPlayCount", "TimingAlias", "LegendPlayCost", "UnitEventMovementBattlefield",
+            "EffectPlayCount", "TimingAlias", "LegendPlayCost", "UnitEventMovementBattlefield", "SelfMoveSourceGeneration",
         ];
         string[] pendingInstructions = ["ObservedDeckPlay", "ObservedPlayPermission", "DeckPlayPendingCard"];
         var properties = typeof(StackItemState).GetProperties().ToDictionary(p => p.Name);
