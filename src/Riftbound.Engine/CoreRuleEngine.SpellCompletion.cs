@@ -191,8 +191,8 @@ public sealed partial class CoreRuleEngine
                 }
                 var context = new SpellTriggerContext(instance.CardNo, kind, source.ObjectGeneration,
                     played.PlayCost, played.SourceObjectId, spell?.ObjectGeneration ?? 0, owner, played.CardNo, instance.Id, field?.ObjectId, instance.Origin);
-                var instanceSuffix = instance.Origin is null ? "" : "-" + instance.Id;
-                queue.Add(new($"spell-completed-{played.StackItemId}-{source.ObjectId}-{kind}{instanceSuffix}", played.ControllerId,
+                var occurrence = new { played.StackItemId, source.ObjectId, kind, instance.Id };
+                queue.Add(new("spell-completed-" + MatchStateHasher.HashValue(occurrence), played.ControllerId,
                     source.ObjectId, SpellTriggerEffect, targetSelection ? "SPELL_TARGET_CHOSEN" : "SPELL_PLAY_COMPLETED", played.TimingContext) { SpellContext = context });
             }
         }

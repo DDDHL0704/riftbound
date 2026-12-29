@@ -20,7 +20,7 @@ public sealed partial class CoreRuleEngine
             foreach (var instance in AttachedRuleTextRules.Instances(state, source))
             {
                 if (AttackDeckPlaySpec(instance.CardNo) is null) continue;
-                queue.Add(new($"attack-deck-{state.Tick + 1}-{id}-{instance.Id}", source.ControllerId!, id,
+                queue.Add(new(StackObjectRules.TriggerId("attack-deck", state.Tick + 1, new { source = id, instance.Id }), source.ControllerId!, id,
                     FieldTriggerEffect, "BATTLE_ROLES_ESTABLISHED", timing) {
                     FieldContext = new(instance.CardNo, "ATTACK_DECK_PLAY", source.ObjectGeneration, battlefield, returnFocusPlayer) {
                         SourceLocation = new(source.ControllerId!, "BATTLEFIELD", battlefield), Origin = instance.Origin,

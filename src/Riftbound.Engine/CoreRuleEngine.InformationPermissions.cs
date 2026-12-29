@@ -30,7 +30,7 @@ public sealed partial class CoreRuleEngine
 
     internal static bool ValidDeathRevealOccurrence(MatchState state, DeathRevealContext context, string source, string id)
         => AttachedRuleTextRules.ValidCaptured(state, context.Origin, source, context.SourceGeneration, context.CardNo)
-            && id.EndsWith($"-{source}{DeathRevealSuffix(context, source)}", StringComparison.Ordinal)
+            && id.EndsWith(DeathRevealSuffix(context, source), StringComparison.Ordinal)
             && ValidLastBreathRepetition(state, context.Repetition, new(source, context.SourceGeneration),
                 context.ControllerId, context.CardNo, DeathRevealInstanceId(context, source));
 
@@ -39,7 +39,8 @@ public sealed partial class CoreRuleEngine
             : $"PRINTED:{source}:{context.SourceGeneration}";
 
     private static string DeathRevealSuffix(DeathRevealContext context, string source)
-        => (context.Origin is null ? "" : ":" + DeathRevealInstanceId(context, source)) + LastBreathOccurrenceSuffix(context.Repetition);
+        => "-" + MatchStateHasher.HashValue(new { source, instance = DeathRevealInstanceId(context, source) })
+            + LastBreathOccurrenceSuffix(context.Repetition);
 
     private static IReadOnlyList<DeathRevealContext> CaptureDeathReveals(MatchState state,
         IReadOnlyDictionary<string, PlayerZones> zones, IReadOnlyDictionary<string, CardObjectState> cards,
@@ -80,7 +81,7 @@ public sealed partial class CoreRuleEngine
                 || raw is not IReadOnlyList<DeathRevealContext> contexts || !ev.Payload.TryGetValue("targetObjectId", out var target) || target is not string id) continue;
             foreach (var context in contexts)
             {
-                var trigger = new TriggerQueueItemState($"death-reveal-{result.State.Tick}-{i}-{id}{DeathRevealSuffix(context, id)}",
+                var trigger = new TriggerQueueItemState($"death-reveal-{result.State.Tick}-{i}{DeathRevealSuffix(context, id)}",
                     context.ControllerId, id, DeathRevealEffect, "UNIT_DESTROYED") { DeathRevealContext = context };
                 queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
             }

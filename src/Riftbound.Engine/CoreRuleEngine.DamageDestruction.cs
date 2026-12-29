@@ -132,7 +132,7 @@ public sealed partial class CoreRuleEngine
     }
 
     internal static string DamageDestructionTriggerId(DamageDestructionContext c)
-        => $"damage-destroy:{c.InstanceId}:{c.DamagedAtTick}:{c.DamageOrdinal}";
+        => $"damage-destroy:{MatchStateHasher.HashValue(c.InstanceId)}:{c.DamagedAtTick}:{c.DamageOrdinal}";
 
     private static StackResolutionResult ResolveDamageDestruction(MatchState state, StackItemState item)
     {

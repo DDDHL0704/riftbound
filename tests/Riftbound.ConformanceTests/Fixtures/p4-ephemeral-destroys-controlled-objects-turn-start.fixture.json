@@ -143,8 +143,8 @@
       "cmd": {
         "cmdType": "ORDER_TRIGGERS",
         "orderedTriggerIds": [
-          "ephemeral-8-1-P2-EPHEMERAL-BASE",
-          "ephemeral-8-1-P2-EPHEMERAL-BATTLEFIELD"
+          "ephemeral-1-58b9e2702bf2c62e5dffc91ecbb45eb06ee5ab96a3f32fd904e58541c8e5ad43",
+          "ephemeral-1-c09329564cbf2acd20b5afa8ea3f7805de664c68e4e504b0f383cb49ff7ba22f"
         ]
       }
     },

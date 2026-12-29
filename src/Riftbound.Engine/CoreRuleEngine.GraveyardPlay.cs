@@ -57,7 +57,7 @@ public sealed partial class CoreRuleEngine
     }
 
     internal static string GraveyardPlayTriggerId(GraveyardPlayContext c)
-        => $"{c.DeathId}:GRAVEYARD:{c.Source.ObjectId}:{c.Source.Generation}";
+        => $"{c.DeathId}:GRAVEYARD:{MatchStateHasher.HashValue(c.Source)}";
 
     internal static bool ValidGraveyardPlay(MatchState state, GraveyardPlayContext c,
         string? sourceId = null, string? actor = null, string? cardNo = null)

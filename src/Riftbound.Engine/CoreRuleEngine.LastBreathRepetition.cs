@@ -43,6 +43,11 @@ public sealed partial class CoreRuleEngine
             .Select(index => (LastBreathRepetitionContext?)new(index, frame)).ToArray();
     }
 
+    // 亡语可在尸体已回手时继续结算，编号不能包含来源或可解码的附加装备实例。
+    private static string LastBreathTriggerId(string death, ObjectBinding source, string instance, int index,
+        LastBreathRepetitionContext? repetition, string kind)
+        => $"TRIGGER-{death}:{MatchStateHasher.HashValue(new { source, instance })}:{index}{LastBreathOccurrenceSuffix(repetition)}-{kind}";
+
     private static string LastBreathOccurrenceSuffix(LastBreathRepetitionContext? repetition)
         => repetition is null ? "" : $":occurrence-{repetition.Occurrence}";
 

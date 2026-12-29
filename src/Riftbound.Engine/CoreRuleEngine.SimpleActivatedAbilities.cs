@@ -383,7 +383,7 @@ public sealed partial class CoreRuleEngine
 
     private static StackItemState SimpleActivationStackItem(SimpleActivationContext context, string actor, string cardNo,
         P4ActivatedAbilityDefinition ability, IReadOnlyList<string> targets)
-        => new($"STACK-{context.AcquiredTick}-{context.Source.ObjectId}-PRINTED", actor, context.Source.ObjectId,
+        => new(StackObjectRules.ActivationId(context.AcquiredTick, context.Source.ObjectId, "PRINTED"), actor, context.Source.ObjectId,
             ability.EffectKind, cardNo, targets, 0, 1, [], timingContext: context.ReturnTiming) { SimpleActivation = context };
 
     internal static bool ActivatedSkillTargetsPlayer(MatchState state, StackItemState item)

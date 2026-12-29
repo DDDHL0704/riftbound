@@ -4,6 +4,14 @@ namespace Riftbound.Engine;
 // actions are not made counterable merely because they occupy the stack.
 internal static class StackObjectRules
 {
+    // 技能可在来源回手后继续被指定。编号仍绑定原激活，不能把对象编号交给对手。
+    internal static string ActivationId(long tick, string source, string kind)
+        => $"STACK-{tick}-{MatchStateHasher.HashValue(new { tick, source, kind })}-{kind}";
+
+    // 触发编号还会出现在排序提示、链项和后续日志中，生成时就隔离实例编号。
+    internal static string TriggerId(string kind, long tick, object occurrence)
+        => $"{kind}-{tick}-{MatchStateHasher.HashValue(occurrence)}";
+
     // 355.9.a.2：待打出的卡牌只是占位，即使已知牌面，也还不是可指定的法术或技能。
     private static bool IsPendingInstruction(StackItemState item)
         => item.ObservedDeckPlay is not null || item.ObservedPlayPermission is not null || item.DeckPlayPendingCard is not null;

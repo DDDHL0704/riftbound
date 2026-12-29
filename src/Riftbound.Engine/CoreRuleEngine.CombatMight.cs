@@ -59,10 +59,7 @@ public sealed partial class CoreRuleEngine
                     SourceTokenFactoryCardNo = IsTokenObject(source) ? source.TokenFactoryCardNo ?? source.CardNo : null };
                 var prefix = kind == CombatKeywordDoubleKind ? "combat-keyword-double"
                     : kind == CombatMightDamageKind ? "combat-might-damage" : "combat-might";
-                var triggerId = $"{prefix}-{state.Tick + 1}-{id}-{instance.Id}";
-                if (kind == CombatKeywordDoubleKind)
-                    triggerId = prefix + "-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-                        System.Text.Encoding.UTF8.GetBytes(triggerId)));
+                var triggerId = StackObjectRules.TriggerId(prefix, state.Tick + 1, new { source = id, instance.Id });
                 queue.Add(new(triggerId, source.ControllerId!, id,
                     FieldTriggerEffect, "BATTLE_ROLES_ESTABLISHED", timing) { FieldContext = context });
               }

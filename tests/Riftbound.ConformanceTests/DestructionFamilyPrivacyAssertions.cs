@@ -9,24 +9,24 @@ internal static class DestructionFamilyPrivacyAssertions
 {
     // Only independently checked historical references are removed from the
     // string-value privacy scan. Current private card objects remain forbidden.
-    internal static void Check(JsonNode snapshot, MatchState state)
+    internal static void Check(JsonNode snapshot, MatchState state, string viewer)
     {
         if (snapshot["stack"] is JsonArray stack)
             foreach (var row in stack.OfType<JsonObject>())
             {
                 var item = Assert.Single(state.StackItems, i => i.StackItemId == row["stackItemId"]!.GetValue<string>());
-                CheckRow(row, item.DamageDestruction, item.GraveyardPlay, item.EffectKind, item.ControllerId, item.SourceObjectId, state);
+                CheckRow(row, item.DamageDestruction, item.GraveyardPlay, item.EffectKind, item.ControllerId, item.SourceObjectId, state, viewer);
             }
         if (snapshot["timing"]?["triggerQueue"] is JsonArray queue)
             foreach (var row in queue.OfType<JsonObject>())
             {
                 var item = Assert.Single(state.TriggerQueue, i => i.TriggerId == row["triggerId"]!.GetValue<string>());
-                CheckRow(row, item.DamageDestruction, item.GraveyardPlay, item.EffectKind, item.ControllerId, item.SourceObjectId, state);
+                CheckRow(row, item.DamageDestruction, item.GraveyardPlay, item.EffectKind, item.ControllerId, item.SourceObjectId, state, viewer);
             }
     }
 
     private static void CheckRow(JsonObject row, DamageDestructionContext? damage, GraveyardPlayContext? graveyard,
-        string effect, string actor, string sourceId, MatchState state)
+        string effect, string actor, string sourceId, MatchState state, string viewer)
     {
         if (damage is not null)
         {
@@ -37,7 +37,7 @@ internal static class DestructionFamilyPrivacyAssertions
             Assert.InRange(damage.CreatedAtTick, 1, state.Tick); Assert.InRange(damage.DamagedAtTick!.Value, damage.CreatedAtTick, state.Tick);
             Assert.Equal($"{damage.CreationStackId}:DAMAGE-DESTRUCTION:{damage.ExecutionIndex}", damage.InstanceId);
             var projected = row["damageDestruction"]!.AsObject();
-            Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(damage, new JsonSerializerOptions(JsonSerializerDefaults.Web)), projected));
+            Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(ResolutionResult.PublicDamageDestruction(state, damage, viewer), JsonSerializerOptions.Web), projected));
             Historical(projected["source"]!.AsObject(), damage.Source, state, row);
             Historical(projected["damagedUnit"]!.AsObject(), damage.DamagedUnit!, state);
             if (damage.Unit is { } target) { Assert.Equal(target, damage.DamagedUnit); Historical(projected["unit"]!.AsObject(), target, state); }
@@ -49,7 +49,7 @@ internal static class DestructionFamilyPrivacyAssertions
             Assert.True(graveyard.Attribution.FromSpell); Assert.Equal(sourceId, graveyard.Source.ObjectId);
             Assert.Equal(state.TurnNumber, graveyard.TurnNumber); Assert.InRange(graveyard.CreatedAtTick, 1, state.Tick);
             var projected = row["graveyardPlay"]!.AsObject();
-            Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(graveyard, new JsonSerializerOptions(JsonSerializerDefaults.Web)), projected));
+            Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(ResolutionResult.PublicGraveyardPlay(state, graveyard, viewer), JsonSerializerOptions.Web), projected));
             Historical(projected["source"]!.AsObject(), graveyard.Source, state, row);
             Historical(projected["destroyed"]!.AsObject(), new(graveyard.Destroyed.ObjectId, graveyard.Destroyed.Generation), state);
             Historical(projected["attribution"]!["source"]!.AsObject(), graveyard.Attribution.Source, state);
@@ -58,6 +58,11 @@ internal static class DestructionFamilyPrivacyAssertions
 
     private static void Historical(JsonObject projected, ObjectBinding binding, MatchState state, JsonObject? sourceRow = null)
     {
+        if (projected["objectId"]!.GetValue<string>() == "HIDDEN")
+        {
+            if (sourceRow is not null) Assert.Equal("HIDDEN", sourceRow["sourceObjectId"]!.GetValue<string>());
+            return;
+        }
         Assert.Equal(binding.ObjectId, projected["objectId"]!.GetValue<string>());
         Assert.Equal(binding.Generation, projected["generation"]!.GetValue<long>());
         if (!state.CardObjects.TryGetValue(binding.ObjectId, out var current)) return; // Full replay checks ceased token history.

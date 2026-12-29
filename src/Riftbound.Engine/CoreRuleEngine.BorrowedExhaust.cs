@@ -292,7 +292,7 @@ public sealed partial class CoreRuleEngine
                 source, destructionTriggers, destroyedOwners, borrowerDestroyedAsCost);
         if (!ability.Spec.DestroysSourceAsCost && !borrowerDestroyedAsCost && cards.ContainsKey(source.ObjectId))
             cards[source.ObjectId] = ExhaustForInstruction(zones, cards, source);
-        var item = new StackItemState($"STACK-{state.Tick + 1}-{source.ObjectId}-BORROWED", intent.PlayerId,
+        var item = new StackItemState(StackObjectRules.ActivationId(state.Tick + 1, source.ObjectId, "BORROWED"), intent.PlayerId,
             source.ObjectId, BorrowedExhaustRules.Effect, context.Borrower.PhysicalCardNo, targets,
             timingContext: StackTimingContextForNewStackItem(state)) {
             BorrowedExhaust = context,

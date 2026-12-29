@@ -42,7 +42,7 @@ internal static class SelfMightRules
         if (item.EffectKind != Effect || item.CardNo != c.CardNo || c.AbilityIndex < 0 || c.AbilityIndex >= specs.Count
             || c.Source is not { Generation: >= 0 } || c.Source.ObjectId != item.SourceObjectId
             || c.AcquiredTick <= 0 || c.AcquiredTick > state.Tick || c.FaceRevision < 0
-            || item.StackItemId != $"STACK-{c.AcquiredTick}-{c.Source.ObjectId}-SELF-MIGHT"
+            || item.StackItemId != StackObjectRules.ActivationId(c.AcquiredTick, c.Source.ObjectId, "SELF-MIGHT")
             || item.TargetObjectIds.Count != 0 || item.TargetGenerations is not null || item.OptionalCosts.Count != 0
             || item.EffectRepeatCount != 1 || item.SourceConfirmed || item.DamageAmount != 0
             || !state.Seats.ContainsKey(item.ControllerId)
@@ -89,7 +89,7 @@ public sealed partial class CoreRuleEngine
         var context = new SelfMightActivationContext(new(source.ObjectId, source.ObjectGeneration), ability.Instance.CardNo,
             ability.Index, state.Tick + 1, source.CopyFaceTransitions?.Count ?? 0, ability.Instance.Id, ability.Instance.Origin) {
                 SourceTokenFactoryCardNo = source.TokenFactoryCardNo };
-        var item = new StackItemState($"STACK-{state.Tick + 1}-{source.ObjectId}-SELF-MIGHT", intent.PlayerId,
+        var item = new StackItemState(StackObjectRules.ActivationId(state.Tick + 1, source.ObjectId, "SELF-MIGHT"), intent.PlayerId,
             source.ObjectId, SelfMightRules.Effect, ability.Instance.CardNo, [], 0, 1, []) { SelfMightActivation = context };
         events.Add(new("COST_PAID", "支付战力技能费用", PaymentCostRules.BuildCostPaidPayload(plan, payment.RunePools,
             payment.PlayerExperience, new Dictionary<string, object?> { ["sourceObjectId"] = source.ObjectId, ["abilityId"] = ability.Id })));

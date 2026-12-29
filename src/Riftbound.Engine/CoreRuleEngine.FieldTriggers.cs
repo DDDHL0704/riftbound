@@ -155,7 +155,7 @@ public sealed partial class CoreRuleEngine
             var sources = instruction?.Sources ?? CaptureDrawTriggerSources(before, player);
             foreach (var source in sources)
             {
-                var trigger = new TriggerQueueItemState($"draw-{state.TurnNumber}-{state.Tick}-{index}-{source.SourceId}", source.ControllerId,
+                var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("draw", state.Tick, new { state.TurnNumber, index, source.SourceId }), source.ControllerId,
                     source.SourceId, FieldTriggerEffect, "SECOND_CARD_DRAWN",
                     before.SpellDuelState.IsActive ? TimingStates.SpellDuelOpen : before.BattleState.IsActive ? TimingStates.NeutralClosed : null)
                     { FieldContext = source.Context with { ReturnFocusPlayerId = state.FocusPlayerId } };

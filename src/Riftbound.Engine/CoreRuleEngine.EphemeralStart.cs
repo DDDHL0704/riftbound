@@ -19,7 +19,7 @@ public sealed partial class CoreRuleEngine
                 || !string.IsNullOrWhiteSpace(source.AttachedToObjectId) && source.GrantedTags?.Contains(CardObjectTags.Ephemeral) != true
                 || IsEphemeralTurnStartSuppressedByLeblancStatic(state.PlayerZones, state.CardObjects,
                     state.ObjectLocations, state.TurnPlayerId, source.ObjectId)) continue;
-            var trigger = new TriggerQueueItemState($"ephemeral-{state.TurnNumber}-{state.Tick}-{source.ObjectId}",
+            var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("ephemeral", state.Tick, new { state.TurnNumber, source.ObjectId }),
                 state.TurnPlayerId, source.ObjectId, EphemeralStartEffect, "TURN_START_BEGAN")
                 { EphemeralStart = new(source.CardNo, source.ObjectGeneration), SourceCardNo = source.CardNo };
             queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));

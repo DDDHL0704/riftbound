@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json.Serialization;
 using Riftbound.Contracts;
 
@@ -21,7 +20,7 @@ public sealed record LastBreathBattlefieldDamageContext(string DeathId, string C
 public sealed partial class CoreRuleEngine
 {
     private static string LastBreathBattlefieldDamageTriggerId(LastBreathBattlefieldDamageContext c)
-        => $"TRIGGER-{c.DeathId}:{Convert.ToBase64String(Encoding.UTF8.GetBytes(c.InstanceId))}:{c.TriggerIndex}{LastBreathOccurrenceSuffix(c.Repetition)}-{c.Source.ObjectId}-{c.Kind}"
+        => LastBreathTriggerId(c.DeathId, c.Source, c.InstanceId, c.TriggerIndex, c.Repetition, c.Kind)
             + (c.BattlefieldObjectId is { } field ? SourceBattlefieldTriggerContextMarker + field : "");
 
     private static LastBreathBattlefieldDamageContext[] CaptureLastBreathBattlefieldDamage(MatchState state,

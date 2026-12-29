@@ -50,7 +50,7 @@ public sealed partial class CoreRuleEngine
             foreach (var (source, ordinal) in sources.Select((source, ordinal) => (source, ordinal))) {
                 var birth = source.Context.EmpoweredTransition! with { CapturedTick = RuleChoices.Value?.CompletionTick ?? result.State.Tick };
                 var context = source.Context with { EmpoweredTransition = birth };
-                var trigger = new TriggerQueueItemState($"empowered-banish-{birth.CapturedTick}-{index}-{ordinal}-{source.InstanceId}",
+                var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("empowered-banish", birth.CapturedTick, new { index, ordinal, source.InstanceId }),
                     birth.ControllerId, birth.Source.ObjectId, FieldTriggerEffect, "OBJECT_EMPOWERED") {
                     FieldContext = context, SourceCardNo = context.CardNo };
                 queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));

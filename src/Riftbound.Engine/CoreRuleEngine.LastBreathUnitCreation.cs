@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json.Serialization;
 using Riftbound.Contracts;
 
@@ -18,7 +17,7 @@ public sealed record LastBreathUnitCreationContext(string DeathId, string CardNo
 public sealed partial class CoreRuleEngine
 {
     private static string LastBreathUnitCreationTriggerId(LastBreathUnitCreationContext context)
-        => $"TRIGGER-{context.DeathId}:{Convert.ToBase64String(Encoding.UTF8.GetBytes(context.InstanceId))}:{context.TriggerIndex}{LastBreathOccurrenceSuffix(context.Repetition)}-{context.Source.ObjectId}-{context.Kind}";
+        => LastBreathTriggerId(context.DeathId, context.Source, context.InstanceId, context.TriggerIndex, context.Repetition, context.Kind);
 
     private static string? CapturedLastBreathControllerId(CardObjectState before,
         TriggerSpec spec, string fieldController)

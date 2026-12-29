@@ -52,7 +52,7 @@ public sealed partial class CoreRuleEngine
                 var instance = instances[ordinal];
                 if (ConquestTokenSpec(instance.CardNo) is not { } spec) continue;
                 for (var i = 0; i < repeats; i++)
-                    yield return new TriggerQueueItemState($"conquest-token-{tick}-{battlefield}-{id}-{i}"
+                    yield return new TriggerQueueItemState(StackObjectRules.TriggerId("conquest-token", tick, new { battlefield, id, i })
                         + (ordinal == 0 ? "" : $"-instance-{ordinal}"), player, id, spec.Kind, eventKind) {
                         ConquestToken = new(instance.CardNo, source.ObjectGeneration, battlefield, tick,
                             source.CopyFaceTransitions?.Count ?? 0, source.TokenFactoryCardNo, instance.Origin) {

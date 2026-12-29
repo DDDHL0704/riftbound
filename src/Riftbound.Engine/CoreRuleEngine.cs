@@ -4997,7 +4997,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         if (ability.ExhaustsSourceAsCost)
             cardObjects[command.SourceObjectId] = ExhaustForInstruction(state.PlayerZones, cardObjects, cardObjects[command.SourceObjectId]);
         var stackItem = new StackItemState(
-            $"STACK-{state.Tick + 1}-{command.SourceObjectId}-ABILITY",
+            StackObjectRules.ActivationId(state.Tick + 1, command.SourceObjectId, "ABILITY"),
             intent.PlayerId,
             command.SourceObjectId,
             ability.EffectKind,
@@ -5243,7 +5243,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         var stackItem = new StackItemState(
-            $"STACK-{state.Tick + 1}-{command.SourceObjectId}-ABILITY",
+            StackObjectRules.ActivationId(state.Tick + 1, command.SourceObjectId, "ABILITY"),
             intent.PlayerId,
             command.SourceObjectId,
             ability.EffectKind,
@@ -5520,7 +5520,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         runePools = paymentCommit.RunePools.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         var playerExperience = paymentCommit.PlayerExperience;
         var stackItem = new StackItemState(
-            $"STACK-{state.Tick + 1}-{command.SourceObjectId}-RENATA-DRAW",
+            StackObjectRules.ActivationId(state.Tick + 1, command.SourceObjectId, "RENATA-DRAW"),
             intent.PlayerId,
             command.SourceObjectId,
             ability.EffectKind,
@@ -5763,7 +5763,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             ControllerId = string.IsNullOrWhiteSpace(sourceState.ControllerId) ? intent.PlayerId : sourceState.ControllerId
         };
         var stackItem = new StackItemState(
-            $"STACK-{state.Tick + 1}-{command.SourceObjectId}-RENATA-SCORE",
+            StackObjectRules.ActivationId(state.Tick + 1, command.SourceObjectId, "RENATA-SCORE"),
             intent.PlayerId,
             command.SourceObjectId,
             ability.EffectKind,
@@ -6028,7 +6028,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         runePools = paymentCommit.RunePools.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         var playerExperience = paymentCommit.PlayerExperience;
         var stackItem = new StackItemState(
-            $"STACK-{state.Tick + 1}-{command.SourceObjectId}-AZIR-SWAP",
+            StackObjectRules.ActivationId(state.Tick + 1, command.SourceObjectId, "AZIR-SWAP"),
             intent.PlayerId,
             command.SourceObjectId,
             ability.EffectKind,
@@ -6253,7 +6253,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         runePools = paymentCommit.RunePools.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         var playerExperience = paymentCommit.PlayerExperience;
         var stackItem = new StackItemState(
-            $"STACK-{state.Tick + 1}-{command.SourceObjectId}-SELF-MOVE-BASE",
+            StackObjectRules.ActivationId(state.Tick + 1, command.SourceObjectId, "SELF-MOVE-BASE"),
             intent.PlayerId,
             command.SourceObjectId,
             ability.EffectKind,
@@ -6504,7 +6504,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         runePools = paymentCommit.RunePools.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         var playerExperience = paymentCommit.PlayerExperience;
         var stackItem = new StackItemState(
-            $"STACK-{state.Tick + 1}-{command.SourceObjectId}-MADULI-MOVE",
+            StackObjectRules.ActivationId(state.Tick + 1, command.SourceObjectId, "MADULI-MOVE"),
             intent.PlayerId,
             command.SourceObjectId,
             ability.EffectKind,
@@ -8103,7 +8103,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var playerExperience = paymentCommit.PlayerExperience;
         cardObjects[command.SourceObjectId] = ExhaustForInstruction(state.PlayerZones, cardObjects, sourceState);
         var stackItem = new StackItemState(
-            $"STACK-{state.Tick + 1}-{command.SourceObjectId}-ABILITY",
+            StackObjectRules.ActivationId(state.Tick + 1, command.SourceObjectId, "ABILITY"),
             intent.PlayerId,
             command.SourceObjectId,
             ability.EffectKind,
@@ -8368,7 +8368,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             ControllerId = string.IsNullOrWhiteSpace(sourceState.ControllerId) ? intent.PlayerId : sourceState.ControllerId
         };
         var stackItem = new StackItemState(
-            $"STACK-{state.Tick + 1}-{command.SourceObjectId}-CRIMSON-READY",
+            StackObjectRules.ActivationId(state.Tick + 1, command.SourceObjectId, "CRIMSON-READY"),
             intent.PlayerId,
             command.SourceObjectId,
             ability.EffectKind,
@@ -8605,7 +8605,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         };
         var objectLocations = ReconcileObjectLocations(state.ObjectLocations, playerZones);
         var stackItem = new StackItemState(
-            $"STACK-{state.Tick + 1}-{command.SourceObjectId}-FLUFT-WARHAWK",
+            StackObjectRules.ActivationId(state.Tick + 1, command.SourceObjectId, "FLUFT-WARHAWK"),
             intent.PlayerId,
             command.SourceObjectId,
             ability.EffectKind,
@@ -8878,7 +8878,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             ControllerId = string.IsNullOrWhiteSpace(sourceState.ControllerId) ? intent.PlayerId : sourceState.ControllerId
         };
         var stackItem = new StackItemState(
-            $"STACK-{state.Tick + 1}-{command.SourceObjectId}-SHADOW-STUN",
+            StackObjectRules.ActivationId(state.Tick + 1, command.SourceObjectId, "SHADOW-STUN"),
             intent.PlayerId,
             command.SourceObjectId,
             ability.EffectKind,
@@ -10995,7 +10995,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 TimingStates.NeutralClosed));
             if (canOpenBattleResponsePriority)
                 queue.AddRange(defenderObjectIds.Where(id => cardObjects.TryGetValue(id, out var card) && !card.IsFaceDown
-                    && HasFieldTrigger(card.CardNo, "DEFEND")).Select(id => new TriggerQueueItemState($"defend-{state.Tick + 1}-{id}", defendingPlayerId!, id,
+                    && HasFieldTrigger(card.CardNo, "DEFEND")).Select(id => new TriggerQueueItemState(StackObjectRules.TriggerId("defend", state.Tick + 1, id), defendingPlayerId!, id,
                         FieldTriggerEffect, "BATTLE_DECLARED", TimingStates.NeutralClosed) {
                         FieldContext = new(cardObjects[id].CardNo!, "DEFEND", cardObjects[id].ObjectGeneration, battlefieldId) }));
             if (queue.Count > 0)

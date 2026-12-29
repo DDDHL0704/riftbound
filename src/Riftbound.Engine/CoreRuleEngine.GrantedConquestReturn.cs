@@ -107,7 +107,7 @@ public sealed partial class CoreRuleEngine
             for (var i = 0; i < grants.Length; i++)
                 if (ValidConquestGrant(grants[i], unit.ObjectGeneration, state.TurnNumber, unit.ObjectId))
                     for (var repeat = 0; repeat < repeats; repeat++)
-                        yield return new TriggerQueueItemState($"granted-conquest-return-{tick}-{field}-{id}-{i}-{repeat}", player, id,
+                        yield return new TriggerQueueItemState(StackObjectRules.TriggerId("granted-conquest-return", tick, new { field, id, i, repeat }), player, id,
                             GrantedConquestReturnEffect, eventKind) {
                             UnitConquest = new(unit.CardNo!, unit.ObjectGeneration, field, null, grants[i]) { Activation = activation } };
         }

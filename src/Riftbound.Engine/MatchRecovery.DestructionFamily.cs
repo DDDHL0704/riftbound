@@ -42,14 +42,6 @@ public static partial class MatchRecoveryValidator
         return false;
     }
 
-    private static void CompareDestructionFamilyView(object? payload, DamageDestructionContext? damage,
-        GraveyardPlayContext? graveyard, List<string> errors)
-    {
-        if (MatchStateHasher.HashValue(ReadDestructionFamilyView<DamageDestructionContext>(payload, "damageDestruction")) != MatchStateHasher.HashValue(damage)
-            || MatchStateHasher.HashValue(ReadDestructionFamilyView<GraveyardPlayContext>(payload, "graveyardPlay")) != MatchStateHasher.HashValue(graveyard))
-            errors.Add("public destruction-family context differs from authoritative state");
-    }
-
     private static void ValidateDestructionFamilyStackViews(IReadOnlyList<object?> payloads, MatchState state, List<string> errors)
     {
         foreach (var payload in payloads)
@@ -71,7 +63,6 @@ public static partial class MatchRecoveryValidator
                 var cardNo = Read("cardNo");
                 if (cardNo != item.CardNo) errors.Add("public destruction-family printing differs from authoritative state");
             }
-            CompareDestructionFamilyView(payload, item?.DamageDestruction, item?.GraveyardPlay, errors);
         }
     }
 

@@ -58,7 +58,7 @@ public sealed partial class CoreRuleEngine
             && ValidConquestFlow(state, g.Skill, ConquestFlowEffect, g.Source.ObjectId)
             && g.Spell is { Generation: >= 0 } && !string.IsNullOrWhiteSpace(g.Spell.ObjectId)
             && g.Source.ObjectId != g.Spell.ObjectId && !string.IsNullOrWhiteSpace(g.StackItemId)
-            && g.StackItemId.StartsWith($"ordered-conquest-flow-{g.Skill.CapturedTick}-{g.Skill.BattlefieldId}-{g.Source.ObjectId}-", StringComparison.Ordinal)
+            && g.StackItemId.StartsWith($"ordered-conquest-flow-{g.Skill.CapturedTick}-{g.Skill.BattlefieldId}-{MatchStateHasher.HashValue(g.Source.ObjectId)}-", StringComparison.Ordinal)
             && state.CardObjects.TryGetValue(g.Spell.ObjectId, out var spell) && spell.ObjectGeneration >= g.Spell.Generation
             && spell.OwnerId == g.ControllerId
             && (spell.ObjectGeneration != g.Spell.Generation || spell.CardNo == g.CardNo)
@@ -90,7 +90,7 @@ public sealed partial class CoreRuleEngine
                 var repeats = ResolveUnitConquestEffectRepeatCount(state.PlayerZones, state.CardObjects, state.ObjectLocations,
                     player, battlefield, eventKind);
                 for (var i = 0; i < repeats; i++)
-                    yield return new TriggerQueueItemState($"conquest-flow-{tick}-{battlefield}-{id}-{i}-{instance.Id}", player, id,
+                    yield return new TriggerQueueItemState($"conquest-flow-{tick}-{battlefield}-{MatchStateHasher.HashValue(id)}-{i}-{MatchStateHasher.HashValue(instance.Id)}", player, id,
                         ConquestFlowEffect, eventKind) { SourceCardNo = instance.CardNo,
                         ConquestFlow = new(instance.CardNo, source.ObjectGeneration, battlefield, tick,
                             source.CopyFaceTransitions?.Count ?? 0, source.TokenFactoryCardNo, instance.Origin) };

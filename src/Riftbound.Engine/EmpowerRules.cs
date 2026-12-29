@@ -107,7 +107,7 @@ internal static partial class EmpowerRules
             || c.Alternative < 0 || c.Alternative >= specs[c.Keyword].Alternatives.Count
             || c.Source is null || c.Source.ObjectId != item.SourceObjectId || c.Source.Generation < 0
             || c.ControlledRunes < 0 || c.AcquiredTick < 0 || c.AcquiredTick > state.Tick || c.FaceRevision < 0
-            || item.StackItemId != $"STACK-{c.AcquiredTick}-{c.Source.ObjectId}-EMPOWER"
+            || item.StackItemId != StackObjectRules.ActivationId(c.AcquiredTick, c.Source.ObjectId, "EMPOWER")
             || item.SourceConfirmed || item.EffectRepeatCount != 1 || item.TargetObjectIds.Count != 0 || item.OptionalCosts.Count != 0
             || !state.Seats.ContainsKey(item.ControllerId)
             || !ValidSource(state, item, c)) return false;
@@ -259,7 +259,7 @@ public sealed partial class CoreRuleEngine
             ability.Spec.Index, ability.Alternative, mana, runes, state.Tick + 1, source.CopyFaceTransitions?.Count ?? 0,
             ability.Instance.Origin, discarded, destructionReceipt, ability.BattlefieldReduction, equipmentReduction) {
                 SourceTokenFactoryCardNo = source.TokenFactoryCardNo, Borrowed = ability.Borrowed };
-        var item = new StackItemState($"STACK-{state.Tick + 1}-{source.ObjectId}-EMPOWER", intent.PlayerId, source.ObjectId,
+        var item = new StackItemState(StackObjectRules.ActivationId(state.Tick + 1, source.ObjectId, "EMPOWER"), intent.PlayerId, source.ObjectId,
             EmpowerRules.Effect, ability.Instance.CardNo, [], 0, 0, []) { EmpowerActivation = context };
         var committedPools = payment.RunePools;
         IReadOnlyList<string> destroyedOwners = [];
