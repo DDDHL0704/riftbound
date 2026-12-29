@@ -13,6 +13,8 @@ export type Remake = {
   parts: RemakePart[];
   /** The choices as they stand are all legal, and none is missing. */
   canConfirm: boolean;
+  /** Nothing chosen is wrong, so what keeps them from being confirmed is a target still missing. */
+  missing: boolean;
   /** Effects this page has no name for: offered in the server's words. */
   rest: Choice[];
 };
@@ -111,10 +113,14 @@ export function readRemake(choices: Choice[], { stackItemId, executions, options
     const meant = slots.map((slot) => JSON.stringify([...clicks(part, slot)]));
     return { ...part, slots: new Set(meant).size > 1 ? slots : [] };
   });
+  const canConfirm = choices.some((c) => optionsById[c.id].kind === "CONFIRM");
+  // Two effects at once have to be different ones, which their labels tell.
+  const wrong = new Set(parts.map((p) => p.label)).size < parts.length || parts.some((p) => p.targets.some((t) => !t.valid) || p.places.some((row) => row.options.some((o) => o.valid === false)));
   return {
     spell,
     parts: parts.sort((a, b) => orderOf(a.index) - orderOf(b.index)),
-    canConfirm: choices.some((c) => optionsById[c.id].kind === "CONFIRM"),
+    canConfirm,
+    missing: !canConfirm && !wrong,
     rest: changes.filter((c) => c.kind === "MODE" && !modeNames[c.value]).map((c) => c.choice),
   };
 }

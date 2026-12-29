@@ -140,6 +140,17 @@ test("a target that is missing has a place in the box, whether or not it matters
   assert.deepEqual([whole.more, boxed(whole, false, onTable).targets], [false, false]);
 });
 
+test("a target is only said to be missing when nothing that is chosen is wrong", () => {
+  const stack = chain("RAD·152/167", { modeExecutions: [{ mode: "DAMAGE", targetObjectIds: ["B1"] }, { mode: "MIGHT", targetObjectIds: ["A1"] }] });
+  const second = [pick("B1", 1, 2), add("B1", 2, 2)];
+  const but = (current) => ["DAMAGE", "MINIONS", "MIGHT", "LOOK"].filter((m) => m !== current).map((m) => mode(m, "炫音返场"));
+  // 查看 has no use for the target 伤害 had; 战力 takes up to two, and lacks none.
+  assert.equal(read([...but("LOOK"), ...second], [now(["B1"], { not: [0] }), now(["A1"])], stack).missing, false);
+  assert.equal(read([...but("MIGHT"), ...second], [now(["B1"]), now(["A1"])], stack).missing, false, "the same effect twice");
+  assert.equal(read([...but("DAMAGE"), add("B1"), ...second], [now([]), now(["A1"])], stack).missing, true);
+  assert.equal(read([CONFIRM, ...but("DAMAGE"), ...second], [now(["B1"]), now(["A1"])], stack).missing, false);
+});
+
 test("the times stand in the order they take effect, and each keeps its place in the server's list", () => {
   const stack = chain("RAD·152/167", { modeExecutions: [{ mode: "LOOK", targetObjectIds: [] }, { mode: "MIGHT", targetObjectIds: ["A1"] }] });
   const others = ["DAMAGE", "MINIONS"].flatMap((m) => [mode(m, "炫音返场", 1), mode(m, "炫音返场", 2)]);

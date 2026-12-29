@@ -157,7 +157,7 @@ export function RemakePanel({ remake, snapshot, objects, meId, onTable, badges, 
                       {t.valid ? nameOf(t.id) : <s>{nameOf(t.id)}</s>}
                     </Fragment>
                   ))}
-                  {p.more && !remake.canConfirm && " ＋"}
+                  {p.more && remake.missing && " ＋"}
                 </span>
               )}
             </button>
