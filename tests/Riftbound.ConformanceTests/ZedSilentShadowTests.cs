@@ -111,6 +111,12 @@ public sealed class ZedSilentShadowTests
         await driver.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", [source])); await driver.Top();
         Assert.Contains(source, driver.State.PlayerZones["P1"].Hand);
         var item = Assert.Single(driver.State.StackItems);
+        Assert.DoesNotContain(source, item.StackItemId);
+        var publicStack = JsonSerializer.SerializeToElement(ResolutionResult.BuildSpectatorSnapshot(driver.State).Stack);
+        var publicItem = Assert.Single(publicStack.EnumerateArray());
+        Assert.Equal("HIDDEN", publicItem.GetProperty("sourceObjectId").GetString());
+        Assert.Equal(item.StackItemId, publicItem.GetProperty("stackItemId").GetString());
+        await driver.ColdCheckpoint();
         var stack = JsonSerializer.SerializeToElement(ResolutionResult.BuildSnapshots(driver.State)["P2"],
             new JsonSerializerOptions(JsonSerializerDefaults.Web)).GetProperty("stack");
         var view = Assert.Single(stack.EnumerateArray(), row => row.GetProperty("stackItemId").GetString() == item.StackItemId);
@@ -119,6 +125,7 @@ public sealed class ZedSilentShadowTests
         await driver.Top();
         if (conquest) Assert.Single(driver.State.CardObjects.Values, c => c.TokenFactoryCardNo == "VEN·T05");
         else Assert.Equal("OTHER", driver.State.ObjectLocations["TARGET"].BattlefieldObjectId);
+        await driver.Replay();
     }
 
     [Theory]

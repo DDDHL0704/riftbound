@@ -33,6 +33,7 @@ class PaidEquipmentTheftAuditTests(unittest.TestCase):
         self.assertEqual(['route'] * 4, [item['status'] for item in self.outcomes()])
         for clause in audit.card_clauses(self.value):
             self.assertEqual('route', audit.audit_clause(self.value, clause, self.sources)['status'])
+            self.assertEqual('route', audit.reviewed_clause_route(self.value, clause, self.sources)['status'])
 
     def test_runtime_export_omits_the_default_zero_minimum(self):
         del self.value['behaviors'][0]['minTargetCount']
@@ -52,9 +53,17 @@ class PaidEquipmentTheftAuditTests(unittest.TestCase):
 
     def test_source_fragments_must_remain_in_the_live_consumer(self):
         for filename, token in [
-            ('MatchSession.cs', 'item.TurnUnitPlayDraw is not null || item.Tempered is not null'),
-            ('MatchSession.cs', 'trigger.TurnUnitPlayDraw is not null || trigger.Tempered is not null'),
-            ('MatchRecovery.cs', 'item.TurnUnitPlayDraw is not null || item.Tempered is not null'),
+            ('CoreRuleEngine.Tempered.cs', 'StackObjectRules.TriggerId("tempered", result.State.Tick, new { index, context.Unit })'),
+            ('StackObjectRules.cs', 'MatchStateHasher.HashValue(occurrence)'),
+            ('MatchSession.cs', 'item.TurnUnitPlayDraw is not null'),
+            ('MatchSession.cs', 'trigger.TurnUnitPlayDraw is not null'),
+            ('MatchSession.cs', 'item.Tempered is not null'),
+            ('MatchSession.cs', 'trigger.Tempered is not null'),
+            ('MatchSession.cs', 'VisiblePublicSkillSourceObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId)'),
+            ('MatchSession.cs', 'VisiblePublicSkillSourceObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId)'),
+            ('MatchSession.cs', '? VisibleObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId) : item.SourceObjectId'),
+            ('MatchRecovery.cs', 'item.TurnUnitPlayDraw is not null'),
+            ('MatchRecovery.cs', 'item.Tempered is not null'),
             ('MatchRecovery.cs', 'ValidatePermanentPlayOrderingHistory(authoritativeState, ruleCommands, ruleEvents, errors)'),
             ('MatchRecovery.PermanentPlayOrdering.cs', 'command.Accepted'),
             ('MatchRecovery.PermanentPlayOrdering.cs', '!pending.SetEquals('),
@@ -102,6 +111,15 @@ class PaidEquipmentTheftAuditTests(unittest.TestCase):
                     self.assertEqual(['missing'] * 4, [item['status'] for item in self.outcomes()])
                 finally:
                     self.sources.files[path] = original
+
+    def test_another_visible_trigger_cannot_cover_a_missing_tempered_projection(self):
+        path = 'src/Riftbound.Engine/MatchSession.cs'
+        before, condition, after = self.sources.files[path].partition('|| trigger.Tempered is not null')
+        projection = 'return VisibleObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);'
+        self.assertIn(projection, before)
+        self.assertIn(projection, after)
+        self.sources.files[path] = before + condition + after.replace(projection, 'return trigger.SourceObjectId;', 1)
+        self.assertEqual(['missing'] * 4, [item['status'] for item in self.outcomes()])
 
     def test_the_paired_text_and_original_scope_are_required(self):
         clause = audit.card_clauses(self.value)[1]

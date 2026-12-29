@@ -52,7 +52,7 @@ public sealed partial class CoreRuleEngine
             var context = new BeginningDrawContext(source.CardNo!, kind, source.ObjectGeneration) {
                 Comparison = kind == "LOWEST_DECK_TOP_MANA"
                     ? new(new(source.ObjectId, source.ObjectGeneration), player, state.TurnNumber, state.Tick) : null };
-            var trigger = new TriggerQueueItemState($"beginning-draw-{state.TurnNumber}-{state.Tick}-{source.ObjectId}",
+            var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("beginning-draw", state.Tick, new { state.TurnNumber, sourceId = source.ObjectId }),
                 player, source.ObjectId, BeginningDrawEffect, "TURN_START_BEGAN")
                 { BeginningDraw = context, SourceCardNo = source.CardNo };
             queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));

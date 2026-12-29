@@ -57,7 +57,7 @@ public sealed partial class CoreRuleEngine
                 if (spec is null || spec.RequiresSourceBattlefieldAtTrigger == true && location.Zone != "BATTLEFIELD"
                     || spec.RequiresControlledSourceBattlefieldAtTrigger == true
                         && !BattlefieldLocalRules.ControlledBy(state, source.ControllerId!).Any(f => f.ObjectId == location.BattlefieldObjectId)) continue;
-                result.Add(new($"end-{state.Tick + 1}-{source.ObjectId}-{instance.Id}", state.TurnPlayerId, source.ObjectId,
+                result.Add(new(StackObjectRules.TriggerId("end", state.Tick + 1, new { sourceId = source.ObjectId, abilityInstance = instance.Id }), state.TurnPlayerId, source.ObjectId,
                     EndAbilityEffect, "TURN_END_STEP_STARTED", TimingStates.NeutralClosed) {
                     EndAbility = new(instance.CardNo, spec.Kind, source, location, state.TurnNumber,
                         spec.RuneReadyCount ?? spec.RuneCallCount ?? 0, instance.Origin) });
@@ -81,7 +81,7 @@ public sealed partial class CoreRuleEngine
                     || target.ControllerId is null || !state.Seats.ContainsKey(target.ControllerId)
                     || !locations.TryGetValue(target.ObjectId, out var location)
                     || location.Zone is not ("BASE" or "BATTLEFIELD")) continue;
-                result.Add(new($"time-assassin-end-{state.Tick + 1}-{target.ObjectId}-{context.Source.ObjectId}-{context.CreatedTick}",
+                result.Add(new(StackObjectRules.TriggerId("time-assassin-end", state.Tick + 1, new { targetId = target.ObjectId, context.Source, context.CreatedTick }),
                     target.ControllerId, target.ObjectId, EndAbilityEffect, "TURN_END_STEP_STARTED", TimingStates.NeutralClosed) {
                     EndAbility = new(target.CardNo!, TimeAssassinEndDestructionKind,
                         target, location, state.TurnNumber, CreationTick: context.CreatedTick) { CapturedTick = state.Tick + 1 } });

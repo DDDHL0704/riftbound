@@ -36,7 +36,7 @@ public sealed partial class CoreRuleEngine
                 Deployment = new(new(card.ObjectId, card.ObjectGeneration), new(field, battlefield.ObjectGeneration),
                     controller, state.TurnPlayerId!, state.Tick, card.CopyFaceTransitions?.Count ?? 0, card.TokenFactoryCardNo)
             };
-            var trigger = new TriggerQueueItemState($"deploy-held-{state.TurnNumber}-{state.Tick}-{card.ObjectId}",
+            var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("deploy-held", state.Tick, new { state.TurnNumber, source = card.ObjectId }),
                 controller, card.ObjectId, "HOLD_" + DeploymentHeldKind, "BATTLEFIELD_HELD")
                 { SourceCardNo = card.CardNo, HeldContext = context };
             queue.Add(trigger);

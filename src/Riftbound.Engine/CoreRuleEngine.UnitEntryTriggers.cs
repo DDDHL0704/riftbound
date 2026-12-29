@@ -88,7 +88,7 @@ public sealed partial class CoreRuleEngine
             {
                 var context = new UnitEntryTriggerContext(source.CardNo, source.Generation,
                     new(observation.ObjectId, generation), observation.PlayerId);
-                var trigger = new TriggerQueueItemState($"unit-entry-{state.Tick}-{index}-{source.SourceId}", source.ControllerId,
+                var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("unit-entry", state.Tick, new { index, source.SourceId }), source.ControllerId,
                     source.SourceId, EnemyUnitEntryEffect, ev.Kind) { UnitEntryContext = context };
                 queue.Add(trigger);
                 events.Add(BuildTriggerQueuedEvent(trigger));

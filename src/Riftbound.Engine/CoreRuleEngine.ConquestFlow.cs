@@ -52,13 +52,17 @@ public sealed partial class CoreRuleEngine
                 ? AttachedRuleTextRules.ValidCaptured(state, origin, source, c.SourceGeneration, c.CardNo)
                 : PredictBindingMatches(state, new(source, c.SourceGeneration), c.CardNo, c.FaceRevision, c.CapturedTick, c.TokenFactoryCardNo));
 
+    private static string ConquestFlowPrefix(long tick, string battlefield, string source)
+        => $"conquest-flow-{tick}-{battlefield}-{MatchStateHasher.HashValue(source)}-";
+
     private static bool ValidFlowGrant(MatchState state, TurnFlowGrant g)
         => g.TurnNumber == state.TurnNumber && !string.IsNullOrWhiteSpace(g.ControllerId) && state.Seats.ContainsKey(g.ControllerId)
             && g.Source is { Generation: >= 0 } && g.Skill is not null && g.Source.Generation == g.Skill.SourceGeneration
             && ValidConquestFlow(state, g.Skill, ConquestFlowEffect, g.Source.ObjectId)
             && g.Spell is { Generation: >= 0 } && !string.IsNullOrWhiteSpace(g.Spell.ObjectId)
             && g.Source.ObjectId != g.Spell.ObjectId && !string.IsNullOrWhiteSpace(g.StackItemId)
-            && g.StackItemId.StartsWith($"ordered-conquest-flow-{g.Skill.CapturedTick}-{g.Skill.BattlefieldId}-{g.Source.ObjectId}-", StringComparison.Ordinal)
+            && (g.StackItemId.StartsWith("ordered-" + ConquestFlowPrefix(g.Skill.CapturedTick, g.Skill.BattlefieldId, g.Source.ObjectId), StringComparison.Ordinal)
+                || g.StackItemId.StartsWith($"ordered-conquest-flow-{g.Skill.CapturedTick}-{g.Skill.BattlefieldId}-{g.Source.ObjectId}-", StringComparison.Ordinal))
             && state.CardObjects.TryGetValue(g.Spell.ObjectId, out var spell) && spell.ObjectGeneration >= g.Spell.Generation
             && spell.OwnerId == g.ControllerId
             && (spell.ObjectGeneration != g.Spell.Generation || spell.CardNo == g.CardNo)
@@ -90,7 +94,7 @@ public sealed partial class CoreRuleEngine
                 var repeats = ResolveUnitConquestEffectRepeatCount(state.PlayerZones, state.CardObjects, state.ObjectLocations,
                     player, battlefield, eventKind);
                 for (var i = 0; i < repeats; i++)
-                    yield return new TriggerQueueItemState($"conquest-flow-{tick}-{battlefield}-{id}-{i}-{instance.Id}", player, id,
+                    yield return new TriggerQueueItemState(ConquestFlowPrefix(tick, battlefield, id) + $"{i}-{MatchStateHasher.HashValue(instance.Id)}", player, id,
                         ConquestFlowEffect, eventKind) { SourceCardNo = instance.CardNo,
                         ConquestFlow = new(instance.CardNo, source.ObjectGeneration, battlefield, tick,
                             source.CopyFaceTransitions?.Count ?? 0, source.TokenFactoryCardNo, instance.Origin) };

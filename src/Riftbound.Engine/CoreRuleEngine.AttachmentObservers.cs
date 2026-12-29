@@ -146,9 +146,7 @@ public sealed partial class CoreRuleEngine
                     SourceGeneration = Generation(captured.SourceId, captured.Context.SourceGeneration),
                     Equipment = captured.Context.Equipment with { Generation = Generation(captured.Context.Equipment.ObjectId, captured.Context.Equipment.Generation) }
                 };
-                var suffix = context.Origin is { } origin
-                    ? $"-ATTACHED:{origin.Equipment.ObjectId}:{origin.Equipment.Generation}:{origin.Revision}" : "";
-                var trigger = new TriggerQueueItemState($"attachment-{result.State.Tick}-{index}-{captured.SourceId}-{captured.Context.Equipment.ObjectId}{suffix}",
+                var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("attachment", result.State.Tick, new { index, captured.SourceId, context }),
                     captured.ControllerId, captured.SourceId, AttachmentObserverEffect, "EQUIPMENT_ATTACHED")
                     { AttachmentObserver = context, SourceCardNo = context.CardNo };
                 queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));

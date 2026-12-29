@@ -55,12 +55,17 @@ public sealed partial class CoreRuleEngine
         return marker == DelayedDestructionMarker(context) ? context : null;
     }
 
+    // 排序、响应和历史共用这个编号，不能把后来可能回手的来源或目标拼进去。
+    private static string DestructionId(long tick, int execution, string source, string unit)
+        => "DESTRUCTION:" + MatchStateHasher.HashValue(new { tick, execution, source, unit });
+
     internal static bool ValidDelayedDestruction(MatchState state, DelayedDestructionContext c,
         string? source = null, string? controller = null, string? cardNo = null)
         => c.Source is { Generation: >= 0 } && c.Unit is { Generation: >= 0 }
             && c.TurnNumber == state.TurnNumber && c.CreatedTick > 0 && c.CreatedTick <= state.Tick
             && c.ExecutionIndex >= 0 && c.Source.ObjectId != c.Unit.ObjectId
-            && c.InstanceId == $"STACK-{c.CreatedTick.ToString(CultureInfo.InvariantCulture)}-{c.Source.ObjectId}:DESTRUCTION:{c.ExecutionIndex.ToString(CultureInfo.InvariantCulture)}:{c.Unit.ObjectId}"
+            && (c.InstanceId == DestructionId(c.CreatedTick, c.ExecutionIndex, c.Source.ObjectId, c.Unit.ObjectId)
+                || c.InstanceId == $"STACK-{c.CreatedTick}-{c.Source.ObjectId}:DESTRUCTION:{c.ExecutionIndex}:{c.Unit.ObjectId}")
             && (source is null || source == c.Source.ObjectId) && (controller is null || controller == c.ControllerId)
             && (cardNo is null || cardNo == c.CardNo) && state.Seats.ContainsKey(c.ControllerId)
             && CardBehaviorRegistry.TryGetByCardNo(c.CardNo, out var behavior) && behavior.DelayedDestructionReward is not null
@@ -90,7 +95,8 @@ public sealed partial class CoreRuleEngine
     {
         var tickText = item.StackItemId[6..^(item.SourceObjectId.Length + 1)];
         var createdTick = long.Parse(tickText, CultureInfo.InvariantCulture);
-        var context = new DelayedDestructionContext($"{item.StackItemId}:DESTRUCTION:{item.CompletedRepeatExecutions}:{unit.ObjectId}",
+        var context = new DelayedDestructionContext(
+            DestructionId(createdTick, item.CompletedRepeatExecutions, item.SourceObjectId, unit.ObjectId),
             item.CardNo!, item.ControllerId, new(item.SourceObjectId, state.CardObjects[item.SourceObjectId].ObjectGeneration),
             new(unit.ObjectId, unit.ObjectGeneration), state.TurnNumber, item.CompletedRepeatExecutions, createdTick);
         var marker = DelayedDestructionMarker(context);
@@ -118,7 +124,7 @@ public sealed partial class CoreRuleEngine
             {
                 effects.Remove(DelayedDestructionMarker(context));
                 if (state.Status != MatchStatuses.InProgress) continue;
-                var trigger = new TriggerQueueItemState($"{death.Id}:{context.InstanceId}", context.ControllerId,
+                var trigger = new TriggerQueueItemState($"{death.Id}:{DestructionId(context.CreatedTick, context.ExecutionIndex, context.Source.ObjectId, context.Unit.ObjectId)}", context.ControllerId,
                     context.Source.ObjectId, DelayedDestructionEffect, TriggerTimings.UnitDestroyed) {
                     SourceCardNo = context.CardNo, DelayedDestruction = context with { Destroyed = death.Unit } };
                 queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
@@ -147,7 +153,8 @@ public sealed partial class CoreRuleEngine
         var reward = behavior.DelayedDestructionReward!;
         if (reward.EquipmentTokenName.Length > 0)
             CreateLegendEquipmentToken(zones, cards, context.ControllerId, context.Source.ObjectId, item.EffectKind,
-                reward.EquipmentTokenName, [CardObjectTags.EquipmentCard], true, events, context.CardNo);
+                reward.EquipmentTokenName, [CardObjectTags.EquipmentCard], true, events, context.CardNo,
+                tokenIdentitySeed: "equipment-token-" + MatchStateHasher.HashValue(item.StackItemId));
         if (reward.RuneCallCount > 0)
         {
             var called = CallRunes(zones, cards, context.ControllerId, reward.RuneCallCount);

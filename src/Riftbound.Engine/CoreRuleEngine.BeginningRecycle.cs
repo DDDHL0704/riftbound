@@ -26,8 +26,7 @@ public sealed partial class CoreRuleEngine
             {
                 var count = BeginningRecycleCount(instance.CardNo);
                 if (count == 0) continue;
-                var suffix = instance.Origin is null ? "" : "-" + instance.Id;
-                var trigger = new TriggerQueueItemState($"beginning-recycle-{state.TurnNumber}-{state.Tick}-{source.ObjectId}{suffix}",
+                var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("beginning-recycle", state.Tick, new { state.TurnNumber, sourceId = source.ObjectId, abilityInstance = instance.Id }),
                     source.ControllerId, source.ObjectId, BeginningRecycleEffect, "TURN_START_BEGAN")
                     { SourceCardNo = instance.CardNo, BeginningRecycle = new(instance.CardNo, source.ObjectGeneration, count, Origin: instance.Origin) };
                 queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));

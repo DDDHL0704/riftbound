@@ -79,8 +79,8 @@ public sealed partial class CoreRuleEngine
         {
             var context = source with { DiscardInline = new(new(card.ObjectId, card.ObjectGeneration),
                 cardNo, types, type, state.Tick) };
-            var suffix = source.RuleTextInstanceId is { } instance ? ":" + instance : "";
-            var trigger = new TriggerQueueItemState($"{(suffix.Length == 0 ? "" : "copied-")}movement-discard-{state.Tick}-{choice.SourceObjectId}-{card.ObjectId}-{type}{suffix}",
+            var suffix = MovementInstanceSuffix(source);
+            var trigger = new TriggerQueueItemState($"{(suffix.Length == 0 ? "" : "copied-")}movement-discard-{state.Tick}-{MatchStateHasher.HashValue(context)}-{type}{suffix}",
                 choice.PlayerId, choice.SourceObjectId, MovementDiscardInlineEffect, "CARD_DISCARDED") {
                 MovementObserver = context, SourceCardNo = source.CardNo };
             queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));

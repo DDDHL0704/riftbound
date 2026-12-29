@@ -139,13 +139,9 @@ public sealed partial class CoreRuleEngine
     private static bool MatchesAzirActivationFace(MatchState state, StackItemState item, CardObjectState source)
     {
         if (source.CopyFaceTransitions is null) return source.CardNo == item.CardNo;
-        const string prefix = "STACK-";
-        var suffix = $"-{item.SourceObjectId}-AZIR-SWAP";
-        if (item.StackItemId.Length <= prefix.Length + suffix.Length
-            || !item.StackItemId.StartsWith(prefix, StringComparison.Ordinal)
-            || !item.StackItemId.EndsWith(suffix, StringComparison.Ordinal)
-            || !long.TryParse(item.StackItemId.AsSpan(prefix.Length..^suffix.Length), out var tick)
-            || tick <= 0 || tick > state.Tick || !CopyFaceTimeline.Valid(state, source)) return false;
+        if (StackObjectRules.ActivationTick(item) is not { } tick || tick <= 0 || tick > state.Tick
+            || !StackObjectRules.MatchesActivationId(item.StackItemId, tick, item.SourceObjectId, "AZIR-SWAP")
+            || !CopyFaceTimeline.Valid(state, source)) return false;
         var revision = source.CopyFaceTransitions.Count(change => change.Tick < tick);
         return CopyFaceTimeline.FaceAt(source, revision, tick - 1) == item.CardNo;
     }

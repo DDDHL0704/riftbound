@@ -215,7 +215,7 @@ public sealed partial class CoreRuleEngine
                 || skill.CardNo != empower.CardNo || skill.Source != empower.Source || skill.ActivationTick != empower.AcquiredTick
                 || skill.AbilityId != $"EMPOWER:{empower.Keyword}:{empower.Alternative}" || skill.EffectKind != EmpowerRules.Effect
                 || skill.BaseMana != specs[empower.Keyword].Alternatives[empower.Alternative].Mana) return false;
-            var item = new StackItemState($"STACK-{empower.AcquiredTick}-{skill.Source.ObjectId}-EMPOWER", controller,
+            var item = new StackItemState(StackObjectRules.ActivationId(empower.AcquiredTick, skill.Source.ObjectId, "EMPOWER"), controller,
                 skill.Source.ObjectId, EmpowerRules.Effect, skill.CardNo, [], 0, 0, []) { EmpowerActivation = empower };
             return EmpowerRules.Valid(state, item);
         }

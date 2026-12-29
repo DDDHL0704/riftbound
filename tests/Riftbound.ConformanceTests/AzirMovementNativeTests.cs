@@ -10,6 +10,37 @@ namespace Riftbound.ConformanceTests;
 public sealed class AzirMovementNativeTests
 {
     [Fact]
+    public async Task AReturnedAzirRemainsPrivateDuringThePaidSwapAndItsReplay()
+    {
+        var initial = AttackDamageDistributionTests.Spell(AzirMovementAuditTests.AzirPosition(), "RETURN", "OGN·104/298", "P1");
+        initial = initial with { RunePools = new Dictionary<string, RunePool>(initial.RunePools) {
+            ["P1"] = new(20, 3, new Dictionary<string, int> { [RuneTrait.Green] = 1, [RuneTrait.Red] = 2 }) } };
+        var game = new VenBasicFlowSpellTests.Driver(initial);
+        await game.Act("P1", AzirMovementAuditTests.Command());
+        await game.ColdCheckpoint();
+        await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["HOST"]));
+        await game.Top();
+        Assert.Contains("HOST", game.State.PlayerZones["P1"].Hand);
+        var skill = Assert.Single(game.State.StackItems);
+        Assert.NotNull(skill.AzirMovement);
+        Assert.DoesNotContain("HOST", skill.StackItemId);
+        var history = game.Events().Select(e => e.Event).ToArray();
+        var replay = MatchReplayRedactor.BuildSpectatorFrame(game.State.RoomId, game.State.Tick, history.Length, history, game.State);
+        foreach (var view in new[] { game.SnapshotFor("P2"), replay.SpectatorSnapshot })
+        {
+            var row = JsonSerializer.SerializeToElement(Assert.Single(view.Stack));
+            Assert.Equal("HIDDEN", row.GetProperty("sourceObjectId").GetString());
+            Assert.Equal(skill.EffectKind, row.GetProperty("effectKind").GetString());
+        }
+        Assert.DoesNotContain("HOST", JsonSerializer.Serialize(GameEventObjectRefProjector.ProjectEvents(history, game.State, "P2")));
+        Assert.DoesNotContain("HOST", JsonSerializer.Serialize(replay.Events));
+        await game.ColdCheckpoint();
+        await game.Top();
+        Assert.Equal("OTHER", game.State.ObjectLocations["TARGET"].BattlefieldObjectId);
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task RecoveryRejectsCopiedMovementWithoutItsArmamentIdentity()
     {
         var game = new VenBasicFlowSpellTests.Driver(await Initial("copied-attach"));

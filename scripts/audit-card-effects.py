@@ -2632,16 +2632,28 @@ def paid_equipment_theft_route(card: dict, clause: dict, sources: Sources) -> di
             'record.Tick <= frame.Tick', '!captures.TryAdd(', '!pending.Add(id)', '!pending.Remove(id)',
             'capture.StackId != trigger.PermanentPlayStackItemId', 'capture.SourceId != trigger.SourceObjectId',
             'capture.Tick != trigger.EnqueuedAtTick', '!pending.SetEquals(', 'pending.Count != queued.Length']),
+        ('CoreRuleEngine.Tempered.cs', 'QueueTempered', [
+            'new TriggerQueueItemState(StackObjectRules.TriggerId("tempered", result.State.Tick, new { index, context.Unit }),',
+            'observed.Controller, context.Unit.ObjectId, TemperedEffect, ev.Kind)', 'queue.Add(trigger)']),
+        ('StackObjectRules.cs', 'TriggerId', ['=> $"{kind}-{tick}-{MatchStateHasher.HashValue(occurrence)}";']),
+        # 抽牌和百炼分走两个可见性分支，分别检查来源条件及实际投影。
         ('MatchSession.cs', 'BuildStackItemSnapshotView', [
-            'item.TurnUnitPlayDraw is not null || item.Tempered is not null',
-            'VisibleObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId)']),
+            '|| item.TurnUnitPlayDraw is not null',
+            '? VisiblePublicSkillSourceObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId)',
+            '|| item.Tempered is not null',
+            '? VisibleObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId) : item.SourceObjectId;']),
         ('MatchSession.cs', 'OrderTriggerSourceObjectIdForViewer', [
-            'trigger.TurnUnitPlayDraw is not null || trigger.Tempered is not null',
-            'VisibleObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId)']),
+            '|| trigger.TurnUnitPlayDraw is not null',
+            'return VisiblePublicSkillSourceObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);']),
         ('MatchRecovery.cs', 'CapturedBattleSourceIsPrivate', [
-            'item.TurnUnitPlayDraw is not null || item.Tempered is not null',
+            '|| item.TurnUnitPlayDraw is not null', '|| item.Tempered is not null ||',
             'IsHiddenObjectIdForSpectator(state, item.SourceObjectId)']),
     ])
+    # 前一个分支也调用相同的投影方法，不能用它证明百炼来源已脱敏。
+    exact = exact and bool(re.search(
+        r'\|\| trigger\.Tempered is not null \|\|[^;]*\)\s*'
+        r'return VisibleObjectIdForViewer\(state, trigger\.SourceObjectId, viewerPlayerId\);',
+        member('MatchSession.cs', 'OrderTriggerSourceObjectIdForViewer')))
     exact = exact and bool(re.search(
         r'var companions = state\.TriggerQueue\.Where\(t => CompanionPlayedUnit\(t\) is not null\s*'
         r'&& !before\.TriggerQueue\.Any\(old => old\.TriggerId == t\.TriggerId\)\)\.ToArray\(\)',
