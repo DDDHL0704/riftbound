@@ -288,7 +288,7 @@ internal static class BorrowedExhaustRules
                 || battlefield.ObjectGeneration < field.Generation
                 || !battlefield.Tags.Contains(P6TokenFactoryCatalog.BattlefieldCardTag))
             || !CoreRuleEngine.ValidExhaustedCostUnit(state, c.ExhaustedCostUnit, spec.MovesToExhaustedCostUnit,
-                item.SourceObjectId, item.TargetObjectIds)
+                item.SourceObjectId, item.TargetObjectIds, c.AcquiredTick)
             || item.InsightContext is not null || item.InsightCompleted && spec.Kind != "INSIGHT_DRAW_EXPERIENCE"
             || item.EffectPlayCompleted && spec.Kind is not ("RETURN_UNIT_FREE_PLAY" or "DESTROY_DECK_PLAY")
             || (spec.Kind == "DESTROY_DECK_PLAY") != (item.DestroyDeckPlay is not null)

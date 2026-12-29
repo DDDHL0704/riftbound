@@ -12257,11 +12257,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     : !unit.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
                         && parsed.PublicObjectBindings?.Any(binding => binding is not null && binding.ObjectId == id
                             && binding.Generation >= 0 && (binding.Generation < unit.ObjectGeneration
-                                || binding.Generation == unit.ObjectGeneration && CopyCharacteristics.EarlierFaceHadType(unit.CopyFaceTransitions, CardObjectTags.UnitCard))) != true)
+                                || binding.Generation == unit.ObjectGeneration && state.HadType(id, binding.Generation))) != true)
                 || parsed.CeasedTokens is not null && (parsed.CeasedTokens.Count == 0 || parsed.CeasedTokens.Any(e =>
                     string.IsNullOrWhiteSpace(e.Key) || e.Value is null || e.Value.Generation < 0
                     || !parsed.AttackerObjectIds.Concat(parsed.DefenderObjectIds).Contains(e.Key, StringComparer.Ordinal)
-                    || state.CardObjects.ContainsKey(e.Key) || !state.TokenHadType(e.Key, e.Value.Generation, e.Value.FactoryCardNo)))
+                    || state.CardObjects.ContainsKey(e.Key) || !state.HadType(e.Key, e.Value.Generation, e.Value.FactoryCardNo)))
                 || parsed.PublicObjectBindings is { } publicRefs && (publicRefs.Any(b => b is null || b.Generation < 0
                     || !parsed.AttackerObjectIds.Concat(parsed.DefenderObjectIds).Contains(b.ObjectId, StringComparer.Ordinal)
                     || (state.CardObjects.TryGetValue(b.ObjectId, out var current) ? b.Generation > current.ObjectGeneration
@@ -17038,6 +17038,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         {
             TurnNumber = state.TurnNumber + 1,
             DepartedTokensThisTurn = null,
+            TypeChangesThisTurn = null,
             EquipmentPlayGrants = null,
             TimedBanishPlayGrants = TimedBanishPlayRules.BeginNextTurn(state, nextPlayerId),
             FaceDownLookPermissions = [],
@@ -27689,6 +27690,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         Dictionary<string, CardObjectState> cardObjects,
         string objectId, CardObjectState previous, string owner)
     {
+        // Removing an attachment can restore a face and make it lethal in the same command.
+        if (RuleChoices.Value is { } frame && !ReferenceEquals(previous, frame.Origin.CardObjects.GetValueOrDefault(objectId)))
+            (frame.LeavingPlay ??= []).TryAdd(new(objectId, previous.ObjectGeneration), previous);
         RemoveLegendsBoundToDepartingSource(playerZones, cardObjects, previous);
         if (IsTokenObject(previous))
         {

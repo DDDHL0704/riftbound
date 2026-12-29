@@ -828,7 +828,10 @@ public static class MatchActionLogReplayer
             replayedState = result.State;
         }
 
-        var replayedHash = MatchStateHasher.Hash(replayedState);
+        // Pre-ledger checkpoints have no type history. Compare their original shape;
+        // the verified replay still holds the reconstructed history for the next command.
+        var replayedHash = MatchStateHasher.Hash(expectedFinalState.TypeChangesThisTurn is null
+            && replayedState.TypeChangesThisTurn is not null ? replayedState with { TypeChangesThisTurn = null } : replayedState);
         var expectedHash = MatchStateHasher.Hash(expectedFinalState);
         if (!string.Equals(replayedHash, expectedHash, StringComparison.Ordinal))
         {
@@ -3958,6 +3961,7 @@ public static partial class MatchRecoveryValidator
         if (authoritativeState.DepartedTokensThisTurn?.Any(pair => pair.Value is null
             || !pair.Value.Valid(authoritativeState, pair.Key)) == true)
             errors.Add("invalid current-turn token departure");
+        if (!authoritativeState.ValidTypeHistory()) errors.Add("invalid current-turn type history");
         if (!CoreRuleEngine.ValidBoundLegends(authoritativeState)) errors.Add("invalid bound legend provenance");
         ValidateOpeningRoleDraw(authoritativeState, errors);
         if (!completedSeriesGame) errors.AddRange(CityOpeningRules.Validate(authoritativeState));

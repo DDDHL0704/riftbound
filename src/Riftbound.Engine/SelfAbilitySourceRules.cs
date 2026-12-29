@@ -23,7 +23,7 @@ internal static class SelfAbilitySourceRules
         // source as distinct objects. Only a receipt captured before departure
         // can authorize the missing source during recovery.
         return tokenFactory is not null && ceased is not null
-            && state.WasUnitToken(source.ObjectId, cardNo, source.Generation, tokenFactory, ceased.DepartedTick)
+            && state.WasUnitToken(source.ObjectId, cardNo, source.Generation, tokenFactory, ceased.DepartedTick, acquiredTick)
             && ceased.Source == source && ceased.CardNo == cardNo && ceased.FaceRevision == revision
             && ceased.AcquiredTick == acquiredTick && ceased.TokenFactoryCardNo == tokenFactory
             && (ceased.DepartedTick > acquiredTick || ceasedAsCost && ceased.DepartedTick == acquiredTick)

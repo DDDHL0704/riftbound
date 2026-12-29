@@ -42,6 +42,7 @@ public sealed partial class CoreRuleEngine
         public HashSet<string> KingsEdictChosenUnits { get; } = new(StringComparer.Ordinal);
         public HashSet<string> AppliedDestructionReplacements { get; set; } = new(StringComparer.Ordinal);
         public Dictionary<string, int>? LastTokenNumbers { get; set; }
+        public Dictionary<ObjectBinding, CardObjectState>? LeavingPlay { get; set; }
         public int DeathSequence { get; set; }
         public int DiscardSequence { get; set; }
         public int DestructionBatchSequence { get; set; }

@@ -42,16 +42,15 @@ public sealed partial class CoreRuleEngine
 
     private static bool EquipmentSkillSource(MatchState state, StackItemState item)
     {
-        if (state.CardObjects.TryGetValue(item.SourceObjectId, out var source))
-            return source.Tags.Contains(CardObjectTags.EquipmentCard);
-        // A token that ceased when paying its own instruction cost still has
-        // the typed original source receipt; do not fabricate a live card.
-        var no = item.SimpleActivation?.CeasedSource?.TokenFactoryCardNo
-            ?? item.NativeUnitActivation?.CeasedSource?.TokenFactoryCardNo
-            ?? item.BorrowedExhaust?.Borrower.CeasedSource?.TokenFactoryCardNo;
+        // The skill is used at activation, even if its source changes type or leaves before completion.
         var binding = item.SimpleActivation?.Source ?? item.NativeUnitActivation?.Source ?? item.BorrowedExhaust?.Borrower.Object;
-        return no is not null && binding is not null
-            && state.TokenHadType(binding.ObjectId, binding.Generation, no, CardObjectTags.EquipmentCard);
+        if (binding is null)
+            return state.CardObjects.TryGetValue(item.SourceObjectId, out var source)
+                && source.Tags.Contains(CardObjectTags.EquipmentCard);
+        var factory = item.SimpleActivation?.SourceTokenFactoryCardNo ?? item.NativeUnitActivation?.TokenFactoryCardNo
+            ?? item.BorrowedExhaust?.Borrower.TokenFactoryCardNo;
+        return state.HadType(binding.ObjectId, binding.Generation, factory, CardObjectTags.EquipmentCard,
+            item.SimpleActivation?.AcquiredTick ?? item.NativeUnitActivation?.AcquiredTick ?? item.BorrowedExhaust?.AcquiredTick);
     }
 
     private static UnitEventObservation[] CaptureEquipmentSkillObservers(

@@ -32,30 +32,14 @@ public sealed partial record MatchState
             && (token.CardNo == face || token.FaceTransitions?.Any(change => change.FromCardNo == face) == true)
             ? token : null;
 
-    // CN 178.2–3, 479.1–2. The factory identifies the token. Its effective types include later transformations.
-    internal bool TokenHadType(string id, long generation, string factory, string type = CardObjectTags.UnitCard,
-        long? acquiredTick = null)
-    {
-        if (CardObjects.TryGetValue(id, out var card))
-            return card.ObjectGeneration == generation && TokenObjectRules.IsToken(card)
-                && (card.TokenFactoryCardNo ?? card.CardNo) == factory
-                && CopyCharacteristics.HadType(card, type, acquiredTick);
-        return Departure(id, generation, factory) is { } token && type switch {
-            CardObjectTags.UnitCard => token.WasUnit || CopyCharacteristics.EarlierFaceHadType(token.FaceTransitions, type, acquiredTick),
-            CardObjectTags.EquipmentCard => token.WasEquipment || CopyCharacteristics.EarlierFaceHadType(token.FaceTransitions, type, acquiredTick),
-            _ => P6TokenFactoryCatalog.TryGetByCardNo(factory, out var definition) && definition.Tags.Contains(type)
-        };
-    }
-
     internal bool MatchesUnitTarget(string id, long generation, string? factory)
-        => factory is not null ? TokenHadType(id, generation, factory)
-            : CardObjects.TryGetValue(id, out var target) && generation <= target.ObjectGeneration
-                && (generation != target.ObjectGeneration || !TokenObjectRules.IsToken(target));
+        => factory is not null ? HadType(id, generation, factory)
+            : CardObjects.TryGetValue(id, out var target) && (generation < target.ObjectGeneration
+                || !TokenObjectRules.IsToken(target) && HadType(id, generation));
 
-    internal bool WasUnitToken(string id, string? face, long? generation = null, string? factory = null, long? departedTick = null)
+    internal bool WasUnitToken(string id, string? face, long? generation = null, string? factory = null, long? departedTick = null, long? atTick = null)
         => FindTokenDeparture(id, face, generation, factory) is { } token
-            // A copied unit skill can outlive a subsequent change of face.
-            && (token.WasUnit || token.CardNo != face && CopyCharacteristics.IsUnitFace(face))
+            && HadType(id, token.Generation, token.TokenFactoryCardNo, atTick: atTick)
             && (departedTick is null || token.DepartedTick == departedTick);
 }
 
@@ -67,6 +51,7 @@ public sealed partial class CoreRuleEngine
     private static ResolutionResult FinalizeTokenDepartures(MatchState before, ResolutionResult result)
     {
         if (!result.Accepted) return result;
+        result = RecordTypeChanges(before, result);
         result = RetireTurnBattleWinRewardsForTokenDeparture(before, result);
         var departed = before.CardObjects.Where(e => IsTokenObject(e.Value)
             && !result.State.CardObjects.ContainsKey(e.Key)).Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
@@ -148,7 +133,7 @@ public sealed partial class CoreRuleEngine
         if (before.TurnNumber == result.State.TurnNumber)
             foreach (var id in departed)
             {
-                var token = before.CardObjects[id];
+                var token = AtDeparture(before.CardObjects[id]);
                 history.TryAdd(id, new(token.ObjectGeneration, CopyFaceTimeline.OriginalFace(token)!,
                     AttachedRuleTextRules.Face(token)!, before.TurnNumber, result.State.Tick, token.CopyFaceTransitions,
                     token.Tags.Contains(CardObjectTags.UnitCard), token.Tags.Contains(CardObjectTags.EquipmentCard)));
