@@ -95,8 +95,12 @@
   - [x] 单位身上的装备名牌挡住点按和拖动。[#1439](https://github.com/DDDHL0704/riftbound/pull/1439)
   - [x] 阿兹尔不能和带武装的单位换位：页面没读 `targetChoicesByFirstTarget`。[#1441](https://github.com/DDDHL0704/riftbound/pull/1441)
   - [x] 写库途中断线，数据库已写成而内存没前进：出牌（[#1442](https://github.com/DDDHL0704/riftbound/pull/1442)），关房、重连换凭证、账号、好友、小比赛（[#1444](https://github.com/DDDHL0704/riftbound/pull/1444)）。开始写事务后不再看连接的取消信号，等锁最长到命令超时（30 秒）。
-  - [ ] 无情潜伏者、幻彩飞禽的主动技能列了两遍，出现两个一样的按钮。[#1445](https://github.com/DDDHL0704/riftbound/pull/1445)
-  - [ ] 竞技场理事的复制指示物离场后再结算 +3 战力，恢复校验失败（`a/token-source-recovery`）。
+  - [x] 无情潜伏者、幻彩飞禽的主动技能列了两遍，出现两个一样的按钮。[#1445](https://github.com/DDDHL0704/riftbound/pull/1445)
+  - [x] 指示物离场后，它给出的本回合战力和仍在结算的技能找不到来源，恢复校验失败（竞技场理事、天声玄龙、绸舞士、附加传奇等）。离场统一记账，编号整局不复用。[#1446](https://github.com/DDDHL0704/riftbound/pull/1446)
+  - [x] 真牌用可疑的眼镜复制机器人后离场，被当成指示物删掉。改为按原牌面恢复。[#1446](https://github.com/DDDHL0704/riftbound/pull/1446)
+  - [x] 预时之门加回响时，提示和反馈带回了牌库里法术的编号。[#1446](https://github.com/DDDHL0704/riftbound/pull/1446)
+  - [ ] 发条魔灵把金币变成单位后，一些技能仍按装备判断，结算出错或漏加战力（`a/animated-token-type`）。
+  - [x] 上线检查偶尔停在「准备开战」：检查脚本在机器忙时误判，失败时现在会存截图和状态。[#1447](https://github.com/DDDHL0704/riftbound/pull/1447)
 
 ## P0 · 让 main 和夜间验收恢复全绿（A 线）
 
