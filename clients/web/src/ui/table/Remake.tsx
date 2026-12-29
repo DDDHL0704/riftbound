@@ -215,12 +215,14 @@ export function RemakePanel({ remake, snapshot, objects, meId, onTable, badges, 
           ))}
         </div>
       )}
-      <button className="btn btn--wide btn--primary" disabled={sent || !remake.canConfirm} onClick={() => answer("CONFIRM")}>
-        确认
-      </button>
-      <button className="btn btn--wide btn--ghost" disabled={sent} onClick={() => answer("KEEP_ALL")}>
-        保留原来的
-      </button>
+      <div className="remake__actions">
+        <button className="btn btn--wide btn--primary" disabled={sent || !remake.canConfirm} onClick={() => answer("CONFIRM")}>
+          确认
+        </button>
+        <button className="btn btn--wide btn--ghost" disabled={sent} onClick={() => answer("KEEP_ALL")}>
+          保留原来的
+        </button>
+      </div>
     </div>
   );
 }
