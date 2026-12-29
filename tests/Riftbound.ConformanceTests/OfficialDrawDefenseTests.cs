@@ -111,14 +111,13 @@ public sealed class OfficialDrawDefenseTests
         var state=Fan();state=state with {CardObjects=new Dictionary<string,CardObjectState>(state.CardObjects){["A"]=state.CardObjects["A"] with {CardNo="UNL-079/219"}},
             RunePools=new Dictionary<string,RunePool>(state.RunePools){["P1"]=new(1,0)}};
         var move=await Act(state,"P1",new MoveUnitCommand("A","BASE","BATTLEFIELD:BF",[]));
-        Assert.Equal(2, move.State.TriggerQueue.Count);
-        Assert.DoesNotContain(move.State.StackItems,i=>i.FieldContext?.Kind=="DEFEND");
-        // Start-duel and role triggers share the initial closed chain. Attacker
-        // confirms first, while defender's skill is on top and resolves first.
-        var ordered = await Act(move.State, "P1", new OrderTriggersCommand(OrderedTriggerIds:
-            move.State.TriggerQueue.OrderBy(t => t.ControllerId == "P2" ? 0 : 1).Select(t => t.TriggerId).ToArray()));
-        Assert.NotNull(ordered.State.PendingPayment);
-        var paid=await OfficialInsightSourceTests.Pay(ordered.State,"PAY");
+        Assert.Equal(2, move.State.StackItems.Count);
+        Assert.Empty(move.State.TriggerQueue);
+        // Attacker confirms first. Defense is already on the chain but cannot choose its target yet.
+        Assert.Equal(new[] { "P1", "P2" }, move.State.StackItems.Select(i => i.ControllerId));
+        Assert.Null(move.State.PendingCardChoice);
+        Assert.NotNull(move.State.PendingPayment);
+        var paid=await OfficialInsightSourceTests.Pay(move.State,"PAY");
         Assert.Equal("DEFEND",paid.State.StackItems.Single(i=>i.FieldContext is not null).FieldContext!.Kind);
         Assert.NotNull(paid.State.PendingCardChoice);
         var confirmed = await Choose(paid.State, ["A"]);

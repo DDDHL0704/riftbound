@@ -4495,7 +4495,9 @@ def base_cost_effect_play_route(card: dict, clause: dict, sources: Sources) -> d
         "CoreRuleEngine.cs": ["EffectPlayBehavior(state, intent.PlayerId, behavior)"],
         "CoreRuleEngine.PlayManaCost.cs": ["effect?.IgnoreBaseMana == true"],
         "CoreRuleEngine.EffectPlay.cs": [
-            "} : behavior with { IgnorePrintedPowerCost = pending.IgnoreBasePower } : behavior;",
+            "} : pending.Parent.HighCostPlayObserver is { PlayConfirmed: true } observer\n"
+            "                ? behavior with { AppliedSelfGraveyardPlay = GraveyardAlternativeCost(observer.CardNo) }\n"
+            "                : behavior with { IgnorePrintedPowerCost = pending.IgnoreBasePower } : behavior;",
             "if (pending.IgnoreAllCosts) return RejectWithCorePrompts(",
             "if (command is TapRuneCommand tap) return ResolveTapRune(state, intent, tap);",
             "if (command is RecycleRuneCommand recycle) return ResolveRecycleRune(state, intent, recycle);"]}

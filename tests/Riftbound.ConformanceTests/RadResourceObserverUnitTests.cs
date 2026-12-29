@@ -454,6 +454,116 @@ public sealed class RadResourceObserverUnitTests
         return initial with { CardObjects = cards, ObjectLocations = locations, PlayerZones = zones };
     }
 
+    [Fact]
+    public async Task GrantedFlowDiscountsTheGraveyardTriggerWithoutPayingTheFlowCost()
+    {
+        const string spell = "RAD·010/167";
+        var initial = KennenConquestFlowTests.Position(spellNo: spell);
+        initial = RadGearTestPosition.Put(initial, "STARGAZER", "VEN·098", "P1", "BASE");
+        initial = RadGearTestPosition.Put(initial, "HELM", "VEN·045", "P2", "BASE");
+        initial = RadGearTestPosition.Put(initial, "HIGH", "OGN·088/298", "P1", "HAND");
+        var game = new Driver(initial);
+        await KennenConquestFlowTests.Conquer(game);
+        await KennenConquestFlowTests.Choose(game, "SPELL");
+        await game.Top();
+        await game.Act("P1", new PlayCardCommand("HIGH", "OGN·088/298", []));
+        var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
+        await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
+        await game.Top();
+        await game.ColdCheckpoint();
+        var play = new PlayCardCommand("SPELL", spell, ["UNIT"]);
+        var quote = new CoreRuleEngine().PreviewPlayCard(game.State, "P1", PlayCostPreviewTests.Request(game.State, play));
+        Assert.True(quote.CanPay, quote.Message);
+        Assert.Equal(1, quote.Cost!.Mana);
+        var before = game.State.RunePools["P1"];
+        await game.Act("P1", play);
+        Assert.Equal(before.Mana - 1, game.State.RunePools["P1"].Mana);
+        Assert.Equal(before.TotalPower - 2, game.State.RunePools["P1"].TotalPower);
+        Assert.Null(Assert.Single(game.State.StackItems).FlowPlay);
+        await game.Top();
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task BanishingBeforeConfirmationDismissesTheUnconfirmedTrigger()
+    {
+        var state = OfficialHoldSequenceTests.AddLegend(RepairerPosition("OGN·088/298"), "RAD·143/167");
+        var game = new Driver(state);
+        await game.Act("P1", new PlayCardCommand("HIGH", "OGN·088/298", []));
+        Assert.NotNull(game.State.PendingPayment);
+        await game.Act("P1", new LegendActCommand("LEGEND", LegendActionAbilityCatalog.MordekaiserLegendAbilityId,
+            [], ["BANISH_GRAVEYARD_CARD:UNIT"]));
+        Assert.Null(game.State.PendingPayment);
+        Assert.Empty(game.State.StackItems);
+        Assert.Contains("UNIT", game.State.PlayerZones["P1"].Banished);
+        Assert.Equal(1, game.State.RunePools["P1"].UnitOrEquipmentPlayOnlyPower);
+        Assert.DoesNotContain(CommandTypes.PayCost, game.PromptFor("P1").EnabledActions());
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
+    public async Task ResumedLegacyConfirmationRejectsAnUnneededRuneRecycle()
+    {
+        var initial = TriggerPowerRecyclePaymentTests.Runes(RepairerPosition("OGN·088/298"), ("YELLOW", RuneTrait.Yellow, true));
+        var first = new Driver(TriggerPowerRecyclePaymentTests.Pool(initial, new(20, 0, new Dictionary<string, int> { [RuneTrait.Blue] = 1 })));
+        await first.Act("P1", new PlayCardCommand("HIGH", "OGN·088/298", []));
+        var payment = Assert.IsType<PendingPaymentState>(first.State.PendingPayment);
+        // The old version saved the printed yellow pip on the still-unpaid trigger.
+        var saved = first.State with { PendingPayment = payment with { PowerCostByTrait = new Dictionary<string, int> { [RuneTrait.Yellow] = 1 } } };
+        var game = new Driver(saved);
+        await Reject(game.State, "P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY", "RECYCLE_RUNE:YELLOW"]));
+        await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
+        Assert.Contains("YELLOW", game.State.PlayerZones["P1"].Base);
+        await game.Top();
+        await game.ColdCheckpoint();
+        await game.Act("P1", new PlayCardCommand("UNIT", Repairer, [], OptionalCosts: ["RECYCLE_RUNE:YELLOW"]));
+        Assert.Contains("UNIT", game.State.PlayerZones["P1"].Base);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task BanishingTheOnlySourceForPowerEndsThePendingPlay()
+    {
+        var state = OfficialHoldSequenceTests.AddLegend(RepairerPosition("OGN·088/298"), "RAD·143/167");
+        var game = new Driver(state);
+        await game.Act("P1", new PlayCardCommand("HIGH", "OGN·088/298", []));
+        var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
+        await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
+        await game.Top();
+        Assert.NotNull(game.State.PendingEffectPlay);
+        await game.Act("P1", new LegendActCommand("LEGEND", LegendActionAbilityCatalog.MordekaiserLegendAbilityId,
+            [], ["BANISH_GRAVEYARD_CARD:UNIT"]));
+        Assert.Null(game.State.PendingEffectPlay);
+        Assert.Empty(game.State.StackItems);
+        Assert.Contains("UNIT", game.State.PlayerZones["P1"].Banished);
+        Assert.Equal(1, game.State.RunePools["P1"].UnitOrEquipmentPlayOnlyPower);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
+    public async Task RepairerPromptReportsTheActualZeroCostAfterTheNextUnitReduction()
+    {
+        var state = OfficialHoldSequenceTests.AddLegend(RepairerPosition("RAD·134/167"), "RAD·139/167");
+        state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["LEGEND"] = OfficialGarenConquestBattlefieldCountTests.Printed("LEGEND", "RAD·139/167", "P1") with { IsEmpowered = true } } };
+        var game = new Driver(state);
+        await game.Act("P1", new LegendActCommand("LEGEND", LegendActionAbilityCatalog.TimeAssassinLegendAbilityId, [], []));
+        await game.Top();
+        await game.Act("P1", new PlayCardCommand("HIGH", "RAD·134/167", []));
+        await game.Top();
+        var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
+        await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
+        await game.Top();
+        var play = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.PlayCard);
+        var requirement = Assert.Single(JsonSerializer.SerializeToElement(play.Metadata!["sourceRequirements"]).EnumerateArray());
+        Assert.Equal(0, requirement.GetProperty("minimumManaCost").GetInt32());
+        Assert.Equal(0, requirement.GetProperty("minimumPowerCost").GetInt32());
+        var before = game.State.RunePools["P1"].TotalPower;
+        await game.Act("P1", new PlayCardCommand("UNIT", Repairer, []));
+        Assert.Equal(before, game.State.RunePools["P1"].TotalPower);
+        await game.ColdCheckpoint();
+    }
+
     [Theory]
     [InlineData("BASE")]
     [InlineData("BATTLEFIELD:BF")]
@@ -464,7 +574,11 @@ public sealed class RadResourceObserverUnitTests
         var item = Assert.Single(game.State.StackItems, item => item.HighCostPlayObserver?.CardNo == Repairer);
         var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
         Assert.Equal(0, payment.ManaCost); Assert.Equal(0, payment.PowerCost);
-        Assert.Equal(1, payment.PowerCostByTrait[RuneTrait.Yellow]);
+        var pay = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.PayCost);
+        var confirm = Assert.Single(pay.SelectionSteps!.SelectMany(step => step.Choices), option => option.Id == "PAY");
+        Assert.Equal("确认打出", confirm.Label);
+        Assert.Contains("1 点黄", confirm.Reason);
+        Assert.Empty(payment.PowerCostByTrait);
         await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
         for (var i = 0; i < 2 && game.State.PendingEffectPlay is null && game.State.StackItems.Count > 0; i++)
         {
@@ -472,6 +586,7 @@ public sealed class RadResourceObserverUnitTests
             await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
         }
         Assert.NotNull(game.State.PendingEffectPlay);
+        Assert.Equal(20, game.State.RunePools["P1"].TotalPower);
         Assert.Contains("UNIT", game.State.PlayerZones["P1"].Graveyard);
         if (destination != "BASE") Assert.Contains(destination, JsonSerializer.Serialize(game.PromptFor("P1")));
         await game.Act("P1", new PlayCardCommand("UNIT", Repairer, [], Destination: destination));
@@ -561,13 +676,15 @@ public sealed class RadResourceObserverUnitTests
         await game.Act("P1", new PlayCardCommand("HIGH", "OGN·088/298", [], Destination: "BASE"));
         var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
         await Reject(game.State, "P2", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
-        await Reject(game.State, "P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
         var item = Assert.Single(game.State.StackItems);
         var forged = item with { HighCostPlayObserver = item.HighCostPlayObserver! with {
             Source = item.HighCostPlayObserver.Source with { Generation = item.HighCostPlayObserver.Source.Generation + 1 }
         } };
         Assert.NotEmpty(OfficialInsightAndSpellLockTests.Errors(game.State with { StackItems = [forged] }));
-        await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["DECLINE"]));
+        await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
+        await game.Top();
+        await Reject(game.State, "P1", new PlayCardCommand("UNIT", Repairer, []));
+        await game.Act("P1", new ChooseCardsCommand(game.State.PendingEffectPlay!.ChoiceId, "EFFECT_PLAY", []));
         Assert.Contains("UNIT", game.State.PlayerZones["P1"].Graveyard);
         Assert.Empty(game.State.StackItems); await game.Replay();
     }

@@ -213,7 +213,7 @@ public sealed class CommonTriggerTimingTests
         await SurrenderAndKeep((await Asked()).Game); await SurrenderAndKeep(await Answered());
     }
 
-    // The mage's skill returns a unit and lets its player play a weaker one. Here it returns the copy that uses it or lends it.
+    // The mage's skill returns a unit and lets its player play a weaker one. The copy can use the skill or be returned by a borrower with a real mage.
     [Theory]
     [InlineData("RAD·115/167", null, Copy)]
     [InlineData("OGN·111/298", "RAD·115/167", Copy)] [InlineData("RAD·115/167", "OGN·111/298", "HOST")]
@@ -222,10 +222,12 @@ public sealed class CommonTriggerTimingTests
         const string poro = "OGN·210/298";
         var state = Put(Put(Create(), "ORIGINAL", copied, "P2", "BASE"), "COPY", "UNL-200/219", "P1", "HAND");
         if (other is not null) state = Put(state, "HOST", other, "P1", "BASE");
+        if (user == "HOST") state = Put(state, "LENDER", "RAD·115/167", "P1", "BASE");
         var game = new Driver(Put(state, "PLAY", poro, "P1", "HAND"));
         await game.Act("P1", new PlayCardCommand("COPY", "UNL-200/219", ["ORIGINAL"])); await Settle(game, "DECLINE");
         await game.Act("P1", new ActivateAbilityCommand(user, other is null ? P4ActivatedAbilityCatalog.TranspositionMageAbilityId
             : VenBorrowedDependentAbilityFaqTests.TemplateId(game.State, "免费打出战力更低", user), [Copy]));
+        if (user == "HOST") Assert.Equal("LENDER", Assert.Single(game.State.StackItems).BorrowedExhaust!.Donor.Object.ObjectId);
         await game.Top();
         Assert.DoesNotContain(Copy, game.State.CardObjects.Keys); Assert.NotNull(game.State.PendingEffectPlay);
         await game.ColdCheckpoint(); Assert.Empty(Continue(game.State));
