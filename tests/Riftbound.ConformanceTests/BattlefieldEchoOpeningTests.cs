@@ -23,7 +23,7 @@ public sealed class BattlefieldEchoOpeningTests
         Assert.Equal("P1", game.State.BattlefieldStates[field].ControllerId);
         await TapRunes(game);
         await PlayAndCheck(game, play, unit, mana: 3, repeats: 2);
-        await game.Replay();
+        await game.ReplayWithColdRestarts();
     }
 
     [Fact]

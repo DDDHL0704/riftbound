@@ -25,7 +25,9 @@ public sealed partial class CoreRuleEngine
             foreach (var player in players)
                 foreach (var category in KeepAndRecycleCategories(current, player))
                 {
-                    foreach (var id in category.Objects) candidates.TryAdd(id, player);
+                    // The chooser can keep an opponent's permanent. Its controller still performs the recycle.
+                    foreach (var id in category.Objects)
+                        candidates.TryAdd(id, category.Private ? player : EffectiveFieldControllerId(zones, id, cards[id]));
                     if (category.Objects.Count <= 2) { kept.UnionWith(category.Objects); continue; }
                     var remaining = category.Objects.ToList();
                     for (var pick = 0; pick < 2; pick++)
@@ -49,12 +51,13 @@ public sealed partial class CoreRuleEngine
     {
         var field = state.PlayerZones.Values.SelectMany(zone => zone.Base.Concat(zone.Battlefields))
             .Distinct(StringComparer.Ordinal).Where(id => state.CardObjects.TryGetValue(id, out var card)
-                && !card.IsFaceDown && EffectiveFieldControllerId(state.PlayerZones, id, card) == player)
+                && !card.IsFaceDown && (RuleChoices.Value!.SharedKeepScope
+                    || EffectiveFieldControllerId(state.PlayerZones, id, card) == player))
             .Order(StringComparer.Ordinal).ToArray();
         return [
             new("UNIT", "单位", field.Where(id => IsFaceUpNonStandbyUnit(state.CardObjects[id])).ToArray()),
             new("EQUIPMENT", "装备", field.Where(id => CardObjectHasTag(state.CardObjects, id, CardObjectTags.EquipmentCard)).ToArray()),
-            new("RUNE", "符文", field.Where(id => IsRuneObject(id, state.CardObjects[id])).ToArray()),
+            new("RUNE", "符文", field.Where(id => IsRuneObject(state.CardObjects[id])).ToArray()),
             new("HAND", "手牌", state.PlayerZones[player].Hand.Where(id =>
                 IsPrivateZoneObjectControlledByPlayerOrLegacyOwned(state, player, id)).Order(StringComparer.Ordinal).ToArray(), true)
         ];
@@ -72,7 +75,7 @@ public sealed partial class CoreRuleEngine
         var beforeZones = zones.ToDictionary(); var beforeCards = cards.ToDictionary();
         var batches = recyclingPlayers.Keys.Order(StringComparer.Ordinal).Where(cards.ContainsKey)
             .GroupBy(id => (Owner: NonFieldDestinationOwner(zones, cards[id], recyclingPlayers[id]),
-                Rune: IsRuneObject(id, cards[id])))
+                Rune: IsRuneObject(cards[id])))
             .OrderBy(group => group.Key.Owner, StringComparer.Ordinal).ThenBy(group => group.Key.Rune)
             .Select(group => (group.Key.Owner, group.Key.Rune, Ids: group.ToArray())).ToArray();
         var destinations = new List<(string Owner, bool Rune, string[] Ids)>();
