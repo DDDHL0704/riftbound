@@ -66,6 +66,11 @@ public sealed record TournamentState(
 
     public bool IsActive => Status is TournamentStatus.Registration or TournamentStatus.Running;
 
+    public TournamentSummaryDto Summary() =>
+        new(Id, Settings.Title, Organizer, Settings.Format.ToString(), Settings.GameFormat.ToString(), Status.ToString(),
+            Settings.Capacity, Entries.Count(entry => entry.WithdrawnAt is null), CurrentRound, TotalRounds,
+            CreatedAt, FinishedAt, Version, Settings.AllowSpectators ?? true);
+
     public bool HasActiveEntry(string handle) => IsActive
         && Entries.Any(entry => entry.Handle == handle && entry.WithdrawnAt is null);
 }
@@ -76,6 +81,9 @@ public interface ITournamentStore
     ValueTask<TournamentState> CreateAsync(TournamentState state, CancellationToken cancellationToken);
     ValueTask<TournamentState?> FindAsync(Guid id, CancellationToken cancellationToken);
     ValueTask<IReadOnlyList<TournamentState>> ListAsync(TournamentStatus status, CancellationToken cancellationToken);
+    // Include the cursor itself to distinguish a stale cursor from the end of a valid list.
+    ValueTask<IReadOnlyList<TournamentSummaryDto>> ListSummariesAsync(TournamentStatus[] statuses, Guid? cursor,
+        int limit, CancellationToken cancellationToken);
     ValueTask<IReadOnlySet<string>> FindPendingPlayersAsync(string[] handles, CancellationToken cancellationToken);
     ValueTask<Guid?> FindActiveTournamentAsync(string handle, CancellationToken cancellationToken);
 

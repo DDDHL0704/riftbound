@@ -613,10 +613,11 @@ public static class TriggerParser
             CreatedTokenName: endEquipment.Groups["name"].Value, CreatedTokenDestination: TriggerZones.Base,
             CreatedTokenExhausted: true, RequiresSourceBattlefieldAtTrigger: endEquipment.Groups["controlled"].Success,
             RequiresControlledSourceBattlefieldAtTrigger: endEquipment.Groups["controlled"].Success));
-        var endReady = RulePattern.Match(text, @"在你(?:的)?回合结束时，(?<here>如果我位于战场上，则)?让最多(?<count>[0-9一两二三四五六七八九十]+)枚(?:友方)?符文变为活跃状态。", RegexOptions.CultureInvariant);
+        var endReady = RulePattern.Match(text, @"在你(?:的)?回合结束时，(?<here>如果我位于战场上，则)?让最多(?<count>[0-9一两二三四五六七八九十]+)枚(?<friendly>友方)?符文变为活跃状态。", RegexOptions.CultureInvariant);
         if (endReady.Success) triggers.Add(new(TriggerKinds.TurnEndReadyRunes, TriggerTimings.TurnEnd, endReady.Value,
             "End-step optional rune target confirmation before ordinary response.", RuneReadyCount: ParseChineseNumber(endReady.Groups["count"].Value),
-            TargetScope: TriggerTargetScopes.OwnedRuneInBase, Optional: true, RequiresSourceBattlefieldAtTrigger: endReady.Groups["here"].Success));
+            TargetScope: endReady.Groups["friendly"].Success ? TriggerTargetScopes.OwnedRuneInBase : TriggerTargetScopes.RuneInBase,
+            Optional: true, RequiresSourceBattlefieldAtTrigger: endReady.Groups["here"].Success));
         var attackDeck = RulePattern.Match(text,
             @"当我进攻时[，,]\s*你可以选择展示你主牌堆顶部的(?<count>[0-9一两二三四五六七八九十]+)张牌。\s*你可以选择放逐其中一张，然后将其打出。\s*如果打出的卡牌为单位，则可以选择将其打出到此处。\s*回收其余的卡牌。?",
             RegexOptions.CultureInvariant);
@@ -2249,7 +2250,7 @@ public static class TriggerParser
                 TriggerTimings.BattlefieldConquered,
                 segment,
                 "Battlefield conquered ready-runes-at-end trigger parsed for B4 routing; execution is available when engine support reads BehaviorSpec.Triggers.",
-                TargetScope: TriggerTargetScopes.OwnedRuneInBase,
+                TargetScope: TriggerTargetScopes.RuneInBase,
                 RuneReadyCount: ParseChineseNumber(battlefieldConquerReadyRunesAtEndMatch.Groups[1].Value),
                 ReadyTiming: TriggerReadyTimings.EndOfTurn);
         }

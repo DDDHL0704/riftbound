@@ -29,7 +29,8 @@ public sealed partial class CoreRuleEngine
     // Keeping a card is no step of the match. Banishing it joins the step at which the command has already ended for everyone,
     // because the skills earned by then are tied to that step. If it has not ended, that answer is a step like any other.
     private static RuleChoiceAnswer AnswerTo(RuleChoiceRequest request, string option, bool ended = false)
-        => new(RuleChoiceHash(request), option, IsPrivateLook(request) && (ended || option == KeepObservedCard));
+        => new(RuleChoiceHash(request), option, IsPrivateLook(request) && (ended || option == KeepObservedCard))
+            { Selection = PublicSelection(request, option) };
 
     private static bool JoinsEndedStep(RuleChoiceAnswer answer) => answer.PrivateLook && answer.OptionId != KeepObservedCard;
 
@@ -43,6 +44,13 @@ public sealed partial class CoreRuleEngine
     // more would tell them that the opponent found such a card as well.
     private static string RuleChoiceId(MatchState origin, IEnumerable<RuleChoiceAnswer> before, RuleChoiceRequest request, int keptByPlayer)
         => $"REPLACEMENT:{origin.Tick}:{before.Count(answer => !KeptInPrivate(answer))}" + (IsPrivateLook(request) ? $":{keptByPlayer}" : "");
+
+    private static string PreviousLookId(RuleChoiceContinuation pending, RuleChoiceAnswer answer)
+    {
+        var kept = pending.Answers.Count(KeptInPrivate);
+        var id = $"REPLACEMENT:{pending.Origin.Tick}:{pending.Answers.Count - kept}";
+        return answer.PrivateLook || kept > 0 ? $"{id}:{kept}" : id;
+    }
 
     private static KeptLook? KeepPrivateLook(RuleChoiceContinuation asked)
     {
