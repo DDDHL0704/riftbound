@@ -1113,8 +1113,7 @@ public static partial class MatchRecoveryValidator
             choicePayload,
             "sourceObjectId",
             "spectator replay frame timing pending hand choice source object does not match authoritative state pending hand choice source object",
-            authoritativeChoice.MovementObserver is null && authoritativeChoice.LastBreathDraw is null ? authoritativeChoice.SourceObjectId
-                : ResolutionResult.VisibleObjectIdForViewer(authoritativeState, authoritativeChoice.SourceObjectId, string.Empty),
+            ResolutionResult.VisiblePublicSkillSourceObjectIdForViewer(authoritativeState, authoritativeChoice.SourceObjectId, ProjectionViewers.Spectator),
             errors);
         ValidateSpectatorPendingHandChoiceRequiredStringAuthoritativeValue(
             choicePayload,
