@@ -5856,7 +5856,9 @@ internal static partial class ActionPromptBuilder
         if (behavior.StandbyPlayFrom is { } shadow && (behavior.PlaysSourceToBaseAsUnit || behavior.PlaysSourceToBaseAsEquipment))
             return state.CardObjects.Values.Where(field => field.ObjectId == shadow.Battlefield.ObjectId
                     || CoreRuleEngine.GrantedUnitPlayBattlefieldAllowed(state, playerId, behavior, "BATTLEFIELD:" + field.ObjectId))
-                .Where(field => !BattlefieldLocalRules.PreventsUnitPlay(state, "BATTLEFIELD:" + field.ObjectId))
+                // 811.1.d.1.a 要求待命装备去原战场，禁止打出单位的效果不拦装备。
+                .Where(field => !behavior.PlaysSourceToBaseAsUnit
+                    || !BattlefieldLocalRules.PreventsUnitPlay(state, "BATTLEFIELD:" + field.ObjectId))
                 .Select(field => new ActionPromptChoiceDto("BATTLEFIELD:" + field.ObjectId,
                     field.ObjectId == shadow.Battlefield.ObjectId ? "待命原战场" : BattlefieldLocationLabel(state, field.ObjectId))).ToArray();
         if (behavior.MovesTargetsSequentially) return [];
