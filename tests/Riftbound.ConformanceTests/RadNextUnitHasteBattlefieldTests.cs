@@ -320,11 +320,14 @@ public sealed class RadNextUnitHasteBattlefieldTests
         Task Choose(string id) => game.Act("P1", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", [id]));
     }
 
-    [Fact]
-    public async Task DiscardHasteCanReduceThePowerInsteadOfTheMana()
+    [Theory]
+    [InlineData(false, "PAY:MANA_ONLY", 0)]
+    [InlineData(true, "PAY:FREE", 1)]
+    public async Task DiscardHasteCanReduceThePowerInsteadOfTheMana(bool secondReducer, string payment, int remainingMana)
     {
         var state = Put(Put(Position(), "REWIND", "OGN·201/298"), "CHOMPERS", "OGN·006/298");
         state = RadGearTestPosition.Put(state, "EZREAL", "VEN·SP5", "P1", "BASE");
+        if (secondReducer) state = RadGearTestPosition.Put(state, "EZREAL2", "SFD·149/221", "P1", "BASE");
         state = TriggerPowerRecyclePaymentTests.Pool(state, new(4, 1, new Dictionary<string, int> { [RuneTrait.Red] = 1 }));
         var game = new Driver(state);
         await Conquer(game);
@@ -334,10 +337,12 @@ public sealed class RadNextUnitHasteBattlefieldTests
         await Choose("PAY_RED");
         await game.PlaceTokensInBase();
         await game.ColdCheckpoint();
-        var choice = Assert.Single(game.State.PendingRuleChoice!.Request.Options, o => o.Id == "PAY:MANA_ONLY");
+        var options = game.State.PendingRuleChoice!.Request.Options;
+        Assert.Equal(secondReducer, options.Any(o => o.Id == "PAY:FREE"));
+        var choice = Assert.Single(options, o => o.Id == payment);
         await Choose(choice.Id);
         Assert.False(game.State.CardObjects["CHOMPERS"].IsExhausted);
-        Assert.Equal(0, game.State.RunePools["P1"].Mana);
+        Assert.Equal(remainingMana, game.State.RunePools["P1"].Mana);
         Assert.Equal(0, game.State.RunePools["P1"].TotalStoredPower);
         await game.Replay();
 
