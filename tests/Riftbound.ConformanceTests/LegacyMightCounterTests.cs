@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
@@ -97,27 +98,60 @@ public sealed class LegacyMightCounterTests
         await game.Replay();
     }
 
-    // LGC 171's counter mode on an isolated unit. DRAW is a control mode.
     [Theory]
-    [InlineData("COUNTER")]
-    [InlineData("OTHER")]
-    public async Task WhenIEnterOnlyTheChosenCounterModeAddsOneAtResolution(string mode)
+    [InlineData("COUNTER", "BASE")]
+    [InlineData("SOLDIER", "BASE")]
+    [InlineData("SOLDIER", Field)]
+    public async Task RecruitChoosesOneCounterOrCreatesOneIonianSoldierHere(string mode, string destination)
     {
-        using var entry = new EntryTimingScope(new EntryDefinition(Unit, Trigger: new(EntryTimingScope.WhenEnter,
-            "CHOOSE", Modes: [new("COUNTER", "放一个指示物", Counter, 1), new("OTHER", "抽一张牌", "DRAW", 1)])));
-        var game = new Driver(VenUnitEntryBasicTests.Position(Unit));
-        await game.Act("P1", new PlayCardCommand("UNIT", Unit, []));
+        const string recruit = "LGC·171/239", soldier = P6TokenFactoryCatalog.IonianSoldier;
+        var catalog = await OfficialCardCatalogLoader.LoadFromFileAsync(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "lgc.json"));
+        var print = Assert.Single(catalog.Cards, card => card.CardNo == recruit);
+        Assert.Equal("迷茫的征召兵", print.CardName);
+        Assert.Equal("当我进场时→挑选一个效果 —\n• 在我身上放置一个+1{{S}}计数标。\n"
+            + "• 创建一个1{{S}}的“艾欧尼亚士兵”单位指示物到此处。", print.CardEffect);
+        Assert.False(P6TokenFactoryCatalog.IsTokenFactory(soldier));
+        using var preview = new PreviewCardScope(print, new(recruit, print.CardName, print.Energy!.Value,
+            "PLAY_CONFUSED_RECRUIT", 0, 0, PlaysSourceToBaseAsUnit: true, SourceUnitPower: print.Power!.Value));
+        using var entry = new EntryTimingScope(new EntryDefinition(recruit, Trigger: new(EntryTimingScope.WhenEnter,
+            "CHOOSE", Modes: [new("COUNTER", "在我身上放置一个+1战力计数标", Counter, 1),
+                new("SOLDIER", "创建一个1战力的“艾欧尼亚士兵”单位指示物到此处", "CREATE_UNIT_TOKEN", 1,
+                    CreatedTokenFactoryCardNo: soldier)]) { CreatesUnitTokenHere = true }));
+        using var creation = new TokenCreationScope(new CreateTokenInstruction(recruit, CoreRuleEngine.UnitEventEffect,
+            soldier, EntryTimingScope.WhenEnter, Mode: "SOLDIER"));
+        var initial = VenUnitEntryBasicTests.Position(Unit);
+        var game = new Driver(initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
+            ["UNIT"] = PrintedCardFactory.Create("UNIT", "P1", print) } });
+        await game.PlayQuoted("P1", new PlayCardCommand("UNIT", recruit, [], Destination: destination));
         var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
         Assert.Equal(CoreRuleEngine.UnitEventModeWindow, choice.ChoiceWindow);
-        Check(game, 0, 4);
+        Check(game, 0, 2);
         await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [mode]));
         await game.ColdCheckpoint();
-        Check(game, 0, 4);
+        Check(game, 0, 2);
+        Assert.DoesNotContain(game.State.CardObjects.Values, o => o.TokenFactoryCardNo == soldier);
         await game.Top();
         var count = mode == "COUNTER" ? 1 : 0;
-        Check(game, count, 4 + count);
+        Check(game, count, 2 + count);
         Assert.Equal(count, game.Events().Count(e => e.Event.Kind == "MIGHT_COUNTERS_PLACED"));
-        Assert.Equal(1 - count, game.Events().Count(e => e.Event.Kind == "CARD_DRAWN"));
+        Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "CARD_DRAWN");
+        Assert.Equal(recruit, Assert.Single(game.State.CardPlays.Finalized).CardNo);
+        Assert.Equal(recruit, Assert.Single(game.State.CardPlays.Resolved).CardNo);
+        var created = game.Events().Where(e => e.Event.Kind == "UNIT_TOKEN_CREATED").ToArray();
+        Assert.Equal(1 - count, created.Length);
+        if (mode == "SOLDIER")
+        {
+            var payload = Assert.Single(created).Event.Payload;
+            Assert.Equal("CREATE", payload["tokenInstruction"]);
+            Assert.Equal("艾欧尼亚士兵", payload["tokenName"]);
+            var token = Assert.Single(game.State.CardObjects.Values, o => o.TokenFactoryCardNo == soldier);
+            Assert.Equal(game.State.ObjectLocations["UNIT"], game.State.ObjectLocations[token.ObjectId]);
+            Assert.Equal(1, token.Power);
+            Assert.True(token.IsExhausted);
+            Assert.Contains(CardObjectTags.UnitCard, token.Tags);
+        }
+        await game.ColdCheckpoint();
         await game.Replay();
     }
 
