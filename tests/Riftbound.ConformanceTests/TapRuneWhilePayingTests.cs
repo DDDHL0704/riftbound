@@ -371,6 +371,31 @@ public sealed class TapRuneWhilePayingTests
     }
 
     [Fact]
+    public async Task ChangedAltarQuestionRestartsAtDeclarationAndReplaysThePaymentOnce()
+    {
+        var game = await Asked("ALTAR", state => Put(state, "SECOND", Rune, "P1", "BASE"),
+            mana: 0, altarPower: 1);
+        await Choose(game, "RECYCLE_RUNE:RUNE");
+        await game.ColdCheckpoint();
+        var saved = DevelopmentResumeTests.SavedByTheLastRelease(game.State);
+        var pending = saved.PendingRuleChoice!;
+        var options = pending.Request.Options.Where(o => o.Id != "RECYCLE_RUNE:SECOND").ToArray();
+        Assert.Equal(pending.Request.Options.Count - 1, options.Length);
+        var resumed = new Driver(DevelopmentResumeTests.ReadRollback(saved with { PendingRuleChoice =
+            pending with { Request = pending.Request with { Options = options } } }));
+
+        Assert.Contains("RUNE", resumed.State.PlayerZones["P1"].Base);
+        Assert.Equal(1, resumed.State.RunePools["P1"].TotalPower);
+        await resumed.Act(pending.Intent.PlayerId, GameCommandJsonMapper.Map(pending.Command));
+        await Choose(resumed, "RECYCLE_RUNE:RUNE");
+        await Choose(resumed, "RECYCLE_RUNE:SECOND");
+        await Choose(resumed, "ALTAR:ALLY:BF");
+        Assert.Contains("ALLY", resumed.State.PlayerZones["P1"].Base);
+        Assert.Equal(0, resumed.State.RunePools["P1"].TotalPower);
+        await resumed.ColdCheckpoint();
+    }
+
+    [Fact]
     public async Task BorrowedSteleCanFundTheAltarWithRenektonsUnitMana()
     {
         var state = Put(Create("UNL-206/219"), "LEGEND", "VEN·141", "P1", "LEGEND");
