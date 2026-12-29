@@ -143,18 +143,18 @@ public sealed class VenMovementUnitTests
         Assert.Equal(3, game.State.PlayerZones["P1"].MainDeck.Count);
         await game.ColdCheckpoint();
         await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, "TRIGGER_CONFIRMATION", [ward ? "ENEMY" : "UNIT"]));
+        var power = game.State.RunePools["P1"].TotalPower;
         if (ward)
         {
             var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
             Assert.Equal(game.State.StackItems[0].StackItemId, payment.ResolvingStackItemId);
             Assert.Equal("BURN_DUE", game.State.StackItems[1].MovementObserver!.Mode);
-            var power = game.State.RunePools["P1"].TotalPower;
             await game.ColdCheckpoint();
             await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
-            Assert.Equal(power - 1, game.State.RunePools["P1"].TotalPower);
         }
         Assert.Equal("MOVEMENT_OPTIONAL_BURN", game.State.PendingRuleChoice!.Request.Kind);
         await Choose(game, "BURN");
+        Assert.Equal(ward ? power - 1 : power, game.State.RunePools["P1"].TotalPower);
         Assert.Contains("P1-DRAW-1", game.State.PlayerZones["P1"].Graveyard);
         Assert.NotNull(game.State.PriorityPlayerId);
         await game.Top();
