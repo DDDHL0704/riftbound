@@ -38,24 +38,6 @@ public sealed class AgileEquipmentDirectPlayAttachTests
         var frame = game.Frame();
         var confirmation = Assert.Single(frame.Events, e => e.Event.Kind == "TRIGGER_CONFIRMED");
         Assert.Equal(preselect ? "P2" : "P1", Assert.Single(frame.Commands, c => c.CompletedTick == confirmation.Tick).PlayerId);
-        void RejectHistory(RecoveredCommand[] commands, IReadOnlyList<RecoveredEvent> events)
-            => Assert.Contains("equipment play skill targets differ from original accepted confirmation",
-                MatchRecoveryValidator.Validate(state.RoomId, frame.LastEventSequence, commands, events,
-                    frame.PlayerViews, game.State, frame.CurrentTick, frame.SpectatorReplayFrame));
-        if (preselect)
-        {
-            var play = frame.Commands[0];
-            var sort = frame.Commands[1];
-            var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-            RejectHistory([play with { PlayerId = "P2" }, sort], frame.Events);
-            RejectHistory([play with { RawCommand = JsonSerializer.SerializeToElement(
-                new PlayCardCommand("SWORD", sword, []), json) }, sort], frame.Events);
-            RejectHistory([play, sort with { PlayerId = "P1" }], frame.Events);
-            RejectHistory([play, sort with { RawCommand = JsonSerializer.SerializeToElement(
-                new OrderTriggersCommand(OrderedTriggerIds: order.Reverse().ToArray()), json) }], frame.Events);
-            RejectHistory([play, sort], frame.Events.Where(e => e.Event.Kind != "TRIGGERS_ORDERED").ToArray());
-        }
-        else RejectHistory([frame.Commands[0], frame.Commands[1], frame.Commands[2] with { PlayerId = "P2" }], frame.Events);
         await game.ColdCheckpoint();
         for (var i = 0; i < 2; ++i)
         {

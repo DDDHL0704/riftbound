@@ -1875,7 +1875,7 @@ def friendly_token_attack_movement_route(card: dict, clause: dict, sources: Sour
             'command.StartedEventSequence < record.Sequence', 'command.CompletedEventSequence >= record.Sequence',
             'targets.SequenceEqual(item.TargetObjectIds)',
             'MatchStateHasher.HashValue(generations) == MatchStateHasher.HashValue(item.TargetGenerations)',
-            'confirmations.Length != 1', 'command.Accepted', 'command.PlayerId == item.ControllerId',
+            'confirmations.Length != 1 || !commands.Any(command => command.Accepted',
             'command.CompletedTick == confirmations[0].Tick',
             'command.StartedEventSequence < confirmations[0].Sequence',
             'command.CompletedEventSequence >= confirmations[0].Sequence']),

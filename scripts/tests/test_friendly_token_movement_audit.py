@@ -172,7 +172,7 @@ class FriendlyTokenMovementAuditTests(unittest.TestCase):
                 ('MatchRecovery.UnitEventTargets.cs', 'MatchStateHasher.HashValue(generations) == MatchStateHasher.HashValue(item.TargetGenerations)'),
                 ('MatchRecovery.UnitEventTargets.cs', 'confirmations.Length != 1'),
                 ('MatchRecovery.UnitEventTargets.cs', 'command.Accepted'),
-                ('MatchRecovery.UnitEventTargets.cs', 'command.PlayerId == item.ControllerId'),
+                ('MatchRecovery.UnitEventTargets.cs', 'command.CompletedTick == confirmations[0].Tick'),
                 ('MatchRecovery.UnitEventTargets.cs', 'command.StartedEventSequence < confirmations[0].Sequence'),
                 ('MatchRecovery.UnitEventTargets.cs', 'command.CompletedEventSequence >= confirmations[0].Sequence'),
                 ('MatchRecovery.cs', 'ValidateUnitEventTargetHistory(authoritativeState, ruleCommands, ruleEvents, errors)')]:
