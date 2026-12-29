@@ -42,7 +42,8 @@ public sealed class RetainedFieldTextTests
     {
         var game = await Changed(no, detach);
         await game.Act("P1", new PlayCardCommand("UNIT", "OGN·219/298", [], Destination: "BASE"));
-        await game.Top();
+        Assert.Empty(game.State.StackItems);
+        Assert.Contains("UNIT", game.State.PlayerZones["P1"].Base);
         Assert.Equal(detach, game.State.CardObjects["UNIT"].IsExhausted);
         if (no == "OGN·011/298" && !detach)
         {
@@ -51,14 +52,10 @@ public sealed class RetainedFieldTextTests
             Assert.Equal("PROVIDER", played.Event.Payload["entryStaticAbilitySourceObjectId"]);
         }
         await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:BF", []));
-        for (var passes = 0; game.State.FocusPlayerId is { } focus; passes++)
-        {
-            Assert.True(passes < 4);
-            await game.Act(focus, new PassFocusCommand());
-        }
+        await BattleWinnerPhaseBoundaryTests.PassFocus(game);
         Assert.True(game.State.CardObjects["ALLY"].IsExhausted);
-        await game.Act("P1", new EndTurnCommand());
-        await game.Act("P2", new EndTurnCommand());
+        await FaceDownPlayTestDriver.NextTurn(game);
+        await FaceDownPlayTestDriver.NextTurn(game);
         Assert.Equal(no == "RAD·019/167" && !detach, game.State.CardObjects["ALLY"].IsExhausted);
         await game.Replay();
     }
