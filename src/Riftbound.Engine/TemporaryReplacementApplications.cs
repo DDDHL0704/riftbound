@@ -4,10 +4,11 @@ namespace Riftbound.Engine;
 
 // One flag is the first application; later ordinals retain independent
 // applications through the existing normalized temporary-effect set.
-internal static class DamageReplacementApplications
+internal static class TemporaryReplacementApplications
 {
     internal const string DoubleId = "DAMAGE_RECEIVED_DOUBLED_THIS_TURN";
     internal const string NextPreventionId = "PREVENT_NEXT_DAMAGE_THIS_TURN";
+    internal const string NextRecallId = "RECALL_TO_BASE_EXHAUSTED_IF_DESTROYED_THIS_TURN";
 
     private static IEnumerable<string> Applications(CardObjectState card, string definition)
     {
@@ -23,16 +24,16 @@ internal static class DamageReplacementApplications
 
     internal static string NextEffectId(CardObjectState card, string definition)
     {
-        if (definition is not (DoubleId or NextPreventionId)) return definition;
+        if (definition is not (DoubleId or NextPreventionId or NextRecallId)) return definition;
         var count = Applications(card, definition).Count();
-        if (count == int.MaxValue) throw new DamageNumericLimitException("伤害替换次数");
+        if (count == int.MaxValue) throw new DamageNumericLimitException("临时替换次数");
         return ApplicationId(definition, count + 1);
     }
 
-    // CN 438.2.a / 438.4：首次全抵后已无伤害，保留其余份数和原有的首份标记。
-    internal static string[] SpendNextPrevention(CardObjectState card)
+    // CN 370.1.b / 372：全抵或召回已替掉原事件，只扣一份，保留旧存档的首份标记。
+    internal static string[] SpendOne(CardObjectState card, string definition)
     {
-        var last = ApplicationId(NextPreventionId, Applications(card, NextPreventionId).Count());
+        var last = ApplicationId(definition, Applications(card, definition).Count());
         return card.UntilEndOfTurnEffects.Where(e => e != last).ToArray();
     }
 
