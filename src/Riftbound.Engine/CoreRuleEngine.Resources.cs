@@ -146,6 +146,7 @@ public sealed partial class CoreRuleEngine
     private static bool IsImmediatePoolResourceAbility(string id)
         => id == P4ActivatedAbilityCatalog.DragonSoulSageResourceAbilityId
             || P4ActivatedAbilityCatalog.IsHoneyfruitResourceAbility(id)
+            || id == P4ActivatedAbilityCatalog.WandererSigilAbilityId
             || P4ActivatedAbilityCatalog.IsSigilTypedResourceAbility(id)
             || P4ActivatedAbilityCatalog.IsResourceConversionEquipmentAbility(id)
             || P4ActivatedAbilityCatalog.TryGetByAbilityId(id, out var ability) && ability.GeneratedManaIfSourceEmpowered.HasValue;
