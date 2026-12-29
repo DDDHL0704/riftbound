@@ -580,7 +580,7 @@ public sealed partial class CoreRuleEngine
         var zones = NormalizeZonesForSeats(state);
         var cards = state.CardObjects.ToDictionary(e => e.Key, e => e.Value);
         var paid = ids.Select(id => new ObjectBinding(id, cards[id].ObjectGeneration)).ToArray();
-        var removal = ResolveFieldDestructions(state, zones, cards, item, new HashSet<string>(),
+        var removal = ResolveFieldDestructions(state, zones, cards, item,
             state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), state.RunePools,
             objectLocations: state.ObjectLocations, explicitDestroyObjectIds: ids.ToHashSet(StringComparer.Ordinal));
         if (removal.Events.Count == 0)

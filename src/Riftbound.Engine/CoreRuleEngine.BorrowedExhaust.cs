@@ -228,7 +228,7 @@ public sealed partial class CoreRuleEngine
             var costItem = new StackItemState($"cost-{state.Tick + 1}-{source.ObjectId}-BORROWED",
                 intent.PlayerId, source.ObjectId, BorrowedExhaustRules.Effect,
                 source.CardNo ?? context.Borrower.PhysicalCardNo, []);
-            var removal = ResolveFieldDestructions(state, zones, cards, costItem, new HashSet<string>(),
+            var removal = ResolveFieldDestructions(state, zones, cards, costItem,
                 state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), payment.RunePools,
                 objectLocations: locations, explicitDestroyObjectIds: new HashSet<string> { source.ObjectId });
             if (removal.Events.Count == 0)
@@ -248,7 +248,7 @@ public sealed partial class CoreRuleEngine
             borrowerDestroyedAsCost = id == source.ObjectId;
             var costItem = new StackItemState($"cost-{state.Tick + 1}-{source.ObjectId}-BORROWED-FRIEND",
                 intent.PlayerId, source.ObjectId, BorrowedExhaustRules.Effect, context.Borrower.PhysicalCardNo, []);
-            var removal = ResolveFieldDestructions(state, zones, cards, costItem, new HashSet<string>(),
+            var removal = ResolveFieldDestructions(state, zones, cards, costItem,
                 state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), payment.RunePools,
                 objectLocations: locations, explicitDestroyObjectIds: new HashSet<string> { id });
             if (removal.Events.Count == 0)
@@ -379,7 +379,6 @@ public sealed partial class CoreRuleEngine
             return ResolveSkillScoreStack(state, item, spec.ScoreAmount, BorrowedExhaustRules.Effect, "获得的得分技能结算");
         var cards = state.CardObjects.ToDictionary();
         var zones = NormalizeZonesForSeats(state);
-        var destroyed = new HashSet<string>(StringComparer.Ordinal);
         var events = new List<GameEvent> { new("ABILITY_RESOLVED", c.Native ? "横置技能结算" : "获得的技能结算", new Dictionary<string, object?> {
             ["sourceObjectId"] = item.SourceObjectId, ["stackItemId"] = item.StackItemId }) };
         if (spec.Kind == "CREATE_GOLD")
@@ -396,7 +395,7 @@ public sealed partial class CoreRuleEngine
             if (!cards.TryGetValue(c.Borrower.Object.ObjectId, out var self)
                 || self.ObjectGeneration != c.Borrower.Object.Generation || !IsObjectOnField(zones, self.ObjectId))
                 return NoopStackResolutionResult(state) with { Events = events };
-            var removal = ResolveFieldDestructions(state, zones, cards, item, new HashSet<string>(),
+            var removal = ResolveFieldDestructions(state, zones, cards, item,
                 state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), state.RunePools,
                 objectLocations: state.ObjectLocations, explicitDestroyObjectIds: new HashSet<string> { self.ObjectId },
                 explicitDestroyReason: "SKILL_EFFECT");
@@ -483,7 +482,7 @@ public sealed partial class CoreRuleEngine
                     if (baseDamage == 0) continue;
                 }
                 var amount = ApplySpellSkillDamageBonuses(current, item.ControllerId, id, baseDamage, item);
-                var damage = ApplyDamageToCardObject(current, cards, item.ControllerId, id, amount, destroyed,
+                var damage = ApplyDamageToCardObject(current, cards, item.ControllerId, id, amount,
                     state.UntilEndOfTurnEffects.Contains(PreventSpellAndSkillDamageThisTurnEffectId), PreventSpellAndSkillDamageThisTurnEffectId);
                 events.Add(new("DAMAGE_APPLIED", "获得的技能造成伤害", BuildDamagePayload(item.SourceObjectId, id, damage)));
             }
@@ -522,7 +521,7 @@ public sealed partial class CoreRuleEngine
             return NoopStackResolutionResult(state) with { CardObjects = cards, PlayerZones = zones, Events = events };
         var locations = ReconcileObjectLocations(state.ObjectLocations, zones);
         var cleanup = RunStateBasedCleanupLoop(state, zones, cards, item, state.RunePools,
-            damageTriggeredDestroyTargetObjectIds: destroyed, objectLocations: locations,
+            objectLocations: locations,
             destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn);
         events.AddRange(cleanup.Events);
         return NoopStackResolutionResult(state) with { CardObjects = cards, PlayerZones = zones, Events = events,

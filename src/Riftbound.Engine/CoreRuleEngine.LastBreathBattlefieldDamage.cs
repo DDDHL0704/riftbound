@@ -136,7 +136,7 @@ public sealed partial class CoreRuleEngine
             if (target is null || !LastBreathHereTargets(state, item).Contains(target)
                 || item.TargetGenerations?.GetValueOrDefault(target, -1) != cards[target].ObjectGeneration)
                 return NoopStackResolutionResult(state) with { Events = events };
-            var removal = ResolveFieldDestructions(state, zones, cards, item, new HashSet<string>(),
+            var removal = ResolveFieldDestructions(state, zones, cards, item,
                 state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), state.RunePools,
                 objectLocations: state.ObjectLocations, explicitDestroyObjectIds: new HashSet<string> { target }, explicitDestroyReason: "SKILL_EFFECT");
             return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards, RunePools = removal.RunePools,

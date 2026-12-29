@@ -161,7 +161,7 @@ public sealed partial class CoreRuleEngine
             || item.TargetGenerations?.GetValueOrDefault(id, -1) != state.CardObjects.GetValueOrDefault(id)?.ObjectGeneration
             || !DiscardDestroyTargets(state, item).Contains(id, StringComparer.Ordinal)) return done;
         var zones = NormalizeZonesForSeats(state); var cards = state.CardObjects.ToDictionary(p => p.Key, p => p.Value);
-        var removal = ResolveFieldDestructions(state, zones, cards, item, new HashSet<string>(),
+        var removal = ResolveFieldDestructions(state, zones, cards, item,
             state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), state.RunePools,
             objectLocations: state.ObjectLocations, explicitDestroyObjectIds: new HashSet<string> { id },
             explicitDestroyReason: "SKILL_EFFECT");

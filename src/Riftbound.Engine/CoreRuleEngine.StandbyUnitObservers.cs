@@ -215,14 +215,13 @@ public sealed partial class CoreRuleEngine
             || !StandbyUnitDamageTargets(state, item).Contains(target, StringComparer.Ordinal)) return result with { Events = events };
         var zones = NormalizeZonesForSeats(state);
         var locations = state.ObjectLocations.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
-        var destroyed = new HashSet<string>(StringComparer.Ordinal);
         var amount = ApplySpellSkillDamageBonuses(state, item.ControllerId, target,
             CardBehaviorRegistry.TryGetByCardNo(context.CardNo, out var printed) ? printed.ControllerFaceDownPlayEnemyDamage : 0, item);
-        var damage = ApplyDamageToCardObject(state, cards, item.ControllerId, target, amount, destroyed,
+        var damage = ApplyDamageToCardObject(state, cards, item.ControllerId, target, amount,
             state.UntilEndOfTurnEffects.Contains(PreventSpellAndSkillDamageThisTurnEffectId), PreventSpellAndSkillDamageThisTurnEffectId);
         events.Add(new("DAMAGE_APPLIED", "从背面打出卡牌的技能对敌方单位造成伤害", BuildDamagePayload(visibleSource, target, damage)));
         var cleanup = RunStateBasedCleanupLoop(state, zones, cards, item, state.RunePools,
-            damageTriggeredDestroyTargetObjectIds: destroyed, objectLocations: locations,
+            objectLocations: locations,
             destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn);
         events.AddRange(cleanup.Events);
         return result with { PlayerZones = zones, CardObjects = cards, ObjectLocations = ReconcileObjectLocations(locations, zones),

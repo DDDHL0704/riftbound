@@ -341,7 +341,7 @@ public sealed partial class CoreRuleEngine
             events.Add(ExhaustEquipmentCost(zones, cards, exhaustedCost.ObjectId, item.SourceObjectId, item.ControllerId));
         if (costs?.DestroyedUnit is { } costUnit)
         {
-            var removal = ResolveFieldDestructions(paid, zones, cards, item, new HashSet<string>(),
+            var removal = ResolveFieldDestructions(paid, zones, cards, item,
                 state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), commit.RunePools,
                 objectLocations: state.ObjectLocations, explicitDestroyObjectIds: new HashSet<string> { costUnit.ObjectId }, explicitDestroyReason: "ADDITIONAL_COST");
             events.AddRange(removal.Events);

@@ -269,7 +269,7 @@ public sealed partial class CoreRuleEngine
             // CN203.2: replacement of the destruction action still pays this cost.
             // Use the shared field pipeline for replacements, attached cards and death observers.
             var removal = ResolveFieldDestructions(state with { PlayerExperience = payment.PlayerExperience }, zones, cards,
-                item, new HashSet<string>(), state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), committedPools,
+                item, state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), committedPools,
                 objectLocations: locations, explicitDestroyObjectIds: new HashSet<string> { destroyed.ObjectId },
                 explicitDestroyReason: "REQUIRED_COST");
             if (removal.Events.Count == 0)

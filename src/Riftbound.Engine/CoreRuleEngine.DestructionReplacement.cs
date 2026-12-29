@@ -390,7 +390,7 @@ public sealed partial class CoreRuleEngine
             ApplySourceSacrificeRecallCost(state, zones, cards, pools, player, option, stack, events);
         if (option.Kind is "GEAR" or "ATTACHED_GEAR") {
             // A replacement-generated destruction is a new event in the same replacement chain (CN 370.2).
-            var nested = ResolveFieldDestructions(state, zones, cards, stack, new HashSet<string>(),
+            var nested = ResolveFieldDestructions(state, zones, cards, stack,
                 state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(), pools, objectLocations: ReconcileObjectLocations(state.ObjectLocations, zones),
                 explicitDestroyObjectIds: new HashSet<string> { option.Source });
             events.AddRange(nested.Events.Select(e => e.Kind is "UNIT_DESTROYED" or "EQUIPMENT_DESTROYED"
