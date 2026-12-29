@@ -291,6 +291,39 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task SelfPaymentNeedsAReplacementThatCanKeepTheWearer(bool morde)
+    {
+        var state = morde ? Put(Blade(), "ALLY", "RAD·020/167", "P1", "BASE")
+            : Put(Blade(), "SORAKA", "SFD·173/221", "P1", "BASE");
+        var game = new Driver(Put(state, "RUNE", "UNL-R06", "P1", "BASE"));
+        await game.Act("P1", new TapRuneCommand("RUNE"));
+        const string cost = "DESTROY_FRIENDLY_UNIT:ALLY";
+        if (morde)
+            Assert.DoesNotContain(CommandTypes.AssembleEquipment, game.PromptFor("P1").EnabledActions());
+        else
+            Assert.Equal(["DESTROY_FRIENDLY_UNIT:SORAKA"], BladePairs(game)["ALLY"]);
+        var assemble = new AssembleEquipmentCommand("BLADE", "ALLY", ["ASSEMBLE_YELLOW", cost]);
+        var hash = MatchStateHasher.Hash(game.State);
+        var result = await game.TryAct("P1", assemble);
+        Assert.False(result.Accepted);
+        Assert.Empty(result.Events);
+        Assert.Equal(hash, MatchStateHasher.Hash(result.State));
+        await game.Fork().ColdCheckpoint();
+
+        state = morde ? Put(state, "OTHER-UNIT", "OGN·219/298", "P1", "BASE")
+            : Put(state, "GLASS", "OGN·077/298", "P1", "BASE");
+        game = new Driver(state);
+        Assert.Contains(cost, BladePairs(game)["ALLY"]);
+        await game.Act("P1", assemble);
+        if (morde) await Choose(game, "SACRIFICE_RECALL:ALLY:OTHER-UNIT");
+        await game.Top();
+        Assert.Equal("ALLY", game.State.CardObjects["BLADE"].AttachedToObjectId);
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task SacrificingTheTargetRestoresResourcesAndTheAbilityToTryAgain(bool sacrifice)
     {
         var state = Put(Put(Blade(), "MORDE", "RAD·020/167", "P1", "BASE"), "YELLOW", "UNL-R06", "P1", "BASE");

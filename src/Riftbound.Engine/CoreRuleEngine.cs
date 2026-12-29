@@ -3706,7 +3706,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 withoutTappedRunes,
                 out var behaviorOptionalCosts,
                 out _,
-                out _)
+                out var recycledRunes)
             || string.IsNullOrWhiteSpace(command.SourceObjectId)
             || string.IsNullOrWhiteSpace(command.TargetObjectId))
         {
@@ -3751,6 +3751,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 command.TargetObjectId,
                 knownAssembleProfile,
                 behaviorOptionalCosts,
+                recycledRunes,
                 out destroyedAdditionalCostTargetObjectIds,
                 out recycledAdditionalCostTargetObjectIds))
         {
@@ -3823,6 +3824,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         string targetObjectId,
         AssembleEquipmentProfile assembleProfile,
         IReadOnlyList<string> behaviorOptionalCosts,
+        IReadOnlyList<string> recycledRunes,
         out IReadOnlyList<string> destroyedAdditionalCostTargetObjectIds,
         out IReadOnlyList<string> recycledAdditionalCostTargetObjectIds)
     {
@@ -3860,7 +3862,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 || !TryParseDestroyFriendlyUnitAdditionalCost(
                     destroyFriendlyUnitCosts[0],
                     out var destroyedFriendlyUnitTargetObjectId)
-                || !CanChooseAssemblyDestruction(state, playerId, targetObjectId, destroyedFriendlyUnitTargetObjectId))
+                || !CanChooseAssemblyDestruction(state, playerId, targetObjectId, destroyedFriendlyUnitTargetObjectId, recycledRunes))
             {
                 return false;
             }
