@@ -18213,7 +18213,7 @@ public sealed partial class FullGameEndToEndTests
             CancellationToken.None);
         AssertAccepted(result);
         AssertNoHiddenZoneLeak(result);
-        Assert.False(Assert.IsType<bool>(sourceRequirement["resolvesImmediately"]));
+        Assert.DoesNotContain("resolvesImmediately", sourceRequirement.Keys);
         Assert.Null(result.State.CardObjects[equipmentObjectId].AttachedToObjectId);
         return await LegendAttachmentTestDriver.FinishAsync(result, session);
     }

@@ -2645,7 +2645,6 @@ internal static partial class ActionPromptBuilder
         IReadOnlyList<string> RequiredOptionalCosts,
         string TimingLabel,
         bool ExhaustsSource,
-        bool ResolvesImmediately,
         bool Composable,
         string? UnsupportedReason,
         int PowerCost = 0,
@@ -3478,9 +3477,6 @@ internal static partial class ActionPromptBuilder
                 requiredCosts,
                 LegendActionTimingLabel(ability.TimingKind),
                 true,
-                !CoreRuleEngine.IsLegendAttachmentEffect(ability.EffectKind) && !CoreRuleEngine.IsLegendDuelMovementEffect(ability.EffectKind)
-                    && !CoreRuleEngine.IsLegendUnitKeywordEffect(ability.EffectKind) && !CoreRuleEngine.IsLegendUnitEffect(ability.EffectKind)
-                    && !CoreRuleEngine.IsLegendEquipmentReadyEffect(ability.EffectKind) && !CoreRuleEngine.IsLegendDiscardDrawEffect(ability.EffectKind),
                 true,
                 null,
                 ability.PowerCost,
@@ -5290,7 +5286,6 @@ internal static partial class ActionPromptBuilder
             ["requiredOptionalCosts"] = requirement.RequiredOptionalCosts,
             ["timingLabel"] = requirement.TimingLabel,
             ["exhaustsSource"] = requirement.ExhaustsSource,
-            ["resolvesImmediately"] = requirement.ResolvesImmediately,
             ["composable"] = requirement.Composable,
             ["unsupportedReason"] = requirement.UnsupportedReason
         };
