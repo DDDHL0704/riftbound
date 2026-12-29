@@ -272,13 +272,21 @@ public sealed partial class CoreRuleEngine
         var pending = state.PendingRuleChoice!;
         var projection = VisibleRuleChoiceState(state, pending.Request.PlayerId) with { PendingPayment = RuleChoicePayment(pending) };
         var others = PrivateLooker(state) is null ? null : ResolutionResult.BuildPrompts(WithoutPrivateLook(state));
-        return state.Seats.Keys.ToDictionary(id => id, id => others is not null && id != pending.Request.PlayerId ? others[id] : ActionPromptBuilder.Build(
-            id == pending.Request.PlayerId ? projection : projection with {
+        return state.Seats.Keys.ToDictionary(id => id, id =>
+        {
+            var choosing = id == pending.Request.PlayerId;
+            if (!choosing && others is not null) return others[id];
+            var visible = choosing ? projection : projection with
+            {
                 PendingRuleChoice = pending with { Request = pending.Request with { Options = [], PrivateReason = null } },
                 PendingPayment = projection.PendingPayment! with { LegalPaymentChoiceIds = [], PaymentResourceActionIds = [] }
-            }, id,
-            id == pending.Request.PlayerId, id == pending.Request.PlayerId ? pending.Request.PrivateReason ?? pending.Request.Reason : "等待对手完成结算选择",
-            id == pending.Request.PlayerId ? [CommandTypes.PayCost, CommandTypes.Surrender] : ["WAIT", CommandTypes.Surrender]));
+            };
+            // Each viewer gets a different state, so the outer prompt cache cannot reuse its cleanup tasks.
+            using var scope = new ActionPromptBuilder.PromptBuildCacheScope(visible);
+            return ActionPromptBuilder.Build(visible, id, choosing,
+                choosing ? pending.Request.PrivateReason ?? pending.Request.Reason : "等待对手完成结算选择",
+                choosing ? [CommandTypes.PayCost, CommandTypes.Surrender] : ["WAIT", CommandTypes.Surrender]);
+        });
     }
 
     internal static bool HasRuleChoiceCheckpoint(MatchState state, RuleChoiceContinuation p)

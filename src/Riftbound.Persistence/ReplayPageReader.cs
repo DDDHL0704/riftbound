@@ -89,7 +89,9 @@ internal sealed class ReplayPageReader(string roomId, ReplayOwner owner, ReplayG
             var events = JsonSerializer.Deserialize<GameEvent[]>(eventsJson, StoredJson) ?? throw new JsonException();
             if (events.Any(e => e is null || string.IsNullOrEmpty(e.Kind) || e.Payload is null))
                 throw new JsonException();
-            var clock = clockJson is null ? null : JsonSerializer.Deserialize<MatchClockDto>(clockJson, StoredJson);
+            var clock = clockJson is null ? null
+                : sequence == 0 ? PostgresDevelopmentMatchStore.ReadResumeClock(state, clockJson)
+                : JsonSerializer.Deserialize<MatchClockDto>(clockJson, StoredJson);
             var result = ReplayRead.Frame(roomId, logger, game, index, new(tick, sequence, state), events, owner.PlayerId, clock);
             if (result.Value is null)
                 return new(null, result.ErrorCode, result.Message, GameNumber: game.GameNumber, FrameIndex: index);
@@ -122,7 +124,10 @@ internal sealed class ReplayPageReader(string roomId, ReplayOwner owner, ReplayG
     {
         const string sql = """
             select w.idx, s.state_tick, s.last_event_sequence,
-                   (w.end_seq = 0 or c.id is not null) and coalesce(batch.valid, true), c.payload->>'clock',
+                   (w.end_seq = 0 or c.id is not null) and coalesce(batch.valid, true),
+                   case when w.end_seq = 0 then (
+                       select r.clocks->>(w.tick::text) from development_resume_links r where r.resumed_room_id = @room
+                   ) else c.payload->>'clock' end,
                    convert_to(coalesce(batch.events, '[]'::jsonb)::text, 'UTF8'),
                    convert_to(s.payload::text, 'UTF8')
             from unnest(@indices, @ticks, @starts, @ends) as w(idx, tick, start_seq, end_seq)

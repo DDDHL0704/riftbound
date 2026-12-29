@@ -11,20 +11,20 @@ const CARDS = {
   组合拳手: { category: "单位", effect: "当我进攻时，{{眩晕}}一名敌方单位。（被眩晕的单位在本回合内无法造成战斗伤害。）" },
 };
 globalThis.fetch = async () => Response.json(Object.fromEntries(Object.entries(CARDS).map(([name, card]) => [name, { name, colors: [], ...card }])));
-const both = { name: "both", resolveId: (id) => (id === "virtual:both" ? id : null), load: (id) => (id === "virtual:both" ? 'export { damagePoolAt, fieldMight } from "/src/game/fieldMight.ts"; export { catalogReady, loadCards } from "/src/game/cards.ts";' : null) };
+const both = { name: "both", resolveId: (id) => (id === "virtual:both" ? id : null), load: (id) => (id === "virtual:both" ? 'export { fieldMight } from "/src/game/fieldMight.ts"; export { catalogReady, loadCards } from "/src/game/cards.ts";' : null) };
 const { module } = await runnerImport("virtual:both", { configFile: false, plugins: [both] });
-const { damagePoolAt, fieldMight } = module;
-const might = (mine, theirs, pool) => {
+const { fieldMight } = module;
+const might = (mine, theirs) => {
   const units = (side, list) => list.map((u, i) => ({ objectId: `${side}${i}`, cardNo: "士兵", ...u }));
   const all = [...units("M", mine), ...units("T", theirs)];
   const bf = { battlefieldObjectId: "B", unitsBySide: { 甲: units("M", mine).map((u) => u.objectId), 乙: units("T", theirs).map((u) => u.objectId) }, faceDownStandbyCount: 0, hiddenStandbyCount: 0 };
-  return fieldMight(bf, Object.fromEntries(all.map((u) => [u.objectId, u])), "甲", "乙", false, pool);
+  return fieldMight(bf, Object.fromEntries(all.map((u) => [u.objectId, u])), "甲", "乙");
 };
 const totals = (...x) => { const m = might(...x); return m && [m.me, m.opp]; };
 const attacks = (effectivePower, more) => ({ effectivePower, isAttacking: true, ...more });
 const defends = (effectivePower, more) => ({ effectivePower, isDefending: true, ...more });
 /** Asked while the catalog is still on its way. */
-const early = { own: totals([attacks(6, { cardNo: "加里奥" })], [defends(4)]), counted: totals([attacks(6, { cardNo: "加里奥" })], [defends(4)], { M0: 0, T0: 4 }) };
+const early = { own: totals([attacks(6, { cardNo: "加里奥" })], [defends(4)]), counted: totals([attacks(6, { cardNo: "加里奥", combatDamage: 0 })], [defends(4, { combatDamage: 4 })]) };
 module.loadCards();
 while (!module.catalogReady()) await new Promise((r) => setTimeout(r, 5));
 
@@ -40,7 +40,9 @@ test("a stunned unit adds nothing, for players and for watchers", () => {
 test("no totals where only the server knows what a unit deals, until it says so", () => {
   for (const cardNo of ["加里奥", "卑鄙之喉"]) {
     assert.equal(might([attacks(6, { cardNo })], [defends(4)]), null);
-    assert.deepEqual(totals([attacks(6, { cardNo })], [defends(4)], { M0: 0, T0: 4 }), [0, 4]);
+    assert.deepEqual(totals([attacks(6, { cardNo, combatDamage: 0 })], [defends(4, { combatDamage: 4 })]), [0, 4]);
+    // Out of a battle the server sends none.
+    assert.equal(might([{ effectivePower: 6, cardNo, combatDamage: null }], [{ effectivePower: 4 }]), null);
   }
   assert.deepEqual(totals([{ effectivePower: 3, cardNo: "组合拳手" }], [{ effectivePower: 4 }]), [3, 4]);
 });
@@ -56,11 +58,7 @@ test("a side is wiped out by the damage dealt to it, not by the might it faces",
   assert.equal(forecast.holder, "opp");
 });
 
-test("the server's count is taken only at the battlefield whose damage is being assigned", () => {
-  const at = (battle) => damagePoolAt({ timing: { battle } }, "B");
-  const damagePool = { M0: 3 };
-  assert.equal(at({ battlefieldObjectId: "B", damageAssignment: { isPending: true, damagePool } }), damagePool);
-  assert.equal(at({ battlefieldObjectId: "C", damageAssignment: { isPending: true, damagePool } }), undefined);
-  assert.equal(at({ battlefieldObjectId: "B", damageAssignment: { isPending: false, damagePool } }), undefined);
-  assert.equal(at(undefined), undefined);
+test("what the server says a unit deals goes before its might", () => {
+  const { me, opp, forecast } = might([attacks(5, { combatDamage: 0 })], [defends(2, { combatDamage: 2 })]);
+  assert.deepEqual([me, opp, forecast.wiped], [0, 2, { me: false, opp: false }]);
 });
