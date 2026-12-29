@@ -18158,6 +18158,8 @@ public sealed partial class GameHubJoinTests
         public List<WsServerMessage> Errors { get; } = [];
 
         public List<WsServerMessage> MatchmakingMessages { get; } = [];
+        public Action<TournamentUpdatedDto>? OnTournamentUpdated { get; set; }
+        public Task TournamentUpdated(TournamentUpdatedDto message) { OnTournamentUpdated?.Invoke(message); return Task.CompletedTask; }
         public List<KickedDto> KickedMessages { get; } = [];
         public List<SpectatorCountDto> SpectatorCounts { get; } = [];
         public List<SpectatorEndedDto> SpectatorEnds { get; } = [];

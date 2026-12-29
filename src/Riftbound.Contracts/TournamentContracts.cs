@@ -8,7 +8,10 @@ public sealed record TournamentSummaryDto(Guid Id, string Title, string Organize
     int CurrentRound, int TotalRounds, DateTimeOffset CreatedAt, DateTimeOffset? FinishedAt, long Version,
     bool AllowSpectators = true);
 
-public sealed record TournamentListDto(IReadOnlyList<TournamentSummaryDto> Tournaments, Guid? NextCursor);
+public sealed record TournamentListDto(IReadOnlyList<TournamentSummaryDto> Tournaments, Guid? NextCursor)
+{
+    public bool HasMore => NextCursor is not null;
+}
 
 public sealed record TournamentPairingDto(int Round, int Table, string? FirstPlayer, string? SecondPlayer,
     string? RoomId, DateTimeOffset? ArrivalDeadline, DateTimeOffset? PreparationDeadline,
