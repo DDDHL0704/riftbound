@@ -209,9 +209,25 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
         var label = card.CardNo + " " + scene;
         if (card.CardCategoryName is "战场" or "传奇" && scene is "rich" or "alternative")
         {
-            var turn = game.Fork();
-            var command = scene == "rich" ? (GameCommand)new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:BF") : new EndTurnCommand();
-            if ((await turn.TryAct("P1", command)).Accepted) await Choices(turn, label + " " + command.CmdType);
+            // A friendly move into an already controlled battlefield cannot open a conquest choice.
+            var s = game.State;
+            if (scene == "rich")
+            {
+                var conquer = new Driver(s with { CardObjects = new Dictionary<string, CardObjectState>(s.CardObjects)
+                    { ["BF"] = s.CardObjects["BF"] with { ControllerId = null } } });
+                if ((await conquer.TryAct("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:BF"))).Accepted)
+                    await Choices(conquer, label + " MOVE_UNIT");
+            }
+            else
+            {
+                var hold = new Driver(RadUnitEffectTestFixture.Place(s, "ALLY", "P1", "BATTLEFIELD", "BF") with
+                    { TurnPlayerId = "P2", ActivePlayerId = "P2" });
+                await hold.Act("P2", new EndTurnCommand());
+                await Choices(hold, label + " HOLD");
+                var end = game.Fork();
+                await end.Act("P1", new EndTurnCommand());
+                await Choices(end, label + " END_TURN");
+            }
         }
         var prompt = game.PromptFor("P1");
         var actions = Listed(prompt, game.State).DistinctBy(Key).ToArray();
