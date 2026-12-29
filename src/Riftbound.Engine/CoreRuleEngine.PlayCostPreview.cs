@@ -15,6 +15,8 @@ public sealed partial class CoreRuleEngine
 
     public PlayCostQuoteDto PreviewPlayCard(MatchState state, string playerId, PlayCostPreviewRequestDto request)
     {
+        if (CommandObjectIds.HasBlank(request.Command))
+            return PlayCostQuoteDto.Rejected(request, state.Tick, ErrorCodes.InvalidTarget, CommandObjectIds.Message);
         state = RecomputeRuleDerivedKeywords(state);
         if (state.Status != MatchStatuses.InProgress || state.PendingPayment is not null
             || state.PendingHandChoice is not null || state.PendingCardChoice is not null
