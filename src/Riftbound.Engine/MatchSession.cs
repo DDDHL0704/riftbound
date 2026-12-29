@@ -5359,6 +5359,9 @@ internal static partial class ActionPromptBuilder
             ["unsupportedReason"] = requirement.UnsupportedReason
         };
 
+        // 204.3.a：转换零点也要选定数量，不能省略这次选择。
+        if (ResourceQuantityRules.ConversionPrefix(requirement.AbilityId) is not null)
+            view["requiredOptionalCostChoiceCount"] = 1;
         if (requirement.RequiredAdditionalCostChoiceCount > 0)
         {
             view["additionalCostChoices"] = requirement.AdditionalCostChoices;
