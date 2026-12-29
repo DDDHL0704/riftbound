@@ -18141,6 +18141,7 @@ public sealed partial class GameHubJoinTests
         Func<RoomClosedDto, Task>? forwardRoomClosed = null,
         Action<object>? forwardSpectator = null) : IGameClient
     {
+        public Action<WsServerMessage>? Observe { get; set; }
         public List<WsServerMessage> JoinedMessages { get; } = [];
 
         public List<WsServerMessage> Snapshots { get; } = [];
@@ -18225,6 +18226,7 @@ public sealed partial class GameHubJoinTests
 
         public Task Snapshot(WsServerMessage message)
         {
+            Observe?.Invoke(message);
             WriteOrder?.Add(message.Type);
             Snapshots.Add(message);
             return forwardSnapshot?.Invoke(message) ?? Task.CompletedTask;
@@ -18232,6 +18234,7 @@ public sealed partial class GameHubJoinTests
 
         public Task Prompt(WsServerMessage message)
         {
+            Observe?.Invoke(message);
             WriteOrder?.Add(message.Type);
             Prompts.Add(message);
             return BeforeFlush?.Invoke() ?? Task.CompletedTask;
@@ -18239,6 +18242,7 @@ public sealed partial class GameHubJoinTests
 
         public Task Events(WsServerMessage message)
         {
+            Observe?.Invoke(message);
             WriteOrder?.Add(message.Type);
             AllEventMessages.Add(message);
             if (EventViewer is null || string.Equals(message.PlayerId, EventViewer, StringComparison.OrdinalIgnoreCase))
@@ -18312,6 +18316,7 @@ public sealed partial class GameHubJoinTests
 
     private sealed class RecordingGroupManager(Func<string, CancellationToken, Task>? beforeAdd = null) : IGroupManager
     {
+        public Action<string, bool>? MembershipChanged { get; set; }
         public List<(string ConnectionId, string GroupName)> Added { get; } = [];
 
         public List<(string ConnectionId, string GroupName)> Removed { get; } = [];
@@ -18322,6 +18327,7 @@ public sealed partial class GameHubJoinTests
             CancellationToken cancellationToken = default)
         {
             if (beforeAdd is not null) await beforeAdd(groupName, cancellationToken);
+            MembershipChanged?.Invoke(groupName, true);
             Added.Add((connectionId, groupName));
         }
 
@@ -18330,6 +18336,7 @@ public sealed partial class GameHubJoinTests
             string groupName,
             CancellationToken cancellationToken = default)
         {
+            MembershipChanged?.Invoke(groupName, false);
             Removed.Add((connectionId, groupName));
             return Task.CompletedTask;
         }
