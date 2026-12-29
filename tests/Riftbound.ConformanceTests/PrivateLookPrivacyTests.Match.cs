@@ -46,7 +46,7 @@ public sealed partial class PrivateLookPrivacyTests
     public async Task ARewindThatTheOpponentAsksForWaitsWhileCardsAreKept(bool agreed)
     {
         var match = await Match.Open(Nocturne, Rewinds);
-        await match.Send("P2", "ask", new RequestRewindCommand(match.Session.SnapshotFor("P2").RewindTargets!.Last().Step));
+        await match.Send("P2", "ask", new RequestRewindCommand(match.Session.SnapshotFor("P2").LastRewindTargetStep!.Value));
         var request = Assert.IsType<RewindRequestDto>(match.Session.SnapshotFor("P2").RewindRequest);
         var seen = match.Seen("P2");
         for (var kept = 0; kept < 2; kept++)

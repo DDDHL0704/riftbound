@@ -38,6 +38,8 @@ export function recordLine(e: GameEvent) {
     const { cardNo, destinationZone } = e.payload;
     return `${cardNo ? `「${cardName(String(cardNo))}」` : "一张牌"}没有打出，回到${BACK_TO[String(destinationZone)] ?? "原处"}`;
   }
+  // Both players pick in turn, so the line says whose pick it is.
+  if (e.kind === "RULE_CHOICE_SELECTED") return `${e.payload.playerId} 选择了「${e.payload.cardName}」`;
   const { loserPlayerId, reason } = e.payload ?? {};
   if (e.kind !== "MATCH_WON" || !loserPlayerId) return e.description;
   const lostBy = LOST_BY[String(reason)];

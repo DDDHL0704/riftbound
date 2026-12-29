@@ -64,6 +64,8 @@ export type GameObject = {
   power: number;
   basePower: number;
   effectivePower: number;
+  /** What it deals in the battle it fights in: 0 where it can deal nothing, none outside a battle. */
+  combatDamage?: number | null;
   isExhausted: boolean;
   isFaceDown: boolean;
   isAttacking: boolean;
@@ -214,12 +216,15 @@ export type Snapshot = {
       battlefieldObjectId?: string | null;
       attackerObjectIds: string[];
       defenderObjectIds: string[];
-      /** While damage is being assigned: what each unit in the battle deals. Watchers and replays are not sent it. */
-      damageAssignment?: { isPending: boolean; damagePool?: Record<string, number> };
+      damageAssignment?: { isPending: boolean };
     };
     spellDuel?: { isActive: boolean; isClosed?: boolean; battlefieldObjectId?: string | null; focusPlayerId?: string | null };
     /** A resolving effect waits for its player to play a card (幽灵主母 plays a unit from the graveyard); the source is the card it is of. */
     pendingEffectPlay?: { playerId: string; optional: boolean; step: string; reason: string; sourceObjectId?: string; sourceCardNo?: string } | null;
+    /** The spell in the middle of resolving, off the chain already, while a card it has played is. Its id is no chain item's. */
+    resolvingSpell?: { stackItemId: string; controllerId: string; sourceObjectId: string; cardNo: string } | null;
+    /** What players have picked so far in a choice both see, one after the other (圣裁之刻, 国王诏令, 终局对决). */
+    publicRuleChoices?: { playerId: string; kind: string; objectId: string; cardName: string }[];
     /** The payment or rule choice being answered; choiceKind names which question a rule choice is. */
     pendingPayment?: { playerId: string; paymentWindow: string; choiceKind?: string | null } | null;
   };

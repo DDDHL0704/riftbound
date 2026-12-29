@@ -55,16 +55,96 @@ public sealed class AnimatedTokenTypeTests
         return (game, gold);
     }
 
-    [Fact]
-    public async Task RecalledMinionCanLeaveInResponseAfterPayingForEmpower()
+    [Theory]
+    [InlineData("RETURN", false)]
+    [InlineData("RETURN", true)]
+    [InlineData("KILL", false)]
+    [InlineData("WIND", false)]
+    [InlineData("SIGN", false)]
+    [InlineData("STEAL", false)]
+    public async Task SpendingTheTargetWhileAnsweringACounterKeepsItsActualDeparture(string source, bool pay)
+    {
+        var initial = Put(await OriannaBoundLegendIntegrationTests.Initial("UNL-183/219"), "COUNTER", "SFD·136/221", "P2", "HAND");
+        initial = Put(initial, "WIND", "OGN·173/298", "P1", "HAND");
+        initial = Put(initial, "PURPLE", "UNL-R05", "P1", "BASE");
+        var (game, gold) = await Animate("OGN·219/298", initial: initial);
+        var binding = new ObjectBinding(gold, game.State.CardObjects[gold].ObjectGeneration);
+        if (source is "WIND" or "SIGN" or "STEAL")
+        {
+            await game.Act("P1", new RecycleRuneCommand("PURPLE"));
+            await game.Act("P1", new PlayCardCommand("WIND", "OGN·173/298", [gold], Destination: "BATTLEFIELD:BF"));
+        }
+        // A skill or an enemy spell cannot itself be the counter's target. Leave it below the response.
+        if (source is "SIGN" or "STEAL")
+        {
+            await HostileTakeoverDelayedControlTests.ToMain(game);
+            if (source == "SIGN")
+                await game.Act("P1", new ActivateAbilityCommand("SIGN", "FORGOTTEN_SIGNPOST_EXHAUST_MOVE_FRIENDLY_UNIT",
+                    [gold], OptionalCosts: ["EXHAUST_FRIENDLY_UNIT:ALLY"]));
+            else
+            {
+                await game.Act("P1", new EndTurnCommand());
+                await game.TapRunes("P2", Enumerable.Range(0, 8).Select(i => "P2R" + i));
+                await game.Act("P2", new RecycleRuneCommand("P2R0", ["P2R0", "P2R1"]));
+                await game.Act("P2", new PlayCardCommand("STEAL", "SFD·202/221", [gold]));
+                await game.Act("P2", new PassPriorityCommand());
+                await game.TapRunes("P1", ["Y1", "Y2", "POWER-RUNE"]);
+            }
+        }
+        if (source == "KILL") await game.Act("P1", new PlayCardCommand("KILL", "SFD·163/221", [gold, "ALLY"]));
+        else if (source != "WIND") await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", [gold]));
+        await game.Act("P1", new PassPriorityCommand());
+        if (source != "STEAL") await game.TapRunes("P2", ["P2R0", "P2R1"]);
+        await game.Act("P2", new PlayCardCommand("COUNTER", "SFD·136/221", [game.State.StackItems[^1].StackItemId]));
+        await game.Top();
+        var request = game.State.PendingRuleChoice!.Request;
+        var resource = Assert.Single(request.Options, o => o.Id.StartsWith($"RESOURCE:{gold}:", StringComparison.Ordinal));
+        await game.Act("P1", new PayCostCommand(request.Id, CoreRuleEngine.RuleChoiceWindow, [resource.Id]));
+        var paidAt = game.State.Tick;
+        var spent = game.State.RunePools["P1"].Power;
+        AssertDeparture();
+        await game.ColdCheckpoint();
+        await game.Act("P1", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, CoreRuleEngine.RuleChoiceWindow,
+            [pay ? "SPEND_MANA:2" : "DECLINE"]));
+        Assert.False(game.State.CardObjects.ContainsKey(gold));
+        Assert.Equal(spent, game.State.RunePools["P1"].Power);
+        Assert.Equal(paidAt, game.State.DepartedTokensThisTurn![gold].DepartedTick);
+        await game.ColdCheckpoint();
+        if (pay || source is "SIGN" or "STEAL")
+        {
+            AssertDeparture();
+            await game.Top();
+            await game.ColdCheckpoint();
+        }
+        Assert.Empty(game.State.StackItems);
+        Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "DELAYED_CONTROL_LOSS_SCHEDULED");
+
+        void AssertDeparture()
+        {
+            var pending = game.State.StackItems.Single(i => i.SourceObjectId == source);
+            var receipt = Assert.Single(pending.DepartedTokenTargets!);
+            Assert.Equal(binding, receipt.Target);
+            Assert.Equal(paidAt, receipt.DepartedTick);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RecalledMinionCanLeaveInResponseAfterPayingForEmpower(bool destroyPayer)
     {
         var state = Put(Create(), "GREYBACK", "VEN·124", "P1", "BASE");
         state = Put(state, "FORGE", "OGN·212/298", "P1", "HAND");
+        state = Put(state, "SECOND-FORGE", "OGN·212/298", "P1", "HAND");
         state = Put(state, "SAVE", "UNL-175/219", "P1", "HAND");
         var game = new Driver(Put(state, "KILL", "SFD·163/221", "P1", "HAND"));
         await game.Act("P1", new PlayCardCommand("FORGE", "OGN·212/298", [], Destination: "BASE"));
         await game.Top();
         var minion = Assert.Single(game.State.CardObjects.Values, c => c.Tags.Contains(CardObjectTags.MinionTokenFamily));
+        await game.Act("P1", new PlayCardCommand("SECOND-FORGE", "OGN·212/298", [], Destination: "BASE"));
+        await game.Top();
+        var other = Assert.Single(game.State.CardObjects.Values, c => c.ObjectId != minion.ObjectId
+            && c.Tags.Contains(CardObjectTags.MinionTokenFamily));
         await game.Act("P1", new PlayCardCommand("SAVE", "UNL-175/219", [minion.ObjectId]));
         await game.Top();
         await game.Act("P1", new ActivateAbilityCommand("GREYBACK", "EMPOWER:0:0", [],
@@ -75,15 +155,116 @@ public sealed class AnimatedTokenTypeTests
         Assert.Contains(minion.ObjectId, game.State.PlayerZones["P1"].Base);
         await game.ColdCheckpoint();
 
-        await game.Act("P1", new PlayCardCommand("KILL", "SFD·163/221", [minion.ObjectId, "ALLY"]));
+        var victim = destroyPayer ? minion : other;
+        await game.Act("P1", new PlayCardCommand("KILL", "SFD·163/221", [victim.ObjectId, "ALLY"]));
         await game.Top();
-        Assert.False(game.State.CardObjects.ContainsKey(minion.ObjectId));
-        Assert.True(game.State.DepartedTokensThisTurn![minion.ObjectId].DepartedTick > paid.AcquiredTick);
+        Assert.False(game.State.CardObjects.ContainsKey(victim.ObjectId));
+        Assert.True(game.State.DepartedTokensThisTurn![victim.ObjectId].DepartedTick > paid.AcquiredTick);
         Assert.False(game.State.CardObjects["GREYBACK"].IsEmpowered);
         await game.ColdCheckpoint();
+        if (!destroyPayer)
+        {
+            var wrongUnit = new ObjectBinding(other.ObjectId, other.ObjectGeneration);
+            var forged = paid with { DestructionCost = paid.DestructionCost with { Unit = wrongUnit } };
+            var invalid = game.State with { StackItems = [Assert.Single(game.State.StackItems) with { EmpowerActivation = forged }] };
+            Assert.Contains("empower destruction cost differs from original payment", OriannaLegendEquipmentUnitTests.HistoryErrors(game, invalid));
+        }
         await game.Top();
         Assert.True(game.State.CardObjects["GREYBACK"].IsEmpowered);
         await game.Replay();
+    }
+
+    [Fact]
+    public async Task HourglassChoiceDefersTheMinionPaymentUntilAfterEmpowerStarts()
+    {
+        var state = Put(Create(), "GREYBACK", "VEN·124", "P1", "BASE");
+        state = Put(state, "FIRST", "OGN·077/298", "P1", "BASE");
+        state = Put(state, "SECOND", "OGN·077/298", "P1", "BASE");
+        var game = new Driver(Put(state, "FORGE", "OGN·212/298", "P1", "HAND"));
+        await game.Act("P1", new PlayCardCommand("FORGE", "OGN·212/298", [], Destination: "BASE"));
+        await game.Top();
+        var minion = Assert.Single(game.State.CardObjects.Values, c => c.Tags.Contains(CardObjectTags.MinionTokenFamily));
+        await game.Act("P1", new ActivateAbilityCommand("GREYBACK", "EMPOWER:0:0", [],
+            OptionalCosts: ["DESTROY_FRIENDLY_UNIT:" + minion.ObjectId]));
+        var question = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice);
+        var questionTick = game.State.Tick;
+        await game.Act("P1", new PayCostCommand(question.Request.Id, "RULE_REPLACEMENT", ["GEAR:" + minion.ObjectId + ":FIRST"]));
+        var paid = Assert.Single(game.State.StackItems).EmpowerActivation!;
+        Assert.Equal(minion.ObjectId, paid.DestructionCost!.Unit.ObjectId);
+        var payment = Assert.Single(game.Events(), e => e.Event.Kind == "COST_PAID"
+            && e.Event.Payload.GetValueOrDefault("sourceObjectId")?.ToString() == "GREYBACK");
+        Assert.Equal(questionTick + 1, payment.Tick);
+        Assert.Contains("FIRST", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Contains("SECOND", game.State.PlayerZones["P1"].Base);
+        Assert.True(game.State.CardObjects[minion.ObjectId].IsExhausted);
+        await game.ColdCheckpoint();
+        Assert.Empty(OriannaLegendEquipmentUnitTests.HistoryErrors(game, game.State));
+        await game.Top();
+        Assert.True(game.State.CardObjects["GREYBACK"].IsEmpowered);
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProgressChecksTheAnimatedGoldAtEmpowerActivation(bool borrowed)
+    {
+        var initial = await OriannaBoundLegendIntegrationTests.Initial("UNL-183/219");
+        if (borrowed) initial = Put(initial, "BOOK", "VEN·054", "P1", "BASE");
+        var (game, gold) = await Animate(borrowed ? "OGN·111/298" : "VEN·128", copy: true,
+            observer: "SFD·075/221", initial: initial);
+        await game.Act("P1", new EndTurnCommand());
+        await game.Act("P2", new EndTurnCommand());
+        if (borrowed)
+        {
+            var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, []));
+            await game.TapRunes("P1", ["RUNE-0", "RUNE-1", "RUNE-2", "RUNE-3", "RUNE-4", "RUNE-5"]);
+        }
+        else
+        {
+            // Switching Orianna's target leaves the Envoy copy a unit until its glasses come off.
+            await OriannaBoundLegendIntegrationTests.Confirm(game, "GEAR");
+            await game.Top();
+        }
+        await game.Act("P1", new RecycleRuneCommand("RUNE-6"));
+        await game.Act("P1", new PlayCardCommand("OBSERVER", "SFD·075/221", [], Destination: "BASE"));
+        if (!borrowed) await game.Act("P1", new RecycleRuneCommand("Y1"));
+        var source = game.State.CardObjects[gold];
+        Assert.Equal(borrowed, source.Tags.Contains(CardObjectTags.EquipmentCard));
+        var skill = Assert.Single(EmpowerRules.Abilities(game.State, source));
+        await game.Act("P1", new ActivateAbilityCommand(gold, skill.Id, []) { AbilityInstanceId = skill.InstanceId });
+        var paid = Assert.Single(game.State.StackItems).EmpowerActivation!;
+        if (borrowed) Assert.Equal("BOOK", paid.Borrowed!.Donor.Object.ObjectId);
+        await game.ColdCheckpoint();
+        if (borrowed)
+        {
+            await game.Act("P1", new PlayCardCommand("KILL", "SFD·163/221", [gold, "ALLY"]));
+            await game.Top();
+        }
+        else
+        {
+            await game.Act("P1", new PlayCardCommand("ATTACH", "SFD·011/221", [gold, "GLASSES"]));
+            await game.Top();
+            var ability = game.State.CardObjects[gold].CardNo == P4ActivatedAbilityCatalog.GoldTokenUnlCardNo
+                ? P4ActivatedAbilityCatalog.GoldTokenUnlResourceAbilityId : P4ActivatedAbilityCatalog.GoldTokenSfdResourceAbilityId;
+            await game.Act("P1", new ActivateAbilityCommand(gold, ability, []));
+            if (game.State.StackItems.Count > 1) await game.Top();
+        }
+        Assert.False(game.State.CardObjects.ContainsKey(gold));
+        Assert.True(game.State.DepartedTokensThisTurn![gold].WasEquipment);
+        Assert.Equal(paid.Source, Assert.Single(game.State.StackItems).EmpowerActivation!.Source);
+        await game.ColdCheckpoint();
+        var before = game.State.CardObjects["OBSERVER"].Power;
+        await game.Top();
+        if (borrowed)
+        {
+            Assert.Equal("OBSERVER", Assert.Single(game.State.StackItems).SourceObjectId);
+            await game.Top();
+        }
+        Assert.Empty(game.State.StackItems);
+        Assert.Equal(before + (borrowed ? 1 : 0), game.State.CardObjects["OBSERVER"].Power);
+        await game.ColdCheckpoint();
     }
 
     [Fact]
@@ -91,12 +272,15 @@ public sealed class AnimatedTokenTypeTests
     {
         var state = Put(await OriannaBoundLegendIntegrationTests.Initial("UNL-183/219"), "BF", "VEN·161", "P1", "BATTLEFIELD", "BF");
         state = Put(state, "HOLDER", "OGN·219/298", "P1", "BATTLEFIELD", "BF");
-        var (game, gold) = await Animate("VEN·128", copy: true, initial: state);
+        var (game, gold) = await Animate("VEN·128", copy: true, observer: "SFD·075/221", initial: state);
         // Assembling the glasses used the first equipment activation of that turn.
         await game.Act("P1", new EndTurnCommand());
         await game.Act("P2", new EndTurnCommand());
         var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
         await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, []));
+        await game.TapRunes("P1", ["RUNE-2", "RUNE-3", "RUNE-4", "RUNE-5"]);
+        await game.Act("P1", new RecycleRuneCommand("RUNE-6"));
+        await game.Act("P1", new PlayCardCommand("OBSERVER", "SFD·075/221", [], Destination: "BASE"));
         await game.TapRunes("P1", ["RUNE-0", "RUNE-1"]);
         await game.Act("P1", new RecycleRuneCommand("Y1"));
         await game.Act("P1", new ActivateAbilityCommand(gold, "EMPOWER:0:0", []) {
@@ -112,7 +296,14 @@ public sealed class AnimatedTokenTypeTests
         Assert.False(game.State.CardObjects.ContainsKey(gold));
         Assert.Equal(paid.Source, Assert.Single(game.State.StackItems).EmpowerActivation!.CeasedSource!.Source);
         await game.ColdCheckpoint();
+        var before = game.State.CardObjects["OBSERVER"].Power;
         await game.Top();
+        var bonus = Assert.Single(game.State.StackItems);
+        Assert.Equal("OBSERVER", bonus.SourceObjectId);
+        Assert.Equal("FRIENDLY_EQUIPMENT_SKILL_RESOLVED", bonus.UnitEvent!.Timing);
+        await game.ColdCheckpoint();
+        await game.Top();
+        Assert.Equal(before + 1, game.State.CardObjects["OBSERVER"].Power);
         Assert.Empty(game.State.StackItems);
         Assert.False(game.State.CardObjects["MODEL"].IsEmpowered);
         await game.Replay();

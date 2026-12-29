@@ -183,6 +183,45 @@ public sealed class EquipmentUnitPrintedActivationTests
         await game.Replay();
     }
 
+    [Fact]
+    public async Task OnlyTheAnimatedArmamentCanSpendRenektonManaToEquip()
+    {
+        // The two legends belong to different players. Possession brings the animated axe to Renekton.
+        const string axe = "RAD·071/167";
+        var state = RadGearTestPosition.Put(Position(axe), "REN", "VEN·141", "P2", "LEGEND");
+        state = RadGearTestPosition.Put(state, "ORDINARY", axe, "P2", "BASE");
+        state = RadGearTestPosition.Put(state, "TAKE", "OGN·203/298", "P2", "HAND");
+        var runes = Enumerable.Range(0, 8).Select(i => "RUNE-" + i).ToArray();
+        foreach (var rune in runes)
+            state = RadGearTestPosition.Put(state, rune, "UNL-R05", "P2", "BASE");
+        var game = await OnTheBattlefield(state);
+        await game.Act("P1", new EndTurnCommand());
+        await game.TapRunes("P2", runes);
+        await game.Act("P2", new RecycleRuneCommand(runes[0], runes[..5]));
+        await game.PlayQuoted("P2", new PlayCardCommand("TAKE", "OGN·203/298", ["GEAR"]));
+        await game.Top();
+        Assert.Equal("P2", game.State.CardObjects["GEAR"].ControllerId);
+        Assert.Contains(CardObjectTags.UnitCard, game.State.CardObjects["GEAR"].Tags);
+        await game.Act("P2", new LegendActCommand("REN", LegendActionAbilityCatalog.RenektonLegendAbilityId, []));
+        Assert.Equal(0, game.State.RunePools["P2"].Mana);
+        Assert.Equal(2, game.State.RunePools["P2"].UnitPlayOrUnitAbilityOnlyMana);
+
+        var equip = new AssembleEquipmentCommand("ORDINARY", "ENEMY", ["ASSEMBLE_1_MANA"]);
+        await RadGearTestPosition.Reject(game.State, "P2", equip);
+        var prompt = Assert.Single(game.PromptFor("P2").Candidates!, c => c.Action == CommandTypes.AssembleEquipment && c.Enabled);
+        Assert.Equal("GEAR", Assert.Single(prompt.Sources!).Id);
+        var quote = Assert.Single(Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(prompt.Metadata!["sourceRequirements"]));
+        Assert.Equal(1, quote["manaCost"]);
+        Assert.Equal(2, quote["availableMana"]);
+        Assert.Equal(2, quote["availableManaWithPaymentResources"]);
+        await game.Act("P2", equip with { SourceObjectId = "GEAR" });
+        Assert.NotNull(Assert.Single(game.State.StackItems).Equip);
+        Assert.Equal(1, game.State.RunePools["P2"].UnitPlayOrUnitAbilityOnlyMana);
+        await game.Top();
+        Assert.Null(game.State.CardObjects["GEAR"].AttachedToObjectId);
+        await game.Replay();
+    }
+
     // CN 435.1.h: a unit can't be attached. Its cost is paid all the same, since the assembly was legal to use.
     [Fact]
     public async Task AnArmamentThatIsAUnitPaysForAnAssemblyThatDoesNothing()

@@ -63,9 +63,9 @@ const CARDS = {
 };
 for (const [name, effect] of Object.entries(SPELLS)) CARDS[name] = { category: "法术", effect };
 globalThis.fetch = async () => Response.json(Object.fromEntries(Object.entries(CARDS).map(([name, card]) => [name, { name, colors: [], ...card }])));
-const both = { name: "both", resolveId: (id) => (id === "virtual:both" ? id : null), load: (id) => (id === "virtual:both" ? 'export { asking, assembliesUndone, decide, paid } from "/src/ai/policy.ts"; export { catalogReady, loadCards } from "/src/game/cards.ts";' : null) };
+const both = { name: "both", resolveId: (id) => (id === "virtual:both" ? id : null), load: (id) => (id === "virtual:both" ? 'export { asking, decide, paid, takenBack } from "/src/ai/policy.ts"; export { catalogReady, loadCards } from "/src/game/cards.ts";' : null) };
 const { module } = await runnerImport("virtual:both", { configFile: false, plugins: [both] });
-const { asking, assembliesUndone, decide, paid } = module;
+const { asking, decide, paid, takenBack } = module;
 module.loadCards();
 while (!module.catalogReady()) await new Promise((r) => setTimeout(r, 5));
 
@@ -75,10 +75,10 @@ const snapshot = { players: { 甲: seat("甲", "U1", "U2", "U3", "W1"), 乙: sea
 const list = (...ids) => ids.map((id) => ({ id, label: id }));
 
 /** How the computer plays a card with this requirement: its targets, then the place chosen. */
-function plays(requirement, level = "normal") {
+function plays(requirement, level = "normal", undone) {
   const bindings = [["sourceObjectId", "selectedSource"], ["targetObjectIds", "selectedTargets"], ["destination", "selectedDestination"]].map(([field, source]) => ({ field, source }));
   const card = { action: "PLAY_CARD", enabled: true, label: "打出", commandTemplate: { cmdType: "PLAY_CARD", bindings }, metadata: { sourceRequirements: [{ sourceObjectId: "SPELL", ...requirement }] } };
-  const options = decide({ promptId: "p", actionable: true, view: { type: "MAIN_ACTION" }, candidates: [card] }, snapshot, "甲", level);
+  const options = decide({ promptId: "p", actionable: true, view: { type: "MAIN_ACTION" }, candidates: [card] }, snapshot, "甲", level, undone);
   return options.map(({ cmd }) => [...cmd.targetObjectIds, ...(cmd.destination ? [cmd.destination] : [])]);
 }
 
@@ -237,9 +237,19 @@ test("破败王者之刃 never goes on the unit destroyed for it, by either leve
   assert.deepEqual([normal.size, easy.has(`U1 for ${cost("U1")}`), easy.has(`U2 for ${cost("U2")}`)], [0, false, false]);
   // Taken back once, as the unit left while it was paid for, it is not tried again; on another unit it still is.
   const cancelled = (playerId) => ({ kind: "ASSEMBLY_CANCELLED", description: "", payload: { playerId, sourceObjectId: "BLADE", targetObjectId: "U1" } });
-  const undone = (...events) => new Set(assembliesUndone(events, "甲"));
+  const undone = (...events) => new Set(takenBack(events, "甲"));
   assert.deepEqual(assembles({ U1: ["U2"], U2: ["U1"] }, undone(cancelled("甲")))[1], new Set([`U2 for ${cost("U1")}`]));
   assert.equal(undone(cancelled("乙"), { ...cancelled("甲"), kind: "COST_PAID" }).size, 0);
+});
+
+test("a play the server took back is not tried again at the same place, by either level", () => {
+  const cancelled = (playerId) => ({ kind: "AMBUSH_CANCELLED", description: "", payload: { playerId, destination: "BATTLEFIELD:F1" } });
+  const undone = new Set(takenBack([cancelled("甲")], "甲", { cmdType: "PLAY_CARD", sourceObjectId: "SPELL", destination: "BATTLEFIELD:F1" }));
+  const places = (...ids) => ["normal", "easy"].map((level) => plays({ destinationChoices: list(...ids) }, level, undone).flat());
+  assert.deepEqual(places("BATTLEFIELD:F1"), [[], []]);
+  assert.deepEqual(places("BATTLEFIELD:F1", "BATTLEFIELD:F2"), [["BATTLEFIELD:F2"], ["BATTLEFIELD:F2"]]);
+  // The other player's says nothing of its own, and without a card played there is none to leave out.
+  assert.deepEqual([takenBack([cancelled("乙")], "甲", { cmdType: "PLAY_CARD", sourceObjectId: "SPELL" }), takenBack([cancelled("甲")], "甲")], [[], []]);
 });
 
 test("no cost is paid for an ability that would change nothing, by either level", () => {
@@ -309,6 +319,12 @@ test("no cost is paid for an ability that would change nothing, by either level"
   assert.deepEqual(uses(call, table(at("SELF", "甲", "F1"), at("V", "乙")), ["乙"]), ["乙"]);
   assert.deepEqual(uses(call, table(at("SELF", "甲", "F1"), at("V", "乙", "F1"), at("U1", "甲")), ["乙"]), []);
   assert.deepEqual(uses(call, table(at("SELF", "甲"), at("V", "乙", "F1")), ["乙"]), []);
+
+  // 守门者马杜里 stays where it is unless it is stronger than all of them there together.
+  const maduli = (might, ...fields) => uses("守门者马杜里：支付 1 紫色符能，结算时战力超过该处敌方总战力才移动", table({ ...at("SELF", "甲"), effectivePower: might }, at("V1", "乙", "F1"), at("V2", "乙", "F1"), at("W", "乙", "F2"), at("U1", "甲", "F2")), fields);
+  assert.deepEqual(maduli(6, "F1", "F2"), ["F2"]);
+  assert.deepEqual(maduli(7, "F1"), ["F1"]);
+  assert.deepEqual(maduli(3, "F1", "F2"), []);
 
   // Z型驱动 plays what lies in exile.
   const exile = (...ids) => { const board = table(at("SELF", "甲"), at("U1", "甲", null, { location: { zone: "BANISHED" } })); board.players.甲.zones = { banished: ids }; return board; };

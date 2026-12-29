@@ -253,7 +253,7 @@ public sealed class TriggerPowerRecyclePaymentTests
         var pay = Pay(game.State, "PAY", "RECYCLE_RUNE:B-SPENT");
         var paid = await Send("P1", "pay", pay);
         Assert.Null(paid.State.PendingPayment);
-        await Send("P1", "back", new RequestRewindCommand(match.SnapshotFor("P1").RewindTargets!.Last().Step));
+        await Send("P1", "back", new RequestRewindCommand(match.SnapshotFor("P1").LastRewindTargetStep!.Value));
         var back = await Send("P2", "agree", new AcceptRewindCommand(match.SnapshotFor("P2").RewindRequest!.RequestStep));
         Assert.Equal(game.State.PendingPayment, back.State.PendingPayment);
         AssertOffered(match.PromptFor("P1"), [match.SnapshotFor("P1"), match.SnapshotFor("P2")], 1,

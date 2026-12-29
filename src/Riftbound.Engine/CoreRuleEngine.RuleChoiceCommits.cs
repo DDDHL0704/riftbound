@@ -57,7 +57,8 @@ public sealed partial class CoreRuleEngine
         var next = committed.Deserialize<MatchState>(ResourceStepJson)!;
         if (next.RunePools.Values.Any(pool => !pool.HasSupportedAmounts))
             throw new InvalidOperationException("Completed resource steps produced an unsupported pool.");
-        return RecomputeRuleDerivedKeywords(next);
+        // Bind targets on the committed stack, not the preview of the instruction still waiting for an answer.
+        return RecomputeRuleDerivedKeywords(RecordDepartedTokenTargets(origin, next));
     }
 
     private static JsonNode? ApplyRuleChoiceResourceDifference(JsonNode? current, JsonNode? before, JsonNode? after, string path)
