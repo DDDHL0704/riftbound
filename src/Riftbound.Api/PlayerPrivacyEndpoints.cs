@@ -31,6 +31,8 @@ public sealed class PlayerPrivacyEndpoints(PlayerIdentityService identity, Accou
             return AccountRequired();
 
         PlayerPrivacyDto? saved;
+        // Revoke live access after releasing the account, before waiting on any slow notification.
+        await using var sends = new ClientSends(logger);
         using (await operations.BeginAsync(cancellationToken, handle))
         {
             try
@@ -58,8 +60,8 @@ public sealed class PlayerPrivacyEndpoints(PlayerIdentityService identity, Accou
 
             try
             {
-                await lobby.ApplyPrivacyAsync(handle, saved, hub.Clients);
-                await hub.Clients.Group(SocialLobby.AccountGroup(handle)).PrivacyChanged(saved);
+                await lobby.ApplyPrivacyAsync(handle, saved, hub.Clients, sends);
+                sends.Start(() => hub.Clients.Group(SocialLobby.AccountGroup(handle)).PrivacyChanged(saved));
             }
             catch (Exception exception)
             {
