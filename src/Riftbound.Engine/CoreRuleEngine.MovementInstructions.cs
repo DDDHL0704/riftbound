@@ -28,7 +28,7 @@ public sealed partial class CoreRuleEngine
         if (!NeedsMovementInstructionConfirmation(item)) return false;
         var current = state.PendingCardChoice?.ResolvingStackItemId ?? state.PendingPayment?.ResolvingStackItemId;
         return current is null || !state.StackItems.TakeWhile(i => i.StackItemId != item.StackItemId)
-            .Any(i => i.StackItemId == current && NeedsTriggerConfirmation(i));
+            .Any(i => i.StackItemId == current);
     }
 
     private static bool NeedsMovementInstructionConfirmation(StackItemState item)

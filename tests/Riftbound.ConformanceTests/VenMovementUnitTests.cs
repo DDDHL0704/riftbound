@@ -119,10 +119,19 @@ public sealed class VenMovementUnitTests
         await game.Act("P1", new EndTurnCommand()); Assert.Equal(2, game.State.CardObjects["UNIT"].Power); await game.Replay();
     }
 
-    [Fact]
-    public async Task ShadowDiscipleWaitsForLulusTargetBeforePayingBurn()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ShadowDiscipleWaitsForLulusTargetBeforePayingBurn(bool ward)
     {
-        var game = new Driver(RadGearTestPosition.Put(Position("VEN·095"), "LULU", "RAD·110/167", "P1", "BASE"));
+        var state = RadGearTestPosition.Put(Position("VEN·095"), "LULU", "RAD·110/167", "P1", "BASE");
+        if (ward)
+        {
+            var hawk = Assert.Single(P6TokenFactoryCatalog.GetAll(), t => t.CardNo == P6TokenFactoryCatalog.WarhawkTokenCardNo)
+                .CreateObject("ENEMY", "P2", "P2");
+            state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) { ["ENEMY"] = hawk } };
+        }
+        var game = new Driver(state);
         await game.Act("P1", new MoveUnitCommand("LULU", "BASE", "BATTLEFIELD:BF", [], ["LULU", "UNIT"]));
         var ordered = game.State.TriggerQueue.OrderBy(t => t.SourceObjectId == "LULU" ? 1 : 0)
             .Select(t => t.TriggerId).ToArray();
@@ -133,7 +142,18 @@ public sealed class VenMovementUnitTests
         Assert.Equal("BURN_DUE", game.State.StackItems[1].MovementObserver!.Mode);
         Assert.Equal(3, game.State.PlayerZones["P1"].MainDeck.Count);
         await game.ColdCheckpoint();
-        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, "TRIGGER_CONFIRMATION", ["UNIT"]));
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, "TRIGGER_CONFIRMATION", [ward ? "ENEMY" : "UNIT"]));
+        if (ward)
+        {
+            var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
+            Assert.Equal(game.State.StackItems[0].StackItemId, payment.ResolvingStackItemId);
+            Assert.Equal("BURN_DUE", game.State.StackItems[1].MovementObserver!.Mode);
+            var power = game.State.RunePools["P1"].TotalPower;
+            await game.ColdCheckpoint();
+            await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
+            Assert.Equal(power - 1, game.State.RunePools["P1"].TotalPower);
+        }
+        Assert.Equal("MOVEMENT_OPTIONAL_BURN", game.State.PendingRuleChoice!.Request.Kind);
         await Choose(game, "BURN");
         Assert.Contains("P1-DRAW-1", game.State.PlayerZones["P1"].Graveyard);
         Assert.NotNull(game.State.PriorityPlayerId);
