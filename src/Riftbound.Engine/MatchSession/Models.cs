@@ -69,8 +69,9 @@ public static class BattlefieldTaskMarkers
 
     public static string? ActiveSpellDuelBattlefieldId(MatchState state)
     {
-        var marker = state.UntilEndOfTurnEffects.FirstOrDefault(effectId =>
-            effectId.StartsWith(ActiveSpellDuelPrefix, StringComparison.Ordinal));
+        // Recovery also builds the board while reporting invalid effect lists.
+        var marker = state.UntilEndOfTurnEffects?.FirstOrDefault(effectId =>
+            effectId?.StartsWith(ActiveSpellDuelPrefix, StringComparison.Ordinal) == true);
         return marker is null ? null : marker[ActiveSpellDuelPrefix.Length..];
     }
 
