@@ -60,14 +60,18 @@ public static class MatchResultRecords
 
     // A saved result may have newer account handles than the replay state. Preserve
     // the saved attribution and ratings, and allow a retry to repair a missing write.
-    public static async ValueTask RecordFinishedRetryAsync(
+    // Return true if a seat changed names after the recovered frame was read.
+    public static async ValueTask<bool> RecordFinishedRetryAsync(
         IMatchResultStore results, ResolutionResult result, TimeProvider clock, CancellationToken cancellationToken)
     {
-        if (await results.GetMatchResultAsync(result.State.RoomId, cancellationToken).ConfigureAwait(false) is not null)
-            return;
+        if (await results.GetMatchResultAsync(result.State.RoomId, cancellationToken).ConfigureAwait(false) is { } saved)
+            return saved.Players.Any(player => result.State.Seats.GetValueOrDefault(player.PlayerId) != player.Seat);
+        // A cold non-rewind receipt has the final view but no outcome event. Only compare seats in this case.
+        if (result.State.SeriesState is null && !HasMatchOutcome(result.Events)) return false;
         var finishedAt = result.Snapshots.Values.FirstOrDefault()?.Clock?.AsOfUtc ?? clock.GetUtcNow();
         await results.RecordFinalMatchResultAsync(FromFinishedState(result.State, finishedAt, result.Events), cancellationToken)
             .ConfigureAwait(false);
+        return false;
     }
 
     public static async ValueTask RecordFinishedSeriesAsync(
