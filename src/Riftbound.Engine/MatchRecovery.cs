@@ -70,6 +70,10 @@ public sealed record MatchRecoveryFrame(
     public IReadOnlyDictionary<string, string>? RecoverySeats { get; init; }
     public bool IsDevelopmentResume { get; init; }
 
+    // Until a gameplay command is recorded, only the imported player snapshots carry the clock.
+    internal MatchClockDto? ImportedClock() =>
+        IsDevelopmentResume ? PlayerViews.Values.FirstOrDefault()?.Snapshot.Clock : null;
+
     // Account handles are transport names. Replay continues to use its original seat IDs.
     public IReadOnlyDictionary<string, string>? CurrentPlayerHandles { get; init; }
 
@@ -1282,7 +1286,8 @@ public static partial class MatchRecoveryValidator
             saved.AuthoritativeState, saved.CurrentTick, null, initial is null, initial?.Tick ?? 0, initial?.Seats, initial?.PendingRuleChoice,
             state => spectator = MatchReplayRedactor.BuildProjectedSpectatorFrame(saved.RoomId, saved.CurrentTick,
                 saved.LastEventSequence, spectatorEvents, state,
-                saved.Commands.LastOrDefault(c => c.Accepted && c.CommandType != CommandTypes.SetStopAtEveryWindow)?.Clock));
+                saved.Commands.LastOrDefault(c => c.Accepted && c.CommandType != CommandTypes.SetStopAtEveryWindow)?.Clock
+                    ?? saved.ImportedClock()));
         return saved with { SpectatorReplayFrame = spectator, ValidationErrors = errors.Concat(saved.ValidationErrors).ToArray() };
     }
 

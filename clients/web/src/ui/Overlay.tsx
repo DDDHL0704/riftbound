@@ -506,8 +506,9 @@ export function RewindFx({ meId }: { meId: string }) {
       for (const e of fresh.flatMap((b) => b.events)) {
         if (e.kind !== "MATCH_REWOUND") continue;
         const p = e.payload ?? {};
-        // The events come before the snapshot that goes back, so the current snapshot still lists the undone step.
-        const target = client.state.snapshot?.rewindTargets?.find((t) => t.step === p.targetStep);
+        // Read for the request both players had in front of them.
+        const { rewindList } = client.state;
+        const target = rewindList === "failed" ? undefined : rewindList?.targets.find((t) => t.step === p.targetStep);
         const text = target ? rewoundTo(target, meId) : typeof p.turnNumber === "number" ? `回到第 ${p.turnNumber} 回合` : "回到之前的局面";
         setShown({ id: ++spotSeq, text });
         cue("rewind");

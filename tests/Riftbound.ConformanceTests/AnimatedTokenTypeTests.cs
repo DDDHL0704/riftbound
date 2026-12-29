@@ -56,6 +56,79 @@ public sealed class AnimatedTokenTypeTests
     }
 
     [Theory]
+    [InlineData("RETURN", false)]
+    [InlineData("RETURN", true)]
+    [InlineData("KILL", false)]
+    [InlineData("WIND", false)]
+    [InlineData("SIGN", false)]
+    [InlineData("STEAL", false)]
+    public async Task SpendingTheTargetWhileAnsweringACounterKeepsItsActualDeparture(string source, bool pay)
+    {
+        var initial = Put(await OriannaBoundLegendIntegrationTests.Initial("UNL-183/219"), "COUNTER", "SFD·136/221", "P2", "HAND");
+        initial = Put(initial, "WIND", "OGN·173/298", "P1", "HAND");
+        initial = Put(initial, "PURPLE", "UNL-R05", "P1", "BASE");
+        var (game, gold) = await Animate("OGN·219/298", initial: initial);
+        var binding = new ObjectBinding(gold, game.State.CardObjects[gold].ObjectGeneration);
+        if (source is "WIND" or "SIGN" or "STEAL")
+        {
+            await game.Act("P1", new RecycleRuneCommand("PURPLE"));
+            await game.Act("P1", new PlayCardCommand("WIND", "OGN·173/298", [gold], Destination: "BATTLEFIELD:BF"));
+        }
+        // A skill or an enemy spell cannot itself be the counter's target. Leave it below the response.
+        if (source is "SIGN" or "STEAL")
+        {
+            await HostileTakeoverDelayedControlTests.ToMain(game);
+            if (source == "SIGN")
+                await game.Act("P1", new ActivateAbilityCommand("SIGN", "FORGOTTEN_SIGNPOST_EXHAUST_MOVE_FRIENDLY_UNIT",
+                    [gold], OptionalCosts: ["EXHAUST_FRIENDLY_UNIT:ALLY"]));
+            else
+            {
+                await game.Act("P1", new EndTurnCommand());
+                await game.TapRunes("P2", Enumerable.Range(0, 8).Select(i => "P2R" + i));
+                await game.Act("P2", new RecycleRuneCommand("P2R0", ["P2R0", "P2R1"]));
+                await game.Act("P2", new PlayCardCommand("STEAL", "SFD·202/221", [gold]));
+                await game.Act("P2", new PassPriorityCommand());
+                await game.TapRunes("P1", ["Y1", "Y2", "POWER-RUNE"]);
+            }
+        }
+        if (source == "KILL") await game.Act("P1", new PlayCardCommand("KILL", "SFD·163/221", [gold, "ALLY"]));
+        else if (source != "WIND") await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", [gold]));
+        await game.Act("P1", new PassPriorityCommand());
+        if (source != "STEAL") await game.TapRunes("P2", ["P2R0", "P2R1"]);
+        await game.Act("P2", new PlayCardCommand("COUNTER", "SFD·136/221", [game.State.StackItems[^1].StackItemId]));
+        await game.Top();
+        var request = game.State.PendingRuleChoice!.Request;
+        var resource = Assert.Single(request.Options, o => o.Id.StartsWith($"RESOURCE:{gold}:", StringComparison.Ordinal));
+        await game.Act("P1", new PayCostCommand(request.Id, CoreRuleEngine.RuleChoiceWindow, [resource.Id]));
+        var paidAt = game.State.Tick;
+        var spent = game.State.RunePools["P1"].Power;
+        AssertDeparture();
+        await game.ColdCheckpoint();
+        await game.Act("P1", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, CoreRuleEngine.RuleChoiceWindow,
+            [pay ? "SPEND_MANA:2" : "DECLINE"]));
+        Assert.False(game.State.CardObjects.ContainsKey(gold));
+        Assert.Equal(spent, game.State.RunePools["P1"].Power);
+        Assert.Equal(paidAt, game.State.DepartedTokensThisTurn![gold].DepartedTick);
+        await game.ColdCheckpoint();
+        if (pay || source is "SIGN" or "STEAL")
+        {
+            AssertDeparture();
+            await game.Top();
+            await game.ColdCheckpoint();
+        }
+        Assert.Empty(game.State.StackItems);
+        Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "DELAYED_CONTROL_LOSS_SCHEDULED");
+
+        void AssertDeparture()
+        {
+            var pending = game.State.StackItems.Single(i => i.SourceObjectId == source);
+            var receipt = Assert.Single(pending.DepartedTokenTargets!);
+            Assert.Equal(binding, receipt.Target);
+            Assert.Equal(paidAt, receipt.DepartedTick);
+        }
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task RecalledMinionCanLeaveInResponseAfterPayingForEmpower(bool destroyPayer)

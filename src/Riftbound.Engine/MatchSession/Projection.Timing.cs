@@ -1010,13 +1010,16 @@ public sealed partial record ResolutionResult
         if (state.PendingCardChoice is { } cardChoice)
         {
             var battlefieldCombatChoice = cardChoice.ChoiceWindow == CoreRuleEngine.BattlefieldCombatChoiceWindow;
+            var waiting = !battlefieldCombatChoice ? "等待对手选择卡牌"
+                : cardChoice.Reason == CoreRuleEngine.BattlefieldCombatChoiceMessage
+                    ? "等待回合玩家选择先开始的战斗" : "等待回合玩家选择先开始的法术对决";
             return state.Seats.Keys.ToDictionary(playerId => playerId, playerId => ActionPromptBuilder.Build(
                 state,
                 playerId,
                 string.Equals(playerId, cardChoice.PlayerId, StringComparison.Ordinal),
                 string.Equals(playerId, cardChoice.PlayerId, StringComparison.Ordinal)
                     ? battlefieldCombatChoice ? cardChoice.Reason : "请选择要处理的卡牌"
-                    : battlefieldCombatChoice ? "等待回合玩家选择先开始的战斗" : "等待对手选择卡牌",
+                    : waiting,
                 string.Equals(playerId, cardChoice.PlayerId, StringComparison.Ordinal)
                     ? cardChoice.ChoiceWindow == CoreRuleEngine.EffectDamageWindow
                         ? WithSurrender(CommandTypes.AssignEffectDamage)
