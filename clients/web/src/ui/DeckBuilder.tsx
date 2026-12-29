@@ -164,13 +164,14 @@ export function DeckBuilder({ initial, onClose, onUse }: { initial: CustomDeck; 
   };
   const extraLegends = deck.additionalLegendCardNos ?? [];
   const extraAllowance = extraLegendAllowance(deck);
-  const toggleExtraLegend = (no: string) => {
-    const has = extraLegends.includes(no);
-    if (!has && (extraLegends.length >= extraAllowance || countIn(extraLegends, no) > 0)) return;
-    update({ ...deck, additionalLegendCardNos: has ? extraLegends.filter((x) => x !== no) : [...extraLegends, no] });
-  };
-  // The grid shows one printing per battlefield name; the deck may hold another (a preconstructed or imported list
+  // The grid shows one printing per legend and battlefield; the deck may hold another (a preconstructed or imported list
   // can carry OGN·278/298 where the grid shows 278a), so a tile stands for whichever printing of its name is in.
+  const extraIn = (no: string) => extraLegends.find((x) => versionOf(x) === versionOf(no));
+  const toggleExtraLegend = (no: string) => {
+    const has = extraIn(no);
+    if (!has && extraLegends.length >= extraAllowance) return;
+    update({ ...deck, additionalLegendCardNos: has ? extraLegends.filter((x) => x !== has) : [...extraLegends, no] });
+  };
   const fieldIn = (no: string) => deck.battlefields.find((x) => versionOf(x) === versionOf(no));
   const toggleField = (no: string) => {
     const has = fieldIn(no);
@@ -286,8 +287,8 @@ export function DeckBuilder({ initial, onClose, onUse }: { initial: CustomDeck; 
                   .filter((no) => versionOf(no) !== versionOf(deck.legendCardNo))
                   .map((no) =>
                     tile(no, {
-                      on: extraLegends.includes(no),
-                      dim: !extraLegends.includes(no) && (extraLegends.length >= extraAllowance || countIn(extraLegends, no) > 0),
+                      on: Boolean(extraIn(no)),
+                      dim: !extraIn(no) && extraLegends.length >= extraAllowance,
                       onClick: () => toggleExtraLegend(no),
                     }),
                   )}

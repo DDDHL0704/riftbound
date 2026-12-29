@@ -160,6 +160,25 @@ test("顽皮触手: only units of one player go together", () => {
   assert.deepEqual([field, mixed].map((objects) => open(take(grab(objects), "C"))), [["A", "B", "D"], ["D"]]);
 });
 
+/* 灼热焦土: enemy units at one battlefield, as many as it deals damage there: 6 at 虚空之门, 5 elsewhere. */
+const earth = {
+  minTargetCount: 0,
+  maxTargetCount: 6,
+  targetScopeLabel: "敌方单位",
+  targetChoicesByIndex: Object.fromEntries([0, 1, 2, 3, 4, 5].map((i) => [i, list(...["G", "P"].flatMap((at) => [1, 2, 3, 4, 5, 6].map((n) => at + n)))])),
+  targetGroupConstraint: { shareBattlefield: true, shareLocation: false, shareController: false, maxTotalPower: 0 },
+  destinationChoicesByTargetObjectId: Object.fromEntries([1, 2, 3, 4, 5, 6].flatMap((n) => [[`G${n}`, list(F1)], [`P${n}`, list(F2)]])),
+  maxTargetCountByFirstTargetObjectId: Object.fromEntries([1, 2, 3, 4, 5, 6].flatMap((n) => [[`G${n}`, 6], [`P${n}`, 5]])),
+};
+
+test("灼热焦土: a sixth unit is offered only where six points are dealt", () => {
+  const objects = Object.fromEntries(earth.targetChoicesByIndex[0].map(({ id }) => [id, { objectId: id, effectivePower: 3, location: { playerId: "乙" } }]));
+  const [action] = objectActions(prompt(earth), objects).get("SPELL");
+  const pick = { action, sel: initialSelection(action), step: 0, group: [] };
+  assert.deepEqual(open(take(pick, "G1", "G2", "G3", "G4", "G5")), ["G6"]);
+  assert.equal(now(take(pick, "P1", "P2", "P3", "P4", "P5")), undefined);
+});
+
 /* 阿尔法突袭: a unit, then one enemy for each point of its might at most. */
 const strike = {
   minTargetCount: 2,

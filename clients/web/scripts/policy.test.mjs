@@ -63,9 +63,9 @@ const CARDS = {
 };
 for (const [name, effect] of Object.entries(SPELLS)) CARDS[name] = { category: "法术", effect };
 globalThis.fetch = async () => Response.json(Object.fromEntries(Object.entries(CARDS).map(([name, card]) => [name, { name, colors: [], ...card }])));
-const both = { name: "both", resolveId: (id) => (id === "virtual:both" ? id : null), load: (id) => (id === "virtual:both" ? 'export { asking, decide, paid } from "/src/ai/policy.ts"; export { catalogReady, loadCards } from "/src/game/cards.ts";' : null) };
+const both = { name: "both", resolveId: (id) => (id === "virtual:both" ? id : null), load: (id) => (id === "virtual:both" ? 'export { asking, assembliesUndone, decide, paid } from "/src/ai/policy.ts"; export { catalogReady, loadCards } from "/src/game/cards.ts";' : null) };
 const { module } = await runnerImport("virtual:both", { configFile: false, plugins: [both] });
-const { asking, decide, paid } = module;
+const { asking, assembliesUndone, decide, paid } = module;
 module.loadCards();
 while (!module.catalogReady()) await new Promise((r) => setTimeout(r, 5));
 
@@ -222,19 +222,24 @@ test("武装 is moved to another unit by the legend, never put back on its own",
 
 test("破败王者之刃 never goes on the unit destroyed for it, by either level", () => {
   const cost = (id) => `DESTROY_FRIENDLY_UNIT:${id}`;
-  const bindings = [["targetObjectId", "selectedTarget"], ["optionalCosts", "selectedOptionalCosts"]].map(([field, source]) => ({ field, source }));
-  const assembles = (byTarget) => {
+  const bindings = [["sourceObjectId", "selectedSource"], ["targetObjectId", "selectedTarget"], ["optionalCosts", "selectedOptionalCosts"]].map(([field, source]) => ({ field, source }));
+  const assembles = (byTarget, undone) => {
     const units = Object.keys(byTarget);
     const req = {
       sourceObjectId: "BLADE", targetChoices: list(...units), additionalCostChoices: list(...units.map(cost)), requiredAdditionalCostChoiceCount: 1,
       additionalCostChoiceIdsByTargetObjectId: Object.fromEntries(units.map((id) => [id, byTarget[id].map(cost)])),
     };
     const prompt = { promptId: "p", actionable: true, view: { type: "MAIN_ACTION" }, candidates: [{ action: "ASSEMBLE_EQUIPMENT", enabled: true, label: "装配", commandTemplate: { cmdType: "ASSEMBLE_EQUIPMENT", bindings }, metadata: { sourceRequirements: [req] } }] };
-    return ["normal", "easy"].map((level) => new Set(Array.from({ length: 60 }, () => decide(prompt, snapshot, "甲", level).filter((o) => o.cmd.cmdType === "ASSEMBLE_EQUIPMENT").map((o) => `${o.cmd.targetObjectId} for ${o.cmd.optionalCosts}`)).flat()));
+    return ["normal", "easy"].map((level) => new Set(Array.from({ length: 60 }, () => decide(prompt, snapshot, "甲", level, undone).filter((o) => o.cmd.cmdType === "ASSEMBLE_EQUIPMENT").map((o) => `${o.cmd.targetObjectId} for ${o.cmd.optionalCosts}`)).flat()));
   };
   assert.deepEqual(assembles({ U1: ["U1"] }).map((s) => s.size), [0, 0]);
   const [normal, easy] = assembles({ U1: ["U1", "U2"], U2: ["U1", "U2"] });
   assert.deepEqual([normal.size, easy.has(`U1 for ${cost("U1")}`), easy.has(`U2 for ${cost("U2")}`)], [0, false, false]);
+  // Taken back once, as the unit left while it was paid for, it is not tried again; on another unit it still is.
+  const cancelled = (playerId) => ({ kind: "ASSEMBLY_CANCELLED", description: "", payload: { playerId, sourceObjectId: "BLADE", targetObjectId: "U1" } });
+  const undone = (...events) => new Set(assembliesUndone(events, "甲"));
+  assert.deepEqual(assembles({ U1: ["U2"], U2: ["U1"] }, undone(cancelled("甲")))[1], new Set([`U2 for ${cost("U1")}`]));
+  assert.equal(undone(cancelled("乙"), { ...cancelled("甲"), kind: "COST_PAID" }).size, 0);
 });
 
 test("no cost is paid for an ability that would change nothing, by either level", () => {

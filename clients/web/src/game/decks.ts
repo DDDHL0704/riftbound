@@ -13,6 +13,8 @@ export const MAIN_MIN = 40;
 export const RUNES = 12;
 export const FIELDS = 3;
 export const MAX_COPIES = 3;
+/** The server keeps no larger main deck (DeckLimits.MaximumMainDeckCount). */
+const MAIN_MAX = 100;
 export const MAX_EXCLUSIVE = 3;
 
 const KEY = "riftbound.web.decks";
@@ -189,8 +191,8 @@ export function removeMisplaced(deck: CustomDeck, { field, no }: Misplaced): Cus
   return { ...deck, [field]: list };
 }
 
-/** How many copies of a card the main deck and sideboard may hold together. The catalog has a limit for 小蜘蛛, of which any number goes. */
-const maxCopies = (c?: CardInfo) => (isUnique(c) ? 1 : c?.limit ?? MAX_COPIES);
+/** How many copies of a card the main deck and sideboard may hold together. Any number go of 小蜘蛛, as its text says. */
+const maxCopies = (c?: CardInfo) => (c?.effect?.includes(`你的卡组中可以包含任意数量名为“${c.name}”的卡牌`) ? Infinity : isUnique(c) ? 1 : MAX_COPIES);
 export const copyLimit = (cardNo: string) => maxCopies(cardInfo(cardNo));
 
 /** Whether a card's colours fit the legend's (colourless always fits). */
@@ -232,6 +234,7 @@ export function checkDeck(deck: PreconstructedDeck) {
   if (ready ? !champion : !deck.championCardNo) short.push("还没有选择英雄。");
   else if (legend && champion && champion.hero !== legend.hero) wrong.push("英雄必须与传奇是同一位英雄。");
   if (deck.mainDeck.length < MAIN_MIN) short.push(`主牌堆还差 ${MAIN_MIN - deck.mainDeck.length} 张（至少 ${MAIN_MIN} 张）。`);
+  if (deck.mainDeck.length > MAIN_MAX) wrong.push(`主牌堆最多 ${MAIN_MAX} 张，现在 ${deck.mainDeck.length} 张。`);
   if (champion && !deck.mainDeck.includes(deck.championCardNo)) wrong.push("主牌堆必须包含 1 张所选英雄。");
   if (deck.runeDeck.length !== RUNES) short.push(`符文需要正好 ${RUNES} 张，现在 ${deck.runeDeck.length} 张。`);
   if (deck.battlefields.length !== FIELDS) short.push(`战场需要正好 ${FIELDS} 张，现在 ${deck.battlefields.length} 张。`);
@@ -356,8 +359,8 @@ export function parseDeck(text: string, lookup = cardInfo): { deck: CustomDeck; 
       continue;
     }
     const list = (deck[field] ??= []);
-    const limit = field === "runeDeck" ? RUNES : field === "battlefields" ? FIELDS : field === "sideboard" ? SIDEBOARD_MAX : null;
-    if (limit !== null && list.length + n > limit) {
+    const limit = field === "runeDeck" ? RUNES : field === "battlefields" ? FIELDS : field === "sideboard" ? SIDEBOARD_MAX : MAIN_MAX;
+    if (list.length + n > limit) {
       fail(`${section}最多 ${limit} 张。`);
       continue;
     }

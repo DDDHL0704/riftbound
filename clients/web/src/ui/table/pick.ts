@@ -451,9 +451,9 @@ export function targetOptions(pick: Chosen, step: ActionStep | undefined): { cho
     return { choices: step.choices.filter((c) => left.some((p) => p.key === c.id)), canSkip: false };
   }
   const { action, sel } = chosenFor(pick, step);
+  if (step?.role === "target" && !step.mode && takesNoMore({ action, sel })) return { choices: [], canSkip: true };
   const paired = paidOptions({ action, sel }, step) ?? costOptions({ action, sel }, step) ?? groupOptions({ action, sel }, step);
   if (paired) return { choices: paired, canSkip: !step?.required };
-  if (step?.role === "target" && !step.mode && takesNoMore({ action, sel })) return { choices: [], canSkip: true };
   const listed: string[][] | undefined = action.requirement?.legalTargetSelections ?? pairedTargets(action.requirement);
   if (step?.role !== "target" || step.mode || !Array.isArray(listed) || !listed.length) return null;
   const chosen = sel.targets;
