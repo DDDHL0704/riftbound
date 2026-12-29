@@ -340,6 +340,7 @@ public sealed partial class CoreRuleEngine
         // ordinary play composer; the server validates the completed declaration.
         if (!p.IgnoreAllCosts && own.Candidates!.Single(c => c.Action == CommandTypes.PlayCard) is { Enabled: true } play)
         {
+            play = ActionPromptBuilder.PlayDeclarationForRefusal(state, p.PlayerId, play);
             var paymentMetadata = new Dictionary<string, object?>(play.Metadata!);
             paymentMetadata.Remove(ActionPromptBuilder.UnplayableSourcesKey);
             var refuse = play with { Action = CommandTypes.RefusePlayPayment, Label = "拒绝所选打出的资源费用",

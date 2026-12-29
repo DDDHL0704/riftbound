@@ -92,7 +92,7 @@ internal static partial class ActionPromptBuilder
         if (withTargets.Length == 0)
             return new(sourceId, "NO_TARGET", "这张牌需要选择目标，但当前没有合法目标。");
 
-        var withDestinations = withTargets.Where(behavior => PromptHasRequiredDestinationChoices(state, playerId, behavior)).ToArray();
+        var withDestinations = withTargets.Where(behavior => PromptHasRequiredDestinationChoices(state, playerId, behavior, sourceId)).ToArray();
         if (withDestinations.Length == 0)
             return new(sourceId, "OTHER", "当前没有合法的打出位置。");
 

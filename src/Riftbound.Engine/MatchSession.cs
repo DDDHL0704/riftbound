@@ -4032,7 +4032,7 @@ internal static partial class ActionPromptBuilder
         var behaviors = PlayCardPromptVariants(state, playerId, objectId)
             .Where(behavior => CardPermissionKeywordRules.EvaluatePlayTiming(state, playerId, behavior).IsAllowed)
             .Where(behavior => PromptCanPayPlayCosts(state, playerId, behavior, objectId))
-            .Where(behavior => PromptHasRequiredDestinationChoices(state, playerId, behavior))
+            .Where(behavior => PromptHasRequiredDestinationChoices(state, playerId, behavior, objectId))
             .ToArray();
         var result = behaviors.Any(behavior => CoreRuleEngine.RequiresUnitPlayMode(state, playerId, behavior))
             ? behaviors.Where(behavior => !string.IsNullOrWhiteSpace(behavior.Mode)).ToArray()
@@ -4342,7 +4342,8 @@ internal static partial class ActionPromptBuilder
         CardBehaviorDefinition behavior,
         string? sourceObjectId = null,
         ICollection<CoreRuleEngine.OptionalCostReductionGroup>? reductionGroups = null,
-        IReadOnlyList<ActionPromptChoiceDto>? paymentResourceChoices = null)
+        IReadOnlyList<ActionPromptChoiceDto>? paymentResourceChoices = null,
+        bool refusingPayment = false)
     {
         var ignoresAllCosts = CoreRuleEngine.EffectPlayIgnoresAllCosts(state, playerId);
         paymentResourceChoices ??= PlayCardPaymentResourceChoicesForBehavior(state, playerId, behavior, sourceObjectId,
@@ -4409,7 +4410,8 @@ internal static partial class ActionPromptBuilder
 
         bool Offered(int mana = 0, int power = 0, string trait = "", EchoCostRules.Cost? echo = null)
             => CanCoverMinimumPlayCost(state, playerId, behavior, sourceObjectId, mana, power, trait, echo);
-        foreach (var battlefieldCost in CoreRuleEngine.BattlefieldUnitPlayCostChoices(state, playerId, behavior, sourceObjectId))
+        foreach (var battlefieldCost in CoreRuleEngine.BattlefieldUnitPlayCostChoices(state, playerId, behavior,
+            refusingPayment ? null : sourceObjectId))
         {
             choices.Add(battlefieldCost);
             AddReductions([battlefieldCost.Id]);
@@ -5455,7 +5457,8 @@ internal static partial class ActionPromptBuilder
         MatchState state,
         string playerId,
         string sourceObjectId,
-        CardBehaviorDefinition behavior)
+        CardBehaviorDefinition behavior,
+        bool refusingPayment = false)
     {
         var targetCountConditionApplies = PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
         var minTargetCount = PromptMinTargetCount(state, playerId, behavior, targetCountConditionApplies);
@@ -5507,7 +5510,8 @@ internal static partial class ActionPromptBuilder
         var availablePowerByTraitWithPaymentResources = PlayCardAvailablePowerByTrait(
             runePool,
             paymentResourcePowerByTrait);
-        var destinationChoices = PlayCardDestinationChoicesForBehavior(state, playerId, behavior, sourceObjectId);
+        var destinationChoices = PlayCardDestinationChoicesForBehavior(state, playerId, behavior,
+            refusingPayment ? null : sourceObjectId);
         if (behavior.CommandedMovement is { } commanded)
             destinationChoicesByTargetObjectId = targetChoices[commanded.FirstTargetIndex].ToDictionary(choice => choice.Id,
                 choice => CoreRuleEngine.CommandedMovementDestinations(state, playerId, commanded, choice.Id), StringComparer.Ordinal);
@@ -5568,7 +5572,7 @@ internal static partial class ActionPromptBuilder
         var printedPowerShortfall = PaymentCostRules.PowerDeficit(runePool, printedGenericCost, printedTypedCost);
         var reductionGroups = new List<CoreRuleEngine.OptionalCostReductionGroup>();
         var optionalCostChoices = PlayCardOptionalCostChoicesForBehavior(
-            state, playerId, behavior, sourceObjectId, reductionGroups, paymentResourceChoices);
+            state, playerId, behavior, sourceObjectId, reductionGroups, paymentResourceChoices, refusingPayment);
 
         // A base-power waiver removes both the amount shown to the client and its traits.
         var printedPower = PrintedPowerCostRules.ForCard(behavior.IgnorePrintedPowerCost ? "" : behavior.CardNo);

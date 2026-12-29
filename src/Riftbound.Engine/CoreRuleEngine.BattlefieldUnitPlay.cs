@@ -32,7 +32,7 @@ public sealed partial class CoreRuleEngine
                     out var ability)
                 // CN 356.2.b：只过滤提示里的付费路线。普通落点和提交时的费用核算独立保留。
                 && (promptSource is null || ActionPromptBuilder.CanCoverMinimumPlayCost(state, player, behavior,
-                    promptSource, power: ability.Amount)))
+                    promptSource, power: ability.Amount, destination: "BATTLEFIELD:" + field.ObjectId)))
                 yield return (field, ability);
     }
 

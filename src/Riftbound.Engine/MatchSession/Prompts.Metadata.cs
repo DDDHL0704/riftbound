@@ -328,6 +328,31 @@ internal static partial class ActionPromptBuilder
             ["sourceRequirements"] = sourceRequirements
         };
 
+    internal static ActionPromptCandidateDto PlayDeclarationForRefusal(
+        MatchState state, string playerId, ActionPromptCandidateDto play)
+    {
+        // CN 445.2.a：可以先声明付费落点再拒付，不能按当前余额删掉这条路线。
+        var choices = PlayCardChoices(state, playerId);
+        var granted = choices.Where(c => CoreRuleEngine.BattlefieldUnitPlayGrants(state, playerId, c.Behavior).Any()).ToArray();
+        if (granted.Length == 0) return play;
+
+        var requirements = choices.Select(c => PlayCardSourceRequirement(
+            state, playerId, c.SourceObjectId, c.Behavior, refusingPayment: granted.Contains(c))).ToArray();
+        IReadOnlyList<ActionPromptChoiceDto>? Choices(string key)
+        {
+            var options = requirements.SelectMany(r => (IReadOnlyList<ActionPromptChoiceDto>?)r[key] ?? [])
+                .DistinctBy(c => c.Id, StringComparer.Ordinal).ToArray();
+            return options.Length == 0 ? null : AnnotatePromptChoiceObjectIds(options);
+        }
+        var destinations = Choices("destinationChoices");
+        var costs = Choices("optionalCostChoices");
+        var steps = SelectionStepsFor(true, false, play.Sources, play.Targets, destinations,
+            play.Modes, costs, play.CommandTemplate);
+        return play with { Destinations = destinations, OptionalCosts = costs, SelectionSteps = steps,
+            Composer = ComposerFor(steps, play.CommandTemplate),
+            Metadata = new Dictionary<string, object?>(play.Metadata!) { ["sourceRequirements"] = requirements } };
+    }
+
     private static IEnumerable<IReadOnlyDictionary<string, object?>> PlayCardSourceRequirements(
         MatchState state,
         string playerId)

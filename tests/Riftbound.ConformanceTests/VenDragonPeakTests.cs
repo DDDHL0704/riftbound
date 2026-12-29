@@ -158,6 +158,74 @@ public sealed class VenDragonPeakTests
     }
 
     [Fact]
+    public async Task UnfundedPeakRemainsADeclarationForRefusingOneMandatoryPlay()
+    {
+        const string memory = "RAD·135/167", hound = "SFD·006/221";
+        var initial = VenConditionalPlayCostTests.Place(Position(memory, null), "HOUND", hound, "P1", "GRAVEYARD");
+        var game = new Driver(TriggerPowerRecyclePaymentTests.Pool(initial, new(8, 2)));
+        await game.Act("P1", new PlayCardCommand("UNIT", memory, ["HOUND"]));
+        await game.Top();
+        var candidates = game.PromptFor("P1").Candidates!;
+        Assert.DoesNotContain(candidates, candidate => candidate.Action == CommandTypes.ChooseCards);
+        var play = Assert.Single(candidates, c => c.Action == CommandTypes.PlayCard);
+        Assert.DoesNotContain(Fee, JsonSerializer.Serialize(play));
+        var refuse = Assert.Single(candidates, c => c.Action == CommandTypes.RefusePlayPayment);
+        var fee = Assert.Single(refuse.OptionalCosts!, choice => choice.Id == Fee);
+        var field = Assert.Single(refuse.Destinations!, choice => choice.Id == "BATTLEFIELD:BF");
+        var requirement = Assert.Single(JsonSerializer.SerializeToElement(refuse.Metadata!["sourceRequirements"]).EnumerateArray());
+        Assert.Contains(requirement.GetProperty("optionalCostChoices").EnumerateArray(), choice => choice.GetProperty("Id").GetString() == fee.Id);
+        Assert.Contains(requirement.GetProperty("destinationChoices").EnumerateArray(), choice => choice.GetProperty("Id").GetString() == field.Id);
+        await game.ColdCheckpoint();
+        await game.Act("P1", new RefusePlayPaymentCommand("HOUND", hound, [], OptionalCosts: [fee.Id], Destination: field.Id));
+        Assert.Contains("HOUND", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Null(game.State.PendingEffectPlay);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task DrakeLosesItsOnlyDestinationWhenTheConqueredPeakIsVacatedAndUnaffordable()
+    {
+        const string drake = "SFD·015/221", retreat = "OGN·168/298";
+        var initial = HandDiscardObserverTests.Put(Position(drake, null), "RETREAT", retreat, "P1", "HAND");
+        var game = new Driver(TriggerPowerRecyclePaymentTests.Pool(initial, new(6, 0)));
+        await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:BF", []));
+        await game.Act("P1", new PassFocusCommand());
+        await game.Act("P2", new PassFocusCommand());
+        Assert.True(Quote(game.State, new("UNIT", drake, [], Destination: "BATTLEFIELD:BF")).CanPay);
+        await game.Act("P1", new PlayCardCommand("RETREAT", retreat, ["ALLY"]));
+        await game.Top();
+        Assert.Equal(4, game.State.RunePools["P1"].Mana);
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Base);
+        Assert.DoesNotContain(game.PromptFor("P1").Candidates!.Where(c => c.Action == CommandTypes.PlayCard)
+            .SelectMany(c => c.Sources ?? []), choice => choice.Id == "UNIT");
+        await Reject(game.State, "P1", new PlayCardCommand("UNIT", drake, [], Destination: "BATTLEFIELD:BF", OptionalCosts: [Fee]));
+        await game.ColdCheckpoint();
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task AnUnusedLocalDiscountCannotFundThePeakAtAnotherBattlefield()
+    {
+        var initial = Position(Dragon, null);
+        initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
+            ["OTHER"] = OfficialGarenConquestBattlefieldCountTests.Printed("OTHER", "RAD·163/167", "P2") with { ControllerId = "P1" } } };
+        initial = LocalDestructionRecallTests.At(initial, "ALLY", "P1", "BATTLEFIELD", "OTHER");
+        var game = new Driver(TriggerPowerRecyclePaymentTests.Pool(initial, new(4, 2)));
+        var prompt = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.PlayCard);
+        Assert.Contains(prompt.Destinations!, d => d.Id == "BATTLEFIELD:OTHER");
+        Assert.DoesNotContain(prompt.Destinations!, d => d.Id == "BATTLEFIELD:BF");
+        Assert.DoesNotContain(Fee, JsonSerializer.Serialize(prompt));
+        var peak = new PlayCardCommand("UNIT", Dragon, [], Destination: "BATTLEFIELD:BF", OptionalCosts: [Fee]);
+        Assert.False(Quote(game.State, peak).CanPay);
+        await Reject(game.State, "P1", peak);
+        await game.PlayQuoted("P1", new PlayCardCommand("UNIT", Dragon, [], Destination: "BATTLEFIELD:OTHER"));
+        Assert.Equal(0, game.State.RunePools["P1"].Mana);
+        Assert.Equal(2, game.State.RunePools["P1"].TotalPower);
+        await game.ColdCheckpoint();
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task OptionalAdditionalCostReducersApplyToThePeakFeeThroughTheSharedPaymentPlan()
     {
         var initial = HandDiscardObserverTests.Put(Position(Dragon, null), "SUPPORT", "SFD·149/221", "P1", "BASE");
