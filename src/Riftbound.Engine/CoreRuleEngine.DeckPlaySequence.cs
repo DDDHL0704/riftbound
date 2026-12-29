@@ -302,9 +302,10 @@ public sealed partial class CoreRuleEngine
             ["playerId"]=choice.PlayerId,["sourceObjectId"]=item.SourceObjectId,["choiceId"]=choice.ChoiceId,["chosenCount"]=selected.Count})).ToArray();
         var resumed = ResolvePassPriority(next, new("deck-play-choice", choice.PlayerId, CommandTypes.PassPriority),
             forceResolve: true, resolvingStackItemId: item.StackItemId);
-        // CN 337.1.b / DOC-15 §2.1: the earlier triggers must confirm before the newly queued card.
+        // CN 337.1.b / DOC-15 §2.1：只有较早的触发还需确认，才要暂停新牌，纯抽牌等仍按原顺序入链。
         if (resumed.Accepted && resumed.State.PendingEffectPlay is { Parent.DeckPlaySequence.ParentCompleted: true } play
-            && c.Queue.Count == 0 && state.TriggerQueue.Any(IsImmediateTrigger))
+            && c.Queue.Count == 0 && state.TriggerQueue.Any(t =>
+                IsImmediateTrigger(t) && NeedsTriggerConfirmation(BuildStackItemForOrderedTrigger(state, t))))
         {
             var waiting = resumed.State with { PendingEffectPlay = null, DeferredDeckPlay = new(play, state.Tick) };
             resumed = resumed with { State = waiting, Snapshots = ResolutionResult.BuildSnapshots(waiting), Prompts = BuildCorePrompts(waiting) };

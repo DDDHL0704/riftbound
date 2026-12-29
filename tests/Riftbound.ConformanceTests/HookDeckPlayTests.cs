@@ -8,9 +8,9 @@ public sealed class HookDeckPlayTests
 {
     internal const string Hook="OGN·242/298";
 
-    private static MatchState HelmetPosition()
+    private static MatchState HelmetPosition(string host = "OGN·219/298")
     {
-        var initial = RadGearTestPosition.Put(Position(), "HELMET", "OGN·228/298", "P1", "BASE");
+        var initial = RadGearTestPosition.Put(Position(host), "HELMET", "OGN·228/298", "P1", "BASE");
         Assert.True(BoonRules.TryGrant(initial.CardObjects["HOST"], initial.PlayerZones, initial.CardObjects, out var host));
         return initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) { ["HOST"] = host } };
     }
@@ -57,7 +57,7 @@ public sealed class HookDeckPlayTests
     [Fact]
     public async Task TwoEarlierHelmetsOrderFirstAndTheLaterRecycleCanTargetTheNewUnit()
     {
-        var initial = RecycledCardBoonTests.AddKarma(HelmetPosition(), "OGN·235/298");
+        var initial = RecycledCardBoonTests.AddKarma(HelmetPosition("OGN·096/298"), "OGN·235/298");
         initial = RadGearTestPosition.Put(initial, "HELMET2", "OGN·228/298", "P1", "BASE");
         initial = RadGearTestPosition.Put(initial, "FRIEND", "OGN·219/298", "P1", "BASE");
         var game = Driver(initial, "helmets-and-karma");
@@ -77,6 +77,10 @@ public sealed class HookDeckPlayTests
         await DeckPlaySequenceTests.Select(game, "HOOK_TOP");
         await game.Top();
         Assert.Equal(1, game.State.CardObjects["HOOK_TOP"].BoonCount);
+        // 被摧毁的警觉的哨兵还有绝念抽牌，和两顶头盔一起按玩家选定的顺序结算。
+        Assert.Equal(3, game.State.StackItems.Count);
+        Assert.Single(game.State.StackItems, i => i.LastBreathDraw is not null);
+        await game.Top();
         await game.Top();
         await game.Top();
         Assert.Equal(1, game.State.CardObjects["FRIEND"].BoonCount);
