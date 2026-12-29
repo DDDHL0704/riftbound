@@ -4,7 +4,7 @@ import { motion } from "motion/react";
 import { OPENING_HINT, openingTag, type OpeningRule } from "../game/opening";
 import { client, type ClientState } from "../net/client";
 import { smallArt } from "../game/art";
-import { cardName, choiceCardNo } from "../game/cards";
+import { abilityText, cardInfo, cardName, choiceCardNo } from "../game/cards";
 import { enabledCandidate } from "../game/actions";
 import { chainOrder } from "../game/chainOrder";
 import { damageProblem } from "../game/combatDamage";
@@ -16,7 +16,6 @@ import { aimQuantity, answerRound, followedQuantity, forgetQuantity, halfFor, qu
 import { Card, EffectText, holdToRead, type HoverHandler } from "./Card";
 import { TEMPO_ACTIONS } from "./Overlay";
 import { MatchTime } from "./table/Clock";
-import { cardInfo } from "../game/cards";
 import { guideSeen, SettingsPanel, TableGuide } from "./Guide";
 import { ReportPanel } from "./Account";
 import { Cheatsheet } from "./Cheatsheet";
@@ -957,7 +956,7 @@ function Chain({ snapshot, objects, meId, onHover }: { snapshot: Snapshot; objec
           const ability = typeof item.abilityLabel === "string" && item.abilityLabel ? item.abilityLabel : undefined;
           const name = hidden ? "未公开的效果" : info?.name ?? ability ?? String(item.effectKind ?? "效果");
           // The server's label often repeats the card's name ("学徒铁匠：移动后…"); the row already shows it.
-          const abilityText = ability && info?.name && ability.startsWith(`${info.name}：`) ? ability.slice(info.name.length + 1) : ability;
+          const text = abilityText(ability, no);
           const next = i === 0;
           return (
             <li
@@ -971,7 +970,7 @@ function Chain({ snapshot, objects, meId, onHover }: { snapshot: Snapshot; objec
               {info?.image ? <img className="chain__art" src={smallArt(info.image)} alt="" /> : <span className="chain__art card__back" />}
               <div className="chain__body">
                 <p className="chain__name">{name}</p>
-                {!hidden && abilityText && info && <p className="chain__ability">{abilityText}</p>}
+                {!hidden && text && info && <p className="chain__ability">{text}</p>}
                 {next && !hidden && !ability && info?.effect && (
                   <p className="chain__text">
                     <EffectText text={info.effect} />

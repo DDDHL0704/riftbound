@@ -284,6 +284,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         continue;
       }
       const p = e.payload ?? {};
+      // The table goes back to before the assembly, which on its own looks like nothing was done.
+      if (e.kind === "ASSEMBLY_CANCELLED" && p.playerId === meId) client.toast(e.description, "info");
       const count = Number(p.setAsideCount) || 0;
       if (e.kind !== "MULLIGAN_COMPLETED" || p.playerId === meId || !count) continue;
       const size = opp?.zones.handHidden ?? count;
@@ -469,11 +471,12 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   }, [prompt, legal, objects]);
 
   // With two steps open at once each numbers its own cards: a unit that is alone of its kind on the table is not a
-  // second one because the list of what it can bring back shows another.
-  const pickBadges = useMemo(
-    () => (ahead ? new Map([stepChoices, ahead.choices].flatMap((choices) => [...duplicateBadges(choices.flatMap(choiceObjectIds), objects)])) : badges),
-    [ahead, stepChoices, badges, objects],
-  );
+  // second one because the list of what it can bring back shows another. The gear that lends a unit skills is numbered along with them.
+  const pickBadges = useMemo(() => {
+    if (ahead) return new Map([stepChoices, ahead.choices].flatMap((choices) => [...duplicateBadges(choices.flatMap(choiceObjectIds), objects)]));
+    const lenders = actions.get(menuFor ?? pick?.action.sourceObjectId ?? "")?.flatMap((a) => a.requirement?.copyEquipmentObjectId ?? []);
+    return lenders?.length ? new Map([...badges, ...duplicateBadges(lenders, objects)]) : badges;
+  }, [ahead, stepChoices, badges, objects, menuFor, pick, actions]);
 
   const submitPick = (p: Pick) => {
     setPick(null);
@@ -830,6 +833,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         {menuFor === id && (
           <ActionMenu
             actions={actions.get(id) ?? []}
+            badges={pickBadges}
             hideRecycles={(me.runePool.power ?? 0) < 1}
             onPick={(a) => start(a)}
             onClose={() => setMenuFor(null)}
