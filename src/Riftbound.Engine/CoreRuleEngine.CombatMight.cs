@@ -109,6 +109,8 @@ public sealed partial class CoreRuleEngine
         string controller, string effect, string? cardNo = null, ObjectLocationState? resolvedLocation = null)
     {
         if (!ValidFieldContext(context, effect, cardNo)) return false;
+        if (context.Kind is "SECOND_DRAW" or "DEFEND")
+            return AttachedRuleTextRules.ValidCaptured(state, context.Origin, sourceId, context.SourceGeneration, context.CardNo);
         if (context.Kind == BattlefieldUnitReturnKind)
             return ValidBattlefieldUnitReturnSource(state, context, sourceId, controller);
         if (IsBattlefieldUnitPlayKind(context.Kind))

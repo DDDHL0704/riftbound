@@ -10930,10 +10930,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             queue.AddRange(CaptureEnemyAttackMightTriggers(attackState, attackerObjectIds, battlefieldId,
                 TimingStates.NeutralClosed));
             if (canOpenBattleResponsePriority)
-                queue.AddRange(defenderObjectIds.Where(id => cardObjects.TryGetValue(id, out var card) && !card.IsFaceDown
-                    && HasFieldTrigger(card.CardNo, "DEFEND")).Select(id => new TriggerQueueItemState(StackObjectRules.TriggerId("defend", state.Tick + 1, id), defendingPlayerId!, id,
-                        FieldTriggerEffect, "BATTLE_DECLARED", TimingStates.NeutralClosed) {
-                        FieldContext = new(cardObjects[id].CardNo!, "DEFEND", cardObjects[id].ObjectGeneration, battlefieldId) }));
+                queue.AddRange(CaptureDefenseTriggers(attackState, defenderObjectIds, battlefieldId, state.Tick + 1,
+                    "BATTLE_DECLARED", TimingStates.NeutralClosed, controller: defendingPlayerId));
             if (queue.Count > 0)
             {
                 var marker = BuildBattleResponseDeclarationContextMarker(battlefieldId, attackerObjectIds, defenderObjectIds, optionalCosts,
