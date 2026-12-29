@@ -1123,7 +1123,7 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
-    public async Task SubmitIntentReplayMessagesCarryProtocolVersionsOnEventsSnapshotsAndPrompts()
+    public async Task SubmitIntentSendsProtocolVersionsOnlyOnce()
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
         await registry.GetOrCreatePlayerRoomAsync("room-a", default);
@@ -1135,40 +1135,25 @@ public sealed partial class GameHubJoinTests
         var pass = JsonDocument.Parse("""{"cmdType":"PASS_PRIORITY"}""").RootElement.Clone();
         var acceptedClients = new RecordingHubClients();
 
-        await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
+        var originalReceipt = await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .SubmitIntent("room-a", "alice", "intent-replay-protocol-envelope", pass);
 
         Assert.Empty(acceptedClients.CallerClient.Errors);
         var acceptedEventsMessage = Assert.Single(acceptedClients.GroupClient.EventMessages);
+        Assert.Equal(MessageType.EVENTS, acceptedEventsMessage.Type);
+        Assert.Equal("alice", acceptedEventsMessage.PlayerId);
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " alice ")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " alice ")
             .SubmitIntent("room-a", " alice ", "intent-replay-protocol-envelope", pass);
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        var replayEventsMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.EVENTS, replayEventsMessage.Type);
-        Assert.Equal("alice", replayEventsMessage.PlayerId);
-        Assert.Equal(acceptedEventsMessage.ServerTick, replayEventsMessage.ServerTick);
-        AssertProtocolDefaults(replayEventsMessage);
-
-        Assert.NotEmpty(replayClients.GroupClient.Snapshots);
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        Assert.NotEmpty(replayClients.GroupClient.Prompts);
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
     }
 
     [Fact]
-    public async Task SubmitDeckReplayMessagesCarryProtocolVersionsOnEventsSnapshotsAndPrompts()
+    public async Task SubmitDeckSendsProtocolVersionsOnlyOnce()
     {
         const string roomId = "official-hub-submit-deck-replay-protocol-envelope";
         var catalog = await OfficialCardCatalog.LoadDefaultAsync(CancellationToken.None);
@@ -1182,68 +1167,25 @@ public sealed partial class GameHubJoinTests
         var submitDeck = SubmitDeckJson(p1Deck);
         var acceptedClients = new RecordingHubClients();
 
-        await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
+        var originalReceipt = await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .SubmitIntent(roomId, "P1", "submit-deck-replay-protocol-envelope", submitDeck);
 
         Assert.Empty(acceptedClients.CallerClient.Errors);
         var acceptedEventsMessage = Assert.Single(acceptedClients.GroupClient.EventMessages);
-        var acceptedEventKinds = EventsFor(acceptedClients)
-            .Select(gameEvent => gameEvent.Kind)
-            .ToArray();
-        var acceptedSnapshotPlayers = acceptedClients.GroupClient.Snapshots
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptPlayers = acceptedClients.GroupClient.Prompts
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
+        Assert.Equal(MessageType.EVENTS, acceptedEventsMessage.Type);
+        Assert.Equal("P1", acceptedEventsMessage.PlayerId);
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " P1 ")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " P1 ")
             .SubmitIntent(roomId, " P1 ", "submit-deck-replay-protocol-envelope", submitDeck);
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        var replayEventsMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.EVENTS, replayEventsMessage.Type);
-        Assert.Equal("P1", replayEventsMessage.PlayerId);
-        Assert.Equal(acceptedEventsMessage.ServerTick, replayEventsMessage.ServerTick);
-        AssertProtocolDefaults(replayEventsMessage);
-        Assert.Equal(
-            acceptedEventKinds,
-            EventsFor(replayClients).Select(gameEvent => gameEvent.Kind).ToArray());
-
-        Assert.Equal(acceptedClients.GroupClient.Snapshots.Count, replayClients.GroupClient.Snapshots.Count);
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        Assert.Equal(
-            acceptedSnapshotPlayers,
-            replayClients.GroupClient.Snapshots
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-
-        Assert.Equal(acceptedClients.GroupClient.Prompts.Count, replayClients.GroupClient.Prompts.Count);
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
-
-        Assert.Equal(
-            acceptedPromptPlayers,
-            replayClients.GroupClient.Prompts
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
     }
 
     [Fact]
-    public async Task MulliganReplayMessagesCarryProtocolVersionsOnEventsSnapshotsAndPrompts()
+    public async Task MulliganSendsProtocolVersionsOnlyOnce()
     {
         const string roomId = "official-hub-mulligan-replay-protocol-envelope";
         var catalog = await OfficialCardCatalog.LoadDefaultAsync(CancellationToken.None);
@@ -1275,68 +1217,27 @@ public sealed partial class GameHubJoinTests
         var mulligan = MulliganJson(activeHand.Take(1).ToArray());
         var acceptedClients = new RecordingHubClients();
 
-        await CreateHub(acceptedClients, new RecordingGroupManager(), activeConnectionId, registry, authenticatedHandle: activePlayerId)
+        var originalReceipt = await CreateHub(acceptedClients, new RecordingGroupManager(), activeConnectionId, registry, authenticatedHandle: activePlayerId)
             .SubmitIntent(roomId, activePlayerId, "mulligan-replay-protocol-envelope", mulligan);
 
         Assert.Empty(acceptedClients.CallerClient.Errors);
         var acceptedEventsMessage = Assert.Single(acceptedClients.GroupClient.EventMessages);
-        var acceptedEventKinds = EventsFor(acceptedClients)
-            .Select(gameEvent => gameEvent.Kind)
-            .ToArray();
-        var acceptedSnapshotPlayers = acceptedClients.GroupClient.Snapshots
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptPlayers = acceptedClients.GroupClient.Prompts
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
+        Assert.Equal(MessageType.EVENTS, acceptedEventsMessage.Type);
+        Assert.Equal(activePlayerId, acceptedEventsMessage.PlayerId);
+        Assert.Equal(2, acceptedClients.GroupClient.Snapshots.Count);
+        Assert.Equal(2, acceptedClients.GroupClient.Prompts.Count);
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), activeConnectionId, registry, authenticatedHandle: $" {activePlayerId} ")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), activeConnectionId, registry, authenticatedHandle: $" {activePlayerId} ")
             .SubmitIntent(roomId, $" {activePlayerId} ", "mulligan-replay-protocol-envelope", mulligan);
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        var replayEventsMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.EVENTS, replayEventsMessage.Type);
-        Assert.Equal(activePlayerId, replayEventsMessage.PlayerId);
-        Assert.Equal(acceptedEventsMessage.ServerTick, replayEventsMessage.ServerTick);
-        AssertProtocolDefaults(replayEventsMessage);
-        Assert.Equal(
-            acceptedEventKinds,
-            EventsFor(replayClients).Select(gameEvent => gameEvent.Kind).ToArray());
-
-        Assert.Equal(2, replayClients.GroupClient.Snapshots.Count);
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        Assert.Equal(
-            acceptedSnapshotPlayers,
-            replayClients.GroupClient.Snapshots
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-
-        Assert.Equal(2, replayClients.GroupClient.Prompts.Count);
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
-
-        Assert.Equal(
-            acceptedPromptPlayers,
-            replayClients.GroupClient.Prompts
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
     }
 
     [Fact]
-    public async Task TapRuneReplayMessagesCarryProtocolVersionsOnEventsSnapshotsAndPrompts()
+    public async Task TapRuneSendsProtocolVersionsOnlyOnce()
     {
         const string roomId = "official-hub-tap-rune-replay-protocol-envelope";
         var catalog = await OfficialCardCatalog.LoadDefaultAsync(CancellationToken.None);
@@ -1398,68 +1299,27 @@ public sealed partial class GameHubJoinTests
         });
         var acceptedClients = new RecordingHubClients();
 
-        await CreateHub(acceptedClients, new RecordingGroupManager(), activeConnectionId, registry, authenticatedHandle: activePlayerId)
+        var originalReceipt = await CreateHub(acceptedClients, new RecordingGroupManager(), activeConnectionId, registry, authenticatedHandle: activePlayerId)
             .SubmitIntent(roomId, activePlayerId, "tap-rune-replay-protocol-envelope", tapRune);
 
         Assert.Empty(acceptedClients.CallerClient.Errors);
         var acceptedEventsMessage = Assert.Single(acceptedClients.GroupClient.EventMessages);
-        var acceptedEventKinds = EventsFor(acceptedClients)
-            .Select(gameEvent => gameEvent.Kind)
-            .ToArray();
-        var acceptedSnapshotPlayers = acceptedClients.GroupClient.Snapshots
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptPlayers = acceptedClients.GroupClient.Prompts
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
+        Assert.Equal(MessageType.EVENTS, acceptedEventsMessage.Type);
+        Assert.Equal(activePlayerId, acceptedEventsMessage.PlayerId);
+        Assert.Equal(2, acceptedClients.GroupClient.Snapshots.Count);
+        Assert.Equal(2, acceptedClients.GroupClient.Prompts.Count);
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), activeConnectionId, registry, authenticatedHandle: $" {activePlayerId} ")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), activeConnectionId, registry, authenticatedHandle: $" {activePlayerId} ")
             .SubmitIntent(roomId, $" {activePlayerId} ", "tap-rune-replay-protocol-envelope", tapRune);
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        var replayEventsMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.EVENTS, replayEventsMessage.Type);
-        Assert.Equal(activePlayerId, replayEventsMessage.PlayerId);
-        Assert.Equal(acceptedEventsMessage.ServerTick, replayEventsMessage.ServerTick);
-        AssertProtocolDefaults(replayEventsMessage);
-        Assert.Equal(
-            acceptedEventKinds,
-            EventsFor(replayClients).Select(gameEvent => gameEvent.Kind).ToArray());
-
-        Assert.Equal(2, replayClients.GroupClient.Snapshots.Count);
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        Assert.Equal(
-            acceptedSnapshotPlayers,
-            replayClients.GroupClient.Snapshots
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-
-        Assert.Equal(2, replayClients.GroupClient.Prompts.Count);
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
-
-        Assert.Equal(
-            acceptedPromptPlayers,
-            replayClients.GroupClient.Prompts
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
     }
 
     [Fact]
-    public async Task RecycleRuneReplayMessagesCarryProtocolVersionsOnEventsSnapshotsAndPrompts()
+    public async Task RecycleRuneSendsProtocolVersionsOnlyOnce()
     {
         const string roomId = "official-hub-recycle-rune-replay-protocol-envelope";
         var catalog = await OfficialCardCatalog.LoadDefaultAsync(CancellationToken.None);
@@ -1541,68 +1401,27 @@ public sealed partial class GameHubJoinTests
         });
         var acceptedClients = new RecordingHubClients();
 
-        await CreateHub(acceptedClients, new RecordingGroupManager(), activeConnectionId, registry, authenticatedHandle: activePlayerId)
+        var originalReceipt = await CreateHub(acceptedClients, new RecordingGroupManager(), activeConnectionId, registry, authenticatedHandle: activePlayerId)
             .SubmitIntent(roomId, activePlayerId, "recycle-rune-replay-protocol-envelope", recycleRune);
 
         Assert.Empty(acceptedClients.CallerClient.Errors);
         var acceptedEventsMessage = Assert.Single(acceptedClients.GroupClient.EventMessages);
-        var acceptedEventKinds = EventsFor(acceptedClients)
-            .Select(gameEvent => gameEvent.Kind)
-            .ToArray();
-        var acceptedSnapshotPlayers = acceptedClients.GroupClient.Snapshots
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptPlayers = acceptedClients.GroupClient.Prompts
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
+        Assert.Equal(MessageType.EVENTS, acceptedEventsMessage.Type);
+        Assert.Equal(activePlayerId, acceptedEventsMessage.PlayerId);
+        Assert.Equal(2, acceptedClients.GroupClient.Snapshots.Count);
+        Assert.Equal(2, acceptedClients.GroupClient.Prompts.Count);
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), activeConnectionId, registry, authenticatedHandle: $" {activePlayerId} ")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), activeConnectionId, registry, authenticatedHandle: $" {activePlayerId} ")
             .SubmitIntent(roomId, $" {activePlayerId} ", "recycle-rune-replay-protocol-envelope", recycleRune);
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        var replayEventsMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.EVENTS, replayEventsMessage.Type);
-        Assert.Equal(activePlayerId, replayEventsMessage.PlayerId);
-        Assert.Equal(acceptedEventsMessage.ServerTick, replayEventsMessage.ServerTick);
-        AssertProtocolDefaults(replayEventsMessage);
-        Assert.Equal(
-            acceptedEventKinds,
-            EventsFor(replayClients).Select(gameEvent => gameEvent.Kind).ToArray());
-
-        Assert.Equal(2, replayClients.GroupClient.Snapshots.Count);
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        Assert.Equal(
-            acceptedSnapshotPlayers,
-            replayClients.GroupClient.Snapshots
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-
-        Assert.Equal(2, replayClients.GroupClient.Prompts.Count);
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
-
-        Assert.Equal(
-            acceptedPromptPlayers,
-            replayClients.GroupClient.Prompts
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
     }
 
     [Fact]
-    public async Task PassReplayMessagesCarryProtocolVersionsOnEventsSnapshotsAndPrompts()
+    public async Task PassSendsProtocolVersionsOnlyOnce()
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
         await registry.GetOrCreatePlayerRoomAsync("room-a", default);
@@ -1613,46 +1432,25 @@ public sealed partial class GameHubJoinTests
         await ReadyBothAsync(registry);
         var acceptedClients = new RecordingHubClients();
 
-        await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
+        var originalReceipt = await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .Pass("room-a", "alice", "pass-replay-protocol-envelope");
 
         Assert.Empty(acceptedClients.CallerClient.Errors);
         var acceptedEventsMessage = Assert.Single(acceptedClients.GroupClient.EventMessages);
-        var acceptedEventKinds = EventsFor(acceptedClients)
-            .Select(gameEvent => gameEvent.Kind)
-            .ToArray();
+        Assert.Equal(MessageType.EVENTS, acceptedEventsMessage.Type);
+        Assert.Equal("alice", acceptedEventsMessage.PlayerId);
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " alice ")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " alice ")
             .Pass("room-a", " alice ", "pass-replay-protocol-envelope");
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        var replayEventsMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.EVENTS, replayEventsMessage.Type);
-        Assert.Equal("alice", replayEventsMessage.PlayerId);
-        Assert.Equal(acceptedEventsMessage.ServerTick, replayEventsMessage.ServerTick);
-        AssertProtocolDefaults(replayEventsMessage);
-        Assert.Equal(
-            acceptedEventKinds,
-            EventsFor(replayClients).Select(gameEvent => gameEvent.Kind).ToArray());
-
-        Assert.NotEmpty(replayClients.GroupClient.Snapshots);
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        Assert.NotEmpty(replayClients.GroupClient.Prompts);
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
     }
 
     [Fact]
-    public async Task EndTurnReplayMessagesCarryProtocolVersionsOnEventsSnapshotsAndPrompts()
+    public async Task EndTurnSendsProtocolVersionsOnlyOnce()
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
         await registry.GetOrCreatePlayerRoomAsync("room-a", default);
@@ -1663,42 +1461,21 @@ public sealed partial class GameHubJoinTests
         await ReadyBothAsync(registry);
         var acceptedClients = new RecordingHubClients();
 
-        await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
+        var originalReceipt = await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .EndTurn("room-a", "alice", "end-turn-replay-protocol-envelope");
 
         Assert.Empty(acceptedClients.CallerClient.Errors);
         var acceptedEventsMessage = Assert.Single(acceptedClients.GroupClient.EventMessages);
-        var acceptedEventKinds = EventsFor(acceptedClients)
-            .Select(gameEvent => gameEvent.Kind)
-            .ToArray();
+        Assert.Equal(MessageType.EVENTS, acceptedEventsMessage.Type);
+        Assert.Equal("alice", acceptedEventsMessage.PlayerId);
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " alice ")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " alice ")
             .EndTurn("room-a", " alice ", "end-turn-replay-protocol-envelope");
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        var replayEventsMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.EVENTS, replayEventsMessage.Type);
-        Assert.Equal("alice", replayEventsMessage.PlayerId);
-        Assert.Equal(acceptedEventsMessage.ServerTick, replayEventsMessage.ServerTick);
-        AssertProtocolDefaults(replayEventsMessage);
-        Assert.Equal(
-            acceptedEventKinds,
-            EventsFor(replayClients).Select(gameEvent => gameEvent.Kind).ToArray());
-
-        Assert.NotEmpty(replayClients.GroupClient.Snapshots);
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        Assert.NotEmpty(replayClients.GroupClient.Prompts);
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
     }
 
     [Fact]
@@ -2215,7 +1992,7 @@ public sealed partial class GameHubJoinTests
         Assert.NotEqual(MatchStateHasher.HashValue(raw), MatchStateHasher.HashValue(changed));
 
         var acceptedClients = new RecordingHubClients();
-        await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
+        var originalReceipt = await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .SubmitIntent(roomId, "P1", clientIntentId, raw);
 
         Assert.Empty(acceptedClients.CallerClient.Errors);
@@ -2223,18 +2000,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(MessageType.EVENTS, acceptedMessage.Type);
         var acceptedEvents = EventsFor(acceptedClients);
         Assert.Single(acceptedEvents, gameEvent => string.Equals(gameEvent.Kind, "DECK_SUBMITTED", StringComparison.Ordinal));
-        var acceptedMessageType = acceptedMessage.Type;
-        var acceptedServerTick = acceptedMessage.ServerTick;
-        var acceptedEventKinds = acceptedEvents.Select(gameEvent => gameEvent.Kind).ToArray();
-        var acceptedSnapshotPlayers = acceptedClients.GroupClient.Snapshots
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptPlayers = acceptedClients.GroupClient.Prompts
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptActions = acceptedClients.GroupClient.Prompts
+        acceptedClients.GroupClient.Prompts
             .Select(message => Assert.IsType<ActionPromptDto>(message.Payload))
             .OrderBy(prompt => prompt.PlayerId, StringComparer.Ordinal)
             .Select(prompt => string.Join("|", prompt.Actions))
@@ -2251,51 +2017,12 @@ public sealed partial class GameHubJoinTests
         Assert.False(submitEntry.RawCommand.Value.TryGetProperty("clientNote", out _));
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .SubmitIntent(roomId, "P1", clientIntentId, reordered);
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        var replayMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(acceptedMessageType, replayMessage.Type);
-        Assert.Equal(MessageType.EVENTS, replayMessage.Type);
-        Assert.Equal(acceptedServerTick, replayMessage.ServerTick);
-        AssertProtocolDefaults(replayMessage);
-        var replayEvents = EventsFor(replayClients);
-        Assert.Equal(
-            acceptedEventKinds,
-            replayEvents.Select(gameEvent => gameEvent.Kind).ToArray());
-        Assert.Equal(acceptedClients.GroupClient.Snapshots.Count, replayClients.GroupClient.Snapshots.Count);
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        Assert.Equal(acceptedClients.GroupClient.Prompts.Count, replayClients.GroupClient.Prompts.Count);
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
-
-        Assert.Equal(
-            acceptedSnapshotPlayers,
-            replayClients.GroupClient.Snapshots
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-        Assert.Equal(
-            acceptedPromptPlayers,
-            replayClients.GroupClient.Prompts
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-        var replayPromptActions = replayClients.GroupClient.Prompts
-            .Select(message => Assert.IsType<ActionPromptDto>(message.Payload))
-            .OrderBy(prompt => prompt.PlayerId, StringComparer.Ordinal)
-            .Select(prompt => string.Join("|", prompt.Actions))
-            .ToArray();
-        Assert.Equal(acceptedPromptActions, replayPromptActions);
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
         Assert.Equal(acceptedJournalCount, journal.Entries.Count);
 
         var conflictClients = new RecordingHubClients();
@@ -2414,7 +2141,7 @@ public sealed partial class GameHubJoinTests
         var readyJournalCount = journal.Entries.Count;
         var acceptedClients = new RecordingHubClients();
 
-        await CreateHub(acceptedClients, new RecordingGroupManager(), nextConnectionId, registry, authenticatedHandle: nextPlayerId)
+        var originalReceipt = await CreateHub(acceptedClients, new RecordingGroupManager(), nextConnectionId, registry, authenticatedHandle: nextPlayerId)
             .SubmitIntent(roomId, nextPlayerId, "surrender-same", surrender);
 
         Assert.Empty(acceptedClients.CallerClient.Errors);
@@ -2435,15 +2162,7 @@ public sealed partial class GameHubJoinTests
         var acceptedPrompt = PromptFor(acceptedClients, nextPlayerId);
         Assert.False(acceptedPrompt.Actionable);
         Assert.DoesNotContain(CommandTypes.Surrender, acceptedPrompt.EnabledActions());
-        var acceptedSnapshotPlayers = acceptedClients.GroupClient.Snapshots
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptPlayers = acceptedClients.GroupClient.Prompts
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptActions = acceptedClients.GroupClient.Prompts
+        acceptedClients.GroupClient.Prompts
             .Select(message => Assert.IsType<ActionPromptDto>(message.Payload))
             .OrderBy(prompt => prompt.PlayerId, StringComparer.Ordinal)
             .Select(prompt => string.Join("|", prompt.Actions))
@@ -2463,61 +2182,9 @@ public sealed partial class GameHubJoinTests
         var retryHub = CreateHub(replayClients, new RecordingGroupManager(), nextConnectionId, registry, authenticatedHandle: $" {nextPlayerId} ");
         var retryReceipt = await retryHub.SubmitIntent(roomId, $" {nextPlayerId} ", "surrender-same", surrender);
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        var replayMessages = replayClients.GroupClient.EventMessages;
-        Assert.Single(replayMessages);
-        var replayMessage = replayMessages[0];
-        Assert.Equal(MessageType.EVENTS, replayMessage.Type);
-        Assert.Equal(nextPlayerId, replayMessage.PlayerId);
-        Assert.Equal(acceptedMessage.ServerTick, replayMessage.ServerTick);
-        AssertProtocolDefaults(replayMessage);
-        var replayEvents = EventsFor(replayClients);
-        Assert.Equal(
-            acceptedEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
-            replayEvents.Select(gameEvent => gameEvent.Kind).ToArray());
-        var replaySurrenderEvent = Assert.Single(
-            replayEvents,
-            gameEvent => string.Equals(gameEvent.Kind, "MATCH_WON", StringComparison.Ordinal));
-        Assert.Equal(acceptedSurrenderEvent.Description, replaySurrenderEvent.Description);
-        Assert.Equal(acceptedSurrenderEvent.Payload["winnerPlayerId"], replaySurrenderEvent.Payload["winnerPlayerId"]);
-        Assert.Equal(acceptedSurrenderEvent.Payload["surrenderedPlayerId"], replaySurrenderEvent.Payload["surrenderedPlayerId"]);
-        Assert.Equal(acceptedSurrenderEvent.Payload["reason"], replaySurrenderEvent.Payload["reason"]);
-        Assert.Equal(acceptedClients.GroupClient.Snapshots.Count, replayClients.GroupClient.Snapshots.Count);
-        Assert.Equal(acceptedClients.GroupClient.Prompts.Count, replayClients.GroupClient.Prompts.Count);
-        Assert.Equal(
-            acceptedSnapshotPlayers,
-            replayClients.GroupClient.Snapshots
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-        Assert.Equal(
-            acceptedPromptPlayers,
-            replayClients.GroupClient.Prompts
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
-
-        var replaySnapshot = SnapshotFor(replayClients, activePlayerId);
-        Assert.Equal(acceptedSnapshot.Tick, replaySnapshot.Tick);
-        Assert.Equal(MatchStatuses.Finished, Assert.IsType<string>(replaySnapshot.Timing["roomStatus"]));
-        Assert.Equal(activePlayerId, Assert.IsType<string>(replaySnapshot.Timing["winnerPlayerId"]));
-        var replayPromptActions = replayClients.GroupClient.Prompts
-            .Select(message => Assert.IsType<ActionPromptDto>(message.Payload))
-            .OrderBy(prompt => prompt.PlayerId, StringComparer.Ordinal)
-            .Select(prompt => string.Join("|", prompt.Actions))
-            .ToArray();
-        Assert.Equal(acceptedPromptActions, replayPromptActions);
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
         Assert.Equal(acceptedJournalCount, journal.Entries.Count);
 
         var conflictClients = new RecordingHubClients();
@@ -2613,7 +2280,7 @@ public sealed partial class GameHubJoinTests
         });
         var readyJournalCount = journal.Entries.Count;
 
-        await RoomSeatHub(registry, roomClients, activeConnectionId, actor: activePlayerId)
+        var originalReceipt = await RoomSeatHub(registry, roomClients, activeConnectionId, actor: activePlayerId)
             .SubmitIntent(roomId, activePlayerId, "mulligan-same", mulligan);
 
         Assert.Empty(roomClients.CallerClient.Errors);
@@ -2667,22 +2334,12 @@ public sealed partial class GameHubJoinTests
         Assert.True(replay.IsMatch, string.Join("; ", replay.Errors));
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), activeConnectionId, registry, authenticatedHandle: $" {activePlayerId} ")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), activeConnectionId, registry, authenticatedHandle: $" {activePlayerId} ")
             .SubmitIntent(roomId, $" {activePlayerId} ", "mulligan-same", mulligan);
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        var replayMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.EVENTS, replayMessage.Type);
-        Assert.Equal(activePlayerId, replayMessage.PlayerId);
-        Assert.Equal(acceptedMessage.ServerTick, replayMessage.ServerTick);
-        AssertProtocolDefaults(replayMessage);
-        Assert.Equal(
-            acceptedEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
-            EventsFor(replayClients).Select(gameEvent => gameEvent.Kind).ToArray());
-        var replayedCompleted = Assert.Single(EventsFor(replayClients), gameEvent => gameEvent.Kind == "MULLIGAN_COMPLETED");
-        Assert.Equal(JsonSerializer.Serialize(completed), JsonSerializer.Serialize(replayedCompleted));
-        Assert.Equal(2, replayClients.GroupClient.Snapshots.Count);
-        Assert.Equal(2, replayClients.GroupClient.Prompts.Count);
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
         Assert.Equal(acceptedJournalCount, journal.Entries.Count);
 
         var conflictClients = new RecordingHubClients();
@@ -2791,7 +2448,7 @@ public sealed partial class GameHubJoinTests
         var mainJournalCount = journal.Entries.Count;
 
         var acceptedClients = new RecordingHubClients();
-        await CreateHub(acceptedClients, new RecordingGroupManager(), activeConnectionId, registry, authenticatedHandle: activePlayerId)
+        var originalReceipt = await CreateHub(acceptedClients, new RecordingGroupManager(), activeConnectionId, registry, authenticatedHandle: activePlayerId)
             .SubmitIntent(roomId, activePlayerId, "tap-rune-same", tapRune);
 
         Assert.Empty(acceptedClients.CallerClient.Errors);
@@ -2823,38 +2480,12 @@ public sealed partial class GameHubJoinTests
         Assert.False(Assert.IsType<bool>(changedRune["isExhausted"]));
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), activeConnectionId, registry, authenticatedHandle: $" {activePlayerId} ")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), activeConnectionId, registry, authenticatedHandle: $" {activePlayerId} ")
             .SubmitIntent(roomId, $" {activePlayerId} ", "tap-rune-same", tapRune);
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        var replayMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.EVENTS, replayMessage.Type);
-        Assert.Equal(activePlayerId, replayMessage.PlayerId);
-        Assert.Equal(acceptedMessage.ServerTick, replayMessage.ServerTick);
-        AssertProtocolDefaults(replayMessage);
-        Assert.Equal(
-            acceptedEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
-            EventsFor(replayClients).Select(gameEvent => gameEvent.Kind).ToArray());
-        Assert.Equal(acceptedClients.GroupClient.Snapshots.Count, replayClients.GroupClient.Snapshots.Count);
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        Assert.Equal(
-            acceptedClients.GroupClient.Snapshots.Select(message => message.PlayerId).OrderBy(playerId => playerId, StringComparer.Ordinal).ToArray(),
-            replayClients.GroupClient.Snapshots.Select(message => message.PlayerId).OrderBy(playerId => playerId, StringComparer.Ordinal).ToArray());
-        Assert.Equal(acceptedClients.GroupClient.Prompts.Count, replayClients.GroupClient.Prompts.Count);
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
-
-        Assert.Equal(
-            acceptedClients.GroupClient.Prompts.Select(message => message.PlayerId).OrderBy(playerId => playerId, StringComparer.Ordinal).ToArray(),
-            replayClients.GroupClient.Prompts.Select(message => message.PlayerId).OrderBy(playerId => playerId, StringComparer.Ordinal).ToArray());
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
         Assert.Equal(acceptedJournalCount, journal.Entries.Count);
 
         var conflictClients = new RecordingHubClients();
@@ -2992,7 +2623,7 @@ public sealed partial class GameHubJoinTests
         var postTapJournalCount = journal.Entries.Count;
         var acceptedClients = new RecordingHubClients();
 
-        await CreateHub(acceptedClients, new RecordingGroupManager(), activeConnectionId, registry, authenticatedHandle: activePlayerId)
+        var originalReceipt = await CreateHub(acceptedClients, new RecordingGroupManager(), activeConnectionId, registry, authenticatedHandle: activePlayerId)
             .SubmitIntent(roomId, activePlayerId, "recycle-rune-same", recycleRune);
 
         Assert.Empty(acceptedClients.CallerClient.Errors);
@@ -3013,15 +2644,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(1, Assert.IsType<int>(acceptedRunePool["power"]));
         var acceptedZones = ZoneView(acceptedPlayer);
         Assert.DoesNotContain(runeSourceId, StringList(acceptedZones["base"]));
-        var acceptedSnapshotPlayers = acceptedClients.GroupClient.Snapshots
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptPlayers = acceptedClients.GroupClient.Prompts
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptActions = acceptedClients.GroupClient.Prompts
+        acceptedClients.GroupClient.Prompts
             .Select(message => Assert.IsType<ActionPromptDto>(message.Payload))
             .OrderBy(prompt => prompt.PlayerId, StringComparer.Ordinal)
             .Select(prompt => string.Join("|", prompt.Actions))
@@ -3040,63 +2663,12 @@ public sealed partial class GameHubJoinTests
         Assert.False(rawCommand.TryGetProperty("clientNote", out _));
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), activeConnectionId, registry, authenticatedHandle: $" {activePlayerId} ")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), activeConnectionId, registry, authenticatedHandle: $" {activePlayerId} ")
             .SubmitIntent(roomId, $" {activePlayerId} ", "recycle-rune-same", recycleRune);
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        var replayMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.EVENTS, replayMessage.Type);
-        Assert.Equal(activePlayerId, replayMessage.PlayerId);
-        Assert.Equal(acceptedMessage.ServerTick, replayMessage.ServerTick);
-        AssertProtocolDefaults(replayMessage);
-        var replayEvents = EventsFor(replayClients);
-        Assert.Equal(
-            acceptedEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
-            replayEvents.Select(gameEvent => gameEvent.Kind).ToArray());
-        var replayRecycleEvent = Assert.Single(replayEvents, gameEvent => string.Equals(gameEvent.Kind, "RUNE_RECYCLED", StringComparison.Ordinal));
-        var replayPowerEvent = Assert.Single(replayEvents, gameEvent => string.Equals(gameEvent.Kind, "POWER_GAINED", StringComparison.Ordinal));
-        Assert.Equal(acceptedRecycleEvent.Payload["sourceObjectId"], replayRecycleEvent.Payload["sourceObjectId"]);
-        Assert.Equal(acceptedPowerEvent.Payload["playerId"], replayPowerEvent.Payload["playerId"]);
-        Assert.Equal(acceptedClients.GroupClient.Snapshots.Count, replayClients.GroupClient.Snapshots.Count);
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        Assert.Equal(acceptedClients.GroupClient.Prompts.Count, replayClients.GroupClient.Prompts.Count);
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
-
-        Assert.Equal(
-            acceptedSnapshotPlayers,
-            replayClients.GroupClient.Snapshots
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-        Assert.Equal(
-            acceptedPromptPlayers,
-            replayClients.GroupClient.Prompts
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-        var replaySnapshot = SnapshotFor(replayClients, activePlayerId);
-        Assert.Equal(acceptedSnapshot.Tick, replaySnapshot.Tick);
-        Assert.Equal(acceptedSnapshot.ActivePlayerId, replaySnapshot.ActivePlayerId);
-        var replayPlayer = PlayerView(replaySnapshot, activePlayerId);
-        var replayRunePool = Assert.IsType<Dictionary<string, object?>>(replayPlayer["runePool"]);
-        Assert.Equal(acceptedRunePool["mana"], replayRunePool["mana"]);
-        Assert.Equal(acceptedRunePool["power"], replayRunePool["power"]);
-        Assert.DoesNotContain(runeSourceId, StringList(ZoneView(replayPlayer)["base"]));
-        var replayPromptActions = replayClients.GroupClient.Prompts
-            .Select(message => Assert.IsType<ActionPromptDto>(message.Payload))
-            .OrderBy(prompt => prompt.PlayerId, StringComparer.Ordinal)
-            .Select(prompt => string.Join("|", prompt.Actions))
-            .ToArray();
-        Assert.Equal(acceptedPromptActions, replayPromptActions);
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
         Assert.Equal(acceptedJournalCount, journal.Entries.Count);
 
         var conflictClients = new RecordingHubClients();
@@ -3182,7 +2754,7 @@ public sealed partial class GameHubJoinTests
         var seededJournalCount = journal.Entries.Count;
         var acceptedClients = new RecordingHubClients();
 
-        await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
+        var originalReceipt = await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .SubmitIntent(roomId, "P1", clientIntentId, orderTriggers);
 
         Assert.Empty(acceptedClients.CallerClient.Errors);
@@ -3213,15 +2785,7 @@ public sealed partial class GameHubJoinTests
         Assert.DoesNotContain(CommandTypes.OrderTriggers, acceptedP1Prompt.EnabledActions());
         Assert.DoesNotContain(CommandTypes.OrderTriggers, acceptedP2Prompt.EnabledActions());
         Assert.Equal(PromptTypes.StackPriority, acceptedP2Prompt.View?.Type);
-        var acceptedSnapshotPlayers = acceptedClients.GroupClient.Snapshots
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptPlayers = acceptedClients.GroupClient.Prompts
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptActions = acceptedClients.GroupClient.Prompts
+        acceptedClients.GroupClient.Prompts
             .Select(message => Assert.IsType<ActionPromptDto>(message.Payload))
             .OrderBy(acceptedPrompt => acceptedPrompt.PlayerId, StringComparer.Ordinal)
             .Select(acceptedPrompt => string.Join("|", acceptedPrompt.Actions))
@@ -3244,59 +2808,12 @@ public sealed partial class GameHubJoinTests
         Assert.False(orderTriggerEntry.RawCommand.Value.TryGetProperty("clientNote", out _));
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " P1 ")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " P1 ")
             .SubmitIntent(roomId, " P1 ", clientIntentId, orderTriggers);
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        var replayMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.EVENTS, replayMessage.Type);
-        Assert.Equal("P1", replayMessage.PlayerId);
-        Assert.Equal(acceptedMessage.ServerTick, replayMessage.ServerTick);
-        AssertProtocolDefaults(replayMessage);
-        var replayEvents = EventsFor(replayClients);
-        Assert.Equal(
-            acceptedEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
-            replayEvents.Select(gameEvent => gameEvent.Kind).ToArray());
-        var replayOrderedEvent = Assert.Single(
-            replayEvents,
-            gameEvent => string.Equals(gameEvent.Kind, "TRIGGERS_ORDERED", StringComparison.Ordinal));
-        Assert.Equal(
-            Assert.IsType<string[]>(acceptedOrderedEvent.Payload["orderedTriggerIds"]),
-            Assert.IsType<string[]>(replayOrderedEvent.Payload["orderedTriggerIds"]));
-        Assert.Equal(acceptedClients.GroupClient.Snapshots.Count, replayClients.GroupClient.Snapshots.Count);
-        Assert.Equal(acceptedClients.GroupClient.Prompts.Count, replayClients.GroupClient.Prompts.Count);
-        Assert.Equal(
-            acceptedSnapshotPlayers,
-            replayClients.GroupClient.Snapshots
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-        Assert.Equal(
-            acceptedPromptPlayers,
-            replayClients.GroupClient.Prompts
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
-
-        Assert.Equal(acceptedP1SnapshotHash, MatchStateHasher.HashValue(SnapshotFor(replayClients, "P1")));
-        Assert.Equal(acceptedP2SnapshotHash, MatchStateHasher.HashValue(SnapshotFor(replayClients, "P2")));
-        var replayPromptActions = replayClients.GroupClient.Prompts
-            .Select(message => Assert.IsType<ActionPromptDto>(message.Payload))
-            .OrderBy(replayPrompt => replayPrompt.PlayerId, StringComparer.Ordinal)
-            .Select(replayPrompt => string.Join("|", replayPrompt.Actions))
-            .ToArray();
-        Assert.Equal(acceptedPromptActions, replayPromptActions);
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
         Assert.Equal(acceptedJournalCount, journal.Entries.Count);
 
         var conflictClients = new RecordingHubClients();
@@ -4162,7 +3679,7 @@ public sealed partial class GameHubJoinTests
             snapshotTick = prompt.SnapshotTick
         });
 
-        await CreateHub(stalePromptClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
+        var stalePromptReceipt = await CreateHub(stalePromptClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .SubmitIntent(roomId, "P1", "intent-pay-cost-stale-prompt", stalePromptPayCost);
 
         var stalePromptError = Assert.Single(stalePromptClients.CallerClient.Errors);
@@ -4201,18 +3718,11 @@ public sealed partial class GameHubJoinTests
 
         var stalePromptJournalCount = journal.Entries.Count;
         var stalePromptReplayClients = new RecordingHubClients();
-        await CreateHub(stalePromptReplayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
+        var stalePromptRetry = await CreateHub(stalePromptReplayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .SubmitIntent(roomId, "P1", "intent-pay-cost-stale-prompt", stalePromptPayCost);
 
-        var stalePromptReplayError = Assert.Single(stalePromptReplayClients.CallerClient.Errors);
-        var stalePromptReplayPayload = Assert.IsType<ErrorDto>(stalePromptReplayError.Payload);
-        Assert.Equal(ErrorCodes.PromptExpired, stalePromptReplayPayload.Code);
-        Assert.Equal(stalePromptPayload.Message, stalePromptReplayPayload.Message);
-        Assert.Empty(stalePromptReplayClients.GroupClient.EventMessages);
-        Assert.Empty(stalePromptReplayClients.GroupClient.Snapshots);
-        Assert.Empty(stalePromptReplayClients.GroupClient.Prompts);
-        Assert.Empty(stalePromptReplayClients.CallerClient.Snapshots);
-        Assert.Empty(stalePromptReplayClients.CallerClient.Prompts);
+        Assert.Equal(JsonSerializer.Serialize(stalePromptReceipt), JsonSerializer.Serialize(stalePromptRetry));
+        AssertNoCommandPush(stalePromptReplayClients);
         Assert.Equal(stalePromptJournalCount, journal.Entries.Count);
 
         var stalePromptConflictClients = new RecordingHubClients();
@@ -4302,7 +3812,7 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
-    public async Task PayCostReplayMessagesCarryProtocolVersionsOnEventsSnapshotsAndPrompts()
+    public async Task PayCostSendsProtocolVersionsOnlyOnce()
     {
         const string roomId = "pay-cost-replay-protocol-envelope";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
@@ -4338,7 +3848,7 @@ public sealed partial class GameHubJoinTests
         });
         var acceptedClients = new RecordingHubClients();
 
-        await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
+        var originalReceipt = await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .SubmitIntent(roomId, "P1", "pay-cost-replay-protocol-envelope", payCost);
 
         Assert.Empty(acceptedClients.CallerClient.Errors);
@@ -4348,58 +3858,16 @@ public sealed partial class GameHubJoinTests
             .ToArray();
         Assert.Contains(acceptedEventKinds, kind => string.Equals(kind, "COST_PAID", StringComparison.Ordinal));
         Assert.Contains(acceptedEventKinds, kind => string.Equals(kind, "PAYMENT_WINDOW_CLOSED", StringComparison.Ordinal));
-        var acceptedSnapshotPlayers = acceptedClients.GroupClient.Snapshots
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptPlayers = acceptedClients.GroupClient.Prompts
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
+        Assert.Equal(MessageType.EVENTS, acceptedEventsMessage.Type);
+        Assert.Equal("P1", acceptedEventsMessage.PlayerId);
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " P1 ")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " P1 ")
             .SubmitIntent(roomId, " P1 ", "pay-cost-replay-protocol-envelope", payCost);
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        var replayEventsMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.EVENTS, replayEventsMessage.Type);
-        Assert.Equal("P1", replayEventsMessage.PlayerId);
-        Assert.Equal(acceptedEventsMessage.ServerTick, replayEventsMessage.ServerTick);
-        AssertProtocolDefaults(replayEventsMessage);
-        Assert.Equal(
-            acceptedEventKinds,
-            EventsFor(replayClients).Select(gameEvent => gameEvent.Kind).ToArray());
-
-        Assert.NotEmpty(replayClients.GroupClient.Snapshots);
-        Assert.Equal(acceptedClients.GroupClient.Snapshots.Count, replayClients.GroupClient.Snapshots.Count);
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        Assert.Equal(
-            acceptedSnapshotPlayers,
-            replayClients.GroupClient.Snapshots
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-
-        Assert.NotEmpty(replayClients.GroupClient.Prompts);
-        Assert.Equal(acceptedClients.GroupClient.Prompts.Count, replayClients.GroupClient.Prompts.Count);
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
-
-        Assert.Equal(
-            acceptedPromptPlayers,
-            replayClients.GroupClient.Prompts
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
     }
 
     [Fact]
@@ -4441,7 +3909,7 @@ public sealed partial class GameHubJoinTests
         });
         var acceptedClients = new RecordingHubClients();
 
-        await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
+        var originalReceipt = await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .SubmitIntent(roomId, "P1", "pay-cost-same", payCost);
 
         Assert.Empty(acceptedClients.CallerClient.Errors);
@@ -4450,14 +3918,6 @@ public sealed partial class GameHubJoinTests
         var acceptedEvents = EventsFor(acceptedClients);
         Assert.Contains(acceptedEvents, gameEvent => string.Equals(gameEvent.Kind, "COST_PAID", StringComparison.Ordinal));
         Assert.Contains(acceptedEvents, gameEvent => string.Equals(gameEvent.Kind, "PAYMENT_WINDOW_CLOSED", StringComparison.Ordinal));
-        var acceptedSnapshotPlayers = acceptedClients.GroupClient.Snapshots
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptPlayers = acceptedClients.GroupClient.Prompts
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
         var acceptedJournalCount = journal.Entries.Count;
         Assert.Equal(seededJournalCount + 1, acceptedJournalCount);
         var payEntry = Assert.Single(journal.Entries, entry =>
@@ -4481,44 +3941,12 @@ public sealed partial class GameHubJoinTests
         Assert.False(rawCommand.TryGetProperty("clientNote", out _));
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " P1 ")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " P1 ")
             .SubmitIntent(roomId, " P1 ", "pay-cost-same", payCost);
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        var replayMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.EVENTS, replayMessage.Type);
-        Assert.Equal("P1", replayMessage.PlayerId);
-        Assert.Equal(acceptedMessage.ServerTick, replayMessage.ServerTick);
-        AssertProtocolDefaults(replayMessage);
-        Assert.Equal(
-            acceptedEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
-            EventsFor(replayClients).Select(gameEvent => gameEvent.Kind).ToArray());
-        Assert.Equal(acceptedClients.GroupClient.Snapshots.Count, replayClients.GroupClient.Snapshots.Count);
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        Assert.Equal(acceptedClients.GroupClient.Prompts.Count, replayClients.GroupClient.Prompts.Count);
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
-
-        Assert.Equal(
-            acceptedSnapshotPlayers,
-            replayClients.GroupClient.Snapshots
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-        Assert.Equal(
-            acceptedPromptPlayers,
-            replayClients.GroupClient.Prompts
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
         Assert.Equal(acceptedJournalCount, journal.Entries.Count);
 
         var conflictClients = new RecordingHubClients();
@@ -4636,7 +4064,7 @@ public sealed partial class GameHubJoinTests
         var readyJournalCount = journal.Entries.Count;
 
         var acceptedClients = new RecordingHubClients();
-        await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
+        var originalReceipt = await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .Pass("room-a", "alice", "pass-same");
 
         Assert.Empty(acceptedClients.CallerClient.Errors);
@@ -4657,31 +4085,12 @@ public sealed partial class GameHubJoinTests
         Assert.False(passEntry.RawCommand.Value.TryGetProperty("clientNote", out _));
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .Pass("room-a", "alice", "pass-same");
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        var replayMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.EVENTS, replayMessage.Type);
-        Assert.Equal(acceptedMessage.ServerTick, replayMessage.ServerTick);
-        AssertProtocolDefaults(replayMessage);
-        Assert.Equal(
-            acceptedEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
-            EventsFor(replayClients).Select(gameEvent => gameEvent.Kind).ToArray());
-        Assert.Equal(2, replayClients.GroupClient.Snapshots.Count);
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        Assert.Equal(2, replayClients.GroupClient.Prompts.Count);
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
-
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
         Assert.Equal(acceptedJournalCount, journal.Entries.Count);
 
         var conflictClients = new RecordingHubClients();
@@ -4721,7 +4130,7 @@ public sealed partial class GameHubJoinTests
         var readyJournalCount = journal.Entries.Count;
 
         var acceptedClients = new RecordingHubClients();
-        await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
+        var originalReceipt = await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .EndTurn("room-a", "alice", "end-turn-same");
 
         Assert.Empty(acceptedClients.CallerClient.Errors);
@@ -4734,14 +4143,6 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(2, acceptedClients.GroupClient.Prompts.Count);
         var acceptedSnapshot = SnapshotFor(acceptedClients, "bob");
         Assert.Equal("bob", acceptedSnapshot.ActivePlayerId);
-        var acceptedSnapshotPlayers = acceptedClients.GroupClient.Snapshots
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptPlayers = acceptedClients.GroupClient.Prompts
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
         var acceptedJournalCount = journal.Entries.Count;
         Assert.Equal(readyJournalCount + 1, acceptedJournalCount);
         var endTurnEntry = Assert.Single(journal.Entries, entry =>
@@ -4753,44 +4154,12 @@ public sealed partial class GameHubJoinTests
         Assert.False(endTurnEntry.RawCommand.Value.TryGetProperty("clientNote", out _));
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " alice ")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " alice ")
             .EndTurn("room-a", " alice ", "end-turn-same");
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        var replayMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.EVENTS, replayMessage.Type);
-        Assert.Equal("alice", replayMessage.PlayerId);
-        Assert.Equal(acceptedMessage.ServerTick, replayMessage.ServerTick);
-        AssertProtocolDefaults(replayMessage);
-        Assert.Equal(
-            acceptedEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
-            EventsFor(replayClients).Select(gameEvent => gameEvent.Kind).ToArray());
-        Assert.Equal(2, replayClients.GroupClient.Snapshots.Count);
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        Assert.Equal(2, replayClients.GroupClient.Prompts.Count);
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
-
-        Assert.Equal(
-            acceptedSnapshotPlayers,
-            replayClients.GroupClient.Snapshots
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-        Assert.Equal(
-            acceptedPromptPlayers,
-            replayClients.GroupClient.Prompts
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
         Assert.Equal(acceptedJournalCount, journal.Entries.Count);
 
         var conflictClients = new RecordingHubClients();
@@ -4841,7 +4210,7 @@ public sealed partial class GameHubJoinTests
         var readyJournalCount = journal.Entries.Count;
         var pass = JsonDocument.Parse("""{"cmdType":"PASS_PRIORITY","clientNote":"original"}""").RootElement.Clone();
         var acceptedClients = new RecordingHubClients();
-        await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
+        var originalReceipt = await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .SubmitIntent("room-a", "alice", "intent-same", pass);
         var acceptedJournalCount = journal.Entries.Count;
         var acceptedEvents = EventsFor(acceptedClients);
@@ -4853,16 +4222,12 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(2, acceptedClients.GroupClient.Prompts.Count);
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .SubmitIntent("room-a", "alice", "intent-same", pass);
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        Assert.Equal(MessageType.EVENTS, Assert.Single(replayClients.GroupClient.EventMessages).Type);
-        Assert.Equal(
-            acceptedEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
-            EventsFor(replayClients).Select(gameEvent => gameEvent.Kind).ToArray());
-        Assert.Equal(2, replayClients.GroupClient.Snapshots.Count);
-        Assert.Equal(2, replayClients.GroupClient.Prompts.Count);
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
         Assert.Equal(acceptedJournalCount, journal.Entries.Count);
 
         var clients = new RecordingHubClients();
@@ -4949,14 +4314,6 @@ public sealed partial class GameHubJoinTests
         Assert.Equal("DEV_SCENARIO_SEEDED", seedEvent.Kind);
         Assert.Equal("已载入测试对局", seedEvent.Description);
         Assert.Equal("basic-play", Assert.IsType<string>(seedEvent.Payload["scenarioId"]));
-        var acceptedSnapshotPlayers = acceptedClients.GroupClient.Snapshots
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptPlayers = acceptedClients.GroupClient.Prompts
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
 
         var replayClients = new RecordingHubClients();
         await CreateHub(
@@ -4967,46 +4324,9 @@ public sealed partial class GameHubJoinTests
                 development, authenticatedHandle: "P1")
             .SeedScenario("room-a", "P1", "basic-play", "seed-same");
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        Assert.Equal(acceptedEventsMessageCount, replayClients.GroupClient.EventMessages.Count);
-        Assert.Equal(acceptedSnapshotCount, replayClients.GroupClient.Snapshots.Count);
-        Assert.Equal(acceptedPromptCount, replayClients.GroupClient.Prompts.Count);
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
         Assert.Equal(acceptedJournalCount, journal.Entries.Count);
-        var replayEventsMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.EVENTS, replayEventsMessage.Type);
-        Assert.Equal(acceptedEventsMessage.ServerTick, replayEventsMessage.ServerTick);
-        AssertProtocolDefaults(replayEventsMessage);
-        var replayEvents = EventsFor(replayClients);
-        Assert.Equal(
-            acceptedEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
-            replayEvents.Select(gameEvent => gameEvent.Kind).ToArray());
-        Assert.Equal(
-            acceptedEvents.Select(gameEvent => gameEvent.Description).ToArray(),
-            replayEvents.Select(gameEvent => gameEvent.Description).ToArray());
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        Assert.Equal(
-            acceptedSnapshotPlayers,
-            replayClients.GroupClient.Snapshots
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
-
-        Assert.Equal(
-            acceptedPromptPlayers,
-            replayClients.GroupClient.Prompts
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
 
         var conflictClients = new RecordingHubClients();
         await CreateHub(
@@ -5072,7 +4392,7 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
-    public async Task SeedScenarioReplayMessagesCarryProtocolVersionsOnEventsSnapshotsAndPrompts()
+    public async Task SeedScenarioSendsProtocolVersionsOnlyOnce()
     {
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
         var development = new TestHostEnvironment(Environments.Development);
@@ -5093,17 +4413,10 @@ public sealed partial class GameHubJoinTests
 
         Assert.Empty(acceptedClients.CallerClient.Errors);
         var acceptedEventsMessage = Assert.Single(acceptedClients.GroupClient.EventMessages);
-        var acceptedEventKinds = EventsFor(acceptedClients)
-            .Select(gameEvent => gameEvent.Kind)
-            .ToArray();
-        var acceptedSnapshotPlayers = acceptedClients.GroupClient.Snapshots
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptPlayers = acceptedClients.GroupClient.Prompts
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
+        Assert.Equal(MessageType.EVENTS, acceptedEventsMessage.Type);
+        Assert.Equal("P1", acceptedEventsMessage.PlayerId);
+        Assert.Equal(2, acceptedClients.GroupClient.Snapshots.Count);
+        Assert.Equal(2, acceptedClients.GroupClient.Prompts.Count);
 
         var replayClients = new RecordingHubClients();
         await CreateHub(
@@ -5114,43 +4427,8 @@ public sealed partial class GameHubJoinTests
                 development, authenticatedHandle: " P1 ")
             .SeedScenario("room-a", " P1 ", "basic-play", "seed-replay-protocol-envelope");
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        var replayEventsMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.EVENTS, replayEventsMessage.Type);
-        Assert.Equal("P1", replayEventsMessage.PlayerId);
-        Assert.Equal(acceptedEventsMessage.ServerTick, replayEventsMessage.ServerTick);
-        AssertProtocolDefaults(replayEventsMessage);
-        Assert.Equal(
-            acceptedEventKinds,
-            EventsFor(replayClients).Select(gameEvent => gameEvent.Kind).ToArray());
-
-        Assert.Equal(2, replayClients.GroupClient.Snapshots.Count);
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        Assert.Equal(
-            acceptedSnapshotPlayers,
-            replayClients.GroupClient.Snapshots
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-
-        Assert.Equal(2, replayClients.GroupClient.Prompts.Count);
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
-
-        Assert.Equal(
-            acceptedPromptPlayers,
-            replayClients.GroupClient.Prompts
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
     }
 
     [Fact]
@@ -5404,7 +4682,7 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
-    public async Task PlayCardReplayMessagesCarryProtocolVersionsOnEventsSnapshotsAndPrompts()
+    public async Task PlayCardSendsProtocolVersionsOnlyOnce()
     {
         const string roomId = "p7-9-play-card-replay-protocol-envelope";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
@@ -5442,7 +4720,7 @@ public sealed partial class GameHubJoinTests
             """).RootElement.Clone();
         var acceptedClients = new RecordingHubClients();
 
-        await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
+        var originalReceipt = await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .SubmitIntent(roomId, "P1", "play-card-replay-protocol-envelope", playCard);
 
         Assert.Empty(acceptedClients.CallerClient.Errors);
@@ -5451,56 +4729,16 @@ public sealed partial class GameHubJoinTests
             .Select(gameEvent => gameEvent.Kind)
             .ToArray();
         Assert.Contains(acceptedEventKinds, kind => string.Equals(kind, "COST_PAID", StringComparison.Ordinal));
-        var acceptedSnapshotPlayers = acceptedClients.GroupClient.Snapshots
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptPlayers = acceptedClients.GroupClient.Prompts
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
+        Assert.Equal(MessageType.EVENTS, acceptedEventsMessage.Type);
+        Assert.Equal("P1", acceptedEventsMessage.PlayerId);
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " P1 ")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " P1 ")
             .SubmitIntent(roomId, " P1 ", "play-card-replay-protocol-envelope", playCard);
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        var replayEventsMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.EVENTS, replayEventsMessage.Type);
-        Assert.Equal("P1", replayEventsMessage.PlayerId);
-        Assert.Equal(acceptedEventsMessage.ServerTick, replayEventsMessage.ServerTick);
-        AssertProtocolDefaults(replayEventsMessage);
-        Assert.Equal(
-            acceptedEventKinds,
-            EventsFor(replayClients).Select(gameEvent => gameEvent.Kind).ToArray());
-
-        Assert.Equal(acceptedClients.GroupClient.Snapshots.Count, replayClients.GroupClient.Snapshots.Count);
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        Assert.Equal(
-            acceptedSnapshotPlayers,
-            replayClients.GroupClient.Snapshots
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-
-        Assert.Equal(acceptedClients.GroupClient.Prompts.Count, replayClients.GroupClient.Prompts.Count);
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
-
-        Assert.Equal(
-            acceptedPromptPlayers,
-            replayClients.GroupClient.Prompts
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
     }
 
     [Fact]
@@ -5543,7 +4781,7 @@ public sealed partial class GameHubJoinTests
             """).RootElement.Clone();
         var acceptedClients = new RecordingHubClients();
 
-        await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
+        var originalReceipt = await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .SubmitIntent(roomId, "P1", "play-card-same", playCard);
 
         Assert.Empty(acceptedClients.CallerClient.Errors);
@@ -5560,15 +4798,7 @@ public sealed partial class GameHubJoinTests
         var acceptedP1 = PlayerView(acceptedSnapshot, "P1");
         var acceptedRunePool = Assert.IsType<Dictionary<string, object?>>(acceptedP1["runePool"]);
         Assert.Equal(2, Assert.IsType<int>(acceptedRunePool["power"]));
-        var acceptedSnapshotPlayers = acceptedClients.GroupClient.Snapshots
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptPlayers = acceptedClients.GroupClient.Prompts
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptActions = acceptedClients.GroupClient.Prompts
+        acceptedClients.GroupClient.Prompts
             .Select(message => Assert.IsType<ActionPromptDto>(message.Payload))
             .OrderBy(prompt => prompt.PlayerId, StringComparer.Ordinal)
             .Select(prompt => string.Join("|", prompt.Actions))
@@ -5595,59 +4825,12 @@ public sealed partial class GameHubJoinTests
         Assert.False(rawCommand.TryGetProperty("clientNote", out _));
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " P1 ")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " P1 ")
             .SubmitIntent(roomId, " P1 ", "play-card-same", playCard);
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        var replayMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.EVENTS, replayMessage.Type);
-        Assert.Equal("P1", replayMessage.PlayerId);
-        Assert.Equal(acceptedMessage.ServerTick, replayMessage.ServerTick);
-        AssertProtocolDefaults(replayMessage);
-        var replayEvents = EventsFor(replayClients);
-        Assert.Equal(
-            acceptedEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
-            replayEvents.Select(gameEvent => gameEvent.Kind).ToArray());
-        var replayCostEvent = Assert.Single(replayEvents, gameEvent => string.Equals(gameEvent.Kind, "COST_PAID", StringComparison.Ordinal));
-        Assert.Equal(acceptedCostEvent.Payload["paymentWindow"], replayCostEvent.Payload["paymentWindow"]);
-        Assert.Equal(acceptedCostEvent.Payload["paymentId"], replayCostEvent.Payload["paymentId"]);
-        Assert.Equal(acceptedCostEvent.Payload["power"], replayCostEvent.Payload["power"]);
-        Assert.Equal(acceptedClients.GroupClient.Snapshots.Count, replayClients.GroupClient.Snapshots.Count);
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        Assert.Equal(acceptedClients.GroupClient.Prompts.Count, replayClients.GroupClient.Prompts.Count);
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
-
-        Assert.Equal(
-            acceptedSnapshotPlayers,
-            replayClients.GroupClient.Snapshots
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-        Assert.Equal(
-            acceptedPromptPlayers,
-            replayClients.GroupClient.Prompts
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-        var replaySnapshot = SnapshotFor(replayClients, "P1");
-        Assert.Equal(acceptedSnapshot.Tick, replaySnapshot.Tick);
-        Assert.Equal(acceptedSnapshot.ActivePlayerId, replaySnapshot.ActivePlayerId);
-        Assert.Single(replaySnapshot.Stack);
-        var replayPromptActions = replayClients.GroupClient.Prompts
-            .Select(message => Assert.IsType<ActionPromptDto>(message.Payload))
-            .OrderBy(prompt => prompt.PlayerId, StringComparer.Ordinal)
-            .Select(prompt => string.Join("|", prompt.Actions))
-            .ToArray();
-        Assert.Equal(acceptedPromptActions, replayPromptActions);
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
         Assert.Equal(acceptedJournalCount, journal.Entries.Count);
 
         var conflictClients = new RecordingHubClients();
@@ -5781,7 +4964,7 @@ public sealed partial class GameHubJoinTests
             promptId = stalePromptId,
             snapshotTick = prompt.SnapshotTick.Value
         });
-        await CreateHub(staleClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
+        var originalReceipt = await CreateHub(staleClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .SubmitIntent(roomId, "P1", "intent-stale-prompt-stamp", stalePlayCard);
 
         var error = Assert.Single(staleClients.CallerClient.Errors);
@@ -5821,19 +5004,11 @@ public sealed partial class GameHubJoinTests
 
         var staleJournalCount = journal.Entries.Count;
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .SubmitIntent(roomId, "P1", "intent-stale-prompt-stamp", stalePlayCard);
 
-        var replayError = Assert.Single(replayClients.CallerClient.Errors);
-        var replayPayload = Assert.IsType<ErrorDto>(replayError.Payload);
-        Assert.Equal(ErrorCodes.PromptExpired, replayPayload.Code);
-        Assert.Equal(payload.Message, replayPayload.Message);
-        Assert.Empty(replayClients.GroupClient.EventMessages);
-        Assert.Empty(replayClients.GroupClient.Snapshots);
-        Assert.Empty(replayClients.GroupClient.Prompts);
-        Assert.Empty(replayClients.CallerClient.EventMessages);
-        Assert.Empty(replayClients.CallerClient.Snapshots);
-        Assert.Empty(replayClients.CallerClient.Prompts);
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertNoCommandPush(replayClients);
         Assert.Equal(staleJournalCount, journal.Entries.Count);
 
         var conflictClients = new RecordingHubClients();
@@ -5911,7 +5086,7 @@ public sealed partial class GameHubJoinTests
             promptId = prompt.PromptId,
             snapshotTick = staleSnapshotTick
         });
-        await CreateHub(staleClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
+        var originalReceipt = await CreateHub(staleClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .SubmitIntent(roomId, "P1", "intent-stale-snapshot-stamp", stalePlayCard);
 
         var error = Assert.Single(staleClients.CallerClient.Errors);
@@ -5951,19 +5126,11 @@ public sealed partial class GameHubJoinTests
 
         var staleJournalCount = journal.Entries.Count;
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .SubmitIntent(roomId, "P1", "intent-stale-snapshot-stamp", stalePlayCard);
 
-        var replayError = Assert.Single(replayClients.CallerClient.Errors);
-        var replayPayload = Assert.IsType<ErrorDto>(replayError.Payload);
-        Assert.Equal(ErrorCodes.PromptExpired, replayPayload.Code);
-        Assert.Equal(payload.Message, replayPayload.Message);
-        Assert.Empty(replayClients.GroupClient.EventMessages);
-        Assert.Empty(replayClients.GroupClient.Snapshots);
-        Assert.Empty(replayClients.GroupClient.Prompts);
-        Assert.Empty(replayClients.CallerClient.EventMessages);
-        Assert.Empty(replayClients.CallerClient.Snapshots);
-        Assert.Empty(replayClients.CallerClient.Prompts);
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertNoCommandPush(replayClients);
         Assert.Equal(staleJournalCount, journal.Entries.Count);
 
         var conflictClients = new RecordingHubClients();
@@ -7532,7 +6699,7 @@ public sealed partial class GameHubJoinTests
         });
         var acceptedClients = new RecordingHubClients();
 
-        await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
+        var originalReceipt = await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .SubmitIntent(roomId, "P1", "assemble-equipment-same", assembleEquipment);
 
         Assert.Empty(acceptedClients.CallerClient.Errors);
@@ -7567,15 +6734,7 @@ public sealed partial class GameHubJoinTests
         var acceptedRunePool = Assert.IsType<Dictionary<string, object?>>(acceptedP1["runePool"]);
         var acceptedPowerByTrait = Assert.IsAssignableFrom<IReadOnlyDictionary<string, int>>(acceptedRunePool["powerByTrait"]);
         Assert.DoesNotContain(RuneTrait.Red, acceptedPowerByTrait.Keys);
-        var acceptedSnapshotPlayers = acceptedClients.GroupClient.Snapshots
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptPlayers = acceptedClients.GroupClient.Prompts
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptActions = acceptedClients.GroupClient.Prompts
+        acceptedClients.GroupClient.Prompts
             .Select(message => Assert.IsType<ActionPromptDto>(message.Payload))
             .OrderBy(prompt => prompt.PlayerId, StringComparer.Ordinal)
             .Select(prompt => string.Join("|", prompt.Actions))
@@ -7601,71 +6760,12 @@ public sealed partial class GameHubJoinTests
         Assert.False(rawCommand.TryGetProperty("clientNote", out _));
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " P1 ")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " P1 ")
             .SubmitIntent(roomId, " P1 ", "assemble-equipment-same", assembleEquipment);
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        var replayMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.EVENTS, replayMessage.Type);
-        Assert.Equal("P1", replayMessage.PlayerId);
-        Assert.Equal(acceptedMessage.ServerTick, replayMessage.ServerTick);
-        AssertProtocolDefaults(replayMessage);
-        var replayEvents = EventsFor(replayClients);
-        Assert.Equal(
-            acceptedEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
-            replayEvents.Select(gameEvent => gameEvent.Kind).ToArray());
-        var replayRecycleEvent = Assert.Single(replayEvents, gameEvent => string.Equals(gameEvent.Kind, "RUNE_RECYCLED", StringComparison.Ordinal));
-        Assert.Equal(acceptedRecycleEvent.Payload["paymentWindow"], replayRecycleEvent.Payload["paymentWindow"]);
-        Assert.Equal(acceptedRecycleEvent.Payload["paymentId"], replayRecycleEvent.Payload["paymentId"]);
-        var replayCostEvent = Assert.Single(replayEvents, gameEvent => string.Equals(gameEvent.Kind, "COST_PAID", StringComparison.Ordinal));
-        Assert.Equal(acceptedCostEvent.Payload["paymentWindow"], replayCostEvent.Payload["paymentWindow"]);
-        Assert.Equal(acceptedCostEvent.Payload["paymentId"], replayCostEvent.Payload["paymentId"]);
-        Assert.Equal(acceptedPaymentResourceActions, Assert.IsType<string[]>(replayCostEvent.Payload["paymentResourceActions"]));
-        var replayAttachEvent = Assert.Single(replayEvents, gameEvent => string.Equals(gameEvent.Kind, "STACK_ITEM_ADDED", StringComparison.Ordinal));
-        Assert.Equal(acceptedAttachEvent.Payload["sourceObjectId"], replayAttachEvent.Payload["sourceObjectId"]);
-        Assert.Equal(Assert.IsType<string[]>(acceptedAttachEvent.Payload["targetObjectIds"]), Assert.IsType<string[]>(replayAttachEvent.Payload["targetObjectIds"]));
-        Assert.Equal(acceptedClients.GroupClient.Snapshots.Count, replayClients.GroupClient.Snapshots.Count);
-        Assert.Equal(acceptedClients.GroupClient.Prompts.Count, replayClients.GroupClient.Prompts.Count);
-        Assert.Equal(
-            acceptedSnapshotPlayers,
-            replayClients.GroupClient.Snapshots
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-        Assert.Equal(
-            acceptedPromptPlayers,
-            replayClients.GroupClient.Prompts
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
-
-        var replayPromptActions = replayClients.GroupClient.Prompts
-            .Select(message => Assert.IsType<ActionPromptDto>(message.Payload))
-            .OrderBy(prompt => prompt.PlayerId, StringComparer.Ordinal)
-            .Select(prompt => string.Join("|", prompt.Actions))
-            .ToArray();
-        Assert.Equal(acceptedPromptActions, replayPromptActions);
-        var replaySnapshot = SnapshotFor(replayClients, "P1");
-        Assert.Equal(acceptedSnapshot.Tick, replaySnapshot.Tick);
-        Assert.Equal(acceptedSnapshot.ActivePlayerId, replaySnapshot.ActivePlayerId);
-        var replayP1 = PlayerView(replaySnapshot, "P1");
-        var replayZones = ZoneView(replayP1);
-        Assert.DoesNotContain(paymentRuneObjectId, StringList(replayZones["base"]));
-        Assert.Equal(acceptedP1Zones["runeDeckCount"], replayZones["runeDeckCount"]);
-        var replayObjects = Assert.IsType<Dictionary<string, object?>>(replayP1["objects"]);
-        var replayEquipment = Assert.IsType<Dictionary<string, object?>>(replayObjects[equipmentObjectId]);
-        Assert.Equal(acceptedEquipment["attachedToObjectId"], replayEquipment["attachedToObjectId"]);
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
         Assert.Equal(acceptedJournalCount, journal.Entries.Count);
 
         var conflictClients = new RecordingHubClients();
@@ -8605,7 +7705,7 @@ public sealed partial class GameHubJoinTests
             """).RootElement.Clone();
         var acceptedClients = new RecordingHubClients();
 
-        await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
+        var originalReceipt = await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .SubmitIntent(roomId, "P1", "declare-battle-same", declareBattle);
 
         Assert.Empty(acceptedClients.CallerClient.Errors);
@@ -8627,14 +7727,6 @@ public sealed partial class GameHubJoinTests
         var acceptedP2Graveyard = StringList(acceptedP2Zones["graveyard"]).ToArray();
         Assert.DoesNotContain("P2-BATTLE-DEFENDER-001", acceptedP2Battlefields);
         Assert.Contains("P2-BATTLE-DEFENDER-001", acceptedP2Graveyard);
-        var acceptedSnapshotPlayers = acceptedClients.GroupClient.Snapshots
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptPlayers = acceptedClients.GroupClient.Prompts
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
         var acceptedJournalCount = journal.Entries.Count;
         Assert.Equal(seededJournalCount + 1, acceptedJournalCount);
         var declareBattleEntry = Assert.Single(journal.Entries, entry =>
@@ -8667,57 +7759,12 @@ public sealed partial class GameHubJoinTests
         Assert.False(rawCommand.TryGetProperty("clientNote", out _));
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " P1 ")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " P1 ")
             .SubmitIntent(roomId, " P1 ", "declare-battle-same", declareBattle);
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        var replayMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.EVENTS, replayMessage.Type);
-        Assert.Equal("P1", replayMessage.PlayerId);
-        Assert.Equal(acceptedMessage.ServerTick, replayMessage.ServerTick);
-        AssertProtocolDefaults(replayMessage);
-        var replayEvents = EventsFor(replayClients);
-        Assert.Equal(
-            acceptedEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
-            replayEvents.Select(gameEvent => gameEvent.Kind).ToArray());
-        Assert.Equal(acceptedClients.GroupClient.Snapshots.Count, replayClients.GroupClient.Snapshots.Count);
-        Assert.Equal(acceptedClients.GroupClient.Prompts.Count, replayClients.GroupClient.Prompts.Count);
-        Assert.Equal(
-            acceptedSnapshotPlayers,
-            replayClients.GroupClient.Snapshots
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-        Assert.Equal(
-            acceptedPromptPlayers,
-            replayClients.GroupClient.Prompts
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
-
-        var replaySnapshot = SnapshotFor(replayClients, "P1");
-        Assert.Equal(acceptedSnapshot.Tick, replaySnapshot.Tick);
-        Assert.Empty(replaySnapshot.Stack);
-        Assert.Equal(
-            acceptedP1Battlefields,
-            StringList(ZoneView(PlayerView(replaySnapshot, "P1"))["battlefields"]).ToArray());
-        Assert.Equal(
-            acceptedP2Battlefields,
-            StringList(ZoneView(PlayerView(replaySnapshot, "P2"))["battlefields"]).ToArray());
-        Assert.Equal(
-            acceptedP2Graveyard,
-            StringList(ZoneView(PlayerView(replaySnapshot, "P2"))["graveyard"]).ToArray());
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
         Assert.Equal(acceptedJournalCount, journal.Entries.Count);
 
         var conflictClients = new RecordingHubClients();
@@ -10851,7 +9898,7 @@ public sealed partial class GameHubJoinTests
             """).RootElement.Clone();
         var acceptedClients = new RecordingHubClients();
 
-        await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
+        var originalReceipt = await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .SubmitIntent(roomId, "P1", "move-unit-same", move);
 
         Assert.Empty(acceptedClients.CallerClient.Errors);
@@ -10868,14 +9915,6 @@ public sealed partial class GameHubJoinTests
         var acceptedP1Zones = ZoneView(PlayerView(acceptedSnapshot, "P1"));
         var acceptedBattlefields = StringList(acceptedP1Zones["battlefields"]).ToArray();
         Assert.Equal(["P1-BATTLEFIELD-WIND-HILL", "P1-BATTLEFIELD-WIND-RUNNER"], acceptedBattlefields);
-        var acceptedSnapshotPlayers = acceptedClients.GroupClient.Snapshots
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptPlayers = acceptedClients.GroupClient.Prompts
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
         var acceptedJournalCount = journal.Entries.Count;
         Assert.Equal(seededJournalCount + 1, acceptedJournalCount);
         var moveEntry = Assert.Single(journal.Entries, entry =>
@@ -10898,55 +9937,12 @@ public sealed partial class GameHubJoinTests
         Assert.False(rawCommand.TryGetProperty("clientNote", out _));
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " P1 ")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " P1 ")
             .SubmitIntent(roomId, " P1 ", "move-unit-same", move);
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        var replayMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.EVENTS, replayMessage.Type);
-        Assert.Equal("P1", replayMessage.PlayerId);
-        Assert.Equal(acceptedMessage.ServerTick, replayMessage.ServerTick);
-        AssertProtocolDefaults(replayMessage);
-        var replayEvents = EventsFor(replayClients);
-        Assert.Equal(
-            acceptedEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
-            replayEvents.Select(gameEvent => gameEvent.Kind).ToArray());
-        var replayMoveEvent = Assert.Single(replayEvents, gameEvent => string.Equals(gameEvent.Kind, "UNIT_MOVED_TO_BATTLEFIELD", StringComparison.Ordinal));
-        Assert.Equal(acceptedMoveEvent.Payload["movementKeyword"], replayMoveEvent.Payload["movementKeyword"]);
-        Assert.Equal(acceptedMoveEvent.Payload["origin"], replayMoveEvent.Payload["origin"]);
-        Assert.Equal(acceptedMoveEvent.Payload["destination"], replayMoveEvent.Payload["destination"]);
-        Assert.Equal(acceptedClients.GroupClient.Snapshots.Count, replayClients.GroupClient.Snapshots.Count);
-        Assert.Equal(acceptedClients.GroupClient.Prompts.Count, replayClients.GroupClient.Prompts.Count);
-        Assert.Equal(
-            acceptedSnapshotPlayers,
-            replayClients.GroupClient.Snapshots
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-        Assert.Equal(
-            acceptedPromptPlayers,
-            replayClients.GroupClient.Prompts
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
-
-        var replaySnapshot = SnapshotFor(replayClients, "P1");
-        Assert.Equal(acceptedSnapshot.Tick, replaySnapshot.Tick);
-        Assert.Equal(acceptedSnapshot.ActivePlayerId, replaySnapshot.ActivePlayerId);
-        Assert.Equal(
-            acceptedBattlefields,
-            StringList(ZoneView(PlayerView(replaySnapshot, "P1"))["battlefields"]).ToArray());
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
         Assert.Equal(acceptedJournalCount, journal.Entries.Count);
 
         var conflictClients = new RecordingHubClients();
@@ -11494,7 +10490,7 @@ public sealed partial class GameHubJoinTests
             """).RootElement.Clone();
         var acceptedClients = new RecordingHubClients();
 
-        await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
+        var originalReceipt = await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .SubmitIntent(roomId, "P1", "activate-ability-same", activateAbility);
 
         Assert.Empty(acceptedClients.CallerClient.Errors);
@@ -11514,15 +10510,7 @@ public sealed partial class GameHubJoinTests
         var acceptedObjects = Assert.IsType<Dictionary<string, object?>>(acceptedP1["objects"]);
         var acceptedUnit = Assert.IsType<Dictionary<string, object?>>(acceptedObjects["P1-BATTLEFIELD-EXPERIENCE-UNIT"]);
         Assert.True(Assert.IsType<bool>(acceptedUnit["isExhausted"]));
-        var acceptedSnapshotPlayers = acceptedClients.GroupClient.Snapshots
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptPlayers = acceptedClients.GroupClient.Prompts
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptActions = acceptedClients.GroupClient.Prompts
+        acceptedClients.GroupClient.Prompts
             .Select(message => Assert.IsType<ActionPromptDto>(message.Payload))
             .OrderBy(prompt => prompt.PlayerId, StringComparer.Ordinal)
             .Select(prompt => string.Join("|", prompt.Actions))
@@ -11543,63 +10531,12 @@ public sealed partial class GameHubJoinTests
         Assert.False(rawCommand.TryGetProperty("clientNote", out _));
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " P1 ")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " P1 ")
             .SubmitIntent(roomId, " P1 ", "activate-ability-same", activateAbility);
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        var replayMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.EVENTS, replayMessage.Type);
-        Assert.Equal("P1", replayMessage.PlayerId);
-        Assert.Equal(acceptedMessage.ServerTick, replayMessage.ServerTick);
-        AssertProtocolDefaults(replayMessage);
-        var replayEvents = EventsFor(replayClients);
-        Assert.Equal(
-            acceptedEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
-            replayEvents.Select(gameEvent => gameEvent.Kind).ToArray());
-        var replayAbilityEvent = Assert.Single(replayEvents, gameEvent => string.Equals(gameEvent.Kind, "ABILITY_ACTIVATED", StringComparison.Ordinal));
-        Assert.Equal(acceptedAbilityEvent.Payload["sourceObjectId"], replayAbilityEvent.Payload["sourceObjectId"]);
-        Assert.Equal(acceptedAbilityEvent.Payload["abilityId"], replayAbilityEvent.Payload["abilityId"]);
-        var replayStackEvent = Assert.Single(replayEvents, gameEvent => string.Equals(gameEvent.Kind, "STACK_ITEM_ADDED", StringComparison.Ordinal));
-        Assert.Equal(acceptedStackEvent.Payload["stackItemId"], replayStackEvent.Payload["stackItemId"]);
-        Assert.Equal(acceptedClients.GroupClient.Snapshots.Count, replayClients.GroupClient.Snapshots.Count);
-        Assert.Equal(acceptedClients.GroupClient.Prompts.Count, replayClients.GroupClient.Prompts.Count);
-        Assert.Equal(
-            acceptedSnapshotPlayers,
-            replayClients.GroupClient.Snapshots
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-        Assert.Equal(
-            acceptedPromptPlayers,
-            replayClients.GroupClient.Prompts
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-        var replayPromptActions = replayClients.GroupClient.Prompts
-            .Select(message => Assert.IsType<ActionPromptDto>(message.Payload))
-            .OrderBy(prompt => prompt.PlayerId, StringComparer.Ordinal)
-            .Select(prompt => string.Join("|", prompt.Actions))
-            .ToArray();
-        Assert.Equal(acceptedPromptActions, replayPromptActions);
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
-
-        var replaySnapshot = SnapshotFor(replayClients, "P1");
-        Assert.Equal(acceptedSnapshot.Tick, replaySnapshot.Tick);
-        Assert.Equal(acceptedSnapshot.ActivePlayerId, replaySnapshot.ActivePlayerId);
-        var replayP1 = PlayerView(replaySnapshot, "P1");
-        var replayObjects = Assert.IsType<Dictionary<string, object?>>(replayP1["objects"]);
-        var replayUnit = Assert.IsType<Dictionary<string, object?>>(replayObjects["P1-BATTLEFIELD-EXPERIENCE-UNIT"]);
-        Assert.Equal(acceptedUnit["isExhausted"], replayUnit["isExhausted"]);
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
         Assert.Equal(acceptedJournalCount, journal.Entries.Count);
 
         var conflictClients = new RecordingHubClients();
@@ -13153,7 +12090,7 @@ public sealed partial class GameHubJoinTests
             """).RootElement.Clone();
         var acceptedClients = new RecordingHubClients();
 
-        await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
+        var originalReceipt = await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .SubmitIntent(roomId, "P1", "hide-card-same", hideCard);
 
         Assert.Empty(acceptedClients.CallerClient.Errors);
@@ -13183,15 +12120,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(0, Assert.IsType<int>(acceptedRunePool["mana"]));
         Assert.Null(acceptedSnapshot.Timing["winnerPlayerId"]);
         Assert.Equal(MatchStatuses.InProgress, acceptedSnapshot.Timing["roomStatus"]);
-        var acceptedSnapshotPlayers = acceptedClients.GroupClient.Snapshots
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptPlayers = acceptedClients.GroupClient.Prompts
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptActions = acceptedClients.GroupClient.Prompts
+        acceptedClients.GroupClient.Prompts
             .Select(message => Assert.IsType<ActionPromptDto>(message.Payload))
             .OrderBy(prompt => prompt.PlayerId, StringComparer.Ordinal)
             .Select(prompt => string.Join("|", prompt.Actions))
@@ -13218,69 +12147,12 @@ public sealed partial class GameHubJoinTests
         Assert.False(rawCommand.TryGetProperty("clientNote", out _));
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " P1 ")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " P1 ")
             .SubmitIntent(roomId, " P1 ", "hide-card-same", hideCard);
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        var replayMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.EVENTS, replayMessage.Type);
-        Assert.Equal("P1", replayMessage.PlayerId);
-        Assert.Equal(acceptedMessage.ServerTick, replayMessage.ServerTick);
-        AssertProtocolDefaults(replayMessage);
-        var replayEvents = EventsFor(replayClients);
-        Assert.Equal(
-            acceptedEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
-            replayEvents.Select(gameEvent => gameEvent.Kind).ToArray());
-        Assert.DoesNotContain(replayEvents, e => e.Kind == "BATTLEFIELD_TRIGGER_RESOLVED");
-        var replayPaid = Assert.Single(replayEvents, e => e.Kind == "COST_PAID");
-        Assert.Equal(paid.Payload["paymentId"], replayPaid.Payload["paymentId"]);
-        Assert.Equal(paid.Payload["power"], replayPaid.Payload["power"]);
-        var replayHideEvent = Assert.Single(replayEvents, gameEvent =>
-            string.Equals(gameEvent.Kind, "CARD_HIDDEN", StringComparison.Ordinal));
-        Assert.Equal(acceptedHideEvent.Payload["destinationZone"], replayHideEvent.Payload["destinationZone"]);
-        Assert.Equal(acceptedHideEvent.Payload["battlefieldObjectId"], replayHideEvent.Payload["battlefieldObjectId"]);
-        Assert.Equal(acceptedClients.GroupClient.Snapshots.Count, replayClients.GroupClient.Snapshots.Count);
-        Assert.Equal(acceptedClients.GroupClient.Prompts.Count, replayClients.GroupClient.Prompts.Count);
-        Assert.Equal(
-            acceptedSnapshotPlayers,
-            replayClients.GroupClient.Snapshots
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-        Assert.Equal(
-            acceptedPromptPlayers,
-            replayClients.GroupClient.Prompts
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
-
-        var replayPromptActions = replayClients.GroupClient.Prompts
-            .Select(message => Assert.IsType<ActionPromptDto>(message.Payload))
-            .OrderBy(prompt => prompt.PlayerId, StringComparer.Ordinal)
-            .Select(prompt => string.Join("|", prompt.Actions))
-            .ToArray();
-        Assert.Equal(acceptedPromptActions, replayPromptActions);
-        var replaySnapshot = SnapshotFor(replayClients, "P1");
-        Assert.Equal(acceptedSnapshot.Tick, replaySnapshot.Tick);
-        Assert.Equal(acceptedSnapshot.ActivePlayerId, replaySnapshot.ActivePlayerId);
-        var replayP1 = PlayerView(replaySnapshot, "P1");
-        var replayZones = ZoneView(replayP1);
-        Assert.Empty(StringList(replayZones["hand"]));
-        Assert.Equal(acceptedBattlefields, StringList(replayZones["battlefields"]).ToArray());
-        var replayObjects = Assert.IsType<Dictionary<string, object?>>(replayP1["objects"]);
-        var replayHiddenObject = Assert.IsType<Dictionary<string, object?>>(replayObjects["P1-STANDBY-BANDLE-TEEMO"]);
-        Assert.Equal(acceptedHiddenObject["isFaceDown"], replayHiddenObject["isFaceDown"]);
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
         Assert.Equal(acceptedJournalCount, journal.Entries.Count);
 
         var conflictClients = new RecordingHubClients();
@@ -15747,7 +14619,7 @@ public sealed partial class GameHubJoinTests
         });
         var acceptedClients = new RecordingHubClients();
 
-        await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
+        var originalReceipt = await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .SubmitIntent(roomId, "P1", "reveal-card-same", revealCard);
 
         Assert.Empty(acceptedClients.CallerClient.Errors);
@@ -15773,15 +14645,7 @@ public sealed partial class GameHubJoinTests
             .Select(stackItem => $"{stackItem["sourceObjectId"]}|{stackItem["cardNo"]}")
             .ToArray();
         Assert.Contains("P1-FACEDOWN-OGN-TEEMO-PURPLE|OGN·197/298", acceptedStackSignature);
-        var acceptedSnapshotPlayers = acceptedClients.GroupClient.Snapshots
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptPlayers = acceptedClients.GroupClient.Prompts
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptActions = acceptedClients.GroupClient.Prompts
+        acceptedClients.GroupClient.Prompts
             .Select(message => Assert.IsType<ActionPromptDto>(message.Payload))
             .OrderBy(prompt => prompt.PlayerId, StringComparer.Ordinal)
             .Select(prompt => string.Join("|", prompt.Actions))
@@ -15815,69 +14679,12 @@ public sealed partial class GameHubJoinTests
         Assert.False(rawCommand.TryGetProperty("clientNote", out _));
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " P1 ")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " P1 ")
             .SubmitIntent(roomId, " P1 ", "reveal-card-same", revealCard);
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        Assert.Empty(replayClients.CallerClient.EventMessages);
-        Assert.Empty(replayClients.CallerClient.Snapshots);
-        Assert.Empty(replayClients.CallerClient.Prompts);
-        var replayMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.EVENTS, replayMessage.Type);
-        Assert.Equal("P1", replayMessage.PlayerId);
-        Assert.Equal(acceptedMessage.ServerTick, replayMessage.ServerTick);
-        AssertProtocolDefaults(replayMessage);
-        var replayEvents = EventsFor(replayClients);
-        Assert.Equal(
-            acceptedEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
-            replayEvents.Select(gameEvent => gameEvent.Kind).ToArray());
-        var replayRevealEvent = Assert.Single(replayEvents, gameEvent => string.Equals(gameEvent.Kind, "CARD_REVEALED", StringComparison.Ordinal));
-        Assert.Equal(acceptedRevealEvent.Payload["playerId"], replayRevealEvent.Payload["playerId"]);
-        Assert.Equal(acceptedRevealEvent.Payload["sourceObjectId"], replayRevealEvent.Payload["sourceObjectId"]);
-        Assert.Equal(acceptedRevealEvent.Payload["cardNo"], replayRevealEvent.Payload["cardNo"]);
-        var replayStackEvent = Assert.Single(replayEvents, gameEvent => string.Equals(gameEvent.Kind, "PERMANENT_CONFIRMED", StringComparison.Ordinal));
-        Assert.Equal(acceptedStackEvent.Payload["sourceObjectId"], replayStackEvent.Payload["sourceObjectId"]);
-        Assert.Equal(acceptedStackEvent.Payload["cardNo"], replayStackEvent.Payload["cardNo"]);
-        Assert.Equal(acceptedClients.GroupClient.Snapshots.Count, replayClients.GroupClient.Snapshots.Count);
-        Assert.Equal(acceptedClients.GroupClient.Prompts.Count, replayClients.GroupClient.Prompts.Count);
-        Assert.Equal(
-            acceptedSnapshotPlayers,
-            replayClients.GroupClient.Snapshots
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-        Assert.Equal(
-            acceptedPromptPlayers,
-            replayClients.GroupClient.Prompts
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
-
-        var replayPromptActions = replayClients.GroupClient.Prompts
-            .Select(message => Assert.IsType<ActionPromptDto>(message.Payload))
-            .OrderBy(prompt => prompt.PlayerId, StringComparer.Ordinal)
-            .Select(prompt => string.Join("|", prompt.Actions))
-            .ToArray();
-        Assert.Equal(acceptedPromptActions, replayPromptActions);
-        var replaySnapshot = SnapshotFor(replayClients, "P1");
-        Assert.Equal(acceptedSnapshot.Tick, replaySnapshot.Tick);
-        Assert.Equal(acceptedSnapshot.ActivePlayerId, replaySnapshot.ActivePlayerId);
-        var replayStackSignature = replaySnapshot.Stack
-            .Select(stackItem => Assert.IsType<Dictionary<string, object?>>(stackItem))
-            .Select(stackItem => $"{stackItem["sourceObjectId"]}|{stackItem["cardNo"]}")
-            .ToArray();
-        Assert.Equal(acceptedStackSignature, replayStackSignature);
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
         Assert.Equal(acceptedJournalCount, journal.Entries.Count);
 
         var conflictClients = new RecordingHubClients();
@@ -16305,7 +15112,7 @@ public sealed partial class GameHubJoinTests
             """).RootElement.Clone();
         var acceptedClients = new RecordingHubClients();
 
-        await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
+        var originalReceipt = await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .SubmitIntent(roomId, "P1", "legend-act-same", legendAct);
 
         Assert.Empty(acceptedClients.CallerClient.Errors);
@@ -16324,7 +15131,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal("P1-LEGEND-POPPY", acceptedExhaustEvent.Payload["sourceObjectId"]);
         Assert.Equal("LEGEND_SPEND_3_EXPERIENCE_EXHAUST_DRAW", acceptedExhaustEvent.Payload["abilityId"]);
         Assert.DoesNotContain(acceptedEvents, gameEvent => gameEvent.Kind == "CARD_DRAWN");
-        var acceptedStackEvent = Assert.Single(acceptedEvents, gameEvent => gameEvent.Kind == "STACK_ITEM_ADDED");
+        Assert.Single(acceptedEvents, gameEvent => gameEvent.Kind == "STACK_ITEM_ADDED");
         Assert.Equal(2, acceptedClients.GroupClient.Snapshots.Count);
         Assert.Equal(2, acceptedClients.GroupClient.Prompts.Count);
         var acceptedSnapshot = SnapshotFor(acceptedClients, "P1");
@@ -16336,15 +15143,7 @@ public sealed partial class GameHubJoinTests
         var acceptedObjects = Assert.IsType<Dictionary<string, object?>>(acceptedP1["objects"]);
         var acceptedLegend = Assert.IsType<Dictionary<string, object?>>(acceptedObjects["P1-LEGEND-POPPY"]);
         Assert.True(Assert.IsType<bool>(acceptedLegend["isExhausted"]));
-        var acceptedSnapshotPlayers = acceptedClients.GroupClient.Snapshots
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptPlayers = acceptedClients.GroupClient.Prompts
-            .Select(message => message.PlayerId)
-            .OrderBy(playerId => playerId, StringComparer.Ordinal)
-            .ToArray();
-        var acceptedPromptActions = acceptedClients.GroupClient.Prompts
+        acceptedClients.GroupClient.Prompts
             .Select(message => Assert.IsType<ActionPromptDto>(message.Payload))
             .OrderBy(prompt => prompt.PlayerId, StringComparer.Ordinal)
             .Select(prompt => string.Join("|", prompt.Actions))
@@ -16371,74 +15170,12 @@ public sealed partial class GameHubJoinTests
         Assert.False(rawCommand.TryGetProperty("clientNote", out _));
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " P1 ")
+        var retryReceipt = await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " P1 ")
             .SubmitIntent(roomId, " P1 ", "legend-act-same", legendAct);
 
-        Assert.Empty(replayClients.CallerClient.Errors);
-        var replayMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.EVENTS, replayMessage.Type);
-        Assert.Equal("P1", replayMessage.PlayerId);
-        Assert.Equal(acceptedMessage.ServerTick, replayMessage.ServerTick);
-        AssertProtocolDefaults(replayMessage);
-        var replayEvents = EventsFor(replayClients);
-        Assert.Equal(
-            acceptedEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
-            replayEvents.Select(gameEvent => gameEvent.Kind).ToArray());
-        var replayLegendEvent = Assert.Single(replayEvents, gameEvent => string.Equals(gameEvent.Kind, "LEGEND_ABILITY_ACTIVATED", StringComparison.Ordinal));
-        Assert.Equal(acceptedLegendEvent.Payload["sourceObjectId"], replayLegendEvent.Payload["sourceObjectId"]);
-        Assert.Equal(acceptedLegendEvent.Payload["abilityId"], replayLegendEvent.Payload["abilityId"]);
-        var replayExperienceEvent = Assert.Single(replayEvents, gameEvent => string.Equals(gameEvent.Kind, "EXPERIENCE_SPENT", StringComparison.Ordinal));
-        Assert.Equal(acceptedExperienceEvent.Payload["amount"], replayExperienceEvent.Payload["amount"]);
-        Assert.Equal(acceptedExperienceEvent.Payload["remainingExperience"], replayExperienceEvent.Payload["remainingExperience"]);
-        var replayExhaustEvent = Assert.Single(replayEvents, gameEvent => string.Equals(gameEvent.Kind, "LEGEND_EXHAUSTED", StringComparison.Ordinal));
-        Assert.Equal(acceptedExhaustEvent.Payload["sourceObjectId"], replayExhaustEvent.Payload["sourceObjectId"]);
-        Assert.Equal(acceptedExhaustEvent.Payload["abilityId"], replayExhaustEvent.Payload["abilityId"]);
-        Assert.DoesNotContain(replayEvents, gameEvent => gameEvent.Kind == "CARD_DRAWN");
-        var replayStackEvent = Assert.Single(replayEvents, gameEvent => gameEvent.Kind == "STACK_ITEM_ADDED");
-        Assert.Equal(acceptedStackEvent.Payload["stackItemId"], replayStackEvent.Payload["stackItemId"]);
-        Assert.Equal(acceptedClients.GroupClient.Snapshots.Count, replayClients.GroupClient.Snapshots.Count);
-        Assert.Equal(acceptedClients.GroupClient.Prompts.Count, replayClients.GroupClient.Prompts.Count);
-        Assert.Equal(
-            acceptedSnapshotPlayers,
-            replayClients.GroupClient.Snapshots
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-        Assert.Equal(
-            acceptedPromptPlayers,
-            replayClients.GroupClient.Prompts
-                .Select(message => message.PlayerId)
-                .OrderBy(playerId => playerId, StringComparer.Ordinal)
-                .ToArray());
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
-
-        var replayPromptActions = replayClients.GroupClient.Prompts
-            .Select(message => Assert.IsType<ActionPromptDto>(message.Payload))
-            .OrderBy(prompt => prompt.PlayerId, StringComparer.Ordinal)
-            .Select(prompt => string.Join("|", prompt.Actions))
-            .ToArray();
-        Assert.Equal(acceptedPromptActions, replayPromptActions);
-        var replaySnapshot = SnapshotFor(replayClients, "P1");
-        Assert.Equal(acceptedSnapshot.Tick, replaySnapshot.Tick);
-        Assert.Equal(acceptedSnapshot.ActivePlayerId, replaySnapshot.ActivePlayerId);
-        var replayP1 = PlayerView(replaySnapshot, "P1");
-        Assert.Equal(acceptedP1["experience"], replayP1["experience"]);
-        var replayZones = ZoneView(replayP1);
-        Assert.Equal(acceptedZones["mainDeckCount"], replayZones["mainDeckCount"]);
-        Assert.Equal(StringList(acceptedZones["hand"]), StringList(replayZones["hand"]));
-        var replayObjects = Assert.IsType<Dictionary<string, object?>>(replayP1["objects"]);
-        var replayLegend = Assert.IsType<Dictionary<string, object?>>(replayObjects["P1-LEGEND-POPPY"]);
-        Assert.Equal(acceptedLegend["isExhausted"], replayLegend["isExhausted"]);
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(retryReceipt));
+        AssertOriginalProtocol(acceptedClients);
+        AssertNoCommandPush(replayClients);
         Assert.Equal(acceptedJournalCount, journal.Entries.Count);
 
         var conflictClients = new RecordingHubClients();
@@ -18015,6 +16752,35 @@ public sealed partial class GameHubJoinTests
     private static Dictionary<string, object?> PlayerView(SnapshotDto snapshot, string playerId)
     {
         return Assert.IsType<Dictionary<string, object?>>(snapshot.Players[playerId]);
+    }
+
+    private static void AssertOriginalProtocol(RecordingHubClients clients)
+    {
+        var group = clients.GroupClient;
+        AssertProtocolDefaults(Assert.Single(group.EventMessages));
+        Assert.NotEmpty(group.Snapshots);
+        Assert.All(group.Snapshots, message =>
+        {
+            Assert.Equal(MessageType.SNAPSHOT, message.Type);
+            AssertProtocolDefaults(message);
+        });
+        Assert.NotEmpty(group.Prompts);
+        Assert.All(group.Prompts, message =>
+        {
+            Assert.Equal(MessageType.PROMPT, message.Type);
+            AssertProtocolDefaults(message);
+        });
+    }
+
+    private static void AssertNoCommandPush(RecordingHubClients clients)
+    {
+        Assert.Empty(clients.CallerClient.Errors);
+        foreach (var client in new[] { clients.GroupClient, clients.CallerClient })
+        {
+            Assert.Empty(client.AllEventMessages);
+            Assert.Empty(client.Snapshots);
+            Assert.Empty(client.Prompts);
+        }
     }
 
     private static void AssertProtocolDefaults(WsServerMessage message)

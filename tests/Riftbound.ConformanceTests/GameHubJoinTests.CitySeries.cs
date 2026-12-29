@@ -96,6 +96,48 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
+    public async Task CitySeriesSecondGameReadyRejectionsSurviveBothFieldChoicesAndRestart()
+    {
+        var run = await CityRun.Create(OpeningRules.S5CityMode2, practice: false, bestOf: 3);
+        var (deck, reserve) = await CityDeck();
+        await ChooseCitySeriesOrder(run, "alice");
+        foreach (var player in new[] { "alice", run.Other })
+        {
+            await run.Act(player, CityCommand(deck, reserve));
+            await run.Act(player, new ChooseSeriesBattlefieldCommand(deck.Battlefields[0]));
+        }
+        await run.Act("alice", new ReadyCommand());
+        await run.Act(run.Other, new ReadyCommand());
+        await run.Act(run.Other, new SurrenderCommand());
+        Assert.Equal(2, run.Live.SnapshotFor("alice").Series!.GameNumber);
+
+        var raw = CityRaw(new ReadyCommand());
+        var beforeOrder = await run.Live.ReadyAsync("alice", "order", raw, default);
+        await ChooseCitySeriesOrder(run, run.Other);
+        var beforeOwnField = await run.Live.ReadyAsync("alice", "own", raw, default);
+        await run.Act("alice", new ChooseSeriesBattlefieldCommand(deck.Battlefields[1]));
+        var beforeOtherField = await run.Live.ReadyAsync("alice", "other", raw, default);
+        await run.Act(run.Other, new ChooseSeriesBattlefieldCommand(deck.Battlefields[1]));
+        await run.Act(run.Other, new ReadyCommand());
+        await run.Cold();
+
+        var count = run.Journal.Entries.Count;
+        foreach (var (id, first) in new[] { ("order", beforeOrder), ("own", beforeOwnField), ("other", beforeOtherField) })
+        {
+            Assert.Equal(ErrorCodes.PhaseNotAllowed, first.ErrorCode);
+            var retry = await run.Live.ReadyAsync("alice", id, raw, default);
+            Assert.True(retry.IsDuplicate);
+            Assert.False(retry.Accepted);
+            Assert.Equal((first.ServerTick, first.ErrorCode, first.ErrorMessage), (retry.ServerTick, retry.ErrorCode, retry.ErrorMessage));
+        }
+        Assert.Equal(count, run.Journal.Entries.Count);
+        Assert.Equal(MatchStatuses.Seating, run.Live.Status);
+        await run.Act("alice", new ReadyCommand());
+        Assert.Equal(MatchPhases.Mulligan, run.State.Phase);
+        await run.Cold();
+    }
+
+    [Fact]
     public async Task CitySeriesSwapsFromTheRegisteredDeckAndResumesAnUnrevealedOpening()
     {
         var run = await CityRun.Create(OpeningRules.S5CityMode2, practice: false, bestOf: 3);

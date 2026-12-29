@@ -1712,6 +1712,9 @@ public sealed partial record ResolutionResult(
     string? ErrorCode = null)
 {
     internal long? TimelineTick { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ReceiptSummary? RestoredReceipt { get; init; }
+    public sealed record ReceiptSummary(int SnapshotCount, int PromptCount, long? Step, string[] EventKinds);
     public long ServerTick => TimelineTick ?? State.Tick;
     public bool IsDuplicate { get; init; }
     public bool SuppressDuplicateReplay { get; init; }
@@ -6119,7 +6122,8 @@ public sealed partial class MatchSession : IMatchSession
         TimeProvider? timeProvider = null,
         MatchClockDto? restoredClock = null,
         IReadOnlyList<string>? enteredMatchmakingSeats = null,
-        IReadOnlyDictionary<string, long>? restoredRankedPlayerElapsedTicks = null)
+        IReadOnlyDictionary<string, long>? restoredRankedPlayerElapsedTicks = null,
+        MatchSession? replayed = null)
     {
         this.timeProvider = timeProvider ?? (restoredClock is null ? null : TimeProvider.System);
         RuleInputIdentity.RequireCurrentState(restoredState);
@@ -6195,6 +6199,20 @@ public sealed partial class MatchSession : IMatchSession
             var restoredCache = command.CommandType == TournamentGameLossDecision.CommandType ? tournamentDecisions : intentCache;
             var restoredKey = command.CommandType == TournamentGameLossDecision.CommandType
                 ? command.ClientIntentId : $"{command.PlayerId}:{command.ClientIntentId}";
+            // Copy only the caller's receipt from the verified replay, never the old board or event payloads.
+            if (command.CommandType != TournamentGameLossDecision.CommandType
+                && replayed is not null && replayed.intentCache.TryGetValue(restoredKey, out var cached))
+            {
+                var original = cached.Result;
+                var batch = original.EventMessages.FirstOrDefault(m => m.PlayerId == command.PlayerId);
+                var kinds = batch?.Payload is IReadOnlyList<GameEvent> visible ? visible.Select(e => e.Kind).ToArray() : [];
+                result = result with
+                {
+                    IsDuplicate = true,
+                    TimelineTick = command.CompletedTick,
+                    RestoredReceipt = new(original.Snapshots.Count, original.Prompts.Count, batch?.EventPosition?.Step, kinds)
+                };
+            }
             restoredCache[restoredKey] = new CachedResolution(
                 command.CommandType,
                 InputFingerprint(command.RawCommand, command.TypedCommand ?? TypedCommandInput.Parameterless(command.CommandType)),
@@ -6335,7 +6353,8 @@ public sealed partial class MatchSession : IMatchSession
             timeProvider,
             lastAccepted?.Clock,
             recovery.MatchmakingSeatsEntered,
-            lastAccepted?.RankedPlayerElapsedTicks);
+            lastAccepted?.RankedPlayerElapsedTicks,
+            replayed);
         // A new game in a series starts a fresh clock. Skip rejected commands with no checkpoint.
         if (state.Status == MatchStatuses.InProgress)
         {
@@ -6602,7 +6621,7 @@ public sealed partial class MatchSession : IMatchSession
                 if (!MatchesPresentInput(rawCommand, commandType, typedInput))
                     return Rejected(state, "行动请求输入不一致或格式无效。", ErrorCodes.InvalidPayload);
 
-                return RewindAllowed ? cached.Result with { IsDuplicate = true } : cached.Result;
+                return cached.Result with { IsDuplicate = true };
             }
 
             if (!HasCanonicalPresentRawEnvelope(rawCommand, "DEV_SEED_SCENARIO"))
@@ -6689,7 +6708,7 @@ public sealed partial class MatchSession : IMatchSession
                 if (!MatchesPresentInput(rawCommand, "SUBMIT_DECK", typedInput))
                     return Rejected(state, "行动请求输入不一致或格式无效。", ErrorCodes.InvalidPayload);
 
-                return RewindAllowed ? cached.Result with { IsDuplicate = true } : cached.Result;
+                return cached.Result with { IsDuplicate = true };
             }
 
             if (!HasCanonicalPresentRawEnvelope(rawCommand, "SUBMIT_DECK"))
@@ -6844,13 +6863,17 @@ public sealed partial class MatchSession : IMatchSession
                 throw new MatchSessionException(ErrorCodes.MatchFinished, "对局已经结束，不能准备。");
             }
 
-            if (TryRejectStalePrompt(state, normalizedPlayerId, rawCommand, out var promptRejection))
+            // Registration can change before restart. Keep the rejection tied to the original intent.
+            async ValueTask<ResolutionResult> RecordReadyRejectionAsync(ResolutionResult rejected)
             {
-                promptRejection = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, "READY", rawCommand,
-                    typedInput, promptRejection, cancellationToken).ConfigureAwait(false);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, promptRejection);
-                return promptRejection;
+                rejected = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, "READY", rawCommand,
+                    typedInput, rejected, cancellationToken).ConfigureAwait(false);
+                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
+                return rejected;
             }
+
+            if (TryRejectStalePrompt(state, normalizedPlayerId, rawCommand, out var promptRejection))
+                return await RecordReadyRejectionAsync(promptRejection).ConfigureAwait(false);
 
             if (state.Status == MatchStatuses.InProgress)
             {
@@ -6870,8 +6893,7 @@ public sealed partial class MatchSession : IMatchSession
                 && state.CityOpening?.FirstPlayerId is null)
             {
                 var rejected = Rejected(state, "请等待双方登记卡组，确定先后手与随机战场后再完成备牌。", ErrorCodes.PhaseNotAllowed);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
-                return rejected;
+                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
             }
 
             if (!state.PlayerDecklists.ContainsKey(normalizedPlayerId)
@@ -6881,30 +6903,26 @@ public sealed partial class MatchSession : IMatchSession
                     state,
                     "正式卡组房间需要先提交合法卡组才能准备。",
                     ErrorCodes.InvalidDeck);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
-                return rejected;
+                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
             }
 
             if (RoomMatchSeries.Enabled(options) && RoomMatchSeries.Current(state)?.Phase != MatchSeriesPhase.SubmittingDecks)
             {
                 var rejected = Rejected(state, "请先完成先后手选择。", ErrorCodes.PhaseNotAllowed);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
-                return rejected;
+                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
             }
 
             if (ConstructedSeriesDecks.Enabled(state) && ConstructedSeriesDecks.Selected(state, normalizedPlayerId) is null)
             {
                 var rejected = Rejected(state, "请先选择本局战场。", ErrorCodes.PhaseNotAllowed);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
-                return rejected;
+                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
             }
 
             if (ConstructedSeriesDecks.Enabled(state)
                 && CityOpeningRules.MaySideboardInSeries(state) && !ConstructedSeriesDecks.BothSelected(state))
             {
                 var rejected = Rejected(state, "请等待双方选定战场后再准备。", ErrorCodes.PhaseNotAllowed);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
-                return rejected;
+                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
             }
 
             if (options.DeckFormat != OfficialDeckFormat.CoreRules)
@@ -6921,8 +6939,7 @@ public sealed partial class MatchSession : IMatchSession
                             owner != normalizedPlayerId
                                 ? "对手的卡组需要更新。"
                                 : $"卡组需要更新：{string.Join("；", errors)}", ErrorCodes.InvalidDeck);
-                        intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
-                        return rejected;
+                        return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
                     }
                 }
             }
@@ -7052,14 +7069,11 @@ public sealed partial class MatchSession : IMatchSession
                 if (!MatchesPresentInput(rawCommand, command.CmdType, typedInput))
                     return Rejected(state, "行动请求输入不一致或格式无效。", ErrorCodes.InvalidPayload);
 
-                var renamed = CacheContainsRenamedPlayer(cached.Result);
-                return RewindAllowed || MatchMode is MatchModes.Ranked or MatchModes.Tournament || command is UnreadyCommand or SetStopAtEveryWindowCommand or DraftPickCommand || renamed
-                    ? cached.Result with
-                    {
-                        IsDuplicate = true,
-                        SuppressDuplicateReplay = renamed
-                    }
-                    : cached.Result;
+                return cached.Result with
+                {
+                    IsDuplicate = true,
+                    SuppressDuplicateReplay = CacheContainsRenamedPlayer(cached.Result)
+                };
             }
 
             if (!HasCanonicalPresentRawEnvelope(rawCommand, command.CmdType))
