@@ -287,10 +287,20 @@ export const needsLegend = (action: ObjectAction, sel: Selection) =>
     ? action.legends.length > 0 && ownCost(action, sel).mana > Number(action.requirement?.availableMana ?? 0) + action.taps.length
     : action.legendNeeded;
 
+const CONVERSION = "BORROWED_CONVERSION:";
+
 /**
- * The selection with the runes recycled that an ability or an assembly still needs for its power. The mana of an assembly
- * is counted anew, as it may go by the unit: the legend it cannot do without if there is one only, which mana pays where
- * there is a choice, and the runes to exhaust.
+ * The runes to exhaust for a choice of how much mana to turn into power (黑默丁格 with 远古簇碑's skill): as many as the
+ * pool lacks. For the other way round, power into mana, the server lists no rune to exhaust.
+ */
+export function conversionTaps({ taps, requirement }: ObjectAction, choice: string): string[] {
+  return choice.startsWith(CONVERSION) ? taps.slice(0, Math.max(0, Number(choice.slice(CONVERSION.length)) - Number(requirement?.availableMana ?? 0))) : [];
+}
+
+/**
+ * The selection with the runes recycled that an ability or an assembly still needs for its power, and those exhausted for
+ * the mana an ability turns into power. The mana of an assembly is counted anew, as it may go by the unit: the legend it
+ * cannot do without if there is one only, which mana pays where there is a choice, and the runes to exhaust.
  */
 export function ownPayment(action: ObjectAction, chosen: Selection): Selection {
   const sel = isAssembly(action) && !chosen.legend && action.legends.length === 1 && needsLegend(action, chosen)
@@ -302,7 +312,7 @@ export function ownPayment(action: ObjectAction, chosen: Selection): Selection {
   const taps = action.taps.slice(0, way?.taps ?? Math.max(0, mana - Number(action.requirement?.availableMana ?? 0) - legendMana(action, sel)));
   const kept = isAssembly(action)
     ? [...sel.optionalCosts.filter((c) => !isTap(c) && !c.startsWith(MANA_SOURCE)), ...(ways.length > 1 ? [way.choice.id] : []), ...taps]
-    : sel.optionalCosts;
+    : [...new Set([...sel.optionalCosts.flatMap((c) => conversionTaps(action, c)), ...sel.optionalCosts])];
   return { ...sel, optionalCosts: [...kept, ...runesFor(action, power, pool, [...kept, ...(sel.legend ?? [])])] };
 }
 
