@@ -1654,7 +1654,8 @@ public static partial class MatchRecoveryValidator
         string payloadLabel,
         string itemLabel,
         List<string> errors,
-        Func<string, bool>? isKnownValue = null)
+        Func<string, bool>? isKnownValue = null,
+        bool allowRepeatedHiddenTargets = false)
     {
         if (!TryReadObjectValue(payload, key, out var listPayload)
             || IsNullSnapshotPayloadValue(listPayload))
@@ -1668,7 +1669,7 @@ public static partial class MatchRecoveryValidator
             return null;
         }
 
-        return ValidateSnapshotStringListValues(values, payloadLabel, itemLabel, errors, isKnownValue);
+        return ValidateSnapshotStringListValues(values, payloadLabel, itemLabel, errors, isKnownValue, allowRepeatedHiddenTargets);
     }
 
     private static IReadOnlyList<string>? ValidateSnapshotPayloadRequiredStringListValues(

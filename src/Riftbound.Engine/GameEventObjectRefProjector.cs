@@ -348,22 +348,6 @@ public static class GameEventObjectRefProjector
         out bool changed)
     {
         var key = NormalizePayloadKey(rawKey);
-        if (key is "optionalCosts" or "extraCosts" or "paymentResourceActions" or "luxSpellOnlyResourceActions"
-            or "paymentChoiceIds" or "legalPaymentChoiceIds")
-        {
-            var costs = ReadStringList(value).ToArray();
-            changed = false;
-            for (var i = 0; i < costs.Length; i++)
-            {
-                var cost = costs[i];
-                if (CoreRuleEngine.PaymentChoiceObjectId(cost) is { } id && hide(id))
-                    costs[i] = cost[..(cost.IndexOf(':') + 1)] + "HIDDEN";
-                else if (hide(cost))
-                    costs[i] = "HIDDEN";
-                changed |= costs[i] != cost;
-            }
-            return changed ? costs : value;
-        }
         if (TryGetObjectIdPrefix(key, out _))
         {
             return RedactHiddenObjectIdValue(value, hide, out changed);
@@ -385,7 +369,10 @@ public static class GameEventObjectRefProjector
                 return RedactHiddenObjectKeys(JsonObjectRecord(json), hide, out changed) ?? value;
         }
 
-        return RedactNestedHiddenPayloadValue(value, hide, out changed);
+        // A payment option can be a string or a nested choice record with its own id.
+        var paymentChoice = key is "optionalCosts" or "extraCosts" or "paymentResourceActions" or "luxSpellOnlyResourceActions"
+            or "paymentChoices" or "paymentChoiceIds" or "legalPaymentChoiceIds" or "paymentChoiceId" or "choiceIds" or "choiceId" or "id";
+        return RedactNestedHiddenPayloadValue(value, hide, paymentChoice, out changed);
     }
 
     private static IReadOnlyDictionary<string, T>? RedactHiddenObjectKeys<T>(
@@ -423,15 +410,21 @@ public static class GameEventObjectRefProjector
     private static object? RedactNestedHiddenPayloadValue(
         object? value,
         Func<string, bool> hide,
+        bool paymentChoice,
         out bool changed)
     {
         switch (value)
         {
             case string text:
+                if (paymentChoice && CoreRuleEngine.PaymentChoiceObjectId(text) is { } id && hide(id))
+                {
+                    changed = true;
+                    return text[..(text.IndexOf(':') + 1)] + "HIDDEN";
+                }
                 changed = text != "HIDDEN" && hide(text);
                 return changed ? "HIDDEN" : value;
             case JsonElement { ValueKind: JsonValueKind.String } json:
-                return RedactNestedHiddenPayloadValue(json.GetString(), hide, out changed);
+                return RedactNestedHiddenPayloadValue(json.GetString(), hide, paymentChoice, out changed);
             case null:
                 changed = false;
                 return value;
@@ -447,7 +440,7 @@ public static class GameEventObjectRefProjector
                 changed = false;
                 foreach (var item in jsonArray.EnumerateArray())
                 {
-                    var redactedItem = RedactNestedHiddenPayloadValue(item.Clone(), hide, out var itemChanged);
+                    var redactedItem = RedactNestedHiddenPayloadValue(item.Clone(), hide, paymentChoice, out var itemChanged);
                     items.Add(redactedItem);
                     changed |= itemChanged;
                 }
@@ -460,7 +453,7 @@ public static class GameEventObjectRefProjector
                 changed = false;
                 foreach (var item in enumerable)
                 {
-                    var redactedItem = RedactNestedHiddenPayloadValue(item, hide, out var itemChanged);
+                    var redactedItem = RedactNestedHiddenPayloadValue(item, hide, paymentChoice, out var itemChanged);
                     items.Add(redactedItem);
                     changed |= itemChanged;
                 }

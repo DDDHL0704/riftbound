@@ -156,8 +156,8 @@ public sealed class PowerfulLastBreathTests
         var spectator = MatchReplayRedactor.BuildSpectatorFrame(state.RoomId, state.Tick, 0, [], state);
         var target = viewer == "spectator" ? spectator.SpectatorSnapshot : snapshots[viewer];
         var item = Assert.IsType<Dictionary<string, object?>>(Assert.Single(target.Stack));
-        var context = Assert.IsType<LastBreathMightContext>(item["lastBreathMight"]);
-        item["lastBreathMight"] = context with { Might = 99 };
+        Assert.Equal(5, Assert.IsType<int>(item["lastBreathMight"]));
+        item["lastBreathMight"] = 99;
         Assert.Contains(MatchRecoveryValidator.Validate(state.RoomId, 0, [], [], views, state, state.Tick, spectator),
             e => e.Contains("captured last-breath Might", StringComparison.Ordinal));
     }

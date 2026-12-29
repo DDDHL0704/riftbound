@@ -110,6 +110,32 @@ public sealed class ReturnedCardIdentityPrivacyTests
     }
 
     [Fact]
+    public async Task PowerfulLastBreathShowsOnlyMightWhenAnotherCapturedUnitReturnsToHand()
+    {
+        var state = Put(Create(), Source, "OGN·219/298", "P1", "BASE");
+        state = Put(state, "HERO", "SFD·167/221", "P1", "BASE");
+        state = Put(state, "WEAPON", "SFD·056/221", "P1", "BASE");
+        state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["WEAPON"] = state.CardObjects["WEAPON"] with { AttachedToObjectId = "HERO" } } };
+        state = Put(state, "KILL", "OGN·229/298", "P1", "HAND");
+        var game = new Driver(CoreRuleEngine.RecomputeRuleDerivedKeywords(Put(state, "RETURN", "OGN·104/298", "P1", "HAND")));
+        await game.Act("P1", new PlayCardCommand("KILL", "OGN·229/298", ["HERO"]));
+        await game.Top();
+        Assert.Contains(Source, Assert.Single(game.State.StackItems).LastBreathMight!.Frame.CardObjects.Keys);
+        if (game.State.PriorityPlayerId == "P2") await game.Act("P2", new PassPriorityCommand());
+        await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", [Source]));
+        await game.Top();
+        Assert.Contains(Source, game.State.PlayerZones["P1"].Hand);
+        var row = JsonSerializer.SerializeToElement(Assert.Single(game.SnapshotFor("P2").Stack));
+        Assert.Equal(5, row.GetProperty("lastBreathMight").GetInt32());
+        await CheckPrivate(game, "P2");
+        var hand = game.State.PlayerZones["P1"].Hand.Count;
+        await game.Top();
+        Assert.Equal(hand + 2, game.State.PlayerZones["P1"].Hand.Count);
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task AResumedPlayRetainsTheOriginalStackAndHistoryIds()
     {
         var game = new Driver(Put(Create(), Source, "VEN·048", "P1", "HAND"));

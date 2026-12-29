@@ -105,7 +105,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private const string LuxIntroLegendIdentityId = LegendIdentityCatalog.LuxIntroLegendIdentityId;
     private const string AnnieLegendIdentityId = LegendIdentityCatalog.AnnieLegendIdentityId;
     private const string PowerfulUnitRuneLegendIdentityId = LegendIdentityCatalog.PowerfulUnitRuneLegendIdentityId;
-    private const int PowerfulUnitPowerThreshold = 5;
+    internal const int PowerfulUnitPowerThreshold = 5;
     private const string RengarLegendIdentityId = LegendIdentityCatalog.RengarLegendIdentityId;
     private const string SivirLegendIdentityId = LegendIdentityCatalog.SivirLegendIdentityId;
     private const string JhinLegendIdentityId = LegendIdentityCatalog.JhinLegendIdentityId;

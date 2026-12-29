@@ -176,11 +176,22 @@ public sealed partial record ResolutionResult
         return view;
     }
 
+    // 历史绑定只证明当时参与过征服，不能授权查看同一张牌现在的手牌或牌库编号。
+    internal static BattlefieldResolutionState VisibleBattlefieldResolution(
+        MatchState state, BattlefieldResolutionState resolution, string viewer)
+        => resolution with {
+            SourceObjectId = resolution.SourceObjectId is { } source
+                ? VisiblePublicSkillSourceObjectIdForViewer(state, source, viewer) : null,
+            ParticipantObjectIds = resolution.ParticipantObjectIds.Select(id =>
+                VisiblePublicSkillSourceObjectIdForViewer(state, id, viewer)).ToArray()
+        };
+
     private static Dictionary<string, object?> BuildBattlefieldResolutionSnapshotView(
         MatchState state,
         BattlefieldResolutionState resolution,
         string viewerPlayerId)
     {
+        resolution = VisibleBattlefieldResolution(state, resolution, viewerPlayerId);
         return new Dictionary<string, object?>
         {
             ["resolutionId"] = VisibleMetadataIdForViewer(state, resolution.ResolutionId, viewerPlayerId),
@@ -191,10 +202,8 @@ public sealed partial record ResolutionResult
             ["playerId"] = resolution.PlayerId,
             ["previousControllerId"] = resolution.PreviousControllerId,
             ["controllerId"] = resolution.ControllerId,
-            ["sourceObjectId"] = resolution.PublicObjectBindings?.Any(b => b.ObjectId == resolution.SourceObjectId) == true
-                ? resolution.SourceObjectId : VisibleObjectIdForViewer(state, resolution.SourceObjectId, viewerPlayerId),
-            ["participantObjectIds"] = resolution.ParticipantObjectIds.Select(id => resolution.PublicObjectBindings?.Any(b => b.ObjectId == id) == true
-                ? id : VisibleObjectIdForViewer(state, id, viewerPlayerId)).ToArray(),
+            ["sourceObjectId"] = resolution.SourceObjectId ?? string.Empty,
+            ["participantObjectIds"] = resolution.ParticipantObjectIds,
             ["relatedEventKinds"] = resolution.RelatedEventKinds
         };
     }

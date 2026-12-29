@@ -14,26 +14,27 @@ public sealed class AzirMovementNativeTests
     [InlineData(true)]
     public async Task AReturnedAzirRemainsPrivateDuringThePaidSwapAndItsReplay(bool recycle)
     {
-        var initial = AttackDamageDistributionTests.Spell(AzirMovementAuditTests.AzirPosition(), "RETURN", "OGN·104/298", "P1");
+        const string azir = "AZIR-INSTANCE-57391";
+        var initial = AttackDamageDistributionTests.Spell(AzirMovementAuditTests.AzirPosition(host: azir), "RETURN", "OGN·104/298", "P1");
         if (recycle) initial = RadGearTestPosition.Put(initial, "GREEN", "UNL-R02", "P1", "BASE");
         initial = initial with { RunePools = new Dictionary<string, RunePool>(initial.RunePools) {
             ["P1"] = recycle ? new(20, 0, new Dictionary<string, int> { [RuneTrait.Red] = 2 })
                 : new(20, 3, new Dictionary<string, int> { [RuneTrait.Green] = 1, [RuneTrait.Red] = 2 }) } };
         var game = new VenBasicFlowSpellTests.Driver(initial);
-        var command = AzirMovementAuditTests.Command();
+        var command = AzirMovementAuditTests.Command() with { SourceObjectId = azir };
         await game.Act("P1", recycle ? command with { OptionalCosts = ["RECYCLE_RUNE:GREEN"] } : command);
         await game.ColdCheckpoint();
-        await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["HOST"]));
+        await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", [azir]));
         await game.Top();
-        Assert.Contains("HOST", game.State.PlayerZones["P1"].Hand);
+        Assert.Contains(azir, game.State.PlayerZones["P1"].Hand);
         var skill = Assert.Single(game.State.StackItems);
         Assert.NotNull(skill.AzirMovement);
-        Assert.DoesNotContain("HOST", skill.StackItemId);
+        Assert.DoesNotContain(azir, skill.StackItemId);
         var history = game.Events().Select(e => e.Event).ToArray();
         var replay = MatchReplayRedactor.BuildSpectatorFrame(game.State.RoomId, game.State.Tick, history.Length, history, game.State);
         foreach (var view in new[] { game.SnapshotFor("P2"), replay.SpectatorSnapshot })
         {
-            Assert.DoesNotContain("HOST", JsonSerializer.Serialize(view));
+            Assert.DoesNotContain(azir, JsonSerializer.Serialize(view));
             var row = JsonSerializer.SerializeToElement(Assert.Single(view.Stack));
             Assert.Equal("HIDDEN", row.GetProperty("sourceObjectId").GetString());
             Assert.Equal(skill.EffectKind, row.GetProperty("effectKind").GetString());
@@ -42,15 +43,15 @@ public sealed class AzirMovementNativeTests
         if (recycle)
         {
             var recycled = Assert.Single(history, e => e.Kind == "RUNE_RECYCLED");
-            Assert.Contains("HOST", Assert.IsType<string>(recycled.Payload["paymentId"]));
+            Assert.Contains(azir, Assert.IsType<string>(recycled.Payload["paymentId"]));
             var payment = Assert.Single(events, e => e.Kind == "RUNE_RECYCLED").Payload["paymentId"];
             Assert.Equal(payment, Assert.Single(GameEventObjectRefProjector.ProjectEvents([recycled], game.State, "P2")).Payload["paymentId"]);
             Assert.Equal(payment, Assert.Single(events, e => e.Kind == "POWER_GAINED").Payload["paymentId"]);
             Assert.Contains(events, e => e.Kind == "COST_PAID" && Equals(e.Payload["paymentId"], payment));
         }
-        Assert.DoesNotContain("HOST", JsonSerializer.Serialize(game.PromptFor("P2")));
-        Assert.DoesNotContain("HOST", JsonSerializer.Serialize(events));
-        Assert.DoesNotContain("HOST", JsonSerializer.Serialize(replay.Events));
+        Assert.DoesNotContain(azir, JsonSerializer.Serialize(game.PromptFor("P2")));
+        Assert.DoesNotContain(azir, JsonSerializer.Serialize(events));
+        Assert.DoesNotContain(azir, JsonSerializer.Serialize(replay.Events));
         await game.ColdCheckpoint();
         await game.Top();
         Assert.Equal("OTHER", game.State.ObjectLocations["TARGET"].BattlefieldObjectId);

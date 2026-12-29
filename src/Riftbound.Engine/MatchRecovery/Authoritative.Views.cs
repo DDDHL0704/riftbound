@@ -275,33 +275,25 @@ public static partial class MatchRecoveryValidator
 
     private static void ValidateLastBreathMightPayload(object? payload, string? effect, List<string> errors)
     {
-        var context = ReadLastBreathMightView(payload);
-        if (effect == TriggerKinds.UnitLastBreathPowerfulDraw || context is not null)
-            if (context is null || effect != TriggerKinds.UnitLastBreathPowerfulDraw || !CoreRuleEngine.ValidLastBreathMightFrame(context))
-                errors.Add("invalid public captured last-breath Might");
+        if (effect == TriggerKinds.UnitLastBreathPowerfulDraw
+            ? !TryReadObjectInt(payload, "lastBreathMight", out var might) || might < CoreRuleEngine.PowerfulUnitPowerThreshold
+            : TryReadObjectValue(payload, "lastBreathMight", out _))
+            errors.Add("invalid public captured last-breath Might");
     }
 
-    private static LastBreathMightContext? ReadLastBreathMightView(object? payload)
-    {
-        try {
-            var json = JsonSerializer.SerializeToElement(payload);
-            return json.ValueKind == JsonValueKind.Object && json.TryGetProperty("lastBreathMight", out var raw)
-                && raw.ValueKind != JsonValueKind.Null
-                ? raw.Deserialize<LastBreathMightContext>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) : null;
-        } catch (JsonException) { return null; }
-    }
+    // The authoritative frame contains other cards. Only the historical Might is public.
+    private static bool MatchesLastBreathMightView(object? payload, LastBreathMightContext? expected)
+        => expected is null ? !TryReadObjectValue(payload, "lastBreathMight", out _)
+            : TryReadObjectInt(payload, "lastBreathMight", out var might) && might == expected.Might;
 
     private static void ValidateLastBreathMightStackViews(IReadOnlyList<object?> payloads,
-        MatchState authority, string viewer, List<string> errors, string label)
+        MatchState authority, List<string> errors, string label)
     {
         foreach (var payload in payloads)
         {
             TryReadObjectString(payload, "stackItemId", out var id);
             var expected = authority.StackItems.FirstOrDefault(i => i.StackItemId == id);
-            var birth = expected?.LastBreathMight;
-            if (birth is not null && ResolutionResult.VisiblePublicSkillSourceObjectIdForViewer(authority, birth.SourceObjectId, viewer) == "HIDDEN")
-                birth = null;
-            if (MatchStateHasher.HashValue(ReadLastBreathMightView(payload)) != MatchStateHasher.HashValue(CoreRuleEngine.PublicLastBreathMight(birth)))
+            if (!MatchesLastBreathMightView(payload, expected?.LastBreathMight))
                 errors.Add($"{label} captured last-breath Might differs from authoritative state");
         }
     }
