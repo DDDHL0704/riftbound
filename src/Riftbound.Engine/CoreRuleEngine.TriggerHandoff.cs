@@ -59,7 +59,17 @@ public sealed partial class CoreRuleEngine
             && TemperedTargets(state, tempered.ControllerId).Length == 0;
     }
 
-    // CN 337.1.b：同一条命令也可能先回收再打出，或先打出再回收。记住技能之后的第一个待打出位置。
+    private static string? DeckSlotAtInstruction(GameEvent ev, IReadOnlyList<StackItemState> slots)
+    {
+        if (ev.Kind == "STACK_ITEM_PENDING" && ev.Payload.GetValueOrDefault("stackItemId") is string id
+            && slots.Any(s => s.DeckPlayPendingCard is not null && s.StackItemId == id)) return id;
+        if (ev.Kind == "CARD_BANISHED" && ev.Payload.ContainsKey("observationHash"))
+            return slots.FirstOrDefault(s => s.ObservedDeckPlay is not null
+                && Equals(s.SourceObjectId, ev.Payload.GetValueOrDefault("targetObjectId")))?.StackItemId;
+        return null;
+    }
+
+    // CN 337.1.b / 383.3.d：按产生技能的指令定位，补记触发的先后不能拆开同一次摧毁。
     private static ResolutionResult BindDeckConfirmationOrder(MatchState before, ResolutionResult result)
     {
         var state = result.State;
@@ -68,20 +78,18 @@ public sealed partial class CoreRuleEngine
             && !before.StackItems.Any(b => b.StackItemId == s.StackItemId)).ToArray();
         if (slots.Length == 0) return result;
 
-        // Collectors put TRIGGER_QUEUED beside the instruction that earned the skill, even for a resumed parent.
         var boundaries = new Dictionary<string, string>();
+        var deaths = state.TriggerQueue.Where(t => t.TriggeredByEventKind == TriggerTimings.UnitDestroyed)
+            .ToLookup(RemovedObjectId);
         string? next = null;
         foreach (var ev in result.Events.Reverse())
         {
-            if (ev.Kind == "STACK_ITEM_PENDING" && ev.Payload.GetValueOrDefault("stackItemId") is string id
-                && slots.Any(s => s.StackItemId == id))
-                next = id;
-            else if (ev.Kind == "CARD_BANISHED" && ev.Payload.ContainsKey("observationHash")
-                && slots.FirstOrDefault(s => s.ObservedDeckPlay is not null
-                    && Equals(s.SourceObjectId, ev.Payload.GetValueOrDefault("targetObjectId"))) is { } observed)
-                next = observed.StackItemId;
-            else if (next is not null && ev.Kind == "TRIGGER_QUEUED" && ev.Payload.GetValueOrDefault("triggerId") is string triggerId)
-                boundaries[triggerId] = next;
+            next = DeckSlotAtInstruction(ev, slots) ?? next;
+            if (next is null) continue;
+            if (ev.Kind == "UNIT_DESTROYED" && ev.Payload.GetValueOrDefault("targetObjectId") is string destroyed)
+                foreach (var trigger in deaths[destroyed]) boundaries[trigger.TriggerId] = next;
+            if (ev.Kind == "TRIGGER_QUEUED" && ev.Payload.GetValueOrDefault("triggerId") is string triggerId)
+                boundaries.TryAdd(triggerId, next);
         }
         var queue = state.TriggerQueue.Select(t =>
         {
@@ -90,11 +98,7 @@ public sealed partial class CoreRuleEngine
                 : boundaries.GetValueOrDefault(t.TriggerId);
             return slot is null ? t : t with { BeforeDeckSlotId = slot };
         }).ToArray();
-        // 纯抽牌等不需选择的技能仍可留在原队列，除非同一玩家需要排序。
-        var earlier = queue.Where(t => t.BeforeDeckSlotId is not null).ToArray();
-        if (!earlier.Any(t => NeedsTriggerConfirmation(BuildStackItemForOrderedTrigger(state, t)))
-            && !earlier.GroupBy(t => (t.EnqueuedAtTick, t.BeforeDeckSlotId, t.ControllerId, TriggerInstructionOrder(t)))
-                .Any(group => group.Count() > 1)) return result;
+        // 无需选择也要占据原链位，否则后打出的法术反而在该技能之后结算。
         return result with { State = state with { TriggerQueue = queue } };
     }
 

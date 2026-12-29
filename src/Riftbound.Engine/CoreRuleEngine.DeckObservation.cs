@@ -213,12 +213,31 @@ public sealed partial class CoreRuleEngine
         return new(true,null,next,events,ResolutionResult.BuildSnapshots(next),BuildCorePrompts(next));
     }
 
+    // The pending list shrinks after each answer. Earlier cards from this look either
+    // stayed banished or completed their play. Recovery also checks their original capture hashes.
+    internal static IEnumerable<ObservedDeckPlayContext> CompletedObservationsBefore(MatchState state, ObservedDeckPlayContext first)
+    {
+        if (!CompleteObservationShape(first) || first.Instruction.BeforeReveal is not null
+            || string.IsNullOrWhiteSpace(first.Instruction.PlayerId)
+            || !state.PlayerZones.TryGetValue(first.Instruction.PlayerId, out var zones)) yield break;
+        foreach (var seen in first.Instruction.Seen.TakeWhile(b => b.ObjectId != first.Card.ObjectId))
+        {
+            if (string.IsNullOrWhiteSpace(seen.ObjectId) || !state.CardObjects.TryGetValue(seen.ObjectId, out var card) || card.CardNo is not { } no
+                || !ObservationPlayCosts.Value.TryGetValue(no, out var cost) || card.ObjectGeneration - seen.Generation < 2) continue;
+            if (zones.Banished.Contains(seen.ObjectId) || state.CardPlays.Finalized.Any(p => p.Source.ObjectId == seen.ObjectId
+                && p.Tick > first.CapturedTick && p.Source.Generation > seen.Generation))
+                yield return first with { Card = seen, CardNo = no, PowerCost = cost };
+        }
+    }
+
     internal static string[]? ObservedRemainingDeckCards(MatchState state, StackItemState parent, string player,int execution)
     {
         var observed=(state.ObservedDeckPlays??[]).Where(c=>CompleteObservationShape(c) && c.Instruction.Parent.StackItemId==parent.StackItemId
             && c.Instruction.PlayerId==player && c.Instruction.ExecutionIndex==execution && c.Instruction.BeforeReveal is null).ToArray();
         if(observed.Length==0)return null;
         var removed=observed.Select(c=>c.Card.ObjectId).ToHashSet(StringComparer.Ordinal);
+        if (parent.DeckPlaySequence is { ParentCompleted: true })
+            removed.UnionWith(CompletedObservationsBefore(state, observed[0]).Select(c => c.Card.ObjectId));
         return observed[0].Instruction.Seen.Where(b=>!removed.Contains(b.ObjectId)).Select(b=>b.ObjectId).ToArray();
     }
 

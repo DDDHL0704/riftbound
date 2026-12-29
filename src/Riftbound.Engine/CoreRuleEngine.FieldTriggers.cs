@@ -135,6 +135,10 @@ public sealed partial class CoreRuleEngine
             var ev = result.Events[index];
             if (ev.Kind != "CARD_DRAWN" || !ev.Payload.TryGetValue("playerId", out var p) || p is not string player
                 || !ev.Payload.TryGetValue("count", out var n) || n is not int amount || amount <= 0) continue;
+            // A later repeat may already have offered an observed card by the time we publish this draw.
+            string? FollowingPlay() => state.StackItems.Any(s => s.ObservedDeckPlay is not null || s.DeckPlayPendingCard is not null)
+                ? result.Events.Skip(index + 1).Select(e => DeckSlotAtInstruction(e, state.StackItems)).FirstOrDefault(id => id is not null)
+                : null;
             var instruction = CapturedDraw(ev, player, amount);
             if (instruction is { ThresholdSources.Count: > 0 } && state.Status == MatchStatuses.InProgress)
             {
@@ -146,7 +150,7 @@ public sealed partial class CoreRuleEngine
                     var context = captured with { CapturedTick = state.Tick, DrawId = drawId };
                     var threshold = new TriggerQueueItemState(DrawHandThresholdTriggerId(context), context.ControllerId,
                         context.Source.ObjectId, DrawHandThresholdEffect, "CARD_DRAWN")
-                        { DrawHandThreshold = context, SourceCardNo = context.CardNo, EnqueuedAtTick = state.Tick };
+                        { DrawHandThreshold = context, SourceCardNo = context.CardNo, EnqueuedAtTick = state.Tick, BeforeDeckSlotId = FollowingPlay() };
                     queue.Add(threshold); events.Add(BuildTriggerQueuedEvent(threshold));
                 }
             }
@@ -158,7 +162,7 @@ public sealed partial class CoreRuleEngine
                 var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("draw", state.Tick, new { state.TurnNumber, index, source.SourceId }), source.ControllerId,
                     source.SourceId, FieldTriggerEffect, "SECOND_CARD_DRAWN",
                     before.SpellDuelState.IsActive ? TimingStates.SpellDuelOpen : before.BattleState.IsActive ? TimingStates.NeutralClosed : null)
-                    { FieldContext = source.Context with { ReturnFocusPlayerId = state.FocusPlayerId } };
+                    { FieldContext = source.Context with { ReturnFocusPlayerId = state.FocusPlayerId }, BeforeDeckSlotId = FollowingPlay() };
                 queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
             }
         }

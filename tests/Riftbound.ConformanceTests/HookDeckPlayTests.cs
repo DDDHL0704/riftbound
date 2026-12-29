@@ -92,6 +92,117 @@ public sealed class HookDeckPlayTests
         await RideTheWindCurrentMovementTests.Replay(initial, game);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task HelmetAndLastBreathInsightShareOneDeathBeforeTheObservedPlay(bool helmetFirst)
+    {
+        var initial = DeckObservationPlayTests.WithNocturne(
+            RadGearTestPosition.Put(HelmetPosition("UNL-062/219"), "FRIEND", "OGN·219/298", "P1", "BASE"), "HOOK_OTHER", "P1");
+        var game = Driver(initial, $"helmet-insight-{helmetFirst}");
+        await Activate(game);
+        await game.Top();
+        await DeckObservationPlayTests.Decide(game, true);
+        await DeckPlaySequenceTests.Select(game, "HOOK_TOP");
+
+        var group = Assert.Single(CoreRuleEngine.TriggerOrderGroups(game.State));
+        Assert.Equal(2, group.Length);
+        var helmet = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "HELMET");
+        var insight = Assert.Single(game.State.TriggerQueue, t => t.InsightContext is not null);
+        Assert.Equal(Assert.Single(game.State.ObservedDeckPlays!).Id, insight.BeforeDeckSlotId);
+        var order = new[] { helmet.TriggerId, insight.TriggerId };
+        if (!helmetFirst) Array.Reverse(order);
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: order));
+        Assert.Equal("HELMET", game.State.PendingCardChoice!.SourceObjectId);
+        await DeckPlaySequenceTests.Select(game, "FRIEND");
+        var observed = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
+        Assert.Contains("HOOK_OTHER", observed.Sources.Keys);
+        await game.Act("P1", new ChooseCardsCommand(observed.ChoiceId, "EFFECT_PLAY", []));
+        await game.Act("P1", new PlayCardCommand("HOOK_TOP", "OGN·096/298", []));
+        Assert.Equal(helmetFirst ? "HELMET" : "HOST", game.State.StackItems[^1].SourceObjectId);
+        await game.Top();
+        await game.Top();
+        Assert.Equal(1, game.State.CardObjects["FRIEND"].BoonCount);
+        await RideTheWindCurrentMovementTests.Replay(initial, game);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheFirstObservedDecisionDoesNotPutItsCardBackIntoTheHookLook(bool playFirst)
+    {
+        var initial = DeckObservationPlayTests.WithNocturne(
+            RadGearTestPosition.Put(Position("OGN·219/298"), "NOCT2", DeckObservationPlayTests.Nocturne, "P1", "MAIN_DECK"), "HOOK_OTHER", "P1");
+        var game = Driver(initial, $"hook-two-observed-{playFirst}");
+        await Activate(game);
+        await game.Top();
+        await DeckObservationPlayTests.Decide(game, true);
+        await DeckObservationPlayTests.Decide(game, true);
+        await DeckPlaySequenceTests.Select(game, "HOOK_TOP");
+        var first = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
+        var firstId = Assert.Single(first.Sources).Key;
+        if (playFirst)
+            await game.Act("P1", new PlayCardCommand(firstId, DeckObservationPlayTests.Nocturne, []));
+        else
+            await game.Act("P1", new ChooseCardsCommand(first.ChoiceId, "EFFECT_PLAY", []));
+
+        // The driver has cold-restored the choice for the second observed card.
+        var second = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
+        Assert.NotEqual(firstId, Assert.Single(second.Sources).Key);
+        await game.Act("P1", new ChooseCardsCommand(second.ChoiceId, "EFFECT_PLAY", []));
+        await game.Act("P1", new PlayCardCommand("HOOK_TOP", "OGN·096/298", []));
+        Assert.Contains("HOOK_TOP", game.State.PlayerZones["P1"].Base);
+        Assert.Contains(Assert.Single(second.Sources).Key, game.State.PlayerZones["P1"].Banished);
+        Assert.Contains(firstId, playFirst ? game.State.PlayerZones["P1"].Base : game.State.PlayerZones["P1"].Banished);
+        await RideTheWindCurrentMovementTests.Replay(initial, game);
+    }
+
+    [Fact]
+    public async Task BrightFutureKeepsTheUntargetedBanishTriggerBelowBothSpells()
+    {
+        const string spell = "UNL-091/219";
+        var initial = ZedLegendBanishTests.Legend(DeckPlaySequenceTests.TopCard(DeckPlaySequenceTests.TopCard(
+            DeckPlaySequenceTests.Position(DeckPlaySequenceTests.BrightFuture), "P1_TOP", spell), "P2_TOP", spell));
+        initial = initial with { RunePools = new Dictionary<string, RunePool>(initial.RunePools) { ["P2"] = new(0, 20) } };
+        var game = Driver(initial, "bright-future-legend");
+        await game.Act("P1", new PlayCardCommand("PARENT", DeckPlaySequenceTests.BrightFuture, []));
+        await game.Top();
+        await DeckPlaySequenceTests.Select(game, "P1_TOP");
+        await DeckPlaySequenceTests.Select(game, "P2_TOP");
+        foreach (var player in new[] { "P2", "P1" })
+            await game.Act(player, new PlayCardCommand(player + "_TOP", spell, []));
+        Assert.Equal(["LEGEND", "P2_TOP", "P1_TOP"], game.State.StackItems.Select(s => s.SourceObjectId));
+        await game.Top();
+        await game.Top();
+        Assert.False(game.State.CardObjects["LEGEND"].IsEmpowered);
+        await game.Top();
+        Assert.True(game.State.CardObjects["LEGEND"].IsEmpowered);
+        await RideTheWindCurrentMovementTests.Replay(initial, game);
+    }
+
+    [Fact]
+    public async Task EchoInsightConfirmsTheFirstDrawTriggerBeforeTheSecondLookCanPlayAUnit()
+    {
+        var initial = DeckObservationPlayTests.WithNocturne(RadGearTestPosition.Put(
+            RadGearTestPosition.Put(InsightRepeatTests.Position(), "GEM", "UNL-074/219", "P1", "BASE"),
+            "FRIEND", "OGN·219/298", "P1", "BASE"), "D6", "P1");
+        var game = Driver(initial, "echo-draw-before-observation");
+        await game.Act("P1", new PlayCardCommand("SPELL", "VEN·056", [], OptionalCosts: ["ECHO"]));
+        await game.Top();
+        await DeckPlaySequenceTests.Select(game);
+        await DeckPlaySequenceTests.Select(game, "D1", "D2", "D3", "D4", "D5");
+        await DeckObservationPlayTests.Decide(game, true);
+        await DeckPlaySequenceTests.Select(game);
+        await DeckPlaySequenceTests.Select(game, "D3", "D4", "D5", "D7");
+        var target = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal("GEM", target.SourceObjectId);
+        Assert.DoesNotContain("D6", target.LegalObjectIds);
+        await DeckPlaySequenceTests.Select(game, "FRIEND");
+        await game.Act("P1", new PlayCardCommand("D6", DeckObservationPlayTests.Nocturne, []));
+        await game.Top();
+        await RideTheWindCurrentMovementTests.Replay(initial, game);
+    }
+
     [Fact]
     public async Task BothBrightFutureRecyclesConfirmBeforeEitherUnit()
     {
