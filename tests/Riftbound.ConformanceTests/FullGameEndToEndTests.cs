@@ -6711,7 +6711,7 @@ public sealed partial class FullGameEndToEndTests
             result.State,
             "P2",
             PiltoverAcademyBattlefieldHeldNextSpellEchoCardNo);
-        var effectId = "BATTLEFIELD_HELD_NEXT_SPELL_GAINS_ECHO:P2";
+        var effectId = $"BATTLEFIELD_HELD_NEXT_SPELL_GAINS_ECHO:P2:{PiltoverAcademyBattlefieldHeldNextSpellEchoCardNo}";
         Assert.Contains(effectId, result.State.UntilEndOfTurnEffects);
 
         Assert.Contains(result.Events, e => e.Kind == "TRIGGER_RESOLVED" && Equals(e.Payload["effectKind"], "HOLD_NEXT_ECHO"));
@@ -6725,7 +6725,7 @@ public sealed partial class FullGameEndToEndTests
         ResolutionResult beforeSpell,
         ResolutionResult result)
     {
-        var effectId = "BATTLEFIELD_HELD_NEXT_SPELL_GAINS_ECHO:P2";
+        var effectId = $"BATTLEFIELD_HELD_NEXT_SPELL_GAINS_ECHO:P2:{PiltoverAcademyBattlefieldHeldNextSpellEchoCardNo}";
         Assert.Contains(effectId, beforeSpell.State.UntilEndOfTurnEffects);
         Assert.DoesNotContain(effectId, result.State.UntilEndOfTurnEffects);
         var stackItem = Assert.Single(result.State.StackItems, item =>
@@ -6747,6 +6747,7 @@ public sealed partial class FullGameEndToEndTests
         var triggerEvent = Assert.Single(result.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["trigger"] as string, TriggerKinds.BattlefieldHeldNextSpellEcho, StringComparison.Ordinal));
+        Assert.Equal("P2 的下一个法术获得皮城学院回响", triggerEvent.Description);
         Assert.Equal("P2", triggerEvent.Payload["playerId"]);
         Assert.Equal(PunishmentSpellCardNo, triggerEvent.Payload["playedCardNo"]);
         Assert.Equal(2, triggerEvent.Payload["playedCardManaCost"]);

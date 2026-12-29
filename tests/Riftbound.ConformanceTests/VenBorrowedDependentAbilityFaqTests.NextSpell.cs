@@ -49,6 +49,8 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         Assert.True(quote.CanPay, quote.Message);
         Assert.Equal(echo ? 4 : 2, quote.Cost!.Mana);
         await game.Act("P1", play);
+        Assert.Equal("P1 的下一个法术获得黑默丁格 - 博学家回响", Assert.Single(game.Events(),
+            e => e.Event.Kind == "BATTLEFIELD_TRIGGER_RESOLVED").Event.Description);
         Assert.Equal(echo ? 2 : 1, Assert.Single(game.State.StackItems).EffectRepeatCount);
         Assert.DoesNotContain(game.State.UntilEndOfTurnEffects, m => EchoCostRules.IsGrant(m, "P1"));
         await game.Top();

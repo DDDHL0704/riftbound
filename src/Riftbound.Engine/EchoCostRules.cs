@@ -89,12 +89,24 @@ public static class EchoCostRules
         return costs;
     }
 
-    public static IReadOnlyList<string> AddBaseCostGrant(IReadOnlyList<string> effects, string player)
+    public static IReadOnlyList<string> AddBaseCostGrant(IReadOnlyList<string> effects, string player, string? sourceCardNo = null)
     {
-        var id = GrantPrefix + player;
+        // 授予后来源可能换区。只记录当时生效的公开牌号，不记录对象编号。
+        var prefix = GrantPrefix + player + (sourceCardNo is null ? "" : ":" + sourceCardNo);
+        var id = prefix;
         var index = 1;
-        while (effects.Contains(id, StringComparer.Ordinal)) id = $"{GrantPrefix}{player}:{index++}";
+        while (effects.Contains(id, StringComparer.Ordinal)) id = $"{prefix}:{index++}";
         return effects.Append(id).ToArray();
+    }
+
+    internal static string GrantSourceNames(MatchState state, string player)
+    {
+        // 旧标记只有玩家和可选序号，不能反推授予者。
+        var prefix = GrantPrefix + player + ":";
+        return string.Join("、", state.UntilEndOfTurnEffects
+            .Where(id => id.StartsWith(prefix, StringComparison.Ordinal))
+            .Select(id => OfficialCardSourceIdentityGroups.KnownDisplayName(id[prefix.Length..].Split(':')[0]))
+            .OfType<string>().Distinct(StringComparer.Ordinal));
     }
 
     public static IReadOnlyList<Cost> Selected(MatchState state, string player, CardBehaviorDefinition behavior,

@@ -3196,7 +3196,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         {
             events.Add(new GameEvent(
                 "BATTLEFIELD_TRIGGER_RESOLVED",
-                $"{intent.PlayerId} 的下一个法术获得皮城学院回响",
+                $"{intent.PlayerId} 的下一个法术获得{EchoCostRules.GrantSourceNames(state, intent.PlayerId)}回响",
                 new Dictionary<string, object?>
                 {
                     ["playerId"] = intent.PlayerId,

@@ -66,6 +66,9 @@ public sealed class RepeatChoicePromptTests
         Assert.Equal(wards, Assert.Single(quote.Cost!.Adjustments, a => a.Label == "法盾费用").Power);
         var power = game.State.RunePools["P1"].TotalPower;
         await game.Act("P1", command);
+        if (name.EndsWith(Gate, StringComparison.Ordinal))
+            Assert.Equal("P1 的下一个法术获得预时之门回响", Assert.Single(game.Events(),
+                e => e.Event.Kind == "BATTLEFIELD_TRIGGER_RESOLVED").Event.Description);
         Assert.Equal(quote.Cost.GenericPower + quote.Cost.PowerByTrait.Values.Sum(), power - game.State.RunePools["P1"].TotalPower);
         await game.Top();
 
