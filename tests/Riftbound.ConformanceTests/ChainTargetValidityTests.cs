@@ -136,10 +136,28 @@ public sealed class ChainTargetValidityTests
         await game.Replay();
     }
 
-    // The image has entered at OTHER and P1 has chosen ALLY for it to copy.
-    internal static async Task<Driver> LeblancCopiesAlly()
+    [Fact]
+    public async Task AnImageWithACopiedExhaustSkillCannotLendItToHeimer()
     {
-        var initial = Put(Put(Create(), "DISCARD", Vanguard, "P1", "HAND"), "BLINK", Blink, "P1", "HAND");
+        var board = Put(Create(), "HEIMER", "OGN·111/298", "P1", "BASE");
+        board = board with { CardObjects = new Dictionary<string, CardObjectState>(board.CardObjects) {
+            ["ALLY"] = OfficialGarenConquestBattlefieldCountTests.Printed("ALLY", "OGN·078/298", "P1")
+                with { ControllerId = "P1" } } };
+        var game = await LeblancCopiesAlly(board);
+        await game.Top();
+        var image = Assert.Single(OfficialTokenReplacementTests.Tokens(game.State));
+        Assert.Equal("OGN·078/298", image.CardNo);
+        var donors = BorrowedExhaustRules.Abilities(game.State, "P1", game.State.CardObjects["HEIMER"])
+            .Select(pair => pair.Donor.ObjectId).ToArray();
+        Assert.Contains("ALLY", donors);
+        Assert.DoesNotContain(image.ObjectId, donors);
+        await game.Replay();
+    }
+
+    // The image has entered at OTHER and P1 has chosen ALLY for it to copy.
+    internal static async Task<Driver> LeblancCopiesAlly(MatchState? board = null)
+    {
+        var initial = Put(Put(board ?? Create(), "DISCARD", Vanguard, "P1", "HAND"), "BLINK", Blink, "P1", "HAND");
         initial = initial with { PlayerZones = new Dictionary<string, PlayerZones>(initial.PlayerZones) {
                 ["P1"] = initial.PlayerZones["P1"] with { LegendZone = ["LEGEND"] } },
             CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
