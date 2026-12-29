@@ -13,10 +13,6 @@ public sealed partial class CoreRuleEngine
         => effect == SivirRuneRecycleEffect && context.SourceGeneration >= 0
             && LegendCardHasIdentity(context.CardNo, SivirLegendIdentityId) && (cardNo is null || cardNo == context.CardNo);
 
-    internal static bool ValidSivirRuneSource(MatchState state, SivirRuneRecycleContext context, string source)
-        => state.CardObjects.TryGetValue(source, out var card) && card.ObjectGeneration >= context.SourceGeneration
-            && (card.ObjectGeneration > context.SourceGeneration || card.CardNo == context.CardNo);
-
     // Capture at the recycling instruction, before private identities are removed
     // or later effects change the legend. This metadata never enters the journal.
     private static GameEvent CaptureRecycleObservers(GameEvent ev, Dictionary<string, PlayerZones> zones,
@@ -63,7 +59,7 @@ public sealed partial class CoreRuleEngine
             ["playerId"] = item.ControllerId, ["legendObjectId"] = item.SourceObjectId, ["legendCardNo"] = item.CardNo,
             ["trigger"] = "RUNE_RECYCLED_CREATE_GOLD" }) };
         CreateLegendEquipmentToken(zones, cards, item.ControllerId, item.SourceObjectId,
-            "LEGEND_TRIGGER_RUNE_RECYCLED_CREATE_GOLD", "金币", [CardObjectTags.EquipmentCard], true, events);
+            "LEGEND_TRIGGER_RUNE_RECYCLED_CREATE_GOLD", "金币", [CardObjectTags.EquipmentCard], true, events, capturedSourceCardNo: item.CardNo);
         return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards,
             ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, zones), Events = events };
     }
