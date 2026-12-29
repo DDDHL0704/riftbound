@@ -357,6 +357,26 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
         await CheckIntents(game, card, label, scene == "rich");
     }
 
+    [Fact]
+    public async Task ATargetAboveTheMightLimitRequiresTheOfferedExperienceChoice()
+    {
+        var s = Put(Create(), Hand, "UNL-140/219", "P1", "HAND");
+        s = Put(s, "LARGE", "OGN·219/298", "P2", "BATTLEFIELD", "OTHER");
+        s = Put(s, "SMALL", "OGN·010/298", "P2", "BATTLEFIELD", "OTHER");
+        var game = new Driver(s with { PlayerExperience = new Dictionary<string, int> { ["P1"] = 5 } });
+        var plays = Listed(game.PromptFor("P1"), game.State).OfType<PlayCardCommand>()
+            .Where(p => p.SourceObjectId == Hand).ToArray();
+        Assert.Contains(plays, p => p.TargetObjectIds.Single() == "SMALL" && p.OptionalCosts!.Count == 0);
+        Assert.Contains(plays, p => p.TargetObjectIds.Single() == "SMALL" && p.OptionalCosts!.Contains("SPEND_EXPERIENCE:5"));
+        var paid = Assert.Single(plays, p => p.TargetObjectIds.Single() == "LARGE");
+        Assert.Equal("SPEND_EXPERIENCE:5", Assert.Single(paid.OptionalCosts!));
+        await game.Act("P1", paid);
+        Assert.Equal(0, game.State.PlayerExperience["P1"]);
+        await game.Top();
+        Assert.Contains("LARGE", game.State.PlayerZones["P1"].Base);
+        await game.Replay();
+    }
+
     private async Task CheckIntents(Driver game, OfficialCard card, string label, bool followStack = false)
     {
         var prompt = game.PromptFor("P1");

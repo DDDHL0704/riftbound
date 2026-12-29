@@ -83,7 +83,9 @@ public sealed partial class PromptCommandAuditTests
 
     private static IEnumerable<string[]> Costs(JsonElement row, string[] targets)
     {
-        var required = Ids(Value(row, "requiredOptionalCosts"));
+        var byObject = Value(Value(row, "targetPayment"), "requiredOptionalCostsByTargetObjectId");
+        var required = Ids(Value(row, "requiredOptionalCosts"))
+            .Union(targets.SelectMany(id => Ids(Value(byObject, id)))).ToArray();
         var extra = Ids(Value(row, "additionalCostChoices"));
         var count = Number(row, "requiredAdditionalCostChoiceCount");
         var optional = Ids(Value(row, "optionalCostChoices")).Except(required).Except(extra).ToArray();

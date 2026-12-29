@@ -59,12 +59,19 @@ internal static partial class ActionPromptBuilder
     {
         var taxes = ward?.Where(pair => pair.Value.Tax > 0).ToDictionary(pair => pair.Key, pair => pair.Value.Tax) ?? [];
         var exemptIds = ward?.Where(pair => pair.Value.IgnoresTax).Select(pair => pair.Key).ToArray() ?? [];
-        if (taxes.Count == 0 && exemptIds.Length == 0 && !hasDiscount) return null;
+        // 355.1.a、355.9.b：只有超出原战力上限的目标才要求选中解除上限的额外费用。
+        var needsExperience = behavior.RemovesTargetMightLimitIfExperiencePaid && CoreRuleEngine.HasOptionalExperiencePayment(behavior)
+            ? ids.Where(id => !IsPromptTargetPowerAllowed(state, id, behavior)).ToArray()
+            : [];
+        if (taxes.Count == 0 && exemptIds.Length == 0 && !hasDiscount && needsExperience.Length == 0) return null;
         var payment = new Dictionary<string, object?>
         {
             ["spellshieldTaxPowerByTargetObjectId"] = taxes,
             ["ignoresSpellshieldTargetObjectIds"] = exemptIds
         };
+        if (needsExperience.Length > 0)
+            payment["requiredOptionalCostsByTargetObjectId"] = needsExperience.ToDictionary(id => id,
+                _ => new[] { $"SPEND_EXPERIENCE:{behavior.OptionalExperienceCost}" });
         if (hasDiscount)
             payment["discountByTargetObjectId"] = ids.Select(id => (id, cost: CoreRuleEngine.TargetSpellDiscount(state, player, behavior, id)))
                 .Where(pair => pair.cost != default).ToDictionary(pair => pair.id, pair => new { mana = pair.cost.Mana, manaOrPower = pair.cost.Flexible,
