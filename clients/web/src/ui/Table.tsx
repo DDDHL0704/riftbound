@@ -192,7 +192,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   // A choice the server asks midway through an action (where Yasuo's unit goes, which unit moves) names
   // things on the table: they light up and answer it when clicked, like a pick, unless several answers name the same one.
   // Choosing again for a spell taken over is such a pick too, one change after another.
-  const remake = useRemake(prompt, snapshot, meId);
+  const remake = useRemake(prompt, snapshot);
   const ruleChoice = useMemo(() => {
     const cand = enabledCandidate(prompt, "PAY_COST");
     const md = cand?.metadata;

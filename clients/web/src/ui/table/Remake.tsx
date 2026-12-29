@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { cardName, nameObjectIds } from "../../game/cards";
 import { chainOrder } from "../../game/chainOrder";
 import { boxed, clicks, readRemake, type Remake, type RemakePart, type RemakeTarget } from "../../game/remake";
@@ -27,23 +27,17 @@ export type RemakeChoice = Remake & {
   answer: (choiceId: string) => void;
 };
 
-export function useRemake(prompt: Prompt | null, snapshot: Snapshot, meId: string): RemakeChoice | null {
-  const asked = snapshot.timing.pendingPayment?.choiceKind === "SPELL_CHOICE_REMAKE" ? enabledCandidate(prompt, "PAY_COST")?.selectionSteps?.[0]?.choices : undefined;
-  const seen = useRef({ about: "", fits: new Set<string>() });
+export function useRemake(prompt: Prompt | null, snapshot: Snapshot): RemakeChoice | null {
   const remake = useMemo(() => {
-    if (!asked) return null;
-    // The chain stays as it is until the new choices are confirmed, so by it one question is told from the next.
-    const about = JSON.stringify(snapshot.stack);
-    if (seen.current.about !== about) seen.current = { about, fits: new Set() };
-    return readRemake(asked, prompt?.reason, snapshot, meId, seen.current.fits);
-  }, [asked, prompt?.reason, snapshot, meId]);
+    const choices = enabledCandidate(prompt, "PAY_COST")?.selectionSteps?.[0]?.choices;
+    return prompt?.spellChoiceRemake && choices ? readRemake(choices, prompt.spellChoiceRemake, snapshot.stack) : null;
+  }, [prompt, snapshot.stack]);
   const [at, setAt] = useState(0);
   const [held, setHeld] = useState<{ prompt?: string; slot?: number; unsure?: string }>({});
   const [sent, setSent] = useState(false);
   useEffect(() => setSent(false), [prompt?.promptId]);
-  useEffect(() => {
-    if (!remake) setAt(0);
-  }, [remake]);
+  // An echo of 倒转神通 takes two spells and asks about one after the other.
+  useEffect(() => setAt(0), [prompt?.spellChoiceRemake?.stackItemId]);
   return useMemo(() => {
     if (!remake) return null;
     const part = remake.parts[at] ?? remake.parts[0];
@@ -135,11 +129,6 @@ export function RemakePanel({ remake, snapshot, objects, meId, onTable, badges, 
   };
   // The server's words for a change, with the card's name for its id.
   const words = ({ label }: Choice, id: string) => label.replace(/^第 \d+ 次：/, "").replace(/ 为 .*$/, ` 为 ${nameOf(id)}${aim(id)}`);
-  // A unit cannot move to where it already is.
-  const standsAt = (t: RemakeTarget, place: string) => {
-    const at = t.id ? objects[t.id]?.location : undefined;
-    return at?.zone === "BASE" ? place === `BASE:${at.playerId}` : at?.battlefieldObjectId === place;
-  };
   const several = parts.length > 1;
   // A target with a place of its own stands before it.
   const placed = (slot: number) => part.places.some((row) => row.slot === slot);
@@ -193,18 +182,15 @@ export function RemakePanel({ remake, snapshot, objects, meId, onTable, badges, 
                   ))}
                 </div>
               )}
-              {part.places.map((row, k) => {
-                const moved = row.slot === undefined ? part.targets : [part.targets[row.slot]];
-                return (
-                  <div key={k} className="panel__group">
-                    <div className="remake__move small muted">
-                      {row.slot !== undefined && target(moved[0], row.slot)}
-                      移到
-                    </div>
-                    <div className="choices">{row.options.map((o) => chip(o.id, o.id, o.answer ? "" : !remake.canConfirm && moved.some((t) => standsAt(t, o.id)) ? " chip--void" : " chip--on", o.answer && (() => answer(o.answer!.id))))}</div>
+              {part.places.map((row, k) => (
+                <div key={k} className="panel__group">
+                  <div className="remake__move small muted">
+                    {row.slot !== undefined && target(part.targets[row.slot], row.slot)}
+                    移到
                   </div>
-                );
-              })}
+                  <div className="choices">{row.options.map((o) => chip(o.id, o.id, o.answer ? "" : o.valid ? " chip--on" : " chip--void", o.answer && (() => answer(o.answer!.id))))}</div>
+                </div>
+              ))}
             </>
           )}
         </div>
