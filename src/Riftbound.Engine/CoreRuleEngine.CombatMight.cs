@@ -109,7 +109,7 @@ public sealed partial class CoreRuleEngine
     }
 
     internal static bool ValidFieldContextState(MatchState state, FieldTriggerContext context, string sourceId,
-        string controller, string effect, string? cardNo = null)
+        string controller, string effect, string? cardNo = null, ObjectLocationState? resolvedLocation = null)
     {
         if (!ValidFieldContext(context, effect, cardNo)) return false;
         if (context.Kind == BattlefieldUnitReturnKind)
@@ -144,7 +144,7 @@ public sealed partial class CoreRuleEngine
             || !(location.Zone == "BASE" && location.BattlefieldObjectId is null
                 || location.Zone == "BATTLEFIELD" && BattlefieldLocalRules.Battlefield(state, location.BattlefieldObjectId) is not null)
             || !AttachedRuleTextRules.ValidCaptured(state, context.Origin, sourceId, context.SourceGeneration, context.CardNo)) return false;
-        return CombatMightSourceLocation(state, sourceId, context.SourceGeneration) is not { } current
+        return (resolvedLocation ?? CombatMightSourceLocation(state, sourceId, context.SourceGeneration)) is not { } current
             || current == context.SourceLocation;
     }
 

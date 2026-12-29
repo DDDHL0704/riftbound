@@ -318,7 +318,14 @@ public sealed partial class CoreRuleEngine
                 ["cardNo"] = cards[id].CardNo, ["destinationZone"] = "BANISHED" }),
                 zones, cards, c.Kind == "OPPONENT_REVEAL_PLAY" ? c.ControllerId : owner, [id]));
             if (c.Kind != "EACH_PLAYER_LOOK_PLAY")
-                queue.Add(AddDeckPlayPendingCard(item, c, owner, picked[owner], queue.Count, zones, cards, stack, events));
+            {
+                var queued = AddDeckPlayPendingCard(item, c, owner, picked[owner], queue.Count, zones, cards, stack, events);
+                // CN 420.3.b.2: “此处”在指示打出时确定，之后支付额外费用可以移走来源。
+                if (item.FieldContext is { Kind: "ATTACK_DECK_PLAY", SourceCeasedToExist: false } attack
+                    && cards[id].Tags.Contains(CardObjectTags.UnitCard))
+                    queued = queued with { OriginalLocation = CombatMightSourceLocation(state, item.SourceObjectId, attack.SourceGeneration) };
+                queue.Add(queued);
+            }
         }
         var cursor = state.RngCursor;
         foreach (var recycleOwner in c.Kind == "OPPONENT_REVEAL_PLAY" ? c.Players : [owner])
@@ -362,7 +369,8 @@ public sealed partial class CoreRuleEngine
                 : item.DestroyDeckPlay is { } destroyed
                 ? c.Source.Generation != destroyed.Source.Generation || !ValidDestroyDeckPlayContext(state, item)
                 : item.FieldContext is { Kind: "ATTACK_DECK_PLAY" } captured
-                ? c.Source.Generation != captured.SourceGeneration || !ValidFieldContextState(state, captured, item.SourceObjectId, item.ControllerId, item.EffectKind, item.CardNo)
+                ? c.Source.Generation != captured.SourceGeneration || !ValidFieldContextState(state, captured, item.SourceObjectId,
+                    item.ControllerId, item.EffectKind, item.CardNo, resolvedLocation: c.Queue is [{ } queued] ? queued.OriginalLocation : null)
                 : !state.CardObjects.TryGetValue(item.SourceObjectId, out var source) || source.ObjectGeneration < c.Source.Generation)
             || c.Players is null || c.Viewed is null || c.Selected is null || c.Queue is null || c.ObservedPlayers is null
             || c.SelectionIndex < 0 || c.SelectionIndex > c.Players.Count || c.PlayIndex < 0 || c.PlayIndex > c.Queue.Count
@@ -386,7 +394,7 @@ public sealed partial class CoreRuleEngine
                 || state.StackItems.TakeWhile(s => s.StackItemId != item.StackItemId)
                     .Any(s => s.DeckPlayPendingCard?.ParentStackItemId == item.StackItemId))) return false;
         if (c.Kind == OwnedUnitReplayKind) return ValidOwnedUnitReplay(state, item, c, b);
-        if (c.OwnedReplay is not null || c.Queue.Any(q => q.OriginalLocation is not null || q.OriginalBattlefield is not null)) return false;
+        if (c.OwnedReplay is not null || c.Queue.Any(q => q.OriginalBattlefield is not null)) return false;
         for (var i=0;i<players.Length;i++)
         {
             var player=players[i];var viewed=c.Viewed[player];
@@ -434,6 +442,8 @@ public sealed partial class CoreRuleEngine
                 || q.Card.Generation != q.BeforeBanishGeneration + 2 || order < 0
                 || q.ExecutionIndex < previousRound || q.ExecutionIndex == previousRound && order <= previousOrder
                 || !state.CardObjects.TryGetValue(q.Card.ObjectId,out var card) || card.ObjectGeneration < q.Card.Generation) return false;
+            if (q.OriginalLocation is not null && (item.FieldContext is not { Kind: "ATTACK_DECK_PLAY" }
+                || !c.ParentCompleted || c.Queue.Count != 1 || !card.Tags.Contains(CardObjectTags.UnitCard))) return false;
             if (!c.ParentCompleted && q.ExecutionIndex == c.ExecutionIndex
                 && c.Kind == "EACH_PLAYER_LOOK_PLAY" && c.SelectionIndex != c.Players.Count) return false;
             if (q.ExecutionIndex == c.ExecutionIndex && (!c.Selected.TryGetValue(q.OwnerId, out var selected)
