@@ -519,6 +519,8 @@ public sealed partial class MatchSession
             RngCursor = 0,
             UntilEndOfTurnEffects = [],
             ExtraTurnPlayerId = null,
+            ExtraTurnTail = null,
+            ResumeTurnPlayerId = null,
             PendingPayment = null
         };
     }
