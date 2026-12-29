@@ -46,8 +46,8 @@ public sealed partial class GameHubJoinTests
         await alice.SetStopAtEveryWindow(room, "alice", "back-on", on);
         var sent = clients.GroupClient.Prompts.Count;
         await alice.Ready(room, "alice", "ready");
-        var replayed = Assert.Single(clients.GroupClient.Prompts.Skip(sent), p => p.PlayerId == "alice");
-        Assert.True(Assert.IsType<ActionPromptDto>(replayed.Payload).StopAtEveryWindow);
+        Assert.Equal(sent, clients.GroupClient.Prompts.Count);
+        Assert.True(session.PromptFor("alice").StopAtEveryWindow);
     }
 }
 
