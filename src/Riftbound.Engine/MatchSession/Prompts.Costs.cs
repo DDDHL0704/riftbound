@@ -980,7 +980,7 @@ internal static partial class ActionPromptBuilder
         MatchState state,
         string playerId)
     {
-        if (!string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
+        if (!CoreRuleEngine.IsBattlefieldTaskPhase(state)
             || !string.Equals(state.TimingState, TimingStates.NeutralOpen, StringComparison.Ordinal)
             || !string.Equals(state.ActivePlayerId, playerId, StringComparison.Ordinal)
             || state.StackItems.Count > 0

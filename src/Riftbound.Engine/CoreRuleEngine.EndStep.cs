@@ -116,7 +116,11 @@ public sealed partial class CoreRuleEngine
     {
         if (!result.Accepted || result.State.EndStep is null || result.State.Status != MatchStatuses.InProgress
             || result.State.PendingRuleChoice is not null || result.State.BattleState.IsActive
+            || result.State.PendingBattleResult is not null || result.State.SpellDuelState.IsActive
             || TurnSequenceBlocked(result.State)) return result;
+        // StartDuelAfterChain also handles the last trigger being withdrawn instead of resolving.
+        if (result.State.TimingState == TimingStates.NeutralOpen
+            && result.State.BattlefieldStates.Values.Any(field => IsPendingBattlefieldDuel(result.State, field))) return result;
         // CN 317.2.f: after a chain, repeat expiry (not the end-step triggers) before passing the turn.
         if (!result.Events.Any(e => e.Kind == "TURN_END_CLEANUP_STARTED"))
         {
