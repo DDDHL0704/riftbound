@@ -80,15 +80,14 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
         }
     }
 
-    internal async Task NotifyFriendsAsync(IEnumerable<string> changed, IHubClients<IGameClient> clients)
+    internal void NotifyFriends(IEnumerable<string> changed, IHubClients<IGameClient> clients, ClientSends sends)
     {
         var audience = new HashSet<string>(StringComparer.Ordinal);
         foreach (var player in changed)
             if (followers.TryGetValue(player, out var viewers)) audience.UnionWith(viewers);
         if (audience.Count == 0) return;
         var groups = audience.Select(AccountGroup).ToArray();
-        try { await clients.Groups(groups).FriendActivityChanged(); }
-        catch (Exception ex) { logger?.LogWarning("Friend refresh unavailable ({ErrorType})", ex.GetType().Name); }
+        sends.Start(() => clients.Groups(groups).FriendActivityChanged());
     }
 
     internal IReadOnlyList<PresenceDto> OnlinePlayers() =>
@@ -128,21 +127,21 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
                 && accounts.GetValueOrDefault(second)?.Privacy.FriendsMaySpectate == true
             : source.AllowSpectators;
 
-    internal async Task ApplyPrivacyAsync(string handle, PlayerPrivacyDto privacy, IHubClients<IGameClient> clients)
+    internal async Task ApplyPrivacyAsync(string handle, PlayerPrivacyDto privacy, IHubClients<IGameClient> clients, ClientSends sends)
     {
         using var entry = await EnterAsync(CancellationToken.None);
         if (accounts.TryGetValue(handle, out var account))
         {
             var changed = account.Privacy.FriendsMaySpectate != privacy.FriendsMaySpectate;
             account.Privacy = privacy;
-            await RefreshAsync(handle, clients);
+            Refresh(handle, clients, sends);
             if (!changed) return;
         }
         // Either seat can disable the table, including a disconnected player editing their settings.
         var players = accounts.Values.SelectMany(a => a.Tables)
             .Where(r => r.Mode is MatchModes.Quick or MatchModes.Ranked && r.IsUnfinished && r.HasStartedGame)
             .Distinct().Select(r => r.Players).Where(seats => seats.Contains(handle)).SelectMany(seats => seats);
-        await NotifyFriendsAsync(players, clients);
+        NotifyFriends(players, clients, sends);
     }
 
     internal bool Connect(string handle, string connection, PlayerPrivacyDto privacy, IMatchSession? assignedRoom = null)
@@ -156,34 +155,30 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
 
     internal async Task ConnectAsync(string handle, string connection, IHubClients<IGameClient> clients)
     {
-        if (Connect(handle, connection, new()))
-            await RefreshAsync(handle, clients);
+        await using var sends = new ClientSends(logger);
+        using var entry = await EnterAsync(CancellationToken.None);
+        if (Connect(handle, connection, new())) Refresh(handle, clients, sends);
     }
 
     internal async Task DisconnectAsync(string handle, string connection, IHubClients<IGameClient> clients)
     {
+        await using var sends = new ClientSends(logger);
+        using var entry = await EnterAsync(CancellationToken.None);
         if (!accounts.TryGetValue(handle, out var account) || !account.Rooms.Remove(connection)) return;
         if (account.Rooms.Count > 0)
         {
-            await RefreshAsync(handle, clients);
+            Refresh(handle, clients, sends);
             return;
         }
         accounts.Remove(handle);
         foreach (var friend in account.Following) Unfollow(handle, friend);
-        await NotifyFriendsAsync([handle], clients);
+        NotifyFriends([handle], clients, sends);
         if (account.PublishedStatus is not null)
         {
             OnlineCount--;
-            await clients.Group(AllAccounts).Presence(new(handle, Offline));
+            sends.Start(() => clients.Group(AllAccounts).Presence(new(handle, Offline)));
         }
-        await EndInvitesAsync(handle, "OFFLINE", clients);
-    }
-
-    internal async Task AssignRoomAndRefreshAsync(string handle, IMatchSession session,
-        IHubClients<IGameClient> clients)
-    {
-        AssignRoom(handle, session);
-        await RefreshAsync(handle, clients);
+        EndInvites(handle, "OFFLINE", clients, sends);
     }
 
     internal void SetRoom(string handle, string connection, IMatchSession? session)
@@ -227,9 +222,10 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
 
     internal async Task PublishMatchmakingAsync(MatchmakingQueueResult result, IHubClients<IGameClient> clients)
     {
+        await using var sends = new ClientSends(logger);
         using var entry = await EnterAsync(CancellationToken.None);
-        if (result.OpponentPlayerId is { } opponent) await RefreshAsync(opponent, clients);
-        await RefreshAsync(result.PlayerId, clients);
+        if (result.OpponentPlayerId is { } opponent) Refresh(opponent, clients, sends);
+        Refresh(result.PlayerId, clients, sends);
     }
 
     internal void ClearMatchmaking(string handle)
@@ -250,17 +246,17 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
         if (accounts.TryGetValue(handle, out var account)) account.AssignedRoom = session;
     }
 
-    internal async Task RefreshAsync(string handle, IHubClients<IGameClient> clients)
+    internal void Refresh(string handle, IHubClients<IGameClient> clients, ClientSends sends)
     {
         if (!accounts.TryGetValue(handle, out var account)) return;
         var (status, publicStatus, roomId) = account.Presence;
         if (account.FriendPresence != (status, roomId))
         {
             account.FriendPresence = (status, roomId);
-            await NotifyFriendsAsync([handle], clients);
+            NotifyFriends([handle], clients, sends);
         }
         // Leaving the result screen keeps LOBBY status. Only the last tab at that table ends a rematch.
-        if (status == Lobby && invites.Count != 0) await EndInvitesAsync(handle, "CANCELLED", clients, leftRoomOnly: true);
+        if (status == Lobby && invites.Count != 0) EndInvites(handle, "CANCELLED", clients, sends, leftRoomOnly: true);
         // Withdraw a previously visible row once. Hidden accounts still leave invitations when busy.
         var visible = account.Privacy.ShowInOnlineList ? publicStatus : null;
         if (visible != account.PublishedStatus)
@@ -270,9 +266,9 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
             account.PublishedStatus = visible;
             if (visible is not null && roomId is not null)
                 logger?.LogInformation("Lobby presence {Status} in room {RoomId} for {PlayerId}", visible, roomId, handle);
-            await clients.Group(AllAccounts).Presence(new(handle, visible ?? Offline));
+            sends.Start(() => clients.Group(AllAccounts).Presence(new(handle, visible ?? Offline)));
         }
-        if (status != Lobby && invites.Count != 0) await EndInvitesAsync(handle, "CANCELLED", clients);
+        if (status != Lobby && invites.Count != 0) EndInvites(handle, "CANCELLED", clients, sends);
     }
 
     internal PendingInvite AddInvite(string from, string to, InviteOptionsDto options, RematchDto? rematch = null)
@@ -293,31 +289,32 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
         invites.Values.FirstOrDefault(invite => invite.To == to && invite.Message.From == from
             && invite.Message.Rematch?.RoomId == roomId)?.Message;
 
-    internal async Task ExpireInvitesAsync(IHubClients<IGameClient> clients)
+    internal void ExpireInvites(IHubClients<IGameClient> clients, ClientSends sends)
     {
         var now = clock.GetUtcNow();
         foreach (var invite in invites.Values.Where(invite => !invite.Accepting && invite.Message.ExpiresAtUtc <= now).ToArray())
-            await FinishInviteAsync(invite, "EXPIRED", clients);
+            FinishInvite(invite, "EXPIRED", clients, sends);
     }
 
-    private async Task EndInvitesAsync(string handle, string outcome, IHubClients<IGameClient> clients, bool leftRoomOnly = false)
+    private void EndInvites(string handle, string outcome, IHubClients<IGameClient> clients, ClientSends sends, bool leftRoomOnly = false)
     {
         var now = clock.GetUtcNow();
         foreach (var invite in invites.Values.Where(invite => !invite.Accepting && (invite.Message.From == handle || invite.To == handle)).ToArray())
         {
             if (leftRoomOnly && (invite.Message.Rematch is not { } source || AtFinishedRoom(handle, source.RoomId))) continue;
-            await FinishInviteAsync(invite, invite.Message.ExpiresAtUtc <= now ? "EXPIRED" : outcome, clients);
+            FinishInvite(invite, invite.Message.ExpiresAtUtc <= now ? "EXPIRED" : outcome, clients, sends);
         }
     }
 
-    internal async Task<InviteResultDto> FinishInviteAsync(PendingInvite invite, string outcome,
-        IHubClients<IGameClient> clients, string? roomId = null)
+    internal InviteResultDto FinishInvite(PendingInvite invite, string outcome,
+        IHubClients<IGameClient> clients, ClientSends sends, string? roomId = null)
     {
         invites.Remove(invite.Message.InviteId);
         logger?.LogInformation("Invite ended {From} {To} {InviteId} {Outcome} {RoomId}",
             invite.Message.From, invite.To, invite.Message.InviteId, outcome, roomId);
         var result = new InviteResultDto(invite.Message.InviteId, outcome, roomId);
-        await clients.Groups([AccountGroup(invite.Message.From), AccountGroup(invite.To)]).InviteResult(result);
+        string[] groups = [AccountGroup(invite.Message.From), AccountGroup(invite.To)];
+        sends.Start(() => clients.Groups(groups).InviteResult(result));
         return result;
     }
 
@@ -376,8 +373,9 @@ internal sealed class InviteExpiryService(SocialLobby lobby, IHubContext<GameHub
         {
             try
             {
+                await using var sends = new ClientSends(logger);
                 using var entry = await lobby.EnterAsync(stoppingToken);
-                await lobby.ExpireInvitesAsync(hub.Clients);
+                lobby.ExpireInvites(hub.Clients, sends);
             }
             catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
             {

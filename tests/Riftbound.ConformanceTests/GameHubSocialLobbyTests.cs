@@ -1296,8 +1296,9 @@ public sealed partial class GameHubJoinTests
             case "cancel": await alice.CancelInvite(inviteId); break;
             case "expiry":
                 fixture.Clock.Advance(TimeSpan.FromSeconds(30));
+                await using (var sends = new ClientSends(null))
                 using (await fixture.Lobby.EnterAsync(default))
-                    await fixture.Lobby.ExpireInvitesAsync(fixture.Connect("timer").Clients);
+                    fixture.Lobby.ExpireInvites(fixture.Connect("timer").Clients, sends);
                 break;
             case "disconnect":
                 var secondTab = fixture.Connect("bob-second").Hub;
@@ -1401,6 +1402,7 @@ public sealed partial class GameHubJoinTests
         private InMemoryPublicMatchDirectory publicMatches;
         private LobbyActivity activity;
         private readonly LobbyChat chat;
+        public LobbyChat Chat => chat;
         private InMemoryMatchmakingQueue quick;
         private RankedMatchmakingQueue ranked;
         private readonly InMemoryAccountDeckStore accountDecks = new();

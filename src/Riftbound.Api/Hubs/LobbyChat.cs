@@ -3,11 +3,27 @@ using Riftbound.Contracts;
 
 namespace Riftbound.Api.Hubs;
 
-public sealed class LobbyChat(TimeProvider clock)
+public sealed class LobbyChat(TimeProvider clock) : IAsyncDisposable
 {
     private readonly RoomMessageWindow<ChatReceiptDto> window = new(clock);
     private readonly Queue<LobbyChatMessageDto> messages = new();
     private readonly object gate = new();
+    private readonly HashSet<Task> deliveries = [];
+
+    // All writes have already started. Only shutdown waits for outstanding deliveries.
+    internal async Task DeliverAsync(Func<Task> send, ILogger? logger)
+    {
+        var delivery = ClientSends.ObserveAsync(send, logger);
+        if (delivery.IsCompletedSuccessfully) return;
+        lock (gate) deliveries.Add(delivery);
+        await delivery;
+        lock (gate) deliveries.Remove(delivery);
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        lock (gate) return new(Task.WhenAll(deliveries));
+    }
 
     public (ChatReceiptDto Receipt, LobbyChatMessageDto? Message) Prepare(string playerId, string clientMessageId, string text)
     {

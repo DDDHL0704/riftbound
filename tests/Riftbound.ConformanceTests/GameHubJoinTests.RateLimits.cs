@@ -213,11 +213,8 @@ public sealed partial class GameHubJoinTests
         var lobby = new SocialLobby(clock);
         var aliceClients = new RecordingHubClients();
         var aliceOtherTabClients = new RecordingHubClients();
-        using (await lobby.EnterAsync(default))
-        {
-            await lobby.ConnectAsync("alice", "alice-tab-a", aliceClients);
-            await lobby.ConnectAsync("alice", "alice-tab-b", aliceOtherTabClients);
-        }
+        await lobby.ConnectAsync("alice", "alice-tab-a", aliceClients);
+        await lobby.ConnectAsync("alice", "alice-tab-b", aliceOtherTabClients);
 
         var quick = new InMemoryMatchmakingQueue(registry, () => "SIGNOUT-OTHER-TAB");
         var aliceTabA = CreateHub(aliceClients, new RecordingGroupManager(), "alice-tab-a", registry,
@@ -236,7 +233,7 @@ public sealed partial class GameHubJoinTests
 
         connections.Register("bob-tab", "bob");
         var bobClients = new RecordingHubClients();
-        using (await lobby.EnterAsync(default)) await lobby.ConnectAsync("bob", "bob-tab", bobClients);
+        await lobby.ConnectAsync("bob", "bob-tab", bobClients);
         var bob = CreateHub(bobClients, new RecordingGroupManager(), "bob-tab", registry,
             matchmakingQueue: quick, playerConnections: connections, authenticatedHandle: "bob", socialLobby: lobby);
         bob.Context.Items["riftbound:registeredAccount"] = "bob";
@@ -457,8 +454,7 @@ public sealed partial class GameHubJoinTests
         {
             connections.Register(connectionId, handle);
             var clients = new RecordingHubClients(_ => AccountGroup);
-            using (await lobby.EnterAsync(default))
-                await lobby.ConnectAsync(handle, connectionId, clients);
+            await lobby.ConnectAsync(handle, connectionId, clients);
             var hub = CreateHub(clients, new RecordingGroupManager(), connectionId, sessions,
                 matchmakingQueue: ranked ? null : quick,
                 playerConnections: connections,
