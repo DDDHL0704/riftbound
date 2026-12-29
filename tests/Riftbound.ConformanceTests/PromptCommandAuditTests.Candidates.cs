@@ -234,7 +234,18 @@ public sealed partial class PromptCommandAuditTests
             if (a.Action == CommandTypes.PayCost)
             {
                 foreach (var choice in Ids(Value(m,"paymentChoices")))
-                    yield return new PayCostCommand(m.GetProperty("paymentId").ToString(), m.GetProperty("paymentWindow").ToString(), [choice]);
+                {
+                    // PAY is conditional. Use the prompt's ordered runes for the shortfall, not an unfunded PAY.
+                    var payment = new List<string> { choice };
+                    if (choice == "PAY")
+                    {
+                        if (Value(m, "payable").ValueKind == JsonValueKind.False) continue;
+                        var resources = Ids(Value(m, "paymentResourceChoices"));
+                        payment.AddRange(resources.Where(id => id.StartsWith("TAP_RUNE:", StringComparison.Ordinal)).Take(Number(m, "missingMana")));
+                        payment.AddRange(resources.Where(id => id.StartsWith("RECYCLE_RUNE:", StringComparison.Ordinal)).Take(Number(m, "missingPower")));
+                    }
+                    yield return new PayCostCommand(m.GetProperty("paymentId").ToString(), m.GetProperty("paymentWindow").ToString(), payment);
+                }
             }
             else if (a.Action == CommandTypes.OrderTriggers)
             {
