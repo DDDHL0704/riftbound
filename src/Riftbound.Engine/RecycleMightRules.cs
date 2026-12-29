@@ -24,8 +24,8 @@ internal static class RecycleMightRules
 {
     internal const string Effect = "RECYCLE_GRAVEYARD_CARD_GRANT_SELF_MIGHT";
     private static readonly Lazy<IReadOnlyDictionary<string, ActivatedAbilitySpec[]>> SpecsByCard = new(() =>
-        OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult().Cards.ToDictionary(card => card.CardNo,
-            card => ActivatedAbilityParser.Parse(card.CardEffect).Where(a => a.Kind == ActivatedAbilityKinds.RecycleGraveyardCardGrantSelfMight).ToArray(), StringComparer.Ordinal));
+        RuntimeCardBehaviorSpecs.Entries.ToDictionary(card => card.CardNo,
+            card => card.ActivatedAbilities.Where(a => a.Kind == ActivatedAbilityKinds.RecycleGraveyardCardGrantSelfMight).ToArray(), StringComparer.Ordinal));
     internal static IReadOnlyList<ActivatedAbilitySpec> Specs(string cardNo) => SpecsByCard.Value.GetValueOrDefault(cardNo) ?? [];
     internal static IEnumerable<RecycleMightAbility> Abilities(MatchState state, CardObjectState source)
         => AttachedRuleTextRules.Instances(state, source).SelectMany(instance => Specs(instance.CardNo)

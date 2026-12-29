@@ -607,6 +607,8 @@ public sealed record TargetedPowerAbilityGrant(ObjectBinding Source, long FaceRe
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TokenFactoryCardNo = null)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RuleTextInstanceBinding? Origin { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CeasedTargetedPowerSource? CeasedSource { get; init; }
 }
 

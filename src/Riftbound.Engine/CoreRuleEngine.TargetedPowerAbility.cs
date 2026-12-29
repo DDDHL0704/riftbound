@@ -30,9 +30,7 @@ public sealed partial class CoreRuleEngine
 
     internal static bool HasControllerCardOnField(MatchState state, string player, string cardNo)
         => string.IsNullOrWhiteSpace(cardNo)
-            || state.CardObjects.Values.Any(candidate => candidate.ControllerId == player
-                && candidate.CardNo == cardNo
-                && IsObjectOnField(state.PlayerZones, candidate.ObjectId));
+            || AttachedRuleTextRules.LegendGrantSources(state, player, cardNo).Any();
 
     internal static bool ValidTargetedPowerAbilitySource(MatchState state, StackItemState item,
         P4ActivatedAbilityDefinition ability)
@@ -56,8 +54,11 @@ public sealed partial class CoreRuleEngine
             && context.SourceTokenFactoryCardNo is null
             && !string.IsNullOrWhiteSpace(ability.RequiredControllerCardNoOnField)
             && context.Grant is { Source: not null, FaceRevision: >= 0 } grant
+            && (grant.Origin is null || grant.FaceRevision == grant.Origin.FaceRevision
+                && AttachedRuleTextRules.ValidLegendGrant(state, grant.Origin, grant.Source,
+                    ability.RequiredControllerCardNoOnField, context.AcquiredTick))
             && TargetedPowerBindingMatches(state, grant.Source, ability.RequiredControllerCardNoOnField,
-                grant.FaceRevision, context.AcquiredTick, grant.TokenFactoryCardNo, grant.CeasedSource);
+                grant.FaceRevision, context.AcquiredTick, grant.TokenFactoryCardNo, grant.CeasedSource, grant.Origin?.CapturedTick);
     }
 
     internal static bool ValidTargetedPowerAbilitySource(MatchState state, StackItemState item)
@@ -67,10 +68,10 @@ public sealed partial class CoreRuleEngine
             && ability.EffectKind == item.EffectKind && ValidTargetedPowerAbilitySource(state, item, ability);
 
     private static bool TargetedPowerBindingMatches(MatchState state, ObjectBinding binding, string face,
-        long revision, long acquiredTick, string? tokenFactory, CeasedTargetedPowerSource? ceased)
+        long revision, long acquiredTick, string? tokenFactory, CeasedTargetedPowerSource? ceased, long? faceTick = null)
         => !string.IsNullOrWhiteSpace(binding.ObjectId) && binding.Generation >= 0 && revision >= 0
             && (tokenFactory is null || state.CardObjects.ContainsKey(binding.ObjectId)
-                ? ceased is null && PredictBindingMatches(state, binding, face, revision, acquiredTick, tokenFactory)
+                ? ceased is null && PredictBindingMatches(state, binding, face, revision, faceTick ?? acquiredTick, tokenFactory)
                 : ceased is not null && ceased.CardNo == face
                     && state.WasUnitToken(binding.ObjectId, face, binding.Generation, tokenFactory, ceased.DepartedTick, acquiredTick)
                     && ceased.Source == binding && ceased.FaceRevision == revision
@@ -122,11 +123,15 @@ public sealed partial class CoreRuleEngine
             return RejectWithCorePrompts(state, "资源不足，无法支付目标的法盾。", ErrorCodes.InsufficientCost);
 
         var source = cards[command.SourceObjectId];
-        var grantingSource = ability.SourceScope == ActivatedAbilitySourceScopes.FriendlyLegend
-            ? cards.Values.Where(card => card.ControllerId == intent.PlayerId
-                && card.CardNo == ability.RequiredControllerCardNoOnField
-                && IsObjectOnField(zones, card.ObjectId)).OrderBy(card => card.ObjectId, StringComparer.Ordinal).First()
-            : null;
+        // 719.1：确认时锁定提供文字的实例。若是贴附授予，牌面在贴附时就已确定。
+        TargetedPowerAbilityGrant? grant = null;
+        if (ability.SourceScope == ActivatedAbilitySourceScopes.FriendlyLegend)
+        {
+            var (provider, origin) = AttachedRuleTextRules.LegendGrants(state, intent.PlayerId,
+                ability.RequiredControllerCardNoOnField).First();
+            grant = new(new(provider.ObjectId, provider.ObjectGeneration),
+                origin?.FaceRevision ?? provider.CopyFaceTransitions?.Count ?? 0, provider.TokenFactoryCardNo) { Origin = origin };
+        }
         cards[command.SourceObjectId] = ExhaustForInstruction(zones, cards, source);
         var item = new StackItemState(StackObjectRules.ActivationId(state.Tick + 1, source.ObjectId, "POWER"), intent.PlayerId,
             source.ObjectId, ability.EffectKind, source.CardNo, targets, 0, 1, []) {
@@ -134,8 +139,7 @@ public sealed partial class CoreRuleEngine
                     ability.PowerModifierAmountIfSourceEmpowered is not null ? source.IsEmpowered : null) {
                         AcquiredTick = state.Tick + 1, SourceFaceRevision = source.CopyFaceTransitions?.Count ?? 0,
                         SourceTokenFactoryCardNo = source.TokenFactoryCardNo,
-                        Grant = grantingSource is null ? null : new(new(grantingSource.ObjectId, grantingSource.ObjectGeneration),
-                            grantingSource.CopyFaceTransitions?.Count ?? 0, grantingSource.TokenFactoryCardNo) } };
+                        Grant = grant } };
         var payload = new Dictionary<string, object?> {
             ["playerId"] = intent.PlayerId, ["controllerId"] = intent.PlayerId,
             ["sourceObjectId"] = source.ObjectId, ["cardNo"] = source.CardNo,
@@ -191,18 +195,18 @@ public sealed partial class CoreRuleEngine
             if (item.TargetedPowerAbility is not { } context
                 || !P4ActivatedAbilityCatalog.TryGetByAbilityId(context.AbilityId, out var ability)) return item;
             var original = context;
-            CeasedTargetedPowerSource? Capture(ObjectBinding binding, string face, long revision, string? factory)
+            CeasedTargetedPowerSource? Capture(ObjectBinding binding, string face, long revision, string? factory, long? faceTick = null)
                 => factory is not null && !result.State.CardObjects.ContainsKey(binding.ObjectId)
                     && before.CardObjects.TryGetValue(binding.ObjectId, out var departed)
                     && departed.ObjectGeneration == binding.Generation && departed.TokenFactoryCardNo == factory
-                    && CopyFaceTimeline.FaceAt(departed, revision, context.AcquiredTick) == face
+                    && CopyFaceTimeline.FaceAt(departed, revision, faceTick ?? context.AcquiredTick) == face
                     ? new(binding, face, revision, context.AcquiredTick, factory, result.State.Tick) : null;
             if (context.CeasedSource is null)
                 context = context with { CeasedSource = Capture(new(context.SourceObjectId, context.SourceGeneration),
                     item.CardNo!, context.SourceFaceRevision, context.SourceTokenFactoryCardNo) };
             if (context.Grant is { CeasedSource: null } grant)
                 context = context with { Grant = grant with { CeasedSource = Capture(grant.Source,
-                    ability.RequiredControllerCardNoOnField, grant.FaceRevision, grant.TokenFactoryCardNo) } };
+                    ability.RequiredControllerCardNoOnField, grant.FaceRevision, grant.TokenFactoryCardNo, grant.Origin?.CapturedTick) } };
             bool? empowered = context.LastKnownSourceEmpowered;
             if (ability.PowerModifierAmountIfSourceEmpowered is not null
                 && result.State.CardObjects.TryGetValue(context.SourceObjectId, out var current)

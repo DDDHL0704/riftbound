@@ -22,7 +22,10 @@ public sealed class EquipmentKeywordRepresentativeBoundaryGuardTests
         Assert.Contains("EquipmentRepresentativeBoundaryKinds.AgileDirectPlayAttach", rulesSource, StringComparison.Ordinal);
         Assert.Contains("HasRepresentativeBoundary", rulesSource, StringComparison.Ordinal);
         Assert.Contains("TryGetEquipmentStateRepresentative", rulesSource, StringComparison.Ordinal);
-        Assert.Contains("BehaviorSpecCatalogBuilder.Build", rulesSource, StringComparison.Ordinal);
+        Assert.Contains("foreach (var spec in RuntimeCardBehaviorSpecs.Entries)", rulesSource, StringComparison.Ordinal);
+        Assert.DoesNotContain("BehaviorSpecCatalogBuilder.Build", rulesSource, StringComparison.Ordinal);
+        var shared = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Riftbound.Engine", "RuntimeCardBehaviorSpecs.cs"));
+        Assert.Contains("BehaviorSpecCatalogBuilder.Build", shared, StringComparison.Ordinal);
         foreach (var row in new[]
         {
             "new(\"SFD·022/221\", EquipmentRepresentativeBoundaryKinds.AgileDirectPlayAttach)",

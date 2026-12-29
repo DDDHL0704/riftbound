@@ -1,6 +1,7 @@
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
+using static Riftbound.ConformanceTests.RadGearTestPosition;
 using Driver = Riftbound.ConformanceTests.VenBasicFlowSpellTests.Driver;
 
 namespace Riftbound.ConformanceTests;
@@ -173,5 +174,43 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         await game.Top();
         Assert.Equal(power + 3, CoreRuleEngine.ResolveCurrentFieldUnitPower(game.State, game.State.CardObjects["ALLY"]));
         await game.ColdCheckpoint(); await game.Replay();
+    }
+
+    [Fact]
+    public async Task BorrowedLegendSkillRetainsTheProvidersFaceWhenGlassesComeOffInResponse()
+    {
+        var state = Put(Create(), "PROVIDER", "OGN·219/298", "P1", "BASE");
+        state = Put(Put(state, "PATTERN", "RAD·040/167", "P1", "BASE"), "GLASSES", "VEN·137", "P1", "BASE");
+        state = Put(Put(state, "LEGEND", "OGN·255/298", "P1", "LEGEND"), "HEIMER", "OGN·111/298", "P1", "BASE");
+        state = Put(Put(state, "RETURN", "OGN·104/298", "P1", "HAND"), "DETACH", "SFD·011/221", "P1", "HAND");
+        var game = new Driver(state);
+        await game.Act("P1", new AssembleEquipmentCommand("GLASSES", "PROVIDER", ["ASSEMBLE_YELLOW"]));
+        await game.Top();
+        await game.Act("P1", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", ["COPY:PATTERN"]));
+        await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["PATTERN"]));
+        await game.Top();
+        Assert.Equal("RAD·040/167", game.State.CardObjects["PROVIDER"].CardNo);
+        Assert.Contains("PATTERN", game.State.PlayerZones["P1"].Hand);
+
+        var power = CoreRuleEngine.ResolveCurrentFieldUnitPower(game.State, game.State.CardObjects["ALLY"]);
+        var id = TemplateId(game.State, "战力", "HEIMER");
+        await game.Act("P1", new ActivateAbilityCommand("HEIMER", id, ["ALLY"]));
+        var grant = Assert.Single(game.State.StackItems).BorrowedExhaust!.BattlefieldSource!;
+        Assert.Equal("PROVIDER", grant.ObjectId);
+        if (game.State.PriorityPlayerId == "P2") await game.Act("P2", new PassPriorityCommand());
+        await game.Act("P1", new PlayCardCommand("DETACH", "SFD·011/221", ["PROVIDER", "GLASSES"]));
+        await game.Top();
+        Assert.Null(game.State.CardObjects["GLASSES"].AttachedToObjectId);
+        Assert.Equal("OGN·219/298", game.State.CardObjects["PROVIDER"].CardNo);
+        Assert.Equal(grant.Generation, game.State.CardObjects["PROVIDER"].ObjectGeneration);
+        await game.ColdCheckpoint();
+
+        var item = Assert.Single(game.State.StackItems);
+        Assert.Contains("invalid captured borrowed skill", OfficialInsightAndSpellLockTests.Errors(game.State with {
+            StackItems = [item with { BorrowedExhaust = item.BorrowedExhaust! with {
+                BattlefieldSource = new("ALLY", game.State.CardObjects["ALLY"].ObjectGeneration) } }] }));
+        await game.Top();
+        Assert.Equal(power + 3, CoreRuleEngine.ResolveCurrentFieldUnitPower(game.State, game.State.CardObjects["ALLY"]));
+        await game.Replay();
     }
 }

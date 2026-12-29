@@ -74,7 +74,7 @@ public sealed partial class CoreRuleEngine
                 || frame.CardObjects.Any(p => p.Value is null || p.Key != p.Value.ObjectId || p.Value.IsFaceDown
                     || (state.CardObjects.TryGetValue(p.Key, out var current)
                         ? !ValidHistoricalFace(state, current, p.Value)
-                        : !IsTokenObject(p.Value)))
+                        : !IsTokenObject(p.Value) && !DepartedFrameLegendMatches(state, frame, p.Value)))
                 || !frame.CardObjects.TryGetValue(source.ObjectId, out var before)
                 || before.ObjectGeneration != source.Generation || !IsObjectOnField(frame.PlayerZones, source.ObjectId)
                 || EffectiveFieldControllerId(frame.PlayerZones, source.ObjectId, before) != controller

@@ -41,6 +41,45 @@ public sealed class EffectPlayAdditionalPaymentTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BlindFuryWaivesTheSpellButNotItsEchoOrTheOpponentsWard(bool targetOpponent)
+    {
+        const string parent = DeckPlaySequenceTests.BlindFury, spell = "SFD·034/221";
+        var state = RadGearTestPosition.Create();
+        var top = state.PlayerZones["P2"].MainDeck[0];
+        state = DeckPlaySequenceTests.TopCard(state, top, spell);
+        state = RadGearTestPosition.Put(state, "PARENT", parent, "P1", "HAND");
+        state = RadGearTestPosition.Put(state, "EZREAL", "SFD·149/221", "P1", "BASE");
+        state = RadGearTestPosition.Put(state, "IRELIA", "SFD·141/221", "P1", "BASE");
+        state = RadGearTestPosition.PutUnitInBase(state, "WARD", "OGN·161/298", "P2");
+        var game = new Driver(TriggerPowerRecyclePaymentTests.Pool(state, targetOpponent ? new(5, 4) : new(4, 2)));
+        await game.PlayQuoted("P1", new("PARENT", parent, []));
+        await game.Top();
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal(top, Assert.Single(choice.LegalObjectIds));
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [top]));
+
+        var play = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.PlayCard);
+        var echo = Assert.Single(play.OptionalCosts!, c => c.Id == "ECHO");
+        var command = new PlayCardCommand(top, spell, [targetOpponent ? "WARD" : "IRELIA"],
+            OptionalCosts: [echo.Id, "OPTIONAL_COST_REDUCTION:EZREAL:0:ECHO:MANA"]);
+        var quote = new CoreRuleEngine().PreviewPlayCard(game.State, "P1", PlayCostPreviewTests.Request(game.State, command));
+        Assert.True(quote.CanPay, quote.Message);
+        // Ezreal reduces the echo once. Each execution that targets the enemy pays its own ward.
+        Assert.Equal(targetOpponent ? 1 : 0, quote.Cost!.Mana);
+        Assert.Equal(targetOpponent ? 2 : 0, quote.Cost.GenericPower);
+        await game.PlayQuoted("P1", command);
+        Assert.Equal(2, Assert.Single(game.State.StackItems).EffectRepeatCount);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalStoredMana);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalStoredPower);
+        await game.ColdCheckpoint();
+        await game.Top();
+        Assert.Contains(top, game.State.PlayerZones["P2"].Graveyard);
+        await game.Replay();
+    }
+
+    [Theory]
     [InlineData("SFD·022/221", 0)]
     [InlineData("UNL-019/219", 1)]
     public async Task HarrowingWaivesTheUnitFeeButTemperedOnlyRemovesPowerFromEquip(string gear, int equipMana)

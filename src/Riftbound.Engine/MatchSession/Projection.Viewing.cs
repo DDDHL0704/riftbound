@@ -129,14 +129,28 @@ public sealed partial record ResolutionResult
                 CombatDamage = SnapshotCombatDamage(state, battle, card),
                 card.IsEmpowered, card.EmpowermentCount, BoonCount = BoonRules.Count(card),
                 CannotTakeDamage = DamageImmunityRules.CannotTakeDamage(state, card),
+                UntilEndOfTurnEffects = location?.Zone is "BASE" or "BATTLEFIELD" && FieldObjectTypeRules.IsVisibleUnit(card)
+                    ? card.UntilEndOfTurnEffects.Where(IsPublicDamageEffect).ToArray() : [],
                 Tags = card.Tags.Where(tag => tag is CardObjectTags.UnitCard or CardObjectTags.LegendCard
                     or CardObjectTags.EquipmentCard or CardObjectTags.RuneCard or CardObjectTags.SpellCard
                     or CardObjectTags.Standby or CardObjectTags.Ephemeral)
-                    // A stun is mostly kept as a turn effect. Viewers are not sent those: they see the mark.
+                    // A stun is shown via the tag, not as a damage replacement.
                     .Concat(IsStunnedForBattle(card) ? ["眩晕"] : []).ToArray(),
                 AttachedToObjectId = VisibleId(card.AttachedToObjectId),
                 Location = location is null ? null : BuildObjectLocationSnapshotView(location, card, true)
             };
+        }
+
+        private static bool IsPublicDamageEffect(string effect)
+        {
+            // Only ordinals and numeric prevention budgets are public. Other markers can embed source IDs.
+            var parts = effect.Split(':');
+            if (parts[0] is TemporaryReplacementApplications.NextPreventionId or TemporaryReplacementApplications.DoubleId)
+                return parts.Length == 1 || parts.Length == 2 && Numeric(parts[1]);
+            return parts.Length == 5 && effect.StartsWith(TemporaryUnitEffectRules.DamagePreventionPrefix, StringComparison.Ordinal)
+                && parts.Skip(1).All(Numeric);
+
+            static bool Numeric(string value) => value.Length > 0 && value.All(char.IsAsciiDigit);
         }
 
         private string? VisibleId(string? id) => id is not null && visible.Contains(id) ? id : null;

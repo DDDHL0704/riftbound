@@ -155,7 +155,17 @@ public sealed partial class CoreRuleEngine
             ? source.ObjectGeneration > generation || source.ObjectGeneration == generation && source.CardNo == cardNo
             : generation == 0 && IsDepartedBoundLegendSource(state, id, cardNo, controller);
 
-    internal static bool DepartedLegendBindingMatches(MatchState state, ObjectBinding source, string no, long revision, long tick,
+    // A public might frame contains all legends, even those unrelated to the skill being resolved.
+    private static bool DepartedFrameLegendMatches(MatchState state, LastKnownMightFrame frame, CardObjectState card)
+        => card.ControllerId is { } player && frame.PlayerZones.TryGetValue(player, out var zones)
+            && zones.LegendZone.Contains(card.ObjectId) && DepartedLegendSnapshotMatches(state, card);
+
+    private static bool DepartedLegendSnapshotMatches(MatchState state, CardObjectState card)
+        => card.ControllerId is { } player && card.OwnerId == player && card.CardNo is { } no
+            && !IsTokenObject(card) && card.Tags.Contains(CardObjectTags.LegendCard)
+            && ValidCapturedLegendSource(state, card.ObjectId, card.ObjectGeneration, no, player);
+
+    internal static bool DepartedLegendBindingMatches(MatchState state, ObjectBinding source, string? no, long revision, long tick,
         string? controller = null)
         => source.Generation == 0 && revision == 0 && IsDepartedBoundLegendSource(state, source.ObjectId, no, controller)
             && state.BoundLegends!.Any(binding => binding.LegendObjectId == source.ObjectId

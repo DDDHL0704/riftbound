@@ -100,7 +100,7 @@ public sealed partial class CoreRuleEngine
             return !frame.CardObjects.Any(p => p.Value is null || p.Key != p.Value.ObjectId || p.Value.IsFaceDown
                     || !publicIds.Contains(p.Key) || (state.CardObjects.TryGetValue(p.Key, out var current)
                         ? current.ObjectGeneration < p.Value.ObjectGeneration || !ValidHistoricalFace(state, current, p.Value)
-                        : !HasKnownHistoricalTokenFactory(p.Value)))
+                        : !HasKnownHistoricalTokenFactory(p.Value) && !DepartedFrameLegendMatches(state, frame, p.Value)))
                 && frame.ObjectLocations.Keys.All(frame.CardObjects.ContainsKey);
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or KeyNotFoundException

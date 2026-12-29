@@ -64,6 +64,40 @@ internal static class AttachedRuleTextRules
         foreach (var copy in Copies(zones, cards, unit)) yield return copy;
     }
 
+    // 719.1：判断是否拥有技能只需一份。宿主未换面时，尚歌取得的文字与当前牌面相同。
+    internal static bool HasPassive(IReadOnlyDictionary<string, PlayerZones> zones,
+        IReadOnlyDictionary<string, CardObjectState> cards, CardObjectState source, Func<CardBehaviorDefinition, bool> matches)
+    {
+        if (Face(source) is { } no && CardBehaviorRegistry.TryGetByCardNo(no, out var printed) && matches(printed))
+            return true;
+        return source.CopyFaceTransitions is { Count: > 0 } && Copies(zones, cards, source).Any(text =>
+            CardBehaviorRegistry.TryGetByCardNo(text.CardNo, out var behavior) && matches(behavior));
+    }
+
+    internal static IEnumerable<(CardObjectState Source, RuleTextInstanceBinding? Origin)> LegendGrants(
+        MatchState state, string player, string required)
+        => LegendGrantSources(state, player, required).OrderBy(g => g.Source.ObjectId, StringComparer.Ordinal);
+
+    internal static IEnumerable<(CardObjectState Source, RuleTextInstanceBinding? Origin)> LegendGrantSources(
+        MatchState state, string player, string required)
+    {
+        foreach (var card in state.CardObjects.Values)
+        {
+            if (card.ControllerId != player || card.IsFaceDown || !Field(state, card.ObjectId)) continue;
+            if (card.CardNo == required) yield return (card, null);
+            else if (card.CopyFaceTransitions is { Count: > 0 }
+                && Copies(state, card).FirstOrDefault(t => t.CardNo == required)?.Origin is { } origin)
+                yield return (card, origin);
+        }
+    }
+
+    internal static bool ValidLegendGrant(MatchState state, RuleTextInstanceBinding origin,
+        ObjectBinding host, string no, long acquiredTick)
+        => !origin.ArmamentGranted && origin.CapturedTick <= acquiredTick
+            && ValidCaptured(state, origin, host.ObjectId, host.Generation, no)
+            && (state.CardObjects.ContainsKey(host.ObjectId)
+                || state.WasUnitToken(host.ObjectId, no, host.Generation, atTick: acquiredTick));
+
     // CN 479.1.b: a copied skill works beside the unit's own, so each of them gives its aura.
     internal static IEnumerable<StaticAuraSpec> StaticAuras(MatchState state,
         IReadOnlyDictionary<string, PlayerZones> zones, CardObjectState source)
@@ -87,10 +121,7 @@ internal static class AttachedRuleTextRules
             && state.PlayerZones.TryGetValue(controllerId, out var zones)
             && zones.LegendZone.Contains(source.ObjectId, StringComparer.Ordinal)
             && source.ControllerId == controllerId
-            && (string.IsNullOrWhiteSpace(ability.RequiredControllerCardNoOnField)
-                || state.CardObjects.Values.Any(candidate => candidate.ControllerId == controllerId
-                    && candidate.CardNo == ability.RequiredControllerCardNoOnField
-                    && Field(state.PlayerZones, candidate.ObjectId))))
+            && CoreRuleEngine.HasControllerCardOnField(state, controllerId, ability.RequiredControllerCardNoOnField))
         {
             yield return new($"GRANTED:{ability.AbilityId}:{source.ObjectId}:{source.ObjectGeneration}", ability.SourceCardNo);
         }

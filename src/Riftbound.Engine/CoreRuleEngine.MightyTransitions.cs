@@ -23,8 +23,8 @@ public sealed partial class CoreRuleEngine
     internal const string MightyCostWindow = "MIGHTY_SKILL_COST";
     internal const string MightyChoiceWindow = "MIGHTY_SKILL_CONFIRMATION";
     private static readonly Lazy<IReadOnlyDictionary<string, TriggerSpec>> OtherMightSpecs = new(() =>
-        OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult().Cards
-            .Select(c => (c.CardNo, Spec: RuleTextParser.Parse(c).Triggers.FirstOrDefault(t =>
+        RuntimeCardBehaviorSpecs.Entries
+            .Select(c => (c.CardNo, Spec: c.Triggers.FirstOrDefault(t =>
                 t.Kind is TriggerKinds.ControlledUnitBecamePowerfulExhaustCallRune or TriggerKinds.SourceMightReachedEmpower)))
             .Where(p => p.Spec is not null).ToDictionary(p => p.CardNo, p => p.Spec!, StringComparer.Ordinal));
     private static TriggerSpec? MightySkillDefinition(string? cardNo)
@@ -191,10 +191,11 @@ public sealed partial class CoreRuleEngine
             && new[] { context.Before, context.After }.All(frame => frame.PlayerZones.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(state.Seats.Keys)
                 && frame.CardObjects.All(p => state.CardObjects.TryGetValue(p.Key, out var current)
                     ? ValidHistoricalFace(state, current, p.Value)
-                    : ValidCeasedMightyToken(state, p.Value)));
+                    : ValidDepartedMightObject(state, frame, p.Value)));
 
-    private static bool ValidCeasedMightyToken(MatchState state, CardObjectState captured)
-        => ReturnedToBattlefield(state, captured) || IsTokenObject(captured)
+    private static bool ValidDepartedMightObject(MatchState state, LastKnownMightFrame frame, CardObjectState captured)
+        => DepartedFrameLegendMatches(state, frame, captured) || ReturnedToBattlefield(state, captured)
+            || IsTokenObject(captured)
             && P6TokenFactoryCatalog.IsTokenFactory(captured.TokenFactoryCardNo ?? captured.CardNo)
             && CopyFaceTimeline.Valid(state, captured);
 

@@ -198,7 +198,8 @@
         {
           "path": "src/Riftbound.Engine/CoreRuleEngine.DeckRevealResources.cs",
           "contains": [
-            "StaticAbilityParser.Parse(card.CardEffect ?? \"\", [])",
+            "RuntimeCardBehaviorSpecs.DefaultEntries",
+            "Spec = card.StaticAbilities",
             "StaticAbilityKinds.MainDeckRevealMana"
           ]
         }

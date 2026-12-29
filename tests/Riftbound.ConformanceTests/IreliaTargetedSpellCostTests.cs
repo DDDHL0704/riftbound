@@ -338,6 +338,35 @@ public sealed class IreliaTargetedSpellCostTests
         var game = new Driver(initial); await game.Act("P1", command); AssertPrice(game, quote); await game.Top(); await game.Replay();
     }
 
+    [Theory]
+    [InlineData("MANA", 1, 1)]
+    [InlineData("POWER", 2, 0)]
+    public async Task FlowPaysTheHelmIncreaseBeforeSplittingTheTargetDiscount(string mode, int mana, int red)
+    {
+        var state = VenConditionalPlayCostTests.Place(Position(), "SPELL", TypedSpell, "P1", "GRAVEYARD");
+        state = RadGearTestPosition.Put(state, "GAZER", "VEN·098", "P1", "BASE");
+        state = RadGearTestPosition.Put(state, "HELM", "VEN·045", "P2", "BASE");
+        state = RadGearTestPosition.Put(state, "LUX", P4ActivatedAbilityCatalog.LuxCardNo, "P1", "BASE");
+        var game = new Driver(TriggerPowerRecyclePaymentTests.Pool(state, new(0, 0, Colors(("red", red)))));
+        var costs = new[] { P4ActivatedAbilityCatalog.LuxSpellOnlyResourceActionPrefix + "LUX", Choice(game.State, "HOST", mode) };
+        var command = new PlayCardCommand("SPELL", TypedSpell, ["HOST"], OptionalCosts: costs);
+
+        // Flow starts at three plus red. The Helm adds one before Stargazer removes two.
+        var quote = Quote(game.State, command);
+        Assert.True(quote.CanPay, quote.Message);
+        Assert.Equal(mana, quote.Cost!.Mana);
+        Assert.Equal(red, quote.Cost.PowerByTrait.GetValueOrDefault(RuneTrait.Red));
+        await game.PlayQuoted("P1", command);
+        AssertPrice(game, quote);
+        Assert.True(game.State.CardObjects["LUX"].IsExhausted);
+        Assert.Equal(2 - mana, game.State.RunePools["P1"].SpellOnlyMana);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalStoredPower);
+        await game.ColdCheckpoint();
+        await game.Top();
+        Assert.Contains("SPELL", game.State.PlayerZones["P1"].Banished);
+        await game.Replay();
+    }
+
     private static MatchState Position(string printing = Irelia, string zone = "BASE", string spell = TypedSpell, RunePool? pool = null)
     {
         var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "HOST", printing, "P1", zone, zone == "BATTLEFIELD" ? "BF" : null);

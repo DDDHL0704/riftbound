@@ -120,7 +120,9 @@ public sealed partial class CoreRuleEngine
                 || frame.PlayerZones.Any(p => !state.Seats.ContainsKey(p.Key) || p.Value is null
                     || p.Value.Hand.Count != 0 || p.Value.MainDeck.Count != 0 || p.Value.RuneDeck.Count != 0)
                 || frame.CardObjects.Any(p => p.Value is null || p.Key != p.Value.ObjectId || p.Value.IsFaceDown
-                    || (state.CardObjects.TryGetValue(p.Key, out var current) ? current.ObjectGeneration < p.Value.ObjectGeneration : !IsTokenObject(p.Value)))) return false;
+                    || (state.CardObjects.TryGetValue(p.Key, out var current)
+                        ? current.ObjectGeneration < p.Value.ObjectGeneration
+                        : !IsTokenObject(p.Value) && !DepartedFrameLegendMatches(state, frame, p.Value)))) return false;
             return state.CardObjects.TryGetValue(target.ObjectId, out var departed)
                 ? departed.ObjectGeneration > context.Target.Generation : IsTokenObject(target);
         }
@@ -140,7 +142,8 @@ public sealed partial class CoreRuleEngine
         return publicIds.SetEquals(frame.CardObjects.Keys) && publicIds.SetEquals(frame.ObjectLocations.Keys)
             && frame.CardObjects.All(p => p.Value is { IsFaceDown: false } card && card.ObjectId == p.Key
                 && (!IsTokenObject(card) || P6TokenFactoryCatalog.TryGetByCardNo(card.TokenFactoryCardNo ?? card.CardNo ?? "", out _))
-                && (state.CardObjects.TryGetValue(p.Key, out var current) ? current.ObjectGeneration >= card.ObjectGeneration : IsTokenObject(card)));
+                && (state.CardObjects.TryGetValue(p.Key, out var current) ? current.ObjectGeneration >= card.ObjectGeneration
+                    : IsTokenObject(card) || DepartedFrameLegendMatches(state, frame, card)));
     }
 
     internal static bool ValidHistoricalDestroyDeckTarget(MatchState state, StackItemState item, string id)
