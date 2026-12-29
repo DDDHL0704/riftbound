@@ -1026,7 +1026,7 @@
       "clientIntentId": "here-opening-76",
       "commandType": "CHOOSE_CARDS",
       "rawCommand": {
-        "choiceId": "PERMANENT-TARGET:STACK-75-here-rengar-MAIN-UNL-003-219-07",
+        "choiceId": "PERMANENT-TARGET:STACK-75-e5259f7bea344c04bebde1ad588ece426bd301a2fc5001064d9cbf64f915bfa8-PLAY",
         "choiceWindow": "TRIGGER_CONFIRMATION",
         "chosenObjectIds": [
           "here-renata-MAIN-OGN-210-298-35"

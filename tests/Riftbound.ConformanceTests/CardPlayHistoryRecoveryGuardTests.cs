@@ -56,11 +56,11 @@ public sealed class CardPlayHistoryRecoveryGuardTests
             "DELETE_RESOLVED" => history with { Resolved = [] },
             "DELETE_BOTH" => history with { Finalized = [], Resolved = [] },
             "FABRICATED_SECOND_PLAY" => history with {
-                Finalized = [entry, entry with { PlayId = "STACK-1-" + PlayedObject }],
-                Resolved = [entry, entry with { PlayId = "STACK-1-" + PlayedObject }] },
+                Finalized = [entry, entry with { PlayId = StackObjectRules.PermanentPlayId(1, PlayedObject) }],
+                Resolved = [entry, entry with { PlayId = StackObjectRules.PermanentPlayId(1, PlayedObject) }] },
             "EARLIER_TICK_AND_PLAY_ID" => history with {
-                Finalized = [entry with { Tick = 7, PlayId = "STACK-7-" + PlayedObject }],
-                Resolved = [entry with { Tick = 7, PlayId = "STACK-7-" + PlayedObject }] },
+                Finalized = [entry with { Tick = 7, PlayId = StackObjectRules.PermanentPlayId(7, PlayedObject) }],
+                Resolved = [entry with { Tick = 7, PlayId = StackObjectRules.PermanentPlayId(7, PlayedObject) }] },
             _ => throw new ArgumentOutOfRangeException(nameof(mutation))
         };
         await AssertCausalRejection(Frame(initial, journal, original), original with { CardPlays = forged });
@@ -156,7 +156,7 @@ public sealed class CardPlayHistoryRecoveryGuardTests
             Assert.Equal("SFD·065/221", entry.CardNo);
             Assert.Equal(1, entry.Types);
             Assert.Equal(8, entry.Tick);
-            Assert.Equal("STACK-8-" + PlayedObject, entry.PlayId);
+            Assert.Equal(StackObjectRules.PermanentPlayId(8, PlayedObject), entry.PlayId);
             Assert.Equal(0, entry.FaceRevision);
         }
     }

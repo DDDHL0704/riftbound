@@ -80,7 +80,7 @@ public sealed partial class CoreRuleEngine
             remaining.RemoveAll(option => option.Id == id);
         }
         if (selected.Count == 0) return NoopStackResolutionResult(state);
-        var removal = ResolveFieldDestructions(state, zones, cards, item, new HashSet<string>(),
+        var removal = ResolveFieldDestructions(state, zones, cards, item,
             state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(), state.RunePools, objectLocations: state.ObjectLocations,
             explicitDestroyObjectIds: selected, explicitDestroyReason: "SPELL_EFFECT");
         return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards,
@@ -131,7 +131,7 @@ public sealed partial class CoreRuleEngine
                 legal.Select(card => new RuleChoiceOption(card.ObjectId,
                     card.CardNo is { } no ? OfficialCardSourceIdentityGroups.DisplayName(no) : "单位", [card.ObjectId])).ToArray(),
                 kind: EachPlayerDestroyUnitEffect, preview: current);
-            var removal = ResolveFieldDestructions(current, zones, cards, item, new HashSet<string>(),
+            var removal = ResolveFieldDestructions(current, zones, cards, item,
                 state.DestroyedUnitOwnerIdsThisTurn.Concat(destroyedOwners).ToHashSet(), pools,
                 objectLocations: current.ObjectLocations, explicitDestroyObjectIds: new HashSet<string> { id },
                 explicitDestroyReason: "SKILL_EFFECT", responsiblePlayers: new Dictionary<string, string> { [id] = player });

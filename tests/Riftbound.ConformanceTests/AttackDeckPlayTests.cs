@@ -31,6 +31,33 @@ public sealed class AttackDeckPlayTests
     }
 
     [Theory]
+    [InlineData("OGN·208/298", "DESTROY_FRIENDLY_UNIT:HOST", "GRAVEYARD")]
+    [InlineData("OGN·208/298", "DESTROY_FRIENDLY_UNIT:HOST", "BASE")]
+    [InlineData("RAD·061/167", "RETURN_FRIENDLY_UNIT:HOST", "HAND")]
+    public async Task PayingWithTheAttackerKeepsTheBattlefieldGrantedAtResolution(string unit, string cost, string zone)
+    {
+        var initial = DeckPlaySequenceTests.TopCard(Position(), "ATK_TOP", unit);
+        if (zone == "BASE") initial = AttackDamageDistributionTests.Spell(initial, "RECALL", "OGS·020/024", "P1");
+        var driver = Driver(initial, "attacker-as-cost-" + zone);
+        await Attack(driver);
+        if (zone == "BASE")
+        {
+            await driver.Act("P1", new PlayCardCommand("RECALL", "OGS·020/024", ["HOST"]));
+            await driver.Top();
+        }
+        await driver.Top();
+        await DeckPlaySequenceTests.Select(driver, "ATK_TOP");
+        Assert.Equal(new ObjectLocationState("P1", "BATTLEFIELD", "F"), driver.State.PendingEffectPlay!.OriginalLocation);
+        await driver.Act("P1", new PlayCardCommand("ATK_TOP", unit, [], OptionalCosts: [cost], Destination: "BATTLEFIELD:F"));
+        if (driver.State.PendingRuleChoice is { } choice)
+            await driver.Act("P1", new PayCostCommand(choice.Request.Id, "RULE_REPLACEMENT", ["RECALL:HOST"]));
+        Assert.Equal(zone, driver.State.ObjectLocations["HOST"].Zone);
+        Assert.Equal("F", driver.State.ObjectLocations["ATK_TOP"].BattlefieldObjectId);
+        Assert.Null(driver.State.PendingEffectPlay);
+        await RideTheWindCurrentMovementTests.Replay(initial, driver);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task TheControllerMaySkipRevealOrDeclineBanishmentWithoutInventingAPlay(bool reveal)
@@ -220,6 +247,7 @@ public sealed class AttackDeckPlayTests
     [Theory]
     [InlineData("source-generation")]
     [InlineData("source-location")]
+    [InlineData("resolved-location")]
     [InlineData("card")]
     [InlineData("destination-policy")]
     [InlineData("ignore-power")]
@@ -230,6 +258,7 @@ public sealed class AttackDeckPlayTests
         var bad=mutation switch {
             "source-generation"=>pending with {Parent=pending.Parent with {FieldContext=field with {SourceGeneration=999}}},
             "source-location"=>pending with {Parent=pending.Parent with {FieldContext=field with {SourceLocation=new("P1","BASE")}}},
+            "resolved-location"=>pending with {OriginalLocation=new("P1","BASE")},
             "card"=>pending with {Parent=pending.Parent with {FieldContext=field with {CardNo="OGN·096/298"}}},
             "destination-policy"=>pending with {DestinationPolicy="ANY"},
             _=>pending with {IgnoreBasePower=true}};

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
@@ -50,6 +51,13 @@ public sealed class RadEkkoRewindTests
         await Reject(g.State, "P1", Activate()); // Swift cannot respond to an existing chain.
         await g.Top(); var p = Assert.IsType<PendingEffectPlayState>(g.State.PendingEffectPlay);
         Assert.Equal("P1", p.PlayerId); Assert.Contains("UNIT", g.State.PlayerZones[owner].Banished);
+        // 108.6.e：放逐区公开。回到手牌时则不能用这条技能的编号找回实例。
+        foreach (var snapshot in new[] { g.SnapshotFor("P2"), ResolutionResult.BuildSpectatorSnapshot(g.State) })
+        {
+            var zones = JsonSerializer.SerializeToElement(snapshot.Players[owner]).GetProperty("zones");
+            Assert.Contains("UNIT", zones.GetProperty("banished").EnumerateArray().Select(id => id.GetString()));
+        }
+        await g.ColdCheckpoint();
         Assert.Equal(generation + 1, p.Sources["UNIT"]);
         Assert.True(p.IgnoreBaseMana); Assert.True(p.IgnoreBasePower); Assert.False(p.IgnoreAllCosts);
         await Reject(g.State, "P2", new PlayCardCommand("UNIT", no, []));
@@ -204,7 +212,19 @@ public sealed class RadEkkoRewindTests
         var s = OfficialCopyIdentityTests.AddSpell(Position(), "RETURN", "OGN·104/298");
         s = s with { RunePools = new Dictionary<string, RunePool>(s.RunePools) { ["P1"] = new(20, 20, new Dictionary<string, int> { [RuneTrait.Red] = 2 }) } };
         var g = new Driver(s); await g.Act("P1", Activate());
-        await g.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["UNIT"])); await g.Top(); await g.Top();
+        await g.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["UNIT"]));
+        await g.Top();
+        var skill = Assert.Single(g.State.StackItems);
+        Assert.DoesNotContain("UNIT", skill.StackItemId);
+        foreach (var snapshot in new[] { g.SnapshotFor("P2"), ResolutionResult.BuildSpectatorSnapshot(g.State) })
+        {
+            var row = JsonSerializer.SerializeToElement(Assert.Single(snapshot.Stack));
+            Assert.Equal("HIDDEN", row.GetProperty("sourceObjectId").GetString());
+            Assert.Equal(skill.EffectKind, row.GetProperty("effectKind").GetString());
+            Assert.Equal(skill.StackItemId, row.GetProperty("stackItemId").GetString());
+        }
+        await g.ColdCheckpoint();
+        await g.Top();
         Assert.Contains("UNIT", g.State.PlayerZones["P1"].Hand); Assert.Null(g.State.PendingEffectPlay);
         Assert.Empty(g.State.PlayerZones["P1"].Banished); await g.Replay();
     }

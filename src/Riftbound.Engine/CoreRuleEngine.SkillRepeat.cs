@@ -54,15 +54,6 @@ public sealed partial class CoreRuleEngine
     internal static string SkillRepeatHash(StackItemState item, EchoCostRules.Cost cost)
         => MatchStateHasher.HashValue(new { item.StackItemId, item.ControllerId, item.RepeatExecutions, cost.Id, cost.Mana, cost.GenericPower });
 
-    private static StackItemState WithSkillRepeat(MatchState state, StackItemState item,
-        EchoCostRules.Cost cost, IReadOnlyList<string> targets)
-    {
-        SpellExecutionState Capture(IReadOnlyList<string> ids) => new(item.EffectKind, ids,
-            ids.ToDictionary(id => id, id => state.CardObjects[id].ObjectGeneration));
-        return item with { OptionalCosts = [cost.Id], EffectRepeatCount = 2,
-            RepeatExecutions = [Capture(item.TargetObjectIds), Capture(targets)] };
-    }
-
     // Each execution uses its own captured targets but the same paid source
     // and cost references. The ordinary resolver rechecks legality on its turn.
     private static StackItemState SkillExecution(StackItemState original, SpellExecutionState execution)

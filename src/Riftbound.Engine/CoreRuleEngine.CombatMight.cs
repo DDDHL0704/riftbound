@@ -59,10 +59,7 @@ public sealed partial class CoreRuleEngine
                     SourceTokenFactoryCardNo = IsTokenObject(source) ? source.TokenFactoryCardNo ?? source.CardNo : null };
                 var prefix = kind == CombatKeywordDoubleKind ? "combat-keyword-double"
                     : kind == CombatMightDamageKind ? "combat-might-damage" : "combat-might";
-                var triggerId = $"{prefix}-{state.Tick + 1}-{id}-{instance.Id}";
-                if (kind == CombatKeywordDoubleKind)
-                    triggerId = prefix + "-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-                        System.Text.Encoding.UTF8.GetBytes(triggerId)));
+                var triggerId = StackObjectRules.TriggerId(prefix, state.Tick + 1, new { source = id, abilityInstance = instance.Id });
                 queue.Add(new(triggerId, source.ControllerId!, id,
                     FieldTriggerEffect, "BATTLE_ROLES_ESTABLISHED", timing) { FieldContext = context });
               }
@@ -109,7 +106,7 @@ public sealed partial class CoreRuleEngine
     }
 
     internal static bool ValidFieldContextState(MatchState state, FieldTriggerContext context, string sourceId,
-        string controller, string effect, string? cardNo = null)
+        string controller, string effect, string? cardNo = null, ObjectLocationState? resolvedLocation = null)
     {
         if (!ValidFieldContext(context, effect, cardNo)) return false;
         if (context.Kind == BattlefieldUnitReturnKind)
@@ -119,7 +116,10 @@ public sealed partial class CoreRuleEngine
         if (context.Kind == BombDestructionKind) return ValidBombDestructionSource(state, context, sourceId, controller);
         if (context.Kind == EquipmentDeathReturnKind) return ValidEquipmentDeathSource(state, context, sourceId, controller);
         if (context.SourceTokenFactoryCardNo is { } factory
-            && !state.TokenHadType(sourceId, context.SourceGeneration, factory)) return false;
+            && !state.HadType(sourceId, context.SourceGeneration, factory,
+                atTick: context.Disarm?.CapturedTick ?? context.SelfAction?.CapturedTick ?? context.AttackMightDamage?.CapturedTick
+                    ?? context.EmpoweredTransition?.CapturedTick ?? context.PaidUnitTrigger?.CapturedTick
+                    ?? context.StunObserver?.CapturedTick ?? context.RecycledBoon?.CapturedTick)) return false;
         if (context.Kind == DisarmKind) return ValidDisarmSource(state, context, sourceId, controller);
         if (context.Kind == SelfActionPowerKind) return ValidSelfActionSource(state, context, sourceId, controller);
         if (context.Kind == AttackMightDamageKind) return ValidAttackMightDamageSource(state, context, sourceId, controller);
@@ -141,7 +141,7 @@ public sealed partial class CoreRuleEngine
             || !(location.Zone == "BASE" && location.BattlefieldObjectId is null
                 || location.Zone == "BATTLEFIELD" && BattlefieldLocalRules.Battlefield(state, location.BattlefieldObjectId) is not null)
             || !AttachedRuleTextRules.ValidCaptured(state, context.Origin, sourceId, context.SourceGeneration, context.CardNo)) return false;
-        return CombatMightSourceLocation(state, sourceId, context.SourceGeneration) is not { } current
+        return (resolvedLocation ?? CombatMightSourceLocation(state, sourceId, context.SourceGeneration)) is not { } current
             || current == context.SourceLocation;
     }
 

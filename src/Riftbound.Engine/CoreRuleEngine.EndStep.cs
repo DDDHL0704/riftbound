@@ -57,7 +57,7 @@ public sealed partial class CoreRuleEngine
                 if (spec is null || spec.RequiresSourceBattlefieldAtTrigger == true && location.Zone != "BATTLEFIELD"
                     || spec.RequiresControlledSourceBattlefieldAtTrigger == true
                         && !BattlefieldLocalRules.ControlledBy(state, source.ControllerId!).Any(f => f.ObjectId == location.BattlefieldObjectId)) continue;
-                result.Add(new($"end-{state.Tick + 1}-{source.ObjectId}-{instance.Id}", state.TurnPlayerId, source.ObjectId,
+                result.Add(new(StackObjectRules.TriggerId("end", state.Tick + 1, new { sourceId = source.ObjectId, abilityInstance = instance.Id }), state.TurnPlayerId, source.ObjectId,
                     EndAbilityEffect, "TURN_END_STEP_STARTED", TimingStates.NeutralClosed) {
                     EndAbility = new(instance.CardNo, spec.Kind, source, location, state.TurnNumber,
                         spec.RuneReadyCount ?? spec.RuneCallCount ?? 0, instance.Origin) });
@@ -81,7 +81,7 @@ public sealed partial class CoreRuleEngine
                     || target.ControllerId is null || !state.Seats.ContainsKey(target.ControllerId)
                     || !locations.TryGetValue(target.ObjectId, out var location)
                     || location.Zone is not ("BASE" or "BATTLEFIELD")) continue;
-                result.Add(new($"time-assassin-end-{state.Tick + 1}-{target.ObjectId}-{context.Source.ObjectId}-{context.CreatedTick}",
+                result.Add(new(StackObjectRules.TriggerId("time-assassin-end", state.Tick + 1, new { targetId = target.ObjectId, context.Source, context.CreatedTick }),
                     target.ControllerId, target.ObjectId, EndAbilityEffect, "TURN_END_STEP_STARTED", TimingStates.NeutralClosed) {
                     EndAbility = new(target.CardNo!, TimeAssassinEndDestructionKind,
                         target, location, state.TurnNumber, CreationTick: context.CreatedTick) { CapturedTick = state.Tick + 1 } });
@@ -235,19 +235,19 @@ public sealed partial class CoreRuleEngine
         var destroy = cards.TryGetValue(item.SourceObjectId, out var source)
             && source.ObjectGeneration == item.EndAbility!.Source.ObjectGeneration && IsObjectOnField(zones, source.ObjectId)
                 ? new HashSet<string> { source.ObjectId } : [];
-        var removal = ResolveFieldDestructions(state, zones, cards, item, new HashSet<string>(), state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(),
+        var removal = ResolveFieldDestructions(state, zones, cards, item, state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(),
             state.RunePools, objectLocations: locations, explicitDestroyObjectIds: destroy);
-        var events = removal.Events.ToList(); var lethal = new HashSet<string>();
+        var events = removal.Events.ToList();
         var damageState = state with { PlayerZones = zones, CardObjects = cards, RunePools = removal.RunePools };
         foreach (var id in zones[item.ControllerId].Base.Concat(zones[item.ControllerId].Battlefields)
             .Where(id => cards.TryGetValue(id, out var card) && IsFaceUpNonStandbyUnit(card)).ToArray()) {
             var amount = ApplySpellSkillDamageBonuses(damageState, item.ControllerId, id, EndSpec(item.CardNo)!.DamageAmount!.Value, item);
-            var damage = ApplyDamageToCardObject(state, cards, item.ControllerId, id, amount, lethal,
+            var damage = ApplyDamageToCardObject(state, cards, item.ControllerId, id, amount,
                 state.UntilEndOfTurnEffects.Contains(PreventSpellAndSkillDamageThisTurnEffectId), PreventSpellAndSkillDamageThisTurnEffectId);
             events.Add(new("DAMAGE_APPLIED", "结束技能对控制者的单位造成伤害", BuildDamagePayload(item.SourceObjectId, id, damage)));
         }
         var cleanup = RunStateBasedCleanupLoop(damageState, zones, cards, item, removal.RunePools,
-            damageTriggeredDestroyTargetObjectIds: lethal, objectLocations: locations,
+            objectLocations: locations,
             destroyedUnitOwnerIdsAlreadyThisTurn: removal.DestroyedUnitOwnerIds);
         return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards,
             ObjectLocations = ReconcileObjectLocations(locations, zones), RunePools = cleanup.RunePools,
@@ -265,7 +265,7 @@ public sealed partial class CoreRuleEngine
         var zones = NormalizeZonesForSeats(state);
         var cards = state.CardObjects.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         var locations = ReconcileObjectLocations(state.ObjectLocations, zones);
-        var removal = ResolveFieldDestructions(state, zones, cards, item, new HashSet<string>(),
+        var removal = ResolveFieldDestructions(state, zones, cards, item,
             state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(), state.RunePools,
             objectLocations: locations, explicitDestroyObjectIds: new HashSet<string> { target.ObjectId });
         var cleanupState = state with { PlayerZones = zones, CardObjects = cards, RunePools = removal.RunePools };

@@ -74,7 +74,7 @@ public sealed class BanishEffectPlayOpeningTests(ITestOutputHelper output)
         await Submit(actor, new PlayCardCommand(hunt, BanishEffectPlayTests.Hunt, [source]));
         await Drain();
         Assert.Equal(actor, state.PendingEffectPlay!.PlayerId);
-        Assert.Equal("BANISHED", state.ObjectLocations[source].Zone);
+        Assert.Equal("STACK", state.ObjectLocations[source].Zone);
         var pendingAt = journal.Entries.Count;
         await Cold();
         var originalNext = new PlayCardCommand(source, "UNL-111/219", [enemy!], Destination: "BATTLEFIELD:" + battlefield);

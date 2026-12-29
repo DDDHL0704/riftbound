@@ -86,7 +86,9 @@ public sealed partial class CoreRuleEngine
                 && pool.PaidPowerThisTurn < long.MaxValue
                 ? zones[player].Base.Where(id => IsRecyclableRuneResource(cards, player, id)
                     && TryGetRuneTrait(cards[id], out var trait) && trait == RuneTrait.Red).ToArray() : [];
-            if (!canPayFromPool && redRunes.Length == 0) break;
+            var frame = RuleChoices.Value!;
+            if (!canPayFromPool && redRunes.Length == 0 && (frame.DiscardSlots is null
+                || ReplacementResourceActions(ReplacementResourceContext(state, zones, cards, pools, player), player).Count == 0)) break;
 
             locations ??= ReconcileObjectLocations(state.ObjectLocations, zones);
             var preview = context with { ObjectLocations = locations };
@@ -119,24 +121,33 @@ public sealed partial class CoreRuleEngine
             foreach (var rune in redRunes)
                 options.Add(new(recycleAndPay + rune, "回收炽烈符文并支付 1 点红色符能，改为打出到场上", [rune]));
             options.AddRange(TapRuneChoices(context, player));
+            var resources = RuleChoices.Value!.DiscardSlots is null ? [] : ReplacementResourceActions(context, player);
+            options.AddRange(resources.Select(r => r.Choice));
             options.Add(new(DeclinePaymentChoiceId, "放弃替代，正常弃置"));
 
             // Keep the payment private until the card actually enters play.
             selected = RuleChoices.Value!.Choose(player, DiscardReplacementPublicReason,
-                options, kind: "FLAME_CHOMPERS_DISCARD_REPLACEMENT", preview: state,
+                options, kind: "FLAME_CHOMPERS_DISCARD_REPLACEMENT",
+                preview: RuleChoices.Value.DiscardSlots is null ? state : context with { PendingPayment = null },
                 privateReason: $"弃置{behavior.DisplayName}时，你可以支付 1 点红色符能，改为打出到场上。");
+            if (resources.FirstOrDefault(r => r.Choice.Id == selected) is { } action)
+            {
+                ApplyReplacementResourceAction(context, zones, cards, pools, player, action, events);
+                canPayFromPool = PaymentCostRules.CanPayPowerCost(pools[player], 0, RedDiscardPlayCost, PowerPaymentPurpose.PlayUnit);
+                continue;
+            }
             if (!TryParseTapRunePaymentOptionalCost(selected, out var tappedRune)) break;
             ApplyRuleChoiceTapRuneResource(context, zones, cards, pools, player, tappedRune, events);
         }
         if (selected == DeclinePaymentChoiceId) return false;
-        // CN 355.2: the card says "to the field", so its player picks any location a unit may be played to.
-        var battlefield = ChooseUnitTokenBattlefield(state, player, behavior.DisplayName, zones, cards, locations, pools,
-            state.UntilEndOfTurnEffects, card);
-        var destination = battlefield is null ? MoveUnitBaseZone : "BATTLEFIELD:" + battlefield;
+        var frame = RuleChoices.Value!;
+        // Discarding as a cost is part of the declaration, outside resolution of the parent effect.
+        var defer = frame.DiscardSlots is not null && (frame.ResolutionItem is not null
+            || frame.Origin.PendingHandChoice is not null || frame.Origin.PendingCardChoice is { ChoiceWindow: not TriggerCostWindow });
+        var battlefield = defer ? null
+            : ChooseUnitTokenBattlefield(state, player, behavior.DisplayName, zones, cards, locations, pools, state.UntilEndOfTurnEffects, card);
 
-        // Trigger confirmation can already be one tick into the outer
-        // command. Bind the play to that command's stable confirmation tick.
-        var playTick = RuleChoices.Value!.Origin.Tick + 1;
+        var playTick = RuleChoices.Value!.CompletionTick;
         var paymentId = PaymentCostRules.BuildPaymentId(playTick, RuleChoiceWindow, player, id,
             reason: behavior.EffectKind);
         var recycled = selected == payFromPool ? Array.Empty<string>() : [selected[recycleAndPay.Length..]];
@@ -150,7 +161,56 @@ public sealed partial class CoreRuleEngine
         if (!payment.Accepted) throw new InvalidOperationException(payment.ErrorMessage);
         pools[player] = payment.RunePools[player];
 
-        var item = new StackItemState($"STACK-{playTick}-{id}", player, id, behavior.EffectKind,
+        var receipt = new GameEvent("COST_PAID", $"{player} 支付{behavior.DisplayName}替代费用",
+            PaymentCostRules.BuildCostPaidPayload(plan, payment.RunePools, payment.PlayerExperience,
+                new Dictionary<string, object?> { ["mana"] = 0, ["power"] = 1, ["powerByTrait"] = RedDiscardPlayCost,
+                    ["replacement"] = true, ["recycledRuneObjectIds"] = recycled }));
+        if (defer && frame.DiscardSlots is { } slots)
+        {
+            // CN 370.1.c.1, 354.3: pay for replacing the discard now. The parent still has instructions to finish.
+            AddPendingCard(frame.ResolutionItem?.StackItemId ?? $"DISCARD-{playTick}", DiscardReplacementPlayMode, 0,
+                player, player, new(id, card.ObjectGeneration), slots.Count, zones, cards, slots, events, "HAND");
+            locations[id] = new(player, "STACK");
+            events.Add(receipt);
+        }
+        else ConfirmDiscardPlay(state, player, id, battlefield, receipt, zones, cards, pools, locations, events);
+        return true;
+    }
+
+    private static ResolutionResult ConfirmDiscardQueue(ResolutionResult result, List<StackItemState> slots)
+    {
+        var state = result.State;
+        var zones = NormalizeZonesForSeats(state);
+        var cards = state.CardObjects.ToDictionary();
+        var pools = state.RunePools.ToDictionary();
+        var locations = DeckPlayLocations(state, zones, slots);
+        var events = result.Events.ToList();
+        for (var index = 0; index < slots.Count; index++)
+        {
+            var slot = slots[index];
+            var id = slot.SourceObjectId;
+            var player = slot.ControllerId;
+            var current = state with { StackItems = [.. state.StackItems, .. slots.Skip(index)], ObjectLocations = locations,
+                PlayerZones = zones, CardObjects = cards, RunePools = pools };
+            var behavior = DiscardReplacementPlays.Value[slot.CardNo];
+            var battlefield = ChooseUnitTokenBattlefield(current, player, behavior.DisplayName, zones, cards, locations, pools,
+                current.UntilEndOfTurnEffects, cards[id]);
+            ConfirmDiscardPlay(current, player, id, battlefield, null, zones, cards, pools, locations, events);
+        }
+        var next = state with { PlayerZones = zones, CardObjects = cards, RunePools = pools,
+            ObjectLocations = ReconcileObjectLocations(locations, zones) };
+        return result with { State = next, Events = events, Snapshots = ResolutionResult.BuildSnapshots(next), Prompts = BuildCorePrompts(next) };
+    }
+
+    private static void ConfirmDiscardPlay(MatchState state, string player, string id, string? battlefield, GameEvent? receipt,
+        Dictionary<string, PlayerZones> zones, Dictionary<string, CardObjectState> cards,
+        Dictionary<string, RunePool> pools, Dictionary<string, ObjectLocationState> locations, List<GameEvent> events)
+    {
+        var playTick = RuleChoices.Value!.Origin.Tick + 1;
+        var card = cards[id];
+        var behavior = DiscardReplacementPlays.Value[card.CardNo!];
+        var destination = battlefield is null ? MoveUnitBaseZone : "BATTLEFIELD:" + battlefield;
+        var item = new StackItemState(StackObjectRules.PermanentPlayId(playTick, id), player, id, behavior.EffectKind,
             behavior.CardNo, [], behavior.DamageAmount, 1, [], destination: destination,
             timingContext: StackTimingContextForNewStackItem(state)) { PlayedFromHand = true };
         var played = new GameEvent("CARD_PLAYED", $"{player} 打出{behavior.DisplayName}（弃置替代）",
@@ -160,15 +220,10 @@ public sealed partial class CoreRuleEngine
                 ["replacementEffectKind"] = behavior.EffectKind });
         events.Add(CaptureCardPlayHistory(played, card, player, item.StackItemId,
             resolved: false, zone: "STACK", zones: zones, cards: cards));
-        events.Add(new("COST_PAID", $"{player} 支付{behavior.DisplayName}替代费用",
-            PaymentCostRules.BuildCostPaidPayload(plan, payment.RunePools, payment.PlayerExperience,
-                new Dictionary<string, object?> { ["mana"] = 0, ["power"] = 1, ["powerByTrait"] = RedDiscardPlayCost,
-                    ["replacement"] = true, ["recycledRuneObjectIds"] = recycled })));
+        if (receipt is not null) events.Add(receipt);
         // CN 805.2: pay the optional cost after the replacement, before entry consumes the grant.
         if (HasNextUnitHasteGrant(state, player) && ChooseUnitHaste(state, player, card, zones, cards, pools, events))
             item = item with { OptionalCosts = [HasteOptionalCostNames.HasteReady] };
-        // The card moves straight from hand to the field. Only actual discards
-        // publish discard observations or advance the card into the graveyard.
         var hand = zones[player];
         zones[player] = hand with { Hand = RemoveFromZone(hand.Hand, id) };
         if (battlefield is null)
@@ -176,13 +231,12 @@ public sealed partial class CoreRuleEngine
             PlaySourceUnitToBase(zones, cards, behavior, item, state.TurnNumber, state.PlayerExperience,
                 state.DestroyedUnitOwnerIdsThisTurn, state.UntilEndOfTurnEffects, events, state.PlayerScores);
             locations[id] = new(player, MoveUnitBaseZone);
-            return true;
+            return;
         }
         PlaySourceUnitToBattlefield(zones, cards, behavior, item, state.TurnNumber, state.PlayerExperience,
             state.DestroyedUnitOwnerIdsThisTurn, state.UntilEndOfTurnEffects, events, state.PlayerScores);
         locations[id] = new(player, MoveUnitBattlefieldZone, battlefield);
         RuleChoices.Value!.DiscardPlayBattlefields[id] = battlefield;
-        return true;
     }
 
 }

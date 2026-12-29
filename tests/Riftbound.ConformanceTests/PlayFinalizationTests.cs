@@ -36,9 +36,9 @@ public sealed class PlayFinalizationTests
         Assert.Empty(game.State.TriggerQueue);
     }
 
-    // Complete accepted event streams, including payloads and order, on main d7874e990.
+    // Complete accepted event streams, including payloads and order, on main e78a00e17.
     [Theory]
-    [InlineData(false, "052acfd49981f1ba1a746c663b183ec0afa37ec79dcbb1883b91926ae64c7360")]
+    [InlineData(false, "a857af544effd2645eb18d38c5346aaa37504d084c5c50c638497e9f1c924e07")]
     [InlineData(true, "4810543cc8050acc133f6799a92698ad30ca3fe688759e48ed538e3ca72130e1")]
     public async Task UnmarkedDianaKeepsHerOriginalEventStream(bool counter, string expected)
     {
@@ -133,6 +133,7 @@ public sealed class PlayFinalizationTests
         var game = new Driver(VenUnitEntryBasicTests.Position(Observer));
         await game.Act("P1", new PlayCardCommand("UNIT", Observer, [], Destination: "BASE"));
         var play = Assert.Single(game.State.CardPlays.Finalized);
+        Assert.Equal(StackObjectRules.PermanentPlayId(game.State.Tick, "UNIT"), play.PlayId);
         Assert.Equal(play.PlayId, Assert.Single(game.State.CardPlays.Resolved).PlayId);
         var trigger = Assert.Single(game.State.StackItems);
         Assert.Equal("ALLY", trigger.SourceObjectId);
@@ -170,7 +171,11 @@ public sealed class PlayFinalizationTests
         var play = Assert.Single(game.State.CardPlays.Finalized);
         var queue = game.State.TriggerQueue;
         Assert.Equal(2, queue.Count);
-        Assert.All(queue, t => Assert.Equal(play.PlayId, t.UnitEvent!.FinalizedPlay!.PlayId));
+        Assert.All(queue, t => {
+            Assert.Equal(play.PlayId, t.UnitEvent!.FinalizedPlay!.PlayId);
+            Assert.StartsWith($"unit-event-{game.State.Tick}-", t.TriggerId);
+            Assert.DoesNotContain(t.SourceObjectId, t.TriggerId, StringComparison.Ordinal);
+        });
         Assert.Single(queue, t => t.UnitEvent!.Origin is not null);
         await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: queue.Select(t => t.TriggerId).Reverse().ToArray()));
         await game.Top();

@@ -12,10 +12,10 @@ public sealed class LegacyMightCounterTests
     private const string Unit = "OGN·219/298";
     private const string Guardian = "OGN·223/298";
 
-    // All accepted events, with payloads and order, on main d7874e990.
+    // All accepted events, with payloads and order, on main e78a00e17.
     [Theory]
-    [InlineData(Guardian, "1d02a08d5eaa7eb8cdedfb29805555d25cc1de7011d1d7d8b92602c48d3b19e2")]
-    [InlineData("VEN·026", "7c99603216ec3a236817c3bbfc4206f80dc08bc056f42be5b5417bc4b21a5a31")]
+    [InlineData(Guardian, "ce7f4faf53d1e91b91fa8679f9f626dd02b69e1dd412111ae38fc5a1e81e506c")]
+    [InlineData("VEN·026", "a03afb95f4e31bb6d150a647c9a8440fc66eddae2d577dcb3064b93c06efd584")]
     public async Task UnmarkedBoonAndTemporaryMightKeepTheirCompleteEventStreams(string card, string expected)
     {
         using var entry = InitialCounters(2);

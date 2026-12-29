@@ -218,7 +218,12 @@ public sealed partial class CoreRuleEngine
             || extras.Count != (SimpleActivationHasAdditionalCost(ability) ? 1 : 0)
             || extras.Any(cost => !SimpleActivationAdditionalCostChoices(state, intent.PlayerId, command.SourceObjectId, ability).Contains(cost)))
             return RejectWithCorePrompts(state, "技能支付选择不合法。", ErrorCodes.InvalidTarget);
+        var targetGenerations = CaptureTargetGenerations(state, targets);
+        var repeatGenerations = command.RepeatTargetObjectIds is { } repeated
+            ? CaptureTargetGenerations(state, repeated) : null;
         var tax = ability.AppliesSpellshieldTargetTax ? ResolveSpellshieldTargetTaxPower(state, intent.PlayerId, allTargets, out _) : 0;
+        var tokenTargets = allTargets.Where(id => state.CardObjects.TryGetValue(id, out var target) && TokenObjectRules.IsToken(target))
+            .ToDictionary(id => id, id => state.CardObjects[id].TokenFactoryCardNo ?? state.CardObjects[id].CardNo!, StringComparer.Ordinal);
         var typed = P4ActivatedAbilityCatalog.PowerCostByTraitForAbility(ability);
         const string window = "ACTIVATE_ABILITY";
         var paymentId = PaymentCostRules.BuildPaymentId(state.Tick + 1, window, intent.PlayerId, command.SourceObjectId, ability.AbilityId);
@@ -331,7 +336,7 @@ public sealed partial class CoreRuleEngine
                 : extras.Single()[DestroyFriendlyPermanentAdditionalCostPrefix.Length..];
             var cause = new StackItemState($"cost-{state.Tick + 1}-{source.ObjectId}", intent.PlayerId,
                 source.ObjectId, ability.EffectKind, source.CardNo, []);
-            var removal = ResolveFieldDestructions(afterResources, zones, cards, cause, new HashSet<string>(),
+            var removal = ResolveFieldDestructions(afterResources, zones, cards, cause,
                 state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), committedPools,
                 objectLocations: locations, explicitDestroyObjectIds: new HashSet<string> { destroyedId });
             // A replacement still pays the cost (CN357.2.a); it need not leave
@@ -343,12 +348,6 @@ public sealed partial class CoreRuleEngine
             destructionTriggers = destructionTriggers.Concat(removal.TriggerQueue).ToArray();
             destroyedOwners = MergeDestroyedUnitOwnerIds(destroyedOwners, removal.DestroyedUnitOwnerIds);
         }
-        var tokenTargets = targets.Where(id => state.CardObjects.TryGetValue(id, out var target) && TokenObjectRules.IsToken(target))
-            .ToDictionary(id => id, id => state.CardObjects[id].TokenFactoryCardNo ?? state.CardObjects[id].CardNo!, StringComparer.Ordinal);
-        if (command.RepeatTargetObjectIds is { } repeatedTargets)
-            foreach (var id in repeatedTargets)
-                if (state.CardObjects.TryGetValue(id, out var target) && TokenObjectRules.IsToken(target))
-                    tokenTargets[id] = target.TokenFactoryCardNo ?? target.CardNo!;
         var context = new SimpleActivationContext(ability.AbilityId, new(source.ObjectId, source.ObjectGeneration), state.Tick + 1,
             tokenTargets.Count == 0 ? null : tokenTargets) {
                 ExhaustedCostUnit = exhaustedCostUnit,
@@ -362,19 +361,16 @@ public sealed partial class CoreRuleEngine
                 ReplayCardNo = spec.BanishesSourceThenReplaysToBase
                     ? source.AttachmentUnitCopies?.Basis.CardNo ?? source.CardNo : null,
                 ReturnTiming = ability.SwiftSpeed && state.SpellDuelState.IsActive ? TimingStates.SpellDuelOpen : "" };
-        var targetGenerations = targets
-            .Where(id => state.CardObjects.ContainsKey(id))
-            // Targets were chosen before costs. A resource action or destruction
-            // replacement cannot erase a departed token's witness or bind this
-            // ability to a newly created object.
-            .ToDictionary(id => id, id => state.CardObjects[id].ObjectGeneration, StringComparer.Ordinal);
-        var item = SimpleActivationStackItem(context, intent.PlayerId, instance.CardNo, ability, targets)
+        var stackId = StackObjectRules.ActivationId(context.AcquiredTick, context.Source.ObjectId, "PRINTED");
+        var item = SimpleActivationStackItem(stackId, context, intent.PlayerId, instance.CardNo, ability, targets)
             with { TargetGenerations = targetGenerations.Count == 0 ? null : targetGenerations };
         var payload = new Dictionary<string, object?> { ["playerId"] = intent.PlayerId, ["sourceObjectId"] = source.ObjectId,
             ["abilityId"] = ability.AbilityId, ["effectKind"] = ability.EffectKind, ["targetObjectIds"] = targets.ToArray() };
         if (repeat is not null)
         {
-            item = WithSkillRepeat(state, item, repeat, command.RepeatTargetObjectIds!);
+            item = item with { OptionalCosts = [repeat.Id], EffectRepeatCount = 2,
+                RepeatExecutions = [new(item.EffectKind, targets, targetGenerations),
+                    new(item.EffectKind, command.RepeatTargetObjectIds!, repeatGenerations!)] };
             payload["skillRepeatHash"] = SkillRepeatHash(item, repeat);
             payload["repeatCostId"] = repeat.Id;
             payload["repeatMana"] = repeat.Mana;
@@ -409,9 +405,9 @@ public sealed partial class CoreRuleEngine
         return new(true, null, next, events, ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next));
     }
 
-    private static StackItemState SimpleActivationStackItem(SimpleActivationContext context, string actor, string cardNo,
+    private static StackItemState SimpleActivationStackItem(string stackId, SimpleActivationContext context, string actor, string cardNo,
         P4ActivatedAbilityDefinition ability, IReadOnlyList<string> targets)
-        => new($"STACK-{context.AcquiredTick}-{context.Source.ObjectId}-PRINTED", actor, context.Source.ObjectId,
+        => new(stackId, actor, context.Source.ObjectId,
             ability.EffectKind, cardNo, targets, 0, 1, [], timingContext: context.ReturnTiming) { SimpleActivation = context };
 
     internal static bool ActivatedSkillTargetsPlayer(MatchState state, StackItemState item)
@@ -439,12 +435,12 @@ public sealed partial class CoreRuleEngine
                 : context.ConsumedSourceBoon is not null)
             || !ValidActivationAttribute(state, context, ability.SimpleEffect!.TargetsDeclaredAttribute)
             || !ValidExhaustedCostUnit(state, context.ExhaustedCostUnit, ability.SimpleEffect!.MovesToExhaustedCostUnit,
-                item.SourceObjectId, item.TargetObjectIds)
+                item.SourceObjectId, item.TargetObjectIds, context.AcquiredTick)
             || !SimpleActivationTargetCountValid(ability, item.TargetObjectIds.Count)
             || item.TargetObjectIds.Distinct().Count() != item.TargetObjectIds.Count
             || (item.TargetGenerations?.Count ?? 0) != (SimpleActivationTargetsPlayer(ability) ? 0 : item.TargetObjectIds.Count)
             || context.TargetTokenFactories is not null && context.TargetTokenFactories.Any(p => !item.TargetObjectIds.Contains(p.Key)
-                || !state.TokenHadType(p.Key, item.TargetGenerations!.GetValueOrDefault(p.Key, -1), p.Value,
+                || !state.HadType(p.Key, item.TargetGenerations!.GetValueOrDefault(p.Key, -1), p.Value,
                     ability.SimpleEffect!.EmpowersOtherEquipment ? CardObjectTags.EquipmentCard : CardObjectTags.UnitCard, context.AcquiredTick))
             || (SimpleActivationTargetsPlayer(ability)
                 ? item.TargetObjectIds.Any(id => !state.Seats.ContainsKey(id)
@@ -454,9 +450,12 @@ public sealed partial class CoreRuleEngine
                     ? item.TargetGenerations![id] > target.ObjectGeneration
                         || context.TargetTokenFactories?.GetValueOrDefault(id) != target.TokenFactoryCardNo
                     : !allowMissingReturnTarget && context.TargetTokenFactories?.ContainsKey(id) != true)))) return false;
-        var expected = SimpleActivationStackItem(context, item.ControllerId, item.CardNo!, ability, item.TargetObjectIds)
+        if (!StackObjectRules.MatchesActivationId(item.StackItemId, context.AcquiredTick, context.Source.ObjectId, "PRINTED")) return false;
+        var expected = SimpleActivationStackItem(item.StackItemId, context, item.ControllerId, item.CardNo!, ability, item.TargetObjectIds)
             with { TargetGenerations = item.TargetGenerations, TokenEntryPlan = item.TokenEntryPlan,
                 DepartedTokenTargets = item.DepartedTokenTargets,
+                DeckPlaySequence = ability.SimpleEffect!.PlaysAllLinkedArmamentUnits && item.DeckPlaySequence?.Kind == EffectPermanentQueue
+                    ? item.DeckPlaySequence : null,
                 EffectPlayCompleted = allowMissingReturnTarget || ability.SimpleEffect!.BanishesSourceThenReplaysToBase
                     || ability.SimpleEffect.PlaysLinkedGraveyardExile || ability.SimpleEffect.PlaysAllLinkedArmamentUnits ? item.EffectPlayCompleted : false };
         return MatchStateHasher.HashValue(item) == MatchStateHasher.HashValue(expected)
@@ -487,8 +486,8 @@ public sealed partial class CoreRuleEngine
             && ceased.TokenFactoryCardNo == context.SourceTokenFactoryCardNo
             && ceased.SourceFaceRevision == context.SourceFaceRevision
             && (ability.SourceRequiredTag == CardObjectTags.UnitCard
-                ? state.WasUnitToken(context.Source.ObjectId, cardNo, context.Source.Generation, ceased.TokenFactoryCardNo, ceased.DepartedTick)
-                : state.TokenHadType(context.Source.ObjectId, context.Source.Generation, ceased.TokenFactoryCardNo, ability.SourceRequiredTag));
+                ? state.WasUnitToken(context.Source.ObjectId, cardNo, context.Source.Generation, ceased.TokenFactoryCardNo, ceased.DepartedTick, context.AcquiredTick)
+                : state.HadType(context.Source.ObjectId, context.Source.Generation, ceased.TokenFactoryCardNo, ability.SourceRequiredTag, context.AcquiredTick));
     }
 
     internal static bool ValidTranspositionMageEffectPlay(MatchState state, PendingEffectPlayState pending)
@@ -686,12 +685,11 @@ public sealed partial class CoreRuleEngine
             var target = item.TargetObjectIds.Single();
             if (IsSimpleAbilityTarget(state, item.ControllerId, item.SourceObjectId, target, ability)
                 && item.TargetGenerations![target] == cards[target].ObjectGeneration) {
-                var destroyed = new HashSet<string>(StringComparer.Ordinal);
                 var amount = ApplySpellSkillDamageBonuses(state, item.ControllerId, target, spec.BattlefieldUnitDamage, item);
-                var damage = ApplyDamageToCardObject(state, cards, item.ControllerId, target, amount, destroyed,
+                var damage = ApplyDamageToCardObject(state, cards, item.ControllerId, target, amount,
                     state.UntilEndOfTurnEffects.Contains(PreventSpellAndSkillDamageThisTurnEffectId), PreventSpellAndSkillDamageThisTurnEffectId);
                 events.Add(new("DAMAGE_APPLIED", "主动技能造成伤害", BuildDamagePayload(item.SourceObjectId, target, damage)));
-                var cleanup = RunStateBasedCleanupLoop(state, zones, cards, item, pools, damageTriggeredDestroyTargetObjectIds: destroyed,
+                var cleanup = RunStateBasedCleanupLoop(state, zones, cards, item, pools,
                     objectLocations: locations, destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn);
                 events.AddRange(cleanup.Events); pools = cleanup.RunePools.ToDictionary(p => p.Key, p => p.Value);
                 result = result with { TriggerQueue = cleanup.TriggerQueue, DestroyedUnitOwnerIds = cleanup.DestroyedUnitOwnerIds };
@@ -700,7 +698,7 @@ public sealed partial class CoreRuleEngine
         if (spec.DestroysSourceOnResolution && cards.TryGetValue(item.SourceObjectId, out var destroying)
             && destroying.ObjectGeneration == item.SimpleActivation!.Source.Generation && IsObjectOnField(zones, destroying.ObjectId))
         {
-            var removal = ResolveFieldDestructions(state, zones, cards, item, new HashSet<string>(),
+            var removal = ResolveFieldDestructions(state, zones, cards, item,
                 state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(), pools, objectLocations: locations,
                 explicitDestroyObjectIds: new HashSet<string> { item.SourceObjectId }, explicitDestroyReason: "SKILL_EFFECT");
             events.AddRange(removal.Events); pools = removal.RunePools.ToDictionary(p => p.Key, p => p.Value);

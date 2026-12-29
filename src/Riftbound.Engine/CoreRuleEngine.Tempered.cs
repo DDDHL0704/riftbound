@@ -116,7 +116,7 @@ public sealed partial class CoreRuleEngine
             var context = observed.Context;
             if (before.CardObjects.TryGetValue(context.Unit.ObjectId, out var old) && !IsObjectOnField(before.PlayerZones, old.ObjectId))
                 context = context with { Unit = context.Unit with { Generation = Math.Max(context.Unit.Generation, checked(old.ObjectGeneration + 1)) } };
-            var trigger = new TriggerQueueItemState($"tempered-{result.State.Tick}-{index}-{context.Unit.ObjectId}",
+            var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("tempered", result.State.Tick, new { index, context.Unit }),
                 observed.Controller, context.Unit.ObjectId, TemperedEffect, ev.Kind) { SourceCardNo = context.CardNo, Tempered = context };
             queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
         }
@@ -224,7 +224,7 @@ public sealed partial class CoreRuleEngine
     private static PaymentCostRules.PaymentPlan TemperedPaymentPlan(MatchState state, StackItemState item,
         AssembleEquipmentProfile profile, string paymentId)
         => EquipmentPaymentPlan(TemperedAmounts(state, item, profile), profile, paymentId,
-            TemperedPaymentWindow, item.ControllerId, item.SourceObjectId, [], []);
+            TemperedPaymentWindow, item.ControllerId, item.SourceObjectId, [], [], ManaPaymentPurpose.Other);
 
     private static bool NeedsTemperedBaseCost(StackItemState item, AssembleEquipmentProfile profile)
         => profile.HasExhaustUnitAlternative && item.Tempered!.Costs?.ExhaustInstead is null;
@@ -341,7 +341,7 @@ public sealed partial class CoreRuleEngine
             events.Add(ExhaustEquipmentCost(zones, cards, exhaustedCost.ObjectId, item.SourceObjectId, item.ControllerId));
         if (costs?.DestroyedUnit is { } costUnit)
         {
-            var removal = ResolveFieldDestructions(paid, zones, cards, item, new HashSet<string>(),
+            var removal = ResolveFieldDestructions(paid, zones, cards, item,
                 state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), commit.RunePools,
                 objectLocations: state.ObjectLocations, explicitDestroyObjectIds: new HashSet<string> { costUnit.ObjectId }, explicitDestroyReason: "ADDITIONAL_COST");
             events.AddRange(removal.Events);

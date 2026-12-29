@@ -51,7 +51,7 @@ public sealed partial class CoreRuleEngine
                 {
                     var location = new ObjectLocationState(source.ControllerId!, "BATTLEFIELD", field);
                     var bonuses = DistributionBonuses(state, source.ControllerId!, location);
-                    queue.Add(new TriggerQueueItemState($"attack-damage-{state.Tick + 1}-{id}-{instance.Id}",
+                    queue.Add(new TriggerQueueItemState(StackObjectRules.TriggerId("attack-damage", state.Tick + 1, new { source = id, abilityInstance = instance.Id }),
                         source.ControllerId!, id, DistributedDamageEffect, "BATTLE_DECLARED", timing) {
                         DamageDistribution = new(instance.CardNo, new(id, source.ObjectGeneration), location,
                             checked(spec.DamageAmount!.Value + bonuses.Sum(b => b.Amount)), bonuses, instance.Origin,
@@ -230,16 +230,16 @@ public sealed partial class CoreRuleEngine
                 StackItems = state.StackItems.Take(state.StackItems.Count - 1).Append(suspended).ToArray() };
         }
         var cards = state.CardObjects.ToDictionary(e => e.Key, e => e.Value); var zones = NormalizeZonesForSeats(state);
-        var events = new List<GameEvent>(); var destroyed = new HashSet<string>(StringComparer.Ordinal);
+        var events = new List<GameEvent>();
         foreach (var assignment in context.Assignments)
         {
             if (!legal.Contains(assignment.TargetObjectId)) continue;
-            var damage = ApplyDamageToCardObject(state, cards, item.ControllerId, assignment.TargetObjectId, assignment.Damage, destroyed,
+            var damage = ApplyDamageToCardObject(state, cards, item.ControllerId, assignment.TargetObjectId, assignment.Damage,
                 state.UntilEndOfTurnEffects.Contains(PreventSpellAndSkillDamageThisTurnEffectId), PreventSpellAndSkillDamageThisTurnEffectId);
             events.Add(new("DAMAGE_APPLIED", "分摊进攻技能伤害", BuildDamagePayload(item.SourceObjectId, assignment.TargetObjectId, damage)));
         }
         var locations = state.ObjectLocations.ToDictionary(e => e.Key, e => e.Value);
-        var cleanup = RunStateBasedCleanupLoop(state, zones, cards, item, state.RunePools, damageTriggeredDestroyTargetObjectIds: destroyed,
+        var cleanup = RunStateBasedCleanupLoop(state, zones, cards, item, state.RunePools,
             objectLocations: locations, destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn);
         events.AddRange(cleanup.Events);
         return result with { PlayerZones = zones, CardObjects = cards, Events = events, RunePools = cleanup.RunePools,

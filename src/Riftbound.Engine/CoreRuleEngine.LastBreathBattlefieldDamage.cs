@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json.Serialization;
 using Riftbound.Contracts;
 
@@ -20,9 +19,8 @@ public sealed record LastBreathBattlefieldDamageContext(string DeathId, string C
 
 public sealed partial class CoreRuleEngine
 {
-    private static string LastBreathBattlefieldDamageTriggerId(LastBreathBattlefieldDamageContext c)
-        => $"TRIGGER-{c.DeathId}:{Convert.ToBase64String(Encoding.UTF8.GetBytes(c.InstanceId))}:{c.TriggerIndex}{LastBreathOccurrenceSuffix(c.Repetition)}-{c.Source.ObjectId}-{c.Kind}"
-            + (c.BattlefieldObjectId is { } field ? SourceBattlefieldTriggerContextMarker + field : "");
+    private static LastBreathIdentity LastBreathBattlefieldDamageTriggerId(LastBreathBattlefieldDamageContext c)
+        => new(c.DeathId, c.Source, c.InstanceId, c.TriggerIndex, c.Repetition, c.Kind, c.BattlefieldObjectId);
 
     private static LastBreathBattlefieldDamageContext[] CaptureLastBreathBattlefieldDamage(MatchState state,
         IReadOnlyDictionary<string, PlayerZones> zones, IReadOnlyDictionary<string, CardObjectState> cards,
@@ -89,11 +87,9 @@ public sealed partial class CoreRuleEngine
         var instance = c.Origin is { } origin ? $"ATTACHED:{origin.Equipment.ObjectId}:{origin.Equipment.Generation}:{origin.Revision}"
             : $"PRINTED:{c.Source.ObjectId}:{c.Source.Generation}";
         if (c.InstanceId != instance || !AttachedRuleTextRules.ValidCaptured(state, c.Origin, c.Source.ObjectId, c.Source.Generation, c.CardNo)) return false;
-        if (state.CardObjects.TryGetValue(c.Source.ObjectId, out var current))
-            return current.ObjectGeneration > c.Source.Generation && current.TokenFactoryCardNo == c.SourceTokenFactoryCardNo
-                && (current.ObjectGeneration != c.Source.Generation + 1 || current.CardNo == c.SourceCardNo);
-        return c.SourceTokenFactoryCardNo is { } factory
-            && state.TokenHadType(c.Source.ObjectId, c.Source.Generation, factory);
+        return state.MatchesDeathSource(c.Source, c.SourceTokenFactoryCardNo, c.SourceCardNo)
+            && (c.SourceTokenFactoryCardNo is not { } factory
+                || state.HadType(c.Source.ObjectId, c.Source.Generation, factory, atTick: c.CreatedAtTick));
     }
 
     private static bool LastBreathRepetitionLocationMatches(LastBreathBattlefieldDamageContext context)
@@ -106,7 +102,7 @@ public sealed partial class CoreRuleEngine
 
     internal static bool ValidLastBreathBattlefieldDamageStack(MatchState state, StackItemState item)
         => item.LastBreathBattlefieldDamage is { } c && ValidLastBreathBattlefieldDamage(state, c)
-            && item.StackItemId == "ordered-" + LastBreathBattlefieldDamageTriggerId(c)
+            && LastBreathBattlefieldDamageTriggerId(c).Matches(item.StackItemId, "ordered-")
             && item.ControllerId == c.ControllerId && item.SourceObjectId == c.Source.ObjectId && item.CardNo == c.CardNo
             && item.EffectKind == c.Kind && (NeedsLastBreathHereTarget(item)
                 ? item.TargetGenerations is null ? item.TargetObjectIds.Count == 0
@@ -116,12 +112,12 @@ public sealed partial class CoreRuleEngine
 
     internal static bool ValidLastBreathBattlefieldDamageTrigger(MatchState state, TriggerQueueItemState item)
         => item.LastBreathBattlefieldDamage is { } c && ValidLastBreathBattlefieldDamage(state, c)
-            && c.BanishedDeckTop is null && item.TriggerId == LastBreathBattlefieldDamageTriggerId(c)
+            && c.BanishedDeckTop is null && LastBreathBattlefieldDamageTriggerId(c).Matches(item.TriggerId)
             && item.ControllerId == c.ControllerId && item.SourceObjectId == c.Source.ObjectId && item.SourceCardNo == c.CardNo
             && item.EffectKind == c.Kind && item.TriggeredByEventKind == TriggerTimings.UnitDestroyed;
 
     private static TriggerQueueItemState LastBreathBattlefieldDamageTrigger(LastBreathBattlefieldDamageContext c)
-        => new(LastBreathBattlefieldDamageTriggerId(c), c.ControllerId, c.Source.ObjectId, c.Kind, TriggerTimings.UnitDestroyed)
+        => new(LastBreathBattlefieldDamageTriggerId(c).Current, c.ControllerId, c.Source.ObjectId, c.Kind, TriggerTimings.UnitDestroyed)
             { SourceCardNo = c.CardNo, LastBreathBattlefieldDamage = c };
 
     private static StackResolutionResult ResolveCapturedLastBreathBattlefieldDamage(MatchState state, StackItemState item)
@@ -138,7 +134,7 @@ public sealed partial class CoreRuleEngine
             if (target is null || !LastBreathHereTargets(state, item).Contains(target)
                 || item.TargetGenerations?.GetValueOrDefault(target, -1) != cards[target].ObjectGeneration)
                 return NoopStackResolutionResult(state) with { Events = events };
-            var removal = ResolveFieldDestructions(state, zones, cards, item, new HashSet<string>(),
+            var removal = ResolveFieldDestructions(state, zones, cards, item,
                 state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), state.RunePools,
                 objectLocations: state.ObjectLocations, explicitDestroyObjectIds: new HashSet<string> { target }, explicitDestroyReason: "SKILL_EFFECT");
             return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards, RunePools = removal.RunePools,

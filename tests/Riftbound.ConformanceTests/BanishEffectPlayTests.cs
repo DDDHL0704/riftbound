@@ -63,8 +63,8 @@ public sealed class BanishEffectPlayTests
         Assert.Equal(owner, driver.State.ActivePlayerId);
         Assert.False(pending.Optional);
         Assert.True(pending.IgnoreBaseMana); Assert.True(pending.IgnoreBasePower); Assert.False(pending.IgnoreAllCosts);
-        Assert.Equal(new[] { "HOST" }, driver.State.PlayerZones[owner].Banished);
-        Assert.Equal(initial.CardObjects["HOST"].ObjectGeneration + 1, pending.Sources["HOST"]);
+        Assert.Equal("STACK", driver.State.ObjectLocations["HOST"].Zone);
+        Assert.Equal(initial.CardObjects["HOST"].ObjectGeneration + 2, pending.Sources["HOST"]);
         var prompt = ResolutionResult.BuildPrompts(driver.State)[owner];
         var candidate = Assert.Single(prompt.Candidates!, c => c.Action == CommandTypes.PlayCard);
         Assert.Equal(spell == Hunt ? new[] { "BATTLEFIELD:F", "BATTLEFIELD:OTHER" } : new[] { "BASE" },
@@ -84,7 +84,7 @@ public sealed class BanishEffectPlayTests
         Assert.Contains("HUNT", driver.State.PlayerZones["P1"].Graveyard);
         Assert.Equal(owner, driver.State.CardObjects["HOST"].OwnerId);
         Assert.Equal(owner, driver.State.CardObjects["HOST"].ControllerId);
-        Assert.Equal(initial.CardObjects["HOST"].ObjectGeneration + 2, driver.State.CardObjects["HOST"].ObjectGeneration);
+        Assert.Equal(initial.CardObjects["HOST"].ObjectGeneration + 3, driver.State.CardObjects["HOST"].ObjectGeneration);
         Assert.Equal(destination == "BASE" ? null : destination["BATTLEFIELD:".Length..], driver.State.ObjectLocations["HOST"].BattlefieldObjectId);
         Assert.Equal(pool, driver.State.RunePools[owner]);
         Assert.Equal(owner, Assert.Single(driver.State.CardPlays.Resolved, p => p.Source.ObjectId == "HOST").PlayerId);
@@ -216,7 +216,7 @@ public sealed class BanishEffectPlayTests
         if (mutation == "coordinated-generation") forged = forged with {
             CardObjects = new Dictionary<string, CardObjectState>(forged.CardObjects) {
                 ["HOST"] = forged.CardObjects["HOST"] with { ObjectGeneration = generation + 1 } } };
-        Assert.Contains("invalid banished unit effect-play continuation", OfficialInsightAndSpellLockTests.Errors(forged));
+        Assert.Contains("invalid effect play queue continuation", OfficialInsightAndSpellLockTests.Errors(forged));
     }
 
     [Fact]
@@ -230,8 +230,7 @@ public sealed class BanishEffectPlayTests
                 Parent = p.Parent with { TargetGenerations = new Dictionary<string, long> { ["HOST"] = generation - 1 } } },
             CardObjects = new Dictionary<string, CardObjectState>(driver.State.CardObjects) {
                 ["HOST"] = driver.State.CardObjects["HOST"] with { ObjectGeneration = generation } } };
-        // Structural consistency alone cannot establish the cause of a move.
-        Assert.DoesNotContain("invalid banished unit effect-play continuation", OfficialInsightAndSpellLockTests.Errors(forged));
+        Assert.Contains("invalid effect play queue continuation", OfficialInsightAndSpellLockTests.Errors(forged));
         var replay = await MatchActionLogReplayer.VerifyFinalStateAsync(initial, driver.Commands(), forged,
             new CoreRuleEngine(), default, driver.Events());
         Assert.False(replay.IsMatch);
@@ -247,8 +246,8 @@ public sealed class BanishEffectPlayTests
         await driver.Act("P1", new PlayCardCommand("HOST", "VEN·074", []));
         await driver.Act("P1", new ActivateAbilityCommand("HOST", "EMPOWER:0:0", []));
         await driver.Act("P1", new PlayCardCommand("SPELL", Hunt, ["HOST"])); await driver.Top();
-        Assert.Equal("BANISHED", driver.State.ObjectLocations["HOST"].Zone);
-        var old = Assert.Single(driver.State.StackItems).EmpowerActivation!;
+        Assert.Equal("STACK", driver.State.ObjectLocations["HOST"].Zone);
+        var old = Assert.Single(driver.State.StackItems, i => i.EmpowerActivation is not null).EmpowerActivation!;
         var pending = driver.State.PendingEffectPlay!;
         await Reject(driver.State, "P1", new PlayCardCommand("HOST", "VEN·074", [], Destination: "BASE"));
         await driver.Act("P1", new PlayCardCommand("HOST", "VEN·074", [], Destination: "BATTLEFIELD:F"));
@@ -272,11 +271,10 @@ public sealed class BanishEffectPlayTests
             ["OTHER"] = initial.CardObjects["OTHER"] with { CardNo = allBlocked ? "SFD·216/221" : "OGN·294/298" } } };
         var driver = new StandbyDefendObserverTests.Driver(initial);
         await driver.Act("P1", new PlayCardCommand("HUNT", Hunt, ["HOST"])); await driver.Top();
-        var pending = driver.State.PendingEffectPlay!;
         await Reject(driver.State, "P1", new PlayCardCommand("HOST", "OGN·096/298", [], Destination: "BATTLEFIELD:F"));
         if (allBlocked)
         {
-            await driver.Act("P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
+            Assert.Contains(driver.Events(), e => e.Event.Kind == "EFFECT_PLAY_RETURNED");
             Assert.Contains("HOST", driver.State.PlayerZones["P1"].Banished);
             Assert.DoesNotContain(driver.State.CardPlays.Resolved, p => p.Source.ObjectId == "HOST");
         }
@@ -294,9 +292,8 @@ public sealed class BanishEffectPlayTests
     public async Task AnImpossibleMandatoryAdditionalCostLeavesTheCardBanishedAndCompletesTheParent()
     {
         var (initial, driver) = await Open(unit: "OGN·208/298");
-        var pending = driver.State.PendingEffectPlay!;
         await Reject(driver.State, "P1", new PlayCardCommand("HOST", "OGN·208/298", [], Destination: "BATTLEFIELD:F"));
-        await driver.Act("P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
+        Assert.Contains(driver.Events(), e => e.Event.Kind == "EFFECT_PLAY_RETURNED");
         Assert.Null(driver.State.PendingEffectPlay);
         Assert.Contains("HOST", driver.State.PlayerZones["P1"].Banished);
         Assert.Contains("HUNT", driver.State.PlayerZones["P1"].Graveyard);

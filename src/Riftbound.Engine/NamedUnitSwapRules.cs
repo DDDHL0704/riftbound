@@ -44,7 +44,7 @@ internal static class NamedUnitSwapRules
         if (item.EffectKind != Effect || item.CardNo != c.CardNo || c.AbilityIndex < 0 || c.AbilityIndex >= specs.Count
             || c.Source is not { Generation: >= 0 } || c.Source.ObjectId != item.SourceObjectId
             || c.AcquiredTick <= 0 || c.AcquiredTick > state.Tick || c.FaceRevision < 0
-            || item.StackItemId != $"STACK-{c.AcquiredTick}-{c.Source.ObjectId}-NAMED-UNIT-SWAP"
+            || !StackObjectRules.MatchesActivationId(item.StackItemId, c.AcquiredTick, c.Source.ObjectId, "NAMED-UNIT-SWAP")
             || item.TargetObjectIds.Count != 1 || item.TargetObjectIds[0] == item.SourceObjectId
             || item.TargetGenerations is not { Count: 1 } generations
             || !generations.TryGetValue(item.TargetObjectIds[0], out var generation) || generation < 0
@@ -99,7 +99,7 @@ public sealed partial class CoreRuleEngine
         var context = new NamedUnitSwapContext(new(source.ObjectId, source.ObjectGeneration), ability.Instance.CardNo,
             ability.Index, state.Tick + 1, source.CopyFaceTransitions?.Count ?? 0, ability.Instance.Id, ability.Instance.Origin);
         var target = command.TargetObjectIds[0];
-        var item = new StackItemState($"STACK-{state.Tick + 1}-{source.ObjectId}-NAMED-UNIT-SWAP", intent.PlayerId,
+        var item = new StackItemState(StackObjectRules.ActivationId(state.Tick + 1, source.ObjectId, "NAMED-UNIT-SWAP"), intent.PlayerId,
             source.ObjectId, NamedUnitSwapRules.Effect, ability.Instance.CardNo, [target], 0, 1, []) {
             NamedUnitSwap = context, TargetGenerations = new Dictionary<string, long> { [target] = state.CardObjects[target].ObjectGeneration } };
         events.Add(new("COST_PAID", "支付迅捷移动技能费用", PaymentCostRules.BuildCostPaidPayload(plan, payment.RunePools,

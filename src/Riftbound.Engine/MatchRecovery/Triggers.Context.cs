@@ -190,12 +190,33 @@ public static partial class MatchRecoveryValidator
     }
 
     // CN 393：来源回到手牌后仍要公开已产生的延迟技能，但不公开来源编号。
-    private static bool HasValidatedPublicTurnUnitPlayEffect(MatchState? state, string? triggerId, string? effect)
-        => state is not null && effect == CoreRuleEngine.TurnUnitPlayBoonEffect
-            && state.TriggerQueue.Any(item => item.TriggerId == triggerId && item.EffectKind == effect
-                && (item.TurnUnitPlayDraw is { } draw
-                    ? CoreRuleEngine.ValidTurnUnitPlayDraw(state, draw, effect, item.SourceObjectId, item.ControllerId, item.SourceCardNo)
-                    : CoreRuleEngine.ValidTurnUnitPlayBoon(state, item.TurnUnitPlayBoon, effect, item.SourceObjectId, item.ControllerId, item.SourceCardNo)));
+    private static bool HasValidatedPublicDelayedEffect(MatchState? state, string? triggerId, string? effect)
+    {
+        if (state is null || effect is not (CoreRuleEngine.TurnUnitPlayBoonEffect or CoreRuleEngine.DelayedDestructionEffect
+                or CoreRuleEngine.DamageDestructionEffect or CoreRuleEngine.GraveyardPlayEffect)
+            || state.TriggerQueue.FirstOrDefault(t => t.TriggerId == triggerId && t.EffectKind == effect) is not { } item)
+            return false;
+        var source = item.SourceObjectId;
+        var player = item.ControllerId;
+        var card = item.SourceCardNo;
+        return effect switch
+        {
+            CoreRuleEngine.DelayedDestructionEffect => item.DelayedDestruction is { Destroyed: not null } delayed
+                && CoreRuleEngine.ValidDelayedDestruction(state, delayed, source, player, card),
+            CoreRuleEngine.DamageDestructionEffect => item.DamageDestruction is { DamagedUnit: not null } damage
+                && CoreRuleEngine.ValidDamageDestruction(state, damage, source, player, card),
+            CoreRuleEngine.GraveyardPlayEffect => item.GraveyardPlay is { } graveyard
+                && CoreRuleEngine.ValidGraveyardPlay(state, graveyard, source, player, card),
+            _ => item.TurnUnitPlayDraw is { } draw
+                ? CoreRuleEngine.ValidTurnUnitPlayDraw(state, draw, effect, source, player, card)
+                : CoreRuleEngine.ValidTurnUnitPlayBoon(state, item.TurnUnitPlayBoon, effect, source, player, card)
+        };
+    }
+
+    private static bool HasValidatedPublicEntryEffect(MatchState? state, string? triggerId, string? effect)
+        => state is not null && state.TriggerQueue.Any(item => item.TriggerId == triggerId && item.EffectKind == effect
+            && (item.UnitEntryContext is { } entry && CoreRuleEngine.ValidUnitEntryTrigger(entry, item.EffectKind, item.ControllerId, item.SourceCardNo)
+                || item.PermanentPlayStackItemId is not null && PermanentPlayTriggerRecoveryRules.ValidQueued(state, item)));
 
     private static void ValidateTriggerQueueSourceRedactionConsistency(
         string payloadLabel,

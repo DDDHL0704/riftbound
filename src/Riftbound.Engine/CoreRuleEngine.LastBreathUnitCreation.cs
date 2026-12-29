@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json.Serialization;
 using Riftbound.Contracts;
 
@@ -17,8 +16,8 @@ public sealed record LastBreathUnitCreationContext(string DeathId, string CardNo
 
 public sealed partial class CoreRuleEngine
 {
-    private static string LastBreathUnitCreationTriggerId(LastBreathUnitCreationContext context)
-        => $"TRIGGER-{context.DeathId}:{Convert.ToBase64String(Encoding.UTF8.GetBytes(context.InstanceId))}:{context.TriggerIndex}{LastBreathOccurrenceSuffix(context.Repetition)}-{context.Source.ObjectId}-{context.Kind}";
+    private static LastBreathIdentity LastBreathUnitCreationTriggerId(LastBreathUnitCreationContext context)
+        => new(context.DeathId, context.Source, context.InstanceId, context.TriggerIndex, context.Repetition, context.Kind);
 
     private static string? CapturedLastBreathControllerId(CardObjectState before,
         TriggerSpec spec, string fieldController)
@@ -76,29 +75,26 @@ public sealed partial class CoreRuleEngine
         if (context.InstanceId != expectedInstance
             || !AttachedRuleTextRules.ValidCaptured(state, context.Origin, context.Source.ObjectId,
                 context.Source.Generation, context.CardNo)) return false;
-        if (state.CardObjects.TryGetValue(context.Source.ObjectId, out var current))
-            return current.ObjectGeneration > context.Source.Generation
-                && current.TokenFactoryCardNo == context.SourceTokenFactoryCardNo
-                && (context.Origin is not null || current.ObjectGeneration != context.Source.Generation + 1 || current.CardNo == context.CardNo);
-        return context.SourceTokenFactoryCardNo is { } factory
-            && state.TokenHadType(context.Source.ObjectId, context.Source.Generation, factory);
+        return state.MatchesDeathSource(context.Source, context.SourceTokenFactoryCardNo, context.Origin is null ? context.CardNo : null)
+            && (context.SourceTokenFactoryCardNo is not { } factory
+                || state.HadType(context.Source.ObjectId, context.Source.Generation, factory, atTick: context.CreatedAtTick));
     }
 
     internal static bool ValidLastBreathUnitCreationStack(MatchState state, StackItemState item)
         => item.LastBreathUnitCreation is { } context && ValidLastBreathUnitCreation(state, context)
-            && item.StackItemId == "ordered-" + LastBreathUnitCreationTriggerId(context)
+            && LastBreathUnitCreationTriggerId(context).Matches(item.StackItemId, "ordered-")
             && item.ControllerId == context.ControllerId && item.SourceObjectId == context.Source.ObjectId
             && item.CardNo == context.CardNo && item.EffectKind == context.Kind
             && item.TargetObjectIds is { Count: 0 } && item.TargetGenerations is null;
 
     internal static bool ValidLastBreathUnitCreationTrigger(MatchState state, TriggerQueueItemState item)
         => item.LastBreathUnitCreation is { } context && ValidLastBreathUnitCreation(state, context)
-            && item.TriggerId == LastBreathUnitCreationTriggerId(context)
+            && LastBreathUnitCreationTriggerId(context).Matches(item.TriggerId)
             && item.ControllerId == context.ControllerId && item.SourceObjectId == context.Source.ObjectId
             && item.SourceCardNo == context.CardNo && item.EffectKind == context.Kind
             && item.TriggeredByEventKind == TriggerTimings.UnitDestroyed;
 
     private static TriggerQueueItemState LastBreathUnitCreationTrigger(LastBreathUnitCreationContext context)
-        => new(LastBreathUnitCreationTriggerId(context), context.ControllerId, context.Source.ObjectId,
+        => new(LastBreathUnitCreationTriggerId(context).Current, context.ControllerId, context.Source.ObjectId,
             context.Kind, TriggerTimings.UnitDestroyed) { SourceCardNo = context.CardNo, LastBreathUnitCreation = context };
 }

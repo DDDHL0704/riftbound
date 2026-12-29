@@ -147,8 +147,17 @@ public sealed class BattlefieldPlayDamageTests
         Assert.Equal(binding, Assert.Single(driver.State.StackItems).PermanentPlaySource);
         var currentPrivate = driver.State with { StackItems = [Assert.Single(driver.State.StackItems) with {
             PermanentPlaySource = binding with { Generation = driver.State.CardObjects["SHADOW"].ObjectGeneration } }] };
-        Assert.ThrowsAny<Exception>(() => FullGameEndToEndTests.AssertNoHiddenZoneLeak(returned with {
-            State = currentPrivate, Snapshots = ResolutionResult.BuildSnapshots(currentPrivate) }));
+        // Even a binding to the current generation cannot make the hand object public.
+        var projected = returned with { State = currentPrivate, Snapshots = ResolutionResult.BuildSnapshots(currentPrivate) };
+        FullGameEndToEndTests.AssertNoHiddenZoneLeak(projected);
+        var skill = Assert.IsType<Dictionary<string, object?>>(Assert.Single(projected.Snapshots["P2"].Stack));
+        Assert.Equal("HIDDEN", skill["sourceObjectId"]);
+        Assert.Equal("HIDDEN", skill["sourceVisibility"]);
+        Assert.Equal("MERFOLK_RABBLE_ROUSER_STANDBY_BATTLEFIELD_DAMAGE_STATIC", skill["effectKind"]);
+        Assert.True(Assert.IsType<bool>(skill["playAbility"]));
+
+        skill["sourceObjectId"] = binding.ObjectId;
+        Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => FullGameEndToEndTests.AssertNoHiddenZoneLeak(projected));
         await driver.Top();
         Assert.Equal(0, driver.State.CardObjects["ENEMY-HERE"].Damage);
         await Replay(initial, driver);

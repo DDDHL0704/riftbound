@@ -211,10 +211,10 @@ public sealed class OfficialUnitRevivalTests
             "optional" => p with {Optional = true},
             "generation" => p with {Sources = new Dictionary<string,long>{{"G", 100}}},
             "outside-targets" => p with {Parent = p.Parent with {TargetObjectIds = []}},
-            _ => p with {Parent = p.Parent with {EffectPlayCompleted = true}}
+            _ => p with {Parent = p.Parent with {EffectPlayCompleted = false}}
         };
         var corrupt = opened.State with {PendingEffectPlay = p};
-        Assert.Contains("invalid graveyard unit effect-play continuation",
+        Assert.Contains("invalid effect play queue continuation",
             MatchRecoveryValidator.Validate(corrupt.RoomId, 0, [], [], new Dictionary<string,RecoveredPlayerView>(), corrupt, corrupt.Tick));
     }
 

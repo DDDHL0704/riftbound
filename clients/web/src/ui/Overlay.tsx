@@ -144,16 +144,20 @@ export function ChainArrows({ snapshot, meId }: { snapshot: Snapshot; meId: stri
         const from = document.querySelector(`[data-stack="${CSS.escape(id)}"]`)?.getBoundingClientRect();
         if (!from || !targets.length) continue;
         for (const { id: t } of targets) {
-          const to = document.querySelector(`[data-oid="${CSS.escape(t)}"]`)?.getBoundingClientRect();
+          // Another entry of the chain is a row of the same list, reached around the list's edge.
+          const row = document.querySelector(`[data-stack="${CSS.escape(t)}"]`)?.getBoundingClientRect();
+          const to = row ?? document.querySelector(`[data-oid="${CSS.escape(t)}"]`)?.getBoundingClientRect();
           if (!to) continue;
           const x1 = from.left;
           const y1 = from.top + from.height / 2;
-          const x2 = to.left + to.width / 2;
+          const x2 = row ? to.left : to.left + to.width / 2;
           const y2 = to.top + to.height / 2;
           const bend = Math.min(160, Math.abs(x1 - x2) / 2);
           next.push({
             key: `${id}->${t}`,
-            d: `M ${x1} ${y1} C ${x1 - bend} ${y1}, ${x2} ${y2 - bend * 0.6}, ${x2} ${y2}`,
+            d: row
+              ? `M ${x1} ${y1} C ${x1 - 44} ${y1}, ${x2 - 44} ${y2}, ${x2} ${y2}`
+              : `M ${x1} ${y1} C ${x1 - bend} ${y1}, ${x2} ${y2 - bend * 0.6}, ${x2} ${y2}`,
             mine: item.controllerId === meId,
             x2,
             y2,
@@ -506,8 +510,9 @@ export function RewindFx({ meId }: { meId: string }) {
       for (const e of fresh.flatMap((b) => b.events)) {
         if (e.kind !== "MATCH_REWOUND") continue;
         const p = e.payload ?? {};
-        // The events come before the snapshot that goes back, so the current snapshot still lists the undone step.
-        const target = client.state.snapshot?.rewindTargets?.find((t) => t.step === p.targetStep);
+        // Read for the request both players had in front of them.
+        const { rewindList } = client.state;
+        const target = rewindList === "failed" ? undefined : rewindList?.targets.find((t) => t.step === p.targetStep);
         const text = target ? rewoundTo(target, meId) : typeof p.turnNumber === "number" ? `回到第 ${p.turnNumber} 回合` : "回到之前的局面";
         setShown({ id: ++spotSeq, text });
         cue("rewind");

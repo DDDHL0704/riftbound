@@ -121,7 +121,7 @@ public sealed partial class CoreRuleEngine
         queue.AddRange(CaptureStandbyDefendTriggers(state, firstDefenders, context.BattlefieldId,
             TimingStates.SpellDuelOpen, focus).Select(t => t with { TriggeredByEventKind = roleKind }));
         foreach (var id in firstDefenders.Where(id => HasFieldTrigger(cards[id].CardNo, "DEFEND")))
-            queue.Add(new TriggerQueueItemState($"defend-{state.Tick}-{id}", cards[id].ControllerId!, id,
+            queue.Add(new TriggerQueueItemState(StackObjectRules.TriggerId("defend", state.Tick, id), cards[id].ControllerId!, id,
                 FieldTriggerEffect, roleKind, TimingStates.SpellDuelOpen) {
                     FieldContext = new(cards[id].CardNo!, "DEFEND", cards[id].ObjectGeneration, context.BattlefieldId, focus) });
         queue.AddRange(CaptureBattleLimitedRoleSkills(state, context.BattlefieldId, firstAttackers, firstDefenders, newScope, focus, roleKind));

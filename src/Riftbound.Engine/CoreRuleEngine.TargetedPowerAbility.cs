@@ -41,7 +41,7 @@ public sealed partial class CoreRuleEngine
             || string.IsNullOrWhiteSpace(context.SourceObjectId)
             || context.SourceObjectId != item.SourceObjectId || context.SourceGeneration < 0
             || context.AcquiredTick <= 0 || context.AcquiredTick > state.Tick || context.SourceFaceRevision < 0
-            || item.StackItemId != $"STACK-{context.AcquiredTick}-{context.SourceObjectId}-POWER"
+            || !StackObjectRules.MatchesActivationId(item.StackItemId, context.AcquiredTick, context.SourceObjectId, "POWER")
             || !TargetedPowerBindingMatches(state, new(context.SourceObjectId, context.SourceGeneration), item.CardNo!,
                 context.SourceFaceRevision, context.AcquiredTick, context.SourceTokenFactoryCardNo, context.CeasedSource))
             return false;
@@ -72,7 +72,7 @@ public sealed partial class CoreRuleEngine
             && (tokenFactory is null || state.CardObjects.ContainsKey(binding.ObjectId)
                 ? ceased is null && PredictBindingMatches(state, binding, face, revision, acquiredTick, tokenFactory)
                 : ceased is not null && ceased.CardNo == face
-                    && state.WasUnitToken(binding.ObjectId, face, binding.Generation, tokenFactory, ceased.DepartedTick)
+                    && state.WasUnitToken(binding.ObjectId, face, binding.Generation, tokenFactory, ceased.DepartedTick, acquiredTick)
                     && ceased.Source == binding && ceased.FaceRevision == revision
                     && ceased.AcquiredTick == acquiredTick && ceased.TokenFactoryCardNo == tokenFactory
                     && ceased.DepartedTick > acquiredTick && ceased.DepartedTick <= state.Tick);
@@ -128,7 +128,7 @@ public sealed partial class CoreRuleEngine
                 && IsObjectOnField(zones, card.ObjectId)).OrderBy(card => card.ObjectId, StringComparer.Ordinal).First()
             : null;
         cards[command.SourceObjectId] = ExhaustForInstruction(zones, cards, source);
-        var item = new StackItemState($"STACK-{state.Tick + 1}-{source.ObjectId}-POWER", intent.PlayerId,
+        var item = new StackItemState(StackObjectRules.ActivationId(state.Tick + 1, source.ObjectId, "POWER"), intent.PlayerId,
             source.ObjectId, ability.EffectKind, source.CardNo, targets, 0, 1, []) {
                 TargetedPowerAbility = new(ability.AbilityId, source.ObjectId, source.ObjectGeneration,
                     ability.PowerModifierAmountIfSourceEmpowered is not null ? source.IsEmpowered : null) {

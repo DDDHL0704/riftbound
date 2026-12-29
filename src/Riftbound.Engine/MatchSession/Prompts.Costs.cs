@@ -1144,6 +1144,9 @@ internal static partial class ActionPromptBuilder
             ? CoreRuleEngine.EffectPlayDestinations(state, playerId, behavior).Any(destination =>
                 EvaluatePromptPlayCosts(state, playerId, CoreRuleEngine.AmbushTimingBehavior(state, playerId, behavior, destination), sourceObjectId))
             : EvaluatePromptPlayCosts(state, playerId, behavior, sourceObjectId);
+        // CN 445.2.c: keep the choice open for any legal resource action, without predicting its proceeds.
+        if (!canPay && CoreRuleEngine.IsQueuedEffectPlay(state.PendingEffectPlay) && !state.PendingEffectPlay!.IgnoreAllCosts)
+            canPay = CoreRuleEngine.EffectResourceActions.Any(action => BuildCandidate(state, playerId, action, true, "").Enabled);
         cache?.Add(key, canPay);
         return canPay;
     }
@@ -1167,8 +1170,9 @@ internal static partial class ActionPromptBuilder
 
         var minimumMana = PromptMinimumManaCost(state, playerId, behavior, source, extraMana);
         var legends = PlayLegendPayments(state, playerId, behavior, source);
-        if ((state.PendingEffectPlay is null || legends.Count > 0) && PromptAvailableManaWithLuxSpellOnlyResource(
-                state, playerId, behavior, source, requiredMana: minimumMana) < minimumMana) return false;
+        if ((state.PendingEffectPlay is null || legends.Count > 0 || CoreRuleEngine.IsQueuedEffectPlay(state.PendingEffectPlay))
+            && PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, source, requiredMana: minimumMana) < minimumMana)
+            return false;
 
         var pool = state.RunePools.GetValueOrDefault(playerId, RunePool.Empty);
         if (ward == 0 && extraPower == 0 && echo is null

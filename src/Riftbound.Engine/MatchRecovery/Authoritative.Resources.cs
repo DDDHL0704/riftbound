@@ -748,13 +748,15 @@ public static partial class MatchRecoveryValidator
                 effectKind,
                 triggeredEventKind,
                 errors);
+            var hasCapturedMight = HasValidatedPublicLastBreathMightEffect(authoritativeState, triggerId, effectKind);
             ValidateTriggerQueueUnsungHeroLastBreathPowerfulDrawContext(
                 $"authoritative state trigger queue item {triggerLabel}",
                 triggerId,
                 sourceVisibility: null,
                 effectKind,
                 triggeredEventKind,
-                errors);
+                errors,
+                hasCapturedMight);
             ValidateTriggerQueueScoutingWarhawkLastBreathCallRuneContext(
                 $"authoritative state trigger queue item {triggerLabel}",
                 triggerId,
@@ -836,7 +838,11 @@ public static partial class MatchRecoveryValidator
                 playerGraveyardObjectIdsByPlayer,
                 "authoritative state player zones",
                 errors,
-                (HasValidatedPublicLastBreathUnitCreationEffect(authoritativeState, triggerId, effectKind) || (HasValidatedPublicLastBreathRuneCallEffect(authoritativeState, triggerId, effectKind) || (HasValidatedPublicLastBreathDrawEffect(authoritativeState, triggerId, effectKind) || HasValidatedPublicLastBreathBattlefieldDamageEffect(authoritativeState, triggerId, effectKind)))));
+                hasCapturedMight
+                    || HasValidatedPublicLastBreathUnitCreationEffect(authoritativeState, triggerId, effectKind)
+                    || HasValidatedPublicLastBreathRuneCallEffect(authoritativeState, triggerId, effectKind)
+                    || HasValidatedPublicLastBreathDrawEffect(authoritativeState, triggerId, effectKind)
+                    || HasValidatedPublicLastBreathBattlefieldDamageEffect(authoritativeState, triggerId, effectKind));
         }
     }
 
@@ -1507,14 +1513,14 @@ public static partial class MatchRecoveryValidator
         ValidateAuthoritativeStateCardObjectValues(authoritativeState.CardObjects, errors);
         foreach (var (id, card) in authoritativeState.CardObjects)
             if (card is not null && card.MovementCountThisTurn > 0
-                && (!CopyCharacteristics.HadType(card, CardObjectTags.UnitCard)
+                && (!authoritativeState.HadType(id, card.ObjectGeneration)
                     || !authoritativeState.PlayerZones.Values.Any(z => z.Base.Contains(id) || z.Battlefields.Contains(id))))
                 errors.Add($"authoritative state card object {id} movement count requires a unit on the field");
         foreach (var (id, card) in authoritativeState.CardObjects)
             if (card?.DamageMarkedByPlayerIds is { } players && (players.Count == 0 || card.Damage <= 0
                 || players.Count > card.Damage || players.Any(player => player is null || !seatPlayerIds.Contains(player))
                 || !players.SequenceEqual(players.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
-                || !CopyCharacteristics.HadType(card, CardObjectTags.UnitCard)
+                || !authoritativeState.HadType(id, card.ObjectGeneration)
                 || !authoritativeState.PlayerZones.Values.Any(z => z.Base.Contains(id) || z.Battlefields.Contains(id))))
                 errors.Add($"authoritative state card object {id} has invalid damage marking players");
         foreach (var (id, card) in authoritativeState.CardObjects)

@@ -142,7 +142,7 @@ public sealed partial class CoreRuleEngine
                     foreach (var capture in CaptureSourceUnitTokens(state.PlayerZones, state.CardObjects, card, player, "HOLD", field))
                         for (var copy = 0; copy < copies; copy++) {
                             var context = capture with { CapturedTick = RuleChoices.Value?.CompletionTick ?? state.Tick };
-                            var tokenTrigger = new TriggerQueueItemState($"source-token-held-{state.Tick}-{source}-{context.Origin?.Equipment.ObjectId}-{copy}",
+                            var tokenTrigger = new TriggerQueueItemState($"source-token-held-{state.Tick}-{MatchStateHasher.HashValue(new { source, context.Origin })}-{copy}",
                                 player, source, SourceUnitTokenEffect, eventKind) {
                                 SourceCardNo = context.CardNo, SourceUnitTokens = context };
                             Add(tokenTrigger);
@@ -161,7 +161,7 @@ public sealed partial class CoreRuleEngine
                         if (HeldInsightSpec(instance.CardNo) is { RevealCount: > 0 } insight)
                             for (var copy = 0; copy < copies; copy++)
                             {
-                                var trigger = new TriggerQueueItemState($"held-insight-{state.TurnNumber}-{state.Tick}-{field}-{instance.Id}-{copy}",
+                                var trigger = new TriggerQueueItemState($"held-insight-{state.TurnNumber}-{state.Tick}-{field}-{MatchStateHasher.HashValue(instance.Id)}-{copy}",
                                     player, source, InsightTriggerEffect, eventKind) {
                                     InsightContext = new(instance.CardNo, player, insight.RevealCount.Value, card.ObjectGeneration, "HELD", field,
                                         Origin: instance.Origin, SourceTokenFactoryCardNo: card.TokenFactoryCardNo), SourceCardNo = instance.CardNo };
@@ -170,8 +170,8 @@ public sealed partial class CoreRuleEngine
                 foreach (var ability in abilities)
                     for (var copy = 0; copy < copies; copy++)
                     {
-                        var id = $"held-{state.TurnNumber}-{state.Tick}-{field}-{source}-{ability.Kind}-{copy}"
-                            + (ability.Instance is null ? "" : "-" + ability.Instance.Id);
+                        var identity = MatchStateHasher.HashValue(new { source, instance = ability.Instance?.Id });
+                        var id = $"held-{state.TurnNumber}-{state.Tick}-{field}-{identity}-{ability.Kind}-{copy}";
                         if (ability.Kind == "BLUE_DELAYED_POWER")
                         {
                             var gain = new DelayedResourceGain(id, player, source, ability.Instance?.CardNo ?? card.CardNo ?? "",

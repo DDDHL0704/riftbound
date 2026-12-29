@@ -45,7 +45,8 @@ public sealed partial class CoreRuleEngine
             || (item.TargetObjectIds.Count == 0 ? item.TargetGenerations is not null
                 : item.TargetGenerations is null || item.TargetGenerations.Count != item.TargetObjectIds.Count
                     || item.TargetObjectIds.Any(id => item.TargetGenerations.GetValueOrDefault(id, -1) < 0))) return false;
-        var expected = new StackItemState($"STACK-{context.AcquiredTick}-{context.Source.ObjectId}-ABILITY",
+        if (!StackObjectRules.MatchesActivationId(item.StackItemId, context.AcquiredTick, context.Source.ObjectId, "ABILITY")) return false;
+        var expected = new StackItemState(item.StackItemId,
             context.ControllerId, context.Source.ObjectId, ability.EffectKind, context.CardNo,
             item.TargetObjectIds, ability.DamageAmount, 1, []) {
                 NativeUnitActivation = context, TargetGenerations = item.TargetGenerations,

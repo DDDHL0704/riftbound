@@ -124,7 +124,7 @@ public sealed partial class CoreRuleEngine
             || !StackObjectRules.ReferencesCurrentObject(state, item, gear)
             || !UnitEventInstructionTargets(state, item).Contains(gear)) return NoopStackResolutionResult(state);
         var locations = state.ObjectLocations.ToDictionary();
-        var destruction = ResolveFieldDestructions(state, zones, cards, item, new HashSet<string>(),
+        var destruction = ResolveFieldDestructions(state, zones, cards, item,
             state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), state.RunePools,
             explicitDestroyObjectIds: new HashSet<string> { gear }, explicitDestroyReason: "SKILL_EFFECT",
             objectLocations: locations);

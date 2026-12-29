@@ -28,6 +28,104 @@ public sealed class CommandedMovementTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task MirrorOnlyOffersUnitsThatCanReachADifferentControlledBattlefield(bool anotherUnit)
+    {
+        var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "ORDER", Spell, "P1", "HAND");
+        state = RadGearTestPosition.Put(state, "MIRROR", "VEN·152", "P2", "HAND");
+        state = RadUnitEffectTestFixture.Place(state, "ENEMY", "P2", "BATTLEFIELD", "OTHER");
+        if (anotherUnit) state = RadGearTestPosition.Put(state, "READY", "OGN·219/298", "P2", "BASE");
+        var game = new VenBasicFlowSpellTests.Driver(state);
+        await game.PlayQuoted("P1", new("ORDER", Spell, ["ALLY"], Destination: "BATTLEFIELD:BF"));
+        var original = Assert.Single(game.State.StackItems);
+        await game.Act("P1", new PassPriorityCommand());
+        await game.PlayQuoted("P2", new("MIRROR", "VEN·152", [original.StackItemId]));
+        await game.Top();
+        await Answer("PAY:ANY");
+        if (anotherUnit)
+        {
+            var request = game.State.PendingRuleChoice!.Request;
+            Assert.Equal("SPELL_CHOICE_REMAKE", request.Kind);
+            Assert.DoesNotContain(request.Options, option => option.ObjectIds?.Contains("ENEMY") == true);
+            await Answer(Assert.Single(request.Options, option => option.ObjectIds?.Contains("READY") == true).Id);
+            await game.ColdCheckpoint();
+            var draft = game.PromptFor("P2").SpellChoiceRemake!;
+            Assert.False(Assert.Single(draft.Executions).DestinationLegal);
+            var destination = Assert.Single(draft.OptionsById,
+                pair => pair.Value == new SpellChoiceRemakeOptionDto("DESTINATION", 0, ValueId: "BATTLEFIELD:OTHER"));
+            Assert.Equal(RebuttalRulesTests.Option(game.State, "目的地", "（OTHER）"), destination.Key);
+            await Answer(destination.Key);
+            Assert.True(Assert.Single(game.PromptFor("P2").SpellChoiceRemake!.Executions).DestinationLegal);
+            await Answer("CONFIRM");
+        }
+        Assert.Null(game.State.PendingRuleChoice);
+        var controlled = Assert.Single(game.State.StackItems);
+        Assert.Equal("P2", controlled.ControllerId);
+        Assert.Equal(anotherUnit ? "READY" : "ALLY", Assert.Single(controlled.TargetObjectIds));
+        Assert.Equal(anotherUnit ? "BATTLEFIELD:OTHER" : original.Destination, controlled.Destination);
+        await game.ColdCheckpoint();
+        await game.Top();
+        if (game.State.PendingRuleChoice is { } move)
+            await game.Act("P1", new PayCostCommand(move.Request.Id, "RULE_REPLACEMENT", ["MOVE:ALLY"]));
+        Assert.Empty(game.State.StackItems);
+        Assert.Equal("OTHER", game.State.ObjectLocations["ENEMY"].BattlefieldObjectId);
+        if (anotherUnit) Assert.Equal("OTHER", game.State.ObjectLocations["READY"].BattlefieldObjectId);
+        await game.Replay();
+
+        Task Answer(string id) => game.Act("P2", new PayCostCommand(
+            game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", [id]));
+    }
+
+    [Theory]
+    [InlineData("ALLY")]
+    [InlineData("RESERVE")]
+    public async Task MirroredOrderMovesOnlyTheUnitChosenAfterHuntingRhythm(string mover)
+    {
+        var state = RadUnitEffectTestFixture.Place(RadGearTestPosition.Create(), "OTHER", "P1", "BATTLEFIELD", "OTHER");
+        state = RadGearTestPosition.Put(state, "ANCHOR", "OGN·219/298", "P1", "BATTLEFIELD", "BF");
+        state = RadGearTestPosition.Put(state, "RESERVE", "OGN·219/298", "P1", "BASE");
+        state = RadGearTestPosition.Put(state, "ORDER", Spell, "P1", "HAND");
+        state = RadGearTestPosition.Put(state, "MIRROR", "VEN·152", "P2", "HAND");
+        state = RadGearTestPosition.Put(state, "HUNT", "UNL-184/219", "P1", "HAND");
+        var game = new VenBasicFlowSpellTests.Driver(state);
+        await game.PlayQuoted("P1", new("ORDER", Spell, ["ALLY"], Destination: "BATTLEFIELD:BF"));
+        var order = Assert.Single(game.State.StackItems);
+        var originalGeneration = order.TargetGenerations!["ALLY"];
+        await game.Act("P1", new PassPriorityCommand());
+        await game.PlayQuoted("P2", new("MIRROR", "VEN·152", [order.StackItemId]));
+        await game.Act("P2", new PassPriorityCommand());
+        await game.PlayQuoted("P1", new("HUNT", "UNL-184/219", ["ALLY"]));
+        await game.Top();
+        await game.PlayQuoted("P1", new("ALLY", "OGN·219/298", [], Destination: "BATTLEFIELD:OTHER"));
+        var generation = game.State.CardObjects["ALLY"].ObjectGeneration;
+        Assert.True(generation > originalGeneration);
+
+        await game.Top();
+        await game.Act("P2", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", ["PAY:ANY"]));
+        Assert.Null(game.State.PendingRuleChoice);
+        var stolen = Assert.Single(game.State.StackItems);
+        Assert.Equal("P2", stolen.ControllerId);
+        Assert.Equal(originalGeneration, stolen.TargetGenerations!["ALLY"]);
+        Assert.Equal("BATTLEFIELD:BF", stolen.Destination);
+        await game.Top();
+        await game.ColdCheckpoint();
+        var request = game.State.PendingRuleChoice!.Request;
+        Assert.Equal("P1", request.PlayerId);
+        Assert.Equal("MOVEMENT_SELECTION", request.Kind);
+        Assert.Contains(request.Options, option => option.Id == "MOVE:ALLY");
+        await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["MOVE:" + mover]));
+        Assert.Equal(generation, game.State.CardObjects["ALLY"].ObjectGeneration);
+        Assert.Equal(mover == "ALLY" ? "BF" : "OTHER", game.State.ObjectLocations["ALLY"].BattlefieldObjectId);
+        Assert.Equal(mover == "RESERVE" ? "BATTLEFIELD" : "BASE", game.State.ObjectLocations["RESERVE"].Zone);
+        Assert.Equal("BF", game.State.ObjectLocations[mover].BattlefieldObjectId);
+        var moved = Assert.Single(game.Events(), e => e.Event.Kind == "UNIT_MOVED_TO_BATTLEFIELD");
+        Assert.Equal(mover, moved.Event.Payload["unitObjectId"]);
+        Assert.Equal("P1", moved.Event.Payload["movingPlayerId"]);
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task EachUnitIsOfferedOnlyOtherControlledBattlefields(bool secondField)
     {
         var s = RadGearTestPosition.Put(RadGearTestPosition.Create(), "AOE", Spell, "P1", "HAND");

@@ -105,6 +105,8 @@ public sealed partial class EmpoweredBanishBoundaryTests
             Assert.Equal(copies, queue.Count(q => q.FieldContext!.Origin is not null));
             Assert.Equal(copies + 1, queue.Select(q => q.TriggerId).Distinct().Count());
             Assert.All(queue, q => { Assert.Equal(game.State.Tick, q.EnqueuedAtTick); Assert.Equal(game.State.Tick, q.FieldContext!.EmpoweredTransition!.CapturedTick); });
+            Assert.All(queue, q => Assert.DoesNotContain(q.FieldContext!.EmpoweredTransition!.RuleTextInstanceId, q.TriggerId));
+            await game.ColdCheckpoint();
             await ConfirmAllCopies(game, copies);
             for (var i = 0; i <= copies; i++) await game.Top();
             Assert.All(Enumerable.Range(0, copies + 1), i => Assert.Contains("COPY-TARGET-" + i, game.State.PlayerZones["P2"].Banished));
@@ -146,13 +148,14 @@ public sealed partial class EmpoweredBanishBoundaryTests
     [Theory]
     [InlineData("null")] [InlineData("source")] [InlineData("generation")] [InlineData("controller")]
     [InlineData("negative-tick")] [InlineData("future-tick")] [InlineData("future-face")] [InlineData("null-card")]
-    [InlineData("wrong-kind")] [InlineData("token")] [InlineData("ceased")]
+    [InlineData("wrong-kind")] [InlineData("token")] [InlineData("ceased")] [InlineData("occurrence")]
     public async Task StructuralRecoveryRejectsMalformedEmpowerBirthFacts(string mutation)
     {
         await Run("malformed-birth-" + mutation, Position(), async game => {
             await Empower(game); var item = Assert.Single(game.State.StackItems); var c = item.FieldContext!; var birth = c.EmpoweredTransition!;
             c = mutation switch {
                 "null" => c with { EmpoweredTransition = null },
+                "occurrence" => c with { EmpoweredTransition = birth with { Occurrence = birth.Occurrence + 1 } },
                 "source" => c with { EmpoweredTransition = birth with { Source = new("ENEMY", birth.Source.Generation) } },
                 "generation" => c with { EmpoweredTransition = birth with { Source = birth.Source with { Generation = 99 } } },
                 "controller" => c with { EmpoweredTransition = birth with { ControllerId = "P2" } },

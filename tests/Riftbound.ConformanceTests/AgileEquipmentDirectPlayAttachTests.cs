@@ -8,6 +8,90 @@ namespace Riftbound.ConformanceTests;
 public sealed class AgileEquipmentDirectPlayAttachTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OpponentOrderingPrefectsConfirmsOnlyTheHostChosenWhenPlayingTheEquipment(bool preselect)
+    {
+        const string sword = "SFD·022/221";
+        var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "SWORD", sword, "P1", "HAND");
+        foreach (var id in new[] { "FIRST", "SECOND" })
+            state = RadGearTestPosition.Put(state, id, "VEN·102", "P2", "BASE");
+        var game = new VenBasicFlowSpellTests.Driver(state);
+        await game.Act("P1", new PlayCardCommand("SWORD", sword, preselect ? ["ALLY"] : []));
+        var skill = Assert.Single(game.State.StackItems);
+        Assert.True(skill.PermanentPlayTargetsPending);
+        var order = game.State.TriggerQueue.Reverse().Select(t => t.TriggerId).ToArray();
+        Assert.Equal(2, order.Length);
+        await game.ColdCheckpoint();
+        await game.Act("P2", new OrderTriggersCommand(OrderedTriggerIds: order));
+        if (!preselect)
+        {
+            var target = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            Assert.Equal("P1", target.PlayerId);
+            Assert.Equal(skill.StackItemId, target.ResolvingStackItemId);
+            await game.Act("P1", new ChooseCardsCommand(target.ChoiceId, target.ChoiceWindow, ["ALLY"]));
+        }
+        var confirmed = Assert.Single(game.State.StackItems, i => i.StackItemId == skill.StackItemId);
+        Assert.False(confirmed.PermanentPlayTargetsPending);
+        Assert.Equal(["ALLY"], confirmed.TargetObjectIds);
+        Assert.Equal(state.CardObjects["ALLY"].ObjectGeneration, confirmed.TargetGenerations!["ALLY"]);
+        var frame = game.Frame();
+        var confirmation = Assert.Single(frame.Events, e => e.Event.Kind == "TRIGGER_CONFIRMED");
+        Assert.Equal(preselect ? "P2" : "P1", Assert.Single(frame.Commands, c => c.CompletedTick == confirmation.Tick).PlayerId);
+        await game.ColdCheckpoint();
+        for (var i = 0; i < 2; ++i)
+        {
+            var cost = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            Assert.Equal("P2", cost.PlayerId);
+            Assert.Equal("TRIGGER_COST_CONFIRMATION", cost.ChoiceWindow);
+            await game.Act("P2", new ChooseCardsCommand(cost.ChoiceId, cost.ChoiceWindow, []));
+        }
+        await game.Top();
+        Assert.Equal("ALLY", game.State.CardObjects["SWORD"].AttachedToObjectId);
+        Assert.Empty(game.State.StackItems);
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnsweringAnEarlierTriggerCostCanConfirmTheOtherPlayersPreselectedHost(bool pay)
+    {
+        var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "DRAW", "OGN·144/298", "P1", "HAND");
+        state = RadGearTestPosition.Put(state, "PREFECT", "VEN·102", "P1", "BASE");
+        state = RadGearTestPosition.Put(state, "CREW", "OGN·091/298", "P2", "BASE");
+        state = RadGearTestPosition.Put(state, "SWORD", "SFD·022/221", "P2", "HAND");
+        state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["CREW"] = state.CardObjects["CREW"] with { IsExhausted = true } } };
+        var game = new VenBasicFlowSpellTests.Driver(state);
+        await game.Act("P1", new PlayCardCommand("DRAW", "OGN·144/298", []));
+        await game.Act("P1", new PassPriorityCommand());
+        await game.Act("P2", new PlayCardCommand("SWORD", "SFD·022/221", ["ENEMY"]));
+        // The turn player's Prefect confirms first, but resolves after both opposing skills.
+        var order = new[] { "SWORD", "CREW", "PREFECT" }
+            .Select(id => Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == id).TriggerId).ToArray();
+        await game.Act("P2", new OrderTriggersCommand(OrderedTriggerIds: order));
+        var cost = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal("PREFECT", cost.SourceObjectId);
+        Assert.True(Assert.Single(game.State.StackItems, i => i.SourceObjectId == "SWORD").PermanentPlayTargetsPending);
+        await game.Act("P1", new ChooseCardsCommand(cost.ChoiceId, cost.ChoiceWindow, pay ? ["PREFECT"] : []));
+        var sword = Assert.Single(game.State.StackItems, i => i.SourceObjectId == "SWORD");
+        Assert.False(sword.PermanentPlayTargetsPending);
+        Assert.Equal(["ENEMY"], sword.TargetObjectIds);
+        Assert.Equal(pay, game.State.PlayerZones["P1"].Banished.Contains("PREFECT"));
+        await game.ColdCheckpoint();
+        await game.Top();
+        Assert.Equal("ENEMY", game.State.CardObjects["SWORD"].AttachedToObjectId);
+        await game.Top();
+        Assert.False(game.State.CardObjects["CREW"].IsExhausted);
+        if (pay) await game.Top();
+        Assert.Equal(pay, game.State.PlayerZones["P2"].Banished.Contains("SWORD"));
+        await game.Top();
+        Assert.Empty(game.State.StackItems);
+        await game.Replay();
+    }
+
+    [Theory]
     [InlineData("SFD·022/221", "P1-EQUIPMENT-LONG-SWORD", 2)]
     [InlineData("SFD·056/221", "P1-EQUIPMENT-STERAKS", 3)]
     [InlineData("SFD·064/221", "P1-EQUIPMENT-CLOTH-ARMOR", 1)]

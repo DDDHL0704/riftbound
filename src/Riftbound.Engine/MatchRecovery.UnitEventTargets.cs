@@ -21,7 +21,11 @@ public static partial class MatchRecoveryValidator
                     && commands.Any(command => command.Accepted && command.CompletedTick == record.Tick
                         && command.StartedEventSequence < record.Sequence && command.CompletedEventSequence >= record.Sequence)))
                     errors.Add("equipment play skill was already retired in original accepted history");
-                if (item.TargetGenerations is null)
+                var paying = frame.PendingPayment is { } payment
+                    && payment.ResolvingStackItemId == item.StackItemId
+                    && payment.PaymentWindow is CoreRuleEngine.TriggerTargetCostWindow or CoreRuleEngine.TriggerCostWindow;
+                // CN 158.3: a preselection waits for trigger order. Ward locks it before final confirmation.
+                if (item.TargetGenerations is null || item.PermanentPlayTargetsPending && !paying)
                 {
                     // An original confirmation locks this skill's targets.
                     // A later snapshot cannot reopen that already accepted choice.
@@ -29,18 +33,12 @@ public static partial class MatchRecoveryValidator
                         && record.Event.Kind is "PAYMENT_WINDOW_OPENED" or "TRIGGER_CONFIRMED"
                         && TryReadObjectString(record.Event.Payload, "stackItemId", out var id) && id == item.StackItemId
                         && TryReadObjectValue(record.Event.Payload, "targetGenerations", out var generations) && generations is not null
-                        && commands.Any(command => command.Accepted && command.PlayerId == item.ControllerId
-                            && command.CompletedTick == record.Tick && command.StartedEventSequence < record.Sequence
-                            && command.CompletedEventSequence >= record.Sequence)))
+                        && commands.Any(command => command.Accepted && command.CompletedTick == record.Tick
+                            && command.StartedEventSequence < record.Sequence && command.CompletedEventSequence >= record.Sequence)))
                         errors.Add(error);
                     continue;
                 }
-                // Ward already locks the targets before payment. A suspended
-                // parent or movement-payment origin keeps its original choice.
-                var kind = frame.PendingPayment is { } payment
-                    && payment.ResolvingStackItemId == item.StackItemId
-                    && payment.PaymentWindow is CoreRuleEngine.TriggerTargetCostWindow or CoreRuleEngine.TriggerCostWindow
-                    ? "PAYMENT_WINDOW_OPENED" : "TRIGGER_CONFIRMED";
+                var kind = paying ? "PAYMENT_WINDOW_OPENED" : "TRIGGER_CONFIRMED";
                 var confirmations = events.Where(record => record.Sequence > boundary && record.Tick <= frame.Tick && record.Event.Kind == kind
                     && TryReadObjectString(record.Event.Payload, "stackItemId", out var id) && id == item.StackItemId
                     && TryReadObjectStringList(record.Event.Payload, "targetObjectIds", out var targets)
@@ -48,8 +46,9 @@ public static partial class MatchRecoveryValidator
                     && TryReadObjectValue(record.Event.Payload, "targetGenerations", out var generations)
                         && MatchStateHasher.HashValue(generations) == MatchStateHasher.HashValue(item.TargetGenerations))
                     .Take(2).ToArray();
+                // The opponent's command can advance the queue and confirm this skill automatically.
                 if (confirmations.Length != 1 || !commands.Any(command => command.Accepted
-                    && command.PlayerId == item.ControllerId && command.CompletedTick == confirmations[0].Tick
+                    && command.CompletedTick == confirmations[0].Tick
                     && command.StartedEventSequence < confirmations[0].Sequence
                     && command.CompletedEventSequence >= confirmations[0].Sequence))
                     errors.Add(error);

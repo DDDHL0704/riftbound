@@ -6,9 +6,6 @@ namespace Riftbound.Engine;
 
 public sealed partial class CoreRuleEngine
 {
-    private static MatchState RuleChoiceResourceContext(MatchState context)
-        => RuleChoices.Value?.ResourceDeathLedger is { } ledger ? context with { DeathLedger = ledger } : context;
-
     private static ResolutionResult CompleteRuleChoiceResourceEffects(MatchState context, ResolutionResult result, int exhaustEventStart,
         LastKnownMightFrame? beforeMight = null)
     {
@@ -16,31 +13,24 @@ public sealed partial class CoreRuleEngine
             entry.Value.PaidPowerThisTurn != beforeMight.PaidPowerThisTurn.GetValueOrDefault(entry.Key));
         if (!result.Events.Any(e => e.Payload.ContainsKey("capturedUnitDeath") || e.Kind == CapturedHandDiscardEvent)
             && (RuleChoices.Value?.InstructionUnitEvents.Count ?? 0) <= exhaustEventStart && !paidPower) return result;
-        var frame = RuleChoices.Value!; var completionTick = frame.CompletionTick;
-        try
-        {
-            // Resource deaths settle at their own confirmed answer, including
-            // when the containing command is replayed by a later answer.
-            frame.CompletionTick = frame.AnswerTick;
-            var completed = RecordHandDiscardObservers(RecordDeathObservers(context, result));
-            completed = QueueInstructionUnitEvents(context, completed with {
-                State = completed.State with { Tick = frame.AnswerTick } }, exhaustEventStart);
-            // Every skill earned here gets its step now. One that got it at the end of the command would no longer be the
-            // one this answer already published (UncommittedRuleChoiceEvents).
+        var frame = RuleChoices.Value!;
+        var completed = RecordHandDiscardObservers(RecordDeathObservers(context, result));
+        completed = QueueInstructionUnitEvents(context, completed with {
+            State = completed.State with { Tick = frame.CompletionTick } }, exhaustEventStart);
+        // Every skill earned here gets its step now. One that got it at the end of the command would no longer be the
+        // one this answer already published (UncommittedRuleChoiceEvents).
+        completed = StampNewTriggerQueueTimes(context, completed);
+        if (paidPower) {
+            completed = RefreshRuleDerivedKeywordLayers(completed);
+            completed = RecordMightyTransitions(context, completed, beforeMight);
             completed = StampNewTriggerQueueTimes(context, completed);
-            if (paidPower) {
-                completed = RefreshRuleDerivedKeywordLayers(completed);
-                completed = RecordMightyTransitions(context, completed, beforeMight);
-                completed = StampNewTriggerQueueTimes(context, completed);
-                var after = CapturePublicMightFrame(completed.State, completed.State.PlayerZones, completed.State.CardObjects);
-                completed = completed with { Events = completed.Events.Append(new GameEvent(CapturedMightInstruction,
-                    "记录已独立提交的资源支付战力区间", new Dictionary<string, object?> {
-                        ["frames"] = new MightInstructionFrames(beforeMight!, after, AlreadyCaptured: true) })).ToArray() };
-            }
-            frame.ResourceDeathLedger = completed.State.DeathLedger;
-            return completed;
+            var after = CapturePublicMightFrame(completed.State, completed.State.PlayerZones, completed.State.CardObjects);
+            completed = completed with { Events = completed.Events.Append(new GameEvent(CapturedMightInstruction,
+                "记录已独立提交的资源支付战力区间", new Dictionary<string, object?> {
+                    ["frames"] = new MightInstructionFrames(beforeMight!, after, AlreadyCaptured: true) })).ToArray() };
         }
-        finally { frame.CompletionTick = completionTick; }
+        frame.ResourceDeathLedger = completed.State.DeathLedger;
+        return completed;
     }
 
     // Child contexts may already contain uncommitted outer effects. Apply only
@@ -67,7 +57,8 @@ public sealed partial class CoreRuleEngine
         var next = committed.Deserialize<MatchState>(ResourceStepJson)!;
         if (next.RunePools.Values.Any(pool => !pool.HasSupportedAmounts))
             throw new InvalidOperationException("Completed resource steps produced an unsupported pool.");
-        return RecomputeRuleDerivedKeywords(next);
+        // Bind targets on the committed stack, not the preview of the instruction still waiting for an answer.
+        return RecomputeRuleDerivedKeywords(RecordDepartedTokenTargets(origin, next));
     }
 
     private static JsonNode? ApplyRuleChoiceResourceDifference(JsonNode? current, JsonNode? before, JsonNode? after, string path)
@@ -120,6 +111,12 @@ public sealed partial class CoreRuleEngine
             }
             foreach (var index in added)
             {
+                // A rune called by the unfinished parent is still in the saved deck. Recycling moves it to the bottom once.
+                if (path.StartsWith("playerZones.", StringComparison.Ordinal) && path.EndsWith(".runeDeck", StringComparison.Ordinal))
+                {
+                    var existing = result.ToList().FindIndex(value => JsonNode.DeepEquals(value, nextList[index]));
+                    if (existing >= 0) result.RemoveAt(existing);
+                }
                 // Keep the child's insertion order without replacing unrelated
                 // members which belong to the still-uncommitted outer action.
                 var insertion = result.Count;

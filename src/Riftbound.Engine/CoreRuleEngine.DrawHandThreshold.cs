@@ -144,7 +144,7 @@ public sealed partial class CoreRuleEngine
             && IsObjectOnField(zones, source.ObjectId))
         {
             var current = state with { PlayerZones = zones, CardObjects = cards, UntilEndOfTurnEffects = effects, ObjectLocations = locations };
-            var destruction = ResolveFieldDestructions(current, zones, cards, item, new HashSet<string>(),
+            var destruction = ResolveFieldDestructions(current, zones, cards, item,
                 state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(), pools, objectLocations: locations,
                 explicitDestroyObjectIds: new HashSet<string> { source.ObjectId }, explicitDestroyReason: "SKILL_EFFECT");
             events.AddRange(destruction.Events); pools = destruction.RunePools.ToDictionary(p => p.Key, p => p.Value);

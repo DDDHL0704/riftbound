@@ -35,7 +35,7 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
     [InlineData(null)]
     [InlineData("BANISH:GLASS:0")]
     [InlineData("GEAR:GLASS:GLASS")]
-    public async Task LosingTheAnimatedHourglassCancelsTheWholeAssembly(string? replacement)
+    public async Task LosingTheAnimatedHourglassLeavesTheBladeUnassembled(string? replacement)
     {
         var state = Put(OriannaLegendEquipmentUnitTests.Position(), "GLASS", "OGN·077/298", "P1", "BASE");
         state = Put(Put(state, "BLADE", "SFD·178/221", "P1", "BASE"), "YELLOW", "UNL-R06", "P1", "BASE");
@@ -60,9 +60,37 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         var before = game.State;
         var fee = replacement is null ? "ALLY" : "GLASS";
         Assert.Contains("DESTROY_FRIENDLY_UNIT:" + fee, BladePairs(game)["GLASS"]);
-        await game.Act("P1", new AssembleEquipmentCommand("BLADE", "GLASS",
-            ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:YELLOW", "DESTROY_FRIENDLY_UNIT:" + fee]));
-        if (replacement is not null) await Choose(game, replacement);
+        var assemble = new AssembleEquipmentCommand("BLADE", "GLASS",
+            ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:YELLOW", "DESTROY_FRIENDLY_UNIT:" + fee]);
+        if (replacement is null)
+        {
+            await Reject(before, "P1", assemble);
+            var rejected = await game.TryAct("P1", assemble);
+            Assert.False(rejected.Accepted);
+            Assert.Empty(rejected.Events);
+            Assert.Equal(ErrorCodes.InvalidTarget, rejected.ErrorCode);
+            Assert.Equal(MatchStateHasher.Hash(before), MatchStateHasher.Hash(rejected.State));
+            Assert.False(game.SnapshotFor("P1").RewindAllowed);
+            var original = game.Commands()[^1];
+            Assert.False(original.Accepted);
+            game = game.Fork();
+            await game.ColdCheckpoint();
+            await game.Act("P1", new TapRuneCommand("RUNE-1"));
+            Assert.True(game.State.Tick > rejected.ServerTick);
+            var count = game.Commands().Length;
+            var restored = MatchSession.Restore(game.Frame(), new CoreRuleEngine(), game);
+            var retry = await restored.SubmitAsync("P1", original.ClientIntentId, assemble, original.RawCommand, default);
+            Assert.True(retry.IsDuplicate);
+            Assert.False(retry.Accepted);
+            Assert.Equal((rejected.ServerTick, rejected.ErrorCode, rejected.ErrorMessage),
+                (retry.ServerTick, retry.ErrorCode, retry.ErrorMessage));
+            Assert.Equal(MatchStateHasher.Hash(game.State), MatchStateHasher.Hash(retry.State));
+            Assert.Equal(count, game.Commands().Length);
+            await game.Replay();
+            return;
+        }
+        await game.Act("P1", assemble);
+        await Choose(game, replacement);
         Cancelled(game, before);
     }
 
@@ -115,18 +143,22 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         var before = game.State;
         Assert.False(before.CardObjects[gold].IsExhausted);
         Assert.Equal(gold, before.CardObjects["SHEARS"].AttachedToObjectId);
-        await game.Act("P2", new AssembleEquipmentCommand("BLADE", gold, ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:Y1",
-            "DESTROY_FRIENDLY_UNIT:" + (spendGold ? "ENEMY" : "AKSHAN")]));
-        if (spendGold)
+        var assemble = new AssembleEquipmentCommand("BLADE", gold, ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:Y1",
+            "DESTROY_FRIENDLY_UNIT:" + (spendGold ? "ENEMY" : "AKSHAN")]);
+        if (!spendGold)
         {
-            var resource = Assert.Single(game.State.PendingRuleChoice!.Request.Options,
-                o => o.Id.StartsWith("RESOURCE:" + gold + ":", StringComparison.Ordinal));
-            await Choose(game, resource.Id);
-            await Choose(game, "SETT:ENEMY:SETT:ANY");
+            await Reject(before, "P2", assemble);
+            await game.ColdCheckpoint();
+            return;
         }
+        await game.Act("P2", assemble);
+        var resource = Assert.Single(game.State.PendingRuleChoice!.Request.Options,
+                o => o.Id.StartsWith("RESOURCE:" + gold + ":", StringComparison.Ordinal));
+        await Choose(game, resource.Id);
+        await Choose(game, "SETT:ENEMY:SETT:ANY");
         var cancelled = game.Events()[^1].Event;
         Assert.Equal("ASSEMBLY_CANCELLED", cancelled.Kind);
-        Assert.Equal(spendGold ? "装配取消：目标已离场" : "装配取消：目标不再是友方单位", cancelled.Description);
+        Assert.Equal("装配取消：目标已离场", cancelled.Description);
         Assert.Equal(MatchStateHasher.Hash(before with { Tick = game.State.Tick }), MatchStateHasher.Hash(game.State));
         await game.ColdCheckpoint();
     }
@@ -255,6 +287,39 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
     }
 
     private static MatchState Blade() => Put(Create(), "BLADE", "SFD·178/221", "P1", "BASE");
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SelfPaymentNeedsAReplacementThatCanKeepTheWearer(bool morde)
+    {
+        var state = morde ? Put(Blade(), "ALLY", "RAD·020/167", "P1", "BASE")
+            : Put(Blade(), "SORAKA", "SFD·173/221", "P1", "BASE");
+        var game = new Driver(Put(state, "RUNE", "UNL-R06", "P1", "BASE"));
+        await game.Act("P1", new TapRuneCommand("RUNE"));
+        const string cost = "DESTROY_FRIENDLY_UNIT:ALLY";
+        if (morde)
+            Assert.DoesNotContain(CommandTypes.AssembleEquipment, game.PromptFor("P1").EnabledActions());
+        else
+            Assert.Equal(["DESTROY_FRIENDLY_UNIT:SORAKA"], BladePairs(game)["ALLY"]);
+        var assemble = new AssembleEquipmentCommand("BLADE", "ALLY", ["ASSEMBLE_YELLOW", cost]);
+        var hash = MatchStateHasher.Hash(game.State);
+        var result = await game.TryAct("P1", assemble);
+        Assert.False(result.Accepted);
+        Assert.Empty(result.Events);
+        Assert.Equal(hash, MatchStateHasher.Hash(result.State));
+        await game.Fork().ColdCheckpoint();
+
+        state = morde ? Put(state, "OTHER-UNIT", "OGN·219/298", "P1", "BASE")
+            : Put(state, "GLASS", "OGN·077/298", "P1", "BASE");
+        game = new Driver(state);
+        Assert.Contains(cost, BladePairs(game)["ALLY"]);
+        await game.Act("P1", assemble);
+        if (morde) await Choose(game, "SACRIFICE_RECALL:ALLY:OTHER-UNIT");
+        await game.Top();
+        Assert.Equal("ALLY", game.State.CardObjects["BLADE"].AttachedToObjectId);
+        await game.Replay();
+    }
 
     [Theory]
     [InlineData(false)]

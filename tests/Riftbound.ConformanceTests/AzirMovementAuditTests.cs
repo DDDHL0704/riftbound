@@ -9,9 +9,9 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class AzirMovementAuditTests
 {
-    internal static MatchState AzirPosition(bool samePlace = false, string azir = "SFD·050/221")
+    internal static MatchState AzirPosition(bool samePlace = false, string azir = "SFD·050/221", string host = "HOST")
     {
-        var s = At(Position(unit: azir, power: 6), "HOST", "P1", "BATTLEFIELD", "F");
+        var s = At(Position(unit: azir, power: 6, host: host), host, "P1", "BATTLEFIELD", "F");
         s = OfficialHoldSequenceTests.AddUnit(s, "TARGET", "SFD·130/221", samePlace ? "F" : "OTHER", "P1");
         s = s with {
             CardObjects = new Dictionary<string, CardObjectState>(s.CardObjects) {

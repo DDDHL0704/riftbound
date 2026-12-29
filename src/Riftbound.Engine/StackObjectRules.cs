@@ -4,6 +4,37 @@ namespace Riftbound.Engine;
 // actions are not made counterable merely because they occupy the stack.
 internal static class StackObjectRules
 {
+    // 技能可在来源回手后继续被指定。编号仍绑定原激活，不能把对象编号交给对手。
+    internal static string ActivationId(long tick, string source, string kind)
+        => $"STACK-{tick}-{MatchStateHasher.HashValue(new { tick, source, kind })}-{kind}";
+
+    // 旧存档的链项仍绑定原步号、来源和技能种类，不改写已经发布的编号。
+    internal static bool MatchesActivationId(string id, long tick, string source, string kind)
+        => id == ActivationId(tick, source, kind) || id == $"STACK-{tick}-{source}-{kind}";
+
+    // 打出技能沿用打出记录的编号，来源回手后该编号仍然公开。
+    internal static string PermanentPlayId(long tick, string source) => ActivationId(tick, source, "PLAY");
+
+    internal static bool MatchesPlayId(string id, long throughTick, string source, bool permanent)
+        => ActivationTick(id) is { } tick && tick > 0 && tick <= throughTick
+            && (id == $"STACK-{tick}-{source}" || permanent && id == PermanentPlayId(tick, source));
+
+    // 触发编号还会出现在排序提示、链项和后续日志中，生成时就隔离实例编号。
+    internal static string TriggerId(string kind, long tick, object occurrence)
+        => $"{kind}-{tick}-{MatchStateHasher.HashValue(occurrence)}";
+
+    internal static long? ActivationTick(StackItemState item)
+        => ActivationTick(item.StackItemId);
+
+    private static long? ActivationTick(string id)
+    {
+        const string prefix = "STACK-";
+        if (!id.StartsWith(prefix, StringComparison.Ordinal)) return null;
+        var split = id.IndexOf('-', prefix.Length);
+        return split > prefix.Length && long.TryParse(id.AsSpan(prefix.Length, split - prefix.Length), out var tick)
+            ? tick : null;
+    }
+
     // 355.9.a.2：待打出的卡牌只是占位，即使已知牌面，也还不是可指定的法术或技能。
     private static bool IsPendingInstruction(StackItemState item)
         => item.ObservedDeckPlay is not null || item.ObservedPlayPermission is not null || item.DeckPlayPendingCard is not null;

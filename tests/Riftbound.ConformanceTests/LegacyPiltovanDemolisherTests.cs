@@ -217,7 +217,7 @@ public sealed class LegacyPiltovanDemolisherTests
         await game.Replay();
     }
 
-    // Complete RAD·005 stream verified before the changes on 725f2e69d.
+    // Complete RAD·005 stream verified before the changes on e78a00e17.
     [Fact]
     public async Task ExistingReadyEntryKeepsItsCompleteEventStream()
     {
@@ -229,7 +229,7 @@ public sealed class LegacyPiltovanDemolisherTests
         await game.Act("P1", new PlayCardCommand("UNIT", spirit, []));
         Assert.False(game.State.CardObjects["UNIT"].IsExhausted);
         Assert.Equal(0, game.State.CardObjects["UNIT"].MightCounterCount);
-        Assert.Equal("5c7f64d4573aaf743a412b3d54493f04bcf4cac8327a2731ecdb664a836cc64e",
+        Assert.Equal("a4d28a55ae818f45b8c7003e62c59fb13dab98fd6a25e4985db761d75f42548c",
             MatchStateHasher.HashValue(game.Events()));
         await game.Replay();
     }

@@ -3,8 +3,8 @@ import { client } from "../../net/client";
 import { choiceObjectIds, enabledCandidate } from "../../game/actions";
 import { cardName, nameObjectIds, paymentChoiceLabel } from "../../game/cards";
 import { namePlayers } from "../../game/players";
-import { needsLayout, plainDecline, ruleChoiceParts, wayOut } from "../../game/ruleChoice";
-import type { Choice, GameObject, Prompt, SnapshotPlayer } from "../../game/types";
+import { exhaustedToPay, needsLayout, plainDecline, ruleChoiceParts, wayOut } from "../../game/ruleChoice";
+import type { Choice, GameObject, Prompt, SnapshotPlayer, StackItem } from "../../game/types";
 import { Card, type HoverHandler } from "../Card";
 import type { PointedLink } from "./hooks";
 import { duePayment, payCommand, pickedShort, runeOf, runesInWords, runesOffered, toggleRune } from "./payment";
@@ -31,6 +31,7 @@ export function PayPanel({
   kind,
   objects,
   player,
+  stack = [],
   onHover,
   badges,
   link,
@@ -40,6 +41,7 @@ export function PayPanel({
   kind?: string | null;
   objects: Record<string, GameObject>;
   player?: SnapshotPlayer;
+  stack?: StackItem[];
   onHover: HoverHandler;
   badges?: Map<string, number>;
   link?: PointedLink;
@@ -105,8 +107,15 @@ export function PayPanel({
     const pre = due.short ? "" : runesInWords(due, recycled);
     return pre ? `${pre}并${base}` : base;
   };
-  // The server's words for paying leave colors out, or give them as codes.
-  const answerText = (c: Choice) => (price && /^PAY$|^SPEND_/.test(c.id) ? `支付 ${price}` : choiceText(c, objects));
+  const exhausted = exhaustedToPay(md, stack);
+  // The server's words for paying leave colors out, or give them as codes. They leave out the card exhausted for it too,
+  // and call it "支付 0 符能" where nothing is paid.
+  const answerText = (c: Choice) => {
+    const paying = /^PAY$|^SPEND_/.test(c.id);
+    if (paying && exhausted) return `${price && `支付 ${price}，`}横置「${cardName(exhausted)}」`;
+    if (paying && price) return `支付 ${price}`;
+    return c.id === "PAY" && c.label === "支付 0 符能" ? "发动" : choiceText(c, objects);
+  };
 
   return (
     <div className="panel">

@@ -31,7 +31,7 @@ public sealed partial class CoreRuleEngine
                 || !IsKhazixBattleWinPrinting(card.CardNo)) continue;
             var context = new KhazixBattleWinContext(new(id, card.ObjectGeneration), card.CardNo!,
                 winnerPlayerId, battlefieldId, resultTick, role);
-            var trigger = new TriggerQueueItemState($"khazix-battle-win-{resultTick}-{battlefieldId}-{id}",
+            var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("khazix-battle-win", resultTick, new { battlefieldId, source = id }),
                 winnerPlayerId, id, KhazixBattleWinEffect, "BATTLE_RESULT_DETERMINED")
             {
                 SourceCardNo = card.CardNo, EnqueuedAtTick = resultTick

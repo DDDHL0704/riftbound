@@ -20,10 +20,10 @@ public sealed class LegacyDeathHistoryTests
         await game.Top();
     }
 
-    // Full accepted streams including the destruction, on unmodified 44717ec4b.
+    // Full accepted streams including the destruction, on unmodified e78a00e17.
     [Theory]
-    [InlineData(Elephant, KillUnit, "ENEMY", "3adb620527f0221e8cdc454c57695109ab9113750e75024763025097dabd6e75")]
-    [InlineData(Spirit, KillGear, "GEAR", "5c7f64d4573aaf743a412b3d54493f04bcf4cac8327a2731ecdb664a836cc64e")]
+    [InlineData(Elephant, KillUnit, "ENEMY", "27bee84f81f847ec6902976c2cce1607d788fcf32d0e8aea4de69a74fa50a675")]
+    [InlineData(Spirit, KillGear, "GEAR", "a4d28a55ae818f45b8c7003e62c59fb13dab98fd6a25e4985db761d75f42548c")]
     public async Task ExistingReadyEntryConditionsKeepTheirEntireEventStream(string card, string spell, string target, string expected)
     {
         foreach (var enabled in new[] { false, true })

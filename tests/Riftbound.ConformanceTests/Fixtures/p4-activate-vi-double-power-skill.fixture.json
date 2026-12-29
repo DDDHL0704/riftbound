@@ -127,7 +127,7 @@
       {
         "kind": "STACK_ITEM_ADDED",
         "payload": {
-          "stackItemId": "STACK-1-P1-UNIT-VI-ABILITY",
+          "stackItemId": "STACK-1-31e3f6b7bf2d463ef1452a74f0e06bd0030e865dda2d417859988ef8838d6e5b-ABILITY",
           "controllerId": "P1",
           "sourceObjectId": "P1-UNIT-VI",
           "cardNo": "UNL-030/219",

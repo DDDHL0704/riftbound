@@ -60,7 +60,7 @@ public sealed partial record ResolutionResult
         BattleState battle,
         string viewerPlayerId)
     {
-        if (!HasOpenBattleDamageAssignmentWindow(state))
+        if (!HasPendingBattleDamageAssignment(state))
         {
             return new Dictionary<string, object?>
             {
@@ -176,11 +176,22 @@ public sealed partial record ResolutionResult
         return view;
     }
 
+    // 历史绑定只证明当时参与过征服，不能授权查看同一张牌现在的手牌或牌库编号。
+    internal static BattlefieldResolutionState VisibleBattlefieldResolution(
+        MatchState state, BattlefieldResolutionState resolution, string viewer)
+        => resolution with {
+            SourceObjectId = resolution.SourceObjectId is { } source
+                ? VisiblePublicSkillSourceObjectIdForViewer(state, source, viewer) : null,
+            ParticipantObjectIds = resolution.ParticipantObjectIds.Select(id =>
+                VisiblePublicSkillSourceObjectIdForViewer(state, id, viewer)).ToArray()
+        };
+
     private static Dictionary<string, object?> BuildBattlefieldResolutionSnapshotView(
         MatchState state,
         BattlefieldResolutionState resolution,
         string viewerPlayerId)
     {
+        resolution = VisibleBattlefieldResolution(state, resolution, viewerPlayerId);
         return new Dictionary<string, object?>
         {
             ["resolutionId"] = VisibleMetadataIdForViewer(state, resolution.ResolutionId, viewerPlayerId),
@@ -191,10 +202,8 @@ public sealed partial record ResolutionResult
             ["playerId"] = resolution.PlayerId,
             ["previousControllerId"] = resolution.PreviousControllerId,
             ["controllerId"] = resolution.ControllerId,
-            ["sourceObjectId"] = resolution.PublicObjectBindings?.Any(b => b.ObjectId == resolution.SourceObjectId) == true
-                ? resolution.SourceObjectId : VisibleObjectIdForViewer(state, resolution.SourceObjectId, viewerPlayerId),
-            ["participantObjectIds"] = resolution.ParticipantObjectIds.Select(id => resolution.PublicObjectBindings?.Any(b => b.ObjectId == id) == true
-                ? id : VisibleObjectIdForViewer(state, id, viewerPlayerId)).ToArray(),
+            ["sourceObjectId"] = resolution.SourceObjectId ?? string.Empty,
+            ["participantObjectIds"] = resolution.ParticipantObjectIds,
             ["relatedEventKinds"] = resolution.RelatedEventKinds
         };
     }
@@ -629,6 +638,54 @@ public sealed partial record ResolutionResult
             : objectId;
     }
 
+    internal static DamageDestructionContext PublicDamageDestruction(
+        MatchState state, DamageDestructionContext context, string viewer)
+    {
+        ObjectBinding Visible(ObjectBinding binding) => binding with
+            { ObjectId = VisiblePublicSkillSourceObjectIdForViewer(state, binding.ObjectId, viewer) };
+        var source = Visible(context.Source);
+        return context with
+        {
+            Source = source,
+            CardNo = source.ObjectId == "HIDDEN" ? "HIDDEN" : context.CardNo,
+            CreationStackId = source.ObjectId == "HIDDEN" ? "HIDDEN" : context.CreationStackId,
+            InstanceId = source.ObjectId == "HIDDEN" ? "HIDDEN" : context.InstanceId,
+            Unit = context.Unit is { } unit ? Visible(unit) : null,
+            DamagedUnit = context.DamagedUnit is { } damaged ? Visible(damaged) : null
+        };
+    }
+
+    internal static GraveyardPlayContext PublicGraveyardPlay(
+        MatchState state, GraveyardPlayContext context, string viewer)
+    {
+        var source = VisiblePublicSkillSourceObjectIdForViewer(state, context.Source.ObjectId, viewer);
+        var destroyed = VisiblePublicSkillSourceObjectIdForViewer(state, context.Destroyed.ObjectId, viewer);
+        var cause = context.Attribution;
+        var spell = VisiblePublicSkillSourceObjectIdForViewer(state, cause.Source.ObjectId, viewer);
+        return context with
+        {
+            Source = context.Source with { ObjectId = source },
+            CardNo = source == "HIDDEN" ? "HIDDEN" : context.CardNo,
+            Destroyed = context.Destroyed with { ObjectId = destroyed },
+            Attribution = spell == "HIDDEN" ? cause with { Source = cause.Source with { ObjectId = spell },
+                CardNo = "HIDDEN", InstanceId = "HIDDEN", CapturedSource = null } : cause
+        };
+    }
+
+    internal static DelayedDestructionContext PublicDelayedDestruction(
+        MatchState state, DelayedDestructionContext context, string viewer)
+    {
+        var source = VisiblePublicSkillSourceObjectIdForViewer(state, context.Source.ObjectId, viewer);
+        var unit = VisiblePublicSkillSourceObjectIdForViewer(state, context.Unit.ObjectId, viewer);
+        return context with
+        {
+            Source = context.Source with { ObjectId = source },
+            CardNo = source == "HIDDEN" ? "HIDDEN" : context.CardNo,
+            Unit = context.Unit with { ObjectId = unit },
+            Destroyed = context.Destroyed is { } fact ? fact with { ObjectId = unit } : null
+        };
+    }
+
     internal static TurnUnitPlayBoonContext? PublicTurnUnitPlayBoonContext(
         MatchState state,
         TurnUnitPlayBoonContext? context,
@@ -636,14 +693,14 @@ public sealed partial record ResolutionResult
     {
         if (context is null) return null;
 
-        var unitObjectId = VisibleObjectIdForViewer(state, context.Unit.ObjectId, viewerPlayerId);
-        var sourceObjectId = VisibleObjectIdForViewer(state, context.Grant.Source.ObjectId, viewerPlayerId);
+        var unitObjectId = VisiblePublicSkillSourceObjectIdForViewer(state, context.Unit.ObjectId, viewerPlayerId);
+        var sourceObjectId = VisiblePublicSkillSourceObjectIdForViewer(state, context.Grant.Source.ObjectId, viewerPlayerId);
         var sourceIsHidden = sourceObjectId == "HIDDEN";
         var grant = context.Grant with
         {
             Source = context.Grant.Source with { ObjectId = sourceObjectId },
             CardNo = sourceIsHidden ? "HIDDEN" : context.Grant.CardNo,
-            StackItemId = VisibleMetadataIdForViewer(state, context.Grant.StackItemId, viewerPlayerId) ?? context.Grant.StackItemId,
+            StackItemId = sourceIsHidden ? "HIDDEN" : VisibleMetadataIdForViewer(state, context.Grant.StackItemId, viewerPlayerId) ?? context.Grant.StackItemId,
             Marker = context.Grant.UnitEventOrigin is not null ? "TURN_UNIT_PLAY_GRANT_HASH:" + MatchStateHasher.HashValue(context.Grant)
                 : sourceIsHidden ? "HIDDEN" : context.Grant.Marker,
             UnitEventOrigin = null
@@ -681,10 +738,70 @@ public sealed partial record ResolutionResult
             .OrderByDescending(objectId => objectId.Length)
             .ThenBy(objectId => objectId, StringComparer.Ordinal))
         {
-            visibleId = visibleId.Replace(hiddenObjectId, "HIDDEN", StringComparison.Ordinal);
+            visibleId = ReplaceObjectId(state, visibleId, hiddenObjectId, "HIDDEN");
         }
 
         return visibleId;
+    }
+
+    internal static string ReplaceObjectId(MatchState state, string text, string id, string replacement)
+    {
+        if (text == id) return replacement;
+        var cursor = 0;
+        while (cursor < text.Length)
+        {
+            var start = IndexOfObjectId(state, text, id, cursor);
+            if (start < 0) break;
+            text = string.Concat(text.AsSpan(0, start), replacement.AsSpan(), text.AsSpan(start + id.Length));
+            cursor = start + replacement.Length;
+        }
+        return text;
+    }
+
+    internal static int IndexOfObjectId(MatchState state, string text, string id, int cursor = 0)
+    {
+        while (id.Length > 0 && cursor < text.Length)
+        {
+            var start = text.IndexOf(id, cursor, StringComparison.Ordinal);
+            if (start < 0) break;
+            var end = start + id.Length;
+            if ((start == 0 || !char.IsAsciiLetterOrDigit(text[start - 1]))
+                && (end == text.Length || !char.IsAsciiLetterOrDigit(text[end]))
+                && !InsideLongerObjectId(state.CardObjects.Keys, text, start, id)
+                && !IsIssuedTokenPrefix(state, text, end, id)
+                && (state.DepartedTokensThisTurn is null || !InsideLongerObjectId(state.DepartedTokensThisTurn.Keys, text, start, id)))
+                return start;
+            cursor = end;
+        }
+        return -1;
+    }
+
+    // 换回合清空离场记录后，已发出的指示物序号仍能区分公开指示物与同前缀的手牌。
+    private static bool IsIssuedTokenPrefix(MatchState state, string text, int end, string id)
+    {
+        const string marker = "-TOKEN-";
+        if (!text.AsSpan(end).StartsWith(marker, StringComparison.Ordinal)
+            || state.LastTokenNumbers is null || !state.LastTokenNumbers.TryGetValue(id, out var last)) return false;
+        var digits = end + marker.Length;
+        var next = digits;
+        while (next < text.Length && char.IsAsciiDigit(text[next])) next++;
+        return next - digits >= 3 && int.TryParse(text.AsSpan(digits, next - digits), out var number)
+            && number > 0 && number <= last;
+    }
+
+    // 连字符既分隔 STACK 等复合编号，也连接公开指示物的来源编号和 TOKEN 序号。
+    private static bool InsideLongerObjectId(IEnumerable<string> ids, string text, int start, string id)
+    {
+        foreach (var other in ids)
+        {
+            if (other.Length <= id.Length || other.Length > text.Length) continue;
+            for (var offset = other.IndexOf(id, StringComparison.Ordinal);
+                 offset >= 0 && offset <= start;
+                 offset = other.IndexOf(id, offset + 1, StringComparison.Ordinal))
+                if (text.AsSpan(start - offset).StartsWith(other, StringComparison.Ordinal))
+                    return true;
+        }
+        return false;
     }
 
     private static IReadOnlyList<string> HiddenObjectIdsForViewer(
@@ -1010,13 +1127,16 @@ public sealed partial record ResolutionResult
         if (state.PendingCardChoice is { } cardChoice)
         {
             var battlefieldCombatChoice = cardChoice.ChoiceWindow == CoreRuleEngine.BattlefieldCombatChoiceWindow;
+            var waiting = !battlefieldCombatChoice ? "等待对手选择卡牌"
+                : cardChoice.Reason == CoreRuleEngine.BattlefieldCombatChoiceMessage
+                    ? "等待回合玩家选择先开始的战斗" : "等待回合玩家选择先开始的法术对决";
             return state.Seats.Keys.ToDictionary(playerId => playerId, playerId => ActionPromptBuilder.Build(
                 state,
                 playerId,
                 string.Equals(playerId, cardChoice.PlayerId, StringComparison.Ordinal),
                 string.Equals(playerId, cardChoice.PlayerId, StringComparison.Ordinal)
                     ? battlefieldCombatChoice ? cardChoice.Reason : "请选择要处理的卡牌"
-                    : battlefieldCombatChoice ? "等待回合玩家选择先开始的战斗" : "等待对手选择卡牌",
+                    : waiting,
                 string.Equals(playerId, cardChoice.PlayerId, StringComparison.Ordinal)
                     ? cardChoice.ChoiceWindow == CoreRuleEngine.EffectDamageWindow
                         ? WithSurrender(CommandTypes.AssignEffectDamage)

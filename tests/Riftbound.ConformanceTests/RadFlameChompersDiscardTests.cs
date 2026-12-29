@@ -43,6 +43,110 @@ public sealed class RadFlameChompersDiscardTests
             && Equals(e.Event.Payload.GetValueOrDefault("sourceObjectId"), "UNIT"));
     }
 
+    private static MatchState MonasteryWithoutRedInBase(RunePool pool)
+    {
+        var state = Position(pool);
+        foreach (var id in new[] { "RUNE", "RUNE2" })
+            state = CommonTriggerTimingTests.Change(state, id, rune => rune with { CardNo = "OGN·089/298" });
+        return state;
+    }
+
+    [Fact]
+    public async Task MonasteryCallsItsRuneBeforeDiscardedChompersCanPayForHaste()
+    {
+        var state = MonasteryWithoutRedInBase(new(1, 0, new Dictionary<string, int> { [RuneTrait.Red] = 1 }));
+        state = Put(state, "NEXT-RUNE", "OGN·089/298", "P1", "RUNE_DECK");
+        state = Put(state, "WILDFIRE", "RAD·162/167", "P1", "BATTLEFIELD", "WILDFIRE");
+        state = CommonTriggerTimingTests.Change(state, "WILDFIRE", field => field with { ControllerId = null });
+        state = Put(state, "SCOUT", "OGN·219/298", "P1", "BASE");
+        state = CommonTriggerTimingTests.Change(state, "UNIT", _ =>
+            OfficialGarenConquestBattlefieldCountTests.Printed("UNIT", "OGN·219/298", "P1"));
+        var game = new Driver(state);
+        await game.Act("P1", new MoveUnitCommand("SCOUT", "BASE", "BATTLEFIELD:WILDFIRE", []));
+        await game.Act("P1", new PassFocusCommand());
+        await game.Act("P2", new PassFocusCommand());
+        await game.Top();
+        await OpenDiscard(game);
+        var hand = game.State.PendingHandChoice!;
+        await game.Act("P1", new ChooseHandCardsCommand(hand.ChoiceId, hand.ChoiceWindow, [Chompers]));
+        await game.Act("P1", Payment(game, "P1", "PAY_RED"));
+        await game.PlaceTokensInBase();
+        var haste = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+        Assert.Equal("UNIT_HASTE_PAYMENT", haste.Kind);
+        const string rune = "P1-MONASTERY-RUNE";
+        Assert.Contains(rune, haste.Preview!.PlayerZones["P1"].Base);
+        Assert.True(haste.Preview.CardObjects[rune].IsExhausted);
+        await game.Act("P1", Payment(game, "P1", "RECYCLE_RUNE:" + rune));
+        Assert.Equal(["NEXT-RUNE", rune], game.State.PlayerZones["P1"].RuneDeck);
+        await game.ColdCheckpoint();
+        await game.Act("P1", Payment(game, "P1", "PAY:TRAIT:" + RuneTrait.Red));
+        var events = game.Events().Select(e => e.Event).ToList();
+        var receipt = events.FindIndex(e => e.Kind == "COST_PAID" && Equals(e.Payload.GetValueOrDefault("replacement"), true));
+        Assert.InRange(receipt, 0, events.FindIndex(e => e.Kind == "RUNES_CALLED") - 1);
+        AssertEntered(game, "BASE");
+        Assert.False(game.State.CardObjects[Chompers].IsExhausted);
+        Assert.Equal(["NEXT-RUNE", rune], game.State.PlayerZones["P1"].RuneDeck);
+        Assert.Equal((0, 0), (game.State.RunePools["P1"].Mana, game.State.RunePools["P1"].TotalPower));
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MoonsilverChoosesDiscardBeforeReplacementAndDrawsBeforePlacement(bool gold)
+    {
+        var state = Put(HoldingBf(Create()), "GIFT", "UNL-125/219", "P1", "HAND");
+        state = Put(Put(state, Chompers, FlameChompers, "P1", "HAND"), "SPARE", Pirate, "P1", "HAND");
+        if (gold)
+        {
+            Assert.True(P6TokenFactoryCatalog.TryGetByCardNo(P4ActivatedAbilityCatalog.GoldTokenUnlCardNo, out var token));
+            state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects)
+                { ["GOLD"] = token.CreateObject("GOLD", "P1", "P1", false) } };
+            state = RadUnitEffectTestFixture.Place(state, "GOLD", "P1", "BASE");
+        }
+        else state = Put(state, "RED", RedRune, "P1", "BASE");
+        var game = new Driver(TriggerPowerRecyclePaymentTests.Pool(state, new(3, 0)));
+        await game.PlayQuoted("P1", new("GIFT", "UNL-125/219", []));
+        await game.Top();
+        await game.ColdCheckpoint();
+        await SpellResolutionRegressionTests.ChooseDiscard(game, Chompers);
+        if (gold)
+        {
+            var option = Assert.Single(game.State.PendingRuleChoice!.Request.Options, o => o.Id.StartsWith("RESOURCE:GOLD:", StringComparison.Ordinal));
+            await game.Act("P1", Payment(game, "P1", option.Id));
+        }
+        await game.Act("P1", Payment(game, "P1", gold ? "PAY_RED" : "PAY_RED:RED"));
+        AssertAskedWhere(game, "BASE", "BATTLEFIELD:BF");
+        var preview = game.State.PendingRuleChoice!.Request.Preview!;
+        Assert.Contains("P1-D1", preview.PlayerZones["P1"].Hand);
+        await game.ColdCheckpoint();
+        await game.Act("P1", Payment(game, "P1", "BASE"));
+        AssertEntered(game, "BASE");
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task MordekaiserMayGeneratePowerDuringReplacementEvenWithoutAPoolOrRedRune()
+    {
+        var state = OfficialHoldSequenceTests.AddLegend(MonasteryWithoutRedInBase(RunePool.Empty), "RAD·143/167");
+        var game = new Driver(Put(state, "FUEL", "OGN·219/298", "P1", "GRAVEYARD"));
+        await OpenDiscard(game);
+        var hand = game.State.PendingHandChoice!;
+        await game.Act("P1", new ChooseHandCardsCommand(hand.ChoiceId, hand.ChoiceWindow, [Chompers]));
+        var question = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+        Assert.Equal("FLAME_CHOMPERS_DISCARD_REPLACEMENT", question.Kind);
+        Assert.DoesNotContain(question.Options, o => o.Id == "PAY_RED");
+        var resource = "LEGEND_RESOURCE:LEGEND:" + LegendActionAbilityCatalog.MordekaiserLegendAbilityId + ":BANISH_GRAVEYARD_CARD:FUEL";
+        await game.Act("P1", Payment(game, "P1", resource));
+        await game.Act("P1", Payment(game, "P1", "PAY_RED"));
+        await game.PlaceTokensInBase();
+        AssertEntered(game, "BASE");
+        Assert.Contains("FUEL", game.State.PlayerZones["P1"].Banished);
+        Assert.True(game.State.CardObjects["LEGEND"].IsExhausted);
+        Assert.Equal(0, game.State.RunePools["P1"].UnitOrEquipmentPlayOnlyPower);
+        await game.Replay();
+    }
+
     [Fact]
     public async Task RedPowerMayReplaceTheMonasteryDiscardWithARealBasePlay()
     {

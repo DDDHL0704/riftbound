@@ -42,8 +42,8 @@ public sealed partial class CoreRuleEngine
                 if (ConquestDamageDefinition(instance.CardNo) is not { } spec
                     || spec.RequiresUncontrolledBattlefield && battlefield.ControllerId is not null) continue;
                 var repeats = ResolveUnitConquestEffectRepeatCount(after.PlayerZones, after.CardObjects, after.ObjectLocations, player, field, eventKind);
-                for (var i = 0; i < repeats; i++) yield return new TriggerQueueItemState($"conquest-damage-{tick}-{field}-{id}-{i}"
-                    + (instance.Origin is null ? "" : ":" + instance.Id), player, id, ConquestDamageEffect, eventKind) {
+                for (var i = 0; i < repeats; i++) yield return new TriggerQueueItemState(StackObjectRules.TriggerId(
+                    "conquest-damage", tick, new { field, source = id, repeat = i, instance = instance.Id }), player, id, ConquestDamageEffect, eventKind) {
                     UnitConquest = new(instance.CardNo, source.ObjectGeneration, field, battlefield.ControllerId) {
                         Activation = activation, Origin = instance.Origin } };
             }
@@ -101,12 +101,11 @@ public sealed partial class CoreRuleEngine
         var amount=ApplySpellSkillDamageBonuses(state,item.ControllerId,target,ResolveCurrentFieldUnitPower(state,source));
         if(amount<=0) return result;
         var zones=NormalizeZonesForSeats(state);var cards=state.CardObjects.ToDictionary(e=>e.Key,e=>e.Value);
-        var destroyed=new HashSet<string>(StringComparer.Ordinal);
         var prevention=state.UntilEndOfTurnEffects.Contains(PreventSpellAndSkillDamageThisTurnEffectId);
-        var damage=ApplyDamageToCardObject(state, cards,item.ControllerId,target,amount,destroyed,prevention,PreventSpellAndSkillDamageThisTurnEffectId);
+        var damage=ApplyDamageToCardObject(state, cards,item.ControllerId,target,amount,prevention,PreventSpellAndSkillDamageThisTurnEffectId);
         var events=new List<GameEvent> {new("DAMAGE_APPLIED","征服技能造成战力伤害",BuildDamagePayload(item.SourceObjectId,target,damage))};
         var locations=state.ObjectLocations.ToDictionary(e=>e.Key,e=>e.Value);
-        var cleanup=RunStateBasedCleanupLoop(state,zones,cards,item,state.RunePools,damageTriggeredDestroyTargetObjectIds:destroyed,
+        var cleanup=RunStateBasedCleanupLoop(state,zones,cards,item,state.RunePools,
             objectLocations:locations,destroyedUnitOwnerIdsAlreadyThisTurn:state.DestroyedUnitOwnerIdsThisTurn);
         events.AddRange(cleanup.Events);
         return result with {PlayerZones=zones,CardObjects=cards,Events=events,RunePools=cleanup.RunePools,

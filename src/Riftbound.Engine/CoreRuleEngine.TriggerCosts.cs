@@ -393,7 +393,8 @@ public sealed partial class CoreRuleEngine
                     || state.CardObjects.TryGetValue(b.ObjectId, out var current) && current.ObjectGeneration < b.Generation
                     || cost.DestroyPermanentsRequiredTag is { } requiredTag
                         && (current is not null
-                            ? !current.Tags.Contains(requiredTag, StringComparer.Ordinal)
+                            ? !state.HadType(b.ObjectId, b.Generation, type: requiredTag,
+                                atTick: state.PhysicalDeparture(b)?.Tick ?? state.Tick)
                             // CN 186.1: a token vanishes on payment. Only its departure type proves this cost.
                             : requiredTag != CardObjectTags.EquipmentCard || state.Departure(b.ObjectId, b.Generation) is not { WasEquipment: true }))
             : receipt.DestroyedPermanents is not null) return false;
@@ -579,7 +580,7 @@ public sealed partial class CoreRuleEngine
         var zones = NormalizeZonesForSeats(state);
         var cards = state.CardObjects.ToDictionary(e => e.Key, e => e.Value);
         var paid = ids.Select(id => new ObjectBinding(id, cards[id].ObjectGeneration)).ToArray();
-        var removal = ResolveFieldDestructions(state, zones, cards, item, new HashSet<string>(),
+        var removal = ResolveFieldDestructions(state, zones, cards, item,
             state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), state.RunePools,
             objectLocations: state.ObjectLocations, explicitDestroyObjectIds: ids.ToHashSet(StringComparer.Ordinal));
         if (removal.Events.Count == 0)

@@ -140,10 +140,10 @@ public sealed class CardPlayHistoryTests
         var changed = mutation switch {
             "TYPE" => entry with { Types = 7 }, "ACTOR" => entry with { PlayerId = "MISSING" },
             "GENERATION" => entry with { Source = entry.Source with { Generation = 99 } },
-            "TICK" => entry with { Tick = state.Tick + 1 }, "FACE" => entry with { FaceRevision = 99 },
+            "TICK" => entry with { Tick = state.Tick + 1, PlayId = StackObjectRules.PermanentPlayId(state.Tick + 1, "UNIT") }, "FACE" => entry with { FaceRevision = 99 },
             "PRINTING" => entry with { CardNo = "OGN·100/298" }, "SHORT_ID" => entry with { PlayId = "LIMITED-UNIT" },
             "EMPTY_CARD" => entry with { CardNo = null! },
-            "PLAY_ID" => entry with { PlayId = "STACK-999999-UNIT" }, _ => entry };
+            "PLAY_ID" => entry with { PlayId = StackObjectRules.PermanentPlayId(999999, "UNIT") }, _ => entry };
         var bad = history with { Resolved = mutation == "DUPLICATE" ? [changed, changed] : [changed] };
         if (mutation == "TURN") bad = bad with { TurnNumber = state.TurnNumber - 1 };
         Assert.Contains(OfficialInsightAndSpellLockTests.Errors(state with { CardPlays = bad }),

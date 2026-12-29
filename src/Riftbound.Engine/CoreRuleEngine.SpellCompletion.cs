@@ -57,7 +57,9 @@ public sealed partial class CoreRuleEngine
         var might = MightBeforeCleanup(context with { RunePools = result.RunePools }, item, zones, cards, locations).ToArray();
         var cleanup = RunStateBasedCleanupLoop(context, zones, cards, item, result.RunePools, objectLocations: locations,
             destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn);
+        // Carry the location after cleanup, or the next cleanup recalls the same equipment from its old battlefield.
         return result with { PlayerZones = zones, CardObjects = cards, RunePools = cleanup.RunePools,
+            ObjectLocations = result.ObjectLocations is null ? null : locations,
             Events = [.. result.Events, .. might, .. cleanup.Events],
             TriggerQueue = result.TriggerQueue.Concat(cleanup.TriggerQueue).ToArray(),
             DestroyedUnitOwnerIds = result.DestroyedUnitOwnerIds.Concat(cleanup.DestroyedUnitOwnerIds)
@@ -191,8 +193,8 @@ public sealed partial class CoreRuleEngine
                 }
                 var context = new SpellTriggerContext(instance.CardNo, kind, source.ObjectGeneration,
                     played.PlayCost, played.SourceObjectId, spell?.ObjectGeneration ?? 0, owner, played.CardNo, instance.Id, field?.ObjectId, instance.Origin);
-                var instanceSuffix = instance.Origin is null ? "" : "-" + instance.Id;
-                queue.Add(new($"spell-completed-{played.StackItemId}-{source.ObjectId}-{kind}{instanceSuffix}", played.ControllerId,
+                var occurrence = new { played.StackItemId, source.ObjectId, kind, instance.Id };
+                queue.Add(new("spell-completed-" + MatchStateHasher.HashValue(occurrence), played.ControllerId,
                     source.ObjectId, SpellTriggerEffect, targetSelection ? "SPELL_TARGET_CHOSEN" : "SPELL_PLAY_COMPLETED", played.TimingContext) { SpellContext = context });
             }
         }

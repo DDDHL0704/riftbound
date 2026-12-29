@@ -44,7 +44,8 @@ public sealed partial class Ven035DelayedEmpowerConsumerTests
     [Fact]
     public async Task AnActuallyDrawnPrivateCreatingSpellStaysHiddenWhileItsInverseWaitsInTheRealOrderingQueue()
     {
-        var initial = Add(Add(Add(Position("P1"), "QUEUE-TARGET", UnitNo, zone: "BASE"), "SECOND-SPELL", No), "DRAW", "OGN·048/298");
+        const string source = "PRIVATE-INVERSE";
+        var initial = Add(Add(Add(Position("P1", source), "QUEUE-TARGET", UnitNo, zone: "BASE"), "SECOND-SPELL", No), "DRAW", "OGN·048/298");
         var moved = initial.PlayerZones["P1"].MainDeck.Concat(initial.PlayerZones["P1"].Graveyard).ToArray();
         initial = initial with { PlayerZones = new Dictionary<string, PlayerZones>(initial.PlayerZones) { ["P1"] = initial.PlayerZones["P1"] with {
                 MainDeck = [], Graveyard = [], Hand = [..initial.PlayerZones["P1"].Hand, ..moved] } },
@@ -53,14 +54,17 @@ public sealed partial class Ven035DelayedEmpowerConsumerTests
         try
         {
             await TapRunes(game); await game.Act("P1", new RecycleRuneCommand("STATUS-RUNE-1"));
-            await game.Act("P1", new PlayCardCommand("SPELL", No, ["QUEUE-TARGET"], Mode: Empower)); await game.Top();
+            await game.Act("P1", new PlayCardCommand(source, No, ["QUEUE-TARGET"], Mode: Empower)); await game.Top();
             await game.Act("P1", new PlayCardCommand("DRAW", "OGN·048/298", [])); await game.Top();
-            Assert.Contains("SPELL", game.State.PlayerZones["P1"].Hand); Assert.Equal(1, game.State.PlayerScores["P2"]);
+            Assert.Contains(source, game.State.PlayerZones["P1"].Hand); Assert.Equal(1, game.State.PlayerScores["P2"]);
             await game.Act("P1", new RecycleRuneCommand("STATUS-RUNE-2"));
             await game.Act("P1", new PlayCardCommand("SECOND-SPELL", No, ["QUEUE-TARGET"], Mode: Empower)); await game.Top();
             await game.Act("P1", new EndTurnCommand()); Assert.Equal(2, game.State.TriggerQueue.Count);
-            var hidden = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "SPELL");
-            Assert.True(game.State.CardObjects["SPELL"].ObjectGeneration > hidden.DelayedEmpower!.Source.Generation);
+            var hidden = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == source);
+            Assert.True(game.State.CardObjects[source].ObjectGeneration > hidden.DelayedEmpower!.Source.Generation);
+            Assert.DoesNotContain(source, hidden.TriggerId);
+            Assert.DoesNotContain(source, JsonSerializer.Serialize(game.PromptFor("P2"), Json));
+            await game.ColdCheckpoint();
             var sequence = game.Events().Last().Sequence; var state = game.State;
             var spectator = MatchReplayRedactor.BuildSpectatorFrame(state.RoomId, state.Tick, sequence, [], state);
             var queue = JsonSerializer.Deserialize<Dictionary<string, object?>[]>(JsonSerializer.Serialize(spectator.SpectatorSnapshot.Timing["triggerQueue"], Json), Json)!;
@@ -73,13 +77,22 @@ public sealed partial class Ven035DelayedEmpowerConsumerTests
             var wrongEffect = spectator with { SpectatorSnapshot = spectator.SpectatorSnapshot with { Timing = wrongTiming } };
             Assert.Contains(MatchRecoveryValidator.Validate(state.RoomId, sequence, game.Commands(), game.Events(), views, state, state.Tick, wrongEffect), e => e.Contains("hidden effect kind", StringComparison.Ordinal));
             row["effectKind"] = hidden.EffectKind;
-            row["sourceObjectId"] = "SPELL"; row["sourceVisibility"] = "VISIBLE";
+            row["sourceObjectId"] = source; row["sourceVisibility"] = "VISIBLE";
             var timing = new Dictionary<string, object?>(spectator.SpectatorSnapshot.Timing) { ["triggerQueue"] = queue };
             var leaky = spectator with { SpectatorSnapshot = spectator.SpectatorSnapshot with { Timing = timing } };
             Assert.Empty(MatchRecoveryValidator.Validate(state.RoomId, sequence, game.Commands(), game.Events(), views, state, state.Tick, spectator));
             Assert.Contains(MatchRecoveryValidator.Validate(state.RoomId, sequence, game.Commands(), game.Events(), views, state, state.Tick, leaky), e => e.Contains("source", StringComparison.Ordinal));
+            await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: CoreRuleEngine.TriggerResolutionOrderIds(state)));
+            var skill = Assert.Single(game.State.StackItems, i => i.SourceObjectId == source);
+            Assert.Equal("ordered-" + hidden.TriggerId, skill.StackItemId);
+            Assert.DoesNotContain(source, JsonSerializer.Serialize(game.SnapshotFor("P2").Stack, Json));
+            Assert.DoesNotContain(source, JsonSerializer.Serialize(ResolutionResult.BuildSpectatorSnapshot(game.State).Stack, Json));
+            var history = game.Events().Select(entry => entry.Event).ToArray();
+            foreach (var viewer in new[] { "P2", ProjectionViewers.Spectator })
+                Assert.DoesNotContain(source, JsonSerializer.Serialize(GameEventObjectRefProjector.ProjectEvents(history, game.State, viewer), Json));
+            await game.ColdCheckpoint();
             await FinishEnd(game, "P1"); Assert.False(game.State.CardObjects["QUEUE-TARGET"].IsEmpowered);
-            Assert.Contains("SPELL", game.State.PlayerZones["P1"].Hand); await game.Replay(); Restore(game.State);
+            Assert.Contains(source, game.State.PlayerZones["P1"].Hand); await game.Replay(); Restore(game.State);
         }
         finally { await Save("delayed-real-private-source-ordering-queue", initial, game); }
     }

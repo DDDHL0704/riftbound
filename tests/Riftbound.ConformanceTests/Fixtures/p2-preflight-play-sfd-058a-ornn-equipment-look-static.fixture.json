@@ -177,7 +177,7 @@
       "clientIntentId": "p2-preflight-play-sfd-058a-ornn-equipment-look-static-choose",
       "cmd": {
         "cmdType": "CHOOSE_CARDS",
-        "choiceId": "DECK-STACK-1-P1-UNIT-SFD-058A-ORNN-0",
+        "choiceId": "DECK-STACK-1-bd52e891127005f7cc8b868d5f919963862b277d4d63594cca30256de2ebed47-PLAY-0",
         "choiceWindow": "DECK_EFFECT",
         "chosenObjectIds": [
           "P1-ORNNA-EQUIPMENT-001"

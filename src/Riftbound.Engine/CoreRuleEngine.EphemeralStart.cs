@@ -19,7 +19,7 @@ public sealed partial class CoreRuleEngine
                 || !string.IsNullOrWhiteSpace(source.AttachedToObjectId) && source.GrantedTags?.Contains(CardObjectTags.Ephemeral) != true
                 || IsEphemeralTurnStartSuppressedByLeblancStatic(state.PlayerZones, state.CardObjects,
                     state.ObjectLocations, state.TurnPlayerId, source.ObjectId)) continue;
-            var trigger = new TriggerQueueItemState($"ephemeral-{state.TurnNumber}-{state.Tick}-{source.ObjectId}",
+            var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("ephemeral", state.Tick, new { state.TurnNumber, source.ObjectId }),
                 state.TurnPlayerId, source.ObjectId, EphemeralStartEffect, "TURN_START_BEGAN")
                 { EphemeralStart = new(source.CardNo, source.ObjectGeneration), SourceCardNo = source.CardNo };
             queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
@@ -43,7 +43,7 @@ public sealed partial class CoreRuleEngine
             || !IsObjectOnField(state.PlayerZones, source.ObjectId)) return NoopStackResolutionResult(state);
         var zones = NormalizeZonesForSeats(state);
         var cards = state.CardObjects.ToDictionary(e => e.Key, e => e.Value);
-        var removal = ResolveFieldDestructions(state, zones, cards, item, new HashSet<string>(),
+        var removal = ResolveFieldDestructions(state, zones, cards, item,
             state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), state.RunePools,
             objectLocations: state.ObjectLocations, explicitDestroyObjectIds: new HashSet<string> { source.ObjectId },
             explicitDestroyReason: "EPHEMERAL_TURN_START");

@@ -47,9 +47,7 @@ public sealed partial class CoreRuleEngine
             if (IsDeferredDeckChoice(mode) ? targets.Length != 0
                 : !HasLegalDeclaredTargets(state, player, source, mode, targets, PlayCardTargetScopeForBehavior(mode)))
                 return false;
-            var generations = targets.Distinct(StringComparer.Ordinal).Where(state.CardObjects.ContainsKey)
-                .ToDictionary(id => id, id => state.CardObjects[id].ObjectGeneration, StringComparer.Ordinal);
-            result.Add(new(mode.Mode, new(mode.EffectKind, targets, generations)));
+            result.Add(new(mode.Mode, new(mode.EffectKind, targets, CaptureTargetGenerations(state, targets))));
         }
         captured = result.ToArray();
         error = string.Empty;

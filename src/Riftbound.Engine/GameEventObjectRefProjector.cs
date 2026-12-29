@@ -58,7 +58,7 @@ public static class GameEventObjectRefProjector
         var view = new EventView(eventState, viewerPlayerId ?? ProjectionViewers.Spectator);
         foreach (var item in events)
             view.RecordPublicRuneRecycle(item);
-        view.RecordHiddenTimingAliases();
+        view.RecordHiddenTimingAliases(events);
 
         var projected = new List<GameEvent>(events.Count);
         string? resolvingController = null;
@@ -91,18 +91,36 @@ public static class GameEventObjectRefProjector
         private readonly HashSet<string> publicRecycledRunes = new(StringComparer.Ordinal);
         private readonly Dictionary<string, string> timingAliases = new(StringComparer.Ordinal);
 
-        public void RecordHiddenTimingAliases()
+        public void RecordHiddenTimingAliases(IReadOnlyList<GameEvent> events)
         {
             foreach (var item in state.StackItems)
                 RecordAlias(item.StackItemId, item.SourceObjectId);
             foreach (var trigger in state.TriggerQueue)
                 RecordAlias(trigger.TriggerId, trigger.SourceObjectId);
+
+            // 自动上链事件只有编号列表，重连时原触发和链项可能都已结算。
+            foreach (var item in events)
+            {
+                // 符文事件的来源是符文。即使单独投影，也要按付款编号中的技能来源遮挡。
+                if (ReadText(item.Payload.GetValueOrDefault("paymentId")) is { } payment
+                    && payment.Split(':', 4) is [_, _, _, var payer])
+                    RecordAlias(payment, payer);
+                if (ReadText(item.Payload.GetValueOrDefault("sourceObjectId")) is not { } source) continue;
+                if (ReadText(item.Payload.GetValueOrDefault("triggerId")) is { } trigger)
+                {
+                    RecordAlias(trigger, source);
+                    RecordAlias("ordered-" + trigger, source);
+                }
+                if (ReadText(item.Payload.GetValueOrDefault("stackItemId")) is { } stack)
+                    RecordAlias(stack, source);
+            }
         }
 
         private void RecordAlias(string alias, string objectId)
         {
-            if (IsHidden(objectId) && alias.Contains(objectId, StringComparison.Ordinal))
-                timingAliases[alias] = alias.Replace(objectId, "HIDDEN", StringComparison.Ordinal);
+            if (!IsHidden(objectId)) return;
+            var safe = ResolutionResult.ReplaceObjectId(state, alias, objectId, "HIDDEN");
+            if (safe != alias) timingAliases[alias] = safe;
         }
 
         public void RecordPublicRuneRecycle(GameEvent gameEvent)
@@ -174,7 +192,14 @@ public static class GameEventObjectRefProjector
 
             var payload = RedactHiddenPayloadRecord(gameEvent.Payload, Hide, out var changed);
             if (!changed) payload = gameEvent.Payload;
-            if (hideFaceDownSource && payload.ContainsKey("effectKind"))
+            if (gameEvent.Kind is "TURN_UNIT_PLAY_GRANT_CREATED" or "BOON_MIGHT_AMPLIFIER_CREATED" or "TEMPORARY_CONQUEST_ABILITY_GRANTED"
+                && ReadText(payload.GetValueOrDefault("effectId")) is { } marker
+                && marker.IndexOf('|') != marker.LastIndexOf('|'))
+                payload = new Dictionary<string, object?>(payload) { ["effectId"] = CoreRuleEngine.PublicEffectText(marker) };
+            if (hideFaceDownSource && payload.ContainsKey("effectKind")
+                && ReadText(payload["effectKind"]) is not (CoreRuleEngine.TurnUnitPlayBoonEffect
+                    or CoreRuleEngine.DelayedDestructionEffect or CoreRuleEngine.DamageDestructionEffect
+                    or CoreRuleEngine.GraveyardPlayEffect))
                 payload = new Dictionary<string, object?>(payload) { ["effectKind"] = "HIDDEN" };
             if (gameEvent.Kind == "MANA_GAINED" && gameEvent.Payload.ContainsKey("deckRevealHash"))
                 payload = new Dictionary<string, object?>(payload) { ["sourceCardNo"] = gameEvent.Payload["sourceCardNo"] };
@@ -187,7 +212,7 @@ public static class GameEventObjectRefProjector
             var effects = ReadStringList(gameEvent.Payload.GetValueOrDefault("effectIds")).ToArray();
             if (effects.Length > 0)
                 foreach (var id in state.CardObjects.Keys)
-                    if (effects.Any(effect => effect.Contains(id, StringComparison.Ordinal))) Hide(id);
+                    if (effects.Any(effect => ResolutionResult.IndexOfObjectId(state, effect, id) >= 0)) Hide(id);
 
             // IDs also appear inside payment, stack and choice IDs. Redact
             // those aliases together with the object they identify.
@@ -195,14 +220,14 @@ public static class GameEventObjectRefProjector
             var description = gameEvent.Description;
             foreach (var id in ids)
             {
-                description = description.Replace(id, "一张牌", StringComparison.Ordinal);
+                description = ResolutionResult.ReplaceObjectId(state, description, id, "一张牌");
                 var cardNo = state.CardObjects.GetValueOrDefault(id)?.CardNo;
                 var name = OfficialCardSourceIdentityGroups.KnownDisplayName(cardNo);
                 if (cardNo is not null) description = description.Replace(cardNo, "一张牌", StringComparison.Ordinal);
                 if (name is not null) description = description.Replace(name, "一张牌", StringComparison.Ordinal);
             }
             if (ids.Length > 0 || timingAliases.Count > 0)
-                payload = RedactAliases(payload, ids, timingAliases);
+                payload = RedactAliases(state, payload, ids, timingAliases);
 
             var projected = gameEvent with { Description = description, Payload = payload, ObjectRefs = refs };
             return MatchReplayRedactor.RedactStandbyEvent(projected, hideSource: viewer != ReadText(gameEvent.Payload.GetValueOrDefault("playerId")));
@@ -234,14 +259,14 @@ public static class GameEventObjectRefProjector
     private static string? ReadText(object? value) => TryReadString(value, out var text) ? text : null;
 
     private static IReadOnlyDictionary<string, object?> RedactAliases(
-        IReadOnlyDictionary<string, object?> payload, IReadOnlyList<string> ids,
+        MatchState state, IReadOnlyDictionary<string, object?> payload, IReadOnlyList<string> ids,
         IReadOnlyDictionary<string, string> timingAliases)
     {
         string Redact(string text)
         {
             var safe = timingAliases.GetValueOrDefault(text, text);
             foreach (var id in ids)
-                safe = safe.Replace(id, "HIDDEN", StringComparison.Ordinal);
+                safe = ResolutionResult.ReplaceObjectId(state, safe, id, "HIDDEN");
             return safe;
         }
 
@@ -268,11 +293,17 @@ public static class GameEventObjectRefProjector
         Func<string, bool> hide,
         out bool changed)
     {
-        var redactedCardNoPrefixes = CollectRedactedCardNoPrefixes(record, hide);
+        var redactedCardNoPrefixes = CollectRedactedCardNoPrefixes(record, hide, out var hiddenBinding);
         var result = new Dictionary<string, object?>(record.Count, StringComparer.Ordinal);
         changed = false;
         foreach (var (key, value) in record)
         {
+            if (hiddenBinding && NormalizePayloadKey(key) is "instanceId" or "creationStackId" or "playId" or "cardNo")
+            {
+                result[key] = "HIDDEN";
+                changed = true;
+                continue;
+            }
             var redactedValue = RedactHiddenPayloadValue(key, value, hide, redactedCardNoPrefixes, out var valueChanged);
             result[key] = redactedValue;
             changed |= valueChanged;
@@ -283,12 +314,18 @@ public static class GameEventObjectRefProjector
 
     private static HashSet<string> CollectRedactedCardNoPrefixes(
         IReadOnlyDictionary<string, object?> record,
-        Func<string, bool> hide)
+        Func<string, bool> hide,
+        out bool hiddenBinding)
     {
+        hiddenBinding = false;
         var prefixes = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (rawKey, value) in record)
         {
             var key = NormalizePayloadKey(rawKey);
+            // 延迟技能和摧毁归属把编号装在 source.objectId，牌面和链号仍在外层。
+            if (key == "source" && ReadNestedRecords(value).Any(binding => binding.Any(field =>
+                    NormalizePayloadKey(field.Key) == "objectId" && ReadText(field.Value) is { } id && hide(id))))
+                hiddenBinding = true;
             if (TryGetObjectIdPrefix(key, out var prefix) && ContainsHiddenObjectId(value, hide))
             {
                 prefixes.Add(prefix);
@@ -332,7 +369,10 @@ public static class GameEventObjectRefProjector
                 return RedactHiddenObjectKeys(JsonObjectRecord(json), hide, out changed) ?? value;
         }
 
-        return RedactNestedHiddenPayloadValue(value, hide, out changed);
+        // A payment option can be a string or a nested choice record with its own id.
+        var paymentChoice = key is "optionalCosts" or "extraCosts" or "paymentResourceActions" or "luxSpellOnlyResourceActions"
+            or "paymentChoices" or "paymentChoiceIds" or "legalPaymentChoiceIds" or "paymentChoiceId" or "choiceIds" or "choiceId" or "id";
+        return RedactNestedHiddenPayloadValue(value, hide, paymentChoice, out changed);
     }
 
     private static IReadOnlyDictionary<string, T>? RedactHiddenObjectKeys<T>(
@@ -370,15 +410,21 @@ public static class GameEventObjectRefProjector
     private static object? RedactNestedHiddenPayloadValue(
         object? value,
         Func<string, bool> hide,
+        bool paymentChoice,
         out bool changed)
     {
         switch (value)
         {
             case string text:
+                if (paymentChoice && CoreRuleEngine.PaymentChoiceObjectId(text) is { } id && hide(id))
+                {
+                    changed = true;
+                    return text[..(text.IndexOf(':') + 1)] + "HIDDEN";
+                }
                 changed = text != "HIDDEN" && hide(text);
                 return changed ? "HIDDEN" : value;
             case JsonElement { ValueKind: JsonValueKind.String } json:
-                return RedactNestedHiddenPayloadValue(json.GetString(), hide, out changed);
+                return RedactNestedHiddenPayloadValue(json.GetString(), hide, paymentChoice, out changed);
             case null:
                 changed = false;
                 return value;
@@ -394,7 +440,7 @@ public static class GameEventObjectRefProjector
                 changed = false;
                 foreach (var item in jsonArray.EnumerateArray())
                 {
-                    var redactedItem = RedactNestedHiddenPayloadValue(item.Clone(), hide, out var itemChanged);
+                    var redactedItem = RedactNestedHiddenPayloadValue(item.Clone(), hide, paymentChoice, out var itemChanged);
                     items.Add(redactedItem);
                     changed |= itemChanged;
                 }
@@ -407,7 +453,7 @@ public static class GameEventObjectRefProjector
                 changed = false;
                 foreach (var item in enumerable)
                 {
-                    var redactedItem = RedactNestedHiddenPayloadValue(item, hide, out var itemChanged);
+                    var redactedItem = RedactNestedHiddenPayloadValue(item, hide, paymentChoice, out var itemChanged);
                     items.Add(redactedItem);
                     changed |= itemChanged;
                 }

@@ -66,17 +66,17 @@ public sealed partial class CoreRuleEngine
             || !CardBehaviorRegistry.TryGetByCardNo(item.CardNo, out var behavior)) return result;
         var legal = LocationDamageTargets(state, item).ToHashSet(StringComparer.Ordinal);
         var cards = state.CardObjects.ToDictionary(e => e.Key, e => e.Value); var zones = NormalizeZonesForSeats(state);
-        var events = new List<GameEvent>(); var destroyed = new HashSet<string>(StringComparer.Ordinal);
+        var events = new List<GameEvent>();
         foreach (var id in item.TargetObjectIds)
         {
             if (!legal.Contains(id) || item.TargetGenerations?.GetValueOrDefault(id, -1) != cards[id].ObjectGeneration) continue;
             var amount = ApplySpellSkillDamageBonuses(state, item.ControllerId, id, behavior.PlayDamagePerLocation);
-            var damage = ApplyDamageToCardObject(state, cards, item.ControllerId, id, amount, destroyed,
+            var damage = ApplyDamageToCardObject(state, cards, item.ControllerId, id, amount,
                 state.UntilEndOfTurnEffects.Contains(PreventSpellAndSkillDamageThisTurnEffectId), PreventSpellAndSkillDamageThisTurnEffectId);
             events.Add(new("DAMAGE_APPLIED", "打出技能对每个位置的目标造成伤害", BuildDamagePayload(item.SourceObjectId, id, damage)));
         }
         var locations = state.ObjectLocations.ToDictionary(e => e.Key, e => e.Value);
-        var cleanup = RunStateBasedCleanupLoop(state, zones, cards, item, state.RunePools, damageTriggeredDestroyTargetObjectIds: destroyed,
+        var cleanup = RunStateBasedCleanupLoop(state, zones, cards, item, state.RunePools,
             objectLocations: locations, destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn);
         events.AddRange(cleanup.Events);
         return result with { PlayerZones = zones, CardObjects = cards, Events = events, RunePools = cleanup.RunePools,

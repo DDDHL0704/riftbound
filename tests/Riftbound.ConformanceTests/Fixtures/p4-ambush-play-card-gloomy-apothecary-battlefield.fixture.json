@@ -169,7 +169,7 @@
       "clientIntentId": "intent-p4-ambush-decline-target",
       "cmd": {
         "cmdType": "CHOOSE_CARDS",
-        "choiceId": "PERMANENT-TARGET:STACK-1-P1-HAND-UNL-GLOOMY-APOTHECARY",
+        "choiceId": "PERMANENT-TARGET:STACK-1-b9f6644e4be0e1c94170310a82136b6d73436a1f6ed50e0fd255c0681cfc50ca-PLAY",
         "choiceWindow": "TRIGGER_CONFIRMATION",
         "chosenObjectIds": []
       }
@@ -210,7 +210,7 @@
       {
         "kind": "PERMANENT_CONFIRMED",
         "payload": {
-          "stackItemId": "STACK-1-P1-HAND-UNL-GLOOMY-APOTHECARY",
+          "stackItemId": "STACK-1-b9f6644e4be0e1c94170310a82136b6d73436a1f6ed50e0fd255c0681cfc50ca-PLAY",
           "controllerId": "P1",
           "sourceObjectId": "P1-HAND-UNL-GLOOMY-APOTHECARY",
           "effectKind": "GLOOMY_APOTHECARY_PLAY_UNIT_OPTIONAL_RETURN_FRIENDLY_BATTLEFIELD"

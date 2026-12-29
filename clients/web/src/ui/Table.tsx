@@ -24,7 +24,6 @@ import { effectChoiceNote, effectPlayFor, effectPlayNote, playSkip, withoutPlay 
 import { choiceCardNo } from "../game/cards";
 import { matchPoint } from "../game/changes";
 import { conquestOutcome } from "../game/conquest";
-import { damagePoolAt } from "../game/fieldMight";
 import { preloadArt } from "../game/art";
 import { cue } from "../game/sound";
 import type { Choice, GameObject, PlayCostQuote, Prompt, Snapshot, TableBattlefield } from "../game/types";
@@ -84,6 +83,7 @@ import {
   plainPlay,
   priced,
   quoteStale,
+  refusesCost,
   rewind,
   skipDeadTargets,
   skipped,
@@ -102,6 +102,7 @@ import { usePlayBlock } from "./table/playBlock";
 import { ResultPanel } from "./table/ResultPanel";
 import { endReason, gameOver } from "../game/endReason";
 import { RuneBar } from "./table/RuneBar";
+import { RemakePanel, useRemake } from "./table/Remake";
 import { SendingNote } from "./table/SendingNote";
 import { TurnBanner } from "./table/TurnBanner";
 import { ZoneViewer } from "./table/ZoneViewer";
@@ -114,6 +115,7 @@ import { loadMatchDeck } from "../game/matchDeck";
 import { usePractice } from "../ai/practice";
 import { useAwayAlert } from "./table/awayAlert";
 import { quantityChoice } from "../game/quantity";
+import { chainOrder } from "../game/chainOrder";
 import { answersOnTable, askedOnTable, namedCards } from "../game/ruleChoice";
 
 /** Zones whose cards lie face up on the board (piles such as the trash open in a viewer instead). */
@@ -124,6 +126,12 @@ const quotedPick = (pick: Pick, { quote, added }: { quote: PlayCostQuote | null;
   ...withQuote(pick, quote, quote && !quote.canPay ? readableError(quote.errorCode, quote.message) : undefined),
   addedTaps: added,
 });
+
+/** What the server says a play costs, with the runes to tap for its mana. A refusal is priced as the play it turns down, and taps none. */
+const quoteOf = (pick: Pick) => {
+  const cmd = buildCommand(pick.action, pick.sel);
+  return refusesCost(pick) ? client.quotePlayWithTaps({ ...cmd, cmdType: "PLAY_CARD" }, []) : client.quotePlayWithTaps(cmd, pick.action.taps);
+};
 
 export function Table({ state, snapshot, prompt }: { state: ClientState; snapshot: Snapshot; prompt: Prompt | null }) {
   const meId = state.handle;
@@ -139,7 +147,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   useEffect(() => preloadArt(Object.values(objects).map((o) => o.cardNo)), [objects]);
 
   const skip = playSkip(prompt);
-  const actions = useMemo(() => onOffer(joinMoves(objectActions(prompt, objects)), objects, meId, Boolean(skip)), [prompt, objects, meId, skip]);
+  const actions = useMemo(() => onOffer(joinMoves(objectActions(prompt, objects)), Boolean(skip)), [prompt, objects, skip]);
   const promptType = prompt?.view?.type ?? "WAIT";
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [pick, setPick] = useState<Pick | null>(null);
@@ -183,13 +191,15 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const quantity = useMemo(() => quantityChoice(prompt), [prompt]);
   // A choice the server asks midway through an action (where Yasuo's unit goes, which unit moves) names
   // things on the table: they light up and answer it when clicked, like a pick, unless several answers name the same one.
+  // Choosing again for a spell taken over is such a pick too, one change after another.
+  const remake = useRemake(prompt, snapshot);
   const ruleChoice = useMemo(() => {
     const cand = enabledCandidate(prompt, "PAY_COST");
     const md = cand?.metadata;
     const first = cand?.selectionSteps?.[0];
     if (!cand || !md || md.paymentWindow !== "RULE_REPLACEMENT" || !first || md.cost?.mana || md.cost?.power || quantity) return null;
-    return { md, choices: first.choices, map: answersOnTable(first.choices, objects) };
-  }, [prompt, quantity, objects]);
+    return { md, choices: first.choices, map: remake ? new Map([...remake.ways.keys()].map((id) => [id, id])) : answersOnTable(first.choices, objects) };
+  }, [prompt, quantity, objects, remake]);
   // A card choice (the decision box's cards) is answered on the board too: its cards light up and toggle on click.
   const cardChoice = useCardChoice(prompt, objects);
   const link = usePointedLink();
@@ -222,7 +232,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     const asked = stale ? pick : withoutDoubtful(pick);
     if (!asked) return;
     const n = ++quoting.current;
-    void client.quotePlayWithTaps(buildCommand(asked.action, asked.sel), asked.action.taps).then((answer) => {
+    void quoteOf(asked).then((answer) => {
       if (n !== quoting.current) return;
       setPick((cur) => {
         if (!cur || cur.action !== pick.action || cur.sel !== pick.sel) return cur;
@@ -284,8 +294,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         continue;
       }
       const p = e.payload ?? {};
-      // The table goes back to before the assembly, which on its own looks like nothing was done.
-      if (e.kind === "ASSEMBLY_CANCELLED" && p.playerId === meId) client.toast(e.description, "info");
+      // The table goes back to before the assembly or the play, which on its own looks like nothing was done.
+      if ((e.kind === "ASSEMBLY_CANCELLED" || e.kind === "AMBUSH_CANCELLED") && p.playerId === meId) client.toast(e.description, "info");
       const count = Number(p.setAsideCount) || 0;
       if (e.kind !== "MULLIGAN_COMPLETED" || p.playerId === meId || !count) continue;
       const size = opp?.zones.handHidden ?? count;
@@ -465,10 +475,16 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   // Offered cards that look alike get a number, shown on the board and in the decision box or pick bar alike. A rule
   // choice numbers every card it is about, also where a click on the table would not say which answer is meant.
   const badges = useMemo(() => {
+    if (remake) {
+      // In one order throughout, so that a card keeps its number as the targets change; spells in the order the chain lists them.
+      const ids = [...remake.part.targets.flatMap((t) => t.id ?? []), ...remake.part.offers.map((o) => o.id)].sort();
+      const spells = chainOrder(snapshot.stack).filter((s) => ids.includes(s.stackItemId ?? ""));
+      return new Map([...duplicateBadges(ids, objects), ...duplicateBadges(spells.map((s) => s.stackItemId!), Object.fromEntries(spells.map((s) => [s.stackItemId, s as unknown as GameObject])))]);
+    }
     const pay = enabledCandidate(prompt, "PAY_COST");
     const asked = pay?.metadata?.paymentWindow === "RULE_REPLACEMENT" ? pay.selectionSteps?.[0]?.choices : undefined;
     return duplicateBadges(asked ? namedCards(asked, objects) : [...legal.keys()], objects);
-  }, [prompt, legal, objects]);
+  }, [prompt, legal, objects, remake]);
 
   // With two steps open at once each numbers its own cards: a unit that is alone of its kind on the table is not a
   // second one because the list of what it can bring back shows another. The gear that lends a unit skills is numbered along with them.
@@ -494,6 +510,11 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       );
       return;
     }
+    if (refusesCost(p)) {
+      setSending(true);
+      void submitRefusal(p).finally(() => setSending(false));
+      return;
+    }
     if (p.action.cmdType !== "PLAY_CARD") {
       void client.submit(buildCommand(p.action, tapFirst(p.action, withOptionPayment(p))), p.action.promptId);
       return;
@@ -502,11 +523,22 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     void submitPlay(p).finally(() => setSending(false));
   };
 
+  /** A cost that comes to nothing cannot be refused: the choices come back, for the player to change them or leave it. */
+  const submitRefusal = async (p: Pick): Promise<void> => {
+    const quoted = quotedPick({ ...p, step: p.action.steps.length }, await quoteOf(p));
+    if (!quoted.nothingToRefuse) {
+      void client.submit(buildCommand(p.action, p.sel), p.action.promptId);
+    } else if (client.state.prompt?.promptId === p.action.promptId) {
+      setCommitted([]);
+      setPick(quoted);
+    }
+  };
+
   /** The payment without the runes its quote leaves in doubt, as far as the play goes through without them. */
   const withoutSpare = async (p: Pick): Promise<Pick> => {
     const fewer = withoutDoubtful(p);
     if (!fewer) return p;
-    const answer = await client.quotePlayWithTaps(buildCommand(fewer.action, fewer.sel), fewer.action.taps);
+    const answer = await quoteOf(fewer);
     return withoutSpare(answer.quote?.canPay ? quotedPick(fewer, answer) : { ...p, doubtful: p.doubtful?.slice(1) });
   };
 
@@ -529,7 +561,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       return;
     }
     // One quote: the server also adds the rune taps that cover missing mana (#694).
-    const answer = await client.quotePlayWithTaps(buildCommand(p.action, sel), p.action.taps);
+    const answer = await quoteOf(p);
     const { quote } = answer;
     const quoted = quotedPick({ ...p, step: p.action.steps.length }, answer);
     // Runes that turned out to be spare are let go; what is left to pay with is asked about before it is sent.
@@ -731,13 +763,15 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   // ---------- rendering ----------
   // While an echo is chosen for, the units taken before are only on offer again.
   const aimedAt = pick && (currentStep ? new Set(choosing!.sel.targets) : chosenTargets(pick.sel));
+  // What the players have picked so far in a choice both see.
+  const pickedByBoth = new Set(snapshot.timing.publicRuleChoices?.map((c) => c.objectId));
   const marksFor = (id: string): CardMark[] => {
     const o = objects[id];
     const marks: CardMark[] = [];
     const inGroup = Boolean(pick?.group.includes(id));
     if (menuFor === id || pick?.action.sourceObjectId === id || mulligan.includes(id) || aimedAt?.has(id) || inGroup || runeSel.includes(id))
       marks.push("selected");
-    const chosenCard = !pick && Boolean(cardChoice?.picked.includes(id));
+    const chosenCard = !pick && Boolean(cardChoice?.picked.includes(id) || remake?.chosen.has(id));
     if (chosenCard) marks.push("selected");
     if ((pick || ruleChoice || cardChoice) && legal.has(id) && !inGroup && !chosenCard) marks.push("legal");
     // The same card is under the pointer in the decision box or pick bar.
@@ -748,6 +782,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     if (pick && chosenLegend(pick)?.sourceObjectId === id) marks.push("selected");
     if (!pick && committed.includes(id)) marks.push("selected");
     if (quantity?.purpose === id) marks.push("selected");
+    if (pickedByBoth.has(id)) marks.push("selected");
     if (!pick && actions.has(id)) marks.push(autoTapOf(id) != null ? "autopay" : "playable");
     if (endTurn.armed && leftover.includes(id)) marks.push("nudge");
     if (blocked(id)) marks.push("blocked");
@@ -955,7 +990,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         <ScoreSpine me={me} opp={opp} goal={goal} point={matchPoint(snapshot)} clock={snapshot.clock} ranked={snapshot.rankedClock} />
         <RankedWarning clock={snapshot.clock} ranked={snapshot.rankedClock} me={me.id} opp={opp?.id} />
 
-        <div className="board">
+        <div className="board" onClickCapture={remake?.onBoard}>
           <Ambient variant="table" />
           <div className="board__rift" aria-hidden />
           {opp && <OpponentHand player={opp} />}
@@ -1000,13 +1035,12 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
                 hover={hoverCard}
                 related={prompt?.view?.relatedBattlefieldId === bf.battlefieldObjectId}
                 chainPending={(snapshot.stack?.length ?? 0) > 0}
-                damagePool={damagePoolAt(snapshot, bf.battlefieldObjectId)}
                 conquest={over ? null : conquestOutcome(bf, battlefields, meId, opp?.id, me?.score ?? 0, goal)}
                 focus={!over && duelAt === bf.battlefieldObjectId && focusHolder ? (focusHolder === meId ? "me" : "opp") : null}
                 passFocus={!over && duelAt === bf.battlefieldObjectId ? passFocus : null}
                 pending={busy}
                 mark={
-                  !pick && cardChoice?.picked.includes(bf.battlefieldObjectId)
+                  !pick && (cardChoice?.picked.includes(bf.battlefieldObjectId) || remake?.chosen.has(bf.battlefieldObjectId))
                     ? "picked"
                     : link?.from === "box" && link.id === bf.battlefieldObjectId
                       ? "linked"
@@ -1221,6 +1255,13 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           }
           // While a play is being put together its bar is the one place to answer; the offer comes back on 取消.
           plays={pick || !(askedPlays.length || skip) ? null : effectPlayPanel}
+          remake={
+            remake && {
+              title: remake.parts.some((p) => p.modes.length || p.places.some((row) => row.options.some((o) => o.answer))) ? "重新选择" : "重选目标",
+              source: { objectId: remake.spell?.sourceObjectId ?? "", cardNo: remake.spell?.cardNo } as GameObject,
+              panel: <RemakePanel remake={remake} snapshot={snapshot} objects={objects} meId={meId} onTable={onTable} badges={badges} link={link} />,
+            }
+          }
           cardChoice={cardChoice}
           choiceOnTable={choiceOnTable || ruleOnTable}
           badges={badges}
