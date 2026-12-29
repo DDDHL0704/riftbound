@@ -219,10 +219,8 @@ public sealed class RunePaymentCapacityTests
         behavior = behavior with { SourceReadyAdditionalPowerCost = 1, SourceReadyAdditionalPowerTrait = RuneTrait.Green,
             PlaysSourceToBaseAsUnit = true, TargetEffectAdditionalPowerCost = 1,
             TargetEffectAdditionalPowerTrait = RuneTrait.Green };
-        var resources = new Dictionary<string, int> { [RuneTrait.Red] = 1, [RuneTrait.Green] = 1 };
-        var method = PromptBuilder.GetMethod(branch == "ready" ? "CanPaySourceReadyOptionalCost" : "CanPromptTargetEffectAdditionalCost", BindingFlags.Static | BindingFlags.NonPublic)!;
-        object?[] arguments = branch == "ready" ? [state, "P1", state.RunePools["P1"], resources, behavior] : [state, "P1", state.RunePools["P1"], resources, behavior, "CARD"];
-        Assert.Equal(expected, (bool)method.Invoke(null, arguments)!);
+        var power = branch == "ready" ? behavior.SourceReadyAdditionalPowerCost : behavior.TargetEffectAdditionalPowerCost;
+        Assert.Equal(expected, ActionPromptBuilder.CanCoverMinimumPlayCost(state, "P1", behavior, "CARD", power: power, trait: RuneTrait.Green));
     }
 
     [Theory]
@@ -257,9 +255,8 @@ public sealed class RunePaymentCapacityTests
             Assert.True(CardBehaviorRegistry.TryGetByCardNo("SFD·006/221", out var behavior));
             behavior = behavior with { HasteReadyPowerCost = 2, HasteReadyPowerTrait = RuneTrait.Green,
                 SourceUnitTags = behavior.SourceUnitTags + "|" + CardPermissionKeywordNames.Haste };
-            var summary = Activator.CreateInstance(Reachability, BindingFlags.Instance | BindingFlags.NonPublic, null, [pool, resources], null)!;
-            object?[] args = [state, "P1", behavior, "CARD", new[] { HasteOptionalCostNames.HasteReady }, pool, null, null, summary];
-            result = (bool)typeof(CoreRuleEngine).GetMethod("CanOfferOptionalCostWithReductions", flags)!.Invoke(null, args)!;
+            result = ActionPromptBuilder.CanCoverMinimumPlayCost(state, "P1", behavior, "CARD",
+                power: behavior.HasteReadyPowerCost, trait: RuneTrait.Green);
         }
         Assert.Equal(expected, result);
     }

@@ -290,6 +290,10 @@ public sealed class VenBasicFlowSpellTests
         }
         internal Task Act(string player, GameCommand command) => ActAndReadBack(player, command);
 
+        private ValueTask<ResolutionResult> Submit(string player, string id, GameCommand command, JsonElement raw)
+            => command is ReadyCommand ? session.ReadyAsync(player, id, raw, default)
+                : session.SubmitAsync(player, id, command, raw, default);
+
         internal async Task<MatchState> ActAndReadBack(string player, GameCommand command)
         {
             var result = await TryAct(player, command);
@@ -318,7 +322,7 @@ public sealed class VenBasicFlowSpellTests
             var wire = JsonSerializer.SerializeToElement(raw, json); command = GameCommandJsonMapper.Map(wire);
             var id = "basic-flow-" + entries.Count;
             last = (player, id, command, wire);
-            var result = await session.SubmitAsync(player, id, command, wire, default);
+            var result = await Submit(player, id, command, wire);
             if (!result.Accepted) return result;
             State = result.State;
             FullGameEndToEndTests.AssertNoHiddenZoneLeak(result);
@@ -326,7 +330,7 @@ public sealed class VenBasicFlowSpellTests
             Assert.True(frame.ValidationErrors.Count == 0, string.Join(Environment.NewLine, frame.ValidationErrors));
             if (RecoverAfterEveryCommand) session = MatchSession.Restore(frame, new CoreRuleEngine(), this);
             var count = entries.Count; var hash = MatchStateHasher.Hash(State);
-            var duplicate = await session.SubmitAsync(player, id, command, wire, default);
+            var duplicate = await Submit(player, id, command, wire);
             Assert.True(duplicate.Accepted);
             Assert.Equal(count, entries.Count); Assert.Equal(hash, MatchStateHasher.Hash(duplicate.State));
             Assert.Equal(hash, MatchStateHasher.Hash(State));
@@ -352,7 +356,7 @@ public sealed class VenBasicFlowSpellTests
             session = MatchSession.Restore(frame, new CoreRuleEngine(), this);
             if (last is { } previous)
             {
-                var duplicate = await session.SubmitAsync(previous.Player, previous.Intent, previous.Command, previous.Raw, default);
+                var duplicate = await Submit(previous.Player, previous.Intent, previous.Command, previous.Raw);
                 Assert.True(duplicate.Accepted); Assert.Equal(count, entries.Count);
                 Assert.Equal(hash, MatchStateHasher.Hash(duplicate.State));
             }

@@ -20,7 +20,7 @@ import {
   type ObjectAction,
   type Selection,
 } from "../game/actions";
-import { effectPlayFor, effectPlayNote, playSkip, withoutPlay } from "../game/effectPlay";
+import { effectChoiceNote, effectPlayFor, effectPlayNote, playSkip, withoutPlay } from "../game/effectPlay";
 import { choiceCardNo } from "../game/cards";
 import { matchPoint } from "../game/changes";
 import { conquestOutcome } from "../game/conquest";
@@ -284,6 +284,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         continue;
       }
       const p = e.payload ?? {};
+      // The table goes back to before the assembly, which on its own looks like nothing was done.
+      if (e.kind === "ASSEMBLY_CANCELLED" && p.playerId === meId) client.toast(e.description, "info");
       const count = Number(p.setAsideCount) || 0;
       if (e.kind !== "MULLIGAN_COMPLETED" || p.playerId === meId || !count) continue;
       const size = opp?.zones.handHidden ?? count;
@@ -334,6 +336,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   // pass after a short beat. Any playable card or ability stops it.
   // An effect that waits for a play is theirs to answer, also where nothing can be played.
   const effectPlay = effectPlayFor(snapshot, meId);
+  const effectAsks = effectPlay ?? effectPlayFor(snapshot, meId, "CHOOSE_CARDS");
   const respondable = Boolean(effectPlay) || [...actions.values()].flat().some((a) => a.cmdType !== "TAP_RUNE" && a.cmdType !== "RECYCLE_RUNE");
   const passRefused = useAutoPass(autoPass, snapshot, prompt, respondable, Boolean(pick || menuFor || busy));
   const autoAnswered = (promptType === "STACK_PRIORITY" || promptType === "SPELL_DUEL_FOCUS") && autoPass && !respondable && !passRefused;
@@ -468,11 +471,12 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   }, [prompt, legal, objects]);
 
   // With two steps open at once each numbers its own cards: a unit that is alone of its kind on the table is not a
-  // second one because the list of what it can bring back shows another.
-  const pickBadges = useMemo(
-    () => (ahead ? new Map([stepChoices, ahead.choices].flatMap((choices) => [...duplicateBadges(choices.flatMap(choiceObjectIds), objects)])) : badges),
-    [ahead, stepChoices, badges, objects],
-  );
+  // second one because the list of what it can bring back shows another. The gear that lends a unit skills is numbered along with them.
+  const pickBadges = useMemo(() => {
+    if (ahead) return new Map([stepChoices, ahead.choices].flatMap((choices) => [...duplicateBadges(choices.flatMap(choiceObjectIds), objects)]));
+    const lenders = actions.get(menuFor ?? pick?.action.sourceObjectId ?? "")?.flatMap((a) => a.requirement?.copyEquipmentObjectId ?? []);
+    return lenders?.length ? new Map([...badges, ...duplicateBadges(lenders, objects)]) : badges;
+  }, [ahead, stepChoices, badges, objects, menuFor, pick, actions]);
 
   const submitPick = (p: Pick) => {
     setPick(null);
@@ -829,6 +833,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         {menuFor === id && (
           <ActionMenu
             actions={actions.get(id) ?? []}
+            badges={pickBadges}
             hideRecycles={(me.runePool.power ?? 0) < 1}
             onPick={(a) => start(a)}
             onClose={() => setMenuFor(null)}
@@ -1209,9 +1214,9 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           objects={objects}
           onHover={hoverCard}
           effectPlay={
-            effectPlay && {
-              source: { objectId: effectPlay.sourceObjectId ?? "", cardNo: effectPlay.sourceCardNo } as GameObject,
-              note: effectPlayNote(effectPlay.reason, askedPlays.flatMap(([, list]) => list.filter((a) => a.cmdType === "PLAY_CARD"))),
+            effectAsks && {
+              source: { objectId: effectAsks.sourceObjectId ?? "", cardNo: effectAsks.sourceCardNo } as GameObject,
+              note: effectPlay ? effectPlayNote(effectPlay.reason, askedPlays.flatMap(([, list]) => list.filter((a) => a.cmdType === "PLAY_CARD"))) : effectChoiceNote(effectAsks.reason),
             }
           }
           // While a play is being put together its bar is the one place to answer; the offer comes back on 取消.
