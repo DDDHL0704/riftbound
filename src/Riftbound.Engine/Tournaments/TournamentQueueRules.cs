@@ -7,14 +7,7 @@ public static class TournamentQueueRules
     public static async ValueTask<bool> HasPendingMatchAsync(ITournamentStore tournaments, string handle,
         CancellationToken cancellationToken)
     {
-        var id = await tournaments.FindActiveTournamentAsync(handle, cancellationToken).ConfigureAwait(false);
-        if (id is null) return false;
-        var state = await tournaments.FindAsync(id.Value, cancellationToken).ConfigureAwait(false);
-        if (state is not { Status: TournamentStatus.Running }) return false;
-        var entry = state.Entries.FirstOrDefault(candidate => candidate.Handle == PlayerIdentityService.NormalizeHandle(handle)
-            && candidate.WithdrawnAt is null);
-        return entry is not null && state.Pairings.Any(pairing => pairing.Id.Round == state.CurrentRound
-            && pairing.Contains(entry.Id) && pairing.FirstEntryId is not null && pairing.SecondEntryId is not null
-            && state.Results.All(result => result.PairingId != pairing.Id));
+        var pending = await tournaments.FindPendingPlayersAsync([handle], cancellationToken).ConfigureAwait(false);
+        return pending.Count != 0;
     }
 }

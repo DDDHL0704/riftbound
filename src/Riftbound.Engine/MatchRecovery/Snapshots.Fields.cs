@@ -1346,6 +1346,8 @@ public static partial class MatchRecoveryValidator
                 payloadLabel,
                 "effective power",
                 errors);
+            ValidateSnapshotPayloadOptionalNonNegativeIntValue(
+                objectPayload, "combatDamage", payloadLabel, "combat damage", errors);
             ValidateSnapshotPayloadOptionalIntValue(
                 objectPayload,
                 "untilEndOfTurnPowerModifier",
