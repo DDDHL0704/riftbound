@@ -49,8 +49,9 @@ public sealed partial class CoreRuleEngine
         var no = item.SimpleActivation?.CeasedSource?.TokenFactoryCardNo
             ?? item.NativeUnitActivation?.CeasedSource?.TokenFactoryCardNo
             ?? item.BorrowedExhaust?.Borrower.CeasedSource?.TokenFactoryCardNo;
-        return no is not null && P6TokenFactoryCatalog.TryGetByCardNo(no, out var factory)
-            && factory.Tags.Contains(CardObjectTags.EquipmentCard);
+        var binding = item.SimpleActivation?.Source ?? item.NativeUnitActivation?.Source ?? item.BorrowedExhaust?.Borrower.Object;
+        return no is not null && binding is not null
+            && state.TokenHadType(binding.ObjectId, binding.Generation, no, CardObjectTags.EquipmentCard);
     }
 
     private static UnitEventObservation[] CaptureEquipmentSkillObservers(

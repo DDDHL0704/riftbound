@@ -89,8 +89,7 @@ public sealed partial class CoreRuleEngine
             && (context.Kind is "COMBAT_MIGHT" or CombatMightDamageKind or CombatKeywordDoubleKind or "STANDBY_DEFEND" or "ATTACK_DECK_PLAY" or AttackGraveyardBanishKind or "RECYCLE_BOON" or AttackAreaDamageKind
                 ? (!context.SourceCeasedToExist || context.SourceTokenFactoryCardNo is not null)
                     && (context.SourceTokenFactoryCardNo is null
-                        || P6TokenFactoryCatalog.TryGetByCardNo(context.SourceTokenFactoryCardNo, out var token)
-                            && token.Tags.Contains(CardObjectTags.UnitCard))
+                        || P6TokenFactoryCatalog.IsTokenFactory(context.SourceTokenFactoryCardNo))
                 : context.SourceTokenFactoryCardNo is null && !context.SourceCeasedToExist)
             && (cardNo is null || cardNo == context.CardNo)
             && (context.Kind == "RECYCLE_BOON" ? HasRecycledCardBoon(context.CardNo) && context.RecycledBoon is { CardCount: > 0, CapturedTick: >= 0, FaceRevision: >= 0 }

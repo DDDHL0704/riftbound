@@ -76,8 +76,7 @@ public sealed partial class CoreRuleEngine
                     && birth.RuleTextInstanceId == $"ATTACHED:{context.Origin.Equipment.ObjectId}:{context.Origin.Equipment.Generation}:{context.Origin.Revision}")
             && (context.SourceTokenFactoryCardNo is null
                 ? !context.SourceCeasedToExist && birth.CeasedSource is null
-                : P6TokenFactoryCatalog.TryGetByCardNo(context.SourceTokenFactoryCardNo, out var token)
-                    && token.Tags.Contains(CardObjectTags.UnitCard)
+                : P6TokenFactoryCatalog.IsTokenFactory(context.SourceTokenFactoryCardNo)
                     && (context.SourceCeasedToExist ? birth.CeasedSource is { Tick: >= 0 } : birth.CeasedSource is null));
 
     private static bool ValidEmpoweredBanishSource(MatchState state, FieldTriggerContext context, string source, string controller)

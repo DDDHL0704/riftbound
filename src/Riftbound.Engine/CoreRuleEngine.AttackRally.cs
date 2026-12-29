@@ -44,8 +44,7 @@ public sealed partial class CoreRuleEngine
             && context.AttackConditionFrame is null && context.RecycledBoon is null
             && context.EmpoweredTransition is null && context.AffectedUnit is null && !context.AffectedUnitCeasedToExist
             && (context.SourceTokenFactoryCardNo is null ? !context.SourceCeasedToExist
-                : P6TokenFactoryCatalog.TryGetByCardNo(context.SourceTokenFactoryCardNo, out var token)
-                    && token.Tags.Contains(CardObjectTags.UnitCard));
+                : P6TokenFactoryCatalog.IsTokenFactory(context.SourceTokenFactoryCardNo));
 
     private static bool IsAttackRallyTarget(MatchState state, StackItemState item, CardObjectState target)
         => EffectiveFieldControllerId(state.PlayerZones, target.ObjectId, target) == item.ControllerId

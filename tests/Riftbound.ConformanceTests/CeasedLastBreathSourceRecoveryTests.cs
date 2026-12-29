@@ -25,6 +25,8 @@ public sealed class CeasedLastBreathSourceRecoveryTests
             foreach (var factory in new[] { "UNKNOWN-FACTORY", P4ActivatedAbilityCatalog.GoldTokenUnlCardNo })
                 Assert.Contains(ViewErrors(RemovePhysicalSource(game.State, factory)), e => e.Contains("captured last-breath draw", StringComparison.Ordinal));
             var queueForgery = RemovePhysicalSource(game.State, UnitFactory);
+            Assert.NotEmpty(ViewErrors(queueForgery));
+            queueForgery = WithDeparture(queueForgery);
             Assert.Empty(ViewErrors(queueForgery)); // Structurally plausible is not accepted history.
             Assert.NotEmpty(ViewErrors(queueForgery with { TriggerQueue = queueForgery.TriggerQueue
                 .Select(t => t with { LastBreathDraw = null }).ToArray() }));
@@ -43,6 +45,8 @@ public sealed class CeasedLastBreathSourceRecoveryTests
 
             await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: game.State.TriggerQueue.Select(t => t.TriggerId).ToArray()));
             var stackForgery = RemovePhysicalSource(game.State, UnitFactory);
+            Assert.NotEmpty(ViewErrors(stackForgery));
+            stackForgery = WithDeparture(stackForgery);
             Assert.Empty(ViewErrors(stackForgery));
             Assert.NotEmpty(ViewErrors(RemovePhysicalSource(game.State, null)));
             Assert.NotEmpty(ViewErrors(stackForgery with { StackItems = stackForgery.StackItems
@@ -67,6 +71,18 @@ public sealed class CeasedLastBreathSourceRecoveryTests
             await game.Replay();
         }
         finally { await Flow.Save("physical-source-must-not-be-forged-as-ceased-token", initial, game); }
+    }
+
+    // The coordinated forgery must include the same departure the queue and stack now require.
+    private static MatchState WithDeparture(MatchState state)
+    {
+        var death = state.TriggerQueue.Select(t => t.LastBreathDraw).Concat(state.StackItems.Select(s => s.LastBreathDraw))
+            .Single(d => d is { Origin: null })!;
+        var generation = death.Source.Generation;
+        return state with { DepartedTokensThisTurn = new Dictionary<string, TurnTokenDeparture> {
+            ["UNIT"] = new(generation, UnitFactory, death.CardNo, state.TurnNumber, death.CreatedAtTick,
+                [new(death.CreatedAtTick - 1, generation, UnitFactory, death.CardNo)], WasUnit: true, WasEquipment: false)
+        } };
     }
 
     private static MatchState RemovePhysicalSource(MatchState state, string? factory)

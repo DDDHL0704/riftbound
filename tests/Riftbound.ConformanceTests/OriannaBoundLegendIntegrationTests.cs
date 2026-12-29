@@ -199,7 +199,7 @@ public sealed class OriannaBoundLegendIntegrationTests
         Assert.NotNull(game.State.PendingCardChoice);
     }
 
-    private static async Task Confirm(Driver game, string target)
+    internal static async Task Confirm(Driver game, string target)
     {
         var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
         await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [target]));
@@ -210,7 +210,7 @@ public sealed class OriannaBoundLegendIntegrationTests
 
     private static async Task<Driver> Position() => new(await Initial(Orianna));
 
-    private static async Task<MatchState> Initial(string legend)
+    internal static async Task<MatchState> Initial(string legend)
     {
         var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
         var deck = PreconstructedDeckCatalog.Build(catalog).Single(item => item.Id == "jhin-lowcurve").Decklist;
