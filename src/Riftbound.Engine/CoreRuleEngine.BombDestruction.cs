@@ -210,7 +210,6 @@ public sealed partial class CoreRuleEngine
                 ["effectKind"] = context.Kind
             })
         };
-        var damageTriggered = new HashSet<string>(StringComparer.Ordinal);
         if (target is not null)
         {
             var damage = ApplyDamageToCardObject(
@@ -219,7 +218,6 @@ public sealed partial class CoreRuleEngine
                 item.ControllerId,
                 target,
                 ApplySpellSkillDamageBonuses(state, item.ControllerId, target, 2, item),
-                damageTriggered,
                 state.UntilEndOfTurnEffects.Contains(PreventSpellAndSkillDamageThisTurnEffectId),
                 PreventSpellAndSkillDamageThisTurnEffectId);
             events.Add(new("DAMAGE_APPLIED", "炸弹对敌方单位造成2点伤害", BuildDamagePayload(item.SourceObjectId, target, damage)));
@@ -242,7 +240,6 @@ public sealed partial class CoreRuleEngine
                 zones,
                 cards,
                 item,
-                damageTriggered,
                 state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(),
                 pools,
                 battlefieldId: context.BattlefieldId,
@@ -261,7 +258,6 @@ public sealed partial class CoreRuleEngine
             cards,
             item,
             pools,
-            damageTriggeredDestroyTargetObjectIds: damageTriggered,
             objectLocations: locations,
             destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn);
         events.AddRange(cleanup.Events);

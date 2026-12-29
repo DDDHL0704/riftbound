@@ -3086,44 +3086,6 @@ internal static partial class ActionPromptBuilder
         return result;
     }
 
-    private static bool TryResolveStandbyReactionBattlefieldContext(
-        MatchState state,
-        string playerId,
-        string sourceObjectId,
-        out string battlefieldObjectId)
-    {
-        if (TryResolveBattlefieldStandbyRevealDestination(state, playerId, sourceObjectId, out battlefieldObjectId))
-        {
-            return true;
-        }
-
-        if (!state.PlayerZones.TryGetValue(playerId, out var zones)
-            || !zones.Base.Contains(sourceObjectId, StringComparer.Ordinal)
-            || !CanRevealStandbyReactionToStack(state, playerId))
-        {
-            battlefieldObjectId = string.Empty;
-            return false;
-        }
-
-        if (string.Equals(state.TimingState, TimingStates.SpellDuelClosed, StringComparison.Ordinal)
-            && state.StackItems.Any(item => string.Equals(item.TimingContext, TimingStates.SpellDuelOpen, StringComparison.Ordinal))
-            && !string.IsNullOrWhiteSpace(state.SpellDuelState.BattlefieldObjectId))
-        {
-            battlefieldObjectId = state.SpellDuelState.BattlefieldObjectId;
-            return true;
-        }
-
-        if (HasOpenBattleResponsePriority(state)
-            && !string.IsNullOrWhiteSpace(state.BattleState.BattlefieldObjectId))
-        {
-            battlefieldObjectId = state.BattleState.BattlefieldObjectId;
-            return true;
-        }
-
-        battlefieldObjectId = string.Empty;
-        return false;
-    }
-
     private static ActionPromptChoiceDto[] HideCardOptionalCostChoicesForState(
         MatchState state, string playerId, bool canPayPower, bool canPayTeemoMana)
     {
@@ -3234,7 +3196,8 @@ internal static partial class ActionPromptBuilder
         }
         if (CoreRuleEngine.CanActivateOrdinaryPowerAbility(state, playerId))
         {
-            var pool = PaymentCostRules.PowerPoolForPurpose(state.RunePools.GetValueOrDefault(playerId, RunePool.Empty), PowerPaymentPurpose.Other);
+            var pool = PaymentCostRules.PowerPoolForPurpose(state.RunePools.GetValueOrDefault(playerId, RunePool.Empty),
+                CoreRuleEngine.PowerPurposeForActivatedAbility(cardObject));
             foreach (var grant in CoreRuleEngine.TemporaryActivations(state, playerId, cardObject))
             {
                 var definition = CoreRuleEngine.TemporaryActivationDefinition(grant)!;
@@ -6565,7 +6528,7 @@ public sealed partial class MatchSession : IMatchSession
                 return (lastEventSequence, new ActionPromptDto(playerId, choosing,
                     $"轮抽第 {draft.Number} 手", [choosing ? CommandTypes.DraftPick : "WAIT"]));
             }
-            return (lastEventSequence, PromptFor(playerId) with { StopAtEveryWindow = false });
+            return (lastEventSequence, PromptFor(playerId) with { StopAtEveryWindow = false, SpellChoiceRemake = null });
         }
         finally { serialGate.Release(); }
     }

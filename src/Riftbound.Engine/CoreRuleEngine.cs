@@ -1777,7 +1777,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private static IReadOnlyList<DamageApplicationResult> ApplySubmittedCombatDamage(
         SubmittedCombatDamage submitted,
         Dictionary<string, CardObjectState> cardObjects,
-        ISet<string> damageTriggeredDestroyTargetObjectIds,
         List<GameEvent> combatEvents)
     {
         var state = submitted.State;
@@ -1789,7 +1788,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var battlefieldId = battle.BattlefieldObjectId;
         var assignmentLegalTargets = BuildCombatDamageLegalTargets(state, battle);
         var selectedPriorities = SelectSubmittedCombatDamagePriorities(state, battle, assignments, assignmentLegalTargets, lethalDamageThreshold);
-        var applications = ApplyPooledCombatDamage(state, cardObjects, assignments, damageTriggeredDestroyTargetObjectIds);
+        var applications = ApplyPooledCombatDamage(state, cardObjects, assignments);
         for (var assignmentNumber = 0; assignmentNumber < assignments.Count; assignmentNumber++)
         {
             var assignment = assignments[assignmentNumber];
@@ -2948,6 +2947,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         var behavior = plan.Behavior;
         var targetObjectIds = plan.TargetObjectIds;
+        var targetGenerations = IsSpellPlayBehavior(behavior) && targetObjectIds.Count > 0
+            ? CaptureTargetGenerations(state, targetObjectIds) : null;
         var destination = DeclaredPlayDestination(state, behavior, command);
         const string paymentWindow = "PLAY_CARD";
         var paymentId = PaymentCostRules.BuildPaymentId(
@@ -3019,6 +3020,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             plan.OptionalCosts,
             playedAfterAnotherCardThisTurn: ControllerPlayedAnotherCardThisTurn(state, intent.PlayerId, command.SourceObjectId),
             destination: destination,
+            targetGenerations: targetGenerations is { Count: > 0 } ? targetGenerations : null,
             timingContext: StackTimingContextForNewStackItem(state)) { PlayedFromHand = PlayHandOwner(state, command.SourceObjectId) is not null,
                 Showcase = plan.Showcase,
                 ReturnedEquipmentManaCost = ReturnedEquipmentManaCost(state, plan), DestroyedUnitCosts = DestroyedUnitCosts(state, plan),
@@ -3568,7 +3570,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         if (destroyedAdditionalCostTargetObjectIds.Count > 0)
         {
             var removal = ResolveFieldDestructions(state with { PlayerExperience = playerExperience }, playerZones, cardObjects,
-                equipItem, new HashSet<string>(), state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), runePools,
+                equipItem, state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), runePools,
                 objectLocations: objectLocations, explicitDestroyObjectIds: destroyedAdditionalCostTargetObjectIds.ToHashSet(StringComparer.Ordinal),
                 explicitDestroyReason: "ADDITIONAL_COST");
             if (removal.Events.Count == 0)
@@ -4738,6 +4740,16 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             });
     }
 
+    private static StackItemState LegacyActivationStackItem(MatchState state, string playerId,
+        CardObjectState source, P4ActivatedAbilityDefinition ability, string suffix,
+        IReadOnlyList<string> targets, string? timingContext = null)
+        => new($"STACK-{state.Tick + 1}-{source.ObjectId}-{suffix}", playerId, source.ObjectId,
+            ability.EffectKind, source.CardNo ?? ability.SourceCardNo, targets, timingContext: timingContext)
+        {
+            // CN 124, 377.2: reuse the saved move generation to distinguish the source from the card after it leaves play.
+            SelfMoveSourceGeneration = ability.BindsUnitSource ? null : source.ObjectGeneration
+        };
+
     private static ResolutionResult ResolveActivateAbility(
         MatchState state,
         PlayerIntent intent,
@@ -4750,7 +4762,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         command = command with { OptionalCosts = costsWithoutManaSelection, ServerManaSourceSelection = selectedMana };
         if (command.AbilityId.StartsWith("BORROWED:", StringComparison.Ordinal))
             return ResolveBorrowedExhaust(state, intent, command);
-        if (command.AbilityId.StartsWith("GRANTED:", StringComparison.Ordinal))
+        if (command.AbilityId.StartsWith(TemporaryActivationIdPrefix, StringComparison.Ordinal))
             return ResolveTemporaryActivation(state, intent, command);
         if (command.AbilityId.StartsWith("SOURCE-BOON-MIGHT:", StringComparison.Ordinal))
             return ResolveSourceBoonMightActivation(state, intent, command);
@@ -4989,21 +5001,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var playerExperience = paymentCommit.PlayerExperience;
         if (ability.ExhaustsSourceAsCost)
             cardObjects[command.SourceObjectId] = ExhaustForInstruction(state.PlayerZones, cardObjects, cardObjects[command.SourceObjectId]);
-        var stackItem = new StackItemState(
-            $"STACK-{state.Tick + 1}-{command.SourceObjectId}-ABILITY",
-            intent.PlayerId,
-            command.SourceObjectId,
-            ability.EffectKind,
-            sourceState.CardNo ?? ability.SourceCardNo,
-            [],
-            0,
-            1,
-            []);
+        var stackItem = LegacyActivationStackItem(state, intent.PlayerId, sourceState, ability, "ABILITY", []);
         var destructionEvents = new List<GameEvent>();
         var destructionTriggers = new List<TriggerQueueItemState>();
         if (ability.AbilityId == P4ActivatedAbilityCatalog.ScryingBlossomAbilityId)
         {
-            var destroyed = ResolveFieldDestructions(state, playerZones, cardObjects, stackItem, new HashSet<string>(),
+            var destroyed = ResolveFieldDestructions(state, playerZones, cardObjects, stackItem,
                 state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), runePools,
                 objectLocations: state.ObjectLocations, explicitDestroyObjectIds: new HashSet<string> { command.SourceObjectId });
             if (destroyed.Events.Count == 0)
@@ -5512,16 +5515,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         runePools = paymentCommit.RunePools.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         var playerExperience = paymentCommit.PlayerExperience;
-        var stackItem = new StackItemState(
-            $"STACK-{state.Tick + 1}-{command.SourceObjectId}-RENATA-DRAW",
-            intent.PlayerId,
-            command.SourceObjectId,
-            ability.EffectKind,
-            sourceState.CardNo,
-            [],
-            0,
-            1,
-            []);
+        var stackItem = LegacyActivationStackItem(state, intent.PlayerId, sourceState, ability, "RENATA-DRAW", []);
         var nextState = state with
         {
             Tick = state.Tick + 1,
@@ -5755,16 +5749,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             OwnerId = string.IsNullOrWhiteSpace(sourceState.OwnerId) ? intent.PlayerId : sourceState.OwnerId,
             ControllerId = string.IsNullOrWhiteSpace(sourceState.ControllerId) ? intent.PlayerId : sourceState.ControllerId
         };
-        var stackItem = new StackItemState(
-            $"STACK-{state.Tick + 1}-{command.SourceObjectId}-RENATA-SCORE",
-            intent.PlayerId,
-            command.SourceObjectId,
-            ability.EffectKind,
-            sourceState.CardNo,
-            [],
-            0,
-            1,
-            []);
+        var stackItem = LegacyActivationStackItem(state, intent.PlayerId, sourceState, ability, "RENATA-SCORE", []);
         var nextState = state with
         {
             Tick = state.Tick + 1,
@@ -6496,16 +6481,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         runePools = paymentCommit.RunePools.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         var playerExperience = paymentCommit.PlayerExperience;
-        var stackItem = new StackItemState(
-            $"STACK-{state.Tick + 1}-{command.SourceObjectId}-MADULI-MOVE",
-            intent.PlayerId,
-            command.SourceObjectId,
-            ability.EffectKind,
-            sourceState.CardNo,
-            [targetObjectId],
-            0,
-            1,
-            []) { SelfMoveSourceGeneration = sourceState.ObjectGeneration };
+        var stackItem = LegacyActivationStackItem(state, intent.PlayerId, sourceState, ability, "MADULI-MOVE", [targetObjectId]);
         var nextState = state with
         {
             Tick = state.Tick + 1,
@@ -8309,6 +8285,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             abilityId: command.AbilityId,
             manaPurpose: ManaPurposeForActivatedAbility(state, command.SourceObjectId),
             manaSourceSelection: command.ServerManaSourceSelection,
+            powerPurpose: PowerPurposeForActivatedAbility(ability),
             auditMetadata: new Dictionary<string, object?>(StringComparer.Ordinal)
             {
                 ["spellshieldTaxPower"] = spellshieldTaxPower,
@@ -8360,16 +8337,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             OwnerId = string.IsNullOrWhiteSpace(sourceState.OwnerId) ? intent.PlayerId : sourceState.OwnerId,
             ControllerId = string.IsNullOrWhiteSpace(sourceState.ControllerId) ? intent.PlayerId : sourceState.ControllerId
         };
-        var stackItem = new StackItemState(
-            $"STACK-{state.Tick + 1}-{command.SourceObjectId}-CRIMSON-READY",
-            intent.PlayerId,
-            command.SourceObjectId,
-            ability.EffectKind,
-            sourceState.CardNo,
-            normalizedTargets,
-            0,
-            1,
-            []);
+        var stackItem = LegacyActivationStackItem(state, intent.PlayerId, sourceState, ability, "CRIMSON-READY", normalizedTargets);
         var nextState = state with
         {
             Tick = state.Tick + 1,
@@ -8597,16 +8565,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             ControllerId = string.IsNullOrWhiteSpace(sourceState.ControllerId) ? intent.PlayerId : sourceState.ControllerId
         };
         var objectLocations = ReconcileObjectLocations(state.ObjectLocations, playerZones);
-        var stackItem = new StackItemState(
-            $"STACK-{state.Tick + 1}-{command.SourceObjectId}-FLUFT-WARHAWK",
-            intent.PlayerId,
-            command.SourceObjectId,
-            ability.EffectKind,
-            sourceState.CardNo,
-            [],
-            0,
-            1,
-            []);
+        var stackItem = LegacyActivationStackItem(state, intent.PlayerId, sourceState, ability, "FLUFT-WARHAWK", []);
         var nextState = state with
         {
             Tick = state.Tick + 1,
@@ -8870,17 +8829,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             OwnerId = string.IsNullOrWhiteSpace(sourceState.OwnerId) ? intent.PlayerId : sourceState.OwnerId,
             ControllerId = string.IsNullOrWhiteSpace(sourceState.ControllerId) ? intent.PlayerId : sourceState.ControllerId
         };
-        var stackItem = new StackItemState(
-            $"STACK-{state.Tick + 1}-{command.SourceObjectId}-SHADOW-STUN",
-            intent.PlayerId,
-            command.SourceObjectId,
-            ability.EffectKind,
-            sourceState.CardNo,
-            normalizedTargets,
-            0,
-            1,
-            [],
-            timingContext: StackTimingContextForNewStackItem(state));
+        var stackItem = LegacyActivationStackItem(state, intent.PlayerId, sourceState, ability, "SHADOW-STUN", normalizedTargets,
+            StackTimingContextForNewStackItem(state));
         var untilEndOfTurnEffects = AddEzrealEnemyTargetChoices(
             state,
             state.UntilEndOfTurnEffects,
@@ -11169,7 +11119,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         var combatEvents = new List<GameEvent>();
-        var damageTriggeredDestroyTargetObjectIds = new HashSet<string>(StringComparer.Ordinal);
         // Imported declarations can skip the battle duel. Live battles
         // already handled the defense skill on the battle chain.
         if (!establishedBattleDuel)
@@ -11338,7 +11287,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 }
             }
             var assignments = automaticDamage.Select(e => e.Assignment).ToArray();
-            var applications = ApplyPooledCombatDamage(state, cardObjects, assignments, damageTriggeredDestroyTargetObjectIds);
+            var applications = ApplyPooledCombatDamage(state, cardObjects, assignments);
             for (var index = 0; index < automaticDamage.Count; index++) combatEvents.Add(automaticDamage[index].Event(applications[index]));
             assignedOverkillDamageToEnemyUnits = AssignedOverkillDamage(assignments, applications, defenderObjectIds, markedLethalDamage);
             // The order was chosen for this damage alone. A skill may wait or the game may end before the battle closes.
@@ -11346,7 +11295,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
         else
         {
-            var applications = ApplySubmittedCombatDamage(submittedDamage, cardObjects, damageTriggeredDestroyTargetObjectIds, combatEvents);
+            var applications = ApplySubmittedCombatDamage(submittedDamage, cardObjects, combatEvents);
             assignedOverkillDamageToEnemyUnits = AssignedOverkillDamage(submittedDamage.Assignments, applications, defenderObjectIds,
                 CombatLethalDamage(submittedDamage.State, submittedDamage.Battle, MarkedLethalDamage));
         }
@@ -11372,7 +11321,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             combatStackItem,
             runePools,
             battlefieldId,
-            damageTriggeredDestroyTargetObjectIds,
             objectLocations: state.ObjectLocations.ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal),
             destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn,
             specialCleanup: FinishBattleCleanup);
@@ -14735,108 +14683,23 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             command.TargetObjectIds, mode, costs, destination));
     }
 
-    private static bool TryResolveBattlefieldStandbyRevealDestination(
-        MatchState state,
-        PlayerZones zones,
-        string playerId,
-        string sourceObjectId,
-        out string battlefieldObjectId)
-    {
-        battlefieldObjectId = string.Empty;
-        if (!zones.Battlefields.Contains(sourceObjectId, StringComparer.Ordinal)
-            || !state.ObjectLocations.TryGetValue(sourceObjectId, out var location)
-            || !string.Equals(location.Zone, MoveUnitBattlefieldZone, StringComparison.Ordinal)
-            || string.IsNullOrWhiteSpace(location.BattlefieldObjectId)
-            || !zones.Battlefields.Contains(location.BattlefieldObjectId, StringComparer.Ordinal)
-            || !state.CardObjects.TryGetValue(location.BattlefieldObjectId, out var battlefieldObject)
-            || !battlefieldObject.Tags.Contains(P6TokenFactoryCatalog.BattlefieldCardTag, StringComparer.Ordinal)
-            || !SourceObjectControlledByPlayerOrLegacyOwned(battlefieldObject, playerId))
-        {
-            return false;
-        }
-
-        battlefieldObjectId = location.BattlefieldObjectId;
-        return true;
-    }
-
-    private static bool IsStandbyReactionPriorityWindow(MatchState state, string playerId)
-    {
-        if (!string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
-            || string.IsNullOrWhiteSpace(state.PriorityPlayerId)
-            || !string.Equals(state.PriorityPlayerId, playerId, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        return state.StackItems.Count > 0
-            ? string.Equals(state.TimingState, TimingStates.NeutralClosed, StringComparison.Ordinal)
-                || string.Equals(state.TimingState, TimingStates.SpellDuelClosed, StringComparison.Ordinal)
-            : IsOpenBattleResponsePriorityWindow(state);
-    }
-
-    private static string ResolveStandbyReactionBattlefieldContext(
-        MatchState state,
-        PlayerZones zones,
-        string playerId,
-        string sourceObjectId,
-        string sourceBattlefieldObjectId)
-    {
-        if (!string.IsNullOrWhiteSpace(sourceBattlefieldObjectId))
-        {
-            return sourceBattlefieldObjectId;
-        }
-
-        if (!zones.Base.Contains(sourceObjectId, StringComparer.Ordinal)
-            || !IsStandbyReactionPriorityWindow(state, playerId))
-        {
-            return string.Empty;
-        }
-
-        if (string.Equals(state.TimingState, TimingStates.SpellDuelClosed, StringComparison.Ordinal)
-            && state.StackItems.Any(item => string.Equals(item.TimingContext, TimingStates.SpellDuelOpen, StringComparison.Ordinal))
-            && !string.IsNullOrWhiteSpace(state.SpellDuelState.BattlefieldObjectId))
-        {
-            return state.SpellDuelState.BattlefieldObjectId;
-        }
-
-        return IsOpenBattleResponsePriorityWindow(state)
-            && !string.IsNullOrWhiteSpace(state.BattleState.BattlefieldObjectId)
-            ? state.BattleState.BattlefieldObjectId
-            : string.Empty;
-    }
-
     private static bool HasValidStandbyReactionTargets(
         MatchState state,
         string playerId,
         CardBehaviorDefinition behavior,
         string sourceObjectId,
         string sourceBattlefieldObjectId,
-        IReadOnlyList<string> targetObjectIds)
+        IReadOnlyList<string> targetObjectIds,
+        int? position = null)
     {
         var maxTargetCount = Math.Max(0, behavior.StandbyReactionMaxTargetCount);
-        if (maxTargetCount == 0)
-        {
-            return targetObjectIds.Count == 0;
-        }
+        if (maxTargetCount == 0) return targetObjectIds.Count == 0;
+        if (!ValidDeclaredTargetSlots(targetObjectIds, behavior.StandbyReactionMinTargetCount, maxTargetCount,
+            false, position)) return false;
+        return position is { } index ? Allowed(targetObjectIds[index]) : targetObjectIds.All(Allowed);
 
-        if (targetObjectIds.Count < behavior.StandbyReactionMinTargetCount || targetObjectIds.Count > maxTargetCount
-            || targetObjectIds.Distinct(StringComparer.Ordinal).Count() != targetObjectIds.Count)
-        {
-            return false;
-        }
-
-        if (targetObjectIds.Count == 0)
-        {
-            return true;
-        }
-
-        return targetObjectIds.All(targetObjectId => IsStandbyReactionTargetObjectInScope(
-            state,
-            playerId,
-            behavior,
-            sourceObjectId,
-            sourceBattlefieldObjectId,
-            targetObjectId));
+        bool Allowed(string id) => IsStandbyReactionTargetObjectInScope(state, playerId, behavior, sourceObjectId,
+            sourceBattlefieldObjectId, id);
     }
 
     private static bool IsStandbyReactionTargetObjectInScope(
@@ -17414,14 +17277,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             && !sourceState.IsFaceDown;
     }
 
-    private static bool IsFaceUpNonStandbyUnitWithEffectKind(
-        CardObjectState sourceState,
-        string sourceEffectKind)
-    {
-        return IsFaceUpNonStandbyUnit(sourceState)
-            && CardBehaviorRegistry.IsImplementedUnitWithEffectKind(sourceState.CardNo, sourceEffectKind);
-    }
-
     private static bool TryGetPayloadString(GameEvent gameEvent, string key, out string value)
     {
         value = string.Empty;
@@ -17454,13 +17309,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             default:
                 return false;
         }
-    }
-
-    private static bool IsStateBasedCleanupDestroyedEvent(GameEvent gameEvent)
-    {
-        return TryGetPayloadString(gameEvent, "reason", out var reason)
-            && (string.Equals(reason, "LETHAL_DAMAGE", StringComparison.Ordinal)
-                || string.Equals(reason, "DAMAGE_TRIGGERED_DESTROY", StringComparison.Ordinal));
     }
 
     private static IReadOnlyList<string> PayloadStringValues(GameEvent gameEvent, string key)
@@ -19025,15 +18873,23 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         string playerId,
         CardBehaviorDefinition behavior,
         IReadOnlyList<string> targetObjectIds,
-        string? sourceObjectId = null)
+        string? sourceObjectId = null,
+        int? position = null)
     {
         var targetCountConditionApplies = TargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
         var minTargetCount = MinPlayTargetCount(state, playerId, behavior, targetCountConditionApplies);
         var maxTargetCount = MaxTargetCount(state, playerId, behavior, targetCountConditionApplies);
-        return targetObjectIds.Count >= minTargetCount
-            && targetObjectIds.Count <= maxTargetCount
-            && (behavior.AllowsRepeatedTargets
-                || targetObjectIds.Distinct(StringComparer.Ordinal).Count() == targetObjectIds.Count);
+        return ValidDeclaredTargetSlots(targetObjectIds, minTargetCount, maxTargetCount, behavior.AllowsRepeatedTargets, position);
+    }
+
+    private static bool ValidDeclaredTargetSlots(IReadOnlyList<string> targets, int minimum, int maximum,
+        bool allowRepeats, int? position)
+    {
+        // A missing slot blocks confirmation without invalidating the targets already chosen.
+        if (position is { } index)
+            return index < maximum && (allowRepeats || !targets.Take(index).Contains(targets[index], StringComparer.Ordinal));
+        return targets.Count >= minimum && targets.Count <= maximum
+            && (allowRepeats || targets.Distinct(StringComparer.Ordinal).Count() == targets.Count);
     }
 
     private static bool HasValidResolvedTargetCount(
@@ -20221,16 +20077,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private static bool HasValidTargetEffectAdditionalCostTargets(
         CardBehaviorDefinition behavior,
         IReadOnlyList<string> targetObjectIds,
-        IReadOnlyList<string> optionalCosts)
+        IReadOnlyList<string> optionalCosts,
+        int? position = null)
     {
-        if (!HasTargetEffectAdditionalCost(behavior))
-        {
-            return true;
-        }
-
-        return TargetEffectAdditionalCostPaid(behavior, optionalCosts)
-            ? targetObjectIds.Count == behavior.RequiredTargetCount
-            : targetObjectIds.Count == 0;
+        if (!HasTargetEffectAdditionalCost(behavior)) return true;
+        var count = TargetEffectAdditionalCostPaid(behavior, optionalCosts) ? behavior.RequiredTargetCount : 0;
+        return position is { } index ? index < count : targetObjectIds.Count == count;
     }
 
     private static bool TargetEffectAdditionalCostPaid(
@@ -20876,7 +20728,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var destroyedUnitOwnerIds = new List<string>();
         var counteredStackItemIds = new List<string>();
         var targetControllerDrawRecipientIds = new List<string>();
-        var damageTriggeredDestroyTargetObjectIds = repeatDamageDestroyTargets ?? new HashSet<string>(StringComparer.Ordinal);
         var rngCursor = state.RngCursor;
         var playerScores = state.PlayerScores;
         var playerExperience = NormalizeExperienceForSeats(state);
@@ -21089,7 +20940,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 behavior,
                 stackItem,
                 events,
-                damageTriggeredDestroyTargetObjectIds,
                 preventDamageFromThisStackItem,
                 PreventSpellAndSkillDamageThisTurnEffectId,
                 rngCursor);
@@ -21579,7 +21429,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             if (damageDestructionSpec.Kind == TriggerKinds.SpellNextDamageOrInspiredDestroy && stackItem.PlayedAfterAnotherCardThisTurn)
             {
                 var targets = stackItem.TargetObjectIds.Where(id => IsFieldObjectControlledByZonePlayer(playerZones, cardObjects, id)).ToHashSet();
-                var removal = ResolveFieldDestructions(state, playerZones, cardObjects, stackItem, new HashSet<string>(),
+                var removal = ResolveFieldDestructions(state, playerZones, cardObjects, stackItem,
                     state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(), runePools, objectLocations: state.ObjectLocations,
                     explicitDestroyObjectIds: targets, explicitDestroyReason: "INSPIRED_DESTRUCTION");
                 events.AddRange(removal.Events); destroyedUnitOwnerIds.AddRange(removal.DestroyedUnitOwnerIds);
@@ -21619,7 +21469,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     stackItem,
                     ResolveDamageAmount(state, stackItem, behavior),
                     events,
-                    damageTriggeredDestroyTargetObjectIds,
                     preventDamageFromThisStackItem,
                     PreventSpellAndSkillDamageThisTurnEffectId);
             }
@@ -21634,7 +21483,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 stackItem,
                 ResolveDamageAmount(state, stackItem, behavior),
                 events,
-                damageTriggeredDestroyTargetObjectIds,
                 preventDamageFromThisStackItem,
                 PreventSpellAndSkillDamageThisTurnEffectId);
         }
@@ -21648,7 +21496,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 stackItem,
                 ResolveDamageAmount(state, stackItem, behavior),
                 events,
-                damageTriggeredDestroyTargetObjectIds,
                 preventDamageFromThisStackItem,
                 PreventSpellAndSkillDamageThisTurnEffectId);
         }
@@ -21656,7 +21503,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         {
             var locations = (resolvedObjectLocations ?? state.ObjectLocations).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
             ResolveSelectedBattlefieldEffect(state, playerZones, cardObjects, locations, runePools, behavior, stackItem, events,
-                damageTriggeredDestroyTargetObjectIds, preventDamageFromThisStackItem);
+                preventDamageFromThisStackItem);
             resolvedObjectLocations = ReconcileObjectLocations(locations, playerZones);
         }
         else if (behavior.ModifiesAllFriendlyBattlefieldUnits
@@ -21932,7 +21779,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                         EffectiveFieldControllerId(playerZones, firstTargetObjectId, cardObjects[firstTargetObjectId])!,
                         secondTargetObjectId,
                         firstTargetPower,
-                        damageTriggeredDestroyTargetObjectIds,
                         preventDamageFromThisStackItem,
                         PreventSpellAndSkillDamageThisTurnEffectId, fromUnit: true);
                     events.Add(new GameEvent(
@@ -21954,7 +21800,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                         EffectiveFieldControllerId(playerZones, secondTargetObjectId, cardObjects[secondTargetObjectId])!,
                         firstTargetObjectId,
                         secondTargetPower,
-                        damageTriggeredDestroyTargetObjectIds,
                         preventDamageFromThisStackItem,
                         PreventSpellAndSkillDamageThisTurnEffectId, fromUnit: true);
                     events.Add(new GameEvent(
@@ -21990,7 +21835,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                         EffectiveFieldControllerId(playerZones, stackItem.SourceObjectId, cardObjects[stackItem.SourceObjectId])!,
                         targetObjectId,
                         sourcePower,
-                        damageTriggeredDestroyTargetObjectIds,
                         preventDamageFromThisStackItem,
                         PreventSpellAndSkillDamageThisTurnEffectId, fromUnit: true);
                     events.Add(new GameEvent(
@@ -22012,7 +21856,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                         EffectiveFieldControllerId(playerZones, targetObjectId, cardObjects[targetObjectId])!,
                         stackItem.SourceObjectId,
                         targetPower,
-                        damageTriggeredDestroyTargetObjectIds,
                         preventDamageFromThisStackItem,
                         PreventSpellAndSkillDamageThisTurnEffectId, fromUnit: true);
                     events.Add(new GameEvent(
@@ -22032,7 +21875,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             foreach (var (target, amount) in distributedSpellAmounts)
             {
                 var damage = ApplyDamageToCardObject(DamageFrame(), cardObjects, stackItem.ControllerId,
-                    target, amount, damageTriggeredDestroyTargetObjectIds, preventDamageFromThisStackItem,
+                    target, amount, preventDamageFromThisStackItem,
                     PreventSpellAndSkillDamageThisTurnEffectId, fromUnit: true);
                 events.Add(new("DAMAGE_APPLIED", "所选单位按其当前战力分摊伤害",
                     BuildDamagePayload(stackItem.SourceObjectId, target, damage, source)));
@@ -22062,7 +21905,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                         stackItem.ControllerId,
                         damagedTargetObjectId,
                         damageAmount,
-                        damageTriggeredDestroyTargetObjectIds,
                         preventDamageFromThisStackItem,
                         PreventSpellAndSkillDamageThisTurnEffectId, fromUnit: !behavior.ReferencedPowerDamageIsFromSpell);
                     events.Add(new GameEvent(
@@ -22109,7 +21951,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                         EffectiveFieldControllerId(playerZones, readyTargetObjectId, readiedTargetState)!,
                         damagedTargetObjectId,
                         damageAmount,
-                        damageTriggeredDestroyTargetObjectIds,
                         preventDamageFromThisStackItem,
                         PreventSpellAndSkillDamageThisTurnEffectId, fromUnit: true);
                     events.Add(new GameEvent(
@@ -22370,7 +22211,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                             stackItem.ControllerId,
                             targetObjectId,
                             damageAmount,
-                            damageTriggeredDestroyTargetObjectIds,
                             preventDamageFromThisStackItem,
                             PreventSpellAndSkillDamageThisTurnEffectId);
                         targetState = cardObjects[targetObjectId];
@@ -24259,7 +24099,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var events = new List<GameEvent>();
         IReadOnlyList<TriggerQueueItemState> triggers = [];
         var destroyedUnitOwnerIds = new List<string>();
-        var damageTriggeredDestroyTargetObjectIds = new HashSet<string>(StringComparer.Ordinal);
         var runePools = state.RunePools;
         var targetObjectId = stackItem.TargetObjectIds.FirstOrDefault() ?? string.Empty;
         if (!string.IsNullOrWhiteSpace(targetObjectId)
@@ -24283,7 +24122,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 stackItem.ControllerId,
                 targetObjectId,
                 damageAmount,
-                damageTriggeredDestroyTargetObjectIds,
                 preventDamage,
                 PreventSpellAndSkillDamageThisTurnEffectId);
             events.Add(new GameEvent(
@@ -24296,7 +24134,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 cardObjects,
                 stackItem,
                 state.RunePools,
-                damageTriggeredDestroyTargetObjectIds: damageTriggeredDestroyTargetObjectIds,
                 destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn);
             runePools = lethalCleanup.RunePools;
             triggers = lethalCleanup.TriggerQueue;
@@ -24932,7 +24769,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         StackItemState stackItem,
         int damageAmount,
         List<GameEvent> events,
-        ISet<string> damageTriggeredDestroyTargetObjectIds,
         bool preventDamage = false,
         string preventionEffectId = "")
     {
@@ -24960,7 +24796,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 stackItem.ControllerId,
                 targetObjectId,
                 targetDamage,
-                damageTriggeredDestroyTargetObjectIds,
                 preventDamage,
                 preventionEffectId);
             events.Add(new GameEvent(
@@ -25037,7 +24872,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         StackItemState stackItem,
         int damageAmount,
         List<GameEvent> events,
-        ISet<string> damageTriggeredDestroyTargetObjectIds,
         bool preventDamage = false,
         string preventionEffectId = "")
     {
@@ -25061,7 +24895,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 stackItem.ControllerId,
                 targetObjectId,
                 targetDamage,
-                damageTriggeredDestroyTargetObjectIds,
                 preventDamage,
                 preventionEffectId);
             events.Add(new GameEvent(
@@ -25072,11 +24905,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     }
 
     private static DamageApplicationResult ApplyAreaSkillDamage(MatchState state,
-        Dictionary<string, CardObjectState> cards, StackItemState item, string target, int baseDamage,
-        ISet<string>? destroyed = null)
+        Dictionary<string, CardObjectState> cards, StackItemState item, string target, int baseDamage)
     {
         var amount = ApplySpellSkillDamageBonuses(state, item.ControllerId, target, baseDamage, item);
-        return ApplyDamageToCardObject(state, cards, item.ControllerId, target, amount, destroyed,
+        return ApplyDamageToCardObject(state, cards, item.ControllerId, target, amount,
             state.UntilEndOfTurnEffects.Contains(PreventSpellAndSkillDamageThisTurnEffectId), PreventSpellAndSkillDamageThisTurnEffectId);
     }
 
@@ -25086,7 +24918,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         string damageControllerId,
         string targetObjectId,
         int damageAmount,
-        ISet<string>? damageTriggeredDestroyTargetObjectIds = null,
         bool preventDamage = false,
         string preventionEffectId = "", bool fromUnit = false, IReadOnlyList<string>? replacementOrder = null)
     {
@@ -27234,7 +27065,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         CardBehaviorDefinition behavior,
         StackItemState stackItem,
         List<GameEvent> events,
-        ISet<string> damageTriggeredDestroyTargetObjectIds,
         bool preventDamage,
         string preventionEffectId,
         long rngCursor)
@@ -27249,14 +27079,14 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             behavior.StandbyReactionMainDeckLookCount, behavior.StandbyReactionCountedTag,
             behavior.StandbyReactionDamagePerCountedCard, behavior.StandbyReactionRecyclesLookedMainDeckCards,
             id => IsStandbyReactionResolvedTargetInScope(state, playerZones, cardObjects, stackItem.ControllerId,
-                sourceBattlefieldObjectId, id), damageTriggeredDestroyTargetObjectIds, events, preventDamage,
+                sourceBattlefieldObjectId, id), events, preventDamage,
             preventionEffectId, rngCursor);
     }
 
     private static RecycleResult ResolveCountedMainDeckDamage(MatchState state,
         Dictionary<string, PlayerZones> playerZones, Dictionary<string, CardObjectState> cardObjects,
         Dictionary<string, RunePool> runePools, StackItemState stackItem, string displayName, int lookCount, string countedTag, int damagePerCard,
-        bool recycles, Func<string, bool> legalTarget, ISet<string> damageTriggeredDestroyTargetObjectIds,
+        bool recycles, Func<string, bool> legalTarget,
         List<GameEvent> events, bool preventDamage, string preventionEffectId, long rngCursor)
     {
         if (!playerZones.TryGetValue(stackItem.ControllerId, out var zones)) return new RecycleResult([], rngCursor);
@@ -27310,7 +27140,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     stackItem.ControllerId,
                     targetObjectId,
                     ApplySpellSkillDamageBonuses(state, stackItem.ControllerId, targetObjectId, damageAmount, stackItem),
-                    damageTriggeredDestroyTargetObjectIds,
                     preventDamage,
                     preventionEffectId);
                 events.Add(new GameEvent(
@@ -28506,7 +28335,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         StackItemState stackItem,
         IReadOnlyDictionary<string, RunePool> runePools,
         string? battlefieldId = null,
-        IReadOnlySet<string>? damageTriggeredDestroyTargetObjectIds = null,
         Dictionary<string, ObjectLocationState>? objectLocations = null,
         IEnumerable<string>? destroyedUnitOwnerIdsAlreadyThisTurn = null,
         IReadOnlyDictionary<string, StackItemState>? destructionSources = null,
@@ -28521,8 +28349,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var knownDestroyedUnitOwnerIds = destroyedUnitOwnerIdsAlreadyThisTurn is null
             ? new HashSet<string>(StringComparer.Ordinal)
             : destroyedUnitOwnerIdsAlreadyThisTurn.ToHashSet(StringComparer.Ordinal);
-        var firstPassDamageTriggeredDestroyTargetObjectIds =
-            damageTriggeredDestroyTargetObjectIds ?? new HashSet<string>(StringComparer.Ordinal);
         var frame = RuleChoices.Value!;
         var alreadyInCleanup = frame.InCleanup;
         frame.InCleanup = true;
@@ -28541,9 +28367,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 playerZones,
                 cardObjects,
                 stackItem,
-                pass == 0
-                    ? firstPassDamageTriggeredDestroyTargetObjectIds
-                    : new HashSet<string>(StringComparer.Ordinal),
                 knownDestroyedUnitOwnerIds,
                 nextRunePools,
                 battlefieldId,
@@ -28835,7 +28658,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         Dictionary<string, PlayerZones> playerZones,
         Dictionary<string, CardObjectState> cardObjects,
         StackItemState stackItem,
-        IReadOnlySet<string> damageTriggeredDestroyTargetObjectIds,
         IReadOnlySet<string> destroyedUnitOwnerIdsAlreadyThisTurn,
         IReadOnlyDictionary<string, RunePool>? runePools = null,
         string? battlefieldId = null,
@@ -28855,14 +28677,14 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var stateBasedRemovalObjectIds = cardObjects
             .Where(entry => (explicitDestroyObjectIds is not null
                     ? explicitDestroyObjectIds.Contains(entry.Key)
-                    : (IsLethalFieldUnit(cleanupContext, entry.Value) || damageTriggeredDestroyTargetObjectIds.Contains(entry.Key)))
+                    : IsLethalFieldUnit(cleanupContext, entry.Value))
                 && IsObjectOnField(playerZones, entry.Key))
             .Select(entry => entry.Key)
             .OrderBy(objectId => objectId, StringComparer.Ordinal)
             .ToArray();
 
         string DestructionReason(string id) => explicitDestroyObjectIds is not null ? explicitDestroyReason
-            : damageTriggeredDestroyTargetObjectIds.Contains(id) ? "DAMAGE_TRIGGERED_DESTROY" : "LETHAL_DAMAGE";
+            : "LETHAL_DAMAGE";
         using var replacements = PrepareDestructionReplacements(state, playerZones, cardObjects, nextRunePools, stateBasedRemovalObjectIds,
             stackItem, battlefieldId, objectLocations, DestructionReason, destructionSources);
         events.AddRange(replacements.Events);
@@ -28889,7 +28711,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 "SPELL_EFFECT" => "法术效果",
                 "SKILL_EFFECT" => "技能效果",
                 "EPHEMERAL_TURN_START" => "瞬息触发技能",
-                "DAMAGE_TRIGGERED_DESTROY" => "伤害触发效果",
                 _ => "致命伤害"
             };
             events.AddRange(BuildFieldRemovalEvents(

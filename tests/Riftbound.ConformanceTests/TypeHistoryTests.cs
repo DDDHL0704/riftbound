@@ -289,6 +289,49 @@ public sealed class TypeHistoryTests
         await game.ColdCheckpoint();
     }
 
+    [Theory]
+    [InlineData("SFD·088/221", P4ActivatedAbilityCatalog.RenataGlascDrawAbilityId)]
+    [InlineData("SFD·088/221", P4ActivatedAbilityCatalog.RenataGlascScoreAbilityId)]
+    [InlineData("UNL-160/219", P4ActivatedAbilityCatalog.FluftPoroWarhawkAbilityId)]
+    public async Task ProgressIgnoresUnitSkillsWhenTheCopyRevertsToEquipmentInTheGraveyard(string face, string ability)
+    {
+        var state = Put(Create(), "PORO", "VEN·058", "P1", "BATTLEFIELD", "BF");
+        state = Put(state, "MODEL", face, "P1", "BASE");
+        state = Put(state, "PROGRESS", "SFD·075/221", "P1", "BASE");
+        state = Put(state, "GLASSES", "VEN·137", "P1", "BASE");
+        state = Put(state, "ATTACH", "SFD·011/221", "P1", "HAND");
+        var game = new Driver(Put(state, "KILL", "SFD·163/221", "P1", "HAND"));
+        await Attach(game, "ATTACH", "PORO", "MODEL");
+        var source = game.State.CardObjects["PORO"];
+        Assert.Equal(face, source.CardNo);
+        Assert.DoesNotContain(CardObjectTags.EquipmentCard, source.Tags);
+        var power = game.State.CardObjects["PROGRESS"].Power;
+        await game.Act("P1", new ActivateAbilityCommand("PORO", ability, []));
+        await game.Act("P1", new PlayCardCommand("KILL", "SFD·163/221", ["PORO", "ALLY"]));
+        await game.Top();
+        Assert.Contains("PORO", game.State.PlayerZones["P1"].Graveyard);
+        var restored = game.State.CardObjects["PORO"];
+        Assert.True(restored.ObjectGeneration > source.ObjectGeneration);
+        Assert.Contains(CardObjectTags.EquipmentCard, restored.Tags);
+        await game.ColdCheckpoint();
+
+        var hand = game.State.PlayerZones["P1"].Hand.Count;
+        await game.Top();
+        if (ability == P4ActivatedAbilityCatalog.RenataGlascDrawAbilityId)
+            Assert.Equal(hand + 1, game.State.PlayerZones["P1"].Hand.Count);
+        else if (ability == P4ActivatedAbilityCatalog.RenataGlascScoreAbilityId)
+            Assert.Equal(1, game.State.PlayerScores["P1"]);
+        else
+        {
+            await game.PlaceTokensInBase();
+            Assert.Equal(2, game.State.PlayerZones["P1"].Base.Count(id =>
+                game.State.CardObjects[id].CardNo == P6TokenFactoryCatalog.WarhawkTokenCardNo));
+        }
+        Assert.Empty(game.State.StackItems);
+        Assert.Equal(power, game.State.CardObjects["PROGRESS"].Power);
+        await game.ColdCheckpoint();
+    }
+
     [Fact]
     public async Task GrantedActivationResolvesEvenIfTheRobotSpendsItselfAsGoldInResponse()
     {

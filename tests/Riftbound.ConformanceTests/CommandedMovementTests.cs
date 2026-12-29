@@ -48,7 +48,13 @@ public sealed class CommandedMovementTests
             Assert.DoesNotContain(request.Options, option => option.ObjectIds?.Contains("ENEMY") == true);
             await Answer(Assert.Single(request.Options, option => option.ObjectIds?.Contains("READY") == true).Id);
             await game.ColdCheckpoint();
-            await Answer(RebuttalRulesTests.Option(game.State, "目的地", "（OTHER）"));
+            var draft = game.PromptFor("P2").SpellChoiceRemake!;
+            Assert.False(Assert.Single(draft.Executions).DestinationLegal);
+            var destination = Assert.Single(draft.OptionsById,
+                pair => pair.Value == new SpellChoiceRemakeOptionDto("DESTINATION", 0, ValueId: "BATTLEFIELD:OTHER"));
+            Assert.Equal(RebuttalRulesTests.Option(game.State, "目的地", "（OTHER）"), destination.Key);
+            await Answer(destination.Key);
+            Assert.True(Assert.Single(game.PromptFor("P2").SpellChoiceRemake!.Executions).DestinationLegal);
             await Answer("CONFIRM");
         }
         Assert.Null(game.State.PendingRuleChoice);

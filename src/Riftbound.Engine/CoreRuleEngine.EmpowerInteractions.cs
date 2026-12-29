@@ -241,7 +241,7 @@ public sealed partial class CoreRuleEngine
         if (spec.Effect is "PLAY_GRAVEYARD_UNIT" or "MILL_THEN_PLAY_OPPONENT_UNIT")
             return BeginEffectPlay(state, item, EmpowerInteractionPlayBehavior(c));
         if (spec.Effect == "DISENCHANT_OR_DESTROY_EQUIPMENT" && !cards[id].IsEmpowered) {
-            var removal = ResolveFieldDestructions(state, zones, cards, item, new HashSet<string>(), state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(),
+            var removal = ResolveFieldDestructions(state, zones, cards, item, state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(),
                 state.RunePools, objectLocations: state.ObjectLocations, explicitDestroyObjectIds: new HashSet<string> { id });
             return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards, RunePools = removal.RunePools,
                 TriggerQueue = removal.TriggerQueue, Events = removal.Events, DestroyedUnitOwnerIds = removal.DestroyedUnitOwnerIds,

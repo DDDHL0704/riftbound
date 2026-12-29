@@ -28,6 +28,14 @@ internal static class PromptWireProjection
             // A reconnecting player needs an explicit off value even at the same tick.
             var stop = naming?.ConvertName(nameof(ActionPromptDto.StopAtEveryWindow)) ?? nameof(ActionPromptDto.StopAtEveryWindow);
             info.Properties.Single(property => property.Name == stop).ShouldSerialize = (_, _) => true;
+            // Keep the draft out of both journal and resume JSON by default. Only live prompts carry it.
+            var name = naming?.ConvertName(nameof(ActionPromptDto.SpellChoiceRemake)) ?? nameof(ActionPromptDto.SpellChoiceRemake);
+            if (info.Properties.FirstOrDefault(property => property.Name == name) is { } ignored)
+                info.Properties.Remove(ignored);
+            var draft = info.CreateJsonPropertyInfo(typeof(SpellChoiceRemakeDto), name);
+            draft.Get = prompt => ((ActionPromptDto)prompt).SpellChoiceRemake;
+            draft.ShouldSerialize = (_, value) => value is not null;
+            info.Properties.Add(draft);
         });
     }
 }
