@@ -276,10 +276,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         // CN 466.2.c, 467.2.c: handing damage assignment to the defender never transfers the right to start combat.
         if (command is DeclareBattleCommand declaration
-            && (state.PendingBattleResult is not null
-                || state.BattleState.IsActive && (!IsInitialBattleDuel(state, out var initialBattle)
-                    || initialBattle.CombatStarted || initialBattle.InitialAttackingPlayerId != intent.PlayerId
-                    || initialBattle.BattlefieldId != declaration.BattlefieldId?.Trim())))
+            && (state.PendingBattleResult is not null || HasOpenBattleDamageAssignmentWindow(state)
+                || TryReadBattleResponseDeclarationContext(state, string.Empty, out var battleContext)
+                    && (battleContext.CombatStarted || battleContext.InitialAttackingPlayerId != intent.PlayerId
+                        || battleContext.BattlefieldId != declaration.BattlefieldId?.Trim())))
         {
             return Complete(RejectWithCorePrompts(state, "只有原攻方可以在分伤开始前声明战斗。", ErrorCodes.PhaseNotAllowed));
         }
