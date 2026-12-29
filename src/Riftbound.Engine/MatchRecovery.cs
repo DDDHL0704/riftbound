@@ -831,7 +831,10 @@ public static class MatchActionLogReplayer
             replayedState = result.State;
         }
 
-        var replayedHash = MatchStateHasher.Hash(replayedState);
+        // 旧日志两端都没有个人计数，仅按当时的存档形状比对；新存档仍校验每名玩家的次数。
+        var replayedHash = MatchStateHasher.Hash(initialState.PlayerTurnsStarted is null
+            && expectedFinalState.PlayerTurnsStarted is null && replayedState.PlayerTurnsStarted is not null
+                ? replayedState with { PlayerTurnsStarted = null } : replayedState);
         var expectedHash = MatchStateHasher.Hash(expectedFinalState);
         if (!string.Equals(replayedHash, expectedHash, StringComparison.Ordinal))
         {

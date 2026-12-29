@@ -71,6 +71,25 @@ public sealed class ExtraTurnQueueTests
     }
 
     [Fact]
+    public async Task ReplayChecksTheSavedPlayerCountsOnlyWhenTheSaveHasThem()
+    {
+        var initial = Create();
+        var game = new Driver(initial);
+        await game.Act("P1", new EndTurnCommand());
+        await game.ColdCheckpoint();
+        var old = game.State with { PlayerTurnsStarted = null };
+        var replay = await MatchActionLogReplayer.VerifyFinalStateAsync(initial, game.Commands(), old,
+            new CoreRuleEngine(), default, game.Events());
+        Assert.True(replay.IsMatch, string.Join("; ", replay.Errors));
+        Assert.Equal(MatchStateHasher.Hash(old), replay.ReplayedStateHash);
+
+        var wrong = game.State with { PlayerTurnsStarted = new Dictionary<string, int> { ["P1"] = 2, ["P2"] = 4 } };
+        var rejected = await MatchActionLogReplayer.VerifyFinalStateAsync(initial, game.Commands(), wrong,
+            new CoreRuleEngine(), default, game.Events());
+        Assert.False(rejected.IsMatch);
+    }
+
+    [Fact]
     public async Task OtherPlayersExtraTurnDoesNotReplaceTheirRegularTurn()
     {
         var game = new Driver(Create() with { ExtraTurnPlayerId = "P2" });
