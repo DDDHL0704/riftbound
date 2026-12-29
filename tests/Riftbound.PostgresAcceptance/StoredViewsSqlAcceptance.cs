@@ -112,6 +112,15 @@ internal static class StoredViewsSqlAcceptance
                 && await results.GetPlayerMatchStatsAsync(bob, default) is { TotalMatches: 1, Losses: 1 },
                 "A repeated last command counted the match again.");
 
+            var beforeRename = await Load();
+            Check(await identities.RenameAsync(alice, renamed, default) == PlayerIdentityStatus.Verified, "Rename failed.");
+            var replayed = MatchSession.Restore(beforeRename, engine, new PostgresMatchJournal(source));
+            var lateRetry = await replayed.SubmitAsync(bob, "resign", new SurrenderCommand(), null, default);
+            Check(await MatchResultRecords.RecordFinishedRetryAsync(results, lateRetry, TimeProvider.System, default),
+                "A retry of an old frame did not detect the renamed seat.");
+            Check((await Result()).WinnerPlayerId == renamed, "Retry restored an old handle.");
+            Check(await identities.RenameAsync(renamed, alice, default) == PlayerIdentityStatus.Verified, "Rename back failed.");
+
             await PlayedUnder("one player renamed", (alice, renamed));
             await PlayedUnder("the players took each other's names", (alice, renamed), (bob, alice));
 

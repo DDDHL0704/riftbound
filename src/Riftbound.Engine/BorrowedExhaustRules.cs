@@ -211,7 +211,8 @@ internal static class BorrowedExhaustRules
         foreach (var borrower in AttachedRuleTextRules.Instances(state, source).Where(i => Inherits(i.CardNo)))
         foreach (var donor in state.CardObjects.Values.OrderBy(c => c.ObjectId, StringComparer.Ordinal))
         {
-            if (donor.ObjectId == source.ObjectId || donor.ControllerId != player || donor.IsFaceDown
+            // CN 185.1.a: an Image keeps its token identity even when its face is a unit card.
+            if (donor.ObjectId == source.ObjectId || donor.ControllerId != player || donor.IsFaceDown || TokenObjectRules.IsToken(donor)
                 || !AttachedRuleTextRules.Field(state, donor.ObjectId)
                     && !state.PlayerZones.GetValueOrDefault(player, PlayerZones.Empty).LegendZone.Contains(donor.ObjectId)) continue;
             if (!Cards.Value.TryGetValue(AttachedRuleTextRules.Face(donor) ?? "", out var printed)

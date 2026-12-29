@@ -74,6 +74,8 @@ class BaseCostEffectAuditTests(unittest.TestCase):
 
     def test_removed_continuation_and_recovery_guards_are_not_a_route(self):
         mutations = (
+            ("OGN·025/298", "CoreRuleEngine.EffectPlay.cs", "IgnorePrintedPowerCost = pending.IgnoreBasePower"),
+            ("RAD·135/167", "CoreRuleEngine.EffectPlay.cs", "pending.Parent.HighCostPlayObserver is { PlayConfirmed: true }"),
             ("RAD·018/167", "CoreRuleEngine.DeckPlaySequence.cs", "pending.IgnoreAllCosts == expected.IgnoreAllCosts"),
             ("RAD·115/167", "CoreRuleEngine.SimpleActivatedAbilities.cs", "!pending.Optional || pending.IgnoreAllCosts"),
             ("RAD·115/167", "CoreRuleEngine.ReturnUnitPlay.cs", "DestinationPolicy: \"\", Optional: true,"),

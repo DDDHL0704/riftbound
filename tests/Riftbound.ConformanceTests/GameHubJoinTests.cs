@@ -79,7 +79,7 @@ public sealed partial class GameHubJoinTests
                 ["P1-ATTACKER"] = new("P1-ATTACKER", cardNo: "UNIT-001", ownerId: "P1", controllerId: "P1"),
                 ["P2-DEFENDER"] = new("P2-DEFENDER", cardNo: "UNIT-002", ownerId: "P2", controllerId: "P2"),
                 ["P2-HIDDEN"] = new("P2-HIDDEN", isFaceDown: true, cardNo: "SECRET-UNIT", ownerId: "P2", controllerId: "P2"),
-                ["P1-RUNE"] = new("P1-RUNE", cardNo: "RUNE-001", ownerId: "P1", controllerId: "P1")
+                ["P1-RUNE"] = new("P1-RUNE", cardNo: "RUNE-001", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.RuneCard])
             },
             objectLocations: new Dictionary<string, ObjectLocationState>(StringComparer.Ordinal)
             {
@@ -150,7 +150,7 @@ public sealed partial class GameHubJoinTests
             timingState: TimingStates.NeutralOpen,
             cardObjects: new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
             {
-                ["P1-RUNE"] = new("P1-RUNE", cardNo: "RUNE-001", ownerId: "P1", controllerId: "P1")
+                ["P1-RUNE"] = new("P1-RUNE", cardNo: "RUNE-001", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.RuneCard])
             },
             objectLocations: new Dictionary<string, ObjectLocationState>(StringComparer.Ordinal)
             {
@@ -262,7 +262,7 @@ public sealed partial class GameHubJoinTests
             timingState: TimingStates.NeutralOpen,
             cardObjects: new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
             {
-                ["P1-RUNE"] = new("P1-RUNE", cardNo: "RUNE-001", ownerId: "P1", controllerId: "P1"),
+                ["P1-RUNE"] = new("P1-RUNE", cardNo: "RUNE-001", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.RuneCard]),
                 ["P2-HIDDEN"] = new("P2-HIDDEN", isFaceDown: true, cardNo: "SECRET-UNIT", ownerId: "P2", controllerId: "P2")
             },
             objectLocations: new Dictionary<string, ObjectLocationState>(StringComparer.Ordinal)
@@ -18171,7 +18171,9 @@ public sealed partial class GameHubJoinTests
         }
         public List<RoomClosedDto> RoomClosedMessages { get; } = [];
 
-        public Task Kicked(KickedDto message) { KickedMessages.Add(message); return Task.CompletedTask; }
+        public Func<Task>? BeforeFlush { get; set; }
+        public List<MessageType>? WriteOrder { get; set; }
+        public Task Kicked(KickedDto message) { KickedMessages.Add(message); return BeforeFlush?.Invoke() ?? Task.CompletedTask; }
         public Task RoomClosed(RoomClosedDto message)
         {
             RoomClosedMessages.Add(message);
@@ -18192,9 +18194,9 @@ public sealed partial class GameHubJoinTests
         public List<InviteDto> Invites { get; } = [];
         public List<InviteResultDto> InviteResults { get; } = [];
 
-        public Task Presence(PresenceDto message) { PresenceMessages.Add(message); return Task.CompletedTask; }
-        public Task PrivacyChanged(PlayerPrivacyDto settings) { PrivacyChanges.Add(settings); return Task.CompletedTask; }
-        public Task LobbyChat(LobbyChatMessageDto message) { LobbyMessages.Add(message); return Task.CompletedTask; }
+        public Task Presence(PresenceDto message) { PresenceMessages.Add(message); return BeforeFlush?.Invoke() ?? Task.CompletedTask; }
+        public Task PrivacyChanged(PlayerPrivacyDto settings) { PrivacyChanges.Add(settings); return BeforeFlush?.Invoke() ?? Task.CompletedTask; }
+        public Task LobbyChat(LobbyChatMessageDto message) { LobbyMessages.Add(message); return BeforeFlush?.Invoke() ?? Task.CompletedTask; }
         public Task Invite(InviteDto message) { Invites.Add(message); return Task.CompletedTask; }
         public Task InviteResult(InviteResultDto message) { InviteResults.Add(message); return Task.CompletedTask; }
         public List<FriendRequestEventDto> FriendRequests { get; } = [];
@@ -18214,24 +18216,28 @@ public sealed partial class GameHubJoinTests
 
         public Task Joined(WsServerMessage message)
         {
+            WriteOrder?.Add(message.Type);
             JoinedMessages.Add(message);
-            return Task.CompletedTask;
+            return BeforeFlush?.Invoke() ?? Task.CompletedTask;
         }
 
         public Task Snapshot(WsServerMessage message)
         {
+            WriteOrder?.Add(message.Type);
             Snapshots.Add(message);
             return forwardSnapshot?.Invoke(message) ?? Task.CompletedTask;
         }
 
         public Task Prompt(WsServerMessage message)
         {
+            WriteOrder?.Add(message.Type);
             Prompts.Add(message);
-            return Task.CompletedTask;
+            return BeforeFlush?.Invoke() ?? Task.CompletedTask;
         }
 
         public Task Events(WsServerMessage message)
         {
+            WriteOrder?.Add(message.Type);
             AllEventMessages.Add(message);
             if (EventViewer is null || string.Equals(message.PlayerId, EventViewer, StringComparison.OrdinalIgnoreCase))
                 EventMessages.Add(message);
