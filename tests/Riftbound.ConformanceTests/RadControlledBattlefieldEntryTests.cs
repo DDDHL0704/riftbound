@@ -165,7 +165,8 @@ public sealed class RadControlledBattlefieldEntryTests
         await game.Act("P1", new PlayCardCommand("ALLY", "OGN·219/298", [], Destination: "BATTLEFIELD:BF"));
         Assert.Null(game.State.PendingEffectPlay);
         Assert.Equal(controller != "P1", game.State.CardObjects["ALLY"].IsExhausted);
-        Assert.Equal(2, game.State.CardObjects["ALLY"].ObjectGeneration);
+        // CN 354.3: battlefield → banished → chain → battlefield.
+        Assert.Equal(state.CardObjects["ALLY"].ObjectGeneration + 3, game.State.CardObjects["ALLY"].ObjectGeneration);
         Assert.Equal("BF", game.State.ObjectLocations["ALLY"].BattlefieldObjectId);
         await game.Replay();
     }

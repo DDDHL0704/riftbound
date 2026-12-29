@@ -188,7 +188,7 @@ public sealed partial class CoreRuleEngine
                 // Only the player who looked may know that there is something to decide. For everyone else the command goes on as
                 // it does when any other card is seen, and the question waits beside the position that leads to.
                 look ??= new(origin, originalIntent, pending?.Command ?? CaptureRuleChoiceCommand(command), answers, required.Request)
-                    { SharedKeepScope = sharedKeepScope };
+                    { SharedKeepScope = sharedKeepScope, DiscardQueue = frame.DiscardQueue };
                 answers = [.. answers, AnswerTo(required.Request, KeepObservedCard)];
             }
             catch (RuleChoiceRequired required) {

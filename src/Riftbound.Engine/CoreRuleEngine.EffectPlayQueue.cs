@@ -4,7 +4,7 @@ namespace Riftbound.Engine;
 
 public sealed partial class CoreRuleEngine
 {
-    private const string EffectPermanentQueue = "EFFECT_PERMANENTS";
+    internal const string EffectPermanentQueue = "EFFECT_PERMANENTS";
 
     internal static bool IsQueuedEffectPlay(PendingEffectPlayState? play)
         => play?.Parent.DeckPlaySequence is { Kind: EffectPermanentQueue, ParentCompleted: true };

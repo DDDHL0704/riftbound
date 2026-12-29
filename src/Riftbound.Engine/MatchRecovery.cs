@@ -4996,7 +4996,7 @@ public static partial class MatchRecoveryValidator
             && !CoreRuleEngine.ValidMovementDiscardRuneChoice(state, movementRuneChoice)) errors.Add("invalid movement discard rune choice");
         if (state.PendingEffectPlay is { Parent.DeckPlaySequence: not null } deckPending
             && !CoreRuleEngine.ValidDeckPlayPending(state, deckPending))
-            errors.Add(CoreRuleEngine.IsQueuedEffectPlay(deckPending) ? "invalid effect play queue continuation"
+            errors.Add(deckPending.Parent.DeckPlaySequence.Kind == CoreRuleEngine.EffectPermanentQueue ? "invalid effect play queue continuation"
                 : "invalid selected banished deck play continuation");
         if (state.PendingCardChoice is { ChoiceWindow: CoreRuleEngine.DeckPlayChoiceWindow } deckChoice)
         {

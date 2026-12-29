@@ -37,6 +37,36 @@ public sealed class RadNextUnitHasteBattlefieldTests
         await game.Replay();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GrantedHasteAndCubFeeSurviveRecoveryAfterHelpArrives(bool targetAtEntry)
+    {
+        const string help = "SFD·111/221", cub = "SFD·067/221";
+        var game = new Driver(Put(Put(Position(), "HELP", help), "CUB", cub));
+        await Conquer(game);
+        await game.Top();
+        await game.PlayQuoted("P1", new("HELP", help, []));
+        await game.Top();
+        var power = game.State.CardObjects["UNIT"].Power;
+        await game.PlayQuoted("P1", new("CUB", cub, targetAtEntry ? ["UNIT"] : [], Destination: "BATTLEFIELD:BF",
+            OptionalCosts: [HasteOptionalCostNames.HasteReady, "SPEND_POWER:blue:1"]));
+        Assert.False(game.State.CardObjects["CUB"].IsExhausted);
+        Assert.DoesNotContain(game.State.UntilEndOfTurnEffects, m => m.StartsWith(GrantPrefix));
+        Assert.True(Assert.Single(game.State.StackItems).PlayedFromHand);
+        await game.ColdCheckpoint();
+        if (!targetAtEntry)
+        {
+            var target = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            await game.Act("P1", new ChooseCardsCommand(target.ChoiceId, target.ChoiceWindow, ["UNIT"]));
+        }
+        Assert.NotNull(game.State.PriorityPlayerId);
+        await game.ColdCheckpoint();
+        await game.Top();
+        Assert.Equal(power - 2, game.State.CardObjects["UNIT"].Power);
+        await game.Replay();
+    }
+
     [Fact]
     public async Task InvalidPaymentDoesNotConsumeTheNextUnitGrant()
     {

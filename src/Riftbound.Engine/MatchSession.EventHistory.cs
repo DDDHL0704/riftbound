@@ -78,8 +78,21 @@ public sealed partial class MatchSession
         {
             if (!eventHistory.TryGetValue(message.PlayerId, out var history))
                 eventHistory.Add(message.PlayerId, history = []);
-            history.Add(message);
+            // CN 108.7.c, 425.1.a.3: retain the revealed faces, never reusable hand identities from the live question.
+            history.Add(message.Payload is IReadOnlyList<GameEvent> batch && batch.Any(e => e.Kind == "HAND_REVEALED")
+                ? message with { Payload = batch.Select(ForHistory).ToArray() } : message);
         }
+    }
+
+    private static GameEvent ForHistory(GameEvent item)
+    {
+        if (item.Kind != "HAND_REVEALED") return item;
+        var shown = GameEventObjectRefProjector.PublicReveals(item);
+        var refs = item.ObjectRefs ?? [];
+        var faces = refs.Where(r => r.Role == "展示").Select(r => new { cardNo = r.CardNo }).ToArray();
+        return item with {
+            Payload = new Dictionary<string, object?>(item.Payload) { ["cards"] = faces },
+            ObjectRefs = refs.Where(r => !shown.Contains(r.ObjectId)).ToArray() };
     }
 
     // Find the first batch with a step greater than or equal to the requested step.
