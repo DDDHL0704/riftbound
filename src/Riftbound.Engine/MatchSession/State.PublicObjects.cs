@@ -342,7 +342,9 @@ public sealed partial record MatchState
                 var controllerId = string.IsNullOrWhiteSpace(effectiveBattlefieldControllerId)
                     ? null
                     : effectiveBattlefieldControllerId;
-                var contested = occupantControllerIds.Length > 1
+                // CN 190.3.b: losing the last attacker does not end an open duel.
+                var contested = BattlefieldTaskMarkers.ActiveSpellDuelBattlefieldId(state) == battlefieldObjectId
+                    || occupantControllerIds.Length > 1
                     || (occupantControllerIds.Length == 1
                         && (controllerId is null
                             || !string.Equals(controllerId, occupantControllerIds[0], StringComparison.Ordinal)));
