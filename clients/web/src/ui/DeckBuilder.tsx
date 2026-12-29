@@ -94,7 +94,7 @@ export function DeckBuilder({ initial, onClose, onUse }: { initial: CustomDeck; 
     () => printings(cards, (c) => c.category === "英雄单位" && Boolean(legend) && c.hero === legend!.hero, versionKey),
     [cards, legend],
   );
-  const fields = useMemo(() => printings(cards, (c) => c.category === "战场", (c) => c.name).filter((no) => fitsSection("战场", no) && fitsLegend(no, deck.legendCardNo)), [cards, deck.legendCardNo]);
+  const fields = useMemo(() => printings(cards, (c) => c.category === "战场", versionKey).filter((no) => fitsSection("战场", no) && fitsLegend(no, deck.legendCardNo)), [cards, deck.legendCardNo]);
   const runes = useMemo(() => printings(cards, (c) => c.category === "符文", (c) => c.name).filter((no) => fitsLegend(no, deck.legendCardNo)), [cards, deck.legendCardNo]);
   const pool = useMemo(
     () =>
@@ -112,16 +112,11 @@ export function DeckBuilder({ initial, onClose, onUse }: { initial: CustomDeck; 
     [cards, deck.legendCardNo, legend, kind, query, domains],
   );
 
-  // Counts go by card name, as the copy limit does; the limit covers main deck and sideboard together.
   const side = useMemo(() => deck.sideboard ?? [], [deck.sideboard]);
-  const byName = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const no of [...deck.mainDeck, ...side]) m.set(cardName(no), (m.get(cardName(no)) ?? 0) + 1);
-    return m;
-  }, [deck.mainDeck, side, cards]); // eslint-disable-line react-hooks/exhaustive-deps
-  const countIn = (list: string[], no: string) => list.filter((x) => cardName(x) === cardName(no)).length;
-  const countVersion = (list: string[], no: string) => list.filter((x) => versionOf(x) === versionOf(no)).length;
-  const full = (no: string) => (byName.get(cardName(no)) ?? 0) >= copyLimit(no);
+  const countIn = (list: string[], no: string) => list.filter((x) => versionOf(x) === versionOf(no)).length;
+  // The copy limit covers main deck and sideboard together.
+  const inDeck = useMemo(() => new Map(rowsOf([...deck.mainDeck, ...side]).map(({ no, n }) => [versionOf(no), n])), [deck.mainDeck, side, cards]); // eslint-disable-line react-hooks/exhaustive-deps
+  const full = (no: string) => (inDeck.get(versionOf(no)) ?? 0) >= copyLimit(no);
 
   const addMain = (no: string) => {
     if (full(no) || !fitsSection("主牌", no)) return;
@@ -133,10 +128,9 @@ export function DeckBuilder({ initial, onClose, onUse }: { initial: CustomDeck; 
   };
   const removeFrom = (field: "mainDeck" | "runeDeck" | "sideboard", no: string) => {
     const list = [...(deck[field] ?? [])];
-    // Remove the last copy of this card (runes: of this name), but never the champion's required copy.
-    const same = field === "runeDeck" ? (x: string) => cardName(x) === cardName(no) : (x: string) => versionOf(x) === versionOf(no);
+    // Remove the last copy of this card, but never the champion's required copy.
     for (let i = list.length - 1; i >= 0; i--) {
-      if (!same(list[i])) continue;
+      if (versionOf(list[i]) !== versionOf(no)) continue;
       if (field === "mainDeck" && list[i] === deck.championCardNo && list.filter((x) => x === deck.championCardNo).length === 1) continue;
       list.splice(i, 1);
       break;
@@ -172,12 +166,12 @@ export function DeckBuilder({ initial, onClose, onUse }: { initial: CustomDeck; 
   const extraAllowance = extraLegendAllowance(deck);
   const toggleExtraLegend = (no: string) => {
     const has = extraLegends.includes(no);
-    if (!has && (extraLegends.length >= extraAllowance || extraLegends.some((x) => cardName(x) === cardName(no)))) return;
+    if (!has && (extraLegends.length >= extraAllowance || countIn(extraLegends, no) > 0)) return;
     update({ ...deck, additionalLegendCardNos: has ? extraLegends.filter((x) => x !== no) : [...extraLegends, no] });
   };
   // The grid shows one printing per battlefield name; the deck may hold another (a preconstructed or imported list
   // can carry OGN·278/298 where the grid shows 278a), so a tile stands for whichever printing of its name is in.
-  const fieldIn = (no: string) => deck.battlefields.find((x) => x === no || cardName(x) === cardName(no));
+  const fieldIn = (no: string) => deck.battlefields.find((x) => versionOf(x) === versionOf(no));
   const toggleField = (no: string) => {
     const has = fieldIn(no);
     if (!has && deck.battlefields.length >= FIELDS) return;
@@ -289,11 +283,11 @@ export function DeckBuilder({ initial, onClose, onUse }: { initial: CustomDeck; 
               </p>
               <div className="db__grid db__grid--wide">
                 {legends
-                  .filter((no) => cardName(no) !== cardName(deck.legendCardNo))
+                  .filter((no) => versionOf(no) !== versionOf(deck.legendCardNo))
                   .map((no) =>
                     tile(no, {
                       on: extraLegends.includes(no),
-                      dim: !extraLegends.includes(no) && (extraLegends.length >= extraAllowance || extraLegends.some((x) => cardName(x) === cardName(no))),
+                      dim: !extraLegends.includes(no) && (extraLegends.length >= extraAllowance || countIn(extraLegends, no) > 0),
                       onClick: () => toggleExtraLegend(no),
                     }),
                   )}
@@ -337,14 +331,14 @@ export function DeckBuilder({ initial, onClose, onUse }: { initial: CustomDeck; 
                   </button>
                 ))}
                 <span className="muted small">
-                  {tab === "main" ? "点击添加，右键或点「−」移除；同名最多 3 张，备牌也算在内。" : `只在三局两胜和城市赛房间登记，最多 ${SIDEBOARD_MAX} 张，可以和主牌堆一换一。`}
+                  {tab === "main" ? "点击添加，右键或点「−」移除；同一张牌最多 3 张，备牌也算在内。" : `只在三局两胜和城市赛房间登记，最多 ${SIDEBOARD_MAX} 张，可以和主牌堆一换一。`}
                 </span>
               </div>
               <div className="db__grid">
                 {pool.map((no) =>
                   tab === "main"
-                    ? tile(no, { count: countVersion(deck.mainDeck, no), dim: full(no), onClick: () => addMain(no), onMinus: () => removeFrom("mainDeck", no) })
-                    : tile(no, { count: countVersion(side, no), dim: full(no) || side.length >= SIDEBOARD_MAX, onClick: () => addSide(no), onMinus: () => removeFrom("sideboard", no) }),
+                    ? tile(no, { count: countIn(deck.mainDeck, no), dim: full(no), onClick: () => addMain(no), onMinus: () => removeFrom("mainDeck", no) })
+                    : tile(no, { count: countIn(side, no), dim: full(no) || side.length >= SIDEBOARD_MAX, onClick: () => addSide(no), onMinus: () => removeFrom("sideboard", no) }),
                 )}
               </div>
             </>

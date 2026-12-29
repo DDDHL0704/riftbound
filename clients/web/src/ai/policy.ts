@@ -258,6 +258,9 @@ const doesMore = (ctx: Ctx, action: ObjectAction, mode?: string) => /然后，?(
 function actionValue(ctx: Ctx, action: ObjectAction, sel: Selection) {
   const o = ctx.objects[action.sourceObjectId];
   const info = sourceCard(ctx, action);
+  // The unit that gets 破败王者之刃 may be the one destroyed for it: unless something keeps it there, the server takes it all back.
+  const destroyed = [...action.requiredCosts, ...sel.optionalCosts].filter((c) => c.startsWith("DESTROY_FRIENDLY_UNIT:")).map((c) => c.split(":")[1]);
+  if (action.cmdType === "ASSEMBLE_EQUIPMENT" && destroyed.includes(sel.targets[0])) return 0;
   const free = partsOf(action).filter((mode) => mayAimAtNothing(ctx, action, mode));
   if (free.some((mode) => !targetsOf(sel, mode).length && !doesMore(ctx, action, mode))) return 0;
   if (ctx.level === "easy") return action.cmdType === "HIDE_CARD" ? 0.2 : Math.random() + 0.5;
@@ -287,7 +290,7 @@ function actionValue(ctx: Ctx, action: ObjectAction, sel: Selection) {
       return 3;
     case "ASSEMBLE_EQUIPMENT":
       // It keeps its units rather than destroy one for 破败王者之刃.
-      return sel.optionalCosts.some((c) => c.startsWith("DESTROY_FRIENDLY_UNIT:")) ? 0 : 3;
+      return destroyed.length ? 0 : 3;
     case "HIDE_CARD":
       return 1;
     default:

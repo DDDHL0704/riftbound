@@ -220,6 +220,23 @@ test("武装 is moved to another unit by the legend, never put back on its own",
   assert.deepEqual(aims(board(worn("G1"), worn("G2", "G1")), ["G1", "U1"], ["G1", "G2"]), [["U1,G1"], ["U1,G1", "U1,G2"]]);
 });
 
+test("破败王者之刃 never goes on the unit destroyed for it, by either level", () => {
+  const cost = (id) => `DESTROY_FRIENDLY_UNIT:${id}`;
+  const bindings = [["targetObjectId", "selectedTarget"], ["optionalCosts", "selectedOptionalCosts"]].map(([field, source]) => ({ field, source }));
+  const assembles = (byTarget) => {
+    const units = Object.keys(byTarget);
+    const req = {
+      sourceObjectId: "BLADE", targetChoices: list(...units), additionalCostChoices: list(...units.map(cost)), requiredAdditionalCostChoiceCount: 1,
+      additionalCostChoiceIdsByTargetObjectId: Object.fromEntries(units.map((id) => [id, byTarget[id].map(cost)])),
+    };
+    const prompt = { promptId: "p", actionable: true, view: { type: "MAIN_ACTION" }, candidates: [{ action: "ASSEMBLE_EQUIPMENT", enabled: true, label: "装配", commandTemplate: { cmdType: "ASSEMBLE_EQUIPMENT", bindings }, metadata: { sourceRequirements: [req] } }] };
+    return ["normal", "easy"].map((level) => new Set(Array.from({ length: 60 }, () => decide(prompt, snapshot, "甲", level).filter((o) => o.cmd.cmdType === "ASSEMBLE_EQUIPMENT").map((o) => `${o.cmd.targetObjectId} for ${o.cmd.optionalCosts}`)).flat()));
+  };
+  assert.deepEqual(assembles({ U1: ["U1"] }).map((s) => s.size), [0, 0]);
+  const [normal, easy] = assembles({ U1: ["U1", "U2"], U2: ["U1", "U2"] });
+  assert.deepEqual([normal.size, easy.has(`U1 for ${cost("U1")}`), easy.has(`U2 for ${cost("U2")}`)], [0, false, false]);
+});
+
 test("no cost is paid for an ability that would change nothing, by either level", () => {
   /** What the two levels aim an ability of `source` at, over many tries: "" for a use without target, and nothing at all where it is left. */
   const uses = (abilityLabel, position, ids, { source = "SELF", ...more } = {}) => {
