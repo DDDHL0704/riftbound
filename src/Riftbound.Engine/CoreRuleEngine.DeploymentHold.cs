@@ -83,7 +83,7 @@ public sealed partial class CoreRuleEngine
             || !IsObjectOnField(state.PlayerZones, source.ObjectId)) return result with { Events = events };
         var zones = NormalizeZonesForSeats(state);
         var cards = state.CardObjects.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
-        var removal = ResolveFieldDestructions(state, zones, cards, item, new HashSet<string>(),
+        var removal = ResolveFieldDestructions(state, zones, cards, item,
             state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(), state.RunePools, objectLocations: state.ObjectLocations,
             explicitDestroyObjectIds: new HashSet<string> { source.ObjectId }, explicitDestroyReason: "SKILL_EFFECT");
         return result with { PlayerZones = zones, CardObjects = cards, RunePools = removal.RunePools,

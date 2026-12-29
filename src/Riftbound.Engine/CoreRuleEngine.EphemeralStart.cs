@@ -43,7 +43,7 @@ public sealed partial class CoreRuleEngine
             || !IsObjectOnField(state.PlayerZones, source.ObjectId)) return NoopStackResolutionResult(state);
         var zones = NormalizeZonesForSeats(state);
         var cards = state.CardObjects.ToDictionary(e => e.Key, e => e.Value);
-        var removal = ResolveFieldDestructions(state, zones, cards, item, new HashSet<string>(),
+        var removal = ResolveFieldDestructions(state, zones, cards, item,
             state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), state.RunePools,
             objectLocations: state.ObjectLocations, explicitDestroyObjectIds: new HashSet<string> { source.ObjectId },
             explicitDestroyReason: "EPHEMERAL_TURN_START");

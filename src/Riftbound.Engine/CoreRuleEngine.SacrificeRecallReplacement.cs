@@ -50,7 +50,7 @@ public sealed partial class CoreRuleEngine
         var source = cards[option.Target];
         cards[option.Target] = source with { UntilEndOfTurnEffects = source.UntilEndOfTurnEffects
             .Append(cost.TurnMarker).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray() };
-        var nested = ResolveFieldDestructions(state, zones, cards, stack, new HashSet<string>(),
+        var nested = ResolveFieldDestructions(state, zones, cards, stack,
             state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), pools,
             objectLocations: ReconcileObjectLocations(state.ObjectLocations, zones),
             explicitDestroyObjectIds: new HashSet<string> { ally.ObjectId }, explicitDestroyReason: "REQUIRED_COST");

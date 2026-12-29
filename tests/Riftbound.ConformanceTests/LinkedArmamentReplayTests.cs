@@ -103,7 +103,10 @@ public sealed class LinkedArmamentReplayTests
         Assert.Equal(owner, game.State.CardObjects["GEAR"].OwnerId);
         Assert.Equal(before.Mana - 3, game.State.RunePools["P1"].Mana);
         Assert.Equal(before.TotalPower - 1, game.State.RunePools["P1"].TotalPower);
-        Assert.NotNull(Assert.Single(game.State.StackItems).SimpleActivation!.BanishCost);
+        var item = Assert.Single(game.State.StackItems);
+        Assert.NotNull(item.SimpleActivation!.BanishCost);
+        Assert.Empty(item.TargetObjectIds);
+        Assert.Null(item.TargetGenerations);
         await game.Top(); Assert.Null(game.State.PendingEffectPlay); Assert.Empty(game.State.StackItems);
         await game.Replay();
     }

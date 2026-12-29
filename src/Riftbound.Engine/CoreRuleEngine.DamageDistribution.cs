@@ -230,16 +230,16 @@ public sealed partial class CoreRuleEngine
                 StackItems = state.StackItems.Take(state.StackItems.Count - 1).Append(suspended).ToArray() };
         }
         var cards = state.CardObjects.ToDictionary(e => e.Key, e => e.Value); var zones = NormalizeZonesForSeats(state);
-        var events = new List<GameEvent>(); var destroyed = new HashSet<string>(StringComparer.Ordinal);
+        var events = new List<GameEvent>();
         foreach (var assignment in context.Assignments)
         {
             if (!legal.Contains(assignment.TargetObjectId)) continue;
-            var damage = ApplyDamageToCardObject(state, cards, item.ControllerId, assignment.TargetObjectId, assignment.Damage, destroyed,
+            var damage = ApplyDamageToCardObject(state, cards, item.ControllerId, assignment.TargetObjectId, assignment.Damage,
                 state.UntilEndOfTurnEffects.Contains(PreventSpellAndSkillDamageThisTurnEffectId), PreventSpellAndSkillDamageThisTurnEffectId);
             events.Add(new("DAMAGE_APPLIED", "分摊进攻技能伤害", BuildDamagePayload(item.SourceObjectId, assignment.TargetObjectId, damage)));
         }
         var locations = state.ObjectLocations.ToDictionary(e => e.Key, e => e.Value);
-        var cleanup = RunStateBasedCleanupLoop(state, zones, cards, item, state.RunePools, damageTriggeredDestroyTargetObjectIds: destroyed,
+        var cleanup = RunStateBasedCleanupLoop(state, zones, cards, item, state.RunePools,
             objectLocations: locations, destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn);
         events.AddRange(cleanup.Events);
         return result with { PlayerZones = zones, CardObjects = cards, Events = events, RunePools = cleanup.RunePools,

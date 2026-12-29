@@ -77,10 +77,9 @@ public sealed partial class CoreRuleEngine
                 ["trigger"] = TriggerKinds.BattlefieldTurnStartDamageAllUnits,
                 ["sourceObjectIds"] = new[] { item.SourceObjectId }, ["targetObjectIds"] = targets,
                 ["damage"] = context.Damage, ["timing"] = MatchPhases.TurnStart, ["beforeScoring"] = true }) };
-        var destroyed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var id in targets)
         {
-            var damage = ApplyAreaSkillDamage(state, cards, item, id, context.Damage, destroyed);
+            var damage = ApplyAreaSkillDamage(state, cards, item, id, context.Damage);
             var payload = BuildDamagePayload(item.SourceObjectId, id, damage);
             payload["sourceObjectIds"] = new[] { item.SourceObjectId };
             payload["reason"] = TriggerKinds.BattlefieldTurnStartDamageAllUnits;
@@ -88,7 +87,7 @@ public sealed partial class CoreRuleEngine
             events.Add(new("DAMAGE_APPLIED", "战场技能对结算时此处的单位造成伤害", payload));
         }
         var cleanup = RunStateBasedCleanupLoop(state, zones, cards, item, state.RunePools,
-            damageTriggeredDestroyTargetObjectIds: destroyed, objectLocations: locations,
+            objectLocations: locations,
             destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn);
         events.AddRange(cleanup.Events);
         return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards,

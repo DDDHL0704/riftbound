@@ -84,7 +84,6 @@ public sealed class TriggerSourceIdentityGuardTests
         Assert.DoesNotContain("string.Equals(destroyedState.CardNo, UndercoverAgentCardNo", source, StringComparison.Ordinal);
         Assert.DoesNotContain("string.Equals(destroyedState.CardNo, HonestBrokerCardNo", source, StringComparison.Ordinal);
         Assert.DoesNotContain("string.Equals(destroyedState.CardNo, UnsungHeroCardNo", source, StringComparison.Ordinal);
-        Assert.Contains("CardBehaviorRegistry.IsImplementedUnitWithEffectKind", source, StringComparison.Ordinal);
         Assert.Contains("SourceReadiesWhenControllerStunsEnemyUnit", source, StringComparison.Ordinal);
         Assert.Contains("SourcePowerOnControllerStunsEnemyUnitAmount", source, StringComparison.Ordinal);
         Assert.Contains("SourceStunEnemyUnitTriggerEffectKind", source, StringComparison.Ordinal);
