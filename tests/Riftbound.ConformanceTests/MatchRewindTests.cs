@@ -37,7 +37,7 @@ public sealed class MatchRewindTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task RejectedAndUnchangedReadyStayRecordedAcrossRestart(bool rewind)
+    public async Task OnlyRejectedAndStateChangingReadyCommandsAreJournaled(bool rewind)
     {
         var engine = new CoreRuleEngine();
         var journal = new SealedSubmittedOpeningTests.Journal();
@@ -51,52 +51,24 @@ public sealed class MatchRewindTests
         var submit = new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo, deck.MainDeck, deck.RuneDeck, deck.Battlefields);
         foreach (var player in Players) Accepted(await live.SubmitDeckAsync(player, "deck", submit, null, default));
         Accepted(await live.ReadyAsync("alice", "ready", null, default));
-        Assert.Empty(Accepted(await live.ReadyAsync("alice", "second", null, default)).Events);
-        Accepted(await Send(live, "alice", "undo", new UnreadyCommand()));
-        Accepted(await live.ReadyAsync("bob", "ready", null, default));
         var count = journal.Entries.Count;
+        Assert.Empty(Accepted(await live.ReadyAsync("alice", "second", null, default)).Events);
+        Assert.Equal(count, journal.Entries.Count);
+
         live = await Recover(journal, store, engine);
         var retry = await live.ReadyAsync("alice", "missing", null, default);
         Assert.False(retry.Accepted);
         Assert.Equal((rejected.ErrorCode, rejected.ErrorMessage), (retry.ErrorCode, retry.ErrorMessage));
-        var again = Accepted(await live.ReadyAsync("alice", "second", null, default));
-        Assert.True(again.IsDuplicate);
-        Assert.Empty(again.Events);
         Assert.Equal(count, journal.Entries.Count);
-        Assert.Equal(MatchStatuses.Seating, live.Status);
-        Assert.Contains(CommandTypes.Ready, live.PromptFor("alice").EnabledActions());
-        var opened = Accepted(await live.ReadyAsync("alice", "new", null, default));
-        Assert.Equal(MatchStatuses.InProgress, opened.State.Status);
-        if (!rewind)
-        {
-            live = await Recover(journal, store, engine);
-            var repeated = Accepted(await live.ReadyAsync("bob", "ready", null, default));
-            Assert.Empty(repeated.Events);
-            Assert.Equal(MatchStatuses.InProgress, repeated.State.Status);
-        }
-    }
-
-    [Fact]
-    public async Task ReadyWindowCannotAuthorizeSurrenderAcrossTheFirstRewindRequest()
-    {
-        var engine = new CoreRuleEngine();
-        var journal = new SealedSubmittedOpeningTests.Journal();
-        var store = new PlayerStore();
-        IMatchSession live = new MatchSession("opening-concession", engine, journal, store, Room);
-        await OpenConstructed(live);
-        var ready = journal.Entries[^2].Prompts["bob"];
-        var opening = live.PromptFor("bob");
-        Assert.Equal(ready.SnapshotTick, opening.SnapshotTick);
-        var request = await Request(live, "alice", "ask", live.SnapshotFor("alice").RewindTargets!.Last().Step);
-        live = await Recover(journal, store, engine);
-        var stale = await Send(live, "bob", "stale", new SurrenderCommand(), ready);
-        Assert.False(stale.Accepted);
-        Assert.Equal(ErrorCodes.PromptExpired, stale.ErrorCode);
-        Assert.Empty(Accepted(await live.ReadyAsync("bob", "unchanged", null, default)).Events);
-        live = await Recover(journal, store, engine);
-        Assert.Equal(request, live.SnapshotFor("bob").RewindRequest);
-        Assert.True(Accepted(await live.ReadyAsync("bob", "unchanged", null, default)).IsDuplicate);
+        Accepted(await live.ReadyAsync("bob", "ready", null, default));
         Assert.Equal(MatchStatuses.InProgress, live.Status);
+        count = journal.Entries.Count;
+        Assert.Empty(Accepted(await live.ReadyAsync("bob", "in-game", null, default)).Events);
+        Assert.Equal(count, journal.Entries.Count);
+        live = await Recover(journal, store, engine);
+        Assert.Equal(MatchStatuses.InProgress, live.Status);
+        if (!rewind)
+            Assert.Empty(Accepted(await live.ReadyAsync("bob", "ready", null, default)).Events);
     }
 
     [Fact]

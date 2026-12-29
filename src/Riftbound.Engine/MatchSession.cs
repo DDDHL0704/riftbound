@@ -6226,8 +6226,7 @@ public sealed partial class MatchSession : IMatchSession
                     throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "invalid stop-at-every-window setting");
                 SetWindowPreference(command.PlayerId, stop.Enabled);
             }
-            else if (command.Accepted && (command.CommandType != CommandTypes.Ready
-                || command.CompletedEventSequence != command.StartedEventSequence))
+            else if (command.Accepted)
                 NoteOwnStep(command.CommandType, command.PlayerId, command.CompletedTick);
             GameEvent[] events = [];
             if (command.Accepted && restoredState.SessionOptions?.Mode is MatchModes.Ranked or MatchModes.Tournament
@@ -6902,16 +6901,16 @@ public sealed partial class MatchSession : IMatchSession
                 throw new MatchSessionException(ErrorCodes.MatchFinished, "对局已经结束，不能准备。");
             }
 
-            async ValueTask<ResolutionResult> RecordReadyAsync(ResolutionResult outcome)
+            async ValueTask<ResolutionResult> RecordRejectionAsync(ResolutionResult rejection)
             {
                 var recorded = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, "READY", rawCommand,
-                    typedInput, outcome, cancellationToken).ConfigureAwait(false);
+                    typedInput, rejection, cancellationToken).ConfigureAwait(false);
                 intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, recorded);
                 return recorded;
             }
 
             if (TryRejectStalePrompt(state, normalizedPlayerId, rawCommand, out var promptRejection))
-                return await RecordReadyAsync(promptRejection).ConfigureAwait(false);
+                return await RecordRejectionAsync(promptRejection).ConfigureAwait(false);
 
             if (state.Status == MatchStatuses.InProgress)
             {
@@ -6922,14 +6921,16 @@ public sealed partial class MatchSession : IMatchSession
                     [],
                     ResolutionResult.BuildSnapshots(state),
                     ResolutionResult.BuildPrompts(state));
-                return await RecordReadyAsync(current).ConfigureAwait(false);
+                current = ProjectRewindResult(current, rewindFrame, includeTargets: true);
+                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, current);
+                return current;
             }
 
             if (CityOpeningRules.Enabled(state) && !ConstructedSeriesDecks.Enabled(state)
                 && state.CityOpening?.FirstPlayerId is null)
             {
                 var rejected = Rejected(state, "请等待双方登记卡组，确定先后手与随机战场后再完成备牌。", ErrorCodes.PhaseNotAllowed);
-                return await RecordReadyAsync(rejected).ConfigureAwait(false);
+                return await RecordRejectionAsync(rejected).ConfigureAwait(false);
             }
 
             if (!state.PlayerDecklists.ContainsKey(normalizedPlayerId)
@@ -6939,26 +6940,26 @@ public sealed partial class MatchSession : IMatchSession
                     state,
                     "正式卡组房间需要先提交合法卡组才能准备。",
                     ErrorCodes.InvalidDeck);
-                return await RecordReadyAsync(rejected).ConfigureAwait(false);
+                return await RecordRejectionAsync(rejected).ConfigureAwait(false);
             }
 
             if (RoomMatchSeries.Enabled(options) && RoomMatchSeries.Current(state)?.Phase != MatchSeriesPhase.SubmittingDecks)
             {
                 var rejected = Rejected(state, "请先完成先后手选择。", ErrorCodes.PhaseNotAllowed);
-                return await RecordReadyAsync(rejected).ConfigureAwait(false);
+                return await RecordRejectionAsync(rejected).ConfigureAwait(false);
             }
 
             if (ConstructedSeriesDecks.Enabled(state) && ConstructedSeriesDecks.Selected(state, normalizedPlayerId) is null)
             {
                 var rejected = Rejected(state, "请先选择本局战场。", ErrorCodes.PhaseNotAllowed);
-                return await RecordReadyAsync(rejected).ConfigureAwait(false);
+                return await RecordRejectionAsync(rejected).ConfigureAwait(false);
             }
 
             if (ConstructedSeriesDecks.Enabled(state)
                 && CityOpeningRules.MaySideboardInSeries(state) && !ConstructedSeriesDecks.BothSelected(state))
             {
                 var rejected = Rejected(state, "请等待双方选定战场后再准备。", ErrorCodes.PhaseNotAllowed);
-                return await RecordReadyAsync(rejected).ConfigureAwait(false);
+                return await RecordRejectionAsync(rejected).ConfigureAwait(false);
             }
 
             if (options.DeckFormat != OfficialDeckFormat.CoreRules)
@@ -6975,7 +6976,7 @@ public sealed partial class MatchSession : IMatchSession
                             owner != normalizedPlayerId
                                 ? "对手的卡组需要更新。"
                                 : $"卡组需要更新：{string.Join("；", errors)}", ErrorCodes.InvalidDeck);
-                        return await RecordReadyAsync(rejected).ConfigureAwait(false);
+                        return await RecordRejectionAsync(rejected).ConfigureAwait(false);
                     }
                 }
             }
@@ -7044,7 +7045,11 @@ public sealed partial class MatchSession : IMatchSession
                 ResolutionResult.BuildSnapshots(nextState),
                 ResolutionResult.BuildPrompts(nextState));
 
-            return await RecordReadyAsync(result).ConfigureAwait(false);
+            if (events.Count > 0)
+                result = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, "READY", rawCommand, typedInput,
+                    result, cancellationToken).ConfigureAwait(false);
+            intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, result);
+            return result;
         }
         finally
         {

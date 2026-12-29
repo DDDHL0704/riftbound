@@ -8,7 +8,7 @@ public sealed partial class MatchSession
 {
     public bool RewindAllowed => options.RewindAllowed;
 
-    private sealed record RewindPoint(RewindTargetDto Target, MatchState Before,
+    private sealed record RewindPoint(RewindTargetDto Target, MatchState Before, long BeforeTick,
         bool Selectable, string? ActorDescription);
     private sealed record RewindFrame(MatchState State, long TickOffset, RewindRequestDto? Request,
         ImmutableSortedDictionary<long, RewindPoint> Points)
@@ -128,9 +128,7 @@ public sealed partial class MatchSession
             result = result.InCommandOrder();
         var next = rewindFrame;
         var reuseOrdinaryPromptCache = false;
-        // A second READY with a new intent needs a durable receipt, but must not reset clocks or cancel a rewind.
-        var commit = result.Accepted && (commandType != CommandTypes.Ready || result.Events.Count != 0);
-        if (next is not null && commit)
+        if (next is not null && result.Accepted)
         {
             var isControl = IsRewindCommandType(commandType);
             var tickOffset = next.TickOffset + (isControl ? state.Tick + 1 - result.State.Tick : 0);
@@ -153,7 +151,7 @@ public sealed partial class MatchSession
                         ? RewindTargetKinds.UndoRewind
                         : RewindTargetKinds.Action
                 };
-                points = points.Add(step, new RewindPoint(target, state,
+                points = points.Add(step, new RewindPoint(target, state, startedTick,
                     !isControl || commandType == CommandTypes.AcceptRewind, actorDescription));
             }
             reuseOrdinaryPromptCache = !isControl
@@ -168,9 +166,9 @@ public sealed partial class MatchSession
 
         var completedAt = JournalTime.GetTimestamp();
         var recordedAt = JournalTime.GetUtcNow();
-        var (clock, rankedPlayerElapsedTicks) = commit
+        var (clock, rankedPlayerElapsedTicks) = result.Accepted
             ? CompleteClockCommand(result, completedAt, recordedAt)
-            : (matchClock?.Checkpoint, result.Accepted ? matchClock?.RankedPlayerElapsedTicks : null);
+            : (matchClock?.Checkpoint, null);
         var stored = ProjectRewindResult(result, next, includeTargets: false);
         var eventMessages = BuildEventMessages(commandType, stored, startedSequence + 1);
         stored = stored with { Snapshots = WithClock(stored.Snapshots, clock) };
@@ -186,7 +184,7 @@ public sealed partial class MatchSession
             },
             cancellationToken).ConfigureAwait(false);
 
-        if (commit)
+        if (result.Accepted)
         {
             // Commit the history alongside the in-memory state, after the journal write succeeds.
             RecordEventMessages(eventMessages, result.State);
