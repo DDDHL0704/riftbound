@@ -5486,7 +5486,7 @@ internal static partial class ActionPromptBuilder
 
         if (string.Equals(requirement.AbilityId, P4ActivatedAbilityCatalog.GatekeeperMaduliMoveAbilityId, StringComparison.Ordinal))
         {
-            view["targetScope"] = "enemy-controlled-battlefield-with-lower-enemy-unit-power";
+            view["targetScope"] = "enemy-controlled-battlefield";
             view["movePolicy"] = "move-source-to-target-battlefield";
             view["timingPolicy"] = "open-main-representative";
             view["stackPolicy"] = "ordinary-stack-item-before-move";

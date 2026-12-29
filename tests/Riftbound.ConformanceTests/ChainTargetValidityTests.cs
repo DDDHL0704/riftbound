@@ -90,7 +90,24 @@ public sealed class ChainTargetValidityTests
 
     // 守门者马杜里 UNL-144：「如果我的战力大于一处敌方控制的战场上所有敌方单位的战力总和」
     [Fact]
-    public async Task MaduliMarksABattlefieldThatIsNoLongerWeaker()
+    public async Task MaduliCanActivateAtParityAndMoveAfterAResponse()
+    {
+        var state = Put(Put(Create(), "MADULI", "UNL-144/219", "P1", "BASE"), "MIGHT", Might, "P1", "HAND");
+        state = Put(state, "GUARD", Vanguard, "P2", "BATTLEFIELD", "OTHER");
+        foreach (var id in new[] { "ONE", "TWO" })
+            state = Put(state, id, "OGN·096/298", "P2", "BATTLEFIELD", "OTHER");
+        var game = new Driver(state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) {
+            ["P1"] = new(5, 0, new Dictionary<string, int> { [RuneTrait.Purple] = 1 }) } });
+        await game.Act("P1", new ActivateAbilityCommand("MADULI", P4ActivatedAbilityCatalog.GatekeeperMaduliMoveAbilityId, ["OTHER"], []));
+        AssertMarked(game.State, "MADULI", true);
+        await Answer(game, "P1", "MIGHT", Might, "MADULI");
+        await game.Top();
+        Assert.Equal("OTHER", game.State.ObjectLocations["MADULI"].BattlefieldObjectId);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task MaduliKeepsALegalTargetWhenEnemyPowerRises()
     {
         var initial = Put(Put(Put(Create(), "MADULI", "UNL-144/219", "P1", "BASE"),
             "GUARD", Vanguard, "P2", "BATTLEFIELD", "OTHER"), "MIGHT", Might, "P2", "HAND");
@@ -99,7 +116,7 @@ public sealed class ChainTargetValidityTests
         await game.Act("P1", new ActivateAbilityCommand("MADULI", P4ActivatedAbilityCatalog.GatekeeperMaduliMoveAbilityId, ["OTHER"], []));
         AssertMarked(game.State, "MADULI", true);
         await Answer(game, "P2", "MIGHT", Might, "GUARD");
-        AssertMarked(game.State, "MADULI", false);
+        AssertMarked(game.State, "MADULI", true);
         await game.Top();
         Assert.Contains("MADULI", game.State.PlayerZones["P1"].Base);
         await game.Replay();
