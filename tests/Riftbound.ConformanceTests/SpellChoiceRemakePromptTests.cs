@@ -42,6 +42,56 @@ public sealed class SpellChoiceRemakePromptTests
     }
 
     [Fact]
+    public async Task AResumedDraftIsOnlyInTheChoosersLivePromptNotTheBaselineOrReport()
+    {
+        var game = await Open(Position(Strength), Strength, ["ALLY"]);
+        await Edit(game, "TARGET", 0, "ENEMY");
+        var storage = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var saved = JsonSerializer.SerializeToElement(game.State, storage).Deserialize<MatchState>(storage)!;
+        var resumed = Assert.IsType<MatchState>(ResumedMatchState.In("NEW-ROOM", saved));
+        var room = await new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance)
+            .CreateDevelopmentResumeAsync(resumed.RoomId, resumed, default);
+
+        // The resume baseline serializes each player's rebuilt prompt with the web JSON defaults.
+        var baseline = ResolutionResult.BuildPrompts(resumed)["P2"];
+        Assert.NotNull(baseline.SpellChoiceRemake);
+        Assert.False(JsonSerializer.SerializeToElement(baseline, storage).TryGetProperty("spellChoiceRemake", out _));
+        var wire = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        PromptWireProjection.Configure(wire);
+        var report = await room.CaptureIssuePromptAsync("P2", default);
+        Assert.NotNull(report);
+        Assert.Null(report.Value.Prompt.SpellChoiceRemake);
+        Assert.False(JsonSerializer.SerializeToElement(report.Value.Prompt, wire).TryGetProperty("spellChoiceRemake", out _));
+        var live = JsonSerializer.SerializeToElement(room.PromptFor("P2"), wire).GetProperty("spellChoiceRemake");
+        Assert.Equal("ENEMY", live.GetProperty("executions")[0].GetProperty("targetObjectIds")[0].GetString());
+    }
+
+    [Fact]
+    public async Task AlphaStrikeUsesTheNewAttackersMightForConfirmationAndDamage()
+    {
+        const string alpha = AlphaStrikeReflexiveExperienceTests.Alpha;
+        var state = AlphaStrikeReflexiveExperienceTests.Position(power: 4, enemies: 1);
+        state = Put(state, "FIELD", "OGN·219/298", "P1", "BATTLEFIELD", "BF");
+        state = Put(state, "ATTACKER", "OGN·175/298", "P2", "BASE");
+        state = Put(state, "REVERSAL", Reversal, "P2", "HAND");
+        var game = await Open(state, alpha, ["SOURCE", "E0"]);
+        await Edit(game, "TARGET", 0, "ATTACKER");
+        await Edit(game, "TARGET", 1, "FIELD");
+        var draft = await Question(game);
+        Assert.Equal([true, true], Assert.Single(draft.Executions).TargetLegal);
+        Assert.Contains("CONFIRM", draft.OptionsById.Keys);
+        await Answer(game, "CONFIRM");
+        Assert.Equal(["ATTACKER", "FIELD"], Assert.Single(game.State.StackItems).TargetObjectIds);
+        await game.Top();
+        var damage = Assert.Single(game.Events(), e => e.Event.Kind == "DAMAGE_APPLIED").Event.Payload;
+        Assert.Equal("ATTACKER", damage["damageSourceObjectId"]);
+        Assert.Equal("FIELD", damage["targetObjectId"]);
+        Assert.Equal(3, damage["damage"]);
+        Assert.Equal(3, game.State.CardObjects["FIELD"].Damage);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
     public async Task RemovingTheFirstPiercingLightTargetRechecksTheNewFirstSlot()
     {
         const string light = "SFD·023/221";

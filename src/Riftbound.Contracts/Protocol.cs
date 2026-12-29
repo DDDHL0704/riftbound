@@ -978,7 +978,8 @@ public sealed record ActionPromptDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ActionPromptInspectionDto? Inspection = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ActionPromptServerFlowDto? ServerFlow = null)
 {
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    // Only the live chooser's hub prompt opts in. Saved prompts and exports omit the draft.
+    [JsonIgnore]
     public SpellChoiceRemakeDto? SpellChoiceRemake { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -991,7 +992,7 @@ public sealed record ActionPromptDto(
 public sealed record SpellChoiceRemakeDto(string StackItemId, IReadOnlyList<SpellChoiceExecutionDto> Executions,
     IReadOnlyDictionary<string, SpellChoiceRemakeOptionDto> OptionsById);
 
-public sealed record SpellChoiceExecutionDto(string EffectKind, IReadOnlyList<string?> TargetObjectIds,
+public sealed record SpellChoiceExecutionDto(string EffectKind, int ResolutionOrder, IReadOnlyList<string?> TargetObjectIds,
     IReadOnlyList<bool> TargetLegal, string Destination, bool DestinationLegal,
     IReadOnlyList<string> MovementDestinations, IReadOnlyList<bool> MovementDestinationLegal);
 

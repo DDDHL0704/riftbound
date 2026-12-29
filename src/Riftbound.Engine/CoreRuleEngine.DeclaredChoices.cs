@@ -69,6 +69,9 @@ public sealed partial class CoreRuleEngine
         }
         if (spell.ModeExecutions is not null && IsDeferredDeckChoice(behavior))
             return targets.Count == 0 && execution.TargetGenerations.Count == 0;
+        // 分伤的战力来源属于本次执行。与结算一样，同时绑定这份草稿的目标编号和代次。
+        if (behavior.DamageDistributionUsesFirstTargetMight)
+            spell = spell with { TargetObjectIds = targets, TargetGenerations = execution.TargetGenerations };
         return HasLegalDeclaredTargets(state, spell.ControllerId, spell.SourceObjectId, behavior, targets,
                 PlayCardTargetScopeForBehavior(behavior), spell, position, group)
             && selected.All(id => PermanentPlayHereTargetAllowed(state, spell, behavior, id));

@@ -235,7 +235,7 @@ public sealed class RebuttalRulesTests
         var initial=Position(spell);var s=await Open(initial,spell,targets:["R-TARGET"],costs:["ECHO"]);
         s=await Choose(s,"PAY:ANY");
         var draft = ResolutionResult.BuildPrompts(s)["P2"].SpellChoiceRemake!;
-        Assert.Equal(2, draft.Executions.Count);
+        Assert.Equal([0, 1], draft.Executions.Select(e => e.ResolutionOrder));
         var edit = Assert.Single(draft.OptionsById, p => p.Value == new SpellChoiceRemakeOptionDto("TARGET", 1, 0, "R-OTHER"));
         Assert.Equal(Option(s,"第 2 次","重选目标 1 为","（R-OTHER）"), edit.Key);
         s=await Choose(s,edit.Key);

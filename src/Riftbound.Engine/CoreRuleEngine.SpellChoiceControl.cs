@@ -237,15 +237,38 @@ public sealed partial class CoreRuleEngine
             var selected = RuleChoices.Value!.Choose(spell.ControllerId, reason, options, kind: "SPELL_CHOICE_REMAKE",
                 preview: state, privateReason: reason + "当前选择：" + string.Join("；", current),
                 spellChoiceRemake: details is null ? null : new(spell.StackItemId,
-                    executions.Select(e => RemadeExecutionPrompt(state, spell, e)).ToArray(), details));
+                    RemadeExecutionPrompts(state, spell, executions), details));
             if (selected == "KEEP_ALL") return spell;
             if (selected == "CONFIRM") { remade = true; return ApplyRemadeExecutions(state, spell, executions); }
             var edit = edits[selected]; executions[edit.Index] = edit.Execution;
         }
     }
 
+    // 158.1、359.3.d：每组按印刷顺序结算。草稿允许临时重复模式，位置仍各自保留到确认。
+    private static IEnumerable<(int Index, string Mode)> OrderedRemadeModes(SpellModeSetSpec spec,
+        IReadOnlyList<SpellExecutionState> executions)
+    {
+        foreach (var batch in Enumerable.Range(0, executions.Count).Chunk(spec.RequiredModes))
+            foreach (var mode in spec.Modes)
+                foreach (var index in batch)
+                    if (executions[index].EffectKind == mode.EffectKind) yield return (index, mode.Mode);
+    }
+
+    private static SpellChoiceExecutionDto[] RemadeExecutionPrompts(MatchState state, StackItemState spell,
+        IReadOnlyList<SpellExecutionState> executions)
+    {
+        var order = Enumerable.Range(0, executions.Count).ToArray();
+        if (spell.ModeExecutions is not null && CardBehaviorRegistry.TryGetByCardNo(spell.CardNo!, out var root)
+            && root.SpellModes is { } spec)
+        {
+            var next = 0;
+            foreach (var mode in OrderedRemadeModes(spec, executions)) order[mode.Index] = next++;
+        }
+        return executions.Select((e, i) => RemadeExecutionPrompt(state, spell, e, order[i])).ToArray();
+    }
+
     private static SpellChoiceExecutionDto RemadeExecutionPrompt(MatchState state, StackItemState spell,
-        SpellExecutionState execution)
+        SpellExecutionState execution, int resolutionOrder)
     {
         var behavior = RemadeDefinition(spell, execution);
         var targets = execution.TargetObjectIds;
@@ -261,7 +284,7 @@ public sealed partial class CoreRuleEngine
             if (!legal[index]) group.RemoveAt(group.Count - 1);
         }
         var moves = execution.MovementDestinations ?? [];
-        return new(execution.EffectKind, visible, legal, execution.Destination,
+        return new(execution.EffectKind, resolutionOrder, visible, legal, execution.Destination,
             behavior is not null && RemadeDestinationAllowed(state, spell, execution, behavior), moves,
             moves.Select((destination, index) => behavior?.MovesTargetsSequentially == true
                 && IsSequentialMovementDestinationAllowed(state, spell.ControllerId, targets, index, destination)).ToArray());
@@ -332,9 +355,8 @@ public sealed partial class CoreRuleEngine
         if (spell.ModeExecutions is not null && CardBehaviorRegistry.TryGetByCardNo(spell.CardNo!, out var root)
             && root.SpellModes is { } spec)
         {
-            var modes = executions.Chunk(spec.RequiredModes).SelectMany(group => spec.Modes
-                .Where(mode => group.Any(e => e.EffectKind == mode.EffectKind))
-                .Select(mode => new DeclaredSpellMode(mode.Mode, group.Single(e => e.EffectKind == mode.EffectKind)))).ToArray();
+            var modes = OrderedRemadeModes(spec, executions)
+                .Select(mode => new DeclaredSpellMode(mode.Mode, executions[mode.Index])).ToArray();
             var firstGroup = modes.Take(spec.RequiredModes).ToArray();
             return spell with { EffectKind = root.EffectKind, ModeExecutions = modes, CompletedModeExecutions = 0,
                 TargetObjectIds = firstGroup.SelectMany(m => m.Execution.TargetObjectIds).ToArray(),

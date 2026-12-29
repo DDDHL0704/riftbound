@@ -185,13 +185,9 @@ public sealed partial class MatchSession
         var stored = ProjectRewindResult(result, next, includeSummary: false);
         var eventMessages = BuildEventMessages(commandType, stored, startedSequence + 1);
         stored = stored with { Snapshots = WithClock(stored.Snapshots, clock) };
-        // The chooser's draft can be rebuilt from the rule-choice checkpoint after a restart.
-        var journalPrompts = stored.State.PendingRuleChoice?.Request.Kind == "SPELL_CHOICE_REMAKE"
-            ? stored.Prompts.ToDictionary(p => p.Key, p => p.Value with { SpellChoiceRemake = null })
-            : stored.Prompts;
         await journal.RecordAsync(new MatchJournalEntry(RoomId, playerId, intentId, commandType, raw,
             startedTick, stored.ServerTick, startedSequence, completedSequence, stored.Accepted, stored.ErrorMessage,
-            stored.State, stored.Events, stored.Snapshots, journalPrompts, recordedAt)
+            stored.State, stored.Events, stored.Snapshots, stored.Prompts, recordedAt)
             {
                 OpeningSeed = openingSeed,
                 ErrorCode = stored.ErrorCode,
