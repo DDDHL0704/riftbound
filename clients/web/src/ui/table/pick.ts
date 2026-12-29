@@ -398,15 +398,19 @@ function paidOptions(pick: Chosen, step: ActionStep | undefined): Choice[] | nul
 }
 
 /**
- * What still goes with the answers so far where an assembly destroys a unit (破败王者之刃): never the one that gets the equipment,
- * so the only unit there is to destroy cannot get it either. Null for anything else.
+ * What still goes with the answers so far where the target decides what may pay: the server lists the costs of each. The
+ * unit 被遗忘的路标 moves is not the one exhausted for it; the one that gets 破败王者之刃 may be the one destroyed for it, where
+ * something can keep it there. Null when it lists none.
  */
-function assemblyOptions({ action, sel }: Chosen, step: ActionStep | undefined): Choice[] | null {
-  const { additionalCostChoices: costs = [], requiredAdditionalCostChoiceCount: count = 0 }: { additionalCostChoices?: Choice[]; requiredAdditionalCostChoiceCount?: number } = action.requirement ?? {};
-  if (action.cmdType !== "ASSEMBLE_EQUIPMENT" || !count || !step) return null;
-  const others = (unit: string) => costs.filter((c) => !choiceObjectIds(c).includes(unit));
-  return step.role === "cost" ? others(sel.targets[0]) : step.choices.filter((c) => others(c.id).length >= count);
+function costOptions({ action, sel }: Chosen, step: ActionStep | undefined): Choice[] | null {
+  const byTarget: Record<string, string[]> | undefined = action.requirement?.additionalCostChoiceIdsByTargetObjectId;
+  if (!byTarget || (step?.role !== "target" && step?.role !== "cost")) return null;
+  if (step.role === "cost") return step.choices.filter((c) => byTarget[sel.targets[0]]?.includes(c.id));
+  return step.choices.filter((c) => byTarget[c.id]?.length > 0);
 }
+
+/** The first target says how many there may be in all (阿尔法突袭: the unit, and one for each point of its might). */
+const takesNoMore = ({ action, sel }: Chosen) => sel.targets.length >= (action.requirement?.maxTargetCountByFirstTargetObjectId?.[sel.targets[0]] ?? Infinity);
 
 /**
  * What still goes with the units chosen so far where a play takes any number of them together: those of one player, with no
@@ -438,8 +442,8 @@ function pairedTargets(req: Record<string, any> | undefined): string[][] | undef
  * whatever earlier steps were left out. Null when the step is no plain target step or the server lists nothing:
  * an empty list means the targets constrain nothing between them (星落 may hit any unit twice); a play is
  * only offered when it has a legal target, so empty never means "none". A target tied to the cost that pays for it,
- * and that cost, go by what pairs with the other instead, and units taken together by what they come to. An echo takes any
- * effect left for it.
+ * and that cost, go by what pairs with the other instead, and units taken together by what they come to. None is left once
+ * there are as many as the first allows. An echo takes any effect left for it.
  */
 export function targetOptions(pick: Chosen, step: ActionStep | undefined): { choices: Choice[]; canSkip: boolean } | null {
   if (step?.role === "effect") {
@@ -447,7 +451,8 @@ export function targetOptions(pick: Chosen, step: ActionStep | undefined): { cho
     return { choices: step.choices.filter((c) => left.some((p) => p.key === c.id)), canSkip: false };
   }
   const { action, sel } = chosenFor(pick, step);
-  const paired = paidOptions({ action, sel }, step) ?? assemblyOptions({ action, sel }, step) ?? groupOptions({ action, sel }, step);
+  if (step?.role === "target" && !step.mode && takesNoMore({ action, sel })) return { choices: [], canSkip: true };
+  const paired = paidOptions({ action, sel }, step) ?? costOptions({ action, sel }, step) ?? groupOptions({ action, sel }, step);
   if (paired) return { choices: paired, canSkip: !step?.required };
   const listed: string[][] | undefined = action.requirement?.legalTargetSelections ?? pairedTargets(action.requirement);
   if (step?.role !== "target" || step.mode || !Array.isArray(listed) || !listed.length) return null;

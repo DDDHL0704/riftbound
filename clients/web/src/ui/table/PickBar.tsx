@@ -6,6 +6,7 @@ import { cardInfo, cardName, paymentChoiceLabel } from "../../game/cards";
 import { namePlayers } from "../../game/players";
 import type { Choice, GameObject } from "../../game/types";
 import { client } from "../../net/client";
+import { LenderBadge } from "./ActionMenu";
 import { barPlaces, choosePlace, strayClicks, thingsToPick, type Place } from "./barSpot";
 import type { PointedLink } from "./hooks";
 import { Coach, useFirstTip } from "../Guide";
@@ -267,7 +268,10 @@ export function PickBar({ pick, cardNo, step, choices, otherActions, onOtherActi
       <div className="pickbar__body">
         <p className="pickbar__title">
           <strong>{info?.name ?? cardName(cardNo)}</strong>
-          <span>{pick.action.label}</span>
+          <span>
+            {pick.action.label}
+            <LenderBadge action={pick.action} badges={badges} />
+          </span>
           {pickDetail(pick) && <em className="pickbar__detail">{pickDetail(pick)}</em>}
         </p>
         {!moving && (pick.action.steps.length > 1 || pick.step > 0) ? (
@@ -309,6 +313,7 @@ export function PickBar({ pick, cardNo, step, choices, otherActions, onOtherActi
                 {otherActions.map((a) => (
                   <button key={a.key} className="chip chip--quiet" onClick={() => onOtherAction(a)}>
                     {a.label}
+                    <LenderBadge action={a} badges={badges} />
                     {a.detail && <span className="chip__cost">{a.detail}</span>}
                   </button>
                 ))}
