@@ -32,4 +32,38 @@ public sealed class DuelContestSnapshotTests
             }
         }
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FocusStillPermitsSwiftResourceAfterTheOnlyAttackerFlashesHome(bool defended)
+    {
+        var state = DuelBecomesBattleTests.Position();
+        if (defended) state = Put(state, "GUARD", "OGN·219/298", "P2", "BATTLEFIELD", "OTHER");
+        state = Put(state, "MALZ", "OGN·113/298", "P1", "BASE");
+        var game = new Driver(Put(state, "BLINK", "OGS·011/024", "P1", "HAND"));
+        await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:OTHER", []));
+        await game.Act("P1", new PlayCardCommand("BLINK", "OGS·011/024", ["ALLY"]));
+        await DuelBecomesBattleTests.Settle(game);
+        if (game.State.FocusPlayerId == "P2") await game.Act("P2", new PassFocusCommand());
+        Assert.Equal("P1", game.State.FocusPlayerId);
+        Assert.True(game.State.BattlefieldStates["OTHER"].Contested);
+        if (!defended)
+        {
+            Assert.Empty(game.State.BattlefieldStates["OTHER"].OccupantControllerIds);
+            Assert.DoesNotContain(game.State.PendingTaskQueue.Tasks, t => t.Kind == "START_BATTLE");
+        }
+        var action = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Enabled && c.Action == CommandTypes.ActivateAbility);
+        var sources = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(action.Metadata!["sourceRequirements"]);
+        var row = Assert.Single(sources, r => Equals(r["sourceObjectId"], "MALZ"));
+        var targets = Assert.IsAssignableFrom<IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>>>(row["targetChoicesByIndex"]);
+        Assert.Contains(targets.Values.SelectMany(t => t), t => t.Id == "ALLY");
+        var power = game.State.RunePools["P1"].TotalPower;
+        await game.Act("P1", new ActivateAbilityCommand("MALZ", P4ActivatedAbilityCatalog.MalzaharResourceAbilityId, ["ALLY"]));
+        Assert.Equal(power + 2, game.State.RunePools["P1"].TotalPower);
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
+        Assert.True(game.State.BattlefieldStates["OTHER"].Contested);
+        await DuelBecomesBattleTests.PassTheFocus(game);
+        Assert.False(game.State.BattlefieldStates["OTHER"].Contested);
+    }
 }
