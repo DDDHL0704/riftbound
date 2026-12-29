@@ -153,6 +153,9 @@ public sealed partial class CoreRuleEngine
         var item = new StackItemState($"STACK-{playTick}-{id}", player, id, behavior.EffectKind,
             behavior.CardNo, [], behavior.DamageAmount, 1, [], destination: destination,
             timingContext: StackTimingContextForNewStackItem(state)) { PlayedFromHand = true };
+        // CN 805.2: the replacement is still a play from hand, so ask before entry consumes the grant.
+        if (HasNextUnitHasteGrant(state, player) && ChooseUnitHaste(state, player, card, zones, cards, pools, events))
+            item = item with { OptionalCosts = [HasteOptionalCostNames.HasteReady] };
         // The card moves straight from hand to the field. Only actual discards
         // publish discard observations or advance the card into the graveyard.
         var hand = zones[player];

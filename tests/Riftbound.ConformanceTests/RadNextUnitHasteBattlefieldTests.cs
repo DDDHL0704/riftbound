@@ -279,4 +279,34 @@ public sealed class RadNextUnitHasteBattlefieldTests
             [id] = OfficialGarenConquestBattlefieldCountTests.Printed(id, no, "P1") } };
         return RadUnitEffectTestFixture.Place(state, id, "P1", "HAND");
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DiscardReplacementOffersTheNextUnitsHasteBeforeEntry(bool pay)
+    {
+        var state = Put(Put(Position(), "REWIND", "OGN·201/298"), "CHOMPERS", "OGN·006/298");
+        state = TriggerPowerRecyclePaymentTests.Pool(state, new(12, 2, new Dictionary<string, int> { [RuneTrait.Red] = 2 }));
+        var game = new Driver(state);
+        await Conquer(game);
+        await game.Top();
+        await game.PlayQuoted("P1", new("REWIND", "OGN·201/298", []));
+        await game.Top();
+        await Choose("PAY_RED");
+        await game.PlaceTokensInBase();
+        await game.ColdCheckpoint();
+        var haste = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice);
+        Assert.Contains(haste.Request.Options, option => option.Id == "PAY:TRAIT:" + RuneTrait.Red);
+        Assert.DoesNotContain("嚼火者", CanonicalJson.Serialize(game.PromptFor("P2")));
+        Assert.DoesNotContain("CHOMPERS", CanonicalJson.Serialize(game.SnapshotFor("P2")));
+        await Choose(pay ? "PAY:TRAIT:" + RuneTrait.Red : "DECLINE");
+        Assert.Contains("CHOMPERS", game.State.PlayerZones["P1"].Base);
+        Assert.Equal(!pay, game.State.CardObjects["CHOMPERS"].IsExhausted);
+        Assert.DoesNotContain(game.State.UntilEndOfTurnEffects, marker => marker.StartsWith(GrantPrefix));
+        Assert.Equal(pay ? 8 : 9, game.State.RunePools["P1"].Mana);
+        Assert.Equal(pay ? 0 : 1, game.State.RunePools["P1"].PowerByTrait.GetValueOrDefault(RuneTrait.Red));
+        await game.Replay();
+
+        Task Choose(string id) => game.Act("P1", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", [id]));
+    }
 }
