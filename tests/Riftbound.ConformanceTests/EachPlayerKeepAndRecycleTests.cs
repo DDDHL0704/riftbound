@@ -71,6 +71,33 @@ public sealed class EachPlayerKeepAndRecycleTests
         await game.Replay();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task IdenticalFirstQuestionKeepsTheSavedScopeForEquipment(bool legacy)
+    {
+        var state = Position(3);
+        for (var i = 0; i < 3; i++)
+            state = RadUnitEffectTestFixture.Place(state, "P2-U" + i, "P2", "GRAVEYARD");
+        var game = new Driver(state);
+        await game.Act("P1", new PlayCardCommand("UNIT", Judgment, []));
+        await game.Top();
+        var pending = game.State.PendingRuleChoice!;
+        Assert.Equal(3, pending.Request.Options.Count);
+        // 旧存档没有范围标记。双方的首问相同，等到装备才会分出范围。
+        var saved = legacy ? game.State with { PendingRuleChoice = new(pending.Origin, pending.Intent,
+            pending.Command, pending.Answers, pending.Request) } : game.State;
+        var resumed = new Driver(Assert.IsType<MatchState>(ResumedMatchState.In("resume-judgment", saved)));
+        await Choose(resumed, "P1-U0");
+        await Choose(resumed, "P1-U1");
+        var gear = resumed.State.PendingRuleChoice!.Request;
+        Assert.Equal("KEEP_TWO_EQUIPMENT", gear.Kind);
+        Assert.Equal(legacy ? 3 : 6, gear.Options.Count);
+        await resumed.ColdCheckpoint();
+        await KeepFirstTwo(resumed);
+        await resumed.Replay();
+    }
+
     [Fact]
     public async Task LegacyThirdCategoryResumesWithOnlyTheChoosersOwnRunes()
     {
@@ -90,10 +117,11 @@ public sealed class EachPlayerKeepAndRecycleTests
             await Choose(game, id);
         }
         var pending = game.State.PendingRuleChoice!;
-        var saved = game.State with { PendingRuleChoice = pending with { Answers = answers, Request = Own(pending.Request) } };
+        var saved = game.State with { PendingRuleChoice = new(pending.Origin, pending.Intent, pending.Command, answers, Own(pending.Request)) };
         Assert.True(CoreRuleEngine.ValidRuleChoice(saved));
         var resumed = new Driver(Assert.IsType<MatchState>(ResumedMatchState.In("old-judgment", saved)));
         Assert.Equal(3, resumed.State.PendingRuleChoice!.Request.Options.Count);
+        Assert.False(resumed.SnapshotFor("P2").Timing.ContainsKey("publicRuleChoices"));
         await Choose(resumed, "P1-R0");
         await resumed.ColdCheckpoint();
         Assert.Equal(["P1-R1", "P1-R2"], resumed.State.PendingRuleChoice!.Request.Options.Select(o => o.Id));
@@ -123,6 +151,17 @@ public sealed class EachPlayerKeepAndRecycleTests
                 Assert.Equal(id, selected.Payload["objectId"]);
                 Assert.Equal(CoreRuleEngine.DeckChoiceLabel(game.State, id), selected.Payload["cardName"]);
                 var otherPlayer = player == "P1" ? "P2" : "P1";
+                foreach (var viewer in new string?[] { null, otherPlayer })
+                {
+                    var frame = ResolutionResult.BuildViewingFrame(game.State, [selected], 1, game.State.Tick, selfPlayerId: viewer);
+                    var shown = Assert.Single(frame.Events);
+                    Assert.Equal(selected.Kind, shown.Kind);
+                    Assert.Equal(selected.Description, shown.Description);
+                    foreach (var field in new[] { "playerId", "kind", "objectId", "cardName" })
+                        Assert.Equal(selected.Payload[field], shown.Payload[field]);
+                    Assert.Equal(JsonSerializer.Serialize(game.SnapshotFor(otherPlayer).Timing["publicRuleChoices"]),
+                        JsonSerializer.Serialize(frame.Snapshot!.Timing["publicRuleChoices"]));
+                }
                 foreach (var view in new[] { game.SnapshotFor(otherPlayer), ResolutionResult.BuildSpectatorSnapshot(game.State) })
                 {
                     var choices = JsonSerializer.SerializeToElement(view.Timing["publicRuleChoices"]);

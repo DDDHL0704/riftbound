@@ -12,7 +12,7 @@ public sealed partial class CoreRuleEngine
     // What the accepted commands so far have made public of a command that is still being decided. Kept is every event up to
     // the position beside the latest private look; the first ResourcesBefore steps are among them.
     private sealed record PublishedRuleChoice(IReadOnlyList<RuleChoiceResourceStep> Resources,
-        IReadOnlyList<GameEvent>? Kept = null, int ResourcesBefore = 0, bool LegacyKeepScope = false);
+        IReadOnlyList<GameEvent>? Kept = null, int ResourcesBefore = 0);
 
     // Where the command leads once everything found is kept. Without a result it stops there at a choice that all may know of.
     private sealed record KeptLook(MatchState State, ResolutionResult? Result, RuleChoiceContinuation? Stop, int ResourcesBefore);

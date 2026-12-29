@@ -94,6 +94,27 @@ public sealed class VenFinalDuelTests
         await Choose(game, "ALLY"); await Choose(game, "ENEMY"); Assert.Empty(game.State.StackItems); await game.Replay();
     }
 
+    [Fact]
+    public async Task LastSurvivorChoiceCanStartABattleAndResumeAtItsRecordedRoles()
+    {
+        var state = RadUnitEffectTestFixture.Place(Position(), "ENEMY", "P2", "BATTLEFIELD", "OTHER");
+        var game = new Driver(AttackDamageDistributionTests.Spell(state, "HUNT", BanishEffectPlayTests.Hunt, "P1"));
+        await game.Act("P1", new PlayCardCommand("UNIT", "VEN·090", []));
+        if (game.State.PriorityPlayerId == "P2") await game.Act("P2", new PassPriorityCommand());
+        await game.Act("P1", new PlayCardCommand("HUNT", BanishEffectPlayTests.Hunt, ["ALLY"]));
+        await game.Top();
+        await game.Act("P1", new PlayCardCommand("ALLY", "OGN·219/298", [], Destination: "BATTLEFIELD:OTHER"));
+        await game.Top();
+        await Choose(game, "ALLY");
+        await Choose(game, "ENEMY");
+        var batch = game.Events().Where(e => e.Tick == game.State.Tick).ToArray();
+        Assert.Equal("RULE_CHOICE_SELECTED", batch[0].Event.Kind);
+        Assert.Contains(batch, e => e.Event.Kind == "BATTLE_ROLES_ESTABLISHED");
+        Assert.True(game.State.BattleState.IsActive);
+        await game.ColdCheckpoint();
+        await game.Replay();
+    }
+
     private static MatchState Position() => VenUnitEntryBasicTests.Position("VEN·090");
     private static MatchState AddUnit(MatchState state, string id, string player, string field)
         => state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) { [id] = OfficialGarenConquestBattlefieldCountTests.Printed(id, "OGN·219/298", player) },

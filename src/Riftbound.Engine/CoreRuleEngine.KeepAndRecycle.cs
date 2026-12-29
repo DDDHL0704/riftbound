@@ -51,7 +51,7 @@ public sealed partial class CoreRuleEngine
     {
         var field = state.PlayerZones.Values.SelectMany(zone => zone.Base.Concat(zone.Battlefields))
             .Distinct(StringComparer.Ordinal).Where(id => state.CardObjects.TryGetValue(id, out var card)
-                && !card.IsFaceDown && (!RuleChoices.Value!.LegacyKeepScope
+                && !card.IsFaceDown && (RuleChoices.Value!.SharedKeepScope
                     || EffectiveFieldControllerId(state.PlayerZones, id, card) == player))
             .Order(StringComparer.Ordinal).ToArray();
         return [

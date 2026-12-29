@@ -40,7 +40,7 @@ public sealed partial class CoreRuleEngine
         steps = [];
         if (pending.Origin is null || pending.Intent is null || pending.Answers is null || pending.Request is null
             || pending.Command.ValueKind != JsonValueKind.Object) return false;
-        var frame = new RuleChoiceFrame(pending.Origin.InCommandOrder(), pending.Answers);
+        var frame = new RuleChoiceFrame(pending.Origin.InCommandOrder(), pending.Answers) { SharedKeepScope = pending.SharedKeepScope };
         var previous = RuleChoices.Value; RuleChoices.Value = frame;
         try
         {
