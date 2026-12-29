@@ -8248,8 +8248,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 out spellshieldTaxTargetObjectIds);
         }
 
-        if (paymentResourceActions.Any(action => IsTapRunePaymentResourceActionId(action))
-            || spellshieldTaxPower == 0 && paymentResourceActions.Count > 0)
+        if (spellshieldTaxPower == 0 && paymentResourceActions.Count > 0)
             return RejectWithCorePrompts(state, "所选目标不需要这些符文付款动作。", ErrorCodes.InvalidTarget);
 
         const string paymentWindow = "ACTIVATE_ABILITY";
