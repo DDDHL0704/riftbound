@@ -775,7 +775,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     if (chosenCard) marks.push("selected");
     if ((pick || ruleChoice || cardChoice) && legal.has(id) && !inGroup && !chosenCard) marks.push("legal");
     // The same card is under the pointer in the decision box or pick bar.
-    if ((link?.from === "box" && link.id === id) || remake?.unsure === id) marks.push("linked");
+    if (link?.from === "box" && link.id === id) marks.push("linked");
     // Units a play's costs use (chosen, or the only legal one taken automatically) show as picked.
     if (pick && [...pick.action.requiredCosts, ...pick.sel.optionalCosts].some((c) => !isTap(c) && !isRecycle(c) && c.split(":").pop() === id))
       marks.push("selected");
@@ -1257,7 +1257,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           plays={pick || !(askedPlays.length || skip) ? null : effectPlayPanel}
           remake={
             remake && {
-              title: remake.parts.some((p) => p.modes.length || p.places.length) ? "重新选择" : "重选目标",
+              title: remake.parts.some((p) => p.modes.length || p.places.some((row) => row.options.some((o) => o.answer))) ? "重新选择" : "重选目标",
               source: { objectId: remake.spell?.sourceObjectId ?? "", cardNo: remake.spell?.cardNo } as GameObject,
               panel: <RemakePanel remake={remake} snapshot={snapshot} objects={objects} meId={meId} onTable={onTable} badges={badges} link={link} />,
             }

@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { cardName, nameObjectIds } from "../../game/cards";
 import { chainOrder } from "../../game/chainOrder";
-import { boxed, clicks, readRemake, type Remake, type RemakePart, type RemakeTarget } from "../../game/remake";
+import { boxed, clicks, readRemake, type Remake, type RemakeOption, type RemakePart, type RemakeTarget } from "../../game/remake";
 import { enabledCandidate } from "../../game/actions";
 import type { Choice, GameObject, Prompt, Snapshot } from "../../game/types";
 import { client } from "../../net/client";
@@ -17,10 +17,8 @@ export type RemakeChoice = Remake & {
   hand: number;
   take: (slot: number) => void;
   /** What a click on each card, battlefield or base changes. */
-  ways: Map<string, Choice[]>;
+  ways: Map<string, Choice>;
   click: (id: string) => void;
-  /** The one clicked last, when that could mean several things: the box asks which. */
-  unsure?: string;
   /** Its targets that count, marked on the table. */
   chosen: Set<string>;
   sent: boolean;
@@ -33,7 +31,7 @@ export function useRemake(prompt: Prompt | null, snapshot: Snapshot): RemakeChoi
     return prompt?.spellChoiceRemake && choices ? readRemake(choices, prompt.spellChoiceRemake, snapshot.stack) : null;
   }, [prompt, snapshot.stack]);
   const [at, setAt] = useState<number>();
-  const [held, setHeld] = useState<{ prompt?: string; slot?: number; unsure?: string }>({});
+  const [held, setHeld] = useState<{ prompt?: string; slot?: number }>({});
   const [sent, setSent] = useState(false);
   useEffect(() => setSent(false), [prompt?.promptId]);
   // An echo of 倒转神通 takes two spells and asks about one after the other.
@@ -41,9 +39,8 @@ export function useRemake(prompt: Prompt | null, snapshot: Snapshot): RemakeChoi
   return useMemo(() => {
     if (!remake) return null;
     const part = remake.parts.find((p) => p.index === at) ?? remake.parts[0];
-    // Both hold until the server has asked again.
-    const { slot, unsure } = held.prompt === prompt?.promptId ? held : {};
-    const hand = slot ?? part.next;
+    // It holds until the server has asked again.
+    const hand = (held.prompt === prompt?.promptId ? held.slot : undefined) ?? part.next;
     const ways = clicks(part, hand);
     const answer = (id: string) => {
       const command = ruleAnswer(client.state.prompt, id);
@@ -66,11 +63,9 @@ export function useRemake(prompt: Prompt | null, snapshot: Snapshot): RemakeChoi
       take: (slot) => setHeld({ prompt: prompt?.promptId, slot }),
       ways,
       click: (id) => {
-        const [way, other] = ways.get(id) ?? [];
-        if (other) setHeld({ prompt: prompt?.promptId, slot, unsure: id });
-        else if (way) answer(way.id);
+        const way = ways.get(id);
+        if (way) answer(way.id);
       },
-      unsure,
       chosen: new Set(part.targets.flatMap((t) => (t.id && t.valid ? [t.id] : []))),
       sent,
       answer,
@@ -95,7 +90,7 @@ type Props = {
  * the table.
  */
 export function RemakePanel({ remake, snapshot, objects, meId, onTable, badges, link }: Props) {
-  const { parts, part, show, hand, take, ways, click, unsure, sent, answer } = remake;
+  const { parts, part, show, hand, take, ways, click, sent, answer } = remake;
   const item = (id: string) => snapshot.stack.find((s) => s.stackItemId === id);
   const cardNoOf = (id: string) => objects[id]?.cardNo ?? item(id)?.cardNo;
   const nameOf = (id?: string) => {
@@ -115,6 +110,7 @@ export function RemakePanel({ remake, snapshot, objects, meId, onTable, badges, 
       className={`chip${state}${id && link?.from === "board" && link.id === id ? " chip--linked" : ""}`}
       disabled={sent || !does}
       onClick={does}
+      data-remake-chip
       data-link-id={id}
       {...(id && cardNoOf(id) ? { "data-card-no": cardNoOf(id), "data-object-id": id } : {})}
     >
@@ -123,24 +119,24 @@ export function RemakePanel({ remake, snapshot, objects, meId, onTable, badges, 
       {removes && <span aria-label="移除">×</span>}
     </button>
   );
-  // Where a click could be for any of several targets, one is in hand: a click on another takes that one, on it, takes it back.
+  // Of several targets one is in hand: a click on another takes that one, on it, takes it back.
   const target = (t: RemakeTarget, slot: number) => {
     const elsewhere = part.slots.length > 0 && slot !== hand;
     const { remove } = t;
     return chip(t.id, `${slot}`, `${t.valid ? " chip--on" : " chip--void"}${part.slots.length > 0 && !elsewhere ? " chip--hand" : ""}`, elsewhere ? () => take(slot) : remove && (() => answer(remove.id)), !elsewhere && Boolean(remove));
   };
-  // The server's words for a change, with the card's name for its id.
-  const words = ({ label }: Choice, id: string) => label.replace(/^第 \d+ 次：/, "").replace(/ 为 .*$/, ` 为 ${nameOf(id)}${aim(id)}`);
   const several = parts.length > 1;
-  // A target with a place of its own stands before it.
-  const placed = (slot: number) => part.places.some((row) => row.slot === slot);
+  const goes = (options: RemakeOption[]) => (
+    <div className="choices">{options.map((o) => chip(o.id, o.id, o.answer ? "" : o.valid ? " chip--on" : " chip--void", o.answer && (() => answer(o.answer!.id))))}</div>
+  );
+  // Where targets go their own ways, each has a line, with its place below it.
+  const [whole, own] = [part.places.filter((row) => row.slot === undefined), part.places.filter((row) => row.slot !== undefined)];
   const box = boxed(part, several, onTable);
-  // Spells in the order the chain lists them.
+  // Those of use for the target in hand, spells in the order the chain lists them.
   const chain = chainOrder(snapshot.stack).map((s) => s.stackItemId);
-  const apart = box.apart.sort((a, b) => chain.indexOf(a) - chain.indexOf(b));
+  const apart = box.apart.filter((id) => ways.has(id)).sort((a, b) => chain.indexOf(a) - chain.indexOf(b));
   // A battlefield is only outlined on the table, as the other one on offer is, so the one chosen is named here.
   const listed = box.targets || part.targets.some((t) => snapshot.table?.battlefields.some((f) => f.battlefieldObjectId === t.id));
-  const unplaced = [...part.targets.keys()].filter((slot) => !placed(slot));
   return (
     <div className="panel remake">
       {parts.map((p) => (
@@ -157,7 +153,7 @@ export function RemakePanel({ remake, snapshot, objects, meId, onTable, badges, 
                       {t.valid ? nameOf(t.id) : <s>{nameOf(t.id)}</s>}
                     </Fragment>
                   ))}
-                  {p.more && remake.missing && " ＋"}
+                  {p.missing && " ＋"}
                 </span>
               )}
             </button>
@@ -173,9 +169,22 @@ export function RemakePanel({ remake, snapshot, objects, meId, onTable, badges, 
                   ))}
                 </div>
               )}
-              {listed && (unplaced.length > 0 || part.more) && (
+              {own.length > 0 &&
+                part.targets.map((t, slot) => {
+                  const row = own.find((r) => r.slot === slot);
+                  return (
+                    <div key={slot} className="panel__group">
+                      <div className="remake__move small muted">
+                        {target(t, slot)}
+                        {row && "移到"}
+                      </div>
+                      {row && goes(row.options)}
+                    </div>
+                  );
+                })}
+              {listed && ((!own.length && part.targets.length > 0) || part.more) && (
                 <div className="choices">
-                  {unplaced.map((slot) => target(part.targets[slot], slot))}
+                  {!own.length && part.targets.map(target)}
                   {part.more && (
                     <button className={`chip chip--free${hand === part.targets.length ? " chip--hand" : ""}`} disabled={sent} aria-label="再加一个目标" onClick={() => take(part.targets.length)}>
                       ＋
@@ -183,23 +192,11 @@ export function RemakePanel({ remake, snapshot, objects, meId, onTable, badges, 
                   )}
                 </div>
               )}
-              {apart.length > 0 && <div className="choices">{apart.map((id) => chip(id, id, "", ways.has(id) ? () => click(id) : undefined))}</div>}
-              {unsure && (
-                <div className="choices choices--options">
-                  {ways.get(unsure)?.map((way) => (
-                    <button key={way.id} className="option" disabled={sent} onClick={() => answer(way.id)}>
-                      {words(way, unsure)}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {part.places.map((row, k) => (
-                <div key={k} className="panel__group">
-                  <div className="remake__move small muted">
-                    {row.slot !== undefined && target(part.targets[row.slot], row.slot)}
-                    移到
-                  </div>
-                  <div className="choices">{row.options.map((o) => chip(o.id, o.id, o.answer ? "" : o.valid ? " chip--on" : " chip--void", o.answer && (() => answer(o.answer!.id))))}</div>
+              {apart.length > 0 && <div className="choices">{apart.map((id) => chip(id, id, "", () => click(id)))}</div>}
+              {whole.map(({ options }) => (
+                <div key="whole" className="panel__group">
+                  <div className="remake__move small muted">移到</div>
+                  {goes(options)}
                 </div>
               ))}
             </>

@@ -60,7 +60,7 @@ addEventListener(
   "pointerdown",
   (e) => {
     tabbing = false;
-    clicked = (e.target as HTMLElement | null)?.closest?.(".card, .remake [data-link-id]");
+    clicked = (e.target as HTMLElement | null)?.closest?.(".card, [data-remake-chip]");
   },
   true,
 );

@@ -4,7 +4,8 @@ import type { Choice, SpellChoiceRemake, StackItem } from "./types";
  * A spell taken over while it waits on the chain may be chosen for again (倒转神通, 灵魂折镜). The server asks with one flat
  * list of single changes and says what each of them changes, and asks again after each, until the new choices are confirmed
  * or the old ones kept. Sorted by that, the list is a pick like any other: a click on a card makes it the target in hand, a
- * second one takes it back. Every change on the list has a place to be clicked, and no click stands for two of them.
+ * second one takes it back, and the other targets stay as they are until one of them is taken in hand. Every change on the
+ * list has a place to be clicked.
  */
 export type Remake = {
   /** The spell taken over. */
@@ -13,8 +14,6 @@ export type Remake = {
   parts: RemakePart[];
   /** The choices as they stand are all legal, and none is missing. */
   canConfirm: boolean;
-  /** Nothing chosen is wrong, so what keeps them from being confirmed is a target still missing. */
-  missing: boolean;
   /** Effects this page has no name for: offered in the server's words. */
   rest: Choice[];
 };
@@ -27,15 +26,20 @@ export type RemakePart = {
   targets: RemakeTarget[];
   /** What may become which target, by its place in the list. The place after the last one is a further target. */
   offers: { id: string; slot: number; choice: Choice }[];
-  /** The places to take in hand, when it makes a difference which one a click is for. */
+  /** The places to take in hand, when a click is not the same for all of them. */
   slots: number[];
   /** The place in hand until the player takes another. */
   next: number;
   /** A further target may be added, or is still missing. */
   more: boolean;
+  /** It has no target, and that alone keeps the choices from being confirmed. */
+  missing: boolean;
   /** The effects of a card that has several, when another one may be taken. */
   modes: RemakeOption[];
-  /** Where it moves what it moves: one row, or one for each target (by its place in the list) that goes its own way. */
+  /**
+   * Where it moves what it moves: one row, or one for each target (by its place in the list) that goes its own way. A place
+   * that cannot be changed (倒转神通) is only here when it does not count for the target as it is now.
+   */
   places: { slot?: number; options: RemakeOption[] }[];
 };
 
@@ -67,8 +71,23 @@ type Execution = { mode?: string; targetObjectIds?: string[] };
 const placeId = (destination?: string | null) => destination?.replace("BATTLEFIELD:", "") ?? "";
 const isBase = (place: string) => place.startsWith("BASE:");
 
-/** The question sorted by what the server says each choice changes. */
-export function readRemake(choices: Choice[], { stackItemId, executions, optionsById }: SpellChoiceRemake, stack: StackItem[]): Remake {
+/** Whether the server says of every choice what it changes, and that is something there is. */
+const accounted = (choices: Choice[], { executions, optionsById }: SpellChoiceRemake) =>
+  choices.every(({ id }) => {
+    const { kind, executionIndex, position, valueId } = optionsById[id] ?? {};
+    if (kind === "KEEP_ALL" || kind === "CONFIRM") return id === kind;
+    const count = executions[executionIndex ?? -1]?.targetObjectIds.length;
+    if (count === undefined) return false;
+    const upTo = (last: number) => position != null && position >= 0 && position <= last;
+    if (kind === "REMOVE") return upTo(count - 1);
+    // A target may also take the place after the last one; a place without a position is for all of them.
+    return Boolean(valueId) && (kind === "MODE" || (kind === "TARGET" && upTo(count)) || (kind === "DESTINATION" && (position == null || upTo(count - 1))));
+  });
+
+/** The question sorted by what the server says each choice changes; null, to be asked in the server's words, where that does not fit the choices. */
+export function readRemake(choices: Choice[], account: SpellChoiceRemake, stack: StackItem[]): Remake | null {
+  if (!accounted(choices, account)) return null;
+  const { stackItemId, executions, optionsById } = account;
   const spell = stack.find((s) => s.stackItemId === stackItemId);
   const modal = spell?.modeExecutions as Execution[] | undefined;
   const before = modal ?? (spell?.repeatExecutions as Execution[] | undefined) ?? [(spell ?? {}) as Execution];
@@ -93,22 +112,24 @@ export function readRemake(choices: Choice[], { stackItemId, executions, options
       return { id: id ?? undefined, valid: now.targetLegal[slot], remove: removals.get(removal) };
     });
 
+    // The place all go to, then those of single targets. One nothing goes to does not count either, but that is for want of a target.
+    const moves = mine("DESTINATION");
+    const goals = [{ slot: undefined, to: now.destination, valid: now.destinationLegal || !ids.length }, ...ids.map((_, slot) => ({ slot, to: now.movementDestinations[slot], valid: now.movementDestinationLegal[slot] }))];
+    const rows = goals.flatMap(({ slot, to, valid }) => {
+      const options: RemakeOption[] = moves.filter((m) => m.slot === slot).map((m) => ({ id: placeId(m.value), answer: m.choice }));
+      if (to && (options.length || valid === false)) options.push({ id: placeId(to), valid });
+      return options.length ? [{ slot, options: options.sort((a, b) => Number(isBase(b.id)) - Number(isBase(a.id)) || a.id.localeCompare(b.id)) }] : [];
+    });
+
     // First what no longer counts is made good, then a free place is filled, then the old targets are replaced in turn.
     const open = [...new Set(offered.map((o) => o.slot))].sort((a, b) => a - b);
-    const next = open.find((slot) => targets[slot]?.valid === false) ?? open.find((slot) => slot === ids.length) ?? open.find(untouched) ?? 0;
-
-    const moves = mine("DESTINATION");
-    const rows = [...new Set(moves.map((m) => m.slot))].map((slot) => {
-      const options: RemakeOption[] = moves.filter((m) => m.slot === slot).map((m) => ({ id: placeId(m.value), answer: m.choice }));
-      const current = placeId(slot === undefined ? now.destination : now.movementDestinations[slot]);
-      if (current) options.push({ id: current, valid: slot === undefined ? now.destinationLegal : now.movementDestinationLegal[slot] });
-      return { slot, options: options.sort((a, b) => Number(isBase(b.id)) - Number(isBase(a.id)) || a.id.localeCompare(b.id)) };
-    });
+    const stuck = (slot: number) => rows.some((row) => row.slot === slot && !row.options.some((o) => o.answer));
+    const next = open.find((slot) => targets[slot]?.valid === false || stuck(slot)) ?? open.find((slot) => slot === ids.length) ?? open.find(untouched) ?? 0;
     const effects = new Map(mine("MODE").map((m) => [m.value, m.choice]));
     const modes = effects.size ? Object.entries(modeNames).map(([code, name]) => ({ id: name, answer: effects.get(code) })) : [];
     // Where the effect may be changed, the one in force is the one not on offer; else it is the one the spell was played with.
     const effect = modal?.length ? modes.find((m) => !m.answer)?.id ?? modeNames[before[i]?.mode ?? ""] : undefined;
-    const part = { index: i, label: label(orderOf(i), executions.length, effect), targets, offers: offered, next, more: open.includes(ids.length), modes, places: rows, slots: [] };
+    const part = { index: i, label: label(orderOf(i), executions.length, effect), targets, offers: offered, next, more: open.includes(ids.length), missing: false, modes, places: rows, slots: [] };
     const slots = [...new Set([...ids.keys(), ...open])];
     const meant = slots.map((slot) => JSON.stringify([...clicks(part, slot)]));
     return { ...part, slots: new Set(meant).size > 1 ? slots : [] };
@@ -116,32 +137,29 @@ export function readRemake(choices: Choice[], { stackItemId, executions, options
   const canConfirm = choices.some((c) => optionsById[c.id].kind === "CONFIRM");
   // Two effects at once have to be different ones, which their labels tell.
   const wrong = new Set(parts.map((p) => p.label)).size < parts.length || parts.some((p) => p.targets.some((t) => !t.valid) || p.places.some((row) => row.options.some((o) => o.valid === false)));
+  // Which target is missing can only be told where a single part has none and could have one.
+  const empty = parts.filter((p) => !p.targets.length && p.more);
+  const lacking = !canConfirm && !wrong && empty.length === 1 ? empty[0] : undefined;
   return {
     spell,
-    parts: parts.sort((a, b) => orderOf(a.index) - orderOf(b.index)),
+    parts: parts.map((p) => ({ ...p, missing: p === lacking })).sort((a, b) => orderOf(a.index) - orderOf(b.index)),
     canConfirm,
-    missing: !canConfirm && !wrong,
     rest: changes.filter((c) => c.kind === "MODE" && !modeNames[c.value]).map((c) => c.choice),
   };
 }
 
 /**
- * What a click on each card, battlefield or base changes while the target at place `hand` is being chosen. Where it could
- * mean more than one thing (the same unit once more, or no longer), all of them are given, to choose from.
+ * What a click on each card, battlefield or base changes while the target at place `hand` is being chosen: that one and no
+ * other. A card that is of no use there may still fill the free place, but never takes the place of another target.
  */
-export function clicks({ targets, offers, places }: RemakePart, hand: number): Map<string, Choice[]> {
-  const ways = new Map<string, Choice[]>();
-  for (const id of new Set([...targets.flatMap((t) => (t.id && t.valid ? [t.id] : [])), ...offers.map((o) => o.id)])) {
-    const anywhere = offers.filter((o) => o.id === id);
-    const here = anywhere.filter((o) => o.slot === hand);
-    const held = targets[hand]?.id === id && targets[hand].valid ? targets[hand].remove : undefined;
-    const back = targets.flatMap((t) => (t.id === id && t.valid && t.remove ? [t.remove] : []));
-    const all = held && !here.length ? [held] : [...(here.length ? here : anywhere).map((o) => o.choice), ...new Set(back)];
-    if (all.length) ways.set(id, all);
-  }
+export function clicks({ targets, offers, places }: RemakePart, hand: number): Map<string, Choice> {
+  const at = (place: number) => offers.filter((o) => o.slot === place).map((o) => [o.id, o.choice] as const);
+  const { id, valid, remove } = targets[hand] ?? {};
+  const ways = new Map([...at(targets.length), ...(id && valid && remove ? [[id, remove] as const] : []), ...at(hand)]);
   // One place for the whole spell is clicked on the table too, unless places are among its targets.
   const [row, other] = places;
-  if (row && !other && row.slot === undefined && !row.options.some((o) => ways.has(o.id))) for (const { id, answer } of row.options) if (answer) ways.set(id, [answer]);
+  const aimed = new Set([...targets, ...offers].map((t) => t.id));
+  if (row && !other && row.slot === undefined && !row.options.some((o) => aimed.has(o.id))) for (const { id, answer } of row.options) if (answer) ways.set(id, answer);
   return ways;
 }
 

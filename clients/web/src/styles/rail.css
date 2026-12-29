@@ -454,9 +454,9 @@ body:has(.decide .decide__body > *) .rail__title {
 }
 .remake__move {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 6px;
+  gap: 4px 8px;
 }
 /* Both answers stay in sight where the choices above them scroll (a phone on its side), like giving up above. */
 .remake__actions {

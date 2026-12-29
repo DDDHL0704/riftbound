@@ -2,6 +2,8 @@
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { runnerImport } from "vite";
 
 const { boxed, clicks, readRemake } = (await runnerImport("./src/game/remake.ts", { configFile: false })).module;
@@ -21,10 +23,19 @@ const now = (targets, { not = [], ...more } = {}) => ({ effectKind: "KIND", targ
 const chain = (cardNo, spell) => [{ stackItemId: "S1", sourceObjectId: "甲牌", cardNo, effectKind: "KIND", ...spell }, { stackItemId: "S2", cardNo: "OGN·080/298", targetObjectIds: ["S1"] }];
 const read = (choices, executions, stack, stackItemId = "S1") =>
   readRemake([KEEP, ...choices], { stackItemId, executions, optionsById: Object.fromEntries([KEEP, ...choices].map(({ id, is: [kind, executionIndex, position, valueId] }) => [id, { kind, executionIndex, position, valueId }])) }, stack);
-/** What each click does with the target at `hand` being chosen: one change, or the several it could mean. */
-const answers = (part, hand = part.next) => Object.fromEntries([...clicks(part, hand)].map(([id, [way, ...more]]) => [id, more.length ? [way, ...more].map((c) => c.id) : way.id]));
+/** What each click does with the target at `hand` being chosen. */
+const answers = (part, hand = part.next) => Object.fromEntries([...clicks(part, hand)].map(([id, way]) => [id, way.id]));
 const targets = (part) => part.targets.map((t) => [t.id, t.valid, t.remove?.id]);
 const options = (list) => list.map((o) => [o.id, o.answer?.id ?? o.valid]);
+
+/** The box in the page, with what the browser would have told `shortcuts` of the clicks. */
+const heard = {}, load = async (file) => (await runnerImport(file, { configFile: false })).module;
+Object.assign(globalThis, { addEventListener: (type, on) => (heard[type] ??= []).push(on), document: { documentElement: { dataset: {} }, querySelector: () => null, addEventListener() {} }, location: new URL("http://127.0.0.1/"), Element: class {} });
+const { RemakePanel } = await load("./src/ui/table/Remake.tsx"), { pressingAgain } = await load("./src/ui/table/shortcuts.ts");
+const drawn = (r, objects = {}) => {
+  const [part] = r.parts, remake = { ...r, part, hand: part.next, ways: clicks(part, part.next), chosen: new Set(), sent: false, show() {}, take() {}, click() {}, answer() {} };
+  return renderToStaticMarkup(createElement(RemakePanel, { remake, snapshot: { stack: [] }, objects, meId: "乙", onTable: () => true }));
+};
 
 test("one target: another unit takes its place, and a click on it takes it back", () => {
   const stack = chain("SFD·034/221", { targetObjectIds: ["A1"] });
@@ -70,19 +81,21 @@ test("a target that does not count is not marked, and is the one in hand", () =>
   assert.deepEqual([hidden.next, targets(hidden)], [0, [[undefined, false, "1:-1"], ["B2", true, "1:-2"]]]);
 });
 
-test("two targets: a click is for the one in hand, first what no longer counts, then a free place, then the old ones in turn", () => {
+test("two targets: a click is for the one in hand and no other, first what no longer counts, then a free place, then the old ones in turn", () => {
   const stack = chain("OGN·206/298", { targetObjectIds: ["B1", "B2"] });
   const all = (...ids) => ids.flatMap((id) => [pick(id, 1), pick(id, 2)]);
   const [first] = read([CONFIRM, ...all("A1", "A2"), pick("B2", 1), pick("B1", 2), drop(1), drop(2)], [now(["B1", "B2"])], stack).parts;
   assert.deepEqual([first.slots, first.next], [[0, 1], 0]);
-  // The other target could go in for this one too, or be taken back: that is for the player to say.
-  assert.deepEqual(answers(first), { B1: "1:-1", B2: ["1:1=B2", "1:-2"], A1: "1:1=A1", A2: "1:1=A2" });
-  assert.deepEqual(answers(first, 1), { B1: ["1:2=B1", "1:-1"], B2: "1:-2", A1: "1:2=A1", A2: "1:2=A2" });
+  // The other target may go in for this one too, but is not taken back before it is in hand itself.
+  assert.deepEqual(answers(first), { B1: "1:-1", B2: "1:1=B2", A1: "1:1=A1", A2: "1:1=A2" });
+  assert.deepEqual(answers(first, 1), { B1: "1:2=B1", B2: "1:-2", A1: "1:2=A1", A2: "1:2=A2" });
   const [second] = read([CONFIRM, ...all("A2", "B1"), pick("B2", 1), pick("A1", 2), drop(1), drop(2)], [now(["A1", "B2"])], stack).parts;
   assert.equal(second.next, 1);
-  assert.deepEqual(answers(second), { A1: ["1:2=A1", "1:-1"], B2: "1:-2", A2: "1:2=A2", B1: "1:2=B1" });
+  assert.deepEqual(answers(second), { A1: "1:2=A1", B2: "1:-2", A2: "1:2=A2", B1: "1:2=B1" });
   const [free] = read([pick("A2", 1), add("A2", 2), add("B1", 2), drop(1)], [now(["A1"])], stack).parts;
-  assert.deepEqual([free.slots, free.next, answers(free)], [[0, 1], 1, { A1: "1:-1", A2: "1:+A2", B1: "1:+B1" }]);
+  assert.deepEqual([free.slots, free.next, answers(free)], [[0, 1], 1, { A2: "1:+A2", B1: "1:+B1" }]);
+  // With the first in hand, the one that fits only the free place goes there at once.
+  assert.deepEqual(answers(free, 0), { A1: "1:-1", A2: "1:1=A2", B1: "1:+B1" });
   const [gone] = read([...all("A1"), pick("B1", 2), drop(1), drop(2)], [now(["B1", "B2"], { not: [1] })], stack).parts;
   assert.deepEqual([gone.next, answers(gone).A1], [1, "1:2=A1"]);
 });
@@ -90,7 +103,7 @@ test("two targets: a click is for the one in hand, first what no longer counts, 
 test("the same unit twice: 星落 with one target gone takes the other once more", () => {
   const stack = chain("OGN·029/298", { targetObjectIds: ["B1", "B2"] });
   const [part] = read([pick("A1", 1), drop(1), pick("B1", 2), pick("A1", 2), drop(2)], [now(["B1", "B2"], { not: [1] })], stack).parts;
-  assert.deepEqual(answers(part), { B1: ["1:2=B1", "1:-1"], A1: "1:2=A1" });
+  assert.deepEqual([answers(part), answers(part, 0)], [{ B1: "1:2=B1", A1: "1:2=A1" }, { B1: "1:-1", A1: "1:1=A1" }]);
   // Of two alike the server lists one removal: a click on the unit or on either target is that one.
   const [twice] = read([CONFIRM, pick("A1", 1), pick("A1", 2), drop(1)], [now(["B1", "B1"])], stack).parts;
   assert.deepEqual(targets(twice), [["B1", true, "1:-1"], ["B1", true, "1:-1"]]);
@@ -104,8 +117,7 @@ test("the sides changed with the spell: an old target goes where it counts now, 
   const r = read([pick("B1", 1), pick("B2", 1), drop(1), pick("A1", 2), pick("A2", 2), drop(2), ...places], [stands], stack);
   assert.equal(r.canConfirm, false);
   const [part] = r.parts;
-  assert.deepEqual(answers(part), { A1: "1:2=A1", B1: "1:1=B1", B2: "1:1=B2", A2: "1:2=A2" });
-  assert.deepEqual(part.slots, [], "each unit can only be one of the two, whichever is in hand");
+  assert.deepEqual([part.slots, part.next, answers(part), answers(part, 1)], [[0, 1], 0, { B1: "1:1=B1", B2: "1:1=B2" }, { A1: "1:2=A1", A2: "1:2=A2" }]);
   assert.deepEqual(part.places.map((row) => [row.slot, options(row.options)]), [
     [0, [["BASE:乙", "1:1>BASE:乙"], ["乙场", true], ["甲场", "1:1>BATTLEFIELD:甲场"]]],
     [1, [["BASE:甲", "1:2>BASE:甲"], ["乙场", "1:2>BATTLEFIELD:乙场"], ["甲场", false]]],
@@ -129,26 +141,80 @@ test("an echo's times are told apart, each with its own answers", () => {
   assert.deepEqual([answers(one), answers(two)], [{ A1: "1:-1", B1: "1:1=B1" }, { B1: "2:1=B1" }]);
 });
 
-test("a target that is missing has a place in the box, whether or not it matters which one a click is for", () => {
+test("a target that is missing has a place in the box, and is chosen on the table whichever one is in hand", () => {
   const onTable = () => true;
   const alone = read([add("A1"), add("B1")], [now([])], chain("SFD·034/221", { targetObjectIds: ["A1"] })).parts[0];
   assert.deepEqual([alone.more, alone.slots, boxed(alone, false, onTable).targets], [true, [], true]);
-  // 新月打击 without its unit: the battlefield counts, and a click on a unit can only mean the one that is missing.
+  // 新月打击 without its unit: another battlefield is only chosen once the one there is taken in hand.
   const crescent = read([pick("甲场", 1), drop(1), add("B1", 2)], [now(["乙场"])], chain("UNL-072/219", { targetObjectIds: ["乙场", "A1"] }));
-  assert.deepEqual([crescent.canConfirm, crescent.parts[0].more, crescent.parts[0].slots], [false, true, []]);
+  const [part] = crescent.parts;
+  assert.deepEqual([crescent.canConfirm, part.more, part.slots, part.next], [false, true, [0, 1], 1]);
+  assert.deepEqual([answers(part), answers(part, 0)], [{ B1: "1:+B1" }, { 甲场: "1:1=甲场", 乙场: "1:-1", B1: "1:+B1" }]);
   const whole = read([CONFIRM, pick("B1"), drop()], [now(["A1"])], chain("SFD·034/221", { targetObjectIds: ["A1"] })).parts[0];
   assert.deepEqual([whole.more, boxed(whole, false, onTable).targets], [false, false]);
 });
 
-test("a target is only said to be missing when nothing that is chosen is wrong", () => {
+test("a target is said to be missing of the one part that has none, and only when nothing that is chosen is wrong", () => {
   const stack = chain("RAD·152/167", { modeExecutions: [{ mode: "DAMAGE", targetObjectIds: ["B1"] }, { mode: "MIGHT", targetObjectIds: ["A1"] }] });
   const second = [pick("B1", 1, 2), add("B1", 2, 2)];
   const but = (current) => ["DAMAGE", "MINIONS", "MIGHT", "LOOK"].filter((m) => m !== current).map((m) => mode(m, "炫音返场"));
-  // 查看 has no use for the target 伤害 had; 战力 takes up to two, and lacks none.
-  assert.equal(read([...but("LOOK"), ...second], [now(["B1"], { not: [0] }), now(["A1"])], stack).missing, false);
-  assert.equal(read([...but("MIGHT"), ...second], [now(["B1"]), now(["A1"])], stack).missing, false, "the same effect twice");
-  assert.equal(read([...but("DAMAGE"), add("B1"), ...second], [now([]), now(["A1"])], stack).missing, true);
-  assert.equal(read([CONFIRM, ...but("DAMAGE"), ...second], [now(["B1"]), now(["A1"])], stack).missing, false);
+  const missing = (choices, executions) => read(choices, executions, stack).parts.map((p) => p.missing);
+  // 战力 takes up to two: with one it lacks none, though another may be added.
+  assert.deepEqual(missing([...but("DAMAGE"), add("B1"), ...second], [now([]), now(["A1"])]), [true, false]);
+  // 查看 has no use for the target 伤害 had.
+  assert.deepEqual(missing([...but("LOOK"), ...second], [now(["B1"], { not: [0] }), now(["A1"])]), [false, false]);
+  assert.deepEqual(missing([...but("MIGHT"), ...second], [now(["B1"]), now(["A1"])]), [false, false], "the same effect twice");
+  assert.deepEqual(missing([CONFIRM, ...but("DAMAGE"), ...second], [now(["B1"]), now(["A1"])]), [false, false]);
+  // Both have none, and 战力 may do without: nothing tells whether it is one of them that is missing, or both.
+  assert.deepEqual(missing([...but("DAMAGE"), add("B1"), add("B1", 1, 2)], [now([]), now([])]), [false, false]);
+});
+
+test("a click never takes the place of a target that is not in hand (透体圣光: first a unit at a battlefield, then any other)", () => {
+  const light = chain("SFD·023/221", { targetObjectIds: ["B1", "B2"] });
+  const [part] = read([CONFIRM, pick("A1", 1), drop(1), pick("A1", 2), pick("A2", 2), drop(2)], [now(["B1", "B2"])], light).parts;
+  // A2 is at a base.
+  assert.deepEqual([part.next, answers(part)], [0, { A1: "1:1=A1", B1: "1:-1" }]);
+  assert.deepEqual(answers(part, 1), { A1: "1:2=A1", A2: "1:2=A2", B2: "1:-2" });
+  assert.ok(boxed(part, false, () => true).targets, "each has its chip, to be taken in hand by");
+});
+
+test("an account that does not fit the choices is not used at all", () => {
+  const stack = chain("SFD·023/221", { targetObjectIds: ["A1"] }), executions = [now(["A1"])];
+  const fit = [CONFIRM, pick("B1"), drop(), add("B1", 2), mode("X", "透体圣光"), place("BASE:甲"), place("BASE:乙", 1)];
+  assert.ok(read(fit, executions, stack));
+  const off = { "another time": pick("B1", 1, 2), "a place past the free one": pick("B1", 3), "a target that is not there": drop(2), "a place for one that is not there": place("BASE:甲", 2), "a target without an id": { ...pick("B1"), is: ["TARGET", 0, 0, null] }, "no time": { ...drop(), is: ["REMOVE", null, 0, null] }, "a kind of its own": { ...drop(), is: ["SWAP", 0, 0, "A1"] } };
+  for (const [what, choice] of Object.entries(off)) assert.equal(read([CONFIRM, pick("B1"), choice], executions, stack), null, what);
+  assert.equal(readRemake([KEEP, drop()], { stackItemId: "S1", executions, optionsById: { KEEP_ALL: { kind: "KEEP_ALL" } } }, stack), null, "a choice without an entry");
+});
+
+test("a fixed place is shown, struck out, once it does not count for its target (倒转神通 on 虚空来袭)", () => {
+  const stack = chain("UNL-202/219", { targetObjectIds: ["A1", "B1"] }), to = ["BATTLEFIELD:甲场", "BATTLEFIELD:乙场"];
+  const both = [pick("B1", 1), pick("B2", 1), drop(1), pick("A1", 2), pick("A2", 2), drop(2)];
+  const places = (r) => r.parts[0].places.map((row) => [row.slot, options(row.options)]);
+  const old = read(both, [now(["A1", "B1"], { not: [0, 1], movementDestinations: to, movementDestinationLegal: [true, true] })], stack);
+  assert.deepEqual(places(old), [], "nothing to say of places that count and cannot be changed");
+  // B2 stands at 甲场 already. It is the one to be replaced, although the unit itself may be chosen.
+  const stood = read(both, [now(["B2", "A1"], { movementDestinations: to, movementDestinationLegal: [false, true] })], stack);
+  assert.deepEqual([places(stood), stood.parts[0].next, stood.parts[0].missing], [[[0, [["甲场", false]]]], 0, false]);
+  // It stands below the target it is for, and the targets keep their order.
+  const names = [["B2", "OGN·096/298"], ["A1", "UNL-092/219"], ["甲场", "UNL-207/219"]];
+  assert.match(drawn(stood, Object.fromEntries(names.map(([id, cardNo]) => [id, { cardNo }]))), /OGN·096.*移到.*UNL-207.*UNL-092/);
+  // One place for all: 驭风而行.
+  const wind = read([pick("A1"), drop()], [now(["B2"], { destination: "BATTLEFIELD:甲场", destinationLegal: false })], chain("OGN·173/298", { targetObjectIds: ["A1"] }));
+  assert.deepEqual([places(wind), wind.parts[0].missing], [[[undefined, [["甲场", false]]]], false]);
+  // A place nothing goes to does not count either, but what is missing is the target.
+  const none = read([add("B1"), add("B2")], [now([], { movementDestinations: to, movementDestinationLegal: [false, false] })], stack);
+  assert.deepEqual([places(none), none.parts[0].missing], [[], true]);
+});
+
+test("a target this player cannot see has a chip like the others, which a key pressed after the click leaves alone", () => {
+  const html = drawn( read([pick("B1", 1), drop(1), add("B1", 2)], [now([null], { not: [0] })], chain("OGN·029/298", { targetObjectIds: ["A1"] })));
+  const [hidden, plus] = [...html.matchAll(/<button class="chip[^>]*>/g)].map((m) => m[0]);
+  assert.match(html, /背面牌/);
+  // Of a selector list, the attributes are enough to tell the two apart.
+  const button = (tag) => ({ closest(list) { return list.split(",").some((one) => one.trim().startsWith("[") && tag.includes(one.trim().slice(1, -1))) ? this : null; } });
+  const again = (tag) => { const target = button(tag); heard.pointerdown.forEach((on) => on({ target })); return ["Enter", " "].map((key) => pressingAgain({ target, key })); };
+  assert.deepEqual([again(hidden), again(plus)], [[true, true], [false, false]]);
 });
 
 test("the times stand in the order they take effect, and each keeps its place in the server's list", () => {
@@ -182,7 +248,7 @@ test("the effects of a spell that has several read as its play menu does, the on
  */
 const recorded = JSON.parse(readFileSync(new URL("./remakePrompts.json", import.meta.url), "utf8"));
 
-test("every option the server gives has a place to click, and no click stands for two of them", () => {
+test("every option the server gives has a place to click", () => {
   for (const [name, questions] of Object.entries(recorded)) {
     for (const [step, q] of questions.entries()) {
       const at = `${name}，第 ${step + 1} 问`;
@@ -197,10 +263,10 @@ test("every option the server gives has a place to click, and no click stands fo
         // A place is taken in hand by its chip in the box, where all of them are.
         if (part.slots.length) assert.ok(listed, at);
         for (const hand of part.slots.length ? part.slots : [part.next]) {
-          const ways = clicks(part, hand);
-          for (const [id, all] of ways) {
-            assert.ok(all.length > 0 && new Set(all).size === all.length, at);
-            if (onTable(id) || apart.includes(id)) all.forEach(click);
+          for (const [id, way] of clicks(part, hand)) {
+            const { kind, executionIndex, position } = q.spellChoiceRemake.optionsById[way.id];
+            assert.ok(executionIndex === part.index && (kind === "DESTINATION" || position === hand || position === part.targets.length || part.targets[position].id === part.targets[hand]?.id), `${at}：点 ${id} 动了别的目标`);
+            if (onTable(id) || apart.includes(id)) click(way);
           }
           part.targets.forEach((t, slot) => (listed || own(slot)) && (!part.slots.length || slot === hand) && click(t.remove));
         }
