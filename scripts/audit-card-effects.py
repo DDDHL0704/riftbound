@@ -4754,9 +4754,25 @@ def printed_alternative_echo_route(card: dict, clause: dict, sources: Sources) -
         and "TryBuildRepeatExecutions(state, intent, playDeclaration, behavior, targetObjectIds," in plan \
         and "TryBuildPlayCardPlan(state, intent, command" in member("CoreRuleEngine.cs", "ResolvePlayCard") \
         and "TryBuildPlayCardPlan(state," in member("CoreRuleEngine.PlayCostPreview.cs", "PreviewPlayCard")
+    # CN 356.4.c: both the prompt and payment must consume the reduced mana for each Echo.
+    discount = member("EchoCostRules.cs", "Reduction")
+    exact = exact and all(marker in discount for marker in ["BattlefieldLocalRules.ControlledBy(state, player)",
+        "BattlefieldStaticAbilitySpecRules.IsBattlefieldEchoCostReductionAbility", "? Math.Max(0, ability.Amount) : 0"])
+    exact = exact and member("EchoCostRules.cs", "ManaAfterReduction").strip() == \
+        "int mana, int reduction) => Math.Max(0, mana - reduction);"
     prompts = member("MatchSession.cs", "PlayCardOptionalCostChoicesForBehavior")
-    exact = exact and "EchoCostRules.Available(state, playerId, behavior)" in prompts and "echo.Id" in prompts \
-        and "Math.Max(0, echo.Mana - echoReduction)" in prompts and "echo.TypedPower" in prompts
+    exact = exact and all(marker in prompts for marker in ["EchoCostRules.Available(state, playerId, behavior)",
+        "var echoReduction = EchoCostRules.Reduction(state, playerId);",
+        "var mana = EchoCostRules.ManaAfterReduction(echo.Mana, echoReduction);",
+        "if (!Offered(mana, echo: echo)) continue;", 'if (mana > 0) parts.Add($"{mana} 法力");',
+        "echo.TypedPower", "new ActionPromptChoiceDto(echo.Id,"])
+    reductions = "CoreRuleEngine.OptionalCostReductions.cs"
+    exact = exact and "IsEcho: true" in member(reductions, "OptionalCostComponents")
+    applied = member(reductions, "TryApplyOptionalCostReductions")
+    exact = exact and all(marker in applied for marker in ["var automaticEchoReduction = EchoCostRules.Reduction(state, player);",
+        "var componentMana = component.IsEcho ? EchoCostRules.ManaAfterReduction(component.Mana, automaticEchoReduction) : component.Mana;",
+        "extraMana += componentMana;", "result = new(extraMana,"])
+    exact = exact and "TryApplyOptionalCostReductions(" in plan and "extraManaCost = optionalReductions.ExtraMana;" in plan
     repeats = member("CoreRuleEngine.Repeats.cs", "TryBuildRepeatExecutions")
     exact = exact and all(marker in repeats for marker in ["behavior.RequiresDistinctRepeatModes",
         "result.Any(execution => execution.EffectKind == repeatPlan.Behavior.EffectKind)",
@@ -4770,7 +4786,7 @@ def printed_alternative_echo_route(card: dict, clause: dict, sources: Sources) -
     exact = exact and all(marker in resolve for marker in ["index < executions.Count", "ResolveStackItemEffect(current, item",
         "EffectRepeatCount = 1, RepeatExecutions = null, PlayCost = null", "events.Add(SpellExecutionCompleted(original, index))"])
     exact = exact and "SPELL_EXECUTION_COMPLETED" in member("CoreRuleEngine.Repeats.cs", "SpellExecutionCompleted")
-    paths = [prefix + path for path in ["EchoCostRules.cs", "CoreRuleEngine.cs", "CoreRuleEngine.Repeats.cs",
+    paths = [prefix + path for path in ["EchoCostRules.cs", "CoreRuleEngine.cs", reductions, "CoreRuleEngine.Repeats.cs",
         "CoreRuleEngine.PlayCostPreview.cs", "MatchSession.cs", "MatchRecovery.cs"]]
     if exact:
         return result("route", "三项印刷回响各自选择并仅支付一次，完整法力／任意符能报价与付款，四个模式逐次且不重复执行并校验恢复", paths)
