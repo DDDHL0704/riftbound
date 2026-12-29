@@ -1032,47 +1032,35 @@ public sealed partial class GameHubJoinTests
         }
     }
 
-    [Fact]
-    public async Task ReadyReplayMessagesCarryProtocolVersionsOnReadySnapshotsAndPrompts()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DuplicateReadyReturnsTheOriginalReceiptWithoutBroadcastingToEitherSeat(bool rewind)
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
-        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
+        await registry.GetOrCreateAsync("room-a", MatchSessionOptions.Default with { RewindAllowed = rewind }, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
             .JoinRoom("room-a", "bob");
         var acceptedClients = new RecordingHubClients();
 
-        await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
+        var original = await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .Ready("room-a", "alice", "ready-replay-protocol-envelope");
 
         Assert.Empty(acceptedClients.CallerClient.Errors);
-        var acceptedReadyMessage = Assert.Single(acceptedClients.GroupClient.EventMessages);
+        Assert.True(original.Accepted);
+        AssertProtocolDefaults(Assert.Single(acceptedClients.GroupClient.EventMessages));
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " alice ")
+        var retry = await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: " alice ")
             .Ready("room-a", " alice ", "ready-replay-protocol-envelope");
 
         Assert.Empty(replayClients.CallerClient.Errors);
-        var replayReadyMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.READY, replayReadyMessage.Type);
-        Assert.Equal("alice", replayReadyMessage.PlayerId);
-        Assert.Equal(acceptedReadyMessage.ServerTick, replayReadyMessage.ServerTick);
-        AssertProtocolDefaults(replayReadyMessage);
-
-        Assert.NotEmpty(replayClients.GroupClient.Snapshots);
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        Assert.NotEmpty(replayClients.GroupClient.Prompts);
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
+        Assert.Equal(JsonSerializer.Serialize(original), JsonSerializer.Serialize(retry));
+        Assert.Empty(replayClients.GroupClient.AllEventMessages);
+        Assert.Empty(replayClients.GroupClient.Snapshots);
+        Assert.Empty(replayClients.GroupClient.Prompts);
     }
 
     [Fact]
@@ -1714,7 +1702,7 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
-    public async Task ReadyWrapperDuplicateClientIntentRawPayloadReplaysButSubmitIntentChangedRawConflictsWithoutMutation()
+    public async Task ReadyWrapperDuplicateClientIntentReturnsReceiptWithoutRepublishingAndChangedRawConflicts()
     {
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), journal);
@@ -1725,7 +1713,7 @@ public sealed partial class GameHubJoinTests
             .JoinRoom("room-a", "bob");
 
         var acceptedClients = new RecordingHubClients();
-        await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
+        var accepted = await CreateHub(acceptedClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .Ready("room-a", "alice", "ready-same");
 
         var acceptedMessage = Assert.Single(acceptedClients.GroupClient.EventMessages);
@@ -1745,32 +1733,14 @@ public sealed partial class GameHubJoinTests
         Assert.False(readyEntry.RawCommand.Value.TryGetProperty("clientNote", out _));
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
+        var retry = await CreateHub(replayClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .Ready("room-a", "alice", "ready-same");
 
         Assert.Empty(replayClients.CallerClient.Errors);
-        var replayMessage = Assert.Single(replayClients.GroupClient.EventMessages);
-        Assert.Equal(MessageType.READY, replayMessage.Type);
-        Assert.Equal(acceptedMessage.ServerTick, replayMessage.ServerTick);
-        AssertProtocolDefaults(replayMessage);
-        var replayEvents = EventsFor(replayClients);
-        Assert.Equal(
-            acceptedEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
-            replayEvents.Select(gameEvent => gameEvent.Kind).ToArray());
-        Assert.Equal(2, replayClients.GroupClient.Snapshots.Count);
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        Assert.Equal(2, replayClients.GroupClient.Prompts.Count);
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
-
+        Assert.Equal(JsonSerializer.Serialize(accepted), JsonSerializer.Serialize(retry));
+        Assert.Empty(replayClients.GroupClient.AllEventMessages);
+        Assert.Empty(replayClients.GroupClient.Snapshots);
+        Assert.Empty(replayClients.GroupClient.Prompts);
         Assert.Equal(acceptedJournalCount, journal.Entries.Count);
 
         var conflictClients = new RecordingHubClients();

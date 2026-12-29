@@ -2145,7 +2145,7 @@ public sealed partial class GameHub(
                 roomId, normalizedPlayerId, pick.PickNumber);
         // The original command receipt remains valid. Broadcasting its old views could
         // move a client back to an earlier game or undo a later readiness update.
-        var suppressDuplicateViews = result.IsDuplicate && (result.SuppressDuplicateReplay
+        var suppressDuplicateViews = result.IsDuplicate && command is not ReadyCommand && (result.SuppressDuplicateReplay
             || command is DraftPickCommand
             || rankedClock is not null && session.Mode == MatchModes.Ranked
             || session.Mode == MatchModes.Tournament
@@ -2194,7 +2194,8 @@ public sealed partial class GameHub(
         // Serialize with group entry and the next command only until SignalR owns the writes.
         using (await sessions.RoomOperations.BeginAsync(CancellationToken.None, roomId))
         {
-            if (!suppressDuplicateViews && (!result.IsDuplicate || command is not (RewindCommand or UnreadyCommand)))
+            // A repeated READY keeps its original receipt counts, but neither seat should receive those old views.
+            if (!suppressDuplicateViews && (!result.IsDuplicate || command is not (ReadyCommand or RewindCommand or UnreadyCommand)))
                 sends.Start(() => PublishResolutionAsync(Clients, result, clockView, session, result.OnlyFor, logger));
             if (rankedResult is not null) sends.Start(() => PublishRankedResultAsync(Clients, logger, rankedResult));
         }
