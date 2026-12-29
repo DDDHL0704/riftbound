@@ -352,6 +352,20 @@ public sealed class TapRuneWhilePayingTests
         await game.Replay();
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task TwoRunesWithoutConversionCannotFundTheAltar(int mana)
+    {
+        var game = await Asked("ALTAR", state => Put(state, "SECOND", Rune, "P1", "BASE"),
+            mana: mana, altarPower: 0);
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
+        Assert.All(new[] { "RUNE", "SECOND" }, id => Assert.Contains(id, game.State.PlayerZones["P1"].Base));
+        await game.ColdCheckpoint();
+        await game.Replay();
+    }
+
     [Fact]
     public async Task BorrowedSteleCanFundTheAltarWithRenektonsUnitMana()
     {

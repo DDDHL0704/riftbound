@@ -58,7 +58,8 @@ public sealed partial class CoreRuleEngine
         return new(request.PlayerId, request.Kind, selected, DeckChoiceLabel(state, selected));
     }
 
-    private sealed class RuleChoiceFrame(MatchState origin, IReadOnlyList<RuleChoiceAnswer> answers)
+    private sealed class RuleChoiceFrame(MatchState origin, IReadOnlyList<RuleChoiceAnswer> answers,
+        RuleChoiceRequest? published = null, RuleChoiceAnswer? following = null)
     {
         public MatchState Origin { get; } = origin;
         public string? CommandType { get; set; }
@@ -104,17 +105,27 @@ public sealed partial class CoreRuleEngine
         public HashSet<(int TurnNumber, string ControllerId)> StartPhaseDestroyedUnitControllers { get; } = [];
         private int cursor;
         private readonly Dictionary<string, int> keptInPrivate = new(StringComparer.Ordinal);
+        public string? RecordedQuestionHash => !Complete ? answers[cursor].RequestHash
+            : following?.RequestHash ?? (published is null ? null : RuleChoiceHash(published));
+
+        public string QuestionHash(RuleChoiceRequest question) => RuleChoiceHash(Number(question));
+
+        private RuleChoiceRequest Number(RuleChoiceRequest request)
+            => request with { Id = RuleChoiceId(Origin, answers.Take(cursor), request, keptInPrivate.GetValueOrDefault(request.PlayerId)) };
+
         public string Choose(string player, string reason, IReadOnlyList<RuleChoiceOption> options, int powerCost = 0, string kind = "DESTRUCTION_REPLACEMENT", MatchState? preview = null, string? privateReason = null, int manaCost = 0)
+            => Choose(new RuleChoiceRequest("", player, reason, options, powerCost, kind, preview, privateReason, manaCost));
+
+        public string Choose(RuleChoiceRequest question)
         {
-            var request = new RuleChoiceRequest("", player, reason, options, powerCost, kind, preview, privateReason, manaCost);
-            request = request with { Id = RuleChoiceId(Origin, answers.Take(cursor), request, keptInPrivate.GetValueOrDefault(player)) };
+            var request = Number(question);
             if (cursor == answers.Count) throw new RuleChoiceRequired(request);
             var answer = answers[cursor++];
-            if (answer.RequestHash != RuleChoiceHash(request) || !options.Any(o => o.Id == answer.OptionId)
+            if (answer.RequestHash != RuleChoiceHash(request) || !request.Options.Any(o => o.Id == answer.OptionId)
                 || answer.PrivateLook && !IsPrivateLook(request)
                 || answer.Selection is not null && answer.Selection != PublicSelection(request, answer.OptionId))
                 throw new InvalidOperationException("Replacement decision transcript no longer matches its command.");
-            if (KeptInPrivate(answer)) keptInPrivate[player] = keptInPrivate.GetValueOrDefault(player) + 1;
+            if (KeptInPrivate(answer)) keptInPrivate[request.PlayerId] = keptInPrivate.GetValueOrDefault(request.PlayerId) + 1;
             return answer.OptionId;
         }
         public bool Complete => cursor == answers.Count;
@@ -313,7 +324,7 @@ public sealed partial class CoreRuleEngine
         var pending = saved with { Origin = renew(saved.Origin), Answers = [] };
         foreach (var answer in saved.Answers)
         {
-            if (ReplayRuleChoice(pending) is not { Request: { } asked } step) return null;
+            if (ReplayRuleChoice(pending, answer) is not { Request: { } asked } step) return null;
             var hash = RuleChoiceHash(asked);
             if (answer.RequestHash != hash)
             {
@@ -345,11 +356,11 @@ public sealed partial class CoreRuleEngine
     }
 
     // One run of the command with the answers given so far: it stops at the next question or it completes.
-    private static (RuleChoiceFrame Frame, RuleChoiceRequest? Request, ResolutionResult? Result)? ReplayRuleChoice(RuleChoiceContinuation pending)
+    private static (RuleChoiceFrame Frame, RuleChoiceRequest? Request, ResolutionResult? Result)? ReplayRuleChoice(RuleChoiceContinuation pending, RuleChoiceAnswer? following = null)
     {
         // Rebuilding a choice consumes its question or result, never the intermediate player views.
         using var views = DeferredResolutionViews.DuringResolution();
-        var frame = new RuleChoiceFrame(pending.Origin.InCommandOrder(), pending.Answers) { SharedKeepScope = pending.SharedKeepScope };
+        var frame = new RuleChoiceFrame(pending.Origin.InCommandOrder(), pending.Answers, pending.Request, following) { SharedKeepScope = pending.SharedKeepScope };
         var previous = RuleChoices.Value; RuleChoices.Value = frame;
         try {
             var command = GameCommandJsonMapper.Map(pending.Command);

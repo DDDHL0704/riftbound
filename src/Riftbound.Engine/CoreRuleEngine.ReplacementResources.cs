@@ -148,25 +148,30 @@ public sealed partial class CoreRuleEngine
 
     private static bool CanFundRecall(MatchState state, Dictionary<string, PlayerZones> zones,
         Dictionary<string, CardObjectState> cards, Dictionary<string, RunePool> pools, string player,
-        int cost, bool red = false)
+        int cost, bool red = false, bool reconstructingRecall = false)
     {
         var pool = pools.GetValueOrDefault(player, RunePool.Empty);
         if (!pool.HasSupportedAmounts || pool.PaidPowerThisTurn > long.MaxValue - cost) return false;
         if (!red ? pool.TotalPower >= cost : PaymentCostRules.CanPayPowerCost(pool, 0, PaidRecallPower))
             return true;
 
-        // Bound the resources, not the paths through conversions. Only the final payment checks restrictions.
         var context = ReplacementResourceContext(state, zones, cards, pools, player);
         var actions = ReplacementResourceActions(context, player);
-        var possible = (long)pool.TotalStoredMana + pool.TotalStoredPower + TapRuneChoices(context, player).Count()
-            + RecycleRunePaymentResourceActionIds(context, player).Count();
-        var colorAvailable = !red || PaidRecallRunes(zones, cards, player).Any() || actions.Any(a => a.ConvertsMana);
+        // CN 164.2、203.3：没有法力转符能的来源时，横置符文和专用资源都不能凑召回费用。
+        var convertsMana = actions.Any(a => a.ConvertsMana);
+        var includeMana = convertsMana || reconstructingRecall;
+        long possible = includeMana
+            ? (long)pool.TotalStoredMana + pool.TotalStoredPower + TapRuneChoices(context, player).Count()
+            : pool.TotalPower;
+        possible += RecycleRunePaymentResourceActionIds(context, player).Count();
+        var colorAvailable = !red || PaidRecallRunes(zones, cards, player).Any() || convertsMana;
         foreach (var source in actions.GroupBy(action => action.SourceId))
             possible += source.Max(Maximum);
         return possible >= cost && colorAvailable;
 
         long Maximum(ReplacementResourceAction action)
         {
+            if (!includeMana && action.Restricted) return 0;
             var source = cards[action.SourceId];
             if (action.Borrowed is { } borrowed)
             {
@@ -182,12 +187,12 @@ public sealed partial class CoreRuleEngine
                 return Gain(mana, ability.GeneratedPower, P4ActivatedAbilityCatalog.GeneratedPowerByTraitForAbility(ability));
             }
             return action.Command is LegendActCommand legend && TryGetLegendAbility(legend.AbilityId, out var gain)
-                ? (long)gain.ManaGainAmount + gain.PowerGainAmount : 0;
+                ? (includeMana ? (long)gain.ManaGainAmount : 0) + gain.PowerGainAmount : 0;
 
             long Gain(int mana, int power, IReadOnlyDictionary<string, int> colors)
             {
                 if (!action.Restricted && (power > 0 || colors.GetValueOrDefault(RuneTrait.Red) > 0)) colorAvailable = true;
-                return (long)mana + power + colors.Values.Sum(v => (long)v);
+                return (includeMana ? (long)mana : 0) + power + colors.Values.Sum(v => (long)v);
             }
         }
     }
