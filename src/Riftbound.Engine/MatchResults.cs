@@ -453,9 +453,13 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
             }
             if (avatars.Remove(oldPlayerId, out var cardNo)) avatars[newPlayerId] = cardNo;
             RenamePublications(oldPlayerId, newPlayerId);
+            Interlocked.Increment(ref pairingRevision);
         }
         return ValueTask.CompletedTask;
     }
+
+    private long pairingRevision;
+    public long PairingRevision => Volatile.Read(ref pairingRevision);
 
     public ValueTask<bool> VoidMatchAsync(string roomId, string reason, string actor, CancellationToken cancellationToken)
     {
@@ -487,6 +491,7 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
                 VoidedAtUtc = DateTimeOffset.UtcNow,
                 RatingSuppressedReason = "MATCH_VOIDED",
             };
+            Interlocked.Increment(ref pairingRevision);
             return ValueTask.FromResult(true);
         }
     }
