@@ -80,11 +80,20 @@ public static class EchoCostRules
         // Being controlled by the active player, in base, or at another field is insufficient.
         if (state.SpellDuelState is { IsActive: true, BattlefieldObjectId: { } field })
         {
-            foreach (var card in state.CardObjects.Values.OrderBy(card => card.ObjectId, StringComparer.Ordinal))
-                if (card.ControllerId == player && !card.IsFaceDown
-                    && SourceFamilies.Value["UNL-146/219"].Contains(card.CardNo, StringComparer.Ordinal)
-                    && BattlefieldLocalRules.AtUnit(state, card.ObjectId)?.ObjectId == field)
-                    costs.Add(new($"ECHO:SOURCE:{card.ObjectId}", 2, 0, new Dictionary<string, int> { ["purple"] = 1 }));
+            foreach (var card in state.CardObjects.Values.Where(card => card.ControllerId == player && !card.IsFaceDown
+                && BattlefieldLocalRules.AtUnit(state, card.ObjectId)?.ObjectId == field)
+                .OrderBy(card => card.ObjectId, StringComparer.Ordinal))
+            {
+                // 719.1、820.1.c：每份文字各给一次回响，首份沿用原来的付款编号。
+                var count = 0;
+                foreach (var text in AttachedRuleTextRules.Instances(state, card))
+                {
+                    if (!SourceFamilies.Value["UNL-146/219"].Contains(text.CardNo, StringComparer.Ordinal)) continue;
+                    var id = $"ECHO:SOURCE:{card.ObjectId}";
+                    if (++count > 1) id += $":{count}";
+                    costs.Add(new(id, 2, 0, new Dictionary<string, int> { ["purple"] = 1 }));
+                }
+            }
         }
         return costs;
     }

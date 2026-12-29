@@ -151,6 +151,31 @@ public sealed class RepeatChoicePromptTests
     }
 
     [Fact]
+    public async Task EachAttachedCopyOfTheShowdownTextOffersItsOwnOneUseEcho()
+    {
+        const string card = "SFD·034/221";
+        var state = Put((await Position(card)).State, "SYNDRA", "UNL-146/219", "P1", "BASE");
+        var game = new Driver(Put(state, "SONG", "SFD·059/221", "P1", "BASE"));
+        await game.Act("P1", new AssembleEquipmentCommand("SONG", "SYNDRA", ["ASSEMBLE_GREEN"]));
+        await game.Top();
+        Assert.Equal("SYNDRA", game.State.CardObjects["SONG"].AttachedToObjectId);
+        await game.Act("P1", new MoveUnitCommand("SYNDRA", "BASE", "BATTLEFIELD:OTHER", []));
+        var costs = Assert.IsAssignableFrom<IReadOnlyList<string>>(Row(game)["repeatCostChoiceIds"]).ToArray();
+        Assert.Equal(new[] { "ECHO", "ECHO:SOURCE:SYNDRA", "ECHO:SOURCE:SYNDRA:2" }, costs);
+        SpellRepeatChoice[] repeats = [new("", ["SYNDRA"]), new("", ["ALLY"])];
+        await Reject(game.State, "P1", new PlayCardCommand("UNIT", card, ["ALLY"],
+            OptionalCosts: [costs[2], costs[2]], RepeatChoices: repeats));
+        var pool = game.State.RunePools["P1"];
+        await game.PlayQuoted("P1", new("UNIT", card, ["ALLY"], OptionalCosts: costs[1..], RepeatChoices: repeats));
+        Assert.Equal(pool.Mana - 6, game.State.RunePools["P1"].Mana);
+        Assert.Equal(pool.TotalPower - 2, game.State.RunePools["P1"].TotalPower);
+        await game.Top();
+        Assert.Equal(4, game.State.CardObjects["ALLY"].UntilEndOfTurnPowerModifier);
+        Assert.Equal(2, game.State.CardObjects["SYNDRA"].UntilEndOfTurnPowerModifier);
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task TheSameEchoCannotBePaidTwice()
         => await Reject((await Position("SFD·034/221", gate: true)).State, "P1",
             new PlayCardCommand("UNIT", "SFD·034/221", ["ALLY"], OptionalCosts: ["ECHO", "ECHO"]));
