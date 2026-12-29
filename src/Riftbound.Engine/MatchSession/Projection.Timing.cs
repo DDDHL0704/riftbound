@@ -208,17 +208,38 @@ public sealed partial record ResolutionResult
         };
     }
 
+    internal static BattleResolutionState VisibleBattleResolution(
+        MatchState state, BattleResolutionState resolution, string viewer)
+    {
+        // CN 108.7.c, 128.2: the public binding proves participation, not permission to track a card back into a hand.
+        string Visible(string id) => VisiblePublicSkillSourceObjectIdForViewer(state, id, viewer);
+        var attackers = resolution.AttackerObjectIds.Select(Visible).ToArray();
+        var resolutionId = resolution.ResolutionId;
+        // Only the last slot in battle-result:<tick>:<kind>:<field>:<attacker> identifies a unit.
+        if (resolution.AttackerObjectIds.FirstOrDefault() is { } first && attackers[0] == "HIDDEN"
+            && resolutionId.EndsWith(":" + first, StringComparison.Ordinal))
+            resolutionId = resolutionId[..^first.Length] + "HIDDEN";
+        return resolution with
+        {
+            ResolutionId = resolutionId,
+            AttackerObjectIds = attackers,
+            DefenderObjectIds = resolution.DefenderObjectIds.Select(Visible).ToArray(),
+            SurvivingAttackerObjectIds = resolution.SurvivingAttackerObjectIds.Select(Visible).ToArray(),
+            SurvivingDefenderObjectIds = resolution.SurvivingDefenderObjectIds.Select(Visible).ToArray(),
+            DestroyedObjectIds = resolution.DestroyedObjectIds.Select(Visible).ToArray(),
+            PublicObjectBindings = resolution.PublicObjectBindings?.Select(b => b with { ObjectId = Visible(b.ObjectId) }).ToArray()
+        };
+    }
+
     private static Dictionary<string, object?> BuildBattleResolutionSnapshotView(
         MatchState state,
         BattleResolutionState resolution,
         string viewerPlayerId)
     {
-        string[] References(IReadOnlyList<string> ids) => ids.Select(id => resolution.PublicObjectBindings?.Any(b => b.ObjectId == id) == true
-            ? id : VisibleObjectIdForViewer(state, id, viewerPlayerId)!).ToArray();
+        resolution = VisibleBattleResolution(state, resolution, viewerPlayerId);
         return new Dictionary<string, object?>
         {
-            ["resolutionId"] = resolution.PublicObjectBindings?.Any(b => b.ObjectId == resolution.AttackerObjectIds.FirstOrDefault()) == true
-                ? resolution.ResolutionId : VisibleMetadataIdForViewer(state, resolution.ResolutionId, viewerPlayerId),
+            ["resolutionId"] = resolution.ResolutionId,
             ["tick"] = resolution.Tick,
             ["kind"] = resolution.Kind,
             ["reason"] = resolution.Reason,
@@ -226,11 +247,11 @@ public sealed partial record ResolutionResult
             ["attackingPlayerId"] = resolution.AttackingPlayerId,
             ["defendingPlayerId"] = resolution.DefendingPlayerId,
             ["winnerPlayerId"] = resolution.WinnerPlayerId,
-            ["attackerObjectIds"] = References(resolution.AttackerObjectIds),
-            ["defenderObjectIds"] = References(resolution.DefenderObjectIds),
-            ["survivingAttackerObjectIds"] = References(resolution.SurvivingAttackerObjectIds),
-            ["survivingDefenderObjectIds"] = References(resolution.SurvivingDefenderObjectIds),
-            ["destroyedObjectIds"] = References(resolution.DestroyedObjectIds),
+            ["attackerObjectIds"] = resolution.AttackerObjectIds,
+            ["defenderObjectIds"] = resolution.DefenderObjectIds,
+            ["survivingAttackerObjectIds"] = resolution.SurvivingAttackerObjectIds,
+            ["survivingDefenderObjectIds"] = resolution.SurvivingDefenderObjectIds,
+            ["destroyedObjectIds"] = resolution.DestroyedObjectIds,
             ["relatedEventKinds"] = resolution.RelatedEventKinds
         };
     }

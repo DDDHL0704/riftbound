@@ -742,7 +742,9 @@ public static partial class MatchRecoveryValidator
             }
         }
 
-        var authoritativeBattleResolutionCount = authoritativeState.BattleResolutions.Count;
+        var visibleBattles = authoritativeState.BattleResolutions.Select(r =>
+            ResolutionResult.VisibleBattleResolution(authoritativeState, r, ProjectionViewers.Spectator)).ToArray();
+        var authoritativeBattleResolutionCount = visibleBattles.Length;
         if (!spectatorReplayFrame.SpectatorSnapshot.Timing.TryGetValue(
                 "battleResolutions",
                 out var battleResolutionsPayload)
@@ -805,11 +807,11 @@ public static partial class MatchRecoveryValidator
                 ValidateBattleResolutionObjectReferences(
                     resolutionPayload,
                     "spectator replay frame timing battle resolution item",
-                    spectatorKnownObjectIds.Concat(authoritativeState.BattleResolutions.FirstOrDefault(r => r.ResolutionId == resolutionId)
+                    spectatorKnownObjectIds.Concat(visibleBattles.FirstOrDefault(r => r.ResolutionId == resolutionId)
                         ?.PublicObjectBindings?.Select(b => b.ObjectId) ?? []).ToHashSet(StringComparer.Ordinal),
                     "object registry",
                     errors);
-                if (authoritativeState.BattleResolutions.FirstOrDefault(r => r.ResolutionId == resolutionId) is { } recorded)
+                if (visibleBattles.FirstOrDefault(r => r.ResolutionId == resolutionId) is { } recorded)
                     ValidateCapturedPublicBattleHistoryView(resolutionPayload, recorded, "spectator replay frame timing battle resolution item", errors);
                 ValidateBattleResolutionPlayerReferences(
                     resolutionPayload,
@@ -820,7 +822,7 @@ public static partial class MatchRecoveryValidator
             }
 
             var authoritativeBattleResolutionsById =
-                BuildAuthoritativeBattleResolutionsById(authoritativeState.BattleResolutions);
+                BuildAuthoritativeBattleResolutionsById(visibleBattles);
             ValidateSpectatorBattleResolutionAuthoritativeKeySet(
                 spectatorBattleResolutions,
                 authoritativeBattleResolutionsById,
@@ -835,7 +837,7 @@ public static partial class MatchRecoveryValidator
                 var spectatorBattleResolutionIds = ExtractObjectStringValues(
                     spectatorBattleResolutions,
                     "resolutionId");
-                var authoritativeBattleResolutionIds = authoritativeState.BattleResolutions
+                var authoritativeBattleResolutionIds = visibleBattles
                     .Select(resolution => resolution.ResolutionId)
                     .ToArray();
                 if (!StringListsEqual(spectatorBattleResolutionIds, authoritativeBattleResolutionIds))
@@ -846,7 +848,7 @@ public static partial class MatchRecoveryValidator
                 var spectatorBattleResolutionTicks = ExtractObjectLongValues(
                     spectatorBattleResolutions,
                     "tick");
-                var authoritativeBattleResolutionTicks = authoritativeState.BattleResolutions
+                var authoritativeBattleResolutionTicks = visibleBattles
                     .Select(resolution => resolution.Tick)
                     .ToArray();
                 if (!LongListsEqual(spectatorBattleResolutionTicks, authoritativeBattleResolutionTicks))
@@ -857,7 +859,7 @@ public static partial class MatchRecoveryValidator
                 var spectatorBattleResolutionKinds = ExtractObjectStringValues(
                     spectatorBattleResolutions,
                     "kind");
-                var authoritativeBattleResolutionKinds = authoritativeState.BattleResolutions
+                var authoritativeBattleResolutionKinds = visibleBattles
                     .Select(resolution => resolution.Kind)
                     .ToArray();
                 if (!StringListsEqual(spectatorBattleResolutionKinds, authoritativeBattleResolutionKinds))
@@ -868,7 +870,7 @@ public static partial class MatchRecoveryValidator
                 var spectatorBattleResolutionReasons = ExtractObjectStringValues(
                     spectatorBattleResolutions,
                     "reason");
-                var authoritativeBattleResolutionReasons = authoritativeState.BattleResolutions
+                var authoritativeBattleResolutionReasons = visibleBattles
                     .Select(resolution => resolution.Reason)
                     .ToArray();
                 if (!StringListsEqual(spectatorBattleResolutionReasons, authoritativeBattleResolutionReasons))
@@ -879,7 +881,7 @@ public static partial class MatchRecoveryValidator
                 var spectatorBattleResolutionBattlefieldIds = ExtractObjectStringValues(
                     spectatorBattleResolutions,
                     "battlefieldId");
-                var authoritativeBattleResolutionBattlefieldIds = authoritativeState.BattleResolutions
+                var authoritativeBattleResolutionBattlefieldIds = visibleBattles
                     .Select(resolution => resolution.BattlefieldId)
                     .ToArray();
                 if (!StringListsEqual(spectatorBattleResolutionBattlefieldIds, authoritativeBattleResolutionBattlefieldIds))
@@ -890,7 +892,7 @@ public static partial class MatchRecoveryValidator
                 var spectatorBattleResolutionAttackingPlayerIds = ExtractObjectStringValues(
                     spectatorBattleResolutions,
                     "attackingPlayerId");
-                var authoritativeBattleResolutionAttackingPlayerIds = authoritativeState.BattleResolutions
+                var authoritativeBattleResolutionAttackingPlayerIds = visibleBattles
                     .Select(resolution => resolution.AttackingPlayerId ?? string.Empty)
                     .ToArray();
                 if (!StringListsEqual(spectatorBattleResolutionAttackingPlayerIds, authoritativeBattleResolutionAttackingPlayerIds))
@@ -901,7 +903,7 @@ public static partial class MatchRecoveryValidator
                 var spectatorBattleResolutionDefendingPlayerIds = ExtractObjectStringValues(
                     spectatorBattleResolutions,
                     "defendingPlayerId");
-                var authoritativeBattleResolutionDefendingPlayerIds = authoritativeState.BattleResolutions
+                var authoritativeBattleResolutionDefendingPlayerIds = visibleBattles
                     .Select(resolution => resolution.DefendingPlayerId ?? string.Empty)
                     .ToArray();
                 if (!StringListsEqual(spectatorBattleResolutionDefendingPlayerIds, authoritativeBattleResolutionDefendingPlayerIds))
@@ -912,7 +914,7 @@ public static partial class MatchRecoveryValidator
                 var spectatorBattleResolutionWinnerPlayerIds = ExtractObjectStringValues(
                     spectatorBattleResolutions,
                     "winnerPlayerId");
-                var authoritativeBattleResolutionWinnerPlayerIds = authoritativeState.BattleResolutions
+                var authoritativeBattleResolutionWinnerPlayerIds = visibleBattles
                     .Select(resolution => resolution.WinnerPlayerId ?? string.Empty)
                     .ToArray();
                 if (!StringListsEqual(spectatorBattleResolutionWinnerPlayerIds, authoritativeBattleResolutionWinnerPlayerIds))
@@ -923,7 +925,7 @@ public static partial class MatchRecoveryValidator
                 var spectatorBattleResolutionAttackerObjectIds = ExtractObjectStringListValues(
                     spectatorBattleResolutions,
                     "attackerObjectIds");
-                var authoritativeBattleResolutionAttackerObjectIds = authoritativeState.BattleResolutions
+                var authoritativeBattleResolutionAttackerObjectIds = visibleBattles
                     .Select(resolution => resolution.AttackerObjectIds)
                     .ToArray();
                 if (!StringListCollectionsEqual(spectatorBattleResolutionAttackerObjectIds, authoritativeBattleResolutionAttackerObjectIds))
@@ -934,7 +936,7 @@ public static partial class MatchRecoveryValidator
                 var spectatorBattleResolutionDefenderObjectIds = ExtractObjectStringListValues(
                     spectatorBattleResolutions,
                     "defenderObjectIds");
-                var authoritativeBattleResolutionDefenderObjectIds = authoritativeState.BattleResolutions
+                var authoritativeBattleResolutionDefenderObjectIds = visibleBattles
                     .Select(resolution => resolution.DefenderObjectIds)
                     .ToArray();
                 if (!StringListCollectionsEqual(spectatorBattleResolutionDefenderObjectIds, authoritativeBattleResolutionDefenderObjectIds))
@@ -945,7 +947,7 @@ public static partial class MatchRecoveryValidator
                 var spectatorBattleResolutionSurvivingAttackerObjectIds = ExtractObjectStringListValues(
                     spectatorBattleResolutions,
                     "survivingAttackerObjectIds");
-                var authoritativeBattleResolutionSurvivingAttackerObjectIds = authoritativeState.BattleResolutions
+                var authoritativeBattleResolutionSurvivingAttackerObjectIds = visibleBattles
                     .Select(resolution => resolution.SurvivingAttackerObjectIds)
                     .ToArray();
                 if (!StringListCollectionsEqual(spectatorBattleResolutionSurvivingAttackerObjectIds, authoritativeBattleResolutionSurvivingAttackerObjectIds))
@@ -956,7 +958,7 @@ public static partial class MatchRecoveryValidator
                 var spectatorBattleResolutionSurvivingDefenderObjectIds = ExtractObjectStringListValues(
                     spectatorBattleResolutions,
                     "survivingDefenderObjectIds");
-                var authoritativeBattleResolutionSurvivingDefenderObjectIds = authoritativeState.BattleResolutions
+                var authoritativeBattleResolutionSurvivingDefenderObjectIds = visibleBattles
                     .Select(resolution => resolution.SurvivingDefenderObjectIds)
                     .ToArray();
                 if (!StringListCollectionsEqual(spectatorBattleResolutionSurvivingDefenderObjectIds, authoritativeBattleResolutionSurvivingDefenderObjectIds))
@@ -967,7 +969,7 @@ public static partial class MatchRecoveryValidator
                 var spectatorBattleResolutionDestroyedObjectIds = ExtractObjectStringListValues(
                     spectatorBattleResolutions,
                     "destroyedObjectIds");
-                var authoritativeBattleResolutionDestroyedObjectIds = authoritativeState.BattleResolutions
+                var authoritativeBattleResolutionDestroyedObjectIds = visibleBattles
                     .Select(resolution => resolution.DestroyedObjectIds)
                     .ToArray();
                 if (!StringListCollectionsEqual(spectatorBattleResolutionDestroyedObjectIds, authoritativeBattleResolutionDestroyedObjectIds))
@@ -978,7 +980,7 @@ public static partial class MatchRecoveryValidator
                 var spectatorBattleResolutionRelatedEventKinds = ExtractObjectStringListValues(
                     spectatorBattleResolutions,
                     "relatedEventKinds");
-                var authoritativeBattleResolutionRelatedEventKinds = authoritativeState.BattleResolutions
+                var authoritativeBattleResolutionRelatedEventKinds = visibleBattles
                     .Select(resolution => resolution.RelatedEventKinds)
                     .ToArray();
                 if (!StringListCollectionsEqual(spectatorBattleResolutionRelatedEventKinds, authoritativeBattleResolutionRelatedEventKinds))
@@ -1659,7 +1661,7 @@ public static partial class MatchRecoveryValidator
             "attackerObjectIds",
             payloadLabel,
             "attacker object id",
-            errors);
+            errors, allowRepeatedHiddenTargets: true);
         ValidateSpectatorRequiredStringListPayloadShape(
             resolutionPayload,
             payloadLabel,
@@ -1671,7 +1673,7 @@ public static partial class MatchRecoveryValidator
             "defenderObjectIds",
             payloadLabel,
             "defender object id",
-            errors);
+            errors, allowRepeatedHiddenTargets: true);
         ValidateBattleResolutionHasParticipants(
             attackerObjectIds,
             defenderObjectIds,
@@ -1689,7 +1691,7 @@ public static partial class MatchRecoveryValidator
             "survivingAttackerObjectIds",
             payloadLabel,
             "surviving attacker object id",
-            errors);
+            errors, allowRepeatedHiddenTargets: true);
         ValidateSpectatorRequiredStringListPayloadShape(
             resolutionPayload,
             payloadLabel,
@@ -1701,7 +1703,7 @@ public static partial class MatchRecoveryValidator
             "survivingDefenderObjectIds",
             payloadLabel,
             "surviving defender object id",
-            errors);
+            errors, allowRepeatedHiddenTargets: true);
         ValidateSpectatorRequiredStringListPayloadShape(
             resolutionPayload,
             payloadLabel,
@@ -1713,7 +1715,7 @@ public static partial class MatchRecoveryValidator
             "destroyedObjectIds",
             payloadLabel,
             "destroyed object id",
-            errors);
+            errors, allowRepeatedHiddenTargets: true);
         ValidateBattleResolutionResultListObjectMembership(
             attackerObjectIds,
             defenderObjectIds,

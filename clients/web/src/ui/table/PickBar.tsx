@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { motion, useIsPresent } from "motion/react";
-import { choiceObjectIds, isAbility, manaCostAt, manaCostOn, type ActionStep, type ObjectAction } from "../../game/actions";
+import { choiceObjectIds, isAbility, manaCostAt, manaCostOn, needsLegend, type ActionStep, type ObjectAction } from "../../game/actions";
 import { smallArt } from "../../game/art";
 import { cardInfo, cardName, paymentChoiceLabel } from "../../game/cards";
 import { namePlayers } from "../../game/players";
@@ -14,9 +14,10 @@ import {
   aheadStep,
   boonSteppers,
   chosenLegend,
-  isReductionChoice,
+  isRadioChoice,
   legendReady,
   legendRuneChoices,
+  legendsOffered,
   neededPower,
   nothingToTake,
   offeredCosts,
@@ -131,19 +132,20 @@ function LegendPayment({
   onLegend: (id: string | null) => void;
   onLegendRune: (id: string) => void;
 }) {
-  const { legends, legendNeeded } = pick.action;
+  const legends = legendsOffered(pick);
+  const needed = needsLegend(pick.action, pick.sel);
   const chosen = chosenLegend(pick);
   const runes = legendRuneChoices(pick);
   const picked = pick.sel.legend ?? [];
   return (
     <>
-      {legendNeeded && legends.length === 1 ? (
+      {needed && legends.length === 1 ? (
         <p className="pickbar__hint">{legends[0].label}</p>
       ) : (
         <div className="pickbar__choices">
           {legends.map((l) => (
             <label key={l.id} className="chip chip--toggle">
-              <input type={legendNeeded ? "radio" : "checkbox"} checked={chosen?.id === l.id} onChange={() => onLegend(chosen?.id === l.id ? null : l.id)} />
+              <input type={needed ? "radio" : "checkbox"} checked={chosen?.id === l.id} onChange={() => onLegend(chosen?.id === l.id ? null : l.id)} />
               {l.label}
             </label>
           ))}
@@ -326,7 +328,7 @@ export function PickBar({ pick, cardNo, step, choices, otherActions, onOtherActi
           </>
         ) : (
           <>
-            {pick.action.legends.length > 0 && <LegendPayment pick={pick} objects={objects} badges={badges} onLegend={onLegend} onLegendRune={onLegendRune} />}
+            {legendsOffered(pick).length > 0 && <LegendPayment pick={pick} objects={objects} badges={badges} onLegend={onLegend} onLegendRune={onLegendRune} />}
             {nothingToTake(pick) && <p className="pickbar__hint">没有能选的目标</p>}
             {payment && <p className={`pickbar__hint${payment.short ? " pickbar__hint--warn" : ""}`}>{payment.text}</p>}
             {tip && <Coach text="还要付符能：勾选下面的符文把它回收，每枚得 1 点它颜色的符能。" onClose={dismissTip} />}
@@ -340,7 +342,7 @@ export function PickBar({ pick, cardNo, step, choices, otherActions, onOtherActi
               <div className="pickbar__choices">
                 {[...offeredCosts(pick), ...recycles].map((c) => (
                   <label key={c.id} className="chip chip--toggle">
-                    <input type={isReductionChoice(pick.action, c.id) ? "radio" : "checkbox"} checked={pick.sel.optionalCosts.includes(c.id)} onChange={() => onToggleCost(c.id)} />
+                    <input type={isRadioChoice(pick.action, c.id) ? "radio" : "checkbox"} checked={pick.sel.optionalCosts.includes(c.id)} onChange={() => onToggleCost(c.id)} />
                     {paymentChoiceLabel(c.id, c.label, objects)}
                   </label>
                 ))}
