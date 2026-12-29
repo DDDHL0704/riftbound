@@ -258,8 +258,14 @@ public sealed partial class PromptCommandAuditTests
                 string[] Options(int i) => steps.Length == 0 ? choices
                     : i < steps.Length ? steps[i].Choices.Select(c => c.Id).ToArray() : [];
                 foreach (var picked in Tuples(Options, Number(m,"requiredCount"), Number(m,"maxCount")))
+                {
+                    // Like cardSteps.nextStep, a unit after a battlefield must be at that battlefield.
+                    if (steps.Length > 1 && picked.Length > 1 && state.BattlefieldStates.ContainsKey(picked[0])
+                        && state.CardObjects.TryGetValue(picked[1], out var unit) && unit.Tags.Contains(CardObjectTags.UnitCard)
+                        && state.ObjectLocations.GetValueOrDefault(picked[1])?.BattlefieldObjectId != picked[0]) continue;
                     yield return a.Action == CommandTypes.ChooseCards
                         ? new ChooseCardsCommand(id, window, picked) : new ChooseHandCardsCommand(id, window, picked);
+                }
             }
         }
     }

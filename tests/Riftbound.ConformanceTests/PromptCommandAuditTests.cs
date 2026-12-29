@@ -76,11 +76,13 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
                 if (scene == "copy" && card.CardCategoryName.EndsWith("装备", StringComparison.Ordinal))
                 {
                     var animated = new Driver(Put(OriannaLegendEquipmentUnitTests.Position(), Field, card.CardNo, "P1", "BASE"));
-                    await OriannaLegendEquipmentUnitTests.BeginMain(animated);
+                    await animated.Act("P2", new EndTurnCommand());
+                    // The equipment can trigger before, or at the same time as, the legend.
+                    await ReachAnimation(animated, beforeSelection: true);
                     if (animated.State.PendingCardChoice?.LegalObjectIds.Contains(Field) != true) continue;
                     await OriannaLegendEquipmentUnitTests.Select(animated, Field);
                     await OriannaLegendEquipmentUnitTests.Pay(animated);
-                    await animated.Top();
+                    await ReachAnimation(animated, beforeSelection: false);
                     // The imported main phase cleared both pools. Fund the host before enumerating its intents.
                     if (animated.State.PriorityPlayerId == null && animated.State.PendingRuleChoice == null)
                     {
@@ -108,6 +110,19 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
                 errors++;
                 output.WriteLine($"ERROR {card.CardNo} {scene} {e}");
             }
+        }
+    }
+
+    private static async Task ReachAnimation(Driver game, bool beforeSelection)
+    {
+        for (var step = 0; step < 12; step++)
+        {
+            if (beforeSelection && game.State.PendingCardChoice?.LegalObjectIds.Contains(Field) == true) return;
+            if (Answers(game.PromptFor("P1"), game.State).FirstOrDefault() is { } answer)
+                await game.Act("P1", answer);
+            else if (game.State.PriorityPlayerId is { } player && game.State.StackItems.Count > 0)
+                await game.Act(player, new PassPriorityCommand());
+            else return;
         }
     }
 
@@ -198,7 +213,7 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
         catch (Exception e)
         {
             errors++;
-            output.WriteLine($"ERROR {label} {player} {Wire(cmd)} {e}");
+            output.WriteLine($"ERROR {label} {(reverse ? "reverse" : "offered")} {player} {Wire(cmd)} {e}");
         }
         return null;
     }
