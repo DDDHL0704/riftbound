@@ -152,6 +152,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             // new record even though no action was accepted.
             if (!result.Accepted)
                 return ValueTask.FromResult(result);
+            // CN 124 / 420.3.c: a resource action can also remove the source before the trigger is confirmed.
+            if (state.PendingPayment is { PaymentWindow: TriggerTargetCostWindow } confirmation
+                && result.State.PendingPayment?.PaymentId == confirmation.PaymentId
+                && result.State.StackItems.FirstOrDefault(i => i.StackItemId == confirmation.ResolvingStackItemId) is { } item
+                && LostGraveyardPlaySource(result.State, item))
+                result = DiscardUnconfirmedTrigger(result with { State = result.State with { PendingPayment = null } }, item);
             if (result.Accepted && result.State.RunePools.Values.Any(pool => !pool.HasSupportedAmounts))
                 return ValueTask.FromResult(RejectWithCorePrompts(state, "资源数量超出服务端支持范围，未执行此行动。", ErrorCodes.UnsupportedCardBehavior));
             var completed = CollectStandbyCapacityCleanup(CollectResolutionEffects(state, RecordContests(state, result, intent.PlayerId)));
@@ -207,8 +213,15 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return Complete(ResolveSurrender(state, intent));
         }
 
-        if (state.PendingEffectPlay is not null)
-            return Complete(ResolveEffectPlayCommand(state, intent, command));
+        if (state.PendingEffectPlay is { } pendingPlay)
+        {
+            var playResult = ResolveEffectPlayCommand(state, intent, command);
+            // CN 124 / 420.3.c: a resource action can remove the very card the effect was about to play.
+            if (playResult.Accepted && playResult.State.PendingEffectPlay == pendingPlay
+                && LostGraveyardPlaySource(playResult.State, pendingPlay.Parent))
+                playResult = FinishEffectPlay(playResult.State, intent, pendingPlay, playResult.Events);
+            return Complete(playResult);
+        }
         if (command is RefusePlayPaymentCommand)
             return Complete(RejectWithCorePrompts(state, "当前没有效果要求的再次打出。", ErrorCodes.PhaseNotAllowed));
 

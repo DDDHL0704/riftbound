@@ -74,6 +74,7 @@ public sealed class PrintedEntryPassiveTests
 
     [Theory]
     [InlineData("OGN·193/298")] [InlineData("OGN·193a/298")] [InlineData("OGN·193b/298")]
+    [InlineData("T1S·004/005")]
     public async Task EveryMissFortunePrintingCanBePlayedDirectlyToAnOpenBattlefield(string cardNo)
     {
         var initial = OpenFieldPosition(cardNo);
@@ -84,6 +85,7 @@ public sealed class PrintedEntryPassiveTests
         for (var i = 0; i < 4 && game.State.FocusPlayerId is { } focus; i++)
             await game.Act(focus, new PassFocusCommand());
         Assert.Equal("P1", game.State.CardObjects["OTHER"].ControllerId);
+        await game.ColdCheckpoint();
         await game.Replay();
     }
 
@@ -114,6 +116,7 @@ public sealed class PrintedEntryPassiveTests
 
     [Theory]
     [InlineData("OGN·193/298")] [InlineData("OGN·193a/298")] [InlineData("OGN·193b/298")]
+    [InlineData("T1S·004/005")]
     public async Task AFieldSourceImmediatelyGrantsItsControllerTheOpenBattlefieldPlayPermission(string cardNo)
     {
         var game = new Driver(OpenFieldPosition(cardNo));
@@ -125,6 +128,7 @@ public sealed class PrintedEntryPassiveTests
         await game.Act("P1", next);
         Assert.Equal("OTHER", game.State.ObjectLocations["NEXT"].BattlefieldObjectId);
         Assert.True(game.State.CardObjects["NEXT"].IsExhausted);
+        await game.ColdCheckpoint();
         await game.Replay();
     }
 
@@ -168,6 +172,7 @@ public sealed class PrintedEntryPassiveTests
 
     [Theory]
     [InlineData("OGN·193/298")] [InlineData("OGN·193a/298")] [InlineData("OGN·193b/298")]
+    [InlineData("T1S·004/005")]
     public async Task TheFieldPermissionAlsoAppliesToAnUnrestrictedUnitTokenPlay(string cardNo)
     {
         var initial = AttackDamageDistributionTests.Spell(OpenFieldPosition(cardNo), "SAND", "SFD·031/221", "P1");
@@ -182,6 +187,7 @@ public sealed class PrintedEntryPassiveTests
             new PayCostCommand(choice.Request.Id, "RULE_REPLACEMENT", ["BATTLEFIELD:OTHER"]));
         var token = Assert.Single(game.State.CardObjects.Values, card => card.TokenFactoryCardNo is not null);
         Assert.Equal("OTHER", game.State.ObjectLocations[token.ObjectId].BattlefieldObjectId);
+        await game.ColdCheckpoint();
         await game.Replay();
     }
 

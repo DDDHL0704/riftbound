@@ -7,8 +7,8 @@ using Profile = Riftbound.ConformanceTests.LegendResourceBridgeVerifierTests.Bri
 
 namespace Riftbound.ConformanceTests;
 
-// CN430.2-3: the legal resource child resolves without advancing the parent
-// payment/choice. Its use restriction survives every kind of pending window.
+// CN 430.3: gaining resources during payment leaves the parent pending.
+// Choosing a trigger's targets alone does not open a payment window.
 public sealed class PendingLegendResourceTests
 {
     public static IEnumerable<object[]> DariusWindows()
@@ -91,7 +91,7 @@ public sealed class PendingLegendResourceTests
 
     [Theory]
     [MemberData(nameof(LegendResourceBridgeVerifierTests.PowerSuccessProfiles), MemberType = typeof(LegendResourceBridgeVerifierTests))]
-    public async Task ARealPermanentTargetConfirmationKeepsItsChoiceWhileGainingResources(Profile profile)
+    public async Task PermanentTargetConfirmationRejectsLegendResourcesAndKeepsItsChoice(Profile profile)
     {
         var initial = WithLegend(PermanentPlayTargetTests.Position("OGN·063/298"), profile, new(2, 1));
         var game = new Driver(initial); var probe = new Dictionary<string, object?>();
@@ -101,11 +101,16 @@ public sealed class PendingLegendResourceTests
             var pending = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
             Assert.Equal("TRIGGER_CONFIRMATION", pending.ChoiceWindow);
             Assert.Contains("HOST", pending.LegalObjectIds);
-            await Bank(game, profile, probe);
+            Assert.Null(game.State.PendingPayment);
+            Assert.DoesNotContain(CommandTypes.LegendAct, game.PromptFor("P1").EnabledActions());
+            probe["beforeBank"] = game.State;
+            await Retained(game, "P1", new LegendActCommand("LEGEND", profile.AbilityId, [], []), false);
+            Assert.Equal(ErrorCodes.PhaseNotAllowed, game.LastRetainedResult!.ErrorCode);
+            Assert.False(game.State.CardObjects["LEGEND"].IsExhausted);
             Assert.Equal(MatchStateHasher.HashValue(pending), MatchStateHasher.HashValue(game.State.PendingCardChoice));
             await game.Act("P1", new ChooseCardsCommand(pending.ChoiceId, pending.ChoiceWindow, ["HOST"]));
             await game.Top(); Assert.Null(game.State.PendingCardChoice);
-            Assert.Equal(Granted(profile), game.State.RunePools["P1"]);
+            Assert.Equal(RunePool.Empty, game.State.RunePools["P1"]);
             Assert.Contains(game.Events(), e => e.Event.Kind == "BOON_GRANTED"
                 && Equals(e.Event.Payload.GetValueOrDefault("targetObjectId"), "HOST"));
             await game.Replay();
