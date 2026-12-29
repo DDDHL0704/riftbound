@@ -297,10 +297,8 @@ public sealed class RadNextUnitHasteBattlefieldTests
         await game.ColdCheckpoint();
         var haste = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice);
         Assert.Contains(haste.Request.Options, option => option.Id == "PAY:TRAIT:" + RuneTrait.Red);
-        var preview = Assert.IsType<MatchState>(haste.Request.Preview);
-        Assert.Equal(4, preview.PlayerZones["P1"].Hand.Count);
-        Assert.Contains("REWIND", preview.PlayerZones["P1"].Graveyard);
-        Assert.Equal("STACK", preview.ObjectLocations["CHOMPERS"].Zone);
+        Assert.DoesNotContain("嚼火者", CanonicalJson.Serialize(game.PromptFor("P2")));
+        Assert.DoesNotContain("CHOMPERS", CanonicalJson.Serialize(game.SnapshotFor("P2")));
         await Choose(pay ? "PAY:TRAIT:" + RuneTrait.Red : "DECLINE");
         Assert.Contains("CHOMPERS", game.State.PlayerZones["P1"].Base);
         Assert.Equal(!pay, game.State.CardObjects["CHOMPERS"].IsExhausted);

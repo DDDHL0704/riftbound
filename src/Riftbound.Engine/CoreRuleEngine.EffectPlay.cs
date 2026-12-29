@@ -158,16 +158,7 @@ public sealed partial class CoreRuleEngine
         if (pending.SourceOwners is not null)
             return ValidAllLinkedArmamentUnitPlay(state, pending) ? pending.Sources.Keys.Order(StringComparer.Ordinal).ToArray() : [];
         if (pending.SourcePlayerId is { } sourcePlayer && state.PlayerZones.TryGetValue(sourcePlayer, out var sourceZones)) zones = sourceZones;
-        var sourceZone = pending.SourceZone switch
-        {
-            "GRAVEYARD" or "BANISHED" when pending.Parent.EffectPlayCompleted && StackObjectRules.IsSpell(pending.Parent)
-                => pending.Sources.Keys.Where(id => state.ObjectLocations.GetValueOrDefault(id)?.Zone == "STACK").ToArray(),
-            "STACK" when pending.Parent.DeckPlaySequence is not null || pending.Parent.ObservedPlayPermission is not null
-                => pending.Sources.Keys.Where(id => state.ObjectLocations.GetValueOrDefault(id)?.Zone == "STACK").ToArray(),
-            "STACK" when pending.SourceReplay is not null => pending.Sources.Keys.Where(id =>
-                state.ObjectLocations.GetValueOrDefault(id)?.Zone == "STACK" && !state.StackItems.Any(i => i.SourceObjectId == id)).ToArray(),
-            "HAND" => zones.Hand, "GRAVEYARD" => zones.Graveyard, "BANISHED" => zones.Banished, _ => []
-        };
+        var sourceZone = pending.SourceZone switch { "STACK" when pending.Parent.DeckPlaySequence is not null || pending.Parent.ObservedPlayPermission is not null => pending.Sources.Keys.Where(id => state.ObjectLocations.GetValueOrDefault(id)?.Zone == "STACK").ToArray(), "STACK" when pending.SourceReplay is not null => pending.Sources.Keys.Where(id => state.ObjectLocations.GetValueOrDefault(id)?.Zone == "STACK" && !state.StackItems.Any(i => i.SourceObjectId == id)).ToArray(), "HAND" => zones.Hand, "GRAVEYARD" => zones.Graveyard, "BANISHED" => zones.Banished, _ => [] };
         return pending.Sources.Where(x => sourceZone.Contains(x.Key, StringComparer.Ordinal)
             && state.CardObjects.TryGetValue(x.Key, out var card) && card.ObjectGeneration == x.Value
             && (!(IsStandbyHandPlayHere(pending.Parent) || IsArmamentPlayAttachmentPermission(pending.Parent))
@@ -565,9 +556,6 @@ public sealed partial class CoreRuleEngine
                     && !EffectPlayDestinations(state, intent.PlayerId, playedBehavior).Contains(string.IsNullOrWhiteSpace(play.Destination) ? "BASE" : play.Destination))
                 || IsAmbushPlayMode(play.Mode))
                 return RejectWithCorePrompts(state, "再次打出的来源或位置已失效。", ErrorCodes.InvalidTarget);
-            if (pending.SourceZone is "GRAVEYARD" or "BANISHED" && StackObjectRules.IsSpell(pending.Parent)
-                && (playedBehavior.PlaysSourceToBaseAsUnit || playedBehavior.PlaysSourceToBaseAsEquipment))
-                return StagePermanentPlay(state, intent, pending, play);
             var playState = pending.Parent.ObservedPlayPermission is not null ? state with {
                 StackItems=state.StackItems.Where(s=>s.ObservedDeckPlay?.Card.ObjectId!=play.SourceObjectId).ToArray() }
                 : pending.Parent.DeckPlaySequence is null ? state : state with {
@@ -642,6 +630,6 @@ public sealed partial class CoreRuleEngine
         var resumed = state with { Tick = state.Tick - 1, PendingEffectPlay = null,
             StackItems = state.StackItems.Append(parent with { EffectPlayCompleted = completed }).ToArray() };
         var result = ResolvePassPriority(resumed, intent, forceResolve: true);
-        return ConfirmEffectPermanents(result with { Events = playEvents.Concat(result.Events).ToArray() }, intent, pending);
+        return result with { Events = playEvents.Concat(result.Events).ToArray() };
     }
 }
