@@ -153,7 +153,7 @@ public sealed partial class CoreRuleEngine
             || frame.CardObjects.Any(p => p.Value is null || p.Key != p.Value.ObjectId || p.Value.IsFaceDown
                 || (state.CardObjects.TryGetValue(p.Key, out var current)
                     ? !ValidHistoricalFace(state, current, p.Value)
-                    : !IsTokenObject(p.Value)))) return false;
+                    : !IsTokenObject(p.Value) && !DepartedFrameLegendMatches(state, frame, p.Value)))) return false;
         if (!state.CardObjects.TryGetValue(source, out var departed))
             return IsTokenObject(unit) && ResolveCurrentFieldUnitPower(MightFrameState(frame), unit) == context.Might;
         if (departed.ObjectGeneration <= context.SourceGeneration) return false;

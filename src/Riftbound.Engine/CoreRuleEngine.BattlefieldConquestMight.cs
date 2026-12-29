@@ -87,7 +87,8 @@ public sealed partial class CoreRuleEngine
             && controller == context.ControllerId && context.ConquestTick <= state.Tick
             && state.Seats.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(context.Frame.PlayerZones.Keys)
             && context.Frame.CardObjects.All(p => state.CardObjects.TryGetValue(p.Key, out var current)
-                ? current.ObjectGeneration >= p.Value.ObjectGeneration : IsTokenObject(p.Value));
+                ? current.ObjectGeneration >= p.Value.ObjectGeneration
+                : IsTokenObject(p.Value) || DepartedFrameLegendMatches(state, context.Frame, p.Value));
 
     private static GameEvent BattlefieldConquestMightPaymentOpened(StackItemState item, PendingPaymentState pending)
         => new("PAYMENT_WINDOW_OPENED", "选择支付征服技能费用或放弃；支付后双方响应，结算时才抽牌。",
