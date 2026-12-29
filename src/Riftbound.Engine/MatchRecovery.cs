@@ -1343,6 +1343,12 @@ public static partial class MatchRecoveryValidator
             errors.Add("rewind commands require an enabled room");
         if (authoritativeState is not null)
         {
+            // A series reuses turn numbers and physical ids. Scope rule evidence only, keeping the room journal intact.
+            if (authoritativeState.LastCompletedSeriesGame is not null)
+            {
+                var boundary = CurrentGameAcceptedEventBoundary(authoritativeState, ruleCommands, ruleEvents);
+                ruleEvents = ruleEvents.Where(e => e.Sequence >= boundary).ToArray();
+            }
             ValidateTemporaryNumericUnitEffects(authoritativeState, ruleEvents, requireAcceptedBattleHistory, errors);
             if (!CoreRuleEngine.ValidCombatDamageOrder(authoritativeState)) errors.Add("invalid combat damage replacement order");
             ValidateOriginalEffectPlayLocation(authoritativeState, ruleEvents, requireAcceptedBattleHistory, errors);
