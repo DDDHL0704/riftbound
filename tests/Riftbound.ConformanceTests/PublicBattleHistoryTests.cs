@@ -16,7 +16,7 @@ public sealed class PublicBattleHistoryTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ActualAttackerBurnoutRetainsItsEarlierPublicBattleIdentity(bool defenderEmptyDeck)
+    public async Task ActualAttackerBurnoutKeepsTheBindingPrivateAfterReturningToHand(bool defenderEmptyDeck)
         => await Run(true, defenderEmptyDeck);
 
     private static async Task Run(bool attackerEmptyDeck, bool emptyDeck)
@@ -80,7 +80,15 @@ public sealed class PublicBattleHistoryTests
         var snapshot = JsonSerializer.SerializeToElement(closed.Snapshots["P1"], new JsonSerializerOptions(JsonSerializerDefaults.Web));
         var recorded = snapshot.GetProperty("timing").GetProperty("battleResolutions")[0];
         Assert.Equal("HOST", recorded.GetProperty("attackerObjectIds")[0].GetString());
-        Assert.Equal("ENEMY1", recorded.GetProperty("defenderObjectIds")[0].GetString());
+        Assert.Equal(emptyDeck ? "HIDDEN" : "ENEMY1", recorded.GetProperty("defenderObjectIds")[0].GetString());
+        var opponentHistory = JsonSerializer.SerializeToElement(closed.Snapshots["P2"].Timing["battleResolutions"])[0];
+        Assert.Equal(attackerEmptyDeck ? "HIDDEN" : "HOST", opponentHistory.GetProperty("attackerObjectIds")[0].GetString());
+        Assert.Equal("ENEMY1", opponentHistory.GetProperty("defenderObjectIds")[0].GetString());
+        var spectator = JsonSerializer.SerializeToElement(ResolutionResult.BuildSpectatorSnapshot(driver.State).Timing["battleResolutions"])[0];
+        Assert.Equal(attackerEmptyDeck ? $"battle-result:{history.Tick}:NO_RESULT:F:HIDDEN" : history.ResolutionId,
+            spectator.GetProperty("resolutionId").GetString());
+        Assert.Equal(attackerEmptyDeck ? "HIDDEN" : "HOST", spectator.GetProperty("attackerObjectIds")[0].GetString());
+        Assert.Equal(emptyDeck ? "HIDDEN" : "ENEMY1", spectator.GetProperty("defenderObjectIds")[0].GetString());
         if (emptyDeck) Assert.False(snapshot.GetProperty("players").GetProperty("P2").GetProperty("objects").TryGetProperty("ENEMY1", out _));
         foreach (var corrupt in new[] {
             history with { PublicObjectBindings = history.PublicObjectBindings!.Select(b => b.ObjectId == "ENEMY1" ? b with { Generation = 100 } : b).ToArray() },

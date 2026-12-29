@@ -117,6 +117,37 @@ public sealed class BattleParticipantDepartureTests
         await SacredProtectorTests.Replay(initial, run);
     }
 
+    [Fact]
+    public async Task ReturningAfterBattleHidesTheParticipantAndItsResolutionId()
+    {
+        const string attacker = "PRIVATE-UNIT-137";
+        var initial = RadGearTestPosition.Put(RadGearTestPosition.Create(), attacker, "OGN·219/298", "P1", "BASE");
+        initial = RadGearTestPosition.Put(initial, "VICTIM", "RAD·027/167", "P2", "BATTLEFIELD", "OTHER");
+        initial = RadGearTestPosition.Put(initial, "RETURN", Reconsider, "P1", "HAND");
+        var run = new Driver(initial);
+        await run.Act("P1", new MoveUnitCommand(attacker, "BASE", "BATTLEFIELD:OTHER", []));
+        await SacredProtectorTests.FinishCombat(run);
+        var history = Assert.Single(run.State.BattleResolutions);
+        Assert.Contains(attacker, history.ResolutionId);
+        Assert.Contains(attacker, System.Text.Json.JsonSerializer.Serialize(run.Session.SnapshotFor("P2").Timing));
+        await run.Act("P1", new PlayCardCommand("RETURN", Reconsider, [attacker]));
+        await run.Top();
+        Assert.Contains(attacker, run.State.PlayerZones["P1"].Hand);
+        Assert.Contains(history.ResolutionId, System.Text.Json.JsonSerializer.Serialize(run.Session.SnapshotFor("P1").Timing));
+        foreach (var view in new[] { run.Session.SnapshotFor("P2"), ResolutionResult.BuildSpectatorSnapshot(run.State) })
+        {
+            var row = System.Text.Json.JsonSerializer.SerializeToElement(view.Timing["battleResolutions"])[0];
+            Assert.Equal($"battle-result:{history.Tick}:CLOSED:OTHER:HIDDEN", row.GetProperty("resolutionId").GetString());
+            Assert.Equal(history.Kind, row.GetProperty("kind").GetString());
+            Assert.Equal(history.RelatedEventKinds, row.GetProperty("relatedEventKinds").EnumerateArray().Select(kind => kind.GetString()!));
+            Assert.Equal("HIDDEN", row.GetProperty("attackerObjectIds")[0].GetString());
+            Assert.Equal("HIDDEN", row.GetProperty("survivingAttackerObjectIds")[0].GetString());
+            Assert.Contains("VICTIM", row.GetRawText());
+            Assert.DoesNotContain(attacker, System.Text.Json.JsonSerializer.Serialize(view));
+        }
+        await SacredProtectorTests.Replay(initial, run);
+    }
+
     private static MatchState Position()
     {
         var state = RadGearTestPosition.Create();
