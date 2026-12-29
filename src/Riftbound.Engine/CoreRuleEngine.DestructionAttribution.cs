@@ -108,6 +108,11 @@ public sealed partial class CoreRuleEngine
                 && (c.ControllerId == c.ResponsiblePlayerId
                     || CardBehaviorRegistry.TryGetByCardNo(c.CardNo, out var behavior) && behavior.EachPlayerDestroysOwnUnit)
                 && state.CardObjects.ContainsKey(c.Source.ObjectId))
+            && (state.CardObjects.ContainsKey(c.Source.ObjectId)
+                || IsDepartedBoundLegendSource(state, c.Source.ObjectId, c.CardNo)
+                // A granted skill names the weapon, but the host dealt the damage.
+                || state.FindTokenDeparture(c.Source.ObjectId, c.CapturedSource?.Origin?.ArmamentHostCardNo ?? c.CardNo,
+                    c.Source.Generation, c.CapturedSource?.TokenFactoryCardNo) is not null)
             && (c.CapturedSource is { } identity
                 ? !c.FromSpell && identity.FaceRevision >= 0 && identity.CapturedTick > 0 && identity.CapturedTick <= state.Tick
                     && (identity.Origin is null

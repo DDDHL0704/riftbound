@@ -74,8 +74,7 @@ public sealed partial class CoreRuleEngine
                     && ceased.CardNo == context.CardNo
                     && ceased.FaceRevision == (context.Origin?.FaceRevision ?? origin.FaceRevision)
                     && ceased.CapturedTick == (context.Origin?.CapturedTick ?? origin.CapturedTick)
-                    && !state.CardObjects.ContainsKey(id) && P6TokenFactoryCatalog.TryGetByCardNo(ceased.FactoryCardNo, out var token)
-                    && token.Tags.Contains(CardObjectTags.UnitCard)
+                    && state.WasUnitToken(id, ceased.CardNo, ceased.Source.Generation, ceased.FactoryCardNo, ceased.Tick)
                 : origin.CeasedSource is null)
             && (!state.CardObjects.TryGetValue(id, out var source) || source.TokenFactoryCardNo == context.SourceTokenFactoryCardNo)
             && (context.Origin is null

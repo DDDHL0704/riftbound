@@ -34,6 +34,8 @@ type Breaking = {
   /** How hard it bursts, 1 on the whole, and how fast the pieces fall. */
   speed: number;
   fall?: number;
+  /** How long its pieces last, 1 on the whole. */
+  lasts?: number;
   /** Seconds that cracks run over it before it comes apart. */
   crack?: number;
   over?: () => void;
@@ -75,6 +77,7 @@ export class Shatter implements Effect {
   private canvas = document.createElement("canvas");
   private pen: CanvasRenderingContext2D;
   private sheet = document.createElement("canvas");
+  private whole = document.createElement("canvas");
   private sharp = Math.min(window.devicePixelRatio, 2);
   private pieces: Piece[] = [];
   private broken = false;
@@ -110,7 +113,7 @@ export class Shatter implements Effect {
     const { card, how, sharp } = this;
     const { box, image, round } = card;
     const [w, h] = [box.w, box.w * RATIO];
-    const picture = Object.assign(document.createElement("canvas"), { width: Math.round(w * sharp), height: Math.round(h * sharp) });
+    const picture = Object.assign(this.whole, { width: Math.round(w * sharp), height: Math.round(h * sharp) });
     drawCard(picture.getContext("2d")!, image, picture.width, picture.height, round * sharp);
     // The side the blow comes from, on the card as it stands upright.
     const a = how.from ? Math.atan2(how.from.y - box.y, how.from.x - box.x) - radians(box.turn) : 0;
@@ -151,7 +154,7 @@ export class Shatter implements Effect {
       const away = Math.hypot(middle.x - hit.x, middle.y - hit.y) / w;
       const way = Math.atan2(middle.y - hit.y, middle.x - hit.x) + radians(box.turn) + rand(-0.4, 0.4);
       const speed = (w / 100) * how.speed * rand(150, 420) * (1.25 - 0.4 * Math.min(away, 1));
-      return { outline, middle, sheet: spot, vx: Math.cos(way) * speed, vy: Math.sin(way) * speed, spin: rand(-5, 5), axis: rand(0, Math.PI), tumble: rand(5, 13), wait: away * 0.05, life: rand(0.55, 0.95) };
+      return { outline, middle, sheet: spot, vx: Math.cos(way) * speed, vy: Math.sin(way) * speed, spin: rand(-5, 5), axis: rand(0, Math.PI), tumble: rand(5, 13), wait: away * 0.05, life: rand(0.55, 0.95) * (how.lasts ?? 1) };
     });
   }
 
@@ -180,7 +183,7 @@ export class Shatter implements Effect {
       const a = rand(0, Math.PI * 2);
       const speed = rand(120, 760) * k;
       const from = rand(0.1, 0.5) * w;
-      layer.speck({ kind: i % 4 ? "spark" : "glint", x: x + Math.cos(a) * from, y: y + Math.sin(a) * from, vx: Math.cos(a) * speed + this.blow[0] * 140 * k, vy: Math.sin(a) * speed + this.blow[1] * 140 * k, drag: rand(2.4, 4.4), fall: 460, life: rand(0.35, 0.9), size: (i % 4 ? rand(0.8, 1.7) : rand(5, 10)) * (w / 100), grown: 0.5, tint: this.how.edge });
+      layer.speck({ kind: i % 4 ? "spark" : "glint", x: x + Math.cos(a) * from, y: y + Math.sin(a) * from, vx: Math.cos(a) * speed + this.blow[0] * 140 * k, vy: Math.sin(a) * speed + this.blow[1] * 140 * k, drag: rand(2.4, 4.4), fall: 460, life: rand(0.35, 0.9) * (this.how.lasts ?? 1), size: (i % 4 ? rand(0.8, 1.7) : rand(5, 10)) * (w / 100), grown: 0.5, tint: this.how.edge });
     });
   }
 
@@ -193,6 +196,13 @@ export class Shatter implements Effect {
     const fall = (how.fall ?? 620) * k;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, canvas.width, canvas.height);
+    // Until it is hit it is in one piece: the light on the edges of the pieces would show where it is going to break.
+    if (t < 0) {
+      c.setTransform(sharp, 0, 0, sharp, canvas.width / 2, canvas.height / 2);
+      c.rotate(turn);
+      c.drawImage(this.whole, -card.box.w / 2, (-card.box.w * RATIO) / 2, card.box.w, card.box.w * RATIO);
+      return true;
+    }
     let left = false;
     for (const p of this.pieces) {
       const age = t - this.crack - p.wait;
@@ -217,7 +227,7 @@ export class Shatter implements Effect {
       const { x, y, w, h, left: l, top } = p.sheet;
       c.drawImage(this.sheet, x * sharp, y * sharp, w * sharp, h * sharp, l - 1 - p.middle.x, top - 1 - p.middle.y, w, h);
       // It glows where it has cracked, and that dies away.
-      const glow = t < 0 ? 0 : t < this.crack ? t / this.crack : Math.exp(-flown * 4.5);
+      const glow = t < this.crack ? t / this.crack : Math.exp(-flown * 4.5);
       if (glow < 0.03) continue;
       c.globalCompositeOperation = "lighter";
       for (const [wide, alpha] of [[5, 0.22], [1.5, 0.95]]) {

@@ -1073,9 +1073,7 @@ public static partial class MatchRecoveryValidator
                 && expected.Layer == ContinuousEffectLayers.PowerModifier
                 && expected.SourceObjectId is { } source
                 && (CoreRuleEngine.IsDepartedBoundLegendSource(authoritativeState, source, expected.SourceCardNo)
-                    || authoritativeState.CardObjects.TryGetValue(expected.TargetObjectId ?? "", out var target)
-                        && target.UntilEndOfTurnPowerModifiers.Any(modifier => modifier.EffectId == id
-                            && SelfAbilitySourceRules.ValidResolvedModifier(authoritativeState, modifier)))
+                    || authoritativeState.WasUnitToken(source, expected.SourceCardNo))
                 && OptionalStringSnapshotValueMatches(spectatorEffect, "sourceObjectId", source)
                 && OptionalStringSnapshotValueMatches(spectatorEffect, "sourceCardNo", expected.SourceCardNo)
                 && OptionalStringSnapshotValueMatches(spectatorEffect, "sourcePath", expected.SourcePath)

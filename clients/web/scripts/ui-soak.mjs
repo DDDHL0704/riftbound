@@ -305,6 +305,52 @@ const PENDING = () => {
   return enabled.length ? { type: p.view?.type, enabled, promptId: p.promptId } : null;
 };
 
+// What a seat last sent and what came back, for the state saved when a run goes wrong: the page keeps quiet about a
+// refusal of what it sends on its own, such as the deck.
+const KEEP_SENT = () => {
+  const sent = (window.__sent = []);
+  let client;
+  Object.defineProperty(window, "__rb", {
+    get: () => client,
+    set: (rb) => {
+      client = rb;
+      const submit = rb.submit;
+      rb.submit = async function (cmd, ...rest) {
+        const entry = { at: new Date().toISOString(), cmdType: cmd.cmdType, promptId: this.state.prompt?.promptId, answer: "none yet" };
+        sent.push(entry);
+        if (sent.length > 20) sent.shift();
+        return (entry.answer = (await submit.call(this, cmd, ...rest)) ?? null);
+      };
+    },
+  });
+};
+
+// Saves what a seat shows and what its page knows as <name>.png and <name>.json, and returns the picture's path.
+async function save(page, name) {
+  const shot = path.join(OUT_DIR, `${name}.png`);
+  await page.screenshot({ path: shot }).catch(() => undefined);
+  const state = await page
+    .evaluate(() => {
+      const { roomId, handle, phase, pending, toast, snapshot, prompt, log } = window.__rb.state;
+      return {
+        roomId,
+        handle,
+        phase,
+        pending,
+        toast,
+        room: snapshot?.timing?.roomStatus,
+        players: Object.values(snapshot?.players ?? {}).map(({ id, deckSubmitted, ready }) => ({ id, deckSubmitted, ready })),
+        prompt,
+        sent: window.__sent,
+        log: log.slice(-20),
+        buttons: [...document.querySelectorAll("button")].filter((b) => b.offsetParent).map((b) => b.textContent + (b.disabled ? " 禁用" : "")),
+      };
+    })
+    .catch((e) => ({ unreadable: e.message }));
+  fs.writeFileSync(path.join(OUT_DIR, `${name}.json`), JSON.stringify(state, null, 1));
+  return shot;
+}
+
 // Every soak player is a fresh account, registered on the sign-in page.
 async function login(page, handle) {
   await page.goto(WEB);
@@ -325,19 +371,17 @@ async function chooseDeck(page, n) {
   await page.locator(".tray__decks .deck").nth(n).click();
 }
 // Readying can lose a race with the other seat's deck going in (the prompt moves on, the click is refused as
-// expired), so it is pressed again until the seat is ready.
+// expired), so it is pressed again until the seat is ready. The second seat's press opens the table, which can keep
+// a busy machine from answering for seconds: the seat is ready then and its button gone, so that is asked first.
 async function readyUp(page) {
-  for (let i = 0; i < 5; i++) {
-    await page.waitForSelector('button:text-is("准备开战")');
-    await page.click('button:text-is("准备开战")');
-    const ready = await page
-      .waitForFunction(() => {
-        const s = window.__rb?.state;
-        return s?.snapshot?.players[s.handle]?.ready || s?.snapshot?.timing.roomStatus === "IN_PROGRESS";
-      }, null, { timeout: 3000 })
-      .then(() => true, () => false);
+  for (const end = Date.now() + 60000; Date.now() < end; await sleep(250)) {
+    const ready = await page.evaluate(() => {
+      document.querySelector(".toast")?.click();
+      const s = window.__rb?.state;
+      return s?.snapshot?.players[s.handle]?.ready || s?.snapshot?.timing.roomStatus === "IN_PROGRESS";
+    });
     if (ready) return;
-    await page.click(".toast").catch(() => undefined);
+    await page.click('button:text-is("准备开战")', { timeout: 2000 }).catch(() => undefined);
   }
   throw new Error("seat never readied");
 }
@@ -385,7 +429,8 @@ async function playMatch(browser, a, b, idx) {
   const ctxs = [await browser.newContext(CONTEXT), await browser.newContext(CONTEXT)];
   const pages = await Promise.all(ctxs.map((c) => c.newPage()));
   // Tally the floating feedback marks (damage / destroy / score) the page shows during the match.
-  for (const p of pages)
+  for (const p of pages) {
+    await p.addInitScript(KEEP_SENT);
     await p.addInitScript(() => {
       window.__fx = {};
       new MutationObserver((records) => {
@@ -405,14 +450,25 @@ async function playMatch(browser, a, b, idx) {
             window.__fx.recent = (window.__fx.recent ?? 0) + 1;
       }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"], attributeOldValue: true });
     });
+  }
   pages.forEach((p, i) => {
     p.on("pageerror", (e) => report.pageErrors.push(`${i}: ${e.message}`));
     p.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && report.pageErrors.push(`${i} console: ${m.text().slice(0, 200)}`));
   });
+  await playOut(pages, idx, report).catch(async (e) => {
+    report.crash = e.message;
+    for (const [i, p] of pages.entries()) await save(p, `crash-${idx}-${i}`);
+  });
+  await Promise.all(ctxs.map((c) => c.close()));
+  return report;
+}
+
+// From the sign-in page to the result, told in the report as it goes.
+async function playOut(pages, idx, report) {
   const names = [`s${idx}a${Date.now() % 1e5}`, `s${idx}b${Date.now() % 1e5}`];
   await login(pages[0], names[0]);
   await login(pages[1], names[1]);
-  await (SEALED ? sealedSetup(pages) : constructedSetup(pages, [a, b]));
+  await (SEALED ? sealedSetup(pages) : constructedSetup(pages, report.pair));
 
   const idle = [0, 0];
   const t0 = Date.now();
@@ -476,8 +532,7 @@ async function playMatch(browser, a, b, idx) {
               const buttons = [...(side?.querySelectorAll("button") ?? [])].filter((b) => b.className.includes("btn")).map((b) => `[${b.textContent}${b.disabled ? " 禁用" : ""}]`);
               return `${side?.textContent?.slice(-160) ?? ""} ${buttons.join("")} pending=${window.__rb?.state?.pending}`;
             });
-            const shot = path.join(OUT_DIR, `stuck-${idx}-${i}-${report.stuck.length}.png`);
-            await p.screenshot({ path: shot });
+            const shot = await save(p, `stuck-${idx}-${i}-${report.stuck.length}`);
             report.stuck.push({ player: i, title, pending, panel: panel?.slice(-400), shot });
           }
         } else idle[i] = 0;
@@ -498,8 +553,6 @@ async function playMatch(browser, a, b, idx) {
   if (report.logLines) report.logLines = [...report.logLines].sort();
   report.fx = await pages[0].evaluate(() => window.__fx).catch(() => null);
   report.score = await pages[0].$$eval(".spine__score", (els) => els.map((e) => e.textContent)).catch(() => null);
-  await Promise.all(ctxs.map((c) => c.close()));
-  return report;
 }
 
 async function playBot(browser, code, deck) {

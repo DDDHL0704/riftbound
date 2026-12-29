@@ -5,11 +5,15 @@ public static class TokenObjectRules
     // CardNo is the current face. An Image keeps its intrinsic token origin when
     // its face becomes a printed card; tags are changeable characteristics.
     public static bool IsToken(CardObjectState card) => card.TokenFactoryCardNo is not null
-        || P6TokenFactoryCatalog.IsTokenFactory(card.CardNo);
+        || P6TokenFactoryCatalog.IsTokenFactory(CopyFaceTimeline.OriginalFace(card));
 }
 
 internal static class CopyCharacteristics
 {
+    internal static bool IsUnitFace(string? face)
+        => P6TokenFactoryCatalog.IsUnitTokenFactory(face)
+            || PrintedCardFactory.TryCreate("face", "P1", face, out var card) && card.Tags.Contains(CardObjectTags.UnitCard);
+
     internal static bool HasFace(string? cardNo) => P6TokenFactoryCatalog.IsTokenFactory(cardNo)
         || PrintedCardFactory.TryCreate("", "", cardNo, out _);
 

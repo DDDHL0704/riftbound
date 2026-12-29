@@ -17,6 +17,25 @@ public sealed partial class ArmamentHoldConquestAliasTests
     private static int Power(MatchState state, string id) => CurrentPowerTargetTests.Snapshot(state)
         .GetProperty("players").GetProperty("P1").GetProperty("objects").GetProperty(id).GetProperty("effectivePower").GetInt32();
 
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task ImageEarnsWyrmlingsConquestSkillByHoldingAndLeavesBeforeOrAfterResolution(bool before)
+    {
+        var state = TargetedPowerAbilitySourceContinuityTests.AsCopy(Board("UNL-027/219", hold: true), "HOST");
+        state = RadGearTestPosition.Put(state, "PAYRUNE", "VEN·R01", "P1", "BASE");
+        var game = new Driver(RadGearTestPosition.Put(state, "RETURN", "OGN·104/298", "P1", "HAND"));
+        await OpenConquestInstruction(game, hold: true);
+        var choice = game.State.PendingCardChoice!;
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["ALLY"]));
+        if (!before) await game.Top();
+        await game.TapRunes("P1", ["PAYRUNE"]);
+        await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["HOST"]));
+        await game.Top();
+        if (before) await game.Top();
+        Assert.Equal(Power(state, "ALLY") + 8, Power(game.State, "ALLY"));
+        Assert.False(game.State.CardObjects.ContainsKey("HOST"));
+        await game.ColdCheckpoint();
+    }
+
     [Theory]
     [InlineData(false, "DRAW")] [InlineData(false, "CALL_RUNE")]
     [InlineData(true, "DRAW")] [InlineData(true, "CALL_RUNE")]

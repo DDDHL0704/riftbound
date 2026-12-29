@@ -1,6 +1,41 @@
+using System.Text.Json.Serialization;
 using Riftbound.Contracts;
 
 namespace Riftbound.Engine;
+
+// CN 186.1, 355.9.c. Only the last known identity survives, never a targetable object.
+public sealed record TurnTokenDeparture(long Generation, string TokenFactoryCardNo, string CardNo,
+    int TurnNumber, long DepartedTick, IReadOnlyList<CopyFaceTransition>? FaceTransitions)
+{
+    internal bool Valid(MatchState state, string id)
+        => !string.IsNullOrWhiteSpace(id) && !state.CardObjects.ContainsKey(id)
+            && TurnNumber == state.TurnNumber && DepartedTick > 0 && DepartedTick <= state.Tick && Generation >= 0
+            && P6TokenFactoryCatalog.IsTokenFactory(TokenFactoryCardNo)
+            && CopyFaceTimeline.Valid(DepartedTick, Generation, TokenFactoryCardNo, CardNo, FaceTransitions);
+}
+
+public sealed partial record MatchState
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, int>? LastTokenNumbers { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, TurnTokenDeparture>? DepartedTokensThisTurn { get; init; }
+
+    internal TurnTokenDeparture? FindTokenDeparture(string id, string? face, long? generation, string? factory)
+        => DepartedTokensThisTurn?.GetValueOrDefault(id) is { } token && token.Valid(this, id)
+            && (factory is null || factory == token.TokenFactoryCardNo)
+            && (generation is null || generation == token.Generation)
+            // A skill can have been acquired before the same Image changed face again.
+            && (token.CardNo == face || token.FaceTransitions?.Any(change => change.FromCardNo == face) == true)
+            ? token : null;
+
+    internal bool WasUnitToken(string id, string? face, long? generation = null, string? factory = null, long? departedTick = null)
+        => FindTokenDeparture(id, face, generation, factory) is { } token
+            // The earned skill uses the unit face at capture. An animated equipment token can have that face.
+            && CopyCharacteristics.IsUnitFace(face)
+            && (departedTick is null || token.DepartedTick == departedTick);
+}
 
 public sealed partial class CoreRuleEngine
 {
@@ -87,7 +122,17 @@ public sealed partial class CoreRuleEngine
                 : context is { Kind: "ENEMY_ATTACK_MIGHT", AffectedUnit: { } affected }
                 && departed.Contains(affected.ObjectId) && before.CardObjects[affected.ObjectId].ObjectGeneration == affected.Generation
                 ? context with { AffectedUnitCeasedToExist = true } : context;
-        var state = result.State with { ObjectLocations = result.State.ObjectLocations
+        var history = result.State.DepartedTokensThisTurn?.ToDictionary() ?? new(StringComparer.Ordinal);
+        if (before.TurnNumber == result.State.TurnNumber)
+            foreach (var id in departed)
+            {
+                var token = before.CardObjects[id];
+                history.TryAdd(id, new(token.ObjectGeneration, CopyFaceTimeline.OriginalFace(token)!,
+                    AttachedRuleTextRules.Face(token)!, before.TurnNumber, result.State.Tick, token.CopyFaceTransitions));
+            }
+        var state = result.State with {
+            DepartedTokensThisTurn = history.Count == 0 ? null : history,
+            ObjectLocations = result.State.ObjectLocations
             .Where(e => !departed.Contains(e.Key)).ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal),
             StackItems = result.State.StackItems.Select(i => BindSimpleSource(i with {
                 StandbyObserver = MarkCeasedStandbyUnit(before, result.State, departed, i.StandbyObserver),

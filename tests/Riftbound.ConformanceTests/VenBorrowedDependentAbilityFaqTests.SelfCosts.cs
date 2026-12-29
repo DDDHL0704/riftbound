@@ -121,14 +121,14 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         {
             Assert.Equal(2, game.State.CardObjects["ALLY"].UntilEndOfTurnPowerModifier);
             var modifier = Assert.Single(game.State.CardObjects["ALLY"].UntilEndOfTurnPowerModifiers);
-            Assert.Equal(receipt, modifier.CeasedSource);
-            foreach (var invalid in new CeasedSelfAbilitySource?[] { null,
-                receipt with { DepartedTick = game.State.Tick + 1 },
-                receipt with { Source = receipt.Source with { ObjectId = "FORGED" } } })
-                Assert.NotEmpty(OfficialInsightAndSpellLockTests.Errors(game.State with {
-                    CardObjects = new Dictionary<string, CardObjectState>(game.State.CardObjects) {
-                        ["ALLY"] = game.State.CardObjects["ALLY"] with {
-                            UntilEndOfTurnPowerModifiers = [modifier with { CeasedSource = invalid }] } } }));
+            var departure = game.State.DepartedTokensThisTurn![modifier.SourceObjectId!];
+            Assert.Equal(receipt.DepartedTick, departure.DepartedTick);
+            Assert.Equal(receipt.Source.Generation, departure.Generation);
+            Assert.NotEmpty(OfficialInsightAndSpellLockTests.Errors(game.State with { DepartedTokensThisTurn = null }));
+            Assert.NotEmpty(OfficialInsightAndSpellLockTests.Errors(game.State with {
+                CardObjects = new Dictionary<string, CardObjectState>(game.State.CardObjects) {
+                    ["ALLY"] = game.State.CardObjects["ALLY"] with {
+                        UntilEndOfTurnPowerModifiers = [modifier with { SourceObjectId = "FORGED" }] } } }));
         }
         else Assert.Equal(initial.PlayerZones["P1"].Hand.Count + 1, game.State.PlayerZones["P1"].Hand.Count);
         await game.Replay();

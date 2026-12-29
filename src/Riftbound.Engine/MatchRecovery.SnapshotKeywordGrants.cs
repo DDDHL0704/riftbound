@@ -8,11 +8,12 @@ public static partial class MatchRecoveryValidator
         if (!state.CardObjects.Values.Any(SnapshotKeywordGrantRules.HasGrants)
             && !events.Any(e => e.Event.Kind == "SNAPSHOT_KEYWORDS_GRANTED")) return;
         var boundary = CurrentGameAcceptedEventBoundary(state, commands, events);
-        var ledger = new Dictionary<string, (string Target, long Generation, long Tick, long Sequence)>();
+        var ledger = new Dictionary<string, (string Source, string Target, long Generation, long Tick, long Sequence)>();
         foreach (var entry in events.Where(e => e.Sequence > boundary && e.Event.Kind == "SNAPSHOT_KEYWORDS_GRANTED"))
         {
             var p = entry.Event.Payload;
-            if (!TryReadObjectString(p, "targetObjectId", out var target) || target is null
+            if (!TryReadObjectString(p, "sourceObjectId", out var source) || source is null
+                || !TryReadObjectString(p, "targetObjectId", out var target) || target is null
                 || !TryReadObjectLong(p, "targetGeneration", out var generation)
                 || !TryReadObjectStringList(p, "effectIds", out var effects)
                 || !TryReadObjectStringList(p, "keywords", out var keywords) || effects.Count != keywords.Count
@@ -22,7 +23,7 @@ public static partial class MatchRecoveryValidator
             for (var i = 0; i < effects.Count; i++)
                 if (!SnapshotKeywordGrantRules.IsGrant(effects[i]) || !SnapshotKeywordGrantRules.IsValid(effects[i])
                     || SnapshotKeywordGrantRules.Keyword(effects[i]) != keywords[i]
-                    || !ledger.TryAdd(effects[i], (target, generation, entry.Tick, entry.Sequence)))
+                    || !ledger.TryAdd(effects[i], (source, target, generation, entry.Tick, entry.Sequence)))
                     errors.Add("snapshot keyword instruction is duplicated or malformed");
         }
         var expired = new HashSet<string>(StringComparer.Ordinal);
@@ -38,6 +39,9 @@ public static partial class MatchRecoveryValidator
                 .Where(SnapshotKeywordGrantRules.IsGrant).Select(effect => (card, effect))).ToArray();
             if (current.Select(e => e.effect).Distinct(StringComparer.Ordinal).Count() != current.Length
                 || current.Any(e => !ledger.TryGetValue(e.effect, out var original)
+                    || !frame.CardObjects.ContainsKey(original.Source)
+                        && !(frame.DepartedTokensThisTurn?.GetValueOrDefault(original.Source) is { } departed
+                            && departed.DepartedTick >= original.Tick && departed.Valid(frame, original.Source))
                     || original.Target != e.card.ObjectId || original.Generation != e.card.ObjectGeneration)
                 || frame.Status == MatchStatuses.InProgress && !expected.SetEquals(current.Select(e => e.effect)))
                 errors.Add("temporary snapshot keywords differ from their original accepted instruction");
