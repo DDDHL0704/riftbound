@@ -280,6 +280,8 @@ public sealed partial class MatchSession
             RngCursor = rngCursor,
             UntilEndOfTurnEffects = [],
             ExtraTurnPlayerId = null,
+            ExtraTurnTail = null,
+            ResumeTurnPlayerId = null,
             MulliganCompletedPlayerIds = [],
             OpeningSecondActionPlayerId = secondActionPlayerId,
             OpeningRoleDrawPendingPlayerIds = seatOrder.Where(playerId =>

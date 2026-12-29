@@ -7,11 +7,13 @@ public sealed class RankedMatchmakingQueue(
     Func<string>? roomIdFactory = null, Func<bool>? canCreateSession = null,
     PlayerConnections? playerConnections = null, ITournamentStore? tournaments = null) : IMatchmakingQueue
 {
-    private sealed class Entry(string playerId, DateTimeOffset queuedAt, string season, int rating, MatchmakingDeckDto? deck, string? latestOpponent) : MatchmakingQueueEntry(playerId, deck)
+    private sealed record PairingData(string Season, long Revision, int Rating, string? LatestOpponent);
+
+    private sealed class Entry(string playerId, DateTimeOffset queuedAt, PairingData data, MatchmakingDeckDto? deck)
+        : MatchmakingQueueEntry(playerId, deck)
     {
         public DateTimeOffset QueuedAt { get; } = queuedAt;
-        public (string Season, int Rating) Standing { get; set; } = (season, rating);
-        public string? LatestOpponent { get; } = latestOpponent;
+        public PairingData Data { get; set; } = data;
     }
 
     private readonly List<Entry> waiting = [];
@@ -64,10 +66,9 @@ public sealed class RankedMatchmakingQueue(
                 if (cancellationToken.IsCancellationRequested) return new(MatchmakingStates.Idle, playerId);
                 var now = clock.GetUtcNow();
                 var season = LadderRules.SeasonAt(now).Id;
-                var standing = await ladder.GetStandingAsync(season, playerId, cancellationToken).ConfigureAwait(false);
-                var latestOpponent = await ladder.GetLatestRankedOpponentAsync(playerId, cancellationToken).ConfigureAwait(false);
+                var data = await ReadPairingDataAsync(playerId, season, ladder.PairingRevision, cancellationToken).ConfigureAwait(false);
                 if (cancellationToken.IsCancellationRequested) return new(MatchmakingStates.Idle, playerId);
-                entry = new Entry(playerId, now, season, standing.Rating, deck, latestOpponent);
+                entry = new Entry(playerId, now, data, deck);
                 lock (gate)
                 {
                     if (cancellationToken.IsCancellationRequested) return new(MatchmakingStates.Idle, playerId);
@@ -210,23 +211,26 @@ public sealed class RankedMatchmakingQueue(
 
         var now = clock.GetUtcNow();
         var season = LadderRules.SeasonAt(now).Id;
-        var playerRating = await RatingAsync(player).ConfigureAwait(false);
-        var candidates = new List<(Entry Entry, long Difference)>();
+        var revision = ladder.PairingRevision;
+        bool StillCurrent() => revision == ladder.PairingRevision && season == LadderRules.SeasonAt(clock.GetUtcNow()).Id;
+        var current = await DataAsync(player).ConfigureAwait(false);
+        var candidates = new List<(Entry Entry, long Difference, bool Rematch)>();
         foreach (var opponent in opponents)
         {
-            var opponentRating = await RatingAsync(opponent).ConfigureAwait(false);
+            var other = await DataAsync(opponent).ConfigureAwait(false);
             var firstQueued = player.QueuedAt < opponent.QueuedAt ? player.QueuedAt : opponent.QueuedAt;
-            if (CanPair(playerRating, opponentRating, now - firstQueued))
-                candidates.Add((opponent, Math.Abs((long)playerRating - opponentRating)));
+            if (CanPair(current.Rating, other.Rating, now - firstQueued))
+                candidates.Add((opponent, Math.Abs((long)current.Rating - other.Rating),
+                    current.LatestOpponent == opponent.PlayerId || other.LatestOpponent == player.PlayerId));
         }
 
-        foreach (var (opponent, _) in candidates
-            .OrderBy(candidate => player.LatestOpponent == candidate.Entry.PlayerId
-                || candidate.Entry.LatestOpponent == player.PlayerId)
+        foreach (var (opponent, _, _) in candidates
+            .OrderBy(candidate => candidate.Rematch)
             .ThenBy(candidate => candidate.Difference))
         {
             using var accounts = sessions.AccountOperations.TryBegin(player.PlayerId, opponent.PlayerId);
             if (accounts is null) continue;
+            if (!StillCurrent()) return null;
             bool playerUnavailable;
             bool opponentUnavailable;
             lock (gate)
@@ -239,8 +243,10 @@ public sealed class RankedMatchmakingQueue(
 
             if (tournamentStore is not null)
             {
-                playerUnavailable |= await TournamentQueueRules.HasPendingMatchAsync(tournamentStore, player.PlayerId, cancellationToken).ConfigureAwait(false);
-                opponentUnavailable |= await TournamentQueueRules.HasPendingMatchAsync(tournamentStore, opponent.PlayerId, cancellationToken).ConfigureAwait(false);
+                var pending = await tournamentStore.FindPendingPlayersAsync([player.PlayerId, opponent.PlayerId],
+                    cancellationToken).ConfigureAwait(false);
+                playerUnavailable |= pending.Contains(player.PlayerId);
+                opponentUnavailable |= pending.Contains(opponent.PlayerId);
             }
             if (playerUnavailable || opponentUnavailable)
             {
@@ -276,6 +282,9 @@ public sealed class RankedMatchmakingQueue(
                 PairedRoom paired;
                 try
                 {
+                    // A void, rename or season change can occur during tournament checks or the room wait.
+                    // Entries stay queued until CreatePairAsync succeeds. Both reservations unwind on return.
+                    if (!StillCurrent()) return null;
                     paired = await sessions.CreatePairAsync(roomId, options, opponent.PlayerId, player.PlayerId,
                         cancellationToken).ConfigureAwait(false);
                 }
@@ -322,25 +331,31 @@ public sealed class RankedMatchmakingQueue(
         }
         return null;
 
-        async ValueTask<int> RatingAsync(Entry entry)
+        async ValueTask<PairingData> DataAsync(Entry entry)
         {
-            lock (gate)
-                if (entry.Standing.Season == season) return entry.Standing.Rating;
+            bool Fresh() => entry.Data.Season == season && entry.Data.Revision == revision;
+            lock (gate) if (Fresh()) return entry.Data;
 
-            // Admission and concurrent scans use the same account lock for rating reads.
             using var account = await sessions.AccountOperations.BeginAsync(cancellationToken, entry.PlayerId).ConfigureAwait(false);
-            lock (gate)
-                if (entry.Standing.Season == season) return entry.Standing.Rating;
+            lock (gate) if (Fresh()) return entry.Data;
 
-            var standing = await ladder.GetStandingAsync(season, entry.PlayerId, cancellationToken).ConfigureAwait(false);
+            var data = await ReadPairingDataAsync(entry.PlayerId, season, revision, cancellationToken).ConfigureAwait(false);
             lock (gate)
             {
-                // A scan that started before rollover may finish after a newer one.
-                if (string.CompareOrdinal(season, entry.Standing.Season) > 0)
-                    entry.Standing = (season, standing.Rating);
+                // A late scan cannot roll the cache back across a season change or a void.
+                if (string.CompareOrdinal(season, entry.Data.Season) >= 0 && revision >= entry.Data.Revision)
+                    entry.Data = data;
             }
-            return standing.Rating;
+            return data;
         }
+    }
+
+    private async ValueTask<PairingData> ReadPairingDataAsync(string playerId, string season, long revision,
+        CancellationToken cancellationToken)
+    {
+        var standing = await ladder.GetStandingAsync(season, playerId, cancellationToken).ConfigureAwait(false);
+        var latest = await ladder.GetLatestRankedOpponentAsync(playerId, cancellationToken).ConfigureAwait(false);
+        return new(season, revision, standing.Rating, latest);
     }
 
     private static bool CanPair(int rating, int opponentRating, TimeSpan wait)
