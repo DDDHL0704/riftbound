@@ -6,7 +6,7 @@ public sealed partial class CoreRuleEngine
         int Total, int CardReduction, int OptionalReduction, int EchoReduction, int EquipmentReduction,
         int UnitReduction, int NextSpellReduction, int BattlefieldSpellReduction, int Increase,
         int EmpoweredSpellReduction = 0, int OpponentSpellIncrease = 0, int TimeAssassinReduction = 0,
-        int CombatSpellReduction = 0);
+        int CombatSpellReduction = 0, int TargetedManaReduction = 0);
 
     // CN 356: component reductions apply to that component, then total reductions apply
     // to base + additional costs + increases. A floor belongs only to its own reducer.
@@ -107,7 +107,8 @@ public sealed partial class CoreRuleEngine
         // An unselected-target prompt is only a lower bound. The final quote
         // chooses one joint mana/power price for the actual target set.
         var targeted = Math.Min(cost.Total - reduction, AvailableTargetedSpellReduction(state, playerId, behavior));
-        return cost with { Total = cost.Total - reduction - targeted, OptionalReduction = cost.OptionalReduction + reduction };
+        return cost with { Total = cost.Total - reduction - targeted, OptionalReduction = cost.OptionalReduction + reduction,
+            TargetedManaReduction = targeted };
     }
 
     private static bool MatchesManaReductionTrait(MatchState state, CardBehaviorDefinition behavior, string id)

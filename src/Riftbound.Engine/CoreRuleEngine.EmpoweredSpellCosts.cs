@@ -93,12 +93,11 @@ public sealed partial class CoreRuleEngine
 
     internal static bool CanReachPlayPowerCost(MatchState state, string player, CardBehaviorDefinition behavior,
         RunePaymentReachability reachability, int extraGeneric, IReadOnlyDictionary<string, int> extraTyped,
-        IReadOnlyList<string>? additionalPrinted = null, int componentReduction = 0)
+        int reservedForMana = 0)
     {
-        // 提示允许把灵活减费分别计入两个维度的下界，不枚举法力和符能的分配组合。
-        var reduction = AvailablePlayPowerReduction(state, player, behavior) + componentReduction;
+        var reduction = AvailablePlayPowerReduction(state, player, behavior) - reservedForMana;
         return SpellPlayPowerOptions(state, player, behavior, null, extraGeneric, extraTyped,
-                additionalPrinted, optionalPlayReduction: reduction)
+                optionalPlayReduction: reduction)
             .Any(option => reachability.CanPay(option.GenericPower, option.TypedPower));
     }
 
