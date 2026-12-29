@@ -319,6 +319,9 @@ public sealed class TournamentHubService(
             var state = await FindAsync(initial.Id, cancellationToken);
             if (!IsPending(state, pairing) || !PlayersFor(state, pairing).SequenceEqual(handles)) return;
             var room = LatestRoom(state, pairing.Id);
+            // If matchmaking committed first, wait for that table to finish before seating this pair.
+            if (room?.OpenedAt is null && sessions.LobbySessions().Any(game =>
+                game.Mode is MatchModes.Quick or MatchModes.Ranked && game.Players.Any(handles.Contains))) return;
             if (room is null)
             {
                 room = new(pairing.Id, 1, RoomCodeGenerator.NewRoomId());

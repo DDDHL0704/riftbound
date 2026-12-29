@@ -241,13 +241,6 @@ public sealed class RankedMatchmakingQueue(
                 opponentUnavailable = !opponent.HasLiveWaitingConnections || playerConnections?.IsConnected(opponent.PlayerId) == false;
             }
 
-            if (tournamentStore is not null)
-            {
-                var pending = await tournamentStore.FindPendingPlayersAsync([player.PlayerId, opponent.PlayerId],
-                    cancellationToken).ConfigureAwait(false);
-                playerUnavailable |= pending.Contains(player.PlayerId);
-                opponentUnavailable |= pending.Contains(opponent.PlayerId);
-            }
             if (playerUnavailable || opponentUnavailable)
             {
                 var playerIdle = playerUnavailable ? RemoveWaiting(player.PlayerId, MatchmakingStates.Idle) : null;
@@ -262,35 +255,42 @@ public sealed class RankedMatchmakingQueue(
             {
                 var roomId = (roomIdFactory?.Invoke() ?? RoomCodeGenerator.NewRoomId()).Trim().ToUpperInvariant();
                 using var room = await sessions.RoomOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
-                var playerDisconnected = !player.HasLiveWaitingConnections
-                    || playerConnections?.IsConnected(player.PlayerId) == false;
-                var opponentDisconnected = !opponent.HasLiveWaitingConnections
-                    || playerConnections?.IsConnected(opponent.PlayerId) == false;
-                if (playerDisconnected || opponentDisconnected)
+                PairedRoom? paired = null;
+                using (var pairing = tournamentStore is null ? null :
+                    await TournamentQueueRules.BeginPairingAsync(cancellationToken).ConfigureAwait(false))
                 {
-                    var removedPlayer = playerDisconnected ? RemoveWaiting(player.PlayerId, MatchmakingStates.Idle) : null;
-                    var removedOpponent = opponentDisconnected ? RemoveWaiting(opponent.PlayerId, MatchmakingStates.Idle) : null;
+                    var pending = tournamentStore is null ? null : await tournamentStore.FindPendingPlayersAsync(
+                        [player.PlayerId, opponent.PlayerId], cancellationToken).ConfigureAwait(false);
+                    playerUnavailable = pending?.Contains(player.PlayerId) == true || !player.HasLiveWaitingConnections
+                        || playerConnections?.IsConnected(player.PlayerId) == false;
+                    opponentUnavailable = pending?.Contains(opponent.PlayerId) == true || !opponent.HasLiveWaitingConnections
+                        || playerConnections?.IsConnected(opponent.PlayerId) == false;
+                    if (!playerUnavailable && !opponentUnavailable)
+                    {
+                        if (!StillCurrent()) return null;
+                        var options = MatchSessionOptions.ForRanked(opponent.PlayerId, player.PlayerId) with
+                        {
+                            MatchmakingDecks = player.DecksWith(opponent)
+                        };
+                        try
+                        {
+                            paired = await sessions.CreatePairAsync(roomId, options, opponent.PlayerId, player.PlayerId,
+                                cancellationToken).ConfigureAwait(false);
+                        }
+                        catch (MatchSessionException exception) when (exception.Code == ErrorCodes.ServerBusy)
+                        {
+                            return null;
+                        }
+                    }
+                }
+                if (paired is null)
+                {
+                    var removedPlayer = playerUnavailable ? RemoveWaiting(player.PlayerId, MatchmakingStates.Idle) : null;
+                    var removedOpponent = opponentUnavailable ? RemoveWaiting(opponent.PlayerId, MatchmakingStates.Idle) : null;
                     if (apply is not null && removedPlayer is not null) await apply(removedPlayer, null).ConfigureAwait(false);
                     if (apply is not null && removedOpponent is not null) await apply(removedOpponent, null).ConfigureAwait(false);
-                    if (playerDisconnected) return null;
+                    if (playerUnavailable) return null;
                     continue;
-                }
-                var options = MatchSessionOptions.ForRanked(opponent.PlayerId, player.PlayerId) with
-                {
-                    MatchmakingDecks = player.DecksWith(opponent)
-                };
-                PairedRoom paired;
-                try
-                {
-                    // A void, rename or season change can occur during tournament checks or the room wait.
-                    // Entries stay queued until CreatePairAsync succeeds. Both reservations unwind on return.
-                    if (!StillCurrent()) return null;
-                    paired = await sessions.CreatePairAsync(roomId, options, opponent.PlayerId, player.PlayerId,
-                        cancellationToken).ConfigureAwait(false);
-                }
-                catch (MatchSessionException exception) when (exception.Code == ErrorCodes.ServerBusy)
-                {
-                    return null;
                 }
                 var (session, opponentSession, playerSession) = paired;
                 var match = new MatchmakingQueueResult(MatchmakingStates.Matched, player.PlayerId, roomId,

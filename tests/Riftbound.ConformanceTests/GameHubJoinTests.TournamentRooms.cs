@@ -760,6 +760,91 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(deck.MainDeck, room.SnapshotFor("zara").QueuedDeck!.MainDeck);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task TournamentRoundCommitAndMatchmakingSeatAreExclusive(bool ranked, bool advance)
+    {
+        var accounts = new InMemoryPlayerIdentityStore();
+        var decks = new InMemoryAccountDeckStore();
+        var initial = new InMemoryTournamentStore();
+        var registration = new TournamentService(initial, accounts, decks, TimeProvider.System);
+        var (deck, _) = await CityDeck();
+        var saved = new DeckDto("registration", "报名卡组", deck.LegendCardNo, deck.ChampionCardNo, deck.Battlefields,
+            deck.RuneDeck, deck.MainDeck, [], deck.AdditionalLegendCardNos);
+        foreach (var handle in new[] { "host", "alice", "bob", "carol", "david", "free" })
+            await accounts.RegisterAsync(handle, "test-hash", default);
+        var state = await registration.CreateAsync("host", new("并发", TournamentFormat.Swiss,
+            TournamentGameFormat.Constructed, 4), default);
+        foreach (var handle in new[] { "alice", "bob", "carol", "david" })
+        {
+            await decks.SaveAsync(handle, [saved], DateTimeOffset.UtcNow, default);
+            state = await registration.RegisterAsync(state.Id, handle, saved.Id, default);
+        }
+        var entrant = "alice";
+        if (advance)
+        {
+            state = await registration.StartAsync(state.Id, "host", default);
+            var first = state.Pairings[0];
+            entrant = state.Entries.Single(e => e.Id == first.FirstEntryId).Handle;
+            state = await registration.RecordResultAsync(state.Id, first.Id,
+                new(TournamentOutcome.Win, first.FirstEntryId, FirstGameWins: 1), default);
+        }
+
+        for (var iteration = 0; iteration < 10; iteration++)
+        {
+            var store = new InMemoryTournamentStore();
+            await store.CreateAsync(state, default);
+            var service = new TournamentService(store, accounts, decks, TimeProvider.System);
+            var pause = new PausedStoreOperation();
+            var journal = new TournamentRoomJournal(pause);
+            var sessions = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+            var hub = new TournamentHubRun(store, sessions, accounts, decks, new());
+            IMatchmakingQueue queue = ranked
+                ? new RankedMatchmakingQueue(sessions, new InMemoryMatchResultStore(), TimeProvider.System, () => "HELD", tournaments: store)
+                : new InMemoryMatchmakingQueue(sessions, () => "HELD", tournaments: store);
+            Task<TournamentState> Commit() => advance
+                ? service.RecordResultAsync(state.Id, state.Pairings[1].Id,
+                    new(TournamentOutcome.Win, state.Pairings[1].FirstEntryId, FirstGameWins: 1), default).AsTask()
+                : service.StartAsync(state.Id, "host", default).AsTask();
+            Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync(entrant, "one", default)).State);
+            if (iteration % 2 == 0)
+            {
+                // Commit while the queue is still waiting for its destination room.
+                Task<MatchmakingQueueResult> admission;
+                pause.Continue.SetResult();
+                using (await sessions.RoomOperations.BeginAsync(default, "HELD"))
+                {
+                    admission = queue.EnqueueAsync("free", "two", default).AsTask();
+                    Assert.False(admission.IsCompleted);
+                    await Commit().WaitAsync(HangLimit);
+                }
+                Assert.Equal(MatchmakingStates.Queued, (await admission.WaitAsync(HangLimit)).State);
+                Assert.False(queue.IsWaiting(entrant));
+                Assert.Null(await sessions.FindAsync("HELD", default));
+            }
+            else
+            {
+                var admission = queue.EnqueueAsync("free", "two", default).AsTask();
+                await pause.Started.Task.WaitAsync(HangLimit);
+                var commit = Commit();
+                try { Assert.False(commit.IsCompleted); }
+                finally { pause.Continue.TrySetResult(); }
+                Assert.Equal(MatchmakingStates.Matched, (await admission.WaitAsync(HangLimit)).State);
+                await commit.WaitAsync(HangLimit);
+                var cold = await RecoverTournamentRegistry(journal.Entries, journal);
+                Assert.Contains(entrant, (await cold.GetOrCreateAsync("HELD", default)).Players);
+            }
+            Assert.Equal(ErrorCodes.PlayerBusy, (await queue.EnqueueAsync(entrant, "retry", default)).ErrorCode);
+            await hub.Service.SweepAsync(default).WaitAsync(HangLimit);
+            var detail = (await hub.Hub(entrant).GetTournament(state.Id))!;
+            Assert.Equal(advance ? 2 : 1, detail.Tournament.CurrentRound);
+            Assert.Equal(iteration % 2 == 0, detail.MyMatch is not null);
+        }
+    }
+
     private static async Task<Dictionary<string, GameHub>> JoinTournamentPlayers(TournamentRoomRun run, TournamentHubRun tournament)
     {
         var hubs = run.Session.Players.ToDictionary(player => player, player => tournament.Hub(player));
@@ -925,7 +1010,7 @@ public sealed partial class GameHubJoinTests
         TournamentPairingId PairingId, IMatchSession Session, OfficialDecklist Deck, string[] Reserve,
         InMemoryPlayerIdentityStore Accounts, InMemoryAccountDeckStore Decks);
 
-    private sealed class TournamentRoomJournal : IMatchRoomSeatJournal
+    private sealed class TournamentRoomJournal(PausedStoreOperation? seating = null) : IMatchRoomSeatJournal
     {
         public List<MatchJournalEntry> Entries { get; } = [];
 
@@ -938,10 +1023,10 @@ public sealed partial class GameHubJoinTests
         public ValueTask RecordRoomSeatAsync(MatchJournalEntry entry, string reconnectTokenHash,
             CancellationToken cancellationToken) => RecordAsync(entry, cancellationToken);
 
-        public ValueTask RecordRoomSeatsAsync(IReadOnlyList<RoomSeatWrite> seats, CancellationToken cancellationToken)
+        public async ValueTask RecordRoomSeatsAsync(IReadOnlyList<RoomSeatWrite> seats, CancellationToken cancellationToken)
         {
+            if (seating is not null) await seating.WaitAsync(cancellationToken);
             lock (Entries) Entries.AddRange(seats.Select(seat => seat.Entry));
-            return ValueTask.CompletedTask;
         }
     }
 }
