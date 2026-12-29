@@ -11,6 +11,264 @@ namespace Riftbound.ConformanceTests;
 // waits for either play, and after it left the chain.
 public sealed class EchoedEffectPlayTests
 {
+
+    // CN 354.2–4: the whole instruction, including its Echo, precedes the first destination or payment.
+    [Fact]
+    public async Task NamedPermanentsWaitInDeclarationOrderAfterBothExecutions()
+    {
+        string[] order = ["G2", "G0", "G1", "G4", "G3"];
+        var game = await Open(Immortal, state => order.Aggregate(state,
+            (current, id) => Put(current, id, Rearguard, "P1", "GRAVEYARD")));
+        await Cast(game, Immortal, order[..3], order[3..]);
+        Assert.Contains("SPELL", game.State.PlayerZones["P1"].Graveyard);
+        for (var index = 0; index < order.Length; index++)
+        {
+            await AssertQueued(game, order[index..]);
+            var turn = game.State.PendingEffectPlay!;
+            Assert.True(turn.IgnoreBaseMana && turn.IgnoreBasePower);
+            if (index == 0)
+                await Reject(game.State, "P1", new PlayCardCommand(order[1], Rearguard, [], Destination: "BASE"));
+            await Play(game, "P1", order[index]);
+            Assert.Contains(order[index], game.State.PlayerZones["P1"].Base);
+        }
+        await Finished(game);
+    }
+
+    [Fact]
+    public async Task ShiftDealsDamageAndExilesItselfBeforeTheOnlyUnitNeedsALocation()
+    {
+        const string shift = "SFD·200/221";
+        var game = await Open(shift, state => Put(state, "THEIRS", Dragon, "P2", "BATTLEFIELD", "OTHER"));
+        await Cast(game, shift, ["ALLY", "THEIRS"], ["GUARD", "THEIRS"]);
+        await AssertQueued(game, "ALLY");
+        Assert.Contains("SPELL", game.State.PlayerZones["P1"].Banished);
+        Assert.Equal(4, game.State.CardObjects["THEIRS"].Damage);
+        await Play(game, "P1", "ALLY");
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Base);
+        var order = game.Events().Select(e => e.Event.Kind).ToArray();
+        Assert.Contains("DAMAGE_APPLIED", order);
+        Assert.True(Array.IndexOf(order, "DAMAGE_APPLIED") < Array.IndexOf(order, "UNIT_PLAYED_TO_BASE"));
+        await Finished(game, "BANISHED");
+    }
+
+    [Fact]
+    public async Task BothRescuesArePublicBeforeTheFirstIsConfirmed()
+    {
+        var game = await Open(Rescue, state =>
+        {
+            state = Put(state, "GAREN", "OGS·013/024", "P1", "BATTLEFIELD", "BF");
+            var guard = state.CardObjects["GUARD"];
+            return state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects)
+                { ["GUARD"] = guard with { Damage = guard.Power } } };
+        });
+        await Cast(game, Rescue, ["GAREN"], ["GUARD"]);
+        Assert.Contains("SPELL", game.State.PlayerZones["P1"].Graveyard);
+        await AssertQueued(game, "GAREN", "GUARD");
+        await Play(game, "P1", "GAREN");
+        Assert.Contains("GAREN", game.State.PlayerZones["P1"].Base);
+        await AssertQueued(game, "GUARD");
+        await Play(game, "P1", "GUARD");
+        Assert.Contains("GUARD", game.State.PlayerZones["P1"].Base);
+        Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "UNIT_DESTROYED");
+        await Finished(game);
+    }
+
+    private static async Task AssertQueued(Driver game, params string[] remaining)
+    {
+        await game.ColdCheckpoint();
+        var pending = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
+        Assert.True(pending.Parent.EffectPlayCompleted);
+        Assert.Equal("STACK", pending.SourceZone);
+        Assert.Equal(remaining[0], Assert.Single(pending.Sources).Key);
+        Assert.Null(game.State.PriorityPlayerId);
+        Assert.Equal(remaining, game.State.StackItems.Where(s => s.DeckPlayPendingCard is not null).Select(s => s.SourceObjectId));
+        foreach (var id in remaining)
+        {
+            var slot = Assert.Single(game.State.StackItems, item => item.SourceObjectId == id);
+            Assert.Equal(game.State.CardObjects[id].ObjectGeneration, slot.DeckPlayPendingCard!.Card.Generation);
+            Assert.Equal("STACK", game.State.ObjectLocations[id].Zone);
+            Assert.DoesNotContain(id, game.State.PlayerZones["P1"].Base);
+            Assert.Contains(game.SnapshotFor("P2").Stack.Cast<IReadOnlyDictionary<string, object?>>(),
+                item => Equals(item["sourceObjectId"], id) && Equals(item["cardNo"], slot.CardNo));
+        }
+        var prompt = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.PlayCard && c.Enabled);
+        Assert.Equal(remaining[0], Assert.Single(prompt.Sources!).Id);
+        Assert.Null(game.SnapshotFor("P2").Timing.GetValueOrDefault("resolvingSpell"));
+    }
+
+    private static async Task<Driver> RaisePair(string first, string second, string? equipment = null)
+    {
+        var state = Put(Create(), "SPELL", Immortal, "P1", "HAND");
+        state = Put(Put(state, "FIRST", first, "P1", "GRAVEYARD"), "SECOND", second, "P1", "GRAVEYARD");
+        if (equipment is not null) state = Put(state, "SWORD", equipment, "P1", "BASE");
+        var game = new Driver(TriggerPowerRecyclePaymentTests.Pool(state,
+            new(9, 0, new Dictionary<string, int> { [RuneTrait.Yellow] = 2, [RuneTrait.Red] = 1 })));
+        await game.PlayQuoted("P1", new("SPELL", Immortal, ["FIRST", "SECOND"]));
+        await game.Top();
+        await AssertQueued(game, "FIRST", "SECOND");
+        Assert.Equal((1, 1), (game.State.RunePools["P1"].Mana, game.State.RunePools["P1"].PowerByTrait[RuneTrait.Red]));
+        return game;
+    }
+
+    private static PlayCardCommand WithHaste(string id, string card)
+        => new(id, card, [], Destination: "BASE", OptionalCosts: [HasteOptionalCostNames.HasteReady]);
+
+    [Fact]
+    public async Task OnlyTheFirstRearguardCanSpendTheLastManaAndRedPower()
+    {
+        var game = await RaisePair(Rearguard, Rearguard);
+        await game.PlayQuoted("P1", WithHaste("FIRST", Rearguard));
+        Assert.False(game.State.CardObjects["FIRST"].IsExhausted);
+        Assert.Equal((0, 0), (game.State.RunePools["P1"].Mana, game.State.RunePools["P1"].TotalPower));
+        await AssertQueued(game, "SECOND");
+        await Reject(game.State, "P1", WithHaste("SECOND", Rearguard));
+        var resumed = new Driver(Assert.IsType<MatchState>(ResumedMatchState.In("RESUME-QUEUE", game.State)));
+        await Play(resumed, "P1", "SECOND");
+        await resumed.ColdCheckpoint();
+        await Play(game, "P1", "SECOND");
+        Assert.Equal(game.State.PlayerZones["P1"].Base.ToArray(), resumed.State.PlayerZones["P1"].Base.ToArray());
+        Assert.True(resumed.State.CardObjects["SECOND"].IsExhausted);
+        Assert.True(game.State.CardObjects["SECOND"].IsExhausted);
+        await Finished(game);
+        await game.Act("P1", new EndTurnCommand());
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task ReksaiGrantsHasteToTheNextQueuedChompers()
+    {
+        const string chompers = "OGN·006/298";
+        var game = await RaisePair("SFD·029/221", chompers);
+        await Play(game, "P1", "FIRST");
+        await AssertQueued(game, "SECOND");
+        await game.PlayQuoted("P1", WithHaste("SECOND", chompers));
+        Assert.False(game.State.CardObjects["SECOND"].IsExhausted);
+        Assert.Equal((0, 0), (game.State.RunePools["P1"].Mana, game.State.RunePools["P1"].TotalPower));
+        await Finished(game);
+    }
+
+    [Fact]
+    public async Task TwoWeaponmastersConfirmInEntryOrderWithoutOrderingSimultaneousTriggers()
+    {
+        var game = await RaisePair("SFD·008/221", "SFD·008/221", "SFD·022/221");
+        await Play(game, "P1", "FIRST");
+        await AssertQueued(game, "SECOND");
+        await Play(game, "P1", "SECOND");
+        foreach (var id in new[] { "FIRST", "SECOND" })
+        {
+            Assert.DoesNotContain(CommandTypes.OrderTriggers, game.PromptFor("P1").EnabledActions());
+            var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            Assert.Equal("TEMPERED_CONFIRMATION", choice.ChoiceWindow);
+            Assert.Equal(id, Assert.Single(game.State.StackItems, item => item.StackItemId == choice.ResolvingStackItemId).SourceObjectId);
+            await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["SWORD"]));
+        }
+        // CN 337.1.b, 340.1: confirm oldest first, then resolve the newest confirmed trigger first.
+        await game.Top();
+        Assert.Equal("SECOND", game.State.CardObjects["SWORD"].AttachedToObjectId);
+        await game.Top();
+        Assert.Equal("FIRST", game.State.CardObjects["SWORD"].AttachedToObjectId);
+        await Finished(game);
+    }
+
+    [Fact]
+    public async Task EchoedHelpChoosesBothHandCardsBeforeTheFirstEnters()
+    {
+        const string help = "SFD·111/221";
+        var game = await Open(help, state => OfficialHoldSequenceTests.AddLegend(
+            Put(Put(state, "FIRST", Sergeant, "P1", "HAND"), "SECOND", Sergeant, "P1", "HAND"), "VEN·155"));
+        await Cast(game, help, [], []);
+        await Select("FIRST");
+        Assert.Equal("STACK", game.State.ObjectLocations["FIRST"].Zone);
+        Assert.DoesNotContain("FIRST", game.State.PlayerZones["P1"].Battlefields);
+        Assert.DoesNotContain("SECOND", CanonicalJson.Serialize(game.SnapshotFor("P2")));
+        await Select("SECOND");
+        await AssertQueued(game, "FIRST", "SECOND");
+        await Play(game, "P1", "FIRST", "BATTLEFIELD:BF");
+        Assert.False(Assert.Single(game.State.CardPlays.Finalized, p => p.Source.ObjectId == "FIRST").OriginOutsideHands);
+        await AssertQueued(game, "SECOND");
+        await Play(game, "P1", "SECOND", "BATTLEFIELD:BF");
+        await Finished(game);
+
+        Task Select(string id)
+        {
+            var choose = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Enabled && c.Action == CommandTypes.ChooseCards);
+            Assert.Equal(0, choose.Metadata!["requiredCount"]);
+            Assert.Equal(1, choose.Metadata["maxCount"]);
+            Assert.Contains(choose.SelectionSteps!.SelectMany(step => step.Choices), c => c.Id == id);
+            return game.Act("P1", new ChooseCardsCommand(Assert.IsType<string>(choose.Metadata["choiceId"]),
+                Assert.IsType<string>(choose.Metadata["choiceWindow"]), [id]));
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task QueuedHelpCanUseAResourceAbilityBeforePaying(bool pay)
+    {
+        const string help = "SFD·111/221";
+        var game = await Open(help, state => TriggerPowerRecyclePaymentTests.Pool(
+            Put(Put(state, "FIRST", Sergeant, "P1", "HAND"), "SAGE", "UNL-093/219", "P1", "BASE"), new(4, 3)));
+        var original = game.State.CardObjects["FIRST"];
+        await Cast(game, help, [], []);
+        await game.Act("P1", new ChooseCardsCommand(game.State.PendingEffectPlay!.ChoiceId, "EFFECT_PLAY", ["FIRST"]));
+        Assert.Equal(0, game.State.RunePools["P1"].Mana);
+        await AssertQueued(game, "FIRST");
+        Assert.Contains(CommandTypes.RefusePlayPayment, game.PromptFor("P1").EnabledActions());
+        if (!pay)
+        {
+            await game.Act("P1", new RefusePlayPaymentCommand("FIRST", Sergeant, [], Destination: "BATTLEFIELD:BF"));
+            Assert.Contains("FIRST", game.State.PlayerZones["P1"].Hand);
+            Assert.Equal(original.ControllerId, game.State.CardObjects["FIRST"].ControllerId);
+            Assert.Equal(original.ObjectGeneration, game.State.CardObjects["FIRST"].ObjectGeneration);
+            await Finished(game);
+            return;
+        }
+        await game.Act("P1", new ActivateAbilityCommand("SAGE", P4ActivatedAbilityCatalog.DragonSoulSageResourceAbilityId, []));
+        await Play(game, "P1", "FIRST", "BATTLEFIELD:BF");
+        Assert.Contains("FIRST", game.State.PlayerZones["P1"].Battlefields);
+        await Finished(game);
+    }
+
+    [Fact]
+    public async Task SingleHelpFinishesTheSpellBeforeTheUnitEntersInTheSameCommand()
+    {
+        const string help = "SFD·111/221";
+        var state = Put(Put(Create(), "SPELL", help, "P1", "HAND"), "GUARD", Sergeant, "P1", "BATTLEFIELD", "BF");
+        var game = new Driver(Put(state, "FIRST", Sergeant, "P1", "HAND"));
+        await game.PlayQuoted("P1", new("SPELL", help, []));
+        await game.Top();
+        await Play(game, "P1", "FIRST", "BATTLEFIELD:BF");
+        var events = game.Events().Select(e => e.Event.Kind).ToList();
+        Assert.InRange(events.IndexOf("STACK_ITEM_RESOLVED"), 0, events.IndexOf("UNIT_PLAYED_TO_BATTLEFIELD") - 1);
+        await Finished(game);
+    }
+
+    [Fact]
+    public async Task SecondHelpUnitReturnsToHandWhenTheFirstSpentTheOnlyRemainingMana()
+    {
+        const string help = "SFD·111/221";
+        var game = await Open(help, state => TriggerPowerRecyclePaymentTests.Pool(
+            Put(Put(state, "FIRST", Sergeant, "P1", "HAND"), "SECOND", Sergeant, "P1", "HAND"), new(5, 3)));
+        var second = game.State.CardObjects["SECOND"];
+        await Cast(game, help, [], []);
+        Assert.Equal(1, game.State.RunePools["P1"].Mana);
+        foreach (var id in new[] { "FIRST", "SECOND" })
+            await game.Act("P1", new ChooseCardsCommand(game.State.PendingEffectPlay!.ChoiceId, "EFFECT_PLAY", [id]));
+        await AssertQueued(game, "FIRST", "SECOND");
+        await Play(game, "P1", "FIRST", "BATTLEFIELD:BF");
+        Assert.Contains("FIRST", game.State.PlayerZones["P1"].Battlefields);
+        Assert.Contains("SECOND", game.State.PlayerZones["P1"].Hand);
+        Assert.Equal(second.ObjectGeneration, game.State.CardObjects["SECOND"].ObjectGeneration);
+        Assert.DoesNotContain(game.State.CardPlays.Resolved, play => play.Source.ObjectId == "SECOND");
+        Assert.Single(game.Events(), e => e.Event.Kind == "EFFECT_PLAY_RETURNED"
+            && Equals(e.Event.Payload.GetValueOrDefault("sourceObjectId"), "SECOND"));
+        Assert.Null(game.State.PriorityPlayerId);
+        Assert.Equal(TimingStates.NeutralOpen, game.State.TimingState);
+        await Finished(game);
+        await game.Act("P1", new EndTurnCommand());
+        await game.Replay();
+    }
+
     private const string Cruel = "UNL-142/219";
     private const string Rescue = "OGN·102/298";
     private const string Immortal = "RAD·135/167";
@@ -44,7 +302,9 @@ public sealed class EchoedEffectPlayTests
         var pending = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
         Assert.Equal(player, pending.PlayerId);
         Assert.Equal(sources.Order(), pending.Sources.Keys.Order());
-        Assert.All(game.State.PlayerZones.Values, zones => Assert.DoesNotContain("SPELL", zones.Graveyard.Concat(zones.Banished)));
+        if (pending.Parent.EffectPlayCompleted)
+            Assert.Contains("SPELL", game.State.PlayerZones["P1"].Graveyard.Concat(game.State.PlayerZones["P1"].Banished));
+        else Assert.All(game.State.PlayerZones.Values, zones => Assert.DoesNotContain("SPELL", zones.Graveyard.Concat(zones.Banished)));
         return pending;
     }
 
@@ -193,6 +453,30 @@ public sealed class EchoedEffectPlayTests
         await game.Top();
     }
 
+    // CN 358.5: the earlier spell must still find the same graveyard object after a refused response.
+    [Fact]
+    public async Task RefusingCruelRevivalKeepsTheTargetOfTheSpellBelowIt()
+    {
+        const string revive = "OGN·170/298";
+        var state = Put(Put(Create(), "REVIVE", revive, "P1", "HAND"), "SPELL", Cruel, "P1", "HAND");
+        var game = new Driver(Put(state, "FAST", Rearguard, "P1", "GRAVEYARD"));
+        var original = game.State.CardObjects["FAST"];
+        await game.PlayQuoted("P1", new("REVIVE", revive, ["FAST"]));
+        await game.PlayQuoted("P1", new("SPELL", Cruel, ["FAST"], OptionalCosts: ["DESTROY_FRIENDLY_UNIT:ALLY"]));
+        await game.Top();
+        await AssertQueued(game, "FAST");
+        await game.Act("P1", new RefusePlayPaymentCommand("FAST", Rearguard, [], Destination: "BASE",
+            OptionalCosts: [HasteOptionalCostNames.HasteReady]));
+        Assert.Contains("FAST", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Equal(original.ControllerId, game.State.CardObjects["FAST"].ControllerId);
+        Assert.Equal(original.ObjectGeneration, game.State.CardObjects["FAST"].ObjectGeneration);
+        Assert.Equal(original.ObjectGeneration, Assert.Single(game.State.StackItems).TargetGenerations!["FAST"]);
+        await game.Top();
+        Assert.Contains("FAST", game.State.PlayerZones["P1"].Hand);
+        Assert.Equal(original.ObjectGeneration + 1, game.State.CardObjects["FAST"].ObjectGeneration);
+        await Finished(game);
+    }
+
     [Fact]
     public async Task CruelRevivalDestroysOneUnitAndPlaysOneForEachExecution()
     {
@@ -305,7 +589,7 @@ public sealed class EchoedEffectPlayTests
         foreach (var named in new[] { first, second })
             for (var i = 0; i < named.Length; i++)
             {
-                var pending = Waiting(game, "P1", named[i..]);
+                var pending = Waiting(game, "P1", named[i]);
                 await Reject(game.State, "P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
                 await Play(game, "P1", named[i]);
             }
@@ -331,8 +615,8 @@ public sealed class EchoedEffectPlayTests
         await Refuse("FAST1"); await Refuse("FAST2");
         Waiting(game, "P1", "FREE");
         await Play(game, "P1", "FREE");
-        // The other execution named only the two units, and both are refused again.
-        if (echoed) { await Refuse("FAST1"); await Refuse("FAST2"); }
+        // Both cards were already on the chain when Echo executed. Refusal cannot replay the spell.
+        Assert.Equal(3, game.Events().Count(e => e.Event.Kind == "STACK_ITEM_PENDING"));
         Assert.Contains("FREE", game.State.PlayerZones["P1"].Base);
         Assert.Subset(game.State.PlayerZones["P1"].Graveyard.ToHashSet(), new HashSet<string> { "FAST1", "FAST2" });
         await Finished(game);
@@ -347,7 +631,7 @@ public sealed class EchoedEffectPlayTests
     {
         var game = await Open(Immortal, state => new[] { "G0", "G1", "FAST" }.Aggregate(state, (current, id) => Put(current, id, Rearguard, "P1", "GRAVEYARD")));
         await Cast(game, Immortal, ["FAST", "G0"], ["G1", "FAST"]);
-        Waiting(game, "P1", "FAST", "G0");
+        Waiting(game, "P1", "FAST");
         await Reject(game.State, "P1", new RefusePlayPaymentCommand("FAST", Rearguard, [], Destination: "BASE"));
         var pool = game.State.RunePools["P1"];
         await game.Act("P1", new RefusePlayPaymentCommand("FAST", Rearguard, [], Destination: "BASE", OptionalCosts: [HasteOptionalCostNames.HasteReady]));
@@ -355,12 +639,10 @@ public sealed class EchoedEffectPlayTests
         var pending = Waiting(game, "P1", "G0");
         await Reject(game.State, "P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
         await Play(game, "P1", "G0");
-        // The other execution named FAST as well, and there nothing was refused.
-        Waiting(game, "P1", "G1", "FAST");
+        Waiting(game, "P1", "G1");
         await Play(game, "P1", "G1");
-        Waiting(game, "P1", "FAST");
-        await Play(game, "P1", "FAST");
-        Assert.Subset(game.State.PlayerZones["P1"].Base.ToHashSet(), new HashSet<string> { "G0", "G1", "FAST" });
+        Assert.Contains("FAST", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Subset(game.State.PlayerZones["P1"].Base.ToHashSet(), new HashSet<string> { "G0", "G1" });
         await Finished(game);
     }
 
@@ -373,15 +655,14 @@ public sealed class EchoedEffectPlayTests
         var game = await Open(card);
         await Cast(game, card, ["ALLY"], ["GUARD"]);
         Waiting(game, "P1", "ALLY");
-        // The second unit is untouched until its own execution.
-        Assert.Contains("GUARD", game.State.PlayerZones["P1"].Battlefields);
+        Assert.Equal("STACK", game.State.ObjectLocations["GUARD"].Zone);
         await Play(game, "P1", "ALLY", first);
         Waiting(game, "P1", "GUARD");
         await Play(game, "P1", "GUARD", second);
         foreach (var (id, place) in new[] { ("ALLY", first), ("GUARD", second) })
         {
             Assert.Equal(place == "BASE" ? null : "BF", game.State.ObjectLocations[id].BattlefieldObjectId);
-            Assert.Equal(2, game.State.CardObjects[id].ObjectGeneration);
+            Assert.Equal(3, game.State.CardObjects[id].ObjectGeneration);
         }
         await Finished(game);
     }
@@ -458,9 +739,10 @@ public sealed class EchoedEffectPlayTests
         await Cast(game, help, [], []);
         var pool = game.State.RunePools["P1"];
         var pending = Waiting(game, "P1", "FIRST", "SECOND");
-        if (declineFirst) await game.Act("P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
-        else await Play(game, "P1", "FIRST", "BATTLEFIELD:BF");
-        Waiting(game, "P1", declineFirst ? ["FIRST", "SECOND"] : ["SECOND"]);
+        await game.Act("P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", declineFirst ? [] : ["FIRST"]));
+        var second = Waiting(game, "P1", declineFirst ? ["FIRST", "SECOND"] : ["SECOND"]);
+        await game.Act("P1", new ChooseCardsCommand(second.ChoiceId, "EFFECT_PLAY", ["SECOND"]));
+        if (!declineFirst) await Play(game, "P1", "FIRST", "BATTLEFIELD:BF");
         await Play(game, "P1", "SECOND", "BATTLEFIELD:BF");
         // The reduction of 3 applies in both executions.
         Assert.Equal(pool.Mana - (declineFirst ? 1 : 2), game.State.RunePools["P1"].Mana);
@@ -479,6 +761,12 @@ public sealed class EchoedEffectPlayTests
         {
             var pending = Waiting(game, "P1", id == "FIRST" ? ["FIRST", "SECOND"] : ["SECOND"]);
             await game.Act("P1", new ChooseCardsCommand(pending.ChoiceId, "REVEALED_HAND_PLAY", [id]));
+            Assert.Equal("STACK", game.State.ObjectLocations[id].Zone);
+            Assert.DoesNotContain(id, game.State.PlayerZones["P2"].Battlefields);
+            await game.ColdCheckpoint();
+        }
+        foreach (var id in new[] { "FIRST", "SECOND" })
+        {
             Waiting(game, "P2", id);
             await Play(game, "P2", id, "BATTLEFIELD:OTHER");
         }

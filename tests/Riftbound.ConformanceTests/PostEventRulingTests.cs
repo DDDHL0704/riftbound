@@ -221,14 +221,18 @@ public sealed class PostEventRulingTests
         await game.Act("P2", new PlayCardCommand("FISSURE", "VEN·066", ["ROAMER"]));
         Assert.NotNull(Assert.Single(game.State.StackItems).PlayedFromStandby);
         await game.Top();
-        Assert.Contains("ROAMER", game.State.PlayerZones["P1"].Banished);
         if (blocked) {
             Assert.DoesNotContain(game.PromptFor("P1").Candidates ?? [], c => c.Action == CommandTypes.PlayCard
                 && c.Enabled && c.Sources?.Any(s => s.Id == "ROAMER") == true);
-            if (game.State.PendingEffectPlay is { } impossible)
-                await game.Act("P1", new ChooseCardsCommand(impossible.ChoiceId, "EFFECT_PLAY", []));
+            Assert.Null(game.State.PendingEffectPlay);
+            Assert.Contains(game.Events(), e => e.Event.Kind == "EFFECT_PLAY_RETURNED");
             Assert.Contains("ROAMER", game.State.PlayerZones["P1"].Banished);
         } else {
+            // CN 354.3: being on the chain has not spent the Heron discount.
+            Assert.Equal("STACK", game.State.ObjectLocations["ROAMER"].Zone);
+            Assert.Equal("BANISHED", Assert.Single(game.State.PendingEffectPlay!.Parent.DeckPlaySequence!.Queue,
+                q => q.Card.ObjectId == "ROAMER").OriginZone);
+            Assert.Single(game.State.UntilEndOfTurnEffects, Discount);
             Assert.Equal("P1", game.State.PendingEffectPlay!.PlayerId);
             await game.PlayQuoted("P1", new PlayCardCommand("ROAMER", "SFD·096/221", [], Destination: "BATTLEFIELD:OTHER"));
             Assert.Equal("OTHER", game.State.ObjectLocations["ROAMER"].BattlefieldObjectId);

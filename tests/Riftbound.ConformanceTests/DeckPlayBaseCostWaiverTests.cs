@@ -97,10 +97,14 @@ public sealed class DeckPlayBaseCostWaiverTests
     public async Task RefusingANonzeroOptionalFeeKeepsTheCardBanishedWithoutRefundingTheParentCost(bool hook)
     {
         var (initial, game, id) = await Open(hook);
+        var pending = game.State.CardObjects[id].ObjectGeneration;
         await RadGearTestPosition.Reject(game.State, "P1", new RefusePlayPaymentCommand(id, HasteUnit, []));
         await game.Act("P1", new RefusePlayPaymentCommand(id, HasteUnit, [], OptionalCosts: [HasteOptionalCostNames.HasteReady]));
         Assert.Null(game.State.PendingEffectPlay);
         Assert.Contains(id, game.State.PlayerZones["P1"].Banished);
+        // CN 124: the original banishment from the deck stands even though the play failed.
+        Assert.DoesNotContain(id, game.State.PlayerZones["P1"].MainDeck);
+        Assert.Equal(pending + 1, game.State.CardObjects[id].ObjectGeneration);
         Assert.DoesNotContain(id, game.State.PlayerZones["P1"].Base);
         Assert.Equal(RunePool.Empty, game.State.RunePools["P1"]);
         if (hook) { Assert.True(game.State.CardObjects["GEAR"].IsExhausted); Assert.Contains("HOST", game.State.PlayerZones["P1"].Graveyard); }

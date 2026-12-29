@@ -4418,6 +4418,21 @@ def battlefield_unit_play_route(card: dict, clause: dict, sources: Sources) -> d
         if exact else result('missing', '缺少精确战场打出规格、独立确认响应或原始首次事件与对象连续性校验')
 
 
+# Only a revealed opponent hand has a separate all-cost waiver (not OPPONENT_REVEAL_PLAY).
+DECK_PLAY_WAIVER = (
+    'var revealed = definition.EffectPlaySourceZone == "OPPONENT_HAND" && chosen.OriginalBattlefield is { } field',
+    'IgnoreAllCosts: revealed is not null || definition.EffectPlayIgnoreAllCosts, RevealedHand: revealed)',
+)
+
+
+def effect_play_resource_prompts(sources: Sources) -> bool:
+    filename = 'CoreRuleEngine.EffectPlay.cs'
+    actions = executable_member(sources, filename, 'EffectResourceActions', field=True)
+    prompts = executable_member(sources, filename, 'BuildEffectPlayPrompts')
+    return ('[CommandTypes.LegendAct, CommandTypes.ActivateAbility, CommandTypes.TapRune, CommandTypes.RecycleRune]' in actions
+            and '[CommandTypes.PlayCard, .. EffectResourceActions, CommandTypes.Surrender]' in prompts)
+
+
 def deck_play_base_cost_waiver_route(card: dict, clause: dict, sources: Sources) -> dict | None:
     """Bind reveal/kill deck permissions to their exact base-only producer."""
     shape = (normalize(unparenthesize(clause['text'])), normalize(unparenthesize(clause['scope'])))
@@ -4453,15 +4468,16 @@ def deck_play_base_cost_waiver_route(card: dict, clause: dict, sources: Sources)
         'EffectPlayIgnoreBasePower: true', 'EffectPlayIgnoreAllCosts: false'))
     checks = [
         ('CoreRuleEngine.EffectPlay.cs', 'EffectPlayBehavior', ['behavior with { IgnorePrintedPowerCost = pending.IgnoreBasePower }']),
-        ('CoreRuleEngine.EffectPlay.cs', 'BuildEffectPlayPrompts', ['!p.IgnoreAllCosts', 'CommandTypes.RefusePlayPayment', 'CommandTypes.TapRune', 'CommandTypes.RecycleRune']),
+        ('CoreRuleEngine.EffectPlay.cs', 'BuildEffectPlayPrompts', ['!p.IgnoreAllCosts', 'CommandTypes.RefusePlayPayment', '.. EffectResourceActions']),
         ('CoreRuleEngine.EffectPlay.cs', 'ResolveEffectPlayCommand', ['return ResolveRefusePlayPayment(', 'if (command is TapRuneCommand tap) return ResolveTapRune(', 'if (command is RecycleRuneCommand recycle) return ResolveRecycleRune(']),
-        ('CoreRuleEngine.DeckPlaySequence.cs', 'DeckPlayPending', ['definition.EffectPlayIgnoreBaseMana', 'definition.EffectPlayIgnoreBasePower', 'IgnoreAllCosts: definition.EffectPlayIgnoreAllCosts)']),
+        ('CoreRuleEngine.DeckPlaySequence.cs', 'DeckPlayPending', ['definition.EffectPlayIgnoreBaseMana', 'definition.EffectPlayIgnoreBasePower', *DECK_PLAY_WAIVER]),
         ('CoreRuleEngine.DeckPlaySequence.cs', 'ValidDeckPlayPending', ['var expected = DeckPlayPending(pending.Parent, c);', 'pending.IgnoreBaseMana == expected.IgnoreBaseMana', 'pending.IgnoreBasePower == expected.IgnoreBasePower', 'pending.IgnoreAllCosts == expected.IgnoreAllCosts']),
         ('CoreRuleEngine.RefusedPlayPayment.cs', 'ResolveRefusePlayPayment', ['TryBuildPlayCardPlan(', 'plan.TotalManaCost == 0 && plan.TotalPowerCost == 0', 'return FinishEffectPlay(']),
         ('CoreRuleEngine.EndStep.cs', 'ResolveEndAbility', ['TryGetEffectPlayDefinition(item, out var definition); return BeginDeckPlaySequence(state, item, definition);'])
         if end else ('CoreRuleEngine.DestroyDeckPlay.cs', 'ResolveDestroyDeckPlay', ['TryGetEffectPlayDefinition(item, out var definition);', 'BeginDeckPlaySequence(state, item, definition)'])]
     exact = exact and all(all(fragment in executable_member(sources, filename, member) for fragment in fragments)
                           for filename, member, fragments in checks)
+    exact = exact and effect_play_resource_prompts(sources)
     mana = sources.files.get('src/Riftbound.Engine/CoreRuleEngine.PlayManaCost.cs', '')
     exact = exact and 'effect?.IgnoreBaseMana == true' in mana
     if not exact:
@@ -4529,7 +4545,7 @@ def base_cost_effect_play_route(card: dict, clause: dict, sources: Sources) -> d
             return result("review", "基础费用豁免的规格或执行消费者不完整")
         add("CoreRuleEngine.cs", "return BeginDeckPlaySequence(state, stackItem, behavior);")
         add("CoreRuleEngine.DeckPlaySequence.cs",
-            'IgnoreAllCosts: definition.EffectPlayIgnoreAllCosts)',
+            *DECK_PLAY_WAIVER,
             'c.Kind is "OPPONENT_REVEAL_PLAY" or "EACH_PLAYER_LOOK_PLAY" || definition.EffectPlayIgnoreBaseMana',
             'c.Kind == "OPPONENT_REVEAL_PLAY" || definition.EffectPlayIgnoreBasePower',
             'var expected = DeckPlayPending(pending.Parent, c);',
@@ -4827,8 +4843,8 @@ def standby_hand_base_cost_waiver_route(card: dict, clause: dict, sources: Sourc
     exact = exact and all(marker in mana for marker in ["effect?.IgnoreBaseMana == true", "additionalMana", "+ increase + spellIncrease"])
     prompts = member("CoreRuleEngine.EffectPlay.cs", "BuildEffectPlayPrompts")
     command = member("CoreRuleEngine.EffectPlay.cs", "ResolveEffectPlayCommand")
-    exact = exact and all(marker in prompts for marker in ["!p.IgnoreAllCosts", "CommandTypes.RefusePlayPayment",
-        "CommandTypes.TapRune", "CommandTypes.RecycleRune"])
+    exact = exact and effect_play_resource_prompts(sources) and all(marker in prompts for marker in [
+        "!p.IgnoreAllCosts", "CommandTypes.RefusePlayPayment"])
     exact = exact and all(marker in command for marker in ["ResolveRefusePlayPayment(state, intent, pending, refusal)",
         "ResolvePlayCard(playState, intent, play)", "ResolveTapRune(state, intent, tap)", "ResolveRecycleRune(state, intent, recycle)"])
     refused = member("CoreRuleEngine.RefusedPlayPayment.cs", "ResolveRefusePlayPayment")
