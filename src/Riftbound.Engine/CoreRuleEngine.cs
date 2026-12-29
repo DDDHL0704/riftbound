@@ -4742,8 +4742,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         ability = BattlefieldAdjustedAbility(state, intent.PlayerId, command.SourceObjectId, ability);
         if (selectedMana is not null && ability.IsResourceSkill)
             return RejectWithCorePrompts(state, "此资源技能没有可选择的法力费用。", ErrorCodes.InvalidTarget);
-        if (!string.IsNullOrWhiteSpace(command.AbilityInstanceId) && !ability.SupportsCopiedRuleText && ability.SimpleEffect is null)
-            return RejectWithCorePrompts(state, "此技能的复制实例尚未开放。", ErrorCodes.UnsupportedCommand);
+        if (!string.IsNullOrWhiteSpace(command.AbilityInstanceId) && ability.SimpleEffect is null
+            && (!state.CardObjects.TryGetValue(command.SourceObjectId, out var host)
+                || !AttachedRuleTextRules.SelectActivatedInstance(state, host, ability, command.AbilityInstanceId, out var selected)
+                || selected.Origin is null))
+            return RejectWithCorePrompts(state, "所选技能实例已失效。", ErrorCodes.InvalidTarget);
 
         if (P4ActivatedAbilityCatalog.IsOrdinaryTargetedExhaustAbility(ability))
             return ResolveTargetedPowerModifierAbility(state, intent, command, ability);

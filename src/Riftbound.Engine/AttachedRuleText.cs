@@ -85,8 +85,9 @@ internal static class AttachedRuleTextRules
             yield return new($"GRANTED:{ability.AbilityId}:{source.ObjectId}:{source.ObjectGeneration}", ability.SourceCardNo);
         }
 
-        foreach (var instance in Instances(state, source).Where(i => (i.Origin is null || ability.SupportsCopiedRuleText || ability.SimpleEffect is not null)
-            && P4ActivatedAbilityCatalog.IsActivationSourceCardNoForAbility(ability, i.CardNo)))
+        // CN 479.1.b, 718.3: each copy of the current face offers its own activation.
+        foreach (var instance in Instances(state, source).Where(i => P4ActivatedAbilityCatalog.IsActivationSourceCardNoForAbility(ability, i.CardNo)
+            && (i.Origin is null || i.CardNo == source.CardNo || ability.SupportsCopiedRuleText || ability.SimpleEffect is not null)))
         {
             yield return instance;
         }
