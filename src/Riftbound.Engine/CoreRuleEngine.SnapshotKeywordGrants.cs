@@ -73,6 +73,8 @@ public sealed partial class CoreRuleEngine
                 : keyword == "缴械" ? CardCombatKeywordRules.KeywordAmount(source.Tags, keyword)
                 : ResolveCurrentCountedCombatKeyword(state, source, keyword);
             if (amount > 0) raw.Add(keyword + (amount == 1 ? "" : amount));
+            // 数值为零的临时关键词仍存在，不能按省略数值的关键词传递。
+            else if (TemporaryCombatKeywordRules.Has(source, keyword + "0")) raw.Add(keyword + "0");
         }
         return raw.Order(StringComparer.Ordinal).ToArray();
     }

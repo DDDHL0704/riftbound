@@ -169,8 +169,8 @@ public sealed class ChainTargetValidityTests
             ["GROWS"] = initial.CardObjects["GROWS"] with { Power = 3 }, ["LEAVES"] = initial.CardObjects["LEAVES"] with { Power = 1 } } });
         await game.Act("P1", new PlayCardCommand("FIRE", "OGN·256/298", ["GROWS", "LEAVES"]));
         await Answer(game, "P2", "MIGHT", Might, "GROWS");
-        // P1 will choose which unit to leave out, so neither is marked yet.
-        Assert.Equal((true, true), (Marks(game.State, "FIRE")["GROWS"], Marks(game.State, "FIRE")["LEAVES"]));
+        // GROWS alone exceeds the cap, even while LEAVES is still on the battlefield.
+        Assert.Equal((false, true), (Marks(game.State, "FIRE")["GROWS"], Marks(game.State, "FIRE")["LEAVES"]));
         await Answer(game, "P2", "BLINK", Blink, "LEAVES");
         Assert.Equal((false, false), (Marks(game.State, "FIRE")["GROWS"], Marks(game.State, "FIRE")["LEAVES"]));
         await game.Top();
