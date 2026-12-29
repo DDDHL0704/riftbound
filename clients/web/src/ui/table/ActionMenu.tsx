@@ -2,14 +2,22 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import type { ObjectAction } from "../../game/actions";
 
+/** Which gear lends a skill, where two look the same: the number it carries on the table. */
+export function LenderBadge({ action, badges }: { action: ObjectAction; badges?: Map<string, number> }) {
+  const n = badges?.get(action.requirement?.copyEquipmentObjectId);
+  return n === undefined ? null : <b className="chip__badge">{n}</b>;
+}
+
 /** The actions a clicked object offers, as a small menu beside it. */
 export function ActionMenu({
   actions,
+  badges,
   hideRecycles,
   onPick,
   onClose,
 }: {
   actions: ObjectAction[];
+  badges?: Map<string, number>;
   hideRecycles: boolean;
   onPick: (a: ObjectAction) => void;
   onClose: () => void;
@@ -54,7 +62,10 @@ export function ActionMenu({
     >
       {actions.map((a) => (
         <button key={a.key} role="menuitem" className="menu__item" onClick={() => onPick(a)}>
-          <span>{a.label}</span>
+          <span>
+            {a.label}
+            <LenderBadge action={a} badges={badges} />
+          </span>
           {a.cmdType === "HIDE_CARD" && hideRecycles && a.recycles.length > 0 ? (
             <span className="menu__detail">回收 1 枚符文支付符能</span>
           ) : (
