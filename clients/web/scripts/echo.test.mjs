@@ -441,6 +441,18 @@ test("时光交错: a unit returned for want of another is asked for again once 
   assert.deepEqual([done(both), row(both)], [true, ["X", "回响", "A", "返回B", "回响", "B"]]);
   const one = tick(both, "ECHO");
   assert.deepEqual([row(one), offered(one), extras(one)], [["X", "回响", "B", "[选择费用]"], ["返回A"], ["ECHO:SOURCE:S"]]);
-  // What it costs taken back asks the later echo anew as well.
-  assert.deepEqual([row(rewind(both, 3)), extras(rewind(both, 3))], [["X", "回响", "A", "[选择费用]", "回响"], ["ECHO", "ECHO:SOURCE:S"]]);
+  // What it costs taken back is all there is to choose again, and by now either will do.
+  const other = rewind(both, 3);
+  assert.deepEqual([row(other), offered(other), extras(other)], [["X", "回响", "A", "回响", "B", "[选择费用]"], ["返回A", "返回B"], ["ECHO", "ECHO:SOURCE:S"]]);
+});
+
+test("时光交错: with the only two units aimed at one after the other, either may be returned", () => {
+  const both = answer(tick(answer(play([warp("A", "B")]), "A", "返回B"), "ECHO"), "B");
+  assert.deepEqual([row(both), extras(both)], [["A", "返回B", "回响", "B"], [back("B").id, "ECHO"]]);
+  const other = rewind(both, 1);
+  assert.deepEqual([row(other), offered(other)], [["A", "回响", "B", "[选择费用]"], ["返回A", "返回B"]]);
+  const settled = answer(other, "返回A");
+  assert.deepEqual([done(settled), extras(settled).sort(), sent(settled).targetObjectIds, repeats(settled)[0].targetObjectIds], [true, ["ECHO", back("A").id], ["A"], ["B"]]);
+  // Taken back before the echo has its target, it is asked for after that one.
+  assert.deepEqual(row(rewind(tick(answer(play([warp("A", "B")]), "A", "返回B"), "ECHO"), 1)), ["A", "回响", "[选择单位]", "选择费用"]);
 });

@@ -259,7 +259,7 @@ const legendMana = ({ requirement }: ObjectAction, { legend = [] }: Selection) =
 /**
  * The ways to pay an assembly's mana out of what is for units only (雷克顿's) and what pays for anything, where the server
  * lets the player say which: the way it takes by itself first, with as much as there is for units only. Each comes with
- * the runes to exhaust for it.
+ * the runes to exhaust for it, and says how many are in the end: a ready one that is recycled is as well (`tapBeforeRecycle`).
  */
 export function manaWays(action: ObjectAction, sel: Selection): { choice: Choice; taps: number }[] {
   const pool: Record<string, number> | undefined = action.requirement?.availableManaBySource;
@@ -267,13 +267,16 @@ export function manaWays(action: ObjectAction, sel: Selection): { choice: Choice
   const { mana } = ownCost(action, sel);
   const most = Math.min(mana, pool.UNIT_PLAY_OR_UNIT_ABILITY_ONLY + legendMana(action, sel));
   const least = Math.max(0, mana - pool.UNRESTRICTED - action.taps.length);
+  const objectOf = (id: string) => id.split(":").pop();
+  const recycled = [...sel.optionalCosts, ...(sel.legend ?? [])].filter((c) => isRecycle(c) && action.taps.some((t) => objectOf(t) === objectOf(c))).length;
   return Array.from({ length: Math.max(0, most - least + 1) }, (_, i) => {
     const [unit, any] = [most - i, mana - most + i];
     const taps = Math.max(0, any - pool.UNRESTRICTED);
+    const exhausted = Math.max(taps, recycled);
     // The server wants the kinds in this order, and none of nothing.
     const parts = [unit && `UNIT_PLAY_OR_UNIT_ABILITY_ONLY:${unit}`, any && `UNRESTRICTED:${any}`].filter(Boolean);
     const words = [unit && `${unit} 点单位专用法力`, any && `${any} 点普通法力`].filter(Boolean).join("和 ");
-    return { choice: { id: MANA_SOURCE + parts.join(","), label: `花 ${words}${taps ? `，横置 ${taps} 枚符文` : ""}` }, taps };
+    return { choice: { id: MANA_SOURCE + parts.join(","), label: `花 ${words}${exhausted ? `，横置 ${exhausted} 枚符文` : ""}` }, taps };
   });
 }
 

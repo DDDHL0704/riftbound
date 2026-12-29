@@ -596,9 +596,14 @@ export function skipDeadTargets(pick: Pick): Pick {
  * one given up leaves another unit free.
  */
 function returnedAnew(pick: Pick): Pick {
-  const { action, sel, trail = [] } = pick;
+  const { action, trail = [] } = pick;
   const k = action.steps.findIndex((s, i) => returnOptions(pick, s)?.every((c) => c.id !== trail[i]));
-  if (k < 0) return pick;
+  return k < 0 ? pick : askedLast(pick, k);
+}
+
+/** The pick with the cost of step `k` taken back alone, to be asked for again after all the targets. */
+function askedLast(pick: Pick, k: number): Pick {
+  const { action, sel, trail = [] } = pick;
   const others = <T,>(list: T[]) => list.filter((_, i) => i !== k);
   const p = withCosts(pick, sel.optionalCosts.filter((c) => c !== trail[k]));
   return { ...p, action: { ...action, steps: [...others(action.steps), action.steps[k]] }, step: pick.step - 1, trail: others(trail) };
@@ -608,7 +613,7 @@ function returnedAnew(pick: Pick): Pick {
  * The pick as it stood when the echo of step `k` had its effect and nothing more, or had yet to get one when that is step
  * `k`. The effects settled before stay as they are: asked for anew, an echo may have others left to take by now, with one
  * before it given up and paid for again. Those after it ask again, as does what was asked for after an echo (see
- * `returnedAnew`), which may be step `k` itself.
+ * `returnedAnew`).
  */
 function echoBegun(pick: Pick, k: number): Pick {
   const { action, sel, trail = [] } = pick;
@@ -632,12 +637,14 @@ function echoBegun(pick: Pick, k: number): Pick {
  * The pick as it stood before step `k` was answered: that answer and every later one are taken back. The
  * selection is rebuilt from the start, so costs and quotes that depended on the old targets go too, and what was
  * answered ahead of its turn waits for it again. An echo's own answers leave what is paid as it is, but for what a unit
- * no longer aimed at took off.
+ * no longer aimed at took off, and so does the unit returned for 时光交错: no target goes by it, while an echo taken on since
+ * may have left more of them to choose from.
  */
 export function rewind(pick: Pick, k: number): Pick {
   const { action, trail = [] } = pick;
   const { role, repeat } = action.steps[k];
   if (role === "repeat") return toggleCost(pick, repeat!);
+  if (returnOptions(pick, action.steps[k])) return askedLast(pick, k);
   const own = action.steps.filter((s) => !s.repeat);
   const fresh = { ...action, steps: [...own.slice(0, k), ...inTurn(own.slice(k))] };
   let p: Pick = action.steps.slice(0, k + 1).some((s) => s.repeat) ? echoBegun(pick, k) : { action: fresh, sel: initialSelection(fresh), step: 0, group: pick.group, trail: [] };
@@ -995,8 +1002,11 @@ export function chosenLegend(pick: Pick) {
 export function chooseLegend(pick: Pick, id: string | null): Pick {
   const { action } = pick;
   const pay = action.legends.find((l) => l.id === id);
-  // The legend may need the very rune recycled for an ability or an assembly by itself, so that one is chosen after the legend's.
-  const spare = (c: string) => namesCost(action) && isRecycle(c) && !pick.ownRunes?.includes(c);
+  // The legend may need the very rune recycled for an ability or an assembly by itself, so that one is chosen after the
+  // legend's. One the player took instead stays.
+  const unpaid = { ...pick.sel, optionalCosts: pick.sel.optionalCosts.filter((c) => !isRecycle(c)) };
+  const byItself = namesCost(action) ? ownPayment(action, unpaid).optionalCosts.filter(isRecycle) : [];
+  const spare = (c: string) => byItself.includes(c) && !pick.ownRunes?.includes(c);
   const sel = { ...pick.sel, optionalCosts: pick.sel.optionalCosts.filter((c) => !spare(c)) };
   const legend = pay && legendRunes(action, sel, pay, pick.ownRunes);
   const next = { ...pick, handPicked: undefined, ownRunes: pick.ownRunes?.filter((c) => !legend?.includes(c)), sel: withLegend(action, sel, legend) };

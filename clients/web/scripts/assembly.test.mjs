@@ -161,6 +161,24 @@ test("a legend paying an assembly's mana takes its power first, and the rest is 
   assert.equal(paymentLine(toggleCost(paid, recycle("R1"))).short, true);
 });
 
+test("a rune the player took for an assembly stays when a legend pays, and when he is left out again", () => {
+  const RED = { [RENEKTON]: { requiredRecycleRunePowerByTrait: { red: 2 } } };
+  const axe = (...runes) => answer(assembly({ cost: "ASSEMBLE_RED", manaCost: 1, powerCostByTrait: { red: 1 }, runes: Object.fromEntries(runes.map((id) => [id, "red"])), ready: [runes.at(-1)], legends: RED, ...mana(0, 0) }), "U1");
+  const paidBy = (pick) => [pick.sel.optionalCosts.filter((c) => c.startsWith("RECYCLE")), pick.sel.legend ?? []];
+  const swap = (pick, from, to) => [recycle(from), recycle(to)].reduce(toggleCost, pick);
+  const first = axe("R1", "R2", "R3", "R4");
+  assert.deepEqual(paidBy(first), [[recycle("R1")], []]);
+  const swapped = swap(first, "R1", "R4");
+  const legend = chooseLegend(swapped, RENEKTON);
+  assert.deepEqual(paidBy(legend), [[recycle("R4")], [recycle("R1"), recycle("R2"), RENEKTON]]);
+  assert.deepEqual([paidBy(chooseLegend(legend, null)), paymentLine(legend).short], [[[recycle("R4")], []], false]);
+  // One taken by itself still gives way to the legend's.
+  assert.deepEqual(paidBy(chooseLegend(first, RENEKTON)), [[recycle("R3")], [recycle("R1"), recycle("R2"), RENEKTON]]);
+  // So does the player's where the legend cannot do without it.
+  const short = chooseLegend(swap(axe("R1", "R2"), "R1", "R2"), RENEKTON);
+  assert.deepEqual([paidBy(short), paymentLine(short).short], [[[], [recycle("R1"), recycle("R2"), RENEKTON]], true]);
+});
+
 test("the player says which mana pays for an assembly, where that leaves something else", () => {
   const axe = (more) => answer(assembly({ cost: "ASSEMBLE_1_MANA", manaCost: 1, powerCost: 0, ...more }), "U1");
   const both = axe(mana(1, 2));
@@ -172,6 +190,11 @@ test("the player says which mana pays for an assembly, where that leaves somethi
   // A rune can be tapped to keep what is for units only.
   const kept = toggleCost(axe({ ...mana(0, 2), ready: ["A", "B"] }), ANY + 1);
   assert.deepEqual([way(kept), costs(kept)], ["花 1 点普通法力，横置 1 枚符文", ["ASSEMBLE_1_MANA", ANY + 1, tap("A")]]);
+  // Ready runes the legend recycles are tapped first, whichever mana pays.
+  const two = chooseLegend(axe({ ...mana(0, 0), runes: { A: "red", B: "red" }, ready: ["A", "B"], legends: { [RENEKTON]: { requiredRecycleRunePowerByTrait: { red: 2 } } } }), RENEKTON);
+  assert.deepEqual(ways(two), ["花 1 点单位专用法力，横置 2 枚符文", "花 1 点普通法力，横置 2 枚符文"]);
+  const sent = toggleCost(two, ANY + 1);
+  assert.deepEqual(tapBeforeRecycle(sent.action, sent.sel, () => true).optionalCosts.filter((c) => c.startsWith("TAP")).sort(), [tap("A"), tap("B")]);
   // Nothing is asked where one kind only can pay, or the server says there is no choice.
   for (const more of [mana(1, 0), mana(0, 2), { availableMana: 2 }]) assert.deepEqual([ways(axe(more)), costs(axe(more))], [[], ["ASSEMBLE_1_MANA"]]);
 });
