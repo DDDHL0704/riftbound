@@ -16,8 +16,8 @@ public sealed partial class CoreRuleEngine
     private const string EquipmentDeathCaptureKey = "equipmentDestructionObservers";
     private sealed record CapturedEquipmentDestructionObserver(string SourceId, string Controller, FieldTriggerContext Context);
     private static readonly Lazy<IReadOnlyDictionary<string, TriggerSpec>> EquipmentDeathReturnSpecs = new(() =>
-        OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult().Cards
-            .Select(c => (c.CardNo, Spec: TriggerParser.Parse(c.CardEffect).SingleOrDefault(t => t.Kind == EquipmentDeathReturnKind)))
+        RuntimeCardBehaviorSpecs.Entries
+            .Select(c => (c.CardNo, Spec: c.Triggers.SingleOrDefault(t => t.Kind == EquipmentDeathReturnKind)))
             .Where(c => c.Spec is not null).ToDictionary(c => c.CardNo, c => c.Spec!, StringComparer.Ordinal));
 
     private static CapturedEquipmentDestructionObserver[] CaptureEquipmentDestructionObservers(MatchState state,

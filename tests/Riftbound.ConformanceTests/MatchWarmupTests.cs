@@ -13,7 +13,7 @@ public sealed class MatchWarmupTests
     [Fact]
     public async Task PrivateOpeningPaysForItsFirstUnitAndSurvivesFullViewValidation()
     {
-        var state = await MatchSession.CreateWarmupStateAsync(await OfficialCardCatalog.LoadRuntimeAsync(), default);
+        var state = await MatchSession.CreateWarmupStateAsync(await OfficialCardCatalog.LoadRuntimeAsync(), seed: 1, default);
         Assert.Equal(MatchStatuses.InProgress, state.Status);
         Assert.Equal(MatchPhases.Main, state.Phase);
         Assert.Equal(2, state.PlayerDecklists.Count);
@@ -25,6 +25,22 @@ public sealed class MatchWarmupTests
         Assert.Equal(2, home.Count(id => state.CardObjects[id].Tags.Contains(CardObjectTags.RuneCard)
             && state.CardObjects[id].IsExhausted));
         Assert.Equal(0, state.RunePools[play.PlayerId].Mana);
+        MatchWarmupService.WarmViews(state, default);
+    }
+
+    [Fact]
+    public async Task OpeningWithoutATwoManaUnitStillWarmsViewsWithoutTappingRunes()
+    {
+        var state = await MatchSession.CreateWarmupStateAsync(await OfficialCardCatalog.LoadRuntimeAsync(), seed: 26860, default);
+        Assert.Equal(MatchPhases.Main, state.Phase);
+        Assert.Empty(state.CardPlays.Resolved);
+        var player = state.ActivePlayerId;
+        var zones = state.PlayerZones[player];
+        Assert.DoesNotContain(zones.Hand.Select(id => state.CardObjects[id]), card =>
+            card.ManaCost == 2 && card.Tags.Contains(CardObjectTags.UnitCard) && PrintedPowerCostRules.ForCard(card.CardNo!).Amount == 0);
+        Assert.Equal(2, zones.Base.Count(id => state.CardObjects[id].Tags.Contains(CardObjectTags.RuneCard)
+            && !state.CardObjects[id].IsExhausted));
+        Assert.Equal(0, state.RunePools[player].Mana);
         MatchWarmupService.WarmViews(state, default);
     }
 

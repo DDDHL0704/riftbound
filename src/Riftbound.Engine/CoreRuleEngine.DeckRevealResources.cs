@@ -8,8 +8,8 @@ internal sealed class ResourceNumericLimitException(string operation) : Exceptio
 public sealed partial class CoreRuleEngine
 {
     private static readonly Lazy<IReadOnlyDictionary<string, int>> DeckRevealMana = new(() =>
-        OfficialCardCatalog.LoadDefaultAsync().GetAwaiter().GetResult().Cards
-            .Select(card => new { card.CardNo, Spec = StaticAbilityParser.Parse(card.CardEffect ?? "", [])
+        RuntimeCardBehaviorSpecs.DefaultEntries
+            .Select(card => new { card.CardNo, Spec = card.StaticAbilities
                 .FirstOrDefault(spec => spec.Kind == StaticAbilityKinds.MainDeckRevealMana) })
             .Where(card => card.Spec is { Amount: > 0 })
             .ToDictionary(card => card.CardNo, card => card.Spec!.Amount, StringComparer.Ordinal));

@@ -25,8 +25,8 @@ public sealed partial class CoreRuleEngine
         OfficialCardSourceIdentityGroups.BuildByRepresentativeCardNo(["UNL-211/219", "UNL-062/219", "UNL-079/219", "UNL-136/219", "VEN·047"]));
 
     private static readonly Lazy<IReadOnlyDictionary<string, TriggerSpec>> HeldInsightSpecs = new(() =>
-        OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult().Cards
-            .Select(c => (c.CardNo, Spec: TriggerParser.Parse(c.CardEffect).SingleOrDefault(t => t.Kind == TriggerKinds.UnitBattlefieldHeldInsight)))
+        RuntimeCardBehaviorSpecs.Entries
+            .Select(c => (c.CardNo, Spec: c.Triggers.SingleOrDefault(t => t.Kind == TriggerKinds.UnitBattlefieldHeldInsight)))
             .Where(c => c.Spec is not null).ToDictionary(c => c.CardNo, c => c.Spec!, StringComparer.Ordinal));
 
     private static TriggerSpec? HeldInsightSpec(string? cardNo) => cardNo is not null ? HeldInsightSpecs.Value.GetValueOrDefault(cardNo) : null;
