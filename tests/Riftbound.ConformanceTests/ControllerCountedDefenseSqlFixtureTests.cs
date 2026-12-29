@@ -36,18 +36,40 @@ public sealed class ControllerCountedDefenseSqlFixtureTests
         await game.Replay();
     }
 
-    [Fact]
-    public async Task FormerFaerieAttackerQueuesIndependentMovementBeforeDefense()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FormerFaerieAttackerQueuesIndependentMovementBeforeDefense(bool twoDefenders)
     {
         var initial = ControllerDamageBonusSqlAcceptance.CreateInitialState("SQL-FORMER-ATTACKER", "OGN·121/298", 1);
         initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
             ["ATTACKER"] = initial.CardObjects["ATTACKER"] with { CardNo = "SFD·125/221" } } };
+        if (twoDefenders)
+            initial = RadGearTestPosition.Put(initial, "SECOND", "OGN·121/298", "P2", "BATTLEFIELD", "FIELD");
         var game = new Driver(initial);
         await game.Act("P1", new MoveUnitCommand("ATTACKER", "BASE", "BATTLEFIELD:FIELD"));
-        Assert.Contains(game.State.TriggerQueue, trigger => trigger.SourceObjectId == "ATTACKER");
-        Assert.Contains(game.State.TriggerQueue, trigger => trigger.SourceObjectId == "DEFENDER");
-        Assert.Null(game.State.PendingCardChoice);
-        Assert.DoesNotContain(CommandTypes.ChooseCards, game.PromptFor("P2").EnabledActions());
+        var queued = game.Events().Where(e => e.Event.Kind == "TRIGGER_QUEUED").ToArray();
+        Assert.Contains(queued, e => Equals(e.Event.Payload["sourceObjectId"], "ATTACKER"));
+        Assert.Contains(queued, e => Equals(e.Event.Payload["sourceObjectId"], "DEFENDER"));
+        if (twoDefenders)
+        {
+            Assert.Contains(game.State.TriggerQueue, trigger => trigger.SourceObjectId == "ATTACKER");
+            Assert.Contains(game.State.TriggerQueue, trigger => trigger.SourceObjectId == "DEFENDER");
+            Assert.Contains(game.State.TriggerQueue, trigger => trigger.SourceObjectId == "SECOND");
+            Assert.True(ResolutionResult.HasOpenOrderTriggersWindow(game.State));
+            Assert.Null(game.State.PendingCardChoice);
+            Assert.DoesNotContain(CommandTypes.ChooseCards, game.PromptFor("P2").EnabledActions());
+        }
+        else
+        {
+            // With no other ally the Faerie cannot confirm a move. Defense can now choose, but nothing is revealed.
+            Assert.False(ResolutionResult.HasOpenOrderTriggersWindow(game.State));
+            Assert.Equal("DEFENDER", Assert.Single(game.State.StackItems).SourceObjectId);
+            var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            Assert.Equal("P2", choice.PlayerId);
+            Assert.Equal("ATTACKER", Assert.Single(choice.LegalObjectIds));
+        }
+        Assert.Equal(initial.PlayerZones["P2"].MainDeck, game.State.PlayerZones["P2"].MainDeck);
         Assert.DoesNotContain(game.Events(), e => e.Event.Kind is "MAIN_DECK_CARDS_REVEALED" or "DAMAGE_APPLIED");
         await game.Replay();
     }
