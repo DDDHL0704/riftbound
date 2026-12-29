@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
@@ -76,6 +77,16 @@ public sealed class RadSimultaneousDestructionFaqTests
         var pending = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice);
         var selected = destroyHourglass ? "GEAR:S:H1" : "LOCAL_RECALL:H1:S";
         Assert.Contains(pending.Request.Options, option => option.Id == selected);
+        var choices = JsonSerializer.Serialize(game.PromptFor("P1"));
+        var waiting = JsonSerializer.Serialize(game.PromptFor("P2"));
+        Assert.All(pending.Request.Options, option =>
+        {
+            Assert.Contains(option.Id, choices);
+            Assert.DoesNotContain(option.Id, waiting);
+        });
+        await game.ColdCheckpoint();
+        Assert.Equal(choices, JsonSerializer.Serialize(game.PromptFor("P1")));
+        Assert.Equal(waiting, JsonSerializer.Serialize(game.PromptFor("P2")));
         await ChooseReplacement(game, selected);
         if (game.State.PendingRuleChoice is not null)
             await ChooseReplacement(game, destroyHourglass ? "LOCAL_RECALL:H1:S" : "GEAR:S:H1");
