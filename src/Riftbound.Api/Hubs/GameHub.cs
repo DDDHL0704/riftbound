@@ -1758,6 +1758,14 @@ public sealed partial class GameHub(
         try
         {
             var session = await sessions.RequirePlayerRoomAsync(roomId, normalizedPlayerId, Context.ConnectionAborted);
+            // 离座只解绑当前连接，对局中的玩家席位仍然保留。
+            if (!Context.Items.TryGetValue(JoinedRoomItemKey, out var joined)
+                || joined is not RoomMembership room || room.RoomId != roomId || room.PlayerId != normalizedPlayerId
+                || playerConnections?.IsConnectionInRoom(Context.ConnectionId, roomId) == false)
+            {
+                await SendClientError(roomId, normalizedPlayerId, ErrorCodes.PlayerNotInRoom, "请先入座再读取对局画面。");
+                return;
+            }
             await using var sends = new ClientSends(logger);
             SendSnapshotAndPrompt(session, roomId, normalizedPlayerId, sends);
         }
