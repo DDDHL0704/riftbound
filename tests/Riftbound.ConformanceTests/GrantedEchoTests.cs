@@ -92,6 +92,64 @@ public sealed class GrantedEchoTests
     }
 
     [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, true)]
+    [InlineData(true, true, true)]
+    public async Task FeatherstormRestoresEachModeAndItsOwnStackTarget(bool counterFirst, bool three, bool leaves)
+    {
+        const string card = "UNL-044/219", threat = "SFD·034/221";
+        var grants = EchoCostRules.AddBaseCostGrant([], "P1");
+        var initial = VenUnitEntryBasicTests.Position(card) with {
+            TurnPlayerId = "P2", ActivePlayerId = "P2",
+            UntilEndOfTurnEffects = three ? EchoCostRules.AddBaseCostGrant(grants, "P1") : grants };
+        initial = Put(initial, "A", threat, "P2", "HAND");
+        if (three) initial = Put(initial, "B", threat, "P2", "HAND");
+        if (leaves) initial = Put(initial, "WALL", "OGN·064/298", "P2", "HAND");
+        var game = new Driver(initial);
+        await game.Act("P2", new PlayCardCommand("A", threat, ["ALLY"]));
+        var first = game.State.StackItems[^1].StackItemId;
+        if (three) await game.Act("P2", new PlayCardCommand("B", threat, ["ALLY"]));
+        var last = game.State.StackItems[^1].StackItemId;
+        await game.Act("P2", new PassPriorityCommand());
+        var birds = new SpellRepeatChoice("CREATE_WARHAWKS", []);
+        var counter = new SpellRepeatChoice("COUNTER_SPELL", [first]);
+        var opening = counterFirst ? counter : birds;
+        var repeats = new List<SpellRepeatChoice> { counterFirst ? birds : counter };
+        if (three) repeats.Add(new("COUNTER_SPELL", [last]));
+        await game.PlayQuoted("P1", new("UNIT", card, opening.TargetObjectIds, opening.Mode,
+            OptionalCosts: three ? ["ECHO", "ECHO:GRANTED:2"] : ["ECHO"], RepeatChoices: repeats));
+        var spell = game.State.StackItems[^1];
+        Assert.Equal(three ? 3 : 2, spell.RepeatExecutions!.Count);
+        Assert.Equal("A", spell.TargetStackSources![first]);
+        if (three) Assert.Equal("B", spell.TargetStackSources[last]);
+        if (leaves)
+        {
+            await game.Act("P1", new PassPriorityCommand());
+            await game.Act("P2", new PlayCardCommand("WALL", "OGN·064/298", [first]));
+            await game.Top();
+            Assert.DoesNotContain(game.State.StackItems, item => item.StackItemId == first);
+        }
+        await game.Top();
+        for (var i = 0; i < 4; i++)
+        {
+            var pending = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice);
+            Assert.Equal(CoreRuleEngine.UnitTokenDestinationChoiceKind, pending.Request.Kind);
+            await game.Act("P1", new PayCostCommand(pending.Request.Id, "RULE_REPLACEMENT", ["BASE"]));
+        }
+        Assert.Empty(game.State.StackItems);
+        Assert.Equal(initial.PlayerZones["P1"].Base.Count + 4, game.State.PlayerZones["P1"].Base.Count);
+        Assert.Equal(initial.CardObjects["ALLY"].Power, game.State.CardObjects["ALLY"].Power);
+        Assert.Contains("A", game.State.PlayerZones["P2"].Graveyard);
+        if (three) Assert.Contains("B", game.State.PlayerZones["P2"].Graveyard);
+        await game.Replay();
+    }
+
+    [Theory]
     [InlineData("OGN·156/298", true)]
     [InlineData("OGN·156/298", false)]
     [InlineData("VEN·085", true)]
