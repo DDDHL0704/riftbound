@@ -3660,6 +3660,25 @@ public sealed class ConformanceFixtureShapeTests
     }
 
     [Fact]
+    public async Task BattleDamageInTheSnapshotCannotBeAssignedAheadOfTriggerOrdering()
+    {
+        var state = BuildP0ContractBattleInitialApnapTriggerQueueState();
+        var battle = Assert.IsType<Dictionary<string, object?>>(ResolutionResult.BuildSnapshots(state)["P1"].Timing["battle"]);
+        var damage = Assert.IsType<Dictionary<string, object?>>(battle["damageAssignment"]);
+        Assert.True(Assert.IsType<bool>(damage["isPending"]));
+        Assert.False(ResolutionResult.HasOpenBattleDamageAssignmentWindow(state));
+        var before = MatchStateHasher.Hash(state);
+        var result = await new CoreRuleEngine().ResolveAsync(state,
+            new PlayerIntent("early-damage", "P1", CommandTypes.AssignCombatDamage),
+            new AssignCombatDamageCommand("battle:BATTLEFIELD:P1-MAIN", "BATTLEFIELD:P1-MAIN",
+                [new("P1-ATTACKER", "P2-DEFENDER", 2)]), default);
+
+        AssertAssignRejectedWithoutMutation(result, state, ErrorCodes.PhaseNotAllowed);
+        Assert.Equal(before, MatchStateHasher.Hash(result.State));
+        Assert.Equal(PromptTypes.OrderTriggers, result.Prompts["P1"].View?.Type);
+    }
+
+    [Fact]
     public async Task BattleInitialTriggerOrderingRepresentativePathEntersOrderTriggersThenStackPriority()
     {
         var state = BuildP0ContractBattleInitialApnapTriggerQueueState();

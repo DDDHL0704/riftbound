@@ -29,7 +29,7 @@ public sealed partial record ResolutionResult
             || state.PendingEffectPlay is not null
             || HasOpenStackPriority(state)
             || HasOpenBattleResponsePriority(state)
-            || HasOpenBattleDamageAssignmentWindow(state)
+            || HasPendingBattleDamageAssignment(state)
             || HasOpenSpellDuelFocus(state))
         {
             return false;

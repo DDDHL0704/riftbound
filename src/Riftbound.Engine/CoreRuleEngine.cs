@@ -1286,7 +1286,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         using var cacheScope = new ActionPromptBuilder.PromptBuildCacheScope(state, commandStart: true);
         var battle = state.BattleState;
-        if (!HasOpenBattleDamageAssignmentWindow(state)
+        if (!ResolutionResult.HasOpenBattleDamageAssignmentWindow(state)
             || !string.Equals(battle.BattleId, battleId, StringComparison.Ordinal)
             || !string.Equals(battle.BattlefieldObjectId, battlefieldId, StringComparison.Ordinal))
         {
@@ -1296,7 +1296,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 ErrorCodes.PhaseNotAllowed);
         }
 
-        var assigningPlayerId = BattleDamageAssigningPlayerId(state, battle);
+        var assigningPlayerId = ResolutionResult.BattleDamageAssigningPlayerId(state);
         if (!string.Equals(intent.PlayerId, assigningPlayerId, StringComparison.Ordinal))
         {
             return RejectWithCorePrompts(
@@ -1374,29 +1374,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             mergedAssignments,
             fullValidation.DamagePool,
             fullValidation.LethalDamageThreshold);
-    }
-
-    private static bool HasOpenBattleDamageAssignmentWindow(MatchState state)
-    {
-        var battle = state.BattleState;
-        return string.Equals(state.Status, MatchStatuses.InProgress, StringComparison.Ordinal)
-            && state.PendingBattleResult is null
-            && !IsBattleAwaitingCombatStart(state)
-            && IsBattlefieldTaskPhase(state)
-            && string.Equals(state.TimingState, TimingStates.NeutralOpen, StringComparison.Ordinal)
-            && state.PendingPayment is null
-            && state.StackItems.Count == 0
-            && battle.IsActive
-            && !string.IsNullOrWhiteSpace(battle.BattleId)
-            && !string.IsNullOrWhiteSpace(battle.BattlefieldObjectId)
-            && battle.AttackerObjectIds.Count > 0
-            && battle.DefenderObjectIds.Count > 0
-            && !string.IsNullOrWhiteSpace(BattleDamageAssigningPlayerId(state, battle));
-    }
-
-    private static string? BattleDamageAssigningPlayerId(MatchState state, BattleState battle)
-    {
-        return BattleDamageAssigningPlayerId(state, battle, BattleDamageAssignmentLedgerFor(state, battle));
     }
 
     private static string? BattleDamageAssigningPlayerId(

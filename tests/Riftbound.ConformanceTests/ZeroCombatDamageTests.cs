@@ -88,6 +88,36 @@ public sealed class ZeroCombatDamageTests
         await ContinueAfterBattle(game);
     }
 
+    [Theory]
+    [InlineData("P1")]
+    [InlineData("P2")]
+    public async Task BothKhazixSkillsResolveBeforeTheDuelHandsOffToDamage(string controller)
+    {
+        const string khazix = "UNL-143/219";
+        var attacking = controller == "P1";
+        var state = attacking
+            ? Put(Put(Table(Soldier, 1), "A", khazix, "P1", "BASE"), "A2", khazix, "P1", "BASE")
+            : Put(Table(khazix, 2), "A", Soldier, "P1", "BASE");
+        var game = new Driver(state);
+        await game.Act("P1", new MoveUnitCommand("A", "BASE", "BATTLEFIELD:OTHER", [], attacking ? ["A", "A2"] : []));
+        Assert.Equal(2, game.State.TriggerQueue.Count);
+        Assert.Contains(CommandTypes.OrderTriggers, game.PromptFor(controller).EnabledActions());
+        Assert.False(ResolutionResult.HasOpenBattleDamageAssignmentWindow(game.State));
+        await game.ColdCheckpoint();
+        await game.Act(controller, new OrderTriggersCommand(OrderedTriggerIds: CoreRuleEngine.TriggerResolutionOrderIds(game.State)));
+        await game.Top();
+        await game.Top();
+        Assert.Equal(4, game.State.PlayerExperience[controller]);
+        await DuelBecomesBattleTests.PassTheFocus(game);
+        Assert.False(ResolutionResult.HasOpenBattleDamageAssignmentWindow(game.State));
+        var battle = game.State.BattleState;
+        await game.Act("P1", new DeclareBattleCommand("OTHER", battle.AttackerObjectIds, battle.DefenderObjectIds, ["COMBAT_ASSIGNMENT"]));
+        Assert.True(ResolutionResult.HasOpenBattleDamageAssignmentWindow(game.State));
+        await Assign(game, "P1");
+        await Assign(game, "P2");
+        await ContinueAfterBattle(game);
+    }
+
     [Fact]
     public async Task NoPowerChangingResponseBetweenAssignments()
     {
