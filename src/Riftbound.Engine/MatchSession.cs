@@ -2634,7 +2634,8 @@ internal static partial class ActionPromptBuilder
         IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>>? AzirArmamentReattachChoicesByTargetObjectId = null,
         string? AbilityInstanceId = null, string? CopyEquipmentObjectId = null,
         IReadOnlyList<ActionPromptChoiceDto>? AdditionalCostChoices = null, int RequiredAdditionalCostChoiceCount = 0,
-        int AvailableMana = 0, int AvailableManaWithPaymentResources = 0);
+        int AvailableMana = 0, int AvailableManaWithPaymentResources = 0,
+        bool MovesToExhaustedCostUnit = false);
 
     private sealed record LegendActionPromptRequirement(
         string SourceObjectId,
@@ -3391,7 +3392,8 @@ internal static partial class ActionPromptBuilder
                                 "让友方单位变为休眠状态以支付技能费用", [id[CoreRuleEngine.ExhaustFriendlyUnitOptionalCostPrefix.Length..]])
                             : new ActionPromptChoiceDto(id, "摧毁" + ObjectChoice(state, id[CoreRuleEngine.DestroyFriendlyPermanentAdditionalCostPrefix.Length..], "费用").Label,
                                 "摧毁友方物体以支付技能费用", [id[CoreRuleEngine.DestroyFriendlyPermanentAdditionalCostPrefix.Length..]])).ToArray() : null,
-                RequiredAdditionalCostChoiceCount: CoreRuleEngine.SimpleActivationHasAdditionalCost(ability) ? 1 : 0);
+                RequiredAdditionalCostChoiceCount: CoreRuleEngine.SimpleActivationHasAdditionalCost(ability) ? 1 : 0,
+                MovesToExhaustedCostUnit: ability.SimpleEffect?.MovesToExhaustedCostUnit == true);
             foreach (var instance in AttachedRuleTextRules.ActivatedInstances(state, cardObject, ability))
             {
                 var copyId = instance.Origin is null ? null : instance.Id;
@@ -5260,8 +5262,7 @@ internal static partial class ActionPromptBuilder
             view["additionalCostChoices"] = requirement.AdditionalCostChoices;
             view["requiredAdditionalCostChoiceCount"] = requirement.RequiredAdditionalCostChoiceCount;
 
-            if (P4ActivatedAbilityCatalog.TryGetByAbilityId(requirement.AbilityId, out var costAbility)
-                && costAbility.SimpleEffect?.MovesToExhaustedCostUnit == true)
+            if (requirement.MovesToExhaustedCostUnit)
             {
                 // 355.16：选定移动对象后，只能休眠另一名单位来支付费用。
                 view["additionalCostChoiceIdsByTargetObjectId"] = requirement.TargetChoicesByIndex["0"].ToDictionary(
@@ -5296,8 +5297,10 @@ internal static partial class ActionPromptBuilder
         {
             view["abilityInstanceId"] = requirement.AbilityInstanceId;
             view["abilityChoiceId"] = ActivationChoiceId(requirement);
-            view["copyEquipmentObjectId"] = requirement.CopyEquipmentObjectId;
         }
+        // Borrowed exhaust skills already encode the instance in abilityId.
+        if (requirement.CopyEquipmentObjectId is not null)
+            view["copyEquipmentObjectId"] = requirement.CopyEquipmentObjectId;
         if (P4ActivatedAbilityCatalog.TryGetByAbilityId(requirement.AbilityId, out var powerAbility)
             && powerAbility.Kind == ActivatedAbilityKinds.UnitPowerModifierUntilEndOfTurn)
         {
