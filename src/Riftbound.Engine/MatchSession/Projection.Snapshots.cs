@@ -342,7 +342,7 @@ public sealed partial record ResolutionResult
         return BattleParticipantObjectIds(battle)
             .ToDictionary(
                 objectId => objectId,
-                objectId => Math.Max(0, CoreRuleEngine.ResolveAssignmentBattleCombatPower(state, battle, objectId, out _, out _)),
+                objectId => BattleDamageContribution(state, battle, objectId),
                 StringComparer.Ordinal);
     }
 

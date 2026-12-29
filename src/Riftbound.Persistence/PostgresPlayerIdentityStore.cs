@@ -208,10 +208,11 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource, Tim
             }
 
             // Check durable seats too, including rooms that have not been loaded since restart.
-            await using (var active = new NpgsqlCommand("""
+            await using (var active = new NpgsqlCommand($"""
                 select exists (
                     select 1 from match_players p join matches m using (match_id)
                     where p.player_id = @old and m.status <> 'FINISHED'
+                      and {PostgresTournamentStore.NotInterrupted}
                 )
                 """, connection, transaction))
             {
@@ -277,14 +278,20 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource, Tim
         CancellationToken cancellationToken, DateTimeOffset? untilUtc = null, string? actor = null)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await using var command = new NpgsqlCommand("update player_identity set banned=@banned, ban_reason=@reason, ban_until_utc=@until, ban_set_by=@actor where handle=@handle", connection);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using var command = new NpgsqlCommand("update player_identity set banned=@banned, ban_reason=@reason, ban_until_utc=@until, ban_set_by=@actor where handle=@handle", connection, transaction);
         command.Parameters.AddWithValue("handle", handle);
         command.Parameters.AddWithValue("banned", banned);
         command.Parameters.AddWithValue("reason", NpgsqlDbType.Text, (object?)reason ?? DBNull.Value);
         command.Parameters.AddWithValue("until", NpgsqlDbType.TimestampTz, (object?)untilUtc?.ToUniversalTime() ?? DBNull.Value);
         command.Parameters.AddWithValue("actor", NpgsqlDbType.Text, (object?)actor ?? DBNull.Value);
         cancellationToken.ThrowIfCancellationRequested();
-        return await command.ExecuteNonQueryAsync(CancellationToken.None) == 1 ? PlayerIdentityStatus.Verified : PlayerIdentityStatus.UnknownHandle;
+        if (await command.ExecuteNonQueryAsync(CancellationToken.None) != 1) return PlayerIdentityStatus.UnknownHandle;
+        if (actor is not null)
+            await PostgresAdminAuditStore.RecordAsync(connection, transaction, banned ? "ban" : "unban", actor, handle,
+                banned ? $"{reason}; untilUtc={untilUtc?.ToUniversalTime():O}" : "管理员解除封禁", CancellationToken.None);
+        await transaction.CommitAsync(CancellationToken.None);
+        return PlayerIdentityStatus.Verified;
     }
 
     public async ValueTask<IReadOnlyList<PlayerIdentityRecord>> ListAsync(string[] onlineHandles, CancellationToken cancellationToken)
