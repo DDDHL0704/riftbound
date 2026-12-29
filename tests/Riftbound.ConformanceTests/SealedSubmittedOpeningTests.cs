@@ -386,6 +386,7 @@ public sealed partial class SealedSubmittedOpeningTests
         public async Task Cold(bool verifyReplay = true)
         {
             var original = Frame();
+            Assert.Equal(MatchStateHasher.Hash(State), MatchStateHasher.Hash(original.AuthoritativeState!));
             var frame = reorderRecoveryObjects ? ReorderRecoveryFrameObjects(original) : original;
             if (reorderRecoveryObjects)
             {
