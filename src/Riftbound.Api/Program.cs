@@ -329,7 +329,8 @@ app.MapGet("/decks/plaza/{id}", DeckPlazaEndpoints.GetAsync);
 app.MapGet("/ladder", PlayerProfileEndpoints.GetLadderAsync);
 app.MapGet("/leaderboard", PlayerProfileEndpoints.GetLeaderboardAsync);
 
-app.MapHub<GameHub>("/hubs/game");
+// Group sends do not identify the stalled socket. Close it at the transport before the queue expires.
+app.MapHub<GameHub>("/hubs/game", options => options.TransportSendTimeout = TimeSpan.FromSeconds(3));
 if (devUiDistProvider is not null)
 {
     app.MapFallback(async context =>

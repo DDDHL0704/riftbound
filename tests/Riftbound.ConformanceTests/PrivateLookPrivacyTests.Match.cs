@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
+using Riftbound.Api.Hubs;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
@@ -9,6 +10,32 @@ namespace Riftbound.ConformanceTests;
 // What a match adds to the position: its clock, rewinds, and commands that are sent again.
 public sealed partial class PrivateLookPrivacyTests
 {
+    [Fact]
+    public async Task KeepingPrivateCardsDoesNotWaitForTheOtherSeatsQueue()
+    {
+        var match = await Match.Open(Nocturne, Rewinds);
+        var clients = new GameHubJoinTests.RecordingHubClients();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = new PushBatch(match);
+        pending.Add(GameHub.PlayerGroup(match.Session.RoomId, "P2"), () => release.Task);
+        var blocked = pending.DisposeAsync().AsTask();
+        try
+        {
+            var result = await match.Answer("KEEP");
+            var views = new PushBatch(match);
+            GameHub.QueueResolution(views, clients, result, match.Session);
+            await views.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.Equal("P1", Assert.Single(clients.GroupClient.Snapshots).PlayerId);
+            Assert.Equal("P1", Assert.Single(clients.GroupClient.Prompts).PlayerId);
+            Assert.Empty(clients.GroupClient.EventMessages);
+        }
+        finally { release.TrySetResult(); }
+        await blocked;
+        var recovered = match.Restore();
+        foreach (var player in match.Session.Players)
+            Assert.Equal(match.Seen(player), Match.Seen(recovered, player));
+    }
+
     [Fact]
     public async Task KeepingCardsLeavesTheRankedClockRunning()
     {

@@ -18193,9 +18193,11 @@ public sealed partial class GameHubJoinTests
         public List<InviteResultDto> InviteResults { get; } = [];
 
         public Func<Task>? BeforeFlush { get; set; }
+        public Func<Task>? BeforeJoined { get; set; }
+        public Func<Task>? BeforeChat { get; set; }
         public Task Presence(PresenceDto message) { PresenceMessages.Add(message); return BeforeFlush?.Invoke() ?? Task.CompletedTask; }
         public Task PrivacyChanged(PlayerPrivacyDto settings) { PrivacyChanges.Add(settings); return Task.CompletedTask; }
-        public Task LobbyChat(LobbyChatMessageDto message) { LobbyMessages.Add(message); return Task.CompletedTask; }
+        public Task LobbyChat(LobbyChatMessageDto message) { LobbyMessages.Add(message); return BeforeChat?.Invoke() ?? Task.CompletedTask; }
         public Task Invite(InviteDto message) { Invites.Add(message); return Task.CompletedTask; }
         public Task InviteResult(InviteResultDto message) { InviteResults.Add(message); return Task.CompletedTask; }
         public List<FriendRequestEventDto> FriendRequests { get; } = [];
@@ -18213,10 +18215,10 @@ public sealed partial class GameHubJoinTests
             return forwardDirectMessage?.Invoke(message) ?? Task.CompletedTask;
         }
 
-        public Task Joined(WsServerMessage message)
+        public async Task Joined(WsServerMessage message)
         {
+            if (BeforeJoined is not null) await BeforeJoined();
             JoinedMessages.Add(message);
-            return Task.CompletedTask;
         }
 
         public Task Snapshot(WsServerMessage message)

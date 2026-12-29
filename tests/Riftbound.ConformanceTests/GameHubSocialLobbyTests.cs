@@ -1333,7 +1333,8 @@ public sealed partial class GameHubJoinTests
         Assert.True(sent.Accepted);
         Assert.Equal(sent, await second.SendLobbyChat("one", "retry"));
         var expected = new LobbyChatMessageDto(sent.MessageId!, "alice", "你好", fixture.Clock.GetUtcNow());
-        Assert.Equal(expected, Assert.Single(fixture.Events.LobbyMessages));
+        foreach (var id in new[] { "alice", "bob", "alice-second" })
+            Assert.Equal(expected, Assert.Single(fixture.ChatRecipients[id].LobbyMessages));
         Assert.Equal(expected, Assert.Single(bob.GetLobbyChat().Messages));
     }
 
@@ -1422,6 +1423,7 @@ public sealed partial class GameHubJoinTests
         public PlayerConnections Connections => connections;
         public InMemoryMatchResultStore Ladder { get; } = new();
         public RecordingGameClient Events { get; } = new();
+        public Dictionary<string, RecordingGameClient> ChatRecipients { get; } = [];
         public SpectatorSubscriptions? Spectators { get; private set; }
         public List<IReadOnlyList<string>> CountGroups { get; } = [];
         public Channel<(string Recipient, object Message)> SpectatorMessages { get; } =
@@ -1517,6 +1519,7 @@ public sealed partial class GameHubJoinTests
             CancellationToken connectionAborted = default, Func<string, IGameClient?>? routeGroup = null,
             Func<string, CancellationToken, Task>? beforeGroupAdd = null)
         {
+            ChatRecipients[id] = new();
             var groups = new RecordingGroupManager(beforeGroupAdd);
             var clients = new RecordingHubClients(group =>
             {
@@ -1526,7 +1529,7 @@ public sealed partial class GameHubJoinTests
             {
                 ResultGroups.Add(targets);
                 return Events;
-            }, forwardMatchmaking);
+            }, forwardMatchmaking, routeClient: target => ChatRecipients[target]);
             var hub = new GameHub(Sessions, configuration: configuration, playerIdentity: identity,
                 playerIdentityStore: Identities, playerConnections: connections,
                 matchmakingQueue: quick, rankedQueue: ranked, publicMatches: publicMatches, matchResultStore: Ladder,

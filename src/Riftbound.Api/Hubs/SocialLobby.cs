@@ -94,6 +94,8 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
         });
     }
 
+    internal IEnumerable<string> Connections => accounts.Values.SelectMany(account => account.Rooms.Keys);
+
     internal IReadOnlyList<PresenceDto> OnlinePlayers() =>
         accounts.Where(entry => entry.Value.Privacy.ShowInOnlineList).OrderBy(entry => entry.Key, StringComparer.Ordinal)
             .Select(entry => new PresenceDto(entry.Key, entry.Value.Presence.PublicStatus)).ToArray();

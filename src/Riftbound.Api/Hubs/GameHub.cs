@@ -115,7 +115,6 @@ public sealed partial class GameHub(
     private static readonly RoomChat DefaultRoomChat = new(TimeProvider.System);
     private static readonly RoomPing DefaultRoomPing = new(TimeProvider.System);
     private sealed record RoomMembership(string RoomId, string PlayerId);
-    private sealed record RoomSwitchNotice(RoomClosedDto Message, string[] ConnectionIds);
 
     public bool AmIAdmin() => IsAdmin();
 
@@ -317,24 +316,15 @@ public sealed partial class GameHub(
         if (status == PlayerIdentityStatus.Verified && banned)
         {
             var disconnected = await ClearQueuesAndRevokeAsync(normalizedHandle);
-            List<(RoomClosedDto Closure, IReadOnlyList<string> Players)> closedRooms;
+            await using var closures = new PushBatch(sessions);
             try
             {
-                closedRooms = await CloseUnstartedRankedRoomsAsync(normalizedHandle);
+                await CloseUnstartedRankedRoomsAsync(normalizedHandle, closures);
             }
             finally
             {
                 operation.Dispose();
                 await KickConnectionsAsync(normalizedHandle, "账号已被封禁。", disconnected);
-            }
-            foreach (var (closure, players) in closedRooms)
-            {
-                var inRoom = playerConnections?.ConnectionIdsInRoom(closure.RoomId) ?? [];
-                var others = players.Where(player => player != normalizedHandle)
-                    .SelectMany(player => playerConnections?.ConnectionIdsFor(player) ?? [])
-                    .Except(inRoom).ToArray();
-                await PublishRoomClosedAsync(Clients, playerConnections, publicMatches, socialLobby, players, closure);
-                if (others.Length > 0) await Clients.Clients(others).RoomClosed(closure);
             }
         }
         if (status == PlayerIdentityStatus.Verified && adminAudit is not null)
@@ -348,8 +338,7 @@ public sealed partial class GameHub(
     }
 
     // The banned account is still locked, so a pairing or Ready cannot commit for it here.
-    private async Task<List<(RoomClosedDto Closure, IReadOnlyList<string> Players)>> CloseUnstartedRankedRoomsAsync(
-        string handle)
+    private async Task CloseUnstartedRankedRoomsAsync(string handle, PushBatch closures)
     {
         var live = await sessions.ListAdminMatchesAsync(CancellationToken.None);
         var waiting = live.Where(room => room is { Mode: MatchModes.Ranked, Status: MatchStatuses.Seating }
@@ -362,7 +351,6 @@ public sealed partial class GameHub(
                 waiting.TryAdd(room.RoomId, room.Players.Select(player => player.PlayerId).ToArray());
         }
 
-        var closed = new List<(RoomClosedDto, IReadOnlyList<string>)>();
         foreach (var (roomId, players) in waiting)
         {
             using var room = await sessions.RoomOperations.BeginAsync(CancellationToken.None, roomId);
@@ -377,10 +365,16 @@ public sealed partial class GameHub(
 
             rankedClock?.ForgetRoom(roomId);
             LogAdmin("close-unstarted-ranked", roomId, $"player={handle}, reason={OpponentUnavailable}");
-            closed.Add((new RoomClosedDto(roomId, "对手无法参加，这场排位已关闭。")
-                { ReasonCode = OpponentUnavailable }, players));
+            var closure = new RoomClosedDto(roomId, "对手无法参加，这场排位已关闭。") { ReasonCode = OpponentUnavailable };
+            var inRoom = playerConnections?.ConnectionIdsInRoom(roomId) ?? [];
+            var others = players.Where(player => player != handle)
+                .SelectMany(player => playerConnections?.ConnectionIdsFor(player) ?? [])
+                .Except(inRoom).ToArray();
+            await QueueClosureAsync(closures, Clients, playerConnections, publicMatches, socialLobby, players, closure);
+            if (others.Length > 0)
+                closures.AddFinal(players.Where(player => player != handle).Select(player => PlayerGroup(roomId, player)).ToArray(),
+                    _ => Clients.Clients(others).RoomClosed(closure));
         }
-        return closed;
     }
 
     public async Task<AdminResultDto<AdminVoidMatchDto>> AdminVoidMatch(string roomId, string reason)
@@ -745,22 +739,20 @@ public sealed partial class GameHub(
             rankedClock?.ForgetRoom(roomId);
             var players = live?.Players ?? saved!.Players.Select(player => player.PlayerId).ToArray();
             var closure = new RoomClosedDto(roomId, "管理员结束了这局");
-            await RemoveClosedRoomAsync(playerConnections, publicMatches, roomId);
-            notifications.Add(players.Select(player => PlayerGroup(roomId, player)).ToArray(),
-                () => Clients.Group(RoomGroup(roomId)).RoomClosed(closure));
-            notifications.Add(RoomGroup(roomId), () => RefreshRoomPresenceAsync(socialLobby, Clients, players));
+            await QueueClosureAsync(notifications, Clients, playerConnections, publicMatches, socialLobby, players, closure);
         }
 
         LogAdmin("end-match", roomId, result == DevelopmentMatchRemoval.Removed ? "ok" : result.ToString());
         return new(result == DevelopmentMatchRemoval.Removed, result.ToString());
     }
 
-    internal static async Task PublishRoomClosedAsync(IHubClients<IGameClient> clients, PlayerConnections? connections,
+    internal static async Task QueueClosureAsync(PushBatch pushes, IHubClients<IGameClient> clients, PlayerConnections? connections,
         IPublicMatchDirectory? directory, SocialLobby? lobby, IReadOnlyList<string> players, RoomClosedDto closure)
     {
         await RemoveClosedRoomAsync(connections, directory, closure.RoomId);
-        await Task.WhenAll(clients.Group(RoomGroup(closure.RoomId)).RoomClosed(closure),
-            RefreshRoomPresenceAsync(lobby, clients, players));
+        pushes.AddFinal(players.Select(player => PlayerGroup(closure.RoomId, player)).ToArray(),
+            _ => clients.Group(RoomGroup(closure.RoomId)).RoomClosed(closure));
+        pushes.Add(RoomGroup(closure.RoomId), () => RefreshRoomPresenceAsync(lobby, clients, players));
     }
 
     private static async Task RemoveClosedRoomAsync(PlayerConnections? connections, IPublicMatchDirectory? directory,
@@ -933,7 +925,7 @@ public sealed partial class GameHub(
             && room.MatchmakingResultFor(account, unclaimedOnly: true) is { } currentMatch)
             replay.Add(PlayerGroup(room.RoomId, account), () =>
                 AccountHandle == account && room.MatchmakingResultFor(account, unclaimedOnly: true) == currentMatch
-                    ? Clients.Caller.Matchmaking(MatchmakingMessage(currentMatch, account)) : Task.CompletedTask);
+                    ? Clients.Caller.Matchmaking(MatchmakingMessage(currentMatch, account)) : Task.CompletedTask, Context.Abort);
     }
 
     public override async Task OnDisconnectedAsync(Exception? exception)
@@ -984,13 +976,10 @@ public sealed partial class GameHub(
 
         try
         {
-            List<RoomSwitchNotice> notices = [];
             await using var pushes = new PushBatch(sessions);
             using var roomOperation = await sessions.RoomOperations.BeginAsync(Context.ConnectionAborted, room.RoomId);
             if (playerConnections?.IsConnectionInRoom(Context.ConnectionId, room.RoomId) == false) return;
-            await LeavePreviousRoomAsync(room.RoomId, playerId, notices, leaving: true);
-            foreach (var notice in notices)
-                pushes.Add(PlayerGroup(room.RoomId, playerId), () => Clients.Clients(notice.ConnectionIds).RoomClosed(notice.Message));
+            await LeavePreviousRoomAsync(room.RoomId, playerId, pushes, leaving: true);
             pushes.Add(RoomGroup(room.RoomId), () => RefreshRoomPresenceAsync(socialLobby, Clients, [playerId]));
         }
         catch (Exception exception) when (exception is MatchSessionException or ArgumentException
@@ -1000,7 +989,7 @@ public sealed partial class GameHub(
         }
     }
 
-    private async Task LeavePreviousRoomAsync(string currentRoomId, string playerId, List<RoomSwitchNotice> switchNotices, bool leaving = false)
+    private async Task LeavePreviousRoomAsync(string currentRoomId, string playerId, PushBatch pushes, bool leaving = false)
     {
         var callerIsInRoom = Context.Items.TryGetValue(JoinedRoomItemKey, out var joined)
             && joined is RoomMembership membership && membership.RoomId == currentRoomId && membership.PlayerId == playerId;
@@ -1022,8 +1011,11 @@ public sealed partial class GameHub(
             {
                 var recipients = roomConnections.Where(id => leaving || id != Context.ConnectionId).ToArray();
                 if (recipients.Length > 0)
-                    switchNotices.Add(new(new RoomClosedDto(currentRoomId, leaving ? "房主放弃了等待中的房间"
-                        : "你在另一个页面进了别的房间，这个房间已关闭。"), recipients));
+                {
+                    var closure = new RoomClosedDto(currentRoomId, leaving ? "房主放弃了等待中的房间"
+                        : "你在另一个页面进了别的房间，这个房间已关闭。");
+                    pushes.AddFinal([PlayerGroup(currentRoomId, playerId)], _ => Clients.Clients(recipients).RoomClosed(closure));
+                }
                 if (AccountHandle is { } closedHandle && socialLobby is not null)
                 {
                     using var entry = await EnterSocialLobbyAsync(CancellationToken.None);
@@ -1072,7 +1064,7 @@ public sealed partial class GameHub(
 
     private async Task<T> SwitchRoomAsync<T>(string roomId, string playerId, Func<LeavePreviousRooms, ValueTask<T>> enter)
     {
-        List<RoomSwitchNotice> notices = [];
+        var pushes = new PushBatch(sessions);
         IReadOnlyList<string> presencePlayers = [];
         try
         {
@@ -1091,7 +1083,7 @@ public sealed partial class GameHub(
                 foreach (var previousRoom in previousRooms)
                 {
                     // Once a new seat has committed, cleanup cannot turn it into a rejected entry.
-                    try { await LeavePreviousRoomAsync(previousRoom, playerId, notices); }
+                    try { await LeavePreviousRoomAsync(previousRoom, playerId, pushes); }
                     catch (Exception ex) when (joinedRoom is not null
                         && ex is InvalidOperationException or System.Data.Common.DbException)
                     {
@@ -1103,16 +1095,7 @@ public sealed partial class GameHub(
         }
         finally
         {
-            foreach (var notice in notices)
-            {
-                if (notice.ConnectionIds.Length == 0) continue;
-                try { await Clients.Clients(notice.ConnectionIds).RoomClosed(notice.Message); }
-                catch (Exception exception)
-                {
-                    logger?.LogWarning(exception, "Could not notify connections of room closure {RoomId}", notice.Message.RoomId);
-                }
-            }
-
+            await PublishSafelyAsync(() => pushes.DisposeAsync().AsTask(), logger, "previous room closure");
             if (presencePlayers.Count > 0)
             {
                 try { await RefreshRoomPresenceAsync(socialLobby, Clients, presencePlayers); }
@@ -1129,34 +1112,45 @@ public sealed partial class GameHub(
         MessageType type, bool markEntered = true)
     {
         var roomId = session.RoomId;
-        await using var pushes = new PushBatch(sessions);
+        var entered = false;
+        var found = false;
+        await using (var pushes = new PushBatch(sessions))
         using (await PlayerOperations.BeginAsync(Context.ConnectionAborted, playerId))
         using (await sessions.RoomOperations.BeginAsync(Context.ConnectionAborted, roomId))
         {
-            // A previous-room notice may have yielded to a close. Capture immutable views before unlocking.
-            if (ReferenceEquals(await sessions.FindAsync(roomId, Context.ConnectionAborted), session))
+            found = ReferenceEquals(await sessions.FindAsync(roomId, Context.ConnectionAborted), session);
+            if (found)
             {
-                if (!await JoinRoomGroupsAsync(roomId, playerId)) return false;
                 var joined = new WsServerMessage(type, roomId, playerId, 0, seat);
                 var view = CaptureView(session, roomId, playerId, Clients.Caller);
-                pushes.Add(PlayerGroup(roomId, playerId), async () =>
+                // Reserve Joined before unlocking, but let revocation run while SignalR adds the groups.
+                pushes.Add(PlayerGroup(roomId, playerId), async token =>
                 {
+                    if (!await JoinRoomGroupsAsync(roomId, playerId)) return;
+                    // Another tab may already have removed the membership while AddToGroup was pending.
+                    if (token.IsCancellationRequested || playerConnections?.IsConnectionInRoom(Context.ConnectionId, roomId) == false)
+                    {
+                        await RemoveRoomGroups();
+                        return;
+                    }
                     await Clients.Caller.Joined(joined);
-                    if (markEntered) await session.MarkMatchmakingSeatEnteredAsync(playerId);
-                    await view();
+                    token.ThrowIfCancellationRequested();
+                    if (markEntered) await session.MarkMatchmakingSeatEnteredAsync(playerId, token);
+                    await view(token);
+                    token.ThrowIfCancellationRequested();
+                    entered = true;
                     await SendSpectatorCountAsync(session);
-                });
+                }, Context.Abort);
                 if (type == MessageType.JOIN)
                     foreach (var other in session.Players.Where(id => id != playerId))
                     {
                         var group = PlayerGroup(roomId, other);
                         pushes.Add(group, CaptureView(session, roomId, other, Clients.Group(group)));
                     }
-                return true;
             }
         }
-        await SendClientError(roomId, playerId, ErrorCodes.MatchNotFound, "找不到房间。");
-        return false;
+        if (!found) await SendClientError(roomId, playerId, ErrorCodes.MatchNotFound, "找不到房间。");
+        return entered;
     }
 
     public async Task SignOut()
@@ -1825,9 +1819,9 @@ public sealed partial class GameHub(
     }
 
     private Task SendSnapshotAndPrompt(IMatchSession session, string roomId, string playerId,
-        IGameClient? recipient = null) => CaptureView(session, roomId, playerId, recipient ?? Clients.Caller)();
+        IGameClient? recipient = null) => CaptureView(session, roomId, playerId, recipient ?? Clients.Caller)(default);
 
-    private Func<Task> CaptureView(IMatchSession session, string roomId, string playerId, IGameClient recipient)
+    private Func<CancellationToken, Task> CaptureView(IMatchSession session, string roomId, string playerId, IGameClient recipient)
     {
         SnapshotDto snapshot;
         if (session is MatchSession match)
@@ -1840,9 +1834,11 @@ public sealed partial class GameHub(
         }
         else snapshot = session.SnapshotFor(playerId);
         var prompt = session.PromptFor(playerId);
-        return async () =>
+        return async token =>
         {
+            token.ThrowIfCancellationRequested();
             await recipient.Snapshot(new WsServerMessage(MessageType.SNAPSHOT, roomId, playerId, snapshot.Tick, snapshot));
+            token.ThrowIfCancellationRequested();
             await recipient.Prompt(new WsServerMessage(MessageType.PROMPT, roomId, playerId, snapshot.Tick, prompt));
         };
     }
@@ -2214,21 +2210,19 @@ public sealed partial class GameHub(
             }
         }
 
-        await using (var views = new PushBatch(sessions))
-        {
-            if (!suppressDuplicateViews && (!result.IsDuplicate || command is not (RewindCommand or UnreadyCommand)))
-                QueueResolution(views, result, session, clockView);
-            matchParticipants.Dispose();
-            if (rankedClockCheck is not null && rankedClock is not null)
-                await rankedClock.PublishCheckAsync(rankedClockCheck).ConfigureAwait(false);
-        }
-        if (rankedResult is not null) await PublishRankedResultAsync(Clients, logger, rankedResult);
+        var views = new PushBatch(sessions);
+        if (!suppressDuplicateViews && (!result.IsDuplicate || command is not (RewindCommand or UnreadyCommand)))
+            QueueResolution(views, Clients, result, session, clockView);
+        matchParticipants.Dispose();
+        if (rankedClockCheck is not null && rankedClock is not null)
+            await rankedClock.PublishCheckAsync(rankedClockCheck).ConfigureAwait(false);
 
+        await PublishSafelyAsync(() => views.DisposeAsync().AsTask(), logger, "match views");
+        if (rankedResult is not null) await PublishRankedResultAsync(Clients, logger, rankedResult);
         if (socialLobby is not null && !result.IsDuplicate
             && (result.State.Status == MatchStatuses.Finished || command is RewindCommand))
-        {
-            await RefreshRoomPresenceAsync(socialLobby, Clients, result.State.Seats.Keys);
-        }
+            await PublishSafelyAsync(() => RefreshRoomPresenceAsync(socialLobby, Clients, result.State.Seats.Keys),
+                logger, "room presence");
         // Both seats already appeared busy when paired. The public status does not change at kickoff.
         if (socialLobby is not null && !result.IsDuplicate && session.Mode is MatchModes.Quick or MatchModes.Ranked
             && result.Events.Any(e => e.Kind == "MATCH_STARTED"))
@@ -2273,7 +2267,17 @@ public sealed partial class GameHub(
             await Clients.Group(PlayerGroup(message.RoomId, message.PlayerId)).Events(message);
     }
 
-    private void QueueResolution(PushBatch views, ResolutionResult result, IMatchSession session, RankedClockDto? clock)
+    internal static async Task PublishSafelyAsync(Func<Task> publish, ILogger? logger, string notification)
+    {
+        try { await publish(); }
+        catch (Exception exception)
+        {
+            logger?.LogWarning(exception, "Could not publish {Notification}", notification);
+        }
+    }
+
+    internal static void QueueResolution(PushBatch views, IHubClients<IGameClient> clients, ResolutionResult result,
+        IMatchSession session, RankedClockDto? clock = null)
     {
         var roomId = result.State.RoomId;
         foreach (var player in result.EventMessages.Select(m => m.PlayerId).Concat(result.Snapshots.Keys)
@@ -2283,17 +2287,27 @@ public sealed partial class GameHub(
             var includeView = result.OnlyFor is null || player == result.OnlyFor;
             var snapshot = includeView ? result.Snapshots.GetValueOrDefault(player) : null;
             var prompt = includeView ? result.Prompts.GetValueOrDefault(player) : null;
+            var events = result.EventMessages.Where(message => message.PlayerId == player).ToArray();
+            if (events.Length == 0 && snapshot is null && prompt is null) continue;
             if (prompt is not null) prompt = session.WithWindowPreference(prompt);
             if (snapshot is not null && clock is not null)
                 snapshot = snapshot with { Clock = result.CommittedRankedClock!.Clock, RankedClock = clock };
-            views.Add(group, async () =>
+            if (result.State.Status == MatchStatuses.Finished) views.AddFinal([group], SendAsync);
+            else views.Add(group, SendAsync);
+
+            async Task SendAsync(CancellationToken token)
             {
-                foreach (var message in result.EventMessages.Where(m => m.PlayerId == player))
-                    await Clients.Group(group).Events(message);
-                if (snapshot is not null) await PublishSnapshotAsync(Clients, roomId, player, snapshot);
-                if (prompt is not null) await Clients.Group(group).Prompt(
+                foreach (var message in events)
+                {
+                    token.ThrowIfCancellationRequested();
+                    await clients.Group(group).Events(message);
+                }
+                token.ThrowIfCancellationRequested();
+                if (snapshot is not null) await PublishSnapshotAsync(clients, roomId, player, snapshot);
+                token.ThrowIfCancellationRequested();
+                if (prompt is not null) await clients.Group(group).Prompt(
                     new WsServerMessage(MessageType.PROMPT, roomId, player, result.ServerTick, prompt));
-            });
+            }
         }
     }
 
@@ -2395,7 +2409,8 @@ public sealed partial class GameHub(
             if (player.RatingChange is not { } change) continue;
             logger?.LogInformation("Ranked result {RoomId} {PlayerId} {Season}: {Before} -> {After} ({Delta})",
                 change.RoomId, change.PlayerId, change.Season, change.Before, change.After, change.Delta);
-            await clients.Group(PlayerGroup(change.RoomId, change.PlayerId)).Rating(change);
+            await PublishSafelyAsync(() => clients.Group(PlayerGroup(change.RoomId, change.PlayerId)).Rating(change),
+                logger, "ranked rating");
         }
     }
 

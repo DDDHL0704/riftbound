@@ -39,10 +39,21 @@ public sealed partial class GameHub
     public async Task<ChatReceiptDto> SendLobbyChat(string clientMessageId, string text)
     {
         if (AccountHandle is not { } handle) return new(false, null, ErrorCodes.AccountRequired, "需要注册账号。");
-        await using var pushes = new PushBatch(socialLobby!);
-        using var entry = await EnterSocialLobbyAsync();
-        var (receipt, message) = lobbyChat!.Prepare(handle, clientMessageId, text);
-        if (message is not null) pushes.Add("chat", () => Clients.Group(SocialLobby.AllAccounts).LobbyChat(message));
+        var pushes = new PushBatch(socialLobby!);
+        ChatReceiptDto receipt;
+        using (await EnterSocialLobbyAsync())
+        {
+            (receipt, var message) = lobbyChat!.Prepare(handle, clientMessageId, text);
+            if (message is null) return receipt;
+            var connections = playerConnections;
+            foreach (var id in socialLobby!.Connections)
+            {
+                var recipient = Clients.Client(id);
+                pushes.Add("chat:" + id, () => recipient.LobbyChat(message), () => connections?.Abort(id));
+            }
+        }
+        // Chat is already in history. A sender need not wait for every other socket to flush.
+        _ = PublishSafelyAsync(() => pushes.DisposeAsync().AsTask(), logger, "lobby chat");
         return receipt;
     }
 

@@ -12,9 +12,8 @@ internal sealed record RankedClockLimits(TimeSpan Total, TimeSpan Idle, TimeSpan
 internal sealed record RankedMatchCheck(
     string RoomId,
     IReadOnlyList<string> Players,
-    ResolutionResult? Resolution = null,
-    RoomClosedDto? Closure = null,
-    IReadOnlyDictionary<string, SnapshotDto>? Snapshots = null);
+    PushBatch Pushes,
+    bool Finished = false);
 
 public sealed class RankedMatchClock : BackgroundService
 {
@@ -282,7 +281,10 @@ public sealed class RankedMatchClock : BackgroundService
             if (!result.IsDuplicate)
                 logger.LogInformation("Ranked room {RoomId} awarded a loss to {PlayerId}: {Reason}",
                     roomId, loser.Player, loser.Reason);
-            return result.IsDuplicate ? null : new(roomId, players, Resolution: result);
+            if (result.IsDuplicate) return null;
+            var pushes = new PushBatch(sessions);
+            GameHub.QueueResolution(pushes, clients, result, session);
+            return new(roomId, players, pushes, Finished: true);
         }
 
         if (publishPresence && presence.Changed)
@@ -295,7 +297,11 @@ public sealed class RankedMatchClock : BackgroundService
                     RankedClock = BuildView(capture.RankedClock ?? sample, presence.Absent)
                 };
             }, StringComparer.Ordinal);
-            return new(roomId, players, Snapshots: snapshots);
+            var pushes = new PushBatch(sessions);
+            foreach (var (player, snapshot) in snapshots)
+                pushes.Add(GameHub.PlayerGroup(roomId, player),
+                    () => GameHub.PublishSnapshotAsync(clients, roomId, player, snapshot));
+            return new(roomId, players, pushes);
         }
         return null;
     }
@@ -311,35 +317,19 @@ public sealed class RankedMatchClock : BackgroundService
         ForgetRoom(roomId);
         logger.LogInformation("Ranked room {RoomId} closed for {Players}: {ReasonCode}",
             roomId, string.Join(", ", players), reasonCode);
-        return new(roomId, players, Closure: new RoomClosedDto(roomId, reason)
-        {
-            ReasonCode = reasonCode
-        });
+        var pushes = new PushBatch(sessions);
+        await GameHub.QueueClosureAsync(pushes, clients, connections, publicMatches, lobby, players,
+            new RoomClosedDto(roomId, reason) { ReasonCode = reasonCode });
+        return new(roomId, players, pushes);
     }
 
     private async Task PublishSafelyAsync(RankedMatchCheck check)
     {
-        try
-        {
-            if (check.Closure is { } closure)
-                await GameHub.PublishRoomClosedAsync(clients, connections, publicMatches, lobby, check.Players, closure)
-                    .ConfigureAwait(false);
-            else if (check.Resolution is { } resolution)
-            {
-                await GameHub.PublishResolutionAsync(clients, resolution).ConfigureAwait(false);
-                await adjudication.PublishRankedResultAsync(check.RoomId).ConfigureAwait(false);
-                await GameHub.RefreshRoomPresenceAsync(lobby, clients, check.Players).ConfigureAwait(false);
-            }
-            else if (check.Snapshots is { } snapshots)
-            {
-                foreach (var (player, snapshot) in snapshots)
-                    await GameHub.PublishSnapshotAsync(clients, check.RoomId, player, snapshot).ConfigureAwait(false);
-            }
-        }
-        catch (Exception exception)
-        {
-            logger.LogWarning(exception, "Could not publish ranked clock update for room {RoomId}", check.RoomId);
-        }
+        await GameHub.PublishSafelyAsync(() => check.Pushes.DisposeAsync().AsTask(), logger, "ranked clock");
+        if (!check.Finished) return;
+        await GameHub.PublishSafelyAsync(() => adjudication.PublishRankedResultAsync(check.RoomId), logger, "ranked result");
+        await GameHub.PublishSafelyAsync(() => GameHub.RefreshRoomPresenceAsync(lobby, clients, check.Players),
+            logger, "ranked presence");
     }
 
     internal Task PublishCheckAsync(RankedMatchCheck check) => PublishSafelyAsync(check);
