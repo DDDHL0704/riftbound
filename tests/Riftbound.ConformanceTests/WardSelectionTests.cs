@@ -7,7 +7,7 @@ using static Riftbound.ConformanceTests.RadGearTestPosition;
 
 namespace Riftbound.ConformanceTests;
 
-public sealed class WardSelectionTests
+public sealed class WardSelectionTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static Driver Open(string card, int mana, int power, bool haisu)
     {
@@ -114,8 +114,7 @@ public sealed class WardSelectionTests
         Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
         await game.Top();
         await game.Replay();
-        Assert.DoesNotContain(row.GetProperty("targetChoicesByIndex").GetProperty("0").EnumerateArray(),
-            c => c.GetProperty("id").GetString() == "ENEMY");
+        Offers(row, 0, "ENEMY");
         Assert.Contains(row.GetProperty("optionalCostChoices").EnumerateArray(), c => c.GetProperty("id").GetString() == "ECHO");
     }
 
@@ -124,7 +123,9 @@ public sealed class WardSelectionTests
     {
         const string card = "OGN·248/298";
         var game = WithWard(card, new(7, 8), true);
-        var payment = Row(game).GetProperty("targetPayment");
+        var row = Row(game);
+        for (var i = 0; i < 6; i++) Offers(row, i, "ENEMY");
+        var payment = row.GetProperty("targetPayment");
         var targets = Enumerable.Repeat("ENEMY", 6).ToArray();
         await ShortOnePower(game, new("SPELL", card, targets));
         await game.PlayQuoted("P1", new("SPELL", card, [..targets[..5], "TOMB"]));
@@ -143,8 +144,11 @@ public sealed class WardSelectionTests
     {
         const string card = "SFD·080/221";
         var game = WithWard(card, new(2, 6, new Dictionary<string, int> { [RuneTrait.Blue] = 2 }), false);
-        var payment = Row(game).GetProperty("targetPayment");
+        var row = Row(game);
+        var payment = row.GetProperty("targetPayment");
+        Assert.Contains(row.GetProperty("optionalCostChoices").EnumerateArray(), c => c.GetProperty("id").GetString() == "ECHO");
         string[] targets = ["ENEMY", "B", "C"];
+        for (var i = 0; i < targets.Length; i++) Offers(row, i, targets[i]);
         var play = new PlayCardCommand("SPELL", card, targets, OptionalCosts: ["ECHO"], RepeatChoices: [new("", targets)]);
         var quote = new CoreRuleEngine().PreviewPlayCard(game.State, "P1", PlayCostPreviewTests.Request(game.State, play));
         Assert.True(quote.CanPay, quote.Message);
@@ -156,5 +160,103 @@ public sealed class WardSelectionTests
         Assert.False(payment.TryGetProperty("maxSpellshieldPower", out _));
         foreach (var id in targets)
             Assert.Equal(1, payment.GetProperty("spellshieldTaxPowerByTargetObjectId").GetProperty(id).GetInt32());
+    }
+
+    private static void Offers(JsonElement row, int index, string id)
+        => Assert.Contains(row.GetProperty("targetChoicesByIndex").GetProperty(index.ToString()).EnumerateArray(),
+            choice => choice.GetProperty("id").GetString() == id);
+
+    [Fact]
+    public async Task WildMightCanWaiveWardOnItsFirstExecutionThroughItsEcho()
+    {
+        const string card = "SFD·034/221";
+        var game = Open(card, 4, 0, true);
+        var row = Row(game);
+        Offers(row, 0, "ENEMY");
+        Offers(row, 0, "ALLY");
+        Assert.Contains(row.GetProperty("optionalCostChoices").EnumerateArray(), c => c.GetProperty("id").GetString() == "ECHO");
+        var play = new PlayCardCommand("SPELL", card, ["ENEMY"], OptionalCosts: ["ECHO"], RepeatChoices: [new("", ["ALLY"])]);
+        await game.PlayQuoted("P1", play);
+        Assert.Equal(0, game.State.RunePools["P1"].Mana);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        await game.Top();
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task GateUsesOnlySelectedDiscountsForPreviewAndPayment()
+    {
+        const string card = "VEN·150";
+        var discounted = WithWard(card, new(3, 0), true);
+        Assert.Equal(0, Row(discounted).GetProperty("minimumPrintedPowerShortfall").GetInt32());
+        await discounted.PlayQuoted("P1", new("SPELL", card, ["TOMB"]));
+        Assert.Equal(0, discounted.State.RunePools["P1"].Mana);
+        await discounted.Top();
+        await discounted.Replay();
+
+        var game = WithWard(card, new(3, 1), true);
+        var row = Row(game);
+        Offers(row, 0, "TOMB");
+        Assert.Equal("OTHER", row.GetProperty("targetPayment").GetProperty("discountByTargetObjectId")
+            .GetProperty("TOMB").GetProperty("powerField").GetString());
+        foreach (var targets in new string[][] { [], ["ALLY"], ["TOMB"] })
+        {
+            var play = new PlayCardCommand("SPELL", card, targets);
+            var branch = new Driver(game.State);
+            var quote = new CoreRuleEngine().PreviewPlayCard(branch.State, "P1", PlayCostPreviewTests.Request(branch.State, play));
+            Assert.True(quote.CanPay, quote.Message);
+            Assert.Equal(3, quote.Cost!.Mana);
+            var expected = targets.Contains("TOMB") ? 0 : 1;
+            Assert.Equal(expected, quote.Cost.GenericPower + quote.Cost.PowerByTrait.Values.Sum());
+            await branch.PlayQuoted("P1", play);
+            Assert.Equal(1 - expected, branch.State.RunePools["P1"].TotalPower);
+            Assert.Equal(0, branch.State.RunePools["P1"].Mana);
+            await branch.Top();
+            await branch.Replay();
+        }
+    }
+
+    [Fact]
+    public async Task PlainSpellStillHidesUnreachableWard()
+    {
+        const string card = "SFD·034/221";
+        var game = Open(card, 2, 0, false);
+        var row = Row(game);
+        Assert.DoesNotContain(row.GetProperty("targetChoicesByIndex").GetProperty("0").EnumerateArray(),
+            c => c.GetProperty("id").GetString() == "ENEMY");
+        Offers(row, 0, "ALLY");
+        await Reject(game.State, "P1", new PlayCardCommand("SPELL", card, ["ENEMY"]));
+        await game.PlayQuoted("P1", new("SPELL", card, ["ALLY"]));
+        Assert.Equal(0, game.State.RunePools["P1"].Mana);
+        await game.Top();
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task HaisuPromptWithTwelveUnitsAndTwoEchoes()
+    {
+        const string card = "SFD·080/221";
+        var state = Put(Create("VEN·158"), "GATE", "SFD·078/221", "P1", "BASE");
+        state = RadUnitEffectTestFixture.Place(state, "ALLY", "P1", "BATTLEFIELD", "BF");
+        for (var i = 1; i < 12; i++) state = Put(state, "U" + i, "OGN·219/298", "P1", "BATTLEFIELD", "BF");
+        state = Put(state, "SPELL", card, "P1", "HAND");
+        var game = new Driver(state with {
+            CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+                ["ENEMY"] = state.CardObjects["ENEMY"] with { Tags = [..state.CardObjects["ENEMY"].Tags, CardObjectTags.Spellshield] } },
+            RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(2, 2) } });
+        await game.Act("P1", new ActivateAbilityCommand("GATE", P4ActivatedAbilityCatalog.NextSpellEchoAbilityId, []));
+        await game.Top();
+        Assert.True(CardBehaviorRegistry.TryGetByCardNo(card, out var spell));
+        Assert.Equal(2, EchoCostRules.Available(game.State, "P1", spell).Count);
+        _ = ResolutionResult.BuildPrompts(game.State);
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        for (var i = 0; i < 10; i++)
+            _ = ResolutionResult.BuildPrompts(game.State);
+        timer.Stop();
+        output.WriteLine($"Haisu 10 builds: {timer.Elapsed.TotalMilliseconds:F2} ms");
+        Offers(Row(game), 0, "ALLY");
+        await game.PlayQuoted("P1", new("SPELL", card, ["ALLY"]));
+        await game.Top();
+        await game.Replay();
     }
 }

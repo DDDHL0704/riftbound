@@ -58,7 +58,7 @@ public sealed class PlayCardTargetPaymentReuseTests
     }
 
     [Fact]
-    public void TargetDependentManaPricesAreNotShared()
+    public void EachCandidateIsCheckedAtMostOnceEvenWhenEveryPairIsLegal()
     {
         var state = GroupedTargetTests.Group(8) with { TurnNumber = 14, Tick = 500 };
         Assert.True(CardBehaviorRegistry.TryGetByCardNo(Switcheroo, out var spell));
@@ -69,12 +69,13 @@ public sealed class PlayCardTargetPaymentReuseTests
             (targets, _) =>
             {
                 seen.Add(targets);
-                return targets.Contains("D");
+                return true;
             });
 
         Assert.Contains(seen, targets => targets.Contains("D"));
         Assert.Contains(seen, targets => !targets.Contains("D"));
-        Assert.Equal(seen.Count(targets => targets.Contains("D")), selections.Count);
-        Assert.All(selections, targets => Assert.Contains("D", targets));
+        Assert.All(seen, candidate => Assert.Single(candidate));
+        Assert.Equal(selections.SelectMany(pair => pair).Distinct().Order(), seen.Select(candidate => candidate.Single()).Order());
+        Assert.True(selections.Count > seen.Count);
     }
 }

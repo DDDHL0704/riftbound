@@ -90,14 +90,13 @@ public sealed partial class CoreRuleEngine
 
     internal static bool CanReachPlayPowerCost(MatchState state, string player, CardBehaviorDefinition behavior,
         RunePaymentReachability reachability, int extraGeneric, IReadOnlyDictionary<string, int> extraTyped,
-        IReadOnlyList<string>? additionalPrinted = null, int sacrificeReduction = 0, IReadOnlyList<string>? targets = null,
-        int? manaCost = null, int availableMana = int.MaxValue)
+        IReadOnlyList<string>? additionalPrinted = null, int componentReduction = 0)
     {
-        TryTargetedSpellReductions(state, player, behavior, targets, [], out var reductions);
-        return reductions.Where(reduction => manaCost is null || Math.Max(0, manaCost.Value - reduction.Mana) <= availableMana)
-            .SelectMany(reduction => SpellPlayPowerOptions(state, player, behavior, null, extraGeneric, extraTyped,
-                additionalPrinted, sacrificeReduction, optionalPlayReduction: AvailableOptionalPlayPowerReduction(state, player, behavior),
-                targets: targets, targetedReduction: reduction.Power))
+        // 提示允许把灵活减费分别计入两个维度的下界，不枚举法力和符能的分配组合。
+        var reduction = AvailableOptionalPlayPowerReduction(state, player, behavior)
+            + AvailableTargetedSpellReduction(state, player, behavior) + componentReduction;
+        return SpellPlayPowerOptions(state, player, behavior, null, extraGeneric, extraTyped,
+                additionalPrinted, optionalPlayReduction: reduction)
             .Any(option => reachability.CanPay(option.GenericPower, option.TypedPower));
     }
 
@@ -123,11 +122,12 @@ public sealed partial class CoreRuleEngine
 
     // Repeatedly targeting one reducer or several units on one discount battlefield
     // still earns each of those reductions only once.
-    internal static (int Flexible, string? PowerField) TargetSpellDiscount(MatchState state, string player,
+    internal static (int Flexible, string? PowerField, int Mana) TargetSpellDiscount(MatchState state, string player,
         CardBehaviorDefinition behavior, string id)
         => (TargetedSpellReducers(state, player, behavior, [id]).Sum(source => source.Amount),
             BattlefieldFriendlyTargetSpellPowerReduction(state, player, behavior, [id]) > 0
-                ? state.ObjectLocations[id].BattlefieldObjectId : null);
+                ? state.ObjectLocations[id].BattlefieldObjectId : null,
+            MatchesManaReductionTrait(state, behavior, id) ? behavior.TargetTraitsManaReduction : 0);
 
     private static IReadOnlyList<ActionPromptChoiceDto> SpellPowerChoices(IReadOnlyList<SpellPowerReductionOption> options)
         => options.Where(a => a.ChoiceId.Length > 0).DistinctBy(a => a.ChoiceId)

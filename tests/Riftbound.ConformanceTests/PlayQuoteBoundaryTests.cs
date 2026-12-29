@@ -79,14 +79,15 @@ public sealed class PlayQuoteBoundaryTests
     }
 
     [Fact]
-    public async Task PairNeedsOneTargetThatActuallyReducesItsPrice()
+    public async Task PairCanBeSelectedBeforeItsDiscountIsConfirmed()
     {
         const string card = "SFD·196/221";
         var state = Put(Create(), "I", "SFD·141/221", "P1", "BASE");
         var game = Open(state, card, 0, 1);
         var pairs = Row(game).GetProperty("legalTargetSelections").Deserialize<string[][]>()!;
         Assert.NotEmpty(pairs);
-        Assert.All(pairs, pair => Assert.Contains("I", pair));
+        Assert.Contains(pairs, pair => pair.SequenceEqual(["ALLY", "ENEMY"]));
+        Assert.Contains(pairs, pair => pair.SequenceEqual(["I", "ENEMY"]));
         await Reject(game.State, "P1", new PlayCardCommand("SPELL", card, ["ALLY", "ENEMY"]));
         await game.PlayQuoted("P1", new("SPELL", card, ["I", "ENEMY"]));
         await game.Top();
@@ -122,7 +123,11 @@ public sealed class PlayQuoteBoundaryTests
         await game.Act("P1", new PlayCardCommand("PORO", "SFD·069/221", []));
         await game.Replay();
         HasTap(row, 1);
-        Assert.Equal(["PORO"], Assert.Single(row.GetProperty("legalTargetSelections").Deserialize<string[][]>()!));
+        var choices = row.GetProperty("legalTargetSelections").Deserialize<string[][]>()!;
+        Assert.Equal(2, row.GetProperty("targetPayment").GetProperty("discountByTargetObjectId")
+            .GetProperty("PORO").GetProperty("mana").GetInt32());
+        Assert.Contains(choices, pair => pair.SequenceEqual(["PORO"]));
+        Assert.Contains(choices, pair => pair.SequenceEqual(["REAR"]));
     }
 
     [Fact]
@@ -173,5 +178,72 @@ public sealed class PlayQuoteBoundaryTests
         Assert.Equal(0, game.State.RunePools["P1"].Mana);
         await game.Top();
         await game.Replay();
+    }
+
+    [Fact]
+    public async Task StageCanPayEchoWithoutExhaustingSeraphineAndThreeUnits()
+    {
+        const string spell = "UNL-061/219";
+        var state = Put(Create("SFD·211/221"), "SINGER", "RAD·151/167", "P1", "LEGEND");
+        foreach (var id in new[] { "A", "B" }) state = Put(state, id, "OGN·219/298", "P1", "BASE");
+        foreach (var id in new[] { "R", "R2" }) state = Put(state, id, "OGN·089/298", "P1", "BASE");
+        var game = Open(state, spell, 1, 0);
+        var row = Row(game);
+        HasTap(row, 3);
+        Assert.Contains(row.GetProperty("paymentResourceChoices").EnumerateArray(), c => c.GetProperty("id").GetString() == "TAP_RUNE:R2");
+        Assert.Contains(row.GetProperty("optionalCostChoices").EnumerateArray(), c => c.GetProperty("id").GetString() == "ECHO");
+        var command = new PlayCardCommand("SPELL", spell, [], OptionalCosts: ["ECHO", "TAP_RUNE:R", "TAP_RUNE:R2"]);
+        var quote = new CoreRuleEngine().PreviewPlayCard(game.State, "P1", PlayCostPreviewTests.Request(game.State, command));
+        Assert.Equal(3, quote.Cost!.Mana);
+        await game.PlayQuoted("P1", command);
+        Assert.Equal(0, game.State.RunePools["P1"].Mana);
+        Assert.All(new[] { "R", "R2" }, id => Assert.True(game.State.CardObjects[id].IsExhausted));
+        Assert.All(new[] { "SINGER", "A", "B", "ALLY" }, id => Assert.False(game.State.CardObjects[id].IsExhausted));
+        await game.Top();
+        Assert.Equal(2, game.State.PlayerZones["P1"].Hand.Count);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task OneBlueRuneCanFundBellowsAndEchoWithIreliaAndEzreal()
+    {
+        const string card = "SFD·080/221";
+        var state = Put(Create(), "I", "SFD·141/221", "P1", "BASE");
+        state = Put(state, "EZREAL", "SFD·149/221", "P1", "BASE");
+        var game = Open(Put(state, "R", "UNL-R03", "P1", "BASE"), card, 0, 0);
+        var row = Row(game);
+        var options = row.GetProperty("optionalCostChoices").EnumerateArray().Select(c => c.GetProperty("id").GetString()!).ToArray();
+        var pay = row.GetProperty("paymentResourceChoices").EnumerateArray().Select(c => c.GetProperty("id").GetString()!).ToArray();
+        Assert.Contains("ECHO", options);
+        var ezreal = Assert.Single(options, id => id.EndsWith(":ECHO:POWER-blue", StringComparison.Ordinal));
+        var irelia = Assert.Single(options, id => id.StartsWith("TARGETED_SPELL_REDUCTION:", StringComparison.Ordinal)
+            && id.EndsWith(":MANA", StringComparison.Ordinal));
+        Assert.Contains("TAP_RUNE:R", pay);
+        Assert.Contains("RECYCLE_RUNE:R", pay);
+        var command = new PlayCardCommand("SPELL", card, ["I"], OptionalCosts: ["ECHO", ezreal, irelia, "TAP_RUNE:R", "RECYCLE_RUNE:R"],
+            RepeatChoices: [new("", ["ENEMY"])]);
+        var quote = new CoreRuleEngine().PreviewPlayCard(game.State, "P1", PlayCostPreviewTests.Request(game.State, command));
+        Assert.True(quote.CanPay, quote.Message);
+        Assert.Equal(1, quote.Cost!.Mana);
+        Assert.Equal(1, quote.Cost.PowerByTrait[RuneTrait.Blue]);
+        await game.PlayQuoted("P1", command);
+        Assert.Equal(0, game.State.RunePools["P1"].Mana);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        Assert.Contains("R", game.State.PlayerZones["P1"].RuneDeck);
+        await game.Top();
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task ScorchedEarthElsewhereDoesNotUseIreliasDiscount()
+    {
+        const string card = "RAD·006/167";
+        var state = Put(Create("OGN·275/298"), "I", "SFD·141/221", "P1", "BATTLEFIELD", "BF");
+        state = RadUnitEffectTestFixture.Place(state, "ENEMY", "P2", "BATTLEFIELD", "OTHER");
+        state = Put(state, "R", "OGN·089/298", "P1", "BASE");
+        var game = new Driver(Put(state, "SPELL", card, "P1", "HAND") with {
+            RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(3, 0, new Dictionary<string, int> { [RuneTrait.Red] = 1 }) } });
+        await PayWithLastTap(game, new("SPELL", card, ["ENEMY"], OptionalCosts: []), 4);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
     }
 }
