@@ -2739,6 +2739,11 @@ internal static partial class ActionPromptBuilder
         public const string FriendlyEphemeralFieldObjects = "FRIENDLY_EPHEMERAL_FIELD_OBJECTS";
     }
 
+    // CN 403–405: choosing targets precedes payment. Keep the action names in the window ID for saved commands.
+    internal static bool IsPrematureTriggerResource(MatchState state, string action) =>
+        state.PendingCardChoice?.ChoiceWindow == "TRIGGER_CONFIRMATION"
+        && action is CommandTypes.TapRune or CommandTypes.RecycleRune or CommandTypes.ActivateAbility or CommandTypes.LegendAct;
+
     private static ActionPromptCandidateDto BuildCandidate(
         MatchState state,
         string playerId,
@@ -2811,6 +2816,7 @@ internal static partial class ActionPromptBuilder
                     && string.Equals(state.Status, MatchStatuses.InProgress, StringComparison.Ordinal)
                     && state.Seats.ContainsKey(playerId)))
             && !string.Equals(action, "WAIT", StringComparison.Ordinal)
+            && !IsPrematureTriggerResource(state, action)
             && hasRequiredChoices;
         var commandTemplate = CommandTemplateFor(action);
         if (action == CommandTypes.ActivateAbility && commandTemplate is not null
@@ -7196,7 +7202,7 @@ public sealed partial class MatchSession : IMatchSession
             {
                 result = promptRejection;
             }
-            else if (TryRejectUnavailablePromptAction(state, normalizedPlayerId, command, rawCommand, out var unavailablePromptRejection))
+            else if (TryRejectUnavailablePromptAction(state, normalizedPlayerId, command, rawCommand, out var unavailablePromptRejection, replayAcceptedCommand))
             {
                 result = unavailablePromptRejection;
             }
