@@ -76,6 +76,7 @@ public interface ITournamentStore
     ValueTask<TournamentState> CreateAsync(TournamentState state, CancellationToken cancellationToken);
     ValueTask<TournamentState?> FindAsync(Guid id, CancellationToken cancellationToken);
     ValueTask<IReadOnlyList<TournamentState>> ListAsync(TournamentStatus status, CancellationToken cancellationToken);
+    ValueTask<IReadOnlySet<string>> FindPendingPlayersAsync(string[] handles, CancellationToken cancellationToken);
     ValueTask<Guid?> FindActiveTournamentAsync(string handle, CancellationToken cancellationToken);
 
     // Runs under the tournament's write lock. Registration also acquires the account lock first.

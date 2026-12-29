@@ -16201,7 +16201,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     resolvedDestroyedUnitOwnerIds),
                 Status = stackResolution.WinnerPlayerId is null ? state.Status : MatchStatuses.Finished,
                 WinnerPlayerId = stackResolution.WinnerPlayerId ?? state.WinnerPlayerId,
+                // CN 738 inserts each newly generated turn immediately after the current one.
                 ExtraTurnPlayerId = stackResolution.ExtraTurnPlayerId ?? state.ExtraTurnPlayerId,
+                ExtraTurnTail = stackResolution.ExtraTurnPlayerId is not null && state.ExtraTurnPlayerId is { } head
+                    ? [head, .. state.ExtraTurnTail ?? []] : state.ExtraTurnTail,
                 FocusPlayerId = nextFocusPlayerId,
                 PassedFocusPlayerIds = returnsToSpellDuel ? [] : state.PassedFocusPlayerIds
             };
@@ -16805,7 +16808,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     {
         var state = result.State;
         if (!result.Accepted || state.TimingState != TimingStates.NeutralOpen || IsChainUnfinished(state)
-            || !IsChainUnfinished(before) && result.Events.All(e => e.Kind != "TRIGGER_NOT_CONFIRMED")) return null;
+            || !IsChainUnfinished(before) && result.Events.All(e => e.Kind is not ("TRIGGER_NOT_CONFIRMED" or "BATTLE_CLOSED"))) return null;
         var advance = AdvancePendingBattlefieldTasksAfterStateChange(state, playerId, before);
         return advance.State == state ? null : result with
         {
@@ -17048,8 +17051,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private static ResolutionResult PassTurn(ResolutionResult result)
     {
         var state = result.State;
-        var nextPlayerId = !string.IsNullOrWhiteSpace(state.ExtraTurnPlayerId)
-            && state.Seats.ContainsKey(state.ExtraTurnPlayerId) ? state.ExtraTurnPlayerId : NextPlayerId(state);
+        // CN 737 preserves the original successor even if another player takes the extra turn.
+        var regular = state.ResumeTurnPlayerId ?? NextPlayerId(state);
+        var nextPlayerId = state.ExtraTurnPlayerId ?? regular;
         var next = state with
         {
             EndStep = null,
@@ -17067,7 +17071,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             RunePools = ClearRunePools(state, resetPaidPower: true),
             DestroyedUnitOwnerIdsThisTurn = [],
             PlayerCardsPlayedThisTurn = new Dictionary<string, int>(StringComparer.Ordinal),
-            ExtraTurnPlayerId = null
+            ExtraTurnPlayerId = state.ExtraTurnTail?.FirstOrDefault(),
+            ExtraTurnTail = state.ExtraTurnTail is { Count: > 1 } tail ? tail.Skip(1).ToArray() : null,
+            ResumeTurnPlayerId = state.ExtraTurnPlayerId is not null && (state.ResumeTurnPlayerId is not null
+                || nextPlayerId != state.TurnPlayerId) ? regular : null
         };
         var advanced = new GameEvent("TURN_PLAYER_ADVANCED", $"回合推进至 {nextPlayerId}",
             new Dictionary<string, object?> { ["previousTurnPlayerId"] = state.TurnPlayerId,
@@ -29090,24 +29097,22 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             drawResult.RngCursor);
     }
 
+    private static void AddBurnoutEvents(List<GameEvent> events, MatchState state, string player,
+        BurnoutResult burnout, int index, string? message = null)
+    {
+        events.Add(new("BURNOUT_APPLIED", message ?? $"{player} 执行燃尽", new Dictionary<string, object?> {
+            ["playerId"] = player, ["scoredPlayerId"] = burnout.ScoredPlayerId,
+            ["scoredPlayerScore"] = burnout.ScoredPlayerScore, ["burnoutIndex"] = index }));
+        // CN 432.3.b: use the prevention recorded for this attempt, not the current field.
+        if (burnout.PreventingPointSources.Count > 0)
+            events.Add(PointGainPreventedEvent(state, burnout.ScoredPlayerId, 1, "BURNOUT", null, burnout.PreventingPointSources));
+    }
+
     private static IReadOnlyList<GameEvent> BuildCardDrawEvents(string playerId, DrawResult drawResult, MatchState state)
     {
         var events = new List<GameEvent>();
         foreach (var (burnout, index) in drawResult.Burnouts.Select((burnout, index) => (burnout, index)))
-        {
-            events.Add(new GameEvent(
-                "BURNOUT_APPLIED",
-                $"{playerId} 执行燃尽",
-                new Dictionary<string, object?>
-                {
-                    ["playerId"] = playerId,
-                    ["scoredPlayerId"] = burnout.ScoredPlayerId,
-                    ["scoredPlayerScore"] = burnout.ScoredPlayerScore,
-                    ["burnoutIndex"] = index + 1
-                }));
-            if (burnout.PreventingPointSources.Count > 0)
-                events.Add(PointGainPreventedEvent(state, burnout.ScoredPlayerId, 1, "BURNOUT", null, burnout.PreventingPointSources));
-        }
+            AddBurnoutEvents(events, state, playerId, burnout, index + 1);
 
         if (drawResult.DrawnCards.Count > 0 || drawResult.WinnerPlayerId is null)
         {
@@ -30086,20 +30091,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 }));
 
         foreach (var (burnout, index) in drawResult.Burnouts.Select((burnout, index) => (burnout, index)))
-        {
-            events.Add(new GameEvent(
-                "BURNOUT_APPLIED",
-                $"{state.TurnPlayerId} 执行燃尽",
-                new Dictionary<string, object?>
-                {
-                    ["playerId"] = state.TurnPlayerId,
-                    ["scoredPlayerId"] = burnout.ScoredPlayerId,
-                    ["scoredPlayerScore"] = burnout.ScoredPlayerScore,
-                    ["burnoutIndex"] = index + 1
-                }));
-            if (burnout.PreventingPointSources.Count > 0)
-                events.Add(PointGainPreventedEvent(state, burnout.ScoredPlayerId, 1, "BURNOUT", null, burnout.PreventingPointSources));
-        }
+            AddBurnoutEvents(events, state, state.TurnPlayerId, burnout, index + 1);
 
         if (drawResult.DrawnCards.Count > 0 || drawResult.WinnerPlayerId is null)
         {
