@@ -3280,7 +3280,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         // The card being paid for is already on the chain when its cost asks a question.
-        using (var costReplacements = PrepareDestructionReplacements(state with { PlayerExperience = playerExperience }, playerZones, cardObjects, runePools,
+        using (var costReplacements = PrepareDestructionReplacements(state with { PlayerExperience = playerExperience, RunePools = runePools }, playerZones, cardObjects, runePools,
             plan.DestroyedAdditionalCostTargetObjectIds, shownState: nextState))
         {
             events.AddRange(costReplacements.Events);
@@ -3563,7 +3563,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             assembleRemovalEvents.Add(ExhaustEquipmentCost(playerZones, cardObjects, exhaustedCost, command.SourceObjectId, intent.PlayerId));
         if (destroyedAdditionalCostTargetObjectIds.Count > 0)
         {
-            var removal = ResolveFieldDestructions(state with { PlayerExperience = playerExperience }, playerZones, cardObjects,
+            var removal = ResolveFieldDestructions(state with { PlayerExperience = playerExperience, RunePools = runePools }, playerZones, cardObjects,
                 equipItem, state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), runePools,
                 objectLocations: objectLocations, explicitDestroyObjectIds: destroyedAdditionalCostTargetObjectIds.ToHashSet(StringComparer.Ordinal),
                 explicitDestroyReason: "ADDITIONAL_COST");
