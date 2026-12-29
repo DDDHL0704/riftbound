@@ -13,6 +13,8 @@ public sealed record DeckPlaySequenceContext(string Kind, ObjectBinding Source, 
 }
 public sealed record DeckPlayQueuedCard(string OwnerId, ObjectBinding Card, string CardNo, long BeforeBanishGeneration, int ExecutionIndex)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? OriginZone { get; init; }
     public ObjectLocationState? OriginalLocation { get; init; }
     public ObjectBinding? OriginalBattlefield { get; init; }
 }
@@ -61,13 +63,17 @@ public sealed partial class CoreRuleEngine
     {
         TryGetEffectPlayDefinition(item, out var definition);
         var chosen = c.Queue[c.PlayIndex]; var card = chosen.Card;
-        var actor = c.Kind == "OPPONENT_REVEAL_PLAY" ? c.ControllerId : chosen.OwnerId;
+        var actor = QueueActor(item, c, chosen.OwnerId);
+        // Only the chosen card remains public after the reveal. Each execution keeps its own battlefield.
+        var revealed = definition.EffectPlaySourceZone == "OPPONENT_HAND" && chosen.OriginalBattlefield is { } field
+            ? new RevealedHandPlayContext(chosen.OwnerId, field.ObjectId, field.Generation,
+                new Dictionary<string, long> { [card.ObjectId] = chosen.BeforeBanishGeneration }, false) : null;
         return new($"DECK-PLAY-EFFECT-{item.StackItemId}-{c.PlayIndex}", actor, item, "STACK",
             new Dictionary<string,long> { [card.ObjectId] = card.Generation },
-            c.Kind is "OPPONENT_REVEAL_PLAY" or "EACH_PLAYER_LOOK_PLAY" || definition.EffectPlayIgnoreBaseMana,
-            c.Kind == "OPPONENT_REVEAL_PLAY" || definition.EffectPlayIgnoreBasePower,
-            definition.EffectPlayManaReduction, definition.EffectPlayDestination, false,
-            IgnoreAllCosts: definition.EffectPlayIgnoreAllCosts) {
+            revealed is not null || c.Kind is "OPPONENT_REVEAL_PLAY" or "EACH_PLAYER_LOOK_PLAY" || definition.EffectPlayIgnoreBaseMana,
+            revealed is not null || c.Kind == "OPPONENT_REVEAL_PLAY" || definition.EffectPlayIgnoreBasePower,
+            definition.EffectPlayManaReduction, revealed is null ? definition.EffectPlayDestination : "SPECIFIED_BATTLEFIELD", false,
+            IgnoreAllCosts: revealed is not null || definition.EffectPlayIgnoreAllCosts, RevealedHand: revealed) {
                 OriginalLocation = chosen.OriginalLocation, OriginalBattlefield = chosen.OriginalBattlefield };
     }
 
@@ -237,22 +243,34 @@ public sealed partial class CoreRuleEngine
 
     private static DeckPlayQueuedCard AddDeckPlayPendingCard(StackItemState parent, DeckPlaySequenceContext c,
         string owner, ObjectBinding selected, int index, Dictionary<string, PlayerZones> zones,
-        Dictionary<string, CardObjectState> cards, List<StackItemState> stack, List<GameEvent> events)
+        Dictionary<string, CardObjectState> cards, List<StackItemState> stack, List<GameEvent> events,
+        string? originZone = null)
+        => AddPendingCard(parent.StackItemId, c.Kind, c.ExecutionIndex, owner, QueueActor(parent, c, owner),
+            selected, index, zones, cards, stack, events, originZone);
+
+    private static DeckPlayQueuedCard AddPendingCard(string parentId, string queueKind, int executionIndex, string owner,
+        string actor, ObjectBinding selected, int index, Dictionary<string, PlayerZones> zones,
+        Dictionary<string, CardObjectState> cards, List<StackItemState> stack, List<GameEvent> events, string? originZone)
     {
         var card = cards[selected.ObjectId];
         var binding = selected with { Generation = checked(card.ObjectGeneration + 1) };
-        var actor = c.Kind == "OPPONENT_REVEAL_PLAY" ? c.ControllerId : owner;
-        cards[card.ObjectId] = card with { ObjectGeneration = binding.Generation };
-        zones[owner] = zones[owner] with { Banished = RemoveFromZone(zones[owner].Banished, card.ObjectId) };
-        var receipt = new DeckPlayPendingCardContext(parent.StackItemId, c.Kind, owner, actor, binding, card.CardNo!, index);
+        cards[card.ObjectId] = card with { ObjectGeneration = binding.Generation, ControllerId = actor };
+        var ownerZones = zones[owner];
+        zones[owner] = originZone switch {
+            "HAND" => ownerZones with { Hand = RemoveFromZone(ownerZones.Hand, card.ObjectId) },
+            "GRAVEYARD" => ownerZones with { Graveyard = RemoveFromZone(ownerZones.Graveyard, card.ObjectId) },
+            _ => ownerZones with { Banished = RemoveFromZone(ownerZones.Banished, card.ObjectId) }
+        };
+        var receipt = new DeckPlayPendingCardContext(parentId, queueKind, owner, actor, binding, card.CardNo!, index);
         var kind = CardBehaviorRegistry.TryGetByCardNo(card.CardNo ?? "", out var printed) ? printed.EffectKind : "UNSUPPORTED_PENDING_CARD";
-        var slot = new StackItemState(stackItemId: $"PENDING-{parent.StackItemId}-{index}-{card.ObjectId}", controllerId: actor,
+        var slot = new StackItemState(stackItemId: $"PENDING-{parentId}-{index}-{card.ObjectId}", controllerId: actor,
             sourceObjectId: card.ObjectId, effectKind: kind, targetObjectIds: [], cardNo: card.CardNo) { DeckPlayPendingCard = receipt };
         stack.Add(slot);
         events.Add(new("STACK_ITEM_PENDING", "效果要求打出的卡牌成为待确认项目", new Dictionary<string, object?> {
             ["stackItemId"] = slot.StackItemId, ["sourceObjectId"] = card.ObjectId, ["cardNo"] = card.CardNo,
-            ["controllerId"] = actor, ["parentStackItemId"] = parent.StackItemId, ["orderIndex"] = index }));
-        return new(owner, binding, card.CardNo ?? "", selected.Generation - 1, c.ExecutionIndex);
+            ["controllerId"] = actor, ["parentStackItemId"] = parentId, ["orderIndex"] = index }));
+        var original = originZone is "HAND" or "GRAVEYARD" ? selected.Generation : selected.Generation - 1;
+        return new(owner, binding, card.CardNo ?? "", original, executionIndex) { OriginZone = originZone };
     }
 
     private static Dictionary<string, ObjectLocationState> DeckPlayLocations(MatchState state,
@@ -300,7 +318,14 @@ public sealed partial class CoreRuleEngine
                 ["cardNo"] = cards[id].CardNo, ["destinationZone"] = "BANISHED" }),
                 zones, cards, c.Kind == "OPPONENT_REVEAL_PLAY" ? c.ControllerId : owner, [id]));
             if (c.Kind != "EACH_PLAYER_LOOK_PLAY")
-                queue.Add(AddDeckPlayPendingCard(item, c, owner, picked[owner], queue.Count, zones, cards, stack, events));
+            {
+                var queued = AddDeckPlayPendingCard(item, c, owner, picked[owner], queue.Count, zones, cards, stack, events);
+                // CN 420.3.b.2: “此处”在指示打出时确定，之后支付额外费用可以移走来源。
+                if (item.FieldContext is { Kind: "ATTACK_DECK_PLAY", SourceCeasedToExist: false } attack
+                    && cards[id].Tags.Contains(CardObjectTags.UnitCard))
+                    queued = queued with { OriginalLocation = CombatMightSourceLocation(state, item.SourceObjectId, attack.SourceGeneration) };
+                queue.Add(queued);
+            }
         }
         var cursor = state.RngCursor;
         foreach (var recycleOwner in c.Kind == "OPPONENT_REVEAL_PLAY" ? c.Players : [owner])
@@ -335,6 +360,7 @@ public sealed partial class CoreRuleEngine
     {
         if (item.DeckPlaySequence is not { } c) return !TryGetEffectPlayDefinition(item, out var plain)
             || plain.DeckPlayKind.Length == 0 || item.TargetObjectIds.Count == 0;
+        if (c.Kind == EffectPermanentQueue) return ValidEffectQueue(state, item, c);
         if (!TryGetEffectPlayDefinition(item, out var b) || b.DeckPlayKind != c.Kind || b.CardNo != item.CardNo
             || c.CardNo != item.CardNo || c.ControllerId != item.ControllerId || c.Source is null
             || c.Source.ObjectId != item.SourceObjectId || c.Source.Generation < 0
@@ -343,7 +369,8 @@ public sealed partial class CoreRuleEngine
                 : item.DestroyDeckPlay is { } destroyed
                 ? c.Source.Generation != destroyed.Source.Generation || !ValidDestroyDeckPlayContext(state, item)
                 : item.FieldContext is { Kind: "ATTACK_DECK_PLAY" } captured
-                ? c.Source.Generation != captured.SourceGeneration || !ValidFieldContextState(state, captured, item.SourceObjectId, item.ControllerId, item.EffectKind, item.CardNo)
+                ? c.Source.Generation != captured.SourceGeneration || !ValidFieldContextState(state, captured, item.SourceObjectId,
+                    item.ControllerId, item.EffectKind, item.CardNo, resolvedLocation: c.Queue is [{ } queued] ? queued.OriginalLocation : null)
                 : !state.CardObjects.TryGetValue(item.SourceObjectId, out var source) || source.ObjectGeneration < c.Source.Generation)
             || c.Players is null || c.Viewed is null || c.Selected is null || c.Queue is null || c.ObservedPlayers is null
             || c.SelectionIndex < 0 || c.SelectionIndex > c.Players.Count || c.PlayIndex < 0 || c.PlayIndex > c.Queue.Count
@@ -367,7 +394,7 @@ public sealed partial class CoreRuleEngine
                 || state.StackItems.TakeWhile(s => s.StackItemId != item.StackItemId)
                     .Any(s => s.DeckPlayPendingCard?.ParentStackItemId == item.StackItemId))) return false;
         if (c.Kind == OwnedUnitReplayKind) return ValidOwnedUnitReplay(state, item, c, b);
-        if (c.OwnedReplay is not null || c.Queue.Any(q => q.OriginalLocation is not null || q.OriginalBattlefield is not null)) return false;
+        if (c.OwnedReplay is not null || c.Queue.Any(q => q.OriginalBattlefield is not null)) return false;
         for (var i=0;i<players.Length;i++)
         {
             var player=players[i];var viewed=c.Viewed[player];
@@ -415,6 +442,8 @@ public sealed partial class CoreRuleEngine
                 || q.Card.Generation != q.BeforeBanishGeneration + 2 || order < 0
                 || q.ExecutionIndex < previousRound || q.ExecutionIndex == previousRound && order <= previousOrder
                 || !state.CardObjects.TryGetValue(q.Card.ObjectId,out var card) || card.ObjectGeneration < q.Card.Generation) return false;
+            if (q.OriginalLocation is not null && (item.FieldContext is not { Kind: "ATTACK_DECK_PLAY" }
+                || !c.ParentCompleted || c.Queue.Count != 1 || !card.Tags.Contains(CardObjectTags.UnitCard))) return false;
             if (!c.ParentCompleted && q.ExecutionIndex == c.ExecutionIndex
                 && c.Kind == "EACH_PLAYER_LOOK_PLAY" && c.SelectionIndex != c.Players.Count) return false;
             if (q.ExecutionIndex == c.ExecutionIndex && (!c.Selected.TryGetValue(q.OwnerId, out var selected)
@@ -443,32 +472,47 @@ public sealed partial class CoreRuleEngine
 
     internal static bool ValidDeckPlayPending(MatchState state, PendingEffectPlayState pending)
     {
-        if (pending.Parent.DeckPlaySequence is not { } c || !ValidDeckPlaySequence(state, pending.Parent)
-            || c.SelectionIndex != c.Players.Count || c.PlayIndex >= c.Queue.Count || !c.ParentCompleted
+        if (pending.Parent.DeckPlaySequence is not { } c || !ValidDeckPlaySequence(state, pending.Parent)) return false;
+        if (c is { Kind: EffectPermanentQueue, ParentCompleted: false }) return ValidEffectSelection(state, pending);
+        if (c.SelectionIndex != c.Players.Count || c.PlayIndex >= c.Queue.Count || !c.ParentCompleted
             || !pending.Parent.EffectPlayCompleted) return false;
         var expected = DeckPlayPending(pending.Parent, c);
-        return pending.SourceZone == expected.SourceZone && pending.PlayerId == expected.PlayerId
+        return pending.SourceOwners is null && pending.SourcePlayerId is null && pending.SourceReplay is null
+            && pending.SourceZone == expected.SourceZone && pending.PlayerId == expected.PlayerId
             && pending.ChoiceId == expected.ChoiceId
             && pending.Sources.Count == 1 && expected.Sources.All(s => pending.Sources.GetValueOrDefault(s.Key, -1) == s.Value)
             && pending.IgnoreBaseMana == expected.IgnoreBaseMana && pending.IgnoreBasePower == expected.IgnoreBasePower
             && pending.IgnoreAllCosts == expected.IgnoreAllCosts && pending.ManaReduction == expected.ManaReduction
-            && pending.DestinationPolicy == expected.DestinationPolicy && !pending.Optional && pending.ViewedCardIds is null && pending.RevealedHand is null
+            && pending.DestinationPolicy == expected.DestinationPolicy && !pending.Optional && pending.ViewedCardIds is null
+            && MatchStateHasher.HashValue(pending.RevealedHand) == MatchStateHasher.HashValue(expected.RevealedHand)
             && pending.OriginalLocation == expected.OriginalLocation && pending.OriginalBattlefield == expected.OriginalBattlefield;
     }
 
     private static ResolutionResult FinishDeckPlaySequence(MatchState state, PlayerIntent intent, PendingEffectPlayState pending, IReadOnlyList<GameEvent> events)
     {
         var c = pending.Parent.DeckPlaySequence!;
-        var current = c.Queue[c.PlayIndex].Card;
+        var queued = c.Queue[c.PlayIndex];
+        var current = queued.Card;
         if (state.StackItems.Any(s => s.DeckPlayPendingCard?.Card.ObjectId == current.ObjectId))
         {
             var owner = state.CardObjects[current.ObjectId].OwnerId!;
-            var zones = NormalizeZonesForSeats(state); zones[owner] = zones[owner] with { Banished = zones[owner].Banished.Append(current.ObjectId).ToArray() };
+            var zones = NormalizeZonesForSeats(state);
+            var previous = zones[owner];
+            zones[owner] = queued.OriginZone switch {
+                "GRAVEYARD" => previous with { Graveyard = [.. previous.Graveyard, current.ObjectId] },
+                "HAND" => previous with { Hand = [.. previous.Hand, current.ObjectId] },
+                _ => previous with { Banished = [.. previous.Banished, current.ObjectId] }
+            };
             var cards = state.CardObjects.ToDictionary(p => p.Key, p => p.Value);
-            cards[current.ObjectId] = cards[current.ObjectId] with { ControllerId = owner };
+            cards[current.ObjectId] = cards[current.ObjectId] with { ControllerId = owner,
+                ObjectGeneration = queued.OriginZone is null ? current.Generation : current.Generation - 1 };
             state = state with { PlayerZones = zones, CardObjects = cards, ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, zones),
                 StackItems = state.StackItems.Where(s => s.DeckPlayPendingCard?.Card.ObjectId != current.ObjectId).ToArray() };
-            events = events.Append(new GameEvent("EFFECT_PLAY_UNABLE", "无法完成打出的牌返回放逐区", new Dictionary<string,object?> {
+            events = queued.OriginZone is { } zone
+                ? events.Append(new GameEvent("EFFECT_PLAY_RETURNED", "未完成打出，卡牌返回原区域", new Dictionary<string, object?> {
+                    ["playerId"] = pending.PlayerId, ["sourceObjectId"] = current.ObjectId, ["cardNo"] = queued.CardNo,
+                    ["parentStackItemId"] = pending.Parent.StackItemId, ["destinationZone"] = zone })).ToArray()
+                : events.Append(new GameEvent("EFFECT_PLAY_UNABLE", "无法完成打出的牌返回放逐区", new Dictionary<string,object?> {
                 ["playerId"] = pending.PlayerId, ["sourceObjectId"] = pending.Parent.SourceObjectId, ["targetObjectId"] = current.ObjectId,
                 ["destinationZone"] = "BANISHED" })).ToArray();
         }
@@ -476,13 +520,33 @@ public sealed partial class CoreRuleEngine
         PendingEffectPlayState? nextPending = null;
         if (c.PlayIndex < c.Queue.Count)
         {
-            var player = c.Queue[c.PlayIndex].OwnerId; var card = c.Queue[c.PlayIndex].Card;
             nextPending = DeckPlayPending(pending.Parent with { DeckPlaySequence = c }, c);
         }
         var next = state with { PendingEffectPlay = nextPending, PriorityPlayerId = nextPending is not null ? null : state.StackItems.LastOrDefault()?.ControllerId,
             PassedPriorityPlayerIds = [], ActivePlayerId = nextPending?.PlayerId ?? state.StackItems.LastOrDefault()?.ControllerId ?? state.TurnPlayerId,
             TimingState = nextPending is not null || state.StackItems.Count > 0 ? TimingStates.NeutralClosed
                 : state.SpellDuelState.IsActive ? TimingStates.SpellDuelOpen : TimingStates.NeutralOpen };
+        if (queued.OriginZone is not null && nextPending is null && next.StackItems.Count == 0)
+        {
+            // No parent remains to pass priority. Restore its response window even when every card was returned.
+            var controller = pending.Parent.ControllerId;
+            if (next.SpellDuelState.IsActive)
+            {
+                var focus = NextPlayerIdAfter(next, controller);
+                next = next with { ActivePlayerId = focus, FocusPlayerId = focus, PassedFocusPlayerIds = [] };
+            }
+            else if (next.BattleState.IsActive)
+            {
+                var priority = BattleResponsePriorityPlayerId(next, controller);
+                next = next with { ActivePlayerId = priority, PriorityPlayerId = priority, TimingState = TimingStates.NeutralClosed };
+            }
+            else
+            {
+                var advance = AdvancePendingBattlefieldTasksAfterStateChange(next, controller, state);
+                next = advance.State;
+                events = [.. events, .. advance.Events];
+            }
+        }
         return new(true, null, next, events, ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next));
     }
 
@@ -498,7 +562,7 @@ public sealed partial class CoreRuleEngine
             || item.CardNo != receipt.CardNo || item.SourceObjectId != receipt.Card.ObjectId || item.ControllerId != receipt.PlayerId
             || c.Queue[receipt.OrderIndex].Card != receipt.Card
             || c.Queue[receipt.OrderIndex].OwnerId != receipt.OwnerId
-            || receipt.PlayerId != (c.Kind == "OPPONENT_REVEAL_PLAY" ? c.ControllerId : receipt.OwnerId)
+            || receipt.PlayerId != QueueActor(parent, c, receipt.OwnerId)
             || !state.CardObjects.TryGetValue(item.SourceObjectId, out var card) || card.ObjectGeneration != receipt.Card.Generation
             || card.CardNo != receipt.CardNo || card.OwnerId != receipt.OwnerId || card.ControllerId != receipt.PlayerId
             || item.StackItemId != $"PENDING-{receipt.ParentStackItemId}-{receipt.OrderIndex}-{receipt.Card.ObjectId}") return false;

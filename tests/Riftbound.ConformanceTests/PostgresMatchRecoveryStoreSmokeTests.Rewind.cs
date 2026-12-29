@@ -69,7 +69,7 @@ public sealed partial class PostgresMatchRecoveryStoreSmokeTests
             Assert.True(opening.Accepted, opening.ErrorMessage);
             var pass = await live.SubmitAsync("alice", "pass", new PassCommand(), null, default);
             Assert.True(pass.Accepted, pass.ErrorMessage);
-            var target = live.SnapshotFor("alice").RewindTargets!.Last().Step;
+            var target = live.SnapshotFor("alice").LastRewindTargetStep!.Value;
             var started = await live.SubmitAsync("bob", "request", new RequestRewindCommand(target), null, default);
             Assert.True(started.Accepted, started.ErrorMessage);
             var request = started.Snapshots["bob"].RewindRequest!;
@@ -96,7 +96,7 @@ public sealed partial class PostgresMatchRecoveryStoreSmokeTests
 
             var restored = await new InMemoryMatchSessionRegistry(engine, journal, recoveryStore, playerStore)
                 .GetOrCreateAsync(roomId, default);
-            Assert.Equal(cold.SnapshotFor("alice").RewindTargets, restored.SnapshotFor("alice").RewindTargets);
+            Assert.Equal(cold.ReadRewindTargets("alice").Targets, restored.ReadRewindTargets("alice").Targets);
             Assert.Equal(rewound.Prompts["alice"].PromptId, restored.PromptFor("alice").PromptId);
         }
         finally

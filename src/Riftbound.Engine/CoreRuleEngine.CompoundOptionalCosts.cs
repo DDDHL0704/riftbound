@@ -22,10 +22,7 @@ public sealed partial class CoreRuleEngine
             return false;
         var hasteBehavior = behavior;
         if (!CardPermissionKeywordRules.HasSourceKeyword(behavior, CardPermissionKeywordNames.Haste))
-        {
-            if (item.PlayedFromHand) return false;
             hasteBehavior = WithGrantedHasteCost(behavior);
-        }
         if (!CardPermissionKeywordRules.TryBuildHasteReadyOptionalCost(haste, hasteBehavior, out _, out _))
             return false;
         var targetCosts = costs.Where(cost => !CardPermissionKeywordRules.IsHasteReadyCostChoice(cost)).ToArray();

@@ -24,6 +24,9 @@ public sealed partial class CoreRuleEngine
         foreach (var (id, card) in after.CardObjects)
         {
             if (!before.CardObjects.TryGetValue(id, out var previous)) continue;
+            // CN 358.5: withdrawal already restored the original object, so the temporary move to the chain never happened.
+            if (card.ObjectGeneration < previous.ObjectGeneration && before.StackItems.Any(item =>
+                item.SourceObjectId == id && item.DeckPlayPendingCard?.Kind == EffectPermanentQueue)) continue;
             var crossedZone = previousLocations.TryGetValue(id, out var oldLocation)
                 && nextLocations.TryGetValue(id, out var newLocation)
                 && oldLocation != newLocation
@@ -144,9 +147,10 @@ public sealed partial class CoreRuleEngine
         {
             behavior = OptionalExperienceTargetDefinition(StandbyDefinition(behavior, item), item.OptionalCosts);
             effective = MaskTargetsNoLongerLegal(state, effective, behavior);
-            // CN 355.11.b: the player removes targets until the group is legal again. The last one leaves nothing to choose.
-            if (effective.TargetObjectIds.Where(id => id.Length > 0).ToArray() is [var last] && !HasValidTargetGroup(state, behavior, [last]))
-                effective = effective with { TargetObjectIds = effective.TargetObjectIds.Select(_ => string.Empty).ToArray() };
+            // 355.11.b：单独就超限的目标不可能保留，其余目标仍由玩家在结算时取舍。
+            if (behavior.MaxTotalTargetPower > 0)
+                effective = effective with { TargetObjectIds = effective.TargetObjectIds.Select(id =>
+                    id.Length > 0 && HasValidTotalTargetPower(state, behavior, [id]) ? id : string.Empty).ToArray() };
         }
         else if (item.TargetGenerations is not null && item.TargetObjectIds.Count > 0)
             effective = MaskSkillTargetsNoLongerLegal(state, item, effective);
@@ -178,7 +182,7 @@ public sealed partial class CoreRuleEngine
         if (item.EffectKind == P4ActivatedAbilityCatalog.ShadowStunAbilityEffectKind)
             return IsLegalShadowStunTarget(state, player, item.SourceObjectId, id, out _);
         if (item.EffectKind == P4ActivatedAbilityCatalog.GatekeeperMaduliMoveAbilityEffectKind)
-            return IsLegalGatekeeperMaduliMoveTarget(state, player, item.SourceObjectId, id);
+            return IsSameMoveSource(state, item) && IsLegalGatekeeperMaduliMoveTarget(state, player, item.SourceObjectId, id);
         if (item.EffectKind == P4ActivatedAbilityCatalog.AzirSwiftSwapAbilityEffectKind)
             return ValidAzirMovement(state, item)
                 && (index == 0 ? CanExecuteAzirMovement(state, item) : CanExecuteAzirAttachment(state, item));

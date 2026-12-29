@@ -53,11 +53,11 @@ public sealed partial class CoreRuleEngine
                 foreach (var group in observations)
                 {
                     var candidates = group.ToArray(); var first = candidates[0];
-                    var options = candidates.Select(pair => new RuleChoiceOption(pair.Death.Id,
+                    var options = candidates.Select(pair => new RuleChoiceOption(pair.Death.ChoiceId,
                         "选择本次友方单位被摧毁作为首次触发。", [pair.Death.Unit.ObjectId])).ToArray();
                     var selected = options.Length == 1 ? options[0].Id : frame.Choose(first.Observation.Controller,
                         "选择同时发生的首次开始阶段摧毁。", options, kind: "FIRST_DEATH_OCCURRENCE", preview: state);
-                    var earned = candidates.Single(pair => pair.Death.Id == selected).Observation;
+                    var earned = candidates.Single(pair => pair.Death.ChoiceId == selected).Observation;
                     var timing = before.SpellDuelState.IsActive ? TimingStates.SpellDuelOpen
                         : before.StackItems.LastOrDefault()?.TimingContext;
                     var trigger = UnitEventTrigger(new(earned.Source, earned.Controller, earned.Context),

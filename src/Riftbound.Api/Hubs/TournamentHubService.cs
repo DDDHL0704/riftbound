@@ -15,7 +15,9 @@ public sealed class TournamentHubService(
     IHubContext<GameHub, IGameClient> clients,
     TimeProvider clock,
     ILogger<TournamentHubService> logger,
-    SocialLobby? lobby = null)
+    SocialLobby? lobby = null,
+    IMatchmakingQueue? quick = null,
+    RankedMatchmakingQueue? ranked = null)
 {
     private static readonly TimeSpan ArrivalLimit = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan ConstructedPreparationLimit = TimeSpan.FromMinutes(10);
@@ -32,6 +34,8 @@ public sealed class TournamentHubService(
                 throw new TournamentException(TournamentError.InvalidInput, "现开赛事尚未开放。");
             state = await tournaments.StartAsync(id, handle, cancellationToken);
         }
+        await using var sends = new ClientSends(logger);
+        await ReleaseWaitingPlayersAsync(state, sends);
         await PublishUpdatedAsync(state);
         await UpdateTablesAsync(id, cancellationToken);
         return await FindAsync(id, cancellationToken);
@@ -93,6 +97,8 @@ public sealed class TournamentHubService(
             break;
         }
 
+        await using var sends = new ClientSends(logger);
+        await ReleaseWaitingPlayersAsync(updated, sends);
         if (verdict is not null) await PublishVerdictAsync(verdict);
         await PublishUpdatedAsync(updated);
         await UpdateTablesAsync(id, cancellationToken);
@@ -106,15 +112,13 @@ public sealed class TournamentHubService(
             ? new[] { TournamentStatus.Registration, TournamentStatus.Running, TournamentStatus.Finished }
             : Enum.TryParse<TournamentStatus>(status, true, out var parsed) && Enum.IsDefined(parsed)
                 ? [parsed] : throw new TournamentException(TournamentError.InvalidInput, "比赛状态无效。");
-        var lists = await Task.WhenAll(statuses.Select(value => store.ListAsync(value, cancellationToken).AsTask()))
-            .ConfigureAwait(false);
-        var ordered = lists.SelectMany(items => items).OrderByDescending(item => item.CreatedAt).ThenBy(item => item.Id).ToList();
-        var start = cursor is { } id ? ordered.FindIndex(item => item.Id == id) + 1 : 0;
-        if (cursor is not null && start == 0)
-            throw new TournamentException(TournamentError.InvalidInput, "比赛列表游标无效。");
         const int pageSize = 20;
-        var page = ordered.Skip(start).Take(pageSize).Select(Summary).ToArray();
-        return new(page, ordered.Count > start + page.Length ? page[^1].Id : null);
+        var start = cursor.HasValue ? 1 : 0;
+        var rows = await store.ListSummariesAsync(statuses, cursor, start + pageSize + 1, cancellationToken);
+        if (cursor.HasValue && rows.FirstOrDefault()?.Id != cursor)
+            throw new TournamentException(TournamentError.InvalidInput, "比赛列表游标无效。");
+        var page = rows.Skip(start).Take(pageSize).ToArray();
+        return new(page, rows.Count > start + page.Length ? page[^1].Id : null);
     }
 
     public async ValueTask<TournamentDetailDto> GetAsync(Guid id, string handle, CancellationToken cancellationToken,
@@ -147,7 +151,7 @@ public sealed class TournamentHubService(
                 && candidate.Contains(entry.Id) && state.Results.All(result => result.PairingId != candidate.Id));
             var room = pairing is null ? null : state.Rooms.LastOrDefault(candidate => candidate.PairingId == pairing.Id);
             if (pairing is not null && room is { OpenedAt: not null }
-                && MayEnter(pairing.FirstEntryId == entry.Id, room))
+                && CanClaim(pairing.FirstEntryId == entry.Id, room, handle))
             {
                 var opponentId = pairing.FirstEntryId == entry.Id ? pairing.SecondEntryId : pairing.FirstEntryId;
                 var opponent = opponentId is { } value ? state.Entries.Single(candidate => candidate.Id == value).Handle : null;
@@ -179,9 +183,21 @@ public sealed class TournamentHubService(
             || room.RoomId != RoomIdentifiers.Normalize(request.RoomId))
             throw new MatchSessionException(ErrorCodes.MatchNotFound, "该赛事房间不可加入。");
 
-        if (!MayEnter(pairing.FirstEntryId == entry!.Id, room))
-            throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "赛事到场期限已过。");
+        if (!CanClaim(pairing.FirstEntryId == entry!.Id, room, handle))
+            throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "赛事到场或重连期限已过。");
         return room;
+    }
+
+    private bool CanClaim(bool first, TournamentRoom room, string handle)
+    {
+        // Rolling back an uncommitted first arrival may leave a presence watch but no actual visit.
+        if ((first ? room.FirstEnteredAt : room.SecondEnteredAt) is null)
+            return room.ArrivalDeadline > clock.GetUtcNow();
+        // Reading the list must not start a new grace period or wait for the next sweep.
+        var saved = first ? room.FirstDisconnectDeadline : room.SecondDisconnectDeadline;
+        var observed = connections.DisconnectedSince(room.RoomId, handle)?.SinceUtc + DisconnectGrace;
+        var now = clock.GetUtcNow();
+        return !(saved <= now || observed <= now);
     }
 
     private bool MayEnter(bool first, TournamentRoom room) =>
@@ -224,9 +240,9 @@ public sealed class TournamentHubService(
 
     private void RequireEntryBeforeDeadline(TournamentRoom room, TournamentRoomProgress progress, string handle)
     {
-        var observed = WithDisconnectDeadlines(room, progress);
-        var ownDeadline = handle == progress.Players[0] ? observed.FirstDisconnectDeadline : observed.SecondDisconnectDeadline;
-        if (ownDeadline <= clock.GetUtcNow() || DeadlineDecision(observed, progress) is not null)
+        // A disconnected opponent stops play, but only the worker settles their loss.
+        if (!CanClaim(handle == progress.Players[0], room, handle)
+            || DeadlineDecision(WithDisconnectDeadlines(room, progress), progress) is { Reason: not TournamentResultReason.Disconnect })
             throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "赛事期限已过，等待服务端结算。");
     }
 
@@ -355,11 +371,47 @@ public sealed class TournamentHubService(
             }
         }
 
-        if (verdict is not null) await PublishVerdictAsync(verdict);
-        if (changed is not null)
+        await using var sends = new ClientSends(logger);
+        if (changed is not null && changed.CurrentRound != initial.CurrentRound)
+            await ReleaseWaitingPlayersAsync(changed, sends);
+        // The result is committed. A slow seat must not delay the detail page's refresh.
+        await Task.WhenAll(verdict is null ? Task.CompletedTask : PublishVerdictAsync(verdict),
+            changed is null ? Task.CompletedTask : PublishUpdatedAsync(changed));
+        if (opened is not null && changed is not null) await PublishReadyAsync(changed, pairing.Id, opened);
+    }
+
+    // Wait for in-flight admissions only after releasing the pairing and table locks.
+    internal async Task ReleaseWaitingPlayersAsync(TournamentState state, ClientSends sends)
+    {
+        if (state.Status != TournamentStatus.Running) return;
+        foreach (var pairing in state.Pairings.Where(pair => IsPending(state, pair)))
+        foreach (var handle in PlayersFor(state, pairing))
         {
-            await PublishUpdatedAsync(changed);
-            if (opened is not null) await PublishReadyAsync(changed, pairing.Id, opened);
+            try
+            {
+                await ReleaseAsync(quick, handle, false);
+                await ReleaseAsync(ranked, handle, true);
+            }
+            catch (Exception exception)
+            {
+                logger.LogWarning(exception, "Could not remove {PlayerId} from matchmaking for tournament {TournamentId}",
+                    handle, state.Id);
+            }
+        }
+
+        async Task ReleaseAsync(IMatchmakingQueue? queue, string handle, bool isRanked)
+        {
+            if (queue is null || !queue.IsWaitingOrEnqueuing(handle)) return;
+            var idle = new MatchmakingQueueResult(MatchmakingStates.Idle, handle);
+            using (await sessions.AccountOperations.BeginAsync(CancellationToken.None, handle))
+            {
+                // Another table may have settled while cleanup was waiting on a previous account.
+                if (!queue.IsWaiting(handle)
+                    || !await TournamentQueueRules.HasPendingMatchAsync(store, handle, CancellationToken.None)) return;
+                queue.ForgetWaiting(handle);
+                if (lobby is not null) await lobby.ApplyMatchmakingAsync(idle, isRanked, null);
+            }
+            GameHub.PublishIdle(idle, isRanked, lobby, clients.Clients, sends);
         }
     }
 
@@ -511,8 +563,9 @@ public sealed class TournamentHubService(
     private async Task PublishVerdictAsync(ResolutionResult verdict)
     {
         if (!verdict.Accepted || verdict.IsDuplicate) return;
-        await PublishSafelyAsync(() => GameHub.PublishResolutionAsync(clients.Clients, verdict));
-        await PublishSafelyAsync(() => GameHub.RefreshRoomPresenceAsync(lobby, clients.Clients, verdict.State.Seats.Keys));
+        await Task.WhenAll(
+            PublishSafelyAsync(() => GameHub.PublishResolutionAsync(clients.Clients, verdict, logger: logger)),
+            PublishSafelyAsync(() => GameHub.RefreshRoomPresenceAsync(lobby, clients.Clients, verdict.State.Seats.Keys, logger)));
     }
 
     internal Task PublishUpdatedAsync(TournamentState state) => PublishSafelyAsync(() =>
@@ -539,11 +592,7 @@ public sealed class TournamentHubService(
             PublishSafelyAsync(() => clients.Clients.Group(SocialLobby.AccountGroup(second.Handle)).TournamentMatchReady(secondEvent)));
     }
 
-    internal static TournamentSummaryDto Summary(TournamentState state) =>
-        new(state.Id, state.Settings.Title, state.Organizer, state.Settings.Format.ToString(),
-            state.Settings.GameFormat.ToString(), state.Status.ToString(), state.Settings.Capacity,
-            state.Entries.Count(entry => entry.WithdrawnAt is null), state.CurrentRound,
-            state.TotalRounds, state.CreatedAt, state.FinishedAt, state.Version, state.Settings.AllowSpectators ?? true);
+    internal static TournamentSummaryDto Summary(TournamentState state) => state.Summary();
 }
 
 internal sealed class TournamentDeadlineService(TournamentHubService tournaments, TimeProvider clock,

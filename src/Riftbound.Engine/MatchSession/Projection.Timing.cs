@@ -60,7 +60,7 @@ public sealed partial record ResolutionResult
         BattleState battle,
         string viewerPlayerId)
     {
-        if (!HasOpenBattleDamageAssignmentWindow(state))
+        if (!HasPendingBattleDamageAssignment(state))
         {
             return new Dictionary<string, object?>
             {
@@ -681,10 +681,56 @@ public sealed partial record ResolutionResult
             .OrderByDescending(objectId => objectId.Length)
             .ThenBy(objectId => objectId, StringComparer.Ordinal))
         {
-            visibleId = visibleId.Replace(hiddenObjectId, "HIDDEN", StringComparison.Ordinal);
+            visibleId = ReplaceObjectId(state, visibleId, hiddenObjectId, "HIDDEN");
         }
 
         return visibleId;
+    }
+
+    internal static string ReplaceObjectId(MatchState state, string text, string id, string replacement)
+    {
+        if (text == id) return replacement;
+        var cursor = 0;
+        while (cursor < text.Length)
+        {
+            var start = IndexOfObjectId(state, text, id, cursor);
+            if (start < 0) break;
+            text = string.Concat(text.AsSpan(0, start), replacement.AsSpan(), text.AsSpan(start + id.Length));
+            cursor = start + replacement.Length;
+        }
+        return text;
+    }
+
+    internal static int IndexOfObjectId(MatchState state, string text, string id, int cursor = 0)
+    {
+        while (id.Length > 0 && cursor < text.Length)
+        {
+            var start = text.IndexOf(id, cursor, StringComparison.Ordinal);
+            if (start < 0) break;
+            var end = start + id.Length;
+            if ((start == 0 || !char.IsAsciiLetterOrDigit(text[start - 1]))
+                && (end == text.Length || !char.IsAsciiLetterOrDigit(text[end]))
+                && !InsideLongerObjectId(state.CardObjects.Keys, text, start, id)
+                && (state.DepartedTokensThisTurn is null || !InsideLongerObjectId(state.DepartedTokensThisTurn.Keys, text, start, id)))
+                return start;
+            cursor = end;
+        }
+        return -1;
+    }
+
+    // 连字符既分隔 STACK 等复合编号，也连接公开指示物的来源编号和 TOKEN 序号。
+    private static bool InsideLongerObjectId(IEnumerable<string> ids, string text, int start, string id)
+    {
+        foreach (var other in ids)
+        {
+            if (other.Length <= id.Length || other.Length > text.Length) continue;
+            for (var offset = other.IndexOf(id, StringComparison.Ordinal);
+                 offset >= 0 && offset <= start;
+                 offset = other.IndexOf(id, offset + 1, StringComparison.Ordinal))
+                if (text.AsSpan(start - offset).StartsWith(other, StringComparison.Ordinal))
+                    return true;
+        }
+        return false;
     }
 
     private static IReadOnlyList<string> HiddenObjectIdsForViewer(
@@ -798,11 +844,12 @@ public sealed partial record ResolutionResult
         IReadOnlyList<string> visibleObjectIds,
         string viewerPlayerId)
     {
+        var battle = state.BattleState;
         return visibleObjectIds
             .Where(objectId => state.CardObjects.ContainsKey(objectId))
             .ToDictionary(
                 objectId => objectId,
-                objectId => (object?)BuildCardObjectSnapshotView(state, objectId, viewerPlayerId),
+                objectId => (object?)BuildCardObjectSnapshotView(state, battle, objectId, viewerPlayerId),
                 StringComparer.Ordinal);
     }
 
@@ -819,6 +866,19 @@ public sealed partial record ResolutionResult
             || location?.Zone is not ("BASE" or "BATTLEFIELD")) return card.Power;
         return CoreRuleEngine.ResolveCurrentFieldUnitPower(state, card);
     }
+
+    private static int? SnapshotCombatDamage(MatchState state, BattleState battle, CardObjectState card)
+    {
+        if (!battle.IsActive || card.IsFaceDown
+            || !battle.AttackerObjectIds.Contains(card.ObjectId) && !battle.DefenderObjectIds.Contains(card.ObjectId))
+            return null;
+
+        return BattleDamageContribution(state, battle, card.ObjectId);
+    }
+
+    // CN 467.2: a participant can contribute zero damage while keeping its full Might.
+    private static int BattleDamageContribution(MatchState state, BattleState battle, string objectId)
+        => Math.Max(0, CoreRuleEngine.ResolveAssignmentBattleCombatPower(state, battle, objectId, out _, out _));
 
     private static Dictionary<string, object?> BuildObjectLocationSnapshotView(
         ObjectLocationState location,
@@ -965,6 +1025,8 @@ public sealed partial record ResolutionResult
 
         if (state.PendingPayment is not null)
         {
+            var payment = CoreRuleEngine.CurrentTriggerPayment(state, state.PendingPayment);
+            if (payment != state.PendingPayment) state = state with { PendingPayment = payment };
             return state.Seats.Keys.ToDictionary(playerId => playerId, playerId => ActionPromptBuilder.Build(
                 state,
                 playerId,
@@ -994,13 +1056,16 @@ public sealed partial record ResolutionResult
         if (state.PendingCardChoice is { } cardChoice)
         {
             var battlefieldCombatChoice = cardChoice.ChoiceWindow == CoreRuleEngine.BattlefieldCombatChoiceWindow;
+            var waiting = !battlefieldCombatChoice ? "等待对手选择卡牌"
+                : cardChoice.Reason == CoreRuleEngine.BattlefieldCombatChoiceMessage
+                    ? "等待回合玩家选择先开始的战斗" : "等待回合玩家选择先开始的法术对决";
             return state.Seats.Keys.ToDictionary(playerId => playerId, playerId => ActionPromptBuilder.Build(
                 state,
                 playerId,
                 string.Equals(playerId, cardChoice.PlayerId, StringComparison.Ordinal),
                 string.Equals(playerId, cardChoice.PlayerId, StringComparison.Ordinal)
                     ? battlefieldCombatChoice ? cardChoice.Reason : "请选择要处理的卡牌"
-                    : battlefieldCombatChoice ? "等待回合玩家选择先开始的战斗" : "等待对手选择卡牌",
+                    : waiting,
                 string.Equals(playerId, cardChoice.PlayerId, StringComparison.Ordinal)
                     ? cardChoice.ChoiceWindow == CoreRuleEngine.EffectDamageWindow
                         ? WithSurrender(CommandTypes.AssignEffectDamage)
@@ -1142,7 +1207,7 @@ public sealed partial record ResolutionResult
             && state.PendingPayment is null
             && state.PendingHandChoice is null
             && state.PendingCardChoice is null
-            && string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
+            && CoreRuleEngine.IsBattlefieldTaskPhase(state)
             && string.Equals(state.TimingState, TimingStates.NeutralClosed, StringComparison.Ordinal)
             && !string.IsNullOrWhiteSpace(state.PriorityPlayerId)
             && state.BattleState.IsActive

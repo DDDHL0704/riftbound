@@ -5,7 +5,7 @@ import { runnerImport } from "vite";
 
 const load = async (file) => (await runnerImport(file, { configFile: false })).module;
 const { initialSelection, objectActions, tapBeforeRecycle } = await load("./src/game/actions.ts");
-const { applyChoice, chooseLegend, legendReady, offeredCosts, payingRecycles, paymentLine, pickDetail, plainPlay, quoteStale, rewind, toggleCost, withoutDoubtful, withPowerCut, withQuote } = await load("./src/ui/table/pick.ts");
+const { applyChoice, chooseLegend, legendReady, neededPower, offeredCosts, payingRecycles, paymentLine, pickDetail, plainPlay, quoteStale, rewind, toggleCost, withoutDoubtful, withPowerCut, withQuote } = await load("./src/ui/table/pick.ts");
 
 /* 背水一战 (3 mana, 1 green power, a friendly unit) as the server offered it, with 艾瑞莉娅 and a 强强魄罗 on the table. */
 const [IRELIA, PORO, SPELL] = ["甲-CHAMPION-SFD-141-221-01", "甲-MAIN-OGN-052-298-20", "甲-MAIN-OGN-069-298-05"];
@@ -236,9 +236,25 @@ test("a rune the legend takes from the play is made up for, and comes back with 
   assert.deepEqual([recycled(back).length, back.sel.legend], [2, undefined]);
 });
 
-test("a play declared only to refuse its cost pays nothing, so no price holds it back", () => {
+test("a play declared only to refuse its cost pays nothing, so no price holds it back but none at all", () => {
   const refusal = toggled(aim(play({ runes: purple, command: "REFUSE_PLAY_PAYMENT" }), IRELIA), LESS_MANA);
-  assert.deepEqual([refusal.sel.optionalCosts, quoteStale(refusal), paymentLine(refusal)], [[LESS_MANA], false, null]);
+  assert.deepEqual([refusal.sel.optionalCosts, quoteStale(refusal), paymentLine(refusal)], [[LESS_MANA], true, null]);
+  const short = withQuote(refusal, quote(false, { mana: 3, missingMana: 3 }));
+  assert.deepEqual([short.sel, quoteStale(short), paymentLine(short), neededPower(short)], [refusal.sel, false, null, 0]);
+  // Not to be had, it is left to the server.
+  assert.deepEqual([null, { isValid: false, canPay: false }].map((none) => paymentLine(withQuote(refusal, none))), [null, null]);
+});
+
+test("a play that comes to nothing cannot be refused, and can with 急速 paid on top (CN 445.1.b)", () => {
+  // 不朽铭记 plays 军团后卫 free of its cost.
+  const guard = play({ runes: withGreen, requirement: { minTargetCount: 0, maxTargetCount: 0, targetChoicesByIndex: {}, optionalCostChoices: [{ id: "HASTE_READY", label: "急速" }] }, command: "REFUSE_PLAY_PAYMENT" });
+  const free = withQuote(guard, quote(true, { mana: 0 }));
+  assert.deepEqual([quoteStale(guard), paymentLine(guard), paymentLine(free)], [true, null, { text: "现在不用付费，不能拒付", short: true }]);
+  const hasty = toggled(free, "HASTE_READY");
+  assert.deepEqual([quoteStale(hasty), paymentLine(hasty)], [true, null]);
+  assert.equal(paymentLine(withQuote(hasty, quote(true, { mana: 1, powerByTrait: { red: 1 } }))), null);
+  assert.equal(paymentLine(withQuote(hasty, quote(true, { genericPower: 1 }))), null);
+  assert.equal(paymentLine(withQuote(toggled(hasty, "HASTE_READY"), quote(true, { mana: 0, experience: 1 }))).short, true);
 });
 
 test("the title gives the whole cost as quoted: experience too, and free when there is none", () => {

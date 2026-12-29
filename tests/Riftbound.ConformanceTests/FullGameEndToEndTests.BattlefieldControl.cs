@@ -20,6 +20,36 @@ public sealed partial class FullGameEndToEndTests
         Assert.Equal(MatchPhases.Main, game.State.Phase);
     }
 
+    [Fact]
+    public async Task ConqueringTheOtherSeatsBattlefieldKeepsItsZoneThroughRecoveryAndAnotherContest()
+    {
+        var game = await BattlefieldOpening.Start("conquest-zone", "OGN·276/298", "OGN·294/298");
+        var field = game.Battlefield("P2", "OGN·294/298");
+        var defender = await game.PlayUnitToBase();
+        await game.Act("P1", new EndTurnCommand());
+        var attacker = await game.PlayUnitToBase("P2");
+        await game.Act("P2", new EndTurnCommand());
+        await game.MoveToUncontrolledBattlefield(defender, field);
+        await game.PassResponses();
+        await game.RestoreFromJournal();
+
+        // 控制权归 P1，战场牌仍在 P2 的区域，恢复后两种信息必须同时保留。
+        foreach (var view in new[] { game.SnapshotFor("P1"), game.SnapshotFor("P2"), ResolutionResult.BuildSpectatorSnapshot(game.State) })
+        {
+            var shown = Assert.Single(view.Table!.Battlefields, b => b.BattlefieldObjectId == field);
+            Assert.Equal("P2", shown.ZonePlayerId);
+            Assert.Equal("P1", shown.ControllerId);
+        }
+        await game.Act("P1", new EndTurnCommand());
+        await game.Act("P2", new MoveUnitCommand(attacker, "BASE", "BATTLEFIELD:" + field, []));
+        Assert.True(game.State.BattlefieldStates[field].Contested);
+        Assert.Equal("P2", game.State.PendingCleanupTasks.Single(t => t.Kind == "START_BATTLE").PlayerId);
+        Assert.Contains(field, game.State.PlayerZones["P2"].Battlefields);
+        Assert.DoesNotContain(field, game.State.PlayerZones["P1"].Battlefields);
+        await game.RestoreFromJournal();
+        await game.Replay();
+    }
+
     [Theory]
     [InlineData(true, true)]
     [InlineData(false, true)]
@@ -103,12 +133,14 @@ public sealed partial class FullGameEndToEndTests
         public static async Task<BattlefieldOpening> Start(string room, string p1Field, string p2Field,
             string firstPlayer = "P1", (string Legend, string Champion)? p1Roles = null,
             IReadOnlyList<string>? p1MainCards = null, IReadOnlyList<string>? p2MainCards = null,
-            OfficialCardCatalog? catalog = null, (string Legend, string Champion)? p2Roles = null)
+            OfficialCardCatalog? catalog = null, (string Legend, string Champion)? p2Roles = null,
+            string p2Id = "P2")
         {
             catalog ??= await OfficialCardCatalog.LoadDefaultAsync();
             var deck = BuildLowCurveOfficialDeck(catalog);
             // These seeds assign opposite first players and select the same deck slots.
-            var game = new BattlefieldOpening(BuildSeatedInitialState(room, firstPlayer == "P1" ? 7 : 20));
+            var game = new BattlefieldOpening(MatchReplayInitialStateBuilder.FromSeats(room,
+                new Dictionary<string, string> { ["P1"] = "P1", [p2Id] = "P2" }) with { Seed = firstPlayer == "P1" ? 7 : 20 });
             string[] reserves = ["OGN·296/298", "OGN·297/298", "OGN·276/298"];
             var (legend, champion) = p1Roles ?? (JhinLegendCardNo, JhinChampionCardNo);
             var p1Deck = (p1Roles is not null || p1MainCards is not null
@@ -118,12 +150,12 @@ public sealed partial class FullGameEndToEndTests
             var p2Deck = (p2Roles is not null || p2MainCards is not null
                 ? BuildLowCurveOfficialDeck(catalog, p2Legend, p2Champion, p2MainCards ?? []) : deck)
                 with { Battlefields = [..reserves.Where(card => card != p2Field).Take(2), p2Field] };
-            foreach (var (player, submittedDeck) in new[] { ("P1", p1Deck), ("P2", p2Deck) })
+            foreach (var (player, submittedDeck) in new[] { ("P1", p1Deck), (p2Id, p2Deck) })
             {
                 Assert.Contains(CommandTypes.SubmitDeck, game.session.PromptFor(player).EnabledActions());
                 AssertAccepted(await SubmitDeckAsync(game.session, player, submittedDeck, $"deck-{player}"));
             }
-            foreach (var player in new[] { "P1", "P2" })
+            foreach (var player in new[] { "P1", p2Id })
             {
                 Assert.Contains(CommandTypes.Ready, game.session.PromptFor(player).EnabledActions());
                 game.current = await game.session.ReadyAsync(player, $"ready-{player}", RawCommand(CommandTypes.Ready), default);
@@ -131,25 +163,70 @@ public sealed partial class FullGameEndToEndTests
             }
             Assert.Equal(firstPlayer, game.State.ActivePlayerId);
             await game.Act(firstPlayer, new MulliganCommand([]));
-            await game.Act(firstPlayer == "P1" ? "P2" : "P1", new MulliganCommand([]));
+            await game.Act(firstPlayer == "P1" ? p2Id : "P1", new MulliganCommand([]));
             Assert.All(game.State.BattlefieldStates.Values, field => Assert.Null(field.ControllerId));
             return game;
         }
 
         public ValueTask Replay() => AssertActionLogReplaysToFinalStateHashOnlyAsync(initial, journal, current);
 
-        public async Task RestoreFromJournal()
+        public async Task ReplayWithColdRestarts()
         {
-            var last = journal.Entries[^1];
+            await Replay();
+            var engine = new CoreRuleEngine();
+            var cold = new MatchSession(initial, engine, NoopMatchJournal.Instance);
+            var commands = new List<RecoveredCommand>(journal.Entries.Count);
+            var events = new List<RecoveredEvent>();
+            // Continue from the previous save instead of replaying the entire opening for every checkpoint.
+            foreach (var entry in journal.Entries)
+            {
+                var raw = entry.RawCommand!.Value;
+                var intent = entry.ClientIntentId;
+                var player = entry.PlayerId;
+                var result = GameCommandJsonMapper.Map(raw) switch
+                {
+                    SubmitDeckCommand deck => await cold.SubmitDeckAsync(player, intent, deck, raw, default),
+                    ReadyCommand => await cold.ReadyAsync(player, intent, raw, default),
+                    var command => await cold.SubmitAsync(player, intent, command, raw, default)
+                };
+                AssertAccepted(result);
+                var expected = MatchStateHasher.Hash(entry.AuthoritativeState);
+                Assert.Equal(expected, MatchStateHasher.Hash(result.State));
+                commands.Add(ToRecoveredCommand(entry));
+                events.AddRange(ToRecoveredEvents([entry]));
+                var saved = JsonbObjectOrder.Stored(result.State, JsonSerializerOptions.Web);
+                Assert.Equal(expected, MatchStateHasher.Hash(saved));
+                cold = MatchSession.Restore(RecoveryFrame(entry, saved, commands, events), engine, NoopMatchJournal.Instance);
+                foreach (var seat in entry.Prompts.Keys)
+                    Assert.Equal(MatchStateHasher.HashValue(entry.Prompts[seat]), MatchStateHasher.HashValue(cold.PromptFor(seat)));
+            }
+        }
+
+        private MatchRecoveryFrame RecoveryFrame(MatchJournalEntry last, MatchState saved,
+            IReadOnlyList<RecoveredCommand> commands, IReadOnlyList<RecoveredEvent> events)
+        {
             var views = last.Snapshots.ToDictionary(p => p.Key, p => new RecoveredPlayerView(
                 p.Key, last.CompletedTick, last.CompletedEventSequence, p.Value,
                 last.CompletedTick, last.CompletedEventSequence, last.Prompts[p.Key]));
             var frame = new MatchRecoveryFrame(session.RoomId, last.CompletedTick, last.CompletedEventSequence,
-                journal.Entries.Select(ToRecoveredCommand).ToArray(), ToRecoveredEvents(journal.Entries), views,
-                [], last.AuthoritativeState, initial) { OpeningSeed = last.OpeningSeed };
+                commands, events, views,
+                [], saved, initial) { OpeningSeed = last.OpeningSeed };
+            // A mulligan can repair missing READY keywords, so only the journal check may skip a step.
+            if (commands.Count % 5 == 0 || commands.Count == journal.Entries.Count)
+                Assert.Empty(MatchRecoveryValidator.Validate(frame.RoomId, frame.LastEventSequence, frame.Commands,
+                    frame.Events, views, frame.AuthoritativeState, frame.CurrentTick));
+            else
+                Assert.Empty(MatchRecoveryValidator.ValidateComponentStateAndViews(saved,
+                    views.ToDictionary(p => p.Key, p => p.Value with { SnapshotEventSequence = 0, PromptEventSequence = 0 })));
+            return frame;
+        }
+
+        public async Task RestoreFromJournal()
+        {
+            var last = journal.Entries[^1];
+            var frame = RecoveryFrame(last, last.AuthoritativeState,
+                journal.Entries.Select(ToRecoveredCommand).ToArray(), ToRecoveredEvents(journal.Entries));
             var engine = new CoreRuleEngine();
-            Assert.Empty(MatchRecoveryValidator.Validate(frame.RoomId, frame.LastEventSequence, frame.Commands,
-                frame.Events, views, frame.AuthoritativeState, frame.CurrentTick));
             Assert.Empty(await MatchActionLogReplayer.ValidateRecoveryFrameAsync(frame, engine, default));
             var restored = await new InMemoryMatchSessionRegistry(engine, journal,
                 new SingleFrameRecoveryStore(frame)).GetOrCreateAsync(session.RoomId, default);

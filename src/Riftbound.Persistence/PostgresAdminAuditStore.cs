@@ -8,10 +8,17 @@ public sealed class PostgresAdminAuditStore(NpgsqlDataSource dataSource) : IAdmi
     public async ValueTask RecordAsync(string action, string actor, string target, string reason,
         CancellationToken cancellationToken)
     {
-        await using var command = dataSource.CreateCommand("""
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await RecordAsync(connection, null, action, actor, target, reason, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static async ValueTask RecordAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction,
+        string action, string actor, string target, string reason, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("""
             insert into anti_cheat_admin_audit (action, actor, target, reason)
             values (@action, @actor, @target, @reason);
-            """);
+            """, connection, transaction);
         command.Parameters.AddWithValue("action", action);
         command.Parameters.AddWithValue("actor", actor);
         command.Parameters.AddWithValue("target", target);

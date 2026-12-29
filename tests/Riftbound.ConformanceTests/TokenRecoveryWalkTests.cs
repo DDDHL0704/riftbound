@@ -10,9 +10,16 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class TokenRecoveryWalkTests
 {
+    private const int CopySteps = 16;
+
     [Fact]
     public async Task PromptChoicesSurviveRestartAfterEveryCommand()
-        => await Walk(1452, 16);
+        => await Walk(1452);
+
+    // The second game reaches a pending battlefield ability across a cold checkpoint.
+    [Fact]
+    public Task TwoGameChangesKeepBothPlayersViewsAndChoices()
+        => new SeriesWalk(612298).Play();
 
     // Start in a main phase with enough resources on both sides to respond to copied skills.
     private static async Task<MatchState> Position(Random random)
@@ -49,17 +56,36 @@ public sealed class TokenRecoveryWalkTests
 
     private static T Pick<T>(Random random, IReadOnlyList<T> items) => items[random.Next(items.Count)];
 
-    private static async Task Walk(int seed, int steps)
+    private static async Task Walk(int seed)
     {
         var random = new Random(seed);
         var game = new Driver(await Position(random));
         var copies = new Dictionary<string, (long Generation, long Tick)>();
         var recoveredDeparture = false;
-        for (var step = 0; step < steps && game.State.Status == MatchStatuses.InProgress; ++step)
+        for (var step = 0; step < 64 && game.State.Status == MatchStatuses.InProgress; ++step)
         {
             var prompt = new[] { game.PromptFor("P1"), game.PromptFor("P2") }.Single(p => p.Actionable);
-            var command = Choose(prompt, random);
+            var moves = Moves(prompt).ToArray();
+            // Probe siblings from the same saved position without consuming the walk's random stream.
+            foreach (var move in moves)
+            {
+                var branch = new Driver(game.State);
+                await branch.Act(prompt.PlayerId, move);
+                var moved = Assert.Single(branch.Events(), e => e.Event.Kind is "UNIT_MOVED_TO_BASE" or "UNIT_MOVED_TO_BATTLEFIELD"
+                    && Equals(e.Event.Payload["sourceObjectId"], move.SourceObjectId));
+                Assert.Equal(move.Destination, moved.Event.Payload.GetValueOrDefault("destination") ?? moved.Event.Payload["destinationZone"]);
+            }
+            // Keep the original copy/departure prefix, then fight for the last point.
+            var command = step < CopySteps ? Choose(prompt, random) : Finish(game.State, prompt, moves, random);
             var cold = await game.ActAndReadBack(prompt.PlayerId, command);
+            if (cold.Status != MatchStatuses.Finished)
+            {
+                var next = Assert.Single(cold.Seats.Keys.Select(game.PromptFor), p => p.Actionable);
+                Assert.Contains(next.EnabledActions(), a => a is not ("WAIT" or CommandTypes.Surrender));
+                // An accepted declaration can still loop on the same battle with one actionable seat.
+                if (command is DeclareBattleCommand declaration && declaration.BattlefieldId == cold.BattleState.BattlefieldObjectId)
+                    Assert.DoesNotContain(CommandTypes.DeclareBattle, next.EnabledActions());
+            }
             // Act restores the stored frame, retries the intent and verifies the complete replay.
             Assert.Equal(MatchStateHasher.Hash(game.State), MatchStateHasher.Hash(cold));
             foreach (var (player, view) in ResolutionResult.BuildSnapshots(game.State))
@@ -67,7 +93,7 @@ public sealed class TokenRecoveryWalkTests
             Assert.Equal(MatchStateHasher.HashValue(ResolutionResult.BuildSpectatorSnapshot(game.State)),
                 MatchStateHasher.HashValue(ResolutionResult.BuildSpectatorSnapshot(cold)));
             // Both observations must come from restored frames of the same incarnation, in order.
-            recoveredDeparture |= cold.DepartedTokensThisTurn?.Any(pair =>
+            recoveredDeparture |= step < CopySteps && cold.DepartedTokensThisTurn?.Any(pair =>
                 copies.TryGetValue(pair.Key, out var copy) && copy.Generation == pair.Value.Generation
                 && copy.Tick < pair.Value.DepartedTick && !cold.CardObjects.ContainsKey(pair.Key)) == true;
             foreach (var token in cold.CardObjects.Values.Where(c => c.TokenFactoryCardNo is not null
@@ -75,9 +101,46 @@ public sealed class TokenRecoveryWalkTests
                 copies.TryAdd(token.ObjectId, (token.ObjectGeneration, cold.Tick));
         }
         Assert.True(recoveredDeparture);
+        Assert.Equal(MatchStatuses.Finished, game.State.Status);
+        Assert.NotNull(game.State.WinnerPlayerId);
+        Assert.False(game.PromptFor("P1").Actionable);
+        Assert.False(game.PromptFor("P2").Actionable);
     }
 
-    private static GameCommand Choose(ActionPromptDto prompt, Random random)
+    internal static IEnumerable<MoveUnitCommand> Moves(ActionPromptDto prompt)
+    {
+        foreach (var action in (prompt.Candidates ?? []).Where(c => c.Enabled && c.Action == CommandTypes.MoveUnit))
+        {
+            var rows = (IEnumerable<IReadOnlyDictionary<string, object?>>)action.Metadata!["sourceRequirements"]!;
+            foreach (var row in rows.Where(r => r["composable"] is true))
+                foreach (var move in MovesFrom(row)) yield return move;
+        }
+    }
+
+    private static MoveUnitCommand[] MovesFrom(IReadOnlyDictionary<string, object?> row)
+        => ((IEnumerable<ActionPromptChoiceDto>)row["destinationChoices"]!).Select(place =>
+            new MoveUnitCommand((string)row["sourceObjectId"]!, (string)row["origin"]!, place.Id,
+                (IReadOnlyList<string>)row["requiredOptionalCosts"]!)).ToArray();
+
+    internal static GameCommand Finish(MatchState state, ActionPromptDto prompt, MoveUnitCommand[] moves, Random random)
+    {
+        var actions = prompt.EnabledActions();
+        if (actions.Contains(CommandTypes.PassPriority)) return new PassPriorityCommand();
+        if (actions.Contains(CommandTypes.PassFocus)) return new PassFocusCommand();
+        var battle = state.BattleState;
+        if (actions.Contains(CommandTypes.DeclareBattle))
+            return new DeclareBattleCommand(battle.BattlefieldObjectId!, battle.AttackerObjectIds,
+                battle.DefenderObjectIds, ["COMBAT_ASSIGNMENT"]);
+        if (actions.Contains(CommandTypes.AssignCombatDamage))
+            return new AssignCombatDamageCommand(battle.BattleId!, battle.BattlefieldObjectId!,
+                CombatTestDriver.Assignments(prompt));
+        var forward = moves.Where(m => m.Destination != "BASE").ToArray();
+        if (forward.Length != 0) return Pick(random, forward);
+        if (actions.Contains(CommandTypes.EndTurn)) return new EndTurnCommand();
+        return Choose(prompt, random);
+    }
+
+    internal static GameCommand Choose(ActionPromptDto prompt, Random random)
     {
         var actions = (prompt.Candidates ?? []).Where(c => c.Enabled).ToArray();
         var commands = new List<GameCommand>();
@@ -115,8 +178,8 @@ public sealed class TokenRecoveryWalkTests
                 }
                 if (action.Action == "MOVE_UNIT")
                 {
-                    var places = Choices("destinationChoices");
-                    if (places.Length > 0) commands.Add(new MoveUnitCommand(id, (string)row["origin"]!, Pick(random, places), []));
+                    var moves = MovesFrom(row);
+                    if (moves.Length > 0) commands.Add(Pick(random, moves));
                     continue;
                 }
                 if (action.Action == "PLAY_CARD" && row["sourceZone"] is "GRAVEYARD") continue;

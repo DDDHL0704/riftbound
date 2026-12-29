@@ -6,6 +6,7 @@ import { cardInfo, cardName, paymentChoiceLabel } from "../../game/cards";
 import { namePlayers } from "../../game/players";
 import type { Choice, GameObject } from "../../game/types";
 import { client } from "../../net/client";
+import { LenderBadge } from "./ActionMenu";
 import { barPlaces, choosePlace, strayClicks, thingsToPick, type Place } from "./barSpot";
 import type { PointedLink } from "./hooks";
 import { Coach, useFirstTip } from "../Guide";
@@ -17,6 +18,7 @@ import {
   legendReady,
   legendRuneChoices,
   neededPower,
+  nothingToTake,
   offeredCosts,
   payingRecycles,
   paymentLine,
@@ -267,7 +269,10 @@ export function PickBar({ pick, cardNo, step, choices, otherActions, onOtherActi
       <div className="pickbar__body">
         <p className="pickbar__title">
           <strong>{info?.name ?? cardName(cardNo)}</strong>
-          <span>{pick.action.label}</span>
+          <span>
+            {pick.action.label}
+            <LenderBadge action={pick.action} badges={badges} />
+          </span>
           {pickDetail(pick) && <em className="pickbar__detail">{pickDetail(pick)}</em>}
         </p>
         {!moving && (pick.action.steps.length > 1 || pick.step > 0) ? (
@@ -275,6 +280,7 @@ export function PickBar({ pick, cardNo, step, choices, otherActions, onOtherActi
         ) : (
           step && !moving && <p className="pickbar__hint">{step.label}</p>
         )}
+        {pick.action.staysOff && <p className="pickbar__hint">它现在是单位，付了费用也不会贴附</p>}
         {step ? (
           <>
             {moving && pick.group.length > 0 && <p className="pickbar__hint pickbar__hint--group">{pick.group.length + 1} 个单位一起移动</p>}
@@ -298,6 +304,8 @@ export function PickBar({ pick, cardNo, step, choices, otherActions, onOtherActi
                       {oid && badges.has(oid) && <span className="chip__badge">{badges.get(oid)}</span>}
                       {moving && moveFee(c.id) && <span className="chip__cost">{moveFee(c.id)}</span>}
                       {mana != null && <span className="chip__cost">{mana} 法力</span>}
+                      {/* 守门者马杜里: whether it would be moved there as things stand. Other reasons are not written for players. */}
+                      {pick.action.requirement?.targetScope === "enemy-controlled-battlefield" && c.reason && <span className="muted small">{c.reason}</span>}
                     </button>
                   );
                 })}
@@ -309,6 +317,7 @@ export function PickBar({ pick, cardNo, step, choices, otherActions, onOtherActi
                 {otherActions.map((a) => (
                   <button key={a.key} className="chip chip--quiet" onClick={() => onOtherAction(a)}>
                     {a.label}
+                    <LenderBadge action={a} badges={badges} />
                     {a.detail && <span className="chip__cost">{a.detail}</span>}
                   </button>
                 ))}
@@ -318,6 +327,7 @@ export function PickBar({ pick, cardNo, step, choices, otherActions, onOtherActi
         ) : (
           <>
             {pick.action.legends.length > 0 && <LegendPayment pick={pick} objects={objects} badges={badges} onLegend={onLegend} onLegendRune={onLegendRune} />}
+            {nothingToTake(pick) && <p className="pickbar__hint">没有能选的目标</p>}
             {payment && <p className={`pickbar__hint${payment.short ? " pickbar__hint--warn" : ""}`}>{payment.text}</p>}
             {tip && <Coach text="还要付符能：勾选下面的符文把它回收，每枚得 1 点它颜色的符能。" onClose={dismissTip} />}
             {pick.action.variablePower && (

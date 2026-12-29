@@ -56,7 +56,7 @@ public sealed class BattlefieldDamageOpeningTests
         Assert.Equal(2, damage[second]);
         Assert.Equal(1, damage[enemy]);
         Assert.DoesNotContain(inBase, damage.Keys);
-        await game.Replay();
+        await game.ReplayWithColdRestarts();
 
         string? SpellInHand() => game.State.PlayerZones["P1"].Hand.FirstOrDefault(id =>
             game.State.CardObjects[id].CardNo == spell);

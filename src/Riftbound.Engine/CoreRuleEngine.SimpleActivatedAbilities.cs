@@ -410,12 +410,12 @@ public sealed partial class CoreRuleEngine
                 : context.ConsumedSourceBoon is not null)
             || !ValidActivationAttribute(state, context, ability.SimpleEffect!.TargetsDeclaredAttribute)
             || !ValidExhaustedCostUnit(state, context.ExhaustedCostUnit, ability.SimpleEffect!.MovesToExhaustedCostUnit,
-                item.SourceObjectId, item.TargetObjectIds)
+                item.SourceObjectId, item.TargetObjectIds, context.AcquiredTick)
             || !SimpleActivationTargetCountValid(ability, item.TargetObjectIds.Count)
             || item.TargetObjectIds.Distinct().Count() != item.TargetObjectIds.Count
             || (item.TargetGenerations?.Count ?? 0) != (SimpleActivationTargetsPlayer(ability) ? 0 : item.TargetObjectIds.Count)
             || context.TargetTokenFactories is not null && context.TargetTokenFactories.Any(p => !item.TargetObjectIds.Contains(p.Key)
-                || !state.TokenHadType(p.Key, item.TargetGenerations!.GetValueOrDefault(p.Key, -1), p.Value,
+                || !state.HadType(p.Key, item.TargetGenerations!.GetValueOrDefault(p.Key, -1), p.Value,
                     ability.SimpleEffect!.EmpowersOtherEquipment ? CardObjectTags.EquipmentCard : CardObjectTags.UnitCard, context.AcquiredTick))
             || (SimpleActivationTargetsPlayer(ability)
                 ? item.TargetObjectIds.Any(id => !state.Seats.ContainsKey(id)
@@ -428,6 +428,8 @@ public sealed partial class CoreRuleEngine
         var expected = SimpleActivationStackItem(context, item.ControllerId, item.CardNo!, ability, item.TargetObjectIds)
             with { TargetGenerations = item.TargetGenerations, TokenEntryPlan = item.TokenEntryPlan,
                 DepartedTokenTargets = item.DepartedTokenTargets,
+                DeckPlaySequence = ability.SimpleEffect!.PlaysAllLinkedArmamentUnits && item.DeckPlaySequence?.Kind == EffectPermanentQueue
+                    ? item.DeckPlaySequence : null,
                 EffectPlayCompleted = allowMissingReturnTarget || ability.SimpleEffect!.BanishesSourceThenReplaysToBase
                     || ability.SimpleEffect.PlaysLinkedGraveyardExile || ability.SimpleEffect.PlaysAllLinkedArmamentUnits ? item.EffectPlayCompleted : false };
         return MatchStateHasher.HashValue(item) == MatchStateHasher.HashValue(expected)
@@ -458,8 +460,8 @@ public sealed partial class CoreRuleEngine
             && ceased.TokenFactoryCardNo == context.SourceTokenFactoryCardNo
             && ceased.SourceFaceRevision == context.SourceFaceRevision
             && (ability.SourceRequiredTag == CardObjectTags.UnitCard
-                ? state.WasUnitToken(context.Source.ObjectId, cardNo, context.Source.Generation, ceased.TokenFactoryCardNo, ceased.DepartedTick)
-                : state.TokenHadType(context.Source.ObjectId, context.Source.Generation, ceased.TokenFactoryCardNo, ability.SourceRequiredTag));
+                ? state.WasUnitToken(context.Source.ObjectId, cardNo, context.Source.Generation, ceased.TokenFactoryCardNo, ceased.DepartedTick, context.AcquiredTick)
+                : state.HadType(context.Source.ObjectId, context.Source.Generation, ceased.TokenFactoryCardNo, ability.SourceRequiredTag, context.AcquiredTick));
     }
 
     internal static bool ValidTranspositionMageEffectPlay(MatchState state, PendingEffectPlayState pending)

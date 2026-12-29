@@ -132,6 +132,7 @@ internal static partial class ActionPromptBuilder
         string playerId,
         CardBehaviorDefinition behavior,
         bool targetCountConditionApplies,
+        string? sourceObjectId,
         bool checkPayment = true)
     {
         if (CoreRuleEngine.IsDeferredDeckChoice(behavior) || CoreRuleEngine.HasIndependentPermanentTargets(behavior)) return 0;
@@ -151,6 +152,10 @@ internal static partial class ActionPromptBuilder
             return 1;
         }
 
+        if (behavior.RuneReadyCountIfShowcase > 0)
+            return CoreRuleEngine.ShowcaseTargetDefinition(behavior,
+                CoreRuleEngine.ShowcaseChoices(state, playerId, sourceObjectId, behavior).Count > 0).RequiredTargetCount;
+
         if (behavior.AnyNumberOfTargets) return CoreRuleEngine.AnyNumberTargetCount(state, playerId, behavior);
 
         if (!behavior.UsesFriendlyBattlefieldUnitCountAsMaxTargetCount)
@@ -161,6 +166,28 @@ internal static partial class ActionPromptBuilder
         return state.PlayerZones.TryGetValue(playerId, out var zones)
             ? zones.Battlefields.Count(objectId => state.CardObjects.ContainsKey(objectId))
             : 0;
+    }
+
+    // 355.14.c：按打出时的伤害量限制分摊人数。提供战力的友方单位另占一位。
+    private static Dictionary<string, int>? DistributionTargetLimits(MatchState state, string player,
+        CardBehaviorDefinition behavior, IReadOnlyList<ActionPromptChoiceDto>[] choices)
+    {
+        if (choices.Length == 0 || !behavior.AnyNumberOfTargets
+            || !behavior.DamageDistributionUsesFirstTargetMight && behavior.DamageDistributionAmount == 0) return null;
+
+        var sourceCount = behavior.DamageDistributionUsesFirstTargetMight ? 1 : 0;
+        // 缺少位置时无法证明与其他目标同场，只允许单选。
+        (string? Field, string? Single) Group(ActionPromptChoiceDto choice)
+            => state.ObjectLocations.TryGetValue(choice.Id, out var location) && location.Zone == "BATTLEFIELD"
+                && !string.IsNullOrWhiteSpace(location.BattlefieldObjectId)
+                    ? (location.BattlefieldObjectId, null) : (null, choice.Id);
+        var fields = behavior.TargetsShareBattlefield ? choices[0].ToLookup(Group) : null;
+        return choices[0].ToDictionary(c => c.Id, c =>
+        {
+            var available = fields is null ? choices.Length - sourceCount
+                : fields[Group(c)].Count();
+            return sourceCount + Math.Min(available, CoreRuleEngine.DistributedSpellDamage(state, player, behavior, [c.Id]));
+        }, StringComparer.Ordinal);
     }
 
     private static IReadOnlyList<ActionPromptChoiceDto> PromptFriendlyMainDeckLookTargetChoices(
@@ -188,8 +215,8 @@ internal static partial class ActionPromptBuilder
         IReadOnlyList<ActionPromptChoiceDto>[] Choices,
         IReadOnlyList<IReadOnlyList<string>> Selections,
         bool HasSelection,
-        int MaximumMana = 0,
-        IReadOnlyDictionary<string, string[]>? TargetObjectIdsByAdditionalCost = null);
+        IReadOnlyDictionary<string, string[]>? TargetObjectIdsByAdditionalCost = null,
+        IReadOnlyDictionary<string, object?>? TargetPayment = null, long MaximumWard = 0);
 
     private static PlayTargetOptions PlayCardTargets(MatchState state, string playerId,
         CardBehaviorDefinition behavior, string? sourceObjectId, bool firstOnly = false, bool checkPayment = true)
@@ -198,31 +225,11 @@ internal static partial class ActionPromptBuilder
         var key = new PromptPlayCostKey(playerId, sourceObjectId, behavior);
         if (cache is not null && cache.TryGetValue(key, out var cached)) return cached;
 
-        var runePool = state.RunePools.GetValueOrDefault(playerId) ?? RunePool.Empty;
-        IReadOnlyDictionary<string, int>? resources = null;
-        var maximumMana = 0;
-        bool Quote(IReadOnlyList<string> targets, int ward)
-        {
-            if (CoreRuleEngine.HasOptionalUnitPaymentSelection(behavior))
-                return AffordableOptionalSacrificePlayCosts(state, playerId, behavior, sourceObjectId,
-                    additionalPower: ward, targets: targets).Count > 0;
-
-            var mana = CoreRuleEngine.CalculatePlayManaCost(state, playerId, behavior,
-                targets: targets, sourceObjectId: sourceObjectId).Total;
-            mana = Math.Max(0, mana - CoreRuleEngine.AvailableOptionalPlayManaReduction(state, playerId, behavior));
-            // A discount on a different target must not hide the tap needed for this choice.
-            resources ??= PlayCardPaymentResourcePowerByTraitForBehavior(state, playerId, behavior, sourceObjectId);
-            if (!CanPayPlayPowerCosts(state, playerId, runePool, resources, behavior, ward, "",
-                    targets: targets, manaCost: mana,
-                    availableMana: PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId, requiredMana: mana)))
-                return false;
-            maximumMana = Math.Max(maximumMana, mana);
-            return true;
-        }
-
-        var result = BuildPlayCardTargets(state, playerId, behavior, sourceObjectId, checkPayment ? Quote : null, firstOnly);
-        if (firstOnly) return result;
-        result = result with { MaximumMana = maximumMana };
+        // 同一次提示还要投影候选，保留完整结果，避免在可用性检查后再算一次。
+        var result = BuildPlayCardTargets(state, playerId, behavior, sourceObjectId,
+            checkPayment ? (_, tax) => CanCoverMinimumPlayCost(state, playerId, behavior, sourceObjectId, ward: tax) : null,
+            firstOnly && cache is null);
+        if (firstOnly && cache is null) return result;
         cache?.Add(key, result);
         return result;
     }
@@ -278,11 +285,12 @@ internal static partial class ActionPromptBuilder
 
     private static PlayTargetOptions BuildPlayCardTargets(
         MatchState state, string playerId, CardBehaviorDefinition behavior, string? sourceObjectId,
-        Func<IReadOnlyList<string>, int, bool>? quote, bool firstOnly)
+        Func<IReadOnlyList<string>, int, bool>? quote, bool firstOnly,
+        Func<IReadOnlyList<string>, int, bool>? freeReveal = null)
     {
         var condition = PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
         var minTargetCount = PromptMinTargetCount(state, playerId, behavior, condition);
-        var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, condition, checkPayment: quote is not null);
+        var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, condition, sourceObjectId, checkPayment: quote is not null || freeReveal is not null);
         var count = firstOnly && behavior.AnyNumberOfTargets ? minTargetCount : maxTargetCount;
         var choices = PromptTargetChoicesByIndex(state, playerId, behavior, count, sourceObjectId);
         if (maxTargetCount < minTargetCount || choices.Take(minTargetCount).Any(row => row.Count == 0)
@@ -290,64 +298,43 @@ internal static partial class ActionPromptBuilder
                 .SelectMany(row => row).Select(choice => choice.Id).Distinct(StringComparer.Ordinal).Count() < minTargetCount)
             return new(choices, [], false);
 
-        // Unbounded groups are quoted on submission, never expanded into permutations.
-        if (behavior.AnyNumberOfTargets || maxTargetCount == 0) return new(choices, [], true);
-        // The sacrifice is a payment: without one the card is unaffordable, not short of a target.
-        if (quote is not null && behavior.RequiresTargetCostsAtMostDestroyedAdditionalCostUnit)
+        if (maxTargetCount == 0) return new(choices, [], true);
+        if ((quote is not null || freeReveal is not null) && behavior.RequiresTargetCostsAtMostDestroyedAdditionalCostUnit)
             return TargetsBySacrifice(state, playerId, behavior, choices, firstOnly);
+
+        var possible = choices.SelectMany(row => row).Select(c => c.Id).Distinct(StringComparer.Ordinal).ToArray();
+        var priced = quote is not null || freeReveal is not null;
+        var ward = !priced || behavior.IgnoresSpellshield ? null : CoreRuleEngine.SpellshieldByTarget(state, playerId, possible);
+        var hasDiscount = priced && CoreRuleEngine.HasTargetDependentPlayPayment(state, playerId, behavior, possible);
+        var maximumWard = (long)(ward?.Values.Select(cost => cost.Tax).DefaultIfEmpty().Max() ?? 0) * maxTargetCount;
+        var hasRelation = HasPlayCardTargetRelation(behavior);
+        var independent = behavior.AnyNumberOfTargets || !hasRelation && maxTargetCount >= 3 || behavior.TargetsShareLocation;
+        var payment = TargetPayment(state, playerId, behavior, possible, ward, hasDiscount);
+        if (!hasRelation && !hasDiscount && maximumWard == 0)
+            return new(choices, [], true, TargetPayment: payment, MaximumWard: maximumWard);
+
+        // 费用只按单个候选的下界过滤。保留位置、顺序等牌面关系，组合实价交给预览。
+        if (quote is not null || independent && freeReveal is not null)
+        {
+            var exempt = quote is not null && maximumWard > 0 && (ward!.Values.Any(cost => cost.IgnoresTax)
+                || OtherModeCanIgnoreWard(state, playerId, behavior, sourceObjectId));
+            var allowed = AffordableTargets(possible, ward, exempt, quote ?? freeReveal!, priceByTarget: freeReveal is not null && hasDiscount);
+            for (var i = 0; i < choices.Length; i++)
+                choices[i] = choices[i].Where(c => allowed.Contains(c.Id)).ToArray();
+        }
+        if (independent)
+        {
+            if (behavior.TargetsShareLocation && !behavior.AllowsRepeatedTargets)
+                LimitSharedLocationTargets(state, choices, minTargetCount);
+            return new(choices, [], choices.Take(minTargetCount).All(row => row.Count > 0), TargetPayment: payment, MaximumWard: maximumWard);
+        }
+
+        // 快捷翻开没有费用预览，只能给出确实免费的选择。
+        bool FreeToReveal(IReadOnlyList<string> ids)
+            => freeReveal is null || freeReveal(ids, ward is null || ids.Any(id => ward[id].IgnoresTax)
+                ? 0 : ids.Sum(id => ward[id].Tax));
         var choicesByIndex = choices.Select(row => row.Select(choice => choice.Id)
             .Distinct(StringComparer.Ordinal).ToArray()).ToArray();
-        var possibleTargets = choicesByIndex.SelectMany(row => row).Distinct(StringComparer.Ordinal).ToArray();
-        var hasRelation = HasPlayCardTargetRelation(behavior);
-        var independent = !hasRelation && maxTargetCount >= 3;
-        var targetDiscounts = quote is not null && CoreRuleEngine.HasTargetDependentPlayPayment(
-            state, playerId, behavior, possibleTargets);
-        var spellshieldByTarget = quote is null || behavior.IgnoresSpellshield
-            ? null : CoreRuleEngine.SpellshieldByTarget(state, playerId, possibleTargets);
-        if (!hasRelation && !targetDiscounts && spellshieldByTarget?.Values.Any(cost => cost.Tax > 0) != true)
-            return new(choices, [], true);
-
-        // All selections here share the same state, player and source. When
-        // no target changes the price except spellshield, quote once per tax.
-        Dictionary<int, bool>? paymentByWard = targetDiscounts ? null : new();
-
-        int TaxForSelection(IReadOnlyList<string> targets)
-        {
-            if (spellshieldByTarget is null)
-                return 0;
-
-            var total = 0;
-            foreach (var target in targets)
-            {
-                var (ignoresTax, tax) = spellshieldByTarget[target];
-                // A single target at a Ward-exempt battlefield suppresses the entire tax.
-                if (ignoresTax)
-                    return 0;
-                total += tax;
-            }
-
-            return total;
-        }
-
-        bool CanPay(IReadOnlyList<string> targets)
-        {
-            if (quote is null) return true;
-            var ward = TaxForSelection(targets);
-            if (paymentByWard is not null && paymentByWard.TryGetValue(ward, out var cached))
-                return cached;
-
-            var result = quote(targets, ward);
-            paymentByWard?.Add(ward, result);
-            return result;
-        }
-
-        if (independent || behavior.TargetsShareLocation)
-        {
-            if (quote is null) return new(choices, [], true);
-            return AffordableTargetChoices(state, playerId, behavior, choices, choicesByIndex, minTargetCount,
-                spellshieldByTarget, targetDiscounts, CanPay, firstOnly);
-        }
-
         var legalSelections = new List<IReadOnlyList<string>>();
         var hasGroupConstraint = CoreRuleEngine.HasTargetGroupConstraint(behavior);
         for (var targetCount = minTargetCount; targetCount <= maxTargetCount; targetCount++)
@@ -355,7 +342,7 @@ internal static partial class ActionPromptBuilder
             if (targetCount == 0)
             {
                 var emptySelection = Array.Empty<string>();
-                if (IsLegalPlayCardTargetCombination(state, playerId, behavior, emptySelection) && CanPay(emptySelection))
+                if (IsLegalPlayCardTargetCombination(state, playerId, behavior, emptySelection) && FreeToReveal(emptySelection))
                 {
                     legalSelections.Add(emptySelection);
                     if (firstOnly) break;
@@ -383,14 +370,14 @@ internal static partial class ActionPromptBuilder
                 choices[i] = choices[i].Where(choice => ids.Contains(choice.Id)).ToArray();
             }
         }
-        return new(choices, legalSelections, legalSelections.Count > 0);
+        return new(choices, legalSelections, legalSelections.Count > 0, TargetPayment: payment, MaximumWard: maximumWard);
 
         void BuildTargetSelections(int targetIndex, int targetCount, List<string> currentSelection)
         {
             if (targetIndex >= targetCount)
             {
                 var selection = currentSelection.ToArray();
-                if (IsLegalPlayCardTargetCombination(state, playerId, behavior, selection) && CanPay(selection))
+                if (IsLegalPlayCardTargetCombination(state, playerId, behavior, selection) && FreeToReveal(selection))
                 {
                     legalSelections.Add(selection);
                 }
@@ -852,10 +839,13 @@ internal static partial class ActionPromptBuilder
         return choices.Length == 0 ? null : choices;
     }
 
+    private static string ActivationChoiceId(ActivateAbilityPromptRequirement requirement)
+        => requirement.AbilityInstanceId is { } instance ? $"{requirement.AbilityId}:{instance}" : requirement.AbilityId;
+
     private static IReadOnlyList<ActionPromptChoiceDto>? ActivateAbilityModeChoices(MatchState state, string playerId)
     {
         var choices = ActivateAbilitySourceRequirements(state, playerId)
-            .GroupBy(requirement => requirement.AbilityInstanceId ?? requirement.AbilityId, StringComparer.Ordinal)
+            .GroupBy(ActivationChoiceId, StringComparer.Ordinal)
             .Select(group => new ActionPromptChoiceDto(
                 group.Key,
                 group.First().AbilityLabel,
@@ -950,7 +940,7 @@ internal static partial class ActionPromptBuilder
         MatchState state,
         string playerId)
     {
-        if (!string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
+        if (!CoreRuleEngine.IsBattlefieldTaskPhase(state)
             || !string.Equals(state.TimingState, TimingStates.NeutralOpen, StringComparison.Ordinal)
             || !string.Equals(state.ActivePlayerId, playerId, StringComparison.Ordinal)
             || state.StackItems.Count > 0
@@ -1149,33 +1139,61 @@ internal static partial class ActionPromptBuilder
         if (cache is not null && cache.TryGetValue(key, out var cached))
             return cached;
 
-        var canPay = EvaluatePromptPlayCosts(state, playerId, behavior, sourceObjectId);
+        var canPay = state.PendingEffectPlay is not null && behavior.PlaysSourceToBaseAsUnit
+            && AmbushInteractionSpecRules.HasAmbush(behavior.CardNo)
+            ? CoreRuleEngine.EffectPlayDestinations(state, playerId, behavior).Any(destination =>
+                EvaluatePromptPlayCosts(state, playerId, CoreRuleEngine.AmbushTimingBehavior(state, playerId, behavior, destination), sourceObjectId))
+            : EvaluatePromptPlayCosts(state, playerId, behavior, sourceObjectId);
+        // CN 445.2.c: keep the choice open for any legal resource action, without predicting its proceeds.
+        if (!canPay && CoreRuleEngine.IsQueuedEffectPlay(state.PendingEffectPlay) && !state.PendingEffectPlay!.IgnoreAllCosts)
+            canPay = CoreRuleEngine.EffectResourceActions.Any(action => BuildCandidate(state, playerId, action, true, "").Enabled);
         cache?.Add(key, canPay);
         return canPay;
     }
 
     private static bool EvaluatePromptPlayCosts(
         MatchState state, string playerId, CardBehaviorDefinition behavior, string sourceObjectId)
-    {
-        if (CoreRuleEngine.HasOptionalUnitPaymentSelection(behavior))
-            return AffordableOptionalSacrificePlayCosts(state, playerId, behavior, sourceObjectId).Count > 0;
+        => CanCoverMinimumPlayCost(state, playerId, behavior, sourceObjectId);
 
-        var minimumMana = PromptMinimumManaCost(state, playerId, behavior, sourceObjectId);
-        if (state.PendingEffectPlay is null
-            && PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId, requiredMana: minimumMana) < minimumMana)
+    // 下界只排除必然付不起的选择。横置后仍可回收，两个资源维度各自取最大可用量。
+    internal static bool CanCoverMinimumPlayCost(MatchState state, string playerId, CardBehaviorDefinition behavior,
+        string? source, int mana = 0, int power = 0, string trait = "", EchoCostRules.Cost? echo = null, int ward = 0)
+    {
+        if (CoreRuleEngine.EffectPlayIgnoresAllCosts(state, playerId)) return true;
+        var reduction = mana > 0 || power > 0 || echo is not null
+            ? CoreRuleEngine.AvailableComponentReduction(state, playerId, source) : 0;
+        var extraMana = Math.Max(0, mana - reduction);
+        var extraPower = Math.Max(0, power - reduction);
+        if (CoreRuleEngine.HasOptionalUnitPaymentSelection(behavior))
+            return AffordableOptionalSacrificePlayCosts(state, playerId, behavior, source,
+                extraMana, extraPower + ward, trait).Count > 0;
+
+        var minimumMana = PromptMinimumManaCost(state, playerId, behavior, source, extraMana);
+        var legends = PlayLegendPayments(state, playerId, behavior, source);
+        if ((state.PendingEffectPlay is null || legends.Count > 0 || CoreRuleEngine.IsQueuedEffectPlay(state.PendingEffectPlay))
+            && PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, source, requiredMana: minimumMana) < minimumMana)
             return false;
 
-        // A validated legend route may have made room for another recycle.
-        if (PlayLegendPayments(state, playerId, behavior, sourceObjectId).Count > 0) return true;
-        var cost = PrintedPowerCostRules.ForPlay(behavior);
-        if ((cost.Amount == 0 || cost.Traits.Count == 0) && !PromptPlayPowerIncreased(state, playerId, behavior))
+        var pool = state.RunePools.GetValueOrDefault(playerId, RunePool.Empty);
+        if (ward == 0 && extraPower == 0 && echo is null
+            && (legends.Count > 0 || PrintedPowerCostRules.ForPlay(behavior).Amount == 0
+                && CoreRuleEngine.SourceReplayPowerCost(state, playerId) == 0 && !PromptPlayPowerIncreased(state, playerId, behavior)))
             return true;
 
-        var pool = state.RunePools.GetValueOrDefault(playerId, RunePool.Empty);
-        var resources = PlayCardPaymentResourcePowerByTraitForBehavior(state, playerId, behavior, sourceObjectId);
-        // The source prompt precedes target selection. Keep plays whose legal targets can reduce the cost.
-        return CanPayPlayPowerCosts(state, playerId, pool, resources, behavior, 0, "", targets: [])
-            || CanPayPlayPowerCosts(state, playerId, pool, resources, behavior, 0, "");
+        var resources = PlayCardPaymentResourcePowerByTraitForBehavior(state, playerId, behavior, source);
+        var echoPower = echo is null ? 0 : echo.GenericPower + echo.TypedPower.Values.Sum()
+            + (echo.PrintedCardNo is { } card ? PrintedPowerCostRules.ForCard(card).Amount : 0);
+        var generic = ward + (string.IsNullOrEmpty(trait) ? extraPower : 0) + (echo?.GenericPower ?? 0);
+        var typed = echo?.TypedPower ?? (string.IsNullOrEmpty(trait) ? new Dictionary<string, int>()
+            : new Dictionary<string, int> { [trait] = extraPower });
+        bool CanPay(RunePaymentReachability wallet)
+            => CoreRuleEngine.CanReachPlayPowerCost(state, playerId, behavior, wallet,
+                generic + CoreRuleEngine.SourceReplayPowerCost(state, playerId), typed,
+                echo is null ? null : EchoCostRules.PrintedCosts([echo]), Math.Min(reduction, echoPower));
+        // 357.1：若必须用传奇产法力，只能用支付该传奇后剩下的符能支付这张牌。
+        var ordinary = legends.Count == 0 || AbilityAvailableManaWithRuneTaps(state, playerId, pool, ManaPaymentPurpose.PlayUnit) >= minimumMana;
+        return ordinary && CanPay(new(PaymentCostRules.PowerPoolForPurpose(pool, CoreRuleEngine.PowerPurposeForPlay(behavior)), resources))
+            || legends.Any(choice => CanPay(RemainingPower(choice, PowerPaymentPurpose.PlayUnit)));
     }
 
     private static bool PromptPlayPowerIncreased(MatchState state, string playerId, CardBehaviorDefinition behavior)
@@ -1190,94 +1208,9 @@ internal static partial class ActionPromptBuilder
         return increased;
     }
 
-    private static bool CanPayPlayPowerCosts(MatchState state, string playerId, RunePool pool, IReadOnlyDictionary<string, int> resources,
-        CardBehaviorDefinition behavior, int amount, string trait, int? maximumAdditionalPower = null, IReadOnlyList<string>? targets = null,
-        int? manaCost = null, int availableMana = int.MaxValue)
-    {
-        pool = PaymentCostRules.PowerPoolForPurpose(pool, CoreRuleEngine.PowerPurposeForPlay(behavior));
-        var extraTyped = string.IsNullOrWhiteSpace(trait) ? new Dictionary<string, int>()
-            : new Dictionary<string, int> { [trait] = amount };
-        var extraGeneric = (long)CoreRuleEngine.SourceReplayPowerCost(state, playerId)
-            + (string.IsNullOrWhiteSpace(trait) ? amount : 0);
-        if (extraGeneric > int.MaxValue) return false;
-        return CoreRuleEngine.CanReachPlayPowerCost(state, playerId, behavior,
-            new RunePaymentReachability(pool, resources, maximumAdditionalPower), (int)extraGeneric, extraTyped,
-            targets: targets, manaCost: manaCost, availableMana: availableMana);
-    }
-
-    private static bool CanPayHasteReadyCost(MatchState state, string playerId, RunePool pool,
-        IReadOnlyDictionary<string, int> resources, CardBehaviorDefinition behavior, string? source, string trait)
-    {
-        var mana = PromptMinimumManaCost(state, playerId, behavior, source, behavior.HasteReadyManaCost);
-        if (PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, source, requiredMana: mana) < mana)
-            return false;
-        // Check the extra power against the same wallet that supplied the mana.
-        return AbilityAvailableManaWithRuneTaps(state, playerId, pool, ManaPaymentPurpose.PlayUnit) >= mana
-                && CanPayPlayPowerCosts(state, playerId, pool, resources, behavior, behavior.HasteReadyPowerCost, trait)
-            || PlayLegendPayments(state, playerId, behavior, source).Any(c =>
-                CanPayPlayPowerCosts(state, playerId, c.RemainingPool, c.RemainingRunePower, behavior,
-                    behavior.HasteReadyPowerCost, trait, c.RemainingRuneCapacity));
-    }
-
-    private static bool CanPaySourceDrawOptionalPowerCost(
-        MatchState state,
-        string playerId,
-        RunePool runePool,
-        IReadOnlyDictionary<string, int> paymentResourcePowerByTrait,
-        CardBehaviorDefinition behavior)
-    {
-        if (behavior.SourceDrawAdditionalPowerCost <= 0
-            || behavior.SourceDrawCountIfOptionalPowerCostPaid <= 0)
-        {
-            return false;
-        }
-
-        var sourceDrawPowerTrait = RuneTrait.Normalize(behavior.SourceDrawAdditionalPowerTrait);
-        if (string.IsNullOrWhiteSpace(sourceDrawPowerTrait))
-        {
-            return false;
-        }
-
-        return CanPayPlayPowerCosts(state, playerId, runePool, paymentResourcePowerByTrait, behavior,
-            behavior.SourceDrawAdditionalPowerCost, sourceDrawPowerTrait);
-    }
-
     private static bool PromptTargetEffectAdditionalCostAvailable(
-        MatchState state,
-        string playerId,
-        CardBehaviorDefinition behavior)
-    {
-        var runePool = state.RunePools.TryGetValue(playerId, out var currentPool)
-            ? currentPool
-            : RunePool.Empty;
-        var paymentResourcePowerByTrait = PlayCardPaymentResourcePowerByTraitForBehavior(state, playerId, behavior);
-        return CanPromptTargetEffectAdditionalCost(
-            state,
-            playerId,
-            runePool,
-            paymentResourcePowerByTrait,
-            behavior,
-            null);
-    }
-
-    private static bool CanPayTargetEffectAdditionalPowerCost(
-        MatchState state,
-        string playerId,
-        RunePool runePool,
-        IReadOnlyDictionary<string, int> paymentResourcePowerByTrait,
-        CardBehaviorDefinition behavior)
-    {
-        var targetEffectPowerTrait = behavior.TargetEffectAdditionalPowerCost > 0
-            ? RuneTrait.Normalize(behavior.TargetEffectAdditionalPowerTrait)
-            : string.Empty;
-        if (behavior.TargetEffectAdditionalPowerCost > 0 && string.IsNullOrWhiteSpace(targetEffectPowerTrait))
-        {
-            return false;
-        }
-
-        return CanPayPlayPowerCosts(state, playerId, runePool, paymentResourcePowerByTrait, behavior,
-            behavior.TargetEffectAdditionalPowerCost, targetEffectPowerTrait);
-    }
+        MatchState state, string playerId, CardBehaviorDefinition behavior)
+        => CanPromptTargetEffectAdditionalCost(state, playerId, behavior, null);
 
     private static string TargetEffectAdditionalManaCostLabel(CardBehaviorDefinition behavior)
     {
@@ -1307,28 +1240,6 @@ internal static partial class ActionPromptBuilder
         return value > 0
             ? $"+{value}"
             : value.ToString(System.Globalization.CultureInfo.InvariantCulture);
-    }
-
-    private static bool CanPaySourceReadyOptionalCost(
-        MatchState state,
-        string playerId,
-        RunePool runePool,
-        IReadOnlyDictionary<string, int> paymentResourcePowerByTrait,
-        CardBehaviorDefinition behavior)
-    {
-        if (behavior.SourceReadyAdditionalPowerCost <= 0)
-        {
-            return false;
-        }
-
-        var sourceReadyTrait = RuneTrait.Normalize(behavior.SourceReadyAdditionalPowerTrait);
-        if (string.IsNullOrWhiteSpace(sourceReadyTrait))
-        {
-            return false;
-        }
-
-        return CanPayPlayPowerCosts(state, playerId, runePool, paymentResourcePowerByTrait, behavior,
-            behavior.SourceReadyAdditionalPowerCost, sourceReadyTrait);
     }
 
     private static bool CanPromptSourceReadyOptionalCost(
@@ -1361,41 +1272,6 @@ internal static partial class ActionPromptBuilder
             CardSourceReadyConditionKinds.ControllerPlayedSpellThisTurn => "本回合已打出过法术",
             _ => "可选额外费用"
         };
-    }
-
-    private static int PromptMaximumWardPower(MatchState state, string playerId, CardBehaviorDefinition behavior)
-    {
-        if (behavior.RequiredTargetCount <= 0 || behavior.PlaysSourceToBaseAsUnit || behavior.PlaysSourceToBaseAsEquipment
-            || behavior.IgnoresSpellshield) return 0;
-        var taxes = state.PlayerZones.Where(z => z.Key != playerId).SelectMany(z => z.Value.Base.Concat(z.Value.Battlefields))
-            .Distinct().Select(id => SpellshieldTaxPowerForTarget(state, playerId, id)).ToArray();
-        return Math.Max(taxes.Sum(), taxes.DefaultIfEmpty().Max() * behavior.RequiredTargetCount)
-            * (1 + EchoCostRules.Available(state, playerId, behavior).Count);
-    }
-
-    private static bool PlayCardBehaviorMayNeedPaymentResource(
-        MatchState state,
-        string playerId,
-        CardBehaviorDefinition behavior,
-        string? sourceObjectId = null)
-    {
-        return CoreRuleEngine.SourceReplayPowerCost(state, playerId) > 0
-            // 从背面打出时牌面费用已经免掉，也可能只剩战场或对手加的符能要付。
-            || PromptPlayPowerIncreased(state, playerId, behavior)
-            || PromptManaWithoutOptionalUnitPayment(state, playerId, behavior, sourceObjectId) > 0
-            || PromptMaximumWardPower(state, playerId, behavior) > 0
-            || PrintedPowerCostRules.ForPlay(behavior).Amount > 0
-            || EchoCostRules.Available(state, playerId, behavior).Any(cost => cost.GenericPower > 0
-                || cost.TypedPower.Count > 0 || cost.PrintedCardNo is not null)
-            || behavior.DamageAmountFromOptionalPowerCost
-            || behavior.SourceDrawAdditionalPowerCost > 0
-            || behavior.SourceReadyPowerModifierAdditionalPowerCost > 0
-            || behavior.OptionalPowerModifier is not null
-            || behavior.TargetEffectAdditionalPowerCost > 0
-            || behavior.HasteReadyPowerCost > 0
-            || CanPromptSourceReadyOptionalCost(state, playerId, behavior)
-            || PlayCardLuxSpellOnlyResourceChoicesForBehavior(state, playerId, behavior, sourceObjectId).Count > 0
-            || OptionalManaCostsThatMayBePaid(state, playerId, behavior, sourceObjectId).Any();
     }
 
     private static IReadOnlyList<ActionPromptChoiceDto> PlayCardLuxSpellOnlyResourceChoicesForBehavior(
@@ -1647,6 +1523,8 @@ internal static partial class ActionPromptBuilder
 
     private static IReadOnlyList<ActionPromptChoiceDto> PendingPaymentChoiceDtos(MatchState state, PendingPaymentState payment)
     {
+        if (CoreRuleEngine.GraveyardPlayConfirmationCard(state, payment) is not null)
+            return [new("PAY", "确认打出", payment.Reason), new("DECLINE", "放弃此效果")];
         return PendingPaymentSpendChoiceIds(payment)
             .Select(choiceId => choiceId.StartsWith(CoreRuleEngine.ReturnLocalUnitPaymentPrefix, StringComparison.Ordinal)
                 ? ReturnLocalUnitPaymentChoiceDto(state, payment, choiceId)

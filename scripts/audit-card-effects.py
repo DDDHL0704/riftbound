@@ -1866,13 +1866,16 @@ def friendly_token_attack_movement_route(card: dict, clause: dict, sources: Sour
         ('MatchRecovery.UnitEventTargets.cs', 'ValidateUnitEventTargetHistory', [
             'CurrentGameAcceptedEventBoundary(state, commands, events)', 'state.PendingRuleChoice?.Origin',
             'frame.PendingEffectPlay?.Parent', 'record.Sequence > boundary',
-            'if (item.TargetGenerations is null)', 'record.Tick <= frame.Tick',
+            'if (item.TargetGenerations is null || item.PermanentPlayTargetsPending && !paying)',
+            'payment.ResolvingStackItemId == item.StackItemId',
+            'payment.PaymentWindow is CoreRuleEngine.TriggerTargetCostWindow or CoreRuleEngine.TriggerCostWindow',
+            'var kind = paying ? "PAYMENT_WINDOW_OPENED" : "TRIGGER_CONFIRMED"', 'record.Tick <= frame.Tick',
             'record.Event.Kind is "PAYMENT_WINDOW_OPENED" or "TRIGGER_CONFIRMED"',
             'generations is not null', 'command.CompletedTick == record.Tick',
             'command.StartedEventSequence < record.Sequence', 'command.CompletedEventSequence >= record.Sequence',
             'targets.SequenceEqual(item.TargetObjectIds)',
             'MatchStateHasher.HashValue(generations) == MatchStateHasher.HashValue(item.TargetGenerations)',
-            'confirmations.Length != 1', 'command.Accepted', 'command.PlayerId == item.ControllerId',
+            'confirmations.Length != 1 || !commands.Any(command => command.Accepted',
             'command.CompletedTick == confirmations[0].Tick',
             'command.StartedEventSequence < confirmations[0].Sequence',
             'command.CompletedEventSequence >= confirmations[0].Sequence']),
@@ -2060,18 +2063,19 @@ def paid_power_unit_passive_route(card: dict, clause: dict, sources: Sources) ->
         ("CoreRuleEngine.cs", "ResolveFieldPowerStaticAuraBonus", ["ConditionalSourceUnitContributions(state, card).Sum(contribution => contribution.PowerDelta)"]),
         ("CoreRuleEngine.RuleDerivedKeywords.cs", "RecomputeConditionalRuleDerivedKeywords", [
             "ConditionalSourceUnitContributions(current, card).SelectMany(s => s.Keywords)"]),
-        ("CoreRuleEngine.cs", "CompleteTurnEnd", ["TurnNumber = state.TurnNumber + 1", "RunePools = ClearRunePools(state, resetPaidPower: true)"]),
+        ("CoreRuleEngine.cs", "ExpireTurnEffects", ["RunePools = ClearRunePools(state),"]),
+        ("CoreRuleEngine.cs", "PassTurn", ["TurnNumber = state.TurnNumber + 1", "RunePools = ClearRunePools(state, resetPaidPower: true)"]),
         ("CoreRuleEngine.cs", "ClearRunePools", ["bool resetPaidPower = false",
             "PaidPowerThisTurn = resetPaidPower ? 0", "state.RunePools.GetValueOrDefault(playerId, RunePool.Empty).PaidPowerThisTurn"]),
         ("CoreRuleEngine.TurnSequence.cs", "AdvanceTurnStartSequence", [
             "var pools = ClearRunePools(state).ToDictionary", "RunePools = pools"]),
         ("CoreRuleEngine.RuleChoiceCommits.cs", "CommitRuleChoiceResources", ["ApplyRuleChoiceResourceDifference(",
-            "return RecomputeRuleDerivedKeywords(next)"]),
+            "return RecomputeRuleDerivedKeywords(RecordDepartedTokenTargets(origin, next))"]),
         ("CoreRuleEngine.RuleChoiceCommits.cs", "ApplyRuleChoiceResourceDifference", [
             'path.EndsWith(".paidPowerThisTurn", StringComparison.Ordinal)', 'current?.GetValue<long>()',
             'return JsonValue.Create(count + delta)']),
         ("CoreRuleEngine.RuleChoiceCommits.cs", "CompleteRuleChoiceResourceEffects", [
-            "RecordMightyTransitions(context, completed, beforeMight);\n                completed = StampNewTriggerQueueTimes(context, completed)",
+            "RecordMightyTransitions(context, completed, beforeMight);\n            completed = StampNewTriggerQueueTimes(context, completed)",
             "new MightInstructionFrames(beforeMight!, after, AlreadyCaptured: true)"]),
         ("CoreRuleEngine.MightyTransitions.cs", "RecordMightyTransitions", [
             "if (step.AlreadyCaptured) previous = step.After", "Events = events"]),
@@ -2271,8 +2275,10 @@ def confirmed_spell_mana_alternative_route(card: dict, clause: dict, sources: So
             "receipt.Source != play.Source", "receipt.Mana != play.PaidMana",
             "receipt.TurnNumber != state.TurnNumber", 'Number(payment.Event, "mana") != play.PaidMana']),
         ("SpellManaPaymentHistoryRules.cs", "ValidConfirmationOrigin", [
-            "if (birth.Tick != play.Tick) return false", "IsOriginalPlay(completed, play, birth)",
+            'if (birth.Tick != play.Tick || play.PlayId != $"STACK-{play.Tick}-{play.Source.ObjectId}") return false',
+            "IsOriginalPlay(completed, play, birth)", "ReadCommand(completed) is not PayCostCommand { PaymentId: { } lastId }",
             "command.Accepted && command.CompletedTick < completed.CompletedTick",
+            'lastId.StartsWith($"REPLACEMENT:{command.StartedTick}:", StringComparison.Ordinal)', "origins.Length != 1",
             "IsOriginalPlay(command, play, birth)", "next.StartedTick != previous.CompletedTick",
             "next.StartedEventSequence != previous.CompletedEventSequence",
             "next.CommandType != CommandTypes.PayCost",
@@ -2283,7 +2289,6 @@ def confirmed_spell_mana_alternative_route(card: dict, clause: dict, sources: So
             "IsScenarioPreparation(completed, events)", "play.Tick > completed.StartedTick"]),
         ("SpellManaPaymentHistoryRules.cs", "IsOriginalPlay", [
             "command.PlayerId == play.PlayerId", "command.CompletedTick == command.StartedTick + 1",
-            'play.PlayId == $"STACK-{command.CompletedTick}-{play.Source.ObjectId}"',
             "command.CommandType == CommandTypes.PlayCard", "command.CommandType == CommandTypes.RevealCard",
             'Flag(birth.Event, "playedFromStandby")', "original.SourceObjectId == play.Source.ObjectId",
             "original.CardNo == play.CardNo"]),
@@ -3464,7 +3469,9 @@ def held_next_unit_ready_boon_route(card: dict, clause: dict, sources: Sources) 
             '"UNIT_EVENT_TURN_PLAY_GRANT_CREATED"', '"UNIT_EVENT_TURN_PLAY_GRANT_USED"',
             '"UNIT_EVENT_TURN_PLAY_SKILL_CAPTURED"', '"UNIT_EVENT_TURN_PLAY_SKILL_RETIRED"',
             'UnitEventTurnPlaySkills(before)', 'UnitEventTurnPlaySkills(result.State)']),
-        ('CoreRuleEngine.cs', 'ResolveCoreAsync', ['RecordUnitEventTurnPlayHistory(state,']),
+        ('CoreRuleEngine.cs', 'ResolveCoreAsync', ['CollectResolutionEffects(state, RecordContests(state, result, intent.PlayerId))']),
+        ('CoreRuleEngine.BattleResultContinuation.cs', 'CollectResolutionEffects', [
+            'collected = RecordUnitEventTurnPlayHistory(state, collected)', 'AdvanceEndStep(']),
         ('MatchRecovery.UnitEventTurnPlayGrants.cs', 'ValidateUnitEventTurnPlayHistory', [
             'CurrentGameAcceptedEventBoundary(state, commands, events)', 'state.PendingRuleChoice?.Origin',
             'command.Accepted', 'expectedGrants.SetEquals(', 'expectedUses.SetEquals(', 'expectedSkills.SetEquals(',
@@ -3486,8 +3493,9 @@ def held_next_unit_ready_boon_route(card: dict, clause: dict, sources: Sources) 
     collection = member('CoreRuleEngine.BattleResultContinuation.cs', 'CollectResolutionEffects')
     ready_grants = 'QueueTurnUnitPlayBoons(state, collected)'
     legacy_ordering = 'DeferCompanionPermanentPlayOrdering(state, collected)'
+    history = 'collected = RecordUnitEventTurnPlayHistory(state, collected)'
     exact = exact and ready_grants in collection and legacy_ordering in collection \
-        and collection.index(ready_grants) < collection.index(legacy_ordering)
+        and collection.index(ready_grants) < collection.index(legacy_ordering) < collection.index(history) < collection.index('AdvanceEndStep(')
     factory = member('CoreRuleEngine.UnitEventTurnPlayGrants.cs', 'ResolveUnitEventTurnPlayGrant')
     exact = exact and all(token not in factory for token in ['state.CardObjects[item.SourceObjectId]',
         'IsObjectOnField(', 'CombatMightSourceLocation('])
@@ -4200,11 +4208,13 @@ def armament_conditional_might_route(card: dict, clause: dict, sources: Sources)
                 'IsObjectOnField(result.State.PlayerZones, binding.ObjectId)', 'checked(prior.ObjectGeneration + 1)',
                 'payload.Remove(PrivateArmamentAttachmentTurn)',
                 'payload[ArmamentAttachmentTurnObjectKey] = MatchStateHasher.HashValue(binding with { Generation = generation })']),
-            ('CoreRuleEngine.cs', 'ApplyTurnEndCleanup', ['UntilEndOfTurnEffects = []']),
+            ('CoreRuleEngine.cs', 'ApplyTurnEndCleanup', ['UntilEndOfTurnEffects = objectState.UntilEndOfTurnEffects.Where(IsCardTurnHistory).ToArray()']),
+            ('CoreRuleEngine.cs', 'IsCardTurnHistory', ['marker is ArmamentAttachedThisTurn']),
+            ('CoreRuleEngine.cs', 'PassTurn', ['MovementCountThisTurn = 0, UntilEndOfTurnEffects = []']),
             ('MatchRecovery.cs', 'ValidateFrame', ['ValidateArmamentAttachmentTurnHistory(authoritativeState, ruleCommands, ruleEvents, errors)']),
             ('MatchRecovery.ArmamentConditionalMight.cs', 'ValidateArmamentAttachmentTurnHistory', [
                 'state.PendingRuleChoice?.Origin', 'CurrentGameAcceptedEventBoundary(frame, commands, events)',
-                'entry.Sequence > boundary && entry.Tick <= frame.Tick', '"TURN_END_CLEANUP_STARTED"',
+                'entry.Sequence > boundary && entry.Tick <= frame.Tick', '"TURN_PLAYER_ADVANCED"',
                 'attached.Clear()', 'entry.Event.Kind != "EQUIPMENT_ATTACHED"',
                 'command.Accepted && command.CompletedTick == entry.Tick',
                 'command.StartedEventSequence < entry.Sequence && command.CompletedEventSequence >= entry.Sequence',
@@ -4408,6 +4418,21 @@ def battlefield_unit_play_route(card: dict, clause: dict, sources: Sources) -> d
         if exact else result('missing', '缺少精确战场打出规格、独立确认响应或原始首次事件与对象连续性校验')
 
 
+# Only a revealed opponent hand has a separate all-cost waiver (not OPPONENT_REVEAL_PLAY).
+DECK_PLAY_WAIVER = (
+    'var revealed = definition.EffectPlaySourceZone == "OPPONENT_HAND" && chosen.OriginalBattlefield is { } field',
+    'IgnoreAllCosts: revealed is not null || definition.EffectPlayIgnoreAllCosts, RevealedHand: revealed)',
+)
+
+
+def effect_play_resource_prompts(sources: Sources) -> bool:
+    filename = 'CoreRuleEngine.EffectPlay.cs'
+    actions = executable_member(sources, filename, 'EffectResourceActions', field=True)
+    prompts = executable_member(sources, filename, 'BuildEffectPlayPrompts')
+    return ('[CommandTypes.LegendAct, CommandTypes.ActivateAbility, CommandTypes.TapRune, CommandTypes.RecycleRune]' in actions
+            and '[CommandTypes.PlayCard, .. EffectResourceActions, CommandTypes.Surrender]' in prompts)
+
+
 def deck_play_base_cost_waiver_route(card: dict, clause: dict, sources: Sources) -> dict | None:
     """Bind reveal/kill deck permissions to their exact base-only producer."""
     shape = (normalize(unparenthesize(clause['text'])), normalize(unparenthesize(clause['scope'])))
@@ -4443,15 +4468,16 @@ def deck_play_base_cost_waiver_route(card: dict, clause: dict, sources: Sources)
         'EffectPlayIgnoreBasePower: true', 'EffectPlayIgnoreAllCosts: false'))
     checks = [
         ('CoreRuleEngine.EffectPlay.cs', 'EffectPlayBehavior', ['behavior with { IgnorePrintedPowerCost = pending.IgnoreBasePower }']),
-        ('CoreRuleEngine.EffectPlay.cs', 'BuildEffectPlayPrompts', ['!p.IgnoreAllCosts', 'CommandTypes.RefusePlayPayment', 'CommandTypes.TapRune', 'CommandTypes.RecycleRune']),
+        ('CoreRuleEngine.EffectPlay.cs', 'BuildEffectPlayPrompts', ['!p.IgnoreAllCosts', 'CommandTypes.RefusePlayPayment', '.. EffectResourceActions']),
         ('CoreRuleEngine.EffectPlay.cs', 'ResolveEffectPlayCommand', ['return ResolveRefusePlayPayment(', 'if (command is TapRuneCommand tap) return ResolveTapRune(', 'if (command is RecycleRuneCommand recycle) return ResolveRecycleRune(']),
-        ('CoreRuleEngine.DeckPlaySequence.cs', 'DeckPlayPending', ['definition.EffectPlayIgnoreBaseMana', 'definition.EffectPlayIgnoreBasePower', 'IgnoreAllCosts: definition.EffectPlayIgnoreAllCosts)']),
+        ('CoreRuleEngine.DeckPlaySequence.cs', 'DeckPlayPending', ['definition.EffectPlayIgnoreBaseMana', 'definition.EffectPlayIgnoreBasePower', *DECK_PLAY_WAIVER]),
         ('CoreRuleEngine.DeckPlaySequence.cs', 'ValidDeckPlayPending', ['var expected = DeckPlayPending(pending.Parent, c);', 'pending.IgnoreBaseMana == expected.IgnoreBaseMana', 'pending.IgnoreBasePower == expected.IgnoreBasePower', 'pending.IgnoreAllCosts == expected.IgnoreAllCosts']),
         ('CoreRuleEngine.RefusedPlayPayment.cs', 'ResolveRefusePlayPayment', ['TryBuildPlayCardPlan(', 'plan.TotalManaCost == 0 && plan.TotalPowerCost == 0', 'return FinishEffectPlay(']),
         ('CoreRuleEngine.EndStep.cs', 'ResolveEndAbility', ['TryGetEffectPlayDefinition(item, out var definition); return BeginDeckPlaySequence(state, item, definition);'])
         if end else ('CoreRuleEngine.DestroyDeckPlay.cs', 'ResolveDestroyDeckPlay', ['TryGetEffectPlayDefinition(item, out var definition);', 'BeginDeckPlaySequence(state, item, definition)'])]
     exact = exact and all(all(fragment in executable_member(sources, filename, member) for fragment in fragments)
                           for filename, member, fragments in checks)
+    exact = exact and effect_play_resource_prompts(sources)
     mana = sources.files.get('src/Riftbound.Engine/CoreRuleEngine.PlayManaCost.cs', '')
     exact = exact and 'effect?.IgnoreBaseMana == true' in mana
     if not exact:
@@ -4495,7 +4521,9 @@ def base_cost_effect_play_route(card: dict, clause: dict, sources: Sources) -> d
         "CoreRuleEngine.cs": ["EffectPlayBehavior(state, intent.PlayerId, behavior)"],
         "CoreRuleEngine.PlayManaCost.cs": ["effect?.IgnoreBaseMana == true"],
         "CoreRuleEngine.EffectPlay.cs": [
-            "} : behavior with { IgnorePrintedPowerCost = pending.IgnoreBasePower } : behavior;",
+            "} : pending.Parent.HighCostPlayObserver is { PlayConfirmed: true } observer\n"
+            "                ? behavior with { AppliedSelfGraveyardPlay = GraveyardAlternativeCost(observer.CardNo) }\n"
+            "                : behavior with { IgnorePrintedPowerCost = pending.IgnoreBasePower } : behavior;",
             "if (pending.IgnoreAllCosts) return RejectWithCorePrompts(",
             "if (command is TapRuneCommand tap) return ResolveTapRune(state, intent, tap);",
             "if (command is RecycleRuneCommand recycle) return ResolveRecycleRune(state, intent, recycle);"]}
@@ -4517,7 +4545,7 @@ def base_cost_effect_play_route(card: dict, clause: dict, sources: Sources) -> d
             return result("review", "基础费用豁免的规格或执行消费者不完整")
         add("CoreRuleEngine.cs", "return BeginDeckPlaySequence(state, stackItem, behavior);")
         add("CoreRuleEngine.DeckPlaySequence.cs",
-            'IgnoreAllCosts: definition.EffectPlayIgnoreAllCosts)',
+            *DECK_PLAY_WAIVER,
             'c.Kind is "OPPONENT_REVEAL_PLAY" or "EACH_PLAYER_LOOK_PLAY" || definition.EffectPlayIgnoreBaseMana',
             'c.Kind == "OPPONENT_REVEAL_PLAY" || definition.EffectPlayIgnoreBasePower',
             'var expected = DeckPlayPending(pending.Parent, c);',
@@ -4815,8 +4843,8 @@ def standby_hand_base_cost_waiver_route(card: dict, clause: dict, sources: Sourc
     exact = exact and all(marker in mana for marker in ["effect?.IgnoreBaseMana == true", "additionalMana", "+ increase + spellIncrease"])
     prompts = member("CoreRuleEngine.EffectPlay.cs", "BuildEffectPlayPrompts")
     command = member("CoreRuleEngine.EffectPlay.cs", "ResolveEffectPlayCommand")
-    exact = exact and all(marker in prompts for marker in ["!p.IgnoreAllCosts", "CommandTypes.RefusePlayPayment",
-        "CommandTypes.TapRune", "CommandTypes.RecycleRune"])
+    exact = exact and effect_play_resource_prompts(sources) and all(marker in prompts for marker in [
+        "!p.IgnoreAllCosts", "CommandTypes.RefusePlayPayment"])
     exact = exact and all(marker in command for marker in ["ResolveRefusePlayPayment(state, intent, pending, refusal)",
         "ResolvePlayCard(playState, intent, play)", "ResolveTapRune(state, intent, tap)", "ResolveRecycleRune(state, intent, recycle)"])
     refused = member("CoreRuleEngine.RefusedPlayPayment.cs", "ResolveRefusePlayPayment")

@@ -211,7 +211,8 @@ internal static class BorrowedExhaustRules
         foreach (var borrower in AttachedRuleTextRules.Instances(state, source).Where(i => Inherits(i.CardNo)))
         foreach (var donor in state.CardObjects.Values.OrderBy(c => c.ObjectId, StringComparer.Ordinal))
         {
-            if (donor.ObjectId == source.ObjectId || donor.ControllerId != player || donor.IsFaceDown
+            // CN 185.1.a: an Image keeps its token identity even when its face is a unit card.
+            if (donor.ObjectId == source.ObjectId || donor.ControllerId != player || donor.IsFaceDown || TokenObjectRules.IsToken(donor)
                 || !AttachedRuleTextRules.Field(state, donor.ObjectId)
                     && !state.PlayerZones.GetValueOrDefault(player, PlayerZones.Empty).LegendZone.Contains(donor.ObjectId)) continue;
             if (!Cards.Value.TryGetValue(AttachedRuleTextRules.Face(donor) ?? "", out var printed)
@@ -288,7 +289,7 @@ internal static class BorrowedExhaustRules
                 || battlefield.ObjectGeneration < field.Generation
                 || !battlefield.Tags.Contains(P6TokenFactoryCatalog.BattlefieldCardTag))
             || !CoreRuleEngine.ValidExhaustedCostUnit(state, c.ExhaustedCostUnit, spec.MovesToExhaustedCostUnit,
-                item.SourceObjectId, item.TargetObjectIds)
+                item.SourceObjectId, item.TargetObjectIds, c.AcquiredTick)
             || item.InsightContext is not null || item.InsightCompleted && spec.Kind != "INSIGHT_DRAW_EXPERIENCE"
             || item.EffectPlayCompleted && spec.Kind is not ("RETURN_UNIT_FREE_PLAY" or "DESTROY_DECK_PLAY")
             || (spec.Kind == "DESTROY_DECK_PLAY") != (item.DestroyDeckPlay is not null)

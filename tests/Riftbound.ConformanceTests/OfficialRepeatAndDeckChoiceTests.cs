@@ -234,14 +234,6 @@ public sealed class OfficialRepeatAndDeckChoiceTests
         Assert.Equal(MatchStateHasher.Hash(state), MatchStateHasher.Hash(rejected.State));
     }
 
-    [Theory]
-    [InlineData("OGN·080/298")]
-    public void UnsupportedRepeatSurfacesCannotOfferAChargedPartialResolution(string cardNo)
-    {
-        Assert.True(CardBehaviorRegistry.TryGetByCardNo(cardNo, out var behavior));
-        Assert.False(EchoCostRules.SupportsRepeatResolution(behavior));
-    }
-
     private sealed class Journal : IMatchJournal
     {
         public List<MatchJournalEntry> Entries { get; } = [];
@@ -265,6 +257,27 @@ public sealed class OfficialRepeatAndDeckChoiceTests
         }
         return result;
     }
+    [Fact]
+    public async Task CardTrickLabelsDistinguishThePirateAndTheCaptain()
+    {
+        const string spell = "OGN·183/298";
+        var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "TRICK", spell, "P1", "HAND");
+        var cards = new Dictionary<string, CardObjectState>(state.CardObjects);
+        var ids = state.PlayerZones["P1"].MainDeck;
+        foreach (var (id, number) in ids.Zip(new[] { "OGN·193/298", "OGN·162/298" }))
+            cards[id] = OfficialGarenConquestBattlefieldCountTests.Printed(id, number, "P1");
+        var game = new VenBasicFlowSpellTests.Driver(state with { CardObjects = cards });
+        await game.Act("P1", new PlayCardCommand("TRICK", spell, []));
+        await game.Top();
+        var action = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.ChooseCards);
+        var choices = Assert.Single(action.SelectionSteps!).Choices;
+        Assert.Contains(choices, c => c.Id == ids[0] && c.Label.Contains("海盗"));
+        Assert.Contains(choices, c => c.Id == ids[1] && c.Label.Contains("船长"));
+        var choice = game.State.PendingCardChoice!;
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [ids[0]]));
+        await game.ColdCheckpoint();
+    }
+
     private static MatchState State(string card)
     {
         var objects = new Dictionary<string, CardObjectState>

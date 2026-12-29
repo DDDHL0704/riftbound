@@ -47,6 +47,29 @@ public sealed class WellspringReflexiveRecastTests
     }
 
     [Fact]
+    public async Task RefusingSpellshieldOnReplayLeavesTheResolvedSpellInItsGraveyardGeneration()
+    {
+        // The Poro gains Spellshield when it enters play.
+        var state = RadGearTestPosition.Put(Position(), "PORO", "OGN·013/298", "P2", "HAND");
+        var opponent = new Driver(state with { TurnPlayerId = "P2", ActivePlayerId = "P2" });
+        await opponent.Act("P2", new PlayCardCommand("PORO", "OGN·013/298", []));
+        Assert.Contains(CardObjectTags.Spellshield, opponent.State.CardObjects["PORO"].Tags);
+        var game = new Driver(RadUnitEffectTestFixture.Place(state with { CardObjects = opponent.State.CardObjects },
+            "PORO", "P2", "BATTLEFIELD", "OTHER"));
+        await Cast(game);
+        var original = game.State.CardObjects["WELLSPRING-CARD"];
+        await Pay(game);
+        await game.Top();
+        await game.Act("P1", new RefusePlayPaymentCommand("WELLSPRING-CARD", Spell, ["PORO"]));
+        Assert.Null(game.State.PendingEffectPlay);
+        Assert.Contains("WELLSPRING-CARD", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Equal(original.ObjectGeneration, game.State.CardObjects["WELLSPRING-CARD"].ObjectGeneration);
+        Assert.Contains("PORO", game.State.PlayerZones["P2"].Battlefields);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task TheOfficialHourglassRecallCaseStillEarnsTheOptionalReflexiveReplay()
     {
         var state = RadGearTestPosition.Put(Position(), "HOURGLASS", "OGN·077/298", "P2", "BASE");

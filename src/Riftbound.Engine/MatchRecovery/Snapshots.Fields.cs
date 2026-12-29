@@ -193,7 +193,7 @@ public static partial class MatchRecoveryValidator
     }
 
     private static IReadOnlyDictionary<string, IReadOnlySet<string>>? BuildSnapshotRequiredBattlefieldTaskKindsByBattlefield(
-        SnapshotDto snapshot)
+        SnapshotDto snapshot, MatchState? authoritativeState)
     {
         if (snapshot.Lanes is null
             || !TryReadObjectList(snapshot.Lanes, "battlefields", out var battlefieldPayloads))
@@ -221,14 +221,19 @@ public static partial class MatchRecoveryValidator
             }
 
             taskKinds.Add("START_SPELL_DUEL");
-            // Taking an undefended enemy-controlled battlefield still opens a
-            // spell duel, but there is no battle task with only one occupying side.
-            // Missing participant evidence remains subject to the strict check.
-            var singleOccupyingSide = TryReadObjectStringList(battlefieldPayload, "occupantControllerIds", out var occupants)
-                && occupants.Count > 0
+            // CN 190.3.b: only the server can establish that the last unit left an ongoing duel.
+            var field = authoritativeState?.BattlefieldStates.GetValueOrDefault(normalizedBattlefieldObjectId);
+            var noOpposition = field?.OccupantControllerIds.Count is not > 1
+                && TryReadObjectStringList(battlefieldPayload, "occupantControllerIds", out var occupants)
                 && occupants.All(id => !string.IsNullOrWhiteSpace(id))
-                && occupants.Select(id => id.Trim()).Distinct(StringComparer.Ordinal).Count() == 1;
-            if (!singleOccupyingSide) taskKinds.Add("START_BATTLE");
+                && (occupants.Count > 0 ? occupants.Select(id => id.Trim()).Distinct(StringComparer.Ordinal).Count() == 1
+                    : TryReadObjectStringList(battlefieldPayload, "occupantObjectIds", out var units) && units.Count == 0
+                        && TryReadObjectValue(snapshot.Timing, "spellDuel", out var duel)
+                        && TryReadObjectBool(duel, "isActive", out var active) && active
+                        && TryReadObjectString(duel, "battlefieldObjectId", out var id) && id == normalizedBattlefieldObjectId
+                        && field is { OccupantObjectIds.Count: 0 } && authoritativeState is not null
+                        && BattlefieldTaskMarkers.ActiveSpellDuelBattlefieldId(authoritativeState) == normalizedBattlefieldObjectId);
+            if (!noOpposition) taskKinds.Add("START_BATTLE");
         }
 
         return taskKindsByBattlefield.ToDictionary(
@@ -1346,6 +1351,8 @@ public static partial class MatchRecoveryValidator
                 payloadLabel,
                 "effective power",
                 errors);
+            ValidateSnapshotPayloadOptionalNonNegativeIntValue(
+                objectPayload, "combatDamage", payloadLabel, "combat damage", errors);
             ValidateSnapshotPayloadOptionalIntValue(
                 objectPayload,
                 "untilEndOfTurnPowerModifier",

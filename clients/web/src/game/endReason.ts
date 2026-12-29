@@ -16,10 +16,14 @@ const LOST_BY: Record<string, string> = {
   TOURNAMENT_DISCONNECT: "掉线太久",
 };
 
+/** Where a card goes back to that an effect did not play after all. */
+const BACK_TO: Record<string, string> = { HAND: "手牌", GRAVEYARD: "废牌堆", BANISHED: "放逐区" };
+
 /**
  * The record's line for an event: the server's words, except for a loss that was given. There the server speaks to the
  * winner ("对手被判整场负") and everyone reads it, so the line names who lost, and how where the event says it: a
- * replay's and a watched game's do not. A card played from the graveyard goes unnamed in the server's words too.
+ * replay's and a watched game's do not. A card played from the graveyard goes unnamed in the server's words too, and so
+ * does one that an effect has had chosen, which both players see (CN 354.3).
  */
 export function recordLine(e: GameEvent) {
   if (e.kind === "CARD_PLAYED_FROM_GRAVEYARD") {
@@ -27,6 +31,15 @@ export function recordLine(e: GameEvent) {
     const no = playedCardNo ?? e.objectRefs?.find((r) => r.objectId === targetObjectId)?.cardNo;
     if (playerId && no) return `${playerId} 从废牌堆打出「${cardName(String(no))}」`;
   }
+  // The skill of its own that 狂野钩爪 makes waits on the chain too, but only a card to play has a place in the order.
+  if (e.kind === "STACK_ITEM_PENDING" && e.payload.orderIndex != null) return `${e.payload.controllerId} 将打出「${cardName(String(e.payload.cardNo))}」`;
+  if (e.kind === "EFFECT_PLAY_RETURNED") {
+    // Back in the other player's hand, it has no number any more.
+    const { cardNo, destinationZone } = e.payload;
+    return `${cardNo ? `「${cardName(String(cardNo))}」` : "一张牌"}没有打出，回到${BACK_TO[String(destinationZone)] ?? "原处"}`;
+  }
+  // Both players pick in turn, so the line says whose pick it is.
+  if (e.kind === "RULE_CHOICE_SELECTED") return `${e.payload.playerId} 选择了「${e.payload.cardName}」`;
   const { loserPlayerId, reason } = e.payload ?? {};
   if (e.kind !== "MATCH_WON" || !loserPlayerId) return e.description;
   const lostBy = LOST_BY[String(reason)];

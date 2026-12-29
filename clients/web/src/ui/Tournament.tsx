@@ -47,8 +47,8 @@ function useLeft(iso: string | null | undefined) {
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
-/** The room this player is due in: who against, the time left to arrive, and the way in. */
-export function TournamentCall({ target, disabled, className = "" }: { target: TournamentMatchTarget; disabled?: boolean; className?: string }) {
+/** The room this player is due in: who against, the time left to arrive, and the way in. `onLost`: it cannot be opened any more. */
+export function TournamentCall({ target, disabled, className = "", onLost }: { target: TournamentMatchTarget; disabled?: boolean; className?: string; onLost?: () => void }) {
   const left = useLeft(target.arrivalDeadline);
   return (
     <div className={`tcall ${className}`}>
@@ -57,56 +57,69 @@ export function TournamentCall({ target, disabled, className = "" }: { target: T
         对手 <b>{target.opponent ? <Name handle={target.opponent} /> : "—"}</b>
       </span>
       {left !== null && <span className={`tcall__left${left < 120 ? " is-late" : ""}`}>{left > 0 ? `${clock(left)} 内进房` : "到场时间已过"}</span>}
-      <button className="btn btn--primary btn--small" disabled={disabled} onClick={() => void client.joinTournamentMatch(target)}>
+      <button className="btn btn--primary btn--small" disabled={disabled} onClick={() => void client.joinTournamentMatch(target).then((code) => code === "TOURNAMENT_RECOVERY_INCONSISTENT" && onLost?.())}>
         进入对局
       </button>
     </div>
   );
 }
 
+/**
+ * The tournaments the lobby shows: open and running ones, then the three latest finished, whose standings stay worth a
+ * look. A called-off tournament leaves the list. Read again on every notice, several at once only once, and after a
+ * dropped connection, which misses them.
+ */
+export function useTournaments() {
+  const [list, setList] = useState<TournamentSummary[]>([]);
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const read = () => void client.lobbyTournaments(3).then((all) => alive && all && setList(all));
+    read();
+    const off = client.onTournament(() => {
+      clearTimeout(timer);
+      timer = setTimeout(read, 200);
+    });
+    const offSignedIn = client.onSignedIn(read);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+      off();
+      offSignedIn();
+    };
+  }, []);
+  return list;
+}
+
 /** The lobby tray's 小比赛 panel: tournaments as a wall of cards, and a card that starts one. */
 export function TournamentTray({
   hidden,
   disabled,
+  list,
   deck,
   online,
   onOpen,
 }: {
   hidden: boolean;
   disabled: boolean;
+  list: TournamentSummary[];
   /** The lobby's chosen deck, entered with when it is one of this account's own and fits the tournament. */
   deck?: PreconstructedDeck;
   online: OnlinePlayer[] | null;
   onOpen: (id: string) => void;
 }) {
-  const [list, setList] = useState<TournamentSummary[]>([]);
-  // Who entered and what this player may do, for the tournaments taking entries.
+  // Who entered and what this player may do, for the tournaments taking entries; each is read again when it changes.
   const [details, setDetails] = useState<Record<string, TournamentDetail>>({});
   const [busy, setBusy] = useState<string | null>(null);
 
   useEffect(() => {
     if (hidden) return;
-    let alive = true;
-    const detail = (id: string) => void client.getTournament(id).then((d) => alive && d && setDetails((all) => ({ ...all, [id]: d })));
-    const read = (changed?: string) =>
-      void client.listTournaments().then((r) => {
-        if (!alive || !r) return;
-        // Open and running ones, then the three latest finished, whose standings stay worth a look. A called-off
-        // tournament leaves the list.
-        const shown = [...r.tournaments.filter((t) => t.status === "Registration" || t.status === "Running"), ...r.tournaments.filter((t) => t.status === "Finished").slice(0, 3)];
-        setList(shown);
-        shown
-          .filter((t) => t.status === "Registration" && (!changed || t.id === changed))
-          .slice(0, OPEN_DETAILS)
-          .forEach((t) => detail(t.id));
-      });
-    read();
-    const off = client.onTournament((summary) => read(summary.id));
-    return () => {
-      alive = false;
-      off();
-    };
-  }, [hidden]);
+    list
+      .filter((t) => t.status === "Registration")
+      .slice(0, OPEN_DETAILS)
+      .filter((t) => details[t.id]?.tournament.version !== t.version)
+      .forEach(({ id }) => void client.getTournament(id).then((d) => d && setDetails((all) => ({ ...all, [id]: d }))));
+  }, [hidden, list]);
 
   const act = async (id: string, call: () => Promise<unknown>) => {
     setBusy(id);

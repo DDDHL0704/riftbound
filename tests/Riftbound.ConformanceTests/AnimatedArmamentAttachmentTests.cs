@@ -9,6 +9,7 @@ public sealed class AnimatedArmamentAttachmentTests
 {
     [Theory]
     [InlineData("ASSEMBLE")]
+    [InlineData("SELF")]
     [InlineData("SPELL")]
     public async Task AnAnimatedArmamentCanActivateEquipButCannotAttachThroughAnySharedRoute(string route)
     {
@@ -34,11 +35,19 @@ public sealed class AnimatedArmamentAttachmentTests
         var before = g.State.RunePools["P1"];
         var attachments = g.Events().Count(e => e.Event.Kind == "EQUIPMENT_ATTACHED");
         var draws = g.Events().Count(e => e.Event.Kind == "CARD_DRAWN");
-        if (route == "ASSEMBLE")
+        if (route is "ASSEMBLE" or "SELF")
         {
-            await g.Act("P1", new AssembleEquipmentCommand("UNIT", "ALLY", ["ASSEMBLE_RED"]));
+            var target = route == "SELF" ? "UNIT" : "ALLY";
+            var prompt = Assert.Single(g.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.AssembleEquipment && c.Enabled);
+            var rows = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(prompt.Metadata!["sourceRequirements"]);
+            var own = Assert.Single(rows, row => Equals(row["sourceObjectId"], "UNIT"));
+            Assert.Contains(Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(own["targetChoices"]), choice => choice.Id == target);
+            await g.Act("P1", new AssembleEquipmentCommand("UNIT", target, ["ASSEMBLE_RED"]));
             Assert.Equal(before.TotalPower - 1, g.State.RunePools["P1"].TotalPower);
-            Assert.NotNull(Assert.Single(g.State.StackItems).Equip);
+            var item = Assert.Single(g.State.StackItems);
+            Assert.NotNull(item.Equip);
+            Assert.Equal(target, Assert.Single(item.TargetObjectIds));
+            Assert.Equal("P1", g.State.PriorityPlayerId);
         }
         else
         {
@@ -55,6 +64,7 @@ public sealed class AnimatedArmamentAttachmentTests
         Assert.Equal(attachments, g.Events().Count(e => e.Event.Kind == "EQUIPMENT_ATTACHED"));
         Assert.Equal(draws + (route == "SPELL" ? 1 : 0), g.Events().Count(e => e.Event.Kind == "CARD_DRAWN"));
         Assert.Empty(g.State.StackItems);
+        await g.Replay();
     }
 
     internal static MatchState WithMainPhaseResources(MatchState initial)

@@ -20,6 +20,10 @@ public sealed partial class MatchSession
     // Rooms written before answers could cross hold refusals that would be accepted now. They stay refused.
     internal bool ReplayingExpiredPrompt { get; set; }
 
+    // A repeat READY records a receipt but must not expire the player's outstanding UNREADY prompt.
+    private static bool CountsAsOwnStep(string commandType, long startedSequence, long completedSequence) =>
+        commandType != CommandTypes.Ready || completedSequence > startedSequence;
+
     private void NoteOwnStep(string commandType, string playerId, long tick)
     {
         // A ruling ends the game for both, so neither may answer for the game before it.
@@ -215,9 +219,17 @@ public sealed partial class MatchSession
         string playerId,
         GameCommand command,
         JsonElement? rawCommand,
-        out ResolutionResult rejection)
+        out ResolutionResult rejection,
+        bool replayAcceptedCommand = false)
     {
         rejection = default!;
+        if (ActionPromptBuilder.IsPrematureTriggerResource(state, command.CmdType))
+        {
+            // Older logs can contain an accepted resource action here. Replay it through the original resolver.
+            if (replayAcceptedCommand) return false;
+            rejection = ResolutionResult.Rejected(state, "请先确认触发技能的目标，再支付费用。", ErrorCodes.PhaseNotAllowed);
+            return true;
+        }
         if (rawCommand is not { ValueKind: JsonValueKind.Object } raw)
         {
             return false;
@@ -350,13 +362,15 @@ public sealed partial class MatchSession
             : [currentPrompt, implementedPrompt];
     }
 
-    private static bool IsOrdinaryMainOpenPromptState(MatchState state, string playerId)
+    internal static bool IsOrdinaryMainOpenPromptState(MatchState state, string playerId)
     {
         return string.Equals(state.Status, MatchStatuses.InProgress, StringComparison.Ordinal)
             && string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
             && string.Equals(state.TimingState, TimingStates.NeutralOpen, StringComparison.Ordinal)
             && string.Equals(state.ActivePlayerId, playerId, StringComparison.Ordinal)
             && string.Equals(state.TurnPlayerId, playerId, StringComparison.Ordinal)
+            // A suspended action keeps the original phase, but only its pending question can be answered.
+            && state.PendingRuleChoice is null
             && state.PendingPayment is null
             && state.PendingHandChoice is null
             && state.PendingCardChoice is null

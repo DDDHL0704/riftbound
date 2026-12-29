@@ -450,14 +450,24 @@ public sealed class RadSpellBatchTests
         if (game.State.PendingCardChoice is { } trigger)
             await game.Act("P1", new ChooseCardsCommand(trigger.ChoiceId, trigger.ChoiceWindow, []));
         var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
-        Assert.Equal(1, payment.ManaCost);
-        Assert.Equal(2, payment.PowerCostByTrait[RuneTrait.Red]);
+        Assert.Equal(0, payment.ManaCost);
+        var pay = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.PayCost);
+        var confirm = Assert.Single(pay.SelectionSteps!.SelectMany(step => step.Choices), option => option.Id == "PAY");
+        Assert.Equal("确认打出", confirm.Label);
+        Assert.Contains("1 法力和 2 点红", confirm.Reason);
+        Assert.Empty(payment.PowerCostByTrait);
+        var before = game.State.RunePools["P1"];
         await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
         await game.Top();
         var effect = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
         Assert.Equal(["SPELL"], effect.Sources.Keys);
+        Assert.Equal(before.Mana, game.State.RunePools["P1"].Mana);
+        Assert.Equal(before.TotalPower, game.State.RunePools["P1"].TotalPower);
         await game.Act("P1", new PlayCardCommand("SPELL", "RAD·010/167", ["ALLY"], OptionalCosts: echo ? ["ECHO"] : null, Destination: "BASE",
             RepeatChoices: echo ? [new("", ["HIGH"])] : null));
+        // CN 206 / 356.1.c: the Gate's Echo references the printed cost, even on an alternative play.
+        Assert.Equal(before.Mana - (echo ? 3 : 1), game.State.RunePools["P1"].Mana);
+        Assert.Equal(before.TotalPower - 2, game.State.RunePools["P1"].TotalPower);
         // The skill is done and the spell waits for both players.
         Assert.Equal("SPELL", game.State.StackItems[^1].SourceObjectId);
         Assert.NotNull(game.State.StackItems[^1].PlayCost);
@@ -583,7 +593,9 @@ public sealed class RadSpellBatchTests
         await game.Act("P1", new PlayCardCommand("SPELL", "RAD·135/167", ["U1", "E1", "U3"]));
         await game.Top();
         var pending = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
-        Assert.Equal(new[] { "E1", "U1", "U3" }, pending.Sources.Keys.Order().ToArray());
+        Assert.Equal("U1", Assert.Single(pending.Sources).Key);
+        Assert.Equal(["U1", "E1", "U3"], game.State.StackItems.Select(item => item.SourceObjectId));
+        await Reject(game.State, "P1", new PlayCardCommand("E1", "SFD·033/221", [], Destination: "BASE"));
         await Reject(game.State, "P1", new PlayCardCommand("U2", "OGN·041/298", [], Destination: "BASE"));
         await Reject(game.State, "P1", new PlayCardCommand("U4", "VEN·004", [], Destination: "BASE"));
         await Reject(game.State, "P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));

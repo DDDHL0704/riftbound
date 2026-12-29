@@ -85,7 +85,7 @@ public sealed partial class CoreRuleEngine
             && parent.EffectKind == HighCostGraveyardPlayEffect
             && HighCostPlaysSourceFromGraveyard(highCost.CardNo))
         {
-            definition = HighCostGraveyardPlayBehavior(highCost.CardNo);
+            definition = HighCostGraveyardPlayBehavior(highCost.CardNo, highCost.Paid);
             return true;
         }
         if(parent.ObservedPlayPermission is { } observed)
@@ -199,7 +199,8 @@ public sealed partial class CoreRuleEngine
                 : pending.Parent.HighCostPlayObserver is { } highCost
                     && HighCostPlaysSourceFromGraveyard(highCost.CardNo)
                     ? ValidHighCostStack(state, pending.Parent)
-                        && pending.Sources.Count > 0
+                        && pending.Sources.Count == 1
+                        && pending.Sources.GetValueOrDefault(highCost.Source.ObjectId, -1) == highCost.Source.Generation
                         && pending.Sources.All(s => pending.Parent.TargetObjectIds.Contains(s.Key, StringComparer.Ordinal)
                             && zones.Graveyard.Contains(s.Key)
                             && state.CardObjects.TryGetValue(s.Key, out var card)
@@ -224,7 +225,9 @@ public sealed partial class CoreRuleEngine
                 RequiresReturnFriendlyUnitAdditionalCost = false,
                 MayReturnFriendlyEquipmentAdditionalCost = false,
                 RequiresExhaustFriendlyUnitAdditionalCost = false
-            } : behavior with { IgnorePrintedPowerCost = pending.IgnoreBasePower } : behavior;
+            } : pending.Parent.HighCostPlayObserver is { PlayConfirmed: true } observer
+                ? behavior with { AppliedSelfGraveyardPlay = GraveyardAlternativeCost(observer.CardNo) }
+                : behavior with { IgnorePrintedPowerCost = pending.IgnoreBasePower } : behavior;
 
     internal static IReadOnlyList<string> EffectPlayDestinations(MatchState state, string playerId, CardBehaviorDefinition? behavior = null)
     {
@@ -310,18 +313,22 @@ public sealed partial class CoreRuleEngine
         => state.PendingEffectPlay is not { } p ? null : new Dictionary<string, object?> {
             ["choiceId"] = p.ChoiceId, ["playerId"] = p.PlayerId,
             ["sourceObjectId"] = visibleSourceObjectId, ["sourceCardNo"] = p.Parent.CardNo,
-            ["optional"] = p.Optional, ["step"] = p.RevealedHand is { Choosing: true } ? "REVEALED_HAND_CHOICE" : "PLAY_CARD",
+            ["optional"] = p.Optional, ["step"] = p.RevealedHand is { Choosing: true } ? "REVEALED_HAND_CHOICE" : SelectingEffectCard(p) && !CombinedHandPlay(p) ? "CHOOSE_CARDS" : "PLAY_CARD",
             ["reason"] = EffectPlayReason(p),
             ["revealedCards"] = p.ViewedCardIds?.Where(id => IsPubliclyRevealedDeckCard(state, id))
                 .Select(id => new { objectId = id, cardNo = state.CardObjects[id].CardNo }).ToArray() };
+
+    internal static readonly string[] EffectResourceActions =
+        [CommandTypes.LegendAct, CommandTypes.ActivateAbility, CommandTypes.TapRune, CommandTypes.RecycleRune];
 
     internal static IReadOnlyDictionary<string, ActionPromptDto> BuildEffectPlayPrompts(MatchState state)
     {
         var p = state.PendingEffectPlay!;
         if (p.RevealedHand is { Choosing: true }) return BuildRevealedHandPlayPrompts(state, p);
+        if (SelectingEffectCard(p) && !CombinedHandPlay(p)) return EffectSelectionPrompts(state, p);
         var own = ActionPromptBuilder.Build(state, p.PlayerId, true,
             EffectPlayReason(p), p.IgnoreAllCosts ? [CommandTypes.PlayCard, CommandTypes.Surrender]
-                : [CommandTypes.PlayCard, CommandTypes.LegendAct, CommandTypes.ActivateAbility, CommandTypes.TapRune, CommandTypes.RecycleRune, CommandTypes.Surrender]);
+                : [CommandTypes.PlayCard, .. EffectResourceActions, CommandTypes.Surrender]);
         if (p.ViewedCardIds is not null)
             own = own with { Candidates = own.Candidates!.Select(candidate => candidate.Action != CommandTypes.PlayCard ? candidate
                 : candidate with { Metadata = new Dictionary<string, object?>(candidate.Metadata!)
@@ -365,7 +372,8 @@ public sealed partial class CoreRuleEngine
     internal static string EffectPlayReason(PendingEffectPlayState pending)
     {
         var name = TryGetEffectPlayDefinition(pending.Parent, out var card) || CardBehaviorRegistry.TryGetByCardNo(pending.Parent.CardNo, out card) ? card.DisplayName : "卡牌效果";
-        var cost = pending.SourceReplay is not null || pending.Parent.ObservedPlayPermission is not null ? "以 1 通用符能替换基础费用，额外费用仍需支付" : pending.IgnoreAllCosts ? pending.Parent.DeckPlaySequence is not null
+        var cost = pending.Parent.HighCostPlayObserver is { PlayConfirmed: true } ? "按指定的替代基础费用打出，照常计算额外费用和加减费"
+            : pending.SourceReplay is not null || pending.Parent.ObservedPlayPermission is not null ? "以 1 通用符能替换基础费用，额外费用仍需支付" : pending.IgnoreAllCosts ? pending.Parent.DeckPlaySequence is not null
             ? "忽略一切费用，按正常步骤选择并打出"
                 : pending.DestinationPolicy == "ANY" ? "忽略一切费用；按正常步骤选择合法位置打出" : "忽略一切费用；不能支付额外费用；必须打到指定战场"
             : pending.DestinationPolicy == "SOURCE_HERE_IF_UNIT" && pending.IgnoreBasePower
@@ -406,8 +414,13 @@ public sealed partial class CoreRuleEngine
         // presence of a free candidate cannot force that candidate to be played.
         // Optional discard, experience or sacrifice reductions are not assumed:
         // the player can decline those choices and refuse the default fee.
-        return choices.Any(choice => {
-            var behavior = choice.Behavior;
+        return choices.Any(choice => choice.Behavior.PlaysSourceToBaseAsUnit && AmbushInteractionSpecRules.HasAmbush(choice.Behavior.CardNo)
+            ? EffectPlayDestinations(state, p.PlayerId, choice.Behavior).Any(destination =>
+                HasFee(AmbushTimingBehavior(state, p.PlayerId, choice.Behavior, destination), choice.SourceObjectId))
+            : HasFee(choice.Behavior, choice.SourceObjectId));
+
+        bool HasFee(CardBehaviorDefinition behavior, string source)
+        {
             var pool = PaymentCostRules.PowerPoolForPurpose(state.RunePools.GetValueOrDefault(p.PlayerId) ?? RunePool.Empty,
                 PowerPurposeForPlay(behavior));
             // Compulsory total-power reductions also apply to a waived-base
@@ -415,9 +428,9 @@ public sealed partial class CoreRuleEngine
             var hasPowerPrice = TrySelectPlayPowerCost(state, p.PlayerId, behavior, null, pool,
                 SourceReplayPowerCost(state, p.PlayerId), new Dictionary<string, int>(), out var generic, out var typed);
             return !EffectPlayIgnoresAllCosts(state, p.PlayerId) && BattlefieldUnitPlayCostChoices(state, p.PlayerId, behavior).Count > 0
-                || CalculatePlayManaCost(state, p.PlayerId, behavior, sourceObjectId: choice.SourceObjectId).Total > 0
+                || CalculatePlayManaCost(state, p.PlayerId, behavior, sourceObjectId: source).Total > 0
                 || hasPowerPrice && (generic > 0 || typed.Values.Any(amount => amount > 0));
-        });
+        }
     }
 
     private static StackResolutionResult BeginEffectPlay(MatchState state, StackItemState parent, CardBehaviorDefinition behavior,
@@ -432,13 +445,13 @@ public sealed partial class CoreRuleEngine
         var sourceZone = behavior.EffectPlaySourceZone;
         var selfReplay = P4ActivatedAbilityCatalog.TryGetByEffectKind(parent.EffectKind, out var activation)
             && activation.SimpleEffect?.BanishesSourceThenReplaysToBase == true;
-        string? sourcePlayer = null;
+        var sourcePlayer = parent.EmpowerInteraction?.Opponent;
         ObjectLocationState? originalLocation = null;
         ObjectBinding? originalBattlefield = null;
         IReadOnlyList<string> sources = selfReplay ? [parent.SourceObjectId]
             : sourceZone == "HAND" ? zones[actor].Hand : parent.TargetObjectIds.Where(id => !string.IsNullOrEmpty(id)).ToArray();
         if (sourceZone == "GRAVEYARD" && behavior.EffectPlayRequiresUnitOrEquipment
-            && zones.TryGetValue(actor, out var graveyardOwner))
+            && zones.TryGetValue(sourcePlayer ?? actor, out var graveyardOwner))
         {
             sources = sources.Where(graveyardOwner.Graveyard.Contains)
                 .Where(id => cards.TryGetValue(id, out var card)
@@ -486,6 +499,7 @@ public sealed partial class CoreRuleEngine
             }
         }
         sources = sources.Where(id => cards.TryGetValue(id, out var card) && EffectPlaySourceMatches(card, behavior)).ToArray();
+        if (sourceZone == "GRAVEYARD") sources = sources.Where(zones[sourcePlayer ?? actor].Graveyard.Contains).ToArray();
         if (sources.Count == 0 && sourceZone == "BANISHED")
         {
             var resumed = state with { PlayerZones = zones, CardObjects = cards,
@@ -506,7 +520,7 @@ public sealed partial class CoreRuleEngine
             behavior.EffectPlayDestination, behavior.EffectPlayOptional,
             IgnoreAllCosts: behavior.EffectPlayIgnoreAllCosts) {
                 OriginalLocation = originalLocation, OriginalBattlefield = originalBattlefield,
-                SourcePlayerId = sourcePlayer ?? parent.EmpowerInteraction?.Opponent };
+                SourcePlayerId = sourcePlayer };
         return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards, Events = events,
             PendingEffectPlay = pending, ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, zones) };
     }
@@ -530,6 +544,20 @@ public sealed partial class CoreRuleEngine
         if (intent.PlayerId != pending.PlayerId)
             return RejectWithCorePrompts(state, "等待再次打出的执行者完成选择。", ErrorCodes.PhaseNotAllowed);
         if (pending.RevealedHand is { Choosing: true }) return ResolveRevealedHandSelection(state, intent, command, pending);
+        if (SelectingEffectCard(pending))
+        {
+            if (!CombinedHandPlay(pending)) return SelectEffectCard(state, intent, command, pending);
+            if (command is PlayCardCommand selected && EffectPlaySources(state, intent.PlayerId).Contains(selected.SourceObjectId))
+            {
+                var resumed = ResumeEffectSelection(state, intent, pending, [selected.SourceObjectId], []);
+                if (!resumed.Accepted || !IsQueuedEffectPlay(resumed.State.PendingEffectPlay)) return resumed;
+                var confirmed = ResolveEffectPlayCommand(resumed.State with { Tick = state.Tick }, intent, selected);
+                return confirmed.Accepted ? confirmed with { Events = [.. resumed.Events, .. confirmed.Events] }
+                    : RejectWithCorePrompts(state, confirmed.ErrorMessage!, confirmed.ErrorCode!);
+            }
+            // A decline or refusal has no card to put on the chain.
+            pending = pending with { Parent = pending.Parent with { DeckPlaySequence = null } };
+        }
         if (command is ChooseCardsCommand decline)
         {
             if (decline.ChoiceId != pending.ChoiceId || decline.ChoiceWindow != "EFFECT_PLAY" || (decline.ChosenObjectIds?.Count ?? 0) != 0

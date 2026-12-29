@@ -288,7 +288,7 @@ internal static class BattlefieldTriggerSpecRules
     {
         return string.Equals(trigger.Kind, TriggerKinds.BattlefieldConquerReadyRunesAtEnd, StringComparison.Ordinal)
             && string.Equals(trigger.Timing, TriggerTimings.BattlefieldConquered, StringComparison.Ordinal)
-            && string.Equals(trigger.TargetScope, TriggerTargetScopes.OwnedRuneInBase, StringComparison.Ordinal)
+            && string.Equals(trigger.TargetScope, TriggerTargetScopes.RuneInBase, StringComparison.Ordinal)
             && trigger.RuneReadyCount.GetValueOrDefault() > 0
             && string.Equals(trigger.ReadyTiming, TriggerReadyTimings.EndOfTurn, StringComparison.Ordinal);
     }

@@ -7,7 +7,12 @@ public sealed partial class CoreRuleEngine
 {
     // Restricted: it adds nothing a move can be paid with, because the gain is for certain cards or skills only, or is none at all.
     private sealed record ReplacementResourceAction(RuleChoiceOption Choice, GameCommand Command, P4ActivatedAbilityDefinition? Ability = null,
-        bool Restricted = false, BorrowedExhaustSpec? Borrowed = null);
+        bool Restricted = false, BorrowedExhaustSpec? Borrowed = null)
+    {
+        public string SourceId => Choice.ObjectIds![0];
+        public bool ConvertsMana => Ability?.AbilityId == P4ActivatedAbilityCatalog.AncientSteleResourceAbilityId
+            || Borrowed?.Conversion == "MANA_TO_POWER";
+    }
 
     // CN 430.3: reaction resource skills resolve while paying, including a
     // restricted gain that cannot itself pay the instruction being resolved.
@@ -143,39 +148,51 @@ public sealed partial class CoreRuleEngine
 
     private static bool CanFundRecall(MatchState state, Dictionary<string, PlayerZones> zones,
         Dictionary<string, CardObjectState> cards, Dictionary<string, RunePool> pools, string player,
-        int cost, string? trait = null)
+        int cost, bool red = false)
     {
         var pool = pools.GetValueOrDefault(player, RunePool.Empty);
         if (!pool.HasSupportedAmounts || pool.PaidPowerThisTurn > long.MaxValue - cost) return false;
-        var available = trait is null ? pool.TotalPower : pool.Power + pool.PowerByTrait.GetValueOrDefault(trait);
-        if (available >= cost) return true;
-        var runes = zones[player].Base.Count(id => IsRecyclableRuneResource(cards, player, id)
-            && (trait is null || TryGetRuneTrait(cards[id], out var color) && color == trait));
-        if (Math.Min(runes, int.MaxValue - pool.TotalStoredPower) >= cost - available) return true;
+        if (!red ? pool.TotalPower >= cost : PaymentCostRules.CanPayPowerCost(pool, 0, PaidRecallPower))
+            return true;
 
         var context = ReplacementResourceContext(state, zones, cards, pools, player);
         var actions = ReplacementResourceActions(context, player);
-        // A borrowed converter can spend resources reserved for the borrower. Let the
-        // actual payment decide instead of ruling out a conversion from the current pool.
-        if (actions.Any(a => a.Ability?.AbilityId == P4ActivatedAbilityCatalog.AncientSteleResourceAbilityId
-            || a.Borrowed?.Conversion == "MANA_TO_POWER")) return true;
+        // CN 164.2、203.3：没有法力转符能的来源时，横置符文和专用资源都不能凑召回费用。
+        var convertsMana = actions.Any(a => a.ConvertsMana);
+        long possible = convertsMana
+            ? (long)pool.TotalStoredMana + pool.TotalStoredPower + TapRuneChoices(context, player).Count()
+            : pool.TotalPower;
+        possible += RecycleRunePaymentResourceActionIds(context, player).Count();
+        var colorAvailable = !red || PaidRecallRunes(zones, cards, player).Any() || convertsMana;
+        foreach (var source in actions.GroupBy(action => action.SourceId))
+            possible += source.Max(Maximum);
+        return possible >= cost && colorAvailable;
 
-        // All choices on the same source share its exhaust cost.
-        var produced = actions.Where(a => !a.Restricted).GroupBy(a => a.Choice.ObjectIds![0])
-            .Sum(group => group.Max(Gain));
-        return Math.Min(runes + produced, int.MaxValue - pool.TotalStoredPower) >= cost - available;
-
-        long Gain(ReplacementResourceAction action)
+        long Maximum(ReplacementResourceAction action)
         {
-            int Typed(IReadOnlyDictionary<string, int> amounts)
-                => trait is null ? amounts.Values.Sum() : amounts.GetValueOrDefault(trait);
+            if (!convertsMana && action.Restricted) return 0;
+            var source = cards[action.SourceId];
             if (action.Borrowed is { } borrowed)
             {
-                var spec = EffectiveBorrowedResourceSpec(context, player, cards[action.Choice.ObjectIds![0]], borrowed);
-                return spec.GeneratedPower + Typed(spec.GeneratedTraits);
+                var spec = EffectiveBorrowedResourceSpec(context, player, source, borrowed);
+                var mana = source.IsEmpowered ? spec.EmpoweredMana ?? spec.GeneratedMana : spec.GeneratedMana;
+                return Gain(mana, spec.GeneratedPower, spec.GeneratedTraits);
             }
-            return action.Ability is { } ability
-                ? ability.GeneratedPower + Typed(P4ActivatedAbilityCatalog.GeneratedPowerByTraitForAbility(ability)) : 0;
+            if (action.Ability is { } ability)
+            {
+                var mana = ImmediateResourceMana(ability, source);
+                if (P4ActivatedAbilityCatalog.IsGoldTokenResourceAbility(ability.AbilityId) && RenataGoldBonusActive(context, player)) mana++;
+                if (P4ActivatedAbilityCatalog.IsHoneyfruitResourceAbility(ability.AbilityId) && context.PlayerExperience.GetValueOrDefault(player) >= 6) mana++;
+                return Gain(mana, ability.GeneratedPower, P4ActivatedAbilityCatalog.GeneratedPowerByTraitForAbility(ability));
+            }
+            return action.Command is LegendActCommand legend && TryGetLegendAbility(legend.AbilityId, out var gain)
+                ? (convertsMana ? (long)gain.ManaGainAmount : 0) + gain.PowerGainAmount : 0;
+
+            long Gain(int mana, int power, IReadOnlyDictionary<string, int> colors)
+            {
+                if (!action.Restricted && (power > 0 || colors.GetValueOrDefault(RuneTrait.Red) > 0)) colorAvailable = true;
+                return (convertsMana ? (long)mana : 0) + power + colors.Values.Sum(v => (long)v);
+            }
         }
     }
 
@@ -242,33 +259,41 @@ public sealed partial class CoreRuleEngine
         Dictionary<string, CardObjectState> cards, Dictionary<string, RunePool> pools, string player,
         ReplacementResourceAction action, List<GameEvent> events)
     {
-        context = RuleChoiceResourceContext(context);
-        var beforeMight = CapturePublicMightFrame(context, context.PlayerZones, context.CardObjects);
-        var capture = BeginRuleChoiceResourceStep(context, player, action.Choice.Id);
-        var intent = new PlayerIntent("replacement-resource", player, action.Command.CmdType);
-        var result = action.Command switch
-        {
-            LegendActCommand legend => ResolveLegendAct(context, intent, legend),
-            ActivateAbilityCommand activated when activated.AbilityId.StartsWith("BORROWED:", StringComparison.Ordinal)
-                => ResolveActivateAbility(context, intent, activated),
-            ActivateAbilityCommand activated when action.Ability is { } ability
-                => P4ActivatedAbilityCatalog.IsLuxResourceAbility(ability.AbilityId)
-                    ? ResolveLuxRestrictedMana(context, intent, activated)
-                    : P4ActivatedAbilityCatalog.IsGoldTokenResourceAbility(ability.AbilityId)
-                        ? ResolveGoldTokenResourceSkill(context, intent, activated, ability)
-                        : ResolveImmediateResourceSkill(context, intent, activated, ability),
-            _ => throw new InvalidOperationException("Invalid generated resource command.")
-        };
-        if (!result.Accepted) throw new InvalidOperationException("Invalid generated resource choice: " + result.ErrorMessage);
-        result = FinalizeTokenDepartures(context, result);
-        result = CompleteRuleChoiceResourceEffects(context, result, capture?.ExhaustEventStart ?? 0, beforeMight);
-        Replace(zones, result.State.PlayerZones); Replace(cards, result.State.CardObjects); Replace(pools, result.State.RunePools);
-        events.AddRange(result.Events);
         var frame = RuleChoices.Value!;
-        frame.NestedTriggers.AddRange(result.State.TriggerQueue.Where(t => !context.TriggerQueue.Any(old => old.TriggerId == t.TriggerId)));
-        frame.NestedDestroyedOwners.UnionWith(result.State.DestroyedUnitOwnerIdsThisTurn.Except(context.DestroyedUnitOwnerIdsThisTurn));
-        CompleteRuleChoiceResourceStep(capture, result.State, result.Events);
-        return result;
+        var completion = frame.CompletionTick;
+        try
+        {
+            // A resource is committed on its own answer, even if the outer action later asks another question.
+            frame.CompletionTick = frame.AnswerTick;
+            context = context with { Tick = frame.StartTick, DeathLedger = frame.ResourceDeathLedger ?? context.DeathLedger };
+            var beforeMight = CapturePublicMightFrame(context, context.PlayerZones, context.CardObjects);
+            var capture = BeginRuleChoiceResourceStep(context, player, action.Choice.Id);
+            var intent = new PlayerIntent("replacement-resource", player, action.Command.CmdType);
+            var result = action.Command switch
+            {
+                LegendActCommand legend => ResolveLegendAct(context, intent, legend),
+                ActivateAbilityCommand activated when activated.AbilityId.StartsWith("BORROWED:", StringComparison.Ordinal)
+                    => ResolveActivateAbility(context, intent, activated),
+                ActivateAbilityCommand activated when action.Ability is { } ability
+                    => P4ActivatedAbilityCatalog.IsLuxResourceAbility(ability.AbilityId)
+                        ? ResolveLuxRestrictedMana(context, intent, activated)
+                        : P4ActivatedAbilityCatalog.IsGoldTokenResourceAbility(ability.AbilityId)
+                            ? ResolveGoldTokenResourceSkill(context, intent, activated, ability)
+                            : ResolveImmediateResourceSkill(context, intent, activated, ability),
+                _ => throw new InvalidOperationException("Invalid generated resource command.")
+            };
+            if (!result.Accepted) throw new InvalidOperationException("Invalid generated resource choice: " + result.ErrorMessage);
+            result = FinalizeTokenDepartures(context, result);
+            result = CompleteRuleChoiceResourceEffects(context, result, capture?.ExhaustEventStart ?? 0, beforeMight);
+            Replace(zones, result.State.PlayerZones); Replace(cards, result.State.CardObjects); Replace(pools, result.State.RunePools);
+            events.AddRange(result.Events);
+            frame.NestedTriggers.AddRange(result.State.TriggerQueue.Where(t => !context.TriggerQueue.Any(old => old.TriggerId == t.TriggerId)));
+            frame.NestedDestroyedOwners.UnionWith(result.State.DestroyedUnitOwnerIdsThisTurn.Except(context.DestroyedUnitOwnerIdsThisTurn));
+            CompleteRuleChoiceResourceStep(capture, result.State, result.Events);
+            return result;
+        }
+        finally { frame.CompletionTick = completion; }
+
         static void Replace<T>(Dictionary<string,T> target, IReadOnlyDictionary<string,T> source)
         {
             if (ReferenceEquals(target, source)) return;

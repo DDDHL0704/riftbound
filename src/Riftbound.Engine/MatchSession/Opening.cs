@@ -259,6 +259,7 @@ public sealed partial class MatchSession
             ActivePlayerId = activePlayerId,
             TurnPlayerId = activePlayerId,
             TurnNumber = 1,
+            PlayerTurnsStarted = null,
             Status = MatchStatuses.InProgress,
             Phase = MatchPhases.Mulligan,
             TimingState = TimingStates.Mulligan,
@@ -280,6 +281,8 @@ public sealed partial class MatchSession
             RngCursor = rngCursor,
             UntilEndOfTurnEffects = [],
             ExtraTurnPlayerId = null,
+            ExtraTurnTail = null,
+            ResumeTurnPlayerId = null,
             MulliganCompletedPlayerIds = [],
             OpeningSecondActionPlayerId = secondActionPlayerId,
             OpeningRoleDrawPendingPlayerIds = seatOrder.Where(playerId =>
@@ -289,7 +292,9 @@ public sealed partial class MatchSession
         };
 
         nextState = ConstructedSeriesDecks.RecordOpening(nextState, selectedBattlefields);
-        return new OfficialOpeningBuildResult(SealedSeriesDecks.RecordOpening(nextState, selectedBattlefields).InCommandOrder(), events);
+        nextState = SealedSeriesDecks.RecordOpening(nextState, selectedBattlefields).InCommandOrder();
+        // READY can be saved before either mulligan. Printed keywords must already agree with recovery (CN 831.3).
+        return new OfficialOpeningBuildResult(CoreRuleEngine.RecomputeRuleDerivedKeywords(nextState), events);
     }
 
     private static OfficialPlayerOpeningBuildResult BuildOfficialPlayerOpening(

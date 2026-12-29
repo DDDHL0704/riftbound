@@ -20,11 +20,10 @@ import {
   type ObjectAction,
   type Selection,
 } from "../game/actions";
-import { effectPlayFor, effectPlayNote, playSkip, withoutPlay } from "../game/effectPlay";
+import { effectChoiceNote, effectPlayFor, effectPlayNote, playSkip, withoutPlay } from "../game/effectPlay";
 import { choiceCardNo } from "../game/cards";
 import { matchPoint } from "../game/changes";
 import { conquestOutcome } from "../game/conquest";
-import { damagePoolAt } from "../game/fieldMight";
 import { preloadArt } from "../game/art";
 import { cue } from "../game/sound";
 import type { Choice, GameObject, PlayCostQuote, Prompt, Snapshot, TableBattlefield } from "../game/types";
@@ -84,6 +83,7 @@ import {
   plainPlay,
   priced,
   quoteStale,
+  refusesCost,
   rewind,
   skipDeadTargets,
   skipped,
@@ -125,6 +125,12 @@ const quotedPick = (pick: Pick, { quote, added }: { quote: PlayCostQuote | null;
   addedTaps: added,
 });
 
+/** What the server says a play costs, with the runes to tap for its mana. A refusal is priced as the play it turns down, and taps none. */
+const quoteOf = (pick: Pick) => {
+  const cmd = buildCommand(pick.action, pick.sel);
+  return refusesCost(pick) ? client.quotePlayWithTaps({ ...cmd, cmdType: "PLAY_CARD" }, []) : client.quotePlayWithTaps(cmd, pick.action.taps);
+};
+
 export function Table({ state, snapshot, prompt }: { state: ClientState; snapshot: Snapshot; prompt: Prompt | null }) {
   const meId = state.handle;
   const me = snapshot.players[meId];
@@ -139,7 +145,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   useEffect(() => preloadArt(Object.values(objects).map((o) => o.cardNo)), [objects]);
 
   const skip = playSkip(prompt);
-  const actions = useMemo(() => onOffer(joinMoves(objectActions(prompt, objects)), objects, meId, Boolean(skip)), [prompt, objects, meId, skip]);
+  const actions = useMemo(() => onOffer(joinMoves(objectActions(prompt, objects)), Boolean(skip)), [prompt, objects, skip]);
   const promptType = prompt?.view?.type ?? "WAIT";
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [pick, setPick] = useState<Pick | null>(null);
@@ -222,7 +228,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     const asked = stale ? pick : withoutDoubtful(pick);
     if (!asked) return;
     const n = ++quoting.current;
-    void client.quotePlayWithTaps(buildCommand(asked.action, asked.sel), asked.action.taps).then((answer) => {
+    void quoteOf(asked).then((answer) => {
       if (n !== quoting.current) return;
       setPick((cur) => {
         if (!cur || cur.action !== pick.action || cur.sel !== pick.sel) return cur;
@@ -284,6 +290,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         continue;
       }
       const p = e.payload ?? {};
+      // The table goes back to before the assembly or the play, which on its own looks like nothing was done.
+      if ((e.kind === "ASSEMBLY_CANCELLED" || e.kind === "AMBUSH_CANCELLED") && p.playerId === meId) client.toast(e.description, "info");
       const count = Number(p.setAsideCount) || 0;
       if (e.kind !== "MULLIGAN_COMPLETED" || p.playerId === meId || !count) continue;
       const size = opp?.zones.handHidden ?? count;
@@ -334,6 +342,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   // pass after a short beat. Any playable card or ability stops it.
   // An effect that waits for a play is theirs to answer, also where nothing can be played.
   const effectPlay = effectPlayFor(snapshot, meId);
+  const effectAsks = effectPlay ?? effectPlayFor(snapshot, meId, "CHOOSE_CARDS");
   const respondable = Boolean(effectPlay) || [...actions.values()].flat().some((a) => a.cmdType !== "TAP_RUNE" && a.cmdType !== "RECYCLE_RUNE");
   const passRefused = useAutoPass(autoPass, snapshot, prompt, respondable, Boolean(pick || menuFor || busy));
   const autoAnswered = (promptType === "STACK_PRIORITY" || promptType === "SPELL_DUEL_FOCUS") && autoPass && !respondable && !passRefused;
@@ -468,11 +477,12 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   }, [prompt, legal, objects]);
 
   // With two steps open at once each numbers its own cards: a unit that is alone of its kind on the table is not a
-  // second one because the list of what it can bring back shows another.
-  const pickBadges = useMemo(
-    () => (ahead ? new Map([stepChoices, ahead.choices].flatMap((choices) => [...duplicateBadges(choices.flatMap(choiceObjectIds), objects)])) : badges),
-    [ahead, stepChoices, badges, objects],
-  );
+  // second one because the list of what it can bring back shows another. The gear that lends a unit skills is numbered along with them.
+  const pickBadges = useMemo(() => {
+    if (ahead) return new Map([stepChoices, ahead.choices].flatMap((choices) => [...duplicateBadges(choices.flatMap(choiceObjectIds), objects)]));
+    const lenders = actions.get(menuFor ?? pick?.action.sourceObjectId ?? "")?.flatMap((a) => a.requirement?.copyEquipmentObjectId ?? []);
+    return lenders?.length ? new Map([...badges, ...duplicateBadges(lenders, objects)]) : badges;
+  }, [ahead, stepChoices, badges, objects, menuFor, pick, actions]);
 
   const submitPick = (p: Pick) => {
     setPick(null);
@@ -490,6 +500,11 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       );
       return;
     }
+    if (refusesCost(p)) {
+      setSending(true);
+      void submitRefusal(p).finally(() => setSending(false));
+      return;
+    }
     if (p.action.cmdType !== "PLAY_CARD") {
       void client.submit(buildCommand(p.action, tapFirst(p.action, withOptionPayment(p))), p.action.promptId);
       return;
@@ -498,11 +513,22 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     void submitPlay(p).finally(() => setSending(false));
   };
 
+  /** A cost that comes to nothing cannot be refused: the choices come back, for the player to change them or leave it. */
+  const submitRefusal = async (p: Pick): Promise<void> => {
+    const quoted = quotedPick({ ...p, step: p.action.steps.length }, await quoteOf(p));
+    if (!quoted.nothingToRefuse) {
+      void client.submit(buildCommand(p.action, p.sel), p.action.promptId);
+    } else if (client.state.prompt?.promptId === p.action.promptId) {
+      setCommitted([]);
+      setPick(quoted);
+    }
+  };
+
   /** The payment without the runes its quote leaves in doubt, as far as the play goes through without them. */
   const withoutSpare = async (p: Pick): Promise<Pick> => {
     const fewer = withoutDoubtful(p);
     if (!fewer) return p;
-    const answer = await client.quotePlayWithTaps(buildCommand(fewer.action, fewer.sel), fewer.action.taps);
+    const answer = await quoteOf(fewer);
     return withoutSpare(answer.quote?.canPay ? quotedPick(fewer, answer) : { ...p, doubtful: p.doubtful?.slice(1) });
   };
 
@@ -525,7 +551,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       return;
     }
     // One quote: the server also adds the rune taps that cover missing mana (#694).
-    const answer = await client.quotePlayWithTaps(buildCommand(p.action, sel), p.action.taps);
+    const answer = await quoteOf(p);
     const { quote } = answer;
     const quoted = quotedPick({ ...p, step: p.action.steps.length }, answer);
     // Runes that turned out to be spare are let go; what is left to pay with is asked about before it is sent.
@@ -727,6 +753,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   // ---------- rendering ----------
   // While an echo is chosen for, the units taken before are only on offer again.
   const aimedAt = pick && (currentStep ? new Set(choosing!.sel.targets) : chosenTargets(pick.sel));
+  // What the players have picked so far in a choice both see.
+  const pickedByBoth = new Set(snapshot.timing.publicRuleChoices?.map((c) => c.objectId));
   const marksFor = (id: string): CardMark[] => {
     const o = objects[id];
     const marks: CardMark[] = [];
@@ -744,6 +772,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     if (pick && chosenLegend(pick)?.sourceObjectId === id) marks.push("selected");
     if (!pick && committed.includes(id)) marks.push("selected");
     if (quantity?.purpose === id) marks.push("selected");
+    if (pickedByBoth.has(id)) marks.push("selected");
     if (!pick && actions.has(id)) marks.push(autoTapOf(id) != null ? "autopay" : "playable");
     if (endTurn.armed && leftover.includes(id)) marks.push("nudge");
     if (blocked(id)) marks.push("blocked");
@@ -829,6 +858,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         {menuFor === id && (
           <ActionMenu
             actions={actions.get(id) ?? []}
+            badges={pickBadges}
             hideRecycles={(me.runePool.power ?? 0) < 1}
             onPick={(a) => start(a)}
             onClose={() => setMenuFor(null)}
@@ -995,7 +1025,6 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
                 hover={hoverCard}
                 related={prompt?.view?.relatedBattlefieldId === bf.battlefieldObjectId}
                 chainPending={(snapshot.stack?.length ?? 0) > 0}
-                damagePool={damagePoolAt(snapshot, bf.battlefieldObjectId)}
                 conquest={over ? null : conquestOutcome(bf, battlefields, meId, opp?.id, me?.score ?? 0, goal)}
                 focus={!over && duelAt === bf.battlefieldObjectId && focusHolder ? (focusHolder === meId ? "me" : "opp") : null}
                 passFocus={!over && duelAt === bf.battlefieldObjectId ? passFocus : null}
@@ -1209,9 +1238,9 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           objects={objects}
           onHover={hoverCard}
           effectPlay={
-            effectPlay && {
-              source: { objectId: effectPlay.sourceObjectId ?? "", cardNo: effectPlay.sourceCardNo } as GameObject,
-              note: effectPlayNote(effectPlay.reason, askedPlays.flatMap(([, list]) => list.filter((a) => a.cmdType === "PLAY_CARD"))),
+            effectAsks && {
+              source: { objectId: effectAsks.sourceObjectId ?? "", cardNo: effectAsks.sourceCardNo } as GameObject,
+              note: effectPlay ? effectPlayNote(effectPlay.reason, askedPlays.flatMap(([, list]) => list.filter((a) => a.cmdType === "PLAY_CARD"))) : effectChoiceNote(effectAsks.reason),
             }
           }
           // While a play is being put together its bar is the one place to answer; the offer comes back on 取消.

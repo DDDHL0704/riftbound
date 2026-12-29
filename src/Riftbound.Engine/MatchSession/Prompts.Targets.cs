@@ -799,9 +799,14 @@ internal static partial class ActionPromptBuilder
             var choices = state.PlayerZones
                 .SelectMany(entry => entry.Value.Battlefields)
                 .Distinct(StringComparer.Ordinal)
-                .Where(objectId => CoreRuleEngine.IsLegalGatekeeperMaduliMoveTarget(state, playerId, sourceObjectId, objectId))
                 .OrderBy(objectId => objectId, StringComparer.Ordinal)
-                .Select(objectId => ObjectChoice(state, objectId, "enemy-controlled battlefield with lower enemy unit power"))
+                .Select(objectId => CoreRuleEngine.IsLegalGatekeeperMaduliMoveTarget(
+                    state, playerId, sourceObjectId, objectId, out var power, out var enemy)
+                    ? ObjectChoice(state, objectId, power > enemy
+                        ? $"当前战力 {power} 高于敌方总战力 {enemy}，结算时重新比较"
+                        : $"当前战力 {power} 未超过敌方总战力 {enemy}，若结算时仍不足则不会移动")
+                    : null)
+                .OfType<ActionPromptChoiceDto>()
                 .ToArray();
             return new Dictionary<string, IReadOnlyList<ActionPromptChoiceDto>>(StringComparer.Ordinal)
             {
@@ -1074,6 +1079,10 @@ internal static partial class ActionPromptBuilder
             choice => choice.Id,
             choice =>
             {
+                // 164.2：同一枚符文可以先横置再回收，两步分别提供法力和符能。
+                if (TryParseTapRunePaymentActionId(choice.Id, out _))
+                    return new Dictionary<string, object?>(StringComparer.Ordinal) { ["mana"] = BasicRuneTapManaGain };
+
                 var trait = string.Empty;
                 if (choice.Id.StartsWith(RecycleRunePaymentOptionalCostPrefix, StringComparison.Ordinal))
                 {
@@ -1126,23 +1135,7 @@ internal static partial class ActionPromptBuilder
 
         var isOpenMain = state.Phase == MatchPhases.Main && state.TimingState == TimingStates.NeutralOpen
             && state.ActivePlayerId == playerId && state.StackItems.Count == 0;
-        if (isOpenMain) return !ability.ReactionSpeed;
-
-        if (string.Equals(ability.AbilityId, P4ActivatedAbilityCatalog.ShadowStunAbilityId, StringComparison.Ordinal))
-        {
-            return string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
-                && string.Equals(state.TimingState, TimingStates.NeutralClosed, StringComparison.Ordinal)
-                && !string.IsNullOrWhiteSpace(state.PriorityPlayerId)
-                && string.Equals(state.PriorityPlayerId, playerId, StringComparison.Ordinal)
-                && state.BattleState.IsActive
-                && !string.IsNullOrWhiteSpace(state.BattleState.BattlefieldObjectId);
-        }
-
-        return string.Equals(ability.AbilityId, P4ActivatedAbilityCatalog.MalzaharResourceAbilityId, StringComparison.Ordinal)
-            && string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
-            && string.Equals(state.TimingState, TimingStates.SpellDuelOpen, StringComparison.Ordinal)
-            && string.Equals(state.FocusPlayerId, playerId, StringComparison.Ordinal)
-            && string.IsNullOrWhiteSpace(state.PriorityPlayerId);
+        return isOpenMain && !ability.ReactionSpeed;
     }
 
     private static bool CanPayManaAndAnyPower(MatchState state, RunePool runePool, int manaCost, int powerCost)
@@ -1202,7 +1195,7 @@ internal static partial class ActionPromptBuilder
             P4ActivatedAbilityCatalog.RenataGlascScoreAbilityId => "烈娜塔·戈拉斯克：支付 4 法力和 4 蓝色符能并横置，获得 1 分",
             P4ActivatedAbilityCatalog.HoneyfruitResourceAbilityId => "蜜糖果实：反应，横置，获得 1 点费用符能；6 级时额外获得 1 点法力",
             P4ActivatedAbilityCatalog.AzirSwiftSwapAbilityId => "阿兹尔：迅捷，支付 1 绿色符能，与受控单位交换位置",
-            P4ActivatedAbilityCatalog.GatekeeperMaduliMoveAbilityId => "守门者马杜里：支付 1 紫色符能，移动到较弱敌方战场",
+            P4ActivatedAbilityCatalog.GatekeeperMaduliMoveAbilityId => "守门者马杜里：支付 1 紫色符能，结算时战力超过该处敌方总战力才移动",
             P4ActivatedAbilityCatalog.EzrealBlueSwiftMoveAbilityId => "伊泽瑞尔：迅捷，支付 1 蓝色符能，移动到你的基地",
             P4ActivatedAbilityCatalog.CrimsonRoseReadyAbilityId => "猩红玫瑰：消耗 3 经验并横置，让一名单位变为活跃状态",
             P4ActivatedAbilityCatalog.FluftPoroWarhawkAbilityId => "绵绵魄罗：横置，打出两名拥有法盾的战鹰",
@@ -1239,7 +1232,7 @@ internal static partial class ActionPromptBuilder
                     : string.Equals(ability.AbilityId, P4ActivatedAbilityCatalog.AzirSwiftSwapAbilityId, StringComparison.Ordinal)
                         ? "受你控制的公开单位"
                     : string.Equals(ability.AbilityId, P4ActivatedAbilityCatalog.GatekeeperMaduliMoveAbilityId, StringComparison.Ordinal)
-                        ? "敌方控制且敌方单位战力较低的战场"
+                        ? "另一处敌方控制的战场"
                     : string.Equals(ability.AbilityId, P4ActivatedAbilityCatalog.MalzaharResourceAbilityId, StringComparison.Ordinal)
                         ? "友方单位或装备（成本）"
                     : string.Equals(
@@ -1282,9 +1275,10 @@ internal static partial class ActionPromptBuilder
             ? currentPool
             : RunePool.Empty;
         runePool = PaymentCostRules.PowerPoolForPurpose(runePool, PowerPaymentPurpose.Equipment);
-        var availableMana = PaymentCostRules.AvailableMana(runePool, ManaPaymentPurpose.Other, state);
+        var manaPurpose = CoreRuleEngine.ManaPurposeForActivatedAbility(state, objectId);
+        var availableMana = PaymentCostRules.AvailableMana(runePool, manaPurpose, state);
         // A host can reduce the assembly mana price. Count ready runes before filtering payable hosts.
-        var availableManaWithPaymentResources = AbilityAvailableManaWithRuneTaps(state, playerId, runePool, ManaPaymentPurpose.Other);
+        var availableManaWithPaymentResources = AbilityAvailableManaWithRuneTaps(state, playerId, runePool, manaPurpose);
         var recycleChoices = RecycleRunePaymentResourceChoices(state, playerId, assembleProfile.PaymentResourceReason);
         var powerByChoice = ActivateAbilityPaymentResourcePowerByChoice(state, recycleChoices);
         // Recycling always produces the rune's own trait, even during an assembly of another color.
@@ -1292,11 +1286,24 @@ internal static partial class ActionPromptBuilder
         var targetChoices = AssembleEquipmentTargetChoicesForSource(
             state,
             playerId,
-            objectId,
             assembleProfile,
             paymentResourcePowerByTrait,
             availableManaWithPaymentResources);
-        var additionalCostChoices = AssembleEquipmentAdditionalCostChoices(state, playerId, objectId, assembleProfile);
+        var additionalCostChoices = AssembleEquipmentAdditionalCostChoices(state, playerId, assembleProfile);
+        Dictionary<string, string[]>? costPairs = null;
+        if (assembleProfile.RequiresDestroyFriendlyUnitCost)
+        {
+            costPairs = new(StringComparer.Ordinal);
+            foreach (var target in targetChoices)
+            {
+                var legal = additionalCostChoices.Where(cost => CoreRuleEngine.CanChooseAssemblyDestruction(
+                    state, playerId, target.Id, cost.Id[DestroyFriendlyUnitAdditionalCostPrefix.Length..]))
+                    .Select(cost => cost.Id).ToArray();
+                if (legal.Length > 0) costPairs.Add(target.Id, legal);
+            }
+            targetChoices = targetChoices.Where(c => costPairs.ContainsKey(c.Id)).ToArray();
+            additionalCostChoices = additionalCostChoices.Where(c => costPairs.Values.Any(ids => ids.Contains(c.Id))).ToArray();
+        }
         var manaCostByTargetObjectId = AssembleEquipmentManaCostByTargetObjectId(state, targetChoices, assembleProfile);
         var targetPowerManaReductionByTargetObjectId = AssembleEquipmentTargetPowerManaReductionByTargetObjectId(
             state,
@@ -1345,6 +1352,7 @@ internal static partial class ActionPromptBuilder
             assembleProfile.ExperienceCost,
             true,
             null) { PowerReachability = new RunePaymentReachability(runePool, paymentResourcePowerByTrait),
+                AdditionalCostChoiceIdsByTargetObjectId = costPairs,
                 HasAlternativeCost = assembleProfile.HasExhaustUnitAlternative,
                 AvailableMana = availableMana,
                 AvailableManaWithPaymentResources = availableManaWithPaymentResources,
@@ -1356,7 +1364,6 @@ internal static partial class ActionPromptBuilder
     private static IReadOnlyList<ActionPromptChoiceDto> AssembleEquipmentTargetChoicesForSource(
         MatchState state,
         string playerId,
-        string sourceObjectId,
         AssembleEquipmentProfile assembleProfile,
         IReadOnlyDictionary<string, int> paymentResourcePowerByTrait,
         int availableManaWithPaymentResources)
@@ -1368,7 +1375,6 @@ internal static partial class ActionPromptBuilder
         var canPayByExhaustingUnit = assembleProfile.HasExhaustUnitAlternative
             && CoreRuleEngine.EquipmentExhaustCostChoices(state, playerId).Length > 0;
         return ControlledBoardObjects(state, playerId)
-            .Where(objectId => !string.Equals(objectId, sourceObjectId, StringComparison.Ordinal))
             .Where(objectId => IsImplementedAssembleEquipmentTarget(state, playerId, objectId))
             .Where(objectId => state.CardObjects.TryGetValue(objectId, out var targetState)
                 && (canPayByExhaustingUnit || CanPayAssembleEquipmentCost(
@@ -1386,13 +1392,12 @@ internal static partial class ActionPromptBuilder
     private static IReadOnlyList<ActionPromptChoiceDto> AssembleEquipmentAdditionalCostChoices(
         MatchState state,
         string playerId,
-        string sourceObjectId,
         AssembleEquipmentProfile assembleProfile)
     {
         var choices = new List<ActionPromptChoiceDto>();
         if (assembleProfile.RequiresDestroyFriendlyUnitCost)
         {
-            choices.AddRange(AssembleEquipmentDestroyFriendlyUnitTargetObjectIds(state, playerId, sourceObjectId)
+            choices.AddRange(AssembleEquipmentDestroyFriendlyUnitTargetObjectIds(state, playerId)
                 .Select(objectId =>
                 {
                     var choice = ObjectChoice(state, objectId, "required destroy friendly unit assemble cost");
@@ -1427,11 +1432,9 @@ internal static partial class ActionPromptBuilder
 
     private static IReadOnlyList<string> AssembleEquipmentDestroyFriendlyUnitTargetObjectIds(
         MatchState state,
-        string playerId,
-        string sourceObjectId)
+        string playerId)
     {
         return ControlledBoardObjects(state, playerId)
-            .Where(objectId => !string.Equals(objectId, sourceObjectId, StringComparison.Ordinal))
             .Where(objectId => IsImplementedAssembleEquipmentDestroyFriendlyUnitCostTarget(state, playerId, objectId))
             .OrderBy(objectId => objectId, StringComparer.Ordinal)
             .ToArray();
@@ -1491,37 +1494,6 @@ internal static partial class ActionPromptBuilder
         if (assembleProfile is null)
         {
             return false;
-        }
-
-        var runePool = state.RunePools.TryGetValue(playerId, out var currentPool)
-            ? currentPool
-            : RunePool.Empty;
-        var availableManaWithPaymentResources = AbilityAvailableManaWithRuneTaps(state, playerId, runePool, ManaPaymentPurpose.Other);
-        var recycleChoices = RecycleRunePaymentResourceChoices(state, playerId, assembleProfile.PaymentResourceReason);
-        var paymentResourcePowerByTrait = ActivateAbilityPaymentResourcePowerByTrait(state, playerId, recycleChoices);
-        var targetChoices = AssembleEquipmentTargetChoicesForSource(
-            state,
-            playerId,
-            objectId,
-            assembleProfile,
-            paymentResourcePowerByTrait,
-            availableManaWithPaymentResources);
-        if (targetChoices.Count == 0)
-        {
-            return false;
-        }
-
-        if (assembleProfile.RequiresDestroyFriendlyUnitCost)
-        {
-            var destroyCostTargetObjectIds = AssembleEquipmentDestroyFriendlyUnitTargetObjectIds(
-                state,
-                playerId,
-                objectId);
-            if (!targetChoices.Any(targetChoice => destroyCostTargetObjectIds.Any(
-                    destroyObjectId => !string.Equals(destroyObjectId, targetChoice.Id, StringComparison.Ordinal))))
-            {
-                return false;
-            }
         }
 
         if (assembleProfile.RequiredGraveyardRecycleCardCount > 0

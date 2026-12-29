@@ -30,8 +30,12 @@ public interface IDevelopmentMatchStore
     ValueTask<bool> CloseUnstartedRankedAsync(string roomId, string reasonCode, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
     ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken);
-    ValueTask CreateResumeBaselineAsync(string sourceRoomId, MatchState state,
-        CancellationToken cancellationToken) => CreateResumeBaselineAsync(state, cancellationToken);
+    async ValueTask<MatchClockDto?> CreateResumeBaselineAsync(string sourceRoomId, MatchState state,
+        CancellationToken cancellationToken)
+    {
+        await CreateResumeBaselineAsync(state, cancellationToken).ConfigureAwait(false);
+        return null;
+    }
 }
 
 public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) : IDevelopmentMatchStore
@@ -63,7 +67,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
 
     public async ValueTask<IReadOnlyList<AdminMatchState>> ListActiveRoomsAsync(CancellationToken cancellationToken)
     {
-        const string sql = """
+        var sql = $"""
             select m.match_id, m.status, m.created_at, m.last_event_sequence,
                 coalesce((select array_agg(p.player_id order by p.seat)
                     from match_players p where p.match_id = m.match_id), array[]::text[]),
@@ -75,7 +79,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
                 where match_id = m.match_id
                 order by last_event_sequence desc, state_tick desc limit 1
             ) s on true
-            where m.status <> 'FINISHED'
+            where m.status <> 'FINISHED' and {PostgresTournamentStore.NotInterrupted}
             order by m.created_at desc;
             """;
         await using var command = dataSource.CreateCommand(sql);
@@ -122,7 +126,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         string? playerId, string? roomId, bool unfinishedOnly, CancellationToken cancellationToken,
         bool loadSnapshot = true, DateTimeOffset? emptyBefore = null, DateTimeOffset? staleBefore = null)
     {
-        const string sql = """
+        var sql = $"""
             select m.match_id, m.status, m.updated_at, case when @load_snapshot then s.payload::text end,
                 seats.players::text, build.is_current, s.payload->'sessionOptions'->>'mode'
             from matches m
@@ -139,6 +143,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
                 order by state_tick desc, last_event_sequence desc, id desc limit 1
             ) s on true
             where (not @unfinished_only or (m.status <> 'FINISHED'
+                   and {PostgresTournamentStore.NotInterrupted}
                    and not exists (select 1 from match_results r where r.match_id = m.match_id)))
               and (@player_id::text is null or exists (
                    select 1 from match_players mine where mine.match_id = m.match_id and mine.player_id = @player_id))
@@ -168,19 +173,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
 
     private static DevelopmentMatchCandidate ReadCandidate(NpgsqlDataReader reader, bool validateForResume, bool forCleanup)
     {
-        MatchState? state = null;
-        string? error = null;
-        if (reader.IsDBNull(3)) error = "SNAPSHOT_MISSING";
-        else
-        {
-            try
-            {
-                state = JsonSerializer.Deserialize<MatchState>(reader.GetString(3), JsonOptions);
-                if (validateForResume && state is not null && !CanImportState(state)) error = "SNAPSHOT_INCOMPATIBLE";
-            }
-            catch (JsonException) { error = "SNAPSHOT_INCOMPATIBLE"; }
-            if (state is null) error ??= "SNAPSHOT_INCOMPATIBLE";
-        }
+        var (state, error) = ReadSnapshot(reader.IsDBNull(3) ? null : reader.GetString(3), validateForResume);
         var seats = JsonSerializer.Deserialize<IReadOnlyList<DevelopmentMatchPlayer>>(reader.GetString(4), JsonOptions) ?? [];
         return new DevelopmentMatchCandidate(reader.GetString(0), reader.GetString(1),
             reader.GetFieldValue<DateTimeOffset>(2), state, seats, error)
@@ -188,6 +181,17 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
             StoredMode = reader.IsDBNull(6) ? null : reader.GetString(6),
             UsesCurrentRuleInputs = reader.GetBoolean(5) && (forCleanup || state is not null && RuleInputIdentity.IsCurrentState(state))
         };
+    }
+
+    internal static (MatchState? State, string? Error) ReadSnapshot(string? payload, bool validateForResume)
+    {
+        if (payload is null) return (null, "SNAPSHOT_MISSING");
+        try
+        {
+            var state = JsonSerializer.Deserialize<MatchState>(payload, JsonOptions);
+            return (state, state is null || validateForResume && !CanImportState(state) ? "SNAPSHOT_INCOMPATIBLE" : null);
+        }
+        catch (JsonException) { return (null, "SNAPSHOT_INCOMPATIBLE"); }
     }
 
     private static bool CanImportState(MatchState state)
@@ -324,18 +328,19 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         return true;
     }
 
-    public ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken) =>
-        CreateResumeBaselineCoreAsync(null, state, cancellationToken);
+    public async ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken) =>
+        await CreateResumeBaselineAsync(null, state, cancellationToken).ConfigureAwait(false);
 
-    public ValueTask CreateResumeBaselineAsync(string sourceRoomId, MatchState state,
-        CancellationToken cancellationToken) => CreateResumeBaselineCoreAsync(sourceRoomId, state, cancellationToken);
-
-    private async ValueTask CreateResumeBaselineCoreAsync(string? sourceRoomId, MatchState state,
+    public async ValueTask<MatchClockDto?> CreateResumeBaselineAsync(string? sourceRoomId, MatchState state,
         CancellationToken cancellationToken)
     {
         var identity = RuleInputIdentity.Current;
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var clocks = sourceRoomId is not null && state.Status == MatchStatuses.InProgress
+            ? await ReadResumeClocksAsync(connection, transaction, sourceRoomId, state, cancellationToken).ConfigureAwait(false)
+            : new Dictionary<long, MatchClockDto>();
+        var clock = clocks.GetValueOrDefault(state.Tick);
         const string matchSql = """
             insert into matches (match_id, status, current_tick, last_event_sequence, rule_inputs,
                 ruleset_version, faq_version, seed, development_resume_state, updated_at)
@@ -401,7 +406,8 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
                 command.Parameters.AddWithValue("ruleset_version", identity.IdentitySha256);
                 command.Parameters.AddWithValue("faq_version", identity.AuthoritySha256);
                 command.Parameters.AddWithValue("rule_inputs", NpgsqlDbType.Jsonb, JsonSerializer.Serialize(identity, JsonOptions));
-                command.Parameters.AddWithValue("payload", NpgsqlDbType.Jsonb, JsonSerializer.Serialize(playerSnapshots[player], JsonOptions));
+                command.Parameters.AddWithValue("payload", NpgsqlDbType.Jsonb,
+                    JsonSerializer.Serialize(playerSnapshots[player] with { Clock = clock }, JsonOptions));
                 await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
 
@@ -434,14 +440,61 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
             if (await inherit.ExecuteNonQueryAsync(cancellationToken) != 1)
                 throw new MatchSessionException(ErrorCodes.MatchNotFound, "原房间不存在，无法续开。");
             await using var link = new NpgsqlCommand("""
-                insert into development_resume_links (source_room_id, resumed_room_id)
-                values (@source_room_id, @resumed_room_id);
+                insert into development_resume_links (source_room_id, resumed_room_id, clocks)
+                values (@source_room_id, @resumed_room_id, @clocks);
                 """, connection, transaction);
             link.Parameters.AddWithValue("source_room_id", RoomIdentifiers.Canonicalize(sourceRoomId));
             link.Parameters.AddWithValue("resumed_room_id", RoomIdentifiers.Canonicalize(state.RoomId));
+            link.Parameters.AddWithValue("clocks", NpgsqlDbType.Jsonb, JsonSerializer.Serialize(clocks, JsonOptions));
             await link.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return clock;
+    }
+
+    internal static MatchClockDto? ReadResumeClock(MatchState state, string json)
+    {
+        // A clock belongs to both seats. Drop an unreadable or mismatched checkpoint as a whole.
+        try
+        {
+            var clock = JsonSerializer.Deserialize<MatchClockDto>(json, JsonOptions);
+            return clock?.PlayerElapsedMs is { } elapsed && state.Seats.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(elapsed.Keys)
+                ? clock with { MatchRunning = false, RunningPlayerIds = [] } : null;
+        }
+        catch (JsonException) { return null; }
+    }
+
+    private static async Task<Dictionary<long, MatchClockDto>> ReadResumeClocksAsync(NpgsqlConnection connection,
+        NpgsqlTransaction transaction, string sourceRoomId, MatchState state, CancellationToken cancellationToken)
+    {
+        // Another release may have to restart a choice that still matches today. Keep its origin too.
+        long[] ticks = state.PendingRuleChoice is { } choice ? [state.Tick, choice.Origin.Tick] : [state.Tick];
+        // Rewinds advance the journal independently of the rules tick. Find the last visit to each position.
+        await using var command = new NpgsqlCommand("""
+            select requested.tick, coalesce((
+                select c.payload->>'clock' from command_log c
+                where c.match_id = @source and c.accepted and c.command_type <> @setting
+                    and c.completed_tick = (
+                        select s.state_tick from state_snapshots s
+                        where s.match_id = @source and s.payload->>'tick' = requested.tick::text
+                        order by s.state_tick desc, s.last_event_sequence desc limit 1
+                    )
+                order by c.id desc limit 1
+            ), previous.clocks->>(requested.tick::text))
+            from unnest(@ticks) as requested(tick)
+            left join development_resume_links previous on previous.resumed_room_id = @source;
+            """, connection, transaction);
+        command.Parameters.AddWithValue("source", RoomIdentifiers.Canonicalize(sourceRoomId));
+        command.Parameters.AddWithValue("ticks", ticks);
+        command.Parameters.AddWithValue("setting", CommandTypes.SetStopAtEveryWindow);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var clocks = new Dictionary<long, MatchClockDto>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (!reader.IsDBNull(1) && ReadResumeClock(state, reader.GetString(1)) is { } clock)
+                clocks[reader.GetInt64(0)] = clock;
+        }
+        return clocks;
     }
 }
 

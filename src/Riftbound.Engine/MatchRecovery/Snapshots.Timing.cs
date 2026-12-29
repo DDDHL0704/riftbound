@@ -1248,7 +1248,8 @@ public static partial class MatchRecoveryValidator
 
     private static void ValidateSnapshotTimingBattlefieldTaskScalarPayloadValues(
         RecoveredPlayerView view,
-        List<string> errors)
+        List<string> errors,
+        MatchState? authoritativeState)
     {
         if (view.Snapshot.Timing is null
             || !TryReadObjectList(view.Snapshot.Timing, "battlefieldTasks", out var taskPayloads))
@@ -1267,7 +1268,7 @@ public static partial class MatchRecoveryValidator
             ? null
             : BuildSnapshotObjectTagIndex(view.Snapshot);
         var knownBattlefieldStateObjectIds = BuildSnapshotBattlefieldStateObjectIds(view.Snapshot);
-        var requiredTaskKindsByBattlefield = BuildSnapshotRequiredBattlefieldTaskKindsByBattlefield(view.Snapshot);
+        var requiredTaskKindsByBattlefield = BuildSnapshotRequiredBattlefieldTaskKindsByBattlefield(view.Snapshot, authoritativeState);
         foreach (var taskPayload in taskPayloads)
         {
             if (!IsSnapshotPlayerPayloadObject(taskPayload))

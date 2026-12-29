@@ -120,6 +120,11 @@ internal static class TournamentStoreSqlAcceptance
                 && (await reopened.ListAsync(TournamentStatus.Finished, default)).Any(state => state.Id == first),
                 "Finishing did not release membership or list the tournament.");
 
+            var page = await reopened.ListSummariesAsync([TournamentStatus.Finished], first, 1, default);
+            Require(page.Count == 1 && page[0] == finished.Summary() && !page[0].AllowSpectators
+                && page[0].Entrants == 4 && page[0].CurrentRound == 2,
+                "The cursor must include the exact finished summary, including renamed and withdrawn entrants.");
+
             var withdrawal = (await recoveredService.CreateAsync(renamedOrganizer, settings, default)).Id;
             tournamentIds.Add(withdrawal);
             foreach (var handle in new[] { renamed, handles[2], handles[3], handles[4] })
@@ -153,6 +158,10 @@ internal static class TournamentStoreSqlAcceptance
             var completed = await recoveredService.RecordResultAsync(withdrawal, finalPair.Id,
                 new(TournamentOutcome.Draw, null, DrawnGames: 1), default);
             Require(completed.Status == TournamentStatus.Finished, "Withdrawal fixture did not release its entrants.");
+
+            var newest = await reopened.ListSummariesAsync([TournamentStatus.Finished], withdrawal, 2, default);
+            Require(newest.Count == 2 && newest[0].Id == withdrawal && newest[1].Id == first,
+                "The second page lost a finished tournament or included the cancelled registration.");
 
             await VerifyConstructedRoomsAsync(dataSource, reopened, recoveredService, renamedOrganizer,
                 [renamed, .. handles.Skip(2).Take(3)], suffix, tournamentIds, matchIds);
@@ -275,6 +284,45 @@ internal static class TournamentStoreSqlAcceptance
                 tournament = await tournaments.RecordResultAsync(tournament.Id, unplayed.Id,
                     new(TournamentOutcome.DoubleLoss, null, TournamentResultReason.NoShow), default);
             }
+        }
+
+        // Use the same interruption decision as the recovery worker, leaving the original journal intact.
+        var interrupted = await tournaments.CreateAsync(organizer,
+            new("Interrupted SQL", TournamentFormat.Swiss, TournamentGameFormat.Constructed, 4), default);
+        tournamentIds.Add(interrupted.Id);
+        foreach (var handle in handles)
+            await tournaments.RegisterAsync(interrupted.Id, handle, registration.Id, default);
+        interrupted = await tournaments.StartAsync(interrupted.Id, organizer, default);
+        var table = interrupted.Pairings[0].Id;
+        var interruptedId = $"RB-STOP-{suffix.ToUpperInvariant()}";
+        matchIds.Add(interruptedId);
+        await tournaments.SaveRoomAsync(interrupted.Id, new(table, 1, interruptedId), default);
+        var service = new TournamentRoomService(store, new InMemoryMatchSessionRegistry(engine, journal, recovery, players));
+        var game = await service.OpenConstructedAsync(interrupted.Id, table, 1, default);
+        var identities = new PostgresPlayerIdentityStore(dataSource);
+        var oldName = game.Players[0];
+        var newName = $"new-{suffix}";
+        Require((await resumes.ListActiveRoomsAsync(default)).Any(row => row.RoomId == interruptedId)
+            && await identities.RenameAsync(oldName, newName, default) == PlayerIdentityStatus.PlayerInMatch,
+            "Open tournament rooms must still block renaming.");
+        await tournaments.RecordResultAsync(interrupted.Id, table,
+            new(TournamentOutcome.Interrupted, null, TournamentResultReason.RecoveryIncompatible), default);
+        var cold = new PostgresDevelopmentMatchStore(dataSource);
+        Require((await cold.ListActiveRoomsAsync(default)).All(row => row.RoomId != interruptedId)
+            && await cold.FindUnfinishedAsync(interruptedId, default) is null,
+            "An interrupted tournament table was still advertised as active.");
+        Require(await identities.RenameAsync(oldName, newName, default) == PlayerIdentityStatus.Verified,
+            "An interrupted tournament still blocks renaming.");
+        try
+        {
+            var original = (await new PostgresMatchRecoveryStore(dataSource).LoadAsync(interruptedId, default))!;
+            Require(original.IsConsistent && original.LastEventSequence == game.EventSequence
+                && (await MatchActionLogReplayer.ValidateRecoveryFrameAsync(original, engine, default)).Count == 0,
+                "Interrupting the table or renaming a player altered its original journal.");
+        }
+        finally
+        {
+            Require(await identities.RenameAsync(newName, oldName, default) == PlayerIdentityStatus.Verified, "Restore name failed.");
         }
     }
 

@@ -55,7 +55,7 @@ function fresh(s: Snapshot | null): Plays {
 }
 
 function maxStep(s: Snapshot | null) {
-  return Math.max(0, ...(s?.rewindTargets ?? []).map((t) => t.step));
+  return s?.lastRewindTargetStep ?? 0;
 }
 
 /**

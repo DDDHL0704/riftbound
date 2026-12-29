@@ -20,6 +20,11 @@ public sealed partial class CoreRuleEngine
             && TargetEffectAdditionalCostPaid(behavior, item.OptionalCosts)
             && TryBuildConfirmedPermanentTargetAdditionalCost(item, behavior, out _, out _);
 
+    internal static bool RequiresHandHasteGrant(StackItemState item)
+        => item.PlayedFromHand && item.OptionalCosts.Any(CardPermissionKeywordRules.IsHasteReadyCostChoice)
+            && CardBehaviorRegistry.TryGetByEffectKind(item.EffectKind, out var behavior)
+            && !CardPermissionKeywordRules.HasSourceKeyword(behavior, CardPermissionKeywordNames.Haste);
+
     internal static IEnumerable<StackItemState> PaidPermanentPlaySkills(MatchState state)
     {
         foreach (var frame in new[] { state, state.PendingRuleChoice?.Origin }.OfType<MatchState>())

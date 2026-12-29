@@ -74,7 +74,7 @@ public sealed partial class CoreRuleEngine
                     && ceased.CardNo == context.CardNo
                     && ceased.FaceRevision == (context.Origin?.FaceRevision ?? origin.FaceRevision)
                     && ceased.CapturedTick == (context.Origin?.CapturedTick ?? origin.CapturedTick)
-                    && state.WasUnitToken(id, ceased.CardNo, ceased.Source.Generation, ceased.FactoryCardNo, ceased.Tick)
+                    && state.WasUnitToken(id, ceased.CardNo, ceased.Source.Generation, ceased.FactoryCardNo, ceased.Tick, origin.CapturedTick)
                 : origin.CeasedSource is null)
             && (!state.CardObjects.TryGetValue(id, out var source) || source.TokenFactoryCardNo == context.SourceTokenFactoryCardNo)
             && (context.Origin is null

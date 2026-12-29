@@ -63,6 +63,12 @@ public sealed partial record ResolutionResult
 
             foreach (var key in PlayerFields)
                 if (Read(item, key) is { } player && state.Seats.ContainsKey(player)) payload[key] = player;
+            if (item.Kind == "RULE_CHOICE_SELECTED")
+            {
+                payload["kind"] = Read(item, "kind");
+                payload["objectId"] = Read(item, "objectId");
+                payload["cardName"] = Read(item, "cardName");
+            }
             // Completion is public. Never attach inspected cards, order or choice details.
             if (item.Kind == "INSIGHT_COMPLETED") return new(item.Kind, describe(item), payload);
             foreach (var key in NumberFields)
@@ -124,6 +130,7 @@ public sealed partial record ResolutionResult
 
         // Only admit public actions. New engine events may describe private choices or inspection.
         private static bool PublicEvent(string kind) => kind is
+            "RULE_CHOICE_SELECTED" or
             "BATTLEFIELD_CONTROL_RESOLVED" or "BATTLE_ROLES_ESTABLISHED" or "POWER_MODIFIED_UNTIL_END_OF_TURN"
             or "POWER_MODIFIER_EXPIRED" or "UNIT_COPY_RESOLVED" or "REFLEXIVE_COPY_CREATED" or "OBJECT_TAG_ADDED"
             or "UNIT_CONQUEST_EFFECT_ACTIVATED" or "BATTLEFIELD_STANDBY_REMOVED" or "INSIGHT_COMPLETED"
@@ -136,6 +143,7 @@ public sealed partial record ResolutionResult
             or "HAND_REVEALED" or "CARDS_REVEALED" or "CARD_REVEALED" or "MAIN_DECK_CARDS_REVEALED"
             or "CARDS_RECYCLED" or "CARD_BANISHED" or "CARDS_BANISHED" or "CARDS_MILLED" or "CARDS_BURNED"
             or "RUNES_CALLED" or "RUNE_RECYCLED" or "RUNE_TAPPED" or "RUNE_READIED" or "COST_PAID"
+            or CoreRuleEngine.AssemblyCancelled or CoreRuleEngine.AmbushCancelled
             or "MANA_GAINED" or "POWER_GAINED" or "RUNE_POOL_CLEARED" or CoreRuleEngine.PowerSpentEvent
             or "EXPERIENCE_GAINED" or "EXPERIENCE_SPENT" or "LEGEND_EXHAUSTED" or "LEGEND_READIED"
             or "STACK_ITEM_ADDED" or "STACK_ITEM_RESOLVED" or "STACK_ITEM_COUNTERED" or "PERMANENT_CONFIRMED"

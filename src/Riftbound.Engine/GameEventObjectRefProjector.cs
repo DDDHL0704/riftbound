@@ -101,8 +101,9 @@ public static class GameEventObjectRefProjector
 
         private void RecordAlias(string alias, string objectId)
         {
-            if (IsHidden(objectId) && alias.Contains(objectId, StringComparison.Ordinal))
-                timingAliases[alias] = alias.Replace(objectId, "HIDDEN", StringComparison.Ordinal);
+            if (!IsHidden(objectId)) return;
+            var safe = ResolutionResult.ReplaceObjectId(state, alias, objectId, "HIDDEN");
+            if (safe != alias) timingAliases[alias] = safe;
         }
 
         public void RecordPublicRuneRecycle(GameEvent gameEvent)
@@ -187,7 +188,7 @@ public static class GameEventObjectRefProjector
             var effects = ReadStringList(gameEvent.Payload.GetValueOrDefault("effectIds")).ToArray();
             if (effects.Length > 0)
                 foreach (var id in state.CardObjects.Keys)
-                    if (effects.Any(effect => effect.Contains(id, StringComparison.Ordinal))) Hide(id);
+                    if (effects.Any(effect => ResolutionResult.IndexOfObjectId(state, effect, id) >= 0)) Hide(id);
 
             // IDs also appear inside payment, stack and choice IDs. Redact
             // those aliases together with the object they identify.
@@ -195,14 +196,14 @@ public static class GameEventObjectRefProjector
             var description = gameEvent.Description;
             foreach (var id in ids)
             {
-                description = description.Replace(id, "一张牌", StringComparison.Ordinal);
+                description = ResolutionResult.ReplaceObjectId(state, description, id, "一张牌");
                 var cardNo = state.CardObjects.GetValueOrDefault(id)?.CardNo;
                 var name = OfficialCardSourceIdentityGroups.KnownDisplayName(cardNo);
                 if (cardNo is not null) description = description.Replace(cardNo, "一张牌", StringComparison.Ordinal);
                 if (name is not null) description = description.Replace(name, "一张牌", StringComparison.Ordinal);
             }
             if (ids.Length > 0 || timingAliases.Count > 0)
-                payload = RedactAliases(payload, ids, timingAliases);
+                payload = RedactAliases(state, payload, ids, timingAliases);
 
             var projected = gameEvent with { Description = description, Payload = payload, ObjectRefs = refs };
             return MatchReplayRedactor.RedactStandbyEvent(projected, hideSource: viewer != ReadText(gameEvent.Payload.GetValueOrDefault("playerId")));
@@ -234,14 +235,14 @@ public static class GameEventObjectRefProjector
     private static string? ReadText(object? value) => TryReadString(value, out var text) ? text : null;
 
     private static IReadOnlyDictionary<string, object?> RedactAliases(
-        IReadOnlyDictionary<string, object?> payload, IReadOnlyList<string> ids,
+        MatchState state, IReadOnlyDictionary<string, object?> payload, IReadOnlyList<string> ids,
         IReadOnlyDictionary<string, string> timingAliases)
     {
         string Redact(string text)
         {
             var safe = timingAliases.GetValueOrDefault(text, text);
             foreach (var id in ids)
-                safe = safe.Replace(id, "HIDDEN", StringComparison.Ordinal);
+                safe = ResolutionResult.ReplaceObjectId(state, safe, id, "HIDDEN");
             return safe;
         }
 

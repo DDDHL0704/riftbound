@@ -4,18 +4,18 @@ import { motion } from "motion/react";
 import { OPENING_HINT, openingTag, type OpeningRule } from "../game/opening";
 import { client, type ClientState } from "../net/client";
 import { smallArt } from "../game/art";
-import { cardName, choiceCardNo } from "../game/cards";
+import { abilityText, cardInfo, cardName, choiceCardNo } from "../game/cards";
 import { enabledCandidate } from "../game/actions";
+import { chainRows } from "../game/chainOrder";
 import { damageProblem } from "../game/combatDamage";
 import { fillByIndex, suggestCombat, suggestEffect, type Assignment, type Required } from "../game/decisions";
 import type { Choice, GameObject, Prompt, Snapshot } from "../game/types";
-import { ruleChoiceTitle } from "../game/ruleChoice";
+import { ruleChoiceTitle, triggerCostTitle } from "../game/ruleChoice";
 import { PayPanel } from "./table/PayPanel";
 import { aimQuantity, answerRound, followedQuantity, forgetQuantity, halfFor, quantityChoice, quantityWords, type QuantityChoice } from "../game/quantity";
 import { Card, EffectText, holdToRead, type HoverHandler } from "./Card";
 import { TEMPO_ACTIONS } from "./Overlay";
 import { MatchTime } from "./table/Clock";
-import { cardInfo } from "../game/cards";
 import { guideSeen, SettingsPanel, TableGuide } from "./Guide";
 import { ReportPanel } from "./Account";
 import { Cheatsheet } from "./Cheatsheet";
@@ -63,8 +63,9 @@ type RailProps = {
  * A rule choice midway through an action arrives as a payment; its own label says what is being chosen, unless the
  * kind of choice has plainer words of its own.
  */
-function ruleChoiceLabel(prompt: Prompt | null, kind: string | null | undefined, objects: Record<string, GameObject>): ReturnType<typeof ruleChoiceTitle> {
+function ruleChoiceLabel(prompt: Prompt | null, kind: string | null | undefined, objects: Record<string, GameObject>, stack: Snapshot["stack"]): ReturnType<typeof ruleChoiceTitle> {
   const pay = enabledCandidate(prompt, "PAY_COST");
+  if (pay?.metadata?.paymentWindow === "TRIGGER_TARGET_COST") return triggerCostTitle(pay.metadata, stack);
   if (pay?.metadata?.paymentWindow !== "RULE_REPLACEMENT" || !pay.label) return undefined;
   const choices = pay.selectionSteps?.[0]?.choices ?? [];
   const t = ruleChoiceTitle(kind, prompt?.reason ?? undefined, objects, choices) ?? { title: pay.label };
@@ -124,7 +125,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, effectPlay, pl
   const quantity = actionable ? quantityChoice(prompt) : null;
   const quantityText = quantity ? quantityWords(prompt?.reason) : null;
   const ruleKind = snapshot.timing.pendingPayment?.choiceKind;
-  const rule = ruleChoiceLabel(prompt, ruleKind, objects);
+  const rule = ruleChoiceLabel(prompt, ruleKind, objects, snapshot.stack);
   // Asked while the top of the chain resolves: that card is the one asking.
   const ruleTop = rule?.stack ? snapshot.stack[snapshot.stack.length - 1] : undefined;
   const ruleSource = ruleTop?.sourceObjectId
@@ -260,7 +261,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, effectPlay, pl
         source={actionable ? (quantity ? objects[quantity.source] ?? ruleSource : choiceSource ?? ruleSource ?? effectPlay?.source) : undefined}
         message={quantityText ? quantityText.note : !actionable ? undefined : rule ? rule.note : effectPlay ? effectPlay.note : ownWords(view?.message || prompt?.reason)}
       >
-        <RewindRequestBar snapshot={snapshot} prompt={prompt} meId={meId} />
+        {snapshot.rewindRequest && <RewindRequestBar req={snapshot.rewindRequest} state={state} prompt={prompt} meId={meId} />}
         {plays}
         {/* Battles usually come from the start-battle prompt, but the server may also offer one as a main action. */}
         {enabledCandidate(prompt, "DECLARE_BATTLE") && <BattlePanel prompt={prompt} objects={objects} />}
@@ -274,7 +275,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, effectPlay, pl
           <QuantityPanel prompt={prompt} q={quantity} pending={state.pending} />
         ) : (
           enabledCandidate(prompt, "PAY_COST") && (
-            <PayPanel prompt={prompt} kind={ruleKind} objects={objects} player={snapshot.players[meId]} onHover={onHover} badges={badges} link={link} />
+            <PayPanel prompt={prompt} kind={ruleKind} objects={objects} player={snapshot.players[meId]} stack={snapshot.stack} onHover={onHover} badges={badges} link={link} />
           )
         )}
         <GenericPanel prompt={prompt} />
@@ -302,7 +303,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, effectPlay, pl
         )}
         {settingsOpen && <SettingsPanel onClose={() => setPanel(null)} onGuide={() => setPanel("settings-guide")} />}
         {panel === "report" && <ReportPanel onClose={() => setPanel(null)} />}
-        {panel === "rewind" && canRewind && <RewindPicker snapshot={snapshot} meId={meId} onClose={() => setPanel(null)} />}
+        {panel === "rewind" && canRewind && <RewindPicker state={state} meId={meId} onClose={() => setPanel(null)} />}
         {(panel === "guide" || panel === "settings-guide") && (
           <TableGuide onClose={() => setPanel(panel === "settings-guide" ? "settings" : null)} />
         )}
@@ -717,10 +718,12 @@ function ChoicePanel({ choice, objects, onHover, badges, link }: ChoicePanelProp
   const cards = [...choices, ...seenOnly].some((c) => objects[c.id] || choiceCardNo(c.label, c.id));
   // Insight recycles the cards picked: they sink and say so, the kept ones stay up.
   const insight = md.choiceWindow === "INSIGHT";
+  // What an effect will play once it is done: the box has said what it asks.
+  const effectPlay = md.choiceWindow === "EFFECT_PLAY";
 
   return (
     <div className="panel">
-      {md.reason && typeof md.reason === "string" && !/^[A-Z_]+$/.test(md.reason) && <p className="small">{md.reason}</p>}
+      {!effectPlay && md.reason && typeof md.reason === "string" && !/^[A-Z_]+$/.test(md.reason) && <p className="small">{md.reason}</p>}
       {choice.stepLabel && <p className="small">{choice.stepLabel}</p>}
       {/* Options that are not cards (an ability's effects) read as whole rows, so a long effect is not a squeezed chip. */}
       <div className={`choices${cards ? " choices--cards" : " choices--options"}${insight ? " choices--insight" : ""}`}>
@@ -790,7 +793,7 @@ function choiceButtonText(window: string, picked: number, min: number, max: numb
   if (window === "INSIGHT") return picked === 0 ? "都留在牌堆顶" : `回收 ${picked} 张`;
   if (window === "S5_OPENING_INSIGHT") return picked === 0 ? "保留并抽牌" : "回收并抽牌";
   if (window === "INSIGHT_ORDER") return picked < min ? `依次点选放回顺序（${picked}/${min}）` : "按此顺序放回";
-  if (picked === 0 && min === 0) return confirmation ? "放弃" : "不选";
+  if (picked === 0 && min === 0) return confirmation ? "放弃" : window === "EFFECT_PLAY" ? "不打出，继续" : "不选";
   // Until enough are picked the disabled button says how many more; then what confirming sends.
   if (picked < min) return `还需选择 ${min - picked} ${unit}`;
   return max > 1 ? `确认（${picked}）` : "确认";
@@ -937,13 +940,14 @@ function GenericPanel({ prompt }: { prompt: Prompt | null }) {
  * and for a row under the pointer (ChainArrows).
  */
 function Chain({ snapshot, objects, meId, onHover }: { snapshot: Snapshot; objects: Record<string, GameObject>; meId: string; onHover: RailProps["onHover"] }) {
-  if (!snapshot.stack?.length) return null;
-  const items = [...snapshot.stack].reverse();
+  const rows = chainRows(snapshot);
+  if (!rows.length) return null;
+  const first = rows.findIndex((r) => !r.resolving);
   return (
     <section className="chain" aria-label="结算链">
       <h3 className="rail__sub">结算链</h3>
       <ol>
-        {items.map((item, i) => {
+        {rows.map(({ item, resolving }, i) => {
           // Masked by the server (a face-down source): card number and effect code read "HIDDEN". A source that
           // merely can no longer be followed (sourceVisibility alone) leaves a public effect, shown as usual.
           const hidden = item.cardNo === "HIDDEN" || item.effectKind === "HIDDEN";
@@ -954,12 +958,12 @@ function Chain({ snapshot, objects, meId, onHover }: { snapshot: Snapshot; objec
           const ability = typeof item.abilityLabel === "string" && item.abilityLabel ? item.abilityLabel : undefined;
           const name = hidden ? "未公开的效果" : info?.name ?? ability ?? String(item.effectKind ?? "效果");
           // The server's label often repeats the card's name ("学徒铁匠：移动后…"); the row already shows it.
-          const abilityText = ability && info?.name && ability.startsWith(`${info.name}：`) ? ability.slice(info.name.length + 1) : ability;
-          const next = i === 0;
+          const text = resolving ? "结算中" : abilityText(ability, no);
+          const next = i === first;
           return (
             <li
               key={(item.stackItemId as string) ?? i}
-              data-stack={item.stackItemId as string}
+              data-stack={resolving ? undefined : item.stackItemId}
               className={`chain__item chain__item--${item.controllerId === meId ? "me" : "opp"}${next ? " is-next" : ""}`}
               onMouseEnter={(e) => onHover(no ?? null, undefined, e.currentTarget)}
               onMouseLeave={() => onHover(null)}
@@ -968,7 +972,7 @@ function Chain({ snapshot, objects, meId, onHover }: { snapshot: Snapshot; objec
               {info?.image ? <img className="chain__art" src={smallArt(info.image)} alt="" /> : <span className="chain__art card__back" />}
               <div className="chain__body">
                 <p className="chain__name">{name}</p>
-                {!hidden && abilityText && info && <p className="chain__ability">{abilityText}</p>}
+                {!hidden && text && info && <p className="chain__ability">{text}</p>}
                 {next && !hidden && !ability && info?.effect && (
                   <p className="chain__text">
                     <EffectText text={info.effect} />

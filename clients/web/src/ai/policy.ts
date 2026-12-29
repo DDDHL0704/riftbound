@@ -4,7 +4,7 @@ import { cardInfo } from "../game/cards";
 import { fillByIndex, suggestCombat, suggestEffect } from "../game/decisions";
 import { boonCountOf, isStunned } from "../game/fieldMight";
 import { onlyGains, wayOut } from "../game/ruleChoice";
-import type { Candidate, CardInfo, Choice, GameObject, PlayCostQuote, Prompt, SelectionStep, Snapshot } from "../game/types";
+import type { Candidate, CardInfo, Choice, GameEvent, GameObject, PlayCostQuote, Prompt, SelectionStep, Snapshot } from "../game/types";
 import { duePayment, payCommand } from "../ui/table/payment";
 import { chosenTargets, lacksPower, placeFiltered, priced, targetOptions, withOwnPower, type Pick } from "../ui/table/pick";
 
@@ -39,7 +39,15 @@ const HELPFUL = /\+\d|增益|强化|治疗|活跃|获得|抽|抵挡/;
 /** Whether a text does harm. Damage it wards off (反击风暴, 忍法！气合盾) is none, nor is what the reminder adds to that. */
 const harms = (text: string) => HARMFUL.test(text.replace(/抵挡[^。]*伤害。(（[^）]*）)?/g, ""));
 
-type Ctx = { prompt: Prompt; snapshot: Snapshot; me: string; level: Level; objects: Record<string, GameObject> };
+type Ctx = {
+  prompt: Prompt;
+  snapshot: Snapshot;
+  me: string;
+  level: Level;
+  objects: Record<string, GameObject>;
+  /** What the server took back (see `takenBack`). */
+  undone: ReadonlySet<string>;
+};
 
 function allObjects(snapshot: Snapshot) {
   const out: Record<string, GameObject> = {};
@@ -159,9 +167,9 @@ type Aim = { ctx: Ctx; action: ObjectAction; taken: string[]; id: string; o?: Ga
 const placeOf = (o?: GameObject) => o?.location?.battlefieldObjectId ?? o?.location?.zone;
 const isUnit = (o?: GameObject) => Boolean(o?.tags?.includes("CARD_TYPE:UNIT"));
 
-/** 武装 goes on another unit (武器大师, 魄罗熔炉), so a unit is only taken when there is other 武装 for it. */
+/** 武装 goes on another unit (武器大师, 魄罗熔炉), so a unit is only taken when there is other 武装 for it. 武装 that is a unit goes on none. */
 function movesGear({ ctx, action, taken, id }: Aim) {
-  const moves = (gear: string, unit: string) => gear !== unit && ctx.objects[gear]?.attachedToObjectId !== unit;
+  const moves = (gear: string, unit: string) => !isUnit(ctx.objects[gear]) && ctx.objects[gear]?.attachedToObjectId !== unit;
   return taken.length ? moves(id, taken[0]) : ((action.requirement?.targetChoicesByIndex?.[1] ?? []) as Choice[]).some((c) => moves(c.id, id));
 }
 
@@ -171,8 +179,16 @@ function callsUnit({ ctx, action, id }: Aim) {
   return Boolean(here) && Object.values(ctx.objects).some((o) => controllerOf(o) === id && isUnit(o) && ["BASE", "BATTLEFIELD"].includes(o.location?.zone) && placeOf(o) !== here);
 }
 
+/** 守门者马杜里 goes only to a battlefield where its might is above that of all enemy units there together. */
+function outweighs({ ctx, action, id }: Aim) {
+  const theirs = Object.values(ctx.objects).filter((o) => isUnit(o) && !o.isFaceDown && placeOf(o) === id && controllerOf(o) !== ctx.me);
+  return (ctx.objects[action.sourceObjectId]?.effectivePower ?? 0) > theirs.reduce((n, o) => n + (o.effectivePower ?? 0), 0);
+}
+
 /** What abilities do, in the words of their buttons or cards, and when that still changes anything. */
 const CHANGES: [does: RegExp, still: (aim: Aim) => boolean][] = [
+  // Pays also where it is not moved.
+  [/战力超过该处敌方总战力/, outweighs],
   [/贴附/, movesGear],
   // 阿兹尔 trades places with a unit; the target after it is 武装 on that unit.
   [/交换位置/, ({ ctx, action, taken, o }) => taken.length > 0 || placeOf(o) !== placeOf(ctx.objects[action.sourceObjectId])],
@@ -224,7 +240,9 @@ function select(ctx: Ctx, action: ObjectAction, bare: boolean, open: Open): Sele
     if (step.role === "destination") {
       const ranked = action.cmdType === "MOVE_UNIT"
         ? [...choices].sort((a, b) => moveValue(ctx, b.id, might) - moveValue(ctx, a.id, might))
-        : [...choices].sort((a, b) => Number(b.id.startsWith("BASE:")) - Number(a.id.startsWith("BASE:")));
+        : choices
+            .filter((c) => !ctx.undone.has(attemptOf({ cmdType: action.cmdType, sourceObjectId: action.sourceObjectId, destination: c.id })))
+            .sort((a, b) => Number(b.id.startsWith("BASE:")) - Number(a.id.startsWith("BASE:")));
       if (!ranked[0]) return null;
       sel.destination = ranked[0].id;
     } else if (step.role === "move") {
@@ -258,6 +276,9 @@ const doesMore = (ctx: Ctx, action: ObjectAction, mode?: string) => /然后，?(
 function actionValue(ctx: Ctx, action: ObjectAction, sel: Selection) {
   const o = ctx.objects[action.sourceObjectId];
   const info = sourceCard(ctx, action);
+  // The unit that gets 破败王者之刃 may be the one destroyed for it: unless something keeps it there, the server takes it all back.
+  const destroyed = [...action.requiredCosts, ...sel.optionalCosts].filter((c) => c.startsWith("DESTROY_FRIENDLY_UNIT:")).map((c) => c.split(":")[1]);
+  if (action.cmdType === "ASSEMBLE_EQUIPMENT" && destroyed.includes(sel.targets[0])) return 0;
   const free = partsOf(action).filter((mode) => mayAimAtNothing(ctx, action, mode));
   if (free.some((mode) => !targetsOf(sel, mode).length && !doesMore(ctx, action, mode))) return 0;
   if (ctx.level === "easy") return action.cmdType === "HIDE_CARD" ? 0.2 : Math.random() + 0.5;
@@ -287,7 +308,7 @@ function actionValue(ctx: Ctx, action: ObjectAction, sel: Selection) {
       return 3;
     case "ASSEMBLE_EQUIPMENT":
       // It keeps its units rather than destroy one for 破败王者之刃.
-      return sel.optionalCosts.some((c) => c.startsWith("DESTROY_FRIENDLY_UNIT:")) ? 0 : 3;
+      return destroyed.length ? 0 : 3;
     case "HIDE_CARD":
       return 1;
     default:
@@ -297,12 +318,12 @@ function actionValue(ctx: Ctx, action: ObjectAction, sel: Selection) {
 
 type Ranked = { value: number; option: Option };
 
-/** The given actions with their choices filled in (see `select`), best first; those that cannot be made are left out. */
+/** The given actions with their choices filled in (see `select`), best first; those that cannot be made, or were taken back, are left out. */
 function ranked(ctx: Ctx, wanted: (cmdType: string) => boolean, bare = false): Ranked[] {
   const out: Ranked[] = [];
   for (const list of objectActions(ctx.prompt, ctx.objects).values()) {
     for (const action of list) {
-      if (!wanted(action.cmdType)) continue;
+      if (!wanted(action.cmdType) || action.staysOff) continue;
       const fill = (open: Open) => {
         const sel = select(ctx, action, bare, open);
         const pick = sel && priced({ action, sel, step: action.steps.length, group: [] });
@@ -313,6 +334,7 @@ function ranked(ctx: Ctx, wanted: (cmdType: string) => boolean, bare = false): R
       if (!pick) continue;
       const { sel } = pick;
       const cmd = buildCommand(action, sel);
+      if (ctx.undone.has(attemptOf(cmd))) continue;
       out.push({
         value: actionValue(ctx, action, sel),
         option: {
@@ -521,6 +543,23 @@ function worthUnit(ctx: Ctx, card: CardInfo, spare: GameObject | undefined) {
   return (card.cost ?? 0) - spare.effectivePower <= runePool.mana + zones.baseRunes.filter((id) => !ctx.objects[id]?.isExhausted).length;
 }
 
+/**
+ * What an effect plays once it is done (前来相助 with its echo, Z型驱动), one card at a time: the dearest that can still be paid
+ * for after those already chosen, as one that cannot goes back to the hand. One that costs power is left alone, unless it is free.
+ */
+function forEffect({ snapshot, objects, me, level }: Ctx, ids: string[], min: number) {
+  const reason = snapshot.timing.pendingEffectPlay?.reason ?? "";
+  const less = Number(/费用减少 (\d+)/.exec(reason)?.[1] ?? 0);
+  const price = (cardNo?: string | null) => Math.max(0, (cardInfo(cardNo)?.cost ?? 0) - less);
+  const { runePool, zones } = snapshot.players[me];
+  const chosen = snapshot.stack.filter((item) => item.deckPlayPendingCard && item.controllerId === me);
+  const mana = runePool.mana + zones.baseRunes.filter((id) => !objects[id]?.isExhausted).length - chosen.reduce((sum, item) => sum + price(item.cardNo), 0);
+  const fits = (cardNo?: string | null) => price(cardNo) <= mana && !cardInfo(cardNo)?.powerCost;
+  const good = shuffle(ids).filter((id) => min > 0 || fits(objects[id]?.cardNo));
+  if (level === "normal") good.sort((a, b) => price(objects[b]?.cardNo) - price(objects[a]?.cardNo));
+  return good.slice(0, 1);
+}
+
 /** The cards it takes where the server offers some. */
 function chosenCards(ctx: Ctx, choose: Candidate): string[] {
   const { prompt, objects, level } = ctx;
@@ -530,6 +569,7 @@ function chosenCards(ctx: Ctx, choose: Candidate): string[] {
   const min = Number(requiredCount ?? 0);
   const skill = cardInfo(objects[sourceObjectId]?.cardNo)?.effect ?? "";
   if (nextStep(steps, [], objects)) return stepByStep(ctx, steps, skill);
+  if (choiceWindow === "EFFECT_PLAY" && ids.length) return forEffect(ctx, ids, min);
   // 兰博's skill asks for a unit of the graveyard, then for the one to recycle for it.
   const spare = /回收另一名友方单位/.test(skill) ? spareUnit(ctx, sourceObjectId) : null;
   if (spare !== null && choiceWindow === "TRIGGER_COST_CONFIRMATION") return ids.filter((id) => id === spare?.objectId);
@@ -602,9 +642,25 @@ function promptOptions(ctx: Ctx): Option[] {
   return out;
 }
 
-/** Everything worth trying for this prompt, best first, ending with passing or ending the turn. */
-export function decide(prompt: Prompt, snapshot: Snapshot, me: string, level: Level): Option[] {
-  const ctx: Ctx = { prompt, snapshot, me, level, objects: allObjects(snapshot) };
+/** A play by its card and place, an assembly by its gear and unit. */
+const attemptOf = (x: Record<string, unknown>) => [x.cmdType, x.sourceObjectId, x.destination ?? x.targetObjectId].join(" ");
+
+/**
+ * What `me` did and the server took back, as paying for it had made it impossible: 莫德凯撒 lives on by another unit when
+ * 破败王者之刃 destroys him, or a 中娅沙漏 that is a unit for now goes in the place of the one 追猎雪狼 costs, and was the
+ * only one where it was to ambush. All is as it was before, so the same would end the same way again. The server does not
+ * tell which card it was, as the other player hears of it too: it is the one `played` last.
+ */
+export const takenBack = (events: GameEvent[], me: string, played?: Record<string, unknown>) =>
+  events.flatMap(({ kind, payload }) => {
+    if (payload.playerId !== me) return [];
+    if (kind === "ASSEMBLY_CANCELLED") return attemptOf({ cmdType: "ASSEMBLE_EQUIPMENT", ...payload });
+    return kind === "AMBUSH_CANCELLED" && played ? attemptOf(played) : [];
+  });
+
+/** Everything worth trying for this prompt, best first, ending with passing or ending the turn, but nothing in `undone`. */
+export function decide(prompt: Prompt, snapshot: Snapshot, me: string, level: Level, undone: ReadonlySet<string> = new Set()): Option[] {
+  const ctx: Ctx = { prompt, snapshot, me, level, objects: allObjects(snapshot), undone };
   const effectWaits = snapshot.timing.pendingEffectPlay?.playerId === me;
   const out = effectWaits ? effectOptions(ctx, promptOptions(ctx)) : promptOptions(ctx);
   // Board actions only on our own main phase; in reaction windows the opponent simply passes.

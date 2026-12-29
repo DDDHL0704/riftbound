@@ -64,7 +64,7 @@ internal static class StoredViewsSqlAcceptance
 
             // The step count drops for the players after a rewind, never in the store.
             var beforeRewind = await Load();
-            var target = live.SnapshotFor(alice).RewindTargets!.ToArray()[^4].Step;
+            var target = live.ReadRewindTargets(alice).Targets[^4].Step;
             var asked = await Act(alice, new RequestRewindCommand(target));
             await Cold("with a rewind being asked for");
             var rewound = await Act(bob, new AcceptRewindCommand(asked.Snapshots[bob].RewindRequest!.RequestStep));
@@ -111,6 +111,15 @@ internal static class StoredViewsSqlAcceptance
                 && await results.GetPlayerMatchStatsAsync(alice, default) is { TotalMatches: 1, Wins: 1 }
                 && await results.GetPlayerMatchStatsAsync(bob, default) is { TotalMatches: 1, Losses: 1 },
                 "A repeated last command counted the match again.");
+
+            var beforeRename = await Load();
+            Check(await identities.RenameAsync(alice, renamed, default) == PlayerIdentityStatus.Verified, "Rename failed.");
+            var replayed = MatchSession.Restore(beforeRename, engine, new PostgresMatchJournal(source));
+            var lateRetry = await replayed.SubmitAsync(bob, "resign", new SurrenderCommand(), null, default);
+            Check(await MatchResultRecords.RecordFinishedRetryAsync(results, lateRetry, TimeProvider.System, default),
+                "A retry of an old frame did not detect the renamed seat.");
+            Check((await Result()).WinnerPlayerId == renamed, "Retry restored an old handle.");
+            Check(await identities.RenameAsync(renamed, alice, default) == PlayerIdentityStatus.Verified, "Rename back failed.");
 
             await PlayedUnder("one player renamed", (alice, renamed));
             await PlayedUnder("the players took each other's names", (alice, renamed), (bob, alice));
@@ -163,10 +172,21 @@ internal static class StoredViewsSqlAcceptance
                 var errors = frame.ValidationErrors.Concat(await MatchActionLogReplayer.ValidateRecoveryFrameAsync(frame, engine, default));
                 Check(!errors.Any(), $"{moment}: {string.Join("; ", errors)}");
                 var cold = await Registry().GetOrCreateAsync(room, default);
+                Check(frame.PlayerViews.Values.All(view => view.Snapshot is
+                    { RewindTargetCount: null, LastRewindTargetStep: null }),
+                    $"{moment}: the rewind summary leaked into stored views.");
                 foreach (var player in new[] { alice, bob })
-                    Check(JsonSerializer.Serialize(cold.SnapshotFor(player)) == JsonSerializer.Serialize(live.SnapshotFor(player))
+                {
+                    var read = cold.ReadRewindTargets(player);
+                    var snapshot = live.SnapshotFor(player);
+                    Check(read.Error is null && read.Tick == snapshot.Tick && read.Targets.Count == snapshot.RewindTargetCount
+                        && read.Targets.LastOrDefault()?.Step == snapshot.LastRewindTargetStep
+                        && read.Targets.SequenceEqual(live.ReadRewindTargets(player).Targets),
+                        $"{moment}: the restored rewind list differs for {player}.");
+                    Check(JsonSerializer.Serialize(cold.SnapshotFor(player)) == JsonSerializer.Serialize(snapshot)
                         && JsonSerializer.Serialize(cold.PromptFor(player)) == JsonSerializer.Serialize(live.PromptFor(player)),
                         $"{moment}: a restart changed what {player} sees.");
+                }
                 return frame;
             }
         }

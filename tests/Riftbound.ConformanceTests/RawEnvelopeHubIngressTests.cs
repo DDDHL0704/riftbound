@@ -49,16 +49,19 @@ public sealed class RawEnvelopeHubIngressTests
             callerErrors = clients.CallerClient.Errors, nonErrorMessages = clients.CallerClient.OtherMessages,
             groupMessages = clients.GroupClient.OtherMessages.Concat(clients.GroupClient.Errors),
             actualAuthenticatedHubInvoked = true, networkTransportExecuted = false });
-        Assert.False(first.Accepted); Assert.Equal(first.ErrorCode, warm.ErrorCode);
+        Assert.False(first.Accepted); Assert.Equal(Hash(first), Hash(warm));
         Assert.Equal("REJECTED", first.State); Assert.Equal(hash, MatchStateHasher.Hash(run.State));
-        Assert.Equal(2, clients.CallerClient.Errors.Count); Assert.Empty(clients.CallerClient.OtherMessages);
+        Assert.Empty(clients.CallerClient.OtherMessages);
         Assert.Empty(clients.GroupClient.Errors); Assert.Empty(clients.GroupClient.OtherMessages);
         if (malformed)
         {
+            // A malformed envelope never enters the intent cache. Both submissions fail at ingress.
+            Assert.Equal(2, clients.CallerClient.Errors.Count);
             Assert.Equal(ErrorCodes.InvalidPayload, first.ErrorCode); Assert.Equal(count, run.Entries.Count);
         }
         else
         {
+            Assert.Single(clients.CallerClient.Errors);
             Assert.Equal(ErrorCodes.UnsupportedCommand, first.ErrorCode); Assert.Equal(count + 1, run.Entries.Count);
         }
         Assert.Empty(after.Errors); Assert.Empty(after.AuditErrors); Assert.True(after.Replay.IsMatch); Assert.Null(after.RegistryFailure);

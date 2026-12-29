@@ -95,7 +95,9 @@ public sealed class TokenDepartureTests
         }
         if (removal == "OGN·102/298")
         {
-            Assert.Equal("BANISHED", game.State.ObjectLocations["ALLY"].Zone);
+            Assert.Equal("STACK", game.State.ObjectLocations["ALLY"].Zone);
+            Assert.Equal("BANISHED", Assert.Single(game.State.PendingEffectPlay!.Parent.DeckPlaySequence!.Queue,
+                q => q.Card.ObjectId == "ALLY").OriginZone);
             Assert.Equal(state.CardObjects["ALLY"].CardNo, game.State.CardObjects["ALLY"].CardNo);
             await game.ColdCheckpoint();
             await game.PlayQuoted("P1", new PlayCardCommand("ALLY", "OGN·219/298", [], Destination: "BASE"));

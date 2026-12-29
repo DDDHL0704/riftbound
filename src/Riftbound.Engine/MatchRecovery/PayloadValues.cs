@@ -430,7 +430,7 @@ public static partial class MatchRecoveryValidator
         return values;
     }
 
-    private static bool TryReadObjectString(object? value, string key, out string? text)
+    internal static bool TryReadObjectString(object? value, string key, out string? text)
     {
         if (value is IReadOnlyDictionary<string, object?> readOnlyDictionary
             && readOnlyDictionary.TryGetValue(key, out var readOnlyValue))
@@ -619,7 +619,7 @@ public static partial class MatchRecoveryValidator
 
     private static bool BattleDamageAssignmentMatches(object? value, MatchState state)
     {
-        var expectedPending = ResolutionResult.HasOpenBattleDamageAssignmentWindow(state);
+        var expectedPending = ResolutionResult.HasPendingBattleDamageAssignment(state);
         if (!TryReadObjectBool(value, "isPending", out var isPending)
             || isPending != expectedPending)
         {

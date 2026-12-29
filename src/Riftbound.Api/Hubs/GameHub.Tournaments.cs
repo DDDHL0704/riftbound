@@ -48,6 +48,7 @@ public sealed partial class GameHub
             var room = await tournamentHub!.ResolveTargetAsync(target, handle, token);
             (IMatchSession Session, PlayerSessionDto Seat, TournamentRoom Room)? prepared = null;
             TournamentState? arrived = null;
+            await using var sends = new ClientSends(logger);
             var joined = await SwitchRoomAsync(room.RoomId, handle, async () =>
             {
                 if (prepared is not { } claimed) return false;
@@ -70,6 +71,8 @@ public sealed partial class GameHub
                     await RemoveRoomGroups();
                     throw;
                 }
+                sends.Start(() => Clients.Caller.Joined(new WsServerMessage(MessageType.JOIN, room.RoomId, handle, 0, claimed.Seat)));
+                SendRoomJoinedViews(claimed.Session, room.RoomId, handle, sends);
                 return true;
             }, async () =>
             {
@@ -78,11 +81,8 @@ public sealed partial class GameHub
                 prepared = await tournamentHub.ClaimAsync(target, room.RoomId, handle, token);
             });
             if (!joined || prepared is not { } destination) return null;
-            var (session, seat, _) = destination;
             if (arrived is not null) await tournamentHub.PublishUpdatedAsync(arrived);
-            await Clients.Caller.Joined(new WsServerMessage(MessageType.JOIN, session.RoomId, handle, 0, seat));
-            await SendRoomJoinedViews(session, session.RoomId, handle);
-            return seat;
+            return destination.Seat;
         });
 
     private Task<TournamentSummaryDto?> EditTournamentAsync(Func<string, CancellationToken, ValueTask<TournamentState>> edit) =>
@@ -101,6 +101,8 @@ public sealed partial class GameHub
             return TournamentHubService.Summary(state);
         });
 
+    private const string TournamentRecoveryMessage = "赛事房间无法恢复，请返回比赛详情查看处理结果。";
+
     private async Task<T?> RunTournamentAsync<T>(Func<string, CancellationToken, Task<T?>> action) where T : class
     {
         if (AccountHandle is not { } handle)
@@ -116,6 +118,11 @@ public sealed partial class GameHub
         try { return await action(handle, Context.ConnectionAborted); }
         catch (Exception exception) when (exception is TournamentException or MatchSessionException or ArgumentException or DbException)
         {
+            if (exception is MatchSessionException { Code: ErrorCodes.RecoveryInconsistent })
+            {
+                await SendClientError(string.Empty, handle, ErrorCodes.TournamentRecoveryInconsistent, TournamentRecoveryMessage);
+                return null;
+            }
             if (exception is DbException)
                 logger?.LogWarning(exception, "Could not process a tournament request for {Handle}", handle);
             await SendClientError(string.Empty, handle, ErrorCodeFor(exception),

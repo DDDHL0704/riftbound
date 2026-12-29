@@ -208,12 +208,13 @@
       "STACK_ITEM_ADDED",
       "PRIORITY_PASSED",
       "PRIORITY_PASSED",
+      "STACK_ITEM_PENDING",
+      "STACK_ITEM_RESOLVED",
       "EFFECT_PLAY_REQUESTED",
       "CARD_PLAYED",
       "COST_PAID",
       "PERMANENT_CONFIRMED",
       "UNIT_PLAYED_TO_BASE",
-      "STACK_ITEM_RESOLVED",
       "PRIORITY_PASSED",
       "PRIORITY_PASSED",
       "STACK_ITEM_RESOLVED",
@@ -287,6 +288,12 @@
         "kind": "PRIORITY_PASSED"
       },
       {
+        "kind": "STACK_ITEM_PENDING"
+      },
+      {
+        "kind": "STACK_ITEM_RESOLVED"
+      },
+      {
         "kind": "EFFECT_PLAY_REQUESTED"
       },
       {
@@ -315,9 +322,6 @@
           "destinationZone": "BASE",
           "power": 1
         }
-      },
-      {
-        "kind": "STACK_ITEM_RESOLVED"
       },
       {
         "kind": "PRIORITY_PASSED"

@@ -1296,8 +1296,9 @@ public sealed partial class GameHubJoinTests
             case "cancel": await alice.CancelInvite(inviteId); break;
             case "expiry":
                 fixture.Clock.Advance(TimeSpan.FromSeconds(30));
+                await using (var sends = new ClientSends(null))
                 using (await fixture.Lobby.EnterAsync(default))
-                    await fixture.Lobby.ExpireInvitesAsync(fixture.Connect("timer").Clients);
+                    fixture.Lobby.ExpireInvites(fixture.Connect("timer").Clients, sends);
                 break;
             case "disconnect":
                 var secondTab = fixture.Connect("bob-second").Hub;
@@ -1409,6 +1410,8 @@ public sealed partial class GameHubJoinTests
         private TournamentHubService? tournamentHub;
         private readonly InMemorySocialStore socialStore = new();
         private readonly Func<bool>? canCreateSession;
+        private readonly TimeProvider? roomTime;
+        private readonly Func<long>? pairOpeningSeed;
         private readonly ColdRestartJournal? coldJournal;
         private readonly ColdRestartPlayerStore? coldPlayers;
         private readonly CleanupStore? developmentMatchStore;
@@ -1446,13 +1449,14 @@ public sealed partial class GameHubJoinTests
                 new LobbyHubContext(clients, new RecordingGroupManager()), NullLogger<SpectatorSubscriptions>.Instance, tournaments);
         }
 
-        public void EnableTournaments()
+        public void EnableTournaments(Func<string>? roomIdFactory = null)
         {
             tournamentService = new(tournaments, Identities, accountDecks, Clock);
+            ResetQueues(roomIdFactory);
             tournamentHub = new(tournaments, tournamentService, new TournamentRoomService(tournaments, Sessions),
                 Sessions, Ladder, new MatchTournamentAdjudicationService(Ladder, Clock), connections,
-                new LobbyHubContext(new RecordingHubClients(), new RecordingGroupManager()), Clock,
-                NullLogger<TournamentHubService>.Instance, Lobby);
+                new LobbyHubContext(new RecordingHubClients(_ => Events), new RecordingGroupManager()), Clock,
+                NullLogger<TournamentHubService>.Instance, Lobby, quick, ranked);
         }
         public PlayerPrivacyEndpoints PrivacyEndpoints(params RecheckFriendSpectators[] spectators)
         {
@@ -1464,15 +1468,19 @@ public sealed partial class GameHubJoinTests
         public List<IReadOnlyList<string>> ResultGroups { get; } = [];
 
         public SocialLobbyFixture(IMatchJournal? journal = null, Func<bool>? canCreateSession = null,
-            bool recoveryEnabled = false, CleanupStore? developmentMatchStore = null, TimeProvider? roomClock = null)
+            bool recoveryEnabled = false, CleanupStore? developmentMatchStore = null, TimeProvider? roomClock = null,
+            Func<long>? pairOpeningSeed = null)
         {
+            roomTime = roomClock;
+            this.pairOpeningSeed = pairOpeningSeed;
             this.canCreateSession = canCreateSession;
             this.developmentMatchStore = developmentMatchStore;
             if (recoveryEnabled)
             {
                 coldJournal = new ColdRestartJournal();
                 coldPlayers = new ColdRestartPlayerStore();
-                Sessions = new(new CoreRuleEngine(), coldJournal, NoopMatchRecoveryStore.Instance, coldPlayers);
+                Sessions = new(new CoreRuleEngine(), coldJournal, NoopMatchRecoveryStore.Instance, coldPlayers,
+                    MatchSessionOptions.Default, timeProvider: roomTime) { PairOpeningSeed = pairOpeningSeed };
             }
             else
                 Sessions = new(new CoreRuleEngine(), journal ?? NoopMatchJournal.Instance, NoopMatchRecoveryStore.Instance,
@@ -1486,21 +1494,30 @@ public sealed partial class GameHubJoinTests
             activity = new(Sessions, publicMatches, quick, ranked, tournaments, Clock);
         }
 
+        public MatchJournalEntry LastEntry(string roomId) => coldJournal!.LastEntry(roomId);
+
+        public async Task CheckReplay(string roomId)
+        {
+            var frame = coldJournal!.RecoveryFrame(roomId, coldPlayers!.EnteredSeats(roomId));
+            Assert.Empty(await MatchActionLogReplayer.ValidateRecoveryFrameAsync(frame, new CoreRuleEngine(), default));
+        }
+
         public Task RestartFromRecovery(string roomId)
         {
             var journal = Assert.IsType<ColdRestartJournal>(coldJournal);
             var players = Assert.IsType<ColdRestartPlayerStore>(coldPlayers);
             var frame = journal.RecoveryFrame(roomId, players.EnteredSeats(roomId));
-            Sessions = new(new CoreRuleEngine(), journal, new ColdRestartRecoveryStore(frame, developmentMatchStore), players);
+            Sessions = new(new CoreRuleEngine(), journal, new ColdRestartRecoveryStore(frame, developmentMatchStore), players,
+                MatchSessionOptions.Default, timeProvider: roomTime) { PairOpeningSeed = pairOpeningSeed };
             ResetQueues();
             return Task.CompletedTask;
         }
 
-        private void ResetQueues()
+        private void ResetQueues(Func<string>? roomIdFactory = null)
         {
-            quick = new(Sessions, () => "RB-QUICK", canCreateSession, connections);
-            ranked = new(Sessions, Ladder, Clock, canCreateSession: canCreateSession,
-                playerConnections: connections);
+            quick = new(Sessions, roomIdFactory ?? (() => "RB-QUICK"), canCreateSession, connections, tournaments);
+            ranked = new(Sessions, Ladder, Clock, roomIdFactory, canCreateSession,
+                playerConnections: connections, tournaments: tournaments);
             publicMatches = new(Clock.GetUtcNow, connections);
             activity = new(Sessions, publicMatches, quick, ranked, tournaments, Clock);
         }
@@ -1580,6 +1597,7 @@ public sealed partial class GameHubJoinTests
         private sealed class ColdRestartJournal : IMatchRoomSeatJournal
         {
             private readonly List<MatchJournalEntry> entries = [];
+            public MatchJournalEntry LastEntry(string roomId) => entries.Last(entry => entry.RoomId == roomId);
 
             public ValueTask RecordAsync(MatchJournalEntry entry, CancellationToken cancellationToken)
             {

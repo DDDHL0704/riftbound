@@ -1,4 +1,5 @@
 import { anyPowerFrom, choiceObjectIds, detailAt, initialSelection, isAbility, isRecycle, isTap, legendRunes, namesCost, ownCost, ownPayment, powerFrom, powerTraitLabel, printedTraits, recyclesByLoss, saysCost, traitColor, withLegend, type ActionStep, type ObjectAction, type PowerByChoice, type Selection } from "../../game/actions";
+import { cardInfo } from "../../game/cards";
 import type { Choice, PlayCostQuote } from "../../game/types";
 
 /** `group` holds extra units moving together with the source (one destination, CN 144.3). */
@@ -30,6 +31,8 @@ export type Pick = {
   costText?: string;
   /** The runes tapped on top of the chosen payments, for mana the quote found missing. */
   addedTaps?: string[];
+  /** The quote comes to no mana and no power, so there is nothing to refuse to pay (CN 445.1.b). */
+  nothingToRefuse?: boolean;
   /**
    * The answer given at each step so far, so any step can be taken back: null for an optional step the player
    * left empty, false for one left empty by itself (see `skipDeadTargets`), which has nothing to take back.
@@ -398,15 +401,19 @@ function paidOptions(pick: Chosen, step: ActionStep | undefined): Choice[] | nul
 }
 
 /**
- * What still goes with the answers so far where an assembly destroys a unit (破败王者之刃): never the one that gets the equipment,
- * so the only unit there is to destroy cannot get it either. Null for anything else.
+ * What still goes with the answers so far where the target decides what may pay: the server lists the costs of each. The
+ * unit 被遗忘的路标 moves is not the one exhausted for it; the one that gets 破败王者之刃 may be the one destroyed for it, where
+ * something can keep it there. Null when it lists none.
  */
-function assemblyOptions({ action, sel }: Chosen, step: ActionStep | undefined): Choice[] | null {
-  const { additionalCostChoices: costs = [], requiredAdditionalCostChoiceCount: count = 0 }: { additionalCostChoices?: Choice[]; requiredAdditionalCostChoiceCount?: number } = action.requirement ?? {};
-  if (action.cmdType !== "ASSEMBLE_EQUIPMENT" || !count || !step) return null;
-  const others = (unit: string) => costs.filter((c) => !choiceObjectIds(c).includes(unit));
-  return step.role === "cost" ? others(sel.targets[0]) : step.choices.filter((c) => others(c.id).length >= count);
+function costOptions({ action, sel }: Chosen, step: ActionStep | undefined): Choice[] | null {
+  const byTarget: Record<string, string[]> | undefined = action.requirement?.additionalCostChoiceIdsByTargetObjectId;
+  if (!byTarget || (step?.role !== "target" && step?.role !== "cost")) return null;
+  if (step.role === "cost") return step.choices.filter((c) => byTarget[sel.targets[0]]?.includes(c.id));
+  return step.choices.filter((c) => byTarget[c.id]?.length > 0);
 }
+
+/** The first target says how many there may be in all (阿尔法突袭: the unit, and one for each point of its might). */
+const takesNoMore = ({ action, sel }: Chosen) => sel.targets.length >= (action.requirement?.maxTargetCountByFirstTargetObjectId?.[sel.targets[0]] ?? Infinity);
 
 /**
  * What still goes with the units chosen so far where a play takes any number of them together: those of one player, with no
@@ -438,8 +445,8 @@ function pairedTargets(req: Record<string, any> | undefined): string[][] | undef
  * whatever earlier steps were left out. Null when the step is no plain target step or the server lists nothing:
  * an empty list means the targets constrain nothing between them (星落 may hit any unit twice); a play is
  * only offered when it has a legal target, so empty never means "none". A target tied to the cost that pays for it,
- * and that cost, go by what pairs with the other instead, and units taken together by what they come to. An echo takes any
- * effect left for it.
+ * and that cost, go by what pairs with the other instead, and units taken together by what they come to. None is left once
+ * there are as many as the first allows. An echo takes any effect left for it.
  */
 export function targetOptions(pick: Chosen, step: ActionStep | undefined): { choices: Choice[]; canSkip: boolean } | null {
   if (step?.role === "effect") {
@@ -447,7 +454,8 @@ export function targetOptions(pick: Chosen, step: ActionStep | undefined): { cho
     return { choices: step.choices.filter((c) => left.some((p) => p.key === c.id)), canSkip: false };
   }
   const { action, sel } = chosenFor(pick, step);
-  const paired = paidOptions({ action, sel }, step) ?? assemblyOptions({ action, sel }, step) ?? groupOptions({ action, sel }, step);
+  if (step?.role === "target" && !step.mode && takesNoMore({ action, sel })) return { choices: [], canSkip: true };
+  const paired = paidOptions({ action, sel }, step) ?? costOptions({ action, sel }, step) ?? groupOptions({ action, sel }, step);
   if (paired) return { choices: paired, canSkip: !step?.required };
   const listed: string[][] | undefined = action.requirement?.legalTargetSelections ?? pairedTargets(action.requirement);
   if (step?.role !== "target" || step.mode || !Array.isArray(listed) || !listed.length) return null;
@@ -503,14 +511,35 @@ export function droppedChoice(pick: Pick, ids: string[]): { step: ActionStep; ch
   return undefined;
 }
 
+/** The scope the server gives a spell that names no targets, and that of one that looks through its player's own deck. */
+const NO_TARGETS = ["BATTLEFIELD_UNIT", "FRIENDLY_MAIN_DECK_CARD"];
+
 /**
- * Whether a play with every step answered still waits for the player: for a cost to choose, or for something to see
+ * Whether a card takes targets by its text. How many it can take now does not say: of any number (禁军之墙) that is none
+ * once there is no unit to take. A spell of two effects asks for the targets of each.
+ */
+function takesTargets({ requirement: req = {}, modes }: ObjectAction) {
+  if (Number(req.maxTargetCount) > 0) return true;
+  return !modes && Boolean(req.targetGroupConstraint || (req.targetScope && !NO_TARGETS.includes(req.targetScope)));
+}
+
+/**
+ * A spell that takes targets and finds none: no unit in play, or a 法盾 on each that there is no power for. The player
+ * hears of it before the card goes, as 风箱炎息 would be spent on nothing. Until the card list is there, any card may be one.
+ */
+export const nothingToTake = ({ action }: Pick) =>
+  takesTargets(action) && !action.steps.some((s) => s.role === "target") && (cardInfo(action.requirement?.cardNo)?.category.includes("法术") ?? true);
+
+/**
+ * Whether a play with every step answered still waits for the player: for a cost to choose, or for something to read
  * before it is sent. A legend it cannot do without is shown once, with what it takes and gives. After 亮出 it always
  * waits: 不亮出 pays in full for less, and a slip can be taken back there.
  */
 export function needsConfirm(pick: Pick): boolean {
-  const { steps, powerShortfall, variablePower, legendNeeded } = pick.action;
+  const { steps, powerShortfall, variablePower, legendNeeded, staysOff } = pick.action;
   return (
+    nothingToTake(pick) ||
+    Boolean(staysOff) ||
     steps.some((s) => s.role === "show") ||
     offeredCosts(pick).length > 0 ||
     boonSteppers(pick.action).length > 0 ||
@@ -586,7 +615,7 @@ export function rewind(pick: Pick, k: number): Pick {
 }
 
 /** The player declares the play only to turn its cost down (REFUSE_PLAY_PAYMENT): nothing is paid. */
-const refusesCost = (pick: Pick) => pick.action.cmdType === "REFUSE_PLAY_PAYMENT";
+export const refusesCost = (pick: Pick) => pick.action.cmdType === "REFUSE_PLAY_PAYMENT";
 
 /**
  * Power the play needs from recycles, as far as known: the last quote's figure, else the printed shortfall less a
@@ -619,10 +648,11 @@ const paidAsOffered = (pick: Pick) =>
  * until every step is answered, an echo's too. Before the first, the printed cost does for a card that targets nothing
  * (法盾 adds to it) and is paid as offered, unless it is only the lowest there is. Anything else is the server's to say:
  * 海妖猎手, for one, costs less power for every boon spent. Only a card being played has a quote; an ability's costs are
- * all in its requirement.
+ * all in its requirement. A refusal goes by the same quote, always: it needs a price other than nothing.
  */
 export function quoteStale(pick: Pick) {
-  if (pick.action.cmdType !== "PLAY_CARD" || pick.step < pick.action.steps.length) return false;
+  if ((pick.action.cmdType !== "PLAY_CARD" && !refusesCost(pick)) || pick.step < pick.action.steps.length) return false;
+  if (refusesCost(pick)) return !pick.quotedCosts || !sameCosts(payments(pick.sel), pick.quotedCosts);
   if (pick.powerNeed == null) return lowestPriceOnly(pick) || chosenTargets(pick.sel).size > 0 || !paidAsOffered(pick);
   return !pick.quotedCosts || !sameCosts(payments(pick.sel), pick.quotedCosts);
 }
@@ -773,6 +803,7 @@ export function withQuote(pick: Pick, quote: PlayCostQuote | null, reason?: stri
   const { requirement, taps } = pick.action;
   const quotedCosts = payments(pick.sel);
   const cost = quote?.isValid ? quote.cost : undefined;
+  if (refusesCost(pick)) return { ...pick, quotedCosts, nothingToRefuse: cost && !cost.mana && !cost.genericPower && !sum(Object.values(cost.powerByTrait ?? {})) };
   if (!cost) return { ...pick, powerNeed: anyPowerFrom(requirement, costs), quotedCosts, powerTraits: [], lacks: [], refused: reason, costText: undefined };
   const missingPower = quote!.canPay ? 0 : cost.missingPower;
   // After an extra cost or a reduction changed (回响 left out again), runes that no longer help stay on the table. One too
@@ -855,6 +886,7 @@ export const lacksPower = (pick: Pick) => providedPower(pick, pick.sel.optionalC
  */
 export function paymentLine(pick: Pick): { text: string; short: boolean } | null {
   const short = !quoteStale(pick);
+  if (refusesCost(pick)) return short && pick.nothingToRefuse ? { text: "现在不用付费，不能拒付", short } : null;
   if (!short && pick.powerNeed == null && lowestPriceOnly(pick)) return null;
   if (pick.refused) return { text: pick.refused, short };
   const lacks = pick.lacks ?? [];

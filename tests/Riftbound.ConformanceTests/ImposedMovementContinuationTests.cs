@@ -105,13 +105,46 @@ public sealed class ImposedMovementContinuationTests
         Assert.DoesNotContain("GOLD", preview.PlayerZones["P1"].Base);
         // CN186.1: a destroyed token ceases to exist rather than remaining banished.
         Assert.False(preview.CardObjects.ContainsKey("GOLD"));
+        var departure = driver.State.DepartedTokensThisTurn!["GOLD"];
+        Assert.Equal(driver.State.Tick, departure.DepartedTick);
         Assert.Equal(1, preview.RunePools["P1"].TotalPower);
         await Decide(driver, pay ? "PAY" : "DECLINE");
         Assert.DoesNotContain("GOLD", driver.State.PlayerZones["P1"].Base);
         Assert.False(driver.State.CardObjects.ContainsKey("GOLD"));
+        Assert.Equal(departure.DepartedTick, driver.State.DepartedTokensThisTurn!["GOLD"].DepartedTick);
         Assert.Equal(pay ? 0 : 1, driver.State.RunePools["P1"].TotalPower);
         Assert.Single(driver.Events(), e => e.Event.Kind == "ABILITY_ACTIVATED");
         await RideTheWindCurrentMovementTests.Replay(initial, driver);
+    }
+
+    [Fact]
+    public async Task ResumingAnOldGoldDepartureRestartsTheMoveBeforeSpending()
+    {
+        var initial = AddBase(Position("standard"), "GOLD", P4ActivatedAbilityCatalog.GoldTokenUnlCardNo);
+        var game = await Open(initial, "standard", "gold-resume");
+        var gold = Assert.Single(game.State.PendingRuleChoice!.Request.Options, o => o.Id.StartsWith("RESOURCE:GOLD:", StringComparison.Ordinal));
+        await Decide(game, gold.Id);
+
+        // The old resolver used the start of the move for the preview and the first question for the departure.
+        var saved = DevelopmentResumeTests.SavedByTheLastRelease(game.State);
+        var pending = saved.PendingRuleChoice!;
+        var departure = saved.DepartedTokensThisTurn!["GOLD"];
+        var resumed = DevelopmentResumeTests.ReadRollback(saved with
+        {
+            DepartedTokensThisTurn = new Dictionary<string, TurnTokenDeparture>
+                { ["GOLD"] = departure with { DepartedTick = pending.Origin.Tick + 1 } },
+            PendingRuleChoice = pending with { Request = pending.Request with
+                { Preview = pending.Request.Preview! with { Tick = pending.Origin.Tick } } }
+        });
+        Assert.Contains("GOLD", resumed.PlayerZones["P1"].Base);
+        Assert.Equal(0, resumed.RunePools["P1"].TotalPower);
+        var replay = await Open(resumed, "standard", "gold-replayed");
+        await Decide(replay, gold.Id);
+        var paidAt = replay.State.Tick;
+        await Decide(replay, "PAY");
+        Assert.Equal(paidAt, replay.State.DepartedTokensThisTurn!["GOLD"].DepartedTick);
+        Assert.Single(replay.Events(), e => e.Event.Kind == "ABILITY_ACTIVATED");
+        await RideTheWindCurrentMovementTests.Replay(resumed, replay);
     }
 
     [Fact]

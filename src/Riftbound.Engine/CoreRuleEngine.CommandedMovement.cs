@@ -9,9 +9,11 @@ public sealed record CommandedMovementSpec(int FirstTargetIndex = 0, bool Destin
 public sealed partial class CoreRuleEngine
 {
     internal static IReadOnlyList<ActionPromptChoiceDto> CommandedMovementDestinations(
-        MatchState state, string player, CommandedMovementSpec spec)
+        MatchState state, string player, CommandedMovementSpec spec, string? target = null)
         => state.BattlefieldStates.Values.Where(b => !spec.DestinationControlledByCaster || b.ControllerId == player)
             .Where(b => BattlefieldLocalRules.Battlefield(state, b.BattlefieldObjectId) is not null)
+            // CN 448.1: the declared unit must actually change locations.
+            .Where(b => target is null || IsUnitMovementDestination(state, target, "BATTLEFIELD:" + b.BattlefieldObjectId))
             .OrderBy(b => b.BattlefieldObjectId, StringComparer.Ordinal)
             .Select(b => new ActionPromptChoiceDto("BATTLEFIELD:" + b.BattlefieldObjectId,
                 OfficialCardSourceIdentityGroups.DisplayName(b.CardNo ?? "") + "（" + b.BattlefieldObjectId + "）")).ToArray();
@@ -19,8 +21,7 @@ public sealed partial class CoreRuleEngine
     private static bool IsCommandedMovementDestinationAllowed(MatchState state, string player,
         string destination, IReadOnlyList<string> targets, CommandedMovementSpec spec)
         => targets.Count > spec.FirstTargetIndex
-            && CommandedMovementDestinations(state, player, spec).Any(d => d.Id == destination)
-            && IsUnitMovementDestination(state, targets[spec.FirstTargetIndex], destination);
+            && CommandedMovementDestinations(state, player, spec, targets[spec.FirstTargetIndex]).Any(d => d.Id == destination);
 
     private static void ResolveCommandedMovement(MatchState state, Dictionary<string, PlayerZones> zones,
         Dictionary<string, CardObjectState> cards, Dictionary<string, ObjectLocationState> locations,
@@ -55,7 +56,9 @@ public sealed partial class CoreRuleEngine
             legal.Select(c => new RuleChoiceOption("MOVE:" + c.ObjectId,
                 OfficialCardSourceIdentityGroups.DisplayName(c.CardNo ?? "") + "（" + c.ObjectId + "）", [c.ObjectId])).ToArray(),
             kind: "MOVEMENT_SELECTION", preview: current);
+        // CN 124、359.3.e.4：第二段另选单位，由移动流程锁定此刻的代次和控制者。
+        var instruction = item with { ControllerId = opponent, TargetObjectIds = [], TargetGenerations = null };
         MoveFieldUnitsToChosenLocation(current, zones, cards, locations, pools,
-            item with { ControllerId = opponent }, [selected[5..]], destination, events, effectControllerId: item.ControllerId);
+            instruction, [selected[5..]], destination, events, effectControllerId: item.ControllerId);
     }
 }

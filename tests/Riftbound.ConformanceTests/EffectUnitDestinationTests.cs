@@ -13,6 +13,50 @@ public sealed class EffectUnitDestinationTests
     private const string Rearguard = "OGN·010/298";
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ArcaneShiftChecksTheOpenBattlefieldAfterEkkoReturnsTheGrantingUnit(bool secondGrant)
+    {
+        const string field = "BATTLEFIELD:OPEN";
+        var state = Put(Position(), "OPEN", "OGN·297/298", "P1", "BATTLEFIELD", "OPEN");
+        state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["OPEN"] = state.CardObjects["OPEN"] with { ControllerId = null } } };
+        state = Put(state, "CAST", "SFD·200/221", "P1", "HAND");
+        state = Put(state, "EKKO", "RAD·061/167", "P1", "BASE");
+        state = Put(state, "FORTUNE", "OGN·193/298", "P1", "BASE");
+        if (secondGrant) state = Put(state, "SPARE", "OGN·193/298", "P1", "BASE");
+        var game = new Driver(state);
+        await game.PlayQuoted("P1", new("CAST", "SFD·200/221", ["EKKO", "THEIRS"]));
+        await game.Top();
+        await game.ColdCheckpoint();
+        Assert.Contains(field, Destinations(game, "P1", "EKKO"));
+        var play = new PlayCardCommand("EKKO", "RAD·061/167", [],
+            OptionalCosts: ["RETURN_FRIENDLY_UNIT:FORTUNE"], Destination: field);
+        if (!secondGrant)
+        {
+            var hash = MatchStateHasher.Hash(game.State);
+            var result = await game.TryAct("P1", play);
+            Assert.False(result.Accepted);
+            Assert.Equal(ErrorCodes.InvalidTarget, result.ErrorCode);
+            Assert.DoesNotContain("伏击", result.ErrorMessage);
+            Assert.Equal(hash, MatchStateHasher.Hash(result.State));
+            Assert.Empty(result.Events);
+            Assert.NotNull(game.State.PendingEffectPlay);
+            Assert.Contains("FORTUNE", game.State.PlayerZones["P1"].Base);
+            await game.Act("P1", play with { Destination = "BASE" });
+            Assert.Contains("EKKO", game.State.PlayerZones["P1"].Base);
+        }
+        else
+        {
+            await game.Act("P1", play);
+            Assert.Equal("OPEN", game.State.ObjectLocations["EKKO"].BattlefieldObjectId);
+        }
+        Assert.Contains("FORTUNE", game.State.PlayerZones["P1"].Hand);
+        Assert.Contains("CAST", game.State.PlayerZones["P1"].Banished);
+        await game.Replay();
+    }
+
+    [Theory]
     [InlineData("BASE")]
     [InlineData("BATTLEFIELD:BF")]
     public async Task InspiredCaptainPlaysTwoMinionsAtItsLocation(string destination)
@@ -83,7 +127,7 @@ public sealed class EffectUnitDestinationTests
     }
 
     [Fact]
-    public async Task ArcaneShiftLetsTheOwnerChooseThenContinuesTheSpell()
+    public async Task ArcaneShiftFinishesDamageBeforeTheOwnerChooses()
     {
         const string arcaneShift = "SFD·200/221";
         var state = Put(Position(), "CAST", arcaneShift, "P1", "HAND");
@@ -101,8 +145,8 @@ public sealed class EffectUnitDestinationTests
         await game.Top();
 
         const string destination = "BATTLEFIELD:SECOND-FIELD";
-        Assert.Contains("REPLAY", game.State.PlayerZones["P1"].Banished);
-        Assert.Equal(0, game.State.CardObjects["THEIRS"].Damage);
+        Assert.Equal("STACK", game.State.ObjectLocations["REPLAY"].Zone);
+        Assert.Equal(3, game.State.CardObjects["THEIRS"].Damage);
         Assert.Contains(destination, Destinations(game, "P1", "REPLAY"));
         await game.PlayQuoted("P1", new("REPLAY", Rearguard, [], Destination: destination));
         AssertUnitEnteredOnce(game, "REPLAY", destination);
@@ -195,4 +239,84 @@ public sealed class EffectUnitDestinationTests
 
     private static MatchState Put(MatchState state, string id, string cardNo, string player, string zone, string? field = null)
         => RadGearTestPosition.Put(state, id, cardNo, player, zone, field);
+
+    [Fact]
+    public async Task SnapshotsShowTheResolvingSpellOnlyWhileItsPlayIsPending()
+    {
+        const string help = "SFD·111/221";
+        var game = new Driver(Put(Put(Position(), "CAST", help, "P1", "HAND"), "REPLAY", Rearguard, "P1", "HAND"));
+        await game.PlayQuoted("P1", new("CAST", help, []));
+        var id = Assert.Single(game.State.StackItems).StackItemId;
+        Assert.Null(game.SnapshotFor("P1").Timing.GetValueOrDefault("resolvingSpell"));
+        await game.Top();
+        await game.ColdCheckpoint();
+        Assert.Null(game.State.PriorityPlayerId);
+        foreach (var snapshot in new[] { game.SnapshotFor("P1"), game.SnapshotFor("P2"), ResolutionResult.BuildSpectatorSnapshot(game.State) })
+        {
+            Assert.Empty(snapshot.Stack);
+            var row = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(snapshot.Timing.GetValueOrDefault("resolvingSpell"));
+            Assert.Equal(id, row["stackItemId"]);
+            Assert.Equal("P1", row["controllerId"]);
+            Assert.Equal("CAST", row["sourceObjectId"]);
+            Assert.Equal(help, row["cardNo"]);
+        }
+        var viewing = ResolutionResult.BuildViewingFrame(game.State, [], 1, game.State.Tick).Snapshot!;
+        var publicRow = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(viewing.Timing["resolvingSpell"]);
+        Assert.Equal("slot-resolving", publicRow["stackItemId"]);
+        Assert.Equal(help, publicRow["cardNo"]);
+        Assert.Equal(4, publicRow.Count);
+        await game.PlayQuoted("P1", new("REPLAY", Rearguard, [], Destination: "BATTLEFIELD:BF"));
+        Assert.Null(game.SnapshotFor("P1").Timing.GetValueOrDefault("resolvingSpell"));
+        Assert.Contains("CAST", game.State.PlayerZones["P1"].Graveyard);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task RescueHasFinishedWhenItsUnitIsWaitingForConfirmation()
+    {
+        const string rescue = "OGN·102/298";
+        var game = new Driver(Put(Put(Position(), "CAST", rescue, "P1", "HAND"), "REPLAY", Rearguard, "P1", "BASE"));
+        await game.PlayQuoted("P1", new("CAST", rescue, ["REPLAY"]));
+        var id = Assert.Single(game.State.StackItems).StackItemId;
+        Assert.Null(game.SnapshotFor("P1").Timing.GetValueOrDefault("resolvingSpell"));
+        await game.Top();
+        await game.ColdCheckpoint();
+        Assert.Null(game.State.PriorityPlayerId);
+        foreach (var snapshot in new[] { game.SnapshotFor("P1"), game.SnapshotFor("P2"), ResolutionResult.BuildSpectatorSnapshot(game.State) })
+        {
+            Assert.Null(snapshot.Timing.GetValueOrDefault("resolvingSpell"));
+            var row = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(Assert.Single(snapshot.Stack));
+            Assert.NotEqual(id, row["stackItemId"]);
+            Assert.Equal("REPLAY", row["sourceObjectId"]);
+        }
+        var viewing = ResolutionResult.BuildViewingFrame(game.State, [], 1, game.State.Tick).Snapshot!;
+        Assert.Null(viewing.Timing.GetValueOrDefault("resolvingSpell"));
+        Assert.Single(viewing.Stack);
+        await game.PlayQuoted("P1", new("REPLAY", Rearguard, [], Destination: "BASE"));
+        Assert.Null(game.SnapshotFor("P1").Timing.GetValueOrDefault("resolvingSpell"));
+        Assert.Contains("CAST", game.State.PlayerZones["P1"].Graveyard);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task ACompletedSpellDoesNotReappearWhenTheSpellItPlayedAwaitsResponses()
+    {
+        const string child = "UNL-091/219";
+        var game = new Driver(DeckPlaySequenceTests.TopCard(
+            DeckPlaySequenceTests.Position(DeckPlaySequenceTests.BlindFury), "P2_TOP", child));
+        await game.Act("P1", new PlayCardCommand("PARENT", DeckPlaySequenceTests.BlindFury, []));
+        await game.Top();
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act(choice.PlayerId, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["P2_TOP"]));
+        Assert.True(game.State.PendingEffectPlay!.Parent.EffectPlayCompleted);
+        Assert.Null(game.SnapshotFor("P1").Timing.GetValueOrDefault("resolvingSpell"));
+        await game.Act("P1", new PlayCardCommand("P2_TOP", child, []));
+        await game.ColdCheckpoint();
+        Assert.NotNull(game.State.PriorityPlayerId);
+        Assert.Equal("P2_TOP", Assert.Single(game.State.StackItems).SourceObjectId);
+        Assert.Contains("PARENT", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Null(game.SnapshotFor("P2").Timing.GetValueOrDefault("resolvingSpell"));
+        await game.Top();
+        await game.Replay();
+    }
 }

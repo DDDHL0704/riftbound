@@ -45,7 +45,7 @@ public sealed partial class CoreRuleEngine
             var payer = grant.ControllerId;
             // The affected unit's controller orders the replacements, but can only decline their own.
             if (declinedOptional && payer == player) continue;
-            if (!CanFundRecall(state, zones, cards, pools, payer, 1, RuneTrait.Red)) continue;
+            if (!CanFundRecall(state, zones, cards, pools, payer, 1, red: true)) continue;
             var source = grant.Borrowed?.Borrower.Object.ObjectId ?? grant.Printed!.Source.ObjectId;
             var identity = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(grant.StackItemId)));
             var choiceId = $"PAID_RECALL:{target}:{identity}";
@@ -83,6 +83,19 @@ public sealed partial class CoreRuleEngine
             && card.Tags.Contains(CardObjectTags.RuneCard) && SourceObjectControlledByPlayerOrLegacyOwned(card, player)
             && TryGetRuneTrait(card, out var trait) && trait == RuneTrait.Red).Order(StringComparer.Ordinal);
 
+    private const string RecallQuestion = "是否支付来路不明的武器授予的召回费用？";
+
+    private static RuleChoiceOption[] RecallRecycleChoices(MatchState state, string player,
+        IReadOnlyList<ReplacementResourceAction> resources, bool anyTrait = false)
+    {
+        // CN 164.2 / 430.3: non-red power can become mana and then unrestricted power before payment.
+        if (!anyTrait && !resources.Any(a => a.ConvertsMana)) return [];
+        return RecycleRunePaymentResourceActionIds(state, player)
+            .Select(id => (Id: id, Rune: id[RecycleRunePaymentOptionalCostPrefix.Length..]))
+            .Where(choice => anyTrait || TryGetRuneTrait(state.CardObjects[choice.Rune], out var trait) && trait != RuneTrait.Red)
+            .Select(choice => new RuleChoiceOption(choice.Id, "回收符文获得 1 点符能，之后继续选择", [choice.Rune])).ToArray();
+    }
+
     private static string? ChoosePaidRecallPayment(MatchState state, Dictionary<string, PlayerZones> zones,
         Dictionary<string, CardObjectState> cards, Dictionary<string, RunePool> pools, string payer, string target, List<GameEvent> events)
     {
@@ -92,13 +105,23 @@ public sealed partial class CoreRuleEngine
             var resources = ReplacementResourceActions(context, payer);
             var choices = resources.Select(r => r.Choice).ToList();
             choices.AddRange(PaidRecallPayments(zones, cards, pools, payer, target));
+            choices.AddRange(RecallRecycleChoices(context, payer, resources));
             choices.AddRange(TapRuneChoices(context, payer));
-            choices.Add(new("DECLINE", "不支付召回费用"));
-            var selected = RuleChoices.Value!.Choose(payer, "是否支付来路不明的武器授予的召回费用？", choices, powerCost: 1,
+            // The payer may have only resource actions. Keep their object ids pointing at the resources.
+            var unit = OfficialCardSourceIdentityGroups.KnownDisplayName(cards[target].CardNo) ?? "单位";
+            choices.Add(ResolutionResult.VisibleObjectIdForViewer(context, target, payer) == target
+                ? new("DECLINE", $"不支付{unit}（{target}）的召回费用", [target])
+                : new("DECLINE", "不支付召回费用"));
+            var selected = RuleChoices.Value!.Choose(payer, RecallQuestion, choices, powerCost: 1,
                 preview: context with { PendingPayment = null });
             if (selected == "DECLINE") return null;
             if (selected == "PAY") return "";
             if (selected.StartsWith("PAY:RUNE:", StringComparison.Ordinal)) return selected["PAY:".Length..];
+            if (TryParseRecycleRunePaymentOptionalCost(selected, out var recycled))
+            {
+                ApplyRuleChoiceRecycleRuneResource(context, zones, cards, pools, payer, recycled, events, RuleChoiceWindow);
+                continue;
+            }
             if (TryParseTapRunePaymentOptionalCost(selected, out var tappedRune))
             {
                 ApplyRuleChoiceTapRuneResource(context, zones, cards, pools, payer, tappedRune, events); continue;
