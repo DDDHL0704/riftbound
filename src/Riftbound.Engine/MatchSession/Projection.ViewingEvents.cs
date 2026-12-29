@@ -135,7 +135,7 @@ public sealed partial record ResolutionResult
             or "CARD_ADDED_TO_HAND" or "CARD_RETURNED_TO_HAND" or "UNIT_RETURNED_TO_HAND" or "CARD_HIDDEN"
             or "HAND_REVEALED" or "CARDS_REVEALED" or "CARD_REVEALED" or "MAIN_DECK_CARDS_REVEALED"
             or "CARDS_RECYCLED" or "CARD_BANISHED" or "CARDS_BANISHED" or "CARDS_MILLED" or "CARDS_BURNED"
-            or "RUNES_CALLED" or "RUNE_RECYCLED" or "RUNE_TAPPED" or "RUNE_READIED" or "COST_PAID"
+            or "RUNES_CALLED" or "RUNE_RECYCLED" or "RUNE_TAPPED" or "RUNE_READIED" or "COST_PAID" or CoreRuleEngine.AssemblyCancelled
             or "MANA_GAINED" or "POWER_GAINED" or "RUNE_POOL_CLEARED" or CoreRuleEngine.PowerSpentEvent
             or "EXPERIENCE_GAINED" or "EXPERIENCE_SPENT" or "LEGEND_EXHAUSTED" or "LEGEND_READIED"
             or "STACK_ITEM_ADDED" or "STACK_ITEM_RESOLVED" or "STACK_ITEM_COUNTERED" or "PERMANENT_CONFIRMED"

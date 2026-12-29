@@ -7,12 +7,20 @@ public static partial class MatchRecoveryValidator
     private static long? CancelledAssemblyStart(RecoveredEvent end, IReadOnlyList<RecoveredCommand> commands,
         IReadOnlyList<RecoveredEvent> events)
     {
-        var next = end.Sequence;
+        // RetainedBranch removes rewind votes but preserves event numbers. Each answer belongs to the preceding retained command.
+        (string Id, string Player)? answer = null;
         foreach (var command in commands.Where(c => c.Accepted && c.CompletedEventSequence <= end.Sequence)
             .OrderByDescending(c => c.CompletedEventSequence))
         {
-            if (command.CompletedEventSequence != next || command.StartedEventSequence >= next
+            if (command.StartedEventSequence >= command.CompletedEventSequence
                 || (command.RawCommand ?? command.TypedCommand?.Value) is not { } input) break;
+            if (answer is { } expected)
+            {
+                if (!events.Any(e => e.Sequence == command.CompletedEventSequence && e.Event.Kind == "RULE_CHOICE_REQUESTED"
+                    && TryReadObjectString(e.Event.Payload, "choiceId", out var choice) && choice == expected.Id
+                    && TryReadObjectString(e.Event.Payload, "playerId", out var payer) && payer == expected.Player)) break;
+            }
+            else if (command.CompletedEventSequence != end.Sequence) break;
             if (command.CommandType == CommandTypes.AssembleEquipment)
             {
                 if (TryReadObjectString(end.Event.Payload, "playerId", out var player) && player == command.PlayerId
@@ -25,11 +33,8 @@ public static partial class MatchRecoveryValidator
             }
             if (command.CommandType != CommandTypes.PayCost
                 || !TryReadObjectString(input, "paymentWindow", out var window) || window != CoreRuleEngine.RuleChoiceWindow
-                || !TryReadObjectString(input, "paymentId", out var answer)
-                || !events.Any(e => e.Sequence == command.StartedEventSequence && e.Event.Kind == "RULE_CHOICE_REQUESTED"
-                    && TryReadObjectString(e.Event.Payload, "choiceId", out var choice) && choice == answer
-                    && TryReadObjectString(e.Event.Payload, "playerId", out var payer) && payer == command.PlayerId)) break;
-            next = command.StartedEventSequence;
+                || !TryReadObjectString(input, "paymentId", out var id) || string.IsNullOrWhiteSpace(id)) break;
+            answer = (id, command.PlayerId);
         }
         return null;
     }

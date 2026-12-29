@@ -66,12 +66,75 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         Cancelled(game, before);
     }
 
+    [Fact]
+    public async Task AnimatedBladeCanPayItsOwnAssemblyWithoutReturningToPlay()
+    {
+        var state = Put(OriannaLegendEquipmentUnitTests.Position(), "BLADE", "SFD·178/221", "P1", "BASE");
+        var game = new Driver(Put(state, "YELLOW", "UNL-R06", "P1", "BASE"));
+        await OriannaLegendEquipmentUnitTests.BeginMain(game);
+        await OriannaLegendEquipmentUnitTests.Select(game, "BLADE");
+        await OriannaLegendEquipmentUnitTests.Pay(game);
+        await game.Top();
+        Assert.Contains("DESTROY_FRIENDLY_UNIT:BLADE", BladePairs(game)["ALLY"]);
+        await game.Act("P1", new AssembleEquipmentCommand("BLADE", "ALLY",
+            ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:YELLOW", "DESTROY_FRIENDLY_UNIT:BLADE"]));
+        Assert.Contains("BLADE", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Equal("BLADE", Assert.Single(game.State.StackItems).SourceObjectId);
+        await game.Top();
+        Assert.Null(game.State.CardObjects["BLADE"].AttachedToObjectId);
+        Assert.Contains("BLADE", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Equal(1, game.State.RunePools["P1"].PaidPowerThisTurn);
+    }
+
+    [Fact]
+    public async Task CancellingAnAssemblyDoesNotResetTheRankedIdleDeadline()
+    {
+        var time = new MatchClockTests.TestClock();
+        var journal = new MatchClockTests.Journal();
+        var options = MatchSessionOptions.ForRanked("P1", "P2");
+        var state = Put(Blade(), "MORDE", "RAD·020/167", "P1", "BASE");
+        var initial = Put(state, "YELLOW", "UNL-R06", "P1", "BASE") with {
+            Phase = MatchPhases.Mulligan, OpeningSecondActionPlayerId = "P2", SessionOptions = options };
+        var engine = new CoreRuleEngine();
+        var room = new MatchSession(initial, engine, journal, NoopMatchPlayerStore.Instance, options, time);
+        async Task<ResolutionResult> Step(string player, string id, GameCommand command)
+        {
+            var result = await room.SubmitAsync(player, id, command, null, default);
+            Assert.True(result.Accepted, result.ErrorMessage);
+            var frame = MatchClockTests.Frame(journal, result.State) with { ReplayInitialState = initial };
+            var replay = await MatchActionLogReplayer.VerifyFinalStateAsync(initial, frame.Commands, result.State, engine, default, frame.Events);
+            Assert.True(replay.IsMatch, string.Join("; ", replay.Errors));
+            var cold = MatchSession.Restore(frame, engine, NoopMatchJournal.Instance, NoopMatchPlayerStore.Instance, options, time);
+            var duplicate = await cold.SubmitAsync(player, id, command, null, default);
+            Assert.True(duplicate.Accepted, duplicate.ErrorMessage);
+            Assert.Equal(MatchStateHasher.Hash(result.State), MatchStateHasher.Hash(duplicate.State));
+            return result;
+        }
+
+        await Step("P1", "first", new MulliganCommand([]));
+        await Step("P2", "second", new MulliganCommand([]));
+        var waiting = await Step("P1", "assemble", new AssembleEquipmentCommand("BLADE", "ALLY",
+            ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:YELLOW", "DESTROY_FRIENDLY_UNIT:MORDE"]));
+        var request = Assert.IsType<RuleChoiceContinuation>(waiting.State.PendingRuleChoice).Request;
+        time.Advance(12000);
+        var done = await Step("P1", "sacrifice", new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["SACRIFICE_RECALL:MORDE:ALLY"]));
+        Assert.Equal("ASSEMBLY_CANCELLED", Assert.Single(done.Events).Kind);
+        Assert.Equal(TimeSpan.FromSeconds(12).Ticks, room.ReadRankedClock()!.IdleElapsedTicks["P1"]);
+    }
+
     private static void Cancelled(Driver game, MatchState before)
     {
         Assert.Null(game.State.PendingRuleChoice);
         var cancelled = Assert.Single(game.Events(), e => e.Tick == game.State.Tick).Event;
         Assert.Equal("ASSEMBLY_CANCELLED", cancelled.Kind);
         Assert.Equal("装配取消：目标已离场", cancelled.Description);
+        var view = ResolutionResult.BuildViewingFrame(game.State, [cancelled], 1, game.State.Tick);
+        var shown = Assert.Single(view.Events);
+        Assert.Equal(cancelled.Kind, shown.Kind);
+        Assert.Contains("装配取消", shown.Description);
+        Assert.Equal(new[] { "playerId", "sourceObjectId", "targetObjectId" }, shown.Payload.Keys.Order());
+        Assert.Equal(new[] { "BLADE", (string)cancelled.Payload["targetObjectId"]! }.Order(),
+            shown.ObjectRefs!.Select(r => r.ObjectId).Order());
         Assert.Equal(MatchStateHasher.Hash(before with { Tick = game.State.Tick }), MatchStateHasher.Hash(game.State));
         Assert.NotEmpty(BladePairs(game));
     }

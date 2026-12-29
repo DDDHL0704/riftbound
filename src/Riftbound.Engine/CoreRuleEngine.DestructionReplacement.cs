@@ -204,9 +204,9 @@ public sealed partial class CoreRuleEngine
                 .Select(rule => new CapturedLocalRecallSource(new(source.ObjectId, source.ObjectGeneration), rule)))
             .ToArray();
 
-    internal static bool CanChooseAssemblyDestruction(MatchState state, string player, string equipment, string target, string cost)
+    internal static bool CanChooseAssemblyDestruction(MatchState state, string player, string target, string cost)
     {
-        if (equipment == cost || !CanDestroyFriendlyUnitAsAdditionalCost(state, player, cost)) return false;
+        if (!CanDestroyFriendlyUnitAsAdditionalCost(state, player, cost)) return false;
         if (target != cost) return true;
 
         // CN 357.2.a, 358.5: paying can change power. Check for a replacement source now and the actual survivor after payment.

@@ -3733,7 +3733,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         if (!TryBuildAssembleEquipmentBehaviorCosts(
                 state,
                 intent.PlayerId,
-                command.SourceObjectId,
                 command.TargetObjectId,
                 knownAssembleProfile,
                 behaviorOptionalCosts,
@@ -3806,7 +3805,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private static bool TryBuildAssembleEquipmentBehaviorCosts(
         MatchState state,
         string playerId,
-        string sourceObjectId,
         string targetObjectId,
         AssembleEquipmentProfile assembleProfile,
         IReadOnlyList<string> behaviorOptionalCosts,
@@ -3847,7 +3845,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 || !TryParseDestroyFriendlyUnitAdditionalCost(
                     destroyFriendlyUnitCosts[0],
                     out var destroyedFriendlyUnitTargetObjectId)
-                || !CanChooseAssemblyDestruction(state, playerId, sourceObjectId, targetObjectId, destroyedFriendlyUnitTargetObjectId))
+                || !CanChooseAssemblyDestruction(state, playerId, targetObjectId, destroyedFriendlyUnitTargetObjectId))
             {
                 return false;
             }

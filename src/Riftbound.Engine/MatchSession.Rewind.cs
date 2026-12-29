@@ -192,7 +192,8 @@ public sealed partial class MatchSession
             {
                 // Nobody may notice from the clock that a card was kept: the time runs on as if nobody had acted.
                 PublishClock(clock, rankedPlayerElapsedTicks, completedAt,
-                    result.OnlyFor is null ? JournalTime.GetTimestamp() : completedAt, result.OnlyFor is null ? playerId : string.Empty);
+                    result.OnlyFor is null ? JournalTime.GetTimestamp() : completedAt,
+                    result.OnlyFor is null && result.Events is not [{ Kind: CoreRuleEngine.AssemblyCancelled }] ? playerId : string.Empty);
                 if (MatchResultRecords.IsTournamentFinish(result.State, result.Events))
                     tournamentFinish = MatchResultRecords.FromFinishedState(result.State, recordedAt, result.Events);
                 if (state.Status != MatchStatuses.InProgress && result.State.Status == MatchStatuses.InProgress)

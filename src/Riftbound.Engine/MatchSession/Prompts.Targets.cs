@@ -1301,7 +1301,7 @@ internal static partial class ActionPromptBuilder
             assembleProfile,
             paymentResourcePowerByTrait,
             availableManaWithPaymentResources);
-        var additionalCostChoices = AssembleEquipmentAdditionalCostChoices(state, playerId, objectId, assembleProfile);
+        var additionalCostChoices = AssembleEquipmentAdditionalCostChoices(state, playerId, assembleProfile);
         Dictionary<string, string[]>? costPairs = null;
         if (assembleProfile.RequiresDestroyFriendlyUnitCost)
         {
@@ -1309,7 +1309,7 @@ internal static partial class ActionPromptBuilder
             foreach (var target in targetChoices)
             {
                 var legal = additionalCostChoices.Where(cost => CoreRuleEngine.CanChooseAssemblyDestruction(
-                    state, playerId, objectId, target.Id, cost.Id[DestroyFriendlyUnitAdditionalCostPrefix.Length..]))
+                    state, playerId, target.Id, cost.Id[DestroyFriendlyUnitAdditionalCostPrefix.Length..]))
                     .Select(cost => cost.Id).ToArray();
                 if (legal.Length > 0) costPairs.Add(target.Id, legal);
             }
@@ -1406,13 +1406,12 @@ internal static partial class ActionPromptBuilder
     private static IReadOnlyList<ActionPromptChoiceDto> AssembleEquipmentAdditionalCostChoices(
         MatchState state,
         string playerId,
-        string sourceObjectId,
         AssembleEquipmentProfile assembleProfile)
     {
         var choices = new List<ActionPromptChoiceDto>();
         if (assembleProfile.RequiresDestroyFriendlyUnitCost)
         {
-            choices.AddRange(AssembleEquipmentDestroyFriendlyUnitTargetObjectIds(state, playerId, sourceObjectId)
+            choices.AddRange(AssembleEquipmentDestroyFriendlyUnitTargetObjectIds(state, playerId)
                 .Select(objectId =>
                 {
                     var choice = ObjectChoice(state, objectId, "required destroy friendly unit assemble cost");
@@ -1447,11 +1446,9 @@ internal static partial class ActionPromptBuilder
 
     private static IReadOnlyList<string> AssembleEquipmentDestroyFriendlyUnitTargetObjectIds(
         MatchState state,
-        string playerId,
-        string sourceObjectId)
+        string playerId)
     {
         return ControlledBoardObjects(state, playerId)
-            .Where(objectId => !string.Equals(objectId, sourceObjectId, StringComparison.Ordinal))
             .Where(objectId => IsImplementedAssembleEquipmentDestroyFriendlyUnitCostTarget(state, playerId, objectId))
             .OrderBy(objectId => objectId, StringComparer.Ordinal)
             .ToArray();
