@@ -18,6 +18,7 @@ public sealed record RewindTargetDto(long Step, int GameNumber, int TurnNumber, 
 {
     public string Kind { get; init; } = RewindTargetKinds.Action;
 }
+public sealed record RewindTargetListDto(int? GameNumber, long Tick, IReadOnlyList<RewindTargetDto> Targets, ErrorDto? Error = null);
 public sealed record RewindRequestDto(long RequestStep, string RequesterPlayerId, long TargetStep);
 public sealed record RewindCandidateDto(string Action,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
