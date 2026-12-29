@@ -6919,16 +6919,13 @@ public sealed partial class MatchSession : IMatchSession
                 throw new MatchSessionException(ErrorCodes.MatchFinished, "对局已经结束，不能准备。");
             }
 
-            async ValueTask<ResolutionResult> RecordRejectionAsync(ResolutionResult rejection)
-            {
-                var recorded = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, "READY", rawCommand,
-                    typedInput, rejection, cancellationToken).ConfigureAwait(false);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, recorded);
-                return recorded;
-            }
-
             if (TryRejectStalePrompt(state, normalizedPlayerId, rawCommand, out var promptRejection))
-                return await RecordRejectionAsync(promptRejection).ConfigureAwait(false);
+            {
+                promptRejection = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, "READY", rawCommand,
+                    typedInput, promptRejection, cancellationToken).ConfigureAwait(false);
+                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, promptRejection);
+                return promptRejection;
+            }
 
             if (state.Status == MatchStatuses.InProgress)
             {
@@ -6948,7 +6945,8 @@ public sealed partial class MatchSession : IMatchSession
                 && state.CityOpening?.FirstPlayerId is null)
             {
                 var rejected = Rejected(state, "请等待双方登记卡组，确定先后手与随机战场后再完成备牌。", ErrorCodes.PhaseNotAllowed);
-                return await RecordRejectionAsync(rejected).ConfigureAwait(false);
+                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
+                return rejected;
             }
 
             if (!state.PlayerDecklists.ContainsKey(normalizedPlayerId)
@@ -6958,26 +6956,30 @@ public sealed partial class MatchSession : IMatchSession
                     state,
                     "正式卡组房间需要先提交合法卡组才能准备。",
                     ErrorCodes.InvalidDeck);
-                return await RecordRejectionAsync(rejected).ConfigureAwait(false);
+                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
+                return rejected;
             }
 
             if (RoomMatchSeries.Enabled(options) && RoomMatchSeries.Current(state)?.Phase != MatchSeriesPhase.SubmittingDecks)
             {
                 var rejected = Rejected(state, "请先完成先后手选择。", ErrorCodes.PhaseNotAllowed);
-                return await RecordRejectionAsync(rejected).ConfigureAwait(false);
+                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
+                return rejected;
             }
 
             if (ConstructedSeriesDecks.Enabled(state) && ConstructedSeriesDecks.Selected(state, normalizedPlayerId) is null)
             {
                 var rejected = Rejected(state, "请先选择本局战场。", ErrorCodes.PhaseNotAllowed);
-                return await RecordRejectionAsync(rejected).ConfigureAwait(false);
+                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
+                return rejected;
             }
 
             if (ConstructedSeriesDecks.Enabled(state)
                 && CityOpeningRules.MaySideboardInSeries(state) && !ConstructedSeriesDecks.BothSelected(state))
             {
                 var rejected = Rejected(state, "请等待双方选定战场后再准备。", ErrorCodes.PhaseNotAllowed);
-                return await RecordRejectionAsync(rejected).ConfigureAwait(false);
+                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
+                return rejected;
             }
 
             if (options.DeckFormat != OfficialDeckFormat.CoreRules)
@@ -6994,7 +6996,8 @@ public sealed partial class MatchSession : IMatchSession
                             owner != normalizedPlayerId
                                 ? "对手的卡组需要更新。"
                                 : $"卡组需要更新：{string.Join("；", errors)}", ErrorCodes.InvalidDeck);
-                        return await RecordRejectionAsync(rejected).ConfigureAwait(false);
+                        intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
+                        return rejected;
                     }
                 }
             }

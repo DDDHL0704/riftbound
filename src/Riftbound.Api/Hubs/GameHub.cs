@@ -2180,17 +2180,15 @@ public sealed partial class GameHub(
                 roomId, normalizedPlayerId, pick.PickNumber);
         // The original command receipt remains valid. Broadcasting its old views could
         // move a client back to an earlier game or undo a later readiness update.
-        var suppressDuplicateViews = result.IsDuplicate && (result.SuppressDuplicateReplay
-            || command is ReadyCommand or DraftPickCommand
+        var suppressDuplicateViews = result.IsDuplicate && command is not ReadyCommand && (result.SuppressDuplicateReplay
+            || command is DraftPickCommand
             || rankedClock is not null && session.Mode == MatchModes.Ranked
             || session.Mode == MatchModes.Tournament
             || result.State.SessionOptions?.ConstructedBestOf == 3
             || command is SubmitDeckCommand && result.State.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed);
         // Counts, kinds and indices must describe this caller's batch, including when
         // their pass resolves an ability with a private explanation for the other seat.
-        // READY retries return the original receipt but never move either client back to that view.
-        var omitReceiptViews = suppressDuplicateViews && command is not ReadyCommand;
-        var receiptBatch = omitReceiptViews ? null
+        var receiptBatch = suppressDuplicateViews ? null
             : result.EventMessages.FirstOrDefault(message => message.PlayerId == normalizedPlayerId);
         var receiptEvents = receiptBatch?.Payload as IReadOnlyList<GameEvent> ?? Array.Empty<GameEvent>();
         MatchResultRecord? rankedResult = null;
@@ -2247,7 +2245,8 @@ public sealed partial class GameHub(
             using var lobbyEntry = await EnterSocialLobbyAsync(CancellationToken.None);
             await socialLobby.NotifyFriendsAsync(result.State.Seats.Keys, Clients);
         }
-        if (!suppressDuplicateViews && (!result.IsDuplicate || command is not (RewindCommand or UnreadyCommand)))
+        // A repeated READY keeps its original receipt counts, but neither seat should receive those old views.
+        if (!suppressDuplicateViews && (!result.IsDuplicate || command is not (ReadyCommand or RewindCommand or UnreadyCommand)))
             await PublishResolutionAsync(Clients, result, clockView, session, onlyTo: result.OnlyFor);
         // Kickoff changes the live entry without writing the tournament or bumping its version.
         if (tournament is not null && session.AllowSpectators && !result.IsDuplicate
@@ -2272,8 +2271,8 @@ public sealed partial class GameHub(
                 accepted: true,
                 serverTick: result.ServerTick,
                 eventCount: receiptEvents.Count,
-                snapshotCount: omitReceiptViews ? 0 : result.Snapshots.Count,
-                promptCount: omitReceiptViews ? 0 : result.Prompts.Count,
+                snapshotCount: suppressDuplicateViews ? 0 : result.Snapshots.Count,
+                promptCount: suppressDuplicateViews ? 0 : result.Prompts.Count,
                 receiptState: "ACCEPTED",
                 eventKinds: receiptEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
                 eventRefs: CommandReceiptFollowups.EventRefs(receiptEvents, result.ServerTick, receiptBatch?.EventPosition?.Step)));

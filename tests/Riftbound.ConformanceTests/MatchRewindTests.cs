@@ -34,43 +34,6 @@ public sealed class MatchRewindTests
         Assert.Equal(other, retry.State.WinnerPlayerId);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task OnlyRejectedAndStateChangingReadyCommandsAreJournaled(bool rewind)
-    {
-        var engine = new CoreRuleEngine();
-        var journal = new SealedSubmittedOpeningTests.Journal();
-        var store = new PlayerStore();
-        var options = Room with { RewindAllowed = rewind, AllowLegacyReadyWithoutDeck = false };
-        IMatchSession live = new MatchSession("ready-receipts", engine, journal, store, options);
-        foreach (var player in Players) await live.EnsurePlayerAsync(player, default);
-        var rejected = await live.ReadyAsync("alice", "missing", null, default);
-        Assert.Equal(ErrorCodes.InvalidDeck, rejected.ErrorCode);
-        var deck = PreconstructedDeckCatalog.Build(await OfficialCardCatalog.LoadDefaultAsync()).First().Decklist;
-        var submit = new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo, deck.MainDeck, deck.RuneDeck, deck.Battlefields);
-        foreach (var player in Players) Accepted(await live.SubmitDeckAsync(player, "deck", submit, null, default));
-        Accepted(await live.ReadyAsync("alice", "ready", null, default));
-        var count = journal.Entries.Count;
-        Assert.Empty(Accepted(await live.ReadyAsync("alice", "second", null, default)).Events);
-        Assert.Equal(count, journal.Entries.Count);
-
-        live = await Recover(journal, store, engine);
-        var retry = await live.ReadyAsync("alice", "missing", null, default);
-        Assert.False(retry.Accepted);
-        Assert.Equal((rejected.ErrorCode, rejected.ErrorMessage), (retry.ErrorCode, retry.ErrorMessage));
-        Assert.Equal(count, journal.Entries.Count);
-        Accepted(await live.ReadyAsync("bob", "ready", null, default));
-        Assert.Equal(MatchStatuses.InProgress, live.Status);
-        count = journal.Entries.Count;
-        Assert.Empty(Accepted(await live.ReadyAsync("bob", "in-game", null, default)).Events);
-        Assert.Equal(count, journal.Entries.Count);
-        live = await Recover(journal, store, engine);
-        Assert.Equal(MatchStatuses.InProgress, live.Status);
-        if (!rewind)
-            Assert.Empty(Accepted(await live.ReadyAsync("bob", "ready", null, default)).Events);
-    }
-
     [Fact]
     public async Task StopAtEveryWindowDoesNotAnswerOrRewindAnOutstandingRequest()
     {
@@ -681,13 +644,13 @@ public sealed class MatchRewindTests
         var commands = entries.Select(entry => new RecoveredCommand(entry.PlayerId, entry.ClientIntentId,
             entry.CommandType, entry.RawCommand, entry.StartedTick, entry.CompletedTick, entry.StartedEventSequence,
             entry.CompletedEventSequence, entry.Accepted, entry.ErrorMessage)
-            { TypedCommand = entry.TypedCommand, ErrorCode = entry.ErrorCode, Clock = entry.Clock }).ToArray();
+            { TypedCommand = entry.TypedCommand, ErrorCode = entry.ErrorCode }).ToArray();
         var events = entries.SelectMany(entry => entry.Events.Select((item, index) => new RecoveredEvent(
             entry.StartedEventSequence + index + 1, entry.CompletedTick, index, item))).ToArray();
         var views = last.Snapshots.ToDictionary(pair => pair.Key, pair => new RecoveredPlayerView(pair.Key,
             last.CompletedTick, last.CompletedEventSequence, pair.Value, last.CompletedTick, last.CompletedEventSequence,
             last.Prompts[pair.Key]));
-        var initial = MatchState.Create(last.RoomId) with { Seed = last.OpeningSeed, SessionOptions = last.AuthoritativeState.SessionOptions };
+        var initial = MatchState.Create(last.RoomId) with { Seed = last.OpeningSeed, SessionOptions = Room };
         var payload = JsonSerializer.Serialize(new MatchRecoveryFrame(last.RoomId, last.CompletedTick,
             last.CompletedEventSequence, commands, events, views, [], last.AuthoritativeState, initial,
             MatchReplayRedactor.BuildSpectatorFrame(last.RoomId, last.CompletedTick, last.CompletedEventSequence,

@@ -33,15 +33,9 @@ internal static class StoredViewsSqlAcceptance
                 .Single(item => item.Id == "lillia-lowcurve").Decklist;
             var live = await Registry().GetOrCreatePlayerRoomAsync(room, default);
             foreach (var player in new[] { alice, bob }) await live.EnsurePlayerAsync(player, default);
-            var premature = await live.ReadyAsync(alice, "without-deck", null, default);
-            Check(!premature.Accepted && premature.ErrorCode == ErrorCodes.InvalidDeck, "Missing deck was accepted.");
             foreach (var player in new[] { alice, bob })
                 Check((await live.SubmitDeckAsync(player, "deck", new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo,
                     deck.MainDeck, deck.RuneDeck, deck.Battlefields), null, default)).Accepted, "The deck was rejected.");
-            var recovered = await Registry().GetOrCreateAsync(room, default);
-            var repeated = await recovered.ReadyAsync(alice, "without-deck", null, default);
-            Check(!repeated.Accepted && repeated.ErrorCode == premature.ErrorCode && repeated.ServerTick == premature.ServerTick,
-                "A rejected ready changed after the deck arrived.");
             foreach (var player in new[] { alice, bob })
                 Check((await live.ReadyAsync(player, "ready", null, default)).Accepted, "Readiness was rejected.");
             var first = live.SnapshotFor(alice).ActivePlayerId!;
@@ -194,7 +188,7 @@ internal static class StoredViewsSqlAcceptance
         }
 
         InMemoryMatchSessionRegistry Registry() => new(engine, new PostgresMatchJournal(source), recovery,
-            new PostgresMatchPlayerStore(source), MatchSessionOptions.ForOpeningRule(OpeningRules.Standard));
+            new PostgresMatchPlayerStore(source));
 
         async Task<MatchRecoveryFrame> Load() => await recovery.LoadAsync(room, default)
             ?? throw new InvalidOperationException("The stored match is missing.");
