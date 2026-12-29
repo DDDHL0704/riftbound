@@ -9,7 +9,7 @@ export const PLAY = "打出";
 export const POWER_COLORS = ["red", "orange", "yellow", "green", "blue", "purple"];
 export const POWER_COLOR_NAME: Record<string, string> = { red: "红", orange: "橙", yellow: "黄", green: "绿", blue: "蓝", purple: "紫" };
 
-export type PowerSource = { name: string; cardNo: string; copies: number; use: string; amount: number; variable?: boolean; text?: string };
+export type PowerSource = { name: string; cardNo: string; copies: number; use: string; amount: number; variable?: boolean };
 
 /** The power one kind of payment asks for: a single colour, any of several colours, or any colour (no colours). */
 export type PowerDemandRow = {
@@ -45,8 +45,8 @@ export function powerDemand(deck: PowerDeck): PowerDemandRow[] {
     row[kind] += source.amount * source.copies;
     row.variable ||= Boolean(source.variable);
     row.most = Math.max(row.most, source.amount);
-    // Alternate printings share a name and a text; list them as one card.
-    const same = row.sources.find((s) => s.name === source.name && s.use === source.use && s.amount === source.amount && s.text === source.text);
+    // Alternate printings are listed as one card; two such costs of one card stay apart (完美谢幕's two 回响).
+    const same = row.sources.find((s) => s.name === source.name && s.use === source.use && s.amount === source.amount && s.cardNo !== source.cardNo);
     if (same) same.copies += source.copies;
     else row.sources.push(source);
     rows.set(key, row);
@@ -59,7 +59,7 @@ export function powerDemand(deck: PowerDeck): PowerDemandRow[] {
     if (card.powerCost) add(card.colors.filter((c) => !isNeutralColor(c)), "play", { name, cardNo, copies: n, use: PLAY, amount: card.powerCost });
     for (const cost of card.runeCosts ?? [])
       for (const group of cost.power)
-        add(group.colors, "effect", { name, cardNo, copies: n, use: cost.use, amount: group.amount, variable: cost.variable, text: cost.text });
+        add(group.colors, "effect", { name, cardNo, copies: n, use: cost.use, amount: group.amount, variable: cost.variable });
   }
 
   for (const row of rows.values()) row.sources.sort((a, b) => b.amount * b.copies - a.amount * a.copies || a.name.localeCompare(b.name, "zh"));

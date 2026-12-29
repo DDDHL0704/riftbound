@@ -558,7 +558,6 @@ export type RuneCost = {
   power: { amount: number; colors: string[] }[];
   /** X or "任意数量" costs: `amount` is the least that can be paid. */
   variable?: boolean;
-  text: string;
 };
 
 /** Mirrors PlayCostQuoteDto in src/Riftbound.Contracts/PlayCostQuote.cs. */
