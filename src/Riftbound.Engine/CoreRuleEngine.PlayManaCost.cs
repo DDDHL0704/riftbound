@@ -48,9 +48,7 @@ public sealed partial class CoreRuleEngine
         reductions.Add(("card", ResolveCostReductionMana(state, playerId, behavior, sourceObjectId), 0));
         reductions.AddRange(ConfirmedCardCountCostReductions(state, playerId, behavior));
         reductions.Add(("card", BattlefieldFirstPermanentManaReduction(state, playerId, behavior, destination), 0));
-        if (!string.IsNullOrEmpty(behavior.TargetTraitsManaReductionTags)
-            && (targets ?? []).Any(id => state.CardObjects.TryGetValue(id, out var card)
-                && behavior.TargetTraitsManaReductionTags.Split('|').Any(tag => card.Tags.Contains(tag))))
+        if ((targets ?? []).Any(id => MatchesManaReductionTrait(state, behavior, id)))
             reductions.Add(("card", behavior.TargetTraitsManaReduction, 0));
         reductions.Add(("optional", optionalReduction, 0));
         if (behavior.MayReturnFriendlyEquipmentAdditionalCost && (optionalCosts ?? []).Any(c =>
@@ -95,14 +93,25 @@ public sealed partial class CoreRuleEngine
         if (behavior.TargetTraitsManaReduction > 0 && state.PlayerZones.TryGetValue(playerId, out var own)
             && own.Graveyard.Any(id => state.CardObjects.TryGetValue(id, out var card) && card.Tags.Contains(CardObjectTags.UnitCard)
                 && IsTargetManaCostAllowed(state, playerId, id, behavior)
-                && behavior.TargetTraitsManaReductionTags.Split('|').Any(tag => card.Tags.Contains(tag))))
+                && MatchesManaReductionTrait(state, behavior, id)))
             optionalReduction += behavior.TargetTraitsManaReduction;
         var cost = CalculatePlayManaCost(state, playerId, behavior, additionalMana, optionalReduction,
             sourceObjectId: sourceObjectId, destination: destination);
+        return MinimumManaAfterPlayReductions(state, playerId, behavior, cost);
+    }
+
+    private static PlayManaCost MinimumManaAfterPlayReductions(MatchState state, string playerId,
+        CardBehaviorDefinition behavior, PlayManaCost cost)
+    {
         var reduction = Math.Min(cost.Total, AvailableOptionalPlayManaReduction(state, playerId, behavior));
         // An unselected-target prompt is only a lower bound. The final quote
         // chooses one joint mana/power price for the actual target set.
         var targeted = Math.Min(cost.Total - reduction, AvailableTargetedSpellReduction(state, playerId, behavior));
         return cost with { Total = cost.Total - reduction - targeted, OptionalReduction = cost.OptionalReduction + reduction };
     }
+
+    private static bool MatchesManaReductionTrait(MatchState state, CardBehaviorDefinition behavior, string id)
+        => !string.IsNullOrEmpty(behavior.TargetTraitsManaReductionTags)
+            && state.CardObjects.TryGetValue(id, out var card)
+            && behavior.TargetTraitsManaReductionTags.Split('|').Any(tag => card.Tags.Contains(tag));
 }
