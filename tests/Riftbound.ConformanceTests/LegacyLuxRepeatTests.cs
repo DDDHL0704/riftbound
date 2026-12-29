@@ -14,6 +14,8 @@ public sealed class LegacyLuxRepeatTests
     private const string Signpost = "FORGOTTEN_SIGNPOST_EXHAUST_MOVE_FRIENDLY_UNIT";
     private const string Exhaust = CoreRuleEngine.ExhaustFriendlyUnitOptionalCostPrefix + "ANCHOR";
     private const string Return = "OGN·104/298";
+    private const string Rune = "P1-RUNE-OGN-089-298-01";
+    private const string TapRune = "TAP_RUNE:" + Rune, RecycleRune = "RECYCLE_RUNE:" + Rune;
 
     private const string Strength = "SFD·034/221";
     private static UnitedRepeatScope Preview() => new(Signpost);
@@ -237,19 +239,19 @@ public sealed class LegacyLuxRepeatTests
     public async Task OneRuneAloneDoesNotOfferAnUnaffordableRepeatOrItsRuneActions()
     {
         using var scope = Preview();
-        var game = new Driver(Put(await Position(0, 0), "R", "OGN·089/298", "P1", "BASE"));
+        var game = new Driver(Put(await Position(0, 0), Rune, "OGN·089/298", "P1", "BASE"));
         await LegacyUnitedTests.Open(game);
         var prompt = SignRequirement(game);
         Assert.DoesNotContain(prompt.GetProperty("optionalCostChoices").EnumerateArray(),
-            c => c.GetProperty("Id").GetString() is Echo or "TAP_RUNE:R" or "RECYCLE_RUNE:R");
+            c => c.GetProperty("Id").GetString() is Echo or TapRune or RecycleRune);
         Assert.Empty(prompt.GetProperty("paymentResourceChoices").EnumerateArray());
-        await Reject(game.State, "P1", Move() with { OptionalCosts = [Exhaust, Echo, "TAP_RUNE:R", "RECYCLE_RUNE:R"] });
+        await Reject(game.State, "P1", Move() with { OptionalCosts = [Exhaust, Echo, TapRune, RecycleRune] });
         await game.Act("P1", Move(null));
         await game.ColdCheckpoint();
         await game.Top();
         Assert.Equal("BF", game.State.ObjectLocations["A"].BattlefieldObjectId);
         Assert.Equal("BASE", game.State.ObjectLocations["B"].Zone);
-        Assert.False(game.State.CardObjects["R"].IsExhausted);
+        Assert.False(game.State.CardObjects[Rune].IsExhausted);
         await game.Replay();
     }
 
@@ -259,16 +261,17 @@ public sealed class LegacyLuxRepeatTests
     public async Task AFreeSkillOffersTheRuneActionsNeededOnlyByItsRepeat(bool spire)
     {
         using var scope = Preview();
-        var state = Put(await Position(spire ? 0 : 1, 0), "R", "OGN·089/298", "P1", "BASE");
+        var state = Put(await Position(spire ? 0 : 1, 0), Rune, "OGN·089/298", "P1", "BASE");
         if (spire) state = Put(state, "BF", "SFD·211/221", "P1", "BATTLEFIELD", "BF");
         var game = new Driver(state);
         await LegacyUnitedTests.Open(game);
         Assert.True(OffersSkillRepeat(game));
         var choices = SignRequirement(game).GetProperty("paymentResourceChoices").EnumerateArray()
             .Select(choice => choice.GetProperty("Id").GetString()).ToArray();
-        Assert.Contains("TAP_RUNE:R", choices);
-        Assert.Contains("RECYCLE_RUNE:R", choices);
-        await game.Act("P1", Move() with { OptionalCosts = [Exhaust, Echo, "TAP_RUNE:R", "RECYCLE_RUNE:R"] });
+        Assert.Contains(TapRune, choices);
+        Assert.Contains(RecycleRune, choices);
+        await game.Act("P1", Move() with { OptionalCosts = [Exhaust, Echo, TapRune, RecycleRune] });
+        Assert.Contains(Rune, game.State.PlayerZones["P1"].RuneDeck);
         Assert.Equal(0, game.State.RunePools["P1"].Mana);
         Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
         await game.ColdCheckpoint();
@@ -311,10 +314,24 @@ public sealed class LegacyLuxRepeatTests
         Assert.Equal(costs, Assert.IsType<string[]>(receipt["optionalCosts"]));
         Assert.Equal(6 - quote.Cost.Mana, game.State.RunePools["P1"].Mana);
         Assert.Equal(1 - quote.Cost.GenericPower, game.State.RunePools["P1"].TotalPower);
-        Assert.Equal(1 + costs.Count, Assert.Single(game.State.StackItems).EffectRepeatCount);
+        var item = Assert.Single(game.State.StackItems);
+        Assert.Equal(1 + costs.Count, item.EffectRepeatCount);
         await game.ColdCheckpoint();
+        var before = game.State.CardObjects;
         await game.Top();
-        Assert.Equal(1 + costs.Count, game.Events().Count(e => e.Event.Kind == "SPELL_EXECUTION_COMPLETED"));
+        Assert.Equal(before["ALLY"].Power + 2, game.State.CardObjects["ALLY"].Power);
+        Assert.Equal(before["A"].Power + (costs.Count >= 1 ? 2 : 0), game.State.CardObjects["A"].Power);
+        Assert.Equal(before["B"].Power + (costs.Count == 2 ? 2 : 0), game.State.CardObjects["B"].Power);
+        // 普通结算也加战力，只有逐次执行的法术才记录每次完成事件。
+        var completed = game.Events().Where(e => e.Event.Kind == "SPELL_EXECUTION_COMPLETED");
+        if (costs.Count == 0)
+        {
+            Assert.Null(item.RepeatExecutions);
+            Assert.Empty(completed);
+        }
+        else
+            Assert.Equal(Enumerable.Range(0, 1 + costs.Count),
+                completed.Select(e => Assert.IsType<int>(e.Event.Payload["executionIndex"])));
         Assert.Single(game.State.CardPlays.Finalized);
         await game.Replay();
     }
