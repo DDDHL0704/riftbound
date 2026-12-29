@@ -53,12 +53,13 @@ public sealed partial class FullGameEndToEndTests
         var champion = Assert.Single(run.State.PlayerZones["alice"].ChampionZone);
         string[] Runes() => run.State.PlayerZones["alice"].Base.Where(id => run.State.CardObjects[id].Tags.Contains(CardObjectTags.RuneCard)).ToArray();
         string Rune(string no) => Runes().First(id => run.State.CardObjects[id].CardNo == no);
-        while (Runes().Length < 12)
+        while (run.State.PlayerZones["alice"].RuneDeck.Count > 0)
         {
             await Step("alice", new EndTurnCommand());
             await Step("bob", new EndTurnCommand());
         }
         var all = Runes();
+        Assert.Equal(12, all.Length);
         await Step("alice", new TapRuneCommand(all[0], all));
         await Step("alice", new PlayCardCommand(host, poro, []));
         await Step("alice", new PlayCardCommand(weapon, blade, [], OptionalCosts: ["RECYCLE_RUNE:" + Rune("UNL-R06")]));

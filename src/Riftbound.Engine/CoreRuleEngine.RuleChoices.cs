@@ -44,7 +44,7 @@ public sealed partial class CoreRuleEngine
     private static readonly AsyncLocal<RuleChoiceFrame?> RuleChoices = new();
     internal static bool IsRuleChoiceResolutionActive => RuleChoices.Value is not null;
     internal const string AssemblyCancelled = "ASSEMBLY_CANCELLED";
-    private sealed class AssemblyTargetLeft : InvalidOperationException { }
+    private sealed class InvalidAssemblyTarget(string reason) : InvalidOperationException(reason) { }
     private sealed class RuleChoiceRequired(RuleChoiceRequest request) : Exception { public RuleChoiceRequest Request { get; } = request; }
     // 赛事规则 502.4.f。只公开选场上明牌的决定，回收顺序、手牌等即使能定位到物件也不能公开。
     private static PublicRuleChoice? PublicSelection(RuleChoiceRequest request, string selected)
@@ -179,11 +179,11 @@ public sealed partial class CoreRuleEngine
                 return Publish(RecordPowerPayments(state, GameSummaryRules.Record(state,
                     result with { State = next, Events = events, Snapshots = ResolutionResult.BuildSnapshots(next), Prompts = BuildCorePrompts(next) })));
             }
-            catch (AssemblyTargetLeft) when (command is AssembleEquipmentCommand assembly && frame.Complete)
+            catch (InvalidAssemblyTarget invalid) when (command is AssembleEquipmentCommand assembly && frame.Complete)
             {
                 // CN 358.5: only the confirmation step survives. Even previously confirmed resource actions are undone.
                 var restored = origin with { Tick = tick };
-                var cancelled = new GameEvent(AssemblyCancelled, "装配取消：目标已离场", new Dictionary<string, object?> {
+                var cancelled = new GameEvent(AssemblyCancelled, invalid.Message, new Dictionary<string, object?> {
                     ["playerId"] = originalIntent.PlayerId, ["sourceObjectId"] = assembly.SourceObjectId,
                     ["targetObjectId"] = assembly.TargetObjectId });
                 return Publish(new(true, null, restored, [cancelled], ResolutionResult.BuildSnapshots(restored), BuildCorePrompts(restored)));

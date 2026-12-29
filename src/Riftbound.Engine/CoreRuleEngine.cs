@@ -3593,9 +3593,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         if (!IsObjectOnField(playerZones, command.TargetObjectId)
             || !cardObjects.TryGetValue(command.TargetObjectId, out var survivor)
-            || survivor.ObjectGeneration != targetState.ObjectGeneration || !FieldObjectTypeRules.IsVisibleUnit(survivor)
-            || !SourceObjectControlledByPlayerOrLegacyOwned(survivor, intent.PlayerId))
-            throw new AssemblyTargetLeft();
+            || survivor.ObjectGeneration != targetState.ObjectGeneration || !FieldObjectTypeRules.IsVisibleUnit(survivor))
+            throw new InvalidAssemblyTarget("装配取消：目标已离场");
+        if (!SourceObjectControlledByPlayerOrLegacyOwned(survivor, intent.PlayerId))
+            throw new InvalidAssemblyTarget("装配取消：目标不再是友方单位");
 
         var nextState = state with
         {

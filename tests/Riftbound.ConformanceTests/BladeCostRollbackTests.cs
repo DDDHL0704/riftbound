@@ -124,7 +124,9 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
             await Choose(game, resource.Id);
             await Choose(game, "SETT:ENEMY:SETT:ANY");
         }
-        Assert.Equal("ASSEMBLY_CANCELLED", game.Events()[^1].Event.Kind);
+        var cancelled = game.Events()[^1].Event;
+        Assert.Equal("ASSEMBLY_CANCELLED", cancelled.Kind);
+        Assert.Equal(spendGold ? "装配取消：目标已离场" : "装配取消：目标不再是友方单位", cancelled.Description);
         Assert.Equal(MatchStateHasher.Hash(before with { Tick = game.State.Tick }), MatchStateHasher.Hash(game.State));
         await game.ColdCheckpoint();
     }
@@ -198,6 +200,11 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         Assert.Empty(errors);
         Assert.Equal(game.Commands().TakeLast(2), branch.Commands);
         Assert.Equal(game.Events().Where(e => e.Tick > 4), branch.Events);
+
+        var wrongActor = game.Commands();
+        wrongActor[1] = wrongActor[1] with { PlayerId = "P2" };
+        RewindRecoveryHistory.RetainedBranch(wrongActor, game.Events(), errors);
+        Assert.Contains("cancelled assembly lacks its original command and replacement answers", errors);
         await game.Top();
         Assert.Equal("ALLY", game.State.CardObjects["BLADE"].AttachedToObjectId);
     }
