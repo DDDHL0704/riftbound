@@ -68,7 +68,6 @@ public sealed partial class CoreRuleEngine
         public bool SharedKeepScope { get; init; }
         // Every question and every answer is a step of the match, so the command ends one step later with each of them.
         // A card kept in private is no step: the others would count it.
-        public IReadOnlyList<RuleChoiceOption> WeaponRecycles { get; set; } = [];
         public long CompletionTick { get; set; } = StepAfter(origin, answers);
         public long AnswerTick => StepAfter(Origin, answers.Take(cursor));
 
@@ -276,6 +275,14 @@ public sealed partial class CoreRuleEngine
             id == pending.Request.PlayerId ? [CommandTypes.PayCost, CommandTypes.Surrender] : ["WAIT", CommandTypes.Surrender]));
     }
 
+    internal static bool HasRuleChoiceCheckpoint(MatchState state, RuleChoiceContinuation p)
+        => p is { Origin.PendingRuleChoice: null, Intent: not null, Answers: not null, Request.Options: not null }
+            && !p.Request.Options.Any(o => o is null) && !p.Answers.Any(a => a is null)
+            && state.UntilEndOfTurnEffects is not null && !state.UntilEndOfTurnEffects.Any(effect => effect is null)
+            && p.Origin.UntilEndOfTurnEffects is not null && !p.Origin.UntilEndOfTurnEffects.Any(effect => effect is null)
+            && p.Command.ValueKind == JsonValueKind.Object
+            && state.Tick == StepAfter(p.Origin, p.Answers) && state.Seats.ContainsKey(p.Intent.PlayerId);
+
     internal static bool ValidRuleChoice(MatchState state)
         => TryGetPublishedRuleChoice(state, out _);
 
@@ -283,12 +290,7 @@ public sealed partial class CoreRuleEngine
     {
         published = new([]);
         if (state.PendingRuleChoice is not { } p) return true;
-        if (p.Origin is null || p.Origin.PendingRuleChoice is not null || p.Answers is null || p.Request is null
-            || p.Intent is null || p.Request.Options is null || p.Request.Options.Any(o => o is null) || p.Answers.Any(a => a is null)
-            || state.UntilEndOfTurnEffects is null || state.UntilEndOfTurnEffects.Any(effect => effect is null)
-            || p.Origin.UntilEndOfTurnEffects is null || p.Origin.UntilEndOfTurnEffects.Any(effect => effect is null)
-            || p.Command.ValueKind != JsonValueKind.Object
-            || state.Tick != StepAfter(p.Origin, p.Answers) || !state.Seats.ContainsKey(p.Intent.PlayerId)) return false;
+        if (!HasRuleChoiceCheckpoint(state, p)) return false;
         if (ReplayRuleChoice(p) is not { Request: { } request } current
             || MatchStateHasher.HashValue(request) != MatchStateHasher.HashValue(p.Request)) return false;
         var resources = GetCompletedRuleChoiceResources(current.Frame);
@@ -318,47 +320,15 @@ public sealed partial class CoreRuleEngine
             Tick = expected.Tick, PendingRuleChoice = null, CurrentGameStats = expected.CurrentGameStats
         }) == MatchStateHasher.Hash(expected with { PendingRuleChoice = null });
 
-    // Rebuild the questions in order. A saved answer is valid only for the question it was given to.
-    internal static RuleChoiceContinuation? AskRuleChoiceAgain(RuleChoiceContinuation saved, long tick, Func<MatchState, MatchState> renew)
+    // Choose checks each stored answer as the command runs. The open question also has to match its full preview.
+    internal static RuleChoiceContinuation? AskRuleChoiceAgain(RuleChoiceContinuation saved, MatchState origin,
+        Func<MatchState, MatchState> renew)
     {
-        if (saved is not { Origin: not null, Intent: not null, Request: not null, Answers: not null }
-            || saved.Answers.Any(answer => answer is null) || tick != StepAfter(saved.Origin, saved.Answers)) return null;
-        var older = !RuleInputIdentity.IsCurrent(saved.Origin.RuleInputs);
-        var pending = saved with { Origin = renew(saved.Origin), Answers = [] };
-        foreach (var answer in saved.Answers)
-        {
-            if (ReplayRuleChoice(pending) is not { Request: { } asked } step) return null;
-            var hash = RuleChoiceHash(asked);
-            if (answer.RequestHash != hash)
-            {
-                if (!older) return null;
-                // Old hashes included the preview in the original room, before renewing the rule inputs.
-                var original = ReplayRuleChoice(pending with { Origin = saved.Origin })?.Request;
-                // Before private looks, each answer had a public step. Later the private suffix counted all keeps.
-                var old = IsPrivateLook(asked)
-                    ? asked with { Id = PreviousLookId(pending, answer) } : PreviousRecallQuestion(asked, step.Frame);
-                if (!Matches(asked) && (old is null || !Matches(old))) return null;
-
-                bool Matches(RuleChoiceRequest request)
-                    => request.Options.Any(option => option.Id == answer.OptionId)
-                        && (answer.RequestHash == RuleChoiceHash(request) || original is not null
-                            && answer.RequestHash == MatchStateHasher.HashValue(request with { Preview = original.Preview }));
-            }
-            pending = pending with { Answers = [.. pending.Answers, answer with { RequestHash = hash }] };
-        }
+        var pending = saved with { Origin = origin };
         if (ReplayRuleChoice(pending) is not { Request: { } next }) return null;
-        var savedQuestion = Question(saved.Request);
-        if (Question(next) != savedQuestion)
-        {
-            // Earlier releases also built the open preview from the original step. Compare it before replacing it.
-            if (!older || ReplayRuleChoice(pending with { Origin = saved.Origin }) is not { Request: { } original } old
-                || Question(original) != savedQuestion && (PreviousRecallQuestion(original, old.Frame) is not { } previous
-                    || Question(previous) != savedQuestion)) return null;
-        }
-        return pending with { Request = next };
+        return Question(next) == Question(saved.Request) ? pending with { Request = next } : null;
 
-        // What was done since the command began can have ended a battle, whose record the question shows as well. Other versions
-        // number the questions in another way.
+        // An unanswered question can be renumbered. A recorded answer still has to match its full question id.
         string Question(RuleChoiceRequest request) => MatchStateHasher.HashValue(
             request with { Id = "", Preview = request.Preview is { } shown ? renew(shown) : null });
     }
@@ -373,8 +343,7 @@ public sealed partial class CoreRuleEngine
         try {
             var command = GameCommandJsonMapper.Map(pending.Command);
             frame.CommandType = command.CmdType;
-            var start = RuleInputIdentity.IsCurrent(frame.Origin.RuleInputs) ? frame.BeforeCompletion : frame.Origin;
-            var result = new CoreRuleEngine().ResolveCoreAsync(start, pending.Intent,
+            var result = new CoreRuleEngine().ResolveCoreAsync(frame.BeforeCompletion, pending.Intent,
                 command, default).GetAwaiter().GetResult();
             return result.Accepted && frame.Complete ? (frame, null, result) : null;
         } catch (RuleChoiceRequired required) { return (frame, required.Request, null); }

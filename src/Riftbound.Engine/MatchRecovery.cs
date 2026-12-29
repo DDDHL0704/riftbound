@@ -1603,6 +1603,7 @@ public static partial class MatchRecoveryValidator
                 effectKind,
                 errors,
                 HasValidatedPublicUnitEventEffect(authoritativeState, triggerId, effectKind)
+                    || HasValidatedPublicTurnUnitPlayEffect(authoritativeState, triggerId, effectKind)
                     || HasPublicTokenSkill(authoritativeState, triggerId, effectKind)
                     || HasValidatedPublicDelayedEmpowerEffect(authoritativeState, triggerId, effectKind)
                     || HasValidatedPublicControlLossEffect(authoritativeState, triggerId, effectKind)
@@ -3664,6 +3665,7 @@ public static partial class MatchRecoveryValidator
             effectKind,
             errors,
             HasValidatedPublicUnitEventEffect(authoritativeState, triggerId, effectKind)
+                    || HasValidatedPublicTurnUnitPlayEffect(authoritativeState, triggerId, effectKind)
                     || HasPublicTokenSkill(authoritativeState, triggerId, effectKind)
                     || HasValidatedPublicDelayedEmpowerEffect(authoritativeState, triggerId, effectKind)
                     || HasValidatedPublicControlLossEffect(authoritativeState, triggerId, effectKind)

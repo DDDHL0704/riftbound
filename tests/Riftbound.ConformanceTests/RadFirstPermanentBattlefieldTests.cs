@@ -250,7 +250,14 @@ public sealed class RadFirstPermanentBattlefieldTests
             play.CompletedEventSequence + 1, true, null);
         var events = game.Events().Append(new RecoveredEvent(boundary.CompletedEventSequence, boundary.CompletedTick,
             0, new GameEvent(boundaryKind, "", new Dictionary<string, object?>()))).ToArray();
-        var state = game.State with { Status = status, Tick = boundary.CompletedTick, UntilEndOfTurnEffects = [] };
+        var state = game.State with
+        {
+            Status = status,
+            SeriesState = status == MatchStatuses.Seating
+                ? RadActivatedBattlefieldRecoveryTests.AfterFirstSeriesGame(game.State) : game.State.SeriesState,
+            Tick = boundary.CompletedTick,
+            UntilEndOfTurnEffects = []
+        };
         var errors = MatchRecoveryValidator.Validate(state.RoomId, boundary.CompletedEventSequence,
             [play, boundary], events, new Dictionary<string, RecoveredPlayerView>(), state, state.Tick);
 

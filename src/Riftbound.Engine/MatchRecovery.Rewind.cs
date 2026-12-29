@@ -102,7 +102,7 @@ internal static class RewindRecoveryHistory
                 return false;
             // A resumed journal can start with the answer. Its opening checkpoint holds the original activation.
             if (tail.Previous is not { } previous)
-                return initialChoice is { Intent.CommandType: CommandTypes.AssembleEquipment }
+                return initialChoice is { Intent.CommandType: CommandTypes.AssembleEquipment, Request: not null }
                     && initialChoice.Request.Id == id && initialChoice.Request.PlayerId == answer.PlayerId
                     && TryReadObjectString(initialChoice.Command, "cmdType", out var type) && type == CommandTypes.AssembleEquipment
                     && Matches(initialChoice.Intent.PlayerId, initialChoice.Command);

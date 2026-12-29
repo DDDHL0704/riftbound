@@ -135,6 +135,8 @@ public sealed class CursedSarcophagusLinkedExileTests
         var secondGameState = game.State with
         {
             Status = status,
+            SeriesState = status == MatchStatuses.Seating
+                ? RadActivatedBattlefieldRecoveryTests.AfterFirstSeriesGame(game.State) : game.State.SeriesState,
             Tick = boundary.CompletedTick,
             LinkedExiles = []
         };
