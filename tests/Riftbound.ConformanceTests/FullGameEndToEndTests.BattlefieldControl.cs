@@ -20,6 +20,36 @@ public sealed partial class FullGameEndToEndTests
         Assert.Equal(MatchPhases.Main, game.State.Phase);
     }
 
+    [Fact]
+    public async Task ConqueringTheOtherSeatsBattlefieldKeepsItsZoneThroughRecoveryAndAnotherContest()
+    {
+        var game = await BattlefieldOpening.Start("conquest-zone", "OGN·276/298", "OGN·294/298");
+        var field = game.Battlefield("P2", "OGN·294/298");
+        var defender = await game.PlayUnitToBase();
+        await game.Act("P1", new EndTurnCommand());
+        var attacker = await game.PlayUnitToBase("P2");
+        await game.Act("P2", new EndTurnCommand());
+        await game.MoveToUncontrolledBattlefield(defender, field);
+        await game.PassResponses();
+        await game.RestoreFromJournal();
+
+        // 控制权归 P1，战场牌仍在 P2 的区域，恢复后两种信息必须同时保留。
+        foreach (var view in new[] { game.SnapshotFor("P1"), game.SnapshotFor("P2"), ResolutionResult.BuildSpectatorSnapshot(game.State) })
+        {
+            var shown = Assert.Single(view.Table!.Battlefields, b => b.BattlefieldObjectId == field);
+            Assert.Equal("P2", shown.ZonePlayerId);
+            Assert.Equal("P1", shown.ControllerId);
+        }
+        await game.Act("P1", new EndTurnCommand());
+        await game.Act("P2", new MoveUnitCommand(attacker, "BASE", "BATTLEFIELD:" + field, []));
+        Assert.True(game.State.BattlefieldStates[field].Contested);
+        Assert.Equal("P2", game.State.PendingCleanupTasks.Single(t => t.Kind == "START_BATTLE").PlayerId);
+        Assert.Contains(field, game.State.PlayerZones["P2"].Battlefields);
+        Assert.DoesNotContain(field, game.State.PlayerZones["P1"].Battlefields);
+        await game.RestoreFromJournal();
+        await game.Replay();
+    }
+
     [Theory]
     [InlineData(true, true)]
     [InlineData(false, true)]
