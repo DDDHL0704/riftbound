@@ -86,8 +86,10 @@ public static partial class MatchRecoveryValidator
 
             if (cardObject.UntilEndOfTurnEffects.Any(effect => !TemporaryCombatKeywordRules.IsValid(effect) || !SnapshotKeywordGrantRules.IsValid(effect)))
                 errors.Add($"authoritative state card object {objectId} has invalid temporary combat keyword grant");
-            if (!DamageDoublingApplications.IsValid(cardObject))
+            if (!DamageReplacementApplications.IsValid(cardObject, DamageReplacementApplications.DoubleId))
                 errors.Add($"authoritative state card object {objectId} has invalid damage doubling applications");
+            if (!DamageReplacementApplications.IsValid(cardObject, DamageReplacementApplications.NextPreventionId))
+                errors.Add($"authoritative state card object {objectId} has invalid next damage prevention applications");
 
             if (cardObject.MovementCountThisTurn < 0)
                 errors.Add($"authoritative state card object {objectId} movement count cannot be negative");
