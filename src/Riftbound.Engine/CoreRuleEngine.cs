@@ -9605,9 +9605,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 && !zones.Battlefields.Contains(sourceObjectId, StringComparer.Ordinal))
             || !state.CardObjects.TryGetValue(sourceObjectId, out var sourceState)
             || sourceState.ObjectId != sourceObjectId
-            || !P4ActivatedAbilityCatalog.IsSourceCardNoForAbilityId(
-                P4ActivatedAbilityCatalog.LuxResourceAbilityId,
-                sourceState.CardNo)
             || !sourceState.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
             || sourceState.IsFaceDown
             || sourceState.IsExhausted

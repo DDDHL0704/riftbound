@@ -46,7 +46,8 @@ public sealed partial class CoreRuleEngine
             || state.CardObjects.TryGetValue(item.TargetObjectIds[0], out var target)
                 && target.ObjectGeneration == generation && !target.Tags.Contains(CardObjectTags.UnitCard)
             || state.CardObjects.TryGetValue(item.SourceObjectId, out var source)
-                && context.Origin is null && source.ObjectGeneration == context.Source.Generation && source.CardNo != item.CardNo)
+                && context.Origin is null && source.ObjectGeneration == context.Source.Generation
+                && !MatchesAzirActivationFace(state, item, source))
             return false;
         if (item.OptionalCosts.Count != 0 || !context.MovementsCompleted && context.AttachmentChosen is not null
             || context.MovementsCompleted && context.Equipment is null) return false;
@@ -132,6 +133,21 @@ public sealed partial class CoreRuleEngine
             ["destinationLocation"] = BuildLocationPayload(next) }));
         events.Add(captured);
         return true;
+    }
+
+    // CN 359.3.e: a response can change the face of the same unit after the swap was paid for.
+    private static bool MatchesAzirActivationFace(MatchState state, StackItemState item, CardObjectState source)
+    {
+        if (source.CopyFaceTransitions is null) return source.CardNo == item.CardNo;
+        const string prefix = "STACK-";
+        var suffix = $"-{item.SourceObjectId}-AZIR-SWAP";
+        if (item.StackItemId.Length <= prefix.Length + suffix.Length
+            || !item.StackItemId.StartsWith(prefix, StringComparison.Ordinal)
+            || !item.StackItemId.EndsWith(suffix, StringComparison.Ordinal)
+            || !long.TryParse(item.StackItemId.AsSpan(prefix.Length..^suffix.Length), out var tick)
+            || tick <= 0 || tick > state.Tick || !CopyFaceTimeline.Valid(state, source)) return false;
+        var revision = source.CopyFaceTransitions.Count(change => change.Tick < tick);
+        return CopyFaceTimeline.FaceAt(source, revision, tick - 1) == item.CardNo;
     }
 
     private static StackResolutionResult ResolveAzirMovement(MatchState state, StackItemState item)
