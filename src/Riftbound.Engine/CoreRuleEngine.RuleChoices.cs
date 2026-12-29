@@ -6,7 +6,12 @@ namespace Riftbound.Engine;
 public sealed record RuleChoiceOption(string Id, string Label, IReadOnlyList<string>? ObjectIds = null);
 public sealed record RuleChoiceRequest(string Id, string PlayerId, string Reason, IReadOnlyList<RuleChoiceOption> Options, int PowerCost = 0, string Kind = "DESTRUCTION_REPLACEMENT", MatchState? Preview = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? PrivateReason = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] int ManaCost = 0);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] int ManaCost = 0)
+{
+    // Derived from this invocation only. Never part of the saved question, id or answer hash.
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal SpellChoiceRemakeDto? SpellChoiceRemake { get; init; }
+}
 // RequestHash covers the question itself, without the position it was shown on (RuleChoiceHash).
 // PrivateLook: the question came from a private look, and answering it was no step of the match.
 public sealed record RuleChoiceAnswer(string RequestHash, string OptionId,
@@ -124,12 +129,14 @@ public sealed partial class CoreRuleEngine
         public HashSet<(int TurnNumber, string ControllerId)> StartPhaseDestroyedUnitControllers { get; } = [];
         private int cursor;
         private readonly Dictionary<string, int> keptInPrivate = new(StringComparer.Ordinal);
-        public string Choose(string player, string reason, IReadOnlyList<RuleChoiceOption> options, int powerCost = 0, string kind = "DESTRUCTION_REPLACEMENT", MatchState? preview = null, string? privateReason = null, int manaCost = 0)
+        public string Choose(string player, string reason, IReadOnlyList<RuleChoiceOption> options, int powerCost = 0, string kind = "DESTRUCTION_REPLACEMENT", MatchState? preview = null, string? privateReason = null, int manaCost = 0,
+            SpellChoiceRemakeDto? spellChoiceRemake = null)
         {
             // A resource can remove a stack target before its outer instruction is confirmed.
             if (cursor == answers.Count && preview is not null && LeavingPlay is not null)
                 preview = RecordDepartedTokenTargets(Origin, preview);
-            var request = new RuleChoiceRequest("", player, reason, options, powerCost, kind, preview, privateReason, manaCost);
+            var request = new RuleChoiceRequest("", player, reason, options, powerCost, kind, preview, privateReason, manaCost)
+                { SpellChoiceRemake = spellChoiceRemake };
             request = request with { Id = RuleChoiceId(Origin, answers.Take(cursor), request, keptInPrivate.GetValueOrDefault(player)) };
             if (cursor == answers.Count) throw new RuleChoiceRequired(request);
             var answer = answers[cursor++];
@@ -281,14 +288,18 @@ public sealed partial class CoreRuleEngine
             if (!choosing && others is not null) return others[id];
             var visible = choosing ? projection : projection with
             {
-                PendingRuleChoice = pending with { Request = pending.Request with { Options = [], PrivateReason = null } },
+                PendingRuleChoice = pending with { Request = pending.Request with { Options = [], PrivateReason = null, SpellChoiceRemake = null } },
                 PendingPayment = projection.PendingPayment! with { LegalPaymentChoiceIds = [], PaymentResourceActionIds = [] }
             };
             // Each viewer gets a different state, so the outer prompt cache cannot reuse its cleanup tasks.
             using var scope = new ActionPromptBuilder.PromptBuildCacheScope(visible);
-            return ActionPromptBuilder.Build(visible, id, choosing,
+            var prompt = ActionPromptBuilder.Build(visible, id, choosing,
                 choosing ? pending.Request.PrivateReason ?? pending.Request.Reason : "等待对手完成结算选择",
                 choosing ? [CommandTypes.PayCost, CommandTypes.Surrender] : ["WAIT", CommandTypes.Surrender]);
+            if (!choosing || pending.Request.Kind != "SPELL_CHOICE_REMAKE") return prompt;
+            // A cold restore has only the command and answers. Replay to this exact stop, including echoed steals.
+            return prompt with { SpellChoiceRemake = pending.Request.SpellChoiceRemake
+                ?? ReplayRuleChoice(pending)?.Request?.SpellChoiceRemake };
         });
     }
 

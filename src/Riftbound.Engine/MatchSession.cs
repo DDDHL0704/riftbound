@@ -6528,7 +6528,7 @@ public sealed partial class MatchSession : IMatchSession
                 return (lastEventSequence, new ActionPromptDto(playerId, choosing,
                     $"轮抽第 {draft.Number} 手", [choosing ? CommandTypes.DraftPick : "WAIT"]));
             }
-            return (lastEventSequence, PromptFor(playerId) with { StopAtEveryWindow = false });
+            return (lastEventSequence, PromptFor(playerId) with { StopAtEveryWindow = false, SpellChoiceRemake = null });
         }
         finally { serialGate.Release(); }
     }

@@ -21,10 +21,15 @@ public sealed partial class CoreRuleEngine
         if (!behavior.MovesTargetsSequentially) return command.MovementDestinations is null or {Count:0};
         return string.IsNullOrEmpty(command.Destination) && command.MovementDestinations is { } destinations
             && destinations.Count == behavior.RequiredTargetCount && destinations.Count == command.TargetObjectIds.Count
-            && destinations.Select((destination,index) => !string.IsNullOrWhiteSpace(destination)
-                && SequentialMovementDestinations(state,player,index).Any(d=>d.Id==destination)
-                && IsUnitMovementDestination(state,command.TargetObjectIds[index],destination)).All(valid=>valid);
+            && destinations.Select((destination, index) => IsSequentialMovementDestinationAllowed(
+                state, player, command.TargetObjectIds, index, destination)).All(valid => valid);
     }
+
+    private static bool IsSequentialMovementDestinationAllowed(MatchState state, string player,
+        IReadOnlyList<string> targets, int index, string destination)
+        => index < targets.Count && !string.IsNullOrWhiteSpace(destination)
+            && SequentialMovementDestinations(state, player, index).Any(d => d.Id == destination)
+            && IsUnitMovementDestination(state, targets[index], destination);
 
     internal static bool ValidSequentialMovementPlan(MatchState state,string effect,int targets,IReadOnlyList<string>? destinations)
     {
