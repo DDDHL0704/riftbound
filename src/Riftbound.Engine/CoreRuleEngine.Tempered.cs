@@ -116,7 +116,7 @@ public sealed partial class CoreRuleEngine
             var context = observed.Context;
             if (before.CardObjects.TryGetValue(context.Unit.ObjectId, out var old) && !IsObjectOnField(before.PlayerZones, old.ObjectId))
                 context = context with { Unit = context.Unit with { Generation = Math.Max(context.Unit.Generation, checked(old.ObjectGeneration + 1)) } };
-            var trigger = new TriggerQueueItemState($"tempered-{result.State.Tick}-{index}-{context.Unit.ObjectId}",
+            var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("tempered", result.State.Tick, new { index, context.Unit }),
                 observed.Controller, context.Unit.ObjectId, TemperedEffect, ev.Kind) { SourceCardNo = context.CardNo, Tempered = context };
             queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
         }

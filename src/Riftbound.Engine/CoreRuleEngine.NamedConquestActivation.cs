@@ -91,7 +91,7 @@ public sealed partial class CoreRuleEngine
         foreach (var id in units)
         {
             if (includeHunt && CurrentHuntAmount(state.CardObjects[id]) is > 0 and var hunt)
-                yield return new($"activated-conquest-hunt-{tick}-{id}-{activation?.ParentStackItemId}", player, id,
+                yield return new(StackObjectRules.TriggerId("activated-conquest-hunt", tick, new { source = id, parent = activation?.ParentStackItemId }), player, id,
                     "HOLD_EXPERIENCE", eventKind) {
                     HeldContext = new(state.CardObjects[id].CardNo!, field, "EXPERIENCE", hunt,
                         state.CardObjects[id].ObjectGeneration) };

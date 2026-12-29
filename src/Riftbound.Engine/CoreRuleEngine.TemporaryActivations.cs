@@ -49,7 +49,7 @@ public sealed partial class CoreRuleEngine
         => TemporaryActivationIdPrefix + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(TemporaryActivationMarker(grant))));
 
     private static readonly string[] EffectRecordPrefixes = [GrantedConquestReturnPrefix, DamageDestructionPrefix, DelayedDestructionPrefix,
-        DelayedEndReadyPrefix, BombRebuildPrefix, NextUnitPlayGrantPrefix];
+        DelayedEndReadyPrefix, BombRebuildPrefix, NextUnitPlayGrantPrefix, TurnUnitPlayGrantPrefix, BoonAmplifierPrefix];
 
     // These effects are stored as whole records, with the source's id in base64 or JSON where no mask can find it.
     // Views and events show the kind and a hash instead.
@@ -139,7 +139,7 @@ public sealed partial class CoreRuleEngine
             || grant.Unit.ObjectId != item.SourceObjectId || context.CardNo != item.CardNo
             || context.ActivatedTick <= 0 || context.ActivatedTick <= grant.GrantedTick
             || context.ActivatedTick > state.Tick || context.FaceRevision < 0
-            || item.StackItemId != $"STACK-{context.ActivatedTick.ToString(CultureInfo.InvariantCulture)}-{item.SourceObjectId}-GRANTED"
+            || !StackObjectRules.MatchesActivationId(item.StackItemId, context.ActivatedTick, item.SourceObjectId, "GRANTED")
             || item.SourceConfirmed || item.TargetObjectIds.Count != 0 || item.DamageAmount != 0
             || item.EffectRepeatCount != 1 || item.OptionalCosts.Count != 0 || item.RepeatExecutions is not null
             || !state.Seats.ContainsKey(item.ControllerId)) return false;
@@ -183,7 +183,7 @@ public sealed partial class CoreRuleEngine
         var cardNo = AttachedRuleTextRules.Face(source)!;
         var context = new TemporaryActivationContext(grant, cardNo, state.Tick + 1, source.CopyFaceTransitions?.Count ?? 0) {
             SourceTokenFactoryCardNo = source.TokenFactoryCardNo };
-        var item = new StackItemState($"STACK-{state.Tick + 1}-{source.ObjectId}-GRANTED", intent.PlayerId,
+        var item = new StackItemState(StackObjectRules.ActivationId(state.Tick + 1, source.ObjectId, "GRANTED"), intent.PlayerId,
             source.ObjectId, TemporaryActivationEffect, cardNo, [], 0, 0, []) { TemporaryActivation = context };
         var payload = new Dictionary<string, object?> { ["playerId"] = intent.PlayerId,
             ["controllerId"] = intent.PlayerId, ["sourceObjectId"] = source.ObjectId,

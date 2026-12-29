@@ -324,6 +324,9 @@ public sealed class EachPlayerKeepAndRecycleTests
         while (game.State.StackItems.Count > 0 || game.State.TriggerQueue.Count > 0)
         {
             Assert.True(steps++ < 12);
+            Assert.DoesNotContain("ZZ-OBSERVER", JsonSerializer.Serialize(game.SnapshotFor("P2")));
+            Assert.DoesNotContain("ZZ-OBSERVER", JsonSerializer.Serialize(game.PromptFor("P2")));
+            Assert.DoesNotContain("ZZ-OBSERVER", JsonSerializer.Serialize(ResolutionResult.BuildSpectatorSnapshot(game.State)));
             if (ResolutionResult.HasOpenOrderTriggersWindow(game.State))
                 await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: game.State.TriggerQueue.Select(trigger => trigger.TriggerId).ToArray()));
             else if (game.State.PendingCardChoice is { } choice)
@@ -338,6 +341,9 @@ public sealed class EachPlayerKeepAndRecycleTests
         }
         Assert.Contains(CardObjectTags.Boon, game.State.CardObjects["P1-U0"].Tags);
         Assert.Equal(1, game.State.CardObjects["P1-U0"].BoonCount);
+        var history = game.Events().Select(e => e.Event).ToArray();
+        foreach (var viewer in new[] { "P2", ProjectionViewers.Spectator })
+            Assert.DoesNotContain("ZZ-OBSERVER", JsonSerializer.Serialize(GameEventObjectRefProjector.ProjectEvents(history, game.State, viewer)));
         await game.Replay();
     }
 

@@ -169,7 +169,7 @@ public sealed partial class CoreRuleEngine
                     BattlefieldTriggerSpecRules.IsBattlefieldHighCostSpellInsightRecycleTrigger, out var trigger)
                 && paidMana >= trigger.MinimumPaidMana.GetValueOrDefault())
             .OrderBy(card => card.ObjectId, StringComparer.Ordinal)
-            .Select(card => new TriggerQueueItemState($"insight-play-{played.StackItemId}-{card.ObjectId}", player,
+            .Select(card => new TriggerQueueItemState(StackObjectRules.TriggerId("insight-play", state.Tick, new { played.StackItemId, source = card.ObjectId }), player,
                 card.ObjectId, InsightTriggerEffect, "CARD_PLAYED", played.TimingContext)
                 { InsightContext = new(card.CardNo!, player, 1, card.ObjectGeneration, "SPELL_PLAYED") }).ToArray();
     }
@@ -194,7 +194,7 @@ public sealed partial class CoreRuleEngine
                     var instances = AttachedRuleTextRules.Instances(result.State, card).Where(i => IsInsightSource(i.CardNo, "DUEL"));
                     foreach (var (instance, ordinal) in instances.Select((value, ordinal) => (value, ordinal)))
                     {
-                        var duelTrigger = new TriggerQueueItemState($"insight-duel-{result.State.Tick}-{index}-{id}{(ordinal == 0 ? "" : "-" + ordinal)}", controller,
+                        var duelTrigger = new TriggerQueueItemState(StackObjectRules.TriggerId("insight-duel", result.State.Tick, new { index, source = id, ordinal }), controller,
                             id, InsightTriggerEffect, "SPELL_DUEL_STARTED", TimingStates.SpellDuelOpen) {
                             InsightContext = new(instance.CardNo, controller, 1, card.ObjectGeneration, "DUEL", field, focus,
                                 Origin: instance.Origin, SourceTokenFactoryCardNo: card.TokenFactoryCardNo), SourceCardNo = instance.CardNo };
@@ -208,7 +208,8 @@ public sealed partial class CoreRuleEngine
             foreach (var (context, ordinal) in contexts.Select((c, i) => (c, i)))
             {
                 var prefix = ev.Kind == "OBJECT_EMPOWERED" ? "empower" : "death";
-                var trigger = new TriggerQueueItemState($"insight-{prefix}-{result.State.Tick}-{index}-{source}{(ordinal == 0 ? "" : "-" + ordinal)}{LastBreathOccurrenceSuffix(context.Repetition)}", context.ControllerId,
+                var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId($"insight-{prefix}", result.State.Tick, new { index, source, ordinal })
+                    + LastBreathOccurrenceSuffix(context.Repetition), context.ControllerId,
                     source, InsightTriggerEffect, ev.Kind) { InsightContext = context, SourceCardNo = context.CardNo };
                 queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
             }

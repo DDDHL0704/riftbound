@@ -25478,7 +25478,7 @@ public sealed partial class FullGameEndToEndTests
             CheckHistoricalBattleReferences(snapshot, result.State);
             BattleLimitedPrivacyAssertions.Check(snapshot, result.State, viewerId);
             CheckHistoricalTurnUnitPlayBoons(snapshot, result.State);
-            DestructionFamilyPrivacyAssertions.Check(snapshot, result.State);
+            DestructionFamilyPrivacyAssertions.Check(snapshot, result.State, viewerId);
             if (snapshot["stack"] is JsonArray stack)
                 foreach (var row in stack.OfType<JsonObject>())
                 {
@@ -25526,7 +25526,8 @@ public sealed partial class FullGameEndToEndTests
                         Assert.Equal(item.SourceObjectId, delayed.Source.ObjectId);
                         Assert.Equal(result.State.TurnNumber, delayed.TurnNumber);
                         Assert.InRange(delayed.CreatedTick, 1, result.State.Tick);
-                        Assert.Equal($"STACK-{delayed.CreatedTick}-{delayed.Source.ObjectId}:DESTRUCTION:{delayed.ExecutionIndex}:{delayed.Unit.ObjectId}", delayed.InstanceId);
+                        Assert.Equal("DESTRUCTION:" + MatchStateHasher.HashValue(new { tick = delayed.CreatedTick,
+                            execution = delayed.ExecutionIndex, source = delayed.Source.ObjectId, unit = delayed.Unit.ObjectId }), delayed.InstanceId);
                         Assert.Empty(item.TargetObjectIds);
                         Assert.NotNull(delayed.Destroyed);
                         Assert.Equal(delayed.Unit.ObjectId, delayed.Destroyed.ObjectId);
@@ -25534,9 +25535,12 @@ public sealed partial class FullGameEndToEndTests
                         Assert.Contains(delayed.Destroyed.OwnerId, result.State.Seats.Keys);
                         Assert.Contains(delayed.Destroyed.ControllerId, result.State.Seats.Keys);
                         var projected = row["delayedDestruction"]!.AsObject();
-                        Assert.Equal(delayed.Unit.ObjectId, projected["unit"]?["objectId"]?.GetValue<string>());
+                        var visible = ResolutionResult.PublicDelayedDestruction(result.State, delayed, viewerId);
+                        Assert.Equal(visible.Unit.ObjectId, projected["unit"]?["objectId"]?.GetValue<string>());
+                        Assert.Equal(visible.Unit.ObjectId, projected["destroyed"]?["objectId"]?.GetValue<string>());
+                        Assert.Equal(visible.CardNo, projected["cardNo"]?.GetValue<string>());
                         Assert.Equal(delayed.Unit.Generation, projected["unit"]?["generation"]?.GetValue<long>());
-                        Assert.Equal(delayed.Source.ObjectId, projected["source"]?["objectId"]?.GetValue<string>());
+                        Assert.Equal(visible.Source.ObjectId, projected["source"]?["objectId"]?.GetValue<string>());
                         Assert.Equal(delayed.Source.Generation, projected["source"]?["generation"]?.GetValue<long>());
                         foreach (var binding in new[] { delayed.Unit, delayed.Source })
                         {

@@ -79,7 +79,7 @@ public sealed partial class CoreRuleEngine
                 SourceLocation = new(controller, "BATTLEFIELD", battlefield), Disarm = origin,
                 SourceTokenFactoryCardNo = unit.TokenFactoryCardNo
             };
-            queue.Add(new($"disarm-{state.Tick + 1}-{id}", controller, id, FieldTriggerEffect, "BATTLE_DECLARED", timing)
+            queue.Add(new(StackObjectRules.TriggerId("disarm", state.Tick + 1, id), controller, id, FieldTriggerEffect, "BATTLE_DECLARED", timing)
                 { FieldContext = context, SourceCardNo = face });
         }
         return queue.ToArray();

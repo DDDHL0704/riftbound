@@ -4,6 +4,18 @@ namespace Riftbound.Engine;
 // actions are not made counterable merely because they occupy the stack.
 internal static class StackObjectRules
 {
+    // 技能可在来源回手后继续被指定。编号仍绑定原激活，不能把对象编号交给对手。
+    internal static string ActivationId(long tick, string source, string kind)
+        => $"STACK-{tick}-{MatchStateHasher.HashValue(new { tick, source, kind })}-{kind}";
+
+    // 旧存档的链项仍绑定原步号、来源和技能种类，不改写已经发布的编号。
+    internal static bool MatchesActivationId(string id, long tick, string source, string kind)
+        => id == ActivationId(tick, source, kind) || id == $"STACK-{tick}-{source}-{kind}";
+
+    // 触发编号还会出现在排序提示、链项和后续日志中，生成时就隔离实例编号。
+    internal static string TriggerId(string kind, long tick, object occurrence)
+        => $"{kind}-{tick}-{MatchStateHasher.HashValue(occurrence)}";
+
     internal static long? ActivationTick(StackItemState item)
     {
         const string prefix = "STACK-";

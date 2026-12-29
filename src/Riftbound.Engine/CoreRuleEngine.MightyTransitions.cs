@@ -121,7 +121,7 @@ public sealed partial class CoreRuleEngine
         void Record(LastKnownMightFrame after)
         {
             foreach (var context in MightyCrossings(previous, after)) {
-                var trigger = new TriggerQueueItemState($"MIGHTY:{state.Tick}:{index}:{context.InstanceId}:{context.Unit.ObjectId}",
+                var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("MIGHTY", state.Tick, new { index, context.InstanceId, unitId = context.Unit.ObjectId }),
                     context.ControllerId, context.Source.ObjectId, context.Kind,
                     context.Kind == MightyEmpowerEffect ? "SOURCE_MIGHT_REACHED" : "UNIT_BECAME_POWERFUL") {
                         SourceCardNo = context.CardNo, MightySkill = context };

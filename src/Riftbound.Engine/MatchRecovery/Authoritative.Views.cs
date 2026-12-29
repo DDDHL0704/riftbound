@@ -459,41 +459,46 @@ public static partial class MatchRecoveryValidator
         }
     }
 
-    private static void ValidateTurnUnitPlayBoonViews(SnapshotDto snapshot, MatchState state, List<string> errors,
+    private static void ValidateDelayedSkillViews(SnapshotDto snapshot, MatchState state, List<string> errors,
         string viewerPlayerId)
     {
         void Check(IReadOnlyList<object?> payloads, bool queue)
         {
-            foreach (var payload in payloads)
+            var count = queue ? state.TriggerQueue.Count : state.StackItems.Count;
+            for (var i = 0; i < Math.Max(count, payloads.Count); i++)
             {
-                TryReadObjectString(payload, queue ? "triggerId" : "stackItemId", out var id);
-                var expectedBoon = queue ? state.TriggerQueue.FirstOrDefault(i => i.TriggerId == id)?.TurnUnitPlayBoon
-                    : state.StackItems.FirstOrDefault(i => i.StackItemId == id)?.TurnUnitPlayBoon;
-                var expectedDraw = queue ? state.TriggerQueue.FirstOrDefault(i => i.TriggerId == id)?.TurnUnitPlayDraw
-                    : state.StackItems.FirstOrDefault(i => i.StackItemId == id)?.TurnUnitPlayDraw;
-                var expected = expectedBoon ?? expectedDraw;
-                var publicExpected = ResolutionResult.PublicTurnUnitPlayBoonContext(state, expected, viewerPlayerId);
-                var property = expectedDraw is null ? "turnUnitPlayBoon" : "turnUnitPlayDraw";
-                try
+                var trigger = queue && i < count ? state.TriggerQueue[i] : null;
+                var item = !queue && i < count ? state.StackItems[i] : null;
+                var captured = trigger?.TurnUnitPlayBoon is not null || item?.TurnUnitPlayBoon is not null
+                    || trigger?.TurnUnitPlayDraw is not null || item?.TurnUnitPlayDraw is not null
+                    || trigger?.NextUnitPlayGrant is not null || item?.NextUnitPlayGrant is not null
+                    || trigger?.DelayedDestruction is not null || item?.DelayedDestruction is not null
+                    || trigger?.DamageDestruction is not null || item?.DamageDestruction is not null
+                    || trigger?.GraveyardPlay is not null || item?.GraveyardPlay is not null;
+                var payload = i < payloads.Count ? payloads[i] : null;
+                if (!captured)
                 {
-                    var json = JsonSerializer.SerializeToElement(payload);
-                    if (json.ValueKind != JsonValueKind.Object) continue;
-                    var actual = json.TryGetProperty(property, out var raw) && raw.ValueKind != JsonValueKind.Null
-                        ? raw.Deserialize<TurnUnitPlayBoonContext>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) : null;
-                    if (MatchStateHasher.HashValue(actual) != MatchStateHasher.HashValue(publicExpected))
-                        errors.Add(expectedDraw is null ? "public captured unit play boon differs from authoritative state" : "public captured unit play draw differs from authoritative state");
-                    var expectedNext = queue ? state.TriggerQueue.FirstOrDefault(i => i.TriggerId == id)?.NextUnitPlayGrant
-                        : state.StackItems.FirstOrDefault(i => i.StackItemId == id)?.NextUnitPlayGrant;
-                    var actualNext = json.TryGetProperty("nextUnitPlayGrant", out var nextRaw) && nextRaw.ValueKind != JsonValueKind.Null
-                        ? nextRaw.Deserialize<NextUnitPlayGrant>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) : null;
-                    if (MatchStateHasher.HashValue(actualNext) != MatchStateHasher.HashValue(expectedNext))
-                        errors.Add("public captured next unit play grant differs from authoritative state");
+                    if (TryReadObjectValue(payload, "turnUnitPlayBoon", out _)
+                        || TryReadObjectValue(payload, "turnUnitPlayDraw", out _)
+                        || TryReadObjectValue(payload, "nextUnitPlayGrant", out _)
+                        || TryReadObjectValue(payload, "delayedDestruction", out _)
+                        || TryReadObjectValue(payload, "damageDestruction", out _)
+                        || TryReadObjectValue(payload, "graveyardPlay", out _))
+                        errors.Add("unexpected public delayed skill context");
+                    continue;
                 }
-                catch (JsonException) { errors.Add(expectedDraw is null ? "invalid public captured unit play boon" : "invalid public captured unit play draw"); }
+
+                // 同名技能可来自不同实例。按该视角逐项重建，替换来源、漏字段或夹带其他上下文都必须拒绝。
+                var expected = trigger is not null
+                    ? ResolutionResult.BuildTriggerQueueItemSnapshotView(state, trigger, viewerPlayerId)
+                    : ResolutionResult.BuildStackItemSnapshotView(state, item!, viewerPlayerId);
+                var actual = JsonSerializer.SerializeToElement(payload, JsonSerializerOptions.Web);
+                if (!JsonElement.DeepEquals(actual, JsonSerializer.SerializeToElement(expected, JsonSerializerOptions.Web)))
+                    errors.Add($"public captured delayed skill at index {i} differs from authoritative state");
             }
         }
         Check(snapshot.Stack, false);
-        if (snapshot.Timing is not null && TryReadObjectList(snapshot.Timing, "triggerQueue", out var queue)) Check(queue, true);
+        Check(snapshot.Timing is not null && TryReadObjectList(snapshot.Timing, "triggerQueue", out var queue) ? queue : [], true);
     }
 
     private static void ValidateDelayedDestructionState(MatchState state, List<string> errors)
@@ -508,16 +513,6 @@ public static partial class MatchRecoveryValidator
                 || item.TriggeredByEventKind != TriggerTimings.UnitDestroyed
                 || !CoreRuleEngine.ValidDelayedDestruction(state, c, item.SourceObjectId, item.ControllerId, item.SourceCardNo)
                 : item.EffectKind == CoreRuleEngine.DelayedDestructionEffect) errors.Add("invalid captured delayed destruction trigger");
-    }
-
-    private static DelayedDestructionContext? ReadDelayedDestructionView(object? payload)
-    {
-        try {
-            var json = JsonSerializer.SerializeToElement(payload);
-            return json.ValueKind == JsonValueKind.Object && json.TryGetProperty("delayedDestruction", out var raw)
-                && raw.ValueKind != JsonValueKind.Null
-                ? raw.Deserialize<DelayedDestructionContext>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) : null;
-        } catch (JsonException) { return null; }
     }
 
     private static string? ValidateAuthoritativeStateRequiredText(

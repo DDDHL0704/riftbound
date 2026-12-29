@@ -351,9 +351,9 @@ public sealed partial class Ven035DelayedEmpowerConsumerTests
         finally { await Save("actual-response-removal-invalidates-earlier-paid-mode", initial, game); }
     }
 
-    private static MatchState Position(string owner)
+    private static MatchState Position(string owner, string spellId = "SPELL")
     {
-        var state = Add(VenUnitEntryBasicTests.Position(UnitNo), "SPELL", No);
+        var state = Add(VenUnitEntryBasicTests.Position(UnitNo), spellId, No);
         if (owner == "P2") state = Add(state, "ENEMY35", UnitNo, "P2");
         state = state with { TurnPlayerId = owner, ActivePlayerId = owner,
             RunePools = new Dictionary<string, RunePool> { ["P1"] = new(0, 0), ["P2"] = new(20, 0, new Dictionary<string, int> { [RuneTrait.Blue] = 1 }) } };

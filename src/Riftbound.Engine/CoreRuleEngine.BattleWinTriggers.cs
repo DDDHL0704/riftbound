@@ -57,8 +57,8 @@ public sealed partial class CoreRuleEngine
                             winnerPlayerId, battlefieldId, enqueueTick, role,
                             DrawCount: spec.DrawCount.GetValueOrDefault(), Origin: instance.Origin) {
                             GoldCount = spec.CreatedTokenCount.GetValueOrDefault(), TriggerIndex = index };
-                        var suffix = instance.Origin is null && index == 0 ? "" : $"-{instance.Id}-{index}";
-                        var trigger = new TriggerQueueItemState($"unit-battle-win-draw-{enqueueTick}-{battlefieldId}-{id}" + suffix,
+                        var identity = MatchStateHasher.HashValue(new { source = id, instance.Id, index });
+                        var trigger = new TriggerQueueItemState($"unit-battle-win-draw-{enqueueTick}-{battlefieldId}-{identity}",
                             winnerPlayerId, id, UnitBattleWinDrawEffect, "BATTLE_RESULT_DETERMINED") {
                             SourceCardNo = instance.CardNo, EnqueuedAtTick = enqueueTick };
                         result.Add(new(trigger, context));

@@ -66,10 +66,13 @@ public sealed partial class EmpoweredBanishBoundaryTests
             await game.Act("P1", new ActivateAbilityCommand(unit, "EMPOWER:0:0", [], OptionalCosts: ["DISCARD_HAND_CARD:" + fodder]));
             await game.Top(); var item = Assert.Single(game.State.StackItems); var context = item.FieldContext!;
             var birth = context.EmpoweredTransition!; Assert.True(birth.CapturedTick > 0);
-            var forged = game.State with { StackItems = [item with { FieldContext = context with {
-                EmpoweredTransition = birth with { CapturedTick = birth.CapturedTick - 1 } } }] };
-            await game.RejectCoordinatedForgeryTwiceThenRecover("false-empower-birth", forged);
             var choice = game.State.PendingCardChoice!;
+            var backdated = birth with { CapturedTick = birth.CapturedTick - 1 };
+            var stackId = "ordered-" + CoreRuleEngine.EmpoweredBanishTriggerId(backdated);
+            var forged = game.State with {
+                StackItems = [item with { StackItemId = stackId, FieldContext = context with { EmpoweredTransition = backdated } }],
+                PendingCardChoice = choice with { ChoiceId = "TRIGGER-TARGET:" + stackId, ResolvingStackItemId = stackId } };
+            await game.RejectCoordinatedForgeryTwiceThenRecover("false-empower-birth", forged);
             await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [target])); await game.ColdCheckpoint();
             await game.Top(); Assert.Contains(target, game.State.PlayerZones["P2"].Banished); await game.ColdCheckpoint();
         }

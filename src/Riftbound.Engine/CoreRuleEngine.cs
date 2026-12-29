@@ -4743,7 +4743,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private static StackItemState LegacyActivationStackItem(MatchState state, string playerId,
         CardObjectState source, P4ActivatedAbilityDefinition ability, string suffix,
         IReadOnlyList<string> targets, string? timingContext = null)
-        => new($"STACK-{state.Tick + 1}-{source.ObjectId}-{suffix}", playerId, source.ObjectId,
+        => new(StackObjectRules.ActivationId(state.Tick + 1, source.ObjectId, suffix), playerId, source.ObjectId,
             ability.EffectKind, source.CardNo ?? ability.SourceCardNo, targets, timingContext: timingContext)
         {
             // CN 124, 377.2: reuse the saved move generation to distinguish the source from the card after it leaves play.
@@ -5239,7 +5239,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         var stackItem = new StackItemState(
-            $"STACK-{state.Tick + 1}-{command.SourceObjectId}-ABILITY",
+            StackObjectRules.ActivationId(state.Tick + 1, command.SourceObjectId, "ABILITY"),
             intent.PlayerId,
             command.SourceObjectId,
             ability.EffectKind,
@@ -6006,7 +6006,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         runePools = paymentCommit.RunePools.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         var playerExperience = paymentCommit.PlayerExperience;
         var stackItem = new StackItemState(
-            $"STACK-{state.Tick + 1}-{command.SourceObjectId}-AZIR-SWAP",
+            StackObjectRules.ActivationId(state.Tick + 1, command.SourceObjectId, "AZIR-SWAP"),
             intent.PlayerId,
             command.SourceObjectId,
             ability.EffectKind,
@@ -6231,7 +6231,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         runePools = paymentCommit.RunePools.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         var playerExperience = paymentCommit.PlayerExperience;
         var stackItem = new StackItemState(
-            $"STACK-{state.Tick + 1}-{command.SourceObjectId}-SELF-MOVE-BASE",
+            StackObjectRules.ActivationId(state.Tick + 1, command.SourceObjectId, "SELF-MOVE-BASE"),
             intent.PlayerId,
             command.SourceObjectId,
             ability.EffectKind,
@@ -8072,7 +8072,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var playerExperience = paymentCommit.PlayerExperience;
         cardObjects[command.SourceObjectId] = ExhaustForInstruction(state.PlayerZones, cardObjects, sourceState);
         var stackItem = new StackItemState(
-            $"STACK-{state.Tick + 1}-{command.SourceObjectId}-ABILITY",
+            StackObjectRules.ActivationId(state.Tick + 1, command.SourceObjectId, "ABILITY"),
             intent.PlayerId,
             command.SourceObjectId,
             ability.EffectKind,
@@ -10938,7 +10938,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 TimingStates.NeutralClosed));
             if (canOpenBattleResponsePriority)
                 queue.AddRange(defenderObjectIds.Where(id => cardObjects.TryGetValue(id, out var card) && !card.IsFaceDown
-                    && HasFieldTrigger(card.CardNo, "DEFEND")).Select(id => new TriggerQueueItemState($"defend-{state.Tick + 1}-{id}", defendingPlayerId!, id,
+                    && HasFieldTrigger(card.CardNo, "DEFEND")).Select(id => new TriggerQueueItemState(StackObjectRules.TriggerId("defend", state.Tick + 1, id), defendingPlayerId!, id,
                         FieldTriggerEffect, "BATTLE_DECLARED", TimingStates.NeutralClosed) {
                         FieldContext = new(cardObjects[id].CardNo!, "DEFEND", cardObjects[id].ObjectGeneration, battlefieldId) }));
             if (queue.Count > 0)
