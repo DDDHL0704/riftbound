@@ -390,8 +390,10 @@ export function ReplayBoard({ frame, meId, oppId, loading, hoverCard }: { frame:
   // The cards this frame's events name light up, as the live table marks what just moved.
   const touched = useMemo(() => new Set(frame.events.flatMap((e) => (e.objectRefs ?? []).map((r) => r.objectId))), [frame]);
   const [zoneView, setZoneView] = useState<ZoneView>(null);
+  const picked = new Set(snapshot.timing.publicRuleChoices?.map((c) => c.objectId));
   const marks = (o: GameObject | undefined): CardMark[] => {
     const out: CardMark[] = [];
+    if (o && picked.has(o.objectId)) out.push("selected");
     if (o?.isAttacking) out.push("attacking");
     if (o?.isDefending) out.push("defending");
     if (o && touched.has(o.objectId)) out.push("recent");

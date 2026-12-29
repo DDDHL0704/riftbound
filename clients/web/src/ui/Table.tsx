@@ -24,7 +24,6 @@ import { effectChoiceNote, effectPlayFor, effectPlayNote, playSkip, withoutPlay 
 import { choiceCardNo } from "../game/cards";
 import { matchPoint } from "../game/changes";
 import { conquestOutcome } from "../game/conquest";
-import { damagePoolAt } from "../game/fieldMight";
 import { preloadArt } from "../game/art";
 import { cue } from "../game/sound";
 import type { Choice, GameObject, PlayCostQuote, Prompt, Snapshot, TableBattlefield } from "../game/types";
@@ -139,7 +138,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   useEffect(() => preloadArt(Object.values(objects).map((o) => o.cardNo)), [objects]);
 
   const skip = playSkip(prompt);
-  const actions = useMemo(() => onOffer(joinMoves(objectActions(prompt, objects)), objects, meId, Boolean(skip)), [prompt, objects, meId, skip]);
+  const actions = useMemo(() => onOffer(joinMoves(objectActions(prompt, objects)), Boolean(skip)), [prompt, objects, skip]);
   const promptType = prompt?.view?.type ?? "WAIT";
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [pick, setPick] = useState<Pick | null>(null);
@@ -731,6 +730,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   // ---------- rendering ----------
   // While an echo is chosen for, the units taken before are only on offer again.
   const aimedAt = pick && (currentStep ? new Set(choosing!.sel.targets) : chosenTargets(pick.sel));
+  // What the players have picked so far in a choice both see.
+  const pickedByBoth = new Set(snapshot.timing.publicRuleChoices?.map((c) => c.objectId));
   const marksFor = (id: string): CardMark[] => {
     const o = objects[id];
     const marks: CardMark[] = [];
@@ -748,6 +749,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     if (pick && chosenLegend(pick)?.sourceObjectId === id) marks.push("selected");
     if (!pick && committed.includes(id)) marks.push("selected");
     if (quantity?.purpose === id) marks.push("selected");
+    if (pickedByBoth.has(id)) marks.push("selected");
     if (!pick && actions.has(id)) marks.push(autoTapOf(id) != null ? "autopay" : "playable");
     if (endTurn.armed && leftover.includes(id)) marks.push("nudge");
     if (blocked(id)) marks.push("blocked");
@@ -1000,7 +1002,6 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
                 hover={hoverCard}
                 related={prompt?.view?.relatedBattlefieldId === bf.battlefieldObjectId}
                 chainPending={(snapshot.stack?.length ?? 0) > 0}
-                damagePool={damagePoolAt(snapshot, bf.battlefieldObjectId)}
                 conquest={over ? null : conquestOutcome(bf, battlefields, meId, opp?.id, me?.score ?? 0, goal)}
                 focus={!over && duelAt === bf.battlefieldObjectId && focusHolder ? (focusHolder === meId ? "me" : "opp") : null}
                 passFocus={!over && duelAt === bf.battlefieldObjectId ? passFocus : null}

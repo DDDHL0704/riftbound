@@ -1,6 +1,6 @@
 import { choiceObjectIds, isRecycle, isTap, traitColor } from "./actions";
 import { cardName, nameObjectIds } from "./cards";
-import type { Choice, GameObject } from "./types";
+import type { Choice, GameObject, StackItem } from "./types";
 
 /**
  * A rule choice asked midway through an effect arrives as one flat list of the server's options: every unit by its
@@ -73,7 +73,7 @@ const RUNE_PAYS: Record<string, string> = {
 };
 const runePays = (c: Choice, kind: string | null | undefined) => (/^PAY(_RED|:RUNE):/.test(c.id) ? RUNE_PAYS[kind ?? ""] : undefined);
 
-/** The unit an option would save, which it names first; one that pays with a rune may name only the rune. */
+/** The unit an option would save (or refuse to), which it names first; one that pays with a rune may name only the rune. */
 const unitOf = (c: Choice) => c.objectIds?.find((id) => c.id !== `PAY:RUNE:${id}`);
 
 /** The one 中娅沙漏 that can save any of several units, when that is all the question holds: which one is it to be? */
@@ -89,7 +89,7 @@ function onlyGlass(choices: Choice[], kind: string | null | undefined): string |
  */
 export function rescuedUnits(choices: Choice[], kind: string | null | undefined): string[] {
   if (kind !== DESTRUCTION || onlyGlass(choices, kind)) return [];
-  return [...new Set(choices.filter((c) => !wayOut(c.id) && !onlyGains(c.id)).flatMap((c) => unitOf(c) ?? []))];
+  return [...new Set(choices.filter((c) => !onlyGains(c.id)).flatMap((c) => unitOf(c) ?? []))];
 }
 
 /**
@@ -124,7 +124,7 @@ function giveUp(choices: Choice[], objects: Record<string, GameObject>) {
 }
 
 /** What saves this unit: all of it is laid out with the unit or folded away under its name. */
-const saving = (choices: Choice[], unit: string) => choices.filter((c) => unitOf(c) === unit && !onlyGains(c.id));
+const saving = (choices: Choice[], unit: string) => choices.filter((c) => unitOf(c) === unit && !onlyGains(c.id) && !wayOut(c.id));
 
 /**
  * The options without those that repeat an earlier one for the same unit: the same weapon used twice on it, or the same
@@ -317,8 +317,10 @@ export function ruleChoiceParts(offered: Choice[], objects: Record<string, GameO
     else parts.rest.push(...options.map((o) => o.choice));
   }
   const { rows, folded } = runeRows(taps, recycles, mana);
-  // Among the ways to save a unit only 鲜血祭坛 has runes recycled first and paid after, and one rune is not enough.
-  parts.groups.push(...(kind === DESTRUCTION ? rows.map((g) => ({ ...g, verb: `${g.verb}，攒够 3 点可支付鲜血祭坛` })) : rows));
+  // Runes recycled first and paid after are for 鲜血祭坛, where one is not enough, or for 来路不明的武器 with 海克斯异常体 and
+  // 远古簇碑 to make red of another colour (its own question names the unit it would refuse to save).
+  const altar = kind === DESTRUCTION && !choices.some((c) => wayOut(c.id) && unitOf(c)) && Object.values(objects).some((o) => o.cardNo === "UNL-206/219");
+  parts.groups.push(...(altar ? rows.map((g) => ({ ...g, verb: `${g.verb}，攒够 3 点可支付鲜血祭坛` })) : rows));
   parts.moreRows = [...folded, ...payFolded, ...rescueRows];
   parts.amounts.sort((a, b) => a.n - b.n);
   parts.long = !parts.cards.length && !parts.rescues.length && !parts.amounts.length && !parts.groups.length && parts.rest.filter((c) => !wayOut(c.id)).length > LONG_LIST;
@@ -335,13 +337,13 @@ export const itself = (c: Choice) => /^(SACRIFICE_RECALL|GEAR):/.test(c.id) && n
  * options name (a rune to tap or to recycle, one 中娅沙漏 for two dying units) answers nothing there: which of them is
  * meant is chosen in the decision box, where each says what it does. Nor does 莫德凯撒, who looks like the unit to save:
  * a click on him would destroy another unit, or him; nor a 中娅沙漏 that is a unit for another one that is dying, since it
- * may be the one that stays. What the box offers once counts once here.
+ * may be the one that stays. Nor is giving up ever a click on the unit it gives up. What the box offers once counts once here.
  */
 export function answersOnTable(choices: Choice[], objects: Record<string, GameObject>): Map<string, string> {
   const named = new Map<string, Choice[]>();
   for (const c of withoutRepeats(choices)) for (const id of choiceObjectIds(c)) named.set(id, [...(named.get(id) ?? []), c]);
   const dyingGlass = new Set(choices.filter((c) => c.id.startsWith("GEAR:") && itself(c)).map(unitOf));
-  const boxOnly = (c: Choice, id: string) => itself(c) || (sacrifice(c) && unitOf(c) === id) || (usesUnitGlass(c, objects) && dyingGlass.has(unitOf(c)));
+  const boxOnly = (c: Choice, id: string) => wayOut(c.id) || itself(c) || (sacrifice(c) && unitOf(c) === id) || (usesUnitGlass(c, objects) && dyingGlass.has(unitOf(c)));
   return new Map([...named].flatMap(([id, [c, other]]) => (other || boxOnly(c, id) ? [] : [[id, c.id] as const])));
 }
 
@@ -388,6 +390,7 @@ const RULE_TITLE: Record<string, RuleTitle> = {
   MODE_INSTRUCTION_PAYMENT: { title: "是否支付符能", note: REASON, stack: true },
   IMPOSED_MOVEMENT_POWER_PAYMENT: { title: "支付移动费用", note: REASON },
   TOKEN_HASTE_PAYMENT: { title: "是否支付急速", note: REASON },
+  UNIT_HASTE_PAYMENT: { title: "是否支付急速", note: REASON },
   COUNTER_TARGET_MANA_PAYMENT: { title: "是否支付法力", note: REASON },
   OPTIONAL_SPELL_CONTROL_PAYMENT: { title: "是否支付符能", note: REASON },
   SPELL_CHOICE_REMAKE: { title: "为法术重新选择" },
@@ -465,4 +468,14 @@ export function ruleChoiceTitle(
   if (paid) return { title: paid[1], note: paid[2], stack: t.stack };
   const note = typeof t.note === "function" ? (reason ? t.note(nameObjectIds(reason, objects), choices) : undefined) : t.note;
   return { title: t.title, note, stack: t.stack };
+}
+
+/**
+ * Title and note for what a trigger costs, with the card it comes from. One that plays its own card out of the trash
+ * takes nothing yet: only the server's words for that answer say what the play will cost.
+ */
+export function triggerCostTitle(md: { paymentId?: unknown; paymentChoices?: Choice[] }, stack: StackItem[]): { title: string; note?: string; stack?: boolean; source?: string } {
+  const source = stack.find((s) => md.paymentId === `TRIGGER-WARD:${s.stackItemId}`)?.sourceObjectId;
+  const price = md.paymentChoices?.map((c) => /结算打出时以 (.+)为基础费用/.exec(c.reason ?? "")?.[1]).find(Boolean);
+  return price ? { title: "是否从废牌堆打出", note: `结算时以 ${price.replace("0 法力和 ", "")}为基础费用。`, source } : { title: "支付费用", source };
 }

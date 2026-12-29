@@ -23,7 +23,7 @@ const ME = "ai_1";
 const YOU = "dhl";
 
 /** A card an effect asks for, on the other player's turn: it is on the stack, not among the table's objects. */
-const asked = (more = {}) => ({ sourceObjectId: "C1", cardNo: "OGN·096/298", manaCost: 2, minimumManaCost: 0, printedPowerCost: 0, minimumPrintedPowerShortfall: 0, destinationChoices: [{ id: "BASE", label: "基地" }], ...more });
+const asked = (more = {}) => ({ sourceObjectId: "C1", cardNo: "OGN·096/298", manaCost: 2, minimumManaCost: 0, minimumPowerCost: 0, minimumPrintedPowerShortfall: 0, destinationChoices: [{ id: "BASE", label: "基地" }], ...more });
 const bindings = [
   { field: "sourceObjectId", source: "selectedSource", required: true },
   { field: "targetObjectIds", source: "selectedTargets", asArray: true, omitEmpty: false },
@@ -56,7 +56,7 @@ for (const level of ["easy", "normal"]) {
   });
 
   test(`${level}: one whose power it cannot pay is done without`, () => {
-    const short = asked({ cardNo: "UNL-137/219", printedPowerCost: 1, minimumPrintedPowerShortfall: 1 });
+    const short = asked({ cardNo: "UNL-137/219", minimumPowerCost: 1, minimumPrintedPowerShortfall: 1 });
     assert.deepEqual(kinds(policy.decide(prompt(short, { without: true }), board(), ME, level)), ["CHOOSE_CARDS", "REFUSE_PLAY_PAYMENT"]);
     // Nothing chosen: that is how 继续结算 is answered.
     assert.deepEqual(policy.decide(prompt(short, { without: true }), board(), ME, level)[0].cmd.chosenObjectIds, []);
@@ -128,7 +128,7 @@ test("the record names a card an effect plays, and where it goes back to when it
 });
 
 test("where the play can be left out, its refusal is not offered as well", () => {
-  const list = (skippable) => actions.onOffer(actions.objectActions(prompt(asked({ printedPowerCost: 1 }), { without: true }), {}), {}, ME, skippable).get("C1").map((a) => a.cmdType);
+  const list = (skippable) => actions.onOffer(actions.objectActions(prompt(asked({ minimumPowerCost: 1 }), { without: true }), {}), skippable).get("C1").map((a) => a.cmdType);
   assert.deepEqual([list(true), list(false)], [["PLAY_CARD"], ["PLAY_CARD", "REFUSE_PLAY_PAYMENT"]]);
 });
 
@@ -169,8 +169,8 @@ test("the box says in a sentence what to play, where it goes and what it costs",
   assert.equal(other("正常支付法力、符能及额外费用"), "照常付费。");
 });
 
-/** What the page offers of a card an effect asks for: `also` are other cards on the table. */
-const offered = (more, also = {}) => (actions.onOffer(actions.objectActions(prompt(asked({ manaCost: 0, minimumManaCost: 0, ...more })), also), also, ME).get("C1") ?? []).map((a) => a.cmdType);
+/** What the page offers of a card an effect asks for. */
+const offered = (more) => (actions.onOffer(actions.objectActions(prompt(asked({ manaCost: 0, ...more })), {})).get("C1") ?? []).map((a) => a.cmdType);
 const WITH_REFUSAL = ["PLAY_CARD", "REFUSE_PLAY_PAYMENT"];
 const cost = (id, label) => ({ id, label });
 
@@ -188,7 +188,7 @@ test("a play nothing has to be paid for in any way comes without a refusal", () 
 test("one that may cost mana or power, however it is played, comes with a refusal", () => {
   assert.deepEqual(offered({ manaCost: 2, minimumManaCost: 2 }), WITH_REFUSAL);
   // 蚀魂夜 waives the mana alone, and only one of these places is free (猎风广场).
-  assert.deepEqual(offered({ printedPowerCost: 1 }), WITH_REFUSAL);
+  assert.deepEqual(offered({ minimumPowerCost: 1 }), WITH_REFUSAL);
   assert.deepEqual(offered({ manaCostByDestination: { BASE: 0, "BATTLEFIELD:B1": 1 } }), WITH_REFUSAL);
   // 军团后卫 is free as it is, and 急速 costs 1 mana and 1 red.
   assert.deepEqual(offered({ manaCost: 2, optionalCostChoices: [cost("HASTE_READY", "急速活跃：额外支付 1 法力 / 1 红色符能")] }), WITH_REFUSAL);
@@ -201,14 +201,20 @@ test("one that may cost mana or power, however it is played, comes with a refusa
 });
 
 test("a free spell may be refused where 法盾 can make it cost something", () => {
-  const unit = (id, player, cardNo, tags = []) => ({ [id]: { objectId: id, cardNo, controllerId: player, ownerId: player, tags: ["CARD_TYPE:UNIT", ...tags], location: { playerId: player, zone: "BATTLEFIELD" } } });
-  const aim = (also, at = Object.keys(also)) => offered({ cardNo: "OGS·011/024", minTargetCount: 1, maxTargetCount: 1, targetChoicesByIndex: { 0: at.map((id) => ({ id, label: id })) } }, also);
-  assert.deepEqual(aim(unit("V", YOU, "OGN·096/298")), ["PLAY_CARD"]);
-  assert.deepEqual(aim(unit("V", YOU, "OGN·096/298", ["法盾"])), WITH_REFUSAL);
-  // 踏苔蜥 has it from its level, which the table does not show.
-  assert.deepEqual(aim(unit("V", YOU, "UNL-047/219")), WITH_REFUSAL);
-  // One's own unit is aimed at for nothing, whatever the other player has.
-  assert.deepEqual(aim({ ...unit("U", ME, "OGN·096/298", ["法盾"]), ...unit("V", YOU, "OGN·096/298", ["法盾"]) }, ["U"]), ["PLAY_CARD"]);
+  const aim = (targetPayment) => offered({ cardNo: "OGS·011/024", minTargetCount: 1, maxTargetCount: 1, targetChoicesByIndex: { 0: [{ id: "V", label: "V" }] }, targetPayment });
+  assert.deepEqual(aim(undefined), ["PLAY_CARD"]);
+  assert.deepEqual(aim({ spellshieldTaxPowerByTargetObjectId: { V: 1 }, ignoresSpellshieldTargetObjectIds: [] }), WITH_REFUSAL);
+  // Only units at 亥宿 to aim at, where 法盾 counts for nothing.
+  assert.deepEqual(aim({ spellshieldTaxPowerByTargetObjectId: {}, ignoresSpellshieldTargetObjectIds: ["V"] }), ["PLAY_CARD"]);
+});
+
+test("a price an effect sets in place of the card's own is the one shown, and nothing to refuse where it is nothing", () => {
+  // 细心的修复师 and 禁忌秘术 out of the graveyard at 2 mana and 1 red, whatever is printed on them.
+  const set = (more) => asked({ manaCost: 7, minimumManaCost: 2, printedPowerCost: 2, minimumPowerCost: 1, minimumPowerCostByTrait: { red: 1 }, ...more });
+  const [play] = actions.objectActions(prompt(set()), {}).get("C1");
+  assert.equal(play.detail, "2 法力 + 1 符能");
+  assert.deepEqual(offered(set()), WITH_REFUSAL);
+  assert.deepEqual(offered(set({ minimumManaCost: 0, minimumPowerCost: 0, minimumPowerCostByTrait: {} })), ["PLAY_CARD"]);
 });
 
 test("a card in the graveyard with two ways to be played has a button for each, and each plays it that way", () => {
@@ -216,8 +222,8 @@ test("a card in the graveyard with two ways to be played has a button for each, 
   const source = { sourceObjectId: "C1", cardNo: "UNL-025/219", destinationChoices: [{ id: "BASE", label: "基地" }] };
   const normal = cost("NORMAL_GRAVEYARD_PLAY", "从废牌堆支付普通费用打出");
   const ways = [
-    { ...source, manaCost: 3, minimumManaCost: 3, printedPowerCost: 0, normalGraveyardPlayChoiceId: normal.id, optionalCostChoices: [normal] },
-    { ...source, manaCost: 3, minimumManaCost: 3, printedPowerCost: 0, graveyardPlayCost: { mana: 3, power: 1, traits: ["red"] } },
+    { ...source, manaCost: 3, minimumManaCost: 3, minimumPowerCost: 0, normalGraveyardPlayChoiceId: normal.id, optionalCostChoices: [normal] },
+    { ...source, manaCost: 3, minimumManaCost: 3, minimumPowerCost: 1, graveyardPlayCost: { mana: 3, power: 1, traits: ["red"] } },
   ];
   const play = { ...candidate("PLAY_CARD", { sourceRequirements: ways }) };
   play.commandTemplate = { cmdType: "PLAY_CARD", bindings: [...bindings, { field: "optionalCosts", source: "selectedOptionalCosts", asArray: true, omitEmpty: false }] };
@@ -237,20 +243,18 @@ test("a card in the graveyard with two ways to be played has a button for each, 
 });
 
 test("a card played for 1 power of any colour in place of its cost says so, and is not free", () => {
-  // 曼舞手雷 played again, 魔腾 out of banishment. With that power in the pool nothing is short, and the server names the price in words alone.
-  const again = { cardNo: "UNL-020/219", manaCost: 2, minimumManaCost: 0, effectPlayReason: "《曼舞手雷》要求再次打出 · 以 1 通用符能替换基础费用，额外费用仍需支付" };
+  // 曼舞手雷 played again, 魔腾 out of banishment. With that power in the pool nothing is short.
+  const again = { cardNo: "UNL-020/219", manaCost: 2, minimumManaCost: 0, minimumPowerCost: 1 };
   const [play] = actions.objectActions(prompt(asked(again)), {}).get("C1");
   assert.equal(play.detail, "1 符能");
   assert.deepEqual(offered(again), WITH_REFUSAL);
   // Where a place adds mana, both are said.
   const dearer = actions.objectActions(prompt(asked({ ...again, manaCostByDestination: { BASE: 0, "BATTLEFIELD:B1": 1 } })), {}).get("C1")[0];
   assert.deepEqual(["BASE", "BATTLEFIELD:B1"].map((at) => actions.detailAt(dearer, at)), ["1 符能", "1 法力 + 1 符能"]);
-  // Waived altogether, it is free.
-  assert.equal(actions.objectActions(prompt(asked({ ...again, effectPlayReason: "《传送门大营救》要求再次打出 · 忽略基础法力与符能，额外费用仍需支付" })), {}).get("C1")[0].detail, "免费");
 });
 
 test("流转 is offered at its own power, not at the printed one", () => {
   // 禁奥义！瞬狱影杀阵: 2 mana and 1 power by hand, 流转 at 1 mana and 2 of any.
-  const requirement = asked({ manaCost: 2, minimumManaCost: 1, printedPowerCost: 1, flowCostChoiceId: "FLOW_COST:1:2", flowCostChoices: [{ id: "FLOW_COST:1:2", mana: 1, power: 2, traits: [] }] });
+  const requirement = asked({ manaCost: 2, minimumManaCost: 1, printedPowerCost: 1, minimumPowerCost: 2, flowCostChoiceId: "FLOW_COST:1:2", flowCostChoices: [{ id: "FLOW_COST:1:2", mana: 1, power: 2, traits: [] }] });
   assert.equal(actions.objectActions(prompt(requirement), {}).get("C1")[0].detail, "1 法力 + 2 符能");
 });

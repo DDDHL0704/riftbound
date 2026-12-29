@@ -1,4 +1,5 @@
 import { anyPowerFrom, choiceObjectIds, detailAt, initialSelection, isAbility, isRecycle, isTap, legendRunes, namesCost, ownCost, ownPayment, powerFrom, powerTraitLabel, printedTraits, recyclesByLoss, saysCost, traitColor, withLegend, type ActionStep, type ObjectAction, type PowerByChoice, type Selection } from "../../game/actions";
+import { cardInfo } from "../../game/cards";
 import type { Choice, PlayCostQuote } from "../../game/types";
 
 /** `group` holds extra units moving together with the source (one destination, CN 144.3). */
@@ -509,6 +510,13 @@ export function droppedChoice(pick: Pick, ids: string[]): { step: ActionStep; ch
 }
 
 /**
+ * A spell that can take targets and finds none: no unit in play, or a 法盾 on each that there is no power for. The
+ * player hears of it before the card goes, as 风箱炎息 would be spent on nothing.
+ */
+export const nothingToTake = ({ action: { requirement: req, steps } }: Pick) =>
+  Number(req?.maxTargetCount) > 0 && !steps.some((s) => s.role === "target") && Boolean(cardInfo(req?.cardNo)?.category.includes("法术"));
+
+/**
  * Whether a play with every step answered still waits for the player: for a cost to choose, or for something to see
  * before it is sent. A legend it cannot do without is shown once, with what it takes and gives. After 亮出 it always
  * waits: 不亮出 pays in full for less, and a slip can be taken back there.
@@ -516,6 +524,7 @@ export function droppedChoice(pick: Pick, ids: string[]): { step: ActionStep; ch
 export function needsConfirm(pick: Pick): boolean {
   const { steps, powerShortfall, variablePower, legendNeeded } = pick.action;
   return (
+    nothingToTake(pick) ||
     steps.some((s) => s.role === "show") ||
     offeredCosts(pick).length > 0 ||
     boonSteppers(pick.action).length > 0 ||
