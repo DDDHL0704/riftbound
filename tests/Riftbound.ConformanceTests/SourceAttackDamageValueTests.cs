@@ -40,6 +40,28 @@ public sealed class SourceAttackDamageValueTests
         await game.Act(choice.PlayerId, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [target]));
     }
 
+    [Theory]
+    [InlineData("OGN·130/298", 1)]
+    [InlineData("SFD·028/221", 0)]
+    public async Task CopyingAfterTargetConfirmationKeepsTheSkillButReadsCurrentAssault(string no, int damage)
+    {
+        var state = RadGearTestPosition.Put(Position(no), "GLASSES", "VEN·137", "P1", "BASE");
+        var game = new Driver(AttackDamageDistributionTests.Spell(state, "ATTACH", "SFD·011/221", "P1"));
+        await Attack(game, no);
+        await Choose(game);
+        var generation = game.State.CardObjects["UNIT"].ObjectGeneration;
+        await game.Act("P1", new PlayCardCommand("ATTACH", "SFD·011/221", ["UNIT", "GLASSES"]));
+        await game.Top();
+        var choice = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice);
+        await game.Act("P1", new PayCostCommand(choice.Request.Id, "RULE_REPLACEMENT", ["COPY:ALLY"]));
+        Assert.Equal(generation, game.State.CardObjects["UNIT"].ObjectGeneration);
+        Assert.Equal("OGN·219/298", game.State.CardObjects["UNIT"].CardNo);
+        Assert.Equal(no, Assert.Single(game.State.StackItems).FieldContext!.CardNo);
+        await game.Top();
+        Assert.Equal(damage, game.State.CardObjects["ENEMY"].Damage);
+        await game.Replay();
+    }
+
     [Theory, MemberData(nameof(Cards))]
     public async Task EachPrintingSelectsAnEnemyHereAndWaitsForResponsesBeforeDealingOne(string no)
     {
