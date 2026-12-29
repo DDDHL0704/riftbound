@@ -2659,7 +2659,7 @@ public sealed class CardCatalogBaselineTests
         var trigger = Assert.Single(mountTargon.Triggers);
         Assert.Equal(TriggerKinds.BattlefieldConquerReadyRunesAtEnd, trigger.Kind);
         Assert.Equal(TriggerTimings.BattlefieldConquered, trigger.Timing);
-        Assert.Equal(TriggerTargetScopes.OwnedRuneInBase, trigger.TargetScope);
+        Assert.Equal(TriggerTargetScopes.RuneInBase, trigger.TargetScope);
         Assert.Equal(2, trigger.RuneReadyCount);
         Assert.Equal(TriggerReadyTimings.EndOfTurn, trigger.ReadyTiming);
         Assert.Contains("当你征服此处时", trigger.Text, StringComparison.Ordinal);

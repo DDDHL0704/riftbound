@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Npgsql;
 using NpgsqlTypes;
+using Riftbound.Contracts;
 using Riftbound.Engine;
 
 namespace Riftbound.Persistence;
@@ -87,6 +88,37 @@ public sealed class PostgresTournamentStore(NpgsqlDataSource dataSource) : ITour
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             states.Add(Deserialize(reader.GetString(0)));
         return states;
+    }
+
+    public async ValueTask<IReadOnlyList<TournamentSummaryDto>> ListSummariesAsync(TournamentStatus[] statuses,
+        Guid? cursor, int limit, CancellationToken cancellationToken)
+    {
+        // Page before counting entrants. Finished entries are inactive but still count unless withdrawn.
+        await using var command = dataSource.CreateCommand("""
+            select t.id, t.settings, t.organizer_handle, t.status, t.created_at, t.finished_at, t.version, t.total_rounds,
+                (select count(*)::int from tournament_entries e where e.tournament_id = t.id and e.data->>'withdrawnAt' is null),
+                coalesce((select max(number) from tournament_rounds where tournament_id = t.id), 0)
+            from tournaments t
+            left join tournaments c on c.id = @cursor and c.status = any(@statuses)
+            where t.status = any(@statuses) and (@cursor is null or t.created_at < c.created_at
+                or (t.created_at = c.created_at and t.id >= c.id))
+            order by t.created_at desc, t.id limit @limit
+            """);
+        command.Parameters.AddWithValue("statuses", statuses.Select(status => (int)status).ToArray());
+        command.Parameters.Add("cursor", NpgsqlDbType.Uuid).Value = (object?)cursor ?? DBNull.Value;
+        command.Parameters.AddWithValue("limit", limit);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var summaries = new List<TournamentSummaryDto>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var settings = JsonSerializer.Deserialize<TournamentSettings>(reader.GetString(1), Json)!;
+            summaries.Add(new(reader.GetGuid(0), settings.Title, reader.GetString(2), settings.Format.ToString(),
+                settings.GameFormat.ToString(), ((TournamentStatus)reader.GetInt32(3)).ToString(), settings.Capacity,
+                reader.GetInt32(8), reader.GetInt32(9), reader.GetInt32(7), reader.GetFieldValue<DateTimeOffset>(4),
+                reader.IsDBNull(5) ? null : reader.GetFieldValue<DateTimeOffset>(5), reader.GetInt64(6),
+                settings.AllowSpectators ?? true));
+        }
+        return summaries;
     }
 
     public async ValueTask<IReadOnlySet<string>> FindPendingPlayersAsync(string[] handles, CancellationToken cancellationToken)

@@ -172,10 +172,21 @@ internal static class StoredViewsSqlAcceptance
                 var errors = frame.ValidationErrors.Concat(await MatchActionLogReplayer.ValidateRecoveryFrameAsync(frame, engine, default));
                 Check(!errors.Any(), $"{moment}: {string.Join("; ", errors)}");
                 var cold = await Registry().GetOrCreateAsync(room, default);
+                Check(frame.PlayerViews.Values.All(view => view.Snapshot is
+                    { RewindTargets: null, RewindTargetCount: null, LastRewindTargetStep: null }),
+                    $"{moment}: the rewind list or its summary leaked into stored views.");
                 foreach (var player in new[] { alice, bob })
-                    Check(JsonSerializer.Serialize(cold.SnapshotFor(player)) == JsonSerializer.Serialize(live.SnapshotFor(player))
+                {
+                    var read = cold.ReadRewindTargets(player);
+                    var snapshot = live.SnapshotFor(player);
+                    Check(read.Error is null && read.Tick == snapshot.Tick && read.Targets.Count == snapshot.RewindTargetCount
+                        && read.Targets.LastOrDefault()?.Step == snapshot.LastRewindTargetStep
+                        && read.Targets.SequenceEqual(snapshot.RewindTargets ?? []),
+                        $"{moment}: the restored rewind list differs for {player}.");
+                    Check(JsonSerializer.Serialize(cold.SnapshotFor(player)) == JsonSerializer.Serialize(snapshot)
                         && JsonSerializer.Serialize(cold.PromptFor(player)) == JsonSerializer.Serialize(live.PromptFor(player)),
                         $"{moment}: a restart changed what {player} sees.");
+                }
                 return frame;
             }
         }

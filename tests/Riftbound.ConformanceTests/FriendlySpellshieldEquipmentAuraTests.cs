@@ -1,6 +1,7 @@
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
+using static Riftbound.ConformanceTests.RadGearTestPosition;
 using Driver = Riftbound.ConformanceTests.VenBasicFlowSpellTests.Driver;
 
 namespace Riftbound.ConformanceTests;
@@ -39,6 +40,38 @@ public sealed class FriendlySpellshieldEquipmentAuraTests
         for (var i = 0; game.State.StackItems.Count > 0; i++) {
             Assert.True(i < 4);
             await game.Top();
+        }
+    }
+
+    [Fact]
+    public async Task OnlyTheContributingSoulguardTextAppearsEvenWhenItIsCopied()
+    {
+        var state = WithBoon(await OriannaBoundLegendIntegrationTests.Initial("UNL-183/219"));
+        state = Put(state, "LEGEND", "RAD·145/167", "P1", "LEGEND");
+        state = Put(state, "WARD", Soulguard, "P1", "BASE");
+        state = Put(state, "SONG", "SFD·059/221", "P1", "BASE");
+        state = Put(state, "GLASSES", "VEN·137", "P1", "BASE");
+        state = Put(state, "YELLOW", "UNL-R06", "P1", "BASE");
+        var game = new Driver(Put(state, "GREEN", "UNL-R02", "P1", "BASE"));
+        await game.Act("P1", new EndTurnCommand());
+        await game.Act("P2", new EndTurnCommand());
+        await OriannaBoundLegendIntegrationTests.Confirm(game, "WARD");
+        await game.Top();
+        await game.Act("P1", new RecycleRuneCommand("GREEN"));
+        await game.Act("P1", new AssembleEquipmentCommand("SONG", "WARD", ["ASSEMBLE_GREEN"]));
+        await game.Top();
+        CheckAura();
+        await game.Act("P1", new RecycleRuneCommand("YELLOW"));
+        await TokenDepartureTests.CopyWithGlasses(game, "WARD", "ALLY");
+        await game.ColdCheckpoint();
+        CheckAura();
+        await game.Replay();
+
+        void CheckAura()
+        {
+            Assert.Equal(1, Tax(game.State));
+            Assert.Single(game.State.ContinuousEffects, e => e.SourceObjectId == "WARD"
+                && e.TargetObjectId == "ALLY" && e.Layer == ContinuousEffectLayers.RuleText);
         }
     }
 

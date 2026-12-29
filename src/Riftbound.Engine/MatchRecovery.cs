@@ -1268,6 +1268,19 @@ public static partial class MatchRecoveryValidator
             authoritativeState, currentTick, spectatorReplayFrame, requireAcceptedBattleHistory: initialSeats is null, initialTick, initialSeats);
     }
 
+    // Stored spectator events are already redacted. Only project the board once the saved state is valid.
+    public static MatchRecoveryFrame ValidateStored(MatchRecoveryFrame saved, IReadOnlyList<GameEvent> spectatorEvents)
+    {
+        var initial = saved.IsDevelopmentResume ? saved.ReplayInitialState : null;
+        MatchReplayFrame? spectator = null;
+        var errors = ValidateFrame(saved.RoomId, saved.LastEventSequence, saved.Commands, saved.Events, saved.PlayerViews,
+            saved.AuthoritativeState, saved.CurrentTick, null, initial is null, initial?.Tick ?? 0, initial?.Seats,
+            state => spectator = MatchReplayRedactor.BuildProjectedSpectatorFrame(saved.RoomId, saved.CurrentTick,
+                saved.LastEventSequence, spectatorEvents, state,
+                saved.Commands.LastOrDefault(c => c.Accepted && c.CommandType != CommandTypes.SetStopAtEveryWindow)?.Clock));
+        return saved with { SpectatorReplayFrame = spectator, ValidationErrors = errors.Concat(saved.ValidationErrors).ToArray() };
+    }
+
     // A component fixture has no journal. This checks its state and views, but
     // cannot certify accepted birth or restore a persisted match. Recovery uses
     // Validate above and retains the mandatory accepted-history check.
@@ -1282,6 +1295,16 @@ public static partial class MatchRecoveryValidator
             authoritativeState.Tick, spectatorReplayFrame, requireAcceptedBattleHistory: false);
     }
 
+    // Object references, prompts and snapshots all consume the captured executions and their source bindings.
+    internal static IEnumerable<string> ValidateStackForProjection(MatchState state)
+    {
+        foreach (var item in state.StackItems)
+        {
+            if (!CoreRuleEngine.ValidSpellModeExecutions(state, item)) yield return "invalid spell mode execution plan";
+            if (!CoreRuleEngine.ValidAzirMovement(state, item)) yield return "invalid captured Azir movement";
+        }
+    }
+
     private static IReadOnlyList<string> ValidateFrame(
         string roomId,
         long lastEventSequence,
@@ -1293,11 +1316,18 @@ public static partial class MatchRecoveryValidator
         MatchReplayFrame? spectatorReplayFrame,
         bool requireAcceptedBattleHistory,
         long initialTick = 0,
-        IReadOnlyDictionary<string, string>? initialSeats = null)
+        IReadOnlyDictionary<string, string>? initialSeats = null,
+        Func<MatchState, MatchReplayFrame>? projectSpectator = null)
     {
         var errors = new List<string>();
         if (authoritativeState is { } inputState && !RuleInputIdentity.IsCurrentState(inputState))
             errors.Add("authoritative rule input identity is missing or differs from running inputs");
+        if (authoritativeState is { } stateToCheck)
+        {
+            var beforeStack = errors.Count;
+            errors.AddRange(ValidateStackForProjection(stateToCheck));
+            if (errors.Count != beforeStack) return errors;
+        }
         // The journal led to the position that everyone sees. A question beside it, from a private look, is checked with the state.
         var wholeState = authoritativeState;
         var privateLooker = wholeState is null ? null : CoreRuleEngine.PrivateLooker(wholeState);
@@ -1420,6 +1450,8 @@ public static partial class MatchRecoveryValidator
             ValidateStandbyHandPlayPaymentHistory(authoritativeState, ruleCommands, ruleEvents, errors);
             errors.AddRange(BattleResultRecoveryRules.ValidateClosedCleanupRecalls(authoritativeState, ruleCommands, ruleEvents));
         }
+        if (errors.Count == 0 && wholeState is not null && projectSpectator is not null)
+            spectatorReplayFrame = projectSpectator(wholeState);
         ValidateSpectatorReplayFrame(
             roomId,
             lastEventSequence,
@@ -1788,7 +1820,7 @@ public static partial class MatchRecoveryValidator
             && !HasValidatedCeasedLastBreathSource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
             && !CoreRuleEngine.ValidCeasedUnitHeldSource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
             && !HasValidatedCeasedBattlefieldUnitEventSource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
-            && !(sourceObjectId is not null && departedTokens.Contains(sourceObjectId))
+            && !KnownSkillSource(authoritativeState, knownObjectIds, sourceObjectId, departedTokens)
             // A spell that is still having cards played is in no zone, but what it has already set off may be waiting.
             && !(sourceObjectId is not null && authoritativeState?.PendingEffectPlay?.Parent.SourceObjectId == sourceObjectId)
             && !HasValidatedCeasedUnitEventTurnPlaySource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
@@ -3845,7 +3877,7 @@ public static partial class MatchRecoveryValidator
             && !HasValidatedCeasedLastBreathSource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
             && !CoreRuleEngine.ValidCeasedUnitHeldSource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
             && !HasValidatedCeasedBattlefieldUnitEventSource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
-            && !(sourceObjectId is not null && departedTokens.Contains(sourceObjectId))
+            && !KnownSkillSource(authoritativeState, knownObjectIds, sourceObjectId, departedTokens)
             && !HasValidatedCeasedUnitEventTurnPlaySource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
             && !HasValidatedCeasedBombSource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
             && !HasValidatedCeasedBeginningRuneSource(authoritativeState, triggerId, controllerId, sourceObjectId, effectKind)
@@ -4418,7 +4450,7 @@ public static partial class MatchRecoveryValidator
             if (trigger.MovementObserver is { } movement
                 ? !CoreRuleEngine.ValidMovementObserver(state, movement, trigger.EffectKind, trigger.ControllerId, trigger.SourceObjectId)
                     || !CoreRuleEngine.ValidMovementInstanceId(movement, trigger.TriggerId)
-                    || movement.TargetTokenFactoryCardNo is not null
+                    || movement.TargetTokenFactoryCardNo is not null || movement.Mode == "BURN"
                     || trigger.TriggeredByEventKind != (movement.DiscardInline is not null ? "CARD_DISCARDED"
                         : movement.Unit.Destination.Zone == "BASE" ? "UNIT_MOVED_TO_BASE" : "UNIT_MOVED_TO_BATTLEFIELD")
                     || !ValidMovementPlayers(state, movement)
@@ -4426,7 +4458,7 @@ public static partial class MatchRecoveryValidator
         foreach (var item in state.StackItems)
             if (item.MovementObserver is { } movement
                 ? !CoreRuleEngine.ValidMovementObserver(state, movement, item.EffectKind, item.ControllerId, item.SourceObjectId, item.CardNo)
-                    || CoreRuleEngine.NeedsMovementInstructionConfirmation(item)
+                    || CoreRuleEngine.InvalidUnconfirmedMovement(state, item)
                     || !CoreRuleEngine.ValidMovementInstanceId(movement, item.StackItemId, stack: true)
                     || !CoreRuleEngine.ValidTargetedMovementStack(state, item)
                     || !ValidMovementPlayers(state, movement)
@@ -4541,8 +4573,6 @@ public static partial class MatchRecoveryValidator
             && !CoreRuleEngine.ValidDrawHandThresholdChoice(state, drawChoice)) errors.Add("invalid draw hand-threshold opponent choice");
         if (!BattleResultRecoveryRules.ValidContinuation(state)) errors.Add("invalid captured battle result continuation");
         if (!TurnEquipmentPlayRules.ValidAll(state)) errors.Add("invalid turn equipment play permission");
-        foreach (var item in state.StackItems)
-            if (!CoreRuleEngine.ValidSpellModeExecutions(state, item)) errors.Add("invalid spell mode execution plan");
         foreach (var item in state.StackItems)
             if (!CoreRuleEngine.ValidDepartedTokenTargets(state, item)) errors.Add("invalid departed token target");
         foreach (var item in state.StackItems)
@@ -5187,7 +5217,6 @@ public static partial class MatchRecoveryValidator
             if (!CoreRuleEngine.ValidTemperedStack(state, item))
                 errors.Add("invalid captured weaponmaster ability");
             if (!NamedUnitSwapRules.Valid(state, item)) errors.Add("invalid captured named unit swap");
-            if (!CoreRuleEngine.ValidAzirMovement(state, item)) errors.Add("invalid captured Azir movement");
             if (!SourceBoonMightRules.Valid(state, item)) errors.Add("invalid source boon ability");
             if (!EmpowerRules.Valid(state, item)) errors.Add("invalid captured empower activation");
             if (!SelfMightRules.Valid(state, item)) errors.Add("invalid captured self Might activation");
@@ -5567,7 +5596,7 @@ public static partial class MatchRecoveryValidator
                 objectId,
                 cardObject.UntilEndOfTurnPowerModifiers,
                 knownObjectIds,
-                errors, authoritativeState);
+                errors, authoritativeState, departedTokens);
         }
 
         foreach (var (objectId, location) in authoritativeState.ObjectLocations
@@ -5597,7 +5626,8 @@ public static partial class MatchRecoveryValidator
 
         if (authoritativeState.PendingHandChoice is not null)
         {
-            if (!(authoritativeState.PendingHandChoice.MovementObserver is not null && CoreRuleEngine.ValidMovementDiscardChoice(authoritativeState))
+            if (!KnownSkillSource(authoritativeState, knownObjectIds, authoritativeState.PendingHandChoice.SourceObjectId, departedTokens)
+                && !(authoritativeState.PendingHandChoice.MovementObserver is not null && CoreRuleEngine.ValidMovementDiscardChoice(authoritativeState))
                 && !CoreRuleEngine.ValidLastBreathDiscardChoice(authoritativeState)
                 && !(authoritativeState.PendingHandChoice.LegendDiscardDraw is not null && CoreRuleEngine.ValidLegendDiscardDrawChoice(authoritativeState)))
                 ValidateAuthoritativeStateOptionalObjectReferenceWithExpectedDetails(
@@ -5650,7 +5680,8 @@ public static partial class MatchRecoveryValidator
                 && capturedBomb.SourceObjectId == choice.SourceObjectId && CoreRuleEngine.ValidTriggerChoice(authoritativeState, choice)
                 && CoreRuleEngine.ValidFieldContextState(authoritativeState, bomb, capturedBomb.SourceObjectId, capturedBomb.ControllerId, capturedBomb.EffectKind, capturedBomb.CardNo);
             var capturedRecastSource = CeasedRecastSource(authoritativeState, choice.ResolvingStackItemId) is { } recast && recast == choice.SourceObjectId;
-            if (!departedTokens.Contains(choice.SourceObjectId ?? "") && !capturedDeckSource && !capturedInsightSource && !capturedEmpoweredSource && !capturedBombSource && !capturedRecastSource) ValidateAuthoritativeStateOptionalObjectReferenceWithExpectedDetails(
+            if (!KnownSkillSource(authoritativeState, knownObjectIds, choice.SourceObjectId, departedTokens)
+                && !capturedDeckSource && !capturedInsightSource && !capturedEmpoweredSource && !capturedBombSource && !capturedRecastSource) ValidateAuthoritativeStateOptionalObjectReferenceWithExpectedDetails(
                 $"pending card choice {authoritativeState.PendingCardChoice.ChoiceId} source object",
                 authoritativeState.PendingCardChoice.SourceObjectId,
                 knownObjectIds,
@@ -5740,6 +5771,16 @@ public static partial class MatchRecoveryValidator
         }
     }
 
+    // 383.3：技能可保留已离场的来源，但存档里的离场记录本身不能证明指示物曾存在。
+    private static bool KnownSkillSource(MatchState? state, IReadOnlySet<string>? known, string? id,
+        IReadOnlySet<string> departedTokens, string? cardNo = null)
+        => id is not null && (known?.Contains(id) == true || departedTokens.Contains(id)
+            || state is not null && CoreRuleEngine.IsDepartedBoundLegendSource(state, id, cardNo));
+
+    private static bool HistoricalModifierSource(MatchState state, string id, string? cardNo, IReadOnlySet<string> departedTokens)
+        => cardNo is not null && KnownSkillSource(state, null, id, departedTokens, cardNo)
+            && (!departedTokens.Contains(id) || state.WasUnitToken(id, cardNo));
+
     private static void ValidateAuthoritativeStateStackItemObjectReferences(
         IReadOnlyList<StackItemState>? stackItems,
         IReadOnlySet<string> knownObjectIds,
@@ -5759,8 +5800,7 @@ public static partial class MatchRecoveryValidator
 
             // Captured triggered abilities survive their source object leaving.
             // Only validated official contexts permit a missing source.
-            if (!departedTokens.Contains(stackItem.SourceObjectId)
-                && !CoreRuleEngine.IsDepartedBoundLegendSource(authoritativeState, stackItem.SourceObjectId, stackItem.CardNo)
+            if (!KnownSkillSource(authoritativeState, knownObjectIds, stackItem.SourceObjectId, departedTokens, stackItem.CardNo)
                 && !CoreRuleEngine.ValidCeasedUnitHeldSource(authoritativeState, stackItem.StackItemId, stackItem.ControllerId, stackItem.SourceObjectId, stackItem.EffectKind)
                 && !HasValidatedCeasedUnitEventTurnPlaySource(authoritativeState, stackItem.StackItemId, stackItem.ControllerId, stackItem.SourceObjectId, stackItem.EffectKind)
                 && !HasValidatedCeasedBeginningRuneSource(authoritativeState, stackItem.StackItemId, stackItem.ControllerId,
@@ -5854,7 +5894,8 @@ public static partial class MatchRecoveryValidator
                 foreach (var binding in bindings)
                 {
                     var live = stackItems.FirstOrDefault(item => item.StackItemId == binding.Key);
-                    if (declaredStackTargets?.Contains(binding.Key) != true || !knownObjectIds.Contains(binding.Value)
+                    if (declaredStackTargets?.Contains(binding.Key) != true
+                        || !KnownSkillSource(authoritativeState, knownObjectIds, binding.Value, departedTokens, live?.CardNo)
                         || live is not null && live.SourceObjectId != binding.Value)
                         errors.Add("invalid captured stack target identity");
                 }
@@ -5888,7 +5929,7 @@ public static partial class MatchRecoveryValidator
         string objectId,
         IReadOnlyList<PowerModifierLedgerEntry>? powerModifiers,
         IReadOnlySet<string> knownObjectIds,
-        List<string> errors, MatchState authoritativeState)
+        List<string> errors, MatchState authoritativeState, IReadOnlySet<string> departedTokens)
     {
         if (powerModifiers is null)
         {
@@ -5911,12 +5952,8 @@ public static partial class MatchRecoveryValidator
                 continue;
             }
 
-            // A resolved modifier retains its public provenance after an added
-            // legend ceases to exist. This exception does not make it a live object.
-            if (modifier.Duration == "UNTIL_END_OF_TURN" && modifier.SourceCardNo is { } no
-                && CoreRuleEngine.IsDepartedBoundLegendSource(authoritativeState, sourceObjectId, no)) continue;
             if (modifier.Duration == "UNTIL_END_OF_TURN"
-                && authoritativeState.WasUnitToken(sourceObjectId, modifier.SourceCardNo)) continue;
+                && HistoricalModifierSource(authoritativeState, sourceObjectId, modifier.SourceCardNo, departedTokens)) continue;
 
             var modifierLabel = string.IsNullOrWhiteSpace(modifier.EffectId)
                 ? "<unknown>"
@@ -5955,7 +5992,7 @@ public static partial class MatchRecoveryValidator
                 continue;
             }
 
-            if (!departedTokens.Contains(trigger.SourceObjectId)
+            if (!KnownSkillSource(authoritativeState, knownObjectIds, trigger.SourceObjectId, departedTokens, trigger.SourceCardNo)
                 && !CoreRuleEngine.ValidCeasedUnitHeldSource(authoritativeState, trigger.TriggerId, trigger.ControllerId, trigger.SourceObjectId, trigger.EffectKind)
                 && !HasValidatedCeasedBeginningRuneSource(authoritativeState, trigger.TriggerId, trigger.ControllerId,
                     trigger.SourceObjectId, trigger.EffectKind)
@@ -6068,9 +6105,10 @@ public static partial class MatchRecoveryValidator
                 ? stackItemId.Trim()
                 : $"#{index + 1}";
             var sourceReferences = knownObjectIds;
-            if (authoritativeState.StackItems.FirstOrDefault(item => item.StackItemId == stackItemId) is { } historicalLegend
-                && CoreRuleEngine.IsDepartedBoundLegendSource(authoritativeState, historicalLegend.SourceObjectId, historicalLegend.CardNo))
-                sourceReferences = knownObjectIds.Append(historicalLegend.SourceObjectId).ToHashSet(StringComparer.Ordinal);
+            var original = authoritativeState.StackItems.FirstOrDefault(item => item.StackItemId == stackItemId);
+            if (original is not null && !knownObjectIds.Contains(original.SourceObjectId)
+                && KnownSkillSource(authoritativeState, knownObjectIds, original.SourceObjectId, departedTokens, original.CardNo))
+                sourceReferences = knownObjectIds.Append(original.SourceObjectId).ToHashSet(StringComparer.Ordinal);
             if (HasValidatedCeasedLastBreathSource(authoritativeState, stackItemId,
                 ReadNormalizedPayloadString(stackItem, "controllerId"), ReadNormalizedPayloadString(stackItem, "sourceObjectId"),
                 ReadNormalizedPayloadString(stackItem, "effectKind")))
@@ -6083,8 +6121,6 @@ public static partial class MatchRecoveryValidator
                 ReadNormalizedPayloadString(stackItem, "controllerId"), ReadNormalizedPayloadString(stackItem, "sourceObjectId"),
                 ReadNormalizedPayloadString(stackItem, "effectKind")))
                 sourceReferences = knownObjectIds.Append(ReadNormalizedPayloadString(stackItem, "sourceObjectId")!).ToHashSet(StringComparer.Ordinal);
-            if (ReadNormalizedPayloadString(stackItem, "sourceObjectId") is { } departed && departedTokens.Contains(departed))
-                sourceReferences = knownObjectIds.Append(departed).ToHashSet(StringComparer.Ordinal);
             if (HasValidatedCeasedUnitEventTurnPlaySource(authoritativeState, stackItemId,
                 ReadNormalizedPayloadString(stackItem, "controllerId"), ReadNormalizedPayloadString(stackItem, "sourceObjectId"),
                 ReadNormalizedPayloadString(stackItem, "effectKind")))
@@ -6162,7 +6198,7 @@ public static partial class MatchRecoveryValidator
                 "object registry",
                 errors);
             var targetReferences = knownObjectIds.ToHashSet(StringComparer.Ordinal);
-            if (authoritativeState.StackItems.FirstOrDefault(i => i.StackItemId == stackItemId) is { } original)
+            if (original is not null)
             {
                 if (CoreRuleEngine.ActivatedSkillTargetsPlayer(authoritativeState, original))
                     foreach (var player in authoritativeState.Seats.Keys) targetReferences.Add(player);

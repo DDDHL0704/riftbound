@@ -82,6 +82,15 @@ public sealed partial class GameHubJoinTests
         Assert.Single(reconnectClients.CallerClient.JoinedMessages);
         Assert.Empty(reconnectClients.CallerClient.EventMessages);
 
+        var targets = await reconnected.RequestRewindTargets(room);
+        Assert.Null(targets.Error);
+        Assert.NotEmpty(targets.Targets);
+        var view = Assert.IsType<SnapshotDto>(Assert.Single(reconnectClients.CallerClient.Snapshots).Payload);
+        Assert.Equal(view.Tick, targets.Tick);
+        Assert.Equal(view.RewindTargets!, targets.Targets);
+        Assert.Equal(targets.Targets.Count, view.RewindTargetCount);
+        Assert.Equal(targets.Targets[^1].Step, view.LastRewindTargetStep);
+
         var first = await reconnected.RequestEventHistory(room, 0, 1);
         Assert.Null(first.Error);
         Assert.Equal(1, first.GameNumber);
@@ -200,6 +209,11 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(ErrorCodes.PlayerNotInRoom, (await alice.RequestEventHistory("unknown", 0, 100)).Error?.Code);
         Assert.Equal(ErrorCodes.InvalidPayload, (await alice.RequestEventHistory(room, -1, 100)).Error?.Code);
         Assert.Equal(ErrorCodes.InvalidPayload, (await alice.RequestEventHistory(room, 0, 101)).Error?.Code);
+        Assert.Equal(ErrorCodes.AuthenticationRequired, (await anonymous.RequestRewindTargets(room)).Error?.Code);
+        Assert.Equal(ErrorCodes.PlayerNotInRoom, (await outsider.RequestRewindTargets(room)).Error?.Code);
+        Assert.Equal(ErrorCodes.PlayerNotInRoom, (await otherConnection.RequestRewindTargets(room)).Error?.Code);
+        Assert.Equal(ErrorCodes.PlayerNotInRoom, (await alice.RequestRewindTargets("unknown")).Error?.Code);
+        Assert.Empty((await alice.RequestRewindTargets(room)).Targets);
         Assert.Null(await registry.FindAsync("unknown", default));
         Assert.Equal(before, MatchStateHasher.HashValue(session.SnapshotFor("alice")));
         Assert.Equal(rowCount, journal.Entries.Count);
@@ -207,6 +221,7 @@ public sealed partial class GameHubJoinTests
         Assert.Empty(clients.CallerClient.Errors);
         Assert.Empty(clients.GroupClient.AllEventMessages);
         await alice.LeaveRoom();
+        Assert.Equal(ErrorCodes.PlayerNotInRoom, (await alice.RequestRewindTargets(room)).Error?.Code);
         Assert.Equal(ErrorCodes.PlayerNotInRoom, (await alice.RequestEventHistory(room, 0, 100)).Error?.Code);
     }
 }
