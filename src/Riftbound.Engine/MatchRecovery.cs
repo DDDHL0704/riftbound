@@ -417,6 +417,8 @@ public static class MatchActionLogReplayer
                 "extra turn player",
                 replayInitialState.ExtraTurnPlayerId,
                 errors);
+            ValidateEmptyListBaseline("extra turn tail", replayInitialState.ExtraTurnTail ?? [], errors);
+            ValidateEmptyOptionalBaseline("resume turn player", replayInitialState.ResumeTurnPlayerId, errors);
 
             ValidateEmptyDictionaryBaseline(
                 "card objects",

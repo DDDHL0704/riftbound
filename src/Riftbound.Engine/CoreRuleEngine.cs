@@ -16201,7 +16201,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     resolvedDestroyedUnitOwnerIds),
                 Status = stackResolution.WinnerPlayerId is null ? state.Status : MatchStatuses.Finished,
                 WinnerPlayerId = stackResolution.WinnerPlayerId ?? state.WinnerPlayerId,
+                // CN 738 inserts each newly generated turn immediately after the current one.
                 ExtraTurnPlayerId = stackResolution.ExtraTurnPlayerId ?? state.ExtraTurnPlayerId,
+                ExtraTurnTail = stackResolution.ExtraTurnPlayerId is not null && state.ExtraTurnPlayerId is { } head
+                    ? [head, .. state.ExtraTurnTail ?? []] : state.ExtraTurnTail,
                 FocusPlayerId = nextFocusPlayerId,
                 PassedFocusPlayerIds = returnsToSpellDuel ? [] : state.PassedFocusPlayerIds
             };
@@ -17002,10 +17005,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
     private static ResolutionResult CompleteTurnEnd(MatchState state, PlayerIntent intent, bool advanceTick)
     {
-        var nextPlayerId = !string.IsNullOrWhiteSpace(state.ExtraTurnPlayerId)
-            && state.Seats.ContainsKey(state.ExtraTurnPlayerId)
-            ? state.ExtraTurnPlayerId
-            : NextPlayerId(state);
+        // CN 737 preserves the original successor even if another player takes the extra turn.
+        var regular = state.ResumeTurnPlayerId ?? NextPlayerId(state);
+        var nextPlayerId = state.ExtraTurnPlayerId ?? regular;
         var turnEndCardObjectsBeforeCleanup = state.CardObjects.ToDictionary(
             entry => entry.Key,
             entry => entry.Value,
@@ -17052,7 +17054,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             UntilEndOfTurnEffects = cleanupResult.UntilEndOfTurnEffects,
             DestroyedUnitOwnerIdsThisTurn = [],
             PlayerCardsPlayedThisTurn = new Dictionary<string, int>(StringComparer.Ordinal),
-            ExtraTurnPlayerId = null,
+            ExtraTurnPlayerId = state.ExtraTurnTail?.FirstOrDefault(),
+            ExtraTurnTail = state.ExtraTurnTail is { Count: > 1 } tail ? tail.Skip(1).ToArray() : null,
+            ResumeTurnPlayerId = state.ExtraTurnPlayerId is not null && (state.ResumeTurnPlayerId is not null
+                || nextPlayerId != state.TurnPlayerId) ? regular : null,
             TriggerQueue = state.TriggerQueue
                 .Where(trigger => !IsJhinMovementResourceTrigger(trigger))
                 .Concat(stateBasedCleanup.TriggerQueue)

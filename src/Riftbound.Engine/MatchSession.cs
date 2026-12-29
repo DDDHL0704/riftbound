@@ -1007,7 +1007,14 @@ public sealed partial record MatchState
     // In the order a save is read back in, like the lists of a card.
     public IReadOnlyList<string> UntilEndOfTurnEffects { get; init => field = TextLists.Sorted(value); }
 
+    // Keep the first slot and omit unused fields so single-turn saves retain their original hash.
     public string? ExtraTurnPlayerId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? ExtraTurnTail { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ResumeTurnPlayerId { get; init; }
 
     private static IReadOnlyList<ContinuousEffectState> BuildContinuousEffectStates(MatchState state)
     {
