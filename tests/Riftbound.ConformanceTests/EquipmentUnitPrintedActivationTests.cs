@@ -183,25 +183,108 @@ public sealed class EquipmentUnitPrintedActivationTests
         await game.Replay();
     }
 
-    [Fact]
-    public async Task OnlyTheAnimatedArmamentCanSpendRenektonManaToEquip()
+    private static async Task<Driver> PossessAnimatedArmament(int spareMana = 0, int recycle = 5)
     {
         // The two legends belong to different players. Possession brings the animated axe to Renekton.
         const string axe = "RAD·071/167";
         var state = RadGearTestPosition.Put(Position(axe), "REN", "VEN·141", "P2", "LEGEND");
         state = RadGearTestPosition.Put(state, "ORDINARY", axe, "P2", "BASE");
         state = RadGearTestPosition.Put(state, "TAKE", "OGN·203/298", "P2", "HAND");
-        var runes = Enumerable.Range(0, 8).Select(i => "RUNE-" + i).ToArray();
+        var runes = Enumerable.Range(0, 8 + spareMana).Select(i => "RUNE-" + i).ToArray();
         foreach (var rune in runes)
             state = RadGearTestPosition.Put(state, rune, "UNL-R05", "P2", "BASE");
         var game = await OnTheBattlefield(state);
         await game.Act("P1", new EndTurnCommand());
         await game.TapRunes("P2", runes);
-        await game.Act("P2", new RecycleRuneCommand(runes[0], runes[..5]));
+        await game.Act("P2", new RecycleRuneCommand(runes[0], runes[..recycle]));
         await game.PlayQuoted("P2", new PlayCardCommand("TAKE", "OGN·203/298", ["GEAR"]));
         await game.Top();
         Assert.Equal("P2", game.State.CardObjects["GEAR"].ControllerId);
         Assert.Contains(CardObjectTags.UnitCard, game.State.CardObjects["GEAR"].Tags);
+        return game;
+    }
+
+    private static IReadOnlyDictionary<string, object?> Assembly(Driver game, string source)
+    {
+        var prompt = Assert.Single(game.PromptFor("P2").Candidates!, c => c.Action == CommandTypes.AssembleEquipment && c.Enabled);
+        var rows = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(prompt.Metadata!["sourceRequirements"]);
+        return Assert.Single(rows, row => Equals(row["sourceObjectId"], source));
+    }
+
+    [Fact]
+    public async Task TheLegendCanBeFundedInsideAssemblyOnlyForTheAnimatedSource()
+    {
+        var game = await PossessAnimatedArmament(recycle: 3);
+        var row = Assembly(game, "GEAR");
+        Assert.Equal(0, row["availableMana"]);
+        Assert.Equal(2, row["availableManaWithPaymentResources"]);
+        Assert.False(row.ContainsKey("manaSpendSelection"));
+        var choices = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(row["paymentResourceChoices"]);
+        var legend = Assert.Single(choices, c => c.Id.StartsWith("LEGEND_RESOURCE:REN:", StringComparison.Ordinal)).Id;
+        const string rune1 = "RECYCLE_RUNE:RUNE-3", rune2 = "RECYCLE_RUNE:RUNE-4";
+        var equip = new AssembleEquipmentCommand("GEAR", "ENEMY", ["ASSEMBLE_1_MANA", rune1, rune2, legend]);
+        await RadGearTestPosition.Reject(game.State, "P2", equip with { SourceObjectId = "ORDINARY" });
+        await RadGearTestPosition.Reject(game.State, "P2", equip with { OptionalCosts = ["ASSEMBLE_1_MANA", legend, rune1, rune2] });
+        await game.Act("P2", equip);
+        Assert.True(game.State.CardObjects["REN"].IsExhausted);
+        Assert.Equal(1, game.State.RunePools["P2"].UnitPlayOrUnitAbilityOnlyMana);
+        Assert.Equal(0, game.State.RunePools["P2"].TotalPower);
+        Assert.Single(game.State.StackItems);
+        await game.Top();
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(null, 1, 1)]
+    [InlineData("UNRESTRICTED", 0, 2)]
+    [InlineData("UNIT_PLAY_OR_UNIT_ABILITY_ONLY", 1, 1)]
+    public async Task AssemblyChoosesManaAfterInlineProductionOrKeepsTheOldDefault(string? source, int ordinary, int unit)
+    {
+        var game = await PossessAnimatedArmament(spareMana: 1);
+        Assert.False(Assembly(game, "ORDINARY").ContainsKey("manaSpendSelection"));
+        var row = Assembly(game, "GEAR");
+        Assert.True(row.ContainsKey("manaSpendSelection"));
+        var choices = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(row["paymentResourceChoices"]);
+        var legend = Assert.Single(choices, c => c.Id.StartsWith("LEGEND_RESOURCE:REN:", StringComparison.Ordinal)
+            && c.Id.EndsWith("purple:2", StringComparison.Ordinal)).Id;
+        var equip = new AssembleEquipmentCommand("GEAR", "ENEMY", ["ASSEMBLE_1_MANA", legend]);
+        await RadGearTestPosition.Reject(game.State, "P2", equip with {
+            OptionalCosts = ["ASSEMBLE_1_MANA", legend, "MANA_SOURCE:SPELL_ONLY:1"] });
+        await RadGearTestPosition.Reject(game.State, "P2", equip with {
+            OptionalCosts = ["ASSEMBLE_1_MANA", legend, "MANA_SOURCE:UNIT_PLAY_OR_UNIT_ABILITY_ONLY:2"] });
+        if (source is not null)
+            equip = equip with { OptionalCosts = ["ASSEMBLE_1_MANA", legend, "MANA_SOURCE:" + source + ":1"] };
+        await game.Act("P2", equip);
+        Assert.Equal(ordinary, game.State.RunePools["P2"].Mana);
+        Assert.Equal(unit, game.State.RunePools["P2"].UnitPlayOrUnitAbilityOnlyMana);
+        var receipt = game.Events().Last(e => e.Event.Kind == "COST_PAID").Event.Payload;
+        Assert.Equal(source is not null, receipt.ContainsKey("selectedManaSources"));
+        Assert.Equal(1 - ordinary, receipt["ordinaryManaSpent"]);
+        Assert.Equal(2 - unit, receipt["unitPlayOrUnitAbilityOnlyManaSpent"]);
+        await game.Top();
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task AssemblyCanLeavePreviouslyGeneratedUnitManaInThePool()
+    {
+        var game = await PossessAnimatedArmament(spareMana: 1);
+        await game.Act("P2", new LegendActCommand("REN", LegendActionAbilityCatalog.RenektonLegendAbilityId, []));
+        var row = Assembly(game, "GEAR");
+        var available = Assert.IsAssignableFrom<IReadOnlyDictionary<string, int>>(row["availableManaBySource"]);
+        Assert.Equal(1, available["UNRESTRICTED"]);
+        Assert.Equal(2, available["UNIT_PLAY_OR_UNIT_ABILITY_ONLY"]);
+        await game.Act("P2", new AssembleEquipmentCommand("GEAR", "ENEMY", ["ASSEMBLE_1_MANA", "MANA_SOURCE:UNRESTRICTED:1"]));
+        Assert.Equal(0, game.State.RunePools["P2"].Mana);
+        Assert.Equal(2, game.State.RunePools["P2"].UnitPlayOrUnitAbilityOnlyMana);
+        await game.Top();
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task OnlyTheAnimatedArmamentCanSpendRenektonManaToEquip()
+    {
+        var game = await PossessAnimatedArmament();
         await game.Act("P2", new LegendActCommand("REN", LegendActionAbilityCatalog.RenektonLegendAbilityId, []));
         Assert.Equal(0, game.State.RunePools["P2"].Mana);
         Assert.Equal(2, game.State.RunePools["P2"].UnitPlayOrUnitAbilityOnlyMana);
