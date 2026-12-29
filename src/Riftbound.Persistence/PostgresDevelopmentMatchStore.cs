@@ -340,7 +340,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         var clocks = sourceRoomId is not null && state.Status == MatchStatuses.InProgress
             ? await ReadResumeClocksAsync(connection, transaction, sourceRoomId, state, cancellationToken).ConfigureAwait(false)
             : new Dictionary<long, MatchClockDto>();
-        var clock = ResumeClockAt(state, clocks);
+        var clock = clocks.GetValueOrDefault(state.Tick);
         const string matchSql = """
             insert into matches (match_id, status, current_tick, last_event_sequence, rule_inputs,
                 ruleset_version, faq_version, seed, development_resume_state, updated_at)
@@ -452,8 +452,17 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         return clock;
     }
 
-    internal static MatchClockDto? ResumeClockAt(MatchState resumed, IReadOnlyDictionary<long, MatchClockDto> clocks) =>
-        clocks.TryGetValue(resumed.Tick, out var clock) ? clock with { MatchRunning = false, RunningPlayerIds = [] } : null;
+    internal static MatchClockDto? ReadResumeClock(MatchState state, string json)
+    {
+        // A clock belongs to both seats. Drop an unreadable or mismatched checkpoint as a whole.
+        try
+        {
+            var clock = JsonSerializer.Deserialize<MatchClockDto>(json, JsonOptions);
+            return clock?.PlayerElapsedMs is { } elapsed && state.Seats.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(elapsed.Keys)
+                ? clock with { MatchRunning = false, RunningPlayerIds = [] } : null;
+        }
+        catch (JsonException) { return null; }
+    }
 
     private static async Task<Dictionary<long, MatchClockDto>> ReadResumeClocksAsync(NpgsqlConnection connection,
         NpgsqlTransaction transaction, string sourceRoomId, MatchState state, CancellationToken cancellationToken)
@@ -482,7 +491,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         var clocks = new Dictionary<long, MatchClockDto>();
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            if (!reader.IsDBNull(1) && JsonSerializer.Deserialize<MatchClockDto>(reader.GetString(1), JsonOptions) is { } clock)
+            if (!reader.IsDBNull(1) && ReadResumeClock(state, reader.GetString(1)) is { } clock)
                 clocks[reader.GetInt64(0)] = clock;
         }
         return clocks;
