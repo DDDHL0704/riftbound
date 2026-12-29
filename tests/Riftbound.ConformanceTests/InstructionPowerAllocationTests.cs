@@ -90,7 +90,7 @@ public sealed class InstructionPowerAllocationTests
         await run.Choice("RECYCLE_RUNE:RUNE");
         var origin = MatchStateHasher.Hash(run.State.PendingRuleChoice!.Origin);
         var checkpoint = MatchStateHasher.HashValue(run.State.RunePools);
-        var working = MatchStateHasher.Hash(run.State.PendingRuleChoice.Request.Preview!);
+        var working = AllocationPreviewHash(run.State);
         Assert.DoesNotContain("RUNE", run.State.PlayerZones["P1"].Base);
         Assert.Contains("RUNE", run.State.PlayerZones["P1"].RuneDeck);
         Assert.Equal(new RunePool(0, 1, Colors(1, 1)), run.State.RunePools["P1"]);
@@ -115,7 +115,7 @@ public sealed class InstructionPowerAllocationTests
         Assert.Single(run.Entries[^1].Events, ev => ev.Kind == "RULE_CHOICE_REQUESTED");
         Assert.Equal(origin, MatchStateHasher.Hash(run.State.PendingRuleChoice!.Origin));
         Assert.Equal(checkpoint, MatchStateHasher.HashValue(run.State.RunePools));
-        Assert.Equal(working, MatchStateHasher.Hash(run.State.PendingRuleChoice.Request.Preview!));
+        Assert.Equal(working, AllocationPreviewHash(run.State));
         Assert.Contains(run.State.PendingRuleChoice.Request.Options, option => option.Id == Allocate);
         Assert.Single(run.Events(), entry => entry.Event.Kind == "RUNE_RECYCLED");
         Assert.DoesNotContain(run.Events(), entry => entry.Event.Kind == "DAMAGE_APPLIED");
@@ -377,6 +377,14 @@ public sealed class InstructionPowerAllocationTests
         }).Id;
 
     private static string ReplaceLastPart(string id, string value) => id[..(id.LastIndexOf(':') + 1)] + value;
+    internal static string AllocationPreviewHash(MatchState state)
+    {
+        // Each accepted allocation or cancellation advances the step before confirmation, but nothing else in the preview.
+        var preview = state.PendingRuleChoice!.Request.Preview!;
+        Assert.Equal(state.Tick - 1, preview.Tick);
+        return MatchStateHasher.Hash(preview with { Tick = 0 });
+    }
+
     private static string ViewHash(object value) => MatchStateHasher.HashValue(JsonSerializer.SerializeToElement(value, value.GetType(), Web));
     private static MatchRecoveryFrame ValidateFrame(MatchRecoveryFrame frame)
         => frame with { ValidationErrors = MatchRecoveryValidator.Validate(frame.RoomId, frame.LastEventSequence,
@@ -388,7 +396,7 @@ public sealed class InstructionPowerAllocationTests
         var pending = run.State.PendingRuleChoice!;
         var origin = MatchStateHasher.Hash(pending.Origin);
         var checkpoint = MatchStateHasher.HashValue(run.State.RunePools);
-        var preview = MatchStateHasher.Hash(pending.Request.Preview!);
+        var preview = AllocationPreviewHash(run.State);
         var first = run.Entries.Count;
         if (enter) await run.Choice(Allocate);
         await run.Cold();
@@ -416,7 +424,7 @@ public sealed class InstructionPowerAllocationTests
             Assert.InRange(++steps, 1, 249);
             Assert.Equal(origin, MatchStateHasher.Hash(run.State.PendingRuleChoice!.Origin));
             Assert.Equal(checkpoint, MatchStateHasher.HashValue(run.State.RunePools));
-            Assert.Equal(preview, MatchStateHasher.Hash(run.State.PendingRuleChoice.Request.Preview!));
+            Assert.Equal(preview, AllocationPreviewHash(run.State));
             await run.Cold();
         }
         Assert.Contains(run.State.PendingRuleChoice!.Request.Options, option => option.Id == Confirm);

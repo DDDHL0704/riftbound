@@ -233,7 +233,7 @@ public sealed class TapRuneWhilePayingTests
     }
 
     [Fact]
-    public async Task AnOldAltarQuestionCannotLoseItsOriginalRecycleOption()
+    public async Task AnOldAltarWithoutTheSeparateRuneRecycleReturnsToTheBattleDeclaration()
     {
         var state = Put(Create("UNL-206/219"), "RUNE", Rune, "P1", "BASE");
         state = Put(state, "WEAPON", Weapon, "P1", "BASE");
@@ -243,13 +243,18 @@ public sealed class TapRuneWhilePayingTests
         await FightAtAltar(game);
         await game.ColdCheckpoint();
         var pending = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice);
-        var old = pending with { Origin = pending.Origin with {
-            RuleInputs = RuleInputIdentity.Current with { ImplementationSha256 = new string('0', 64) } } };
-        Assert.NotNull(ResumedMatchState.In("NEW-ROOM", game.State with { PendingRuleChoice = old }));
+        var saved = DevelopmentResumeTests.SavedByTheLastRelease(game.State);
+        var old = saved.PendingRuleChoice!;
         var options = old.Request.Options.Where(o => o.Id != "RECYCLE_RUNE:RUNE").ToArray();
         Assert.Equal(old.Request.Options.Count - 1, options.Length);
-        Assert.Null(ResumedMatchState.In("NEW-ROOM", game.State with { PendingRuleChoice =
+        Assert.False(old.Origin.CardObjects["RUNE"].IsExhausted);
+        var resumed = new Driver(DevelopmentResumeTests.ReadRollback(saved with { PendingRuleChoice =
             old with { Request = old.Request with { Options = options } } }));
+        await resumed.Act(pending.Intent.PlayerId, GameCommandJsonMapper.Map(pending.Command));
+        Assert.Contains(resumed.State.PendingRuleChoice!.Request.Options, o => o.Id == "RECYCLE_RUNE:RUNE");
+        await Choose(resumed, "DECLINE");
+        Assert.Null(resumed.State.PendingRuleChoice);
+        await resumed.ColdCheckpoint();
     }
 
     [Fact]
@@ -290,13 +295,12 @@ public sealed class TapRuneWhilePayingTests
         var old = pending.Request.Options.Where(o => !o.Id.StartsWith("RECYCLE_RUNE:", StringComparison.Ordinal))
             .Select(o => o.Id == "DECLINE" ? new RuleChoiceOption("DECLINE",
                 donated ? "不支付召回费用" : "放弃由你决定的可选替换") : o).ToArray();
-        var previous = state with { PendingRuleChoice = pending with
+        var previous = DevelopmentResumeTests.SavedByTheLastRelease(state);
+        var choice = previous.PendingRuleChoice!;
+        DevelopmentResumeTests.ReadRollback(previous with { PendingRuleChoice = choice with
         {
-            Origin = pending.Origin with { RuleInputs = RuleInputIdentity.Current with { ImplementationSha256 = new string('0', 64) } },
-            Request = pending.Request with { Options = old }
-        } };
-        var resumed = Assert.IsType<MatchState>(ResumedMatchState.In("NEW-ROOM", previous));
-        Assert.Equal(MatchStateHasher.HashValue(pending.Request.Options), MatchStateHasher.HashValue(resumed.PendingRuleChoice!.Request.Options));
+            Request = choice.Request with { Options = old }
+        } });
     }
 
     private static MatchState TransferPosition(bool hasRedPower, string rune = Rune, int mana = 20)
@@ -350,6 +354,45 @@ public sealed class TapRuneWhilePayingTests
         Assert.Contains("RUNE", game.State.PlayerZones["P1"].Base);
         Assert.False(game.State.CardObjects["RUNE"].IsExhausted);
         await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task TwoRunesWithoutConversionCannotFundTheAltar(int mana)
+    {
+        var game = await Asked("ALTAR", state => Put(state, "SECOND", Rune, "P1", "BASE"),
+            mana: mana, altarPower: 0);
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
+        Assert.All(new[] { "RUNE", "SECOND" }, id => Assert.Contains(id, game.State.PlayerZones["P1"].Base));
+        await game.ColdCheckpoint();
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task ChangedAltarQuestionRestartsAtDeclarationAndReplaysThePaymentOnce()
+    {
+        var game = await Asked("ALTAR", state => Put(state, "SECOND", Rune, "P1", "BASE"),
+            mana: 0, altarPower: 1);
+        await Choose(game, "RECYCLE_RUNE:RUNE");
+        await game.ColdCheckpoint();
+        var saved = DevelopmentResumeTests.SavedByTheLastRelease(game.State);
+        var pending = saved.PendingRuleChoice!;
+        var options = pending.Request.Options.Where(o => o.Id != "RECYCLE_RUNE:SECOND").ToArray();
+        Assert.Equal(pending.Request.Options.Count - 1, options.Length);
+        var resumed = new Driver(DevelopmentResumeTests.ReadRollback(saved with { PendingRuleChoice =
+            pending with { Request = pending.Request with { Options = options } } }));
+
+        Assert.Contains("RUNE", resumed.State.PlayerZones["P1"].Base);
+        Assert.Equal(1, resumed.State.RunePools["P1"].TotalPower);
+        await resumed.Act(pending.Intent.PlayerId, GameCommandJsonMapper.Map(pending.Command));
+        await Choose(resumed, "RECYCLE_RUNE:RUNE");
+        await Choose(resumed, "RECYCLE_RUNE:SECOND");
+        await Choose(resumed, "ALTAR:ALLY:BF");
+        Assert.Contains("ALLY", resumed.State.PlayerZones["P1"].Base);
+        Assert.Equal(0, resumed.State.RunePools["P1"].TotalPower);
+        await resumed.ColdCheckpoint();
     }
 
     [Fact]

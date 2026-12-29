@@ -157,7 +157,7 @@ public sealed partial class CoreRuleEngine
             || !battlefield.Tags.Contains(P6TokenFactoryCatalog.BattlefieldCardTag))) return false;
         if (context.SourceCeasedToExist) {
             if (birth.CeasedSource is not { } ceased || ceased.Tick < birth.CapturedTick || ceased.CardNo != context.CardNo
-                || !state.WasUnitToken(sourceId, ceased.CardNo, birth.Source.Generation, context.SourceTokenFactoryCardNo, ceased.Tick)) return false;
+                || !state.WasUnitToken(sourceId, ceased.CardNo, birth.Source.Generation, context.SourceTokenFactoryCardNo, ceased.Tick, birth.CapturedTick)) return false;
         } else if (state.CardObjects.TryGetValue(sourceId, out var current)) {
             if (current.ObjectGeneration < context.SourceGeneration
                 || current.TokenFactoryCardNo != context.SourceTokenFactoryCardNo) return false;

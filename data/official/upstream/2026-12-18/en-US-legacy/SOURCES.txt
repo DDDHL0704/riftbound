@@ -187,3 +187,6 @@ sha256 cfa0fbd1be312223c3a6c57607b108e5383dbcafcf5d0187815aa95612621f04  fest-13
 fest-14.jpg  2026-12-18T09:32:47Z  https://pbs.twimg.com/media/HZc0d-PbgAA0j1f.jpg
 sha256 44b03e27a8e72bc5c22240531a6e39c9299d6eafd3493b87aa0b92f419569a23  fest-14.jpg
 sha256 48e36a6cb40d9cd0bfecdddb5cb569a1a8d03cb98636fc07b6fef990061a32b1  fest-14.txt
+
+2026-12-29  Archived the 19 English preview transcriptions, omitting generated thumbnail paths.
+sha256 825d3e96e00bfee1a2ee4a034f7cf747b7456866f767d62971c08f4cf393c4c1  manual.en-US.json

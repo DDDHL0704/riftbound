@@ -14,18 +14,24 @@ public sealed partial class CoreRuleEngine
 {
     private static readonly JsonSerializerOptions ResourceStepJson = new(JsonSerializerDefaults.Web);
     private static readonly ConditionalWeakTable<RuleChoiceFrame, List<RuleChoiceResourceStep>> ResourceSteps = new();
-    private sealed record ResourceStepCapture(RuleChoiceFrame Frame, string PlayerId, string ChoiceId, JsonElement Before, int ExhaustEventStart);
+    private sealed record ResourceStepCapture(RuleChoiceFrame Frame, string PlayerId, string ChoiceId,
+        long Tick, JsonElement Before, int ExhaustEventStart);
 
     private static ResourceStepCapture? BeginRuleChoiceResourceStep(MatchState before, string player, string choice)
-        => RuleChoices.Value is { } frame ? new(frame, player, choice,
-            JsonSerializer.SerializeToElement(before, ResourceStepJson), frame.InstructionUnitEvents.Count) : null;
+    {
+        if (RuleChoices.Value is not { } frame) return null;
+        // Later answers move the outer completion, never the prefix of resources already committed.
+        var tick = frame.AnswerTick;
+        return new(frame, player, choice, tick, JsonSerializer.SerializeToElement(before with { Tick = tick - 1 }, ResourceStepJson),
+            frame.InstructionUnitEvents.Count);
+    }
 
     private static void CompleteRuleChoiceResourceStep(ResourceStepCapture? capture, MatchState after,
         IReadOnlyList<GameEvent> events)
     {
         if (capture is null) return;
         ResourceSteps.GetOrCreateValue(capture.Frame).Add(new(capture.PlayerId, capture.ChoiceId, capture.Before,
-            JsonSerializer.SerializeToElement(after, ResourceStepJson),
+            JsonSerializer.SerializeToElement(after with { Tick = capture.Tick }, ResourceStepJson),
             events.Where(item => item.Kind != CapturedMightInstruction).ToArray()));
     }
 
@@ -40,25 +46,11 @@ public sealed partial class CoreRuleEngine
         steps = [];
         if (pending.Origin is null || pending.Intent is null || pending.Answers is null || pending.Request is null
             || pending.Command.ValueKind != JsonValueKind.Object) return false;
-        var frame = new RuleChoiceFrame(pending.Origin.InCommandOrder(), pending.Answers, pending) { SharedKeepScope = pending.SharedKeepScope };
-        var previous = RuleChoices.Value; RuleChoices.Value = frame;
-        try
-        {
-            var command = GameCommandJsonMapper.Map(pending.Command);
-            frame.CommandType = command.CmdType;
-            _ = new CoreRuleEngine().ResolveCoreAsync(frame.Origin, pending.Intent,
-                command, default).GetAwaiter().GetResult();
-            return false;
-        }
-        catch (RuleChoiceRequired required)
-        {
-            if (MatchStateHasher.HashValue(required.Request) != MatchStateHasher.HashValue(pending.Request)
-                || !(frame.DiscardQueue ?? []).SequenceEqual(pending.DiscardQueue ?? [])) return false;
-            steps = GetCompletedRuleChoiceResources(frame); return true;
-        }
-        catch (Exception failure) when (failure is InvalidOperationException or ArgumentException or JsonException or KeyNotFoundException or ResourceNumericLimitException)
-        { return false; }
-        finally { RuleChoices.Value = previous; }
+        if (ReplayRuleChoice(pending) is not { Request: { } request } replay
+            || MatchStateHasher.HashValue(request) != MatchStateHasher.HashValue(pending.Request)
+            || !(replay.Frame.DiscardQueue ?? []).SequenceEqual(pending.DiscardQueue ?? [])) return false;
+        steps = GetCompletedRuleChoiceResources(replay.Frame);
+        return true;
     }
 
     // CN 164.2, 430.3: both skills of a rune may be used while something is paid for, and a rune that is tapped first can

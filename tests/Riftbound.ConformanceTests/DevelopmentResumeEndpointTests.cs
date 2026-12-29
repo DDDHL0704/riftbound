@@ -328,12 +328,13 @@ public sealed class DevelopmentResumeEndpointTests
         public ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Resume source room is required for the baseline.");
 
-        public async ValueTask CreateResumeBaselineAsync(string sourceRoomId, MatchState state,
+        public async ValueTask<MatchClockDto?> CreateResumeBaselineAsync(string sourceRoomId, MatchState state,
             CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref baselineWrites);
             await Task.Yield();
             resumedRooms.TryAdd(sourceRoomId, state.RoomId);
+            return null;
         }
     }
 

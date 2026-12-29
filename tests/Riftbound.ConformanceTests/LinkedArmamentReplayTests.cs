@@ -203,8 +203,12 @@ public sealed class LinkedArmamentReplayTests
         await Link(game); await Link(game, "SECOND", "KILL-SECOND"); await BeginPlay(game);
         var pending = game.State.PendingEffectPlay!; var pool = game.State.RunePools["P1"];
         await RadGearTestPosition.Reject(game.State, "P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
+        var banished = game.State.CardObjects["SECOND"];
         await ChooseOrder(game, "SECOND", "ALLY");
         await game.Act("P1", new RefusePlayPaymentCommand("SECOND", Haste, [], OptionalCosts: ["HASTE_READY"]));
+        Assert.Contains("SECOND", game.State.PlayerZones["P2"].Banished);
+        Assert.Equal(banished.ControllerId, game.State.CardObjects["SECOND"].ControllerId);
+        Assert.Equal(banished.ObjectGeneration, game.State.CardObjects["SECOND"].ObjectGeneration);
         Assert.Equal(["ALLY"], game.State.PendingEffectPlay!.Sources.Keys);
         Assert.Equal(pool, game.State.RunePools["P1"]);
         var current = game.State.PendingEffectPlay!;

@@ -208,6 +208,7 @@ public sealed class EchoedEffectPlayTests
         const string help = "SFD·111/221";
         var game = await Open(help, state => TriggerPowerRecyclePaymentTests.Pool(
             Put(Put(state, "FIRST", Sergeant, "P1", "HAND"), "SAGE", "UNL-093/219", "P1", "BASE"), new(4, 3)));
+        var original = game.State.CardObjects["FIRST"];
         await Cast(game, help, [], []);
         await game.Act("P1", new ChooseCardsCommand(game.State.PendingEffectPlay!.ChoiceId, "EFFECT_PLAY", ["FIRST"]));
         Assert.Equal(0, game.State.RunePools["P1"].Mana);
@@ -217,6 +218,8 @@ public sealed class EchoedEffectPlayTests
         {
             await game.Act("P1", new RefusePlayPaymentCommand("FIRST", Sergeant, [], Destination: "BATTLEFIELD:BF"));
             Assert.Contains("FIRST", game.State.PlayerZones["P1"].Hand);
+            Assert.Equal(original.ControllerId, game.State.CardObjects["FIRST"].ControllerId);
+            Assert.Equal(original.ObjectGeneration, game.State.CardObjects["FIRST"].ObjectGeneration);
             await Finished(game);
             return;
         }
@@ -246,6 +249,7 @@ public sealed class EchoedEffectPlayTests
         const string help = "SFD·111/221";
         var game = await Open(help, state => TriggerPowerRecyclePaymentTests.Pool(
             Put(Put(state, "FIRST", Sergeant, "P1", "HAND"), "SECOND", Sergeant, "P1", "HAND"), new(5, 3)));
+        var second = game.State.CardObjects["SECOND"];
         await Cast(game, help, [], []);
         Assert.Equal(1, game.State.RunePools["P1"].Mana);
         foreach (var id in new[] { "FIRST", "SECOND" })
@@ -254,6 +258,7 @@ public sealed class EchoedEffectPlayTests
         await Play(game, "P1", "FIRST", "BATTLEFIELD:BF");
         Assert.Contains("FIRST", game.State.PlayerZones["P1"].Battlefields);
         Assert.Contains("SECOND", game.State.PlayerZones["P1"].Hand);
+        Assert.Equal(second.ObjectGeneration, game.State.CardObjects["SECOND"].ObjectGeneration);
         Assert.DoesNotContain(game.State.CardPlays.Resolved, play => play.Source.ObjectId == "SECOND");
         Assert.Single(game.Events(), e => e.Event.Kind == "EFFECT_PLAY_RETURNED"
             && Equals(e.Event.Payload.GetValueOrDefault("sourceObjectId"), "SECOND"));
@@ -315,6 +320,30 @@ public sealed class EchoedEffectPlayTests
         Assert.Contains("SPELL", zone == "BANISHED" ? own.Banished : own.Graveyard);
         Assert.Single(game.State.CardPlays.Resolved, play => play.Source.ObjectId == "SPELL");
         await game.Replay();
+    }
+
+    // CN 358.5: the earlier spell must still find the same graveyard object after a refused response.
+    [Fact]
+    public async Task RefusingCruelRevivalKeepsTheTargetOfTheSpellBelowIt()
+    {
+        const string revive = "OGN·170/298";
+        var state = Put(Put(Create(), "REVIVE", revive, "P1", "HAND"), "SPELL", Cruel, "P1", "HAND");
+        var game = new Driver(Put(state, "FAST", Rearguard, "P1", "GRAVEYARD"));
+        var original = game.State.CardObjects["FAST"];
+        await game.PlayQuoted("P1", new("REVIVE", revive, ["FAST"]));
+        await game.PlayQuoted("P1", new("SPELL", Cruel, ["FAST"], OptionalCosts: ["DESTROY_FRIENDLY_UNIT:ALLY"]));
+        await game.Top();
+        await AssertQueued(game, "FAST");
+        await game.Act("P1", new RefusePlayPaymentCommand("FAST", Rearguard, [], Destination: "BASE",
+            OptionalCosts: [HasteOptionalCostNames.HasteReady]));
+        Assert.Contains("FAST", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Equal(original.ControllerId, game.State.CardObjects["FAST"].ControllerId);
+        Assert.Equal(original.ObjectGeneration, game.State.CardObjects["FAST"].ObjectGeneration);
+        Assert.Equal(original.ObjectGeneration, Assert.Single(game.State.StackItems).TargetGenerations!["FAST"]);
+        await game.Top();
+        Assert.Contains("FAST", game.State.PlayerZones["P1"].Hand);
+        Assert.Equal(original.ObjectGeneration + 1, game.State.CardObjects["FAST"].ObjectGeneration);
+        await Finished(game);
     }
 
     [Fact]

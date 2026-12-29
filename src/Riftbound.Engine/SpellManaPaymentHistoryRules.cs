@@ -72,10 +72,13 @@ internal static class SpellManaPaymentHistoryRules
                     System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var started)
                 && started > completed.StartedTick && started <= play.Tick;
         }
-        if (birth.Tick != play.Tick) return false;
+        // The stack item is created on confirmation. The choice id still identifies the command that started the play.
+        if (birth.Tick != play.Tick || play.PlayId != $"STACK-{play.Tick}-{play.Source.ObjectId}") return false;
         if (IsOriginalPlay(completed, play, birth)) return true;
-        if (completed.CommandType != CommandTypes.PayCost) return false;
+        if (completed.CommandType != CommandTypes.PayCost || ReadCommand(completed) is not PayCostCommand { PaymentId: { } lastId })
+            return false;
         var origins = commands.Where(command => command.Accepted && command.CompletedTick < completed.CompletedTick
+            && lastId.StartsWith($"REPLACEMENT:{command.StartedTick}:", StringComparison.Ordinal)
             && IsOriginalPlay(command, play, birth)).ToArray();
         if (origins.Length != 1) return false;
         var previous = origins[0];
@@ -103,7 +106,6 @@ internal static class SpellManaPaymentHistoryRules
 
     private static bool IsOriginalPlay(RecoveredCommand command, CardPlayHistoryEntry play, RecoveredEvent birth)
         => command.PlayerId == play.PlayerId && command.CompletedTick == command.StartedTick + 1
-            && play.PlayId == $"STACK-{command.CompletedTick}-{play.Source.ObjectId}"
             && (ReadCommand(command) switch {
                 PlayCardCommand original => command.CommandType == CommandTypes.PlayCard
                     && original.SourceObjectId == play.Source.ObjectId && original.CardNo == play.CardNo,

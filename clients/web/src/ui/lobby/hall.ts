@@ -197,7 +197,7 @@ export function modeLine(mode: string, rooms: HallRoom[], pulse: HallPulse | nul
   if (mode === "ranked" || mode === "quick") return own?.queued ? `${own.queued} 人在排队` : own?.playing ? `${own.playing} 局进行中` : null;
   if (mode === "practice") return own?.playing ? `${own.playing} 人在练` : null;
   if (mode === "tournament") {
-    const open = pulse?.stats?.tournament?.registering ?? tournaments.filter((t) => t.status === "Registration").length;
+    const open = tournaments.filter((t) => t.status === "Registration").length;
     const running = tournaments.filter((t) => t.status === "Running").length;
     return open ? `${open} 场报名中` : running ? `${running} 场进行中` : null;
   }

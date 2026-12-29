@@ -76,7 +76,7 @@ public sealed partial class CoreRuleEngine
                 || current.TokenFactoryCardNo != c.TokenFactoryCardNo) return false;
         }
         else if (c.TokenFactoryCardNo is null || c.CeasedSource is not { } ceased
-            || !state.WasUnitToken(c.Source.ObjectId, c.CardNo, c.Source.Generation, c.TokenFactoryCardNo, ceased.DepartedTick)
+            || !state.WasUnitToken(c.Source.ObjectId, c.CardNo, c.Source.Generation, c.TokenFactoryCardNo, ceased.DepartedTick, c.AcquiredTick)
             || ceased.Source != c.Source || ceased.CardNo != c.CardNo
             || ceased.FaceRevision != c.FaceRevision || ceased.AcquiredTick != c.AcquiredTick
             || ceased.TokenFactoryCardNo != c.TokenFactoryCardNo || ceased.DepartedTick > state.Tick

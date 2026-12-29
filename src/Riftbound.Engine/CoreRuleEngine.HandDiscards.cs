@@ -147,9 +147,7 @@ public sealed partial class CoreRuleEngine
         var battlefield = defer ? null
             : ChooseUnitTokenBattlefield(state, player, behavior.DisplayName, zones, cards, locations, pools, state.UntilEndOfTurnEffects, card);
 
-        // Trigger confirmation can already be one tick into the outer
-        // command. Bind the play to that command's stable confirmation tick.
-        var playTick = RuleChoices.Value!.Origin.Tick + 1;
+        var playTick = RuleChoices.Value!.CompletionTick;
         var paymentId = PaymentCostRules.BuildPaymentId(playTick, RuleChoiceWindow, player, id,
             reason: behavior.EffectKind);
         var recycled = selected == payFromPool ? Array.Empty<string>() : [selected[recycleAndPay.Length..]];

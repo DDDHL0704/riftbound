@@ -102,7 +102,9 @@ public sealed class SurrenderResourceProgressTests
         var countAfter = run.Entries.Count;
         var surrender = run.Entries[^1];
         var duplicateEnd = await run.Session.SubmitAsync(player, surrender.ClientIntentId, new SurrenderCommand(), surrender.RawCommand, default);
-        Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(ended, Json), JsonSerializer.SerializeToNode(duplicateEnd, Json)));
+        Assert.False(ended.IsDuplicate);
+        Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(ended with { IsDuplicate = true }, Json),
+            JsonSerializer.SerializeToNode(duplicateEnd, Json)));
         Assert.Equal(countAfter, run.Entries.Count);
         await run.Cold(after);
         var recoveredDuplicate = await run.Session.SubmitAsync(player, surrender.ClientIntentId, new SurrenderCommand(), surrender.RawCommand, default);

@@ -73,7 +73,7 @@ public sealed partial class CoreRuleEngine
                 ? $"ATTACHED:{origin.Equipment?.ObjectId}:{origin.Equipment?.Generation}:{origin.Revision}"
                 : $"PRINTED:{sourceId}:{context.SourceGeneration}")
             || !AttachedRuleTextRules.ValidCaptured(state, context.Origin, sourceId, context.SourceGeneration, context.CardNo)
-            || captured.TokenFactoryCardNo is { } factory && !state.TokenHadType(sourceId, context.SourceGeneration, factory)) return false;
+            || captured.TokenFactoryCardNo is { } factory && !state.HadType(sourceId, context.SourceGeneration, factory, atTick: captured.CapturedTick)) return false;
         if (!state.CardObjects.TryGetValue(sourceId, out var current))
             return captured.Ceased && captured.TokenFactoryCardNo is not null
                 && (context.Origin is not null || captured.FaceCardNo == context.CardNo);

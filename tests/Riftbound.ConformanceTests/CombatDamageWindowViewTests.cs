@@ -61,7 +61,9 @@ public sealed class CombatDamageWindowViewTests
         var battle = alone.BattleState;
         var expected = new Dictionary<string, object?>
         {
-            ["damagePool"] = ResolutionResult.BattleDamagePoolFor(alone, battle),
+            ["damagePool"] = ResolutionResult.BattleParticipantObjectIds(battle).ToDictionary(id => id,
+                id => Math.Max(0, CoreRuleEngine.ResolveAssignmentBattleCombatPower(alone, battle, id, out _, out _)),
+                StringComparer.Ordinal),
             ["lethalDamageThreshold"] = ResolutionResult.BattleLethalDamageThresholdFor(alone, battle),
             ["allLegalTargets"] = ResolutionResult.BattleDamageLegalTargetsFor(alone, battle),
             ["suggestedDamageByTarget"] = CoreRuleEngine.SuggestCombatDamageByTarget(alone, battle,

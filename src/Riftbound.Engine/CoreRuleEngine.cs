@@ -1366,7 +1366,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return string.Equals(state.Status, MatchStatuses.InProgress, StringComparison.Ordinal)
             && state.PendingBattleResult is null
             && !IsBattleAwaitingCombatStart(state)
-            && string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
+            && IsBattlefieldTaskPhase(state)
             && string.Equals(state.TimingState, TimingStates.NeutralOpen, StringComparison.Ordinal)
             && state.PendingPayment is null
             && state.StackItems.Count == 0
@@ -3408,10 +3408,14 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             && !AdditionalCostPlayLocationAllowed(state, behavior, destination, plan.DestroyedAdditionalCostTargetObjectIds)) {
             var afterCosts = state with { PlayerZones = playerZones, CardObjects = cardObjects,
                 ObjectLocations = ReconcileObjectLocations(objectLocations, playerZones), PlayerExperience = playerExperience };
-            if (IsAmbushPlayMode(command.Mode) && !AmbushLocationAllowed(afterCosts, intent.PlayerId, behavior, destination)
+            // 822.3.a：效果打出也要复核落点，失去伏击权限后仍可用其他落点许可。
+            if (!AmbushLocationAllowed(afterCosts, intent.PlayerId, behavior, destination)
+                    && (IsAmbushPlayMode(command.Mode) || !OtherBattlefieldPermission(afterCosts, intent.PlayerId, behavior, destination, plan.OptionalCosts))
                 || !CardPermissionKeywordRules.EvaluatePlayTiming(afterCosts, intent.PlayerId,
                     AmbushTimingBehavior(afterCosts, intent.PlayerId, behavior, destination)).IsAllowed)
-                return RejectWithCorePrompts(state, "费用支付后伏击的入场位置或反应权限已不合法。", ErrorCodes.InvalidTarget);
+                throw new InvalidAfterPayment(new GameEvent(AmbushCancelled, "伏击取消：费用支付后入场位置或反应权限已失效",
+                    new Dictionary<string, object?> { ["playerId"] = intent.PlayerId, ["destination"] = command.Destination }),
+                    "费用支付后伏击的入场位置或反应权限已不合法。");
         }
 
         ReturnSourceStolenEquipmentForMissingSources(playerZones, cardObjects, events);
@@ -3594,12 +3598,16 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             objectLocations = ReconcileObjectLocations(objectLocations, playerZones);
         }
 
+        InvalidAfterPayment CancelAssembly(string reason) => new(new GameEvent(AssemblyCancelled, reason,
+            new Dictionary<string, object?> { ["playerId"] = intent.PlayerId, ["sourceObjectId"] = command.SourceObjectId,
+                ["targetObjectId"] = command.TargetObjectId }));
+
         if (!IsObjectOnField(playerZones, command.TargetObjectId)
             || !cardObjects.TryGetValue(command.TargetObjectId, out var survivor)
             || survivor.ObjectGeneration != targetState.ObjectGeneration || !FieldObjectTypeRules.IsVisibleUnit(survivor))
-            throw new InvalidAssemblyTarget("装配取消：目标已离场");
+            throw CancelAssembly("装配取消：目标已离场");
         if (!SourceObjectControlledByPlayerOrLegacyOwned(survivor, intent.PlayerId))
-            throw new InvalidAssemblyTarget("装配取消：目标不再是友方单位");
+            throw CancelAssembly("装配取消：目标不再是友方单位");
 
         var nextState = state with
         {
@@ -9146,7 +9154,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
         if (observers.Count > 0)
             events.Add(new(CapturedHandDiscardEvent, "捕获弃牌时的技能来源", new Dictionary<string, object?> {
-                ["batch"] = new CapturedHandDiscardBatch($"discard-{frame.Origin.Tick}-{frame.DiscardSequence++}", observers) }));
+                ["batch"] = new CapturedHandDiscardBatch($"discard-{frame.StartTick}-{frame.DiscardSequence++}", observers) }));
     }
 
     private static ResolutionResult ResolveTapRune(
@@ -11120,6 +11128,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             // CN 467.2.c, 468.1: with nothing to assign, continue straight to combat resolution.
             if (ResolutionResult.BattleDamageAssigningPlayerId(assignmentState) is { } assigningPlayerId)
             {
+                // Only the defender may have damage, and the window and battle task both read ActivePlayerId.
+                assignmentState = assignmentState with { ActivePlayerId = assigningPlayerId };
                 var assignmentEvents = new List<GameEvent>
                 {
                     new(
@@ -12248,11 +12258,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     : !unit.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
                         && parsed.PublicObjectBindings?.Any(binding => binding is not null && binding.ObjectId == id
                             && binding.Generation >= 0 && (binding.Generation < unit.ObjectGeneration
-                                || binding.Generation == unit.ObjectGeneration && CopyCharacteristics.EarlierFaceHadType(unit.CopyFaceTransitions, CardObjectTags.UnitCard))) != true)
+                                || binding.Generation == unit.ObjectGeneration && state.HadType(id, binding.Generation))) != true)
                 || parsed.CeasedTokens is not null && (parsed.CeasedTokens.Count == 0 || parsed.CeasedTokens.Any(e =>
                     string.IsNullOrWhiteSpace(e.Key) || e.Value is null || e.Value.Generation < 0
                     || !parsed.AttackerObjectIds.Concat(parsed.DefenderObjectIds).Contains(e.Key, StringComparer.Ordinal)
-                    || state.CardObjects.ContainsKey(e.Key) || !state.TokenHadType(e.Key, e.Value.Generation, e.Value.FactoryCardNo)))
+                    || state.CardObjects.ContainsKey(e.Key) || !state.HadType(e.Key, e.Value.Generation, e.Value.FactoryCardNo)))
                 || parsed.PublicObjectBindings is { } publicRefs && (publicRefs.Any(b => b is null || b.Generation < 0
                     || !parsed.AttackerObjectIds.Concat(parsed.DefenderObjectIds).Contains(b.ObjectId, StringComparer.Ordinal)
                     || (state.CardObjects.TryGetValue(b.ObjectId, out var current) ? b.Generation > current.ObjectGeneration
@@ -12297,7 +12307,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         defenderObjectIds = [];
         optionalCosts = NormalizeOptionalCosts(command.OptionalCosts);
 
-        if (!string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
+        if (!IsBattlefieldTaskPhase(state)
             || !string.Equals(state.TimingState, TimingStates.NeutralOpen, StringComparison.Ordinal)
             || !string.Equals(state.ActivePlayerId, intent.PlayerId, StringComparison.Ordinal)
             || state.StackItems.Count > 0)
@@ -15480,17 +15490,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         if (!UsesDeclaredMovementDestination(behavior) && !string.IsNullOrWhiteSpace(destination)
             && (behavior.StandbyPlayFrom is null && !behavior.PlaysSourceToBaseAsUnit && !IsDeployedEquipment(behavior)
                     && !(behavior.PlaysSourceToBaseAsEquipment && IsForcedEffectPlayDestination(state, intent.PlayerId, destination))
-                || !IsPlayCardUnitBattlefieldDestinationAllowed(state, intent.PlayerId, destination)
-                && !DeployedEquipmentDestinationAllowed(state, behavior, destination)
-                && !ambush && !AdditionalCostPlayLocationAllowed(state, behavior, destination, destroyedAdditionalCostTargetObjectIds)
-                && !OpenBattlefieldPlayAllowed(state, intent.PlayerId, behavior, destination)
-                && !EnemyControlledBattlefieldPlayAllowed(state, intent.PlayerId, behavior, destination)
-                && !AloneEnemyBattlefieldPlayAllowed(state, intent.PlayerId, behavior, destination)
-                    && !GrantedUnitPlayBattlefieldAllowed(state, intent.PlayerId, behavior, destination)
-                && !PaidBattlefieldUnitPlayDestination(optionalCosts, destination)
-                && !RengarAttackingBattlefieldPlayAllowed(state, intent.PlayerId, behavior, destination)
-                && !IsForcedEffectPlayDestination(state, intent.PlayerId, destination)
-                && !IsAttackDeckPlayDestination(state, intent.PlayerId, destination) && behavior.StandbyPlayFrom is null)) {
+                || !ambush && !AdditionalCostPlayLocationAllowed(state, behavior, destination, destroyedAdditionalCostTargetObjectIds)
+                    && !OtherBattlefieldPermission(state, intent.PlayerId, behavior, destination, optionalCosts))) {
             rejection = Reject(state, "所选入场位置没有当前有效的出牌权限。", ErrorCodes.InvalidTarget);
             return false;
         }
@@ -15917,7 +15918,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return state.StackItems.Count == 0
             && state.PendingPayment is null
             && state.PendingHandChoice is null
-            && string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
+            && IsBattlefieldTaskPhase(state)
             && string.Equals(state.TimingState, TimingStates.NeutralClosed, StringComparison.Ordinal)
             && !string.IsNullOrWhiteSpace(state.PriorityPlayerId)
             && state.BattleState.IsActive
@@ -16806,7 +16807,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     {
         var state = result.State;
         if (!result.Accepted || state.TimingState != TimingStates.NeutralOpen || IsChainUnfinished(state)
-            || !IsChainUnfinished(before) && result.Events.All(e => e.Kind is not ("TRIGGER_NOT_CONFIRMED" or "BATTLE_CLOSED"))) return null;
+            || state.EndStep is null && !IsChainUnfinished(before)
+                && result.Events.All(e => e.Kind is not ("TRIGGER_NOT_CONFIRMED" or "BATTLE_CLOSED"))) return null;
         var advance = AdvancePendingBattlefieldTasksAfterStateChange(state, playerId, before);
         return advance.State == state ? null : result with
         {
@@ -16814,6 +16816,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             Snapshots = ResolutionResult.BuildSnapshots(advance.State), Prompts = BuildCorePrompts(advance.State)
         };
     }
+
+    // CN 323.11–12: an end-step chain can also leave a contest to settle before the turn passes.
+    internal static bool IsBattlefieldTaskPhase(MatchState state)
+        => state.Phase == MatchPhases.Main || state.Phase == MatchPhases.TurnEnd && state.EndStep is not null;
 
     private static (MatchState State, IReadOnlyList<GameEvent> Events) AdvancePendingBattlefieldTasksAfterStateChange(
         MatchState state, string? causingPlayerId, MatchState? previousState = null)
@@ -16831,7 +16837,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     {
         if (string.IsNullOrWhiteSpace(causingPlayerId)
             || !string.Equals(state.Status, MatchStatuses.InProgress, StringComparison.Ordinal)
-            || !string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
+            || !IsBattlefieldTaskPhase(state)
             || !string.Equals(state.TimingState, TimingStates.NeutralOpen, StringComparison.Ordinal)
             || state.StackItems.Count > 0
             || state.SpellDuelState.IsActive
@@ -17061,6 +17067,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 ? new Dictionary<string, int>(counts, StringComparer.Ordinal) { [nextPlayerId] = counts[nextPlayerId] + 1 }
                 : null,
             DepartedTokensThisTurn = null,
+            TypeChangesThisTurn = null,
             RuleTextModeUses = null,
             UntilEndOfTurnEffects = [],
             CardObjects = state.CardObjects.ToDictionary(pair => pair.Key, pair =>
@@ -27682,6 +27689,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         Dictionary<string, CardObjectState> cardObjects,
         string objectId, CardObjectState previous, string owner)
     {
+        // Removing an attachment can restore a face and make it lethal in the same command.
+        if (RuleChoices.Value is { } frame)
+            (frame.LeavingPlay ??= []).TryAdd(new(objectId, previous.ObjectGeneration), (previous, frame.CompletionTick));
         RemoveLegendsBoundToDepartingSource(playerZones, cardObjects, previous);
         if (IsTokenObject(previous))
         {
