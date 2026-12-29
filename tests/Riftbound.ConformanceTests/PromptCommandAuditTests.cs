@@ -201,6 +201,8 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
         if (zone == "传奇")
         {
             s = Put(s, Field, card.CardNo, "P1", "LEGEND");
+            if (scene == "rich" && card.CardEffect.Contains("提莫单位牌"))
+                s = Put(s, "TEEMO", "OGN·121/298", "P1", "BASE");
             if (scene == "shield" && card.CardEffect.Contains("解除我的强化"))
                 s = s with { CardObjects = new Dictionary<string, CardObjectState>(s.CardObjects) {
                     [Field] = s.CardObjects[Field] with { IsEmpowered = true },
@@ -316,6 +318,19 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
             }
             else
             {
+                // These choices need the chosen champion in the graveyard or a standby play on the other turn.
+                if (card.CardNo == "OGN·281/298")
+                {
+                    var tomb = new Driver(OfficialChosenChampionReturnTests.Position());
+                    await tomb.Act("P1", new PassPriorityCommand());
+                    await Choices(tomb, label + " CHAMPION");
+                }
+                if (card.CardNo == "RAD·153/167")
+                {
+                    var hidden = await RadFaceDownPlayLegendTests.Ready(card.CardNo);
+                    await hidden.Act("P1", new PlayCardCommand("SHADOW", "OGN·057/298", ["HOST"]));
+                    await Choices(hidden, label + " STANDBY");
+                }
                 var occupied = Put(s, "HOST", "OGN·219/298", "P1", "BATTLEFIELD", "BF");
                 foreach (var play in new PlayCardCommand[] {
                     new("PROBE", "OGN·048/298", []), new("PROBE", "OGN·104/298", ["HOST"]),
