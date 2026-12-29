@@ -29,6 +29,8 @@ public sealed class RuneAndEquipmentTargetTests
             await game.Act("P1", new AssembleEquipmentCommand("SONG", "SOURCE", ["ASSEMBLE_GREEN"]));
             await game.Top();
             await Choose("READY_RUNES");
+            Assert.Contains(game.Events(), e => e.Event.Kind == "TRIGGER_MODE_CONFIRMED"
+                && Equals(e.Event.Payload.GetValueOrDefault("mode"), "READY_RUNES"));
         }
         else await game.Act("P1", new EndTurnCommand());
         var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);

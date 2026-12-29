@@ -114,7 +114,12 @@ public sealed partial class CoreRuleEngine
         if (choice.ChoiceWindow == AttachmentModeWindow) {
             var changed = item with { AttachmentObserver = item.AttachmentObserver! with { Mode = selected.Single() } };
             var next = state with { Tick = state.Tick + 1, PendingCardChoice = null, StackItems = state.StackItems.Select(i => i.StackItemId == item.StackItemId ? changed : i).ToArray() };
-            return PrepareAttachmentMode(new(true, null, next, [], ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next)), changed);
+            // CN 355.3: choosing a mode is a separate command when its targets are still pending.
+            var prepared = PrepareAttachmentMode(new(true, null, next, [], ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next)), changed);
+            if (prepared.State.PendingCardChoice?.ChoiceWindow != AttachmentModeTargetWindow) return prepared;
+            return prepared with { Events = [new("TRIGGER_MODE_CONFIRMED", "已选择贴附技能模式，等待选择目标", new Dictionary<string, object?> {
+                ["sourceObjectId"] = ResolutionResult.VisibleObjectIdForViewer(next, item.SourceObjectId, ProjectionViewers.Spectator),
+                ["mode"] = selected.Single() })] };
         }
         return CompleteAttachmentMode(state with { Tick = state.Tick + 1 }, item, selected.Select(id => new ObjectBinding(id, state.CardObjects[id].ObjectGeneration)).ToArray());
     }
