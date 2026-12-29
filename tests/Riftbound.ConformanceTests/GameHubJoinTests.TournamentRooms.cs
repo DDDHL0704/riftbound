@@ -629,6 +629,63 @@ public sealed partial class GameHubJoinTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TournamentRegistrationAndRenameShareAccountUntilEntryIsCommitted(bool registerFirst)
+    {
+        var journal = new TournamentRoomJournal();
+        var fixture = new SocialLobbyFixture(journal);
+        fixture.EnableTournaments();
+        var (admin, _) = await fixture.Register("admin");
+        Assert.True((await admin.SignIn("admin", SocialLobbyFixture.Key)).Authenticated);
+        var (alice, _) = await fixture.Register("alice");
+        var deck = await SaveLegalDeck(alice);
+        var id = (await admin.CreateTournament(new("报名与改名", "Swiss", "Constructed", 4)))!.Id;
+
+        Task<TournamentSummaryDto?> registration;
+        Task<PasswordChangeResult> rename;
+        // Hold the same real reservation so both requests arrive before either can edit the account.
+        using (await fixture.Sessions.AccountOperations.BeginAsync(default, "alice"))
+        {
+            if (registerFirst)
+            {
+                registration = alice.RegisterTournament(id, deck.Id);
+                rename = admin.AdminRename("alice", "zara");
+            }
+            else
+            {
+                rename = admin.AdminRename("alice", "zara");
+                registration = alice.RegisterTournament(id, deck.Id);
+            }
+            Assert.False(registration.IsCompleted);
+            Assert.False(rename.IsCompleted);
+        }
+        Assert.True((await rename.WaitAsync(HangLimit)).Accepted);
+        Assert.Equal(registerFirst, await registration.WaitAsync(HangLimit) is not null);
+        var (renamed, _, _) = fixture.Connect("new-tab");
+        Assert.True((await renamed.SignIn("zara", SocialLobbyFixture.Key)).Authenticated);
+        var details = (await renamed.GetTournament(id))!;
+        Assert.Equal(registerFirst, details.IsRegistered);
+        Assert.DoesNotContain("alice", details.Entrants);
+        if (!registerFirst) Assert.NotNull(await renamed.RegisterTournament(id, deck.Id));
+        Assert.Equal("zara", Assert.Single((await admin.GetTournament(id))!.Entrants));
+
+        foreach (var name in new[] { "bob", "carol", "david" })
+        {
+            var (other, _) = await fixture.Register(name);
+            Assert.NotNull(await other.RegisterTournament(id, (await SaveLegalDeck(other)).Id));
+        }
+        Assert.NotNull(await admin.StartTournament(id));
+        var target = await Target(renamed, id);
+        Assert.NotNull(await renamed.JoinTournamentMatch(target));
+        var entries = journal.Entries.Where(entry => entry.RoomId == target.RoomId).ToArray();
+        var cold = await RecoverTournamentRegistry(entries, journal);
+        var room = await cold.RequirePlayerRoomAsync(target.RoomId, "zara", default);
+        Assert.DoesNotContain("alice", room.Players);
+        Assert.Equal(deck.MainDeck, room.SnapshotFor("zara").QueuedDeck!.MainDeck);
+    }
+
     private static async Task<Dictionary<string, GameHub>> JoinTournamentPlayers(TournamentRoomRun run, TournamentHubRun tournament)
     {
         var hubs = run.Session.Players.ToDictionary(player => player, player => tournament.Hub(player));
