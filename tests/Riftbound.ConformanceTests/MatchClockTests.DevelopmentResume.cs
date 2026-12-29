@@ -1,3 +1,6 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.Extensions.Logging.Abstractions;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
@@ -21,7 +24,15 @@ public sealed partial class MatchClockTests
         time.Advance(1200);
         var main = await ActAsync(opening.Session, second, "second", new MulliganCommand([]));
         var start = ResumedMatchState.In("RESUMED", main.State)!;
-        var saved = PostgresDevelopmentMatchStore.ResumeClockAt(start, Checkpoints(opening.Journal));
+        var clocks = Checkpoints(opening.Journal);
+        var saved = PostgresDevelopmentMatchStore.ReadResumeClock(start, clocks[start.Tick]);
+
+        var owner = new ReplayOwner("version", first, first, start.Seats[first]);
+        var game = new ReplayGameIndex(1, ReplayStartKind.Resumed, null, [new(start.Tick, 0, 0)]);
+        var page = new ReplayPageReader(start.RoomId, owner, game, 0, 1, new ReplayCache(time), NullLogger.Instance);
+        var firstFrame = page.Project(0, start.Tick, 0, JsonSerializer.SerializeToUtf8Bytes(start, Json),
+            "[]"u8.ToArray(), clocks[start.Tick]);
+        var replay = JsonSerializer.Deserialize<ViewingFrameDto>(Assert.IsType<byte[]>(firstFrame.Value), Json)!;
         var journal = new Journal();
         time.Advance(300_000);
         var room = MatchSession.CreateDevelopmentResume(start, engine, journal, NoopMatchPlayerStore.Instance, time, saved);
@@ -31,9 +42,9 @@ public sealed partial class MatchClockTests
             { IsDevelopmentResume = true, OpeningSeed = start.Seed };
         var cold = await Restart(initial);
         time.Advance(90_000);
-        foreach (var view in new[] { room.SnapshotFor(first), cold.SnapshotFor(second) })
+        foreach (var clock in new[] { room.SnapshotFor(first).Clock, cold.SnapshotFor(second).Clock, replay.Snapshot!.Clock })
         {
-            var paused = Assert.IsType<MatchClockDto>(view.Clock);
+            var paused = Assert.IsType<MatchClockDto>(clock);
             Assert.False(paused.MatchRunning);
             Assert.Empty(paused.RunningPlayerIds);
             Assert.Equal(700, paused.PlayerElapsedMs[first]);
@@ -81,12 +92,12 @@ public sealed partial class MatchClockTests
         var clocks = Checkpoints(journal);
         var continued = ResumedMatchState.In("CONTINUE", saved)!;
         Assert.NotNull(continued.PendingRuleChoice);
-        Assert.Equal(3900, PostgresDevelopmentMatchStore.ResumeClockAt(continued, clocks)!.MatchElapsedMs);
+        Assert.Equal(3900, PostgresDevelopmentMatchStore.ReadResumeClock(continued, clocks[continued.Tick])!.MatchElapsedMs);
 
         var pending = saved.PendingRuleChoice!;
         var changed = saved with { PendingRuleChoice = pending with { Request = pending.Request with { Reason = "旧版提问" } } };
         var restart = DevelopmentResumeTests.ReadRollback(changed);
-        var paused = PostgresDevelopmentMatchStore.ResumeClockAt(restart, clocks)!;
+        var paused = PostgresDevelopmentMatchStore.ReadResumeClock(restart, clocks[restart.Tick])!;
         Assert.Equal(1200, paused.MatchElapsedMs);
         Assert.Equal(0, paused.PlayerElapsedMs["P2"]);
         time.Advance(600_000);
@@ -96,8 +107,8 @@ public sealed partial class MatchClockTests
         Assert.Equal(1200, room.SnapshotFor("P1").Clock!.MatchElapsedMs);
     }
 
-    private static Dictionary<long, MatchClockDto> Checkpoints(Journal journal) =>
-        journal.Entries.Where(e => e.Clock is not null).ToDictionary(e => e.AuthoritativeState.Tick, e => e.Clock!);
+    private static Dictionary<long, string> Checkpoints(Journal journal) =>
+        journal.Entries.Where(e => e.Clock is not null).ToDictionary(e => e.AuthoritativeState.Tick, e => JsonSerializer.Serialize(e.Clock, Json));
 
     [Fact]
     public async Task DevelopmentResumeStartsANewClockForTheNextGame()
@@ -127,6 +138,44 @@ public sealed partial class MatchClockTests
         Assert.True(next.Clock!.MatchRunning);
         Assert.Equal(0, next.Clock.MatchElapsedMs);
         Assert.All(next.Clock.PlayerElapsedMs.Values, elapsed => Assert.Equal(0, elapsed));
+    }
+
+    [Theory]
+    [InlineData("unreadable")]
+    [InlineData("missing")]
+    [InlineData("incomplete")]
+    [InlineData("wrong-player")]
+    public async Task DevelopmentResumeDiscardsAnUnusableClockForBothSeats(string problem)
+    {
+        var time = new TestClock();
+        var engine = new CoreRuleEngine();
+        var opening = await OpenAsync(engine, time);
+        var first = opening.Started.State.ActivePlayerId;
+        var second = opening.Started.State.OpeningSecondActionPlayerId!;
+        time.Advance(700);
+        await ActAsync(opening.Session, first, "first", new MulliganCommand([]));
+        time.Advance(1200);
+        var main = await ActAsync(opening.Session, second, "second", new MulliganCommand([]));
+        var start = ResumedMatchState.In("RESUMED", main.State)!;
+        var stored = JsonNode.Parse(Checkpoints(opening.Journal)[start.Tick])!;
+        var totals = stored["playerElapsedMs"]!.AsObject();
+        if (problem == "unreadable") totals[first] = "invalid";
+        else if (problem == "missing") stored["playerElapsedMs"] = null;
+        else
+        {
+            totals.Remove(second);
+            if (problem == "wrong-player") totals["other"] = 1200;
+        }
+
+        var saved = PostgresDevelopmentMatchStore.ReadResumeClock(start, stored.ToJsonString());
+        Assert.Null(saved);
+        var room = MatchSession.CreateDevelopmentResume(start, engine, new Journal(), NoopMatchPlayerStore.Instance, time, saved);
+        await ActAsync(room, first, "turn", new EndTurnCommand());
+        time.Advance(345);
+        var running = Assert.IsType<MatchClockDto>(room.SnapshotFor(second).Clock);
+        Assert.Equal(345, running.MatchElapsedMs);
+        Assert.Equal(0, running.PlayerElapsedMs[first]);
+        Assert.Equal(345, running.PlayerElapsedMs[second]);
     }
 
     [Fact]
