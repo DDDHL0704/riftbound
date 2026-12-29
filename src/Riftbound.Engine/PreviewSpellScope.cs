@@ -16,7 +16,7 @@ internal sealed class PreviewSpellScope : IDisposable
 
     internal PreviewSpellScope(OfficialCard print, CardBehaviorDefinition spell, string createdGearPrint)
     {
-        if (!print.CardCategoryNameList.Contains("法术"))
+        if (!print.CardCategoryNameList.Any(name => name is "法术" or "专属法术"))
             throw new ArgumentException("Expected a matching preview spell.", nameof(spell));
         card = new(print, spell);
         CreatedGearPrint = createdGearPrint;
