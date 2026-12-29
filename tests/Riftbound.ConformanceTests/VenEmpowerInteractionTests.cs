@@ -321,6 +321,48 @@ public sealed class VenEmpowerInteractionTests
         Assert.False(game.State.CardObjects["HOST"].IsEmpowered); await game.Replay();
     }
 
+    [Fact]
+    public async Task AStandbySourceChangingFaceCannotCancelTheEarnedEndOfTurnRemoval()
+    {
+        const string warrior = "VEN·099";
+        var initial = RadGearTestPosition.Put(StandbySourceRulesTests.Position(warrior), "GLASSES", "VEN·137", "P1", "BASE");
+        var game = new Driver(RadGearTestPosition.Put(initial, "ASSEMBLY-RUNE", "UNL-R06", "P1", "BASE"));
+        await game.Act("P1", new HideCardCommand("SHADOW", warrior, "BATTLEFIELD:F", ["STANDBY_A"]));
+        await FaceDownPlayTestDriver.NextTurn(game);
+        await FaceDownPlayTestDriver.NextTurn(game);
+        await game.PlayQuoted("P1", new("SHADOW", warrior, [], Destination: "BATTLEFIELD:F"));
+        if (game.State.PendingCardChoice is null) await game.Top();
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["HOST"]));
+        await game.Top();
+        Assert.True(game.State.CardObjects["HOST"].IsEmpowered);
+        var generation = game.State.CardObjects["SHADOW"].ObjectGeneration;
+
+        await game.Act("P1", new TapRuneCommand("ASSEMBLY-RUNE"));
+        await game.Act("P1", new RecycleRuneCommand("ASSEMBLY-RUNE"));
+        await game.Act("P1", new AssembleEquipmentCommand("GLASSES", "SHADOW", ["ASSEMBLE_YELLOW"]));
+        await game.Top();
+        var request = game.State.PendingRuleChoice!.Request;
+        await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["COPY:HOST"]));
+        var changed = game.State.CardObjects["SHADOW"];
+        Assert.Equal(generation, changed.ObjectGeneration);
+        Assert.Equal("OGN·001/298", changed.CardNo);
+        Assert.True(game.State.CardObjects["HOST"].IsEmpowered);
+        var missingPlay = game.State with { CardObjects = new Dictionary<string, CardObjectState>(game.State.CardObjects) {
+            ["SHADOW"] = changed with { LastStandbyPlay = null } } };
+        Assert.Contains(MatchRecoveryValidator.ValidateComponentStateAndViews(missingPlay),
+            error => error.Contains("invalid delayed empower instruction", StringComparison.Ordinal));
+
+        await game.Act("P1", new EndTurnCommand());
+        var delayed = Assert.Single(game.State.StackItems).DelayedEmpower!;
+        Assert.Equal(warrior, delayed.CardNo);
+        Assert.Equal("HOST", delayed.Unit.ObjectId);
+        await game.Top();
+        Assert.False(game.State.CardObjects["HOST"].IsEmpowered);
+        Assert.Single(game.Events(), e => e.Event.Kind == "DELAYED_EMPOWER_SCHEDULED");
+        await game.Replay();
+    }
+
     internal static MatchState InBase(string no)
         => Move(VenUnitEntryBasicTests.Position(no), "UNIT", "P1", "BASE") with {
             RunePools = new Dictionary<string, RunePool> { ["P1"] = new(20, 0, new Dictionary<string, int> { ["purple"] = 20 }), ["P2"] = new(20, 20) } };
