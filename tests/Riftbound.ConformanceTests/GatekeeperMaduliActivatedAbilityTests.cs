@@ -828,8 +828,8 @@ public sealed class GatekeeperMaduliActivatedAbilityTests
             "P1",
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["P1"] = "Alice",
-                ["P2"] = "Bob"
+                ["P1"] = "P1",
+                ["P2"] = "P2"
             },
             status: MatchStatuses.InProgress,
             turnPlayerId: "P1",
