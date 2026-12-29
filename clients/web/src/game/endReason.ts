@@ -31,7 +31,8 @@ export function recordLine(e: GameEvent) {
     const no = playedCardNo ?? e.objectRefs?.find((r) => r.objectId === targetObjectId)?.cardNo;
     if (playerId && no) return `${playerId} 从废牌堆打出「${cardName(String(no))}」`;
   }
-  if (e.kind === "STACK_ITEM_PENDING" && e.payload.cardNo) return `${e.payload.controllerId} 将打出「${cardName(String(e.payload.cardNo))}」`;
+  // The skill of its own that 狂野钩爪 makes waits on the chain too, but only a card to play has a place in the order.
+  if (e.kind === "STACK_ITEM_PENDING" && e.payload.orderIndex != null) return `${e.payload.controllerId} 将打出「${cardName(String(e.payload.cardNo))}」`;
   if (e.kind === "EFFECT_PLAY_RETURNED") {
     // Back in the other player's hand, it has no number any more.
     const { cardNo, destinationZone } = e.payload;

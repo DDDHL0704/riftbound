@@ -110,13 +110,17 @@ test("the cards an effect plays one after the other stand on the chain in that o
   const read = (...stack) => actions.chainOrder(stack).map((x) => x.stackItemId).join(" ");
   assert.equal(read(item("A"), item("B")), "B A");
   assert.equal(read(item("A"), item("B"), item("P0", "S"), item("P1", "S"), item("P2", "S")), "P0 P1 P2 B A");
-  // What is put on them since comes first, and so do the cards of another effect.
-  assert.equal(read(item("P0", "S"), item("P1", "S"), item("Q0", "T"), item("Q1", "T"), item("C")), "C Q0 Q1 P0 P1");
+  // What is put on them since waits until they are all played.
+  assert.equal(read(item("A"), item("P1", "S"), item("C")), "P1 C A");
+  // 狂野钩爪 with its echo: a card, the skill that empowers it, and the same again. Both are played before the second is empowered.
+  assert.equal(read(item("P0", "S"), item("E0"), item("P1", "S"), item("E1")), "P0 P1 E1 E0");
 });
 
 test("the record names a card an effect plays, and where it goes back to when it is not played", () => {
   const line = (kind, payload) => actions.recordLine({ kind, payload, description: "服务端原话" });
-  assert.equal(line("STACK_ITEM_PENDING", { controllerId: "甲", cardNo: "SFD·024/221" }), "甲 将打出「芮尔」");
+  assert.equal(line("STACK_ITEM_PENDING", { controllerId: "甲", cardNo: "SFD·024/221", orderIndex: 0 }), "甲 将打出「芮尔」");
+  // The skill 狂野钩爪 makes is on the chain with the number of 狂野钩爪, which is not played again.
+  assert.equal(line("STACK_ITEM_PENDING", { controllerId: "甲", cardNo: "VEN·089", executionIndex: 0 }), "服务端原话");
   const back = (destinationZone, cardNo = "SFD·024/221") => line("EFFECT_PLAY_RETURNED", { playerId: "甲", cardNo, destinationZone });
   assert.deepEqual(["HAND", "GRAVEYARD", "BANISHED"].map((zone) => back(zone)), ["「芮尔」没有打出，回到手牌", "「芮尔」没有打出，回到废牌堆", "「芮尔」没有打出，回到放逐区"]);
   // The other player's hand is hidden again.
