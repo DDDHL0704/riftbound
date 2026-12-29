@@ -66,9 +66,11 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
             {
                 if (scene == "response")
                 {
-                    var defending = Put(Board(card, scene), "SPELL", "OGN·104/298", "P2", "HAND");
+                    // A high-power enemy spell targeting our unit makes both price and protection counters relevant.
+                    var defending = Put(Board(card, scene), "SPELL", "OGN·029/298", "P2", "HAND");
+                    defending = RadUnitEffectTestFixture.Place(defending, "ALLY", "P1", "BATTLEFIELD", "BF");
                     var response = new Driver(defending with { TurnPlayerId = "P2", ActivePlayerId = "P2" });
-                    await response.Act("P2", new PlayCardCommand("SPELL", "OGN·104/298", ["ENEMY"]));
+                    await response.Act("P2", new PlayCardCommand("SPELL", "OGN·029/298", ["ALLY", "ALLY"]));
                     if (response.State.PriorityPlayerId == "P2") await response.Act("P2", new PassPriorityCommand());
                     await Check(response, card, scene);
                     continue;
@@ -94,7 +96,19 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
                     continue;
                 }
                 if (scene == "copy" && !card.CardCategoryName.Contains("单位")) continue;
-                var g = new Driver(Board(card, scene));
+                var board = Board(card, scene);
+                var g = new Driver(board);
+                if (card.CardCategoryName.Contains("法术") && scene == "alternative")
+                {
+                    await g.Act("P1", new AssembleEquipmentCommand("GEAR", "ALLY", ["ASSEMBLE_BLUE"]));
+                    await g.Top();
+                }
+                if (card.CardCategoryName.Contains("法术") && scene == "shield")
+                {
+                    g = new Driver(board with { TurnPlayerId = "P2", ActivePlayerId = "P2" });
+                    await g.Act("P2", new MoveUnitCommand("ENEMY", "BASE", "BATTLEFIELD:BF"));
+                    if (g.State.FocusPlayerId == "P2") await g.Act("P2", new PassFocusCommand());
+                }
                 if (scene == "copy")
                 {
                     await g.Act("P1", new AssembleEquipmentCommand("GLASSES", Field, ["ASSEMBLE_YELLOW"]));
@@ -153,8 +167,47 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
             s = RadUnitEffectTestFixture.Place(s, "ALLY", "P1", "BATTLEFIELD", "BF");
             s = Put(s, "OPP-RUNE", "UNL-R02", "P2", "BASE");
         }
-        if (zone == "战场") return s;
-        if (zone is "传奇" or "符文") return Put(s, Field, card.CardNo, "P1", zone == "传奇" ? "LEGEND" : "BASE");
+        if (zone.Contains("法术") && scene == "rich")
+        {
+            s = Put(s, "SMALL", "OGN·010/298", "P1", "BATTLEFIELD", "BF");
+            s = Put(s, "STRONG", "OGN·192/298", "P1", "BASE");
+            s = Put(s, "GREEN-UNIT", "UNL-040/219", "P2", "BATTLEFIELD", "OTHER");
+            s = Put(s, "ORANGE-UNIT", "OGN·142/298", "P2", "BASE");
+            s = Put(s, "DEAD", "OGN·010/298", "P1", "GRAVEYARD");
+        }
+        if (zone.Contains("法术") && scene == "alternative")
+        {
+            s = Put(s, "THEIR-GEAR", "SFD·064/221", "P2", "BASE");
+            s = Put(s, "DEFENDER", "OGN·010/298", "P2", "BATTLEFIELD", "OTHER");
+        }
+        if (zone is "战场" or "传奇" && scene == "rich")
+        {
+            s = Put(s, "FIRST-RUNE", "UNL-R03", "P1", "BASE");
+            s = Put(s, "SECOND-RUNE", "UNL-R02", "P1", "BASE");
+            s = Put(s, "EQUIPMENT", "SFD·064/221", "P1", "BASE");
+            s = Put(s, "HELPER", "OGN·010/298", "P1", "BASE");
+            s = Put(s, "FRIEND", "OGN·219/298", "P1", "BASE");
+            s = Put(s, "RESERVE", "OGN·219/298", "P1", "HAND");
+            s = Put(s, "ANOTHER", "OGN·010/298", "P1", "HAND");
+            s = s with { PlayerExperience = new Dictionary<string, int>(s.PlayerExperience) { ["P1"] = 7 } };
+        }
+        if (zone == "战场")
+        {
+            // Use a plain unit or a passive legend as the source of a battlefield-granted activation.
+            if (scene == "rich") return Put(s, Field, "OGN·255/298", "P1", "LEGEND");
+            if (scene == "shield") return Put(s, Field, "OGN·219/298", "P1", "BATTLEFIELD", "BF");
+            return s;
+        }
+        if (zone == "传奇")
+        {
+            s = Put(s, Field, card.CardNo, "P1", "LEGEND");
+            if (scene == "shield" && card.CardEffect.Contains("解除我的强化"))
+                s = s with { CardObjects = new Dictionary<string, CardObjectState>(s.CardObjects) {
+                    [Field] = s.CardObjects[Field] with { IsEmpowered = true },
+                    ["ALLY"] = s.CardObjects["ALLY"] with { IsExhausted = true } } };
+            return s;
+        }
+        if (zone == "符文") return Put(s, Field, card.CardNo, "P1", "BASE");
         s = Put(s, Hand, card.CardNo, "P1", "HAND");
         if (zone.Contains("法术")) return s;
         return scene == "shield" && zone.Contains("单位")
@@ -228,13 +281,55 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
             var s = game.State;
             if (scene == "rich")
             {
-                var conquer = new Driver(s with { CardObjects = new Dictionary<string, CardObjectState>(s.CardObjects)
+                var attack = new Driver(RadUnitEffectTestFixture.Place(s, "ALLY", "P1", "BATTLEFIELD", "BF")
+                    with { TurnPlayerId = "P2", ActivePlayerId = "P2" });
+                if ((await attack.TryAct("P2", new MoveUnitCommand("ENEMY", "BASE", "BATTLEFIELD:BF"))).Accepted)
+                    await Choices(attack, label + " DEFEND");
+                var ally = s.CardObjects["ALLY"];
+                var boosted = s with { CardObjects = new Dictionary<string, CardObjectState>(s.CardObjects)
+                    { ["ALLY"] = ally with { Power = ally.Power + 1, Tags = [..ally.Tags, CardObjectTags.Boon] } } };
+                var conquer = new Driver(boosted with { CardObjects = new Dictionary<string, CardObjectState>(boosted.CardObjects)
                     { ["BF"] = s.CardObjects["BF"] with { ControllerId = null } } });
                 if ((await conquer.TryAct("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:BF"))).Accepted)
-                    await Choices(conquer, label + " MOVE_UNIT");
+                    await Choices(conquer, label + " MOVE_UNIT", endAfterConquest: true);
+
+                // A spell can satisfy the legend's activation requirement before that spell resolves.
+                if (card.CardCategoryName == "传奇")
+                {
+                    if (card.CardEffect.Contains("过量伤害"))
+                    {
+                        var overkill = new Driver(OfficialLegendConquestTests.CombatPosition(card.CardNo));
+                        await overkill.Act("P1", new MoveUnitCommand("A", "BASE", "BATTLEFIELD:BF"));
+                        await Choices(overkill, label + " OVERKILL");
+                    }
+                    var aimed = new Driver(Put(s, "AIM", "OGN·029/298", "P1", "HAND"));
+                    await aimed.Act("P1", new PlayCardCommand("AIM", "OGN·029/298", ["ENEMY", "ENEMY"]));
+                    await CheckIntents(aimed, card, label + " TARGET_TWICE");
+                    var gear = new Driver(Put(s, "ARMOR", "SFD·064/221", "P1", "HAND"));
+                    await gear.Act("P1", new PlayCardCommand("ARMOR", "SFD·064/221", ["ALLY"]));
+                    await gear.Top();
+                    await CheckIntents(gear, card, label + " ARMAMENT");
+                }
+                var removal = new Driver(Put(boosted, "REMOVE", "OGN·229/298", "P1", "HAND"));
+                await removal.Act("P1", new PlayCardCommand("REMOVE", "OGN·229/298", ["ALLY"]));
+                await Choices(removal, label + " DESTROY");
             }
             else
             {
+                var occupied = Put(s, "HOST", "OGN·219/298", "P1", "BATTLEFIELD", "BF");
+                foreach (var play in new PlayCardCommand[] {
+                    new("PROBE", "OGN·048/298", []), new("PROBE", "OGN·104/298", ["HOST"]),
+                    new("PROBE", "SFD·094/221", [], Destination: "BATTLEFIELD:BF"),
+                    new("PROBE", "RAD·156/167", [], Destination: "BATTLEFIELD:BF"),
+                    new("PROBE", "OGN·050/298", ["ENEMY"]), new("PROBE", "SFD·097/221", ["ALLY"]) })
+                {
+                    var probe = new Driver(Put(occupied, "PROBE", play.CardNo, "P1", "HAND"));
+                    if ((await probe.TryAct("P1", play)).Accepted)
+                        await Choices(probe, label + " " + play.CardNo);
+                }
+                var recycle = game.Fork();
+                if ((await recycle.TryAct("P1", new RecycleRuneCommand("P1-RUNE-RED"))).Accepted)
+                    await Choices(recycle, label + " RECYCLE");
                 var hold = new Driver(RadUnitEffectTestFixture.Place(s, "ALLY", "P1", "BATTLEFIELD", "BF") with
                     { TurnPlayerId = "P2", ActivePlayerId = "P2" });
                 await hold.Act("P2", new EndTurnCommand());
@@ -244,10 +339,15 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
                 await Choices(end, label + " END_TURN");
             }
         }
+        await CheckIntents(game, card, label, scene == "rich");
+    }
+
+    private async Task CheckIntents(Driver game, OfficialCard card, string label, bool followStack = false)
+    {
         var prompt = game.PromptFor("P1");
         var actions = Listed(prompt, game.State).DistinctBy(Key).ToArray();
         var listed = actions.Select(Key).ToHashSet();
-        foreach (var group in actions.GroupBy(c => c.CmdType))
+        foreach (var group in actions.Where(c => card.CardCategoryName != "战场" || c is not MoveUnitCommand).GroupBy(c => c.CmdType))
         {
             Driver? follow = null;
             foreach (var c in Sample(group, label + group.Key, false))
@@ -255,7 +355,7 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
                 var accepted = await Submit(game, "P1", c, label, false);
                 follow ??= accepted;
             }
-            if (follow != null && (scene == "rich" || follow.State.PendingRuleChoice != null
+            if (follow != null && (followStack || follow.State.PendingRuleChoice != null
                 || follow.State.PendingPayment != null || follow.State.PendingCardChoice != null)) await Choices(follow, label + " " + group.Key);
         }
         foreach (var group in Reverse(game.State, card).DistinctBy(Key).Where(c => !listed.Contains(Key(c))).GroupBy(c => c.CmdType))
@@ -263,7 +363,7 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
                 await Submit(game, "P1", c, label, true);
     }
 
-    private async Task Choices(Driver g, string label)
+    private async Task Choices(Driver g, string label, bool endAfterConquest = false)
     {
         for (var step = 0; step < 10; step++)
         {
@@ -284,11 +384,25 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
                 break;
             }
             if (next != null) g = next;
-            else if (g.State.StackItems.Count > 0 && g.State.PriorityPlayerId is { } p
+            else if (g.State.PriorityPlayerId is { } p
                 && g.PromptFor(p).EnabledActions().Contains(CommandTypes.PassPriority))
                 await g.Act(p, new PassPriorityCommand());
             else if (g.State.FocusPlayerId is { } focus && g.PromptFor(focus).EnabledActions().Contains(CommandTypes.PassFocus))
                 await g.Act(focus, new PassFocusCommand());
+            else if (g.State.BattleState is { IsActive: true } battle)
+            {
+                var prompts = new[] { g.PromptFor("P1"), g.PromptFor("P2") };
+                if (prompts.FirstOrDefault(a => a.EnabledActions().Contains(CommandTypes.DeclareBattle)) is { } declaration)
+                    await g.Act(declaration.PlayerId, new DeclareBattleCommand(battle.BattlefieldObjectId!,
+                        battle.AttackerObjectIds, battle.DefenderObjectIds, ["COMBAT_ASSIGNMENT"]));
+                else if (prompts.FirstOrDefault(a => a.EnabledActions().Contains(CommandTypes.AssignCombatDamage)) is { } assignment)
+                    await g.Act(assignment.PlayerId, new AssignCombatDamageCommand(battle.BattleId!, battle.BattlefieldObjectId!,
+                        CombatTestDriver.Assignments(assignment)));
+                else return;
+            }
+            else if (endAfterConquest && g.State.TurnPlayerId == "P1"
+                && g.PromptFor("P1").EnabledActions().Contains(CommandTypes.EndTurn))
+                await g.Act("P1", new EndTurnCommand());
             else return;
         }
     }
