@@ -417,6 +417,7 @@ public static class MatchActionLogReplayer
                 "extra turn player",
                 replayInitialState.ExtraTurnPlayerId,
                 errors);
+            if (replayInitialState.PlayerTurnsStarted is not null) errors.Add("replay baseline already counts player turns");
             ValidateEmptyListBaseline("extra turn tail", replayInitialState.ExtraTurnTail ?? [], errors);
             ValidateEmptyOptionalBaseline("resume turn player", replayInitialState.ResumeTurnPlayerId, errors);
 
@@ -830,7 +831,10 @@ public static class MatchActionLogReplayer
             replayedState = result.State;
         }
 
-        var replayedHash = MatchStateHasher.Hash(replayedState);
+        // 旧日志两端都没有个人计数，仅按当时的存档形状比对；新存档仍校验每名玩家的次数。
+        var replayedHash = MatchStateHasher.Hash(initialState.PlayerTurnsStarted is null
+            && expectedFinalState.PlayerTurnsStarted is null && replayedState.PlayerTurnsStarted is not null
+                ? replayedState with { PlayerTurnsStarted = null } : replayedState);
         var expectedHash = MatchStateHasher.Hash(expectedFinalState);
         if (!string.Equals(replayedHash, expectedHash, StringComparison.Ordinal))
         {
@@ -5242,7 +5246,7 @@ public static partial class MatchRecoveryValidator
         if (state.TurnStartStep is { } step && (step is not ("READY" or "START" or "SCORE" or "CHANNEL" or "DRAW" or "S5_DRAW" or "MAIN")
             || state.Phase != MatchPhases.TurnStart)) errors.Add("invalid turn-start continuation");
         if (state.TurnStartStep == "S5_DRAW" && (CityOpeningRules.Rule(state) != OpeningRules.S5CityMode2
-            || state.TurnNumber != 2 || state.TurnPlayerId != state.OpeningSecondActionPlayerId))
+            || !CoreRuleEngine.IsSecondActionPlayersFirstTurn(state)))
             errors.Add("invalid city opening draw continuation");
         if (state.EndStep is { } ending && (state.Phase != MatchPhases.TurnEnd || ending.PlayerId != state.TurnPlayerId
             || ending.TurnNumber != state.TurnNumber || !state.Seats.ContainsKey(ending.PlayerId))) errors.Add("invalid end-step continuation");
