@@ -51,9 +51,12 @@ public sealed partial class CoreRuleEngine
         CardBehaviorDefinition behavior, IReadOnlyList<string>? targets)
     {
         if (!IsSpellPlayBehavior(behavior) || EffectPlayIgnoresAllCosts(state, player)) return 0;
-        var candidates = targets ?? state.CardObjects.Keys.Where(id => Enumerable.Range(0, behavior.RequiredTargetCount)
-            .Any(index => IsTargetObjectInScope(state, player, id, behavior.TargetScope, index, behavior.CanCounterAbilities))
-            && TargetProtectionRules.IsLegalPlayCardSpellOrSkillTarget(state, player, behavior, id)).ToArray();
+        // 355.13：任意数量可以从零开始，报价仍要探查能实际选中的目标。
+        var candidates = targets ?? state.CardObjects.Keys.Where(id => behavior.AnyNumberOfTargets && behavior.RequiredTargetCount == 0
+            ? IsLegalChosenCardTarget(state, player, id, 0, [id], PlayCardTargetScopeForBehavior(behavior), behavior)
+            : Enumerable.Range(0, behavior.RequiredTargetCount)
+                .Any(index => IsTargetObjectInScope(state, player, id, behavior.TargetScope, index, behavior.CanCounterAbilities))
+                && TargetProtectionRules.IsLegalPlayCardSpellOrSkillTarget(state, player, behavior, id)).ToArray();
         return candidates.Where(id => IsPlayerControlledFieldObject(state, player, id)
                 && BattlefieldLocalRules.HasAbilityKind(BattlefieldLocalRules.AtUnit(state, id),
                     StaticAbilityKinds.BattlefieldFriendlyTargetSpellPowerReduction))

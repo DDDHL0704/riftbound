@@ -4704,24 +4704,16 @@ internal static partial class ActionPromptBuilder
         if (CoreRuleEngine.TapRunePaymentResourceActionIds(state, playerId).Count == 0)
             return false;
 
-        // A full-price destination or target group can still need a tap.
-        var baseMana = Math.Max(targetMana, PromptManaWithoutOptionalUnitPayment(state, playerId, behavior, sourceObjectId));
-        if (PromptAvailableManaBeforeTap(state, playerId, behavior, sourceObjectId, baseMana) < baseMana)
-            return true;
+        var required = PromptManaForInlinePayment(state, playerId, behavior, sourceObjectId, targetMana);
+        return PromptAvailableManaBeforeTap(state, playerId, behavior, sourceObjectId, required) < required;
+    }
 
-        // Optional branches can add a mana component after the base cost has
-        // already been covered.  Keep the inline rune action available for
-        // those branches as well (for example, a haste-ready unit).
-        foreach (var extraMana in OptionalManaCostsThatMayBePaid(state, playerId, behavior, sourceObjectId))
-        {
-            if (extraMana <= 0)
-                continue;
-            var required = PromptManaWithoutOptionalUnitPayment(state, playerId, behavior, sourceObjectId, extraMana);
-            if (PromptAvailableManaBeforeTap(state, playerId, behavior, sourceObjectId, required) < required)
-                return true;
-        }
-
-        return false;
+    // The rune list and the displayed balance must cover the same choices.
+    private static int PromptManaForInlinePayment(MatchState state, string playerId, CardBehaviorDefinition behavior,
+        string? sourceObjectId, int targetMana)
+    {
+        var extra = OptionalManaCostsThatMayBePaid(state, playerId, behavior, sourceObjectId).DefaultIfEmpty().Max();
+        return Math.Max(targetMana, PromptManaWithoutOptionalUnitPayment(state, playerId, behavior, sourceObjectId, extra));
     }
 
     private static int PromptManaWithoutOptionalUnitPayment(
@@ -4746,11 +4738,12 @@ internal static partial class ActionPromptBuilder
 
         if (EchoCostRules.SupportsRepeatResolution(behavior))
         {
-            foreach (var echo in EchoCostRules.Available(state, playerId, behavior))
-            {
-                if (echo.Mana > 0)
-                    yield return echo.Mana;
-            }
+            // 820.1.c.2：多个回响可以一起支付，每项先减去各自的回响减费。
+            var echoes = EchoCostRules.Available(state, playerId, behavior);
+            if (echoes.Count == 0) yield break;
+            var reduction = EchoCostRules.Reduction(state, playerId);
+            var mana = echoes.Sum(cost => Math.Max(0, cost.Mana - reduction));
+            if (mana > 0) yield return mana;
         }
     }
 
@@ -5647,11 +5640,8 @@ internal static partial class ActionPromptBuilder
 
         // A base-power waiver removes both the amount shown to the client and its traits.
         var printedPower = PrintedPowerCostRules.ForCard(behavior.IgnorePrintedPowerCost ? "" : behavior.CardNo);
-        var availableManaWithResources = hasOptionalUnitPayment
-            ? PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId,
-                requiredMana: PromptManaWithoutOptionalUnitPayment(state, playerId, behavior, sourceObjectId))
-            : PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId,
-                requiredMana: Math.Max(minimumManaCost, targets.MaximumMana));
+        var availableManaWithResources = PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId,
+            requiredMana: PromptManaForInlinePayment(state, playerId, behavior, sourceObjectId, targets.MaximumMana));
         // A timed permission offers a normal play directly from banishment without a pending effect.
         var sourceZone = state.PendingEffectPlay?.SourceZone ?? (state.ObjectLocations.GetValueOrDefault(sourceObjectId)?.Zone == "BANISHED"
             ? "BANISHED"
