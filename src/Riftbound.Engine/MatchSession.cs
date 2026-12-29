@@ -1900,6 +1900,12 @@ public sealed partial record ResolutionResult(
     }
 
     internal static bool HasOpenBattleDamageAssignmentWindow(MatchState state)
+        => HasPendingBattleDamageAssignment(state)
+            && !CoreRuleEngine.IsChainUnfinished(state)
+            && !HasOpenOrderTriggersWindow(state);
+
+    // Saved snapshots retain the allocation details while a higher-priority question owns the prompt.
+    internal static bool HasPendingBattleDamageAssignment(MatchState state)
     {
         var battle = state.BattleState;
         return string.Equals(state.Status, MatchStatuses.InProgress, StringComparison.Ordinal)
