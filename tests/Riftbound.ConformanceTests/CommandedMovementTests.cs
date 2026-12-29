@@ -28,6 +28,50 @@ public sealed class CommandedMovementTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task MirrorOnlyOffersUnitsThatCanReachADifferentControlledBattlefield(bool anotherUnit)
+    {
+        var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "ORDER", Spell, "P1", "HAND");
+        state = RadGearTestPosition.Put(state, "MIRROR", "VEN·152", "P2", "HAND");
+        state = RadUnitEffectTestFixture.Place(state, "ENEMY", "P2", "BATTLEFIELD", "OTHER");
+        if (anotherUnit) state = RadGearTestPosition.Put(state, "READY", "OGN·219/298", "P2", "BASE");
+        var game = new VenBasicFlowSpellTests.Driver(state);
+        await game.PlayQuoted("P1", new("ORDER", Spell, ["ALLY"], Destination: "BATTLEFIELD:BF"));
+        var original = Assert.Single(game.State.StackItems);
+        await game.Act("P1", new PassPriorityCommand());
+        await game.PlayQuoted("P2", new("MIRROR", "VEN·152", [original.StackItemId]));
+        await game.Top();
+        await Answer("PAY:ANY");
+        if (anotherUnit)
+        {
+            var request = game.State.PendingRuleChoice!.Request;
+            Assert.Equal("SPELL_CHOICE_REMAKE", request.Kind);
+            Assert.DoesNotContain(request.Options, option => option.ObjectIds?.Contains("ENEMY") == true);
+            await Answer(Assert.Single(request.Options, option => option.ObjectIds?.Contains("READY") == true).Id);
+            await game.ColdCheckpoint();
+            await Answer(RebuttalRulesTests.Option(game.State, "目的地", "（OTHER）"));
+            await Answer("CONFIRM");
+        }
+        Assert.Null(game.State.PendingRuleChoice);
+        var controlled = Assert.Single(game.State.StackItems);
+        Assert.Equal("P2", controlled.ControllerId);
+        Assert.Equal(anotherUnit ? "READY" : "ALLY", Assert.Single(controlled.TargetObjectIds));
+        Assert.Equal(anotherUnit ? "BATTLEFIELD:OTHER" : original.Destination, controlled.Destination);
+        await game.ColdCheckpoint();
+        await game.Top();
+        if (game.State.PendingRuleChoice is { } move)
+            await game.Act("P1", new PayCostCommand(move.Request.Id, "RULE_REPLACEMENT", ["MOVE:ALLY"]));
+        Assert.Empty(game.State.StackItems);
+        Assert.Equal("OTHER", game.State.ObjectLocations["ENEMY"].BattlefieldObjectId);
+        if (anotherUnit) Assert.Equal("OTHER", game.State.ObjectLocations["READY"].BattlefieldObjectId);
+        await game.Replay();
+
+        Task Answer(string id) => game.Act("P2", new PayCostCommand(
+            game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", [id]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task EachUnitIsOfferedOnlyOtherControlledBattlefields(bool secondField)
     {
         var s = RadGearTestPosition.Put(RadGearTestPosition.Create(), "AOE", Spell, "P1", "HAND");
