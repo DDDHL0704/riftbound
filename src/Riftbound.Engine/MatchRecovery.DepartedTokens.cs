@@ -36,6 +36,17 @@ public static partial class MatchRecoveryValidator
     // Nothing there shows whether one of these tokens left the field first. A printed card never ceases to exist.
     // A damaged save can lack a source altogether: that is reported by the checks of the entry itself.
     private static IReadOnlySet<string> WaitingTokens(MatchState state)
-        => state.StackItems.Select(item => item.SourceObjectId).Concat(state.TriggerQueue.Select(trigger => trigger.SourceObjectId))
+    {
+        var waiting = state.StackItems.Select(item => item.SourceObjectId).Concat(state.TriggerQueue.Select(trigger => trigger.SourceObjectId))
             .OfType<string>().Where(CoreRuleEngine.IsTokenObjectId).ToHashSet(StringComparer.Ordinal);
+        // 186.1、359.3.e：无日志的选择仍保留原目标。只补认本次执行和本回合离场记录都能证明的引用。
+        if (state.PendingCardChoice is { ResolvingStackItemId: { } id, ContextObjectIds: { } context }
+            && state.StackItems.FirstOrDefault(i => i.StackItemId == id) is { DepartedTokenTargets: { } targets } resolving
+            && CoreRuleEngine.ValidDepartedTokenTargets(state, resolving))
+            foreach (var target in targets)
+                if (context.Contains(target.Target.ObjectId)
+                    && state.Departure(target.Target.ObjectId, target.Target.Generation, target.TokenFactoryCardNo)?.DepartedTick == target.DepartedTick)
+                    waiting.Add(target.Target.ObjectId);
+        return waiting;
+    }
 }
