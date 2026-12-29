@@ -4,72 +4,71 @@ namespace Riftbound.Engine;
 
 internal static partial class ActionPromptBuilder
 {
-    // Fix one candidate and fill the other required positions at minimum cost.
-    // The wire list stays empty: only the submitted choices need an exact quote.
-    private static PlayTargetOptions AffordableTargetChoices(
-        MatchState state, string player, CardBehaviorDefinition behavior,
-        IReadOnlyList<ActionPromptChoiceDto>[] choices, string[][] ids, int minimum,
-        IReadOnlyDictionary<string, (bool IgnoresTax, int Tax)>? ward, bool targetDiscounts,
-        Func<IReadOnlyList<string>, bool> canPay, bool firstOnly)
+    // 820.2.a、亥宿 FAQ：另一次执行可以选择不同模式，该处目标让整次付款免盾。
+    private static bool OtherModeCanIgnoreWard(MatchState state, string player, CardBehaviorDefinition behavior, string? source)
     {
-        var payable = minimum == 0 && canPay([]);
-        if (firstOnly && payable) return new(choices, [], true);
-
-        var discounts = targetDiscounts
-            ? ids.SelectMany(row => row).Distinct(StringComparer.Ordinal).ToDictionary(id => id,
-                id => CoreRuleEngine.TargetSpellDiscount(state, player, behavior, id), StringComparer.Ordinal)
-            : null;
-        var hasExemption = ward?.Values.Any(cost => cost.IgnoresTax) == true;
-        var cheapest = ids.Select(row => row.OrderByDescending(id => ward?[id].IgnoresTax)
-            .ThenBy(id => ward?[id].Tax).ToArray()).ToArray();
-
-        for (var index = 0; index < ids.Length; index++)
+        if (behavior.SpellModes is null && (string.IsNullOrEmpty(behavior.Mode)
+            || !EchoCostRules.SupportsRepeatResolution(behavior) || EchoCostRules.Available(state, player, behavior).Count == 0))
+            return false;
+        foreach (var mode in behavior.SpellModes?.Modes ?? CardBehaviorRegistry.ForCardNo(behavior.CardNo))
         {
-            var allowed = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var id in ids[index])
-            {
-                if (!CanInclude(index, id, preferExemption: true)
-                    && !(hasExemption && targetDiscounts && CanInclude(index, id, preferExemption: false)))
-                    continue;
-                if (firstOnly) return new(choices, [], true);
-                allowed.Add(id);
-                payable = true;
-            }
-            choices[index] = choices[index].Where(choice => allowed.Contains(choice.Id)).ToArray();
+            if (mode.Mode == behavior.Mode) continue;
+            var count = PromptMaxTargetCount(state, player, mode,
+                PromptTargetCountConditionApplies(state, player, mode, source), source, checkPayment: false);
+            for (var index = 0; index < count; index++)
+                if (PromptTargetChoicesForIndex(state, player, mode, index, source)
+                    .Any(c => CoreRuleEngine.TargetIgnoresSpellshield(state, c.Id))) return true;
         }
-        return new(choices, [], payable);
+        return false;
+    }
 
-        bool CanInclude(int index, string id, bool preferExemption)
+    private static HashSet<string> AffordableTargets(string[] ids,
+        IReadOnlyDictionary<string, (bool IgnoresTax, int Tax)>? ward, bool exempt,
+        Func<IReadOnlyList<string>, int, bool> canPay, bool priceByTarget)
+    {
+        // 普通出牌下界只随盾费变化。快捷翻开要求实际免费，仍按具体目标核对。
+        var byTax = new Dictionary<int, bool>();
+        var allowed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var id in ids)
         {
-            var selected = new List<string>(ids.Length) { id };
-            var required = Math.Max(minimum, index + 1);
-            var exempt = ward?[id].IgnoresTax == true;
-            for (var slot = 0; slot < ids.Length; slot++)
-            {
-                if (slot == index) continue;
-                if (slot >= required && discounts is null && (exempt || !hasExemption)) break;
-                var candidates = cheapest[slot].Where(candidate =>
-                    (behavior.AllowsRepeatedTargets || !selected.Contains(candidate))
-                    && (!behavior.TargetsShareLocation || CoreRuleEngine.HasValidTargetGroup(state, behavior, [..selected, candidate])));
-                // A Ward exemption and a mana discount can compete for the last
-                // slot. Check both ways if the first price cannot be paid.
-                var next = discounts is null ? candidates.FirstOrDefault() : candidates.MaxBy(candidate =>
-                {
-                    var (flexible, field) = discounts[candidate];
-                    return (preferExemption && !exempt && ward?[candidate].IgnoresTax == true,
-                        selected.Contains(candidate) ? 0 : flexible,
-                        field is not null && !selected.Any(other => discounts[other].PowerField == field));
-                });
-                if (next is null)
-                {
-                    if (slot < required) return false;
-                    break;
-                }
-                if (slot >= required && ward?[next].Tax > 0) break;
-                selected.Add(next);
-                exempt |= ward?[next].IgnoresTax == true;
-            }
-            return canPay(selected);
+            var tax = exempt ? 0 : ward?[id].Tax ?? 0;
+            if (priceByTarget || !byTax.TryGetValue(tax, out var affordable))
+                byTax[tax] = affordable = canPay([id], tax);
+            if (affordable) allowed.Add(id);
         }
+        return allowed;
+    }
+
+    private static void LimitSharedLocationTargets(MatchState state, IReadOnlyList<ActionPromptChoiceDto>[] choices, int minimum)
+    {
+        (string Zone, string Id) Place(string id)
+            => state.ObjectLocations.GetValueOrDefault(id) switch {
+                { Zone: "BASE" } at => ("BASE", at.PlayerId),
+                { Zone: "BATTLEFIELD", BattlefieldObjectId: { Length: > 0 } field } => ("BATTLEFIELD", field),
+                _ => ("SINGLE", id)
+            };
+        var sizes = choices.SelectMany(row => row).Select(c => c.Id).Distinct(StringComparer.Ordinal)
+            .GroupBy(Place).ToDictionary(g => g.Key, g => g.Count());
+        for (var i = 0; i < choices.Length; i++)
+            choices[i] = choices[i].Where(c => sizes[Place(c.Id)] >= Math.Max(minimum, i + 1)).ToArray();
+    }
+
+    private static IReadOnlyDictionary<string, object?>? TargetPayment(MatchState state, string player,
+        CardBehaviorDefinition behavior, string[] ids, IReadOnlyDictionary<string, (bool IgnoresTax, int Tax)>? ward,
+        bool hasDiscount)
+    {
+        var taxes = ward?.Where(pair => pair.Value.Tax > 0).ToDictionary(pair => pair.Key, pair => pair.Value.Tax) ?? [];
+        var exemptIds = ward?.Where(pair => pair.Value.IgnoresTax).Select(pair => pair.Key).ToArray() ?? [];
+        if (taxes.Count == 0 && exemptIds.Length == 0 && !hasDiscount) return null;
+        var payment = new Dictionary<string, object?>
+        {
+            ["spellshieldTaxPowerByTargetObjectId"] = taxes,
+            ["ignoresSpellshieldTargetObjectIds"] = exemptIds
+        };
+        if (hasDiscount)
+            payment["discountByTargetObjectId"] = ids.Select(id => (id, cost: CoreRuleEngine.TargetSpellDiscount(state, player, behavior, id)))
+                .Where(pair => pair.cost != default).ToDictionary(pair => pair.id, pair => new { mana = pair.cost.Mana, manaOrPower = pair.cost.Flexible,
+                    powerField = pair.cost.PowerField, power = pair.cost.PowerField is null ? 0 : 1 });
+        return payment;
     }
 }
