@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { runnerImport } from "vite";
 
 const load = async (file) => (await runnerImport(file, { configFile: false })).module;
-const { answersOnTable, askedOnTable, namedCards, needsLayout, plainDecline, rescuedUnits, ruleChoiceParts, ruleChoiceTitle } = await load("./src/game/ruleChoice.ts");
+const { answersOnTable, askedOnTable, namedCards, needsLayout, plainDecline, rescuedUnits, ruleChoiceParts, ruleChoiceTitle, triggerCostTitle } = await load("./src/game/ruleChoice.ts");
 const { aimQuantity, answerRound, followedQuantity, forgetQuantity, halfFor, quantityChoice, quantityWords } = await load("./src/game/quantity.ts");
 // The decision box's cards are drawn without a browser: loading them only asks for the page's address and script tag.
 Object.assign(globalThis, { document: { documentElement: { dataset: {} }, querySelector: () => null, addEventListener() {} }, location: new URL("http://127.0.0.1/") });
@@ -405,6 +405,20 @@ test("a ready rune that saves a unit is tapped first, beside each unit; folded a
   assert.deepEqual(rows(ruleChoiceParts([settRune(A, RED), recycle(RED), tap(RED), GIVE_UP], objects, DESTRUCTION).groups), [[`${BOTH}，攒够 3 点可支付鲜血祭坛`, tapFirst]]);
 });
 
+test("来路不明的武器: the unit stays beside its question when only other runes are left to turn into red, and is no refusal itself", () => {
+  // 海克斯异常体 and 远古簇碑 make red of what a rune of another colour gives.
+  const refuse = { id: "DECLINE", label: `不支付莽莽魄罗（${A}）的召回费用`, objectIds: [A] };
+  const question = [recycle(BLUE), refuse];
+  const parts = ruleChoiceParts(question, objects, DESTRUCTION);
+  assert.deepEqual(parts.rescues.map((u) => [u.unit.objectId, u.answers, u.groups]), [[A, [], []]]);
+  assert.deepEqual([rows(parts.groups), parts.rest], [[[RECYCLE, [recycle(BLUE).id]]], [refuse]]);
+  assert.equal(answersOnTable(question, objects).has(A), false);
+  // One that can be paid as well is laid out as before.
+  const pay = { id: "PAY", label: "支付 1 点红色符能，改为移除伤害并休眠召回", objectIds: [A] };
+  const both = ruleChoiceParts([pay, refuse], objects, DESTRUCTION);
+  assert.deepEqual([both.rescues.map((u) => u.answers.map((c) => c.id)), both.rest], [[["PAY"]], [refuse]]);
+});
+
 test("two units under 来路不明的武器 with one ready red rune between them: no button that leaves the unit open", () => {
   const armed = (unit) => ({ id: `PAID_RECALL:${unit}:${GRANT}:RUNE:${RED}`, label: `回收红色符文 ${RED} 支付，改为移除伤害并休眠召回`, objectIds: [unit] });
   const line = "回收一枚红色符文，来路不明的武器移除伤害并休眠召回";
@@ -577,4 +591,12 @@ test("paying by colour asks for plain numbers, and every step can go back", () =
   assert.deepEqual(words("结算此指令：支付任意数量的符能，随后造成等量伤害；可支付 0 或先获得资源。"), { title: "支付几点符能", note: "付几点，就造成几点伤害", stack: true });
   assert.deepEqual(words("确认支付 3 点符能：通用符能 1、红色符能 2。"), { title: "确认支付 3 点符能", note: "通用符能 1、红色符能 2", stack: true });
   assert.deepEqual(plainDecline([back], BARRAGE, objects), [{ ...back, label: "返回" }]);
+});
+
+test("a trigger that plays its own card out of the trash names the card and what it will cost, a plain cost only the card", () => {
+  const stack = [{ stackItemId: "T-1", sourceObjectId: "MENDER" }, { stackItemId: "T-2", sourceObjectId: "OTHER" }];
+  const asked = (reason) => triggerCostTitle({ paymentId: "TRIGGER-WARD:T-1", paymentChoices: [{ id: "PAY", label: "确认打出", reason }, { id: "DECLINE", label: "放弃此效果" }] }, stack);
+  assert.deepEqual(asked("确认从废牌堆打出此牌，或放弃。结算打出时以 0 法力和 1 点黄色符能为基础费用。"), { title: "是否从废牌堆打出", note: "结算时以 1 点黄色符能为基础费用。", source: "MENDER" });
+  assert.equal(asked("确认从废牌堆打出此牌，或放弃。结算打出时以 1 法力和 2 点红色符能为基础费用。").note, "结算时以 1 法力和 2 点红色符能为基础费用。");
+  assert.deepEqual(asked("服务端支付候选"), { title: "支付费用", source: "MENDER" });
 });
