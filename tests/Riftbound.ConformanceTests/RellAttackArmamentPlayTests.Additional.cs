@@ -32,10 +32,15 @@ public sealed partial class RellAttackArmamentPlayTests
         Assert.Equal(pool, game.State.RunePools["P1"]);
         Assert.Null(game.State.CardObjects["GEAR"].AttachedToObjectId);
         Assert.Equal(2, game.State.TriggerQueue.Count);
+        var pending = Assert.Single(game.State.StackItems, item => item.SourceObjectId == "GEAR");
+        Assert.True(pending.PermanentPlayTargetsPending);
+        Assert.Equal(game.State.CardObjects["ALLY"].ObjectGeneration, pending.TargetGenerations!["ALLY"]);
+        await game.ColdCheckpoint();
         var child = Assert.Single(game.State.TriggerQueue, trigger => trigger.UnitEvent?.ReflexiveTick is not null);
         var agile = Assert.Single(game.State.TriggerQueue, trigger => trigger.PermanentPlayStackItemId is not null);
         await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds:
             rellFirst ? [child.TriggerId, agile.TriggerId] : [agile.TriggerId, child.TriggerId]));
+        Assert.False(Assert.Single(game.State.StackItems, item => item.SourceObjectId == "GEAR").PermanentPlayTargetsPending);
         await game.Top();
         Assert.Equal(rellFirst ? "RELL" : "ALLY", game.State.CardObjects["GEAR"].AttachedToObjectId);
         Assert.Equal(rellFirst ? "BF" : null, game.State.ObjectLocations["GEAR"].BattlefieldObjectId);

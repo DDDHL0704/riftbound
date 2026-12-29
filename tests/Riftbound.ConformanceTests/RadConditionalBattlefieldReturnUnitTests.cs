@@ -136,6 +136,23 @@ public sealed class RadConditionalBattlefieldReturnUnitTests
     }
 
     [Theory]
+    [InlineData("BF", "ENEMY", "AWAY")]
+    [InlineData("OTHER", "AWAY", "ENEMY")]
+    public async Task TheSecondStepOffersEnemiesAtTheChosenBattlefieldOnly(string field, string offered, string excluded)
+    {
+        var game = new Driver(RadGearTestPosition.Put(Position(1), "AWAY", "OGN·219/298", "P2", "BATTLEFIELD", "OTHER"));
+        await game.Act("P1", new PlayCardCommand("UNIT", Stranger, []));
+        var choose = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.ChooseCards);
+        var second = JsonSerializer.SerializeToElement(choose.SelectionSteps, JsonSerializerOptions.Web)[1];
+        Assert.Equal(offered, Assert.Single(second.GetProperty("choiceIdsByPreviousChoiceId").GetProperty(field).EnumerateArray()).GetString());
+        var choice = game.State.PendingCardChoice!;
+        await Reject(game.State, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [field, excluded]));
+        await Choose(game, field, offered);
+        await game.Top();
+        await game.ColdCheckpoint();
+    }
+
+    [Theory]
     [InlineData(3, false, false)] [InlineData(4, false, true)] [InlineData(5, false, true)]
     [InlineData(4, true, false)]
     public async Task SelectedBattlefieldCountsAllUnitsAndReturningAnEnemyIsOptional(int count, bool decline, bool returned)
