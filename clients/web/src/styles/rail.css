@@ -943,6 +943,10 @@ body:has(.decide .decide__body > *) .rail__title {
   max-height: min(60vh, 520px);
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
+.rewind__unread {
+  margin: 0;
+  color: var(--muted);
+}
 .rewind__list {
   margin: 0;
   padding: 0;
