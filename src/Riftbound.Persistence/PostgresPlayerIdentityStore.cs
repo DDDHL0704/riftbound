@@ -208,10 +208,11 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource, Tim
             }
 
             // Check durable seats too, including rooms that have not been loaded since restart.
-            await using (var active = new NpgsqlCommand("""
+            await using (var active = new NpgsqlCommand($"""
                 select exists (
                     select 1 from match_players p join matches m using (match_id)
                     where p.player_id = @old and m.status <> 'FINISHED'
+                      and {PostgresTournamentStore.NotInterrupted}
                 )
                 """, connection, transaction))
             {
