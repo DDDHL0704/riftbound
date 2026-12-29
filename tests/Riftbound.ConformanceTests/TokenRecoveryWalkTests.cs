@@ -16,6 +16,11 @@ public sealed class TokenRecoveryWalkTests
     public async Task PromptChoicesSurviveRestartAfterEveryCommand()
         => await Walk(1452);
 
+    // The second game reaches a pending battlefield ability across a cold checkpoint.
+    [Fact]
+    public Task TwoGameChangesKeepBothPlayersViewsAndChoices()
+        => new SeriesWalk(612298).Play();
+
     // Start in a main phase with enough resources on both sides to respond to copied skills.
     private static async Task<MatchState> Position(Random random)
     {
@@ -102,7 +107,7 @@ public sealed class TokenRecoveryWalkTests
         Assert.False(game.PromptFor("P2").Actionable);
     }
 
-    private static IEnumerable<MoveUnitCommand> Moves(ActionPromptDto prompt)
+    internal static IEnumerable<MoveUnitCommand> Moves(ActionPromptDto prompt)
     {
         foreach (var action in (prompt.Candidates ?? []).Where(c => c.Enabled && c.Action == CommandTypes.MoveUnit))
         {
@@ -117,7 +122,7 @@ public sealed class TokenRecoveryWalkTests
             new MoveUnitCommand((string)row["sourceObjectId"]!, (string)row["origin"]!, place.Id,
                 (IReadOnlyList<string>)row["requiredOptionalCosts"]!)).ToArray();
 
-    private static GameCommand Finish(MatchState state, ActionPromptDto prompt, MoveUnitCommand[] moves, Random random)
+    internal static GameCommand Finish(MatchState state, ActionPromptDto prompt, MoveUnitCommand[] moves, Random random)
     {
         var actions = prompt.EnabledActions();
         if (actions.Contains(CommandTypes.PassPriority)) return new PassPriorityCommand();
@@ -135,7 +140,7 @@ public sealed class TokenRecoveryWalkTests
         return Choose(prompt, random);
     }
 
-    private static GameCommand Choose(ActionPromptDto prompt, Random random)
+    internal static GameCommand Choose(ActionPromptDto prompt, Random random)
     {
         var actions = (prompt.Candidates ?? []).Where(c => c.Enabled).ToArray();
         var commands = new List<GameCommand>();
