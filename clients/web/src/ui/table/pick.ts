@@ -242,6 +242,12 @@ export function chosenTargets(sel: Selection): Set<string> {
   return new Set([...sel.targets, ...Object.values(sel.modeTargets ?? {}).flat(), ...Object.values(sel.repeats ?? {}).flatMap((r) => [...chosenTargets(r.sel)])]);
 }
 
+/** The optional costs the targets chosen cannot do without: 强制征召 takes a unit of more than 3 might only with its 5 experience paid. */
+export function targetCosts({ action, sel }: Chosen): string[] {
+  const byTarget: Record<string, string[]> = action.requirement?.targetPayment?.requiredOptionalCostsByTargetObjectId ?? {};
+  return [...new Set([...chosenTargets(sel)].flatMap((id) => byTarget[id] ?? []))];
+}
+
 /**
  * The optional costs worth offering once the targets are known: a targeted spell reduction only
  * applies when the spell targets its unit, and the server rejects it otherwise. It is listed with the
@@ -895,11 +901,15 @@ export function withOwnPower(pick: Pick, quote: PlayCostQuote | null): Pick | nu
 /**
  * An ability or an assembly with its price for the targets and payment chosen, its missing power recycled from runes unless
  * the player is picking those. With a step taken back and the same chosen again, it is paid for as it was before, the
- * runes picked included. Anything else is left as it is: the price of a play is the server's to say.
+ * runes picked included. The price of a play is the server's to say, so that only gets the costs its targets ask for.
  */
 export function priced(pick: Pick): Pick {
   const { action, before, trail = [] } = pick;
-  if (!namesCost(action) || pick.step < action.steps.length) return pick;
+  if (pick.step < action.steps.length) return pick;
+  if (!namesCost(action)) {
+    const due = targetCosts(pick).filter((c) => !pick.sel.optionalCosts.includes(c));
+    return due.length ? { ...pick, sel: { ...pick.sel, optionalCosts: [...due, ...pick.sel.optionalCosts] } } : pick;
+  }
   if (before && trail.join() === before.trail?.join()) return priced({ ...pick, sel: before.sel, handPicked: before.handPicked, ownRunes: before.ownRunes, before: undefined });
   const sel = pick.handPicked ? pick.sel : ownPayment(action, pick.sel);
   const { mana, experience, power, pool } = ownCost(action, sel);

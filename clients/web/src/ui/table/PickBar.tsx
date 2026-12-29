@@ -24,6 +24,7 @@ import {
   payingRecycles,
   paymentLine,
   pickDetail,
+  targetCosts,
   targetTaken,
   type BoonCostGroup,
   type Pick,
@@ -344,7 +345,7 @@ export function PickBar({ pick, cardNo, step, choices, otherActions, onOtherActi
               <div className="pickbar__choices">
                 {[...offeredCosts(pick), ...recycles].map((c) => (
                   <label key={c.id} className="chip chip--toggle">
-                    <input type={isRadioChoice(pick.action, c.id) ? "radio" : "checkbox"} checked={pick.sel.optionalCosts.includes(c.id)} onChange={() => onToggleCost(c.id)} />
+                    <input type={isRadioChoice(pick.action, c.id) ? "radio" : "checkbox"} checked={pick.sel.optionalCosts.includes(c.id)} disabled={targetCosts(pick).includes(c.id)} onChange={() => onToggleCost(c.id)} />
                     {paymentChoiceLabel(c.id, c.label, objects)}
                   </label>
                 ))}

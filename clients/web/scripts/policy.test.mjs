@@ -58,6 +58,7 @@ const CARDS = {
   反击风暴: spell(2, "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n选择一名单位，在本回合内，抵挡该单位下一次受到的伤害。抽一张牌。"),
   卡牌骗术: spell(1, "{{迅捷}}（可在你的回合或法术对决中打出。）\n查看你主牌堆顶部的三张牌。选择其中一张加入手牌，并回收其余的卡牌。"),
   月神恩赐: spell(3, "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n弃置一张手牌，然后抽两张牌。"),
+  强制征召: spell(5, "你可以选择消耗5经验，作为打出此牌的额外费用。\n选择战场上一名不高于3{{S}}的敌方单位。如果你支付了该额外费用，则改为选择战场上的任意一名敌方单位。你获得其控制权、将其变为休眠状态、并将其召回。"),
   择日再战: spell(1, "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n让一名友方单位返回其所属的手牌，然后让其拥有者召出一枚休眠的符文。"),
   强买强卖: spell(2, "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n{{回响2}}（你可以选择支付此额外费用，以重复此法术效果。）\n选择一个法术，除非其控制者选择支付{{2}}，否则无效化该法术。"),
 };
@@ -669,6 +670,17 @@ test("its own unit is not hurt to bring the price of a spell down", () => {
   const cheaper = { ...upTo(2, "U3", "V", "W"), legalTargetSelections: [["U3"], ["U3", "V"], ["U3", "W"], ["V", "U3"], ["W", "U3"]] };
   assert.deepEqual(casts("星芒凝汇", cheaper), []);
   assert.deepEqual(targets(casts("星芒凝汇", { ...cheaper, legalTargetSelections: [[], ["V"], ["W"], ["V", "W"], ["W", "V"], ...cheaper.legalTargetSelections] })), [["W", "V"]]);
+});
+
+test("a target that takes an extra cost has it paid, and any other goes without", () => {
+  // Only 乙's V is above the 3 might 强制征召 takes at no more than its price. The easy computer is the one that plays it.
+  const drafts = (byTarget, ...ids) => {
+    const [cmd] = casts("强制征召", { ...upTo(1, ...ids), minTargetCount: 1, optionalCostChoices: list("SPEND_EXPERIENCE:5"), targetPayment: byTarget && { requiredOptionalCostsByTargetObjectId: byTarget } }, "easy");
+    return [...cmd.targetObjectIds, ...cmd.optionalCosts].join();
+  };
+  const above = { V: ["SPEND_EXPERIENCE:5"] };
+  assert.deepEqual([drafts(above, "V"), drafts(above, "W"), drafts(undefined, "V")], ["V,SPEND_EXPERIENCE:5", "W", "V"]);
+  assert.deepEqual([...new Set(Array.from({ length: 60 }, () => drafts(above, "V", "W")))].sort(), ["V,SPEND_EXPERIENCE:5", "W"]);
 });
 
 test("a second target a spell can do without is still left out", () => {

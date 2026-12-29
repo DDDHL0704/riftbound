@@ -125,6 +125,9 @@
 .chip--toggle input {
   accent-color: var(--brass);
 }
+.chip--toggle:has(:disabled) {
+  cursor: default;
+}
 
 /* Domain filter: a pill of colour dots; an unpicked dot is dimmed only while some other dot is on. */
 .domain-filter {
