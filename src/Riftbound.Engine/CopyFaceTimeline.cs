@@ -38,6 +38,11 @@ internal static class CopyFaceTimeline
         return preceding == face;
     }
 
+    // Older captures have no face revision. An Image can acquire a skill between two changes in the same generation.
+    internal static bool HadFace(MatchState state, CardObjectState card, string face)
+        => Valid(state, card) && (AttachedRuleTextRules.Face(card) == face
+            || card.CopyFaceTransitions?.Any(frame => frame.FromCardNo == face) == true);
+
     internal static string? FaceAt(CardObjectState card, long? revision, long? acquiredTick)
     {
         if (revision is not >= 0 || acquiredTick is not >= 0) return null;

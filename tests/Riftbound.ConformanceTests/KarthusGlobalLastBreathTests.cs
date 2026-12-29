@@ -139,6 +139,41 @@ public sealed class KarthusGlobalLastBreathTests
     }
 
     [Theory]
+    [InlineData("OGS·020/024", "OGS·020/024")]
+    [InlineData("UNL-175/219", "UNL-175/219")]
+    [InlineData("OGS·020/024", "UNL-175/219")]
+    public async Task EachNextDestructionRecallProtectsOnceBeforeLastBreath(string first, string second)
+    {
+        var initial = Put(Put(Position(), "SAVE1", first, "P1", "HAND"), "SAVE2", second, "P1", "HAND");
+        initial = Put(Put(initial, "KILL2", Kill, "P1", "HAND"), "KILL3", Kill, "P1", "HAND");
+        var game = new Driver(initial);
+        await PlayVictim(game);
+        var generation = game.State.CardObjects["UNIT"].ObjectGeneration;
+        await game.Act("P1", new PlayCardCommand("SAVE1", first, ["UNIT"]));
+        await game.Top();
+        await game.Act("P1", new PlayCardCommand("SAVE2", second, ["UNIT"]));
+        await game.Top();
+        await game.ColdCheckpoint();
+
+        foreach (var id in new[] { "KILL", "KILL2" })
+        {
+            await game.Act("P1", new PlayCardCommand(id, Kill, ["UNIT"]));
+            await game.Top();
+            Assert.Contains("UNIT", game.State.PlayerZones["P1"].Base);
+            Assert.Equal(generation, game.State.CardObjects["UNIT"].ObjectGeneration);
+            Assert.True(game.State.CardObjects["UNIT"].IsExhausted);
+            Assert.Empty(Draws(game.State));
+            await game.ColdCheckpoint();
+        }
+
+        await game.Act("P1", new PlayCardCommand("KILL3", Kill, ["UNIT"]));
+        await game.Top();
+        Assert.Contains("UNIT", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Single(Draws(game.State));
+        await ResolveDraws(game, 1);
+    }
+
+    [Theory]
     [InlineData("OGN·216/298", 1, 0, "")]
     [InlineData("OGN·075/298", 2, 1, "")]
     [InlineData("RAD·119/167", 0, 0, "战鹰")]

@@ -1432,6 +1432,7 @@ public static partial class MatchRecoveryValidator
             ValidateUnitEventModeUseHistory(authoritativeState, ruleCommands, ruleEvents, errors);
             ValidateArmamentUnitEventHistory(authoritativeState, ruleCommands, ruleEvents, errors);
             ValidateArmamentDamageBonusHistory(authoritativeState, ruleCommands, ruleEvents, errors);
+            ValidateDistributionDepartures(authoritativeState, departedTokens, errors);
             ValidateInstructionCostHistory(authoritativeState, ruleCommands, ruleEvents, errors);
             ValidateActivationBanishHistory(authoritativeState, ruleCommands, ruleEvents, errors);
             ValidateEquipmentSkillObservationHistory(authoritativeState, ruleCommands, ruleEvents, errors);
@@ -4939,13 +4940,13 @@ public static partial class MatchRecoveryValidator
         foreach (var trigger in state.TriggerQueue)
             if (trigger.SivirRuneRecycle is { } sivir
                 ? !CoreRuleEngine.ValidSivirRuneContext(sivir, trigger.EffectKind)
-                    || !CoreRuleEngine.ValidSivirRuneSource(state, sivir, trigger.SourceObjectId)
+                    || !CoreRuleEngine.ValidCapturedLegendSource(state, trigger.SourceObjectId, sivir.SourceGeneration, sivir.CardNo, trigger.ControllerId)
                 : trigger.EffectKind == CoreRuleEngine.SivirRuneRecycleEffect)
                 errors.Add("invalid captured Sivir rune recycle trigger");
         foreach (var item in state.StackItems)
             if (item.SivirRuneRecycle is { } sivir
                 ? !CoreRuleEngine.ValidSivirRuneContext(sivir, item.EffectKind, item.CardNo)
-                    || !CoreRuleEngine.ValidSivirRuneSource(state, sivir, item.SourceObjectId)
+                    || !CoreRuleEngine.ValidCapturedLegendSource(state, item.SourceObjectId, sivir.SourceGeneration, sivir.CardNo, item.ControllerId)
                     || item.TargetObjectIds.Count != 0 || item.OptionalCosts.Count != 0 || item.EffectRepeatCount != 1
                 : item.EffectKind == CoreRuleEngine.SivirRuneRecycleEffect)
                 errors.Add("invalid captured Sivir rune recycle stack item");
@@ -5026,6 +5027,17 @@ public static partial class MatchRecoveryValidator
             && !CoreRuleEngine.ValidEndRuneChoice(state, endRuneChoice)) errors.Add("invalid end-step rune choice");
         if (state.PendingCardChoice is { ChoiceWindow: CoreRuleEngine.MovementDiscardRuneChoiceWindow } movementRuneChoice
             && !CoreRuleEngine.ValidMovementDiscardRuneChoice(state, movementRuneChoice)) errors.Add("invalid movement discard rune choice");
+        foreach (var slot in state.StackItems.Where(s => s.DeckPlayConfirmationParent is not null))
+        {
+            var parent = slot.DeckPlayConfirmationParent!;
+            if (slot.DeckPlayPendingCard is not { } card || parent.StackItemId != card.ParentStackItemId
+                || parent.DeckPlaySequence is not { ParentCompleted: true } sequence || sequence.PlayIndex != card.OrderIndex
+                || parent.DeckPlayConfirmationParent is not null || !CoreRuleEngine.ValidDeckPlaySequence(state, parent)
+                || state.PendingEffectPlay is { Parent.ObservedPlayPermission: null }
+                || state.TriggerQueue.Count == 0 && state.PendingCardChoice is null && state.PendingPayment is null
+                    && state.PendingHandChoice is null && state.PendingEffectPlay is null)
+                errors.Add("invalid queued deck play continuation");
+        }
         if (state.PendingEffectPlay is { Parent.DeckPlaySequence: not null } deckPending
             && !CoreRuleEngine.ValidDeckPlayPending(state, deckPending))
             errors.Add(deckPending.Parent.DeckPlaySequence.Kind == CoreRuleEngine.EffectPermanentQueue ? "invalid effect play queue continuation"
@@ -5664,6 +5676,8 @@ public static partial class MatchRecoveryValidator
                 errors);
         }
 
+        foreach (var parent in authoritativeState.StackItems.Select(s => s.DeckPlayConfirmationParent).OfType<StackItemState>())
+            ValidateAuthoritativeStateStackItemObjectReferences([parent], knownObjectIds, errors, authoritativeState, departedTokens);
         if (authoritativeState.PendingEffectPlay is { } effectPlay)
         {
             ValidateAuthoritativeStateStackItemObjectReferences([effectPlay.Parent], knownObjectIds, errors, authoritativeState, departedTokens);

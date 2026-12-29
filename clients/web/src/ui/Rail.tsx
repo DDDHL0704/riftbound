@@ -7,7 +7,7 @@ import { smallArt } from "../game/art";
 import { abilityText, cardInfo, cardName, choiceCardNo } from "../game/cards";
 import { enabledCandidate } from "../game/actions";
 import { chainRows } from "../game/chainOrder";
-import { damageProblem } from "../game/combatDamage";
+import { damageProblem, NEVER_LETHAL } from "../game/combatDamage";
 import { fillByIndex, suggestCombat, suggestEffect, type Assignment, type Required } from "../game/decisions";
 import type { Choice, GameObject, Prompt, Snapshot } from "../game/types";
 import { ruleChoiceTitle, triggerCostTitle } from "../game/ruleChoice";
@@ -498,9 +498,15 @@ function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null
       {problem && (
         <p className="small warn" title={md.assignmentGuidance ?? undefined}>
           {blocker ? (
-            <>
-              先把 <Named id={blocker} objects={objects} /> 分到致命，再分给下一个
-            </>
+            lethal[blocker] === NEVER_LETHAL ? (
+              <>
+                其余的伤害都要分给 <Named id={blocker} objects={objects} />，它会抵挡这次伤害
+              </>
+            ) : (
+              <>
+                先把 <Named id={blocker} objects={objects} /> 分到致命，再分给下一个
+              </>
+            )
           ) : (
             "多出的伤害只能全部分给最后一个单位"
           )}
@@ -511,7 +517,7 @@ function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null
         <div key={t} className="dmg__row">
           <span>
             <Named id={t} objects={objects} />
-            <span className="muted small">（致命 {lethal[t] ?? 0}）</span>
+            <span className="muted small">（{lethal[t] === NEVER_LETHAL ? "本次伤害会被抵挡" : `致命 ${lethal[t] ?? 0}`}）</span>
           </span>
           <span className="stepper">
             <button onClick={() => remove(t)} aria-label="减少">−</button>
@@ -584,7 +590,7 @@ function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null
                     −
                   </button>
                   <b key={n}>{n}</b>
-                  <i>/{l}</i>
+                  <i>{l === NEVER_LETHAL ? "抵挡" : `/${l}`}</i>
                   <button onClick={() => add(t)} disabled={full} aria-label="增加">
                     +
                   </button>

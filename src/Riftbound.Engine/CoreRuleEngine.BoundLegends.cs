@@ -144,14 +144,20 @@ public sealed partial class CoreRuleEngine
         return true;
     }
 
-    internal static bool IsDepartedBoundLegendSource(MatchState state, string source, string? no = null)
+    internal static bool IsDepartedBoundLegendSource(MatchState state, string source, string? no = null, string? controller = null)
         => ValidBoundLegends(state) && (state.BoundLegends ?? []).Any(binding => binding.LegendObjectId == source
-            && binding.DepartedAtTick is not null && (no is null || no == binding.LegendCardNo));
+            && binding.DepartedAtTick is not null && (no is null || no == binding.LegendCardNo)
+            && (controller is null || binding.PlayerId == controller));
+
+    // 355.9.c / 383.3: once on the chain a skill survives Neeko leaving. The legend ledger is checked against the journal.
+    internal static bool ValidCapturedLegendSource(MatchState state, string id, long generation, string cardNo, string controller)
+        => state.CardObjects.TryGetValue(id, out var source)
+            ? source.ObjectGeneration > generation || source.ObjectGeneration == generation && source.CardNo == cardNo
+            : generation == 0 && IsDepartedBoundLegendSource(state, id, cardNo, controller);
 
     internal static bool DepartedLegendBindingMatches(MatchState state, ObjectBinding source, string no, long revision, long tick,
         string? controller = null)
-        => source.Generation == 0 && revision == 0 && IsDepartedBoundLegendSource(state, source.ObjectId, no)
+        => source.Generation == 0 && revision == 0 && IsDepartedBoundLegendSource(state, source.ObjectId, no, controller)
             && state.BoundLegends!.Any(binding => binding.LegendObjectId == source.ObjectId
-                && (controller is null || binding.PlayerId == controller)
                 && tick >= binding.EnteredAtTick && tick <= binding.DepartedAtTick);
 }

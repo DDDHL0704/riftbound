@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { enabledCandidate } from "../../game/actions";
-import { goesWith, nextStep, toggledCard } from "../../game/cardSteps";
+import { closedTo, nextStep, toggledCard } from "../../game/cardSteps";
 import { playSkip } from "../../game/effectPlay";
 import { namePlayers } from "../../game/players";
 import type { Candidate, Choice, GameObject, Prompt } from "../../game/types";
@@ -77,7 +77,7 @@ export function useCardChoice(prompt: Prompt | null, objects: Record<string, Gam
       confirmOne: min === 0 && /CONFIRMATION|OPTIONAL/.test(String(md.choiceWindow ?? "")) && choices.length === 1,
       skipContinues,
       picked,
-      closed: new Set(choices.map((c) => c.id).filter((id) => !goesWith(id, picked, md.exclusiveChoiceGroups))),
+      closed: closedTo(choices.map((c) => c.id), picked, max, md.exclusiveChoiceGroups),
       toggle: (id: string) => setPicked((cur) => toggledCard(cur, id, max, md.exclusiveChoiceGroups)),
       submit,
     };

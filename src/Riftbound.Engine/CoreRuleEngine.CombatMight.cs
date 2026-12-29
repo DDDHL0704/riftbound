@@ -155,7 +155,8 @@ public sealed partial class CoreRuleEngine
                 && battle.CeasedTokens?.TryGetValue(sourceId, out var token) == true
                 && token.Generation == context.SourceGeneration && token.FactoryCardNo == context.SourceTokenFactoryCardNo;
         return state.CardObjects.TryGetValue(sourceId, out var source) && source.ObjectGeneration >= context.SourceGeneration
-            && (context.Origin is not null || source.ObjectGeneration != context.SourceGeneration || AttachedRuleTextRules.Face(source) == context.CardNo)
+            && (context.Origin is not null || source.ObjectGeneration != context.SourceGeneration
+                || CopyFaceTimeline.HadFace(state, source, context.CardNo))
             && (context.SourceTokenFactoryCardNo is null ? !IsTokenObject(source)
                 : IsTokenObject(source) && (source.TokenFactoryCardNo ?? source.CardNo) == context.SourceTokenFactoryCardNo);
     }

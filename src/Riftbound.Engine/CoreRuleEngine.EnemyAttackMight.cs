@@ -32,9 +32,10 @@ public sealed partial class CoreRuleEngine
     }
 
     private static bool ValidEnemyAttackMightState(MatchState state, FieldTriggerContext context, string sourceId, string controller)
-        => state.Seats.ContainsKey(controller) && state.CardObjects.TryGetValue(sourceId, out var source)
-            && source.ObjectGeneration >= context.SourceGeneration
-            && (source.ObjectGeneration != context.SourceGeneration || source.CardNo == context.CardNo && source.ControllerId == controller)
+        => state.Seats.ContainsKey(controller)
+            && ValidCapturedLegendSource(state, sourceId, context.SourceGeneration, context.CardNo, controller)
+            && (!state.CardObjects.TryGetValue(sourceId, out var source)
+                || source.ObjectGeneration != context.SourceGeneration || source.ControllerId == controller)
             && BattlefieldLocalRules.Battlefield(state, context.BattlefieldId) is not null
             && (context.ReturnFocusPlayerId is null || state.Seats.ContainsKey(context.ReturnFocusPlayerId))
             && context.AffectedUnit is { } affected && affected.ObjectId != sourceId

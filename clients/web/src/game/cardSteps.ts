@@ -23,6 +23,9 @@ export function toggledCard(picked: string[], id: string, max: number, groups?: 
   return picked.length < max && goesWith(id, picked, groups) ? [...picked, id] : picked;
 }
 
+/** The cards that wait until one of those picked is put back. None where a single one is asked for, as another takes its place. */
+export const closedTo = (ids: string[], picked: string[], max: number, groups?: string[][]) => new Set(max === 1 ? [] : ids.filter((id) => !goesWith(id, picked, groups)));
+
 function sameIds(a: Choice[], b: Choice[]) {
   return a.length === b.length && a.every((c, i) => c.id === b[i].id);
 }

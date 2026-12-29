@@ -39,8 +39,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private const string DeclareBattleOptionalCost = "COMBAT_ASSIGNMENT";
     private const string FreeStandbyHideEffectPrefix = "FREE_STANDBY_HIDE:";
     private const string BanishIfDestroyedThisTurnEffectId = "BANISH_IF_DESTROYED_THIS_TURN";
-    private const string RecallToBaseExhaustedIfDestroyedThisTurnEffectId = "RECALL_TO_BASE_EXHAUSTED_IF_DESTROYED_THIS_TURN";
-    private const string PreventNextDamageThisTurnEffectId = "PREVENT_NEXT_DAMAGE_THIS_TURN";
+    private const string RecallToBaseExhaustedIfDestroyedThisTurnEffectId = TemporaryReplacementApplications.NextRecallId;
+    private const string PreventNextDamageThisTurnEffectId = TemporaryReplacementApplications.NextPreventionId;
     private const string PreventSpellAndSkillDamageThisTurnEffectId = "PREVENT_SPELL_AND_SKILL_DAMAGE_THIS_TURN";
     internal const string ExhaustFriendlyUnitOptionalCostPrefix = "EXHAUST_FRIENDLY_UNIT:";
     private const string DestroyFriendlyUnitAdditionalCostPrefix = "DESTROY_FRIENDLY_UNIT:";
@@ -2166,17 +2166,15 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 })], ResolutionResult.BuildSnapshots(waiting), BuildCorePrompts(waiting));
         }
 
-        var stackItemsToAppend = orderedTriggers
-            .Reverse()
-            .Select(trigger => BuildStackItemForOrderedTrigger(state, trigger))
-            .ToArray();
-        var topStackItem = stackItemsToAppend.LastOrDefault();
+        var confirmationOrder = orderedTriggers.Reverse().ToArray();
+        var stackItemsToAppend = confirmationOrder.Select(t => BuildStackItemForOrderedTrigger(state, t)).ToArray();
+        var orderedStack = StackWithOrderedTriggers(state, confirmationOrder, stackItemsToAppend);
+        var topStackItem = orderedStack.LastOrDefault();
         var nextState = state with
         {
             Tick = state.Tick + 1,
             TriggerQueue = [],
-            StackItems = state.StackItems.Where(i => !orderedTriggers.Any(t => t.PermanentPlayStackItemId == i.StackItemId))
-                .Concat(stackItemsToAppend).ToArray(),
+            StackItems = orderedStack,
             PriorityPlayerId = topStackItem?.ControllerId,
             PassedPriorityPlayerIds = [],
             TimingState = state.SpellDuelState.IsActive ? TimingStates.SpellDuelClosed : TimingStates.NeutralClosed
@@ -2259,8 +2257,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
     private static IReadOnlyList<TriggerControllerBlock> BuildApnapTriggerControllerBlocks(MatchState state)
     {
-        return state.TriggerQueue.GroupBy(t => (t.EnqueuedAtTick, Instruction: TriggerInstructionOrder(t)))
-            .OrderBy(g => g.Key.EnqueuedAtTick).ThenBy(g => g.Key.Instruction)
+        return state.TriggerQueue.GroupBy(t => (t.EnqueuedAtTick, t.BeforeDeckSlotId, Instruction: TriggerInstructionOrder(t)))
+            .OrderBy(g => g.Key.EnqueuedAtTick)
+            .ThenBy(g => g.Key.BeforeDeckSlotId is { } id ? state.StackItems.TakeWhile(s => s.StackItemId != id).Count() : int.MaxValue)
+            .ThenBy(g => g.Key.Instruction)
             .SelectMany(moment => BuildApnapTriggerControllerBlocks(state, moment.ToArray(), moment.Key.EnqueuedAtTick, moment.Key.Instruction)).ToArray();
     }
 
@@ -2278,7 +2278,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return OrderTriggerApnapControllerIds(state, triggerIdsByController.Keys)
             .Select(controllerId => new TriggerControllerBlock(
                 controllerId,
-                triggerIdsByController.TryGetValue(controllerId, out var triggerIds) ? triggerIds : [], enqueuedAtTick, instructionOrder))
+                triggerIdsByController.TryGetValue(controllerId, out var triggerIds) ? triggerIds : [], enqueuedAtTick, instructionOrder, triggers[0].BeforeDeckSlotId))
             .ToArray();
     }
 
@@ -2334,6 +2334,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             var last = blocks.LastOrDefault();
             if (last is not null
                 && string.Equals(last.ControllerId, trigger.ControllerId, StringComparison.Ordinal)
+                && last.BeforeDeckSlotId == trigger.BeforeDeckSlotId
                 && last.EnqueuedAtTick == trigger.EnqueuedAtTick && last.InstructionOrder == TriggerInstructionOrder(trigger))
             {
                 blocks[^1] = last with
@@ -2343,7 +2344,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 continue;
             }
 
-            blocks.Add(new TriggerControllerBlock(trigger.ControllerId, [trigger.TriggerId], trigger.EnqueuedAtTick, TriggerInstructionOrder(trigger)));
+            blocks.Add(new TriggerControllerBlock(trigger.ControllerId, [trigger.TriggerId], trigger.EnqueuedAtTick,
+                TriggerInstructionOrder(trigger), trigger.BeforeDeckSlotId));
         }
 
         return blocks;
@@ -2683,7 +2685,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private sealed record TriggerControllerBlock(
         string ControllerId,
         IReadOnlyList<string> TriggerIds,
-        long? EnqueuedAtTick, int InstructionOrder);
+        long? EnqueuedAtTick, int InstructionOrder, string? BeforeDeckSlotId);
 
     private static bool TryReadPayCostPayload(
         GameCommand command,
@@ -3196,7 +3198,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         {
             events.Add(new GameEvent(
                 "BATTLEFIELD_TRIGGER_RESOLVED",
-                $"{intent.PlayerId} 的下一个法术获得皮城学院回响",
+                $"{intent.PlayerId} 的下一个法术获得{EchoCostRules.GrantSourceNames(state, intent.PlayerId)}回响",
                 new Dictionary<string, object?>
                 {
                     ["playerId"] = intent.PlayerId,
@@ -8248,8 +8250,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 out spellshieldTaxTargetObjectIds);
         }
 
-        if (paymentResourceActions.Any(action => IsTapRunePaymentResourceActionId(action))
-            || spellshieldTaxPower == 0 && paymentResourceActions.Count > 0)
+        if (spellshieldTaxPower == 0 && paymentResourceActions.Count > 0)
             return RejectWithCorePrompts(state, "所选目标不需要这些符文付款动作。", ErrorCodes.InvalidTarget);
 
         const string paymentWindow = "ACTIVATE_ABILITY";
@@ -17343,13 +17344,15 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 && string.Equals(entry.Value.BattlefieldObjectId, battlefieldObjectId, StringComparison.Ordinal)
                 && IsObjectOnField(playerZones, entry.Key)
                 && cardObjects.TryGetValue(entry.Key, out var candidate)
-                && SuppressesSameBattlefieldEphemeralTurnStart(candidate.CardNo)
                 && candidate.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
                 && !candidate.IsFaceDown
                 && string.Equals(
                     EffectiveFieldControllerId(playerZones, entry.Key, candidate),
                     turnPlayerId,
-                    StringComparison.Ordinal))
+                    StringComparison.Ordinal)
+                // 719.1：宿主换面后，仍贴附的武装继续提供它取得的文字。
+                && AttachedRuleTextRules.Instances(playerZones, cardObjects, candidate)
+                    .Any(text => SuppressesSameBattlefieldEphemeralTurnStart(text.CardNo)))
             .Select(entry => entry.Key)
             .Any();
     }
@@ -22340,7 +22343,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                                 events.Add(stunReplacementEvent);
                                 continue;
                             }
-                            var appliedStatusEffectId = DamageDoublingApplications.NextEffectId(targetState,
+                            var appliedStatusEffectId = TemporaryReplacementApplications.NextEffectId(targetState,
                                 TemporaryCombatKeywordRules.AppliedEffectId(targetState, statusEffectId));
                             targetState = targetState with
                             {
@@ -24365,7 +24368,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
             foreach (var statusEffectId in statusEffectIds)
             {
-                var appliedStatusEffectId = DamageDoublingApplications.NextEffectId(targetState, statusEffectId);
+                var appliedStatusEffectId = TemporaryReplacementApplications.NextEffectId(targetState, statusEffectId);
                 targetState = targetState with
                 {
                     UntilEndOfTurnEffects = targetState.UntilEndOfTurnEffects
@@ -24980,7 +24983,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         cardObjects[targetObjectId] = targetState with
         {
-            Damage = DamageDoublingApplications.AddMarkedDamage(targetState.Damage, adjustedDamageAmount),
+            Damage = TemporaryReplacementApplications.AddMarkedDamage(targetState.Damage, adjustedDamageAmount),
             DamageMarkedByPlayerIds = adjustedDamageAmount > 0
                 ? (targetState.Damage > 0 ? targetState.DamageMarkedByPlayerIds ?? [] : []).Append(damageControllerId)
                     .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray()

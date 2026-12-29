@@ -86,6 +86,9 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         if (mode is "pay" or "rune")
         {
             await PaySmuggledRecall(game);
+            var cost = Assert.Single(game.Events(), e => e.Event.Kind == "COST_PAID"
+                && Equals(e.Event.Payload.GetValueOrDefault("reason"), "PAID_RECALL"));
+            Assert.Equal(borrowed ? "支付黑默丁格 - 博学家召回费用" : "支付来路不明的武器召回费用", cost.Event.Description);
             if (mode == "rune") Assert.Contains("RECALL-RUNE", game.State.PlayerZones["P1"].RuneDeck);
             Assert.Contains("ALLY", game.State.PlayerZones["P1"].Base);
             Assert.True(game.State.CardObjects["ALLY"].IsExhausted);

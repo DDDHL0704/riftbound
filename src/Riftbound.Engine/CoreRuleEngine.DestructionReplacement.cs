@@ -228,7 +228,8 @@ public sealed partial class CoreRuleEngine
     {
         needsTap = false;
         var host = state.CardObjects[target];
-        if (target != cost && host.AttachedToObjectId != cost
+        var releasesHost = host.EquipmentControl?.Grants.Any(g => g.Source.ObjectId == cost) == true;
+        if (!releasesHost && target != cost && host.AttachedToObjectId != cost
             && (!host.Tags.Contains(CardObjectTags.EquipmentCard)
                 || EquipmentRecallText(state.PlayerZones, state.CardObjects, host) is null)) return true;
         var amounts = EquipmentCosts(state, profile, state.CardObjects[target]);
@@ -287,6 +288,14 @@ public sealed partial class CoreRuleEngine
             {
                 // 只有强制替换必然摧毁穿戴者时，才需继续检查它能否被另一次替换救下。
                 var replacements = Options(cost, out var canPay);
+                if (releasesHost && !canPay && replacements.Count == 0
+                    && CaptureLocalDestructionRecalls(after, zones, cards, locations, [cost], recalls).Count == 0)
+                {
+                    // 406.1：控制来源必然离场时，试付也要先归还装备再检查友方目标。
+                    cards.Remove(cost);
+                    ReturnSourceStolenEquipmentForMissingSources(zones, cards, []);
+                    return cards[target].ControllerId == player;
+                }
                 var forced = replacements.FirstOrDefault(o => !o.Optional && o.DestroyedObjectId == target);
                 if (forced is null || canPay || replacements.Any(o => o.DestroyedObjectId != target)
                     || CaptureLocalDestructionRecalls(after, zones, cards, locations, [cost], recalls).Count > 0
@@ -514,7 +523,7 @@ public sealed partial class CoreRuleEngine
         RecallAttachedGroupToBase(zones, cards, option.Target, player);
         cards[option.Target] = ExhaustForInstruction(zones, cards, current) with { Damage = 0,
             DamageMarkedByPlayerIds = null, IsExhausted = true, IsAttacking = false, IsDefending = false, ControllerId = player,
-            UntilEndOfTurnEffects = option.Kind == "RECALL" ? current.UntilEndOfTurnEffects.Where(e => e != RecallToBaseExhaustedIfDestroyedThisTurnEffectId).ToArray()
+            UntilEndOfTurnEffects = option.Kind == "RECALL" ? TemporaryReplacementApplications.SpendOne(current, RecallToBaseExhaustedIfDestroyedThisTurnEffectId)
                 : current.UntilEndOfTurnEffects };
         events.Add(new("UNIT_RECALLED_TO_BASE", "移除伤害并休眠召回", new Dictionary<string, object?> {
             ["sourceObjectId"] = paidRecall ? ResolutionResult.VisibleObjectIdForViewer(

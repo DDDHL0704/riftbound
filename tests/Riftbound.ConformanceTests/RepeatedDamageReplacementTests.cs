@@ -42,6 +42,39 @@ public sealed class RepeatedDamageReplacementTests
         await game.Replay();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SeparateNextDamagePreventionsSurviveUntilSeparateHits(bool echo)
+    {
+        const string shield = "SFD·194/221";
+        var state = Put(Put(Position(), "RAY3", "OGN·009/298", "P1", "HAND"), "SHIELD1", shield, "P1", "HAND");
+        var game = new Driver(echo
+            ? state with { UntilEndOfTurnEffects = [EchoCostRules.GrantPrefix + "P1"] }
+            : Put(state, "SHIELD2", shield, "P1", "HAND"));
+        if (echo)
+        {
+            await game.Act("P1", new PlayCardCommand("SHIELD1", shield, ["ENEMY"],
+                OptionalCosts: ["ECHO"], RepeatChoices: [new("", ["ENEMY"])]));
+            await game.Top();
+        }
+        else
+        {
+            await Cast(game, "SHIELD1", shield);
+            await Cast(game, "SHIELD2", shield);
+        }
+
+        await game.ColdCheckpoint();
+        await Cast(game, "RAY1", "OGN·009/298");
+        Assert.Equal(0, game.State.CardObjects["ENEMY"].Damage);
+        await game.ColdCheckpoint();
+        await Cast(game, "RAY2", "OGN·009/298");
+        Assert.Equal(0, game.State.CardObjects["ENEMY"].Damage);
+        await Cast(game, "RAY3", "OGN·009/298");
+        Assert.Equal(3, game.State.CardObjects["ENEMY"].Damage);
+        await game.Replay();
+    }
+
     [Fact]
     public async Task TurnEndClearsEveryApplication()
     {

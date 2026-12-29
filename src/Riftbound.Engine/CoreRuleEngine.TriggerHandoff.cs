@@ -59,16 +59,85 @@ public sealed partial class CoreRuleEngine
             && TemperedTargets(state, tempered.ControllerId).Length == 0;
     }
 
+    private static string? DeckSlotAtInstruction(GameEvent ev, IReadOnlyList<StackItemState> slots)
+    {
+        if (ev.Kind == "STACK_ITEM_PENDING" && ev.Payload.GetValueOrDefault("stackItemId") is string id
+            && slots.Any(s => s.DeckPlayPendingCard is not null && s.StackItemId == id)) return id;
+        if (ev.Kind == "CARD_BANISHED" && ev.Payload.ContainsKey("observationHash"))
+            return slots.FirstOrDefault(s => s.ObservedDeckPlay is not null
+                && Equals(s.SourceObjectId, ev.Payload.GetValueOrDefault("targetObjectId")))?.StackItemId;
+        return null;
+    }
+
+    // CN 337.1.b / 383.3.d：按产生技能的指令定位，补记触发的先后不能拆开同一次摧毁。
+    private static ResolutionResult BindDeckConfirmationOrder(MatchState before, ResolutionResult result)
+    {
+        var state = result.State;
+        if (!result.Accepted || state.TriggerQueue.Count == 0) return result;
+        var slots = state.StackItems.Where(s => (s.DeckPlayPendingCard is not null || s.ObservedDeckPlay is not null)
+            && !before.StackItems.Any(b => b.StackItemId == s.StackItemId)).ToArray();
+        if (slots.Length == 0) return result;
+
+        var boundaries = new Dictionary<string, string>();
+        var deaths = state.TriggerQueue.Where(t => t.TriggeredByEventKind == TriggerTimings.UnitDestroyed)
+            .ToLookup(RemovedObjectId);
+        string? next = null;
+        foreach (var ev in result.Events.Reverse())
+        {
+            next = DeckSlotAtInstruction(ev, slots) ?? next;
+            if (next is null) continue;
+            if (ev.Kind == "UNIT_DESTROYED" && ev.Payload.GetValueOrDefault("targetObjectId") is string destroyed)
+                foreach (var trigger in deaths[destroyed]) boundaries[trigger.TriggerId] = next;
+            if (ev.Kind == "TRIGGER_QUEUED" && ev.Payload.GetValueOrDefault("triggerId") is string triggerId)
+                boundaries.TryAdd(triggerId, next);
+        }
+        var queue = state.TriggerQueue.Select(t =>
+        {
+            if (!IsImmediateTrigger(t) || t.BeforeDeckSlotId is not null) return t;
+            var slot = before.TriggerQueue.Any(b => b.TriggerId == t.TriggerId) ? slots[0].StackItemId
+                : boundaries.GetValueOrDefault(t.TriggerId);
+            return slot is null ? t : t with { BeforeDeckSlotId = slot };
+        }).ToArray();
+        // 无需选择也要占据原链位，否则后打出的法术反而在该技能之后结算。
+        return result with { State = state with { TriggerQueue = queue } };
+    }
+
+    private static StackItemState[] StackWithOrderedTriggers(MatchState state, IReadOnlyList<TriggerQueueItemState> triggers,
+        StackItemState[] inConfirmationOrder)
+    {
+        var stack = state.StackItems.Where(i => !triggers.Any(t => t.PermanentPlayStackItemId == i.StackItemId)).ToList();
+        for (var i = 0; i < triggers.Count; i++)
+        {
+            if (triggers[i].BeforeDeckSlotId is { } id)
+                stack.Insert(stack.FindIndex(s => s.StackItemId == id), inConfirmationOrder[i]);
+            else stack.Add(inConfirmationOrder[i]);
+        }
+        return stack.ToArray();
+    }
+
     private static ResolutionResult PublishPendingTriggers(ResolutionResult result)
     {
         // 自动步骤也可能回收。普通命令在衍生物消失前已取走来源，这里只消费尚未处理的事件。
         result = QueueRecycledCardBoons(result);
         var state = result.State;
         if (!result.Accepted || state.Status != MatchStatuses.InProgress
-            || HasObservedConfirmationBeforeTriggers(state)
             || state.PendingPayment is not null || state.PendingHandChoice is not null
-            || state.PendingCardChoice is not null || state.PendingEffectPlay is not null)
-            return result;
+            || state.PendingCardChoice is not null) return result;
+
+        // The chain slot owns the continuation until it is the first unconfirmed item, including between repeated plays.
+        if (state.PendingEffectPlay is { Parent.DeckPlaySequence: { ParentCompleted: true } sequence } play)
+        {
+            var slot = state.StackItems.FirstOrDefault(s => s.DeckPlayPendingCard is { } card
+                && card.ParentStackItemId == play.Parent.StackItemId && card.OrderIndex == sequence.PlayIndex);
+            if (slot is not null && (state.TriggerQueue.Any(t => t.BeforeDeckSlotId is not null)
+                || state.StackItems.TakeWhile(s => s.StackItemId != slot.StackItemId).Any(NeedsTriggerConfirmation)))
+            {
+                state = state with { PendingEffectPlay = null, StackItems = state.StackItems.Select(s =>
+                    s.StackItemId == slot.StackItemId ? s with { DeckPlayConfirmationParent = play.Parent } : s).ToArray() };
+                result = result with { State = state };
+            }
+        }
+        if (state.PendingEffectPlay is not null || HasObservedConfirmationBeforeTriggers(state)) return result;
 
         var pending = state.TriggerQueue.Where(IsImmediateTrigger).ToArray();
         if (pending.Length == 0) return result;
@@ -93,10 +162,11 @@ public sealed partial class CoreRuleEngine
                 admitted = blocks.Select(b => byId[b.TriggerIds[0]]).ToArray();
             }
             var items = admitted.Select(t => BuildStackItemForOrderedTrigger(state, t)).ToArray();
-            var item = items[^1];
+            var stack = StackWithOrderedTriggers(state, admitted, items);
+            var item = stack[^1];
             state = state with {
                 TriggerQueue = state.TriggerQueue.Where(t => !IsImmediateTrigger(t)).ToArray(),
-                StackItems = state.StackItems.Where(i => !admitted.Any(t => t.PermanentPlayStackItemId == i.StackItemId)).Concat(items).ToArray(),
+                StackItems = stack,
                 PriorityPlayerId = item.ControllerId, ActivePlayerId = item.ControllerId,
                 FocusPlayerId = null, PassedPriorityPlayerIds = [],
                 TimingState = state.SpellDuelState.IsActive ? TimingStates.SpellDuelClosed : TimingStates.NeutralClosed

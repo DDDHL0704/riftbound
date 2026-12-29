@@ -66,6 +66,9 @@ public sealed class RepeatChoicePromptTests
         Assert.Equal(wards, Assert.Single(quote.Cost!.Adjustments, a => a.Label == "法盾费用").Power);
         var power = game.State.RunePools["P1"].TotalPower;
         await game.Act("P1", command);
+        if (name.EndsWith(Gate, StringComparison.Ordinal))
+            Assert.Equal("P1 的下一个法术获得预时之门回响", Assert.Single(game.Events(),
+                e => e.Event.Kind == "BATTLEFIELD_TRIGGER_RESOLVED").Event.Description);
         Assert.Equal(quote.Cost.GenericPower + quote.Cost.PowerByTrait.Values.Sum(), power - game.State.RunePools["P1"].TotalPower);
         await game.Top();
 
@@ -148,6 +151,31 @@ public sealed class RepeatChoicePromptTests
         await game.Top();
         Assert.Equal(2, game.State.CardObjects["ALLY"].UntilEndOfTurnPowerModifier);
         Assert.Equal(2, game.State.CardObjects["SYNDRA"].UntilEndOfTurnPowerModifier);
+    }
+
+    [Fact]
+    public async Task EachAttachedCopyOfTheShowdownTextOffersItsOwnOneUseEcho()
+    {
+        const string card = "SFD·034/221";
+        var state = Put((await Position(card)).State, "SYNDRA", "UNL-146/219", "P1", "BASE");
+        var game = new Driver(Put(state, "SONG", "SFD·059/221", "P1", "BASE"));
+        await game.Act("P1", new AssembleEquipmentCommand("SONG", "SYNDRA", ["ASSEMBLE_GREEN"]));
+        await game.Top();
+        Assert.Equal("SYNDRA", game.State.CardObjects["SONG"].AttachedToObjectId);
+        await game.Act("P1", new MoveUnitCommand("SYNDRA", "BASE", "BATTLEFIELD:OTHER", []));
+        var costs = Assert.IsAssignableFrom<IReadOnlyList<string>>(Row(game)["repeatCostChoiceIds"]).ToArray();
+        Assert.Equal(new[] { "ECHO", "ECHO:SOURCE:SYNDRA", "ECHO:SOURCE:SYNDRA:2" }, costs);
+        SpellRepeatChoice[] repeats = [new("", ["SYNDRA"]), new("", ["ALLY"])];
+        await Reject(game.State, "P1", new PlayCardCommand("UNIT", card, ["ALLY"],
+            OptionalCosts: [costs[2], costs[2]], RepeatChoices: repeats));
+        var pool = game.State.RunePools["P1"];
+        await game.PlayQuoted("P1", new("UNIT", card, ["ALLY"], OptionalCosts: costs[1..], RepeatChoices: repeats));
+        Assert.Equal(pool.Mana - 6, game.State.RunePools["P1"].Mana);
+        Assert.Equal(pool.TotalPower - 2, game.State.RunePools["P1"].TotalPower);
+        await game.Top();
+        Assert.Equal(4, game.State.CardObjects["ALLY"].UntilEndOfTurnPowerModifier);
+        Assert.Equal(2, game.State.CardObjects["SYNDRA"].UntilEndOfTurnPowerModifier);
+        await game.Replay();
     }
 
     [Fact]

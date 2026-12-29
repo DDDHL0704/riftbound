@@ -14,7 +14,7 @@ public sealed partial class CoreRuleEngine
     {
         var prevention = TemporaryUnitEffectRules.PreventionBudgets(target).Length
             + (target.UntilEndOfTurnEffects.Contains(PreventNextDamageThisTurnEffectId) ? 1 : 0);
-        return prevention > 1 || prevention > 0 && DamageDoublingApplications.Count(target) > 0;
+        return prevention > 1 || prevention > 0 && TemporaryReplacementApplications.Doublers(target) > 0;
     }
 
     private static string[] CombatDamageOrderTargets(MatchState state, BattleState battle)

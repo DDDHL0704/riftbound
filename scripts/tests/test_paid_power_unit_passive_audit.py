@@ -136,6 +136,14 @@ class PaidPowerUnitPassiveAuditTests(unittest.TestCase):
                      'ReadCurrentCounterOnly(state, out var payload)')
         self.assertEqual('missing', self.outcome())
 
+    def test_payment_must_apply_the_recorded_resource_differences(self):
+        for snippet in ('ApplyResourceSteps(committed, steps)',
+                        'committed[key] = ApplyRuleChoiceResourceDifference(committed[key], before[key], after[key], key)'):
+            with self.subTest(snippet=snippet):
+                self.replace('CoreRuleEngine.RuleChoiceCommits.cs', snippet, 'SkipChanges()')
+                self.assertEqual('missing', self.outcome())
+                self.replace('CoreRuleEngine.RuleChoiceCommits.cs', 'SkipChanges()', snippet)
+
     def test_paused_resource_commits_cannot_narrow_the_counter_to_wallet_precision(self):
         self.replace('CoreRuleEngine.RuleChoiceCommits.cs',
                      'path.EndsWith(".paidPowerThisTurn", StringComparison.Ordinal)',

@@ -62,3 +62,38 @@ test("what the server says a unit deals goes before its might", () => {
   const { me, opp, forecast } = might([attacks(5, { combatDamage: 0 })], [defends(2, { combatDamage: 2 })]);
   assert.deepEqual([me, opp, forecast.wiped], [0, 2, { me: false, opp: false }]);
 });
+
+test("what a unit is spared, or takes twice, counts in what kills it", () => {
+  const NEXT = "PREVENT_NEXT_DAMAGE_THIS_TURN";
+  const TWICE = "DAMAGE_RECEIVED_DOUBLED_THIS_TURN";
+  const spared = (points, tick = 1) => `DAMAGE_PREVENTION_THIS_TURN:${tick}:0:0:${points}`;
+  /** Whether a side hit by so much damage is wiped out; null where the page does not say. */
+  const falls = (damage, ...units) => {
+    const { forecast } = might([attacks(99, { combatDamage: damage })], units.map(([power, ...untilEndOfTurnEffects]) => defends(power, { untilEndOfTurnEffects })));
+    if (forecast) assert.equal(forecast.holder, forecast.wiped.opp ? "me" : "opp");
+    return forecast && forecast.wiped.opp;
+  };
+  assert.equal(falls(4, [3]), true);
+  // 反击风暴: none of the next damage, however many times over.
+  assert.equal(falls(4, [3, NEXT]), false);
+  assert.equal(falls(40, [3, NEXT, `${NEXT}:2`, `${NEXT}:3`]), false);
+  // 忍法！气合盾: so many points of it, those of several added up.
+  assert.deepEqual([falls(9, [3, spared(7)]), falls(10, [3, spared(7)])], [false, true]);
+  assert.deepEqual([falls(11, [3, spared(7), spared(2, 5)]), falls(12, [3, spared(7), spared(2, 5)])], [false, true]);
+  // 莲花陷阱: half is enough, the odd point rounded up, once for each.
+  assert.deepEqual([falls(2, [5, TWICE]), falls(3, [5, TWICE])], [false, true]);
+  assert.deepEqual([falls(1, [5, TWICE, `${TWICE}:2`]), falls(2, [5, TWICE, `${TWICE}:2`])], [false, true]);
+  // Each unit by its own.
+  assert.deepEqual([falls(4, [5, TWICE], [2]), falls(5, [5, TWICE], [2])], [false, true]);
+
+  // Points spared and damage doubled: its controller settles which goes first, so there is nothing to say yet.
+  assert.equal(falls(9, [3, spared(7), TWICE]), null);
+  // With all of it warded off, whichever goes first leaves the unit alive. So does another unit that takes none.
+  assert.equal(falls(9, [3, NEXT, spared(7), TWICE]), false);
+  assert.equal(falls(9, [3, spared(7), TWICE], [3, NEXT]), false);
+});
+
+test("a unit without might still needs one point", () => {
+  const { forecast } = might([attacks(3)], [defends(3), defends(0)]);
+  assert.equal(forecast.wiped.opp, false);
+});
