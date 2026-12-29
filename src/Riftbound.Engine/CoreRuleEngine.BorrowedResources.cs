@@ -16,12 +16,6 @@ public sealed partial class CoreRuleEngine
                         cost[DestroyFriendlyPermanentAdditionalCostPrefix.Length..], spec.GeneratedPower, BorrowedExhaustRules.Effect));
     }
 
-    internal static bool TryBorrowedConversionMaximum(MatchState state, string player, CardObjectState source,
-        BorrowedExhaustSpec spec, out int maximum)
-        => ResourceQuantityRules.TryConversionMaximum(state.RunePools.GetValueOrDefault(player, RunePool.Empty),
-            spec.Conversion == "MANA_TO_POWER", ManaPurposeForActivatedAbility(state, source.ObjectId),
-            out maximum, state);
-
     private static BorrowedExhaustSpec EffectiveBorrowedResourceSpec(MatchState state, string player,
         CardObjectState source, BorrowedExhaustSpec spec)
         => !spec.EffectRequiresEncouraged || EncourageActive(state, player, source.ObjectId) ? spec
@@ -53,7 +47,7 @@ public sealed partial class CoreRuleEngine
         if (spec.Conversion.Length > 0)
         {
             var context = state with { CardObjects = cards, PlayerZones = zones, RunePools = payment.RunePools };
-            if (!TryBorrowedConversionMaximum(context, intent.PlayerId, source, spec, out var maximum))
+            if (!ResourceQuantityRules.TryConversionMaximum(pool, spec.Conversion == "MANA_TO_POWER", out var maximum, context))
                 return RejectWithCorePrompts(state, "资源数量超出支持范围。", ErrorCodes.UnsupportedCardBehavior);
             var choice = extraCosts.SingleOrDefault(id => id.StartsWith(BorrowedExhaustRules.ConversionChoicePrefix, StringComparison.Ordinal)) ?? "";
             if (choice == BorrowedExhaustRules.ConversionChoicePrefix + ResourceQuantityRules.ChooseAmountSuffix)
@@ -70,7 +64,7 @@ public sealed partial class CoreRuleEngine
                 return RejectWithCorePrompts(state, "请选择可支付且不会溢出的资源转换数量。", ErrorCodes.InvalidTarget);
             if (spec.Conversion == "MANA_TO_POWER")
             {
-                pool = PaymentCostRules.SpendMana(pool, converted, ManaPurposeForActivatedAbility(context, source.ObjectId), context);
+                pool = PaymentCostRules.SpendMana(pool, converted, ManaPaymentPurpose.Other, context);
                 power = converted;
             }
             else

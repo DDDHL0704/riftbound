@@ -397,7 +397,7 @@ public sealed class TapRuneWhilePayingTests
     }
 
     [Fact]
-    public async Task BorrowedSteleCanFundTheAltarWithRenektonsUnitMana()
+    public async Task BorrowedSteleCannotFundTheAltarWithRenektonsUnitMana()
     {
         var state = Put(Create("UNL-206/219"), "LEGEND", "VEN·141", "P1", "LEGEND");
         state = Put(Put(state, "STELE", P4ActivatedAbilityCatalog.AncientSteleCardNo, "P1", "BASE"),
@@ -409,11 +409,22 @@ public sealed class TapRuneWhilePayingTests
         await FightAtAltar(game);
         var pool = game.State.RunePools["P1"];
         Assert.Equal((0, 2, 1), (pool.Mana, pool.UnitPlayOrUnitAbilityOnlyMana, pool.TotalPower));
-        await Choose(game, "RESOURCE:HEIMER:", ":BORROWED_CONVERSION:2");
-        await Choose(game, "ALTAR:ALLY:BF");
-        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Base);
-        Assert.Equal(0, game.State.RunePools["P1"].UnitPlayOrUnitAbilityOnlyMana);
-        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
+    public async Task BorrowingOrnnDoesNotProvideTheMissingPowerForTheAltar()
+    {
+        var state = Put(Create("UNL-206/219"), "LEGEND", "SFD·189/221", "P1", "LEGEND");
+        state = Put(Put(state, "STELE", P4ActivatedAbilityCatalog.AncientSteleCardNo, "P1", "BASE"),
+            "HEIMER", "OGN·111/298", "P1", "BASE");
+        var game = AltarBattle(state, new(0, 2));
+        await FightAtAltar(game);
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Equal(2, game.State.RunePools["P1"].TotalPower);
         await game.ColdCheckpoint();
     }
 

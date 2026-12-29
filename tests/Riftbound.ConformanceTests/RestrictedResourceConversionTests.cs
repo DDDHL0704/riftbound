@@ -44,6 +44,12 @@ public sealed class RestrictedResourceConversionTests
         {
             await game.Act("P1", new LegendActCommand("LEGEND", spellResource
                 ? LegendActionAbilityCatalog.KaisaLegendAbilityId : LegendActionAbilityCatalog.OrnnLegendAbilityId, [], []));
+            if (!during)
+            {
+                var row = Assert.Single(CommonCostTests.Requirements(game), r => Equals(r["sourceObjectId"], "GEAR"));
+                Assert.Equal(0, row["availablePower"]);
+                Assert.Equal(0, row["availablePowerWithPaymentResources"]);
+            }
             if (during) { await game.Act("P1", new PlayCardCommand("CARD", "OGN·268/298", ["FIELD"])); await game.Top(); }
             var choice = P4ActivatedAbilityCatalog.HextechAnomalyConversionOptionalCostPrefix + "1";
             var resourceChoice = $"RESOURCE:GEAR:{P4ActivatedAbilityCatalog.HextechAnomalyResourceAbilityId}:{choice}";
