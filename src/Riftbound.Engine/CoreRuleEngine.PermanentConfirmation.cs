@@ -42,6 +42,8 @@ public sealed partial class CoreRuleEngine
     private static ResolutionResult ConfirmPlayedPermanent(MatchState before, MatchState paid,
         PlayerIntent intent, IReadOnlyList<GameEvent> playEvents)
     {
+        if (paid.PendingEffectPlay is { SourceZone: "GRAVEYARD" or "BANISHED", Parent.EffectPlayCompleted: true })
+            paid = paid with { PendingEffectPlay = null };
         var confirmation = ResolvePassPriority(paid with { Tick = before.Tick }, intent, confirmPermanent: true);
         var events = playEvents.Where(e => e.Kind != "STACK_ITEM_ADDED").Concat(confirmation.Events).ToArray();
         return confirmation with { Events = events };

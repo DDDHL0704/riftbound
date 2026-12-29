@@ -154,6 +154,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 return ValueTask.FromResult(result);
             if (result.Accepted && result.State.RunePools.Values.Any(pool => !pool.HasSupportedAmounts))
                 return ValueTask.FromResult(RejectWithCorePrompts(state, "资源数量超出服务端支持范围，未执行此行动。", ErrorCodes.UnsupportedCardBehavior));
+            result = ConfirmPendingDiscardPlays(result);
             var completed = CollectStandbyCapacityCleanup(CollectResolutionEffects(state, RecordContests(state, result, intent.PlayerId)));
             // Each stage's newly produced events are collected once before the
             // next stage can run. A resulting chain/choice suspends settlement.

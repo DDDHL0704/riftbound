@@ -4947,6 +4947,7 @@ public static partial class MatchRecoveryValidator
             if (!CoreRuleEngine.ValidEndAbility(state, deckItem)) errors.Add("invalid end-step ability");
             if (!CoreRuleEngine.ValidDestroyDeckPlayContext(state, deckItem)) errors.Add("invalid destroy deck play context");
             if (!CoreRuleEngine.ValidDeckPlaySequence(state, deckItem)) errors.Add("invalid deck play sequence");
+            if (!CoreRuleEngine.ValidPendingPermanent(state, deckItem)) errors.Add("invalid pending permanent play");
             if (!CoreRuleEngine.ValidDeckPlayPendingCard(state, deckItem)) errors.Add("invalid deck pending card");
             if (!CoreRuleEngine.ValidDeckPlayReflexive(state, deckItem)) errors.Add("invalid deck play reflexive ability");
         }

@@ -29,7 +29,7 @@ public sealed partial class CoreRuleEngine
                 || behavior.AllowsAmbushToEnemyOccupiedBattlefield));
     }
 
-    private static CardBehaviorDefinition AmbushTimingBehavior(MatchState state, string player,
+    internal static CardBehaviorDefinition AmbushTimingBehavior(MatchState state, string player,
         CardBehaviorDefinition behavior, string destination, IReadOnlyList<string>? destroyedCosts = null)
         => AmbushLocationAllowed(state, player, behavior, destination, destroyedCosts)
             ? behavior with { CanPlayDuringPriority = true, CanPlayDuringSpellDuel = true } : behavior;
@@ -38,11 +38,10 @@ public sealed partial class CoreRuleEngine
         CardBehaviorDefinition behavior)
     {
         if (!behavior.PlaysSourceToBaseAsUnit || !AmbushInteractionSpecRules.HasAmbush(behavior.CardNo)) return behavior;
-        // CN 822.1.b: only a destination allowed by this play can grant Reaction and its tax.
-        var destinations = state.PendingEffectPlay is null
-            ? state.CardObjects.Values.Where(IsBattlefieldCardObject).Select(field => "BATTLEFIELD:" + field.ObjectId)
-            : EffectPlayDestinations(state, player, behavior);
-        return destinations.Any(destination => AmbushLocationAllowed(state, player, behavior, destination))
+        // An effect already grants timing. Price Ambush separately at each allowed destination (CN 822.1.b).
+        if (state.PendingEffectPlay is not null) return behavior;
+        return state.CardObjects.Values.Any(field => IsBattlefieldCardObject(field)
+            && AmbushLocationAllowed(state, player, behavior, "BATTLEFIELD:" + field.ObjectId))
             ? behavior with { CanPlayDuringPriority = true, CanPlayDuringSpellDuel = true } : behavior;
     }
 
