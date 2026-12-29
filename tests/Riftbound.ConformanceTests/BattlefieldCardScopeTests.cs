@@ -17,14 +17,14 @@ public sealed class BattlefieldCardScopeTests
         var state = Put(Create(field), "RUNE", "UNL-R01", "P1", "BASE");
         state = Put(state, "P2-RUNE", "UNL-R02", "P2", "BASE");
         state = Put(state, "GUARD", "OGN·219/298", other, "BATTLEFIELD", "OTHER");
-        state = Put(state, "HIDDEN", "RAD·103/167", other, "HAND");
+        state = Put(state, "FACE-DOWN-CARD", "RAD·103/167", other, "HAND");
         state = state with {
             ActivePlayerId = other, TurnPlayerId = other,
             CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
                 ["BF"] = state.CardObjects["BF"] with { ControllerId = null },
                 ["OTHER"] = state.CardObjects["OTHER"] with { ControllerId = other } } };
         var hidden = await Act(state, other,
-            new HideCardCommand("HIDDEN", "RAD·103/167", "BATTLEFIELD:OTHER", ["STANDBY_A"]));
+            new HideCardCommand("FACE-DOWN-CARD", "RAD·103/167", "BATTLEFIELD:OTHER", ["STANDBY_A"]));
         state = controller is null ? hidden.State : Place(hidden.State, "ENEMY", controller, "BATTLEFIELD", "BF");
         return state with {
             ActivePlayerId = "P1", TurnPlayerId = "P1",
@@ -114,17 +114,17 @@ public sealed class BattlefieldCardScopeTests
         Assert.Equal(["ALLY", "GUARD", "KAISA", "LOOSE"], after.PlayerZones["P1"].Hand.Order());
         Assert.Equal(["ENEMY", "GEAR"], after.PlayerZones["P2"].Hand.Order());
         Assert.Null(after.CardObjects["GEAR"].AttachedToObjectId);
-        foreach (var id in new[] { "RUNE", "P2-RUNE", "BF", "OTHER", "HIDDEN" })
+        foreach (var id in new[] { "RUNE", "P2-RUNE", "BF", "OTHER", "FACE-DOWN-CARD" })
         {
             Assert.Equal(played.State.ObjectLocations[id], after.ObjectLocations[id]);
             Assert.Equal(played.State.CardObjects[id].ControllerId, after.CardObjects[id].ControllerId);
         }
-        Assert.True(StandbyRules.ValidPlacement(after, after.CardObjects["HIDDEN"]));
+        Assert.True(StandbyRules.ValidPlacement(after, after.CardObjects["FACE-DOWN-CARD"]));
         Assert.Contains("BF", after.PlayerZones["P1"].Battlefields);
         Assert.Contains("OTHER", after.PlayerZones["P2"].Battlefields);
         var cleanup = await Top(after);
         Assert.Null(cleanup.State.CardObjects["OTHER"].ControllerId);
-        Assert.Contains("HIDDEN", cleanup.State.PlayerZones["P1"].Graveyard);
+        Assert.Contains("FACE-DOWN-CARD", cleanup.State.PlayerZones["P1"].Graveyard);
     }
 
     private static string[] ReturnedIds(ResolutionResult result) =>
@@ -151,7 +151,7 @@ public sealed class BattlefieldCardScopeTests
         state = Put(state, "CARD", no, "P1", "HAND");
         var play = Assert.Single(ResolutionResult.BuildPrompts(state)["P1"].Candidates!, c => c.Action == CommandTypes.PlayCard);
         Assert.Equal(["ENEMY", "GEAR", "GUARD", "LOOSE"], play.Targets!.Select(c => c.Id).Order());
-        foreach (var id in new[] { "BF", "OTHER", "ALLY", "RUNE", "HIDDEN" })
+        foreach (var id in new[] { "BF", "OTHER", "ALLY", "RUNE", "FACE-DOWN-CARD" })
             await Reject(state, "P1", new PlayCardCommand("CARD", no, [id]));
         foreach (var id in new[] { "ENEMY", "GEAR", "LOOSE" })
         {
@@ -216,7 +216,7 @@ public sealed class BattlefieldCardScopeTests
         Assert.True(CardBehaviorRegistry.TryGetByCardNo(no, out var behavior));
         Assert.Equal(["SHOWCASE:ALLY", "SHOWCASE:GEAR", "SHOWCASE:GUARD", "SHOWCASE:HELD"],
             CoreRuleEngine.ShowcaseChoices(state, "P1", "CARD", behavior));
-        foreach (var id in new[] { "BF", "OTHER", "RUNE", "HIDDEN" })
+        foreach (var id in new[] { "BF", "OTHER", "RUNE", "FACE-DOWN-CARD" })
             await Reject(state, "P1", new PlayCardCommand("CARD", no, [], OptionalCosts: ["SHOWCASE:" + id]));
     }
 
@@ -341,7 +341,7 @@ public sealed class BattlefieldCardScopeTests
     public async Task StandDefiantCannotChooseEquipmentOrStandbyOnItsBattlefield()
     {
         var state = Put(Arm(await Position(other: "P1"), "GUARD"), "CARD", "SFD·001/221", "P1", "HAND");
-        foreach (var id in new[] { "GEAR", "HIDDEN", "OTHER" })
+        foreach (var id in new[] { "GEAR", "FACE-DOWN-CARD", "OTHER" })
             await Reject(state, "P1", new PlayCardCommand("CARD", "SFD·001/221", [id]));
         await Act(state, "P1", new PlayCardCommand("CARD", "SFD·001/221", ["GUARD"]));
     }
