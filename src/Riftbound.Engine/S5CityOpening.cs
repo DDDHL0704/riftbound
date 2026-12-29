@@ -82,6 +82,8 @@ public static class CityOpeningRules
     // 403.5, 403.9 and 403.10 lock the first game, the game after a
     // skipped first game and a draw rematch to their existing configuration.
     internal static bool MaySideboardInSeries(MatchState state) => state.SeriesState is { Games.Count: > 1 } series
+        // The S5 trial permits sideboarding only in games two and three, even after an earlier draw.
+        && (!Enabled(state) || series.BestOf != 3 || series.Games.Count <= 3)
         && series.Games[^2].WinnerPlayerId is not null && !(series.Games.Count == 2 && series.Games[0].Skipped);
 
     // CN tournament 403.3–4, 401.2.a and 601.1: only equal-size main/sideboard

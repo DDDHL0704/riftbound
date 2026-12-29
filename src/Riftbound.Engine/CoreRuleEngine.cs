@@ -16201,7 +16201,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     resolvedDestroyedUnitOwnerIds),
                 Status = stackResolution.WinnerPlayerId is null ? state.Status : MatchStatuses.Finished,
                 WinnerPlayerId = stackResolution.WinnerPlayerId ?? state.WinnerPlayerId,
+                // CN 738 inserts each newly generated turn immediately after the current one.
                 ExtraTurnPlayerId = stackResolution.ExtraTurnPlayerId ?? state.ExtraTurnPlayerId,
+                ExtraTurnTail = stackResolution.ExtraTurnPlayerId is not null && state.ExtraTurnPlayerId is { } head
+                    ? [head, .. state.ExtraTurnTail ?? []] : state.ExtraTurnTail,
                 FocusPlayerId = nextFocusPlayerId,
                 PassedFocusPlayerIds = returnsToSpellDuel ? [] : state.PassedFocusPlayerIds
             };
@@ -17002,10 +17005,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
     private static ResolutionResult CompleteTurnEnd(MatchState state, PlayerIntent intent, bool advanceTick)
     {
-        var nextPlayerId = !string.IsNullOrWhiteSpace(state.ExtraTurnPlayerId)
-            && state.Seats.ContainsKey(state.ExtraTurnPlayerId)
-            ? state.ExtraTurnPlayerId
-            : NextPlayerId(state);
+        // CN 737 preserves the original successor even if another player takes the extra turn.
+        var regular = state.ResumeTurnPlayerId ?? NextPlayerId(state);
+        var nextPlayerId = state.ExtraTurnPlayerId ?? regular;
         var turnEndCardObjectsBeforeCleanup = state.CardObjects.ToDictionary(
             entry => entry.Key,
             entry => entry.Value,
@@ -17052,7 +17054,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             UntilEndOfTurnEffects = cleanupResult.UntilEndOfTurnEffects,
             DestroyedUnitOwnerIdsThisTurn = [],
             PlayerCardsPlayedThisTurn = new Dictionary<string, int>(StringComparer.Ordinal),
-            ExtraTurnPlayerId = null,
+            ExtraTurnPlayerId = state.ExtraTurnTail?.FirstOrDefault(),
+            ExtraTurnTail = state.ExtraTurnTail is { Count: > 1 } tail ? tail.Skip(1).ToArray() : null,
+            ResumeTurnPlayerId = state.ExtraTurnPlayerId is not null && (state.ResumeTurnPlayerId is not null
+                || nextPlayerId != state.TurnPlayerId) ? regular : null,
             TriggerQueue = state.TriggerQueue
                 .Where(trigger => !IsJhinMovementResourceTrigger(trigger))
                 .Concat(stateBasedCleanup.TriggerQueue)
@@ -18742,7 +18747,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 && CardObjectHasTag(state.CardObjects, targetObjectId, CardObjectTags.UnitCard));
     }
 
-    private static bool IsStackItemTargetIndex(string targetScope, int targetIndex)
+    internal static bool IsStackItemTargetIndex(string targetScope, int targetIndex)
     {
         return string.Equals(targetScope, CardTargetScopes.StackSpell, StringComparison.Ordinal)
             ? targetIndex == 0
@@ -29119,24 +29124,22 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             drawResult.RngCursor);
     }
 
+    private static void AddBurnoutEvents(List<GameEvent> events, MatchState state, string player,
+        BurnoutResult burnout, int index, string? message = null)
+    {
+        events.Add(new("BURNOUT_APPLIED", message ?? $"{player} 执行燃尽", new Dictionary<string, object?> {
+            ["playerId"] = player, ["scoredPlayerId"] = burnout.ScoredPlayerId,
+            ["scoredPlayerScore"] = burnout.ScoredPlayerScore, ["burnoutIndex"] = index }));
+        // CN 432.3.b: use the prevention recorded for this attempt, not the current field.
+        if (burnout.PreventingPointSources.Count > 0)
+            events.Add(PointGainPreventedEvent(state, burnout.ScoredPlayerId, 1, "BURNOUT", null, burnout.PreventingPointSources));
+    }
+
     private static IReadOnlyList<GameEvent> BuildCardDrawEvents(string playerId, DrawResult drawResult, MatchState state)
     {
         var events = new List<GameEvent>();
         foreach (var (burnout, index) in drawResult.Burnouts.Select((burnout, index) => (burnout, index)))
-        {
-            events.Add(new GameEvent(
-                "BURNOUT_APPLIED",
-                $"{playerId} 执行燃尽",
-                new Dictionary<string, object?>
-                {
-                    ["playerId"] = playerId,
-                    ["scoredPlayerId"] = burnout.ScoredPlayerId,
-                    ["scoredPlayerScore"] = burnout.ScoredPlayerScore,
-                    ["burnoutIndex"] = index + 1
-                }));
-            if (burnout.PreventingPointSources.Count > 0)
-                events.Add(PointGainPreventedEvent(state, burnout.ScoredPlayerId, 1, "BURNOUT", null, burnout.PreventingPointSources));
-        }
+            AddBurnoutEvents(events, state, playerId, burnout, index + 1);
 
         if (drawResult.DrawnCards.Count > 0 || drawResult.WinnerPlayerId is null)
         {
@@ -30125,20 +30128,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 }));
 
         foreach (var (burnout, index) in drawResult.Burnouts.Select((burnout, index) => (burnout, index)))
-        {
-            events.Add(new GameEvent(
-                "BURNOUT_APPLIED",
-                $"{state.TurnPlayerId} 执行燃尽",
-                new Dictionary<string, object?>
-                {
-                    ["playerId"] = state.TurnPlayerId,
-                    ["scoredPlayerId"] = burnout.ScoredPlayerId,
-                    ["scoredPlayerScore"] = burnout.ScoredPlayerScore,
-                    ["burnoutIndex"] = index + 1
-                }));
-            if (burnout.PreventingPointSources.Count > 0)
-                events.Add(PointGainPreventedEvent(state, burnout.ScoredPlayerId, 1, "BURNOUT", null, burnout.PreventingPointSources));
-        }
+            AddBurnoutEvents(events, state, state.TurnPlayerId, burnout, index + 1);
 
         if (drawResult.DrawnCards.Count > 0 || drawResult.WinnerPlayerId is null)
         {
