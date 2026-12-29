@@ -102,6 +102,37 @@ public sealed class EndDeckPlayTests
         Assert.Contains(OfficialInsightAndSpellLockTests.Errors(state),e=>e.Contains("delayed end-step"));
     }
 
+    [Theory]
+    [InlineData("OGN·289/298", true)]
+    [InlineData("OGS·017/024", true)]
+    [InlineData("OGN·073/298", false)]
+    public async Task OnlyUnrestrictedEndRuneTargetsIncludeTheOpponent(string card, bool unrestricted)
+    {
+        var delayed = card == "OGN·289/298";
+        var initial = RadGearTestPosition.Put(delayed ? PeakPosition() : RunePosition(card, card == "OGN·073/298"),
+            "RIVAL", "VEN·R01", "P2", "BASE");
+        initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
+            ["RIVAL"] = initial.CardObjects["RIVAL"] with { IsExhausted = true } } };
+        var game = new VenBasicFlowSpellTests.Driver(initial);
+        if (delayed)
+        {
+            await game.Act("P1", new MoveUnitCommand("HOST", "BASE", "BATTLEFIELD:F", []));
+            while (game.State.FocusPlayerId is { } focus) await game.Act(focus, new PassFocusCommand());
+            await game.Top();
+            while (game.State.FocusPlayerId is { } after) await game.Act(after, new PassFocusCommand());
+        }
+        await game.Act("P1", new EndTurnCommand());
+        var c = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal(unrestricted, c.LegalObjectIds.Contains("RIVAL"));
+        var id = unrestricted ? "RIVAL" : RuneIds[0];
+        await game.Act("P1", new ChooseCardsCommand(c.ChoiceId, c.ChoiceWindow, [id]));
+        Assert.True(game.State.CardObjects[id].IsExhausted);
+        await game.Top();
+        Assert.Contains(game.Events(), e => e.Event.Kind == "RUNE_READIED"
+            && ((IEnumerable<string>)e.Event.Payload["objectIds"]!).Contains(id));
+        await game.Replay();
+    }
+
     [Fact]
     public async Task ActualUnopposedConquestCreatesTheDelayOnlyAfterItsRespondableAbilityResolves()
     {

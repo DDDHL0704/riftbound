@@ -412,6 +412,7 @@ public static class TriggerTargetScopes
     public const string EachPlayer = "EACH_PLAYER";
     public const string OwnedHeroUnitInGraveyard = "OWNED_HERO_UNIT_IN_GRAVEYARD";
     public const string ControlledUnitsAtThisBattlefield = "CONTROLLED_UNITS_AT_THIS_BATTLEFIELD";
+    public const string AnyRuneInBase = "ANY_RUNE_IN_BASE";
     public const string OwnedRuneInBase = "OWNED_RUNE_IN_BASE";
     public const string AnyFieldRune = "ANY_FIELD_RUNE";
     public const string ControlledBoonUnitOnField = "CONTROLLED_BOON_UNIT_ON_FIELD";

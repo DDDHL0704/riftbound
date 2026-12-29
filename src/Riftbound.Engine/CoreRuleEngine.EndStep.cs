@@ -123,13 +123,25 @@ public sealed partial class CoreRuleEngine
         => state.PlayerZones[player].Base.Where(id => state.CardObjects.TryGetValue(id, out var card)
             && !card.IsFaceDown && IsRuneObject(id, card) && SourceObjectControlledByPlayerOrLegacyOwned(card, player)).ToArray();
 
+    private static string[] EndRuneTargets(MatchState state, StackItemState item)
+    {
+        // Only an unrestricted instruction may range over the other players' public runes.
+        var any = item.EndAbility is { } c && EndRuneSpec(c)?.TargetScope == TriggerTargetScopes.AnyRuneInBase;
+        return any ? ControllerAndOtherPlayerIds(state, item.ControllerId).SelectMany(p => EndRuneTargets(state, p)).ToArray()
+            : EndRuneTargets(state, item.ControllerId);
+    }
+
+    private static TriggerSpec? EndRuneSpec(EndAbilityContext c)
+        => c.Kind == "DELAYED_READY_RUNES" && BattlefieldTriggerSpecRules.TryGetTrigger(c.CardNo,
+            BattlefieldTriggerSpecRules.IsBattlefieldConquerReadyRunesAtEndTrigger, out var delayed) ? delayed : EndSpec(c.CardNo);
+
     private static ResolutionResult PrepareEndRuneTargets(ResolutionResult result, StackItemState item)
         => PrepareRuneTargets(result, item, item.EndAbility!.RuneCount, EndRuneChoiceWindow, "END-RUNES:" + item.StackItemId);
 
     private static ResolutionResult PrepareRuneTargets(ResolutionResult result, StackItemState item, int count,
         string window, string choiceId)
     {
-        var state = result.State; var ids = EndRuneTargets(state, item.ControllerId);
+        var state = result.State; var ids = EndRuneTargets(state, item);
         var choice = new PendingCardChoiceState(choiceId, window, item.ControllerId,
             0, Math.Min(ids.Length, count), ids, ids, "选择至多指定数量的符文变为活跃状态", item.SourceObjectId, item.EffectKind) {
             ResolvingStackItemId = item.StackItemId };
@@ -147,7 +159,7 @@ public sealed partial class CoreRuleEngine
     {
         var item = state.StackItems.LastOrDefault(s => s.StackItemId == choice.ResolvingStackItemId);
         if (item?.EndAbility is not { Kind: TriggerKinds.TurnEndReadyRunes or "DELAYED_READY_RUNES" } context || item.TargetGenerations is not null
-            || selected.Count > context.RuneCount || selected.Any(id => !EndRuneTargets(state, item.ControllerId).Contains(id)))
+            || selected.Count > context.RuneCount || selected.Any(id => !EndRuneTargets(state, item).Contains(id)))
             return RejectWithCorePrompts(state, "结束步骤符文选择已失效。", ErrorCodes.InvalidTarget);
         return ConfirmRuneTargets(state, item, selected, "END_RUNE_TARGETS_CONFIRMED", "结束步骤符文目标已确认，双方可以响应");
     }
@@ -188,7 +200,7 @@ public sealed partial class CoreRuleEngine
         }
         var cards = state.CardObjects.ToDictionary(p => p.Key, p => p.Value); var events = new List<GameEvent>();
         foreach (var id in item.TargetObjectIds)
-            if (EndRuneTargets(state, item.ControllerId).Contains(id) && cards[id].ObjectGeneration == item.TargetGenerations!.GetValueOrDefault(id, -1)
+            if (EndRuneTargets(state, item).Contains(id) && cards[id].ObjectGeneration == item.TargetGenerations!.GetValueOrDefault(id, -1)
                 && ReadyByEffectPermittedByFieldRules(state.PlayerZones, cards, cards[id]))
             {
                 cards[id] = cards[id] with { IsExhausted = false };
@@ -281,8 +293,7 @@ public sealed partial class CoreRuleEngine
         }
         if (c.CapturedTick is not null || c.CeasedSource is not null
             || c.ConquestOccurrence < 0 || (c.ConquestOccurrence != 0 && c.Kind != "DELAYED_READY_RUNES")) return false;
-        var spec = c.Kind == "DELAYED_READY_RUNES" && BattlefieldTriggerSpecRules.TryGetTrigger(c.CardNo,
-            BattlefieldTriggerSpecRules.IsBattlefieldConquerReadyRunesAtEndTrigger, out var delayed) ? delayed : EndSpec(c.CardNo);
+        var spec = EndRuneSpec(c);
         var creation = item.EffectKind == CreateEndAbilityEffect;
         return (creation ? c.Kind == "DELAYED_READY_RUNES"
             : state.EndStep is { } step && state.Phase == MatchPhases.TurnEnd && step.PlayerId == state.TurnPlayerId
@@ -324,7 +335,7 @@ public sealed partial class CoreRuleEngine
         var item = state.StackItems.LastOrDefault(s => s.StackItemId == choice.ResolvingStackItemId);
         if (item?.EndAbility is not { Kind: TriggerKinds.TurnEndReadyRunes or "DELAYED_READY_RUNES" } c
             || !ValidEndAbility(state, item) || item.TargetGenerations is not null) return false;
-        var ids = EndRuneTargets(state, item.ControllerId);
+        var ids = EndRuneTargets(state, item);
         return choice.ChoiceId == "END-RUNES:" + item.StackItemId && choice.PlayerId == item.ControllerId
             && choice.SourceObjectId == item.SourceObjectId && choice.EffectKind == item.EffectKind
             && choice.RequiredCount == 0 && choice.MaxCount == Math.Min(ids.Length, c.RuneCount)
