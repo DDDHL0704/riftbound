@@ -6493,7 +6493,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             [targetObjectId],
             0,
             1,
-            []);
+            []) { SelfMoveSourceGeneration = sourceState.ObjectGeneration };
         var nextState = state with
         {
             Tick = state.Tick + 1,
@@ -23256,6 +23256,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             state.RngCursor);
     }
 
+    // CN 124: an old move cannot follow a unit through a non-field zone.
+    private static bool IsSameMoveSource(MatchState state, StackItemState item)
+        => item.SelfMoveSourceGeneration is not { } generation
+            || state.CardObjects.TryGetValue(item.SourceObjectId, out var source) && source.ObjectGeneration == generation;
+
     private static StackResolutionResult ResolveGatekeeperMaduliMoveAbilityStackItem(
         MatchState state,
         StackItemState stackItem)
@@ -23290,7 +23295,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var insufficientPower = false;
         bool CurrentMoveAllowed(MatchState current)
         {
-            if (!IsLegalGatekeeperMaduliMoveTarget(current, stackItem.ControllerId, stackItem.SourceObjectId,
+            if (!IsSameMoveSource(current, stackItem)
+                || !IsLegalGatekeeperMaduliMoveTarget(current, stackItem.ControllerId, stackItem.SourceObjectId,
                 targetBattlefieldObjectId, out sourcePower, out enemyUnitPowerSum)) return false;
             insufficientPower = sourcePower <= enemyUnitPowerSum;
             return !insufficientPower;
