@@ -321,7 +321,7 @@ public sealed class OriannaLegendEquipmentUnitTests
         await game.Replay();
     }
 
-    private static IReadOnlyList<string> HistoryErrors(Driver game, MatchState state)
+    internal static IReadOnlyList<string> HistoryErrors(Driver game, MatchState state)
     {
         var sequence = game.Events()[^1].Sequence;
         var snapshots = ResolutionResult.BuildSnapshots(state);
