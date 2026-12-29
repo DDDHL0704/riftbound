@@ -54,7 +54,7 @@ public sealed class MatchRewindTests
         var actor = (await OpenConstructed(live)).State.ActivePlayerId;
         var other = Other(actor);
         Accepted(await Send(live, actor, "first", new MulliganCommand([])));
-        var step = live.SnapshotFor(actor).RewindTargets!.Last().Step;
+        var step = live.SnapshotFor(actor).LastRewindTargetStep!.Value;
         var pending = await Request(live, other, "request", step);
         var prompt = live.PromptFor(actor);
         var history = await live.ReadEventHistoryAsync(actor, 0, 100, default);
@@ -85,14 +85,14 @@ public sealed class MatchRewindTests
         var mulligan = new MulliganCommand(before.State.PlayerZones[actor].Hand.Take(2).ToArray());
         var played = Accepted(await Send(session, actor, "original", mulligan, oldPrompt));
         Assert.NotEqual(before.State.RngCursor, played.State.RngCursor);
-        var target = session.SnapshotFor(opponent).RewindTargets!.Last();
+        var target = session.ReadRewindTargets(opponent).Targets[^1];
         Assert.Equal(actor, target.PlayerId);
         Assert.Equal("调整起手牌", target.Description);
         Assert.Equal(RewindTargetKinds.Action, target.Kind);
         var chosenName = OfficialCardSourceIdentityGroups.KnownDisplayName(before.State.CardObjects[mulligan.HandObjectIds[0]].CardNo);
         Assert.NotNull(chosenName);
-        Assert.Contains($"「{chosenName}」", played.Snapshots[actor].RewindTargets!.Last().Description);
-        Assert.Equal(target, played.Snapshots[opponent].RewindTargets!.Last());
+        Assert.Contains($"「{chosenName}」", session.ReadRewindTargets(actor).Targets[^1].Description);
+        Assert.Equal(target.Step, played.Snapshots[opponent].LastRewindTargetStep);
 
         var request = await Request(session, opponent, "request", target.Step);
         Assert.Equal(new[] { CommandTypes.AcceptRewind, CommandTypes.RejectRewind },
@@ -108,6 +108,7 @@ public sealed class MatchRewindTests
         Assert.Same(before.State, rewound.State);
         Assert.Equal(MatchStateHasher.Hash(before.State), MatchStateHasher.Hash(rewound.State));
         Assert.True(rewound.ServerTick > played.ServerTick);
+        var rewindTargets = session.ReadRewindTargets(opponent).Targets;
         var publicEvent = Assert.Single(rewound.Events);
         Assert.Equal("MATCH_REWOUND", publicEvent.Kind);
         Assert.Null(rewound.Snapshots[opponent].RewindRequest);
@@ -120,7 +121,7 @@ public sealed class MatchRewindTests
         Assert.Equal(played.State.PlayerZones[actor].Hand, repeat.State.PlayerZones[actor].Hand);
         Assert.Equal(played.State.PlayerZones[actor].MainDeck, repeat.State.PlayerZones[actor].MainDeck);
 
-        var projected = JsonSerializer.Serialize(new { rewound.Snapshots[opponent].RewindTargets,
+        var projected = JsonSerializer.Serialize(new { Targets = rewindTargets,
             Prompt = rewound.Prompts[opponent], View = rewound.Snapshots[opponent], Event = publicEvent }, Json);
         foreach (var id in before.State.PlayerZones[actor].Hand
             .Concat(before.State.PlayerZones[actor].MainDeck).Concat(before.State.PlayerZones[actor].RuneDeck))
@@ -173,7 +174,7 @@ public sealed class MatchRewindTests
         var before = await OpenConstructed(session);
         var actor = before.State.ActivePlayerId;
         var opponent = Other(actor);
-        var target = Assert.Single(session.SnapshotFor(actor).RewindTargets!).Step;
+        var target = Assert.Single(session.ReadRewindTargets(actor).Targets).Step;
 
         var first = await Request(session, actor, "first", target);
         var second = await Send(session, opponent, "second-pending", new RequestRewindCommand(target));
@@ -188,7 +189,7 @@ public sealed class MatchRewindTests
         var cancelled = Accepted(await Send(session, opponent, "withdraw", new CancelRewindCommand(withdrawn.RequestStep)));
         Assert.Same(before.State, cancelled.State);
         Assert.Equal("REWIND_CANCELLED", Assert.Single(cancelled.Events).Kind);
-        Assert.Equal(target, Assert.Single(session.SnapshotFor(actor).RewindTargets!).Step);
+        Assert.Equal(target, Assert.Single(session.ReadRewindTargets(actor).Targets).Step);
         foreach (var controlStep in new[] { first.RequestStep, first.RequestStep + 1, withdrawn.RequestStep, withdrawn.RequestStep + 1 })
         {
             var excluded = await Send(session, actor, $"excluded-{controlStep}", new RequestRewindCommand(controlStep));
@@ -219,7 +220,7 @@ public sealed class MatchRewindTests
         var reveal = new RevealCardCommand(faceDown, cardNo, [], "STANDBY_REACTION", ["STANDBY_REVEAL_0"], "STACK");
         var revealed = Accepted(await Send(session, "P1", "reveal", reveal));
         Assert.Single(revealed.Events, item => item.Kind == "CARD_PLAYED");
-        var revealTarget = session.SnapshotFor("P2").RewindTargets!.Last();
+        var revealTarget = session.ReadRewindTargets("P2").Targets[^1];
         var revealedName = OfficialCardSourceIdentityGroups.KnownDisplayName(cardNo);
         Assert.NotNull(revealedName);
         Assert.Equal($"翻开待命牌「{revealedName}」", revealTarget.Description);
@@ -227,7 +228,7 @@ public sealed class MatchRewindTests
         var open = Accepted(await Send(session, "P1", "pass-p1", new PassPriorityCommand()));
         Assert.NotEmpty(open.State.StackItems);
         Accepted(await Send(session, "P2", "pass-p2", new PassPriorityCommand()));
-        var resolveStep = session.SnapshotFor("P1").RewindTargets!.Last().Step;
+        var resolveStep = session.SnapshotFor("P1").LastRewindTargetStep!.Value;
 
         var chainRequest = await Request(session, "P1", "request-chain", resolveStep);
         var restored = Accepted(await Send(session, "P2", "accept-chain", new AcceptRewindCommand(chainRequest.RequestStep)));
@@ -264,7 +265,7 @@ public sealed class MatchRewindTests
         var payment = new PayCostCommand(Assert.IsType<string>(candidate.Metadata!["paymentId"]),
             Assert.IsType<string>(candidate.Metadata["paymentWindow"]), ["SPEND_POWER:red:2"]);
         var paid = Accepted(await Send(session, "P1", "pay", payment, originalPrompt));
-        var target = session.SnapshotFor("P2").RewindTargets!.Last().Step;
+        var target = session.SnapshotFor("P2").LastRewindTargetStep!.Value;
         var request = await Request(session, "P2", "request", target);
         var restored = Accepted(await Send(session, "P1", "accept", new AcceptRewindCommand(request.RequestStep)));
         Assert.Equal(MatchStateHasher.Hash(result.State), MatchStateHasher.Hash(restored.State));
@@ -284,7 +285,7 @@ public sealed class MatchRewindTests
         Accepted(await quick.ReadyAsync("alice", "ready", null, default));
         Accepted(await quick.ReadyAsync("bob", "ready", null, default));
         Assert.False(quick.SnapshotFor("alice").RewindAllowed);
-        Assert.Null(quick.SnapshotFor("alice").RewindTargets);
+        Assert.Empty(quick.ReadRewindTargets("alice").Targets);
         Assert.Equal(ErrorCodes.PhaseNotAllowed,
             (await Send(quick, "alice", "quick-rewind", new RequestRewindCommand(1))).ErrorCode);
 
@@ -294,7 +295,7 @@ public sealed class MatchRewindTests
         Accepted(await manual.ReadyAsync("alice", "ready", null, default));
         Accepted(await manual.ReadyAsync("bob", "ready", null, default));
         Assert.True(manual.SnapshotFor("alice").RewindAllowed);
-        var target = Assert.Single(manual.SnapshotFor("alice").RewindTargets!);
+        var target = Assert.Single(manual.ReadRewindTargets("alice").Targets);
         var pending = await Request(manual, "alice", "request-finish", target.Step);
         var finished = Accepted(await Send(manual, "alice", "surrender", new SurrenderCommand()));
         Assert.NotNull(finished.State.WinnerPlayerId);
@@ -317,7 +318,7 @@ public sealed class MatchRewindTests
         var opponent = Other(actor);
         var beforeMulligan = new MulliganCommand(before.State.PlayerZones[actor].Hand.Take(2).ToArray());
         var played = Accepted(await Send(live, actor, "first-branch", beforeMulligan));
-        var target = live.SnapshotFor(actor).RewindTargets!.Last();
+        var target = live.ReadRewindTargets(actor).Targets[^1];
         var request = await Request(live, opponent, "request", target.Step);
         var token = await live.EnsurePlayerAsync(actor, default);
         live = await Recover(journal, store, engine);
@@ -337,8 +338,8 @@ public sealed class MatchRewindTests
         Assert.DoesNotContain(target.Step, ActiveHistorySteps(rewoundHistory));
         Assert.Equal(MatchStateHasher.Hash(before.State), MatchStateHasher.Hash(rewound.State));
         Assert.Equal(original, journal.Entries.Take(original.Length));
-        var visibleTargets = live.SnapshotFor(actor).RewindTargets!.ToArray();
-        Assert.Equal(3, visibleTargets.Length);
+        var visibleTargets = live.ReadRewindTargets(actor).Targets;
+        Assert.Equal(3, visibleTargets.Count);
         Assert.DoesNotContain(visibleTargets, item => item.Step == request.RequestStep);
         var undo = visibleTargets[^1];
         Assert.Equal(RewindTargetKinds.UndoRewind, undo.Kind);
@@ -347,6 +348,7 @@ public sealed class MatchRewindTests
         var restored = await Recover(journal, store, engine);
         foreach (var player in Players)
         {
+            Assert.Equal(live.ReadRewindTargets(player).Targets, restored.ReadRewindTargets(player).Targets);
             Assert.Equal(MatchStateHasher.HashValue(live.SnapshotFor(player)),
                 MatchStateHasher.HashValue(restored.SnapshotFor(player)));
             Assert.Equal(MatchStateHasher.HashValue(live.PromptFor(player)),
@@ -355,12 +357,8 @@ public sealed class MatchRewindTests
         Assert.Equal(JsonSerializer.Serialize(rewoundHistory, Json),
             JsonSerializer.Serialize(await restored.ReadEventHistoryAsync(actor, 0, 100, default), Json));
         live = restored;
-        Assert.Equal(visibleTargets, live.SnapshotFor(actor).RewindTargets!.ToArray());
-        Assert.Equal(visibleTargets, live.ReadRewindTargets(actor).Targets);
-        Assert.Equal(visibleTargets.Length, live.SnapshotFor(actor).RewindTargetCount);
+        Assert.Equal(visibleTargets.Count, live.SnapshotFor(actor).RewindTargetCount);
         Assert.Equal(undo.Step, live.SnapshotFor(actor).LastRewindTargetStep);
-        Assert.Equal(rewound.Snapshots[opponent].RewindTargets!.ToArray(),
-            live.SnapshotFor(opponent).RewindTargets!.ToArray());
         var retry = Accepted(await Send(live, actor, "agree", agreement));
         Assert.True(retry.IsDuplicate);
         Assert.Equal(rewound.ServerTick, retry.ServerTick);
@@ -456,7 +454,7 @@ public sealed class MatchRewindTests
         var before = await OpenConstructed(session);
         var actor = before.State.ActivePlayerId;
         var opponent = Other(actor);
-        var target = Assert.Single(session.SnapshotFor(actor).RewindTargets!);
+        var target = Assert.Single(session.ReadRewindTargets(actor).Targets);
         var first = await Request(session, actor, "request", target.Step);
         Accepted(await Send(session, opponent, "reject", new RejectRewindCommand(first.RequestStep)));
 
@@ -466,7 +464,7 @@ public sealed class MatchRewindTests
         var pending = Assert.IsType<RewindRequestDto>(legacy.Snapshots[opponent].RewindRequest);
         var recovered = await Recover(journal, store, engine);
         Assert.Equal(pending, recovered.SnapshotFor(opponent).RewindRequest);
-        Assert.Equal(target, Assert.Single(recovered.SnapshotFor(opponent).RewindTargets!));
+        Assert.Equal(target, Assert.Single(recovered.ReadRewindTargets(opponent).Targets));
         var result = Accepted(await Send(recovered, opponent, "accept-legacy", new AcceptRewindCommand(pending.RequestStep)));
         Assert.Equal(MatchStateHasher.Hash(before.State), MatchStateHasher.Hash(result.State));
         await Recover(journal, store, engine);
@@ -481,7 +479,7 @@ public sealed class MatchRewindTests
         var play = Accepted(await Send(game, "P1", "play", OfficialInsightAndSpellLockTests.Play(playCard)));
         var publicName = OfficialCardSourceIdentityGroups.KnownDisplayName(playCard);
         Assert.NotNull(publicName);
-        Assert.All(play.Snapshots.Values, view => Assert.Equal($"打出「{publicName}」", view.RewindTargets!.Last().Description));
+        Assert.All(play.Snapshots.Keys, player => Assert.Equal($"打出「{publicName}」", game.ReadRewindTargets(player).Targets[^1].Description));
 
         var pass = Accepted(await Send(game, play.State.PriorityPlayerId!, "pass", new PassPriorityCommand()));
         var open = Accepted(await Send(game, pass.State.PriorityPlayerId!, "resolve", new PassPriorityCommand()));
@@ -489,20 +487,18 @@ public sealed class MatchRewindTests
         var chosenId = Assert.Single(choice.LegalObjectIds);
         var privateName = OfficialCardSourceIdentityGroups.KnownDisplayName(open.State.CardObjects[chosenId].CardNo);
         Assert.NotNull(privateName);
-        var chosen = Accepted(await Send(game, "P1", "insight",
+        Accepted(await Send(game, "P1", "insight",
             new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [chosenId])));
-        Assert.Equal($"洞察回收「{privateName}」", chosen.Snapshots["P1"].RewindTargets!.Last().Description);
-        Assert.Equal("完成选牌", chosen.Snapshots["P2"].RewindTargets!.Last().Description);
+        Assert.Equal($"洞察回收「{privateName}」", game.ReadRewindTargets("P1").Targets[^1].Description);
+        Assert.Equal("完成选牌", game.ReadRewindTargets("P2").Targets[^1].Description);
 
         const string standbyCard = "OGN·057/298";
         var standby = new MatchSession(StandbySourceRulesTests.Position(standbyCard) with { SessionOptions = Room },
             new CoreRuleEngine(), NoopMatchJournal.Instance);
-        var hide = Accepted(await Send(standby, "P1", "hide", new HideCardCommand("SHADOW", standbyCard, "BATTLEFIELD:F", ["STANDBY_A"])));
+        Accepted(await Send(standby, "P1", "hide", new HideCardCommand("SHADOW", standbyCard, "BATTLEFIELD:F", ["STANDBY_A"])));
         var hiddenName = OfficialCardSourceIdentityGroups.KnownDisplayName(standbyCard);
         Assert.NotNull(hiddenName);
-        Assert.Equal($"设置待命牌「{hiddenName}」", hide.Snapshots["P1"].RewindTargets!.Last().Description);
-        Assert.Equal("设置待命牌", standby.SnapshotFor("P2").RewindTargets!.Last().Description);
-        Assert.Equal(hide.Snapshots["P1"].RewindTargets!, standby.ReadRewindTargets("P1").Targets);
+        Assert.Equal($"设置待命牌「{hiddenName}」", standby.ReadRewindTargets("P1").Targets[^1].Description);
         Assert.Equal("设置待命牌", standby.ReadRewindTargets("P2").Targets[^1].Description);
     }
 
@@ -517,7 +513,7 @@ public sealed class MatchRewindTests
         var field = OfficialCardSourceIdentityGroups.KnownDisplayName(moveState.CardObjects["HILL"].CardNo);
         Assert.NotNull(unit);
         Assert.NotNull(field);
-        Assert.All(move.Snapshots.Values, view => Assert.Equal($"移动「{unit}」到「{field}」", view.RewindTargets!.Last().Description));
+        Assert.All(move.Snapshots.Keys, player => Assert.Equal($"移动「{unit}」到「{field}」", moveGame.ReadRewindTargets(player).Targets[^1].Description));
 
         const string card = P4ActivatedAbilityCatalog.BlackMarketCardNo;
         var abilityGame = new MatchSession(RadGearTestPosition.Create(card) with { SessionOptions = Room },
@@ -526,7 +522,7 @@ public sealed class MatchRewindTests
             new ActivateAbilityCommand("BF", P4ActivatedAbilityCatalog.BlackMarketAbilityId, [])));
         var source = OfficialCardSourceIdentityGroups.KnownDisplayName(card);
         Assert.NotNull(source);
-        Assert.All(activation.Snapshots.Values, view => Assert.Equal($"发动「{source}」的能力", view.RewindTargets!.Last().Description));
+        Assert.All(activation.Snapshots.Keys, player => Assert.Equal($"发动「{source}」的能力", abilityGame.ReadRewindTargets(player).Targets[^1].Description));
     }
 
     [Fact]
@@ -535,7 +531,7 @@ public sealed class MatchRewindTests
         var game = new MatchSession(RuneBatchTests.Position() with { SessionOptions = Room },
             new CoreRuleEngine(), NoopMatchJournal.Instance);
         var tap = Accepted(await Send(game, "P1", "tap", new TapRuneCommand("RED", ["RED", "BLUE"])));
-        Assert.All(tap.Snapshots.Values, view => Assert.Equal("横置 2 枚符文", Assert.Single(view.RewindTargets!).Description));
+        Assert.All(tap.Snapshots.Keys, player => Assert.Equal("横置 2 枚符文", Assert.Single(game.ReadRewindTargets(player).Targets).Description));
     }
 
     [Fact]
@@ -546,18 +542,17 @@ public sealed class MatchRewindTests
         await run.Join("bob");
         await run.Choose();
         await SealedSubmittedOpeningTests.OpenCurrentGame(run, 3);
-        var old = Assert.Single(run.Live.SnapshotFor("alice").RewindTargets!);
+        var old = Assert.Single(run.Live.ReadRewindTargets("alice").Targets);
         Assert.Equal(1, old.GameNumber);
         await run.Act("alice", new SurrenderCommand());
         Assert.Equal(ErrorCodes.MatchNotStarted,
             (await Send(run.Live, "alice", "between-games", new RequestRewindCommand(old.Step))).ErrorCode);
         await run.Choose();
         await SealedSubmittedOpeningTests.OpenCurrentGame(run, 3);
-        var current = Assert.Single(run.Live.SnapshotFor("alice").RewindTargets!);
-        Assert.Equal(2, current.GameNumber);
         var read = run.Live.ReadRewindTargets("alice");
+        var current = Assert.Single(read.Targets);
+        Assert.Equal(2, current.GameNumber);
         Assert.Equal(2, read.GameNumber);
-        Assert.Equal(current, Assert.Single(read.Targets));
         Assert.Equal(1, run.Live.SnapshotFor("alice").RewindTargetCount);
         Assert.Equal(current.Step, run.Live.SnapshotFor("alice").LastRewindTargetStep);
         var before = run.Journal.Entries[^2].AuthoritativeState;
@@ -582,7 +577,7 @@ public sealed class MatchRewindTests
         slow.Capture();
         var player = opening.State.ActivePlayerId;
         Accepted(await Send(session, player, "keep", new MulliganCommand([])));
-        var step = session.SnapshotFor(player).RewindTargets!.Last().Step;
+        var step = session.SnapshotFor(player).LastRewindTargetStep!.Value;
         Assert.True(fast.Updates.TryRead(out var first));
         Assert.False(first.Frame.IsValueCreated);
         Assert.True(slow.Updates.TryPeek(out var shared));
@@ -682,7 +677,7 @@ public sealed class MatchRewindTests
         async Task RewindTap(string phase)
         {
             await Step("P1", phase + "-tap", new TapRuneCommand("RUNE"));
-            await Step("P1", phase + "-request", new RequestRewindCommand(room.SnapshotFor("P1").RewindTargets!.Last().Step));
+            await Step("P1", phase + "-request", new RequestRewindCommand(room.SnapshotFor("P1").LastRewindTargetStep!.Value));
             var accepted = await Step("P2", phase + "-accept",
                 new AcceptRewindCommand(room.SnapshotFor("P2").RewindRequest!.RequestStep));
             Assert.Equal(MatchStateHasher.Hash(initial with { Tick = accepted.State.Tick }), MatchStateHasher.Hash(accepted.State));
@@ -692,7 +687,7 @@ public sealed class MatchRewindTests
         var waiting = await Step("P1", "assemble", new AssembleEquipmentCommand("BLADE", "ALLY",
             ["ASSEMBLE_YELLOW", "DESTROY_FRIENDLY_UNIT:MORDE"]));
         var choice = Assert.IsType<RuleChoiceContinuation>(waiting.State.PendingRuleChoice).Request;
-        await Step("P1", "request", new RequestRewindCommand(room.SnapshotFor("P1").RewindTargets!.Last().Step));
+        await Step("P1", "request", new RequestRewindCommand(room.SnapshotFor("P1").LastRewindTargetStep!.Value));
         var request = room.SnapshotFor("P1").RewindRequest!.RequestStep;
         if (opponentAnswers) await Step("P2", "reject", new RejectRewindCommand(request));
         else await Step("P1", "cancel", new CancelRewindCommand(request));

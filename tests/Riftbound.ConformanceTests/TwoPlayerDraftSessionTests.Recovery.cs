@@ -26,7 +26,7 @@ public sealed partial class TwoPlayerDraftSessionTests
             var result = await Send(run, player, $"pick-{number}", raw);
             Assert.True(result.Accepted, result.ErrorMessage);
             if (number is not (1 or 2 or 25 or 26 or 103 or 104)) continue;
-            Assert.Null(run.Live.SnapshotFor(player).RewindTargets);
+            Assert.Empty(run.Live.ReadRewindTargets(player).Targets);
             await RestoreAndCompare(run);
             var retry = await Send(run, player, $"pick-{number}", raw);
             Assert.True(retry.IsDuplicate && retry.Accepted);
@@ -121,7 +121,7 @@ public sealed partial class TwoPlayerDraftSessionTests
         var second = first == "alice" ? "bob" : "alice";
         await run.Act(first, new MulliganCommand(run.State.PlayerZones[first].Hand.Take(1).ToArray()));
         var original = run.Journal.Entries[^1];
-        var targets = run.Live.SnapshotFor(second).RewindTargets!;
+        var targets = run.Live.ReadRewindTargets(second).Targets;
         Assert.All(targets, target => Assert.True(target.Step > opening.StartedEventSequence));
         await run.Act(second, new RequestRewindCommand(original.StartedEventSequence + 1));
         await run.Act(first, new AcceptRewindCommand(run.Live.SnapshotFor(first).RewindRequest!.RequestStep));
