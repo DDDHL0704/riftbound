@@ -3581,7 +3581,7 @@
           "path": "src/Riftbound.Engine/CoreRuleEngine.Hold.cs",
           "contains": [
             "case \"NEXT_ECHO\":",
-            "EchoCostRules.AddBaseCostGrant(effects, player)"
+            "EchoCostRules.AddBaseCostGrant(effects, player, context.CardNo)"
           ]
         }
       ],

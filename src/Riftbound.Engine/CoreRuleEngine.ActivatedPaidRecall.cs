@@ -141,7 +141,8 @@ public sealed partial class CoreRuleEngine
         pools[grant.ControllerId] = PaymentCostRules.PayPowerCost(pools.GetValueOrDefault(grant.ControllerId, RunePool.Empty),
             0, PaidRecallPower, PowerPaymentPurpose.Other);
         RuleChoices.Value!.ConsumedNextUnitPlayGrants.Add(grant.StackItemId);
-        events.Add(new("COST_PAID", "支付来路不明的武器召回费用", new Dictionary<string, object?> {
+        var source = OfficialCardSourceIdentityGroups.DisplayName(grant.Borrowed?.Borrower.CardNo ?? grant.CardNo);
+        events.Add(new("COST_PAID", $"支付{source}召回费用", new Dictionary<string, object?> {
             ["playerId"] = grant.ControllerId, ["mana"] = 0, ["power"] = 1, ["powerByTrait"] = PaidRecallPower,
             ["reason"] = PaidRecallKind, [ActivatedPlayGrantConsumedKey] = new[] { grant.StackItemId } }));
     }
