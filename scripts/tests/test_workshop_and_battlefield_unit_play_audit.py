@@ -174,8 +174,12 @@ class SourcePlayHereUnitTokenAuditTests(unittest.TestCase):
 
     def test_actual_factory_capture_independent_dispatch_location_and_no_duplicate_consumers_are_required(self):
         checks = [
-            ('CoreRuleEngine.RuntimePlayTriggers.cs', 'RuleTextParser.Parse(card).Triggers'),
-            ('CoreRuleEngine.SourceUnitTokens.cs', 'RuntimePlayTriggerCatalog.Entries.Value'),
+            ('RuntimeCardBehaviorSpecs.cs', 'EnsureInitialized(ref specs, ref gate, Build)'),
+            ('RuntimeCardBehaviorSpecs.cs', 'OfficialCardCatalog.LoadRuntimeAsync('),
+            ('RuntimeCardBehaviorSpecs.cs', 'BehaviorSpecCatalogBuilder.Build(catalog.Cards,'),
+            ('src/Riftbound.CardCatalog/BehaviorSpecCatalog.cs', 'RuleTextParser.Parse(card)'),
+            ('src/Riftbound.CardCatalog/BehaviorSpecCatalog.cs', 'ApplyTriggerEffectKinds(parsed.Triggers,'),
+            ('CoreRuleEngine.SourceUnitTokens.cs', 'RuntimeCardBehaviorSpecs.Entries'),
             ('CoreRuleEngine.SourceUnitTokens.cs', 'f.DefaultPower == spec.CreatedTokenPower'),
             ('CoreRuleEngine.SourceUnitTokens.cs', 'new(source.ObjectId, source.ObjectGeneration)'),
             ('CoreRuleEngine.SourceUnitTokens.cs', 'CapturedTick = result.State.Tick'),
@@ -192,14 +196,16 @@ class SourcePlayHereUnitTokenAuditTests(unittest.TestCase):
         ]
         for filename, token in checks:
             with self.subTest(token=token):
-                path = 'src/Riftbound.Engine/' + filename; original = self.sources.files[path]
+                files = self.sources.registration_files if filename.startswith('src/') else self.sources.files
+                path = filename if filename.startswith('src/') else 'src/Riftbound.Engine/' + filename
+                original = files[path]
                 self.assertIn(token, original)
-                self.sources.files[path] = original.replace(token, 'REMOVED_HERE_CONSUMER')
-                self.sources.files[path] += '\n    private static void UnusedHereDecoy() { ' + token + '; }\n'
+                files[path] = original.replace(token, 'REMOVED_HERE_CONSUMER')
+                files[path] += '\n    private static void UnusedHereDecoy() { ' + token + '; }\n'
                 try:
                     self.assertEqual('missing', self.status())
                 finally:
-                    self.sources.files[path] = original
+                    files[path] = original
 
     def test_the_runtime_selector_must_reach_the_parsed_source_instruction(self):
         path = 'src/Riftbound.Engine/CoreRuleEngine.SourceUnitTokens.cs'; original = self.sources.files[path]

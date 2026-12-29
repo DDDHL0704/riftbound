@@ -25,7 +25,7 @@ internal sealed class MatchWarmupService(
             logger.LogInformation("Match warmup started");
             var catalog = await loadCatalog(token);
             token.ThrowIfCancellationRequested();
-            var state = await MatchSession.CreateWarmupStateAsync(catalog, token);
+            var state = await MatchSession.CreateWarmupStateAsync(catalog, seed: 1, token);
             WarmViews(state, token);
             logger.LogInformation("Match warmup finished in {ElapsedMs} ms", Stopwatch.GetElapsedTime(start).TotalMilliseconds);
         }

@@ -37,8 +37,8 @@ public sealed partial class CoreRuleEngine
                 spec => spec.Kind == movement.Kind && UnitMovedTriggerSpecRules.IsMovementRevealTrigger(spec), out _);
     internal const string ObservedDeckPlayEffect="OBSERVED_DECK_UNIT_PLAY_PERMISSION";
     private static readonly Lazy<IReadOnlyDictionary<string,int>> ObservationPlayCosts=new(()=>
-        OfficialCardCatalog.LoadDefaultAsync().GetAwaiter().GetResult().Cards.Select(c=>new {
-            c.CardNo,Spec=StaticAbilityParser.Parse(c.CardEffect??"",[]).FirstOrDefault(s=>s.Kind==StaticAbilityKinds.DeckObservationBanishPlay) })
+        RuntimeCardBehaviorSpecs.DefaultEntries.Select(c=>new {
+            c.CardNo,Spec=c.StaticAbilities.FirstOrDefault(s=>s.Kind==StaticAbilityKinds.DeckObservationBanishPlay) })
             .Where(c=>c.Spec is not null).ToDictionary(c=>c.CardNo,c=>c.Spec!.Amount));
 
     private static string[] ObserveDeckCards(MatchState state, Dictionary<string,PlayerZones> zones,

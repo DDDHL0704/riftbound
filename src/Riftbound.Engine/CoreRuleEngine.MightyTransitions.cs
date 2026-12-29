@@ -23,8 +23,8 @@ public sealed partial class CoreRuleEngine
     internal const string MightyCostWindow = "MIGHTY_SKILL_COST";
     internal const string MightyChoiceWindow = "MIGHTY_SKILL_CONFIRMATION";
     private static readonly Lazy<IReadOnlyDictionary<string, TriggerSpec>> OtherMightSpecs = new(() =>
-        OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult().Cards
-            .Select(c => (c.CardNo, Spec: RuleTextParser.Parse(c).Triggers.FirstOrDefault(t =>
+        RuntimeCardBehaviorSpecs.Entries
+            .Select(c => (c.CardNo, Spec: c.Triggers.FirstOrDefault(t =>
                 t.Kind is TriggerKinds.ControlledUnitBecamePowerfulExhaustCallRune or TriggerKinds.SourceMightReachedEmpower)))
             .Where(p => p.Spec is not null).ToDictionary(p => p.CardNo, p => p.Spec!, StringComparer.Ordinal));
     private static TriggerSpec? MightySkillDefinition(string? cardNo)

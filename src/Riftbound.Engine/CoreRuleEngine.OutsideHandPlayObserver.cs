@@ -37,11 +37,11 @@ public sealed partial class CoreRuleEngine
     }
 
     private static readonly Lazy<HashSet<string>> OutsideHandPlayObserverFaces = new(() =>
-        RuntimePlayTriggerCatalog.Entries.Value
+        RuntimeCardBehaviorSpecs.Entries
             .Where(card => card.Triggers.Any(t => t.Kind == TriggerKinds.ControllerOutsideHandPlayEmpowerSource))
             .Select(card => card.CardNo).ToHashSet(StringComparer.Ordinal));
     private static readonly Lazy<HashSet<string>> OpponentTurnPlayObserverFaces = new(() =>
-        RuntimePlayTriggerCatalog.Entries.Value
+        RuntimeCardBehaviorSpecs.Entries
             .Where(card => card.Triggers.Any(t => t.Kind == TriggerKinds.ControllerOpponentTurnPlayCreateMinion))
             .Select(card => card.CardNo).ToHashSet(StringComparer.Ordinal));
 
