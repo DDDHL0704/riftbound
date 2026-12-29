@@ -1544,8 +1544,7 @@ public sealed partial class GameHub(
         {
             var roomOptions = normalizedOptions.Format == MatchFormats.Sealed
                 ? MatchSessionOptions.ForSealed(normalizedOptions.SetCode, normalizedOptions.Packs,
-                    normalizedOptions.BestOf, normalizedOptions.TwoPlayerDraft, normalizedOptions.DraftSets) with
-                    { SealedPoolOverridesByPlayer = poolOverrides }
+                    normalizedOptions.BestOf, normalizedOptions.TwoPlayerDraft, normalizedOptions.DraftSets, poolOverrides)
                 : normalizedOptions.BestOf == 3
                     ? MatchSessionOptions.ForConstructedSeries(normalizedOptions.OpeningRule)
                     : normalizedOptions.Practice || normalizedOptions.OpeningRule != OpeningRules.Standard

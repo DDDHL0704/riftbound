@@ -9,36 +9,40 @@ namespace Riftbound.CardCatalog;
 // Only this data file enables a series. Incomplete runtime card sets stay disabled.
 public static class SealedSetCatalog
 {
-    private static readonly Lazy<SealedSetConfiguration> Configuration = new(Load);
-    public static int Version => Configuration.Value.Version;
-    public static string Sha256 => Configuration.Value.Sha256;
-    public static IReadOnlyList<SealedSetDefinition> All => Configuration.Value.Sets;
+    private static readonly Lazy<SealedSetConfiguration> Original = new(() => Load("sealed-sets.v1.json", 1));
+    private static readonly Lazy<SealedSetConfiguration> Configuration = new(() => Load("sealed-sets.json", 2));
+    public static SealedSetConfiguration Current => Configuration.Value;
+    public static SealedSetConfiguration? ForVersion(int version) => version switch
+    {
+        1 => Original.Value,
+        2 => Current,
+        _ => null
+    };
+
+    public static int Version => Current.Version;
+    public static string Sha256 => Current.Sha256;
+    public static IReadOnlyList<SealedSetDefinition> All => Current.Sets;
     public static IReadOnlyList<SealedSetDefinition> Available => All.Where(set => set.Enabled).ToArray();
 
-    public static bool TryGet(string? setCode, out SealedSetDefinition definition)
-    {
-        definition = All.FirstOrDefault(set => string.Equals(
-            set.SetCode, setCode?.Trim(), StringComparison.OrdinalIgnoreCase))!;
-        return definition is not null;
-    }
+    public static bool TryGet(string? setCode, out SealedSetDefinition definition) => Current.TryGet(setCode, out definition);
 
-    public static string ConfigurationPath()
+    private static string ConfigurationPath(string fileName)
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
-            var path = Path.Combine(directory.FullName, "data", "official", "sealed-sets.json");
+            var path = Path.Combine(directory.FullName, "data", "official", fileName);
             if (File.Exists(path)) return path;
         }
         throw new FileNotFoundException("Sealed set configuration is missing.");
     }
 
-    private static SealedSetConfiguration Load()
+    private static SealedSetConfiguration Load(string fileName, int version)
     {
-        var bytes = File.ReadAllBytes(ConfigurationPath());
+        var bytes = File.ReadAllBytes(ConfigurationPath(fileName));
         var config = JsonSerializer.Deserialize<SealedSetConfiguration>(bytes,
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
             ?? throw new InvalidDataException("Sealed configuration is empty.");
-        if (config.Version <= 0 || config.Sets.Count == 0
+        if (config.Version != version || config.Sets.Count == 0
             || config.Sets.Select(set => set.SetCode).Distinct(StringComparer.Ordinal).Count() != config.Sets.Count)
             throw new InvalidDataException("Invalid sealed configuration version or set codes.");
         foreach (var set in config.Sets)
@@ -75,6 +79,13 @@ public sealed record SealedSourceValue(
 public sealed record SealedSetConfiguration(int Version, IReadOnlyList<SealedSetDefinition> Sets)
 {
     public string Sha256 { get; init; } = string.Empty;
+
+    public bool TryGet(string? setCode, out SealedSetDefinition definition)
+    {
+        definition = Sets.FirstOrDefault(set => string.Equals(
+            set.SetCode, setCode?.Trim(), StringComparison.OrdinalIgnoreCase))!;
+        return definition is not null;
+    }
 }
 public sealed record SealedSetDefinition(
     string SetCode, string Name, bool Enabled, string BoosterProductCode, bool SelectBySetPrefix,
@@ -104,17 +115,22 @@ public static class SealedPackGenerator
     public const string Version = "sealed-sha256-v1";
 
     public static SealedPoolGeneration Generate(OfficialCardCatalog catalog, string setCode, string seed,
-        int packCount = PacksPerPlayer)
+        int packCount = PacksPerPlayer, SealedSetConfiguration? configuration = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
-        if (!SealedSetCatalog.TryGet(setCode, out var definition) || !definition.Enabled)
+        configuration ??= SealedSetCatalog.Current;
+        if (!configuration.TryGet(setCode, out var definition) || !definition.Enabled)
             throw new ArgumentException($"Sealed set {setCode} is not available.", nameof(setCode));
-        return Generate(catalog, definition, seed, packCount);
+        return Generate(catalog, definition, seed, packCount, configuration);
     }
 
     // Explicit definitions also support deterministic collation verification before a set is enabled.
     public static SealedPoolGeneration Generate(OfficialCardCatalog catalog, SealedSetDefinition definition,
         string seed, int packCount = PacksPerPlayer)
+        => Generate(catalog, definition, seed, packCount, SealedSetCatalog.Current);
+
+    private static SealedPoolGeneration Generate(OfficialCardCatalog catalog, SealedSetDefinition definition,
+        string seed, int packCount, SealedSetConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         if (string.IsNullOrWhiteSpace(seed)) throw new ArgumentException("A private sealed seed is required.", nameof(seed));
@@ -144,6 +160,13 @@ public static class SealedPackGenerator
                 return card;
             }
             void Add(OfficialCard card, string slot, bool foil) => cards.Add(new(card.CardNo, slot, foil));
+            // Reserve the ultimate before its ordinary printing can exhaust the slot.
+            // Sets without ultimates keep the original order of random draws.
+            var ultimate = rates.UltimatePerPack.Value;
+            decimal? earlyRoll = ultimate > 0 ? random.NextFraction() : null;
+            var reserved = earlyRoll < ultimate
+                ? Pick(candidates.Where(card => definition.UltimateCardNos.Contains(card.CardNo, StringComparer.Ordinal)))
+                : null;
             for (var i = 0; i < definition.Booster.CommonSlots; i++)
                 Add(Pick(ordinary.Where(card => card.Rarity == "rune_dust")), "common", false);
             for (var i = 0; i < definition.Booster.UncommonSlots; i++)
@@ -160,28 +183,23 @@ public static class SealedPackGenerator
                 Add(Pick(source), "rare_or_better", true);
             }
             // A mutually exclusive per-pack roll reserves at most one rare slot for a special printing.
-            var roll = random.NextFraction();
-            var ultimate = rates.UltimatePerPack.Value;
+            var roll = earlyRoll ?? random.NextFraction();
             var overnumbered = ultimate + rates.OvernumberedPerPack.Value;
             var specialAlt = overnumbered + rates.SpecialAltArtPerPack.Value;
             var alt = specialAlt + rates.AltArtPerPack.Value;
-            IEnumerable<OfficialCard>? replacements = roll < ultimate
-                ? candidates.Where(card => definition.UltimateCardNos.Contains(card.CardNo, StringComparer.Ordinal))
-                : roll < overnumbered
-                    ? candidates.Where(card => card.ExtendRarity == (random.Chance(rates.SignedFraction.Value)
-                        ? "runemaster_mark" : "exalted_script") && !definition.UltimateCardNos.Contains(card.CardNo, StringComparer.Ordinal))
-                    : roll < specialAlt
-                        ? candidates.Where(card => definition.SpecialAltArtCardNos.Contains(card.CardNo, StringComparer.Ordinal))
-                        : roll < alt
-                            ? candidates.Where(card => card.ExtendRarity == "legacy_etching"
-                                && !definition.SpecialAltArtCardNos.Contains(card.CardNo, StringComparer.Ordinal))
-                            : null;
-            if (replacements is not null)
+            if (roll < alt)
             {
                 var slotIndex = definition.Booster.CommonSlots + definition.Booster.UncommonSlots
                     + (definition.VariantOnlyInSecondRareSlot ? 1 : random.NextIndex(definition.Booster.RareSlots));
                 used.Remove(identity[cards[slotIndex].CardNo]);
-                var replacement = Pick(replacements.Where(card => !IsRuneOrToken(card)));
+                var replacements = roll < overnumbered
+                    ? candidates.Where(card => card.ExtendRarity == (random.Chance(rates.SignedFraction.Value)
+                        ? "runemaster_mark" : "exalted_script") && !definition.UltimateCardNos.Contains(card.CardNo, StringComparer.Ordinal))
+                    : roll < specialAlt
+                        ? candidates.Where(card => definition.SpecialAltArtCardNos.Contains(card.CardNo, StringComparer.Ordinal))
+                        : candidates.Where(card => card.ExtendRarity == "legacy_etching"
+                            && !definition.SpecialAltArtCardNos.Contains(card.CardNo, StringComparer.Ordinal));
+                var replacement = reserved ?? Pick(replacements.Where(card => !IsRuneOrToken(card)));
                 cards[slotIndex] = new(replacement.CardNo, "rare_or_better", true);
             }
             for (var i = 0; i < definition.Booster.FoilSlots; i++)
@@ -203,7 +221,7 @@ public static class SealedPackGenerator
             foreach (var cardNo in poolCards) pool[cardNo] = pool.GetValueOrDefault(cardNo) + 1;
             packs.Add(new(packNumber, cards.ToImmutableArray(), poolCards.ToImmutableArray(), definition.SetCode));
         }
-        return new(definition.SetCode, seed, SealedSetCatalog.Version, SealedSetCatalog.Sha256, Version,
+        return new(definition.SetCode, seed, configuration.Version, configuration.Sha256, Version,
             packs.ToImmutableArray(), pool.ToImmutableSortedDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal));
     }
 

@@ -26,7 +26,8 @@ internal sealed record PassDraft(ImmutableArray<PassCard> Cards, ImmutableArray<
     internal static int PassTo(int seat, int round, int seats) =>
         (seat + (round % 2 == 1 ? 1 : seats - 1)) % seats;
 
-    internal static PassDraft Deal(OfficialCardCatalog catalog, long seed, IReadOnlyList<string> sets, long tick)
+    internal static PassDraft Deal(OfficialCardCatalog catalog, long seed, IReadOnlyList<string> sets, long tick,
+        SealedSetConfiguration? configuration = null)
     {
         if (sets.Count != Rounds) throw new ArgumentException("轮抽需要按顺序指定四个系列。");
         var packs = new SealedPack[Rounds * Seats];
@@ -34,7 +35,7 @@ internal sealed record PassDraft(ImmutableArray<PassCard> Cards, ImmutableArray<
         foreach (var group in Enumerable.Range(0, Rounds).GroupBy(i => sets[i]))
         {
             var pool = SealedPackGenerator.Generate(catalog, group.Key,
-                FormattableString.Invariant($"{Version}:{seed}:{group.Key}"), group.Count() * Seats);
+                FormattableString.Invariant($"{Version}:{seed}:{group.Key}"), group.Count() * Seats, configuration);
             var index = 0;
             foreach (var round in group)
                 for (var seat = 0; seat < Seats; seat++)

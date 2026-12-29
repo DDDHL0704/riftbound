@@ -39,6 +39,7 @@ public sealed partial class TwoPlayerDraftSessionTests
         var completed = run.State;
         Assert.Null(completed.Draft);
         Assert.NotNull(completed.CompletedDraft);
+        Assert.All(completed.PlayerSealedPools!.Values, pool => Assert.Equal(2, pool.ConfigurationVersion));
         Assert.NotEmpty(SealedRoomPools.Validate(completed with { Seed = completed.Seed + 1 }));
         Assert.False(Candidate(completed).HasReusableSealedPools());
         Assert.NotNull(SealedRoomPools.OptionError(MatchSessionOptions.ForSealed("OGN", 3)
@@ -195,7 +196,7 @@ public sealed partial class TwoPlayerDraftSessionTests
         new(state.RoomId, state.Status, DateTimeOffset.UtcNow, state,
             state.Seats.Select(seat => new DevelopmentMatchPlayer(seat.Key, seat.Value)).ToArray(), null);
 
-    private static (string Player, JsonElement Raw) NextPick(IMatchSession session)
+    internal static (string Player, JsonElement Raw) NextPick(IMatchSession session)
     {
         var draft = session.SnapshotFor("alice").Draft!;
         var player = draft.Confirmed ? "bob" : "alice";
