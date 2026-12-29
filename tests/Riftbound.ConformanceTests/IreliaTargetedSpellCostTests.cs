@@ -56,11 +56,27 @@ public sealed class IreliaTargetedSpellCostTests
     public async Task OneSourceCannotCoverBothMissingResourceDimensions()
     {
         var initial = Position(pool: new(2, 0));
+        Assert.Empty(Choices(initial));
         var command = new PlayCardCommand("SPELL", TypedSpell, ["HOST"]);
         var quote = Quote(initial, command);
         Assert.True(quote.IsValid, quote.Message); Assert.False(quote.CanPay);
         Assert.True(quote.Cost!.MissingMana + quote.Cost.MissingPower > 0);
         await Reject(initial, command);
+    }
+
+    [Theory]
+    [InlineData(2, 1)]
+    [InlineData(3, 0)]
+    public async Task EitherPayableSplitKeepsTheTargetedSpellAvailable(int mana, int power)
+    {
+        var initial = Position(pool: new(mana, power));
+        Assert.NotEmpty(Choices(initial));
+        var game = new Driver(initial);
+        await game.PlayQuoted("P1", new("SPELL", TypedSpell, ["HOST"]));
+        Assert.Equal(0, game.State.RunePools["P1"].Mana);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        await game.ColdCheckpoint();
+        await game.Replay();
     }
 
     [Theory]

@@ -1162,17 +1162,36 @@ internal static partial class ActionPromptBuilder
         if (CoreRuleEngine.EffectPlayIgnoresAllCosts(state, playerId)) return true;
         var reduction = mana > 0 || power > 0 || echo is not null
             ? CoreRuleEngine.AvailableComponentReduction(state, playerId, source) : 0;
-        var extraMana = Math.Max(0, mana - reduction);
-        var extraPower = Math.Max(0, power - reduction);
-        if (CoreRuleEngine.HasOptionalUnitPaymentSelection(behavior))
+        // CN 356.4.c：同一份可选费用上，每个来源只能减法力或符能中的一项。
+        for (var reduceMana = Math.Min(reduction, mana); reduceMana >= 0; reduceMana--)
+        {
+            var reducePower = reduction - reduceMana;
+            if (CanCoverPlayCostSplit(state, playerId, behavior, source, mana - reduceMana,
+                Math.Max(0, power - reducePower), trait, echo, reducePower, ward)) return true;
+            if (power == 0 && echo is null) break;
+        }
+        return false;
+    }
+
+    private static bool CanCoverPlayCostSplit(MatchState state, string playerId, CardBehaviorDefinition behavior,
+        string? source, int extraMana, int extraPower, string trait, EchoCostRules.Cost? echo, int reducePower, int ward)
+    {
+        if (!CoreRuleEngine.IsSpellPlayBehavior(behavior) && CoreRuleEngine.HasOptionalUnitPaymentSelection(behavior))
             return AffordableOptionalSacrificePlayCosts(state, playerId, behavior, source,
                 extraMana, extraPower + ward, trait).Count > 0;
 
-        var minimumMana = PromptMinimumManaCost(state, playerId, behavior, source, extraMana);
+        var mana = CoreRuleEngine.MinimumPlayManaCost(state, playerId, behavior, source, extraMana,
+            PromptPlayManaDestination(state, playerId, behavior));
         var legends = PlayLegendPayments(state, playerId, behavior, source);
-        if ((state.PendingEffectPlay is null || legends.Count > 0 || CoreRuleEngine.IsQueuedEffectPlay(state.PendingEffectPlay))
-            && PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, source, requiredMana: minimumMana) < minimumMana)
-            return false;
+        var reserved = 0;
+        if (state.PendingEffectPlay is null || legends.Count > 0 || CoreRuleEngine.IsQueuedEffectPlay(state.PendingEffectPlay))
+        {
+            // 目标减费可二选一。先留出填平法力缺口的份数，其余才能减符能。
+            var beforeTarget = mana.Total + mana.TargetedManaReduction;
+            var available = PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, source, requiredMana: beforeTarget);
+            if (available < mana.Total) return false;
+            reserved = Math.Max(0, beforeTarget - available);
+        }
 
         var pool = state.RunePools.GetValueOrDefault(playerId, RunePool.Empty);
         if (ward == 0 && extraPower == 0 && echo is null
@@ -1181,17 +1200,24 @@ internal static partial class ActionPromptBuilder
             return true;
 
         var resources = PlayCardPaymentResourcePowerByTraitForBehavior(state, playerId, behavior, source);
-        var echoPower = echo is null ? 0 : echo.GenericPower + echo.TypedPower.Values.Sum()
-            + (echo.PrintedCardNo is { } card ? PrintedPowerCostRules.ForCard(card).Amount : 0);
-        var generic = ward + (string.IsNullOrEmpty(trait) ? extraPower : 0) + (echo?.GenericPower ?? 0);
+        var generic = ward + CoreRuleEngine.SourceReplayPowerCost(state, playerId)
+            + (string.IsNullOrEmpty(trait) ? extraPower : 0);
         var typed = echo?.TypedPower ?? (string.IsNullOrEmpty(trait) ? new Dictionary<string, int>()
             : new Dictionary<string, int> { [trait] = extraPower });
         bool CanPay(RunePaymentReachability wallet)
-            => CoreRuleEngine.CanReachPlayPowerCost(state, playerId, behavior, wallet,
-                generic + CoreRuleEngine.SourceReplayPowerCost(state, playerId), typed,
-                echo is null ? null : EchoCostRules.PrintedCosts([echo]), Math.Min(reduction, echoPower));
+        {
+            if (echo is null)
+                return CoreRuleEngine.CanReachPlayPowerCost(state, playerId, behavior, wallet, generic, typed, reserved);
+
+            // 先减回响本身，不能拿这份减免抵牌面或法盾的符能。
+            var printed = echo.PrintedCardNo is { } card ? PrintedPowerCostRules.ForCard(card) : new PrintedPowerCostRules.Cost(0, []);
+            return PrintedPowerCostRules.Options(printed, null, echo.GenericPower, typed, null)
+                .SelectMany(cost => CoreRuleEngine.ReduceSpellPower(cost.GenericPower, cost.TypedPower, reducePower))
+                .Any(cost => CoreRuleEngine.CanReachPlayPowerCost(state, playerId, behavior, wallet,
+                    generic + cost.GenericPower, cost.TypedPower, reserved));
+        }
         // 357.1：若必须用传奇产法力，只能用支付该传奇后剩下的符能支付这张牌。
-        var ordinary = legends.Count == 0 || AbilityAvailableManaWithRuneTaps(state, playerId, pool, ManaPaymentPurpose.PlayUnit) >= minimumMana;
+        var ordinary = legends.Count == 0 || AbilityAvailableManaWithRuneTaps(state, playerId, pool, ManaPaymentPurpose.PlayUnit) >= mana.Total;
         return ordinary && CanPay(new(PaymentCostRules.PowerPoolForPurpose(pool, CoreRuleEngine.PowerPurposeForPlay(behavior)), resources))
             || legends.Any(choice => CanPay(RemainingPower(choice, PowerPaymentPurpose.PlayUnit)));
     }

@@ -215,6 +215,82 @@ public sealed class OptionalAdditionalCostReductionTests
         Assert.Equal(before, MatchStateHasher.Hash(initial));
     }
 
+    [Theory]
+    [InlineData(3, 0, false, false)]
+    [InlineData(4, 0, false, true)]
+    [InlineData(3, 1, false, true)]
+    [InlineData(3, 0, true, true)]
+    public async Task HastePromptRequiresOnePayableAllocationOfTheOptionalFee(int mana, int red, bool second, bool offered)
+    {
+        const string card = "SFD·029/221", haste = HasteOptionalCostNames.HasteReady;
+        const string reduceMana = "OPTIONAL_COST_REDUCTION:EZREAL:0:ADDITIONAL:MANA";
+        const string reduceRed = "OPTIONAL_COST_REDUCTION:EZREAL:0:ADDITIONAL:POWER-red";
+        var initial = Position("SFD·149/221", mana, card,
+            red == 0 ? new(mana, 0) : new(mana, 0, new Dictionary<string, int> { [RuneTrait.Red] = red }));
+        if (second) initial = WithSecondReducer(initial);
+        var game = new StandbyDefendObserverTests.Driver(initial);
+        var play = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.PlayCard);
+        Assert.Equal(offered, play.OptionalCosts?.Any(c => c.Id == haste) == true);
+        var engine = new CoreRuleEngine();
+        if (!offered)
+        {
+            foreach (var mode in new[] { reduceMana, reduceRed })
+            {
+                var attempt = new PlayCardCommand("CARD", card, [], OptionalCosts: [haste, mode]);
+                Assert.False(engine.PreviewPlayCard(initial, "P1", PlayCostPreviewTests.Request(initial, attempt)).CanPay);
+                var rejected = await engine.ResolveAsync(initial, new("short", "P1", attempt.CmdType), attempt, default);
+                Assert.False(rejected.Accepted);
+                Assert.Equal(MatchStateHasher.Hash(initial), MatchStateHasher.Hash(rejected.State));
+            }
+        }
+        string[] costs = !offered ? [] : second
+            ? [haste, reduceMana, "OPTIONAL_COST_REDUCTION:EZREAL-TWO:0:ADDITIONAL:POWER-red"]
+            : [haste, red > 0 ? reduceMana : reduceRed];
+        var command = new PlayCardCommand("CARD", card, [], OptionalCosts: costs);
+        var quote = engine.PreviewPlayCard(initial, "P1", PlayCostPreviewTests.Request(initial, command));
+        Assert.True(quote.CanPay, quote.Message);
+        Assert.Equal(mana, quote.Cost!.Mana);
+        Assert.Equal(red, quote.Cost.PowerByTrait.GetValueOrDefault(RuneTrait.Red));
+        var paid = await game.Act("P1", command);
+        Assert.Equal(0, paid.State.RunePools["P1"].Mana);
+        Assert.Equal(0, paid.State.RunePools["P1"].TotalPower);
+        var replay = await MatchActionLogReplayer.VerifyFinalStateAsync(initial, game.Commands(), game.State, engine, default, game.Events());
+        Assert.True(replay.IsMatch, string.Join("; ", replay.Errors));
+    }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    public async Task EchoPromptUsesEachReductionOnceAndKeepsThePrintedPower(int mana, bool offered)
+    {
+        const string card = "SFD·182/221";
+        var initial = Position("SFD·149/221", mana, card,
+            new(mana, 0, new Dictionary<string, int> { [RuneTrait.Red] = 1 }));
+        var game = new StandbyDefendObserverTests.Driver(initial);
+        var play = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.PlayCard);
+        Assert.Equal(offered, play.OptionalCosts?.Any(c => c.Id == "ECHO") == true);
+
+        var engine = new CoreRuleEngine();
+        var command = new PlayCardCommand("CARD", card, [],
+            OptionalCosts: ["ECHO", "OPTIONAL_COST_REDUCTION:EZREAL:0:ECHO:POWER-any", "PRINTED_POWER:red:1"]);
+        var quote = engine.PreviewPlayCard(initial, "P1", PlayCostPreviewTests.Request(initial, command));
+        Assert.Equal(offered, quote.CanPay);
+        if (!offered)
+        {
+            var rejected = await engine.ResolveAsync(initial, new("short", "P1", command.CmdType), command, default);
+            Assert.False(rejected.Accepted);
+            Assert.Equal(MatchStateHasher.Hash(initial), MatchStateHasher.Hash(rejected.State));
+            return;
+        }
+
+        var paid = await game.Act("P1", command);
+        Assert.Equal(0, paid.State.RunePools["P1"].Mana);
+        Assert.Equal(0, paid.State.RunePools["P1"].TotalPower);
+        Assert.Equal(2, Assert.Single(paid.State.StackItems).EffectRepeatCount);
+        var replay = await MatchActionLogReplayer.VerifyFinalStateAsync(initial, game.Commands(), game.State, engine, default, game.Events());
+        Assert.True(replay.IsMatch, string.Join("; ", replay.Errors));
+    }
+
     [Fact]
     public async Task OneSourceCannotChooseBothManaAndPowerForTheSameHasteFee()
     {
