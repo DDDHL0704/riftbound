@@ -16,6 +16,45 @@ public sealed partial class CoreRuleEngine
                 && item.TargetGenerations is { Count: 1 }
                 && item.TargetGenerations.TryGetValue(item.TargetObjectIds[0], out var generation) && generation >= 0;
 
+    internal static bool CanPayAssemblyDestruction(MatchState state, string player, string source, string target, string cost)
+    {
+        if (source == cost || !CanDestroyFriendlyUnitAsAdditionalCost(state, player, cost)) return false;
+
+        // CN 357.2.a/357.3, 358.1: replay the actual destruction in isolation before opening any replacement window.
+        var outer = RuleChoices.Value;
+        var item = new StackItemState($"ASSEMBLE_EQUIPMENT:{source}:{state.Tick + 1}", player, source,
+            EquipEffect, state.CardObjects[source].CardNo!, [target]);
+        try { return Survives([]); }
+        finally { RuleChoices.Value = outer; }
+
+        bool Survives(IReadOnlyList<RuleChoiceAnswer> answers)
+        {
+            RuleChoices.Value = new(state, answers) { CommandType = CommandTypes.AssembleEquipment };
+            var zones = NormalizeZonesForSeats(state);
+            var cards = new Dictionary<string, CardObjectState>(state.CardObjects);
+            try
+            {
+                var removal = ResolveFieldDestructions(state, zones, cards, item, new HashSet<string>(),
+                    state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(), state.RunePools, objectLocations: state.ObjectLocations,
+                    explicitDestroyObjectIds: new HashSet<string> { cost }, explicitDestroyReason: "ADDITIONAL_COST");
+                return removal.Events.Count > 0 && AssemblyTargetRemains(state, zones, cards, target);
+            }
+            catch (RuleChoiceRequired choice)
+            {
+                // Declining a paid recall must be safe too. Only sacrifices can destroy another unit in its place.
+                var options = choice.Request.Options;
+                if (options.Any(o => o.Id == "DECLINE"))
+                    options = options.Where(o => o.Id == "DECLINE" || o.Id.StartsWith(SourceSacrificeRecallKind + ":", StringComparison.Ordinal)).ToArray();
+                return options.All(o => Survives([.. answers, AnswerTo(choice.Request, o.Id)]));
+            }
+        }
+    }
+
+    private static bool AssemblyTargetRemains(MatchState state, IReadOnlyDictionary<string, PlayerZones> zones,
+        IReadOnlyDictionary<string, CardObjectState> cards, string target)
+        => IsObjectOnField(zones, target) && cards[target].ObjectGeneration == state.CardObjects[target].ObjectGeneration
+            && FieldObjectTypeRules.IsVisibleUnit(cards[target]);
+
     private static StackResolutionResult ResolveEquip(MatchState state, StackItemState item)
     {
         if (!ValidEquipContext(item)) return NoopStackResolutionResult(state);

@@ -196,7 +196,7 @@ public sealed partial class CoreRuleEngine
         }
         var cards = state.CardObjects.ToDictionary(p => p.Key, p => p.Value); var events = new List<GameEvent>();
         foreach (var id in item.TargetObjectIds)
-            if (EndRuneTargets(state, item).Contains(id) && cards[id].ObjectGeneration == item.TargetGenerations!.GetValueOrDefault(id, -1)
+            if (EndRuneTargets(state, item).Contains(id) && cards[id].IsExhausted && cards[id].ObjectGeneration == item.TargetGenerations!.GetValueOrDefault(id, -1)
                 && ReadyByEffectPermittedByFieldRules(state.PlayerZones, cards, cards[id]))
             {
                 cards[id] = cards[id] with { IsExhausted = false };

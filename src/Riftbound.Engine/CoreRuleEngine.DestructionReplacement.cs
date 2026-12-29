@@ -268,11 +268,6 @@ public sealed partial class CoreRuleEngine
             : fallbackBattlefieldObjectId;
     }
 
-    internal static bool HasMandatoryRecallReplacement(MatchState state, string player, string target)
-        => DestructionOptions(state, NormalizeZonesForSeats(state), new(state.CardObjects), new(state.RunePools),
-            target, player, null, null, state.ObjectLocations, declinedOptional: true, out _, out _)
-            .Any(o => !o.Optional && o.Kind is "RECALL" or "GEAR" or "ATTACHED_GEAR");
-
     private static IReadOnlyList<DestructionOption> DestructionOptions(MatchState state,
         Dictionary<string, PlayerZones> zones, Dictionary<string, CardObjectState> cards, Dictionary<string, RunePool> pools,
         string target, string player, StackItemState? cause, string? battlefieldId,

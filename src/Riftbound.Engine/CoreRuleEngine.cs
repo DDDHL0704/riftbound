@@ -3553,10 +3553,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 equipItem, new HashSet<string>(), state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), runePools,
                 objectLocations: objectLocations, explicitDestroyObjectIds: destroyedAdditionalCostTargetObjectIds.ToHashSet(StringComparer.Ordinal),
                 explicitDestroyReason: "ADDITIONAL_COST");
-            // CN 357.2.a, 358.1: a replaced destruction pays the cost. Check the target after replacements.
-            if (destroyedAdditionalCostTargetObjectIds.Contains(command.TargetObjectId)
-                && (!IsObjectOnField(playerZones, command.TargetObjectId)
-                    || cardObjects[command.TargetObjectId].ObjectGeneration != targetState.ObjectGeneration))
+            if (!AssemblyTargetRemains(state, playerZones, cardObjects, command.TargetObjectId))
                 return RejectWithCorePrompts(state, "支付费用后装配目标已不在场。", ErrorCodes.InvalidTarget);
             if (removal.Events.Count == 0)
                 return RejectWithCorePrompts(state, "无法支付装配所需的摧毁费用。", ErrorCodes.InvalidTarget);
@@ -3720,6 +3717,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         if (!TryBuildAssembleEquipmentBehaviorCosts(
                 state,
                 intent.PlayerId,
+                command.SourceObjectId,
                 command.TargetObjectId,
                 knownAssembleProfile,
                 behaviorOptionalCosts,
@@ -3792,6 +3790,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private static bool TryBuildAssembleEquipmentBehaviorCosts(
         MatchState state,
         string playerId,
+        string sourceObjectId,
         string targetObjectId,
         AssembleEquipmentProfile assembleProfile,
         IReadOnlyList<string> behaviorOptionalCosts,
@@ -3832,8 +3831,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 || !TryParseDestroyFriendlyUnitAdditionalCost(
                     destroyFriendlyUnitCosts[0],
                     out var destroyedFriendlyUnitTargetObjectId)
-                || !CanDestroyFriendlyUnitAsAdditionalCost(state, playerId, destroyedFriendlyUnitTargetObjectId)
-                || destroyedFriendlyUnitTargetObjectId == targetObjectId && !HasMandatoryRecallReplacement(state, playerId, targetObjectId))
+                || !CanPayAssemblyDestruction(state, playerId, sourceObjectId, targetObjectId, destroyedFriendlyUnitTargetObjectId))
             {
                 return false;
             }
