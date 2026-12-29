@@ -830,6 +830,51 @@
     },
     {
       "cardNos": [
+        "OGN·199/298"
+      ],
+      "text": "当你打出我时，你可以选择一名在其他位置受你控制的单位。",
+      "scope": "当你打出我时，你可以选择一名在其他位置受你控制的单位。",
+      "status": "route",
+      "reason": "打出后可选一名其他位置的友方单位。打出技能确认和换位结算都排除同一位置。",
+      "rules": "中国区 DOC-16 第 11 页控潮者，核心 355.9、383.2、移动规则。",
+      "runtime": {
+        "behaviors": [
+          {
+            "playsSourceToBaseAsUnit": true,
+            "requiredTargetCount": 1,
+            "targetScope": "FRIENDLY_UNIT",
+            "swapsSourceWithFirstTargetLocation": true
+          }
+        ]
+      },
+      "evidence": [
+        {
+          "path": "src/Riftbound.Engine/CoreRuleEngine.PermanentPlayTargets.cs",
+          "contains": [
+            "!behavior.SwapsSourceWithFirstTargetLocation || CanSwapTargetLocations(state, item.SourceObjectId, id)",
+            "selected.All(id => CanSwapTargetLocations(state, item.SourceObjectId, id))"
+          ]
+        },
+        {
+          "path": "src/Riftbound.Engine/CoreRuleEngine.cs",
+          "contains": [
+            "first.BattlefieldObjectId != second.BattlefieldObjectId",
+            "!behavior.SwapsSourceWithFirstTargetLocation || CurrentPlaySource(state, stackItem, playerZones, cardObjects) is not null",
+            "MoveFieldUnitsToEachOthersLocations(state, playerZones, cardObjects, movementLocations, runePools,"
+          ]
+        }
+      ],
+      "tests": [
+        {
+          "path": "tests/Riftbound.ConformanceTests/StandbyReactionTideCallerTests.cs",
+          "methods": [
+            "BaseStandbyReactionTideCallerSwapsWithFriendlyUnitOnResolution"
+          ]
+        }
+      ]
+    },
+    {
+      "cardNos": [
         "OGN·203/298"
       ],
       "text": "选择战场上的一名敌方单位，获得它的控制权并将其召回。（将其送到你的基地。此动作不被视为移动。）",
@@ -1598,8 +1643,45 @@
       "cardNos": [
         "OGN·258/298"
       ],
-      "text": "随后，在其目的地处选择另一名敌方单位，让这两名单位相互以自身战力给对方造成伤害。",
-      "scope": "随后，在其目的地处选择另一名敌方单位，让这两名单位相互以自身战力给对方造成伤害。",
+      "text": "然后进行一次：在该单位终点位置处选择另一名敌方单位。",
+      "scope": "然后进行一次：在该单位终点位置处选择另一名敌方单位。",
+      "status": "route",
+      "reason": "完成移动后生成独立内嵌技能，再选择目的地的另一名敌方单位，双方可响应且法盾分别确认；结算读取双方当前战力并以单位作为互伤来源",
+      "rules": "中国区起源勘误1028第4页猛龙摆尾；核心388–389 内嵌触发、403.2／407.4、418 伤害",
+      "runtime": {
+        "behaviors": [
+          {
+            "queuesDestinationDuel": true
+          }
+        ]
+      },
+      "evidence": [
+        {
+          "path": "src/Riftbound.Engine/CoreRuleEngine.ReflexiveDuel.cs",
+          "contains": [
+            "QueueReflexiveDuels(",
+            "ResolveReflexiveDuel("
+          ]
+        }
+      ],
+      "tests": [
+        {
+          "path": "tests/Riftbound.ConformanceTests/ReflexiveMovementDuelTests.cs",
+          "methods": [
+            "CannotPreselectTheLaterTargetDuringSpellAnnouncement",
+            "WardIsChargedAtTheTwoSeparateTargetConfirmations",
+            "ResponseInvalidationCannotDamageAnUnrelatedObject",
+            "BothPowersAreReadAtResolutionAndDamageHasUnitSources"
+          ]
+        }
+      ]
+    },
+    {
+      "cardNos": [
+        "OGN·258/298"
+      ],
+      "text": "让这两名单位相互以自身战力给对方造成伤害。",
+      "scope": "让这两名单位相互以自身战力给对方造成伤害。",
       "status": "route",
       "reason": "完成移动后生成独立内嵌技能，再选择目的地的另一名敌方单位，双方可响应且法盾分别确认；结算读取双方当前战力并以单位作为互伤来源",
       "rules": "中国区起源勘误1028第4页猛龙摆尾；核心388–389 内嵌触发、403.2／407.4、418 伤害",
@@ -2154,8 +2236,8 @@
       "cardNos": [
         "OGS·020/024"
       ],
-      "text": "如果该单位在本回合内被摧毁，则改为以休眠状态将其召回。（把该单位送回基地，此行动不算作移动。）",
-      "scope": "如果该单位在本回合内被摧毁，则改为以休眠状态将其召回。（把该单位送回基地，此行动不算作移动。）",
+      "text": "本回合内，在该单位下次被摧毁时，改为移除其所受伤害、将其变为休眠状态、并将其召回。（把该单位送回基地，此行动不算作移动。）",
+      "scope": "本回合内，在该单位下次被摧毁时，改为移除其所受伤害、将其变为休眠状态、并将其召回。（把该单位送回基地，此行动不算作移动。）",
       "status": "route",
       "reason": "依中国区起源勘误1028第5页，高原血统只替换本回合下次被摧毁；当前为绑定单位移除伤害、休眠召回且消费一次标记，召回不算打出；图鉴省略“下次”为旧文",
       "rules": "中国区起源勘误1028第5页高原血统新文本（明确下次）；核心370–373、391.3、456–460 召回",

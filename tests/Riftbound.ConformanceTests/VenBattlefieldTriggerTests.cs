@@ -35,6 +35,11 @@ public sealed class VenBattlefieldTriggerTests
                 var capture = Assert.Single(game.State.StackItems).BattlefieldConquestMight!;
                 Assert.Contains("R0", capture.Frame.PlayerZones["P1"].Base);
                 Assert.Empty(capture.Frame.PlayerZones["P1"].RuneDeck);
+                var row = Assert.IsType<Dictionary<string, object?>>(Assert.Single(game.SnapshotFor("P2").Stack));
+                var summary = Assert.IsType<BattlefieldConquestMightView>(row["battlefieldConquestMight"]);
+                Assert.Null(summary.RequiredPowerThreshold);
+                Assert.Equal(4, summary.MaximumControlledRunes);
+                Assert.Empty(summary.PowerfulUnitMights);
             }
             await Reject(game.State, "P2", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
             await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, [pay ? "PAY" : "DECLINE"]));

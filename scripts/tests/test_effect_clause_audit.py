@@ -159,6 +159,22 @@ class EffectClauseAuditTests(unittest.TestCase):
         c["behaviors"] = [dict(damageAmount=2)]
         self.assertEqual("review", audit.audit_clause(c, audit.split_clauses(c["cardEffect"])[0], sources)["status"])
 
+    def test_shattered_fire_errata_spaces_do_not_skip_the_damage_amount(self):
+        (self.engine / "CoreRuleEngine.cs").write_text("var damage = behavior.DamageAmount;")
+        sources = audit.Sources(self.root, [])
+        text = "对战场上的一名单位造成 3 点伤害。"
+        c = dict(cardNo="OGN·005/298", cardName="碎裂之火", cardCategory="spell", cardEffect=text)
+        clause = audit.split_clauses(text, "spell")[0]
+        for amount, expected in [(3, "route"), (2, "review")]:
+            with self.subTest(amount=amount):
+                c["behaviors"] = [dict(damageAmount=amount)]
+                self.assertEqual(expected, audit.audit_clause(c, clause, sources)["status"])
+
+    def test_activation_checks_spaced_damage_amount(self):
+        clause = audit.split_clauses("{{横置}}：对一名单位造成 3 点伤害。")[0]
+        self.assertTrue(audit.activation_matches(dict(exhaustsSourceAsCost=True, damageAmount=3), clause))
+        self.assertFalse(audit.activation_matches(dict(exhaustsSourceAsCost=True, damageAmount=2), clause))
+
     def test_printed_combat_keyword_requires_actual_object_tag_and_amount(self):
         (self.engine / "CoreRuleEngine.cs").write_text("var power = CardCombatKeywordNames.Assault;")
         sources = audit.Sources(self.root, [])

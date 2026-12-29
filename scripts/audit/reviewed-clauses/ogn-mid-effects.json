@@ -1035,7 +1035,7 @@
       "cardNos": [
         "OGN·107/298"
       ],
-      "text": "当我进攻时，你可以选择支付{{蓝色}}，以此从你的手牌中正面朝上打出一张带有{{待命}}技能的卡牌，无视费用。",
+      "text": "如果其为单位，则将其打出到此处。",
       "scope": "当我进攻时，你可以选择支付{{蓝色}}，以此从你的手牌中正面朝上打出一张带有{{待命}}技能的卡牌，无视费用。",
       "status": "route",
       "reason": "真实进攻先独立确认并支付蓝色；技能结算从原手牌正面朝上打出待命牌，单位仍按来源当前此处进场。仅免基础法力与符能，额外费用和增费仍报价、真实支付或拒付，恢复拒绝提升为无视一切费用。",
@@ -1062,7 +1062,8 @@
           "member": "ValidStandbyHandPlayHere",
           "contains": [
             "ValidTriggerCostReceipt(state, parent)",
-            "pending.SourceZone != \"HAND\" || pending.IgnoreAllCosts || !pending.IgnoreBaseMana || !pending.IgnoreBasePower"
+            "pending.SourceZone != \"HAND\" || pending.IgnoreAllCosts || !pending.IgnoreBaseMana || !pending.IgnoreBasePower",
+            "pending.DestinationPolicy != \"SOURCE_HERE_IF_UNIT\""
           ]
         },
         {
@@ -1079,6 +1080,14 @@
           "member": "ResolveRefusePlayPayment",
           "contains": [
             "plan.TotalManaCost == 0 && plan.TotalPowerCost == 0"
+          ]
+        },
+        {
+          "member": "StandbyHandPlayHere",
+          "path": "src/Riftbound.Engine/CoreRuleEngine.StandbyHandPlay.cs",
+          "contains": [
+            "CombatMightSourceLocation(state, parent.SourceObjectId, parent.UnitEvent!.SourceGeneration)",
+            "\"BATTLEFIELD:\" + here.BattlefieldObjectId"
           ]
         }
       ],
@@ -1140,8 +1149,8 @@
       "cardNos": [
         "OGN·108/298"
       ],
-      "text": "如果其战力低于另一名友方单位，则让其在本回合内变为后者的战力。",
-      "scope": "如果其战力低于另一名友方单位，则让其在本回合内变为后者的战力。",
+      "text": "本回合内，将其战力提升至与另一名友方单位战力相同。",
+      "scope": "本回合内，将其战力提升至与另一名友方单位战力相同。",
       "status": "route",
       "reason": "打出时选择两名不同友方单位并绑定代际，结算时仅在第一名当前战力低于第二名时把前者提升到后者的当前战力，本回合结束清除",
       "rules": "核心355.6 目标、479 当前战力；OGN·108 官方中文牌面",
