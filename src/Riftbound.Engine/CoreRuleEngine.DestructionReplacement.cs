@@ -106,7 +106,7 @@ public sealed partial class CoreRuleEngine
                             candidatesForTarget = DestructionOptions(state, zones, cards, pools, target, player,
                                 causesByTarget?.GetValueOrDefault(target) ?? cause, battlefieldId, locations ?? state.ObjectLocations, declinedOptional,
                                 out var optionalAvailable, out var optionalPowerRecall);
-                            if (optionalAvailable.CanOpen) paymentTargets.Add(target);
+                            if (optionalAvailable) paymentTargets.Add(target);
                             hasOptionalPowerRecall |= optionalPowerRecall.Generic;
                             hasPaidRecall |= optionalPowerRecall.Red;
                         }
@@ -279,8 +279,7 @@ public sealed partial class CoreRuleEngine
             IReadOnlyList<DestructionOption> Options(string id, out bool canFund)
             {
                 var choices = DestructionOptions(after, zones, cards, pools, id, player,
-                    null, null, locations, false, out var funding, out var recall, applied);
-                canFund = funding.CanPay;
+                    null, null, locations, false, out canFund, out var recall, applied);
                 // 红色召回可能还需要转换。没有直接的付法时，不能省略回收前的横置。
                 redRecallNeedsResources |= recall.Red && !choices.Any(o => o.PaidRecall?.ControllerId == player);
                 return choices;
@@ -319,7 +318,7 @@ public sealed partial class CoreRuleEngine
         var zones = NormalizeZonesForSeats(state);
         var options = DestructionOptions(state, zones, new(state.CardObjects), new(state.RunePools),
             cost, player, null, null, state.ObjectLocations, false, out var optional, out _, new HashSet<string>());
-        if (optional.CanOpen || options.Any(o => o.Kind != "BANISH" && o.SacrificeCost?.Unit.ObjectId != cost)) return true;
+        if (optional || options.Any(o => o.Kind != "BANISH" && o.SacrificeCost?.Unit.ObjectId != cost)) return true;
 
         // 357.1–2：支付符能、回收符文都可能改变战力，留到试付及实付之后再比较。
         return LocalRecallSources(zones, state.CardObjects).Any(s => s.Source.ObjectId != cost);
@@ -396,12 +395,12 @@ public sealed partial class CoreRuleEngine
     private static IReadOnlyList<DestructionOption> DestructionOptions(MatchState state,
         Dictionary<string, PlayerZones> zones, Dictionary<string, CardObjectState> cards, Dictionary<string, RunePool> pools,
         string target, string player, StackItemState? cause, string? battlefieldId,
-        IReadOnlyDictionary<string, ObjectLocationState> locations, bool declinedOptional, out (bool CanOpen, bool CanPay) optionalAvailable,
+        IReadOnlyDictionary<string, ObjectLocationState> locations, bool declinedOptional, out bool optionalAvailable,
         out (bool Generic, bool Red) optionalPowerRecall, ISet<string>? appliedReplacements = null)
     {
         var unit = cards[target]; var pool = pools.GetValueOrDefault(player, RunePool.Empty);
         var options = new List<DestructionOption>();
-        optionalAvailable = default;
+        optionalAvailable = false;
         optionalPowerRecall = default;
         var label = CardBehaviorRegistry.TryGetByCardNo(unit.CardNo ?? "", out var behavior) ? behavior.DisplayName : unit.CardNo ?? target;
         string Key(string kind, string source) => $"{kind}:{source}:{cards[source].ObjectGeneration}";
@@ -437,7 +436,7 @@ public sealed partial class CoreRuleEngine
             Add("GEAR", source, $"由中娅沙漏（{source}）替换，摧毁沙漏并休眠召回", ruleCardNo: ruleCardNo);
         }
         AddPaidRecallOptions(state, zones, cards, pools, target, player, declinedOptional, options, ref optionalAvailable);
-        optionalPowerRecall.Red = optionalAvailable.CanOpen;
+        optionalPowerRecall.Red = optionalAvailable;
         if (declinedOptional) return options;
         options.AddRange(SourceSacrificeRecallOptions(zones, cards, unit, player));
         var field = ResolveDestroyedSourceBattlefieldObjectId(locations, target, battlefieldId);
@@ -449,8 +448,8 @@ public sealed partial class CoreRuleEngine
             && BattlefieldStaticAbilitySpecRules.TryGetAbility(fieldState.CardNo,
                 BattlefieldStaticAbilitySpecRules.IsBattlefieldDestroyedInBattlePayRecallReplacementAbility, out var ability) && ability.Amount > 0
             && !(appliedReplacements ?? RuleChoices.Value!.AppliedDestructionReplacements).Contains(Key("ALTAR", fieldId))
-            && CanFundRecall(state, zones, cards, pools, player, ability.Amount).CanPay) {
-            optionalAvailable = (true, true);
+            && CanFundRecall(state, zones, cards, pools, player, ability.Amount)) {
+            optionalAvailable = true;
             optionalPowerRecall.Generic = true;
             if (CanPayPowerCost(pool, ability.Amount, new Dictionary<string, int>()))
                 Add("ALTAR", fieldId, $"支付 {ability.Amount} 点任意符能，鲜血祭坛休眠召回", true,
@@ -461,8 +460,8 @@ public sealed partial class CoreRuleEngine
             if (!cards.TryGetValue(source, out var legend) || legend.IsFaceDown || legend.IsExhausted
                 || !LegendCardHasIdentity(legend.CardNo, SettLegendIdentityId)
                 || !SourceObjectControlledByPlayerOrLegacyOwned(legend, player)
-                || !CanFundRecall(state, zones, cards, pools, player, 1).CanPay) continue;
-            optionalAvailable = (true, true);
+                || !CanFundRecall(state, zones, cards, pools, player, 1)) continue;
+            optionalAvailable = true;
             if (pool.Power > 0) Add("SETT", source, "支付 1 通用符能，休眠腕豪并消耗增益召回", true, "ANY");
             foreach (var trait in pool.PowerByTrait.Where(e => e.Value > 0).OrderBy(e => e.Key, StringComparer.Ordinal))
                 Add("SETT", source, $"支付 1 {RuneTraitLabel(trait.Key)}符能，休眠腕豪并消耗增益召回", true, "TRAIT:" + trait.Key);

@@ -12,8 +12,6 @@ public sealed partial class CoreRuleEngine
         public string SourceId => Choice.ObjectIds![0];
         public bool ConvertsMana => Ability?.AbilityId == P4ActivatedAbilityCatalog.AncientSteleResourceAbilityId
             || Borrowed?.Conversion == "MANA_TO_POWER";
-        public bool ConvertsPower => Ability?.AbilityId == P4ActivatedAbilityCatalog.HextechAnomalyResourceAbilityId
-            || Borrowed?.Conversion == "POWER_TO_MANA";
     }
 
     // CN 430.3: reaction resource skills resolve while paying, including a
@@ -150,15 +148,14 @@ public sealed partial class CoreRuleEngine
         return actions;
     }
 
-    // 430.3：保留已接受命令的产费和放弃窗口。装配试付还要判断能否付清。
-    private static (bool CanOpen, bool CanPay) CanFundRecall(MatchState state, Dictionary<string, PlayerZones> zones,
+    private static bool CanFundRecall(MatchState state, Dictionary<string, PlayerZones> zones,
         Dictionary<string, CardObjectState> cards, Dictionary<string, RunePool> pools, string player,
         int cost, bool red = false)
     {
         var pool = pools.GetValueOrDefault(player, RunePool.Empty);
-        if (!pool.HasSupportedAmounts || pool.PaidPowerThisTurn > long.MaxValue - cost) return default;
+        if (!pool.HasSupportedAmounts || pool.PaidPowerThisTurn > long.MaxValue - cost) return false;
         if (!red ? pool.TotalPower >= cost : PaymentCostRules.CanPayPowerCost(pool, 0, PaidRecallPower))
-            return (true, true);
+            return true;
 
         var context = ReplacementResourceContext(state, zones, cards, pools, player);
         var actions = ReplacementResourceActions(context, player);
@@ -172,12 +169,9 @@ public sealed partial class CoreRuleEngine
         var colorAvailable = !red || PaidRecallRunes(zones, cards, player).Any() || manaToConvert > 0;
         foreach (var source in actions.GroupBy(action => action.SourceId))
             possible += source.Max(Maximum);
-        if (possible < cost) return default;
-        if (colorAvailable) return (true, true);
-        if (!convertsMana || !actions.Any(a => a.ConvertsPower)) return default;
-        // 415.1.b、415.5：两个方向的转换都可用时，还须有两个不同的物体能各横置一次。
-        return (true, actions.Where(a => a.ConvertsMana || a.ConvertsPower)
-            .Select(a => a.SourceId).Distinct(StringComparer.Ordinal).Skip(1).Any());
+        return possible >= cost && (colorAvailable || convertsMana && actions.Any(a =>
+            a.Ability?.AbilityId == P4ActivatedAbilityCatalog.HextechAnomalyResourceAbilityId
+            || a.Borrowed?.Conversion == "POWER_TO_MANA"));
 
         long Maximum(ReplacementResourceAction action)
         {

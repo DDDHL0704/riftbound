@@ -292,8 +292,8 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         await game.TapRunes("P2", ["Y1", "Y2"]);
         await game.Act("P2", new PlayCardCommand("READY", "UNL-009/219", ["AKSHAN"]));
         await game.Top();
-        await game.Act("P2", new MoveUnitCommand("AKSHAN", "BASE", "BATTLEFIELD:BF"));
-        while (game.State.FocusPlayerId is { } focus) await game.Act(focus, new PassFocusCommand());
+        await game.Act("P2", new MoveUnitCommand("AKSHAN", "BASE", "BATTLEFIELD:OTHER"));
+        await HostileTakeoverDelayedControlTests.ToMain(game);
         await game.TapRunes("P2", ["Y0", "P2-RED-0", "P2-RED-1", "P2-RED-2"]);
         await game.Act("P2", new PlayCardCommand("BOOST", "UNL-095/219", ["AKSHAN"]));
         await game.Top();
@@ -663,57 +663,6 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         await game.Act("P1", new AssembleEquipmentCommand("BLADE", "ALLY", ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:YELLOW-2", self]));
         Assert.Equal(6, ArmamentMightTests.Might(game.State));
         Assert.True(game.State.CardObjects["ALLY"].IsExhausted);
-        await game.Top();
-        Assert.Equal("ALLY", game.State.CardObjects["BLADE"].AttachedToObjectId);
-        await game.Replay();
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ConvertingOrangeForRedRecallNeedsTwoReadySources(bool anomalyReady)
-    {
-        var state = Put(Blade(), "WEAPON", "OGN·023/298", "P1", "BASE");
-        state = Put(state, "DISCARD", "OGN·048/298", "P1", "HAND");
-        state = Put(state, "STELE", P4ActivatedAbilityCatalog.AncientSteleCardNo, "P1", "BASE");
-        state = Put(state, "ANOMALY", P4ActivatedAbilityCatalog.HextechAnomalyCardNo, "P1", "BASE");
-        state = Put(state, "HEIMER", "OGN·111/298", "P1", "BASE");
-        state = Put(state, "SPARE", "OGN·219/298", "P1", "BASE");
-        var game = new Driver(state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) {
-            ["P1"] = new(0, 0, new Dictionary<string, int> { [RuneTrait.Yellow] = 1, [RuneTrait.Orange] = 1 }) } });
-        await game.Act("P1", new ActivateAbilityCommand("STELE", P4ActivatedAbilityCatalog.AncientSteleResourceAbilityId,
-            [], [P4ActivatedAbilityCatalog.AncientSteleConversionOptionalCostPrefix + "0"]));
-        if (!anomalyReady)
-            await game.Act("P1", new ActivateAbilityCommand("ANOMALY", P4ActivatedAbilityCatalog.HextechAnomalyResourceAbilityId,
-                [], [P4ActivatedAbilityCatalog.HextechAnomalyConversionOptionalCostPrefix + "0"]));
-        await game.Act("P1", new ActivateAbilityCommand("WEAPON", P4ActivatedAbilityCatalog.MysteriousWeaponRecallAbilityId,
-            ["ALLY"], ["DISCARD_HAND_CARD:DISCARD"]));
-        await game.Top();
-        var costs = BladePairs(game)["ALLY"];
-        Assert.Contains("DESTROY_FRIENDLY_UNIT:SPARE", costs);
-        Assert.Equal(anomalyReady, costs.Contains("DESTROY_FRIENDLY_UNIT:ALLY"));
-        if (!anomalyReady)
-        {
-            // 旧客户端已提交的装配仍要能恢复原来的替换窗口并撤回。
-            var previous = game.Fork();
-            await previous.Act("P1", new AssembleEquipmentCommand("BLADE", "ALLY",
-                ["ASSEMBLE_YELLOW", "DESTROY_FRIENDLY_UNIT:ALLY"]));
-            await Choose(previous, "DECLINE");
-            Cancelled(previous, game.State);
-            await previous.Replay();
-        }
-        await game.Act("P1", new AssembleEquipmentCommand("BLADE", "ALLY",
-            ["ASSEMBLE_YELLOW", anomalyReady ? "DESTROY_FRIENDLY_UNIT:ALLY" : "DESTROY_FRIENDLY_UNIT:SPARE"]));
-        if (anomalyReady)
-        {
-            await ConvertOne(game, "ANOMALY", P4ActivatedAbilityCatalog.HextechAnomalyConversionOptionalCostPrefix);
-            await ConvertOne(game, "HEIMER", "BORROWED_CONVERSION:");
-            await Choose(game, Assert.Single(game.State.PendingRuleChoice!.Request.Options,
-                o => o.Id.StartsWith("PAID_RECALL:ALLY:", StringComparison.Ordinal)).Id);
-            Assert.True(game.State.CardObjects["HEIMER"].IsExhausted);
-        }
-        else Assert.Contains("SPARE", game.State.PlayerZones["P1"].Graveyard);
-        Assert.Equal(anomalyReady ? 0 : 1, game.State.RunePools["P1"].TotalPower);
         await game.Top();
         Assert.Equal("ALLY", game.State.CardObjects["BLADE"].AttachedToObjectId);
         await game.Replay();
