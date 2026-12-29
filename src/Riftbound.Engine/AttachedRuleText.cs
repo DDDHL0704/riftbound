@@ -65,27 +65,28 @@ internal static class AttachedRuleTextRules
     }
 
     // 719.1：判断是否拥有技能只需一份。宿主未换面时，尚歌取得的文字与当前牌面相同。
-    internal static IEnumerable<RuleTextInstance> PassiveTexts(IReadOnlyDictionary<string, PlayerZones> zones,
-        IReadOnlyDictionary<string, CardObjectState> cards, CardObjectState source)
-    {
-        var texts = Instances(zones, cards, source);
-        return source.CopyFaceTransitions is { Count: > 0 } ? texts : texts.Take(1);
-    }
-
     internal static bool HasPassive(IReadOnlyDictionary<string, PlayerZones> zones,
         IReadOnlyDictionary<string, CardObjectState> cards, CardObjectState source, Func<CardBehaviorDefinition, bool> matches)
-        => PassiveTexts(zones, cards, source).Any(text =>
+    {
+        if (Face(source) is { } no && CardBehaviorRegistry.TryGetByCardNo(no, out var printed) && matches(printed))
+            return true;
+        return source.CopyFaceTransitions is { Count: > 0 } && Copies(zones, cards, source).Any(text =>
             CardBehaviorRegistry.TryGetByCardNo(text.CardNo, out var behavior) && matches(behavior));
+    }
 
     internal static IEnumerable<(CardObjectState Source, RuleTextInstanceBinding? Origin)> LegendGrants(
         MatchState state, string player, string required)
+        => LegendGrantSources(state, player, required).OrderBy(g => g.Source.ObjectId, StringComparer.Ordinal);
+
+    internal static IEnumerable<(CardObjectState Source, RuleTextInstanceBinding? Origin)> LegendGrantSources(
+        MatchState state, string player, string required)
     {
-        foreach (var card in state.CardObjects.Values.Where(c => c.ControllerId == player && !c.IsFaceDown
-            && Field(state, c.ObjectId)).OrderBy(c => c.ObjectId, StringComparer.Ordinal))
+        foreach (var card in state.CardObjects.Values)
         {
+            if (card.ControllerId != player || card.IsFaceDown || !Field(state, card.ObjectId)) continue;
             if (card.CardNo == required) yield return (card, null);
-            else if (PassiveTexts(state.PlayerZones, state.CardObjects, card)
-                .FirstOrDefault(t => t.CardNo == required)?.Origin is { } origin)
+            else if (card.CopyFaceTransitions is { Count: > 0 }
+                && Copies(state, card).FirstOrDefault(t => t.CardNo == required)?.Origin is { } origin)
                 yield return (card, origin);
         }
     }

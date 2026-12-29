@@ -149,7 +149,9 @@ public sealed partial class CoreRuleEngine
             || (state.CardObjects.TryGetValue(context.Observed.ObjectId, out var observed)
                 ? observed.ObjectGeneration < context.Observed.Generation || observed.TokenFactoryCardNo != context.ObservedTokenFactoryCardNo
                     || ownedBanish && (observed.OwnerId != controller || TokenObjectRules.IsToken(observed))
-                : context.ObservedTokenFactoryCardNo is null || !P6TokenFactoryCatalog.IsTokenFactory(context.ObservedTokenFactoryCardNo))) return false;
+                : context.ObservedTokenFactoryCardNo is { } factory
+                    ? !P6TokenFactoryCatalog.IsTokenFactory(factory)
+                    : ownedBanish || !DepartedLegendBindingMatches(state, context.Observed, null, 0, context.CapturedTick, controller))) return false;
         return context.Origin is null
             ? context.RuleTextInstanceId == $"PRINTED:{context.Source.ObjectId}:{context.Source.Generation}"
                 && PredictBindingMatches(state, context.Source, context.CardNo, context.FaceRevision, context.CapturedTick, context.SourceTokenFactoryCardNo)

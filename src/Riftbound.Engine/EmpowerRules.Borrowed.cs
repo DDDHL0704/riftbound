@@ -45,6 +45,6 @@ internal static partial class EmpowerRules
             && borrower.FaceRevision == context.FaceRevision && borrower.TokenFactoryCardNo == context.SourceTokenFactoryCardNo
             && context.CeasedSource is null && Specs(context.CardNo)[context.Keyword].Alternatives[context.Alternative] is { Exhaust: true, SupportedResources: true }
             && BorrowedExhaustRules.ValidSource(state, borrower, context.AcquiredTick)
-            && BorrowedExhaustRules.ValidSource(state, donor, context.AcquiredTick);
+            && BorrowedExhaustRules.ValidDonor(state, donor, context.AcquiredTick, item.ControllerId);
     }
 }

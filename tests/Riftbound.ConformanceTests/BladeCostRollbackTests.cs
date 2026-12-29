@@ -34,6 +34,47 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         => Assert.IsAssignableFrom<IReadOnlyDictionary<string, string[]>>(BladeRequirement(game)["additionalCostChoiceIdsByTargetObjectId"]);
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ChangedEquipmentReplacesDestructionOnlyWithTheRetainedText(bool retain)
+    {
+        var state = Put(OriannaLegendEquipmentUnitTests.Position(), "GLASS", "OGN·077/298", "P1", "BASE");
+        state = Put(Put(state, "BLADE", "SFD·178/221", "P1", "BASE"), "SPECTACLES", "VEN·137", "P1", "BASE");
+        state = Put(Put(state, "YELLOW-A", "UNL-R06", "P1", "BASE"), "YELLOW-B", "UNL-R06", "P1", "BASE");
+        if (retain) state = Put(state, "SONG", "SFD·059/221", "P1", "BASE");
+        var game = new Driver(state);
+        await OriannaLegendEquipmentUnitTests.BeginMain(game);
+        await OriannaLegendEquipmentUnitTests.Select(game, "GLASS");
+        await OriannaLegendEquipmentUnitTests.Pay(game);
+        await game.Top();
+        if (retain)
+        {
+            await game.TapRunes("P1", ["RUNE-1"]);
+            await game.Act("P1", new AssembleEquipmentCommand("SONG", "GLASS", ["ASSEMBLE_GREEN", "RECYCLE_RUNE:GREEN"]));
+            await game.Top();
+        }
+        await game.TapRunes("P1", ["RUNE-2"]);
+        await game.Act("P1", new AssembleEquipmentCommand("SPECTACLES", "GLASS", ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:YELLOW-A"]));
+        await game.Top();
+        await game.Act("P1", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", ["COPY:ALLY"]));
+        Assert.Equal("OGN·219/298", game.State.CardObjects["GLASS"].CardNo);
+
+        const string cost = "DESTROY_FRIENDLY_UNIT:ALLY";
+        var survivor = retain ? "ALLY" : "GLASS";
+        var destroyed = retain ? "GLASS" : "ALLY";
+        var pairs = BladePairs(game);
+        Assert.Contains(cost, pairs[survivor]);
+        Assert.DoesNotContain(cost, pairs.GetValueOrDefault(destroyed) ?? []);
+        await game.Act("P1", new AssembleEquipmentCommand("BLADE", survivor,
+            ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:YELLOW-B", cost]));
+        Assert.Contains(destroyed, game.State.PlayerZones["P1"].Graveyard);
+        if (retain) Assert.True(game.State.CardObjects["ALLY"].IsExhausted);
+        await game.Top();
+        Assert.Equal(survivor, game.State.CardObjects["BLADE"].AttachedToObjectId);
+        await game.Replay();
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("BANISH:GLASS:0")]
     [InlineData("GEAR:GLASS:GLASS")]

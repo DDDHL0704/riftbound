@@ -25747,6 +25747,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         sourceCardNo = null;
         ability = default!;
 
+        bool GrantsReady(string? no, out StaticAbilitySpec spec)
+            => TryGetEntryReadyStaticAbility(no, enteringCardNo, enteringIsUnit, sourceIsUnit: true,
+                    playerExperience, controllerId, out spec)
+                && EntryReadyDestinationRequirementsSatisfied(spec, playerZones, cardObjects,
+                    controllerId, entryBattlefieldId, countsAsPlay);
+
         var fieldObjectIds = playerZones
             .SelectMany(entry => entry.Value.Base.Concat(entry.Value.Battlefields))
             .Where(objectId => !string.IsNullOrWhiteSpace(objectId))
@@ -25770,13 +25776,18 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 continue;
             }
 
-            foreach (var text in AttachedRuleTextRules.PassiveTexts(playerZones, cardObjects, candidateState))
+            var face = AttachedRuleTextRules.Face(candidateState);
+            if (GrantsReady(face, out var candidateAbility))
             {
-                if (!TryGetEntryReadyStaticAbility(text.CardNo, enteringCardNo, enteringIsUnit, sourceIsUnit: true,
-                        playerExperience, controllerId, out var candidateAbility)
-                    || !EntryReadyDestinationRequirementsSatisfied(candidateAbility, playerZones, cardObjects,
-                        controllerId, entryBattlefieldId, countsAsPlay)) continue;
-
+                sourceObjectId = candidateObjectId;
+                sourceCardNo = face;
+                ability = candidateAbility;
+                return true;
+            }
+            if (candidateState.CopyFaceTransitions is not { Count: > 0 }) continue;
+            foreach (var text in AttachedRuleTextRules.Copies(playerZones, cardObjects, candidateState))
+            {
+                if (!GrantsReady(text.CardNo, out candidateAbility)) continue;
                 sourceObjectId = candidateObjectId;
                 sourceCardNo = text.CardNo;
                 ability = candidateAbility;

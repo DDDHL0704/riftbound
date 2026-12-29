@@ -257,8 +257,11 @@ internal static class BorrowedExhaustRules
             return context.BattlefieldAbilityKind.StartsWith(GrantedLegendAbilityPrefix, StringComparison.Ordinal)
                 && AttachedRuleTextRules.ValidLegendGrant(state, origin, binding, context.BattlefieldCardNo, context.AcquiredTick);
         return !state.CardObjects.TryGetValue(binding.ObjectId, out var current)
-            || (current.ObjectGeneration >= binding.Generation
-                && (current.ObjectGeneration != binding.Generation || current.CardNo == context.BattlefieldCardNo));
+            || current.ObjectGeneration > binding.Generation
+            || current.ObjectGeneration == binding.Generation
+                && (context.BattlefieldAbilityKind.StartsWith(GrantedLegendAbilityPrefix, StringComparison.Ordinal)
+                    ? CopyFaceTimeline.HadFace(state, current, context.BattlefieldCardNo, context.AcquiredTick)
+                    : current.CardNo == context.BattlefieldCardNo);
     }
     internal static bool ValidSource(MatchState state, BorrowedTextSource source, long tick, bool ceasedAsCost = false)
         => source is { Object: not null } && SelfAbilitySourceRules.Valid(state, source.Object, source.PhysicalCardNo,
@@ -266,6 +269,13 @@ internal static class BorrowedExhaustRules
             usesPrintedFace: true, ceasedAsCost: ceasedAsCost)
             && (source.Origin is null ? source.CardNo == source.PhysicalCardNo
                 : AttachedRuleTextRules.ValidCaptured(state, source.Origin, source.Object.ObjectId, source.Object.Generation, source.CardNo));
+
+    // Only the donor may be in the legend zone. Check it at acquisition, not when the borrower resolves.
+    internal static bool ValidDonor(MatchState state, BorrowedTextSource donor, long tick, string controller, bool ceasedAsCost = false)
+        => ValidSource(state, donor, tick, ceasedAsCost)
+            || donor is { Object: not null, Origin: null, TokenFactoryCardNo: null, CeasedSource: null }
+                && donor.PhysicalCardNo is { Length: > 0 } && donor.CardNo == donor.PhysicalCardNo
+                && CoreRuleEngine.DepartedLegendBindingMatches(state, donor.Object, donor.CardNo, donor.FaceRevision, tick, controller);
 
     internal static bool Valid(MatchState state, StackItemState item)
     {
@@ -280,7 +290,7 @@ internal static class BorrowedExhaustRules
             || Spec(state, c) is not { } spec
             || !CoreRuleEngine.BorrowedEnemyTargetRequirementMet(state, item.ControllerId, spec)
             || !ValidSource(state, c.Borrower, c.AcquiredTick, spec.DestroysSourceAsCost || spec.DestroyedFriendlyCardTypeAsCost.Length > 0)
-            || !ValidSource(state, c.Donor, c.AcquiredTick,
+            || !ValidDonor(state, c.Donor, c.AcquiredTick, item.ControllerId,
                 spec.DestroyedFriendlyCardTypeAsCost.Length > 0 || c.Native && spec.DestroysSourceAsCost)
             || spec.Kind == "RESOURCE" || spec.TargetScope == "UNLINKED_ATTRIBUTE"
             || (spec.RequiresEmpowered || spec.RemovesSourceEmpowerment) && !c.BorrowerWasEmpowered
