@@ -9,7 +9,7 @@ public sealed record PaidUnitReference(ObjectBinding Unit, string? TokenFactoryC
 public sealed partial class CoreRuleEngine
 {
     internal static bool ValidExhaustedCostUnit(MatchState state, PaidUnitReference? reference, bool required,
-        string sourceId, IReadOnlyList<string> targets)
+        string sourceId, IReadOnlyList<string> targets, long acquiredTick)
     {
         if (!required) return reference is null;
         if (reference?.Unit is not { Generation: >= 0 } binding || string.IsNullOrWhiteSpace(binding.ObjectId)
@@ -17,7 +17,7 @@ public sealed partial class CoreRuleEngine
         if (state.CardObjects.TryGetValue(binding.ObjectId, out var card))
             return binding.Generation <= card.ObjectGeneration && reference.TokenFactoryCardNo == card.TokenFactoryCardNo;
         return reference.TokenFactoryCardNo is { } factoryNo
-            && state.TokenHadType(binding.ObjectId, binding.Generation, factoryNo);
+            && state.HadType(binding.ObjectId, binding.Generation, factoryNo, atTick: acquiredTick);
     }
 
     // The paid unit is a reference, not a second target. Read its current

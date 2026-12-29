@@ -76,7 +76,7 @@ public sealed class OriannaLegendEquipmentUnitTests
         await BeginMain(game);
     }
 
-    private static MatchState DeployedOrb(MatchState state)
+    internal static MatchState DeployedOrb(MatchState state)
     {
         state = Put(state, "GEAR", "RAD·146/167", "P1", "BATTLEFIELD", "BF");
         // PrintedCardFactory restores the card's face; battlefield fixtures

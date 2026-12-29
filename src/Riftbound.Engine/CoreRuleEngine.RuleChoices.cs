@@ -62,6 +62,9 @@ public sealed partial class CoreRuleEngine
         return new(request.PlayerId, request.Kind, selected, DeckChoiceLabel(state, selected));
     }
 
+    private static long StepAfter(MatchState origin, IEnumerable<RuleChoiceAnswer> answers)
+        => origin.Tick + Steps(answers) + 1;
+
     private sealed class RuleChoiceFrame(MatchState origin, IReadOnlyList<RuleChoiceAnswer> answers)
     {
         public MatchState Origin { get; } = origin;
@@ -69,8 +72,12 @@ public sealed partial class CoreRuleEngine
         public bool SharedKeepScope { get; init; }
         // Every question and every answer is a step of the match, so the command ends one step later with each of them.
         // A card kept in private is no step: the others would count it.
-        public long CompletionTick { get; set; } = origin.Tick + Steps(answers) + 1;
-        public long AnswerTick => Origin.Tick + Steps(answers.Take(cursor)) + 1;
+        public long CompletionTick { get; set; } = StepAfter(origin, answers);
+        public long AnswerTick => StepAfter(Origin, answers.Take(cursor));
+
+        // Resolvers stamp costs and stack items at state.Tick + 1. Only the question ids and replay checkpoint stay at Origin.
+        public long StartTick => CompletionTick - 1;
+        public MatchState BeforeCompletion => StartTick == Origin.Tick ? Origin : Origin with { Tick = StartTick };
         public TurnDeathLedger? ResourceDeathLedger { get; set; }
         public HashSet<string> DestructionCandidates { get; set; } = new(StringComparer.Ordinal);
         public HashSet<string> CurrentDestructions { get; set; } = [];
@@ -78,7 +85,14 @@ public sealed partial class CoreRuleEngine
         public HashSet<string> KingsEdictChosenUnits { get; } = new(StringComparer.Ordinal);
         public HashSet<string> AppliedDestructionReplacements { get; set; } = new(StringComparer.Ordinal);
         public Dictionary<string, int>? LastTokenNumbers { get; set; }
-        public int DeathSequence { get; set; }
+        public Dictionary<ObjectBinding, (CardObjectState Card, long Tick)>? LeavingPlay { get; set; }
+        private int deathSequence;
+        public (string Id, string ChoiceId) NextDeath()
+        {
+            // The occurrence offered for ordering must keep its id while later answers move the resulting skill.
+            var ordinal = deathSequence++;
+            return ($"death-{StartTick}-{ordinal}", $"death-{Origin.Tick}-{ordinal}");
+        }
         public int DiscardSequence { get; set; }
         public int DestructionBatchSequence { get; set; }
         public int? CurrentDestructionBatch { get; set; }
@@ -151,7 +165,6 @@ public sealed partial class CoreRuleEngine
             if (IsPrivateLook(pending.Request) && selected[0] == KeepObservedCard) return KeepLookedAtCard(state, pending, answers);
             command = GameCommandJsonMapper.Map(pending.Command);
         }
-        var tick = answers.Any(JoinsEndedStep) ? state.Tick : state.Tick + 1;
         RuleChoiceContinuation? look = null;
         using var views = DeferredResolutionViews.DuringResolution();
         var previous = RuleChoices.Value;
@@ -172,8 +185,9 @@ public sealed partial class CoreRuleEngine
         while (true)
         {
             var frame = new RuleChoiceFrame(origin, answers) { CommandType = command.CmdType, SharedKeepScope = sharedKeepScope }; RuleChoices.Value = frame;
+            var tick = frame.CompletionTick;
             try {
-                var result = await ResolveCoreAsync(origin, originalIntent, command, cancellationToken);
+                var result = await ResolveCoreAsync(frame.BeforeCompletion, originalIntent, command, cancellationToken);
                 if (!frame.Complete) return Publish(RejectWithCorePrompts(state, "替换选择记录未完整消费。", ErrorCodes.InvalidTarget));
                 if (pending is null) return Publish(RecordPowerPayments(state, GameSummaryRules.Record(state, result)));
                 if (!result.Accepted) return Publish(RejectWithCorePrompts(state, result.ErrorMessage!, result.ErrorCode!));
@@ -270,7 +284,7 @@ public sealed partial class CoreRuleEngine
             && state.UntilEndOfTurnEffects is not null && !state.UntilEndOfTurnEffects.Any(effect => effect is null)
             && p.Origin.UntilEndOfTurnEffects is not null && !p.Origin.UntilEndOfTurnEffects.Any(effect => effect is null)
             && p.Command.ValueKind == JsonValueKind.Object
-            && state.Tick == p.Origin.Tick + Steps(p.Answers) + 1 && state.Seats.ContainsKey(p.Intent.PlayerId);
+            && state.Tick == StepAfter(p.Origin, p.Answers) && state.Seats.ContainsKey(p.Intent.PlayerId);
 
     internal static bool ValidRuleChoice(MatchState state)
         => TryGetPublishedRuleChoice(state, out _);
@@ -332,7 +346,7 @@ public sealed partial class CoreRuleEngine
         try {
             var command = GameCommandJsonMapper.Map(pending.Command);
             frame.CommandType = command.CmdType;
-            var result = new CoreRuleEngine().ResolveCoreAsync(frame.Origin, pending.Intent,
+            var result = new CoreRuleEngine().ResolveCoreAsync(frame.BeforeCompletion, pending.Intent,
                 command, default).GetAwaiter().GetResult();
             return result.Accepted && frame.Complete ? (frame, null, result) : null;
         } catch (RuleChoiceRequired required) { return (frame, required.Request, null); }
