@@ -593,7 +593,8 @@ public static class P4ActivatedAbilityCatalog
             PaymentOnlyResource: false,
             ReactionSpeed: true,
             GeneratedMana: LuxGeneratedMana,
-            ResourceRestriction: LuxSpellOnlyResourceRestriction),
+            ResourceRestriction: LuxSpellOnlyResourceRestriction,
+            SupportsCopiedRuleText: true),
         new(
             RenataGlascDrawAbilityId,
             RenataGlascCardNo,
