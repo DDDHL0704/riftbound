@@ -2615,6 +2615,7 @@ internal static partial class ActionPromptBuilder
         internal RunePaymentReachability? PowerReachability { get; init; }
         internal IReadOnlyDictionary<string, string[]>? AdditionalCostChoiceIdsByTargetObjectId { get; init; }
         internal bool HasAlternativeCost { get; init; }
+        internal IReadOnlyDictionary<string, int>? AvailableManaBySource { get; init; }
         internal int AvailableMana { get; init; }
         internal int AvailableManaWithPaymentResources { get; init; }
         internal int AvailablePower { get; init; }

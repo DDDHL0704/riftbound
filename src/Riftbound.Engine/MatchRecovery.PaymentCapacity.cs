@@ -18,6 +18,12 @@ public static partial class MatchRecoveryValidator
             var expectedCandidates = expected.Candidates?.Where(c => c.Action == action).ToArray() ?? [];
             var wanted = Nodes(JsonSerializer.SerializeToElement(expectedCandidates.Select(c => c.Metadata), PaymentCapacityJson));
             var found = Nodes(JsonSerializer.SerializeToElement(actualCandidates.Select(c => c.Metadata), PaymentCapacityJson));
+            // 旧装配提示只列符文。仍须逐项匹配服务端按当时可用产费方式重建的整组报价。
+            if (action == "ASSEMBLE_EQUIPMENT" && HasLegend(wanted) && !HasLegend(found))
+            {
+                var prior = ActionPromptBuilder.RuneOnlyAssemblyViews(state, view.PlayerId);
+                wanted = Nodes(JsonSerializer.SerializeToElement(new[] { new { sourceRequirements = prior } }, PaymentCapacityJson));
+            }
             var label = $"prompt for {view.PlayerId} {action} payment resource projection";
             if (!wanted.Keys.Order(StringComparer.Ordinal).SequenceEqual(found.Keys.Order(StringComparer.Ordinal)))
             { errors.Add(label + " has missing or extra resource requirements"); continue; }
@@ -32,6 +38,11 @@ public static partial class MatchRecoveryValidator
                     errors.Add(label + " " + path + "." + key + " disagrees with the exact server-derived resource/capacity shape");
             }
         }
+        static bool HasLegend(Dictionary<string, JsonElement> nodes)
+            => nodes.Values.Any(node => node.TryGetProperty("paymentResourcePowerByChoice", out var choices)
+                && choices.ValueKind == JsonValueKind.Object
+                && choices.EnumerateObject().Any(c => c.Name.StartsWith("LEGEND_RESOURCE:", StringComparison.Ordinal)));
+
         static Dictionary<string, JsonElement> Nodes(JsonElement root)
         {
             var result = new Dictionary<string, JsonElement>(StringComparer.Ordinal); Walk(root, "$"); return result;
