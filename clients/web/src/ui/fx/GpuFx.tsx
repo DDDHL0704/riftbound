@@ -8,6 +8,7 @@ import { Camera } from "./camera";
 import { Conquests } from "./conquer/start";
 import { Arrivals } from "./entrance/small";
 import { Entrances } from "./entrance/start";
+import { Gear } from "./gear/start";
 import { claim, gpuFx, gpuWanted, setGpuReady, wipeBlows } from "./gpu";
 import { Haze } from "./haze";
 import type { Kind } from "./kind";
@@ -54,8 +55,9 @@ export class GpuFx extends Component<Props> {
   private unsubscribe = () => {};
   private seen = this.props.batches.at(-1)?.seq ?? 0;
   private neighbours = new Neighbours();
+  private spells = new Spells(this.neighbours);
   /** In this order they start, and are drawn. */
-  private kinds: Kind[] = [new Entrances(), new Arrivals(), new Spells(this.neighbours), new Fallen(this.neighbours), new Conquests(), new Legends()];
+  private kinds: Kind[] = [new Entrances(), new Arrivals(), this.spells, new Fallen(this.neighbours), new Gear(this.neighbours, this.spells), new Conquests(), new Legends()];
 
   componentDidMount() {
     document.addEventListener("visibilitychange", this.hidden);

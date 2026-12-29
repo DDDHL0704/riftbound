@@ -187,6 +187,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             if (completed.Accepted && RuleChoices.Value?.TurnDeaths is { Count: > 0 } deaths)
                 completed = CommitTurnDeaths(state, completed, deaths);
             completed = RecordUnfinishedDamage(completed);
+            // A paused choice replays from its origin. Only the completed command commits its allocations.
+            if (completed.Accepted && RuleChoices.Value?.LastTokenNumbers is { } numbers)
+                completed = completed with { State = completed.State with { LastTokenNumbers = numbers } };
             return ValueTask.FromResult(RecordPaidPermanentPlayHistory(state, completed));
         }
 
@@ -12268,16 +12271,16 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     != parsed.AttackerObjectIds.Length + parsed.DefenderObjectIds.Length
                 || parsed.AttackerObjectIds.Concat(parsed.DefenderObjectIds).Any(id => !state.CardObjects.TryGetValue(id, out var unit)
                     ? parsed.CeasedTokens?.ContainsKey(id) != true
-                    // A returned animated equipment is a new nonunit object;
-                    // the declaration still references its captured unit generation.
+                    // The declaration preserves the original participants. CN 323.2
+                    // recalculates live roles separately after movement or a change of type.
                     : !unit.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
                         && parsed.PublicObjectBindings?.Any(binding => binding is not null && binding.ObjectId == id
-                            && binding.Generation >= 0 && binding.Generation < unit.ObjectGeneration) != true)
+                            && binding.Generation >= 0 && (binding.Generation < unit.ObjectGeneration
+                                || binding.Generation == unit.ObjectGeneration && CopyCharacteristics.EarlierFaceHadType(unit.CopyFaceTransitions, CardObjectTags.UnitCard))) != true)
                 || parsed.CeasedTokens is not null && (parsed.CeasedTokens.Count == 0 || parsed.CeasedTokens.Any(e =>
                     string.IsNullOrWhiteSpace(e.Key) || e.Value is null || e.Value.Generation < 0
                     || !parsed.AttackerObjectIds.Concat(parsed.DefenderObjectIds).Contains(e.Key, StringComparer.Ordinal)
-                    || state.CardObjects.ContainsKey(e.Key) || !P6TokenFactoryCatalog.TryGetByCardNo(e.Value.FactoryCardNo, out var token)
-                    || !token.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)))
+                    || state.CardObjects.ContainsKey(e.Key) || !state.TokenHadType(e.Key, e.Value.Generation, e.Value.FactoryCardNo)))
                 || parsed.PublicObjectBindings is { } publicRefs && (publicRefs.Any(b => b is null || b.Generation < 0
                     || !parsed.AttackerObjectIds.Concat(parsed.DefenderObjectIds).Contains(b.ObjectId, StringComparer.Ordinal)
                     || (state.CardObjects.TryGetValue(b.ObjectId, out var current) ? b.Generation > current.ObjectGeneration
@@ -17056,6 +17059,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var nextTurnState = cleanupState with
         {
             TurnNumber = state.TurnNumber + 1,
+            DepartedTokensThisTurn = null,
             EquipmentPlayGrants = null,
             TimedBanishPlayGrants = TimedBanishPlayRules.BeginNextTurn(state, nextPlayerId),
             FaceDownLookPermissions = [],
@@ -26676,23 +26680,38 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             .ToArray();
     }
 
+    // A publicly cast spell may already be back in the deck when its token first appears.
+    private static string RecycledSpellTokenPrefix(string sourceId) => "RECAST-" + MatchStateHasher.HashValue(sourceId);
+
     private static string NextTokenObjectId(
         IReadOnlyDictionary<string, PlayerZones> playerZones,
         IReadOnlyDictionary<string, CardObjectState> cardObjects,
         string sourceObjectId,
         int initialTokenNumber)
     {
-        var tokenNumber = Math.Max(1, initialTokenNumber);
+        var frame = RuleChoices.Value!;
+        var prefix = sourceObjectId;
+        if (cardObjects.TryGetValue(sourceObjectId, out var source)
+            && (source.IsFaceDown || playerZones.Values.Any(z => z.Hand.Contains(sourceObjectId)
+                || z.MainDeck.Contains(sourceObjectId) || z.RuneDeck.Contains(sourceObjectId))))
+            prefix = "PUBLIC";
+        // Echo clears the recycle instruction on each execution. It stays on the original play.
+        else if (frame.Origin.StackItems.Any(play => play.SourceObjectId == sourceObjectId
+            && play.AfterPlayRecycle is not null && !BanishesAfterPlay(play)))
+            prefix = RecycledSpellTokenPrefix(sourceObjectId);
+
+        // A departed token can still be named by a skill, a modifier or a turn record (CN 186.1).
+        var numbers = frame.LastTokenNumbers ??= frame.Origin.LastTokenNumbers?.ToDictionary() ?? new(StringComparer.Ordinal);
+        var number = Math.Max(initialTokenNumber, checked(numbers.GetValueOrDefault(prefix) + 1));
         while (true)
         {
-            var candidate = $"{sourceObjectId}-TOKEN-{tokenNumber:000}";
-            if (!cardObjects.ContainsKey(candidate)
-                && !IsObjectIdInAnyZone(playerZones, candidate))
+            var candidate = $"{prefix}-TOKEN-{number:000}";
+            if (!cardObjects.ContainsKey(candidate) && !IsObjectIdInAnyZone(playerZones, candidate))
             {
+                numbers[prefix] = number;
                 return candidate;
             }
-
-            tokenNumber++;
+            number = checked(number + 1);
         }
     }
 
@@ -26769,8 +26788,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     minimumPower,
                     resultingPower,
                     appliedOrder,
-                    snapshotMight) { ChosenNegativeMight = replacement,
-                        CeasedSource = stackItem.BorrowedExhaust?.Borrower.CeasedSource })
+                    snapshotMight) { ChosenNegativeMight = replacement })
                 .ToArray();
         var nextTargetState = targetState with
         {
@@ -26788,6 +26806,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             ["minimumPower"] = minimumPower,
             ["resultingPower"] = nextTargetState.Power
         };
+        // A bound legend can disappear before or after resolution. Recovery matches the effect to this event.
+        if (powerState?.BoundLegends?.Any(binding => binding.LegendObjectId == stackItem.SourceObjectId) == true)
+            payload["reason"] = behavior.EffectKind;
         if (snapshotMight.HasValue) payload["snapshotMight"] = snapshotMight.Value;
         if (replacement is not null) {
             payload["originalPowerDelta"] = replacement.OriginalDelta;
@@ -27739,9 +27760,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             }
             return;
         }
-        var physical = previous.AttachmentUnitCopies is { } copied
-            ? previous with { CardNo = copied.Basis.CardNo } : previous;
-        if (PrintedCardFactory.TryRestoreOutsidePlay(physical with { ObjectId = objectId }, owner, out var printed))
+        if (PrintedCardFactory.TryRestoreOutsidePlay(previous with { ObjectId = objectId }, owner, out var printed))
             cardObjects[objectId] = printed with { ObjectGeneration = checked(previous.ObjectGeneration + 1) };
         else
             cardObjects.Remove(objectId); // Legacy identity-less fixtures and token lifecycle.

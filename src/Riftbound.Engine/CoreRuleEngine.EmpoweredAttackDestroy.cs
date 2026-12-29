@@ -46,8 +46,7 @@ public sealed partial class CoreRuleEngine
             && context.RecycledBoon is null && context.EmpoweredTransition is null && context.AffectedUnit is null
             && !context.AffectedUnitCeasedToExist
             && (context.SourceTokenFactoryCardNo is null ? !context.SourceCeasedToExist
-                : P6TokenFactoryCatalog.TryGetByCardNo(context.SourceTokenFactoryCardNo, out var token)
-                    && token.Tags.Contains(CardObjectTags.UnitCard));
+                : P6TokenFactoryCatalog.IsTokenFactory(context.SourceTokenFactoryCardNo));
 
     private static bool ValidEmpoweredAttackCondition(MatchState state, FieldTriggerContext context,
         string sourceId, string controller)

@@ -116,8 +116,8 @@ public sealed partial class CoreRuleEngine
             && context.TurnNumber == state.TurnNumber && context.TurnPlayerId == state.TurnPlayerId
             && (state.CardObjects.TryGetValue(context.Unit.ObjectId, out var unit)
                 ? unit.ObjectGeneration >= context.Unit.Generation && unit.TokenFactoryCardNo == context.UnitTokenFactoryCardNo
-                : context.UnitTokenFactoryCardNo is not null && P6TokenFactoryCatalog.TryGetByCardNo(context.UnitTokenFactoryCardNo, out var token)
-                    && token.Tags.Contains(CardObjectTags.UnitCard));
+                : context.UnitTokenFactoryCardNo is { } factory
+                    && state.TokenHadType(context.Unit.ObjectId, context.Unit.Generation, factory));
 
     private static string ControlLossTriggerId(DelayedControlLossContext context) => context.Grant.InstanceId + ":END";
 

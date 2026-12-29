@@ -25,7 +25,8 @@ public sealed partial class CoreRuleEngine
             && state.CardObjects.TryGetValue(sourceId, out var parent) && source.Generation <= parent.ObjectGeneration
             && OfficialCardSourceIdentityGroups.NormalizeCardNo(parent.CardNo) == OfficialCardSourceIdentityGroups.NormalizeCardNo(context.CardNo)
             && context.Units is not null && context.Units.All(u => u is { Generation: >= 0 }
-                && u.ObjectId.StartsWith(sourceId + "-TOKEN-", StringComparison.Ordinal)
+                && (u.ObjectId.StartsWith(sourceId + "-TOKEN-", StringComparison.Ordinal)
+                    || u.ObjectId.StartsWith(RecycledSpellTokenPrefix(sourceId) + "-TOKEN-", StringComparison.Ordinal))
                 && (!state.CardObjects.TryGetValue(u.ObjectId, out var unit) || u.Generation <= unit.ObjectGeneration
                     && (u.Generation != unit.ObjectGeneration || (unit.TokenFactoryCardNo == P6TokenFactoryCatalog.SandSoldierTokenCardNo || unit.TokenFactoryCardNo == "SFD·T01"))))
             && context.Units.Select(u => u.ObjectId).Distinct(StringComparer.Ordinal).Count() == context.Units.Count;

@@ -17,7 +17,7 @@ internal static class AttachmentUnitCopyRules
     {
         CardObjectState printed;
         if (P6TokenFactoryCatalog.TryGetByCardNo(cardNo, out var token)) printed = token.CreateObject("traits", "P1", "P1");
-        else if (PrintedCardFactory.TryCreate("traits", "P1", cardNo, out var card)) printed = card;
+        else if (PrintedCardFactory.FindFace(cardNo) is { } print) printed = PrintedCardFactory.Create("traits", "P1", print);
         else throw new InvalidOperationException("Copy source has no printed characteristics.");
         return new(cardNo, printed.ManaCost, printed.Power, printed.Tags.Concat(AttachedRuleTextRules.PrintedKeywords(cardNo))
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray());

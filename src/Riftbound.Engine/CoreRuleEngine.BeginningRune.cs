@@ -28,8 +28,7 @@ public sealed partial class CoreRuleEngine
     }
 
     private static bool HasKnownHistoricalTokenFactory(CardObjectState card)
-        => card.TokenFactoryCardNo is { } factory ? P6TokenFactoryCatalog.IsTokenFactory(factory)
-            : P6TokenFactoryCatalog.IsTokenFactory(card.CardNo);
+        => P6TokenFactoryCatalog.IsTokenFactory(CopyFaceTimeline.OriginalFace(card));
 
     internal static bool ValidCeasedBeginningRuneSource(MatchState state, BeginningRuneContext? context,
         string effect, string controller, string source, string? cardNo = null)

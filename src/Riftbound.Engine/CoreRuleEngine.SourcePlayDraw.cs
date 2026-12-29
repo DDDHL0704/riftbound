@@ -68,8 +68,10 @@ public sealed partial class CoreRuleEngine
             || context.OtherEquipment is null || context.OtherEquipment.Count < spec.RequiredOtherControlledEquipment
             || context.OtherEquipment.Any(w => w is null || w.Source is null || w.Source.ObjectId == source
                 || w.Source.Generation < 0 || w.FaceRevision < 0 || string.IsNullOrWhiteSpace(w.CardNo)
+                // A response may end the copied equipment face. The captured face still counts.
                 || !(PrintedPlayTypes.Value.TryGetValue(w.CardNo, out var types) && (types & 2) != 0
-                    || P6TokenFactoryCatalog.TryGetByCardNo(w.CardNo, out var factory) && factory.Tags.Contains(CardObjectTags.EquipmentCard))
+                    || w.TokenFactoryCardNo is { } factory
+                        && state.TokenHadType(w.Source.ObjectId, w.Source.Generation, factory, CardObjectTags.EquipmentCard))
                 || !PredictBindingMatches(state, w.Source, w.CardNo, w.FaceRevision, context.CapturedTick, w.TokenFactoryCardNo))
             || context.OtherEquipment.Select(w => w.Source.ObjectId).Distinct(StringComparer.Ordinal).Count() != context.OtherEquipment.Count) return false;
         return context.Origin is { } origin

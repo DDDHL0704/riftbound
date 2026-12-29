@@ -58,7 +58,7 @@ public sealed partial class CoreRuleEngine
             || c.DiscardInline is not null && (c.Kind != TriggerKinds.UnitMovedDrawDiscardTypes || !ValidMovementDiscardInline(c.DiscardInline))
             || c.SourceGeneration < 0 || c.SourceWasEmpowered == false || cardNo is not null && cardNo != c.CardNo
             || c.TargetTokenFactoryCardNo is not null && (c.Kind is not (TriggerKinds.UnitMovedDamageAtOriginOrDestination or TriggerKinds.UnitMovedSourceKeywordDamage or TriggerKinds.UnitMovedSetOtherUnitBaseMight or TriggerKinds.UnitMovedOtherFriendlyPowerModifier or TriggerKinds.UnitMovedGrantSourceKeywordsAndPower)
-                || !P6TokenFactoryCatalog.IsUnitTokenFactory(c.TargetTokenFactoryCardNo))
+                || !P6TokenFactoryCatalog.IsTokenFactory(c.TargetTokenFactoryCardNo))
             || !ValidMovedUnitFact(c.Unit)
             || (c.Origin is null ? c.RuleTextInstanceId is not null
                 : c.Origin.Unit is not { } bound || bound.ObjectId != source || bound.Generation != c.SourceGeneration
@@ -101,6 +101,8 @@ public sealed partial class CoreRuleEngine
     internal static bool ValidMovementObserver(MatchState state, MovementObserverContext c, string effect,
         string controller, string source, string? cardNo = null)
         => ValidMovementObserver(c, effect, controller, source, cardNo)
+            && (c.Kind != TriggerKinds.UnitMovedOtherFriendlyPowerModifier || state.CardObjects.ContainsKey(source)
+                || state.WasUnitToken(source, c.CardNo, c.SourceGeneration))
             && (c.SelectedPlayerId is null || state.Seats.ContainsKey(c.SelectedPlayerId))
             && (c.Kind != MovedEnemyStunKind || ValidMovedEnemyStunSource(state, c, source))
             && (c.Kind != TriggerKinds.FriendlyUnitMovedFromHereMayFollow || ValidFriendlyMovementFollowSource(state, c, source))
@@ -111,7 +113,8 @@ public sealed partial class CoreRuleEngine
             && (c.RuleTextInstanceId is null || id.EndsWith(":" + c.RuleTextInstanceId, StringComparison.Ordinal));
 
     internal static MovementObserverContext? PublicMovementObserver(MovementObserverContext? c)
-        => c is null || c.Origin is null ? c : c with { RuleTextInstanceId = null, Origin = null };
+        => c is null || c.Origin is null ? c
+            : c with { RuleTextInstanceId = null, Origin = null };
 
     internal static bool ValidMovementDiscardChoice(MatchState state)
     {

@@ -105,12 +105,8 @@ public sealed partial class CoreRuleEngine
             if (reward.UnitTokenFactoryCardNo is null || !effects.Contains(TurnBattleWinRewardMarker(reward), StringComparer.Ordinal)
                 || effects.Contains(inactive, StringComparer.Ordinal)
                 || !before.CardObjects.TryGetValue(reward.Unit.ObjectId, out var old) || old.ObjectGeneration != reward.Unit.Generation
-                || result.State.CardObjects.ContainsKey(reward.Unit.ObjectId)
-                    && !events.Any(entry => entry.Kind == "UNIT_TOKEN_CREATED"
-                        && Equals(entry.Payload.GetValueOrDefault("tokenObjectId"), reward.Unit.ObjectId))) continue;
-            // A later token may reuse this public object ID and generation. Its
-            // creation cannot reactivate the old delay. Already earned skills
-            // still retain the immutable original receipt until they resolve.
+                || result.State.CardObjects.ContainsKey(reward.Unit.ObjectId)) continue;
+            // Already earned skills still retain the original receipt until they resolve.
             effects = AddUntilEndOfTurnEffect(effects, inactive);
             events.Add(new("TURN_BATTLE_WIN_REWARD_RETIRED", "原单位指示物消失，停止其后续获胜监听",
                 new Dictionary<string, object?> { ["rewardId"] = reward.InstanceId,

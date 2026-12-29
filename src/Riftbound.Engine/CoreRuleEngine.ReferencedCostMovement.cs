@@ -17,8 +17,7 @@ public sealed partial class CoreRuleEngine
         if (state.CardObjects.TryGetValue(binding.ObjectId, out var card))
             return binding.Generation <= card.ObjectGeneration && reference.TokenFactoryCardNo == card.TokenFactoryCardNo;
         return reference.TokenFactoryCardNo is { } factoryNo
-            && P6TokenFactoryCatalog.TryGetByCardNo(factoryNo, out var factory)
-            && factory.Tags.Contains(CardObjectTags.UnitCard);
+            && state.TokenHadType(binding.ObjectId, binding.Generation, factoryNo);
     }
 
     // The paid unit is a reference, not a second target. Read its current

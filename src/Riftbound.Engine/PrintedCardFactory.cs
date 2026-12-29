@@ -21,15 +21,14 @@ internal static class PrintedCardFactory
             .ToDictionary(card => card.CardNo, StringComparer.Ordinal);
     });
 
+    // Preview faces are visible to the scoped game only. TryCreate still admits public prints only.
+    internal static OfficialCard? FindFace(string? cardNo)
+        => cardNo is null ? null : Cards.Value.GetValueOrDefault(cardNo) ?? PreviewCardScope.ForCard(cardNo)?.Print;
+
     internal static bool TryRestoreOutsidePlay(CardObjectState previous, string owner, out CardObjectState restored)
     {
         restored = previous;
-        if (string.IsNullOrWhiteSpace(previous.CardNo) || TokenObjectRules.IsToken(previous)) return false;
-        if (!Cards.Value.TryGetValue(previous.CardNo, out var card))
-        {
-            if (PreviewCardScope.ForCard(previous.CardNo) is not { } preview) return false;
-            card = preview.Print;
-        }
+        if (TokenObjectRules.IsToken(previous) || FindFace(CopyFaceTimeline.OriginalFace(previous)) is not { } card) return false;
         restored = Create(previous.ObjectId, owner, card);
         return true;
     }
@@ -43,8 +42,7 @@ internal static class PrintedCardFactory
     }
 
     internal static IReadOnlyList<string> PrintedTags(string? cardNo)
-        => cardNo is not null && Cards.Value.TryGetValue(cardNo, out var card) ? OfficialCardTags(card)
-            : PreviewCardScope.ForCard(cardNo) is { } preview ? OfficialCardTags(preview.Print) : [];
+        => FindFace(cardNo) is { } card ? OfficialCardTags(card) : [];
 
     internal static CardObjectState Create(string objectId, string playerId, OfficialCard card)
     {

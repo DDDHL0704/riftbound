@@ -92,6 +92,30 @@ public sealed class LegacyTryndamereTests
         await Reject(initial, "P1", play);
     }
 
+    [Fact]
+    public async Task APreviewUnitKeepsItsPrintedIdentityWhenLeavingAsACopy()
+    {
+        var print = await Print();
+        Assert.False(CopyCharacteristics.IsUnitFace(No));
+        using (Open(print))
+        {
+            var state = Position(print);
+            state = Put(state, "GLASSES", "VEN·137", "P1", "BASE");
+            state = Put(state, "RETURN", "OGN·104/298", "P1", "HAND");
+            var game = new Driver(state);
+            Assert.True(CopyCharacteristics.IsUnitFace(No));
+            await game.PlayQuoted("P1", new PlayCardCommand("UNIT", No, [], Destination: "BASE"));
+            await TokenDepartureTests.CopyWithGlasses(game, "UNIT", "ALLY");
+            await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["UNIT"]));
+            await game.Top();
+            Assert.Contains("UNIT", game.State.PlayerZones["P1"].Hand);
+            Assert.Equal(No, game.State.CardObjects["UNIT"].CardNo);
+            await game.ColdCheckpoint();
+            await game.Replay();
+        }
+        Assert.False(CopyCharacteristics.IsUnitFace(No));
+    }
+
     private static async Task Hit(Driver game, int n, string target = "UNIT")
     {
         await game.Act("P1", new PlayCardCommand("HIT" + n, n == 4 ? Ray : Burn, [target]));
