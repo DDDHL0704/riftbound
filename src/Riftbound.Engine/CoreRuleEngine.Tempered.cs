@@ -50,7 +50,7 @@ public sealed partial class CoreRuleEngine
                 && (!state.CardObjects.TryGetValue(context.Grant.Source.ObjectId, out var grantSource)
                     || grantSource.ObjectGeneration != context.Grant.Source.Generation || grantSource.CardNo == context.Grant.CardNo))
             && (!state.CardObjects.TryGetValue(sourceId, out var source) || source.ObjectGeneration != context.Unit.Generation
-                || CopyFaceTimeline.Valid(state, source) && CopyFaceTimeline.OriginalFace(source) == context.CardNo);
+                || CopyFaceTimeline.HadFace(state, source, context.CardNo));
     }
 
     internal static bool ValidTemperedStack(MatchState state, StackItemState item, bool resolving = false)

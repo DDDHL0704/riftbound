@@ -148,6 +148,33 @@ public sealed class TemperedPlayTriggerAuditTests
     }
 
     [Fact]
+    public async Task AnImageAcquiresTemperedAfterEntryWithoutReplayingTheOriginalPlayTrigger()
+    {
+        const string unit = "SFD·099/221";
+        var state = RadGearTestPosition.Put(PrintedAttackClauseTests.Position(unit), "GEAR", "UNL-188/219", "P1", "BASE");
+        var game = new VenBasicFlowSpellTests.Driver(AttackDamageDistributionTests.Spell(state, "COPY", "UNL-200/219", "P1"));
+        await game.Act("P1", new PlayCardCommand("UNIT", unit, [], Destination: "BASE"));
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["GEAR"]));
+        Assert.Equal(unit, Assert.Single(game.State.StackItems).Tempered!.CardNo);
+        await game.Top();
+        await game.Act("P1", new PlayCardCommand("COPY", "UNL-200/219", ["UNIT"]));
+        await game.Top();
+        var image = Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo == P6TokenFactoryCatalog.ImageTokenCardNo);
+        Assert.NotEqual(unit, image.CardNo);
+        await game.Top();
+        // The copy resolves on the existing Image, after its play event (821.1.c, 821.2).
+        var copy = game.State.CardObjects[image.ObjectId];
+        Assert.Equal(image.ObjectGeneration, copy.ObjectGeneration);
+        Assert.Equal(unit, copy.CardNo);
+        Assert.Contains(CardEquipmentKeywordNames.Tempered, copy.Tags);
+        Assert.Equal("UNIT", game.State.CardObjects["GEAR"].AttachedToObjectId);
+        Assert.Empty(game.State.StackItems);
+        Assert.Null(game.State.PendingCardChoice);
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task ActualTakeUpResponseChangesTheMightUsedByTheReferencedEquipCost()
     {
         var initial = PositionFor("SFD·099/221", "UNL-188/219");
