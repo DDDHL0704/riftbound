@@ -34,10 +34,13 @@ public sealed class ChainKeywordTests
         Assert.True(marks["B"]);
     }
 
-    [Fact]
-    public async Task MovementGrantsAnExplicitZeroWithoutAddingAttackMight()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MovementGrantsAnExplicitZeroWithoutAddingAttackMight(bool relay)
     {
         var state = Put(Create(), "HOST", "SFD·112/221", "P1", "BASE");
+        if (relay) state = Put(state, "RELAY", "SFD·112/221", "P1", "BASE");
         state = Put(state, "WEAKEN", "UNL-066/219", "P1", "HAND");
         state = Put(state, "BRAWL", "RAD·004/167", "P1", "HAND");
         var game = new Driver(state);
@@ -46,15 +49,30 @@ public sealed class ChainKeywordTests
         await game.PlayQuoted("P1", new("BRAWL", "RAD·004/167", ["HOST"]));
         await game.Top();
         Assert.Contains("COMBAT_KEYWORD:强攻0:1", game.State.CardObjects["HOST"].UntilEndOfTurnEffects);
-        await game.Act("P1", new MoveUnitCommand("HOST", "BASE", "BATTLEFIELD:BF", []));
-        var choice = game.State.PendingCardChoice!;
-        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["ALLY"]));
-        await game.Top();
+        await PassKeywords("HOST", relay ? "RELAY" : "ALLY");
+        if (relay)
+        {
+            await KatoMovementKeywordGrantTests.Close(game);
+            await PassKeywords("RELAY", "ALLY");
+        }
         await game.Replay();
-        var grant = Assert.Single(game.Events(), e => e.Event.Kind == "SNAPSHOT_KEYWORDS_GRANTED").Event;
-        Assert.Contains("强攻0", Assert.IsType<string[]>(grant.Payload["keywords"]));
+
+        async Task PassKeywords(string source, string target)
+        {
+            await game.Act("P1", new MoveUnitCommand(source, "BASE", "BATTLEFIELD:BF", []));
+            var choice = game.State.PendingCardChoice!;
+            await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [target]));
+            await game.Top();
+            var grant = Assert.Single(game.Events(), e => e.Event.Kind == "SNAPSHOT_KEYWORDS_GRANTED"
+                && Equals(e.Event.Payload["sourceObjectId"], source)).Event;
+            Assert.Contains("强攻0", Assert.IsType<string[]>(grant.Payload["keywords"]));
+        }
+
         var ally = game.State.CardObjects["ALLY"];
         Assert.Contains("强攻0", SnapshotKeywordGrantRules.Keywords(ally));
         Assert.Equal(0, SnapshotKeywordGrantRules.Amount(ally, "强攻"));
+        var tags = CoreRuleEngine.RecomputeRuleDerivedKeywords(game.State).CardObjects["ALLY"].Tags;
+        Assert.Contains("强攻0", tags);
+        Assert.DoesNotContain("强攻", tags);
     }
 }

@@ -25,7 +25,7 @@ public sealed class KatoMovementKeywordGrantTests
     private static Task Move(Driver game) => game.Act("P1", new MoveUnitCommand("HOST", "BASE", "BATTLEFIELD:BF", []));
     private static Task Choose(Driver game, params string[] targets)
         => game.Act("P1", new ChooseCardsCommand(game.State.PendingCardChoice!.ChoiceId, "TRIGGER_CONFIRMATION", targets));
-    private static async Task Close(Driver game)
+    internal static async Task Close(Driver game)
     {
         for (var n = 0; game.State.SpellDuelState.IsActive; n++)
         {
