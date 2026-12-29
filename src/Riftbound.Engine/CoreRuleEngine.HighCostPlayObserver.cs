@@ -291,6 +291,10 @@ public sealed partial class CoreRuleEngine
             && item.OptionalCosts.Count == 0 && item.DamageAmount == 0 && item.EffectRepeatCount == 1 && !item.SourceConfirmed;
     }
 
+    private static bool LostGraveyardPlaySource(MatchState state, StackItemState item)
+        => item.HighCostPlayObserver is { } observer && HighCostPlaysSourceFromGraveyard(observer.CardNo)
+            && !CanPayHighCostExhaustion(state, item);
+
     private static bool CanPayHighCostExhaustion(MatchState state, StackItemState item)
     {
         if (item.HighCostPlayObserver is not { } context || !state.CardObjects.TryGetValue(item.SourceObjectId, out var source)
