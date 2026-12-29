@@ -20,6 +20,10 @@ public sealed partial class MatchSession
     // Rooms written before answers could cross hold refusals that would be accepted now. They stay refused.
     internal bool ReplayingExpiredPrompt { get; set; }
 
+    // A repeat READY records a receipt but must not expire the player's outstanding UNREADY prompt.
+    private static bool CountsAsOwnStep(string commandType, long startedSequence, long completedSequence) =>
+        commandType != CommandTypes.Ready || completedSequence > startedSequence;
+
     private void NoteOwnStep(string commandType, string playerId, long tick)
     {
         // A ruling ends the game for both, so neither may answer for the game before it.

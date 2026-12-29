@@ -69,6 +69,32 @@ public sealed class OfficialRevealedHandPlayTests
     }
 
     [Fact]
+    public async Task UnselectedHandIdentityIsAbsentFromLiveAndRestoredHistory()
+    {
+        var game = new VenBasicFlowSpellTests.Driver(Position()) { RecoverAfterEveryCommand = false };
+        await game.Act("P1", new PlayCardCommand("C", "UNL-139/219", ["BF"]));
+        await game.Top();
+        Assert.Contains("SPELL", game.State.PendingEffectPlay!.RevealedHand!.Cards.Keys);
+        await game.Act("P1", new ChooseCardsCommand(game.State.PendingEffectPlay.ChoiceId, "REVEALED_HAND_PLAY", ["U"]));
+        Assert.Equal("STACK", game.State.ObjectLocations["U"].Zone);
+        Assert.Equal("HAND", game.State.ObjectLocations["SPELL"].Zone);
+        var live = await CheckHistory();
+        await game.RestoreWithHistory();
+        Assert.Equal(live, await CheckHistory());
+
+        async Task<string> CheckHistory()
+        {
+            var history = await game.History("P1");
+            Assert.Null(history.Error);
+            var json = JsonSerializer.Serialize(history.Batches);
+            Assert.Contains("HAND_REVEALED", json);
+            Assert.Contains("UNL-200/219", json);
+            Assert.DoesNotContain("\"SPELL\"", json);
+            return json;
+        }
+    }
+
+    [Fact]
     public async Task InvalidActorSourceDestinationAndAdditionalCostCannotMutateState()
     {
         var opened = await Open();
@@ -119,7 +145,7 @@ public sealed class OfficialRevealedHandPlayTests
             _=>p with {Sources=new Dictionary<string,long>{{"U",99}}}
         };
         var bad=opened.State with {PendingEffectPlay=p};
-        Assert.Contains("invalid revealed hand effect-play continuation",OfficialInsightAndSpellLockTests.Errors(bad));
+        Assert.Contains("invalid effect play queue continuation",OfficialInsightAndSpellLockTests.Errors(bad));
     }
 
     [Fact]
@@ -173,9 +199,14 @@ public sealed class OfficialRevealedHandPlayTests
         var initial=Position();initial=initial with {CardObjects=new Dictionary<string,CardObjectState>(initial.CardObjects){["BF"]=initial.CardObjects["BF"] with {CardNo="SFD·216/221"}}};
         var opened=await Open(initial);var selected=await Select(opened.State,"U");
         await Reject(selected.State,"P2",new PlayCardCommand("U","OGN·208/298",[],Destination:"BATTLEFIELD:BF"));
-        var p=selected.State.PendingEffectPlay!;
-        var done=await Act(selected.State,"P2",new ChooseCardsCommand(p.ChoiceId,"EFFECT_PLAY",[]));
-        Assert.Null(done.State.PendingEffectPlay);Assert.Contains("U",done.State.PlayerZones["P2"].Hand);Assert.Empty(done.State.CardObjects["U"].UntilEndOfTurnEffects);Restore(done.State);
+        Assert.Null(selected.State.PendingEffectPlay);
+        Assert.Empty(selected.State.StackItems);
+        Assert.Contains("U",selected.State.PlayerZones["P2"].Hand);
+        Assert.Empty(selected.State.CardObjects["U"].UntilEndOfTurnEffects);
+        var returned = Assert.Single(selected.Events, e => e.Kind == "EFFECT_PLAY_RETURNED");
+        Assert.Equal("U", returned.Payload["sourceObjectId"]);
+        Assert.Equal("HAND", returned.Payload["destinationZone"]);
+        Restore(selected.State);
     }
 
     [Fact]

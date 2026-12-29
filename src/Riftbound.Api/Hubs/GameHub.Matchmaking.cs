@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.SignalR;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
@@ -94,7 +95,8 @@ public sealed partial class GameHub
     }
 
     internal static async ValueTask ApplyQueueChangeAsync(MatchmakingQueueResult result, IMatchSession? room,
-        bool ranked, IMatchmakingQueue? quick, RankedMatchmakingQueue? rankedQueue, SocialLobby? lobby)
+        bool ranked, IMatchmakingQueue? quick, RankedMatchmakingQueue? rankedQueue, SocialLobby? lobby,
+        List<MatchmakingQueueResult>? removed = null)
     {
         // The queue still owns both accounts. Removing an entry here also updates its pending receipt.
         if (result.OpponentPlayerId is { } opponent)
@@ -104,5 +106,15 @@ public sealed partial class GameHub
         }
         if (lobby is not null)
             await lobby.ApplyMatchmakingAsync(result, ranked, room);
+        // The final check can remove a waiting opponent before tournament cleanup gets the account.
+        if (result.State == MatchmakingStates.Idle) removed?.Add(result);
+    }
+
+    internal static void PublishIdle(MatchmakingQueueResult idle, bool ranked, SocialLobby? lobby,
+        IHubClients<IGameClient> clients, ClientSends sends)
+    {
+        sends.Start(() => clients.Group(MatchmakingPlayerGroup(idle.PlayerId, ranked))
+            .Matchmaking(MatchmakingMessage(idle, idle.PlayerId)));
+        if (lobby is not null) sends.Start(() => lobby.PublishMatchmakingAsync(idle, clients));
     }
 }

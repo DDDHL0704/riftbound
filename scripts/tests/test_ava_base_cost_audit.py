@@ -78,6 +78,17 @@ class AvaBaseCostAuditTests(unittest.TestCase):
             'ResolveRecycleRune(state, intent, recycle)', 'ResolvePlayCard(playState, intent, play)']:
             self.assertEqual('missing', self.answer(sources=self.change('CoreRuleEngine.EffectPlay.cs', 'ResolveEffectPlayCommand', old))['status'])
 
+    def test_shared_resource_list_and_its_prompt_use_are_both_required(self):
+        filename = 'CoreRuleEngine.EffectPlay.cs'
+        unused = self.change(filename, 'BuildEffectPlayPrompts', '.. EffectResourceActions')
+        self.assertEqual('missing', self.answer(sources=unused)['status'])
+        for action in ['TapRune', 'RecycleRune']:
+            sources = copy.copy(self.sources)
+            sources.files = dict(self.sources.files)
+            path = 'src/Riftbound.Engine/' + filename
+            sources.files[path] = sources.files[path].replace('CommandTypes.' + action, 'removed')
+            self.assertEqual('missing', self.answer(sources=sources)['status'])
+
     def test_a_zero_resource_declaration_cannot_be_falsely_refused(self):
         self.assertEqual('missing', self.answer(sources=self.change('CoreRuleEngine.RefusedPlayPayment.cs',
             'ResolveRefusePlayPayment', 'plan.TotalManaCost == 0 && plan.TotalPowerCost == 0'))['status'])
