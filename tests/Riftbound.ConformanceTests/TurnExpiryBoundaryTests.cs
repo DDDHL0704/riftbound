@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
@@ -40,6 +41,52 @@ public sealed class TurnExpiryBoundaryTests
         Assert.Equal(("P2", MatchPhases.Main), (game.State.TurnPlayerId, game.State.Phase));
         Assert.Single(game.Events(), entry => entry.Event.Kind == "TURN_PLAYER_ADVANCED");
         Assert.Equal(0L, game.State.RunePools["P1"].PaidPowerThisTurn);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task NeitherSideCanRestartBattleDuringDamageAssignment(bool expiry, bool attackerSubmitted)
+    {
+        var start = RadUnitEffectTestFixture.Place(expiry ? WithExpiry(Create()) : Create(), "ENEMY", "P2", "BATTLEFIELD", "OTHER");
+        start = Put(start, "GUARD", "OGN·219/298", "P2", "BATTLEFIELD", "OTHER");
+        start = Put(start, "RENGAR", "UNL-120/219", "P1", expiry ? "HAND" : "BASE");
+        string[] runes = ["O1", "O2", "O3", "O4", "O5"];
+        foreach (var id in runes) start = Put(start, id, "UNL-R04", "P1", "BASE");
+        var game = new Driver(start);
+        if (expiry)
+        {
+            await Expire(game);
+            await game.TapRunes("P1", runes);
+            await game.Act("P1", new RecycleRuneCommand("O1"));
+            await game.Act("P1", new PlayCardCommand("RENGAR", "UNL-120/219", [], Mode: "AMBUSH", Destination: "BATTLEFIELD:OTHER"));
+            await game.Top();
+        }
+        else await game.Act("P1", new MoveUnitCommand("RENGAR", "BASE", "BATTLEFIELD:OTHER", []));
+
+        await game.Act("P1", new PassFocusCommand());
+        await game.Act("P2", new PassFocusCommand());
+        var declaration = new DeclareBattleCommand("OTHER", ["RENGAR"], ["ENEMY", "GUARD"], ["COMBAT_ASSIGNMENT"]);
+        await game.Act("P1", declaration);
+        Task Assign(string player) => game.Act(player, new AssignCombatDamageCommand("battle:OTHER", "OTHER",
+            CombatTestDriver.Assignments(game.PromptFor(player))));
+        if (attackerSubmitted) await Assign("P1");
+        var actor = attackerSubmitted ? "P2" : "P1";
+        Assert.Contains(CommandTypes.AssignCombatDamage, game.PromptFor(actor).EnabledActions());
+        Assert.DoesNotContain(CommandTypes.DeclareBattle, game.PromptFor(actor).EnabledActions());
+        var again = attackerSubmitted
+            ? new DeclareBattleCommand("OTHER", ["ENEMY", "GUARD"], ["RENGAR"], ["COMBAT_ASSIGNMENT"])
+            : declaration;
+        // Legacy commands carry neither a prompt id nor a snapshot tick.
+        await game.ActRetained(new(actor, "declare-again", JsonSerializer.SerializeToElement(again, JsonSerializerOptions.Web)), false);
+        Assert.Equal(ErrorCodes.PhaseNotAllowed, game.LastRetainedResult!.ErrorCode);
+        if (!attackerSubmitted) await Assign("P1");
+        await Assign("P2");
+        Assert.Single(game.Events(), e => e.Event.Kind == "BATTLE_DECLARED");
+        Assert.Single(game.Events(), e => e.Event.Kind == "BATTLE_CLOSED");
+        await game.ColdCheckpoint();
     }
 
     [Theory]
