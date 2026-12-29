@@ -5717,14 +5717,9 @@ internal static partial class ActionPromptBuilder
             requirement["requiredAdditionalCostChoiceCount"] = requiredAdditionalCosts;
             if (targets.TargetObjectIdsByAdditionalCost is { } byCost)
                 requirement["targetObjectIdsByAdditionalCost"] = byCost;
-            if (behavior.RequiresReturnFriendlyUnitAdditionalCost && targetChoices.Length == 1)
-            {
-                var returns = CoreRuleEngine.ReturnUnitCostChoices(state, playerId, behavior);
-                // 回响选遍所有可付单位时没有别的选择，静态配对表无法表达这一例外。
-                if (returns.Count > repeatCosts.Count + 1)
-                    requirement["targetObjectIdsByAdditionalCost"] = returns.ToDictionary(c => c.Key,
-                        c => targetChoices[0].Where(t => t.Id != c.Value).Select(t => t.Id).ToArray(), StringComparer.Ordinal);
-            }
+            // 357.3、820.2：先选完各次执行的目标，才能知道是否还有目标以外的友军可付。
+            if (behavior.RequiresReturnFriendlyUnitAdditionalCost && maxTargetCount > 0)
+                requirement["returnCostExcludesTargets"] = true;
         }
         var spellPowerReductionChoices = CoreRuleEngine.SpellPowerReductionChoices(state, playerId, behavior);
         if (spellPowerReductionChoices.Count > 0) requirement["spellPowerReductionChoices"] = spellPowerReductionChoices;

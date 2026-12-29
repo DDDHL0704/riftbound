@@ -66,17 +66,24 @@ public sealed class RadTimeWarpSpellTests
         await game.Replay();
     }
 
+    private static JsonElement Requirement(Driver game)
+    {
+        var play = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.PlayCard && c.Enabled);
+        var rows = JsonSerializer.SerializeToElement(play.Metadata!["sourceRequirements"], JsonSerializerOptions.Web);
+        return Assert.Single(rows.EnumerateArray(), r => r.GetProperty("sourceObjectId").GetString() == "UNIT");
+    }
+
     [Fact]
     public async Task AnotherPayableAllyMustBeReturnedInsteadOfTheDeclaredTarget()
     {
         var initial = Position("ALLY", "GRAVE", "P1", "BATTLEFIELD");
         var game = new Driver(initial);
-        var play = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.PlayCard && c.Enabled);
-        var rows = JsonSerializer.SerializeToElement(play.Metadata!["sourceRequirements"], JsonSerializerOptions.Web);
-        var row = Assert.Single(rows.EnumerateArray(), r => r.GetProperty("sourceObjectId").GetString() == "UNIT");
-        var byCost = row.GetProperty("targetObjectIdsByAdditionalCost");
-        Assert.Empty(byCost.GetProperty(ReturnUnit + "ALLY").EnumerateArray());
-        Assert.Equal("ALLY", Assert.Single(byCost.GetProperty(ReturnUnit + "GRAVE").EnumerateArray()).GetString());
+        var row = Requirement(game);
+        Assert.True(row.GetProperty("returnCostExcludesTargets").GetBoolean());
+        Assert.False(row.TryGetProperty("targetObjectIdsByAdditionalCost", out _));
+        Assert.Equal("ALLY", Assert.Single(row.GetProperty("targetChoicesByIndex").GetProperty("0").EnumerateArray()).GetProperty("id").GetString());
+        Assert.Equal([ReturnUnit + "ALLY", ReturnUnit + "GRAVE"], row.GetProperty("additionalCostChoices")
+            .EnumerateArray().Select(c => c.GetProperty("id").GetString()!).Order().ToArray());
 
         await Reject(initial, Play("ALLY", "ALLY"));
         var rejected = await game.TryAct("P1", Play("ALLY", "ALLY"));
@@ -90,6 +97,36 @@ public sealed class RadTimeWarpSpellTests
         Assert.Contains("GRAVE", game.State.PlayerZones["P1"].Hand);
         Assert.Equal(5, game.State.CardObjects["ALLY"].Damage);
         await game.Replay();
+    }
+
+    [Fact]
+    public async Task OnlyTheRepeatLeavesNoUntargetedAllyToPayTheReturnCost()
+    {
+        var initial = Position("ALLY", "GRAVE", "P1", "BATTLEFIELD") with {
+            UntilEndOfTurnEffects = [EchoCostRules.GrantPrefix + "P1"] };
+        initial = RadUnitEffectTestFixture.Place(initial, "GRAVE", "P1", "BATTLEFIELD", "BF");
+        var game = new Driver(initial);
+        var row = Requirement(game);
+        Assert.True(row.GetProperty("returnCostExcludesTargets").GetBoolean());
+        Assert.False(row.TryGetProperty("targetObjectIdsByAdditionalCost", out _));
+        Assert.Equal(2, row.GetProperty("targetChoicesByIndex").GetProperty("0").GetArrayLength());
+        var single = Play("GRAVE", "GRAVE");
+        await Reject(initial, single);
+        await game.PlayQuoted("P1", single with {
+            OptionalCosts = [ReturnUnit + "GRAVE", "ECHO"], RepeatChoices = [new("", ["ALLY"])] });
+        await game.Top();
+        Assert.Contains("GRAVE", game.State.PlayerZones["P1"].Hand);
+        Assert.Equal(5, game.State.CardObjects["ALLY"].Damage);
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData("RAD·061/167")]
+    [InlineData("RAD·061a/167")]
+    public void UntargetedUnitPlaysDoNotRequestReturnFiltering(string no)
+    {
+        var row = Requirement(new Driver(VenUnitEntryBasicTests.Position(no)));
+        Assert.False(row.TryGetProperty("returnCostExcludesTargets", out _));
     }
 
     [Fact]
