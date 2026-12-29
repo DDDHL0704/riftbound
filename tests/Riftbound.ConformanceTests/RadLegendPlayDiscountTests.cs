@@ -90,6 +90,40 @@ public sealed class RadLegendPlayDiscountTests
         await game.ColdCheckpoint();
     }
 
+    [Fact]
+    public async Task StandbyUsesSeraphineForTheHelmButStillRecyclesForTheTargetWard()
+    {
+        const string block = "OGN·057/298";
+        var state = AddLegend(VenUnitEntryBasicTests.Position(block), "SINGER", Legend);
+        state = LocalDestructionRecallTests.At(state, "ALLY", "P1", "BATTLEFIELD", "BF");
+        state = RadGearTestPosition.PutUnitInBase(state, "ENEMY", "OGN·161/298", "P2");
+        state = RadGearTestPosition.Put(state, "HELM", "VEN·045", "P2", "BASE");
+        state = RadGearTestPosition.Put(state, "RUNE", "UNL-R01", "P1", "BASE");
+        string[] units = ["U1", "U2", "U3"];
+        foreach (var id in units) state = RadGearTestPosition.Put(state, id, "OGN·219/298", "P1", "BASE");
+        var game = new Driver(TriggerPowerRecyclePaymentTests.Pool(state, new(0, 1)));
+        await game.Act("P1", new HideCardCommand("UNIT", block, "BATTLEFIELD:BF", ["STANDBY_A"]));
+        await game.Act("P1", new EndTurnCommand());
+        await game.Act("P2", new MoveUnitCommand("ENEMY", "BASE", "BATTLEFIELD:BF", []));
+        await game.Act("P2", new PassFocusCommand());
+
+        var costs = Payment(game.State, "UNIT", "SINGER", units);
+        var command = new PlayCardCommand("UNIT", block, ["ENEMY"], OptionalCosts: costs);
+        var engine = new CoreRuleEngine();
+        var quote = engine.PreviewPlayCard(game.State, "P1", PlayCostPreviewTests.Request(game.State, command));
+        Assert.Equal(0, quote.Cost!.Mana);
+        Assert.Equal(1, quote.Cost.GenericPower);
+        Assert.False(quote.CanPay);
+        await game.Act("P1", new RecycleRuneCommand("RUNE"));
+        await game.PlayQuoted("P1", command);
+        Assert.All(units.Append("SINGER"), id => Assert.True(game.State.CardObjects[id].IsExhausted));
+        Assert.Equal(0, game.State.RunePools["P1"].TotalStoredPower);
+        Assert.NotNull(Assert.Single(game.State.StackItems).PlayedFromStandby);
+        await game.ColdCheckpoint();
+        await game.Top();
+        await game.Replay();
+    }
+
     private static JsonElement? Requirement(MatchState state, string id = "SPELL")
     {
         var prompt = JsonSerializer.SerializeToElement(ResolutionResult.BuildPrompts(state)["P1"], new JsonSerializerOptions(JsonSerializerDefaults.Web));

@@ -7,6 +7,66 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class AgileEquipmentDirectPlayAttachTests
 {
+    // CN 185.2.d, 448.1, 818.1.c.2, 819.1.d: attaching to a token does not move its host.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AStunnedSoldierThatCannotMoveCanHostTheSwordByAgileOrAssembly(bool assemble)
+    {
+        const string sand = "SFD·031/221", sword = "SFD·022/221";
+        var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "ENEMY", "UNL-150/219", "P2", "BATTLEFIELD", "OTHER");
+        state = RadGearTestPosition.Put(state, "MAKE", sand, "P1", "HAND");
+        if (assemble)
+        {
+            state = RadGearTestPosition.Put(state, "RETURN", "OGN·104/298", "P1", "HAND");
+            state = RadGearTestPosition.Put(state, "RUNE", "UNL-R03", "P1", "RUNE_DECK");
+        }
+        var game = new VenBasicFlowSpellTests.Driver(RadGearTestPosition.Put(state, "SWORD", sword, "P1", "HAND"));
+        await game.Act("P1", new PlayCardCommand("MAKE", sand, []));
+        await game.Top();
+        await game.PlaceTokensInBase();
+        await game.Top(); // Vex stuns the actual token.
+        var soldier = Assert.Single(game.State.CardObjects.Values, c => c.Tags.Contains(CardObjectTags.SandSoldier));
+        Assert.Contains("STUNNED", soldier.UntilEndOfTurnEffects);
+        Assert.False(MovementRestrictionRules.CanMove(soldier, "P1"));
+
+        await game.Act("P1", new PlayCardCommand("SWORD", sword, []));
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        var choose = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Enabled && c.Action == CommandTypes.ChooseCards);
+        var hosts = Assert.Single(choose.SelectionSteps!).Choices.Select(c => c.Id).ToArray();
+        Assert.Contains(soldier.ObjectId, hosts);
+        Assert.DoesNotContain("ENEMY", hosts);
+        ChooseCardsCommand Attach(string host) => new(choice.ChoiceId, choice.ChoiceWindow, [host]);
+        await RadGearTestPosition.Reject(game.State, "P1", Attach("ENEMY"));
+        await game.Act("P1", Attach(assemble ? "ALLY" : soldier.ObjectId));
+        await game.Top();
+
+        if (assemble)
+        {
+            Assert.Equal("ALLY", game.State.CardObjects["SWORD"].AttachedToObjectId);
+            // CN 435.1.e, 436.1.c: the sword's printed assembly is inactive until it detaches.
+            Assert.DoesNotContain(CommandTypes.AssembleEquipment, game.PromptFor("P1").EnabledActions());
+            await game.PlayQuoted("P1", new("RETURN", "OGN·104/298", ["ALLY"]));
+            await game.Top();
+            Assert.Contains("ALLY", game.State.PlayerZones["P1"].Hand);
+            Assert.Null(game.State.CardObjects["SWORD"].AttachedToObjectId);
+            var prompt = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Enabled && c.Action == CommandTypes.AssembleEquipment);
+            var rows = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(prompt.Metadata!["sourceRequirements"]);
+            var row = Assert.Single(rows, r => Equals(r["sourceObjectId"], "SWORD"));
+            var targets = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(row["targetChoices"]);
+            Assert.Contains(targets, c => c.Id == soldier.ObjectId);
+            Assert.DoesNotContain(targets, c => c.Id == "ENEMY");
+            AssembleEquipmentCommand Equip(string host) => new("SWORD", host, ["ASSEMBLE_RED"]);
+            await RadGearTestPosition.Reject(game.State, "P1", Equip("ENEMY"));
+            await game.Act("P1", Equip(soldier.ObjectId));
+            await game.Top();
+        }
+
+        Assert.Equal(soldier.ObjectId, game.State.CardObjects["SWORD"].AttachedToObjectId);
+        Assert.False(MovementRestrictionRules.CanMove(game.State.CardObjects[soldier.ObjectId], "P1"));
+        await game.ColdCheckpoint();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

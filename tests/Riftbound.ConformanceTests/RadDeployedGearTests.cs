@@ -13,6 +13,49 @@ public sealed class RadDeployedGearTests
     private const string Banner = "RAD·002/167", Hide = "RAD·044/167", Weapons = "RAD·073/167",
         Portal = "RAD·087/167", Poster = "RAD·116/167";
 
+    // CN 149.2, 355.2.a, 830.1.b.1: compare all three hand routes on the same two battlefields.
+    [Fact]
+    public async Task OnlyDeploymentOffersBothTheOpenAndEnemyBattlefieldInsteadOfBase()
+    {
+        const string sword = "SFD·022/221", poro = "OGN·013/298";
+        var state = RadUnitEffectTestFixture.Place(Create(), "ENEMY", "P2", "BATTLEFIELD", "OTHER");
+        state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["BF"] = state.CardObjects["BF"] with { ControllerId = null } } };
+        state = Put(Put(Put(state, "FLAG", Banner, "P1", "HAND"), "SWORD", sword, "P1", "HAND"), "PORO", poro, "P1", "HAND");
+        var game = new Driver(state);
+        var play = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.PlayCard && c.Enabled);
+        var rows = JsonSerializer.SerializeToElement(play.Metadata!["sourceRequirements"], new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        JsonElement Choices(string id) => Assert.Single(rows.EnumerateArray(), r => r.GetProperty("sourceObjectId").GetString() == id)
+            .GetProperty("destinationChoices");
+        string[] Destinations(string id) => Choices(id).EnumerateArray().Select(c => c.GetProperty("id").GetString()!).Order().ToArray();
+
+        Assert.Equal(new[] { "BATTLEFIELD:BF", "BATTLEFIELD:OTHER" }, Destinations("FLAG"));
+        Assert.Equal(new[] { "BASE" }, Destinations("PORO"));
+        Assert.Equal(JsonValueKind.Null, Choices("SWORD").ValueKind);
+        var flag = new PlayCardCommand("FLAG", Banner, [], Destination: "BASE");
+        var unit = new PlayCardCommand("PORO", poro, [], Destination: "BASE");
+        var gear = new PlayCardCommand("SWORD", sword, ["ALLY"], Destination: "BASE");
+        await Reject(game.State, "P1", flag);
+        foreach (var field in new[] { "BF", "OTHER" })
+        {
+            var destination = "BATTLEFIELD:" + field;
+            await Reject(game.State, "P1", unit with { Destination = destination });
+            await Reject(game.State, "P1", gear with { Destination = destination });
+            var deployed = game.Fork();
+            await deployed.PlayQuoted("P1", flag with { Destination = destination });
+            Assert.Equal(field, deployed.State.ObjectLocations["FLAG"].BattlefieldObjectId);
+            Assert.Equal(game.State.CardObjects[field].ControllerId, deployed.State.CardObjects[field].ControllerId);
+        }
+
+        var atBase = game.Fork();
+        await atBase.PlayQuoted("P1", unit);
+        Assert.Contains("PORO", atBase.State.PlayerZones["P1"].Base);
+        await game.PlayQuoted("P1", gear);
+        await game.Top();
+        Assert.Equal("ALLY", game.State.CardObjects["SWORD"].AttachedToObjectId);
+        Assert.Equal("BASE", game.State.ObjectLocations["SWORD"].Zone);
+    }
+
     [Theory]
     [InlineData(Banner, 39492, 1)] [InlineData(Hide, 39539, 4)] [InlineData(Weapons, 39572, 1)]
     [InlineData(Portal, 39587, 2)] [InlineData(Poster, 39621, 1)]
