@@ -274,21 +274,21 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 ErrorCodes.PhaseNotAllowed));
         }
 
-        if (command is DeclareBattleCommand declaration)
+        // CN 466.2.c, 467.2.c: handing damage assignment to the defender never transfers the right to start combat.
+        if (command is DeclareBattleCommand declaration
+            && (state.PendingBattleResult is not null
+                || state.BattleState.IsActive && (!IsInitialBattleDuel(state, out var initialBattle)
+                    || initialBattle.CombatStarted || initialBattle.InitialAttackingPlayerId != intent.PlayerId
+                    || initialBattle.BattlefieldId != declaration.BattlefieldId?.Trim())))
         {
-            // CN 466.2.c, 467.2.c: handing damage assignment to the defender never transfers the right to start combat.
-            var task = ResolutionResult.ActiveStartBattleTask(state);
-            if (state.PendingBattleResult is not null
-                || task?.PlayerId is { } attacker && attacker != intent.PlayerId
-                || state.BattleState.IsActive && (!IsInitialBattleDuel(state, out var duel)
-                    || duel.CombatStarted || duel.InitialAttackingPlayerId != intent.PlayerId
-                    || duel.BattlefieldId != declaration.BattlefieldId?.Trim()))
-            {
-                return Complete(RejectWithCorePrompts(state, "只有原攻方可以在分伤开始前声明战斗。", ErrorCodes.PhaseNotAllowed));
-            }
+            return Complete(RejectWithCorePrompts(state, "只有原攻方可以在分伤开始前声明战斗。", ErrorCodes.PhaseNotAllowed));
+        }
 
-            if (task is not null && intent.PlayerId == state.ActivePlayerId)
-                return Complete(ResolveDeclareBattle(state, intent, declaration));
+        if (command is DeclareBattleCommand activeTaskDeclareBattleCommand
+            && ResolutionResult.ActiveStartBattleTask(state) is not null
+            && string.Equals(intent.PlayerId, state.ActivePlayerId, StringComparison.Ordinal))
+        {
+            return Complete(ResolveDeclareBattle(state, intent, activeTaskDeclareBattleCommand));
         }
 
         if (ResolutionResult.HasBlockingPendingTaskQueue(state)
