@@ -16805,7 +16805,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     {
         var state = result.State;
         if (!result.Accepted || state.TimingState != TimingStates.NeutralOpen || IsChainUnfinished(state)
-            || !IsChainUnfinished(before) && result.Events.All(e => e.Kind != "TRIGGER_NOT_CONFIRMED")) return null;
+            || !IsChainUnfinished(before) && result.Events.All(e => e.Kind is not ("TRIGGER_NOT_CONFIRMED" or "BATTLE_CLOSED"))) return null;
         var advance = AdvancePendingBattlefieldTasksAfterStateChange(state, playerId, before);
         return advance.State == state ? null : result with
         {

@@ -10,7 +10,8 @@ internal static partial class ActionPromptBuilder
         MatchState state, string player, CardBehaviorDefinition behavior,
         IReadOnlyList<ActionPromptChoiceDto>[] choices, string[][] ids, int minimum,
         IReadOnlyDictionary<string, (bool IgnoresTax, int Tax)>? ward, bool targetDiscounts,
-        Func<IReadOnlyList<string>, bool> canPay, bool firstOnly)
+        Func<IReadOnlyList<string>, bool> canPay, bool firstOnly, string? source,
+        Func<IReadOnlyList<string>, int, bool> quote)
     {
         var payable = minimum == 0 && canPay([]);
         if (firstOnly && payable) return new(choices, [], true);
@@ -19,7 +20,13 @@ internal static partial class ActionPromptBuilder
             ? ids.SelectMany(row => row).Distinct(StringComparer.Ordinal).ToDictionary(id => id,
                 id => CoreRuleEngine.TargetSpellDiscount(state, player, behavior, id), StringComparer.Ordinal)
             : null;
-        var hasExemption = ward?.Values.Any(cost => cost.IgnoresTax) == true;
+        var exemptIds = ward?.Where(pair => pair.Value.IgnoresTax).Select(pair => pair.Key).ToArray() ?? [];
+        var hasExemption = exemptIds.Length > 0;
+        // 820.2.a、亥宿 FAQ：各次可选不同位置，但任一次的免法盾适用于整次打出。
+        var echoExemption = hasExemption && behavior.TargetsShareLocation && ward!.Values.Any(cost => cost.Tax > 0)
+            && PlayCardOptionalCostChoicesForBehavior(state, player, behavior, source,
+                paymentResourceChoices: PlayCardPaymentResourceChoicesForBehavior(state, player, behavior, source))
+                .Any(choice => EchoCostRules.IsEcho(choice.Id));
         var cheapest = ids.Select(row => row.OrderByDescending(id => ward?[id].IgnoresTax)
             .ThenBy(id => ward?[id].Tax).ToArray()).ToArray();
 
@@ -37,7 +44,25 @@ internal static partial class ActionPromptBuilder
             }
             choices[index] = choices[index].Where(choice => allowed.Contains(choice.Id)).ToArray();
         }
-        return new(choices, [], payable);
+        if (firstOnly || ward is null || !ward.Values.Any(cost => cost.Tax > 0)) return new(choices, [], payable);
+
+        // 809.1.c：每次选择都收法盾。用同一报价函数求上限，避免展开六个目标的排列。
+        var taxes = ward.Where(pair => pair.Value.Tax > 0).ToDictionary(pair => pair.Key, pair => pair.Value.Tax);
+        var upper = (int)Math.Min(int.MaxValue, (long)taxes.Values.Max() * ids.Length);
+        var lower = 0;
+        var sources = discounts?.Where(p => p.Value != default).Select(p => p.Key).ToArray() ?? [];
+        while (lower < upper)
+        {
+            var mid = lower + (upper - lower) / 2 + 1;
+            if (quote(sources, mid)) lower = mid;
+            else upper = mid - 1;
+        }
+        return new(choices, [], payable, TargetPayment: new Dictionary<string, object?>
+        {
+            ["maxSpellshieldPower"] = lower,
+            ["spellshieldTaxPowerByTargetObjectId"] = taxes,
+            ["ignoresSpellshieldTargetObjectIds"] = exemptIds
+        });
 
         bool CanInclude(int index, string id, bool preferExemption)
         {
@@ -69,7 +94,7 @@ internal static partial class ActionPromptBuilder
                 selected.Add(next);
                 exempt |= ward?[next].IgnoresTax == true;
             }
-            return canPay(selected);
+            return canPay(selected) || echoExemption && canPay([..selected, exemptIds[0]]);
         }
     }
 }

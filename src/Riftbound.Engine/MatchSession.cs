@@ -5737,6 +5737,7 @@ internal static partial class ActionPromptBuilder
             ["composable"] = true,
             ["unsupportedReason"] = string.Empty
         };
+        if (targets.TargetPayment is not null) requirement["targetPayment"] = targets.TargetPayment;
         if (manaCostByDestination is not null)
             requirement["manaCostByDestination"] = manaCostByDestination;
         // 820.2.a：额外执行的那次可以另选，网页按选中的费用逐次再问。
