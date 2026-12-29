@@ -729,10 +729,56 @@ public sealed partial record ResolutionResult
             .OrderByDescending(objectId => objectId.Length)
             .ThenBy(objectId => objectId, StringComparer.Ordinal))
         {
-            visibleId = visibleId.Replace(hiddenObjectId, "HIDDEN", StringComparison.Ordinal);
+            visibleId = ReplaceObjectId(state, visibleId, hiddenObjectId, "HIDDEN");
         }
 
         return visibleId;
+    }
+
+    internal static string ReplaceObjectId(MatchState state, string text, string id, string replacement)
+    {
+        if (text == id) return replacement;
+        var cursor = 0;
+        while (cursor < text.Length)
+        {
+            var start = IndexOfObjectId(state, text, id, cursor);
+            if (start < 0) break;
+            text = string.Concat(text.AsSpan(0, start), replacement.AsSpan(), text.AsSpan(start + id.Length));
+            cursor = start + replacement.Length;
+        }
+        return text;
+    }
+
+    internal static int IndexOfObjectId(MatchState state, string text, string id, int cursor = 0)
+    {
+        while (id.Length > 0 && cursor < text.Length)
+        {
+            var start = text.IndexOf(id, cursor, StringComparison.Ordinal);
+            if (start < 0) break;
+            var end = start + id.Length;
+            if ((start == 0 || !char.IsAsciiLetterOrDigit(text[start - 1]))
+                && (end == text.Length || !char.IsAsciiLetterOrDigit(text[end]))
+                && !InsideLongerObjectId(state.CardObjects.Keys, text, start, id)
+                && (state.DepartedTokensThisTurn is null || !InsideLongerObjectId(state.DepartedTokensThisTurn.Keys, text, start, id)))
+                return start;
+            cursor = end;
+        }
+        return -1;
+    }
+
+    // 连字符既分隔 STACK 等复合编号，也连接公开指示物的来源编号和 TOKEN 序号。
+    private static bool InsideLongerObjectId(IEnumerable<string> ids, string text, int start, string id)
+    {
+        foreach (var other in ids)
+        {
+            if (other.Length <= id.Length || other.Length > text.Length) continue;
+            for (var offset = other.IndexOf(id, StringComparison.Ordinal);
+                 offset >= 0 && offset <= start;
+                 offset = other.IndexOf(id, offset + 1, StringComparison.Ordinal))
+                if (text.AsSpan(start - offset).StartsWith(other, StringComparison.Ordinal))
+                    return true;
+        }
+        return false;
     }
 
     private static IReadOnlyList<string> HiddenObjectIdsForViewer(

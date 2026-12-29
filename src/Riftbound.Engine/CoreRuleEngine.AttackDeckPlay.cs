@@ -42,10 +42,11 @@ public sealed partial class CoreRuleEngine
     }
 
     private static string? AttackDeckPlayHere(MatchState state, PendingEffectPlayState pending)
-        => pending.Parent.FieldContext is { Kind: "ATTACK_DECK_PLAY", SourceCeasedToExist: false } field
+        => pending.Parent.FieldContext is { Kind: "ATTACK_DECK_PLAY" } field
             && pending.Sources.Keys.SingleOrDefault() is { } chosen && state.CardObjects.TryGetValue(chosen, out var card)
             && card.Tags.Contains(CardObjectTags.UnitCard)
-            && CombatMightSourceLocation(state, pending.Parent.SourceObjectId, field.SourceGeneration) is { Zone: "BATTLEFIELD" } location
+            && (pending.OriginalLocation ?? (field.SourceCeasedToExist ? null
+                : CombatMightSourceLocation(state, pending.Parent.SourceObjectId, field.SourceGeneration))) is { Zone: "BATTLEFIELD" } location
             ? "BATTLEFIELD:" + location.BattlefieldObjectId : null;
 
     private static bool IsAttackDeckPlayDestination(MatchState state, string player, string destination)
