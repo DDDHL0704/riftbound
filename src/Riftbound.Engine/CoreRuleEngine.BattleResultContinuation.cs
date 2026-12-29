@@ -79,6 +79,8 @@ public sealed partial class CoreRuleEngine
             // including a checked target intent supplied in the same command.
             collected = RecordCardPlayHistory(state, collected);
             collected = StampNewTriggerQueueTimes(state, collected);
+            // CN 317.2.f: retire the resolved skill before expiry clears its grant and consumption.
+            collected = RecordUnitEventTurnPlayHistory(state, collected);
             var completed = RecordCardPlayHistory(state, RefreshRuleDerivedKeywordLayers(ApplyObjectContinuity(state,
                 PrepareTriggerConfirmation(AdvanceTurnStartSequence(AdvanceEndStep(AdvanceObservedDeckPlays(PrepareTriggerConfirmation(PublishPendingTriggers(CaptureDeathTriggerSources(state,
                     RecordCombatMightSourceLocations(state, RecordDistributionSourceLocations(state, collected))))))))))));

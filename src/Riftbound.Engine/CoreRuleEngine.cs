@@ -181,7 +181,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             completed = RecordEquipmentControlHistory(state, completed);
             completed = RecordUnitControlHistory(state, completed);
             completed = RecordLevelTargetHistory(state, completed);
-            completed = RecordUnitEventTurnPlayHistory(state, completed);
             completed = RecordUnfinishedDamage(completed);
             // A paused choice replays from its origin. Only the completed command commits its allocations.
             if (completed.Accepted && RuleChoices.Value?.LastTokenNumbers is { } numbers)

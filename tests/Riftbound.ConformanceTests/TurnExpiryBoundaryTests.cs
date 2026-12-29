@@ -13,7 +13,7 @@ public sealed class TurnExpiryBoundaryTests
     {
         state = Put(Put(state, "F", "SFD·205/221", "P1", "LEGEND"), "Z", "UNL-086/219", "P1", "BASE");
         state = Put(state, "SMOKE", Smoke, "P1", "HAND");
-        state = Put(state, "CHANNEL", "SFD·R06", "P1", "RUNE_DECK");
+        state = Put(state, "F-RESERVE-RUNE", "SFD·R06", "P1", "RUNE_DECK");
         foreach (var id in new[] { "B1", "B2" }) state = Put(state, id, "SFD·R03", responder, "BASE");
         return state;
     }
@@ -164,5 +164,45 @@ public sealed class TurnExpiryBoundaryTests
         Assert.Equal("F", Assert.Single(game.State.StackItems).SourceObjectId);
         await Finish(game);
         Assert.Single(game.State.PlayerZones["P1"].Base, id => game.State.CardObjects[id].Tags.Contains("金币"));
+    }
+
+    [Fact]
+    public async Task BattleWinRewardExpiresBeforeFioraConfirmationAndCannotReturnOnRecovery()
+    {
+        var game = new Driver(Put(WithExpiry(Create()), "STAND", "UNL-095/219", "P1", "HAND"));
+        await game.Act("P1", new PlayCardCommand("STAND", "UNL-095/219", ["Z"]));
+        await game.Top();
+        Assert.Single(game.Events(), e => e.Event.Kind == "TURN_BATTLE_WIN_REWARD_CREATED");
+        await Expire(game);
+        Assert.DoesNotContain(game.State.UntilEndOfTurnEffects, e => e.StartsWith("TURN_BATTLE_WIN_REWARD:", StringComparison.Ordinal));
+        await Finish(game);
+    }
+
+    [Fact]
+    public async Task LastDelayedHoldSkillRetiresBeforeExpiryCreatesAnotherResponseWindow()
+    {
+        var state = WithExpiry(Put(Create(), "NAMI", "UNL-052/219", "P1", "BATTLEFIELD", "BF"));
+        state = Put(state, "AURORA", EndDeckPlayTests.Aurora, "P1", "BASE");
+        foreach (var id in state.PlayerZones["P1"].MainDeck.ToArray())
+            state = Put(state, id, "OGN·096/298", "P1", "MAIN_DECK");
+        var game = new Driver(state with { TurnPlayerId = "P2", ActivePlayerId = "P2" });
+        await game.Act("P2", new EndTurnCommand());
+        Assert.Single(game.State.StackItems, i => i.UnitEvent?.CardNo == "UNL-052/219");
+        await game.Top();
+        await game.TapRunes("P1", ["B1", "B2"]);
+        await game.Act("P1", new PlayCardCommand("SMOKE", Smoke, ["Z"], OptionalCosts: ["RECYCLE_RUNE:B1"]));
+        await game.Top();
+        await game.Act("P1", new EndTurnCommand());
+        await game.Top();
+        var unit = Assert.Single(game.State.PendingEffectPlay!.Sources.Keys);
+        await game.Act("P1", new PlayCardCommand(unit, "OGN·096/298", []));
+        Assert.Single(game.State.StackItems, i => i.TurnUnitPlayBoon is not null);
+        await game.Top();
+        var retired = Assert.Single(game.Events(), e => e.Event.Kind == "UNIT_EVENT_TURN_PLAY_SKILL_RETIRED");
+        Assert.True(retired.Sequence < game.Events().Last(e => e.Event.Kind == "TURN_END_CLEANUP_STARTED").Sequence);
+        Assert.Equal(MatchPhases.TurnEnd, game.State.Phase);
+        await Choose(game, "F");
+        await game.Top();
+        Assert.Equal(("P2", MatchPhases.Main), (game.State.TurnPlayerId, game.State.Phase));
     }
 }
