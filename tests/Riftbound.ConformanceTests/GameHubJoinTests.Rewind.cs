@@ -8,11 +8,61 @@ namespace Riftbound.ConformanceTests;
 
 public sealed partial class GameHubJoinTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReadyReceiptSurvivesRestartAfterTheOtherSeatReadies(bool quick)
+    {
+        var fixture = new SocialLobbyFixture(recoveryEnabled: true);
+        var (alice, _) = await fixture.Register("alice");
+        var (bob, _) = await fixture.Register("bob");
+        var deck = await QueueDeckAsync();
+        string room;
+        if (quick)
+        {
+            Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueMatchmaking("alice", deck)).State);
+            room = Assert.IsType<string>((await bob.EnqueueMatchmaking("bob", deck)).RoomId);
+            await alice.JoinRoom(room, "alice");
+            await bob.JoinRoom(room, "bob");
+        }
+        else
+        {
+            room = (await alice.CreatePublicMatch("alice"))!.Match.RoomId;
+            await bob.JoinRoom(room, "bob");
+            var raw = CityRaw(new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo,
+                deck.MainDeck, deck.RuneDeck, deck.Battlefields));
+            Assert.True((await alice.SubmitIntent(room, "alice", "deck", raw)).Accepted);
+            Assert.True((await bob.SubmitIntent(room, "bob", "deck", raw)).Accepted);
+            Assert.True((await alice.Ready(room, "alice", "first")).Accepted);
+        }
+
+        var original = await alice.Ready(room, "alice", "again");
+        Assert.True(original.Accepted, original.Message);
+        Assert.Equal(quick ? 1 : 0, original.Followup!.EventCount);
+        if (!quick)
+            Assert.True((await alice.SubmitIntent(room, "alice", "cancel", CityRaw(new UnreadyCommand()))).Accepted);
+        Assert.True((await bob.Ready(room, "bob", "ready")).Accepted);
+        await fixture.CheckReplay(room);
+        await fixture.RestartFromRecovery(room);
+        var cold = await fixture.Sessions.RequirePlayerRoomAsync(room, "alice", default);
+        var clients = new RecordingHubClients();
+        var hub = CreateHub(clients, new RecordingGroupManager(), "retry", fixture.Sessions, authenticatedHandle: "alice");
+        var retry = await hub.Ready(room, "alice", "again");
+        Assert.Equal(JsonSerializer.Serialize(original), JsonSerializer.Serialize(retry));
+        AssertNoCommandPush(clients);
+        Assert.Equal(quick ? MatchStatuses.InProgress : MatchStatuses.Seating, cold.Status);
+        if (!quick)
+            Assert.True((await hub.Ready(room, "alice", "fresh")).Accepted);
+        Assert.Equal(MatchStatuses.InProgress, cold.Status);
+        await fixture.CheckReplay(room);
+    }
+
     [Fact]
     public async Task RewindMetadataOnReadyWithoutEventsMatchesRequestedSnapshotsForBothSeats()
     {
         var journal = new TournamentRoomJournal();
-        var fixture = new SocialLobbyFixture(journal);
+        var clock = new MatchClockTests.TestClock();
+        var fixture = new SocialLobbyFixture(journal, roomClock: clock);
         var alice = await fixture.Register("alice");
         var bob = await fixture.Register("bob");
         var room = (await alice.Hub.CreatePublicMatch("alice"))!.Match.RoomId;
@@ -26,6 +76,7 @@ public sealed partial class GameHubJoinTests
         Assert.True((await alice.Hub.Ready(room, "alice", "ready")).Accepted);
         await CheckReady("ready-again", started: false);
         Assert.True((await bob.Hub.Ready(room, "bob", "ready")).Accepted);
+        clock.Advance(1_750);
         await CheckReady("ready-after-start", started: true);
 
         async Task CheckReady(string intent, bool started)
@@ -33,15 +84,32 @@ public sealed partial class GameHubJoinTests
             var entries = journal.Entries.Count;
             fixture.Events.Snapshots.Clear();
             Assert.True((await alice.Hub.Ready(room, "alice", intent)).Accepted);
-            Assert.Equal(entries, journal.Entries.Count);
-            var registry = await RecoverTournamentRegistry(journal.Entries, journal);
+            Assert.Equal(started ? entries : entries + 1, journal.Entries.Count);
+            if (!started)
+            {
+                var logged = journal.Entries[^1];
+                Assert.Equal(intent, logged.ClientIntentId);
+                Assert.Empty(logged.Events);
+                Assert.Equal(logged.StartedEventSequence, logged.CompletedEventSequence);
+                Assert.Equal(logged.StartedTick, logged.CompletedTick);
+                Assert.True((await alice.Hub.Ready(room, "alice", intent)).Accepted);
+                Assert.Equal(entries + 1, journal.Entries.Count);
+            }
+            var registry = await RecoverTournamentRegistry(journal.Entries, journal, clock);
             var cold = await registry.RequirePlayerRoomAsync(room, "alice", default);
+            var afterRestart = started ? await cold.ReadyAsync("alice", "after-restart", null, default) : null;
             foreach (var (name, seat) in seats)
             {
                 var message = Assert.Single(fixture.Events.Snapshots, m => m.PlayerId == name);
                 var push = Assert.IsType<SnapshotDto>(message.Payload);
                 await seat.Hub.RequestSnapshot(room, name);
                 var snapshot = Assert.IsType<SnapshotDto>(seat.Clients.CallerClient.Snapshots[^1].Payload);
+                if (started)
+                {
+                    Assert.Equal(1_750, snapshot.Clock!.MatchElapsedMs);
+                    Assert.NotEmpty(snapshot.Clock.RunningPlayerIds);
+                    Assert.Equal(JsonSerializer.Serialize(snapshot.Clock), JsonSerializer.Serialize(push.Clock));
+                }
                 var expected = (snapshot.RewindTargetCount, snapshot.LastRewindTargetStep);
                 Assert.NotNull(snapshot.RewindTargetCount);
                 Assert.Equal(started, snapshot.LastRewindTargetStep.HasValue);
@@ -58,6 +126,11 @@ public sealed partial class GameHubJoinTests
                 }
                 var restored = cold.SnapshotFor(name);
                 Assert.Equal(expected, (restored.RewindTargetCount, restored.LastRewindTargetStep));
+                if (afterRestart is not null)
+                {
+                    Assert.NotNull(restored.Clock);
+                    Assert.Equal(JsonSerializer.Serialize(restored.Clock), JsonSerializer.Serialize(afterRestart.Snapshots[name].Clock));
+                }
             }
         }
     }
