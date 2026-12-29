@@ -2646,7 +2646,6 @@ internal static partial class ActionPromptBuilder
         IReadOnlyList<string> RequiredOptionalCosts,
         string TimingLabel,
         bool ExhaustsSource,
-        bool ResolvesImmediately,
         bool Composable,
         string? UnsupportedReason,
         int PowerCost = 0,
@@ -2748,6 +2747,11 @@ internal static partial class ActionPromptBuilder
         public const string FriendlyEphemeralFieldObjects = "FRIENDLY_EPHEMERAL_FIELD_OBJECTS";
     }
 
+    // CN 403–405: choosing targets precedes payment. Keep the action names in the window ID for saved commands.
+    internal static bool IsPrematureTriggerResource(MatchState state, string action) =>
+        state.PendingCardChoice?.ChoiceWindow == "TRIGGER_CONFIRMATION"
+        && action is CommandTypes.TapRune or CommandTypes.RecycleRune or CommandTypes.ActivateAbility or CommandTypes.LegendAct;
+
     private static ActionPromptCandidateDto BuildCandidate(
         MatchState state,
         string playerId,
@@ -2820,6 +2824,7 @@ internal static partial class ActionPromptBuilder
                     && string.Equals(state.Status, MatchStatuses.InProgress, StringComparison.Ordinal)
                     && state.Seats.ContainsKey(playerId)))
             && !string.Equals(action, "WAIT", StringComparison.Ordinal)
+            && !IsPrematureTriggerResource(state, action)
             && hasRequiredChoices;
         var commandTemplate = CommandTemplateFor(action);
         if (action == CommandTypes.ActivateAbility && commandTemplate is not null
@@ -2875,7 +2880,8 @@ internal static partial class ActionPromptBuilder
             var steps = new List<ActionPromptSelectionStepDto>();
             var returnUnit = payment.LegalPaymentChoiceIds.Any(id => id.StartsWith(CoreRuleEngine.ReturnLocalUnitPaymentPrefix, StringComparison.Ordinal));
             AddSelectionStep(steps, "target", returnUnit ? "选择返手单位并支付，或放弃技能" : payment.PaymentWindow == CoreRuleEngine.RuleChoiceWindow ? state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.RuneRecycleSelectionKind ? "选择一枚符文回收" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.HandToDeckCardChoiceKind ? "选择一张手牌放入主牌堆" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.HandToDeckPositionChoiceKind ? "选择主牌堆顶部或底部" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.RegisteredLegendChoiceKind ? "选择加入传奇区域的传奇" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.ControlledLegendChoiceKind ? "选择你控制的一名传奇，使其变为活跃状态" : state.PendingRuleChoice?.Request.Kind == "TOKEN_HASTE_PAYMENT" ? "为即将打出的单位支付急速费用，或不支付" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.ResourceConversionAmountKind ? "选择本次资源转换的数量，确认前不横置或支付" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.ImposedMovementPaymentKind ? "支付此次移动的施加费用；可先获得资源或放弃此次移动" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.ModeInstructionPaymentKind ? payment.Reason : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.InstructionPowerPaymentKind ? "结算时选择符能数量；可先获得资源或支付 0" : state.PendingRuleChoice?.Request.Kind == "OPTIONAL_SPELL_CONTROL_PAYMENT" ? "结算中支付符能或尝试无效化" : state.PendingRuleChoice?.Request.Kind == "COUNTER_TARGET_MANA_PAYMENT" ? "支付法力保留法术，或不支付" : state.PendingRuleChoice?.Request.Kind == "SPELL_CHOICE_REMAKE" ? "修改目标或模式，再确认全部合法；可保留全部原选择" : state.PendingRuleChoice?.Request.Kind == "DECK_OBSERVATION_BANISH" ? state.DeckObservationView?.Public == true ? "选择是否放逐当前展示的牌" : "选择是否放逐当前查看的牌" : state.PendingRuleChoice?.Request.Kind == "MOVEMENT_SELECTION" ? "选择要移动的单位" : state.PendingRuleChoice?.Request.Kind == "MOVEMENT_DESTINATION" ? "选择要移动到的战场" : state.PendingRuleChoice?.Request.Kind == "DECK_REFLEXIVE_CREATE" ? "创建强化技能，或跳过": state.PendingRuleChoice?.Request.Kind == "ATTACHMENT_COPY_SELECTION" ? "选择复制单位" : state.PendingRuleChoice?.Request.Kind == "PRIVATE_HAND_DISCARD" ? "选择弃置的手牌" : state.PendingRuleChoice?.Request.Kind is "DESTRUCTION_REPLACEMENT" or "DESTRUCTION_REPLACEMENT_POWER_PAYMENT" ? "选择替换对象与支付方式，或不替换" : "做出选择" : payment.PaymentWindow == CoreRuleEngine.TemperedPaymentWindow ? "支付装配费用，或确认无法支付" : "支付或放弃此效果", true,
-                returnUnit || payment.PaymentWindow is CoreRuleEngine.RuleChoiceWindow or CoreRuleEngine.TemperedPaymentWindow or CoreRuleEngine.MightyCostWindow or "TRIGGER_PAYMENT" ? PendingPaymentChoiceDtos(state, payment) : [new("PAY", payment is { ManaCost: > 0, PowerCost: > 0 } ? $"支付 {payment.ManaCost} 法力 + {payment.PowerCost} 符能"
+                returnUnit || CoreRuleEngine.GraveyardPlayConfirmationCard(state, payment) is not null
+                    || payment.PaymentWindow is CoreRuleEngine.RuleChoiceWindow or CoreRuleEngine.TemperedPaymentWindow or CoreRuleEngine.MightyCostWindow or "TRIGGER_PAYMENT" ? PendingPaymentChoiceDtos(state, payment) : [new("PAY", payment is { ManaCost: > 0, PowerCost: > 0 } ? $"支付 {payment.ManaCost} 法力 + {payment.PowerCost} 符能"
                     : payment.ManaCost > 0 ? $"支付 {payment.ManaCost} 法力" : $"支付 {payment.PowerCost} 符能"), new("DECLINE", "放弃此效果")]);
             if (payment.PaymentWindow == CoreRuleEngine.MightyCostWindow) {
                 var resources = PendingPaymentResourceChoiceDtos(state, payment);
@@ -3030,7 +3036,7 @@ internal static partial class ActionPromptBuilder
         foreach (var behavior in PlayCardPromptBehaviorsForSource(state, playerId, source))
         {
             var condition = PromptTargetCountConditionApplies(state, playerId, behavior, source);
-            var count = PromptMaxTargetCount(state, playerId, behavior, condition);
+            var count = PromptMaxTargetCount(state, playerId, behavior, condition, source);
             var destination = behavior.PlaysSourceToBaseAsUnit || behavior.PlaysSourceToBaseAsEquipment
                 ? "BATTLEFIELD:" + behavior.StandbyPlayFrom!.Battlefield.ObjectId : StandbyReactionDestination;
             var mode = string.IsNullOrEmpty(behavior.Mode) ? StandbyReactionMode : behavior.Mode;
@@ -3479,9 +3485,6 @@ internal static partial class ActionPromptBuilder
                 requiredCosts,
                 LegendActionTimingLabel(ability.TimingKind),
                 true,
-                !CoreRuleEngine.IsLegendAttachmentEffect(ability.EffectKind) && !CoreRuleEngine.IsLegendDuelMovementEffect(ability.EffectKind)
-                    && !CoreRuleEngine.IsLegendUnitKeywordEffect(ability.EffectKind) && !CoreRuleEngine.IsLegendUnitEffect(ability.EffectKind)
-                    && !CoreRuleEngine.IsLegendEquipmentReadyEffect(ability.EffectKind) && !CoreRuleEngine.IsLegendDiscardDrawEffect(ability.EffectKind),
                 true,
                 null,
                 ability.PowerCost,
@@ -5291,7 +5294,6 @@ internal static partial class ActionPromptBuilder
             ["requiredOptionalCosts"] = requirement.RequiredOptionalCosts,
             ["timingLabel"] = requirement.TimingLabel,
             ["exhaustsSource"] = requirement.ExhaustsSource,
-            ["resolvesImmediately"] = requirement.ResolvesImmediately,
             ["composable"] = requirement.Composable,
             ["unsupportedReason"] = requirement.UnsupportedReason
         };
@@ -5485,7 +5487,7 @@ internal static partial class ActionPromptBuilder
 
         if (string.Equals(requirement.AbilityId, P4ActivatedAbilityCatalog.GatekeeperMaduliMoveAbilityId, StringComparison.Ordinal))
         {
-            view["targetScope"] = "enemy-controlled-battlefield-with-lower-enemy-unit-power";
+            view["targetScope"] = "enemy-controlled-battlefield";
             view["movePolicy"] = "move-source-to-target-battlefield";
             view["timingPolicy"] = "open-main-representative";
             view["stackPolicy"] = "ordinary-stack-item-before-move";
@@ -5559,11 +5561,13 @@ internal static partial class ActionPromptBuilder
     {
         var targetCountConditionApplies = PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
         var minTargetCount = PromptMinTargetCount(state, playerId, behavior, targetCountConditionApplies);
-        var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, targetCountConditionApplies);
+        var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, targetCountConditionApplies, sourceObjectId);
         var targetScope = PromptTargetScopeForBehavior(behavior);
         var targets = PlayCardTargets(state, playerId, behavior, sourceObjectId);
         var targetChoices = targets.Choices;
         var legalSelections = targets.Selections;
+        var limits = DistributionTargetLimits(state, playerId, behavior, targetChoices);
+        if (limits is not null) maxTargetCount = limits.Values.DefaultIfEmpty().Max();
         var targetChoicesByIndex = Enumerable.Range(0, maxTargetCount)
             .ToDictionary(
                 targetIndex => targetIndex.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -5701,6 +5705,8 @@ internal static partial class ActionPromptBuilder
             ["modeLabel"] = PlayCardModeLabel(behavior.Mode),
             ["manaCost"] = behavior.ManaCost,
             ["minimumManaCost"] = minimumManaCost,
+            ["minimumPowerCost"] = printedGenericCost + printedTypedCost.Values.Sum(),
+            ["minimumPowerCostByTrait"] = printedTypedCost,
             ["minimumPrintedPowerShortfall"] = printedPowerShortfall,
             ["printedPowerCost"] = printedPower.Amount,
             ["effectPlayReason"] = behavior.AppliedSelfGraveyardPlay is not null ? "从废牌堆支付卡牌指定的替代费用打出" : behavior.AppliedFlowCost is not null ? "流转：从废牌堆支付替代基础费用打出；离开结算链时改为放逐" : behavior.StandbyPlayFrom is not null ? "从待命打出：免基础费用，额外费用另计；遵守原战场限制" : state.PendingEffectPlay is { } effectPlay ? CoreRuleEngine.EffectPlayReason(effectPlay) : null,
@@ -5728,7 +5734,7 @@ internal static partial class ActionPromptBuilder
             {
                 // These are the choices needed if the player includes this mode.
                 var conditionApplies = PromptTargetCountConditionApplies(state, playerId, mode, sourceObjectId);
-                var maximum = PromptMaxTargetCount(state, playerId, mode, conditionApplies);
+                var maximum = PromptMaxTargetCount(state, playerId, mode, conditionApplies, sourceObjectId);
                 var deferred = CoreRuleEngine.IsDeferredDeckChoice(mode);
                 return new Dictionary<string, object?>
                 {
@@ -5772,6 +5778,7 @@ internal static partial class ActionPromptBuilder
         var repeatCosts = CoreRuleEngine.SeparateRepeatCosts(behavior, optionalCostChoices.Select(choice => choice.Id));
         if (repeatCosts.Count > 0) requirement["repeatCostChoiceIds"] = repeatCosts;
         if (behavior.RequiresDistinctRepeatModes) requirement["requiresDistinctRepeatModes"] = true;
+        if (limits is not null) requirement["maxTargetCountByFirstTargetObjectId"] = limits;
         if (behavior.AnyNumberOfTargets && CoreRuleEngine.HasTargetGroupConstraint(behavior))
         {
             // The client can filter a prefix without enumerating all valid target sets.
@@ -7215,7 +7222,7 @@ public sealed partial class MatchSession : IMatchSession
             {
                 result = promptRejection;
             }
-            else if (TryRejectUnavailablePromptAction(state, normalizedPlayerId, command, rawCommand, out var unavailablePromptRejection))
+            else if (TryRejectUnavailablePromptAction(state, normalizedPlayerId, command, rawCommand, out var unavailablePromptRejection, replayAcceptedCommand))
             {
                 result = unavailablePromptRejection;
             }

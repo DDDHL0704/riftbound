@@ -79,9 +79,17 @@ public sealed partial class CoreRuleEngine
 
         var events = result.Events.ToList();
         var unconfirmableCompanion = OnlyUnconfirmableTemperedCompanion(state, pending);
-        if (pending.Length == 1 || AreDistinctCommandTriggers(pending) || unconfirmableCompanion)
+        // CN 383.3.d.1: the order between controllers is fixed. Only a choice within a block needs a prompt.
+        var chronological = pending.Length == 1 || AreDistinctCommandTriggers(pending) || unconfirmableCompanion;
+        var blocks = chronological ? null : BuildApnapTriggerControllerBlocks(state with { TriggerQueue = pending });
+        if (blocks is null || blocks.Count == pending.Length)
         {
             var admitted = pending.OrderBy(t => t.EnqueuedAtTick).ThenBy(TriggerInstructionOrder).ToArray();
+            if (blocks is not null)
+            {
+                var byId = pending.ToDictionary(t => t.TriggerId);
+                admitted = blocks.Select(b => byId[b.TriggerIds[0]]).ToArray();
+            }
             var items = admitted.Select(t => BuildStackItemForOrderedTrigger(state, t)).ToArray();
             var item = items[^1];
             state = state with {
@@ -91,7 +99,7 @@ public sealed partial class CoreRuleEngine
                 FocusPlayerId = null, PassedPriorityPlayerIds = [],
                 TimingState = state.SpellDuelState.IsActive ? TimingStates.SpellDuelClosed : TimingStates.NeutralClosed
             };
-            events.Add(new GameEvent("TRIGGERS_MOVED_TO_STACK", "单一触发能力自动加入结算链",
+            events.Add(new GameEvent("TRIGGERS_MOVED_TO_STACK", "触发能力按确定顺序自动加入结算链",
                 new Dictionary<string, object?> {
                     ["orderedTriggerIds"] = admitted.Reverse().Select(t => t.TriggerId).ToArray(),
                     ["confirmationTriggerIds"] = admitted.Select(t => t.TriggerId).ToArray(),
@@ -99,7 +107,8 @@ public sealed partial class CoreRuleEngine
                     ["nextPriorityPlayerId"] = item.ControllerId, ["orderingPolicy"] = pending.Length == 1
                         ? "SINGLE_TRIGGER_AUTO_STACK" : unconfirmableCompanion
                             ? "OPTIONAL_COMPANION_WITHOUT_TARGET_AUTO_STACK"
-                            : "DISTINCT_COMMAND_TRIGGERS_CHRONOLOGICAL_AUTO_STACK"
+                            : chronological ? "DISTINCT_COMMAND_TRIGGERS_CHRONOLOGICAL_AUTO_STACK"
+                            : "FIXED_CONTROLLER_ORDER_AUTO_STACK"
                 }));
         }
         else

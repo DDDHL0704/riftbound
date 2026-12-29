@@ -22,7 +22,7 @@ public sealed partial record MatchState
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, TurnTokenDeparture>? DepartedTokensThisTurn { get; init; }
 
-    private TurnTokenDeparture? Departure(string id, long? generation, string? factory)
+    internal TurnTokenDeparture? Departure(string id, long? generation, string? factory = null)
         => DepartedTokensThisTurn?.GetValueOrDefault(id) is { } token && token.Valid(this, id)
             && (factory is null || factory == token.TokenFactoryCardNo)
             && (generation is null || generation == token.Generation) ? token : null;

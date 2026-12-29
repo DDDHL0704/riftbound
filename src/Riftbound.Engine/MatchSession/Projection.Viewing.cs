@@ -165,6 +165,7 @@ public sealed partial record ResolutionResult
                 ["focusPlayerId"] = state.PendingRuleChoice is null ? state.FocusPlayerId : null,
                 ["winningScore"] = winningScore, ["roomStatus"] = state.Status,
                 ["turnWindow"] = BuildTurnWindowSnapshotView(state.TurnWindow),
+                ["resolvingSpell"] = ResolvingSpellView(state, viewingFrame: true),
                 ["spellDuel"] = new { duel.IsActive, duel.IsClosed, BattlefieldObjectId = VisibleId(duel.BattlefieldObjectId) },
                 ["battle"] = new
                 {
