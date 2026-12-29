@@ -43,6 +43,7 @@ export const PLAYS: Record<string, { name: string; steps: Step[] }> = {
   battle: { name: "战斗", steps: play("battle") },
   conquer: { name: "征服", steps: play("conquer") },
   legend: { name: "传奇", steps: play("legend") },
+  gear: { name: "装备", steps: play("gear") },
   small: { name: "登场", steps: play("small") },
   theirs: { name: "对手登场", steps: play("theirs") },
 };

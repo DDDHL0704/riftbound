@@ -140,6 +140,11 @@ test("as the server sends it: 存在焦虑 with its echo takes the unit back to 
   assert.deepEqual(deeds("存在焦虑：施放的一方"), [["HIDDEN", "move", ""]]);
 });
 
+test("as the server sends it: 火箭轰击 gets to all the gear that it destroys, its echo's too, and to each once", () => {
+  assert.deepEqual(deeds("火箭轰击的回响：两件装备"), [["B-BASE-2", "touch", ""], ["B-BASE-3", "touch", ""]]);
+  assert.deepEqual(deeds("火箭轰击的回响：单位和装备"), [["B-BASE-1", "harm", ""], ["B-BASE-2", "touch", ""]]);
+});
+
 test("as the server sends it: a spell from standby comes from that battlefield, one from the hand does not", () => {
   const from = (name) => plays[name].flatMap((batch) => plan.planMoments(batch, "me", (no) => cards[no]).cast).map((c) => c.revealed?.payload.battlefieldObjectId);
   assert.deepEqual(from("走开：从待命区"), ["A-FIELD"]);

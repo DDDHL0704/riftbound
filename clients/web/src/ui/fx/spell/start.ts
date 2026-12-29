@@ -2,6 +2,7 @@ import type { Snapshot } from "../../../game/types";
 import { boxOf, byOid, unitOn } from "../../Stage";
 import { besideBox, chainBox, handBox, lies, standbyBox, still } from "../board";
 import { makeGround } from "../burn";
+import { wornBox } from "../gear/worn";
 import { tellBlow } from "../gpu";
 import type { Kind } from "../kind";
 import type { Box, Scene } from "../kit";
@@ -74,7 +75,7 @@ export class Spells implements Kind {
       const left = leaves(hit, was, now);
       // Moved there and gone again at once: the new board does not show it there.
       const there = el && left && hit.led && hit.deed !== "move" ? besideBox(scene, hit.led, el) : null;
-      this.flying.set(hit, { at: there ?? (at && still(scene, at)), lies: lies(now, target), left });
+      this.flying.set(hit, { at: there ?? (at ? still(scene, at) : wornBox(scene, target)), lies: lies(now, target), left });
       if (!at || !left) continue;
       const card = (hit.killed || hit.banished) && remains(scene, el, there);
       if (card) before.kept.set(target, card);
@@ -111,6 +112,12 @@ export class Spells implements Kind {
       if (ball.waits()) ball.leave();
       this.balls.delete(id);
     }
+  }
+
+  /** Seconds until a spell gets to a card, from when it is shown; 0 with nothing on its way there: its ball had gone out by then. */
+  arrives(target: string) {
+    for (const [hit, { ball }] of this.flying) if (ball && hit.target === target) return MAGIC[hit.color].flight;
+    return 0;
   }
 
   /** Numbers, sounds and all: once for each hit, now. */
