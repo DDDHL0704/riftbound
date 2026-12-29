@@ -2,6 +2,7 @@ using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
 using static Riftbound.ConformanceTests.OfficialGraveyardRecastTests;
+using static Riftbound.ConformanceTests.RadGearTestPosition;
 
 namespace Riftbound.ConformanceTests;
 
@@ -79,6 +80,13 @@ public sealed class OfficialUnitEntryTriggerTests
         await game.TapRunes("P2", runes);
         await game.Act("P2", new PlayCardCommand("SERGEANT", "OGN·219/298", [], Destination: "BASE"));
 
+        var entry = Assert.Single(game.Events(), e => e.Event.Payload.ContainsKey("unitEntryObservation")).Event;
+        foreach (var viewer in new string?[] { "P1", "P2", null })
+        {
+            var shown = Assert.Single(GameEventObjectRefProjector.ProjectEvents([entry], game.State, viewer));
+            Assert.DoesNotContain("unitEntryObservation", shown.Payload.Keys);
+        }
+        Assert.Contains("unitEntryObservation", entry.Payload.Keys);
         var triggers = game.State.TriggerQueue.ToArray();
         Assert.Equal(2, triggers.Length);
         Assert.All(triggers, t => Assert.Equal(("P1", "VEX", "SERGEANT"),
@@ -94,6 +102,60 @@ public sealed class OfficialUnitEntryTriggerTests
             && e.Event.Payload.GetValueOrDefault("targetObjectId") as string == "SERGEANT");
         Assert.False(MovementRestrictionRules.CanMove(game.State.CardObjects["SERGEANT"], "P2"));
         Assert.Empty(game.State.StackItems);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task RecallingTheArmamentImageDoesNotInvalidateTheCapturedEntrySkill()
+    {
+        var state = Put(OriannaLegendEquipmentUnitTests.Position(), "GEAR", "SFD·059/221", "P1", "BASE");
+        state = Put(state, "BF", "SFD·208/221", "P1", "BATTLEFIELD", "BF");
+        state = Put(state, "VEX", "UNL-150/219", "P1", "BATTLEFIELD", "BF");
+        state = Put(state, "KAISA", "RAD·063/167", "P1", "BATTLEFIELD", "BF");
+        state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["KAISA"] = RadKaisaLocationPermissionTests.PrintedKaisa("KAISA") } };
+        state = Put(state, "MIRROR", "UNL-200/219", "P1", "HAND");
+        state = Put(state, "RECALL", "SFD·135/221", "P1", "HAND");
+        state = Put(state, "ANCHOR", "OGN·219/298", "P2", "BATTLEFIELD", "OTHER");
+        state = Put(state, "CUB", "OGN·135/298", "P2", "HAND");
+        var game = new VenBasicFlowSpellTests.Driver(state);
+        await game.Act("P2", new HideCardCommand("CUB", "OGN·135/298", "BATTLEFIELD:OTHER", ["STANDBY_A"]));
+        await OriannaLegendEquipmentUnitTests.BeginMain(game);
+        await OriannaLegendEquipmentUnitTests.Select(game, "GEAR");
+        await OriannaLegendEquipmentUnitTests.Pay(game);
+        await game.Top();
+        await game.TapRunes("P1", ["RUNE-1", "RUNE-2", "RUNE-3"]);
+        await game.Act("P1", new RecycleRuneCommand("RUNE-1"));
+        await game.Act("P1", new RecycleRuneCommand("RUNE-2"));
+        await game.Act("P1", new PlayCardCommand("MIRROR", "UNL-200/219", ["GEAR"]));
+        await game.Top();
+        await game.Top();
+        var image = Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo == P6TokenFactoryCatalog.ImageTokenCardNo);
+        await game.Act("P1", new LegendActCommand("LEGEND", LegendAttachmentTests.Forge, ["VEX", image.ObjectId]));
+        await game.Top();
+        Assert.Equal("VEX", game.State.CardObjects[image.ObjectId].AttachedToObjectId);
+
+        await game.Act("P1", new EndTurnCommand());
+        await game.Act("P2", new MoveUnitCommand("ENEMY", "BASE", "BATTLEFIELD:BF", []));
+        await game.Act("P2", new PlayCardCommand("CUB", "OGN·135/298", [], Destination: "BATTLEFIELD:OTHER"));
+        if (game.State.StackItems.Any(i => i.SourceObjectId == "CUB")) await game.Top();
+        Assert.Equal(2, game.State.TriggerQueue.Count);
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: game.State.TriggerQueue.Select(t => t.TriggerId).ToArray()));
+        if (game.State.PriorityPlayerId == "P2") await game.Act("P2", new PassPriorityCommand());
+        await game.TapRunes("P1", ["RED"]);
+        await game.Act("P1", new PlayCardCommand("RECALL", "SFD·135/221", [image.ObjectId]));
+        await game.Top();
+        Assert.DoesNotContain(image.ObjectId, game.State.CardObjects.Keys);
+        var origin = Assert.Single(game.State.StackItems, t => t.UnitEntryContext?.Origin is not null).UnitEntryContext!.Origin!;
+        Assert.Equal(image.ObjectId, origin.Equipment.ObjectId);
+        bool Valid(MatchState current, RuleTextInstanceBinding source) =>
+            AttachedRuleTextRules.ValidCaptured(current, source, "VEX", origin.Unit.Generation, origin.CardNo);
+        Assert.True(Valid(game.State, origin));
+        Assert.False(Valid(game.State with { DepartedTokensThisTurn = null }, origin));
+        Assert.False(Valid(game.State, origin with { Equipment = new(image.ObjectId, origin.Equipment.Generation + 1) }));
+        await game.Top();
+        await game.Top();
+        Assert.Contains("STUNNED", game.State.CardObjects["CUB"].UntilEndOfTurnEffects);
         await game.Replay();
     }
 
