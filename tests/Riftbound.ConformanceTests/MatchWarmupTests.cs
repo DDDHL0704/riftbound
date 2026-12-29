@@ -11,19 +11,36 @@ namespace Riftbound.ConformanceTests;
 public sealed class MatchWarmupTests
 {
     [Fact]
-    public async Task OpeningExercisesMainPhaseAndSurvivesFullViewValidation()
+    public async Task PrivateOpeningPaysForItsFirstUnitAndSurvivesFullViewValidation()
     {
-        var state = MatchSession.CreateWarmupState(await OfficialCardCatalog.LoadRuntimeAsync());
+        var state = await MatchSession.CreateWarmupStateAsync(await OfficialCardCatalog.LoadRuntimeAsync(), seed: 1, default);
         Assert.Equal(MatchStatuses.InProgress, state.Status);
         Assert.Equal(MatchPhases.Main, state.Phase);
-        Assert.Equal(2, state.PlayerZones.Count);
-        foreach (var zones in state.PlayerZones.Values)
-        {
-            Assert.NotEmpty(zones.Hand);
-            Assert.NotEmpty(zones.Battlefields);
-            Assert.Contains(zones.Base, id => state.CardObjects[id].Tags.Contains(CardObjectTags.RuneCard));
-            Assert.Contains(zones.Base, id => state.CardObjects[id].Tags.Contains(CardObjectTags.UnitCard));
-        }
+        Assert.Equal(2, state.PlayerDecklists.Count);
+        Assert.Equal(2, state.MulliganCompletedPlayerIds.Count);
+        var play = Assert.Single(state.CardPlays.Resolved);
+        var home = state.PlayerZones[play.PlayerId].Base;
+        Assert.Contains(play.Source.ObjectId, home);
+        Assert.Contains(CardObjectTags.UnitCard, state.CardObjects[play.Source.ObjectId].Tags);
+        Assert.Equal(2, home.Count(id => state.CardObjects[id].Tags.Contains(CardObjectTags.RuneCard)
+            && state.CardObjects[id].IsExhausted));
+        Assert.Equal(0, state.RunePools[play.PlayerId].Mana);
+        MatchWarmupService.WarmViews(state, default);
+    }
+
+    [Fact]
+    public async Task OpeningWithoutATwoManaUnitStillWarmsViewsWithoutTappingRunes()
+    {
+        var state = await MatchSession.CreateWarmupStateAsync(await OfficialCardCatalog.LoadRuntimeAsync(), seed: 26860, default);
+        Assert.Equal(MatchPhases.Main, state.Phase);
+        Assert.Empty(state.CardPlays.Resolved);
+        var player = state.ActivePlayerId;
+        var zones = state.PlayerZones[player];
+        Assert.DoesNotContain(zones.Hand.Select(id => state.CardObjects[id]), card =>
+            card.ManaCost == 2 && card.Tags.Contains(CardObjectTags.UnitCard) && PrintedPowerCostRules.ForCard(card.CardNo!).Amount == 0);
+        Assert.Equal(2, zones.Base.Count(id => state.CardObjects[id].Tags.Contains(CardObjectTags.RuneCard)
+            && !state.CardObjects[id].IsExhausted));
+        Assert.Equal(0, state.RunePools[player].Mana);
         MatchWarmupService.WarmViews(state, default);
     }
 

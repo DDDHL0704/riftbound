@@ -5,7 +5,7 @@ public sealed record LocationDamageContext(string CardNo, IReadOnlyDictionary<st
 
 public sealed partial class CoreRuleEngine
 {
-    private static string LocationDamageKey(ObjectLocationState location)
+    internal static string LocationDamageKey(ObjectLocationState location)
         => location.Zone == "BASE" ? "BASE:" + location.PlayerId : "BATTLEFIELD:" + location.BattlefieldObjectId;
     // Once chosen, a unit has to stay at the location it was chosen for.
     private static string[] LocationDamageTargets(MatchState state, StackItemState item)

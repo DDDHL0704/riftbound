@@ -23,8 +23,8 @@ internal static class SelfMightRules
 {
     internal const string Effect = "MANA_GRANT_SELF_MIGHT";
     private static readonly Lazy<IReadOnlyDictionary<string, ActivatedAbilitySpec[]>> SpecsByCard = new(() =>
-        OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult().Cards.ToDictionary(c => c.CardNo,
-            c => ActivatedAbilityParser.Parse(c.CardEffect).Where(a => a.Kind == ActivatedAbilityKinds.ManaGrantSelfMight).ToArray()));
+        RuntimeCardBehaviorSpecs.Entries.ToDictionary(c => c.CardNo,
+            c => c.ActivatedAbilities.Where(a => a.Kind == ActivatedAbilityKinds.ManaGrantSelfMight).ToArray()));
     internal static IReadOnlyList<ActivatedAbilitySpec> Specs(string no) => SpecsByCard.Value.GetValueOrDefault(no) ?? [];
     internal static IEnumerable<SelfMightAbility> Abilities(MatchState state, CardObjectState source)
         => AttachedRuleTextRules.Instances(state, source).SelectMany(instance => Specs(instance.CardNo)

@@ -46,8 +46,8 @@ export function useTableHotkeys(onEscape: () => void) {
       // Enter confirms a half-built selection once it is complete; otherwise it starts a bullet comment.
       if (pressed(e, SHORTCUTS.confirm)) {
         const confirm = [...document.querySelectorAll<HTMLButtonElement>(".pickbar:not(.pickbar--leaving) button")].find((b) => b.textContent?.startsWith("确认") && !b.disabled);
-        // After a mouse click on a card or button, Enter still confirms but does not jump to the chat line.
-        const pressing = e.target instanceof Element && e.target.closest("button, a, select");
+        // After a mouse click on a card, a button or a box, Enter still confirms but does not jump to the chat line.
+        const pressing = e.target instanceof Element && e.target.closest("button, a, select, input");
         if (confirm) {
           e.preventDefault();
           confirm.click();

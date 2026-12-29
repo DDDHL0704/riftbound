@@ -101,7 +101,7 @@ public static class PrintedPowerCostRules
         int extraGeneric, IReadOnlyDictionary<string, int> extraTyped, IReadOnlyList<string>? additionalPrintedCosts = null)
         => Options(ForPlay(behavior), choice, extraGeneric, extraTyped, additionalPrintedCosts);
 
-    private static IReadOnlyList<Allocation> Options(Cost cost, string? choice, int extraGeneric,
+    internal static IReadOnlyList<Allocation> Options(Cost cost, string? choice, int extraGeneric,
         IReadOnlyDictionary<string, int> extraTyped, IReadOnlyList<string>? additionalPrintedCosts)
     {
         var generic = extraGeneric + (cost.Traits.Count == 0 ? cost.Amount : 0);

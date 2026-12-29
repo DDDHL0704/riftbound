@@ -23,6 +23,78 @@ public sealed class CopiedAuraTests
         return game;
     }
 
+    private static async Task<Driver> CopiedThenChanged(string unit, string spell, bool detach)
+    {
+        var game = await Sung(unit, state =>
+        {
+            state = RadUnitEffectTestFixture.Place(state, "ALLY", "P1", "BATTLEFIELD", "BF");
+            state = RadUnitEffectTestFixture.Place(state, "ENEMY", "P2", "BATTLEFIELD", "OTHER");
+            state = Put(state, "GLASSES", "VEN·137", "P1", "BASE");
+            state = Put(state, "RECALL", "SFD·135/221", "P1", "HAND");
+            state = Put(state, "READY", "UNL-009/219", "P1", "HAND");
+            return Put(state, "SPELL", spell, "P1", "HAND");
+        }, "BF");
+        await game.Act("P1", new AssembleEquipmentCommand("GLASSES", "HOST", ["ASSEMBLE_YELLOW"]));
+        await game.Top();
+        await game.Act("P1", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", ["COPY:ALLY"]));
+        Assert.Equal(unit, game.State.CardObjects["SONG"].AttachedRuleText!.CardNo);
+        if (detach)
+        {
+            await game.Act("P1", new PlayCardCommand("RECALL", "SFD·135/221", ["SONG"]));
+            await game.Top();
+            Assert.Contains("SONG", game.State.PlayerZones["P1"].Hand);
+        }
+        Assert.Equal("OGN·219/298", game.State.CardObjects["HOST"].CardNo);
+        return game;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MovementImmunityUsesTheChangedHostsMovesWhileTheGrantRemains(bool detach)
+    {
+        var game = await CopiedThenChanged("OGN·189/298", "OGS·003/024", detach);
+        await game.Act("P1", new MoveUnitCommand("HOST", "BATTLEFIELD", "BASE", []));
+        await game.Act("P1", new PlayCardCommand("READY", "UNL-009/219", ["HOST"]));
+        await game.Top();
+        await game.Act("P1", new MoveUnitCommand("HOST", "BASE", "BATTLEFIELD:BF", []));
+        Assert.Equal(2, game.State.CardObjects["HOST"].MovementCountThisTurn);
+        await game.Act("P1", new PlayCardCommand("SPELL", "OGS·003/024", ["HOST"]));
+        await game.Top();
+        Assert.Equal(detach ? 2 : 0, game.State.CardObjects["HOST"].Damage);
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LethalDamageUsesTheRemainingTextOfTheControllersUnit(bool detach)
+    {
+        var game = await CopiedThenChanged("UNL-118/219", "OGS·003/024", detach);
+        await game.Act("P1", new PlayCardCommand("SPELL", "OGS·003/024", ["ENEMY"]));
+        await game.Top();
+        Assert.Equal(!detach, game.State.PlayerZones["P2"].Graveyard.Contains("ENEMY"));
+        if (detach) Assert.True(game.State.CardObjects["ENEMY"].Damage > 0);
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EphemeralChecksTheTextStillGrantedHereAtTheNextBeginning(bool detach)
+    {
+        var game = await CopiedThenChanged("UNL-090/219", "OGN·069/298", detach);
+        await game.Act("P1", new PlayCardCommand("SPELL", "OGN·069/298", ["ALLY"]));
+        await game.Top();
+        Assert.Contains(CardObjectTags.Ephemeral, game.State.CardObjects["ALLY"].Tags);
+        await game.Act("P1", new EndTurnCommand());
+        await game.Act("P2", new EndTurnCommand());
+        Assert.Equal(detach, game.State.StackItems.Any(i => i.EphemeralStart is not null && i.SourceObjectId == "ALLY"));
+        if (detach) await game.Top();
+        Assert.Equal(detach, game.State.PlayerZones["P1"].Graveyard.Contains("ALLY"));
+        await game.Replay();
+    }
+
     private static int Might(Driver game, string id)
         => CurrentPowerTargetTests.Snapshot(game.State).GetProperty("players").GetProperty("P1")
             .GetProperty("objects").GetProperty(id).GetProperty("effectivePower").GetInt32();
@@ -33,6 +105,45 @@ public sealed class CopiedAuraTests
         var before = game.State.RunePools["P1"].Mana;
         await game.PlayQuoted("P1", play);
         Assert.Equal(before - mana, game.State.RunePools["P1"].Mana);
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData("OGN·055/298", false, 6, 4)]
+    [InlineData("OGN·055/298", true, 2, 2)]
+    [InlineData("UNL-154/219", true, 7, 5)]
+    [InlineData("UNL-154/219", false, 3, 3)]
+    public async Task EachBattleConditionUsesTheLiveFormationAndLosesOnlyTheDetachedText(
+        string unit, bool together, int attached, int detached)
+    {
+        var game = await Sung(unit, s => RadUnitEffectTestFixture.Place(
+            Put(s, "RECALL", "SFD·135/221", "P1", "HAND"), "ENEMY", "P2", "BATTLEFIELD", "OTHER"));
+        await game.Act("P1", new MoveUnitCommand("HOST", "BASE", "BATTLEFIELD:OTHER", [],
+            SourceObjectIds: together ? ["HOST", "ALLY"] : ["HOST"]));
+        Check(attached);
+        await game.PlayQuoted("P1", new("RECALL", "SFD·135/221", ["SONG"]));
+        await game.Top();
+        Assert.Contains("SONG", game.State.PlayerZones["P1"].Hand);
+        Check(detached);
+        await game.Replay();
+
+        void Check(int expected)
+        {
+            var battle = game.State.BattleState;
+            Assert.Equal(expected, Might(game, "HOST"));
+            Assert.Equal(expected, ResolutionResult.BattleDamagePoolFor(game.State, battle)["HOST"]);
+            Assert.Equal(expected, ResolutionResult.BattleLethalDamageThresholdFor(game.State, battle)["HOST"]);
+        }
+    }
+
+    [Fact]
+    public async Task BothCopiesOfTheLoneDefenderBonusCountBeforeCombatDamage()
+    {
+        var game = await Sung("OGN·055/298", field: "BF");
+        await game.Act("P1", new EndTurnCommand());
+        await game.Act("P2", new MoveUnitCommand("ENEMY", "BASE", "BATTLEFIELD:BF", []));
+        Assert.Equal(6, Might(game, "HOST"));
+        Assert.Equal(6, ResolutionResult.BattleDamagePoolFor(game.State, game.State.BattleState)["HOST"]);
         await game.Replay();
     }
 

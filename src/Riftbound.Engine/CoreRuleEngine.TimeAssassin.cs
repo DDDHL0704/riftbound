@@ -37,9 +37,7 @@ public sealed partial class CoreRuleEngine
             && context.SourceGeneration >= 0 && context.SpellshieldTaxPower == 0
             && LegendActionAbilityCatalog.IsSourceCardNoForAbility(context.AbilityId, item.CardNo)
             && state.Seats.ContainsKey(item.ControllerId)
-            && state.CardObjects.TryGetValue(item.SourceObjectId, out var source)
-            && source.ObjectGeneration >= context.SourceGeneration
-            && (source.ObjectGeneration != context.SourceGeneration || source.CardNo == item.CardNo)
+            && ValidCapturedLegendSource(state, item.SourceObjectId, context.SourceGeneration, item.CardNo, item.ControllerId)
             && item.EffectKind == LegendAbilityEffectKinds.TimeAssassinNextUnitReduction
             && item.TimingContext == TimingStates.NeutralOpen && !item.SourceConfirmed
             && item.EffectRepeatCount == 1 && item.DamageAmount == 0 && item.OptionalCosts.Count == 0
@@ -90,9 +88,7 @@ public sealed partial class CoreRuleEngine
         string cardNo, ActivatedPlayGrant? grant)
         => grant is null ? LegendActionAbilityCatalog.IsSourceCardNoForAbility(
             LegendActionAbilityCatalog.TimeAssassinLegendAbilityId, cardNo)
-                && state.CardObjects.TryGetValue(source.ObjectId, out var current)
-                && current.ObjectGeneration >= source.Generation
-                && (current.ObjectGeneration != source.Generation || current.CardNo == cardNo)
+                && ValidCapturedLegendSource(state, source.ObjectId, source.Generation, cardNo, controller)
             : grant.Kind == "NEXT_UNIT_EPHEMERAL_DISCOUNT" && grant.ControllerId == controller
                 && grant.CardNo == cardNo && grant.Borrowed?.Borrower?.Object == source
                 && ValidActivatedPlayGrant(state, grant);

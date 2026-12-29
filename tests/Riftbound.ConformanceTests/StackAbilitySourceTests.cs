@@ -33,7 +33,7 @@ public sealed class StackAbilitySourceTests
             "BeginningRecycle", "BeginningRune", "BeginningDraw", "LocationDamage", "UnitConquest",
         ];
         string[] playAndResolutionData = [
-            "ModeExecutions", "CompletedModeExecutions", "FlowPlay", "Showcase", "DeckPlaySequence",
+            "ModeExecutions", "CompletedModeExecutions", "FlowPlay", "Showcase", "DeckPlaySequence", "DeckPlayConfirmationParent",
             "ResolutionDamageChoice", "MovementFollowUp", "SourceReplay", "SourceReplayDecisionCompleted", "PlayedFromStandby",
             "PlayedFromHand", "MovementDestinations", "TriggerCost", "TokenEntryPlan", "CompletedRepeatExecutions",
             "SelfCopySource", "PermanentPlaySource", "AfterPlayRecycle", "RecycledUnit", "PlayCost",

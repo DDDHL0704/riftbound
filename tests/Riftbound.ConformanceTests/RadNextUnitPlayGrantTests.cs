@@ -116,6 +116,39 @@ public sealed class RadNextUnitPlayGrantTests
         await game.Replay();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task StandbyShortcutRequiresTheOriginalBattlefieldEvenAfterAGrant(bool rockfall)
+    {
+        const string card = "OGN·135/298";
+        var game = await HiddenAtFWithAResponseWindow(card, state => rockfall
+            ? state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects)
+                { ["F"] = state.CardObjects["F"] with { CardNo = "SFD·216/221" } } }
+            : state);
+        await GrantInResponse(game);
+        var candidates = game.PromptFor("P1").Candidates!;
+        var shortcut = new RevealCardCommand("SHADOW", card, [], "STANDBY_REACTION", ["STANDBY_REVEAL_0"], "BATTLEFIELD:F");
+        Assert.Equal(!rockfall, candidates.Any(c => c.Enabled && c.Action == CommandTypes.RevealCard
+            && c.Sources!.Any(s => s.Id == "SHADOW")));
+        var play = Assert.Single(candidates, c => c.Enabled && c.Action == CommandTypes.PlayCard);
+        var rows = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(play.Metadata!["sourceRequirements"]);
+        var row = Assert.Single(rows, r => Equals(r["sourceObjectId"], "SHADOW"));
+        var destinations = Assert.IsAssignableFrom<IReadOnlyList<ActionPromptChoiceDto>>(row["destinationChoices"]);
+        Assert.Equal(!rockfall, destinations.Any(d => d.Id == "BATTLEFIELD:F"));
+        Assert.Contains(destinations, d => d.Id == "BATTLEFIELD:OTHER");
+        if (rockfall)
+        {
+            await RadGearTestPosition.Reject(game.State, "P1", shortcut);
+            await game.Act("P1", new PlayCardCommand("SHADOW", card, [], Destination: "BATTLEFIELD:OTHER"));
+        }
+        else await game.Act("P1", shortcut);
+        Assert.Equal(rockfall ? "OTHER" : "F", game.State.ObjectLocations["SHADOW"].BattlefieldObjectId);
+        await game.Top();
+        Assert.Contains(CardObjectTags.Boon, game.State.CardObjects["SHADOW"].Tags);
+        await game.Replay();
+    }
+
     // CN 811.1.d.3: the play skill of a unit that was face down chooses at the battlefield the unit entered.
     [Theory]
     [InlineData("SFD·138/221")] [InlineData("OGN·097/298")] [InlineData("VEN·099")]

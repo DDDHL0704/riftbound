@@ -57,6 +57,27 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
         Assert.Equal(0, failures);
     }
 
+    [Fact]
+    public async Task LocationChoicesExcludeAllPreviousLocationsEvenWhenTheLastPickWasElsewhere()
+    {
+        var s = Put(Create(), "BF", "OGN·296/298", "P2", "BATTLEFIELD", "BF");
+        s = Put(s, "DRAGON", "UNL-118/219", "P1", "HAND");
+        s = Put(s, "A", "OGN·219/298", "P2", "BATTLEFIELD", "BF");
+        s = Put(s, "B", "OGN·219/298", "P2", "BATTLEFIELD", "BF");
+        s = Put(s, "C", "OGN·219/298", "P2", "BATTLEFIELD", "OTHER");
+        var game = new Driver(s);
+        await game.Act("P1", new PlayCardCommand("DRAGON", "UNL-118/219", []));
+        var answers = Answers(game.PromptFor("P1"), game.State).OfType<ChooseCardsCommand>().ToArray();
+        Assert.DoesNotContain(answers, a => a.ChosenObjectIds!.Contains("A") && a.ChosenObjectIds!.Contains("B"));
+        Assert.Contains(answers, a => a.ChosenObjectIds!.Count == 0);
+        var command = Assert.Single(answers, a => a.ChosenObjectIds!.SequenceEqual(new[] { "B", "ENEMY", "C" }));
+        await game.Act("P1", command);
+        await game.Top();
+        Assert.Contains("A", game.State.PlayerZones["P2"].Battlefields);
+        Assert.All(command.ChosenObjectIds!, id => Assert.Contains(id, game.State.PlayerZones["P2"].Graveyard));
+        await game.Replay();
+    }
+
     private async Task CheckCard(OfficialCard card)
     {
         var fifth = card.CardCategoryName.Contains("法术") || card.CardCategoryName == "传奇" ? "response" : "copy";
@@ -355,6 +376,26 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
             }
         }
         await CheckIntents(game, card, label, scene == "rich");
+    }
+
+    [Fact]
+    public async Task ATargetAboveTheMightLimitRequiresTheOfferedExperienceChoice()
+    {
+        var s = Put(Create(), Hand, "UNL-140/219", "P1", "HAND");
+        s = Put(s, "LARGE", "OGN·219/298", "P2", "BATTLEFIELD", "OTHER");
+        s = Put(s, "SMALL", "OGN·010/298", "P2", "BATTLEFIELD", "OTHER");
+        var game = new Driver(s with { PlayerExperience = new Dictionary<string, int> { ["P1"] = 5 } });
+        var plays = Listed(game.PromptFor("P1"), game.State).OfType<PlayCardCommand>()
+            .Where(p => p.SourceObjectId == Hand).ToArray();
+        Assert.Contains(plays, p => p.TargetObjectIds.Single() == "SMALL" && p.OptionalCosts!.Count == 0);
+        Assert.Contains(plays, p => p.TargetObjectIds.Single() == "SMALL" && p.OptionalCosts!.Contains("SPEND_EXPERIENCE:5"));
+        var paid = Assert.Single(plays, p => p.TargetObjectIds.Single() == "LARGE");
+        Assert.Equal("SPEND_EXPERIENCE:5", Assert.Single(paid.OptionalCosts!));
+        await game.Act("P1", paid);
+        Assert.Equal(0, game.State.PlayerExperience["P1"]);
+        await game.Top();
+        Assert.Contains("LARGE", game.State.PlayerZones["P1"].Base);
+        await game.Replay();
     }
 
     private async Task CheckIntents(Driver game, OfficialCard card, string label, bool followStack = false)

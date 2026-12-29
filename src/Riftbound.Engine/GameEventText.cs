@@ -52,10 +52,10 @@ internal static class GameEventText
         {
             "STUNNED" => $"{source}使目标眩晕",
             "ROAM" => $"{source}赋予游走",
-            DamageDoublingApplications.EffectId => $"{source}使目标本回合受到的伤害翻倍",
+            TemporaryReplacementApplications.DoubleId => $"{source}使目标本回合受到的伤害翻倍",
             TemporaryUnitEffectRules.EnemyTargetProtection => $"{source}使目标本回合免受敌方法术与技能指定",
-            "PREVENT_NEXT_DAMAGE_THIS_TURN" => $"{source}防止目标本回合下一次受到的伤害",
-            "RECALL_TO_BASE_EXHAUSTED_IF_DESTROYED_THIS_TURN" => $"{source}使目标本回合被摧毁时改为休眠召回",
+            TemporaryReplacementApplications.NextPreventionId => $"{source}防止目标本回合下一次受到的伤害",
+            TemporaryReplacementApplications.NextRecallId => $"{source}使目标本回合被摧毁时改为休眠召回",
             _ => $"{source}为目标施加状态"
         };
     }

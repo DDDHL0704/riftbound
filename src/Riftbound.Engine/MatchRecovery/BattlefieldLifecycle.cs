@@ -810,6 +810,8 @@ public static partial class MatchRecoveryValidator
 
         if (!TryReadObjectList(view.Snapshot.Timing, "battleResolutions", out var battleResolutionPayloads))
         {
+            if (authoritativeState?.BattleResolutions.Count > 0)
+                errors.Add($"snapshot for {view.PlayerId} timing battle resolutions are required");
             return;
         }
 
@@ -822,9 +824,14 @@ public static partial class MatchRecoveryValidator
             $"snapshot for {view.PlayerId} timing battle resolutions",
             $"snapshot for {view.PlayerId} timing battle resolution item",
             errors);
+        var visibleBattles = authoritativeState?.BattleResolutions.Select(r =>
+            ResolutionResult.VisibleBattleResolution(authoritativeState, r, view.PlayerId)).ToArray();
+        if (visibleBattles is not null && visibleBattles.Length != battleResolutionPayloads.Count)
+            errors.Add($"snapshot for {view.PlayerId} timing battle resolution count differs from authoritative state");
         var seenBattleResolutionIds = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var resolutionPayload in battleResolutionPayloads)
+        for (var i = 0; i < battleResolutionPayloads.Count; i++)
         {
+            var resolutionPayload = battleResolutionPayloads[i];
             if (!IsSnapshotPlayerPayloadObject(resolutionPayload))
             {
                 continue;
@@ -835,7 +842,10 @@ public static partial class MatchRecoveryValidator
                 resolutionPayload,
                 resolutionLabel,
                 errors);
-            var recorded = authoritativeState?.BattleResolutions.FirstOrDefault(r => r.ResolutionId == resolutionId);
+            // 顺序由权威历史决定，不能让快照里的旧编号跳过本条参战名单的核对。
+            var recorded = visibleBattles?.ElementAtOrDefault(i);
+            if (recorded is not null && recorded.ResolutionId != resolutionId)
+                errors.Add($"{resolutionLabel} at index {i} resolution id differs from authoritative state");
             var historicalKnown = knownObjectIds is null ? null : knownObjectIds.Concat(recorded?.PublicObjectBindings?.Select(b => b.ObjectId) ?? [])
                 .ToHashSet(StringComparer.Ordinal);
             ValidateBattleResolutionObjectReferences(
@@ -860,14 +870,13 @@ public static partial class MatchRecoveryValidator
 
     private static void ValidateCapturedPublicBattleHistoryView(object? payload, BattleResolutionState recorded, string label, List<string> errors)
     {
-        if (recorded.PublicObjectBindings is not { } bindings) return;
+        if (recorded.PublicObjectBindings is null) return;
         var fields = new Dictionary<string, IReadOnlyList<string>> {
             ["attackerObjectIds"] = recorded.AttackerObjectIds, ["defenderObjectIds"] = recorded.DefenderObjectIds,
             ["survivingAttackerObjectIds"] = recorded.SurvivingAttackerObjectIds, ["survivingDefenderObjectIds"] = recorded.SurvivingDefenderObjectIds,
             ["destroyedObjectIds"] = recorded.DestroyedObjectIds };
         foreach (var (field, expected) in fields)
-            if (!TryReadObjectStringList(payload, field, out var actual) || actual.Count != expected.Count
-                || actual.Where((id, index) => bindings.Any(b => b.ObjectId == expected[index]) && id != expected[index]).Any())
+            if (!TryReadObjectStringList(payload, field, out var actual) || !actual.SequenceEqual(expected, StringComparer.Ordinal))
                 errors.Add($"{label} {field} differs from captured public battle history");
     }
 
@@ -963,7 +972,7 @@ public static partial class MatchRecoveryValidator
                 "attackerObjectIds",
                 $"snapshot for {view.PlayerId} timing {payloadLabel}",
                 "attacker object id",
-                errors);
+                errors, allowRepeatedHiddenTargets: true);
             ValidateSnapshotPayloadRequiredStringListPayloadShape(
                 resolutionPayload,
                 "defenderObjectIds",
@@ -975,7 +984,7 @@ public static partial class MatchRecoveryValidator
                 "defenderObjectIds",
                 $"snapshot for {view.PlayerId} timing {payloadLabel}",
                 "defender object id",
-                errors);
+                errors, allowRepeatedHiddenTargets: true);
             ValidateBattleResolutionHasParticipants(
                 attackerObjectIds,
                 defenderObjectIds,
@@ -993,7 +1002,7 @@ public static partial class MatchRecoveryValidator
                 "survivingAttackerObjectIds",
                 $"snapshot for {view.PlayerId} timing {payloadLabel}",
                 "surviving attacker object id",
-                errors);
+                errors, allowRepeatedHiddenTargets: true);
             ValidateSnapshotPayloadRequiredStringListPayloadShape(
                 resolutionPayload,
                 "survivingDefenderObjectIds",
@@ -1005,7 +1014,7 @@ public static partial class MatchRecoveryValidator
                 "survivingDefenderObjectIds",
                 $"snapshot for {view.PlayerId} timing {payloadLabel}",
                 "surviving defender object id",
-                errors);
+                errors, allowRepeatedHiddenTargets: true);
             ValidateSnapshotPayloadRequiredStringListPayloadShape(
                 resolutionPayload,
                 "destroyedObjectIds",
@@ -1017,7 +1026,7 @@ public static partial class MatchRecoveryValidator
                 "destroyedObjectIds",
                 $"snapshot for {view.PlayerId} timing {payloadLabel}",
                 "destroyed object id",
-                errors);
+                errors, allowRepeatedHiddenTargets: true);
             ValidateBattleResolutionResultListObjectMembership(
                 attackerObjectIds,
                 defenderObjectIds,
@@ -1610,7 +1619,8 @@ public static partial class MatchRecoveryValidator
         var defenderObjectIdSet = defenderObjectIds.ToHashSet(StringComparer.Ordinal);
         foreach (var attackerObjectId in attackerObjectIds)
         {
-            if (defenderObjectIdSet.Contains(attackerObjectId))
+            // Several different historical cards can share the projected HIDDEN marker.
+            if (attackerObjectId != "HIDDEN" && defenderObjectIdSet.Contains(attackerObjectId))
             {
                 errors.Add($"{payloadLabel} attacker object id {attackerObjectId} also appears in defender object ids");
             }
@@ -1641,12 +1651,12 @@ public static partial class MatchRecoveryValidator
                 errors.Add($"{payloadLabel} destroyed object id {destroyedObjectId} is missing from attacker or defender object ids");
             }
 
-            if (survivingAttackerObjectIdSet.Contains(destroyedObjectId))
+            if (destroyedObjectId != "HIDDEN" && survivingAttackerObjectIdSet.Contains(destroyedObjectId))
             {
                 errors.Add($"{payloadLabel} destroyed object id {destroyedObjectId} also appears in surviving attacker object ids");
             }
 
-            if (survivingDefenderObjectIdSet.Contains(destroyedObjectId))
+            if (destroyedObjectId != "HIDDEN" && survivingDefenderObjectIdSet.Contains(destroyedObjectId))
             {
                 errors.Add($"{payloadLabel} destroyed object id {destroyedObjectId} also appears in surviving defender object ids");
             }

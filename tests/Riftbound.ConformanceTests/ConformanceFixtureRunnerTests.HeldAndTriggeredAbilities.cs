@@ -1420,6 +1420,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         var triggerEvent = Assert.Single(result.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["trigger"] as string, "BATTLEFIELD_HELD_NEXT_SPELL_GAINS_ECHO", StringComparison.Ordinal));
+        Assert.Equal("P2 的下一个法术获得回响", triggerEvent.Description);
         Assert.True(Assert.IsType<bool>(triggerEvent.Payload["echoPaid"]));
         Assert.Equal(2, triggerEvent.Payload["effectRepeatCount"]);
     }

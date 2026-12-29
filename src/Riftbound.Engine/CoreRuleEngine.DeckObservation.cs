@@ -37,8 +37,8 @@ public sealed partial class CoreRuleEngine
                 spec => spec.Kind == movement.Kind && UnitMovedTriggerSpecRules.IsMovementRevealTrigger(spec), out _);
     internal const string ObservedDeckPlayEffect="OBSERVED_DECK_UNIT_PLAY_PERMISSION";
     private static readonly Lazy<IReadOnlyDictionary<string,int>> ObservationPlayCosts=new(()=>
-        OfficialCardCatalog.LoadDefaultAsync().GetAwaiter().GetResult().Cards.Select(c=>new {
-            c.CardNo,Spec=StaticAbilityParser.Parse(c.CardEffect??"",[]).FirstOrDefault(s=>s.Kind==StaticAbilityKinds.DeckObservationBanishPlay) })
+        RuntimeCardBehaviorSpecs.DefaultEntries.Select(c=>new {
+            c.CardNo,Spec=c.StaticAbilities.FirstOrDefault(s=>s.Kind==StaticAbilityKinds.DeckObservationBanishPlay) })
             .Where(c=>c.Spec is not null).ToDictionary(c=>c.CardNo,c=>c.Spec!.Amount));
 
     private static string[] ObserveDeckCards(MatchState state, Dictionary<string,PlayerZones> zones,
@@ -169,6 +169,7 @@ public sealed partial class CoreRuleEngine
         var state=result.State;
         if(!result.Accepted || state.Status!=MatchStatuses.InProgress || state.PendingRuleChoice is not null || state.PendingCardChoice is not null
             || state.PendingHandChoice is not null || state.PendingPayment is not null
+            || state.TriggerQueue.Any(t => t.BeforeDeckSlotId is not null)
             || state.PendingEffectPlay?.Parent.ObservedPlayPermission is not null)return result;
         var context=NextObservedDeckPlay(state,state.PendingEffectPlay);
         if(context is null)return result;
@@ -183,7 +184,8 @@ public sealed partial class CoreRuleEngine
 
     private static ObservedDeckPlayContext? NextObservedDeckPlay(MatchState state,PendingEffectPlayState? suspended)
         => (state.ObservedDeckPlays??[]).FirstOrDefault(c=>CompleteObservationShape(c) && !state.StackItems.Any(s=>s.StackItemId==c.Instruction.Parent.StackItemId)
-            && !state.StackItems.TakeWhile(s => s.ObservedDeckPlay?.Id != c.Id).Any(s => s.DeckPlayReflexive is { Confirmed: false })
+            && !state.StackItems.TakeWhile(s => s.ObservedDeckPlay?.Id != c.Id).Any(s =>
+                s.DeckPlayReflexive is { Confirmed: false } || s.DeckPlayConfirmationParent is not null || NeedsTriggerConfirmation(s))
             && (suspended is null || suspended.Parent.StackItemId==c.Instruction.Parent.StackItemId)
             && !(suspended?.Parent.DeckPlaySequence is { } sequence && sequence.PlayIndex < sequence.Queue.Count
                 && sequence.Queue[sequence.PlayIndex].ExecutionIndex < c.Instruction.ExecutionIndex));
@@ -211,12 +213,31 @@ public sealed partial class CoreRuleEngine
         return new(true,null,next,events,ResolutionResult.BuildSnapshots(next),BuildCorePrompts(next));
     }
 
+    // The pending list shrinks after each answer. Earlier cards from this look either
+    // stayed banished or completed their play. Recovery also checks their original capture hashes.
+    internal static IEnumerable<ObservedDeckPlayContext> CompletedObservationsBefore(MatchState state, ObservedDeckPlayContext first)
+    {
+        if (!CompleteObservationShape(first) || first.Instruction.BeforeReveal is not null
+            || string.IsNullOrWhiteSpace(first.Instruction.PlayerId)
+            || !state.PlayerZones.TryGetValue(first.Instruction.PlayerId, out var zones)) yield break;
+        foreach (var seen in first.Instruction.Seen.TakeWhile(b => b.ObjectId != first.Card.ObjectId))
+        {
+            if (string.IsNullOrWhiteSpace(seen.ObjectId) || !state.CardObjects.TryGetValue(seen.ObjectId, out var card) || card.CardNo is not { } no
+                || !ObservationPlayCosts.Value.TryGetValue(no, out var cost) || card.ObjectGeneration - seen.Generation < 2) continue;
+            if (zones.Banished.Contains(seen.ObjectId) || state.CardPlays.Finalized.Any(p => p.Source.ObjectId == seen.ObjectId
+                && p.Tick > first.CapturedTick && p.Source.Generation > seen.Generation))
+                yield return first with { Card = seen, CardNo = no, PowerCost = cost };
+        }
+    }
+
     internal static string[]? ObservedRemainingDeckCards(MatchState state, StackItemState parent, string player,int execution)
     {
         var observed=(state.ObservedDeckPlays??[]).Where(c=>CompleteObservationShape(c) && c.Instruction.Parent.StackItemId==parent.StackItemId
             && c.Instruction.PlayerId==player && c.Instruction.ExecutionIndex==execution && c.Instruction.BeforeReveal is null).ToArray();
         if(observed.Length==0)return null;
         var removed=observed.Select(c=>c.Card.ObjectId).ToHashSet(StringComparer.Ordinal);
+        if (parent.DeckPlaySequence is { ParentCompleted: true })
+            removed.UnionWith(CompletedObservationsBefore(state, observed[0]).Select(c => c.Card.ObjectId));
         return observed[0].Instruction.Seen.Where(b=>!removed.Contains(b.ObjectId)).Select(b=>b.ObjectId).ToArray();
     }
 
@@ -313,7 +334,8 @@ public sealed partial class CoreRuleEngine
                 && (definition.DefendTriggerMainDeckLookCount>0 || definition.StandbyReactionMainDeckLookCount>0)?"REVEAL":"LOOK";
 
     internal static bool HasObservedConfirmationBeforeTriggers(MatchState state)
-        => (state.ObservedDeckPlays??[]).Any(c=>CompleteObservationShape(c) && !state.StackItems.Any(s=>s.StackItemId==c.Instruction.Parent.StackItemId));
+        => !state.TriggerQueue.Any(t => t.BeforeDeckSlotId is not null)
+            && NextObservedDeckPlay(state, null) is not null;
 
     internal static bool ValidObservedDeckSlot(MatchState state, StackItemState item)
         => item.ObservedPlayPermission is null && (item.ObservedDeckPlay is not { } c || ValidObservedDeckPlay(state,c)

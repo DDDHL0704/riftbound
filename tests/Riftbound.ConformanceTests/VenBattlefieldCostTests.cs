@@ -121,6 +121,42 @@ public sealed class VenBattlefieldCostTests
     }
 
     [Fact]
+    public async Task FreeStandbyRevealAppliesTheChosenUnitsDiscountToAnOpponentManaIncrease()
+    {
+        const string spell = "OGN·057/298";
+        var initial = VenConditionalPlayCostTests.Place(Field("OGN·278/298", spell),
+            "IRELIA", "SFD·141/221", "P1", "BATTLEFIELD", "BF");
+        initial = Put(initial, "HELM", "VEN·045", "P2");
+        var game = new Driver(initial);
+        await game.Act("P1", new HideCardCommand("UNIT", spell, "BATTLEFIELD:BF", ["STANDBY_A"]));
+        await game.Act("P1", new EndTurnCommand());
+        await game.Act("P2", new MoveUnitCommand("ENEMY", "BASE", "BATTLEFIELD:BF", []));
+        await game.Act("P2", new PassFocusCommand());
+
+        var quote = Quote(game.State, new("UNIT", spell, ["IRELIA"]));
+        Assert.True(quote.CanPay, quote.Message);
+        Assert.Equal(0, quote.Cost!.Mana);
+        Assert.Equal(1, Assert.Single(quote.Cost.Adjustments, a => a.Label == "对手法术增费").Mana);
+        Assert.Equal(-1, Assert.Single(quote.Cost.Adjustments, a => a.Label == "目标减费").Mana);
+        Assert.Equal(1, Quote(game.State, new("UNIT", spell, ["ENEMY"])).Cost!.Mana);
+
+        var reveal = Assert.Single(game.PromptFor("P1").Candidates!,
+            action => action.Action == CommandTypes.RevealCard && action.Enabled);
+        var row = Assert.Single(JsonSerializer.SerializeToElement(reveal.Metadata!["sourceRequirements"]).EnumerateArray());
+        var targets = Assert.Single(row.GetProperty("legalTargetSelections").EnumerateArray()).Deserialize<string[]>()!;
+        Assert.Equal(["IRELIA"], targets);
+        var before = game.State.RunePools["P1"];
+        await game.Act("P1", new RevealCardCommand("UNIT", spell, targets,
+            row.GetProperty("mode").GetString()!, ["STANDBY_REVEAL_0"], "STACK"));
+        Assert.Equal(before.Mana, game.State.RunePools["P1"].Mana);
+        Assert.Equal(before.TotalPower, game.State.RunePools["P1"].TotalPower);
+        Assert.NotNull(Assert.Single(game.State.StackItems).PlayedFromStandby);
+        await game.ColdCheckpoint();
+        await game.Top();
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task AStandbyCardIsOfferedWhenOnlyARuneCanPayTheVortexIncrease()
     {
         var initial = Put(Field("VEN·160", "OGN·083/298"), "RUNE", "UNL-R01", "P1");

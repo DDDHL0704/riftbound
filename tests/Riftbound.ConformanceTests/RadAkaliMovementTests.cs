@@ -80,6 +80,20 @@ public sealed class RadAkaliMovementTests
         await game.Replay();
     }
 
+    [Fact]
+    public async Task SecondMoveOnEmptyDeckBanishesTheRecycledMovementSpell()
+    {
+        const string no = "RAD·015/167";
+        var game = new Driver(RadRunebladeAnvilTests.WithoutMainDeck(Position(no)));
+        await Move(game, no);
+        await Move(game, no);
+        await game.Top();
+        Assert.Single(game.Events(), e => e.Event.Kind == "BURNOUT_APPLIED");
+        Assert.Equal("FLASH", Assert.Single(game.State.TimedBanishPlayGrants!).Card.ObjectId);
+        Assert.Contains("FLASH", game.State.PlayerZones["P1"].Banished);
+        await game.ColdCheckpoint();
+    }
+
     [Theory]
     [MemberData(nameof(PrintingsData))]
     public async Task SecondMoveBanishesTheTopCardAndOffersOnlyThatCardUntilMyNextEndingPhase(string no)

@@ -5,9 +5,15 @@ public static partial class MatchRecoveryValidator
     private static void ValidateObservedDeckPlayHistory(MatchState state, IReadOnlyList<RecoveredCommand> commands,
         IReadOnlyList<RecoveredEvent> events, List<string> errors)
     {
-        foreach (var context in state.ObservedDeckPlays ?? [])
+        var pending = (state.ObservedDeckPlays ?? []).Where(c => c?.Instruction?.Parent is not null && c.Card is not null).ToArray();
+        var suspended = state.PendingEffectPlay?.Parent.ObservedPlayPermission?.Suspended?.Parent;
+        var completed = pending.Where(c => c.Instruction.BeforeReveal is null
+                && (suspended?.StackItemId == c.Instruction.Parent.StackItemId
+                    || state.StackItems.Any(s => s.DeckPlayConfirmationParent?.StackItemId == c.Instruction.Parent.StackItemId)))
+            .GroupBy(c => (c.Instruction.Parent.StackItemId, c.Instruction.PlayerId, c.Instruction.ExecutionIndex, c.CapturedTick))
+            .SelectMany(g => CoreRuleEngine.CompletedObservationsBefore(state, g.First()));
+        foreach (var context in pending.Concat(completed))
         {
-            if (context?.Instruction is null || context.Card is null) continue;
             var expected = CoreRuleEngine.ObservedDeckCaptureHash(context);
             var matches = events.Where(e => e.Event.Kind == "CARD_BANISHED"
                 && TryReadObjectString(e.Event.Payload, "observationHash", out var hash) && hash == expected

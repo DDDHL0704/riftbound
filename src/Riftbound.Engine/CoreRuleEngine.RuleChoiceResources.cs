@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 using Riftbound.Contracts;
 
@@ -9,7 +10,7 @@ namespace Riftbound.Engine;
 // payments, not authorization to install an outer-action preview. Consumers
 // apply only their differences, including the debit before a later resource gain.
 internal sealed record RuleChoiceResourceStep(string PlayerId, string ChoiceId,
-    JsonElement Before, JsonElement After, IReadOnlyList<GameEvent> Events);
+    JsonElement Before, JsonElement After, IReadOnlyList<GameEvent> Events, bool HasChildren);
 
 public sealed partial class CoreRuleEngine
 {
@@ -25,7 +26,7 @@ public sealed partial class CoreRuleEngine
     };
     private static readonly ConditionalWeakTable<RuleChoiceFrame, List<RuleChoiceResourceStep>> ResourceSteps = new();
     private sealed record ResourceStepCapture(RuleChoiceFrame Frame, string PlayerId, string ChoiceId,
-        long Tick, JsonElement Before, int ExhaustEventStart);
+        long Tick, JsonElement Before, int ExhaustEventStart, int FirstChild, int FirstNestedTrigger);
 
     private static ResourceStepCapture? BeginRuleChoiceResourceStep(MatchState before, string player, string choice)
     {
@@ -33,20 +34,56 @@ public sealed partial class CoreRuleEngine
         // Later answers move the outer completion, never the prefix of resources already committed.
         var tick = frame.AnswerTick;
         return new(frame, player, choice, tick, JsonSerializer.SerializeToElement(before with { Tick = tick - 1 }, ResourceStepJson),
-            frame.InstructionUnitEvents.Count);
+            frame.InstructionUnitEvents.Count, ResourceSteps.GetOrCreateValue(frame).Count, frame.NestedTriggers.Count);
     }
 
     private static void CompleteRuleChoiceResourceStep(ResourceStepCapture? capture, MatchState after,
         IReadOnlyList<GameEvent> events)
     {
         if (capture is null) return;
-        ResourceSteps.GetOrCreateValue(capture.Frame).Add(new(capture.PlayerId, capture.ChoiceId, capture.Before,
+        var steps = ResourceSteps.GetOrCreateValue(capture.Frame);
+        var before = capture.Before;
+        var hasChildren = steps.Count > capture.FirstChild;
+        if (hasChildren)
+        {
+            // 子步骤已经独立记账。从扣除子步骤影响后的差额中只提交父步骤自己的变化。
+            var children = steps.GetRange(capture.FirstChild, steps.Count - capture.FirstChild);
+            var baseline = JsonObject.Create(before)!;
+            ApplyResourceSteps(baseline, children);
+            // 父步骤只拿到了子步骤的场面和池。入队的绝念仍在嵌套队列中，不能记成父步骤删除。
+            after = after with { TriggerQueue = after.TriggerQueue.Concat(capture.Frame.NestedTriggers.Skip(capture.FirstNestedTrigger))
+                .DistinctBy(trigger => trigger.TriggerId).ToArray() };
+            before = JsonSerializer.SerializeToElement(baseline, ResourceStepJson);
+            events = UncommittedRuleChoiceEvents(events, children);
+        }
+        steps.Add(new(capture.PlayerId, capture.ChoiceId, before,
             JsonSerializer.SerializeToElement(after with { Tick = capture.Tick }, ResourceStepJson),
-            events.Where(item => item.Kind != CapturedMightInstruction).ToArray()));
+            events.Where(item => item.Kind != CapturedMightInstruction).ToArray(), hasChildren));
     }
 
     private static IReadOnlyList<RuleChoiceResourceStep> GetCompletedRuleChoiceResources(RuleChoiceFrame frame)
-        => ResourceSteps.TryGetValue(frame, out var steps) ? steps.ToArray() : [];
+    {
+        if (!ResourceSteps.TryGetValue(frame, out var steps)) return [];
+        // 先在原池上按正式提交的算法试扣。花到外层尚可撤回的资源时，从该步起等外层付款一起提交。
+        var pools = JsonSerializer.SerializeToNode(frame.Origin.RunePools, ResourceStepJson);
+        for (var i = 0; i < steps.Count; i++)
+        {
+            var before = steps[i].Before.GetProperty("runePools");
+            var after = steps[i].After.GetProperty("runePools");
+            if (JsonElement.DeepEquals(before, after)) continue;
+            try
+            {
+                pools = ApplyRuleChoiceResourceDifference(pools, JsonObject.Create(before), JsonObject.Create(after), "runePools");
+                if (pools!.Deserialize<Dictionary<string, RunePool>>(ResourceStepJson)!.Values.Any(p => !p.HasSupportedAmounts))
+                    return steps.Take(i).ToArray();
+            }
+            catch (Exception ex) when (ex is OverflowException or ResourceNumericLimitException)
+            {
+                return steps.Take(i).ToArray();
+            }
+        }
+        return steps.ToArray();
+    }
 
     // Re-derive the ledger from the original command/answers, never from a saved
     // ledger or displayed preview. ResolveAsync/ValidRuleChoice own its use.

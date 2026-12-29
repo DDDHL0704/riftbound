@@ -15,9 +15,9 @@ public sealed record OfficialCardCatalog(
     int Total,
     IReadOnlyList<OfficialCard> Cards)
 {
-    private static readonly Lazy<string> DefaultPath = new(ResolveDefaultCatalogPath);
-    private static readonly Lazy<Task<OfficialCardCatalog>> DefaultSnapshot = new(LoadDefaultSnapshotAsync);
-    private static readonly Lazy<Task<OfficialCardCatalog>> RuntimeSnapshot = new(LoadRuntimeSnapshotAsync);
+    private static readonly Lazy<string> DefaultPath = new(ResolveDefaultCatalogPath, LazyThreadSafetyMode.PublicationOnly);
+    private static readonly Snapshot DefaultSnapshot = new(LoadDefaultSnapshotAsync);
+    private static readonly Snapshot RuntimeSnapshot = new(LoadRuntimeSnapshotAsync);
 
     private static async Task<OfficialCardCatalog> LoadDefaultSnapshotAsync()
     {
@@ -30,12 +30,8 @@ public sealed record OfficialCardCatalog(
             ProductNameList=c.ProductNameList.ToImmutableArray() }).ToImmutableArray() };
     }
 
-    public static async Task<OfficialCardCatalog> LoadDefaultAsync(CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return await DefaultSnapshot.Value.WaitAsync(cancellationToken)
-            .ConfigureAwait(false);
-    }
+    public static Task<OfficialCardCatalog> LoadDefaultAsync(CancellationToken cancellationToken = default)
+        => DefaultSnapshot.WaitAsync(cancellationToken);
 
     private static async Task<OfficialCardCatalog> LoadRuntimeSnapshotAsync()
     {
@@ -68,25 +64,35 @@ public sealed record OfficialCardCatalog(
     }
 
     public static Task<OfficialCardCatalog> LoadRuntimeAsync(CancellationToken cancellationToken = default)
-        => WaitForRuntimeAsync(RuntimeSnapshot, cancellationToken);
+        => RuntimeSnapshot.WaitAsync(cancellationToken);
 
-    internal static async Task<OfficialCardCatalog> WaitForRuntimeAsync(
-        Lazy<Task<OfficialCardCatalog>> snapshot, CancellationToken cancellationToken)
+    internal sealed class Snapshot(Func<Task<OfficialCardCatalog>> read)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        var load = snapshot.Value;
-        if (load.IsCompleted) return await load.ConfigureAwait(false);
+        private readonly object gate = new();
+        private Task<OfficialCardCatalog>? current;
 
-        try
+        internal async Task<OfficialCardCatalog> WaitAsync(CancellationToken cancellationToken)
         {
-            return await load.WaitAsync(cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            // Rule tables synchronously wait for this load while holding their Lazy locks.
-            // Yield after the wait: ForceYielding on a pending task still allows inline
-            // completion, so one caller could block the loader from waking the others.
-            await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+            cancellationToken.ThrowIfCancellationRequested();
+            Task<OfficialCardCatalog> load;
+            lock (gate)
+            {
+                // Share the read, not a caller's cancellation. Only a failed read needs replacing.
+                if (current is null or { IsFaulted: true } or { IsCanceled: true }) current = read();
+                load = current;
+            }
+            if (load.IsCompleted) return await load.ConfigureAwait(false);
+
+            try
+            {
+                return await load.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                // Lazy rule tables can wait synchronously under their own locks. Don't let
+                // the first continuation block the loader from waking the other callers.
+                await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+            }
         }
     }
 

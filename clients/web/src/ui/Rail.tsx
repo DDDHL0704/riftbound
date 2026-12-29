@@ -7,7 +7,7 @@ import { smallArt } from "../game/art";
 import { abilityText, cardInfo, cardName, choiceCardNo } from "../game/cards";
 import { enabledCandidate } from "../game/actions";
 import { chainRows } from "../game/chainOrder";
-import { damageProblem } from "../game/combatDamage";
+import { damageProblem, NEVER_LETHAL } from "../game/combatDamage";
 import { fillByIndex, suggestCombat, suggestEffect, type Assignment, type Required } from "../game/decisions";
 import type { Choice, GameObject, Prompt, Snapshot } from "../game/types";
 import { ruleChoiceTitle, triggerCostTitle } from "../game/ruleChoice";
@@ -498,9 +498,15 @@ function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null
       {problem && (
         <p className="small warn" title={md.assignmentGuidance ?? undefined}>
           {blocker ? (
-            <>
-              先把 <Named id={blocker} objects={objects} /> 分到致命，再分给下一个
-            </>
+            lethal[blocker] === NEVER_LETHAL ? (
+              <>
+                其余的伤害都要分给 <Named id={blocker} objects={objects} />，它会抵挡这次伤害
+              </>
+            ) : (
+              <>
+                先把 <Named id={blocker} objects={objects} /> 分到致命，再分给下一个
+              </>
+            )
           ) : (
             "多出的伤害只能全部分给最后一个单位"
           )}
@@ -511,7 +517,7 @@ function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null
         <div key={t} className="dmg__row">
           <span>
             <Named id={t} objects={objects} />
-            <span className="muted small">（致命 {lethal[t] ?? 0}）</span>
+            <span className="muted small">（{lethal[t] === NEVER_LETHAL ? "本次伤害会被抵挡" : `致命 ${lethal[t] ?? 0}`}）</span>
           </span>
           <span className="stepper">
             <button onClick={() => remove(t)} aria-label="减少">−</button>
@@ -584,7 +590,7 @@ function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null
                     −
                   </button>
                   <b key={n}>{n}</b>
-                  <i>/{l}</i>
+                  <i>{l === NEVER_LETHAL ? "抵挡" : `/${l}`}</i>
                   <button onClick={() => add(t)} disabled={full} aria-label="增加">
                     +
                   </button>
@@ -693,6 +699,7 @@ type ChoicePanelProps = {
 /**
  * The cards on offer, picked here or on the board (the same selection). A card that is on the table carries its
  * object id (data-link-id): under the pointer it marks its twin on the board, and the other way round.
+ * scripts/ui-soak.mjs knows the panel by its class (panel--choice), whatever the choice is called.
  */
 function ChoicePanel({ choice, objects, onHover, badges, link }: ChoicePanelProps) {
   const { cand, choices, min, max, picked, toggle, submit: submitIds } = choice;
@@ -705,7 +712,7 @@ function ChoicePanel({ choice, objects, onHover, badges, link }: ChoicePanelProp
   const confirmation = min === 0 && /CONFIRMATION|OPTIONAL/.test(String(md.choiceWindow ?? ""));
   if (choice.confirmOne)
     return (
-      <div className="panel">
+      <div className="panel panel--choice">
         {md.reason && typeof md.reason === "string" && !/^[A-Z_]+$/.test(md.reason) && <p className="small">{md.reason}</p>}
         <div className="choices choices--cards">
           <span className="choices__slot">
@@ -733,7 +740,7 @@ function ChoicePanel({ choice, objects, onHover, badges, link }: ChoicePanelProp
   const effectPlay = md.choiceWindow === "EFFECT_PLAY";
 
   return (
-    <div className="panel">
+    <div className="panel panel--choice">
       {!effectPlay && md.reason && typeof md.reason === "string" && !/^[A-Z_]+$/.test(md.reason) && <p className="small">{md.reason}</p>}
       {choice.stepLabel && <p className="small">{choice.stepLabel}</p>}
       {/* Options that are not cards (an ability's effects) read as whole rows, so a long effect is not a squeezed chip. */}
@@ -741,17 +748,18 @@ function ChoicePanel({ choice, objects, onHover, badges, link }: ChoicePanelProp
         {choices.map((c) => {
           const o = objects[c.id];
           const on = picked.includes(c.id);
+          const closed = choice.closed.has(c.id);
           const order = ordered && on ? picked.indexOf(c.id) + 1 : undefined;
           // A privately viewed card (e.g. the top of the deck) is not on the table; its label names it.
           const cardNo = o ? undefined : choiceCardNo(c.label, c.id);
           return o || cardNo ? (
-            <span key={c.id} className={`choices__slot${on ? " is-picked" : ""}`} data-order={order} data-link-id={o ? c.id : undefined}>
+            <span key={c.id} className={`choices__slot${on ? " is-picked" : ""}${closed ? " choices__slot--seen" : ""}`} data-order={order} data-link-id={o ? c.id : undefined}>
               <Card
                 object={o}
                 cardNo={cardNo}
                 size="board"
-                marks={[on ? "selected" : "legal", linked(c.id) ? "linked" : null]}
-                onClick={() => toggle(c.id)}
+                marks={[on ? "selected" : closed ? null : "legal", linked(c.id) ? "linked" : null]}
+                onClick={closed ? undefined : () => toggle(c.id)}
                 onHover={onHover}
                 title={c.reason ?? undefined}
                 badge={badges?.get(c.id)}

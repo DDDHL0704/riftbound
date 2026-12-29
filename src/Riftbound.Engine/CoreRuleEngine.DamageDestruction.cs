@@ -26,8 +26,8 @@ public sealed partial class CoreRuleEngine
     private const string DamageDestructionPrefix = "DAMAGE_DESTRUCTION|";
     private static readonly JsonSerializerOptions DamageDestructionJson = new(JsonSerializerDefaults.Web);
     private static readonly Lazy<IReadOnlyDictionary<string, TriggerSpec>> DamageDestructionSpecs = new(() =>
-        OfficialCardCatalog.LoadDefaultAsync().GetAwaiter().GetResult().Cards
-            .Select(c => (c.CardNo, Spec: TriggerParser.Parse(c.CardEffect).FirstOrDefault(t => t.Kind is
+        RuntimeCardBehaviorSpecs.DefaultEntries
+            .Select(c => (c.CardNo, Spec: c.Triggers.FirstOrDefault(t => t.Kind is
                 TriggerKinds.SpellTurnUnitDamagedDestroy or TriggerKinds.SpellNextDamageOrInspiredDestroy)))
             .Where(c => c.Spec is not null).ToDictionary(c => c.CardNo, c => c.Spec!, StringComparer.Ordinal));
 

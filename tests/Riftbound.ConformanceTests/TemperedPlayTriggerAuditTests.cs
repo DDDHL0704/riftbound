@@ -108,6 +108,72 @@ public sealed class TemperedPlayTriggerAuditTests
         Restore(resolved.State); PublicRecovery(resolved.State);
     }
 
+    [Theory]
+    [InlineData(null, 0)]
+    [InlineData("OGN·096/298", 2)]
+    [InlineData("OGN·219/298", 0)]
+    public async Task ReferencedCostUsesTheSameFieldUnitAfterResponsesOrSkipsUnavailableMight(string? copy, int mana)
+    {
+        const string unit = "SFD·099/221";
+        var state = RadGearTestPosition.Put(VenUnitEntryBasicTests.Position(unit), "GEAR", "UNL-188/219", "P1", "BASE");
+        var spell = copy is null ? "OGN·104/298" : "SFD·011/221";
+        if (copy is not null)
+        {
+            state = RadGearTestPosition.Put(state, "ALLY", copy, "P1", "BASE");
+            state = RadGearTestPosition.Put(state, "GLASSES", "VEN·137", "P1", "BASE");
+        }
+        var game = new VenBasicFlowSpellTests.Driver(RadGearTestPosition.Put(state, "RESPONSE", spell, "P1", "HAND"));
+        await game.Act("P1", new PlayCardCommand("UNIT", unit, [], Destination: "BASE"));
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["GEAR"]));
+        await game.Act("P1", new PlayCardCommand("RESPONSE", spell, copy is null ? ["UNIT"] : ["UNIT", "GLASSES"]));
+        await game.Top();
+        if (copy is null)
+            Assert.Contains("UNIT", game.State.PlayerZones["P1"].Hand);
+        else
+        {
+            var request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+            await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["COPY:ALLY"]));
+            Assert.Equal(copy, game.State.CardObjects["UNIT"].CardNo);
+        }
+        var before = game.State.RunePools["P1"].Mana;
+        var count = game.Events().Length;
+        await game.Top();
+        Assert.Empty(game.State.StackItems);
+        Assert.Null(game.State.PendingPayment);
+        Assert.Equal(before - mana, game.State.RunePools["P1"].Mana);
+        Assert.Equal(copy is null ? null : "UNIT", game.State.CardObjects["GEAR"].AttachedToObjectId);
+        Assert.Equal(copy is null ? 0 : 1, game.Events().Skip(count).Count(e => e.Event.Kind == "COST_PAID"));
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task AnImageAcquiresTemperedAfterEntryWithoutReplayingTheOriginalPlayTrigger()
+    {
+        const string unit = "SFD·099/221";
+        var state = RadGearTestPosition.Put(PrintedAttackClauseTests.Position(unit), "GEAR", "UNL-188/219", "P1", "BASE");
+        var game = new VenBasicFlowSpellTests.Driver(AttackDamageDistributionTests.Spell(state, "COPY", "UNL-200/219", "P1"));
+        await game.Act("P1", new PlayCardCommand("UNIT", unit, [], Destination: "BASE"));
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["GEAR"]));
+        Assert.Equal(unit, Assert.Single(game.State.StackItems).Tempered!.CardNo);
+        await game.Top();
+        await game.Act("P1", new PlayCardCommand("COPY", "UNL-200/219", ["UNIT"]));
+        await game.Top();
+        var image = Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo == P6TokenFactoryCatalog.ImageTokenCardNo);
+        Assert.NotEqual(unit, image.CardNo);
+        await game.Top();
+        // The copy resolves on the existing Image, after its play event (821.1.c, 821.2).
+        var copy = game.State.CardObjects[image.ObjectId];
+        Assert.Equal(image.ObjectGeneration, copy.ObjectGeneration);
+        Assert.Equal(unit, copy.CardNo);
+        Assert.Contains(CardEquipmentKeywordNames.Tempered, copy.Tags);
+        Assert.Equal("UNIT", game.State.CardObjects["GEAR"].AttachedToObjectId);
+        Assert.Empty(game.State.StackItems);
+        Assert.Null(game.State.PendingCardChoice);
+        await game.Replay();
+    }
+
     [Fact]
     public async Task ActualTakeUpResponseChangesTheMightUsedByTheReferencedEquipCost()
     {

@@ -6711,7 +6711,7 @@ public sealed partial class FullGameEndToEndTests
             result.State,
             "P2",
             PiltoverAcademyBattlefieldHeldNextSpellEchoCardNo);
-        var effectId = "BATTLEFIELD_HELD_NEXT_SPELL_GAINS_ECHO:P2";
+        var effectId = $"BATTLEFIELD_HELD_NEXT_SPELL_GAINS_ECHO:P2:{PiltoverAcademyBattlefieldHeldNextSpellEchoCardNo}";
         Assert.Contains(effectId, result.State.UntilEndOfTurnEffects);
 
         Assert.Contains(result.Events, e => e.Kind == "TRIGGER_RESOLVED" && Equals(e.Payload["effectKind"], "HOLD_NEXT_ECHO"));
@@ -6725,7 +6725,7 @@ public sealed partial class FullGameEndToEndTests
         ResolutionResult beforeSpell,
         ResolutionResult result)
     {
-        var effectId = "BATTLEFIELD_HELD_NEXT_SPELL_GAINS_ECHO:P2";
+        var effectId = $"BATTLEFIELD_HELD_NEXT_SPELL_GAINS_ECHO:P2:{PiltoverAcademyBattlefieldHeldNextSpellEchoCardNo}";
         Assert.Contains(effectId, beforeSpell.State.UntilEndOfTurnEffects);
         Assert.DoesNotContain(effectId, result.State.UntilEndOfTurnEffects);
         var stackItem = Assert.Single(result.State.StackItems, item =>
@@ -6747,6 +6747,7 @@ public sealed partial class FullGameEndToEndTests
         var triggerEvent = Assert.Single(result.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["trigger"] as string, TriggerKinds.BattlefieldHeldNextSpellEcho, StringComparison.Ordinal));
+        Assert.Equal("P2 的下一个法术获得皮城学院回响", triggerEvent.Description);
         Assert.Equal("P2", triggerEvent.Payload["playerId"]);
         Assert.Equal(PunishmentSpellCardNo, triggerEvent.Payload["playedCardNo"]);
         Assert.Equal(2, triggerEvent.Payload["playedCardManaCost"]);
@@ -25461,6 +25462,13 @@ public sealed partial class FullGameEndToEndTests
         var pending = published.State.PendingRuleChoice;
         // The others never see the position of a question that comes from a private look.
         var askedPrivately = pending?.Request is { Kind: "DECK_OBSERVATION_BANISH", Preview.DeckObservationView: { Public: false, BeforeReveal: null } };
+        var spectator = CoreRuleEngine.VisibleRuleChoiceState(published.State, null);
+        if (spectator.StackItems.Any(i => i.FieldContext is not null && spectator.PlayerZones.Values.Any(z => z.Hand.Contains(i.SourceObjectId))))
+        {
+            var view = ResolutionResult.BuildSpectatorSnapshot(published.State);
+            BattleLimitedPrivacyAssertions.Check(JsonSerializer.SerializeToNode(view, new JsonSerializerOptions(JsonSerializerDefaults.Web))!,
+                spectator, ProjectionViewers.Spectator);
+        }
         foreach (var viewerId in published.State.Seats.Keys)
         {
             var result = pending?.Request.Preview is { } preview && (!askedPrivately || viewerId == pending.Request.PlayerId)
@@ -25475,7 +25483,7 @@ public sealed partial class FullGameEndToEndTests
             snapshot["openingRule"] = null;
             CheckHistoricalMovementDiscardSources(snapshot, result.State);
             CheckHistoricalBattlefieldReferences(snapshot, result.State, viewerId);
-            CheckHistoricalBattleReferences(snapshot, result.State);
+            CheckHistoricalBattleReferences(snapshot, result.State, viewerId);
             BattleLimitedPrivacyAssertions.Check(snapshot, result.State, viewerId);
             CheckHistoricalTurnUnitPlayBoons(snapshot, result.State);
             DestructionFamilyPrivacyAssertions.Check(snapshot, result.State, viewerId);
@@ -25572,7 +25580,8 @@ public sealed partial class FullGameEndToEndTests
                         Assert.Equal(expectedSource, row["sourceObjectId"]?.GetValue<string>());
                         Assert.Equal(expectedSource == "HIDDEN" ? "HIDDEN" : "VISIBLE", row["sourceVisibility"]?.GetValue<string>());
                     }
-                    else Assert.Equal(item.SourceObjectId, row["sourceObjectId"]?.GetValue<string>());
+                    else if (item.FieldContext is null) // Field sources were checked for this viewer above.
+                        Assert.Equal(item.SourceObjectId, row["sourceObjectId"]?.GetValue<string>());
                     Assert.Equal(item.ControllerId, row["controllerId"]?.GetValue<string>());
                     Assert.Equal(item.CardNo, row["cardNo"]?.GetValue<string>());
                     Assert.Equal((item.SimpleActivation is not null ? item.CardNo : null) ?? item.UnitEvent?.CardNo ?? item.EmpowerInteraction?.CardNo ?? item.FieldContext?.CardNo ?? item.DamageDistribution?.CardNo ?? held?.CardNo
@@ -25917,7 +25926,7 @@ public sealed partial class FullGameEndToEndTests
                         Assert.Equal(distribution.CardNo, row["damageDistribution"]?["cardNo"]?.GetValue<string>());
                         capturedSource!["objectId"] = "CHECKED_CAPTURED_ABILITY_SOURCE";
                     }
-                    row["sourceObjectId"] = "CHECKED_CAPTURED_ABILITY_SOURCE";
+                    if (item.FieldContext is null) row["sourceObjectId"] = "CHECKED_CAPTURED_ABILITY_SOURCE";
                 }
             var snapshotJson = snapshot.ToJsonString();
             using var snapshotDocument = JsonDocument.Parse(snapshotJson);
@@ -26123,14 +26132,19 @@ public sealed partial class FullGameEndToEndTests
         }
     }
 
-    private static void CheckHistoricalBattleReferences(JsonNode snapshot, MatchState state)
+    private static void CheckHistoricalBattleReferences(JsonNode snapshot, MatchState state, string viewer)
     {
         if (snapshot["timing"]?["battleResolutions"] is not JsonArray history) return;
-        foreach (var record in history.OfType<JsonObject>())
+        Assert.Equal(state.BattleResolutions.Count, history.Count);
+        foreach (var (position, captured) in state.BattleResolutions.Index())
         {
-            var id = record["resolutionId"]?.GetValue<string>();
-            var captured = state.BattleResolutions.SingleOrDefault(r => r.ResolutionId == id);
-            if (captured?.PublicObjectBindings is not { } bindings) continue;
+            var record = Assert.IsType<JsonObject>(history[position]);
+            if (captured.PublicObjectBindings is not { } bindings) continue;
+            foreach (var binding in bindings) CheckHistoricalBinding(state, binding);
+            string Visible(string id) => ResolutionResult.VisiblePublicSkillSourceObjectIdForViewer(state, id, viewer);
+            var expectedId = captured.AttackerObjectIds.FirstOrDefault() is { } first && Visible(first) == "HIDDEN"
+                ? $"battle-result:{captured.Tick}:{captured.Kind}:{captured.BattlefieldId}:HIDDEN" : captured.ResolutionId;
+            Assert.Equal(expectedId, record["resolutionId"]?.GetValue<string>());
             var fields = new Dictionary<string, IReadOnlyList<string>> {
                 ["attackerObjectIds"] = captured.AttackerObjectIds, ["defenderObjectIds"] = captured.DefenderObjectIds,
                 ["survivingAttackerObjectIds"] = captured.SurvivingAttackerObjectIds, ["survivingDefenderObjectIds"] = captured.SurvivingDefenderObjectIds,
@@ -26141,8 +26155,7 @@ public sealed partial class FullGameEndToEndTests
                 Assert.Equal(expected.Count, actual.Count);
                 for (var index = 0; index < actual.Count; index++)
                 {
-                    var position = index;
-                    ExcludeCheckedHistoricalReference(state, bindings, actual[index], expected[index], () => actual[position] = "CHECKED_PUBLIC_HISTORY");
+                    Assert.Equal(Visible(expected[index]), actual[index]?.GetValue<string>());
                 }
             }
         }

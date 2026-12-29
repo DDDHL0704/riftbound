@@ -32,6 +32,25 @@ export function boonCountOf(object?: GameObject) {
   return object.tags?.includes("增益") ? 1 : 0;
 }
 
+const marked = (object: GameObject | undefined, mark: string) =>
+  ((object?.untilEndOfTurnEffects ?? []) as string[]).filter((e) => e === mark || e.startsWith(`${mark}:`));
+
+/** How many times over a unit takes no damage the next time it would (反击风暴): the server marks each on its own, from the second on with a number. */
+export const wardsOf = (object?: GameObject) => marked(object, "PREVENT_NEXT_DAMAGE_THIS_TURN").length;
+
+/**
+ * The damage that kills a unit when it is dealt all at once, as one side's is in a battle. Null where that hangs on what its
+ * controller has take effect first: points it is spared (忍法！气合盾) go further before the damage is doubled (莲花陷阱) than
+ * after. All of the next damage warded off leaves none either way.
+ */
+function lethalDamage(o: GameObject): number | null {
+  if (o.cannotTakeDamage || wardsOf(o) > 0) return Infinity;
+  const spared = marked(o, "DAMAGE_PREVENTION_THIS_TURN").reduce((n, e) => n + Number(e.slice(e.lastIndexOf(":") + 1)), 0);
+  const doubled = marked(o, "DAMAGE_RECEIVED_DOUBLED_THIS_TURN").length;
+  const left = Math.max(0, Math.max(1, o.effectivePower ?? 0) - (o.damage ?? 0));
+  return spared && doubled ? null : Math.ceil(left / 2 ** doubled) + spared;
+}
+
 /** 我无法造成战斗伤害 and 此处战力低于我的敌方单位无法造成战斗伤害, some with a condition; 眩晕's reminder says it of 该单位 or in other words. */
 const DEALS_NONE = /(?:我|敌方单位)无法造成战斗伤害/;
 
@@ -43,7 +62,8 @@ const DEALS_NONE = /(?:我|敌方单位)无法造成战斗伤害/;
  * While the units there fight, also a forecast of the battle (CN 467–468):
  * - each side's units deal their might as damage, and the opposing player assigns it (CN 467.2.c);
  * - a target must take lethal damage before the next one may get any, so a side whose units need no more than
- *   that in all is wiped out whatever the order; a side with a unit that cannot take damage is never wiped out;
+ *   that in all is wiped out whatever the order; a side with a unit that takes no damage is never wiped out. There is no
+ *   forecast where what a unit needs is still for its controller to settle (see `lethalDamage`);
  * - only attackers left: they conquer; defenders left: they hold and surviving attackers are recalled (CN 468);
  *   nobody left: the battlefield has no controller (CN 323.6).
  */
@@ -72,14 +92,15 @@ export function fieldMight(
   const attacker: Side | null = attacking("me") && defending("opp") ? "me" : attacking("opp") && defending("me") ? "opp" : null;
   if (!attacker) return result;
 
-  // The damage that kills every unit of the side: what each still lacks of its might.
-  const lethal = (s: Side) =>
-    sides[s].some((o) => o.cannotTakeDamage)
-      ? Infinity
-      : sides[s].reduce((n, o) => n + Math.max(0, (o.effectivePower ?? 0) - (o.damage ?? 0)), 0);
   const other = (s: Side): Side => (s === "me" ? "opp" : "me");
   const wiped = { me: false, opp: false };
-  for (const s of ["me", "opp"] as const) wiped[s] = result[other(s)] > 0 && result[other(s)] >= lethal(s);
+  for (const s of ["me", "opp"] as const) {
+    const taken = result[other(s)];
+    const lethal = sides[s].map(lethalDamage);
+    if (!taken || lethal.includes(Infinity)) continue;
+    if (lethal.includes(null)) return result;
+    wiped[s] = taken >= lethal.reduce<number>((n, x) => n + x!, 0);
+  }
 
   const defender = other(attacker);
   const holder = !wiped[defender] ? defender : !wiped[attacker] ? attacker : null;

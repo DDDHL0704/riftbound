@@ -53,7 +53,7 @@ public sealed partial class CoreRuleEngine
                 tokenState,
                 out var entersReady,
                 out var entrySourceId,
-                out var entrySource,
+                out var entrySourceCardNo,
                 out var entryAbility,
                 battlefieldId);
             cardObjects[tokenObjectId] = tokenState;
@@ -72,7 +72,7 @@ public sealed partial class CoreRuleEngine
             };
             if (hasTokenDefinition) payload["tokenCardNo"] = tokenDefinition.CardNo;
             if (tokenState.Tags.Count > 0) payload["tokenTags"] = tokenState.Tags.ToArray();
-            AddEntryStaticAbilityPayload(payload, entersReady ? entryAbility : null, entrySourceId, entrySource.CardNo);
+            AddEntryStaticAbilityPayload(payload, entersReady ? entryAbility : null, entrySourceId, entrySourceCardNo);
             events.Add(CaptureEquipmentPlayed(new GameEvent(
                 "EQUIPMENT_TOKEN_CREATED",
                 $"{displayName}打出装备指示物到战场",

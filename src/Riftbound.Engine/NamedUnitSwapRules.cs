@@ -19,7 +19,7 @@ internal static class NamedUnitSwapRules
     private static readonly Lazy<IReadOnlyDictionary<string, OfficialCard>> Cards = new(() =>
         OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult().Cards.ToDictionary(c => c.CardNo));
     private static readonly Lazy<IReadOnlyDictionary<string, ActivatedAbilitySpec[]>> SpecsByCard = new(() =>
-        Cards.Value.ToDictionary(c => c.Key, c => ActivatedAbilityParser.Parse(c.Value.CardEffect)
+        RuntimeCardBehaviorSpecs.Entries.ToDictionary(c => c.CardNo, c => c.ActivatedAbilities
             .Where(a => a.Kind == ActivatedAbilityKinds.SwiftSwapSelfWithNamedControlledUnit).ToArray()));
     internal static IReadOnlyList<ActivatedAbilitySpec> Specs(string no) => SpecsByCard.Value.GetValueOrDefault(no) ?? [];
     internal static IEnumerable<NamedUnitSwapAbility> Abilities(MatchState state, CardObjectState source)

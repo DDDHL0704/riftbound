@@ -39,8 +39,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private const string DeclareBattleOptionalCost = "COMBAT_ASSIGNMENT";
     private const string FreeStandbyHideEffectPrefix = "FREE_STANDBY_HIDE:";
     private const string BanishIfDestroyedThisTurnEffectId = "BANISH_IF_DESTROYED_THIS_TURN";
-    private const string RecallToBaseExhaustedIfDestroyedThisTurnEffectId = "RECALL_TO_BASE_EXHAUSTED_IF_DESTROYED_THIS_TURN";
-    private const string PreventNextDamageThisTurnEffectId = "PREVENT_NEXT_DAMAGE_THIS_TURN";
+    private const string RecallToBaseExhaustedIfDestroyedThisTurnEffectId = TemporaryReplacementApplications.NextRecallId;
+    private const string PreventNextDamageThisTurnEffectId = TemporaryReplacementApplications.NextPreventionId;
     private const string PreventSpellAndSkillDamageThisTurnEffectId = "PREVENT_SPELL_AND_SKILL_DAMAGE_THIS_TURN";
     internal const string ExhaustFriendlyUnitOptionalCostPrefix = "EXHAUST_FRIENDLY_UNIT:";
     private const string DestroyFriendlyUnitAdditionalCostPrefix = "DESTROY_FRIENDLY_UNIT:";
@@ -2170,17 +2170,15 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 })], ResolutionResult.BuildSnapshots(waiting), BuildCorePrompts(waiting));
         }
 
-        var stackItemsToAppend = orderedTriggers
-            .Reverse()
-            .Select(trigger => BuildStackItemForOrderedTrigger(state, trigger))
-            .ToArray();
-        var topStackItem = stackItemsToAppend.LastOrDefault();
+        var confirmationOrder = orderedTriggers.Reverse().ToArray();
+        var stackItemsToAppend = confirmationOrder.Select(t => BuildStackItemForOrderedTrigger(state, t)).ToArray();
+        var orderedStack = StackWithOrderedTriggers(state, confirmationOrder, stackItemsToAppend);
+        var topStackItem = orderedStack.LastOrDefault();
         var nextState = state with
         {
             Tick = state.Tick + 1,
             TriggerQueue = [],
-            StackItems = state.StackItems.Where(i => !orderedTriggers.Any(t => t.PermanentPlayStackItemId == i.StackItemId))
-                .Concat(stackItemsToAppend).ToArray(),
+            StackItems = orderedStack,
             PriorityPlayerId = topStackItem?.ControllerId,
             PassedPriorityPlayerIds = [],
             TimingState = state.SpellDuelState.IsActive ? TimingStates.SpellDuelClosed : TimingStates.NeutralClosed
@@ -2263,8 +2261,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
     private static IReadOnlyList<TriggerControllerBlock> BuildApnapTriggerControllerBlocks(MatchState state)
     {
-        return state.TriggerQueue.GroupBy(t => (t.EnqueuedAtTick, Instruction: TriggerInstructionOrder(t)))
-            .OrderBy(g => g.Key.EnqueuedAtTick).ThenBy(g => g.Key.Instruction)
+        return state.TriggerQueue.GroupBy(t => (t.EnqueuedAtTick, t.BeforeDeckSlotId, Instruction: TriggerInstructionOrder(t)))
+            .OrderBy(g => g.Key.EnqueuedAtTick)
+            .ThenBy(g => g.Key.BeforeDeckSlotId is { } id ? state.StackItems.TakeWhile(s => s.StackItemId != id).Count() : int.MaxValue)
+            .ThenBy(g => g.Key.Instruction)
             .SelectMany(moment => BuildApnapTriggerControllerBlocks(state, moment.ToArray(), moment.Key.EnqueuedAtTick, moment.Key.Instruction)).ToArray();
     }
 
@@ -2282,7 +2282,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return OrderTriggerApnapControllerIds(state, triggerIdsByController.Keys)
             .Select(controllerId => new TriggerControllerBlock(
                 controllerId,
-                triggerIdsByController.TryGetValue(controllerId, out var triggerIds) ? triggerIds : [], enqueuedAtTick, instructionOrder))
+                triggerIdsByController.TryGetValue(controllerId, out var triggerIds) ? triggerIds : [], enqueuedAtTick, instructionOrder, triggers[0].BeforeDeckSlotId))
             .ToArray();
     }
 
@@ -2338,6 +2338,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             var last = blocks.LastOrDefault();
             if (last is not null
                 && string.Equals(last.ControllerId, trigger.ControllerId, StringComparison.Ordinal)
+                && last.BeforeDeckSlotId == trigger.BeforeDeckSlotId
                 && last.EnqueuedAtTick == trigger.EnqueuedAtTick && last.InstructionOrder == TriggerInstructionOrder(trigger))
             {
                 blocks[^1] = last with
@@ -2347,7 +2348,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 continue;
             }
 
-            blocks.Add(new TriggerControllerBlock(trigger.ControllerId, [trigger.TriggerId], trigger.EnqueuedAtTick, TriggerInstructionOrder(trigger)));
+            blocks.Add(new TriggerControllerBlock(trigger.ControllerId, [trigger.TriggerId], trigger.EnqueuedAtTick,
+                TriggerInstructionOrder(trigger), trigger.BeforeDeckSlotId));
         }
 
         return blocks;
@@ -2687,7 +2689,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private sealed record TriggerControllerBlock(
         string ControllerId,
         IReadOnlyList<string> TriggerIds,
-        long? EnqueuedAtTick, int InstructionOrder);
+        long? EnqueuedAtTick, int InstructionOrder, string? BeforeDeckSlotId);
 
     private static bool TryReadPayCostPayload(
         GameCommand command,
@@ -3200,7 +3202,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         {
             events.Add(new GameEvent(
                 "BATTLEFIELD_TRIGGER_RESOLVED",
-                $"{intent.PlayerId} 的下一个法术获得皮城学院回响",
+                $"{intent.PlayerId} 的下一个法术获得{EchoCostRules.GrantSourceNames(state, intent.PlayerId)}回响",
                 new Dictionary<string, object?>
                 {
                     ["playerId"] = intent.PlayerId,
@@ -3284,7 +3286,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         // The card being paid for is already on the chain when its cost asks a question.
-        using (var costReplacements = PrepareDestructionReplacements(state with { PlayerExperience = playerExperience }, playerZones, cardObjects, runePools,
+        using (var costReplacements = PrepareDestructionReplacements(state with { PlayerExperience = playerExperience, RunePools = runePools }, playerZones, cardObjects, runePools,
             plan.DestroyedAdditionalCostTargetObjectIds, shownState: nextState))
         {
             events.AddRange(costReplacements.Events);
@@ -3466,32 +3468,23 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         PlayerIntent intent,
         AssembleEquipmentCommand command)
     {
-        if (!TryBuildMinimalAssembleEquipmentPlan(
+        if (!ManaSpendSelectionRules.TryExtract(command.OptionalCosts ?? [], out var costs, out var selectedMana))
+            return RejectWithCorePrompts(state, AssembleEquipmentUnsupportedMessage, ErrorCodes.UnsupportedCommand);
+        var optionalCosts = NormalizeOptionalCosts(costs);
+        var purpose = ManaPurposeForActivatedAbility(state, command.SourceObjectId);
+        if (!TryExtractRenektonPlayPayment(optionalCosts, out var withoutLegend, out var legend)
+            || !TryExtractAbilityRunePaymentResourceActions(state, intent.PlayerId, withoutLegend,
+                out var behaviorOptionalCosts, out var resources, out _)
+            || !TryBuildMinimalAssembleEquipmentPlan(
                 state,
                 intent,
                 command,
+                behaviorOptionalCosts,
                 out var equipmentState,
                 out var targetState,
                 out var assembleProfile,
                 out var destroyedAdditionalCostTargetObjectIds,
                 out var recycledAdditionalCostTargetObjectIds))
-        {
-            return RejectWithCorePrompts(
-                state,
-                AssembleEquipmentUnsupportedMessage,
-                ErrorCodes.UnsupportedCommand);
-        }
-
-        var optionalCosts = NormalizeOptionalCosts(command.OptionalCosts);
-        if (!TryExtractTapRunePaymentResourceActions(state, intent.PlayerId, optionalCosts,
-                out var withoutTappedRunes, out _, out _)
-            || !TryExtractRecycleRunePaymentResourceActions(
-                state,
-                intent.PlayerId,
-                withoutTappedRunes,
-                out var behaviorOptionalCosts,
-                out _,
-                out _))
         {
             return RejectWithCorePrompts(
                 state,
@@ -3505,9 +3498,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var assembleManaCost = amounts.Mana;
         var assembleAnyPowerCost = amounts.GenericPower;
         var assemblePowerCostByTrait = amounts.PowerByTrait;
-        var paymentResourceActions = optionalCosts
-            .Where(cost => IsTapRunePaymentResourceActionId(cost) || IsRecycleRunePaymentResourceActionId(cost))
-            .ToArray();
+        if (legend is not null && assembleManaCost == 0 && assembleAnyPowerCost == 0 && assemblePowerCostByTrait.Count == 0)
+            return RejectWithCorePrompts(state, AssembleEquipmentUnsupportedMessage, ErrorCodes.UnsupportedCommand);
+        var paymentResourceActions = OrderedRenektonPaymentResources(optionalCosts, resources, legend);
         const string paymentWindow = "ASSEMBLE_EQUIPMENT";
         var paymentId = PaymentCostRules.BuildPaymentId(
             state.Tick + 1,
@@ -3516,7 +3509,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             command.SourceObjectId);
         var paymentPlan = EquipmentPaymentPlan(amounts, assembleProfile, paymentId, paymentWindow,
             intent.PlayerId, command.SourceObjectId, behaviorOptionalCosts, paymentResourceActions,
-            ManaPurposeForActivatedAbility(state, command.SourceObjectId));
+            purpose, selectedMana);
         var paymentEvents = new List<GameEvent>();
         var playerZones = state.PlayerZones.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         var cardObjects = state.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
@@ -3578,7 +3571,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             assembleRemovalEvents.Add(ExhaustEquipmentCost(playerZones, cardObjects, exhaustedCost, command.SourceObjectId, intent.PlayerId));
         if (destroyedAdditionalCostTargetObjectIds.Count > 0)
         {
-            var removal = ResolveFieldDestructions(state with { PlayerExperience = playerExperience }, playerZones, cardObjects,
+            var removal = ResolveFieldDestructions(state with { PlayerExperience = playerExperience, RunePools = runePools }, playerZones, cardObjects,
                 equipItem, state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), runePools,
                 objectLocations: objectLocations, explicitDestroyObjectIds: destroyedAdditionalCostTargetObjectIds.ToHashSet(StringComparer.Ordinal),
                 explicitDestroyReason: "ADDITIONAL_COST");
@@ -3640,29 +3633,34 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             TriggerQueue = state.TriggerQueue.Concat(costTriggers).ToArray()
         };
         var events = new List<GameEvent>(paymentEvents);
-        events.Add(
-            new(
-                "COST_PAID",
-                $"{intent.PlayerId} 支付{assembleProfile.DisplayName}装配费用",
-                PaymentCostRules.BuildCostPaidPayload(
-                    paymentPlan,
-                    runePools,
-                    playerExperience,
-                    new Dictionary<string, object?>
-                {
-                    ["playerId"] = intent.PlayerId,
-                    ["mana"] = assembleManaCost,
-                    ["baseManaCost"] = assembleProfile.ManaCost,
-                    ["targetPowerManaReduction"] = AssembleEquipmentTargetPowerManaReduction(state, assembleProfile, targetState),
-                    ["power"] = assembleAnyPowerCost + assemblePowerCostByTrait.Values.Sum(),
-                    ["experience"] = assembleProfile.ExperienceCost,
-                    ["sourceObjectId"] = command.SourceObjectId,
-                    ["targetObjectId"] = command.TargetObjectId,
-                    ["optionalCosts"] = behaviorOptionalCosts.ToArray(),
-                    ["paymentResourceActions"] = paymentResourceActions.ToArray(),
-                    ["destroyedAdditionalCostTargetObjectIds"] = destroyedAdditionalCostTargetObjectIds.ToArray(),
-                    ["recycledAdditionalCostTargetObjectIds"] = recycledAdditionalCostTargetObjectIds.ToArray()
-                })));
+        var paidPayload = PaymentCostRules.BuildCostPaidPayload(
+            paymentPlan,
+            runePools,
+            playerExperience,
+            new Dictionary<string, object?>
+        {
+            ["playerId"] = intent.PlayerId,
+            ["mana"] = assembleManaCost,
+            ["baseManaCost"] = assembleProfile.ManaCost,
+            ["targetPowerManaReduction"] = AssembleEquipmentTargetPowerManaReduction(state, assembleProfile, targetState),
+            ["power"] = assembleAnyPowerCost + assemblePowerCostByTrait.Values.Sum(),
+            ["experience"] = assembleProfile.ExperienceCost,
+            ["sourceObjectId"] = command.SourceObjectId,
+            ["targetObjectId"] = command.TargetObjectId,
+            ["optionalCosts"] = behaviorOptionalCosts.ToArray(),
+            ["paymentResourceActions"] = paymentResourceActions.ToArray(),
+            ["destroyedAdditionalCostTargetObjectIds"] = destroyedAdditionalCostTargetObjectIds.ToArray(),
+            ["recycledAdditionalCostTargetObjectIds"] = recycledAdditionalCostTargetObjectIds.ToArray()
+        });
+        // 保留旧命令的收据和事件哈希，新增的两种付款意图才记录分项。
+        if (legend is not null || selectedMana is not null)
+        {
+            var paid = paymentCommit.RunePools[intent.PlayerId];
+            paidPayload["ordinaryManaSpent"] = paymentAdjustedPool.Mana - paid.Mana;
+            paidPayload["unitPlayOrUnitAbilityOnlyManaSpent"] =
+                paymentAdjustedPool.UnitPlayOrUnitAbilityOnlyMana - paid.UnitPlayOrUnitAbilityOnlyMana;
+        }
+        events.Add(new("COST_PAID", $"{intent.PlayerId} 支付{assembleProfile.DisplayName}装配费用", paidPayload));
         events.AddRange(assembleRemovalEvents);
         events.AddRange(assembleRecycleEvents);
         events.Add(new("ABILITY_ACTIVATED", "激活装配技能", new Dictionary<string, object?> {
@@ -3686,6 +3684,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         MatchState state,
         PlayerIntent intent,
         AssembleEquipmentCommand command,
+        IReadOnlyList<string> behaviorOptionalCosts,
         out CardObjectState equipmentState,
         out CardObjectState targetState,
         out AssembleEquipmentProfile assembleProfile,
@@ -3706,17 +3705,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return false;
         }
 
-        var optionalCosts = NormalizeOptionalCosts(command.OptionalCosts);
-        if (!TryExtractTapRunePaymentResourceActions(state, intent.PlayerId, optionalCosts,
-                out var withoutTappedRunes, out _, out _)
-            || !TryExtractRecycleRunePaymentResourceActions(
-                state,
-                intent.PlayerId,
-                withoutTappedRunes,
-                out var behaviorOptionalCosts,
-                out _,
-                out var recycledRunes)
-            || string.IsNullOrWhiteSpace(command.SourceObjectId)
+        if (string.IsNullOrWhiteSpace(command.SourceObjectId)
             || string.IsNullOrWhiteSpace(command.TargetObjectId))
         {
             return false;
@@ -3760,7 +3749,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 command.TargetObjectId,
                 knownAssembleProfile,
                 behaviorOptionalCosts,
-                recycledRunes,
                 out destroyedAdditionalCostTargetObjectIds,
                 out recycledAdditionalCostTargetObjectIds))
         {
@@ -3833,7 +3821,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         string targetObjectId,
         AssembleEquipmentProfile assembleProfile,
         IReadOnlyList<string> behaviorOptionalCosts,
-        IReadOnlyList<string> recycledRunes,
         out IReadOnlyList<string> destroyedAdditionalCostTargetObjectIds,
         out IReadOnlyList<string> recycledAdditionalCostTargetObjectIds)
     {
@@ -3871,7 +3858,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 || !TryParseDestroyFriendlyUnitAdditionalCost(
                     destroyFriendlyUnitCosts[0],
                     out var destroyedFriendlyUnitTargetObjectId)
-                || !CanChooseAssemblyDestruction(state, playerId, targetObjectId, destroyedFriendlyUnitTargetObjectId, recycledRunes))
+                || !CanChooseAssemblyDestruction(state, playerId, targetObjectId, destroyedFriendlyUnitTargetObjectId))
             {
                 return false;
             }
@@ -7883,7 +7870,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             tokenState,
             out var entersReadyFromStaticAbility,
             out var entryStaticAbilitySourceObjectId,
-            out var entryStaticAbilitySourceState,
+            out var entryStaticAbilitySourceCardNo,
             out var entryStaticAbility, countsAsPlay: creationFactory is null);
         cardObjects[tokenObjectId] = tokenState;
         playerZones[playerId] = zones with
@@ -7910,7 +7897,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             payload,
             entersReadyFromStaticAbility ? entryStaticAbility : null,
             entryStaticAbilitySourceObjectId,
-            entryStaticAbilitySourceState.CardNo);
+            entryStaticAbilitySourceCardNo);
         if (creationFactory is not null)
         {
             events.Add(CaptureTokenCreation(payload, tokenState, new(playerId, "BASE"), playerZones, cardObjects));
@@ -8280,8 +8267,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 out spellshieldTaxTargetObjectIds);
         }
 
-        if (paymentResourceActions.Any(action => IsTapRunePaymentResourceActionId(action))
-            || spellshieldTaxPower == 0 && paymentResourceActions.Count > 0)
+        if (spellshieldTaxPower == 0 && paymentResourceActions.Count > 0)
             return RejectWithCorePrompts(state, "所选目标不需要这些符文付款动作。", ErrorCodes.InvalidTarget);
 
         const string paymentWindow = "ACTIVATE_ABILITY";
@@ -10960,10 +10946,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             queue.AddRange(CaptureEnemyAttackMightTriggers(attackState, attackerObjectIds, battlefieldId,
                 TimingStates.NeutralClosed));
             if (canOpenBattleResponsePriority)
-                queue.AddRange(defenderObjectIds.Where(id => cardObjects.TryGetValue(id, out var card) && !card.IsFaceDown
-                    && HasFieldTrigger(card.CardNo, "DEFEND")).Select(id => new TriggerQueueItemState(StackObjectRules.TriggerId("defend", state.Tick + 1, id), defendingPlayerId!, id,
-                        FieldTriggerEffect, "BATTLE_DECLARED", TimingStates.NeutralClosed) {
-                        FieldContext = new(cardObjects[id].CardNo!, "DEFEND", cardObjects[id].ObjectGeneration, battlefieldId) }));
+                queue.AddRange(CaptureDefenseTriggers(attackState, defenderObjectIds, battlefieldId, state.Tick + 1,
+                    "BATTLE_DECLARED", TimingStates.NeutralClosed, controller: defendingPlayerId));
             if (queue.Count > 0)
             {
                 var marker = BuildBattleResponseDeclarationContextMarker(battlefieldId, attackerObjectIds, defenderObjectIds, optionalCosts,
@@ -12497,7 +12481,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             defendingUnitCount);
         staticPowerBonus += ResolveFieldPowerStaticAuraBonus(state, playerZones, objectId, cardObject, battlefieldId);
         staticPowerBonus += ResolveSourceBattleStatePowerStaticAuraBonus(
-            cardObject, isAttacking, attackingUnitCount, defendingUnitCount);
+            state, playerZones, cardObject, isAttacking, attackingUnitCount, defendingUnitCount);
 
         var power = cardObject.Power + keywordBonus + staticPowerBonus;
         if (conditionalPowerAuras)
@@ -12548,6 +12532,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     }
 
     private static int ResolveSourceBattleStatePowerStaticAuraBonus(
+        MatchState state,
+        IReadOnlyDictionary<string, PlayerZones> playerZones,
         CardObjectState cardObject,
         bool isAttacking,
         int attackingUnitCount,
@@ -12560,7 +12546,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         var bonus = 0;
-        foreach (var aura in StaticAuraSpecRules.GetStaticAuras(cardObject.CardNo)
+        // 479.3.c、719.1：每份仍在授予的战斗条件都要按当前攻防人数分别计算。
+        foreach (var aura in AttachedRuleTextRules.StaticAuras(state, playerZones, cardObject)
             .Where(StaticAuraSpecRules.IsSourceBattleStatePowerStaticAura))
         {
             if (!SourceBattleStatePowerStaticAuraApplies(
@@ -13766,7 +13753,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 tokenState,
                 out var entersReadyFromStaticAbility,
                 out var entryStaticAbilitySourceObjectId,
-                out var entryStaticAbilitySourceState,
+                out var entryStaticAbilitySourceCardNo,
                 out var entryStaticAbility);
             cardObjects[tokenObjectId] = tokenState;
             // Each play observes the units already created by this instruction.
@@ -13791,7 +13778,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 payload,
                 entersReadyFromStaticAbility ? entryStaticAbility : null,
                 entryStaticAbilitySourceObjectId,
-                entryStaticAbilitySourceState.CardNo);
+                entryStaticAbilitySourceCardNo);
             events.Add(CaptureUnitEntry(new GameEvent(
                 "UNIT_TOKEN_CREATED",
                 $"{GameEventText.ObjectName(playerZones, cardObjects, battlefieldObjectId, "技能")}打出{entryDefinition.TokenFamilyName}",
@@ -15833,6 +15820,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return ResolvePassFocus(state, intent);
         }
 
+        // CN 383.3.d: explain the outstanding order choice before the generic closed-window rejection.
+        if (ResolutionResult.HasOpenOrderTriggersWindow(state))
+            return RejectWithCorePrompts(state, "请先确定同时触发的技能顺序。", ErrorCodes.PhaseNotAllowed);
+
         if (!string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
             || !string.Equals(state.TimingState, TimingStates.NeutralOpen, StringComparison.Ordinal)
             || !string.Equals(state.ActivePlayerId, intent.PlayerId, StringComparison.Ordinal)
@@ -17188,8 +17179,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var suppressesUnitWake = cardObjects.Values.Any(card =>
             !card.IsFaceDown
             && IsObjectOnField(playerZones, card.ObjectId)
-            && CardBehaviorRegistry.TryGetByCardNo(card.CardNo ?? string.Empty, out var behavior)
-            && behavior.SuppressesAllUnitWake);
+            && AttachedRuleTextRules.HasPassive(playerZones, cardObjects, card, behavior => behavior.SuppressesAllUnitWake));
 
         var readiedObjectIds = zones.Base
             .Concat(zones.Battlefields)
@@ -17375,13 +17365,15 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 && string.Equals(entry.Value.BattlefieldObjectId, battlefieldObjectId, StringComparison.Ordinal)
                 && IsObjectOnField(playerZones, entry.Key)
                 && cardObjects.TryGetValue(entry.Key, out var candidate)
-                && SuppressesSameBattlefieldEphemeralTurnStart(candidate.CardNo)
                 && candidate.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
                 && !candidate.IsFaceDown
                 && string.Equals(
                     EffectiveFieldControllerId(playerZones, entry.Key, candidate),
                     turnPlayerId,
-                    StringComparison.Ordinal))
+                    StringComparison.Ordinal)
+                // 719.1：宿主换面后，仍贴附的武装继续提供它取得的文字。
+                && AttachedRuleTextRules.Instances(playerZones, cardObjects, candidate)
+                    .Any(text => SuppressesSameBattlefieldEphemeralTurnStart(text.CardNo)))
             .Select(entry => entry.Key)
             .Any();
     }
@@ -19751,6 +19743,29 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             && state.CardObjects.TryGetValue(targetObjectId, out var equipment) && !equipment.IsFaceDown;
     }
 
+    private const string ReturnAnotherUnitMessage = "有其他友方单位可返回手牌，请选择目标以外的单位支付费用。";
+
+    // 357.3、820.2：先合并所有执行的目标，只有找不到目标以外的付款对象时才可返回目标。
+    private static bool MustReturnAnotherUnit(MatchState state, string player, PlayCardCommand play)
+    {
+        if (play.OptionalCosts is not { Count: > 0 } costs || play.TargetObjectIds is not { Count: > 0 }
+            || !costs.Any(c => c?.TrimStart().StartsWith(ReturnFriendlyUnitAdditionalCostPrefix, StringComparison.Ordinal) == true)
+            || !CardBehaviorRegistry.TryGetByCardNoAndMode(play.CardNo, play.Mode, out var behavior)
+            || !behavior.RequiresReturnFriendlyUnitAdditionalCost || EffectPlayIgnoresAllCosts(state, player)) return false;
+        var targets = NormalizeTargetObjectIds(play.TargetObjectIds).ToHashSet(StringComparer.Ordinal);
+        foreach (var repeat in play.RepeatChoices ?? [])
+            targets.UnionWith(NormalizeTargetObjectIds(repeat.TargetObjectIds));
+        return NormalizeOptionalCosts(costs).Any(cost =>
+            TryParseReturnFriendlyAdditionalCost(cost, ReturnFriendlyUnitAdditionalCostPrefix, out var id)
+            && targets.Contains(id) && CanReturnFriendlyUnitAsAdditionalCost(state, player, id)
+            && ReturnUnitCostChoices(state, player, behavior).Values.Any(other => !targets.Contains(other)));
+    }
+
+    internal static Dictionary<string, string> ReturnUnitCostChoices(MatchState state, string player, CardBehaviorDefinition behavior)
+        => MandatoryPlayAdditionalCostCandidates(state, player, behavior)
+            .Where(c => c.StartsWith(ReturnFriendlyUnitAdditionalCostPrefix, StringComparison.Ordinal))
+            .ToDictionary(c => c, c => c[ReturnFriendlyUnitAdditionalCostPrefix.Length..], StringComparer.Ordinal);
+
     private static bool CanReturnFriendlyUnitAsAdditionalCost(MatchState state, string playerId, string targetObjectId)
         => IsPlayerControlledFieldUnitObject(state, playerId, targetObjectId)
             && state.CardObjects[targetObjectId].Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
@@ -20827,6 +20842,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         if (behavior.PlaysSourceToBaseAsUnit)
         {
+            // CN 355.2 / DOC-18: play conditions see the declared battlefield even when entry is redirected.
+            var declaredDestination = stackItem.Destination;
             stackItem = ApplyEntryBattlefieldReplacement(state, behavior, stackItem,
                 playerZones, cardObjects, ref resolvedObjectLocations, events);
             if (!stackItem.SourceConfirmed && IsStackItemBattlefieldDestination(stackItem))
@@ -20840,7 +20857,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     state.PlayerExperience,
                     state.DestroyedUnitOwnerIdsThisTurn,
                     untilEndOfTurnEffects,
-                    events, state.PlayerScores);
+                    events, state.PlayerScores, declaredDestination);
             }
             else if (!stackItem.SourceConfirmed)
             {
@@ -22347,7 +22364,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                                 events.Add(stunReplacementEvent);
                                 continue;
                             }
-                            var appliedStatusEffectId = DamageDoublingApplications.NextEffectId(targetState,
+                            var appliedStatusEffectId = TemporaryReplacementApplications.NextEffectId(targetState,
                                 TemporaryCombatKeywordRules.AppliedEffectId(targetState, statusEffectId));
                             targetState = targetState with
                             {
@@ -23815,7 +23832,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             var entryHasDefinition = hasTokenDefinition || replacedFactory;
             var entersReadyFromStaticAbility = false;
             var entryStaticAbilitySourceObjectId = string.Empty;
-            var entryStaticAbilitySourceState = new CardObjectState();
+            string? entryStaticAbilitySourceCardNo = null;
             StaticAbilitySpec entryStaticAbility = default!;
             if (entryHasDefinition)
             {
@@ -23828,7 +23845,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     tokenState,
                     out entersReadyFromStaticAbility,
                     out entryStaticAbilitySourceObjectId,
-                    out entryStaticAbilitySourceState,
+                    out entryStaticAbilitySourceCardNo,
                     out entryStaticAbility);
             }
             cardObjects[tokenObjectId] = tokenState;
@@ -23855,7 +23872,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     payload,
                     entersReadyFromStaticAbility ? entryStaticAbility : null,
                     entryStaticAbilitySourceObjectId,
-                    entryStaticAbilitySourceState.CardNo);
+                    entryStaticAbilitySourceCardNo);
             }
 
             events.Add(CaptureUnitEntry(new GameEvent(
@@ -24374,7 +24391,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
             foreach (var statusEffectId in statusEffectIds)
             {
-                var appliedStatusEffectId = DamageDoublingApplications.NextEffectId(targetState, statusEffectId);
+                var appliedStatusEffectId = TemporaryReplacementApplications.NextEffectId(targetState, statusEffectId);
                 targetState = targetState with
                 {
                     UntilEndOfTurnEffects = targetState.UntilEndOfTurnEffects
@@ -24991,7 +25008,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         cardObjects[targetObjectId] = targetState with
         {
-            Damage = DamageDoublingApplications.AddMarkedDamage(targetState.Damage, adjustedDamageAmount),
+            Damage = TemporaryReplacementApplications.AddMarkedDamage(targetState.Damage, adjustedDamageAmount),
             DamageMarkedByPlayerIds = adjustedDamageAmount > 0
                 ? (targetState.Damage > 0 ? targetState.DamageMarkedByPlayerIds ?? [] : []).Append(damageControllerId)
                     .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray()
@@ -25158,7 +25175,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             var entryHasDefinition = hasTokenDefinition || replacedFactory;
             var entersReadyFromStaticAbility = false;
             var entryStaticAbilitySourceObjectId = string.Empty;
-            var entryStaticAbilitySourceState = new CardObjectState();
+            string? entryStaticAbilitySourceCardNo = null;
             StaticAbilitySpec entryStaticAbility = default!;
             var hastePaid = !create && ChooseTokenHaste(state, stackItem.ControllerId, stackItem.SourceObjectId, tokenState,
                 playerZones, cardObjects, runePools, events);
@@ -25179,7 +25196,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     tokenState,
                     out entersReadyFromStaticAbility,
                     out entryStaticAbilitySourceObjectId,
-                    out entryStaticAbilitySourceState,
+                    out entryStaticAbilitySourceCardNo,
                     out entryStaticAbility, entryBattlefieldId: entryField, countsAsPlay: !create);
             }
             cardObjects[tokenObjectId] = tokenState;
@@ -25219,7 +25236,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     payload,
                     entersReadyFromStaticAbility ? entryStaticAbility : null,
                     entryStaticAbilitySourceObjectId,
-                    entryStaticAbilitySourceState.CardNo);
+                    entryStaticAbilitySourceCardNo);
             }
 
             if (tokenState.Tags.Count > 0)
@@ -25320,7 +25337,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 tokenState,
                 out var entersReadyFromStaticAbility,
                 out var entryStaticAbilitySourceObjectId,
-                out var entryStaticAbilitySourceState,
+                out var entryStaticAbilitySourceCardNo,
                 out var entryStaticAbility, countsAsPlay: !create);
             cardObjects[tokenObjectId] = tokenState;
             var payload = new Dictionary<string, object?>
@@ -25346,7 +25363,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 payload,
                 entersReadyFromStaticAbility ? entryStaticAbility : null,
                 entryStaticAbilitySourceObjectId,
-                entryStaticAbilitySourceState.CardNo);
+                entryStaticAbilitySourceCardNo);
             if (create)
             {
                 events.Add(CaptureTokenCreation(payload, tokenState, new(recipientPlayerId, "BASE"), playerZones, cardObjects));
@@ -25428,7 +25445,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 tokenState,
                 out var entersReadyFromStaticAbility,
                 out var entryStaticAbilitySourceObjectId,
-                out var entryStaticAbilitySourceState,
+                out var entryStaticAbilitySourceCardNo,
                 out var entryStaticAbility);
             cardObjects[tokenObjectId] = tokenState;
             var payload = new Dictionary<string, object?>
@@ -25450,7 +25467,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 payload,
                 entersReadyFromStaticAbility ? entryStaticAbility : null,
                 entryStaticAbilitySourceObjectId,
-                entryStaticAbilitySourceState.CardNo);
+                entryStaticAbilitySourceCardNo);
             events.Add(CaptureEquipmentPlayed(new GameEvent(
                 "EQUIPMENT_TOKEN_CREATED",
                 $"{tokenName}装备指示物进入基地",
@@ -25694,7 +25711,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         string? entryBattlefieldId,
         bool countsAsPlay,
         out string sourceObjectId,
-        out CardObjectState sourceState,
+        out string? sourceCardNo,
         out StaticAbilitySpec ability)
     {
         return TryGetFriendlyEnterReadyStaticAbilitySource(
@@ -25708,7 +25725,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             entryBattlefieldId,
             countsAsPlay,
             out sourceObjectId,
-            out sourceState,
+            out sourceCardNo,
             out ability);
     }
 
@@ -25723,11 +25740,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         string? entryBattlefieldId,
         bool countsAsPlay,
         out string sourceObjectId,
-        out CardObjectState sourceState,
+        out string? sourceCardNo,
         out StaticAbilitySpec ability)
     {
         sourceObjectId = string.Empty;
-        sourceState = new CardObjectState();
+        sourceCardNo = null;
         ability = default!;
 
         var fieldObjectIds = playerZones
@@ -25753,24 +25770,18 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 continue;
             }
 
-            if (!TryGetEntryReadyStaticAbility(
-                    candidateState.CardNo,
-                    enteringCardNo,
-                    enteringIsUnit: enteringIsUnit,
-                    sourceIsUnit: true,
-                    playerExperience: playerExperience,
-                    controllerId: controllerId,
-                    out var candidateAbility)
-                || !EntryReadyDestinationRequirementsSatisfied(candidateAbility, playerZones, cardObjects,
-                    controllerId, entryBattlefieldId, countsAsPlay))
+            foreach (var text in AttachedRuleTextRules.PassiveTexts(playerZones, cardObjects, candidateState))
             {
-                continue;
-            }
+                if (!TryGetEntryReadyStaticAbility(text.CardNo, enteringCardNo, enteringIsUnit, sourceIsUnit: true,
+                        playerExperience, controllerId, out var candidateAbility)
+                    || !EntryReadyDestinationRequirementsSatisfied(candidateAbility, playerZones, cardObjects,
+                        controllerId, entryBattlefieldId, countsAsPlay)) continue;
 
-            sourceObjectId = candidateObjectId;
-            sourceState = candidateState;
-            ability = candidateAbility;
-            return true;
+                sourceObjectId = candidateObjectId;
+                sourceCardNo = text.CardNo;
+                ability = candidateAbility;
+                return true;
+            }
         }
 
         if (enteringIsUnit
@@ -25809,7 +25820,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 }
 
                 sourceObjectId = legendObjectId;
-                sourceState = legendState;
+                sourceCardNo = legendState.CardNo;
                 ability = legendAbility;
                 return true;
             }
@@ -26205,7 +26216,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         IReadOnlyDictionary<string, int> playerExperience,
         IReadOnlyList<string> destroyedUnitOwnerIdsThisTurn,
         IReadOnlyList<string> untilEndOfTurnEffects,
-        List<GameEvent> events, IReadOnlyDictionary<string, int> playerScores)
+        List<GameEvent> events, IReadOnlyDictionary<string, int> playerScores,
+        string? declaredDestination = null)
     {
         if (!playerZones.TryGetValue(stackItem.ControllerId, out var zones))
         {
@@ -26216,7 +26228,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             friendlyEquipmentPowerBonus, appliedEntryStaticAbility,
             appliedEntryStaticAbilitySourceObjectId, appliedEntryStaticAbilitySourceCardNo) =
             PrepareUnitEntry(playerZones, cardObjects, behavior, stackItem, turnNumber, playerExperience,
-                destroyedUnitOwnerIdsThisTurn, untilEndOfTurnEffects, playerScores: playerScores);
+                destroyedUnitOwnerIdsThisTurn, untilEndOfTurnEffects, playerScores: playerScores, declaredDestination: declaredDestination);
         cardObjects[stackItem.SourceObjectId] = unitState;
 
         playerZones[stackItem.ControllerId] = zones with
@@ -26251,7 +26263,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         CardObjectState tokenState,
         out bool entersReadyFromStaticAbility,
         out string entryStaticAbilitySourceObjectId,
-        out CardObjectState entryStaticAbilitySourceState,
+        out string? entryStaticAbilitySourceCardNo,
         out StaticAbilitySpec entryStaticAbility,
         string? entryBattlefieldId = null,
         bool countsAsPlay = true)
@@ -26268,7 +26280,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             tokenState,
             out entersReadyFromStaticAbility,
             out entryStaticAbilitySourceObjectId,
-            out entryStaticAbilitySourceState,
+            out entryStaticAbilitySourceCardNo,
             out entryStaticAbility,
             entryBattlefieldId, playerExperience, countsAsPlay);
     }
@@ -26281,7 +26293,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         CardObjectState tokenState,
         out bool entersReadyFromStaticAbility,
         out string entryStaticAbilitySourceObjectId,
-        out CardObjectState entryStaticAbilitySourceState,
+        out string? entryStaticAbilitySourceCardNo,
         out StaticAbilitySpec entryStaticAbility,
         string? entryBattlefieldId = null,
         IReadOnlyDictionary<string, int>? playerExperience = null,
@@ -26299,7 +26311,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             entryBattlefieldId,
             countsAsPlay,
             out entryStaticAbilitySourceObjectId,
-            out entryStaticAbilitySourceState,
+            out entryStaticAbilitySourceCardNo,
             out entryStaticAbility);
         if (!countsAsPlay && EntryTimingScope.Current is { } entryScope)
             tokenState = entryScope.Adjust(tokenState, tokenState.CardNo!);
@@ -29010,9 +29022,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private static void AddBurnoutEvents(List<GameEvent> events, MatchState state, string player,
         BurnoutResult burnout, int index, string? message = null)
     {
-        events.Add(new("BURNOUT_APPLIED", message ?? $"{player} 执行燃尽", new Dictionary<string, object?> {
+        events.Add(WithRecycledCardBoons(new("BURNOUT_APPLIED", message ?? $"{player} 执行燃尽", new Dictionary<string, object?> {
             ["playerId"] = player, ["scoredPlayerId"] = burnout.ScoredPlayerId,
-            ["scoredPlayerScore"] = burnout.ScoredPlayerScore, ["burnoutIndex"] = index }));
+            ["scoredPlayerScore"] = burnout.ScoredPlayerScore, ["burnoutIndex"] = index }), burnout.RecycledCardBoons));
         // CN 432.3.b: use the prevention recorded for this attempt, not the current field.
         if (burnout.PreventingPointSources.Count > 0)
             events.Add(PointGainPreventedEvent(state, burnout.ScoredPlayerId, 1, "BURNOUT", null, burnout.PreventingPointSources));
@@ -29751,6 +29763,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 break;
             }
 
+            CapturedRecycleBoon[] boons = [];
             if (graveyard.Count > 0)
             {
                 var recyclableCards = graveyard
@@ -29766,6 +29779,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 }
 
                 mainDeck.AddRange(recycledCards);
+                // CN 432.2.b: capture the whole batch before the original instruction removes the top card.
+                boons = RecycledCardBoonSources(playerId, recycledCards, state.CardObjects, state.PlayerZones, state.CardObjects);
                 var recycledCardIds = recycledCards.ToHashSet(StringComparer.Ordinal);
                 graveyard.RemoveAll(objectId => recycledCardIds.Contains(objectId));
             }
@@ -29776,7 +29791,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 ? [] : PointGainPreventingSources(state, opponentId);
             if (preventing.Length == 0)
                 playerScores[opponentId] = playerScores.TryGetValue(opponentId, out var score) ? score + 1 : 1;
-            burnouts.Add(new BurnoutResult(opponentId, playerScores[opponentId]) { PreventingPointSources = preventing });
+            burnouts.Add(new BurnoutResult(opponentId, playerScores[opponentId]) { PreventingPointSources = preventing, RecycledCardBoons = boons });
             // CN 432.2.d completes the first replacement's remaining draw.
             // Only a subsequent burnout in this same draw instruction can win
             // immediately, without reaching its ordinary cleanup boundary.
@@ -30088,6 +30103,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         int ScoredPlayerScore)
     {
         public IReadOnlyList<string> PreventingPointSources { get; init; } = [];
+        public CapturedRecycleBoon[] RecycledCardBoons { get; init; } = [];
     }
 
     private sealed record DamageApplicationResult(

@@ -214,7 +214,7 @@ app.MapGet("/catalog/summary", async (CancellationToken cancellationToken) =>
     var units = FunctionalUnitBuilder.Build(catalog.Cards);
     var summary = FunctionalUnitBuilder.Summarize(units);
     var schema = OfficialCardSchemaValidator.Validate(catalog);
-    var specs = BehaviorSpecCatalogBuilder.Build(catalog.Cards, units, ImplementedBehaviors(catalog.Cards));
+    var specs = RuntimeCardBehaviorSpecs.Entries;
     var behaviorReport = BehaviorSpecCatalogBuilder.BuildReport(specs);
     var keywordCoverage = KeywordCoverageReporter.Build(specs);
     return Results.Ok(new
@@ -242,7 +242,7 @@ app.MapGet("/catalog/p3-status", async (CancellationToken cancellationToken) =>
     var summary = FunctionalUnitBuilder.Summarize(units);
     var schema = OfficialCardSchemaValidator.Validate(catalog);
     var stability = FunctionalUnitReporter.Build(units);
-    var specs = BehaviorSpecCatalogBuilder.Build(catalog.Cards, units, ImplementedBehaviors(catalog.Cards));
+    var specs = RuntimeCardBehaviorSpecs.Entries;
     var behaviorReport = BehaviorSpecCatalogBuilder.BuildReport(specs);
     var keywordCoverage = KeywordCoverageReporter.Build(specs);
 
@@ -264,9 +264,8 @@ app.MapGet("/catalog/p3-status", async (CancellationToken cancellationToken) =>
 
 app.MapGet("/catalog/behavior-specs", async (string? cardNo, CancellationToken cancellationToken) =>
 {
-    var catalog = await OfficialCardCatalog.LoadRuntimeAsync(cancellationToken);
-    var units = FunctionalUnitBuilder.Build(catalog.Cards);
-    var specs = BehaviorSpecCatalogBuilder.Build(catalog.Cards, units, ImplementedBehaviors(catalog.Cards));
+    await OfficialCardCatalog.LoadRuntimeAsync(cancellationToken);
+    var specs = RuntimeCardBehaviorSpecs.Entries;
     if (string.IsNullOrWhiteSpace(cardNo))
     {
         return Results.Ok(specs);
@@ -280,9 +279,8 @@ app.MapGet("/catalog/behavior-specs", async (string? cardNo, CancellationToken c
 
 app.MapGet("/catalog/keyword-coverage", async (CancellationToken cancellationToken) =>
 {
-    var catalog = await OfficialCardCatalog.LoadRuntimeAsync(cancellationToken);
-    var units = FunctionalUnitBuilder.Build(catalog.Cards);
-    var specs = BehaviorSpecCatalogBuilder.Build(catalog.Cards, units, ImplementedBehaviors(catalog.Cards));
+    await OfficialCardCatalog.LoadRuntimeAsync(cancellationToken);
+    var specs = RuntimeCardBehaviorSpecs.Entries;
     return Results.Ok(KeywordCoverageReporter.Build(specs));
 });
 
@@ -344,19 +342,6 @@ else
 }
 
 app.Run();
-
-static IReadOnlyList<ImplementedCardBehavior> ImplementedBehaviors(IReadOnlyList<OfficialCard> cards)
-{
-    var playCardBehaviors = CardBehaviorRegistry.GetAll()
-        .Select(definition => new ImplementedCardBehavior(
-            definition.CardNo,
-            definition.EffectKind,
-            definition.DisplayName,
-            CardBehaviorRegistry.TriggerEffectKinds(definition)))
-        .ToArray();
-
-    return OfficialRuleDomainBehaviorCatalog.MergeWithNonPlayCardDomains(cards, playCardBehaviors);
-}
 
 static bool CanCreateRoom(IServiceProvider services)
 {

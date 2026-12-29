@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { enabledCandidate } from "../../game/actions";
-import { nextStep } from "../../game/cardSteps";
+import { closedTo, nextStep, toggledCard } from "../../game/cardSteps";
 import { playSkip } from "../../game/effectPlay";
 import { namePlayers } from "../../game/players";
 import type { Candidate, Choice, GameObject, Prompt } from "../../game/types";
@@ -25,6 +25,8 @@ export type CardChoice = {
    */
   skipContinues: boolean;
   picked: string[];
+  /** The cards that do not go with those picked: they stay in view, but cannot be taken until the other is put back. */
+  closed: Set<string>;
   /** What the current step asks for, when the steps are answered in order (a battlefield, then a unit there). */
   stepLabel?: string;
   toggle: (id: string) => void;
@@ -56,6 +58,7 @@ export function useCardChoice(prompt: Prompt | null, objects: Record<string, Gam
         confirmOne: false,
         skipContinues,
         picked,
+        closed: new Set(),
         stepLabel: current.length > 0 ? steps[picked.length].label : undefined,
         // Taking back a pick also takes back the picks that depended on it.
         toggle: (id: string) =>
@@ -74,8 +77,8 @@ export function useCardChoice(prompt: Prompt | null, objects: Record<string, Gam
       confirmOne: min === 0 && /CONFIRMATION|OPTIONAL/.test(String(md.choiceWindow ?? "")) && choices.length === 1,
       skipContinues,
       picked,
-      toggle: (id: string) =>
-        setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : max === 1 ? [id] : cur.length < max ? [...cur, id] : cur)),
+      closed: closedTo(choices.map((c) => c.id), picked, max, md.exclusiveChoiceGroups),
+      toggle: (id: string) => setPicked((cur) => toggledCard(cur, id, max, md.exclusiveChoiceGroups)),
       submit,
     };
   }, [cand, picked, objects]);

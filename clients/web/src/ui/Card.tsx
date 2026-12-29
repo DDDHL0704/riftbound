@@ -1,7 +1,7 @@
 import { useEffect, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
 import { motion } from "motion/react";
 import { cardInfo, COLOR_HEX, keywordReminder, liesDown, tokenizeEffect } from "../game/cards";
-import { boonCountOf, isStunned } from "../game/fieldMight";
+import { boonCountOf, isStunned, wardsOf } from "../game/fieldMight";
 import { foilOf } from "../game/foil";
 import type { CardInfo, GameObject } from "../game/types";
 import { Art, LargeArt } from "./Art";
@@ -412,7 +412,7 @@ function PreviewFace({ cardNo, follow }: { cardNo: string; follow: Follow }) {
   );
 }
 
-/** What has changed on this object: might, damage, exhausted, stunned, boons, empowerment. */
+/** What has changed on this object: might, damage, exhausted, stunned, damage it wards off, boons, empowerment. */
 function PreviewState({ object }: { object?: GameObject }) {
   const unit = object?.tags?.includes("CARD_TYPE:UNIT");
   if (!object || !(unit || object.damage > 0 || object.isExhausted || object.isEmpowered || boonCountOf(object) > 0 || isStunned(object))) return null;
@@ -427,6 +427,7 @@ function PreviewState({ object }: { object?: GameObject }) {
       {object.damage > 0 && <span className="hoverpreview__dmg">已受 {object.damage} 点伤害</span>}
       {object.isExhausted && <span>已横置</span>}
       {isStunned(object) && <span className="hoverpreview__dmg">眩晕</span>}
+      {wardsOf(object) > 0 && <span>抵挡{wardsOf(object) > 1 ? `接下来 ${wardsOf(object)} 次` : "下一次"}伤害</span>}
       {boonCountOf(object) > 0 && (
         <span className="hoverpreview__boon">{boonCountOf(object) > 1 ? `增益 ×${boonCountOf(object)}` : "拥有增益"}</span>
       )}

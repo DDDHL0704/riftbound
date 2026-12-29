@@ -38,7 +38,7 @@ public sealed partial class CoreRuleEngine
             {
                 if (!CardBehaviorRegistry.TryGetByCardNo(instance.CardNo, out var behavior)
                     || behavior.TargetedSpellManaOrPowerReduction <= 0
-                    || targets is null && !MayTargetSpellCostSource(state, player, spell, id)) continue;
+                    || targets is null && !MayTargetInAnyExecution(state, player, spell, id)) continue;
                 var binding = new ObjectBinding(id, source.ObjectGeneration);
                 var key = TargetedSpellReductionPrefix + MatchStateHasher.HashValue(new {
                     Source = binding, instance.Id, instance.CardNo, Controller = player,
@@ -50,6 +50,17 @@ public sealed partial class CoreRuleEngine
         return result;
     }
 
+    private static bool MayRepeatWithNewTargets(MatchState state, string player, CardBehaviorDefinition spell)
+        => spell.EffectRepeatCountIfExhaustFriendlyUnitOptionalCost > 1
+            || spell.EffectRepeatCountIfDiscardHandCardOptionalCost > 1
+            || EchoCostRules.Available(state, player, spell).Count > 0;
+
+    // CN 820.2：各次执行可以改选模式。按来源查任一次是否可选，不能按执行次数累加同一份技能。
+    private static bool MayTargetInAnyExecution(MatchState state, string player, CardBehaviorDefinition spell, string id)
+        => MayTargetSpellCostSource(state, player, spell, id)
+            || spell.Mode.Length > 0 && MayRepeatWithNewTargets(state, player, spell)
+                && CardBehaviorRegistry.ForCardNo(spell.CardNo).Any(mode => MayTargetSpellCostSource(state, player, mode, id));
+
     private static bool MayTargetSpellCostSource(MatchState state, string player, CardBehaviorDefinition spell, string id)
         => spell.SpellModes is { } modes ? modes.Modes.Any(mode => MayTargetSpellCostSource(state, player, mode, id))
             : Enumerable.Range(0, MaxTargetCount(state, player, spell)).Any(index =>
@@ -58,7 +69,14 @@ public sealed partial class CoreRuleEngine
                 && IsTargetPowerAllowed(state, id, spell) && IsTargetManaCostAllowed(state, player, id, spell));
 
     internal static int AvailableTargetedSpellReduction(MatchState state, string player, CardBehaviorDefinition spell)
-        => TargetedSpellReducers(state, player, spell, null).Sum(source => source.Amount);
+    {
+        var sources = TargetedSpellReducers(state, player, spell, null);
+        // 单次单目标只能用一个物体上的减免，但该物体可能同时拥有多份技能。
+        if (sources.Count > 1 && spell.SpellModes is null && MaxTargetCount(state, player, spell) == 1
+            && !MayRepeatWithNewTargets(state, player, spell))
+            return sources.GroupBy(s => s.Source.ObjectId).Max(group => group.Sum(s => s.Amount));
+        return sources.Sum(source => source.Amount);
+    }
 
     // A single source offers a choice between its two resource dimensions.
     // Keeping one canonical representative for equal totals is safe: these

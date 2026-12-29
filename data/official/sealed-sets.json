@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "sets": [
     {
       "setCode": "OGN",
@@ -229,10 +229,10 @@
           "note": "RAD、VEN 与异画同频；无此类别的系列为零。"
         },
         "ultimatePerPack": {
-          "value": 0,
+          "value": 0.00025,
           "sourceLevel": "project_assumption",
-          "sourceUrl": "docs/adr/0001-sealed-format.md",
-          "note": "官方转述只给出低于 0.1%；已检查目录的稀有度与印次类型，仍无可确认的终极实体卡号，概率置零，待确认。"
+          "sourceUrl": "https://playriftbound.com/en-us/news/announcements/the-unleashed-overview/",
+          "note": "官方只公布低于 0.1%，每包最多一张。项目参照 RAD 的官方平均值，按每包 0.025% 估算。"
         },
         "foilRare": {
           "value": 0.08,
@@ -274,7 +274,7 @@
       },
       "variantOnlyInSecondRareSlot": false,
       "specialAltArtCardNos": [],
-      "ultimateCardNos": []
+      "ultimateCardNos": ["UNL-238/219"]
     },
     {
       "setCode": "VEN",
@@ -422,17 +422,17 @@
           "note": "超编中的签名占比；不是额外的每包概率。"
         },
         "specialAltArtPerPack": {
-          "value": 0,
-          "sourceLevel": "community",
-          "sourceUrl": "https://tcgtalk.com/guides/radiance-riftbound-pull-rates-box-opening",
-          "note": "官方确认与同系列异画大致同频，但目录中没有可确认属于进阶包的特殊异画目标，概率置零，待确认。",
+          "value": 0.072,
+          "sourceLevel": "project_assumption",
+          "sourceUrl": "https://playriftbound.com/zh-cn/news/announcements/the-radiance-overview/",
+          "note": "官方说明特殊异画与同系列异画大致同频。按本系列异画 9% 估算，扣除 SP4 的五分之一后为 7.2%。卡莎 SP4 的国服图鉴战力为 4、印刷战力为 5，暂不收录，份额不分给其他四张。",
           "basisSourceLevel": "official"
         },
         "ultimatePerPack": {
-          "value": 0,
+          "value": 0.00025,
           "sourceLevel": "official",
           "sourceUrl": "https://playriftbound.com/zh-cn/news/announcements/the-radiance-overview/",
-          "note": "官方公布整个印刷批次每包约 0.025%，但当前目录没有可确认属于进阶包的终极实体卡号，概率置零，待确认。"
+          "note": "官方公布整个印刷批次平均每包约 0.025%，每包最多一张。"
         },
         "foilRare": {
           "value": 0.08,
@@ -473,9 +473,9 @@
         }
       },
       "variantOnlyInSecondRareSlot": true,
-      "specialAltArtCardNos": [],
-      "ultimateCardNos": [],
-      "excludedCardNos": ["RAD·SP1/005", "RAD·SP2/005", "RAD·SP3/005", "RAD·SP4/005", "RAD·SP5/005"]
+      "specialAltArtCardNos": ["RAD·SP1/005", "RAD·SP2/005", "RAD·SP3/005", "RAD·SP5/005"],
+      "ultimateCardNos": ["RAD·184/167"],
+      "excludedCardNos": ["RAD·SP4/005"]
     }
   ]
 }

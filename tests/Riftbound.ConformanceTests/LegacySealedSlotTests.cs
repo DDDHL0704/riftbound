@@ -137,7 +137,8 @@ public sealed class LegacySealedSlotTests
         var sfd = SealedSetCatalog.GetEnabled("SFD");
         var ven = SealedSetCatalog.GetEnabled("VEN");
         SealedPoolGeneration Mix(SealedSetDefinition middle) =>
-            SealedRoomPools.GenerateMixed(catalog, [(sfd, 2), (middle, 2), (ven, 2)], seed);
+            SealedRoomPools.GenerateMixed(catalog, [new("SFD", 2), new("OGN", 2), new("VEN", 2)], seed,
+                new SealedSetConfiguration(SealedSetCatalog.Version, [sfd, middle with { Enabled = true }, ven]));
         var original = Mix(SealedSetCatalog.GetEnabled("OGN"));
         var mixed = Mix(TestSet());
         Assert.Equal(Enumerable.Range(1, 6), mixed.Packs.Select(p => p.PackNumber));

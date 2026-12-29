@@ -1,8 +1,13 @@
+using System.Text.Json.Serialization;
 using Riftbound.Contracts;
 
 namespace Riftbound.Engine;
 
-public sealed record UnitEntryTriggerContext(string CardNo, long SourceGeneration, ObjectBinding Entered, string EnteringPlayerId);
+public sealed record UnitEntryTriggerContext(string CardNo, long SourceGeneration, ObjectBinding Entered, string EnteringPlayerId)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RuleTextInstanceBinding? Origin { get; init; }
+}
 
 public static class MovementRestrictionRules
 {
@@ -30,7 +35,8 @@ public sealed partial class CoreRuleEngine
             && c.SourceGeneration >= 0 && c.Entered is not null && c.Entered.Generation >= 0 && !string.IsNullOrWhiteSpace(c.Entered.ObjectId)
             && !string.IsNullOrWhiteSpace(c.EnteringPlayerId) && c.EnteringPlayerId != controller;
 
-    private sealed record UnitEntryObserver(string SourceId, string ControllerId, string CardNo, long Generation);
+    private sealed record UnitEntryObserver(string SourceId, string ControllerId, string CardNo, long Generation,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RuleTextInstanceBinding? Origin = null);
     private sealed record UnitEntryObservation(string ObjectId, long Generation, string PlayerId, UnitEntryObserver[] Observers);
 
     // Capture at the entry instruction, before later instructions can move, kill,
@@ -74,14 +80,21 @@ public sealed partial class CoreRuleEngine
     private static GameEvent CaptureEnemyUnitEntry(GameEvent ev, IReadOnlyDictionary<string, PlayerZones> zones,
         IReadOnlyDictionary<string, CardObjectState> cards, CardObjectState entered, string player)
     {
-        var sources = zones.Values.SelectMany(z => z.Battlefields).Distinct(StringComparer.Ordinal)
-            .Where(cards.ContainsKey).Select(id => cards[id])
-            .Where(c => HasEnemyEntryAbility(c.CardNo) && !c.IsFaceDown
-                && c.ControllerId is not null && c.ControllerId != player)
-            .Select(c => new UnitEntryObserver(c.ObjectId, c.ControllerId!, c.CardNo!, c.ObjectGeneration)).ToArray();
-        if (sources.Length == 0) return ev;
+        // 383.2.c、718.5.g：对手打出时逐份记录战场上的技能，之后卸下武装不撤销已触发的那份。
+        var sources = new List<UnitEntryObserver>();
+        foreach (var sourceId in zones.Values.SelectMany(z => z.Battlefields).Distinct(StringComparer.Ordinal))
+        {
+            if (!cards.TryGetValue(sourceId, out var source) || source.IsFaceDown
+                || source.ControllerId is not { } controller || controller == player) continue;
+            if (HasEnemyEntryAbility(source.CardNo))
+                sources.Add(new(sourceId, controller, source.CardNo!, source.ObjectGeneration));
+            foreach (var copy in AttachedRuleTextRules.Copies(zones, cards, source))
+                if (HasEnemyEntryAbility(copy.CardNo))
+                    sources.Add(new(sourceId, controller, copy.CardNo, source.ObjectGeneration, copy.Origin));
+        }
+        if (sources.Count == 0) return ev;
         return ev with { Payload = new Dictionary<string, object?>(ev.Payload) {
-            ["unitEntryObservation"] = new UnitEntryObservation(entered.ObjectId, entered.ObjectGeneration, player, sources) } };
+            ["unitEntryObservation"] = new UnitEntryObservation(entered.ObjectId, entered.ObjectGeneration, player, sources.ToArray()) } };
     }
 
     private static ResolutionResult QueueUnitEntryTriggers(MatchState before, ResolutionResult result)
@@ -99,8 +112,9 @@ public sealed partial class CoreRuleEngine
             foreach (var source in observation.Observers)
             {
                 var context = new UnitEntryTriggerContext(source.CardNo, source.Generation,
-                    new(observation.ObjectId, generation), observation.PlayerId);
-                var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("unit-entry", state.Tick, new { index, source.SourceId }), source.ControllerId,
+                    new(observation.ObjectId, generation), observation.PlayerId) { Origin = source.Origin };
+                object occurrence = source.Origin is null ? new { index, source.SourceId } : new { index, source.SourceId, source.Origin };
+                var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("unit-entry", state.Tick, occurrence), source.ControllerId,
                     source.SourceId, EnemyUnitEntryEffect, ev.Kind) { UnitEntryContext = context };
                 queue.Add(trigger);
                 events.Add(BuildTriggerQueuedEvent(trigger));

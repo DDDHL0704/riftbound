@@ -19,13 +19,13 @@ public sealed partial class CoreRuleEngine
     private sealed record CapturedEmpowerOtherObserver(EmpowerOtherObserverContext Context);
 
     private static readonly Lazy<HashSet<string>> EmpowerOtherObserverFaces = new(() =>
-        OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult().Cards
-            .Where(card => RuleTextParser.Parse(card).Triggers.Any(t => t.Kind == TriggerKinds.ControllerEmpoweredOtherEmpowerSource))
+        RuntimeCardBehaviorSpecs.Entries
+            .Where(card => card.Triggers.Any(t => t.Kind == TriggerKinds.ControllerEmpoweredOtherEmpowerSource))
             .Select(card => card.CardNo).ToHashSet(StringComparer.Ordinal));
 
     private static readonly Lazy<HashSet<string>> OwnedBanishObserverFaces = new(() =>
-        OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult().Cards
-            .Where(card => RuleTextParser.Parse(card).Triggers.Any(t => t.Kind == TriggerKinds.ControllerOwnedBanishEmpowerSource))
+        RuntimeCardBehaviorSpecs.Entries
+            .Where(card => card.Triggers.Any(t => t.Kind == TriggerKinds.ControllerOwnedBanishEmpowerSource))
             .Select(card => card.CardNo).ToHashSet(StringComparer.Ordinal));
 
     private static CapturedEmpowerOtherObserver[] CaptureEmpowerOtherObservers(MatchState state,

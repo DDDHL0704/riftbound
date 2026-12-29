@@ -1073,19 +1073,7 @@ public static class P4ActivatedAbilityCatalog
 
     private static IReadOnlyList<P4SigilTypedResourceProfile> BuildSigilTypedResourceProfiles()
     {
-        var catalog = OfficialCardCatalog.LoadDefaultAsync().GetAwaiter().GetResult();
-        var units = FunctionalUnitBuilder.Build(catalog.Cards);
-        var behaviors = CardBehaviorRegistry.GetAll()
-            .Select(behavior => new ImplementedCardBehavior(
-                behavior.CardNo,
-                behavior.EffectKind,
-                behavior.DisplayName))
-            .ToArray();
-        var implementedBehaviors = OfficialRuleDomainBehaviorCatalog.MergeWithNonPlayCardDomains(
-            catalog.Cards,
-            behaviors);
-
-        return BehaviorSpecCatalogBuilder.Build(catalog.Cards, units, implementedBehaviors)
+        return RuntimeCardBehaviorSpecs.DefaultEntries
             .SelectMany(spec => spec.ActivatedAbilities
                 .Where(IsSigilTypedResourceActivatedAbility)
                 .Select(ability => SigilTypedResourceProfile(spec, ability)))

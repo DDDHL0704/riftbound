@@ -36,7 +36,7 @@ public sealed partial class CoreRuleEngine
                 entryField = ChooseUnitTokenBattlefield(state, item.ControllerId, factory.TokenFamilyName,
                     zones, cards, locations, pools, state.UntilEndOfTurnEffects, token);
             token = ApplyUnitTokenEntryStaticAbility(state.PlayerExperience, zones, cards, item.ControllerId, id, token,
-                out var ready, out var staticSourceId, out var staticSource, out var staticAbility, entryField, countsAsPlay: !create);
+                out var ready, out var staticSourceId, out var staticSourceCardNo, out var staticAbility, entryField, countsAsPlay: !create);
             cards[id] = token;
             var destination = entryField is null ? "BASE" : "BATTLEFIELD";
             zones[item.ControllerId] = entryField is null
@@ -48,7 +48,7 @@ public sealed partial class CoreRuleEngine
                 ["abilityId"] = abilityId, ["tokenObjectId"] = id, ["tokenCardNo"] = token.CardNo,
                 ["tokenName"] = actualFactory.TokenFamilyName, ["power"] = token.Power, ["destinationZone"] = destination, ["battlefieldId"] = entryField, ["tokenFactoryCardNo"] = token.TokenFactoryCardNo,
                 ["tokenTags"] = token.Tags.ToArray(), ["isExhausted"] = token.IsExhausted, ["azirTempered"] = token.Tags.Contains(CardEquipmentKeywordNames.Tempered) };
-            AddEntryStaticAbilityPayload(payload, ready ? staticAbility : null, staticSourceId, staticSource.CardNo);
+            AddEntryStaticAbilityPayload(payload, ready ? staticAbility : null, staticSourceId, staticSourceCardNo);
             AddTokenHastePayload(payload, hastePaid);
             if (create)
             {

@@ -345,7 +345,7 @@ public sealed partial class CoreRuleEngine
                     ["battlefieldObjectId"] = field, ["requiredUnitCount"] = context.Amount }));
                 break;
             case "NEXT_ECHO":
-                effects = EchoCostRules.AddBaseCostGrant(effects, player);
+                effects = EchoCostRules.AddBaseCostGrant(effects, player, context.CardNo);
                 break;
             case "UNIT_TAX":
                 // A repeated hold effect adds to the increase that is already there.

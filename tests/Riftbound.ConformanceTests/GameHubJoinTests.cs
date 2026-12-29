@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.Features;
@@ -28,7 +29,12 @@ public sealed partial class GameHubJoinTests
         var hub = CreateHub(clients, new RecordingGroupManager(), "preview", new FixedMatchSessionRegistry(session));
         var request = PlayCostPreviewTests.Request(state, PlayCostPreviewTests.Command([]));
         Assert.Equal(ErrorCodes.AuthenticationRequired, (await hub.PreviewPlayCard(state.RoomId, request)).ErrorCode);
-        hub.Context.Items["riftbound:authenticatedHandle"] = "P1";
+        hub.Context.Items["riftbound:authenticatedHandle"] = "p1";
+        Assert.Equal(ErrorCodes.PlayerNotInRoom, (await hub.PreviewPlayCard(state.RoomId, request)).ErrorCode);
+        await hub.JoinRoom(state.RoomId, "P1");
+        // Joining refreshes the other seat. Measure only the broadcasts caused by the quote.
+        clients.GroupClient.Snapshots.Clear();
+        clients.GroupClient.Prompts.Clear();
         Assert.True((await hub.PreviewPlayCard(state.RoomId, request)).CanPay);
         var foreign = await hub.PreviewPlayCard(state.RoomId,
             request with { Command = request.Command with { SourceObjectId = "P2-CARD" } });
@@ -724,6 +730,51 @@ public sealed partial class GameHubJoinTests
         Assert.DoesNotContain(join.ReconnectToken, errorJson, StringComparison.Ordinal);
     }
 
+    private static async Task RequestSnapshotFromSeat(RecordingHubClients clients, string connectionId,
+        IMatchSessionRegistry registry, string room, string player)
+    {
+        var hub = CreateHub(clients, new RecordingGroupManager(), connectionId, registry, authenticatedHandle: player);
+        await hub.JoinRoom(room, player);
+        Assert.Single(clients.CallerClient.JoinedMessages);
+        clients.CallerClient.Snapshots.Clear();
+        clients.CallerClient.Prompts.Clear();
+        await hub.RequestSnapshot(room, player);
+    }
+
+    [Fact]
+    public async Task LeavingOneTabRevokesOnlyThatTabsSnapshotUntilItRejoins()
+    {
+        var (fixture, session, journal) = CreatePingFixture();
+        var (first, former) = fixture.Connect("alice");
+        var (second, seated) = fixture.Connect("alice");
+        await first.JoinRoom(session.RoomId, "alice");
+        await second.JoinRoom(session.RoomId, "alice");
+        var before = MatchStateHasher.HashValue(session.SnapshotFor("alice"));
+        var rows = journal.Entries.Count;
+        Assert.NotNull(await first.RequestPromptDiagnostics(session.RoomId));
+        await first.LeaveRoom();
+        Assert.Null(await first.RequestPromptDiagnostics(session.RoomId));
+        Assert.NotNull(await second.RequestPromptDiagnostics(session.RoomId));
+        var snapshots = former.Snapshots.Count;
+        var prompts = former.Prompts.Count;
+        await first.RequestSnapshot(session.RoomId, "alice");
+        Assert.Equal(ErrorCodes.PlayerNotInRoom, Assert.IsType<ErrorDto>(Assert.Single(former.Errors).Payload).Code);
+        Assert.Equal(snapshots, former.Snapshots.Count);
+        Assert.Equal(prompts, former.Prompts.Count);
+        var secondCount = seated.Snapshots.Count;
+        await second.RequestSnapshot(session.RoomId, "alice");
+        Assert.Equal(secondCount + 1, seated.Snapshots.Count);
+        Assert.Empty(seated.Errors);
+        Assert.Equal(before, MatchStateHasher.HashValue(session.SnapshotFor("alice")));
+        Assert.Equal(rows, journal.Entries.Count);
+        await first.JoinRoom(session.RoomId, "alice");
+        Assert.NotNull(await first.RequestPromptDiagnostics(session.RoomId));
+        snapshots = former.Snapshots.Count;
+        await first.RequestSnapshot(session.RoomId, "alice");
+        Assert.Equal(snapshots + 1, former.Snapshots.Count);
+        Assert.Single(former.Errors);
+    }
+
     [Fact]
     public async Task RequestSnapshotSendsCurrentSnapshotAndPrompt()
     {
@@ -733,8 +784,7 @@ public sealed partial class GameHubJoinTests
             .JoinRoom("room-a", "alice");
 
         var clients = new RecordingHubClients();
-        await CreateHub(clients, new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "alice")
-            .RequestSnapshot("room-a", "alice");
+        await RequestSnapshotFromSeat(clients, "connection-2", registry, "room-a", "alice");
 
         var snapshot = Assert.Single(clients.CallerClient.Snapshots);
         var prompt = Assert.Single(clients.CallerClient.Prompts);
@@ -751,8 +801,7 @@ public sealed partial class GameHubJoinTests
             .JoinRoom("room-a", "alice");
 
         var clients = new RecordingHubClients();
-        await CreateHub(clients, new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: " alice ")
-            .RequestSnapshot("room-a", " alice ");
+        await RequestSnapshotFromSeat(clients, "connection-2", registry, "room-a", " alice ");
 
         var snapshotMessage = Assert.Single(clients.CallerClient.Snapshots);
         var promptMessage = Assert.Single(clients.CallerClient.Prompts);
@@ -2215,8 +2264,7 @@ public sealed partial class GameHubJoinTests
             && string.Equals(clientNote.GetString(), "changed", StringComparison.Ordinal));
 
         var stateClients = new RecordingHubClients();
-        await CreateHub(stateClients, new RecordingGroupManager(), nextConnectionId, registry, authenticatedHandle: nextPlayerId)
-            .RequestSnapshot(roomId, nextPlayerId);
+        await RequestSnapshotFromSeat(stateClients, nextConnectionId, registry, roomId, nextPlayerId);
 
         Assert.Empty(stateClients.CallerClient.Errors);
         var currentSnapshot = Assert.IsType<SnapshotDto>(Assert.Single(stateClients.CallerClient.Snapshots).Payload);
@@ -2370,8 +2418,7 @@ public sealed partial class GameHubJoinTests
             && string.Equals(clientNote.GetString(), "changed", StringComparison.Ordinal));
 
         var stateClients = new RecordingHubClients();
-        await CreateHub(stateClients, new RecordingGroupManager(), activeConnectionId, registry, authenticatedHandle: activePlayerId)
-            .RequestSnapshot(roomId, activePlayerId);
+        await RequestSnapshotFromSeat(stateClients, activeConnectionId, registry, roomId, activePlayerId);
         var activeStateSnapshot = Assert.IsType<SnapshotDto>(Assert.Single(stateClients.CallerClient.Snapshots).Payload);
         Assert.Equal(MatchPhases.Mulligan, Assert.IsType<string>(activeStateSnapshot.Timing["phase"]));
         var activeStatePrompt = Assert.IsType<ActionPromptDto>(Assert.Single(stateClients.CallerClient.Prompts).Payload);
@@ -2516,8 +2563,7 @@ public sealed partial class GameHubJoinTests
             && string.Equals(clientNote.GetString(), "changed", StringComparison.Ordinal));
 
         var stateClients = new RecordingHubClients();
-        await CreateHub(stateClients, new RecordingGroupManager(), activeConnectionId, registry, authenticatedHandle: activePlayerId)
-            .RequestSnapshot(roomId, activePlayerId);
+        await RequestSnapshotFromSeat(stateClients, activeConnectionId, registry, roomId, activePlayerId);
         var activeStateSnapshot = Assert.IsType<SnapshotDto>(Assert.Single(stateClients.CallerClient.Snapshots).Payload);
         var activeStatePlayer = PlayerView(activeStateSnapshot, activePlayerId);
         var activeStateRunePool = Assert.IsType<Dictionary<string, object?>>(activeStatePlayer["runePool"]);
@@ -2700,8 +2746,7 @@ public sealed partial class GameHubJoinTests
             && string.Equals(clientNote.GetString(), "changed", StringComparison.Ordinal));
 
         var stateClients = new RecordingHubClients();
-        await CreateHub(stateClients, new RecordingGroupManager(), activeConnectionId, registry, authenticatedHandle: activePlayerId)
-            .RequestSnapshot(roomId, activePlayerId);
+        await RequestSnapshotFromSeat(stateClients, activeConnectionId, registry, roomId, activePlayerId);
 
         Assert.Empty(stateClients.CallerClient.Errors);
         var currentSnapshot = Assert.IsType<SnapshotDto>(Assert.Single(stateClients.CallerClient.Snapshots).Payload);
@@ -2727,8 +2772,7 @@ public sealed partial class GameHubJoinTests
         var registry = new FixedMatchSessionRegistry(session);
 
         var promptClients = new RecordingHubClients();
-        await CreateHub(promptClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
-            .RequestSnapshot(roomId, "P1");
+        await RequestSnapshotFromSeat(promptClients, "connection-1", registry, roomId, "P1");
 
         Assert.Empty(promptClients.CallerClient.Errors);
         var prompt = Assert.IsType<ActionPromptDto>(Assert.Single(promptClients.CallerClient.Prompts).Payload);
@@ -3982,8 +4026,7 @@ public sealed partial class GameHubJoinTests
             && string.Equals(clientNote.GetString(), "changed", StringComparison.Ordinal));
 
         var snapshotClients = new RecordingHubClients();
-        await CreateHub(snapshotClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
-            .RequestSnapshot(roomId, "P1");
+        await RequestSnapshotFromSeat(snapshotClients, "connection-1", registry, roomId, "P1");
 
         Assert.Empty(snapshotClients.CallerClient.Errors);
         var currentSnapshot = Assert.IsType<SnapshotDto>(Assert.Single(snapshotClients.CallerClient.Snapshots).Payload);
@@ -4186,8 +4229,7 @@ public sealed partial class GameHubJoinTests
             && string.Equals(clientNote.GetString(), "changed", StringComparison.Ordinal));
 
         var stateClients = new RecordingHubClients();
-        await CreateHub(stateClients, new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
-            .RequestSnapshot("room-a", "bob");
+        await RequestSnapshotFromSeat(stateClients, "connection-2", registry, "room-a", "bob");
 
         Assert.Empty(stateClients.CallerClient.Errors);
         var currentSnapshot = Assert.IsType<SnapshotDto>(Assert.Single(stateClients.CallerClient.Snapshots).Payload);
@@ -4866,8 +4908,7 @@ public sealed partial class GameHubJoinTests
             && string.Equals(clientNote.GetString(), "changed", StringComparison.Ordinal));
 
         var stateClients = new RecordingHubClients();
-        await CreateHub(stateClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
-            .RequestSnapshot(roomId, "P1");
+        await RequestSnapshotFromSeat(stateClients, "connection-1", registry, roomId, "P1");
 
         Assert.Empty(stateClients.CallerClient.Errors);
         var currentSnapshot = Assert.IsType<SnapshotDto>(Assert.Single(stateClients.CallerClient.Snapshots).Payload);
@@ -6799,8 +6840,7 @@ public sealed partial class GameHubJoinTests
             && string.Equals(clientNote.GetString(), "changed", StringComparison.Ordinal));
 
         var stateClients = new RecordingHubClients();
-        await CreateHub(stateClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
-            .RequestSnapshot(roomId, "P1");
+        await RequestSnapshotFromSeat(stateClients, "connection-1", registry, roomId, "P1");
 
         Assert.Empty(stateClients.CallerClient.Errors);
         var currentSnapshot = Assert.IsType<SnapshotDto>(Assert.Single(stateClients.CallerClient.Snapshots).Payload);
@@ -7503,8 +7543,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(["MOVE_UNIT", "END_TURN", "SURRENDER"], p1Prompt.EnabledActions());
 
         var resyncClients = new RecordingHubClients();
-        await CreateHub(resyncClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
-            .RequestSnapshot(roomId, "P1");
+        await RequestSnapshotFromSeat(resyncClients, "connection-1", registry, roomId, "P1");
         Assert.Empty(resyncClients.CallerClient.Errors);
         var resyncP1Prompt = Assert.IsType<ActionPromptDto>(
             Assert.Single(resyncClients.CallerClient.Prompts, message => string.Equals(message.PlayerId, "P1", StringComparison.Ordinal)).Payload);
@@ -7800,8 +7839,7 @@ public sealed partial class GameHubJoinTests
             && string.Equals(clientNote.GetString(), "changed", StringComparison.Ordinal));
 
         var stateClients = new RecordingHubClients();
-        await CreateHub(stateClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
-            .RequestSnapshot(roomId, "P1");
+        await RequestSnapshotFromSeat(stateClients, "connection-1", registry, roomId, "P1");
 
         Assert.Empty(stateClients.CallerClient.Errors);
         var currentSnapshot = Assert.IsType<SnapshotDto>(Assert.Single(stateClients.CallerClient.Snapshots).Payload);
@@ -9978,8 +10016,7 @@ public sealed partial class GameHubJoinTests
             && string.Equals(clientNote.GetString(), "changed", StringComparison.Ordinal));
 
         var stateClients = new RecordingHubClients();
-        await CreateHub(stateClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
-            .RequestSnapshot(roomId, "P1");
+        await RequestSnapshotFromSeat(stateClients, "connection-1", registry, roomId, "P1");
 
         Assert.Empty(stateClients.CallerClient.Errors);
         var currentSnapshot = Assert.IsType<SnapshotDto>(Assert.Single(stateClients.CallerClient.Snapshots).Payload);
@@ -10571,8 +10608,7 @@ public sealed partial class GameHubJoinTests
             && string.Equals(clientNote.GetString(), "changed", StringComparison.Ordinal));
 
         var stateClients = new RecordingHubClients();
-        await CreateHub(stateClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
-            .RequestSnapshot(roomId, "P1");
+        await RequestSnapshotFromSeat(stateClients, "connection-1", registry, roomId, "P1");
 
         Assert.Empty(stateClients.CallerClient.Errors);
         var currentSnapshot = Assert.IsType<SnapshotDto>(Assert.Single(stateClients.CallerClient.Snapshots).Payload);
@@ -12188,8 +12224,7 @@ public sealed partial class GameHubJoinTests
             && string.Equals(clientNote.GetString(), "changed", StringComparison.Ordinal));
 
         var stateClients = new RecordingHubClients();
-        await CreateHub(stateClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
-            .RequestSnapshot(roomId, "P1");
+        await RequestSnapshotFromSeat(stateClients, "connection-1", registry, roomId, "P1");
 
         Assert.Empty(stateClients.CallerClient.Errors);
         var currentSnapshot = Assert.IsType<SnapshotDto>(Assert.Single(stateClients.CallerClient.Snapshots).Payload);
@@ -14723,8 +14758,7 @@ public sealed partial class GameHubJoinTests
             && string.Equals(clientNote.GetString(), "changed", StringComparison.Ordinal));
 
         var stateClients = new RecordingHubClients();
-        await CreateHub(stateClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
-            .RequestSnapshot(roomId, "P1");
+        await RequestSnapshotFromSeat(stateClients, "connection-1", registry, roomId, "P1");
 
         Assert.Empty(stateClients.CallerClient.Errors);
         var currentSnapshot = Assert.IsType<SnapshotDto>(Assert.Single(stateClients.CallerClient.Snapshots).Payload);
@@ -15211,8 +15245,7 @@ public sealed partial class GameHubJoinTests
             && string.Equals(clientNote.GetString(), "changed", StringComparison.Ordinal));
 
         var stateClients = new RecordingHubClients();
-        await CreateHub(stateClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
-            .RequestSnapshot(roomId, "P1");
+        await RequestSnapshotFromSeat(stateClients, "connection-1", registry, roomId, "P1");
 
         Assert.Empty(stateClients.CallerClient.Errors);
         var currentSnapshot = Assert.IsType<SnapshotDto>(Assert.Single(stateClients.CallerClient.Snapshots).Payload);
@@ -16894,7 +16927,8 @@ public sealed partial class GameHubJoinTests
 
         public List<WsServerMessage> Errors { get; } = [];
 
-        public List<WsServerMessage> MatchmakingMessages { get; } = [];
+        // Tournament cleanup and queue admission can publish to this recorder concurrently.
+        public ConcurrentQueue<WsServerMessage> MatchmakingMessages { get; } = new();
         public Action<TournamentUpdatedDto>? OnTournamentUpdated { get; set; }
         public Task TournamentUpdated(TournamentUpdatedDto message) { OnTournamentUpdated?.Invoke(message); return Task.CompletedTask; }
         public List<KickedDto> KickedMessages { get; } = [];
@@ -16927,13 +16961,13 @@ public sealed partial class GameHubJoinTests
             return forwardRating?.Invoke(message) ?? Task.CompletedTask;
         }
 
-        public List<PresenceDto> PresenceMessages { get; } = [];
+        public ConcurrentQueue<PresenceDto> PresenceMessages { get; } = new();
         public List<PlayerPrivacyDto> PrivacyChanges { get; } = [];
         public List<LobbyChatMessageDto> LobbyMessages { get; } = [];
         public List<InviteDto> Invites { get; } = [];
         public List<InviteResultDto> InviteResults { get; } = [];
 
-        public Task Presence(PresenceDto message) { PresenceMessages.Add(message); return BeforeFlush?.Invoke() ?? Task.CompletedTask; }
+        public Task Presence(PresenceDto message) { PresenceMessages.Enqueue(message); return BeforeFlush?.Invoke() ?? Task.CompletedTask; }
         public Task PrivacyChanged(PlayerPrivacyDto settings) { PrivacyChanges.Add(settings); return BeforeFlush?.Invoke() ?? Task.CompletedTask; }
         public Task LobbyChat(LobbyChatMessageDto message) { LobbyMessages.Add(message); return BeforeFlush?.Invoke() ?? Task.CompletedTask; }
         public Task Invite(InviteDto message) { Invites.Add(message); return Task.CompletedTask; }
@@ -17008,7 +17042,7 @@ public sealed partial class GameHubJoinTests
 
         public Task Matchmaking(WsServerMessage message)
         {
-            MatchmakingMessages.Add(message);
+            MatchmakingMessages.Enqueue(message);
             return forwardMatchmaking?.Invoke(message) ?? Task.CompletedTask;
         }
     }

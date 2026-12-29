@@ -42,6 +42,7 @@ public sealed class TournamentStoreTests
     {
         var fixture = await Fixture.Create(count);
         var state = await fixture.Start();
+        Assert.Equal(2, state.Settings.SealedConfigurationVersion);
         Assert.Equal(rounds, state.TotalRounds);
         var version = state.Version;
         var duplicate = await fixture.Start();

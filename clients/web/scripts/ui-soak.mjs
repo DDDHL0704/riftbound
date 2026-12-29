@@ -199,20 +199,30 @@ const STEP = async () => {
     }
     return null;
   }
-  if (title === "选择手牌" || title === "选择卡牌") {
-    const cards = [...document.querySelectorAll(".decide .choices .card, .decide .choices .chip")];
-    for (const c of cards) if (Math.random() < 0.5) c.click();
-    await sleep(80);
-    let b = btns(".decide .panel button.btn--primary")[0];
-    if (!b) {
-      // Not enough picked yet: pick in order until the button enables.
-      for (const c of cards) {
-        if (btns(".decide .panel button.btn--primary")[0]) break;
+  // Cards, players or effects to pick, then a button to confirm. Known by its panel: its title says what is asked.
+  if (document.querySelector(".panel--choice")) {
+    // One card alone is taken or left with a button each.
+    const answers = btns(".panel--choice .choice-answer .btn");
+    if (answers.length) {
+      const a = pick(answers);
+      a.click();
+      return "choice:" + title + "-" + a.textContent;
+    }
+    // What is not picked yet: a second click would take a pick back.
+    const open = () => [...document.querySelectorAll(".panel--choice .card--legal, .panel--choice .chip[data-picks]:not(.chip--on), .panel--choice .option:not(.is-on)")];
+    const confirm = () => btns(".panel--choice > .btn--primary")[0];
+    // One at a time, as a pick can bring up others.
+    for (const c of open())
+      if (Math.random() < 0.5) {
         c.click();
         await sleep(40);
       }
-      b = btns(".decide .panel button.btn--primary")[0];
+    // Not enough picked yet: pick on until the button enables.
+    for (let tries = 0; tries < 40 && !confirm() && open().length; tries++) {
+      open()[0].click();
+      await sleep(40);
     }
+    const b = confirm();
     b?.click();
     return b ? "choice:" + title : null;
   }

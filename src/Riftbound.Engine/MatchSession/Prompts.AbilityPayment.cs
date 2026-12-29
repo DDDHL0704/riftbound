@@ -98,7 +98,10 @@ internal static partial class ActionPromptBuilder
                     $"{repeat.SourceName}回响：{repeat.Mana} 法力 + {repeat.GenericPower} 任意符能", "另选一次技能目标")];
             }
         }
-        var taps = payment.ManaCost > availableMana ? AbilityTapRunePaymentChoices(state, playerId) : [];
+        // 164.2、430.3：支付法盾符能时也可先横置再回收同一枚符文，法力留在池中。
+        var taps = taxed || payment.ManaCost > availableMana
+            || requirement.Conversion is { ManaToPower: true } conversion && conversion.WithPaymentResources > conversion.Maximum
+                ? AbilityTapRunePaymentChoices(state, playerId) : [];
         var generic = MinimumAbilityPower(requirement);
         var typed = requirement.PowerCostByTrait;
         var supportsLegend = P4ActivatedAbilityCatalog.TryGetByAbilityId(requirement.AbilityId, out var ability)
@@ -143,9 +146,9 @@ internal static partial class ActionPromptBuilder
     {
         var pool = state.RunePools.GetValueOrDefault(playerId, RunePool.Empty);
         var availableMana = PaymentCostRules.AvailableMana(pool, ManaPaymentPurpose.Other, state);
-        var taps = requirement.ManaCost > availableMana ? AbilityTapRunePaymentChoices(state, playerId) : [];
-        var recycles = requirement.PowerCost > 0
-            || requirement.SpellshieldTaxPowerByTargetObjectId?.Values.Any(amount => amount > 0) == true
+        var taxed = requirement.SpellshieldTaxPowerByTargetObjectId?.Values.Any(amount => amount > 0) == true;
+        var taps = taxed || requirement.ManaCost > availableMana ? AbilityTapRunePaymentChoices(state, playerId) : [];
+        var recycles = requirement.PowerCost > 0 || taxed
                 ? RecycleRunePaymentResourceChoices(state, playerId, "支付传奇技能费用") : [];
         var choices = taps.Concat(recycles).ToArray();
         var powerPool = PaymentCostRules.PowerPoolForPurpose(pool, PowerPaymentPurpose.Other);

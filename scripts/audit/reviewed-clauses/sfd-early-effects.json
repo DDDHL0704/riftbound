@@ -1386,8 +1386,8 @@
       "text": "{{横置}}：{{反应}} — 支付任意数量的{{A}}来{{获得}}等量的法力。（获得费用资源的技能无法成为其他法术的反应目标。）",
       "scope": "{{横置}}：{{反应}} — 支付任意数量的{{A}}来{{获得}}等量的法力。（获得费用资源的技能无法成为其他法术的反应目标。）",
       "status": "route",
-      "reason": "资源技能在当前玩家有行动权或付款窗口立即结算，按选择数量将可用于装备技能的任意符能转为同量法力并横置；0合法，范围可达整数资源上限，不产生普通响应链",
-      "rules": "核心430.2–430.3 资源技能即时结算、401.2 资源例外；SFD·083 官方中文牌面",
+      "reason": "资源技能在当前玩家有行动权或付款窗口立即结算，横置后按选择数量将非专用符能转为同量法力。山隐之焰的专用符能不能支付指示费用。可选0至可支付且不溢出的上限，不产生普通响应链",
+      "rules": "核心430.2–430.3 资源技能即时结算、401.2 资源例外、204.3.a 指示费用、铸魂淬炼裁判问答山隐之焰与海克斯异常体、SFD·083 官方中文牌面",
       "runtime": {
         "activations": [
           {
@@ -1425,7 +1425,7 @@
         {
           "path": "tests/Riftbound.ConformanceTests/RestrictedResourceConversionTests.cs",
           "methods": [
-            "EquipmentPowerCanPayTheActualEquipmentConversionButSpellPowerCannot"
+            "RestrictedPowerCannotPayAConversionInstruction"
           ]
         }
       ]
