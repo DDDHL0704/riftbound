@@ -145,7 +145,33 @@ public sealed class BattleParticipantDepartureTests
             Assert.Contains("VICTIM", row.GetRawText());
             Assert.DoesNotContain(attacker, System.Text.Json.JsonSerializer.Serialize(view));
         }
+        var saved = Assert.Single(Assert.IsType<Dictionary<string, object?>[]>(
+            ResolutionResult.BuildSnapshots(run.State)["P2"].Timing["battleResolutions"]));
+        Assert.Contains(Validate([]), e => e.Contains("battle resolution count", StringComparison.Ordinal));
+        var stale = new Dictionary<string, object?>(saved)
+        {
+            ["resolutionId"] = history.ResolutionId,
+            ["attackerObjectIds"] = new[] { "ALLY" },
+            ["survivingAttackerObjectIds"] = new[] { "ALLY" }
+        };
+        var errors = Validate([stale]);
+        Assert.Contains(errors, e => e.Contains("resolution id differs", StringComparison.Ordinal));
+        Assert.Contains(errors, e => e.Contains("attackerObjectIds differs", StringComparison.Ordinal));
+        Assert.Contains(errors, e => e.Contains("survivingAttackerObjectIds differs", StringComparison.Ordinal));
         await SacredProtectorTests.Replay(initial, run);
+
+        IReadOnlyList<string> Validate(object[] battles)
+        {
+            var state = run.State;
+            var sequence = run.Events()[^1].Sequence;
+            var views = state.Seats.Keys.ToDictionary(id => id, id => new RecoveredPlayerView(id, state.Tick,
+                sequence, run.Session.SnapshotFor(id), state.Tick, sequence, run.Session.PromptFor(id)));
+            var snapshot = views["P2"].Snapshot;
+            var timing = new Dictionary<string, object?>(snapshot.Timing) { ["battleResolutions"] = battles };
+            views["P2"] = views["P2"] with { Snapshot = snapshot with { Timing = timing } };
+            return MatchRecoveryValidator.Validate(state.RoomId, sequence, run.Commands(), run.Events(), views, state, state.Tick,
+                MatchReplayRedactor.BuildSpectatorFrame(state.RoomId, state.Tick, sequence, [], state));
+        }
     }
 
     private static MatchState Position()

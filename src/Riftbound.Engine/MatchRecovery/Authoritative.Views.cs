@@ -471,7 +471,8 @@ public static partial class MatchRecoveryValidator
                     || trigger?.NextUnitPlayGrant is not null || item?.NextUnitPlayGrant is not null
                     || trigger?.DelayedDestruction is not null || item?.DelayedDestruction is not null
                     || trigger?.DamageDestruction is not null || item?.DamageDestruction is not null
-                    || trigger?.GraveyardPlay is not null || item?.GraveyardPlay is not null;
+                    || trigger?.GraveyardPlay is not null || item?.GraveyardPlay is not null
+                    || trigger?.FieldContext is not null || item?.FieldContext is not null;
                 var payload = i < payloads.Count ? payloads[i] : null;
                 if (!captured)
                 {
