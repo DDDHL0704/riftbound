@@ -267,7 +267,7 @@ public sealed partial class MatchClockTests
         return result;
     }
 
-    private static MatchRecoveryFrame Frame(Journal journal, MatchState state)
+    internal static MatchRecoveryFrame Frame(Journal journal, MatchState state)
     {
         var last = journal.Entries.Last(entry => entry.CommandType != CommandTypes.SetStopAtEveryWindow);
         var commands = journal.Entries.Select(entry => new RecoveredCommand(entry.PlayerId, entry.ClientIntentId,
@@ -321,7 +321,7 @@ public sealed partial class MatchClockTests
         }
     }
 
-    private sealed class RecoveryStore(MatchRecoveryFrame frame) : IMatchRecoveryStore
+    internal sealed class RecoveryStore(MatchRecoveryFrame frame) : IMatchRecoveryStore
     {
         public int Loads { get; private set; }
 
