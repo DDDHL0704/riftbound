@@ -13,6 +13,50 @@ public sealed class EffectUnitDestinationTests
     private const string Rearguard = "OGN·010/298";
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ArcaneShiftChecksTheOpenBattlefieldAfterEkkoReturnsTheGrantingUnit(bool secondGrant)
+    {
+        const string field = "BATTLEFIELD:OPEN";
+        var state = Put(Position(), "OPEN", "OGN·297/298", "P1", "BATTLEFIELD", "OPEN");
+        state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["OPEN"] = state.CardObjects["OPEN"] with { ControllerId = null } } };
+        state = Put(state, "CAST", "SFD·200/221", "P1", "HAND");
+        state = Put(state, "EKKO", "RAD·061/167", "P1", "BASE");
+        state = Put(state, "FORTUNE", "OGN·193/298", "P1", "BASE");
+        if (secondGrant) state = Put(state, "SPARE", "OGN·193/298", "P1", "BASE");
+        var game = new Driver(state);
+        await game.PlayQuoted("P1", new("CAST", "SFD·200/221", ["EKKO", "THEIRS"]));
+        await game.Top();
+        await game.ColdCheckpoint();
+        Assert.Contains(field, Destinations(game, "P1", "EKKO"));
+        var play = new PlayCardCommand("EKKO", "RAD·061/167", [],
+            OptionalCosts: ["RETURN_FRIENDLY_UNIT:FORTUNE"], Destination: field);
+        if (!secondGrant)
+        {
+            var hash = MatchStateHasher.Hash(game.State);
+            var result = await game.TryAct("P1", play);
+            Assert.False(result.Accepted);
+            Assert.Equal(ErrorCodes.InvalidTarget, result.ErrorCode);
+            Assert.DoesNotContain("伏击", result.ErrorMessage);
+            Assert.Equal(hash, MatchStateHasher.Hash(result.State));
+            Assert.Empty(result.Events);
+            Assert.NotNull(game.State.PendingEffectPlay);
+            Assert.Contains("FORTUNE", game.State.PlayerZones["P1"].Base);
+            await game.Act("P1", play with { Destination = "BASE" });
+            Assert.Contains("EKKO", game.State.PlayerZones["P1"].Base);
+        }
+        else
+        {
+            await game.Act("P1", play);
+            Assert.Equal("OPEN", game.State.ObjectLocations["EKKO"].BattlefieldObjectId);
+        }
+        Assert.Contains("FORTUNE", game.State.PlayerZones["P1"].Hand);
+        Assert.Contains("CAST", game.State.PlayerZones["P1"].Banished);
+        await game.Replay();
+    }
+
+    [Theory]
     [InlineData("BASE")]
     [InlineData("BATTLEFIELD:BF")]
     public async Task InspiredCaptainPlaysTwoMinionsAtItsLocation(string destination)

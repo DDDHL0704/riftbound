@@ -3409,23 +3409,29 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     ["playedAfterAnotherCardThisTurn"] = stackItem.PlayedAfterAnotherCardThisTurn
                 }));
 
-        // The sacrifice's own battlefield was allowed before it was destroyed, so its departure cannot revoke that.
-        if (behavior.PlaysSourceToBaseAsUnit && AmbushLocationAllowed(state, intent.PlayerId, behavior, destination)
-            && !AdditionalCostPlayLocationAllowed(state, behavior, destination, plan.DestroyedAdditionalCostTargetObjectIds)) {
-            var afterCosts = state with { PlayerZones = playerZones, CardObjects = cardObjects,
-                ObjectLocations = ReconcileObjectLocations(objectLocations, playerZones), PlayerExperience = playerExperience };
-            // 822.3.a：效果打出也要复核落点，失去伏击权限后仍可用其他落点许可。
-            if (!AmbushLocationAllowed(afterCosts, intent.PlayerId, behavior, destination)
-                    && (IsAmbushPlayMode(command.Mode) || !OtherBattlefieldPermission(afterCosts, intent.PlayerId, behavior, destination, plan.OptionalCosts))
-                || !CardPermissionKeywordRules.EvaluatePlayTiming(afterCosts, intent.PlayerId,
-                    AmbushTimingBehavior(afterCosts, intent.PlayerId, behavior, destination)).IsAllowed)
-                throw new InvalidAfterPayment(new GameEvent(AmbushCancelled, "伏击取消：费用支付后入场位置或反应权限已失效",
-                    new Dictionary<string, object?> { ["playerId"] = intent.PlayerId, ["destination"] = command.Destination }),
-                    "费用支付后伏击的入场位置或反应权限已不合法。");
-        }
-
         ReturnSourceStolenEquipmentForMissingSources(playerZones, cardObjects, events);
         objectLocations = ReconcileObjectLocations(objectLocations, playerZones);
+        // CN 355.2、358.1：付款后重查所有战场落点。祭品原地的许可取决于它离场前的位置。
+        if (behavior.PlaysSourceToBaseAsUnit && destination.StartsWith("BATTLEFIELD:", StringComparison.Ordinal)
+            && !AdditionalCostPlayLocationAllowed(state, behavior, destination, plan.DestroyedAdditionalCostTargetObjectIds))
+        {
+            var afterCosts = state with { PlayerZones = playerZones, CardObjects = cardObjects,
+                ObjectLocations = objectLocations, PlayerExperience = playerExperience,
+                RunePools = runePools, UntilEndOfTurnEffects = untilEndOfTurnEffects };
+            var ambush = AmbushLocationAllowed(afterCosts, intent.PlayerId, behavior, destination);
+            if (!ambush && (IsAmbushPlayMode(command.Mode)
+                    || !OtherBattlefieldPermission(afterCosts, intent.PlayerId, behavior, destination, plan.OptionalCosts))
+                || !CardPermissionKeywordRules.EvaluatePlayTiming(afterCosts, intent.PlayerId,
+                    AmbushTimingBehavior(afterCosts, intent.PlayerId, behavior, destination)).IsAllowed)
+            {
+                var wasAmbush = AmbushLocationAllowed(state, intent.PlayerId, behavior, destination);
+                throw new InvalidAfterPayment(new GameEvent(AmbushCancelled,
+                    wasAmbush ? "伏击取消：费用支付后入场位置或反应权限已失效" : "打出取消：费用支付后入场位置或打出权限已失效",
+                    new Dictionary<string, object?> { ["playerId"] = intent.PlayerId, ["destination"] = command.Destination }),
+                    wasAmbush ? "费用支付后伏击的入场位置或反应权限已不合法。" : "费用支付后的入场位置或打出权限已不合法。");
+            }
+        }
+
         nextState = nextState with
         {
             Status = winnerPlayerId is null ? state.Status : MatchStatuses.Finished,
