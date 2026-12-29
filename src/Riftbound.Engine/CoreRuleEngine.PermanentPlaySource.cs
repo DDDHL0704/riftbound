@@ -27,7 +27,7 @@ public sealed partial class CoreRuleEngine
     // in public, so a row whose source this viewer cannot see no longer names it, whatever kind of effect it is.
     // Effect ids are built from the source's id. A row that loses it is told apart by its place in the list.
     internal static IReadOnlyList<ContinuousEffectState> PublicContinuousEffects(MatchState state, string viewer)
-        => state.CurrentContinuousEffects().Select(effect => {
+        => state.ContinuousEffects.Select(effect => {
             if (effect.SourceObjectId is { } source)
                 return ResolutionResult.VisibleObjectIdForViewer(state, source, viewer) != "HIDDEN" ? effect : effect with {
                     EffectId = $"HIDDEN:{effect.Sequence}", SourceObjectId = "HIDDEN",

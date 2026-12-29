@@ -12478,7 +12478,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             + ResolveSourceParticipantCountPowerStaticAuraBonus(state, zones, id, card)
             + ResolveSourceObjectPowerStaticAuraBonus(state, card)
             + CopiedRuleTextPowerContributions(state, card).Sum(c => c.Delta)
-            + ArmamentMightContributions(state, zones, card, CurrentArmamentMultiplier(state, zones, card)).Sum(c => c.Delta)
+            + ArmamentMightContributions(state, zones, card).Sum(c => c.Delta)
             + ArmamentConditionalMightContributions(state, zones, card).Sum(c => c.Amount)
             + BoonAmplifiersFor(state, zones, card).Sum(c => c.Amount) * BoonRules.Count(card)
             + EmpowerRules.Might(state, card)
