@@ -344,7 +344,9 @@ public sealed class RadNeekoLegendTests
     [InlineData("OGN·249/298")]
     public async Task APaidRuneCallSurvivesTheDepartureOfTheLegendInItsMightFrame(string no)
     {
-        var state = RadGearTestPosition.Put((await Position(no)).State, "CALLED", "UNL-R06", "P1", "RUNE_DECK");
+        // 择日再战先为回手单位的所属者召一枚，已确认的传奇技能再召第二枚。
+        var state = RadGearTestPosition.Put((await Position(no)).State, "SPELL-RUNE", "UNL-R06", "P1", "RUNE_DECK");
+        state = RadGearTestPosition.Put(state, "LEGEND-RUNE", "UNL-R06", "P1", "RUNE_DECK");
         var transition = no == "SFD·205/221";
         var game = new Driver(transition ? AttackDamageDistributionTests.Spell(state, "BOOST", "SFD·034/221", "P1")
             : RadGearTestPosition.Put(state, "BIG", "OGN·049/298", "P1", "HAND"));
@@ -360,12 +362,22 @@ public sealed class RadNeekoLegendTests
         await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [legend]));
         Assert.True(game.State.CardObjects[legend].IsExhausted);
         await ReturnBeforeLegendResolves(game, legend);
-        Assert.Contains("CALLED", game.State.PlayerZones["P1"].RuneDeck);
+        CheckCall(Assert.Single(game.Events(), e => e.Event.Kind == "RUNES_CALLED").Event, "RETURN", "SPELL-RUNE");
+        Assert.Equal("LEGEND-RUNE", Assert.Single(game.State.PlayerZones["P1"].RuneDeck));
         await game.Top();
-        Assert.Contains("CALLED", game.State.PlayerZones["P1"].Base);
-        Assert.True(game.State.CardObjects["CALLED"].IsExhausted);
-        Assert.Single(game.Events(), e => e.Event.Kind == "RUNES_CALLED");
+        Assert.Empty(game.State.PlayerZones["P1"].RuneDeck);
+        Assert.Collection(game.Events().Where(e => e.Event.Kind == "RUNES_CALLED"),
+            first => CheckCall(first.Event, "RETURN", "SPELL-RUNE"),
+            second => CheckCall(second.Event, legend, "LEGEND-RUNE"));
         await game.Replay();
+
+        void CheckCall(GameEvent call, string source, string rune)
+        {
+            Assert.Equal(source, call.Payload["sourceObjectId"]);
+            Assert.Equal(rune, Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<string>>(call.Payload["runeObjectIds"])));
+            Assert.Contains(rune, game.State.PlayerZones["P1"].Base);
+            Assert.True(game.State.CardObjects[rune].IsExhausted);
+        }
     }
 
     [Theory]
