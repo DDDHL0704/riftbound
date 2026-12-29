@@ -281,7 +281,7 @@ public sealed partial class CoreRuleEngine
             && (item.TargetGenerations is null ? !context.Paid && item.TargetObjectIds.Count == 0
                 : item.TargetGenerations.Count == item.TargetObjectIds.Count
                     && item.TargetObjectIds.All(id => item.TargetGenerations.TryGetValue(id, out var generation) && generation >= 0
-                        && state.CardObjects.TryGetValue(id, out var rune) && IsRuneObject(id, rune) && rune.ObjectGeneration >= generation))
+                        && state.CardObjects.TryGetValue(id, out var rune) && IsRuneObject(rune) && rune.ObjectGeneration >= generation))
             && item.OptionalCosts.Count == 0 && item.DamageAmount == 0 && item.EffectRepeatCount == 1 && !item.SourceConfirmed;
     }
 
@@ -301,7 +301,7 @@ public sealed partial class CoreRuleEngine
 
     private static string[] HighCostRuneTargets(MatchState state, StackItemState item)
         => state.PlayerZones.Values.SelectMany(z => z.Base.Concat(z.Battlefields)).Distinct(StringComparer.Ordinal)
-            .Where(id => state.CardObjects.TryGetValue(id, out var rune) && !rune.IsFaceDown && IsRuneObject(id, rune)
+            .Where(id => state.CardObjects.TryGetValue(id, out var rune) && !rune.IsFaceDown && IsRuneObject(rune)
                 && TargetProtectionRules.IsLegalActivatedSkillTarget(state, item.ControllerId, id))
             .Order(StringComparer.Ordinal).ToArray();
 

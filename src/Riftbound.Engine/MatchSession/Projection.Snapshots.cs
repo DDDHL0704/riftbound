@@ -535,7 +535,7 @@ public sealed partial record ResolutionResult
             players,
             BuildLaneSnapshotView(state, viewerPlayerId),
             state.StackItems.Select(item => (object?)BuildStackItemSnapshotView(state, item, viewerPlayerId)).ToArray(),
-            new Dictionary<string, object?>
+            WithPublicChoices(new Dictionary<string, object?>
             {
                 ["phase"] = state.Phase,
                 ["turnStartStep"] = state.TurnStartStep,
@@ -572,7 +572,7 @@ public sealed partial record ResolutionResult
                 ["winningScore"] = winningScore,
                 ["roomStatus"] = state.Status,
                 ["readyPlayerIds"] = state.ReadyPlayerIds
-            },
+            }),
             state.TimingState,
             BuildTableSnapshotView(state, viewerPlayerId, battlefields, conquestOutcomes),
             Format: state.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed ? MatchFormats.Sealed : MatchFormats.Constructed,
@@ -594,6 +594,14 @@ public sealed partial record ResolutionResult
             QueuedDeck = includePrivatePool ? state.SessionOptions?.MatchmakingDecks?.GetValueOrDefault(viewerPlayerId) : null,
             RewindAllowed = state.SessionOptions?.RewindAllowed == true
         };
+
+        Dictionary<string, object?> WithPublicChoices(Dictionary<string, object?> timing)
+        {
+            var choices = state.PendingRuleChoice?.Answers.Where(a => a.Selection is not null)
+                .Select(a => a.Selection!.Payload()).ToArray();
+            if (choices is { Length: > 0 }) timing["publicRuleChoices"] = choices;
+            return timing;
+        }
     }
 
     private static SnapshotTableDto BuildTableSnapshotView(

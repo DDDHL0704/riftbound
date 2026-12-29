@@ -99,7 +99,7 @@ public sealed partial class CoreRuleEngine
 
     internal static bool IsFieldRuneObject(MatchState state, string id)
         => state.CardObjects.TryGetValue(id, out var rune) && !rune.IsFaceDown
-            && IsRuneObject(id, rune) && IsObjectOnField(state.PlayerZones, id);
+            && IsRuneObject(rune) && IsObjectOnField(state.PlayerZones, id);
 
     internal static bool ValidShowcaseReceipt(MatchState state, ShowcaseReceipt? receipt, string sourceCardNo, string source)
     {

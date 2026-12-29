@@ -12,7 +12,7 @@ public sealed partial class CoreRuleEngine
     // What the accepted commands so far have made public of a command that is still being decided. Kept is every event up to
     // the position beside the latest private look; the first ResourcesBefore steps are among them.
     private sealed record PublishedRuleChoice(IReadOnlyList<RuleChoiceResourceStep> Resources,
-        IReadOnlyList<GameEvent>? Kept = null, int ResourcesBefore = 0);
+        IReadOnlyList<GameEvent>? Kept = null, int ResourcesBefore = 0, bool LegacyKeepScope = false);
 
     // Where the command leads once everything found is kept. Without a result it stops there at a choice that all may know of.
     private sealed record KeptLook(MatchState State, ResolutionResult? Result, RuleChoiceContinuation? Stop, int ResourcesBefore);
@@ -29,7 +29,8 @@ public sealed partial class CoreRuleEngine
     // Keeping a card is no step of the match. Banishing it joins the step at which the command has already ended for everyone,
     // because the skills earned by then are tied to that step. If it has not ended, that answer is a step like any other.
     private static RuleChoiceAnswer AnswerTo(RuleChoiceRequest request, string option, bool ended = false)
-        => new(RuleChoiceHash(request), option, IsPrivateLook(request) && (ended || option == KeepObservedCard));
+        => new(RuleChoiceHash(request), option, IsPrivateLook(request) && (ended || option == KeepObservedCard))
+            { Selection = PublicSelection(request, option) };
 
     private static bool JoinsEndedStep(RuleChoiceAnswer answer) => answer.PrivateLook && answer.OptionId != KeepObservedCard;
 

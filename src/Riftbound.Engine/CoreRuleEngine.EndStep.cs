@@ -121,7 +121,7 @@ public sealed partial class CoreRuleEngine
 
     private static string[] EndRuneTargets(MatchState state, string player)
         => state.PlayerZones[player].Base.Where(id => state.CardObjects.TryGetValue(id, out var card)
-            && !card.IsFaceDown && IsRuneObject(id, card) && SourceObjectControlledByPlayerOrLegacyOwned(card, player)).ToArray();
+            && !card.IsFaceDown && IsRuneObject(card) && SourceObjectControlledByPlayerOrLegacyOwned(card, player)).ToArray();
 
     private static ResolutionResult PrepareEndRuneTargets(ResolutionResult result, StackItemState item)
         => PrepareRuneTargets(result, item, item.EndAbility!.RuneCount, EndRuneChoiceWindow, "END-RUNES:" + item.StackItemId);
@@ -311,7 +311,7 @@ public sealed partial class CoreRuleEngine
                 : item.TargetObjectIds.Count <= c.RuneCount && (item.TargetGenerations is null ? item.TargetObjectIds.Count == 0
                     : item.TargetGenerations.Keys.ToHashSet().SetEquals(item.TargetObjectIds)
                         && item.TargetGenerations.All(p => p.Value >= 0 && state.CardObjects.TryGetValue(p.Key,out var rune)
-                            && IsRuneObject(p.Key,rune) && rune.ObjectGeneration >= p.Value)));
+                            && IsRuneObject(rune) && rune.ObjectGeneration >= p.Value)));
     }
 
     internal static bool ValidEndTrigger(MatchState state, TriggerQueueItemState trigger)

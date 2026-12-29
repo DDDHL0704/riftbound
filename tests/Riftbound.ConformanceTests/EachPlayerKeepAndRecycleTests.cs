@@ -54,6 +54,53 @@ public sealed class EachPlayerKeepAndRecycleTests
     }
 
     [Fact]
+    public async Task RuneInAPlayerNameDoesNotTurnTheOpeningBattlefieldOrAUnitIntoARune()
+    {
+        const string player = "rune-player";
+        var game = await FullGameEndToEndTests.BattlefieldOpening.Start("rune-name", "OGN·297/298", "OGN·294/298", p2Id: player);
+        var field = game.Battlefield(player, "OGN·294/298");
+        Assert.Contains(player, field, StringComparison.OrdinalIgnoreCase);
+        Assert.False(CoreRuleEngine.IsFieldRuneObject(game.State, field));
+        await game.Act("P1", new EndTurnCommand());
+        var unit = await game.PlayUnitToBase(player);
+        Assert.False(CoreRuleEngine.IsFieldRuneObject(game.State, unit));
+        Assert.Equal(3, game.State.PlayerZones[player].Base.Count(id => CoreRuleEngine.IsFieldRuneObject(game.State, id)));
+        await game.RestoreFromJournal();
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task LegacyThirdCategoryResumesWithOnlyTheChoosersOwnRunes()
+    {
+        var game = new Driver(Position(3));
+        await game.Act("P1", new PlayCardCommand("UNIT", Judgment, []));
+        await game.Top();
+        // 旧存档里的前四次选择只包含自己的候选，且没有公开结果字段。
+        RuleChoiceRequest Own(RuleChoiceRequest request) => request with
+        {
+            Options = request.Options.Where(o => o.Id.StartsWith("P1-", StringComparison.Ordinal)).ToArray()
+        };
+        var answers = new List<RuleChoiceAnswer>();
+        foreach (var id in new[] { "P1-U0", "P1-U1", "P1-G0", "P1-G1" })
+        {
+            var old = Own(game.State.PendingRuleChoice!.Request);
+            answers.Add(new(MatchStateHasher.HashValue(old with { Preview = null }), id));
+            await Choose(game, id);
+        }
+        var pending = game.State.PendingRuleChoice!;
+        var saved = game.State with { PendingRuleChoice = pending with { Answers = answers, Request = Own(pending.Request) } };
+        Assert.True(CoreRuleEngine.ValidRuleChoice(saved));
+        var resumed = new Driver(Assert.IsType<MatchState>(ResumedMatchState.In("old-judgment", saved)));
+        Assert.Equal(3, resumed.State.PendingRuleChoice!.Request.Options.Count);
+        await Choose(resumed, "P1-R0");
+        await resumed.ColdCheckpoint();
+        Assert.Equal(["P1-R1", "P1-R2"], resumed.State.PendingRuleChoice!.Request.Options.Select(o => o.Id));
+        await KeepFirstTwo(resumed);
+        Assert.Contains("P1-R2", resumed.State.PlayerZones["P1"].RuneDeck);
+        await resumed.Replay();
+    }
+
+    [Fact]
     public async Task BothPlayersSeePublicChoicesAndCanKeepTheSameOpposingCards()
     {
         var game = new Driver(Position(3));
@@ -68,6 +115,19 @@ public sealed class EachPlayerKeepAndRecycleTests
                 Assert.Equal(6, request.Options.Count);
                 await Choose(game, "P2-" + category + "0");
                 await Choose(game, player + "-" + category + "1");
+                var selected = game.Events().Last(e => e.Event.Kind == "RULE_CHOICE_SELECTED").Event;
+                Assert.Equal(player, selected.Payload["playerId"]);
+                var id = player + "-" + category + "1";
+                Assert.Equal(id, selected.Payload["objectId"]);
+                Assert.Equal(CoreRuleEngine.DeckChoiceLabel(game.State, id), selected.Payload["cardName"]);
+                var otherPlayer = player == "P1" ? "P2" : "P1";
+                foreach (var view in new[] { game.SnapshotFor(otherPlayer), ResolutionResult.BuildSpectatorSnapshot(game.State) })
+                {
+                    var choices = JsonSerializer.SerializeToElement(view.Timing["publicRuleChoices"]);
+                    Assert.Equal("P2-" + category + "0", choices[choices.GetArrayLength() - 2].GetProperty("objectId").GetString());
+                    Assert.Equal(id, choices[choices.GetArrayLength() - 1].GetProperty("objectId").GetString());
+                }
+                await game.ColdCheckpoint();
             }
             for (var i = 0; i < 2; i++)
             {
@@ -82,6 +142,7 @@ public sealed class EachPlayerKeepAndRecycleTests
             }
         }
         await KeepFirstTwo(game);
+        Assert.Equal(12, game.Events().Count(e => e.Event.Kind == "RULE_CHOICE_SELECTED"));
         foreach (var category in new[] { "U", "G", "R" })
         {
             Assert.Contains("P1-" + category + "1", game.State.PlayerZones["P1"].Base);

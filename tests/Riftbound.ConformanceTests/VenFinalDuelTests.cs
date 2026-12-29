@@ -33,6 +33,7 @@ public sealed class VenFinalDuelTests
         Assert.Equal("MASS_DESTRUCTION_SURVIVOR", game.State.PendingRuleChoice.Request.Kind);
         Assert.Equal(new[] { "ALLY", "FRIEND" }, game.State.PendingRuleChoice.Request.Options.Select(o => o.Id));
         await Choose(game, friendly);
+        Assert.Equal(friendly, game.Events().Last(e => e.Event.Kind == "RULE_CHOICE_SELECTED").Event.Payload["objectId"]);
         Assert.Equal("P2", game.State.PendingRuleChoice!.Request.PlayerId);
         foreach (var id in new[] { "ALLY", "FRIEND", "ENEMY", "FOE" }) Assert.DoesNotContain(id, game.State.PlayerZones.Values.SelectMany(z => z.Graveyard));
         await Choose(game, enemy);
