@@ -10,7 +10,7 @@ import { saveMatchDeck, saveRegisteredDeck } from "../game/matchDeck";
 import { movePracticeSetup } from "../game/practiceRooms";
 import { gameOf, playsFromHistory, recordPlays, settlePlays, type Plays } from "../game/plays";
 import { revealedCards } from "../game/reveal";
-import { isUndoRewind, restoredText } from "../game/rewind";
+import { restoredText, undidRewind } from "../game/rewind";
 import type {
   AccountDeck,
   AccountDecks,
@@ -19,6 +19,7 @@ import type {
   GameEvent,
   PlayCostQuote,
   PlayerSession,
+  RewindTargetList,
   PreconstructedDeck,
   Prompt,
   RoomPage,
@@ -203,6 +204,8 @@ export type ClientState = {
   eventBatches: EventBatch[];
   /** The current game's public plays and reveals, each player's, from the events this tab received. */
   plays: Plays | null;
+  /** The steps a game can go back before, as last read (readRewindTargets); null until then, or when that failed. */
+  rewindList: RewindTargetList | "failed" | null;
   /** Chat lines of the current room, newest last (the rail's chat tab). Only what arrived while connected: the server keeps no history. */
   chat: ChatLine[];
   /** Which queue a search runs in while phase is "matchmaking". */
@@ -485,6 +488,8 @@ const ROOM_LOST: Record<string, string> = {
   MATCH_NOT_FOUND: "这局已经不在了。对方要是续开了，会出现在未完成的对局里。",
   // A match saved by another build cannot be replayed; the lobby lists it with 续开 (ADR 0008).
   RECOVERY_INCONSISTENT: "这局是旧版本的存档，接不上了，可以在大厅续开。",
+  // A tournament's cannot be continued: the server settles the table, and its page, opened now, says how.
+  TOURNAMENT_RECOVERY_INCONSISTENT: "这一桌接不回来了，结果看比赛页。",
 };
 
 const SIGNED_OUT = "已在别处退出登录，请重新登录。";
@@ -560,6 +565,7 @@ export class GameClient {
       connectionNote: "",
       eventBatches: [],
       plays: null,
+      rewindList: null,
     };
   }
 
@@ -585,16 +591,19 @@ export class GameClient {
 
   /**
    * The log line for an event (recordLine), except an agreed undo of the last rewind (AUD-047), whose line says where
-   * it restored to. Events come before the snapshot they lead to, so the current one still lists the target.
+   * it restored to.
    */
-  private eventText(e: GameEvent) {
+  private eventText(e: GameEvent, plays: Plays) {
     if (e.kind !== "MATCH_REWOUND") return recordLine(e);
-    const target = this.state.snapshot?.rewindTargets?.find((t) => t.step === e.payload?.targetStep);
-    return target && isUndoRewind(target) ? restoredText(target.turnNumber) : e.description;
+    const turn = e.payload?.turnNumber;
+    return typeof turn === "number" && undidRewind(e.payload?.targetStep, plays.rewinds) ? restoredText(turn) : e.description;
   }
 
-  /** The log lines for one event batch, tagged with its game, and with its step when the server sends its position. */
-  private eventEntries(m: ServerMessage<GameEvent[]>): Omit<LogEntry, "id">[] {
+  /**
+   * The log lines for one event batch, tagged with its game, and with its step when the server sends its position.
+   * `plays` holds the game's rewinds, this batch's included.
+   */
+  private eventEntries(m: ServerMessage<GameEvent[]>, plays: Plays): Omit<LogEntry, "id">[] {
     const events = m.payload || [];
     const facts = logFacts(events);
     const at = m.eventPosition ? { game: m.eventPosition.gameNumber, step: m.eventPosition.step } : { game: gameOf(this.state.snapshot) };
@@ -602,7 +611,7 @@ export class GameClient {
       // A draft's 104 confirmations name no card: the log is about the game.
       if (e.kind === "DRAFT_PICKED") return [];
       const cards = revealedCards(e);
-      return { tick: m.serverTick, kind: e.kind, text: this.eventText(e), tone: "event" as const, ...(cards.length ? { cards } : {}), ...facts[i], ...at };
+      return { tick: m.serverTick, kind: e.kind, text: this.eventText(e, plays), tone: "event" as const, ...(cards.length ? { cards } : {}), ...facts[i], ...at };
     });
   }
 
@@ -635,23 +644,37 @@ export class GameClient {
     const path: ServerMessage<GameEvent[]>[] = [];
     for (let b = byStep.get(Math.max(...byStep.keys())); b; b = byStep.get(b.eventPosition!.previousStep)) path.unshift(b);
 
+    const plays = playsFromHistory(
+      batches.map((b) => ({ position: b.eventPosition!, events: b.payload || [] })),
+      this.state.plays,
+      snapshot,
+    );
     const log = [...this.state.log];
     const have = new Set(log.filter((e) => e.game === game && e.step !== undefined).map((e) => e.step));
     for (const b of path) {
       const step = b.eventPosition!.step;
       if (have.has(step)) continue;
-      const entries = this.eventEntries(b).map((e) => ({ ...e, id: ++seq }));
+      const entries = this.eventEntries(b, plays).map((e) => ({ ...e, id: ++seq }));
       const at = log.findIndex((e) => e.game === game && e.step !== undefined && e.step > step);
       log.splice(at < 0 ? log.length : at, 0, ...entries);
     }
-    this.set({
-      log,
-      plays: playsFromHistory(
-        batches.map((b) => ({ position: b.eventPosition!, events: b.payload || [] })),
-        this.state.plays,
-        snapshot,
-      ),
-    });
+    this.set({ log, plays });
+  }
+
+  /** Counts the reads of the rewind targets: only the last one's answer is taken. */
+  private rewindReads = 0;
+
+  /**
+   * Reads the steps this game can go back before, for the list to choose from and for a request to say what it asks.
+   * The snapshot only tells how many there are and which is the last.
+   */
+  async readRewindTargets() {
+    const { connection } = this;
+    const { roomId } = this.state;
+    const read = ++this.rewindReads;
+    const list = await connection?.invoke<RewindTargetList>("RequestRewindTargets", roomId).catch(() => null);
+    if (read !== this.rewindReads || connection !== this.connection || roomId !== this.state.roomId) return;
+    this.set({ rewindList: list && !list.error ? list : "failed" });
   }
 
   /** What just happened in the game: it plays out on the table, and goes into the log and the list of plays. */
@@ -664,8 +687,9 @@ export class GameClient {
     // way round, fillHistory leaves out what is here already.
     const at = m.eventPosition;
     if (at && this.state.log.some((e) => e.game === at.gameNumber && e.step === at.step)) return;
-    this.set({ plays: recordPlays(this.state.plays, events, this.state.snapshot, at?.step) });
-    this.pushLog(this.eventEntries(m));
+    const plays = recordPlays(this.state.plays, events, this.state.snapshot, at?.step);
+    this.set({ plays });
+    this.pushLog(this.eventEntries(m, plays));
   }
 
   private pushLog(entries: Omit<LogEntry, "id">[]) {
@@ -832,7 +856,8 @@ export class GameClient {
       if (seat?.withdrawn) return;
       // Taking a seat (an accepted invitation) ends a watch.
       if (this.state.watching) this.endWatch(false);
-      this.set({ ...enterRoom(m.roomId, this.state), session, phase: "room", queue: null, queued: false });
+      // The rewind targets read before the connection dropped may be out of date; whoever shows them reads them again.
+      this.set({ ...enterRoom(m.roomId, this.state), session, rewindList: null, phase: "room", queue: null, queued: false });
       save(this.ns, { server, handle: this.state.handle, key: this.key, roomId: m.roomId, reconnectToken: session.reconnectToken });
     });
     connection.on("SpectatorFrame", (m: WatchMessage<ReplayFrame>) => this.takeWatch(m));
@@ -888,7 +913,7 @@ export class GameClient {
       // Only a refusal about this very room ends it; a tournament's carries no room number.
       const lost = inRoom && sameRoom(m.roomId, this.state.roomId) ? ROOM_LOST[code] : undefined;
       if (!lost) return;
-      this.leaveRoom();
+      this.backToTournament();
       this.toast(lost, "info");
     });
     connection.on("Rating", (change: RatingChange) => this.set({ rating: change }));
@@ -1185,9 +1210,13 @@ export class GameClient {
     // Dropped once more, it is asked for again as soon as the connection is back.
     if (refusal.dropped) return;
     // The unfinished games leave out a tournament's: the way back into one is on its own page, which opens now.
-    const cup = refusal.code === "INVALID_RECONNECT_TOKEN" && this.tournamentOf(roomId);
+    const cup = refusal.code === "INVALID_RECONNECT_TOKEN" ? this.tournamentOf(roomId) : null;
+    const detail = cup && (await this.getTournament(cup));
+    if (!here()) return;
     this.backToTournament();
-    this.toast(cup ? "没能自动接回这局，点「进入对局」就能回去。" : ROOM_LOST[refusal.code] ?? refusal.text, "info");
+    // Lost for being away too long, it cannot be entered any more.
+    const cupText = detail && detail.myMatch?.roomId !== roomId ? "这一桌已经判完了，结果看比赛页。" : "没能自动接回这局，点「进入对局」就能回去。";
+    this.toast(cup ? cupText : ROOM_LOST[refusal.code] ?? refusal.text, "info");
   }
 
   /**
@@ -1379,8 +1408,32 @@ export class GameClient {
   }
 
   /** Tournaments newest first, 20 at a time; `status` is Registration, Running or Finished, or every one when absent. */
-  listTournaments(status?: string, cursor?: string) {
+  listTournaments(status?: string, cursor?: string | null) {
     return this.tournamentCall<TournamentList>("ListTournaments", status ?? null, cursor ?? null);
+  }
+
+  /**
+   * What the lobby shows: every tournament taking entries or under way, newest first, then the `finished` latest that
+   * are over. The next page is asked for at once, as the server knows a cursor only while its tournament keeps its
+   * status. Null when any of it could not be read: the lobby then keeps the list it has until the next notice.
+   */
+  async lobbyTournaments(finished: number): Promise<TournamentSummary[] | null> {
+    const every = async (status: string) => {
+      const all: TournamentSummary[] = [];
+      for (let cursor: string | null | undefined; ; ) {
+        const page = await this.listTournaments(status, cursor);
+        if (!page) return null;
+        all.push(...page.tournaments);
+        if (!page.hasMore || !page.nextCursor) return all;
+        cursor = page.nextCursor;
+      }
+    };
+    const [open, running, over] = await Promise.all([every("Registration"), every("Running"), this.listTournaments("Finished")]);
+    if (!open || !running || !over) return null;
+    // One that starts or ends between two of the reads is in both; the later status counts.
+    const live = new Map([...open, ...running].map((t) => [t.id, t]));
+    for (const { id } of over.tournaments) live.delete(id);
+    return [...[...live.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), ...over.tournaments.slice(0, finished)];
   }
 
   getTournament(id: string) {
@@ -1418,13 +1471,22 @@ export class GameClient {
     return summary;
   }
 
-  /** Takes this player's seat in their tournament room; the server sends Joined and the room's views as for any room. */
+  /**
+   * Takes this player's seat in their tournament room; the server sends Joined and the room's views as for any room.
+   * Without a seat, the code that says why comes back.
+   */
   async joinTournamentMatch(target: TournamentMatchTarget) {
     const { tournamentId, round, table, attempt, roomId } = target;
     const refusal = await this.askSeat(roomId, "JoinTournamentMatch", { tournamentId, round, table, attempt, roomId });
-    if (refusal) return this.toast(refusal.text);
+    if (refusal) {
+      this.toast(refusal.text);
+      // The table may have been settled since it was called: then the way in goes.
+      void this.checkTournament();
+      return refusal.code;
+    }
     const rooms = readJson<Record<string, string>>(() => sessionStorage, TOURNAMENT_ROOMS_KEY) ?? {};
     writeJson(() => sessionStorage, TOURNAMENT_ROOMS_KEY, { ...rooms, [roomId]: tournamentId });
+    return null;
   }
 
   /** The tournament a room of this tab belongs to, when it was entered as a tournament table. */

@@ -297,9 +297,10 @@ public sealed partial class GameHubJoinTests
 
         private async Task Rewind(string player)
         {
-            var targets = room.SnapshotFor(player).RewindTargets?.ToList();
-            if (targets is not { Count: > 0 }) { await Advance(); return; }
-            await Play(player, new RequestRewindCommand(Pick(targets).Step));
+            var list = await online.First(page => page.Name == player).Hub.RequestRewindTargets(id);
+            Assert.Null(list.Error);
+            if (list.Targets.Count == 0) { await Advance(); return; }
+            await Play(player, new RequestRewindCommand(Pick(list.Targets).Step));
             var request = room.SnapshotFor(player).RewindRequest!;
             if (rng.Next(2) == 0) await Play(player, new CancelRewindCommand(request.RequestStep));
             else

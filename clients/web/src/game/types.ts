@@ -252,8 +252,10 @@ export type Snapshot = {
   queuedDeck?: (OpeningDeck & { sideboard?: string[] | null }) | null;
   /** The room lets its players rewind the current game by mutual consent (player-made rooms only). */
   rewindAllowed?: boolean;
-  /** Steps of the current game a rewind can go back before, oldest first; public descriptions only. */
-  rewindTargets?: RewindTarget[];
+  /** How many steps of the current game a rewind can go back before; the steps are read when they are to be shown. */
+  rewindTargetCount?: number;
+  /** The latest of those steps: the last command that counts as one, an agreed rewind included. */
+  lastRewindTargetStep?: number;
   /** A rewind waiting for the other player's answer. */
   rewindRequest?: RewindRequest | null;
   /** Thinking time and game time, for display only; absent until the opening mulligan starts the game's clock. */
@@ -297,6 +299,8 @@ export type RewindTarget = {
   /** ACTION, or UNDO_REWIND for taking back the last accepted rewind (see game/rewind.ts). */
   kind?: string;
 };
+/** Mirrors RewindTargetListDto: the current game's targets, oldest first, as this seat may read them. */
+export type RewindTargetList = { gameNumber?: number | null; targets: RewindTarget[]; error?: { code: string; message: string } | null };
 /** Mirrors RewindRequestDto. */
 export type RewindRequest = { requestStep: number; requesterPlayerId: string; targetStep: number };
 /** Mirrors RewindCandidateDto: REQUEST_REWIND, or ACCEPT/REJECT/CANCEL_REWIND for a pending request. */
@@ -440,7 +444,6 @@ export type RoomPage = { matches: RoomRow[]; updatedAt: string; nextCursor: stri
 /** GET /lobby/stats: how many search, play and wait in each way to play, numbers only. Older servers answer 404. */
 export type LobbyStats = {
   modes?: Partial<Record<"ranked" | "quick" | "friend" | "sealed" | "practice", { queued?: number; playing?: number; waiting?: number }>>;
-  tournament?: { registering?: number };
   updatedAt?: string;
 };
 
@@ -661,7 +664,8 @@ export type TournamentSummary = {
   /** Its tables may be watched (#1278). */
   allowSpectators?: boolean;
 };
-export type TournamentList = { tournaments: TournamentSummary[]; nextCursor?: string | null };
+/** A page of 20 at most; `nextCursor` goes back as it is for the next one. */
+export type TournamentList = { tournaments: TournamentSummary[]; hasMore?: boolean; nextCursor?: string | null };
 /** One table of one round. A bye has no second player; `outcome` is empty until the result is in. */
 export type TournamentPairing = {
   round: number;

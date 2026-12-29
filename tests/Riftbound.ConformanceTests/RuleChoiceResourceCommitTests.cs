@@ -112,6 +112,11 @@ public sealed class RuleChoiceResourceCommitTests
         var step = Assert.Single(ledger.EnumerateArray().ToArray());
         Assert.Equal("P1", step.GetProperty("playerId").GetString());
         Assert.Equal("RECYCLE_RUNE:" + rune, step.GetProperty("choiceId").GetString());
+        foreach (var snapshot in new[] { step.GetProperty("before"), step.GetProperty("after") })
+        {
+            Assert.False(snapshot.TryGetProperty("continuousEffects", out _));
+            Assert.False(snapshot.TryGetProperty("battlefieldTasks", out _));
+        }
         var before = step.GetProperty("before").Deserialize<MatchState>(Json)!;
         var after = step.GetProperty("after").Deserialize<MatchState>(Json)!;
         Assert.Equal(1, before.RunePools["P1"].TotalPower);
@@ -122,6 +127,10 @@ public sealed class RuleChoiceResourceCommitTests
         Assert.Equal("RUNE_DECK", after.ObjectLocations[rune].Zone);
         Assert.Single(step.GetProperty("events").EnumerateArray().ToArray(), value => value.GetProperty("kind").GetString() == "RUNE_RECYCLED");
         Assert.Equal(ledger.GetRawText(), Replay(pending, true).GetRawText());
+        var frame = Frame(journal.Entries);
+        Assert.Empty(await MatchActionLogReplayer.ValidateRecoveryFrameAsync(frame, new CoreRuleEngine(), default));
+        var cold = MatchSession.Restore(frame, new CoreRuleEngine(), journal);
+        Assert.Equal(MatchStateHasher.HashValue(session.SnapshotFor("P1")), MatchStateHasher.HashValue(cold.SnapshotFor("P1")));
         _ = Replay(pending with { Request = pending.Request with { Reason = pending.Request.Reason + " forged" } }, false);
         _ = Replay(pending with { Answers = pending.Answers.Select(answer => answer with { OptionId = "RECYCLE_RUNE:FOREIGN" }).ToArray() }, false);
         Assert.Equal(original, JsonSerializer.Serialize(journal.Entries, Json));

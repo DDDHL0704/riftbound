@@ -793,9 +793,6 @@ public sealed record SnapshotDto(
     public MatchmakingDeckDto? QueuedDeck { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public IEnumerable<RewindTargetDto>? RewindTargets { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? RewindTargetCount { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

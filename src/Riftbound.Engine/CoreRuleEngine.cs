@@ -3501,7 +3501,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             intent.PlayerId,
             command.SourceObjectId);
         var paymentPlan = EquipmentPaymentPlan(amounts, assembleProfile, paymentId, paymentWindow,
-            intent.PlayerId, command.SourceObjectId, behaviorOptionalCosts, paymentResourceActions);
+            intent.PlayerId, command.SourceObjectId, behaviorOptionalCosts, paymentResourceActions,
+            ManaPurposeForActivatedAbility(state, command.SourceObjectId));
         var paymentEvents = new List<GameEvent>();
         var playerZones = state.PlayerZones.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         var cardObjects = state.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
@@ -3702,8 +3703,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 out _,
                 out _)
             || string.IsNullOrWhiteSpace(command.SourceObjectId)
-            || string.IsNullOrWhiteSpace(command.TargetObjectId)
-            || string.Equals(command.SourceObjectId, command.TargetObjectId, StringComparison.Ordinal))
+            || string.IsNullOrWhiteSpace(command.TargetObjectId))
         {
             return false;
         }
@@ -3727,6 +3727,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return false;
         }
 
+        // CN 355.9.c and 818.1.c.2: the ability can target its own source if it is a controlled unit.
         var targetLocation = FindFieldObjectLocation(state.PlayerZones, command.TargetObjectId);
         if (targetLocation is null
             || !string.Equals(targetLocation.Value.PlayerId, intent.PlayerId, StringComparison.Ordinal)
@@ -16865,22 +16866,13 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 battleSkip.Events.Concat(taskAdvance.Events).ToArray());
         }
 
-        var pendingDuels = state.BattlefieldStates.Values
-            .Where(candidate => IsPendingBattlefieldDuel(state, candidate))
-            .OrderBy(candidate => candidate.BattlefieldObjectId, StringComparer.Ordinal)
-            .ToArray();
-        var stagedCombats = pendingDuels.Where(IsStagedCombat).ToArray();
-        // CN 323.11–12 and 463.1: staged combats take precedence over
-        // non-combat duels. A choice is needed only with multiple combats.
-        if (stagedCombats.Length > 1)
-        {
-            return RequestBattlefieldCombatChoice(state, stagedCombats);
-        }
+        var duels = NextBattlefieldDuels(state);
+        if (duels.Length > 1)
+            return RequestBattlefieldCombatChoice(state, duels);
 
-        var battlefield = stagedCombats.FirstOrDefault() ?? pendingDuels.FirstOrDefault();
-        return battlefield is null
+        return duels.Length == 0
             ? (RestoreTurnPlayerAsActiveIfOrdinaryMainOpen(state), [])
-            : OpenBattlefieldSpellDuel(state, battlefield);
+            : OpenBattlefieldSpellDuel(state, duels[0]);
     }
 
     private static (MatchState State, IReadOnlyList<GameEvent> Events) OpenBattlefieldSpellDuel(
