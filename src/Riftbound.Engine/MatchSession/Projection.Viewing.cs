@@ -145,7 +145,7 @@ public sealed partial record ResolutionResult
         {
             // Only ordinals and numeric prevention budgets are public. Other markers can embed source IDs.
             var parts = effect.Split(':');
-            if (parts[0] is DamageReplacementApplications.NextPreventionId or DamageReplacementApplications.DoubleId)
+            if (parts[0] is TemporaryReplacementApplications.NextPreventionId or TemporaryReplacementApplications.DoubleId)
                 return parts.Length == 1 || parts.Length == 2 && Numeric(parts[1]);
             return parts.Length == 5 && effect.StartsWith(TemporaryUnitEffectRules.DamagePreventionPrefix, StringComparison.Ordinal)
                 && parts.Skip(1).All(Numeric);

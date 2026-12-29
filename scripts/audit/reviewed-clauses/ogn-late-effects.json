@@ -2170,7 +2170,7 @@
         {
           "path": "src/Riftbound.Engine/CoreRuleEngine.DestructionReplacement.cs",
           "contains": [
-            "UntilEndOfTurnEffects = option.Kind == \"RECALL\" ? current.UntilEndOfTurnEffects.Where(e => e != RecallToBaseExhaustedIfDestroyedThisTurnEffectId).ToArray()"
+            "UntilEndOfTurnEffects = option.Kind == \"RECALL\" ? TemporaryReplacementApplications.SpendOne(current, RecallToBaseExhaustedIfDestroyedThisTurnEffectId)"
           ]
         }
       ],

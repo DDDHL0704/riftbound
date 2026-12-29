@@ -515,7 +515,7 @@ public sealed partial class CoreRuleEngine
         RecallAttachedGroupToBase(zones, cards, option.Target, player);
         cards[option.Target] = ExhaustForInstruction(zones, cards, current) with { Damage = 0,
             DamageMarkedByPlayerIds = null, IsExhausted = true, IsAttacking = false, IsDefending = false, ControllerId = player,
-            UntilEndOfTurnEffects = option.Kind == "RECALL" ? current.UntilEndOfTurnEffects.Where(e => e != RecallToBaseExhaustedIfDestroyedThisTurnEffectId).ToArray()
+            UntilEndOfTurnEffects = option.Kind == "RECALL" ? TemporaryReplacementApplications.SpendOne(current, RecallToBaseExhaustedIfDestroyedThisTurnEffectId)
                 : current.UntilEndOfTurnEffects };
         events.Add(new("UNIT_RECALLED_TO_BASE", "移除伤害并休眠召回", new Dictionary<string, object?> {
             ["sourceObjectId"] = paidRecall ? ResolutionResult.VisibleObjectIdForViewer(

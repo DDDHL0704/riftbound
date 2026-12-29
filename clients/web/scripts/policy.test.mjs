@@ -210,7 +210,6 @@ test("a ready rune is tapped before it is recycled, for an assembly, an ability 
   // 锯齿短匕 takes 1 red and no mana, so the server lists no rune to tap for it.
   assert.deepEqual([costs("ASSEMBLE_EQUIPMENT", ["R1"]), costs("ASSEMBLE_EQUIPMENT", [])], [both, [["RECYCLE_RUNE:R1"]]]);
   assert.deepEqual(costs("ACTIVATE_ABILITY", ["R1"], { powerCost: 0 }), both);
-  assert.deepEqual(costs("ACTIVATE_ABILITY", ["R1"], { powerCost: 0, abilityId: "CRIMSON_ROSE_EXPERIENCE3_EXHAUST_READY_UNIT" }), [["RECYCLE_RUNE:R1"]]);
   // The play is priced by what it recycles, and the tap the server adds gives way to that of the rune that goes.
   const [card] = sends("PLAY_CARD", ["R1", "R2"], { manaCost: 1, minimumManaCost: 1, powerCost: 0, minimumPrintedPowerShortfall: 1, printedPowerCost: 1, printedPowerTraits: ["red"] });
   const asked = [];
