@@ -257,8 +257,11 @@ internal static class BorrowedExhaustRules
             return context.BattlefieldAbilityKind.StartsWith(GrantedLegendAbilityPrefix, StringComparison.Ordinal)
                 && AttachedRuleTextRules.ValidLegendGrant(state, origin, binding, context.BattlefieldCardNo, context.AcquiredTick);
         return !state.CardObjects.TryGetValue(binding.ObjectId, out var current)
-            || (current.ObjectGeneration >= binding.Generation
-                && (current.ObjectGeneration != binding.Generation || current.CardNo == context.BattlefieldCardNo));
+            || current.ObjectGeneration > binding.Generation
+            || current.ObjectGeneration == binding.Generation
+                && (context.BattlefieldAbilityKind.StartsWith(GrantedLegendAbilityPrefix, StringComparison.Ordinal)
+                    ? CopyFaceTimeline.HadFace(state, current, context.BattlefieldCardNo, context.AcquiredTick)
+                    : current.CardNo == context.BattlefieldCardNo);
     }
     internal static bool ValidSource(MatchState state, BorrowedTextSource source, long tick, bool ceasedAsCost = false)
         => source is { Object: not null } && SelfAbilitySourceRules.Valid(state, source.Object, source.PhysicalCardNo,
