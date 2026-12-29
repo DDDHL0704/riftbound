@@ -2175,8 +2175,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         {
             Tick = state.Tick + 1,
             TriggerQueue = [],
-            StackItems = state.StackItems.Where(i => !orderedTriggers.Any(t => t.PermanentPlayStackItemId == i.StackItemId))
-                .Concat(stackItemsToAppend).ToArray(),
+            StackItems = StackWithOrderedTriggers(state, orderedTriggers, stackItemsToAppend),
             PriorityPlayerId = topStackItem?.ControllerId,
             PassedPriorityPlayerIds = [],
             TimingState = state.SpellDuelState.IsActive ? TimingStates.SpellDuelClosed : TimingStates.NeutralClosed

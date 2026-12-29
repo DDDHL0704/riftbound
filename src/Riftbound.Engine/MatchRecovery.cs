@@ -5024,6 +5024,12 @@ public static partial class MatchRecoveryValidator
             && !CoreRuleEngine.ValidEndRuneChoice(state, endRuneChoice)) errors.Add("invalid end-step rune choice");
         if (state.PendingCardChoice is { ChoiceWindow: CoreRuleEngine.MovementDiscardRuneChoiceWindow } movementRuneChoice
             && !CoreRuleEngine.ValidMovementDiscardRuneChoice(state, movementRuneChoice)) errors.Add("invalid movement discard rune choice");
+        if (state.DeferredDeckPlay is { } deferred
+            && (deferred.BeforeSelectionTick < 0 || deferred.BeforeSelectionTick >= state.Tick
+                || state.PendingEffectPlay is not null || deferred.Play is not { Parent.DeckPlaySequence.ParentCompleted: true }
+                || !CoreRuleEngine.ValidDeckPlayPending(state, deferred.Play)
+                || state.TriggerQueue.Count == 0 && state.PendingCardChoice is null && state.PendingPayment is null && state.PendingHandChoice is null))
+            errors.Add("invalid deferred deck play");
         if (state.PendingEffectPlay is { Parent.DeckPlaySequence: not null } deckPending
             && !CoreRuleEngine.ValidDeckPlayPending(state, deckPending))
             errors.Add(deckPending.Parent.DeckPlaySequence.Kind == CoreRuleEngine.EffectPermanentQueue ? "invalid effect play queue continuation"
@@ -5662,7 +5668,7 @@ public static partial class MatchRecoveryValidator
                 errors);
         }
 
-        if (authoritativeState.PendingEffectPlay is { } effectPlay)
+        if ((authoritativeState.PendingEffectPlay ?? authoritativeState.DeferredDeckPlay?.Play) is { } effectPlay)
         {
             ValidateAuthoritativeStateStackItemObjectReferences([effectPlay.Parent], knownObjectIds, errors, authoritativeState, departedTokens);
             ValidateAuthoritativeStateObjectReferenceListWithExpectedDetails(

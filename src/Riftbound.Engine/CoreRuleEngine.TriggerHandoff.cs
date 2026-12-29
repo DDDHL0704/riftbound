@@ -59,6 +59,21 @@ public sealed partial class CoreRuleEngine
             && TemperedTargets(state, tempered.ControllerId).Length == 0;
     }
 
+    private static StackItemState[] StackWithOrderedTriggers(MatchState state, IReadOnlyList<TriggerQueueItemState> triggers,
+        StackItemState[] inConfirmationOrder)
+    {
+        var stack = state.StackItems.Where(i => !triggers.Any(t => t.PermanentPlayStackItemId == i.StackItemId));
+        if (state.DeferredDeckPlay is not { } deferred) return stack.Concat(inConfirmationOrder).ToArray();
+
+        // Both automatic and player-chosen orders keep different ticks chronological. Recycling follows the card.
+        var earlier = triggers.Count(t => t.EnqueuedAtTick <= deferred.BeforeSelectionTick);
+        var result = stack.ToList();
+        var slot = result.FindIndex(i => i.DeckPlayPendingCard?.ParentStackItemId == deferred.Play.Parent.StackItemId);
+        result.InsertRange(slot, inConfirmationOrder.Take(earlier));
+        result.AddRange(inConfirmationOrder.Skip(earlier));
+        return result.ToArray();
+    }
+
     private static ResolutionResult PublishPendingTriggers(ResolutionResult result)
     {
         var state = result.State;
@@ -94,7 +109,7 @@ public sealed partial class CoreRuleEngine
             var item = items[^1];
             state = state with {
                 TriggerQueue = state.TriggerQueue.Where(t => !IsImmediateTrigger(t)).ToArray(),
-                StackItems = state.StackItems.Where(i => !admitted.Any(t => t.PermanentPlayStackItemId == i.StackItemId)).Concat(items).ToArray(),
+                StackItems = StackWithOrderedTriggers(state, admitted, items),
                 PriorityPlayerId = item.ControllerId, ActivePlayerId = item.ControllerId,
                 FocusPlayerId = null, PassedPriorityPlayerIds = [],
                 TimingState = state.SpellDuelState.IsActive ? TimingStates.SpellDuelClosed : TimingStates.NeutralClosed

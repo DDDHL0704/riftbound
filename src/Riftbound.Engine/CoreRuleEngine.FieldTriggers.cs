@@ -224,7 +224,15 @@ public sealed partial class CoreRuleEngine
             || state.PendingEffectPlay is not null || state.TriggerQueue.Any(IsImmediateTrigger)) return result;
         // Confirm pending items in insertion order, regardless of which rule family
         // supplies their choices or costs (CN 337.1.b).
-        var item = state.StackItems.FirstOrDefault(NeedsTriggerConfirmation);
+        var item = state.DeferredDeckPlay is null
+            ? state.StackItems.FirstOrDefault(NeedsTriggerConfirmation)
+            : state.StackItems.FirstOrDefault(i => i.DeckPlayPendingCard is not null || NeedsTriggerConfirmation(i));
+        if (item?.DeckPlayPendingCard is not null && state.DeferredDeckPlay is { Play: var play })
+        {
+            state = state with { PendingEffectPlay = play, DeferredDeckPlay = null, ActivePlayerId = play.PlayerId,
+                PriorityPlayerId = null, PassedPriorityPlayerIds = [] };
+            return result with { State = state, Snapshots = ResolutionResult.BuildSnapshots(state), Prompts = BuildCorePrompts(state) };
+        }
         if (item is null) return result;
         if (item.FieldContext?.Kind == BattlefieldFirstEntryMoveKind && item.TargetGenerations is null)
             return PrepareBattlefieldUnitPlayTarget(result, item);
