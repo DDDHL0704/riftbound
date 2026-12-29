@@ -284,8 +284,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         continue;
       }
       const p = e.payload ?? {};
-      // The table goes back to before the assembly, which on its own looks like nothing was done.
-      if (e.kind === "ASSEMBLY_CANCELLED" && p.playerId === meId) client.toast(e.description, "info");
+      // The table goes back to before the assembly or the play, which on its own looks like nothing was done.
+      if ((e.kind === "ASSEMBLY_CANCELLED" || e.kind === "AMBUSH_CANCELLED") && p.playerId === meId) client.toast(e.description, "info");
       const count = Number(p.setAsideCount) || 0;
       if (e.kind !== "MULLIGAN_COMPLETED" || p.playerId === meId || !count) continue;
       const size = opp?.zones.handHidden ?? count;
