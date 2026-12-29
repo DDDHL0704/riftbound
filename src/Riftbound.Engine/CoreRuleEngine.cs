@@ -28963,9 +28963,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private static void AddBurnoutEvents(List<GameEvent> events, MatchState state, string player,
         BurnoutResult burnout, int index, string? message = null)
     {
-        events.Add(new("BURNOUT_APPLIED", message ?? $"{player} 执行燃尽", new Dictionary<string, object?> {
+        events.Add(WithRecycledCardBoons(new("BURNOUT_APPLIED", message ?? $"{player} 执行燃尽", new Dictionary<string, object?> {
             ["playerId"] = player, ["scoredPlayerId"] = burnout.ScoredPlayerId,
-            ["scoredPlayerScore"] = burnout.ScoredPlayerScore, ["burnoutIndex"] = index }));
+            ["scoredPlayerScore"] = burnout.ScoredPlayerScore, ["burnoutIndex"] = index }), burnout.RecycledCardBoons));
         // CN 432.3.b: use the prevention recorded for this attempt, not the current field.
         if (burnout.PreventingPointSources.Count > 0)
             events.Add(PointGainPreventedEvent(state, burnout.ScoredPlayerId, 1, "BURNOUT", null, burnout.PreventingPointSources));
@@ -29702,6 +29702,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 break;
             }
 
+            CapturedRecycleBoon[] boons = [];
             if (graveyard.Count > 0)
             {
                 var recyclableCards = graveyard
@@ -29717,6 +29718,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 }
 
                 mainDeck.AddRange(recycledCards);
+                // CN 432.2.b: capture the whole batch before the original instruction removes the top card.
+                boons = RecycledCardBoonSources(playerId, recycledCards, state.CardObjects, state.PlayerZones, state.CardObjects);
                 var recycledCardIds = recycledCards.ToHashSet(StringComparer.Ordinal);
                 graveyard.RemoveAll(objectId => recycledCardIds.Contains(objectId));
             }
@@ -29727,7 +29730,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 ? [] : PointGainPreventingSources(state, opponentId);
             if (preventing.Length == 0)
                 playerScores[opponentId] = playerScores.TryGetValue(opponentId, out var score) ? score + 1 : 1;
-            burnouts.Add(new BurnoutResult(opponentId, playerScores[opponentId]) { PreventingPointSources = preventing });
+            burnouts.Add(new BurnoutResult(opponentId, playerScores[opponentId]) { PreventingPointSources = preventing, RecycledCardBoons = boons });
             // CN 432.2.d completes the first replacement's remaining draw.
             // Only a subsequent burnout in this same draw instruction can win
             // immediately, without reaching its ordinary cleanup boundary.
@@ -30039,6 +30042,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         int ScoredPlayerScore)
     {
         public IReadOnlyList<string> PreventingPointSources { get; init; } = [];
+        public CapturedRecycleBoon[] RecycledCardBoons { get; init; } = [];
     }
 
     private sealed record DamageApplicationResult(

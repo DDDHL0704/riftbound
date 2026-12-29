@@ -61,6 +61,8 @@ public sealed partial class CoreRuleEngine
 
     private static ResolutionResult PublishPendingTriggers(ResolutionResult result)
     {
+        // 自动步骤也可能回收。普通命令在衍生物消失前已取走来源，这里只消费尚未处理的事件。
+        result = QueueRecycledCardBoons(result);
         var state = result.State;
         if (!result.Accepted || state.Status != MatchStatuses.InProgress
             || HasObservedConfirmationBeforeTriggers(state)

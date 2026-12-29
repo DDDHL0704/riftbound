@@ -98,13 +98,9 @@ public sealed partial class CoreRuleEngine
 
     private static StackResolutionResult ResolveTimedBanishPlay(MatchState state, StackItemState item, List<GameEvent> events)
     {
-        var zones = NormalizeZonesForSeats(state); var own = zones[item.ControllerId];
-        if (own.MainDeck.FirstOrDefault() is not { } id || !state.CardObjects.TryGetValue(id, out var card))
-            return NoopStackResolutionResult(state) with { Events = events };
-        var cards = state.CardObjects.ToDictionary();
-        var restored = PrintedCardFactory.TryRestoreOutsidePlay(card, item.ControllerId, out var printed) ? printed : card;
-        cards[id] = restored with { ObjectGeneration = checked(card.ObjectGeneration + 1), IsFaceDown = false };
-        zones[item.ControllerId] = own with { MainDeck = own.MainDeck.Skip(1).ToArray(), Banished = own.Banished.Append(id).ToArray() };
+        var result = BanishDeckTop(state, item.ControllerId, events, out var id);
+        if (id is null) return result;
+        var cards = result.CardObjects;
         var tick = RuleChoices.Value?.CompletionTick ?? state.Tick + 1;
         // "Until your next Ending Phase" ends on entering that phase. A grant
         // earned during the controller's Main Phase therefore ends this turn;
@@ -119,9 +115,8 @@ public sealed partial class CoreRuleEngine
         events.Add(CaptureOwnedBanishObservers(new("CARD_BANISHED", "放逐主牌堆顶牌，直到下一个自己的结束阶段可以正常打出", new Dictionary<string, object?> {
             ["sourceObjectId"] = source, ["targetObjectId"] = id, ["cardNo"] = cards[id].CardNo,
             ["playerId"] = item.ControllerId, ["destinationZone"] = "BANISHED", ["permissionId"] = grant.Id }),
-            zones, cards, item.ControllerId, [id]));
-        return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards,
-            ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, zones), Events = events,
+            result.PlayerZones, cards, item.ControllerId, [id]));
+        return result with {
             TimedBanishPlayGrants = (state.TimedBanishPlayGrants ?? []).Append(grant).ToArray() };
     }
 }

@@ -215,20 +215,58 @@ public sealed class RadRunebladeAnvilTests
         await game.Replay();
     }
 
-    [Fact]
-    public async Task AnEmptyDeckDoesNotInventAPermissionOrBurnOut()
+    internal static MatchState WithoutMainDeck(MatchState state)
     {
-        var state = Position();
         var deck = state.PlayerZones["P1"].MainDeck.ToHashSet(StringComparer.Ordinal);
-        state = state with { PlayerZones = state.PlayerZones.ToDictionary(p => p.Key,
+        return state with { PlayerZones = state.PlayerZones.ToDictionary(p => p.Key,
             p => p.Key == "P1" ? p.Value with { MainDeck = [] } : p.Value),
             CardObjects = state.CardObjects.Where(p => !deck.Contains(p.Key)).ToDictionary(),
             ObjectLocations = state.ObjectLocations.Where(p => !deck.Contains(p.Key)).ToDictionary() };
-        var game = new Driver(state);
-        await game.Act("P1", new ActivateAbilityCommand("ANVIL", Skill, [])); await game.Top(); await game.Top();
+    }
+
+    [Fact]
+    public async Task BurnoutObservesTheRecycledAnvilEvenWhenItIsImmediatelyBanished()
+    {
+        var game = new Driver(RecycledCardBoonTests.AddKarma(WithoutMainDeck(Position()), "OGN·235/298"));
+        await game.Act("P1", new ActivateAbilityCommand("ANVIL", Skill, []));
+        await game.Top();
+        await game.Top();
+        AssertGrant(game.State, "P1", "ANVIL");
+        Assert.Empty(game.State.PlayerZones["P1"].MainDeck);
+        Assert.Equal(1, Assert.Single(game.State.StackItems).FieldContext!.RecycledBoon!.CardCount);
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal("KARMA", choice.SourceObjectId);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["ALLY"]));
+        await game.Top();
+        Assert.Equal(1, game.State.CardObjects["ALLY"].BoonCount);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
+    public async Task DirectBanishRecyclesTheDestroyedAnvilAndGrantsItsNewObject()
+    {
+        var game = new Driver(WithoutMainDeck(Position()));
+        await game.Act("P1", new ActivateAbilityCommand("ANVIL", Skill, [])); await game.Top();
+        var generation = game.State.CardObjects["ANVIL"].ObjectGeneration;
+        await game.Top();
+        Assert.Single(game.Events(), e => e.Event.Kind == "BURNOUT_APPLIED");
+        Assert.Equal(1, game.State.PlayerScores["P2"]);
+        AssertGrant(game.State, "P1", "ANVIL");
+        Assert.Equal(generation + 2, game.State.CardObjects["ANVIL"].ObjectGeneration);
+        Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "CARD_DRAWN");
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
+    public async Task DirectBanishRepeatsBurnoutToVictoryWhenNeitherPileHasACard()
+    {
+        var game = new Driver(WithoutMainDeck(Position("HAND")));
+        await game.Act("P1", new PlayCardCommand("ANVIL", Anvil, [], Destination: "BASE"));
+        await game.Top();
+        Assert.Equal("P2", game.State.WinnerPlayerId);
+        Assert.Equal(8, game.Events().Count(e => e.Event.Kind == "BURNOUT_APPLIED"));
         Assert.Empty(game.State.TimedBanishPlayGrants ?? []);
-        Assert.Equal(0, game.State.PlayerScores.GetValueOrDefault("P2"));
-        await game.Replay();
+        await game.ColdCheckpoint();
     }
 
     [Fact]

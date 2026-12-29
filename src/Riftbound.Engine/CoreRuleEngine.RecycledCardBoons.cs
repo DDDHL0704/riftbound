@@ -27,12 +27,19 @@ public sealed partial class CoreRuleEngine
     {
         if (ev.Kind != "CARDS_RECYCLED" || ev.Payload.GetValueOrDefault("playerId") is not string player
             || !zones.TryGetValue(player, out var own)) return ev;
-        var count = (recycledIds ?? PayloadStringValues(ev, "cardIds")).Distinct(StringComparer.Ordinal).Count(id =>
-            own.MainDeck.Contains(id) && cards.TryGetValue(id, out var card) && card.OwnerId == player
-                && !card.Tags.Contains(CardObjectTags.RuneCard) && !IsTokenObject(card));
-        if (count == 0) return ev;
         sourceZones ??= zones; sourceCards ??= cards;
-        var sources = sourceCards.Values.Where(c => !c.IsFaceDown && c.Tags.Contains(CardObjectTags.UnitCard)
+        var ids = (recycledIds ?? PayloadStringValues(ev, "cardIds")).Where(id => own.MainDeck.Contains(id));
+        return WithRecycledCardBoons(ev, RecycledCardBoonSources(player, ids, cards, sourceZones, sourceCards));
+    }
+
+    private static CapturedRecycleBoon[] RecycledCardBoonSources(string player, IEnumerable<string> ids,
+        IReadOnlyDictionary<string, CardObjectState> cards, IReadOnlyDictionary<string, PlayerZones> sourceZones,
+        IReadOnlyDictionary<string, CardObjectState> sourceCards)
+    {
+        var count = ids.Distinct(StringComparer.Ordinal).Count(id => cards.TryGetValue(id, out var card)
+            && card.OwnerId == player && !card.Tags.Contains(CardObjectTags.RuneCard) && !IsTokenObject(card));
+        if (count == 0) return [];
+        return sourceCards.Values.Where(c => !c.IsFaceDown && c.Tags.Contains(CardObjectTags.UnitCard)
             && c.ControllerId == player && IsObjectOnField(sourceZones, c.ObjectId))
             .OrderBy(c => c.ObjectId, StringComparer.Ordinal)
             .SelectMany(c => AttachedRuleTextRules.Instances(sourceZones, sourceCards, c).Where(i => HasRecycledCardBoon(i.CardNo))
@@ -40,18 +47,23 @@ public sealed partial class CoreRuleEngine
                     new(i.CardNo, "RECYCLE_BOON", c.ObjectGeneration) { Origin = i.Origin,
                         SourceTokenFactoryCardNo = c.TokenFactoryCardNo,
                         RecycledBoon = new(player, count, 0, c.CopyFaceTransitions?.Count ?? 0) }))).ToArray();
+    }
+
+    private static GameEvent WithRecycledCardBoons(GameEvent ev, CapturedRecycleBoon[] sources)
+    {
         return sources.Length == 0 ? ev : ev with { Payload = new Dictionary<string, object?>(ev.Payload) {
             ["recycledCardBoonSources"] = sources } };
     }
 
     private static ResolutionResult QueueRecycledCardBoons(ResolutionResult result)
     {
-        if (!result.Accepted) return result;
+        if (!result.Accepted || !result.Events.Any(e => e.Payload.ContainsKey("recycledCardBoonSources"))) return result;
         var queue = result.State.TriggerQueue.ToList(); var events = new List<GameEvent>();
         foreach (var (ev, index) in result.Events.Select((e, i) => (e, i)))
         {
             events.Add(ev with { Payload = ev.Payload.Where(p => p.Key != "recycledCardBoonSources").ToDictionary(p => p.Key, p => p.Value) });
             if (ev.Payload.GetValueOrDefault("recycledCardBoonSources") is not CapturedRecycleBoon[] sources) continue;
+            if (ev.Kind == "BURNOUT_APPLIED" && result.State.Status == MatchStatuses.Finished) continue;
             foreach (var (source, ordinal) in sources.Select((s, i) => (s, i)))
             {
                 var trigger = new TriggerQueueItemState($"recycle-boon-{result.State.Tick}-{index}-{ordinal}",
@@ -60,7 +72,7 @@ public sealed partial class CoreRuleEngine
                 queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
             }
         }
-        if (queue.Count == result.State.TriggerQueue.Count) return result;
+        if (queue.Count == result.State.TriggerQueue.Count) return result with { Events = events };
         var state = result.State with { TriggerQueue = queue };
         return result with { State = state, Events = events, Snapshots = ResolutionResult.BuildSnapshots(state), Prompts = BuildCorePrompts(state) };
     }
