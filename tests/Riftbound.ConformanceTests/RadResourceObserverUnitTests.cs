@@ -455,6 +455,73 @@ public sealed class RadResourceObserverUnitTests
     }
 
     [Fact]
+    public async Task GrantedFlowDiscountsTheGraveyardTriggerWithoutPayingTheFlowCost()
+    {
+        const string spell = "RAD·010/167";
+        var initial = KennenConquestFlowTests.Position(spellNo: spell);
+        initial = RadGearTestPosition.Put(initial, "STARGAZER", "VEN·098", "P1", "BASE");
+        initial = RadGearTestPosition.Put(initial, "HELM", "VEN·045", "P2", "BASE");
+        initial = RadGearTestPosition.Put(initial, "HIGH", "OGN·088/298", "P1", "HAND");
+        var game = new Driver(initial);
+        await KennenConquestFlowTests.Conquer(game);
+        await KennenConquestFlowTests.Choose(game, "SPELL");
+        await game.Top();
+        await game.Act("P1", new PlayCardCommand("HIGH", "OGN·088/298", []));
+        var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
+        await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
+        await game.Top();
+        await game.ColdCheckpoint();
+        var play = new PlayCardCommand("SPELL", spell, ["UNIT"]);
+        var quote = new CoreRuleEngine().PreviewPlayCard(game.State, "P1", PlayCostPreviewTests.Request(game.State, play));
+        Assert.True(quote.CanPay, quote.Message);
+        Assert.Equal(1, quote.Cost!.Mana);
+        var before = game.State.RunePools["P1"];
+        await game.Act("P1", play);
+        Assert.Equal(before.Mana - 1, game.State.RunePools["P1"].Mana);
+        Assert.Equal(before.TotalPower - 2, game.State.RunePools["P1"].TotalPower);
+        Assert.Null(Assert.Single(game.State.StackItems).FlowPlay);
+        await game.Top();
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task BanishingBeforeConfirmationDismissesTheUnconfirmedTrigger()
+    {
+        var state = OfficialHoldSequenceTests.AddLegend(RepairerPosition("OGN·088/298"), "RAD·143/167");
+        var game = new Driver(state);
+        await game.Act("P1", new PlayCardCommand("HIGH", "OGN·088/298", []));
+        Assert.NotNull(game.State.PendingPayment);
+        await game.Act("P1", new LegendActCommand("LEGEND", LegendActionAbilityCatalog.MordekaiserLegendAbilityId,
+            [], ["BANISH_GRAVEYARD_CARD:UNIT"]));
+        Assert.Null(game.State.PendingPayment);
+        Assert.Empty(game.State.StackItems);
+        Assert.Contains("UNIT", game.State.PlayerZones["P1"].Banished);
+        Assert.Equal(1, game.State.RunePools["P1"].UnitOrEquipmentPlayOnlyPower);
+        Assert.DoesNotContain(CommandTypes.PayCost, game.PromptFor("P1").EnabledActions());
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
+    public async Task ResumedLegacyConfirmationRejectsAnUnneededRuneRecycle()
+    {
+        var initial = TriggerPowerRecyclePaymentTests.Runes(RepairerPosition("OGN·088/298"), ("YELLOW", RuneTrait.Yellow, true));
+        var first = new Driver(TriggerPowerRecyclePaymentTests.Pool(initial, new(20, 0, new Dictionary<string, int> { [RuneTrait.Blue] = 1 })));
+        await first.Act("P1", new PlayCardCommand("HIGH", "OGN·088/298", []));
+        var payment = Assert.IsType<PendingPaymentState>(first.State.PendingPayment);
+        // The old version saved the printed yellow pip on the still-unpaid trigger.
+        var saved = first.State with { PendingPayment = payment with { PowerCostByTrait = new Dictionary<string, int> { [RuneTrait.Yellow] = 1 } } };
+        var game = new Driver(saved);
+        await Reject(game.State, "P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY", "RECYCLE_RUNE:YELLOW"]));
+        await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
+        Assert.Contains("YELLOW", game.State.PlayerZones["P1"].Base);
+        await game.Top();
+        await game.ColdCheckpoint();
+        await game.Act("P1", new PlayCardCommand("UNIT", Repairer, [], OptionalCosts: ["RECYCLE_RUNE:YELLOW"]));
+        Assert.Contains("UNIT", game.State.PlayerZones["P1"].Base);
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task BanishingTheOnlySourceForPowerEndsThePendingPlay()
     {
         var state = OfficialHoldSequenceTests.AddLegend(RepairerPosition("OGN·088/298"), "RAD·143/167");
