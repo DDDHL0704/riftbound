@@ -5565,7 +5565,7 @@ public static partial class MatchRecoveryValidator
                 objectId,
                 cardObject.UntilEndOfTurnPowerModifiers,
                 knownObjectIds,
-                errors, authoritativeState);
+                errors, authoritativeState, departedTokens);
         }
 
         foreach (var (objectId, location) in authoritativeState.ObjectLocations
@@ -5740,16 +5740,15 @@ public static partial class MatchRecoveryValidator
         }
     }
 
-    // 383.3：链上的技能保留已离场的来源身份，不能因此把来源加回可选物体。
+    // 383.3：技能可保留已离场的来源，但存档里的离场记录本身不能证明指示物曾存在。
     private static bool KnownSkillSource(MatchState? state, IReadOnlySet<string>? known, string? id,
-        IReadOnlySet<string>? departedTokens = null, string? cardNo = null)
-        => id is not null && (known?.Contains(id) == true || departedTokens?.Contains(id) == true
-            || state?.Departure(id, null) is not null
+        IReadOnlySet<string> departedTokens, string? cardNo = null)
+        => id is not null && (known?.Contains(id) == true || departedTokens.Contains(id)
             || state is not null && CoreRuleEngine.IsDepartedBoundLegendSource(state, id, cardNo));
 
-    private static bool HistoricalModifierSource(MatchState state, string id, string? cardNo)
-        => cardNo is not null && KnownSkillSource(state, null, id, cardNo: cardNo)
-            && (state.Departure(id, null) is null || state.WasUnitToken(id, cardNo));
+    private static bool HistoricalModifierSource(MatchState state, string id, string? cardNo, IReadOnlySet<string> departedTokens)
+        => cardNo is not null && KnownSkillSource(state, null, id, departedTokens, cardNo)
+            && (!departedTokens.Contains(id) || state.WasUnitToken(id, cardNo));
 
     private static void ValidateAuthoritativeStateStackItemObjectReferences(
         IReadOnlyList<StackItemState>? stackItems,
@@ -5865,7 +5864,7 @@ public static partial class MatchRecoveryValidator
                 {
                     var live = stackItems.FirstOrDefault(item => item.StackItemId == binding.Key);
                     if (declaredStackTargets?.Contains(binding.Key) != true
-                        || !KnownSkillSource(authoritativeState, knownObjectIds, binding.Value, cardNo: live?.CardNo)
+                        || !KnownSkillSource(authoritativeState, knownObjectIds, binding.Value, departedTokens, live?.CardNo)
                         || live is not null && live.SourceObjectId != binding.Value)
                         errors.Add("invalid captured stack target identity");
                 }
@@ -5899,7 +5898,7 @@ public static partial class MatchRecoveryValidator
         string objectId,
         IReadOnlyList<PowerModifierLedgerEntry>? powerModifiers,
         IReadOnlySet<string> knownObjectIds,
-        List<string> errors, MatchState authoritativeState)
+        List<string> errors, MatchState authoritativeState, IReadOnlySet<string> departedTokens)
     {
         if (powerModifiers is null)
         {
@@ -5923,7 +5922,7 @@ public static partial class MatchRecoveryValidator
             }
 
             if (modifier.Duration == "UNTIL_END_OF_TURN"
-                && HistoricalModifierSource(authoritativeState, sourceObjectId, modifier.SourceCardNo)) continue;
+                && HistoricalModifierSource(authoritativeState, sourceObjectId, modifier.SourceCardNo, departedTokens)) continue;
 
             var modifierLabel = string.IsNullOrWhiteSpace(modifier.EffectId)
                 ? "<unknown>"
