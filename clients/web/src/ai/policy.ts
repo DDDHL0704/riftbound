@@ -1,12 +1,12 @@
 import { buildCommand, enabledCandidate, initialSelection, objectActions, type ObjectAction, type Selection } from "../game/actions";
-import { nextStep } from "../game/cardSteps";
+import { goesWith, nextStep } from "../game/cardSteps";
 import { cardInfo } from "../game/cards";
 import { fillByIndex, suggestCombat, suggestEffect } from "../game/decisions";
 import { boonCountOf, isStunned } from "../game/fieldMight";
 import { onlyGains, wayOut } from "../game/ruleChoice";
 import type { Candidate, CardInfo, Choice, GameEvent, GameObject, PlayCostQuote, Prompt, SelectionStep, Snapshot } from "../game/types";
 import { duePayment, payCommand } from "../ui/table/payment";
-import { asPaid, chosenTargets, lacksPower, placeFiltered, priced, targetOptions, withOwnPower, type Pick } from "../ui/table/pick";
+import { asPaid, chosenTargets, lacksPower, placeFiltered, priced, targetOptions, withOptionPayment, withOwnPower, type Pick } from "../ui/table/pick";
 
 /*
  * The practice opponent's choices. It only ever answers the prompt the server sent it, with
@@ -333,7 +333,7 @@ function ranked(ctx: Ctx, wanted: (cmdType: string) => boolean, bare = false): R
       const pick = fill(() => true);
       if (!pick) continue;
       const { sel } = pick;
-      const cmd = buildCommand(action, asPaid(pick));
+      const cmd = buildCommand(action, asPaid(withOptionPayment(pick, ctx.snapshot.players[ctx.me].runePool)));
       if (ctx.undone.has(attemptOf(cmd))) continue;
       out.push({
         value: actionValue(ctx, action, sel),
@@ -565,7 +565,7 @@ function chosenCards(ctx: Ctx, choose: Candidate): string[] {
   const { prompt, objects, level } = ctx;
   const steps = choose.selectionSteps ?? [];
   const ids = [...new Set(steps.flatMap((s) => s.choices.map((c) => c.id)))];
-  const { requiredCount, maxCount, choiceWindow, reason, sourceObjectId } = choose.metadata ?? {};
+  const { requiredCount, maxCount, choiceWindow, reason, sourceObjectId, exclusiveChoiceGroups: groups } = choose.metadata ?? {};
   const min = Number(requiredCount ?? 0);
   const skill = cardInfo(objects[sourceObjectId]?.cardNo)?.effect ?? "";
   if (nextStep(steps, [], objects)) return stepByStep(ctx, steps, skill);
@@ -584,6 +584,13 @@ function chosenCards(ctx: Ctx, choose: Candidate): string[] {
   }
   // 让最多两枚符文变为活跃状态 (黑暗之女 at the end of the turn, 彗): it costs nothing, and the other player's runes may be on offer too.
   if (/_RUNE_TARGETS$/.test(choiceWindow)) return ids.filter((id) => controllerOf(objects[id]) === ctx.me && objects[id].isExhausted).slice(0, Number(maxCount));
+  // 远古巨龙 hits a unit of the other player's at each place, and any damage of its own destroys one: the strongest there
+  // that 法盾 does not make cost power. The server names those at one place.
+  if (groups) {
+    const open = shuffle(ids).filter((id) => !shielded(objects[id]));
+    if (level === "normal") open.sort((a, b) => (objects[b]?.effectivePower ?? 0) - (objects[a]?.effectivePower ?? 0));
+    return open.reduce<string[]>((taken, id) => (goesWith(id, taken, groups) ? [...taken, id] : taken), []);
+  }
   // Another optional pick is worth taking when it gains a card or a rune; anything else is left alone. An optional
   // trigger's confirmation says what it does only in its reason (破败修道院: 弃置一张手牌并召出休眠符文).
   const said = `${prompt.view?.message ?? ""}${prompt.view?.title ?? ""}${choiceWindow === "TRIGGER_OPTIONAL_CONFIRMATION" ? (reason ?? "") : ""}`;

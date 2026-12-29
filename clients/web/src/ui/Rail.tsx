@@ -742,17 +742,18 @@ function ChoicePanel({ choice, objects, onHover, badges, link }: ChoicePanelProp
         {choices.map((c) => {
           const o = objects[c.id];
           const on = picked.includes(c.id);
+          const closed = choice.closed.has(c.id);
           const order = ordered && on ? picked.indexOf(c.id) + 1 : undefined;
           // A privately viewed card (e.g. the top of the deck) is not on the table; its label names it.
           const cardNo = o ? undefined : choiceCardNo(c.label, c.id);
           return o || cardNo ? (
-            <span key={c.id} className={`choices__slot${on ? " is-picked" : ""}`} data-order={order} data-link-id={o ? c.id : undefined}>
+            <span key={c.id} className={`choices__slot${on ? " is-picked" : ""}${closed ? " choices__slot--seen" : ""}`} data-order={order} data-link-id={o ? c.id : undefined}>
               <Card
                 object={o}
                 cardNo={cardNo}
                 size="board"
-                marks={[on ? "selected" : "legal", linked(c.id) ? "linked" : null]}
-                onClick={() => toggle(c.id)}
+                marks={[on ? "selected" : closed ? null : "legal", linked(c.id) ? "linked" : null]}
+                onClick={closed ? undefined : () => toggle(c.id)}
                 onHover={onHover}
                 title={c.reason ?? undefined}
                 badge={badges?.get(c.id)}
