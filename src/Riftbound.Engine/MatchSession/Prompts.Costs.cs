@@ -1552,10 +1552,6 @@ internal static partial class ActionPromptBuilder
     {
         if (CoreRuleEngine.GraveyardPlayConfirmationCard(state, payment) is not null)
             return [new("PAY", "确认打出", payment.Reason), new("DECLINE", "放弃此效果")];
-        if (payment.PaymentWindow == CoreRuleEngine.TriggerTargetCostWindow)
-            return [new("PAY", payment.ManaCost > 0 ? $"支付 {payment.ManaCost} 法力 + {payment.PowerCost} 符能"
-                : $"支付 {payment.PowerCost} 符能"), ..CoreRuleEngine.OrdinaryWardChoices(state, payment),
-                new("DECLINE", "放弃此效果")];
         return PendingPaymentSpendChoiceIds(payment)
             .Select(choiceId => choiceId.StartsWith(CoreRuleEngine.ReturnLocalUnitPaymentPrefix, StringComparison.Ordinal)
                 ? ReturnLocalUnitPaymentChoiceDto(state, payment, choiceId)

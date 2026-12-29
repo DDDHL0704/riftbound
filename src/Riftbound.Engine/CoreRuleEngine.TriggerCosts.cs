@@ -213,12 +213,12 @@ public sealed partial class CoreRuleEngine
 
     private static long TriggerCostSourceGeneration(StackItemState item)
         => HasLastBreathSourceRecycleCost(item) ? item.LastBreathRuneCall!.Source.Generation + 1
-            : TriggerSourceGeneration(item)!.Value;
+            : item.FieldContext?.SourceGeneration ?? OtherTriggerSourceGeneration(item)!.Value;
 
-    private static long? TriggerSourceGeneration(StackItemState item)
+    private static long? OtherTriggerSourceGeneration(StackItemState item)
         => item.BattlefieldConquest?.Source.Generation ?? item.BattlefieldConquestDiscardDraw?.Source.Generation
             ?? item.BattlefieldConquestConsumeBoon?.Source.Generation ?? item.UnitConquestReturn?.Source.Generation
-            ?? item.FieldContext?.SourceGeneration ?? item.RecastContext?.SourceGeneration
+            ?? item.RecastContext?.SourceGeneration
             ?? item.MovementObserver?.SourceGeneration ?? item.DeathObserver?.SourceGeneration
             ?? item.UnitEvent?.SourceGeneration ?? item.PermanentPlaySource?.Generation
             ?? item.GraveyardPlay?.Source.Generation ?? item.CreatedTokenReady?.Source.Generation
@@ -669,11 +669,11 @@ public sealed partial class CoreRuleEngine
         // CN 359.3.f.3、383.3.a、809.1.d：法盾由触发技能支付，来源离场后仍按触发时那一代的类型判断。
         var id = item.SourceObjectId;
         var departure = state.Departure(id, null);
-        var generation = TriggerSourceGeneration(item) ?? departure?.Generation
+        var field = item.FieldContext;
+        var generation = field?.SourceGeneration ?? OtherTriggerSourceGeneration(item) ?? departure?.Generation
             ?? state.CardObjects.GetValueOrDefault(id)?.ObjectGeneration;
         if (generation is not { } source) return PowerPaymentPurpose.Other;
 
-        var field = item.FieldContext;
         var tick = item.UnitEvent?.CapturedTick ?? item.LastBreathBattlefieldDamage?.CreatedAtTick
             ?? item.StandbyObserver?.Unit?.CapturedTick ?? item.EmpowerInteraction?.CapturedTick
             ?? item.ReadyObjectTrigger?.CapturedTick ?? item.HighCostPlayObserver?.CapturedTick

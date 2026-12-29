@@ -58,17 +58,13 @@ public sealed partial class CoreRuleEngine
                 state.PlayerExperience.GetValueOrDefault(payment.PlayerId), state).Accepted;
     }
 
-    // 旧命令可以回收符文付清整笔法盾，保留这条不用装备专用符能的路线。
-    private static RunePool RecyclingPool(MatchState state, PendingPaymentState payment, PaymentCostRules.PaymentPlan plan)
-        => payment.PaymentWindow == TriggerTargetCostWindow && plan.PowerPurpose == PowerPaymentPurpose.Equipment
-            ? state.RunePools.GetValueOrDefault(payment.PlayerId, RunePool.Empty)
-            : UsablePool(state, payment, plan);
-
     private static bool CanRecycleForPayment(MatchState state, PendingPaymentState payment, int count)
     {
         var plan = PendingPaymentPlan(state, payment);
         return count <= PowerShortfall(plan, UsablePool(state, payment, plan))
-            || count == PowerShortfall(plan, RecyclingPool(state, payment, plan));
+            // 保留旧命令回收符文付清整笔法盾的路径，面板只列默认付法所缺的符文。
+            || payment.PaymentWindow == TriggerTargetCostWindow && plan.PowerPurpose == PowerPaymentPurpose.Equipment
+                && count == PowerShortfall(plan, state.RunePools.GetValueOrDefault(payment.PlayerId, RunePool.Empty));
     }
 
     // CN 445.2.c, 430.3: the runes that bring such a payment closer when recycled, so none of another color for a colored
@@ -78,7 +74,7 @@ public sealed partial class CoreRuleEngine
     {
         if (payment.PaymentWindow == RuleChoiceWindow) return [];
         var plan = PendingPaymentPlan(state, payment);
-        var pool = RecyclingPool(state, payment, plan);
+        var pool = UsablePool(state, payment, plan);
         string Rune(string action) => action[RecycleRunePaymentOptionalCostPrefix.Length..];
         RunePool With(string action) => ApplyRecycleRunePaymentToPool(pool, state.CardObjects, [Rune(action)]);
         bool Helps(string action) => PowerShortfall(plan, With(action)) < PowerShortfall(plan, pool);
@@ -90,65 +86,9 @@ public sealed partial class CoreRuleEngine
             pool = With(action);
             together.Add(action);
         }
-        // 回收数量只能补齐实际缺口，或补齐不用装备符能时的缺口。
         if (payment.PaymentWindow == TriggerTargetCostWindow && plan.PowerPurpose == PowerPaymentPurpose.Equipment
-            && PowerShortfall(plan, pool) > 0)
-        {
-            var missing = PowerShortfall(plan, UsablePool(state, payment, plan));
-            if (missing == 0 || together.Count < missing) return [];
-        }
+            && PowerShortfall(plan, pool) > 0) return [];
         return together.Concat(useful.Except(together)).ToArray();
-    }
-
-    // The panel supplies the minimum recycles with PAY. Offer the full ordinary payment as a separate answer.
-    private const string OrdinaryWardPrefix = "PAY:WARD:";
-    internal static IEnumerable<ActionPromptChoiceDto> OrdinaryWardChoices(MatchState state, PendingPaymentState payment)
-    {
-        if (payment.PaymentWindow != TriggerTargetCostWindow) yield break;
-        var plan = PendingPaymentPlan(state, payment);
-        if (plan.PowerPurpose != PowerPaymentPurpose.Equipment) yield break;
-        var ordinary = PowerShortfall(plan, RecyclingPool(state, payment, plan));
-        var required = PowerShortfall(plan, UsablePool(state, payment, plan));
-        if (ordinary <= required) yield break;
-        var runes = PendingPowerRecycles(state, payment)
-            .Select(a => a[RecycleRunePaymentOptionalCostPrefix.Length..]).ToArray();
-        if (runes.Length < ordinary) yield break;
-
-        if (required > 0)
-        {
-            // The payer can change which runes cover the minimum. Never recycle those a second time.
-            yield return new(OrdinaryWardPrefix + "REST", $"再回收 {ordinary - required} 枚未选符文，保留装备专用符能（顺序：{string.Join("、", runes)}）",
-                ObjectIds: runes);
-            yield break;
-        }
-        foreach (var ids in Groups(0, ordinary))
-            yield return new(OrdinaryWardPrefix + "RUNES:" + string.Join(",", ids.Select(Uri.EscapeDataString)),
-                $"回收 {string.Join("、", ids)} 支付，保留装备专用符能", ObjectIds: ids);
-
-        IEnumerable<string[]> Groups(int start, int count)
-        {
-            if (count == 0) { yield return []; yield break; }
-            for (var i = start; i <= runes.Length - count; i++)
-                foreach (var tail in Groups(i + 1, count - 1))
-                    yield return [runes[i], ..tail];
-        }
-    }
-
-    private static ResolutionResult ResolveOrdinaryWardPayment(MatchState state, PlayerIntent intent,
-        PendingPaymentState payment, string[] choices, int rawCount)
-    {
-        var option = OrdinaryWardChoices(state, payment).FirstOrDefault(c => choices.Contains(c.Id));
-        var selected = choices.Where(IsRecycleRunePaymentResourceActionId).ToArray();
-        var taps = choices.Where(IsTapRunePaymentResourceActionId).ToArray();
-        if (option is null || selected.Length + taps.Length + 1 != rawCount
-            || selected.Length != PendingPaymentShortfall(state, payment).Power)
-            return RejectWithCorePrompts(state, "请选择本次可用的法盾付款方式。", ErrorCodes.InvalidTarget);
-        var plan = PendingPaymentPlan(state, payment);
-        var count = PowerShortfall(plan, RecyclingPool(state, payment, plan));
-        var extra = option.ObjectIds!.Select(id => RecycleRunePaymentOptionalCostPrefix + id)
-            .Except(selected).Take(count - selected.Length);
-        string[] actions = [..taps, "PAY", ..selected, ..extra];
-        return ResolvePendingPayCostWithRuneResources(state, intent, payment, actions, actions.Length);
     }
 
     // Every view of a pending payment offers these resource actions: prompts, snapshots and the spectator check.
