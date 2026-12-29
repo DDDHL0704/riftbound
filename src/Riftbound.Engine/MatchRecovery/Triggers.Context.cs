@@ -189,6 +189,14 @@ public static partial class MatchRecoveryValidator
             $"spectator replay frame timing trigger queue count {spectatorCount} does not match authoritative state trigger queue count {authoritativeCount}; {FormatExpectedActualForRecovery(authoritativeCount, spectatorCount)}");
     }
 
+    // CN 393：来源回到手牌后仍要公开已产生的延迟技能，但不公开来源编号。
+    private static bool HasValidatedPublicTurnUnitPlayEffect(MatchState? state, string? triggerId, string? effect)
+        => state is not null && effect == CoreRuleEngine.TurnUnitPlayBoonEffect
+            && state.TriggerQueue.Any(item => item.TriggerId == triggerId && item.EffectKind == effect
+                && (item.TurnUnitPlayDraw is { } draw
+                    ? CoreRuleEngine.ValidTurnUnitPlayDraw(state, draw, effect, item.SourceObjectId, item.ControllerId, item.SourceCardNo)
+                    : CoreRuleEngine.ValidTurnUnitPlayBoon(state, item.TurnUnitPlayBoon, effect, item.SourceObjectId, item.ControllerId, item.SourceCardNo)));
+
     private static void ValidateTriggerQueueSourceRedactionConsistency(
         string payloadLabel,
         string? sourceObjectId,
