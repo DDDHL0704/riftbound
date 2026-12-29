@@ -4693,8 +4693,14 @@ internal static partial class ActionPromptBuilder
         extra += echoes.Sum(cost => Math.Max(0, cost.Mana - reduction));
         var mana = CoreRuleEngine.CalculatePlayManaCost(state, playerId, behavior, extra, sourceObjectId: sourceObjectId,
             destination: PromptPlayManaDestination(state, playerId, behavior, mostExpensiveDestination: true)).Total;
+        // 822.1.b：同一张单位回基地免费，伏击到战场却可能需要支付反应牌增费。
+        var reaction = CoreRuleEngine.BattlefieldReactionPowerIncrease(state, playerId, behavior);
+        if (state.PendingEffectPlay is not null && behavior.PlaysSourceToBaseAsUnit && AmbushInteractionSpecRules.HasAmbush(behavior.CardNo))
+            foreach (var destination in CoreRuleEngine.EffectPlayDestinations(state, playerId, behavior))
+                reaction = Math.Max(reaction, CoreRuleEngine.BattlefieldReactionPowerIncrease(state, playerId,
+                    CoreRuleEngine.AmbushTimingBehavior(state, playerId, behavior, destination)));
         var power = (long)PrintedPowerCostRules.ForPlay(behavior).Amount + CoreRuleEngine.SourceReplayPowerCost(state, playerId)
-            + CoreRuleEngine.BattlefieldReactionPowerIncrease(state, playerId, behavior)
+            + reaction
             + CoreRuleEngine.OpponentSpellCostIncreases(state, playerId, behavior).Power
             + CoreRuleEngine.BattlefieldUnitPlayGrants(state, playerId, behavior).Sum(grant => grant.Ability.Amount)
             + behavior.HasteReadyPowerCost + behavior.SourceDrawAdditionalPowerCost + behavior.SourceReadyAdditionalPowerCost
@@ -4702,7 +4708,7 @@ internal static partial class ActionPromptBuilder
             + behavior.TargetEffectAdditionalPowerCost + (targets?.MaximumWard ?? 0) * (1L + echoes.Count)
             + echoes.Sum(cost => cost.GenericPower + cost.TypedPower.Values.Sum()
                 + (cost.PrintedCardNo is { } card ? PrintedPowerCostRules.ForCard(card).Amount : 0));
-        return (mana, behavior.DamageAmountFromOptionalPowerCost ? int.MaxValue : power);
+        return (mana, behavior.DamageAmountFromOptionalPowerCost || behavior.MayPayAnyAdditionalPower ? int.MaxValue : power);
     }
 
     private static int PromptLuxSpellOnlyGeneratedMana(

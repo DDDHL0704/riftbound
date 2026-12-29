@@ -14,7 +14,7 @@ public sealed partial class CoreRuleEngine
     private static bool TargetsIgnoreSpellshield(MatchState state, IReadOnlyList<string> targets)
         => targets.Any(id => TargetIgnoresSpellshield(state, id));
 
-    private static bool TargetIgnoresSpellshield(MatchState state, string targetId)
+    internal static bool TargetIgnoresSpellshield(MatchState state, string targetId)
         => BattlefieldLocalRules.HasAbilityKind(BattlefieldLocalRules.AtObject(state, targetId),
             StaticAbilityKinds.BattlefieldIgnoreSpellshield);
 

@@ -26,6 +26,26 @@ public sealed class WardSelectionTests(Xunit.Abstractions.ITestOutputHelper outp
         return Assert.Single(JsonSerializer.SerializeToElement(play.Metadata!["sourceRequirements"], JsonSerializerOptions.Web).EnumerateArray());
     }
 
+    [Fact]
+    public async Task PerfectFinaleCanWaiveBaseWardWithADifferentBattlefieldMode()
+    {
+        const string card = "UNL-182/219", first = "BASE_UNIT_DAMAGE_3", second = "BATTLEFIELD_UNIT_DAMAGE_2";
+        var game = Open(card, 5, 0, true);
+        var rows = CommonCostTests.Requirements(game, CommandTypes.PlayCard).ToArray();
+        JsonElement Mode(string mode) => JsonSerializer.SerializeToElement(
+            Assert.Single(rows, row => Equals(row["mode"], mode)), JsonSerializerOptions.Web);
+        Offers(Mode(first), 0, "ENEMY");
+        Offers(Mode(second), 0, "ALLY");
+        Assert.Contains(Mode(first).GetProperty("optionalCostChoices").EnumerateArray(),
+            c => c.GetProperty("id").GetString() == "ECHO");
+        await game.PlayQuoted("P1", new("SPELL", card, ["ENEMY"], Mode: first,
+            OptionalCosts: ["ECHO"], RepeatChoices: [new(second, ["ALLY"])]));
+        Assert.Equal(0, game.State.RunePools["P1"].Mana);
+        Assert.Equal(0, Assert.Single(game.Events(), e => e.Event.Kind == "COST_PAID").Event.Payload["spellshieldTaxPower"]);
+        await game.Top();
+        await game.Replay();
+    }
+
     [Theory]
     [InlineData("OGN·248/298", 7, 5)]
     [InlineData("VEN·150", 3, 3)]

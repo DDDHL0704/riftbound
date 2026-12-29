@@ -4,18 +4,35 @@ namespace Riftbound.Engine;
 
 internal static partial class ActionPromptBuilder
 {
-    private static HashSet<string> AffordableTargets(string[] ids,
-        IReadOnlyDictionary<string, (bool IgnoresTax, int Tax)>? ward, bool hasDiscount,
-        Func<IReadOnlyList<string>, int, bool> canPay, bool allowExemption)
+    // 820.2.a、亥宿 FAQ：另一次执行可以选择不同模式，该处目标让整次付款免盾。
+    private static bool OtherModeCanIgnoreWard(MatchState state, string player, CardBehaviorDefinition behavior, string? source)
     {
-        // 820.2.a、亥宿 FAQ：另一次执行也可能免掉整次法盾。
-        var exempt = allowExemption && ward?.Values.Any(cost => cost.IgnoresTax) == true;
+        if (behavior.SpellModes is null && (string.IsNullOrEmpty(behavior.Mode)
+            || !EchoCostRules.SupportsRepeatResolution(behavior) || EchoCostRules.Available(state, player, behavior).Count == 0))
+            return false;
+        foreach (var mode in behavior.SpellModes?.Modes ?? CardBehaviorRegistry.ForCardNo(behavior.CardNo))
+        {
+            if (mode.Mode == behavior.Mode) continue;
+            var count = PromptMaxTargetCount(state, player, mode,
+                PromptTargetCountConditionApplies(state, player, mode, source), source, checkPayment: false);
+            for (var index = 0; index < count; index++)
+                if (PromptTargetChoicesForIndex(state, player, mode, index, source)
+                    .Any(c => CoreRuleEngine.TargetIgnoresSpellshield(state, c.Id))) return true;
+        }
+        return false;
+    }
+
+    private static HashSet<string> AffordableTargets(string[] ids,
+        IReadOnlyDictionary<string, (bool IgnoresTax, int Tax)>? ward, bool exempt,
+        Func<IReadOnlyList<string>, int, bool> canPay, bool priceByTarget)
+    {
+        // 普通出牌下界只随盾费变化。快捷翻开要求实际免费，仍按具体目标核对。
         var byTax = new Dictionary<int, bool>();
         var allowed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var id in ids)
         {
             var tax = exempt ? 0 : ward?[id].Tax ?? 0;
-            if (hasDiscount || !byTax.TryGetValue(tax, out var affordable))
+            if (priceByTarget || !byTax.TryGetValue(tax, out var affordable))
                 byTax[tax] = affordable = canPay([id], tax);
             if (affordable) allowed.Add(id);
         }

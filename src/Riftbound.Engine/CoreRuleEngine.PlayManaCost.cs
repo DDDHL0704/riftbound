@@ -97,6 +97,12 @@ public sealed partial class CoreRuleEngine
             optionalReduction += behavior.TargetTraitsManaReduction;
         var cost = CalculatePlayManaCost(state, playerId, behavior, additionalMana, optionalReduction,
             sourceObjectId: sourceObjectId, destination: destination);
+        return MinimumManaAfterPlayReductions(state, playerId, behavior, cost);
+    }
+
+    private static PlayManaCost MinimumManaAfterPlayReductions(MatchState state, string playerId,
+        CardBehaviorDefinition behavior, PlayManaCost cost)
+    {
         var reduction = Math.Min(cost.Total, AvailableOptionalPlayManaReduction(state, playerId, behavior));
         // An unselected-target prompt is only a lower bound. The final quote
         // chooses one joint mana/power price for the actual target set.

@@ -316,7 +316,9 @@ internal static partial class ActionPromptBuilder
         // 费用只按单个候选的下界过滤。保留位置、顺序等牌面关系，组合实价交给预览。
         if (quote is not null || independent && freeReveal is not null)
         {
-            var allowed = AffordableTargets(possible, ward, hasDiscount, quote ?? freeReveal!, freeReveal is null);
+            var exempt = quote is not null && maximumWard > 0 && (ward!.Values.Any(cost => cost.IgnoresTax)
+                || OtherModeCanIgnoreWard(state, playerId, behavior, sourceObjectId));
+            var allowed = AffordableTargets(possible, ward, exempt, quote ?? freeReveal!, priceByTarget: freeReveal is not null && hasDiscount);
             for (var i = 0; i < choices.Length; i++)
                 choices[i] = choices[i].Where(c => allowed.Contains(c.Id)).ToArray();
         }
@@ -1164,11 +1166,11 @@ internal static partial class ActionPromptBuilder
                 extraMana, extraPower + ward, trait).Count > 0;
 
         var minimumMana = PromptMinimumManaCost(state, playerId, behavior, source, extraMana);
-        if (state.PendingEffectPlay is null && PromptAvailableManaWithLuxSpellOnlyResource(
+        var legends = PlayLegendPayments(state, playerId, behavior, source);
+        if ((state.PendingEffectPlay is null || legends.Count > 0) && PromptAvailableManaWithLuxSpellOnlyResource(
                 state, playerId, behavior, source, requiredMana: minimumMana) < minimumMana) return false;
 
         var pool = state.RunePools.GetValueOrDefault(playerId, RunePool.Empty);
-        var legends = PlayLegendPayments(state, playerId, behavior, source);
         if (ward == 0 && extraPower == 0 && echo is null
             && (legends.Count > 0 || PrintedPowerCostRules.ForPlay(behavior).Amount == 0
                 && CoreRuleEngine.SourceReplayPowerCost(state, playerId) == 0 && !PromptPlayPowerIncreased(state, playerId, behavior)))
@@ -1184,7 +1186,9 @@ internal static partial class ActionPromptBuilder
             => CoreRuleEngine.CanReachPlayPowerCost(state, playerId, behavior, wallet,
                 generic + CoreRuleEngine.SourceReplayPowerCost(state, playerId), typed,
                 echo is null ? null : EchoCostRules.PrintedCosts([echo]), Math.Min(reduction, echoPower));
-        return CanPay(new(PaymentCostRules.PowerPoolForPurpose(pool, CoreRuleEngine.PowerPurposeForPlay(behavior)), resources))
+        // 357.1：若必须用传奇产法力，只能用支付该传奇后剩下的符能支付这张牌。
+        var ordinary = legends.Count == 0 || AbilityAvailableManaWithRuneTaps(state, playerId, pool, ManaPaymentPurpose.PlayUnit) >= minimumMana;
+        return ordinary && CanPay(new(PaymentCostRules.PowerPoolForPurpose(pool, CoreRuleEngine.PowerPurposeForPlay(behavior)), resources))
             || legends.Any(choice => CanPay(RemainingPower(choice, PowerPaymentPurpose.PlayUnit)));
     }
 

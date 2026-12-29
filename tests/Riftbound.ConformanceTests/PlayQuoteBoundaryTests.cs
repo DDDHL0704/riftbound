@@ -44,6 +44,41 @@ public sealed class PlayQuoteBoundaryTests
     }
 
     [Fact]
+    public async Task BeatdownWithoutABoonUsesIreliasTargetDiscount()
+    {
+        const string card = "OGN·146/298";
+        var state = Put(Create(), "I", "SFD·141/221", "P1", "BASE");
+        state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["I"] = state.CardObjects["I"] with { IsExhausted = true } } };
+        var game = Open(state, card, 1, 0);
+        var row = Row(game);
+        Assert.Equal(1, row.GetProperty("minimumManaCost").GetInt32());
+        await game.PlayQuoted("P1", new("SPELL", card, ["I"]));
+        Assert.Equal(0, game.State.RunePools["P1"].Mana);
+        await game.Top();
+        Assert.False(game.State.CardObjects["I"].IsExhausted);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task FreeChronobreakCanRecycleARuneForItsVariableCost()
+    {
+        const string card = "RAD·140/167";
+        var state = Put(Create(), "DRAKE", "OGN·031/298", "P1", "HAND");
+        var game = Open(Put(state, "R", "OGN·089/298", "P1", "BASE"), card, 6, 1);
+        await game.Act("P1", new PlayCardCommand("DRAKE", "OGN·031/298", []));
+        while (game.State.StackItems.Count > 0) await game.Top();
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        Assert.Contains(Row(game).GetProperty("paymentResourceChoices").EnumerateArray(),
+            choice => choice.GetProperty("id").GetString() == "RECYCLE_RUNE:R");
+        await game.PlayQuoted("P1", new("SPELL", card, [], OptionalCosts: ["RECYCLE_RUNE:R", "ADDITIONAL_POWER:1"]));
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        Assert.Contains("R", game.State.PlayerZones["P1"].RuneDeck);
+        await game.Top();
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task SpireReducesOnlyTheEchoWhenNeitherExecutionChoseIrelia()
     {
         const string card = "SFD·034/221";
@@ -135,11 +170,24 @@ public sealed class PlayQuoteBoundaryTests
     {
         const string card = "OGN·153/298";
         var state = RadUnitEffectTestFixture.Place(Create("VEN·164"), "ALLY", "P1", "BATTLEFIELD", "BF");
-        var ally = state.CardObjects["ALLY"];
-        state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
-            ["ALLY"] = ally with { Tags = [..ally.Tags, CardObjectTags.Boon], IsExhausted = true } } };
+        for (var i = 1; i < 12; i++)
+            state = Put(state, $"A{i}", "OGN·219/298", "P1", "BASE");
+        var cards = new Dictionary<string, CardObjectState>(state.CardObjects);
+        foreach (var id in state.PlayerZones["P1"].Base.Append("ALLY"))
+            cards[id] = cards[id] with { Tags = [..cards[id].Tags, CardObjectTags.Boon], IsExhausted = true };
+        state = state with { CardObjects = cards };
         var game = Open(state, card, 5, 1);
-        Assert.Equal(0, Row(game).GetProperty("minimumPrintedPowerShortfall").GetInt32());
+        Assert.True(CardBehaviorRegistry.TryGetByCardNo(card, out var spell));
+        var calls = 0;
+        ActionPromptBuilder.PlayCardLegalTargetSelections(game.State, "P1", spell, "SPELL", (_, tax) =>
+        {
+            calls++;
+            return ActionPromptBuilder.CanCoverMinimumPlayCost(game.State, "P1", spell, "SPELL", ward: tax);
+        });
+        Assert.Equal(1, calls);
+        var row = Row(game);
+        Assert.Equal(12, row.GetProperty("targetChoicesByIndex").GetProperty("0").GetArrayLength());
+        Assert.Equal(0, row.GetProperty("minimumPrintedPowerShortfall").GetInt32());
         await game.PlayQuoted("P1", new("SPELL", card, ["ALLY"]));
         Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
         await game.Top();
