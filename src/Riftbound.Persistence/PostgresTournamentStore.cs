@@ -7,6 +7,15 @@ namespace Riftbound.Persistence;
 
 public sealed class PostgresTournamentStore(NpgsqlDataSource dataSource) : ITournamentStore
 {
+    // A version interruption settles the pairing without appending an artificial game command.
+    internal static readonly string NotInterrupted = $"""
+        not exists (
+            select 1 from tournament_pairing_rooms tr
+            join tournament_results r using (tournament_id, round, table_number)
+            where tr.room_id = m.match_id and r.data->'decision'->>'outcome' = '{(int)TournamentOutcome.Interrupted}'
+        )
+        """;
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private int registeringCount;
