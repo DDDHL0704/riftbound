@@ -215,6 +215,13 @@ public sealed partial class CoreRuleEngine
                 .Select(rule => new CapturedLocalRecallSource(new(source.ObjectId, source.ObjectGeneration), rule)))
             .ToArray();
 
+    // 479.3.c、719.1：单位装备换面后仍可能由贴附文字提供替换，摧毁的依然是宿主。
+    private static string? EquipmentRecallText(IReadOnlyDictionary<string, PlayerZones> zones,
+        IReadOnlyDictionary<string, CardObjectState> cards, CardObjectState gear)
+        => AttachedRuleTextRules.Instances(zones, cards, gear).FirstOrDefault(rule =>
+            CardReplacementSpecRules.TryGetReplacement(rule.CardNo,
+                CardReplacementSpecRules.IsFriendlyUnitDestroyedDestroySourceRecallExhaustedReplacement, out _))?.CardNo;
+
     // 357.1–2：在副本中先付资源，再判断摧毁替换。只看能否留下目标，不展开玩家的选择树。
     internal static bool CanKeepAssemblyTarget(MatchState state, string player, string source,
         AssembleEquipmentProfile profile, string target, string cost, out bool needsTap)
@@ -222,8 +229,8 @@ public sealed partial class CoreRuleEngine
         needsTap = false;
         var host = state.CardObjects[target];
         if (target != cost && host.AttachedToObjectId != cost
-            && !CardReplacementSpecRules.TryGetReplacement(host.CardNo,
-                CardReplacementSpecRules.IsFriendlyUnitDestroyedDestroySourceRecallExhaustedReplacement, out _)) return true;
+            && (!host.Tags.Contains(CardObjectTags.EquipmentCard)
+                || EquipmentRecallText(state.PlayerZones, state.CardObjects, host) is null)) return true;
         var amounts = EquipmentCosts(state, profile, state.CardObjects[target]);
         var pool = state.RunePools.GetValueOrDefault(player, RunePool.Empty);
         var missing = PaymentCostRules.PowerDeficit(PaymentCostRules.PowerPoolForPurpose(pool, PowerPaymentPurpose.Equipment),
@@ -388,10 +395,11 @@ public sealed partial class CoreRuleEngine
         optionalPowerRecall = default;
         var label = CardBehaviorRegistry.TryGetByCardNo(unit.CardNo ?? "", out var behavior) ? behavior.DisplayName : unit.CardNo ?? target;
         string Key(string kind, string source) => $"{kind}:{source}:{cards[source].ObjectGeneration}";
-        void Add(string kind, string source, string text, bool optional = false, string payment = "", int genericPowerCost = 0)
+        void Add(string kind, string source, string text, bool optional = false, string payment = "", int genericPowerCost = 0,
+            string? ruleCardNo = null)
             => options.Add(new(new($"{kind}:{target}" + (source == target && kind is "BANISH" or "RECALL" ? "" : $":{source}")
                 + (payment.Length > 0 ? ":" + payment : ""), $"{label}（{target}）：{text}", [target, source]),
-                target, source, kind, Key(kind, source), cards[source].CardNo ?? "", optional, payment, genericPowerCost));
+                target, source, kind, Key(kind, source), ruleCardNo ?? cards[source].CardNo ?? "", optional, payment, genericPowerCost));
         if (unit.UntilEndOfTurnEffects.Contains(RecallToBaseExhaustedIfDestroyedThisTurnEffectId))
             Add("RECALL", target, "应用本回合效果，移除伤害并休眠召回");
         if (unit.UntilEndOfTurnEffects.Contains(BanishIfDestroyedThisTurnEffectId))
@@ -415,8 +423,8 @@ public sealed partial class CoreRuleEngine
         foreach (var source in zones[player].Base.Concat(zones[player].Battlefields).Distinct().Order(StringComparer.Ordinal)) {
             if (!cards.TryGetValue(source, out var gear) || gear.IsFaceDown
                 || !gear.Tags.Contains(CardObjectTags.EquipmentCard) || EffectiveFieldControllerId(zones, source, gear) != player
-                || !CardReplacementSpecRules.TryGetReplacement(gear.CardNo, CardReplacementSpecRules.IsFriendlyUnitDestroyedDestroySourceRecallExhaustedReplacement, out _)) continue;
-            Add("GEAR", source, $"由中娅沙漏（{source}）替换，摧毁沙漏并休眠召回");
+                || EquipmentRecallText(zones, cards, gear) is not { } ruleCardNo) continue;
+            Add("GEAR", source, $"由中娅沙漏（{source}）替换，摧毁沙漏并休眠召回", ruleCardNo: ruleCardNo);
         }
         AddPaidRecallOptions(state, zones, cards, pools, target, player, declinedOptional, options, ref optionalAvailable);
         optionalPowerRecall.Red = optionalAvailable;
