@@ -16,6 +16,7 @@ const cards = {
   Z: { name: "唯一甲", category: "法术", limit: 1 },
   N: { name: "妮蔻", category: "英雄单位", effect: "如果你的卡组中包含妮蔻，则在起始传奇之外，选择最多三名不同的传奇。" },
   U: { name: "单位甲", category: "单位" },
+  S: { name: "小蜘蛛", category: "单位", limit: 49, effect: "你的卡组中可以包含任意数量名为“小蜘蛛”的卡牌。" },
   "VEN·T02": { name: "金币", category: "装备" },
 };
 const lookup = (id) => cards[id];
@@ -45,7 +46,7 @@ test("every misplaced entry is reported on its original line, including ordinary
 test("validate counts before expanding lines, also across printings and sideboard", () => {
   for (const input of [
     "传奇 2 L", "英雄 A\n英雄 B", "符文 0 R", "符文 7 R\n符文 6 R", "战场 2 F", "主牌 9999999999 U",
-    "主牌 2 A\n备牌 2 Aa", "主牌 2 X\n备牌 2 Y", "主牌 2 Z", "备牌 3 A\n备牌 3 N\n备牌 3 U\n备牌 2 X",
+    "主牌 2 A\n备牌 2 Aa", "主牌 101 S", "主牌 2 X\n备牌 2 Y", "主牌 2 Z", "备牌 3 A\n备牌 3 N\n备牌 3 U\n备牌 2 X",
   ]) {
     assert.equal(parse(input).errors.length, 1, input);
   }
@@ -53,6 +54,11 @@ test("validate counts before expanding lines, also across printings and sideboar
   const { deck, errors } = parse("传奇 L\n英雄 A\n符文 12 R\n主牌 2 A\n备牌 Aa\n战场 F");
   assert.deepEqual(errors, []);
   assert.deepEqual(parse(rules.exportDeck(deck)).errors, []);
+});
+
+test("each version of a name has copies of its own, and so does a card that any number go of", () => {
+  assert.deepEqual(parse("主牌 3 A\n备牌 3 B\n主牌 50 S").errors, []);
+  assert.match(parse("主牌 3 A\n主牌 3 B\n备牌 Aa").errors[0], /第 3 行.*《英雄甲 · 一》/);
 });
 
 test("an invalid designation and a misplaced card in each pile can be removed independently", () => {

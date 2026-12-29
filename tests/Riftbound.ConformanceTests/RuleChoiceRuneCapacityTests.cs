@@ -318,6 +318,11 @@ public sealed class RuleChoiceRuneCapacityTests
     {
         if (ranked) return state => state with { SessionOptions = MatchSessionOptions.ForRanked("P1", "P2") };
         var (deck, reserve) = await GameHubJoinTests.CityDeck();
+        return Series(deck, reserve);
+    }
+
+    internal static Func<MatchState, MatchState> Series(OfficialDecklist deck, string[] reserve)
+    {
         return state =>
         {
             var players = new[] { "P1", "P2" };

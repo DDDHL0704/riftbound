@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { smallArt } from "../../game/art";
 import { abilityText, cardInfo, cardName } from "../../game/cards";
+import { chainOrder } from "../../game/chainOrder";
 import { chainTargets } from "../../game/chainTargets";
 import type { GameObject, Snapshot, StackItem } from "../../game/types";
 import { EffectText, holdToRead, type HoverHandler } from "../Card";
@@ -42,7 +43,7 @@ function entries(snapshot: Snapshot, objects: Record<string, GameObject>, meId: 
     // A face-down card is named by nothing but its back.
     return o.cardNo ? { id, name: cardName(o.cardNo), cardNo: o.cardNo } : { id, name: "背面牌" };
   };
-  return [...(snapshot.stack ?? [])].reverse().map((item: StackItem) => {
+  return chainOrder(snapshot.stack ?? []).map((item) => {
     const base = String(item.stackItemId ?? "item");
     // React keys must be unique; the server's ids are, but a repeat must not merge two entries.
     const n = seen.get(base) ?? 0;
@@ -82,7 +83,7 @@ export function ChainChip({ snapshot, meId, open, onToggle }: { snapshot: Snapsh
   }, [any, onToggle]);
   if (!any) return null;
   // The three entries on top, the next to resolve in front.
-  const pile = [...stack].reverse().slice(0, 3);
+  const pile = chainOrder(stack).slice(0, 3);
   const next = pile[0];
   return (
     <button

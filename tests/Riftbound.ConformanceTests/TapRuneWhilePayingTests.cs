@@ -374,6 +374,30 @@ public sealed class TapRuneWhilePayingTests
     }
 
     [Fact]
+    public async Task ConsecutiveAltarResourcesCommitOnlyOnceWhileTheBattleIsPaused()
+    {
+        var game = await Asked("ALTAR", state =>
+            Put(Put(state, "SECOND", Rune, "P1", "BASE"), "THIRD", Rune, "P1", "BASE"),
+            mana: 0, altarPower: 0);
+        await Choose(game, "TAP_RUNE:RUNE");
+        foreach (var rune in new[] { "RUNE", "SECOND", "THIRD" })
+        {
+            await Choose(game, "RECYCLE_RUNE:" + rune);
+            Assert.Contains(rune, game.State.PlayerZones["P1"].RuneDeck);
+        }
+        Assert.Equal((1, 3), (game.State.RunePools["P1"].Mana, game.State.RunePools["P1"].TotalPower));
+        Assert.DoesNotContain("ALLY", game.State.PlayerZones["P1"].Base);
+        await game.ColdCheckpoint();
+        await Choose(game, "ALTAR:ALLY:BF");
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Base);
+        Assert.Equal((1, 0), (game.State.RunePools["P1"].Mana, game.State.RunePools["P1"].TotalPower));
+        Assert.Single(game.Events(), e => e.Event.Kind == "RUNE_TAPPED");
+        Assert.Equal(3, game.Events().Count(e => e.Event.Kind == "RUNE_RECYCLED"));
+        await game.ColdCheckpoint();
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task TheAltarCanUseBothGainsFromOneRuneThroughStele()
     {
         var game = await Asked("ALTAR", state => Put(state, "STELE", P4ActivatedAbilityCatalog.AncientSteleCardNo, "P1", "BASE"),

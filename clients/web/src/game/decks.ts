@@ -13,6 +13,8 @@ export const MAIN_MIN = 40;
 export const RUNES = 12;
 export const FIELDS = 3;
 export const MAX_COPIES = 3;
+/** The server keeps no larger main deck (DeckLimits.MaximumMainDeckCount). */
+const MAIN_MAX = 100;
 export const MAX_EXCLUSIVE = 3;
 
 const KEY = "riftbound.web.decks";
@@ -120,13 +122,14 @@ const isExclusive = (c?: CardInfo) => Boolean(c?.category?.startsWith("专属"))
 const isUnique = (c?: CardInfo) => c?.limit === 1 || Boolean(c?.effect?.includes("{{唯我}}"));
 export const MAIN_CATEGORIES = new Set(["单位", "英雄单位", "装备", "法术", "专属单位", "专属装备", "专属法术", "单位 / 装备"]);
 
-// A card is its name plus subtitle: 薇古丝·冷眼旁观 and 薇古丝·郁郁 are different cards that share one copy
-// limit, while alternate arts (UNL-150 and UNL-150a) are the same card.
+// A card is its name plus subtitle (CN 132.4): 薇古丝·冷眼旁观 and 薇古丝·郁郁 are different cards with a copy limit each,
+// while alternate arts (UNL-150 and UNL-150a) are the same card.
 export const versionKey = (c: CardInfo) => `${c.name}|${c.sub ?? ""}`;
 export const versionOf = (no: string, lookup = cardInfo) => {
   const c = lookup(no);
   return c ? versionKey(c) : no;
 };
+const fullName = (c: CardInfo) => (c.sub ? `${c.name} · ${c.sub}` : c.name);
 
 // Alternate arts share a version, but the server needs the exact printing in the main deck.
 export function withChampion(deck: CustomDeck, no: string, lookup = cardInfo): CustomDeck {
@@ -188,10 +191,9 @@ export function removeMisplaced(deck: CustomDeck, { field, no }: Misplaced): Cus
   return { ...deck, [field]: list };
 }
 
-/** How many copies of this card's name the main deck may hold. */
-export function copyLimit(cardNo: string) {
-  return isUnique(cardInfo(cardNo)) ? 1 : MAX_COPIES;
-}
+/** How many copies of a card the main deck and sideboard may hold together. Any number go of 小蜘蛛, as its text says. */
+const maxCopies = (c?: CardInfo) => (c?.effect?.includes(`你的卡组中可以包含任意数量名为“${c.name}”的卡牌`) ? Infinity : isUnique(c) ? 1 : MAX_COPIES);
+export const copyLimit = (cardNo: string) => maxCopies(cardInfo(cardNo));
 
 /** Whether a card's colours fit the legend's (colourless always fits). */
 export function fitsLegend(cardNo: string, legendNo: string) {
@@ -232,6 +234,7 @@ export function checkDeck(deck: PreconstructedDeck) {
   if (ready ? !champion : !deck.championCardNo) short.push("还没有选择英雄。");
   else if (legend && champion && champion.hero !== legend.hero) wrong.push("英雄必须与传奇是同一位英雄。");
   if (deck.mainDeck.length < MAIN_MIN) short.push(`主牌堆还差 ${MAIN_MIN - deck.mainDeck.length} 张（至少 ${MAIN_MIN} 张）。`);
+  if (deck.mainDeck.length > MAIN_MAX) wrong.push(`主牌堆最多 ${MAIN_MAX} 张，现在 ${deck.mainDeck.length} 张。`);
   if (champion && !deck.mainDeck.includes(deck.championCardNo)) wrong.push("主牌堆必须包含 1 张所选英雄。");
   if (deck.runeDeck.length !== RUNES) short.push(`符文需要正好 ${RUNES} 张，现在 ${deck.runeDeck.length} 张。`);
   if (deck.battlefields.length !== FIELDS) short.push(`战场需要正好 ${FIELDS} 张，现在 ${deck.battlefields.length} 张。`);
@@ -241,21 +244,18 @@ export function checkDeck(deck: PreconstructedDeck) {
   // A room that registers a sideboard checks the main deck and sideboard together (CN tournament 403.3, S5CityOpening), so copy
   // limits, exclusives, colours and bans count both.
   const cards = [...deck.mainDeck, ...side];
-  const byName = new Map<string, number>();
+  const copies = new Map<string, { card: CardInfo; n: number }>();
   let exclusive = 0;
   for (const no of cards) {
     const c = cardInfo(no);
     if (!c) continue;
-    byName.set(c.name, (byName.get(c.name) ?? 0) + 1);
+    copies.set(versionKey(c), { card: c, n: (copies.get(versionKey(c))?.n ?? 0) + 1 });
     if (isExclusive(c)) {
       exclusive++;
       if (legend && c.hero !== legend.hero) wrong.push(`专属牌《${c.name}》属于其他英雄。`);
     }
   }
-  for (const [name, n] of byName) {
-    const no = cards.find((x) => cardInfo(x)?.name === name)!;
-    if (n > copyLimit(no)) wrong.push(`《${name}》有 ${n} 张，上限 ${copyLimit(no)} 张。`);
-  }
+  for (const { card, n } of copies.values()) if (n > maxCopies(card)) wrong.push(`《${fullName(card)}》有 ${n} 张，上限 ${maxCopies(card)} 张。`);
   if (exclusive > MAX_EXCLUSIVE) wrong.push(`专属牌最多 ${MAX_EXCLUSIVE} 张，现在 ${exclusive} 张。`);
   if (legend) {
     const off = [...cards, ...deck.runeDeck, ...deck.battlefields].filter((no) => !fitsLegend(no, deck.legendCardNo));
@@ -267,11 +267,10 @@ export function checkDeck(deck: PreconstructedDeck) {
   const allowance = extraLegendAllowance(deck);
   if (extra.length > allowance) wrong.push(allowance ? `最多额外登记 ${allowance} 名传奇。` : "卡组里没有允许额外登记传奇的牌，请清空额外传奇。");
   // Without the catalog a card's number stands in for its name.
-  const extraNames = extra.map((no) => cardInfo(no)?.name ?? no);
-  if (new Set(extraNames).size !== extraNames.length) wrong.push("额外传奇的名称不能相同。");
-  if (legend && extraNames.includes(legend.name)) wrong.push("额外传奇不能与起始传奇同名。");
-  const fieldNames = deck.battlefields.map((no) => cardInfo(no)?.name ?? no);
-  if (new Set(fieldNames).size !== fieldNames.length) wrong.push("战场不能重名。");
+  const names = (list: string[]) => new Set(list.map((no) => versionOf(no)));
+  if (names(extra).size !== extra.length) wrong.push("额外传奇的名称不能相同。");
+  if (legend && names(extra).has(versionKey(legend))) wrong.push("额外传奇不能与起始传奇同名。");
+  if (names(deck.battlefields).size !== deck.battlefields.length) wrong.push("战场不能重名。");
   return { misplaced, short, wrong };
 }
 
@@ -333,6 +332,7 @@ export function parseDeck(text: string, lookup = cardInfo): { deck: CustomDeck; 
       errors.push(`第 ${i + 1} 行的牌号 ${no} 不存在。`);
       continue;
     }
+    const version = versionKey(card);
     const field = SECTIONS[section];
     const n = Number(count ?? 1);
     const fail = (why: string) => errors.push(`第 ${i + 1} 行，${why}`);
@@ -351,7 +351,7 @@ export function parseDeck(text: string, lookup = cardInfo): { deck: CustomDeck; 
     }
     if (field === "additionalLegendCardNos") {
       if (n !== 1) fail("每名额外传奇只能登记一次。");
-      else if (deck.additionalLegendCardNos?.some((x) => lookup(x)?.name === card.name)) fail("额外传奇不能重名。");
+      else if (deck.additionalLegendCardNos?.some((x) => versionOf(x, lookup) === version)) fail("额外传奇不能重名。");
       else {
         (deck.additionalLegendCardNos ??= []).push(no);
         extraLines.push(i + 1);
@@ -359,24 +359,23 @@ export function parseDeck(text: string, lookup = cardInfo): { deck: CustomDeck; 
       continue;
     }
     const list = (deck[field] ??= []);
-    const limit = field === "runeDeck" ? RUNES : field === "battlefields" ? FIELDS : field === "sideboard" ? SIDEBOARD_MAX : null;
-    if (limit !== null && list.length + n > limit) {
+    const limit = field === "runeDeck" ? RUNES : field === "battlefields" ? FIELDS : field === "sideboard" ? SIDEBOARD_MAX : MAIN_MAX;
+    if (list.length + n > limit) {
       fail(`${section}最多 ${limit} 张。`);
       continue;
     }
     if (field === "battlefields") {
-      if (n > 1 || fields.has(card.name)) {
+      if (n > 1 || fields.has(version)) {
         fail("战场不能重名。");
         continue;
       }
-      fields.add(card.name);
+      fields.add(version);
     }
     if (field === "mainDeck" || field === "sideboard") {
       // Count across lines, printings and both piles before expanding an untrusted quantity.
-      const total = (copies.get(card.name) ?? 0) + n;
-      const max = isUnique(card) ? 1 : MAX_COPIES;
-      if (total > max) {
-        fail(`《${card.name}》主牌和备牌合计最多 ${max} 张。`);
+      const total = (copies.get(version) ?? 0) + n;
+      if (total > maxCopies(card)) {
+        fail(`《${fullName(card)}》主牌和备牌合计最多 ${maxCopies(card)} 张。`);
         continue;
       }
       if (isExclusive(card)) {
@@ -386,7 +385,7 @@ export function parseDeck(text: string, lookup = cardInfo): { deck: CustomDeck; 
         }
         exclusive += n;
       }
-      copies.set(card.name, total);
+      copies.set(version, total);
     }
     for (let k = 0; k < n; k++) list.push(no);
   }
