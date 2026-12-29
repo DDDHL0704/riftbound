@@ -194,12 +194,19 @@ public sealed class JayceReadyOtherObjectTests
     [InlineData(true)] [InlineData(false)]
     public async Task EnemyWardPaymentCanBePaidOrDeclinedAndSurvivesRecovery(bool pay)
     {
-        var state = Position("VEN·068");
+        var state = LastBreathDrawBoundaryTests.Add(Position("VEN·068"), "RUNE", "UNL-R02", "P1", "BASE");
         state = OfficialHoldSequenceTests.AddUnit(state, "WARD", "OGN·219/298", "F", "P2");
         state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
             ["WARD"] = state.CardObjects["WARD"] with { IsExhausted = true, Tags = [CardObjectTags.UnitCard, "法盾2"] } } };
         var game = new Driver(state); await game.Act("P1", new PlayCardCommand("HOST", "VEN·068", []));
+        // Exhausting the rune here would change the set of legal targets before the choice is confirmed.
+        var actions = game.PromptFor("P1").EnabledActions();
+        Assert.Contains(CommandTypes.ChooseCards, actions);
+        Assert.DoesNotContain(CommandTypes.TapRune, actions);
+        Assert.DoesNotContain(CommandTypes.RecycleRune, actions);
         await Confirm(game, "WARD"); var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
+        Assert.Contains(CommandTypes.TapRune, game.PromptFor("P1").EnabledActions());
+        if (pay) await game.Act("P1", new TapRuneCommand("RUNE"));
         var before = game.State.RunePools["P1"].TotalPower; Assert.Equal(2, payment.PowerCost);
         await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, [pay ? "PAY" : "DECLINE"]));
         if (pay) await game.Top();

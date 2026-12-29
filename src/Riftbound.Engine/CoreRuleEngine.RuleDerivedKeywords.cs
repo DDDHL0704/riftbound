@@ -93,7 +93,9 @@ public sealed partial class CoreRuleEngine
                     .Distinct(StringComparer.Ordinal).ToList();
                 foreach (var counted in countedKeywords) {
                     var amount = keywords.Sum(k => CombatKeywordAmount([k], counted));
-                    if (amount > 0) tags.Add(counted + (amount == 1 ? "" : amount));
+                    // 807.3：其他效果可以检查关键词是否存在，即使它的合计为零。
+                    if (amount > 0 || keywords.Contains(counted + "0", StringComparer.Ordinal))
+                        tags.Add(counted + (amount == 1 ? "" : amount));
                 }
                 var derived = tags.Order(StringComparer.Ordinal).ToArray();
                 if ((card.RuleDerivedTags ?? []).SequenceEqual(derived)) continue;

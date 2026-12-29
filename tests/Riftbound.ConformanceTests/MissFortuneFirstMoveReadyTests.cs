@@ -87,6 +87,7 @@ public sealed class MissFortuneFirstMoveReadyTests
     public async Task FirstMoveReadiesAnotherPublicObjectOfEitherPlayerAfterResponses(string kind, string player)
     {
         var game = new Driver(Target(Board(), kind, player)); await Move(game);
+        Assert.DoesNotContain(CommandTypes.RecycleRune, game.PromptFor("P1").EnabledActions());
         var item = Assert.Single(game.State.StackItems); var context = Assert.IsType<ReadyObjectTriggerContext>(item.ReadyObjectTrigger);
         Assert.Equal("FIRST_MOVE", context.Timing); Assert.Equal(1, context.MovementOrdinal);
         Assert.Equal("HOST", context.Movement!.ObjectId); Assert.Equal("P1", context.Movement.ControllerId);

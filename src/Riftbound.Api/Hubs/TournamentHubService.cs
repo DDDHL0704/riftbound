@@ -147,7 +147,7 @@ public sealed class TournamentHubService(
                 && candidate.Contains(entry.Id) && state.Results.All(result => result.PairingId != candidate.Id));
             var room = pairing is null ? null : state.Rooms.LastOrDefault(candidate => candidate.PairingId == pairing.Id);
             if (pairing is not null && room is { OpenedAt: not null }
-                && MayEnter(pairing.FirstEntryId == entry.Id, room))
+                && CanClaim(pairing.FirstEntryId == entry.Id, room, handle))
             {
                 var opponentId = pairing.FirstEntryId == entry.Id ? pairing.SecondEntryId : pairing.FirstEntryId;
                 var opponent = opponentId is { } value ? state.Entries.Single(candidate => candidate.Id == value).Handle : null;
@@ -179,9 +179,21 @@ public sealed class TournamentHubService(
             || room.RoomId != RoomIdentifiers.Normalize(request.RoomId))
             throw new MatchSessionException(ErrorCodes.MatchNotFound, "该赛事房间不可加入。");
 
-        if (!MayEnter(pairing.FirstEntryId == entry!.Id, room))
-            throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "赛事到场期限已过。");
+        if (!CanClaim(pairing.FirstEntryId == entry!.Id, room, handle))
+            throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "赛事到场或重连期限已过。");
         return room;
+    }
+
+    private bool CanClaim(bool first, TournamentRoom room, string handle)
+    {
+        // Rolling back an uncommitted first arrival may leave a presence watch but no actual visit.
+        if ((first ? room.FirstEnteredAt : room.SecondEnteredAt) is null)
+            return room.ArrivalDeadline > clock.GetUtcNow();
+        // Reading the list must not start a new grace period or wait for the next sweep.
+        var saved = first ? room.FirstDisconnectDeadline : room.SecondDisconnectDeadline;
+        var observed = connections.DisconnectedSince(room.RoomId, handle)?.SinceUtc + DisconnectGrace;
+        var now = clock.GetUtcNow();
+        return !(saved <= now || observed <= now);
     }
 
     private bool MayEnter(bool first, TournamentRoom room) =>
@@ -224,9 +236,9 @@ public sealed class TournamentHubService(
 
     private void RequireEntryBeforeDeadline(TournamentRoom room, TournamentRoomProgress progress, string handle)
     {
-        var observed = WithDisconnectDeadlines(room, progress);
-        var ownDeadline = handle == progress.Players[0] ? observed.FirstDisconnectDeadline : observed.SecondDisconnectDeadline;
-        if (ownDeadline <= clock.GetUtcNow() || DeadlineDecision(observed, progress) is not null)
+        // A disconnected opponent stops play, but only the worker settles their loss.
+        if (!CanClaim(handle == progress.Players[0], room, handle)
+            || DeadlineDecision(WithDisconnectDeadlines(room, progress), progress) is { Reason: not TournamentResultReason.Disconnect })
             throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "赛事期限已过，等待服务端结算。");
     }
 
@@ -511,8 +523,9 @@ public sealed class TournamentHubService(
     private async Task PublishVerdictAsync(ResolutionResult verdict)
     {
         if (!verdict.Accepted || verdict.IsDuplicate) return;
-        await PublishSafelyAsync(() => GameHub.PublishResolutionAsync(clients.Clients, verdict));
-        await PublishSafelyAsync(() => GameHub.RefreshRoomPresenceAsync(lobby, clients.Clients, verdict.State.Seats.Keys));
+        await Task.WhenAll(
+            PublishSafelyAsync(() => GameHub.PublishResolutionAsync(clients.Clients, verdict, logger: logger)),
+            PublishSafelyAsync(() => GameHub.RefreshRoomPresenceAsync(lobby, clients.Clients, verdict.State.Seats.Keys, logger)));
     }
 
     internal Task PublishUpdatedAsync(TournamentState state) => PublishSafelyAsync(() =>

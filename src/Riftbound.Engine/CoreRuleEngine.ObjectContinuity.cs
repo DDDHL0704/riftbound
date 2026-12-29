@@ -144,9 +144,10 @@ public sealed partial class CoreRuleEngine
         {
             behavior = OptionalExperienceTargetDefinition(StandbyDefinition(behavior, item), item.OptionalCosts);
             effective = MaskTargetsNoLongerLegal(state, effective, behavior);
-            // CN 355.11.b: the player removes targets until the group is legal again. The last one leaves nothing to choose.
-            if (effective.TargetObjectIds.Where(id => id.Length > 0).ToArray() is [var last] && !HasValidTargetGroup(state, behavior, [last]))
-                effective = effective with { TargetObjectIds = effective.TargetObjectIds.Select(_ => string.Empty).ToArray() };
+            // 355.11.b：单独就超限的目标不可能保留，其余目标仍由玩家在结算时取舍。
+            if (behavior.MaxTotalTargetPower > 0)
+                effective = effective with { TargetObjectIds = effective.TargetObjectIds.Select(id =>
+                    id.Length > 0 && HasValidTotalTargetPower(state, behavior, [id]) ? id : string.Empty).ToArray() };
         }
         else if (item.TargetGenerations is not null && item.TargetObjectIds.Count > 0)
             effective = MaskSkillTargetsNoLongerLegal(state, item, effective);
