@@ -179,7 +179,10 @@ class FriendlyTokenMovementAuditTests(unittest.TestCase):
             with self.subTest(token=token):self.missing_consumer(filename,token)
 
     def test_an_accepted_confirmation_cannot_be_rolled_back_to_an_unconfirmed_choice(self):
-        for token in ['if (item.TargetGenerations is null)',
+        for token in ['if (item.TargetGenerations is null || item.PermanentPlayTargetsPending && !paying)',
+                'payment.ResolvingStackItemId == item.StackItemId',
+                'payment.PaymentWindow is CoreRuleEngine.TriggerTargetCostWindow or CoreRuleEngine.TriggerCostWindow',
+                'var kind = paying ? "PAYMENT_WINDOW_OPENED" : "TRIGGER_CONFIRMED"',
                 'record.Tick <= frame.Tick',
                 'record.Event.Kind is "PAYMENT_WINDOW_OPENED" or "TRIGGER_CONFIRMED"',
                 'generations is not null',
