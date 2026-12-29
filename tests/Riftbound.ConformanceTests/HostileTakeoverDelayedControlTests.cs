@@ -239,12 +239,10 @@ public sealed class HostileTakeoverDelayedControlTests
             ObjectLocations = new Dictionary<string, ObjectLocationState>(initial.ObjectLocations) { ["END-LEGEND"] = new("P1", "LEGEND") } };
         var game = new Driver(initial);
         await game.Act("P1", new HideCardCommand("STEAL", Takeover, "BATTLEFIELD:BF", ["STANDBY_A"]));
-        await game.Act("P1", new EndTurnCommand()); await FinishEnd(game, "P1");
+        await BeginEndWithoutReadyingRunes();
+        await FinishEnd(game, "P1");
         await game.Act("P2", new EndTurnCommand());
-        await game.Act("P1", new EndTurnCommand()); await Order(game);
-        Assert.NotNull(game.State.EndStep);
-        if (game.State.PendingCardChoice is { } choice)
-            await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, []));
+        await BeginEndWithoutReadyingRunes();
         await game.Act("P1", new PassPriorityCommand());
         await game.TapRunes("P2", Enumerable.Range(0, 3).Select(i => "P2-FUND-" + i));
         await game.Act("P2", new RecycleRuneCommand("P2-FUND-0"));
@@ -263,6 +261,16 @@ public sealed class HostileTakeoverDelayedControlTests
         Assert.Equal("BF", game.State.ObjectLocations["ENEMY"].BattlefieldObjectId);
         Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "UNIT_RECALLED_TO_CONTROLLER_BASE");
         await game.Replay();
+
+        async Task BeginEndWithoutReadyingRunes()
+        {
+            await game.Act("P1", new EndTurnCommand());
+            await Order(game);
+            Assert.NotNull(game.State.EndStep);
+            var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            Assert.Equal(new[] { "P2-FUND-0", "P2-FUND-1", "P2-FUND-2" }, choice.LegalObjectIds);
+            await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, []));
+        }
     }
 
     [Fact]
