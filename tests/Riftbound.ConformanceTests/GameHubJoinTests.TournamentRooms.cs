@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Threading.Channels;
 using Microsoft.Extensions.Logging.Abstractions;
 using Riftbound.Api.Hubs;
+using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
@@ -492,7 +493,9 @@ public sealed partial class GameHubJoinTests
     {
         var clock = new TournamentTestClock();
         var journal = new TournamentRoomJournal();
-        var run = await CreateTournamentRoom(true, journal, clock);
+        var deck = FullGameEndToEndTests.ConstructedSeriesDeck(await OfficialCardCatalog.LoadRuntimeAsync(),
+            "OGN·263/298", "OGN·121/298") with { RuneDeck = Enumerable.Repeat("OGN·089/298", 12).ToArray() };
+        var run = await CreateTournamentRoom(true, journal, clock, registration: deck);
         var results = new InMemoryMatchResultStore();
         var tournament = new TournamentHubRun(run, run.Registry, results, clock);
         await tournament.Service.SweepAsync(default);
@@ -509,6 +512,25 @@ public sealed partial class GameHubJoinTests
                     CityRaw(new ChooseSeriesBattlefieldCommand(run.Deck.Battlefields[game - 1])))).Accepted);
             foreach (var player in players)
                 Assert.True((await hubs[player].Ready(roomId, player, $"ready-{game}")).Accepted);
+            if (nextGame == 2)
+            {
+                // Spend power on turn one, the same turn number as the unopened game after surrender.
+                await Play(chooser, "keep-first", new MulliganCommand([]));
+                await Play(players.Single(player => player != chooser), "keep-second", new MulliganCommand([]));
+                var opening = journal.Entries.Last(e => e.RoomId == roomId).AuthoritativeState;
+                var zones = opening.PlayerZones[chooser];
+                var runes = zones.Base.Where(id => opening.CardObjects[id].Tags.Contains(CardObjectTags.RuneCard)).Take(2).ToArray();
+                await Play(chooser, "tap", new TapRuneCommand(runes[0], runes));
+                await Play(chooser, "recycle", new RecycleRuneCommand(runes[0]));
+                await Play(chooser, "champion", new PlayCardCommand(Assert.Single(zones.ChampionZone), deck.ChampionCardNo, [], Destination: "BASE"));
+                Assert.Equal(1, journal.Entries.Last(e => e.RoomId == roomId).AuthoritativeState.RunePools[chooser].PaidPowerThisTurn);
+
+                async Task Play(string player, string id, GameCommand command)
+                {
+                    var result = await run.Session.SubmitAsync(player, id, command, CityRaw(command), default);
+                    Assert.True(result.Accepted, result.ErrorMessage);
+                }
+            }
             // The previous preparation deadline expires while this game is in progress.
             clock.Advance(TimeSpan.FromMinutes(12));
             var loser = players[game - 1];
@@ -551,6 +573,12 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(winner.Id, result.Decision.WinnerEntryId);
         Assert.Null(winner.WithdrawnAt);
         Assert.Equal(nextGame - 1, result.Decision.FirstGameWins + result.Decision.SecondGameWins);
+        var terminal = journal.Entries.Where(entry => entry.RoomId == roomId).ToArray();
+        Assert.False(terminal[^1].AuthoritativeState.SeriesState!.Games[^1].Started);
+        var restarted = await RecoverTournamentRegistry(terminal, journal, clock);
+        var finished = await restarted.RequirePlayerRoomAsync(roomId, pending, default);
+        Assert.Equal(MatchStatuses.Finished, finished.Status);
+        Assert.Equal(terminal[^1].CompletedEventSequence, finished.EventSequence);
         foreach (var player in players)
             Assert.Equal(1, await results.CountCompletedMatchesAsync(player, default));
     }
@@ -881,7 +909,8 @@ public sealed partial class GameHubJoinTests
     }
 
     private static async Task<TournamentRoomRun> CreateTournamentRoom(bool bestOfThree, TournamentRoomJournal journal,
-        TimeProvider? timeProvider = null, bool? allowSpectators = null, TournamentFormat format = TournamentFormat.Swiss)
+        TimeProvider? timeProvider = null, bool? allowSpectators = null, TournamentFormat format = TournamentFormat.Swiss,
+        OfficialDecklist? registration = null)
     {
         var accounts = new InMemoryPlayerIdentityStore();
         var decks = new InMemoryAccountDeckStore();
@@ -894,7 +923,7 @@ public sealed partial class GameHubJoinTests
         var state = await tournament.CreateAsync(handles[0], new("构筑测试", format,
             bestOfThree ? TournamentGameFormat.ConstructedBestOfThree : TournamentGameFormat.Constructed, 4,
             AllowSpectators: allowSpectators), default);
-        var (deck, reserve) = await CityDeck();
+        var (deck, reserve) = registration is null ? await CityDeck() : (registration, Array.Empty<string>());
         var saved = new DeckDto("registration", "报名卡组", deck.LegendCardNo, deck.ChampionCardNo, deck.Battlefields,
             deck.RuneDeck, deck.MainDeck, reserve, deck.AdditionalLegendCardNos);
         foreach (var handle in handles)
