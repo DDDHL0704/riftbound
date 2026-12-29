@@ -260,7 +260,7 @@ public sealed partial class CoreRuleEngine
             _ => throw new InvalidOperationException("Invalid generated resource command.")
         };
         if (!result.Accepted) throw new InvalidOperationException("Invalid generated resource choice: " + result.ErrorMessage);
-        result = FinalizeTokenDepartures(context, result);
+        result = FinalizeTokenDepartures(context, result, RuleChoices.Value?.AnswerTick);
         result = CompleteRuleChoiceResourceEffects(context, result, capture?.ExhaustEventStart ?? 0, beforeMight);
         Replace(zones, result.State.PlayerZones); Replace(cards, result.State.CardObjects); Replace(pools, result.State.RunePools);
         events.AddRange(result.Events);

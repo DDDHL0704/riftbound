@@ -234,11 +234,11 @@ public sealed class AnimatedTokenTypeTests
         await game.Top();
     }
 
-    private static string AbilityInstance(Driver game, string gold, string ability)
+    internal static string AbilityInstance(Driver game, string source, string ability)
     {
         var prompt = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.ActivateAbility);
         var skills = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(prompt.Metadata!["sourceRequirements"]);
-        var skill = Assert.Single(skills, s => s["sourceObjectId"] as string == gold && s["abilityId"] as string == ability);
+        var skill = Assert.Single(skills, s => s["sourceObjectId"] as string == source && s["abilityId"] as string == ability);
         return (string)skill["abilityInstanceId"]!;
     }
 

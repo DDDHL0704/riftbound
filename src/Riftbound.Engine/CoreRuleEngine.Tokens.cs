@@ -48,14 +48,17 @@ public sealed partial class CoreRuleEngine
     private static bool IsTokenObject(CardObjectState card) =>
         TokenObjectRules.IsToken(card);
 
-    private static ResolutionResult FinalizeTokenDepartures(MatchState before, ResolutionResult result)
+    private static ResolutionResult FinalizeTokenDepartures(MatchState before, ResolutionResult result, long? settledAt)
     {
         if (!result.Accepted) return result;
-        result = RecordTypeChanges(before, result);
+        // An outer instruction settles on its final answer. A resource action commits on its own answer.
+        var tick = settledAt ?? result.State.Tick;
+        result = RecordTypeChanges(before, result, tick);
         result = RetireTurnBattleWinRewardsForTokenDeparture(before, result);
         var departed = before.CardObjects.Where(e => IsTokenObject(e.Value)
             && !result.State.CardObjects.ContainsKey(e.Key)).Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
         if (departed.Count == 0) return result;
+        if (tick != result.State.Tick) result = result with { State = result.State with { Tick = tick } };
         StackItemState BindSimpleSource(StackItemState item)
         {
             if (item.SimpleActivation is not { CeasedSource: null } activation

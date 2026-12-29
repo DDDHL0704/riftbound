@@ -46,10 +46,12 @@ public sealed partial record MatchState
         if (type is not (CardObjectTags.UnitCard or CardObjectTags.EquipmentCard))
             return CopyCharacteristics.FaceHasType(factory, type);
 
+        var recorded = false;
         if (TypeChangesThisTurn is not null)
             foreach (var change in TypeChangesThisTurn)
             {
                 if (change is null || change.ObjectId != id || change.Generation != generation) continue;
+                recorded = true;
                 if (change.DepartedFace is not null && atTick > change.Tick) return false;
                 if (change.DepartedFace is null && atTick >= change.Tick) continue;
                 var matched = type == CardObjectTags.UnitCard ? change.WasUnit : change.WasEquipment;
@@ -61,7 +63,7 @@ public sealed partial record MatchState
             : type == CardObjectTags.UnitCard ? token!.WasUnit : token!.WasEquipment) return true;
 
         // Checkpoints from before the type ledger can still attest copied faces.
-        if (TypeChangesThisTurn is not null) return false;
+        if (recorded) return false;
         var faces = card?.CopyFaceTransitions ?? token?.FaceTransitions;
         return atTick is { } tick
             ? faces?.FirstOrDefault(c => c is not null && c.Tick > tick) is { } next
@@ -91,7 +93,7 @@ public sealed partial class CoreRuleEngine
     private static CardObjectState AtDeparture(CardObjectState card)
         => RuleChoices.Value?.LeavingPlay?.GetValueOrDefault(new(card.ObjectId, card.ObjectGeneration)) ?? card;
 
-    private static ResolutionResult RecordTypeChanges(MatchState before, ResolutionResult result)
+    private static ResolutionResult RecordTypeChanges(MatchState before, ResolutionResult result, long tick)
     {
         var after = result.State;
         if (before.TurnNumber != after.TurnNumber) return result;
@@ -100,7 +102,7 @@ public sealed partial class CoreRuleEngine
         void Record(CardObjectState card, string? departedFace = null)
         {
             changes ??= [..after.TypeChangesThisTurn ?? []];
-            changes.Add(new(card.ObjectId, card.ObjectGeneration, after.TurnNumber, after.Tick,
+            changes.Add(new(card.ObjectId, card.ObjectGeneration, after.TurnNumber, tick,
                 card.Tags.Contains(CardObjectTags.UnitCard), card.Tags.Contains(CardObjectTags.EquipmentCard), departedFace));
         }
 

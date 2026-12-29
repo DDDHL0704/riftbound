@@ -10,7 +10,7 @@ internal static class SelfAbilitySourceRules
 {
     internal static bool Valid(MatchState state, ObjectBinding source, string cardNo, long revision,
         long acquiredTick, string? tokenFactory, CeasedSelfAbilitySource? ceased, bool usesPrintedFace,
-        bool ceasedAsCost = false)
+        bool ceasedAsCost = false, string? additionalSourceType = null)
     {
         if (string.IsNullOrWhiteSpace(source.ObjectId) || source.Generation < 0 || revision < 0
             || acquiredTick <= 0 || acquiredTick > state.Tick) return false;
@@ -23,7 +23,11 @@ internal static class SelfAbilitySourceRules
         // source as distinct objects. Only a receipt captured before departure
         // can authorize the missing source during recovery.
         return tokenFactory is not null && ceased is not null
-            && state.WasUnitToken(source.ObjectId, cardNo, source.Generation, tokenFactory, ceased.DepartedTick, acquiredTick)
+            && state.FindTokenDeparture(source.ObjectId, cardNo, source.Generation, tokenFactory) is { } token
+            && token.DepartedTick == ceased.DepartedTick
+            && (state.HadType(source.ObjectId, source.Generation, tokenFactory, atTick: acquiredTick)
+                || additionalSourceType is not null
+                    && state.HadType(source.ObjectId, source.Generation, tokenFactory, additionalSourceType, acquiredTick))
             && ceased.Source == source && ceased.CardNo == cardNo && ceased.FaceRevision == revision
             && ceased.AcquiredTick == acquiredTick && ceased.TokenFactoryCardNo == tokenFactory
             && (ceased.DepartedTick > acquiredTick || ceasedAsCost && ceased.DepartedTick == acquiredTick)

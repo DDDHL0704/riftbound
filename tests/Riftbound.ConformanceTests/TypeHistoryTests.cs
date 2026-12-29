@@ -8,9 +8,9 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class TypeHistoryTests
 {
-    private static async Task Attach(Driver game, string spell, string host, string model)
+    private static async Task Attach(Driver game, string spell, string host, string model, string glasses = "GLASSES")
     {
-        await game.Act("P1", new PlayCardCommand(spell, "SFD·011/221", [host, "GLASSES"]));
+        await game.Act("P1", new PlayCardCommand(spell, "SFD·011/221", [host, glasses]));
         await game.Top();
         var choice = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice);
         await game.Act("P1", new PayCostCommand(choice.Request.Id, "RULE_REPLACEMENT", ["COPY:" + model]));
@@ -47,18 +47,23 @@ public sealed class TypeHistoryTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task EquationRemainsAnEquipmentActivationAfterTheRobotReverts(bool recall)
+    [InlineData("EQUATION", false)]
+    [InlineData("EQUATION", true)]
+    [InlineData("BOOK", false)]
+    [InlineData("BOOK", true)]
+    public async Task EquipmentActivationSurvivesTheRobotReverting(string model, bool recall)
     {
-        var game = await AnimatedEquipmentResponseTests.Position("EQUATION");
+        var game = await AnimatedEquipmentResponseTests.Position(model);
         var id = Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo is not null).ObjectId;
-        await TokenDepartureTests.CopyWithGlasses(game, id, "EQUATION");
+        await TokenDepartureTests.CopyWithGlasses(game, id, model);
         Assert.Equal("PROGRESS", Assert.Single(game.State.StackItems).SourceObjectId);
         await game.Top();
         var power = game.State.CardObjects["PROGRESS"].Power;
-        await game.Act("P1", new ActivateAbilityCommand(id, "HEXTECH_EQUATION_EMPOWER_EQUIPMENT", ["SECOND"]));
-        await Attach(game, "ATTACH", "ALLY", "EQUATION");
+        await game.Act("P1", model == "BOOK"
+            ? new ActivateAbilityCommand(id, "EMPOWER:0:0", []) {
+                AbilityInstanceId = AnimatedTokenTypeTests.AbilityInstance(game, id, "EMPOWER:0:0") }
+            : new ActivateAbilityCommand(id, "HEXTECH_EQUATION_EMPOWER_EQUIPMENT", ["SECOND"]));
+        await Attach(game, "ATTACH", "ALLY", model);
         Assert.Contains(CardObjectTags.UnitCard, game.State.CardObjects[id].Tags);
         if (recall)
         {
@@ -66,13 +71,15 @@ public sealed class TypeHistoryTests
             await game.Top();
             Assert.False(game.State.CardObjects.ContainsKey(id));
             var token = game.State.DepartedTokensThisTurn![id];
-            var tick = Assert.Single(game.State.StackItems).SimpleActivation!.AcquiredTick;
+            var skill = Assert.Single(game.State.StackItems);
+            var tick = skill.SimpleActivation?.AcquiredTick ?? skill.EmpowerActivation!.AcquiredTick;
             Assert.True(game.State.HadType(id, token.Generation, token.TokenFactoryCardNo, CardObjectTags.EquipmentCard, tick));
             Assert.False(game.State.HadType(id, token.Generation, token.TokenFactoryCardNo, CardObjectTags.EquipmentCard, token.DepartedTick));
         }
         await game.ColdCheckpoint();
         await game.Top();
-        Assert.True(game.State.CardObjects["SECOND"].IsEmpowered);
+        if (model == "EQUATION") Assert.True(game.State.CardObjects["SECOND"].IsEmpowered);
+        else if (!recall) Assert.True(game.State.CardObjects[id].IsEmpowered);
         Assert.Equal("PROGRESS", Assert.Single(game.State.StackItems).SourceObjectId);
         await game.Top();
         Assert.Equal(power + 1, game.State.CardObjects["PROGRESS"].Power);
@@ -197,5 +204,48 @@ public sealed class TypeHistoryTests
         Assert.Equal(original.Damage, restored.Damage);
         Assert.Equal(original.MovementCountThisTurn, restored.MovementCountThisTurn);
         await game.ColdCheckpoint();
+    }
+
+    [Fact]
+    public async Task TheLastBreathAndDepartureUseTheLastHousecleaningAnswer()
+    {
+        var state = Put(Create(), "SENTRY", "OGN·096/298", "P2", "BASE");
+        state = Put(state, "MIRROR", "UNL-200/219", "P1", "HAND");
+        state = Put(state, "SWEEP", "OGN·209/298", "P1", "HAND");
+        var game = new Driver(state);
+        await game.Act("P1", new PlayCardCommand("MIRROR", "UNL-200/219", ["SENTRY"]));
+        await game.Top();
+        await game.Top();
+        var image = Assert.Single(game.State.CardObjects.Values,
+            c => c.TokenFactoryCardNo == P6TokenFactoryCatalog.ImageTokenCardNo).ObjectId;
+        await game.Act("P1", new PlayCardCommand("SWEEP", "OGN·209/298", []));
+        await game.Top();
+        await HousecleaningChoiceTests.Choose(game, "P1", image);
+        await game.ColdCheckpoint();
+        await HousecleaningChoiceTests.Choose(game, "P2", "ENEMY");
+        Assert.Equal(game.State.Tick, game.State.DepartedTokensThisTurn![image].DepartedTick);
+        Assert.Equal(image, Assert.Single(game.State.StackItems).SourceObjectId);
+        await game.ColdCheckpoint();
+        var hand = game.State.PlayerZones["P1"].Hand.Count;
+        await game.Top();
+        Assert.Equal(hand + 1, game.State.PlayerZones["P1"].Hand.Count);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
+    public async Task AResumedRobotsOldMoveSurvivesAnotherObjectsFirstLedgerEntry()
+    {
+        var game = await AnimatedEquipmentResponseTests.Position("GOLD", extraGlasses: true);
+        var id = Robot(game);
+        await game.Act("P1", new MoveUnitCommand(id, "BASE", "BATTLEFIELD:OTHER", []));
+        await Attach(game, "ATTACH", id, Gold(game));
+        await HostileTakeoverDelayedControlTests.ToMain(game);
+        await game.ColdCheckpoint();
+        var old = game.State with { TypeChangesThisTurn = null };
+        var resumed = new Driver(Assert.IsType<MatchState>(ResumedMatchState.In("NEW-ROOM", old)));
+        await Attach(resumed, "REATTACH", "ALLY", Gold(game), "OTHER-GLASSES");
+        Assert.Equal("ALLY", Assert.Single(resumed.State.TypeChangesThisTurn!).ObjectId);
+        Assert.True(resumed.State.CardObjects[id].MovementCountThisTurn > 0);
+        await resumed.ColdCheckpoint();
     }
 }

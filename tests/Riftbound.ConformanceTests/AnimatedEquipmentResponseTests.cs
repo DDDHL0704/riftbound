@@ -8,13 +8,14 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class AnimatedEquipmentResponseTests
 {
-    internal static async Task<Driver> Position(string equipment, string? field = null)
+    internal static async Task<Driver> Position(string equipment, string? field = null, bool extraGlasses = false)
     {
         var state = await OriannaBoundLegendIntegrationTests.Initial("UNL-183/219");
         state = Put(state, "LEGEND", "RAD·145/167", "P1", "LEGEND");
         state = Put(state, "GLASSES", "VEN·137", "P1", "BASE");
         state = Put(state, "YELLOW", "UNL-R06", "P1", "BASE");
         state = Put(state, "FOE", "OGN·219/298", "P2", "BATTLEFIELD", "OTHER");
+        if (extraGlasses) state = Put(state, "OTHER-GLASSES", "VEN·137", "P1", "BASE");
         if (field is not null)
         {
             state = Put(state, "BF", field, "P1", "BATTLEFIELD", "BF");
@@ -22,7 +23,8 @@ public sealed class AnimatedEquipmentResponseTests
             state = Put(state, "EXTRA2", "UNL-R03", "P1", "BASE");
         }
         state = Put(state, "REATTACH", "SFD·011/221", "P1", "HAND");
-        if (equipment == "EQUATION") state = Put(state, "PROGRESS", "SFD·075/221", "P1", "BASE");
+        if (equipment == "BOOK") state = Put(state, "BOOK", "VEN·054", "P1", "BASE");
+        if (equipment is "EQUATION" or "BOOK") state = Put(state, "PROGRESS", "SFD·075/221", "P1", "BASE");
         if (equipment == "HEART")
         {
             state = Put(state, "HEART", "SFD·052/221", "P1", "BASE");
