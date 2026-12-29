@@ -105,6 +105,8 @@ public static class EchoCostRules
         IReadOnlyList<string> choices)
         => Available(state, player, behavior).Where(cost => choices.Contains(cost.Id, StringComparer.Ordinal)).ToArray();
 
+    internal static int ManaAfterReduction(int mana, int reduction) => Math.Max(0, mana - reduction);
+
     public static int Reduction(MatchState state, string player)
         => BattlefieldLocalRules.ControlledBy(state, player).Sum(card =>
             BattlefieldStaticAbilitySpecRules.TryGetAbility(card.CardNo,

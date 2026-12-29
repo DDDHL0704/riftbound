@@ -204,7 +204,7 @@ public sealed partial class CoreRuleEngine
         var allTargets = targets;
         if (command.RepeatTargetObjectIds is { } other)
         {
-            repeat = UnitedRepeatScope.ForSkill(state, intent.PlayerId, ability.AbilityId);
+            repeat = UnitedRepeatScope.QuoteSkill(state, intent.PlayerId, ability.AbilityId);
             if (repeat is null || costs.Count(id => id == repeat.Id) != 1
                 || !SimpleActivationTargetCountValid(ability, other.Count) || other.Distinct().Count() != other.Count
                 || other.Any(id => string.IsNullOrWhiteSpace(id)

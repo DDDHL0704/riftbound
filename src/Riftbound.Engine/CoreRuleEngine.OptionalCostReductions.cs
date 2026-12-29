@@ -227,7 +227,7 @@ public sealed partial class CoreRuleEngine
         var automaticEchoReduction = EchoCostRules.Reduction(state, player);
         foreach (var component in components)
         {
-            var componentMana = component.IsEcho ? Math.Max(0, component.Mana - automaticEchoReduction) : component.Mana;
+            var componentMana = component.IsEcho ? EchoCostRules.ManaAfterReduction(component.Mana, automaticEchoReduction) : component.Mana;
             echoReduction += component.Mana - componentMana;
             var componentGeneric = component.GenericPower;
             var componentTyped = component.TypedPower.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);

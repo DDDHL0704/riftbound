@@ -42,6 +42,11 @@ internal sealed class UnitedRepeatScope : IDisposable
             && P4ActivatedAbilityCatalog.TryGetByAbilityId(abilityId, out var ability)
             && ability is { SimpleEffect: not null, IsResourceSkill: false, SwiftSpeed: true }
                 ? Available(state, player) : null;
+
+    internal static EchoCostRules.Cost? QuoteSkill(MatchState state, string player, string abilityId)
+        => ForSkill(state, player, abilityId) is { } cost
+            ? cost with { Mana = EchoCostRules.ManaAfterReduction(cost.Mana, EchoCostRules.Reduction(state, player)) }
+            : null;
 }
 
 public sealed partial class CoreRuleEngine
@@ -103,13 +108,15 @@ public static partial class MatchRecoveryValidator
             if (receipt is null && item.RepeatExecutions is null) continue;
             if (item.RepeatExecutions is null
                 || UnitedRepeatScope.ForSkill(state, item.ControllerId, activation.AbilityId) is not { } cost
-                || receipt != CoreRuleEngine.SkillRepeatHash(item, cost)
                 || payment is null || !TryReadObjectString(payment.Event.Payload, "repeatCostId", out var costId) || costId != cost.Id
-                || !TryReadObjectInt(payment.Event.Payload, "repeatMana", out var mana) || mana != cost.Mana
+                // 战场控制权可能已变，收据绑定付款时的回响费用。
+                || !TryReadObjectInt(payment.Event.Payload, "repeatMana", out var mana) || mana < 0 || mana > cost.Mana
+                || receipt != CoreRuleEngine.SkillRepeatHash(item, cost with { Mana = mana })
                 || !TryReadObjectInt(payment.Event.Payload, "repeatPower", out var power) || power != cost.GenericPower
                 || !TryReadObjectStringList(payment.Event.Payload, "optionalCosts", out var choices)
                 || choices.Count(c => c == cost.Id) != 1
-                || !TryReadObjectInt(payment.Event.Payload, "totalManaCost", out var totalMana) || totalMana < mana
+                || !TryReadObjectInt(payment.Event.Payload, "baseManaCost", out var baseMana)
+                || !TryReadObjectInt(payment.Event.Payload, "totalManaCost", out var totalMana) || totalMana != baseMana + mana
                 || !TryReadObjectInt(payment.Event.Payload, "genericPower", out var generic) || generic < power
                 || !TryReadObjectInt(payment.Event.Payload, "totalPowerCost", out var totalPower) || totalPower < generic)
                 errors.Add("skill repeat differs from accepted payment");
