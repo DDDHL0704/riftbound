@@ -29112,24 +29112,22 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             drawResult.RngCursor);
     }
 
+    private static void AddBurnoutEvents(List<GameEvent> events, MatchState state, string player,
+        BurnoutResult burnout, int index, string? message = null)
+    {
+        events.Add(new("BURNOUT_APPLIED", message ?? $"{player} 执行燃尽", new Dictionary<string, object?> {
+            ["playerId"] = player, ["scoredPlayerId"] = burnout.ScoredPlayerId,
+            ["scoredPlayerScore"] = burnout.ScoredPlayerScore, ["burnoutIndex"] = index }));
+        // CN 432.3.b: use the prevention recorded for this attempt, not the current field.
+        if (burnout.PreventingPointSources.Count > 0)
+            events.Add(PointGainPreventedEvent(state, burnout.ScoredPlayerId, 1, "BURNOUT", null, burnout.PreventingPointSources));
+    }
+
     private static IReadOnlyList<GameEvent> BuildCardDrawEvents(string playerId, DrawResult drawResult, MatchState state)
     {
         var events = new List<GameEvent>();
         foreach (var (burnout, index) in drawResult.Burnouts.Select((burnout, index) => (burnout, index)))
-        {
-            events.Add(new GameEvent(
-                "BURNOUT_APPLIED",
-                $"{playerId} 执行燃尽",
-                new Dictionary<string, object?>
-                {
-                    ["playerId"] = playerId,
-                    ["scoredPlayerId"] = burnout.ScoredPlayerId,
-                    ["scoredPlayerScore"] = burnout.ScoredPlayerScore,
-                    ["burnoutIndex"] = index + 1
-                }));
-            if (burnout.PreventingPointSources.Count > 0)
-                events.Add(PointGainPreventedEvent(state, burnout.ScoredPlayerId, 1, "BURNOUT", null, burnout.PreventingPointSources));
-        }
+            AddBurnoutEvents(events, state, playerId, burnout, index + 1);
 
         if (drawResult.DrawnCards.Count > 0 || drawResult.WinnerPlayerId is null)
         {
@@ -30118,20 +30116,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 }));
 
         foreach (var (burnout, index) in drawResult.Burnouts.Select((burnout, index) => (burnout, index)))
-        {
-            events.Add(new GameEvent(
-                "BURNOUT_APPLIED",
-                $"{state.TurnPlayerId} 执行燃尽",
-                new Dictionary<string, object?>
-                {
-                    ["playerId"] = state.TurnPlayerId,
-                    ["scoredPlayerId"] = burnout.ScoredPlayerId,
-                    ["scoredPlayerScore"] = burnout.ScoredPlayerScore,
-                    ["burnoutIndex"] = index + 1
-                }));
-            if (burnout.PreventingPointSources.Count > 0)
-                events.Add(PointGainPreventedEvent(state, burnout.ScoredPlayerId, 1, "BURNOUT", null, burnout.PreventingPointSources));
-        }
+            AddBurnoutEvents(events, state, state.TurnPlayerId, burnout, index + 1);
 
         if (drawResult.DrawnCards.Count > 0 || drawResult.WinnerPlayerId is null)
         {
