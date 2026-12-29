@@ -1773,6 +1773,25 @@ public sealed partial class GameHub(
         return await session.ReadEventHistoryAsync(room.PlayerId, afterStep, limit, Context.ConnectionAborted);
     }
 
+    public async Task<RewindTargetListDto> RequestRewindTargets(string roomId)
+    {
+        roomId = NormalizeRoomId(roomId);
+        if (!IsCurrentConnectionAuthenticated(out var playerId))
+            return new(null, 0, [], new(ErrorCodes.AuthenticationRequired, "请先连接并完成身份认证。"));
+        if (IsSpectating)
+            return new(null, 0, [], new(ErrorCodes.SpectatorReadOnly, "请先退出观战。"));
+
+        // Only the connection receiving this seat's snapshots may request its private descriptions.
+        if (!Context.Items.TryGetValue(JoinedRoomItemKey, out var joined)
+            || joined is not RoomMembership room || room.RoomId != roomId
+            || PlayerIdentityService.NormalizeHandle(room.PlayerId) != playerId
+            || await sessions.FindAsync(roomId, Context.ConnectionAborted) is not { } session
+            || playerConnections?.IsConnectionInRoom(Context.ConnectionId, roomId) == false)
+            return new(null, 0, [], new(ErrorCodes.PlayerNotInRoom, "请先入座再读取回退列表。"));
+
+        return session.ReadRewindTargets(room.PlayerId);
+    }
+
     public async Task<PromptDiagnosticsDto?> RequestPromptDiagnostics(string roomId)
     {
         roomId = NormalizeRoomId(roomId);

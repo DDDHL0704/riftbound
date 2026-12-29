@@ -799,6 +799,8 @@ public interface IMatchSession
 
     SnapshotDto SnapshotFor(string playerId);
 
+    RewindTargetListDto ReadRewindTargets(string playerId);
+
     long? TickForSeatedPlayer(string playerId);
     ValueTask RenamePlayerAsync(string oldPlayerId, string newPlayerId, CancellationToken cancellationToken) =>
         ValueTask.CompletedTask;
