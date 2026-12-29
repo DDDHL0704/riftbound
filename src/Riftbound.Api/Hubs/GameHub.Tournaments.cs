@@ -101,6 +101,8 @@ public sealed partial class GameHub
             return TournamentHubService.Summary(state);
         });
 
+    private const string TournamentRecoveryMessage = "赛事房间无法恢复，请返回比赛详情查看处理结果。";
+
     private async Task<T?> RunTournamentAsync<T>(Func<string, CancellationToken, Task<T?>> action) where T : class
     {
         if (AccountHandle is not { } handle)
@@ -116,6 +118,11 @@ public sealed partial class GameHub
         try { return await action(handle, Context.ConnectionAborted); }
         catch (Exception exception) when (exception is TournamentException or MatchSessionException or ArgumentException or DbException)
         {
+            if (exception is MatchSessionException { Code: ErrorCodes.RecoveryInconsistent })
+            {
+                await SendClientError(string.Empty, handle, ErrorCodes.TournamentRecoveryInconsistent, TournamentRecoveryMessage);
+                return null;
+            }
             if (exception is DbException)
                 logger?.LogWarning(exception, "Could not process a tournament request for {Handle}", handle);
             await SendClientError(string.Empty, handle, ErrorCodeFor(exception),
