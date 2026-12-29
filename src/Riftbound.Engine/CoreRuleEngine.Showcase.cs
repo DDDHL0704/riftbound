@@ -80,7 +80,7 @@ public sealed partial class CoreRuleEngine
             InsightCount = item.Showcase is not null && spec.InsightFromPowerCost ? item.Showcase.PowerCost : 0,
             DrawAfterInsightCount = item.Showcase is not null ? spec.DrawAfter : 0 };
 
-    private static CardBehaviorDefinition ShowcaseTargetDefinition(CardBehaviorDefinition behavior, bool showcased)
+    internal static CardBehaviorDefinition ShowcaseTargetDefinition(CardBehaviorDefinition behavior, bool showcased)
         => behavior.RuneReadyCountIfShowcase > 0
             ? behavior with { RequiredTargetCount = showcased ? 1 + behavior.RuneReadyCountIfShowcase : 1 }
             : behavior;

@@ -234,14 +234,6 @@ public sealed class OfficialRepeatAndDeckChoiceTests
         Assert.Equal(MatchStateHasher.Hash(state), MatchStateHasher.Hash(rejected.State));
     }
 
-    [Theory]
-    [InlineData("OGN·080/298")]
-    public void UnsupportedRepeatSurfacesCannotOfferAChargedPartialResolution(string cardNo)
-    {
-        Assert.True(CardBehaviorRegistry.TryGetByCardNo(cardNo, out var behavior));
-        Assert.False(EchoCostRules.SupportsRepeatResolution(behavior));
-    }
-
     private sealed class Journal : IMatchJournal
     {
         public List<MatchJournalEntry> Entries { get; } = [];

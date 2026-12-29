@@ -118,6 +118,9 @@ public sealed record PlayerProfileDataRecord(PlayerMatchStatsRecord MatchStats, 
 
 public interface ILadderStore
 {
+    // Waiting entries can outlive an administrative correction to a previous result.
+    long PairingRevision => 0;
+
     // Closed season standings remain queryable by season, including their final rank and tier.
     ValueTask<LadderStanding> GetStandingAsync(string season, string playerId, CancellationToken cancellationToken);
     async ValueTask<PlayerProfileDataRecord> GetPlayerProfileDataAsync(string season, string playerId,

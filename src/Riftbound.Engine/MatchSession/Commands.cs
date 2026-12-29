@@ -215,9 +215,17 @@ public sealed partial class MatchSession
         string playerId,
         GameCommand command,
         JsonElement? rawCommand,
-        out ResolutionResult rejection)
+        out ResolutionResult rejection,
+        bool replayAcceptedCommand = false)
     {
         rejection = default!;
+        if (ActionPromptBuilder.IsPrematureTriggerResource(state, command.CmdType))
+        {
+            // Older logs can contain an accepted resource action here. Replay it through the original resolver.
+            if (replayAcceptedCommand) return false;
+            rejection = ResolutionResult.Rejected(state, "请先确认触发技能的目标，再支付费用。", ErrorCodes.PhaseNotAllowed);
+            return true;
+        }
         if (rawCommand is not { ValueKind: JsonValueKind.Object } raw)
         {
             return false;
