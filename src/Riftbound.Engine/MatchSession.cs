@@ -7085,6 +7085,9 @@ public sealed partial class MatchSession : IMatchSession
             if (events.Count > 0)
                 result = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, "READY", rawCommand, typedInput,
                     result, cancellationToken).ConfigureAwait(false);
+            else
+                // A second ready click still publishes live views even though it adds no journal entry.
+                result = ProjectRewindResult(result, rewindFrame, includeTargets: true);
             intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, result);
             return result;
         }
