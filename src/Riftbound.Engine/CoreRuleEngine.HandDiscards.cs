@@ -153,10 +153,6 @@ public sealed partial class CoreRuleEngine
         var item = new StackItemState($"STACK-{playTick}-{id}", player, id, behavior.EffectKind,
             behavior.CardNo, [], behavior.DamageAmount, 1, [], destination: destination,
             timingContext: StackTimingContextForNewStackItem(state)) { PlayedFromHand = true };
-        // The card moves straight from hand to the field. Only actual discards
-        // publish discard observations or advance the card into the graveyard.
-        var hand = zones[player];
-        zones[player] = hand with { Hand = RemoveFromZone(hand.Hand, id) };
         var played = new GameEvent("CARD_PLAYED", $"{player} 打出{behavior.DisplayName}（弃置替代）",
             new Dictionary<string, object?> {
                 ["playerId"] = player, ["sourceObjectId"] = id, ["cardNo"] = behavior.CardNo,
@@ -168,6 +164,13 @@ public sealed partial class CoreRuleEngine
             PaymentCostRules.BuildCostPaidPayload(plan, payment.RunePools, payment.PlayerExperience,
                 new Dictionary<string, object?> { ["mana"] = 0, ["power"] = 1, ["powerByTrait"] = RedDiscardPlayCost,
                     ["replacement"] = true, ["recycledRuneObjectIds"] = recycled })));
+        // CN 805.2: pay the optional cost after the replacement, before entry consumes the grant.
+        if (HasNextUnitHasteGrant(state, player) && ChooseUnitHaste(state, player, card, zones, cards, pools, events))
+            item = item with { OptionalCosts = [HasteOptionalCostNames.HasteReady] };
+        // The card moves straight from hand to the field. Only actual discards
+        // publish discard observations or advance the card into the graveyard.
+        var hand = zones[player];
+        zones[player] = hand with { Hand = RemoveFromZone(hand.Hand, id) };
         if (battlefield is null)
         {
             PlaySourceUnitToBase(zones, cards, behavior, item, state.TurnNumber, state.PlayerExperience,

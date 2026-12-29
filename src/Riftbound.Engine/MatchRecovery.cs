@@ -417,6 +417,9 @@ public static class MatchActionLogReplayer
                 "extra turn player",
                 replayInitialState.ExtraTurnPlayerId,
                 errors);
+            if (replayInitialState.PlayerTurnsStarted is not null) errors.Add("replay baseline already counts player turns");
+            ValidateEmptyListBaseline("extra turn tail", replayInitialState.ExtraTurnTail ?? [], errors);
+            ValidateEmptyOptionalBaseline("resume turn player", replayInitialState.ResumeTurnPlayerId, errors);
 
             ValidateEmptyDictionaryBaseline(
                 "card objects",
@@ -828,10 +831,12 @@ public static class MatchActionLogReplayer
             replayedState = result.State;
         }
 
-        // Pre-ledger checkpoints have no type history. Compare their original shape;
-        // the verified replay still holds the reconstructed history for the next command.
-        var replayedHash = MatchStateHasher.Hash(expectedFinalState.TypeChangesThisTurn is null
-            && replayedState.TypeChangesThisTurn is not null ? replayedState with { TypeChangesThisTurn = null } : replayedState);
+        // Compare the fields the old checkpoint could store. Keep the reconstructed history on the live session.
+        if (initialState.PlayerTurnsStarted is null && expectedFinalState.PlayerTurnsStarted is null && replayedState.PlayerTurnsStarted is not null)
+            replayedState = replayedState with { PlayerTurnsStarted = null };
+        if (expectedFinalState.TypeChangesThisTurn is null && replayedState.TypeChangesThisTurn is not null)
+            replayedState = replayedState with { TypeChangesThisTurn = null };
+        var replayedHash = MatchStateHasher.Hash(replayedState);
         var expectedHash = MatchStateHasher.Hash(expectedFinalState);
         if (!string.Equals(replayedHash, expectedHash, StringComparison.Ordinal))
         {
@@ -1265,6 +1270,19 @@ public static partial class MatchRecoveryValidator
             authoritativeState, currentTick, spectatorReplayFrame, requireAcceptedBattleHistory: initialSeats is null, initialTick, initialSeats);
     }
 
+    // Stored spectator events are already redacted. Only project the board once the saved state is valid.
+    public static MatchRecoveryFrame ValidateStored(MatchRecoveryFrame saved, IReadOnlyList<GameEvent> spectatorEvents)
+    {
+        var initial = saved.IsDevelopmentResume ? saved.ReplayInitialState : null;
+        MatchReplayFrame? spectator = null;
+        var errors = ValidateFrame(saved.RoomId, saved.LastEventSequence, saved.Commands, saved.Events, saved.PlayerViews,
+            saved.AuthoritativeState, saved.CurrentTick, null, initial is null, initial?.Tick ?? 0, initial?.Seats,
+            state => spectator = MatchReplayRedactor.BuildProjectedSpectatorFrame(saved.RoomId, saved.CurrentTick,
+                saved.LastEventSequence, spectatorEvents, state,
+                saved.Commands.LastOrDefault(c => c.Accepted && c.CommandType != CommandTypes.SetStopAtEveryWindow)?.Clock));
+        return saved with { SpectatorReplayFrame = spectator, ValidationErrors = errors.Concat(saved.ValidationErrors).ToArray() };
+    }
+
     // A component fixture has no journal. This checks its state and views, but
     // cannot certify accepted birth or restore a persisted match. Recovery uses
     // Validate above and retains the mandatory accepted-history check.
@@ -1279,6 +1297,16 @@ public static partial class MatchRecoveryValidator
             authoritativeState.Tick, spectatorReplayFrame, requireAcceptedBattleHistory: false);
     }
 
+    // Object references, prompts and snapshots all consume the captured executions and their source bindings.
+    internal static IEnumerable<string> ValidateStackForProjection(MatchState state)
+    {
+        foreach (var item in state.StackItems)
+        {
+            if (!CoreRuleEngine.ValidSpellModeExecutions(state, item)) yield return "invalid spell mode execution plan";
+            if (!CoreRuleEngine.ValidAzirMovement(state, item)) yield return "invalid captured Azir movement";
+        }
+    }
+
     private static IReadOnlyList<string> ValidateFrame(
         string roomId,
         long lastEventSequence,
@@ -1290,11 +1318,18 @@ public static partial class MatchRecoveryValidator
         MatchReplayFrame? spectatorReplayFrame,
         bool requireAcceptedBattleHistory,
         long initialTick = 0,
-        IReadOnlyDictionary<string, string>? initialSeats = null)
+        IReadOnlyDictionary<string, string>? initialSeats = null,
+        Func<MatchState, MatchReplayFrame>? projectSpectator = null)
     {
         var errors = new List<string>();
         if (authoritativeState is { } inputState && !RuleInputIdentity.IsCurrentState(inputState))
             errors.Add("authoritative rule input identity is missing or differs from running inputs");
+        if (authoritativeState is { } stateToCheck)
+        {
+            var beforeStack = errors.Count;
+            errors.AddRange(ValidateStackForProjection(stateToCheck));
+            if (errors.Count != beforeStack) return errors;
+        }
         // The journal led to the position that everyone sees. A question beside it, from a private look, is checked with the state.
         var wholeState = authoritativeState;
         var privateLooker = wholeState is null ? null : CoreRuleEngine.PrivateLooker(wholeState);
@@ -1417,6 +1452,8 @@ public static partial class MatchRecoveryValidator
             ValidateStandbyHandPlayPaymentHistory(authoritativeState, ruleCommands, ruleEvents, errors);
             errors.AddRange(BattleResultRecoveryRules.ValidateClosedCleanupRecalls(authoritativeState, ruleCommands, ruleEvents));
         }
+        if (errors.Count == 0 && wholeState is not null && projectSpectator is not null)
+            spectatorReplayFrame = projectSpectator(wholeState);
         ValidateSpectatorReplayFrame(
             roomId,
             lastEventSequence,
@@ -4540,8 +4577,6 @@ public static partial class MatchRecoveryValidator
         if (!BattleResultRecoveryRules.ValidContinuation(state)) errors.Add("invalid captured battle result continuation");
         if (!TurnEquipmentPlayRules.ValidAll(state)) errors.Add("invalid turn equipment play permission");
         foreach (var item in state.StackItems)
-            if (!CoreRuleEngine.ValidSpellModeExecutions(state, item)) errors.Add("invalid spell mode execution plan");
-        foreach (var item in state.StackItems)
             if (!CoreRuleEngine.ValidDepartedTokenTargets(state, item)) errors.Add("invalid departed token target");
         foreach (var item in state.StackItems)
             if (!DravenBattleDeathRecoveryRules.Valid(state, item)) errors.Add("invalid stacked Draven battle-death skill");
@@ -5183,7 +5218,6 @@ public static partial class MatchRecoveryValidator
             if (!CoreRuleEngine.ValidTemperedStack(state, item))
                 errors.Add("invalid captured weaponmaster ability");
             if (!NamedUnitSwapRules.Valid(state, item)) errors.Add("invalid captured named unit swap");
-            if (!CoreRuleEngine.ValidAzirMovement(state, item)) errors.Add("invalid captured Azir movement");
             if (!SourceBoonMightRules.Valid(state, item)) errors.Add("invalid source boon ability");
             if (!EmpowerRules.Valid(state, item)) errors.Add("invalid captured empower activation");
             if (!SelfMightRules.Valid(state, item)) errors.Add("invalid captured self Might activation");
@@ -5244,7 +5278,7 @@ public static partial class MatchRecoveryValidator
         if (state.TurnStartStep is { } step && (step is not ("READY" or "START" or "SCORE" or "CHANNEL" or "DRAW" or "S5_DRAW" or "MAIN")
             || state.Phase != MatchPhases.TurnStart)) errors.Add("invalid turn-start continuation");
         if (state.TurnStartStep == "S5_DRAW" && (CityOpeningRules.Rule(state) != OpeningRules.S5CityMode2
-            || state.TurnNumber != 2 || state.TurnPlayerId != state.OpeningSecondActionPlayerId))
+            || !CoreRuleEngine.IsSecondActionPlayersFirstTurn(state)))
             errors.Add("invalid city opening draw continuation");
         if (state.EndStep is { } ending && (state.Phase != MatchPhases.TurnEnd || ending.PlayerId != state.TurnPlayerId
             || ending.TurnNumber != state.TurnNumber || !state.Seats.ContainsKey(ending.PlayerId))) errors.Add("invalid end-step continuation");
@@ -5838,34 +5872,45 @@ public static partial class MatchRecoveryValidator
             if (stackItem.BattlefieldConquestReadyEquipment is { TargetTokenFactoryCardNo: not null }
                 && ValidBattlefieldConquestStack(authoritativeState, stackItem))
                 foreach (var id in stackItem.TargetObjectIds) targetReferences.Add(id);
-            if (CardBehaviorRegistry.TryGetByEffectKind(stackItem.EffectKind, out var behavior)
-                && behavior.TargetScope is CardTargetScopes.StackSpell or CardTargetScopes.FriendlyBattlefieldUnitThenStackSpell or CardTargetScopes.FriendlyUnitThenStackSpell)
-            {
-                foreach (var live in stackItems) targetReferences.Add(live.StackItemId);
-                foreach (var binding in stackItem.TargetStackSources ?? new Dictionary<string,string>())
+            // 820.2.a：每次执行都按自己的模式区分链上目标和普通物体，已离链的目标保留原来源。
+            HashSet<string>? declaredStackTargets = null;
+            ValidateTargets(stackItem.EffectKind, stackItem.TargetObjectIds, "");
+            foreach (var mode in stackItem.ModeExecutions ?? [])
+                ValidateTargets(mode.Execution.EffectKind, mode.Execution.TargetObjectIds, "mode ");
+            foreach (var execution in stackItem.RepeatExecutions ?? [])
+                ValidateTargets(execution.EffectKind, execution.TargetObjectIds, "repeat ");
+
+            if (stackItem.TargetStackSources is { } bindings)
+                foreach (var binding in bindings)
                 {
                     var live = stackItems.FirstOrDefault(item => item.StackItemId == binding.Key);
-                    if (!knownObjectIds.Contains(binding.Value) || live is not null && live.SourceObjectId != binding.Value
-                        || !(stackItem.RepeatExecutions?.SelectMany(e => e.TargetObjectIds) ?? stackItem.TargetObjectIds).Contains(binding.Key))
+                    if (declaredStackTargets?.Contains(binding.Key) != true || !knownObjectIds.Contains(binding.Value)
+                        || live is not null && live.SourceObjectId != binding.Value)
                         errors.Add("invalid captured stack target identity");
-                    else targetReferences.Add(binding.Key);
+                }
+
+            void ValidateTargets(string effectKind, IReadOnlyList<string>? ids, string kind)
+            {
+                var label = $"stack item {stackItem.StackItemId} {kind}target object";
+                if (ids is null || !CardBehaviorRegistry.TryGetByEffectKind(effectKind, out var definition))
+                {
+                    ValidateAuthoritativeStateObjectReferenceListWithExpectedDetails(label, ids, targetReferences, errors);
+                    return;
+                }
+                for (var index = 0; index < ids.Count; index++)
+                {
+                    var id = ids[index];
+                    if (!CoreRuleEngine.IsStackItemTargetIndex(definition.TargetScope, index))
+                    {
+                        ValidateAuthoritativeStateOptionalObjectReferenceWithExpectedDetails(label, id, targetReferences, errors);
+                        continue;
+                    }
+                    (declaredStackTargets ??= new(StringComparer.Ordinal)).Add(id);
+                    if (string.IsNullOrWhiteSpace(id) || !stackItems.Any(item => item.StackItemId == id)
+                        && stackItem.TargetStackSources?.ContainsKey(id) != true)
+                        errors.Add("invalid captured stack target identity");
                 }
             }
-            else if (stackItem.TargetStackSources is { Count: > 0 })
-                errors.Add("stack target identity captured for a non-stack target scope");
-            ValidateAuthoritativeStateObjectReferenceListWithExpectedDetails(
-                $"stack item {stackItem.StackItemId} target object",
-                stackItem.TargetObjectIds,
-                targetReferences,
-                errors);
-            if (stackItem.ModeExecutions is { } modes)
-                foreach (var mode in modes)
-                    ValidateAuthoritativeStateObjectReferenceListWithExpectedDetails(
-                        $"stack item {stackItem.StackItemId} mode target object", mode.Execution.TargetObjectIds, targetReferences, errors);
-            if (stackItem.RepeatExecutions is { } executions)
-                foreach (var execution in executions)
-                    ValidateAuthoritativeStateObjectReferenceListWithExpectedDetails(
-                        $"stack item {stackItem.StackItemId} repeat target object", execution.TargetObjectIds, targetReferences, errors);
         }
     }
 

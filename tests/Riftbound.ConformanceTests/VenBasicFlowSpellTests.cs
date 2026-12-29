@@ -342,6 +342,20 @@ public sealed class VenBasicFlowSpellTests
             await Replay();
         }
 
+        internal void AssertInvalidStoredStack(StackItemState item, string expected)
+        {
+            var saved = Frame();
+            var spectatorEvents = entries.SelectMany(entry => MatchReplayRedactor.BuildSpectatorFrame(entry).Events).ToArray();
+            var input = saved with { SpectatorReplayFrame = null };
+            var restored = MatchRecoveryValidator.ValidateStored(input, spectatorEvents);
+            Assert.Empty(restored.ValidationErrors);
+            Assert.Equal(saved.SpectatorReplayFrame!.AuthoritativeStateHash, restored.SpectatorReplayFrame!.AuthoritativeStateHash);
+            var broken = input with { AuthoritativeState = Saved(State with { StackItems = [item] }) };
+            var rejected = MatchRecoveryValidator.ValidateStored(broken, spectatorEvents);
+            Assert.Contains(expected, rejected.ValidationErrors);
+            Assert.Null(rejected.SpectatorReplayFrame);
+        }
+
         internal MatchRecoveryFrame Frame(ResolutionResult? result = null)
         {
             var sequence = entries.Count == 0 ? 0 : entries[^1].CompletedEventSequence;

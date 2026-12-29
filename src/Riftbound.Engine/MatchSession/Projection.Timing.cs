@@ -798,11 +798,12 @@ public sealed partial record ResolutionResult
         IReadOnlyList<string> visibleObjectIds,
         string viewerPlayerId)
     {
+        var battle = state.BattleState;
         return visibleObjectIds
             .Where(objectId => state.CardObjects.ContainsKey(objectId))
             .ToDictionary(
                 objectId => objectId,
-                objectId => (object?)BuildCardObjectSnapshotView(state, objectId, viewerPlayerId),
+                objectId => (object?)BuildCardObjectSnapshotView(state, battle, objectId, viewerPlayerId),
                 StringComparer.Ordinal);
     }
 
@@ -819,6 +820,19 @@ public sealed partial record ResolutionResult
             || location?.Zone is not ("BASE" or "BATTLEFIELD")) return card.Power;
         return CoreRuleEngine.ResolveCurrentFieldUnitPower(state, card);
     }
+
+    private static int? SnapshotCombatDamage(MatchState state, BattleState battle, CardObjectState card)
+    {
+        if (!battle.IsActive || card.IsFaceDown
+            || !battle.AttackerObjectIds.Contains(card.ObjectId) && !battle.DefenderObjectIds.Contains(card.ObjectId))
+            return null;
+
+        return BattleDamageContribution(state, battle, card.ObjectId);
+    }
+
+    // CN 467.2: a participant can contribute zero damage while keeping its full Might.
+    private static int BattleDamageContribution(MatchState state, BattleState battle, string objectId)
+        => Math.Max(0, CoreRuleEngine.ResolveAssignmentBattleCombatPower(state, battle, objectId, out _, out _));
 
     private static Dictionary<string, object?> BuildObjectLocationSnapshotView(
         ObjectLocationState location,
@@ -965,6 +979,8 @@ public sealed partial record ResolutionResult
 
         if (state.PendingPayment is not null)
         {
+            var payment = CoreRuleEngine.CurrentTriggerPayment(state, state.PendingPayment);
+            if (payment != state.PendingPayment) state = state with { PendingPayment = payment };
             return state.Seats.Keys.ToDictionary(playerId => playerId, playerId => ActionPromptBuilder.Build(
                 state,
                 playerId,

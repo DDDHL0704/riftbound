@@ -33,6 +33,7 @@ public sealed class VenFinalDuelTests
         Assert.Equal("MASS_DESTRUCTION_SURVIVOR", game.State.PendingRuleChoice.Request.Kind);
         Assert.Equal(new[] { "ALLY", "FRIEND" }, game.State.PendingRuleChoice.Request.Options.Select(o => o.Id));
         await Choose(game, friendly);
+        Assert.Equal(friendly, game.Events().Last(e => e.Event.Kind == "RULE_CHOICE_SELECTED").Event.Payload["objectId"]);
         Assert.Equal("P2", game.State.PendingRuleChoice!.Request.PlayerId);
         foreach (var id in new[] { "ALLY", "FRIEND", "ENEMY", "FOE" }) Assert.DoesNotContain(id, game.State.PlayerZones.Values.SelectMany(z => z.Graveyard));
         await Choose(game, enemy);
@@ -91,6 +92,27 @@ public sealed class VenFinalDuelTests
         foreach (var (player, selection) in new[] { ("P2", "ALLY"), ("P1", "ENEMY"), ("P1", "GEAR"), ("P1", "GRAVE") })
             await Reject(game.State, player, new PayCostCommand(pending.Request.Id, "RULE_REPLACEMENT", [selection]));
         await Choose(game, "ALLY"); await Choose(game, "ENEMY"); Assert.Empty(game.State.StackItems); await game.Replay();
+    }
+
+    [Fact]
+    public async Task LastSurvivorChoiceCanStartABattleAndResumeAtItsRecordedRoles()
+    {
+        var state = RadUnitEffectTestFixture.Place(Position(), "ENEMY", "P2", "BATTLEFIELD", "OTHER");
+        var game = new Driver(AttackDamageDistributionTests.Spell(state, "HUNT", BanishEffectPlayTests.Hunt, "P1"));
+        await game.Act("P1", new PlayCardCommand("UNIT", "VEN·090", []));
+        if (game.State.PriorityPlayerId == "P2") await game.Act("P2", new PassPriorityCommand());
+        await game.Act("P1", new PlayCardCommand("HUNT", BanishEffectPlayTests.Hunt, ["ALLY"]));
+        await game.Top();
+        await game.Act("P1", new PlayCardCommand("ALLY", "OGN·219/298", [], Destination: "BATTLEFIELD:OTHER"));
+        await game.Top();
+        await Choose(game, "ALLY");
+        await Choose(game, "ENEMY");
+        var batch = game.Events().Where(e => e.Tick == game.State.Tick).ToArray();
+        Assert.Equal("RULE_CHOICE_SELECTED", batch[0].Event.Kind);
+        Assert.Contains(batch, e => e.Event.Kind == "BATTLE_ROLES_ESTABLISHED");
+        Assert.True(game.State.BattleState.IsActive);
+        await game.ColdCheckpoint();
+        await game.Replay();
     }
 
     private static MatchState Position() => VenUnitEntryBasicTests.Position("VEN·090");

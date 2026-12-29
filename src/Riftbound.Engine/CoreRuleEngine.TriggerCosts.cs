@@ -392,7 +392,10 @@ public sealed partial class CoreRuleEngine
                 || sacrificed.Any(b => b.Generation < 0 || string.IsNullOrWhiteSpace(b.ObjectId) || b.ObjectId == item.SourceObjectId
                     || state.CardObjects.TryGetValue(b.ObjectId, out var current) && current.ObjectGeneration < b.Generation
                     || cost.DestroyPermanentsRequiredTag is { } requiredTag
-                        && (!state.CardObjects.TryGetValue(b.ObjectId, out var typed) || !typed.Tags.Contains(requiredTag, StringComparer.Ordinal)))
+                        && (current is not null
+                            ? !current.Tags.Contains(requiredTag, StringComparer.Ordinal)
+                            // CN 186.1: a token vanishes on payment. Only its departure type proves this cost.
+                            : requiredTag != CardObjectTags.EquipmentCard || state.Departure(b.ObjectId, b.Generation) is not { WasEquipment: true }))
             : receipt.DestroyedPermanents is not null) return false;
         if (cost.BanishGraveyardCard ? receipt.Banished is not { } banished
                 || !state.CardObjects.TryGetValue(banished.ObjectId, out var gone) || banished.Generation >= gone.ObjectGeneration

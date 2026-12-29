@@ -4,7 +4,7 @@ namespace Riftbound.Engine;
 
 public sealed partial class CoreRuleEngine
 {
-    // CN 440/431: burned cards enter the graveyard before any subsequent
+    // CN 441/432: burned cards enter the graveyard before any subsequent
     // burnout recycles it. Taking a top card does not fire draw observers.
     private static DrawApplicationResult ApplyBurnToPlayer(MatchState state, Dictionary<string, PlayerZones> zones,
         Dictionary<string, CardObjectState> cards, IReadOnlyDictionary<string, int> scores, string player,
@@ -19,9 +19,7 @@ public sealed partial class CoreRuleEngine
                 player, before, burnouts);
             scores = top.PlayerScores; rng = top.RngCursor; winner = top.WinnerPlayerId;
             foreach (var burnout in top.Burnouts)
-                events.Add(new("BURNOUT_APPLIED", "燃烧时执行燃尽", new Dictionary<string, object?> {
-                    ["playerId"] = player, ["scoredPlayerId"] = burnout.ScoredPlayerId,
-                    ["scoredPlayerScore"] = burnout.ScoredPlayerScore, ["burnoutIndex"] = ++burnouts }));
+                AddBurnoutEvents(events, state, player, burnout, ++burnouts, "燃烧时执行燃尽");
             zones[player] = before with { MainDeck = top.MainDeck, Graveyard = top.Graveyard.Concat(top.DrawnCards).ToArray() };
             // Record each nonfield crossing, including a card burned twice in
             // the same instruction. The final continuity pass preserves these generations.

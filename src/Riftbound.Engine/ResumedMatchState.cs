@@ -6,6 +6,7 @@ public static class ResumedMatchState
     /// <summary>The saved position as the running version has it in this room, or null if it cannot go on from there.</summary>
     public static MatchState? In(string roomId, MatchState saved)
     {
+        if (MatchRecoveryValidator.ValidateStackForProjection(saved).Any()) return null;
         var state = Renew(saved);
         if (saved.PendingRuleChoice is not { } pending) return state;
         return CoreRuleEngine.AskRuleChoiceAgain(pending, Renew) is { } choice ? CoreRuleEngine.ResumeBeside(state, choice) : null;

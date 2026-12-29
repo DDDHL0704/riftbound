@@ -147,7 +147,7 @@ public sealed partial class GameHubJoinTests
         await lobby.ConnectAsync("bob", "bob-connection", clients);
         await lobby.ApplyMatchmakingAsync(new MatchmakingQueueResult(MatchmakingStates.Queued, "bob"),
             ranked: false, session: null);
-        await lobby.RefreshAsync("bob", clients);
+        await GameHub.RefreshRoomPresenceAsync(lobby, clients, ["bob"]);
         clients.GroupClient.PresenceMessages.Clear();
         var queue = new RevokingRejectedQueue(connections, new MatchmakingQueueResult(
             MatchmakingStates.Rejected, "bob", OpponentPlayerId: "alice",

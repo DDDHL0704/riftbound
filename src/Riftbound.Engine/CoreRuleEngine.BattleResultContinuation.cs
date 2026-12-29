@@ -325,9 +325,8 @@ public sealed partial class CoreRuleEngine
             state = state with { UntilEndOfTurnEffects = state.UntilEndOfTurnEffects
                 .Where(effect => effect != BattlefieldTaskMarkers.BattleSkipped(continuation.BattlefieldId)
                     && effect != BattlefieldTaskMarkers.SpellDuelCompleted(continuation.BattlefieldId)).ToArray() };
-        var advance = AdvancePendingBattlefieldTasksAfterStateChange(state, continuation.AttackingPlayerId, result.State);
-        events.AddRange(advance.Events);
-        return Rebuild(advance.State, events);
+        // CN 468.7.c, 323.4/9: collect expiry deaths and their triggers before StartDuelAfterChain checks the next battle.
+        return Rebuild(state, events);
 
         ResolutionResult Rebuild(MatchState next, IReadOnlyList<GameEvent> allEvents)
             => result with { State = next, Events = allEvents, Snapshots = ResolutionResult.BuildSnapshots(next), Prompts = BuildCorePrompts(next) };

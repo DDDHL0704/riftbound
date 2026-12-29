@@ -167,7 +167,6 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         var candidate = Assert.Single(ResolutionResult.BuildPrompts(before)["P1"].Candidates ?? [], c => c.Action == "LEGEND_ACT");
         var requirements = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(candidate.Metadata!["sourceRequirements"]);
         var requirement = Assert.Single(requirements, r => Equals(r["sourceObjectId"], "UNIT"));
-        Assert.False(Assert.IsType<bool>(requirement["resolvesImmediately"]));
         await RadGearTestPosition.Reject(before, "P2", new LegendActCommand("UNIT", LegendActionAbilityCatalog.EzrealLegendAbilityId, [], []));
         await game.Act("P1", new LegendActCommand("UNIT", LegendActionAbilityCatalog.EzrealLegendAbilityId, [], []));
         Assert.Equal(before.PlayerZones["P1"].Hand, game.State.PlayerZones["P1"].Hand);

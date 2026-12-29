@@ -409,7 +409,7 @@ public static partial class MatchRecoveryValidator
                 "battlefieldTasks",
                 "battlefield task",
                 errors);
-            ValidateSnapshotTimingBattlefieldTaskScalarPayloadValues(view, errors);
+            ValidateSnapshotTimingBattlefieldTaskScalarPayloadValues(view, errors, authoritativeState);
             ValidateSnapshotTimingBattlefieldTaskListPayloadValues(view, errors);
             ValidateSnapshotTimingListItemPayloadShapes(
                 view,

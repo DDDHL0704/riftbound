@@ -15,7 +15,7 @@ public sealed partial class CoreRuleEngine
         return payment.PaymentWindow switch
         {
             TriggerCostWindow or TriggerPaymentWindow when item is not null => TriggerCostPaymentPlan(state, payment, item),
-            TriggerTargetCostWindow when item is not null => TriggerTargetPaymentPlan(payment, item),
+            TriggerTargetCostWindow when item is not null => TriggerTargetPaymentPlan(CurrentTriggerPayment(state, payment), item),
             TemperedPaymentWindow when item is not null && TemperedGear(state, item, out _, out var profile)
                 => TemperedPaymentPlan(state, item, profile, payment.PaymentId),
             _ => BuildPendingPaymentPlan(payment, payment.PlayerId)

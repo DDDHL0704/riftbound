@@ -381,10 +381,7 @@ public sealed partial class CoreRuleEngine
             var draw = TakeTopCardWithBurnout(state with { PlayerScores = scores, RngCursor = rng }, item.ControllerId, playerZones, burnouts, cards);
             if (draw.Burnouts.Count > 0) FlushMoved();
             foreach (var burnout in draw.Burnouts)
-                events.Add(new GameEvent("BURNOUT_APPLIED", $"{item.ControllerId} 执行燃尽",
-                    new Dictionary<string, object?> { ["playerId"] = item.ControllerId,
-                        ["scoredPlayerId"] = burnout.ScoredPlayerId, ["scoredPlayerScore"] = burnout.ScoredPlayerScore,
-                        ["burnoutIndex"] = ++burnouts }));
+                AddBurnoutEvents(events, state, item.ControllerId, burnout, ++burnouts);
             scores = draw.PlayerScores;
             rng = draw.RngCursor;
             winner = draw.WinnerPlayerId;

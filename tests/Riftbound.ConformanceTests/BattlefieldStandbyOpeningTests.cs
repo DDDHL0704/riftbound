@@ -11,6 +11,7 @@ public sealed class BattlefieldStandbyOpeningTests
 {
     [Theory]
     [InlineData("OGN·278/298", 2)]
+    [InlineData("OGN·278a/298", 2)]
     [InlineData("OGN·297/298", 1)]
     public async Task StandbyDestinationsCloseAtTheControlledBattlefieldsCapacity(string fieldCard, int capacity)
     {
@@ -84,7 +85,7 @@ public sealed class BattlefieldStandbyOpeningTests
             game.State.CardObjects[id].IsFaceDown && game.State.ObjectLocations[id].BattlefieldObjectId == field));
         Assert.Equal(3 - capacity, HandCopies());
         Assert.DoesNotContain(CommandTypes.HideCard, game.PromptFor("P1").EnabledActions());
-        await game.Replay();
+        await game.ReplayWithColdRestarts();
 
         int HandCopies() => game.State.PlayerZones["P1"].Hand.Count(id => game.State.CardObjects[id].CardNo == standbyCard);
     }
