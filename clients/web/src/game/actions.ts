@@ -38,8 +38,10 @@ export type ObjectAction = {
   requiredCosts: string[];
   /** Extra costs the player may opt into; rune taps and recycles are listed apart. */
   optionalCosts: Choice[];
-  /** Runes the command itself may tap for mana. */
+  /** Runes the command itself may tap for mana; the server lists none where the pool has enough. */
   taps: string[];
+  /** The runes not exhausted yet, by their own ids, whether this needs mana or not. */
+  ready: string[];
   /** Runes the command itself may recycle for power. */
   recycles: Choice[];
   /** Mana the pool can't cover yet; the command taps runes for it. */
@@ -124,26 +126,26 @@ export function anyPowerFrom(req: Record<string, any> | undefined, chosen: strin
   return chosen.reduce((n, id) => n + (byChoice[id]?.power ?? 0), 0);
 }
 
-/** A rune with no tap choice is already tapped, so recycling it first throws no mana away. */
-export function recyclesByLoss(recycles: string[], taps: string[]) {
-  const tappable = new Set(taps.map((id) => id.split(":").pop()));
-  return [...recycles].sort((a, b) => Number(tappable.has(a.split(":").pop())) - Number(tappable.has(b.split(":").pop())));
-}
+/** The rune a tap or recycle choice is about. */
+const runeOf = (id: string) => id.split(":").pop() ?? id;
+
+/** The runes to recycle, exhausted ones first: a ready one is still good for mana. */
+export const recyclesByLoss = ({ recycles, ready }: Pick<ObjectAction, "recycles" | "ready">) =>
+  recycles.map((c) => c.id).sort((a, b) => Number(ready.includes(runeOf(a))) - Number(ready.includes(runeOf(b))));
 
 /**
  * A rune can be exhausted for mana and still be recycled for power. When a payment recycles a rune that is still
  * ready, the same command exhausts it first (taps are sent before recycles), so its mana is not lost with the rune;
  * the play's other taps shrink by the mana this adds. One command, no separate TAP_RUNE round trip.
  */
-export function tapBeforeRecycle(action: ObjectAction, sel: Selection, ready: (runeId: string) => boolean): Selection {
-  const objectOf = (id: string) => id.split(":").pop() ?? id;
-  const recycled = new Set([...(sel.legend ?? []), ...sel.optionalCosts].filter(isRecycle).map(objectOf));
+export function tapBeforeRecycle(action: ObjectAction, sel: Selection): Selection {
+  const recycled = new Set([...(sel.legend ?? []), ...sel.optionalCosts].filter(isRecycle).map(runeOf));
   const taps = sel.optionalCosts.filter(isTap);
-  const own = [...recycled].filter((id) => ready(id) && !taps.some((t) => objectOf(t) === id));
+  const own = [...recycled].filter((id) => action.ready.includes(id) && !taps.some((t) => runeOf(t) === id));
   if (!own.length) return sel;
   // The taps to give up are those of runes that stay; a recycled one's own tap is what this is about.
-  const drop = new Set(taps.filter((t) => !recycled.has(objectOf(t))).slice(0, own.length));
-  const added = own.map((id) => action.taps.find((t) => objectOf(t) === id) ?? `TAP_RUNE:${id}`);
+  const drop = new Set(taps.filter((t) => !recycled.has(runeOf(t))).slice(0, own.length));
+  const added = own.map((id) => action.taps.find((t) => runeOf(t) === id) ?? `TAP_RUNE:${id}`);
   return { ...sel, optionalCosts: [...sel.optionalCosts.filter((c) => !drop.has(c)), ...added] };
 }
 
@@ -161,7 +163,7 @@ type PowerPool = { byTrait: Record<string, number>; rainbow: number };
  */
 function runesFor(action: ObjectAction, cost: PowerCost, pool: PowerPool, taken: string[] = []): string[] {
   const byChoice: PowerByChoice = action.requirement?.paymentResourcePowerByChoice ?? {};
-  const order = recyclesByLoss(action.recycles.map((c) => c.id), action.taps).filter((id) => !taken.includes(id));
+  const order = recyclesByLoss(action).filter((id) => !taken.includes(id));
   const runes: string[] = [];
   const take = (missing: number, fits: (id: string) => boolean) => {
     for (const id of order) {
@@ -267,8 +269,7 @@ export function manaWays(action: ObjectAction, sel: Selection): { choice: Choice
   const { mana } = ownCost(action, sel);
   const most = Math.min(mana, pool.UNIT_PLAY_OR_UNIT_ABILITY_ONLY + legendMana(action, sel));
   const least = Math.max(0, mana - pool.UNRESTRICTED - action.taps.length);
-  const objectOf = (id: string) => id.split(":").pop();
-  const recycled = [...sel.optionalCosts, ...(sel.legend ?? [])].filter((c) => isRecycle(c) && action.taps.some((t) => objectOf(t) === objectOf(c))).length;
+  const recycled = [...sel.optionalCosts, ...(sel.legend ?? [])].filter((c) => isRecycle(c) && action.ready.includes(runeOf(c))).length;
   return Array.from({ length: Math.max(0, most - least + 1) }, (_, i) => {
     const [unit, any] = [most - i, mana - most + i];
     const taps = Math.max(0, any - pool.UNRESTRICTED);
@@ -305,9 +306,9 @@ export function ownPayment(action: ObjectAction, chosen: Selection): Selection {
   return { ...sel, optionalCosts: [...kept, ...runesFor(action, power, pool, [...kept, ...(sel.legend ?? [])])] };
 }
 
-function presetRecycles(req: Record<string, any>, recycles: Choice[], taps: string[], shortfall: number) {
+function presetRecycles(req: Record<string, any>, runes: Pick<ObjectAction, "recycles" | "ready">, shortfall: number) {
   const out: string[] = [];
-  for (const id of recyclesByLoss(recycles.map((c) => c.id), taps)) {
+  for (const id of recyclesByLoss(runes)) {
     if (powerFrom(req, out) >= shortfall) break;
     if (powerFrom(req, [id]) > 0) out.push(id);
   }
@@ -351,7 +352,6 @@ export function withLegend(action: ObjectAction, sel: Selection, legend: string[
   const preset = action.presetCosts.filter(isTap);
   if (!legend) return { ...sel, optionalCosts: [...others, ...preset], legend: undefined };
   const base = action.legendNeeded ? preset : preset.slice(0, Math.max(0, preset.length - 2));
-  const runeOf = (id: string) => id.split(":").pop();
   const own = legend.filter(isRecycle).flatMap((r) => action.taps.filter((t) => runeOf(t) === runeOf(r)));
   const rest = base.filter((t) => !own.includes(t)).slice(0, Math.max(0, base.length - own.length));
   return { ...sel, optionalCosts: [...others, ...rest, ...own], legend };
@@ -365,7 +365,7 @@ export function withLegend(action: ObjectAction, sel: Selection, legend: string[
 export function legendRunes(action: ObjectAction, sel: Selection, pay: LegendPay, own: string[] = []): string[] {
   const byChoice: PowerByChoice = action.requirement?.paymentResourcePowerByChoice ?? {};
   const rank = (id: string) => (!sel.optionalCosts.includes(id) ? 0 : own.includes(id) ? 1 : 2);
-  const order = recyclesByLoss(action.recycles.map((c) => c.id), action.taps).sort((a, b) => rank(a) - rank(b));
+  const order = recyclesByLoss(action).sort((a, b) => rank(a) - rank(b));
   const runes: string[] = [];
   for (const [trait, n] of Object.entries(pay.runesByTrait)) runes.push(...order.filter((id) => byChoice[id]?.trait === trait).slice(0, n));
   return [...runes, pay.id];
@@ -502,7 +502,7 @@ const wayOf = (req: Record<string, any> = {}): string[] => [req.flowCostChoiceId
 const wayCost = (req: Record<string, any>): { power: number; traits: string[] } | undefined =>
   req.graveyardPlayCost ?? [...(req.flowCostChoices ?? []), ...(req.spellManaAlternativeCostChoices ?? [])].find((c) => wayOf(req).includes(c.id));
 
-function fromRequirement(candidate: Candidate, req: Record<string, any>, index: number): ObjectAction | null {
+function fromRequirement(candidate: Candidate, req: Record<string, any>, index: number, tappable: string[]): ObjectAction | null {
   if (req.composable === false) return null;
   const action = candidate.action;
   const sourceObjectId: string = req.sourceObjectId;
@@ -558,6 +558,7 @@ function fromRequirement(candidate: Candidate, req: Record<string, any>, index: 
   const resources = uniqueChoices([...costChoices, ...(req.paymentResourceChoices ?? [])]);
   const taps = resources.filter((c) => isTap(c.id)).map((c) => c.id);
   const recycles = resources.filter((c) => isRecycle(c.id));
+  const ready = [...new Set([...taps.map(runeOf), ...tappable])];
   const extras = costChoices.filter((c) => !isTap(c.id) && !isRecycle(c.id) && !isLegendPay(c.id));
   // The legend's mana is for units only: its payments never go on a spell's or a gear's play.
   const payMeta: Record<string, any> = req.paymentResourcePowerByChoice ?? {};
@@ -634,10 +635,11 @@ function fromRequirement(candidate: Candidate, req: Record<string, any>, index: 
     requiredCosts: required,
     optionalCosts: optional.filter((c) => !required.includes(c.id)),
     taps,
+    ready,
     recycles,
     manaShortfall,
     powerShortfall: shortfall,
-    presetCosts: [...taps.slice(0, manaShortfall), ...(shortfall > 0 ? presetRecycles(req, recycles, taps, shortfall) : [])],
+    presetCosts: [...taps.slice(0, manaShortfall), ...(shortfall > 0 ? presetRecycles(req, { recycles, ready }, shortfall) : [])],
     legends,
     legendNeeded,
     presetLegend,
@@ -657,9 +659,9 @@ function combinations<T>(items: T[], k: number): T[][] {
  * the card; each chosen mode then asks for its own targets. The server lists every mode, even one that has to have a
  * target and finds none: chosen, it would leave the player at a step with no choice.
  */
-function fromModalRequirement(candidate: Candidate, req: Record<string, any>, index: number): ObjectAction[] {
+function fromModalRequirement(candidate: Candidate, req: Record<string, any>, index: number, tappable: string[]): ObjectAction[] {
   const modes = (req.modeChoices as Record<string, any>[]).filter((m) => targetSteps(m, "").every((s) => s.choices.length > 0));
-  const base = fromRequirement(candidate, { ...req, targetChoicesByIndex: {}, maxTargetCount: 0, minTargetCount: 0 }, index);
+  const base = fromRequirement(candidate, { ...req, targetChoicesByIndex: {}, maxTargetCount: 0, minTargetCount: 0 }, index, tappable);
   if (!base) return [];
   return combinations(modes, Number(req.requiredModeCount)).map((combo) => {
     const names = combo.map((m) => MODE_NAMES[m.mode] ?? m.mode);
@@ -718,14 +720,15 @@ export function objectActions(prompt: Prompt | null, objects: Record<string, Gam
     });
     map.set(a.sourceObjectId, list);
   };
+  const tappable = (enabledCandidate(prompt, "TAP_RUNE")?.sources ?? []).map((s) => s.id);
   for (const candidate of prompt?.candidates ?? []) {
     if (!candidate.enabled || !ANCHORED.has(candidate.action) || !candidate.commandTemplate) continue;
     const reqs: Record<string, any>[] | undefined = candidate.metadata?.sourceRequirements;
     if (reqs?.length) {
       reqs.forEach((req, i) => {
-        if (req.modeChoices?.length && Number(req.requiredModeCount) > 0) fromModalRequirement(candidate, req, i).forEach(add);
+        if (req.modeChoices?.length && Number(req.requiredModeCount) > 0) fromModalRequirement(candidate, req, i, tappable).forEach(add);
         else {
-          const a = fromRequirement(candidate, req, i);
+          const a = fromRequirement(candidate, req, i, tappable);
           if (a) add(a);
         }
       });
@@ -741,6 +744,7 @@ export function objectActions(prompt: Prompt | null, objects: Record<string, Gam
           requiredCosts: [],
           optionalCosts: [],
           taps: [],
+          ready: [],
           recycles: [],
           manaShortfall: 0,
           powerShortfall: 0,

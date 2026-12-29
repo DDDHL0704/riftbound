@@ -138,7 +138,7 @@ function hastePower(pick: Pick) {
 function fitRecycles(pick: Pick, chosen: string[], need: number): string[] {
   const p: Pick = { ...pick, sel: { ...pick.sel, optionalCosts: chosen } };
   let out = chosen;
-  for (const id of recyclesByLoss(payingRecycles(p).map((c) => c.id), pick.action.taps)) {
+  for (const id of recyclesByLoss({ ...pick.action, recycles: payingRecycles(p) })) {
     if (providedPower(p, out) >= need) break;
     if (!out.includes(id)) out = [...out, id];
   }
@@ -878,11 +878,11 @@ export function withQuote(pick: Pick, quote: PlayCostQuote | null, reason?: stri
 export function withOwnPower(pick: Pick, quote: PlayCostQuote | null): Pick | null {
   const cost = quote?.isValid ? quote.cost : undefined;
   if (!cost) return null;
-  const { requirement, recycles, taps } = pick.action;
+  const { requirement } = pick.action;
   const { colors, colored } = powerLack(cost, coloredParts(pick, cost));
   const costs = pick.sel.optionalCosts;
   const more: string[] = [];
-  for (const id of recyclesByLoss(recycles.map((c) => c.id), taps)) {
+  for (const id of recyclesByLoss(pick.action)) {
     if (powerFrom(requirement, more, colors) >= colored) break;
     if (!costs.includes(id) && powerFrom(requirement, [id], colors) > 0) more.push(id);
   }

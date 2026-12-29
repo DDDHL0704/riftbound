@@ -470,7 +470,7 @@ test("mana a unit brings for the spell leaves as many runes untapped", () => {
 test("a rune recycled while ready is tapped first, in place of one that stays", () => {
   const [A, B, C] = ["A", "B", "C"].map((id) => ({ tap: `TAP_RUNE:${id}`, recycle: recycle(id) }));
   const { action } = play({ runes: { A: "red", B: "red", C: "red" } });
-  const paid = (costs, ready) => [...tapBeforeRecycle(action, { targets: [], optionalCosts: costs }, (id) => ready.includes(id)).optionalCosts].sort();
+  const paid = (costs, ready) => [...tapBeforeRecycle({ ...action, ready }, { targets: [], optionalCosts: costs }).optionalCosts].sort();
   assert.deepEqual(paid([A.tap, B.tap, A.recycle, C.recycle], ["A", "B", "C"]), [A.recycle, C.recycle, A.tap, C.tap]);
   // One already tapped has no mana to give, and a rune that is tapped and recycled anyway needs nothing.
   assert.deepEqual(paid([A.tap, B.tap, C.recycle], ["A", "B"]), [C.recycle, A.tap, B.tap]);
