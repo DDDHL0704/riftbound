@@ -5027,6 +5027,17 @@ public static partial class MatchRecoveryValidator
             && !CoreRuleEngine.ValidEndRuneChoice(state, endRuneChoice)) errors.Add("invalid end-step rune choice");
         if (state.PendingCardChoice is { ChoiceWindow: CoreRuleEngine.MovementDiscardRuneChoiceWindow } movementRuneChoice
             && !CoreRuleEngine.ValidMovementDiscardRuneChoice(state, movementRuneChoice)) errors.Add("invalid movement discard rune choice");
+        foreach (var slot in state.StackItems.Where(s => s.DeckPlayConfirmationParent is not null))
+        {
+            var parent = slot.DeckPlayConfirmationParent!;
+            if (slot.DeckPlayPendingCard is not { } card || parent.StackItemId != card.ParentStackItemId
+                || parent.DeckPlaySequence is not { ParentCompleted: true } sequence || sequence.PlayIndex != card.OrderIndex
+                || parent.DeckPlayConfirmationParent is not null || !CoreRuleEngine.ValidDeckPlaySequence(state, parent)
+                || state.PendingEffectPlay is { Parent.ObservedPlayPermission: null }
+                || state.TriggerQueue.Count == 0 && state.PendingCardChoice is null && state.PendingPayment is null
+                    && state.PendingHandChoice is null && state.PendingEffectPlay is null)
+                errors.Add("invalid queued deck play continuation");
+        }
         if (state.PendingEffectPlay is { Parent.DeckPlaySequence: not null } deckPending
             && !CoreRuleEngine.ValidDeckPlayPending(state, deckPending))
             errors.Add(deckPending.Parent.DeckPlaySequence.Kind == CoreRuleEngine.EffectPermanentQueue ? "invalid effect play queue continuation"
@@ -5665,6 +5676,8 @@ public static partial class MatchRecoveryValidator
                 errors);
         }
 
+        foreach (var parent in authoritativeState.StackItems.Select(s => s.DeckPlayConfirmationParent).OfType<StackItemState>())
+            ValidateAuthoritativeStateStackItemObjectReferences([parent], knownObjectIds, errors, authoritativeState, departedTokens);
         if (authoritativeState.PendingEffectPlay is { } effectPlay)
         {
             ValidateAuthoritativeStateStackItemObjectReferences([effectPlay.Parent], knownObjectIds, errors, authoritativeState, departedTokens);

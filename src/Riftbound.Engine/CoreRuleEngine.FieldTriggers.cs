@@ -159,6 +159,10 @@ public sealed partial class CoreRuleEngine
             var ev = result.Events[index];
             if (ev.Kind != "CARD_DRAWN" || !ev.Payload.TryGetValue("playerId", out var p) || p is not string player
                 || !ev.Payload.TryGetValue("count", out var n) || n is not int amount || amount <= 0) continue;
+            // A later repeat may already have offered an observed card by the time we publish this draw.
+            string? FollowingPlay() => state.StackItems.Any(s => s.ObservedDeckPlay is not null || s.DeckPlayPendingCard is not null)
+                ? result.Events.Skip(index + 1).Select(e => DeckSlotAtInstruction(e, state.StackItems)).FirstOrDefault(id => id is not null)
+                : null;
             var instruction = CapturedDraw(ev, player, amount);
             if (instruction is { ThresholdSources.Count: > 0 } && state.Status == MatchStatuses.InProgress)
             {
@@ -170,7 +174,7 @@ public sealed partial class CoreRuleEngine
                     var context = captured with { CapturedTick = state.Tick, DrawId = drawId };
                     var threshold = new TriggerQueueItemState(DrawHandThresholdTriggerId(context), context.ControllerId,
                         context.Source.ObjectId, DrawHandThresholdEffect, "CARD_DRAWN")
-                        { DrawHandThreshold = context, SourceCardNo = context.CardNo, EnqueuedAtTick = state.Tick };
+                        { DrawHandThreshold = context, SourceCardNo = context.CardNo, EnqueuedAtTick = state.Tick, BeforeDeckSlotId = FollowingPlay() };
                     queue.Add(threshold); events.Add(BuildTriggerQueuedEvent(threshold));
                 }
             }
@@ -182,7 +186,7 @@ public sealed partial class CoreRuleEngine
                 var trigger = new TriggerQueueItemState(FieldInstanceId("draw", state.Tick, new { state.TurnNumber, index, source.SourceId }, source.Context), source.ControllerId,
                     source.SourceId, FieldTriggerEffect, "SECOND_CARD_DRAWN",
                     before.SpellDuelState.IsActive ? TimingStates.SpellDuelOpen : before.BattleState.IsActive ? TimingStates.NeutralClosed : null)
-                    { FieldContext = source.Context with { ReturnFocusPlayerId = state.FocusPlayerId } };
+                    { FieldContext = source.Context with { ReturnFocusPlayerId = state.FocusPlayerId }, BeforeDeckSlotId = FollowingPlay() };
                 queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
             }
         }
@@ -249,6 +253,18 @@ public sealed partial class CoreRuleEngine
         // Confirm pending items in insertion order, regardless of which rule family
         // supplies their choices or costs (CN 337.1.b).
         var item = state.StackItems.FirstOrDefault(NeedsTriggerConfirmation);
+        var play = state.StackItems.TakeWhile(s => s.StackItemId != item?.StackItemId)
+            .FirstOrDefault(s => s.DeckPlayConfirmationParent is not null || s.ObservedDeckPlay is not null);
+        if (play?.ObservedDeckPlay is not null) return AdvanceObservedDeckPlays(result);
+        if (play?.DeckPlayConfirmationParent is { DeckPlaySequence: { } sequence } parent)
+        {
+            var pending = DeckPlayPending(parent, sequence);
+            state = state with {
+                StackItems = state.StackItems.Select(s => s.StackItemId == play.StackItemId ? s with { DeckPlayConfirmationParent = null } : s).ToArray(),
+                PendingEffectPlay = pending, ActivePlayerId = pending.PlayerId, PriorityPlayerId = null, PassedPriorityPlayerIds = []
+            };
+            return result with { State = state, Snapshots = ResolutionResult.BuildSnapshots(state), Prompts = BuildCorePrompts(state) };
+        }
         if (item is null) return result;
         if (item.FieldContext?.Kind == BattlefieldFirstEntryMoveKind && item.TargetGenerations is null)
             return PrepareBattlefieldUnitPlayTarget(result, item);

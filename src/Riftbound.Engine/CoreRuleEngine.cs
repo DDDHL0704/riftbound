@@ -2166,17 +2166,15 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 })], ResolutionResult.BuildSnapshots(waiting), BuildCorePrompts(waiting));
         }
 
-        var stackItemsToAppend = orderedTriggers
-            .Reverse()
-            .Select(trigger => BuildStackItemForOrderedTrigger(state, trigger))
-            .ToArray();
-        var topStackItem = stackItemsToAppend.LastOrDefault();
+        var confirmationOrder = orderedTriggers.Reverse().ToArray();
+        var stackItemsToAppend = confirmationOrder.Select(t => BuildStackItemForOrderedTrigger(state, t)).ToArray();
+        var orderedStack = StackWithOrderedTriggers(state, confirmationOrder, stackItemsToAppend);
+        var topStackItem = orderedStack.LastOrDefault();
         var nextState = state with
         {
             Tick = state.Tick + 1,
             TriggerQueue = [],
-            StackItems = state.StackItems.Where(i => !orderedTriggers.Any(t => t.PermanentPlayStackItemId == i.StackItemId))
-                .Concat(stackItemsToAppend).ToArray(),
+            StackItems = orderedStack,
             PriorityPlayerId = topStackItem?.ControllerId,
             PassedPriorityPlayerIds = [],
             TimingState = state.SpellDuelState.IsActive ? TimingStates.SpellDuelClosed : TimingStates.NeutralClosed
@@ -2259,8 +2257,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
     private static IReadOnlyList<TriggerControllerBlock> BuildApnapTriggerControllerBlocks(MatchState state)
     {
-        return state.TriggerQueue.GroupBy(t => (t.EnqueuedAtTick, Instruction: TriggerInstructionOrder(t)))
-            .OrderBy(g => g.Key.EnqueuedAtTick).ThenBy(g => g.Key.Instruction)
+        return state.TriggerQueue.GroupBy(t => (t.EnqueuedAtTick, t.BeforeDeckSlotId, Instruction: TriggerInstructionOrder(t)))
+            .OrderBy(g => g.Key.EnqueuedAtTick)
+            .ThenBy(g => g.Key.BeforeDeckSlotId is { } id ? state.StackItems.TakeWhile(s => s.StackItemId != id).Count() : int.MaxValue)
+            .ThenBy(g => g.Key.Instruction)
             .SelectMany(moment => BuildApnapTriggerControllerBlocks(state, moment.ToArray(), moment.Key.EnqueuedAtTick, moment.Key.Instruction)).ToArray();
     }
 
@@ -2278,7 +2278,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return OrderTriggerApnapControllerIds(state, triggerIdsByController.Keys)
             .Select(controllerId => new TriggerControllerBlock(
                 controllerId,
-                triggerIdsByController.TryGetValue(controllerId, out var triggerIds) ? triggerIds : [], enqueuedAtTick, instructionOrder))
+                triggerIdsByController.TryGetValue(controllerId, out var triggerIds) ? triggerIds : [], enqueuedAtTick, instructionOrder, triggers[0].BeforeDeckSlotId))
             .ToArray();
     }
 
@@ -2334,6 +2334,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             var last = blocks.LastOrDefault();
             if (last is not null
                 && string.Equals(last.ControllerId, trigger.ControllerId, StringComparison.Ordinal)
+                && last.BeforeDeckSlotId == trigger.BeforeDeckSlotId
                 && last.EnqueuedAtTick == trigger.EnqueuedAtTick && last.InstructionOrder == TriggerInstructionOrder(trigger))
             {
                 blocks[^1] = last with
@@ -2343,7 +2344,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 continue;
             }
 
-            blocks.Add(new TriggerControllerBlock(trigger.ControllerId, [trigger.TriggerId], trigger.EnqueuedAtTick, TriggerInstructionOrder(trigger)));
+            blocks.Add(new TriggerControllerBlock(trigger.ControllerId, [trigger.TriggerId], trigger.EnqueuedAtTick,
+                TriggerInstructionOrder(trigger), trigger.BeforeDeckSlotId));
         }
 
         return blocks;
@@ -2683,7 +2685,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private sealed record TriggerControllerBlock(
         string ControllerId,
         IReadOnlyList<string> TriggerIds,
-        long? EnqueuedAtTick, int InstructionOrder);
+        long? EnqueuedAtTick, int InstructionOrder, string? BeforeDeckSlotId);
 
     private static bool TryReadPayCostPayload(
         GameCommand command,
