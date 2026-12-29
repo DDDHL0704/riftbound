@@ -4477,7 +4477,8 @@ internal static partial class ActionPromptBuilder
                 var printed = PrintedPowerCostRules.ForCard(printedCard);
                 if (printed.Amount > 0) parts.Add($"{printed.Amount} {string.Join("/", printed.Traits.Select(RuneTraitLabel))}符能");
             }
-            var origin = echo.Id.StartsWith("ECHO:SOURCE:", StringComparison.Ordinal) ? "辛德拉回响" : echo.PrintedCardNo is null ? "卡牌回响" : "授予回响";
+            var origin = echo.SourceName is not null ? $"{echo.SourceName}回响"
+                : echo.PrintedCardNo is null ? "卡牌回响" : "授予回响";
             var reason = echo.PrintedCardNo is null ? "卡牌回响；每项可支付一次" : "授予回响；支付完整基础费用";
             if (echoReduction > 0 && echo.Mana > 0) reason += $"；已减免 {Math.Min(echoReduction, echo.Mana)} 法力";
             choices.Add(new ActionPromptChoiceDto(echo.Id, $"{origin}：{(parts.Count > 0 ? string.Join(" + ", parts) : "免费")}", reason));
@@ -5268,7 +5269,7 @@ internal static partial class ActionPromptBuilder
 
         if (UnitedRepeatScope.ForSkill(state, playerId, requirement.AbilityId) is { } repeat)
             view["optionalCostChoices"] = requirement.OptionalCostChoices.Append(
-                new ActionPromptChoiceDto(repeat.Id, "回响", $"额外支付 {repeat.Mana} 点法力，另选一次技能目标")).ToArray();
+                new ActionPromptChoiceDto(repeat.Id, $"{repeat.SourceName}回响：{repeat.Mana} 法力 + {repeat.GenericPower} 任意符能", "另选一次技能目标")).ToArray();
 
         if (requirement.RequiredAdditionalCostChoiceCount > 0)
         {

@@ -9,7 +9,7 @@ public static class EchoCostRules
 {
     public const string GrantPrefix = "BATTLEFIELD_HELD_NEXT_SPELL_GAINS_ECHO:";
     public sealed record Cost(string Id, int Mana, int GenericPower,
-        IReadOnlyDictionary<string, int> TypedPower, string? PrintedCardNo = null);
+        IReadOnlyDictionary<string, int> TypedPower, string? PrintedCardNo = null, string? SourceName = null);
     private static readonly Lazy<IReadOnlyDictionary<string, IReadOnlyList<string>>> SourceFamilies = new(() =>
         OfficialCardSourceIdentityGroups.BuildByRepresentativeCardNo(["UNL-146/219"]));
     private static readonly Lazy<IReadOnlyDictionary<string, IReadOnlyList<Cost>>> Printed = new(() =>
@@ -84,10 +84,10 @@ public static class EchoCostRules
                 if (card.ControllerId == player && !card.IsFaceDown
                     && SourceFamilies.Value["UNL-146/219"].Contains(card.CardNo, StringComparer.Ordinal)
                     && BattlefieldLocalRules.AtUnit(state, card.ObjectId)?.ObjectId == field)
-                    costs.Add(new($"ECHO:SOURCE:{card.ObjectId}", 2, 0, new Dictionary<string, int> { ["purple"] = 1 }));
+                    costs.Add(new($"ECHO:SOURCE:{card.ObjectId}", 2, 0, new Dictionary<string, int> { ["purple"] = 1 }, SourceName: "辛德拉"));
         }
-        // Combining this preview with other Echo sources awaits the FAQ.
-        if (costs.Count == 0 && UnitedRepeatScope.Available(state, player, behavior.EffectKind) is { } repeat
+        // CN 820.1.c.2: printed and granted repeats remain independently selectable.
+        if (UnitedRepeatScope.Available(state, player) is { } repeat
             && SupportsRepeatResolution(behavior))
             costs.Add(repeat);
         return costs;

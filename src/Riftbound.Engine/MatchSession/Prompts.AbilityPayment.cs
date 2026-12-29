@@ -67,15 +67,18 @@ internal static partial class ActionPromptBuilder
         var pool = state.RunePools.GetValueOrDefault(playerId, RunePool.Empty);
         var purpose = CoreRuleEngine.ManaPurposeForActivatedAbility(state, requirement.SourceObjectId);
         var availableMana = PaymentCostRules.AvailableMana(pool, purpose, state);
-        var taps = requirement.ManaCost > availableMana ? AbilityTapRunePaymentChoices(state, playerId) : [];
+        // An optional repeat can require rune actions even on a free activation.
+        var repeat = UnitedRepeatScope.ForSkill(state, playerId, requirement.AbilityId);
+        var taps = requirement.ManaCost + (repeat?.Mana ?? 0) > availableMana ? AbilityTapRunePaymentChoices(state, playerId) : [];
         var taxed = requirement.SpellshieldTaxPowerByTargetObjectId?.Values.Any(amount => amount > 0) == true;
-        var recycles = taxed ? RecycleRunePaymentResourceChoices(state, playerId, "支付目标的法盾费用") : [];
+        var recycles = repeat is not null ? RecycleRunePaymentResourceChoices(state, playerId, "支付技能费用")
+            : taxed ? RecycleRunePaymentResourceChoices(state, playerId, "支付目标的法盾费用") : [];
         var powerPurpose = AbilityPowerPurpose(state, requirement);
         var mana = AbilityAvailableManaWithRuneTaps(state, playerId, pool, purpose);
         var powerPool = PaymentCostRules.PowerPoolForPurpose(pool, powerPurpose);
         var ordinary = requirement with {
             AvailableManaWithPaymentResources = mana,
-            PaymentResourcePowerByChoice = taxed ? ActivateAbilityPaymentResourcePowerByChoice(state,
+            PaymentResourcePowerByChoice = recycles.Count > 0 ? ActivateAbilityPaymentResourcePowerByChoice(state,
                 requirement.PaymentResourceChoices.Concat(recycles).DistinctBy(c => c.Id).ToArray())
                 : requirement.PaymentResourcePowerByChoice
         };
