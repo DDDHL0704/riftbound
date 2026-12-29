@@ -50,7 +50,7 @@ public sealed partial class CoreRuleEngine
                 && (!state.CardObjects.TryGetValue(context.Grant.Source.ObjectId, out var grantSource)
                     || grantSource.ObjectGeneration != context.Grant.Source.Generation || grantSource.CardNo == context.Grant.CardNo))
             && (!state.CardObjects.TryGetValue(sourceId, out var source) || source.ObjectGeneration != context.Unit.Generation
-                || (source.CardNo ?? string.Empty) == context.CardNo);
+                || CopyFaceTimeline.Valid(state, source) && CopyFaceTimeline.OriginalFace(source) == context.CardNo);
     }
 
     internal static bool ValidTemperedStack(MatchState state, StackItemState item, bool resolving = false)
@@ -306,7 +306,11 @@ public sealed partial class CoreRuleEngine
     private static StackResolutionResult ResolveTempered(MatchState state, StackItemState item)
     {
         if (!TemperedGear(state, item, out var gear, out var profile) || item.Tempered!.UnableToPay
-            || !state.CardObjects.ContainsKey(item.SourceObjectId)) return NoopStackResolutionResult(state);
+            || !state.CardObjects.TryGetValue(item.SourceObjectId, out var unit)) return NoopStackResolutionResult(state);
+        // 821.1.c.2 / 359.3.e.12: a cost based on Might cannot use a new incarnation or a unit outside the field.
+        if (profile.ReduceManaCostByTargetPower && (unit.ObjectGeneration != item.Tempered.Unit.Generation
+            || !IsFaceUpNonStandbyUnit(unit) || !IsObjectOnField(state.PlayerZones, unit.ObjectId)))
+            return NoopStackResolutionResult(state);
         if (NeedsTemperedBaseCost(item, profile))
             return NoopStackResolutionResult(state) with { PendingCardChoice = TemperedBaseCostChoice(state, item, profile), StackItems = state.StackItems };
         if (NextTemperedCost(item, profile, out var destroy, out var count))
@@ -334,7 +338,7 @@ public sealed partial class CoreRuleEngine
         var zones = NormalizeZonesForSeats(state); var cards = state.CardObjects.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
         var events = new List<GameEvent> { new("COST_PAID", "支付百炼引用的装配费用", PaymentCostRules.BuildCostPaidPayload(plan,
             commit.RunePools, commit.PlayerExperience, new Dictionary<string, object?> { ["sourceObjectId"] = item.SourceObjectId,
-                ["equipmentObjectId"] = gear.ObjectId, ["effectKind"] = TemperedEffect, ["targetPower"] = ResolveCurrentFieldUnitPower(state, cards[item.SourceObjectId]) })) };
+                ["equipmentObjectId"] = gear.ObjectId, ["effectKind"] = TemperedEffect, ["targetPower"] = ResolveCurrentFieldUnitPower(state, unit) })) };
         var paid = state with { RunePools = commit.RunePools, PlayerExperience = commit.PlayerExperience };
         var result = NoopStackResolutionResult(paid);
         if (costs?.ExhaustedUnit is { } exhaustedCost)
