@@ -1,0 +1,2 @@
+# Pack configuration hashes are computed from the shipped bytes.
+data/official/sealed-sets*.json text eol=lf

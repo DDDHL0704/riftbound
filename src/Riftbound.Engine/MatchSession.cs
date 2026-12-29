@@ -6218,7 +6218,9 @@ public sealed partial class MatchSession : IMatchSession
     public int? DraftPackCount => options.DraftPackCount;
     public bool AllowSpectators => options.EffectiveAllowSpectators;
     internal bool MatchesDraftRules(MatchSessionOptions requested) =>
-        options.TwoPlayerDraftVersion is null && requested.TwoPlayerDraftVersion is null || options == requested;
+        options.TwoPlayerDraftVersion is null && requested.TwoPlayerDraftVersion is null
+        // A join request describes the format. The existing table owns the pack version.
+        || options == (requested with { SealedConfigurationVersion = options.SealedConfigurationVersion });
     public long EventSequence => Volatile.Read(ref lastEventSequence);
     public DateTimeOffset CreatedAtUtc { get; private set; } = DateTimeOffset.UtcNow;
     public IReadOnlyList<string> Players => Volatile.Read(ref state).Seats.Keys.Order(StringComparer.Ordinal).ToArray();
