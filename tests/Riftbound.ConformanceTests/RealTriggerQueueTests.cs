@@ -2349,7 +2349,16 @@ public sealed class RealTriggerQueueTests
         var queued = result.Events.Where(e => e.Kind == "TRIGGER_QUEUED").ToArray();
         Assert.Equal(2, queued.Length);
         Assert.All(queued, e => Assert.Equal("UNIT_DESTROYED", e.Payload["triggeredByEventKind"]));
-        Assert.Contains(result.Events, e => e.Kind == "TRIGGERS_MOVED_TO_STACK");
+        var moved = Assert.Single(result.Events, e => e.Kind == "TRIGGERS_MOVED_TO_STACK");
+        var ids = Assert.IsType<string[]>(moved.Payload["confirmationTriggerIds"]);
+        Assert.Equal(queued.Select(e => (string)e.Payload["triggerId"]!).Order(), ids.Order());
+        Assert.Equal(ids.Select(id => "ordered-" + id), result.State.StackItems.Select(i => i.StackItemId));
+        foreach (var item in result.State.StackItems)
+        {
+            var trigger = Assert.Single(queued, e => "ordered-" + e.Payload["triggerId"] == item.StackItemId);
+            Assert.Equal(trigger.Payload["controllerId"], item.ControllerId);
+            Assert.Equal(trigger.Payload["sourceObjectId"], item.SourceObjectId);
+        }
     }
 
     private static async Task<ResolutionResult> ResolveStarfallCleanupAsync(
