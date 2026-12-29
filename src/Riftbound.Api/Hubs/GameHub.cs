@@ -2199,7 +2199,8 @@ public sealed partial class GameHub(
             var time = clock ?? TimeProvider.System;
             var state = result.State;
             if (state.Status == MatchStatuses.Finished
-                && (state.SeriesState is not null || result.Events.Any(gameEvent => gameEvent.Kind is "MATCH_WON" or "MATCH_DRAWN")))
+                && (alreadyFinished || state.SeriesState is not null
+                    || result.Events.Any(gameEvent => gameEvent.Kind is "MATCH_WON" or "MATCH_DRAWN")))
             {
                 // Settlement may outlive the rule command. Keep the same players
                 // reserved until the write completes, then publish outside it.

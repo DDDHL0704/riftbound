@@ -11,18 +11,33 @@ namespace Riftbound.ConformanceTests;
 
 public sealed partial class GameHubJoinTests
 {
-    [Fact]
-    public async Task ColdTerminalRetryChecksTheResultEvenWhenTheSeatWasReadBeforeRename()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ColdTerminalRetryChecksTheResultEvenWhenTheSeatWasReadBeforeRename(bool quick)
     {
         var fixture = new SocialLobbyFixture(recoveryEnabled: true);
         var (admin, _) = await fixture.Register("admin");
         var (alice, _) = await fixture.Register("alice");
         var (bob, _) = await fixture.Register("bob");
-        var room = Assert.IsType<CreatePublicMatchResultDto>(await alice.CreatePublicMatch("alice")).Match.RoomId;
-        await bob.JoinRoom(room, "bob");
-        var deck = SubmitDeckJson(BuildValidDeck(await OfficialCardCatalog.LoadDefaultAsync(default)));
-        Assert.True((await alice.SubmitIntent(room, "alice", "deck", deck)).Accepted);
-        Assert.True((await bob.SubmitIntent(room, "bob", "deck", deck)).Accepted);
+        string room;
+        if (quick)
+        {
+            var queued = await QueueDeckAsync();
+            Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueMatchmaking("alice", queued)).State);
+            room = Assert.IsType<string>((await bob.EnqueueMatchmaking("bob", queued)).RoomId);
+            await alice.JoinRoom(room, "alice");
+            await bob.JoinRoom(room, "bob");
+            Assert.False((await fixture.Sessions.FindAsync(room, default))!.RewindAllowed);
+        }
+        else
+        {
+            room = Assert.IsType<CreatePublicMatchResultDto>(await alice.CreatePublicMatch("alice")).Match.RoomId;
+            await bob.JoinRoom(room, "bob");
+            var deck = SubmitDeckJson(BuildValidDeck(await OfficialCardCatalog.LoadDefaultAsync(default)));
+            Assert.True((await alice.SubmitIntent(room, "alice", "deck", deck)).Accepted);
+            Assert.True((await bob.SubmitIntent(room, "bob", "deck", deck)).Accepted);
+        }
         Assert.True((await alice.Ready(room, "alice", "ready")).Accepted);
         Assert.True((await bob.Ready(room, "bob", "ready")).Accepted);
         var resign = JsonSerializer.SerializeToElement(new { cmdType = CommandTypes.Surrender });
