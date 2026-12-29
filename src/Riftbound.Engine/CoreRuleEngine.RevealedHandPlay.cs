@@ -81,15 +81,24 @@ public sealed partial class CoreRuleEngine
             || choice.ChosenObjectIds is null || choice.ChosenObjectIds.Count > 1
             || choice.ChosenObjectIds.Any(id => !pending.Sources.ContainsKey(id) || !IsPubliclyRevealedHandCard(state, id) || !IsRevealedHandUnit(state, hand.OwnerId, id)))
             return RejectWithCorePrompts(state, "请选择本次展示手牌中的合法单位，或不选以放弃。", ErrorCodes.InvalidTarget);
+        if (SelectingEffectCard(pending))
+        {
+            var events = new List<GameEvent>();
+            if (choice.ChosenObjectIds is [var selected])
+                events.Add(SelectionEvent(selected));
+            return ResumeEffectSelection(state, intent, pending, choice.ChosenObjectIds, events);
+        }
         if (choice.ChosenObjectIds.Count == 0)
             return FinishEffectPlay(state with { Tick = state.Tick + 1 }, intent, pending, []);
         var id = choice.ChosenObjectIds[0];
         var next = state with { Tick = state.Tick + 1, ActivePlayerId = hand.OwnerId, PendingEffectPlay = pending with {
             PlayerId = hand.OwnerId, Optional = false, Sources = new Dictionary<string,long>{{id,pending.Sources[id]}},
             RevealedHand = hand with { Choosing = false } } };
-        return new(true, null, next, [new("EFFECT_PLAY_SELECTED", "已选定单位，等待其拥有者正式打出",
+        return new(true, null, next, [SelectionEvent(id)], ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next));
+
+        GameEvent SelectionEvent(string selectedId) => new("EFFECT_PLAY_SELECTED", "已选定单位，等待其拥有者正式打出",
             new Dictionary<string,object?> { ["choosingPlayerId"] = intent.PlayerId, ["playerId"] = hand.OwnerId,
-                ["sourceObjectId"] = id, ["battlefieldObjectId"] = hand.BattlefieldId })], ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next));
+                ["sourceObjectId"] = selectedId, ["battlefieldObjectId"] = hand.BattlefieldId });
     }
 
     private static ResolutionResult ApplyEffectPlayFollowup(ResolutionResult result, PendingEffectPlayState pending, PlayCardCommand play)

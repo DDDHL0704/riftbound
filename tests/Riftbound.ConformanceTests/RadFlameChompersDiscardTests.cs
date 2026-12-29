@@ -53,10 +53,48 @@ public sealed class RadFlameChompersDiscardTests
         Assert.Equal(["NEXT-RUNE", rune], game.State.PlayerZones["P1"].RuneDeck);
         await game.ColdCheckpoint();
         await game.Act("P1", Payment(game, "P1", "PAY:TRAIT:" + RuneTrait.Red));
+        var events = game.Events().Select(e => e.Event).ToList();
+        var receipt = events.FindIndex(e => e.Kind == "COST_PAID" && Equals(e.Payload.GetValueOrDefault("replacement"), true));
+        Assert.InRange(receipt, 0, events.FindIndex(e => e.Kind == "RUNES_CALLED") - 1);
         AssertEntered(game, "BASE");
         Assert.False(game.State.CardObjects[Chompers].IsExhausted);
         Assert.Equal(["NEXT-RUNE", rune], game.State.PlayerZones["P1"].RuneDeck);
         Assert.Equal((0, 0), (game.State.RunePools["P1"].Mana, game.State.RunePools["P1"].TotalPower));
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MoonsilverChoosesDiscardBeforeReplacementAndDrawsBeforePlacement(bool gold)
+    {
+        var state = Put(HoldingBf(Create()), "GIFT", "UNL-125/219", "P1", "HAND");
+        state = Put(Put(state, Chompers, FlameChompers, "P1", "HAND"), "SPARE", Pirate, "P1", "HAND");
+        if (gold)
+        {
+            Assert.True(P6TokenFactoryCatalog.TryGetByCardNo(P4ActivatedAbilityCatalog.GoldTokenUnlCardNo, out var token));
+            state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects)
+                { ["GOLD"] = token.CreateObject("GOLD", "P1", "P1", false) } };
+            state = RadUnitEffectTestFixture.Place(state, "GOLD", "P1", "BASE");
+        }
+        else state = Put(state, "RED", RedRune, "P1", "BASE");
+        var game = new Driver(TriggerPowerRecyclePaymentTests.Pool(state, new(3, 0)));
+        await game.PlayQuoted("P1", new("GIFT", "UNL-125/219", []));
+        await game.Top();
+        await game.ColdCheckpoint();
+        await SpellResolutionRegressionTests.ChooseDiscard(game, Chompers);
+        if (gold)
+        {
+            var option = Assert.Single(game.State.PendingRuleChoice!.Request.Options, o => o.Id.StartsWith("RESOURCE:GOLD:", StringComparison.Ordinal));
+            await game.Act("P1", Payment(game, "P1", option.Id));
+        }
+        await game.Act("P1", Payment(game, "P1", gold ? "PAY_RED" : "PAY_RED:RED"));
+        AssertAskedWhere(game, "BASE", "BATTLEFIELD:BF");
+        var preview = game.State.PendingRuleChoice!.Request.Preview!;
+        Assert.Contains("P1-D1", preview.PlayerZones["P1"].Hand);
+        await game.ColdCheckpoint();
+        await game.Act("P1", Payment(game, "P1", "BASE"));
+        AssertEntered(game, "BASE");
         await game.Replay();
     }
 

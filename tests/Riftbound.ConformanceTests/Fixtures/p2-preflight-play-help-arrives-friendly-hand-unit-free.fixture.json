@@ -192,11 +192,13 @@
       "PRIORITY_PASSED",
       "PRIORITY_PASSED",
       "EFFECT_PLAY_REQUESTED",
+      "STACK_ITEM_PENDING",
+      "STACK_ITEM_RESOLVED",
+      "EFFECT_PLAY_REQUESTED",
       "CARD_PLAYED",
       "COST_PAID",
       "PERMANENT_CONFIRMED",
-      "UNIT_PLAYED_TO_BATTLEFIELD",
-      "STACK_ITEM_RESOLVED"
+      "UNIT_PLAYED_TO_BATTLEFIELD"
     ],
     "events": [
       {
@@ -230,6 +232,15 @@
         "kind": "EFFECT_PLAY_REQUESTED"
       },
       {
+        "kind": "STACK_ITEM_PENDING"
+      },
+      {
+        "kind": "STACK_ITEM_RESOLVED"
+      },
+      {
+        "kind": "EFFECT_PLAY_REQUESTED"
+      },
+      {
         "kind": "CARD_PLAYED",
         "payload": {
           "sourceObjectId": "P1-HELP-ARRIVES-HAND-UNIT",
@@ -255,9 +266,6 @@
         "payload": {
           "sourceObjectId": "P1-HELP-ARRIVES-HAND-UNIT"
         }
-      },
-      {
-        "kind": "STACK_ITEM_RESOLVED"
       }
     ],
     "promptActions": {

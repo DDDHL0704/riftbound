@@ -58,7 +58,7 @@ public sealed partial class CoreRuleEngine
         return new(request.PlayerId, request.Kind, selected, DeckChoiceLabel(state, selected));
     }
 
-    private sealed class RuleChoiceFrame(MatchState origin, IReadOnlyList<RuleChoiceAnswer> answers)
+    private sealed class RuleChoiceFrame(MatchState origin, IReadOnlyList<RuleChoiceAnswer> answers, RuleChoiceContinuation? saved)
     {
         public MatchState Origin { get; } = origin;
         public string? CommandType { get; set; }
@@ -95,10 +95,8 @@ public sealed partial class CoreRuleEngine
         public List<TriggerQueueItemState> NestedTriggers { get; } = [];
         public List<ObservedDeckPlayContext> ObservedPlays {get;}=[];
         public HashSet<string> ConsumedUnitPlayGrants { get; } = new(StringComparer.Ordinal);
-        // Where cards played in place of their discard entered. Any action can discard, and each rebuilds
-        // locations from its zone lists, which only say "a battlefield".
-        public RuleChoiceContinuation? Saved { get; init; }
-        public List<StackItemState>? DiscardSlots { get; set; }
+        // Save an empty queue from the first question, even when the discard is a later instruction.
+        public List<StackItemState>? DiscardSlots { get; } = saved is { DiscardQueue: null } ? null : [];
         public DeckPlayPendingCardContext[]? DiscardQueue => DiscardSlots?.Select(s => s.DeckPlayPendingCard!).ToArray();
         public Dictionary<string, string> DiscardPlayBattlefields { get; } = new(StringComparer.Ordinal);
         public HashSet<string> NestedDestroyedOwners { get; } = [];
@@ -170,7 +168,7 @@ public sealed partial class CoreRuleEngine
 
         while (true)
         {
-            var frame = new RuleChoiceFrame(origin, answers) { Saved = pending, CommandType = command.CmdType, SharedKeepScope = sharedKeepScope }; RuleChoices.Value = frame;
+            var frame = new RuleChoiceFrame(origin, answers, pending) { CommandType = command.CmdType, SharedKeepScope = sharedKeepScope }; RuleChoices.Value = frame;
             try {
                 var result = await ResolveCoreAsync(origin, originalIntent, command, cancellationToken);
                 if (!frame.Complete) return Publish(RejectWithCorePrompts(state, "替换选择记录未完整消费。", ErrorCodes.InvalidTarget));
@@ -322,7 +320,7 @@ public sealed partial class CoreRuleEngine
     // One run of the command with the answers given so far: it stops at the next question or it completes.
     private static (RuleChoiceFrame Frame, RuleChoiceRequest? Request, ResolutionResult? Result)? ReplayRuleChoice(RuleChoiceContinuation pending)
     {
-        var frame = new RuleChoiceFrame(pending.Origin.InCommandOrder(), pending.Answers) { Saved = pending, SharedKeepScope = pending.SharedKeepScope };
+        var frame = new RuleChoiceFrame(pending.Origin.InCommandOrder(), pending.Answers, pending) { SharedKeepScope = pending.SharedKeepScope };
         var previous = RuleChoices.Value; RuleChoices.Value = frame;
         try {
             var command = GameCommandJsonMapper.Map(pending.Command);

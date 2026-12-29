@@ -1181,6 +1181,9 @@ internal static partial class ActionPromptBuilder
             ? CoreRuleEngine.EffectPlayDestinations(state, playerId, behavior).Any(destination =>
                 EvaluatePromptPlayCosts(state, playerId, CoreRuleEngine.AmbushTimingBehavior(state, playerId, behavior, destination), sourceObjectId))
             : EvaluatePromptPlayCosts(state, playerId, behavior, sourceObjectId);
+        // CN 445.2.c: keep the choice open for any legal resource action, without predicting its proceeds.
+        if (!canPay && CoreRuleEngine.IsQueuedEffectPlay(state.PendingEffectPlay) && !state.PendingEffectPlay!.IgnoreAllCosts)
+            canPay = CoreRuleEngine.EffectResourceActions.Any(action => BuildCandidate(state, playerId, action, true, "").Enabled);
         cache?.Add(key, canPay);
         return canPay;
     }

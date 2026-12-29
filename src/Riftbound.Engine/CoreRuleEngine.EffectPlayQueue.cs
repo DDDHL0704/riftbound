@@ -12,9 +12,10 @@ public sealed partial class CoreRuleEngine
     private static bool SelectingEffectCard(PendingEffectPlayState play)
         => play.Parent.DeckPlaySequence is { Kind: EffectPermanentQueue, ParentCompleted: false };
 
-    private static bool FromQueuedHand(MatchState state, string id)
-        => state.PendingEffectPlay?.Parent.DeckPlaySequence is { Kind: EffectPermanentQueue } c
-            && c.PlayIndex < c.Queue.Count && c.Queue[c.PlayIndex] is { OriginZone: "HAND" } q && q.Card.ObjectId == id;
+    // A single own-hand instruction takes its final choices in the same command. Still finish the parent before entry.
+    private static bool CombinedHandPlay(PendingEffectPlayState p)
+        => p is { SourceZone: "HAND", RevealedHand: null, Parent.RepeatExecutions: null }
+            && SelectingEffectCard(p);
 
     private static string QueueActor(StackItemState parent, DeckPlaySequenceContext c, string owner)
         => c.Kind == "OPPONENT_REVEAL_PLAY" || PlaysAllLinkedArmamentUnits(parent) ? c.ControllerId : owner;
@@ -36,10 +37,11 @@ public sealed partial class CoreRuleEngine
         var queue = c.Queue.ToList();
         foreach (var id in ids)
         {
-            var owner = p.SourceOwners?.GetValueOrDefault(id) ?? p.PlayerId;
+            var owner = p.SourceOwners?.GetValueOrDefault(id) ?? p.SourcePlayerId ?? p.RevealedHand?.OwnerId ?? p.PlayerId;
             queue.Add(AddDeckPlayPendingCard(parent, c, owner, new(id, p.Sources[id]), queue.Count,
                 zones, cards, stack, events, p.SourceZone) with {
-                    OriginalLocation = p.OriginalLocation, OriginalBattlefield = p.OriginalBattlefield });
+                    OriginalLocation = p.OriginalLocation, OriginalBattlefield = p.RevealedHand is { } hand
+                        ? new(hand.BattlefieldId, hand.BattlefieldGeneration) : p.OriginalBattlefield });
         }
         return (state with { PlayerZones = zones, CardObjects = cards, StackItems = stack,
             ObjectLocations = DeckPlayLocations(state, zones, stack) }, parent with { DeckPlaySequence = c with { Queue = queue } });
@@ -53,11 +55,10 @@ public sealed partial class CoreRuleEngine
         while (result.PendingEffectPlay is { } play)
         {
             var linked = PlaysAllLinkedArmamentUnits(play.Parent);
-            if (!linked && (!StackObjectRules.IsSpell(play.Parent) || play.RevealedHand is not null
+            if (!linked && (!StackObjectRules.IsSpell(play.Parent)
                 || !CardBehaviorRegistry.TryGetByEffectKind(play.Parent.EffectKind, out var spell)
-                || spell.EffectPlaySourceZone != play.SourceZone
-                || play.SourceZone is not ("BANISHED" or "GRAVEYARD" or "HAND")
-                || play.SourceZone == "HAND" && play.Parent.RepeatExecutions is null)) return result;
+                || spell.EffectPlaySourceZone != (play.RevealedHand is null ? play.SourceZone : "OPPONENT_HAND")
+                || play.SourceZone is not ("BANISHED" or "GRAVEYARD" or "HAND"))) return result;
             parent = play.Parent;
             sequence ??= NewEffectQueue(state, parent);
             parent = parent with { DeckPlaySequence = sequence };
@@ -102,7 +103,12 @@ public sealed partial class CoreRuleEngine
             || choice.ChosenObjectIds is not { } ids || ids.Count > 1 || ids.Count == 0 && !p.Optional
             || ids.Any(id => !EffectPlaySources(state, p.PlayerId).Contains(id)))
             return RejectWithCorePrompts(state, "请先选择本次打出的牌。", ErrorCodes.InvalidTarget);
-        var events = new List<GameEvent>();
+        return ResumeEffectSelection(state, intent, p, ids, []);
+    }
+
+    private static ResolutionResult ResumeEffectSelection(MatchState state, PlayerIntent intent, PendingEffectPlayState p,
+        IReadOnlyList<string> ids, List<GameEvent> events)
+    {
         var (next, parent) = QueueEffectCards(state, p, ids, events);
         if (PlaysAllLinkedArmamentUnits(parent) && p.Sources.Count > 1)
         {
@@ -131,8 +137,10 @@ public sealed partial class CoreRuleEngine
     private static bool ValidEffectSelection(MatchState state, PendingEffectPlayState p)
     {
         if (PlaysAllLinkedArmamentUnits(p.Parent)) return ValidAllLinkedArmamentUnitPlay(state, p);
+        if (p.RevealedHand is { Choosing: true })
+            return ValidRevealedHandPlay(state, p with { Parent = ActiveRepeatExecution(p.Parent) });
         if (!TryGetEffectPlayDefinition(p.Parent, out var b) || b.EffectPlaySourceZone != "HAND"
-            || p.PlayerId != p.Parent.ControllerId || p.Parent.RepeatExecutions is null || p.SourceZone != "HAND"
+            || p.PlayerId != p.Parent.ControllerId || p.SourceZone != "HAND"
             || p.Optional != b.EffectPlayOptional || p.IgnoreBaseMana != b.EffectPlayIgnoreBaseMana
             || p.IgnoreBasePower != b.EffectPlayIgnoreBasePower || p.ManaReduction != b.EffectPlayManaReduction
             || p.DestinationPolicy != b.EffectPlayDestination || p.IgnoreAllCosts != b.EffectPlayIgnoreAllCosts
@@ -149,7 +157,7 @@ public sealed partial class CoreRuleEngine
             || c.ControllerId != parent.ControllerId || !state.Seats.ContainsKey(c.ControllerId)
             || c.Source?.ObjectId != parent.SourceObjectId || c.Source.Generation < 0
             || !state.CardObjects.TryGetValue(c.Source.ObjectId, out var source) || source.ObjectGeneration < c.Source.Generation
-            || b.EffectPlaySourceZone is not ("GRAVEYARD" or "BANISHED" or "HAND")
+            || b.EffectPlaySourceZone is not ("GRAVEYARD" or "BANISHED" or "HAND" or "OPPONENT_HAND")
             || (linked ? !ValidSimpleActivation(state, parent) : !StackObjectRules.IsSpell(parent))
             || c.ParentCompleted != parent.EffectPlayCompleted || c.Queue is null || c.PlayIndex < 0
             || (c.ParentCompleted ? c.PlayIndex >= c.Queue.Count : c.PlayIndex != 0)
@@ -163,14 +171,15 @@ public sealed partial class CoreRuleEngine
         for (var i = 0; i < c.Queue.Count; i++)
         {
             var q = c.Queue[i];
-            if (q.OriginZone != b.EffectPlaySourceZone || q.BeforeBanishGeneration < 0
+            var revealed = b.EffectPlaySourceZone == "OPPONENT_HAND";
+            if (q.OriginZone != (revealed ? "HAND" : b.EffectPlaySourceZone) || q.BeforeBanishGeneration < 0
                 || q.Card.Generation != q.BeforeBanishGeneration + (q.OriginZone == "BANISHED" ? 2 : 1) || q.ExecutionIndex < lastExecution
                 || q.ExecutionIndex < 0 || q.ExecutionIndex >= parent.EffectRepeatCount
                 || !state.CardObjects.TryGetValue(q.Card.ObjectId, out var card) || card.OwnerId != q.OwnerId
                 || !state.Seats.ContainsKey(q.OwnerId)
                 || i >= c.PlayIndex && (card.CardNo != q.CardNo || card.IsFaceDown || !EffectPlaySourceMatches(card, b))
                 || (i < c.PlayIndex ? card.ObjectGeneration < q.Card.Generation - 1 : card.ObjectGeneration != q.Card.Generation)) return false;
-            if (b.EffectPlayDestination != "ORIGINAL_LOCATION" && (q.OriginalLocation is not null || q.OriginalBattlefield is not null))
+            if (!revealed && b.EffectPlayDestination != "ORIGINAL_LOCATION" && (q.OriginalLocation is not null || q.OriginalBattlefield is not null))
                 return false;
             lastExecution = q.ExecutionIndex;
             if (linked)
@@ -180,7 +189,13 @@ public sealed partial class CoreRuleEngine
                 continue;
             }
             var execution = ActiveRepeatExecution(parent with { CompletedRepeatExecutions = q.ExecutionIndex });
-            if (q.OriginZone == "BANISHED")
+            if (revealed)
+            {
+                if (q.OwnerId == parent.ControllerId || q.OriginalLocation is not null || q.OriginalBattlefield is not { } field
+                    || !execution.TargetObjectIds.SequenceEqual([field.ObjectId])
+                    || execution.TargetGenerations?.GetValueOrDefault(field.ObjectId) != field.Generation) return false;
+            }
+            else if (q.OriginZone == "BANISHED")
             {
                 if (execution.TargetObjectIds.FirstOrDefault() != q.Card.ObjectId
                     || execution.TargetGenerations?.GetValueOrDefault(q.Card.ObjectId) != q.BeforeBanishGeneration) return false;

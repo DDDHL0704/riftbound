@@ -30,13 +30,15 @@ public sealed class BattlefieldEffectPlayTriggerTests(ITestOutputHelper output)
         }));
         var pending = Assert.IsType<PendingEffectPlayState>(driver.State.PendingEffectPlay);
         Assert.Equal("P1", pending.PlayerId);
-        Assert.Equal("BANISHED", driver.State.ObjectLocations["HOST"].Zone);
-        Assert.Equal(initial.CardObjects["HOST"].ObjectGeneration + 1, pending.Sources["HOST"]);
+        Assert.Equal("STACK", driver.State.ObjectLocations["HOST"].Zone);
+        Assert.Equal(initial.CardObjects["HOST"].ObjectGeneration + 2, pending.Sources["HOST"]);
         Assert.False(pending.Optional);
         Assert.True(pending.IgnoreBaseMana);
         Assert.True(pending.IgnoreBasePower);
         Assert.False(pending.IgnoreAllCosts);
-        Assert.DoesNotContain(driver.State.StackItems, item => item.SourceObjectId == "HOST");
+        var slot = Assert.Single(driver.State.StackItems, item => item.SourceObjectId == "HOST");
+        Assert.Equal(new ObjectBinding("HOST", pending.Sources["HOST"]), slot.DeckPlayPendingCard!.Card);
+        Assert.Equal("BANISHED", Assert.Single(pending.Parent.DeckPlaySequence!.Queue).OriginZone);
         await driver.Act("P1", new PlayCardCommand("HOST", "UNL-003/219", [], Destination: "BATTLEFIELD:F"));
         Assert.Equal("BATTLEFIELD", driver.State.ObjectLocations["HOST"].Zone);
         Assert.Equal("F", driver.State.ObjectLocations["HOST"].BattlefieldObjectId);

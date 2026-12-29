@@ -322,9 +322,10 @@ public sealed class RadNextUnitHasteBattlefieldTests
         Assert.DoesNotContain(game.State.UntilEndOfTurnEffects, marker => marker.StartsWith(GrantPrefix));
         var history = game.Events().Select(e => e.Event).Where(e => Equals(e.Payload.GetValueOrDefault("sourceObjectId"), "CHOMPERS")
             && e.Kind is "CARD_PLAYED" or "COST_PAID").ToArray();
-        Assert.Equal("CARD_PLAYED", history[0].Kind);
-        Assert.Equal(true, history[1].Payload["replacement"]);
-        Assert.Equal(9, history[1].Payload["remainingMana"]);
+        Assert.Equal("COST_PAID", history[0].Kind);
+        Assert.Equal(true, history[0].Payload["replacement"]);
+        Assert.Equal(9, history[0].Payload["remainingMana"]);
+        Assert.Equal("CARD_PLAYED", history[1].Kind);
         if (pay)
         {
             Assert.Equal("UNIT_HASTE_PAYMENT", history[2].Payload["reason"]);

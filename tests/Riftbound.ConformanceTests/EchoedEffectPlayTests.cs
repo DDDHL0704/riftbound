@@ -174,7 +174,8 @@ public sealed class EchoedEffectPlayTests
     public async Task EchoedHelpChoosesBothHandCardsBeforeTheFirstEnters()
     {
         const string help = "SFD·111/221";
-        var game = await Open(help, state => Put(Put(state, "FIRST", Sergeant, "P1", "HAND"), "SECOND", Sergeant, "P1", "HAND"));
+        var game = await Open(help, state => OfficialHoldSequenceTests.AddLegend(
+            Put(Put(state, "FIRST", Sergeant, "P1", "HAND"), "SECOND", Sergeant, "P1", "HAND"), "VEN·155"));
         await Cast(game, help, [], []);
         await Select("FIRST");
         Assert.Equal("STACK", game.State.ObjectLocations["FIRST"].Zone);
@@ -183,6 +184,7 @@ public sealed class EchoedEffectPlayTests
         await Select("SECOND");
         await AssertQueued(game, "FIRST", "SECOND");
         await Play(game, "P1", "FIRST", "BATTLEFIELD:BF");
+        Assert.False(Assert.Single(game.State.CardPlays.Finalized, p => p.Source.ObjectId == "FIRST").OriginOutsideHands);
         await AssertQueued(game, "SECOND");
         await Play(game, "P1", "SECOND", "BATTLEFIELD:BF");
         await Finished(game);
@@ -196,6 +198,46 @@ public sealed class EchoedEffectPlayTests
             return game.Act("P1", new ChooseCardsCommand(Assert.IsType<string>(choose.Metadata["choiceId"]),
                 Assert.IsType<string>(choose.Metadata["choiceWindow"]), [id]));
         }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task QueuedHelpCanUseAResourceAbilityBeforePaying(bool pay)
+    {
+        const string help = "SFD·111/221";
+        var game = await Open(help, state => TriggerPowerRecyclePaymentTests.Pool(
+            Put(Put(state, "FIRST", Sergeant, "P1", "HAND"), "SAGE", "UNL-093/219", "P1", "BASE"), new(4, 3)));
+        await Cast(game, help, [], []);
+        await game.Act("P1", new ChooseCardsCommand(game.State.PendingEffectPlay!.ChoiceId, "EFFECT_PLAY", ["FIRST"]));
+        Assert.Equal(0, game.State.RunePools["P1"].Mana);
+        await AssertQueued(game, "FIRST");
+        Assert.Contains(CommandTypes.RefusePlayPayment, game.PromptFor("P1").EnabledActions());
+        if (!pay)
+        {
+            await game.Act("P1", new RefusePlayPaymentCommand("FIRST", Sergeant, [], Destination: "BATTLEFIELD:BF"));
+            Assert.Contains("FIRST", game.State.PlayerZones["P1"].Hand);
+            await Finished(game);
+            return;
+        }
+        await game.Act("P1", new ActivateAbilityCommand("SAGE", P4ActivatedAbilityCatalog.DragonSoulSageResourceAbilityId, []));
+        await Play(game, "P1", "FIRST", "BATTLEFIELD:BF");
+        Assert.Contains("FIRST", game.State.PlayerZones["P1"].Battlefields);
+        await Finished(game);
+    }
+
+    [Fact]
+    public async Task SingleHelpFinishesTheSpellBeforeTheUnitEntersInTheSameCommand()
+    {
+        const string help = "SFD·111/221";
+        var state = Put(Put(Create(), "SPELL", help, "P1", "HAND"), "GUARD", Sergeant, "P1", "BATTLEFIELD", "BF");
+        var game = new Driver(Put(state, "FIRST", Sergeant, "P1", "HAND"));
+        await game.PlayQuoted("P1", new("SPELL", help, []));
+        await game.Top();
+        await Play(game, "P1", "FIRST", "BATTLEFIELD:BF");
+        var events = game.Events().Select(e => e.Event.Kind).ToList();
+        Assert.InRange(events.IndexOf("STACK_ITEM_RESOLVED"), 0, events.IndexOf("UNIT_PLAYED_TO_BATTLEFIELD") - 1);
+        await Finished(game);
     }
 
     [Fact]
@@ -559,6 +601,12 @@ public sealed class EchoedEffectPlayTests
         {
             var pending = Waiting(game, "P1", id == "FIRST" ? ["FIRST", "SECOND"] : ["SECOND"]);
             await game.Act("P1", new ChooseCardsCommand(pending.ChoiceId, "REVEALED_HAND_PLAY", [id]));
+            Assert.Equal("STACK", game.State.ObjectLocations[id].Zone);
+            Assert.DoesNotContain(id, game.State.PlayerZones["P2"].Battlefields);
+            await game.ColdCheckpoint();
+        }
+        foreach (var id in new[] { "FIRST", "SECOND" })
+        {
             Waiting(game, "P2", id);
             await Play(game, "P2", id, "BATTLEFIELD:OTHER");
         }

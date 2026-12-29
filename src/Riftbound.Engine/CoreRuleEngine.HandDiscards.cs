@@ -86,9 +86,7 @@ public sealed partial class CoreRuleEngine
                 && pool.PaidPowerThisTurn < long.MaxValue
                 ? zones[player].Base.Where(id => IsRecyclableRuneResource(cards, player, id)
                     && TryGetRuneTrait(cards[id], out var trait) && trait == RuneTrait.Red).ToArray() : [];
-            // A pre-queue save must replay the same questions, including their order and private preview.
             var frame = RuleChoices.Value!;
-            if (frame.Saved is not { DiscardQueue: null }) frame.DiscardSlots ??= [];
             if (!canPayFromPool && redRunes.Length == 0 && (frame.DiscardSlots is null
                 || ReplacementResourceActions(ReplacementResourceContext(state, zones, cards, pools, player), player).Count == 0)) break;
 
@@ -199,17 +197,14 @@ public sealed partial class CoreRuleEngine
             var behavior = DiscardReplacementPlays.Value[slot.CardNo];
             var battlefield = ChooseUnitTokenBattlefield(current, player, behavior.DisplayName, zones, cards, locations, pools,
                 current.UntilEndOfTurnEffects, cards[id]);
-            var receipt = events.Single(e => e.Kind == "COST_PAID" && Equals(e.Payload.GetValueOrDefault("replacement"), true)
-                && Equals(e.Payload.GetValueOrDefault("sourceObjectId"), id));
-            events.Remove(receipt);
-            ConfirmDiscardPlay(current, player, id, battlefield, receipt, zones, cards, pools, locations, events);
+            ConfirmDiscardPlay(current, player, id, battlefield, null, zones, cards, pools, locations, events);
         }
         var next = state with { PlayerZones = zones, CardObjects = cards, RunePools = pools,
             ObjectLocations = ReconcileObjectLocations(locations, zones) };
         return result with { State = next, Events = events, Snapshots = ResolutionResult.BuildSnapshots(next), Prompts = BuildCorePrompts(next) };
     }
 
-    private static void ConfirmDiscardPlay(MatchState state, string player, string id, string? battlefield, GameEvent receipt,
+    private static void ConfirmDiscardPlay(MatchState state, string player, string id, string? battlefield, GameEvent? receipt,
         Dictionary<string, PlayerZones> zones, Dictionary<string, CardObjectState> cards,
         Dictionary<string, RunePool> pools, Dictionary<string, ObjectLocationState> locations, List<GameEvent> events)
     {
@@ -227,7 +222,7 @@ public sealed partial class CoreRuleEngine
                 ["replacementEffectKind"] = behavior.EffectKind });
         events.Add(CaptureCardPlayHistory(played, card, player, item.StackItemId,
             resolved: false, zone: "STACK", zones: zones, cards: cards));
-        events.Add(receipt);
+        if (receipt is not null) events.Add(receipt);
         // CN 805.2: pay the optional cost after the replacement, before entry consumes the grant.
         if (HasNextUnitHasteGrant(state, player) && ChooseUnitHaste(state, player, card, zones, cards, pools, events))
             item = item with { OptionalCosts = [HasteOptionalCostNames.HasteReady] };

@@ -46,6 +46,8 @@ public sealed partial class CoreRuleEngine
         // The outer continuity finalizer still owns the HAND -> field birth.
         var unit = new UnitEventOtherObject(new(entered.ObjectId, Math.Max(entered.ObjectGeneration,
             checked(handGeneration + 1))), entered.CardNo!, entered.CopyFaceTransitions?.Count ?? 0, entered.TokenFactoryCardNo);
+        if (pending.Parent.DeckPlaySequence is { } sequence)
+            source = source with { ExecutionIndex = sequence.Queue[sequence.PlayIndex].ExecutionIndex, Source = sequence.Source };
         var parent = MatchStateHasher.HashValue(source.StackItemId);
         var context = SpellInstructionContext(source, PlayedUnitInstructionOccurrence(parent, source.ExecutionIndex, unit));
         context = context with { SpellInstruction = context.SpellInstruction! with { PlayedUnit = unit } };

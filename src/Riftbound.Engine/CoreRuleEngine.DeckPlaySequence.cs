@@ -64,12 +64,16 @@ public sealed partial class CoreRuleEngine
         TryGetEffectPlayDefinition(item, out var definition);
         var chosen = c.Queue[c.PlayIndex]; var card = chosen.Card;
         var actor = QueueActor(item, c, chosen.OwnerId);
+        // Only the chosen card remains public after the reveal. Each execution keeps its own battlefield.
+        var revealed = definition.EffectPlaySourceZone == "OPPONENT_HAND" && chosen.OriginalBattlefield is { } field
+            ? new RevealedHandPlayContext(chosen.OwnerId, field.ObjectId, field.Generation,
+                new Dictionary<string, long> { [card.ObjectId] = chosen.BeforeBanishGeneration }, false) : null;
         return new($"DECK-PLAY-EFFECT-{item.StackItemId}-{c.PlayIndex}", actor, item, "STACK",
             new Dictionary<string,long> { [card.ObjectId] = card.Generation },
-            c.Kind is "OPPONENT_REVEAL_PLAY" or "EACH_PLAYER_LOOK_PLAY" || definition.EffectPlayIgnoreBaseMana,
-            c.Kind == "OPPONENT_REVEAL_PLAY" || definition.EffectPlayIgnoreBasePower,
-            definition.EffectPlayManaReduction, definition.EffectPlayDestination, false,
-            IgnoreAllCosts: definition.EffectPlayIgnoreAllCosts) {
+            revealed is not null || c.Kind is "OPPONENT_REVEAL_PLAY" or "EACH_PLAYER_LOOK_PLAY" || definition.EffectPlayIgnoreBaseMana,
+            revealed is not null || c.Kind == "OPPONENT_REVEAL_PLAY" || definition.EffectPlayIgnoreBasePower,
+            definition.EffectPlayManaReduction, revealed is null ? definition.EffectPlayDestination : "SPECIFIED_BATTLEFIELD", false,
+            IgnoreAllCosts: revealed is not null || definition.EffectPlayIgnoreAllCosts, RevealedHand: revealed) {
                 OriginalLocation = chosen.OriginalLocation, OriginalBattlefield = chosen.OriginalBattlefield };
     }
 
@@ -469,7 +473,8 @@ public sealed partial class CoreRuleEngine
             && pending.Sources.Count == 1 && expected.Sources.All(s => pending.Sources.GetValueOrDefault(s.Key, -1) == s.Value)
             && pending.IgnoreBaseMana == expected.IgnoreBaseMana && pending.IgnoreBasePower == expected.IgnoreBasePower
             && pending.IgnoreAllCosts == expected.IgnoreAllCosts && pending.ManaReduction == expected.ManaReduction
-            && pending.DestinationPolicy == expected.DestinationPolicy && !pending.Optional && pending.ViewedCardIds is null && pending.RevealedHand is null
+            && pending.DestinationPolicy == expected.DestinationPolicy && !pending.Optional && pending.ViewedCardIds is null
+            && MatchStateHasher.HashValue(pending.RevealedHand) == MatchStateHasher.HashValue(expected.RevealedHand)
             && pending.OriginalLocation == expected.OriginalLocation && pending.OriginalBattlefield == expected.OriginalBattlefield;
     }
 

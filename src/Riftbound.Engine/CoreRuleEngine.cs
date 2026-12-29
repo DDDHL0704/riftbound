@@ -2979,7 +2979,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 Tags = hidden.Tags.Where(tag => tag != CardObjectTags.Standby).ToArray() };
         }
         if ((state.PendingEffectPlay is { SourceZone: not ("HAND" or "STACK") }
-                || IsQueuedEffectPlay(state.PendingEffectPlay) && !FromQueuedHand(state, command.SourceObjectId)
+                || IsQueuedEffectPlay(state.PendingEffectPlay) && PlayHandOwner(state, command.SourceObjectId) is null
                 || behavior.AppliedFlowCost is not null
                 || NormalGraveyardPlaySources(state, intent.PlayerId).Contains(command.SourceObjectId)
                 || SelfGraveyardPlaySources(state, intent.PlayerId).Contains(command.SourceObjectId))
@@ -3029,7 +3029,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             plan.OptionalCosts,
             playedAfterAnotherCardThisTurn: ControllerPlayedAnotherCardThisTurn(state, intent.PlayerId, command.SourceObjectId),
             destination: destination,
-            timingContext: StackTimingContextForNewStackItem(state)) { PlayedFromHand = FromQueuedHand(state, command.SourceObjectId) || state.PlayerZones.Values.Any(z => z.Hand.Contains(command.SourceObjectId, StringComparer.Ordinal)),
+            timingContext: StackTimingContextForNewStackItem(state)) { PlayedFromHand = PlayHandOwner(state, command.SourceObjectId) is not null,
                 Showcase = plan.Showcase,
                 ReturnedEquipmentManaCost = ReturnedEquipmentManaCost(state, plan), DestroyedUnitCosts = DestroyedUnitCosts(state, plan),
                 PlayedFromStandby = behavior.StandbyPlayFrom, RepeatExecutions = plan.RepeatExecutions, ModeExecutions = plan.ModeExecutions, MovementDestinations = command.MovementDestinations,
@@ -19982,8 +19982,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     ? behavior.CostReductionMana : 0,
             CardCostReductionConditionKinds.PlayedOutsideOwnHand
                 => sourceObjectId is not null && state.CardObjects.TryGetValue(sourceObjectId, out var source)
-                    && source.CardNo == behavior.CardNo && state.PlayerZones.TryGetValue(playerId, out var own)
-                    && !own.Hand.Contains(sourceObjectId, StringComparer.Ordinal) ? behavior.CostReductionMana : 0,
+                    && source.CardNo == behavior.CardNo && PlayHandOwner(state, sourceObjectId) != playerId ? behavior.CostReductionMana : 0,
             _ => behavior.CostReductionMana * ConditionalPlayCostCount(state, playerId, behavior, sourceObjectId)
         });
     }
