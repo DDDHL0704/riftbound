@@ -69,7 +69,7 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
     private static void Cancelled(Driver game, MatchState before)
     {
         Assert.Null(game.State.PendingRuleChoice);
-        var cancelled = Assert.Single(game.Events().Where(e => e.Tick == game.State.Tick)).Event;
+        var cancelled = Assert.Single(game.Events(), e => e.Tick == game.State.Tick).Event;
         Assert.Equal("ASSEMBLY_CANCELLED", cancelled.Kind);
         Assert.Equal("装配取消：目标已离场", cancelled.Description);
         Assert.Equal(MatchStateHasher.Hash(before with { Tick = game.State.Tick }), MatchStateHasher.Hash(game.State));
