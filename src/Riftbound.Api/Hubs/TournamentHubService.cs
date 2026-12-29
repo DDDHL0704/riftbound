@@ -523,8 +523,9 @@ public sealed class TournamentHubService(
     private async Task PublishVerdictAsync(ResolutionResult verdict)
     {
         if (!verdict.Accepted || verdict.IsDuplicate) return;
-        await PublishSafelyAsync(() => GameHub.PublishResolutionAsync(clients.Clients, verdict));
-        await PublishSafelyAsync(() => GameHub.RefreshRoomPresenceAsync(lobby, clients.Clients, verdict.State.Seats.Keys));
+        await Task.WhenAll(
+            PublishSafelyAsync(() => GameHub.PublishResolutionAsync(clients.Clients, verdict, logger: logger)),
+            PublishSafelyAsync(() => GameHub.RefreshRoomPresenceAsync(lobby, clients.Clients, verdict.State.Seats.Keys, logger)));
     }
 
     internal Task PublishUpdatedAsync(TournamentState state) => PublishSafelyAsync(() =>

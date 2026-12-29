@@ -18141,7 +18141,9 @@ public sealed partial class GameHubJoinTests
         }
         public List<RoomClosedDto> RoomClosedMessages { get; } = [];
 
-        public Task Kicked(KickedDto message) { KickedMessages.Add(message); return Task.CompletedTask; }
+        public Func<Task>? BeforeFlush { get; set; }
+        public List<MessageType>? WriteOrder { get; set; }
+        public Task Kicked(KickedDto message) { KickedMessages.Add(message); return BeforeFlush?.Invoke() ?? Task.CompletedTask; }
         public Task RoomClosed(RoomClosedDto message)
         {
             RoomClosedMessages.Add(message);
@@ -18162,9 +18164,9 @@ public sealed partial class GameHubJoinTests
         public List<InviteDto> Invites { get; } = [];
         public List<InviteResultDto> InviteResults { get; } = [];
 
-        public Task Presence(PresenceDto message) { PresenceMessages.Add(message); return Task.CompletedTask; }
-        public Task PrivacyChanged(PlayerPrivacyDto settings) { PrivacyChanges.Add(settings); return Task.CompletedTask; }
-        public Task LobbyChat(LobbyChatMessageDto message) { LobbyMessages.Add(message); return Task.CompletedTask; }
+        public Task Presence(PresenceDto message) { PresenceMessages.Add(message); return BeforeFlush?.Invoke() ?? Task.CompletedTask; }
+        public Task PrivacyChanged(PlayerPrivacyDto settings) { PrivacyChanges.Add(settings); return BeforeFlush?.Invoke() ?? Task.CompletedTask; }
+        public Task LobbyChat(LobbyChatMessageDto message) { LobbyMessages.Add(message); return BeforeFlush?.Invoke() ?? Task.CompletedTask; }
         public Task Invite(InviteDto message) { Invites.Add(message); return Task.CompletedTask; }
         public Task InviteResult(InviteResultDto message) { InviteResults.Add(message); return Task.CompletedTask; }
         public List<FriendRequestEventDto> FriendRequests { get; } = [];
@@ -18184,24 +18186,28 @@ public sealed partial class GameHubJoinTests
 
         public Task Joined(WsServerMessage message)
         {
+            WriteOrder?.Add(message.Type);
             JoinedMessages.Add(message);
-            return Task.CompletedTask;
+            return BeforeFlush?.Invoke() ?? Task.CompletedTask;
         }
 
         public Task Snapshot(WsServerMessage message)
         {
+            WriteOrder?.Add(message.Type);
             Snapshots.Add(message);
             return forwardSnapshot?.Invoke(message) ?? Task.CompletedTask;
         }
 
         public Task Prompt(WsServerMessage message)
         {
+            WriteOrder?.Add(message.Type);
             Prompts.Add(message);
-            return Task.CompletedTask;
+            return BeforeFlush?.Invoke() ?? Task.CompletedTask;
         }
 
         public Task Events(WsServerMessage message)
         {
+            WriteOrder?.Add(message.Type);
             AllEventMessages.Add(message);
             if (EventViewer is null || string.Equals(message.PlayerId, EventViewer, StringComparison.OrdinalIgnoreCase))
                 EventMessages.Add(message);
