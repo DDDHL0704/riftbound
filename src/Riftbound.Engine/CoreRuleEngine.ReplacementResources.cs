@@ -161,9 +161,9 @@ public sealed partial class CoreRuleEngine
         var actions = ReplacementResourceActions(context, player);
         // CN 164.2、203.3：没有法力转符能的来源时，横置符文和专用资源都不能凑召回费用。
         var convertsMana = actions.Any(a => a.ConvertsMana);
-        long possible = convertsMana
-            ? (long)PaymentCostRules.AvailableMana(pool, ManaPaymentPurpose.Other, context) + pool.TotalPower + TapRuneChoices(context, player).Count()
-            : pool.TotalPower;
+        long possible = pool.TotalPower;
+        if (convertsMana)
+            possible += (long)PaymentCostRules.AvailableMana(pool, ManaPaymentPurpose.Other, context) + TapRuneChoices(context, player).Count();
         possible += RecycleRunePaymentResourceActionIds(context, player).Count();
         var colorAvailable = !red || PaidRecallRunes(zones, cards, player).Any() || convertsMana;
         foreach (var source in actions.GroupBy(action => action.SourceId))

@@ -1222,6 +1222,52 @@ internal static partial class ActionPromptBuilder
         MatchState state,
         string playerId)
     {
+        var cache = BuildCacheFor(state)?.AssemblySources;
+        if (cache is not null && cache.TryGetValue(playerId, out var cached)) return cached;
+        var rows = AssemblyResourceRequirements(state, playerId)
+            .Select(row => WithSurvivingAssemblyTargets(state, playerId, row))
+            .Where(row => row.TargetChoices.Count > 0).ToArray();
+        cache?.Add(playerId, rows);
+        return rows;
+    }
+
+    private static AssembleEquipmentPromptRequirement WithSurvivingAssemblyTargets(MatchState state, string player,
+        AssembleEquipmentPromptRequirement row)
+    {
+        if (row.AdditionalCostChoiceIdsByTargetObjectId is not { } costs) return row;
+        var profile = AssembleEquipmentProfileForObject(state, row.SourceObjectId)!;
+        var legal = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        var includeTaps = false;
+        foreach (var (target, choices) in costs)
+        {
+            var kept = choices.Where(choice =>
+            {
+                var cost = choice[DestroyFriendlyUnitAdditionalCostPrefix.Length..];
+                var valid = CoreRuleEngine.CanKeepAssemblyTarget(state, player, row.SourceObjectId, profile, target, cost, out var tap);
+                includeTaps |= tap;
+                return valid;
+            }).ToArray();
+            if (kept.Length > 0) legal.Add(target, kept);
+        }
+        if (includeTaps)
+        {
+            var choices = row.PaymentResourceChoices.Concat(AbilityTapRunePaymentChoices(state, player))
+                .DistinctBy(c => c.Id).ToArray();
+            row = row with { PaymentResourceChoices = choices,
+                PaymentResourcePowerByChoice = ActivateAbilityPaymentResourcePowerByChoice(state, player, choices) };
+        }
+        return row with {
+            TargetChoices = row.TargetChoices.Where(c => legal.ContainsKey(c.Id)).ToArray(),
+            AdditionalCostChoices = row.AdditionalCostChoices.Where(c => legal.Values.Any(ids => ids.Contains(c.Id))).ToArray(),
+            AdditionalCostChoiceIdsByTargetObjectId = legal };
+    }
+
+    internal static IReadOnlyDictionary<string, object?>[] AssemblyResourceViews(MatchState state, string player)
+        => AssemblyResourceRequirements(state, player).Select(AssembleEquipmentSourceRequirementView).ToArray();
+
+    private static IReadOnlyList<AssembleEquipmentPromptRequirement> AssemblyResourceRequirements(
+        MatchState state, string playerId)
+    {
         if (!state.PlayerZones.TryGetValue(playerId, out var zones))
         {
             return [];

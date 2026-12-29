@@ -62,7 +62,6 @@ public static class BorrowedExhaustParser
     {
         var result = new List<BorrowedExhaustSpec>();
         var index = 0;
-        var allAbilitiesRequireBattlefield = text.Contains("只有我位于战场时，才能使用我的技能", StringComparison.Ordinal);
         foreach (var line in text.Replace(@"\n", "\n", StringComparison.Ordinal).Split('\n'))
         {
             var parts = Regex.Replace(line, @"（[^）]*）|\([^)]*\)", "").Trim().Split(['：', ':'], 2);
@@ -109,7 +108,8 @@ public static class BorrowedExhaustParser
             var experience = Regex.Match(cost, @"消耗(?<n>[0-9]+)经验");
             var remainder = Regex.Replace(cost, @"\{\{(?:[0-9]+|横置|T|A|红色|绿色|蓝色|橙色|紫色|黄色)\}\}|消耗[0-9]+经验|支付|[\s，,、和]", "");
             if (remainder.Length != 0) continue;
-            var battlefield = allAbilitiesRequireBattlefield || Regex.IsMatch(parts[1], "我必须位于战场[中上]才能使用此技能");
+            // DOC-14 / CN 364、377.2.b：只借横置技能自身的条件，独立约束整张牌的被动仍属于原物体。
+            var battlefield = Regex.IsMatch(parts[1], "我必须位于战场[中上]才能使用此技能");
             var armament = parts[1].Contains("只能在你本回合打出了一件武装后使用", StringComparison.Ordinal);
             var effect = Regex.Replace(parts[1], "我必须位于战场[中上]才能使用此技能。?|只能在你本回合打出了一件武装后使用。?", "")
                 .Trim().TrimEnd('。', '.');

@@ -3280,7 +3280,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         // The card being paid for is already on the chain when its cost asks a question.
-        using (var costReplacements = PrepareDestructionReplacements(state with { PlayerExperience = playerExperience }, playerZones, cardObjects, runePools,
+        using (var costReplacements = PrepareDestructionReplacements(state with { PlayerExperience = playerExperience, RunePools = runePools }, playerZones, cardObjects, runePools,
             plan.DestroyedAdditionalCostTargetObjectIds, shownState: nextState))
         {
             events.AddRange(costReplacements.Events);
@@ -3563,7 +3563,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             assembleRemovalEvents.Add(ExhaustEquipmentCost(playerZones, cardObjects, exhaustedCost, command.SourceObjectId, intent.PlayerId));
         if (destroyedAdditionalCostTargetObjectIds.Count > 0)
         {
-            var removal = ResolveFieldDestructions(state with { PlayerExperience = playerExperience }, playerZones, cardObjects,
+            var removal = ResolveFieldDestructions(state with { PlayerExperience = playerExperience, RunePools = runePools }, playerZones, cardObjects,
                 equipItem, state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), runePools,
                 objectLocations: objectLocations, explicitDestroyObjectIds: destroyedAdditionalCostTargetObjectIds.ToHashSet(StringComparer.Ordinal),
                 explicitDestroyReason: "ADDITIONAL_COST");
@@ -19719,6 +19719,29 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return IsFriendlyEquipmentObject(state, playerId, targetObjectId)
             && state.CardObjects.TryGetValue(targetObjectId, out var equipment) && !equipment.IsFaceDown;
     }
+
+    private const string ReturnAnotherUnitMessage = "有其他友方单位可返回手牌，请选择目标以外的单位支付费用。";
+
+    // 357.3、820.2：先合并所有执行的目标，只有找不到目标以外的付款对象时才可返回目标。
+    private static bool MustReturnAnotherUnit(MatchState state, string player, PlayCardCommand play)
+    {
+        if (play.OptionalCosts is not { Count: > 0 } costs || play.TargetObjectIds is not { Count: > 0 }
+            || !costs.Any(c => c?.TrimStart().StartsWith(ReturnFriendlyUnitAdditionalCostPrefix, StringComparison.Ordinal) == true)
+            || !CardBehaviorRegistry.TryGetByCardNoAndMode(play.CardNo, play.Mode, out var behavior)
+            || !behavior.RequiresReturnFriendlyUnitAdditionalCost || EffectPlayIgnoresAllCosts(state, player)) return false;
+        var targets = NormalizeTargetObjectIds(play.TargetObjectIds).ToHashSet(StringComparer.Ordinal);
+        foreach (var repeat in play.RepeatChoices ?? [])
+            targets.UnionWith(NormalizeTargetObjectIds(repeat.TargetObjectIds));
+        return NormalizeOptionalCosts(costs).Any(cost =>
+            TryParseReturnFriendlyAdditionalCost(cost, ReturnFriendlyUnitAdditionalCostPrefix, out var id)
+            && targets.Contains(id) && CanReturnFriendlyUnitAsAdditionalCost(state, player, id)
+            && ReturnUnitCostChoices(state, player, behavior).Values.Any(other => !targets.Contains(other)));
+    }
+
+    internal static Dictionary<string, string> ReturnUnitCostChoices(MatchState state, string player, CardBehaviorDefinition behavior)
+        => MandatoryPlayAdditionalCostCandidates(state, player, behavior)
+            .Where(c => c.StartsWith(ReturnFriendlyUnitAdditionalCostPrefix, StringComparison.Ordinal))
+            .ToDictionary(c => c, c => c[ReturnFriendlyUnitAdditionalCostPrefix.Length..], StringComparer.Ordinal);
 
     private static bool CanReturnFriendlyUnitAsAdditionalCost(MatchState state, string playerId, string targetObjectId)
         => IsPlayerControlledFieldUnitObject(state, playerId, targetObjectId)

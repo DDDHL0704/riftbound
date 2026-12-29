@@ -46,7 +46,21 @@ public sealed partial class CoreRuleEngine
     }
 
     private static IReadOnlyList<RuleChoiceResourceStep> GetCompletedRuleChoiceResources(RuleChoiceFrame frame)
-        => ResourceSteps.TryGetValue(frame, out var steps) ? steps.ToArray() : [];
+    {
+        if (!ResourceSteps.TryGetValue(frame, out var steps)) return [];
+        // 转换若花了尚可撤回的横置收入，从这一步起随外层付款一起提交，不能先从原池扣成负数。
+        var mana = frame.Origin.RunePools.ToDictionary(p => p.Key, p => (long)p.Value.Mana);
+        for (var i = 0; i < steps.Count; i++)
+        {
+            var step = steps[i];
+            var player = step.PlayerId;
+            int Mana(JsonElement state) => state.GetProperty("runePools").TryGetProperty(player, out var pool)
+                ? pool.GetProperty("mana").GetInt32() : 0;
+            mana[player] = mana.GetValueOrDefault(player) + Mana(step.After) - Mana(step.Before);
+            if (mana[player] < 0) return steps.Take(i).ToArray();
+        }
+        return steps.ToArray();
+    }
 
     // Re-derive the ledger from the original command/answers, never from a saved
     // ledger or displayed preview. ResolveAsync/ValidRuleChoice own its use.
