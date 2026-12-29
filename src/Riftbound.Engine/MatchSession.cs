@@ -2450,6 +2450,7 @@ public sealed partial record ResolutionResult(
             ["ownerId"] = cardObject.OwnerId,
             ["controllerId"] = cardObject.ControllerId
         };
+        if (SnapshotCombatDamage(state, cardObject) is int damage) view["combatDamage"] = damage;
         if (cardObject.GrantedTags is { Count: > 0 } grantedTags) view["grantedTags"] = grantedTags.ToArray();
         if (FieldObjectTypeRules.HasUnitType(cardObject)) view["boonCount"] = BoonRules.Count(cardObject);
         if (cardObject.IsEmpowered) {
