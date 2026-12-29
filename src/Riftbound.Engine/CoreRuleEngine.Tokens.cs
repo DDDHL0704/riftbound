@@ -33,20 +33,16 @@ public sealed partial record MatchState
             ? token : null;
 
     // CN 178.2–3, 479.1–2. The factory identifies the token. Its effective types include later transformations.
-    internal bool TokenHadType(string id, long generation, string factory, string type = CardObjectTags.UnitCard)
+    internal bool TokenHadType(string id, long generation, string factory, string type = CardObjectTags.UnitCard,
+        long? acquiredTick = null)
     {
-        // Only validate an existing binding here. A response can replace the unit face after selection;
-        // target legality at resolution still requires the current type (CN 359.3.e.12).
-        static bool EarlierUnitFace(IReadOnlyList<CopyFaceTransition>? changes)
-            => changes?.Any(change => change is not null && CopyCharacteristics.IsUnitFace(change.FromCardNo)) == true;
-
         if (CardObjects.TryGetValue(id, out var card))
             return card.ObjectGeneration == generation && TokenObjectRules.IsToken(card)
                 && (card.TokenFactoryCardNo ?? card.CardNo) == factory
-                && (card.Tags.Contains(type) || type == CardObjectTags.UnitCard && EarlierUnitFace(card.CopyFaceTransitions));
+                && CopyCharacteristics.HadType(card, type, acquiredTick);
         return Departure(id, generation, factory) is { } token && type switch {
-            CardObjectTags.UnitCard => token.WasUnit || EarlierUnitFace(token.FaceTransitions),
-            CardObjectTags.EquipmentCard => token.WasEquipment,
+            CardObjectTags.UnitCard => token.WasUnit || CopyCharacteristics.EarlierFaceHadType(token.FaceTransitions, type, acquiredTick),
+            CardObjectTags.EquipmentCard => token.WasEquipment || CopyCharacteristics.EarlierFaceHadType(token.FaceTransitions, type, acquiredTick),
             _ => P6TokenFactoryCatalog.TryGetByCardNo(factory, out var definition) && definition.Tags.Contains(type)
         };
     }

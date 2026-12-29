@@ -88,7 +88,6 @@ public sealed partial class CoreRuleEngine
     private static bool ValidDisarmShape(FieldTriggerContext c, string effect, string? cardNo)
         => effect == FieldTriggerEffect && c.Kind == DisarmKind && c.SourceGeneration >= 0
             && (cardNo is null || cardNo == c.CardNo)
-            && (c.SourceTokenFactoryCardNo is not null || CopyCharacteristics.IsUnitFace(c.CardNo))
             && c.Disarm is { CapturedTick: >= 0, FaceRevision: >= 0, Contributions.Count: > 0 } d
             && d.Contributions.All(g => g is { Source.Generation: >= 0, FaceRevision: >= 0, Value: > 0 }
                 && !string.IsNullOrWhiteSpace(g.Source.ObjectId)
@@ -121,6 +120,9 @@ public sealed partial class CoreRuleEngine
             || c.SourceLocation is not { } location || !state.Seats.ContainsKey(location.PlayerId)
             || !(location.Zone == "BASE" && location.BattlefieldObjectId is null
                 || location.Zone == "BATTLEFIELD" && BattlefieldLocalRules.Battlefield(state, location.BattlefieldObjectId) is not null)
+            // The attacking host can be animated equipment carrying another unit's text.
+            || state.CardObjects.TryGetValue(source, out var host) && host.ObjectGeneration == c.SourceGeneration
+                && !CopyCharacteristics.HadType(host, CardObjectTags.UnitCard, d.CapturedTick)
             || !PredictBindingMatches(state, new(source, c.SourceGeneration), c.CardNo, d.FaceRevision, d.CapturedTick, c.SourceTokenFactoryCardNo))
             return false;
         foreach (var g in d.Contributions)

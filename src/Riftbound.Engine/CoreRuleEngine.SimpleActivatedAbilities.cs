@@ -416,7 +416,7 @@ public sealed partial class CoreRuleEngine
             || (item.TargetGenerations?.Count ?? 0) != (SimpleActivationTargetsPlayer(ability) ? 0 : item.TargetObjectIds.Count)
             || context.TargetTokenFactories is not null && context.TargetTokenFactories.Any(p => !item.TargetObjectIds.Contains(p.Key)
                 || !state.TokenHadType(p.Key, item.TargetGenerations!.GetValueOrDefault(p.Key, -1), p.Value,
-                    ability.SimpleEffect!.EmpowersOtherEquipment ? CardObjectTags.EquipmentCard : CardObjectTags.UnitCard))
+                    ability.SimpleEffect!.EmpowersOtherEquipment ? CardObjectTags.EquipmentCard : CardObjectTags.UnitCard, context.AcquiredTick))
             || (SimpleActivationTargetsPlayer(ability)
                 ? item.TargetObjectIds.Any(id => !state.Seats.ContainsKey(id)
                     || SimpleActivationTargetsOpponent(ability) && id == item.ControllerId)
