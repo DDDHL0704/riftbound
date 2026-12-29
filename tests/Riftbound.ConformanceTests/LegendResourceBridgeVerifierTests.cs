@@ -827,7 +827,7 @@ public sealed class LegendResourceBridgeVerifierTests
         Assert.Equal(0, requirement["minTargetCount"]);
         Assert.Equal(0, requirement["maxTargetCount"]);
         Assert.True(Assert.IsType<bool>(requirement["exhaustsSource"]));
-        Assert.True(Assert.IsType<bool>(requirement["resolvesImmediately"]));
+        Assert.DoesNotContain("resolvesImmediately", requirement.Keys);
     }
 
     private static void AssertNoLegendActPromptForSource(MatchState state, BridgeProfile profile)

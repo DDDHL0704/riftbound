@@ -73,6 +73,32 @@ public sealed class RadZiggsBombasticTests
         await game.Replay();
     }
 
+    [Fact]
+    public async Task DefensePaidWithGolemGoldSurvivesTheTokenLeavingBeforeResolution()
+    {
+        var state = VenUnitEntryBasicTests.Position("SFD·174/221");
+        state = HandDiscardObserverTests.Put(state, "ZIGGS", "RAD·112/167", "P1", "BASE");
+        var game = new Driver(LocalDestructionRecallTests.At(state, "ZIGGS", "P1", "BATTLEFIELD", "BF"));
+        await game.Act("P1", new PlayCardCommand("UNIT", "SFD·174/221", [], Destination: "BASE"));
+        await game.Top();
+        await game.Act("P1", new EndTurnCommand());
+        var gold = game.State.CardObjects.Values.First(c => c.TokenFactoryCardNo == "SFD·T03");
+
+        await game.Act("P2", new MoveUnitCommand("ENEMY", "BASE", "BATTLEFIELD:BF", []));
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal(CoreRuleEngine.TriggerCostWindow, choice.ChoiceWindow);
+        Assert.Contains(gold.ObjectId, choice.LegalObjectIds);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [gold.ObjectId]));
+
+        Assert.DoesNotContain(gold.ObjectId, game.State.CardObjects.Keys);
+        var paid = Assert.Single(Assert.Single(game.State.StackItems).TriggerCost!.DestroyedPermanents!);
+        Assert.Equal(new ObjectBinding(gold.ObjectId, gold.ObjectGeneration), paid);
+        var before = game.State.CardObjects["ZIGGS"].Power;
+        await game.Top();
+        Assert.Equal(before + 2, game.State.CardObjects["ZIGGS"].Power);
+        await game.Replay();
+    }
+
     private static MatchState Defense(string no, bool gear = true)
     {
         var s = AhriCombatMightTests.Board(no, defending: true);

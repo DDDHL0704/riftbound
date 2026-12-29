@@ -28,6 +28,14 @@ public sealed class VenBattlefieldTriggerTests
             var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
             var item = Assert.Single(game.State.StackItems); Assert.Equal(TriggerKinds.BattlefieldConquerLowRunesPayDraw, item.EffectKind);
             Assert.Empty(item.BattlefieldConquestMight!.PowerfulUnits);
+            if (runes == 4 && pay)
+            {
+                await game.Act("P1", new RecycleRuneCommand("R0"));
+                Assert.Contains("R0", game.State.PlayerZones["P1"].RuneDeck);
+                var capture = Assert.Single(game.State.StackItems).BattlefieldConquestMight!;
+                Assert.Contains("R0", capture.Frame.PlayerZones["P1"].Base);
+                Assert.Empty(capture.Frame.PlayerZones["P1"].RuneDeck);
+            }
             await Reject(game.State, "P2", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
             await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, [pay ? "PAY" : "DECLINE"]));
             Assert.Equal(pay ? 19 : 20, game.State.RunePools["P1"].Mana); Assert.Empty(game.State.PlayerZones["P1"].Hand);

@@ -192,7 +192,8 @@ public sealed partial class CoreRuleEngine
     }
 
     internal static PendingPaymentState? VisiblePendingPayment(MatchState state)
-        => state.PendingRuleChoice is { } pending ? RuleChoicePayment(pending) : state.PendingPayment;
+        => state.PendingRuleChoice is { } pending ? RuleChoicePayment(pending)
+            : state.PendingPayment is { } payment ? CurrentTriggerPayment(state, payment) : null;
 
     internal static PendingPaymentState RuleChoicePayment(RuleChoiceContinuation pending)
         => new(pending.Request.Id, RuleChoiceWindow, pending.Request.PlayerId, manaCost: pending.Request.ManaCost, powerCost: pending.Request.PowerCost,
