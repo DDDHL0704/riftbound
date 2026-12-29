@@ -6025,6 +6025,12 @@ public sealed partial class MatchSession : IMatchSession
         IMatchPlayerStore playerStore,
         MatchSessionOptions options,
         TimeProvider? timeProvider = null)
+        : this(roomId, ruleEngine, journal, playerStore, options, timeProvider, null)
+    {
+    }
+
+    internal MatchSession(string roomId, IRuleEngine ruleEngine, IMatchJournal journal, IMatchPlayerStore playerStore,
+        MatchSessionOptions options, TimeProvider? timeProvider, long? initialSeed)
     {
         this.timeProvider = timeProvider;
         RoomId = roomId;
@@ -6039,7 +6045,7 @@ public sealed partial class MatchSession : IMatchSession
         ConstructedSeriesDecks.RequireOptions(this.options);
         state = MatchState.Create(roomId) with
         {
-            Seed = CreatePrivateOpeningSeed(),
+            Seed = initialSeed ?? CreatePrivateOpeningSeed(),
             SessionOptions = this.options == MatchSessionOptions.Default ? null : this.options
         };
         openingSeed = state.Seed;
