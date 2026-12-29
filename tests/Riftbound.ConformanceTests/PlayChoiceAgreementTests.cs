@@ -174,6 +174,52 @@ public sealed class PlayChoiceAgreementTests
         Assert.Contains(refusal, result.ErrorMessage);
     }
 
+    // CN 355.8–9, 355.13: target counts apply to game objects. Starfall makes two separate choices.
+    [Theory]
+    [InlineData("OGN·206/298", 2, false)]
+    [InlineData("OGN·105/298", 0, false)]
+    [InlineData("OGN·029/298", 2, true)]
+    public async Task SameNameUnitsRemainDistinctEvenWhenRepeatedTargetsAreForbidden(string card, int minimum, bool repeats)
+    {
+        const string boost = "OGN·206/298", converge = "OGN·105/298";
+        var state = Put(Position(card), "SECOND", Unit, "P1", "BASE");
+        state = Put(state, "THIRD", "OGN·010/298", "P1", "BASE");
+        var row = Assert.Single(Requirements(state));
+        Assert.Equal(minimum, row.GetProperty("minTargetCount").GetInt32());
+        Assert.Equal(2, row.GetProperty("maxTargetCount").GetInt32());
+        Assert.Equal(repeats, row.GetProperty("allowsRepeatedTargets").GetBoolean());
+        string[] offered = card == boost ? ["ALLY", "SECOND", "THIRD"] : ["ALLY", "ENEMY", "SECOND", "THIRD"];
+        Assert.Equal(offered, Targets(row));
+        Assert.Equal(offered, Targets(row, "1"));
+
+        PlayCardCommand Play(params string[] ids) => new("SPELL", card, ids);
+        await Reject(state, "P1", Play("ALLY", "SECOND", "THIRD"));
+        if (minimum == 2) await Reject(state, "P1", Play("ALLY"));
+        if (card == boost) await Reject(state, "P1", Play("ALLY", "ENEMY"));
+        if (!repeats) await Reject(state, "P1", Play("ALLY", "ALLY"));
+        else
+        {
+            var twice = new Driver(state);
+            await twice.PlayQuoted("P1", Play("ALLY", "ALLY"));
+            await twice.Top();
+            Assert.Contains("ALLY", twice.State.PlayerZones["P1"].Graveyard);
+            Assert.Equal(0, twice.State.CardObjects["SECOND"].Damage);
+        }
+
+        var game = new Driver(state);
+        await game.PlayQuoted("P1", Play("ALLY", "SECOND"));
+        Assert.Equal(["ALLY", "SECOND"], Assert.Single(game.State.StackItems).TargetObjectIds);
+        await game.Top();
+        foreach (var id in new[] { "ALLY", "SECOND" })
+        {
+            if (card == boost) Assert.Equal(6, Might(game.State, id));
+            else if (card == converge) Assert.Contains(id, game.State.PlayerZones["P1"].Graveyard);
+            else Assert.Equal(3, game.State.CardObjects[id].Damage);
+        }
+        Assert.Equal(4, CurrentPowerTargetTests.DisplayPower(game.State, "ENEMY"));
+        Assert.Equal(0, game.State.CardObjects["ENEMY"].Damage);
+    }
+
     [Theory]
     [InlineData("OGN·206/298", 6, 7, 0)]
     [InlineData("OGN·108/298", 5, 5, 0)]
