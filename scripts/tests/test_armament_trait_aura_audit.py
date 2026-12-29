@@ -92,6 +92,15 @@ class ArmamentTraitAuraAuditTests(unittest.TestCase):
             '.Concat(PrintedCardFactory.PrintedTags(AttachedRuleTextRules.Face(card)))', '', decoy=True)
         self.assertEqual('missing', self.outcome(sources=sources)['status'])
 
+    def test_printed_tags_require_the_runtime_face_before_the_scoped_preview(self):
+        for old, new in [('FindFace(cardNo) is { } card', 'PreviewCardScope.ForCard(cardNo)?.Print is { } card'),
+                         ('Cards.Value.GetValueOrDefault(cardNo) ?? PreviewCardScope.ForCard(cardNo)?.Print',
+                          'PreviewCardScope.ForCard(cardNo)?.Print ?? Cards.Value.GetValueOrDefault(cardNo)')]:
+            sources = self.mutate('PrintedCardFactory.cs', old, new, decoy=True)
+            for card in (self.trait, self.aura):
+                with self.subTest(old=old, card=card['cardNo']):
+                    self.assertEqual('missing', self.outcome(card, sources)['status'])
+
     def test_a_derived_tag_without_its_real_roam_permission_consumer_is_insufficient(self):
         sources = self.mutate('CoreRuleEngine.cs',
             '!HasRoamPermission(state, intent.PlayerId, command.SourceObjectId, sourceState)', 'false', decoy=True)

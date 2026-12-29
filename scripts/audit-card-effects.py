@@ -864,7 +864,9 @@ def armament_trait_aura_route(card: dict, clause: dict, sources: Sources) -> dic
         ('CoreRuleEngine.RuleDerivedKeywords.cs', 'RefreshRuleDerivedKeywordLayers', [
             'if (!result.Accepted) return result', 'RecomputeRuleDerivedKeywords(result.State)',
             'ResolutionResult.BuildSnapshots(state)', 'BuildCorePrompts(state)']),
-        ('PrintedCardFactory.cs', 'PrintedTags', ['Cards.Value.TryGetValue(cardNo, out var card)', 'OfficialCardTags(card)']),
+        ('PrintedCardFactory.cs', 'PrintedTags', ['FindFace(cardNo) is { } card ? OfficialCardTags(card) : []']),
+        ('PrintedCardFactory.cs', 'FindFace', [
+            'Cards.Value.GetValueOrDefault(cardNo) ?? PreviewCardScope.ForCard(cardNo)?.Print']),
         ('PrintedCardFactory.cs', 'OfficialCardTags', ['card.Tag.Split']),
         ('CoreRuleEngine.cs', 'IsFaceUpNonStandbyUnit', ['CardObjectTags.UnitCard', '!sourceState.IsFaceDown']),
     ]
