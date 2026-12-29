@@ -8,7 +8,8 @@ public sealed partial class CoreRuleEngine
         => state.CardObjects.Values.Any(card => FieldObjectTypeRules.IsVisibleUnit(card)
             && IsObjectOnField(state.PlayerZones, card.ObjectId)
             && EffectiveFieldControllerId(state.PlayerZones, card.ObjectId, card) == player
-            && CardBehaviorRegistry.TryGetByCardNo(card.CardNo ?? "", out var behavior) && behavior.MakesControllerDamageLethal);
+            && AttachedRuleTextRules.Instances(state, card).Any(text =>
+                CardBehaviorRegistry.TryGetByCardNo(text.CardNo, out var behavior) && behavior.MakesControllerDamageLethal));
 
     private static bool IsMarkedDamageLethal(MatchState state, CardObjectState card)
         => FieldObjectTypeRules.IsVisibleUnit(card) && card.Damage > 0 && card.DamageMarkedByPlayerIds is { Count: > 0 } players
