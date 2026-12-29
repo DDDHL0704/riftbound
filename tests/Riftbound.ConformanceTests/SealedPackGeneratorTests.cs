@@ -23,16 +23,17 @@ public sealed class SealedPackGeneratorTests
     [InlineData("UNL")]
     [InlineData("VEN")]
     [InlineData("RAD")]
-    public async Task SixPacksPreservePhysicalPrintsSlotsAndDeterministicPrivatePool(string setCode)
+    public async Task VersionOnePreservesPhysicalPrintsSlotsAndDeterministicPrivatePool(string setCode)
     {
         var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
-        var first = SealedPackGenerator.Generate(catalog, setCode, "private-seed-1");
-        var second = SealedPackGenerator.Generate(catalog, setCode, "private-seed-1");
+        var original = Assert.IsType<SealedSetConfiguration>(SealedSetCatalog.ForVersion(1));
+        var first = SealedPackGenerator.Generate(catalog, setCode, "private-seed-1", configuration: original);
+        var second = SealedPackGenerator.Generate(catalog, setCode, "private-seed-1", configuration: original);
         Assert.Equal(JsonSerializer.Serialize(first), JsonSerializer.Serialize(second));
         var restored = JsonSerializer.Deserialize<SealedPoolGeneration>(JsonSerializer.Serialize(first));
         Assert.Equal(JsonSerializer.Serialize(first), JsonSerializer.Serialize(restored));
         Assert.Equal(1, first.ConfigurationVersion);
-        Assert.Equal(64, first.ConfigurationSha256.Length);
+        Assert.Equal("cc8e9b4e5981846a06734f6d31f3a87a64586266e3470b8fe4e62d821344f42f", first.ConfigurationSha256);
         Assert.Equal(SealedPackGenerator.Version, first.GeneratorVersion);
         Assert.Equal(6, first.Packs.Count);
         // One row per pack from 7edfbd0d3. Keep the original separator, including UNL- and UNL·.
@@ -80,7 +81,7 @@ public sealed class SealedPackGeneratorTests
         Assert.Equal(first.Pool.OrderBy(entry => entry.Key), first.Packs.SelectMany(pack => pack.PoolCardNos)
             .GroupBy(no => no).ToDictionary(group => group.Key, group => group.Count()).OrderBy(entry => entry.Key));
         Assert.NotEqual(JsonSerializer.Serialize(first.Packs), JsonSerializer.Serialize(
-            SealedPackGenerator.Generate(catalog, setCode, "private-seed-2").Packs));
+            SealedPackGenerator.Generate(catalog, setCode, "private-seed-2", configuration: original).Packs));
     }
 
     [Fact]
@@ -172,16 +173,125 @@ public sealed class SealedPackGeneratorTests
             new[] { "RAD·R01a", "RAD·R02a", "RAD·R03a", "RAD·R04a", "RAD·R05a", "RAD·R06a" }));
 
         Assert.True(SealedSetCatalog.TryGet("UNL", out var unl));
-        Assert.Empty(unl.UltimateCardNos);
-        Assert.Equal(0, unl.Rates.UltimatePerPack.Value);
-        Assert.Contains("待确认", unl.Rates.UltimatePerPack.Note);
+        Assert.Equal(["UNL-238/219"], unl.UltimateCardNos);
+        Assert.Equal(0.00025m, unl.Rates.UltimatePerPack.Value);
+        Assert.Equal("project_assumption", unl.Rates.UltimatePerPack.SourceLevel);
+        Assert.Equal(["RAD·184/167"], radiant.UltimateCardNos);
+        Assert.Equal(0.00025m, radiant.Rates.UltimatePerPack.Value);
+        Assert.Equal("official", radiant.Rates.UltimatePerPack.SourceLevel);
+        Assert.Equal(["RAD·SP1/005", "RAD·SP2/005", "RAD·SP3/005", "RAD·SP5/005"], radiant.SpecialAltArtCardNos);
+        Assert.Equal(0.072m, radiant.Rates.SpecialAltArtPerPack.Value);
+        Assert.Equal(["RAD·SP4/005"], radiant.ExcludedCardNos);
+        var official = catalog with { Cards = VendettaCardSources.GetOfficialCards().ToArray() };
+        Assert.Contains(official.Cards, c => c.CardNo == "RAD·SP4/005");
+        Assert.DoesNotContain(SealedPackGenerator.EligibleCards(official, radiant), c => c.CardNo == "RAD·SP4/005");
+    }
+
+    [Theory]
+    [InlineData("UNL", "pack-7073", "UNL-238/219")]
+    [InlineData("RAD", "pack-85495", "RAD·184/167")]
+    [InlineData("RAD", "pack-28", "RAD·SP1/005")]
+    [InlineData("RAD", "pack-196", "RAD·SP2/005")]
+    [InlineData("RAD", "pack-34", "RAD·SP3/005")]
+    [InlineData("RAD", "pack-1105", "RAD·SP5/005")]
+    public async Task VersionTwoReservesOneRareSlotForTheRolledPrinting(string code, string seed, string expected)
+    {
+        var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
+        var generated = SealedPackGenerator.Generate(catalog, code, seed, 1);
+        Assert.Equal(2, generated.ConfigurationVersion);
+        Assert.Equal(SealedSetCatalog.Sha256, generated.ConfigurationSha256);
+        Assert.True(SealedSetCatalog.TryGet(code, out var set));
+        var cards = Assert.Single(generated.Packs).Cards;
+        var replacement = Assert.Single(cards, c =>
+            set.UltimateCardNos.Contains(c.CardNo) || set.SpecialAltArtCardNos.Contains(c.CardNo));
+        Assert.Equal(expected, replacement.CardNo);
+        Assert.Equal("rare_or_better", replacement.Slot);
+        if (code == "RAD") Assert.Equal(replacement, cards[11]);
+        Assert.DoesNotContain(cards, c => c.CardNo == "RAD·SP4/005");
+        if (expected == "RAD·184/167") Assert.DoesNotContain(cards, c => c.CardNo == "RAD·164/167");
+    }
+
+    [Theory]
+    [InlineData("UNL", "over-627", "UNL-238/219")]
+    [InlineData("RAD", "over-7066", "RAD·184/167")]
+    public async Task OrdinaryOvernumberedRollExcludesTheUltimate(string code, string seed, string ultimate)
+    {
+        var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
+        Assert.True(SealedSetCatalog.TryGet(code, out var set));
+        var zero = set.Rates.AltArtPerPack with { Value = 0 };
+        var over = set with { Rates = set.Rates with {
+            AltArtPerPack = zero, SpecialAltArtPerPack = zero, UltimatePerPack = zero, SignedFraction = zero,
+            OvernumberedPerPack = set.Rates.OvernumberedPerPack with { Value = 1 }
+        }};
+        // With the old empty list this exact draw selected the ultimate as an ordinary overnumbered card.
+        Assert.Contains(ultimate, SealedPackGenerator.Generate(catalog, over with { UltimateCardNos = [] }, seed, 1).Pool.Keys);
+        var pack = Assert.Single(SealedPackGenerator.Generate(catalog, over, seed, 1).Packs);
+        var byNo = catalog.Cards.ToDictionary(c => c.CardNo);
+        var print = Assert.Single(pack.Cards, c => byNo[c.CardNo].ExtendRarity == "exalted_script");
+        Assert.NotEqual(ultimate, print.CardNo);
+    }
+
+    [Theory]
+    [InlineData("RAD", "collision-2106", "RAD·038/167", "RAD·SP1/005")]
+    [InlineData("UNL", "collision-374950", "UNL-238/219", "UNL-147/219")]
+    public async Task VersionTwoDoesNotRepeatAPrintingWithDifferentReminderText(
+        string code, string seed, string kept, string excluded)
+    {
+        var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
+        var byNo = catalog.Cards.ToDictionary(c => c.CardNo);
+        var collision = Assert.Single(SealedPackGenerator.Generate(catalog, code, seed, 1).Packs);
+        Assert.Contains(kept, collision.PoolCardNos);
+        Assert.DoesNotContain(excluded, collision.PoolCardNos);
+
+        for (var i = 0; i < 64; i++)
+        {
+            var generated = SealedPackGenerator.Generate(catalog, code, $"distinct-{i}", 16);
+            foreach (var pack in generated.Packs)
+            {
+                var cards = pack.Cards.Select(c => byNo[c.CardNo]);
+                Assert.All(cards.GroupBy(c => (c.CardCategory, c.CardName, c.SubTitle)), group => Assert.Single(group));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task VersionTwoRollsOnceForASignatureAndKeepsTheSlotWhenNeitherClassIsAvailable()
+    {
+        var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
         Assert.True(SealedSetCatalog.TryGet("RAD", out var rad));
-        Assert.Empty(rad.SpecialAltArtCardNos);
-        Assert.Empty(rad.UltimateCardNos);
-        Assert.Equal(0, rad.Rates.SpecialAltArtPerPack.Value);
-        Assert.Equal(0, rad.Rates.UltimatePerPack.Value);
-        Assert.Contains("待确认", rad.Rates.SpecialAltArtPerPack.Note);
-        Assert.Contains("待确认", rad.Rates.UltimatePerPack.Note);
+        var zero = rad.Rates.AltArtPerPack with { Value = 0 };
+        // Two rare draws, one replacement roll, one signature roll, then one printing draw.
+        var set = rad with
+        {
+            Booster = rad.Booster with { CommonSlots = 0, UncommonSlots = 0, FoilSlots = 0, RuneOrTokenSlots = 0 },
+            Rates = rad.Rates with
+            {
+                EpicPerRareSlot = zero, LegendPerRareSlot = null, AltArtPerPack = zero,
+                SpecialAltArtPerPack = zero, UltimatePerPack = zero, OvernumberedPerPack = zero with { Value = 1 }
+            }
+        };
+        var byNo = catalog.Cards.ToDictionary(c => c.CardNo);
+        string Printing(SealedPack pack) => byNo[pack.Cards[1].CardNo].ExtendRarity;
+        var packs = SealedPackGenerator.Generate(catalog, set, "signature-0", 100).Packs;
+        // With the configured 10% cutoff these are the exact hits, independent of candidate counts.
+        Assert.Equal([5, 23, 27, 46, 54, 67, 76, 85, 89, 93],
+            packs.Where(p => Printing(p) == "runemaster_mark").Select(p => p.PackNumber));
+
+        SealedPack Without(decimal signed, params string[] unavailable)
+        {
+            var subset = set with
+            {
+                Rates = set.Rates with { SignedFraction = set.Rates.SignedFraction with { Value = signed } },
+                ExcludedCardNos = [.. set.ExcludedCardNos!, .. byNo.Values
+                    .Where(c => unavailable.Contains(c.ExtendRarity)).Select(c => c.CardNo)]
+            };
+            return Assert.Single(SealedPackGenerator.Generate(catalog, subset, "empty-printing", 1).Packs);
+        }
+        Assert.Equal("exalted_script", Printing(Without(1, "runemaster_mark")));
+        Assert.Equal("runemaster_mark", Printing(Without(0, "exalted_script")));
+        var original = set with { Rates = set.Rates with { OvernumberedPerPack = zero } };
+        var unchanged = Assert.Single(SealedPackGenerator.Generate(catalog, original, "empty-printing", 1).Packs);
+        Assert.Equal(unchanged.Cards, Without(1, "runemaster_mark", "exalted_script").Cards);
     }
 
     [Theory]

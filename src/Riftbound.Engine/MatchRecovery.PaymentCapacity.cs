@@ -18,9 +18,20 @@ public static partial class MatchRecoveryValidator
             var expectedCandidates = expected.Candidates?.Where(c => c.Action == action).ToArray() ?? [];
             var wanted = Nodes(JsonSerializer.SerializeToElement(expectedCandidates.Select(c => c.Metadata), PaymentCapacityJson));
             var found = Nodes(JsonSerializer.SerializeToElement(actualCandidates.Select(c => c.Metadata), PaymentCapacityJson));
+            // 旧装配提示只列符文。仍须逐项匹配服务端按当时可用产费方式重建的整组报价。
+            if (action == "ASSEMBLE_EQUIPMENT" && HasLegend(wanted) && !HasLegend(found))
+            {
+                var prior = ActionPromptBuilder.RuneOnlyAssemblyViews(state, view.PlayerId);
+                wanted = Nodes(JsonSerializer.SerializeToElement(new[] { new { sourceRequirements = prior } }, PaymentCapacityJson));
+            }
             var label = $"prompt for {view.PlayerId} {action} payment resource projection";
-            // 旧提示可能还列着只剩自付的一件武装。仍按服务端重建的全部资源逐项校验。
-            if (action == "ASSEMBLE_EQUIPMENT" && expectedCandidates.Length > 0 && found.Count > wanted.Count)
+            // 旧提示可能多列了武装，也可能没列出先横置再回收。只接受完整的旧资源报价。
+            if (action == "ASSEMBLE_EQUIPMENT" && expectedCandidates.Length > 0 && (found.Count > wanted.Count
+                || wanted.Any(pair => found.TryGetValue(pair.Key, out var old)
+                    && pair.Value.TryGetProperty("paymentResourceChoices", out var choices)
+                    && old.TryGetProperty("paymentResourceChoices", out var prior)
+                    && choices.ValueKind == JsonValueKind.Array && prior.ValueKind == JsonValueKind.Array
+                    && choices.GetArrayLength() > prior.GetArrayLength())))
             {
                 var rows = ActionPromptBuilder.AssemblyResourceViews(state, view.PlayerId);
                 wanted = Nodes(JsonSerializer.SerializeToElement(new[] { new { sourceRequirements = rows } }, PaymentCapacityJson));
@@ -38,6 +49,11 @@ public static partial class MatchRecoveryValidator
                     errors.Add(label + " " + path + "." + key + " disagrees with the exact server-derived resource/capacity shape");
             }
         }
+        static bool HasLegend(Dictionary<string, JsonElement> nodes)
+            => nodes.Values.Any(node => node.TryGetProperty("paymentResourcePowerByChoice", out var choices)
+                && choices.ValueKind == JsonValueKind.Object
+                && choices.EnumerateObject().Any(c => c.Name.StartsWith("LEGEND_RESOURCE:", StringComparison.Ordinal)));
+
         static Dictionary<string, JsonElement> Nodes(JsonElement root)
         {
             var result = new Dictionary<string, JsonElement>(StringComparer.Ordinal); Walk(root, "$"); return result;

@@ -106,6 +106,25 @@ public sealed class VenSpellNameDeclarationTests
     }
 
     [Fact]
+    public async Task StandardDeclarationExcludesBannedSpellsButStillAllowsCardsOutsideBothDecks()
+    {
+        var game = new Driver(Position() with { SessionOptions = new(false, OfficialDeckFormat.ChinaStandard20260724) });
+        await game.Act("P1", new PlayCardCommand("UNIT", "VEN·132", []));
+        await game.Top();
+        await game.ColdCheckpoint();
+        var choice = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+        foreach (var banned in new[] { "战或逃", "预判攻势" })
+        {
+            Assert.DoesNotContain(choice.Options, o => o.Id == banned);
+            await Reject(game.State, "P1", new PayCostCommand(choice.Id, "RULE_REPLACEMENT", [banned]));
+        }
+        Assert.Contains(choice.Options, o => o.Id == "公开处刑");
+        await game.Act("P1", new PayCostCommand(choice.Id, "RULE_REPLACEMENT", ["公开处刑"]));
+        Assert.Equal("公开处刑", game.State.CardObjects["UNIT"].DeclaredSpellName!.Name);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
     public async Task TheCatsChoicesAreTheDistinctFullNamesOfAllOfficialSpells()
     {
         var game = new Driver(Position());

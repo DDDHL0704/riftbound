@@ -159,9 +159,12 @@ public sealed partial class CoreRuleEngine
         var actions = ReplacementResourceActions(context, player);
         // CN 164.2、203.3：没有法力转符能的来源时，横置符文和专用资源都不能凑召回费用。
         var convertsMana = actions.Any(a => a.ConvertsMana);
-        long possible = convertsMana
-            ? (long)pool.TotalStoredMana + pool.TotalStoredPower + TapRuneChoices(context, player).Count()
-            : pool.TotalPower;
+        var unitConversion = actions.Any(a => a.ConvertsMana && a.Borrowed is not null
+            && ManaPurposeForActivatedAbility(context, a.SourceId) == ManaPaymentPurpose.UnitAbility);
+        var purpose = unitConversion ? ManaPaymentPurpose.UnitAbility : ManaPaymentPurpose.Other;
+        long possible = pool.TotalPower;
+        if (convertsMana)
+            possible += (long)PaymentCostRules.AvailableMana(pool, purpose, context) + TapRuneChoices(context, player).Count();
         possible += RecycleRunePaymentResourceActionIds(context, player).Count();
         var colorAvailable = !red || PaidRecallRunes(zones, cards, player).Any() || convertsMana;
         foreach (var source in actions.GroupBy(action => action.SourceId))
@@ -170,7 +173,11 @@ public sealed partial class CoreRuleEngine
 
         long Maximum(ReplacementResourceAction action)
         {
-            if (!convertsMana && action.Restricted) return 0;
+            // 产费来源尚未横置时，也只计入转换技能可以使用的资源。
+            if (action.Restricted && (!convertsMana || action.Ability?.AbilityId == P4ActivatedAbilityCatalog.LuxResourceAbilityId
+                || action.Borrowed is { ResourceRestriction.Length: > 0 } borrowedGain
+                    && !(unitConversion && borrowedGain.ResourceRestriction == "UNIT")
+                || !unitConversion && action.Command is LegendActCommand { AbilityId: RenektonLegendAbilityId })) return 0;
             var source = cards[action.SourceId];
             if (action.Borrowed is { } borrowed)
             {
@@ -186,7 +193,7 @@ public sealed partial class CoreRuleEngine
                 return Gain(mana, ability.GeneratedPower, P4ActivatedAbilityCatalog.GeneratedPowerByTraitForAbility(ability));
             }
             return action.Command is LegendActCommand legend && TryGetLegendAbility(legend.AbilityId, out var gain)
-                ? (convertsMana ? (long)gain.ManaGainAmount : 0) + gain.PowerGainAmount : 0;
+                ? (convertsMana ? (long)gain.ManaGainAmount : 0) + (action.Restricted ? 0 : gain.PowerGainAmount) : 0;
 
             long Gain(int mana, int power, IReadOnlyDictionary<string, int> colors)
             {
@@ -233,7 +240,7 @@ public sealed partial class CoreRuleEngine
             }
             else
             {
-                if (amount > PaymentCostRules.PowerPoolForPurpose(pool, PowerPaymentPurpose.Equipment).TotalPower) return false;
+                if (amount > pool.TotalPower) return false;
                 power -= amount; mana += amount;
             }
         }

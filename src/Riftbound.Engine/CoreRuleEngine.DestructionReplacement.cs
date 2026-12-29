@@ -215,8 +215,13 @@ public sealed partial class CoreRuleEngine
 
     // 357.1–2：在副本中先付资源，再判断摧毁替换。只看能否留下目标，不展开玩家的选择树。
     internal static bool CanKeepAssemblyTarget(MatchState state, string player, string source,
-        AssembleEquipmentProfile profile, string target)
+        AssembleEquipmentProfile profile, string target, string cost, out bool needsTap)
     {
+        needsTap = false;
+        var host = state.CardObjects[target];
+        if (target != cost && host.AttachedToObjectId != cost
+            && !CardReplacementSpecRules.TryGetReplacement(host.CardNo,
+                CardReplacementSpecRules.IsFriendlyUnitDestroyedDestroySourceRecallExhaustedReplacement, out _)) return true;
         var amounts = EquipmentCosts(state, profile, state.CardObjects[target]);
         var pool = state.RunePools.GetValueOrDefault(player, RunePool.Empty);
         var missing = PaymentCostRules.PowerDeficit(PaymentCostRules.PowerPoolForPurpose(pool, PowerPaymentPurpose.Equipment),
@@ -226,29 +231,55 @@ public sealed partial class CoreRuleEngine
             .OrderByDescending(id => TryGetRuneTrait(state.CardObjects[id], out var trait) && trait == profile.PowerTrait)
             .Take(int.MaxValue - pool.TotalStoredPower).ToArray();
         var recalls = LocalRecallSources(state.PlayerZones, state.CardObjects);
-        // 先试最少回收。只有比较战力时，额外回收才可能让本来救不了的单位变得可救。
-        if (Survives(runes.Take(missing).ToArray())) return true;
-        return recalls.Length > 0 && runes.Length > missing && Survives(runes);
+        // 先试最少回收，再试用同色符文保留通用符能，最后考虑回收改变战力。
+        var matching = runes.TakeWhile(id => TryGetRuneTrait(state.CardObjects[id], out var trait)
+            && trait == profile.PowerTrait).Take(profile.PowerCost).Count();
+        foreach (var count in new[] { missing, matching, recalls.Length > 0 ? runes.Length : 0 }.Distinct())
+        {
+            if (count < missing) continue;
+            var recycled = runes.Take(count).ToArray();
+            if (Survives(recycled, [])) return true;
+            // 164.2：即将回收的活跃符文还能先横置一次，留下法力给替换窗口中的转换技能。
+            var taps = recycled.Where(r => CanTapRuneForPayment(state, player, r))
+                .Take(int.MaxValue - pool.TotalStoredMana).Select(r => TapRunePaymentOptionalCostPrefix + r).ToArray();
+            if (taps.Length > 0 && Survives(recycled, taps)) { needsTap = true; return true; }
+        }
+        return false;
 
-        bool Survives(string[] recycled)
+        bool Survives(string[] recycled, string[] taps)
         {
             var zones = NormalizeZonesForSeats(state);
             var cards = state.CardObjects.ToDictionary();
             var locations = state.ObjectLocations.ToDictionary();
             const string window = "ASSEMBLE_EQUIPMENT";
             var id = PaymentCostRules.BuildPaymentId(state.Tick + 1, window, player, source);
-            var pools = ApplyRecycleRunePaymentResourceActions(state.RunePools, zones, cards, locations,
-                player, recycled, [], window, id);
+            var resources = taps.Concat(recycled.Select(r => RecycleRunePaymentOptionalCostPrefix + r)).ToArray();
+            var pools = state.RunePools.ToDictionary();
+            if (!TryApplyOrderedPaymentResources(state, player, resources, zones, ref cards, locations,
+                    ref pools, [], window, id)) return false;
             var plan = EquipmentPaymentPlan(amounts, profile, id, window, player, source, [profile.OptionalCost],
-                recycled.Select(r => RecycleRunePaymentOptionalCostPrefix + r).ToArray(), ManaPurposeForActivatedAbility(state, source));
+                resources, ManaPurposeForActivatedAbility(state, source));
             var paid = PaymentCostRules.TryCommitPayment(plan, pools, state.PlayerExperience, state);
             if (!paid.Accepted) return false;
             var after = state with { PlayerZones = zones, CardObjects = cards, ObjectLocations = locations,
                 RunePools = paid.RunePools, PlayerExperience = paid.PlayerExperience };
-            var options = DestructionOptions(after, zones, cards, paid.RunePools.ToDictionary(), target, player,
-                null, null, locations, false, out var optional, out _, new HashSet<string>());
+            pools = paid.RunePools.ToDictionary();
+            var applied = new HashSet<string>();
+            if (cost != target)
+            {
+                // 只有强制替换必然摧毁穿戴者时，才需继续检查它能否被另一次替换救下。
+                var replacements = DestructionOptions(after, zones, cards, pools, cost, player,
+                    null, null, locations, false, out var canPay, out _, applied);
+                var forced = replacements.FirstOrDefault(o => !o.Optional && o.DestroyedObjectId == target);
+                if (forced is null || canPay || replacements.Any(o => o.DestroyedObjectId != target)
+                    || CaptureLocalDestructionRecalls(after, zones, cards, locations, [cost], recalls).Count > 0
+                    || CaptureGraveyardDestructionBanishes(zones, cards, [cost]).Count > 0) return true;
+                applied.Add(forced.EffectKey);
+            }
+            var options = DestructionOptions(after, zones, cards, pools, target, player,
+                null, null, locations, false, out var optional, out _, applied);
             // 370.2：替换若又要摧毁同一目标，不能靠同一个替换再次救它。
-            return optional || options.Any(o => o.Kind != "BANISH" && o.DestroyedObjectId != target)
+            return optional || options.Any(o => !applied.Contains(o.EffectKey) && o.Kind != "BANISH" && o.DestroyedObjectId != target)
                 || CaptureLocalDestructionRecalls(after, zones, cards, locations, [target], recalls).Count > 0;
         }
     }
