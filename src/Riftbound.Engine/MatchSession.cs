@@ -4878,6 +4878,14 @@ internal static partial class ActionPromptBuilder
                 metadata["viewedCards"] = choice.ContextObjectIds.Select(id => new ActionPromptChoiceDto(id, CoreRuleEngine.DeckChoiceLabel(state, id), "已公开展示")).ToArray();
             }
             metadata["legalObjectIds"] = choice.LegalObjectIds;
+            if (choice.ChoiceWindow == "TRIGGER_CONFIRMATION" && choice.MaxCount > 1 && choice.ResolvingStackItemId is { } stackId
+                && state.StackItems.Any(item => item.StackItemId == stackId && item.LocationDamage is not null))
+            {
+                // 198.1、355.9.b：第三次选择也要排除首次所选的位置，不能只看上一步。
+                metadata["exclusiveChoiceGroups"] = choice.LegalObjectIds
+                    .GroupBy(id => CoreRuleEngine.LocationDamageKey(state.ObjectLocations[id]))
+                    .Where(group => group.Count() > 1).Select(group => group.ToArray()).ToArray();
+            }
         }
 
         return metadata;
