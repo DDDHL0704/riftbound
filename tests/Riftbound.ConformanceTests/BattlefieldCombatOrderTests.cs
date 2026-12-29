@@ -60,6 +60,69 @@ public sealed class BattlefieldCombatOrderTests
         await game.ColdCheckpoint();
     }
 
+    [Theory]
+    [InlineData(false, "BF", "OTHER")]
+    [InlineData(false, "OTHER", "BF")]
+    [InlineData(true, "BF", "OTHER")]
+    [InlineData(true, "OTHER", "BF")]
+    public async Task TurnPlayerOrdersTwoNonCombatDuelsFromOneChain(bool expiry, string first, string second)
+    {
+        const string hunt = "UNL-184/219";
+        var start = RadGearTestPosition.Create();
+        start = start with { CardObjects = new Dictionary<string, CardObjectState>(start.CardObjects) {
+            ["BF"] = start.CardObjects["BF"] with { ControllerId = null },
+            ["OTHER"] = start.CardObjects["OTHER"] with { ControllerId = null } } };
+        if (expiry) start = TurnExpiryBoundaryTests.WithExpiry(start);
+        foreach (var player in new[] { "P1", "P2" })
+        {
+            start = RadGearTestPosition.Put(start, player + "-HUNT", hunt, player, "HAND");
+            if (expiry)
+                foreach (var suffix in new[] { "-R1", "-R2" })
+                    start = RadGearTestPosition.Put(start, player + suffix, "UNL-R04", player, "BASE");
+        }
+        var game = new VenBasicFlowSpellTests.Driver(start) { RecoverAfterEveryCommand = false };
+        if (expiry) await TurnExpiryBoundaryTests.Expire(game);
+        async Task Hunt(string player, string target)
+        {
+            if (expiry)
+            {
+                await game.TapRunes(player, [player + "-R1", player + "-R2"]);
+                await game.Act(player, new RecycleRuneCommand(player + "-R1"));
+            }
+            await game.Act(player, new PlayCardCommand(player + "-HUNT", hunt, [target]));
+        }
+        await Hunt("P1", "ALLY");
+        await game.Act("P1", new PassPriorityCommand());
+        await Hunt("P2", "ENEMY");
+        await DuelBecomesBattleTests.Until(game, () => game.State.PendingEffectPlay is not null);
+        await game.Act("P2", new PlayCardCommand("ENEMY", "OGN·219/298", [], Destination: "BATTLEFIELD:OTHER"));
+        await DuelBecomesBattleTests.Until(game, () => game.State.PendingEffectPlay is not null);
+        await game.Act("P1", new PlayCardCommand("ALLY", "OGN·219/298", [], Destination: "BATTLEFIELD:BF"));
+        await DuelBecomesBattleTests.Until(game, () => game.State.PendingCardChoice is not null || game.State.SpellDuelState.IsActive);
+
+        Assert.False(game.State.SpellDuelState.IsActive);
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal(("P1", CoreRuleEngine.BattlefieldCombatChoiceWindow), (choice.PlayerId, choice.ChoiceWindow));
+        Assert.DoesNotContain(CommandTypes.ChooseCards, game.PromptFor("P2").EnabledActions());
+        var candidate = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Enabled && c.Action == CommandTypes.ChooseCards);
+        Assert.Equal(["BF", "OTHER"], Assert.Single(candidate.SelectionSteps!).Choices.Select(c => c.Id));
+        await game.ColdCheckpoint();
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [first]));
+        foreach (var field in new[] { first, second })
+        {
+            Assert.Null(game.State.PendingCardChoice);
+            Assert.Equal("P1", game.State.TurnPlayerId);
+            Assert.Equal(field, game.State.SpellDuelState.BattlefieldObjectId);
+            Assert.Equal(field == "BF" ? "P1" : "P2", game.State.FocusPlayerId);
+            await DuelBecomesBattleTests.PassTheFocus(game);
+        }
+        Assert.Equal([first, second], game.Events().Where(e => e.Event.Kind == "BATTLEFIELD_CONQUERED")
+            .Select(e => (string)e.Event.Payload["battlefieldObjectId"]!));
+        Assert.Equal(expiry ? "P2" : "P1", game.State.TurnPlayerId);
+        Assert.Equal(MatchPhases.Main, game.State.Phase);
+        await game.ColdCheckpoint();
+    }
+
     private static async Task FinishBattle(VenBasicFlowSpellTests.Driver game, string battlefield)
     {
         Assert.Equal(battlefield, game.State.SpellDuelState.BattlefieldObjectId);
