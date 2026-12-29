@@ -226,6 +226,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         if (command is RefusePlayPaymentCommand)
             return Complete(RejectWithCorePrompts(state, "当前没有效果要求的再次打出。", ErrorCodes.PhaseNotAllowed));
 
+        // CN 467.2.c: both sides assign from the same position, even when a command omits prompt metadata.
+        if (command.CmdType != CommandTypes.AssignCombatDamage && ResolutionResult.HasOpenBattleDamageAssignmentWindow(state))
+        {
+            return Complete(RejectWithCorePrompts(state, "请先完成战斗伤害分配。", ErrorCodes.PhaseNotAllowed));
+        }
+
         if (TryResolveP0ContractCommand(state, intent, command, out var p0ContractResult))
         {
             return Complete(p0ContractResult);
@@ -278,7 +284,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         // CN 466.2.c, 467.2.c: handing damage assignment to the defender never transfers the right to start combat.
         if (command is DeclareBattleCommand declaration
-            && (state.PendingBattleResult is not null || HasOpenBattleDamageAssignmentWindow(state)
+            && (state.PendingBattleResult is not null
                 || TryReadBattleResponseDeclarationContext(state, string.Empty, out var battleContext)
                     && (battleContext.CombatStarted || battleContext.InitialAttackingPlayerId != intent.PlayerId
                         || battleContext.BattlefieldId != declaration.BattlefieldId?.Trim())))
@@ -1280,7 +1286,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         using var cacheScope = new ActionPromptBuilder.PromptBuildCacheScope(state, commandStart: true);
         var battle = state.BattleState;
-        if (!HasOpenBattleDamageAssignmentWindow(state)
+        if (!ResolutionResult.HasOpenBattleDamageAssignmentWindow(state)
             || !string.Equals(battle.BattleId, battleId, StringComparison.Ordinal)
             || !string.Equals(battle.BattlefieldObjectId, battlefieldId, StringComparison.Ordinal))
         {
@@ -1290,7 +1296,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 ErrorCodes.PhaseNotAllowed);
         }
 
-        var assigningPlayerId = BattleDamageAssigningPlayerId(state, battle);
+        var assigningPlayerId = ResolutionResult.BattleDamageAssigningPlayerId(state);
         if (!string.Equals(intent.PlayerId, assigningPlayerId, StringComparison.Ordinal))
         {
             return RejectWithCorePrompts(
@@ -1368,29 +1374,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             mergedAssignments,
             fullValidation.DamagePool,
             fullValidation.LethalDamageThreshold);
-    }
-
-    private static bool HasOpenBattleDamageAssignmentWindow(MatchState state)
-    {
-        var battle = state.BattleState;
-        return string.Equals(state.Status, MatchStatuses.InProgress, StringComparison.Ordinal)
-            && state.PendingBattleResult is null
-            && !IsBattleAwaitingCombatStart(state)
-            && IsBattlefieldTaskPhase(state)
-            && string.Equals(state.TimingState, TimingStates.NeutralOpen, StringComparison.Ordinal)
-            && state.PendingPayment is null
-            && state.StackItems.Count == 0
-            && battle.IsActive
-            && !string.IsNullOrWhiteSpace(battle.BattleId)
-            && !string.IsNullOrWhiteSpace(battle.BattlefieldObjectId)
-            && battle.AttackerObjectIds.Count > 0
-            && battle.DefenderObjectIds.Count > 0
-            && !string.IsNullOrWhiteSpace(BattleDamageAssigningPlayerId(state, battle));
-    }
-
-    private static string? BattleDamageAssigningPlayerId(MatchState state, BattleState battle)
-    {
-        return BattleDamageAssigningPlayerId(state, battle, BattleDamageAssignmentLedgerFor(state, battle));
     }
 
     private static string? BattleDamageAssigningPlayerId(
@@ -3416,23 +3399,29 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     ["playedAfterAnotherCardThisTurn"] = stackItem.PlayedAfterAnotherCardThisTurn
                 }));
 
-        // The sacrifice's own battlefield was allowed before it was destroyed, so its departure cannot revoke that.
-        if (behavior.PlaysSourceToBaseAsUnit && AmbushLocationAllowed(state, intent.PlayerId, behavior, destination)
-            && !AdditionalCostPlayLocationAllowed(state, behavior, destination, plan.DestroyedAdditionalCostTargetObjectIds)) {
-            var afterCosts = state with { PlayerZones = playerZones, CardObjects = cardObjects,
-                ObjectLocations = ReconcileObjectLocations(objectLocations, playerZones), PlayerExperience = playerExperience };
-            // 822.3.a：效果打出也要复核落点，失去伏击权限后仍可用其他落点许可。
-            if (!AmbushLocationAllowed(afterCosts, intent.PlayerId, behavior, destination)
-                    && (IsAmbushPlayMode(command.Mode) || !OtherBattlefieldPermission(afterCosts, intent.PlayerId, behavior, destination, plan.OptionalCosts))
-                || !CardPermissionKeywordRules.EvaluatePlayTiming(afterCosts, intent.PlayerId,
-                    AmbushTimingBehavior(afterCosts, intent.PlayerId, behavior, destination)).IsAllowed)
-                throw new InvalidAfterPayment(new GameEvent(AmbushCancelled, "伏击取消：费用支付后入场位置或反应权限已失效",
-                    new Dictionary<string, object?> { ["playerId"] = intent.PlayerId, ["destination"] = command.Destination }),
-                    "费用支付后伏击的入场位置或反应权限已不合法。");
-        }
-
         ReturnSourceStolenEquipmentForMissingSources(playerZones, cardObjects, events);
         objectLocations = ReconcileObjectLocations(objectLocations, playerZones);
+        // CN 355.2、358.1：付款后重查所有战场落点。祭品原地的许可取决于它离场前的位置。
+        if (behavior.PlaysSourceToBaseAsUnit && destination.StartsWith("BATTLEFIELD:", StringComparison.Ordinal)
+            && !AdditionalCostPlayLocationAllowed(state, behavior, destination, plan.DestroyedAdditionalCostTargetObjectIds))
+        {
+            var afterCosts = state with { PlayerZones = playerZones, CardObjects = cardObjects,
+                ObjectLocations = objectLocations, PlayerExperience = playerExperience,
+                RunePools = runePools, UntilEndOfTurnEffects = untilEndOfTurnEffects };
+            var ambush = AmbushLocationAllowed(afterCosts, intent.PlayerId, behavior, destination);
+            if (!ambush && (IsAmbushPlayMode(command.Mode)
+                    || !OtherBattlefieldPermission(afterCosts, intent.PlayerId, behavior, destination, plan.OptionalCosts))
+                || !CardPermissionKeywordRules.EvaluatePlayTiming(afterCosts, intent.PlayerId,
+                    AmbushTimingBehavior(afterCosts, intent.PlayerId, behavior, destination)).IsAllowed)
+            {
+                var wasAmbush = AmbushLocationAllowed(state, intent.PlayerId, behavior, destination);
+                throw new InvalidAfterPayment(new GameEvent(AmbushCancelled,
+                    wasAmbush ? "伏击取消：费用支付后入场位置或反应权限已失效" : "打出取消：费用支付后入场位置或打出权限已失效",
+                    new Dictionary<string, object?> { ["playerId"] = intent.PlayerId, ["destination"] = command.Destination }),
+                    wasAmbush ? "费用支付后伏击的入场位置或反应权限已不合法。" : "费用支付后的入场位置或打出权限已不合法。");
+            }
+        }
+
         nextState = nextState with
         {
             Status = winnerPlayerId is null ? state.Status : MatchStatuses.Finished,

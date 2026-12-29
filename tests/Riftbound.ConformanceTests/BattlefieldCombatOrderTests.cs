@@ -125,6 +125,34 @@ public sealed class BattlefieldCombatOrderTests
         await game.ColdCheckpoint();
     }
 
+    [Fact]
+    public async Task OnlyTheBattleBeingAssignedNamesAnActingPlayer()
+    {
+        var initial = At(SequentialMovementTests.Position(), "D", "P2", "BASE");
+        initial = RadGearTestPosition.Put(initial, "D3", "OGN·219/298", "P2", "BATTLEFIELD", "BF");
+        var game = new VenBasicFlowSpellTests.Driver(initial);
+        await game.PlayQuoted("P1", Assert.IsType<PlayCardCommand>(
+            SequentialMovementTests.Command("BATTLEFIELD:BF", "BATTLEFIELD:BF2")));
+        await game.Top();
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["BF"]));
+        await DuelBecomesBattleTests.PassTheFocus(game);
+        await game.Act("P1", new DeclareBattleCommand("BF", ["A"], ["D2", "D3"], ["COMBAT_ASSIGNMENT"]));
+        foreach (var player in new[] { "P1", "P2" })
+        {
+            foreach (var view in new[] { game.SnapshotFor("P1"), game.SnapshotFor("P2"), ResolutionResult.BuildSpectatorSnapshot(game.State) })
+            {
+                var tasks = Assert.IsAssignableFrom<IReadOnlyList<Dictionary<string, object?>>>(view.Timing["battlefieldTasks"]);
+                var battles = tasks.Where(task => Equals("START_BATTLE", task["kind"])).ToDictionary(task => (string)task["battlefieldObjectId"]!);
+                Assert.Equal(player, battles["BF"]["actingPlayerId"]);
+                Assert.Null(battles["BF2"]["actingPlayerId"]);
+            }
+            await game.Act(player, new AssignCombatDamageCommand("battle:BF", "BF", CombatTestDriver.Assignments(game.PromptFor(player))));
+        }
+        await FinishBattle(game, "BF2");
+        await game.ColdCheckpoint();
+    }
+
     private static async Task FinishBattle(VenBasicFlowSpellTests.Driver game, string battlefield)
     {
         Assert.Equal(battlefield, game.State.SpellDuelState.BattlefieldObjectId);

@@ -1900,6 +1900,12 @@ public sealed partial record ResolutionResult(
     }
 
     internal static bool HasOpenBattleDamageAssignmentWindow(MatchState state)
+        => HasPendingBattleDamageAssignment(state)
+            && !CoreRuleEngine.IsChainUnfinished(state)
+            && !HasOpenOrderTriggersWindow(state);
+
+    // Saved snapshots retain the allocation details while a higher-priority question owns the prompt.
+    internal static bool HasPendingBattleDamageAssignment(MatchState state)
     {
         var battle = state.BattleState;
         return string.Equals(state.Status, MatchStatuses.InProgress, StringComparison.Ordinal)
@@ -2877,6 +2883,11 @@ internal static partial class ActionPromptBuilder
                 foreach (var (label, legal) in targetSteps)
                     AddSelectionStep(steps, "target", label, steps.Count < cardChoice.RequiredCount,
                         cards?.Where(card => legal.Contains(card.Id)).ToArray());
+                // The two picks arrive in one command, so publish each battlefield's legal continuation up front.
+                if (steps.Count == 2 && targetBehavior?.SelectedBattlefieldEffect is { BattlefieldTargetIndex: 0, PrimaryEnemyTargetIndex: 1 })
+                    steps[1] = steps[1] with { ChoiceIdsByPreviousChoiceId = steps[0].Choices.ToDictionary(field => field.Id,
+                        field => steps[1].Choices.Where(unit => CoreRuleEngine.IsSelectedBattlefieldTargetRelationAllowed(
+                            state, targetBehavior, [field.Id, unit.Id], 1)).Select(unit => unit.Id).ToArray()) };
             }
             else for (var index = 0; index < cardChoice.MaxCount; index++)
             {

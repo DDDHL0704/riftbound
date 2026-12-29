@@ -541,7 +541,7 @@ public sealed partial record MatchState
                     battlefield.BattlefieldObjectId,
                     participantControllerIds,
                     participantObjectIds,
-                    state.BattleState.IsActive ? state.ActivePlayerId : null,
+                    battleStatus == "ACTIVE" ? state.ActivePlayerId : null,
                     []));
             }
         }

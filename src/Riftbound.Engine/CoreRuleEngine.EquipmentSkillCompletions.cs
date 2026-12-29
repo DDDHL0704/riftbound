@@ -42,19 +42,31 @@ public sealed partial class CoreRuleEngine
 
     private static bool EquipmentSkillSource(MatchState state, StackItemState item)
     {
-        // The skill is used at activation, even if its source changes type or leaves before completion.
-        var binding = item.EmpowerActivation?.Source ?? item.SimpleActivation?.Source
-            ?? item.NativeUnitActivation?.Source ?? item.BorrowedExhaust?.Borrower.Object ?? item.TemporaryActivation?.Grant.Unit;
-        if (binding is null)
-            return state.CardObjects.TryGetValue(item.SourceObjectId, out var source)
-                && source.Tags.Contains(CardObjectTags.EquipmentCard);
-        var factory = item.EmpowerActivation?.SourceTokenFactoryCardNo ?? item.SimpleActivation?.SourceTokenFactoryCardNo
-            ?? item.NativeUnitActivation?.TokenFactoryCardNo ?? item.BorrowedExhaust?.Borrower.TokenFactoryCardNo
-            ?? item.TemporaryActivation?.SourceTokenFactoryCardNo;
-        return state.HadType(binding.ObjectId, binding.Generation, factory, CardObjectTags.EquipmentCard,
-            item.EmpowerActivation?.AcquiredTick ?? item.SimpleActivation?.AcquiredTick
-                ?? item.NativeUnitActivation?.AcquiredTick ?? item.BorrowedExhaust?.AcquiredTick
-                ?? item.TemporaryActivation?.ActivatedTick);
+        // CN 377.2: use the activating object, even if its text was borrowed or its type has since changed.
+        bool WasEquipment(long generation, long tick, string? factory = null)
+            => state.HadType(item.SourceObjectId, generation, factory, CardObjectTags.EquipmentCard, tick);
+
+        return item switch
+        {
+            { Equip: not null } => true,
+            { BorrowedExhaust: { } a } => WasEquipment(a.Borrower.Object.Generation, a.AcquiredTick, a.Borrower.TokenFactoryCardNo),
+            { EmpowerActivation: { } a } => WasEquipment(a.Source.Generation, a.AcquiredTick, a.SourceTokenFactoryCardNo),
+            { SimpleActivation: { } a } => WasEquipment(a.Source.Generation, a.AcquiredTick, a.SourceTokenFactoryCardNo),
+            { NativeUnitActivation: { } a } => WasEquipment(a.Source.Generation, a.AcquiredTick, a.TokenFactoryCardNo),
+            { TemporaryActivation: { } a } => WasEquipment(a.Grant.Unit.Generation, a.ActivatedTick, a.SourceTokenFactoryCardNo),
+            { SelfMightActivation: { } a } => WasEquipment(a.Source.Generation, a.AcquiredTick, a.SourceTokenFactoryCardNo),
+            { RecycleMightActivation: { } a } => WasEquipment(a.Source.Generation, a.AcquiredTick, a.SourceTokenFactoryCardNo),
+            { SourceBoonMight: { } a } => WasEquipment(a.Source.Generation, a.AcquiredTick, a.TokenFactoryCardNo),
+            { SelfMovement: { } a } => WasEquipment(a.Source.Generation, a.CapturedTick, a.SourceTokenFactoryCardNo),
+            { NamedUnitSwap: { } a } => WasEquipment(a.Source.Generation, a.AcquiredTick),
+            { TargetedPowerAbility: { } a } => WasEquipment(a.SourceGeneration, a.AcquiredTick, a.SourceTokenFactoryCardNo),
+            // Older activations carry the tick only in the stack ID.
+            _ => StackObjectRules.ActivationTick(item) is { } tick
+                && (item.AzirMovement?.Source.Generation ?? item.SelfMoveSourceGeneration ?? item.DestroyDeckPlay?.Source.Generation
+                    ?? state.CardObjects.GetValueOrDefault(item.SourceObjectId)?.ObjectGeneration
+                    ?? state.Departure(item.SourceObjectId, null)?.Generation) is { } generation
+                && WasEquipment(generation, tick)
+        };
     }
 
     private static UnitEventObservation[] CaptureEquipmentSkillObservers(

@@ -172,14 +172,17 @@ class FriendlyTokenMovementAuditTests(unittest.TestCase):
                 ('MatchRecovery.UnitEventTargets.cs', 'MatchStateHasher.HashValue(generations) == MatchStateHasher.HashValue(item.TargetGenerations)'),
                 ('MatchRecovery.UnitEventTargets.cs', 'confirmations.Length != 1'),
                 ('MatchRecovery.UnitEventTargets.cs', 'command.Accepted'),
-                ('MatchRecovery.UnitEventTargets.cs', 'command.PlayerId == item.ControllerId'),
+                ('MatchRecovery.UnitEventTargets.cs', 'command.CompletedTick == confirmations[0].Tick'),
                 ('MatchRecovery.UnitEventTargets.cs', 'command.StartedEventSequence < confirmations[0].Sequence'),
                 ('MatchRecovery.UnitEventTargets.cs', 'command.CompletedEventSequence >= confirmations[0].Sequence'),
                 ('MatchRecovery.cs', 'ValidateUnitEventTargetHistory(authoritativeState, ruleCommands, ruleEvents, errors)')]:
             with self.subTest(token=token):self.missing_consumer(filename,token)
 
     def test_an_accepted_confirmation_cannot_be_rolled_back_to_an_unconfirmed_choice(self):
-        for token in ['if (item.TargetGenerations is null)',
+        for token in ['if (item.TargetGenerations is null || item.PermanentPlayTargetsPending && !paying)',
+                'payment.ResolvingStackItemId == item.StackItemId',
+                'payment.PaymentWindow is CoreRuleEngine.TriggerTargetCostWindow or CoreRuleEngine.TriggerCostWindow',
+                'var kind = paying ? "PAYMENT_WINDOW_OPENED" : "TRIGGER_CONFIRMED"',
                 'record.Tick <= frame.Tick',
                 'record.Event.Kind is "PAYMENT_WINDOW_OPENED" or "TRIGGER_CONFIRMED"',
                 'generations is not null',

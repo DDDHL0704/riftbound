@@ -158,6 +158,35 @@ public sealed class CombatOriginalDamageBudgetTests
         await game.Replay();
     }
 
+    [Fact]
+    public async Task DamageReplacementPrecedesAllocationAndTheResultingDeathOpensTriggerOrdering()
+    {
+        var game = await Opening(1, shield: true, change: state =>
+            Put(Put(state, "PYKE1", "UNL-145/219", "P1", "BATTLEFIELD", "BF"),
+                "PYKE2", "UNL-145/219", "P1", "BATTLEFIELD", "BF"));
+        var choice = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice);
+        Assert.Equal("DAMAGE_REPLACEMENT_ORDER", choice.Request.Kind);
+        Assert.False(ResolutionResult.HasOpenBattleDamageAssignmentWindow(game.State));
+        Assert.False(ResolutionResult.HasOpenBattleDamageAssignmentWindow(CoreRuleEngine.VisibleRuleChoiceState(game.State, "P2")));
+        await game.ColdCheckpoint();
+        await game.Act("P2", new PayCostCommand(choice.Request.Id, "RULE_REPLACEMENT", ["DOUBLE"]));
+        Assert.True(ResolutionResult.HasOpenBattleDamageAssignmentWindow(game.State));
+        await game.Act("P1", new AssignCombatDamageCommand("battle:OTHER", "OTHER",
+            [new("ALLY", "ENEMY", 4), new("A2", "ENEMY", 2), new("A2", "ENEMY2", 2)]));
+        await Defender(game);
+
+        Assert.Contains("ENEMY", game.State.PlayerZones["P2"].Graveyard);
+        Assert.Equal(2, game.State.TriggerQueue.Count);
+        Assert.Contains(CommandTypes.OrderTriggers, game.PromptFor("P1").EnabledActions());
+        Assert.False(ResolutionResult.HasOpenBattleDamageAssignmentWindow(game.State));
+        await game.ColdCheckpoint();
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: CoreRuleEngine.TriggerResolutionOrderIds(game.State)));
+        await game.Top();
+        await game.Top();
+        Assert.Equal(2, game.State.PlayerZones["P1"].Base.Count(id => game.State.CardObjects[id].Tags.Contains("金币")));
+        await game.ColdCheckpoint();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

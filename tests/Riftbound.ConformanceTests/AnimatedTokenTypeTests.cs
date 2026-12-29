@@ -512,11 +512,37 @@ public sealed class AnimatedTokenTypeTests
     }
 
     internal static string AbilityInstance(Driver game, string source, string ability)
+        => (string)AbilityRequirement(game, source, ability)["abilityInstanceId"]!;
+
+    internal static IReadOnlyDictionary<string, object?> AbilityRequirement(Driver game, string source, string ability)
     {
         var prompt = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.ActivateAbility);
         var skills = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(prompt.Metadata!["sourceRequirements"]);
-        var skill = Assert.Single(skills, s => s["sourceObjectId"] as string == source && s["abilityId"] as string == ability);
-        return (string)skill["abilityInstanceId"]!;
+        return Assert.Single(skills, s => s["sourceObjectId"] as string == source && s["abilityId"] as string == ability);
+    }
+
+    [Fact]
+    public async Task ProgressObservesRenektonsSkillAfterTheGoldCopyIsDestroyed()
+    {
+        var (game, gold) = await Animate("VEN·092", true, "SFD·075/221");
+        await game.Act("P1", new RecycleRuneCommand("POWER-RUNE"));
+        await game.Act("P1", new PlayCardCommand("OBSERVER", "SFD·075/221", [], Destination: "BASE"));
+        var power = game.State.CardObjects["OBSERVER"].Power;
+        const string ability = "SELF-MIGHT:0";
+        await game.Act("P1", new ActivateAbilityCommand(gold, ability, []) {
+            AbilityInstanceId = AbilityInstance(game, gold, ability) });
+        await game.Act("P1", new PlayCardCommand("KILL", "SFD·163/221", [gold, "ALLY"]));
+        await game.Top();
+        Assert.False(game.State.CardObjects.ContainsKey(gold));
+        Assert.NotNull(Assert.Single(game.State.StackItems).SelfMightActivation!.CeasedSource);
+        await game.ColdCheckpoint();
+        await game.Top();
+        Assert.Equal("OBSERVER", Assert.Single(game.State.StackItems).SourceObjectId);
+        await game.ColdCheckpoint();
+        await game.Top();
+        Assert.Equal(power + 1, game.State.CardObjects["OBSERVER"].Power);
+        Assert.Empty(game.State.StackItems);
+        await game.ColdCheckpoint();
     }
 
     [Theory]

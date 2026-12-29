@@ -56,7 +56,9 @@ public sealed partial class CoreRuleEngine
             legal.Select(c => new RuleChoiceOption("MOVE:" + c.ObjectId,
                 OfficialCardSourceIdentityGroups.DisplayName(c.CardNo ?? "") + "（" + c.ObjectId + "）", [c.ObjectId])).ToArray(),
             kind: "MOVEMENT_SELECTION", preview: current);
+        // CN 124、359.3.e.4：第二段另选单位，由移动流程锁定此刻的代次和控制者。
+        var instruction = item with { ControllerId = opponent, TargetObjectIds = [], TargetGenerations = null };
         MoveFieldUnitsToChosenLocation(current, zones, cards, locations, pools,
-            item with { ControllerId = opponent }, [selected[5..]], destination, events, effectControllerId: item.ControllerId);
+            instruction, [selected[5..]], destination, events, effectControllerId: item.ControllerId);
     }
 }

@@ -82,7 +82,7 @@ public sealed partial class CoreRuleEngine
         var markers = state.UntilEndOfTurnEffects.Where(e => e.StartsWith(CombatDamageOrderPrefix, StringComparison.Ordinal)).ToArray();
         if (markers.Length == 0) return true;
         if (markers.Length != 1 || ReadCombatDamageOrder(state) is not { Targets: { } targets } order
-            || !HasOpenBattleDamageAssignmentWindow(state) || order.BattleId != state.BattleState.BattleId
+            || !ResolutionResult.HasPendingBattleDamageAssignment(state) || order.BattleId != state.BattleState.BattleId
             || order.BattlefieldId != state.BattleState.BattlefieldObjectId || EncodeCombatDamageOrder(order) != markers[0]) return false;
         var expected = CombatDamageOrderTargets(state, state.BattleState);
         if (targets.Any(t => t?.Target is null || t.Effects is null)
