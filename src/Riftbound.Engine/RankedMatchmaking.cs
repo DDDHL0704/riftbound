@@ -239,8 +239,10 @@ public sealed class RankedMatchmakingQueue(
 
             if (tournamentStore is not null)
             {
-                playerUnavailable |= await TournamentQueueRules.HasPendingMatchAsync(tournamentStore, player.PlayerId, cancellationToken).ConfigureAwait(false);
-                opponentUnavailable |= await TournamentQueueRules.HasPendingMatchAsync(tournamentStore, opponent.PlayerId, cancellationToken).ConfigureAwait(false);
+                var pending = await tournamentStore.FindPendingPlayersAsync([player.PlayerId, opponent.PlayerId],
+                    cancellationToken).ConfigureAwait(false);
+                playerUnavailable |= pending.Contains(player.PlayerId);
+                opponentUnavailable |= pending.Contains(opponent.PlayerId);
             }
             if (playerUnavailable || opponentUnavailable)
             {
