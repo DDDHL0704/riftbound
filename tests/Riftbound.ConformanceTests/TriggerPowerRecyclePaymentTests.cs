@@ -53,6 +53,46 @@ public sealed class TriggerPowerRecyclePaymentTests
     private static void AssertOffered(Driver game, int missing, params string[] actions)
         => AssertOffered(game.PromptFor("P1"), [game.SnapshotFor("P1"), game.SnapshotFor("P2")], missing, actions);
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EquipmentTriggerPaysItsOwnTargetsSpellshieldOnlyWithEligiblePower(bool equipmentPower)
+    {
+        const string hide = "RAD·044/167";
+        var state = Put(Put(Create(), "CARD", hide, "P1", "HAND"), "WARD", "OGN·161/298", "P2", "BASE");
+        state = CommonTriggerTimingTests.Change(state, "CARD", card => card with { Tags = [..card.Tags, CardEquipmentKeywordNames.Deploy] });
+        Assert.True(CardBehaviorRegistry.TryGetByCardNo("OGN·161/298", out var ward));
+        state = CommonTriggerTimingTests.Change(state, "WARD", unit => unit with { Tags = [..unit.Tags, ..ward.SourceUnitTags.Split('|')] });
+        state = OfficialHoldSequenceTests.AddLegend(state, equipmentPower ? "SFD·189/221" : "OGN·247/298");
+        var game = new Driver(Pool(state, new(4, 0, new Dictionary<string, int> { [RuneTrait.Green] = 2 })));
+        await game.Act("P1", new LegendActCommand("LEGEND",
+            equipmentPower ? LegendActionAbilityCatalog.OrnnLegendAbilityId : LegendActionAbilityCatalog.KaisaLegendAbilityId, [], []));
+        await game.PlayQuoted("P1", new("CARD", hide, [], Destination: "BATTLEFIELD:BF"));
+        Assert.Equal(1, game.State.RunePools["P1"].TotalStoredPower);
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Contains("WARD", choice.LegalObjectIds);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["WARD"]));
+        Assert.Equal(1, Payment(game, "TRIGGER_TARGET_COST").PowerCost);
+        await game.ColdCheckpoint();
+
+        if (equipmentPower)
+        {
+            await game.Act("P1", PendingPaymentShortfallTests.Shortfall(game.State, 0, 0, true, (0, 1)));
+            Assert.Equal(0, game.State.RunePools["P1"].EquipmentOnlyPower);
+            await game.Top();
+            Assert.Equal("BF", game.State.ObjectLocations["WARD"].BattlefieldObjectId);
+        }
+        else
+        {
+            var attempt = PendingPaymentShortfallTests.Shortfall(game.State, 0, 1, false);
+            await Reject(game.State, "P1", attempt);
+            await game.Act("P1", Pay(game.State, "DECLINE"));
+            Assert.Equal(1, game.State.RunePools["P1"].SpellOnlyPower);
+            Assert.Contains("WARD", game.State.PlayerZones["P2"].Base);
+        }
+        await game.Replay();
+    }
+
     private static MatchState AvaPosition(RunePool pool) => Put(Runes(Pool(AvaStandbyAttackPlayTests.Position(), pool),
         ("A-READY", RuneTrait.Blue, true), ("B-SPENT", RuneTrait.Blue, false), ("C-RED", RuneTrait.Red, false)),
         "THEIRS", "OGN·089/298", "P2", "BASE");
