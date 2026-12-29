@@ -1175,6 +1175,9 @@ public sealed record MatchSessionOptions(
 
 public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
 {
+    // A test registry can reproduce a deal without putting the seed in client options or changing recovery.
+    internal Func<long>? PairOpeningSeed { private get; init; }
+
     private readonly RoomPasswordChecks passwordChecks;
     private readonly IRuleEngine ruleEngine;
     private readonly IMatchJournal journal;
@@ -1712,7 +1715,8 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         MatchSession? committed = null;
         try
         {
-            var session = new MatchSession(roomId, ruleEngine, journal, playerStore, options, timeProvider);
+            var session = new MatchSession(roomId, ruleEngine, journal, playerStore, options, timeProvider,
+                PairOpeningSeed?.Invoke());
             var (first, second) = await session.SeatNewPairAsync(firstPlayer, secondPlayer, cancellationToken).ConfigureAwait(false);
             committed = session;
             return new(session, first, second);
