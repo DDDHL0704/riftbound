@@ -902,12 +902,11 @@ public sealed partial class GameHubJoinTests
 
         async Task Finish(TournamentPairingDto table)
         {
-            foreach (var name in new[] { table.FirstPlayer!, table.SecondPlayer! })
-            {
-                var hub = hubs[name];
-                Assert.NotNull(await hub.JoinTournamentMatch(await Target(hub, id)));
-                Assert.True((await hub.Ready(table.RoomId!, name, "ready")).Accepted);
-            }
+            var players = new[] { table.FirstPlayer!, table.SecondPlayer! };
+            foreach (var name in players)
+                Assert.NotNull(await hubs[name].JoinTournamentMatch(await Target(hubs[name], id)));
+            foreach (var name in players)
+                Assert.True((await hubs[name].Ready(table.RoomId!, name, "ready")).Accepted);
             var loser = table.SecondPlayer!;
             Assert.True((await hubs[loser].SubmitIntent(table.RoomId!, loser, "finish", CityRaw(new SurrenderCommand()))).Accepted);
         }
