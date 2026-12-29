@@ -86,13 +86,13 @@ public sealed partial class CoreRuleEngine
     private const string RecallQuestion = "是否支付来路不明的武器授予的召回费用？";
 
     // An unfinished payment from the previous release must still match the entire original question.
-    private static RuleChoiceRequest? PreviousRecallQuestion(RuleChoiceRequest request)
+    private static RuleChoiceRequest? PreviousRecallQuestion(RuleChoiceRequest request, RuleChoiceFrame frame)
     {
         if (request.Kind != "DESTRUCTION_REPLACEMENT" || request.Preview is not { } preview
             || !preview.UntilEndOfTurnEffects.Any(e => e.StartsWith(ActivatedPaidRecallGrantPrefix, StringComparison.Ordinal))) return null;
         var payer = request.Reason == RecallQuestion;
         return request with { Options = request.Options
-            .Where(o => !TryParseRecycleRunePaymentOptionalCost(o.Id, out _))
+            .Where(o => !frame.WeaponRecycles.Contains(o, ReferenceEqualityComparer.Instance))
             .Select(o => payer && o.Id == "DECLINE" ? new RuleChoiceOption("DECLINE", "不支付召回费用") : o).ToArray() };
     }
 
@@ -100,14 +100,15 @@ public sealed partial class CoreRuleEngine
         IReadOnlyList<ReplacementResourceAction> resources, bool anyTrait = false)
     {
         // CN 164.2 / 430.3: non-red power can become mana and then unrestricted power before payment.
-        if (!anyTrait && (!resources.Any(a => a.Ability?.AbilityId == P4ActivatedAbilityCatalog.HextechAnomalyResourceAbilityId
-                || a.Borrowed?.Conversion == "POWER_TO_MANA")
-            || !resources.Any(a => a.Ability?.AbilityId == P4ActivatedAbilityCatalog.AncientSteleResourceAbilityId
-                || a.Borrowed?.Conversion == "MANA_TO_POWER"))) return [];
-        return RecycleRunePaymentResourceActionIds(state, player)
+        if (!anyTrait && !resources.Any(a => a.ConvertsPower
+            && resources.Any(b => b.ConvertsMana && b.SourceId != a.SourceId))) return [];
+        var choices = RecycleRunePaymentResourceActionIds(state, player)
             .Select(id => (Id: id, Rune: id[RecycleRunePaymentOptionalCostPrefix.Length..]))
             .Where(choice => anyTrait || TryGetRuneTrait(state.CardObjects[choice.Rune], out var trait) && trait != RuneTrait.Red)
             .Select(choice => new RuleChoiceOption(choice.Id, "回收符文获得 1 点符能，之后继续选择", [choice.Rune])).ToArray();
+        // The previous window already included every recycle offered by the Altar or Sett.
+        if (!anyTrait) RuleChoices.Value!.WeaponRecycles = choices;
+        return choices;
     }
 
     private static string? ChoosePaidRecallPayment(MatchState state, Dictionary<string, PlayerZones> zones,

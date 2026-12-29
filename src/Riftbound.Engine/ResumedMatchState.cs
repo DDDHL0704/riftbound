@@ -8,7 +8,7 @@ public static class ResumedMatchState
     {
         var state = Renew(saved);
         if (saved.PendingRuleChoice is not { } pending) return state;
-        return CoreRuleEngine.AskRuleChoiceAgain(pending, Renew) is { } choice ? CoreRuleEngine.ResumeBeside(state, choice) : null;
+        return CoreRuleEngine.AskRuleChoiceAgain(pending, saved.Tick, Renew) is { } choice ? CoreRuleEngine.ResumeBeside(state, choice) : null;
 
         MatchState Renew(MatchState old) => old with
         {

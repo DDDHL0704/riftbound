@@ -182,6 +182,50 @@ public sealed class TapRuneWhilePayingTests
     }
 
     [Fact]
+    public async Task OneBorrowerCannotExhaustTwiceToPayTheWeapon()
+    {
+        var state = Put(Create(), "ALLY", "OGN·111/298", "P1", "BASE");
+        state = Put(state, "SPENT", "UNL-R03", "P1", "BASE");
+        state = Put(state, "ANOMALY", P4ActivatedAbilityCatalog.HextechAnomalyCardNo, "P1", "BASE");
+        state = Put(state, "STELE", P4ActivatedAbilityCatalog.AncientSteleCardNo, "P1", "BASE");
+        state = Put(state, "WEAPON", Weapon, "P1", "BASE");
+        state = Put(state, "DISCARD", "OGN·048/298", "P1", "HAND");
+        state = Put(state, "REVENGE", Revenge, "P1", "HAND");
+        var game = new Driver(state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(3, 2) } });
+        await game.Act("P1", new ActivateAbilityCommand("STELE", P4ActivatedAbilityCatalog.AncientSteleResourceAbilityId,
+            [], [P4ActivatedAbilityCatalog.AncientSteleConversionOptionalCostPrefix + "0"]));
+        await game.Act("P1", new ActivateAbilityCommand("ANOMALY", P4ActivatedAbilityCatalog.HextechAnomalyResourceAbilityId,
+            [], [P4ActivatedAbilityCatalog.HextechAnomalyConversionOptionalCostPrefix + "0"]));
+        await game.TapRunes("P1", ["SPENT"]);
+        await Arm(game);
+        await Destroy(game);
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Contains("SPENT", game.State.PlayerZones["P1"].Base);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
+    public async Task AnOldAltarQuestionCannotLoseItsOriginalRecycleOption()
+    {
+        var state = Put(Create("UNL-206/219"), "RUNE", Rune, "P1", "BASE");
+        state = Put(state, "WEAPON", Weapon, "P1", "BASE");
+        state = Put(state, "DISCARD", "OGN·048/298", "P1", "HAND");
+        var game = AltarBattle(state, new(20, 2));
+        await Arm(game);
+        await FightAtAltar(game);
+        await game.ColdCheckpoint();
+        var pending = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice);
+        var old = pending with { Origin = pending.Origin with {
+            RuleInputs = RuleInputIdentity.Current with { ImplementationSha256 = new string('0', 64) } } };
+        Assert.NotNull(ResumedMatchState.In("NEW-ROOM", game.State with { PendingRuleChoice = old }));
+        var options = old.Request.Options.Where(o => o.Id != "RECYCLE_RUNE:RUNE").ToArray();
+        Assert.Equal(old.Request.Options.Count - 1, options.Length);
+        Assert.Null(ResumedMatchState.In("NEW-ROOM", game.State with { PendingRuleChoice =
+            old with { Request = old.Request with { Options = options } } }));
+    }
+
+    [Fact]
     public async Task GoldOnlyPayerSeesTheProtectedUnitBeforeSpendingAnything()
     {
         var state = Put(TransferPosition(false, "UNL-R03"), "GYRO", "RAD·022/167", "P1", "BASE");
@@ -266,6 +310,7 @@ public sealed class TapRuneWhilePayingTests
 
     [Theory]
     [InlineData(null, 0)]
+    [InlineData(P4ActivatedAbilityCatalog.AncientSteleCardNo, 0)]
     [InlineData(P4ActivatedAbilityCatalog.HoneyfruitCardNo, 6)]
     public async Task AnUnaffordableAltarDoesNotAskForResources(string? extraSource, int experience)
     {

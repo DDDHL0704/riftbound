@@ -115,6 +115,7 @@ public sealed class DevelopmentResumeTests
 
     // An answer only stands for what was chosen while it leads to the question that is open.
     [Theory, InlineData("answer missing"), InlineData("answer too many"), InlineData("other player asked"), InlineData("other position shown")]
+    [InlineData("wrong hash")]
     public async Task AChoiceThatWouldBeAskedDifferentlyNowIsNotContinued(string difference)
     {
         var saved = SavedByTheLastRelease(await Sweep(opponentHasChosen: true));
@@ -123,11 +124,21 @@ public sealed class DevelopmentResumeTests
 
         Assert.Null(ResumedMatchState.In("NEW-ROOM", saved with { PendingRuleChoice = difference switch
         {
+            "wrong hash" => pending with { Answers = [pending.Answers[0] with { RequestHash = new string('0', 64) }] },
             "answer missing" => pending with { Answers = [] },
             "answer too many" => pending with { Answers = [.. pending.Answers, pending.Answers[0]] },
             "other player asked" => pending with { Request = question with { PlayerId = "P2" } },
             _ => pending with { Request = question with { Preview = question.Preview! with { TurnNumber = question.Preview.TurnNumber + 1 } } }
         } }));
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task AContinuationMustAccountForEveryAcceptedAnswer(bool answered)
+    {
+        var saved = SavedByTheLastRelease(await Sweep(answered));
+        Assert.NotNull(ResumedMatchState.In("NEW-ROOM", saved));
+        Assert.Null(ResumedMatchState.In("NEW-ROOM", saved with { Tick = saved.Tick + 1 }));
+        Assert.Null(ResumedMatchState.In("NEW-ROOM", saved with { Tick = saved.Tick - 1 }));
     }
 
     private static async Task<MatchState> Sweep(bool opponentHasChosen)
@@ -227,13 +238,12 @@ public sealed class DevelopmentResumeTests
                 state.BattleState.AttackerObjectIds, state.BattleState.DefenderObjectIds, ["COMBAT_ASSIGNMENT"]))
             : (state.TurnPlayerId!, new EndTurnCommand());
 
-    // Room and rule version are part of every position kept with a choice, and of what an answer is checked against.
+    // Room and rule version change on resume. The answer hash covers the question without its preview.
     private static MatchState SavedByTheLastRelease(MatchState state)
     {
         var pending = state.PendingRuleChoice!;
         return Old(state) with { PendingRuleChoice = pending with {
             Origin = Old(pending.Origin),
-            Answers = pending.Answers.Select(answer => answer with { RequestHash = new string('0', 64) }).ToArray(),
             Request = pending.Request with { Preview = pending.Request.Preview is { } shown ? Old(shown) : null } } };
 
         static MatchState Old(MatchState state) => state with { RoomId = "PAUSED",

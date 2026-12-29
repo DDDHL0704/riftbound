@@ -33,6 +33,7 @@ public sealed partial class CoreRuleEngine
         public string? CommandType { get; set; }
         // Every question and every answer is a step of the match, so the command ends one step later with each of them.
         // A card kept in private is no step: the others would count it.
+        public IReadOnlyList<RuleChoiceOption> WeaponRecycles { get; set; } = [];
         public long CompletionTick { get; set; } = origin.Tick + Steps(answers) + 1;
         public long AnswerTick => Origin.Tick + Steps(answers.Take(cursor)) + 1;
         public TurnDeathLedger? ResourceDeathLedger { get; set; }
@@ -223,7 +224,7 @@ public sealed partial class CoreRuleEngine
             || state.UntilEndOfTurnEffects is null || state.UntilEndOfTurnEffects.Any(effect => effect is null)
             || p.Origin.UntilEndOfTurnEffects is null || p.Origin.UntilEndOfTurnEffects.Any(effect => effect is null)
             || p.Command.ValueKind != JsonValueKind.Object
-            || state.Tick <= p.Origin.Tick || !state.Seats.ContainsKey(p.Intent.PlayerId)) return false;
+            || state.Tick != p.Origin.Tick + Steps(p.Answers) + 1 || !state.Seats.ContainsKey(p.Intent.PlayerId)) return false;
         if (ReplayRuleChoice(p) is not { Request: { } request } current
             || MatchStateHasher.HashValue(request) != MatchStateHasher.HashValue(p.Request)) return false;
         var resources = GetCompletedRuleChoiceResources(current.Frame);
@@ -253,23 +254,32 @@ public sealed partial class CoreRuleEngine
             Tick = expected.Tick, PendingRuleChoice = null, CurrentGameStats = expected.CurrentGameStats
         }) == MatchStateHasher.Hash(expected with { PendingRuleChoice = null });
 
-    // A choice under way in a match that is taken up again. What was chosen so far stays; the questions are asked anew,
-    // because the check of an answer covers the whole position shown with its question, room and rule version included.
-    // Null unless that leads to the very question that is open: otherwise the earlier answers may mean something else now.
-    internal static RuleChoiceContinuation? AskRuleChoiceAgain(RuleChoiceContinuation saved, Func<MatchState, MatchState> renew)
+    // Rebuild the questions in order. A saved answer is valid only for the question it was given to.
+    internal static RuleChoiceContinuation? AskRuleChoiceAgain(RuleChoiceContinuation saved, long tick, Func<MatchState, MatchState> renew)
     {
         if (saved is not { Origin: not null, Intent: not null, Request: not null, Answers: not null }
-            || saved.Answers.Any(answer => answer is null)) return null;
+            || saved.Answers.Any(answer => answer is null) || tick != saved.Origin.Tick + Steps(saved.Answers) + 1) return null;
+        var older = !RuleInputIdentity.IsCurrent(saved.Origin.RuleInputs);
         var pending = saved with { Origin = renew(saved.Origin), Answers = [] };
         foreach (var answer in saved.Answers)
         {
-            if (ReplayRuleChoice(pending) is not { Request: { } asked }) return null;
-            pending = pending with { Answers = [.. pending.Answers, answer with { RequestHash = RuleChoiceHash(asked) }] };
+            if (ReplayRuleChoice(pending) is not { Request: { } asked } step) return null;
+            var hash = RuleChoiceHash(asked);
+            if (answer.RequestHash != hash)
+            {
+                if (!older) return null;
+                // Before private looks, each answer had a public step. Later the private suffix counted all keeps.
+                var old = IsPrivateLook(asked)
+                    ? asked with { Id = PreviousLookId(pending, answer) } : PreviousRecallQuestion(asked, step.Frame);
+                if (old is null || answer.RequestHash != RuleChoiceHash(old)
+                    || !old.Options.Any(option => option.Id == answer.OptionId)) return null;
+            }
+            pending = pending with { Answers = [.. pending.Answers, answer with { RequestHash = hash }] };
         }
-        if (ReplayRuleChoice(pending) is not { Request: { } next }) return null;
+        if (ReplayRuleChoice(pending) is not { Request: { } next } current) return null;
         var savedQuestion = Question(saved.Request);
-        if (Question(next) != savedQuestion && (RuleInputIdentity.IsCurrent(saved.Origin.RuleInputs)
-            || PreviousRecallQuestion(next) is not { } previous || Question(previous) != savedQuestion)) return null;
+        if (Question(next) != savedQuestion && (!older
+            || PreviousRecallQuestion(next, current.Frame) is not { } previous || Question(previous) != savedQuestion)) return null;
         return pending with { Request = next };
 
         // What was done since the command began can have ended a battle, whose record the question shows as well. Other versions
