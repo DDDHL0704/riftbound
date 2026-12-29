@@ -5717,6 +5717,14 @@ internal static partial class ActionPromptBuilder
             requirement["requiredAdditionalCostChoiceCount"] = requiredAdditionalCosts;
             if (targets.TargetObjectIdsByAdditionalCost is { } byCost)
                 requirement["targetObjectIdsByAdditionalCost"] = byCost;
+            if (behavior.RequiresReturnFriendlyUnitAdditionalCost && targetChoices.Length == 1)
+            {
+                var returns = CoreRuleEngine.ReturnUnitCostChoices(state, playerId, behavior);
+                // 回响选遍所有可付单位时没有别的选择，静态配对表无法表达这一例外。
+                if (returns.Count > repeatCosts.Count + 1)
+                    requirement["targetObjectIdsByAdditionalCost"] = returns.ToDictionary(c => c.Key,
+                        c => targetChoices[0].Where(t => t.Id != c.Value).Select(t => t.Id).ToArray(), StringComparer.Ordinal);
+            }
         }
         var spellPowerReductionChoices = CoreRuleEngine.SpellPowerReductionChoices(state, playerId, behavior);
         if (spellPowerReductionChoices.Count > 0) requirement["spellPowerReductionChoices"] = spellPowerReductionChoices;
@@ -7160,8 +7168,9 @@ public sealed partial class MatchSession : IMatchSession
                 var intent = new PlayerIntent(normalizedIntentId, normalizedPlayerId, command.CmdType);
                 if (command is DeclareBattleCommand && !stopSeats.IsEmpty)
                     intent = intent with { StopAtEveryWindowSeats = stopSeats.Order(StringComparer.Ordinal).ToArray() };
-                result = await ruleEngine.ResolveAsync(state, intent, command, cancellationToken)
-                    .ConfigureAwait(false);
+                result = replayAcceptedCommand && command is PlayCardCommand && ruleEngine is CoreRuleEngine core
+                    ? await core.ResolveAsync(state, intent, command, cancellationToken, replayAcceptedCommand).ConfigureAwait(false)
+                    : await ruleEngine.ResolveAsync(state, intent, command, cancellationToken).ConfigureAwait(false);
                 result = CompleteSeriesGame(result);
             }
             var startedTick = ServerTick;

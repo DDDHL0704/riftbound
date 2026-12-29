@@ -67,6 +67,49 @@ public sealed class RadTimeWarpSpellTests
     }
 
     [Fact]
+    public async Task AnotherPayableAllyMustBeReturnedInsteadOfTheDeclaredTarget()
+    {
+        var initial = Position("ALLY", "GRAVE", "P1", "BATTLEFIELD");
+        var game = new Driver(initial);
+        var play = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.PlayCard && c.Enabled);
+        var rows = JsonSerializer.SerializeToElement(play.Metadata!["sourceRequirements"], JsonSerializerOptions.Web);
+        var row = Assert.Single(rows.EnumerateArray(), r => r.GetProperty("sourceObjectId").GetString() == "UNIT");
+        var byCost = row.GetProperty("targetObjectIdsByAdditionalCost");
+        Assert.Empty(byCost.GetProperty(ReturnUnit + "ALLY").EnumerateArray());
+        Assert.Equal("ALLY", Assert.Single(byCost.GetProperty(ReturnUnit + "GRAVE").EnumerateArray()).GetString());
+
+        await Reject(initial, Play("ALLY", "ALLY"));
+        var rejected = await game.TryAct("P1", Play("ALLY", "ALLY"));
+        Assert.False(rejected.Accepted);
+        Assert.Empty(rejected.Events);
+        Assert.Equal(MatchStateHasher.Hash(initial), MatchStateHasher.Hash(rejected.State));
+        await game.Fork().ColdCheckpoint();
+
+        await game.PlayQuoted("P1", Play("ALLY", "GRAVE"));
+        await game.Top();
+        Assert.Contains("GRAVE", game.State.PlayerZones["P1"].Hand);
+        Assert.Equal(5, game.State.CardObjects["ALLY"].Damage);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task ARepeatTargetIsProtectedByTheSameReturnCostRule()
+    {
+        var initial = Position("ALLY", "GRAVE", "P1", "BATTLEFIELD") with {
+            UntilEndOfTurnEffects = [EchoCostRules.GrantPrefix + "P1"] };
+        initial = RadUnitEffectTestFixture.Place(initial, "ENEMY", "P2", "BATTLEFIELD", "OTHER");
+        var command = Play("ENEMY", "ALLY") with {
+            OptionalCosts = [ReturnUnit + "ALLY", "ECHO"], RepeatChoices = [new("", ["ALLY"])] };
+        await Reject(initial, command);
+        var game = new Driver(initial);
+        await game.PlayQuoted("P1", command with { OptionalCosts = [ReturnUnit + "GRAVE", "ECHO"] });
+        await game.Top();
+        Assert.Contains("GRAVE", game.State.PlayerZones["P1"].Hand);
+        Assert.Equal(5, game.State.CardObjects["ALLY"].Damage);
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task AReturnedTargetFizzesWithoutRefundingTheCostOrRetargeting()
     {
         var initial = Position("ALLY", "ALLY", "P1", "BATTLEFIELD");
