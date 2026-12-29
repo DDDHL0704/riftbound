@@ -134,7 +134,7 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task RankedIdleOnlyResetsWhenAssemblySucceeds(bool cancel)
+    public async Task RankedAssemblyAnswersResetIdleButKeepChargingTotalTime(bool cancel)
     {
         var time = new MatchClockTests.TestClock();
         var journal = new MatchClockTests.Journal();
@@ -171,13 +171,14 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
             time.Advance(2000);
             waiting = await Step("P1", rune, new PayCostCommand(question.Id, "RULE_REPLACEMENT", ["TAP_RUNE:" + rune]));
         }
-        Assert.Equal(TimeSpan.FromSeconds(7).Ticks, room.ReadRankedClock()!.IdleElapsedTicks["P1"]);
+        Assert.Equal(0, room.ReadRankedClock()!.IdleElapsedTicks["P1"]);
+        Assert.Equal(TimeSpan.FromSeconds(7).Ticks, room.ReadRankedClock()!.PlayerElapsedTicks["P1"]);
         time.Advance(5000);
         var request = Assert.IsType<RuleChoiceContinuation>(waiting.State.PendingRuleChoice).Request;
         var done = await Step("P1", "finish", new PayCostCommand(request.Id, "RULE_REPLACEMENT",
             [cancel ? "SACRIFICE_RECALL:MORDE:ALLY" : "DECLINE"]));
         Assert.Equal(cancel, done.Events.Any(e => e.Kind == "ASSEMBLY_CANCELLED"));
-        Assert.Equal(TimeSpan.FromSeconds(cancel ? 12 : 0).Ticks, room.ReadRankedClock()!.IdleElapsedTicks["P1"]);
+        Assert.Equal(0, room.ReadRankedClock()!.IdleElapsedTicks["P1"]);
         Assert.Equal(TimeSpan.FromSeconds(12).Ticks, room.ReadRankedClock()!.PlayerElapsedTicks["P1"]);
     }
 

@@ -204,12 +204,8 @@ public sealed partial class MatchSession
             lock (seatGate)
             {
                 // Nobody may notice from the clock that a card was kept: the time runs on as if nobody had acted.
-                // An assembly is progress only once its payment has survived all replacement choices.
-                var provisional = result.State.PendingRuleChoice?.Intent.CommandType == CommandTypes.AssembleEquipment
-                    || result.Events is [{ Kind: CoreRuleEngine.AssemblyCancelled }];
                 PublishClock(clock, rankedPlayerElapsedTicks, completedAt,
-                    result.OnlyFor is null ? JournalTime.GetTimestamp() : completedAt,
-                    result.OnlyFor is null && !provisional ? playerId : string.Empty);
+                    result.OnlyFor is null ? JournalTime.GetTimestamp() : completedAt, result.OnlyFor is null ? playerId : string.Empty);
                 if (MatchResultRecords.IsTournamentFinish(result.State, result.Events))
                     tournamentFinish = MatchResultRecords.FromFinishedState(result.State, recordedAt, result.Events);
                 if (state.Status != MatchStatuses.InProgress && result.State.Status == MatchStatuses.InProgress)
