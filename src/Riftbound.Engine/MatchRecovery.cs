@@ -1432,6 +1432,7 @@ public static partial class MatchRecoveryValidator
             ValidateUnitEventModeUseHistory(authoritativeState, ruleCommands, ruleEvents, errors);
             ValidateArmamentUnitEventHistory(authoritativeState, ruleCommands, ruleEvents, errors);
             ValidateArmamentDamageBonusHistory(authoritativeState, ruleCommands, ruleEvents, errors);
+            ValidateDistributionDepartures(authoritativeState, departedTokens, errors);
             ValidateInstructionCostHistory(authoritativeState, ruleCommands, ruleEvents, errors);
             ValidateActivationBanishHistory(authoritativeState, ruleCommands, ruleEvents, errors);
             ValidateEquipmentSkillObservationHistory(authoritativeState, ruleCommands, ruleEvents, errors);

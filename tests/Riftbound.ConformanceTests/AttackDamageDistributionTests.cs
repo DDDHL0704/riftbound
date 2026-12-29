@@ -265,6 +265,88 @@ public sealed class AttackDamageDistributionTests
         Assert.Contains(errors, e => e.Contains("distributed damage", StringComparison.Ordinal) || e.Contains("effect damage distribution", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("ATTACKER")]
+    [InlineData("BONUS")]
+    [InlineData("TARGET")]
+    [InlineData("COPY")]
+    public async Task DistributionKeepsItsConfirmedHistoryButOnlyUsesCurrentSourcesAndTargets(string change)
+    {
+        var state = Position();
+        var returner = change == "TARGET" ? "P2" : "P1";
+        if (change == "TARGET")
+        {
+            Assert.True(P6TokenFactoryCatalog.TryGetByCardNo("SFD·T01", out var robot));
+            state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+                ["ENEMY3"] = robot.CreateObject("ENEMY3", "P2", "P2") } };
+        }
+        if (change is "ATTACKER" or "BONUS")
+        {
+            state = Spell(state, "MIRROR", "UNL-200/219", "P1");
+            if (change == "BONUS") state = RadGearTestPosition.Put(state, "ANNIE", "OGS·001/024", "P1", "BASE");
+        }
+        if (change == "COPY")
+        {
+            state = RadGearTestPosition.Put(state, "GLASSES", "VEN·137", "P1", "BASE");
+            state = RadGearTestPosition.Put(state, "ALLY", "OGN·219/298", "P1", "BASE");
+        }
+        var spell = change == "COPY" ? "SFD·011/221" : "OGN·104/298";
+        var game = new VenBasicFlowSpellTests.Driver(Spell(state, "ANSWER", spell, returner));
+        var attacker = "HOST";
+        var leaving = "ENEMY3";
+        if (change is "ATTACKER" or "BONUS")
+        {
+            await game.Act("P1", new PlayCardCommand("MIRROR", "UNL-200/219", [change == "BONUS" ? "ANNIE" : "HOST"]));
+            await game.Top(); await game.Top();
+            leaving = Assert.Single(game.State.CardObjects.Values,
+                c => c.TokenFactoryCardNo == P6TokenFactoryCatalog.ImageTokenCardNo).ObjectId;
+            if (change == "ATTACKER") attacker = leaving;
+        }
+        await game.Act("P1", new MoveUnitCommand(attacker, "BASE", "BATTLEFIELD:F", []));
+        var choices = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(choices.ChoiceId, choices.ChoiceWindow, ["ENEMY1", "ENEMY2", "ENEMY3"]));
+        var initial = change == "BONUS" ? 7 : 5;
+        Assert.Equal(initial, Assert.Single(game.State.StackItems).DamageDistribution!.InitialDamage);
+        if (returner == "P2") await game.Act("P1", new PassPriorityCommand());
+        await game.Act(returner, new PlayCardCommand("ANSWER", spell, change == "COPY" ? ["HOST", "GLASSES"] : [leaving]));
+        await game.Top();
+        if (change == "COPY")
+        {
+            var request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+            await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["COPY:ALLY"]));
+            Assert.Equal("OGN·219/298", game.State.CardObjects[attacker].CardNo);
+        }
+        else
+        {
+            Assert.False(game.State.CardObjects.ContainsKey(leaving));
+            Assert.Contains(OfficialInsightAndSpellLockTests.Errors(game.State with { DepartedTokensThisTurn = null }),
+                error => error.Contains("invalid distributed damage ability", StringComparison.Ordinal));
+        }
+        Assert.Equal(initial, Assert.Single(game.State.StackItems).DamageDistribution!.InitialDamage);
+        await game.Top();
+        if (change == "ATTACKER")
+        {
+            Assert.Null(game.State.PendingCardChoice);
+            Assert.Equal(0, game.State.CardObjects["ENEMY1"].Damage);
+        }
+        else
+        {
+            var allocation = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            var amount = change == "BONUS" ? 6 : 5;
+            Assert.Equal(amount, Assert.Single(game.State.StackItems).DamageDistribution!.ResolutionDamage);
+            if (change == "TARGET")
+            {
+                Assert.DoesNotContain("ENEMY3", allocation.LegalObjectIds);
+                await RadGearTestPosition.Reject(game.State, "P1", Allocation(game.State, ("ENEMY1", 3), ("ENEMY3", 2)));
+                await game.Act("P1", Allocation(game.State, ("ENEMY1", 3), ("ENEMY2", 2)));
+            }
+            else await game.Act("P1", Allocation(game.State, ("ENEMY1", 2), ("ENEMY2", 2), ("ENEMY3", amount - 4)));
+            Assert.Equal(2, game.State.CardObjects["ENEMY2"].Damage);
+        }
+        Assert.Empty(game.State.StackItems);
+        await game.Replay();
+    }
+
     [Fact]
     public async Task SourceDestroyedAfterConfirmationKeepsItsCapturedAbilityAndLastFieldLocation()
     {
