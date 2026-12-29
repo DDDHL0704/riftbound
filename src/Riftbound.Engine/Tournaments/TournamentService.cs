@@ -27,7 +27,11 @@ public sealed class TournamentService(
         else if (setCode is not null)
             throw new TournamentException(TournamentError.InvalidInput, "构筑比赛无需指定现开系列。");
 
-        return await store.CreateAsync(new(Guid.NewGuid(), organizer, settings with { Title = title, SealedSetCode = setCode },
+        return await store.CreateAsync(new(Guid.NewGuid(), organizer, settings with
+        {
+            Title = title, SealedSetCode = setCode,
+            SealedConfigurationVersion = setCode is null ? null : SealedSetCatalog.Version
+        },
             clock.GetUtcNow(), TournamentStatus.Registration, 0, null, 0, null, [], [], [], [], []),
             cancellationToken).ConfigureAwait(false);
     }

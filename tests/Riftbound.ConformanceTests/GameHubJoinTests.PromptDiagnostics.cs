@@ -40,7 +40,9 @@ public sealed partial class GameHubJoinTests
         Assert.Null(await hub.RequestPromptDiagnostics(state.RoomId));
         hub.Context.Items["riftbound:authenticatedHandle"] = "SPECTATOR";
         Assert.Null(await hub.RequestPromptDiagnostics(state.RoomId));
-        hub.Context.Items["riftbound:authenticatedHandle"] = "P1";
+        hub.Context.Items["riftbound:authenticatedHandle"] = "p1";
+        Assert.Null(await hub.RequestPromptDiagnostics(state.RoomId));
+        await hub.JoinRoom(state.RoomId, "P1");
         Assert.Null(await hub.RequestPromptDiagnostics("MISSING"));
 
         var full = session.PromptFor("P1");

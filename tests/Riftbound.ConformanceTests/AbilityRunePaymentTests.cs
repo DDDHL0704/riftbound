@@ -97,17 +97,21 @@ public sealed class AbilityRunePaymentTests
         await game.Replay();
     }
 
-    [Fact]
-    public async Task AUnitTargetLegendCanRecycleTheRuneForSpellshieldBeforeResponses()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AUnitTargetLegendCanRecycleTheRuneForSpellshieldBeforeResponses(bool tapFirst)
     {
         var initial = EnemySpellshield(Runes(LegendAttachmentTests.PositionFor("VEN·151")));
         initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
             ["LEGEND"] = initial.CardObjects["LEGEND"] with { IsEmpowered = true } } };
         var requirement = Requirement(initial, CommandTypes.LegendAct, LegendActionAbilityCatalog.MelLegendAbilityId);
         Assert.Contains(Resources(requirement), c => c.Id == "RECYCLE_RUNE:" + First);
+        Assert.Contains(Resources(requirement), c => c.Id == "TAP_RUNE:" + First);
         var game = new Driver(initial);
         await game.Act("P1", new LegendActCommand("LEGEND", LegendActionAbilityCatalog.MelLegendAbilityId,
-            ["SHIELD"], ["RECYCLE_RUNE:" + First]));
+            ["SHIELD"], tapFirst ? ["TAP_RUNE:" + First, "RECYCLE_RUNE:" + First] : ["RECYCLE_RUNE:" + First]));
+        Assert.Equal(tapFirst ? 1 : 0, game.State.RunePools["P1"].Mana);
         Assert.Equal(1, Assert.Single(game.State.StackItems).LegendUnitEffect!.SpellshieldTaxPower);
         Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
         Assert.Contains(First, game.State.PlayerZones["P1"].RuneDeck);
@@ -115,21 +119,53 @@ public sealed class AbilityRunePaymentTests
         await game.Replay();
     }
 
-    [Fact]
-    public async Task AnExperienceSkillCanRecycleTheRuneForItsEnemySpellshieldTarget()
+    private static MatchState RoseWithRunes()
     {
-        var initial = EnemySpellshield(Runes(LegendAttachmentTests.PositionFor("VEN·149")));
-        initial = initial with {
+        var initial = Runes(LegendAttachmentTests.PositionFor("VEN·149"));
+        return initial with {
             CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
                 ["GEAR"] = initial.CardObjects["GEAR"] with { CardNo = P4ActivatedAbilityCatalog.CrimsonRoseCardNo } },
             PlayerExperience = new Dictionary<string, int>(initial.PlayerExperience) { ["P1"] = 3 } };
-        var requirement = Requirement(initial, CommandTypes.ActivateAbility, P4ActivatedAbilityCatalog.CrimsonRoseReadyAbilityId);
+    }
+
+    [Fact]
+    public async Task ExperienceAloneDoesNotAllowRuneActions()
+    {
+        var initial = RoseWithRunes();
+        var ability = P4ActivatedAbilityCatalog.CrimsonRoseReadyAbilityId;
+        Assert.Empty(Resources(Requirement(initial, CommandTypes.ActivateAbility, ability)));
+        await RadGearTestPosition.Reject(initial, "P1", new ActivateAbilityCommand("GEAR", ability, ["HOST"], ["TAP_RUNE:" + First]));
+        await RadGearTestPosition.Reject(initial, "P1", new ActivateAbilityCommand("GEAR", ability, ["HOST"], ["RECYCLE_RUNE:" + First]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnExperienceSkillCanRecycleTheRuneForItsEnemySpellshieldTarget(bool tapFirst)
+    {
+        var initial = EnemySpellshield(RoseWithRunes());
+        var ability = P4ActivatedAbilityCatalog.CrimsonRoseReadyAbilityId;
+        var requirement = Requirement(initial, CommandTypes.ActivateAbility, ability);
         var targets = Assert.IsAssignableFrom<IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>>>(requirement["targetChoicesByIndex"]);
         Assert.Contains(targets["0"], c => c.Id == "SHIELD");
         Assert.Contains(Resources(requirement), c => c.Id == "RECYCLE_RUNE:" + First);
+        Assert.Contains(Resources(requirement), c => c.Id == "TAP_RUNE:" + First);
+        Assert.Equal(1, Gain(requirement, "TAP_RUNE:" + First)["mana"]);
+        var taxes = Assert.IsAssignableFrom<IReadOnlyDictionary<string, int>>(requirement["spellshieldTaxPowerByTargetObjectId"]);
+        Assert.Equal(1, taxes["SHIELD"]);
+        Assert.Equal(0, taxes["HOST"]);
+        await RadGearTestPosition.Reject(initial, "P1", new ActivateAbilityCommand("GEAR", ability,
+            ["HOST"], ["TAP_RUNE:" + First, "RECYCLE_RUNE:" + First]));
+        await RadGearTestPosition.Reject(initial, "P1", new ActivateAbilityCommand("GEAR", ability,
+            ["SHIELD"], ["RECYCLE_RUNE:" + First, "TAP_RUNE:" + First]));
         var game = new Driver(initial);
-        await game.Act("P1", new ActivateAbilityCommand("GEAR", P4ActivatedAbilityCatalog.CrimsonRoseReadyAbilityId,
-            ["SHIELD"], ["RECYCLE_RUNE:" + First]));
+        await game.Act("P1", new ActivateAbilityCommand("GEAR", ability,
+            ["SHIELD"], tapFirst ? ["TAP_RUNE:" + First, "RECYCLE_RUNE:" + First] : ["RECYCLE_RUNE:" + First]));
+        Assert.Equal(tapFirst ? 1 : 0, game.State.RunePools["P1"].Mana);
+        Assert.Contains(First, game.State.PlayerZones["P1"].RuneDeck);
+        if (tapFirst)
+            Assert.Equal(["RUNE_TAPPED", "RUNE_RECYCLED"], game.Events().Select(e => e.Event.Kind)
+                .Where(kind => kind is "RUNE_TAPPED" or "RUNE_RECYCLED"));
         Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
         Assert.Equal(0, game.State.PlayerExperience["P1"]);
         Assert.True(game.State.CardObjects["SHIELD"].IsExhausted);

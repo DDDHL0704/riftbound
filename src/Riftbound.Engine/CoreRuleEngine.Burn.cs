@@ -15,7 +15,7 @@ public sealed partial class CoreRuleEngine
         for (var i = 0; i < amount && winner is null; i++)
         {
             var before = zones[player];
-            var top = TakeTopCardWithBurnout(state with { CardObjects = cards, PlayerScores = scores, RngCursor = rng },
+            var top = TakeTopCardWithBurnout(state with { PlayerZones = zones, CardObjects = cards, PlayerScores = scores, RngCursor = rng },
                 player, before, burnouts);
             scores = top.PlayerScores; rng = top.RngCursor; winner = top.WinnerPlayerId;
             foreach (var burnout in top.Burnouts)

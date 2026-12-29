@@ -62,7 +62,8 @@ public sealed partial class CoreRuleEngine
             var gain = abilityId == DianaLegendAbilityId ? "1 点仅可在法术对决期间消耗的法力" : legendAbility.ManaGainAmount > 0 ? "1 点法力" : $"1 点仅可用于{restriction}的符能";
             actions.Add(new(new($"LEGEND_RESOURCE:{id}:{abilityId}",
                 $"横置传奇：获得 {gain}，之后继续选择", [id]),
-                new LegendActCommand(id, abilityId, [], []), Restricted: abilityId != DariusLegendAbilityId));
+                new LegendActCommand(id, abilityId, [], []), Restricted: abilityId != DariusLegendAbilityId
+                    && !(abilityId == DianaLegendAbilityId && PaymentCostRules.IsSpellDuel(state))));
         }
         foreach (var id in state.PlayerZones[player].Base.Concat(state.PlayerZones[player].Battlefields).Order(StringComparer.Ordinal))
         foreach (var ability in P4ActivatedAbilityCatalog.AvailableAbilities().Where(a => a.IsResourceSkill && a.ReactionSpeed
@@ -125,7 +126,7 @@ public sealed partial class CoreRuleEngine
             }
             if (spec.Conversion.Length > 0)
             {
-                if (!TryBorrowedConversionMaximum(state, player, source, spec, out var maximum)) continue;
+                if (!ResourceQuantityRules.TryConversionMaximum(pool, spec.Conversion == "MANA_TO_POWER", out var maximum, state)) continue;
                 if ((long)maximum + 1 > ResourceQuantityRules.DirectChoiceLimit)
                     AddBorrowed([BorrowedExhaustRules.ConversionChoicePrefix + ResourceQuantityRules.ChooseAmountSuffix]);
                 else for (var amount = 0; amount <= maximum; amount++)
@@ -142,7 +143,8 @@ public sealed partial class CoreRuleEngine
                 var label = costId is null ? quantity + "发动获得的资源技能" : "放逐废牌堆中的单位或装备，获得 1 点单位或装备打出专用符能";
                 actions.Add(new(new($"RESOURCE:{source.ObjectId}:{borrowed.Id}{suffix}", "横置：" + label + "，之后继续选择", costId is null ? [source.ObjectId] : [source.ObjectId, costId]),
                     new ActivateAbilityCommand(source.ObjectId, borrowed.Id, [], choices),
-                    Restricted: spec.ResourceRestriction.Length > 0 || choices is [BorrowedExhaustRules.ConversionChoicePrefix + "0"],
+                    Restricted: spec.ResourceRestriction.Length > 0 && !(spec.ResourceRestriction == "DUEL" && PaymentCostRules.IsSpellDuel(state))
+                        || choices is [BorrowedExhaustRules.ConversionChoicePrefix + "0"],
                     Borrowed: spec));
             }
         }
@@ -162,18 +164,22 @@ public sealed partial class CoreRuleEngine
         var actions = ReplacementResourceActions(context, player);
         // CN 164.2、203.3：没有法力转符能的来源时，横置符文和专用资源都不能凑召回费用。
         var convertsMana = actions.Any(a => a.ConvertsMana);
-        long possible = convertsMana
-            ? (long)pool.TotalStoredMana + pool.TotalStoredPower + TapRuneChoices(context, player).Count()
-            : pool.TotalPower;
-        possible += RecycleRunePaymentResourceActionIds(context, player).Count();
-        var colorAvailable = !red || PaidRecallRunes(zones, cards, player).Any() || convertsMana;
+        var manaToConvert = convertsMana
+            ? (long)PaymentCostRules.AvailableMana(pool, ManaPaymentPurpose.Other, context) + TapRuneChoices(context, player).Count() : 0;
+        var availablePower = (long)pool.TotalPower + RecycleRunePaymentResourceActionIds(context, player).Count();
+        var possible = availablePower + manaToConvert;
+        // 能选转换零点不代表能转出红色。也要保留先将其他符能转成法力的付法。
+        var colorAvailable = !red || PaidRecallRunes(zones, cards, player).Any() || manaToConvert > 0;
         foreach (var source in actions.GroupBy(action => action.SourceId))
             possible += source.Max(Maximum);
-        return possible >= cost && colorAvailable;
+        return possible >= cost && (colorAvailable || convertsMana && actions.Any(a =>
+            a.Ability?.AbilityId == P4ActivatedAbilityCatalog.HextechAnomalyResourceAbilityId
+            || a.Borrowed?.Conversion == "POWER_TO_MANA"));
 
         long Maximum(ReplacementResourceAction action)
         {
-            if (!convertsMana && action.Restricted) return 0;
+            // 可转换的法力也受用途限制，尚未发动的资源技能和现有余额口径相同。
+            if (action.Restricted) return 0;
             var source = cards[action.SourceId];
             if (action.Borrowed is { } borrowed)
             {
@@ -188,12 +194,13 @@ public sealed partial class CoreRuleEngine
                 if (P4ActivatedAbilityCatalog.IsHoneyfruitResourceAbility(ability.AbilityId) && context.PlayerExperience.GetValueOrDefault(player) >= 6) mana++;
                 return Gain(mana, ability.GeneratedPower, P4ActivatedAbilityCatalog.GeneratedPowerByTraitForAbility(ability));
             }
-            return action.Command is LegendActCommand legend && TryGetLegendAbility(legend.AbilityId, out var gain)
-                ? (convertsMana ? (long)gain.ManaGainAmount : 0) + gain.PowerGainAmount : 0;
+            if (action.Command is not LegendActCommand legend || !TryGetLegendAbility(legend.AbilityId, out var gain)) return 0;
+            if (convertsMana && gain.ManaGainAmount > 0) colorAvailable = true;
+            return (convertsMana ? (long)gain.ManaGainAmount : 0) + gain.PowerGainAmount;
 
             long Gain(int mana, int power, IReadOnlyDictionary<string, int> colors)
             {
-                if (!action.Restricted && (power > 0 || colors.GetValueOrDefault(RuneTrait.Red) > 0)) colorAvailable = true;
+                if (power > 0 || colors.GetValueOrDefault(RuneTrait.Red) > 0 || convertsMana && mana > 0) colorAvailable = true;
                 return (convertsMana ? (long)mana : 0) + power + colors.Values.Sum(v => (long)v);
             }
         }
@@ -236,7 +243,7 @@ public sealed partial class CoreRuleEngine
             }
             else
             {
-                if (amount > PaymentCostRules.PowerPoolForPurpose(pool, PowerPaymentPurpose.Equipment).TotalPower) return false;
+                if (amount > pool.TotalPower) return false;
                 power -= amount; mana += amount;
             }
         }

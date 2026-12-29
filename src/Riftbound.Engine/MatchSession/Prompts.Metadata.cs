@@ -220,6 +220,11 @@ internal static partial class ActionPromptBuilder
         };
     }
 
+    internal static IReadOnlyDictionary<string, object?>[] RuneOnlyAssemblyViews(MatchState state, string player)
+        => AssembleEquipmentSourceRequirements(state, player)
+            .Select(row => AssembleEquipmentSourceRequirement(state, player, row.SourceObjectId, []))
+            .Where(row => row.TargetChoices.Count > 0).Select(AssembleEquipmentSourceRequirementView).ToArray();
+
     private static IReadOnlyDictionary<string, object?> AssembleEquipmentMetadataFor(MatchState state, string playerId)
     {
         var sourceRequirements = AssembleEquipmentSourceRequirements(state, playerId)
@@ -265,6 +270,11 @@ internal static partial class ActionPromptBuilder
             ["composable"] = requirement.Composable,
             ["unsupportedReason"] = requirement.UnsupportedReason
         };
+        if (requirement.AvailableManaBySource is { } mana)
+        {
+            view["availableManaBySource"] = mana;
+            view["manaSpendSelection"] = ManaSpendSelectionRules.Metadata;
+        }
         if (requirement.AdditionalCostChoiceIdsByTargetObjectId is { } pairs)
             view["additionalCostChoiceIdsByTargetObjectId"] = pairs;
         if (requirement.HasAlternativeCost)

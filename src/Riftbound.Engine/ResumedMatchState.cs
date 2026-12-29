@@ -21,6 +21,7 @@ public static class ResumedMatchState
         {
             RoomId = roomId,
             RuleInputs = RuleInputIdentity.Current,
+            PendingCardChoice = CoreRuleEngine.RenewDeploymentMoveChoice(old),
             // CN 124: a preselection without generations cannot bind a target, even before a token leaves.
             StackItems = old.StackItems.Select(item => item is
                 { PermanentPlayTargetsPending: true, TargetGenerations: null, TargetObjectIds.Count: > 0 }

@@ -559,12 +559,11 @@ public sealed partial class CoreRuleEngine
                     && EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) != item.ControllerId,
                 EquipmentUnitTransformationEffect or TemporaryEquipmentUnitEffect => c.Tags.Contains(CardObjectTags.EquipmentCard)
                     && EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) == item.ControllerId,
+                // 355.4.a、358.3.a：确认时须有不同的合法位置，不能移动则在结算时取消移动。
                 DeploymentPlayMoveEffect => IsFaceUpNonStandbyUnit(c)
                     && EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) == item.ControllerId
                     && DeploymentPlayDestination(state, item.UnitEvent!) is { } playedDestination
-                    && IsUnitMovementDestination(state, c.ObjectId, playedDestination)
-                    && MovementRestrictionRules.CanMove(c, item.ControllerId)
-                    && MovementRestrictionRules.CanMoveFrom(state, c),
+                    && IsUnitMovementDestination(state, c.ObjectId, playedDestination),
                 AgilePlayAttachEffect => IsFaceUpNonStandbyUnit(c)
                     && EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) == item.ControllerId,
                 MoveFriendlyGroupToOpenBattlefieldEffect or "BOON_FRIENDLY" => IsFaceUpNonStandbyUnit(c)
@@ -644,6 +643,22 @@ public sealed partial class CoreRuleEngine
         var next = result.State with { PendingCardChoice = choice, ActivePlayerId = item.ControllerId, PriorityPlayerId = null };
         return result with { State = next, Snapshots = ResolutionResult.BuildSnapshots(next), Prompts = BuildCorePrompts(next) };
     }
+    // 旧版曾从部署触发的待选名单中删去禁移单位。跨版续开只扩回完整匹配旧规则的名单。
+    internal static PendingCardChoiceState? RenewDeploymentMoveChoice(MatchState saved)
+    {
+        var choice = saved.PendingCardChoice;
+        if (choice is not { LegalObjectIds.Count: > 0 } || RuleInputIdentity.IsCurrent(saved.RuleInputs)
+            || saved.StackItems.FirstOrDefault(i => i.StackItemId == choice.ResolvingStackItemId) is not
+                { UnitEvent.Timing: DeploymentPlayTiming } item
+            || !ValidUnitEvent(saved, item.UnitEvent, item.EffectKind, item.SourceObjectId, item.CardNo, item.ControllerId))
+            return choice;
+
+        var targets = UnitEventTargets(saved, item);
+        var previous = targets.Where(id => MovementRestrictionRules.CanMove(saved.CardObjects[id], item.ControllerId));
+        return choice.LegalObjectIds.SequenceEqual(previous) && choice.ContextObjectIds.SequenceEqual(choice.LegalObjectIds)
+            ? choice with { LegalObjectIds = targets, ContextObjectIds = targets } : choice;
+    }
+
     internal static bool ValidUnitEventChoice(MatchState state, PendingCardChoiceState choice)
     {
         var item = state.StackItems.FirstOrDefault(i => i.StackItemId == choice.ResolvingStackItemId);

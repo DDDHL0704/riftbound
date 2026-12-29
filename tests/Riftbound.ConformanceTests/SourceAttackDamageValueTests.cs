@@ -40,6 +40,44 @@ public sealed class SourceAttackDamageValueTests
         await game.Act(choice.PlayerId, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [target]));
     }
 
+    [Theory]
+    [InlineData("OGN·130/298", 1, false)]
+    [InlineData("SFD·028/221", 0, false)]
+    [InlineData("SFD·028/221", 0, true)]
+    public async Task CopyingAfterTargetConfirmationKeepsTheSkillButReadsCurrentAssault(string no, int damage, bool image)
+    {
+        var state = RadGearTestPosition.Put(Position(no), "GLASSES", "VEN·137", "P1", "BASE");
+        state = AttackDamageDistributionTests.Spell(state, "ATTACH", "SFD·011/221", "P1");
+        if (image)
+        {
+            state = RadGearTestPosition.Put(state, "ORIGINAL", no, "P1", "BASE");
+            state = AttackDamageDistributionTests.Spell(state, "COPY", "UNL-200/219", "P1");
+        }
+        var game = new Driver(state);
+        var sourceId = "UNIT";
+        if (image)
+        {
+            await game.Act("P1", new PlayCardCommand("COPY", "UNL-200/219", ["ORIGINAL"]));
+            await game.Top(); await game.Top();
+            sourceId = Assert.Single(game.State.CardObjects.Values,
+                c => c.TokenFactoryCardNo == P6TokenFactoryCatalog.ImageTokenCardNo).ObjectId;
+            await game.Act("P1", new MoveUnitCommand(sourceId, "BASE", "BATTLEFIELD:OTHER", []));
+        }
+        else await Attack(game, no);
+        await Choose(game);
+        var generation = game.State.CardObjects[sourceId].ObjectGeneration;
+        await game.Act("P1", new PlayCardCommand("ATTACH", "SFD·011/221", [sourceId, "GLASSES"]));
+        await game.Top();
+        var choice = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice);
+        await game.Act("P1", new PayCostCommand(choice.Request.Id, "RULE_REPLACEMENT", ["COPY:ALLY"]));
+        Assert.Equal(generation, game.State.CardObjects[sourceId].ObjectGeneration);
+        Assert.Equal("OGN·219/298", game.State.CardObjects[sourceId].CardNo);
+        Assert.Equal(no, Assert.Single(game.State.StackItems).FieldContext!.CardNo);
+        await game.Top();
+        Assert.Equal(damage, game.State.CardObjects["ENEMY"].Damage);
+        await game.Replay();
+    }
+
     [Theory, MemberData(nameof(Cards))]
     public async Task EachPrintingSelectsAnEnemyHereAndWaitsForResponsesBeforeDealingOne(string no)
     {

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Riftbound.Contracts;
 
 namespace Riftbound.Engine;
 
@@ -53,14 +54,38 @@ public static partial class MatchRecoveryValidator
             var activation = lifetime.Any(recovered => recovered.Event.Kind == "STACK_ITEM_ADDED"
                 && ReadNormalizedPayloadString(recovered.Event.Payload, "stackItemId") == item.StackItemId
                 && ReadNormalizedPayloadString(recovered.Event.Payload, "sourceObjectId") == item.SourceObjectId
-                && ReadNormalizedPayloadString(recovered.Event.Payload, "controllerId") == item.ControllerId
-                && ReadNormalizedPayloadString(recovered.Event.Payload, "cardNo") == item.CardNo
-                && ReadNormalizedPayloadString(recovered.Event.Payload, "effectKind") == item.EffectKind);
+                && ReadNormalizedPayloadString(recovered.Event.Payload, "effectKind") == item.EffectKind
+                && MatchesActivationDetails(recovered));
+
+            bool MatchesActivationDetails(RecoveredEvent added)
+            {
+                if (item.EmpowerActivation is not { } empower)
+                    return ReadNormalizedPayloadString(added.Event.Payload, "controllerId") == item.ControllerId
+                        && ReadNormalizedPayloadString(added.Event.Payload, "cardNo") == item.CardNo;
+                // Empower omits the controller and face from STACK_ITEM_ADDED. Match the activation in the same accepted command.
+                return added.Tick == empower.AcquiredTick && binding.PlayerId == item.ControllerId
+                    && binding.LegendCardNo == item.CardNo && commands.Any(c => c.Accepted && c.PlayerId == item.ControllerId
+                        && c.CommandType == CommandTypes.ActivateAbility
+                        && c.StartedEventSequence < added.Sequence && added.Sequence <= c.CompletedEventSequence
+                        && lifetime.Any(e => e.Sequence > c.StartedEventSequence && e.Sequence < added.Sequence
+                            && e.Event.Kind == "ABILITY_ACTIVATED"
+                            && ReadNormalizedPayloadString(e.Event.Payload, "sourceObjectId") == item.SourceObjectId
+                            && ReadNormalizedPayloadString(e.Event.Payload, "abilityId") == $"EMPOWER:{empower.Keyword}:{empower.Alternative}"));
+            }
+
             var trigger = lifetime.FirstOrDefault(recovered => recovered.Event.Kind == "TRIGGER_QUEUED"
                 && "ordered-" + ReadNormalizedPayloadString(recovered.Event.Payload, "triggerId") == item.StackItemId
                 && ReadNormalizedPayloadString(recovered.Event.Payload, "sourceObjectId") == item.SourceObjectId
                 && ReadNormalizedPayloadString(recovered.Event.Payload, "controllerId") == item.ControllerId
                 && ReadNormalizedPayloadString(recovered.Event.Payload, "effectKind") == item.EffectKind);
+            // BeginEndStep captures these skills in TURN_END_STEP_STARTED without a separate TRIGGER_QUEUED.
+            if (trigger is null && item.EndAbility is { Location.Zone: "LEGEND", Origin: null, Source: not null } end
+                && item.EffectKind == CoreRuleEngine.EndAbilityEffect && binding.PlayerId == item.ControllerId)
+                trigger = lifetime.FirstOrDefault(e => e.Event.Kind == "TURN_END_STEP_STARTED"
+                    && ReadNormalizedPayloadString(e.Event.Payload, "playerId") == item.ControllerId
+                    && TryReadObjectInt(e.Event.Payload, "turnNumber", out var turn) && turn == end.TurnNumber
+                    && item.StackItemId == "ordered-" + CoreRuleEngine.EndTriggerId(e.Tick, item.SourceObjectId,
+                        $"PRINTED:{item.SourceObjectId}:{end.Source.ObjectGeneration}"));
             var published = trigger is not null && lifetime.Any(recovered => recovered.Sequence > trigger.Sequence
                 && recovered.Event.Kind == "TRIGGERS_MOVED_TO_STACK"
                 && TryReadObjectStringList(recovered.Event.Payload, "stackItemIds", out var ids)

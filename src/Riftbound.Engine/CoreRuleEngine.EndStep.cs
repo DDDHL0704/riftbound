@@ -42,6 +42,9 @@ public sealed partial class CoreRuleEngine
         => P6TokenFactoryCatalog.GetAll().FirstOrDefault(f => f.TokenFamilyName == spec.CreatedTokenName
             && f.Tags.Contains(CardObjectTags.EquipmentCard) && !f.RequiresCopySource);
 
+    internal static string EndTriggerId(long tick, string sourceId, string abilityInstance)
+        => StackObjectRules.TriggerId("end", tick, new { sourceId, abilityInstance });
+
     private static TriggerQueueItemState[] CaptureEndAbilities(MatchState state)
     {
         var result = new List<TriggerQueueItemState>();
@@ -57,7 +60,7 @@ public sealed partial class CoreRuleEngine
                 if (spec is null || spec.RequiresSourceBattlefieldAtTrigger == true && location.Zone != "BATTLEFIELD"
                     || spec.RequiresControlledSourceBattlefieldAtTrigger == true
                         && !BattlefieldLocalRules.ControlledBy(state, source.ControllerId!).Any(f => f.ObjectId == location.BattlefieldObjectId)) continue;
-                result.Add(new(StackObjectRules.TriggerId("end", state.Tick + 1, new { sourceId = source.ObjectId, abilityInstance = instance.Id }), state.TurnPlayerId, source.ObjectId,
+                result.Add(new(EndTriggerId(state.Tick + 1, source.ObjectId, instance.Id), state.TurnPlayerId, source.ObjectId,
                     EndAbilityEffect, "TURN_END_STEP_STARTED", TimingStates.NeutralClosed) {
                     EndAbility = new(instance.CardNo, spec.Kind, source, location, state.TurnNumber,
                         spec.RuneReadyCount ?? spec.RuneCallCount ?? 0, instance.Origin) });
@@ -333,6 +336,7 @@ public sealed partial class CoreRuleEngine
             && (spec.RequiresControlledSourceBattlefieldAtTrigger != true
                 || c.Location.Zone == "BATTLEFIELD" && BattlefieldLocalRules.Battlefield(state, c.Location.BattlefieldObjectId) is not null)
             && (state.CardObjects.TryGetValue(item.SourceObjectId, out var current) ? current.ObjectGeneration >= c.Source.ObjectGeneration
+                : c.Location.Zone == "LEGEND" ? c.Origin is null && DepartedLegendSnapshotMatches(state, c.Source)
                 : IsTokenObject(c.Source) && P6TokenFactoryCatalog.TryGetByCardNo(c.Source.TokenFactoryCardNo ?? c.Source.CardNo ?? "", out _))
             && AttachedRuleTextRules.ValidCaptured(state, c.Origin, item.SourceObjectId, c.Source.ObjectGeneration, c.CardNo)
             && item.EffectRepeatCount == 1 && item.OptionalCosts.Count == 0 && item.DamageAmount == 0

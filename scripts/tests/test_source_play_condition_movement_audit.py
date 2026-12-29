@@ -80,6 +80,8 @@ class SourcePlayConditionMovementAuditTests(unittest.TestCase):
             ('CoreRuleEngine.UnitEvents.cs', 'ValidSourcePlayCondition(state, c, spec, source)'),
             ('StandbyRules.cs', 'generation == origin.SourceGeneration + 1'),
             ('CoreRuleEngine.UnitEvents.cs', 'IsUnitMovementDestination(state, c.ObjectId, destination)'),
+            ('CoreRuleEngine.ChosenMovement.cs', 'CanMoveUnitByEffect(current, effectControllerId, item.ControllerId, unit.ObjectId)'),
+            ('CoreRuleEngine.ArmamentMovementProtection.cs', 'MovementRestrictionRules.CanMove(unit, movingPlayer)'),
             ('CoreRuleEngine.PermanentUnitEvents.cs', 'CombatMightSourceLocation(state, item.SourceObjectId, item.UnitEvent!.SourceGeneration)'),
             ('CoreRuleEngine.ObservedUnitEvents.cs', 'HasSourcePlayCondition('),
             ('CoreRuleEngine.ObservedUnitEvents.cs', 'context.SourcePlayCondition'),

@@ -32,9 +32,8 @@ internal static class UnitBattleWinTriggerSpecRules
 
     private static IReadOnlyDictionary<string, IReadOnlyList<TriggerSpec>> Build()
     {
-        var catalog = OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult();
-        return catalog.Cards.ToDictionary(card => card.CardNo,
-            card => (IReadOnlyList<TriggerSpec>)TriggerParser.Parse(card.CardEffect ?? "")
+        return RuntimeCardBehaviorSpecs.Entries.ToDictionary(card => card.CardNo,
+            card => (IReadOnlyList<TriggerSpec>)card.Triggers
                 .Where(t => IsUnitBattleWinDrawTrigger(t) || IsUnitBattleWinDormantGoldTrigger(t)).ToArray());
     }
 }

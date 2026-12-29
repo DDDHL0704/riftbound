@@ -152,12 +152,19 @@ public sealed partial class CoreRuleEngine
         public bool Complete => cursor == answers.Count;
     }
 
-    public async ValueTask<ResolutionResult> ResolveAsync(MatchState state, PlayerIntent intent, GameCommand command, CancellationToken cancellationToken)
+    public ValueTask<ResolutionResult> ResolveAsync(MatchState state, PlayerIntent intent, GameCommand command, CancellationToken cancellationToken)
+        => ResolveAsync(state, intent, command, cancellationToken, replayAcceptedCommand: false);
+
+    internal async ValueTask<ResolutionResult> ResolveAsync(MatchState state, PlayerIntent intent, GameCommand command,
+        CancellationToken cancellationToken, bool replayAcceptedCommand)
     {
         if (!RuleInputIdentity.IsCurrentState(state))
             return RejectWithCorePrompts(state, "对局规则输入身份与当前规则、目录或实现不匹配。", ErrorCodes.RecoveryInconsistent);
         if (CommandObjectIds.HasBlank(command))
             return RejectWithCorePrompts(state, CommandObjectIds.Message, ErrorCodes.InvalidTarget);
+        // 旧日志中已确认的选择仍按原命令付款，重启后继续的替换选择也不重新选费。
+        if (!replayAcceptedCommand && command is PlayCardCommand play && MustReturnAnotherUnit(state, intent.PlayerId, play))
+            return RejectWithCorePrompts(state, ReturnAnotherUnitMessage, ErrorCodes.InvalidTarget);
         if (!ValidCombatDamageOrder(state))
             return RejectWithCorePrompts(state, "战斗伤害替换顺序与当前单位或战斗不一致。", ErrorCodes.RecoveryInconsistent);
         var pending = state.PendingRuleChoice;

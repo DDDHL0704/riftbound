@@ -249,6 +249,25 @@ public sealed class StandbySourceRulesTests
             }};
             var state = await ReadyShadow(card, initial);
             Assert.True(state.CardObjects["SHADOW"].IsFaceDown);
+            var prompt = ResolutionResult.BuildPrompts(state)["P1"];
+            var plays = (prompt.Candidates ?? []).Where(c => c.Enabled && c.Action == CommandTypes.PlayCard)
+                .SelectMany(c => Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(c.Metadata!["sourceRequirements"]))
+                .Where(row => Equals(row["sourceObjectId"], "SHADOW")).ToArray();
+            if (card == "OGN·135/298")
+            {
+                Assert.Empty(plays);
+                await RadGearTestPosition.Reject(state, "P1", new PlayCardCommand("SHADOW", card, [], Destination: "BATTLEFIELD:F"));
+            }
+            else
+            {
+                var destinations = Assert.IsAssignableFrom<IReadOnlyList<ActionPromptChoiceDto>>(Assert.Single(plays)["destinationChoices"]);
+                Assert.Equal("BATTLEFIELD:F", Assert.Single(destinations).Id);
+                var game = new VenBasicFlowSpellTests.Driver(state);
+                await game.PlayQuoted("P1", new PlayCardCommand("SHADOW", card, [], Destination: "BATTLEFIELD:F"));
+                if (game.State.StackItems.Any(i => i.SourceObjectId == "SHADOW")) await game.Top();
+                Assert.Equal("F", game.State.ObjectLocations["SHADOW"].BattlefieldObjectId);
+                await game.Replay();
+            }
             var result = await new CoreRuleEngine().ResolveAsync(state,
                 new PlayerIntent("shadow-unit-ban-" + card, "P1", CommandTypes.PlayCard),
                 new PlayCardCommand("SHADOW", card, []), default);

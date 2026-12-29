@@ -16,6 +16,8 @@ internal static class TriggerQueueRecoveryRules
             .Select(t => t.EnqueuedAtTick!.Value).ToArray();
         return ticks.All(t => t > 0 && t <= state.Tick)
             && ticks.SequenceEqual(ticks.Order())
+            && state.TriggerQueue.All(t => t.BeforeDeckSlotId is null || state.StackItems.Any(s =>
+                s.StackItemId == t.BeforeDeckSlotId && (s.DeckPlayPendingCard is not null || s.ObservedDeckPlay is not null)))
             && state.TriggerQueue.All(t => t.InstructionOrder is null || t.EnqueuedAtTick is not null
                 && t.InstructionOrder is CoreRuleEngine.SpellPlayedMoment or CoreRuleEngine.SpellCleanupMoment)
             && state.TriggerQueue.Where(t => t.TriggeredByEventKind == CoreRuleEngine.StandardMovementExhaustionCostEvent)
@@ -26,7 +28,7 @@ internal static class TriggerQueueRecoveryRules
     internal static bool ValidControllerOrderConfirmations(MatchState state)
     {
         if (!state.TriggerQueue.Any(t => t.ControllerOrderConfirmed)) return true;
-        var choices = state.TriggerQueue.GroupBy(t => (t.EnqueuedAtTick, t.ControllerId, Instruction: CoreRuleEngine.TriggerInstructionOrder(t)))
+        var choices = state.TriggerQueue.GroupBy(t => (t.EnqueuedAtTick, t.BeforeDeckSlotId, t.ControllerId, Instruction: CoreRuleEngine.TriggerInstructionOrder(t)))
             .Where(group => group.Count() > 1).Select(group => group.Key.ControllerId).Distinct(StringComparer.Ordinal).ToHashSet();
         var confirmed = state.TriggerQueue.Where(t => t.ControllerOrderConfirmed)
             .Select(t => t.ControllerId).Distinct(StringComparer.Ordinal).ToHashSet();

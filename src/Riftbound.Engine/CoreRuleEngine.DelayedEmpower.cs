@@ -66,7 +66,11 @@ public sealed partial class CoreRuleEngine
                 : context.CreatingEffectKind is TemporaryEmpowerEffect or TemporaryRemoveEmpowerEffect
                     && CardBehaviorRegistry.TryGetByEffectKind(context.CreatingEffectKind, out var behavior) && behavior.CardNo == context.CardNo)
             && state.CardObjects.TryGetValue(context.Source.ObjectId, out var source) && source.ObjectGeneration >= context.Source.Generation
-            && (source.ObjectGeneration != context.Source.Generation || source.CardNo == context.CardNo)
+            && (source.ObjectGeneration != context.Source.Generation || source.CardNo == context.CardNo
+                // 393、479.1：独立延迟沿用待命打出时的文字。换面后用打出记录和同代牌面历史相互核对。
+                || context.CreatingEffectKind == EmpowerInteractionEffect && source.LastStandbyPlay is { } play
+                    && play.CardNo == context.CardNo && play.PlacedTick < context.CreatedAtTick
+                    && StandbyRules.ValidLastPlay(state, source) && CopyFaceTimeline.HadFace(state, source, context.CardNo))
             && (state.CardObjects.TryGetValue(context.Unit.ObjectId, out var unit)
                 ? unit.ObjectGeneration >= context.Unit.Generation && unit.TokenFactoryCardNo == context.UnitTokenFactoryCardNo
                 : context.UnitTokenFactoryCardNo is not null && P6TokenFactoryCatalog.TryGetByCardNo(context.UnitTokenFactoryCardNo, out var token)

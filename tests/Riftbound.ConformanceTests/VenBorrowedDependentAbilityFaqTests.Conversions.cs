@@ -16,6 +16,8 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         var game = await WithTemplate(manaToPower ? "SFD·117/221" : "SFD·083/221", "EQUIPMENT", pool: new(int.MaxValue, int.MaxValue));
         var row = Assert.Single(ResourceRows(game.State));
         var id = (string)row["abilityId"]!;
+        Assert.Equal(maximum, row[manaToPower ? "availableMana" : "availablePower"]);
+        Assert.Equal(maximum, row[manaToPower ? "availableManaWithPaymentResources" : "availablePowerWithPaymentResources"]);
         Assert.Equal(Enumerable.Range(0, maximum + 1).Select(n => ConversionPrefix + n),
             ((IReadOnlyList<ActionPromptChoiceDto>)row["optionalCostChoices"]!).Select(c => c.Id));
         var old = game.State;
@@ -64,6 +66,7 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         var game = await WithTemplate(manaToPower ? "SFD·117/221" : "SFD·083/221", "EQUIPMENT", pool: new(8, 4));
         var row = Assert.Single(ResourceRows(game.State));
         Assert.True((bool)row["resolvesImmediately"]!);
+        Assert.Equal(1, row.GetValueOrDefault("requiredOptionalCostChoiceCount"));
         var id = (string)row["abilityId"]!;
         var choices = (IReadOnlyList<ActionPromptChoiceDto>)row["optionalCostChoices"]!;
         Assert.Equal(Enumerable.Range(0, 4).Select(n => ConversionPrefix + n), choices.Select(c => c.Id));
@@ -121,6 +124,7 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         var game = await WithTemplate(manaToPower ? "SFD·117/221" : "SFD·083/221", "EQUIPMENT", pool: new(70, 66));
         var row = Assert.Single(ResourceRows(game.State));
         var id = (string)row["abilityId"]!;
+        Assert.Equal(1, row.GetValueOrDefault("requiredOptionalCostChoiceCount"));
         Assert.Equal(ConversionPrefix + "CHOOSE_AMOUNT", Assert.Single((IReadOnlyList<ActionPromptChoiceDto>)row["optionalCostChoices"]!).Id);
         var old = game.State.RunePools["P1"];
         await game.Act("P1", new ActivateAbilityCommand("HOST", id, [], [ConversionPrefix + "CHOOSE_AMOUNT"]));
@@ -161,21 +165,72 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         var row = Assert.Single(ResourceRows(game.State));
         var id = (string)row["abilityId"]!;
         var before = game.State;
-        var amount = kind == "unit-mana" ? 3 : 1;
         var result = await new CoreRuleEngine().ResolveAsync(before, new("borrowed-restricted-conversion", "P1", CommandTypes.ActivateAbility),
-            new ActivateAbilityCommand("HOST", id, [], [ConversionPrefix + amount]), default);
-        if (kind != "unit-mana")
-        {
-            Assert.False(result.Accepted);
-            Assert.Equal(MatchStateHasher.Hash(before), MatchStateHasher.Hash(result.State));
-            Assert.Equal(ConversionPrefix + "0", Assert.Single((IReadOnlyList<ActionPromptChoiceDto>)row["optionalCostChoices"]!).Id);
-        }
-        else
-        {
-            await game.Act("P1", new ActivateAbilityCommand("HOST", id, [], [ConversionPrefix + amount]));
-            Assert.Equal(before.RunePools["P1"].UnitPlayOrUnitAbilityOnlyMana - 3, game.State.RunePools["P1"].UnitPlayOrUnitAbilityOnlyMana);
-            Assert.Equal(before.RunePools["P1"].Power + 3, game.State.RunePools["P1"].Power);
-            await game.Replay();
-        }
+            new ActivateAbilityCommand("HOST", id, [], [ConversionPrefix + "1"]), default);
+        Assert.False(result.Accepted);
+        Assert.Equal(MatchStateHasher.Hash(before), MatchStateHasher.Hash(result.State));
+        Assert.Equal(0, row[kind == "restricted-power" ? "availablePower" : "availableMana"]);
+        Assert.Equal(1, row.GetValueOrDefault("requiredOptionalCostChoiceCount"));
+        Assert.Equal(ConversionPrefix + "0", Assert.Single((IReadOnlyList<ActionPromptChoiceDto>)row["optionalCostChoices"]!).Id);
+        await game.Act("P1", new ActivateAbilityCommand("HOST", id, [], [ConversionPrefix + "0"]));
+        Assert.Equal(before.RunePools["P1"], game.State.RunePools["P1"]);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
+    public async Task BorrowedSteleCanTapARuneAndConvertItsManaInOneCommand()
+    {
+        var game = await WithTemplate("SFD·117/221", "EQUIPMENT", pool: new(2, 1, unitPlayOrUnitAbilityOnlyMana: 6),
+            adjust: state => HandDiscardObserverTests.Put(state, "RUNE", "OGN·007/298", "P1", "BASE"));
+        var row = Assert.Single(ResourceRows(game.State));
+        var id = (string)row["abilityId"]!;
+        Assert.Equal(0, row["availableMana"]);
+        Assert.Equal(1, row["availableManaWithPaymentResources"]);
+        var amounts = ((IReadOnlyList<ActionPromptChoiceDto>)row["optionalCostChoices"]!)
+            .Where(c => c.Id.StartsWith(ConversionPrefix, StringComparison.Ordinal));
+        Assert.Equal([ConversionPrefix + "0", ConversionPrefix + "1"], amounts.Select(c => c.Id));
+        var tap = Assert.Single((IReadOnlyList<ActionPromptChoiceDto>)row["paymentResourceChoices"]!, c => c.Id == "TAP_RUNE:RUNE");
+        var before = game.State.RunePools["P1"];
+        var hash = MatchStateHasher.Hash(game.State);
+        var rejected = await new CoreRuleEngine().ResolveAsync(game.State, new("untapped", "P1", CommandTypes.ActivateAbility),
+            new ActivateAbilityCommand("HOST", id, [], [ConversionPrefix + "1"]), default);
+        Assert.False(rejected.Accepted);
+        Assert.Equal(hash, MatchStateHasher.Hash(rejected.State));
+        await game.Act("P1", new ActivateAbilityCommand("HOST", id, [], [tap.Id, ConversionPrefix + "1"]));
+        Assert.True(game.State.CardObjects["RUNE"].IsExhausted);
+        Assert.Equal(before with { Power = before.Power + 1 }, game.State.RunePools["P1"]);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
+    public async Task BorrowedSteleKeepsDirectAmountsIfTappingWouldOpenTheQuantityWindow()
+    {
+        var game = await WithTemplate("SFD·117/221", "EQUIPMENT", pool: new(68, 1),
+            adjust: state => HandDiscardObserverTests.Put(state, "RUNE", "OGN·007/298", "P1", "BASE"));
+        var row = Assert.Single(ResourceRows(game.State));
+        Assert.Equal(63, row["availableMana"]);
+        Assert.Equal(64, row["availableManaWithPaymentResources"]);
+        var choices = (IReadOnlyList<ActionPromptChoiceDto>)row["optionalCostChoices"]!;
+        Assert.Contains(choices, c => c.Id == ConversionPrefix + "CHOOSE_AMOUNT");
+        var direct = Assert.Single(choices, c => c.Id == ConversionPrefix + "63");
+        await game.Act("P1", new ActivateAbilityCommand("HOST", (string)row["abilityId"]!, [], [direct.Id]));
+        Assert.False(game.State.CardObjects["RUNE"].IsExhausted);
+        Assert.Equal(63, game.State.RunePools["P1"].Power);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
+    public async Task BorrowedSteleSpendsOrdinaryManaAndLeavesUnitManaIntact()
+    {
+        var game = await WithTemplate("SFD·117/221", "EQUIPMENT", pool: new(4, 1, unitPlayOrUnitAbilityOnlyMana: 6));
+        var row = Assert.Single(ResourceRows(game.State));
+        var before = game.State.RunePools["P1"];
+        Assert.True(before.Mana > 0 && before.UnitPlayOrUnitAbilityOnlyMana > 0);
+        Assert.Equal(before.Mana, row["availableMana"]);
+        var amounts = (IReadOnlyList<ActionPromptChoiceDto>)row["optionalCostChoices"]!;
+        Assert.Equal(ConversionPrefix + before.Mana, amounts[^1].Id);
+        await game.Act("P1", new ActivateAbilityCommand("HOST", (string)row["abilityId"]!, [], [amounts[^1].Id]));
+        Assert.Equal(before with { Mana = 0, Power = before.Power + before.Mana }, game.State.RunePools["P1"]);
+        await game.ColdCheckpoint();
     }
 }

@@ -555,7 +555,8 @@ public sealed partial class CoreRuleEngine
         if (item.DeckPlayPendingCard is not { } receipt) return true;
         var pending=state.PendingEffectPlay?.Parent.ObservedPlayPermission?.Suspended ?? state.PendingEffectPlay;
         var parent = pending?.Parent.StackItemId == receipt.ParentStackItemId ? pending.Parent
-            : state.StackItems.FirstOrDefault(s => s.StackItemId == receipt.ParentStackItemId && s.DeckPlaySequence is { ParentCompleted: false });
+            : state.StackItems.Select(s => s.DeckPlayConfirmationParent).FirstOrDefault(p => p?.StackItemId == receipt.ParentStackItemId)
+                ?? state.StackItems.FirstOrDefault(s => s.StackItemId == receipt.ParentStackItemId && s.DeckPlaySequence is { ParentCompleted: false });
         if (parent?.DeckPlaySequence is not { } c || !ValidDeckPlaySequence(state, parent) || receipt.Card is null
             || receipt.ParentStackItemId != parent.StackItemId || receipt.Kind != c.Kind
             || receipt.OrderIndex < c.PlayIndex || receipt.OrderIndex >= c.Queue.Count || item.SourceConfirmed

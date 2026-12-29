@@ -42,6 +42,26 @@ public sealed class TapRuneWhilePayingTests
     }
 
     [Fact]
+    public async Task DecliningTheAltarAfterRecyclingKeepsSivirsSingleTrigger()
+    {
+        var game = await Asked("ALTAR", state => Put(state, "SIVIR", "SFD·203/221", "P1", "LEGEND"));
+        await Choose(game, "RECYCLE_RUNE:RUNE");
+        Assert.Contains(game.State.PendingRuleChoice!.Request.Options, o => o.Id == "ALTAR:ALLY:BF");
+        await game.ColdCheckpoint();
+        await Choose(game, "DECLINE");
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Contains("RUNE", game.State.PlayerZones["P1"].RuneDeck);
+        Assert.Single(game.Events(), e => e.Event.Kind == "RUNE_RECYCLED");
+        Assert.Single(game.Events(), e => e.Event.Kind == "TRIGGER_QUEUED"
+            && Equals(e.Event.Payload.GetValueOrDefault("effectKind"), "SIVIR_RUNE_RECYCLE_GOLD"));
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["SIVIR"]));
+        await game.Top();
+        Assert.Single(game.Events(), e => e.Event.Kind == "EQUIPMENT_TOKEN_CREATED");
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task TheManaOfATappedRunePaysThroughAncientStele()
     {
         var game = await Asked("LEGEND", state => Put(state, "STELE", P4ActivatedAbilityCatalog.AncientSteleCardNo, "P1", "BASE"), mana: 4);
@@ -181,8 +201,10 @@ public sealed class TapRuneWhilePayingTests
         await game.Replay();
     }
 
-    [Fact]
-    public async Task OrnnPowerCanBecomeRedPowerThroughAnomalyAndStele()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OrnnAloneCannotFundRecallThroughTwoConverters(bool activateFirst)
     {
         var state = Put(Create(), "LEGEND", "SFD·189/221", "P1", "LEGEND");
         state = Put(state, "ANOMALY", P4ActivatedAbilityCatalog.HextechAnomalyCardNo, "P1", "BASE");
@@ -192,12 +214,11 @@ public sealed class TapRuneWhilePayingTests
         state = Put(state, "REVENGE", Revenge, "P1", "HAND");
         var game = new Driver(state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(4, 2) } });
         await Arm(game);
+        if (activateFirst)
+            await game.Act("P1", new LegendActCommand("LEGEND", LegendActionAbilityCatalog.OrnnLegendAbilityId, [], []));
         await Destroy(game);
-        await Choose(game, "LEGEND_RESOURCE:LEGEND:");
-        await Choose(game, "RESOURCE:ANOMALY:", ":" + P4ActivatedAbilityCatalog.HextechAnomalyConversionOptionalCostPrefix + "1");
-        await Choose(game, "RESOURCE:STELE:", ":" + P4ActivatedAbilityCatalog.AncientSteleConversionOptionalCostPrefix + "1");
-        await Choose(game, "PAID_RECALL:ALLY:");
-        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Base);
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
         await game.ColdCheckpoint();
     }
 
@@ -212,6 +233,31 @@ public sealed class TapRuneWhilePayingTests
         await Choose(game, "RESOURCE:STELE:", ":" + P4ActivatedAbilityCatalog.AncientSteleConversionOptionalCostPrefix + "1");
         await Choose(game, "ALTAR:ALLY:BF");
         Assert.Contains("ALLY", game.State.PlayerZones["P1"].Base);
+        await game.ColdCheckpoint();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SettWithOneRuneCanSaveTheSecondAllyOrKeepOnlyTheMana(bool save)
+    {
+        var state = OfficialSettReplacementTests.WithRune(OfficialSettReplacementTests.Position(power: 0, mana: 0, two: true));
+        var game = new Driver(state);
+        await game.PlayQuoted("P1", new("AOE", "OGN·133/298", []));
+        await game.Top();
+        await Choose(game, "TAP_RUNE:RUNE");
+        await game.ColdCheckpoint();
+        foreach (var id in new[] { "D", "D2" })
+            Assert.Contains(game.State.PendingRuleChoice!.Request.Options, o => o.Id == $"SETT:{id}:LEGEND:RUNE:RUNE");
+        await Choose(game, save ? "SETT:D2:LEGEND:RUNE:RUNE" : "DECLINE");
+
+        var zones = game.State.PlayerZones["P2"];
+        Assert.Contains("D", zones.Graveyard);
+        Assert.Contains("D2", save ? zones.Base : zones.Graveyard);
+        Assert.Contains("RUNE", save ? zones.RuneDeck : zones.Base);
+        Assert.Equal(save, game.State.CardObjects["LEGEND"].IsExhausted);
+        Assert.Equal(1, game.State.RunePools["P2"].Mana);
+        Assert.Equal(0, game.State.RunePools["P2"].TotalStoredPower);
         await game.ColdCheckpoint();
     }
 
@@ -396,7 +442,7 @@ public sealed class TapRuneWhilePayingTests
     }
 
     [Fact]
-    public async Task BorrowedSteleCanFundTheAltarWithRenektonsUnitMana()
+    public async Task BorrowedSteleCannotFundTheAltarWithRenektonsUnitMana()
     {
         var state = Put(Create("UNL-206/219"), "LEGEND", "VEN·141", "P1", "LEGEND");
         state = Put(Put(state, "STELE", P4ActivatedAbilityCatalog.AncientSteleCardNo, "P1", "BASE"),
@@ -408,11 +454,22 @@ public sealed class TapRuneWhilePayingTests
         await FightAtAltar(game);
         var pool = game.State.RunePools["P1"];
         Assert.Equal((0, 2, 1), (pool.Mana, pool.UnitPlayOrUnitAbilityOnlyMana, pool.TotalPower));
-        await Choose(game, "RESOURCE:HEIMER:", ":BORROWED_CONVERSION:2");
-        await Choose(game, "ALTAR:ALLY:BF");
-        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Base);
-        Assert.Equal(0, game.State.RunePools["P1"].UnitPlayOrUnitAbilityOnlyMana);
-        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
+    public async Task BorrowingOrnnDoesNotProvideTheMissingPowerForTheAltar()
+    {
+        var state = Put(Create("UNL-206/219"), "LEGEND", "SFD·189/221", "P1", "LEGEND");
+        state = Put(Put(state, "STELE", P4ActivatedAbilityCatalog.AncientSteleCardNo, "P1", "BASE"),
+            "HEIMER", "OGN·111/298", "P1", "BASE");
+        var game = AltarBattle(state, new(0, 2));
+        await FightAtAltar(game);
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Equal(2, game.State.RunePools["P1"].TotalPower);
         await game.ColdCheckpoint();
     }
 

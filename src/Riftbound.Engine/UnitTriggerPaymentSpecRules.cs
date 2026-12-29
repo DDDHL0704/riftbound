@@ -1,35 +1,11 @@
-using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 
 namespace Riftbound.Engine;
 
 internal static class UnitTriggerPaymentSpecRules
 {
-    private static readonly Lazy<IReadOnlyDictionary<string, IReadOnlyList<TriggerSpec>>> TriggersByCardNo =
-        new(BuildTriggerMap, LazyThreadSafetyMode.ExecutionAndPublication);
-
     public static bool TryGetTrigger(string? cardNo, Func<TriggerSpec, bool> predicate, out TriggerSpec trigger)
-    {
-        trigger = default!;
-        if (string.IsNullOrWhiteSpace(cardNo))
-        {
-            return false;
-        }
-
-        if (!TriggersByCardNo.Value.TryGetValue(cardNo.Trim(), out var triggers))
-        {
-            return false;
-        }
-
-        var match = triggers.FirstOrDefault(predicate);
-        if (match is null)
-        {
-            return false;
-        }
-
-        trigger = match;
-        return true;
-    }
+        => RuntimeCardBehaviorSpecs.TryGetTrigger(cardNo, predicate, out trigger);
 
     public static bool IsUnitArmamentAttachedPayDrawTrigger(TriggerSpec trigger)
     {
@@ -51,28 +27,5 @@ internal static class UnitTriggerPaymentSpecRules
             && !string.IsNullOrWhiteSpace(trigger.PowerCostTrait)
             && trigger.RequiredPowerThreshold is > 0
             && trigger.UnitReadyCount is > 0;
-    }
-
-    private static IReadOnlyDictionary<string, IReadOnlyList<TriggerSpec>> BuildTriggerMap()
-    {
-        var catalog = OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult();
-        var units = FunctionalUnitBuilder.Build(catalog.Cards);
-        var playCardBehaviors = CardBehaviorRegistry.GetAll()
-            .Select(behavior => new ImplementedCardBehavior(
-                behavior.CardNo,
-                behavior.EffectKind,
-                behavior.DisplayName,
-                CardBehaviorRegistry.TriggerEffectKinds(behavior)))
-            .ToArray();
-        var implementedBehaviors = OfficialRuleDomainBehaviorCatalog.MergeWithNonPlayCardDomains(
-            catalog.Cards,
-            playCardBehaviors);
-
-        return BehaviorSpecCatalogBuilder.Build(catalog.Cards, units, implementedBehaviors)
-            .Where(spec => spec.Triggers.Count > 0)
-            .ToDictionary(
-                spec => spec.CardNo,
-                spec => (IReadOnlyList<TriggerSpec>)spec.Triggers,
-                StringComparer.Ordinal);
     }
 }

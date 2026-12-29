@@ -969,8 +969,22 @@
             "or { RequiresMoveToBattlefield: true }",
             "spec.RequiresMoveToBattlefield || spec.PreservesMovementCapture || c.Here == current",
             "MoveFriendlyToArrivalBattlefieldEffect => c.ObjectId != item.SourceObjectId",
-            "MovementRestrictionRules.CanMove(c, item.ControllerId)",
+            "IsUnitMovementDestination(state, c.ObjectId, arrivalDestination)",
             "ResolvePermanentUnitEventInstruction(state, item, spec)"
+          ]
+        },
+        {
+          "path": "src/Riftbound.Engine/CoreRuleEngine.ChosenMovement.cs",
+          "member": "MoveFieldUnitsToChosenLocation",
+          "contains": [
+            "CanMoveUnitByEffect(current, effectControllerId, item.ControllerId, unit.ObjectId)"
+          ]
+        },
+        {
+          "path": "src/Riftbound.Engine/CoreRuleEngine.ArmamentMovementProtection.cs",
+          "member": "CanMoveUnitByEffect",
+          "contains": [
+            "MovementRestrictionRules.CanMove(unit, movingPlayer)"
           ]
         },
         {

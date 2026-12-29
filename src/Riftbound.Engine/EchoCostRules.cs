@@ -80,11 +80,20 @@ public static class EchoCostRules
         // Being controlled by the active player, in base, or at another field is insufficient.
         if (state.SpellDuelState is { IsActive: true, BattlefieldObjectId: { } field })
         {
-            foreach (var card in state.CardObjects.Values.OrderBy(card => card.ObjectId, StringComparer.Ordinal))
-                if (card.ControllerId == player && !card.IsFaceDown
-                    && SourceFamilies.Value["UNL-146/219"].Contains(card.CardNo, StringComparer.Ordinal)
-                    && BattlefieldLocalRules.AtUnit(state, card.ObjectId)?.ObjectId == field)
-                    costs.Add(new($"ECHO:SOURCE:{card.ObjectId}", 2, 0, new Dictionary<string, int> { ["purple"] = 1 }, SourceName: "辛德拉"));
+            foreach (var card in state.CardObjects.Values.Where(card => card.ControllerId == player && !card.IsFaceDown
+                && BattlefieldLocalRules.AtUnit(state, card.ObjectId)?.ObjectId == field)
+                .OrderBy(card => card.ObjectId, StringComparer.Ordinal))
+            {
+                // 719.1、820.1.c：每份文字各给一次回响，首份沿用原来的付款编号。
+                var count = 0;
+                foreach (var text in AttachedRuleTextRules.Instances(state, card))
+                {
+                    if (!SourceFamilies.Value["UNL-146/219"].Contains(text.CardNo, StringComparer.Ordinal)) continue;
+                    var id = $"ECHO:SOURCE:{card.ObjectId}";
+                    if (++count > 1) id += $":{count}";
+                    costs.Add(new(id, 2, 0, new Dictionary<string, int> { ["purple"] = 1 }, SourceName: "辛德拉"));
+                }
+            }
         }
         // CN 820.1.c.2: printed and granted repeats remain independently selectable.
         if (UnitedRepeatScope.Available(state, player) is { } repeat
@@ -93,12 +102,24 @@ public static class EchoCostRules
         return costs;
     }
 
-    public static IReadOnlyList<string> AddBaseCostGrant(IReadOnlyList<string> effects, string player)
+    public static IReadOnlyList<string> AddBaseCostGrant(IReadOnlyList<string> effects, string player, string? sourceCardNo = null)
     {
-        var id = GrantPrefix + player;
+        // 授予后来源可能换区。只记录当时生效的公开牌号，不记录对象编号。
+        var prefix = GrantPrefix + player + (sourceCardNo is null ? "" : ":" + sourceCardNo);
+        var id = prefix;
         var index = 1;
-        while (effects.Contains(id, StringComparer.Ordinal)) id = $"{GrantPrefix}{player}:{index++}";
+        while (effects.Contains(id, StringComparer.Ordinal)) id = $"{prefix}:{index++}";
         return effects.Append(id).ToArray();
+    }
+
+    internal static string GrantSourceNames(MatchState state, string player)
+    {
+        // 旧标记只有玩家和可选序号，不能反推授予者。
+        var prefix = GrantPrefix + player + ":";
+        return string.Join("、", state.UntilEndOfTurnEffects
+            .Where(id => id.StartsWith(prefix, StringComparison.Ordinal))
+            .Select(id => OfficialCardSourceIdentityGroups.KnownDisplayName(id[prefix.Length..].Split(':')[0]))
+            .OfType<string>().Distinct(StringComparer.Ordinal));
     }
 
     public static IReadOnlyList<Cost> Selected(MatchState state, string player, CardBehaviorDefinition behavior,

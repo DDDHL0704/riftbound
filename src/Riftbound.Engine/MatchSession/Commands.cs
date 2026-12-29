@@ -267,6 +267,11 @@ public sealed partial class MatchSession
             return false;
         }
 
+        // 已接受的旧装配可能停在替换选择上。只让原本列出的来源继续走完整结算校验。
+        if (replayAcceptedCommand && command is AssembleEquipmentCommand equip
+            && ActionPromptBuilder.AssemblyResourceViews(state, playerId).Any(row => Equals(row["sourceObjectId"], equip.SourceObjectId)))
+            return false;
+
         rejection = ResolutionResult.Rejected(
             state,
             "当前操作未在行动提示中提供，请按最新提示重新提交。",

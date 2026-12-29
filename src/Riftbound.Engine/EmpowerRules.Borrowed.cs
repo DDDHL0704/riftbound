@@ -26,6 +26,10 @@ internal static partial class EmpowerRules
 
     private static bool ValidSource(MatchState state, StackItemState item, EmpowerActivationContext context)
     {
+        if (context.Borrowed is null && context.Origin is null && context.SourceTokenFactoryCardNo is null
+            && context.CeasedSource is null && !state.CardObjects.ContainsKey(item.SourceObjectId))
+            return CoreRuleEngine.DepartedLegendBindingMatches(state, context.Source, context.CardNo,
+                context.FaceRevision, context.AcquiredTick, item.ControllerId);
         if (context.Borrowed is not { } borrowed)
             return SelfAbilitySourceRules.Valid(state, context.Source, context.CardNo, context.FaceRevision, context.AcquiredTick,
                 context.SourceTokenFactoryCardNo, context.CeasedSource, context.Origin is null,
@@ -41,6 +45,6 @@ internal static partial class EmpowerRules
             && borrower.FaceRevision == context.FaceRevision && borrower.TokenFactoryCardNo == context.SourceTokenFactoryCardNo
             && context.CeasedSource is null && Specs(context.CardNo)[context.Keyword].Alternatives[context.Alternative] is { Exhaust: true, SupportedResources: true }
             && BorrowedExhaustRules.ValidSource(state, borrower, context.AcquiredTick)
-            && BorrowedExhaustRules.ValidSource(state, donor, context.AcquiredTick);
+            && BorrowedExhaustRules.ValidDonor(state, donor, context.AcquiredTick, item.ControllerId);
     }
 }

@@ -607,6 +607,8 @@ public sealed record TargetedPowerAbilityGrant(ObjectBinding Source, long FaceRe
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TokenFactoryCardNo = null)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RuleTextInstanceBinding? Origin { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CeasedTargetedPowerSource? CeasedSource { get; init; }
 }
 
@@ -1057,6 +1059,12 @@ public sealed record MatchSessionOptions(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? SealedSetCode { get; init; }
 
+    // Rooms created before versioning omit this field, including in their state hash.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? SealedConfigurationVersion { get; init; }
+
+    internal SealedSetConfiguration? SealedConfiguration => SealedSetCatalog.ForVersion(SealedConfigurationVersion ?? 1);
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int SealedBestOf { get; init; }
 
@@ -1101,7 +1109,8 @@ public sealed record MatchSessionOptions(
 
     // Creation and accepted rematches must validate the same version and ordered pack mix.
     public static MatchSessionOptions ForSealed(string? setCode, IReadOnlyList<SealedPackChoiceDto>? packs,
-        int bestOf, bool twoPlayerDraft, IReadOnlyList<string>? draftSets = null)
+        int bestOf, bool twoPlayerDraft, IReadOnlyList<string>? draftSets = null,
+        IReadOnlyDictionary<string, SealedPoolGeneration>? poolOverrides = null)
     {
         if (draftSets is not null && (!twoPlayerDraft || !string.IsNullOrWhiteSpace(setCode)))
             throw new ArgumentException("轮抽请选择单一系列或按顺序指定四包。");
@@ -1116,6 +1125,8 @@ public sealed record MatchSessionOptions(
                 SetCode = (pack.SetCode ?? string.Empty).Trim().ToUpperInvariant()
             }).ToImmutableArray(),
             SealedBestOf = bestOf,
+            SealedConfigurationVersion = poolOverrides?.Values.FirstOrDefault()?.ConfigurationVersion ?? SealedSetCatalog.Version,
+            SealedPoolOverridesByPlayer = poolOverrides,
             TwoPlayerDraftVersion = twoPlayerDraft ? PassDraft.Version : null,
             DraftSets = draftSets?.Select(code => (code ?? "").Trim().ToUpperInvariant()).ToImmutableArray()
         };
@@ -1140,6 +1151,7 @@ public sealed record MatchSessionOptions(
         && (ReferenceEquals(MatchmakingDecks, other.MatchmakingDecks)
             || MatchStateHasher.HashValue(MatchmakingDecks) == MatchStateHasher.HashValue(other.MatchmakingDecks))
         && SealedSetCode == other.SealedSetCode
+        && SealedConfigurationVersion == other.SealedConfigurationVersion
         && SealedBestOf == other.SealedBestOf
         && TwoPlayerDraftVersion == other.TwoPlayerDraftVersion
         && (DraftSets ?? []).SequenceEqual(other.DraftSets ?? [])
@@ -1163,6 +1175,7 @@ public sealed record MatchSessionOptions(
         hash.Add(TournamentId);
         if (MatchmakingDecks is not null) hash.Add(MatchStateHasher.HashValue(MatchmakingDecks), StringComparer.Ordinal);
         hash.Add(SealedSetCode, StringComparer.Ordinal);
+        hash.Add(SealedConfigurationVersion);
         hash.Add(SealedBestOf);
         hash.Add(TwoPlayerDraftVersion, StringComparer.Ordinal);
         foreach (var set in DraftSets ?? []) hash.Add(set, StringComparer.Ordinal);

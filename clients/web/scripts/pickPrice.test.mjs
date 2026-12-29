@@ -1,11 +1,22 @@
 // Run from clients/web with node --test scripts/pickPrice.test.mjs. Vite resolves the app's TypeScript imports.
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { runnerImport } from "vite";
 
 const load = async (file) => (await runnerImport(file, { configFile: false })).module;
 const { initialSelection, objectActions, tapBeforeRecycle } = await load("./src/game/actions.ts");
-const { applyChoice, chooseLegend, legendReady, neededPower, offeredCosts, payingRecycles, paymentLine, pickDetail, plainPlay, quoteStale, rewind, toggleCost, withoutDoubtful, withPowerCut, withQuote } = await load("./src/ui/table/pick.ts");
+const { applyChoice, asPaid, chooseLegend, legendReady, neededPower, offeredCosts, payingRecycles, paymentLine, pickDetail, plainPlay, priced, quoteStale, rewind, targetCosts, toggleCost, withoutDoubtful, withPowerCut, withQuote } = await load("./src/ui/table/pick.ts");
+// The bar is drawn without a browser: this is all it asks of the page.
+const deaf = { addEventListener() {}, removeEventListener() {} };
+Object.assign(globalThis, deaf, {
+  window: globalThis,
+  document: { ...deaf, querySelector: () => null, documentElement: { dataset: {} } },
+  location: new URL("http://127.0.0.1/"),
+  matchMedia: () => ({ ...deaf, matches: false }),
+});
+const { PickBar } = await load("./src/ui/table/PickBar.tsx");
 
 /* 背水一战 (3 mana, 1 green power, a friendly unit) as the server offered it, with 艾瑞莉娅 and a 强强魄罗 on the table. */
 const [IRELIA, PORO, SPELL] = ["甲-CHAMPION-SFD-141-221-01", "甲-MAIN-OGN-052-298-20", "甲-MAIN-OGN-069-298-05"];
@@ -234,6 +245,26 @@ test("a rune the legend takes from the play is made up for, and comes back with 
   assert.deepEqual([recycled(hasty).length, recycled(short).length, paymentLine(short).text], [2, 1, "还差 1 点红色符能，可回收的红色符文不够"]);
   const back = chooseLegend(short, null);
   assert.deepEqual([recycled(back).length, back.sel.legend], [2, undefined]);
+});
+
+test("where the legend has to pay, no more runes are tapped than his mana leaves open", () => {
+  // 雷克顿 takes two red runes for 2 mana, with nothing in the pool.
+  const RENEKTON = "LEGEND_RESOURCE:L:POWER_SPEND";
+  const unit = (manaCost, runes, ready) => {
+    const byChoice = { ...Object.fromEntries(runes.map((id) => [recycle(id), { trait: "red", power: 1 }])), [RENEKTON]: { mana: 2, powerSpend: "POWER_SPEND:red:2", requiredRecycleRunePowerByTrait: { red: 2 } } };
+    const paymentResourceChoices = [...ready.map((id) => ({ id: `TAP_RUNE:${id}`, label: "横置符文支付" })), ...Object.keys(byChoice).map((id) => ({ id, label: id }))];
+    const noTarget = { targetDependentCosts: undefined, minTargetCount: 0, maxTargetCount: 0, targetChoicesByIndex: {}, optionalCostChoices: [], minimumPrintedPowerShortfall: 0, printedPowerCost: 0, printedPowerTraits: ["red"] };
+    const { action, sel } = play({ runes: {}, requirement: { ...noTarget, manaCost, minimumManaCost: manaCost, paymentResourceChoices, paymentResourcePowerByChoice: byChoice } });
+    const paid = asPaid({ action, sel });
+    return [paid.legend, paid.optionalCosts, action.detail];
+  };
+  const by = (...runes) => [...runes.map(recycle), RENEKTON];
+  // 呸呸魄罗 costs 2: he pays it all with the two exhausted runes, and the ready one stays as it is.
+  assert.deepEqual(unit(2, ["R1", "R2", "R3"], ["R3"]), [by("R1", "R2"), [], "2 法力"]);
+  assert.deepEqual(unit(3, ["R1", "R2", "R3"], ["R3"]), [by("R1", "R2"), ["TAP_RUNE:R3"], "3 法力 · 自动横置 1 枚符文"]);
+  // A ready one he takes is tapped before it goes, as ever.
+  assert.deepEqual(unit(2, ["R1", "R2"], ["R2"]), [by("R1", "R2"), ["TAP_RUNE:R2"], "2 法力"]);
+  assert.deepEqual(unit(4, ["R1", "R2", "R3"], ["R2", "R3"]), [by("R1", "R2"), ["TAP_RUNE:R3", "TAP_RUNE:R2"], "4 法力 · 自动横置 2 枚符文"]);
 });
 
 test("a play declared only to refuse its cost pays nothing, so no price holds it back but none at all", () => {
@@ -470,7 +501,7 @@ test("mana a unit brings for the spell leaves as many runes untapped", () => {
 test("a rune recycled while ready is tapped first, in place of one that stays", () => {
   const [A, B, C] = ["A", "B", "C"].map((id) => ({ tap: `TAP_RUNE:${id}`, recycle: recycle(id) }));
   const { action } = play({ runes: { A: "red", B: "red", C: "red" } });
-  const paid = (costs, ready) => [...tapBeforeRecycle(action, { targets: [], optionalCosts: costs }, (id) => ready.includes(id)).optionalCosts].sort();
+  const paid = (costs, ready) => [...tapBeforeRecycle({ ...action, ready }, { targets: [], optionalCosts: costs }).optionalCosts].sort();
   assert.deepEqual(paid([A.tap, B.tap, A.recycle, C.recycle], ["A", "B", "C"]), [A.recycle, C.recycle, A.tap, C.tap]);
   // One already tapped has no mana to give, and a rune that is tapped and recycled anyway needs nothing.
   assert.deepEqual(paid([A.tap, B.tap, C.recycle], ["A", "B"]), [C.recycle, A.tap, B.tap]);
@@ -483,4 +514,38 @@ test("a quote that turns the play down with no figure gives the server's reason 
   assert.equal(paymentLine(toggled(refused, LESS_POWER))?.short ?? false, false);
   // No answer at all (a dropped connection) holds nothing back: confirming asks again.
   assert.equal(paymentLine(withQuote(refused, null))?.short ?? false, false);
+});
+
+/* 强制征召 takes a unit of up to 3 might, or any with 5 experience paid on top: here only 艾瑞莉娅 is above that. */
+const EXPERIENCE = "SPEND_EXPERIENCE:5";
+const drafting = (targetPayment = { requiredOptionalCostsByTargetObjectId: { [IRELIA]: [EXPERIENCE] } }) =>
+  play({ runes: withGreen, requirement: { optionalCostChoices: [{ id: EXPERIENCE, label: "消耗 5 经验：移除目标战力上限" }], targetPayment } });
+const aimed = (pick, target) => priced(aim(pick, target));
+const pays = (pick) => pick.sel.optionalCosts.includes(EXPERIENCE);
+/** How the bar shows that cost: whether it is ticked, and whether the player can change it. */
+const box = (pick) => {
+  const html = renderToStaticMarkup(createElement(PickBar, { pick, cardNo: "OGN·069/298", choices: [], otherActions: [], objects: {}, badges: new Map(), link: null }));
+  const input = html.slice(0, html.indexOf("消耗 5 经验")).match(/<input[^>]*>/g).at(-1);
+  return [input.includes("checked"), !input.includes("disabled")];
+};
+
+test("an extra cost its target cannot do without is paid by itself, for as long as that is the target", () => {
+  const large = aimed(drafting(), IRELIA);
+  assert.deepEqual([pays(large), targetCosts(large)], [true, [EXPERIENCE]]);
+  assert.deepEqual(box(large), [true, false]);
+  assert.ok(pays(toggled(large, EXPERIENCE)), "it cannot be taken off");
+  assert.ok(pays(toggled(large, recycle("P1"))));
+  // Another target taken instead leaves it to the player again, and the first one taken anew asks for it again.
+  const small = aimed(rewind(large, 0), PORO);
+  assert.deepEqual([pays(small), targetCosts(small), box(small)], [false, [], [false, true]]);
+  assert.deepEqual(box(toggled(small, EXPERIENCE)), [true, true]);
+  assert.deepEqual([pays(toggled(small, EXPERIENCE)), pays(toggled(small, EXPERIENCE, EXPERIENCE))], [true, false]);
+  assert.ok(pays(aimed(rewind(small, 0), IRELIA)));
+});
+
+test("a target the server names no cost for leaves every extra cost to the player", () => {
+  for (const payment of [null, {}, { spellshieldTaxPowerByTargetObjectId: { [IRELIA]: 1 } }]) {
+    const pick = aimed(drafting(payment), IRELIA);
+    assert.deepEqual([pays(pick), pays(toggled(pick, EXPERIENCE)), pays(toggled(pick, EXPERIENCE, EXPERIENCE))], [false, true, false]);
+  }
 });

@@ -143,3 +143,12 @@ test("草丛 is read lying down, like the battlefields printed so", async () => 
   const lies = (cardNo) => /cardzoom--landscape.*hoverpreview__face--landscape/.test(renderToStaticMarkup(createElement(CardZoom, { cardNo, onClose() {} })));
   assert.deepEqual(["哨兵之塔", "草丛", "赐面守侍"].map(lies), [true, true, false]);
 });
+
+test("a unit's state says it wards off the next damage, and how many times when more than once", () => {
+  const read = (...untilEndOfTurnEffects) => {
+    const object = { objectId: "兵", tags: ["CARD_TYPE:UNIT"], damage: 0, basePower: 3, effectivePower: 3, untilEndOfTurnEffects };
+    return renderToStaticMarkup(createElement(CardZoom, { cardNo: "赐面守侍", object, onClose() {} })).match(/抵挡[^<]*/)?.[0];
+  };
+  const NEXT = "PREVENT_NEXT_DAMAGE_THIS_TURN";
+  assert.deepEqual([read(), read(NEXT), read(NEXT, `${NEXT}:2`, `${NEXT}:3`)], [undefined, "抵挡下一次伤害", "抵挡接下来 3 次伤害"]);
+});

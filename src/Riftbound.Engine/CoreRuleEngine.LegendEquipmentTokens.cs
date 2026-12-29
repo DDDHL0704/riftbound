@@ -14,9 +14,7 @@ public sealed partial class CoreRuleEngine
             && LegendActionAbilityCatalog.IsSourceCardNoForAbility(context.AbilityId, item.CardNo)
             && context.SourceGeneration >= 0 && context.SpellshieldTaxPower == 0
             && state.Seats.ContainsKey(item.ControllerId)
-            && state.CardObjects.TryGetValue(item.SourceObjectId, out var source)
-            && source.ObjectGeneration >= context.SourceGeneration
-            && (source.ObjectGeneration != context.SourceGeneration || source.CardNo == item.CardNo)
+            && ValidCapturedLegendSource(state, item.SourceObjectId, context.SourceGeneration, item.CardNo, item.ControllerId)
             && item.TargetObjectIds is { Count: 1 } && item.TargetObjectIds[0] != item.SourceObjectId
             && item.TargetGenerations is { Count: 1 }
             && item.TargetGenerations.TryGetValue(item.TargetObjectIds[0], out var generation) && generation >= 0

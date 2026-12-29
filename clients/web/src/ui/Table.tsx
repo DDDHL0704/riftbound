@@ -11,14 +11,10 @@ import {
   isTap,
   joinMoves,
   moveFee,
-  namesCost,
   objectActions,
   onOffer,
-  recyclesByLoss,
-  tapBeforeRecycle,
   type ActionStep,
   type ObjectAction,
-  type Selection,
 } from "../game/actions";
 import { effectChoiceNote, effectPlayFor, effectPlayNote, playSkip, withoutPlay } from "../game/effectPlay";
 import { choiceCardNo } from "../game/cards";
@@ -68,6 +64,7 @@ import { OpeningReveal, useOpening } from "./table/OpeningReveal";
 import {
   aheadStep,
   applyChoice,
+  asPaid,
   carryPick,
   chooseLegend,
   chosenFor,
@@ -92,6 +89,7 @@ import {
   toggleCost,
   toggleLegendRune,
   withCosts,
+  withOptionPayment,
   withoutDoubtful,
   withPowerCut,
   withQuote,
@@ -383,10 +381,6 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     return client.submit({ cmdType, sourceObjectId: ids[0], sourceObjectIds: ids.slice(0, 12) });
   };
 
-  const tapFirst = (action: ObjectAction, sel: Selection) => tapBeforeRecycle(action, sel, (id) => tapIds.has(id) && !objects[id]?.isExhausted);
-  /** The payment as it goes to the server: with the runes the quote added, those recycled while ready tapped first. */
-  const asPaid = ({ action, sel, addedTaps = [] }: Pick) => tapFirst(action, { ...sel, optionalCosts: [...addedTaps, ...sel.optionalCosts] });
-
   // ---------- picking ----------
   const currentStep: ActionStep | undefined = pick ? pick.action.steps[pick.step] : undefined;
   const moveOf = (id: string) => actions.get(id)?.find((a) => a.cmdType === "MOVE_UNIT");
@@ -516,7 +510,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       return;
     }
     if (p.action.cmdType !== "PLAY_CARD") {
-      void client.submit(buildCommand(p.action, tapFirst(p.action, withOptionPayment(p))), p.action.promptId);
+      void client.submit(buildCommand(p.action, asPaid(withOptionPayment(p, me.runePool))), p.action.promptId);
       return;
     }
     setSending(true);
@@ -540,17 +534,6 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     if (!fewer) return p;
     const answer = await quoteOf(fewer);
     return withoutSpare(answer.quote?.canPay ? quotedPick(fewer, answer) : { ...p, doubtful: p.doubtful?.slice(1) });
-  };
-
-  /** Pays the chosen option's cost from runes in the same command when the pool is short. An assembly has its runes by now. */
-  const withOptionPayment = ({ action, sel }: Pick): Selection => {
-    if (namesCost(action)) return sel;
-    const option = [...action.requiredCosts, ...sel.optionalCosts].find((c) => !isTap(c) && !isRecycle(c));
-    const cost = action.requirement?.costsByChoice?.[option ?? ""];
-    if (!cost) return sel;
-    const taps = action.taps.slice(0, Math.max(0, Number(cost.mana ?? 0) - (me.runePool.mana ?? 0)));
-    const recycles = recyclesByLoss(action.recycles.map((c) => c.id), action.taps).slice(0, Math.max(0, Number(cost.power ?? 0) - (me.runePool.power ?? 0)));
-    return { ...sel, optionalCosts: [...sel.optionalCosts, ...taps, ...recycles] };
   };
 
   // Targets can add costs (e.g. spellshield), so quote the exact play before sending it.
@@ -773,7 +756,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       marks.push("selected");
     const chosenCard = !pick && Boolean(cardChoice?.picked.includes(id) || remake?.chosen.has(id));
     if (chosenCard) marks.push("selected");
-    if ((pick || ruleChoice || cardChoice) && legal.has(id) && !inGroup && !chosenCard) marks.push("legal");
+    if ((pick || ruleChoice || cardChoice) && legal.has(id) && !inGroup && !chosenCard && !(!pick && cardChoice?.closed.has(id))) marks.push("legal");
     // The same card is under the pointer in the decision box or pick bar.
     if (link?.from === "box" && link.id === id) marks.push("linked");
     // Units a play's costs use (chosen, or the only legal one taken automatically) show as picked.
@@ -816,7 +799,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       ? me.zones.hand.includes(id)
       : pick
         ? legal.has(id)
-        : legal.has(id) || actions.has(id) || blocked(id) || (isRune(id) && (tapIds.has(id) || recycleIds.has(id)));
+        : // Kept in `legal` all the same: the cards on offer keep their numbers, and the box its place, whatever is picked.
+          (legal.has(id) && !cardChoice?.closed.has(id)) || actions.has(id) || blocked(id) || (isRune(id) && (tapIds.has(id) || recycleIds.has(id)));
 
   const renderObject: RenderObject = (id, size = "board", opts) => {
     const o = objects[id];

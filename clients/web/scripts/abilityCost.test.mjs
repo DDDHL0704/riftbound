@@ -4,8 +4,8 @@ import { test } from "node:test";
 import { runnerImport } from "vite";
 
 const load = async (file) => (await runnerImport(file, { configFile: false })).module;
-const { initialSelection, objectActions } = await load("./src/game/actions.ts");
-const { applyChoice, chooseLegend, legendReady, neededPower, payingRecycles, paymentLine, pickDetail, priced, rewind, toggleCost } = await load("./src/ui/table/pick.ts");
+const { buildCommand, conversionTaps, initialSelection, objectActions } = await load("./src/game/actions.ts");
+const { applyChoice, asPaid, chooseLegend, legendReady, neededPower, payingRecycles, paymentLine, pickDetail, priced, rewind, toggleCost } = await load("./src/ui/table/pick.ts");
 
 const [UNIT, PLAIN, WARDED] = ["U", "V1", "V2"];
 const recycle = (rune) => `RECYCLE_RUNE:${rune}`;
@@ -22,7 +22,7 @@ function ability({ runes = {}, ready = [], pool = {}, rainbow = 0, command = "AC
     paymentResourceChoices: [...ids.map((id) => ({ id: recycle(id), label: "回收符文支付" })), ...ready.map((id) => ({ id: tap(id), label: "横置符文支付" })), ...(requirement.paymentResourceChoices ?? [])],
     paymentResourcePowerByChoice: { ...Object.fromEntries([...ids.map((id) => [recycle(id), { trait: runes[id], power: 1 }]), ...ready.map((id) => [tap(id), { mana: 1 }])]), ...requirement.paymentResourcePowerByChoice },
   };
-  const prompt = { promptId: "p", candidates: [{ action: command, label: "技能", enabled: true, metadata: { sourceRequirements: [req] }, commandTemplate: { cmdType: command, bindings: [] } }] };
+  const prompt = { promptId: "p", candidates: [{ action: command, label: "技能", enabled: true, metadata: { sourceRequirements: [req] }, commandTemplate: { cmdType: command, bindings: [{ field: "optionalCosts", source: "selectedOptionalCosts" }] } }] };
   const action = objectActions(prompt).get(UNIT)[0];
   return priced({ action, sel: initialSelection(action), step: 0, group: [] });
 }
@@ -110,6 +110,24 @@ test("a card or unit an ability takes by itself is named next to its price", () 
   assert.deepEqual([riven, aim(riven, PLAIN), aim(riven, WARDED)].map(pickDetail), ["需让我变为休眠状态", "需让我变为休眠状态", "1 符能 · 需让我变为休眠状态"]);
 });
 
+test("a ready rune recycled for 法盾 is tapped first, and none is touched for a target without", () => {
+  // 猩红玫瑰: 3 experience, then a target. The server lists the runes as soon as one of the targets has 法盾, and turns them down for the others.
+  const rose = (more) => ability({
+    abilityId: "CRIMSON_ROSE_EXPERIENCE3_EXHAUST_READY_UNIT", experienceCost: 3, minTargetCount: 1, maxTargetCount: 1, targetChoicesByIndex: { 0: [PLAIN, WARDED].map((id) => ({ id, label: id })) }, spellshieldTaxPowerByTargetObjectId: { [PLAIN]: 0, [WARDED]: 1 },
+    runes: { R1: "red" }, ready: ["R1"], ...more,
+  });
+  const sent = (pick) => buildCommand(pick.action, asPaid(pick)).optionalCosts;
+  assert.deepEqual([sent(aim(rose(), WARDED)), sent(aim(rose(), PLAIN))], [[tap("R1"), recycle("R1")], []]);
+  // The exhausted one still goes before the ready one.
+  const two = { runes: { R1: "red", R2: "red" } };
+  assert.deepEqual(sent(aim(rose(two), WARDED)), [recycle("R2")]);
+  // Nor when the player had picked a rune for the one before.
+  const picked = [recycle("R2"), recycle("R1")].reduce(toggleCost, aim(rose(two), WARDED));
+  assert.deepEqual([sent(picked), sent(aim(rewind(picked, 0), PLAIN))], [[tap("R1"), recycle("R1")], []]);
+  // What the pool has pays for it.
+  assert.deepEqual(sent(aim(rose({ rainbow: 1 }), WARDED)), []);
+});
+
 test("a legend paying the mana takes its power first, and its runes before the ability's", () => {
   // 雷克顿 pays 2 mana for 1 red and 1 of any color, out of a pool with 1 of any color; the ability costs 2 mana and 1 red.
   const RENEKTON = "LEGEND_RESOURCE:L:POWER_SPEND";
@@ -138,4 +156,24 @@ test("a legend short of runes takes those the player added, and holds the abilit
   assert.deepEqual([paid.sel.legend, recycled(paid)], [[recycle("R1"), recycle("R2"), RENEKTON], [recycle("R3")]]);
   assert.deepEqual([legendReady(paid), paymentLine(paid)], [true, { text: "需回收符文支付 1 红色符能 · 已选 1", short: false }]);
   assert.equal(legendReady(chooseLegend(demon({ R1: "red", P1: "purple" }), RENEKTON)), false);
+});
+
+test("mana turned into power beyond what the pool has is made up from runes, and each amount says how many", () => {
+  // 黑默丁格 with 远古簇碑's skill. The server lists the runes among the choices too, once they can add to the amount.
+  const amount = (n) => `BORROWED_CONVERSION:${n}`;
+  const convert = (most, availableMana, ready, more) => ability({
+    availableMana, ready, requiredOptionalCostChoiceCount: 1, ...more,
+    optionalCostChoices: [...Array.from({ length: most + 1 }, (_, n) => ({ id: amount(n), label: `选择资源转换数量：${n}` })), ...ready.map((id) => ({ id: tap(id), label: "横置符文支付" }))],
+  });
+  const stele = convert(3, 1, ["A", "B"]);
+  const [step] = stele.action.steps;
+  assert.deepEqual([stele.action.steps.length, step.label], [1, "选择资源转换数量"]);
+  assert.deepEqual(step.choices.map((c) => [c.id, conversionTaps(stele.action, c.id)]), [[amount(0), []], [amount(1), []], [amount(2), [tap("A")]], [amount(3), [tap("A"), tap("B")]]]);
+  const sent = (pick, n) => aim(pick, amount(n)).sel.optionalCosts;
+  assert.deepEqual([1, 2, 3].map((n) => sent(stele, n)), [[amount(1)], [tap("A"), amount(2)], [tap("A"), tap("B"), amount(3)]]);
+  // Priced once more, or taken back and chosen again, it takes no rune more or less.
+  assert.deepEqual(priced(aim(stele, amount(3))).sel.optionalCosts, sent(stele, 3));
+  assert.deepEqual(sent(rewind(aim(stele, amount(3)), 0), 1), [amount(1)]);
+  // Power into mana (海克斯异常体) costs no mana, and no rune is listed for it.
+  assert.deepEqual(sent(convert(3, 0, [], { availablePower: 3 }), 3), [amount(3)]);
 });

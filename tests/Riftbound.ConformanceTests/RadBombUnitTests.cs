@@ -102,6 +102,35 @@ public sealed class RadBombUnitTests
     }
 
     [Fact]
+    public async Task DepartedBombCanUseEquipmentPowerForItsTargetsWard()
+    {
+        var initial = AddToHand(Position(withEnemy: true), "DESTROY", "SFD·032/221", "P1");
+        initial = OfficialHoldSequenceTests.AddLegend(initial, "SFD·189/221");
+        const string ward = "OGN·161/298";
+        Assert.True(CardBehaviorRegistry.TryGetByCardNo(ward, out var profile));
+        initial = CommonTriggerTimingTests.Change(initial, "ENEMY", _ =>
+            OfficialGarenConquestBattlefieldCountTests.Printed("ENEMY", ward, "P2") with {
+                ControllerId = "P2", Tags = [CardObjectTags.UnitCard, ..profile.SourceUnitTags.Split('|')] });
+        var game = new Driver(TriggerPowerRecyclePaymentTests.Pool(initial, new(5, 1)));
+        await game.Act("P1", new PlayCardCommand("UNIT", Amateur, [Battlefield], Destination: "BASE"));
+        await ResolveAll(game);
+        var bomb = Assert.Single(Bombs(game.State));
+        await game.Act("P1", new LegendActCommand("LEGEND", LegendActionAbilityCatalog.OrnnLegendAbilityId, [], []));
+        await game.Act("P1", new PlayCardCommand("DESTROY", "SFD·032/221", [bomb]));
+        await ResolveUntilChoice(game);
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["ENEMY"]));
+        Assert.False(game.State.CardObjects.ContainsKey(bomb));
+        Assert.True(game.State.DepartedTokensThisTurn![bomb].WasEquipment);
+        await game.ColdCheckpoint();
+        await game.Act("P1", PendingPaymentShortfallTests.Shortfall(game.State, 0, 0, true, (0, 1)));
+        Assert.Equal(0, game.State.RunePools["P1"].EquipmentOnlyPower);
+        await ResolveAll(game);
+        Assert.Equal(2, game.State.CardObjects["ENEMY"].Damage);
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task BombDestructionDestroysOtherFriendlyBombsAtTheSameBattlefield()
     {
         var state = AddToHand(Position(withEnemy: true), "DESTROY", "SFD·032/221", "P1");

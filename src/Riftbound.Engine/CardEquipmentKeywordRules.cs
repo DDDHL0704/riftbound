@@ -254,22 +254,12 @@ public static class CardEquipmentKeywordRules
 
     private static IReadOnlyList<CardEquipmentRepresentativeBoundary> BuildBehaviorSpecRepresentativeBoundaries()
     {
-        var catalog = OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult();
-        var units = FunctionalUnitBuilder.Build(catalog.Cards);
-        var behaviors = CardBehaviorRegistry.GetAll();
-        var behaviorByCardNo = behaviors
+        var behaviorByCardNo = CardBehaviorRegistry.GetAll()
             .GroupBy(behavior => behavior.CardNo, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-        var implementedBehaviors = OfficialRuleDomainBehaviorCatalog.MergeWithNonPlayCardDomains(
-            catalog.Cards,
-            behaviors.Select(behavior => new ImplementedCardBehavior(
-                    behavior.CardNo,
-                    behavior.EffectKind,
-                    behavior.DisplayName))
-                .ToArray());
         var boundaries = new List<CardEquipmentRepresentativeBoundary>();
 
-        foreach (var spec in BehaviorSpecCatalogBuilder.Build(catalog.Cards, units, implementedBehaviors))
+        foreach (var spec in RuntimeCardBehaviorSpecs.Entries)
         {
             behaviorByCardNo.TryGetValue(spec.CardNo, out var behavior);
             if (IsAgileDirectPlayAttachRepresentative(spec, behavior))

@@ -14,8 +14,9 @@ public sealed partial class SealedSubmittedOpeningTests
     {
         const string alice = "alice", bob = "bob";
         const string legend = "RAD·145/167", weapon = "OGN·023/298", unit = "OGN·013/298";
-        // This mixed pool opens both the red equipment and the green-blue legend.
-        var run = new Run(seed: 75, packs: [new("OGN", 6), new("RAD", 6)]);
+        // Seed 75 opens both the weapon and the legend under the original pack configuration.
+        var options = MatchSessionOptions.ForSealed([new("OGN", 6), new("RAD", 6)]) with { SealedConfigurationVersion = 1 };
+        var run = new Run(seed: 75, options: options);
         await run.Join(alice);
         await run.Join(bob);
         var chooser = run.Live.SnapshotFor(alice).Series!.PlayOrderChooserPlayerId!;

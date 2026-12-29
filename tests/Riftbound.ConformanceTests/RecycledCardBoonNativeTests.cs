@@ -33,9 +33,15 @@ public sealed class RecycledCardBoonNativeTests
             for (var i = 0; i < 2; i++) await Submit("parent-pass-" + i, current.PriorityPlayerId!, new PassPriorityCommand());
             var deck = current.PendingCardChoice!;
             await Submit("recycle", "P1", new ChooseCardsCommand(deck.ChoiceId, deck.ChoiceWindow, ["HOOK_TOP"]));
-            Assert.NotNull(current.PendingEffectPlay); Assert.Equal(2, current.TriggerQueue.Count);
-            Assert.Single(current.TriggerQueue, t => t.SourceObjectId == "HOST" && t.LastBreathDraw is not null);
-            Assert.Single(current.TriggerQueue, t => t.SourceObjectId == "KARMA" && t.FieldContext?.Kind == "RECYCLE_BOON");
+            // CN 337.1.b: the death precedes the pending play, and recycling follows it.
+            Assert.Empty(current.TriggerQueue);
+            Assert.Equal(["HOST", "HOOK_TOP", "KARMA"], current.StackItems.Select(item => item.SourceObjectId));
+            Assert.NotNull(current.StackItems[0].LastBreathDraw);
+            Assert.NotNull(current.StackItems[1].DeckPlayPendingCard);
+            Assert.Equal("RECYCLE_BOON", current.StackItems[2].FieldContext?.Kind);
+            var pending = Assert.IsType<PendingEffectPlayState>(current.PendingEffectPlay);
+            Assert.Equal("HOOK_TOP", Assert.Single(pending.Sources).Key);
+            Assert.Null(current.PendingCardChoice);
             await Submit("play", "P1", new PlayCardCommand("HOOK_TOP", "OGN·096/298", [], OptionalCosts: []));
             Assert.Contains("HOOK_TOP", current.PlayerZones["P1"].Base);
         } else {

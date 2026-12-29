@@ -133,15 +133,21 @@ public sealed partial class CoreRuleEngine
 
     internal static bool ValidDistributionContext(MatchState state, DamageDistributionContext context, string sourceId, string controller, string effect, string? cardNo = null)
     {
-        bool Binding(ObjectBinding? b) => b is { Generation: >= 0 } && !string.IsNullOrWhiteSpace(b.ObjectId)
-            && state.CardObjects.TryGetValue(b.ObjectId, out var card) && b.Generation <= card.ObjectGeneration;
+        // Capture fixes the skill and initial bonuses. A response can change the face or remove an Image (186.1, 383.3).
+        bool Binding(ObjectBinding? b, string face, RuleTextInstanceBinding? origin)
+            => b is { Generation: >= 0 } && !string.IsNullOrWhiteSpace(b.ObjectId)
+                && (state.CardObjects.TryGetValue(b.ObjectId, out var card)
+                    ? b.Generation < card.ObjectGeneration || b.Generation == card.ObjectGeneration
+                        && (origin is not null || CopyFaceTimeline.HadFace(state, card, face))
+                    : state.WasUnitToken(b.ObjectId, face, b.Generation))
+                && AttachedRuleTextRules.ValidCaptured(state, origin, b.ObjectId, b.Generation, face);
         bool Location(ObjectLocationState? l) => l is not null && state.Seats.ContainsKey(l.PlayerId)
             && (l.Zone == "BASE" && l.BattlefieldObjectId is null || l.Zone == "BATTLEFIELD"
                 && BattlefieldLocalRules.Battlefield(state, l.BattlefieldObjectId) is not null);
         var spec = AttackDamageSpec(context.CardNo);
         if (effect != DistributedDamageEffect || cardNo is not null && cardNo != context.CardNo || spec is null
-            || !state.Seats.ContainsKey(controller) || !Binding(context.Source) || context.Source.ObjectId != sourceId || !Location(context.SourceLocation)
-            || context.InitialBonuses is null || !AttachedRuleTextRules.ValidCaptured(state, context.Origin, sourceId, context.Source.Generation, context.CardNo)
+            || !state.Seats.ContainsKey(controller) || !Binding(context.Source, context.CardNo, context.Origin)
+            || context.Source.ObjectId != sourceId || !Location(context.SourceLocation) || context.InitialBonuses is null
             || context.Assignments is not null || context.ResolutionDamage is <= 0) return false;
         if (context.ReturnFocusPlayerId is not null && !state.Seats.ContainsKey(context.ReturnFocusPlayerId)) return false;
         // These are historical initial contributions, not live permissions.
@@ -152,12 +158,8 @@ public sealed partial class CoreRuleEngine
             && (!state.CardObjects.TryGetValue(binding.ObjectId, out var current) || binding.Generation <= current.ObjectGeneration);
         foreach (var bonus in context.InitialBonuses)
         {
-            if (bonus is null || !(bonus.Kind == ArmamentSpellSkillDamageBonusKind
-                    ? ArmamentBinding(bonus.Source) : Binding(bonus.Source)) || bonus.Amount <= 0
-                || bonus.Kind != ArmamentSpellSkillDamageBonusKind
-                    && state.CardObjects[bonus.Source.ObjectId] is { } bonusSource && bonusSource.ObjectGeneration == bonus.Source.Generation
-                    && bonusSource.CardNo != bonus.CardNo
-                || !AttachedRuleTextRules.ValidCaptured(state, bonus.Origin, bonus.Source.ObjectId, bonus.Source.Generation, bonus.CardNo)) return false;
+            if (bonus is null || bonus.Amount <= 0 || !(bonus.Kind == ArmamentSpellSkillDamageBonusKind
+                    ? ArmamentBinding(bonus.Source) : Binding(bonus.Source, bonus.CardNo, bonus.Origin))) return false;
             var valid = bonus.Kind == StaticAbilityKinds.ControllerSpellSkillDamageBonus
                 ? CardStaticAbilitySpecRules.TryGetStaticAbility(bonus.CardNo, a => a.Kind == bonus.Kind && a.Amount == bonus.Amount, out _)
                 : bonus.Kind == ArmamentSpellSkillDamageBonusKind
@@ -169,10 +171,9 @@ public sealed partial class CoreRuleEngine
         }
         var keys = context.InitialBonuses.Select(b => b.Source.ObjectId + ":" + b.Source.Generation + ":" + b.Kind + ":" + (b.Origin?.Equipment.ObjectId ?? "PRINTED")).ToArray();
         if (keys.Distinct(StringComparer.Ordinal).Count() != keys.Length || (long)spec.DamageAmount!.Value + context.InitialBonuses.Sum(b => (long)b.Amount) != context.InitialDamage) return false;
-        var source = state.CardObjects[sourceId];
         // Only a departed generation can retain a historical field location.
-        return source.ObjectGeneration != context.Source.Generation
-            || (source.CardNo == context.CardNo && IsObjectOnField(state.PlayerZones, sourceId)
+        return !state.CardObjects.TryGetValue(sourceId, out var source) || source.ObjectGeneration != context.Source.Generation
+            || (IsObjectOnField(state.PlayerZones, sourceId)
                 && state.ObjectLocations.TryGetValue(sourceId, out var currentLocation)
                 && currentLocation == context.SourceLocation);
     }
@@ -186,8 +187,12 @@ public sealed partial class CoreRuleEngine
             && item.TargetObjectIds.Distinct(StringComparer.Ordinal).Count() == item.TargetObjectIds.Count
             && item.TargetGenerations.Count == item.TargetObjectIds.Count
             && item.TargetObjectIds.All(id => item.TargetGenerations.TryGetValue(id, out var generation) && generation >= 0
-                && state.CardObjects.TryGetValue(id, out var card) && generation <= card.ObjectGeneration
-                && (generation != card.ObjectGeneration || card.Tags.Contains(CardObjectTags.UnitCard)));
+                && (state.CardObjects.TryGetValue(id, out var card)
+                    ? generation < card.ObjectGeneration || generation == card.ObjectGeneration && state.HadType(id, generation)
+                    : item.DepartedTokenTargets?.Any(t => t?.Target is { } target
+                        && target.ObjectId == id && target.Generation == generation
+                        && state.Departure(id, generation, t.TokenFactoryCardNo)?.DepartedTick == t.DepartedTick
+                        && state.HadType(id, generation, t.TokenFactoryCardNo)) == true));
     }
 
     private static PendingCardChoiceState DistributionAllocationChoice(MatchState state, StackItemState item)
