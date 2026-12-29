@@ -91,8 +91,10 @@ public sealed partial class PromptCommandAuditTests
         var byTarget = Value(Value(row, "additionalCostChoiceIdsByTargetObjectId"), host);
         if (byTarget.ValueKind == JsonValueKind.Array) extra = Ids(byTarget);
         // #1461 covers interacting discounts, payment producers and multiple optional costs.
-        var mandatory = Number(row, "requiredOptionalCostChoiceCount") > 0 && count == 0
-            || optional.Length > 0 && optional.All(id => id.StartsWith("CONVERT_", StringComparison.Ordinal));
+        var mandatory = Number(row, "requiredOptionalCostChoiceCount") > 0 && count == 0;
+        // A discounted minimum is not a quote for playing without the sacrifice.
+        var needsDiscount = Number(row, "manaCost") > Number(row, "availableMana")
+            && optional.Any(id => id.StartsWith("DESTROY_FRIENDLY_UNIT:", StringComparison.Ordinal));
         var spend = optional.Where(id => id.StartsWith("SPEND_MANA:", StringComparison.Ordinal)
             || id.StartsWith("SPEND_POWER:", StringComparison.Ordinal)).ToArray();
         var show = targets.Length > Number(row, "minTargetCount")
@@ -101,7 +103,7 @@ public sealed partial class PromptCommandAuditTests
         {
             if (fee.Any(f => Value(Value(row, "targetObjectIdsByAdditionalCost"), f) is { ValueKind: JsonValueKind.Array } ids
                 && !Ids(ids).Contains(host))) continue;
-            if (!mandatory && !show) yield return [..required, ..fee];
+            if (!mandatory && !show && !needsDiscount) yield return [..required, ..fee];
             if (spend.Length > 1 && !show) yield return [..required, ..fee, ..spend];
             foreach (var cost in optional)
             {
@@ -145,7 +147,8 @@ public sealed partial class PromptCommandAuditTests
         }
         foreach (var d in Ids(Value(row, "destinationChoices")).DefaultIfEmpty(""))
         {
-            if (targets.Any(id => Value(places,id) is { ValueKind: JsonValueKind.Array } valid && !Ids(valid).Contains(d))) continue;
+            // A spell can map targets to their common location without asking for a destination.
+            if (d.Length > 0 && targets.Any(id => Value(places,id) is { ValueKind: JsonValueKind.Array } valid && !Ids(valid).Contains(d))) continue;
             foreach (var modes in Modes(row))
                 yield return new(mode, targets, Destination: d, ModeChoices: modes);
         }

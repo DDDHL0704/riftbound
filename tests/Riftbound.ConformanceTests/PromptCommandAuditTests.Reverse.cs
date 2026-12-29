@@ -68,6 +68,18 @@ public sealed partial class PromptCommandAuditTests
                 : b.RequiresReturnFriendlyUnitAdditionalCost ? "RETURN_FRIENDLY_UNIT:" : null;
             IEnumerable<string[]> fees = cost == null ? [Array.Empty<string>()] :
                 (cost == "RETURN_FRIENDLY_EQUIPMENT:" ? visible : friends).Select(id => new[] { cost + id });
+            if (b.Showcase != null)
+                fees = fees.Concat(visible.Select(id => new[] { "SHOWCASE:" + id }));
+            if (b.MaySacrificeUnitForPrintedCostReduction)
+                fees = fees.Concat(friends.Select(id => new[] { "DESTROY_FRIENDLY_UNIT:" + id }));
+            if (b.TargetEffectAdditionalManaCost > 0 || b.TargetEffectAdditionalPowerCost > 0)
+            {
+                var payment = new List<string>();
+                if (b.TargetEffectAdditionalManaCost > 0) payment.Add($"SPEND_MANA:{b.TargetEffectAdditionalManaCost}");
+                if (b.TargetEffectAdditionalPowerCost > 0)
+                    payment.Add($"SPEND_POWER:{RuneTrait.Normalize(b.TargetEffectAdditionalPowerTrait)}:{b.TargetEffectAdditionalPowerCost}");
+                fees = fees.Append(payment.ToArray());
+            }
             if (b.MayReturnFriendlyEquipmentAdditionalCost) fees = fees.Concat(visible.Select(id => new[] { "RETURN_FRIENDLY_EQUIPMENT:" + id }));
             if (b.MayDestroyFriendlyPermanentAdditionalCost) fees = fees.Concat(visible.Select(id => new[] { "DESTROY_FRIENDLY_PERMANENT:" + id }));
             if (b.EffectRepeatCountIfExhaustFriendlyUnitOptionalCost > 0)
@@ -103,10 +115,19 @@ public sealed partial class PromptCommandAuditTests
         foreach (var ability in P4ActivatedAbilityCatalog.GetAll().Where(a => P4ActivatedAbilityCatalog.IsSourceCardNoForAbility(a, no)))
         {
             var simple = ability.SimpleEffect;
-            IEnumerable<string[]> fees = simple?.MovesToExhaustedCostUnit == true
+            IEnumerable<string[]> fees = simple?.DestroyFriendlyTagAsCost != null
+                ? visible.Select(id => new[] { "DESTROY_FRIENDLY_PERMANENT:" + id })
+                : simple?.MovesToExhaustedCostUnit == true || simple?.ExhaustFriendlyUnitMinimumPowerAsCost != null
                 ? friends.Select(id => new[] { "EXHAUST_FRIENDLY_UNIT:" + id })
                 : simple is { DiscardsHandCardAsCost: true } or { DiscardsEquipmentAsCost: true }
                     ? s.PlayerZones["P1"].Hand.Select(id => new[] { "DISCARD_HAND_CARD:" + id }) : [Array.Empty<string>()];
+            if (ResourceQuantityRules.ConversionPrefix(ability.AbilityId) is { } prefix)
+            {
+                var wallet = s.RunePools["P1"];
+                var maximum = ability.AbilityId == P4ActivatedAbilityCatalog.AncientSteleResourceAbilityId
+                    ? wallet.Mana : wallet.TotalPower;
+                fees = Enumerable.Range(0, maximum + 1).Select(n => new[] { prefix + n });
+            }
             foreach (var ids in Tuples(_ => visible, ability.RequiredTargetCount, ability.MaximumTargetCount ?? ability.RequiredTargetCount))
             foreach (var fee in fees)
                 yield return new ActivateAbilityCommand(source, ability.AbilityId, ids, fee);
