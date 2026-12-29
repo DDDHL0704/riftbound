@@ -519,6 +519,8 @@ public sealed partial record ResolutionResult
     {
         var pending = state.PendingEffectPlay;
         if (pending?.Parent.ObservedPlayPermission is { } observation) pending = observation.Suspended;
+        // CN 354.3–4: the previous play and its cleanup are complete before a source replay is offered.
+        if (pending?.SourceReplay is not null) return null;
         if (pending?.Parent is not { EffectPlayCompleted: false } spell || !StackObjectRules.IsSpell(spell)
             || state.StackItems.Any(item => item.StackItemId == spell.StackItemId)
             || state.ObjectLocations.GetValueOrDefault(spell.SourceObjectId)?.Zone != "STACK"
