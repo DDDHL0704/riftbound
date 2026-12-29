@@ -42,11 +42,22 @@ internal static partial class ActionPromptBuilder
                     "摧毁" + ObjectChoice(state, id[CoreRuleEngine.DestroyFriendlyPermanentAdditionalCostPrefix.Length..], "费用").Label,
                     "摧毁友方物体以支付技能费用")).ToArray();
             if (ability.Spec.DestroyedFriendlyCardTypeAsCost.Length > 0 && destructionChoices.Length == 0) continue;
+            (bool ManaToPower, int Maximum, int WithPaymentResources)? conversion = null;
             IReadOnlyList<ActionPromptChoiceDto> optional = [];
             if (ability.Spec.Conversion.Length > 0)
             {
-                if (!CoreRuleEngine.TryBorrowedConversionMaximum(state, player, source, ability.Spec, out var maximum)) continue;
-                optional = ResourceConversionChoices(BorrowedExhaustRules.ConversionChoicePrefix, maximum, "选择资源转换数量");
+                var manaToPower = ability.Spec.Conversion == "MANA_TO_POWER";
+                if (!ResourceQuantityRules.TryConversionMaximum(pool, manaToPower, out var maximum, state)) continue;
+                // CN 445.2.c：同一命令可先横置符文，转换仍按结算用途和输出容量计算。
+                var funded = manaToPower
+                    ? Math.Min(AbilityAvailableManaWithRuneTaps(state, player, pool, ManaPaymentPurpose.Other), int.MaxValue - pool.TotalStoredPower)
+                    : maximum;
+                conversion = (manaToPower, maximum, funded);
+                optional = ResourceConversionChoices(BorrowedExhaustRules.ConversionChoicePrefix, funded, "选择资源转换数量");
+                // 跨过大数量选择门槛时，未横置足够符文的提交仍要求直接给出数字。
+                if (maximum < ResourceQuantityRules.DirectChoiceLimit && funded >= ResourceQuantityRules.DirectChoiceLimit)
+                    optional = [.. ResourceConversionChoices(BorrowedExhaustRules.ConversionChoicePrefix,
+                        ResourceQuantityRules.DirectChoiceLimit - 1, "选择资源转换数量"), .. optional];
             }
             var attaches = ability.Spec.Kind is "ATTACH_ARMAMENT" or "REATTACH_ARMAMENT" or BorrowedExhaustRules.AttachAnyArmament;
             var choices = Enumerable.Range(0, ability.Spec.Targets).ToDictionary(i => i.ToString(),
@@ -129,6 +140,7 @@ internal static partial class ActionPromptBuilder
                     or StaticAbilityKinds.BattlefieldGrantLegendAttachArmament
                     ? null : ability.BorrowerText.Origin?.Equipment.ObjectId ?? ability.DonorText.Origin?.Equipment.ObjectId,
                 MovesToExhaustedCostUnit: ability.Spec.MovesToExhaustedCostUnit,
+                Conversion: conversion,
                 AdditionalCostChoices: discardChoices.Concat(banishChoices).Concat(recycleChoices).Concat(unitExhaustChoices).Concat(destructionChoices).ToArray(),
                 RequiredAdditionalCostChoiceCount: (discardsHandCard ? 1 : 0) + ability.Spec.RecycledCardCostCount
                     + (ability.Spec.ExhaustedUnitMinimumMightAsCost.HasValue ? 1 : 0)

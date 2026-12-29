@@ -8,6 +8,48 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class BurnoutPreventionEventTests
 {
+    [Fact]
+    public async Task StartOfTurnBurnoutQueuesKarmaBeforeMainAndStripsInternalSources()
+    {
+        var state = RecycledCardBoonTests.AddKarma(Create(), "OGN·235/298", "P2");
+        foreach (var id in state.PlayerZones["P2"].MainDeck)
+            state = RadUnitEffectTestFixture.Place(state, id, "P2", "GRAVEYARD");
+        var game = new Driver(state);
+        await game.Act("P1", new EndTurnCommand());
+        Assert.Single(game.Events(), entry => entry.Event.Kind == "BURNOUT_APPLIED");
+        Assert.DoesNotContain(game.Events(), entry => entry.Event.Payload.ContainsKey("recycledCardBoonSources"));
+        Assert.Equal("MAIN", game.State.TurnStartStep);
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal("KARMA", choice.SourceObjectId);
+        await game.ColdCheckpoint();
+        await game.Act("P2", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["ENEMY"]));
+        await game.Top();
+        Assert.Equal(1, game.State.CardObjects["ENEMY"].BoonCount);
+        Assert.Equal(MatchPhases.Main, game.State.Phase);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
+    public async Task BanishmentBeforeBurnoutRemovesKarmaFromTheRecyclingObservers()
+    {
+        var state = RecycledCardBoonTests.AddKarma(Create(), "OGN·235/298");
+        foreach (var id in state.PlayerZones["P1"].MainDeck)
+            state = RadUnitEffectTestFixture.Place(state, id, "P1", "GRAVEYARD");
+        state = Put(Put(state, "SMOKE", "OGN·093/298", "P1", "HAND"), "BURN", "RAD·124/167", "P1", "HAND");
+        var game = new Driver(state);
+        await game.Act("P1", new PlayCardCommand("SMOKE", "OGN·093/298", ["KARMA"]));
+        await game.Top();
+        await game.Act("P1", new PlayCardCommand("BURN", "RAD·124/167", ["KARMA"]));
+        await game.Top();
+        Assert.Contains("KARMA", game.State.PlayerZones["P1"].Banished);
+        Assert.Single(game.Events(), entry => entry.Event.Kind == "BURNOUT_APPLIED");
+        Assert.DoesNotContain(game.Events(), entry => entry.Event.Payload.ContainsKey("recycledCardBoonSources"));
+        Assert.Null(game.State.PendingCardChoice);
+        Assert.Empty(game.State.StackItems);
+        Assert.Empty(game.State.TriggerQueue);
+        await game.ColdCheckpoint();
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, false)]

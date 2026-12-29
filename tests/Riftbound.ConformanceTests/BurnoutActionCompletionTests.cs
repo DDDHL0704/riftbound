@@ -8,6 +8,36 @@ namespace Riftbound.ConformanceTests;
 // 432.3.c.1 and 474 distinguish completing a first burnout from immediate subsequent victory.
 public sealed class BurnoutActionCompletionTests
 {
+    [Theory]
+    [InlineData(0)]
+    [InlineData(7)]
+    public async Task BurnoutDrawCapturesOneRecyclingBatchAndOnlyOffersItBeforeVictory(int opponentScore)
+    {
+        var initial = HweiMoveDiscardTypesTests.Position("OGN·083/298", deckCount: 0, runeCount: 0);
+        initial = RecycledCardBoonTests.AddKarma(AddRecyclableCards(initial, ["REFILL0", "REFILL1"], "P1"), "SFD·237/221") with {
+            PlayerScores = new Dictionary<string, int> { ["P1"] = 0, ["P2"] = opponentScore } };
+        var driver = new StandbyDefendObserverTests.Driver(initial);
+        await driver.Act("P1", new PlayCardCommand("HAND", "OGN·083/298", []));
+        await driver.Top();
+        Assert.Equal(2, driver.State.PlayerZones["P1"].Hand.Count);
+        Assert.Equal(opponentScore + 1, driver.State.PlayerScores["P2"]);
+        Assert.DoesNotContain(driver.Events(), e => e.Event.Payload.ContainsKey("recycledCardBoonSources"));
+        if (opponentScore == 7)
+        {
+            Assert.Equal("P2", driver.State.WinnerPlayerId);
+            Assert.Null(driver.State.PendingCardChoice);
+            Assert.Empty(driver.State.TriggerQueue);
+        }
+        else
+        {
+            Assert.Equal(2, Assert.Single(driver.State.StackItems).FieldContext!.RecycledBoon!.CardCount);
+            await DeckPlaySequenceTests.Select(driver, "KARMA");
+            await driver.Top();
+            Assert.Equal(1, driver.State.CardObjects["KARMA"].BoonCount);
+        }
+        await RideTheWindCurrentMovementTests.Replay(initial, driver);
+    }
+
     [Fact]
     public async Task NormalVictoryAfterTheCompletedTopParentPrecedesAnyLowerChainResponse()
     {

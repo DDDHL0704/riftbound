@@ -156,8 +156,8 @@ TurnStartStep = null, Phase = MatchPhases.Main,
             collected = AdvanceObservedDeckPlays(CollectObservedDeckPlays(collected));
             // The might of a unit can depend on the points scored in these steps, which come after the command itself was looked at.
             collected = RecordMightyTransitions(stepStart, collected);
-            events.RemoveRange(stepEventIndex, events.Count - stepEventIndex); events.AddRange(collected.Events);
-            var published = PrepareTriggerConfirmation(PublishPendingTriggers(collected with { Events = [] }));
+            var published = PrepareTriggerConfirmation(PublishPendingTriggers(collected));
+            events.RemoveRange(stepEventIndex, events.Count - stepEventIndex);
             state = published.State; events.AddRange(published.Events);
         }
         return result with { State = state, Events = events, Snapshots = ResolutionResult.BuildSnapshots(state), Prompts = BuildCorePrompts(state) };
