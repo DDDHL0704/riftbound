@@ -424,7 +424,7 @@ public static partial class MatchRecoveryValidator
         ValidateObservedDisclosureSnapshot(spectatorReplayFrame.SpectatorSnapshot.Timing, authoritativeState, ProjectionViewers.Spectator, "spectator replay frame", errors);
         ValidateSpectatorPendingHandChoicePayload(spectatorReplayFrame.SpectatorSnapshot.Timing, authoritativeState, errors);
         ValidateSpectatorPendingCardChoicePayload(spectatorReplayFrame.SpectatorSnapshot.Timing, authoritativeState, errors);
-        ValidateSpectatorContinuousEffectPayloads(spectatorReplayFrame.SpectatorSnapshot.Timing, authoritativeState, errors);
+        ValidateSpectatorContinuousEffectPayloads(spectatorReplayFrame.SpectatorSnapshot.Timing, authoritativeState, errors, departedTokens);
         ValidateSpectatorTriggerQueuePayloads(spectatorReplayFrame.SpectatorSnapshot.Timing, authoritativeState, errors, departedTokens);
         ValidateSpectatorBattlefieldTaskPayloads(spectatorReplayFrame.SpectatorSnapshot.Timing, authoritativeState, errors);
         ValidateSpectatorRuleQueueCoveragePayloads(spectatorReplayFrame.SpectatorSnapshot.Timing, authoritativeState, errors);

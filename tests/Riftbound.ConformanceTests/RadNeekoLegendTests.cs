@@ -251,6 +251,33 @@ public sealed class RadNeekoLegendTests
     }
 
     [Fact]
+    public async Task CounterKeepsRengarAsItsSourceAfterNeekoReturns()
+    {
+        var position = (await Position("UNL-183/219")).State;
+        position = RadGearTestPosition.Put(position, "RECRUIT", "OGN·012/298", "P1", "HAND");
+        position = RadGearTestPosition.Put(position, "FOE", "OGN·219/298", "P2", "BASE");
+        var game = new Driver(RadGearTestPosition.Put(position, "COUNTER", "SFD·045/221", "P2", "HAND"));
+        await Play(game, "NEEKO"); await game.Top();
+        var legend = Assert.Single(game.State.PlayerZones["P1"].LegendZone);
+        await game.Act("P1", new PlayCardCommand("RECRUIT", "OGN·012/298", []));
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["FOE"]));
+        var ability = Assert.Single(game.State.StackItems);
+        Assert.Equal(legend, ability.SourceObjectId);
+        if (game.State.PriorityPlayerId == "P1") await game.Act("P1", new PassPriorityCommand());
+        await game.PlayQuoted("P2", new("COUNTER", "SFD·045/221", [ability.StackItemId]));
+        await game.Act("P2", new PassPriorityCommand());
+        await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["NEEKO"]));
+        await game.Top();
+        Assert.False(game.State.CardObjects.ContainsKey(legend));
+        Assert.Equal(legend, game.State.StackItems[^1].TargetStackSources![ability.StackItemId]);
+        await game.Top();
+        Assert.Empty(game.State.StackItems);
+        Assert.Equal(position.CardObjects["FOE"].Power, game.State.CardObjects["FOE"].Power);
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task APassiveLegendTriggerSurvivesItsDepartureAndCannotBorrowAnInventedReceipt()
     {
         var position = (await Position("UNL-183/219")).State;
