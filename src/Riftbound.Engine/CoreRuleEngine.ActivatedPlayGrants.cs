@@ -56,7 +56,8 @@ public sealed partial class CoreRuleEngine
                 : grant.Kind == "PAID_RECALL" ? ability.SimpleEffect?.GrantsPaidRecall == true
                 : grant.Kind == "NEXT_SPELL_DAMAGE" && ability.SimpleEffect?.GrantsNextSpellDamage == true))
         {
-            var item = SimpleActivationStackItem(printed, grant.ControllerId, grant.CardNo, ability, targets)
+            // 保留授予时的原编号，由 ValidSimpleActivation 统一核对新旧格式。
+            var item = SimpleActivationStackItem(grant.StackItemId, printed, grant.ControllerId, grant.CardNo, ability, targets)
                 with { TargetGenerations = bindings };
             return item.StackItemId == grant.StackItemId ? item : null;
         }

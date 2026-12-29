@@ -40,7 +40,7 @@ public sealed partial class CoreRuleEngine
                         source.CopyFaceTransitions?.Count ?? 0, instance.Id) }).ToArray();
     }
 
-    private static string EmpoweredBanishTriggerId(EmpoweredTransitionContext birth)
+    internal static string EmpoweredBanishTriggerId(EmpoweredTransitionContext birth)
         => StackObjectRules.TriggerId("empowered-banish", birth.CapturedTick,
             new { birth.Occurrence, birth.Source, birth.RuleTextInstanceId });
 

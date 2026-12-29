@@ -343,7 +343,8 @@ public sealed partial class CoreRuleEngine
                 ReplayCardNo = spec.BanishesSourceThenReplaysToBase
                     ? source.AttachmentUnitCopies?.Basis.CardNo ?? source.CardNo : null,
                 ReturnTiming = ability.SwiftSpeed && state.SpellDuelState.IsActive ? TimingStates.SpellDuelOpen : "" };
-        var item = SimpleActivationStackItem(context, intent.PlayerId, instance.CardNo, ability, targets)
+        var stackId = StackObjectRules.ActivationId(context.AcquiredTick, context.Source.ObjectId, "PRINTED");
+        var item = SimpleActivationStackItem(stackId, context, intent.PlayerId, instance.CardNo, ability, targets)
             with { TargetGenerations = targetGenerations.Count == 0 ? null : targetGenerations };
         var payload = new Dictionary<string, object?> { ["playerId"] = intent.PlayerId, ["sourceObjectId"] = source.ObjectId,
             ["abilityId"] = ability.AbilityId, ["effectKind"] = ability.EffectKind, ["targetObjectIds"] = targets.ToArray() };
@@ -376,9 +377,9 @@ public sealed partial class CoreRuleEngine
         return new(true, null, next, events, ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next));
     }
 
-    private static StackItemState SimpleActivationStackItem(SimpleActivationContext context, string actor, string cardNo,
+    private static StackItemState SimpleActivationStackItem(string stackId, SimpleActivationContext context, string actor, string cardNo,
         P4ActivatedAbilityDefinition ability, IReadOnlyList<string> targets)
-        => new(StackObjectRules.ActivationId(context.AcquiredTick, context.Source.ObjectId, "PRINTED"), actor, context.Source.ObjectId,
+        => new(stackId, actor, context.Source.ObjectId,
             ability.EffectKind, cardNo, targets, 0, 1, [], timingContext: context.ReturnTiming) { SimpleActivation = context };
 
     internal static bool ActivatedSkillTargetsPlayer(MatchState state, StackItemState item)
@@ -421,8 +422,8 @@ public sealed partial class CoreRuleEngine
                         || context.TargetTokenFactories?.GetValueOrDefault(id) != target.TokenFactoryCardNo
                     : !allowMissingReturnTarget && context.TargetTokenFactories?.ContainsKey(id) != true)))) return false;
         if (!StackObjectRules.MatchesActivationId(item.StackItemId, context.AcquiredTick, context.Source.ObjectId, "PRINTED")) return false;
-        var expected = SimpleActivationStackItem(context, item.ControllerId, item.CardNo!, ability, item.TargetObjectIds)
-            with { StackItemId = item.StackItemId, TargetGenerations = item.TargetGenerations, TokenEntryPlan = item.TokenEntryPlan,
+        var expected = SimpleActivationStackItem(item.StackItemId, context, item.ControllerId, item.CardNo!, ability, item.TargetObjectIds)
+            with { TargetGenerations = item.TargetGenerations, TokenEntryPlan = item.TokenEntryPlan,
                 DepartedTokenTargets = item.DepartedTokenTargets,
                 DeckPlaySequence = ability.SimpleEffect!.PlaysAllLinkedArmamentUnits && item.DeckPlaySequence?.Kind == EffectPermanentQueue
                     ? item.DeckPlaySequence : null,

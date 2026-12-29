@@ -38,7 +38,7 @@ public sealed partial class CoreRuleEngine
     private static string DelayedEmpowerId(string stack, int execution, string target)
         => "END-EMPOWER:" + MatchStateHasher.HashValue(new { stack, execution, target });
 
-    private static string DelayedEmpowerTriggerId(DelayedEmpowerContext context)
+    internal static string DelayedEmpowerTriggerId(DelayedEmpowerContext context)
         => StackObjectRules.TriggerId("end-empower", context.CreatedAtTick, context.InstanceId);
 
     private static bool MatchesDelayedEmpowerId(DelayedEmpowerContext context, string id, bool stacked)

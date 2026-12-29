@@ -70,6 +70,10 @@ public sealed class CopiedUnitSkillTests
         await game.Act("P1", new PlayCardCommand("MIRROR", "UNL-200/219", ["AZIR"]));
         await game.Top();
         var image = Assert.Single(OfficialTokenReplacementTests.Tokens(game.State)).ObjectId;
+        // 镜花水月先打出映像，复制技能还要独立结算。
+        Assert.NotNull(Assert.Single(game.State.StackItems).ReflexiveCopy);
+        await game.Top();
+        Assert.Equal("SFD·050/221", game.State.CardObjects[image].CardNo);
         await game.Act("P1", new ActivateAbilityCommand(image, P4ActivatedAbilityCatalog.AzirSwiftSwapAbilityId, ["TARGET"], []));
         Assert.Equal(image, Assert.Single(game.State.StackItems).AzirMovement!.Source.ObjectId);
         await game.ColdCheckpoint();
