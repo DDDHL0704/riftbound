@@ -21,10 +21,12 @@ public sealed class AzirMovementNativeTests
         var item = Assert.Single(game.State.StackItems);
         var movement = item.AzirMovement!;
         var origin = movement.Origin!;
+        Assert.NotNull(ResumedMatchState.In("RESUMED", game.State));
         foreach (var gear in new[] { null, origin.Equipment with { ObjectId = null! } })
         {
             var bad = item with { AzirMovement = movement with { Origin = origin with { Equipment = gear! } } };
             game.AssertInvalidStoredStack(bad, "invalid captured Azir movement");
+            Assert.Null(ResumedMatchState.In("RESUMED", game.State with { StackItems = [bad] }));
         }
         await game.Replay();
     }

@@ -1,5 +1,7 @@
+using System.Text.Json;
 using Riftbound.Contracts;
 using Riftbound.Engine;
+using Riftbound.Persistence;
 using Xunit;
 using Driver = Riftbound.ConformanceTests.VenBasicFlowSpellTests.Driver;
 
@@ -255,6 +257,48 @@ public sealed class RadEncoreTests
         Assert.Empty(game.State.StackItems.Single(item => item.SourceObjectId == "UNIT").TargetObjectIds);
     }
 
+    private static StackItemState WithoutFirstExecution(StackItemState item)
+    {
+        var modes = item.ModeExecutions!;
+        return item with { ModeExecutions = [modes[0] with { Execution = null! }, modes[1]] };
+    }
+
+    [Fact]
+    public async Task ASeriesChecksTheUnresolvedSpellInTheGameThatEndedBySurrender()
+    {
+        var game = new Driver((await RuleChoiceRuneCapacityTests.Match(ranked: false))(Position()));
+        await game.Act("P1", Cast(new("DAMAGE", ["ALLY"]), new("MINIONS", [])));
+        await game.Act("P2", new SurrenderCommand());
+        await game.ColdCheckpoint();
+
+        var saved = Assert.IsType<MatchState>(ResumedMatchState.In("RESUMED", game.State));
+        var archive = Assert.IsType<CompletedSeriesGame>(saved.LastCompletedSeriesGame);
+        Assert.Empty(RoomMatchSeries.Validate(saved));
+        var item = Assert.Single(archive.State.StackItems);
+        foreach (var bad in new[] { item with { CompletedModeExecutions = 1 }, WithoutFirstExecution(item) })
+        {
+            var damaged = archive.State with { StackItems = [bad] };
+            var broken = saved with { LastCompletedSeriesGame = archive with { State = damaged } };
+            Assert.Contains("invalid spell mode execution plan", RoomMatchSeries.Validate(broken));
+        }
+    }
+
+    [Fact]
+    public async Task AnIncompletePublicSpellOnlyDisablesItsOwnResumeListEntry()
+    {
+        var game = new Driver(Position());
+        await game.Act("P1", Cast(new("DAMAGE", ["ALLY"]), new("MINIONS", [])));
+        await game.ColdCheckpoint();
+
+        var damaged = game.State with { StackItems = [WithoutFirstExecution(Assert.Single(game.State.StackItems))] };
+        var rows = new[] { damaged, game.State with { RoomId = "OTHER" } }
+            .Select(state => PostgresDevelopmentMatchStore.ReadSnapshot(
+                JsonSerializer.Serialize(state, JsonSerializerOptions.Web), validateForResume: true)).ToArray();
+        Assert.Equal("SNAPSHOT_INCOMPATIBLE", rows[0].Error);
+        Assert.Null(rows[1].Error);
+        Assert.Equal("OTHER", rows[1].State!.RoomId);
+    }
+
     [Fact]
     public async Task RecoveryRejectsDuplicateModesFutureBindingsAndWrongProgress()
     {
@@ -263,8 +307,7 @@ public sealed class RadEncoreTests
         await game.ColdCheckpoint();
         var item = Assert.Single(game.State.StackItems); var modes = item.ModeExecutions!;
         var future = modes[0] with { Execution = modes[0].Execution with { TargetGenerations = new Dictionary<string, long> { ["ALLY"] = 99 } } };
-        game.AssertInvalidStoredStack(item with { ModeExecutions = [modes[0] with { Execution = null! }, modes[1]] },
-            "invalid spell mode execution plan");
+        game.AssertInvalidStoredStack(WithoutFirstExecution(item), "invalid spell mode execution plan");
         foreach (var bad in new[] { item with { ModeExecutions = [modes[0], modes[0]] },
             item with { ModeExecutions = [future, modes[1]] }, item with { CompletedModeExecutions = 1 } })
             Assert.Contains(OfficialInsightAndSpellLockTests.Errors(game.State with { StackItems = [bad] }), e => e.Contains("spell mode"));

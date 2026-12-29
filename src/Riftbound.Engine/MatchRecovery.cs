@@ -1291,6 +1291,16 @@ public static partial class MatchRecoveryValidator
             authoritativeState.Tick, spectatorReplayFrame, requireAcceptedBattleHistory: false);
     }
 
+    // Object references, prompts and snapshots all consume the captured executions and their source bindings.
+    internal static IEnumerable<string> ValidateStackForProjection(MatchState state)
+    {
+        foreach (var item in state.StackItems)
+        {
+            if (!CoreRuleEngine.ValidSpellModeExecutions(state, item)) yield return "invalid spell mode execution plan";
+            if (!CoreRuleEngine.ValidAzirMovement(state, item)) yield return "invalid captured Azir movement";
+        }
+    }
+
     private static IReadOnlyList<string> ValidateFrame(
         string roomId,
         long lastEventSequence,
@@ -1308,15 +1318,10 @@ public static partial class MatchRecoveryValidator
         var errors = new List<string>();
         if (authoritativeState is { } inputState && !RuleInputIdentity.IsCurrentState(inputState))
             errors.Add("authoritative rule input identity is missing or differs from running inputs");
-        // Object references, prompts and snapshots all consume the captured executions and their source bindings.
         if (authoritativeState is { } stateToCheck)
         {
             var beforeStack = errors.Count;
-            foreach (var item in stateToCheck.StackItems)
-            {
-                if (!CoreRuleEngine.ValidSpellModeExecutions(stateToCheck, item)) errors.Add("invalid spell mode execution plan");
-                if (!CoreRuleEngine.ValidAzirMovement(stateToCheck, item)) errors.Add("invalid captured Azir movement");
-            }
+            errors.AddRange(ValidateStackForProjection(stateToCheck));
             if (errors.Count != beforeStack) return errors;
         }
         // The journal led to the position that everyone sees. A question beside it, from a private look, is checked with the state.
