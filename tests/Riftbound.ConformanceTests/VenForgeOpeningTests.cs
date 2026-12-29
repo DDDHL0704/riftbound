@@ -38,7 +38,7 @@ public sealed class VenForgeOpeningTests
         await game.Round();
         await game.PassResponses();
         await Assemble(clubs[2], 0);
-        await game.Replay();
+        await game.ReplayWithColdRestarts();
 
         string[] InHand(string printing) => game.State.PlayerZones["P1"].Hand
             .Where(id => game.State.CardObjects[id].CardNo == printing).ToArray();

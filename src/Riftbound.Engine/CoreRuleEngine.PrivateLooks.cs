@@ -29,7 +29,8 @@ public sealed partial class CoreRuleEngine
     // Keeping a card is no step of the match. Banishing it joins the step at which the command has already ended for everyone,
     // because the skills earned by then are tied to that step. If it has not ended, that answer is a step like any other.
     private static RuleChoiceAnswer AnswerTo(RuleChoiceRequest request, string option, bool ended = false)
-        => new(RuleChoiceHash(request), option, IsPrivateLook(request) && (ended || option == KeepObservedCard));
+        => new(RuleChoiceHash(request), option, IsPrivateLook(request) && (ended || option == KeepObservedCard))
+            { Selection = PublicSelection(request, option) };
 
     private static bool JoinsEndedStep(RuleChoiceAnswer answer) => answer.PrivateLook && answer.OptionId != KeepObservedCard;
 
