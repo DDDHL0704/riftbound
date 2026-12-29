@@ -24,19 +24,35 @@ const refused = (code) => ({ code, text: `服务端：${code}`, dropped: false }
 const DROPPED = { code: "", text: "", dropped: true };
 const TABLE = { tournamentId: "cup", round: 2, table: 1, attempt: 1, roomId: ROOM };
 
-/** Has a page take its seat back while the server answers each way of asking like this; gives what it asked and where it ended. */
-async function back(answers, { cup, detail } = {}) {
-  sessionStorage.setItem("riftbound.web.tournamentRooms", JSON.stringify(cup ? { [ROOM]: cup } : {}));
+const SEATED = "riftbound.web.seated";
+const ANN = "ann@http://127.0.0.1:5088";
+/** Another tab of the account, or of another account, in the same browser. */
+function tab(handle = "ann") {
   const client = new GameClient();
+  client.set({ handle, server: "http://127.0.0.1:5088", phase: "lobby" });
+  client.connection = { invoke: async () => ({ state: "QUEUED" }) };
+  return client;
+}
+
+const sits = (client, roomId) => (client.sitDown({ roomId, payload: { reconnectToken: "new" } }), client);
+
+/**
+ * Has a page take its seat back while the server answers each way of asking like this; gives what it asked and where it
+ * ended. The account sat down there last, but for what its other tabs did `meanwhile`.
+ */
+async function back(answers, { cup, detail, meanwhile } = {}) {
+  sessionStorage.setItem("riftbound.web.tournamentRooms", JSON.stringify(cup ? { [ROOM]: cup } : {}));
+  localStorage.removeItem(SEATED);
+  const client = sits(tab(), ROOM);
+  meanwhile?.();
   const asked = [];
   let filled = 0;
-  client.set({ phase: "room", roomId: ROOM, handle: "ann" });
   client.askSeat = async (roomId, method, ...args) => {
     asked.push([method, ...args]);
     const answer = answers[method];
     return typeof answer === "function" ? answer(client) : answer ?? null;
   };
-  client.getTournament = async (id) => (typeof detail === "function" ? detail(client) : id === cup ? detail ?? null : null);
+  client.connection = { invoke: async (method, id) => (method !== "GetTournament" ? null : typeof detail === "function" ? detail(client) : id === cup ? detail ?? null : null) };
   client.fillHistory = async () => void filled++;
   await client.takeSeatBack(ROOM, "old");
   return { asked, phase: client.state.phase, toast: client.state.toast?.text ?? null, filled, page: client.pendingTournamentPage() };
@@ -93,4 +109,34 @@ test("a player who left the room meanwhile is not put back into it", async () =>
   assert.deepEqual(await back({ Reconnect: leaves(refused("INVALID_RECONNECT_TOKEN")) }), { asked: [RECONNECT], phase: "lobby", toast: null, filled: 0, page: null });
   assert.deepEqual((await back(STALE, { cup: "cup", detail: leaves({ myMatch: TABLE }) })).asked, [RECONNECT]);
   assert.deepEqual(await back({ ...STALE, JoinRoom: leaves(refused("MATCH_NOT_FOUND")) }), { asked: [RECONNECT, JOIN], phase: "lobby", toast: null, filled: 0, page: null });
+});
+
+test("a page does not call the account back from where another tab has gone since", async () => {
+  // What the server gives a seat for ends the account's search, and closes the room where it waits alone.
+  const lobby = { asked: [RECONNECT], phase: "lobby", toast: "没能自动接回这局，可以在大厅的未完成对局里回去。", filled: 0, page: null };
+  const other = () => sits(tab(), ROOM);
+  const opens = () => { const client = other(); client.leaveRoom(); sits(client, "RB-NEW"); };
+  const seats = () => JSON.parse(localStorage.getItem(SEATED));
+  // It left, and waits for someone in a new room.
+  assert.deepEqual(await back(STALE, { meanwhile: opens }), lobby);
+  assert.deepEqual(seats(), { [ANN]: "RB-NEW" }, "which this page's way out leaves alone");
+  // It left, and searches for a match; or it searches from a tab that was in no room.
+  assert.deepEqual(await back(STALE, { meanwhile: () => (other().leaveRoom(), void tab().quickMatch({})) }), lobby);
+  assert.deepEqual(await back(STALE, { meanwhile: () => void tab().rankedMatch({}) }), lobby);
+  assert.deepEqual(seats(), {});
+  // It only left.
+  assert.deepEqual(await back(STALE, { meanwhile: () => other().leaveRoom() }), lobby);
+  // A tournament's seat goes by the same rule.
+  assert.deepEqual((await back(STALE, { cup: "cup", detail: { myMatch: TABLE }, meanwhile: opens })).asked, [RECONNECT]);
+  // Another account's tab is no matter.
+  const bob = () => (sits(tab("bob"), ROOM).leaveRoom(), void tab("bob").quickMatch({}));
+  assert.deepEqual(await back(STALE, { meanwhile: bob }), { asked: [RECONNECT, JOIN], ...kept });
+});
+
+test("a connection lost while the tournament is read leaves the page at its table for the next one", async () => {
+  const lost = (message) => () => Promise.reject(new Error(message));
+  const cut = await back(STALE, { cup: "cup", detail: lost("Invocation canceled due to the underlying connection being closed.") });
+  assert.deepEqual(cut, { asked: [RECONNECT], ...kept, filled: 0 });
+  const refusedIt = await back(STALE, { cup: "cup", detail: lost("An unexpected error occurred invoking 'GetTournament' on the server. HubException: RATE_LIMITED:3") });
+  assert.deepEqual(refusedIt, { asked: [RECONNECT], phase: "lobby", toast: "没能自动接回这局，点「进入对局」就能回去。", filled: 0, page: "cup" });
 });
